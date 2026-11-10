@@ -1,0 +1,16 @@
+{
+  "name": "stationbreak-roku",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "lint": "bslint",
+    "test": "node scripts/test-runner.js",
+    "build": "bsc",
+    "deploy": "node scripts/deploy.js"
+  },
+  "devDependencies": {
+    "brighterscript": "^1.0.0",
+    "bslint": "^1.0.0",
+    "@rokucommunity/brs": "^1.0.0"
+  }
+}
