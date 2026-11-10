@@ -1,0 +1,22 @@
+' SplitMix64 step, matching SplitMix64.kt.
+function Splitmix64(x as object) as object
+    gamma = U64FromHex("9E3779B97F4A7C15")
+    mix1 = U64FromHex("BF58476D1CE4E5B9")
+    mix2 = U64FromHex("94D049BB133111EB")
+    z = U64Add(x, gamma)
+    z = U64Mul(U64Xor(z, U64ShiftRight(z, 30)), mix1)
+    z = U64Mul(U64Xor(z, U64ShiftRight(z, 27)), mix2)
+    return U64Xor(z, U64ShiftRight(z, 31))
+end function
+
+' 64-bit FNV-1a of an array of byte values 0..255, matching Fnv1a64.kt.
+function Fnv1a64(bytes as object) as object
+    h = U64FromHex("cbf29ce484222325")
+    prime = U64FromHex("00000100000001b3")
+    for each b in bytes
+        bx = [0, 0, 0, 0, 0, 0, 0, 0]
+        bx[0] = CInt(b)
+        h = U64Mul(U64Xor(h, bx), prime)
+    end for
+    return h
+end function
