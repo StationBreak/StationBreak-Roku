@@ -29,40 +29,40 @@ end function
 
 ' True for the four whitespace characters JSON allows.
 function StrictJsonIsWhitespace(c as string) as boolean
-    if c = " " then
+    if c = " "
         return true
     end if
-    if c = Chr(9) then
+    if c = Chr(9)
         return true
     end if
-    if c = Chr(10) then
+    if c = Chr(10)
         return true
     end if
-    if c = Chr(13) then
+    if c = Chr(13)
         return true
     end if
     return false
 end function
 
-' Advance state.pos past JSON whitespace.
-function StrictJsonSkipWhitespace(state as object) as void
+' Advance state.idx past JSON whitespace.
+sub StrictJsonSkipWhitespace(state as object)
     text = state.text
     n = len(text)
-    pos = state.pos
-    while pos <= n
-        c = mid(text, pos, 1)
-        if StrictJsonIsWhitespace(c) then
-            pos = pos + 1
+    idx = state.idx
+    while idx <= n
+        c = mid(text, idx, 1)
+        if StrictJsonIsWhitespace(c)
+            idx = idx + 1
         else
             exit while
         end if
     end while
-    state.pos = pos
-end function
+    state.idx = idx
+end sub
 
 ' True for an ASCII decimal digit.
 function StrictJsonIsDigit(c as string) as boolean
-    if c >= "0" and c <= "9" then
+    if c >= "0" and c <= "9"
         return true
     end if
     return false
@@ -70,13 +70,13 @@ end function
 
 ' True for one hexadecimal digit.
 function StrictJsonIsHexDigit(c as string) as boolean
-    if c >= "0" and c <= "9" then
+    if c >= "0" and c <= "9"
         return true
     end if
-    if c >= "a" and c <= "f" then
+    if c >= "a" and c <= "f"
         return true
     end if
-    if c >= "A" and c <= "F" then
+    if c >= "A" and c <= "F"
         return true
     end if
     return false
@@ -84,11 +84,11 @@ end function
 
 ' True when s is exactly four hexadecimal digits.
 function StrictJsonIsHex4(s as string) as boolean
-    if len(s) <> 4 then
+    if len(s) <> 4
         return false
     end if
     for i = 1 to 4
-        if not StrictJsonIsHexDigit(mid(s, i, 1)) then
+        if not StrictJsonIsHexDigit(mid(s, i, 1))
             return false
         end if
     end for
@@ -98,7 +98,7 @@ end function
 ' Lower-case hexadecimal spelling of a non-negative integer.
 function StrictJsonHexValue(value as integer) as string
     digits = "0123456789abcdef"
-    if value = 0 then
+    if value = 0
         return "0"
     end if
     result = ""
@@ -125,22 +125,22 @@ end function
 
 ' Return the value of a named member of an object value, or invalid.
 function StrictJsonGet(obj as object, name as string) as dynamic
-    if obj = invalid then
+    if obj = invalid
         return invalid
     end if
     kind = obj.kind
-    if kind = invalid then
+    if kind = invalid
         return invalid
     end if
-    if kind <> "object" then
+    if kind <> "object"
         return invalid
     end if
     members = obj.members
-    if members = invalid then
+    if members = invalid
         return invalid
     end if
     key = StrictJsonEncodeName(name)
-    if members.doesExist(key) then
+    if members.doesExist(key)
         return members[key]
     end if
     return invalid
@@ -149,44 +149,44 @@ end function
 ' True when the number is written with digits only: no fraction, no exponent,
 ' and not "-0".
 function StrictJsonIsWholeNumber(n as object) as boolean
-    if n = invalid then
+    if n = invalid
         return false
     end if
     kind = n.kind
-    if kind = invalid then
+    if kind = invalid
         return false
     end if
-    if kind <> "number" then
+    if kind <> "number"
         return false
     end if
     text = n.text
-    if text = invalid then
+    if text = invalid
         return false
     end if
-    if text = "" or text = "-0" then
+    if text = "" or text = "-0"
         return false
     end if
     start = 1
-    if mid(text, 1, 1) = "-" then
+    if mid(text, 1, 1) = "-"
         start = 2
     end if
-    if start > len(text) then
+    if start > len(text)
         return false
     end if
     first = mid(text, start, 1)
-    if first = "0" then
-        if len(text) = start then
+    if first = "0"
+        if len(text) = start
             return true
         end if
         return false
     end if
-    if first < "1" or first > "9" then
+    if first < "1" or first > "9"
         return false
     end if
     i = start + 1
     while i <= len(text)
         c = mid(text, i, 1)
-        if c < "0" or c > "9" then
+        if c < "0" or c > "9"
             return false
         end if
         i = i + 1
@@ -200,10 +200,10 @@ function StrictJsonSurrogateError(s as string) as string
     n = len(s)
     while i <= n
         c = asc(mid(s, i, 1))
-        if c >= 55296 and c <= 56319 then
-            if i + 1 <= n then
+        if c >= 55296 and c <= 56319
+            if i + 1 <= n
                 nextCode = asc(mid(s, i + 1, 1))
-                if nextCode >= 56320 and nextCode <= 57343 then
+                if nextCode >= 56320 and nextCode <= 57343
                     i = i + 2
                 else
                     return "A string holds an unpaired surrogate"
@@ -211,7 +211,7 @@ function StrictJsonSurrogateError(s as string) as string
             else
                 return "A string holds an unpaired surrogate"
             end if
-        else if c >= 56320 and c <= 57343 then
+        else if c >= 56320 and c <= 57343
             return "A string holds an unpaired surrogate"
         else
             i = i + 1
@@ -223,7 +223,7 @@ end function
 ' Join an array of string pieces into one string.
 function StrictJsonJoin(parts as object) as string
     n = parts.count()
-    if n = 0 then
+    if n = 0
         return ""
     end if
     result = ""
@@ -237,67 +237,67 @@ end function
 function StrictJsonReadString(state as object) as object
     text = state.text
     n = len(text)
-    pos = state.pos
+    idx = state.idx
     quote = Chr(34)
     backslash = Chr(92)
-    if pos > n then
+    if idx > n
         return StrictJsonFail("The file is not valid JSON")
     end if
-    if mid(text, pos, 1) <> quote then
+    if mid(text, idx, 1) <> quote
         return StrictJsonFail("The file is not valid JSON")
     end if
-    pos = pos + 1
+    idx = idx + 1
     parts = []
     while true
-        if pos > n then
+        if idx > n
             return StrictJsonFail("A string is not closed")
         end if
-        c = mid(text, pos, 1)
-        if c = quote then
-            pos = pos + 1
+        c = mid(text, idx, 1)
+        if c = quote
+            idx = idx + 1
             exit while
         end if
-        if asc(c) < 32 then
+        if asc(c) < 32
             return StrictJsonFail("A string holds a control character")
         end if
-        if c <> backslash then
+        if c <> backslash
             parts.push(c)
-            pos = pos + 1
+            idx = idx + 1
         else
-            nextPos = pos + 1
+            nextPos = idx + 1
             e = mid(text, nextPos, 1)
-            if e = "u" then
+            if e = "u"
                 hex = mid(text, nextPos + 1, 4)
-                if not StrictJsonIsHex4(hex) then
+                if not StrictJsonIsHex4(hex)
                     return StrictJsonFail("A string has a bad " + Chr(92) + "u escape")
                 end if
                 code = val(hex, 16)
                 parts.push(Chr(code))
-                pos = nextPos + 5
-            else if e = quote then
+                idx = nextPos + 5
+            else if e = quote
                 parts.push(quote)
-                pos = pos + 2
-            else if e = backslash then
+                idx = idx + 2
+            else if e = backslash
                 parts.push(backslash)
-                pos = pos + 2
-            else if e = "/" then
+                idx = idx + 2
+            else if e = "/"
                 parts.push("/")
-                pos = pos + 2
-            else if e = "b" then
+                idx = idx + 2
+            else if e = "b"
                 parts.push(Chr(8))
-                pos = pos + 2
-            else if e = "f" then
+                idx = idx + 2
+            else if e = "f"
                 parts.push(Chr(12))
-                pos = pos + 2
-            else if e = "n" then
+                idx = idx + 2
+            else if e = "n"
                 parts.push(Chr(10))
-                pos = pos + 2
-            else if e = "r" then
+                idx = idx + 2
+            else if e = "r"
                 parts.push(Chr(13))
-                pos = pos + 2
-            else if e = "t" then
+                idx = idx + 2
+            else if e = "t"
                 parts.push(Chr(9))
-                pos = pos + 2
+                idx = idx + 2
             else
                 return StrictJsonFail("A string has a bad escape")
             end if
@@ -305,10 +305,10 @@ function StrictJsonReadString(state as object) as object
     end while
     out = StrictJsonJoin(parts)
     surrogateError = StrictJsonSurrogateError(out)
-    if surrogateError <> "" then
+    if surrogateError <> ""
         return StrictJsonFail(surrogateError)
     end if
-    state.pos = pos
+    state.idx = idx
     return StrictJsonOk(out)
 end function
 
@@ -316,51 +316,51 @@ end function
 function StrictJsonReadNumber(state as object) as object
     text = state.text
     n = len(text)
-    start = state.pos
-    pos = start
-    c = mid(text, pos, 1)
-    if c = "-" then
-        pos = pos + 1
-        if pos > n then
+    start = state.idx
+    idx = start
+    c = mid(text, idx, 1)
+    if c = "-"
+        idx = idx + 1
+        if idx > n
             return StrictJsonFail("The file is not valid JSON")
         end if
     end if
-    c = mid(text, pos, 1)
-    if c = "0" then
-        pos = pos + 1
-    else if c >= "1" and c <= "9" then
-        pos = pos + 1
-        while pos <= n and StrictJsonIsDigit(mid(text, pos, 1))
-            pos = pos + 1
+    c = mid(text, idx, 1)
+    if c = "0"
+        idx = idx + 1
+    else if c >= "1" and c <= "9"
+        idx = idx + 1
+        while idx <= n and StrictJsonIsDigit(mid(text, idx, 1))
+            idx = idx + 1
         end while
     else
         return StrictJsonFail("The file is not valid JSON")
     end if
-    if mid(text, pos, 1) = "." then
-        pos = pos + 1
-        if not StrictJsonIsDigit(mid(text, pos, 1)) then
+    if mid(text, idx, 1) = "."
+        idx = idx + 1
+        if not StrictJsonIsDigit(mid(text, idx, 1))
             return StrictJsonFail("The file is not valid JSON")
         end if
-        while pos <= n and StrictJsonIsDigit(mid(text, pos, 1))
-            pos = pos + 1
+        while idx <= n and StrictJsonIsDigit(mid(text, idx, 1))
+            idx = idx + 1
         end while
     end if
-    c = mid(text, pos, 1)
-    if c = "e" or c = "E" then
-        pos = pos + 1
-        c = mid(text, pos, 1)
-        if c = "+" or c = "-" then
-            pos = pos + 1
+    c = mid(text, idx, 1)
+    if c = "e" or c = "E"
+        idx = idx + 1
+        c = mid(text, idx, 1)
+        if c = "+" or c = "-"
+            idx = idx + 1
         end if
-        if not StrictJsonIsDigit(mid(text, pos, 1)) then
+        if not StrictJsonIsDigit(mid(text, idx, 1))
             return StrictJsonFail("The file is not valid JSON")
         end if
-        while pos <= n and StrictJsonIsDigit(mid(text, pos, 1))
-            pos = pos + 1
+        while idx <= n and StrictJsonIsDigit(mid(text, idx, 1))
+            idx = idx + 1
         end while
     end if
-    state.pos = pos
-    return StrictJsonOk({ kind: "number", text: mid(text, start, pos - start) })
+    state.idx = idx
+    return StrictJsonOk({ kind: "number", text: mid(text, start, idx - start) })
 end function
 
 ' Read one value at the given depth.
@@ -368,36 +368,36 @@ function StrictJsonReadValue(state as object, depth as integer) as object
     StrictJsonSkipWhitespace(state)
     text = state.text
     n = len(text)
-    pos = state.pos
-    if pos > n then
+    idx = state.idx
+    if idx > n
         return StrictJsonFail("The file is not valid JSON")
     end if
-    c = mid(text, pos, 1)
-    if c = "{" then
+    c = mid(text, idx, 1)
+    if c = "{"
         return StrictJsonReadObject(state, depth + 1)
     end if
-    if c = "[" then
+    if c = "["
         return StrictJsonReadArray(state, depth + 1)
     end if
-    if c = Chr(34) then
+    if c = Chr(34)
         return StrictJsonReadString(state)
     end if
-    if c = "-" then
+    if c = "-"
         return StrictJsonReadNumber(state)
     end if
-    if StrictJsonIsDigit(c) then
+    if StrictJsonIsDigit(c)
         return StrictJsonReadNumber(state)
     end if
-    if mid(text, pos, 4) = "true" then
-        state.pos = pos + 4
+    if mid(text, idx, 4) = "true"
+        state.idx = idx + 4
         return StrictJsonOk(true)
     end if
-    if mid(text, pos, 5) = "false" then
-        state.pos = pos + 5
+    if mid(text, idx, 5) = "false"
+        state.idx = idx + 5
         return StrictJsonOk(false)
     end if
-    if mid(text, pos, 4) = "null" then
-        state.pos = pos + 4
+    if mid(text, idx, 4) = "null"
+        state.idx = idx + 4
         return StrictJsonOk({ kind: "null" })
     end if
     return StrictJsonFail("The file is not valid JSON")
@@ -405,121 +405,121 @@ end function
 
 ' Read an object, keeping member order and rejecting duplicate names.
 function StrictJsonReadObject(state as object, depth as integer) as object
-    if depth > StrictJsonMaxDepth() then
+    if depth > StrictJsonMaxDepth()
         return StrictJsonFail("The file is nested too deeply")
     end if
     text = state.text
     n = len(text)
-    state.pos = state.pos + 1
+    state.idx = state.idx + 1
     keys = []
     members = {}
     StrictJsonSkipWhitespace(state)
-    pos = state.pos
-    if pos <= n and mid(text, pos, 1) = "}" then
-        state.pos = pos + 1
+    idx = state.idx
+    if idx <= n and mid(text, idx, 1) = "}"
+        state.idx = idx + 1
         return StrictJsonOk({ kind: "object", keys: keys, members: members })
     end if
     while true
         StrictJsonSkipWhitespace(state)
-        pos = state.pos
-        if pos > n or mid(text, pos, 1) <> Chr(34) then
+        idx = state.idx
+        if idx > n or mid(text, idx, 1) <> Chr(34)
             return StrictJsonFail("The file is not valid JSON")
         end if
         nameResult = StrictJsonReadString(state)
-        if not nameResult.ok then
+        if not nameResult.ok
             return nameResult
         end if
         name = nameResult.value
-        i = 0
-        while i < keys.count()
-            if keys[i] = name then
-                return StrictJsonFail("The file repeats a member name")
-            end if
-            i = i + 1
-        end while
+        ' Member names are compared by their hex encoding: an associative array's own keys ignore case.
+        encoded = StrictJsonEncodeName(name)
+        if members.doesExist(encoded)
+            return StrictJsonFail("The file repeats a member name")
+        end if
         StrictJsonSkipWhitespace(state)
-        pos = state.pos
-        if pos > n or mid(text, pos, 1) <> ":" then
+        idx = state.idx
+        if idx > n or mid(text, idx, 1) <> ":"
             return StrictJsonFail("The file is not valid JSON")
         end if
-        state.pos = pos + 1
+        state.idx = idx + 1
         valueResult = StrictJsonReadValue(state, depth)
-        if not valueResult.ok then
+        if not valueResult.ok
             return valueResult
         end if
         keys.push(name)
-        members[StrictJsonEncodeName(name)] = valueResult.value
+        members[encoded] = valueResult.value
         StrictJsonSkipWhitespace(state)
-        pos = state.pos
-        if pos > n then
+        idx = state.idx
+        if idx > n
             return StrictJsonFail("The file is not valid JSON")
         end if
-        c = mid(text, pos, 1)
-        if c = "," then
-            state.pos = pos + 1
-        else if c = "}" then
-            state.pos = pos + 1
+        c = mid(text, idx, 1)
+        if c = ","
+            state.idx = idx + 1
+        else if c = "}"
+            state.idx = idx + 1
             return StrictJsonOk({ kind: "object", keys: keys, members: members })
         else
             return StrictJsonFail("The file is not valid JSON")
         end if
     end while
+    return StrictJsonFail("The file is not valid JSON")
 end function
 
 ' Read an array.
 function StrictJsonReadArray(state as object, depth as integer) as object
-    if depth > StrictJsonMaxDepth() then
+    if depth > StrictJsonMaxDepth()
         return StrictJsonFail("The file is nested too deeply")
     end if
     text = state.text
     n = len(text)
-    state.pos = state.pos + 1
+    state.idx = state.idx + 1
     items = []
     StrictJsonSkipWhitespace(state)
-    pos = state.pos
-    if pos <= n and mid(text, pos, 1) = "]" then
-        state.pos = pos + 1
+    idx = state.idx
+    if idx <= n and mid(text, idx, 1) = "]"
+        state.idx = idx + 1
         return StrictJsonOk({ kind: "array", items: items })
     end if
     while true
         itemResult = StrictJsonReadValue(state, depth)
-        if not itemResult.ok then
+        if not itemResult.ok
             return itemResult
         end if
         items.push(itemResult.value)
         StrictJsonSkipWhitespace(state)
-        pos = state.pos
-        if pos > n then
+        idx = state.idx
+        if idx > n
             return StrictJsonFail("The file is not valid JSON")
         end if
-        c = mid(text, pos, 1)
-        if c = "," then
-            state.pos = pos + 1
-        else if c = "]" then
-            state.pos = pos + 1
+        c = mid(text, idx, 1)
+        if c = ","
+            state.idx = idx + 1
+        else if c = "]"
+            state.idx = idx + 1
             return StrictJsonOk({ kind: "array", items: items })
         else
             return StrictJsonFail("The file is not valid JSON")
         end if
     end while
+    return StrictJsonFail("The file is not valid JSON")
 end function
 
 ' Parse strict JSON text. Returns { ok: true, value: ... } or
 ' { ok: false, reason: "..." }.
 function StrictJsonParse(text as string) as object
-    if len(text) > StrictJsonMaxBytes() then
+    if len(text) > StrictJsonMaxBytes()
         return StrictJsonFail("The file is over 256 KiB")
     end if
-    if mid(text, 1, 1) = Chr(65279) then
+    if mid(text, 1, 1) = Chr(65279)
         return StrictJsonFail("The file starts with a byte-order mark")
     end if
-    state = { pos: 1, text: text }
+    state = { idx: 1, text: text }
     result = StrictJsonReadValue(state, 0)
-    if not result.ok then
+    if not result.ok
         return result
     end if
     StrictJsonSkipWhitespace(state)
-    if state.pos <= len(text) then
+    if state.idx <= len(text)
         return StrictJsonFail("The file is not valid JSON")
     end if
     return result
