@@ -44,8 +44,20 @@ function Utf8Bytes(text as string) as object
     if text = invalid
         return bytes
     end if
-    for i = 1 to len(text)
+    count = len(text)
+    i = 1
+    while i <= count
         cp = Asc(mid(text, i, 1))
+        i = i + 1
+        ' A UTF-16 surrogate pair (high 0xD800 to 0xDBFF, then low 0xDC00 to 0xDFFF) is one code point. A runtime that
+        ' returns whole code points never shows a pair, so this branch is then simply not taken.
+        if cp >= 55296 and cp <= 56319 and i <= count
+            low = Asc(mid(text, i, 1))
+            if low >= 56320 and low <= 57343
+                cp = 65536 + ((cp - 55296) * 1024) + (low - 56320)
+                i = i + 1
+            end if
+        end if
         if cp < 128
             bytes.push(cp)
         else if cp < 2048
@@ -61,7 +73,7 @@ function Utf8Bytes(text as string) as object
             bytes.push(128 + ((cp \ 64) mod 64))
             bytes.push(128 + (cp mod 64))
         end if
-    end for
+    end while
     return bytes
 end function
 

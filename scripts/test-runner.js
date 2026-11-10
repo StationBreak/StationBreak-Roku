@@ -53,7 +53,14 @@ try {
   const generated = path.join(root, "out", "tests", "vectors.generated.brs");
   fs.mkdirSync(path.dirname(generated), { recursive: true });
   fs.writeFileSync(generated, generate());
-  const files = ["U64.brs", "Primitives.brs"].map((f) => path.join(staging, f));
+  const files = [
+    "U64.brs",
+    "Primitives.brs",
+    "U64Decimal.brs",
+    "CanonicalId.brs",
+    "Seeds.brs",
+    "Epochs.brs",
+  ].map((f) => path.join(staging, f));
   const out = execFileSync(
     path.join(root, "node_modules", ".bin", "brs"),
     [...files, generated, path.join(root, "tests", "primitives.test.brs")],
