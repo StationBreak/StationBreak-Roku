@@ -83,6 +83,39 @@ try {
   record("primitives vectors", false, e.message);
 }
 
+// 4. The strict JSON reader, run headlessly. The test prints one FAIL line per failed check and a DONE line.
+try {
+  const staging = path.join(
+    root,
+    "out",
+    ".roku-deploy-staging",
+    "source",
+    "core",
+  );
+  const out = execFileSync(
+    path.join(root, "node_modules", ".bin", "brs"),
+    [
+      path.join(staging, "StrictJson.brs"),
+      path.join(root, "tests", "strictjson.test.brs"),
+    ],
+    { cwd: root, encoding: "utf-8" },
+  );
+  const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+  const ran = done !== null ? Number(done[1]) : 0;
+  const ok =
+    done !== null &&
+    Number(done[2]) === 0 &&
+    ran >= 60 &&
+    !out.includes("FAIL");
+  record(
+    "strict json",
+    ok,
+    ok ? "" : `ran ${ran}: ${out.trim().slice(0, 2000)}`,
+  );
+} catch (e) {
+  record("strict json", false, e.message);
+}
+
 const failed = results.filter((r) => !r.ok).length;
 console.log(`${results.length - failed} passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
