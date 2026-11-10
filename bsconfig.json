@@ -1,13 +1,7 @@
 {
   "rootDir": "./src",
   "outDir": "./out",
-  "files": [
-    "manifest",
-    "source/**/*.bs",
-    "components/**/*.{bs,xml}"
-  ],
-  "plugins": [
-    "@rokucommunity/bslint"
-  ],
+  "files": ["manifest", "source/**/*.bs", "components/**/*.{bs,xml}"],
+  "plugins": ["@rokucommunity/bslint"],
   "createPackage": false
 }
