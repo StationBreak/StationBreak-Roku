@@ -36,6 +36,28 @@ function rejectsWith(text as string, reason as string) as boolean
     return result.ok = false and result.reason = reason
 end function
 
+' text repeated count times, built by doubling so it is cheap to make.
+function repeatText(piece as string, count as integer) as string
+    result = ""
+    chunk = piece
+    c = count
+    while c > 0
+        if c mod 2 = 1
+            result = result + chunk
+        end if
+        chunk = chunk + chunk
+        c = c \ 2
+    end while
+    return result
+end function
+
+sub timed(name as string, text as string, maxMs as integer, expectOk as boolean)
+    t = CreateObject("roTimespan")
+    result = StrictJsonParse(text)
+    ms = t.TotalMilliseconds()
+    check(name + " (" + stri(ms) + " ms)", result.ok = expectOk and ms < maxMs)
+end sub
+
 sub main()
     m.total = 0
     m.failed = 0
@@ -112,6 +134,56 @@ sub main()
     check("lookup string", r.ok and StrictJsonGet(r.value, "name") = "x")
     check("lookup number", r.ok and StrictJsonGet(r.value, "n").text = "7")
     check("lookup missing", r.ok and StrictJsonGet(r.value, "absent") = invalid)
+
+    ' Accessors never crash on a value of another kind (strings and booleans are stored bare).
+    r = StrictJsonParse(jq("{`s`:`text`,`b`:true,`a`:[1],`z`:null,`n`:5}"))
+    check("get on a string is invalid", StrictJsonGet(StrictJsonGet(r.value, "s"), "x") = invalid)
+    check("get on a boolean is invalid", StrictJsonGet(StrictJsonGet(r.value, "b"), "x") = invalid)
+    check("get on an array is invalid", StrictJsonGet(StrictJsonGet(r.value, "a"), "x") = invalid)
+    check("get on null is invalid", StrictJsonGet(StrictJsonGet(r.value, "z"), "x") = invalid)
+    check("get on invalid is invalid", StrictJsonGet(invalid, "x") = invalid)
+    check("whole on a string is false", not StrictJsonIsWholeNumber(StrictJsonGet(r.value, "s")))
+    check("whole on a boolean is false", not StrictJsonIsWholeNumber(StrictJsonGet(r.value, "b")))
+    check("whole on an array is false", not StrictJsonIsWholeNumber(StrictJsonGet(r.value, "a")))
+    check("whole on null is false", not StrictJsonIsWholeNumber(StrictJsonGet(r.value, "z")))
+    check("whole on invalid is false", not StrictJsonIsWholeNumber(invalid))
+    check("kind of each value", StrictJsonKind(StrictJsonGet(r.value, "s")) = "string" and StrictJsonKind(StrictJsonGet(r.value, "b")) = "boolean" and StrictJsonKind(StrictJsonGet(r.value, "a")) = "array" and StrictJsonKind(StrictJsonGet(r.value, "z")) = "null" and StrictJsonKind(StrictJsonGet(r.value, "n")) = "number" and StrictJsonKind(r.value) = "object" and StrictJsonKind(invalid) = "unknown")
+
+    ' Escapes and surrogates are refused for the right reason.
+    check("lone high surrogate escape", rejectsWith("`\ud800`", "A string holds an unpaired surrogate"))
+    check("lone low surrogate escape", rejectsWith("`\udc00`", "A string holds an unpaired surrogate"))
+    check("high surrogate then a plain escape", rejectsWith("`\ud800\u0041`", "A string holds an unpaired surrogate"))
+    check("high surrogate then a letter", rejectsWith("`\ud800A`", "A string holds an unpaired surrogate"))
+    check("high surrogate then a high surrogate", rejectsWith("`\ud800\ud800`", "A string holds an unpaired surrogate"))
+    check("a pair then a lone low", rejectsWith("`\ud83d\ude00\ude00`", "A string holds an unpaired surrogate"))
+    check("a pair is one valid string", accepts("`\ud83d\ude00`") and accepts("`a\ud83d\ude00b`"))
+    check("short unicode escape", rejectsWith("`\u12`", "A string has a bad " + Chr(92) + "u escape"))
+    check("bad escape letter", rejectsWith("`\x`", "A string has a bad escape"))
+    check("unicode zero escape", rejectsWith("`\u0000`", "A string holds a control character"))
+    check("raw tab reason", rejectsWith(Chr(34) + Chr(9) + Chr(34), "A string holds a control character"))
+    check("unclosed string reason", rejectsWith("`abc", "A string is not closed"))
+    check("escape at the end", rejectsWith("`abc\", "A string has a bad escape") or rejectsWith("`abc\", "A string is not closed"))
+
+    ' Size limits.
+    edge = Chr(34) + repeatText("a", StrictJsonMaxBytes() - 2) + Chr(34)
+    check("exactly the size limit is accepted", len(edge) = StrictJsonMaxBytes() and StrictJsonParse(edge).ok)
+    check("one over the size limit is refused", rejectsWith(edge + " ", "The file is over 256 KiB"))
+    check("sized parse refuses by byte count", StrictJsonParseSized("{}", StrictJsonMaxBytes() + 1).ok = false)
+    check("sized parse accepts within the byte count", StrictJsonParseSized("{}", 2).ok)
+
+    ' The value budget.
+    ok20000 = "[" + repeatText("0,", StrictJsonMaxValues() - 2) + "0]"
+    check("exactly the value cap is accepted", StrictJsonParse(ok20000).ok)
+    over = "[" + repeatText("0,", StrictJsonMaxValues() - 1) + "0]"
+    check("one over the value cap is refused", rejectsWith(over, "The file has too many values"))
+
+    ' Worst cases within the size limit finish in a sane time (the interpreter is slow: these are relative guards).
+    timed("a 200,000 character string without escapes", Chr(34) + repeatText("a", 200000) + Chr(34), 8000, true)
+    timed("a 20,000 escape string", Chr(34) + repeatText(Chr(92) + "n", 20000) + Chr(34), 20000, true)
+    timed("a 100,000 character member name is refused quickly", "{" + Chr(34) + repeatText("a", 100000) + Chr(34) + ":1}", 10000, false)
+    check("a member name of exactly the cap is accepted", accepts("{" + Chr(34) + repeatText("a", StrictJsonMaxNameChars()) + Chr(34) + ":1}"))
+    check("a member name one over the cap is refused", rejectsWith("{" + Chr(34) + repeatText("a", StrictJsonMaxNameChars() + 1) + Chr(34) + ":1}", "A member name is too long"))
+    timed("a long member name made of escapes is refused quickly", "{" + Chr(34) + repeatText(Chr(92) + "u0041", 15000) + Chr(34) + ":1}", 8000, false)
 
     print "DONE " + stri(m.total) + " checks, " + stri(m.failed) + " failed"
 end sub
