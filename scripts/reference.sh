@@ -1,20 +1,19 @@
 #!/bin/bash
-# Clone and checkout the reference repository
-
-set -e
+# Clone (or fetch) the reference repo next to this one and check out the pinned commit.
+# Idempotent.
+set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(dirname "$SCRIPT_DIR")"
 REFERENCE_DIR="$ROOT_DIR/../stationbreaktv"
+REFERENCE_COMMIT="$(cat "$ROOT_DIR/REFERENCE_COMMIT")"
 
-# Clone if not present
-if [ ! -d "$REFERENCE_DIR" ]; then
+if [ ! -d "$REFERENCE_DIR/.git" ]; then
     echo "Cloning reference repository..."
     git clone https://github.com/StationBreak/stationbreaktv.git "$REFERENCE_DIR"
+else
+    git -C "$REFERENCE_DIR" fetch --quiet origin
 fi
 
-# Checkout the reference commit
-cd "$REFERENCE_DIR"
-REFERENCE_COMMIT=$(cat "$ROOT_DIR/REFERENCE_COMMIT")
-echo "Checking out reference commit: $REFERENCE_COMMIT"
-git checkout "$REFERENCE_COMMIT"
+git -C "$REFERENCE_DIR" checkout --quiet "$REFERENCE_COMMIT"
+echo "Reference at $(git -C "$REFERENCE_DIR" rev-parse --short HEAD)"
