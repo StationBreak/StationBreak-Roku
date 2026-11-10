@@ -3,14 +3,17 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "lint": "bslint",
-    "test": "node scripts/test-runner.js",
     "build": "bsc",
-    "deploy": "node scripts/deploy.js"
+    "lint": "bsc --noEmit",
+    "test": "node scripts/test-runner.js",
+    "package": "bsc --createPackage",
+    "deploy": "node --env-file=.env scripts/deploy.js"
   },
   "devDependencies": {
-    "brighterscript": "^1.0.0",
-    "bslint": "^1.0.0",
-    "@rokucommunity/brs": "^1.0.0"
+    "brighterscript": "^0.73.8",
+    "@rokucommunity/bslint": "^0.8.47",
+    "@rokucommunity/brs": "^0.47.6",
+    "rooibos-roku": "^5.17.0",
+    "roku-deploy": "^3.18.4"
   }
 }
