@@ -28,6 +28,11 @@ deploy({
   host,
   password,
   rootDir: staging,
+  // roku-deploy's default staging folder is the one bsc builds into (rootDir), and it empties its staging folder
+  // before zipping. Use a separate one.
+  stagingDir: path.join(root, "out", "deploy-staging"),
+  // roku-deploy would read bsconfig.json and match its .bs globs against the transpiled output, leaving every .brs out.
+  files: ["manifest", "source/**/*.*", "components/**/*.*"],
   outDir: path.join(root, "out", "deploy"),
   deleteInstalledChannel: true,
 })
