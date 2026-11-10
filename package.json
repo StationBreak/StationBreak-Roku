@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "build": "bsc",
-    "lint": "bsc --noEmit",
+    "lint": "bsc --copy-to-staging false --create-package false",
     "test": "node scripts/test-runner.js",
     "package": "bsc --createPackage",
     "deploy": "node --env-file=.env scripts/deploy.js"

@@ -1,0 +1,7 @@
+sub init()
+    title = m.top.findNode("title")
+    title.text = "StationBreak"
+    title.translation = [640, 340]
+    title.width = 640
+    title.horizAlign = "center"
+end sub
