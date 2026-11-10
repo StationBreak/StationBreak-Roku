@@ -43,3 +43,12 @@ calls at roughly 250 BrightScript operations per input byte. If a low-end device
 second, that is several seconds, which is over the issue's 5 s line. This needs the device number before anything else
 is decided. Options if it is slow (the owner's choice, not mine): fewer days built ahead, building in a Task node over
 time, or a companion server.
+
+## Open questions that need a device
+
+- **Characters beyond U+FFFF.** `Utf8Bytes` (genre names in automatic seeds) combines a UTF-16 surrogate pair if the
+  runtime shows one and otherwise encodes whatever code point `Asc` returns. The headless runner is UTF-16 and its
+  `Chr()` truncates to 16 bits, so the one vector with an emoji is built from a surrogate pair there. Whether a real Roku
+  gives whole code points, surrogate pairs, or something else for a character like U+1F3AC from a JSON string is not
+  known; a genre name with an emoji must be checked on a device before the automatic seeds can be trusted.
+- **The speed of the epoch and seed functions** is measured by nothing yet; the table above has the same caveat.

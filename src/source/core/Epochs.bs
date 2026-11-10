@@ -1,0 +1,24 @@
+' Epoch maths: which epoch a moment falls in and where that epoch started (docs/rules-format.md, "Seed").
+
+' n = floor((t + offset - start) / epoch) toward negative infinity, and the epoch's start in milliseconds.
+function EpochOf(t as double, utcOffsetMinutes as integer, startHour as integer, startMinute as integer, epochHours as integer) as object
+    offsetMs = CDbl(utcOffsetMinutes) * 60000#
+    startMs = CDbl(startHour * 60 + startMinute) * 60000#
+    epochMs = CDbl(epochHours) * 3600000#
+    x = t + offsetMs - startMs
+    ' Estimate, then correct, so the floor is exact on and next to every boundary.
+    q = CDbl(Int(x / epochMs))
+    r = x - q * epochMs
+    while r < 0#
+        q = q - 1#
+        r = r + epochMs
+    end while
+    while r >= epochMs
+        q = q + 1#
+        r = r - epochMs
+    end while
+    return {
+        n: q,
+        epochStart: q * epochMs + startMs - offsetMs
+    }
+end function

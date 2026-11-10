@@ -1,0 +1,144 @@
+' Channel seeds: canonical decimal strings, epoch seeding and automatic-channel seeds (see Seed.kt, AutoSeed.kt).
+
+' Parses the canonical decimal seed form: digits only, no leading zeros, at most 2^64 - 1.
+function ParseSeed(text as string) as dynamic
+    if text = invalid
+        return invalid
+    end if
+    if len(text) = 0 or len(text) > 20
+        return invalid
+    end if
+    for i = 1 to len(text)
+        c = Asc(mid(text, i, 1))
+        if c < 48 or c > 57
+            return invalid
+        end if
+    end for
+    if len(text) > 1 and left(text, 1) = "0"
+        return invalid
+    end if
+    return U64FromDecimal(text)
+end function
+
+' state = seed + nUnsigned * 0x9E3779B97F4A7C15 modulo 2^64, where n is a signed decimal string.
+function EpochSeedState(seed as object, n as string) as dynamic
+    nUnsigned = U64FromSignedDecimal(n)
+    if nUnsigned = invalid
+        return invalid
+    end if
+    return U64Add(seed, U64Mul(nUnsigned, U64FromHex("9E3779B97F4A7C15")))
+end function
+
+' The epoch seed: splitmix64 of the epoch seed state.
+function EpochSeed(seed as object, n as string) as dynamic
+    state = EpochSeedState(seed, n)
+    if state = invalid
+        return invalid
+    end if
+    return Splitmix64(state)
+end function
+
+' The UTF-8 bytes of the text, encoded by code point with no normalisation and no case folding.
+function Utf8Bytes(text as string) as object
+    bytes = []
+    if text = invalid
+        return bytes
+    end if
+    count = len(text)
+    i = 1
+    while i <= count
+        cp = Asc(mid(text, i, 1))
+        i = i + 1
+        ' A UTF-16 surrogate pair (high 0xD800 to 0xDBFF, then low 0xDC00 to 0xDFFF) is one code point. A runtime that
+        ' returns whole code points never shows a pair, so this branch is then simply not taken.
+        if cp >= 55296 and cp <= 56319 and i <= count
+            low = Asc(mid(text, i, 1))
+            if low >= 56320 and low <= 57343
+                cp = 65536 + ((cp - 55296) * 1024) + (low - 56320)
+                i = i + 1
+            end if
+        end if
+        if cp < 128
+            bytes.push(cp)
+        else if cp < 2048
+            bytes.push(192 + (cp \ 64))
+            bytes.push(128 + (cp mod 64))
+        else if cp < 65536
+            bytes.push(224 + (cp \ 4096))
+            bytes.push(128 + ((cp \ 64) mod 64))
+            bytes.push(128 + (cp mod 64))
+        else
+            bytes.push(240 + (cp \ 262144))
+            bytes.push(128 + ((cp \ 4096) mod 64))
+            bytes.push(128 + ((cp \ 64) mod 64))
+            bytes.push(128 + (cp mod 64))
+        end if
+    end while
+    return bytes
+end function
+
+' True for a recipe key: 1 to 64 characters of a-z, 0-9 and "-".
+function IsRecipeKey(key as string) as boolean
+    if key = invalid
+        return false
+    end if
+    if len(key) < 1 or len(key) > 64
+        return false
+    end if
+    for i = 1 to len(key)
+        c = Asc(mid(key, i, 1))
+        if not ((c >= 97 and c <= 122) or (c >= 48 and c <= 57) or c = 45)
+            return false
+        end if
+    end for
+    return true
+end function
+
+' The bytes an automatic channel hashes: server ID, 0, kind, 0, key (auto seeds only use valid arguments).
+function AutoSeedBytes(serverId as string, kind as string, key as string) as dynamic
+    if serverId = invalid or kind = invalid or key = invalid
+        return invalid
+    end if
+    valid = false
+    if kind = "library" or kind = "collection"
+        valid = StrictId(key) <> invalid
+    else if kind = "genre"
+        valid = len(key) > 0
+    else if kind = "recipe"
+        valid = IsRecipeKey(key)
+    end if
+    if StrictId(serverId) = invalid
+        valid = false
+    end if
+    if not valid
+        return invalid
+    end if
+    bytes = []
+    for i = 1 to len(serverId)
+        bytes.push(Asc(mid(serverId, i, 1)))
+    end for
+    bytes.push(0)
+    for i = 1 to len(kind)
+        bytes.push(Asc(mid(kind, i, 1)))
+    end for
+    bytes.push(0)
+    if kind = "genre"
+        for each b in Utf8Bytes(key)
+            bytes.push(b)
+        end for
+    else
+        for i = 1 to len(key)
+            bytes.push(Asc(mid(key, i, 1)))
+        end for
+    end if
+    return bytes
+end function
+
+' The automatic-channel seed: splitmix64(fnv1a64(bytes)), or invalid for invalid arguments.
+function AutoSeed(serverId as string, kind as string, key as string) as dynamic
+    bytes = AutoSeedBytes(serverId, kind, key)
+    if bytes = invalid
+        return invalid
+    end if
+    return Splitmix64(Fnv1a64(bytes))
+end function

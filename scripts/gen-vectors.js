@@ -22,6 +22,38 @@ function q(s) {
   return `"${s}"`;
 }
 
+// A BrightScript string expression for any text: printable ASCII is written literally, everything else through Chr(),
+// so control and non-ASCII characters in a vector survive the trip.
+function bs(text) {
+  const parts = [];
+  let run = "";
+  for (const ch of text) {
+    const cp = ch.codePointAt(0);
+    if (cp >= 32 && cp <= 126 && ch !== '"') {
+      run += ch;
+    } else {
+      if (run !== "") parts.push(`"${run}"`);
+      run = "";
+      if (cp > 0xffff) {
+        // Chr() takes 16 bits in the headless runner, so a character beyond the BMP is written as its surrogate pair.
+        const v = cp - 0x10000;
+        parts.push(
+          `Chr(${0xd800 + (v >> 10)})`,
+          `Chr(${0xdc00 + (v & 0x3ff)})`,
+        );
+      } else {
+        parts.push(`Chr(${cp})`);
+      }
+    }
+  }
+  if (run !== "") parts.push(`"${run}"`);
+  return parts.length === 0 ? '""' : parts.join(" + ");
+}
+
+function nullable(v) {
+  return v === null ? "invalid" : bs(v);
+}
+
 function generate() {
   const sm = load("splitmix64.json");
   const fnv = load("fnv1a64.json");
@@ -52,6 +84,71 @@ function generate() {
   }
   lines.push("    ]");
   lines.push("end function");
+  const sm2 = sm.vectors;
+  lines.push("function SplitmixDecimals() as object");
+  lines.push("    return [");
+  for (const v of sm2) {
+    lines.push(
+      `        { inputHex: ${q(v.input.hex)}, inputDec: ${q(v.input.dec)}, outputHex: ${q(v.output.hex)}, outputDec: ${q(v.output.dec)} }`,
+    );
+  }
+  lines.push("    ]");
+  lines.push("end function");
+
+  const cid = load("canonical-id.json");
+  lines.push("function CanonicalIdVectors() as object");
+  lines.push("    return [");
+  for (const v of cid.vectors) {
+    lines.push(
+      `        { input: ${bs(v.input)}, normalised: ${nullable(v.normalised)}, strict: ${nullable(v.strict)} }`,
+    );
+  }
+  lines.push("    ]");
+  lines.push("end function");
+
+  const em = load("epoch-math.json");
+  lines.push("function EpochMathVectors() as object");
+  lines.push("    return [");
+  for (const v of em.vectors) {
+    const [hh, mm] = v.input.start.split(":").map(Number);
+    lines.push(
+      `        { t: ${v.input.t}#, offset: ${v.input.utcOffsetMinutes}, startHour: ${hh}, startMinute: ${mm}, epochHours: ${v.input.epochHours}, n: ${v.output.n}#, epochStart: ${v.output.epochStart}# }`,
+    );
+  }
+  lines.push("    ]");
+  lines.push("end function");
+
+  const es = load("epoch-seed.json");
+  lines.push("function EpochSeedVectors() as object");
+  lines.push("    return [");
+  for (const v of es.vectors) {
+    lines.push(
+      `        { seedHex: ${q(v.seed.hex)}, n: ${bs(v.n)}, stateHex: ${q(v.state.hex)}, outputHex: ${q(v.seed_n.hex)} }`,
+    );
+  }
+  lines.push("    ]");
+  lines.push("end function");
+
+  const au = load("auto-seed.json");
+  lines.push("function AutoSeedVectors() as object");
+  lines.push("    return [");
+  for (const v of au.vectors) {
+    lines.push(
+      `        { serverId: ${bs(v.serverId)}, kind: ${bs(v.kind)}, key: ${bs(v.key)}, bytesHex: ${q(v.bytesHex)}, fnvHex: ${q(v.fnv1a64.hex)}, seedHex: ${q(v.seed.hex)} }`,
+    );
+  }
+  lines.push("    ]");
+  lines.push("end function");
+  lines.push("function AutoSeedInvalid() as object");
+  lines.push("    return [");
+  for (const v of au.invalid) {
+    lines.push(
+      `        { why: ${bs(v.why)}, serverId: ${bs(v.serverId)}, kind: ${bs(v.kind)}, key: ${bs(v.key)} }`,
+    );
+  }
+  lines.push("    ]");
+  lines.push("end function");
+
   lines.push("function VectorCheckCount() as integer");
   lines.push(`    return ${vectorCheckCount()}`);
   lines.push("end function");
@@ -62,7 +159,22 @@ function generate() {
 function vectorCheckCount() {
   const sm = load("splitmix64.json");
   const fnv = load("fnv1a64.json");
-  return sm.vectors.length + sm.chain.outputs.length + fnv.vectors.length;
+  const cid = load("canonical-id.json").vectors.length * 2; // normalised and strict
+  const em = load("epoch-math.json").vectors.length * 2; // n and epochStart
+  const es = load("epoch-seed.json").vectors.length * 2; // state and output
+  const au = load("auto-seed.json");
+  const dec = sm.vectors.length * 4; // dec to hex, hex to dec, for input and output
+  return (
+    sm.vectors.length +
+    sm.chain.outputs.length +
+    fnv.vectors.length +
+    dec +
+    cid +
+    em +
+    es +
+    au.vectors.length * 3 +
+    au.invalid.length
+  );
 }
 
 module.exports = { generate, vectorCheckCount };

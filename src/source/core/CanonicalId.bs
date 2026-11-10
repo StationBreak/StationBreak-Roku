@@ -1,0 +1,49 @@
+' Item IDs in canonical form: exactly 32 lower-case hexadecimal characters (see CanonicalId.kt).
+
+' Normalises braces, hyphens and upper case away, then requires exactly 32 lower-case hex characters.
+function NormaliseId(input as string) as dynamic
+    if input = invalid
+        return invalid
+    end if
+    text = input
+    if len(text) >= 2 and left(text, 1) = "{" and right(text, 1) = "}"
+        text = mid(text, 2, len(text) - 2)
+    end if
+    digits = ""
+    for i = 1 to len(text)
+        c = Asc(mid(text, i, 1))
+        if c <> 45
+            if c >= 65 and c <= 90
+                c = c + 32
+            end if
+            digits = digits + Chr(c)
+        end if
+    end for
+    if len(digits) <> 32
+        return invalid
+    end if
+    for i = 1 to 32
+        c = Asc(mid(digits, i, 1))
+        if not ((c >= 48 and c <= 57) or (c >= 97 and c <= 102))
+            return invalid
+        end if
+    end for
+    return digits
+end function
+
+' Accepts only text that is already canonical; nothing is repaired.
+function StrictId(input as string) as dynamic
+    if input = invalid
+        return invalid
+    end if
+    if len(input) <> 32
+        return invalid
+    end if
+    for i = 1 to 32
+        c = Asc(mid(input, i, 1))
+        if not ((c >= 48 and c <= 57) or (c >= 97 and c <= 102))
+            return invalid
+        end if
+    end for
+    return input
+end function
