@@ -21,6 +21,12 @@ function StrictJsonMaxNameChars() as integer
     return 1024
 end function
 
+'' The most pieces (runs of plain characters and escapes) one string may have. Each piece is a short string object: a string of
+' nothing but escapes would otherwise make about 130,000 of them on a TV.
+function StrictJsonMaxStringPieces() as integer
+    return 20000
+end function
+
 ' The most values (and object members) a file may hold. A real rules file has a few hundred; the cap keeps a small hostile
 ' file such as 130,000 zeros from making tens of thousands of objects on a low-memory device.
 function StrictJsonMaxValues() as integer
@@ -149,6 +155,9 @@ function StrictJsonKind(value as dynamic) as string
     end if
     if t = "roAssociativeArray"
         k = value.kind
+        if type(k) <> "roString" and type(k) <> "String"
+            return "unknown"
+        end if
         if k = "object" or k = "array" or k = "number" or k = "null"
             return k
         end if
@@ -162,7 +171,7 @@ function StrictJsonGet(obj as dynamic, name as string) as dynamic
         return invalid
     end if
     kind = obj.kind
-    if kind = invalid
+    if type(kind) <> "roString" and type(kind) <> "String"
         return invalid
     end if
     if kind <> "object"
@@ -189,14 +198,14 @@ function StrictJsonIsWholeNumber(n as dynamic) as boolean
         return false
     end if
     kind = n.kind
-    if kind = invalid
+    if type(kind) <> "roString" and type(kind) <> "String"
         return false
     end if
     if kind <> "number"
         return false
     end if
     text = n.text
-    if text = invalid
+    if type(text) <> "roString" and type(text) <> "String"
         return false
     end if
     if text = "" or text = "-0"
@@ -294,6 +303,9 @@ function StrictJsonReadString(state as object) as object
         if c <> backslash
             idx = idx + 1
         else
+            if parts.count() > StrictJsonMaxStringPieces()
+                return StrictJsonFail("A string has too many escapes")
+            end if
             if idx > runStart
                 parts.push(mid(text, runStart, idx - runStart))
             end if
@@ -588,6 +600,10 @@ end function
 function StrictJsonParseSized(text as string, byteCount as integer) as object
     if byteCount > StrictJsonMaxBytes()
         return StrictJsonFail("The file is over 256 KiB")
+    end if
+    ' UTF-8 text cannot have fewer bytes than characters: a count like that came from a bug in the reader.
+    if byteCount < 0 or byteCount < len(text)
+        return StrictJsonFail("The file is not valid JSON")
     end if
     return StrictJsonParse(text)
 end function

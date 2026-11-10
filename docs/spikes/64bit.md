@@ -52,3 +52,10 @@ time, or a companion server.
   gives whole code points, surrogate pairs, or something else for a character like U+1F3AC from a JSON string is not
   known; a genre name with an emoji must be checked on a device before the automatic seeds can be trusted.
 - **The speed of the epoch and seed functions** is measured by nothing yet; the table above has the same caveat.
+- **Reading a rules file on a device (`StrictJson.bs`).** Three things the headless runner cannot show: (1) whether
+  `Chr` and `Asc` round-trip a code point above U+FFFF and whether `len` counts it as one character (the interpreter
+  truncates `Chr` to 16 bits, so a raw emoji and its escaped spelling are treated as different names there; the
+  device-only checks are `Asc(Chr(&h1F600)) = &h1F600` and `len(Chr(&h1F600)) = 1`); (2) how long `mid(text, i, 1)` takes
+  across a 256 KiB file of non-ASCII text, since a UTF-8 string may make that O(n) per call, in which case the reader
+  should parse an `roByteArray` instead; (3) the memory a worst-case file uses. Nothing reads a rules file yet; these
+  must be settled, and the byte-size and UTF-8 checks written, before a reader is wired up.

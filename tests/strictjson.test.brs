@@ -170,6 +170,11 @@ sub main()
     check("one over the size limit is refused", rejectsWith(edge + " ", "The file is over 256 KiB"))
     check("sized parse refuses by byte count", StrictJsonParseSized("{}", StrictJsonMaxBytes() + 1).ok = false)
     check("sized parse accepts within the byte count", StrictJsonParseSized("{}", 2).ok)
+    check("sized parse refuses a negative byte count", StrictJsonParseSized("{}", -1).ok = false)
+    check("sized parse refuses a byte count below the character count", StrictJsonParseSized("{}", 1).ok = false)
+    check("a string of nothing but escapes past the piece cap is refused", rejectsWith(Chr(34) + repeatText(Chr(92) + "n", StrictJsonMaxStringPieces() + 5) + Chr(34), "A string has too many escapes"))
+    check("kind of a malformed value is unknown", StrictJsonKind({ kind: 5 }) = "unknown" and StrictJsonKind({ kind: invalid }) = "unknown" and StrictJsonKind({ ok: true, value: {} }) = "unknown")
+    check("get and whole tolerate a malformed value", StrictJsonGet({ kind: 5 }, "x") = invalid and not StrictJsonIsWholeNumber({ kind: "number", text: 5 }))
 
     ' The value budget.
     ok20000 = "[" + repeatText("0,", StrictJsonMaxValues() - 2) + "0]"
