@@ -1,0 +1,104 @@
+' 64-bit unsigned integer as an 8-byte little-endian array of Integers 0..255.
+
+' Convert 16 hex digits (most significant first) to an 8-byte little-endian array.
+function U64FromHex(hex as string) as object
+    result = []
+    for i = 0 to 7
+        start = 15 - 2 * i
+        result.push(CInt(val(mid(hex, start, 2), 16)))
+    end for
+    return result
+end function
+
+' Convert an 8-byte little-endian array to 16 lower-case hex digits (most significant first).
+function U64ToHex(a as object) as string
+    result = ""
+    for i = 7 to 0 step -1
+        b = a[i]
+        hi = b \ 16
+        lo = b mod 16
+        result = result + mid("0123456789abcdef", hi + 1, 1) + mid("0123456789abcdef", lo + 1, 1)
+    end for
+    return result
+end function
+
+' Add two 64-bit values modulo 2^64, propagating the carry through every byte.
+function U64Add(a as object, b as object) as object
+    result = []
+    carry = 0
+    for i = 0 to 7
+        total = a[i] + b[i] + carry
+        result.push(total mod 256)
+        carry = total \ 256
+    end for
+    return result
+end function
+
+' Bytewise xor of two 64-bit values (xor is built from or/and/255 because there is no xor operator).
+function U64Xor(a as object, b as object) as object
+    result = []
+    for i = 0 to 7
+        av = a[i]
+        bv = b[i]
+        result.push((av or bv) and (255 - (av and bv)))
+    end for
+    return result
+end function
+
+' Logical shift right by 1..63 bits, bringing bits in from the next higher byte.
+function U64ShiftRight(a as object, n as integer) as object
+    whole = n \ 8
+    bits = n mod 8
+    result = []
+    for i = 0 to 7
+        idx = i + whole
+        v = 0
+        if idx <= 7
+            v = a[idx] >> bits
+            if bits > 0 and idx + 1 <= 7
+                v = v + ((a[idx + 1] << (8 - bits)) and 255)
+            end if
+        end if
+        result.push(v and 255)
+    end for
+    return result
+end function
+
+' Multiply two 64-bit values modulo 2^64 using schoolbook multiplication and carry propagation.
+function U64Mul(a as object, b as object) as object
+    cols = [0, 0, 0, 0, 0, 0, 0, 0]
+    for i = 0 to 7
+        for j = 0 to 7
+            k = i + j
+            if k <= 7
+                cols[k] = cols[k] + a[i] * b[j]
+            end if
+        end for
+    end for
+    result = []
+    carry = 0
+    for k = 0 to 7
+        total = cols[k] + carry
+        result.push(total mod 256)
+        carry = total \ 256
+    end for
+    return result
+end function
+
+' True if two 64-bit values are equal.
+function U64Equals(a as object, b as object) as boolean
+    return U64Compare(a, b) = 0
+end function
+
+' Unsigned compare of two 64-bit values: -1, 0 or 1, from the most significant byte down.
+function U64Compare(a as object, b as object) as integer
+    for i = 7 to 0 step -1
+        if a[i] < b[i]
+            return -1
+        end if
+        if a[i] > b[i]
+            return 1
+        end if
+    end for
+    return 0
+end function
