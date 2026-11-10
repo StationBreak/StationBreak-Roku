@@ -48,15 +48,15 @@ end function
 ' Logical shift right by 1..63 bits, bringing bits in from the next higher byte.
 function U64ShiftRight(a as object, n as integer) as object
     whole = n \ 8
-    rem = n mod 8
+    bits = n mod 8
     result = []
     for i = 0 to 7
         idx = i + whole
         v = 0
-        if idx <= 7 then
-            v = a[idx] >> rem
-            if rem > 0 and idx + 1 <= 7 then
-                v = v + ((a[idx + 1] << (8 - rem)) and 255)
+        if idx <= 7
+            v = a[idx] >> bits
+            if bits > 0 and idx + 1 <= 7
+                v = v + ((a[idx + 1] << (8 - bits)) and 255)
             end if
         end if
         result.push(v and 255)
@@ -70,7 +70,7 @@ function U64Mul(a as object, b as object) as object
     for i = 0 to 7
         for j = 0 to 7
             k = i + j
-            if k <= 7 then
+            if k <= 7
                 cols[k] = cols[k] + a[i] * b[j]
             end if
         end for
@@ -93,10 +93,10 @@ end function
 ' Unsigned compare of two 64-bit values: -1, 0 or 1, from the most significant byte down.
 function U64Compare(a as object, b as object) as integer
     for i = 7 to 0 step -1
-        if a[i] < b[i] then
+        if a[i] < b[i]
             return -1
         end if
-        if a[i] > b[i] then
+        if a[i] > b[i]
             return 1
         end if
     end for

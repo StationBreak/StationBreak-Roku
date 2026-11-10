@@ -39,22 +39,41 @@ try {
   record("CoreVersion", false, e.message);
 }
 
-// 3. fnv1a64 vector file: runs in Node because the headless runner cannot read it.
+// 3. The 64-bit primitives, run headlessly against the golden vectors. The vector data is generated into out/ for
+// this run only (scripts/gen-vectors.js); the runner cannot read files itself.
 try {
-  const file = path.resolve(
+  const { generate, vectorCheckCount } = require("./gen-vectors");
+  const staging = path.join(
     root,
-    "..",
-    "stationbreaktv",
-    "docs",
-    "rules-format",
-    "vectors",
-    "fnv1a64.json",
+    "out",
+    ".roku-deploy-staging",
+    "source",
+    "core",
   );
-  const data = JSON.parse(fs.readFileSync(file, "utf-8"));
-  const ok = Array.isArray(data.vectors) && data.vectors.length > 0;
-  record("fnv1a64 vectors present", ok, 'no "vectors" array, or it is empty');
+  const generated = path.join(root, "out", "tests", "vectors.generated.brs");
+  fs.mkdirSync(path.dirname(generated), { recursive: true });
+  fs.writeFileSync(generated, generate());
+  const files = ["U64.brs", "Primitives.brs"].map((f) => path.join(staging, f));
+  const out = execFileSync(
+    path.join(root, "node_modules", ".bin", "brs"),
+    [...files, generated, path.join(root, "tests", "primitives.test.brs")],
+    { cwd: root, encoding: "utf-8" },
+  );
+  const done = /DONE\s+(\d+) checks, (\d+) failed/.exec(out);
+  // The test checks for itself that every vector ran; here a clean DONE line, with no FAIL line, is required.
+  const ran = done !== null ? Number(done[1]) : 0;
+  const ok =
+    done !== null &&
+    Number(done[2]) === 0 &&
+    ran > vectorCheckCount() &&
+    !out.includes("FAIL");
+  record(
+    "primitives vectors",
+    ok,
+    ok ? "" : `ran ${ran}: ${out.trim().slice(0, 2000)}`,
+  );
 } catch (e) {
-  record("fnv1a64 vectors present", false, e.message);
+  record("primitives vectors", false, e.message);
 }
 
 const failed = results.filter((r) => !r.ok).length;

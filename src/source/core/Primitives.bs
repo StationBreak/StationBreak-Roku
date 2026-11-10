@@ -9,14 +9,32 @@ function Splitmix64(x as object) as object
     return U64Xor(z, U64ShiftRight(z, 31))
 end function
 
+' h * 0x100000001b3 modulo 2^64, for the FNV-1a step. The prime has three non-zero bytes (0xb3 at byte 0, 0x01 at
+' bytes 1 and 5), so the product is h * 0xb3 + (h shifted up one byte) + (h shifted up five bytes): about a third of the
+' work of the general U64Mul on the hot path of hash-keyed ordering. Every column stays below 2^16.
+function Fnv1a64MulPrime(h as object) as object
+    result = []
+    carry = 0
+    for i = 0 to 7
+        total = h[i] * 179 + carry
+        if i >= 1
+            total = total + h[i - 1]
+        end if
+        if i >= 5
+            total = total + h[i - 5]
+        end if
+        result.push(total mod 256)
+        carry = total \ 256
+    end for
+    return result
+end function
+
 ' 64-bit FNV-1a of an array of byte values 0..255, matching Fnv1a64.kt.
 function Fnv1a64(bytes as object) as object
     h = U64FromHex("cbf29ce484222325")
-    prime = U64FromHex("00000100000001b3")
     for each b in bytes
-        bx = [0, 0, 0, 0, 0, 0, 0, 0]
-        bx[0] = CInt(b)
-        h = U64Mul(U64Xor(h, bx), prime)
+        h[0] = (h[0] or b) and (255 - (h[0] and b))
+        h = Fnv1a64MulPrime(h)
     end for
     return h
 end function
