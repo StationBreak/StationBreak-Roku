@@ -434,6 +434,53 @@ try {
   record("rules ordering", false, e.message);
 }
 
+// 4j. The top-level rules decoder, run headlessly against documents made by the strict JSON reader.
+try {
+  const staging = path.join(
+    root,
+    "out",
+    ".roku-deploy-staging",
+    "source",
+    "core",
+  );
+  const out = execFileSync(
+    path.join(root, "node_modules", ".bin", "brs"),
+    [
+      ...[
+        "StrictJson",
+        "CanonicalId",
+        "U64",
+        "Primitives",
+        "U64Decimal",
+        "Seeds",
+        "RulesVocabulary",
+        "RulesFields",
+        "RulesSources",
+        "RulesFilters",
+        "RulesTiming",
+        "RulesOrdering",
+        "RulesDecode",
+      ].map((name) => path.join(staging, `${name}.brs`)),
+      path.join(root, "tests", "rulesdecode.test.brs"),
+    ],
+    { cwd: root, encoding: "utf-8" },
+  );
+  const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+  const ran = done !== null ? Number(done[1]) : 0;
+  const ok =
+    done !== null &&
+    Number(done[2]) === 0 &&
+    ran >= 295 &&
+    !out.includes("FAIL");
+  record(
+    "rules decode",
+    ok,
+    ok ? "" : `ran ${ran}: ${out.trim().slice(0, 2000)}`,
+  );
+} catch (e) {
+  record("rules decode", false, e.message);
+}
+
 // 5. The rating ladder against rating.json, run headlessly.
 try {
   const { generateRating } = require("./gen-vectors");

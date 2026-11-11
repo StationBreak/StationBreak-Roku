@@ -1,0 +1,388 @@
+' The top-level rules decoder: RulesDecoder.rules, seed and maxRating of decode.ts, and ChannelRules, effectiveExclusions,
+' effectiveCaps, requiredVersion and checkChannelRules of types.ts, over the part decoders (RulesSources, RulesTiming,
+' RulesFilters, RulesOrdering), the field helpers and the vocabulary. Ported one-to-one; see CONVENTIONS.md.
+'
+' BrightScript has no exceptions: every function returns { ok: true, value: ... } or { ok: false, reason: "...", check: b }.
+' A READ failure (the TypeScript's InvalidRules) is RulesFieldBad (check = false); a failure of a type CHECK (its
+' RulesTypeError) is RulesCheckBad (check = true). The reader treats them differently (reader.ts): a check failure makes
+' the file UNSUPPORTED when an unknown kind was recorded in `acc`, and invalid otherwise. A failure that comes from a part
+' decoder is returned AS IT IS, so its flag survives.
+'
+' An unknown ordering mode, filler mode or filter kind comes back from its decoder as { ok: true, value: invalid } (the
+' TypeScript's null): decoding goes on and the rules are built with that part absent; the caller consults `acc`.
+'
+' The rules are an associative array: formatVersion, name (invalid when absent), seed (a U64) and seedText, sources,
+' exclusions (invalid when absent), maxRating (invalid when absent), ordering, timing, filler, filters (invalid when
+' absent or unknown) and extras (an ordered array of { name, value } pairs).
+'
+' CALLER CONTRACT (reader.ts does this before it calls the decoder): `root` is the strict reader's OBJECT value (a file
+' whose top level is anything else is invalid before decoding), and `version` is the file's `formatVersion` as the version
+' gate read it (1 to 3; a newer file is "update required" and never reaches here). RulesDecodeOf does not re-check either.
+'
+' Names and kinds are matched with RulesNameIn / RulesStrEq, never `=` or an associative-array key (both fold case).
+
+' The names on the rating ladder, exactly spelled (RULES_VOCABULARY.RATINGS). A code-exact match.
+function RulesIsRating(text as string) as boolean
+    return RulesNameIn(text, ["TV-Y", "TV-G", "G", "Approved", "TV-Y7", "TV-Y7-FV", "TV-PG", "PG", "PG-13", "TV-14", "R", "TV-MA", "NC-17", "TV-X", "TV-AO"])
+end function
+
+' The ordering mode to use: shuffle when the file has no `ordering`. Ported from orderingMode.
+function RulesOrderingMode(rules as object) as string
+    if type(rules.ordering) = "Invalid"
+        return "shuffle"
+    end if
+    return rules.ordering.mode
+end function
+
+' The filler mode to use: none when the file has no `filler`. Ported from fillerMode.
+function RulesFillerMode(rules as object) as string
+    if type(rules.filler) = "Invalid"
+        return "none"
+    end if
+    return rules.filler.mode
+end function
+
+' The exclusions to use: none when the file has no `exclusions`. Ported from effectiveExclusions.
+function RulesEffectiveExclusions(rules as object) as object
+    if type(rules.exclusions) = "Invalid"
+        return []
+    end if
+    return rules.exclusions
+end function
+
+' The caps in force, or invalid when none are. `rotation` always has caps (the defaults when the file gives none), a
+' `shuffle` has them only when the file gives `caps`, and the other modes ignore them. Ported from effectiveCaps.
+function RulesEffectiveCaps(rules as object) as dynamic
+    mode = RulesOrderingMode(rules)
+    if RulesStrEq(mode, "rotation")
+        caps = invalid
+        if type(rules.ordering) <> "Invalid"
+            caps = rules.ordering.caps
+        end if
+        if type(caps) = "Invalid"
+            return { series: invalid, film: invalid, extras: [] }
+        end if
+        return caps
+    end if
+    if RulesStrEq(mode, "shuffle")
+        if type(rules.ordering) = "Invalid"
+            return invalid
+        end if
+        return rules.ordering.caps
+    end if
+    return invalid
+end function
+
+' True when one of `sources` has the kind `kind`.
+function RulesAnySourceKind(sources as object, kindName as string) as boolean
+    for i = 0 to sources.count() - 1
+        if RulesStrEq(sources[i].kind, kindName)
+            return true
+        end if
+    end for
+    return false
+end function
+
+' The lowest format version that has every feature these rules use: 3 for a version 3 feature (a studio source or
+' exclusion, a tags, studios or notGenres filter, a per-kind runtime, the curated order or one of its tunables), 2 for a
+' version 2 feature, else 1. Ported from requiredVersion.
+function RulesRequiredVersion(rules as object) as integer
+    constants = RulesConstants()
+    exclusions = RulesEffectiveExclusions(rules)
+    mode = RulesOrderingMode(rules)
+
+    usesV3 = RulesAnySourceKind(rules.sources, "studio") or RulesAnySourceKind(exclusions, "studio")
+    if type(rules.filters) <> "Invalid"
+        if RulesFilterUsesVersion3(rules.filters)
+            usesV3 = true
+        end if
+    end if
+    if RulesStrEq(mode, "curated")
+        usesV3 = true
+    end if
+    if type(rules.ordering) <> "Invalid"
+        if type(rules.ordering.repeatGapMinutes) <> "Invalid" or type(rules.ordering.pairUpToMinutes) <> "Invalid"
+            usesV3 = true
+        end if
+    end if
+
+    usesV2 = RulesAnySourceKind(rules.sources, "item") or RulesAnySourceKind(exclusions, "item")
+    if type(rules.filters) <> "Invalid"
+        usesV2 = true
+    end if
+    if RulesStrEq(mode, "rotation") or RulesStrEq(mode, "inOrder")
+        usesV2 = true
+    end if
+    if type(rules.ordering) <> "Invalid"
+        if type(rules.ordering.caps) <> "Invalid"
+            usesV2 = true
+        end if
+    end if
+
+    if usesV3
+        return constants.version3
+    end if
+    if usesV2
+        return constants.version2
+    end if
+    return 1
+end function
+
+' The names of the { name, value } pairs, for RulesFreeExtrasProblem.
+function RulesDecodeKeys(pairs as object) as object
+    keys = []
+    if type(pairs) <> "roArray"
+        return keys
+    end if
+    for i = 0 to pairs.count() - 1
+        keys.push(pairs[i].name)
+    end for
+    return keys
+end function
+
+' Fails unless `rules` are ones the file may hold: "" or the exact problem text checkChannelRules would throw, checked in
+' the TypeScript's order.
+function RulesCheckChannelRules(rules as object) as string
+    limits = RulesLimits()
+    constants = RulesConstants()
+    exclusions = RulesEffectiveExclusions(rules)
+
+    for i = 0 to rules.sources.count() - 1
+        problem = RulesSourceCheck(rules.sources[i])
+        if len(problem) > 0
+            return problem
+        end if
+    end for
+    for i = 0 to exclusions.count() - 1
+        problem = RulesSourceCheck(exclusions[i])
+        if len(problem) > 0
+            return problem
+        end if
+    end for
+    if type(rules.filler) <> "Invalid"
+        problem = RulesCheckFiller(rules.filler)
+        if len(problem) > 0
+            return problem
+        end if
+    end if
+    if type(rules.ordering) <> "Invalid"
+        problem = RulesCheckOrdering(rules.ordering)
+        if len(problem) > 0
+            return problem
+        end if
+    end if
+    problem = RulesCheckTiming(rules.timing)
+    if len(problem) > 0
+        return problem
+    end if
+    if type(rules.filters) <> "Invalid"
+        problem = RulesCheckFilters(rules.filters)
+        if len(problem) > 0
+            return problem
+        end if
+    end if
+
+    if rules.formatVersion < 1 or rules.formatVersion > limits.supportedFormatVersion
+        return "Only format versions 1 to 3 can be held"
+    end if
+    if rules.formatVersion < RulesRequiredVersion(rules)
+        return "The file version is below the lowest that has these features"
+    end if
+    if type(rules.name) <> "Invalid"
+        problem = RulesCheckText(rules.name, limits.maxNameCodePoints, "The name")
+        if len(problem) > 0
+            return problem
+        end if
+    end if
+    if rules.sources.count() < 1 or rules.sources.count() > limits.maxListEntries
+        return "There are 1 to 256 sources"
+    end if
+    if exclusions.count() > limits.maxListEntries
+        return "There are at most 256 exclusions"
+    end if
+    if type(rules.maxRating) <> "Invalid"
+        if not RulesIsRating(rules.maxRating)
+            return "The rating is not on the ladder"
+        end if
+    end if
+    if type(RulesEffectiveCaps(rules)) <> "Invalid"
+        if RulesEffectiveEpochHours(rules.timing) < constants.capsEpochHours
+            return "Caps need a 24-hour epoch"
+        end if
+    end if
+    problem = RulesFreeExtrasProblem(RulesDecodeKeys(rules.extras), RulesTopLevelNames(rules.formatVersion))
+    if len(problem) > 0
+        return problem
+    end if
+    if type(rules.ordering) <> "Invalid"
+        problem = RulesFreeExtrasProblem(RulesDecodeKeys(rules.ordering.extras), RulesOrderingNames(rules.formatVersion))
+        if len(problem) > 0
+            return problem
+        end if
+    end if
+    if type(rules.filters) <> "Invalid"
+        problem = RulesFreeExtrasProblem(RulesDecodeKeys(rules.filters.extras), RulesFilterNames(rules.formatVersion))
+        if len(problem) > 0
+            return problem
+        end if
+        problem = RulesFreeExtrasProblem(RulesDecodeKeys(rules.filters.runtimeExtras), RulesFilterRuntimeNames(rules.formatVersion))
+        if len(problem) > 0
+            return problem
+        end if
+    end if
+    return ""
+end function
+
+' RulesDecoder.seed: the `seed` must be a decimal string from 0 to 18446744073709551615 with no leading zeros.
+function RulesDecodeSeed(root as object) as object
+    found = RulesRequired(root, "seed", "")
+    if not found.ok
+        return found
+    end if
+    text = invalid
+    if StrictJsonKind(found.value) = "string"
+        text = found.value
+    end if
+    seed = invalid
+    if type(text) <> "Invalid"
+        seed = ParseSeed(text)
+    end if
+    if type(seed) = "Invalid"
+        return RulesFieldBad("seed must be a decimal string from 0 to 18446744073709551615, with no leading zeros")
+    end if
+    return RulesFieldOk({ text: text, value: seed })
+end function
+
+' RulesDecoder.maxRating: a rating spelled exactly as on the ladder.
+function RulesDecodeMaxRating(element as dynamic) as object
+    text = RulesString(element, "maxRating")
+    if not text.ok
+        return text
+    end if
+    if not RulesIsRating(text.value)
+        return RulesFieldBad("maxRating is not a rating on the ladder")
+    end if
+    return text
+end function
+
+' RulesDecoder.rules: builds the rules of a file of format `version` from the strict reader's object `root`. A feature of
+' version 2 or 3 is read only when the file says that version or later. A bad shape is a failure (the first problem, in
+' the TypeScript's order); an unknown kind is recorded in `acc` and the rest of the file is still checked.
+function RulesDecodeOf(root as object, version as integer, acc as object) as object
+    constants = RulesConstants()
+    limits = RulesLimits()
+
+    versionField = RulesRequired(root, "formatVersion", "")
+    if not versionField.ok
+        return versionField
+    end if
+    formatVersion = RulesInt(versionField.value, "formatVersion")
+    if not formatVersion.ok
+        return formatVersion
+    end if
+
+    decodedName = invalid
+    nameElement = StrictJsonGet(root, "name")
+    if type(nameElement) <> "Invalid"
+        nameResult = RulesName(nameElement, "name", limits.maxNameCodePoints)
+        if not nameResult.ok
+            return nameResult
+        end if
+        decodedName = nameResult.value
+    end if
+
+    seed = RulesDecodeSeed(root)
+    if not seed.ok
+        return seed
+    end if
+
+    sourcesField = RulesRequired(root, "sources", "")
+    if not sourcesField.ok
+        return sourcesField
+    end if
+    sources = RulesSourcesOf(sourcesField.value, version, acc, "sources", 1)
+    if not sources.ok
+        return sources
+    end if
+
+    exclusions = invalid
+    exclusionsElement = StrictJsonGet(root, "exclusions")
+    if type(exclusionsElement) <> "Invalid"
+        exclusionsResult = RulesSourcesOf(exclusionsElement, version, acc, "exclusions", 0)
+        if not exclusionsResult.ok
+            return exclusionsResult
+        end if
+        exclusions = exclusionsResult.value
+    end if
+
+    maxRating = invalid
+    maxRatingElement = StrictJsonGet(root, "maxRating")
+    if type(maxRatingElement) <> "Invalid"
+        ratingResult = RulesDecodeMaxRating(maxRatingElement)
+        if not ratingResult.ok
+            return ratingResult
+        end if
+        maxRating = ratingResult.value
+    end if
+
+    ordering = invalid
+    orderingElement = StrictJsonGet(root, "ordering")
+    if type(orderingElement) <> "Invalid"
+        orderingResult = RulesOrderingOf(orderingElement, version, acc)
+        if not orderingResult.ok
+            return orderingResult
+        end if
+        ordering = orderingResult.value
+    end if
+
+    timingField = RulesRequired(root, "timing", "")
+    if not timingField.ok
+        return timingField
+    end if
+    timing = RulesTimingOf(timingField.value)
+    if not timing.ok
+        return timing
+    end if
+
+    filler = invalid
+    fillerElement = StrictJsonGet(root, "filler")
+    if type(fillerElement) <> "Invalid"
+        fillerResult = RulesFillerOf(fillerElement, version, acc)
+        if not fillerResult.ok
+            return fillerResult
+        end if
+        filler = fillerResult.value
+    end if
+
+    filters = invalid
+    if version >= constants.version2
+        filtersElement = StrictJsonGet(root, "filters")
+        if type(filtersElement) <> "Invalid"
+            filtersResult = RulesFiltersOf(filtersElement, version, acc)
+            if not filtersResult.ok
+                return filtersResult
+            end if
+            filters = filtersResult.value
+        end if
+    end if
+
+    rules = {
+        formatVersion: formatVersion.value,
+        name: decodedName,
+        seed: seed.value.value,
+        seedText: seed.value.text,
+        sources: sources.value,
+        exclusions: exclusions,
+        maxRating: maxRating,
+        ordering: ordering,
+        timing: timing.value,
+        filler: filler,
+        filters: filters,
+        extras: RulesExtras(root, RulesTopLevelNames(version))
+    }
+    problem = RulesCheckChannelRules(rules)
+    if len(problem) > 0
+        return RulesCheckBad(problem)
+    end if
+    return RulesFieldOk(rules)
+end function
