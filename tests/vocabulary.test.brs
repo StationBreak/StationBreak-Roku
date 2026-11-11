@@ -34,6 +34,11 @@ function sameNumbers(actual as object, expected as object) as boolean
     return true
 end function
 
+' Case-exact text equality: BrightScript `=` ignores case.
+function same(a as string, b as string) as boolean
+    return RulesStrEq(a, b)
+end function
+
 sub main()
     m.total = 0
     m.failed = 0
@@ -115,21 +120,23 @@ sub main()
     check("start time with a letter minute", not RulesIsStartTime("12:3o"))
 
     ' requireText.
-    check("text fine", RulesCheckText("a", 5, "Name") = "")
-    check("text at the limit", RulesCheckText("abcde", 5, "Name") = "")
-    check("text empty", RulesCheckText("", 5, "Name") = "Name must be 1 to 5 characters")
-    check("text too long", RulesCheckText("abcdef", 5, "Name") = "Name must be 1 to 5 characters")
-    check("text with a surrogate", RulesCheckText("a" + Chr(55296), 5, "Name") = "Name has a character that is not valid text")
-    check("the label is used", RulesCheckText("", 100, "A filter genre") = "A filter genre must be 1 to 100 characters")
+    check("text fine", same(RulesCheckText("a", 5, "Name"), ""))
+    check("text at the limit", same(RulesCheckText("abcde", 5, "Name"), ""))
+    check("text empty", same(RulesCheckText("", 5, "Name"), "Name must be 1 to 5 characters"))
+    check("text too long", same(RulesCheckText("abcdef", 5, "Name"), "Name must be 1 to 5 characters"))
+    check("text with a surrogate", same(RulesCheckText("a" + Chr(55296), 5, "Name"), "Name has a character that is not valid text"))
+    check("the label is used", same(RulesCheckText("", 100, "A filter genre"), "A filter genre must be 1 to 100 characters"))
     check("max is spelled without a space", Instr(1, RulesCheckText("", 256, "X"), "  ") = 0)
 
     ' requireFreeExtras.
     known = RulesTopLevelNames(3)
-    check("no extras", RulesFreeExtrasProblem([], known) = "")
-    check("unrelated extras", RulesFreeExtrasProblem(["x-note", "comment"], known) = "")
-    check("an extra that reuses a known name", RulesFreeExtrasProblem(["comment", "seed"], known) = "An unknown field cannot reuse the known field name 'seed'")
-    check("the first offender is named", RulesFreeExtrasProblem(["name", "seed"], known) = "An unknown field cannot reuse the known field name 'name'")
-    check("a case-different extra is not a reuse", RulesFreeExtrasProblem(["Seed"], known) = "")
+    check("no extras", same(RulesFreeExtrasProblem([], known), ""))
+    check("unrelated extras", same(RulesFreeExtrasProblem(["x-note", "comment"], known), ""))
+    check("an extra that reuses a known name", same(RulesFreeExtrasProblem(["comment", "seed"], known), "An unknown field cannot reuse the known field name 'seed'"))
+    check("the first offender is named", same(RulesFreeExtrasProblem(["name", "seed"], known), "An unknown field cannot reuse the known field name 'name'"))
+    check("a case-different extra is not a reuse (as in the reference)", same(RulesFreeExtrasProblem(["Seed"], known), ""))
+    check("the echoed key keeps its case", same(RulesFreeExtrasProblem(["Seed", "seed"], known), "An unknown field cannot reuse the known field name 'seed'"))
+    check("a wrong-case message does not match", not same(RulesFreeExtrasProblem(["seed"], known), "An unknown field cannot reuse the known field name 'Seed'"))
 
     print "DONE " + stri(m.total) + " checks, " + stri(m.failed) + " failed"
 end sub

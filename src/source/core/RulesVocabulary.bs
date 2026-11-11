@@ -253,6 +253,12 @@ end function
 
 ' The problem text of requireFreeExtras for the first of `extraKeys` that is in
 ' `known`, comparing code points. "" when none of them is.
+'
+' An extra whose name differs from a known name only in case (`Seed` beside `seed`) is NOT a reuse here, exactly as in
+' the TypeScript and the Kotlin, so a file that has one reads the same on every platform. The code that stores extras
+' must therefore keep them under a case-exact key (StrictJsonEncodeName, never a plain associative-array key, which
+' would fold `Seed` into `seed`) and must not merge them with the known fields. The key is echoed into the message
+' unchanged: clean or truncate it where it is shown or logged. The caller passes strings only.
 function RulesFreeExtrasProblem(extraKeys as object, known as object) as string
     for i = 0 to extraKeys.count() - 1
         key = extraKeys[i]
