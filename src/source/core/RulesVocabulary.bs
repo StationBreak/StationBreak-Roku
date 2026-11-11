@@ -1,0 +1,265 @@
+' The fixed names, ranges and limits of rules format versions 1 to 3, shared by
+' the rules reader and by the checks on the types.
+'
+' Ported one-to-one from packages/core/src/rules/vocabulary.ts
+' (StationBreak-VegaOS), itself translated from the Kotlin RulesVocabulary.kt,
+' RulesLimits.kt, RatingLadder.kt and OrderingMode.kt.
+'
+' BrightScript has no exceptions, so every check that would throw a
+' RulesTypeError in the reference returns the reason text instead: "" when the
+' check passes, the exact message the reference would throw otherwise.
+'
+' BrightScript's `=` on strings — and associative-array keys — fold case, so
+' every name match here goes through RulesStrEq, which compares code points.
+' The rating ladder lives in Rating.bs, not here.
+
+' Code-point string equality: never folds case, unlike `=`.
+function RulesStrEq(a as string, b as string) as boolean
+    if len(a) <> len(b)
+        return false
+    end if
+    for i = 1 to len(a)
+        if asc(mid(a, i, 1)) <> asc(mid(b, i, 1))
+            return false
+        end if
+    end for
+    return true
+end function
+
+' The decimal spelling of `value` with no leading space. `Str()` adds a leading
+' space to a non-negative number, which a message must not carry.
+function RulesNumberOf(value as integer) as string
+    text = Str(value)
+    if len(text) > 0 and asc(left(text, 1)) = 32
+        return mid(text, 2, len(text) - 1)
+    end if
+    return text
+end function
+
+' RulesLimits.kt: the limits a reader applies to a file from outside. Whole-file
+' size and nesting checks live with the strict JSON reader.
+function RulesLimits() as object
+    return {
+        supportedFormatVersion: 3,
+        maxBytes: 256 * 1024,
+        tooBig: "The file is larger than 256 KiB",
+        maxDepth: 16,
+        maxListEntries: 256,
+        maxNameCodePoints: 100,
+        maxTextCodePoints: 256
+    }
+end function
+
+' The numeric values of RULES_VOCABULARY.
+function RulesConstants() as object
+    return {
+        version2: 2,
+        version3: 3,
+        maxBlockLength: 100,
+        minCap: 1,
+        maxCap: 10,
+        maxRuntimeMinutes: 1440,
+        maxRepeatGapMinutes: 1440,
+        minPairUpMinutes: 1,
+        maxPairUpMinutes: 1440,
+        defaultRepeatGapMinutes: 180,
+        defaultPairUpMinutes: 35,
+        capsEpochHours: 24,
+        maxGraceHours: 48,
+        maxMinRuntimeSeconds: 3600,
+        hourlyGrid: 60,
+        maxEvery: 1000,
+        minYear: 1,
+        maxYear: 9999,
+        minOffset: -720,
+        maxOffset: 840,
+        offsetStep: 15
+    }
+end function
+
+' The `timing.epochHours` values a rules file may use.
+function RulesEpochHours() as object
+    return [1, 2, 3, 4, 6, 8, 12, 24]
+end function
+
+' The `timing.gridMinutes` values a rules file may use.
+function RulesGridMinutes() as object
+    return [15, 30, 60]
+end function
+
+' True when `name` equals one entry of the roArray `names`, comparing code
+' points one by one.
+function RulesNameIn(name as string, names as object) as boolean
+    for i = 0 to names.count() - 1
+        if RulesStrEq(names[i], name)
+            return true
+        end if
+    end for
+    return false
+end function
+
+' The top-level field names that `version` knows.
+function RulesTopLevelNames(version as integer) as object
+    if version >= 2
+        return [
+            "formatVersion", "name", "seed", "sources", "exclusions",
+            "maxRating", "ordering", "timing", "filler", "filters"
+        ]
+    end if
+    return [
+        "formatVersion", "name", "seed", "sources", "exclusions",
+        "maxRating", "ordering", "timing", "filler"
+    ]
+end function
+
+' The `ordering` field names that `version` knows.
+function RulesOrderingNames(version as integer) as object
+    if version >= 3
+        return ["mode", "caps", "repeatGapMinutes", "pairUpToMinutes"]
+    end if
+    if version >= 2
+        return ["mode", "caps"]
+    end if
+    return ["mode"]
+end function
+
+' The `filters` field names that `version` knows.
+function RulesFilterNames(version as integer) as object
+    if version >= 3
+        return [
+            "genres", "years", "runtime", "kind", "tags", "studios",
+            "notGenres"
+        ]
+    end if
+    return ["genres", "years", "runtime", "kind"]
+end function
+
+' The `filters.runtime` field names that `version` knows.
+function RulesFilterRuntimeNames(version as integer) as object
+    if version >= 3
+        return ["minMinutes", "maxMinutes", "episode", "movie"]
+    end if
+    return ["minMinutes", "maxMinutes"]
+end function
+
+' The `ordering.caps` field names.
+function RulesCapsNames() as object
+    return ["series", "film"]
+end function
+
+' The `filters.years` field names.
+function RulesFilterYearsNames() as object
+    return ["from", "to"]
+end function
+
+' The `timing` field names.
+function RulesTimingNames() as object
+    return [
+        "blockLength", "alignToGrid", "epochHours", "graceHours",
+        "gridMinutes", "minRuntimeSeconds", "broadcastDay"
+    ]
+end function
+
+' The `timing.broadcastDay` field names.
+function RulesBroadcastDayNames() as object
+    return ["utcOffsetMinutes", "start"]
+end function
+
+' The `filler` field names.
+function RulesFillerNames() as object
+    return ["mode", "every", "source"]
+end function
+
+' The ordering modes, in the exact spelling a rules file uses. Each mode's wire
+' name is the mode itself, so this is also the wire-name list.
+function RulesOrderingModeNames() as object
+    return [
+        "shuffle", "chronological", "randomInOrder", "rotation", "inOrder",
+        "curated"
+    ]
+end function
+
+' The mode a wire name stands for, or invalid when no mode uses it. The match
+' is code-exact.
+function RulesOrderingModeFromWireName(name as string) as dynamic
+    modes = RulesOrderingModeNames()
+    for i = 0 to modes.count() - 1
+        if RulesStrEq(modes[i], name)
+            return modes[i]
+        end if
+    end for
+    return invalid
+end function
+
+' Unicode code points in `text`. A Roku string already holds whole code points,
+' so this is its length.
+function RulesCodePoints(text as string) as integer
+    return len(text)
+end function
+
+' True when `text` holds a character in the surrogate range, which a Roku
+' string can never pair with a neighbour.
+function RulesHasUnpairedSurrogate(text as string) as boolean
+    for i = 1 to len(text)
+        code = asc(mid(text, i, 1))
+        if code >= 55296 and code <= 57343
+            return true
+        end if
+    end for
+    return false
+end function
+
+' The `[01]` or `2[0-3]` hour `h1h2`, as ASCII codes.
+function RulesIsHour(h1 as integer, h2 as integer) as boolean
+    if h1 = 48 or h1 = 49
+        return h2 >= 48 and h2 <= 57
+    end if
+    if h1 = 50
+        return h2 >= 48 and h2 <= 51
+    end if
+    return false
+end function
+
+' True when `text` is exactly `^([01][0-9]|2[0-3]):(00|30)$`, whole.
+function RulesIsStartTime(text as string) as boolean
+    if len(text) <> 5
+        return false
+    end if
+
+    if asc(mid(text, 3, 1)) <> 58
+        return false
+    end if
+    if not RulesIsHour(asc(mid(text, 1, 1)), asc(mid(text, 2, 1)))
+        return false
+    end if
+
+    minute1 = asc(mid(text, 4, 1))
+    minute2 = asc(mid(text, 5, 1))
+    return (minute1 = 48 and minute2 = 48) or (minute1 = 51 and minute2 = 48)
+end function
+
+' The problem text of requireText: `text` must be 1 to `max` code points with
+' no unpaired surrogate. "" when fine.
+function RulesCheckText(text as string, max as integer, what as string) as string
+    length = RulesCodePoints(text)
+    if length < 1 or length > max
+        return what + " must be 1 to " + RulesNumberOf(max) + " characters"
+    end if
+    if RulesHasUnpairedSurrogate(text)
+        return what + " has a character that is not valid text"
+    end if
+    return ""
+end function
+
+' The problem text of requireFreeExtras for the first of `extraKeys` that is in
+' `known`, comparing code points. "" when none of them is.
+function RulesFreeExtrasProblem(extraKeys as object, known as object) as string
+    for i = 0 to extraKeys.count() - 1
+        key = extraKeys[i]
+        if RulesNameIn(key, known)
+            return "An unknown field cannot reuse the known field name '" +
+                key + "'"
+        end if
+    end for
+    return ""
+end function
