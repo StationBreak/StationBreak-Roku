@@ -1,0 +1,380 @@
+' The timing half of the rules decoder, ported one-to-one from `timingOf` and
+' `broadcastDayOf` in packages/core/src/rules/decode.ts (TimingDecoder.kt in the
+' Kotlin), and from the `BroadcastDay` and `Timing` shapes, the `effective…`
+' helpers for them, `checkBroadcastDay` and `checkTiming` in
+' packages/core/src/rules/types.ts.
+'
+' BrightScript has no exceptions. The two readers return
+' { ok: true, value: ... } or { ok: false, reason: "..." }, built with
+' RulesFieldOk / RulesFieldBad from RulesFields.bs, whose helpers (RulesRequired,
+' RulesString, RulesBoolean, RulesInt, RulesRanged, RulesAsObject, RulesExtras)
+' are called here, never redefined. The checks ported from the `init { … }`
+' blocks of types.ts return the reason text the TypeScript would throw, or ""
+' when the value passes: the same contract as RulesCheckText and
+' RulesFreeExtrasProblem in RulesVocabulary.bs.
+'
+' Every value comes from the strict JSON reader (StrictJson.bs). A member the
+' file left out is `invalid`; a JSON null is a PRESENT value and fails the
+' field's type check, exactly as the TypeScript's `obj.get` returning it would.
+'
+' Field names are matched with the vocabulary helpers (RulesNameIn, RulesStrEq),
+' never with `=` or an associative-array key, which fold case: a rules file must
+' read the same on every platform. `path` and `key` texts are built by the code,
+' never taken from the file.
+
+' True when `value` is one entry of the roArray `list`. Stands in for the
+' TypeScript's `RULES_VOCABULARY.EPOCH_HOURS.has` and `.GRID_MINUTES.has`.
+function RulesNumberIn(value as integer, list as object) as boolean
+    for i = 0 to list.count() - 1
+        if list[i] = value
+            return true
+        end if
+    end for
+    return false
+end function
+
+' The names of the { name, value } pairs RulesExtras returned, in the file's
+' order, for RulesFreeExtrasProblem (the port of requireFreeExtras). The pairs
+' are an array rather than an associative array so that a key differing from a
+' known name only in case (`Seed` beside `seed`) is kept, as in the TypeScript
+' and the Kotlin.
+function RulesTimingExtraKeys(pairs as object) as object
+    keys = []
+    for i = 0 to pairs.count() - 1
+        keys.push(pairs[i].name)
+    end for
+    return keys
+end function
+
+' ---------------------------------------------------------------------------
+' types.ts: the defaults and the effective… helpers
+' ---------------------------------------------------------------------------
+
+' effectiveStart: the start of the broadcast day, 06:00 when the file did not
+' say.
+function RulesEffectiveStart(day as object) as string
+    start = day.start
+    if type(start) = "Invalid"
+        return "06:00"
+    end if
+    return start
+end function
+
+' effectiveBlockLength: the most items in a block, 1 when the file did not say.
+function RulesEffectiveBlockLength(timing as object) as integer
+    blockLength = timing.blockLength
+    if type(blockLength) = "Invalid"
+        return 1
+    end if
+    return blockLength
+end function
+
+' effectiveAlignToGrid: true when the file did not say.
+function RulesEffectiveAlignToGrid(timing as object) as boolean
+    alignToGrid = timing.alignToGrid
+    if type(alignToGrid) = "Invalid"
+        return true
+    end if
+    return alignToGrid
+end function
+
+' effectiveEpochHours: the length of an epoch in hours, 24 when the file did not
+' say.
+function RulesEffectiveEpochHours(timing as object) as integer
+    epochHours = timing.epochHours
+    if type(epochHours) = "Invalid"
+        return 24
+    end if
+    return epochHours
+end function
+
+' effectiveGraceHours: the grace window G in hours, 6 when the file did not say.
+function RulesEffectiveGraceHours(timing as object) as integer
+    graceHours = timing.graceHours
+    if type(graceHours) = "Invalid"
+        return 6
+    end if
+    return graceHours
+end function
+
+' effectiveMinRuntimeSeconds: the shortest runtime that counts as a program, 60
+' when the file did not say.
+function RulesEffectiveMinRuntimeSeconds(timing as object) as integer
+    minRuntimeSeconds = timing.minRuntimeSeconds
+    if type(minRuntimeSeconds) = "Invalid"
+        return 60
+    end if
+    return minRuntimeSeconds
+end function
+
+' effectiveGridMinutes: the grid spacing in minutes, 30 when the file did not
+' say.
+function RulesEffectiveGridMinutes(timing as object) as integer
+    gridMinutes = timing.gridMinutes
+    if type(gridMinutes) = "Invalid"
+        return 30
+    end if
+    return gridMinutes
+end function
+
+' ---------------------------------------------------------------------------
+' types.ts: checkBroadcastDay and checkTiming
+' ---------------------------------------------------------------------------
+
+' checkBroadcastDay: "" when `day` is one the file may hold, else the reason
+' text the TypeScript would throw. `day` is the associative array
+' { utcOffsetMinutes, start, extras }.
+function RulesCheckBroadcastDay(day as object) as string
+    constants = RulesConstants()
+
+    offset = day.utcOffsetMinutes
+    if offset < constants.minOffset or offset > constants.maxOffset
+        return "The offset is out of range"
+    end if
+    if offset mod constants.offsetStep <> 0
+        return "The offset is a multiple of 15 minutes"
+    end if
+
+    start = day.start
+    if type(start) <> "Invalid"
+        if not RulesIsStartTime(start)
+            return "The start is HH:MM on a half hour"
+        end if
+    end if
+
+    keys = RulesTimingExtraKeys(day.extras)
+    return RulesFreeExtrasProblem(keys, RulesBroadcastDayNames())
+end function
+
+' checkTiming: "" when `timing` is one the file may hold, else the reason text
+' the TypeScript would throw.
+function RulesCheckTiming(timing as object) as string
+    problem = RulesCheckBroadcastDay(timing.broadcastDay)
+    if len(problem) > 0
+        return problem
+    end if
+
+    constants = RulesConstants()
+
+    blockLength = timing.blockLength
+    if type(blockLength) <> "Invalid"
+        if blockLength < 1 or blockLength > constants.maxBlockLength
+            return "A block is 1 to 100 items"
+        end if
+    end if
+
+    epochHours = timing.epochHours
+    if type(epochHours) <> "Invalid"
+        if not RulesNumberIn(epochHours, RulesEpochHours())
+            return "An epoch length must divide 24"
+        end if
+    end if
+
+    graceHours = timing.graceHours
+    if type(graceHours) <> "Invalid"
+        if graceHours < 0 or graceHours > constants.maxGraceHours
+            return "Grace is 0 to 48 hours"
+        end if
+    end if
+
+    minRuntimeSeconds = timing.minRuntimeSeconds
+    if type(minRuntimeSeconds) <> "Invalid"
+        if minRuntimeSeconds < 1 or minRuntimeSeconds > constants.maxMinRuntimeSeconds
+            return "The minimum runtime is 1 to 3600 seconds"
+        end if
+    end if
+
+    gridMinutes = timing.gridMinutes
+    if type(gridMinutes) <> "Invalid"
+        if not RulesNumberIn(gridMinutes, RulesGridMinutes())
+            return "The grid is 15, 30 or 60 minutes"
+        end if
+    end if
+
+    if RulesEffectiveGridMinutes(timing) = constants.hourlyGrid
+        start = RulesEffectiveStart(timing.broadcastDay)
+        if not RulesStrEq(right(start, 3), ":00")
+            return "With an hourly grid the day starts on the hour"
+        end if
+    end if
+
+    keys = RulesTimingExtraKeys(timing.extras)
+    return RulesFreeExtrasProblem(keys, RulesTimingNames())
+end function
+
+' ---------------------------------------------------------------------------
+' decode.ts: broadcastDayOf and timingOf
+' ---------------------------------------------------------------------------
+
+' broadcastDayOf: the `timing.broadcastDay` object, or the failure reason the
+' TypeScript would throw. The value is the associative array
+' { utcOffsetMinutes, start, extras }, `start` being `invalid` when the file did
+' not have it.
+function RulesBroadcastDayOf(element as dynamic) as object
+    obj = RulesAsObject(element)
+    if type(obj) = "Invalid"
+        return RulesFieldBad("timing.broadcastDay must be an object")
+    end if
+
+    path = "timing.broadcastDay"
+    constants = RulesConstants()
+
+    found = RulesRequired(obj, "utcOffsetMinutes", path)
+    if not found.ok
+        return found
+    end if
+    readOffset = RulesRanged(found.value, path + ".utcOffsetMinutes", constants.minOffset, constants.maxOffset)
+    if not readOffset.ok
+        return readOffset
+    end if
+    offset = readOffset.value
+    if offset mod constants.offsetStep <> 0
+        return RulesFieldBad(path + ".utcOffsetMinutes must be a multiple of 15")
+    end if
+
+    start = invalid
+    startElement = StrictJsonGet(obj, "start")
+    if type(startElement) <> "Invalid"
+        result = RulesString(startElement, path + ".start")
+        if not result.ok
+            return result
+        end if
+        start = result.value
+    end if
+    if type(start) <> "Invalid"
+        if not RulesIsStartTime(start)
+            return RulesFieldBad(path + ".start must be HH:MM on a half hour")
+        end if
+    end if
+
+    day = {
+        utcOffsetMinutes: offset,
+        start: start,
+        extras: RulesExtras(obj, RulesBroadcastDayNames())
+    }
+    problem = RulesCheckBroadcastDay(day)
+    if len(problem) > 0
+        return RulesFieldBad(problem)
+    end if
+    return RulesFieldOk(day)
+end function
+
+' timingOf: the `timing` object, or the failure reason the TypeScript would
+' throw. The value is the associative array
+' { blockLength, alignToGrid, epochHours, graceHours, gridMinutes,
+'   minRuntimeSeconds, broadcastDay, extras }, each part being `invalid` when the
+' file did not have it.
+'
+' The checks run in the TypeScript's order — epochHours, gridMinutes,
+' broadcastDay, the hourly-grid start, blockLength, alignToGrid, graceHours,
+' minRuntimeSeconds, then checkTiming — so the first problem a file has is the
+' one reported.
+function RulesTimingOf(element as dynamic) as object
+    obj = RulesAsObject(element)
+    if type(obj) = "Invalid"
+        return RulesFieldBad("timing must be an object")
+    end if
+
+    constants = RulesConstants()
+
+    epochHours = invalid
+    epochElement = StrictJsonGet(obj, "epochHours")
+    if type(epochElement) <> "Invalid"
+        result = RulesInt(epochElement, "timing.epochHours")
+        if not result.ok
+            return result
+        end if
+        if not RulesNumberIn(result.value, RulesEpochHours())
+            return RulesFieldBad("timing.epochHours must be on the list")
+        end if
+        epochHours = result.value
+    end if
+
+    gridMinutes = invalid
+    gridElement = StrictJsonGet(obj, "gridMinutes")
+    if type(gridElement) <> "Invalid"
+        result = RulesInt(gridElement, "timing.gridMinutes")
+        if not result.ok
+            return result
+        end if
+        if not RulesNumberIn(result.value, RulesGridMinutes())
+            return RulesFieldBad("timing.gridMinutes must be 15, 30 or 60")
+        end if
+        gridMinutes = result.value
+    end if
+
+    found = RulesRequired(obj, "broadcastDay", "timing")
+    if not found.ok
+        return found
+    end if
+    readDay = RulesBroadcastDayOf(found.value)
+    if not readDay.ok
+        return readDay
+    end if
+    broadcastDay = readDay.value
+
+    if type(gridMinutes) <> "Invalid"
+        if gridMinutes = constants.hourlyGrid
+            start = RulesEffectiveStart(broadcastDay)
+            if not RulesStrEq(right(start, 3), ":00")
+                return RulesFieldBad("timing.broadcastDay.start must be on the hour when timing.gridMinutes is 60")
+            end if
+        end if
+    end if
+
+    blockLength = invalid
+    blockElement = StrictJsonGet(obj, "blockLength")
+    if type(blockElement) <> "Invalid"
+        result = RulesRanged(blockElement, "timing.blockLength", 1, constants.maxBlockLength)
+        if not result.ok
+            return result
+        end if
+        blockLength = result.value
+    end if
+
+    alignToGrid = invalid
+    alignElement = StrictJsonGet(obj, "alignToGrid")
+    if type(alignElement) <> "Invalid"
+        result = RulesBoolean(alignElement, "timing.alignToGrid")
+        if not result.ok
+            return result
+        end if
+        alignToGrid = result.value
+    end if
+
+    graceHours = invalid
+    graceElement = StrictJsonGet(obj, "graceHours")
+    if type(graceElement) <> "Invalid"
+        result = RulesRanged(graceElement, "timing.graceHours", 0, constants.maxGraceHours)
+        if not result.ok
+            return result
+        end if
+        graceHours = result.value
+    end if
+
+    minRuntimeSeconds = invalid
+    runtimeElement = StrictJsonGet(obj, "minRuntimeSeconds")
+    if type(runtimeElement) <> "Invalid"
+        result = RulesRanged(runtimeElement, "timing.minRuntimeSeconds", 1, constants.maxMinRuntimeSeconds)
+        if not result.ok
+            return result
+        end if
+        minRuntimeSeconds = result.value
+    end if
+
+    timing = {
+        blockLength: blockLength,
+        alignToGrid: alignToGrid,
+        epochHours: epochHours,
+        graceHours: graceHours,
+        gridMinutes: gridMinutes,
+        minRuntimeSeconds: minRuntimeSeconds,
+        broadcastDay: broadcastDay,
+        extras: RulesExtras(obj, RulesTimingNames())
+    }
+    problem = RulesCheckTiming(timing)
+    if len(problem) > 0
+        return RulesFieldBad(problem)
+    end if
+    return RulesFieldOk(timing)
+end function
