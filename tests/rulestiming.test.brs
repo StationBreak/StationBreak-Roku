@@ -107,6 +107,15 @@ sub main()
     check("blockLength below", bad("{`blockLength`:0," + day + "}", "timing.blockLength must be from 1 to 100"))
     check("blockLength above", bad("{`blockLength`:101," + day + "}", "timing.blockLength must be from 1 to 100"))
     check("blockLength not a number", bad("{`blockLength`:`3`," + day + "}", "timing.blockLength must be a whole number"))
+    ' ---- a JSON null is a present value and fails the type check (it is not "absent") ----
+    for each field in ["epochHours", "gridMinutes", "blockLength", "graceHours", "minRuntimeSeconds"]
+        check("null " + field, bad("{`" + field + "`:null," + day + "}", "timing." + field + " must be a whole number"))
+    end for
+    check("null offset", bad("{`broadcastDay`:{`utcOffsetMinutes`:null}}", "timing.broadcastDay.utcOffsetMinutes must be a whole number"))
+    check("offset overflow", bad("{`broadcastDay`:{`utcOffsetMinutes`:4294967296}}", "timing.broadcastDay.utcOffsetMinutes must be a whole number"))
+    check("offset minus zero", bad("{`broadcastDay`:{`utcOffsetMinutes`:-0}}", "timing.broadcastDay.utcOffsetMinutes must be a whole number"))
+    check("blockLength minus zero", bad("{`blockLength`:-0," + day + "}", "timing.blockLength must be a whole number"))
+
     check("alignToGrid not a boolean", bad("{`alignToGrid`:1," + day + "}", "timing.alignToGrid must be true or false") and bad("{`alignToGrid`:null," + day + "}", "timing.alignToGrid must be true or false"))
     check("graceHours below", bad("{`graceHours`:-1," + day + "}", "timing.graceHours must be from 0 to 48"))
     check("graceHours above", bad("{`graceHours`:49," + day + "}", "timing.graceHours must be from 0 to 48"))
@@ -179,6 +188,30 @@ sub main()
     base.gridMinutes = invalid
     base.extras = [{ name: "gridMinutes", value: 1 }]
     check("checkTiming extras reuse", same(RulesCheckTiming(base), "An unknown field cannot reuse the known field name 'gridMinutes'"))
+    ' ---- the order of the checks inside checkTiming, with two faults at once ----
+    two = { blockLength: invalid, alignToGrid: invalid, epochHours: invalid, graceHours: invalid, gridMinutes: invalid, minRuntimeSeconds: invalid, broadcastDay: { utcOffsetMinutes: 0, start: invalid, extras: [] }, extras: [] }
+    two.blockLength = 0
+    two.epochHours = 5
+    check("order: block before epoch", same(RulesCheckTiming(two), "A block is 1 to 100 items"))
+    two.blockLength = invalid
+    two.graceHours = 49
+    check("order: epoch before grace", same(RulesCheckTiming(two), "An epoch length must divide 24"))
+    two.epochHours = invalid
+    two.minRuntimeSeconds = 0
+    check("order: grace before runtime", same(RulesCheckTiming(two), "Grace is 0 to 48 hours"))
+    two.graceHours = invalid
+    two.gridMinutes = 20
+    check("order: runtime before grid", same(RulesCheckTiming(two), "The minimum runtime is 1 to 3600 seconds"))
+    two.minRuntimeSeconds = invalid
+    two.gridMinutes = 20
+    two.broadcastDay.start = "06:30"
+    check("order: grid before the hourly start", same(RulesCheckTiming(two), "The grid is 15, 30 or 60 minutes"))
+    two.gridMinutes = 60
+    two.extras = [{ name: "blockLength", value: 1 }]
+    check("order: the hourly start before extras", same(RulesCheckTiming(two), "With an hourly grid the day starts on the hour"))
+    two.broadcastDay.extras = [{ name: "start", value: 1 }]
+    two.broadcastDay.start = "06:30"
+    check("order: the day's own check comes first", same(RulesCheckTiming(two), "An unknown field cannot reuse the known field name 'start'"))
     check("number in list", RulesNumberIn(5, [1, 5]) and not RulesNumberIn(2, [1, 5]) and not RulesNumberIn(1, []))
 
     print "DONE " + stri(m.total) + " checks, " + stri(m.failed) + " failed"

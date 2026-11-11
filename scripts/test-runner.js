@@ -311,7 +311,7 @@ try {
   const ok =
     done !== null &&
     Number(done[2]) === 0 &&
-    ran >= 170 &&
+    ran >= 200 &&
     !out.includes("FAIL");
   record(
     "rules timing",
