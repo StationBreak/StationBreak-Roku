@@ -254,7 +254,7 @@ function RulesBroadcastDayOf(element as dynamic) as object
     }
     problem = RulesCheckBroadcastDay(day)
     if len(problem) > 0
-        return RulesFieldBad(problem)
+        return RulesCheckBad(problem)
     end if
     return RulesFieldOk(day)
 end function
@@ -374,7 +374,7 @@ function RulesTimingOf(element as dynamic) as object
     }
     problem = RulesCheckTiming(timing)
     if len(problem) > 0
-        return RulesFieldBad(problem)
+        return RulesCheckBad(problem)
     end if
     return RulesFieldOk(timing)
 end function

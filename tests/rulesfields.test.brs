@@ -130,5 +130,10 @@ sub main()
     check("extras of a value that is not an object is empty", RulesExtras(invalid, known).count() = 0 and RulesExtras("x", known).count() = 0 and RulesExtras([1], known).count() = 0)
     check("extras does not fail on a known-name reuse itself", RulesExtras(V("{`A`:1}"), known).count() = 1)
 
+    ' ---- read failures are not check failures ----
+    check("a read failure carries check = false", RulesInt(V("`x`"), "p").check = false and RulesRequired(V("{}"), "a", "").check = false and RulesString(V("1"), "p").check = false)
+    check("RulesCheckBad marks a check failure", RulesCheckBad("m").ok = false and same(RulesCheckBad("m").reason, "m") and RulesCheckBad("m").check = true)
+    check("RulesFieldBad marks a read failure", RulesFieldBad("m").ok = false and RulesFieldBad("m").check = false)
+
     print "DONE " + stri(m.total) + " checks, " + stri(m.failed) + " failed"
 end sub

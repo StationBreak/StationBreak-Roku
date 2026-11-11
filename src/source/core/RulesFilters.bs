@@ -175,7 +175,7 @@ function RulesFiltersOf(element as dynamic, version as integer, acc as object) a
 
     problem = RulesCheckFilters(filters)
     if len(problem) > 0
-        return RulesFieldBad(problem)
+        return RulesCheckBad(problem)
     end if
     return RulesFieldOk(filters)
 end function

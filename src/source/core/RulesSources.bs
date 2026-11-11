@@ -240,7 +240,7 @@ end function
 function RulesSourceChecked(source as object) as object
     problem = RulesSourceCheck(source)
     if len(problem) > 0
-        return RulesFieldBad(problem)
+        return RulesCheckBad(problem)
     end if
     return RulesFieldOk(source)
 end function
