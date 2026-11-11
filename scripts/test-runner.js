@@ -322,6 +322,43 @@ try {
   record("rules timing", false, e.message);
 }
 
+// 4g. The source decoder, run headlessly against values made by the strict JSON reader.
+try {
+  const staging = path.join(
+    root,
+    "out",
+    ".roku-deploy-staging",
+    "source",
+    "core",
+  );
+  const out = execFileSync(
+    path.join(root, "node_modules", ".bin", "brs"),
+    [
+      path.join(staging, "StrictJson.brs"),
+      path.join(staging, "CanonicalId.brs"),
+      path.join(staging, "RulesVocabulary.brs"),
+      path.join(staging, "RulesFields.brs"),
+      path.join(staging, "RulesSources.brs"),
+      path.join(root, "tests", "rulessources.test.brs"),
+    ],
+    { cwd: root, encoding: "utf-8" },
+  );
+  const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+  const ran = done !== null ? Number(done[1]) : 0;
+  const ok =
+    done !== null &&
+    Number(done[2]) === 0 &&
+    ran >= 160 &&
+    !out.includes("FAIL");
+  record(
+    "rules sources",
+    ok,
+    ok ? "" : `ran ${ran}: ${out.trim().slice(0, 2000)}`,
+  );
+} catch (e) {
+  record("rules sources", false, e.message);
+}
+
 // 5. The rating ladder against rating.json, run headlessly.
 try {
   const { generateRating } = require("./gen-vectors");

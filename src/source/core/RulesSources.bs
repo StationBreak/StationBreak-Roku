@@ -1,0 +1,287 @@
+'
+' The source decoder of the rules reader: a channel's sources, its exclusions
+' and its filler source, plus the source shapes and their checks.
+'
+' Ported one-to-one from the `SourceDecoder` class of
+' packages/core/src/rules/decode.ts (the Kotlin SourceDecoder.kt in
+' ../stationbreaktv/core/engine/src/commonMain), and from the source types,
+' `checkSource` and the field-name sets of packages/core/src/rules/types.ts
+' (Source.kt). See CONVENTIONS.md.
+'
+' BrightScript has no exceptions, so every function here returns
+' { ok: true, value: ... } or { ok: false, reason: "..." }, built with
+' RulesFieldOk / RulesFieldBad (RulesFields.bs). A failure is returned at once,
+' so the first problem in a file is the one reported, in the same order as
+' decode.ts. Every kind name and field name is matched with RulesNameIn or
+' RulesStrEq, never with `=` or an associative-array key: those fold case, and
+' a rules file must read the same on every platform.
+'
+' The Kotlin/TypeScript UnsupportedKinds accumulator is the `acc` argument: an
+' associative array { reason: invalid } that RulesUnsupportedMark fills with the
+' FIRST kind name in the file that this version does not know. A source with an
+' unknown kind is skipped (RulesSourceOf gives back invalid), not fatal; the
+' caller turns a filled `acc` into an unsupported file.
+'
+' Decoded sources are associative arrays with a `kind` string plus the fields
+' types.ts names; `extras` is the { name, value } pair list RulesExtras gives.
+' A field the file did not write is invalid. `path` is always text the code
+' builds ("sources", "sources[0]", "filler.source"), never text from the file.
+
+' The source kinds a file of `version` knows, in the order decode.ts adds them:
+' the version 1 kinds, plus `item` from version 2 and `studio` from version 3.
+function RulesSourceKinds(version as integer) as object
+    constants = RulesConstants()
+    kinds = ["library", "genre", "collection", "tag", "yearRange", "series"]
+    if version >= constants.version2
+        kinds.push("item")
+    end if
+    if version >= constants.version3
+        kinds.push("studio")
+    end if
+    return kinds
+end function
+
+' The kinds a filler source may be. Ported from FILLER_SOURCE_KINDS.
+function RulesFillerSourceKinds() as object
+    return ["library", "collection", "tag"]
+end function
+
+' The field names a `type`+`id` source knows. Ported from SOURCE_ID_FIELDS.
+function RulesSourceIdFields() as object
+    return ["type", "id"]
+end function
+
+' The field names a `type`+`name` source knows. Ported from SOURCE_NAME_FIELDS.
+function RulesSourceNameFields() as object
+    return ["type", "name"]
+end function
+
+' The field names a `type`+`from`+`to` source knows. Ported from
+' SOURCE_YEAR_FIELDS.
+function RulesSourceYearFields() as object
+    return ["type", "from", "to"]
+end function
+
+' The accumulator of the TypeScript's UnsupportedKinds: records the FIRST kind
+' name this version does not know, and no later one. `acc` is
+' { reason: invalid } before the first record; `value` is the name from the file
+' and is shown only through RulesShown, which keeps file text out of reasons it
+' is not safe to echo.
+sub RulesUnsupportedMark(acc as object, what as string, value as string)
+    if type(acc.reason) <> "Invalid"
+        return
+    end if
+    acc.reason = what + " '" + RulesShown(value) + "' is not known to this version"
+end sub
+
+' The TypeScript's SourceDecoder.list: reads a whole source list. `path` is the
+' code-built path ("sources", "exclusions") and `least` the least number of
+' entries it must hold (1 for sources, 0 for exclusions). Entries with an
+' unknown kind are recorded in `acc` and left out, exactly as list() does.
+function RulesSourcesOf(element as dynamic, version as integer, acc as object, path as string, least as integer) as object
+    if StrictJsonKind(element) <> "array"
+        return RulesFieldBad(path + " must be a list")
+    end if
+
+    items = element.items
+    limits = RulesLimits()
+
+    if items.count() < least
+        return RulesFieldBad(path + " must have at least " + RulesNumberOf(least) + " entry")
+    end if
+    if items.count() > limits.maxListEntries
+        return RulesFieldBad(path + " has more than " + RulesNumberOf(limits.maxListEntries) + " entries")
+    end if
+
+    ' The kinds are the same for every entry, so they are built once here.
+    kinds = RulesSourceKinds(version)
+
+    sources = []
+    for i = 0 to items.count() - 1
+        result = RulesSourceDecode(kinds, items[i], path + "[" + RulesNumberOf(i) + "]", acc, false)
+        if not result.ok
+            return result
+        end if
+        if type(result.value) <> "Invalid"
+            sources.push(result.value)
+        end if
+    end for
+    return RulesFieldOk(sources)
+end function
+
+' The TypeScript's SourceDecoder.source for one entry, with the file's `version`
+' deciding the known kinds. `filler` is true for a filler source, which must be
+' a library, a collection or a tag. Gives back invalid for an unknown kind,
+' which the caller skips.
+function RulesSourceOf(element as dynamic, path as string, version as integer, acc as object, filler as boolean) as object
+    return RulesSourceDecode(RulesSourceKinds(version), element, path, acc, filler)
+end function
+
+' The body of RulesSourceOf, with the known kinds already built.
+function RulesSourceDecode(kinds as object, element as dynamic, path as string, acc as object, filler as boolean) as object
+    obj = RulesAsObject(element)
+    if type(obj) = "Invalid"
+        return RulesFieldBad(path + " must be an object")
+    end if
+
+    typeField = RulesRequired(obj, "type", path)
+    if not typeField.ok
+        return typeField
+    end if
+    typeText = RulesString(typeField.value, path + ".type")
+    if not typeText.ok
+        return typeText
+    end if
+
+    kindName = typeText.value
+    known = RulesNameIn(kindName, kinds)
+    if known and filler and not RulesNameIn(kindName, RulesFillerSourceKinds())
+        return RulesFieldBad(path + ".type must be library, collection or tag")
+    end if
+    if not known
+        RulesUnsupportedMark(acc, "source kind", kindName)
+        return RulesFieldOk(invalid)
+    end if
+    return RulesSourceBuild(kindName, obj, path)
+end function
+
+' The TypeScript's SourceDecoder.build: builds a source of a known kind. The
+' `id`, then the `extras`, are read before the shape is checked, as the Kotlin
+' and the TypeScript read them.
+function RulesSourceBuild(kindName as string, obj as object, path as string) as object
+    if RulesNameIn(kindName, ["library", "collection", "series", "item"])
+        idField = RulesSourceId(obj, path)
+        if not idField.ok
+            return idField
+        end if
+        source = { kind: kindName, id: idField.value, extras: RulesExtras(obj, RulesSourceIdFields()) }
+        return RulesSourceChecked(source)
+    end if
+
+    if RulesNameIn(kindName, ["genre", "tag", "studio"])
+        nameField = RulesSourceName(obj, path)
+        if not nameField.ok
+            return nameField
+        end if
+        source = { kind: kindName, name: nameField.value, extras: RulesExtras(obj, RulesSourceNameFields()) }
+        return RulesSourceChecked(source)
+    end if
+
+    return RulesSourceYearRange(obj, path)
+end function
+
+' The TypeScript's SourceDecoder.id: the `id` of a `type`+`id` source, which must be 32 lower-case hexadecimal
+' characters (StrictId in CanonicalId.bs repairs nothing). The value is the id text.
+function RulesSourceId(obj as object, path as string) as object
+    idField = RulesRequired(obj, "id", path)
+    if not idField.ok
+        return idField
+    end if
+    text = RulesString(idField.value, path + ".id")
+    if not text.ok
+        return text
+    end if
+    parsed = StrictId(text.value)
+    if type(parsed) = "Invalid"
+        return RulesFieldBad(path + ".id must be 32 lower-case hexadecimal characters")
+    end if
+    return RulesFieldOk(parsed)
+end function
+
+' The TypeScript's SourceDecoder.sourceName: the `name` of a `type`+`name`
+' source, 1 to MAX_TEXT_CODE_POINTS code points.
+function RulesSourceName(obj as object, path as string) as object
+    nameField = RulesRequired(obj, "name", path)
+    if not nameField.ok
+        return nameField
+    end if
+    return RulesName(nameField.value, path + ".name", RulesLimits().maxTextCodePoints)
+end function
+
+' The TypeScript's SourceDecoder.yearRange: the `from` and `to` of a
+' `yearRange` source, each a year, with `to` not below `from`.
+function RulesSourceYearRange(obj as object, path as string) as object
+    constants = RulesConstants()
+
+    fromField = RulesRequired(obj, "from", path)
+    if not fromField.ok
+        return fromField
+    end if
+    fromValue = RulesRanged(fromField.value, path + ".from", constants.minYear, constants.maxYear)
+    if not fromValue.ok
+        return fromValue
+    end if
+
+    toField = RulesRequired(obj, "to", path)
+    if not toField.ok
+        return toField
+    end if
+    toValue = RulesRanged(toField.value, path + ".to", constants.minYear, constants.maxYear)
+    if not toValue.ok
+        return toValue
+    end if
+
+    if toValue.value < fromValue.value
+        return RulesFieldBad(path + ".to must not be lower than " + path + ".from")
+    end if
+
+    source = { kind: "yearRange", from: fromValue.value, to: toValue.value, extras: RulesExtras(obj, RulesSourceYearFields()) }
+    return RulesSourceChecked(source)
+end function
+
+' The TypeScript's sourceChecked: fails with the message checkSource gives, or
+' gives the source back. A decoded source always passes, because build() reads
+' every field checkSource checks before the shape is built; it is ported so the
+' two halves cannot drift.
+function RulesSourceChecked(source as object) as object
+    problem = RulesSourceCheck(source)
+    if len(problem) > 0
+        return RulesFieldBad(problem)
+    end if
+    return RulesFieldOk(source)
+end function
+
+' The names of the { name, value } pairs RulesExtras gives, in order, for
+' RulesFreeExtrasProblem (the port of requireFreeExtras).
+function RulesSourceExtraKeys(extras as object) as object
+    keys = []
+    if type(extras) <> "roArray"
+        return keys
+    end if
+    for i = 0 to extras.count() - 1
+        keys.push(extras[i].name)
+    end for
+    return keys
+end function
+
+' Ported from checkSource in types.ts. "" when the shape is one the file may
+' hold, else the exact message RulesTypeError would carry.
+function RulesSourceCheck(source as object) as string
+    kindName = source.kind
+    limits = RulesLimits()
+    constants = RulesConstants()
+
+    if RulesNameIn(kindName, ["library", "collection", "series", "item"])
+        return RulesFreeExtrasProblem(RulesSourceExtraKeys(source.extras), RulesSourceIdFields())
+    end if
+
+    if RulesNameIn(kindName, ["genre", "tag", "studio"])
+        problem = RulesCheckText(source.name, limits.maxTextCodePoints, "A name")
+        if len(problem) > 0
+            return problem
+        end if
+        return RulesFreeExtrasProblem(RulesSourceExtraKeys(source.extras), RulesSourceNameFields())
+    end if
+
+    if RulesStrEq(kindName, "yearRange")
+        if source.from < constants.minYear or source.from > constants.maxYear
+            return "A year is from 1 to 9999"
+        end if
+        if source.to < source.from or source.to > constants.maxYear
+            return "The last year must be from the first year to 9999"
+        end if
+        return RulesFreeExtrasProblem(RulesSourceExtraKeys(source.extras), RulesSourceYearFields())
+    end if
+
+    return ""
+end function
