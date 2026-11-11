@@ -116,6 +116,78 @@ try {
   record("strict json", false, e.message);
 }
 
+// 4b. The byte reader. The cases of strictjson.test.brs are run through it (text to UTF-8 bytes), then its own raw-byte
+// cases. The interpreter's roByteArray indexing is O(n) where a Roku's is O(1), so the large and timing cases of the
+// text test are left out here (they are measured on a device).
+try {
+  const staging = path.join(
+    root,
+    "out",
+    ".roku-deploy-staging",
+    "source",
+    "core",
+  );
+  const helpers = path.join(root, "tests", "strictjsonbytes.helpers.brs");
+  const drop = [
+    "edge = ",
+    "exactly the size limit",
+    "nothing but escapes past the piece cap",
+    "ok20000",
+    "exactly the value cap",
+    "over = ",
+    "one over the value cap",
+    "one over the size limit",
+  ];
+  const text = fs
+    .readFileSync(path.join(root, "tests", "strictjson.test.brs"), "utf-8")
+    .split("\n")
+    .filter(
+      (line) =>
+        !line.trim().startsWith("timed(") &&
+        !drop.some((d) => line.includes(d)),
+    )
+    .join("\n")
+    .split("StrictJsonParse(")
+    .join("ParseViaBytes(");
+  const generated = path.join(
+    root,
+    "out",
+    "tests",
+    "strictjson.bytes.generated.brs",
+  );
+  fs.mkdirSync(path.dirname(generated), { recursive: true });
+  fs.writeFileSync(generated, text);
+  for (const [label, file, minimum] of [
+    ["strict json bytes (text cases)", generated, 100],
+    [
+      "strict json bytes (raw bytes)",
+      path.join(root, "tests", "strictjsonbytes.test.brs"),
+      90,
+    ],
+  ]) {
+    const out = execFileSync(
+      path.join(root, "node_modules", ".bin", "brs"),
+      [
+        path.join(staging, "StrictJson.brs"),
+        path.join(staging, "StrictJsonBytes.brs"),
+        helpers,
+        file,
+      ],
+      { cwd: root, encoding: "utf-8" },
+    );
+    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+    const ran = done !== null ? Number(done[1]) : 0;
+    const ok =
+      done !== null &&
+      Number(done[2]) === 0 &&
+      ran >= minimum &&
+      !out.includes("FAIL");
+    record(label, ok, ok ? "" : `ran ${ran}: ${out.trim().slice(0, 2000)}`);
+  }
+} catch (e) {
+  record("strict json bytes", false, e.message);
+}
+
 // 4c. The rules vocabulary: names, limits and checks, run headlessly.
 try {
   const staging = path.join(
