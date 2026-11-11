@@ -6,7 +6,7 @@ BrightScript has no exceptions: every function returns `{ ok: true, value: ... }
 
 Decoded sources are associative arrays with a `kind` string key plus the fields types.ts names, absent optional fields `invalid`, and `extras` as the roArray of `{ name, value }` pairs from RulesExtras.
 
-Public function names (exact): `RulesSourcesOf(element as dynamic, version as integer, acc as object) as object` (the TypeScript's list-of-sources decode, whatever its entry point is called) and one `RulesSourceOf(element as dynamic, path as string, version as integer, acc as object) as object` for a single entry. Keep the TypeScript's order of checks so the FIRST problem is the one reported, with its messages. Paths are code-built text (e.g. `sources[` + index + `]`), never file text.
+Public function names (exact): `RulesSourcesOf(element as dynamic, version as integer, acc as object, path as string, least as integer) as object` (the TypeScript's list-of-sources decode, whatever its entry point is called) and one `RulesSourceOf(element as dynamic, path as string, version as integer, acc as object, filler as boolean) as object` for a single entry. Keep the TypeScript's order of checks so the FIRST problem is the one reported, with its messages. Paths are code-built text (e.g. `sources[` + index + `]`), never file text.
 
 Rules that matter:
 - NEVER compare text with `=` where case matters and never use an associative array to match a member or kind name: use `RulesNameIn`, `RulesStrEq`. (Wire names and kinds are case-exact.)

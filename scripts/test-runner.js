@@ -348,7 +348,7 @@ try {
   const ok =
     done !== null &&
     Number(done[2]) === 0 &&
-    ran >= 160 &&
+    ran >= 175 &&
     !out.includes("FAIL");
   record(
     "rules sources",

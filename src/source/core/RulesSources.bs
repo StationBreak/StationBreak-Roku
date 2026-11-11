@@ -109,10 +109,14 @@ function RulesSourcesOf(element as dynamic, version as integer, acc as object, p
     return RulesFieldOk(sources)
 end function
 
-' The TypeScript's SourceDecoder.source for one entry, with the file's `version`
-' deciding the known kinds. `filler` is true for a filler source, which must be
-' a library, a collection or a tag. Gives back invalid for an unknown kind,
-' which the caller skips.
+' The TypeScript's SourceDecoder.source for one entry, with the file's `version` deciding the known kinds. `filler`
+' is true for a filler source, which must be a library, a collection or a tag.
+'
+' CONTRACT. The result is { ok: true, value: <source> } for a source, { ok: false, reason } for a bad one, and
+' { ok: true, value: invalid } for an UNKNOWN kind: that is not a failure and not a missing value: the kind was
+' recorded in `acc` (the first one only) and the entry is skipped. A caller that must tell "absent" from "unknown"
+' (the filler decoder: decode.ts reports "filler.source is required" only while `acc.reason` is still invalid) must
+' consult `acc`, never `value = invalid` alone. A decoded source is never invalid.
 function RulesSourceOf(element as dynamic, path as string, version as integer, acc as object, filler as boolean) as object
     return RulesSourceDecode(RulesSourceKinds(version), element, path, acc, filler)
 end function
@@ -283,5 +287,5 @@ function RulesSourceCheck(source as object) as string
         return RulesFreeExtrasProblem(RulesSourceExtraKeys(source.extras), RulesSourceYearFields())
     end if
 
-    return ""
+    return "A source of an unknown kind"
 end function

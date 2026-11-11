@@ -146,6 +146,20 @@ sub main()
     check("from checked before to", badOne("{`type`:`yearRange`,`from`:0,`to`:0}", 3, "sources[0].from must be from 1 to 9999"))
     check("id is checked before extras and type before id", badOne("{`id`:5}", 3, "sources[0].type is missing"))
 
+    ' ---- more refusals and skips ----
+    check("an id of 31 hex digits and one non-ASCII character is refused", badOne("{`type`:`library`,`id`:`" + String(31, "a") + Chr(233) + "`}", 3, "sources[0].id must be 32 lower-case hexadecimal characters"))
+    for each folded in ["Tag", "TAG", "LIBRARY", "Collection"]
+        acc = newAcc()
+        r = RulesSourceOf(J("{`type`:`" + folded + "`,`name`:`x`," + id + "}"), "filler.source", 3, acc, true)
+        check("a case-folded kind in filler mode is unknown, not refused: " + folded, r.ok and type(r.value) = "Invalid" and not (acc.reason = invalid))
+    end for
+    acc = newAcc()
+    r = one("{`type`:`weird`,`id`:5,`name`:7,`from`:`x`}", 3, false, acc)
+    check("an unknown kind's other fields are not validated", r.ok and type(r.value) = "Invalid" and not (acc.reason = invalid))
+    acc = newAcc()
+    r = listOf("[{`type`:`first`},{`type`:`second`}]", 3, acc)
+    check("two unknown kinds in one list: the first is kept", r.ok and r.value.count() = 0 and same(acc.reason, "source kind 'first' is not known to this version"))
+
     ' ---- extras ----
     r = one("{`type`:`library`," + id + ",`note`:`x`,`Id`:1}", 3, false, newAcc())
     check("extras kept in order, Id is not id", r.ok and r.value.extras.count() = 2 and same(r.value.extras[0].name, "note") and same(r.value.extras[1].name, "Id"))
@@ -188,6 +202,7 @@ sub main()
     check("check year last", same(RulesSourceCheck({ kind: "yearRange", from: 5, to: 10000, extras: [] }), "The last year must be from the first year to 9999"))
     check("check year extras", same(RulesSourceCheck({ kind: "yearRange", from: 5, to: 6, extras: [{ name: "to", value: 1 }] }), "An unknown field cannot reuse the known field name 'to'"))
     check("check a good year", same(RulesSourceCheck({ kind: "yearRange", from: 5, to: 6, extras: [] }), ""))
+    check("check refuses a kind it does not know (fails closed)", same(RulesSourceCheck({ kind: "bogus", extras: [] }), "A source of an unknown kind"))
     check("kinds list by version", RulesSourceKinds(1).count() = 6 and RulesSourceKinds(2).count() = 7 and RulesSourceKinds(3).count() = 8 and RulesSourceKinds(0).count() = 6)
     check("filler kinds", RulesFillerSourceKinds().count() = 3)
 
