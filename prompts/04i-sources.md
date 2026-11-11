@@ -1,0 +1,16 @@
+Implement the source decoder of issue #4 in BrightScript (BrighterScript .bs, plain BrightScript syntax inside; follow CONVENTIONS.md). Write each file in full; do not explain first.
+
+Create exactly one file: src/source/core/RulesSources.bs. Port, one-to-one, the `SourceDecoder` class of decode.ts (read-only, given; section "SourceDecoder.kt", with its helper `sourceChecked`, `withMore` and `UnsupportedKinds` if they are used), and the pieces of types.ts (read-only, given) it builds and checks: the source shapes (library, collection, series... whatever kinds types.ts defines under `Source`), their `check...` rules and messages, and any `effective...`/wire-name helpers next to them. If something the TypeScript does depends on a type you cannot find in types.ts, stop and write a one-line comment `' NEEDS: <what>` at the top of the file instead of inventing it.
+
+BrightScript has no exceptions: every function returns `{ ok: true, value: ... }` or `{ ok: false, reason: "..." }`, built with `RulesFieldOk` / `RulesFieldBad` from RulesFields.bs (read-only, given). Call the helpers `RulesRequired`, `RulesString`, `RulesBoolean`, `RulesInt`, `RulesRanged`, `RulesName`, `RulesExtras`, `RulesAsObject` from RulesFields.bs and the vocabulary from RulesVocabulary.bs (read-only, given); never redefine them; a failure result must be returned at once. The `UnsupportedKinds` accumulator of the TypeScript (the first unknown kind in a file) becomes an associative array `{ reason: invalid }` passed in by the caller and filled by a `sub RulesUnsupportedMark(acc as object, what as string, value as string)` that records only the FIRST reason, using `RulesShown` from RulesFields.bs for the file text. Values come from the strict JSON reader (StrictJson.bs, read-only, given): an absent member is `invalid` (`StrictJsonGet`), a JSON null is `{ kind: "null" }` and is a present value that fails type checks.
+
+Decoded sources are associative arrays with a `kind` string key plus the fields types.ts names, absent optional fields `invalid`, and `extras` as the roArray of `{ name, value }` pairs from RulesExtras.
+
+Public function names (exact): `RulesSourcesOf(element as dynamic, version as integer, acc as object, path as string, least as integer) as object` (the TypeScript's list-of-sources decode, whatever its entry point is called) and one `RulesSourceOf(element as dynamic, path as string, version as integer, acc as object, filler as boolean) as object` for a single entry. Keep the TypeScript's order of checks so the FIRST problem is the one reported, with its messages. Paths are code-built text (e.g. `sources[` + index + `]`), never file text.
+
+Rules that matter:
+- NEVER compare text with `=` where case matters and never use an associative array to match a member or kind name: use `RulesNameIn`, `RulesStrEq`. (Wire names and kinds are case-exact.)
+- Limits (maximum list entries, name length, text length) come from `RulesLimits()` / `RulesConstants()`; a list longer than the limit fails with the TypeScript's message.
+- `rem` and `pos` are reserved words; do not use them as names. There is no XOR operator and no `ubound` (use `.count()`). `then` after `if` is a lint error in this repo (write `if x` on its own line). Use `sub` for procedures with no return value.
+
+Do not touch any other file. Tests are wired by the caller.

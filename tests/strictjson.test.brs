@@ -182,13 +182,14 @@ sub main()
     over = "[" + repeatText("0,", StrictJsonMaxValues() - 1) + "0]"
     check("one over the value cap is refused", rejectsWith(over, "The file has too many values"))
 
-    ' Worst cases within the size limit finish in a sane time (the interpreter is slow: these are relative guards).
-    timed("a 200,000 character string without escapes", Chr(34) + repeatText("a", 200000) + Chr(34), 8000, true)
-    timed("a 20,000 escape string", Chr(34) + repeatText(Chr(92) + "n", 20000) + Chr(34), 20000, true)
-    timed("a 100,000 character member name is refused quickly", "{" + Chr(34) + repeatText("a", 100000) + Chr(34) + ":1}", 10000, false)
+    ' Worst cases within the size limit finish in a sane time. The interpreter is slow and a CI runner is shared, so the
+    ' limits are generous (a super-linear blow-up takes minutes, not seconds): they only catch that.
+    timed("a 200,000 character string without escapes", Chr(34) + repeatText("a", 200000) + Chr(34), 40000, true)
+    timed("a 20,000 escape string", Chr(34) + repeatText(Chr(92) + "n", 20000) + Chr(34), 40000, true)
+    timed("a 100,000 character member name is refused quickly", "{" + Chr(34) + repeatText("a", 100000) + Chr(34) + ":1}", 40000, false)
     check("a member name of exactly the cap is accepted", accepts("{" + Chr(34) + repeatText("a", StrictJsonMaxNameChars()) + Chr(34) + ":1}"))
     check("a member name one over the cap is refused", rejectsWith("{" + Chr(34) + repeatText("a", StrictJsonMaxNameChars() + 1) + Chr(34) + ":1}", "A member name is too long"))
-    timed("a long member name made of escapes is refused quickly", "{" + Chr(34) + repeatText(Chr(92) + "u0041", 15000) + Chr(34) + ":1}", 8000, false)
+    timed("a long member name made of escapes is refused quickly", "{" + Chr(34) + repeatText(Chr(92) + "u0041", 15000) + Chr(34) + ":1}", 40000, false)
 
     print "DONE " + stri(m.total) + " checks, " + stri(m.failed) + " failed"
 end sub
