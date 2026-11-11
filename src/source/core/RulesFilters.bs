@@ -1,0 +1,658 @@
+'
+' The filters decoder of the rules reader: the `filters` object of a file of
+' format versions 2 and 3.
+'
+' Ported one-to-one from the `FiltersDecoder` class, `names`, `yearsOf`, the
+' `RuntimeWindow` / `Lists` / `Years` shapes and `windowIsEmpty` of
+' packages/core/src/rules/decode.ts, and from the `Filters`, runtime-window,
+' `Years` kinds, their checks and the helpers around them in
+' packages/core/src/rules/types.ts (Filters.kt and ChannelRules.kt in
+' ../stationbreaktv/core/engine/src/commonMain). See CONVENTIONS.md.
+'
+' BrightScript has no exceptions, so every function here returns
+' { ok: true, value: ... } or { ok: false, reason: "..." }, built with
+' RulesFieldOk / RulesFieldBad (RulesFields.bs). A failure is returned at once, so
+' the first problem in the file is the one reported, in the same order as
+' decode.ts. Every field name is matched with RulesNameIn or RulesStrEq, never
+' with `=` or an associative-array key: those fold case, and a rules file must
+' read the same on every platform.
+'
+' The Kotlin/TypeScript UnsupportedKinds accumulator is the `acc` argument: an
+' associative array { reason: invalid } that RulesUnsupportedMark (RulesSources.bs)
+' fills with the FIRST filter kind in the file this version does not know. A
+' filters object with an unknown kind is skipped (RulesFiltersOf gives back
+' invalid), not fatal; the caller turns a filled `acc` into an unsupported file.
+'
+' Decoded values are associative arrays with the fields types.ts names; an absent
+' optional field is invalid and `extras` is the { name, value } pair list
+' RulesExtras gives. `path` is always text the code builds ("filters",
+' "filters.runtime"), never text from the file.
+'
+' Version gating: the parts version 3 adds (tags, studios, notGenres and the
+' runtime windows for one kind) are read only when the file says version 3; in a
+' version 2 file those names are unknown fields and they land in `extras`.
+
+' The field list of the version 2 `filters` object. types.ts checks the extras of
+' a `filters` against RULES_VOCABULARY.FILTERS (the base set), then adds the
+' version 3 names the object actually uses, so a version 2 file may keep `tags` as
+' an unknown field. RulesFilterNames(2) is that base set.
+function RulesFilterBaseNames() as object
+    return RulesFilterNames(RulesConstants().version2)
+end function
+
+' The fields of one `filters.runtime` window: a window for one kind, and the
+' unknown fields of a window, are checked against RULES_VOCABULARY.FILTER_RUNTIME,
+' the base set RulesFilterRuntimeNames(2) gives (minMinutes and maxMinutes only).
+function RulesFilterRuntimeFields() as object
+    return RulesFilterRuntimeNames(RulesConstants().version2)
+end function
+
+' The members of a `filters` object no version adds, used when a file has no
+' version 3 lists. Ported from NO_LISTS.
+function RulesFilterNoLists() as object
+    return { notGenres: invalid, tags: invalid, studios: invalid }
+end function
+
+' The kinds of item `filters.kind` may pick, in the order types.ts lists them.
+' Ported from FILTER_KINDS; each kind's wire name is the kind itself.
+function RulesFilterKindNames() as object
+    return ["movie", "episode"]
+end function
+
+' True when neither end of a runtime window is set, the Kotlin Runtime.isEmpty.
+' Ported from `windowIsEmpty`.
+function RulesWindowIsEmpty(window as object) as boolean
+    return type(window.min) = "Invalid" and type(window.max) = "Invalid"
+end function
+
+' The `filters` entry point, ported from FiltersDecoder.filters. Reads the whole
+' object of a file of `version`; an unknown `kind` is recorded in `acc` after
+' every other part has been checked, and gives back invalid. `version` 3 reads
+' the parts version 3 adds.
+function RulesFiltersOf(element as dynamic, version as integer, acc as object) as object
+    obj = RulesAsObject(element)
+    if type(obj) = "Invalid"
+        return RulesFieldBad("filters must be an object")
+    end if
+
+    genres = invalid
+    genresElement = StrictJsonGet(obj, "genres")
+    if type(genresElement) <> "Invalid"
+        genresResult = RulesFilterNameList(genresElement, "filters.genres")
+        if not genresResult.ok
+            return genresResult
+        end if
+        genres = genresResult.value
+    end if
+
+    lists = RulesFilterNoLists()
+    if version >= RulesConstants().version3
+        listsResult = RulesFilterVersionThreeLists(obj)
+        if not listsResult.ok
+            return listsResult
+        end if
+        lists = listsResult.value
+    end if
+
+    years = invalid
+    yearsElement = StrictJsonGet(obj, "years")
+    if type(yearsElement) <> "Invalid"
+        yearsResult = RulesFilterYearsOf(yearsElement)
+        if not yearsResult.ok
+            return yearsResult
+        end if
+        years = yearsResult.value
+    end if
+
+    runtime = invalid
+    runtimeElement = StrictJsonGet(obj, "runtime")
+    if type(runtimeElement) <> "Invalid"
+        runtimeResult = RulesFilterRuntimeOf(runtimeElement, version)
+        if not runtimeResult.ok
+            return runtimeResult
+        end if
+        runtime = runtimeResult.value
+    end if
+
+    kind = invalid
+    kindElement = StrictJsonGet(obj, "kind")
+    kindPresent = type(kindElement) <> "Invalid"
+    if kindPresent
+        kindResult = RulesFilterKind(kindElement, acc)
+        if not kindResult.ok
+            return kindResult
+        end if
+        kind = kindResult.value
+    end if
+
+    kept = RulesExtras(obj, RulesFilterNames(version))
+
+    ' An unknown kind makes the file unsupported, but only after every other part has been checked.
+    if kindPresent and type(kind) = "Invalid"
+        return RulesFieldOk(invalid)
+    end if
+
+    filters = {
+        genres: genres,
+        yearFrom: invalid,
+        yearTo: invalid,
+        minRuntimeMinutes: invalid,
+        maxRuntimeMinutes: invalid,
+        kind: kind,
+        extras: kept,
+        yearsExtras: [],
+        runtimeExtras: [],
+        tags: lists.tags,
+        studios: lists.studios,
+        notGenres: lists.notGenres,
+        episodeMinRuntimeMinutes: invalid,
+        episodeMaxRuntimeMinutes: invalid,
+        movieMinRuntimeMinutes: invalid,
+        movieMaxRuntimeMinutes: invalid,
+        episodeRuntimeExtras: [],
+        movieRuntimeExtras: []
+    }
+    if type(years) <> "Invalid"
+        filters.yearFrom = years.from
+        filters.yearTo = years.to
+        filters.yearsExtras = years.extras
+    end if
+    if type(runtime) <> "Invalid"
+        filters.minRuntimeMinutes = runtime.min
+        filters.maxRuntimeMinutes = runtime.max
+        filters.runtimeExtras = runtime.extras
+        if type(runtime.episode) <> "Invalid"
+            filters.episodeMinRuntimeMinutes = runtime.episode.min
+            filters.episodeMaxRuntimeMinutes = runtime.episode.max
+            filters.episodeRuntimeExtras = runtime.episode.extras
+        end if
+        if type(runtime.movie) <> "Invalid"
+            filters.movieMinRuntimeMinutes = runtime.movie.min
+            filters.movieMaxRuntimeMinutes = runtime.movie.max
+            filters.movieRuntimeExtras = runtime.movie.extras
+        end if
+    end if
+
+    problem = RulesCheckFilters(filters)
+    if len(problem) > 0
+        return RulesFieldBad(problem)
+    end if
+    return RulesFieldOk(filters)
+end function
+
+' The MemberDecoder.names of filters: a list of 1 to MAX_LIST_ENTRIES names, each
+' 1 to MAX_TEXT_CODE_POINTS code points. Ported from `names`; the "more than"
+' message carries the exact number the TypeScript writes.
+function RulesFilterNameList(element as dynamic, path as string) as object
+    if StrictJsonKind(element) <> "array"
+        return RulesFieldBad(path + " must be a list")
+    end if
+
+    items = element.items
+    if items.count() = 0
+        return RulesFieldBad(path + " must have at least 1 entry")
+    end if
+    if items.count() > RulesLimits().maxListEntries
+        return RulesFieldBad(path + " has more than 256 entries")
+    end if
+
+    texts = []
+    for i = 0 to items.count() - 1
+        result = RulesName(items[i], path + "[" + RulesNumberOf(i) + "]", RulesLimits().maxTextCodePoints)
+        if not result.ok
+            return result
+        end if
+        texts.push(result.value)
+    end for
+    return RulesFieldOk(texts)
+end function
+
+' The type lists version 3 adds: `notGenres`, `tags` and `studios`. Ported from
+' FiltersDecoder.versionThreeLists: the same three, read in the same order.
+function RulesFilterVersionThreeLists(obj as object) as object
+    notGenres = invalid
+    notGenresElement = StrictJsonGet(obj, "notGenres")
+    if type(notGenresElement) <> "Invalid"
+        notGenresResult = RulesFilterNameList(notGenresElement, "filters.notGenres")
+        if not notGenresResult.ok
+            return notGenresResult
+        end if
+        notGenres = notGenresResult.value
+    end if
+
+    tags = invalid
+    tagsElement = StrictJsonGet(obj, "tags")
+    if type(tagsElement) <> "Invalid"
+        tagsResult = RulesFilterNameList(tagsElement, "filters.tags")
+        if not tagsResult.ok
+            return tagsResult
+        end if
+        tags = tagsResult.value
+    end if
+
+    studios = invalid
+    studiosElement = StrictJsonGet(obj, "studios")
+    if type(studiosElement) <> "Invalid"
+        studiosResult = RulesFilterNameList(studiosElement, "filters.studios")
+        if not studiosResult.ok
+            return studiosResult
+        end if
+        studios = studiosResult.value
+    end if
+
+    return RulesFieldOk({ notGenres: notGenres, tags: tags, studios: studios })
+end function
+
+' The `filters.years` object. Ported from `yearsOf`: `from` and `to`, each a
+' year, with `to` not below `from`.
+function RulesFilterYearsOf(element as dynamic) as object
+    obj = RulesAsObject(element)
+    if type(obj) = "Invalid"
+        return RulesFieldBad("filters.years must be an object")
+    end if
+
+    constants = RulesConstants()
+    path = "filters.years"
+
+    fromField = RulesRequired(obj, "from", path)
+    if not fromField.ok
+        return fromField
+    end if
+    fromValue = RulesRanged(fromField.value, path + ".from", constants.minYear, constants.maxYear)
+    if not fromValue.ok
+        return fromValue
+    end if
+
+    toField = RulesRequired(obj, "to", path)
+    if not toField.ok
+        return toField
+    end if
+    toValue = RulesRanged(toField.value, path + ".to", constants.minYear, constants.maxYear)
+    if not toValue.ok
+        return toValue
+    end if
+
+    if toValue.value < fromValue.value
+        return RulesFieldBad("filters.years.to must not be lower than filters.years.from")
+    end if
+
+    return RulesFieldOk({
+        from: fromValue.value,
+        to: toValue.value,
+        extras: RulesExtras(obj, RulesFilterYearsNames())
+    })
+end function
+
+' The `filters.kind` wire name, or invalid when no kind uses it. Ported from
+' FiltersDecoder.kind: the value must be a string first, and an unknown kind is
+' recorded in `acc` and gives back invalid (not a failure).
+function RulesFilterKind(element as dynamic, acc as object) as object
+    textField = RulesString(element, "filters.kind")
+    if not textField.ok
+        return textField
+    end if
+
+    text = textField.value
+    kinds = RulesFilterKindNames()
+    for i = 0 to kinds.count() - 1
+        if RulesStrEq(kinds[i], text)
+            return RulesFieldOk(kinds[i])
+        end if
+    end for
+
+    RulesUnsupportedMark(acc, "filter kind", text)
+    return RulesFieldOk(invalid)
+end function
+
+' The `filters.runtime` object. Ported from FiltersDecoder.runtime: the general
+' window, then (version 3 only) the window for one kind. A window for one kind is
+' a runtime on its own; the general window is required only when no kind window is
+' set.
+function RulesFilterRuntimeOf(element as dynamic, version as integer) as object
+    obj = RulesAsObject(element)
+    if type(obj) = "Invalid"
+        return RulesFieldBad("filters.runtime must be an object")
+    end if
+
+    generalResult = RulesFilterWindowOf(obj, "filters.runtime", RulesFilterRuntimeNames(version))
+    if not generalResult.ok
+        return generalResult
+    end if
+    general = generalResult.value
+
+    episode = invalid
+    if version >= RulesConstants().version3
+        episodeElement = StrictJsonGet(obj, "episode")
+        if type(episodeElement) <> "Invalid"
+            episodeResult = RulesFilterKindWindowOf(episodeElement, "filters.runtime.episode")
+            if not episodeResult.ok
+                return episodeResult
+            end if
+            episode = episodeResult.value
+        end if
+    end if
+
+    movie = invalid
+    if version >= RulesConstants().version3
+        movieElement = StrictJsonGet(obj, "movie")
+        if type(movieElement) <> "Invalid"
+            movieResult = RulesFilterKindWindowOf(movieElement, "filters.runtime.movie")
+            if not movieResult.ok
+                return movieResult
+            end if
+            movie = movieResult.value
+        end if
+    end if
+
+    if RulesWindowIsEmpty(general) and type(episode) = "Invalid" and type(movie) = "Invalid"
+        return RulesFieldBad("filters.runtime needs minMinutes or maxMinutes")
+    end if
+
+    general.episode = episode
+    general.movie = movie
+    return RulesFieldOk(general)
+end function
+
+' A runtime window for one kind of item. Ported from FiltersDecoder.kindWindow:
+' the window itself, which must set an end.
+function RulesFilterKindWindowOf(element as dynamic, path as string) as object
+    obj = RulesAsObject(element)
+    if type(obj) = "Invalid"
+        return RulesFieldBad(path + " must be an object")
+    end if
+
+    result = RulesFilterWindowOf(obj, path, RulesFilterRuntimeFields())
+    if not result.ok
+        return result
+    end if
+    decoded = result.value
+    if RulesWindowIsEmpty(decoded)
+        return RulesFieldBad(path + " needs minMinutes or maxMinutes")
+    end if
+    return RulesFieldOk(decoded)
+end function
+
+' One runtime window: `minMinutes` and `maxMinutes`, each 1 to
+' MAX_RUNTIME_MINUTES, and the unknown fields the window keeps. Ported from
+' FiltersDecoder.window. `known` is the field list of this window (the version's
+' `filters.runtime` names, or the base names for a window of one kind).
+function RulesFilterWindowOf(obj as object, path as string, known as object) as object
+    low = invalid
+    minElement = StrictJsonGet(obj, "minMinutes")
+    if type(minElement) <> "Invalid"
+        minResult = RulesRanged(minElement, path + ".minMinutes", 1, RulesConstants().maxRuntimeMinutes)
+        if not minResult.ok
+            return minResult
+        end if
+        low = minResult.value
+    end if
+
+    high = invalid
+    maxElement = StrictJsonGet(obj, "maxMinutes")
+    if type(maxElement) <> "Invalid"
+        maxResult = RulesRanged(maxElement, path + ".maxMinutes", 1, RulesConstants().maxRuntimeMinutes)
+        if not maxResult.ok
+            return maxResult
+        end if
+        high = maxResult.value
+    end if
+
+    if type(low) <> "Invalid" and type(high) <> "Invalid" and low > high
+        return RulesFieldBad(path + ".maxMinutes must not be below minMinutes")
+    end if
+
+    return RulesFieldOk({
+        min: low,
+        max: high,
+        extras: RulesExtras(obj, known),
+        episode: invalid,
+        movie: invalid
+    })
+end function
+
+' The names of the { name, value } pairs RulesExtras gives, in order, for
+' RulesFreeExtrasProblem (the port of requireFreeExtras), the same way
+' RulesSourceExtraKeys does it for sources.
+function RulesFilterExtraKeys(extras as object) as object
+    keys = []
+    if type(extras) <> "roArray"
+        return keys
+    end if
+    for i = 0 to extras.count() - 1
+        keys.push(extras[i].name)
+    end for
+    return keys
+end function
+
+' True when the general runtime window is set. Ported from hasRuntimeWindow.
+function RulesFilterHasRuntimeWindow(filters as object) as boolean
+    return type(filters.minRuntimeMinutes) <> "Invalid" or type(filters.maxRuntimeMinutes) <> "Invalid"
+end function
+
+' True when the version 3 runtime window for episodes is set. Ported from
+' hasEpisodeRuntimeWindow.
+function RulesFilterHasEpisodeRuntimeWindow(filters as object) as boolean
+    return type(filters.episodeMinRuntimeMinutes) <> "Invalid" or type(filters.episodeMaxRuntimeMinutes) <> "Invalid"
+end function
+
+' True when the version 3 runtime window for movies is set. Ported from
+' hasMovieRuntimeWindow.
+function RulesFilterHasMovieRuntimeWindow(filters as object) as boolean
+    return type(filters.movieMinRuntimeMinutes) <> "Invalid" or type(filters.movieMaxRuntimeMinutes) <> "Invalid"
+end function
+
+' True when any runtime window is set: the general one or one for a kind. Ported
+' from filtersHasAnyRuntime.
+function RulesFilterHasAnyRuntime(filters as object) as boolean
+    if RulesFilterHasRuntimeWindow(filters)
+        return true
+    end if
+    if RulesFilterHasEpisodeRuntimeWindow(filters)
+        return true
+    end if
+    return RulesFilterHasMovieRuntimeWindow(filters)
+end function
+
+' The version 3 `filters` names the object actually uses, in order. Ported from
+' usedFilterNames.
+function RulesFilterUsedFilterNames(filters as object) as object
+    names = []
+    if type(filters.tags) <> "Invalid"
+        names.push("tags")
+    end if
+    if type(filters.studios) <> "Invalid"
+        names.push("studios")
+    end if
+    if type(filters.notGenres) <> "Invalid"
+        names.push("notGenres")
+    end if
+    return names
+end function
+
+' The version 3 runtime-window names the object actually uses, in order. Ported
+' from usedRuntimeNames.
+function RulesFilterUsedRuntimeNames(filters as object) as object
+    names = []
+    if RulesFilterHasEpisodeRuntimeWindow(filters)
+        names.push("episode")
+    end if
+    if RulesFilterHasMovieRuntimeWindow(filters)
+        names.push("movie")
+    end if
+    return names
+end function
+
+' `base` plus the entries of `more`, with no repeats. Ported from the
+' types.ts withMore.
+function RulesFilterWithMore(base as object, more as object) as object
+    merged = []
+    for i = 0 to base.count() - 1
+        if not RulesNameIn(base[i], merged)
+            merged.push(base[i])
+        end if
+    end for
+    for i = 0 to more.count() - 1
+        if not RulesNameIn(more[i], merged)
+            merged.push(more[i])
+        end if
+    end for
+    return merged
+end function
+
+' The problem text of checkNameList: a filter list is null, or 1 to
+' MAX_LIST_ENTRIES names of 1 to MAX_TEXT_CODE_POINTS code points. "" when fine.
+function RulesFilterCheckNameList(names as dynamic, what as string) as string
+    if type(names) = "Invalid"
+        return ""
+    end if
+    limits = RulesLimits()
+    if names.count() < 1 or names.count() > limits.maxListEntries
+        return "There are 1 to 256 names in a filter list"
+    end if
+    for i = 0 to names.count() - 1
+        problem = RulesCheckText(names[i], limits.maxTextCodePoints, "A " + what)
+        if len(problem) > 0
+            return problem
+        end if
+    end for
+    return ""
+end function
+
+' The problem text of requireWindow: each end of a runtime window is null, or 1
+' to MAX_RUNTIME_MINUTES, and the longest is not below the shortest. "" when fine.
+function RulesFilterRequireWindow(low as dynamic, high as dynamic) as string
+    minutes = RulesConstants().maxRuntimeMinutes
+    if type(low) <> "Invalid" and (low < 1 or low > minutes)
+        return "A runtime bound is 1 to 1440 minutes"
+    end if
+    if type(high) <> "Invalid" and (high < 1 or high > minutes)
+        return "A runtime bound is 1 to 1440 minutes"
+    end if
+    if type(low) <> "Invalid" and type(high) <> "Invalid" and low > high
+        return "The longest runtime is not below the shortest"
+    end if
+    return ""
+end function
+
+' Ported from checkFilters. "" when the object is one a file may hold, else the
+' exact message RulesTypeError would carry. The checks run in the same order, so
+' the first problem is the one reported.
+function RulesCheckFilters(filters as object) as string
+    problem = RulesFilterCheckNameList(filters.genres, "genre")
+    if len(problem) > 0
+        return problem
+    end if
+    problem = RulesFilterCheckNameList(filters.tags, "tag")
+    if len(problem) > 0
+        return problem
+    end if
+    problem = RulesFilterCheckNameList(filters.studios, "studio")
+    if len(problem) > 0
+        return problem
+    end if
+    problem = RulesFilterCheckNameList(filters.notGenres, "genre")
+    if len(problem) > 0
+        return problem
+    end if
+
+    yearFrom = filters.yearFrom
+    yearTo = filters.yearTo
+    if (type(yearFrom) = "Invalid") <> (type(yearTo) = "Invalid")
+        return "The years need both a first and a last"
+    end if
+    if type(yearFrom) <> "Invalid" and type(yearTo) <> "Invalid"
+        constants = RulesConstants()
+        if yearFrom < constants.minYear or yearFrom > constants.maxYear
+            return "A year is from 1 to 9999"
+        end if
+        if yearTo < yearFrom or yearTo > constants.maxYear
+            return "The last year is from the first year to 9999"
+        end if
+    end if
+
+    problem = RulesFilterRequireWindow(filters.minRuntimeMinutes, filters.maxRuntimeMinutes)
+    if len(problem) > 0
+        return problem
+    end if
+    problem = RulesFilterRequireWindow(filters.episodeMinRuntimeMinutes, filters.episodeMaxRuntimeMinutes)
+    if len(problem) > 0
+        return problem
+    end if
+    problem = RulesFilterRequireWindow(filters.movieMinRuntimeMinutes, filters.movieMaxRuntimeMinutes)
+    if len(problem) > 0
+        return problem
+    end if
+
+    if filters.yearsExtras.count() <> 0 and type(yearFrom) = "Invalid"
+        return "Unknown year fields need years"
+    end if
+    if filters.runtimeExtras.count() <> 0 and not RulesFilterHasAnyRuntime(filters)
+        return "Unknown runtime fields need a runtime"
+    end if
+    if filters.episodeRuntimeExtras.count() <> 0 and not RulesFilterHasEpisodeRuntimeWindow(filters)
+        return "Unknown episode runtime fields need a window"
+    end if
+    if filters.movieRuntimeExtras.count() <> 0 and not RulesFilterHasMovieRuntimeWindow(filters)
+        return "Unknown movie runtime fields need a window"
+    end if
+
+    problem = RulesFreeExtrasProblem(RulesFilterExtraKeys(filters.extras),
+        RulesFilterWithMore(RulesFilterBaseNames(), RulesFilterUsedFilterNames(filters)))
+    if len(problem) > 0
+        return problem
+    end if
+    problem = RulesFreeExtrasProblem(RulesFilterExtraKeys(filters.yearsExtras), RulesFilterYearsNames())
+    if len(problem) > 0
+        return problem
+    end if
+    problem = RulesFreeExtrasProblem(RulesFilterExtraKeys(filters.runtimeExtras),
+        RulesFilterWithMore(RulesFilterRuntimeFields(), RulesFilterUsedRuntimeNames(filters)))
+    if len(problem) > 0
+        return problem
+    end if
+    problem = RulesFreeExtrasProblem(RulesFilterExtraKeys(filters.episodeRuntimeExtras), RulesFilterRuntimeFields())
+    if len(problem) > 0
+        return problem
+    end if
+    problem = RulesFreeExtrasProblem(RulesFilterExtraKeys(filters.movieRuntimeExtras), RulesFilterRuntimeFields())
+    if len(problem) > 0
+        return problem
+    end if
+    return ""
+end function
+
+' True when a runtime window for one kind of item is set (version 3). Ported from filtersHasKindRuntime.
+function RulesFilterHasKindRuntime(filters as object) as boolean
+    return RulesFilterHasEpisodeRuntimeWindow(filters) or RulesFilterHasMovieRuntimeWindow(filters)
+end function
+
+' True when a part of format version 3 is set: the file must say 3. Ported from filtersUsesVersion3.
+function RulesFilterUsesVersion3(filters as object) as boolean
+    if type(filters.tags) <> "Invalid"
+        return true
+    end if
+    if type(filters.studios) <> "Invalid"
+        return true
+    end if
+    if type(filters.notGenres) <> "Invalid"
+        return true
+    end if
+    return RulesFilterHasKindRuntime(filters)
+end function
+
+' True when no part is set: the object changes nothing. Ported from filtersIsEmpty.
+function RulesFilterIsEmpty(filters as object) as boolean
+    if type(filters.genres) <> "Invalid"
+        return false
+    end if
+    if type(filters.yearFrom) <> "Invalid"
+        return false
+    end if
+    if RulesFilterHasAnyRuntime(filters)
+        return false
+    end if
+    if type(filters.kind) <> "Invalid"
+        return false
+    end if
+    return not RulesFilterUsesVersion3(filters)
+end function
