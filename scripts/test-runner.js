@@ -359,6 +359,43 @@ try {
   record("rules sources", false, e.message);
 }
 
+// 4h. The filters decoder, run headlessly against values made by the strict JSON reader.
+try {
+  const staging = path.join(
+    root,
+    "out",
+    ".roku-deploy-staging",
+    "source",
+    "core",
+  );
+  const out = execFileSync(
+    path.join(root, "node_modules", ".bin", "brs"),
+    [
+      path.join(staging, "StrictJson.brs"),
+      path.join(staging, "RulesVocabulary.brs"),
+      path.join(staging, "RulesFields.brs"),
+      path.join(staging, "RulesSources.brs"),
+      path.join(staging, "RulesFilters.brs"),
+      path.join(root, "tests", "rulesfilters.test.brs"),
+    ],
+    { cwd: root, encoding: "utf-8" },
+  );
+  const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+  const ran = done !== null ? Number(done[1]) : 0;
+  const ok =
+    done !== null &&
+    Number(done[2]) === 0 &&
+    ran >= 180 &&
+    !out.includes("FAIL");
+  record(
+    "rules filters",
+    ok,
+    ok ? "" : `ran ${ran}: ${out.trim().slice(0, 2000)}`,
+  );
+} catch (e) {
+  record("rules filters", false, e.message);
+}
+
 // 4i. The ordering and filler decoders, run headlessly against values made by the strict JSON reader.
 try {
   const staging = path.join(
