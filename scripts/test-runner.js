@@ -221,6 +221,36 @@ try {
   record("rules vocabulary", false, e.message);
 }
 
+// 4d. The name fold and studio-name cleaning, run headlessly (it uses StrictJsonJoin from the strict JSON reader).
+try {
+  const staging = path.join(
+    root,
+    "out",
+    ".roku-deploy-staging",
+    "source",
+    "core",
+  );
+  const out = execFileSync(
+    path.join(root, "node_modules", ".bin", "brs"),
+    [
+      path.join(staging, "StrictJson.brs"),
+      path.join(staging, "NameFold.brs"),
+      path.join(root, "tests", "namefold.test.brs"),
+    ],
+    { cwd: root, encoding: "utf-8" },
+  );
+  const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+  const ran = done !== null ? Number(done[1]) : 0;
+  const ok =
+    done !== null &&
+    Number(done[2]) === 0 &&
+    ran >= 130 &&
+    !out.includes("FAIL");
+  record("name fold", ok, ok ? "" : `ran ${ran}: ${out.trim().slice(0, 2000)}`);
+} catch (e) {
+  record("name fold", false, e.message);
+}
+
 // 5. The rating ladder against rating.json, run headlessly.
 try {
   const { generateRating } = require("./gen-vectors");
