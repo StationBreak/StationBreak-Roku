@@ -1,7 +1,7 @@
 # Spike: 64-bit maths on Roku (issue #2)
 
 **Status: byte limbs kept; measured on a device (Roku Streaming Stick 3840R, OS 15.3.4 build 116).** The device results
-are below. The speed budget for hashing is over the issue's line and is the owner's decision.
+are below. The speed budget for hashing is over the issue's line; the owner has accepted it (see Decision on speed).
 
 ## Decision
 
@@ -50,6 +50,11 @@ second, that is several seconds, which is over the issue's 5 s line. This needs 
 is decided. Options if it is slow (the owner's choice, not mine): fewer days built ahead, building in a Task node over
 time, or a companion server.
 
+## Decision on speed
+
+The owner accepts the measured hashing time (about 9 s for 10,000 items on a low-end stick) and chooses the first option
+above: if it proves too slow in use, build fewer days ahead. A Task node and a companion server are not needed now.
+
 ## Device results for the open questions
 
 - **Characters beyond U+FFFF: resolved.** The device holds whole code points. `Asc(Chr(&h1F600))` is 128512 and
@@ -60,4 +65,14 @@ time, or a companion server.
   3 ms at position 1, 719 ms at 65536 and 1522 ms at 131000; a full scan takes 93.6 s. An ASCII string of the same length
   is also O(i) (930 ms per 1000 calls at 131000). **A rules file must be read from an `roByteArray` (or in chunks), never
   with `mid` per character.** This settles how `StrictJson.bs` is built.
+- **Decoding UTF-8 bytes (`roByteArray.ToAsciiString`) is correct for valid input.** Bytes `63 61 66 c3 a9 20 f0 9f 8e ac`
+  give `len` 6 and `Asc` 99, 97, 102, 233, 32, 127916. `ParseJson` of the quoted text and a file written then read back
+  agree, and `FromAsciiString` round-trips to the same bytes. It is **lenient and lossy on bad input and reports nothing**:
+  a truncated 4-byte sequence becomes `?`, a lone continuation byte is dropped, an overlong form or byte `ff` becomes
+  `?`, an encoded surrogate (`ed a0 80`) is accepted as U+D800, and a NUL byte cuts the string at that point. The reader
+  must therefore check UTF-8 and refuse NUL on the bytes itself, before decoding.
+- **Byte-array speed (262144 bytes, valid UTF-8).** Indexing is O(1): 262144 reads take 144 ms (about 0.55 us each).
+  Copying a 100000-byte range with `push` takes 107 ms and `ToAsciiString` on it about 0 ms; on the whole array about
+  1 ms. Appending one `Chr` at a time to a string is the slow path (10000 appends 68 ms and growing). So scan the bytes,
+  and build each string token by slicing bytes and calling `ToAsciiString` once.
 - **Memory for a worst-case file: not measured.**
