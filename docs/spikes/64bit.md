@@ -1,7 +1,7 @@
 # Spike: 64-bit maths on Roku (issue #2)
 
-**Status: decided for now, not yet measured on a device.** No Roku device was available when this was written, so the
-device columns are blank and the decision below rests on what can be known without one.
+**Status: byte limbs kept; measured on a device (Roku Streaming Stick 3840R, OS 15.3.4 build 116).** The device results
+are below. The speed budget for hashing is over the issue's line and is the owner's decision.
 
 ## Decision
 
@@ -28,34 +28,36 @@ committed. The test also checks that every vector in the generated file was actu
 
 ## Timing
 
-| Measurement | Headless `brs` on a desktop | Roku device |
+| Measurement | Headless `brs` on a desktop | Roku Streaming Stick (3840R, OS 15.3.4) |
 |---|---|---|
-| `splitmix64`, per call | ~3.5 ms | _not measured_ |
-| `fnv1a64` of 32 bytes, per call | ~6.6 ms (21 ms before the specialised multiply) | _not measured_ |
-| 100,000 `splitmix64` calls | not run (about 6 minutes) | _not measured_ |
-| Sort 10,000 items by a 64-bit key | not run | _not measured_ |
+| `splitmix64`, per call | ~3.5 ms | 0.48 ms |
+| `fnv1a64` of 32 bytes, per call | ~6.6 ms (21 ms before the specialised multiply) | 0.92 ms |
+| 100,000 `splitmix64` calls | not run (about 6 minutes) | 47.7 s |
+| Sort 10,000 items by a 64-bit key | not run | 1.07 s via hex keys and `SortBy` (0.84 s to make the hex, 0.23 s to sort); 1.29 s via a merge sort on `U64Compare`; order verified for both |
+| Making 10,000 keys with `splitmix64` | not run | 4.8 s |
+
+Device correctness: `splitmix64(0)`, `fnv1a64("")` and `fnv1a64("a")` match the vectors. The 100,000-step chain from 0
+ends at `b598ecdec6834a59`, which matches a BigInt computation of the same chain.
 
 The desktop column is a tree-walking interpreter written in JavaScript. It says how many operations the code does, not
-how fast a Roku runs them, so it must not be read as a device estimate.
+how fast a Roku runs them, so it must not be read as a device estimate. The device column is one low-end stick; other
+models will differ.
 
-**Flag for the owner (issue #2 asks for this if step 4 is slow):** hashing 10,000 items is about 10,000 `fnv1a64`
+**Flag for the owner (issue #2 asks for this if step 4 is slow):** **confirmed on a device.** Hashing 10,000 items of about 32 bytes is about 9.2 s at 0.92 ms per call, over the issue's 5 s
+line. It is about 10,000 `fnv1a64`
 calls at roughly 250 BrightScript operations per input byte. If a low-end device runs a few million simple operations a
 second, that is several seconds, which is over the issue's 5 s line. This needs the device number before anything else
 is decided. Options if it is slow (the owner's choice, not mine): fewer days built ahead, building in a Task node over
 time, or a companion server.
 
-## Open questions that need a device
+## Device results for the open questions
 
-- **Characters beyond U+FFFF.** `Utf8Bytes` (genre names in automatic seeds) combines a UTF-16 surrogate pair if the
-  runtime shows one and otherwise encodes whatever code point `Asc` returns. The headless runner is UTF-16 and its
-  `Chr()` truncates to 16 bits, so the one vector with an emoji is built from a surrogate pair there. Whether a real Roku
-  gives whole code points, surrogate pairs, or something else for a character like U+1F3AC from a JSON string is not
-  known; a genre name with an emoji must be checked on a device before the automatic seeds can be trusted.
-- **The speed of the epoch and seed functions** is measured by nothing yet; the table above has the same caveat.
-- **Reading a rules file on a device (`StrictJson.bs`).** Three things the headless runner cannot show: (1) whether
-  `Chr` and `Asc` round-trip a code point above U+FFFF and whether `len` counts it as one character (the interpreter
-  truncates `Chr` to 16 bits, so a raw emoji and its escaped spelling are treated as different names there; the
-  device-only checks are `Asc(Chr(&h1F600)) = &h1F600` and `len(Chr(&h1F600)) = 1`); (2) how long `mid(text, i, 1)` takes
-  across a 256 KiB file of non-ASCII text, since a UTF-8 string may make that O(n) per call, in which case the reader
-  should parse an `roByteArray` instead; (3) the memory a worst-case file uses. Nothing reads a rules file yet; these
-  must be settled, and the byte-size and UTF-8 checks written, before a reader is wired up.
+- **Characters beyond U+FFFF: resolved.** The device holds whole code points. `Asc(Chr(&h1F600))` is 128512 and
+  `len(Chr(&h1F600))` is 1. A JSON-escaped surrogate pair for U+1F3AC through `ParseJson` gives `len` 1 and `Asc` 127916.
+  `Utf8Bytes` gives `f0 9f 8e ac` for it, the same as `Chr(&h1F3AC)`. So the device path of `Utf8Bytes` encodes a code
+  point and never sees a surrogate pair.
+- **`mid(text, i, 1)` is O(i), for ASCII too.** On a 131072-character string of U+00E9 (256 KiB as UTF-8), 1000 calls take
+  3 ms at position 1, 719 ms at 65536 and 1522 ms at 131000; a full scan takes 93.6 s. An ASCII string of the same length
+  is also O(i) (930 ms per 1000 calls at 131000). **A rules file must be read from an `roByteArray` (or in chunks), never
+  with `mid` per character.** This settles how `StrictJson.bs` is built.
+- **Memory for a worst-case file: not measured.**
