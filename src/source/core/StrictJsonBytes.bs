@@ -1,0 +1,612 @@
+' Byte-based strict JSON reader for rules files. A BrighterScript port of the TypeScript reader, the same as
+' StrictJson.bs but reading the raw BYTES of the file instead of a decoded string.
+'
+' WHY BYTES. On a Roku, mid(text, i, 1) costs O(i), so the character-based StrictJson.bs is O(n^2) on a large file.
+' Indexing an roByteArray (bytes[i], 0-based) is O(1), so this reader is O(n).
+'
+' The result shape ({ ok, value } / { ok: false, reason }), the reason texts, the limits and the value
+' representation are all the same as StrictJson.bs: StrictJsonFail, StrictJsonOk, StrictJsonJoin,
+' StrictJsonEncodeName and the limit helpers (StrictJsonMaxBytes, StrictJsonMaxDepth, StrictJsonMaxValues,
+' StrictJsonMaxNameChars, StrictJsonMaxStringPieces) are reused, not redefined, so StrictJsonGet,
+' StrictJsonIsWholeNumber and every caller keep working.
+'
+' WHY THE READER VALIDATES UTF-8 ITSELF. roByteArray.ToAsciiString() decodes valid UTF-8 correctly, but it is
+' lossy on invalid input: a truncated sequence becomes "?", a lone continuation byte is dropped, an encoded
+' surrogate is accepted, and a NUL byte truncates the string. So the whole file is checked as well-formed UTF-8
+' first (the same table as isValidUtf8 in strictJson.ts), and a NUL byte is always a failure (inside a string it
+' is a raw control character; outside a string the file is not valid JSON), so no NUL ever reaches ToAsciiString.
+'
+' Runs of plain characters are copied into a fresh roByteArray and decoded with one ToAsciiString() call each,
+' never one per character; escapes are decoded here and appended as Chr(codePoint), and a surrogate pair becomes
+' one Chr of the whole code point. The checks and their order follow StrictJson.bs.
+
+' Parse strict JSON held in an roByteArray. Returns { ok: true, value: ... } or { ok: false, reason: "..." }.
+function StrictJsonParseBytes(bytes as object) as object
+    n = bytes.count()
+    if n > StrictJsonMaxBytes()
+        return StrictJsonFail("The file is over 256 KiB")
+    end if
+    if n >= 3
+        if bytes[0] = 239 and bytes[1] = 187 and bytes[2] = 191
+            return StrictJsonFail("The file starts with a byte-order mark")
+        end if
+    end if
+    if not StrictJsonIsValidUtf8Bytes(bytes, n)
+        return StrictJsonFail("The file is not valid UTF-8")
+    end if
+    state = { bytes: bytes, n: n, idx: 0, values: 0 }
+    result = StrictJsonReadValueBytes(state, 0)
+    if not result.ok
+        return result
+    end if
+    StrictJsonSkipWhitespaceBytes(state)
+    if state.idx < n
+        return StrictJsonFail("The file is not valid JSON")
+    end if
+    return result
+end function
+
+' True when the byte at i is inside [lo, hi]. Used by the UTF-8 check.
+function StrictJsonUtf8Cont(bytes as object, n as integer, i as integer, lo as integer, hi as integer) as boolean
+    if i >= n
+        return false
+    end if
+    b = bytes[i]
+    if b < lo or b > hi
+        return false
+    end if
+    return true
+end function
+
+' True when the whole file is well-formed UTF-8: no overlong form, no surrogate, nothing above U+10FFFF and
+' nothing cut short. One pass, O(n); the same table as isValidUtf8 in strictJson.ts.
+function StrictJsonIsValidUtf8Bytes(bytes as object, n as integer) as boolean
+    i = 0
+    while i < n
+        b = bytes[i]
+        if b < 128
+            i = i + 1
+        else if b >= 194 and b <= 223
+            if not StrictJsonUtf8Cont(bytes, n, i + 1, 128, 191)
+                return false
+            end if
+            i = i + 2
+        else if b = 224
+            if not StrictJsonUtf8Cont(bytes, n, i + 1, 160, 191)
+                return false
+            end if
+            if not StrictJsonUtf8Cont(bytes, n, i + 2, 128, 191)
+                return false
+            end if
+            i = i + 3
+        else if (b >= 225 and b <= 236) or b = 238 or b = 239
+            if not StrictJsonUtf8Cont(bytes, n, i + 1, 128, 191)
+                return false
+            end if
+            if not StrictJsonUtf8Cont(bytes, n, i + 2, 128, 191)
+                return false
+            end if
+            i = i + 3
+        else if b = 237
+            if not StrictJsonUtf8Cont(bytes, n, i + 1, 128, 159)
+                return false
+            end if
+            if not StrictJsonUtf8Cont(bytes, n, i + 2, 128, 191)
+                return false
+            end if
+            i = i + 3
+        else if b = 240
+            if not StrictJsonUtf8Cont(bytes, n, i + 1, 144, 191)
+                return false
+            end if
+            if not StrictJsonUtf8Cont(bytes, n, i + 2, 128, 191)
+                return false
+            end if
+            if not StrictJsonUtf8Cont(bytes, n, i + 3, 128, 191)
+                return false
+            end if
+            i = i + 4
+        else if b >= 241 and b <= 243
+            if not StrictJsonUtf8Cont(bytes, n, i + 1, 128, 191)
+                return false
+            end if
+            if not StrictJsonUtf8Cont(bytes, n, i + 2, 128, 191)
+                return false
+            end if
+            if not StrictJsonUtf8Cont(bytes, n, i + 3, 128, 191)
+                return false
+            end if
+            i = i + 4
+        else if b = 244
+            if not StrictJsonUtf8Cont(bytes, n, i + 1, 128, 143)
+                return false
+            end if
+            if not StrictJsonUtf8Cont(bytes, n, i + 2, 128, 191)
+                return false
+            end if
+            if not StrictJsonUtf8Cont(bytes, n, i + 3, 128, 191)
+                return false
+            end if
+            i = i + 4
+        else
+            return false
+        end if
+    end while
+    return true
+end function
+
+' True for an ASCII decimal digit given as a byte value.
+function StrictJsonIsDigitByte(b as integer) as boolean
+    if b >= 48 and b <= 57
+        return true
+    end if
+    return false
+end function
+
+' Advance state.idx past JSON whitespace: space, tab, line feed, carriage return only.
+sub StrictJsonSkipWhitespaceBytes(state as object)
+    bytes = state.bytes
+    n = state.n
+    idx = state.idx
+    while idx < n
+        c = bytes[idx]
+        if c = 32 or c = 9 or c = 10 or c = 13
+            idx = idx + 1
+        else
+            exit while
+        end if
+    end while
+    state.idx = idx
+end sub
+
+' True when the bytes at idx spell the literal word exactly. Bounded: never reads past n.
+function StrictJsonBytesMatch(bytes as object, n as integer, idx as integer, word as string) as boolean
+    L = len(word)
+    if idx + L > n
+        return false
+    end if
+    for i = 1 to L
+        if bytes[idx + i - 1] <> asc(mid(word, i, 1))
+            return false
+        end if
+    end for
+    return true
+end function
+
+' Copy the byte range [startIdx, endIdx) into a fresh roByteArray.
+function StrictJsonBytesSlice(bytes as object, startIdx as integer, endIdx as integer) as object
+    out = CreateObject("roByteArray")
+    i = startIdx
+    while i < endIdx
+        out.push(bytes[i])
+        i = i + 1
+    end while
+    return out
+end function
+
+' The value of the four bytes at startIdx read as a hexadecimal integer, or -1 when they are not four hex digits.
+function StrictJsonBytesHex4(bytes as object, n as integer, startIdx as integer) as integer
+    if startIdx + 4 > n
+        return -1
+    end if
+    value = 0
+    for i = 0 to 3
+        d = StrictJsonHexDigitValue(bytes[startIdx + i])
+        if d < 0
+            return -1
+        end if
+        value = value * 16 + d
+    end for
+    return value
+end function
+
+' The value of one hexadecimal digit byte, or -1.
+function StrictJsonHexDigitValue(b as integer) as integer
+    if b >= 48 and b <= 57
+        return b - 48
+    end if
+    if b >= 97 and b <= 102
+        return b - 87
+    end if
+    if b >= 65 and b <= 70
+        return b - 55
+    end if
+    return -1
+end function
+
+' True for a Unicode noncharacter: U+FDD0 to U+FDEF, and U+xxFFFE and U+xxFFFF.
+function StrictJsonIsNoncharacter(cp as integer) as boolean
+    if cp >= 64976 and cp <= 65007
+        return true
+    end if
+    if (cp and 65534) = 65534
+        return true
+    end if
+    return false
+end function
+
+' True when any code point in the byte range [startIdx, endIdx) is a noncharacter. The range is already known to
+' be well-formed UTF-8, so continuation bytes are present and valid and no bound check is needed.
+function StrictJsonRunHasNoncharacter(bytes as object, startIdx as integer, endIdx as integer) as boolean
+    i = startIdx
+    while i < endIdx
+        b = bytes[i]
+        if b < 128
+            cp = b
+            i = i + 1
+        else if b < 224
+            cp = ((b - 192) * 64) + (bytes[i + 1] - 128)
+            i = i + 2
+        else if b < 240
+            cp = ((b - 224) * 4096) + ((bytes[i + 1] - 128) * 64) + (bytes[i + 2] - 128)
+            i = i + 3
+        else
+            cp = ((b - 240) * 262144) + ((bytes[i + 1] - 128) * 4096) + ((bytes[i + 2] - 128) * 64) + (bytes[i + 3] - 128)
+            i = i + 4
+        end if
+        if StrictJsonIsNoncharacter(cp)
+            return true
+        end if
+    end while
+    return false
+end function
+
+' Decode one run of plain bytes into a string: refuse a noncharacter, then copy the bytes and decode them once.
+function StrictJsonPlainRun(state as object, startIdx as integer, endIdx as integer) as object
+    if StrictJsonRunHasNoncharacter(state.bytes, startIdx, endIdx)
+        return StrictJsonFail("A string holds a character that is not allowed")
+    end if
+    return StrictJsonOk(StrictJsonBytesSlice(state.bytes, startIdx, endIdx).ToAsciiString())
+end function
+
+' Read a JSON number, preserving its exact spelling.
+function StrictJsonReadNumberBytes(state as object) as object
+    bytes = state.bytes
+    n = state.n
+    start = state.idx
+    idx = start
+    b = bytes[idx]
+    if b = 45
+        idx = idx + 1
+        if idx >= n
+            return StrictJsonFail("The file is not valid JSON")
+        end if
+    end if
+    b = bytes[idx]
+    if b = 48
+        idx = idx + 1
+    else if b >= 49 and b <= 57
+        idx = idx + 1
+        while idx < n
+            if not StrictJsonIsDigitByte(bytes[idx])
+                exit while
+            end if
+            idx = idx + 1
+        end while
+    else
+        return StrictJsonFail("The file is not valid JSON")
+    end if
+    if idx < n
+        if bytes[idx] = 46
+            idx = idx + 1
+            if idx >= n
+                return StrictJsonFail("The file is not valid JSON")
+            end if
+            if not StrictJsonIsDigitByte(bytes[idx])
+                return StrictJsonFail("The file is not valid JSON")
+            end if
+            while idx < n
+                if not StrictJsonIsDigitByte(bytes[idx])
+                    exit while
+                end if
+                idx = idx + 1
+            end while
+        end if
+    end if
+    if idx < n
+        b = bytes[idx]
+        if b = 101 or b = 69
+            idx = idx + 1
+            if idx < n
+                b = bytes[idx]
+                if b = 43 or b = 45
+                    idx = idx + 1
+                end if
+            end if
+            if idx >= n
+                return StrictJsonFail("The file is not valid JSON")
+            end if
+            if not StrictJsonIsDigitByte(bytes[idx])
+                return StrictJsonFail("The file is not valid JSON")
+            end if
+            while idx < n
+                if not StrictJsonIsDigitByte(bytes[idx])
+                    exit while
+                end if
+                idx = idx + 1
+            end while
+        end if
+    end if
+    text = StrictJsonBytesSlice(bytes, start, idx).ToAsciiString()
+    state.idx = idx
+    return StrictJsonOk({ kind: "number", text: text })
+end function
+
+' Read a quoted string, decoding escapes. Runs of plain bytes are copied and decoded with one ToAsciiString() each.
+' Surrogate escapes are checked structurally as they are decoded: a high surrogate escape must be followed at once
+' by a low surrogate escape, and a lone low surrogate escape is refused; the pair becomes one Chr() of the whole
+' code point. A NUL byte is refused as a raw control character, so it never reaches ToAsciiString.
+function StrictJsonReadStringBytes(state as object) as object
+    bytes = state.bytes
+    n = state.n
+    idx = state.idx
+    if idx >= n
+        return StrictJsonFail("The file is not valid JSON")
+    end if
+    if bytes[idx] <> 34
+        return StrictJsonFail("The file is not valid JSON")
+    end if
+    idx = idx + 1
+    parts = []
+    runStart = idx
+    while true
+        if idx >= n
+            return StrictJsonFail("A string is not closed")
+        end if
+        b = bytes[idx]
+        if b = 34
+            if idx > runStart
+                runResult = StrictJsonPlainRun(state, runStart, idx)
+                if not runResult.ok
+                    return runResult
+                end if
+                parts.push(runResult.value)
+            end if
+            idx = idx + 1
+            exit while
+        end if
+        if b < 32
+            return StrictJsonFail("A string holds a control character")
+        end if
+        if b <> 92
+            idx = idx + 1
+        else
+            if parts.count() > StrictJsonMaxStringPieces()
+                return StrictJsonFail("A string has too many escapes")
+            end if
+            if idx > runStart
+                runResult = StrictJsonPlainRun(state, runStart, idx)
+                if not runResult.ok
+                    return runResult
+                end if
+                parts.push(runResult.value)
+            end if
+            nextPos = idx + 1
+            if nextPos >= n
+                return StrictJsonFail("A string has a bad escape")
+            end if
+            e = bytes[nextPos]
+            if e = 117
+                code = StrictJsonBytesHex4(bytes, n, nextPos + 1)
+                if code < 0
+                    return StrictJsonFail("A string has a bad " + Chr(92) + "u escape")
+                end if
+                idx = nextPos + 5
+                if code = 0
+                    return StrictJsonFail("A string holds a control character")
+                end if
+                if code >= 56320 and code <= 57343
+                    return StrictJsonFail("A string holds an unpaired surrogate")
+                end if
+                if code >= 55296 and code <= 56319
+                    if idx + 1 >= n
+                        return StrictJsonFail("A string holds an unpaired surrogate")
+                    end if
+                    if bytes[idx] <> 92 or bytes[idx + 1] <> 117
+                        return StrictJsonFail("A string holds an unpaired surrogate")
+                    end if
+                    low = StrictJsonBytesHex4(bytes, n, idx + 2)
+                    if low < 0
+                        return StrictJsonFail("A string has a bad " + Chr(92) + "u escape")
+                    end if
+                    if low < 56320 or low > 57343
+                        return StrictJsonFail("A string holds an unpaired surrogate")
+                    end if
+                    code = 65536 + ((code - 55296) * 1024) + (low - 56320)
+                    idx = idx + 6
+                end if
+                if StrictJsonIsNoncharacter(code)
+                    return StrictJsonFail("A string holds a character that is not allowed")
+                end if
+                parts.push(Chr(code))
+            else if e = 34
+                parts.push(Chr(34))
+                idx = idx + 2
+            else if e = 92
+                parts.push(Chr(92))
+                idx = idx + 2
+            else if e = 47
+                parts.push(Chr(47))
+                idx = idx + 2
+            else if e = 98
+                parts.push(Chr(8))
+                idx = idx + 2
+            else if e = 102
+                parts.push(Chr(12))
+                idx = idx + 2
+            else if e = 110
+                parts.push(Chr(10))
+                idx = idx + 2
+            else if e = 114
+                parts.push(Chr(13))
+                idx = idx + 2
+            else if e = 116
+                parts.push(Chr(9))
+                idx = idx + 2
+            else
+                return StrictJsonFail("A string has a bad escape")
+            end if
+            runStart = idx
+        end if
+    end while
+    state.idx = idx
+    return StrictJsonOk(StrictJsonJoin(parts))
+end function
+
+' Read one value at the given depth.
+function StrictJsonReadValueBytes(state as object, depth as integer) as object
+    state.values = state.values + 1
+    if state.values > StrictJsonMaxValues()
+        return StrictJsonFail("The file has too many values")
+    end if
+    StrictJsonSkipWhitespaceBytes(state)
+    bytes = state.bytes
+    n = state.n
+    idx = state.idx
+    if idx >= n
+        return StrictJsonFail("The file is not valid JSON")
+    end if
+    c = bytes[idx]
+    if c = 123
+        return StrictJsonReadObjectBytes(state, depth + 1)
+    end if
+    if c = 91
+        return StrictJsonReadArrayBytes(state, depth + 1)
+    end if
+    if c = 34
+        return StrictJsonReadStringBytes(state)
+    end if
+    if c = 45
+        return StrictJsonReadNumberBytes(state)
+    end if
+    if c >= 48 and c <= 57
+        return StrictJsonReadNumberBytes(state)
+    end if
+    if StrictJsonBytesMatch(bytes, n, idx, "true")
+        state.idx = idx + 4
+        return StrictJsonOk(true)
+    end if
+    if StrictJsonBytesMatch(bytes, n, idx, "false")
+        state.idx = idx + 5
+        return StrictJsonOk(false)
+    end if
+    if StrictJsonBytesMatch(bytes, n, idx, "null")
+        state.idx = idx + 4
+        return StrictJsonOk({ kind: "null" })
+    end if
+    return StrictJsonFail("The file is not valid JSON")
+end function
+
+' Read an object, keeping member order and rejecting duplicate names.
+function StrictJsonReadObjectBytes(state as object, depth as integer) as object
+    if depth > StrictJsonMaxDepth()
+        return StrictJsonFail("The file is nested too deeply")
+    end if
+    bytes = state.bytes
+    n = state.n
+    state.idx = state.idx + 1
+    keys = []
+    members = {}
+    StrictJsonSkipWhitespaceBytes(state)
+    idx = state.idx
+    if idx < n
+        if bytes[idx] = 125
+            state.idx = idx + 1
+            return StrictJsonOk({ kind: "object", keys: keys, members: members })
+        end if
+    end if
+    while true
+        StrictJsonSkipWhitespaceBytes(state)
+        idx = state.idx
+        if idx >= n
+            return StrictJsonFail("The file is not valid JSON")
+        end if
+        if bytes[idx] <> 34
+            return StrictJsonFail("The file is not valid JSON")
+        end if
+        nameResult = StrictJsonReadStringBytes(state)
+        if not nameResult.ok
+            return nameResult
+        end if
+        name = nameResult.value
+        if len(name) > StrictJsonMaxNameChars()
+            return StrictJsonFail("A member name is too long")
+        end if
+        ' Member names are compared by their hex encoding: an associative array's own keys ignore case.
+        encoded = StrictJsonEncodeName(name)
+        if members.doesExist(encoded)
+            return StrictJsonFail("The file repeats a member name")
+        end if
+        StrictJsonSkipWhitespaceBytes(state)
+        idx = state.idx
+        if idx >= n
+            return StrictJsonFail("The file is not valid JSON")
+        end if
+        if bytes[idx] <> 58
+            return StrictJsonFail("The file is not valid JSON")
+        end if
+        state.idx = idx + 1
+        valueResult = StrictJsonReadValueBytes(state, depth)
+        if not valueResult.ok
+            return valueResult
+        end if
+        keys.push(name)
+        members[encoded] = valueResult.value
+        StrictJsonSkipWhitespaceBytes(state)
+        idx = state.idx
+        if idx >= n
+            return StrictJsonFail("The file is not valid JSON")
+        end if
+        c = bytes[idx]
+        if c = 44
+            state.idx = idx + 1
+        else if c = 125
+            state.idx = idx + 1
+            return StrictJsonOk({ kind: "object", keys: keys, members: members })
+        else
+            return StrictJsonFail("The file is not valid JSON")
+        end if
+    end while
+    return StrictJsonFail("The file is not valid JSON")
+end function
+
+' Read an array.
+function StrictJsonReadArrayBytes(state as object, depth as integer) as object
+    if depth > StrictJsonMaxDepth()
+        return StrictJsonFail("The file is nested too deeply")
+    end if
+    bytes = state.bytes
+    n = state.n
+    state.idx = state.idx + 1
+    items = []
+    StrictJsonSkipWhitespaceBytes(state)
+    idx = state.idx
+    if idx < n
+        if bytes[idx] = 93
+            state.idx = idx + 1
+            return StrictJsonOk({ kind: "array", items: items })
+        end if
+    end if
+    while true
+        itemResult = StrictJsonReadValueBytes(state, depth)
+        if not itemResult.ok
+            return itemResult
+        end if
+        items.push(itemResult.value)
+        StrictJsonSkipWhitespaceBytes(state)
+        idx = state.idx
+        if idx >= n
+            return StrictJsonFail("The file is not valid JSON")
+        end if
+        c = bytes[idx]
+        if c = 44
+            state.idx = idx + 1
+        else if c = 93
+            state.idx = idx + 1
+            return StrictJsonOk({ kind: "array", items: items })
+        else
+            return StrictJsonFail("The file is not valid JSON")
+        end if
+    end while
+    return StrictJsonFail("The file is not valid JSON")
+end function
