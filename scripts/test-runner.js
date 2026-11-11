@@ -251,6 +251,41 @@ try {
   record("name fold", false, e.message);
 }
 
+// 4e. The rules field helpers, run headlessly against values made by the strict JSON reader.
+try {
+  const staging = path.join(
+    root,
+    "out",
+    ".roku-deploy-staging",
+    "source",
+    "core",
+  );
+  const out = execFileSync(
+    path.join(root, "node_modules", ".bin", "brs"),
+    [
+      path.join(staging, "StrictJson.brs"),
+      path.join(staging, "RulesVocabulary.brs"),
+      path.join(staging, "RulesFields.brs"),
+      path.join(root, "tests", "rulesfields.test.brs"),
+    ],
+    { cwd: root, encoding: "utf-8" },
+  );
+  const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+  const ran = done !== null ? Number(done[1]) : 0;
+  const ok =
+    done !== null &&
+    Number(done[2]) === 0 &&
+    ran >= 90 &&
+    !out.includes("FAIL");
+  record(
+    "rules fields",
+    ok,
+    ok ? "" : `ran ${ran}: ${out.trim().slice(0, 2000)}`,
+  );
+} catch (e) {
+  record("rules fields", false, e.message);
+}
+
 // 5. The rating ladder against rating.json, run headlessly.
 try {
   const { generateRating } = require("./gen-vectors");

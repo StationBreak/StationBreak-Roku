@@ -1,0 +1,185 @@
+' The field-reading helpers of the rules decoder, ported one-to-one from the
+' functions at the top of packages/core/src/rules/decode.ts (Fields.kt in the
+' Kotlin). Each reads a value out of what the strict JSON reader produced and
+' hands back either the value or the reason text the TypeScript's InvalidRules
+' would carry.
+'
+' THE VALUE REPRESENTATION (StrictJson.bs, StrictJsonBytes.bs):
+'   object          -> { kind: "object", keys: [names in order], members: { hexKey: value } }
+'   array           -> { kind: "array", items: [value, ...] }
+'   number          -> { kind: "number", text: "the exact spelling" }
+'   null            -> { kind: "null" }
+'   string, boolean -> the bare roString / roBoolean
+' StrictJsonKind(value) says which one a value is; StrictJsonGet(obj, name)
+' reads a member and gives invalid when there is no such member. No JSON value
+' is ever invalid, so invalid always means "absent".
+'
+' BrightScript has no exceptions, so every function here returns
+' { ok: true, value: ... } or { ok: false, reason: "..." }, made by RulesFieldOk
+' and RulesFieldBad.
+'
+' Field names and every other piece of text are compared with RulesNameIn and
+' RulesStrEq from RulesVocabulary.bs, never with `=` or an associative-array
+' key: those fold case, and a rules file must read the same on every platform.
+
+' A successful read.
+function RulesFieldOk(value as dynamic) as object
+    return { ok: true, value: value }
+end function
+
+' A failed read, carrying the reason text the TypeScript would throw.
+function RulesFieldBad(reason as string) as object
+    return { ok: false, reason: reason }
+end function
+
+' A name taken from a file is shown in a reason only when it is short and plain:
+' a letter from another script could show a look-alike or a right-to-left name in
+' the interface. Ported from `shown`; 32 is the TypeScript's MAX_SHOWN, and the
+' plain characters are A-Z, a-z, 0-9, "_" and "-". The check is by code, never by
+' a string range, because a relational operator on strings folds case.
+function RulesShown(value as string) as string
+    if len(value) > 32
+        return "(odd name)"
+    end if
+    for i = 1 to len(value)
+        code = asc(mid(value, i, 1))
+        letter = (code >= 65 and code <= 90) or (code >= 97 and code <= 122)
+        digit = code >= 48 and code <= 57
+        mark = code = 95 or code = 45
+        if not (letter or digit or mark)
+            return "(odd name)"
+        end if
+    end for
+    return value
+end function
+
+' The number value `element` is, or invalid when it is anything else. Ported
+' from `asNumber`.
+function RulesAsNumber(element as dynamic) as dynamic
+    if StrictJsonKind(element) = "number"
+        return element
+    end if
+    return invalid
+end function
+
+' The object value `element` is, or invalid when it is anything else. Ported
+' from `asObject`.
+function RulesAsObject(element as dynamic) as dynamic
+    if StrictJsonKind(element) = "object"
+        return element
+    end if
+    return invalid
+end function
+
+' The member `key` of `obj`, or a failure saying that it is missing. Ported from
+' `required`; `path` is "" for a top-level field, exactly as in the TypeScript.
+function RulesRequired(obj as object, key as string, path as string) as object
+    value = StrictJsonGet(obj, key)
+    if type(value) = "Invalid"
+        if len(path) = 0
+            return RulesFieldBad(key + " is missing")
+        end if
+        return RulesFieldBad(path + "." + key + " is missing")
+    end if
+    return RulesFieldOk(value)
+end function
+
+' `element` as a string, or a failure. Ported from `string`.
+function RulesString(element as dynamic, path as string) as object
+    if StrictJsonKind(element) <> "string"
+        return RulesFieldBad(path + " must be a string")
+    end if
+    return RulesFieldOk(element)
+end function
+
+' `element` as true or false, or a failure. Ported from `boolean`.
+function RulesBoolean(element as dynamic, path as string) as object
+    if StrictJsonKind(element) <> "boolean"
+        return RulesFieldBad(path + " must be true or false")
+    end if
+    return RulesFieldOk(element)
+end function
+
+' `element` as a whole number that fits a 32-bit integer, or a failure. Ported
+' from `int`: the number's exact spelling is used, the digits are read one by one
+' into a LongInteger (ten at most, so the loop cannot overflow), and the value is
+' refused when it lies outside -2147483648 to 2147483647 (and handed back as a plain integer when it fits). The TypeScript refuses
+' a magnitude of more than 19 digits first, with this same message, so the
+' shorter ten-digit cap is used instead.
+function RulesInt(element as dynamic, path as string) as object
+    numeric = RulesAsNumber(element)
+    if type(numeric) = "Invalid"
+        return RulesFieldBad(path + " must be a whole number")
+    end if
+    if not StrictJsonIsWholeNumber(numeric)
+        return RulesFieldBad(path + " must be a whole number")
+    end if
+    text = numeric.text
+    negative = false
+    start = 1
+    if mid(text, 1, 1) = "-"
+        negative = true
+        start = 2
+    end if
+    if len(text) - start + 1 > 10
+        return RulesFieldBad(path + " must be a whole number")
+    end if
+    value& = 0&
+    for i = start to len(text)
+        value& = value& * 10& + (asc(mid(text, i, 1)) - 48)
+    end for
+    if negative
+        value& = -value&
+    end if
+    if value& < -2147483648& or value& > 2147483647&
+        return RulesFieldBad(path + " must be a whole number")
+    end if
+    return RulesFieldOk(Cint(value&))
+end function
+
+' `element` as a whole number from `low` to `high`, or a failure. Ported from
+' `ranged`.
+function RulesRanged(element as dynamic, path as string, low as integer, high as integer) as object
+    result = RulesInt(element, path)
+    if not result.ok
+        return result
+    end if
+    value = result.value
+    if value < low or value > high
+        return RulesFieldBad(path + " must be from " + RulesNumberOf(low) +
+            " to " + RulesNumberOf(high))
+    end if
+    return RulesFieldOk(value)
+end function
+
+' `element` as text of 1 to `max` code points, or a failure. Ported from `name`;
+' RulesCheckText is the port of requireText and carries the same message.
+function RulesName(element as dynamic, path as string, max as integer) as object
+    result = RulesString(element, path)
+    if not result.ok
+        return result
+    end if
+    text = result.value
+    problem = RulesCheckText(text, max, path)
+    if len(problem) > 0
+        return RulesFieldBad(problem)
+    end if
+    return RulesFieldOk(text)
+end function
+
+' The members of `obj` whose names are not in `known`, in the order the file wrote them, as an roArray of
+' { name: string, value: <json value> } pairs (the TypeScript returns them as a map). Ported from `extras`, which
+' only collects: whether an extra may reuse a known name is RulesFreeExtrasProblem's question (requireFreeExtras),
+' asked where the object is built. Names are matched with RulesNameIn, which compares code points: an associative
+' array would fold `Seed` into `seed` and lose it, so the pairs are an array.
+function RulesExtras(obj as object, known as object) as object
+    keys = obj.keys
+    pairs = []
+    for i = 0 to keys.count() - 1
+        name = keys[i]
+        if not RulesNameIn(name, known)
+            pairs.push({ name: name, value: StrictJsonGet(obj, name) })
+        end if
+    end for
+    return pairs
+end function
