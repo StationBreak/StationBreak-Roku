@@ -14,6 +14,10 @@
 ' reads a member and gives invalid when there is no such member. No JSON value
 ' is ever invalid, so invalid always means "absent".
 '
+' CONTRACT FOR CALLERS. `path` and `key` go into reason texts: they must be text the CODE builds (a literal, or
+' `sources[` + index + `]`), never text from the file. A file name that must appear in a reason goes through
+' RulesShown first. Values passed in must be what the strict reader produced (or `invalid` for an absent member).
+'
 ' BrightScript has no exceptions, so every function here returns
 ' { ok: true, value: ... } or { ok: false, reason: "..." }, made by RulesFieldOk
 ' and RulesFieldBad.
@@ -153,7 +157,9 @@ function RulesRanged(element as dynamic, path as string, low as integer, high as
 end function
 
 ' `element` as text of 1 to `max` code points, or a failure. Ported from `name`;
-' RulesCheckText is the port of requireText and carries the same message.
+' RulesCheckText is the port of requireText and carries the same message. It also refuses a lone surrogate, which
+' the TypeScript's name() does not: the strict readers already refuse those, so no parsed file can reach that check
+' (defence in depth only).
 function RulesName(element as dynamic, path as string, max as integer) as object
     result = RulesString(element, path)
     if not result.ok
@@ -172,9 +178,12 @@ end function
 ' only collects: whether an extra may reuse a known name is RulesFreeExtrasProblem's question (requireFreeExtras),
 ' asked where the object is built. Names are matched with RulesNameIn, which compares code points: an associative
 ' array would fold `Seed` into `seed` and lose it, so the pairs are an array.
-function RulesExtras(obj as object, known as object) as object
-    keys = obj.keys
+function RulesExtras(obj as dynamic, known as object) as object
     pairs = []
+    if StrictJsonKind(obj) <> "object"
+        return pairs
+    end if
+    keys = obj.keys
     for i = 0 to keys.count() - 1
         name = keys[i]
         if not RulesNameIn(name, known)

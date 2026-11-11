@@ -29,6 +29,8 @@ end function
 ' The strict reader's value for the JSON text.
 function V(text as string) as dynamic
     r = StrictJsonParse(jq(text))
+    ' A test input that the reader refuses would make a "refuses" check below pass for the wrong reason.
+    check("the reader accepts " + text, r.ok)
     return r.value
 end function
 
@@ -125,6 +127,7 @@ sub main()
     check("extras is case-exact: B is not b", same(e[1].name, "B"))
     check("extras of nothing", RulesExtras(V("{}"), known).count() = 0)
     check("extras when all are known", RulesExtras(V("{`a`:1,`b`:2}"), known).count() = 0)
+    check("extras of a value that is not an object is empty", RulesExtras(invalid, known).count() = 0 and RulesExtras("x", known).count() = 0 and RulesExtras([1], known).count() = 0)
     check("extras does not fail on a known-name reuse itself", RulesExtras(V("{`A`:1}"), known).count() = 1)
 
     print "DONE " + stri(m.total) + " checks, " + stri(m.failed) + " failed"
