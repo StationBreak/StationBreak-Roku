@@ -16,6 +16,26 @@
 ' and joined once at the end (StrictJsonJoin, O(n log n)), never by repeated `+`
 ' on a growing string.
 
+' PERFORMANCE. mid(s, i, 1) costs O(i) on a Roku, so walking a long text one character at a time is O(n^2). Every walk
+' here takes the text in pieces of NameFoldPiece() characters with one mid() each and steps through the piece, which
+' makes the cost O(n * piece). NameCleanStudio also refuses (returns "") a name longer than NameFoldMaxStudioChars():
+' the sync already drops a studio name over 256 characters before cleaning it, so no real name is affected, and a
+' hostile one cannot stall the channel.
+'
+' SURROGATES. Names must reach this file with any escaped surrogate pair already combined into one code point, as
+' StrictJson.bs does; text from another JSON parser must be checked on a device first (a pair left as two halves would
+' be dropped here and kept by the other ports).
+
+' The characters taken per mid() call.
+function NameFoldPiece() as integer
+    return 256
+end function
+
+' The longest studio name NameCleanStudio will clean (the reference's sync drops any over 256 characters earlier).
+function NameFoldMaxStudioChars() as integer
+    return 1024
+end function
+
 ' --- The fold ----------------------------------------------------------------
 
 ' Fold the ASCII capitals A to Z (65 to 90) to a to z (code + 32) and change
@@ -28,31 +48,38 @@
 ' as by code point: no code point outside 65 to 90 is touched.
 function NameFoldAscii(text as string) as string
     n = len(text)
+    piece = NameFoldPiece()
     ' The first capital; a name with none is handed back untouched.
-    first = -1
-    i = 1
-    while i <= n
-        code = asc(mid(text, i, 1))
-        if code >= 65 and code <= 90
-            first = i
-            exit while
-        end if
-        i = i + 1
+    hasCapital = false
+    start = 1
+    while start <= n and not hasCapital
+        chunk = mid(text, start, piece)
+        for j = 1 to len(chunk)
+            code = asc(mid(chunk, j, 1))
+            if code >= 65 and code <= 90
+                hasCapital = true
+                exit for
+            end if
+        end for
+        start = start + piece
     end while
-    if first < 0
+    if not hasCapital
         return text
     end if
     parts = []
-    i = 1
-    while i <= n
-        c = mid(text, i, 1)
-        code = asc(c)
-        if code >= 65 and code <= 90
-            parts.push(chr(code + 32))
-        else
-            parts.push(c)
-        end if
-        i = i + 1
+    start = 1
+    while start <= n
+        chunk = mid(text, start, piece)
+        for j = 1 to len(chunk)
+            c = mid(chunk, j, 1)
+            code = asc(c)
+            if code >= 65 and code <= 90
+                parts.push(chr(code + 32))
+            else
+                parts.push(c)
+            end if
+        end for
+        start = start + piece
     end while
     return StrictJsonJoin(parts)
 end function
@@ -177,27 +204,34 @@ end function
 ' the ends lose any Unicode space separator (Zs). Nothing else is collapsed.
 ' Idempotent, so a name cleaned at sync time comes through unchanged.
 function NameCleanStudio(text as string) as string
-    stripped = NameFoldStrippedRanges()
-    parts = []
     n = len(text)
-    i = 1
-    while i <= n
-        c = mid(text, i, 1)
-        code = asc(c)
-        keep = true
-        if code >= 55296 and code <= 57343
-            ' A lone half of a surrogate pair is dropped.
-            keep = false
-        else if code = 9 or code = 13 or code = 10 or code = 8232 or code = 8233
-            ' Tab, CR, LF, U+2028 line separator, U+2029 paragraph separator.
-            c = " "
-        else if NameFoldIsStripped(code, stripped)
-            keep = false
-        end if
-        if keep
-            parts.push(c)
-        end if
-        i = i + 1
+    if n > NameFoldMaxStudioChars()
+        return ""
+    end if
+    stripped = NameFoldStrippedRanges()
+    piece = NameFoldPiece()
+    parts = []
+    start = 1
+    while start <= n
+        chunk = mid(text, start, piece)
+        for j = 1 to len(chunk)
+            c = mid(chunk, j, 1)
+            code = asc(c)
+            keep = true
+            if code >= 55296 and code <= 57343
+                ' A lone half of a surrogate pair is dropped.
+                keep = false
+            else if code = 9 or code = 13 or code = 10 or code = 8232 or code = 8233
+                ' Tab, CR, LF, U+2028 line separator, U+2029 paragraph separator.
+                c = " "
+            else if NameFoldIsStripped(code, stripped)
+                keep = false
+            end if
+            if keep
+                parts.push(c)
+            end if
+        end for
+        start = start + piece
     end while
     return NameFoldTrimmedEnds(parts)
 end function

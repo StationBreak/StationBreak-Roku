@@ -66,7 +66,7 @@ sub main()
     check("clean keeps non-ASCII letters", same(NameCleanStudio("Caf" + Chr(233) + " " + Chr(1044)), "Caf" + Chr(233) + " " + Chr(1044)))
     check("clean keeps the case", same(NameCleanStudio("ACME"), "ACME"))
     check("clean keeps the U+2065 hole (unassigned, not Cf)", same(NameCleanStudio("a" + Chr(8293) + "b"), "a" + Chr(8293) + "b"))
-    check("clean keeps U+00A1 and U+00AE (just around the soft hyphen)", same(NameCleanStudio(Chr(172) + Chr(174)), Chr(172) + Chr(174)))
+    check("clean keeps U+00AC and U+00AE (just around the soft hyphen)", same(NameCleanStudio(Chr(172) + Chr(174)), Chr(172) + Chr(174)))
     check("clean removes a lone surrogate half", same(NameCleanStudio("a" + Chr(55296) + "b"), "ab") and same(NameCleanStudio("a" + Chr(57343) + "b"), "ab"))
     cleaned = NameCleanStudio(" " + Chr(8203) + " a" + Chr(9) + Chr(173) + "b ")
     check("clean is idempotent", same(NameCleanStudio(cleaned), cleaned))
@@ -86,6 +86,22 @@ sub main()
     for each p in [33, 161, 5759, 5761, 8191, 8240, 8286, 12287, 12289]
         check("not trimmed " + stri(p), same(NameCleanStudio(Chr(p) + "x" + Chr(p)), Chr(p) + "x" + Chr(p)))
     end for
+
+    ' ---- Long names: pieces, and the length guard ----
+    check("fold across piece borders", same(NameFoldAscii(String(700, "Q")), String(700, "q")))
+    check("fold of a long name with a capital only at the end", same(NameFoldAscii(String(900, "a") + "Z"), String(900, "a") + "z"))
+    for each pos in [1, 255, 256, 257, 258, 511, 512, 513, 514]
+        text = String(pos - 1, "a") + "Q" + String(600 - pos, "a")
+        want = String(pos - 1, "a") + "q" + String(600 - pos, "a")
+        check("a lone capital at position " + stri(pos), same(NameFoldAscii(text), want))
+    end for
+    check("fold of a long name with no capital is the same text", same(NameFoldAscii(String(900, "a")), String(900, "a")))
+    check("clean across piece borders", same(NameCleanStudio(String(255, "a") + Chr(8203) + String(2, "b") + Chr(9) + String(300, "c")), String(255, "a") + "bb c" + String(299, "c")))
+    check("clean at the length cap", len(NameCleanStudio(String(1024, "a"))) = 1024)
+    check("clean over the length cap is refused", same(NameCleanStudio(String(1025, "a")), ""))
+    check("clean of a hostile long name is refused fast", same(NameCleanStudio(String(100000, "a")), ""))
+    check("studio fold drops a name over the cap", NameFoldStudioNames([String(1025, "a"), "ok"]).count() = 1)
+    check("trimming works across piece borders", same(NameCleanStudio(String(300, " ") + "x" + String(300, " ")), "x"))
 
     ' ---- Studio names folded ----
     r = NameFoldStudioNames(["  Acme ", Chr(8203), "", "B" + Chr(9) + "C", " ", "Z" + Chr(8205)])
