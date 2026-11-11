@@ -136,6 +136,43 @@ sub main()
     dup = StrictJsonParseBytes(BytesOf([123, 34, 195, 169, 34, 58, 49, 44, 34, 195, 169, 34, 58, 50, 125]))
     check("the same multi-byte name twice is a duplicate", dup.ok = false and dup.reason = "The file repeats a member name")
 
+    ' A raw character and the same character written as an escape are the same name, above U+FFFF too.
+    pairs = []
+    pairs.push({ name: "raw and escaped letter", a: BytesOf([123, 34, 97, 34, 58, 49, 44, 34, 92, 117, 48, 48, 54, 49, 34, 58, 50, 125]), dup: true })
+    pairs.push({ name: "raw and escaped e-acute", a: BytesOf([123, 34, 195, 169, 34, 58, 49, 44, 34, 92, 117, 48, 48, 101, 57, 34, 58, 50, 125]), dup: true })
+    pairs.push({ name: "raw and escaped euro", a: BytesOf([123, 34, 226, 130, 172, 34, 58, 49, 44, 34, 92, 117, 50, 48, 97, 99, 34, 58, 50, 125]), dup: true })
+    pairs.push({ name: "raw and escaped clapper board", a: BytesOf([123, 34, 240, 159, 142, 172, 34, 58, 49, 44, 34, 92, 117, 100, 56, 51, 99, 92, 117, 100, 102, 97, 99, 34, 58, 50, 125]), dup: true })
+    pairs.push({ name: "escaped and raw clapper board", a: BytesOf([123, 34, 92, 117, 100, 56, 51, 99, 92, 117, 100, 102, 97, 99, 34, 58, 49, 44, 34, 240, 159, 142, 172, 34, 58, 50, 125]), dup: true })
+    pairs.push({ name: "two different supplementary characters", a: BytesOf([123, 34, 240, 159, 142, 172, 34, 58, 49, 44, 34, 240, 159, 142, 173, 34, 58, 50, 125]), dup: false })
+    pairs.push({ name: "a name and its prefix", a: BytesOf([123, 34, 97, 98, 34, 58, 49, 44, 34, 97, 34, 58, 50, 125]), dup: false })
+    pairs.push({ name: "an escaped quote and an empty name", a: BytesOf([123, 34, 92, 34, 34, 58, 49, 44, 34, 34, 58, 50, 125]), dup: false })
+    for each pair in pairs
+        result = StrictJsonParseBytes(pair.a)
+        if pair.dup
+            check("duplicate: " + pair.name, result.ok = false and result.reason = "The file repeats a member name")
+        else
+            check("distinct: " + pair.name, result.ok)
+        end if
+    end for
+
+    ' Each simple escape is the same name as its \\u spelling.
+    bs = Chr(92)
+    for each pair in [[Chr(34), "0022"], [Chr(92), "005c"], ["/", "002f"], ["b", "0008"], ["f", "000c"], ["n", "000a"], ["r", "000d"], ["t", "0009"]]
+        text = "{" + Chr(34) + bs + pair[0] + Chr(34) + ":1," + Chr(34) + bs + "u" + pair[1] + Chr(34) + ":2}"
+        b = CreateObject("roByteArray")
+        b.FromAsciiString(text)
+        check("simple escape " + pair[0] + " equals " + pair[1], StrictJsonParseBytes(b).reason = "The file repeats a member name")
+    end for
+
+    ' A name written in escapes is found by StrictJsonGet under its decoded spelling.
+    esc = StrictJsonParseBytes(BytesOf([123, 34, 92, 117, 48, 48, 54, 49, 98, 34, 58, 55, 125]))
+    check("lookup of an escaped name", esc.ok and StrictJsonGet(esc.value, "ab").text = "7")
+    check("lookup of a name with a non-ASCII letter", StrictJsonGet(StrictJsonParseBytes(BytesOf([123, 34, 99, 97, 102, 195, 169, 34, 58, 49, 125])).value, "caf" + Chr(233)).text = "1")
+
+    ' Anything but a byte array is refused cleanly.
+    check("a string is not a byte array", StrictJsonParseBytes("{}").ok = false)
+    check("invalid is not a byte array", StrictJsonParseBytes(invalid).ok = false)
+
     ' The size limit is checked on the byte count before anything is read.
     big = CreateObject("roByteArray")
     big.FromAsciiString(String(StrictJsonMaxBytes() + 1, " "))
