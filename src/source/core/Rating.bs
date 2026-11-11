@@ -1,0 +1,289 @@
+' The rating ladder and the fail-closed rating filter.
+'
+' Ported one-to-one from packages/core/src/rules/rating.ts (StationBreak-VegaOS).
+' The rules come from the reference's docs/rules-format.md, "Maximum rating and the
+' rating ladder", and are pinned by docs/rules-format/vectors/rating.json.
+'
+' Fail closed: anything unrecognised has no rank and is blocked under any ceiling.
+'
+' BrightScript's `=` on strings — and associative-array keys — fold case, so every
+' string comparison here goes through RatingStrEq, which compares code points.
+
+' The ladder, rank 0 (most permissive) to rank 7 (least permissive), as a flat
+' array of triples: canonical key (upper-cased ASCII), ladder spelling, rank.
+function RatingLadder() as object
+    return [
+        ' rank 0
+        "TV-Y", "TV-Y", 0,
+        "TV-G", "TV-G", 0,
+        "G", "G", 0,
+        "APPROVED", "Approved", 0,
+        ' rank 1
+        "TV-Y7", "TV-Y7", 1,
+        "TV-Y7-FV", "TV-Y7-FV", 1,
+        ' rank 2
+        "TV-PG", "TV-PG", 2,
+        "PG", "PG", 2,
+        ' rank 3
+        "PG-13", "PG-13", 3,
+        ' rank 4
+        "TV-14", "TV-14", 4,
+        ' rank 5
+        "R", "R", 5,
+        ' rank 6
+        "TV-MA", "TV-MA", 6,
+        "NC-17", "NC-17", 6,
+        ' rank 7
+        "TV-X", "TV-X", 7,
+        "TV-AO", "TV-AO", 7
+    ]
+end function
+
+' Code-point string equality: never folds case, unlike `=`.
+function RatingStrEq(a as string, b as string) as boolean
+    if len(a) <> len(b)
+        return false
+    end if
+    for i = 1 to len(a)
+        if asc(mid(a, i, 1)) <> asc(mid(b, i, 1))
+            return false
+        end if
+    end for
+    return true
+end function
+
+' Trim U+0020 from both ends only; no other whitespace is trimmed.
+function RatingTrimSpaces(s as string) as string
+    start = 1
+    finish = len(s)
+    while start <= finish and asc(mid(s, start, 1)) = 32
+        start = start + 1
+    end while
+    while finish >= start and asc(mid(s, finish, 1)) = 32
+        finish = finish - 1
+    end while
+    if finish < start
+        return ""
+    end if
+    return mid(s, start, finish - start + 1)
+end function
+
+' Upper-case ASCII a-z only; every other character is left alone.
+function RatingUpperAscii(s as string) as string
+    out = ""
+    for i = 1 to len(s)
+        code = asc(mid(s, i, 1))
+        if code >= 97 and code <= 122
+            out = out + chr(code - 32)
+        else
+            out = out + mid(s, i, 1)
+        end if
+    end for
+    return out
+end function
+
+' Trim U+0020 from both ends, then upper-case ASCII a-z only: the canonical form
+' every ladder lookup is done in.
+function RatingCanonical(input as string) as string
+    return RatingUpperAscii(RatingTrimSpaces(input))
+end function
+
+' True when `value` holds a string; invalid and every other type are not strings.
+function RatingIsString(value as dynamic) as boolean
+    t = type(value)
+    return RatingStrEq(t, "String") or RatingStrEq(t, "roString")
+end function
+
+' True when `value` is invalid, which is how null and undefined arrive here.
+function RatingIsNull(value as dynamic) as boolean
+    return RatingStrEq(type(value), "Invalid")
+end function
+
+' Null (`invalid`) and the empty string both mean "absent".
+function RatingIsAbsent(rating as dynamic) as boolean
+    if RatingIsNull(rating)
+        return true
+    end if
+    if not RatingIsString(rating)
+        return false
+    end if
+    return len(rating) = 0
+end function
+
+' The index in `ladder` of the entry whose canonical key is `key`, or -1.
+function RatingFindIndex(ladder as object, key as string) as integer
+    for i = 0 to ladder.count() - 3 step 3
+        if RatingStrEq(ladder[i], key)
+            return i
+        end if
+    end for
+    return -1
+end function
+
+' The base key of a TV-PG-, TV-14- or TV-MA- descriptor form, or "" when `u` is
+' not one of these forms. `u` is canonical.
+function RatingDescriptorBase(u as string) as string
+    if RatingHasDescriptorForm(u, "TV-PG", "DLSV")
+        return "TV-PG"
+    end if
+    if RatingHasDescriptorForm(u, "TV-14", "DLSV")
+        return "TV-14"
+    end if
+    if RatingHasDescriptorForm(u, "TV-MA", "LSV")
+        return "TV-MA"
+    end if
+    return ""
+end function
+
+' True when `u` is `base`, then "-", then one descriptor group.
+function RatingHasDescriptorForm(u as string, base as string, allowed as string) as boolean
+    prefix = base + "-"
+    if len(u) <= len(prefix)
+        return false
+    end if
+    if not RatingStrEq(left(u, len(prefix)), prefix)
+        return false
+    end if
+    return RatingIsDescriptorGroup(mid(u, len(prefix) + 1, len(u) - len(prefix)), allowed)
+end function
+
+' True when `group` is a non-empty run of the characters in `allowed`, in that
+' order, each at most once.
+function RatingIsDescriptorGroup(group as string, allowed as string) as boolean
+    if len(group) = 0
+        return false
+    end if
+    last = -1
+    for i = 1 to len(group)
+        index = RatingCharIndex(allowed, mid(group, i, 1))
+        if index <= last
+            return false
+        end if
+        last = index
+    end for
+    return true
+end function
+
+' The position of `c` in `s`, 0-based, or -1 when `s` does not contain it.
+function RatingCharIndex(s as string, c as string) as integer
+    code = asc(c)
+    for i = 1 to len(s)
+        if asc(mid(s, i, 1)) = code
+            return i - 1
+        end if
+    end for
+    return -1
+end function
+
+' The ladder index for the canonical string `u`, or -1 when `u` has no rank. The
+' ladder is searched first; failing that, a descriptor form falls back to its base.
+function RatingLookupOn(ladder as object, u as string) as integer
+    index = RatingFindIndex(ladder, u)
+    if index >= 0
+        return index
+    end if
+
+    base = RatingDescriptorBase(u)
+    if len(base) = 0
+        return -1
+    end if
+    return RatingFindIndex(ladder, base)
+end function
+
+' The rank of `input` on `ladder`, 0 to 7, or -1 when `input` is not a string or
+' has no rank.
+function RatingRankOn(ladder as object, input as dynamic) as integer
+    if not RatingIsString(input)
+        return -1
+    end if
+
+    index = RatingLookupOn(ladder, RatingCanonical(input))
+    if index < 0
+        return -1
+    end if
+    return ladder[index + 2]
+end function
+
+' The ladder spelling of `input` ("TV-PG", "Approved", ...), or invalid when the
+' input has no rank.
+function RatingNormalise(input as string) as dynamic
+    if not RatingIsString(input)
+        return invalid
+    end if
+
+    ladder = RatingLadder()
+    index = RatingLookupOn(ladder, RatingCanonical(input))
+    if index < 0
+        return invalid
+    end if
+    return ladder[index + 1]
+end function
+
+' The rank of `input`, 0 to 7, or -1 when the input is invalid, not a string, or
+' has no rank.
+function RatingRank(input as dynamic) as integer
+    return RatingRankOn(RatingLadder(), input)
+end function
+
+' Whether a movie's rating passes a ceiling, using `ladder`.
+'
+' A null ceiling admits everything. Otherwise the rating must have a rank at or
+' below the ceiling's rank; a ceiling with no rank admits nothing.
+function RatingMovieEligibleOn(ladder as object, rating as dynamic, maxRating as dynamic) as boolean
+    if RatingIsNull(maxRating)
+        return true
+    end if
+
+    ceiling = RatingRankOn(ladder, maxRating)
+    if ceiling < 0
+        return false
+    end if
+
+    rank = RatingRankOn(ladder, rating)
+    if rank < 0
+        return false
+    end if
+    return rank <= ceiling
+end function
+
+' Whether a movie's rating passes a ceiling. `invalid` means null.
+function RatingMovieEligible(rating as dynamic, maxRating as dynamic) as boolean
+    return RatingMovieEligibleOn(RatingLadder(), rating, maxRating)
+end function
+
+' Whether an episode passes a ceiling, per the inheritance rule.
+'
+' `seriesState` is "known", "unknown" or "none"; `invalid` means null. A null
+' ceiling admits everything. A series not in the snapshot blocks. A loose episode
+' is checked on its own rating alone. Otherwise the episode's effective rating
+' (its own, or the series' when its own is absent) must pass, and the series'
+' rating must pass too whenever the series has one.
+function RatingEpisodeEligible(own as dynamic, seriesState as string, seriesRating as dynamic, maxRating as dynamic) as boolean
+    if RatingIsNull(maxRating)
+        return true
+    end if
+
+    ladder = RatingLadder()
+
+    if RatingStrEq(seriesState, "unknown")
+        return false
+    end if
+    if RatingStrEq(seriesState, "none")
+        return RatingMovieEligibleOn(ladder, own, maxRating)
+    end if
+
+    effective = own
+    if RatingIsAbsent(own)
+        effective = seriesRating
+    end if
+
+    if not RatingMovieEligibleOn(ladder, effective, maxRating)
+        return false
+    end if
+    if not RatingIsAbsent(seriesRating)
+        if not RatingMovieEligibleOn(ladder, seriesRating, maxRating)
+            return false
+        end if
+    end if
+    return true
+end function
