@@ -31,9 +31,18 @@ function RulesFieldOk(value as dynamic) as object
     return { ok: true, value: value }
 end function
 
-' A failed read, carrying the reason text the TypeScript would throw.
+'' A failed READ, carrying the reason text the TypeScript's InvalidRules would carry: the file is invalid.
 function RulesFieldBad(reason as string) as object
-    return { ok: false, reason: reason }
+    return { ok: false, reason: reason, check: false }
+end function
+
+' A failed CHECK of a decoded shape: the problem text the TypeScript's RulesTypeError would carry. The reader treats
+' the two kinds differently (reader.ts): an InvalidRules always makes the file invalid, but a RulesTypeError makes it
+' UNSUPPORTED when an unknown kind was recorded before (a file whose unknown kinds were skipped can fail a check, say
+' no sources left), and invalid otherwise. A caller that returns a failure it got from a decoder passes it on as it is,
+' so the `check` flag reaches the reader.
+function RulesCheckBad(reason as string) as object
+    return { ok: false, reason: reason, check: true }
 end function
 
 ' A name taken from a file is shown in a reason only when it is short and plain:

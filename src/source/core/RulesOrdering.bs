@@ -131,7 +131,7 @@ function RulesOrderingCapsOf(element as dynamic) as object
     }
     problem = RulesCheckOrderingCaps(caps)
     if len(problem) > 0
-        return RulesFieldBad(problem)
+        return RulesCheckBad(problem)
     end if
     return RulesFieldOk(caps)
 end function
@@ -253,7 +253,7 @@ function RulesOrderingOf(element as dynamic, version as integer, acc as object) 
     }
     problem = RulesCheckOrdering(ordering)
     if len(problem) > 0
-        return RulesFieldBad(problem)
+        return RulesCheckBad(problem)
     end if
     return RulesFieldOk(ordering)
 end function
@@ -402,7 +402,7 @@ function RulesFillerBuild(mode as string, obj as object, version as integer, acc
     }
     problem = RulesCheckFiller(filler)
     if len(problem) > 0
-        return RulesFieldBad(problem)
+        return RulesCheckBad(problem)
     end if
     return RulesFieldOk(filler)
 end function
