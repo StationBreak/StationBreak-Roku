@@ -37,7 +37,7 @@ committed. The test also checks that every vector in the generated file was actu
 | Making 10,000 keys with `splitmix64` | not run | 4.8 s |
 
 Device correctness: `splitmix64(0)`, `fnv1a64("")` and `fnv1a64("a")` match the vectors. The 100,000-step chain from 0
-ends at `b598ecdec6834a59`, still to be checked against the Kotlin reference.
+ends at `b598ecdec6834a59`, which matches a BigInt computation of the same chain.
 
 The desktop column is a tree-walking interpreter written in JavaScript. It says how many operations the code does, not
 how fast a Roku runs them, so it must not be read as a device estimate. The device column is one low-end stick; other
