@@ -1,7 +1,7 @@
 # Spike: 64-bit maths on Roku (issue #2)
 
 **Status: byte limbs kept; measured on a device (Roku Streaming Stick 3840R, OS 15.3.4 build 116).** The device results
-are below. The speed budget for hashing is over the issue's line and is the owner's decision.
+are below. The speed budget for hashing is over the issue's line; the owner has accepted it (see Decision on speed).
 
 ## Decision
 
@@ -49,6 +49,11 @@ calls at roughly 250 BrightScript operations per input byte. If a low-end device
 second, that is several seconds, which is over the issue's 5 s line. This needs the device number before anything else
 is decided. Options if it is slow (the owner's choice, not mine): fewer days built ahead, building in a Task node over
 time, or a companion server.
+
+## Decision on speed
+
+The owner accepts the measured hashing time (about 9 s for 10,000 items on a low-end stick) and chooses the first option
+above: if it proves too slow in use, build fewer days ahead. A Task node and a companion server are not needed now.
 
 ## Device results for the open questions
 
