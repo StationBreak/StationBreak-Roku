@@ -134,6 +134,16 @@ sub main()
     result = Decode("{`formatVersion`:1,`seed`:`1`,`sources`:[{`type`:`weird`},{`type`:`library`,`id`:`" + String(32, "b") + "`}],`timing`:" + TIMING() + "}", 1, acc)
     check("one unknown source among known ones is skipped", result.ok and result.value.sources.count() = 1 and same(result.value.sources[0].id, String(32, "b")) and same(acc.reason, "source kind 'weird' is not known to this version"))
 
+    ' ---- JSON null is a present value and fails its type check (it is not "absent") ----
+    check("null name", badRead(Doc(1, "`name`:null"), 1, "name must be a string"))
+    check("null exclusions", badRead(Doc(1, "`exclusions`:null"), 1, "exclusions must be a list"))
+    check("null ordering", badRead(Doc(1, "`ordering`:null"), 1, "ordering must be an object"))
+    check("null filler", badRead(Doc(1, "`filler`:null"), 1, "filler must be an object"))
+    check("null filters in v2", badRead(Doc(2, "`filters`:null"), 2, "filters must be an object"))
+    check("null filters in v1 is just an extra", Dec(Doc(1, "`filters`:null"), 1).ok)
+    check("null sources", badRead("{`formatVersion`:1,`seed`:`1`,`sources`:null,`timing`:" + TIMING() + "}", 1, "sources must be a list"))
+    check("null timing", badRead("{`formatVersion`:1,`seed`:`1`,`sources`:[" + LIB() + "],`timing`:null}", 1, "timing must be an object"))
+
     ' ---- maxRating ----
     for each rating in ["TV-Y", "TV-G", "G", "Approved", "TV-Y7", "TV-Y7-FV", "TV-PG", "PG", "PG-13", "TV-14", "R", "TV-MA", "NC-17", "TV-X", "TV-AO"]
         check("rating " + rating, Dec(Doc(1, "`maxRating`:`" + rating + "`"), 1).ok and same(Dec(Doc(1, "`maxRating`:`" + rating + "`"), 1).value.maxRating, rating))

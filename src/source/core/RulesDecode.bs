@@ -15,6 +15,10 @@
 ' exclusions (invalid when absent), maxRating (invalid when absent), ordering, timing, filler, filters (invalid when
 ' absent or unknown) and extras (an ordered array of { name, value } pairs).
 '
+' CALLER CONTRACT (reader.ts does this before it calls the decoder): `root` is the strict reader's OBJECT value (a file
+' whose top level is anything else is invalid before decoding), and `version` is the file's `formatVersion` as the version
+' gate read it (1 to 3; a newer file is "update required" and never reaches here). RulesDecodeOf does not re-check either.
+'
 ' Names and kinds are matched with RulesNameIn / RulesStrEq, never `=` or an associative-array key (both fold case).
 
 ' The names on the rating ladder, exactly spelled (RULES_VOCABULARY.RATINGS). A code-exact match.

@@ -470,7 +470,7 @@ try {
   const ok =
     done !== null &&
     Number(done[2]) === 0 &&
-    ran >= 275 &&
+    ran >= 295 &&
     !out.includes("FAIL");
   record(
     "rules decode",
