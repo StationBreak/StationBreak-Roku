@@ -52,20 +52,43 @@ function RatingStrEq(a as string, b as string) as boolean
     return true
 end function
 
+' The longest canonical rating the ladder holds ("TV-PG-DLSV", 10 characters). A trimmed rating longer than this has no rank, so
+' it is not looked at further: a rating comes from the server and may be any length.
+function RatingMaxCore() as integer
+    return 10
+end function
+
+' The number of U+0020 at the start (or, with fromLeft false, the end) of `s`. A binary search over whole-piece comparisons, so
+' the cost is O(n log n) and no character is read one `mid` at a time (mid is O(i) on a device). `=` on text folds case, which
+' cannot matter here: a space has no case, and no other character equals one.
+function RatingSpaceRun(s as string, fromLeft as boolean) as integer
+    low = 0
+    high = len(s)
+    while low < high
+        half = int((low + high + 1) / 2)
+        if fromLeft
+            piece = left(s, half)
+        else
+            piece = right(s, half)
+        end if
+        if piece = string(half, " ")
+            low = half
+        else
+            high = half - 1
+        end if
+    end while
+    return low
+end function
+
 ' Trim U+0020 from both ends only; no other whitespace is trimmed.
 function RatingTrimSpaces(s as string) as string
-    start = 1
-    finish = len(s)
-    while start <= finish and asc(mid(s, start, 1)) = 32
-        start = start + 1
-    end while
-    while finish >= start and asc(mid(s, finish, 1)) = 32
-        finish = finish - 1
-    end while
-    if finish < start
+    count = len(s)
+    lead = RatingSpaceRun(s, true)
+    if lead >= count
         return ""
     end if
-    return mid(s, start, finish - start + 1)
+    trail = RatingSpaceRun(s, false)
+    return mid(s, lead + 1, count - lead - trail)
 end function
 
 ' Upper-case ASCII a-z only; every other character is left alone.
@@ -85,7 +108,12 @@ end function
 ' Trim U+0020 from both ends, then upper-case ASCII a-z only: the canonical form
 ' every ladder lookup is done in.
 function RatingCanonical(input as string) as string
-    return RatingUpperAscii(RatingTrimSpaces(input))
+    core = RatingTrimSpaces(input)
+    ' Too long to be on the ladder: no rank (fail closed), without upper-casing it.
+    if len(core) > RatingMaxCore()
+        return ""
+    end if
+    return RatingUpperAscii(core)
 end function
 
 ' True when `value` holds a string; invalid and every other type are not strings.

@@ -64,19 +64,7 @@ function readRules(label as string, text as string) as dynamic
 end function
 
 function snapshotOfCase(c as object) as object
-    items = []
-    for each o in c.items
-        items.push(PoolItemOf(o))
-    end for
-    seriesList = []
-    for each o in c.series
-        seriesList.push(PoolSeriesOf(o))
-    end for
-    collections = []
-    for each o in c.collections
-        collections.push(PoolCollectionOf(o))
-    end for
-    return PoolSnapshotOf(items, seriesList, collections)
+    return TestSnapshotOf(c.items, c.series, c.collections)
 end function
 
 sub runCase(label as string, c as object, version as integer)
@@ -132,19 +120,21 @@ function idOf(n as integer) as string
     return String(32 - len(text), "0") + text
 end function
 
-function failClosedSnapshot() as object
+function failClosedItems() as object
     library = idOf(1001)
-    items = [
-        PoolItemOf({ id: idOf(101), kind: "movie", libraryId: library, seriesId: invalid, seasonId: invalid, productionYear: invalid, officialRating: invalid, genres: ["Drama"], tags: [], studios: [] }),
+    return [
+        { id: idOf(101), kind: "movie", libraryId: library, seriesId: invalid, seasonId: invalid, productionYear: invalid, officialRating: invalid, genres: ["Drama"], tags: [], studios: [] },
         ' 201: its series 399 is NOT in the snapshot; its own genre is Comedy, not Horror.
-        PoolItemOf({ id: idOf(201), kind: "episode", libraryId: library, seriesId: idOf(399), seasonId: invalid, productionYear: invalid, officialRating: invalid, genres: ["Comedy"], tags: [], studios: [] }),
+        { id: idOf(201), kind: "episode", libraryId: library, seriesId: idOf(399), seasonId: invalid, productionYear: invalid, officialRating: invalid, genres: ["Comedy"], tags: [], studios: [] },
         ' 202: its series 301 is in the snapshot, with no genres.
-        PoolItemOf({ id: idOf(202), kind: "episode", libraryId: library, seriesId: idOf(301), seasonId: invalid, productionYear: invalid, officialRating: invalid, genres: [], tags: [], studios: [] }),
+        { id: idOf(202), kind: "episode", libraryId: library, seriesId: idOf(301), seasonId: invalid, productionYear: invalid, officialRating: invalid, genres: [], tags: [], studios: [] },
         ' 203: a loose episode, no series ID.
-        PoolItemOf({ id: idOf(203), kind: "episode", libraryId: library, seriesId: invalid, seasonId: invalid, productionYear: invalid, officialRating: invalid, genres: [], tags: [], studios: [] })
+        { id: idOf(203), kind: "episode", libraryId: library, seriesId: invalid, seasonId: invalid, productionYear: invalid, officialRating: invalid, genres: [], tags: [], studios: [] }
     ]
-    series = [PoolSeriesOf({ id: idOf(301), officialRating: invalid, genres: [], tags: [], studios: [] })]
-    return PoolSnapshotOf(items, series, [])
+end function
+
+function failClosedSnapshot() as object
+    return TestSnapshotOf(failClosedItems(), [{ id: idOf(301), officialRating: invalid, genres: [], tags: [], studios: [] }], [])
 end function
 
 ' A version 1 document over library 1001 with `members` (JSON members, each ending in a comma) before `timing`. A backtick
@@ -179,7 +169,7 @@ sub runFailClosed()
     end if
 
     ' Control: with the series present, the same episode stays, so it is the missing series that removes it.
-    withSeries = PoolSnapshotOf(snapshot.items, [PoolSeriesOf({ id: idOf(301), officialRating: invalid, genres: [], tags: [], studios: [] }), PoolSeriesOf({ id: idOf(399), officialRating: invalid, genres: [], tags: [], studios: [] })], [])
+    withSeries = TestSnapshotOf(failClosedItems(), [{ id: idOf(301), officialRating: invalid, genres: [], tags: [], studios: [] }, { id: idOf(399), officialRating: invalid, genres: [], tags: [], studios: [] }], [])
     if type(rules) = "roAssociativeArray"
         result = PoolEvaluate(rules, withSeries)
         check("item 16 control: with series 399 present, episode 201 stays", result.ok and sameList(sortedIds(result.value.items), [idOf(101), idOf(201), idOf(202), idOf(203)]))
@@ -203,12 +193,12 @@ sub runFailClosed()
     if type(ceiling) = "roAssociativeArray"
         library = idOf(1001)
         rated = [
-            PoolItemOf({ id: idOf(101), kind: "movie", libraryId: library, officialRating: "PG", genres: [], tags: [] }),
-            PoolItemOf({ id: idOf(201), kind: "episode", libraryId: library, seriesId: idOf(399), officialRating: "PG", genres: [], tags: [] }),
-            PoolItemOf({ id: idOf(202), kind: "episode", libraryId: library, seriesId: idOf(301), officialRating: "PG", genres: [], tags: [] }),
-            PoolItemOf({ id: idOf(203), kind: "episode", libraryId: library, officialRating: "PG", genres: [], tags: [] })
+            { id: idOf(101), kind: "movie", libraryId: library, officialRating: "PG", genres: [], tags: [] },
+            { id: idOf(201), kind: "episode", libraryId: library, seriesId: idOf(399), officialRating: "PG", genres: [], tags: [] },
+            { id: idOf(202), kind: "episode", libraryId: library, seriesId: idOf(301), officialRating: "PG", genres: [], tags: [] },
+            { id: idOf(203), kind: "episode", libraryId: library, officialRating: "PG", genres: [], tags: [] }
         ]
-        ratedSnapshot = PoolSnapshotOf(rated, [PoolSeriesOf({ id: idOf(301), officialRating: "PG", genres: [], tags: [], studios: [] })], [])
+        ratedSnapshot = TestSnapshotOf(rated, [{ id: idOf(301), officialRating: "PG", genres: [], tags: [], studios: [] }], [])
         result = PoolEvaluate(ceiling, ratedSnapshot)
         check("item 16 ceiling: episode 201 is blocked by the ceiling", result.ok and sameList(sortedIds(result.value.items), [idOf(101), idOf(202), idOf(203)]))
         result = PoolEvaluate(ceiling, snapshot)
@@ -224,7 +214,7 @@ sub runPreconditions()
     rules = readRules("precondition", docWith("`maxRating`:`R`,"))
     if type(rules) = "roAssociativeArray"
         rules.maxRating = "PG-17"
-        result = PoolEvaluate(rules, PoolSnapshotOf([], [], []))
+        result = PoolEvaluate(rules, TestSnapshotOf([], [], []))
         check("a ceiling off the ladder fails even with no items", not result.ok and same(result.reason, "The rating ceiling is not on the ladder"))
         rules.maxRating = "pg-13"
         result = PoolEvaluate(rules, snapshot)
@@ -238,13 +228,191 @@ sub runPreconditions()
     if type(plain) = "roAssociativeArray"
         movie = { id: idOf(101), kind: "movie", libraryId: idOf(1001), seriesId: invalid, seasonId: invalid, productionYear: invalid, officialRating: invalid, genres: [], tags: [], studios: [] }
         other = { id: idOf(102), kind: "movie", libraryId: idOf(1001), seriesId: invalid, seasonId: invalid, productionYear: invalid, officialRating: invalid, genres: [], tags: [], studios: [] }
-        result = PoolEvaluate(plain, PoolSnapshotOf([PoolItemOf(movie), PoolItemOf(movie)], [], []))
-        check("a duplicate ID in order fails and names the ID", not result.ok and same(result.reason, "Duplicate item ID " + idOf(101) + ": an item may be given only once"))
-        result = PoolEvaluate(plain, PoolSnapshotOf([PoolItemOf(other), PoolItemOf(movie), PoolItemOf(other)], [], []))
-        check("a duplicate ID out of order fails and names the ID", not result.ok and same(result.reason, "Duplicate item ID " + idOf(102) + ": an item may be given only once"))
-        result = PoolEvaluate(plain, PoolSnapshotOf([PoolItemOf(other), PoolItemOf(movie)], [], []))
+        result = PoolEvaluate(plain, TestSnapshotOf([movie, movie], [], []))
+        check("a duplicate ID in order fails, and the reason names no ID", not result.ok and same(result.reason, "Duplicate item ID: an item may be given only once"))
+        result = PoolEvaluate(plain, TestSnapshotOf([other, movie, other], [], []))
+        check("a duplicate ID out of order fails, and the reason names no ID", not result.ok and same(result.reason, "Duplicate item ID: an item may be given only once"))
+        result = PoolEvaluate(plain, TestSnapshotOf([other, movie], [], []))
         check("items out of order but unique are accepted", result.ok and result.value.items.count() = 2)
     end if
+end sub
+
+
+' --- Hostile data: the snapshot builders are the boundary for server data (RuleSnapshot.bs) ------------------------------------
+
+function goodItem() as object
+    return { id: idOf(101), kind: "movie", libraryId: idOf(1001), genres: ["Drama"], tags: [], studios: [], runtimeMs: 1800000#, createdAtMs: 0# }
+end function
+
+' A copy of `o` with `key` set to `value`.
+function withKey(o as object, key as string, value as dynamic) as object
+    out = {}
+    for each name in o
+        out[name] = o[name]
+    end for
+    out[key] = value
+    return out
+end function
+
+' The item built from `o`: failed (the snapshot must fail), dropped (left out) or built.
+function verdictOf(o as dynamic) as string
+    result = PoolItemOf(o)
+    if not result.ok
+        return "failed"
+    end if
+    if type(result.value) = "Invalid"
+        return "dropped"
+    end if
+    return "built"
+end function
+
+sub expectVerdict(label as string, o as dynamic, wanted as string)
+    check(label + ": " + wanted, same(verdictOf(o), wanted))
+end sub
+
+sub runHostile()
+    hexId = "ABCDEF00000000000000000000000001"
+
+    ' Mixed-case and braced IDs are repaired as the reference's normaliseId does, so every ID in the snapshot is canonical.
+    built = PoolItemOf(withKey(goodItem(), "id", hexId))
+    check("a capitalised ID is normalised to lower case", built.ok and same(built.value.id, "abcdef00000000000000000000000001"))
+    built = PoolItemOf(withKey(goodItem(), "id", "{ABCDEF00-0000-0000-0000-000000000001}"))
+    check("a braced, hyphenated ID is normalised", built.ok and same(built.value.id, "abcdef00000000000000000000000001"))
+    built = PoolItemOf(withKey(goodItem(), "libraryId", String(32, "A")))
+    check("a capitalised library ID is normalised", built.ok and same(built.value.libraryId, String(32, "a")))
+    both = PoolSnapshotOf([TestWithDefaults(withKey(goodItem(), "id", hexId)), TestWithDefaults(withKey(goodItem(), "id", LCase(hexId)))], [], [])
+    check("IDs that differ only in case build", both.ok)
+    if both.ok
+        rules = readRules("hostile", docWith(""))
+        result = PoolEvaluate(rules, both.value)
+        check("IDs that differ only in case are the same ID, so a duplicate", not result.ok and same(result.reason, "Duplicate item ID: an item may be given only once"))
+    end if
+    rules = readRules("hostile library", jq("{`formatVersion`:1,`seed`:`0`,`sources`:[{`type`:`library`,`id`:`" + String(32, "a") + "`}],`timing`:{`broadcastDay`:{`utcOffsetMinutes`:0}}}"))
+    upperLibrary = PoolSnapshotOf([TestWithDefaults(withKey(goodItem(), "libraryId", String(32, "A")))], [], [])
+    if type(rules) = "roAssociativeArray" and upperLibrary.ok
+        result = PoolEvaluate(rules, upperLibrary.value)
+        check("an item of a capitalised library ID is in the pool of that library", result.ok and result.value.items.count() = 1)
+    end if
+
+    ' An ID that is not text, or not an ID, fails the snapshot, whatever the field (item, library, series, season).
+    notIds = [5, 1.5, invalid, {}, [], true, "", "xyz", String(31, "a"), String(33, "a"), String(32, "g"), String(5000, "a"), "{" + String(32, "a"), Chr(0) + String(31, "a")]
+    for each bad in notIds
+        expectVerdict("an item ID of type " + type(bad), withKey(goodItem(), "id", bad), "failed")
+        expectVerdict("a library ID of type " + type(bad), withKey(goodItem(), "libraryId", bad), "failed")
+    end for
+    for each bad in [5, 1.5, {}, [], true, "", "xyz", String(33, "a"), String(5000, "a")]
+        expectVerdict("a series ID of type " + type(bad), withKey(goodItem(), "seriesId", bad), "failed")
+        expectVerdict("a season ID of type " + type(bad), withKey(goodItem(), "seasonId", bad), "failed")
+    end for
+    expectVerdict("a null series ID is a loose episode", withKey(withKey(goodItem(), "kind", "episode"), "seriesId", invalid), "built")
+    expectVerdict("a null season ID is none", withKey(goodItem(), "seasonId", invalid), "built")
+
+    ' Not an item at all, and keys that are not the keys: no crash, and the snapshot fails.
+    for each bad in [invalid, 5, "text", [], true]
+        expectVerdict("an item that is a " + type(bad), bad, "failed")
+        check("a snapshot with an item that is a " + type(bad) + " fails", not PoolSnapshotOf([bad], [], []).ok)
+        check("a snapshot with a series that is a " + type(bad) + " fails", not PoolSnapshotOf([], [bad], []).ok)
+        check("a snapshot with a collection that is a " + type(bad) + " fails", not PoolSnapshotOf([], [], [bad]).ok)
+    end for
+    expectVerdict("an item with no keys", {}, "failed")
+    expectVerdict("an item whose key is not id", { "id ": idOf(101), kind: "movie", libraryId: idOf(1001), runtimeMs: 1#, createdAtMs: 0# }, "failed")
+    expectVerdict("an item with odd extra keys is read, the keys ignored", withKey(withKey(goodItem(), "", 1), "  x ", [invalid]), "built")
+    expectVerdict("an item with no library", { id: idOf(101), kind: "movie", runtimeMs: 1#, createdAtMs: 0# }, "failed")
+    check("a snapshot made of values that are not lists fails", not PoolSnapshotOf(5, [], []).ok and not PoolSnapshotOf([], "x", []).ok and not PoolSnapshotOf([], [], invalid).ok)
+
+    ' kind: text "movie" or "episode", exactly; any other type or spelling leaves the item out.
+    for each bad in [5, invalid, [], {}, true, "", "Movie", "MOVIE", "episode ", "series", "season", "collection"]
+        expectVerdict("a kind of type " + type(bad), withKey(goodItem(), "kind", bad), "dropped")
+    end for
+    expectVerdict("an item with no kind", { id: idOf(101), libraryId: idOf(1001), runtimeMs: 1#, createdAtMs: 0# }, "dropped")
+
+    ' genres, tags, studios: the entries that are text are kept; a list that is not a list leaves the item out.
+    mixed = PoolItemOf(withKey(goodItem(), "genres", [5, invalid, "Drama", {}, [], "FUN", 1.5]))
+    check("a genre list keeps only its text entries", mixed.ok and mixed.value.genres.count() = 2 and same(mixed.value.genres[0], "Drama") and same(mixed.value.genres[1], "FUN"))
+    check("the folded genres are the folded text entries", mixed.ok and mixed.value.foldedGenres.count() = 2 and same(mixed.value.foldedGenres[1], "fun"))
+    mixed = PoolItemOf(withKey(goodItem(), "tags", [5, "Tag"]))
+    check("a tag list keeps only its text entries", mixed.ok and mixed.value.tags.count() = 1)
+    mixed = PoolItemOf(withKey(goodItem(), "studios", [5, invalid, "Studio A"]))
+    check("a studio list keeps only its text entries", mixed.ok and mixed.value.studios.count() = 1 and mixed.value.foldedStudios.count() = 1)
+    for each key in ["genres", "tags", "studios"]
+        for each bad in ["Drama", 5, {}, true]
+            expectVerdict("a " + key + " member of type " + type(bad), withKey(goodItem(), key, bad), "dropped")
+        end for
+        expectVerdict("a null " + key + " member is an empty list", withKey(goodItem(), key, invalid), "built")
+    end for
+
+    ' productionYear: a whole number or none.
+    for each bad in ["1999", 1999.5, {}, [], true, ""]
+        expectVerdict("a year of type " + type(bad), withKey(goodItem(), "productionYear", bad), "dropped")
+    end for
+    expectVerdict("a whole year", withKey(goodItem(), "productionYear", 1999), "built")
+    expectVerdict("a null year is none", withKey(goodItem(), "productionYear", invalid), "built")
+
+    ' officialRating: text or none ("" and " " are ratings of their own).
+    for each bad in [5, {}, [], true]
+        expectVerdict("a rating of type " + type(bad), withKey(goodItem(), "officialRating", bad), "dropped")
+    end for
+    expectVerdict("a rating that is blank text", withKey(goodItem(), "officialRating", " "), "built")
+    expectVerdict("a null rating is none", withKey(goodItem(), "officialRating", invalid), "built")
+
+    ' Times: runtimeMs and createdAtMs are required numbers, deletedAtMs a number or none. Text, null and absent are not numbers.
+    for each bad in ["1800000", invalid, {}, [], true, (4000000000# * 4000000000#)]
+        expectVerdict("a runtime of type " + type(bad), withKey(goodItem(), "runtimeMs", bad), "dropped")
+        expectVerdict("a creation time of type " + type(bad), withKey(goodItem(), "createdAtMs", bad), "dropped")
+    end for
+    for each bad in ["5", {}, [], true, (4000000000# * 4000000000#)]
+        expectVerdict("a deletion time of type " + type(bad), withKey(goodItem(), "deletedAtMs", bad), "dropped")
+    end for
+    expectVerdict("an item with no runtime is left out (no default is invented)", { id: idOf(101), kind: "movie", libraryId: idOf(1001), createdAtMs: 0# }, "dropped")
+    expectVerdict("an item with no creation time is left out", { id: idOf(101), kind: "movie", libraryId: idOf(1001), runtimeMs: 1# }, "dropped")
+    expectVerdict("a null deletion time is none", withKey(goodItem(), "deletedAtMs", invalid), "built")
+    for each good in [5, 5&, 5.5, 0# + 5.5]
+        expectVerdict("a deletion time of type " + type(good), withKey(goodItem(), "deletedAtMs", good), "built")
+    end for
+    built = PoolItemOf(withKey(goodItem(), "runtimeMs", 90000))
+    check("a whole runtime becomes a double", built.ok and type(built.value.runtimeMs) = "Double" and built.value.runtimeMs = 90000#)
+
+    ' A name that can never match is not folded: it is longer than a rules file's name can be.
+    built = PoolItemOf(withKey(goodItem(), "genres", [String(257, "A"), String(256, "B"), "c"]))
+    check("a genre over 256 characters is left out of the folded list, the others kept", built.ok and built.value.foldedGenres.count() = 2 and same(built.value.foldedGenres[0], String(256, "b")))
+    built = PoolItemOf(withKey(goodItem(), "studios", [String(257, "A"), "Studio"]))
+    check("a studio over 256 characters is dropped, as the sync does", built.ok and built.value.studios.count() = 1 and built.value.foldedStudios.count() = 1)
+
+    ' Members of a collection: IDs only. A member that is not text, or not an ID, fails the snapshot; capitals are repaired.
+    for each bad in [5, invalid, {}, [], true, "", "nope", String(5000, "b")]
+        check("a collection member of type " + type(bad) + " fails", not PoolCollectionOf({ id: idOf(401), movies: [bad], episodes: [], series: [], seasons: [] }).ok)
+        check("a collection ID of type " + type(bad) + " fails", not PoolCollectionOf({ id: bad, movies: [], episodes: [], series: [], seasons: [] }).ok)
+    end for
+    for each key in ["movies", "episodes", "series", "seasons"]
+        check("a collection's " + key + " that is not a list fails", not PoolCollectionOf(withKey({ id: idOf(401) }, key, "text")).ok)
+        check("a collection's " + key + " that is null is empty", PoolCollectionOf(withKey({ id: idOf(401) }, key, invalid)).ok)
+    end for
+    collection = PoolCollectionOf({ id: String(32, "C"), name: 5, movies: [String(32, "D")], episodes: [], series: [], seasons: [] })
+    check("a collection's capitalised IDs are normalised and a name that is not text is no name", collection.ok and same(collection.value.id, String(32, "c")) and same(collection.value.movies[0], String(32, "d")) and type(collection.value.name) = "Invalid")
+    check("two collections with one ID fail the snapshot", not PoolSnapshotOf([], [], [{ id: String(32, "c") }, { id: String(32, "C") }]).ok)
+
+    ' A series with the wrong type is left out; its episode then fails closed under a genre exclusion, like one with a missing series.
+    badSeries = PoolSnapshotOf([TestWithDefaults({ id: idOf(201), kind: "episode", libraryId: idOf(1001), seriesId: idOf(301), genres: [], tags: [] })], [{ id: idOf(301), officialRating: 5, genres: [], tags: [] }], [])
+    check("a series with a rating that is not text is left out and counted", badSeries.ok and badSeries.value.droppedSeries = 1 and badSeries.value.series.count() = 0)
+    horror = readRules("hostile series", docWith("`exclusions`:[{`type`:`genre`,`name`:`Horror`}],"))
+    if type(horror) = "roAssociativeArray" and badSeries.ok
+        result = PoolEvaluate(horror, badSeries.value)
+        check("the episode of a series that was left out is removed under a genre exclusion", result.ok and result.value.items.count() = 0)
+    end if
+    check("a series with no canonical ID fails the snapshot", not PoolSnapshotOf([], [{ id: "zz", genres: [] }], []).ok)
+    check("two series with one ID fail the snapshot", not PoolSnapshotOf([], [{ id: String(32, "a") }, { id: String(32, "A") }], []).ok)
+
+    ' Items that were left out are counted, never named.
+    counted = PoolSnapshotOf([TestWithDefaults(goodItem()), withKey(goodItem(), "kind", 5), withKey(goodItem(), "runtimeMs", "x")], [], [])
+    check("items left out are counted", counted.ok and counted.value.items.count() = 1 and counted.value.droppedItems = 2)
+    reasons = [PoolItemOf(withKey(goodItem(), "id", "SECRET-" + String(5, "x"))).reason, PoolCollectionOf({ id: idOf(401), movies: ["SECRET-yyy"] }).reason, PoolSnapshotOf([], [], [{ id: String(32, "c") }, { id: String(32, "c") }]).reason]
+    clean = true
+    for each reason in reasons
+        if not PoolIsText(reason) or Instr(1, reason, "SECRET") > 0
+            clean = false
+        end if
+    end for
+    check("a failure's reason holds no server text", clean)
 end sub
 
 sub main()
@@ -259,6 +427,7 @@ sub main()
 
     runFailClosed()
     runPreconditions()
+    runHostile()
 
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

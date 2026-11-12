@@ -54,5 +54,17 @@ sub main()
     check("a non-string has no rank", RatingRank(5) = -1)
     check("invalid has no rank", RatingRank(invalid) = -1)
 
+    ' A rating comes from the server and may be any length: spaces are trimmed without a per-character walk, and a core longer
+    ' than any ladder form has no rank (it fails closed) without being upper-cased.
+    check("a very long run of spaces around PG is trimmed", RatingRank(String(200000, " ") + "PG" + String(200000, " ")) = 2)
+    check("a leading run of spaces before TV-PG-DLSV", RatingRank(String(1000, " ") + "tv-pg-dlsv") = 2)
+    check("an all-space rating has no rank", RatingRank(String(100000, " ")) = -1)
+    check("a one-space rating has no rank", RatingRank(" ") = -1)
+    check("an empty rating has no rank", RatingRank("") = -1)
+    check("a core of 11 characters has no rank", RatingRank("TV-PG-DLSVX") = -1)
+    check("a huge core has no rank", RatingRank(String(100000, "a")) = -1 and RatingNormalise(String(100000, "a")) = invalid)
+    check("spaces inside are not trimmed", RatingRank("PG 13") = -1)
+    check("a tab is not trimmed", RatingRank(Chr(9) + "PG") = -1)
+
     print "DONE " + str(m.total) + " checks, " + str(m.failed) + " failed"
 end sub

@@ -8,7 +8,8 @@
 ' in the map. The map is empty unless the mode reads it: `rotation` or a capped `shuffle`.
 '
 ' For `curated` it is the franchise map: every film of `poolItems` that is a member movie of any collection of `snapshot` whose
-' name is a box set's (PoolIsBoxSet), named by the channel or not, under the smallest such collection ID.
+' name is a box set's (PoolIsBoxSet; a name over 1024 characters fails closed: NameCleanStudio gives "" for it, so it is never a
+' box set, where the reference has no such limit), named by the channel or not, under the smallest such collection ID.
 function PoolFilmCollections(rules as object, snapshot as object, poolItems as object) as object
     map = {}
     curated = RulesStrEq(RulesOrderingMode(rules), "curated")

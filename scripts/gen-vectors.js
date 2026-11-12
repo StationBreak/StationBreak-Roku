@@ -17,6 +17,14 @@ function load(name) {
   return JSON.parse(fs.readFileSync(path.join(vectorDir, name), "utf-8"));
 }
 
+// A whole number the generated BrightScript may hold exactly, written as it is. Never interpolate a vector number without it.
+// The vectors give some whole numbers as decimal text (a time, an epoch number); that is accepted if it is one safe integer.
+function whole(v) {
+  const n = typeof v === "string" && /^-?\d{1,16}$/.test(v) ? Number(v) : v;
+  if (!Number.isSafeInteger(n)) throw new Error("unexpected vector number");
+  return String(n);
+}
+
 function q(s) {
   if (!/^[0-9a-f]*$/.test(s)) throw new Error("unexpected vector text");
   return `"${s}"`;
@@ -25,6 +33,7 @@ function q(s) {
 // A BrightScript string expression for any text: printable ASCII is written literally, everything else through Chr(),
 // so control and non-ASCII characters in a vector survive the trip.
 function bs(text) {
+  if (typeof text !== "string") throw new Error("bs() needs a string");
   const parts = [];
   let run = "";
   for (const ch of text) {
@@ -112,7 +121,7 @@ function generate() {
   for (const v of em.vectors) {
     const [hh, mm] = v.input.start.split(":").map(Number);
     lines.push(
-      `        { t: ${v.input.t}#, offset: ${v.input.utcOffsetMinutes}, startHour: ${hh}, startMinute: ${mm}, epochHours: ${v.input.epochHours}, n: ${v.output.n}#, epochStart: ${v.output.epochStart}# }`,
+      `        { t: ${whole(v.input.t)}#, offset: ${whole(v.input.utcOffsetMinutes)}, startHour: ${whole(hh)}, startMinute: ${whole(mm)}, epochHours: ${whole(v.input.epochHours)}, n: ${whole(v.output.n)}#, epochStart: ${whole(v.output.epochStart)}# }`,
     );
   }
   lines.push("    ]");
@@ -188,7 +197,7 @@ function generateRating() {
   lines.push("    return [");
   for (const v of r.normalise) {
     lines.push(
-      `        { input: ${bs(v.input)}, normalised: ${nullable(v.normalised)}, rank: ${v.rank === null ? -1 : v.rank} }`,
+      `        { input: ${bs(v.input)}, normalised: ${nullable(v.normalised)}, rank: ${v.rank === null ? -1 : whole(v.rank)} }`,
     );
   }
   lines.push("    ]");
@@ -300,7 +309,7 @@ function poolItem(it) {
     `libraryId: ${bs(it.libraryId)}`,
     `seriesId: ${orNull(it.seriesId)}`,
     `seasonId: ${orNull(it.seasonId)}`,
-    `productionYear: ${it.productionYear === null ? "invalid" : it.productionYear}`,
+    `productionYear: ${it.productionYear === null ? "invalid" : whole(it.productionYear)}`,
     `officialRating: ${orNull(it.officialRating)}`,
     `genres: ${list(it.genres)}`,
     `tags: ${list(it.tags)}`,

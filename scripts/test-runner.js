@@ -632,7 +632,12 @@ try {
   ].map((name) => path.join(staging, `${name}.brs`));
   const out = execFileSync(
     path.join(root, "node_modules", ".bin", "brs"),
-    [...files, generated, path.join(root, "tests", "pool.test.brs")],
+    [
+      ...files,
+      generated,
+      path.join(root, "tests", "pool.helpers.brs"),
+      path.join(root, "tests", "pool.test.brs"),
+    ],
     { cwd: root, encoding: "utf-8" },
   );
   const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
@@ -690,7 +695,11 @@ try {
   ].map((name) => path.join(staging, `${name}.brs`));
   const out = execFileSync(
     path.join(root, "node_modules", ".bin", "brs"),
-    [...files, path.join(root, "tests", "epochpool.test.brs")],
+    [
+      ...files,
+      path.join(root, "tests", "pool.helpers.brs"),
+      path.join(root, "tests", "epochpool.test.brs"),
+    ],
     { cwd: root, encoding: "utf-8" },
   );
   const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);

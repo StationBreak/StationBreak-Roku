@@ -45,11 +45,11 @@ function rulesOf(more as string, timing as string) as object
 end function
 
 function itemOf(createdAt as double, deletedAt as dynamic, runtimeMs as double) as object
-    return PoolItemOf({ id: String(32, "1"), kind: "movie", libraryId: String(32, "a"), genres: [], tags: [], createdAtMs: createdAt, deletedAtMs: deletedAt, runtimeMs: runtimeMs })
+    return TestItemOf({ id: String(32, "1"), kind: "movie", libraryId: String(32, "a"), genres: [], tags: [], createdAtMs: createdAt, deletedAtMs: deletedAt, runtimeMs: runtimeMs })
 end function
 
 function episodeOf(runtimeMs as double) as object
-    return PoolItemOf({ id: String(32, "2"), kind: "episode", libraryId: String(32, "a"), seriesId: invalid, genres: [], tags: [], runtimeMs: runtimeMs })
+    return TestItemOf({ id: String(32, "2"), kind: "episode", libraryId: String(32, "a"), seriesId: invalid, genres: [], tags: [], runtimeMs: runtimeMs })
 end function
 
 sub main()

@@ -22,7 +22,8 @@
 ' The pool of `rules` (RulesDecode.bs) over `snapshot` (RuleSnapshot.bs): { ok: true, value: { items, unresolvedSources,
 ' unresolvedExclusions } }, with `items` the pool's items in snapshot order and the two lists the 0-based indices of the
 ' `collection` sources and exclusions whose collection is not in the snapshot. Fails ({ ok: false, reason }):
-'  - naming the ID, when two items of the snapshot share one, whether or not either would be kept;
+'  - when two items of the snapshot share an ID, whether or not either would be kept. The reason does NOT name the ID, unlike
+'    the reference's ("Duplicate item ID <id>: ..."): a server item ID must not reach a message or a log;
 '  - when `rules.maxRating` is not on the rating ladder, whatever the items (so even an empty snapshot fails).
 function PoolEvaluate(rules as object, snapshot as object) as object
     ceiling = rules.maxRating
@@ -65,7 +66,7 @@ function PoolEvaluate(rules as object, snapshot as object) as object
         end if
         if unordered
             if seen.doesExist(id)
-                return RulesFieldBad("Duplicate item ID " + id + ": an item may be given only once")
+                return RulesFieldBad("Duplicate item ID: an item may be given only once")
             end if
             seen[id] = true
         end if
