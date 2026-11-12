@@ -1,0 +1,158 @@
+' One built day, the day builder and `whatsOn` (docs/rules-format.md, "Building the schedule", "whatsOn"), ported from Day.kt
+' (day.ts).
+'
+' A day is an associative array:
+'   n, startMs, endMs   the epoch number and the half-open window [startMs, endMs) (Doubles)
+'   blocks              contiguous half-open blocks that cover exactly the window; a block is { startMs, endMs, itemId,
+'                       mediaStartOffsetMs }, itemId invalid for a slate, the offset always 0 in version 1
+'   pool                the pool the day was laid out from: the pool of epoch n after the trim window. Keep this, not the input.
+'   startRun, regularRuns, cycleRuns   how the day used the cycle (a test seam: nothing in production reads them): the run it starts
+'                       at, the runs the regular layout started, the runs in the cycle. A composed day has 0, 0, 0.
+' The kind of an error is a { ok: false, reason } result, not an exception.
+
+' The largest time the format allows, in milliseconds: 2^52.
+function SchedMaxTimeMs() as double
+    return 4503599627370496#
+end function
+
+' `buildDay` takes fewer items than this: 2^26, so that the sum of the slots of a cycle stays below 2^53.
+function SchedMaxItems() as integer
+    return 67108864
+end function
+
+function SchedTimeInRange(t as double) as boolean
+    return t >= -SchedMaxTimeMs() and t <= SchedMaxTimeMs()
+end function
+
+' The start of epoch `n` (a double): n * epochMs + startMs - offsetMs.
+function SchedEpochStart(settings as object, n as double) as double
+    return n * settings.epochMs + settings.startMs - settings.offsetMs
+end function
+
+' A whole number held as a Double as decimal text, with no exponent and no leading space (Str() adds one, and the interpreter's
+' toStr of a large Double may write an exponent).
+function SchedWholeText(value as double) as string
+    negative = value < 0#
+    magnitude = value
+    if negative
+        magnitude = -value
+    end if
+    high = SchedFloorDiv(magnitude, 100000000#)
+    low = CInt(magnitude - high * 100000000#)
+    text = low.toStr()
+    if high > 0#
+        while len(text) < 8
+            text = "0" + text
+        end while
+        text = SchedWholeText(high) + text
+    end if
+    if negative
+        text = "-" + text
+    end if
+    return text
+end function
+
+' The seed of epoch `n`: splitmix64 of the channel seed plus n * 0x9E3779B97F4A7C15 (Seeds.bs).
+function SchedSeedN(seed as object, n as double) as dynamic
+    return EpochSeed(seed, SchedWholeText(n))
+end function
+
+' Day `n` from `items` (day items, SchedDayItemOf), the settings (SchedSettingsOf's value), `films` (the film-to-collection map:
+' canonical film ID to canonical collection ID, already resolved; the version 2 orders read it, `curated` reads it as its
+' franchises; an empty map is every film on its own), `weights` (SchedWeightsOf's value: how often a title comes round in
+' `curated`; empty is every weight 1) and `keeps` (SchedKeepsOf's value: the trim window; empty keeps every series whole).
+' Returns { ok: true, value: day }, or { ok: false, reason } building nothing when the input is out of range: 2^26 items or more,
+' a `createdAt` or `deletedAt` beyond +-2^52 ms, a day whose start or end is, or two items with one ID. Filtering bad items is the
+' caller's job (SchedDayItemOf refuses them).
+function SchedBuildDay(settings as object, items as object, n as double, films as object, weights as object, keeps as object) as object
+    if items.count() >= SchedMaxItems()
+        return SchedFail("Too many items")
+    end if
+    startMs = SchedEpochStart(settings, n)
+    endMs = startMs + settings.epochMs
+    if not SchedTimeInRange(startMs) or not SchedTimeInRange(endMs)
+        return SchedFail("The day is outside the valid times (-2^52 to 2^52 ms)")
+    end if
+    for each item in items
+        if not SchedTimeInRange(item.createdAtMs)
+            return SchedFail("An item's createdAt is out of range")
+        end if
+        if type(item.deletedAtMs) <> "Invalid"
+            if not SchedTimeInRange(item.deletedAtMs)
+                return SchedFail("An item's deletedAt is out of range")
+            end if
+        end if
+    end for
+    built = EpochPoolBuildSorted(EpochPoolInputsOfSettings(settings), items, startMs)
+    if not built.ok
+        return built
+    end if
+    pool = SchedTrimWindow(built.value, n, keeps)
+    groups = SchedGroupRules(films, weights)
+    seedN = SchedSeedN(settings.seed, n)
+    if type(seedN) = "Invalid"
+        return SchedFail("The epoch number is out of range")
+    end if
+    cycle = SchedTimelineCycle(settings, pool, seedN, groups)
+    if cycle.count() = 0
+        return SchedPass(SchedDayOf(n, startMs, endMs, [SchedSlateBlock(startMs, endMs)], pool, 0, 0, 0))
+    end if
+    startRun = SchedStartRun(settings, cycle, startMs)
+    laidOut = SchedLayout(settings, cycle, startRun, startMs, endMs, groups)
+    return SchedPass(SchedDayOf(n, startMs, endMs, laidOut.blocks, pool, startRun, laidOut.runsStarted, cycle.count()))
+end function
+
+function SchedDayOf(n as double, startMs as double, endMs as double, blocks as object, pool as object, startRun as integer, regularRuns as integer, cycleRuns as integer) as object
+    return {
+        n: n,
+        startMs: startMs,
+        endMs: endMs,
+        blocks: blocks,
+        pool: pool,
+        startRun: startRun,
+        regularRuns: regularRuns,
+        cycleRuns: cycleRuns
+    }
+end function
+
+' What is on at `t` (milliseconds since the Unix epoch), by binary search over the day's blocks: { ok: true, value: { block,
+' offsetMs, next } } with
+'  - block: the block containing `t`; an edge belongs to the later block;
+'  - offsetMs: the position in the media, mediaStartOffset + (t - blockStart), or invalid for a slate;
+'  - next: up to `k` blocks that follow it in this day. When they run out the caller builds day n + 1 from the same items.
+' `t` must be in [startMs, endMs): the caller picks the day, and a time outside it is { ok: false } (an error, not a guess).
+' A negative `k` is an error too.
+function SchedWhatsOn(day as object, t as double, k as integer) as object
+    if not (t >= day.startMs and t < day.endMs)
+        return SchedFail("The time is outside this day")
+    end if
+    if k < 0
+        return SchedFail("Cannot ask for a negative number of next blocks")
+    end if
+    blocks = day.blocks
+    ' The last block that starts at or before t. blocks[0] starts at startMs <= t, so the answer exists.
+    lowest = 0
+    highest = blocks.count() - 1
+    while lowest < highest
+        middle = (lowest + highest + 1) \ 2
+        if blocks[middle].startMs <= t
+            lowest = middle
+        else
+            highest = middle - 1
+        end if
+    end while
+    block = blocks[lowest]
+    offsetMs = invalid
+    if type(block.itemId) <> "Invalid"
+        offsetMs = block.mediaStartOffsetMs + (t - block.startMs)
+    end if
+    following = []
+    last = lowest + k
+    if last > blocks.count() - 1
+        last = blocks.count() - 1
+    end if
+    for index = lowest + 1 to last
+        following.push(blocks[index])
+    end for
+    return SchedPass({ block: block, offsetMs: offsetMs, next: following })
+end function

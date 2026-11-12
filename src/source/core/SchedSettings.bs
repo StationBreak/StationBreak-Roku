@@ -1,0 +1,385 @@
+' What the scheduler needs from a channel's rules, and from a library, in numbers (docs/rules-format.md, "Timing", "Building the
+' schedule", "Inputs"), ported from SchedulerSettings.kt, PlayLimits.kt, TitleKeeps.kt, TitleWeights.kt and the item checks of
+' ScheduleItem.kt (schedule.ts, types.ts). There are no defaults here on purpose, except the two curated tunables (the
+' rules-format defaults, as the reference's own tests use them).
+'
+' Every builder returns { ok: true, value } or { ok: false, reason }: BrightScript has no exceptions, and a bad input is rejected
+' with nothing built (the vectors' "input error" cases). A reason never holds an item ID.
+'
+' The settings are an associative array:
+'   orderingMode (text), seed (a U64), blockLength, alignToGrid (boolean), gridMinutes, epochHours, utcOffsetMinutes,
+'   startMinuteOfDay, graceHours (integers), minRuntimeMs (a double), caps ({ series, film } or invalid), runtimeFilter (see
+'   EpochPool.bs, or invalid), curated ({ repeatGapMs, pairUpToMs } doubles, or invalid), and the derived epochMs, gridMs,
+'   offsetMs, startMs and graceMs (doubles).
+' Times and lengths are whole numbers of milliseconds held as Doubles: exact up to 2^53, and the format allows 2^52.
+
+function SchedFail(reason as string) as object
+    return { ok: false, reason: reason }
+end function
+
+function SchedPass(value as dynamic) as object
+    return { ok: true, value: value }
+end function
+
+' The ordering modes the scheduler knows, by their wire names.
+function SchedOrderingModes() as object
+    return ["shuffle", "chronological", "randomInOrder", "rotation", "inOrder", "curated"]
+end function
+
+' The grid spacings, and the epoch lengths in hours, a setting may hold.
+function SchedGridMinutesList() as object
+    return [15, 30, 60]
+end function
+
+function SchedEpochHoursList() as object
+    return [1, 2, 3, 4, 6, 8, 12, 24]
+end function
+
+function SchedIntegerIn(value as integer, list as object) as boolean
+    for each entry in list
+        if entry = value
+            return true
+        end if
+    end for
+    return false
+end function
+
+' The default curated tunables, in milliseconds: a repeat gap of 3 hours, pairs of episodes up to 35 minutes.
+function SchedDefaultRepeatGapMs() as double
+    return 10800000#
+end function
+
+function SchedDefaultPairUpToMs() as double
+    return 2100000#
+end function
+
+' The caps { series, film } (each 1 to 10) as a result.
+function SchedCapsOf(series as integer, film as integer) as object
+    if series < 1 or series > 10
+        return SchedFail("A series cap is 1 to 10")
+    end if
+    if film < 1 or film > 10
+        return SchedFail("A film cap is 1 to 10")
+    end if
+    return SchedPass({ series: series, film: film })
+end function
+
+' One bound of a runtime window, minutes to milliseconds; invalid when open.
+function SchedMinutesToMs(minutes as dynamic) as dynamic
+    if type(minutes) = "Invalid"
+        return invalid
+    end if
+    return (0# + minutes) * 60000#
+end function
+
+function SchedWindowProblem(lowest as dynamic, highest as dynamic) as string
+    if type(lowest) <> "Invalid"
+        if lowest < 1#
+            return "The minimum runtime is at least 1 ms"
+        end if
+    end if
+    if type(highest) <> "Invalid"
+        if highest < 1#
+            return "The maximum runtime is at least 1 ms"
+        end if
+    end if
+    if type(lowest) <> "Invalid" and type(highest) <> "Invalid"
+        if lowest > highest
+            return "The minimum runtime is not above the maximum"
+        end if
+    end if
+    return ""
+end function
+
+' The runtime window of `filters.runtime` from its six bounds in minutes (each a number or invalid), as the filter EpochPool.bs
+' reads: at least one bound, each at least 1 ms, a minimum not above its maximum.
+function SchedRuntimeFilterOf(minMinutes as dynamic, maxMinutes as dynamic, episodeMin as dynamic, episodeMax as dynamic, movieMin as dynamic, movieMax as dynamic) as object
+    window = {
+        minMs: SchedMinutesToMs(minMinutes),
+        maxMs: SchedMinutesToMs(maxMinutes),
+        episodeMinMs: SchedMinutesToMs(episodeMin),
+        episodeMaxMs: SchedMinutesToMs(episodeMax),
+        movieMinMs: SchedMinutesToMs(movieMin),
+        movieMaxMs: SchedMinutesToMs(movieMax)
+    }
+    anyBound = false
+    for each key in ["minMs", "maxMs", "episodeMinMs", "episodeMaxMs", "movieMinMs", "movieMaxMs"]
+        if type(window[key]) <> "Invalid"
+            anyBound = true
+        end if
+    end for
+    if not anyBound
+        return SchedFail("A runtime filter needs a bound")
+    end if
+    problem = SchedWindowProblem(window.minMs, window.maxMs)
+    if problem = ""
+        problem = SchedWindowProblem(window.episodeMinMs, window.episodeMaxMs)
+    end if
+    if problem = ""
+        problem = SchedWindowProblem(window.movieMinMs, window.movieMaxMs)
+    end if
+    if problem <> ""
+        return SchedFail(problem)
+    end if
+    return SchedPass(window)
+end function
+
+' The settings from `raw`, an associative array of the fields as plain values:
+'   mode (text), seedText (a canonical decimal seed), blockLength, alignToGrid, gridMinutes, epochHours, utcOffsetMinutes,
+'   startMinuteOfDay, graceHours, minRuntimeSeconds (integers), caps ({ series, film } or invalid), runtimeFilter (a result of
+'   SchedRuntimeFilterOf's value, or invalid) and, for `curated`, repeatGapMs and pairUpToMs (doubles, or invalid for the defaults).
+' Rejects, with nothing built, a field outside its range or list (SchedulerSettings.kt `init`), an unknown ordering mode and a
+' seed that is not an unsigned 64-bit decimal in canonical form.
+function SchedSettingsOf(raw as object) as object
+    if not RulesNameIn(raw.mode, SchedOrderingModes())
+        return SchedFail("An unknown ordering mode")
+    end if
+    seed = ParseSeed(raw.seedText)
+    if type(seed) = "Invalid"
+        return SchedFail("The seed is 0 to 2^64 - 1 in canonical decimal form")
+    end if
+    if raw.blockLength < 1 or raw.blockLength > 100
+        return SchedFail("A run is 1 to 100 items")
+    end if
+    if not SchedIntegerIn(raw.gridMinutes, SchedGridMinutesList())
+        return SchedFail("The grid is 15, 30 or 60 minutes")
+    end if
+    if not SchedIntegerIn(raw.epochHours, SchedEpochHoursList())
+        return SchedFail("An epoch length must divide 24")
+    end if
+    if raw.utcOffsetMinutes < -720 or raw.utcOffsetMinutes > 840
+        return SchedFail("The offset is -720 to 840 minutes")
+    end if
+    if raw.utcOffsetMinutes mod 15 <> 0
+        return SchedFail("The offset is a multiple of 15 minutes")
+    end if
+    if raw.startMinuteOfDay < 0 or raw.startMinuteOfDay >= 1440
+        return SchedFail("The start is inside the day")
+    end if
+    if raw.startMinuteOfDay mod raw.gridMinutes <> 0
+        return SchedFail("The start must be on the grid")
+    end if
+    if raw.graceHours < 0 or raw.graceHours > 48
+        return SchedFail("Grace is 0 to 48 hours")
+    end if
+    minRuntimeMs = (0# + raw.minRuntimeSeconds) * 1000#
+    if minRuntimeMs < 1000# or minRuntimeMs > 3600000#
+        return SchedFail("The minimum runtime is 1 second to 1 hour")
+    end if
+    isCurated = RulesStrEq(raw.mode, "curated")
+    curated = invalid
+    if isCurated
+        repeatGapMs = SchedDefaultRepeatGapMs()
+        if type(raw.repeatGapMs) <> "Invalid"
+            repeatGapMs = raw.repeatGapMs
+        end if
+        pairUpToMs = SchedDefaultPairUpToMs()
+        if type(raw.pairUpToMs) <> "Invalid"
+            pairUpToMs = raw.pairUpToMs
+        end if
+        if repeatGapMs < 0# or repeatGapMs > 86400000#
+            return SchedFail("The repeat gap is 0 to 1440 minutes")
+        end if
+        if pairUpToMs < 60000# or pairUpToMs > 86400000#
+            return SchedFail("The pair-up length is 1 to 1440 minutes")
+        end if
+        curated = { repeatGapMs: repeatGapMs, pairUpToMs: pairUpToMs }
+    end if
+    caps = raw.caps
+    if RulesStrEq(raw.mode, "rotation") and type(caps) = "Invalid"
+        return SchedFail("Rotation needs caps")
+    end if
+    if type(caps) <> "Invalid" and raw.epochHours <> 24
+        return SchedFail("Caps need a 24-hour epoch")
+    end if
+    return SchedPass({
+        orderingMode: raw.mode,
+        seed: seed,
+        blockLength: raw.blockLength,
+        alignToGrid: raw.alignToGrid,
+        gridMinutes: raw.gridMinutes,
+        epochHours: raw.epochHours,
+        utcOffsetMinutes: raw.utcOffsetMinutes,
+        startMinuteOfDay: raw.startMinuteOfDay,
+        graceHours: raw.graceHours,
+        minRuntimeMs: minRuntimeMs,
+        caps: caps,
+        runtimeFilter: raw.runtimeFilter,
+        curated: curated,
+        epochMs: (0# + raw.epochHours) * 3600000#,
+        gridMs: (0# + raw.gridMinutes) * 60000#,
+        offsetMs: (0# + raw.utcOffsetMinutes) * 60000#,
+        startMs: (0# + raw.startMinuteOfDay) * 60000#,
+        graceMs: (0# + raw.graceHours) * 3600000#
+    })
+end function
+
+' ---- the side inputs ----
+
+' The title weights from `map`, an associative array of canonical title ID to a whole number: each 1 to 3. A copy is returned.
+function SchedWeightsOf(map as object) as object
+    weights = {}
+    for each id in map
+        if type(StrictId(id)) = "Invalid"
+            return SchedFail("A weight is for a canonical ID")
+        end if
+        weight = map[id]
+        if weight < 1 or weight > 3
+            return SchedFail("A weight is 1 to 3")
+        end if
+        weights[id] = weight
+    end for
+    return SchedPass(weights)
+end function
+
+' The trim caps from `map`, canonical series ID to a cap in whole milliseconds (a double), 1 or more. A copy is returned.
+function SchedKeepsOf(map as object) as object
+    keeps = {}
+    for each id in map
+        if type(StrictId(id)) = "Invalid"
+            return SchedFail("A cap is for a canonical ID")
+        end if
+        cap = map[id]
+        if cap < 1#
+            return SchedFail("A cap is 1 ms or more")
+        end if
+        keeps[id] = 0# + cap
+    end for
+    return SchedPass(keeps)
+end function
+
+' ---- items ----
+
+' True when `text` is a date as the scheduler reads one: YYYY-MM-DD, ASCII digits only, year 0001 to 9999, month 01 to 12, day 01
+' to 31.
+function SchedDateOk(text as string) as boolean
+    if len(text) <> 10
+        return false
+    end if
+    codes = []
+    for i = 1 to 10
+        codes.push(Asc(mid(text, i, 1)))
+    end for
+    for i = 0 to 9
+        if i = 4 or i = 7
+            if codes[i] <> 45
+                return false
+            end if
+        else if codes[i] < 48 or codes[i] > 57
+            return false
+        end if
+    end for
+    year = (codes[0] - 48) * 1000 + (codes[1] - 48) * 100 + (codes[2] - 48) * 10 + (codes[3] - 48)
+    month = (codes[5] - 48) * 10 + (codes[6] - 48)
+    day = (codes[8] - 48) * 10 + (codes[9] - 48)
+    return year >= 1 and month >= 1 and month <= 12 and day >= 1 and day <= 31
+end function
+
+' A day item: the scheduler item of SchedItemOf (Orderings.bs) with createdAtMs (a double) and deletedAtMs (a double, or invalid),
+' what the pool of an epoch reads. `kind` is "movie" or "episode"; `seriesId`, `premiere` (YYYY-MM-DD), `year`, `season` and
+' `episode` are invalid for none. The checks of ScheduleItem.kt: a canonical ID, a canonical series ID, a premiere date or a year
+' in range, no negative number, and no series data on a movie. Returns { ok, value } or { ok: false, reason }.
+function SchedDayItemOf(id as string, kind as string, seriesId as dynamic, premiere as dynamic, year as dynamic, season as dynamic, episode as dynamic, runtimeMs as double, createdAtMs as double, deletedAtMs as dynamic) as object
+    isEpisode = RulesStrEq(kind, "episode")
+    if not isEpisode and not RulesStrEq(kind, "movie")
+        return SchedFail("An item is a movie or an episode")
+    end if
+    if type(StrictId(id)) = "Invalid"
+        return SchedFail("An item ID is 32 lower-case hexadecimal characters")
+    end if
+    if type(seriesId) <> "Invalid"
+        if type(StrictId(seriesId)) = "Invalid"
+            return SchedFail("A series ID is 32 lower-case hexadecimal characters")
+        end if
+    end if
+    if type(premiere) <> "Invalid"
+        if not SchedDateOk(premiere)
+            return SchedFail("A premiere date is YYYY-MM-DD, with a year from 0001 to 9999")
+        end if
+    end if
+    if type(year) <> "Invalid"
+        if year < 1 or year > 9999
+            return SchedFail("A production year is 1 to 9999")
+        end if
+    end if
+    if type(season) <> "Invalid"
+        if season < 0
+            return SchedFail("A season number is not negative")
+        end if
+    end if
+    if type(episode) <> "Invalid"
+        if episode < 0
+            return SchedFail("An episode number is not negative")
+        end if
+    end if
+    if not isEpisode
+        if type(seriesId) <> "Invalid" or type(season) <> "Invalid" or type(episode) <> "Invalid"
+            return SchedFail("A movie has no series, season or episode number")
+        end if
+    end if
+    item = SchedItemOf(id, isEpisode, seriesId, premiere, year, season, episode, runtimeMs)
+    item.createdAtMs = createdAtMs
+    item.deletedAtMs = deletedAtMs
+    return SchedPass(item)
+end function
+
+' The mapping layer from the pool to the scheduler: a day item from `entry`, an item of the pool (RuleSnapshot.bs: id, isEpisode,
+' seriesId, productionYear, runtimeMs, createdAtMs and deletedAtMs). The snapshot carries no premiere date, season or episode
+' number (the rules never read them), so the caller gives them, from the Jellyfin client, or invalid for none.
+function SchedDayItemFromPool(entry as object, premiere as dynamic, season as dynamic, episode as dynamic) as object
+    kind = "movie"
+    if entry.isEpisode
+        kind = "episode"
+    end if
+    return SchedDayItemOf(entry.id, kind, entry.seriesId, premiere, entry.productionYear, season, episode, entry.runtimeMs, entry.createdAtMs, entry.deletedAtMs)
+end function
+
+' ---- from the rules ----
+
+' The settings of a channel from its rules (RulesDecode.bs, as RulesReader.bs hands them over): the timing with its defaults
+' (RulesTiming.bs), the ordering mode, the caps in force (the rules-format defaults, series 3 and film 1, for a cap the file does
+' not give) and the `runtime` filter. Returns { ok, value } as SchedSettingsOf does.
+function SchedSettingsOfRules(rules as object) as object
+    timing = rules.timing
+    startText = RulesEffectiveStart(timing.broadcastDay)
+    startMinute = CInt(Val(left(startText, 2))) * 60 + CInt(Val(mid(startText, 4, 2)))
+    caps = invalid
+    inForce = RulesEffectiveCaps(rules)
+    if type(inForce) <> "Invalid"
+        series = 3
+        film = 1
+        if type(inForce.series) <> "Invalid"
+            series = inForce.series
+        end if
+        if type(inForce.film) <> "Invalid"
+            film = inForce.film
+        end if
+        capsResult = SchedCapsOf(series, film)
+        if not capsResult.ok
+            return capsResult
+        end if
+        caps = capsResult.value
+    end if
+    repeatGapMs = invalid
+    pairUpToMs = invalid
+    if type(rules.ordering) <> "Invalid"
+        repeatGapMs = SchedMinutesToMs(rules.ordering.repeatGapMinutes)
+        pairUpToMs = SchedMinutesToMs(rules.ordering.pairUpToMinutes)
+    end if
+    return SchedSettingsOf({
+        mode: RulesOrderingMode(rules),
+        seedText: rules.seedText,
+        blockLength: RulesEffectiveBlockLength(timing),
+        alignToGrid: RulesEffectiveAlignToGrid(timing),
+        gridMinutes: RulesEffectiveGridMinutes(timing),
+        epochHours: RulesEffectiveEpochHours(timing),
+        utcOffsetMinutes: timing.broadcastDay.utcOffsetMinutes,
+        startMinuteOfDay: startMinute,
+        graceHours: RulesEffectiveGraceHours(timing),
+        minRuntimeSeconds: RulesEffectiveMinRuntimeSeconds(timing),
+        caps: caps,
+        runtimeFilter: EpochPoolRuntimeFilterOf(rules.filters),
+        repeatGapMs: repeatGapMs,
+        pairUpToMs: pairUpToMs
+    })
+end function

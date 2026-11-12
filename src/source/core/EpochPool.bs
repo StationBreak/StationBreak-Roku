@@ -13,8 +13,8 @@
 ' Times are milliseconds since the Unix epoch as doubles: a double holds a whole number exactly up to 2^53 (about 285,000
 ' years), far past any time or runtime here, and Epochs.bs does the same.
 '
-' NOT PORTED (scheduler, issue #6): the trim window of the side input `keeps`, the canonical-ID sort and the duplicate check of
-' EpochPool.build, and the epoch's start from its number. PoolEvaluate already refuses duplicate IDs in a snapshot.
+' The scheduler's side of it (issue #6, part 2) is at the end of this file: the settings' inputs, the canonical-ID sort and the
+' duplicate check of EpochPool.build, and the day's pool after the trim window (TrimWindow.bs).
 
 ' The pool cut-off of an epoch: `S - G`, with G = graceHours * 3,600,000.
 function EpochPoolCutoff(epochStartMs as double, graceHours as integer) as double
@@ -115,4 +115,52 @@ function EpochPoolBuild(inputs as object, items as object, epochStartMs as doubl
         end if
     end for
     return kept
+end function
+
+' ---- the scheduler's pool of a day (EpochPool.build and dayPool) ----
+
+' The inputs of the pool of an epoch from scheduler settings (SchedSettings.bs): the same shape as EpochPoolInputsOf.
+function EpochPoolInputsOfSettings(settings as object) as object
+    return {
+        graceHours: settings.graceHours,
+        minRuntimeMs: settings.minRuntimeMs,
+        epochMs: settings.epochMs,
+        runtimeFilter: settings.runtimeFilter
+    }
+end function
+
+' True when the IDs of `items` are strictly ascending (as text, which is the bytes of a canonical ID).
+function EpochPoolIsAscending(items as object) as boolean
+    for index = 1 to items.count() - 1
+        if not (items[index - 1].id < items[index].id)
+            return false
+        end if
+    end for
+    return true
+end function
+
+function EpochPoolCompareById(a as object, b as object) as integer
+    return SchedCompareIds(a.id, b.id)
+end function
+
+' The pool of the epoch that starts at `epochStartMs` from `items` (day items, SchedDayItemOf), in canonical ID order, with no trim
+' window: { ok: true, value: items } or { ok: false, reason } when two items share an ID, whether or not either would be kept
+' (the reason does not name the ID). Input already in canonical order (every day pool is) is unique by construction: one pass of
+' comparisons stands in for the set and the sort.
+function EpochPoolBuildSorted(inputs as object, items as object, epochStartMs as double) as object
+    canonical = EpochPoolIsAscending(items)
+    if not canonical
+        seen = {}
+        for each item in items
+            if seen.doesExist(item.id)
+                return SchedFail("Duplicate item ID: an item may be given only once")
+            end if
+            seen[item.id] = true
+        end for
+    end if
+    kept = EpochPoolBuild(inputs, items, epochStartMs)
+    if not canonical
+        kept = SchedSort(kept, EpochPoolCompareById)
+    end if
+    return SchedPass(kept)
 end function

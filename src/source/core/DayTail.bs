@@ -1,0 +1,72 @@
+' The rest of a day laid out from a past moment, and a day composed from kept blocks (docs/rules-format.md, "Building the
+' schedule"), ported from DayTail.kt (dayTail.ts).
+
+' Lays out the rest of day `n` from `fromMs`: blocks that cover exactly [fromMs, epochEnd(n)), made by the same cycle the whole day
+' uses, over the cycle of `pool` (already the day's pool: no trim window is applied here). A run is left out only when every one of
+' its items is in `aired` (an associative array of item ID to true), unless that would empty the cycle; so a partly aired run
+' replays its aired items. In chronological ordering a run that is mid-air at `fromMs` starts again from its beginning, not
+' mid-run. An empty cycle gives one slate. `fromMs` must be in [epochStart(n), epochEnd(n)]; at epochEnd(n) it gives an empty
+' list, so the caller's kept blocks must already cover the day. Returns { ok: true, value: blocks } or { ok: false, reason }.
+function SchedLayoutTail(settings as object, pool as object, n as double, films as object, weights as object, fromMs as double, aired as object) as object
+    startMs = SchedEpochStart(settings, n)
+    endMs = startMs + settings.epochMs
+    if fromMs < startMs or fromMs > endMs
+        return SchedFail("The time is outside the day")
+    end if
+    groups = SchedGroupRules(films, weights)
+    seedN = SchedSeedN(settings.seed, n)
+    if type(seedN) = "Invalid"
+        return SchedFail("The epoch number is out of range")
+    end if
+    full = SchedTimelineCycle(settings, pool, seedN, groups)
+    remaining = []
+    for each oneRun in full
+        allAired = true
+        for each item in oneRun.items
+            if not aired.doesExist(item.id)
+                allAired = false
+            end if
+        end for
+        if not allAired
+            remaining.push(oneRun)
+        end if
+    end for
+    cycle = remaining
+    if remaining.count() = 0
+        cycle = full
+    end if
+    if fromMs = endMs
+        return SchedPass([])
+    end if
+    if cycle.count() = 0
+        return SchedPass([SchedSlateBlock(fromMs, endMs)])
+    end if
+    startRun = SchedStartRun(settings, cycle, fromMs)
+    return SchedPass(SchedLayout(settings, cycle, startRun, fromMs, endMs, groups).blocks)
+end function
+
+' A day of epoch `n` made from `blocks`, which must be contiguous half-open blocks covering exactly [startMs, endMs); otherwise
+' { ok: false }. There is no empty list and no zero-length block, so callers omit an empty kept window and a zero-length past
+' slate. `pool` is the pool the blocks were laid from.
+function SchedComposedDay(n as double, startMs as double, endMs as double, blocks as object, pool as object) as object
+    if blocks.count() = 0
+        return SchedFail("A day has at least one block")
+    end if
+    if blocks[0].startMs <> startMs
+        return SchedFail("The first block must start at the day's start")
+    end if
+    if blocks[blocks.count() - 1].endMs <> endMs
+        return SchedFail("The last block must end at the day's end")
+    end if
+    for index = 0 to blocks.count() - 1
+        if blocks[index].startMs >= blocks[index].endMs
+            return SchedFail("A block is empty")
+        end if
+        if index > 0
+            if blocks[index - 1].endMs <> blocks[index].startMs
+                return SchedFail("The blocks are not contiguous")
+            end if
+        end if
+    end for
+    return SchedPass(SchedDayOf(n, startMs, endMs, blocks, pool, 0, 0, 0))
+end function

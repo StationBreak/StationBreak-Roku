@@ -536,7 +536,138 @@ function generateKeyOrder() {
   return { text: lines.join("\n") + "\n", count, cases, modes: [...modes] };
 }
 
+// The whole-day vectors (lineup.json, lineup-v2.json, lineup-v3.json) as BrightScript data, one function per file. Every vector value
+// goes through bs(), lit(), whole() or a literal chosen here; a time or runtime is a Double literal (whole(...) + "#"). A case holds
+// the raw settings, items and side inputs as plain values: the test builds them through the core's own validating builders
+// (SchedSettingsOf, SchedDayItemOf, SchedWeightsOf, SchedKeepsOf), so an "input error" case reaches the code that must reject it.
+const lineupFiles = [
+  { file: "lineup.json", fn: "LineupV1" },
+  { file: "lineup-v2.json", fn: "LineupV2" },
+  { file: "lineup-v3.json", fn: "LineupV3" },
+];
+
+const dbl = (v) => `${whole(v)}#`;
+const optionalDouble = (v) =>
+  v === undefined || v === null ? "invalid" : dbl(v);
+const optionalMinutes = (o, name) =>
+  o === undefined || o[name] === undefined || o[name] === null
+    ? "invalid"
+    : whole(o[name]);
+
+// A map of id to a whole number written as a Double, as a flat list sorted by key.
+function flatBig(m) {
+  const keys = Object.keys(m ?? {}).sort();
+  return `[${keys.flatMap((k) => [bs(k), dbl(m[k])]).join(", ")}]`;
+}
+
+function lineupSettings(c) {
+  const s = c.settings;
+  const timing = s.timing;
+  const day = timing.broadcastDay;
+  if (!/^\d\d:\d\d$/.test(day.start)) throw new Error("unexpected start");
+  const [hours, minutes] = day.start.split(":").map(Number);
+  const rf = s.runtimeFilter;
+  const filter =
+    rf === undefined
+      ? "invalid"
+      : `{ minMinutes: ${optionalMinutes(rf, "minMinutes")}, maxMinutes: ${optionalMinutes(rf, "maxMinutes")}, episodeMin: ${optionalMinutes(rf.episode, "minMinutes")}, episodeMax: ${optionalMinutes(rf.episode, "maxMinutes")}, movieMin: ${optionalMinutes(rf.movie, "minMinutes")}, movieMax: ${optionalMinutes(rf.movie, "maxMinutes")} }`;
+  const caps =
+    s.caps === undefined
+      ? "invalid"
+      : `{ series: ${whole(s.caps.series)}, film: ${whole(s.caps.film)} }`;
+  return [
+    `mode: ${bs(s.ordering.mode)}`,
+    `seedText: ${bs(s.seed)}`,
+    `blockLength: ${whole(timing.blockLength)}`,
+    // A case may omit alignToGrid: the version 1 default is true.
+    `alignToGrid: ${timing.alignToGrid === false ? "false" : "true"}`,
+    `gridMinutes: ${whole(timing.gridMinutes)}`,
+    `epochHours: ${whole(timing.epochHours)}`,
+    `utcOffsetMinutes: ${whole(day.utcOffsetMinutes)}`,
+    `startMinuteOfDay: ${whole(hours * 60 + minutes)}`,
+    `graceHours: ${whole(timing.graceHours)}`,
+    `minRuntimeSeconds: ${whole(timing.minRuntimeSeconds)}`,
+    `caps: ${caps}`,
+    `runtimeFilter: ${filter}`,
+    `repeatGapMs: ${optionalDouble(s.repeatGapMs)}`,
+    `pairUpToMs: ${optionalDouble(s.pairUpToMs)}`,
+  ].join(", ");
+}
+
+function lineupItem(it) {
+  const optNumber = (v) => (typeof v === "number" ? whole(v) : "invalid");
+  return `{ id: ${bs(it.id)}, kind: ${bs(it.kind)}, runtimeMs: ${dbl(it.runtimeMs)}, createdAtMs: ${dbl(it.createdAtMs)}, deletedAtMs: ${optionalDouble(it.deletedAtMs)}, premiere: ${orNull(it.premiereDate)}, year: ${optNumber(it.productionYear)}, seriesId: ${orNull(it.seriesId)}, season: ${optNumber(it.season)}, episode: ${optNumber(it.episode)} }`;
+}
+
+// Returns { text, checks }: `checks` mirrors, one for one, what tests/day.test.brs asserts for the case.
+function lineupCase(c) {
+  const s = c.settings;
+  const f = [
+    `name: ${bs(c.name)}`,
+    `inputError: ${c.inputError === true ? "true" : "false"}`,
+    `settings: { ${lineupSettings(c)} }`,
+    `items: [${c.items.map(lineupItem).join(", ")}]`,
+    // The film-to-collection map of the epoch (`films`, or `franchises` for curated), the weights and the trim caps.
+    `films: ${flatMap(s.films ?? s.franchises)}`,
+    `weights: ${flatCounts(s.weights)}`,
+    `keeps: ${flatBig(s.keeps)}`,
+    `n: ${dbl(c.n)}`,
+  ];
+  if (c.inputError === true) {
+    // The case must have no blocks and no queries; the one check is that building is rejected.
+    if (c.blocks !== undefined || c.queries !== undefined)
+      throw new Error("an input error case with blocks");
+    return { text: `        { ${f.join(", ")} },`, checks: 1 };
+  }
+  f.push(
+    `blocks: [${c.blocks
+      .map(
+        (b) =>
+          `{ startMs: ${dbl(b.startMs)}, endMs: ${dbl(b.endMs)}, itemId: ${b.slate === true ? "invalid" : bs(b.itemId)} }`,
+      )
+      .join(", ")}]`,
+    `queries: [${c.queries
+      .map(
+        (q) =>
+          `{ t: ${dbl(q.t)}, k: ${whole(q.k)}, blockIndex: ${whole(q.blockIndex)}, offsetMs: ${optionalDouble(q.offsetMs)}, nextIndexes: [${q.nextIndexes.map(whole).join(", ")}] }`,
+      )
+      .join(", ")}]`,
+    `errorTimes: [${(c.errorTimes ?? []).map(dbl).join(", ")}]`,
+    `errorKs: [${(c.errorKs ?? []).map(whole).join(", ")}]`,
+  );
+  // The checks: the blocks, the tiling, three per query (block, offset, next), and one per error time and error k.
+  const checks =
+    2 +
+    3 * c.queries.length +
+    (c.errorTimes ?? []).length +
+    (c.errorKs ?? []).length;
+  return { text: `        { ${f.join(", ")} },`, checks };
+}
+
+function generateLineup() {
+  const lines = [
+    "' Generated by scripts/gen-vectors.js. Do not edit; do not commit.",
+  ];
+  let count = 0;
+  const cases = {};
+  for (const { file, fn } of lineupFiles) {
+    const all = load(file).cases;
+    cases[file] = all.length;
+    lines.push(`function ${fn}() as object`, "    return [");
+    for (const c of all) {
+      const made = lineupCase(c);
+      lines.push(made.text);
+      count += made.checks;
+    }
+    lines.push("    ]", "end function");
+  }
+  lines.push("function LineupCheckCount() as integer");
+  lines.push(`    return ${count}`, "end function");
+  return { text: lines.join("\n") + "\n", count, cases };
+}
+
 module.exports = {
+  generateLineup,
   generatePool,
   generateKeyOrder,
   generate,
