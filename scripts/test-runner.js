@@ -1677,6 +1677,8 @@ section("4r lineup from snapshot", () => {
       staged("app", "SyntheticSnapshot"),
       staged("app", "LineupFromSnapshot"),
       staged("ui", "GuideModel"),
+      staged("playback", "PlaybackUrl"),
+      staged("playback", "PlaybackOnAir"),
       path.join(root, "tests", "lineupfromsnapshot.test.brs"),
     ];
     const out = execFileSync(
@@ -1689,7 +1691,7 @@ section("4r lineup from snapshot", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 75 &&
+      ran >= 80 &&
       !out.includes("FAIL");
     record(
       "lineup from snapshot",
@@ -2017,6 +2019,7 @@ jellyfinSection(
     "jellyfin/JfItemsWire",
     "jellyfin/JfTransportParse",
     "jellyfin/JfSnapshotFetch",
+    "playback/PlaybackUrl",
   ],
   "jfsnapshotfetch.test.brs",
   25,

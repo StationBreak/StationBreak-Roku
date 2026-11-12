@@ -181,7 +181,7 @@ sub main()
     for n = 1 to 250
         big.push(itemJson(numId("1", n), "Movie", ",`Genres`:[`Drama`]"))
     end for
-    big.push(itemJson(numId("1", 900), "Episode", ",`SeriesId`:`" + id32("5") + "`,`SeasonId`:`" + id32("6") + "`"))
+    big.push(itemJson(numId("1", 900), "Episode", ",`Name`:`Made-up episode`,`ParentIndexNumber`:2,`IndexNumber`:7,`PremiereDate`:`2001-02-03T00:00:00Z`,`SeriesId`:`" + id32("5") + "`,`SeasonId`:`" + id32("6") + "`"))
     big.push(itemJson(numId("1", 901), "Episode", ",`SeriesId`:`" + id32("7") + "`"))
     big.push(itemJson(numId("1", 902), "Episode", ",`SeriesId`:`" + id32("8") + "`"))
     small = [itemJson(numId("2", 1), "Movie", "")]
@@ -201,12 +201,32 @@ sub main()
         ' 1 views + 2 libs * (series + items pages) + collections + members + 3 hidden lookups
         check("the request count is what the walk needs", m.calls = 1 + (1 + 2) + (1 + 1) + 1 + 1 + 2)
         check("counts only in the summary", done.counts.items = 254 and done.counts.libraries = 2 and done.counts.requests = m.calls)
+        check("details carry season, episode and premiere for the episode that has them, and nothing for one that has none", type(snap.details[numId("1", 900)]) = "roAssociativeArray" and snap.details[numId("1", 900)].season = 2 and snap.details[numId("1", 900)].episode = 7 and type(snap.details[numId("1", 900)].premiere) <> "Invalid" and not snap.details.doesExist(numId("1", 901)))
+        named = snap.items.count() > 0
+        for each entry in snap.items
+            if entry.id = numId("1", 900)
+                named = JfSame(entry.name, "Made-up episode")
+            end if
+        end for
+        check("the snapshot's item keeps its name", named)
         rules = RulesReadText(jq("{`formatVersion`:3,`seed`:`1`,`sources`:[{`type`:`library`,`id`:`" + LIB1() + "`}],`timing`:{`broadcastDay`:{`utcOffsetMinutes`:0}}}"))
         check("the rules read", rules.kind = "ok")
         if rules.kind = "ok"
             pool = PoolEvaluate(rules.rules, snap)
             check("the fetched snapshot feeds the pool: library one's items are in it", pool.ok and pool.value.items.count() = 253)
         end if
+    end if
+
+    ' ---- Item ids reach the lineup as PlaybackContent wants them: 32 lower-case hex, whatever form the server wrote ----
+    world([{ id: LIB1(), items: [itemJson("AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE", "Movie", ",`Name`:`Made-up film`,`PremiereDate`:`1999-01-02T00:00:00Z`")], series: [] }], [], {})
+    dashed = walk(sessionOf())
+    check("a dashed upper-case item id is read", dashed.kind = "done" and dashed.snapshot.items.count() = 1)
+    if dashed.kind = "done" and dashed.snapshot.items.count() = 1
+        wanted = "aaaaaaaabbbbccccddddeeeeeeeeeeee"
+        check("the snapshot's item id is the canonical 32 lower-case hex", dashed.snapshot.items[0].id = wanted and StrictId(dashed.snapshot.items[0].id) <> invalid)
+        check("its details are keyed by that same id", dashed.snapshot.details.doesExist(wanted))
+        playable = PlaybackContent({ baseUrl: "http://192.168.1.10:8096", itemId: dashed.snapshot.items[0].id, deviceId: "dev-1", token: "tok-1" }, 0#)
+        check("PlaybackContent accepts it", playable.ok)
     end if
 
     ' ---- Empty ----

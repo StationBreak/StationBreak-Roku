@@ -300,3 +300,28 @@ library, and put no address, key or title into a commit, an issue or a log.
       position N`; check whether a device prints any of the body, which could be a token or server text)? And how does it behave on deep
       nesting (a body of 100,000 `[`): an error, a crash of the Task, or memory exhaustion? Use a synthetic body; record the firmware.
 
+
+## Sign in, load the library, watch the guide it makes (integration demo, #8, #9, #10)
+
+Nothing here has run: the headless tests cover the pure parts (the snapshot fetch machine, the engine, the playback decisions and
+that the ids agree), not one SceneGraph node. Use a throwaway Jellyfin 12 server with synthetic media only. Do not write an address, a
+user name, a title or a token in the notes: write what the screen and the player did.
+
+- [ ] **Flow.** Sideload one build (`npm run build:debug` for a private test server over http, see `docs/debug-signin.md`). Sign-in shows
+      first; after signing in a card "Loading your library" shows with counts only (titles, series, collections); then "Choosing your
+      channels"; then the picture and the banner of the lowest channel.
+- [ ] **Time.** Note how long each step takes on the Roku (the library fetch, the engine). The engine was measured only headless (about
+      1.7 s a candidate on a PC); the time budget is 120 s and, when it runs out, the message "Your library could not be turned into
+      channels" shows instead of a lineup.
+- [ ] **Titles and numbers.** The guide's rows carry the server's titles (capped at 80 characters) and the channel numbers of the starters.
+      A film and an episode both play from their own offset into the hour.
+- [ ] **Too small a library.** With a server holding a handful of items, the fixed message "Your library does not have enough to fill the
+      channels yet" shows and OK tries again; nothing plays and no stand-in channel shows.
+- [ ] **Load failure.** Stop the server during the fetch: the fixed message "Your library could not be loaded" shows; OK tries again.
+- [ ] **Session expired.** Revoke the device's token on the server (Dashboard, Devices) and relaunch, or press OK on a failed load after
+      revoking: the app returns to sign-in (the stored session is cleared) rather than retrying forever.
+- [ ] **Playback of an engine item.** Tune a channel: the item on air plays at the offset the clock gives, and a 401 from the stream (an
+      expired token mid-programme) shows "Playback problem" (the player's error does not say why; a 401 on playback does not sign out yet).
+- [ ] **Sign-out.** Rewind, Sign out: the picture stops, the lineup and the library are gone, sign-in shows; signing in as another user
+      starts a fresh load (no channel of the earlier user).
+- [ ] **No fallback.** With a session, the synthetic and stand-in lineups never show, even with the launch argument `syntheticLibrary=1`.

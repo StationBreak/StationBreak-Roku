@@ -12,6 +12,12 @@ sub fetch()
         m.top.result = JfFail("SessionExpired")
         return
     end if
+    probed = fetchServerId(session)
+    if not probed.ok
+        m.top.result = probed
+        return
+    end if
+    serverId = probed.value
     current = JfSnapshotStart(session)
     while current.kind = "request"
         answer = JfRunCall(current.request, session, current.parser, current.args)
@@ -23,11 +29,28 @@ sub fetch()
     end while
     if current.kind = "done"
         m.top.progress = current.counts
+        m.top.serverId = serverId
         m.top.result = JfOk(current.snapshot)
     else
         m.top.result = current.failure
     end if
 end sub
+
+' The server's canonical id from its public info (the probe the sign-in made; the stored session does not keep it), or a typed failure (the transport's own, else NotJellyfin). The call
+' carries no token: the session it runs with is the stored one's address and device, unbound, with no token.
+function fetchServerId(session as object) as dynamic
+    asked = JfReqPublicInfo()
+    probe = { address: session.address, acknowledgement: session.acknowledgement, bound: false, token: invalid, deviceId: session.deviceId, identity: session.identity }
+    answer = JfRunCall(asked.value, probe, "publicInfo", {})
+    if not answer.ok
+        return answer
+    end if
+    id = JfIdOf(answer.value.id)
+    if type(id) = "Invalid"
+        return JfFail("NotJellyfin")
+    end if
+    return JfOk(id)
+end function
 
 ' The stored session with the app identity, as JfPrepareCall reads it, or invalid when none is stored (or it fails its checks).
 function storedSession() as dynamic

@@ -16,6 +16,16 @@
 ' clock gives, with the URL and headers of PlaybackContent (PlaybackUrl.bs). It never trusts the player for what is next. With no
 ' session none of this runs: the demo lineup and the streamUrl argument behave as before. The URL, the token and the player's own
 ' error text are never printed or shown; a failure shows a fixed line.
+'
+' Where the lineup comes from (m.mode):
+'   "session"   a session is set: SnapshotTask reads the library (it reads the stored session itself: no token on a field), then LineupTask
+'               chooses the channels from that snapshot. While it loads a fixed card shows counts only. If the fetch fails or the engine
+'               refuses (too few channels qualify) a FIXED message shows and OK tries again: there is NO fallback to the synthetic or the
+'               stand-in lineup here, whose item ids are made up and must never be asked of a server. SessionExpired asks the scene above
+'               to sign out (sessionExpired). Signing out (the session changes to {}) drops the library, the lineup and the picture.
+'   "synthetic" no session, the debug switch syntheticLibrary=1: the engine over a made-up library (no server is involved).
+'   "standin"   no session, a demo stream was given at launch: the stand-in lineup.
+'   ""          nothing yet (the sign-in is showing).
 
 sub init()
     m.card = m.top.findNode("card")
@@ -38,6 +48,10 @@ sub init()
     m.guideOpen = false
     m.hasStream = false
     m.rerunAfterTask = false
+    m.mode = ""
+    m.loadState = ""
+    m.loadTask = invalid
+    m.revision = 0
     m.offsetMinutes = clockOffsetMinutes()
     m.task.observeField("result", "onLineup")
     m.guide.observeField("action", "onGuideAction")
@@ -47,8 +61,7 @@ sub init()
     m.global.observeField("session", "onSessionChanged")
     m.video.observeField("state", "onVideoState")
     m.guide.utcOffsetMinutes = m.offsetMinutes
-    showCard("StationBreak", "Loading the lineup")
-    startLineupTask()
+    showCard("StationBreak", "")
 end sub
 
 ' ---------------------------------------------------------------------------------------------------------------- clock
@@ -75,7 +88,15 @@ end function
 ' The debug switch arrives after init (Main sets it once the scene exists), by when the first run, the stand-in's, has started. Start the
 ' lineup over: the next result is a first one again (tuned, banner), because it is another lineup.
 sub onSyntheticLibraryChanged()
+    if activeSession() <> invalid
+        ' A signed-in session wins: the library is the server's.
+        return
+    end if
     m.task.useSyntheticSnapshot = m.top.syntheticLibrary
+    if not m.top.syntheticLibrary
+        return
+    end if
+    m.mode = "synthetic"
     m.channel = invalid
     showCard("StationBreak", "Loading the lineup")
     if m.task.state = "run"
@@ -93,6 +114,12 @@ end sub
 
 ' The lineup is rebuilt every minute, off the render thread, so the guide's "now" and the banner's slot move on.
 sub onTick()
+    if m.mode = ""
+        return
+    end if
+    if m.mode = "session" and m.loadState <> "ready"
+        return
+    end if
     if m.task.state <> "run"
         startLineupTask()
     end if
@@ -103,19 +130,42 @@ sub onLineup(event as object)
     if result = invalid
         return
     end if
+    if m.mode = "session"
+        ' Only the engine's answer over the server's own library, and only while that session lasts.
+        if activeSession() = invalid
+            return
+        end if
+        if result.source <> "snapshot" and result.source <> "refused"
+            return
+        end if
+    end if
     if m.rerunAfterTask
         ' A result of the lineup this run was started for before the switch was set: drop it and start again.
         m.rerunAfterTask = false
         startLineupTask()
         return
     end if
+    if result.source = "refused"
+        dropLineup()
+        m.loadState = "refused"
+        showCard("StationBreak", "Your library could not be turned into channels. Press OK to try again")
+        return
+    end if
     m.lineup = result.lineup
     m.model = result.model
     m.order = GuideFlipOrder(m.lineup)
     if m.order.count() = 0
-        m.channel = invalid
-        showCard("StationBreak", "Nothing is on right now")
+        dropLineup()
+        if m.mode = "session"
+            m.loadState = "refused"
+            showCard("StationBreak", "Your library does not have enough to fill the channels yet. Press OK to try again")
+        else
+            showCard("StationBreak", "Nothing is on right now")
+        end if
         return
+    end if
+    if m.mode = "session"
+        m.loadState = "ready"
     end if
     ' Keep the channel the viewer is on across a rebuild; first time, the lowest number (recalling the last channel is the Jellyfin
     ' slice's, with the stored preferences).
@@ -137,6 +187,100 @@ sub onLineup(event as object)
         emitTuned()
         showBanner()
     end if
+end sub
+
+' The lineup is gone (a refusal, a sign-out): nothing to flip, tune or show, and what was playing stops.
+sub dropLineup()
+    if m.guideOpen
+        closeGuide()
+    end if
+    m.lineup = invalid
+    m.model = invalid
+    m.order = []
+    m.channel = invalid
+    m.blockTimer.control = "stop"
+    m.air = invalid
+    m.lastStartMs = invalid
+    stopStream()
+end sub
+
+' ---------------------------------------------------------------------------------------------------------------- the library (session)
+
+' A session is set: read the server's library, then choose the channels from it. One SnapshotTask node per attempt.
+sub beginLibrary()
+    stopLibraryTask()
+    dropLineup()
+    m.mode = "session"
+    m.loadState = "loading"
+    m.revision = m.revision + 1
+    m.task.control = "STOP"
+    m.task.useSyntheticSnapshot = false
+    m.task.snapshot = {}
+    m.task.cache = {}
+    showCard("Loading your library", "Starting")
+    task = CreateObject("roSGNode", "SnapshotTask")
+    task.observeField("progress", "onSnapshotProgress")
+    task.observeField("result", "onSnapshotResult")
+    m.loadTask = task
+    task.control = "RUN"
+end sub
+
+sub stopLibraryTask()
+    if m.loadTask <> invalid
+        m.loadTask.unobserveField("progress")
+        m.loadTask.unobserveField("result")
+        m.loadTask.control = "STOP"
+        m.loadTask = invalid
+    end if
+end sub
+
+' Counts only: nothing the server said is shown here.
+sub onSnapshotProgress(event as object)
+    if m.mode <> "session" or m.loadState <> "loading"
+        return
+    end if
+    p = event.getData()
+    if type(p) <> "roAssociativeArray"
+        return
+    end if
+    showCard("Loading your library", countText(p.items) + " titles, " + countText(p.series) + " series, " + countText(p.collections) + " collections")
+end sub
+
+function countText(value as dynamic) as string
+    if type(value) = "Integer" or type(value) = "roInt"
+        return value.toStr()
+    end if
+    return "0"
+end function
+
+sub onSnapshotResult(event as object)
+    result = event.getData()
+    if m.mode <> "session" or m.loadState <> "loading" or m.loadTask = invalid
+        return
+    end if
+    if type(result) <> "roAssociativeArray"
+        return
+    end if
+    if activeSession() = invalid
+        return
+    end if
+    serverId = m.loadTask.serverId
+    stopLibraryTask()
+    if result.ok = true
+        m.loadState = "choosing"
+        showCard("Loading your library", "Choosing your channels")
+        m.task.snapshot = result.value
+        m.task.serverId = serverId
+        m.task.snapshotRevision = m.revision
+        startLineupTask()
+        return
+    end if
+    m.loadState = "failed"
+    if result.reason = "SessionExpired"
+        m.top.sessionExpired = true
+        return
+    end if
+    showCard("StationBreak", "Your library could not be loaded. Press OK to try again")
 end sub
 
 ' ---------------------------------------------------------------------------------------------------------------- tuning
@@ -251,6 +395,12 @@ sub onStreamChanged()
         showChannelCard()
         return
     end if
+    if m.mode = "" and activeSession() = invalid
+        ' A demo stream with no server: the stand-in lineup, for the no-server run only.
+        m.mode = "standin"
+        showCard("StationBreak", "Loading the lineup")
+        startLineupTask()
+    end if
     content = CreateObject("roSGNode", "ContentNode")
     content.url = url
     format = m.top.streamFormat
@@ -320,10 +470,25 @@ end sub
 sub onSessionChanged()
     if activeSession() = invalid
         endSession()
+    else if m.mode <> "session"
+        beginLibrary()
     end if
 end sub
 
 sub endSession()
+    if m.mode = "session"
+        ' Signed out: the library, the lineup and the picture all go; the next session starts over.
+        m.sessionLive = false
+        stopLibraryTask()
+        m.task.control = "STOP"
+        m.task.snapshot = {}
+        m.task.cache = {}
+        dropLineup()
+        m.mode = ""
+        m.loadState = ""
+        showCard("StationBreak", "")
+        return
+    end if
     if not m.sessionLive
         return
     end if
@@ -476,6 +641,10 @@ end sub
 function onKeyEvent(key as string, press as boolean) as boolean
     if not press
         return false
+    end if
+    if key = "OK" and m.mode = "session" and (m.loadState = "failed" or m.loadState = "refused")
+        beginLibrary()
+        return true
     end if
     if m.guideOpen
         ' The guide has the focus and takes its own keys; one that bubbles up is not ours either.

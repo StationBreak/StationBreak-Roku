@@ -322,6 +322,33 @@ sub testLineup()
     onAir = GuideWhatsOn(lineup.channels[0], nowMs)
     check("what's on at now is a programme", type(onAir) = "roAssociativeArray" and type(onAir.item) <> "Invalid")
     check("the flipping order is every channel, by number", GuideFlipOrder(lineup).count() = 5)
+
+    ' The ids the lineup carries are the ones PlaybackContent plays (32 lower-case hex): every block's item, and what is on air now.
+    playable = true
+    for each channel in lineup.channels
+        for each day in channel.days
+            for each block in day.blocks
+                if type(block.itemId) <> "Invalid"
+                    made = PlaybackContent({ baseUrl: "http://192.168.1.10:8096", itemId: block.itemId, deviceId: "dev-1", token: "tok-1" }, 0#)
+                    if not made.ok or StrictId(block.itemId) = invalid
+                        playable = false
+                    end if
+                end if
+            end for
+        end for
+    end for
+    check("every item id in the lineup is one PlaybackContent accepts", playable)
+    what = PlaybackWhatNow(lineup.channels[0], nowMs, invalid)
+    check("what to play now on the first channel is an item PlaybackContent accepts", what.action = "play" and PlaybackContent({ baseUrl: "http://192.168.1.10:8096", itemId: what.itemId, deviceId: "dev-1", token: "tok-1" }, 0#).ok)
+end sub
+
+' The kid hold's folded lists are worked out once and kept: the same values as a fresh fold, and the same object every time.
+sub testKidHoldMemo()
+    fresh = { genres: NameFoldNames(KidHoldGenres()), studios: NameFoldNames(KidHoldStudios()) }
+    first = KidHoldNew()
+    second = KidHoldNew()
+    check("the kid hold equals a fresh fold", FormatJson(first) = FormatJson(fresh))
+    check("a second call gives the same hold", FormatJson(second) = FormatJson(first))
 end sub
 
 sub main()
@@ -333,6 +360,7 @@ sub main()
     testRefusals()
     testOneStarter()
     testCandidateCap()
+    testKidHoldMemo()
     testLineup()
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

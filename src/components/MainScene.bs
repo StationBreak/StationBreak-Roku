@@ -8,6 +8,8 @@ sub init()
     m.signin = m.top.findNode("signin")
     m.signin.observeField("signedIn", "onSignedIn")
     m.live.observeField("streamUrl", "onDemoStream")
+    m.live.observeField("syntheticLibrary", "onDemoLibrary")
+    m.live.observeField("sessionExpired", "onSessionExpired")
     m.signin.callFunc("beginSignIn")
 end sub
 
@@ -24,6 +26,24 @@ sub onDemoStream()
     if m.live.streamUrl <> "" and not m.live.visible
         m.signin.callFunc("cancelSignIn")
         showLive()
+    end if
+end sub
+
+' The debug switch (syntheticLibrary=1) needs no server either. A stored session that signed in already wins: the live scene ignores the
+' switch while a session is set.
+sub onDemoLibrary()
+    if m.live.syntheticLibrary and not m.live.visible
+        m.signin.callFunc("cancelSignIn")
+        showLive()
+    end if
+end sub
+
+' The library fetch got SessionExpired: the stored session is dead. Forget it (SignInScene.signOut clears the store and m.global.session,
+' then revokes best effort) and go back to sign-in; the live scene has ended its session on the global's change.
+sub onSessionExpired()
+    if m.live.sessionExpired
+        m.live.sessionExpired = false
+        m.signin.callFunc("signOut")
     end if
 end sub
 

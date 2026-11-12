@@ -53,8 +53,13 @@ sub build()
             end if
         end if
     end if
+    if lineup = invalid and source = "snapshot"
+        ' A real library the engine refused: NO stand-in (its item ids are made up and must never reach a server). The scene shows a fixed line.
+        m.top.result = { lineup: invalid, model: invalid, source: "refused", stats: invalid, reason: reason }
+        return
+    end if
     if lineup = invalid
-        ' No snapshot, or the engine could not choose a lineup: the stand-in, so the screens still work.
+        ' No snapshot, or the engine could not choose a lineup over the made-up library: the stand-in, so the screens still work.
         source = "demo"
         lineup = DemoLineup(nowMs, offset)
     end if

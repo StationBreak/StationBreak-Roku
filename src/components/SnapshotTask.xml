@@ -19,11 +19,15 @@
                        collections  assocarray keyed by canonical collection id
                   { ok: false, reason: "<kind>", causes: [] }      a typed failure (JfErrorKinds(): SessionExpired, ServerError, Timeout,
                        NotJellyfin, Redirected, TransportUnsafe, ...); never a URL, header, body or server text
+      serverId  string, set BEFORE a successful result: the server's canonical id (32 lower-case hex), read from its public info once the task
+                starts (the stored session does not hold it). It is the seed of the lineup (LineupFromSnapshot.bs). Public data, not a secret.
+                Empty until then, and on a failure. If the public info cannot be read or its id is not canonical the result is a failure.
     Nothing is printed.
 -->
 <component name="SnapshotTask" extends="Task">
     <interface>
         <field id="progress" type="assocarray" />
+        <field id="serverId" type="string" value="" />
         <field id="result" type="assocarray" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/SnapshotTask.bs" />
