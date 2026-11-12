@@ -959,6 +959,7 @@ sub portTheSnapshotsRatingIsTextOrNothingAndAnythingElseFailsClosed()
     ' The snapshot never builds these; a hand-made item that carries one must not be admitted.
     bad = film(invalid, animatedFamily(), [])
     bad.officialRating = 7
+    bad.ratingFacts = RatingFactsOf(7)
     isFalse("a number as a rating is not an animated family rating", AnimatedFamilyRatingPasses(7))
     isFalse("a number as the item's rating does not make an animated family title", signalOf(bad, invalid))
     isFalse("a number is not made for kids by its rating", KidHoldIsChildrensRating(7))
@@ -966,6 +967,7 @@ sub portTheSnapshotsRatingIsTextOrNothingAndAnythingElseFailsClosed()
     isFalse("a number passes no ceiling", passesCeiling(bad, invalid, "PG"))
     flagged = film(invalid, [], [])
     flagged.officialRating = true
+    flagged.ratingFacts = RatingFactsOf(true)
     isFalse("a boolean passes no ceiling", passesCeiling(flagged, invalid, "PG"))
     isTrue("the same item with no rating is an animated family title", signalOf(film(invalid, animatedFamily(), []), invalid))
     eqStr("a number as a stored ceiling is the lowest choice", KidHoldKidsChoiceFor(7), "G")
@@ -975,6 +977,141 @@ sub portTheSnapshotsRatingIsTextOrNothingAndAnythingElseFailsClosed()
     ' A series that is not an object contributes nothing.
     isFalse("a series that is a string is no series", madeForKids(episodeOf("TV-PG", showId(), [], []), "TV-Y"))
     isFalse("a series that is a string passes nothing", passesCeiling(episodeOf("TV-Y", showId(), [], []), "TV-Y", "PG"))
+end sub
+
+sub portTheRatingFactsAreWhatTheHoldsRead()
+    ' kind, absent, blank, name, rank, unrated of each rating, worked out once (RatingFacts.bs).
+    none = RatingFactsOf(invalid)
+    eqStr("none: kind", none.kind, "none")
+    isTrue("none: absent", none.absent)
+    isTrue("none: blank", none.blank)
+    isNone("none: name", none.name)
+    eqInt("none: rank", none.rank, -1)
+    empty = RatingFactsOf("")
+    isTrue("empty: absent", empty.absent)
+    isTrue("empty: blank", empty.blank)
+    blanks = RatingFactsOf(chr(160) + chr(&h2007))
+    isFalse("no-break spaces: not absent", blanks.absent)
+    isTrue("no-break spaces: blank", blanks.blank)
+    isNone("no-break spaces: no spelling", blanks.unrated)
+    pg = RatingFactsOf(" pg ")
+    eqStr("pg: name", pg.name, "PG")
+    eqInt("pg: rank", pg.rank, 2)
+    isFalse("pg: not blank", pg.blank)
+    isNone("pg: no unrated spelling, it is on the ladder", pg.unrated)
+    approved = RatingFactsOf("approved")
+    eqStr("approved: name", approved.name, "Approved")
+    eqInt("approved: rank", approved.rank, 0)
+    nr = RatingFactsOf("nr" + chr(&h202F))
+    isNone("nr: not on the ladder", nr.name)
+    eqStr("nr: unrated spelling is trimmed and upper-cased", nr.unrated, "NR")
+    eqStr("not rated", RatingFactsOf(chr(9) + "not rated").unrated, "NOT RATED")
+    isNone("ten characters is no unrated spelling", RatingFactsOf("abcdefghij").unrated)
+    eqStr("nine characters is kept for the comparison", RatingFactsOf("abcdefghi").unrated, "ABCDEFGHI")
+    bad = RatingFactsOf(7)
+    eqStr("a number: kind", bad.kind, "bad")
+    isFalse("a number: not absent", bad.absent)
+    isFalse("a number: not blank", bad.blank)
+    eqInt("a number: rank", bad.rank, -1)
+    isNone("a number: no name", bad.name)
+    eqStr("an item without facts reads as bad", RatingFactsOfEntry({ isEpisode: false }).kind, "bad")
+    isFalse("an item without facts is not an animated family title", AnimatedFamilyHolds({ isEpisode: false, officialRating: invalid, foldedGenres: ["animation", "family"] }, invalid))
+    isFalse("an item without facts passes no kid ceiling", passesCeiling({ isEpisode: false, officialRating: "G" }, invalid, "PG"))
+    isFalse("an item without facts passes no ladder ceiling", PoolPassesCeiling({ isEpisode: false, officialRating: "G" }, invalid, "R"))
+end sub
+
+sub portAMegabyteOfNoBreakSpacesIsStillKotlinBlank()
+    big = string(1000000, chr(160))
+    isTrue("KotlinIsBlank of a megabyte of U+00A0", KotlinIsBlank(big))
+    eqStr("KotlinTrim of it", KotlinTrim(big), "")
+    facts = RatingFactsOf(big)
+    isTrue("its facts are blank", facts.blank)
+    isFalse("and it is not absent", facts.absent)
+    isNone("and it is on no ladder", facts.name)
+    isTrue("so an animated family film with it passes as unrated", AnimatedFamilyHolds(filmWithId(50, big, animatedFamily(), []), invalid))
+    padded = RatingFactsOf(big + "NR" + big)
+    isFalse("padded NR is not blank", padded.blank)
+    eqStr("padded NR trims to the unrated spelling", padded.unrated, "NR")
+    isTrue("an animated family film padded NR passes", AnimatedFamilyHolds(filmWithId(51, big + "NR" + big, animatedFamily(), []), invalid))
+    long = RatingFactsOf(string(100000, "x"))
+    isFalse("100,000 letters are not blank", long.blank)
+    isNone("100,000 letters have no unrated spelling", long.unrated)
+    isFalse("an animated family film with them does not pass", AnimatedFamilyHolds(filmWithId(52, string(100000, "x"), animatedFamily(), []), invalid))
+    ' A megabyte of ordinary spaces: the ladder trims them (U+0020 of any length), so "PG" in them is PG.
+    spaces = RatingFactsOf(string(1000000, " ") + "PG")
+    eqStr("a megabyte of spaces then PG is PG", spaces.name, "PG")
+end sub
+
+function longSeriesSnapshot(episodes as integer, rating as string) as object
+    raw = []
+    for n = 1 to episodes
+        raw.push(rawEpisode(n, idOf(96), invalid, animatedFamily()))
+    end for
+    return snapshotOf(raw, [rawSeries(idOf(96), rating, [], [])])
+end function
+
+function longSeriesTime(snapshot as object, policy as string) as integer
+    best = 2147483647
+    rules = rulesOf("", "PG")
+    for pass = 1 to 2
+        timer = CreateObject("roTimespan")
+        result = PoolEvaluateUnder(rules, snapshot, policy)
+        elapsed = timer.TotalMilliseconds()
+        isTrue("the timed evaluation succeeds", result.ok)
+        if elapsed < best
+            best = elapsed
+        end if
+    end for
+    return best
+end function
+
+sub portACostThatDoesNotGrowWithEpisodesTimesRatingLength()
+    ' 40 episodes inherit a series rating that is 10 characters long, then one that is a million no-break spaces (Kotlin-blank, no
+    ' rank). Reprocessed per episode the long one costs 40 times a pass over a million characters; read from the facts, worked out
+    ' once when the snapshot is built, the evaluation never touches the text, so the two cost the same. The snapshots (and their
+    ' facts) are built outside the timing; the rules too.
+    shortSnapshot = longSeriesSnapshot(40, string(10, "x"))
+    largeSnapshot = longSeriesSnapshot(40, string(1000000, chr(160)))
+    for each policy in [PoolPolicyKidsOnly(), PoolPolicyGrownUp(), PoolPolicyOpen()]
+        base = longSeriesTime(shortSnapshot, policy)
+        long = longSeriesTime(largeSnapshot, policy)
+        isTrue(policy + ": a rating a hundred thousand times longer costs under twice the time (" + base.toStr() + " ms, " + long.toStr() + " ms)", long < 2 * base + 100)
+    end for
+    ' And the answers are the reference's: a blank series rating is unrated, so a kid pool holds the episodes at the ceiling and a
+    ' grown-up pool keeps them (made for kids by the signal, but passing no kid ceiling).
+    kids = evaluate(rulesOf("", "PG"), largeSnapshot, PoolPolicyKidsOnly())
+    eqInt("kid pool", kids.items.count(), 0)
+    eqInt("kid pool: blocked by the kid table", kids.counts.blockedByCeiling, 40)
+    grown = evaluate(rulesOf("", invalid), largeSnapshot, PoolPolicyGrownUp())
+    eqInt("grown-up pool keeps them", grown.items.count(), 40)
+end sub
+
+sub portAFailedEvaluationIsNeverAPoolAndAMistypedKidsPolicyIsOneOfThem()
+    ' The caller contract (PoolEvaluator.bs): ok false means an EMPTY pool for the channel, never a fallback to open.
+    snap = heldSnapshot()
+    for each typo in ["kidsOnly ", "kidsonly", "kids_only", "KIDSONLY", "kidOnly", "kids"]
+        result = PoolEvaluateUnder(rulesOf("", "PG"), snap, typo)
+        isFalse("[" + typo + "] fails", result.ok)
+        isNone("[" + typo + "] gives no value to fall back on", result.value)
+    end for
+    isTrue("the correctly spelled one succeeds", PoolEvaluateUnder(rulesOf("", "PG"), snap, "kidsOnly").ok)
+end sub
+
+sub portTheGrownUpGateReadsJunkAsNothingToDrop()
+    ' A rating that is not text and genres that are not a list, handed straight to the gate: the item is not made for kids on any
+    ' name or rating (no rank, no spelling, no names), so a grown-up pool keeps it, as it keeps an item the reference reads as
+    ' unclassified; the kid pool holds it out.
+    junk = film(invalid, ["Kids"], ["Pixar"])
+    junk.officialRating = 7
+    junk.ratingFacts = RatingFactsOf(7)
+    junk.foldedGenres = "Kids"
+    junk.foldedStudios = 5
+    isFalse("the grown-up gate does not drop it", GrownUpDropsFromGrownUp(m.hold, junk, invalid))
+    isFalse("it is not made for kids", madeForKids(junk, invalid))
+    isFalse("it passes no kid ceiling", passesCeiling(junk, invalid, invalid))
+    isFalse("a series with non-list genres and a non-text rating is not made for kids", KidHoldIsSeriesMadeForKids(m.hold, { foldedGenres: 1, foldedStudios: invalid, officialRating: 7, ratingFacts: RatingFactsOf(7) }))
+    isFalse("a series that is not an object is not made for kids", KidHoldIsSeriesMadeForKids(m.hold, "Kids"))
+    isFalse("nor is invalid", KidHoldIsSeriesMadeForKids(m.hold, invalid))
 end sub
 
 sub portAnUnknownPolicyFailsTheEvaluationInsteadOfFallingThroughToALooserOne()
@@ -1137,6 +1274,11 @@ sub main()
     begin(own, "port: the filters apply after the hold and before the ceiling") : portTheFiltersApplyAfterTheHoldAndBeforeTheCeiling()
     begin(own, "port: duplicate IDs fail under every policy") : portDuplicateIdsStillFailUnderEveryPolicy()
     begin(own, "port: names are folded by ASCII only") : portAHoldedItemReadsTheSnapshotsFoldedNamesNotTheRawOnes()
+    begin(own, "port: the rating facts are what the holds read") : portTheRatingFactsAreWhatTheHoldsRead()
+    begin(own, "port: a megabyte of no-break spaces is still Kotlin-blank") : portAMegabyteOfNoBreakSpacesIsStillKotlinBlank()
+    begin(own, "port: the cost does not grow with episodes times rating length") : portACostThatDoesNotGrowWithEpisodesTimesRatingLength()
+    begin(own, "port: a failed evaluation is never a pool") : portAFailedEvaluationIsNeverAPoolAndAMistypedKidsPolicyIsOneOfThem()
+    begin(own, "port: the grown-up gate reads junk as nothing to drop") : portTheGrownUpGateReadsJunkAsNothingToDrop()
 
     eqInt("the reference's lists were read: genres", RefKidGenres().count(), 8)
     eqInt("the reference's lists were read: studios", RefKidStudios().count(), 59)

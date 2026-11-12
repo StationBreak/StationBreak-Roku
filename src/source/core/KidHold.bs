@@ -127,6 +127,16 @@ function KidHoldTierAbove() as integer
     return 4
 end function
 
+' The folded name list `key` of `o` (an item or a series), or an empty list when it is not a list: the snapshot always builds one, and
+' a hand-made item without one matches no name (held out of a kid pool; a grown-up pool does not drop it).
+function KidHoldNamesOf(o as object, key as string) as object
+    names = o[key]
+    if type(names) = "roArray"
+        return names
+    end if
+    return []
+end function
+
 ' The name lists, folded once: { genres, studios } (arrays of folded names, for NameMatch.bs).
 function KidHoldNew() as object
     return { genres: NameFoldNames(KidHoldGenres()), studios: NameFoldNames(KidHoldStudios()) }
@@ -155,20 +165,20 @@ end function
 ' animated family title (KidHoldIsAnimatedFamily). No series (a movie, an episode with no series, or one whose series the
 ' snapshot lacks) contributes nothing, so such an episode matches on its own names and rating only.
 function KidHoldIsMadeForKids(hold as object, entry as object, series as dynamic) as boolean
-    if PoolNameSetHasAny(hold.genres, entry.foldedGenres)
+    if PoolNameSetHasAny(hold.genres, KidHoldNamesOf(entry, "foldedGenres"))
         return true
     end if
-    if PoolNameSetHasAny(hold.studios, entry.foldedStudios)
+    if PoolNameSetHasAny(hold.studios, KidHoldNamesOf(entry, "foldedStudios"))
         return true
     end if
     if KidHoldHasChildrensRating(entry, series)
         return true
     end if
     if type(series) = "roAssociativeArray"
-        if PoolNameSetHasAny(hold.genres, series.foldedGenres)
+        if PoolNameSetHasAny(hold.genres, KidHoldNamesOf(series, "foldedGenres"))
             return true
         end if
-        if PoolNameSetHasAny(hold.studios, series.foldedStudios)
+        if PoolNameSetHasAny(hold.studios, KidHoldNamesOf(series, "foldedStudios"))
             return true
         end if
     end if
@@ -178,14 +188,17 @@ end function
 ' Whether `series` is made for children on its own names and rating, by the same lists as KidHoldIsMadeForKids: a kids genre, a
 ' kid studio, a children's rating, or the animated-family signal on the series alone. It is not a hold of its own; the curation
 ' reads it for the tone of a series (spec 23).
-function KidHoldIsSeriesMadeForKids(hold as object, series as object) as boolean
-    if PoolNameSetHasAny(hold.genres, series.foldedGenres)
+function KidHoldIsSeriesMadeForKids(hold as object, series as dynamic) as boolean
+    if type(series) <> "roAssociativeArray"
+        return false
+    end if
+    if PoolNameSetHasAny(hold.genres, KidHoldNamesOf(series, "foldedGenres"))
         return true
     end if
-    if PoolNameSetHasAny(hold.studios, series.foldedStudios)
+    if PoolNameSetHasAny(hold.studios, KidHoldNamesOf(series, "foldedStudios"))
         return true
     end if
-    if KidHoldIsChildrensRating(series.officialRating)
+    if KidHoldFactsAreChildrens(RatingFactsOfEntry(series))
         return true
     end if
     return AnimatedFamilyHoldsForSeries(series)
@@ -198,42 +211,38 @@ function KidHoldIsAnimatedFamily(entry as object, series as dynamic) as boolean
 end function
 
 ' Whether `entry`'s rating, or the known `series`' rating, is a children's one. The predicate behind KidHoldIsMadeForKids's
-' ratings rule.
+' ratings rule. Read from the rating facts (RatingFacts.bs).
 function KidHoldHasChildrensRating(entry as object, series as dynamic) as boolean
-    if KidHoldIsChildrensRating(entry.officialRating)
+    if KidHoldFactsAreChildrens(RatingFactsOfEntry(entry))
         return true
     end if
     if type(series) = "roAssociativeArray"
-        return KidHoldIsChildrensRating(series.officialRating)
+        return KidHoldFactsAreChildrens(RatingFactsOfEntry(series))
     end if
     return false
 end function
 
-' Whether `rating` (text or invalid) is TV-Y, TV-Y7 or TV-Y7-FV after RatingNormalise. A value that is not text is not.
-function KidHoldIsChildrensRating(rating as dynamic) as boolean
-    if not RatingIsString(rating)
-        return false
-    end if
-    name = RatingNormalise(rating)
-    if type(name) = "Invalid"
+' Whether the rating of `facts` is TV-Y, TV-Y7 or TV-Y7-FV on the ladder. A rating that is not text is not.
+function KidHoldFactsAreChildrens(facts as object) as boolean
+    if type(facts.name) = "Invalid"
         return false
     end if
     for each childrens in KidHoldChildrensRatings()
-        if RulesStrEq(name, childrens)
+        if RulesStrEq(facts.name, childrens)
             return true
         end if
     end for
     return false
 end function
 
-' The kid tier of `rating` after RatingNormalise: 0 for TV-Y, TV-G, G; 1 for TV-Y7, TV-Y7-FV; 2 for PG; 3 for TV-PG; 4 for any
-' other ladder name except Approved. invalid is unrated: no rating, a blank one, Approved, NR, a name not on the ladder, or a
-' value that is not text.
-function KidHoldRank(rating as dynamic) as dynamic
-    if not RatingIsString(rating)
-        return invalid
-    end if
-    name = RatingNormalise(rating)
+' Whether `rating` (text or invalid) is a children's one: the same answer as KidHoldFactsAreChildrens(RatingFactsOf(rating)).
+function KidHoldIsChildrensRating(rating as dynamic) as boolean
+    return KidHoldFactsAreChildrens(RatingFactsOf(rating))
+end function
+
+' The kid tier of the ladder spelling `name` (RatingNormalise's result, or invalid): 0 for TV-Y, TV-G, G; 1 for TV-Y7, TV-Y7-FV;
+' 2 for PG; 3 for TV-PG; 4 for any other ladder name except Approved. invalid is unrated: not on the ladder, or Approved.
+function KidHoldRankOfName(name as dynamic) as dynamic
     if type(name) = "Invalid"
         return invalid
     end if
@@ -255,11 +264,21 @@ function KidHoldRank(rating as dynamic) as dynamic
     return KidHoldTierAbove()
 end function
 
+' The kid tier of `rating` (text or invalid) after RatingNormalise; invalid for no rating, a blank one, Approved, NR, a name not
+' on the ladder, or a value that is not text. For a short text such as a ceiling; an item's rating is read from its facts.
+function KidHoldRank(rating as dynamic) as dynamic
+    if not RatingIsString(rating)
+        return invalid
+    end if
+    return KidHoldRankOfName(RatingNormalise(rating))
+end function
+
 ' Whether `entry` passes the kid rating table under `maxRating` (text or invalid), with `series` as in KidHoldIsMadeForKids. The
 ' ceiling is the kid tier of `maxRating` capped at PG (no ceiling is PG too, and one with no kid tier is the lowest tier). A
 ' movie passes when its own tier exists and is within it. An episode follows RatingEpisodeEligible: its effective rating (its
 ' own, or its series' when its own is absent) must pass; a series that is present with a non-empty rating must pass too; a
-' series ID the snapshot lacks fails; an episode with no series ID is checked on its own rating.
+' series ID the snapshot lacks fails; an episode with no series ID is checked on its own rating. The ratings are read from the
+' facts (RatingFacts.bs).
 function KidHoldPassesCeiling(entry as object, series as dynamic, maxRating as dynamic) as boolean
     ceiling = KidHoldTierPg()
     if type(maxRating) <> "Invalid"
@@ -271,33 +290,33 @@ function KidHoldPassesCeiling(entry as object, series as dynamic, maxRating as d
             ceiling = KidHoldTierPg()
         end if
     end if
+    own = RatingFactsOfEntry(entry)
     if not entry.isEpisode
-        return KidHoldWithin(entry.officialRating, ceiling)
+        return KidHoldWithin(own, ceiling)
     end if
     if type(entry.seriesId) = "Invalid"
-        return KidHoldWithin(entry.officialRating, ceiling)
+        return KidHoldWithin(own, ceiling)
     end if
     if type(series) <> "roAssociativeArray"
         return false
     end if
-    own = entry.officialRating
+    seriesFacts = RatingFactsOfEntry(series)
     effective = own
-    if RatingIsAbsent(own)
-        effective = series.officialRating
+    if own.absent
+        effective = seriesFacts
     end if
-    seriesRating = series.officialRating
     if not KidHoldWithin(effective, ceiling)
         return false
     end if
-    if RatingIsAbsent(seriesRating)
+    if seriesFacts.absent
         return true
     end if
-    return KidHoldWithin(seriesRating, ceiling)
+    return KidHoldWithin(seriesFacts, ceiling)
 end function
 
-' Whether `rating` has a kid tier at or below `ceiling`.
-function KidHoldWithin(rating as dynamic, ceiling as integer) as boolean
-    rank = KidHoldRank(rating)
+' Whether the rating of `facts` has a kid tier at or below `ceiling`.
+function KidHoldWithin(facts as object, ceiling as integer) as boolean
+    rank = KidHoldRankOfName(facts.name)
     if type(rank) = "Invalid"
         return false
     end if

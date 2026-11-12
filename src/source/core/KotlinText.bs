@@ -61,12 +61,39 @@ end function
 
 ' Kotlin's `trim()`: the text without whitespace at either end.
 function KotlinTrim(text as string) as string
+    return KotlinTrimSpaced(text, KotlinSpaced(text))
+end function
+
+' Kotlin's `trim()` of `text`, given `spaced` = KotlinSpaced(text) so the 27 passes are not paid twice by a caller that also asks
+' whether the text is blank.
+function KotlinTrimSpaced(text as string, spaced as string) as string
     size = len(text)
-    spaced = KotlinSpaced(text)
     lead = RatingSpaceRun(spaced, true)
     if lead >= size
         return ""
     end if
     trail = RatingSpaceRun(spaced, false)
     return mid(text, lead + 1, size - lead - trail)
+end function
+
+' Whether `code` is a printable ASCII character other than the space (33 to 126): never whitespace.
+function KotlinIsGraphicAscii(code as integer) as boolean
+    return code >= 33 and code <= 126
+end function
+
+' { blank, trimmed } of `text` as Kotlin reads it: isBlank and trim(). A text that starts and ends with a printable ASCII
+' character is not blank and is its own trim, which is settled by looking at those two characters alone, with no pass over the
+' text; every other text takes the passes of KotlinSpaced, once.
+function KotlinEndsOf(text as string) as object
+    if len(text) = 0
+        return { blank: true, trimmed: "" }
+    end if
+    if KotlinIsGraphicAscii(asc(left(text, 1)))
+        if KotlinIsGraphicAscii(asc(right(text, 1)))
+            return { blank: false, trimmed: text }
+        end if
+    end if
+    spaced = KotlinSpaced(text)
+    trimmed = KotlinTrimSpaced(text, spaced)
+    return { blank: len(trimmed) = 0, trimmed: trimmed }
 end function

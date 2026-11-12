@@ -52,6 +52,10 @@ firmware.
 - [ ] **Speed of a held pool.** `KidHoldIsMadeForKids` scans the folded name lists (8 genres, 59 studios) for each of an item's
       own names and its series', with no hash (a name is never an associative-array key). `PoolEvaluateUnder` with `kidsOnly` and
       `grownUp` on a snapshot of tens of thousands of items: measure on the lowest-end device and compare with `open`.
-- [ ] **A rating of only whitespace costs nothing.** The animated-family signal reads blank and trim only after the genres hold
-      (Animation and Family), so the 27 `Replace()` calls run for few items. Confirm on a device with a library where many items
-      carry both genres.
+- [ ] **A long rating costs once.** A rating is server text with no length cap. `RatingFactsOf` (`RatingFacts.bs`) works out
+      everything the holds and the ceiling ask of it (absent, Kotlin-blank, ladder name and rank, the unrated spelling) ONCE, when
+      `PoolItemOf` or `PoolSeriesOf` builds the entry, and an episode reads its series' facts; no hold or ceiling check touches the
+      text. A text that starts and ends with a printable ASCII character skips the 27 `Replace()` passes; any other text pays them
+      once per item or series. Confirm on the lowest-end device that building a snapshot whose series rating is 100,000 characters
+      of U+00A0 takes about the same whatever the number of episodes, and that `tests/kidhold.test.brs`'s "the cost does not grow"
+      figures hold (the headless run is only a sanity check).

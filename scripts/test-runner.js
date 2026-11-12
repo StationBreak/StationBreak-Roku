@@ -11,6 +11,7 @@ const runnerStarted = Date.now();
 // The kid hold and the grown-up hold (issue #7, slice 1) that PoolEvaluator.bs calls under a policy.
 const holdCoreFiles = [
   "KotlinText",
+  "RatingFacts",
   "AnimatedFamilySignal",
   "KidHold",
   "GrownUpHold",
@@ -800,7 +801,7 @@ try {
     PoolEvaluatorGrownUpHoldTest: 10,
     PoolEvaluatorTest: 13,
     AnimatedFamilySignalTest: 4,
-    Port: 8,
+    Port: 13,
   };
   const counted = Object.entries(expected).every(
     ([group, n]) => tests[group] === n,

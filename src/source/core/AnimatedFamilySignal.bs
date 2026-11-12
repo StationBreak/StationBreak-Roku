@@ -30,34 +30,35 @@ function AnimatedFamilyUnratedMax() as integer
     return 9
 end function
 
-' The signal on `entry` and its known `series` (an associative array, or invalid when there is none).
+' The signal on `entry` and its known `series` (an associative array, or invalid when there is none). The ratings are read from the
+' facts of RatingFacts.bs (worked out once per item and per series), never from the text.
 function AnimatedFamilyHolds(entry as object, series as dynamic) as boolean
     seriesGenres = invalid
-    seriesRating = invalid
+    seriesFacts = RatingFactsOf(invalid)
     if type(series) = "roAssociativeArray"
-        seriesGenres = series.foldedGenres
-        seriesRating = series.officialRating
+        seriesGenres = KidHoldNamesOf(series, "foldedGenres")
+        seriesFacts = RatingFactsOfEntry(series)
     end if
-    if not AnimatedFamilyGenresHold(entry.foldedGenres, seriesGenres)
+    if not AnimatedFamilyGenresHold(KidHoldNamesOf(entry, "foldedGenres"), seriesGenres)
         return false
     end if
-    own = entry.officialRating
+    own = RatingFactsOfEntry(entry)
     effective = own
-    if AnimatedFamilyIsNullOrBlank(own)
-        effective = seriesRating
+    if own.blank
+        effective = seriesFacts
     end if
-    if not AnimatedFamilyRatingPasses(effective)
+    if not AnimatedFamilyFactsPass(effective)
         return false
     end if
-    return AnimatedFamilyRatingPasses(seriesRating)
+    return AnimatedFamilyFactsPass(seriesFacts)
 end function
 
 ' The signal on `series` alone.
 function AnimatedFamilyHoldsForSeries(series as object) as boolean
-    if not AnimatedFamilyGenresHold(series.foldedGenres, invalid)
+    if not AnimatedFamilyGenresHold(KidHoldNamesOf(series, "foldedGenres"), invalid)
         return false
     end if
-    return AnimatedFamilyRatingPasses(series.officialRating)
+    return AnimatedFamilyFactsPass(RatingFactsOfEntry(series))
 end function
 
 ' Whether the folded `genres`, with those of `more` (an array or invalid), include both Animation and Family.
@@ -86,36 +87,25 @@ function AnimatedFamilyContains(folded as object, name as string) as boolean
     return false
 end function
 
-' Kotlin's `isNullOrBlank`. A value that is not text and not invalid is not blank.
-function AnimatedFamilyIsNullOrBlank(rating as dynamic) as boolean
-    if type(rating) = "Invalid"
-        return true
-    end if
-    if not RatingIsString(rating)
+' Whether the rating of `facts` means G or unrated: none or blank; or one of AnimatedFamilyRatings() on the ladder; or, ASCII
+' upper-cased and Kotlin-trimmed, one of AnimatedFamilyUnratedSpellings(). Anything else fails, as does a rating that is not text.
+function AnimatedFamilyFactsPass(facts as object) as boolean
+    if RulesStrEq(facts.kind, "bad")
         return false
     end if
-    return KotlinIsBlank(rating)
+    if facts.blank
+        return true
+    end if
+    if type(facts.name) <> "Invalid"
+        return AnimatedFamilyContains(AnimatedFamilyRatings(), facts.name)
+    end if
+    if type(facts.unrated) = "Invalid"
+        return false
+    end if
+    return AnimatedFamilyContains(AnimatedFamilyUnratedSpellings(), facts.unrated)
 end function
 
-' Whether `rating` means G or unrated: null or blank; or, after RatingNormalise, one of AnimatedFamilyRatings(); or, ASCII
-' upper-cased and Kotlin-trimmed, one of AnimatedFamilyUnratedSpellings(). Anything else fails, as does a value that is not text.
+' Whether `rating` (text or invalid) passes: the same answer as AnimatedFamilyFactsPass(RatingFactsOf(rating)).
 function AnimatedFamilyRatingPasses(rating as dynamic) as boolean
-    if type(rating) = "Invalid"
-        return true
-    end if
-    if not RatingIsString(rating)
-        return false
-    end if
-    if KotlinIsBlank(rating)
-        return true
-    end if
-    name = RatingNormalise(rating)
-    if type(name) <> "Invalid"
-        return AnimatedFamilyContains(AnimatedFamilyRatings(), name)
-    end if
-    trimmed = KotlinTrim(rating)
-    if len(trimmed) > AnimatedFamilyUnratedMax()
-        return false
-    end if
-    return AnimatedFamilyContains(AnimatedFamilyUnratedSpellings(), RatingUpperAscii(trimmed))
+    return AnimatedFamilyFactsPass(RatingFactsOf(rating))
 end function

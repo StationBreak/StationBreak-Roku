@@ -34,6 +34,10 @@
 '  - when `rules.maxRating` is not on the rating ladder, whatever the items (so even an empty snapshot fails);
 '  - when `policy` is not one of the three of PoolPolicy.bs, whatever the items (a deliberate difference: the reference's type
 '    system admits no other, and a policy that cannot be read must not become a looser one).
+'
+' CALLER CONTRACT. A failed evaluation (`ok` false: an unknown policy, a ceiling off the ladder, a duplicate ID) means the channel's
+' pool is EMPTY. A caller must never fall back to PoolEvaluate or to the `open` policy when this fails: a mistyped kid policy that
+' became `open` would air grown-up items on a kid channel. Pinned by the `port:` tests of tests/kidhold.test.brs.
 function PoolEvaluateUnder(rules as object, snapshot as object, policy as dynamic) as object
     ceiling = rules.maxRating
     if type(ceiling) <> "Invalid"
