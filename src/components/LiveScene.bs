@@ -50,6 +50,7 @@ sub init()
     m.mode = ""
     m.loadState = ""
     m.loadTask = invalid
+    m.attemptFingerprint = ""
     m.revision = 0
     m.offsetMinutes = clockOffsetMinutes()
     newAttempt()
@@ -109,6 +110,9 @@ sub newAttempt()
     if m.task <> invalid
         m.task.unobserveField("result")
         m.task.control = "STOP"
+        ' The old node's copy of the library and its cache go too: user A's titles must not sit in memory beside user B's.
+        m.task.snapshot = {}
+        m.task.cache = {}
     end if
     m.revision = m.revision + 1
     m.task = CreateObject("roSGNode", "LineupTask")
@@ -138,7 +142,7 @@ end sub
 
 sub onLineup(event as object)
     result = event.getData()
-    view = { mode: m.mode, loadState: m.loadState, revision: m.revision, sessionActive: activeSession() <> invalid, senderCurrent: event.getRoSGNode().isSameNode(m.task) }
+    view = gateView(event.getRoSGNode().isSameNode(m.task))
     if not ResultGateLineup(view, result)
         return
     end if
@@ -209,6 +213,7 @@ sub beginLibrary()
     dropLineup()
     m.mode = "session"
     m.loadState = "loading"
+    m.attemptFingerprint = ResultGateFingerprint(m.global.session)
     newAttempt()
     showCard("Loading your library", "Starting")
     task = CreateObject("roSGNode", "SnapshotTask")
@@ -222,6 +227,7 @@ sub stopLibraryTask()
     if m.loadTask <> invalid
         m.loadTask.unobserveField("progress")
         m.loadTask.unobserveField("result")
+        m.loadTask.cancel = true
         m.loadTask.control = "STOP"
         m.loadTask = invalid
     end if
@@ -230,6 +236,12 @@ end sub
 ' Counts only: nothing the server said is shown here.
 sub onSnapshotProgress(event as object)
     if m.mode <> "session" or m.loadState <> "loading"
+        return
+    end if
+    if m.loadTask = invalid
+        return
+    end if
+    if not event.getRoSGNode().isSameNode(m.loadTask)
         return
     end if
     p = event.getData()
@@ -246,13 +258,23 @@ function countText(value as dynamic) as string
     return "0"
 end function
 
+' What ResultGate.bs decides over: the scene's state now, and who is signed in now against who this attempt began for.
+function gateView(senderCurrent as boolean) as object
+    active = activeSession() <> invalid
+    now = ""
+    if active
+        now = ResultGateFingerprint(m.global.session)
+    end if
+    return { mode: m.mode, loadState: m.loadState, revision: m.revision, sessionActive: active, senderCurrent: senderCurrent, fingerprint: now, attemptFingerprint: m.attemptFingerprint }
+end function
+
 sub onSnapshotResult(event as object)
     result = event.getData()
     current = false
     if m.loadTask <> invalid
         current = event.getRoSGNode().isSameNode(m.loadTask)
     end if
-    view = { mode: m.mode, loadState: m.loadState, revision: m.revision, sessionActive: activeSession() <> invalid, senderCurrent: current }
+    view = gateView(current)
     if not ResultGateSnapshot(view, result)
         return
     end if
@@ -464,6 +486,11 @@ sub onSessionChanged()
         endSession()
     else if m.mode <> "session"
         beginLibrary()
+    else if ResultGateFingerprint(m.global.session) <> m.attemptFingerprint
+        ' Another sign-in while this one's library was loading or shown (without a cleared session in between): everything of the
+        ' first goes, then the second starts over.
+        endSession()
+        beginLibrary()
     end if
 end sub
 
@@ -476,6 +503,7 @@ sub endSession()
         dropLineup()
         m.mode = ""
         m.loadState = ""
+        m.attemptFingerprint = ""
         showCard("StationBreak", "")
         return
     end if

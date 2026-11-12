@@ -23,6 +23,7 @@ sub init()
     m.logoutTask = invalid
     m.session = invalid
     m.clearPending = false
+    m.signInCount = 0
     m.afterMessage = "idle"
 end sub
 
@@ -88,12 +89,19 @@ function retryClear() as boolean
     return false
 end function
 
-' The session is held here and handed to the rest of the app only through m.global.session = { baseUrl, token, deviceId } (what LiveScene
+' The session is held here and handed to the rest of the app only through m.global.session = { baseUrl, token, deviceId, serverId, serial } (what LiveScene
 ' reads and observes), never through an interface field of this component: a field is readable by any component. m.global is the one
 ' route that works for a node the scene does not own; whoever reads it must not print it. Sign-out sets it to {}.
 sub becomeSignedIn(session as object)
     m.session = session
-    m.global.session = { baseUrl: JfAddressBaseUrl(session.address), token: session.token, deviceId: session.deviceId }
+    ' serverId and serial (a count of sign-ins in this run) are the scene's fingerprint of WHO is signed in, with baseUrl and deviceId; both are
+    ' public, the token is never part of it. A second sign-in is a new serial, so the scene can tell it from the first.
+    m.signInCount = m.signInCount + 1
+    serverId = ""
+    if type(session.serverId) = "roString" or type(session.serverId) = "String"
+        serverId = session.serverId
+    end if
+    m.global.session = { baseUrl: JfAddressBaseUrl(session.address), token: session.token, deviceId: session.deviceId, serverId: serverId, serial: m.signInCount }
     m.top.signedIn = true
 end sub
 

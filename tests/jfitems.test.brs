@@ -51,7 +51,7 @@ function movie1() as string
 end function
 
 function episode1() as string
-    return "{`Id`:`11111111111111111111111111111111`,`Type`:`Episode`,`SeriesId`:`22222222-2222-2222-2222-222222222222`,`SeasonId`:`33333333333333333333333333333333`,`ParentIndexNumber`:2,`IndexNumber`:5,`RunTimeTicks`:18000000000,`DateCreated`:`2024-03-05T10:20:30+05:30`,`OfficialRating`:``}"
+    return "{`Id`:`11111111111111111111111111111111`,`Type`:`Episode`,`Overview`:`CANARYTEXT`,`Path`:`/CANARYTEXT/x.mkv`,`SortName`:`CANARYTEXT`,`OriginalTitle`:`CANARYTEXT`,`SeriesId`:`22222222-2222-2222-2222-222222222222`,`SeasonId`:`33333333333333333333333333333333`,`ParentIndexNumber`:2,`IndexNumber`:5,`RunTimeTicks`:18000000000,`DateCreated`:`2024-03-05T10:20:30+05:30`,`OfficialRating`:``}"
 end function
 
 sub main()
@@ -110,6 +110,7 @@ sub main()
     check("a movie: no deletedAt", not a.doesExist("deletedAtMs"))
     check("canary: Overview, Path, SortName and OriginalTitle are never kept", instr(1, FormatJson(r.value), "CANARYTEXT") = 0)
     e = r.value.items[1]
+    check("canary: the episode fixture carries the same fields and none is kept", instr(1, FormatJson(e), "CANARYTEXT") = 0)
     check("an episode", e.kind = "episode" and JfSame(e.seriesId, "22222222222222222222222222222222") and JfSame(e.seasonId, "33333333333333333333333333333333") and e.season = 2 and e.episode = 5 and e.runtimeMs = 1800000#)
     check("an episode: the empty rating is a value of its own", JfSame(e.officialRating, "") and JfIsText(e.officialRating))
     check("an episode: created at honours the offset", e.createdAtMs = 1709614230000#)
@@ -182,7 +183,7 @@ sub main()
     check("a studio name over 256 is dropped, one of 256 is kept, nothing-left names are dropped", sm.value.items[0].studios.count() = 1 and len(sm.value.items[0].studios[0]) = 256)
 
     ' ---- Series ----
-    sp = JfParseSeriesPage(page("{`Id`:`66666666-6666-6666-6666-666666666666`,`Name`:`SECRETNAME`,`OfficialRating`:`TV-14`,`Genres`:[`Drama`],`Tags`:[],`Studios`:[{`Name`:`Net`}]},{`Id`:`77777777777777777777777777777777`,`OfficialRating`:` `}", "2", "0"), 0, 200)
+    sp = JfParseSeriesPage(page("{`Id`:`66666666-6666-6666-6666-666666666666`,`Name`:`SECRETNAME`,`Overview`:`CANARYTEXT`,`Path`:`/CANARYTEXT/x.mkv`,`SortName`:`CANARYTEXT`,`OriginalTitle`:`CANARYTEXT`,`OfficialRating`:`TV-14`,`Genres`:[`Drama`],`Tags`:[],`Studios`:[{`Name`:`Net`}]},{`Id`:`77777777777777777777777777777777`,`OfficialRating`:` `}", "2", "0"), 0, 200)
     check("a series page", sp.ok and sp.value.series.count() = 2 and JfSame(sp.value.series[0].id, "66666666666666666666666666666666") and JfSame(sp.value.series[0].officialRating, "TV-14") and sp.value.series[0].genres.count() = 1 and JfSame(sp.value.series[0].studios[0], "Net") and sp.value.totalCount = 2)
     check("a series rating of a space is kept as it is", JfSame(sp.value.series[1].officialRating, " ") and len(sp.value.series[1].officialRating) = 1)
     check("a series' name is kept as `name`, and a series with none has invalid", JfSame(sp.value.series[0].name, "SECRETNAME") and type(sp.value.series[1].name) = "Invalid")
@@ -193,8 +194,9 @@ sub main()
     check("an item with a name that is not text has no name, and the page still reads", nm.ok and type(nm.value.items[0].name) = "Invalid")
     fails("a series with genres that are not a list", JfParseSeriesPage(page("{`Id`:`" + LIB() + "`,`Genres`:5}", "1", "0"), 0, 200), "NotJellyfin")
     fails("a series page over its limit", JfParseSeriesPage(page("{`Id`:`" + LIB() + "`},{`Id`:`" + UCase(LIB()) + "`}", "2", "0"), 0, 1), "NotJellyfin")
-    one = resp("{`Id`:`" + UCase(LIB()) + "`,`Type`:`Series`,`Name`:`n`,`OfficialRating`:`TV-MA`,`Genres`:[`A`]}")
+    one = resp("{`Id`:`" + UCase(LIB()) + "`,`Type`:`Series`,`Name`:`n`,`Overview`:`CANARYTEXT`,`Path`:`/CANARYTEXT/x.mkv`,`SortName`:`CANARYTEXT`,`OriginalTitle`:`CANARYTEXT`,`OfficialRating`:`TV-MA`,`Genres`:[`A`]}")
     s1 = JfParseSeries(one, LIB())
+    check("canary: no series page or series by id keeps Overview, Path, SortName or OriginalTitle", instr(1, FormatJson(sp.value), "CANARYTEXT") = 0 and instr(1, FormatJson(s1.value), "CANARYTEXT") = 0)
     check("a series by id", s1.ok and JfSame(s1.value.id, LIB()) and JfSame(s1.value.officialRating, "TV-MA"))
     check("a 404 is no such series", JfParseSeries({ status: 404, headers: {}, body: "" }, LIB()).ok and type(JfParseSeries({ status: 404, headers: {}, body: "" }, LIB()).value) = "Invalid")
     check("another type is no such series", type(JfParseSeries(resp("{`Id`:`" + LIB() + "`,`Type`:`Movie`}"), LIB()).value) = "Invalid" and JfParseSeries(resp("{`Id`:`" + LIB() + "`,`Type`:`Movie`}"), LIB()).ok)
@@ -207,14 +209,16 @@ sub main()
     fails("a series by id asked with a bad id", JfParseSeries(one, "x"), "Unknown")
 
     ' ---- Collections ----
-    cp = JfParseCollectionsPage(page("{`Id`:`88888888-8888-8888-8888-888888888888`,`Name`:`Box`},{`Id`:`99999999999999999999999999999999`},{`Id`:`" + LIB() + "`,`Name`:null}", "3", "0"), 0, 100)
+    cp = JfParseCollectionsPage(page("{`Id`:`88888888-8888-8888-8888-888888888888`,`Name`:`Box`,`Overview`:`CANARYTEXT`,`Path`:`/CANARYTEXT/x.mkv`,`SortName`:`CANARYTEXT`,`OriginalTitle`:`CANARYTEXT`},{`Id`:`99999999999999999999999999999999`},{`Id`:`" + LIB() + "`,`Name`:null}", "3", "0"), 0, 100)
     check("a collections page", cp.ok and cp.value.collections.count() = 3 and JfSame(cp.value.collections[0].id, "88888888888888888888888888888888") and JfSame(cp.value.collections[0].name, "Box"))
+    check("canary: no collection keeps Overview, Path, SortName or OriginalTitle", instr(1, FormatJson(cp.value), "CANARYTEXT") = 0)
     check("a collection with no name has none", type(cp.value.collections[1].name) = "Invalid" and type(cp.value.collections[2].name) = "Invalid")
     fails("a collection with a bad id", JfParseCollectionsPage(page("{`Id`:`x`}", "1", "0"), 0, 100), "NotJellyfin")
     fails("a collection with a name that is not text", JfParseCollectionsPage(page("{`Id`:`" + LIB() + "`,`Name`:5}", "1", "0"), 0, 100), "NotJellyfin")
     check("a collections page ignores every other field", JfParseCollectionsPage(page("{`Id`:`" + LIB() + "`,`Genres`:5,`Studios`:{}}", "1", "0"), 0, 100).ok)
-    mp = JfParseCollectionMembersPage(page("{`Id`:`" + LIB() + "`,`Type`:`Movie`},{`Id`:`11111111111111111111111111111111`,`Type`:`Episode`},{`Id`:`22222222222222222222222222222222`,`Type`:`Series`},{`Id`:`33333333333333333333333333333333`,`Type`:`Season`},{`Id`:`44444444444444444444444444444444`,`Type`:`BoxSet`},{`Id`:`55555555555555555555555555555555`,`Type`:`Photo`},{`Id`:`66666666666666666666666666666666`}", "7", "0"), 0, 100)
+    mp = JfParseCollectionMembersPage(page("{`Id`:`" + LIB() + "`,`Overview`:`CANARYTEXT`,`Path`:`/CANARYTEXT/x.mkv`,`SortName`:`CANARYTEXT`,`OriginalTitle`:`CANARYTEXT`,`Type`:`Movie`},{`Id`:`11111111111111111111111111111111`,`Type`:`Episode`},{`Id`:`22222222222222222222222222222222`,`Type`:`Series`},{`Id`:`33333333333333333333333333333333`,`Type`:`Season`},{`Id`:`44444444444444444444444444444444`,`Type`:`BoxSet`},{`Id`:`55555555555555555555555555555555`,`Type`:`Photo`},{`Id`:`66666666666666666666666666666666`}", "7", "0"), 0, 100)
     check("members by kind", mp.ok and mp.value.members.count() = 7 and mp.value.members[0].kind = "movie" and mp.value.members[1].kind = "episode" and mp.value.members[2].kind = "series" and mp.value.members[3].kind = "season" and mp.value.members[4].kind = "collection" and mp.value.members[5].kind = "other" and mp.value.members[6].kind = "other")
+    check("canary: no collection member keeps Overview, Path, SortName or OriginalTitle", instr(1, FormatJson(mp.value), "CANARYTEXT") = 0)
     fails("a member with a bad id", JfParseCollectionMembersPage(page("{`Id`:`x`,`Type`:`Movie`}", "1", "0"), 0, 100), "NotJellyfin")
     fails("a member with a type that is not text", JfParseCollectionMembersPage(page("{`Id`:`" + LIB() + "`,`Type`:5}", "1", "0"), 0, 100), "NotJellyfin")
     coll = JfCollectionFromMembers(cp.value.collections[0], mp.value.members)

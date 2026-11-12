@@ -2,12 +2,17 @@
 ' interrupted by control = "STOP": it runs on and sets its result later, perhaps after a sign-out or a new sign-in. So every result is
 ' checked against what the scene is doing NOW before it is shown, tuned or allowed to sign anyone out.
 '
-' view   { mode, loadState, revision, sessionActive, senderCurrent }
+' view   { mode, loadState, revision, sessionActive, senderCurrent, fingerprint, attemptFingerprint }
 '          mode            "session" | "synthetic" | "standin" | "" (LiveScene.bs)
 '          loadState       "loading" | "choosing" | "ready" | "failed" | "refused" | "" (session mode only)
 '          revision        the attempt number the scene is on (bumped on every new attempt, mode change and sign-out)
 '          sessionActive   a usable session is set (m.global.session)
 '          senderCurrent   the node that sent the result is the scene's current one (not an old node, replaced or stopped)
+'          fingerprint     ResultGateFingerprint of the session set NOW ("" when none)
+'          attemptFingerprint  the same, taken when this attempt began. In session mode they must be equal: a boolean "a session is set" cannot
+'                          tell user A's session from user B's, so a result of another sign-in is dropped even if its node is current.
+' ResultGateSnapshot does not read `revision` (the node check, senderCurrent, is what identifies a snapshot run: one node per attempt); the
+' view carries it only because the lineup gate shares the view's shape.
 ' Types are compared in both spellings, as a value read from an array or an associative array is boxed on a device ("roString", "roInt",
 ' "roAssociativeArray", "roBoolean") and bare in the headless interpreter ("String", "Integer", ...).
 
@@ -42,6 +47,36 @@ function ResultGateIsOneOf(value as dynamic, allowed as object) as boolean
     return false
 end function
 
+' Who is signed in, as text: server address, device id, server id and the sign-in serial of m.global.session. NEVER the token. "" when the
+' session is not an object, or any of baseUrl, deviceId is not non-empty text, or the serial is not a whole number.
+function ResultGateFingerprint(session as dynamic) as string
+    if not ResultGateIsObject(session)
+        return ""
+    end if
+    if not ResultGateIsText(session.baseUrl) or not ResultGateIsText(session.deviceId)
+        return ""
+    end if
+    if session.baseUrl = "" or session.deviceId = ""
+        return ""
+    end if
+    if not ResultGateIsWhole(session.serial)
+        return ""
+    end if
+    serverId = ""
+    if ResultGateIsText(session.serverId)
+        serverId = session.serverId
+    end if
+    return session.baseUrl + "|" + session.deviceId + "|" + serverId + "|" + session.serial.toStr()
+end function
+
+' Session mode: the session now is the one this attempt began for.
+function ResultGateSameSignIn(view as object) as boolean
+    if not ResultGateIsText(view.fingerprint) or not ResultGateIsText(view.attemptFingerprint)
+        return false
+    end if
+    return view.fingerprint <> "" and view.fingerprint = view.attemptFingerprint
+end function
+
 ' Whether a LineupTask result ({ lineup, model, source, revision, ... }) is to be used.
 function ResultGateLineup(view as object, result as dynamic) as boolean
     if not ResultGateIsObject(view) or not ResultGateIsObject(result)
@@ -61,6 +96,9 @@ function ResultGateLineup(view as object, result as dynamic) as boolean
     end if
     if view.mode = "session"
         if view.sessionActive <> true
+            return false
+        end if
+        if not ResultGateSameSignIn(view)
             return false
         end if
         if not ResultGateIsOneOf(view.loadState, ["choosing", "ready"])
@@ -93,6 +131,9 @@ function ResultGateSnapshot(view as object, result as dynamic) as boolean
         return false
     end if
     if view.mode <> "session" or view.loadState <> "loading"
+        return false
+    end if
+    if not ResultGateSameSignIn(view)
         return false
     end if
     return ResultGateIsBool(result.ok)

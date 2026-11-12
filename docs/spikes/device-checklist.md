@@ -341,3 +341,7 @@ Use a synthetic or a throwaway test server, never a real library.
       `Content-Length` is visible on a device.
 - [ ] **A changed session stops the fetch.** Start a fetch against a throwaway server, sign out (and, separately, sign in as another user) while
       it runs: it ends `SessionExpired` and the server sees no further request.
+- [ ] **Cancel works when the store clear fails.** The scene sets `SnapshotTask.cancel` on sign-out. With a store that cannot be cleared (the
+      sign-out message about not forgetting the sign-in shows), sign out while a fetch runs: the server sees no further request from the old
+      token. Also sign in twice without a sign-out between (a second sign-in has a new serial in `m.global.session`): the first library goes,
+      the second loads, and the guide never shows the first's titles.

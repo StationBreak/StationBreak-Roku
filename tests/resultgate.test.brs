@@ -10,7 +10,14 @@ sub check(name as string, ok as boolean)
 end sub
 
 function viewOf(mode as string, loadState as string) as object
-    return { mode: mode, loadState: loadState, revision: 7, sessionActive: mode = "session", senderCurrent: true }
+    return { mode: mode, loadState: loadState, revision: 7, sessionActive: mode = "session", senderCurrent: true, fingerprint: fingerprintOf(mode), attemptFingerprint: fingerprintOf(mode) }
+end function
+
+function fingerprintOf(mode as string) as string
+    if mode = "session"
+        return "https://a|dev|srv|1"
+    end if
+    return ""
 end function
 
 function lineupResult(source as string, revision as integer) as object
@@ -59,6 +66,29 @@ sub main()
     check("not after a sign-out", not ResultGateSnapshot(gone, { ok: true }))
     check("not outside session mode", not ResultGateSnapshot(viewOf("synthetic", "loading"), { ok: true }) and not ResultGateSnapshot(viewOf("", "loading"), { ok: true }))
     check("a result with no ok flag, or not an object, is dropped", not ResultGateSnapshot(viewOf("session", "loading"), { reason: "x" }) and not ResultGateSnapshot(viewOf("session", "loading"), invalid))
+
+    ' ---- who is signed in (fingerprint) ----
+    a = { baseUrl: "https://a", token: "TOKENCANARY", deviceId: "dev", serverId: "srv", serial: 1 }
+    fa = ResultGateFingerprint(a)
+    check("fingerprint is the address, device, server and serial", fa = "https://a|dev|srv|1")
+    check("fingerprint never holds the token", instr(1, fa, "TOKENCANARY") = 0)
+    b = { baseUrl: "https://a", token: "TOKENCANARY", deviceId: "dev", serverId: "srv", serial: 2 }
+    check("a second sign-in (same server, device) has another fingerprint", ResultGateFingerprint(b) <> fa)
+    c = { baseUrl: "https://b", token: "x", deviceId: "dev", serverId: "srv", serial: 1 }
+    d = { baseUrl: "https://a", token: "x", deviceId: "dev", serverId: "other", serial: 1 }
+    check("another address or another server id changes it", ResultGateFingerprint(c) <> fa and ResultGateFingerprint(d) <> fa)
+    check("no session, an empty one, or no serial: empty fingerprint", ResultGateFingerprint(invalid) = "" and ResultGateFingerprint({}) = "" and ResultGateFingerprint({ baseUrl: "https://a", deviceId: "dev" }) = "")
+    check("a stored session with no server id still has a fingerprint", ResultGateFingerprint({ baseUrl: "https://a", deviceId: "dev", serial: 1 }) <> "")
+    other = viewOf("session", "choosing")
+    other.fingerprint = "https://a|dev|srv|2"
+    check("lineup of another sign-in than the attempt's is dropped", not ResultGateLineup(other, lineupResult("snapshot", 7)))
+    otherLoad = viewOf("session", "loading")
+    otherLoad.fingerprint = "https://a|dev|srv|2"
+    check("snapshot (even SessionExpired) of another sign-in is dropped", not ResultGateSnapshot(otherLoad, { ok: false, reason: "SessionExpired" }) and not ResultGateSnapshot(otherLoad, { ok: true }))
+    noPrint = viewOf("session", "loading")
+    noPrint.fingerprint = ""
+    noPrint.attemptFingerprint = ""
+    check("empty fingerprints never match each other", not ResultGateSnapshot(noPrint, { ok: true }) and not ResultGateLineup(noPrint, lineupResult("snapshot", 7)))
 
     ' ---- boxed values (as read out of an array or an AA on a device) ----
     boxed = { v: 7, s: "snapshot" }

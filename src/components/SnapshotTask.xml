@@ -5,8 +5,11 @@
     tested headless). This Task is a loop around it: it runs each request it asks for with JfRunCall (TaskTransfer.bs, the same code as
     JellyfinTask, every call through JfPrepareCall) and hands back the typed answer. Unverified until a device run.
 
-    START: make one node per fetch, observe `result`, then set control = "RUN". There is NO input field: the task reads the stored
-    session (SessionStore) and the app identity itself, so the token is never on an interface field. No session stored is SessionExpired.
+    START: make one node per fetch, observe `result`, then set control = "RUN". The only input is `cancel` (a boolean, never a secret): the
+    task reads the stored session (SessionStore) and the app identity itself, so the token is never on an interface field.
+    CANCEL: set cancel = true to stop the fetch. control = "STOP" does not interrupt a running Task, and the stored session alone is not enough
+    (a sign-out whose store clear failed leaves the old session stored), so cancel is checked before the probe and before EVERY request:
+    once true, nothing more is sent and the result is SessionExpired. No session stored is SessionExpired.
     Do not run it while signed out. The stored session is read again before EACH request (on this thread; the token is never on a field or
     in the state): if it is gone, or its address, user, token or device id differ from the ones the fetch began with, the fetch stops with
     SessionExpired and sends nothing more.
@@ -32,6 +35,7 @@
     <interface>
         <field id="progress" type="assocarray" />
         <field id="serverId" type="string" value="" />
+        <field id="cancel" type="boolean" value="false" />
         <field id="result" type="assocarray" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/SnapshotTask.bs" />
