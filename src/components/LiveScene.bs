@@ -110,9 +110,10 @@ sub newAttempt()
     if m.task <> invalid
         m.task.unobserveField("result")
         m.task.control = "STOP"
-        ' The old node's copy of the library and its cache go too: user A's titles must not sit in memory beside user B's.
+        ' Best effort: the old run still holds its own copies until it ends; this only drops what the old node exposes.
         m.task.snapshot = {}
         m.task.cache = {}
+        m.task.result = {}
     end if
     m.revision = m.revision + 1
     m.task = CreateObject("roSGNode", "LineupTask")
@@ -486,7 +487,7 @@ sub onSessionChanged()
         endSession()
     else if m.mode <> "session"
         beginLibrary()
-    else if ResultGateFingerprint(m.global.session) <> m.attemptFingerprint
+    else if not ResultGateSameSignIn({ fingerprint: ResultGateFingerprint(m.global.session), attemptFingerprint: m.attemptFingerprint })
         ' Another sign-in while this one's library was loading or shown (without a cleared session in between): everything of the
         ' first goes, then the second starts over.
         endSession()
