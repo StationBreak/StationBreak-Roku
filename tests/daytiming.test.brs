@@ -14,13 +14,14 @@ function hid(n as integer) as string
     return Right(String(32, "0") + n.toStr(), 32)
 end function
 
-' The synthetic pool: 300 series of 30 episodes (9,000) and 1,000 films, runtimes from a small fixed cycle. The IDs are in
+' The synthetic pool: TimingSeries() series of 30 episodes and TimingFilms() films (300 and 1,000, 10,000 items, when the
+' runner is run with SB_DAY_TIMING=1; 30 and 100 otherwise, so CI checks every mode's day without the minutes-long run), runtimes from a small fixed cycle. The IDs are in
 ' ascending order (the pool of a snapshot is), the premiere dates are made from the index.
 function syntheticPool() as object
     items = []
     runtimes = [20, 22, 25, 30, 45]
     index = 0
-    for series = 1 to 300
+    for series = 1 to TimingSeries()
         for episode = 1 to 30
             index = index + 1
             minutes = runtimes[index mod 5]
@@ -29,7 +30,7 @@ function syntheticPool() as object
             items.push(made.value)
         end for
     end for
-    for film = 1 to 1000
+    for film = 1 to TimingFilms()
         index = index + 1
         minutes = 80 + (index mod 50)
         made = SchedDayItemOf(hid(index), "movie", invalid, (1960 + (index mod 60)).toStr() + "-05-0" + (1 + (index mod 9)).toStr(), invalid, invalid, invalid, (0# + minutes) * 60000#, -1000000000000#, invalid)
@@ -48,10 +49,10 @@ sub timeMode(label as string, mode as string, items as object, films as object, 
     clock.mark()
     built = SchedBuildDay(settings.value, items, 20760#, films, {}, {})
     elapsed = clock.totalMilliseconds()
-    check(label + ": the day of 10,000 items builds", built.ok)
+    check(label + ": the day of " + TimingPoolSize().toStr() + " items builds", built.ok)
     if built.ok
         day = built.value
-        check(label + ": the pool of the day is all 10,000 items", day.pool.count() = 10000)
+        check(label + ": the pool of the day is all " + TimingPoolSize().toStr() + " items", day.pool.count() = TimingPoolSize())
         tiles = day.blocks.count() > 0 and day.blocks[0].startMs = day.startMs and day.blocks[day.blocks.count() - 1].endMs = day.endMs
         for i = 1 to day.blocks.count() - 1
             if day.blocks[i - 1].endMs <> day.blocks[i].startMs
@@ -60,7 +61,7 @@ sub timeMode(label as string, mode as string, items as object, films as object, 
         end for
         check(label + ": the day tiles its epoch", tiles)
         check(label + ": the day holds more than 20 blocks", day.blocks.count() > 20)
-        print "TIMING " + label + " one day of 10000 items: " + elapsed.toStr() + " ms, " + day.blocks.count().toStr() + " blocks"
+        print "TIMING " + label + " one day of " + TimingPoolSize().toStr() + " items: " + elapsed.toStr() + " ms, " + day.blocks.count().toStr() + " blocks"
     end if
 end sub
 
@@ -70,7 +71,7 @@ sub main()
     m.total = 0
     m.failed = 0
     items = syntheticPool()
-    check("the synthetic pool has 10,000 items", items.count() = 10000)
+    check("the synthetic pool has " + TimingPoolSize().toStr() + " items", items.count() = TimingPoolSize())
     ' Version 2 films in collections of three, for the group rules of the capped orders and the franchises of curated.
     films = {}
     for film = 0 to 999
