@@ -1,0 +1,48 @@
+' Runs the snapshot fetch. See SnapshotTask.xml. A thin loop around JfSnapshotFetch.bs (pure, tested headless); each request is run by
+' JfRunCall (TaskTransfer.bs). Unverified on a device. NOTHING in this file prints.
+
+sub init()
+    m.top.functionName = "fetch"
+end sub
+
+' Runs on the task's own thread.
+sub fetch()
+    session = storedSession()
+    if session = invalid
+        m.top.result = JfFail("SessionExpired")
+        return
+    end if
+    current = JfSnapshotStart(session)
+    while current.kind = "request"
+        answer = JfRunCall(current.request, session, current.parser, current.args)
+        ' The state never holds the token; the session stays in this function.
+        current = JfSnapshotStep(current.state, answer)
+        if current.kind = "request"
+            m.top.progress = JfSnapCounts(current.state)
+        end if
+    end while
+    if current.kind = "done"
+        m.top.progress = current.counts
+        m.top.result = JfOk(current.snapshot)
+    else
+        m.top.result = current.failure
+    end if
+end sub
+
+' The stored session with the app identity, as JfPrepareCall reads it, or invalid when none is stored (or it fails its checks).
+function storedSession() as dynamic
+    store = SessionStoreOpen()
+    deviceId = SessionStoreDeviceId(store, CreateObject("roDeviceInfo").getRandomUUID())
+    if len(deviceId) = 0
+        return invalid
+    end if
+    kept = SessionStoreRead(store, deviceId)
+    if type(kept) <> "roAssociativeArray"
+        return invalid
+    end if
+    made = JfSessionForCalls(kept, JfIdentityOf(CreateObject("roAppInfo").getVersion()))
+    if not made.ok
+        return invalid
+    end if
+    return made.value
+end function

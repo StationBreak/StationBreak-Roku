@@ -1593,6 +1593,56 @@ jellyfinSection(
   40,
 );
 
+jellyfinSection(
+  "7l jellyfin snapshot fetch",
+  "jellyfin snapshot fetch",
+  [
+    "core/StrictJson",
+    "core/StrictJsonBytes",
+    "core/CanonicalId",
+    "core/U64",
+    "core/Primitives",
+    "core/U64Decimal",
+    "core/Seeds",
+    "core/Epochs",
+    "core/NameFold",
+    "core/Rating",
+    "core/RulesVocabulary",
+    "core/RulesFields",
+    "core/RulesSources",
+    "core/RulesFilters",
+    "core/RulesTiming",
+    "core/RulesOrdering",
+    "core/RulesDecode",
+    "core/RulesReader",
+    "core/RuleSnapshot",
+    "core/NameMatch",
+    "core/SourceMatcher",
+    "core/ItemFilters",
+    "core/CeilingCheck",
+    "core/KotlinText",
+    "core/RatingFacts",
+    "core/AnimatedFamilySignal",
+    "core/KidHold",
+    "core/GrownUpHold",
+    "core/PoolPolicy",
+    "core/PoolEvaluator",
+    "core/GroupCollections",
+    "core/EpochPool",
+    "jellyfin/JfAddress",
+    "jellyfin/JfAuth",
+    "jellyfin/JfErrors",
+    "jellyfin/JfDevice",
+    "jellyfin/JfRequests",
+    "jellyfin/JfWire",
+    "jellyfin/JfItemsWire",
+    "jellyfin/JfTransportParse",
+    "jellyfin/JfSnapshotFetch",
+  ],
+  "jfsnapshotfetch.test.brs",
+  25,
+);
+
 // The debug-only sign-in allowance (docs/debug-signin.md) is one compile-time switch, off in the committed manifest, and named by
 // `#if` in the two components that use it and nowhere else.
 section("7k debug sign-in is off by default", () => {
@@ -1631,14 +1681,14 @@ section("7k debug sign-in is off by default", () => {
   };
   walk(path.join(root, "src"));
   const allowed = [
-    "components/JellyfinTask.bs",
     "components/SignInScene.bs",
+    "source/platform/TaskTransfer.bs",
   ].sort();
   const found = users
     .filter((f) => f.endsWith(".bs") || f.endsWith(".brs"))
     .sort();
   record(
-    "only JellyfinTask.bs and SignInScene.bs use SB_DEBUG_SIGNIN in a #if, #elseif or #const",
+    "only TaskTransfer.bs and SignInScene.bs use SB_DEBUG_SIGNIN in a #if, #elseif or #const",
     JSON.stringify(found) === JSON.stringify(allowed),
     found.join(", "),
   );
@@ -1728,6 +1778,7 @@ const sectionWeights = {
   "7i jellyfin session and sign-in": 3,
   "7j jellyfin debug sign-in": 2,
   "7k debug sign-in is off by default": 1,
+  "7l jellyfin snapshot fetch": 37,
   "6 demo lineup": 1,
   "6b guide model": 1,
 };
