@@ -1,0 +1,28 @@
+' What the app narrows a pool by, after the rules' own exclusions (ADR-0019, ADR-0020), ported from PoolPolicy.kt
+' (poolPolicy.ts). It is the app's narrowing, not rules-format behaviour: rules format v1 knows nothing of it. A policy is one of
+' three fixed texts, compared by code point (RulesStrEq); PoolEvaluateUnder refuses any other value, so a mistyped or missing
+' policy can never fall through to a looser one.
+
+' No narrowing: exactly the evaluation docs/rules-format.md describes.
+function PoolPolicyOpen() as string
+    return "open"
+end function
+
+' A kid channel: only what is made for kids (KidHoldIsMadeForKids) under the kid rating table.
+function PoolPolicyKidsOnly() as string
+    return "kidsOnly"
+end function
+
+' A grown-up channel: nothing a kid channel could take (GrownUpDropsFromGrownUp: made for kids and passing the widest kid
+' ceiling); the ladder applies. Made-for-kids items no kid channel can take stay eligible.
+function PoolPolicyGrownUp() as string
+    return "grownUp"
+end function
+
+' Whether `policy` is one of the three.
+function PoolPolicyKnown(policy as dynamic) as boolean
+    if not RatingIsString(policy)
+        return false
+    end if
+    return RulesStrEq(policy, PoolPolicyOpen()) or RulesStrEq(policy, PoolPolicyKidsOnly()) or RulesStrEq(policy, PoolPolicyGrownUp())
+end function

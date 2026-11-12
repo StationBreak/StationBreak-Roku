@@ -1,0 +1,59 @@
+' What the holds and the ceiling need to know about a rating, worked out ONCE where the rating enters the snapshot (PoolItemOf,
+' PoolSeriesOf in RuleSnapshot.bs) and read from there, never recomputed from the text.
+'
+' Why. An officialRating is server text with no length cap, and an episode reads its series' rating, so working it out per item
+' per question would cost (episodes x questions x length): the ladder's trim, Kotlin's blank and trim (27 Replace passes) and the
+' ladder lookup each copy the whole text. A cap on length would be wrong: the ladder trims U+0020 of any length, and a megabyte of
+' no-break spaces is Kotlin-blank, so it passes the animated-family signal. Instead the answers are kept:
+'   kind     "none" (invalid: no rating), "text", or "bad" (present but not text; the snapshot never builds one, a hand-made
+'            item might). A "bad" rating is blank to nothing, absent to nothing, ranks nowhere and passes nothing: fail closed.
+'   absent   no rating or "" (Kotlin's isNullOrEmpty, the inheritance rule's "own rating is absent").
+'   blank    Kotlin's isNullOrBlank (KotlinText.bs: U+00A0, U+2007 and U+202F are whitespace).
+'   name     the ladder spelling (RatingNormalise: "TV-PG", "Approved", ...), or invalid when the rating is not on the ladder.
+'   rank     the ladder rank 0 to 7 (RatingRank), or -1.
+'   unrated  the ASCII upper-cased, Kotlin-trimmed text when the rating is text, is not blank, is not on the ladder and is at
+'            most 9 characters (the longest unrated spelling, "NOT RATED"); invalid otherwise, which matches no spelling.
+
+' The facts of `rating` (text or invalid; any other value is "bad").
+function RatingFactsOf(rating as dynamic) as object
+    facts = { kind: "none", absent: true, blank: true, name: invalid, rank: -1, unrated: invalid }
+    if type(rating) = "Invalid"
+        return facts
+    end if
+    if not RatingIsString(rating)
+        return RatingFactsBad()
+    end if
+    facts.kind = "text"
+    facts.absent = len(rating) = 0
+    ladder = RatingLadder()
+    index = RatingLookupOn(ladder, RatingCanonical(rating))
+    if index >= 0
+        facts.name = ladder[index + 1]
+        facts.rank = ladder[index + 2]
+    end if
+    ends = KotlinEndsOf(rating)
+    facts.blank = ends.blank
+    if not ends.blank
+        if index < 0
+            if len(ends.trimmed) <= AnimatedFamilyUnratedMax()
+                facts.unrated = RatingUpperAscii(ends.trimmed)
+            end if
+        end if
+    end if
+    return facts
+end function
+
+' The facts of a rating that is present but not text: not absent, not blank, no name, no rank, no spelling.
+function RatingFactsBad() as object
+    return { kind: "bad", absent: false, blank: false, name: invalid, rank: -1, unrated: invalid }
+end function
+
+' The facts held by `o` (an item or a series of the snapshot); a thing that carries none reads as "bad", so a hand-made item
+' without them is held out of a kid pool and blocked by a ceiling.
+function RatingFactsOfEntry(o as object) as object
+    facts = o.ratingFacts
+    if type(facts) = "roAssociativeArray"
+        return facts
+    end if
+    return RatingFactsBad()
+end function
