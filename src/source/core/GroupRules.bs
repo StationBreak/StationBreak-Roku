@@ -1,0 +1,85 @@
+' Which group an item belongs to in the version 2 orders (docs/rules-format.md, "Groups in version 2"), ported from
+' GroupRules.kt (groupRules.ts).
+'
+' A scheduler item is an associative array made by SchedItemOf (Orderings.bs): id, isEpisode, seriesId (invalid for none),
+' dateText, season, episode (invalid for none) and runtimeMs (a double). The group rules are { films, weights }:
+'   films    the film-to-collection map as an associative array of canonical ID to canonical ID, already resolved to the
+'            smallest named collection ID. Canonical IDs are lower-case, so they are safe as associative-array keys.
+'   weights  the title weights (curated only), canonical title ID to a whole number 1 to 3; a title not in it has weight 1.
+' Caps are { series, film }.
+
+' The group rules over `films` and `weights` (both associative arrays; see above).
+function SchedGroupRules(films as object, weights as object) as object
+    return { films: films, weights: weights }
+end function
+
+' The group kinds, as the text the functions below return.
+function SchedKindSeries() as string
+    return "series"
+end function
+
+function SchedKindCollection() as string
+    return "collection"
+end function
+
+function SchedKindSingle() as string
+    return "single"
+end function
+
+' The collection of `item`, or invalid. Only a film is in a collection: another item stays on its own, whatever the map says.
+function SchedCollectionOf(rules as object, item as object) as dynamic
+    if item.isEpisode
+        return invalid
+    end if
+    if rules.films.doesExist(item.id)
+        return rules.films[item.id]
+    end if
+    return invalid
+end function
+
+' The series of an episode, else the film's collection, else the item's own ID.
+function SchedGroupId(rules as object, item as object) as string
+    if type(item.seriesId) <> "Invalid"
+        return item.seriesId
+    end if
+    collection = SchedCollectionOf(rules, item)
+    if type(collection) <> "Invalid"
+        return collection
+    end if
+    return item.id
+end function
+
+' The kind of the group `item` belongs to: "series", "collection" or "single".
+function SchedGroupKind(rules as object, item as object) as string
+    if type(item.seriesId) <> "Invalid"
+        return SchedKindSeries()
+    end if
+    if type(SchedCollectionOf(rules, item)) <> "Invalid"
+        return SchedKindCollection()
+    end if
+    return SchedKindSingle()
+end function
+
+' How many items of the group may play in a row: the series cap, the film cap, or 1 for an item on its own.
+function SchedGroupCap(rules as object, item as object, caps as object) as integer
+    kind = SchedGroupKind(rules, item)
+    if kind = SchedKindSeries()
+        return caps.series
+    end if
+    if kind = SchedKindCollection()
+        return caps.film
+    end if
+    return 1
+end function
+
+' The weight of the title of `item` (the series ID of an episode that has one, else its own ID): 1 when not in the weights.
+function SchedTitleWeight(rules as object, item as object) as integer
+    title = item.id
+    if type(item.seriesId) <> "Invalid"
+        title = item.seriesId
+    end if
+    if rules.weights.doesExist(title)
+        return rules.weights[title]
+    end if
+    return 1
+end function

@@ -1,0 +1,62 @@
+' A run is the `blockLength` group of items played back to back (docs/rules-format.md, "Runs"), ported from Runs.kt (runs.ts):
+' `form` for the orders cut by `blockLength`, and the slot of a run on the clock. (The per-mode `cycle` dispatch, with the
+' pool of an epoch and the clock around it, is part 2 of #6.)
+'
+' A run is { items, runtimeMs }: runtimeMs is the sum of the items' runtimes (a double), as they play back to back.
+
+' `items` as a run, their runtimes summed.
+function SchedRun(items as object) as object
+    runtimeMs = 0#
+    for each item in items
+        runtimeMs = runtimeMs + item.runtimeMs
+    end for
+    return { items: items, runtimeMs: runtimeMs }
+end function
+
+' Cuts `order`, one cycle of a `shuffle`, `chronological` or `inOrder` order, into runs of `blockLength` consecutive items,
+' counted from the cycle's first item; the last run may be shorter. `blockLength` is at least 1 (the rules reader allows 1 to
+' 100); a smaller one gives no runs.
+function SchedForm(order as object, blockLength as integer) as object
+    runs = []
+    if blockLength < 1
+        return runs
+    end if
+    chunk = []
+    for each item in order
+        chunk.push(item)
+        if chunk.count() = blockLength
+            runs.push(SchedRun(chunk))
+            chunk = []
+        end if
+    end for
+    if chunk.count() > 0
+        runs.push(SchedRun(chunk))
+    end if
+    return runs
+end function
+
+' The runs of a list of turns, one turn one run (`randomInOrder`, `rotation`).
+function SchedRunsOfTurns(turns as object) as object
+    runs = []
+    for each turn in turns
+        runs.push(SchedRun(turn))
+    end for
+    return runs
+end function
+
+' The slot of a run: its runtime, rounded up to a whole number of grid slots (`gridMs`, a double) when `alignToGrid`, else the
+' runtime itself. Whole numbers: the quotient is corrected so the floor is exact.
+function SchedSlotMs(alignToGrid as boolean, gridMs as double, runtimeMs as double) as double
+    if not alignToGrid
+        return runtimeMs
+    end if
+    x = runtimeMs + gridMs - 1#
+    q = 0# + Int(x / gridMs)
+    while q * gridMs > x
+        q = q - 1#
+    end while
+    while (q + 1#) * gridMs <= x
+        q = q + 1#
+    end while
+    return q * gridMs
+end function

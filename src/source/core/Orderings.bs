@@ -1,0 +1,453 @@
+' The order a channel plays its pool in (docs/rules-format.md, "Ordering"), ported from Orderings.kt (orderings.ts): the
+' `shuffle`, `chronological`, `randomInOrder`, `rotation` and `inOrder` orders of one cycle. (The capped shuffle is in
+' PlayOrders.bs and `curated` in CuratedWalk.bs.)
+'
+' Every order comes from hash keys and a total sort, so no step uses a random-number stream, and the result does not depend
+' on the order the pool is given in. Canonical IDs are 32 lower-case ASCII hex characters, so comparing them as text is
+' comparing their bytes, unsigned. A 64-bit key is compared as its 16 lower-case hex digits (U64ToHex), which for a fixed
+' width is the unsigned numeric order, so a sort does not take a byte-array compare per step. Sorts are the written merge
+' sort below (stable, O(n log n)), with exactly the reference's tie-breaks.
+'
+' A scheduler item is an associative array made by SchedItemOf. A pool is an array of them. Dates are text: dateText is the
+' premiere date (YYYY-MM-DD), else the production year as YYYY-01-01 (year zero-padded to four digits), else invalid. Text
+' dates compare as text, which is date order.
+
+' The scheduler item: id (canonical), isEpisode, seriesId (invalid for none), premiere (YYYY-MM-DD text or invalid), year
+' (integer or invalid), season and episode (integers or invalid) and runtimeMs (a double; 0# when unknown).
+function SchedItemOf(id as string, isEpisode as boolean, seriesId as dynamic, premiere as dynamic, year as dynamic, season as dynamic, episode as dynamic, runtimeMs as double) as object
+    dateText = invalid
+    if type(premiere) <> "Invalid"
+        dateText = premiere
+    else if type(year) <> "Invalid"
+        digits = year.toStr()
+        while len(digits) < 4
+            digits = "0" + digits
+        end while
+        dateText = digits + "-01-01"
+    end if
+    return {
+        id: id,
+        isEpisode: isEpisode,
+        seriesId: seriesId,
+        dateText: dateText,
+        season: season,
+        episode: episode,
+        runtimeMs: runtimeMs
+    }
+end function
+
+' ---- sorting ----
+
+' A copy of `items` sorted by `cmp(a, b)` (negative, zero or positive), stable: elements that compare equal keep their order.
+' A bottom-up merge sort: O(n log n) comparisons, no recursion.
+function SchedSort(items as object, cmp as function) as object
+    count = items.count()
+    source = []
+    for each entry in items
+        source.push(entry)
+    end for
+    if count < 2
+        return source
+    end if
+    width = 1
+    while width < count
+        merged = []
+        lo = 0
+        while lo < count
+            midAt = lo + width
+            if midAt > count
+                midAt = count
+            end if
+            hi = midAt + width
+            if hi > count
+                hi = count
+            end if
+            i = lo
+            j = midAt
+            while i < midAt and j < hi
+                if cmp(source[j], source[i]) < 0
+                    merged.push(source[j])
+                    j = j + 1
+                else
+                    merged.push(source[i])
+                    i = i + 1
+                end if
+            end while
+            while i < midAt
+                merged.push(source[i])
+                i = i + 1
+            end while
+            while j < hi
+                merged.push(source[j])
+                j = j + 1
+            end while
+            lo = hi
+        end while
+        source = merged
+        width = width * 2
+    end while
+    return source
+end function
+
+' ---- comparators ----
+
+' The natural order of two canonical IDs (or any text): code unit by code unit, which is Kotlin's String.compareTo.
+function SchedCompareIds(a as string, b as string) as integer
+    if a < b
+        return -1
+    end if
+    if a > b
+        return 1
+    end if
+    return 0
+end function
+
+' Two dates as text, an undated one (invalid) after every dated one; two undated ones tie.
+function SchedCompareDates(a as dynamic, b as dynamic) as integer
+    aMissing = type(a) = "Invalid"
+    bMissing = type(b) = "Invalid"
+    if aMissing and bMissing
+        return 0
+    end if
+    if aMissing
+        return 1
+    end if
+    if bMissing
+        return -1
+    end if
+    return SchedCompareIds(a, b)
+end function
+
+' A missing number (invalid) sorts after every present one; two missing numbers tie.
+function SchedCompareMissingLast(a as dynamic, b as dynamic) as integer
+    aMissing = type(a) = "Invalid"
+    bMissing = type(b) = "Invalid"
+    if aMissing and bMissing
+        return 0
+    end if
+    if aMissing
+        return 1
+    end if
+    if bMissing
+        return -1
+    end if
+    if a < b
+        return -1
+    end if
+    if a > b
+        return 1
+    end if
+    return 0
+end function
+
+' The group ID of an item with no collection rules: its series, else its own ID (the `chronological` and `inOrder` group).
+function SchedItemGroupOf(item as object) as string
+    if type(item.seriesId) <> "Invalid"
+        return item.seriesId
+    end if
+    return item.id
+end function
+
+' The `chronological` key, compared from left to right: the undated flag, the date as text, the group ID (`seriesId ?: id`),
+' the season, the episode (a missing one after every present one), the canonical ID.
+function SchedChronologicalCompare(a as object, b as object) as integer
+    c = SchedCompareDates(a.dateText, b.dateText)
+    if c <> 0
+        return c
+    end if
+    c = SchedCompareIds(SchedItemGroupOf(a), SchedItemGroupOf(b))
+    if c <> 0
+        return c
+    end if
+    c = SchedCompareMissingLast(a.season, b.season)
+    if c <> 0
+        return c
+    end if
+    c = SchedCompareMissingLast(a.episode, b.episode)
+    if c <> 0
+        return c
+    end if
+    return SchedCompareIds(a.id, b.id)
+end function
+
+' The season class: a regular season (1 or more) 0, specials (season 0) 1, a missing season (or a negative one) 2.
+function SchedSeasonClass(item as object) as integer
+    season = item.season
+    if type(season) = "Invalid"
+        return 2
+    end if
+    if season = 0
+        return 1
+    end if
+    if season >= 1
+        return 0
+    end if
+    return 2
+end function
+
+' The order of the items inside one `randomInOrder` group: the numbering decides, not the air date. Season class, season,
+' episode (missing last), then the undated flag and date, then the canonical ID.
+function SchedInGroupCompare(a as object, b as object) as integer
+    classA = SchedSeasonClass(a)
+    classB = SchedSeasonClass(b)
+    if classA <> classB
+        if classA < classB
+            return -1
+        end if
+        return 1
+    end if
+    c = SchedCompareMissingLast(a.season, b.season)
+    if c <> 0
+        return c
+    end if
+    c = SchedCompareMissingLast(a.episode, b.episode)
+    if c <> 0
+        return c
+    end if
+    c = SchedCompareDates(a.dateText, b.dateText)
+    if c <> 0
+        return c
+    end if
+    return SchedCompareIds(a.id, b.id)
+end function
+
+' The order of the films inside a collection group (rotation): the undated flag, the date as text, the canonical ID.
+function SchedReleaseCompare(a as object, b as object) as integer
+    c = SchedCompareDates(a.dateText, b.dateText)
+    if c <> 0
+        return c
+    end if
+    return SchedCompareIds(a.id, b.id)
+end function
+
+' Entries { keyHex, tieId, ... } by key (16 hex digits: the unsigned order), a tie to the smaller ID bytes.
+function SchedKeyedCompare(a as object, b as object) as integer
+    c = SchedCompareIds(a.keyHex, b.keyHex)
+    if c <> 0
+        return c
+    end if
+    return SchedCompareIds(a.tieId, b.tieId)
+end function
+
+' ---- keys ----
+
+' The ASCII bytes of a canonical ID (its characters are its bytes).
+function SchedIdBytes(id as string) as object
+    bytes = []
+    for i = 1 to len(id)
+        bytes.push(Asc(mid(id, i, 1)))
+    end for
+    return bytes
+end function
+
+' splitmix64(seed + fnv1a64(idBytes)), the key of `id` for the seed (a U64), wrapping modulo 2^64: the `shuffle` key with
+' seed_n, the group key with the channel seed.
+function SchedShuffleKey(seed as object, id as string) as object
+    return Splitmix64(U64Add(seed, Fnv1a64(SchedIdBytes(id))))
+end function
+
+' The unsigned remainder of a U64 by a small whole number (at most 8,388,607, so no step leaves the Integer range).
+function SchedU64Mod(a as object, divisor as integer) as integer
+    r = 0
+    for i = 7 to 0 step -1
+        r = (r * 256 + a[i]) mod divisor
+    end for
+    return r
+end function
+
+' ---- shuffle and chronological ----
+
+' The `shuffle` order of `pool` for the epoch seed `seedN`: ascending by key as unsigned 64-bit numbers, a tie to the smaller
+' canonical ID bytes.
+function SchedShuffle(pool as object, seedN as object) as object
+    keyed = []
+    for each item in pool
+        keyed.push({ keyHex: U64ToHex(SchedShuffleKey(seedN, item.id)), tieId: item.id, item: item })
+    end for
+    ordered = []
+    for each entry in SchedSort(keyed, SchedKeyedCompare)
+        ordered.push(entry.item)
+    end for
+    return ordered
+end function
+
+' The `chronological` order of `pool`.
+function SchedChronological(pool as object) as object
+    return SchedSort(pool, SchedChronologicalCompare)
+end function
+
+' ---- groups ----
+
+' The groups of `pool` as `rules` defines them, in key order: ascending by the group key (the channel `seed`, a U64) as
+' unsigned numbers, a tie to the smaller group ID bytes. Each group is { groupId, key (U64), keyHex, items }: a series' items
+' in in-group order, a collection's films in release order, a single's item. O(n log n).
+function SchedOrderingGroups(pool as object, seed as object, rules as object) as object
+    byGroup = {}
+    ids = []
+    for each item in pool
+        id = SchedGroupId(rules, item)
+        if not byGroup.doesExist(id)
+            byGroup[id] = []
+            ids.push(id)
+        end if
+        byGroup[id].push(item)
+    end for
+    built = []
+    for each id in ids
+        held = byGroup[id]
+        inGroup = SchedInGroupCompare
+        if SchedGroupKind(rules, held[0]) = SchedKindCollection()
+            inGroup = SchedReleaseCompare
+        end if
+        sorted = SchedSort(held, inGroup)
+        key = SchedShuffleKey(seed, id)
+        built.push({ groupId: id, tieId: id, key: key, keyHex: U64ToHex(key), items: sorted })
+    end for
+    return SchedSort(built, SchedKeyedCompare)
+end function
+
+' The rules with no collections and every weight 1: what the two-argument `randomInOrder` walk uses.
+function SchedNoGroupRules() as object
+    return SchedGroupRules({}, {})
+end function
+
+' ---- turns: randomInOrder and rotation ----
+
+' The end (exclusive) of the turn of `group` that starts at index `startAt`, by the turn rules `spec`: { blockLength } for
+' `randomInOrder`, or { caps, rules, epochMs } for `rotation` (up to the group's cap of items that stay within epochMs, at
+' least one).
+function SchedEndOfTurn(group as object, startAt as integer, spec as object) as integer
+    items = group.items
+    if spec.doesExist("blockLength")
+        stopAt = startAt + spec.blockLength
+        if stopAt > items.count()
+            stopAt = items.count()
+        end if
+        return stopAt
+    end if
+    limit = startAt + SchedGroupCap(spec.rules, items[0], spec.caps)
+    if limit > items.count()
+        limit = items.count()
+    end if
+    ' `and` is not relied on to short-circuit: the index is only read once stopAt < limit is known.
+    stopAt = startAt + 1
+    runtimeMs = items[startAt].runtimeMs
+    while stopAt < limit
+        if runtimeMs + items[stopAt].runtimeMs > spec.epochMs
+            exit while
+        end if
+        runtimeMs = runtimeMs + items[stopAt].runtimeMs
+        stopAt = stopAt + 1
+    end while
+    return stopAt
+end function
+
+' The walk: in each round every group with items left takes a turn, which ends at SchedEndOfTurn. The result is the turns,
+' each an array of items, in order. Every turn takes at least one item, so the walk ends.
+function SchedTurns(groups as object, size as integer, spec as object) as object
+    taken = []
+    for each group in groups
+        taken.push(0)
+    end for
+    result = []
+    remaining = size
+    while remaining > 0
+        for index = 0 to groups.count() - 1
+            group = groups[index]
+            startAt = taken[index]
+            if startAt < group.items.count()
+                stopAt = SchedEndOfTurn(group, startAt, spec)
+                turn = []
+                for i = startAt to stopAt - 1
+                    turn.push(group.items[i])
+                end for
+                result.push(turn)
+                taken[index] = stopAt
+                remaining = remaining - (stopAt - startAt)
+            end if
+        end for
+    end while
+    return result
+end function
+
+' The `randomInOrder` walk of one cycle as turns (one turn is one run): every group in key order takes up to `blockLength`
+' of its next items per round. The channel `seed` (a U64) keys the groups. `blockLength` is at least 1 (the rules reader
+' allows 1 to 100); a smaller one gives no turns.
+function SchedRandomInOrderTurns(pool as object, seed as object, blockLength as integer) as object
+    if blockLength < 1
+        return []
+    end if
+    return SchedTurns(SchedOrderingGroups(pool, seed, SchedNoGroupRules()), pool.count(), { blockLength: blockLength })
+end function
+
+' The `rotation` walk of one cycle as turns: the `randomInOrder` walk with each group's own turn length (its cap) and the
+' films of a collection as one group; a turn stops before the item that would make it longer than `epochMs` (a double).
+function SchedRotationTurns(pool as object, seed as object, caps as object, rules as object, epochMs as double) as object
+    return SchedTurns(SchedOrderingGroups(pool, seed, rules), pool.count(), { caps: caps, rules: rules, epochMs: epochMs })
+end function
+
+' The turns flattened into one list of items.
+function SchedFlatten(turns as object) as object
+    flat = []
+    for each turn in turns
+        for each item in turn
+            flat.push(item)
+        end for
+    end for
+    return flat
+end function
+
+' ---- inOrder ----
+
+' The groups of `inOrder`: { groupId, firstDate (the date of the first dated item in the group's own order, or invalid),
+' items }, ordered by the undated flag, firstDate, then the group ID bytes. A series is one group, every other item (a film
+' included, no collections) a group of one.
+function SchedInOrderGroups(pool as object) as object
+    byGroup = {}
+    ids = []
+    for each item in pool
+        id = SchedItemGroupOf(item)
+        if not byGroup.doesExist(id)
+            byGroup[id] = []
+            ids.push(id)
+        end if
+        byGroup[id].push(item)
+    end for
+    built = []
+    for each id in ids
+        sorted = SchedSort(byGroup[id], SchedInGroupCompare)
+        firstDate = invalid
+        for each item in sorted
+            if type(item.dateText) <> "Invalid"
+                firstDate = item.dateText
+                exit for
+            end if
+        end for
+        built.push({ groupId: id, firstDate: firstDate, items: sorted })
+    end for
+    return SchedSort(built, SchedInOrderGroupCompare)
+end function
+
+function SchedInOrderGroupCompare(a as object, b as object) as integer
+    c = SchedCompareDates(a.firstDate, b.firstDate)
+    if c <> 0
+        return c
+    end if
+    return SchedCompareIds(a.groupId, b.groupId)
+end function
+
+' The `inOrder` order of one cycle: the groups of SchedInOrderGroups one after another. No seed, no caps.
+function SchedInOrder(pool as object) as object
+    flat = []
+    for each group in SchedInOrderGroups(pool)
+        for each item in group.items
+            flat.push(item)
+        end for
+    end for
+    return flat
+end function
+
+' The `randomInOrder` order of one cycle: its turns one after the other.
+function SchedRandomInOrder(pool as object, seed as object, blockLength as integer) as object
+    return SchedFlatten(SchedRandomInOrderTurns(pool, seed, blockLength))
+end function
