@@ -1,0 +1,40 @@
+' Name matching for the pool (docs/rules-format.md, "String matching"), ported from NameMatch.kt (NameSet) and nameMatch.ts.
+'
+' A name set is an roArray of ASCII-folded names (NameFoldNames; for studios NameFoldStudioNames, which cleans first). The
+' reference keeps them in a hash map; here they are NEVER keys of an associative array, because a BrightScript key folds
+' case (and the interpreter's folding is Unicode-wide, so it would match "K" with the Kelvin sign), which the spec's fold
+' does not. A lookup is a scan that compares code points (text `=` is case-sensitive, but RulesStrEq settles every equality). The sets are short (a channel's own names), so
+' the scan costs about what a hash would.
+
+' True when two folded names are equal as code points. `<>` on text is one native comparison and rejects the common
+' case, a name that is not in the set, at once. A pair it cannot tell apart is confirmed code point by code point by
+' RulesStrEq, so the answer never rests on how a platform compares text.
+function PoolNameEq(a as string, b as string) as boolean
+    if a <> b
+        return false
+    end if
+    return RulesStrEq(a, b)
+end function
+
+' True when `folded` (already through the fold) is one of `set`.
+function PoolNameSetHas(nameSet as object, folded as string) as boolean
+    for i = 0 to nameSet.count() - 1
+        if PoolNameEq(nameSet[i], folded)
+            return true
+        end if
+    end for
+    return false
+end function
+
+' True when any of `names` (folded) is in `set`.
+function PoolNameSetHasAny(nameSet as object, names as object) as boolean
+    if nameSet.count() = 0
+        return false
+    end if
+    for each folded in names
+        if PoolNameSetHas(nameSet, folded)
+            return true
+        end if
+    end for
+    return false
+end function

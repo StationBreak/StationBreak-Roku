@@ -1,0 +1,71 @@
+' The film-to-collection side input of a day build (docs/rules-format.md, "Groups in version 2", and the franchise map of
+' `curated`), ported from GroupCollections.kt (groupCollections.ts).
+
+' Film ID to collection ID (an associative array keyed by canonical film ID, which is safe: a canonical ID has no capital) for
+' the films of `poolItems` that are member movies of a collection named in `rules.sources`, each under the smallest such
+' collection ID (compared as its 32 ASCII bytes; canonical IDs are lower-case hex, so plain order is byte order). A collection
+' that is only an exclusion, one the channel does not name, and one missing from `snapshot` group nothing; episodes are never
+' in the map. The map is empty unless the mode reads it: `rotation` or a capped `shuffle`.
+'
+' For `curated` it is the franchise map: every film of `poolItems` that is a member movie of any collection of `snapshot` whose
+' name is a box set's (PoolIsBoxSet; a name over 1024 characters fails closed: NameCleanStudio gives "" for it, so it is never a
+' box set, where the reference has no such limit), named by the channel or not, under the smallest such collection ID.
+function PoolFilmCollections(rules as object, snapshot as object, poolItems as object) as object
+    map = {}
+    curated = RulesStrEq(RulesOrderingMode(rules), "curated")
+    if not curated and type(RulesEffectiveCaps(rules)) = "Invalid"
+        return map
+    end if
+    films = {}
+    for each entry in poolItems
+        if not entry.isEpisode
+            films[entry.id] = true
+        end if
+    end for
+    named = []
+    if curated
+        for each key in snapshot.collections
+            collection = snapshot.collections[key]
+            if PoolIsBoxSet(collection.name)
+                named.push(collection.id)
+            end if
+        end for
+    else
+        listed = {}
+        for each source in rules.sources
+            if RulesStrEq(source.kind, "collection")
+                if not listed.doesExist(source.id)
+                    listed[source.id] = true
+                    named.push(source.id)
+                end if
+            end if
+        end for
+    end if
+    ' Smallest ID first, so the first collection to claim a film is the smallest one that has it.
+    named.sort()
+    for each id in named
+        members = snapshot.collections[id]
+        if type(members) <> "Invalid"
+            for each film in members.movies
+                if films.doesExist(film) and not map.doesExist(film)
+                    map[film] = id
+                end if
+            end for
+        end if
+    end for
+    return map
+end function
+
+' Whether a collection name is a box set's for the franchise map (docs/rules-format.md, "curated"): under the studio clean
+' (which trims) and the ASCII fold, it ends with a space and `collection`. No name is not one.
+function PoolIsBoxSet(name as dynamic) as boolean
+    if type(name) <> "roString" and type(name) <> "String"
+        return false
+    end if
+    text = NameFoldAscii(NameCleanStudio(name))
+    suffix = " collection"
+    if len(text) < len(suffix)
+        return false
+    end if
+    return RulesStrEq(right(text, len(suffix)), suffix)
+end function

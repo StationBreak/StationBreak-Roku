@@ -1,0 +1,24 @@
+' Whether an item passes the rating ceiling (docs/rules-format.md, "Items and the pool", rule 4), ported from
+' CeilingCheck.kt (ceilingCheck.ts). A movie passes on its own rating. An episode passes on its effective rating and its
+' series' rating (Rating.bs); an episode with no series ID is checked on its own rating alone, and one whose series ID is set
+' but whose series is not in the snapshot fails closed. A null ceiling (invalid) passes everything.
+
+' `entry` is an item of the snapshot, `series` its series from the snapshot or invalid, `maxRating` the ceiling or invalid.
+function PoolPassesCeiling(entry as object, series as dynamic, maxRating as dynamic) as boolean
+    if type(maxRating) = "Invalid"
+        return true
+    end if
+    if not entry.isEpisode
+        return RatingMovieEligible(entry.officialRating, maxRating)
+    end if
+    seriesRating = invalid
+    if type(entry.seriesId) = "Invalid"
+        state = "none"
+    else if type(series) = "Invalid"
+        state = "unknown"
+    else
+        state = "known"
+        seriesRating = series.officialRating
+    end if
+    return RatingEpisodeEligible(entry.officialRating, state, seriesRating, maxRating)
+end function

@@ -1,0 +1,176 @@
+' Matches items against a list of sources or exclusions (docs/rules-format.md, "Items and the pool", rule 2), ported from
+' SourceMatcher.kt (sourceMatcher.ts). Built once from the list and the snapshot, so a lookup per item costs the item's own
+' names and no loop over the rules, except the year ranges.
+'
+' IDs (canonical, lower-case hex) are looked up in associative arrays used as sets. Names (genre, tag, studio) never are:
+' they go through the folded name sets of NameMatch.bs.
+'
+' With `missingSeriesMatchesNames` (used for exclusions, which fail closed: rule 3) a `genre` or `tag` entry also matches an
+' episode whose series ID is set but whose series is not in the snapshot, whatever its own names are. Sources leave it off.
+'
+' The reference's matcher also counts, per source, the items that matched it (matchedBySource); no pool vector reads those
+' counts, so only the yes/no answer is ported.
+'
+' A source is an associative array as RulesSources.bs decodes it: kind, and id (library, collection, series, item), name
+' (genre, tag, studio) or from and to (yearRange).
+
+' The matcher of `sources` over `snapshot`.
+function PoolSourceMatcherOf(sources as object, snapshot as object, missingSeriesMatchesNames as boolean) as object
+    matcher = {
+        byLibrary: {},
+        byItem: {},
+        bySeries: {},
+        movieMembers: {},
+        episodeMembers: {},
+        seriesMembers: {},
+        seasonMembers: {},
+        genres: [],
+        tags: [],
+        studios: [],
+        yearFrom: [],
+        yearTo: [],
+        seriesHits: { foldedGenres: {}, foldedTags: {}, foldedStudios: {} },
+        missingSeriesMatchesNames: missingSeriesMatchesNames
+    }
+    for each source in sources
+        kindName = source.kind
+        if RulesStrEq(kindName, "library")
+            matcher.byLibrary[source.id] = true
+        else if RulesStrEq(kindName, "series")
+            matcher.bySeries[source.id] = true
+        else if RulesStrEq(kindName, "item")
+            matcher.byItem[source.id] = true
+        else if RulesStrEq(kindName, "studio")
+            ' The studio fold cleans, then folds; a name that cleans to nothing matches nothing.
+            cleaned = NameCleanStudio(source.name)
+            if len(cleaned) > 0
+                matcher.studios.push(NameFoldAscii(cleaned))
+            end if
+        else if RulesStrEq(kindName, "genre")
+            matcher.genres.push(NameFoldAscii(source.name))
+        else if RulesStrEq(kindName, "tag")
+            matcher.tags.push(NameFoldAscii(source.name))
+        else if RulesStrEq(kindName, "yearRange")
+            matcher.yearFrom.push(source.from)
+            matcher.yearTo.push(source.to)
+        else if RulesStrEq(kindName, "collection")
+            ' A collection that is not in the snapshot selects nothing.
+            members = snapshot.collections[source.id]
+            if type(members) <> "Invalid"
+                PoolAddIds(matcher.movieMembers, members.movies)
+                PoolAddIds(matcher.episodeMembers, members.episodes)
+                PoolAddIds(matcher.seriesMembers, members.series)
+                PoolAddIds(matcher.seasonMembers, members.seasons)
+            end if
+        end if
+    end for
+    return matcher
+end function
+
+sub PoolAddIds(idSet as object, ids as object)
+    for each id in ids
+        idSet[id] = true
+    end for
+end sub
+
+' True when the ID `id` (text or invalid) is in the ID set.
+function PoolIdIn(idSet as object, id as dynamic) as boolean
+    if type(id) = "Invalid"
+        return false
+    end if
+    return idSet.doesExist(id)
+end function
+
+' True when `entry` (an item of the snapshot) matches any source. `series` is the item's series when it has one in the
+' snapshot, else invalid.
+function PoolMatches(matcher as object, entry as object, series as dynamic) as boolean
+    isEpisode = entry.isEpisode
+    if PoolIdIn(matcher.byLibrary, entry.libraryId)
+        return true
+    end if
+    ' An item source names a movie or an episode; the snapshot's items are only those, so an ID of anything else matches
+    ' nothing.
+    if PoolIdIn(matcher.byItem, entry.id)
+        return true
+    end if
+    seriesId = entry.seriesId
+    if isEpisode
+        if PoolIdIn(matcher.bySeries, seriesId)
+            return true
+        end if
+        if PoolIdIn(matcher.seriesMembers, seriesId)
+            return true
+        end if
+        if PoolIdIn(matcher.seasonMembers, entry.seasonId)
+            return true
+        end if
+        if PoolIdIn(matcher.episodeMembers, entry.id)
+            return true
+        end if
+    else
+        if PoolIdIn(matcher.movieMembers, entry.id)
+            return true
+        end if
+    end if
+    ' An episode takes its series' names as well, and only an episode.
+    inherited = invalid
+    if isEpisode
+        inherited = series
+    end if
+    if PoolNamesMatch(matcher, matcher.genres, entry.foldedGenres, inherited, "foldedGenres")
+        return true
+    end if
+    if PoolNamesMatch(matcher, matcher.tags, entry.foldedTags, inherited, "foldedTags")
+        return true
+    end if
+    if PoolNamesMatch(matcher, matcher.studios, entry.foldedStudios, inherited, "foldedStudios")
+        return true
+    end if
+    seriesIsMissing = isEpisode and type(seriesId) <> "Invalid" and type(series) = "Invalid"
+    if matcher.missingSeriesMatchesNames and seriesIsMissing
+        if matcher.genres.count() > 0 or matcher.tags.count() > 0
+            return true
+        end if
+    end if
+    return PoolYearMatches(matcher, entry.productionYear)
+end function
+
+' True when the item's own folded names, or its series' (`inherited`, an associative array or invalid), are in `nameSet`.
+' `field` names the folded list of the item and of the series to read.
+'
+' The series' side is answered once per (matcher, series, field) and kept in matcher.seriesHits, keyed by the canonical series ID
+' (safe as a key: it has no capital). Every episode of a series asks the same question of the same list, so without the cache each
+' episode would rescan the series' names against every rule name: episodes x names x rules. With it the series side costs one scan
+' per series, O(S + E) overall. The matcher is built per evaluation, so the cache never outlives one snapshot.
+function PoolNamesMatch(matcher as object, nameSet as object, own as object, inherited as dynamic, field as string) as boolean
+    if nameSet.count() = 0
+        return false
+    end if
+    if PoolNameSetHasAny(nameSet, own)
+        return true
+    end if
+    if type(inherited) = "Invalid"
+        return false
+    end if
+    hits = matcher.seriesHits[field]
+    seriesId = inherited.id
+    if hits.doesExist(seriesId)
+        return hits[seriesId]
+    end if
+    answer = PoolNameSetHasAny(nameSet, inherited[field])
+    hits[seriesId] = answer
+    return answer
+end function
+
+' An item with no production year matches no year range.
+function PoolYearMatches(matcher as object, year as dynamic) as boolean
+    if type(year) = "Invalid"
+        return false
+    end if
+    for i = 0 to matcher.yearFrom.count() - 1
+        if year >= matcher.yearFrom[i] and year <= matcher.yearTo[i]
+            return true
+        end if
+    end for
+    return false
+end function
