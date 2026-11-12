@@ -14,25 +14,18 @@
 ' THE ONE ENTRY POINT: JfPrepareCall is the only thing the transport calls to get a URL, headers and a body. Nothing in JellyfinTask calls
 ' JfRequestUrl or JfRequestHeaders itself, so no path exists that builds a call without the checks below.
 '
-' A TRANSPORT PROFILE, { refusesRedirects, allowsBodySecretUnverified }: whether this transport is SHOWN to refuse a redirect. JfRequests.bs holds a password or
+' A TRANSPORT PROFILE, { refusesRedirects, debugPasswordToPrivateIp }: whether this transport is SHOWN to refuse a redirect. JfRequests.bs holds a password or
 ' Quick Connect sign-in (a secret in the body) "to the strictest rule: only a transport shown to refuse redirects", as the reference does
 ' (its client never follows one). roUrlTransfer follows redirects and nothing found so far lets BrightScript refuse one or see the final
 ' URL, so JfTransportProfile() says false and a body-secret request is refused with TransportUnsafe until a device measurement
 ' (docs/spikes/device-checklist.md, "Jellyfin transport") shows otherwise. The flags are a Boolean true or they are not trusted.
-' allowsBodySecretUnverified is the DEBUG-ONLY allowance: a side-loaded (development) build may send a password although redirects are not
-' shown to be refused, so the owner can sign in during development. A store build has it false. It is NOT a finding that the transport is safe.
+' debugPasswordToPrivateIp is the DEBUG-ONLY allowance (docs/debug-signin.md, JfDebugSignIn.bs): a password sign-in, and nothing else with a
+' body secret, may go to a private IP-literal host. The profile that carries it exists only in a build made with bs_const SB_DEBUG_SIGNIN
+' (JellyfinTask.bs); a default build never asks for it. It is NOT a finding that the transport is safe.
 
 ' What the Roku transport has been shown to do. ONE place to change, and only after the device measurement: see the file header.
 function JfTransportProfile() as object
-    return { refusesRedirects: false, allowsBodySecretUnverified: false }
-end function
-
-' The profile for this run: as JfTransportProfile, plus the debug-only allowance when `isDev` is a Boolean true (roAppInfo.IsDev(): a
-' side-loaded build). Anything else, including a missing value, is a release build.
-function JfTransportProfileFor(isDev as dynamic) as object
-    profile = JfTransportProfile()
-    profile.allowsBodySecretUnverified = type(isDev) = "Boolean" and isDev
-    return profile
+    return { refusesRedirects: false, debugPasswordToPrivateIp: false }
 end function
 
 ' How long the Task waits for the whole answer (roUrlTransfer has no timeout of its own; the Task cancels at this). The probe is the
@@ -94,7 +87,7 @@ function JfPrepareCall(request as dynamic, session as dynamic, profile as dynami
             if type(profile) = "roAssociativeArray"
                 trusted = type(profile.refusesRedirects) = "Boolean" and profile.refusesRedirects
                 if not trusted
-                    trusted = type(profile.allowsBodySecretUnverified) = "Boolean" and profile.allowsBodySecretUnverified
+                    trusted = JfDebugPasswordAllowed(profile, request, address)
                 end if
             end if
             if not trusted

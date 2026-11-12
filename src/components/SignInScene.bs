@@ -223,10 +223,19 @@ sub openDialog(dialog as object)
     m.top.getScene().dialog = dialog
 end sub
 
+' The lines of a dialog: `message`, plus the fixed debug notice in a build made with bs_const SB_DEBUG_SIGNIN (docs/debug-signin.md).
+function withNotice(message as string) as object
+    lines = [message]
+    #if SB_DEBUG_SIGNIN
+        lines.push(JfDebugSignInNotice())
+    #end if
+    return lines
+end function
+
 sub askText(title as string, message as string, secure as boolean, initial as string)
     dialog = CreateObject("roSGNode", "StandardKeyboardDialog")
     dialog.title = title
-    dialog.message = [message]
+    dialog.message = withNotice(message)
     dialog.text = initial
     dialog.buttons = ["OK", "Cancel"]
     editBox = dialog.textEditBox
@@ -237,7 +246,7 @@ end sub
 sub choose(title as string, message as string, buttons as object)
     dialog = CreateObject("roSGNode", "StandardMessageDialog")
     dialog.title = title
-    dialog.message = [message]
+    dialog.message = withNotice(message)
     dialog.buttons = buttons
     openDialog(dialog)
 end sub

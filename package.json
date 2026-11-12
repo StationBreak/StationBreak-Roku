@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "build": "bsc",
+    "build:debug": "SB_DEBUG_SIGNIN=1 node scripts/build.js",
     "lint": "bsc --copy-to-staging false --create-package false",
     "test": "node scripts/test-runner.js",
     "package": "bsc --createPackage",

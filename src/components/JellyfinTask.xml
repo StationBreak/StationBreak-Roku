@@ -32,5 +32,6 @@
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfWire.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfItemsWire.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfTransportPlan.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfDebugSignIn.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfTransportParse.bs" />
 </component>

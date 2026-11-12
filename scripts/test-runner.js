@@ -1542,6 +1542,7 @@ jellyfinSection(
     "jellyfin/JfItemsWire",
     "jellyfin/JfTransportPlan",
     "jellyfin/JfTransportParse",
+    "jellyfin/JfDebugSignIn",
   ],
   "jftransport.test.brs",
   100,
@@ -1568,6 +1569,64 @@ jellyfinSection(
   "jfsession.test.brs",
   95,
 );
+
+jellyfinSection(
+  "7j jellyfin debug sign-in",
+  "jellyfin debug sign-in",
+  [
+    "core/StrictJson",
+    "core/CanonicalId",
+    "core/NameFold",
+    "jellyfin/JfAddress",
+    "jellyfin/JfAuth",
+    "jellyfin/JfErrors",
+    "jellyfin/JfDevice",
+    "jellyfin/JfRequests",
+    "jellyfin/JfWire",
+    "jellyfin/JfItemsWire",
+    "jellyfin/JfTransportPlan",
+    "jellyfin/JfDebugSignIn",
+  ],
+  "jfdebugsignin.test.brs",
+  40,
+);
+
+// The debug-only sign-in allowance (docs/debug-signin.md) is one compile-time switch, off in the committed manifest, and named by
+// `#if` in the two components that use it and nowhere else.
+section("7k debug sign-in is off by default", () => {
+  const manifest = fs.readFileSync(path.join(root, "src", "manifest"), "utf-8");
+  const lines = manifest
+    .split(/\r?\n/)
+    .filter((l) => l.startsWith("bs_const="));
+  record(
+    "the committed manifest sets SB_DEBUG_SIGNIN false",
+    lines.length === 1 && lines[0].trim() === "bs_const=SB_DEBUG_SIGNIN=false",
+    lines.join(" | "),
+  );
+  const users = [];
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (/\.(bs|brs|xml)$/.test(entry.name))
+        if (/^\s*#if\s+SB_DEBUG_SIGNIN/m.test(fs.readFileSync(full, "utf-8")))
+          users.push(path.relative(path.join(root, "src"), full));
+    }
+  };
+  walk(path.join(root, "src"));
+  const allowed = [
+    "components/JellyfinTask.bs",
+    "components/SignInScene.bs",
+  ].sort();
+  const found = users
+    .filter((f) => f.endsWith(".bs") || f.endsWith(".brs"))
+    .sort();
+  record(
+    "only JellyfinTask.bs and SignInScene.bs use #if SB_DEBUG_SIGNIN",
+    JSON.stringify(found) === JSON.stringify(allowed),
+    found.join(", "),
+  );
+});
 // 6. The UI's pure logic (src/source/ui), run headlessly: the stand-in lineup, then the guide model. SceneGraph components cannot run
 // under brs, so only these pure files are tested here; the screens are checked on a device (docs/spikes/device-checklist.md).
 // Each test file prints one FAIL line per failed check and a DONE line; a minimum count guards against a test that stops early.
@@ -1651,6 +1710,8 @@ const sectionWeights = {
   "7g jellyfin answers into the pool": 5,
   "7h jellyfin transport plan": 3,
   "7i jellyfin session and sign-in": 3,
+  "7j jellyfin debug sign-in": 2,
+  "7k debug sign-in is off by default": 1,
   "6 demo lineup": 1,
   "6b guide model": 1,
 };

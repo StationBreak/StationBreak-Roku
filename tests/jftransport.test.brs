@@ -119,13 +119,13 @@ sub main()
     check("and goes once acknowledged", JfPrepareCall(pw, pwAcked, strict()).ok)
     check("a secret in a query is not a body secret: the poll goes on the default profile", JfPrepareCall(JfReqQuickConnectPoll("abcdef0123").value, session(sec()), JfTransportProfile()).ok)
 
-    ' ---- The debug-only allowance ----
-    check("a release profile has no allowance", JfTransportProfileFor(false).allowsBodySecretUnverified = false and JfTransportProfileFor(invalid).allowsBodySecretUnverified = false and JfTransportProfileFor("true").allowsBodySecretUnverified = false)
-    reason("a release build still refuses a password", JfPrepareCall(pw, session(sec()), JfTransportProfileFor(false)), "TransportUnsafe")
-    check("a development build may send a password", JfPrepareCall(pw, session(sec()), JfTransportProfileFor(true)).ok)
-    reason("a development build still honours the cleartext gate", JfPrepareCall(pw, session(wan()), JfTransportProfileFor(true)), "CleartextNotConfirmed")
-    check("the allowance does not change the refusal of the default profile", JfTransportProfileFor(true).refusesRedirects = false)
-    reason("an allowance that is not a Boolean true is not trusted", JfPrepareCall(pw, session(sec()), { refusesRedirects: false, allowsBodySecretUnverified: 1 }), "TransportUnsafe")
+    ' ---- The debug-only allowance (decisions in tests/jfdebugsignin.test.brs; here only how the plan applies it) ----
+    check("the default profile has no allowance", JfTransportProfile().debugPasswordToPrivateIp = false)
+    check("a debug build refuses nothing it should allow: private IP, password", JfPrepareCall(pw, session(lan()), JfDebugSignInProfile()).ok)
+    reason("a debug build still refuses a password to a public host", JfPrepareCall(pw, session(sec()), JfDebugSignInProfile()), "TransportUnsafe")
+    reason("an allowance that is not a Boolean true is not trusted", JfPrepareCall(pw, session(lan()), { refusesRedirects: false, debugPasswordToPrivateIp: 1 }), "TransportUnsafe")
+    reason("the default profile still refuses a password to a private IP", JfPrepareCall(pw, session(lan()), JfTransportProfile()), "TransportUnsafe")
+    reason("a debug build still refuses a Quick Connect secret in a body", JfPrepareCall(qc, session(lan()), JfDebugSignInProfile()), "TransportUnsafe")
 
     ' ---- A token goes only to a bound session ----
     unbound = session(sec())

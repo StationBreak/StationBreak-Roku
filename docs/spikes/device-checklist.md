@@ -149,9 +149,10 @@ library, and put no address, key or title into a commit, an issue or a log.
       URL (the response headers, `GetResponseCode()` of the last hop, `GetTargetIpAddress()`, `GetFailureReason()`; say plainly if it is
       nothing). `JfCheckFinalUrl` (`JfTransportPlan.bs`) compares a final URL with the session's origin and maps anything else to `Redirected`,
       but the Task passes none today, so **no redirect is detected**. The pure client's comments that a 3xx "is never followed" describe the
-      reference's OkHttp client, not this transport. **Until this is measured, a password or Quick Connect sign-in is a DEBUG-ONLY
-      allowance:** a side-loaded build (`roAppInfo.IsDev()`) may send one (`JfTransportProfileFor`), a release build refuses it with
-      `TransportUnsafe`. The allowance is not a finding that the transport is safe; the PR must say so.
+      reference's OkHttp client, not this transport. **Until this is measured, password sign-in is a DEBUG-ONLY
+      allowance** (`docs/debug-signin.md`): a build made with `bs_const` `SB_DEBUG_SIGNIN` may send a password, only to a private IP-literal host;
+      a default build, and so a release build, refuses every body-secret call with `TransportUnsafe`. When this is measured the allowance is
+      removed or re-justified. A 3xx status or a `Location` header on an answer is failed as `Redirected` in every build. The allowance is not a finding that the transport is safe; the PR must say so.
 - [ ] **Token-bearing calls on redirect.** The pure client holds only body-secret calls to the strict rule; a token-bearing call (`Users/Me`,
       items, PlaybackInfo) is sent. If (a) above shows the header is re-sent cross-origin, that call is also exposed to a hostile or
       hijacked server's redirect; decide whether to hold those too.

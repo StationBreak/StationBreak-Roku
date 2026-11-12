@@ -19,7 +19,7 @@ sub execute()
 end sub
 
 function runCall(request as dynamic, session as dynamic, kind as string, args as dynamic) as object
-    planned = JfPrepareCall(request, session, JfTransportProfileFor(CreateObject("roAppInfo").isDev()))
+    planned = JfPrepareCall(request, session, transportProfile())
     if not planned.ok
         return planned
     end if
@@ -28,13 +28,28 @@ function runCall(request as dynamic, session as dynamic, kind as string, args as
     if not sent.ok
         return sent
     end if
-    ' roUrlTransfer exposes no final URL that is known of, so none is passed (JfCheckFinalUrl: an open device measurement).
+    ' roUrlTransfer exposes no final URL that is known of, so none is passed (JfCheckFinalUrl: an open device measurement). What it does
+    ' expose (a 3xx status, a Location header) is checked: a redirect seen means Redirected, and nothing is parsed or stored.
+    if JfRedirectSeen(sent.code, sent.headers)
+        return JfFail("Redirected")
+    end if
     where = JfCheckFinalUrl(plan.address, invalid)
     if not where.ok
         return where
     end if
     response = JfAnswerOf(sent.code, sent.body, sent.contentLength, plan.maxBodyBytes)
     return JfParseAnswer(kind, response, args)
+end function
+
+' The transport profile of this build. A default build has no allowance: JfTransportProfile() refuses a body secret. A build made with
+' bs_const SB_DEBUG_SIGNIN (docs/debug-signin.md) asks for the debug-only profile, which the pure plan limits to a password sign-in to a
+' private IP-literal host. Compiled out of a default build, so no path in it reaches the allowance.
+function transportProfile() as object
+    profile = JfTransportProfile()
+    #if SB_DEBUG_SIGNIN
+        profile = JfDebugSignInProfile()
+    #end if
+    return profile
 end function
 
 ' One transfer: { ok: true, code, body, contentLength } when an HTTP answer came, else a failure by the name of the transport's failure.
@@ -84,5 +99,6 @@ function transfer(plan as object) as object
             length = headers["content-length"]
         end if
     end if
-    return { ok: true, code: code, body: event.getString(), contentLength: length }
+    ' The headers are kept only to look for a redirect (JfRedirectSeen); none is printed or passed on.
+    return { ok: true, code: code, body: event.getString(), contentLength: length, headers: headers }
 end function

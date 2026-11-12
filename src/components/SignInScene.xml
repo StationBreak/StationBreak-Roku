@@ -33,6 +33,7 @@
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfItemsWire.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfSession.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfSignIn.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfDebugSignIn.bs" />
     <script type="text/brightscript" uri="pkg:/source/platform/SessionStore.bs" />
     <children>
         <Rectangle id="background" translation="[0, 0]" width="1920" height="1080" color="0x101018FF" />
