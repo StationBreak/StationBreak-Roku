@@ -134,3 +134,34 @@ lineup (no server needed; add `streamUrl=...` to the launch arguments to put a r
 - [ ] **Rebuild each minute.** The `LineupTask` re-runs every minute: the now line and the banner's slot move on, the guide's focus stays on
       its cell (or returns to the playing cell if that cell has left the window), and the picture does not hiccup when the task finishes.
       Time the task with a real engine before keeping the one-minute period.
+
+## Playing the schedule from a Jellyfin 12 server (#9, playback slice)
+
+Headless tests cover the URL and header text and the "what to play now" decisions (`tests/playback.test.brs`). Everything below needs a
+Roku and a Jellyfin 12 test server, with `m.global.session` set by the sign-in slice (or a temporary local edit that is never
+committed). Do not paste a URL, a token or a server address into the notes: write only what the screen and the player did.
+
+- [ ] **Header behaviour on the Video node.** `PlaybackContent` returns the token only as an `Authorization` header, and
+      `LiveScene.bs` sets it with `content.update({ HttpHeaders: [...] }, true)`. Confirm on the firmware floor and a current model that
+      the server sees the header on the master playlist AND on every variant playlist and segment request (the server's log or a
+      reverse proxy in front of it shows an authenticated request, not a 401), and that playback starts. If `HttpHeaders` is not a
+      ContentNode field on a model, or is not sent on segments, switch to an `roHttpAgent` with `AddHeader` and `m.video.setHttpAgent`.
+      Also check the header is not sent to another host if the playlist or a segment redirects (a leaked token otherwise).
+- [ ] **No playlist carries a key.** Jellyfin's own playlists can carry `api_key=` in the variant and segment URLs (the reference strips
+      it in its media client). Check whether the server's playlists for this request do on Jellyfin 12; if so, those URLs expose the
+      token in the server's access log and the Roku's own network traffic, and the next step is a decision, not a fix in this slice.
+- [ ] **Start offset accuracy.** Tune a channel 10, 40 and 90 minutes into an item (a long film and a short episode): the picture
+      lands within 2 s of the clock offset (the reference's seek tolerance). `playStart` is whole seconds, rounded down. Check that
+      `playStart` is honoured for a transcoded HLS VOD playlist from the server, that the first frame is not from time 0, and the time
+      to first picture. If `playStart` is ignored or lands on a segment boundary far from the offset, add a `seek` after `playing`.
+- [ ] **End-of-stream event.** Let an item play to its end: `state` becomes `finished` once, the scene asks the clock what is on, and
+      the next block starts at its own offset (0 when on time). For an item that ends before its block ends (a file shorter than the
+      scheduled run) the card reads "Next programme soon" until the block's end and the item is not replayed. For one that runs past
+      its block, the next block starts at the boundary (the block timer) with no wait for the player.
+- [ ] **Stop on channel change.** Flip while an item plays: the old picture continues until the settle delay, then stops and the new
+      channel starts. Check on the server's dashboard that the old stream's transcode ends (no stream left running after a few
+      flips), and that audio from the old stream never overlaps the new one. Flip onto a slate: the card reads "Off air" and no
+      stream is left playing.
+- [ ] **Errors show a fixed line.** Make an item fail (an item ID the server does not have): the card reads "Playback problem /
+      This programme can't be played right now", the debug console prints no URL, token or server text, and the next block still starts
+      at its boundary.

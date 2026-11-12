@@ -9,6 +9,13 @@
 '   guide:    arrows move, OK tunes the programme on air now and closes the guide, Back walks the ladder (to what is playing, to the
 '             Exit entry, only then Exit), * hides the guide. See GuideStateKey.
 ' Home always leaves the channel; that is Roku's.
+'
+' Playing the schedule (spec 9): with a session in m.global.session ({ baseUrl, token, deviceId }, all non-empty text; empty until the
+' sign-in sets it) the scene plays what is on air on the tuned channel itself: on tune (after the settle delay), at the end of the
+' item and at the block's boundary it asks PlaybackWhatNow (source/playback/PlaybackOnAir.bs) what is on and starts it at the offset the
+' clock gives, with the URL and headers of PlaybackContent (PlaybackUrl.bs). It never trusts the player for what is next. With no
+' session none of this runs: the demo lineup and the streamUrl argument behave as before. The URL, the token and the player's own
+' error text are never printed or shown; a failure shows a fixed line.
 
 sub init()
     m.card = m.top.findNode("card")
@@ -20,6 +27,8 @@ sub init()
     m.task = m.top.findNode("lineupTask")
     m.settleTimer = m.top.findNode("settleTimer")
     m.tickTimer = m.top.findNode("tickTimer")
+    m.blockTimer = m.top.findNode("blockTimer")
+    m.air = invalid
     m.lineup = invalid
     m.model = invalid
     m.order = []
@@ -31,6 +40,7 @@ sub init()
     m.guide.observeField("action", "onGuideAction")
     m.settleTimer.observeField("fire", "onSettled")
     m.tickTimer.observeField("fire", "onTick")
+    m.blockTimer.observeField("fire", "onBlockTimer")
     m.video.observeField("state", "onVideoState")
     m.guide.utcOffsetMinutes = m.offsetMinutes
     showCard("StationBreak", "Loading the lineup")
@@ -122,6 +132,7 @@ sub emitTuned()
         end if
     end if
     m.top.tuned = tuned
+    airNow(invalid)
 end sub
 
 sub showBanner()
@@ -194,6 +205,9 @@ sub showChannelCard()
         return
     end if
     line = "No stream set"
+    if activeSession() <> invalid
+        line = "One moment"
+    end if
     if m.channel <> invalid
         showCard(m.channel.number.toStr() + "  " + m.channel.name, line)
     end if
@@ -235,10 +249,115 @@ sub onVideoState()
     state = m.video.state
     if state = "error"
         m.hasStream = false
-        showCard("Playback problem", "Error " + m.video.errorCode.toStr())
+        if activeSession() <> invalid and m.air <> invalid
+            ' A fixed line: nothing the player or the server said. The block timer is still armed and moves on at the boundary.
+            showProblemCard()
+        else
+            showCard("Playback problem", "Error " + m.video.errorCode.toStr())
+        end if
     else if state = "playing"
         showVideo()
+    else if state = "finished"
+        if activeSession() <> invalid and m.air <> invalid
+            airNow(m.air)
+        end if
     end if
+end sub
+
+' ---------------------------------------------------------------------------------------------------------------- the schedule
+
+' The session when there is one to play with: baseUrl, token and deviceId, all non-empty text. Otherwise invalid.
+function activeSession() as dynamic
+    session = m.global.session
+    if type(session) <> "roAssociativeArray"
+        return invalid
+    end if
+    for each key in ["baseUrl", "token", "deviceId"]
+        value = session[key]
+        if type(value) <> "roString" and type(value) <> "String"
+            return invalid
+        end if
+        if value = ""
+            return invalid
+        end if
+    end for
+    return session
+end function
+
+sub stopStream()
+    m.video.control = "stop"
+    m.hasStream = false
+end sub
+
+' Asks what is on the tuned channel now and shows it. `playing` is what was last started ({ blockStartMs, itemId }), or invalid when
+' tuning: the same block asked about again means its item ended early, and the card holds until the block's end.
+sub airNow(playing as dynamic)
+    session = activeSession()
+    if session = invalid or m.channel = invalid
+        return
+    end if
+    nowMs = clockNowMs()
+    what = PlaybackWhatNow(m.channel, nowMs, playing)
+    m.blockTimer.control = "stop"
+    armBlockTimer(nowMs, what.nextChangeMs)
+    if what.action = "play"
+        playItem(session, what)
+        return
+    end if
+    stopStream()
+    if what.action = "hold"
+        m.air = playing
+        showChannelLine("Next programme soon")
+    else
+        m.air = invalid
+        showChannelLine("Off air")
+    end if
+end sub
+
+sub playItem(session as object, what as object)
+    input = { baseUrl: session.baseUrl, itemId: what.itemId, deviceId: session.deviceId, token: session.token }
+    result = PlaybackContent(input, what.offsetMs)
+    stopStream()
+    m.air = { blockStartMs: what.blockStartMs, itemId: what.itemId }
+    if not result.ok
+        showProblemCard()
+        return
+    end if
+    content = CreateObject("roSGNode", "ContentNode")
+    ' update() with create-fields: HttpHeaders is set where the firmware has it (unverified, see the device checklist).
+    content.update({
+        url: result.value.url,
+        streamFormat: result.value.streamFormat,
+        playStart: result.value.playStart,
+        HttpHeaders: result.value.httpHeaders
+    }, true)
+    m.video.content = content
+    m.video.control = "play"
+    m.hasStream = true
+    showVideo()
+end sub
+
+sub armBlockTimer(nowMs as double, changeMs as dynamic)
+    seconds = PlaybackWaitSeconds(nowMs, changeMs)
+    if seconds > 0
+        m.blockTimer.duration = seconds
+        m.blockTimer.control = "start"
+    end if
+end sub
+
+' The boundary of the block, or a retry of an early finish: ask the clock again whatever the player is doing.
+sub onBlockTimer()
+    airNow(m.air)
+end sub
+
+sub showChannelLine(line as string)
+    if m.channel <> invalid
+        showCard(m.channel.number.toStr() + "  " + m.channel.name, line)
+    end if
+end sub
+
+sub showProblemCard()
+    showCard("Playback problem", "This programme can't be played right now")
 end sub
 
 ' ---------------------------------------------------------------------------------------------------------------- guide

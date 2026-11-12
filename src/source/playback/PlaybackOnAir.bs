@@ -1,0 +1,62 @@
+' What the live scene should be playing, decided from the schedule and the clock, never from the player. Pure: `nowMs` is passed in.
+' Built on GuideWhatsOn (source/ui/GuideModel.bs), which finds the block holding the time.
+'
+' The schedule wins (reference ADR-0017, 1): an item that ends before its block ends is followed by the card until the block's end (the
+' item is not replayed), and one that runs past its block is cut at the boundary. So the end of the item is only a prompt to ask again.
+' `playing` is { blockStartMs, itemId } of what the scene last started, or invalid when it has just tuned.
+'
+' Returns { action, itemId, offsetMs, blockStartMs, blockEndMs, nextChangeMs }:
+'   "play"   itemId at offsetMs (mediaStartOffsetMs + now - block start, so a late join or a late end lands where the clock says)
+'   "slate"  the block is a slate: no video, the card
+'   "hold"   the block on air is the one that was already playing (its item ended early, or a timer fired a moment early): no video,
+'            the card, and ask again at nextChangeMs
+'   "none"   no built block holds the time (before the first day, in a gap, after the last): no video, the card
+' nextChangeMs is when to ask again (the block's end; for "none" the start of the next built day), invalid when there is none.
+' blockStartMs, blockEndMs are invalid for "none".
+
+function PlaybackWhat(action as string, itemId as dynamic, offsetMs as dynamic, blockStartMs as dynamic, blockEndMs as dynamic, nextChangeMs as dynamic) as object
+    return { action: action, itemId: itemId, offsetMs: offsetMs, blockStartMs: blockStartMs, blockEndMs: blockEndMs, nextChangeMs: nextChangeMs }
+end function
+
+function PlaybackWhatNow(channel as dynamic, nowMs as double, playing as dynamic) as object
+    if type(channel) <> "roAssociativeArray"
+        return PlaybackWhat("none", invalid, invalid, invalid, invalid, invalid)
+    end if
+    onAir = GuideWhatsOn(channel, nowMs)
+    if onAir = invalid
+        nextDay = invalid
+        for each day in channel.days
+            if day.startMs > nowMs
+                if nextDay = invalid or day.startMs < nextDay
+                    nextDay = day.startMs
+                end if
+            end if
+        end for
+        return PlaybackWhat("none", invalid, invalid, invalid, invalid, nextDay)
+    end if
+    if onAir.item = invalid
+        return PlaybackWhat("slate", invalid, invalid, onAir.blockStartMs, onAir.blockEndMs, onAir.blockEndMs)
+    end if
+    if type(playing) = "roAssociativeArray"
+        if playing.blockStartMs = onAir.blockStartMs and playing.itemId = onAir.item.itemId
+            return PlaybackWhat("hold", invalid, invalid, onAir.blockStartMs, onAir.blockEndMs, onAir.blockEndMs)
+        end if
+    end if
+    return PlaybackWhat("play", onAir.item.itemId, onAir.offsetMs, onAir.blockStartMs, onAir.blockEndMs, onAir.blockEndMs)
+end function
+
+' Whole seconds to wait from nowMs until `changeMs` (rounded up, at least 1, at most a day, so a timer is never zero or huge); 0 when
+' there is no change to wait for.
+function PlaybackWaitSeconds(nowMs as double, changeMs as dynamic) as integer
+    if type(changeMs) = "Invalid"
+        return 0
+    end if
+    seconds = int((changeMs - nowMs + 999#) / 1000#)
+    if seconds < 1
+        return 1
+    end if
+    if seconds > 86400
+        return 86400
+    end if
+    return seconds
+end function
