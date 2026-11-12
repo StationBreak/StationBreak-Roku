@@ -7,8 +7,7 @@ sub Main(args as dynamic)
     screen = CreateObject("roSGScreen")
     port = CreateObject("roMessagePort")
     screen.setMessagePort(port)
-    ' The session the live scene plays with: { baseUrl, token, deviceId }. Empty until the sign-in sets it (then the scene shows the
-    ' demo lineup and the launch arguments below, as before). Never logged.
+    ' The signed-in session for the screens that play: { baseUrl, token, deviceId }, or {} when signed out (set by MainScene on sign-in). A SECRET: never printed.
     screen.getGlobalNode().addFields({ session: {} })
     scene = screen.CreateScene("MainScene")
     scene.observeField("exitRequested", port)

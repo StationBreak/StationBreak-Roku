@@ -1,0 +1,81 @@
+' The session in the channel's registry (roRegistrySection), which is the platform's per-channel storage on a Roku. Every function takes
+' the section as an argument and uses only its Read, Write, Delete and Flush, so a stand-in object stands for it in the headless test
+' (tests/jfsession.test.brs); SessionStoreOpen is the one place the real one is made. What is checked, and what is kept, is in
+' src/source/jellyfin/JfSession.bs, and docs/session-storage.md says exactly what is stored.
+'
+' Nothing here prints. The token is read, written and cleared; it is never returned in a failure and never part of a message.
+
+' The registry section of the channel's session. A section is private to the channel.
+function SessionStoreSectionName() as string
+    return "stationbreak.session"
+end function
+
+function SessionStoreOpen() as object
+    return CreateObject("roRegistrySection", SessionStoreSectionName())
+end function
+
+' The key of the device id: outside JfSessionKeys(), so signing out keeps it.
+function SessionStoreDeviceKey() as string
+    return "deviceId"
+end function
+
+' The device id: the one kept, else one made from `uuid` (the platform's random UUID, text) and kept, else "" when none can be made or kept.
+' It is made once and survives sign-out: the server lists devices by it, and a new one per sign-in would clutter that list.
+function SessionStoreDeviceId(section as object, uuid as dynamic) as string
+    kept = JfIdOf(section.Read(SessionStoreDeviceKey()))
+    if type(kept) <> "Invalid"
+        return kept
+    end if
+    made = JfDeviceIdOf(uuid)
+    if type(made) = "Invalid"
+        return ""
+    end if
+    if not section.Write(SessionStoreDeviceKey(), made)
+        return ""
+    end if
+    if not section.Flush()
+        return ""
+    end if
+    return made
+end function
+
+' The kept session (JfSession.bs), or invalid when there is none or what is kept does not pass the checks. `deviceId` from SessionStoreDeviceId.
+function SessionStoreRead(section as object, deviceId as dynamic) as dynamic
+    values = {}
+    for each key in JfSessionKeys()
+        values[key] = section.Read(key)
+    end for
+    read = JfSessionFromStore(values, deviceId)
+    if read.ok
+        return read.value
+    end if
+    return invalid
+end function
+
+' Keeps `session`. False when it fails its checks, or the store refuses a value or the flush: then no part of it is left behind.
+function SessionStoreWrite(section as object, session as dynamic) as boolean
+    checked = JfSessionCheck(session)
+    if not checked.ok
+        return false
+    end if
+    values = JfSessionToStore(checked.value)
+    for each key in JfSessionKeys()
+        if not section.Write(key, values[key])
+            SessionStoreClear(section)
+            return false
+        end if
+    end for
+    if not section.Flush()
+        SessionStoreClear(section)
+        return false
+    end if
+    return true
+end function
+
+' Forgets the session (sign-out): deletes every key of it and flushes. The device id stays. True when the flush worked.
+function SessionStoreClear(section as object) as boolean
+    for each key in JfSessionKeys()
+        section.Delete(key)
+    end for
+    return section.Flush()
+end function

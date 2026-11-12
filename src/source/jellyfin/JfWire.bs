@@ -1,0 +1,693 @@
+' Response parsers, part 1: the shared readers, and the sign-in, probe and library answers. Ported from the Vega wire.ts and
+' probeChecks.ts and the reference's Wire.kt and ProbeChecks.kt. Network-free: each parser takes the response a transport hands
+' over, { status, headers, body } (JfErrors.bs says what else it may carry), and returns this repo's { ok: true, value } or
+' { ok: false, reason } with a `reason` from JfErrorKinds() and never any server text.
+'
+' EVERY SERVER FIELD IS UNTRUSTED. A field is read only after its type is checked: a field that is present with the wrong type fails
+' the whole answer as NotJellyfin (a silent default would put a wrong value where it could outlive every later good answer);
+' absent and null are fine and mean none; unknown fields are ignored. The BYTE CAP is applied first (JfBodyOf), before the text is
+' looked at. The JSON is read by the platform's ParseJson, which is native, fast and not capped on its own: the caps are the
+' response's (JfMaxBodyBytes) and the ones below. Its member names fold case, so a body that holds "Id" and "ID" reads one of them
+' (as a case-insensitive reader does); no parser here depends on which.
+'
+' Numbers. A JSON integer outside 32 bits arrives as a LongInteger (needs device confirmation: the headless interpreter does so, and
+' a firmware that gave a single-precision Float would lose digits, so a tick count that is a Float is treated as no runtime rather
+' than read wrongly). A whole number written as a Float (1.0, 2e3) is accepted where a whole number is wanted.
+'
+' DIFFERENCE from the reference's lenient Kotlin DTOs: none in what is accepted, but these also cap lengths (names, codecs, lists),
+' which neither the reference nor the Vega port do; the caps are named below and are this port's.
+
+function JfWrong() as object
+    return { jfWrong: true }
+end function
+
+' Whether `v` is the mark of a field with the wrong type. A real field value is text, a number or a Boolean and never an object.
+function JfIsWrong(v as dynamic) as boolean
+    return type(v) = "roAssociativeArray" and v.doesExist("jfWrong")
+end function
+
+function JfBadAnswer() as object
+    return JfFail("NotJellyfin")
+end function
+
+' The JSON object in `body`, or invalid when it is not one. A body whose first non-blank character is not "{" is not parsed at all
+' (some interpreters print an excerpt of what they could not parse, and a body can hold anything).
+function JfJsonRoot(body as string) as dynamic
+    head = left(body, 64).trim()
+    if len(head) = 0
+        return invalid
+    end if
+    if left(head, 1) <> "{"
+        return invalid
+    end if
+    parsed = ParseJson(body)
+    if type(parsed) <> "roAssociativeArray"
+        return invalid
+    end if
+    return parsed
+end function
+
+' Member `key` of `o`: invalid when absent or null.
+function JfMember(o as object, key as string) as dynamic
+    if o.doesExist(key)
+        return o[key]
+    end if
+    return invalid
+end function
+
+' A text field: the text, invalid when absent or null, the wrong mark for any other type.
+function JfFText(o as object, key as string) as dynamic
+    v = JfMember(o, key)
+    if type(v) = "Invalid"
+        return invalid
+    end if
+    if JfIsText(v)
+        return v
+    end if
+    return JfWrong()
+end function
+
+' `v` as an Integer when it is a whole number from `low` to `high` (32-bit bounds): an Integer, a LongInteger in range, or a Float
+' or Double that holds a whole number in range. invalid otherwise.
+function JfAsWhole(v as dynamic, low as integer, high as integer) as dynamic
+    t = type(v)
+    if t = "Integer" or t = "roInt"
+        if v >= low and v <= high
+            return v
+        end if
+        return invalid
+    end if
+    if t = "LongInteger" or t = "roLongInteger"
+        d = 0# + v
+        if d >= low and d <= high
+            return CInt(d)
+        end if
+        return invalid
+    end if
+    if t = "Float" or t = "roFloat" or t = "Double" or t = "roDouble"
+        d = 0# + v
+        if d <> d
+            return invalid
+        end if
+        if d >= low and d <= high
+            if d = Int(d)
+                return Int(d)
+            end if
+        end if
+    end if
+    return invalid
+end function
+
+' An Int field (-2^31 to 2^31 - 1): invalid when absent or null, the wrong mark for any other type or a value outside 32 bits.
+function JfFInt32(o as object, key as string) as dynamic
+    v = JfMember(o, key)
+    if type(v) = "Invalid"
+        return invalid
+    end if
+    n = JfAsWhole(v, -2147483647 - 1, 2147483647)
+    if type(n) = "Invalid"
+        return JfWrong()
+    end if
+    return n
+end function
+
+' A count or position: 0 to 2^31 - 1 (a negative one is not a count).
+function JfFCount(o as object, key as string) as dynamic
+    n = JfFInt32(o, key)
+    if JfIsWrong(n)
+        return n
+    end if
+    if type(n) <> "Invalid"
+        if n < 0
+            return JfWrong()
+        end if
+    end if
+    return n
+end function
+
+' A Boolean field that is not nullable on the server's side: false when absent, the wrong mark for null or any other type.
+function JfFBool(o as object, key as string) as dynamic
+    if not o.doesExist(key)
+        return false
+    end if
+    v = o[key]
+    if type(v) = "Boolean" or type(v) = "roBoolean"
+        return v
+    end if
+    return JfWrong()
+end function
+
+' A list field: an empty array when absent or null, the array, the wrong mark for any other type.
+function JfFList(o as object, key as string) as dynamic
+    v = JfMember(o, key)
+    if type(v) = "Invalid"
+        return []
+    end if
+    if type(v) = "roArray"
+        return v
+    end if
+    return JfWrong()
+end function
+
+' A list of text field: the entries, an empty array when absent or null, the wrong mark for any other shape or an entry that is not text.
+function JfFTexts(o as object, key as string) as dynamic
+    list = JfFList(o, key)
+    if JfIsWrong(list)
+        return list
+    end if
+    for each entry in list
+        if not JfIsText(entry)
+            return JfWrong()
+        end if
+    end for
+    return list
+end function
+
+' floor(d / 10000) for a whole number d from 0 to 2^53, as a Double, without Int() on a big number (Int() is 32-bit): d is split
+' into a high and a low eight digits, so every step is exact.
+function JfFloorDiv10000(d as double) as double
+    high = Int(d / 100000000#)
+    low = d - (0# + high) * 100000000#
+    if low < 0#
+        high = high - 1
+        low = low + 100000000#
+    end if
+    if low >= 100000000#
+        high = high + 1
+        low = low - 100000000#
+    end if
+    return (0# + high) * 10000# + Int(low / 10000#)
+end function
+
+' A Long tick count read as whole MILLISECONDS (floorDiv(ticks, 10000)), exactly: a Double, invalid when absent, null, not positive,
+' or not exact (a whole Float, whose 24 bits cannot hold a tick count); the wrong mark for a value that is not a whole number.
+function JfFTicksAsMs(o as object, key as string) as dynamic
+    v = JfMember(o, key)
+    if type(v) = "Invalid"
+        return invalid
+    end if
+    t = type(v)
+    if t = "Integer" or t = "roInt"
+        if v <= 0
+            return invalid
+        end if
+        return 0# + (v \ 10000)
+    end if
+    if t = "LongInteger" or t = "roLongInteger"
+        if v <= 0&
+            return invalid
+        end if
+        return 0# + (v \ 10000&)
+    end if
+    if t = "Double" or t = "roDouble"
+        d = 0# + v
+        if d <> d
+            return JfWrong()
+        end if
+        ' A whole number a Double holds exactly (below 2^53); a fraction, or anything else, is no runtime.
+        if d <= 0# or d > 9007199254740991#
+            return invalid
+        end if
+        return JfFloorDiv10000(d)
+    end if
+    if t = "Float" or t = "roFloat"
+        ' Single precision: the digits may already be wrong, so a whole one is no runtime. A fraction is not a tick count at all.
+        d = 0# + v
+        if d <> d
+            return JfWrong()
+        end if
+        if d > -2000000000# and d < 2000000000#
+            if d <> Int(d)
+                return JfWrong()
+            end if
+        end if
+        return invalid
+    end if
+    return JfWrong()
+end function
+
+' ---------------------------------------------------------------------------------------------------------------
+' Dates (itemWire.ts: createdAtOf, premiereDateOf; Howard Hinnant's civil-day algorithms)
+' ---------------------------------------------------------------------------------------------------------------
+
+' floor(a / b) for whole numbers, b > 0.
+function JfFloorDiv(a as integer, b as integer) as integer
+    q = a \ b
+    if a mod b <> 0 and a < 0
+        q = q - 1
+    end if
+    return q
+end function
+
+function JfIsLeapYear(year as integer) as boolean
+    return year mod 4 = 0 and (year mod 100 <> 0 or year mod 400 = 0)
+end function
+
+function JfDaysInMonth(year as integer, month as integer) as integer
+    if month = 2
+        if JfIsLeapYear(year)
+            return 29
+        end if
+        return 28
+    end if
+    if month = 4 or month = 6 or month = 9 or month = 11
+        return 30
+    end if
+    return 31
+end function
+
+' The days from 1970-01-01 to year-month-day (years here are four digits).
+function JfDaysFromCivil(year as integer, month as integer, day as integer) as integer
+    y = year
+    if month <= 2
+        y = year - 1
+    end if
+    era = JfFloorDiv(y, 400)
+    yoe = y - era * 400
+    mp = month + 9
+    if month > 2
+        mp = month - 3
+    end if
+    doy = ((153 * mp + 2) \ 5) + day - 1
+    doe = yoe * 365 + (yoe \ 4) - (yoe \ 100) + doy
+    return era * 146097 + doe - 719468
+end function
+
+' { year, month, day } of the day numbered `days` since 1970-01-01.
+function JfCivilFromDays(days as integer) as object
+    z = days + 719468
+    era = JfFloorDiv(z, 146097)
+    doe = z - era * 146097
+    yoe = (doe - (doe \ 1460) + (doe \ 36524) - (doe \ 146096)) \ 365
+    y = yoe + era * 400
+    doy = doe - (365 * yoe + (yoe \ 4) - (yoe \ 100))
+    mp = (5 * doy + 2) \ 153
+    day = doy - ((153 * mp + 2) \ 5) + 1
+    month = mp - 9
+    if mp < 10
+        month = mp + 3
+    end if
+    if month <= 2
+        y = y + 1
+    end if
+    return { year: y, month: month, day: day }
+end function
+
+' The offset of "+HH:MM" or "-HH:MM" in minutes east of UTC, or invalid when it is not one a real offset can be (at most +-18:00).
+function JfOffsetMinutes(zone as string) as dynamic
+    sign = 1
+    if left(zone, 1) = "-"
+        sign = -1
+    end if
+    hours = val(mid(zone, 2, 2), 10)
+    minutes = val(mid(zone, 5, 2), 10)
+    if hours > 18 or minutes > 59 or (hours = 18 and minutes <> 0)
+        return invalid
+    end if
+    return sign * (hours * 60 + minutes)
+end function
+
+' `text` ("YYYY-MM-DDTHH:MM:SS", an optional fraction of up to nine digits, an optional Z or +-HH:MM; no zone is UTC) as whole
+' MILLISECONDS since 1970-01-01T00:00:00Z, a Double, before 1970 too; the fraction is cut to its first three digits. invalid when
+' the text is not that, or is out of range. Never the platform's own date parsing, which reads a bare date-time its own way.
+function JfEpochMsOf(text as dynamic) as dynamic
+    if JfLenOf(text) < 0 or JfLenOf(text) > 40
+        return invalid
+    end if
+    g = CreateObject("roRegex", "^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?(Z|[+-]\d{2}:\d{2})?$", "").match(text)
+    if g.count() < 9
+        return invalid
+    end if
+    year = val(g[1], 10)
+    month = val(g[2], 10)
+    day = val(g[3], 10)
+    hour = val(g[4], 10)
+    minute = val(g[5], 10)
+    second = val(g[6], 10)
+    fraction = g[7]
+    zone = g[8]
+    if month < 1 or month > 12 or day < 1 or day > JfDaysInMonth(year, month)
+        return invalid
+    end if
+    if hour > 23 or minute > 59 or second > 59
+        return invalid
+    end if
+    offset = 0
+    if len(zone) > 0 and zone <> "Z"
+        offset = JfOffsetMinutes(zone)
+        if type(offset) = "Invalid"
+            return invalid
+        end if
+    end if
+    millis = 0
+    if len(fraction) > 0
+        millis = val(left(fraction + "000", 3), 10)
+    end if
+    days = JfDaysFromCivil(year, month, day)
+    secondsOfDay = hour * 3600 + minute * 60 + second
+    return (0# + days) * 86400000# + (0# + secondsOfDay) * 1000# + millis - (0# + offset) * 60000#
+end function
+
+function JfPad(value as integer, width as integer) as string
+    text = JfDigits(value)
+    while len(text) < width
+        text = "0" + text
+    end while
+    return text
+end function
+
+' The UTC calendar date "YYYY-MM-DD" of `text` (a PremiereDate), invalid when it is missing, unreadable or its UTC year is outside
+' 1 to 9999, which the rules format does not allow. An offset can move the date, so the text is converted to UTC first.
+function JfPremiereDateOf(text as dynamic) as dynamic
+    ms = JfEpochMsOf(text)
+    if type(ms) = "Invalid"
+        return invalid
+    end if
+    days = Int(ms / 86400000#)
+    civil = JfCivilFromDays(days)
+    if civil.year < 1 or civil.year > 9999
+        return invalid
+    end if
+    return JfPad(civil.year, 4) + "-" + JfPad(civil.month, 2) + "-" + JfPad(civil.day, 2)
+end function
+
+' ---------------------------------------------------------------------------------------------------------------
+' Display text from a server (names)
+' ---------------------------------------------------------------------------------------------------------------
+
+' The longest library or server name kept, in characters.
+function JfMaxNameChars() as integer
+    return 128
+end function
+
+' A name from the server as untrusted display text: control, bidi and other format characters and lone surrogates removed, the ends
+' trimmed of Unicode spaces, cut to JfMaxNameChars(), never empty (`fallback` then). The text is first cut to 256 characters so no
+' step does unbounded work. (NameCleanStudio; the reference's cleaning also drops unassigned and private-use characters, which
+' this does not.)
+function JfCleanName(name as string, fallback as string) as string
+    kept = NameCleanStudio(left(name, 256))
+    if len(kept) > JfMaxNameChars()
+        kept = NameCleanStudio(left(kept, JfMaxNameChars()))
+    end if
+    if len(kept) = 0
+        return fallback
+    end if
+    return kept
+end function
+
+' ---------------------------------------------------------------------------------------------------------------
+' Sign-in
+' ---------------------------------------------------------------------------------------------------------------
+
+' The longest token or Quick Connect secret kept: the header builder will not encode more (JfMaxHeaderValueChars).
+function JfMaxSecretChars() as integer
+    return 1024
+end function
+
+' Whether `policy` says the user is an administrator: false when there is no policy or it says anything but true.
+function JfIsAdministrator(user as object) as boolean
+    policy = JfMember(user, "Policy")
+    if type(policy) <> "roAssociativeArray"
+        return false
+    end if
+    flag = JfMember(policy, "IsAdministrator")
+    if type(flag) <> "Boolean" and type(flag) <> "roBoolean"
+        return false
+    end if
+    return flag
+end function
+
+' The user id of an answer as a canonical id (32 lower-case hex), or invalid. It is sent canonical in later requests, so one that
+' cannot be made canonical is not an id this client can use.
+function JfUserIdOf(text as dynamic) as dynamic
+    return JfIdOf(text)
+end function
+
+' The answer to POST Users/AuthenticateByName or Users/AuthenticateWithQuickConnect: { ok: true, value: { accessToken, userId,
+' serverId, isAdministrator } }. THE TOKEN IS A SECRET: it goes to secure storage and nowhere else, never into a log, a
+' description or a reason. NotJellyfin when a field is missing or of the wrong type, or the token is empty or longer than
+' JfMaxSecretChars(). A 401 here is a wrong password (HttpUnauthorized: the call carries no token). The call is not token-bearing.
+function JfParseAuthResult(response as dynamic) as object
+    body = JfBodyOf(response, false, JfMaxBodyBytes())
+    if not body.ok
+        return body
+    end if
+    root = JfJsonRoot(body.value)
+    if type(root) = "Invalid"
+        return JfBadAnswer()
+    end if
+    user = JfMember(root, "User")
+    token = JfMember(root, "AccessToken")
+    server = JfMember(root, "ServerId")
+    if type(user) <> "roAssociativeArray" or not JfIsText(token) or not JfIsText(server)
+        return JfBadAnswer()
+    end if
+    userId = JfUserIdOf(JfMember(user, "Id"))
+    if type(userId) = "Invalid"
+        return JfBadAnswer()
+    end if
+    if len(token) = 0 or len(token) > JfMaxSecretChars() or not JfIsSegmentId(server)
+        return JfBadAnswer()
+    end if
+    return JfOk({ accessToken: token, userId: userId, serverId: server, isAdministrator: JfIsAdministrator(user) })
+end function
+
+' The answer to GET Users/Me: { ok: true, value: { userId, isAdministrator } }. A 401 is SessionExpired (the call is token-bearing).
+function JfParseUserMe(response as dynamic) as object
+    body = JfBodyOf(response, true, JfMaxBodyBytes())
+    if not body.ok
+        return body
+    end if
+    user = JfJsonRoot(body.value)
+    if type(user) = "Invalid"
+        return JfBadAnswer()
+    end if
+    userId = JfUserIdOf(JfMember(user, "Id"))
+    if type(userId) = "Invalid"
+        return JfBadAnswer()
+    end if
+    return JfOk({ userId: userId, isAdministrator: JfIsAdministrator(user) })
+end function
+
+' The answer to GET QuickConnect/Enabled: a bare JSON Boolean ("true" or "false"). { ok: true, value: Boolean }. Anything else is
+' NotJellyfin. (The body is not an object, so it is read by hand and ParseJson is never given another shape.)
+function JfParseQuickConnectEnabled(response as dynamic) as object
+    body = JfBodyOf(response, false, JfProbeMaxBodyBytes())
+    if not body.ok
+        return body
+    end if
+    text = body.value.trim()
+    if lcase(text) = "true"
+        return JfOk(true)
+    end if
+    if lcase(text) = "false"
+        return JfOk(false)
+    end if
+    return JfBadAnswer()
+end function
+
+' The answer to POST QuickConnect/Initiate: { ok: true, value: { secret, code } }. The SECRET is a secret (it spends the request); the
+' code is what the user types elsewhere. A code is short and plain: 4 to 10 digits, so the server cannot put words in front of the
+' user. A refusal of the request itself (some servers answer 401 or 403 with Quick Connect off) is QuickConnectDisabled.
+function JfParseQuickConnectInitiate(response as dynamic) as object
+    if type(response) = "roAssociativeArray"
+        if JfIsWhole(response.status)
+            if response.status = 401 or response.status = 403
+                return JfFail("QuickConnectDisabled")
+            end if
+        end if
+    end if
+    body = JfBodyOf(response, false, JfMaxBodyBytes())
+    if not body.ok
+        return body
+    end if
+    root = JfJsonRoot(body.value)
+    if type(root) = "Invalid"
+        return JfBadAnswer()
+    end if
+    secret = JfMember(root, "Secret")
+    code = JfMember(root, "Code")
+    if not JfIsText(secret) or not JfIsText(code)
+        return JfBadAnswer()
+    end if
+    if len(secret) = 0 or len(secret) > JfMaxSecretChars()
+        return JfBadAnswer()
+    end if
+    if not CreateObject("roRegex", "^[0-9]{4,10}$", "").isMatch(code)
+        return JfBadAnswer()
+    end if
+    return JfOk({ secret: secret, code: code })
+end function
+
+' The answer to GET QuickConnect/Connect: { ok: true, value: Boolean }, whether the user has approved the request. The call carries
+' no token; a 404 means the request is gone (expired or never issued), which reads as NotFound.
+function JfParseQuickConnectPoll(response as dynamic) as object
+    body = JfBodyOf(response, false, JfMaxBodyBytes())
+    if not body.ok
+        return body
+    end if
+    root = JfJsonRoot(body.value)
+    if type(root) = "Invalid"
+        return JfBadAnswer()
+    end if
+    flag = JfMember(root, "Authenticated")
+    approved = false
+    if type(flag) = "Boolean" or type(flag) = "roBoolean"
+        approved = flag
+    end if
+    return JfOk(approved)
+end function
+
+' ---------------------------------------------------------------------------------------------------------------
+' The public system info probe (ProbeChecks.kt)
+' ---------------------------------------------------------------------------------------------------------------
+
+' The server's version as { major, minor, patch } from text such as "12.0.1" or "12.0.1.4-beta": one to three numbers of at most nine
+' digits, a fourth number and a "-" or "+" suffix dropped, a missing minor or patch 0; invalid when it does not start with a number.
+function JfParseVersion(text as dynamic) as dynamic
+    if JfLenOf(text) < 0 or JfLenOf(text) > 64
+        return invalid
+    end if
+    g = CreateObject("roRegex", "^(\d{1,9})(?:\.(\d{1,9}))?(?:\.(\d{1,9}))?(?:\.\d{1,9})?(?:[-+].*)?$", "").match(text.trim())
+    if g.count() < 4
+        return invalid
+    end if
+    minor = 0
+    patch = 0
+    if len(g[2]) > 0
+        minor = val(g[2], 10)
+    end if
+    if len(g[3]) > 0
+        patch = val(g[3], 10)
+    end if
+    return { major: val(g[1], 10), minor: minor, patch: patch }
+end function
+
+' The answer to GET System/Info/Public: { ok: true, value: { name, id, version: { major, minor, patch } } }. Only 64 KiB of it is read
+' (the transport stops there). The probe asks for a fixed endpoint, so a 404 means "something else is here" (NotJellyfin), and a
+' non-Jellyfin answer (another product name, a missing field, a body that is not JSON) is NotJellyfin. It must be product "Jellyfin
+' Server", version 12.0 or later (ADR-0006: a later major is allowed and reported): an older one is UnsupportedVersion with
+' `found` = its version; a server whose startup wizard has not finished is ServerNotSetUp.
+function JfParsePublicInfo(response as dynamic) as object
+    if type(response) = "roAssociativeArray"
+        if JfIsWhole(response.status)
+            if response.status = 404
+                return JfBadAnswer()
+            end if
+        end if
+    end if
+    body = JfBodyOf(response, false, JfProbeMaxBodyBytes())
+    if not body.ok
+        ' A body past the cap (a 2xx that is refused as too large) is not a system info, which is a few hundred bytes: it is something
+        ' else. A real 5xx stays a ServerError.
+        if JfSame(body.reason, "ServerError") and type(response) = "roAssociativeArray"
+            if JfWholeIn(response.status, 200, 299)
+                return JfBadAnswer()
+            end if
+        end if
+        return body
+    end if
+    root = JfJsonRoot(body.value)
+    if type(root) = "Invalid"
+        return JfBadAnswer()
+    end if
+    serverName = JfMember(root, "ServerName")
+    versionText = JfMember(root, "Version")
+    id = JfMember(root, "Id")
+    product = JfMember(root, "ProductName")
+    wizard = JfMember(root, "StartupWizardCompleted")
+    if not JfIsText(serverName) or not JfIsText(versionText) or not JfIsText(id) or not JfIsText(product)
+        return JfBadAnswer()
+    end if
+    if type(wizard) <> "Boolean" and type(wizard) <> "roBoolean"
+        return JfBadAnswer()
+    end if
+    version = JfParseVersion(versionText)
+    if type(version) = "Invalid"
+        return JfBadAnswer()
+    end if
+    if not JfIsSegmentId(id)
+        return JfBadAnswer()
+    end if
+    if not JfSame(product, "Jellyfin Server")
+        return JfBadAnswer()
+    end if
+    if version.major < 12
+        failure = JfFail("UnsupportedVersion")
+        failure.found = version
+        return failure
+    end if
+    if not wizard
+        return JfFail("ServerNotSetUp")
+    end if
+    return JfOk({ name: JfCleanName(serverName, "Jellyfin server"), id: id, version: version })
+end function
+
+' ---------------------------------------------------------------------------------------------------------------
+' Libraries
+' ---------------------------------------------------------------------------------------------------------------
+
+' The library kind of a CollectionType: absent is mixed content, an unlisted type (music, playlists...) is none (invalid).
+function JfLibraryKind(collectionType as dynamic) as dynamic
+    if type(collectionType) = "Invalid"
+        return "mixed"
+    end if
+    if JfSame(collectionType, "movies")
+        return "movies"
+    end if
+    if JfSame(collectionType, "tvshows")
+        return "tvshows"
+    end if
+    if JfSame(collectionType, "homevideos")
+        return "homevideos"
+    end if
+    if JfSame(collectionType, "musicvideos")
+        return "musicvideos"
+    end if
+    return invalid
+end function
+
+' The answer to GET UserViews: { ok: true, value: [{ id, name, kind }] }, the video-capable libraries in the server's order. A view
+' that is no video library is left out; a library listed twice is listed once. A view whose id is not an id, or whose type is not
+' text, means a server that is not speaking Jellyfin: the whole answer is NotJellyfin. `name` is cleaned display text.
+function JfParseLibraries(response as dynamic) as object
+    body = JfBodyOf(response, true, JfMaxBodyBytes())
+    if not body.ok
+        return body
+    end if
+    root = JfJsonRoot(body.value)
+    if type(root) = "Invalid"
+        return JfBadAnswer()
+    end if
+    items = JfMember(root, "Items")
+    if type(items) <> "roArray"
+        return JfBadAnswer()
+    end if
+    libraries = []
+    seen = {}
+    for each view in items
+        if type(view) <> "roAssociativeArray"
+            return JfBadAnswer()
+        end if
+        id = JfIdOf(JfMember(view, "Id"))
+        if type(id) = "Invalid"
+            return JfBadAnswer()
+        end if
+        if not seen.doesExist(id)
+            seen[id] = true
+            collectionType = JfMember(view, "CollectionType")
+            if type(collectionType) <> "Invalid" and not JfIsText(collectionType)
+                return JfBadAnswer()
+            end if
+            kind = JfLibraryKind(collectionType)
+            if type(kind) <> "Invalid"
+                name = JfMember(view, "Name")
+                if not JfIsText(name)
+                    name = ""
+                end if
+                libraries.push({ id: id, name: JfCleanName(name, "Library"), kind: kind })
+            end if
+        end if
+    end for
+    return JfOk(libraries)
+end function

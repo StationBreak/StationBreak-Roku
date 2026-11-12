@@ -1,0 +1,704 @@
+' Server addresses for the Jellyfin client, ported from ServerAddress.kt, HostClassifier.kt and AddressParser.kt (reference), with
+' the cleartext rules of ADR-0014. Pure: no network, no DNS, nothing read from the device. Everything here is untrusted text.
+'
+' An address is an associative array { scheme, host, port, subpath, viaFallback }:
+'   scheme "http" or "https" (lower case), host (lower case, an IPv6 literal without brackets, no trailing dot except on a single
+'   label), port (an Integer, always explicit), subpath ("" or "/a/b", no trailing slash), viaFallback (boolean: http chosen by the
+'   app after https failed, not typed). The host and subpath are sensitive in diagnostics: nothing here puts either in a reason.
+'
+' Every failure is { ok: false, reason: "InvalidAddress" }: a bare kind that never repeats the input (it may hold a password).
+'
+' Differences from the reference, which has OkHttp's HttpUrl doing the parsing (the Vega port, a hand parser, differs from it in
+' the same places, and this port follows the Vega port because a device has no HttpUrl):
+'  - The text must be printable ASCII: an internationalised host has to be typed in its xn-- form, and a path cannot hold
+'    non-ASCII. HttpUrl would punycode the host and percent-encode the path.
+'  - A dot segment in the path (".", "..", "%2e" in any case) is REFUSED. HttpUrl resolves it ("/a/../b" is "/b").
+'  - A "%" must start two hex digits, and one that decodes to a control character or one of / \ ? # is refused. HttpUrl would
+'    encode a bare "%" as "%25". An inner space is refused (HttpUrl would encode it as %20).
+'  - An IPv6 literal is kept as typed (lower-cased). HttpUrl canonicalises it ("0:0:0:0:0:0:0:1" is "::1"), so two spellings of
+'    one literal are two different addresses here. The cleartext class of both is the same.
+'  - A port is digits only, 1 to 65535; "host:" with an empty port is refused.
+
+function JfMaxAddressInputChars() as integer
+    return 2048
+end function
+
+function JfMaxHostChars() as integer
+    return 253
+end function
+
+function JfAddressFail() as object
+    return { ok: false, reason: "InvalidAddress" }
+end function
+
+function JfAddressOk(value as dynamic) as object
+    return { ok: true, value: value }
+end function
+
+function JfIsText(value as dynamic) as boolean
+    t = type(value)
+    return t = "roString" or t = "String"
+end function
+
+' The length of `value` when it is text, else -1. BrightScript does not short-circuit `and` and `or`, and len() of a non-string is a
+' runtime error, so no condition here writes `JfIsText(x) and len(x) > 0`: it writes `JfLenOf(x) > 0`.
+function JfLenOf(value as dynamic) as integer
+    if JfIsText(value)
+        return len(value)
+    end if
+    return -1
+end function
+
+' Whether `value` is a whole number (Integer or LongInteger) from `low` to `high`, both included. Safe on any value (no short-circuit).
+function JfWholeIn(value as dynamic, low as integer, high as integer) as boolean
+    t = type(value)
+    if t = "Integer" or t = "roInt"
+        return value >= low and value <= high
+    end if
+    if t = "LongInteger" or t = "roLongInteger"
+        d = 0# + value
+        return d >= low and d <= high
+    end if
+    return false
+end function
+
+' Text equality that does not fold case (`=` on strings does).
+function JfSame(a as string, b as string) as boolean
+    if len(a) <> len(b)
+        return false
+    end if
+    if not (a = b)
+        return false
+    end if
+    for i = 1 to len(a)
+        if asc(mid(a, i, 1)) <> asc(mid(b, i, 1))
+            return false
+        end if
+    end for
+    return true
+end function
+
+' Whether `text` ends with `tail`, exactly (case-sensitive).
+function JfEndsWith(text as string, tail as string) as boolean
+    if len(text) < len(tail)
+        return false
+    end if
+    return JfSame(right(text, len(tail)), tail)
+end function
+
+' Whether `text` starts with `head`, exactly (case-sensitive).
+function JfStartsWith(text as string, head as string) as boolean
+    if len(text) < len(head)
+        return false
+    end if
+    return JfSame(left(text, len(head)), head)
+end function
+
+function JfDefaultPort(scheme as string) as integer
+    if JfSame(scheme, "https")
+        return 443
+    end if
+    return 80
+end function
+
+' ---------------------------------------------------------------------------------------------------------------
+' Host classification (HostClassifier.kt)
+' ---------------------------------------------------------------------------------------------------------------
+
+' The value of one to four hexadecimal digits (already checked), as an Integer.
+function JfHexValue(text as string) as integer
+    return val(text, 16)
+end function
+
+' A strict dotted-decimal IPv4 as four Integers, or invalid: four decimal octets, no leading zeros, each at most 255.
+function JfStrictIpv4(labels as object) as dynamic
+    if labels.count() <> 4
+        return invalid
+    end if
+    octet = CreateObject("roRegex", "^(?:0|[1-9][0-9]{0,2})$", "")
+    out = []
+    for each label in labels
+        if not octet.isMatch(label)
+            return invalid
+        end if
+        n = val(label, 10)
+        if n > 255
+            return invalid
+        end if
+        out.push(n)
+    end for
+    return out
+end function
+
+' The 16-bit groups of one side of an IPv6 literal (the last two possibly written as a dotted IPv4), or invalid.
+function JfIpv6Groups(text as string) as dynamic
+    out = []
+    if len(text) = 0
+        return out
+    end if
+    parts = text.split(":")
+    hexGroup = CreateObject("roRegex", "^[0-9a-fA-F]{1,4}$", "")
+    for i = 0 to parts.count() - 1
+        part = parts[i]
+        if i = parts.count() - 1 and instr(1, part, ".") > 0
+            v4 = JfStrictIpv4(part.split("."))
+            if type(v4) = "Invalid"
+                return invalid
+            end if
+            out.push(v4[0] * 256 + v4[1])
+            out.push(v4[2] * 256 + v4[3])
+        else if hexGroup.isMatch(part)
+            out.push(JfHexValue(part))
+        else
+            return invalid
+        end if
+    end for
+    return out
+end function
+
+' The 16 bytes of an IPv6 literal, or invalid.
+function JfIpv6Bytes(text as string) as dynamic
+    halves = JfSplitOn(text, "::")
+    if halves.count() > 2
+        return invalid
+    end if
+    head = JfIpv6Groups(halves[0])
+    tail = []
+    if halves.count() = 2
+        tail = JfIpv6Groups(halves[1])
+    end if
+    if type(head) = "Invalid" or type(tail) = "Invalid"
+        return invalid
+    end if
+    groups = invalid
+    if halves.count() = 1
+        if head.count() = 8
+            groups = head
+        end if
+    else if head.count() + tail.count() < 8
+        groups = []
+        for each g in head
+            groups.push(g)
+        end for
+        for i = 1 to 8 - head.count() - tail.count()
+            groups.push(0)
+        end for
+        for each g in tail
+            groups.push(g)
+        end for
+    end if
+    if type(groups) = "Invalid"
+        return invalid
+    end if
+    bytes = []
+    for each g in groups
+        if g > 65535
+            return invalid
+        end if
+        bytes.push(g \ 256)
+        bytes.push(g mod 256)
+    end for
+    return bytes
+end function
+
+' `text` split on the (multi-character) separator `sep`, as Kotlin's split does: an empty piece is kept.
+function JfSplitOn(text as string, sep as string) as object
+    out = []
+    start = 1
+    while true
+        at = instr(start, text, sep)
+        if at = 0
+            out.push(mid(text, start))
+            return out
+        end if
+        out.push(mid(text, start, at - start))
+        start = at + len(sep)
+    end while
+    return out
+end function
+
+' The host's text read as { kind: "malformed" | "name" | "address", bytes } (HostSyntax.parse).
+function JfHostSyntax(host as string) as object
+    malformed = { kind: "malformed", bytes: invalid }
+    if len(host) = 0 or len(host) > JfMaxHostChars() + 2
+        return malformed
+    end if
+    ' Anything but printable ASCII is not a host (and no `$` in a pattern below may match before a line break).
+    if CreateObject("roRegex", "[^!-~]", "").isMatch(host)
+        return malformed
+    end if
+    if instr(1, host, ":") > 0
+        bytes = JfIpv6Bytes(host)
+        if type(bytes) = "Invalid"
+            return malformed
+        end if
+        return { kind: "address", bytes: bytes }
+    end if
+    ' One trailing dot on a single label makes an absolute name (`ai.`).
+    bare = host
+    if right(host, 1) = "."
+        bare = left(host, len(host) - 1)
+    end if
+    labels = host.split(".")
+    if right(host, 1) = "." and len(bare) > 0 and instr(1, bare, ".") = 0
+        labels = [bare]
+    end if
+    label = CreateObject("roRegex", "^[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?$", "i")
+    for each part in labels
+        if not label.isMatch(part)
+            return malformed
+        end if
+    end for
+    ' The last label decides, as in inet_aton: a numeric last label makes the whole name an address.
+    numeric = CreateObject("roRegex", "^(?:[0-9]+|0[xX][0-9a-fA-F]*)$", "")
+    if numeric.isMatch(labels[labels.count() - 1])
+        v4 = JfStrictIpv4(labels)
+        if type(v4) = "Invalid"
+            return malformed
+        end if
+        return { kind: "address", bytes: v4 }
+    end if
+    return { kind: "name", bytes: invalid }
+end function
+
+' The IPv4 bytes of an IPv4 address or of an IPv4-mapped IPv6 one (::ffff:a.b.c.d), else invalid.
+function JfIpv4Of(bytes as object) as dynamic
+    if bytes.count() = 4
+        return bytes
+    end if
+    for i = 0 to 9
+        if bytes[i] <> 0
+            return invalid
+        end if
+    end for
+    if bytes[10] = 255 and bytes[11] = 255
+        return [bytes[12], bytes[13], bytes[14], bytes[15]]
+    end if
+    return invalid
+end function
+
+' Whether the leading `prefix` bits of `address` equal those of `network` (Cidr.contains).
+function JfInRange(address as object, network as object, prefix as integer) as boolean
+    if address.count() <> network.count()
+        return false
+    end if
+    for i = 0 to network.count() - 1
+        bits = prefix - i * 8
+        if bits < 0
+            bits = 0
+        end if
+        if bits > 8
+            bits = 8
+        end if
+        ' (a xor b) >> (8 - bits) = 0, written without xor: the top `bits` bits of both bytes are equal.
+        shift = 2 ^ (8 - bits)
+        if (address[i] \ shift) <> (network[i] \ shift)
+            return false
+        end if
+    end for
+    return true
+end function
+
+' "private", "public" or "invalid" (HostClass), from the host's text only, never from DNS. The input is the canonical host:
+' lower case, an IPv6 literal without brackets, no trailing dot.
+function JfHostClass(host as dynamic) as string
+    if not JfIsText(host)
+        return "invalid"
+    end if
+    parsed = JfHostSyntax(host)
+    if parsed.kind = "malformed"
+        return "invalid"
+    end if
+    if parsed.kind = "name"
+        ' `ai.` has a dot only as the root label: absolute, so public. `nas` alone is a single label.
+        if instr(1, host, ".") = 0
+            return "private"
+        end if
+        if JfEndsWith(host, ".local") or JfEndsWith(host, ".home.arpa")
+            return "private"
+        end if
+        return "public"
+    end if
+    v4 = JfIpv4Of(parsed.bytes)
+    if type(v4) <> "Invalid"
+        if JfInRange(v4, [0, 0, 0, 0], 8) or JfInRange(v4, [224, 0, 0, 0], 4) or JfInRange(v4, [255, 255, 255, 255], 32)
+            return "invalid"
+        end if
+        if JfInRange(v4, [10, 0, 0, 0], 8) or JfInRange(v4, [172, 16, 0, 0], 12) or JfInRange(v4, [192, 168, 0, 0], 16) or JfInRange(v4, [169, 254, 0, 0], 16) or JfInRange(v4, [127, 0, 0, 0], 8)
+            return "private"
+        end if
+        return "public"
+    end if
+    v6 = parsed.bytes
+    zero = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    if JfInRange(v6, zero, 128) or JfInRange(v6, [255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 8)
+        return "invalid"
+    end if
+    loopback = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]
+    if JfInRange(v6, [252, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 7) or JfInRange(v6, [254, 128, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 10) or JfInRange(v6, loopback, 128)
+        return "private"
+    end if
+    return "public"
+end function
+
+' ---------------------------------------------------------------------------------------------------------------
+' The address value (ServerAddress.kt)
+' ---------------------------------------------------------------------------------------------------------------
+
+' Whether `text` holds a character outside printable ASCII (the reference's `isISOControl` is narrower; the stricter rule is
+' this port's, as the parser below).
+function JfHasNonPrintable(text as string) as boolean
+    return CreateObject("roRegex", "[^!-~]", "").isMatch(text)
+end function
+
+' The address, checked as ServerAddress's init is: { ok: true, value } or { ok: false, reason: "InvalidAddress" }.
+function JfServerAddress(scheme as dynamic, host as dynamic, port as dynamic, subpath as dynamic, viaFallback as dynamic) as object
+    if not JfIsText(scheme) or not JfIsText(host) or not JfIsText(subpath)
+        return JfAddressFail()
+    end if
+    if not (JfSame(scheme, "http") or JfSame(scheme, "https"))
+        return JfAddressFail()
+    end if
+    if type(port) <> "Integer" and type(port) <> "roInt"
+        return JfAddressFail()
+    end if
+    if type(viaFallback) <> "Boolean" and type(viaFallback) <> "roBoolean"
+        return JfAddressFail()
+    end if
+    if port < 1 or port > 65535
+        return JfAddressFail()
+    end if
+    if len(host) = 0 or len(host) > JfMaxHostChars()
+        return JfAddressFail()
+    end if
+    if CreateObject("roRegex", "[A-Z]", "").isMatch(host) or instr(1, host, "=") > 0
+        return JfAddressFail()
+    end if
+    if JfHostClass(host) = "invalid"
+        return JfAddressFail()
+    end if
+    if len(subpath) > JfMaxAddressInputChars() or JfHasNonPrintable(subpath)
+        return JfAddressFail()
+    end if
+    if len(subpath) > 0
+        if left(subpath, 1) <> "/" or right(subpath, 1) = "/"
+            return JfAddressFail()
+        end if
+    end if
+    return JfAddressOk({ scheme: scheme, host: host, port: port, subpath: subpath, viaFallback: viaFallback })
+end function
+
+' True for http that the user has not been asked about: to a host that is not private, or reached by fallback even on a private
+' host (ADR-0014, decisions 3 and 7). The user must confirm that the password and token travel unencrypted first.
+function JfCleartextNeedsConfirmation(address as object) as boolean
+    if not JfSame(address.scheme, "http")
+        return false
+    end if
+    if address.viaFallback
+        return true
+    end if
+    return JfHostClass(address.host) <> "private"
+end function
+
+' Whether two addresses are the same in every part (a cleartext acknowledgement matches only the exact address).
+function JfAddressesEqual(a as dynamic, b as dynamic) as boolean
+    if type(a) <> "roAssociativeArray" or type(b) <> "roAssociativeArray"
+        return false
+    end if
+    return JfSame(a.scheme, b.scheme) and JfSame(a.host, b.host) and a.port = b.port and JfSame(a.subpath, b.subpath) and a.viaFallback = b.viaFallback
+end function
+
+' Whether `address` is the same server as `other`: the same host and subpath, and the same port, or the result of an http to
+' https upgrade of `other` (on https's default port or other's own). Never a downgrade (ServerAddress.bindsTo).
+function JfBindsTo(address as object, other as object) as boolean
+    samePlace = JfSame(address.host, other.host) and JfSame(address.subpath, other.subpath)
+    unchanged = JfSame(address.scheme, other.scheme) and address.port = other.port
+    upgraded = JfSame(address.scheme, "https") and JfSame(other.scheme, "http") and (address.port = 443 or address.port = other.port)
+    return samePlace and (unchanged or upgraded)
+end function
+
+' scheme://host[:port][/subpath], the port left out when it is the scheme's default. No credential is ever part of it.
+function JfAddressBaseUrl(address as object) as string
+    hostText = address.host
+    if instr(1, hostText, ":") > 0
+        hostText = "[" + hostText + "]"
+    end if
+    portText = ""
+    if address.port <> JfDefaultPort(address.scheme)
+        portText = ":" + JfDigits(address.port)
+    end if
+    return address.scheme + "://" + hostText + portText + address.subpath
+end function
+
+' The decimal spelling of a whole number with no leading space (Str() adds one).
+function JfDigits(value as integer) as string
+    text = str(value)
+    if len(text) > 0 and left(text, 1) = " "
+        return mid(text, 2)
+    end if
+    return text
+end function
+
+' ---------------------------------------------------------------------------------------------------------------
+' Parsing what the user typed (AddressParser.kt)
+' ---------------------------------------------------------------------------------------------------------------
+
+' Where the authority ends: the first "/", "?" or "#" at or after 1, as a 1-based position (len + 1 when none).
+function JfFirstDelimiter(text as string, delimiters as string) as integer
+    best = len(text) + 1
+    for i = 1 to len(delimiters)
+        at = instr(1, text, mid(delimiters, i, 1))
+        if at > 0 and at < best
+            best = at
+        end if
+    end for
+    return best
+end function
+
+' A port as text: digits only, 1 to 65535, at most 15 characters. Integer, or invalid.
+function JfParsePort(text as string) as dynamic
+    if len(text) = 0 or len(text) > 15
+        return invalid
+    end if
+    if not CreateObject("roRegex", "^[0-9]+$", "").isMatch(text)
+        return invalid
+    end if
+    ' Ten or more digits is over the range whatever they are.
+    if len(text) > 5
+        stripped = CreateObject("roRegex", "^0+", "").replace(text, "")
+        if len(stripped) > 5
+            return invalid
+        end if
+        text = stripped
+        if len(text) = 0
+            return invalid
+        end if
+    end if
+    n = val(text, 10)
+    if n < 1 or n > 65535
+        return invalid
+    end if
+    return n
+end function
+
+' { host, port } of an authority (no user-info), or invalid: "[ipv6]" with an optional ":port", or a name or IPv4 up to the last
+' ":" followed by a typed port. port is invalid when none was typed.
+function JfSplitHostAndPort(authority as string) as dynamic
+    if left(authority, 1) = "["
+        close = instr(1, authority, "]")
+        if close = 0
+            return invalid
+        end if
+        host = mid(authority, 2, close - 2)
+        ' Brackets are for IPv6 literals only.
+        if instr(1, host, ":") = 0
+            return invalid
+        end if
+        after = mid(authority, close + 1)
+        if len(after) = 0
+            return { host: host, port: invalid }
+        end if
+        if left(after, 1) <> ":"
+            return invalid
+        end if
+        port = JfParsePort(mid(after, 2))
+        if type(port) = "Invalid"
+            return invalid
+        end if
+        return { host: host, port: port }
+    end if
+    colon = 0
+    at = instr(1, authority, ":")
+    while at > 0
+        colon = at
+        at = instr(at + 1, authority, ":")
+    end while
+    if colon = 0
+        return { host: authority, port: invalid }
+    end if
+    host = left(authority, colon - 1)
+    ' An IPv6 literal that is not in brackets is not a host with a port.
+    if instr(1, host, ":") > 0
+        return invalid
+    end if
+    port = JfParsePort(mid(authority, colon + 1))
+    if type(port) = "Invalid"
+        return invalid
+    end if
+    return { host: host, port: port }
+end function
+
+' One trailing dot is the root label; a single label keeps it.
+function JfWithoutTrailingDot(host as string) as string
+    if right(host, 1) <> "." or instr(1, host, ":") > 0
+        return host
+    end if
+    bare = left(host, len(host) - 1)
+    if instr(1, bare, ".") > 0
+        return bare
+    end if
+    return host
+end function
+
+' Whether the last label of the host is digits or a hex number (inet_aton reads the whole name as an address then).
+function JfNumericSpelling(host as string) as boolean
+    if instr(1, host, ":") > 0
+        return false
+    end if
+    bare = host
+    if right(host, 1) = "."
+        bare = left(host, len(host) - 1)
+    end if
+    labels = bare.split(".")
+    return CreateObject("roRegex", "^(?:[0-9]+|0[xX][0-9a-fA-F]*)$", "").isMatch(labels[labels.count() - 1])
+end function
+
+' Only strict dotted-decimal IPv4 may look numeric: 2130706433, 0x7f.1, 127.1 and 0177.0.0.1 are all refused.
+function JfUsableHost(host as string) as boolean
+    if len(host) = 0
+        return false
+    end if
+    if JfNumericSpelling(host)
+        if type(JfStrictIpv4(host.split("."))) = "Invalid"
+            return false
+        end if
+    end if
+    return JfHostClass(host) <> "invalid"
+end function
+
+' A "%" must introduce two hex digits that do not decode to a control character or a delimiter.
+function JfWellFormedEscapes(segment as string) as boolean
+    at = instr(1, segment, "%")
+    while at > 0
+        pair = mid(segment, at + 1, 2)
+        if not CreateObject("roRegex", "^[0-9a-fA-F]{2}$", "").isMatch(pair)
+            return false
+        end if
+        code = val(pair, 16)
+        if code < 32 or code = 127 or code = 47 or code = 92 or code = 63 or code = 35
+            return false
+        end if
+        at = instr(at + 3, segment, "%")
+    end while
+    return true
+end function
+
+' "" or "/a/b" with no trailing slash, or invalid when a segment could change which endpoint a request reaches. As the
+' reference, a trailing run of empty segments is dropped and an inner empty one is kept; the web client's own path
+' (/web, /web/index.html) is not part of the base.
+function JfSubpathOf(path as string) as dynamic
+    if len(path) = 0
+        return ""
+    end if
+    segments = mid(path, 2).split("/")
+    if left(path, 1) <> "/"
+        return invalid
+    end if
+    while segments.count() > 0 and len(segments[segments.count() - 1]) = 0
+        segments.pop()
+    end while
+    n = segments.count()
+    if n >= 2 and lcase(segments[n - 2]) = "web" and lcase(segments[n - 1]) = "index.html"
+        segments.pop()
+        segments.pop()
+    else if n >= 1 and lcase(segments[n - 1]) = "web"
+        segments.pop()
+    end if
+    while segments.count() > 0 and len(segments[segments.count() - 1]) = 0
+        segments.pop()
+    end while
+    dots = CreateObject("roRegex", "^(?:\.|%2e){1,2}$", "i")
+    for each segment in segments
+        if dots.isMatch(segment)
+            return invalid
+        end if
+        if not JfWellFormedEscapes(segment)
+            return invalid
+        end if
+    end for
+    if segments.count() = 0
+        return ""
+    end if
+    return "/" + segments.join("/")
+end function
+
+' Turns what a user typed into a candidate { scheme, host, port, subpath } (scheme and port invalid when not typed; none is
+' guessed: 192.168.1.10 is port 80 or 443, never 8096), or { ok: false, reason: "InvalidAddress" }.
+function JfParseAddress(input as dynamic) as object
+    if not JfIsText(input)
+        return JfAddressFail()
+    end if
+    if len(input) > JfMaxAddressInputChars()
+        return JfAddressFail()
+    end if
+    text = input.trim()
+    if len(text) = 0
+        return JfAddressFail()
+    end if
+    ' Control characters, spaces and everything outside ASCII; and a backslash, which parsers disagree about.
+    if JfHasNonPrintable(text) or instr(1, text, "\") > 0
+        return JfAddressFail()
+    end if
+    scheme = invalid
+    rest = text
+    sep = instr(1, text, "://")
+    if sep > 0
+        prefix = lcase(left(text, sep - 1))
+        rest = mid(text, sep + 3)
+        if prefix = "http"
+            scheme = "http"
+        else if prefix = "https"
+            scheme = "https"
+        else
+            return JfAddressFail()
+        end if
+    end if
+    end1 = JfFirstDelimiter(rest, "/?#")
+    authority = left(rest, end1 - 1)
+    tail = mid(rest, end1)
+    if len(authority) = 0 or instr(1, authority, "@") > 0
+        return JfAddressFail()
+    end if
+    pathEnd = JfFirstDelimiter(tail, "?#")
+    path = left(tail, pathEnd - 1)
+    parts = JfSplitHostAndPort(authority)
+    if type(parts) = "Invalid"
+        return JfAddressFail()
+    end if
+    host = JfWithoutTrailingDot(lcase(parts.host))
+    if len(host) > JfMaxHostChars() or not JfUsableHost(host)
+        return JfAddressFail()
+    end if
+    subpath = JfSubpathOf(path)
+    if type(subpath) = "Invalid"
+        return JfAddressFail()
+    end if
+    candidate = { scheme: scheme, host: host, port: parts.port, subpath: subpath }
+    ' The address is the last word: it also refuses what the classifier alone would let through.
+    built = JfAddressAt(candidate, "https")
+    if not built.ok
+        return built
+    end if
+    return JfAddressOk(candidate)
+end function
+
+' The address once a scheme is chosen: a typed port wins, else the scheme's own default. { ok, value } as JfServerAddress.
+function JfAddressAt(candidate as object, scheme as string) as object
+    port = candidate.port
+    if type(port) = "Invalid"
+        port = JfDefaultPort(scheme)
+    end if
+    return JfServerAddress(scheme, candidate.host, port, candidate.subpath, false)
+end function
+
+' The address when the user typed a scheme, else invalid: there is nothing to ask a cleartext question about yet.
+function JfCandidateExplicit(candidate as object) as dynamic
+    if type(candidate.scheme) = "Invalid"
+        return invalid
+    end if
+    built = JfAddressAt(candidate, candidate.scheme)
+    if built.ok
+        return built.value
+    end if
+    return invalid
+end function

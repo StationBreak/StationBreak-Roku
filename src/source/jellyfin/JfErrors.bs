@@ -1,0 +1,224 @@
+' Error kinds, the mapping of an HTTP status or a transport failure to them, the limits on what is read, and the check every
+' response parser starts with. Ported from ErrorMapper.kt (fromStatus and the network part), MediaServerError.kt and the Vega
+' errorMapper.ts, apiClient.ts and fetchTransport.ts.
+'
+' A failure is { ok: false, reason: kind, causes: [names] } where `kind` is one of JfErrorKinds() and every name in `causes` is
+' from the closed list of transport failures (JfTransportFailures()). NO URL, host, header, token, body text or message is ever
+' in a failure (the reference's R11): server text cannot reach a reason because none is copied into one.
+'
+' THE RESPONSE a parser takes is { status, headers, body } plus two optional facts from the transport that already enforced the
+' size cap while reading:
+'   status (Integer), headers (associative array; not read by the parsers), body (text),
+'   tooLarge (Boolean): the transport stopped reading at the cap and `body` is not the answer,
+'   bodyBytes (Integer): the number of UTF-8 BYTES read, when the transport has it.
+' THE BYTE CAP (issue #8, from the pool's security review): a response is refused before it is decoded when tooLarge is set, when
+' bodyBytes is over the cap, or when its text is longer than the cap. The text length is a floor on a device (a character is one
+' to four bytes), so the TRANSPORT must stop reading at the cap and set tooLarge: the parsers cannot bound memory the transport
+' has already used. The limits are the Vega client's.
+
+' The most of an answer that is read: 1 MiB (apiClient.ts MAX_BODY_BYTES).
+function JfMaxBodyBytes() as integer
+    return 1048576
+end function
+
+' Public system info is a few hundred bytes; anything past 64 KiB is not one (probeChecks.ts PROBE_MAX_BODY_BYTES).
+function JfProbeMaxBodyBytes() as integer
+    return 65536
+end function
+
+' The most items one page may ask for, so an answer stays inside the body cap (the Vega port's MAX_PAGE_SIZE).
+function JfMaxPageSize() as integer
+    return 200
+end function
+
+' The most items read across all the pages of one library (the issue's "cap the total across pages too"). The Vega client has NO
+' such cap, so this value is NOT ported: it is this port's own bound, chosen to keep the snapshot (which holds everything it is
+' given) inside the memory of a low-end device. NEEDS AN OWNER DECISION and a device measurement. A library with a bigger total is
+' refused up front (JfNextPage) rather than read in part: a part-read library would silently change the lineup.
+function JfMaxTotalItems() as integer
+    return 50000
+end function
+
+' The kinds of failure (MediaServerError.kt).
+function JfErrorKinds() as object
+    return [
+        "DnsFailure", "ConnectionRefused", "NetworkUnreachable", "Timeout", "TlsUntrusted", "TlsHostnameMismatch",
+        "TlsCertificateExpired", "TlsCertificateNotYetValid", "TlsCertificateChanged", "TlsHandshakeFailed", "NotTls",
+        "HttpUnauthorized", "HttpForbidden", "NotJellyfin", "UnsupportedVersion", "ServerNotSetUp", "Redirected",
+        "CleartextNotConfirmed", "SessionExpired", "ServerMismatch", "QuickConnectDisabled", "ServerError", "InvalidAddress",
+        "NotFound", "Unknown", "TransportUnsafe"
+    ]
+end function
+
+' The names a transport reports a failure by (the Vega's TransportFailure). Anything else is read as "other".
+function JfTransportFailures() as object
+    return ["dns", "refused", "unreachable", "timeout", "tls-untrusted", "tls-hostname", "tls-expired", "tls-not-yet-valid", "tls-handshake", "not-tls", "other"]
+end function
+
+' { ok: false, reason: kind, causes: causes }. `kind` must be one of JfErrorKinds(), else it is "Unknown".
+function JfFailure(kind as string, causes as object) as object
+    known = false
+    for each k in JfErrorKinds()
+        if JfSame(k, kind)
+            known = true
+            kind = k
+        end if
+    end for
+    if not known
+        kind = "Unknown"
+    end if
+    return { ok: false, reason: kind, causes: causes }
+end function
+
+function JfFail(kind as string) as object
+    return JfFailure(kind, [])
+end function
+
+function JfOk(value as dynamic) as object
+    return { ok: true, value: value }
+end function
+
+' The error for an HTTP status that arrived as a response. `tokenBearing` is true for a call that sent a token: a 401 then means the
+' token is no longer good (SessionExpired) rather than a wrong password (HttpUnauthorized). Only the probe, which asks for a fixed
+' endpoint, reads a 404 as "not a Jellyfin server"; elsewhere it is NotFound.
+function JfFromStatus(code as dynamic, tokenBearing as boolean) as object
+    if type(code) <> "Integer" and type(code) <> "roInt"
+        return JfFail("Unknown")
+    end if
+    if code = 401
+        if tokenBearing
+            return JfFail("SessionExpired")
+        end if
+        return JfFail("HttpUnauthorized")
+    end if
+    if code = 403
+        return JfFail("HttpForbidden")
+    end if
+    if code = 404
+        return JfFail("NotFound")
+    end if
+    if code >= 500 and code <= 599
+        return JfFail("ServerError")
+    end if
+    return JfFail("Unknown")
+end function
+
+' The error for a transport failure named `why` (see JfTransportFailures). Only a name from the fixed list is ever copied into
+' the failure; anything else reads as "other".
+function JfFromTransport(why as dynamic) as object
+    name = "other"
+    if JfIsText(why)
+        for each known in JfTransportFailures()
+            if JfSame(known, why)
+                name = known
+            end if
+        end for
+    end if
+    causes = [name]
+    kinds = {
+        "dns": "DnsFailure",
+        "refused": "ConnectionRefused",
+        "unreachable": "NetworkUnreachable",
+        "timeout": "Timeout",
+        "tls-untrusted": "TlsUntrusted",
+        "tls-hostname": "TlsHostnameMismatch",
+        "tls-expired": "TlsCertificateExpired",
+        "tls-not-yet-valid": "TlsCertificateNotYetValid",
+        "tls-handshake": "TlsHandshakeFailed",
+        "not-tls": "NotTls",
+        "other": "Unknown"
+    }
+    return JfFailure(kinds[name], causes)
+end function
+
+' Whether `kind` is one after which the https attempt may fall back to http (ADR-0014, decision 1): refused, unreachable, or a
+' positively identified plaintext answer (NotTls). A certificate problem, a timeout, a DNS failure and any other TLS failure never do.
+function JfAllowsHttpFallback(kind as string) as boolean
+    return JfSame(kind, "ConnectionRefused") or JfSame(kind, "NetworkUnreachable") or JfSame(kind, "NotTls")
+end function
+
+function JfIsWhole(value as dynamic) as boolean
+    t = type(value)
+    return t = "Integer" or t = "roInt" or t = "LongInteger" or t = "roLongInteger"
+end function
+
+' The first step of every parser: the body of a successful response, or the failure it maps to.
+'   - not a response object, no whole-number status or a body that is not text: Unknown
+'   - tooLarge, bodyBytes over `maxBytes`, or a body longer than `maxBytes` characters: ServerError (the Vega's tooLarge answer)
+'   - a 3xx: Redirected (the status a transport hands over; a 3xx's body is never read). This maps a 3xx that is REPORTED. It does not make a
+'     transport refuse to follow one: the Kotlin client's does, roUrlTransfer does not (JfTransportPlan.bs)
+'   - any other status outside 200 to 299: JfFromStatus
+' { ok: true, value: body } for a 2xx within the cap. `tokenBearing` is as JfFromStatus.
+function JfBodyOf(response as dynamic, tokenBearing as boolean, maxBytes as integer) as object
+    if type(response) <> "roAssociativeArray"
+        return JfFail("Unknown")
+    end if
+    status = response.status
+    if not JfIsWhole(status)
+        return JfFail("Unknown")
+    end if
+    ' Any value but an explicit false counts as "the transport stopped at the cap" (fail closed; `1 = true` is true in BrightScript).
+    flag = response.tooLarge
+    if type(flag) <> "Invalid"
+        if not (type(flag) = "Boolean" and not flag)
+            return JfFail("ServerError")
+        end if
+    end if
+    if status >= 300 and status <= 399
+        return JfFail("Redirected")
+    end if
+    if status < 200 or status > 299
+        return JfFromStatus(status, tokenBearing)
+    end if
+    body = response.body
+    if not JfIsText(body)
+        return JfFail("Unknown")
+    end if
+    counted = response.bodyBytes
+    if type(counted) <> "Invalid"
+        if not JfWholeIn(counted, 0, maxBytes)
+            return JfFail("ServerError")
+        end if
+    end if
+    if len(body) > maxBytes
+        return JfFail("ServerError")
+    end if
+    return JfOk(body)
+end function
+
+' The next page of a walk over a library: { ok: true, value: { startIndex, limit } } to ask for, or { ok: true, value: invalid } when
+' the walk is complete, or a failure. `startIndex` is where the last page began, `received` how many items it held, `total` the
+' count the FIRST page reported (TotalRecordCount; invalid before the first page), `limit` the page size asked for (1 to
+' JfMaxPageSize()). A total over JfMaxTotalItems(), a page that holds more than `limit`, a walk past the total and an empty page before
+' the total are refused: ServerError (NotJellyfin for the page over the limit).
+function JfNextPage(startIndex as integer, received as integer, total as dynamic, limit as integer) as object
+    if limit < 1 or limit > JfMaxPageSize() or startIndex < 0 or received < 0
+        return JfFail("Unknown")
+    end if
+    if type(total) = "Invalid"
+        ' Nothing read yet: ask for the first page.
+        if startIndex = 0 and received = 0
+            return JfOk({ startIndex: 0, limit: limit })
+        end if
+        return JfFail("ServerError")
+    end if
+    if not JfWholeIn(total, 0, JfMaxTotalItems())
+        return JfFail("ServerError")
+    end if
+    if received > limit
+        return JfFail("NotJellyfin")
+    end if
+    nextStart = startIndex + received
+    if nextStart > total
+        return JfFail("ServerError")
+    end if
+    if nextStart = total
+        return JfOk(invalid)
+    end if
+    ' An empty page before the total: the server holds fewer items than it said. Looping on it would never end, and stopping
+    ' quietly would read a library in part, which changes the lineup.
+    if received = 0
+        return JfFail("ServerError")
+    end if
+    return JfOk({ startIndex: nextStart, limit: limit })
+end function
