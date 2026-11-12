@@ -30,6 +30,7 @@
     </interface>
     <script type="text/brightscript" uri="pkg:/components/LiveScene.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/GuideModel.bs" />
+    <script type="text/brightscript" uri="pkg:/source/app/ResultGate.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/CanonicalId.bs" />
     <script type="text/brightscript" uri="pkg:/source/playback/PlaybackUrl.bs" />
     <script type="text/brightscript" uri="pkg:/source/playback/PlaybackOnAir.bs" />
@@ -40,7 +41,6 @@
         <Video id="video" translation="[0, 0]" width="1920" height="1080" enableUI="false" visible="false" />
         <ChannelBanner id="banner" />
         <GuideOverlay id="guide" />
-        <LineupTask id="lineupTask" />
         <Timer id="settleTimer" repeat="false" duration="0.4" />
         <Timer id="blockTimer" repeat="false" duration="1" />
         <Timer id="tickTimer" repeat="true" duration="60" control="start" />

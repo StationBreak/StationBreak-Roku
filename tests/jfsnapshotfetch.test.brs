@@ -209,6 +209,7 @@ sub main()
             end if
         end for
         check("the snapshot's item keeps its name", named)
+        check("no name is in the counts the task reports as progress", instr(1, FormatJson(done.counts), "Made-up") = 0)
         rules = RulesReadText(jq("{`formatVersion`:3,`seed`:`1`,`sources`:[{`type`:`library`,`id`:`" + LIB1() + "`}],`timing`:{`broadcastDay`:{`utcOffsetMinutes`:0}}}"))
         check("the rules read", rules.kind = "ok")
         if rules.kind = "ok"

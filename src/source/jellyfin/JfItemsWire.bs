@@ -12,8 +12,8 @@
 ' takes them):
 '   premiere ("YYYY-MM-DD" UTC or invalid), season, episode (whole numbers or invalid).
 ' deletedAtMs is not a server field and is never set here (rules-format.md, "The pool of an epoch").
-' The item's NAME is kept as `name` (text as sent, or invalid when absent or not text: a name that is not text is no name and never fails a
-' page): the guide shows titles from the snapshot (LineupFromSnapshot.bs caps and cleans them when it builds the lineup). It is server
+' The item's NAME is kept as `name` (text as sent, or invalid when absent or not text: ONE rule for items and series, a name that is not text is no name and never
+' fails a page): the guide shows titles from the snapshot (LineupFromSnapshot.bs caps and cleans them when it builds the lineup). It is server
 ' text and untrusted: it is never a key, never printed. (The first cut left it out; the integration of the lineup needs it.)
 '
 ' A PAGE FAILS AS A WHOLE (NotJellyfin) when the root is not an object with an Items array, when TotalRecordCount or StartIndex is
@@ -302,9 +302,12 @@ function JfSeriesOf(raw as dynamic) as dynamic
     if type(id) = "Invalid"
         return JfWrong()
     end if
-    name = JfFText(raw, "Name")
+    name = JfMember(raw, "Name")
+    if not JfIsText(name)
+        name = invalid
+    end if
     rating = JfFRating(raw)
-    if JfIsWrong(name) or JfIsWrong(rating)
+    if JfIsWrong(rating)
         return JfWrong()
     end if
     genres = JfFNames(raw, "Genres")

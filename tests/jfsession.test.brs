@@ -95,7 +95,7 @@ sub main()
     s.acknowledgement = sec()
     reason("an acknowledgement for another address", JfSessionCheck(s), "Unknown")
     reason("not a session", JfSessionCheck(invalid), "Unknown")
-    check("a check returns a copy that holds only the session's fields", JfSessionCheck(good(sec())).value.count() = 6)
+    check("a check returns a copy that holds only the session's seven fields", JfSessionCheck(good(sec())).value.count() = 7)
 
     ' ---- Into and out of the store ----
     stored = JfSessionToStore(good(sec()))
@@ -125,7 +125,7 @@ sub main()
     tampered = JfSessionToStore(good(sec()))
     tampered.v = "2"
     reason("a stored format that is not this one is refused", JfSessionFromStore(tampered, devId()), "Unknown")
-    check("keys are a closed list", JfSessionKeys().count() = 9)
+    check("keys are a closed list", JfSessionKeys().count() = 10)
 
     ' ---- The registry ----
     section = fakeSection()
@@ -254,5 +254,24 @@ sub main()
     cleartext = JfRevokeSession(wan(), invalid, devId(), auth, JfIdentityOf("0.1.0"))
     check("the revoke still honours the cleartext gate", cleartext.ok and not JfPrepareCall(logout, cleartext.value, JfTransportProfile()).ok)
 
+    ' ---- The server id is kept with the session (the fetch compares the probe's id with it) ----
+    check("a sign-in keeps the server id, canonical", JfSame(made.value.serverId, "aaaaaaaabbbbbbbbccccccccdddddddd"))
+    dashed = { name: "S", id: "AAAAAAAA-BBBB-BBBB-CCCC-CCCCDDDDDDDD", version: info.version }
+    check("a dashed upper-case server id is kept as 32 lower-case hex", JfSame(JfSessionFromAuth(sec(), invalid, devId(), dashed, { accessToken: "tok-secret-0001", userId: userId(), serverId: dashed.id, isAdministrator: false }).value.serverId, "aaaaaaaabbbbbbbbccccccccdddddddd"))
+    kept = JfSessionToStore(made.value)
+    check("the server id is a stored key and is stored as text", JfInList(JfSessionKeys(), "serverId") and JfSame(kept.serverId, "aaaaaaaabbbbbbbbccccccccdddddddd"))
+    again = JfSessionFromStore(kept, devId())
+    check("it comes back", again.ok and JfSame(again.value.serverId, "aaaaaaaabbbbbbbbccccccccdddddddd"))
+    noId = JfSessionToStore(good(sec()))
+    noId.delete("serverId")
+    check("a stored session without one is still a session, with no server id", JfSessionFromStore(noId, devId()).ok and type(JfSessionFromStore(noId, devId()).value.serverId) = "Invalid")
+    kept.serverId = ""
+    older = JfSessionFromStore(kept, devId())
+    check("an empty stored server id reads as none", older.ok and type(older.value.serverId) = "Invalid")
+    kept.serverId = "not-an-id"
+    check("a stored server id that is not an id is no session", not JfSessionFromStore(kept, devId()).ok)
+    other = JfSessionCheck(made.value)
+    other.value.serverId = "11111111222222223333333344444444"
+    check("two sessions that differ only in server id are not the same", JfSessionSame(made.value, again.value) and not JfSessionSame(made.value, other.value))
     print "DONE " + stri(m.total) + " checks, " + stri(m.failed) + " failed"
 end sub

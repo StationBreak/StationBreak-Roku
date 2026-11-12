@@ -2191,6 +2191,39 @@ section("6c playback", () => {
   }
 });
 
+// 6d. Which task results the live scene may act on (src/source/app/ResultGate.bs): stale revision, wrong mode or load state, a sign-out.
+section("6d result gate", () => {
+  try {
+    const staging = path.join(root, "out", ".roku-deploy-staging", "source");
+    const out = execFileSync(
+      path.join(root, "node_modules", ".bin", "brs"),
+      [
+        path.join(staging, "app", "ResultGate.brs"),
+        path.join(root, "tests", "resultgate.test.brs"),
+      ],
+      { cwd: root, encoding: "utf-8" },
+    );
+    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+    const ran = done !== null ? Number(done[1]) : 0;
+    const ok =
+      done !== null &&
+      Number(done[2]) === 0 &&
+      ran >= 25 &&
+      !out.includes("FAIL");
+    record(
+      "result gate",
+      ok,
+      ok ? "" : `ran ${ran}: ${out.trim().slice(0, 2000)}`,
+    );
+  } catch (e) {
+    record(
+      "result gate",
+      false,
+      `${e.stdout ?? ""}${e.message}`.slice(0, 2000),
+    );
+  }
+});
+
 // Sharding. Set SB_SHARD_INDEX (0-based) and SB_SHARD_TOTAL to run only the sections assigned to that shard; with neither set,
 // every section runs in the order above. SB_SHARD_PLAN=1 prints the assignment and checks it without compiling or running.
 //
@@ -2243,6 +2276,7 @@ const sectionWeights = {
   "6 demo lineup": 1,
   "6b guide model": 1,
   "6c playback": 1,
+  "6d result gate": 1,
 };
 const defaultShardTotal = 4;
 

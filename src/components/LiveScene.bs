@@ -34,7 +34,7 @@ sub init()
     m.video = m.top.findNode("video")
     m.banner = m.top.findNode("banner")
     m.guide = m.top.findNode("guide")
-    m.task = m.top.findNode("lineupTask")
+    m.task = invalid
     m.settleTimer = m.top.findNode("settleTimer")
     m.tickTimer = m.top.findNode("tickTimer")
     m.blockTimer = m.top.findNode("blockTimer")
@@ -47,13 +47,12 @@ sub init()
     m.channel = invalid
     m.guideOpen = false
     m.hasStream = false
-    m.rerunAfterTask = false
     m.mode = ""
     m.loadState = ""
     m.loadTask = invalid
     m.revision = 0
     m.offsetMinutes = clockOffsetMinutes()
-    m.task.observeField("result", "onLineup")
+    newAttempt()
     m.guide.observeField("action", "onGuideAction")
     m.settleTimer.observeField("fire", "onSettled")
     m.tickTimer.observeField("fire", "onTick")
@@ -92,21 +91,33 @@ sub onSyntheticLibraryChanged()
         ' A signed-in session wins: the library is the server's.
         return
     end if
-    m.task.useSyntheticSnapshot = m.top.syntheticLibrary
     if not m.top.syntheticLibrary
         return
     end if
+    newAttempt()
+    m.task.useSyntheticSnapshot = true
     m.mode = "synthetic"
     m.channel = invalid
     showCard("StationBreak", "Loading the lineup")
-    if m.task.state = "run"
-        m.rerunAfterTask = true
-    else
-        startLineupTask()
+    startLineupTask()
+end sub
+
+' A new attempt (a mode change, a new session, a sign-out): the LineupTask node is REPLACED, not stopped. control = "STOP" does not interrupt
+' a Task's function: the old run goes on, and sets its result (and writes its cache) later. With a new node and a new revision nothing of
+' the old run is reachable from the scene, and ResultGate.bs drops whatever it still delivers.
+sub newAttempt()
+    if m.task <> invalid
+        m.task.unobserveField("result")
+        m.task.control = "STOP"
     end if
+    m.revision = m.revision + 1
+    m.task = CreateObject("roSGNode", "LineupTask")
+    m.task.snapshotRevision = m.revision
+    m.task.observeField("result", "onLineup")
 end sub
 
 sub startLineupTask()
+    m.task.snapshotRevision = m.revision
     m.task.nowSeconds = clockNowSeconds()
     m.task.utcOffsetMinutes = m.offsetMinutes
     m.task.control = "RUN"
@@ -127,22 +138,8 @@ end sub
 
 sub onLineup(event as object)
     result = event.getData()
-    if result = invalid
-        return
-    end if
-    if m.mode = "session"
-        ' Only the engine's answer over the server's own library, and only while that session lasts.
-        if activeSession() = invalid
-            return
-        end if
-        if result.source <> "snapshot" and result.source <> "refused"
-            return
-        end if
-    end if
-    if m.rerunAfterTask
-        ' A result of the lineup this run was started for before the switch was set: drop it and start again.
-        m.rerunAfterTask = false
-        startLineupTask()
+    view = { mode: m.mode, loadState: m.loadState, revision: m.revision, sessionActive: activeSession() <> invalid, senderCurrent: event.getRoSGNode().isSameNode(m.task) }
+    if not ResultGateLineup(view, result)
         return
     end if
     if result.source = "refused"
@@ -212,11 +209,7 @@ sub beginLibrary()
     dropLineup()
     m.mode = "session"
     m.loadState = "loading"
-    m.revision = m.revision + 1
-    m.task.control = "STOP"
-    m.task.useSyntheticSnapshot = false
-    m.task.snapshot = {}
-    m.task.cache = {}
+    newAttempt()
     showCard("Loading your library", "Starting")
     task = CreateObject("roSGNode", "SnapshotTask")
     task.observeField("progress", "onSnapshotProgress")
@@ -255,13 +248,12 @@ end function
 
 sub onSnapshotResult(event as object)
     result = event.getData()
-    if m.mode <> "session" or m.loadState <> "loading" or m.loadTask = invalid
-        return
+    current = false
+    if m.loadTask <> invalid
+        current = event.getRoSGNode().isSameNode(m.loadTask)
     end if
-    if type(result) <> "roAssociativeArray"
-        return
-    end if
-    if activeSession() = invalid
+    view = { mode: m.mode, loadState: m.loadState, revision: m.revision, sessionActive: activeSession() <> invalid, senderCurrent: current }
+    if not ResultGateSnapshot(view, result)
         return
     end if
     serverId = m.loadTask.serverId
@@ -271,7 +263,6 @@ sub onSnapshotResult(event as object)
         showCard("Loading your library", "Choosing your channels")
         m.task.snapshot = result.value
         m.task.serverId = serverId
-        m.task.snapshotRevision = m.revision
         startLineupTask()
         return
     end if
@@ -398,6 +389,7 @@ sub onStreamChanged()
     if m.mode = "" and activeSession() = invalid
         ' A demo stream with no server: the stand-in lineup, for the no-server run only.
         m.mode = "standin"
+        newAttempt()
         showCard("StationBreak", "Loading the lineup")
         startLineupTask()
     end if
@@ -480,9 +472,7 @@ sub endSession()
         ' Signed out: the library, the lineup and the picture all go; the next session starts over.
         m.sessionLive = false
         stopLibraryTask()
-        m.task.control = "STOP"
-        m.task.snapshot = {}
-        m.task.cache = {}
+        newAttempt()
         dropLineup()
         m.mode = ""
         m.loadState = ""

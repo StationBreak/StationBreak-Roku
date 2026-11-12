@@ -9,6 +9,8 @@ sub build()
     nowMs = (0# + m.top.nowSeconds) * 1000#
     offset = m.top.utcOffsetMinutes
     serverId = m.top.serverId
+    ' The attempt this run was started for: handed back so the scene can drop a result of an earlier one (ResultGate.bs).
+    revision = m.top.snapshotRevision
     useReal = hasSnapshot(m.top.snapshot)
     source = "demo"
     if useReal
@@ -55,7 +57,7 @@ sub build()
     end if
     if lineup = invalid and source = "snapshot"
         ' A real library the engine refused: NO stand-in (its item ids are made up and must never reach a server). The scene shows a fixed line.
-        m.top.result = { lineup: invalid, model: invalid, source: "refused", stats: invalid, reason: reason }
+        m.top.result = { lineup: invalid, model: invalid, source: "refused", stats: invalid, reason: reason, revision: revision }
         return
     end if
     if lineup = invalid
@@ -64,7 +66,7 @@ sub build()
         lineup = DemoLineup(nowMs, offset)
     end if
     model = GuideBuildModel(lineup, nowMs, GuideWindowSpanMs())
-    m.top.result = { lineup: lineup, model: model, source: source, stats: stats, reason: reason }
+    m.top.result = { lineup: lineup, model: model, source: source, stats: stats, reason: reason, revision: revision }
 end sub
 
 function hasSnapshot(value as dynamic) as boolean

@@ -56,6 +56,14 @@ function fetchServerId(session as object) as dynamic
     if type(id) = "Invalid"
         return JfFail("NotJellyfin")
     end if
+    ' The server that answers must be the one the sign-in saw. A session kept before the id was stored cannot be checked: it is treated as
+    ' an expired one (the scene signs out), never trusted on the probe's word. Nothing token-bearing has been sent at this point.
+    if not JfIsText(session.serverId)
+        return JfFail("SessionExpired")
+    end if
+    if not JfSame(session.serverId, id)
+        return JfFail("ServerMismatch")
+    end if
     return JfOk(id)
 end function
 

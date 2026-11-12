@@ -19,7 +19,7 @@
     time budget running out before enough channels qualified) is the result { lineup: invalid, model: invalid, source: "refused", reason },
     because the stand-in's item ids are not the server's and must never be asked of it.
 
-    OUTPUT  result = { lineup, model, source, stats, reason }, handed over in one field so the lineup and the model always belong to the same
+    OUTPUT  result = { lineup, model, source, stats, reason, revision } (revision: the snapshotRevision the run started with), handed over in one field so the lineup and the model always belong to the same
     moment. lineup and model are the shapes in source/ui/DemoLineup.bs and GuideModel.bs. source is "snapshot", "synthetic", "demo" or "refused"; stats
     (the engine's counts) is invalid for "demo"; reason is a fixed phrase (never server text) when the engine was asked and refused.
     The engine's lineup (or its refusal) is kept in `cache` and reused while the guide's half hour, the source, the server, the offset and snapshotRevision are

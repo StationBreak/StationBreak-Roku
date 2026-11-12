@@ -47,7 +47,7 @@ function page(items as string, total as string, start as string) as object
 end function
 
 function movie1() as string
-    return "{`Id`:`AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE`,`Name`:`SECRETNAME one`,`Type`:`Movie`,`RunTimeTicks`:54000000000,`DateCreated`:`2024-03-05T10:20:30.1234567Z`,`PremiereDate`:`1999-12-31T23:00:00-02:00`,`ProductionYear`:1999,`OfficialRating`:`PG-13`,`Genres`:[`Drama`,`Comedy`],`Tags`:[`x`],`Studios`:[{`Name`:` Acme `},{`Name`:null},null,{`Id`:`s`},{`Name`:`B`}]}"
+    return "{`Id`:`AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE`,`Name`:`SECRETNAME one`,`Overview`:`CANARYTEXT`,`Path`:`/CANARYTEXT/x.mkv`,`SortName`:`CANARYTEXT`,`OriginalTitle`:`CANARYTEXT`,`Type`:`Movie`,`RunTimeTicks`:54000000000,`DateCreated`:`2024-03-05T10:20:30.1234567Z`,`PremiereDate`:`1999-12-31T23:00:00-02:00`,`ProductionYear`:1999,`OfficialRating`:`PG-13`,`Genres`:[`Drama`,`Comedy`],`Tags`:[`x`],`Studios`:[{`Name`:` Acme `},{`Name`:null},null,{`Id`:`s`},{`Name`:`B`}]}"
 end function
 
 function episode1() as string
@@ -108,6 +108,7 @@ sub main()
     check("a movie: no season or episode number", type(a.season) = "Invalid" and type(a.episode) = "Invalid")
     check("a movie: the name is kept as `name` (a made-up one)", JfSame(a.name, "SECRETNAME one"))
     check("a movie: no deletedAt", not a.doesExist("deletedAtMs"))
+    check("canary: Overview, Path, SortName and OriginalTitle are never kept", instr(1, FormatJson(r.value), "CANARYTEXT") = 0)
     e = r.value.items[1]
     check("an episode", e.kind = "episode" and JfSame(e.seriesId, "22222222222222222222222222222222") and JfSame(e.seasonId, "33333333333333333333333333333333") and e.season = 2 and e.episode = 5 and e.runtimeMs = 1800000#)
     check("an episode: the empty rating is a value of its own", JfSame(e.officialRating, "") and JfIsText(e.officialRating))
@@ -186,7 +187,10 @@ sub main()
     check("a series rating of a space is kept as it is", JfSame(sp.value.series[1].officialRating, " ") and len(sp.value.series[1].officialRating) = 1)
     check("a series' name is kept as `name`, and a series with none has invalid", JfSame(sp.value.series[0].name, "SECRETNAME") and type(sp.value.series[1].name) = "Invalid")
     fails("a series with a bad id", JfParseSeriesPage(page("{`Id`:`x`}", "1", "0"), 0, 200), "NotJellyfin")
-    fails("a series with a name that is not text", JfParseSeriesPage(page("{`Id`:`" + LIB() + "`,`Name`:5}", "1", "0"), 0, 200), "NotJellyfin")
+    nt = JfParseSeriesPage(page("{`Id`:`" + LIB() + "`,`Name`:5}", "1", "0"), 0, 200)
+    check("a series with a name that is not text has no name (as an item does): the page still reads", nt.ok and type(nt.value.series[0].name) = "Invalid")
+    nm = JfParseItemsPage(page("{`Id`:`" + LIB() + "`,`Name`:5}", "1", "0"), LIB(), 0, 200)
+    check("an item with a name that is not text has no name, and the page still reads", nm.ok and type(nm.value.items[0].name) = "Invalid")
     fails("a series with genres that are not a list", JfParseSeriesPage(page("{`Id`:`" + LIB() + "`,`Genres`:5}", "1", "0"), 0, 200), "NotJellyfin")
     fails("a series page over its limit", JfParseSeriesPage(page("{`Id`:`" + LIB() + "`},{`Id`:`" + UCase(LIB()) + "`}", "2", "0"), 0, 1), "NotJellyfin")
     one = resp("{`Id`:`" + UCase(LIB()) + "`,`Type`:`Series`,`Name`:`n`,`OfficialRating`:`TV-MA`,`Genres`:[`A`]}")
