@@ -1,0 +1,101 @@
+' "On the air on day d" (spec 23, D1): the one definition the planner, the edits and the day build all read, so what the planner
+' protects, what the basis keeps and what the day build airs agree. Ported from LineupDay.kt and LineupRoll.kt's `rulesFor`
+' (lineupDay.ts, lineupRoll.ts in StationBreak-VegaOS; the rest of LineupRoll.kt, the day-boundary machinery of the planner, is a later
+' slice).
+'
+' A day is { startMs, endMs } (Doubles, milliseconds since 1970, the next day's start): the day-boundary predicates take one, so they
+' are decided by the day and never by the moment asked about, and every lookup of one day agrees. The planner and the edits, which see
+' no scheduler, make the lineup's day from the boundary they are given (LineupDayEndingAt, LineupDayStartingAt). A channel and a lineup
+' are what Lineup.bs builds.
+
+' One broadcast day: from `startMs` up to `endMs`. { ok, value }; the check is the Kotlin `init`'s.
+function LineupDayNew(startMs as double, endMs as double) as object
+    if not (endMs > startMs)
+        return RulesFieldBad("A day ends after it starts")
+    end if
+    return RulesFieldOk({ startMs: startMs, endMs: endMs })
+end function
+
+' The lineup's day that ends at `boundaryMs`, the next broadcast-day start: today, for the planner.
+function LineupDayEndingAt(boundaryMs as double) as object
+    return LineupDayNew(boundaryMs - RecipeResolverDayMs(), boundaryMs)
+end function
+
+' The lineup's day that starts at `boundaryMs`: the first day a change waiting for the boundary applies to.
+function LineupDayStartingAt(boundaryMs as double) as object
+    return LineupDayNew(boundaryMs, boundaryMs + RecipeResolverDayMs())
+end function
+
+' Whether `channel` starts on a later day than `day`: switched on (by the planner) for a boundary at or after the day's end (onSinceMs a
+' time ahead). Nothing of it airs on `day`. A viewer's switch-on in the middle of a day (onSinceMs then) is on the air that very day.
+function LineupStartsAfter(channel as object, day as object) as boolean
+    return channel.onSinceMs >= day.endMs
+end function
+
+' Whether `channel` has left the lineup by `day`: it leaves (leavesAtMs) at or before the day's start, so nothing of it airs on `day`.
+' One that leaves at the next boundary is still on the air today.
+function LineupLeavesBy(channel as object, day as object) as boolean
+    leavesAt = channel.lookup("leavesAtMs")
+    if type(leavesAt) = "Invalid"
+        return false
+    end if
+    return leavesAt <= day.startMs
+end function
+
+' Whether `channel` is on the air on `day`: on, started by then (LineupStartsAfter) and not left (LineupLeavesBy). The three are read
+' one after the other and none is skipped.
+function LineupIsOnAirOn(channel as object, day as object) as boolean
+    isOn = RulesStrEq(channel.state, "on")
+    later = LineupStartsAfter(channel, day)
+    gone = LineupLeavesBy(channel, day)
+    return isOn and not later and not gone
+end function
+
+' The rules for the broadcast day that starts at `dayStartMs`: the previous rules before the starter's rulesFromMs, else the current ones
+' (rulesFor of LineupRoll.kt).
+function LineupStarterRulesFor(starter as object, dayStartMs as double) as object
+    boundary = starter.rulesFromMs
+    previous = starter.previousRules
+    if type(boundary) <> "Invalid"
+        if type(previous) <> "Invalid"
+            if dayStartMs < boundary
+                return previous
+            end if
+        end if
+    end if
+    return starter.rules
+end function
+
+' Whether `channel` is curated on the day that starts at `dayStartMs` (spec 23, F2): an unedited starter whose rules for that day are in
+' the curated order and whose recipe is one of `recipeKeys` (a list of text: the catalog's, the curation reads the recipe). Any other
+' channel, a custom one, an edited starter and a leftovers channel, airs its own pool. Says nothing of whether it is on the air
+' (LineupIsOnAirOn). The checks keep the Kotlin's order, and the rules are read only of an unedited starter.
+function LineupIsCuratedOn(channel as object, dayStartMs as double, recipeKeys as object) as boolean
+    source = channel.source
+    if not LineupSourceIs(source, "starter")
+        return false
+    end if
+    if source.edited
+        return false
+    end if
+    if not RulesStrEq(RulesOrderingMode(LineupStarterRulesFor(source, dayStartMs)), "curated")
+        return false
+    end if
+    return RulesNameIn(source.recipeKey, recipeKeys)
+end function
+
+' The curated on-set of `day`: the IDs of the channels on the air that day (LineupIsOnAirOn) that are curated on it (LineupIsCuratedOn),
+' in lineup order, each once. What the curation homes titles over that day when no basis holds it.
+function LineupCuratedOn(lineup as object, day as object, recipeKeys as object) as object
+    out = []
+    for each channel in lineup.channels
+        onAir = LineupIsOnAirOn(channel, day)
+        curated = LineupIsCuratedOn(channel, day.startMs, recipeKeys)
+        if onAir and curated
+            if not RulesNameIn(channel.id, out)
+                out.push(channel.id)
+            end if
+        end if
+    end for
+    return out
+end function
