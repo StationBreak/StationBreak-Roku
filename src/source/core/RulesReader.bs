@@ -13,9 +13,14 @@
 '   when the whole file could be read (a filler mode other than none) and invalid otherwise.
 ' - kind "invalid": not a valid rules file; `reason` is plain text.
 '
-' Unpaired surrogates: reader.ts refuses a file holding one in any string or member name. The strict readers here already
-' refuse every lone surrogate (as an escape, and as raw UTF-8, which cannot even encode one), so no parsed file holds one
-' and that walk is not repeated.
+' Unpaired surrogates: reader.ts refuses a file holding one in any string or member name. RulesReadBytes refuses them
+' while decoding UTF-8 (a lone surrogate escape is refused by the strict reader, and UTF-8 cannot encode a raw one), so
+' that walk is not repeated. RulesReadText takes a BrightScript string as it is: on a device a string is UTF-8 and
+' cannot hold a raw lone surrogate, but the headless interpreter keeps UTF-16 units and can. A file from outside the app
+' must be read with RulesReadBytes.
+'
+' Nothing in the file may crash the channel: both entry points run under try/catch, and anything thrown reads as
+' "The file could not be read" (reader.ts's readJsonSafely and failed()).
 
 function RulesReaderUnreadable() as string
     return "The file could not be read"
@@ -30,6 +35,14 @@ end function
 ' be valid UTF-8. A caller should read at most RulesLimits().maxBytes + 1 bytes, so an oversized or endless source is
 ' never held in memory.
 function RulesReadBytes(bytes as object) as object
+    try
+        return RulesReadBytesUnguarded(bytes)
+    catch e
+        return RulesReadInvalid(RulesReaderUnreadable())
+    end try
+end function
+
+function RulesReadBytesUnguarded(bytes as object) as object
     if type(bytes) <> "roByteArray"
         return RulesReadInvalid(RulesReaderUnreadable())
     end if
@@ -43,8 +56,17 @@ function RulesReadBytes(bytes as object) as object
     return RulesReadRoot(parsed.value)
 end function
 
-' Reads a file given as text (StrictJsonParse refuses text past the size limit itself).
+' Reads a file given as text (StrictJsonParse refuses text past the size limit itself). For text the app already holds,
+' and for tests: see the note on unpaired surrogates above.
 function RulesReadText(text as string) as object
+    try
+        return RulesReadTextUnguarded(text)
+    catch e
+        return RulesReadInvalid(RulesReaderUnreadable())
+    end try
+end function
+
+function RulesReadTextUnguarded(text as string) as object
     parsed = StrictJsonParse(text)
     if not parsed.ok
         return RulesReadInvalid(parsed.reason)
@@ -100,12 +122,10 @@ function RulesVersionGate(root as object) as object
         return { kind: "invalid", reason: notWhole }
     end if
     ' A JSON number from the strict reader is already well formed; a whole number has no fraction and no exponent.
-    for i = 1 to len(text)
-        c = asc(mid(text, i, 1))
-        if c = 46 or c = 101 or c = 69
-            return { kind: "invalid", reason: notWhole }
-        end if
-    end for
+    ' Instr is native and linear: a character-by-character mid() scan is quadratic on a device.
+    if Instr(1, text, ".") > 0 or Instr(1, text, "e") > 0 or Instr(1, text, "E") > 0
+        return { kind: "invalid", reason: notWhole }
+    end if
 
     negative = len(text) > 0 and asc(text) = 45
     magnitude = text
@@ -136,7 +156,7 @@ function RulesVersionGate(root as object) as object
         return { kind: "newer", version: magnitude }
     end if
     ' 1 to the supported version: at most one digit here.
-    return { kind: "current", value: asc(magnitude) - 48 }
+    return { kind: "current", value: Int(val(magnitude, 10)) }
 end function
 
 ' Decodes a current-version file and classifies the result as reader.ts does: a read failure is invalid; a failed type

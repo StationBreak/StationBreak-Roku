@@ -236,6 +236,13 @@ function generateExamples() {
   const results = require("../tests/exampleResults.js");
   const overrides = require("../tests/exampleInterpreterOverrides.js");
   const names = Object.keys(results);
+  // An override must name a published example and must change its verdict, or it hides nothing and is stale.
+  for (const [name, verdict] of Object.entries(overrides)) {
+    if (!(name in results))
+      throw new Error(`override for unknown example ${name}`);
+    if (verdict === results[name])
+      throw new Error(`override for ${name} matches the reference; remove it`);
+  }
   const lines = ["sub RunExamples()"];
   for (const name of names) {
     const hex = fs.readFileSync(path.join(exampleDir, name)).toString("hex");
