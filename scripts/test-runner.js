@@ -481,6 +481,112 @@ try {
   record("rules decode", false, e.message);
 }
 
+// 4k. The rules reader against every published example file, read from the reference checkout as bytes and compared
+// with the reference reader's verdicts (tests/exampleResults.js).
+try {
+  const { generateExamples } = require("./gen-vectors");
+  const staging = path.join(
+    root,
+    "out",
+    ".roku-deploy-staging",
+    "source",
+    "core",
+  );
+  const generated = path.join(root, "out", "tests", "examples.generated.brs");
+  fs.mkdirSync(path.dirname(generated), { recursive: true });
+  const examples = generateExamples();
+  fs.writeFileSync(generated, examples.text);
+  const out = execFileSync(
+    path.join(root, "node_modules", ".bin", "brs"),
+    [
+      ...[
+        "StrictJson",
+        "StrictJsonBytes",
+        "CanonicalId",
+        "U64",
+        "Primitives",
+        "U64Decimal",
+        "Seeds",
+        "RulesVocabulary",
+        "RulesFields",
+        "RulesSources",
+        "RulesFilters",
+        "RulesTiming",
+        "RulesOrdering",
+        "RulesDecode",
+        "RulesReader",
+      ].map((name) => path.join(staging, `${name}.brs`)),
+      generated,
+      path.join(root, "tests", "examples.test.brs"),
+    ],
+    { cwd: root, encoding: "utf-8" },
+  );
+  const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+  const ran = done !== null ? Number(done[1]) : 0;
+  const ok =
+    done !== null &&
+    Number(done[2]) === 0 &&
+    ran === examples.count &&
+    ran >= 70 &&
+    !out.includes("FAIL");
+  record(
+    "rules reader examples",
+    ok,
+    ok ? "" : `ran ${ran}: ${out.trim().slice(0, 2000)}`,
+  );
+} catch (e) {
+  record("rules reader examples", false, e.message);
+}
+
+// 4l. The rules reader's version gate and classification, run headlessly.
+try {
+  const staging = path.join(
+    root,
+    "out",
+    ".roku-deploy-staging",
+    "source",
+    "core",
+  );
+  const out = execFileSync(
+    path.join(root, "node_modules", ".bin", "brs"),
+    [
+      ...[
+        "StrictJson",
+        "StrictJsonBytes",
+        "CanonicalId",
+        "U64",
+        "Primitives",
+        "U64Decimal",
+        "Seeds",
+        "RulesVocabulary",
+        "RulesFields",
+        "RulesSources",
+        "RulesFilters",
+        "RulesTiming",
+        "RulesOrdering",
+        "RulesDecode",
+        "RulesReader",
+      ].map((name) => path.join(staging, `${name}.brs`)),
+      path.join(root, "tests", "rulesreader.test.brs"),
+    ],
+    { cwd: root, encoding: "utf-8" },
+  );
+  const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+  const ran = done !== null ? Number(done[1]) : 0;
+  const ok =
+    done !== null &&
+    Number(done[2]) === 0 &&
+    ran >= 45 &&
+    !out.includes("FAIL");
+  record(
+    "rules reader",
+    ok,
+    ok ? "" : `ran ${ran}: ${out.trim().slice(0, 2000)}`,
+  );
+} catch (e) {
+  record("rules reader", false, e.message);
+}
+
 // 5. The rating ladder against rating.json, run headlessly.
 try {
   const { generateRating } = require("./gen-vectors");

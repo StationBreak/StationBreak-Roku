@@ -220,4 +220,35 @@ function generateRating() {
   return lines.join("\n") + "\n";
 }
 
-module.exports = { generate, vectorCheckCount, generateRating };
+// Every published example file as bytes, with what the reference reader makes of it, as one BrightScript sub. The files
+// are read from the reference checkout at test time and never copied into this repository.
+const exampleDir = path.resolve(
+  __dirname,
+  "..",
+  "..",
+  "stationbreaktv",
+  "docs",
+  "rules-format",
+  "examples",
+);
+
+function generateExamples() {
+  const results = require("../tests/exampleResults.js");
+  const overrides = require("../tests/exampleInterpreterOverrides.js");
+  const names = Object.keys(results);
+  const lines = ["sub RunExamples()"];
+  for (const name of names) {
+    const hex = fs.readFileSync(path.join(exampleDir, name)).toString("hex");
+    const expected = overrides[name] ?? results[name];
+    lines.push(`    checkExample(${bs(name)}, ${q(hex)}, ${bs(expected)})`);
+  }
+  lines.push("end sub", "");
+  return { text: lines.join("\n"), count: names.length };
+}
+
+module.exports = {
+  generate,
+  vectorCheckCount,
+  generateRating,
+  generateExamples,
+};

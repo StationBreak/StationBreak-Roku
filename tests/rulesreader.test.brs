@@ -1,0 +1,106 @@
+' Headless test for the version gate and the classification of src/source/core/RulesReader.bs (the published examples are
+' checked separately against the reference's verdicts). A backtick stands for a double quote.
+
+sub check(name as string, ok as boolean)
+    m.total = m.total + 1
+    if not ok
+        m.failed = m.failed + 1
+        print "FAIL " + name
+    end if
+end sub
+
+function jq(text as string) as string
+    out = ""
+    for i = 1 to len(text)
+        c = mid(text, i, 1)
+        if c = "`"
+            out = out + Chr(34)
+        else
+            out = out + c
+        end if
+    end for
+    return out
+end function
+
+function same(a as dynamic, b as string) as boolean
+    if type(a) <> "roString" and type(a) <> "String"
+        return false
+    end if
+    return RulesStrEq(a, b)
+end function
+
+function Body() as string
+    return ",`seed`:`1`,`sources`:[{`type`:`library`,`id`:`" + String(32, "a") + "`}],`timing`:{`broadcastDay`:{`utcOffsetMinutes`:0}}}"
+end function
+
+function ReadDoc(version as string) as object
+    return RulesReadText(jq("{`formatVersion`:" + version + Body()))
+end function
+
+sub main()
+    m.total = 0
+    m.failed = 0
+    notWhole = "formatVersion must be a whole number of 1 or more"
+    belowOne = "formatVersion must be 1 or more"
+
+    for each v in ["1", "2", "3"]
+        check("version " + v + " is read", same(ReadDoc(v).kind, "ok"))
+    end for
+    for each v in ["4", "10", "99", "9223372036854775807"]
+        r = ReadDoc(v)
+        check("version " + v + " needs an update", same(r.kind, "updateRequired") and same(r.version, v))
+    end for
+    for each v in ["9223372036854775808", "99999999999999999999", "100000000000000000000000"]
+        r = ReadDoc(v)
+        check("version " + v + " too big for a Long is the largest Long", same(r.kind, "updateRequired") and same(r.version, "9223372036854775807"))
+    end for
+    for each v in ["0", "-0", "-1", "-3", "-9223372036854775808", "-9223372036854775809", "-99999999999999999999"]
+        r = ReadDoc(v)
+        check("version " + v + " is below one", same(r.kind, "invalid") and same(r.reason, belowOne))
+    end for
+    for each v in ["1.0", "2.5", "1e2", "1E0", "0.5", "`3`", "null", "true", "[3]", "{}"]
+        r = ReadDoc(v)
+        check("version " + v + " is not a whole number", same(r.kind, "invalid") and same(r.reason, notWhole))
+    end for
+    r = RulesReadText(jq("{`seed`:`1`}"))
+    check("a missing version is not a whole number", same(r.reason, notWhole))
+    check("a newer file is not read further", same(RulesReadText(jq("{`formatVersion`:4,`seed`:5}")).kind, "updateRequired"))
+    check("an invalid body with a newer version still needs an update", same(RulesReadText(jq("{`formatVersion`:7}")).kind, "updateRequired"))
+
+    ' The root.
+    for each root in ["[]", "5", "`x`", "null", "true"]
+        r = RulesReadText(jq(root))
+        check("root " + root + " is not an object", same(r.kind, "invalid") and same(r.reason, "The file is not a JSON object"))
+    end for
+    check("bad JSON is invalid with the reader's reason", same(RulesReadText("{").kind, "invalid") and same(RulesReadText("{").reason, "The file is not valid JSON"))
+
+    ' Bytes.
+    b = CreateObject("roByteArray")
+    b.FromAsciiString(jq("{`formatVersion`:1" + Body()))
+    check("bytes are read", same(RulesReadBytes(b).kind, "ok"))
+    big = CreateObject("roByteArray")
+    big.FromAsciiString(String(RulesLimits().maxBytes + 1, " "))
+    r = RulesReadBytes(big)
+    check("too many bytes", same(r.kind, "invalid") and same(r.reason, "The file is larger than 256 KiB"))
+    bom = CreateObject("roByteArray")
+    bom.FromHexString("efbbbf7b7d")
+    check("a byte-order mark", same(RulesReadBytes(bom).reason, "The file starts with a byte-order mark"))
+    check("not a byte array", same(RulesReadBytes("{}").kind, "invalid") and same(RulesReadBytes("{}").reason, "The file could not be read"))
+
+    ' Classification.
+    r = RulesReadText(jq("{`formatVersion`:1" + Body()))
+    check("ok carries the rules", not (r.rules = invalid) and r.rules.formatVersion = 1)
+    r = RulesReadText(jq("{`formatVersion`:1,`seed`:`1`,`sources`:[{`type`:`playlist`}],`timing`:{`broadcastDay`:{`utcOffsetMinutes`:0}}}"))
+    check("all sources unknown: unsupported, not invalid (a CHECK failure with a kind recorded)", same(r.kind, "unsupported") and same(r.reason, "source kind 'playlist' is not known to this version") and r.rules = invalid)
+    r = RulesReadText(jq("{`formatVersion`:1,`seed`:`1`,`sources`:[{`type`:`playlist`},{`type`:`library`,`id`:`" + String(32, "a") + "`}],`timing`:{`broadcastDay`:{`utcOffsetMinutes`:0}}}"))
+    check("an unknown kind among known ones: unsupported, no rules handed out", same(r.kind, "unsupported") and r.rules = invalid)
+    r = RulesReadText(jq("{`formatVersion`:1,`seed`:`1`,`sources`:[{`type`:`playlist`},{`type`:`library`}],`timing`:{`broadcastDay`:{`utcOffsetMinutes`:0}}}"))
+    check("a READ failure after an unknown kind is still invalid", same(r.kind, "invalid") and same(r.reason, "sources[1].id is missing"))
+    r = RulesReadText(jq("{`formatVersion`:2,`seed`:`1`,`sources`:[{`type`:`library`,`id`:`" + String(32, "a") + "`}],`ordering`:{`mode`:`rotation`},`timing`:{`epochHours`:12,`broadcastDay`:{`utcOffsetMinutes`:0}}}"))
+    check("a CHECK failure with nothing unknown is invalid", same(r.kind, "invalid") and same(r.reason, "Caps need a 24-hour epoch"))
+    r = RulesReadText(jq("{`formatVersion`:1" + Mid(Body(), 1, len(Body()) - 1) + ",`filler`:{`mode`:`padToGrid`,`source`:{`type`:`tag`,`name`:`t`}}}"))
+    check("a filler mode other than none: unsupported with its rules", same(r.kind, "unsupported") and same(r.reason, "filler mode 'padToGrid' is not scheduled here") and not (r.rules = invalid))
+    check("digits compare by value", RulesDigitsGreater("10", "9") and not RulesDigitsGreater("9", "10") and not RulesDigitsGreater("7", "7") and RulesDigitsGreater("9223372036854775808", "9223372036854775807"))
+
+    print "DONE " + stri(m.total) + " checks, " + stri(m.failed) + " failed"
+end sub
