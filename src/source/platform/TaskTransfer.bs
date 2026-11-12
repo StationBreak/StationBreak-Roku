@@ -4,26 +4,33 @@
 ' headless; this file is the thin shell around the device calls, unverified until a device run. NOTHING in it prints.
 
 function JfRunCall(request as dynamic, session as dynamic, kind as string, args as dynamic) as object
+    return JfRunCallSized(request, session, kind, args).result
+end function
+
+' As JfRunCall, plus the size of the answer read: { result, bytes }. `bytes` is a number (0 when no answer came): the larger of the body's
+' text length (a floor on a device: a character is one to four bytes) and a Content-Length that is plain digits. Nothing else is passed.
+function JfRunCallSized(request as dynamic, session as dynamic, kind as string, args as dynamic) as object
     planned = JfPrepareCall(request, session, JfBuildTransportProfile())
     if not planned.ok
-        return planned
+        return { result: planned, bytes: 0 }
     end if
     plan = planned.value
     sent = JfTransfer(plan)
     if not sent.ok
-        return sent
+        return { result: sent, bytes: 0 }
     end if
+    bytes = JfSentBytes(sent.body, sent.contentLength)
     ' roUrlTransfer exposes no final URL that is known of, so none is passed (JfCheckFinalUrl: an open device measurement). What it does
     ' expose (a 3xx status, a Location header) is checked: a redirect seen means Redirected, and nothing is parsed or stored.
     if JfRedirectSeen(sent.code, sent.headers)
-        return JfFail("Redirected")
+        return { result: JfFail("Redirected"), bytes: bytes }
     end if
     where = JfCheckFinalUrl(plan.address, invalid)
     if not where.ok
-        return where
+        return { result: where, bytes: bytes }
     end if
     response = JfAnswerOf(sent.code, sent.body, sent.contentLength, plan.maxBodyBytes)
-    return JfParseAnswer(kind, response, args)
+    return { result: JfParseAnswer(kind, response, args), bytes: bytes }
 end function
 
 ' The transport profile of this build. A default build has no allowance: JfTransportProfile() refuses a body secret. A build made with

@@ -20,9 +20,16 @@ sub fetch()
     serverId = probed.value
     current = JfSnapshotStart(session)
     while current.kind = "request"
-        answer = JfRunCall(current.request, session, current.parser, current.args)
-        ' The state never holds the token; the session stays in this function.
-        current = JfSnapshotStep(current.state, answer)
+        ' The stored session is read again before EVERY request: if it is gone, or its address, user, token or device id are no longer the
+        ' ones this fetch began with (a sign-out, or a sign-in as another user, while it ran), nothing more is sent. The comparison is
+        ' here on the Task thread; the token is never on a field or in the state.
+        latest = storedSession()
+        if not JfSessionSame(session, latest)
+            current = JfSnapFail(JfFail("SessionExpired"))
+            exit while
+        end if
+        sent = JfRunCallSized(current.request, session, current.parser, current.args)
+        current = JfSnapshotStep(current.state, sent.result, sent.bytes)
         if current.kind = "request"
             m.top.progress = JfSnapCounts(current.state)
         end if

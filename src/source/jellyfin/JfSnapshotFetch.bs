@@ -10,7 +10,8 @@
 '                                                      JfSnapshotStep(state, thatTypedResult)
 '   { kind: "done", snapshot, counts }                 snapshot is PoolSnapshotOf's value (RuleSnapshot.bs): the snapshot the pool reads
 '   { kind: "failed", failure }                        failure is a typed failure { ok: false, reason, causes }
-' A failed answer is passed through UNCHANGED (SessionExpired stays SessionExpired). The state holds the user id and what has been read,
+' A failed answer keeps its kind (SessionExpired stays SessionExpired) but is REBUILT from the fixed names (JfSnapRebuild), not passed on
+' as it came. The state holds the user id and what has been read,
 ' never the token or the session.
 '
 ' THE SEQUENCE, as the reference's sync reads a library: the user's libraries; for each library its series (paged) and then its movies and
@@ -23,7 +24,8 @@
 ' BOUNDS: pages of JfMaxPageSize() (200); at most JfMaxTotalItems() (50,000) items and as many series IN ALL (the first page's total of each
 ' library is added up before its pages are read, so a library that would pass the cap is refused up front, not read in part); every page
 ' must advance (JfNextPage refuses an empty page before the total, and the start index must grow here too); at most JfSnapshotMaxRequests()
-' requests. Anything over fails ServerError.
+' requests; the collections and their members are capped IN ALL the same way (declared totals summed); and the sum of the answers' sizes
+' stays within JfSnapshotMaxBytes() (the caller passes each answer's size with it, a number only). Anything over fails ServerError.
 
 function JfSnapshotMaxRequests() as integer
     return 2000
@@ -33,11 +35,40 @@ function JfSnapshotHiddenLookups() as integer
     return 200
 end function
 
+' The most of answers a fetch reads IN ALL: the sum of the body sizes over every page. A conservative guess (64 MiB), NOT a measurement:
+' the entry caps count entries, not bytes, and nothing here knows what a low-end Roku can hold (docs/spikes/device-checklist.md, the
+' snapshot memory item). Over it the fetch fails ServerError.
+function JfSnapshotMaxBytes() as integer
+    return 67108864
+end function
+
 function JfSnapFail(failure as dynamic) as object
+    return { kind: "failed", failure: JfSnapRebuild(failure) }
+end function
+
+' A failure rebuilt from the closed lists only: the reason through JfFail (an unknown kind reads as Unknown), the causes limited to the
+' fixed transport names (JfTransportFailures()). Nothing else the answer carried is kept.
+function JfSnapRebuild(failure as dynamic) as object
     if type(failure) <> "roAssociativeArray"
-        failure = JfFail("Unknown")
+        return JfFail("Unknown")
     end if
-    return { kind: "failed", failure: failure }
+    kind = "Unknown"
+    if JfIsText(failure.reason)
+        kind = failure.reason
+    end if
+    causes = []
+    if type(failure.causes) = "roArray"
+        for each cause in failure.causes
+            if JfIsText(cause)
+                for each known in JfTransportFailures()
+                    if JfSame(known, cause) and causes.count() < JfTransportFailures().count()
+                        causes.push(known)
+                    end if
+                end for
+            end if
+        end for
+    end if
+    return JfFailure(kind, causes)
 end function
 
 function JfSnapCounts(state as object) as object
@@ -114,19 +145,24 @@ function JfSnapshotStart(session as dynamic) as object
     end if
     state = {
         phase: "libraries", userId: userId, requests: 0, libs: [], libIndex: 0, items: [], series: [], boxes: [], collections: [],
-        members: [], boxIndex: 0, hidden: [], hiddenIndex: 0, page: { start: 0, total: invalid }, declaredItems: 0, declaredSeries: 0
+        members: [], boxIndex: 0, hidden: [], hiddenIndex: 0, page: { start: 0, total: invalid }, declaredItems: 0, declaredSeries: 0,
+        declaredCollections: 0, declaredMembers: 0, bytes: 0
     }
     return JfSnapAsk(state, JfReqLibraries(), "libraries", {})
 end function
 
 ' ---------------------------------------------------------------------------------------------------------------- step
 
-function JfSnapshotStep(state as dynamic, result as dynamic) as object
+' `bytes` is the size of the answer `result` was read from (a number, 0 or more).
+function JfSnapshotStep(state as dynamic, result as dynamic, bytes as dynamic) as object
     if type(state) <> "roAssociativeArray" or type(result) <> "roAssociativeArray"
         return JfSnapFail(JfFail("Unknown"))
     end if
     if not JfIsTrue(result.ok)
         return JfSnapFail(result)
+    end if
+    if not JfSnapSpend(state, bytes)
+        return JfSnapFail(JfFail("ServerError"))
     end if
     phase = state.phase
     value = result.value
@@ -144,6 +180,19 @@ function JfSnapshotStep(state as dynamic, result as dynamic) as object
         return JfSnapOnHidden(state, value)
     end if
     return JfSnapFail(JfFail("Unknown"))
+end function
+
+' Adds `bytes` to what the fetch has read; false when it is not a size or the sum passes JfSnapshotMaxBytes().
+function JfSnapSpend(state as object, bytes as dynamic) as boolean
+    kind = type(bytes)
+    if kind <> "Integer" and kind <> "roInt" and kind <> "Float" and kind <> "roFloat" and kind <> "Double" and kind <> "roDouble" and kind <> "LongInteger" and kind <> "roLongInteger"
+        return false
+    end if
+    if bytes < 0 or bytes > JfSnapshotMaxBytes()
+        return false
+    end if
+    state.bytes = state.bytes + bytes
+    return state.bytes <= JfSnapshotMaxBytes()
 end function
 
 function JfSnapOnLibraries(state as object, value as dynamic) as object
@@ -226,6 +275,9 @@ function JfSnapOnCollections(state as object, value as dynamic) as object
     if type(value) <> "roAssociativeArray" or type(value.collections) <> "roArray"
         return JfSnapFail(JfFail("NotJellyfin"))
     end if
+    if not JfSnapDeclare(state, "declaredCollections", value.totalCount)
+        return JfSnapFail(JfFail("ServerError"))
+    end if
     for each entry in value.collections
         state.boxes.push(entry)
     end for
@@ -257,6 +309,9 @@ end function
 function JfSnapOnMembers(state as object, value as dynamic) as object
     if type(value) <> "roAssociativeArray" or type(value.members) <> "roArray"
         return JfSnapFail(JfFail("NotJellyfin"))
+    end if
+    if not JfSnapDeclare(state, "declaredMembers", value.totalCount)
+        return JfSnapFail(JfFail("ServerError"))
     end if
     for each entry in value.members
         state.members.push(entry)
@@ -313,13 +368,16 @@ function JfSnapNextHidden(state as object) as object
     return JfSnapAsk(state, JfReqSeriesById(state.userId, id), "series", { asked: id })
 end function
 
-' `value` is the series, or invalid when the server says there is none (left out: its episodes fail closed).
+' `value` is the series, or invalid when the server says there is none (left out: its episodes fail closed). Anything else is not an
+' answer this phase can get from the parser: NotJellyfin.
 function JfSnapOnHidden(state as object, value as dynamic) as object
     asked = state.hidden[state.hiddenIndex]
     if type(value) = "roAssociativeArray"
         if JfSame(value.id, asked)
             state.series.push(value)
         end if
+    else if type(value) <> "Invalid"
+        return JfSnapFail(JfFail("NotJellyfin"))
     end if
     state.hiddenIndex = state.hiddenIndex + 1
     return JfSnapNextHidden(state)

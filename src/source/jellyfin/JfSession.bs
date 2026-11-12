@@ -81,6 +81,21 @@ function JfSessionForCalls(session as dynamic, identity as dynamic) as object
     return JfOk(value)
 end function
 
+' Whether two checked sessions (JfSessionCheck's copies) are the same sign-in: the same address, user, token, device id and binding.
+' For a Task that must stop when the stored session changed under it. Compares inside the caller's thread; returns only a Boolean.
+function JfSessionSame(a as dynamic, b as dynamic) as boolean
+    if type(a) <> "roAssociativeArray" or type(b) <> "roAssociativeArray"
+        return false
+    end if
+    if not JfAddressesEqual(a.address, b.address)
+        return false
+    end if
+    if not JfIsText(a.token) or not JfIsText(b.token)
+        return false
+    end if
+    return JfSame(a.token, b.token) and JfSame(a.userId, b.userId) and JfSame(a.deviceId, b.deviceId) and JfIsTrue(a.bound) = JfIsTrue(b.bound)
+end function
+
 function JfFlag(on as boolean) as string
     if on
         return "1"

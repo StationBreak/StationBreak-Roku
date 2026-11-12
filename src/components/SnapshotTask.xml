@@ -7,7 +7,11 @@
 
     START: make one node per fetch, observe `result`, then set control = "RUN". There is NO input field: the task reads the stored
     session (SessionStore) and the app identity itself, so the token is never on an interface field. No session stored is SessionExpired.
-    Do not run it while signed out; a sign-out while it runs ends in SessionExpired at the next request.
+    Do not run it while signed out. The stored session is read again before EACH request (on this thread; the token is never on a field or
+    in the state): if it is gone, or its address, user, token or device id differ from the ones the fetch began with, the fetch stops with
+    SessionExpired and sends nothing more.
+    BOUNDS: at most JfSnapshotMaxRequests() requests and JfMaxTotalItems() entries of each kind, and JfSnapshotMaxBytes() of answers in all
+    (a guess, not a measurement: see docs/spikes/device-checklist.md); over any of them the result is ServerError.
 
     OUTPUT
       progress  assocarray, counts only, updated after every answer: { phase, libraries, librariesDone, items, series, collections, requests }

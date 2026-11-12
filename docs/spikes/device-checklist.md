@@ -325,3 +325,19 @@ user name, a title or a token in the notes: write what the screen and the player
 - [ ] **Sign-out.** Rewind, Sign out: the picture stops, the lineup and the library are gone, sign-in shows; signing in as another user
       starts a fresh load (no channel of the earlier user).
 - [ ] **No fallback.** With a session, the synthetic and stand-in lineups never show, even with the launch argument `syntheticLibrary=1`.
+
+## Snapshot fetch (#8)
+
+`SnapshotTask` cannot run under `brs`; the state machine behind it (`JfSnapshotFetch.bs`) is tested headless (`tests/jfsnapshotfetch.test.brs`).
+Use a synthetic or a throwaway test server, never a real library.
+
+- [ ] **Snapshot memory budget (the real number is owed).** The caps count entries (`JfMaxTotalItems()`, 50,000 of each kind, and the
+      collections and their members in all) and the fetch keeps a running total of the sizes of all the answers it read, failing `ServerError`
+      past `JfSnapshotMaxBytes()` (`JfSnapshotFetch.bs`). The 64 MiB there is a conservative GUESS, not a measurement. On the lowest-end
+      Roku, build a synthetic library at the item cap (with long overviews/genres, and many collections) and record the memory of the
+      `SnapshotTask` thread and of the node-field copy of the result (the snapshot is copied when `result` is set; doubles and `invalid`
+      members may not survive the copy: check). Then set `JfSnapshotMaxBytes()` and the entry caps from that, and record the numbers here.
+      The size counted is the body's text length or a plain-digits `Content-Length`, whichever is larger (a floor on bytes): check that
+      `Content-Length` is visible on a device.
+- [ ] **A changed session stops the fetch.** Start a fetch against a throwaway server, sign out (and, separately, sign in as another user) while
+      it runs: it ends `SessionExpired` and the server sees no further request.
