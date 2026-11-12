@@ -1,0 +1,11 @@
+sub init()
+    m.top.functionName = "build"
+end sub
+
+' Runs on the task's own thread.
+sub build()
+    nowMs = (0# + m.top.nowSeconds) * 1000#
+    lineup = DemoLineup(nowMs, m.top.utcOffsetMinutes)
+    model = GuideBuildModel(lineup, nowMs, GuideWindowSpanMs())
+    m.top.result = { lineup: lineup, model: model }
+end sub

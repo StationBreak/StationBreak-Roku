@@ -1,7 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The app's scene: the live TV screen, and the fields it exposes (aliases of LiveScene's, see there). -->
 <component name="MainScene" extends="Scene">
+    <interface>
+        <field id="streamUrl" type="string" alias="live.streamUrl" />
+        <field id="streamFormat" type="string" alias="live.streamFormat" />
+        <field id="startOffsetMs" type="integer" alias="live.startOffsetMs" />
+        <field id="tuned" type="assocarray" alias="live.tuned" />
+        <field id="exitRequested" type="boolean" alias="live.exitRequested" />
+    </interface>
     <script type="text/brightscript" uri="pkg:/components/MainScene.bs" />
     <children>
-        <Label id="title" />
+        <LiveScene id="live" />
     </children>
 </component>

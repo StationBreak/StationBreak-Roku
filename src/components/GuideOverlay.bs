@@ -1,0 +1,237 @@
+' The guide overlay: draws what GuideModel.bs decides (see GuideStateKey) and reports tune, close and exit as `action`.
+'
+' Why not TimeGrid. The built-in TimeGrid scrolls and draws well on a low-end device, but it cannot meet the reference's behaviour here:
+' it has no wrap at the top and bottom row (the reference wraps, ADR-0008 addendum / GuideFocus.kt), keeps its own focus so the
+' reference's rules (Up and Down by a time anchor never earlier than now, skipping rows with no cells, Back to the playing cell, the
+' menu row) cannot be applied or tested headless, and takes one flat title per programme, so a slate, an "Unavailable" programme and a
+' cell cut at the window edge cannot be told apart or labelled. So, like the built guide in the reference (which also left standard
+' lists for a model-driven grid), the grid is a few rows of plain nodes laid out by time from one origin. Rebuilding about 5 rows of
+' 3 to 6 cells on each key press is cheap in nodes; its cost on a low-end Roku is a device check (docs/spikes/device-checklist.md).
+'
+' Layout (FHD): channel column x 96 to 338, time columns x 348 to 1824 (90 minutes), five rows of 84 px from y 498 with 8 px between.
+
+sub init()
+    m.gridLayer = m.top.findNode("gridLayer")
+    m.channelLine = m.top.findNode("channelLine")
+    m.clock = m.top.findNode("clock")
+    m.detailTitle = m.top.findNode("detailTitle")
+    m.detailSubtitle = m.top.findNode("detailSubtitle")
+    m.detailTime = m.top.findNode("detailTime")
+    m.detailOverview = m.top.findNode("detailOverview")
+    m.exitRing = m.top.findNode("exitRing")
+    m.exitChip = m.top.findNode("exitChip")
+    m.exitLabel = m.top.findNode("exitLabel")
+    m.hints = m.top.findNode("hints")
+    m.state = invalid
+    m.sequence = 0
+    m.top.visible = false
+end sub
+
+function currentNowMs() as double
+    return (0# + m.top.nowSeconds) * 1000#
+end function
+
+function gridLeft() as float
+    return 348
+end function
+
+function gridWidth() as float
+    return 1476
+end function
+
+function rowTop(slot as integer) as float
+    return 498 + slot * 92
+end function
+
+function newRect(x as float, y as float, w as float, h as float, color as string) as object
+    node = CreateObject("roSGNode", "Rectangle")
+    node.translation = [x, y]
+    node.width = w
+    node.height = h
+    node.color = color
+    return node
+end function
+
+function newLabel(x as float, y as float, w as float, h as float, text as string, font as string, color as string) as object
+    node = CreateObject("roSGNode", "Label")
+    node.translation = [x, y]
+    node.width = w
+    node.height = h
+    node.font = font
+    node.color = color
+    node.vertAlign = "center"
+    node.text = text
+    return node
+end function
+
+' A new model (the clock ticked, or the first one arrived): keep the focus where it still resolves.
+sub onModel()
+    if not m.top.open
+        return
+    end if
+    if m.top.model = invalid
+        return
+    end if
+    if m.state = invalid
+        m.state = GuideStateOpen(m.top.model, m.top.playingChannelId, currentNowMs())
+    else
+        m.state = GuideStateRefresh(m.top.model, m.state, m.top.playingChannelId, currentNowMs())
+    end if
+    render()
+end sub
+
+sub onOpen()
+    if m.top.open
+        if m.top.model = invalid
+            m.top.open = false
+            return
+        end if
+        m.state = GuideStateOpen(m.top.model, m.top.playingChannelId, currentNowMs())
+        m.top.visible = true
+        render()
+    else
+        m.top.visible = false
+        m.state = invalid
+    end if
+end sub
+
+sub emit(kind as string, channelId as dynamic)
+    m.sequence = m.sequence + 1
+    m.top.action = { kind: kind, channelId: channelId, seq: m.sequence }
+end sub
+
+function onKeyEvent(key as string, press as boolean) as boolean
+    if not press
+        return false
+    end if
+    if m.state = invalid or m.top.model = invalid
+        return false
+    end if
+    known = key = "up" or key = "down" or key = "left" or key = "right" or key = "OK" or key = "back" or key = "options"
+    if not known
+        return false
+    end if
+    outcome = GuideStateKey(m.top.model, m.state, key, m.top.playingChannelId, currentNowMs())
+    m.state = outcome.state
+    render()
+    if outcome.action.kind <> "none"
+        emit(outcome.action.kind, outcome.action.channelId)
+    end if
+    return true
+end function
+
+sub render()
+    model = m.top.model
+    state = m.state
+    offset = m.top.utcOffsetMinutes
+    nowMs = currentNowMs()
+    m.gridLayer.removeChildrenIndex(m.gridLayer.getChildCount(), 0)
+
+    details = GuideDetailsFor(model, state.focus, nowMs, offset)
+    m.channelLine.text = details.channelLine
+    m.clock.text = GuideWeekdayText(nowMs, offset) + " " + GuideClockText(nowMs, offset)
+    m.detailTitle.text = details.title
+    m.detailSubtitle.text = details.subtitle
+    m.detailTime.text = details.timeLine
+    m.detailOverview.text = details.overview
+    m.exitRing.visible = state.onMenu
+    if state.onMenu
+        m.exitChip.color = "0xFFA040FF"
+        m.exitLabel.color = "0x101010FF"
+    else
+        m.exitChip.color = "0x24242EFF"
+        m.exitLabel.color = "0xC8C8D0FF"
+    end if
+
+    hints = GuideHints(model, state, m.top.playingChannelId, nowMs)
+    m.hints.text = hints.ok + "          " + hints.back + "          " + hints.close
+    if model.rows.count() = 0
+        m.gridLayer.appendChild(newLabel(gridLeft(), rowTop(0), gridWidth(), 84, "Nothing is on right now.", "font:MediumSystemFont", "0xC8C8D0FF"))
+        return
+    end if
+
+    span = GuideViewportSpanMs()
+    pxPerMs = gridWidth() / span
+    ticks = GuideTicks(state.viewportStartMs, span, offset)
+    for each tick in ticks
+        x = gridLeft() + (tick.atMs - state.viewportStartMs) * pxPerMs
+        m.gridLayer.appendChild(newLabel(x + 8, 438, gridWidth() / 3 - 8, 48, tick.text, "font:SmallSystemFont", "0xC8C8D0FF"))
+    end for
+
+    for slot = 0 to GuideVisibleRows() - 1
+        rowIndex = state.firstVisibleRow + slot
+        if rowIndex < model.rows.count()
+            renderRow(model.rows[rowIndex], slot, state, pxPerMs)
+        end if
+    end for
+
+    ' The now line over the grid, when now is in view.
+    if nowMs >= state.viewportStartMs and nowMs < state.viewportStartMs + span
+        nowX = gridLeft() + (nowMs - state.viewportStartMs) * pxPerMs
+        m.gridLayer.appendChild(newRect(nowX - 2, 438, 4, rowTop(GuideVisibleRows() - 1) + 84 - 438, "0xFF5050FF"))
+    end if
+end sub
+
+sub renderRow(row as object, slot as integer, state as object, pxPerMs as float)
+    top = rowTop(slot)
+    playing = row.channelId = m.top.playingChannelId
+    channelColor = "0x24242EFF"
+    if playing
+        channelColor = "0x3A3550FF"
+        m.gridLayer.appendChild(newRect(96, top, 8, 84, "0xFFA040FF"))
+    end if
+    m.gridLayer.appendChild(newRect(104, top, 234, 84, channelColor))
+    m.gridLayer.appendChild(newLabel(116, top + 2, 214, 40, row.number.toStr(), "font:MediumBoldSystemFont", "0xFFFFFFFF"))
+    m.gridLayer.appendChild(newLabel(116, top + 42, 214, 38, row.name, "font:SmallerSystemFont", "0xC8C8D0FF"))
+
+    focus = state.focus
+    for each cell in row.cells
+        visible = GuideCellVisible(cell, state.viewportStartMs, GuideViewportSpanMs())
+        if visible <> invalid
+            x = gridLeft() + (visible.fromMs - state.viewportStartMs) * pxPerMs
+            w = (visible.toMs - visible.fromMs) * pxPerMs
+            focused = false
+            if not state.onMenu and focus <> invalid
+                if row.channelId = focus.channelId and cell.startMs = focus.cellStartMs
+                    focused = true
+                end if
+            end if
+            renderCell(cell, visible, x, top, w, focused)
+        end if
+    end for
+end sub
+
+sub renderCell(cell as object, visible as object, x as float, top as float, w as float, focused as boolean)
+    fill = "0x2A2F45FF"
+    textColor = "0xFFFFFFFF"
+    subColor = "0xC8C8D0FF"
+    if cell.kind = "slate"
+        fill = "0x181820FF"
+        textColor = "0x9A9AA6FF"
+    else if cell.kind = "unavailable"
+        fill = "0x3A2A2AFF"
+    end if
+    if focused
+        ' A strong indicator: a white ring around an orange cell with dark text.
+        m.gridLayer.appendChild(newRect(x - 3, top - 3, w + 6, 90, "0xFFFFFFFF"))
+        fill = "0xFFA040FF"
+        textColor = "0x101010FF"
+        subColor = "0x303030FF"
+    end if
+    ' A 4 px gap shows the edge between two cells.
+    m.gridLayer.appendChild(newRect(x, top, w - 4, 84, fill))
+    ' Too narrow for a title (under about 10 minutes): no text; the details panel has it when focused.
+    if w >= 120
+        title = cell.title
+        if visible.fromMs > cell.startMs
+            title = "< " + title
+        end if
+        if visible.toMs < cell.endMs
+            title = title + " >"
+        end if
+        m.gridLayer.appendChild(newLabel(x + 14, top + 4, w - 32, 44, title, "font:MediumSystemFont", textColor))
+        if w >= 280 and cell.subtitle <> ""
+            m.gridLayer.appendChild(newLabel(x + 14, top + 46, w - 32, 34, cell.subtitle, "font:SmallerSystemFont", subColor))
+        end if
+    end if
+end sub

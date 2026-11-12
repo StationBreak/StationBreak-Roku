@@ -1368,6 +1368,48 @@ section("5 rating vectors", () => {
   }
 });
 
+// 6. The UI's pure logic (src/source/ui), run headlessly: the stand-in lineup, then the guide model. SceneGraph components cannot run
+// under brs, so only these pure files are tested here; the screens are checked on a device (docs/spikes/device-checklist.md).
+// Each test file prints one FAIL line per failed check and a DONE line; a minimum count guards against a test that stops early.
+function runUiTest(label, testFile, minimumChecks) {
+  try {
+    const staging = path.join(
+      root,
+      "out",
+      ".roku-deploy-staging",
+      "source",
+      "ui",
+    );
+    const out = execFileSync(
+      path.join(root, "node_modules", ".bin", "brs"),
+      [
+        path.join(staging, "GuideModel.brs"),
+        path.join(staging, "DemoLineup.brs"),
+        path.join(root, "tests", testFile),
+      ],
+      { cwd: root, encoding: "utf-8" },
+    );
+    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+    const ran = done !== null ? Number(done[1]) : 0;
+    const ok =
+      done !== null &&
+      Number(done[2]) === 0 &&
+      ran >= minimumChecks &&
+      !out.includes("FAIL");
+    record(label, ok, ok ? "" : `ran ${ran}: ${out.trim().slice(0, 2000)}`);
+  } catch (e) {
+    record(label, false, `${e.stdout ?? ""}${e.message}`.slice(0, 2000));
+  }
+}
+
+section("6 demo lineup", () => {
+  runUiTest("demo lineup", "demolineup.test.brs", 300);
+});
+
+section("6b guide model", () => {
+  runUiTest("guide model", "guidemodel.test.brs", 170);
+});
+
 // Sharding. Set SB_SHARD_INDEX (0-based) and SB_SHARD_TOTAL to run only the sections assigned to that shard; with neither set,
 // every section runs in the order above. SB_SHARD_PLAN=1 prints the assignment and checks it without compiling or running.
 //
@@ -1400,6 +1442,8 @@ const sectionWeights = {
   "4p lineup vectors": 77,
   "4q day timing": 47,
   "5 rating vectors": 8,
+  "6 demo lineup": 1,
+  "6b guide model": 1,
 };
 const defaultShardTotal = 4;
 

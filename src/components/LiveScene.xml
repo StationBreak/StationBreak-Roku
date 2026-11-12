@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Live TV: a full-screen Video, the channel banner, and the guide over the picture. Up and Down flip channels, Back opens the guide,
+    * (options) toggles it, OK shows the banner (see LiveScene.bs for the whole key map). 1920 x 1080 (the manifest asks for FHD).
+
+    The integration seam (set at run time; nothing is committed):
+      streamUrl       in   the URL to play; empty shows the neutral card, so the shell works without a server. Never logged.
+      streamFormat    in   "hls", "dash", ... or "" to let the shell guess from the URL
+      startOffsetMs   in   where in the stream to start, applied when streamUrl is set (set it first)
+      tuned           out  { channelId, number, name, itemId, offsetMs, slate } when the viewer settles on a channel (or taps OK on the
+                           guide), from the schedule's whatsOn: the glue resolves itemId into a stream and sets streamUrl and startOffsetMs
+      exitRequested   out  true when the viewer chose Exit in the guide
+    The lineup comes from LineupTask (a stand-in today).
+-->
+<component name="LiveScene" extends="Group">
+    <interface>
+        <field id="streamUrl" type="string" value="" onChange="onStreamChanged" />
+        <field id="streamFormat" type="string" value="" />
+        <field id="startOffsetMs" type="integer" value="0" />
+        <field id="tuned" type="assocarray" />
+        <field id="exitRequested" type="boolean" value="false" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/LiveScene.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/GuideModel.bs" />
+    <children>
+        <Rectangle id="card" translation="[0, 0]" width="1920" height="1080" color="0x101018FF" />
+        <Label id="cardTitle" translation="[0, 400]" width="1920" height="96" font="font:LargestBoldSystemFont" color="0xFFFFFFFF" horizAlign="center" vertAlign="center" />
+        <Label id="cardLine" translation="[0, 504]" width="1920" height="64" font="font:MediumSystemFont" color="0xC8C8D0FF" horizAlign="center" vertAlign="center" />
+        <Video id="video" translation="[0, 0]" width="1920" height="1080" enableUI="false" visible="false" />
+        <ChannelBanner id="banner" />
+        <GuideOverlay id="guide" />
+        <LineupTask id="lineupTask" />
+        <Timer id="settleTimer" repeat="false" duration="0.4" />
+        <Timer id="tickTimer" repeat="true" duration="60" control="start" />
+    </children>
+</component>

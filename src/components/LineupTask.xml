@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Builds the lineup and the guide model off the render thread (the real engine is heavy; nothing in the UI plans on the render thread).
+    Today it calls the stand-in DemoLineup; the engine replaces that one call. Inputs: nowSeconds (whole seconds since the Unix epoch, an Integer field: no field type holds epoch milliseconds exactly except longinteger, which BrightScript cannot build from a Double) and
+    utcOffsetMinutes (the clock's offset from UTC). Output: result = { lineup, model }, the shapes in src/source/ui/DemoLineup.bs and
+    GuideModel.bs, handed over in one field so the two always belong to the same moment. Run it again (control = "RUN") to rebuild.
+-->
+<component name="LineupTask" extends="Task">
+    <interface>
+        <field id="nowSeconds" type="integer" />
+        <field id="utcOffsetMinutes" type="integer" />
+        <field id="result" type="assocarray" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/LineupTask.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/DemoLineup.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/GuideModel.bs" />
+</component>

@@ -1,0 +1,223 @@
+' A deterministic stand-in for the scheduling engine, so the screens can be built and shown without it. Pure: no clock, no network.
+'
+' It returns the shape the engine will hand the UI, the one the Vega port's channelDays() gives (ChannelDay, Day and the blocks of
+' src/engine/lineup/channelDays.ts and src/scheduler/day.ts), as associative arrays. Replace DemoLineup() with the engine and nothing
+' in the UI changes.
+'
+'   lineup  { nowMs, channels, items }
+'   channel { id, number, name, hidden, days }
+'                     hidden  invalid, or the reason the channel has nothing on ("EmptyToday"); a hidden channel is not in the guide
+'                     days    the channel's consecutive days, oldest first (the engine's ChannelDay.day, one entry per day)
+'   day     { n, startMs, endMs, blocks }
+'                     contiguous half-open blocks covering exactly [startMs, endMs)
+'   block   { startMs, endMs, itemId, mediaStartOffsetMs }
+'                     itemId invalid for a slate (nothing to play); mediaStartOffsetMs is where in the item the block starts: a
+'                     programme that crosses the day edge is two blocks of one item, the second starting at the first's length
+'   items   { <itemId>: { title, kind, seriesName, season, episode, runtimeMs, overview } }
+'                     kind "movie" or "episode"; seriesName, season and episode are invalid for a movie. Titles come from the item
+'                     lookup, not the block: the engine's blocks carry the item id only.
+'
+' Times are milliseconds since the Unix epoch held as Doubles (whole numbers, exact to 2^53), as in src/source/core. A real timestamp
+' is about 1.76e12, so nothing here goes through Int() (32 bits) or CDbl (single precision under brs): minutes become Doubles with
+' 0# + minutes.
+'
+' The data is synthetic: every name says so, and the ids are made up.
+
+function DemoDayMs() as double
+    return 86400000#
+end function
+
+' The local midnight (in epoch milliseconds) of the day holding nowMs, for a clock utcOffsetMinutes from UTC (minus five hours is -300).
+function DemoLocalMidnightMs(nowMs as double, utcOffsetMinutes as integer) as double
+    offsetMs = (0# + utcOffsetMinutes) * 60000#
+    return GuideFloorDiv(nowMs + offsetMs, DemoDayMs()) * DemoDayMs() - offsetMs
+end function
+
+function DemoItemId(number as integer) as string
+    return Right(String(32, "0") + number.toStr(), 32)
+end function
+
+function DemoMovie(number as integer, title as string, minutes as integer) as object
+    return {
+        id: DemoItemId(number),
+        info: { title: title, kind: "movie", seriesName: invalid, season: invalid, episode: invalid, runtimeMs: (0# + minutes) * 60000#, overview: "A synthetic film for the stand-in lineup." }
+    }
+end function
+
+function DemoEpisode(number as integer, series as string, season as integer, episode as integer, title as string, minutes as integer) as object
+    return {
+        id: DemoItemId(number),
+        info: { title: title, kind: "episode", seriesName: series, season: season, episode: episode, runtimeMs: (0# + minutes) * 60000#, overview: "A synthetic episode for the stand-in lineup." }
+    }
+end function
+
+function DemoItems() as object
+    list = [
+        DemoMovie(1, "Synthetic Movie A", 150),
+        DemoMovie(2, "Synthetic Movie B", 105),
+        DemoMovie(3, "Synthetic Movie C", 120),
+        DemoEpisode(11, "Synthetic Show A", 1, 1, "Synthetic Episode A1", 30),
+        DemoEpisode(12, "Synthetic Show A", 1, 2, "Synthetic Episode A2", 30),
+        DemoEpisode(13, "Synthetic Show A", 1, 3, "Synthetic Episode A3", 30),
+        DemoEpisode(21, "Synthetic Show B", 2, 7, "Synthetic Episode B7", 60),
+        DemoEpisode(22, "Synthetic Show B", 2, 8, "Synthetic Episode B8", 60),
+        DemoEpisode(31, "Synthetic Show C", 1, 1, "Synthetic Episode C1", 15),
+        DemoEpisode(32, "Synthetic Show C", 1, 2, "Synthetic Episode C2", 15)
+    ]
+    items = {}
+    for each entry in list
+        items[entry.id] = entry.info
+    end for
+    return items
+end function
+
+' A run of `count` programmes of one item, `minutes` each (the same item again: a repeat).
+sub DemoRepeat(segments as object, itemNumber as dynamic, minutes as integer, total as integer)
+    for each unused in DemoRange(total)
+        segments.push([minutes, itemNumber])
+    end for
+end sub
+
+function DemoRange(total as integer) as object
+    result = []
+    for index = 1 to total
+        result.push(index)
+    end for
+    return result
+end function
+
+' Two consecutive days of blocks from segments, [minutes, itemNumber] pairs laid end to end from local midnight (itemNumber invalid
+' is a slate). A segment that crosses the end of the first day becomes two blocks of the same item, the second starting where the
+' first stopped, as the engine's days do. The segments must add up to 2 days (2880 minutes).
+function DemoDays(midnightMs as double, segments as object) as object
+    dayMs = DemoDayMs()
+    blocksOne = []
+    blocksTwo = []
+    cursor = 0#
+    for each segment in segments
+        startMs = midnightMs + cursor * 60000#
+        endMs = startMs + (0# + segment[0]) * 60000#
+        itemId = invalid
+        if type(segment[1]) <> "Invalid"
+            itemId = DemoItemId(segment[1])
+        end if
+        edge = midnightMs + dayMs
+        if endMs <= edge
+            blocksOne.push({ startMs: startMs, endMs: endMs, itemId: itemId, mediaStartOffsetMs: 0# })
+        else if startMs >= edge
+            blocksTwo.push({ startMs: startMs, endMs: endMs, itemId: itemId, mediaStartOffsetMs: 0# })
+        else
+            blocksOne.push({ startMs: startMs, endMs: edge, itemId: itemId, mediaStartOffsetMs: 0# })
+            carried = 0#
+            if type(itemId) <> "Invalid"
+                carried = edge - startMs
+            end if
+            blocksTwo.push({ startMs: edge, endMs: endMs, itemId: itemId, mediaStartOffsetMs: carried })
+        end if
+        cursor = cursor + segment[0]
+    end for
+    return [
+        { n: 1#, startMs: midnightMs, endMs: midnightMs + dayMs, blocks: blocksOne },
+        { n: 2#, startMs: midnightMs + dayMs, endMs: midnightMs + 2# * dayMs, blocks: blocksTwo }
+    ]
+end function
+
+' Channel 1: Synthetic Movie A from 20:30 to 23:00 (started before a guide window that opens at 22:00), then half hours; day two has
+' a 60 minute show and a pair of 15 minute ones, so the lengths are mixed.
+function DemoSegmentsOne() as object
+    segments = []
+    DemoRepeat(segments, 11, 30, 41)
+    segments.push([150, 1])
+    DemoRepeat(segments, 12, 30, 2)
+    segments.push([60, 21])
+    segments.push([15, 31])
+    segments.push([15, 32])
+    DemoRepeat(segments, 13, 30, 45)
+    return segments
+end function
+
+' Channel 2: Synthetic Movie B from 23:30 to 01:15, across midnight, so it is two blocks of one item.
+function DemoSegmentsTwo() as object
+    segments = []
+    DemoRepeat(segments, 21, 60, 23)
+    segments.push([30, 12])
+    segments.push([105, 2])
+    DemoRepeat(segments, 22, 60, 22)
+    segments.push([45, 3])
+    return segments
+end function
+
+' Channel 3: a slate gap from 23:00 to 23:30, then a slate that crosses midnight (23:45 to 00:15).
+function DemoSegmentsThree() as object
+    segments = []
+    DemoRepeat(segments, 11, 30, 46)
+    segments.push([30, invalid])
+    segments.push([15, 31])
+    segments.push([30, invalid])
+    segments.push([45, 12])
+    DemoRepeat(segments, 13, 30, 46)
+    return segments
+end function
+
+' Channel 5: a 120 minute film across midnight, then a 240 minute block from 03:00 that runs on past the end of the 7 hour window
+' (22:00 to 05:00).
+function DemoSegmentsFive() as object
+    segments = []
+    DemoRepeat(segments, 22, 60, 23)
+    segments.push([120, 3])
+    DemoRepeat(segments, 31, 15, 4)
+    segments.push([60, 21])
+    segments.push([240, 3])
+    return DemoTrim(segments)
+end function
+
+' Pads or cuts the segments to exactly 2880 minutes: a shorter list is padded with half hours of Synthetic Show A, a longer one has
+' its last segment shortened. A zero length segment is dropped.
+function DemoTrim(segments as object) as object
+    result = []
+    used = 0
+    for each segment in segments
+        if segment[0] > 0 and used < 2880
+            length = segment[0]
+            if used + length > 2880
+                length = 2880 - used
+            end if
+            result.push([length, segment[1]])
+            used = used + length
+        end if
+    end for
+    while used < 2880
+        length = 30
+        if used + length > 2880
+            length = 2880 - used
+        end if
+        result.push([length, 11])
+        used = used + length
+    end while
+    return result
+end function
+
+' The stand-in lineup at nowMs, for a clock utcOffsetMinutes from UTC. Channels, in number order:
+'   1 a programme that started before the window opens, then half hours; mixed lengths
+'   2 a programme across midnight (two blocks of one item)
+'   3 a slate gap, and a slate across midnight
+'   4 an empty channel (hidden "EmptyToday", no blocks): not in the guide, never flipped to
+'   5 a programme that runs past the end of the window
+function DemoLineup(nowMs as double, utcOffsetMinutes as integer) as object
+    midnight = DemoLocalMidnightMs(nowMs, utcOffsetMinutes)
+    emptyDays = [
+        { n: 1#, startMs: midnight, endMs: midnight + DemoDayMs(), blocks: [] },
+        { n: 2#, startMs: midnight + DemoDayMs(), endMs: midnight + 2# * DemoDayMs(), blocks: [] }
+    ]
+    return {
+        nowMs: nowMs,
+        channels: [
+            { id: "synthetic-channel-1", number: 1, name: "Synthetic One", hidden: invalid, days: DemoDays(midnight, DemoTrim(DemoSegmentsOne())) },
+            { id: "synthetic-channel-2", number: 2, name: "Synthetic Two", hidden: invalid, days: DemoDays(midnight, DemoSegmentsTwo()) },
+            { id: "synthetic-channel-3", number: 3, name: "Synthetic Three", hidden: invalid, days: DemoDays(midnight, DemoSegmentsThree()) },
+            { id: "synthetic-channel-4", number: 4, name: "Synthetic Four", hidden: "EmptyToday", days: emptyDays },
+            { id: "synthetic-channel-5", number: 5, name: "Synthetic Five", hidden: invalid, days: DemoDays(midnight, DemoSegmentsFive()) }
+        ],
+        items: DemoItems()
+    }
+end function
