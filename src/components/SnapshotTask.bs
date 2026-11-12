@@ -62,7 +62,7 @@ function fetchServerId(session as object) as dynamic
         return answer
     end if
     id = JfIdOf(answer.value.id)
-    if type(id) = "Invalid"
+    if id = invalid
         return JfFail("NotJellyfin")
     end if
     ' The server that answers must be the one the sign-in saw. A session kept before the id was stored cannot be checked: it is treated as

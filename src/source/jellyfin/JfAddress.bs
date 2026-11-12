@@ -142,7 +142,7 @@ function JfIpv6Groups(text as string) as dynamic
         part = parts[i]
         if i = parts.count() - 1 and instr(1, part, ".") > 0
             v4 = JfStrictIpv4(part.split("."))
-            if type(v4) = "Invalid"
+            if v4 = invalid
                 return invalid
             end if
             out.push(v4[0] * 256 + v4[1])
@@ -167,7 +167,7 @@ function JfIpv6Bytes(text as string) as dynamic
     if halves.count() = 2
         tail = JfIpv6Groups(halves[1])
     end if
-    if type(head) = "Invalid" or type(tail) = "Invalid"
+    if head = invalid or tail = invalid
         return invalid
     end if
     groups = invalid
@@ -187,7 +187,7 @@ function JfIpv6Bytes(text as string) as dynamic
             groups.push(g)
         end for
     end if
-    if type(groups) = "Invalid"
+    if groups = invalid
         return invalid
     end if
     bytes = []
@@ -229,7 +229,7 @@ function JfHostSyntax(host as string) as object
     end if
     if instr(1, host, ":") > 0
         bytes = JfIpv6Bytes(host)
-        if type(bytes) = "Invalid"
+        if bytes = invalid
             return malformed
         end if
         return { kind: "address", bytes: bytes }
@@ -253,7 +253,7 @@ function JfHostSyntax(host as string) as object
     numeric = CreateObject("roRegex", "^(?:[0-9]+|0[xX][0-9a-fA-F]*)$", "")
     if numeric.isMatch(labels[labels.count() - 1])
         v4 = JfStrictIpv4(labels)
-        if type(v4) = "Invalid"
+        if v4 = invalid
             return malformed
         end if
         return { kind: "address", bytes: v4 }
@@ -320,7 +320,7 @@ function JfHostClass(host as dynamic) as string
         return "public"
     end if
     v4 = JfIpv4Of(parsed.bytes)
-    if type(v4) <> "Invalid"
+    if v4 <> invalid
         if JfInRange(v4, [0, 0, 0, 0], 8) or JfInRange(v4, [224, 0, 0, 0], 4) or JfInRange(v4, [255, 255, 255, 255], 32)
             return "invalid"
         end if
@@ -502,7 +502,7 @@ function JfSplitHostAndPort(authority as string) as dynamic
             return invalid
         end if
         port = JfParsePort(mid(after, 2))
-        if type(port) = "Invalid"
+        if port = invalid
             return invalid
         end if
         return { host: host, port: port }
@@ -522,7 +522,7 @@ function JfSplitHostAndPort(authority as string) as dynamic
         return invalid
     end if
     port = JfParsePort(mid(authority, colon + 1))
-    if type(port) = "Invalid"
+    if port = invalid
         return invalid
     end if
     return { host: host, port: port }
@@ -559,7 +559,7 @@ function JfUsableHost(host as string) as boolean
         return false
     end if
     if JfNumericSpelling(host)
-        if type(JfStrictIpv4(host.split("."))) = "Invalid"
+        if JfStrictIpv4(host.split(".")) = invalid
             return false
         end if
     end if
@@ -662,7 +662,7 @@ function JfParseAddress(input as dynamic) as object
     pathEnd = JfFirstDelimiter(tail, "?#")
     path = left(tail, pathEnd - 1)
     parts = JfSplitHostAndPort(authority)
-    if type(parts) = "Invalid"
+    if parts = invalid
         return JfAddressFail()
     end if
     host = JfWithoutTrailingDot(lcase(parts.host))
@@ -670,7 +670,7 @@ function JfParseAddress(input as dynamic) as object
         return JfAddressFail()
     end if
     subpath = JfSubpathOf(path)
-    if type(subpath) = "Invalid"
+    if subpath = invalid
         return JfAddressFail()
     end if
     candidate = { scheme: scheme, host: host, port: parts.port, subpath: subpath }
@@ -685,7 +685,7 @@ end function
 ' The address once a scheme is chosen: a typed port wins, else the scheme's own default. { ok, value } as JfServerAddress.
 function JfAddressAt(candidate as object, scheme as string) as object
     port = candidate.port
-    if type(port) = "Invalid"
+    if port = invalid
         port = JfDefaultPort(scheme)
     end if
     return JfServerAddress(scheme, candidate.host, port, candidate.subpath, false)
@@ -693,7 +693,7 @@ end function
 
 ' The address when the user typed a scheme, else invalid: there is nothing to ask a cleartext question about yet.
 function JfCandidateExplicit(candidate as object) as dynamic
-    if type(candidate.scheme) = "Invalid"
+    if candidate.scheme = invalid
         return invalid
     end if
     built = JfAddressAt(candidate, candidate.scheme)

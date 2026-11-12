@@ -25,7 +25,7 @@ function JfAddressAttempts(candidate as dynamic) as object
         return []
     end if
     port = candidate.port
-    if type(port) = "Invalid"
+    if port = invalid
         port = JfDefaultPort("http")
     end if
     plain = JfServerAddress("http", candidate.host, port, candidate.subpath, true)
@@ -106,7 +106,7 @@ function JfSessionFromAuth(address as dynamic, acknowledgement as dynamic, devic
         return JfFail("ServerMismatch")
     end if
     serverId = JfIdOf(info.id)
-    if type(serverId) = "Invalid"
+    if serverId = invalid
         return JfFail("NotJellyfin")
     end if
     return JfSessionCheck({ address: address, acknowledgement: acknowledgement, userId: auth.userId, token: auth.accessToken, serverId: serverId, deviceId: deviceId, bound: true })

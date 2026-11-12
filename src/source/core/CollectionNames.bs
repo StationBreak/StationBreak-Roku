@@ -19,7 +19,7 @@ function CollectionNamesNew(entries as object) as object
         if type(id) <> "String" and type(id) <> "roString"
             return RulesFieldBad("A collection has no canonical ID")
         end if
-        if type(StrictId(id)) = "Invalid"
+        if StrictId(id) = invalid
             return RulesFieldBad("A collection has no canonical ID")
         end if
         if type(name) <> "String" and type(name) <> "roString"
@@ -47,7 +47,7 @@ function CollectionNamesGet(names as object, id as dynamic) as dynamic
     if type(id) <> "String" and type(id) <> "roString"
         return invalid
     end if
-    if type(StrictId(id)) = "Invalid"
+    if StrictId(id) = invalid
         return invalid
     end if
     return names.byId.lookup(id)
@@ -58,7 +58,7 @@ function CollectionNamesOfSnapshot(snapshot as object) as object
     entries = []
     for each id in snapshot.collections
         collection = snapshot.collections[id]
-        if type(collection.name) <> "Invalid"
+        if collection.name <> invalid
             entries.push({ id: collection.id, name: collection.name })
         end if
     end for

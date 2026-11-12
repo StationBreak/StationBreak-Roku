@@ -16,9 +16,9 @@
 ' (integer or invalid), season and episode (integers or invalid) and runtimeMs (a double; 0# when unknown).
 function SchedItemOf(id as string, isEpisode as boolean, seriesId as dynamic, premiere as dynamic, year as dynamic, season as dynamic, episode as dynamic, runtimeMs as double) as object
     dateText = invalid
-    if type(premiere) <> "Invalid"
+    if premiere <> invalid
         dateText = premiere
-    else if type(year) <> "Invalid"
+    else if year <> invalid
         digits = year.toStr()
         while len(digits) < 4
             digits = "0" + digits
@@ -104,8 +104,8 @@ end function
 
 ' Two dates as text, an undated one (invalid) after every dated one; two undated ones tie.
 function SchedCompareDates(a as dynamic, b as dynamic) as integer
-    aMissing = type(a) = "Invalid"
-    bMissing = type(b) = "Invalid"
+    aMissing = a = invalid
+    bMissing = b = invalid
     if aMissing and bMissing
         return 0
     end if
@@ -120,8 +120,8 @@ end function
 
 ' A missing number (invalid) sorts after every present one; two missing numbers tie.
 function SchedCompareMissingLast(a as dynamic, b as dynamic) as integer
-    aMissing = type(a) = "Invalid"
-    bMissing = type(b) = "Invalid"
+    aMissing = a = invalid
+    bMissing = b = invalid
     if aMissing and bMissing
         return 0
     end if
@@ -142,7 +142,7 @@ end function
 
 ' The group ID of an item with no collection rules: its series, else its own ID (the `chronological` and `inOrder` group).
 function SchedItemGroupOf(item as object) as string
-    if type(item.seriesId) <> "Invalid"
+    if item.seriesId <> invalid
         return item.seriesId
     end if
     return item.id
@@ -173,7 +173,7 @@ end function
 ' The season class: a regular season (1 or more) 0, specials (season 0) 1, a missing season (or a negative one) 2.
 function SchedSeasonClass(item as object) as integer
     season = item.season
-    if type(season) = "Invalid"
+    if season = invalid
         return 2
     end if
     if season = 0
@@ -418,7 +418,7 @@ function SchedInOrderGroups(pool as object) as object
         sorted = SchedSort(byGroup[id], SchedInGroupCompare)
         firstDate = invalid
         for each item in sorted
-            if type(item.dateText) <> "Invalid"
+            if item.dateText <> invalid
                 firstDate = item.dateText
                 exit for
             end if

@@ -124,7 +124,7 @@ end function
 
 ' True when `value` is invalid, which is how null and undefined arrive here.
 function RatingIsNull(value as dynamic) as boolean
-    return RatingStrEq(type(value), "Invalid")
+    return value = invalid
 end function
 
 ' Null (`invalid`) and the empty string both mean "absent".

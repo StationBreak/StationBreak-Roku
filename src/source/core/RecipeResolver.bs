@@ -163,7 +163,7 @@ function RecipeResolverSeedOf(serverId as dynamic, key as dynamic) as object
     if not LineupIsText(serverId)
         return RulesFieldBad("The server ID is not a canonical ID")
     end if
-    if type(StrictId(serverId)) = "Invalid"
+    if StrictId(serverId) = invalid
         return RulesFieldBad("The server ID is not a canonical ID")
     end if
     if not LineupIsText(key)
@@ -182,7 +182,7 @@ function RecipeResolverSeedOf(serverId as dynamic, key as dynamic) as object
         return RulesFieldOk(RecipeResolverSeedCopy(found))
     end if
     seed = AutoSeed(serverId, "recipe", key)
-    if type(seed) = "Invalid"
+    if seed = invalid
         return RulesFieldBad("The recipe key is not valid")
     end if
     made = { seed: seed, text: U64ToDecimal(seed) }
@@ -235,7 +235,7 @@ function RecipeResolverHinted(hints as object, collections as object) as object
     end for
     for each id in collections.ids
         name = CollectionNamesGet(collections, id)
-        if type(name) <> "Invalid"
+        if name <> invalid
             if RulesNameIn(NameFoldAscii(name), wanted)
                 out.push({ kind: "collection", id: id, extras: [] })
             end if
@@ -256,7 +256,7 @@ function RecipeResolverHold(st as object, source as object) as object
     id = source.lookup("id")
     if LineupIsText(kind) and LineupIsText(id) and type(extras) = "roArray"
         if extras.count() = 0 and RulesNameIn(kind, ["library", "collection", "series", "item"])
-            if type(StrictId(id)) <> "Invalid"
+            if StrictId(id) <> invalid
                 key = "i" + kind + id
                 if st.seen.doesExist(key)
                     return RulesFieldOk(true)
@@ -416,7 +416,7 @@ end function
 function RecipeResolverResolve(recipe as object, serverId as dynamic, utcOffsetMinutes as integer, collections as object, names as object) as object
     theme = recipe.theme
     candidates = []
-    if type(theme) = "Invalid"
+    if theme = invalid
         for each source in recipe.sources
             candidates.push(source)
         end for
@@ -435,11 +435,11 @@ function RecipeResolverResolve(recipe as object, serverId as dynamic, utcOffsetM
         return seed
     end if
     mode = recipe.ordering
-    if type(theme) <> "Invalid"
+    if theme <> invalid
         mode = "curated"
     end if
     ordering = invalid
-    if type(mode) <> "Invalid"
+    if mode <> invalid
         ordering = { mode: mode, caps: invalid, repeatGapMinutes: invalid, pairUpToMinutes: invalid, extras: [] }
     end if
     exclusions = invalid

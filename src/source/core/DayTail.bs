@@ -15,7 +15,7 @@ function SchedLayoutTail(settings as object, pool as object, n as double, films 
     end if
     groups = SchedGroupRules(films, weights)
     seedN = SchedSeedN(settings.seed, n)
-    if type(seedN) = "Invalid"
+    if seedN = invalid
         return SchedFail("The epoch number is out of range")
     end if
     full = SchedTimelineCycle(settings, pool, seedN, groups)

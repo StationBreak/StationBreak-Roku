@@ -123,7 +123,7 @@ end function
 
 function LineupFromSnapshotIsEarly(options as object) as boolean
     timer = options.timer
-    if type(timer) = "Invalid"
+    if timer = invalid
         return false
     end if
     return timer.totalMilliseconds() >= options.budgetMs
@@ -204,7 +204,7 @@ end function
 function LineupFromSnapshotHasProgramme(days as object) as boolean
     for each day in days
         for each block in day.blocks
-            if type(block.itemId) <> "Invalid"
+            if block.itemId <> invalid
                 return true
             end if
         end for
@@ -224,7 +224,7 @@ function LineupFromSnapshotItems(channels as object, snapshot as object, details
         for each day in channel.days
             for each block in day.blocks
                 id = block.itemId
-                if type(id) <> "Invalid"
+                if id <> invalid
                     if not items.doesExist(id)
                         items[id] = LineupFromSnapshotItemInfo(byId.lookup(id), snapshot, details)
                     end if
@@ -250,7 +250,7 @@ function LineupFromSnapshotItemInfo(entry as dynamic, snapshot as object, detail
         runtimeMs = entry.runtimeMs
         if entry.isEpisode
             kind = "episode"
-            if type(entry.seriesId) <> "Invalid"
+            if entry.seriesId <> invalid
                 series = snapshot.series.lookup(entry.seriesId)
                 if type(series) = "roAssociativeArray"
                     named = LineupTitleText(series.name)
@@ -320,7 +320,7 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
     if type(serverId) <> "String" and type(serverId) <> "roString"
         return RulesFieldBad("The server ID is not text")
     end if
-    if type(StrictId(serverId)) = "Invalid"
+    if StrictId(serverId) = invalid
         return RulesFieldBad("The server ID is not a canonical ID")
     end if
     if utcOffsetMinutes < -720 or utcOffsetMinutes > 840
@@ -369,7 +369,7 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
         end if
         stats.considered = stats.considered + 1
         found = LineupFromSnapshotQualify(recipe, serverId, utcOffsetMinutes, collections, names, snapshot, details)
-        if type(found) <> "Invalid"
+        if found <> invalid
             qualified.push(found)
         end if
     end for

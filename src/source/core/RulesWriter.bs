@@ -171,7 +171,7 @@ end function
 ' ({ kind: "members", names, values }, below).
 sub RulesWritePrint(lead as string, value as dynamic, depth as integer, parts as object, st as object)
     scalar = RulesWriteScalar(value, st)
-    if type(scalar) <> "Invalid"
+    if scalar <> invalid
         parts.push(lead + scalar)
         return
     end if
@@ -269,7 +269,7 @@ end function
 
 ' True for a member that is present: not invalid.
 function RulesWriteHas(value as dynamic) as boolean
-    return type(value) <> "Invalid"
+    return value <> invalid
 end function
 
 function RulesWriteIsText(value as dynamic) as boolean

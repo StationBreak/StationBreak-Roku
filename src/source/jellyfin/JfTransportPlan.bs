@@ -33,7 +33,7 @@ end function
 ' measurement should settle them).
 function JfTimeoutMs(request as dynamic) as integer
     if type(request) = "roAssociativeArray"
-        if type(request.identityHeader) = "Boolean" and not request.identityHeader
+        if (type(request.identityHeader) = "Boolean" or type(request.identityHeader) = "roBoolean") and not request.identityHeader
             return 20000
         end if
     end if
@@ -67,7 +67,7 @@ function JfPrepareCall(request as dynamic, session as dynamic, profile as dynami
         if not JfIsText(body)
             return JfFail("Unknown")
         end if
-    else if type(body) <> "Invalid"
+    else if body <> invalid
         return JfFail("Unknown")
     end if
 
@@ -85,7 +85,7 @@ function JfPrepareCall(request as dynamic, session as dynamic, profile as dynami
         if JfSame(request.carriesSecret, "body")
             trusted = false
             if type(profile) = "roAssociativeArray"
-                trusted = type(profile.refusesRedirects) = "Boolean" and profile.refusesRedirects
+                trusted = (type(profile.refusesRedirects) = "Boolean" or type(profile.refusesRedirects) = "roBoolean") and profile.refusesRedirects
                 if not trusted
                     trusted = JfDebugPasswordAllowed(profile, request, address)
                 end if
@@ -115,7 +115,7 @@ function JfPrepareCall(request as dynamic, session as dynamic, profile as dynami
         end if
     end if
     headers = JfRequestHeaders(request, session.identity, session.deviceId, session.token)
-    if type(headers) = "Invalid"
+    if headers = invalid
         return JfFail("Unknown")
     end if
     url = JfRequestUrl(address, request)
@@ -214,14 +214,14 @@ end function
 ' this cannot be checked, which is an OPEN DEVICE MEASUREMENT: roUrlTransfer follows redirects and nothing found so far tells the Task where
 ' it ended); anything else is Redirected. The check is here so the day a final URL is known it is applied; today JellyfinTask passes invalid.
 function JfCheckFinalUrl(address as dynamic, finalUrl as dynamic) as object
-    if type(finalUrl) = "Invalid"
+    if finalUrl = invalid
         return JfOk(true)
     end if
     if type(address) <> "roAssociativeArray"
         return JfFail("Redirected")
     end if
     parsed = JfParseUrl(finalUrl)
-    if type(parsed) = "Invalid"
+    if parsed = invalid
         return JfFail("Redirected")
     end if
     if not JfSame(parsed.scheme, address.scheme) or not JfSame(parsed.host, address.host) or parsed.port <> address.port

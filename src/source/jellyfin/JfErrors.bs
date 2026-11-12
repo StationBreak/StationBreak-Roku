@@ -159,8 +159,8 @@ function JfBodyOf(response as dynamic, tokenBearing as boolean, maxBytes as inte
     end if
     ' Any value but an explicit false counts as "the transport stopped at the cap" (fail closed; `1 = true` is true in BrightScript).
     flag = response.tooLarge
-    if type(flag) <> "Invalid"
-        if not (type(flag) = "Boolean" and not flag)
+    if flag <> invalid
+        if not ((type(flag) = "Boolean" or type(flag) = "roBoolean") and not flag)
             return JfFail("ServerError")
         end if
     end if
@@ -175,7 +175,7 @@ function JfBodyOf(response as dynamic, tokenBearing as boolean, maxBytes as inte
         return JfFail("Unknown")
     end if
     counted = response.bodyBytes
-    if type(counted) <> "Invalid"
+    if counted <> invalid
         if not JfWholeIn(counted, 0, maxBytes)
             return JfFail("ServerError")
         end if
@@ -195,7 +195,7 @@ function JfNextPage(startIndex as integer, received as integer, total as dynamic
     if limit < 1 or limit > JfMaxPageSize() or startIndex < 0 or received < 0
         return JfFail("Unknown")
     end if
-    if type(total) = "Invalid"
+    if total = invalid
         ' Nothing read yet: ask for the first page.
         if startIndex = 0 and received = 0
             return JfOk({ startIndex: 0, limit: limit })

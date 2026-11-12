@@ -40,7 +40,7 @@ function JfDebugPasswordAllowed(profile as dynamic, request as dynamic, address 
     if type(profile) <> "roAssociativeArray" or type(request) <> "roAssociativeArray"
         return false
     end if
-    if not (type(profile.debugPasswordToPrivateIp) = "Boolean" and profile.debugPasswordToPrivateIp)
+    if not ((type(profile.debugPasswordToPrivateIp) = "Boolean" or type(profile.debugPasswordToPrivateIp) = "roBoolean") and profile.debugPasswordToPrivateIp)
         return false
     end if
     if not JfIsText(request.signIn)
