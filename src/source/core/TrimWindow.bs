@@ -1,0 +1,92 @@
+' The trim window (docs/rules-format.md, "The pool of an epoch"), the last step of the pool of a day in every mode, ported from
+' TrimWindow.kt (trimWindow.ts).
+'
+' For a series with a cap in `keeps`, the episodes of the pool in the in-group order (SchedInGroupCompare) are e[0] .. e[s - 1]; k
+' is the largest count whose first k runtimes sum to at most the cap, and at least one. When k < s the pool keeps the k episodes
+' e[floorMod(start + j, s)], with start = floorMod(floorMod(n, s) * k, s). Films, episodes with no series and series with no cap
+' are untouched. Whole numbers only (Doubles that hold them exactly).
+
+' The pool of the day: `pool` (day items, in canonical ID order, EpochPoolBuildSorted) with the window of day `n` (a double) applied
+' under `keeps` (canonical series ID to a cap in milliseconds, SchedKeepsOf). `pool` itself when `keeps` is empty. In canonical
+' ID order: a pool that is not is sorted first (when `keeps` is not empty).
+function SchedTrimWindow(pool as object, n as double, keeps as object) as object
+    if keeps.count() = 0
+        return pool
+    end if
+    ordered = pool
+    if not EpochPoolIsAscending(pool)
+        ordered = SchedSort(pool, EpochPoolCompareById)
+    end if
+    dropped = SchedTrimDropped(ordered, n, keeps)
+    if dropped.count() = 0
+        return ordered
+    end if
+    trimmed = []
+    for each item in ordered
+        if not dropped.doesExist(item.id)
+            trimmed.push(item)
+        end if
+    end for
+    return trimmed
+end function
+
+' The IDs the window of day `n` takes out of `pool`, over every series that has a cap, as an associative array of id to true.
+function SchedTrimDropped(pool as object, n as double, keeps as object) as object
+    membersOf = {}
+    seriesIds = []
+    for each item in pool
+        if item.isEpisode and type(item.seriesId) <> "Invalid"
+            if keeps.doesExist(item.seriesId)
+                if not membersOf.doesExist(item.seriesId)
+                    membersOf[item.seriesId] = []
+                    seriesIds.push(item.seriesId)
+                end if
+                membersOf[item.seriesId].push(item)
+            end if
+        end if
+    end for
+    dropped = {}
+    for each seriesId in seriesIds
+        SchedTrimAddDropped(dropped, membersOf[seriesId], keeps[seriesId], n)
+    end for
+    return dropped
+end function
+
+sub SchedTrimAddDropped(dropped as object, unsorted as object, cap as double, n as double)
+    members = SchedSort(unsorted, SchedInGroupCompare)
+    size = members.count()
+    keptCount = SchedTrimPrefixCount(members, cap)
+    if keptCount >= size
+        return
+    end if
+    start = SchedFloorMod(SchedFloorMod(n, 0# + size) * keptCount, 0# + size)
+    isKept = []
+    for index = 0 to size - 1
+        isKept.push(false)
+    end for
+    for offset = 0 to keptCount - 1
+        isKept[CInt(SchedFloorMod(start + offset, 0# + size))] = true
+    end for
+    for index = 0 to size - 1
+        if not isKept[index]
+            dropped[members[index].id] = true
+        end if
+    end for
+end sub
+
+' The largest j in 1..size whose first j runtimes sum to at most the cap; 1 when even the first is over.
+function SchedTrimPrefixCount(members as object, cap as double) as integer
+    sum = 0#
+    taken = 0
+    for each member in members
+        sum = sum + member.runtimeMs
+        if sum > cap
+            exit for
+        end if
+        taken = taken + 1
+    end for
+    if taken < 1
+        return 1
+    end if
+    return taken
+end function

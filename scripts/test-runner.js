@@ -1,11 +1,12 @@
 // Headless core tests. Exits non-zero if any test fails; prints a success line only
 // after every assertion has actually run.
-const { execFileSync, execSync } = require("child_process");
+const { execFile, execFileSync, execSync } = require("child_process");
 const fs = require("fs");
 const path = require("path");
 
 const root = path.resolve(__dirname, "..");
 const results = [];
+const runnerStarted = Date.now();
 
 function record(name, ok, detail) {
   results.push({ name, ok });
@@ -782,6 +783,176 @@ try {
   record("key order vectors", false, e.message);
 }
 
+// 4p. The whole days (issue #6, part 2): the lineup vectors (lineup.json, lineup-v2.json, lineup-v3.json), generated from the
+// reference files at test time, then the named tests (worked examples 1 and 2, "Verify your client" items 14, 15, 21 and 22, the
+// trim window, the tail of a day, the settings and item checks, the mapping from the pool).
+const dayCoreFiles = [
+  "CanonicalId",
+  "U64",
+  "Primitives",
+  "U64Decimal",
+  "Seeds",
+  "Epochs",
+  "NameFold",
+  "Rating",
+  "StrictJson",
+  "StrictJsonBytes",
+  "RulesVocabulary",
+  "RulesFields",
+  "RulesSources",
+  "RulesFilters",
+  "RulesTiming",
+  "RulesOrdering",
+  "RulesDecode",
+  "RulesReader",
+  "RuleSnapshot",
+  "NameMatch",
+  "SourceMatcher",
+  "ItemFilters",
+  "CeilingCheck",
+  "PoolEvaluator",
+  "GroupCollections",
+  "EpochPool",
+  "GroupRules",
+  "Orderings",
+  "Runs",
+  "PlayOrders",
+  "CuratedWalk",
+  "SchedSettings",
+  "TrimWindow",
+  "Timeline",
+  "Day",
+  "DayTail",
+];
+try {
+  const { generateLineup } = require("./gen-vectors");
+  const staging = path.join(
+    root,
+    "out",
+    ".roku-deploy-staging",
+    "source",
+    "core",
+  );
+  const generated = path.join(root, "out", "tests", "lineup.generated.brs");
+  fs.mkdirSync(path.dirname(generated), { recursive: true });
+  const lineup = generateLineup();
+  fs.writeFileSync(generated, lineup.text);
+  const files = dayCoreFiles.map((name) => path.join(staging, `${name}.brs`));
+  const started = Date.now();
+  const out = execFileSync(
+    path.join(root, "node_modules", ".bin", "brs"),
+    [...files, generated, path.join(root, "tests", "day.test.brs")],
+    { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
+  );
+  const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+  const made = /GENERATED\s+(\d+)/.exec(out);
+  const ran = done !== null ? Number(done[1]) : 0;
+  // Every case counts toward an asserted total: the vector checks the test made must be exactly what the generator counted,
+  // and the files must hold the numbers of cases the reference gives (130, 41 and 32).
+  const ok =
+    done !== null &&
+    Number(done[2]) === 0 &&
+    made !== null &&
+    Number(made[1]) === lineup.count &&
+    ran > lineup.count &&
+    lineup.cases["lineup.json"] === 130 &&
+    lineup.cases["lineup-v2.json"] === 41 &&
+    lineup.cases["lineup-v3.json"] === 32 &&
+    !out.includes("FAIL");
+  record(
+    "lineup vectors",
+    ok,
+    ok ? "" : `ran ${ran}: ${out.trim().slice(0, 2000)}`,
+  );
+  console.log(
+    `     lineup: ${ran} checks (${lineup.count} from the vectors: ${Object.entries(
+      lineup.cases,
+    )
+      .map(([f, n]) => `${f} ${n} cases`)
+      .join(", ")}) in ${((Date.now() - started) / 1000).toFixed(1)} s`,
+  );
+} catch (e) {
+  record("lineup vectors", false, e.message);
+}
+
+// 4q. The time to build one whole day of a 10,000-item synthetic pool, run headlessly. The figure is the interpreter's, not a
+// device's (a device-only check in docs/spikes/device-checklist.md); the test checks the day it built as well. The interpreter
+// takes minutes for the hash-keyed modes (one Fnv1a64 and Splitmix64 per item or group), so each mode is a process of its own,
+// started here and awaited after the other sections: no case is skipped, the modes only run side by side.
+const timingModes = [
+  { mode: "shuffle", caps: false },
+  { mode: "shuffle", caps: true },
+  { mode: "chronological", caps: false },
+  { mode: "randomInOrder", caps: false },
+  { mode: "rotation", caps: true },
+  { mode: "inOrder", caps: false },
+  { mode: "curated", caps: false },
+];
+const timingRuns = [];
+try {
+  const staging = path.join(
+    root,
+    "out",
+    ".roku-deploy-staging",
+    "source",
+    "core",
+  );
+  const files = [
+    "CanonicalId",
+    "U64",
+    "Primitives",
+    "U64Decimal",
+    "Seeds",
+    "Epochs",
+    "RulesVocabulary",
+    "EpochPool",
+    "GroupRules",
+    "Orderings",
+    "Runs",
+    "PlayOrders",
+    "CuratedWalk",
+    "SchedSettings",
+    "TrimWindow",
+    "Timeline",
+    "Day",
+  ].map((name) => path.join(staging, `${name}.brs`));
+  for (const { mode, caps } of timingModes) {
+    const label = caps ? `${mode} with caps` : mode;
+    const generated = path.join(
+      root,
+      "out",
+      "tests",
+      `daytiming.${mode}${caps ? ".caps" : ""}.generated.brs`,
+    );
+    fs.mkdirSync(path.dirname(generated), { recursive: true });
+    fs.writeFileSync(
+      generated,
+      `' Generated by scripts/test-runner.js. Do not edit; do not commit.\n` +
+        `function TimingMode() as string\n    return "${mode}"\nend function\n` +
+        `function TimingCaps() as boolean\n    return ${caps}\nend function\n`,
+    );
+    const started = Date.now();
+    timingRuns.push(
+      new Promise((resolve) => {
+        execFile(
+          path.join(root, "node_modules", ".bin", "brs"),
+          [...files, generated, path.join(root, "tests", "daytiming.test.brs")],
+          { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
+          (error, out) => {
+            resolve({
+              label,
+              out: error ? `${out}\n${error.message}` : out,
+              seconds: (Date.now() - started) / 1000,
+            });
+          },
+        );
+      }),
+    );
+  }
+} catch (e) {
+  record("day timing (10,000 items)", false, e.message);
+}
+
 // 5. The rating ladder against rating.json, run headlessly.
 try {
   const { generateRating } = require("./gen-vectors");
@@ -820,6 +991,29 @@ try {
   record("rating vectors", false, e.message);
 }
 
-const failed = results.filter((r) => !r.ok).length;
-console.log(`${results.length - failed} passed, ${failed} failed`);
-process.exit(failed === 0 ? 0 : 1);
+// Collect the timing processes started in 4q.
+Promise.all(timingRuns).then((runs) => {
+  for (const { label, out, seconds } of runs) {
+    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+    const ran = done !== null ? Number(done[1]) : 0;
+    const timing = out.split("\n").find((line) => line.startsWith("TIMING"));
+    const ok =
+      done !== null &&
+      Number(done[2]) === 0 &&
+      ran >= 5 &&
+      timing !== undefined &&
+      !out.includes("FAIL");
+    record(
+      `day timing, 10,000 items: ${label}`,
+      ok,
+      ok ? "" : `ran ${ran}: ${out.trim().slice(0, 2000)}`,
+    );
+    console.log(
+      `     ${timing ?? "no TIMING line"} (whole process ${seconds.toFixed(1)} s)`,
+    );
+  }
+  const failed = results.filter((r) => !r.ok).length;
+  console.log(`${results.length - failed} passed, ${failed} failed`);
+  console.log(`total ${((Date.now() - runnerStarted) / 1000).toFixed(0)} s`);
+  process.exit(failed === 0 ? 0 : 1);
+});

@@ -1,6 +1,5 @@
 ' A run is the `blockLength` group of items played back to back (docs/rules-format.md, "Runs"), ported from Runs.kt (runs.ts):
-' `form` for the orders cut by `blockLength`, and the slot of a run on the clock. (The per-mode `cycle` dispatch, with the
-' pool of an epoch and the clock around it, is part 2 of #6.)
+' `form` for the orders cut by `blockLength`, the slot of a run on the clock, and (part 2 of #6) the per-mode `cycle` dispatch.
 '
 ' A run is { items, runtimeMs }: runtimeMs is the sum of the items' runtimes (a double), as they play back to back.
 
@@ -59,4 +58,35 @@ function SchedSlotMs(alignToGrid as boolean, gridMs as double, runtimeMs as doub
         q = q + 1#
     end while
     return q * gridMs
+end function
+
+' The runs of one cycle of `pool` (day items) in the settings' ordering mode (SchedSettings.bs). `seedN` (a U64) is the epoch's
+' seed, and only `shuffle` and `curated` use it: `randomInOrder` and `rotation` key their groups with the channel seed, so their
+' walk is the same every day. For `randomInOrder` and `rotation` one turn is one run, and `blockLength` does not apply to
+' `rotation` or `curated` (whose runs are pairs, set by `pairUpToMs`). `groups` is SchedGroupRules.
+function SchedRunsCycle(settings as object, pool as object, seedN as object, groups as object) as object
+    mode = settings.orderingMode
+    if RulesStrEq(mode, "shuffle")
+        if type(settings.caps) = "Invalid"
+            order = SchedShuffle(pool, seedN)
+        else
+            order = SchedCappedShuffle(pool, seedN, settings.caps, groups, invalid)
+        end if
+        return SchedForm(order, settings.blockLength)
+    else if RulesStrEq(mode, "chronological")
+        return SchedForm(SchedChronological(pool), settings.blockLength)
+    else if RulesStrEq(mode, "randomInOrder")
+        return SchedRunsOfTurns(SchedRandomInOrderTurns(pool, settings.seed, settings.blockLength))
+    else if RulesStrEq(mode, "rotation")
+        return SchedRunsOfTurns(SchedRotationTurns(pool, settings.seed, settings.caps, groups, settings.epochMs))
+    else if RulesStrEq(mode, "inOrder")
+        return SchedForm(SchedInOrder(pool), settings.blockLength)
+    end if
+    tuning = {
+        repeatGapMs: settings.curated.repeatGapMs,
+        pairUpToMs: settings.curated.pairUpToMs,
+        alignToGrid: settings.alignToGrid,
+        gridMs: settings.gridMs
+    }
+    return SchedCuratedRuns(pool, seedN, groups, tuning, invalid)
 end function

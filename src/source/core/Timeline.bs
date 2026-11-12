@@ -1,0 +1,181 @@
+' The day's layout, step by step (docs/rules-format.md, "Building the schedule"), ported from the `Timeline` object of Day.kt
+' (timeline.ts). Pure functions of their inputs. `settings` is SchedSettings.bs's; a run is { items, runtimeMs } (Runs.bs).
+'
+' Times are Doubles holding whole milliseconds: exact up to 2^53, and the format allows 2^52 (the day builder refuses more).
+
+' floor(a / b) of whole numbers held as Doubles, b positive. The quotient is estimated by the magic-number rounding (adding 2^52
+' rounds to a whole number) and then corrected, so the floor is exact for every |a| up to 2^52 and does not go through a 32-bit
+' Int().
+function SchedFloorDiv(a as double, b as double) as double
+    estimate = a / b
+    shift = 4503599627370496#
+    rounded = 0#
+    if estimate >= 0#
+        rounded = (estimate + shift) - shift
+    else
+        rounded = -((-estimate + shift) - shift)
+    end if
+    while rounded * b > a
+        rounded = rounded - 1#
+    end while
+    while (rounded + 1#) * b <= a
+        rounded = rounded + 1#
+    end while
+    return rounded
+end function
+
+' a - b * floor(a / b): from 0 up to b - 1.
+function SchedFloorMod(a as double, b as double) as double
+    return a - b * SchedFloorDiv(a, b)
+end function
+
+' A run's slot: its runtime, rounded up to a whole number of grid slots when aligned.
+function SchedSlotOf(settings as object, oneRun as object) as double
+    return SchedSlotMs(settings.alignToGrid, settings.gridMs, oneRun.runtimeMs)
+end function
+
+' One cycle of the pool's runs, without the runs whose slot is longer than the epoch.
+function SchedTimelineCycle(settings as object, pool as object, seedN as object, groups as object) as object
+    kept = []
+    for each oneRun in SchedRunsCycle(settings, pool, seedN, groups)
+        if SchedSlotOf(settings, oneRun) <= settings.epochMs
+            kept.push(oneRun)
+        end if
+    end for
+    return kept
+end function
+
+' The run a day starts at. `shuffle` and `curated` start at run 0, because each day has its own seed. The other modes start at
+' the run of the channel's continuous playout (the cycle repeated forever, each run taking its slot, from the origin `-offsetMs`)
+' that contains `dayStart`: with the prefix sums Q[0] = 0 < ... < Q[B] = C of the slots and pos = floorMod(dayStart + offsetMs, C),
+' the largest j with Q[j] <= pos, found by binary search. `cycle` is not empty.
+function SchedStartRun(settings as object, cycle as object, dayStart as double) as integer
+    if RulesStrEq(settings.orderingMode, "shuffle") or RulesStrEq(settings.orderingMode, "curated")
+        return 0
+    end if
+    prefix = [0#]
+    for index = 0 to cycle.count() - 1
+        prefix.push(prefix[index] + SchedSlotOf(settings, cycle[index]))
+    end for
+    position = SchedFloorMod(dayStart + settings.offsetMs, prefix[cycle.count()])
+    lowest = 0
+    highest = cycle.count() - 1
+    while lowest < highest
+        middle = (lowest + highest + 1) \ 2
+        if prefix[middle] <= position
+            lowest = middle
+        else
+            highest = middle - 1
+        end if
+    end while
+    return lowest
+end function
+
+' The first grid mark at or after `t` when aligned, else `t`.
+function SchedStartAtOrAfter(settings as object, t as double) as double
+    if not settings.alignToGrid
+        return t
+    end if
+    return t + SchedFloorMod(-(t + settings.offsetMs), settings.gridMs)
+end function
+
+function SchedSlateBlock(startMs as double, endMs as double) as object
+    return { startMs: startMs, endMs: endMs, itemId: invalid, mediaStartOffsetMs: 0# }
+end function
+
+function SchedProgramBlock(startMs as double, endMs as double, itemId as string) as object
+    return { startMs: startMs, endMs: endMs, itemId: itemId, mediaStartOffsetMs: 0# }
+end function
+
+' Lays the day out: runs from `startRun` at `dayStart`, each at the first grid mark at or after the previous run's end when
+' aligned, and the end of the day planned by SchedFillEnd when the next run would end after `dayEnd`. Returns { blocks,
+' runsStarted }. `cycle` is not empty.
+function SchedLayout(settings as object, cycle as object, startRun as integer, dayStart as double, dayEnd as double, groups as object) as object
+    blocks = []
+    cursor = dayStart
+    index = startRun
+    started = 0
+    unstarted = -1
+    while cursor < dayEnd
+        oneRun = cycle[index]
+        runStart = SchedStartAtOrAfter(settings, cursor)
+        if runStart + oneRun.runtimeMs > dayEnd
+            unstarted = index
+            exit while
+        end if
+        if runStart > cursor
+            blocks.push(SchedSlateBlock(cursor, runStart))
+        end if
+        cursor = runStart
+        for each item in oneRun.items
+            blocks.push(SchedProgramBlock(cursor, cursor + item.runtimeMs, item.id))
+            cursor = cursor + item.runtimeMs
+        end for
+        started = started + 1
+        index = (index + 1) mod cycle.count()
+    end while
+    if unstarted >= 0
+        filled = SchedFillEnd(settings, cycle, unstarted, cursor, dayEnd, groups)
+        for each block in filled
+            blocks.push(block)
+        end for
+        if filled.count() > 0
+            cursor = filled[filled.count() - 1].endMs
+        end if
+    end if
+    if cursor < dayEnd
+        blocks.push(SchedSlateBlock(cursor, dayEnd))
+    end if
+    return { blocks: blocks, runsStarted: started }
+end function
+
+' The planned end of the day (single pass). Starting at the first item of the run that would not fit (`unstarted`), visits at most
+' N items of the cycle (N counts only the runs that were not left out). `shuffle` and `curated` wrap; the other modes stop at the
+' cycle's end, so an earlier episode is never replayed after a later one. Each item starts at the end of the previous block, moved
+' to the next grid mark when aligned, and is placed when its start plus its actual runtime is no later than `dayEnd`. For the other
+' modes, once an item of a group has been passed over no later item of that group is eligible. Rotation's group is the one `groups`
+' gives (a collection is one group); the other modes' is the series or the item. Returns the blocks placed (with the slates for
+' grid gaps before them); the caller adds the closing slate.
+function SchedFillEnd(settings as object, cycle as object, unstarted as integer, fromMs as double, dayEnd as double, groups as object) as object
+    items = []
+    for each oneRun in cycle
+        for each item in oneRun.items
+            items.push(item)
+        end for
+    end for
+    firstItem = 0
+    for index = 0 to unstarted - 1
+        firstItem = firstItem + cycle[index].items.count()
+    end for
+    wraps = RulesStrEq(settings.orderingMode, "shuffle") or RulesStrEq(settings.orderingMode, "curated")
+    visits = items.count() - firstItem
+    if wraps
+        visits = items.count()
+    end if
+    isRotation = RulesStrEq(settings.orderingMode, "rotation")
+    passedOver = {}
+    blocks = []
+    cursor = fromMs
+    for visit = 0 to visits - 1
+        item = items[(firstItem + visit) mod items.count()]
+        if isRotation
+            group = SchedGroupId(groups, item)
+        else
+            group = SchedItemGroupOf(item)
+        end if
+        eligible = wraps or not passedOver.doesExist(group)
+        if eligible
+            start = SchedStartAtOrAfter(settings, cursor)
+            if start + item.runtimeMs <= dayEnd
+                if start > cursor
+                    blocks.push(SchedSlateBlock(cursor, start))
+                end if
+                blocks.push(SchedProgramBlock(start, start + item.runtimeMs, item.id))
+                cursor = start + item.runtimeMs
+            else if not wraps
+                passedOver[group] = true
+            end if
+        end if
+    end for
+    return blocks
+end function
