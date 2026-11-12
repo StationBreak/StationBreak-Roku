@@ -1,0 +1,111 @@
+' The library snapshot the pool is worked out from (docs/rules-format.md, "Items and the pool", rule 5), ported from
+' RuleSnapshot.kt: items (movies and episodes), the series an episode points to, and the collections.
+'
+' All IDs must be canonical (32 lower-case hexadecimal characters, CanonicalId.bs): they are used as associative-array
+' keys, which fold case, and that is safe only because a canonical ID has no capital. Names (genres, tags, studios,
+' collection names) are NEVER used as keys; see NameMatch.bs.
+'
+' An item is an associative array:
+'   id, isEpisode (boolean), libraryId, seriesId (invalid for none), seasonId (invalid for none), productionYear (integer or
+'   invalid), officialRating (text or invalid; "" and " " are values of their own), genres, tags, studios (arrays of the
+'   server's text, in its order), foldedGenres, foldedTags, foldedStudios (the same through the ASCII fold, the studios
+'   cleaned first: folded once here, so a pass does not fold), and the scheduler's runtimeMs, createdAtMs (doubles) and
+'   deletedAtMs (a double, or invalid).
+' A series: id, officialRating, genres, tags, studios and the folded lists. A collection: id, name (invalid for none),
+' movies, episodes, series, seasons (arrays of IDs).
+'
+' Kinds arrive as the text "movie" or "episode"; nothing else is an item and anything else is treated as a movie only if
+' it is "movie" (the builder is given the snapshot of rules 1 and 5, which holds nothing else).
+
+' The value of member `key` of `o`, or `fallback` when it is absent.
+function PoolMember(o as object, key as string, fallback as dynamic) as dynamic
+    if o.doesExist(key)
+        return o[key]
+    end if
+    return fallback
+end function
+
+' An array member that may be absent, as a new array.
+function PoolListMember(o as object, key as string) as object
+    out = []
+    if o.doesExist(key)
+        values = o[key]
+        if type(values) = "roArray"
+            for each value in values
+                out.push(value)
+            end for
+        end if
+    end if
+    return out
+end function
+
+' One item of the snapshot. `o` has id, kind, libraryId, seriesId, seasonId, productionYear, officialRating, genres, tags and
+' optionally studios, runtimeMs, createdAtMs and deletedAtMs. The scheduler's fields take the defaults the reference's test
+' builders take (30 minutes, created at 0, not deleted) when `o` does not give them: the pool of a snapshot does not read them.
+function PoolItemOf(o as object) as object
+    genres = PoolListMember(o, "genres")
+    tags = PoolListMember(o, "tags")
+    studios = PoolListMember(o, "studios")
+    return {
+        id: o.id,
+        isEpisode: RulesStrEq(o.kind, "episode"),
+        libraryId: o.libraryId,
+        seriesId: PoolMember(o, "seriesId", invalid),
+        seasonId: PoolMember(o, "seasonId", invalid),
+        productionYear: PoolMember(o, "productionYear", invalid),
+        officialRating: PoolMember(o, "officialRating", invalid),
+        genres: genres,
+        tags: tags,
+        studios: studios,
+        foldedGenres: NameFoldNames(genres),
+        foldedTags: NameFoldNames(tags),
+        foldedStudios: NameFoldStudioNames(studios),
+        runtimeMs: PoolMember(o, "runtimeMs", 1800000#),
+        createdAtMs: PoolMember(o, "createdAtMs", 0#),
+        deletedAtMs: PoolMember(o, "deletedAtMs", invalid)
+    }
+end function
+
+' One series of the snapshot: id, officialRating, genres, tags and optionally studios.
+function PoolSeriesOf(o as object) as object
+    genres = PoolListMember(o, "genres")
+    tags = PoolListMember(o, "tags")
+    studios = PoolListMember(o, "studios")
+    return {
+        id: o.id,
+        officialRating: PoolMember(o, "officialRating", invalid),
+        genres: genres,
+        tags: tags,
+        studios: studios,
+        foldedGenres: NameFoldNames(genres),
+        foldedTags: NameFoldNames(tags),
+        foldedStudios: NameFoldStudioNames(studios)
+    }
+end function
+
+' One collection of the snapshot: id, name (optional) and the IDs of its member movies, episodes, series and seasons. A member
+' that is itself a collection is not listed: collections are not followed.
+function PoolCollectionOf(o as object) as object
+    return {
+        id: o.id,
+        name: PoolMember(o, "name", invalid),
+        movies: PoolListMember(o, "movies"),
+        episodes: PoolListMember(o, "episodes"),
+        series: PoolListMember(o, "series"),
+        seasons: PoolListMember(o, "seasons")
+    }
+end function
+
+' The snapshot: `items` in the order given (the evaluator keeps it; a snapshot is canonical-ID order), `series` and
+' `collections` by ID. Lookups only; they carry no order.
+function PoolSnapshotOf(items as object, seriesList as object, collectionList as object) as object
+    series = {}
+    for each entry in seriesList
+        series[entry.id] = entry
+    end for
+    collections = {}
+    for each entry in collectionList
+        collections[entry.id] = entry
+    end for
+    return { items: items, series: series, collections: collections }
+end function

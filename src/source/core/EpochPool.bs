@@ -1,0 +1,118 @@
+' Which items count for an epoch (docs/rules-format.md, "Building the schedule", "The pool of an epoch"), ported from
+' EpochPool.kt and SchedulerSettings.isAirable (epochPool.ts), for the part the pool needs: the four conditions and the
+' `runtime` filter.
+'
+' With S the epoch's start and G the grace window, an item is in the pool of the epoch when ALL hold:
+'   1. createdAt < S - G           (an item added inside the grace window waits for the next epoch)
+'   2. deletedAt is absent, or deletedAt >= S - G
+'   3. runtimeMs >= minRuntimeMs
+'   4. runtimeMs <= epochMs
+' and, when the rules have a `runtime` filter, runtimeMs is inside its windows (the general one, and the one of the item's own
+' kind), both ends included. The other filters need no time and are applied by PoolEvaluate.
+'
+' Times are milliseconds since the Unix epoch as doubles: a double holds a whole number exactly up to 2^53 (about 285,000
+' years), far past any time or runtime here, and Epochs.bs does the same.
+'
+' NOT PORTED (scheduler, issue #6): the trim window of the side input `keeps`, the canonical-ID sort and the duplicate check of
+' EpochPool.build, and the epoch's start from its number. PoolEvaluate already refuses duplicate IDs in a snapshot.
+
+' The pool cut-off of an epoch: `S - G`, with G = graceHours * 3,600,000.
+function EpochPoolCutoff(epochStartMs as double, graceHours as integer) as double
+    return epochStartMs - CDbl(graceHours) * 3600000#
+end function
+
+' The `filters.runtime` windows of decoded filters (RulesFilters.bs, in minutes) as milliseconds, or invalid when the rules set no
+' runtime bound (no filters, or none of the six bounds). A bound not given is invalid.
+function EpochPoolRuntimeFilterOf(filters as dynamic) as dynamic
+    if type(filters) = "Invalid"
+        return invalid
+    end if
+    if not RulesFilterHasAnyRuntime(filters)
+        return invalid
+    end if
+    return {
+        minMs: EpochPoolMinutesToMs(filters.minRuntimeMinutes),
+        maxMs: EpochPoolMinutesToMs(filters.maxRuntimeMinutes),
+        episodeMinMs: EpochPoolMinutesToMs(filters.episodeMinRuntimeMinutes),
+        episodeMaxMs: EpochPoolMinutesToMs(filters.episodeMaxRuntimeMinutes),
+        movieMinMs: EpochPoolMinutesToMs(filters.movieMinRuntimeMinutes),
+        movieMaxMs: EpochPoolMinutesToMs(filters.movieMaxRuntimeMinutes)
+    }
+end function
+
+' A bound in minutes as milliseconds, or invalid when open.
+function EpochPoolMinutesToMs(minutes as dynamic) as dynamic
+    if type(minutes) = "Invalid"
+        return invalid
+    end if
+    return CDbl(minutes) * 60000#
+end function
+
+' True when `runtimeMs` is between the bounds; a bound that is invalid is open.
+function EpochPoolWithin(runtimeMs as double, lowest as dynamic, highest as dynamic) as boolean
+    if type(lowest) <> "Invalid"
+        if runtimeMs < lowest
+            return false
+        end if
+    end if
+    if type(highest) <> "Invalid"
+        if runtimeMs > highest
+            return false
+        end if
+    end if
+    return true
+end function
+
+' True when `runtimeMs` is inside the general window and the window of the item's kind; no filter (invalid) admits everything.
+function EpochPoolRuntimeAdmits(window as dynamic, runtimeMs as double, isEpisode as boolean) as boolean
+    if type(window) = "Invalid"
+        return true
+    end if
+    if isEpisode
+        ofKind = EpochPoolWithin(runtimeMs, window.episodeMinMs, window.episodeMaxMs)
+    else
+        ofKind = EpochPoolWithin(runtimeMs, window.movieMinMs, window.movieMaxMs)
+    end if
+    return EpochPoolWithin(runtimeMs, window.minMs, window.maxMs) and ofKind
+end function
+
+' The numbers of the pool of an epoch from the rules, with the rules-format defaults applied: grace 6 hours, minimum runtime 60
+' seconds, epoch 24 hours (RulesTiming.bs), and the `runtime` filter in milliseconds.
+function EpochPoolInputsOf(rules as object) as object
+    return {
+        graceHours: RulesEffectiveGraceHours(rules.timing),
+        minRuntimeMs: CDbl(RulesEffectiveMinRuntimeSeconds(rules.timing)) * 1000#,
+        epochMs: CDbl(RulesEffectiveEpochHours(rules.timing)) * 3600000#,
+        runtimeFilter: EpochPoolRuntimeFilterOf(rules.filters)
+    }
+end function
+
+' True when `entry` (an item of the snapshot, with createdAtMs, deletedAtMs and runtimeMs) is in the pool of the epoch that
+' starts at `epochStartMs`, under `inputs` (EpochPoolInputsOf).
+function EpochPoolHas(inputs as object, entry as object, epochStartMs as double) as boolean
+    cutoffMs = EpochPoolCutoff(epochStartMs, inputs.graceHours)
+    if not (entry.createdAtMs < cutoffMs)
+        return false
+    end if
+    if type(entry.deletedAtMs) <> "Invalid"
+        if entry.deletedAtMs < cutoffMs
+            return false
+        end if
+    end if
+    runtimeMs = entry.runtimeMs
+    if runtimeMs < inputs.minRuntimeMs or runtimeMs > inputs.epochMs
+        return false
+    end if
+    return EpochPoolRuntimeAdmits(inputs.runtimeFilter, runtimeMs, entry.isEpisode)
+end function
+
+' The pool of the epoch starting at `epochStartMs` from `items` (the pool of PoolEvaluate, say), in the order given.
+function EpochPoolBuild(inputs as object, items as object, epochStartMs as double) as object
+    kept = []
+    for each entry in items
+        if EpochPoolHas(inputs, entry, epochStartMs)
+            kept.push(entry)
+        end if
+    end for
+    return kept
+end function

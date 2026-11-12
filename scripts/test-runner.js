@@ -587,6 +587,128 @@ try {
   record("rules reader", false, e.message);
 }
 
+// 4m. The channel pool (issue #5), run headlessly: the pool vectors (pool.json, pool-v2.json, pool-v3.json), generated from the
+// reference files at test time, then the hand-written fail-closed case ("Verify your client" item 16).
+try {
+  const { generatePool } = require("./gen-vectors");
+  const staging = path.join(
+    root,
+    "out",
+    ".roku-deploy-staging",
+    "source",
+    "core",
+  );
+  const generated = path.join(root, "out", "tests", "pool.generated.brs");
+  fs.mkdirSync(path.dirname(generated), { recursive: true });
+  const pool = generatePool();
+  fs.writeFileSync(generated, pool.text);
+  const files = [
+    "StrictJson",
+    "StrictJsonBytes",
+    "CanonicalId",
+    "U64",
+    "Primitives",
+    "U64Decimal",
+    "Seeds",
+    "Epochs",
+    "NameFold",
+    "Rating",
+    "RulesVocabulary",
+    "RulesFields",
+    "RulesSources",
+    "RulesFilters",
+    "RulesTiming",
+    "RulesOrdering",
+    "RulesDecode",
+    "RulesReader",
+    "RuleSnapshot",
+    "NameMatch",
+    "SourceMatcher",
+    "ItemFilters",
+    "CeilingCheck",
+    "PoolEvaluator",
+    "GroupCollections",
+    "EpochPool",
+  ].map((name) => path.join(staging, `${name}.brs`));
+  const out = execFileSync(
+    path.join(root, "node_modules", ".bin", "brs"),
+    [...files, generated, path.join(root, "tests", "pool.test.brs")],
+    { cwd: root, encoding: "utf-8" },
+  );
+  const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+  const ran = done !== null ? Number(done[1]) : 0;
+  const ok =
+    done !== null &&
+    Number(done[2]) === 0 &&
+    ran > pool.count &&
+    !out.includes("FAIL");
+  record(
+    "pool vectors",
+    ok,
+    ok ? "" : `ran ${ran}: ${out.trim().slice(0, 2000)}`,
+  );
+} catch (e) {
+  record("pool vectors", false, e.message);
+}
+
+// 4n. The pool of an epoch (grace hours, minimum runtime and the runtime filter), run headlessly.
+try {
+  const staging = path.join(
+    root,
+    "out",
+    ".roku-deploy-staging",
+    "source",
+    "core",
+  );
+  const files = [
+    "StrictJson",
+    "StrictJsonBytes",
+    "CanonicalId",
+    "U64",
+    "Primitives",
+    "U64Decimal",
+    "Seeds",
+    "Epochs",
+    "NameFold",
+    "Rating",
+    "RulesVocabulary",
+    "RulesFields",
+    "RulesSources",
+    "RulesFilters",
+    "RulesTiming",
+    "RulesOrdering",
+    "RulesDecode",
+    "RulesReader",
+    "RuleSnapshot",
+    "NameMatch",
+    "SourceMatcher",
+    "ItemFilters",
+    "CeilingCheck",
+    "PoolEvaluator",
+    "GroupCollections",
+    "EpochPool",
+  ].map((name) => path.join(staging, `${name}.brs`));
+  const out = execFileSync(
+    path.join(root, "node_modules", ".bin", "brs"),
+    [...files, path.join(root, "tests", "epochpool.test.brs")],
+    { cwd: root, encoding: "utf-8" },
+  );
+  const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+  const ran = done !== null ? Number(done[1]) : 0;
+  const ok =
+    done !== null &&
+    Number(done[2]) === 0 &&
+    ran >= 35 &&
+    !out.includes("FAIL");
+  record(
+    "epoch pool",
+    ok,
+    ok ? "" : `ran ${ran}: ${out.trim().slice(0, 2000)}`,
+  );
+} catch (e) {
+  record("epoch pool", false, e.message);
+}
+
 // 5. The rating ladder against rating.json, run headlessly.
 try {
   const { generateRating } = require("./gen-vectors");
