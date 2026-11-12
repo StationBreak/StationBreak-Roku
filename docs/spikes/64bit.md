@@ -76,3 +76,26 @@ above: if it proves too slow in use, build fewer days ahead. A Task node and a c
   1 ms. Appending one `Chr` at a time to a string is the slow path (10000 appends 68 ms and growing). So scan the bytes,
   and build each string token by slicing bytes and calling `ToAsciiString` once.
 - **Memory for a worst-case file: not measured.**
+
+## Device results, rules decoder (2026-11-11)
+
+Roku 3840X, OS 15.3.4 build 116, idle on home. Bench from a local-only branch off main `f449e40`; `roTimespan` around the
+call only (building the byte arrays is timed apart).
+
+| Case | Bytes | Result | Time |
+| --- | --- | --- | --- |
+| `StrictJsonParseBytes`: one string of `a` filling the file exactly | 262,144 | ok | 1,651 ms (repeat 1,656) |
+| an object of 2,000 members with 120-character values | 260,891 | ok | 2,136 ms |
+| an array of 20,000 zeros | 40,001 | refused, "The file has too many values" | 928 ms |
+| a string of 20,000 `\n` escapes | 40,002 | ok, 20,000 characters | 337 ms |
+| one byte over the size limit | 262,145 | refused, "The file is over 256 KiB" | 0 ms |
+| `NameCleanStudio` of 1,024 characters | | 1,024 kept | 17 ms |
+| `NameFoldAscii` of 1,024 capitals | | 1,024 folded | 14 ms |
+
+- A worst-case 256 KiB rules file reads in about 2 s on this stick. A real rules file is a few kilobytes.
+- The array of 20,000 zeros is refused because the array itself counts as a value (20,001 values); 19,999 zeros is the
+  exact cap, as `tests/strictjson.test.brs` already pins. The expectation in the request was wrong, not the reader.
+- `ParseJson` (the built-in parser the Jellyfin client will use) decodes an escaped surrogate pair to one code point
+  (`asc` 127916 for U+1F3AC) and passes a lone escaped surrogate through as a code point (U+D83C, U+DC00) instead of
+  refusing or replacing it. So studio names from the server reach `NameFold.bs` with pairs combined, which is the
+  precondition it states, and a lone half is dropped by the fold, as in the other ports.
