@@ -29,6 +29,7 @@ function PoolSourceMatcherOf(sources as object, snapshot as object, missingSerie
         studios: [],
         yearFrom: [],
         yearTo: [],
+        seriesHits: { foldedGenres: {}, foldedTags: {}, foldedStudios: {} },
         missingSeriesMatchesNames: missingSeriesMatchesNames
     }
     for each source in sources
@@ -116,13 +117,13 @@ function PoolMatches(matcher as object, entry as object, series as dynamic) as b
     if isEpisode
         inherited = series
     end if
-    if PoolNamesMatch(matcher.genres, entry.foldedGenres, inherited, "foldedGenres")
+    if PoolNamesMatch(matcher, matcher.genres, entry.foldedGenres, inherited, "foldedGenres")
         return true
     end if
-    if PoolNamesMatch(matcher.tags, entry.foldedTags, inherited, "foldedTags")
+    if PoolNamesMatch(matcher, matcher.tags, entry.foldedTags, inherited, "foldedTags")
         return true
     end if
-    if PoolNamesMatch(matcher.studios, entry.foldedStudios, inherited, "foldedStudios")
+    if PoolNamesMatch(matcher, matcher.studios, entry.foldedStudios, inherited, "foldedStudios")
         return true
     end if
     seriesIsMissing = isEpisode and type(seriesId) <> "Invalid" and type(series) = "Invalid"
@@ -136,17 +137,29 @@ end function
 
 ' True when the item's own folded names, or its series' (`inherited`, an associative array or invalid), are in `nameSet`.
 ' `field` names the folded list of the item and of the series to read.
-function PoolNamesMatch(nameSet as object, own as object, inherited as dynamic, field as string) as boolean
+'
+' The series' side is answered once per (matcher, series, field) and kept in matcher.seriesHits, keyed by the canonical series ID
+' (safe as a key: it has no capital). Every episode of a series asks the same question of the same list, so without the cache each
+' episode would rescan the series' names against every rule name: episodes x names x rules. With it the series side costs one scan
+' per series, O(S + E) overall. The matcher is built per evaluation, so the cache never outlives one snapshot.
+function PoolNamesMatch(matcher as object, nameSet as object, own as object, inherited as dynamic, field as string) as boolean
     if nameSet.count() = 0
         return false
     end if
     if PoolNameSetHasAny(nameSet, own)
         return true
     end if
-    if type(inherited) <> "Invalid"
-        return PoolNameSetHasAny(nameSet, inherited[field])
+    if type(inherited) = "Invalid"
+        return false
     end if
-    return false
+    hits = matcher.seriesHits[field]
+    seriesId = inherited.id
+    if hits.doesExist(seriesId)
+        return hits[seriesId]
+    end if
+    answer = PoolNameSetHasAny(nameSet, inherited[field])
+    hits[seriesId] = answer
+    return answer
 end function
 
 ' An item with no production year matches no year range.

@@ -18,6 +18,12 @@
 '  - A list entry that is not text is dropped from its list (genres, tags, studios); a name that can never match is not
 '    folded (below).
 '
+' An ID text over PoolMaxIdChars() (64) is refused without being looked at: a deliberate difference from the reference, which
+' has no such bound; it keeps NormaliseId's appending loop bounded on server text (an ID is at most 38 characters braced).
+'
+' MEMORY: the builders hold what they are given, so the snapshot relies on the Jellyfin client's response-size cap (issue #8) to
+' bound it; there is no count cap here.
+'
 ' Why IDs matter: they are used as associative-array keys, which fold case. That is safe only because every ID here is canonical.
 ' Names (genres, tags, studios, collection names) are NEVER keys; see NameMatch.bs.
 '
@@ -54,20 +60,34 @@ function PoolIsWhole(value as dynamic) as boolean
     return t = "Integer" or t = "roInt" or t = "LongInteger" or t = "roLongInteger"
 end function
 
-' `value` as a Double when it is a finite number, else invalid. `0# + value` and not CDbl(): the headless interpreter's CDbl()
-' returns a single-precision Float (a time past 2^24 would lose its low digits); on a device both are exact.
+' `value` as a Double when it is a finite number within +-2^53 (a whole number a Double holds exactly), else invalid. `0# + value`
+' and not CDbl(): the headless interpreter's CDbl() returns a single-precision Float (a time past 2^24 would lose its low digits);
+' on a device both are exact.
 function PoolNumberOf(value as dynamic) as dynamic
     t = type(value)
-    if t = "Integer" or t = "roInt" or t = "LongInteger" or t = "roLongInteger"
-        return 0# + value
+    if not (t = "Integer" or t = "roInt" or t = "LongInteger" or t = "roLongInteger" or t = "Float" or t = "roFloat" or t = "Double" or t = "roDouble")
+        return invalid
     end if
+    number = 0# + value
+    ' NaN is the only number not equal to itself; the bounds also refuse the infinities.
+    if number <> number or number > 9007199254740991# or number < -9007199254740991#
+        return invalid
+    end if
+    return number
+end function
+
+' A production year: a whole number, as an Integer. A Float or Double that holds a whole number (1999.0) is accepted; a fraction,
+' a number past the Integer range and anything that is not a number give invalid.
+function PoolYearOf(value as dynamic) as dynamic
+    if PoolIsWhole(value)
+        return value
+    end if
+    t = type(value)
     if t = "Float" or t = "roFloat" or t = "Double" or t = "roDouble"
         number = 0# + value
-        ' NaN is the only number not equal to itself; infinities are past any real time.
-        if number <> number or number > 9007199254740991# or number < -9007199254740991#
-            return invalid
+        if number >= -2147483647# and number <= 2147483647# and number = Int(number)
+            return Int(number)
         end if
-        return number
     end if
     return invalid
 end function
@@ -174,7 +194,8 @@ function PoolItemOf(o as dynamic) as object
     end if
     year = PoolMember(o, "productionYear")
     if type(year) <> "Invalid"
-        if not PoolIsWhole(year)
+        year = PoolYearOf(year)
+        if type(year) = "Invalid"
             return RulesFieldOk(invalid)
         end if
     end if
@@ -303,10 +324,12 @@ function PoolCollectionOf(o as dynamic) as object
     return RulesFieldOk(collection)
 end function
 
-' The snapshot from raw items, series and collections (arrays of associative arrays). Items keep the order given (the evaluator
-' keeps it; a snapshot is canonical-ID order). { ok: true, value: { items, series, collections, droppedItems, droppedSeries } },
-' or a failure (see the header) with a reason that holds no server text. Two series or two collections with one ID fail it; two
-' items with one ID are refused by PoolEvaluate, which sees them in order.
+' The snapshot from raw items, series and collections (arrays of associative arrays). Items are sorted by ascending canonical ID, as
+' the reference's snapshot is (the scheduler's order), whatever order the server sent them in: roArray.sortBy is O(n log n), and
+' for lower-case hex IDs its text order is the byte order. { ok: true, value: { items, series, collections, droppedItems,
+' droppedSeries } }, or a failure (see the header) with a reason that holds no server text. Two series or two collections with
+' one ID fail the snapshot; two items with one ID are refused by PoolEvaluate, which sees them side by side after the sort. A raw
+' item or series that is left out is not checked for a duplicate ID: it is in no pool, which fails closed.
 function PoolSnapshotOf(rawItems as dynamic, rawSeries as dynamic, rawCollections as dynamic) as object
     if type(rawItems) <> "roArray" or type(rawSeries) <> "roArray" or type(rawCollections) <> "roArray"
         return RulesFieldBad("A snapshot is made of lists")
@@ -323,6 +346,7 @@ function PoolSnapshotOf(rawItems as dynamic, rawSeries as dynamic, rawCollection
             snapshot.items.push(built.value)
         end if
     end for
+    snapshot.items.sortBy("id")
     for each raw in rawSeries
         built = PoolSeriesOf(raw)
         if not built.ok

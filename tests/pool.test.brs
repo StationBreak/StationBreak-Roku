@@ -42,6 +42,15 @@ function sortedIds(items as object) as object
     return ids
 end function
 
+' The IDs of the items, in the order given.
+function idsInOrder(items as object) as object
+    ids = []
+    for each entry in items
+        ids.push(entry.id)
+    end for
+    return ids
+end function
+
 ' The film or franchise map restricted to the pool, as a flat [item, collection, item, collection...] sorted by item.
 function flatMapOf(map as object, items as object) as object
     flat = []
@@ -81,6 +90,13 @@ sub runCase(label as string, c as object, version as integer)
     end if
     pool = result.value
     check(name + ": the pool", sameList(sortedIds(pool.items), c.expected))
+    ' The snapshot is in canonical ID order whatever order the server sent: the same pool, in ascending ID order, from the reversed items.
+    reversed = []
+    for i = c.items.count() - 1 to 0 step -1
+        reversed.push(c.items[i])
+    end for
+    again = PoolEvaluate(rules, TestSnapshotOf(reversed, c.series, c.collections))
+    check(name + ": the reversed server order gives the same pool, in ID order", again.ok and sameList(idsInOrder(again.value.items), idsInOrder(pool.items)) and sameList(idsInOrder(pool.items), sortedIds(pool.items)))
     if type(c.films) <> "Invalid"
         films = PoolFilmCollections(rules, snapshot, pool.items)
         check(name + ": films", sameList(flatMapOf(films, pool.items), c.films))
@@ -342,10 +358,14 @@ sub runHostile()
     end for
 
     ' productionYear: a whole number or none.
-    for each bad in ["1999", 1999.5, {}, [], true, ""]
+    for each bad in ["1999", 1999.5, {}, [], true, "", 1.0E+30]
         expectVerdict("a year of type " + type(bad), withKey(goodItem(), "productionYear", bad), "dropped")
     end for
     expectVerdict("a whole year", withKey(goodItem(), "productionYear", 1999), "built")
+    built = PoolItemOf(withKey(goodItem(), "productionYear", 1999.0))
+    check("a whole-number Float year is accepted as an Integer", built.ok and type(built.value.productionYear) = "Integer" and built.value.productionYear = 1999)
+    expectVerdict("a LongInteger time past 2^53 is left out", withKey(goodItem(), "createdAtMs", 9223372036854775807&), "dropped")
+    expectVerdict("an Integer time is read", withKey(goodItem(), "createdAtMs", 2147483647), "built")
     expectVerdict("a null year is none", withKey(goodItem(), "productionYear", invalid), "built")
 
     ' officialRating: text or none ("" and " " are ratings of their own).
@@ -415,6 +435,89 @@ sub runHostile()
     check("a failure's reason holds no server text", clean)
 end sub
 
+' --- The series side is answered once per series (SourceMatcher.bs, PoolNamesMatch) ------------------------------------------
+
+' `count` episodes of one series (ID 301) in library 1001, with the series' genres `seriesGenres`.
+function manyEpisodes(count as integer, seriesGenres as object) as object
+    items = []
+    for i = 1 to count
+        items.push({ id: idOf(10000 + i), kind: "episode", libraryId: idOf(1001), seriesId: idOf(301), genres: [], tags: [] })
+    end for
+    return TestSnapshotOf(items, [{ id: idOf(301), genres: seriesGenres, tags: [] }], [])
+end function
+
+function numberedGenres(count as integer, prefix as string) as object
+    names = []
+    for i = 1 to count
+        names.push(prefix + i.toStr())
+    end for
+    return names
+end function
+
+' A genre source for each name, as the JSON text of `sources`.
+function genreSources(names as object) as string
+    out = "[{`type`:`library`,`id`:`" + idOf(1002) + "`}"
+    for each name in names
+        out = out + ",{`type`:`genre`,`name`:`" + name + "`}"
+    end for
+    return out + "]"
+end function
+
+function rulesOver(sourcesJson as string, more as string) as dynamic
+    return readRules("series cache", jq("{`formatVersion`:1,`seed`:`0`,`sources`:" + sourcesJson + "," + more + "`timing`:{`broadcastDay`:{`utcOffsetMinutes`:0}}}"))
+end function
+
+' Milliseconds of one evaluation, the best of two.
+function evaluationTime(rules as object, snapshot as object) as integer
+    best = 2147483647
+    for pass = 1 to 2
+        timer = CreateObject("roTimespan")
+        result = PoolEvaluate(rules, snapshot)
+        elapsed = timer.TotalMilliseconds()
+        check("the timed evaluation succeeds", result.ok)
+        if elapsed < best
+            best = elapsed
+        end if
+    end for
+    return best
+end function
+
+sub runSeriesCache()
+    genres = numberedGenres(100, "g")
+    withHit = numberedGenres(100, "g")
+    withHit.push("Horror")
+    ' The same pool with or without the cache's help: every episode takes its series' genre; none takes a genre it lacks.
+    snapshot = manyEpisodes(20, withHit)
+    names = numberedGenres(20, "other")
+    names.push("HORROR")
+    hit = rulesOver(genreSources(names), "")
+    miss = rulesOver(genreSources(numberedGenres(20, "other")), "")
+    if type(hit) = "roAssociativeArray" and type(miss) = "roAssociativeArray"
+        result = PoolEvaluate(hit, snapshot)
+        check("every episode matches the genre only its series has", result.ok and result.value.items.count() = 20)
+        result = PoolEvaluate(miss, snapshot)
+        check("no episode matches a genre its series lacks", result.ok and result.value.items.count() = 0)
+    end if
+    ' A tag/genre exclusion asks the same question of each episode's series: the cached answer is the same for all of them.
+    exclude = rulesOver("[{`type`:`library`,`id`:`" + idOf(1001) + "`}]", "`exclusions`:[{`type`:`genre`,`name`:`horror`}],")
+    if type(exclude) = "roAssociativeArray"
+        result = PoolEvaluate(exclude, snapshot)
+        check("a genre exclusion removes every episode of a series that has the genre", result.ok and result.value.items.count() = 0)
+        result = PoolEvaluate(exclude, manyEpisodes(20, genres))
+        check("and keeps every episode of one that does not", result.ok and result.value.items.count() = 20)
+    end if
+
+    ' The cost does not grow with episodes x series names: 8 times the episodes, a series of 100 genres against 40 rules. Uncached,
+    ' the series scan repeats for each episode (8 times the work); cached, it is paid once, so the time stays near the same.
+    big = numberedGenres(100, "s")
+    rules = rulesOver(genreSources(numberedGenres(40, "r")), "")
+    if type(rules) = "roAssociativeArray"
+        small = evaluationTime(rules, manyEpisodes(5, big))
+        large = evaluationTime(rules, manyEpisodes(40, big))
+        check("8 times the episodes costs under 3 times the time (" + small.toStr() + " ms, " + large.toStr() + " ms)", large < 3 * small + 50)
+    end if
+end sub
+
 sub main()
     m.total = 0
     m.failed = 0
@@ -428,6 +531,7 @@ sub main()
     runFailClosed()
     runPreconditions()
     runHostile()
+    runSeriesCache()
 
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

@@ -337,10 +337,10 @@ function flatMap(m) {
   return `[${keys.flatMap((k) => [bs(k), bs(m[k])]).join(", ")}]`;
 }
 
-// The checks a case makes: the rules read, the pool, the film map when given, and for version 3 the curated rules read,
+// The checks a case makes: the rules read, the pool, the same pool from the items in reverse order, the film map when given, and for version 3 the curated rules read,
 // the franchise map and, when given, the pool after the runtime part.
 function poolCaseChecks(c, version) {
-  let n = 2;
+  let n = 3;
   if (c.films !== undefined) n++;
   if (version === 3) n += 2 + (c.expectedAfterRuntime !== undefined ? 1 : 0);
   return n;

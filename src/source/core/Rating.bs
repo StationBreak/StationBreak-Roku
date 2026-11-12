@@ -59,8 +59,8 @@ function RatingMaxCore() as integer
 end function
 
 ' The number of U+0020 at the start (or, with fromLeft false, the end) of `s`. A binary search over whole-piece comparisons, so
-' the cost is O(n log n) and no character is read one `mid` at a time (mid is O(i) on a device). `=` on text folds case, which
-' cannot matter here: a space has no case, and no other character equals one.
+' the cost is O(n log n) and no character is read one `mid` at a time (mid is O(i) on a device). text `=` is case-sensitive,
+' and a piece equals a run of spaces only if every character is a space.
 function RatingSpaceRun(s as string, fromLeft as boolean) as integer
     low = 0
     high = len(s)
