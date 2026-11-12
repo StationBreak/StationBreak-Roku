@@ -1,0 +1,1806 @@
+' Headless test for the starter catalog (issue #7, slice 3): StarterCatalog.bs and its generated data CatalogData.bs.
+'
+' Ported one to one, same names and same inputs and expected values, from the reference's StarterCatalogTest.kt, CatalogV3Test.kt and
+' CatalogManifestTest.kt (and Vega's starterCatalog.test.ts, catalogV3.test.ts and catalogManifest.test.ts, which port the same
+' tests), with the reference's test support: CatalogManifest.kt (the manifest types, the fingerprint and manifestProblems), the frozen
+' manifests CatalogManifestV1/V2/V3.kt, catalog 2 (CatalogV2Recipes.kt) and TestCatalog.kt. All of those are read from the
+' reference's Kotlin at test time (scripts/gen-catalog.js, generateCatalogTests; the Kotlin is never copied or edited) except the
+' fingerprint and manifestProblems, which are ported below.
+'
+' THE KEY CHECK: the fingerprint of every recipe of the Roku catalog is the frozen fingerprint of CatalogManifestV3, and every recipe of
+' catalog 2 (built here from the reference's data) is that of CatalogManifestV2. A fingerprint is FNV-1a 64 over the UTF-8 bytes of a
+' canonical text of what the recipe airs (CatalogManifest.kt, fingerprintOf), so one changed field, one reordered source or one
+' changed matcher is a different hash.
+'
+' NOT PORTED (they need the RecipeResolver, a later slice):
+'   - StarterCatalogTest.everyRecipeResolvesWithinTheRulesListLimits: the exclusion-count half is ported; the RecipeResolver.resolve
+'     half is not.
+'   - CatalogV3Test.everyKidRecipeStaysKidSafe: everything but assertAnchorsPassTheKidHold (it resolves each recipe with the
+'     RecipeResolver and LibraryNames, then evaluates the pool with KidStatus.policyOf).
+' Already ported with the leaves (tests/lineupleaves.test.brs): StarterCatalogTest's aRecipeNeedsAValidKeyANumberInItsBandAndAPortableSource,
+' aRecipeIsKidSafeExactlyWhenItHasACeiling, aKidRecipeCeilingIsOnTheLadderAndNoHigherThanPg, lineupDefaultsAreTheDecidedValues,
+' aNonPortableExclusionIsRejected and leftoversAreStrictAboutNumberAndCeiling.
+' Each test is a `sub` named for it and is called from main() after begin(group, name), which counts it; scripts/test-runner.js asserts the
+' number of tests of each group. The tests after those are this port's own (marked "port:"). Test data is synthetic.
+
+sub check(name as string, ok as boolean)
+    m.total = m.total + 1
+    if not ok
+        m.failed = m.failed + 1
+        print "FAIL " + name
+    end if
+end sub
+
+sub begin(group as string, name as string)
+    m.name = name
+    m.tests[group] = m.tests[group] + 1
+end sub
+
+sub isTrue(label as string, value as boolean)
+    check(m.name + ": " + label, value)
+end sub
+
+sub isFalse(label as string, value as boolean)
+    check(m.name + ": " + label, not value)
+end sub
+
+sub eqInt(label as string, actual as dynamic, expected as integer)
+    ok = false
+    if type(actual) = "Integer" or type(actual) = "roInt"
+        ok = actual = expected
+    end if
+    check(m.name + ": " + label, ok)
+end sub
+
+sub eqStr(label as string, actual as dynamic, expected as string)
+    ok = false
+    if type(actual) = "String" or type(actual) = "roString"
+        ok = RulesStrEq(actual, expected)
+    end if
+    check(m.name + ": " + label, ok)
+end sub
+
+sub isNone(label as string, actual as dynamic)
+    check(m.name + ": " + label, type(actual) = "Invalid")
+end sub
+
+' The same text lists in the same order.
+sub eqList(label as string, actual as dynamic, expected as object)
+    ok = false
+    if type(actual) = "roArray"
+        if actual.count() = expected.count()
+            ok = true
+            for i = 0 to expected.count() - 1
+                if not RulesStrEq(actual[i], expected[i])
+                    ok = false
+                end if
+            end for
+        end if
+    end if
+    check(m.name + ": " + label, ok)
+end sub
+
+' The same members of two lists of text, in any order (Kotlin's Set equality).
+sub eqSet(label as string, actual as dynamic, expected as object)
+    ok = false
+    if type(actual) = "roArray"
+        ok = setsEqual(actual, expected)
+    end if
+    check(m.name + ": " + label, ok)
+end sub
+
+function setsEqual(a as object, b as object) as boolean
+    for each x in a
+        if not RulesNameIn(x, b)
+            return false
+        end if
+    end for
+    for each y in b
+        if not RulesNameIn(y, a)
+            return false
+        end if
+    end for
+    return true
+end function
+
+' --- helpers --------------------------------------------------------------------------------------------------------------------
+
+' The value of a constructor that must have worked, or an empty object (the check fails).
+function built(label as string, result as object) as object
+    check(m.name + ": " + label + " builds", result.ok)
+    if not result.ok
+        print "     reason: " + result.reason
+        return {}
+    end if
+    return result.value
+end function
+
+function srcGenre(name as string) as object
+    return { kind: "genre", name: name, extras: [] }
+end function
+
+function srcTag(name as string) as object
+    return { kind: "tag", name: name, extras: [] }
+end function
+
+function srcLibrary() as object
+    return { kind: "library", id: string(32, "0"), extras: [] }
+end function
+
+function srcYears(first as integer, last as integer) as object
+    return { kind: "yearRange", from: first, to: last, extras: [] }
+end function
+
+' "kind:text" of a source, for comparing sources (Kotlin's data-class equality).
+function sourceKeyOf(source as object) as string
+    kind = source.kind
+    if RulesStrEq(kind, "yearRange")
+        return kind + ":" + RulesNumberOf(source.from) + ":" + RulesNumberOf(source.to)
+    end if
+    if RulesNameIn(kind, ["genre", "tag", "studio"])
+        return kind + ":" + source.name
+    end if
+    return kind + ":" + source.id
+end function
+
+function sourceKeysOf(sources as object) as object
+    out = []
+    for each source in sources
+        out.push(sourceKeyOf(source))
+    end for
+    return out
+end function
+
+' The names of the sources of `kind`.
+function namesOfKind(sources as object, kind as string) as object
+    out = []
+    for each source in sources
+        if RulesStrEq(source.kind, kind)
+            out.push(source.name)
+        end if
+    end for
+    return out
+end function
+
+function keysOf(list as object) as object
+    out = []
+    for each entry in list
+        out.push(entry.key)
+    end for
+    return out
+end function
+
+function recipeOfKey(list as object, key as string) as object
+    for each recipe in list
+        if RulesStrEq(recipe.key, key)
+            return recipe
+        end if
+    end for
+    check(m.name + ": there is a recipe " + key, false)
+    return {}
+end function
+
+' The shipped catalog, built once by the first StarterCatalog() call (main()).
+function shipped() as object
+    return m.catalog.value
+end function
+
+function v3Recipes() as object
+    return m.catalog.value.recipes
+end function
+
+function v2Recipes() as object
+    return m.v2
+end function
+
+function ratingEq(a as dynamic, b as dynamic) as boolean
+    if type(a) = "Invalid" and type(b) = "Invalid"
+        return true
+    end if
+    if type(a) = "Invalid" or type(b) = "Invalid"
+        return false
+    end if
+    return RulesStrEq(a, b)
+end function
+
+' --- the reference's TestCatalog and recipeOf ---------------------------------------------------------------------------------
+
+' TestCatalog.kt: a catalog view for tests. One that selects by identity holds only themed recipes, as a shipped one must.
+function testCatalogNew(recipes as object, version as integer, leftovers as object, retiredNumbers as object, retiredKeys as object, selectsByIdentity as boolean) as object
+    if selectsByIdentity
+        for each recipe in recipes
+            if type(recipe.theme) = "Invalid"
+                return { ok: false, reason: "A selecting catalog is themed throughout" }
+            end if
+        end for
+    end if
+    return RulesFieldOk({ version: version, selectsByIdentity: selectsByIdentity, recipes: recipes, leftovers: leftovers, retiredNumbers: retiredNumbers, retiredKeys: retiredKeys })
+end function
+
+' A catalog of `recipes` at `version`, with the shipped leftovers and nothing retired.
+function catalogOf(recipes as object, version as integer) as object
+    return built("the test catalog", testCatalogNew(recipes, version, shipped().leftovers, [], [], false))
+end function
+
+function catalogWith(recipes as object, version as integer, leftovers as object, retiredKeys as object, retiredNumbers as object) as object
+    return built("the test catalog", testCatalogNew(recipes, version, leftovers, retiredNumbers, retiredKeys, false))
+end function
+
+' recipeOf(key, number, hints, sources): the genre `key` as its one source unless `sources` is given; a kids recipe gets a G ceiling.
+function recipeOf(key as string, number as integer, hints as object, sources as dynamic) as object
+    band = "general"
+    for each name in RecipeBands()
+        if LineupInRange(RecipeBandNumbers(name), number)
+            band = name
+        end if
+    end for
+    list = [srcGenre(key)]
+    if type(sources) = "roArray"
+        list = sources
+    end if
+    ceiling = invalid
+    if RulesStrEq(band, "kids")
+        ceiling = "G"
+    end if
+    return built("recipe " + key, RecipeNew({
+        key: key,
+        name: "Channel " + key,
+        personality: "Synthetic.",
+        band: band,
+        number: number,
+        optIn: false,
+        sources: list,
+        exclusions: [],
+        maxRating: ceiling,
+        ordering: invalid,
+        collectionHints: hints
+    }))
+end function
+
+' Kotlin's `copy`: the recipe with `changes` (field name to value), through RecipeNew again (a data class runs its `init` on a copy).
+function recipeCopy(recipe as object, changes as object) as object
+    input = {}
+    for each field in ["key", "name", "personality", "band", "number", "optIn", "sources", "exclusions", "maxRating", "ordering", "collectionHints", "filters", "theme"]
+        input[field] = recipe.lookup(field)
+    end for
+    for each field in changes.keys()
+        input[field] = changes[field]
+    end for
+    return built("the copy", RecipeNew(input))
+end function
+
+' The same for a leftovers recipe.
+function leftoversCopy(recipe as object, changes as object) as object
+    input = { key: recipe.key, name: recipe.name, personality: recipe.personality, number: recipe.number, maxRating: recipe.maxRating }
+    for each field in changes.keys()
+        input[field] = changes[field]
+    end for
+    return built("the leftovers copy", LeftoversRecipeNew(input))
+end function
+
+' --- catalog 2 (CatalogV2Recipes.kt): plain recipes, built from the reference's data --------------------------------------------
+
+' Catalog 2's recipe(): kids get no exclusions, every other band the kids' genres; the ordering and hints are the spec's.
+function v2RecipesOf(specs as object) as object
+    kidsGenres = []
+    for each name in KidHoldGenres()
+        kidsGenres.push(srcGenre(name))
+    end for
+    out = []
+    for each spec in specs
+        sources = []
+        for each entry in spec.sources
+            if RulesStrEq(entry[0], "yearRange")
+                sources.push(srcYears(entry[1], entry[2]))
+            else
+                sources.push({ kind: entry[0], name: entry[1], extras: [] })
+            end if
+        end for
+        exclusions = kidsGenres
+        if RulesStrEq(spec.band, "kids")
+            exclusions = []
+        end if
+        hints = spec.lookup("hints")
+        if type(hints) <> "roArray"
+            hints = []
+        end if
+        optIn = false
+        if type(spec.lookup("optIn")) = "Boolean"
+            optIn = spec.optIn
+        end if
+        made = RecipeNew({
+            key: spec.key,
+            name: spec.name,
+            personality: spec.says,
+            band: spec.band,
+            number: spec.number,
+            optIn: optIn,
+            sources: sources,
+            exclusions: exclusions,
+            maxRating: spec.lookup("rating"),
+            ordering: spec.lookup("ordering"),
+            collectionHints: hints
+        })
+        if not made.ok
+            print "FAIL catalog 2 recipe " + spec.key + ": " + made.reason
+            m.failed = m.failed + 1
+            return out
+        end if
+        out.push(made.value)
+    end for
+    return out
+end function
+
+' --- CatalogManifest.kt: the fingerprint ------------------------------------------------------------------------------------------
+
+' The fingerprint is built as UTF-8 bytes directly (no long string is appended to or indexed with mid(), which is O(i)): `state` is
+' { bytes, bad }. `bad` is set by what the Kotlin refuses with a `require` (a source with extras) or cannot write here (a free-form
+' extras list on the filters); a recipe like that has no fingerprint.
+function fpState() as object
+    return { bytes: [], bad: false }
+end function
+
+' ASCII text, as it is.
+sub fpRaw(state as object, ascii as string)
+    for i = 1 to len(ascii)
+        state.bytes.push(asc(mid(ascii, i, 1)))
+    end for
+end sub
+
+' text(value): the UTF-8 byte length, ":", then the text.
+sub fpText(state as object, value as string)
+    body = Utf8Bytes(value)
+    fpRaw(state, RulesNumberOf(body.count()) + ":")
+    for each b in body
+        state.bytes.push(b)
+    end for
+end sub
+
+' A nullable whole number: "null" or its digits (Kotlin's append(Int?)).
+sub fpNumber(state as object, value as dynamic)
+    if type(value) = "Invalid"
+        fpRaw(state, "null")
+    else
+        fpRaw(state, RulesNumberOf(value))
+    end if
+end sub
+
+sub fpSource(state as object, source as object)
+    if source.extras.count() > 0
+        state.bad = true
+        return
+    end if
+    kind = source.kind
+    if RulesNameIn(kind, ["genre", "tag", "studio"])
+        fpRaw(state, kind)
+        fpText(state, source.name)
+    else if RulesStrEq(kind, "yearRange")
+        fpRaw(state, "years(" + RulesNumberOf(source.from) + "," + RulesNumberOf(source.to) + ")")
+    else
+        fpRaw(state, kind + "(" + source.id + ")")
+    end if
+    fpRaw(state, ";")
+end sub
+
+' The extras of a filters part: always an empty JSON object here, "{}"; a catalog's filters carry none.
+sub fpExtras(state as object, extras as object)
+    if extras.count() > 0
+        state.bad = true
+    end if
+    fpRaw(state, "{}")
+end sub
+
+sub fpFilters(state as object, filters as object)
+    lists = [["g", filters.genres], ["t", filters.tags], ["s", filters.studios], ["n", filters.notGenres]]
+    for each pair in lists
+        fpRaw(state, pair[0] + "[")
+        names = pair[1]
+        if type(names) = "roArray"
+            for each name in names
+                fpText(state, name)
+            end for
+            fpRaw(state, "]")
+        else
+            fpRaw(state, "-]")
+        end if
+    end for
+    fpRaw(state, "years")
+    fpNumber(state, filters.yearFrom)
+    fpRaw(state, ":")
+    fpNumber(state, filters.yearTo)
+    fpRaw(state, "run")
+    fpNumber(state, filters.minRuntimeMinutes)
+    fpRaw(state, ":")
+    fpNumber(state, filters.maxRuntimeMinutes)
+    fpRaw(state, "ep")
+    fpNumber(state, filters.episodeMinRuntimeMinutes)
+    fpRaw(state, ":")
+    fpNumber(state, filters.episodeMaxRuntimeMinutes)
+    fpRaw(state, "mv")
+    fpNumber(state, filters.movieMinRuntimeMinutes)
+    fpRaw(state, ":")
+    fpNumber(state, filters.movieMaxRuntimeMinutes)
+    fpRaw(state, "kind")
+    if type(filters.kind) = "Invalid"
+        fpRaw(state, "-")
+    else
+        fpText(state, filters.kind)
+    end if
+    fpRaw(state, "extras")
+    fpExtras(state, filters.extras)
+    fpRaw(state, "yearsExtras")
+    fpExtras(state, filters.yearsExtras)
+    fpRaw(state, "runtimeExtras")
+    fpExtras(state, filters.runtimeExtras)
+    fpRaw(state, "episodeRuntimeExtras")
+    fpExtras(state, filters.episodeRuntimeExtras)
+    fpRaw(state, "movieRuntimeExtras")
+    fpExtras(state, filters.movieRuntimeExtras)
+end sub
+
+sub fpMatcher(state as object, matcher as object)
+    fpRaw(state, matcher.kind)
+    fpText(state, matcher.folded)
+end sub
+
+sub fpTheme(state as object, theme as object)
+    fpRaw(state, "anchors[")
+    for each anchor in theme.anchors
+        fpRaw(state, anchor.kind)
+        fpMatcher(state, anchor.match)
+    end for
+    fpRaw(state, "]studios[")
+    for each studio in theme.themeStudios
+        fpMatcher(state, studio)
+    end for
+    fpRaw(state, "]format")
+    if type(theme.format) = "Invalid"
+        fpRaw(state, "-")
+    else if RulesStrEq(theme.format, "films")
+        fpRaw(state, "films")
+    else
+        fpRaw(state, "short-series")
+    end if
+    fpRaw(state, "anime")
+    if theme.animeOnly
+        fpRaw(state, "true")
+    else
+        fpRaw(state, "false")
+    end if
+end sub
+
+' The fingerprint of what `recipe` airs: 16 lower-case hex digits of FNV-1a 64 over the canonical text (CatalogManifest.kt,
+' fingerprintOf), or invalid when the recipe has none (a source or filters part with extras). Remembered on the recipe in `fingerprintMemo`
+' (a test-only key: the recipe is not changed otherwise), because the manifest checks fingerprint the whole catalog many times.
+function fingerprintOf(recipe as object) as dynamic
+    memo = recipe.lookup("fingerprintMemo")
+    if type(memo) = "String" or type(memo) = "roString"
+        return memo
+    end if
+    state = fpState()
+    fpRaw(state, "sources[")
+    for each source in recipe.sources
+        fpSource(state, source)
+    end for
+    fpRaw(state, "]exclusions[")
+    for each source in recipe.exclusions
+        fpSource(state, source)
+    end for
+    fpRaw(state, "]hints[")
+    for each hint in recipe.collectionHints
+        fpText(state, hint)
+    end for
+    fpRaw(state, "]ordering[")
+    if type(recipe.ordering) = "Invalid"
+        fpRaw(state, "-")
+    else
+        fpText(state, recipe.ordering)
+    end if
+    fpRaw(state, "]")
+    if type(recipe.filters) = "roAssociativeArray"
+        fpRaw(state, "filters[")
+        fpFilters(state, recipe.filters)
+        fpRaw(state, "]")
+    end if
+    if type(recipe.theme) = "roAssociativeArray"
+        fpRaw(state, "theme[")
+        fpTheme(state, recipe.theme)
+        fpRaw(state, "]")
+    end if
+    if state.bad
+        return invalid
+    end if
+    hex = U64ToHex(Fnv1a64(state.bytes))
+    recipe.fingerprintMemo = hex
+    return hex
+end function
+
+' --- CatalogManifest.kt: manifests and their check -------------------------------------------------------------------------------
+
+function manifestRecipeOf(recipe as object) as object
+    return { number: recipe.number, band: recipe.band, optIn: recipe.optIn, maxRating: recipe.maxRating, fingerprint: fingerprintOf(recipe) }
+end function
+
+function manifestRecipeEquals(a as dynamic, b as dynamic) as boolean
+    if type(a) = "Invalid" or type(b) = "Invalid"
+        return type(a) = type(b)
+    end if
+    same = a.number = b.number and a.optIn = b.optIn
+    same = same and RulesStrEq(a.band, b.band) and ratingEq(a.maxRating, b.maxRating)
+    if type(a.fingerprint) = "Invalid" or type(b.fingerprint) = "Invalid"
+        return same and type(a.fingerprint) = type(b.fingerprint)
+    end if
+    return same and RulesStrEq(a.fingerprint, b.fingerprint)
+end function
+
+function manifestLeftoversEquals(a as dynamic, b as dynamic) as boolean
+    if type(a) = "Invalid" or type(b) = "Invalid"
+        return type(a) = type(b)
+    end if
+    return a.number = b.number and ratingEq(a.maxRating, b.maxRating)
+end function
+
+' Code-unit order of two texts (Kotlin's String comparison): true when a sorts before b.
+function textLess(a as string, b as string) as boolean
+    size = len(a)
+    if len(b) < size
+        size = len(b)
+    end if
+    for i = 1 to size
+        x = asc(mid(a, i, 1))
+        y = asc(mid(b, i, 1))
+        if x <> y
+            return x < y
+        end if
+    end for
+    return len(a) < len(b)
+end function
+
+' The texts, sorted (insertion sort: the lists are a handful long).
+function sortedTexts(values as object) as object
+    out = []
+    for each value in values
+        out.push(value)
+        at = out.count() - 1
+        while at > 0
+            if textLess(out[at], out[at - 1])
+                swapped = out[at - 1]
+                out[at - 1] = out[at]
+                out[at] = swapped
+                at = at - 1
+            else
+                exit while
+            end if
+        end while
+    end for
+    return out
+end function
+
+function listText(values as object) as string
+    text = "["
+    for i = 0 to values.count() - 1
+        if i > 0
+            text = text + ", "
+        end if
+        text = text + values[i]
+    end for
+    return text + "]"
+end function
+
+function intIn(list as object, value as integer) as boolean
+    for each entry in list
+        if entry = value
+            return true
+        end if
+    end for
+    return false
+end function
+
+function retirementProblems(catalog as object, key as string, number as integer) as object
+    if not RulesNameIn(key, catalog.retiredKeys)
+        return [key + " left the catalog without being retired"]
+    end if
+    if not intIn(catalog.retiredNumbers, number)
+        return [key + " was retired but its number " + RulesNumberOf(number) + " was not"]
+    end if
+    return []
+end function
+
+' By key as an associative array: a recipe key is a-z, 0-9 and "-" (RecipeNew refuses any other), so the case folding of a key
+' cannot merge two.
+function byKeyOf(list as object) as object
+    out = {}
+    for each entry in list
+        out[entry.key] = entry
+    end for
+    return out
+end function
+
+' What `catalog` breaks of `manifest`'s promises, as a list of messages (empty when it keeps them all). Ported from
+' CatalogManifest.kt, manifestProblems: every shipped key is still in the catalog at the same number and band, or is retired with its
+' number; a catalog that has not moved past the manifest's version has exactly the manifest's recipes and leftovers, with equal entries.
+function manifestProblems(catalog as object, manifest as object) as object
+    problems = []
+    recipes = byKeyOf(catalog.recipes)
+    leftovers = byKeyOf(catalog.leftovers)
+    for each promise in manifest.recipes
+        recipe = recipes.lookup(promise.key)
+        if type(recipe) = "Invalid"
+            for each problem in retirementProblems(catalog, promise.key, promise.number)
+                problems.push(problem)
+            end for
+        else if recipe.number <> promise.number or not RulesStrEq(recipe.band, promise.band)
+            problems.push(promise.key + " moved from " + RulesNumberOf(promise.number) + " (" + promise.band + ") to " + RulesNumberOf(recipe.number) + " (" + recipe.band + ")")
+        end if
+    end for
+    for each promise in manifest.leftovers
+        recipe = leftovers.lookup(promise.key)
+        if type(recipe) = "Invalid"
+            for each problem in retirementProblems(catalog, promise.key, promise.number)
+                problems.push(problem)
+            end for
+        else if recipe.number <> promise.number
+            problems.push("leftovers " + promise.key + " moved from " + RulesNumberOf(promise.number) + " to " + RulesNumberOf(recipe.number))
+        end if
+    end for
+    if catalog.version <= manifest.version
+        now = {}
+        keys = []
+        for each recipe in catalog.recipes
+            now[recipe.key] = manifestRecipeOf(recipe)
+            keys.push(recipe.key)
+        end for
+        promised = {}
+        for each promise in manifest.recipes
+            promised[promise.key] = { number: promise.number, band: promise.band, optIn: promise.optIn, maxRating: promise.maxRating, fingerprint: promise.fingerprint }
+            if not RulesNameIn(promise.key, keys)
+                keys.push(promise.key)
+            end if
+        end for
+        changed = []
+        for each key in keys
+            if not manifestRecipeEquals(now.lookup(key), promised.lookup(key))
+                changed.push(key)
+            end if
+        end for
+        if changed.count() > 0
+            problems.push("recipes changed without a new catalog version: " + listText(sortedTexts(changed)))
+        end if
+        nowLeftovers = {}
+        leftoverKeys = []
+        for each recipe in catalog.leftovers
+            nowLeftovers[recipe.key] = { number: recipe.number, maxRating: recipe.maxRating }
+            leftoverKeys.push(recipe.key)
+        end for
+        promisedLeftovers = {}
+        for each promise in manifest.leftovers
+            promisedLeftovers[promise.key] = { number: promise.number, maxRating: promise.maxRating }
+            if not RulesNameIn(promise.key, leftoverKeys)
+                leftoverKeys.push(promise.key)
+            end if
+        end for
+        changedLeftovers = []
+        for each key in leftoverKeys
+            if not manifestLeftoversEquals(nowLeftovers.lookup(key), promisedLeftovers.lookup(key))
+                changedLeftovers.push(key)
+            end if
+        end for
+        if changedLeftovers.count() > 0
+            problems.push("leftovers changed without a new catalog version: " + listText(sortedTexts(changedLeftovers)))
+        end if
+    end if
+    return problems
+end function
+
+function problemsV3(catalog as object) as object
+    return manifestProblems(catalog, m.manifests[2])
+end function
+
+' The manifest recipe of `key`.
+function manifestEntry(manifest as object, key as string) as object
+    return recipeOfKey(manifest.recipes, key)
+end function
+
+' The keys of a manifest's recipes and leftovers with a ceiling.
+function manifestKidKeys(manifest as object) as object
+    out = []
+    for each entry in manifest.recipes
+        if type(entry.maxRating) <> "Invalid"
+            out.push(entry.key)
+        end if
+    end for
+    for each entry in manifest.leftovers
+        if type(entry.maxRating) <> "Invalid"
+            out.push(entry.key)
+        end if
+    end for
+    return out
+end function
+
+' --- StarterCatalogTest -------------------------------------------------------------------------------------------------------
+
+sub theCatalogHasSeventyToAHundredRecipes()
+    size = v3Recipes().count()
+    isTrue("size was " + RulesNumberOf(size), size >= 70 and size <= 100)
+    eqInt("VERSION", StarterCatalogVersion(), 3)
+    eqInt("version", shipped().version, 3)
+    eqInt("the reference's version", RefCatalogVersion(), 3)
+    eqInt("95 recipes", size, 95)
+end sub
+
+' The keys of the recipes and the leftovers, then the numbers.
+function allKeys() as object
+    out = keysOf(v3Recipes())
+    for each key in keysOf(shipped().leftovers)
+        out.push(key)
+    end for
+    return out
+end function
+
+function allNumbers() as object
+    out = []
+    for each recipe in v3Recipes()
+        out.push(recipe.number)
+    end for
+    for each leftover in shipped().leftovers
+        out.push(leftover.number)
+    end for
+    return out
+end function
+
+sub keysAndNumbersAreUniqueAcrossRecipesAndLeftovers()
+    keys = allKeys()
+    distinct = RecipeDistinct(keys)
+    eqInt("keys", distinct.count(), keys.count())
+    numbers = allNumbers()
+    seen = {}
+    for each number in numbers
+        seen[RulesNumberOf(number)] = true
+    end for
+    eqInt("numbers", seen.count(), numbers.count())
+end sub
+
+sub noShippedKeyOrNumberIsRetired()
+    for each key in allKeys()
+        isFalse("key " + key + " is retired", RulesNameIn(key, shipped().retiredKeys))
+    end for
+    for each number in allNumbers()
+        isFalse("number " + RulesNumberOf(number) + " is retired", intIn(shipped().retiredNumbers, number))
+    end for
+end sub
+
+sub namesAreUniqueIgnoringCase()
+    names = {}
+    total = 0
+    for each recipe in v3Recipes()
+        names[lcase(recipe.name)] = true
+        total = total + 1
+    end for
+    for each leftover in shipped().leftovers
+        names[lcase(leftover.name)] = true
+        total = total + 1
+    end for
+    eqInt("names", names.count(), total)
+end sub
+
+sub everyNameAndPersonalityIsWritten()
+    for each entry in allWritten()
+        isFalse(entry.key + " has a name", KotlinIsBlank(entry.name))
+        isFalse(entry.key + " has a personality", KotlinIsBlank(entry.personality))
+    end for
+end sub
+
+' The recipes and the leftovers, for a test of what both carry.
+function allWritten() as object
+    out = []
+    for each recipe in v3Recipes()
+        out.push(recipe)
+    end for
+    for each leftover in shipped().leftovers
+        out.push(leftover)
+    end for
+    return out
+end function
+
+sub everyBandKeepsAtLeastHalfItsNumbersFree()
+    numbers = allNumbers()
+    for each band in RecipeBands()
+        range = RecipeBandNumbers(band)
+        size = range.last - range.first + 1
+        used = 0
+        for each number in numbers
+            if LineupInRange(range, number)
+                used = used + 1
+            end if
+        end for
+        isTrue(band + " uses " + RulesNumberOf(used) + " of " + RulesNumberOf(size), used * 2 <= size)
+    end for
+end sub
+
+sub everyBandHasRecipes()
+    for each band in RecipeBands()
+        found = false
+        for each recipe in v3Recipes()
+            if RulesStrEq(recipe.band, band)
+                found = true
+            end if
+        end for
+        isTrue(band + " is not empty", found)
+    end for
+end sub
+
+sub kidRecipesCarryACeilingNoHigherThanPg()
+    pg = RatingRank("PG")
+    isTrue("PG is on the ladder", pg >= 0)
+    kids = 0
+    for each recipe in v3Recipes()
+        if RulesStrEq(recipe.band, "kids")
+            kids = kids + 1
+            isTrue(recipe.key + " is kid-safe", recipe.kidSafe)
+            rank = RatingRank(recipe.maxRating)
+            isTrue(recipe.key + " has a valid ceiling", rank >= 0)
+            isTrue(recipe.key + " ceiling is no higher than PG", rank <= pg)
+        end if
+    end for
+    isTrue("there are kids recipes", kids > 0)
+end sub
+
+sub grownUpRecipesCarryNoCeiling()
+    for each recipe in v3Recipes()
+        if not RulesStrEq(recipe.band, "kids")
+            isFalse(recipe.key + " is not kid-safe", recipe.kidSafe)
+            isNone(recipe.key + " has no ceiling", recipe.maxRating)
+        end if
+    end for
+end sub
+
+' The half of everyRecipeResolvesWithinTheRulesListLimits that does not need the RecipeResolver: each exclusion list is within
+' RulesLimits.MAX_LIST_ENTRIES. (RecipeResolver.resolve over every recipe comes with the resolver.)
+sub everyRecipeResolvesWithinTheRulesListLimits()
+    limit = RulesLimits().maxListEntries
+    for each recipe in v3Recipes()
+        isTrue(recipe.key + " exclusions", recipe.exclusions.count() <= limit)
+        isTrue(recipe.key + " sources", recipe.sources.count() <= limit)
+    end for
+end sub
+
+sub afterHoursIsTheOnlyOptInRecipe()
+    optIn = []
+    for each recipe in v3Recipes()
+        if recipe.optIn
+            optIn.push(recipe.key)
+        end if
+    end for
+    eqList("the opt-in keys", optIn, ["after-hours"])
+    eqStr("its band", recipeOfKey(v3Recipes(), "after-hours").band, "premium")
+end sub
+
+sub theLeftoversChannelsAreWhereTheyShouldBe()
+    leftovers = shipped().leftovers
+    eqInt("2 leftovers", leftovers.count(), 2)
+    kids = recipeOfKey(leftovers, "kids-odds-and-ends")
+    grownUps = recipeOfKey(leftovers, "odds-and-ends")
+    eqInt("kids number", kids.number, 99)
+    eqStr("kids ceiling", kids.maxRating, "PG")
+    eqInt("grown-ups number", grownUps.number, 199)
+    isNone("grown-ups ceiling", grownUps.maxRating)
+end sub
+
+sub noNameContainsARealNetworkName()
+    denyList = ["ABC", "NBC", "CBS", "FOX", "HBO", "BBC", "Disney", "Nickelodeon", "Cartoon Network", "Cinemax", "Showtime", "Starz", "PBS", "AMC", "TCM", "Syfy", "MTV", "Discovery", "Treehouse"]
+    for each entry in allWritten()
+        folded = lcase(entry.name)
+        for each bad in denyList
+            isFalse(entry.name + " contains " + bad, instr(1, folded, lcase(bad)) > 0)
+        end for
+    end for
+end sub
+
+sub everySourceIsPortableAndEveryKeyIsAValidRecipeKey()
+    for each recipe in v3Recipes()
+        isTrue(recipe.key + " is a valid key", IsRecipeKey(recipe.key))
+        isTrue(recipe.key + " has a source", recipe.sources.count() > 0)
+        for each list in [recipe.sources, recipe.exclusions]
+            for each source in list
+                isTrue(recipe.key + " source " + source.kind + " is portable", RulesNameIn(source.kind, ["genre", "tag", "yearRange"]))
+            end for
+        end for
+    end for
+    for each leftover in shipped().leftovers
+        isTrue(leftover.key + " is a valid key", IsRecipeKey(leftover.key))
+    end for
+end sub
+
+sub recipeLooksUpByKey()
+    found = StarterCatalogRecipe(shipped(), "after-hours")
+    eqStr("after-hours", found.key, "after-hours")
+    isNone("no-such-recipe", StarterCatalogRecipe(shipped(), "no-such-recipe"))
+end sub
+
+' The planner selects by identity only over themed recipes: a mixed catalog that selects fails here.
+sub aCatalogThatSelectsByIdentityIsThemedThroughout()
+    view = shipped()
+    isTrue("selectsByIdentity follows the version", view.selectsByIdentity = (view.version >= StarterCatalogSelectsByIdentityFrom()))
+    if view.selectsByIdentity
+        for each recipe in view.recipes
+            isTrue(recipe.key + " is themed", type(recipe.theme) = "roAssociativeArray")
+        end for
+    end if
+    isTrue("catalog 3 selects", view.selectsByIdentity)
+    themed = v3Recipes()[0]
+    plain = invalid
+    for each recipe in v2Recipes()
+        if plain = invalid
+            if not RulesStrEq(recipe.key, themed.key)
+                plain = recipe
+            end if
+        end if
+    end for
+    isTrue("a plain recipe of catalog 2", type(plain) = "roAssociativeArray")
+    mixed = testCatalogNew([themed, plain], 1, shipped().leftovers, [], [], true)
+    isFalse("a mixed catalog that selects is refused", mixed.ok)
+    eqStr("with the reference's message", mixed.reason, "A selecting catalog is themed throughout")
+    isTrue("a mixed catalog that does not select is fine", testCatalogNew([themed, plain], 1, shipped().leftovers, [], [], false).ok)
+end sub
+
+sub theCatalogIsAStarterCatalogView()
+    view = StarterCatalog().value
+    isTrue("the same recipes", view.recipes.count() = v3Recipes().count())
+    isTrue("the same leftovers", view.leftovers.count() = shipped().leftovers.count())
+    isTrue("a view has a version", type(view.version) = "Integer")
+    isTrue("a view has retired numbers", type(view.retiredNumbers) = "roArray")
+    isTrue("a view has retired keys", type(view.retiredKeys) = "roArray")
+end sub
+
+sub noRecipeListsTwoSourcesThatDifferOnlyByCase()
+    for each recipe in v3Recipes()
+        for each kind in ["genre", "tag"]
+            names = []
+            for each list in [recipe.sources, recipe.exclusions]
+                for each name in namesOfKind(list, kind)
+                    names.push(name)
+                end for
+            end for
+            folded = {}
+            for each name in names
+                folded[lcase(name)] = true
+            end for
+            eqInt(recipe.key + " has no case-only duplicates among its " + kind + "s", folded.count(), names.count())
+        end for
+    end for
+end sub
+
+' --- CatalogV3Test ------------------------------------------------------------------------------------------------------------
+
+sub everyGenreIsATmdbGenreOrAnime()
+    for each recipe in v3Recipes()
+        names = []
+        if not recipe.optIn
+            names = namesOfKind(recipe.sources, "genre")
+        end if
+        if type(recipe.filters) = "roAssociativeArray"
+            if type(recipe.filters.genres) = "roArray"
+                for each name in recipe.filters.genres
+                    names.push(name)
+                end for
+            end if
+        end if
+        for each name in names
+            isTrue(recipe.key + " has genre " + name, TmdbIsGenre(name) or RulesStrEq(name, "Anime"))
+        end for
+    end for
+end sub
+
+sub theOptInRecipesKeepEveryCatalogTwoSource()
+    count = 0
+    for each old in v2Recipes()
+        if old.optIn
+            count = count + 1
+            fresh = recipeOfKey(v3Recipes(), old.key)
+            isTrue(old.key + " is still opt-in", fresh.optIn)
+            newSources = sourceKeysOf(fresh.sources)
+            for each key in sourceKeysOf(old.sources)
+                isTrue(old.key + " keeps " + key, RulesNameIn(key, newSources))
+            end for
+            oldExclusions = sourceKeysOf(old.exclusions)
+            for each key in sourceKeysOf(fresh.exclusions)
+                isTrue(old.key + " excludes no more than catalog 2: " + key, RulesNameIn(key, oldExclusions))
+            end for
+            ' No filter where catalog 2 had none (catalog 2 has no filters at all).
+            isNone(old.key + " filters no more", fresh.filters)
+        end if
+    end for
+    isTrue("an opt-in recipe exists", count > 0)
+end sub
+
+sub everyRecipeIsThemedAndCurated()
+    for each recipe in v3Recipes()
+        isTrue(recipe.key + " is themed", type(recipe.theme) = "roAssociativeArray")
+        eqStr(recipe.key + " is curated", recipe.ordering, "curated")
+        eqInt(recipe.key + " has no hints", recipe.collectionHints.count(), 0)
+    end for
+end sub
+
+function animeOnlyKeys() as object
+    return ["tokyo-after-school", "giant-robot-hour", "power-level", "cherry-blossom-hour"]
+end function
+
+sub theFourAnimeChannelsAreAnimeOnly()
+    found = []
+    for each recipe in v3Recipes()
+        if recipe.theme.animeOnly
+            found.push(recipe.key)
+        end if
+    end for
+    eqSet("the anime-only keys", found, animeOnlyKeys())
+end sub
+
+sub onlyRainyDayMatineeHasFamilyAmongKidRecipes()
+    found = []
+    for each recipe in v3Recipes()
+        if recipe.kidSafe
+            if RulesNameIn("genre:Family", sourceKeysOf(recipe.sources))
+                found.push(recipe.key)
+            end if
+        end if
+    end for
+    eqList("the kid recipes with Family", found, ["rainy-day-matinee"])
+end sub
+
+sub laughTrackIsComedyAloneAndComedyCountyIsGenreComedy()
+    laugh = recipeOfKey(v3Recipes(), "laugh-track")
+    eqList("the sitcom sources", sourceKeysOf(laugh.sources), ["genre:Comedy", "tag:sitcom", "tag:situation comedy"])
+    expected = []
+    for each genre in TmdbGenres()
+        if not RulesNameIn(genre, ["Comedy", "Family", "Romance"])
+            expected.push(genre)
+        end if
+    end for
+    eqSet("notGenres is the TMDB genres but three", laugh.filters.notGenres, expected)
+    county = recipeOfKey(v3Recipes(), "satire-desk")
+    eqStr("the name", county.name, "Comedy County")
+    eqStr("the personality", county.personality, "Comedy with a twist of something else.")
+    eqList("the sources", sourceKeysOf(county.sources), ["genre:Comedy"])
+    eqList("the filter genres", county.filters.genres, ["Crime", "Action", "Mystery", "Fantasy", "Science Fiction", "Music", "Action & Adventure", "Sci-Fi & Fantasy"])
+end sub
+
+sub comedyCountyKeepsSatireDesksKeyAndNumber()
+    county = recipeOfKey(v3Recipes(), "satire-desk")
+    eqInt("number", county.number, 528)
+    eqStr("band", county.band, "premium")
+end sub
+
+sub theFormatPromisesAreWhereTheyShouldBe()
+    matinee = recipeOfKey(v3Recipes(), "rainy-day-matinee")
+    eqStr("matinee format", matinee.theme.format, "films")
+    eqStr("matinee kind", matinee.filters.kind, "movie")
+    for each key in ["laugh-track", "satire-desk"]
+        recipe = recipeOfKey(v3Recipes(), key)
+        eqStr(key + " format", recipe.theme.format, "shortSeries")
+        eqStr(key + " kind", recipe.filters.kind, "episode")
+        eqInt(key + " runtime", recipe.filters.maxRuntimeMinutes, 35)
+        isTrue(key + " leaves out Animation", RulesNameIn("Animation", recipe.filters.notGenres))
+    end for
+    promised = []
+    for each recipe in v3Recipes()
+        if type(recipe.theme.format) <> "Invalid"
+            promised.push(recipe.key)
+        end if
+    end for
+    eqSet("the recipes with a promise", promised, ["rainy-day-matinee", "laugh-track", "satire-desk"])
+end sub
+
+sub mustAlsoMatchFiltersAreWhereTheyShouldBe()
+    kungFu = recipeOfKey(v3Recipes(), "kung-fu-theater").filters
+    eqList("kung fu genres", kungFu.genres, ["Action", "Adventure", "Drama", "Fantasy", "History"])
+    eqList("kung fu notGenres", kungFu.notGenres, ["Science Fiction", "Sci-Fi"])
+    eqList("deep space", recipeOfKey(v3Recipes(), "deep-space-drift").filters.genres, ["Science Fiction", "Sci-Fi & Fantasy"])
+    eqList("creature feature", recipeOfKey(v3Recipes(), "creature-feature").filters.genres, ["Horror", "Science Fiction", "Thriller"])
+    eqList("cartoons after dark", recipeOfKey(v3Recipes(), "cartoons-after-dark").filters.genres, ["Animation"])
+    eqList("rubber suit", recipeOfKey(v3Recipes(), "rubber-suit-theatre").filters.genres, ["Science Fiction", "Horror", "Action", "Adventure", "Fantasy", "Thriller", "Sci-Fi & Fantasy", "Action & Adventure"])
+end sub
+
+sub aV2CollectionHintBecomesAnExactCollectionAnchorUnlessAnAnchorCoversIt()
+    dino = recipeOfKey(v3Recipes(), "critter-channel").theme.anchors
+    eqInt("one anchor", dino.count(), 1)
+    eqStr("a collection", dino[0].kind, "collection")
+    eqStr("an exact matcher", dino[0].match.kind, "exact")
+    eqStr("named Dinosaurs", dino[0].match.name, "Dinosaurs")
+    ' Covered by a prototype anchor, so not added twice.
+    westerns = recipeOfKey(v3Recipes(), "dusty-trails").theme.anchors
+    eqInt("westerns", westerns.count(), 1)
+end sub
+
+sub noRecipeHasCollectionHints()
+    for each recipe in v3Recipes()
+        eqInt(recipe.key + " hints", recipe.collectionHints.count(), 0)
+    end for
+end sub
+
+' What catalog 2 promised, as frozen in its manifest, and in catalog order.
+sub keysNumbersBandsCeilingsAndOptInMatchCatalogTwo()
+    eqList("the keys in catalog order", keysOf(v3Recipes()), keysOf(v2Recipes()))
+    eqSet("the keys of manifest 2", keysOf(m.manifests[1].recipes), keysOf(v3Recipes()))
+    for each fresh in v3Recipes()
+        old = manifestEntry(m.manifests[1], fresh.key)
+        eqInt(fresh.key + " number", fresh.number, old.number)
+        eqStr(fresh.key + " band", fresh.band, old.band)
+        isTrue(fresh.key + " ceiling", ratingEq(fresh.maxRating, old.maxRating))
+        isTrue(fresh.key + " opt-in", fresh.optIn = old.optIn)
+    end for
+end sub
+
+sub grownUpRecipesKeepTheKidsGenreExclusionsAndAnimeAndKidRecipesHaveNone()
+    kidsGenres = []
+    for each name in KidHoldGenres()
+        kidsGenres.push("genre:" + name)
+    end for
+    for each recipe in v3Recipes()
+        if RulesStrEq(recipe.band, "kids")
+            eqInt(recipe.key + " has no exclusions", recipe.exclusions.count(), 0)
+        else
+            have = sourceKeysOf(recipe.exclusions)
+            letsOneIn = false
+            for each key in kidsGenres
+                if not RulesNameIn(key, have)
+                    letsOneIn = true
+                end if
+            end for
+            isFalse(recipe.key + " lets a kids' genre in", letsOneIn)
+            excludesAnime = RulesNameIn("genre:Anime", have) and RulesNameIn("tag:anime", have)
+            ' An opt-in recipe keeps catalog 2's exclusions exactly: its holdback never narrows.
+            expected = not RulesNameIn(recipe.key, animeOnlyKeys()) and not recipe.optIn
+            isTrue(recipe.key + " anime exclusions", excludesAnime = expected)
+        end if
+    end for
+end sub
+
+sub guestOnlyIsExactlyTheYearRangeRecipes()
+    expected = ["flipbook", "rabbit-ears", "shag-carpet", "neon-decade", "dial-up", "flip-phone", "binge-row", "fresh-cut", "silver-screen"]
+    found = []
+    for each recipe in v3Recipes()
+        if recipe.guestOnly
+            found.push(recipe.key)
+        end if
+    end for
+    eqSet("the guest-only keys", found, expected)
+end sub
+
+' Everything but assertAnchorsPassTheKidHold (RecipeResolver and the pool through KidStatus: a later slice).
+sub everyKidRecipeStaysKidSafe()
+    count = 0
+    for each fresh in v3Recipes()
+        if fresh.kidSafe
+            count = count + 1
+            old = recipeOfKey(v2Recipes(), fresh.key)
+            isTrue(fresh.key + " ceiling", ratingEq(fresh.maxRating, old.maxRating))
+            eqInt(fresh.key + " has no theme studios", fresh.theme.themeStudios.count(), 0)
+            ' No kid recipe gains a genre source its live recipe did not have.
+            oldGenres = namesOfKind(old.sources, "genre")
+            for each name in namesOfKind(fresh.sources, "genre")
+                isTrue(fresh.key + " gains genre " + name, RulesNameIn(name, oldGenres))
+            end for
+        end if
+    end for
+    eqInt("20 kid recipes", count, 20)
+end sub
+
+function kindLetter(kind as string) as string
+    if RulesStrEq(kind, "collection")
+        return "C"
+    end if
+    if RulesStrEq(kind, "title")
+        return "T"
+    end if
+    return "S"
+end function
+
+function matcherLetter(kind as string) as string
+    if RulesStrEq(kind, "exact")
+        return "E"
+    end if
+    if RulesStrEq(kind, "prefix")
+        return "P"
+    end if
+    if RulesStrEq(kind, "contains")
+        return "C"
+    end if
+    return "W"
+end function
+
+' The folded names, joined with a newline, hashed with FNV-1a 64 over their UTF-8 bytes (digestOf).
+function digestOf(matchers as object) as string
+    text = ""
+    for i = 0 to matchers.count() - 1
+        if i > 0
+            text = text + chr(10)
+        end if
+        text = text + matchers[i].folded
+    end for
+    return U64ToHex(Fnv1a64(Utf8Bytes(text)))
+end function
+
+' Count, then a kind letter and a matcher letter for each anchor in order, then a digest of the folded names.
+function anchorPin(recipe as object) as string
+    anchors = recipe.theme.anchors
+    shape = ""
+    matchers = []
+    for i = 0 to anchors.count() - 1
+        if i > 0
+            shape = shape + " "
+        end if
+        shape = shape + kindLetter(anchors[i].kind) + matcherLetter(anchors[i].match.kind)
+        matchers.push(anchors[i].match)
+    end for
+    return RulesNumberOf(anchors.count()) + " " + shape + " " + digestOf(matchers)
+end function
+
+function studioPin(recipe as object) as string
+    studios = recipe.theme.themeStudios
+    letters = ""
+    for i = 0 to studios.count() - 1
+        if i > 0
+            letters = letters + " "
+        end if
+        letters = letters + matcherLetter(studios[i].kind)
+    end for
+    return RulesNumberOf(studios.count()) + " " + letters + " " + digestOf(studios)
+end function
+
+sub theAnchorPortIsPinnedPerRecipe()
+    pins = RefAnchorPins()
+    eqInt("36 pins were read", pins.count(), 36)
+    withAnchors = []
+    for each recipe in v3Recipes()
+        if recipe.theme.anchors.count() > 0
+            withAnchors.push(recipe)
+        end if
+    end for
+    eqInt("the recipes with anchors are the pinned ones", withAnchors.count(), pins.count())
+    for each pin in pins
+        recipe = recipeOfKey(withAnchors, pin.key)
+        if recipe.count() > 0
+            eqStr(pin.key + " pin", anchorPin(recipe), pin.pin)
+        end if
+    end for
+end sub
+
+sub theThemeStudiosArePinnedPerRecipe()
+    pins = RefStudioPins()
+    eqInt("4 pins were read", pins.count(), 4)
+    themed = []
+    for each recipe in v3Recipes()
+        if recipe.theme.themeStudios.count() > 0
+            themed.push(recipe)
+        end if
+    end for
+    eqInt("the recipes with studios are the pinned ones", themed.count(), pins.count())
+    for each pin in pins
+        recipe = recipeOfKey(themed, pin.key)
+        if recipe.count() > 0
+            eqStr(pin.key + " pin", studioPin(recipe), pin.pin)
+        end if
+    end for
+end sub
+
+' --- CatalogManifestTest -------------------------------------------------------------------------------------------------------
+
+sub theShippedCatalogKeepsEveryManifest()
+    for each manifest in m.manifests
+        problems = manifestProblems(shipped(), manifest)
+        eqInt("manifest v" + RulesNumberOf(manifest.version) + " has no problem", problems.count(), 0)
+        for each problem in problems
+            print "     " + problem
+        end for
+    end for
+    eqInt("three manifests", m.manifests.count(), 3)
+    eqInt("oldest first, one per version", m.manifests[0].version * 100 + m.manifests[1].version * 10 + m.manifests[2].version, 123)
+    eqInt("the current version is frozen too", shipped().version, m.manifests[2].version)
+    eqInt("as many recipes as the last manifest", v3Recipes().count(), m.manifests[2].recipes.count())
+end sub
+
+' The catalog swap (spec 23) keeps every promise but what the recipes air: the same keys, numbers, bands, opt-in flags and ceilings,
+' and the same leftovers, so no ceiling a channel is scheduled under moves at the swap.
+sub versionThreeKeepsEveryKeyNumberBandAndCeiling()
+    eqSet("the same keys", keysOf(m.manifests[1].recipes), keysOf(m.manifests[2].recipes))
+    for each old in m.manifests[1].recipes
+        fresh = manifestEntry(m.manifests[2], old.key)
+        eqInt(old.key + " number", fresh.number, old.number)
+        eqStr(old.key + " band", fresh.band, old.band)
+        isTrue(old.key + " opt-in", fresh.optIn = old.optIn)
+        isTrue(old.key + " ceiling", ratingEq(fresh.maxRating, old.maxRating))
+        ' Every recipe is themed and programmed now, so each airs differently.
+        isFalse(old.key + " airs differently", RulesStrEq(fresh.fingerprint, old.fingerprint))
+    end for
+    eqInt("the same leftovers", m.manifests[1].leftovers.count(), m.manifests[2].leftovers.count())
+    for i = 0 to m.manifests[1].leftovers.count() - 1
+        a = m.manifests[1].leftovers[i]
+        b = m.manifests[2].leftovers[i]
+        isTrue("leftovers " + a.key, RulesStrEq(a.key, b.key) and a.number = b.number and ratingEq(a.maxRating, b.maxRating))
+    end for
+    ' Catalog 2's recipes as kept in the code are still what manifest V2 froze.
+    v2 = catalogWith(v2Recipes(), 2, shipped().leftovers, [], [])
+    problems = manifestProblems(v2, m.manifests[1])
+    eqInt("catalog 2 keeps manifest 2", problems.count(), 0)
+    for each problem in problems
+        print "     " + problem
+    end for
+end sub
+
+sub versionTwoKeepsEveryVersionOneKeyNumberAndBand()
+    for each old in m.manifests[0].recipes
+        fresh = manifestEntry(m.manifests[1], old.key)
+        eqInt(old.key + " number", fresh.number, old.number)
+        eqStr(old.key + " band", fresh.band, old.band)
+        isTrue(old.key + " opt-in", fresh.optIn = old.optIn)
+        isTrue(old.key + " ceiling", ratingEq(fresh.maxRating, old.maxRating))
+        ' Only the grown-up recipes changed what they air.
+        isTrue(old.key + " changed only if grown-up", RulesStrEq(old.band, "kids") = RulesStrEq(old.fingerprint, fresh.fingerprint))
+    end for
+    eqInt("the same leftovers", m.manifests[0].leftovers.count(), m.manifests[1].leftovers.count())
+end sub
+
+' Catalog 2's promise (catalog 3's is in CatalogV3Test, with the anime exclusions added).
+sub everyGrownUpRecipeExcludesTheKidsGenresAndKidRecipesKeepTheirSources()
+    kidsGenres = []
+    for each name in KidHoldGenres()
+        kidsGenres.push("genre:" + name)
+    end for
+    for each recipe in v2Recipes()
+        if RulesStrEq(recipe.band, "kids")
+            eqInt(recipe.key + " has no exclusions", recipe.exclusions.count(), 0)
+        else
+            eqList(recipe.key + " excludes the kids' genres", sourceKeysOf(recipe.exclusions), kidsGenres)
+        end if
+    end for
+    ' A kid recipe of catalog 2 still fingerprints as it did at version 1, tags included.
+    for each old in m.manifests[0].recipes
+        if RulesStrEq(old.band, "kids")
+            recipe = recipeOfKey(v2Recipes(), old.key)
+            eqStr(old.key + " fingerprint", fingerprintOf(recipe), old.fingerprint)
+        end if
+    end for
+    hasTag = false
+    for each source in recipeOfKey(v2Recipes(), "little-farm").sources
+        if RulesStrEq(source.kind, "tag")
+            hasTag = true
+        end if
+    end for
+    isTrue("little-farm has a tag", hasTag)
+end sub
+
+sub catalogSourcesCarryNoExtras()
+    for each recipe in v3Recipes()
+        for each list in [recipe.sources, recipe.exclusions]
+            for each source in list
+                eqInt(recipe.key + " " + source.kind + " extras", source.extras.count(), 0)
+            end for
+        end for
+    end for
+end sub
+
+sub theKidsLeftoversKeyIsAlwaysShippedWithACeiling()
+    kids = recipeOfKey(shipped().leftovers, "kids-odds-and-ends")
+    isTrue("a ceiling", type(kids.maxRating) <> "Invalid")
+    isFalse("not retired", RulesNameIn("kids-odds-and-ends", shipped().retiredKeys))
+    for each manifest in m.manifests
+        found = false
+        for each entry in manifest.leftovers
+            if RulesStrEq(entry.key, "kids-odds-and-ends")
+                found = true
+                isTrue("manifest v" + RulesNumberOf(manifest.version) + " has a ceiling", type(entry.maxRating) <> "Invalid")
+            end if
+        end for
+        isTrue("manifest v" + RulesNumberOf(manifest.version) + " has it", found)
+    end for
+end sub
+
+sub theFingerprintIsAFixedFunctionOfTheCanonicalText()
+    ' Worked out independently of this code, so the JVM and linuxX64 must both give exactly these (and so must this port).
+    sources = [srcGenre("Sci-Fi"), srcTag("caf" + chr(233)), srcYears(1980, 1989)]
+    recipe = recipeOf("alpha", 110, ["Kaiju"], sources)
+    eqStr("the first", fingerprintOf(recipe), RefWorkedFingerprint())
+    shuffled = recipeCopy(recipe, { ordering: "shuffle" })
+    eqStr("with shuffle", fingerprintOf(shuffled), RefWorkedFingerprintShuffle())
+    eqStr("the first, as the reference's test writes it", RefWorkedFingerprint(), "a31d4dbdbabab50a")
+end sub
+
+' Any change to what a recipe airs must change its fingerprint.
+sub whatARecipeAirsIsInTheFingerprint()
+    plainFirst = v2Recipes()[0]
+    base = fingerprintOf(plainFirst)
+    reversed = []
+    for i = plainFirst.sources.count() - 1 to 0 step -1
+        reversed.push(plainFirst.sources[i])
+    end for
+    withExtra = []
+    for each source in plainFirst.sources
+        withExtra.push(source)
+    end for
+    withExtra.push(srcGenre("Extra"))
+    hintsMore = []
+    for each hint in plainFirst.collectionHints
+        hintsMore.push(hint)
+    end for
+    hintsMore.push("More")
+    changes = [
+        { sources: withExtra },
+        { sources: reversed },
+        { exclusions: [srcTag("scary")] },
+        { collectionHints: hintsMore },
+        { ordering: "chronological" }
+    ]
+    for i = 0 to changes.count() - 1
+        isFalse("change " + RulesNumberOf(i) + " changes the fingerprint", RulesStrEq(base, fingerprintOf(recipeCopy(plainFirst, changes[i]))))
+    end for
+    ' Length prefixes keep two texts from reading as one.
+    isFalse("ab,c is not a,bc", RulesStrEq(fingerprintOf(recipeCopy(plainFirst, { collectionHints: ["ab", "c"] })), fingerprintOf(recipeCopy(plainFirst, { collectionHints: ["a", "bc"] }))))
+    ' A themed recipe's theme and filters are in it too.
+    first = v3Recipes()[0]
+    themed = fingerprintOf(first)
+    theme = first.theme
+    anchor = built("the anchor", AnchorNew("collection", built("the matcher", MatcherExact("Box Set 1"))))
+    anchors = []
+    for each existing in theme.anchors
+        anchors.push(existing)
+    end for
+    anchors.push(anchor)
+    moreAnchors = built("the theme", ThemeNew(anchors, theme.themeStudios, theme.format, theme.animeOnly))
+    flipped = built("the theme", ThemeNew(theme.anchors, theme.themeStudios, theme.format, not theme.animeOnly))
+    isFalse("an anchor changes it", RulesStrEq(themed, fingerprintOf(recipeCopy(first, { theme: moreAnchors }))))
+    isFalse("animeOnly changes it", RulesStrEq(themed, fingerprintOf(recipeCopy(first, { theme: flipped }))))
+    isFalse("filters change it", RulesStrEq(themed, fingerprintOf(recipeCopy(first, { filters: moviesOnly() }))))
+end sub
+
+function moviesOnly() as object
+    return built("the filters", CatalogFiltersOf({ kind: "movie" }))
+end function
+
+sub everKidSafeKeysHoldEveryKidSafeKeyOfTheCatalogAndEveryManifest()
+    current = []
+    for each recipe in v3Recipes()
+        if type(recipe.maxRating) <> "Invalid"
+            current.push(recipe.key)
+        end if
+    end for
+    for each leftover in shipped().leftovers
+        if type(leftover.maxRating) <> "Invalid"
+            current.push(leftover.key)
+        end if
+    end for
+    isTrue("the catalog has kid-safe keys", current.count() > 0)
+    ever = shipped().everKidSafeKeys
+    for each key in current
+        isTrue("the current catalog: " + key, RulesNameIn(key, ever))
+    end for
+    for each manifest in m.manifests
+        for each key in manifestKidKeys(manifest)
+            isTrue("manifest " + RulesNumberOf(manifest.version) + ": " + key, RulesNameIn(key, ever))
+        end for
+    end for
+    isTrue("kids-odds-and-ends", RulesNameIn("kids-odds-and-ends", ever))
+end sub
+
+sub theEverKidSafeKeysAreStillTheVersionOneSet()
+    eqSet("the set", shipped().everKidSafeKeys, manifestKidKeys(m.manifests[0]))
+end sub
+
+sub aChangeToWhatARecipeAirsNeedsANewerVersion()
+    recipes = v3Recipes()
+    first = recipes[0]
+    anchor = built("the anchor", AnchorNew("collection", built("the matcher", MatcherExact("Box Set 1"))))
+    anchors = []
+    for each existing in first.theme.anchors
+        anchors.push(existing)
+    end for
+    anchors.push(anchor)
+    moreAnchors = built("the theme", ThemeNew(anchors, first.theme.themeStudios, first.theme.format, first.theme.animeOnly))
+    withExtra = []
+    for each source in first.sources
+        withExtra.push(source)
+    end for
+    withExtra.push(srcGenre("Extra"))
+    changed = [
+        withFirst(recipeCopy(first, { sources: withExtra })),
+        withFirst(recipeCopy(first, { theme: moreAnchors })),
+        withFirst(recipeCopy(first, { filters: moviesOnly() })),
+        withFirst(recipeCopy(first, { maxRating: "G" })),
+        withLast(recipeOf("brand-new", 598, [], invalid))
+    ]
+    for i = 0 to changed.count() - 1
+        isTrue("change " + RulesNumberOf(i) + " is caught at version 3", problemsV3(catalogOf(changed[i], 3)).count() > 0)
+        eqInt("change " + RulesNumberOf(i) + " is allowed at version 4", problemsV3(catalogOf(changed[i], 4)).count(), 0)
+    end for
+    stricter = []
+    for each leftover in shipped().leftovers
+        if leftover.number = 99
+            stricter.push(leftoversCopy(leftover, { maxRating: "G" }))
+        else
+            stricter.push(leftover)
+        end if
+    end for
+    isTrue("a stricter leftovers is caught at version 3", problemsV3(catalogWith(recipes, 3, stricter, [], [])).count() > 0)
+    eqInt("and allowed at version 4", problemsV3(catalogWith(recipes, 4, stricter, [], [])).count(), 0)
+end sub
+
+' The shipped recipes with the first one replaced by `replacement`.
+function withFirst(replacement as object) as object
+    out = [replacement]
+    for i = 1 to v3Recipes().count() - 1
+        out.push(v3Recipes()[i])
+    end for
+    return out
+end function
+
+' The shipped recipes and then `extra`.
+function withLast(extra as object) as object
+    out = []
+    for each recipe in v3Recipes()
+        out.push(recipe)
+    end for
+    out.push(extra)
+    return out
+end function
+
+sub aShippedKeyStaysAtItsNumberOrIsRetiredWithIt()
+    recipes = v3Recipes()
+    first = recipes[0]
+    moved = withFirst(recipeCopy(first, { number: first.number + 1 }))
+    isTrue("a shipped number never changes", problemsV3(catalogOf(moved, 4)).count() > 0)
+
+    dropped = []
+    for i = 1 to recipes.count() - 1
+        dropped.push(recipes[i])
+    end for
+    isTrue("dropped without retiring", problemsV3(catalogOf(dropped, 4)).count() > 0)
+    keyOnly = catalogWith(dropped, 4, shipped().leftovers, [first.key], [])
+    isTrue("retired without its number", problemsV3(keyOnly).count() > 0)
+    retired = catalogWith(dropped, 4, shipped().leftovers, [first.key], [first.number])
+    eqInt("retired with its number", problemsV3(retired).count(), 0)
+
+    noLeftovers = []
+    movedLeftovers = []
+    for each leftover in shipped().leftovers
+        if leftover.number <> 199
+            noLeftovers.push(leftover)
+            movedLeftovers.push(leftover)
+        else
+            movedLeftovers.push(leftoversCopy(leftover, { number: 198 }))
+        end if
+    end for
+    isTrue("a leftovers dropped", problemsV3(catalogWith(recipes, 4, noLeftovers, [], [])).count() > 0)
+    isTrue("a leftovers moved", problemsV3(catalogWith(recipes, 4, movedLeftovers, [], [])).count() > 0)
+end sub
+
+' --- this port's own tests ------------------------------------------------------------------------------------------------------
+
+sub portTheCatalogIsBuiltOnceAndKept()
+    again = StarterCatalog()
+    isTrue("the first call's result is kept in m", again.ok)
+    kept = shipped()
+    kept.probe = "same object"
+    isTrue("a second call gives the same catalog, not a new build", RulesStrEq(StarterCatalog().value.lookup("probe"), "same object"))
+    kept.delete("probe")
+    isTrue("the probe is gone", type(StarterCatalog().value.lookup("probe")) = "Invalid")
+end sub
+
+sub portEveryRecipeIsBuiltByTheCheckedConstructor()
+    ' The built recipe is what RecipeNew gives: derived fields are filled in, the lists are the catalog's own.
+    for each recipe in v3Recipes()
+        isTrue(recipe.key + " kidSafe follows the band", recipe.kidSafe = RulesStrEq(recipe.band, "kids"))
+        isTrue(recipe.key + " is curated", recipe.curated)
+        isTrue(recipe.key + " is in its band", LineupInRange(RecipeBandNumbers(recipe.band), recipe.number))
+    end for
+    isTrue("laugh-track has theme genres", RulesNameIn("Comedy", recipeOfKey(v3Recipes(), "laugh-track").themeGenres))
+    isTrue("laugh-track has theme tags", RulesNameIn("sitcom", recipeOfKey(v3Recipes(), "laugh-track").themeTags))
+end sub
+
+sub portTheExclusionRuleOfTheKotlinRecipeHelper()
+    kids = [srcGenre("Kid A")]
+    anime = [srcGenre("Anime"), srcTag("anime")]
+    eqInt("kids band", CatalogExclusionsOf("kids", false, false, kids, anime).count(), 0)
+    eqInt("kids band even opt-in", CatalogExclusionsOf("kids", false, true, kids, anime).count(), 0)
+    eqList("an anime-only channel", sourceKeysOf(CatalogExclusionsOf("world", true, false, kids, anime)), ["genre:Kid A"])
+    eqList("an opt-in channel", sourceKeysOf(CatalogExclusionsOf("premium", false, true, kids, anime)), ["genre:Kid A"])
+    eqList("any other channel", sourceKeysOf(CatalogExclusionsOf("general", false, false, kids, anime)), ["genre:Kid A", "genre:Anime", "tag:anime"])
+    eqInt("the shared list is not changed", kids.count(), 1)
+end sub
+
+sub portABadSpecFailsTheBuildWithTheKotlinsMessage()
+    shared = built("the shared lists", CatalogShared())
+    base = { band: "kids", number: 4, key: "x-kid", name: "X", says: "x", sources: [["tag", "a"]] }
+    bad = CatalogRecipeOf(base, shared)
+    isFalse("a kids recipe with no ceiling", bad.ok)
+    eqStr("its reason", bad.reason, "A recipe is kid-safe exactly when it has a rating ceiling")
+    base.rating = "R"
+    eqStr("a ceiling above PG", CatalogRecipeOf(base, shared).reason, "A kid-safe recipe has a ceiling of PG or lower")
+    base.rating = "G"
+    isTrue("with a ceiling it builds", CatalogRecipeOf(base, shared).ok)
+    base.number = 104
+    eqStr("a number outside the band", CatalogRecipeOf(base, shared).reason, "The number is outside the band")
+    base.number = 4
+    base.sources = [["tag", ""]]
+    isFalse("a source with no name", CatalogRecipeOf(base, shared).ok)
+    base.sources = [["tag", "a"]]
+    base.filters = { notGenres: [], kind: "movie" }
+    isFalse("an empty notGenres list", CatalogRecipeOf(base, shared).ok)
+    base.filters = invalid
+    base.anchors = [["collection", "word", "!!"]]
+    eqStr("a word anchor that does not start with a letter", CatalogRecipeOf(base, shared).reason, "A word starts and ends with a letter or digit")
+    base.anchors = [["library", "exact", "a"]]
+    eqStr("an anchor of a kind that is not one", CatalogRecipeOf(base, shared).reason, "An anchor is a collection, a title or a studio")
+    base.anchors = invalid
+    base.format = "series"
+    eqStr("a format that is not one", CatalogRecipeOf(base, shared).reason, "A theme format is films or shortSeries")
+end sub
+
+sub portTheFingerprintRefusesWhatTheKotlinRefuses()
+    withExtras = { kind: "genre", name: "Comedy", extras: [{ name: "x", value: 1 }] }
+    recipe = recipeOf("beta", 110, [], [withExtras])
+    isNone("a source with extras has no fingerprint", fingerprintOf(recipe))
+    filters = built("the filters", CatalogFiltersOf({ kind: "movie" }))
+    filters.extras = [{ name: "x", value: 1 }]
+    themed = recipeCopy(v3Recipes()[0], { filters: filters })
+    isNone("filters with extras have none", fingerprintOf(themed))
+    ' A fingerprint is remembered on the recipe and is the same when asked again.
+    again = recipeOf("gamma", 110, [], invalid)
+    one = fingerprintOf(again)
+    eqStr("asked twice", fingerprintOf(again), one)
+    eqInt("16 hex digits", len(one), 16)
+    isNone("a copy does not carry the memory", recipeCopy(again, { name: "Other" }).lookup("fingerprintMemo"))
+end sub
+
+sub portTheFingerprintIsOverUtf8Bytes()
+    ' "caf" + e-acute is 3 + 2 bytes, so its text is "5:caf" + the character; the worked fingerprint depends on it.
+    cafe = "caf" + chr(233)
+    eqList("the UTF-8 bytes of cafe", [RulesNumberOf(Utf8Bytes(cafe).count())], ["5"])
+    a = fingerprintOf(recipeOf("delta", 110, [], [srcTag(cafe)]))
+    b = fingerprintOf(recipeOf("delta", 110, [], [srcTag("cafe")]))
+    isFalse("an accent changes it", RulesStrEq(a, b))
+end sub
+
+sub portTheManifestsAreTheReferencesAndEveryCatalogTwoRecipeIsInThem()
+    eqInt("manifest 1", m.manifests[0].recipes.count(), 95)
+    eqInt("manifest 2", m.manifests[1].recipes.count(), 95)
+    eqInt("manifest 3", m.manifests[2].recipes.count(), 95)
+    eqInt("catalog 2", v2Recipes().count(), 95)
+    for each manifest in m.manifests
+        eqInt("manifest " + RulesNumberOf(manifest.version) + " leftovers", manifest.leftovers.count(), 2)
+    end for
+    eqList("catalog 2's keys are manifest 2's, in order", keysOf(v2Recipes()), keysOf(m.manifests[1].recipes))
+    eqList("catalog 3's keys are manifest 3's, in order", keysOf(v3Recipes()), keysOf(m.manifests[2].recipes))
+end sub
+
+sub portEveryFrozenFingerprintOfCatalogThreeIsReproduced()
+    ' The key check, written out recipe by recipe so a failure names the recipe.
+    for each recipe in v3Recipes()
+        entry = manifestEntry(m.manifests[2], recipe.key)
+        eqStr(recipe.key + " fingerprint", fingerprintOf(recipe), entry.fingerprint)
+    end for
+    for each recipe in v2Recipes()
+        entry = manifestEntry(m.manifests[1], recipe.key)
+        eqStr("catalog 2 " + recipe.key + " fingerprint", fingerprintOf(recipe), entry.fingerprint)
+    end for
+end sub
+
+sub portTheLeftoversAreBuiltByTheCheckedConstructor()
+    for each leftover in shipped().leftovers
+        again = LeftoversRecipeNew({ key: leftover.key, name: leftover.name, personality: leftover.personality, number: leftover.number, maxRating: leftover.maxRating })
+        isTrue(leftover.key + " builds again", again.ok)
+    end for
+    kids = LeftoversRecipeNew({ key: "kids-odds-and-ends", name: "x", personality: "x", number: 99, maxRating: invalid })
+    eqStr("a kids leftovers with no ceiling is refused", kids.reason, "Kids' leftovers need a ceiling of PG or lower")
+end sub
+
+sub portEverKidSafeKeysListEachKeyOnce()
+    ever = shipped().everKidSafeKeys
+    eqInt("each once", RecipeDistinct(ever).count(), ever.count())
+    eqInt("20 kid recipes and the kids' leftovers", ever.count(), 21)
+end sub
+
+sub main()
+    m.total = 0
+    m.failed = 0
+    m.name = ""
+    m.tests = {}
+
+    ' The catalog is built once and kept: the first call is the build, which is timed (the figure for the device checklist).
+    clock = CreateObject("roTimespan")
+    clock.mark()
+    m.catalog = StarterCatalog()
+    buildMs = clock.totalMilliseconds()
+    clock.mark()
+    cached = StarterCatalog()
+    cachedMs = clock.totalMilliseconds()
+    if not m.catalog.ok
+        print "FAIL the catalog does not build: " + m.catalog.reason
+        m.failed = m.failed + 1
+        print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
+        return
+    end if
+    print "TIMING catalog build " + buildMs.toStr() + " ms, then cached " + cachedMs.toStr() + " ms, " + m.catalog.value.recipes.count().toStr() + " recipes"
+
+    clock.mark()
+    m.v2 = v2RecipesOf(RefCatalogV2Specs())
+    v2Ms = clock.totalMilliseconds()
+    m.manifests = [RefManifestV1(), RefManifestV2(), RefManifestV3()]
+    print "TIMING catalog 2 build " + v2Ms.toStr() + " ms"
+
+    starter = "StarterCatalogTest"
+    catalogThree = "CatalogV3Test"
+    manifestGroup = "CatalogManifestTest"
+    own = "Port"
+    for each group in [starter, catalogThree, manifestGroup, own]
+        m.tests[group] = 0
+    end for
+
+    clock.mark()
+    begin(starter, "theCatalogHasSeventyToAHundredRecipes") : theCatalogHasSeventyToAHundredRecipes()
+    begin(starter, "keysAndNumbersAreUniqueAcrossRecipesAndLeftovers") : keysAndNumbersAreUniqueAcrossRecipesAndLeftovers()
+    begin(starter, "noShippedKeyOrNumberIsRetired") : noShippedKeyOrNumberIsRetired()
+    begin(starter, "namesAreUniqueIgnoringCase") : namesAreUniqueIgnoringCase()
+    begin(starter, "everyNameAndPersonalityIsWritten") : everyNameAndPersonalityIsWritten()
+    begin(starter, "everyBandKeepsAtLeastHalfItsNumbersFree") : everyBandKeepsAtLeastHalfItsNumbersFree()
+    begin(starter, "everyBandHasRecipes") : everyBandHasRecipes()
+    begin(starter, "kidRecipesCarryACeilingNoHigherThanPg") : kidRecipesCarryACeilingNoHigherThanPg()
+    begin(starter, "grownUpRecipesCarryNoCeiling") : grownUpRecipesCarryNoCeiling()
+    begin(starter, "everyRecipeResolvesWithinTheRulesListLimits (the list limits only)") : everyRecipeResolvesWithinTheRulesListLimits()
+    begin(starter, "afterHoursIsTheOnlyOptInRecipe") : afterHoursIsTheOnlyOptInRecipe()
+    begin(starter, "theLeftoversChannelsAreWhereTheyShouldBe") : theLeftoversChannelsAreWhereTheyShouldBe()
+    begin(starter, "noNameContainsARealNetworkName") : noNameContainsARealNetworkName()
+    begin(starter, "everySourceIsPortableAndEveryKeyIsAValidRecipeKey") : everySourceIsPortableAndEveryKeyIsAValidRecipeKey()
+    begin(starter, "recipeLooksUpByKey") : recipeLooksUpByKey()
+    begin(starter, "aCatalogThatSelectsByIdentityIsThemedThroughout") : aCatalogThatSelectsByIdentityIsThemedThroughout()
+    begin(starter, "theCatalogIsAStarterCatalogView") : theCatalogIsAStarterCatalogView()
+    begin(starter, "noRecipeListsTwoSourcesThatDifferOnlyByCase") : noRecipeListsTwoSourcesThatDifferOnlyByCase()
+
+    begin(catalogThree, "everyGenreIsATmdbGenreOrAnime") : everyGenreIsATmdbGenreOrAnime()
+    begin(catalogThree, "theOptInRecipesKeepEveryCatalogTwoSource") : theOptInRecipesKeepEveryCatalogTwoSource()
+    begin(catalogThree, "everyRecipeIsThemedAndCurated") : everyRecipeIsThemedAndCurated()
+    begin(catalogThree, "theFourAnimeChannelsAreAnimeOnly") : theFourAnimeChannelsAreAnimeOnly()
+    begin(catalogThree, "onlyRainyDayMatineeHasFamilyAmongKidRecipes") : onlyRainyDayMatineeHasFamilyAmongKidRecipes()
+    begin(catalogThree, "laughTrackIsComedyAloneAndComedyCountyIsGenreComedy") : laughTrackIsComedyAloneAndComedyCountyIsGenreComedy()
+    begin(catalogThree, "comedyCountyKeepsSatireDesksKeyAndNumber") : comedyCountyKeepsSatireDesksKeyAndNumber()
+    begin(catalogThree, "theFormatPromisesAreWhereTheyShouldBe") : theFormatPromisesAreWhereTheyShouldBe()
+    begin(catalogThree, "mustAlsoMatchFiltersAreWhereTheyShouldBe") : mustAlsoMatchFiltersAreWhereTheyShouldBe()
+    begin(catalogThree, "aV2CollectionHintBecomesAnExactCollectionAnchorUnlessAnAnchorCoversIt") : aV2CollectionHintBecomesAnExactCollectionAnchorUnlessAnAnchorCoversIt()
+    begin(catalogThree, "noRecipeHasCollectionHints") : noRecipeHasCollectionHints()
+    begin(catalogThree, "keysNumbersBandsCeilingsAndOptInMatchCatalogTwo") : keysNumbersBandsCeilingsAndOptInMatchCatalogTwo()
+    begin(catalogThree, "grownUpRecipesKeepTheKidsGenreExclusionsAndAnimeAndKidRecipesHaveNone") : grownUpRecipesKeepTheKidsGenreExclusionsAndAnimeAndKidRecipesHaveNone()
+    begin(catalogThree, "guestOnlyIsExactlyTheYearRangeRecipes") : guestOnlyIsExactlyTheYearRangeRecipes()
+    begin(catalogThree, "everyKidRecipeStaysKidSafe (without the kid-hold pool check)") : everyKidRecipeStaysKidSafe()
+    begin(catalogThree, "theAnchorPortIsPinnedPerRecipe") : theAnchorPortIsPinnedPerRecipe()
+    begin(catalogThree, "theThemeStudiosArePinnedPerRecipe") : theThemeStudiosArePinnedPerRecipe()
+    print "TIMING starter and v3 tests " + clock.totalMilliseconds().toStr() + " ms"
+
+    clock.mark()
+    begin(manifestGroup, "theShippedCatalogKeepsEveryManifest") : theShippedCatalogKeepsEveryManifest()
+    print "TIMING the manifests of the shipped catalog " + clock.totalMilliseconds().toStr() + " ms"
+    begin(manifestGroup, "versionThreeKeepsEveryKeyNumberBandAndCeiling") : versionThreeKeepsEveryKeyNumberBandAndCeiling()
+    begin(manifestGroup, "versionTwoKeepsEveryVersionOneKeyNumberAndBand") : versionTwoKeepsEveryVersionOneKeyNumberAndBand()
+    begin(manifestGroup, "everyGrownUpRecipeExcludesTheKidsGenresAndKidRecipesKeepTheirSources") : everyGrownUpRecipeExcludesTheKidsGenresAndKidRecipesKeepTheirSources()
+    begin(manifestGroup, "catalogSourcesCarryNoExtras") : catalogSourcesCarryNoExtras()
+    begin(manifestGroup, "theKidsLeftoversKeyIsAlwaysShippedWithACeiling") : theKidsLeftoversKeyIsAlwaysShippedWithACeiling()
+    begin(manifestGroup, "theFingerprintIsAFixedFunctionOfTheCanonicalText") : theFingerprintIsAFixedFunctionOfTheCanonicalText()
+    begin(manifestGroup, "whatARecipeAirsIsInTheFingerprint") : whatARecipeAirsIsInTheFingerprint()
+    begin(manifestGroup, "everKidSafeKeysHoldEveryKidSafeKeyOfTheCatalogAndEveryManifest") : everKidSafeKeysHoldEveryKidSafeKeyOfTheCatalogAndEveryManifest()
+    begin(manifestGroup, "theEverKidSafeKeysAreStillTheVersionOneSet") : theEverKidSafeKeysAreStillTheVersionOneSet()
+    begin(manifestGroup, "aChangeToWhatARecipeAirsNeedsANewerVersion") : aChangeToWhatARecipeAirsNeedsANewerVersion()
+    begin(manifestGroup, "aShippedKeyStaysAtItsNumberOrIsRetiredWithIt") : aShippedKeyStaysAtItsNumberOrIsRetiredWithIt()
+
+    begin(own, "port: the catalog is built once and kept") : portTheCatalogIsBuiltOnceAndKept()
+    begin(own, "port: every recipe is built by the checked constructor") : portEveryRecipeIsBuiltByTheCheckedConstructor()
+    begin(own, "port: the exclusion rule of the Kotlin recipe helper") : portTheExclusionRuleOfTheKotlinRecipeHelper()
+    begin(own, "port: a bad spec fails the build with the Kotlin's message") : portABadSpecFailsTheBuildWithTheKotlinsMessage()
+    begin(own, "port: the fingerprint refuses what the Kotlin refuses") : portTheFingerprintRefusesWhatTheKotlinRefuses()
+    begin(own, "port: the fingerprint is over UTF-8 bytes") : portTheFingerprintIsOverUtf8Bytes()
+    begin(own, "port: the manifests are the reference's") : portTheManifestsAreTheReferencesAndEveryCatalogTwoRecipeIsInThem()
+    begin(own, "port: every frozen fingerprint is reproduced") : portEveryFrozenFingerprintOfCatalogThreeIsReproduced()
+    begin(own, "port: the leftovers are built by the checked constructor") : portTheLeftoversAreBuiltByTheCheckedConstructor()
+    begin(own, "port: the ever kid-safe keys list each key once") : portEverKidSafeKeysListEachKeyOnce()
+
+    for each group in [starter, catalogThree, manifestGroup, own]
+        print "TESTS " + group + " " + m.tests[group].toStr()
+    end for
+    print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
+end sub
