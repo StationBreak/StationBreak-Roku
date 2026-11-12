@@ -186,3 +186,19 @@ library, and put no address, key or title into a commit, an issue or a log.
       position N`; check whether a device prints any of the body, which could be a token or server text)? And how does it behave on deep
       nesting (a body of 100,000 `[`): an error, a crash of the Task, or memory exhaustion? Use a synthetic body; record the firmware.
 
+
+## Snapshot fetch (#8)
+
+`SnapshotTask` cannot run under `brs`; the state machine behind it (`JfSnapshotFetch.bs`) is tested headless (`tests/jfsnapshotfetch.test.brs`).
+Use a synthetic or a throwaway test server, never a real library.
+
+- [ ] **Snapshot memory budget (the real number is owed).** The caps count entries (`JfMaxTotalItems()`, 50,000 of each kind, and the
+      collections and their members in all) and the fetch keeps a running total of the sizes of all the answers it read, failing `ServerError`
+      past `JfSnapshotMaxBytes()` (`JfSnapshotFetch.bs`). The 64 MiB there is a conservative GUESS, not a measurement. On the lowest-end
+      Roku, build a synthetic library at the item cap (with long overviews/genres, and many collections) and record the memory of the
+      `SnapshotTask` thread and of the node-field copy of the result (the snapshot is copied when `result` is set; doubles and `invalid`
+      members may not survive the copy: check). Then set `JfSnapshotMaxBytes()` and the entry caps from that, and record the numbers here.
+      The size counted is the body's text length or a plain-digits `Content-Length`, whichever is larger (a floor on bytes): check that
+      `Content-Length` is visible on a device.
+- [ ] **A changed session stops the fetch.** Start a fetch against a throwaway server, sign out (and, separately, sign in as another user) while
+      it runs: it ends `SessionExpired` and the server sees no further request.

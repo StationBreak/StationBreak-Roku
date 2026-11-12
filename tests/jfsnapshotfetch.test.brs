@@ -152,7 +152,7 @@ function walk(session as object) as object
         m.kinds[current.parser] = 1
         response = serve(current.request)
         typed = JfParseAnswer(current.parser, response, current.args)
-        current = JfSnapshotStep(current.state, typed)
+        current = JfSnapshotStep(current.state, typed, len(response.body))
     end while
     return current
 end function
@@ -253,9 +253,11 @@ sub main()
     m.fail = {}
     m.fail["Items||0"] = status(503)
     check("a server error on the collections is passed through", walk(sessionOf()).kind = "failed")
-    direct = JfSnapshotStep(JfSnapshotStart(sessionOf()).state, { ok: false, reason: "Timeout", causes: ["x"] })
-    check("a typed failure comes back unchanged", direct.kind = "failed" and direct.failure.reason = "Timeout" and direct.failure.causes.count() = 1)
-    check("bad inputs fail Unknown, not crash", failedWith(JfSnapshotStart(invalid), "Unknown") and failedWith(JfSnapshotStep(invalid, invalid), "Unknown") and failedWith(JfSnapshotStart({ userId: "x" }), "Unknown"))
+    direct = JfSnapshotStep(JfSnapshotStart(sessionOf()).state, { ok: false, reason: "Timeout", causes: ["timeout", "x", "http://leak.example/secret"], extra: "text" }, 0)
+    check("a typed failure keeps its kind and its fixed-name causes only", direct.kind = "failed" and direct.failure.reason = "Timeout" and direct.failure.causes.count() = 1 and direct.failure.causes[0] = "timeout" and not direct.failure.doesExist("extra"))
+    odd = JfSnapshotStep(JfSnapshotStart(sessionOf()).state, { ok: false, reason: "Not A Kind http://leak.example", causes: [1, "dns"] }, 0)
+    check("an unknown reason is Unknown and a non-name cause is dropped", odd.kind = "failed" and odd.failure.reason = "Unknown" and odd.failure.causes.count() = 1 and odd.failure.causes[0] = "dns")
+    check("bad inputs fail Unknown, not crash", failedWith(JfSnapshotStart(invalid), "Unknown") and failedWith(JfSnapshotStep(invalid, invalid, 0), "Unknown") and failedWith(JfSnapshotStart({ userId: "x" }), "Unknown"))
 
     ' ---- A hostile series by id ----
     hostile = {}
@@ -268,6 +270,91 @@ sub main()
     ' ---- The token is not in the state ----
     s0 = JfSnapshotStart(sessionOf())
     check("the state holds no token", instr(1, FormatJson(s0.state), "tok-secret") = 0)
+
+
+    ' ---- Collections and members are capped in all ----
+    many = []
+    for n = 1 to 200
+        many.push("{`Id`:`" + numId("c", n) + "`,`Name`:`B`}")
+    end for
+    world([], [], {})
+    m.fail["Items||0"] = page(many, JfMaxTotalItems() + 1, 0)
+    check("a collections listing that declares more than the cap fails ServerError", failedWith(walk(sessionOf()), "ServerError"))
+    memberPage = { ok: true, value: { members: [], totalCount: 20000 } }
+    for n = 1 to JfMaxPageSize()
+        memberPage.value.members.push({ id: numId("e", n), isSeries: false })
+    end for
+    ms = JfSnapshotStart(sessionOf()).state
+    ms.phase = "members"
+    ms.boxes = [{ id: id32("b") }]
+    ms.boxIndex = 0
+    ms.page = { start: 0, total: invalid }
+    first = JfSnapshotStep(ms, memberPage, 10)
+    check("control: one collection declaring 20000 members is read on", first.kind = "request")
+    ms2 = JfSnapshotStart(sessionOf()).state
+    ms2.phase = "members"
+    ms2.boxes = [{ id: id32("b") }]
+    ms2.boxIndex = 0
+    ms2.page = { start: 0, total: invalid }
+    ms2.declaredMembers = 40000
+    check("members declared over several collections add up past the cap: ServerError", failedWith(JfSnapshotStep(ms2, memberPage, 10), "ServerError"))
+    ms3 = JfSnapshotStart(sessionOf()).state
+    ms3.phase = "members"
+    ms3.boxes = [{ id: id32("b") }]
+    ms3.boxIndex = 0
+    ms3.page = { start: 200, total: 20000 }
+    ms3.declaredMembers = 40000
+    check("only a collection's first page declares: a later page adds nothing", JfSnapshotStep(ms3, memberPage, 10).kind = "request")
+
+    ' ---- A byte budget over all the answers ----
+    bs = JfSnapshotStart(sessionOf()).state
+    libs = { ok: true, value: [] }
+    bs.bytes = JfSnapshotMaxBytes() - 5
+    check("an answer that keeps the sum within the budget is read", JfSnapshotStep(bs, libs, 5).kind = "request")
+    bs2 = JfSnapshotStart(sessionOf()).state
+    bs2.bytes = JfSnapshotMaxBytes() - 5
+    check("an answer that takes the sum past the budget fails ServerError", failedWith(JfSnapshotStep(bs2, libs, 6), "ServerError"))
+    bs3 = JfSnapshotStart(sessionOf()).state
+    first = JfSnapshotStep(bs3, libs, 1000)
+    check("the sizes add up in the state", first.kind = "request" and first.state.bytes = 1000)
+    bs5 = JfSnapshotStart(sessionOf()).state
+    bs5.bytes = JfSnapshotMaxBytes() - 5
+    second = JfSnapshotStep(bs5, libs, 3)
+    check("the budget is spent across answers: the second one tips it over", second.kind = "request" and failedWith(JfSnapshotStep(second.state, { ok: true, value: { collections: [], totalCount: 0 } }, 3), "ServerError"))
+    bs4 = JfSnapshotStart(sessionOf()).state
+    check("a size that is not a number fails", failedWith(JfSnapshotStep(bs4, libs, "9"), "ServerError"))
+    check("a negative size fails", failedWith(JfSnapshotStep(JfSnapshotStart(sessionOf()).state, libs, -1), "ServerError"))
+    check("a size over the whole budget alone fails", failedWith(JfSnapshotStep(JfSnapshotStart(sessionOf()).state, libs, JfSnapshotMaxBytes() + 1), "ServerError"))
+    check("the budget has a name and is a whole number of bytes", JfSnapshotMaxBytes() = 64 * 1024 * 1024)
+    check("sizes: text length, or a plain-digits Content-Length when larger", JfSentBytes("abc", invalid) = 3 and JfSentBytes("abc", "1000") = 1000 and JfSentBytes("abcd", "2") = 4 and JfSentBytes("abc", "12x") = 3 and JfSentBytes(invalid, "7") = 7 and JfSentBytes(invalid, invalid) = 0 and JfSentBytes("", "9999999999") = 0)
+
+    ' ---- The same session, or stop ----
+    held = { address: JfServerAddress("https", "192.0.2.10", 443, "", false).value, acknowledgement: invalid, userId: id32("a"), token: "tok-secret-0001", deviceId: id32("d"), bound: true }
+    other = { address: held.address, acknowledgement: invalid, userId: id32("a"), token: "tok-secret-0002", deviceId: id32("d"), bound: true }
+    check("the same session is the same", JfSessionSame(held, { address: held.address, acknowledgement: invalid, userId: held.userId, token: held.token, deviceId: held.deviceId, bound: true }))
+    check("another token is not", not JfSessionSame(held, other))
+    other2 = { address: JfServerAddress("https", "192.0.2.11", 443, "", false).value, acknowledgement: invalid, userId: id32("a"), token: "tok-secret-0001", deviceId: id32("d"), bound: true }
+    other3 = { address: held.address, acknowledgement: invalid, userId: id32("e"), token: "tok-secret-0001", deviceId: id32("d"), bound: true }
+    other4 = { address: held.address, acknowledgement: invalid, userId: id32("a"), token: "tok-secret-0001", deviceId: id32("f"), bound: true }
+    check("another address, user or device is not", not JfSessionSame(held, other2) and not JfSessionSame(held, other3) and not JfSessionSame(held, other4))
+    check("no session (invalid) is not the same", not JfSessionSame(held, invalid) and not JfSessionSame(invalid, held))
+
+    ' ---- Only invalid means no such series ----
+    hs = JfSnapshotStart(sessionOf()).state
+    hs.phase = "hidden"
+    hs.hidden = [id32("7")]
+    hs.hiddenIndex = 0
+    check("invalid is no such series: the fetch goes on to the end", JfSnapshotStep(hs, { ok: true, value: invalid }, 1).kind = "done")
+    hs2 = JfSnapshotStart(sessionOf()).state
+    hs2.phase = "hidden"
+    hs2.hidden = [id32("7")]
+    hs2.hiddenIndex = 0
+    check("a text where a series should be fails NotJellyfin", failedWith(JfSnapshotStep(hs2, { ok: true, value: "series" }, 1), "NotJellyfin"))
+    hs3 = JfSnapshotStart(sessionOf()).state
+    hs3.phase = "hidden"
+    hs3.hidden = [id32("7")]
+    hs3.hiddenIndex = 0
+    check("an array where a series should be fails NotJellyfin", failedWith(JfSnapshotStep(hs3, { ok: true, value: [] }, 1), "NotJellyfin"))
 
     print "DONE " + stri(m.total) + " checks, " + stri(m.failed) + " failed"
 end sub
