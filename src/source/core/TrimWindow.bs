@@ -35,7 +35,7 @@ function SchedTrimDropped(pool as object, n as double, keeps as object) as objec
     membersOf = {}
     seriesIds = []
     for each item in pool
-        if item.isEpisode and type(item.seriesId) <> "Invalid"
+        if item.isEpisode and item.seriesId <> invalid
             if keeps.doesExist(item.seriesId)
                 if not membersOf.doesExist(item.seriesId)
                     membersOf[item.seriesId] = []

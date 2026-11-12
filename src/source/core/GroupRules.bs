@@ -39,11 +39,11 @@ end function
 
 ' The series of an episode, else the film's collection, else the item's own ID.
 function SchedGroupId(rules as object, item as object) as string
-    if type(item.seriesId) <> "Invalid"
+    if item.seriesId <> invalid
         return item.seriesId
     end if
     collection = SchedCollectionOf(rules, item)
-    if type(collection) <> "Invalid"
+    if collection <> invalid
         return collection
     end if
     return item.id
@@ -51,10 +51,10 @@ end function
 
 ' The kind of the group `item` belongs to: "series", "collection" or "single".
 function SchedGroupKind(rules as object, item as object) as string
-    if type(item.seriesId) <> "Invalid"
+    if item.seriesId <> invalid
         return SchedKindSeries()
     end if
-    if type(SchedCollectionOf(rules, item)) <> "Invalid"
+    if SchedCollectionOf(rules, item) <> invalid
         return SchedKindCollection()
     end if
     return SchedKindSingle()
@@ -75,7 +75,7 @@ end function
 ' The weight of the title of `item` (the series ID of an episode that has one, else its own ID): 1 when not in the weights.
 function SchedTitleWeight(rules as object, item as object) as integer
     title = item.id
-    if type(item.seriesId) <> "Invalid"
+    if item.seriesId <> invalid
         title = item.seriesId
     end if
     if rules.weights.doesExist(title)

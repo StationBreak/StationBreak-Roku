@@ -147,9 +147,9 @@ end function
 ' not recognise has no kid tier, which that function reads as the lowest.
 function KidHoldKidsChoiceFor(rating as dynamic) as string
     tier = KidHoldTierPg()
-    if type(rating) <> "Invalid"
+    if rating <> invalid
         tier = KidHoldRank(rating)
-        if type(tier) = "Invalid"
+        if tier = invalid
             tier = 0
         end if
     end if
@@ -224,7 +224,7 @@ end function
 
 ' Whether the rating of `facts` is TV-Y, TV-Y7 or TV-Y7-FV on the ladder. A rating that is not text is not.
 function KidHoldFactsAreChildrens(facts as object) as boolean
-    if type(facts.name) = "Invalid"
+    if facts.name = invalid
         return false
     end if
     for each childrens in KidHoldChildrensRatings()
@@ -243,7 +243,7 @@ end function
 ' The kid tier of the ladder spelling `name` (RatingNormalise's result, or invalid): 0 for TV-Y, TV-G, G; 1 for TV-Y7, TV-Y7-FV;
 ' 2 for PG; 3 for TV-PG; 4 for any other ladder name except Approved. invalid is unrated: not on the ladder, or Approved.
 function KidHoldRankOfName(name as dynamic) as dynamic
-    if type(name) = "Invalid"
+    if name = invalid
         return invalid
     end if
     if RulesStrEq(name, "Approved")
@@ -281,9 +281,9 @@ end function
 ' facts (RatingFacts.bs).
 function KidHoldPassesCeiling(entry as object, series as dynamic, maxRating as dynamic) as boolean
     ceiling = KidHoldTierPg()
-    if type(maxRating) <> "Invalid"
+    if maxRating <> invalid
         ceiling = KidHoldRank(maxRating)
-        if type(ceiling) = "Invalid"
+        if ceiling = invalid
             ceiling = 0
         end if
         if ceiling > KidHoldTierPg()
@@ -294,7 +294,7 @@ function KidHoldPassesCeiling(entry as object, series as dynamic, maxRating as d
     if not entry.isEpisode
         return KidHoldWithin(own, ceiling)
     end if
-    if type(entry.seriesId) = "Invalid"
+    if entry.seriesId = invalid
         return KidHoldWithin(own, ceiling)
     end if
     if type(series) <> "roAssociativeArray"
@@ -317,7 +317,7 @@ end function
 ' Whether the rating of `facts` has a kid tier at or below `ceiling`.
 function KidHoldWithin(facts as object, ceiling as integer) as boolean
     rank = KidHoldRankOfName(facts.name)
-    if type(rank) = "Invalid"
+    if rank = invalid
         return false
     end if
     return rank <= ceiling

@@ -113,7 +113,7 @@ function SchedWalkGroups(groups as object, tuning as object, trace as dynamic) a
             SchedGroupHeapPush(ready, SchedGroupHeapPop(waiting))
         end while
         readyNow = []
-        if type(trace) <> "Invalid"
+        if trace <> invalid
             for each member in ready.items
                 readyNow.push(groups[member].id)
             end for
@@ -132,7 +132,7 @@ function SchedWalkGroups(groups as object, tuning as object, trace as dynamic) a
         slot = SchedSlotMs(tuning.alignToGrid, tuning.gridMs, nextRun.runtimeMs)
         passBefore = st.pass[chosen]
         st.pass[chosen] = st.pass[chosen] + (nextRun.runtimeMs * 6#) / groups[chosen].weight
-        if type(trace) <> "Invalid"
+        if trace <> invalid
             ids = []
             for each item in nextRun.items
                 ids.push(item.id)

@@ -131,11 +131,11 @@ function RecipeShapeProblem(input as object) as string
         end if
     end for
     rating = input.lookup("maxRating")
-    if type(rating) <> "Invalid" and not RecipeIsText(rating)
+    if rating <> invalid and not RecipeIsText(rating)
         return "A recipe field is missing or of the wrong type: maxRating"
     end if
     ordering = input.lookup("ordering")
-    if type(ordering) <> "Invalid"
+    if ordering <> invalid
         if not RecipeIsText(ordering)
             return "A recipe field is missing or of the wrong type: ordering"
         end if
@@ -147,19 +147,19 @@ function RecipeShapeProblem(input as object) as string
         return "A recipe field is missing or of the wrong type: collectionHints"
     end if
     filters = input.lookup("filters")
-    if type(filters) <> "Invalid"
+    if filters <> invalid
         if type(filters) <> "roAssociativeArray"
             return "A recipe field is missing or of the wrong type: filters"
         end if
         for each field in ["genres", "tags"]
             list = filters.lookup(field)
-            if type(list) <> "Invalid" and not RecipeIsTextList(list)
+            if list <> invalid and not RecipeIsTextList(list)
                 return "A recipe field is missing or of the wrong type: filters"
             end if
         end for
     end if
     theme = input.lookup("theme")
-    if type(theme) <> "Invalid" and type(theme) <> "roAssociativeArray"
+    if theme <> invalid and type(theme) <> "roAssociativeArray"
         return "A recipe field is missing or of the wrong type: theme"
     end if
     return ""
@@ -235,7 +235,7 @@ function RecipeNew(input as object) as object
     filters = input.lookup("filters")
     theme = input.lookup("theme")
     kidSafe = RulesStrEq(band, "kids")
-    hasCeiling = type(maxRating) <> "Invalid"
+    hasCeiling = maxRating <> invalid
 
     if not IsRecipeKey(key)
         return RulesFieldBad("The recipe key is not valid")
@@ -267,10 +267,10 @@ function RecipeNew(input as object) as object
         end for
     end for
     curated = false
-    if type(ordering) <> "Invalid"
+    if ordering <> invalid
         curated = RulesStrEq(ordering, "curated")
     end if
-    if type(theme) <> "Invalid"
+    if theme <> invalid
         if not curated
             return RulesFieldBad("A themed recipe is programmed (curated)")
         end if
@@ -327,7 +327,7 @@ function LeftoversRecipeNew(input as object) as object
         return RulesFieldBad("A recipe field is missing or of the wrong type: number")
     end if
     maxRating = input.lookup("maxRating")
-    if type(maxRating) <> "Invalid" and not RecipeIsText(maxRating)
+    if maxRating <> invalid and not RecipeIsText(maxRating)
         return RulesFieldBad("A recipe field is missing or of the wrong type: maxRating")
     end if
     number = input.number
@@ -340,7 +340,7 @@ function LeftoversRecipeNew(input as object) as object
     if not kids and not general
         return RulesFieldBad("The number is outside the Kids and General bands")
     end if
-    if type(maxRating) <> "Invalid"
+    if maxRating <> invalid
         if not RulesIsRating(maxRating)
             return RulesFieldBad("The rating ceiling is not on the ladder")
         end if
@@ -349,7 +349,7 @@ function LeftoversRecipeNew(input as object) as object
         if not RecipeAtMostPg(maxRating)
             return RulesFieldBad("Kids' leftovers need a ceiling of PG or lower")
         end if
-    else if type(maxRating) <> "Invalid"
+    else if maxRating <> invalid
         return RulesFieldBad("Grown-up leftovers have no rating ceiling")
     end if
     return RulesFieldOk({ key: input.key, name: input.name, personality: input.personality, number: number, maxRating: maxRating })
