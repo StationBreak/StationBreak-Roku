@@ -1562,6 +1562,8 @@ jellyfinSection(
     "jellyfin/JfRequests",
     "jellyfin/JfWire",
     "jellyfin/JfItemsWire",
+    "jellyfin/JfTransportPlan",
+    "jellyfin/JfDebugSignIn",
     "jellyfin/JfSession",
     "jellyfin/JfSignIn",
     "platform/SessionStore",
@@ -1603,13 +1605,27 @@ section("7k debug sign-in is off by default", () => {
     lines.length === 1 && lines[0].trim() === "bs_const=SB_DEBUG_SIGNIN=false",
     lines.join(" | "),
   );
+  const bsconfigText = fs.readFileSync(
+    path.join(root, "bsconfig.json"),
+    "utf-8",
+  );
+  const bsconfig = JSON.parse(bsconfigText);
+  record(
+    "bsconfig.json has no manifest or bs_const override",
+    !("manifest" in bsconfig) && !/bs_const/.test(bsconfigText),
+    "bsconfig.json overrides the manifest",
+  );
   const users = [];
   const walk = (dir) => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) walk(full);
       else if (/\.(bs|brs|xml)$/.test(entry.name))
-        if (/^\s*#if\s+SB_DEBUG_SIGNIN/m.test(fs.readFileSync(full, "utf-8")))
+        if (
+          /^\s*#\s*(if|elseif|else\s+if|const)\b.*SB_DEBUG_SIGNIN/m.test(
+            fs.readFileSync(full, "utf-8"),
+          )
+        )
           users.push(path.relative(path.join(root, "src"), full));
     }
   };
@@ -1622,7 +1638,7 @@ section("7k debug sign-in is off by default", () => {
     .filter((f) => f.endsWith(".bs") || f.endsWith(".brs"))
     .sort();
   record(
-    "only JellyfinTask.bs and SignInScene.bs use #if SB_DEBUG_SIGNIN",
+    "only JellyfinTask.bs and SignInScene.bs use SB_DEBUG_SIGNIN in a #if, #elseif or #const",
     JSON.stringify(found) === JSON.stringify(allowed),
     found.join(", "),
   );

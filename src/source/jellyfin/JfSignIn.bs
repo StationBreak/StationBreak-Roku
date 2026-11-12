@@ -105,7 +105,27 @@ function JfSessionFromAuth(address as dynamic, acknowledgement as dynamic, devic
     if not JfSame(info.id, auth.serverId)
         return JfFail("ServerMismatch")
     end if
-    return JfSessionCheck({ address: address, acknowledgement: acknowledgement, userId: auth.userId, token: auth.accessToken, deviceId: deviceId })
+    return JfSessionCheck({ address: address, acknowledgement: acknowledgement, userId: auth.userId, token: auth.accessToken, deviceId: deviceId, bound: true })
+end function
+
+' The session that revokes a token a sign-in just issued and the app refuses to keep (a server-id mismatch): the token is sent to the address
+' that answered the sign-in, the one place it is known to come from, so the session is marked bound for that call only. { ok: true, value }
+' for JfPrepareCall (with JfReqLogout), or a failure when there is no token to revoke. The token is never kept.
+' NOTE: the server id is public data (the probe returns it to anyone), so this check is bookkeeping, not protection: a followed redirect to
+' another server that repeats the id passes it (docs/debug-signin.md).
+function JfRevokeSession(address as dynamic, acknowledgement as dynamic, deviceId as dynamic, auth as dynamic, identity as dynamic) as object
+    if type(auth) <> "roAssociativeArray" or type(identity) <> "roAssociativeArray" or type(address) <> "roAssociativeArray"
+        return JfFail("Unknown")
+    end if
+    token = auth.accessToken
+    if JfLenOf(token) < 1 or JfLenOf(token) > JfMaxSecretChars()
+        return JfFail("Unknown")
+    end if
+    checked = JfServerAddress(address.scheme, address.host, address.port, address.subpath, address.viaFallback)
+    if not checked.ok
+        return JfFail("InvalidAddress")
+    end if
+    return JfOk({ address: checked.value, acknowledgement: acknowledgement, bound: true, token: token, deviceId: deviceId, identity: identity })
 end function
 
 ' Whether what was typed is usable as a user name: not blank, at most JfMaxCredentialChars().

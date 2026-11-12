@@ -48,3 +48,9 @@ Never stored: the password, the user name, the Quick Connect secret, any server 
 On the live screen, Rewind (the remote's `<<`) asks "Sign out of this server?". Confirming clears the registry at once, asks the server
 to revoke the token without waiting for the answer (`POST Sessions/Logout`, best effort), stops the picture and starts the sign-in again.
 The key is this port's own choice (there is no settings screen yet; the reference does not specify one for this device).
+
+## In memory
+
+While signed in the session is held inside `SignInScene` and is not an interface field (any component can read a field). The rest of the
+app gets `m.global.session = { baseUrl, token, deviceId }`, set on sign-in and to `{}` on sign-out. A clear that fails at sign-out
+(`SessionStoreClear` returns false) shows a fixed error, never "signed out", and is tried again before the next sign-in.

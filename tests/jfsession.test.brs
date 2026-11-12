@@ -95,7 +95,7 @@ sub main()
     s.acknowledgement = sec()
     reason("an acknowledgement for another address", JfSessionCheck(s), "Unknown")
     reason("not a session", JfSessionCheck(invalid), "Unknown")
-    check("a check returns a copy that holds only the session's fields", JfSessionCheck(good(sec())).value.count() = 5)
+    check("a check returns a copy that holds only the session's fields", JfSessionCheck(good(sec())).value.count() = 6)
 
     ' ---- Into and out of the store ----
     stored = JfSessionToStore(good(sec()))
@@ -219,6 +219,40 @@ sub main()
     check("a username must not be empty", not JfUsernameOk("") and not JfUsernameOk("   "))
     check("a username within the limit", JfUsernameOk("alice") and not JfUsernameOk(string(JfMaxCredentialChars() + 1, "a")))
     check("an empty password is allowed (Jellyfin allows one)", JfPasswordOk("") and not JfPasswordOk(string(JfMaxCredentialChars() + 1, "a")))
+
+    ' ---- The bound flag is part of the session model ----
+    check("a session from a sign-in is bound", made.value.bound = true)
+    check("a session read back from the store is bound", back.value.bound = true)
+    check("a check keeps a bound flag that is a Boolean true", JfSessionCheck({ address: sec(), acknowledgement: invalid, userId: userId(), token: "t", deviceId: devId(), bound: true }).value.bound = true)
+    check("a check makes anything else unbound", JfSessionCheck(good(sec())).value.bound = false and JfSessionCheck({ address: sec(), acknowledgement: invalid, userId: userId(), token: "t", deviceId: devId(), bound: 1 }).value.bound = false)
+    check("the bound flag is not stored", not JfSessionToStore(made.value).doesExist("bound"))
+
+    ' ---- Sign-out: a stored session yields a prepared logout plan ----
+    logout = JfReqLogout().value
+    noIdentity = JfPrepareCall(logout, back.value, JfTransportProfile())
+    reason("a session with no identity cannot prepare a call (the old logout failure)", noIdentity, "Unknown")
+    forCalls = JfSessionForCalls(back.value, JfIdentityOf("0.1.0"))
+    check("a stored session with the app identity", forCalls.ok and forCalls.value.bound = true)
+    plan = JfPrepareCall(logout, forCalls.value, JfTransportProfile())
+    check("prepares the logout plan", plan.ok and JfSame(plan.value.method, "POST") and plan.value.tokenBearing = true)
+    reason("no identity given", JfSessionForCalls(back.value, invalid), "Unknown")
+    reason("not a session", JfSessionForCalls(invalid, JfIdentityOf("0.1.0")), "Unknown")
+
+    ' ---- A token issued by the wrong server is revoked, then dropped ----
+    wrongInfo = { name: "S", id: "11111111222222223333333344444444", version: info.version }
+    reason("a mismatched sign-in is refused", JfSessionFromAuth(sec(), invalid, devId(), wrongInfo, auth), "ServerMismatch")
+    revoke = JfRevokeSession(sec(), invalid, devId(), auth, JfIdentityOf("0.1.0"))
+    check("the issued token can be revoked", revoke.ok)
+    if revoke.ok
+        revokePlan = JfPrepareCall(logout, revoke.value, JfTransportProfile())
+        check("a revoke plan is prepared for the address that answered", revokePlan.ok and instr(1, revokePlan.value.url, "media.example.com") > 0)
+    end if
+    reason("nothing to revoke without a token", JfRevokeSession(sec(), invalid, devId(), { accessToken: "", userId: userId(), serverId: info.id, isAdministrator: false }, JfIdentityOf("0.1.0")), "Unknown")
+    reason("no auth value", JfRevokeSession(sec(), invalid, devId(), invalid, JfIdentityOf("0.1.0")), "Unknown")
+    reason("no address", JfRevokeSession(invalid, invalid, devId(), auth, JfIdentityOf("0.1.0")), "Unknown")
+    reason("no identity", JfRevokeSession(sec(), invalid, devId(), auth, invalid), "Unknown")
+    cleartext = JfRevokeSession(wan(), invalid, devId(), auth, JfIdentityOf("0.1.0"))
+    check("the revoke still honours the cleartext gate", cleartext.ok and not JfPrepareCall(logout, cleartext.value, JfTransportProfile()).ok)
 
     print "DONE " + stri(m.total) + " checks, " + stri(m.failed) + " failed"
 end sub

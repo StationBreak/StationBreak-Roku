@@ -152,7 +152,7 @@ library, and put no address, key or title into a commit, an issue or a log.
       reference's OkHttp client, not this transport. **Until this is measured, password sign-in is a DEBUG-ONLY
       allowance** (`docs/debug-signin.md`): a build made with `bs_const` `SB_DEBUG_SIGNIN` may send a password, only to a private IP-literal host;
       a default build, and so a release build, refuses every body-secret call with `TransportUnsafe`. When this is measured the allowance is
-      removed or re-justified. A 3xx status or a `Location` header on an answer is failed as `Redirected` in every build. The allowance is not a finding that the transport is safe; the PR must say so.
+      removed or re-justified. A 3xx status or a `Location` header on an answer is failed as `Redirected` in every build. The sign-in's server-id check against the probe gives no protection against a followed redirect (the id is public data), so it does not lessen this item. The allowance is not a finding that the transport is safe; the PR must say so.
 - [ ] **Token-bearing calls on redirect.** The pure client holds only body-secret calls to the strict rule; a token-bearing call (`Users/Me`,
       items, PlaybackInfo) is sent. If (a) above shows the header is re-sent cross-origin, that call is also exposed to a hostile or
       hijacked server's redirect; decide whether to hold those too.

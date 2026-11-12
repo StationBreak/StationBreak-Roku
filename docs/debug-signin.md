@@ -20,6 +20,11 @@ measurements exist (`docs/spikes/device-checklist.md`, "Redirects"):
   measurement, and why this is for a throwaway server only.
 - The sign-in dialogs show a fixed line: "Debug build: password sign-in to a local test server only."
 
+- **The server-id binding gives no protection here.** After a sign-in the app compares the server id in the answer with the probe's, and on a
+  mismatch revokes the issued token and keeps nothing. But `roUrlTransfer` follows redirects and the probe's id is public data (any server
+  can repeat it), so a followed redirect to another server that repeats the id passes the check. In a debug build the binding is
+  bookkeeping, not a defence.
+
 The decision is pure and tested: `src/source/jellyfin/JfDebugSignIn.bs`, `tests/jfdebugsignin.test.brs`.
 
 ## Why, and what it is for
@@ -38,12 +43,16 @@ One compile-time switch: `bs_const` `SB_DEBUG_SIGNIN`, `false` in the committed 
 
 ```
 SB_DEBUG_SIGNIN=1 node scripts/build.js     # or: npm run build:debug
-npm run deploy                              # sideloads out/.roku-deploy-staging, as for any build
+npm run deploy -- --debug                   # or SB_DEPLOY_DEBUG=1 npm run deploy
 ```
+
+The debug build leaves a marker (`out/.roku-deploy-staging/.debug-signin`). `scripts/deploy.js` refuses to sideload a staging folder with
+the marker unless `--debug` (or `SB_DEPLOY_DEBUG=1`) is given, and prints a fixed warning when it does; it never prints the device address or
+password. `npm run build` (and any default build) removes the marker.
 
 `scripts/build.js` reads `SB_DEBUG_SIGNIN=1` and passes `bs_const` `SB_DEBUG_SIGNIN=true` to `bsc` through a generated config under `out/`
 (`out/bsconfig.debug-signin.json`, not committed). The committed manifest is never edited, and `npm run build` never turns it on. Build the
 default again (`npm run build`) before anything else that is meant to be a default build.
 
 The test runner (`7k`) fails if the committed manifest does not say `bs_const=SB_DEBUG_SIGNIN=false`, or if any source other than
-`JellyfinTask.bs` and `SignInScene.bs` uses `#if SB_DEBUG_SIGNIN`.
+`JellyfinTask.bs` and `SignInScene.bs` uses `SB_DEBUG_SIGNIN` in an `#if`, `#elseif` or `#const`, or if `bsconfig.json` overrides the manifest.

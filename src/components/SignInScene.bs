@@ -21,6 +21,8 @@ sub init()
     m.dialog = invalid
     m.task = invalid
     m.logoutTask = invalid
+    m.session = invalid
+    m.clearPending = false
     m.afterMessage = "idle"
 end sub
 
@@ -34,8 +36,7 @@ sub beginSignIn()
     end if
     kept = SessionStoreRead(m.store, m.deviceId)
     if type(kept) = "roAssociativeArray"
-        m.top.session = kept
-        m.top.signedIn = true
+        becomeSignedIn(kept)
         return
     end if
     askAddress()
@@ -49,21 +50,55 @@ sub cancelSignIn()
 end sub
 
 ' Sign-out: forget the session at once (a hung network must not keep a token on the device), then ask the server to revoke it, best effort.
+' "Signed out" is never shown while the token is still stored: when the clear fails a fixed error shows, and the clear is tried again
+' before the next sign-in (retryClear).
 sub signOut()
     closeDialog()
-    session = m.top.session
-    SessionStoreClear(m.store)
-    m.top.session = {}
+    session = m.session
+    m.session = invalid
+    cleared = SessionStoreClear(m.store)
+    m.clearPending = not cleared
+    clearGlobalSession()
     m.top.signedIn = false
     if type(session) = "roAssociativeArray"
-        ' It came from the store, which keeps only a session that was bound at sign-in (JfSessionFromAuth).
-        session.bound = true
+        ' The stored session has no identity of its own: the app's goes in, or no Authorization header can be built and the logout fails.
         revoked = JfReqLogout()
-        if revoked.ok
-            m.logoutTask = startTask(revoked.value, "logout", {}, session)
+        forCalls = JfSessionForCalls(session, appIdentity())
+        if revoked.ok and forCalls.ok
+            m.logoutTask = startTask(revoked.value, "logout", {}, forCalls.value)
         end if
     end if
-    askAddress()
+    if cleared
+        askAddress()
+    else
+        showMessage("This device could not forget the sign-in. It will try again before the next sign-in.", "address")
+    end if
+end sub
+
+' Before a new sign-in: a clear that failed at sign-out is tried again. False (with a fixed message shown) when it still fails.
+function retryClear() as boolean
+    if not m.clearPending
+        return true
+    end if
+    if SessionStoreClear(m.store)
+        m.clearPending = false
+        return true
+    end if
+    showMessage("This device could not forget the earlier sign-in, so it cannot sign in again yet.", "address")
+    return false
+end function
+
+' The session is held here and handed to the rest of the app only through m.global.session = { baseUrl, token, deviceId } (what LiveScene
+' reads and observes), never through an interface field of this component: a field is readable by any component. m.global is the one
+' route that works for a node the scene does not own; whoever reads it must not print it. Sign-out sets it to {}.
+sub becomeSignedIn(session as object)
+    m.session = session
+    m.global.session = { baseUrl: JfAddressBaseUrl(session.address), token: session.token, deviceId: session.deviceId }
+    m.top.signedIn = true
+end sub
+
+sub clearGlobalSession()
+    m.global.session = {}
 end sub
 
 ' ---------------------------------------------------------------------------------------------------------------- tasks
@@ -111,6 +146,9 @@ sub askAddress()
 end sub
 
 sub onAddress(text as string)
+    if not retryClear()
+        return
+    end if
     parsed = JfParseAddress(text)
     if parsed.ok
         m.attempts = JfAddressAttempts(parsed.value)
@@ -188,6 +226,14 @@ sub onAuthenticated(result as object)
     end if
     made = JfSessionFromAuth(m.address, m.acknowledgement, m.deviceId, m.info, result.value)
     if not made.ok
+        if made.reason = "ServerMismatch"
+            ' A token the app will not keep is revoked at the server that issued it, best effort, before it is dropped.
+            revoke = JfRevokeSession(m.address, m.acknowledgement, m.deviceId, result.value, appIdentity())
+            logout = JfReqLogout()
+            if revoke.ok and logout.ok
+                m.logoutTask = startTask(logout.value, "logout", {}, revoke.value)
+            end if
+        end if
         showMessage(JfSignInMessage(made), "address")
         return
     end if
@@ -198,8 +244,7 @@ sub onAuthenticated(result as object)
     m.step = "idle"
     m.username = ""
     showStatus("")
-    m.top.session = made.value
-    m.top.signedIn = true
+    becomeSignedIn(made.value)
 end sub
 
 ' ---------------------------------------------------------------------------------------------------------------- dialogs

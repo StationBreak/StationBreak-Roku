@@ -8,13 +8,13 @@
       signOut()    (callFunc) forgets the stored session (the device id stays), asks the server to revoke the token without waiting, and starts
                    the sign-in again.
       cancelSignIn() (callFunc) closes whatever is open and stops (the demo launch with a streamUrl needs no sign-in).
-      session      out  the session { address, acknowledgement, userId, token, deviceId } once signed in, else invalid. A SECRET (the token).
       signedIn     out  true once there is a session; false after sign-out
+    There is NO session field: a field is readable by any component, and the session holds the token. The session is kept inside this
+    component and handed on only as m.global.session = { baseUrl, token, deviceId } (what LiveScene reads), set on sign-in and to {} on sign-out.
     Nothing here prints; a message shows a fixed text by the failure's kind, never what the server said.
 -->
 <component name="SignInScene" extends="Group">
     <interface>
-        <field id="session" type="assocarray" />
         <field id="signedIn" type="boolean" value="false" />
         <function name="beginSignIn" />
         <function name="signOut" />

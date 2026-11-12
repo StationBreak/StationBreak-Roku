@@ -5,6 +5,8 @@ sub Main(args as dynamic)
     screen = CreateObject("roSGScreen")
     port = CreateObject("roMessagePort")
     screen.setMessagePort(port)
+    ' The signed-in session for the screens that play: { baseUrl, token, deviceId }, or {} when signed out (set by SignInScene). A SECRET: never printed.
+    screen.getGlobalNode().addFields({ session: {} })
     scene = screen.CreateScene("MainScene")
     scene.observeField("exitRequested", port)
     screen.show()

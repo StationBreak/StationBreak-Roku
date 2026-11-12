@@ -1,11 +1,14 @@
 ' The signed-in session and the form it is kept in. Pure: nothing here touches the registry (source/platform/SessionStore.bs does that
 ' through an object it is given), so what is kept, and what is trusted when it is read back, is testable headless.
 '
-' A SESSION: { address, acknowledgement, userId, token, deviceId }
+' A SESSION: { address, acknowledgement, userId, token, deviceId, bound }
 '   address          JfAddress.bs
 '   acknowledgement  the address the user confirmed for cleartext (ADR-0014), or invalid. Only ever the session's own address.
 '   userId           the signed-in user's canonical id (32 lower-case hex)
 '   token            THE SECRET. Text, 1 to JfMaxSecretChars(). Never printed, logged, copied into a reason or a message.
+'   bound            Boolean. The token was issued by the server at `address` (a sign-in whose server id matched the probe's), so token calls may
+'                    go there (JfPrepareCall). JfSessionFromAuth and JfSessionFromStore make it true (a stored session was bound when it was
+'                    kept: only a bound one is ever written); JfSessionCheck keeps it only when it is a Boolean true. It is NOT stored.
 '   deviceId         the install's id (32 lower-case hex), made once and kept for the life of the install (it is NOT cleared on sign-out)
 '
 ' WHAT IS KEPT: the keys of JfSessionKeys(), all text, in the channel's own registry section (docs/session-storage.md). The device id is
@@ -29,7 +32,7 @@ function JfDeviceIdOf(uuid as dynamic) as dynamic
 end function
 
 ' { ok: true, value: copy } of `session` when every part passes, else a failure (InvalidAddress for the address, Unknown for the rest).
-' The copy holds only the five fields.
+' The copy holds only the six fields; `bound` is true only when the input's was a Boolean true.
 function JfSessionCheck(session as dynamic) as object
     if type(session) <> "roAssociativeArray"
         return JfFail("Unknown")
@@ -59,7 +62,23 @@ function JfSessionCheck(session as dynamic) as object
         end if
         ack = address
     end if
-    return JfOk({ address: address, acknowledgement: ack, userId: userId, token: token, deviceId: deviceId })
+    return JfOk({ address: address, acknowledgement: ack, userId: userId, token: token, deviceId: deviceId, bound: JfIsTrue(session.bound) })
+end function
+
+' The session a call is prepared with (JfTransportPlan.bs reads { address, acknowledgement, bound, token, deviceId, identity }): `session`
+' checked, plus the app's `identity` (JfAuth.bs). A stored or signed-in session has no identity of its own: without one no Authorization
+' header can be built and every call fails. { ok: true, value } or a failure.
+function JfSessionForCalls(session as dynamic, identity as dynamic) as object
+    checked = JfSessionCheck(session)
+    if not checked.ok
+        return checked
+    end if
+    if type(identity) <> "roAssociativeArray"
+        return JfFail("Unknown")
+    end if
+    value = checked.value
+    value.identity = identity
+    return JfOk(value)
 end function
 
 function JfFlag(on as boolean) as string
@@ -111,5 +130,5 @@ function JfSessionFromStore(values as dynamic, deviceId as dynamic) as object
     if JfSame(JfStoredText(values, "ack"), "1")
         ack = built.value
     end if
-    return JfSessionCheck({ address: built.value, acknowledgement: ack, userId: JfStoredText(values, "userId"), token: JfStoredText(values, "token"), deviceId: deviceId })
+    return JfSessionCheck({ address: built.value, acknowledgement: ack, userId: JfStoredText(values, "userId"), token: JfStoredText(values, "token"), deviceId: deviceId, bound: true })
 end function
