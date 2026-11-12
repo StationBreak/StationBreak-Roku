@@ -41,3 +41,17 @@ firmware.
       that the start of the day at `n = -1, 0, 20760` is where the interpreter puts it (the vectors cover this headlessly).
 - [ ] **`roTimespan` and string building.** The day's `SchedWholeText` builds the epoch number text for the seed; confirm it
       gives `-1`, `0` and `20760` on a device (`Str()` writes a leading space, `toStr()` of a large Double may use an exponent).
+
+## Kid hold and grown-up hold (#7, slice 1)
+
+- [ ] **Kotlin whitespace on a device.** `KotlinText.bs` makes Kotlin's blank and trim from `Replace(Chr(code), " ")` for each of
+      its 27 non-space whitespace code points, then measures the runs of spaces with `RatingSpaceRun`. On a device strings are UTF-8
+      and `Chr()` of a code point above 127 must give that one character. Confirm `KotlinIsBlank(Chr(160) + Chr(8199) + Chr(8239))`
+      is true, `KotlinTrim(Chr(160) + "NR" + Chr(8239))` is `NR`, and that U+200B and U+FEFF are not whitespace (the headless run
+      checks the same in UTF-16: `tests/kidhold.test.brs`, the `port:` cases and Vega's no-break-space cases).
+- [ ] **Speed of a held pool.** `KidHoldIsMadeForKids` scans the folded name lists (8 genres, 59 studios) for each of an item's
+      own names and its series', with no hash (a name is never an associative-array key). `PoolEvaluateUnder` with `kidsOnly` and
+      `grownUp` on a snapshot of tens of thousands of items: measure on the lowest-end device and compare with `open`.
+- [ ] **A rating of only whitespace costs nothing.** The animated-family signal reads blank and trim only after the genres hold
+      (Animation and Family), so the 27 `Replace()` calls run for few items. Confirm on a device with a library where many items
+      carry both genres.

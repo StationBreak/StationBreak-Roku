@@ -1,0 +1,72 @@
+' What Kotlin calls whitespace, blank and trimmed, written out as code points so the answer is the same on every device
+' (reference: Kotlin's `Char.isWhitespace`, `CharSequence.isBlank`, `String.trim`; ported from kotlinText.ts in
+' StationBreak-VegaOS).
+'
+' Kotlin's whitespace is wider than U+0020: it counts the no-break spaces U+00A0, U+2007 and U+202F (on the JVM,
+' `Character.isWhitespace || Character.isSpaceChar`). Rating.bs trims U+0020 and nothing else, which is right for the ladder
+' (RatingLadder.normalise trims ' ' only) and wrong for the kid hold's `isBlank` and `trim`. U+200B, U+FEFF and U+0085 are NOT
+' whitespace here, as in Kotlin.
+'
+' On a device a string holds whole code points (UTF-8 underneath); in the headless interpreter it is UTF-16. Every code point
+' here is in the BMP, so the two agree.
+'
+' COST. mid() is O(i) on a device, so no character is read one at a time. Each whitespace code point is replaced by U+0020 (one
+' pass of Replace() each, a fixed 27 of them), which leaves a text of the same length in which the whitespace runs at the ends
+' are runs of spaces; RatingSpaceRun (a binary search) measures them. O(n log n) whatever the text.
+
+' The Kotlin whitespace code points as a flat array of inclusive pairs: low, high.
+function KotlinWhitespaceRanges() as object
+    return [
+        9, 13,
+        28, 32,
+        160, 160,
+        5760, 5760,
+        8192, 8202,
+        8232, 8233,
+        8239, 8239,
+        8287, 8287,
+        12288, 12288
+    ]
+end function
+
+' Whether `code` is a whitespace code point to Kotlin.
+function KotlinIsWhitespace(code as integer) as boolean
+    ranges = KotlinWhitespaceRanges()
+    for i = 0 to ranges.count() - 2 step 2
+        if code >= ranges[i] and code <= ranges[i + 1]
+            return true
+        end if
+    end for
+    return false
+end function
+
+' `text` with every Kotlin whitespace code point replaced by U+0020. The same length as `text`, one character for one.
+function KotlinSpaced(text as string) as string
+    out = text
+    ranges = KotlinWhitespaceRanges()
+    for i = 0 to ranges.count() - 2 step 2
+        for code = ranges[i] to ranges[i + 1]
+            if code <> 32
+                out = out.replace(chr(code), " ")
+            end if
+        end for
+    end for
+    return out
+end function
+
+' Kotlin's `isBlank`: true for an empty text and for one of whitespace only.
+function KotlinIsBlank(text as string) as boolean
+    return len(RatingTrimSpaces(KotlinSpaced(text))) = 0
+end function
+
+' Kotlin's `trim()`: the text without whitespace at either end.
+function KotlinTrim(text as string) as string
+    size = len(text)
+    spaced = KotlinSpaced(text)
+    lead = RatingSpaceRun(spaced, true)
+    if lead >= size
+        return ""
+    end if
+    trail = RatingSpaceRun(spaced, false)
+    return mid(text, lead + 1, size - lead - trail)
+end function

@@ -8,6 +8,15 @@ const root = path.resolve(__dirname, "..");
 const results = [];
 const runnerStarted = Date.now();
 
+// The kid hold and the grown-up hold (issue #7, slice 1) that PoolEvaluator.bs calls under a policy.
+const holdCoreFiles = [
+  "KotlinText",
+  "AnimatedFamilySignal",
+  "KidHold",
+  "GrownUpHold",
+  "PoolPolicy",
+];
+
 function record(name, ok, detail) {
   results.push({ name, ok });
   console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok ? "" : `: ${detail}`}`);
@@ -627,6 +636,7 @@ try {
     "SourceMatcher",
     "ItemFilters",
     "CeilingCheck",
+    ...holdCoreFiles,
     "PoolEvaluator",
     "GroupCollections",
     "EpochPool",
@@ -690,6 +700,7 @@ try {
     "SourceMatcher",
     "ItemFilters",
     "CeilingCheck",
+    ...holdCoreFiles,
     "PoolEvaluator",
     "GroupCollections",
     "EpochPool",
@@ -717,6 +728,105 @@ try {
   );
 } catch (e) {
   record("epoch pool", false, e.message);
+}
+
+// 4n2. The kid hold and the grown-up hold (issue #7, slice 1), run headlessly: the reference's KidHoldTest (41),
+// PoolEvaluatorGrownUpHoldTest (10) and the policy cases of PoolEvaluatorTest (13), Vega's animated-family no-break-space cases
+// (4 tests), then this port's own fail-closed cases. The reference's lists and version names are read from its Kotlin
+// (gen-vectors.js, generateKidHold) and compared with the port's. Every test is counted: the number of each group is asserted.
+try {
+  const { generateKidHold } = require("./gen-vectors");
+  const staging = path.join(
+    root,
+    "out",
+    ".roku-deploy-staging",
+    "source",
+    "core",
+  );
+  const hold = generateKidHold();
+  // The version names must be the reference's, exactly (CONVENTIONS.md): a reference that moved fails here before the test runs.
+  if (hold.facts.kidVersion !== "kid-hold-3")
+    throw new Error(`reference kid hold is ${hold.facts.kidVersion}`);
+  if (hold.facts.grownVersion !== "grown-up-hold-2")
+    throw new Error(`reference grown-up hold is ${hold.facts.grownVersion}`);
+  const generated = path.join(root, "out", "tests", "kidhold.generated.brs");
+  fs.mkdirSync(path.dirname(generated), { recursive: true });
+  fs.writeFileSync(generated, hold.text);
+  const files = [
+    "StrictJson",
+    "StrictJsonBytes",
+    "CanonicalId",
+    "U64",
+    "Primitives",
+    "U64Decimal",
+    "Seeds",
+    "Epochs",
+    "NameFold",
+    "Rating",
+    "RulesVocabulary",
+    "RulesFields",
+    "RulesSources",
+    "RulesFilters",
+    "RulesTiming",
+    "RulesOrdering",
+    "RulesDecode",
+    "RulesReader",
+    "RuleSnapshot",
+    "NameMatch",
+    "SourceMatcher",
+    "ItemFilters",
+    "CeilingCheck",
+    ...holdCoreFiles,
+    "PoolEvaluator",
+  ].map((name) => path.join(staging, `${name}.brs`));
+  const started = Date.now();
+  const out = execFileSync(
+    path.join(root, "node_modules", ".bin", "brs"),
+    [
+      ...files,
+      generated,
+      path.join(root, "tests", "pool.helpers.brs"),
+      path.join(root, "tests", "kidhold.test.brs"),
+    ],
+    { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
+  );
+  const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+  const ran = done !== null ? Number(done[1]) : 0;
+  const tests = {};
+  for (const [, group, n] of out.matchAll(/^TESTS (\S+) (\d+)$/gm))
+    tests[group] = Number(n);
+  const expected = {
+    KidHoldTest: 41,
+    PoolEvaluatorGrownUpHoldTest: 10,
+    PoolEvaluatorTest: 13,
+    AnimatedFamilySignalTest: 4,
+    Port: 8,
+  };
+  const counted = Object.entries(expected).every(
+    ([group, n]) => tests[group] === n,
+  );
+  const ok =
+    done !== null &&
+    Number(done[2]) === 0 &&
+    ran >= 580 &&
+    counted &&
+    hold.facts.genres.length === 8 &&
+    hold.facts.studios.length === 59 &&
+    !out.includes("FAIL");
+  record(
+    "kid hold and grown-up hold",
+    ok,
+    ok
+      ? ""
+      : `ran ${ran}, tests ${JSON.stringify(tests)}: ${out.trim().slice(0, 2000)}`,
+  );
+  console.log(
+    `     kid hold: ${ran} checks, ${Object.entries(tests)
+      .map(([group, n]) => `${group} ${n} tests`)
+      .join(", ")} in ${((Date.now() - started) / 1000).toFixed(1)} s`,
+  );
+} catch (e) {
+  record("kid hold and grown-up hold", false, e.message);
 }
 
 // 4o. The play orders (issue #6, part 1): the key-order vectors (key-order.json, key-order-v2.json, key-order-v3.json), generated
@@ -810,6 +920,7 @@ const dayCoreFiles = [
   "SourceMatcher",
   "ItemFilters",
   "CeilingCheck",
+  ...holdCoreFiles,
   "PoolEvaluator",
   "GroupCollections",
   "EpochPool",

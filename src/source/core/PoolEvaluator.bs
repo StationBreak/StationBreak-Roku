@@ -15,22 +15,40 @@
 ' No time filter: this does not look at creation, deletion or runtime. Deterministic: the result depends only on the
 ' arguments. The pool is in the order of `snapshot.items`.
 '
-' NOT PORTED: the pool policies of the Kotlin (KidsOnly and GrownUp, with KidHold and GrownUpHold: the app's narrowing for kid
-' and grown-up channels, ADR-0019 and ADR-0020, not rules-format behaviour) and the per-source and per-reason counts. No pool
-' vector exercises either; this is the `Open` policy, which is exactly the rules-format evaluation.
+' POLICIES (ADR-0019, ADR-0020; the app's narrowing, not rules-format behaviour, PoolPolicy.bs). After the exclusions, under
+' `kidsOnly` an item must also be made for kids (KidHold.bs) and passes the kid rating table in place of the ladder; under
+' `grownUp` it must not be something a kid channel could take (GrownUpHold.bs: made for kids and passing the widest kid ceiling),
+' and the ladder applies as usual. `open` is exactly the rules-format evaluation. The checks keep the reference's order: sources,
+' exclusions, the policy hold, the filters, the ceiling. The `genres`, `years` and `kind` filters apply after the hold.
+'
+' NOT PORTED: the per-source counts (matchedBySource); no pool vector reads them. The per-reason counts the policy tests read are
+' kept (`counts`).
 
-' The pool of `rules` (RulesDecode.bs) over `snapshot` (RuleSnapshot.bs): { ok: true, value: { items, unresolvedSources,
-' unresolvedExclusions } }, with `items` the pool's items in snapshot order and the two lists the 0-based indices of the
-' `collection` sources and exclusions whose collection is not in the snapshot. Fails ({ ok: false, reason }):
+' The pool of `rules` (RulesDecode.bs) over `snapshot` (RuleSnapshot.bs) under `policy` (PoolPolicy.bs): { ok: true, value:
+' { items, unresolvedSources, unresolvedExclusions, counts } }, with `items` the pool's items in snapshot order, the two lists
+' the 0-based indices of the `collection` sources and exclusions whose collection is not in the snapshot, and `counts` the
+' reference's per-reason counts: excluded, heldOut (kidsOnly), madeForKidsOut (grownUp), filteredOut, blockedByCeiling and
+' episodesWithUnknownSeries. Fails ({ ok: false, reason }):
 '  - when two items of the snapshot share an ID, whether or not either would be kept. The reason does NOT name the ID, unlike
 '    the reference's ("Duplicate item ID <id>: ..."): a server item ID must not reach a message or a log;
-'  - when `rules.maxRating` is not on the rating ladder, whatever the items (so even an empty snapshot fails).
-function PoolEvaluate(rules as object, snapshot as object) as object
+'  - when `rules.maxRating` is not on the rating ladder, whatever the items (so even an empty snapshot fails);
+'  - when `policy` is not one of the three of PoolPolicy.bs, whatever the items (a deliberate difference: the reference's type
+'    system admits no other, and a policy that cannot be read must not become a looser one).
+function PoolEvaluateUnder(rules as object, snapshot as object, policy as dynamic) as object
     ceiling = rules.maxRating
     if type(ceiling) <> "Invalid"
         if not RulesIsRating(ceiling)
             return RulesFieldBad("The rating ceiling is not on the ladder")
         end if
+    end if
+    if not PoolPolicyKnown(policy)
+        return RulesFieldBad("The pool policy is not one of open, kidsOnly and grownUp")
+    end if
+    kidsOnly = RulesStrEq(policy, PoolPolicyKidsOnly())
+    grownUp = RulesStrEq(policy, PoolPolicyGrownUp())
+    hold = invalid
+    if kidsOnly or grownUp
+        hold = KidHoldNew()
     end if
 
     exclusions = RulesEffectiveExclusions(rules)
@@ -40,6 +58,7 @@ function PoolEvaluate(rules as object, snapshot as object) as object
     ' Exclusions fail closed: one that cannot be checked removes everything (rule 3 as amended).
     excludeAll = unresolvedExclusions.count() > 0
     filters = PoolItemFiltersOf(rules.filters, snapshot)
+    counts = { excluded: 0, heldOut: 0, madeForKidsOut: 0, filteredOut: 0, blockedByCeiling: 0, episodesWithUnknownSeries: 0 }
 
     ' The IDs seen so far, built only once the items stop being in strictly ascending ID order: a snapshot is canonical, so
     ' for it every ID is new by construction and no set is needed.
@@ -76,11 +95,46 @@ function PoolEvaluate(rules as object, snapshot as object) as object
             series = snapshot.series[entry.seriesId]
         end if
         if PoolMatches(sourceMatcher, entry, series)
-            if not excludeAll
-                if not PoolMatches(exclusionMatcher, entry, series)
-                    if PoolFiltersPass(filters, entry, series)
-                        if PoolPassesCeiling(entry, series, ceiling)
+            excludedNow = excludeAll
+            if not excludedNow
+                excludedNow = PoolMatches(exclusionMatcher, entry, series)
+            end if
+            if excludedNow
+                counts.excluded = counts.excluded + 1
+            else
+                ' The app's narrowing, after the exclusions and before the filters and the ceiling.
+                held = false
+                if kidsOnly
+                    held = not KidHoldIsMadeForKids(hold, entry, series)
+                    if held
+                        counts.heldOut = counts.heldOut + 1
+                    end if
+                else if grownUp
+                    held = GrownUpDropsFromGrownUp(hold, entry, series)
+                    if held
+                        counts.madeForKidsOut = counts.madeForKidsOut + 1
+                    end if
+                end if
+                if not held
+                    if not PoolFiltersPass(filters, entry, series)
+                        counts.filteredOut = counts.filteredOut + 1
+                    else
+                        if entry.isEpisode
+                            if type(entry.seriesId) <> "Invalid"
+                                if type(series) = "Invalid"
+                                    counts.episodesWithUnknownSeries = counts.episodesWithUnknownSeries + 1
+                                end if
+                            end if
+                        end if
+                        if kidsOnly
+                            passes = KidHoldPassesCeiling(entry, series, ceiling)
+                        else
+                            passes = PoolPassesCeiling(entry, series, ceiling)
+                        end if
+                        if passes
                             kept.push(entry)
+                        else
+                            counts.blockedByCeiling = counts.blockedByCeiling + 1
                         end if
                     end if
                 end if
@@ -91,8 +145,15 @@ function PoolEvaluate(rules as object, snapshot as object) as object
     return RulesFieldOk({
         items: kept,
         unresolvedSources: PoolUnresolvedCollections(rules.sources, snapshot),
-        unresolvedExclusions: unresolvedExclusions
+        unresolvedExclusions: unresolvedExclusions,
+        counts: counts
     })
+end function
+
+' The pool of `rules` over `snapshot` with no narrowing (policy `open`): exactly the rules-format evaluation. See
+' PoolEvaluateUnder.
+function PoolEvaluate(rules as object, snapshot as object) as object
+    return PoolEvaluateUnder(rules, snapshot, PoolPolicyOpen())
 end function
 
 ' The indices of the collection entries of `entries` whose collection is not in the snapshot.

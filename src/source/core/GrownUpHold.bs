@@ -1,0 +1,20 @@
+' The grown-up hold (ADR-0020): the name of the version of its gate, and the gate itself. Ported from GrownUpHold.kt
+' (grownUpHold.ts). A grown-up pool drops an item only when a kid channel could take it (GrownUpDropsFromGrownUp), so nothing
+' airs nowhere because of the holds. The gate is built from KidHoldIsMadeForKids and KidHoldPassesCeiling, so it changes whenever
+' either of them does.
+
+' The name of this version of the grown-up gate.
+function GrownUpHoldVersionName() as string
+    return "grown-up-hold-2"
+end function
+
+' Whether a grown-up pool drops `entry`: it is made for kids (KidHoldIsMadeForKids) and passes the widest kid ceiling
+' (KidHoldPassesCeiling with no ceiling, which is PG), so some kid channel can take it. A made-for-kids item that fails that
+' ceiling (unrated, or rated above what a kid channel airs) is kept, and the usual rating ceiling of the grown-up channel applies
+' to it. Pure: it reads the entry and its `series` (invalid when none or unknown) only. `hold` is KidHoldNew().
+function GrownUpDropsFromGrownUp(hold as object, entry as object, series as dynamic) as boolean
+    if not KidHoldIsMadeForKids(hold, entry, series)
+        return false
+    end if
+    return KidHoldPassesCeiling(entry, series, invalid)
+end function

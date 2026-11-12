@@ -1,0 +1,1158 @@
+' Headless test for the kid hold and the grown-up hold of the pool (issue #7, slice 1): KidHold.bs, AnimatedFamilySignal.bs,
+' KotlinText.bs, GrownUpHold.bs, PoolPolicy.bs and the policy handling of PoolEvaluator.bs.
+'
+' Ported one to one, same names and same data, from the reference's KidHoldTest.kt (41 tests), PoolEvaluatorGrownUpHoldTest.kt
+' (10), the policy cases of PoolEvaluatorTest.kt (13: the "kid hold" and "grown-up policy" sections) and, for the no-break-space
+' cases the reference's own tests do not have, Vega's animatedFamilySignal.test.ts (4 tests, 10 cases). Each Kotlin test is a `sub`
+' named for it and is called from main() after begin(group, name), which counts it; scripts/test-runner.js asserts the number of
+' tests of each group. The tests after those are this port's own (marked "port:"): the fail-closed edges the types of the
+' reference rule out, and the code-point whitespace.
+'
+' The lists and version names of the reference are read from the reference's source at test time (scripts/gen-vectors.js,
+' generateKidHold: RefKid...) and compared with the port's, so a change to the reference shows here.
+' Test data is synthetic: invented item IDs, the reference's own test names for genres and studios.
+' A backtick in JSON text stands for a double quote.
+
+sub check(name as string, ok as boolean)
+    m.total = m.total + 1
+    if not ok
+        m.failed = m.failed + 1
+        print "FAIL " + name
+    end if
+end sub
+
+' One test begins: the group's count goes up and the checks that follow are labelled with its name.
+sub begin(group as string, name as string)
+    m.name = name
+    m.tests[group] = m.tests[group] + 1
+end sub
+
+sub isTrue(label as string, value as boolean)
+    check(m.name + ": " + label, value)
+end sub
+
+sub isFalse(label as string, value as boolean)
+    check(m.name + ": " + label, not value)
+end sub
+
+sub eqInt(label as string, actual as dynamic, expected as integer)
+    ok = false
+    if type(actual) = "Integer" or type(actual) = "roInt"
+        ok = actual = expected
+    end if
+    check(m.name + ": " + label, ok)
+end sub
+
+sub eqStr(label as string, actual as dynamic, expected as string)
+    ok = false
+    if type(actual) = "String" or type(actual) = "roString"
+        ok = RulesStrEq(actual, expected)
+    end if
+    check(m.name + ": " + label, ok)
+end sub
+
+sub isNone(label as string, actual as dynamic)
+    check(m.name + ": " + label, type(actual) = "Invalid")
+end sub
+
+sub eqList(label as string, actual as dynamic, expected as object)
+    ok = false
+    if type(actual) = "roArray"
+        if actual.count() = expected.count()
+            ok = true
+            for i = 0 to expected.count() - 1
+                if not RulesStrEq(actual[i], expected[i])
+                    ok = false
+                end if
+            end for
+        end if
+    end if
+    check(m.name + ": " + label, ok)
+end sub
+
+' A rating (text or invalid) as text for a label.
+function labelOf(value as dynamic) as string
+    if type(value) = "Invalid"
+        return "null"
+    end if
+    if type(value) = "String" or type(value) = "roString"
+        return "[" + value + "]"
+    end if
+    return type(value)
+end function
+
+' The text of the code points `codes`, so no source line holds an invisible character.
+function chars(codes as object) as string
+    text = ""
+    for each code in codes
+        text = text + chr(code)
+    end for
+    return text
+end function
+
+' A canonical ID made of n in hex, zero padded.
+function idOf(n as integer) as string
+    digits = "0123456789abcdef"
+    text = ""
+    rest = n
+    while rest > 0
+        text = mid(digits, (rest mod 16) + 1, 1) + text
+        rest = rest \ 16
+    end while
+    return string(32 - len(text), "0") + text
+end function
+
+function libId() as string
+    return idOf(160)
+end function
+
+function showId() as string
+    return idOf(1280)
+end function
+
+function animatedFamily() as object
+    return ["Animation", "Family"]
+end function
+
+' --- builders (Snapshots.kt: movie, episode, series), every field given ---------------------------------------------------
+
+function film(rating as dynamic, genres as object, studios as object) as object
+    return TestItemOf({ id: idOf(1), kind: "movie", libraryId: libId(), officialRating: rating, genres: genres, tags: [], studios: studios })
+end function
+
+' The raw (server) shape of an item or series, which the snapshot builders take; the pool tests build their snapshots from these.
+function rawFilm(n as integer, rating as dynamic, genres as object, studios as object) as object
+    return { id: idOf(n), kind: "movie", libraryId: libId(), officialRating: rating, genres: genres, tags: [], studios: studios }
+end function
+
+function rawEpisode(n as integer, ofSeries as dynamic, rating as dynamic, genres as object) as object
+    return { id: idOf(n), kind: "episode", libraryId: libId(), seriesId: ofSeries, officialRating: rating, genres: genres, tags: [], studios: [] }
+end function
+
+function rawSeries(id as string, rating as dynamic, genres as object, studios as object) as object
+    return { id: id, officialRating: rating, genres: genres, tags: [], studios: studios }
+end function
+
+function filmWithId(n as integer, rating as dynamic, genres as object, studios as object) as object
+    return TestItemOf({ id: idOf(n), kind: "movie", libraryId: libId(), officialRating: rating, genres: genres, tags: [], studios: studios })
+end function
+
+function filmTagged(rating as dynamic, tags as object) as object
+    return TestItemOf({ id: idOf(1), kind: "movie", libraryId: libId(), officialRating: rating, genres: [], tags: tags, studios: [] })
+end function
+
+' An episode (id 2) of series `ofSeries` (an ID text, or invalid for none).
+function episodeOf(rating as dynamic, ofSeries as dynamic, genres as object, studios as object) as object
+    return TestItemOf({ id: idOf(2), kind: "episode", libraryId: libId(), seriesId: ofSeries, officialRating: rating, genres: genres, tags: [], studios: studios })
+end function
+
+function episodeWithId(n as integer, ofSeries as dynamic, rating as dynamic, genres as object) as object
+    return TestItemOf({ id: idOf(n), kind: "episode", libraryId: libId(), seriesId: ofSeries, officialRating: rating, genres: genres, tags: [], studios: [] })
+end function
+
+function show(rating as dynamic, genres as object, studios as object) as object
+    return seriesWithId(showId(), rating, genres, studios)
+end function
+
+function seriesWithId(id as string, rating as dynamic, genres as object, studios as object) as object
+    result = PoolSeriesOf({ id: id, officialRating: rating, genres: genres, tags: [], studios: studios })
+    if not result.ok or type(result.value) <> "roAssociativeArray"
+        check("the test series builds", false)
+        return {}
+    end if
+    return result.value
+end function
+
+function madeForKids(entry as object, ofSeries as dynamic) as boolean
+    return KidHoldIsMadeForKids(m.hold, entry, ofSeries)
+end function
+
+function passesCeiling(entry as object, ofSeries as dynamic, maxRating as dynamic) as boolean
+    return KidHoldPassesCeiling(entry, ofSeries, maxRating)
+end function
+
+function signalOf(entry as object, ofSeries as dynamic) as boolean
+    return KidHoldIsAnimatedFamily(entry, ofSeries)
+end function
+
+' =====================================================================================================================
+' KidHoldTest.kt (41)
+' =====================================================================================================================
+
+sub kidRankPutsEachServerSpellingOnItsKidTier()
+    for each r in ["TV-Y", "TV-G", "G"]
+        eqInt(r, KidHoldRank(r), 0)
+    end for
+    for each r in ["TV-Y7", "TV-Y7-FV"]
+        eqInt(r, KidHoldRank(r), 1)
+    end for
+    for each r in ["PG", " pg "]
+        eqInt(r, KidHoldRank(r), 2)
+    end for
+    for each r in ["TV-PG", "tv-pg", "TV-PG-V"]
+        eqInt(r, KidHoldRank(r), 3)
+    end for
+    for each r in ["PG-13", "TV-14-DLSV", "R", "TV-MA", "NC-17", "TV-X"]
+        eqInt(r, KidHoldRank(r), 4)
+    end for
+end sub
+
+sub kidRankReadsAnythingElseAsUnrated()
+    for each r in ["Approved", "NR", "Unrated", "", "12A"]
+        isNone(r, KidHoldRank(r))
+    end for
+    isNone("null", KidHoldRank(invalid))
+end sub
+
+sub aMovieMustHaveAKidTierAtOrBelowTheCeiling()
+    isTrue("PG under PG", passesCeiling(film("PG", [], []), invalid, "PG"))
+    isTrue("G under PG", passesCeiling(film("G", [], []), invalid, "PG"))
+    isTrue("TV-Y7 under PG", passesCeiling(film("TV-Y7", [], []), invalid, "PG"))
+    isFalse("TV-PG under PG", passesCeiling(film("TV-PG", [], []), invalid, "PG"))
+    isFalse("Approved under PG", passesCeiling(film("Approved", [], []), invalid, "PG"))
+    isFalse("null under PG", passesCeiling(film(invalid, [], []), invalid, "PG"))
+    isFalse("empty under PG", passesCeiling(film("", [], []), invalid, "PG"))
+end sub
+
+sub anEpisodeWithNoOwnRatingTakesItsKnownSeries()
+    isTrue("empty, series TV-Y7", passesCeiling(episodeOf("", showId(), [], []), show("TV-Y7", [], []), "PG"))
+    isTrue("null, series TV-Y7", passesCeiling(episodeOf(invalid, showId(), [], []), show("TV-Y7", [], []), "PG"))
+    isFalse("empty, series TV-PG", passesCeiling(episodeOf("", showId(), [], []), show("TV-PG", [], []), "PG"))
+end sub
+
+sub aKnownSeriesWithARatingMustPassWhateverTheEpisodeSays()
+    isFalse("TV-Y episode, TV-PG series", passesCeiling(episodeOf("TV-Y", showId(), [], []), show("TV-PG", [], []), "PG"))
+    isFalse("TV-Y episode, NR series", passesCeiling(episodeOf("TV-Y", showId(), [], []), show("NR", [], []), "PG"))
+    isTrue("TV-Y episode, empty series rating", passesCeiling(episodeOf("TV-Y", showId(), [], []), show("", [], []), "PG"))
+    isTrue("TV-Y episode, null series rating", passesCeiling(episodeOf("TV-Y", showId(), [], []), show(invalid, [], []), "PG"))
+    isFalse("empty episode, null series rating", passesCeiling(episodeOf("", showId(), [], []), show(invalid, [], []), "PG"))
+end sub
+
+sub anEpisodeWhoseSeriesIsMissingFromTheSnapshotIsHeldOut()
+    isFalse("G episode of a missing series", passesCeiling(episodeOf("G", showId(), [], []), invalid, "PG"))
+end sub
+
+sub anEpisodeWithNoSeriesIdIsCheckedOnItsOwnRating()
+    isTrue("G, no series ID", passesCeiling(episodeOf("G", invalid, [], []), invalid, "PG"))
+    isFalse("TV-PG, no series ID", passesCeiling(episodeOf("TV-PG", invalid, [], []), invalid, "PG"))
+    isFalse("null, no series ID", passesCeiling(episodeOf(invalid, invalid, [], []), invalid, "PG"))
+end sub
+
+sub theCeilingIsCappedAtPgAndReadOnTheKidTable()
+    for each cap in ["TV-PG", "PG-13", invalid]
+        isTrue("PG under " + labelOf(cap), passesCeiling(film("PG", [], []), invalid, cap))
+        isFalse("TV-PG under " + labelOf(cap), passesCeiling(film("TV-PG", [], []), invalid, cap))
+    end for
+    isTrue("G under G", passesCeiling(film("G", [], []), invalid, "G"))
+    isFalse("TV-Y7 under G", passesCeiling(film("TV-Y7", [], []), invalid, "G"))
+    isTrue("G under Approved", passesCeiling(film("G", [], []), invalid, "Approved"))
+    isFalse("TV-Y7 under Approved", passesCeiling(film("TV-Y7", [], []), invalid, "Approved"))
+end sub
+
+sub aKidsGenreOnTheItemMakesItMadeForKids()
+    for each g in ["children", "Kids", "Preschool", "Children" + chr(8217) + "s", "Pre-school"]
+        isTrue(g, madeForKids(film(invalid, ["Comedy", g], []), invalid))
+    end for
+end sub
+
+sub familyIsNotAKidsGenreAndTagsNeverCount()
+    isFalse("Family", madeForKids(film(invalid, ["Family"], []), invalid))
+    isFalse("a kids tag", madeForKids(filmTagged(invalid, ["kids"]), invalid))
+    isFalse("nothing", madeForKids(film(invalid, [], []), invalid))
+end sub
+
+sub aKidStudioInAnySpellingCaseMakesItMadeForKids()
+    isTrue("NICK JR.", madeForKids(film(invalid, [], ["Other Co", "NICK JR."]), invalid))
+    isTrue("cbeebies", madeForKids(film(invalid, [], ["cbeebies"]), invalid))
+    isFalse("Invented Pictures", madeForKids(film(invalid, [], ["Invented Pictures"]), invalid))
+end sub
+
+sub anEpisodeTakesAKnownSeriesGenreOrStudio()
+    isTrue("series genre Kids", madeForKids(episodeOf(invalid, showId(), [], []), show(invalid, ["Kids"], [])))
+    isTrue("series studio Noggin", madeForKids(episodeOf(invalid, showId(), [], []), show(invalid, [], ["Noggin"])))
+    isFalse("series genre Drama", madeForKids(episodeOf(invalid, showId(), [], []), show(invalid, ["Drama"], [])))
+end sub
+
+sub anEpisodeWhoseSeriesIsMissingMatchesOnItsOwnNamesOnly()
+    isFalse("no names", madeForKids(episodeOf(invalid, showId(), [], []), invalid))
+    isTrue("own studio Noggin", madeForKids(episodeOf(invalid, showId(), [], ["Noggin"]), invalid))
+    isTrue("own genre Kids", madeForKids(episodeOf(invalid, showId(), ["Kids"], []), invalid))
+end sub
+
+sub aChildrensRatingMakesItMadeForKidsWithOnlyAThemeGenre()
+    isTrue("TV-Y", madeForKids(film("TV-Y", ["Adventure"], []), invalid))
+    isTrue("TV-Y7", madeForKids(film("TV-Y7", ["Adventure"], []), invalid))
+    isTrue("tv-y7-fv", madeForKids(film("tv-y7-fv", [], []), invalid))
+    isTrue(" TV-Y7-FV ", madeForKids(film(" TV-Y7-FV ", [], []), invalid))
+end sub
+
+sub aGeneralAudienceRatingAloneIsNotMadeForKids()
+    isFalse("TV-G", madeForKids(film("TV-G", [], []), invalid))
+    isFalse("G", madeForKids(film("G", [], []), invalid))
+    isFalse("PG", madeForKids(film("PG", [], []), invalid))
+end sub
+
+sub anEpisodeTakesAChildrensRatingFromItsKnownSeries()
+    isTrue("empty, series TV-Y7", madeForKids(episodeOf("", showId(), [], []), show("TV-Y7", [], [])))
+    isTrue("null, series TV-Y", madeForKids(episodeOf(invalid, showId(), [], []), show("TV-Y", [], [])))
+    isFalse("empty, series TV-G", madeForKids(episodeOf("", showId(), [], []), show("TV-G", [], [])))
+end sub
+
+sub aMissingSeriesContributesNoRating()
+    isFalse("empty, no series", madeForKids(episodeOf("", showId(), [], []), invalid))
+    isTrue("TV-Y, no series", madeForKids(episodeOf("TV-Y", showId(), [], []), invalid))
+end sub
+
+sub anAnimationStudioMakesItMadeForKidsExceptTheOneLeftOff()
+    isTrue("Pixar", madeForKids(film(invalid, [], ["Pixar"]), invalid))
+    isTrue("dreamworks animation", madeForKids(film(invalid, [], ["dreamworks animation"]), invalid))
+    isFalse("Studio Ghibli", madeForKids(film(invalid, [], ["Studio Ghibli"]), invalid))
+    isFalse("Nelvana", madeForKids(film(invalid, [], ["Nelvana"]), invalid))
+    isFalse("DreamWorks Pictures", madeForKids(film(invalid, [], ["DreamWorks Pictures"]), invalid))
+end sub
+
+' Names cached before the sync cleaned them may still hold stray characters; the hold reads the cleaned text.
+sub aStudioWithEmbeddedControlOrFormatCharactersStillMatchesItsListedStudio()
+    override = chr(&h202E)
+    zeroWidth = chr(&h200B)
+    isTrue("override inside Pixar", madeForKids(film(invalid, [], ["Pix" + override + "ar Animation Studios"]), invalid))
+    isTrue("zero width inside Nickelodeon", madeForKids(film(invalid, [], ["Nick" + zeroWidth + "elodeon"]), invalid))
+    isTrue("tab and paragraph separator around Pixar", madeForKids(film(invalid, [], [chars([9]) + "Pixar" + chars([&h2029])]), invalid))
+    isTrue("override inside a series studio", madeForKids(episodeOf(invalid, showId(), [], []), show(invalid, [], ["No" + override + "ggin"])))
+end sub
+
+sub aTabBetweenWordsIsASpaceNotAFusion()
+    isTrue("a tab is a space", madeForKids(film(invalid, [], ["Cartoon" + chars([9]) + "Network Studios"]), invalid))
+    isFalse("a zero width space is removed, not a space", madeForKids(film(invalid, [], ["Cartoon" + chars([&h200B]) + "NetworkStudios"]), invalid))
+end sub
+
+sub aStudioNameOfOnlyFormatCharactersMatchesNothing()
+    isFalse("only format characters", madeForKids(film(invalid, [], [chars([&h202E, &h200B, &h2066, &hFEFF])]), invalid))
+    isFalse("zero width and whitespace", madeForKids(film(invalid, [], [chars([&h200B]), chars([9, 10])]), invalid))
+end sub
+
+sub anAnimatedFamilyGFilmIsMadeForKids()
+    isTrue("G", madeForKids(film("G", animatedFamily(), []), invalid))
+    isTrue("TV-G with other genres", madeForKids(film("TV-G", ["animation", "FAMILY", "Comedy"], []), invalid))
+    isTrue(" g ", madeForKids(film(" g ", animatedFamily(), []), invalid))
+    isTrue("isAnimatedFamily", signalOf(film("G", animatedFamily(), []), invalid))
+end sub
+
+sub anAnimatedFamilyTvGEpisodeTakesItsSeriesGenres()
+    ep = episodeOf("TV-G", showId(), [], [])
+    isTrue("both genres on the series", madeForKids(ep, show(invalid, animatedFamily(), [])))
+    ' One genre on the episode, the other on the series.
+    half = episodeOf("TV-G", showId(), ["Animation"], [])
+    isTrue("one genre each", madeForKids(half, show(invalid, ["Family"], [])))
+    ' A missing series contributes nothing.
+    isFalse("no series", madeForKids(ep, invalid))
+    ' The effective rating is the series' when the episode has none.
+    isTrue("the series' rating", madeForKids(episodeOf(invalid, showId(), [], []), show("TV-G", animatedFamily(), [])))
+end sub
+
+sub anAnimatedFamilyEpisodeInAGrownUpRatedSeriesIsNot()
+    isFalse("TV-G in TV-14", madeForKids(episodeOf("TV-G", showId(), [], []), show("TV-14", animatedFamily(), [])))
+    isFalse("TV-14 in TV-G", madeForKids(episodeOf("TV-14", showId(), [], []), show("TV-G", animatedFamily(), [])))
+    isFalse("null in TV-PG", madeForKids(episodeOf(invalid, showId(), [], []), show("TV-PG", animatedFamily(), [])))
+end sub
+
+sub anUnratedAnimatedFamilyFilmIsMadeForKidsButFailsEveryCeiling()
+    ceilings = KidHoldCeilingChoices()
+    ceilings.push(invalid)
+    for each r in [invalid, "", "  ", "NR", "not rated", "Approved", "Unrated", " UNRATED "]
+        f = film(r, animatedFamily(), [])
+        isTrue(labelOf(r), madeForKids(f, invalid))
+        for each c in ceilings
+            isFalse(labelOf(r) + " under " + labelOf(c), passesCeiling(f, invalid, c))
+        end for
+    end for
+end sub
+
+sub anAnimatedFamilyPg13FilmIsNot()
+    for each r in ["PG", "PG-13", "TV-PG", "TV-14", "R", "TV-MA", "NC-17", "12A", "X"]
+        isFalse(r, madeForKids(film(r, animatedFamily(), []), invalid))
+    end for
+end sub
+
+sub aLiveActionFamilyGFilmIsNot()
+    isFalse("Family, Comedy", madeForKids(film("G", ["Family", "Comedy"], []), invalid))
+    isFalse("an animation tag", madeForKids(TestItemOf({ id: idOf(1), kind: "movie", libraryId: libId(), officialRating: "G", genres: ["Family"], tags: ["animation"], studios: [] }), invalid))
+end sub
+
+sub animatedWithoutFamilyIsNot()
+    isFalse("Animation, Comedy", madeForKids(film("G", ["Animation", "Comedy"], []), invalid))
+    isFalse("Animation alone, unrated", madeForKids(film(invalid, ["Animation"], []), invalid))
+    isFalse("isAnimatedFamily", signalOf(film("G", ["Animation"], []), invalid))
+end sub
+
+sub seriesLevelMatchesTheSameLists()
+    isTrue("Kids", KidHoldIsSeriesMadeForKids(m.hold, show(invalid, ["Kids"], [])))
+    isTrue("Noggin", KidHoldIsSeriesMadeForKids(m.hold, show(invalid, [], ["Noggin"])))
+    isTrue("TV-Y7", KidHoldIsSeriesMadeForKids(m.hold, show("TV-Y7", [], [])))
+    isTrue("TV-G animated family", KidHoldIsSeriesMadeForKids(m.hold, show("TV-G", animatedFamily(), [])))
+    isTrue("null animated family", KidHoldIsSeriesMadeForKids(m.hold, show(invalid, animatedFamily(), [])))
+    isFalse("TV-G", KidHoldIsSeriesMadeForKids(m.hold, show("TV-G", [], [])))
+    isFalse("TV-14 animated family", KidHoldIsSeriesMadeForKids(m.hold, show("TV-14", animatedFamily(), [])))
+    isFalse("Family", KidHoldIsSeriesMadeForKids(m.hold, show(invalid, ["Family"], [])))
+    isFalse("Drama", KidHoldIsSeriesMadeForKids(m.hold, show(invalid, ["Drama"], [])))
+end sub
+
+sub theVersionIsKidHoldThree()
+    eqStr("the version name", KidHoldVersionName(), "kid-hold-3")
+end sub
+
+sub theManifestIsFrozenUnderItsVersionName()
+    eqStr("the version name", KidHoldVersionName(), "kid-hold-3")
+    eqList("the kids genres", KidHoldGenres(), ["Children", "Children's", "Children" + chr(8217) + "s", "Childrens", "Kids", "Kid", "Preschool", "Pre-school"])
+end sub
+
+' The first 38 studios are those of kid-hold-1; the animation studios of kid-hold-2 come after them.
+function channelAndLabelStudios() as integer
+    return 38
+end function
+
+function firstOf(names as object, size as integer) as object
+    out = []
+    for i = 0 to size - 1
+        out.push(names[i])
+    end for
+    return out
+end function
+
+function afterFirst(names as object, size as integer) as object
+    out = []
+    for i = size to names.count() - 1
+        out.push(names[i])
+    end for
+    return out
+end function
+
+sub theStudioListIsFrozenUnderItsVersionName()
+    eqList("the channel and label studios", firstOf(KidHoldStudios(), channelAndLabelStudios()), firstOf(RefKidStudios(), channelAndLabelStudios()))
+    eqInt("the count", KidHoldStudios().count(), RefKidStudios().count())
+    eqList("the first and the last of the 38", [KidHoldStudios()[0], KidHoldStudios()[37]], ["Nickelodeon", "HiT Entertainment"])
+end sub
+
+sub theAnimationStudiosFollowTheChannelAndLabelStudios()
+    eqList("the animation studios", afterFirst(KidHoldStudios(), channelAndLabelStudios()), afterFirst(RefKidStudios(), channelAndLabelStudios()))
+    eqList("the first and the last", [KidHoldStudios()[38], KidHoldStudios()[58]], ["Walt Disney Animation Studios", "DHX Media"])
+end sub
+
+' A change to the set is a new version name of BOTH holds: this test names both.
+sub theChildrensRatingsAreFrozenUnderBothHoldVersions()
+    eqStr("the kid hold", KidHoldVersionName(), "kid-hold-3")
+    eqStr("the grown-up hold", GrownUpHoldVersionName(), "grown-up-hold-2")
+    eqList("the children's ratings", KidHoldChildrensRatings(), ["TV-Y", "TV-Y7", "TV-Y7-FV"])
+end sub
+
+sub theChildrensRatingRuleReadsTheItemAndItsKnownSeries()
+    isTrue("TV-Y", madeForKids(film("TV-Y", [], []), invalid))
+    isTrue("TV-Y7", madeForKids(film("TV-Y7", [], []), invalid))
+    isTrue("TV-Y7-FV", madeForKids(film("TV-Y7-FV", [], []), invalid))
+    isTrue("TV-PG episode of a TV-Y7 series", madeForKids(episodeOf("TV-PG", showId(), [], []), show("TV-Y7", [], [])))
+    isFalse("TV-PG episode, no series", madeForKids(episodeOf("TV-PG", showId(), [], []), invalid))
+    for each rating in ["TV-G", "G", "PG", "TV-PG", "TV-14", "PG-13", "R", "NR", "Approved", "", invalid]
+        isFalse("rating " + labelOf(rating), madeForKids(film(rating, [], []), invalid))
+    end for
+end sub
+
+' The signal's lists are frozen under both hold versions: a change is a new version name of each.
+sub theAnimatedFamilyListsAreFrozenUnderBothHoldVersions()
+    eqStr("the kid hold", KidHoldVersionName(), "kid-hold-3")
+    eqStr("the grown-up hold", GrownUpHoldVersionName(), "grown-up-hold-2")
+    eqStr("the animation genre", AnimatedFamilyGenreAnimation(), "animation")
+    eqStr("the family genre", AnimatedFamilyGenreFamily(), "family")
+    eqList("the ratings", AnimatedFamilyRatings(), ["G", "TV-G", "TV-Y", "TV-Y7", "TV-Y7-FV", "Approved"])
+    eqList("the unrated spellings", AnimatedFamilyUnratedSpellings(), ["NR", "NOT RATED", "UNRATED"])
+end sub
+
+' The grown-up hold follows kid-hold's predicate, so the two version names move together: a pinned pair.
+sub theHoldVersionNamesMoveTogether()
+    eqStr("the pair", KidHoldVersionName() + " " + GrownUpHoldVersionName(), "kid-hold-3 grown-up-hold-2")
+end sub
+
+sub dropsOf(name as string, entry as object, expected as boolean)
+    if expected
+        isTrue(name, GrownUpDropsFromGrownUp(m.hold, entry, invalid))
+    else
+        isFalse(name, GrownUpDropsFromGrownUp(m.hold, entry, invalid))
+    end if
+end sub
+
+' The gate's behaviour is pinned under both version names: a change to any vector is a new version of each hold.
+sub theGrownUpGateIsPinnedUnderBothHoldVersions()
+    eqStr("the kid hold", KidHoldVersionName(), "kid-hold-3")
+    eqStr("the grown-up hold", GrownUpHoldVersionName(), "grown-up-hold-2")
+    dropsOf("G animated family", film("G", animatedFamily(), []), true)
+    dropsOf("TV-Y", film("TV-Y", [], []), true)
+    dropsOf("PG kids genre", film("PG", ["Kids"], []), true)
+    dropsOf("PG kid studio", film("PG", [], ["Pixar"]), true)
+    dropsOf("unrated animated family", film(invalid, animatedFamily(), []), false)
+    dropsOf("NR animated family", film("NR", animatedFamily(), []), false)
+    dropsOf("TV-PG kid studio", film("TV-PG", [], ["Pixar"]), false)
+    dropsOf("R kids genre", film("R", ["Kids"], []), false)
+    dropsOf("live-action family PG", film("PG", ["Family"], []), false)
+    dropsOf("R drama", film("R", [], []), false)
+    ' An episode: the series is read; a missing series fails the kid ceiling, so it is kept.
+    isTrue("TV-Y7 episode of a TV-Y7 series", GrownUpDropsFromGrownUp(m.hold, episodeOf("TV-Y7", showId(), [], []), show("TV-Y7", [], [])))
+    isFalse("TV-Y7 episode, no series", GrownUpDropsFromGrownUp(m.hold, episodeOf("TV-Y7", showId(), [], []), invalid))
+    isFalse("TV-PG episode of a TV-Y7 series", GrownUpDropsFromGrownUp(m.hold, episodeOf("TV-PG", showId(), [], []), show("TV-Y7", [], [])))
+end sub
+
+sub theUnratedSpellingsTrimAllWhitespace()
+    for each rating in [chars([9]) + "UNRATED", " not rated" + chars([10]), chars([&h0B]) + "nr "]
+        isTrue("rating " + labelOf(rating), signalOf(film(rating, animatedFamily(), []), invalid))
+    end for
+end sub
+
+sub aKidsChoiceNeverLetsThroughWhatTheStoredCeilingHeldBack()
+    stored = ["TV-Y", "TV-G", "G", "TV-Y7", "TV-Y7-FV", "PG", "TV-PG", "PG-13", "TV-14", "R", "TV-MA", "NC-17", "TV-X", "Approved", "NR", "Bogus", "", invalid]
+    probes = ["TV-Y", "G", "TV-Y7", "PG", "TV-PG", "PG-13", "R", "Approved", "NR"]
+    choices = KidHoldCeilingChoices()
+    for each s in stored
+        choice = KidHoldKidsChoiceFor(s)
+        known = false
+        for each c in choices
+            if RulesStrEq(c, choice)
+                known = true
+            end if
+        end for
+        isTrue(labelOf(s) + " -> " + choice + " is a choice", known)
+        for each p in probes
+            if passesCeiling(film(p, [], []), invalid, choice)
+                isTrue(p + " airs under " + choice + " but not under " + labelOf(s), passesCeiling(film(p, [], []), invalid, s))
+            end if
+        end for
+    end for
+    eqStr("TV-G", KidHoldKidsChoiceFor("TV-G"), "G")
+    eqStr("TV-Y7-FV", KidHoldKidsChoiceFor("TV-Y7-FV"), "TV-Y7")
+    eqStr("TV-PG", KidHoldKidsChoiceFor("TV-PG"), "PG")
+    eqStr("null", KidHoldKidsChoiceFor(invalid), "PG")
+    eqStr("Bogus", KidHoldKidsChoiceFor("Bogus"), "G")
+end sub
+
+sub everyCeilingChoiceLetsThroughExactlyTheRatingsUpToIt()
+    ratings = ["TV-Y", "TV-G", "G", "TV-Y7", "TV-Y7-FV", "PG", "TV-PG", "PG-13", "R", "TV-MA"]
+    choices = KidHoldCeilingChoices()
+    eqInt("the first choice's tier", KidHoldRank(choices[0]), 0)
+    eqInt("the second choice's tier", KidHoldRank(choices[1]), 1)
+    eqInt("the third choice's tier", KidHoldRank(choices[2]), 2)
+    eqInt("the number of choices", choices.count(), 3)
+    for each choice in choices
+        tier = KidHoldRank(choice)
+        for each r in ratings
+            expected = KidHoldRank(r) <= tier
+            actual = passesCeiling(film(r, [], []), invalid, choice)
+            check(m.name + ": " + r + " under " + choice, actual = expected)
+        end for
+    end for
+end sub
+
+' =====================================================================================================================
+' Vega's animatedFamilySignal.test.ts: Kotlin whitespace (#39). Kotlin counts U+00A0, U+2007 and U+202F as whitespace.
+' =====================================================================================================================
+
+function noBreakSpaces() as object
+    return [chr(&h00A0), chr(&h2007), chr(&h202F)]
+end function
+
+sub aRatingOfOnlyANoBreakSpaceIsBlankSoTheEpisodeFallsBackToItsSeriesRating()
+    for each space in noBreakSpaces()
+        kidSeries = seriesWithId(idOf(1), "TV-Y", animatedFamily(), [])
+        adultSeries = seriesWithId(idOf(2), "TV-MA", animatedFamily(), [])
+        kidEpisode = episodeWithId(11, idOf(1), space + space, animatedFamily())
+        adultEpisode = episodeWithId(12, idOf(2), space + space, animatedFamily())
+        isTrue("U+" + labelOfCode(space) + " episode of a TV-Y series", AnimatedFamilyHolds(kidEpisode, kidSeries))
+        isFalse("U+" + labelOfCode(space) + " episode of a TV-MA series", AnimatedFamilyHolds(adultEpisode, adultSeries))
+    end for
+end sub
+
+sub aRatingOfOnlyANoBreakSpacePassesAsNoRating()
+    for each space in noBreakSpaces()
+        isTrue("U+" + labelOfCode(space) + " film", AnimatedFamilyHolds(filmWithId(20, space, animatedFamily(), []), invalid))
+        isTrue("U+" + labelOfCode(space) + " series", AnimatedFamilyHoldsForSeries(seriesWithId(idOf(21), space, animatedFamily(), [])))
+    end for
+end sub
+
+sub anUnratedSpellingPaddedWithANoBreakSpaceTrimsToUnrated()
+    for each space in noBreakSpaces()
+        isTrue("U+" + labelOfCode(space) + " NR", AnimatedFamilyHolds(filmWithId(30, "NR" + space, animatedFamily(), []), invalid))
+        isTrue("U+" + labelOfCode(space) + " not rated", AnimatedFamilyHolds(filmWithId(31, space + "not rated" + space, animatedFamily(), []), invalid))
+    end for
+end sub
+
+sub uTwoHundredBIsNotWhitespaceARatingOfItIsNeitherBlankNorUnrated()
+    isFalse("U+200B", AnimatedFamilyHolds(filmWithId(40, chr(&h200B), animatedFamily(), []), invalid))
+end sub
+
+function labelOfCode(text as string) as string
+    return StrI(asc(text), 16)
+end function
+
+' =====================================================================================================================
+' PoolEvaluatorGrownUpHoldTest.kt (10) and the policy cases of PoolEvaluatorTest.kt (13)
+' =====================================================================================================================
+
+' The rules of a library source (the library of the builders) with the exclusion JSON `exclusions` (an array text, or "") and the
+' ceiling `maxRating` (text, or invalid). A backtick stands for a double quote.
+function rulesOf(exclusions as string, maxRating as dynamic) as object
+    members = ""
+    if len(exclusions) > 0
+        members = members + "`exclusions`:" + exclusions + ","
+    end if
+    if type(maxRating) <> "Invalid"
+        members = members + "`maxRating`:`" + maxRating + "`,"
+    end if
+    text = "{`formatVersion`:1,`seed`:`0`,`sources`:[{`type`:`library`,`id`:`" + libId() + "`}]," + members + "`timing`:{`broadcastDay`:{`utcOffsetMinutes`:0}}}"
+    result = RulesReadText(jq(text))
+    if not RulesStrEq(result.kind, "ok")
+        check("the rules read", false)
+        return {}
+    end if
+    return result.rules
+end function
+
+function jq(text as string) as string
+    out = ""
+    for i = 1 to len(text)
+        c = mid(text, i, 1)
+        if c = "`"
+            out = out + Chr(34)
+        else
+            out = out + c
+        end if
+    end for
+    return out
+end function
+
+function libraryRules() as object
+    return rulesOf("", invalid)
+end function
+
+function fantasyExclusion() as string
+    return "[{`type`:`genre`,`name`:`fantasy`}]"
+end function
+
+function snapshotOf(items as object, allSeries as object) as object
+    return TestSnapshotOf(items, allSeries, [])
+end function
+
+' The pool of `rules` over `snapshot` under `policy`; the value of the result, or an empty one that fails the test.
+function evaluate(rules as object, snapshot as object, policy as string) as object
+    result = PoolEvaluateUnder(rules, snapshot, policy)
+    if not result.ok
+        check(m.name + ": the evaluation succeeds", false)
+        return { items: [], counts: { excluded: 0, heldOut: 0, madeForKidsOut: 0, filteredOut: 0, blockedByCeiling: 0, episodesWithUnknownSeries: 0 } }
+    end if
+    return result.value
+end function
+
+' The IDs of the pool's items as the numbers they were made from (the last two hex digits of the ID: every ID here is under 256).
+function numbersOf(pool as object) as object
+    out = []
+    for each entry in pool.items
+        out.push(Val(right(entry.id, 2), 16))
+    end for
+    return out
+end function
+
+sub eqNumbers(label as string, actual as object, expected as object)
+    ok = actual.count() = expected.count()
+    if ok
+        for i = 0 to expected.count() - 1
+            if actual[i] <> expected[i]
+                ok = false
+            end if
+        end for
+    end if
+    check(m.name + ": " + label, ok)
+end sub
+
+function kidsRules() as object
+    return rulesOf("", "PG")
+end function
+
+sub aGRatedAnimatedFamilyFilmIsDroppedFromGrownUpAndKeptByAKidPool()
+    snap = snapshotOf([rawFilm(1, "G", animatedFamily(), [])], [])
+    grownUp = evaluate(libraryRules(), snap, PoolPolicyGrownUp())
+    eqNumbers("the grown-up pool is empty", numbersOf(grownUp), [])
+    eqInt("made for kids out", grownUp.counts.madeForKidsOut, 1)
+    eqNumbers("the kid pool keeps it", numbersOf(evaluate(kidsRules(), snap, PoolPolicyKidsOnly())), [1])
+end sub
+
+sub anUnratedAnimatedFamilyFilmIsKeptByGrownUpAndHeldOutOfAKidPool()
+    for each rating in [invalid, "NR", "Not Rated"]
+        snap = snapshotOf([rawFilm(1, rating, animatedFamily(), [])], [])
+        grownUp = evaluate(libraryRules(), snap, PoolPolicyGrownUp())
+        eqNumbers("grown-up keeps rating " + labelOf(rating), numbersOf(grownUp), [1])
+        eqInt("nothing dropped, rating " + labelOf(rating), grownUp.counts.madeForKidsOut, 0)
+        kids = evaluate(kidsRules(), snap, PoolPolicyKidsOnly())
+        eqNumbers("kid pool holds out rating " + labelOf(rating), numbersOf(kids), [])
+    end for
+end sub
+
+sub aKidStudioFilmRatedTvPgIsKeptByGrownUp()
+    snap = snapshotOf([rawFilm(1, "TV-PG", [], ["Pixar"])], [])
+    pool = evaluate(libraryRules(), snap, PoolPolicyGrownUp())
+    eqNumbers("kept", numbersOf(pool), [1])
+    eqInt("nothing dropped", pool.counts.madeForKidsOut, 0)
+    eqInt("the kid pool is empty", evaluate(kidsRules(), snap, PoolPolicyKidsOnly()).items.count(), 0)
+end sub
+
+sub aKidStudioFilmRatedPgIsDroppedFromGrownUp()
+    snap = snapshotOf([rawFilm(1, "PG", [], ["Pixar"])], [])
+    pool = evaluate(libraryRules(), snap, PoolPolicyGrownUp())
+    eqNumbers("dropped", numbersOf(pool), [])
+    eqInt("made for kids out", pool.counts.madeForKidsOut, 1)
+end sub
+
+sub aKidStudioSeriesRatedTv14WithTv14EpisodesIsKeptByGrownUp()
+    snap = snapshotOf([rawEpisode(1, idOf(96), "TV-14", []), rawEpisode(2, idOf(96), "TV-14", [])], [rawSeries(idOf(96), "TV-14", [], ["Pixar"])])
+    pool = evaluate(libraryRules(), snap, PoolPolicyGrownUp())
+    eqNumbers("kept", numbersOf(pool), [1, 2])
+    eqInt("nothing dropped", pool.counts.madeForKidsOut, 0)
+end sub
+
+sub aKidsGenreFilmRatedAboveTheKidCeilingIsKeptByGrownUp()
+    snap = snapshotOf([rawFilm(1, "PG-13", ["Kids"], []), rawFilm(2, "R", [], ["Pixar"]), rawFilm(3, "PG", ["Kids"], [])], [])
+    pool = evaluate(libraryRules(), snap, PoolPolicyGrownUp())
+    eqNumbers("kept", numbersOf(pool), [1, 2])
+    eqInt("made for kids out", pool.counts.madeForKidsOut, 1)
+end sub
+
+sub grownUpKeepsALiveActionFamilyPgFilm()
+    snap = snapshotOf([rawFilm(1, "PG", ["Family", "Comedy"], []), rawFilm(2, "PG", ["Animation", "Family"], [])], [])
+    pool = evaluate(libraryRules(), snap, PoolPolicyGrownUp())
+    eqNumbers("kept", numbersOf(pool), [1, 2])
+    eqInt("nothing dropped", pool.counts.madeForKidsOut, 0)
+end sub
+
+sub anEpisodeWhoseSeriesIsMissingFromTheSnapshotIsKept()
+    snap = snapshotOf([rawEpisode(1, idOf(96), "TV-Y", [])], [])
+    pool = evaluate(libraryRules(), snap, PoolPolicyGrownUp())
+    eqNumbers("kept", numbersOf(pool), [1])
+    eqInt("nothing dropped", pool.counts.madeForKidsOut, 0)
+end sub
+
+sub madeForKidsOutCountsOnlyWhatIsDropped()
+    snap = snapshotOf([rawFilm(1, "TV-Y", [], []), rawFilm(2, invalid, ["Kids"], []), rawFilm(3, invalid, [], ["Pixar"]), rawFilm(4, "G", animatedFamily(), []), rawFilm(5, "R", [], [])], [])
+    pool = evaluate(libraryRules(), snap, PoolPolicyGrownUp())
+    eqInt("made for kids out", pool.counts.madeForKidsOut, 2)
+    eqInt("held out", pool.counts.heldOut, 0)
+    eqNumbers("kept", numbersOf(pool), [2, 3, 5])
+end sub
+
+sub dropsFromGrownUpIsMadeForKidsAndWithinTheWidestKidCeiling()
+    kept = filmWithId(1, "TV-PG", [], ["Pixar"])
+    dropped = filmWithId(2, "G", animatedFamily(), [])
+    isFalse("kept", GrownUpDropsFromGrownUp(m.hold, kept, invalid))
+    isTrue("dropped", GrownUpDropsFromGrownUp(m.hold, dropped, invalid))
+end sub
+
+' --- PoolEvaluatorTest.kt: the kid hold (spec 18) ---
+
+function heldSnapshot() as object
+    kidShow = idOf(64)
+    grownShow = idOf(65)
+    goneShow = idOf(66)
+    return snapshotOf([
+        rawFilm(1, "G", ["Kids"], []),
+        rawFilm(2, "PG", ["Fantasy"], []),
+        rawEpisode(3, kidShow, "TV-PG", []),
+        rawFilm(4, "Approved", ["Kids"], []),
+        rawEpisode(5, goneShow, "G", ["Drama"]),
+        rawEpisode(6, grownShow, "TV-Y", [])
+    ], [
+        rawSeries(kidShow, "TV-PG", ["Kids"], []),
+        rawSeries(grownShow, "TV-Y", ["Drama"], [])
+    ])
+end function
+
+sub anUnheldEvaluationIsTodaysPoolWithNothingHeldOut()
+    r = rulesOf("", "PG-13")
+    pool = evaluate(r, heldSnapshot(), PoolPolicyOpen())
+    eqInt("held out", pool.counts.heldOut, 0)
+    plain = PoolEvaluate(r, heldSnapshot())
+    isTrue("PoolEvaluate is the open policy", plain.ok)
+    eqNumbers("the same pool", numbersOf(plain.value), numbersOf(pool))
+    eqInt("the same blocked", plain.value.counts.blockedByCeiling, pool.counts.blockedByCeiling)
+end sub
+
+sub theLadderIsUnchangedWhenNotHeld()
+    pool = evaluate(rulesOf("", "PG-13"), heldSnapshot(), PoolPolicyOpen())
+    ' The TV-PG episode and the Approved movie are kept; only the unknown-series episode is blocked.
+    eqNumbers("kept", numbersOf(pool), [1, 2, 3, 4, 6])
+    eqInt("blocked by the ceiling", pool.counts.blockedByCeiling, 1)
+    eqInt("held out", pool.counts.heldOut, 0)
+end sub
+
+sub aHeldPgChannelKeepsOnlyKidsContentUnderTheKidTable()
+    pool = evaluate(rulesOf("", "PG"), heldSnapshot(), PoolPolicyKidsOnly())
+    ' The TV-Y episode counts as made for kids by its children's rating, whatever its series' genre.
+    eqNumbers("kept", numbersOf(pool), [1, 6])
+    ' The Fantasy movie and the episode of an unknown series (rated G, a Drama) are not made for kids.
+    eqInt("held out", pool.counts.heldOut, 2)
+    ' The TV-PG kids episode and the Approved kids movie are refused by the kid table.
+    eqInt("blocked by the ceiling", pool.counts.blockedByCeiling, 2)
+    eqInt("excluded", pool.counts.excluded, 0)
+end sub
+
+sub anEpisodeOfAMissingSeriesThatFailsTheGateIsHeldOutNotCountedUnknown()
+    snap = snapshotOf([rawEpisode(1, idOf(66), "G", [])], [])
+    pool = evaluate(rulesOf("", "PG"), snap, PoolPolicyKidsOnly())
+    eqNumbers("kept", numbersOf(pool), [])
+    eqInt("held out", pool.counts.heldOut, 1)
+    eqInt("unknown series", pool.counts.episodesWithUnknownSeries, 0)
+    eqInt("blocked by the ceiling", pool.counts.blockedByCeiling, 0)
+end sub
+
+sub anEpisodeOfAMissingSeriesThatPassesTheGateOnItsOwnNamesIsCountedUnknownAndBlocked()
+    snap = snapshotOf([rawEpisode(1, idOf(66), "G", ["Kids"])], [])
+    pool = evaluate(rulesOf("", "PG"), snap, PoolPolicyKidsOnly())
+    eqNumbers("kept", numbersOf(pool), [])
+    eqInt("held out", pool.counts.heldOut, 0)
+    eqInt("unknown series", pool.counts.episodesWithUnknownSeries, 1)
+    eqInt("blocked by the ceiling", pool.counts.blockedByCeiling, 1)
+end sub
+
+sub exclusionsComeBeforeTheHold()
+    pool = evaluate(rulesOf(fantasyExclusion(), "PG"), heldSnapshot(), PoolPolicyKidsOnly())
+    ' The Fantasy movie, and the episode whose series is missing (a genre exclusion fails closed on it).
+    eqInt("excluded", pool.counts.excluded, 2)
+    ' Nothing else is held out: the TV-Y episode is made for kids by its rating.
+    eqInt("held out", pool.counts.heldOut, 0)
+end sub
+
+sub aHeldPoolsCountsAddUpToWhatMatched()
+    snap = heldSnapshot()
+    for each exclusions in ["", fantasyExclusion()]
+        pool = evaluate(rulesOf(exclusions, "PG"), snap, PoolPolicyKidsOnly())
+        c = pool.counts
+        check(m.name + ": " + exclusions, snap.items.count() = pool.items.count() + c.excluded + c.heldOut + c.blockedByCeiling)
+    end for
+end sub
+
+' --- PoolEvaluatorTest.kt: the grown-up policy (ADR-0020) ---
+
+function grownUpSnapshot() as object
+    kidsSeries = idOf(80)
+    pgSeries = idOf(81)
+    return snapshotOf([
+        rawFilm(1, "TV-Y", [], []),
+        rawFilm(2, "PG", [], []),
+        rawFilm(3, "TV-PG", [], []),
+        rawFilm(4, invalid, [], []),
+        rawEpisode(5, kidsSeries, "TV-PG", []),
+        rawEpisode(6, pgSeries, "TV-PG", []),
+        rawFilm(7, "TV-Y7-FV", [], [])
+    ], [
+        rawSeries(kidsSeries, "TV-Y7", [], []),
+        rawSeries(pgSeries, "TV-PG", [], [])
+    ])
+end function
+
+sub aGrownUpPoolDropsAnItemRatedTvYAndCountsItApart()
+    pool = evaluate(libraryRules(), grownUpSnapshot(), PoolPolicyGrownUp())
+    eqNumbers("kept", numbersOf(pool), [2, 3, 4, 5, 6])
+    ' The TV-Y movie and the TV-Y7-FV movie. The TV-PG episode of a TV-Y7 series is made for kids but over every kid ceiling, so it stays.
+    eqInt("made for kids out", pool.counts.madeForKidsOut, 2)
+    eqInt("held out", pool.counts.heldOut, 0)
+    eqInt("blocked by the ceiling", pool.counts.blockedByCeiling, 0)
+end sub
+
+sub aGrownUpPoolKeepsAnEpisodeWhoseSeriesIsChildrensWhenTheEpisodeIsOverTheKidCeiling()
+    kidsSeries = idOf(80)
+    ep = rawEpisode(1, kidsSeries, "TV-PG", [])
+    allSeries = [rawSeries(kidsSeries, "TV-Y7", [], [])]
+    pool = evaluate(libraryRules(), snapshotOf([ep], allSeries), PoolPolicyGrownUp())
+    eqNumbers("kept", numbersOf(pool), [1])
+    eqInt("nothing dropped", pool.counts.madeForKidsOut, 0)
+    kidEpisode = rawEpisode(2, kidsSeries, "TV-Y7", [])
+    dropped = evaluate(libraryRules(), snapshotOf([kidEpisode], allSeries), PoolPolicyGrownUp())
+    eqNumbers("the kid episode is dropped", numbersOf(dropped), [])
+    eqInt("made for kids out", dropped.counts.madeForKidsOut, 1)
+end sub
+
+sub aGrownUpPoolKeepsPgTvPgAndUnratedItems()
+    snap = snapshotOf([rawFilm(1, "PG", [], []), rawFilm(2, "TV-PG", [], []), rawFilm(3, invalid, [], [])], [])
+    pool = evaluate(libraryRules(), snap, PoolPolicyGrownUp())
+    eqInt("kept", pool.items.count(), 3)
+    eqInt("made for kids out", pool.counts.madeForKidsOut, 0)
+end sub
+
+sub aGrownUpPoolStillAppliesTheLadderCeilingToWhatItKeeps()
+    pool = evaluate(rulesOf("", "PG"), grownUpSnapshot(), PoolPolicyGrownUp())
+    ' TV-PG is on the PG step of the ladder; the unrated movie is blocked by the ceiling.
+    eqInt("made for kids out", pool.counts.madeForKidsOut, 2)
+    eqNumbers("kept", numbersOf(pool), [2, 3, 5, 6])
+    eqInt("blocked by the ceiling", pool.counts.blockedByCeiling, 1)
+end sub
+
+sub openAndKidsOnlyAreUnchangedByTheGrownUpPolicy()
+    snap = grownUpSnapshot()
+    open = evaluate(libraryRules(), snap, PoolPolicyOpen())
+    eqInt("open keeps all", open.items.count(), 7)
+    eqInt("open drops none", open.counts.madeForKidsOut, 0)
+    plain = PoolEvaluate(libraryRules(), snap)
+    eqNumbers("PoolEvaluate is open", numbersOf(plain.value), numbersOf(open))
+    kids = evaluate(rulesOf("", "PG"), snap, PoolPolicyKidsOnly())
+    eqInt("kids drops none to the grown-up count", kids.counts.madeForKidsOut, 0)
+end sub
+
+sub aGrownUpPoolsCountsAddUpToWhatMatched()
+    snap = grownUpSnapshot()
+    for each exclusions in ["", fantasyExclusion()]
+        for each ceiling in [invalid, "PG"]
+            pool = evaluate(rulesOf(exclusions, ceiling), snap, PoolPolicyGrownUp())
+            c = pool.counts
+            total = pool.items.count() + c.excluded + c.heldOut + c.madeForKidsOut + c.blockedByCeiling
+            check(m.name + ": " + exclusions + " " + labelOf(ceiling), snap.items.count() = total)
+        end for
+    end for
+end sub
+
+' =====================================================================================================================
+' This port's own cases: fail closed where the reference's types leave no room, and the code-point whitespace.
+' =====================================================================================================================
+
+sub portKotlinWhitespaceIsExactlyKotlins()
+    yes = [9, 10, 11, 12, 13, 28, 29, 30, 31, 32, 160, 5760, 8192, 8193, 8194, 8195, 8196, 8197, 8198, 8199, 8200, 8201, 8202, 8232, 8233, 8239, 8287, 12288]
+    for each code in yes
+        isTrue("U+" + StrI(code, 16), KotlinIsWhitespace(code))
+    end for
+    ' 0x85, 0x180E, 0x200B to 0x200D, 0x2060, 0xFEFF and the neighbours of each range are not.
+    for each code in [0, 8, 14, 27, 33, 133, 159, 161, 5759, 5761, 6158, 8191, 8203, 8204, 8205, 8231, 8234, 8238, 8240, 8286, 8288, 8288, 12287, 12289, 65279]
+        isFalse("U+" + StrI(code, 16), KotlinIsWhitespace(code))
+    end for
+    eqInt("the number of whitespace code points", yes.count(), 28)
+    ' KotlinSpaced replaces exactly the whitespace code points, one for one.
+    for each code in yes
+        eqStr("spaced U+" + StrI(code, 16), KotlinSpaced("a" + chr(code) + "b"), "a b")
+    end for
+    for each code in [133, 6158, 8203, 8204, 8205, 8288, 65279]
+        text = "a" + chr(code) + "b"
+        eqStr("not spaced U+" + StrI(code, 16), KotlinSpaced(text), text)
+    end for
+end sub
+
+sub portKotlinBlankAndTrimMatchKotlin()
+    isTrue("empty is blank", KotlinIsBlank(""))
+    isTrue("spaces are blank", KotlinIsBlank("   "))
+    isTrue("mixed whitespace is blank", KotlinIsBlank(chars([9, 10, 160, &h2007, &h202F, &h3000, 32])))
+    isFalse("a letter is not blank", KotlinIsBlank(" a "))
+    isFalse("a zero width space is not blank", KotlinIsBlank(chars([&h200B])))
+    isFalse("a byte order mark is not blank", KotlinIsBlank(chars([&hFEFF])))
+    isFalse("U+0085 is not blank", KotlinIsBlank(chars([&h85])))
+    eqStr("trim both ends", KotlinTrim(chars([160, 32]) + "ab" + chars([&h2007, 9])), "ab")
+    eqStr("trim keeps the inside", KotlinTrim(chars([160]) + "a" + chars([&h202F]) + "b" + chars([160])), "a" + chars([&h202F]) + "b")
+    eqStr("trim of whitespace only", KotlinTrim(chars([160, &h2007])), "")
+    eqStr("trim of nothing", KotlinTrim(""), "")
+    eqStr("trim leaves U+200B", KotlinTrim(chars([&h200B]) + "a"), chars([&h200B]) + "a")
+    eqStr("trim of an untrimmed text", KotlinTrim("abc"), "abc")
+    ' A long text is trimmed without reading it a character at a time.
+    padded = string(5000, chr(160)) + "x" + string(5000, chr(&h2007))
+    eqStr("a long padded text", KotlinTrim(padded), "x")
+    isTrue("a long blank text", KotlinIsBlank(string(5000, chr(&h202F))))
+end sub
+
+sub portTheSnapshotsRatingIsTextOrNothingAndAnythingElseFailsClosed()
+    ' The snapshot never builds these; a hand-made item that carries one must not be admitted.
+    bad = film(invalid, animatedFamily(), [])
+    bad.officialRating = 7
+    isFalse("a number as a rating is not an animated family rating", AnimatedFamilyRatingPasses(7))
+    isFalse("a number as the item's rating does not make an animated family title", signalOf(bad, invalid))
+    isFalse("a number is not made for kids by its rating", KidHoldIsChildrensRating(7))
+    isNone("a number has no kid tier", KidHoldRank(7))
+    isFalse("a number passes no ceiling", passesCeiling(bad, invalid, "PG"))
+    flagged = film(invalid, [], [])
+    flagged.officialRating = true
+    isFalse("a boolean passes no ceiling", passesCeiling(flagged, invalid, "PG"))
+    isTrue("the same item with no rating is an animated family title", signalOf(film(invalid, animatedFamily(), []), invalid))
+    eqStr("a number as a stored ceiling is the lowest choice", KidHoldKidsChoiceFor(7), "G")
+    ' A ceiling that is not text reads as no tier, the lowest; only a G or TV-Y film passes it.
+    isFalse("a number as the ceiling lets a TV-Y7 film through", passesCeiling(film("TV-Y7", [], []), invalid, 7))
+    isTrue("a number as the ceiling lets a G film through", passesCeiling(film("G", [], []), invalid, 7))
+    ' A series that is not an object contributes nothing.
+    isFalse("a series that is a string is no series", madeForKids(episodeOf("TV-PG", showId(), [], []), "TV-Y"))
+    isFalse("a series that is a string passes nothing", passesCeiling(episodeOf("TV-Y", showId(), [], []), "TV-Y", "PG"))
+end sub
+
+sub portAnUnknownPolicyFailsTheEvaluationInsteadOfFallingThroughToALooserOne()
+    snap = heldSnapshot()
+    for each policy in ["", "Open", "kids", "kidsonly", "KidsOnly", "grownup", "GrownUp", "kidsOnly "]
+        result = PoolEvaluateUnder(rulesOf("", "PG"), snap, policy)
+        isFalse("policy " + labelOf(policy), result.ok)
+    end for
+    isFalse("a policy that is not text", PoolEvaluateUnder(rulesOf("", "PG"), snap, 1).ok)
+    isFalse("no policy", PoolEvaluateUnder(rulesOf("", "PG"), snap, invalid).ok)
+    isFalse("an unknown policy fails even with no items", PoolEvaluateUnder(rulesOf("", "PG"), snapshotOf([], []), "nonsense").ok)
+    eqStr("the reason", PoolEvaluateUnder(rulesOf("", "PG"), snap, "nonsense").reason, "The pool policy is not one of open, kidsOnly and grownUp")
+    isTrue("the three policies are known", PoolPolicyKnown(PoolPolicyOpen()) and PoolPolicyKnown(PoolPolicyKidsOnly()) and PoolPolicyKnown(PoolPolicyGrownUp()))
+    eqStr("open", PoolPolicyOpen(), "open")
+    eqStr("kidsOnly", PoolPolicyKidsOnly(), "kidsOnly")
+    eqStr("grownUp", PoolPolicyGrownUp(), "grownUp")
+end sub
+
+sub portTheCeilingIsCheckedBeforeThePolicy()
+    r = rulesOf("", "PG")
+    r.maxRating = "PG-17"
+    result = PoolEvaluateUnder(r, heldSnapshot(), "nonsense")
+    eqStr("the ceiling's reason comes first", result.reason, "The rating ceiling is not on the ladder")
+    result = PoolEvaluateUnder(r, heldSnapshot(), PoolPolicyKidsOnly())
+    isFalse("a ceiling off the ladder fails under the kid hold too", result.ok)
+end sub
+
+sub portTheFiltersApplyAfterTheHoldAndBeforeTheCeiling()
+    ' The reference's order: exclusions, the hold, the filters, then the ceiling. A genre filter that drops a held-in item is
+    ' counted filteredOut, and an item the hold removes never reaches the filter.
+    r = rulesOf("", "PG")
+    r.filters = { genres: ["kids"] }
+    snap = snapshotOf([rawFilm(1, "G", ["Kids"], []), rawFilm(2, "G", ["Adventure"], ["Pixar"]), rawFilm(3, "R", ["Kids", "Drama"], []), rawFilm(4, "G", ["Drama"], [])], [])
+    result = PoolEvaluateUnder(r, snap, PoolPolicyKidsOnly())
+    isTrue("the evaluation succeeds", result.ok)
+    if result.ok
+        pool = result.value
+        eqNumbers("kept", numbersOf(pool), [1])
+        eqInt("held out", pool.counts.heldOut, 1)
+        eqInt("filtered out", pool.counts.filteredOut, 1)
+        eqInt("blocked by the ceiling", pool.counts.blockedByCeiling, 1)
+    end if
+end sub
+
+sub portDuplicateIdsStillFailUnderEveryPolicy()
+    snap = snapshotOf([rawFilm(1, "G", ["Kids"], []), rawFilm(1, "G", ["Kids"], [])], [])
+    for each policy in [PoolPolicyOpen(), PoolPolicyKidsOnly(), PoolPolicyGrownUp()]
+        result = PoolEvaluateUnder(rulesOf("", invalid), snap, policy)
+        isFalse("policy " + policy, result.ok)
+    end for
+end sub
+
+sub portAHoldedItemReadsTheSnapshotsFoldedNamesNotTheRawOnes()
+    ' The snapshot folds names once (ASCII only): the Kelvin sign is not a K, so "KIDS" spelled with it is not a kids genre.
+    isFalse("a Kelvin sign is not K", madeForKids(film(invalid, [chr(&h212A) + "ids"], []), invalid))
+    isTrue("capitals fold", madeForKids(film(invalid, ["KIDS"], []), invalid))
+    isFalse("a genre with a trailing space is not Kids", madeForKids(film(invalid, ["Kids "], []), invalid))
+    isTrue("a studio with a trailing no-break space is cleaned, then matches", madeForKids(film(invalid, [], ["Pixar" + chr(160)]), invalid))
+end sub
+
+' =====================================================================================================================
+
+sub runGroup(group as string)
+    m.tests[group] = 0
+end sub
+
+sub main()
+    m.total = 0
+    m.failed = 0
+    m.name = ""
+    m.tests = {}
+    m.hold = KidHoldNew()
+
+    kid = "KidHoldTest"
+    grown = "PoolEvaluatorGrownUpHoldTest"
+    policy = "PoolEvaluatorTest"
+    animated = "AnimatedFamilySignalTest"
+    own = "Port"
+    for each group in [kid, grown, policy, animated, own]
+        m.tests[group] = 0
+    end for
+
+    begin(kid, "kidRankPutsEachServerSpellingOnItsKidTier") : kidRankPutsEachServerSpellingOnItsKidTier()
+    begin(kid, "kidRankReadsAnythingElseAsUnrated") : kidRankReadsAnythingElseAsUnrated()
+    begin(kid, "aMovieMustHaveAKidTierAtOrBelowTheCeiling") : aMovieMustHaveAKidTierAtOrBelowTheCeiling()
+    begin(kid, "anEpisodeWithNoOwnRatingTakesItsKnownSeries") : anEpisodeWithNoOwnRatingTakesItsKnownSeries()
+    begin(kid, "aKnownSeriesWithARatingMustPassWhateverTheEpisodeSays") : aKnownSeriesWithARatingMustPassWhateverTheEpisodeSays()
+    begin(kid, "anEpisodeWhoseSeriesIsMissingFromTheSnapshotIsHeldOut") : anEpisodeWhoseSeriesIsMissingFromTheSnapshotIsHeldOut()
+    begin(kid, "anEpisodeWithNoSeriesIdIsCheckedOnItsOwnRating") : anEpisodeWithNoSeriesIdIsCheckedOnItsOwnRating()
+    begin(kid, "theCeilingIsCappedAtPgAndReadOnTheKidTable") : theCeilingIsCappedAtPgAndReadOnTheKidTable()
+    begin(kid, "aKidsGenreOnTheItemMakesItMadeForKids") : aKidsGenreOnTheItemMakesItMadeForKids()
+    begin(kid, "familyIsNotAKidsGenreAndTagsNeverCount") : familyIsNotAKidsGenreAndTagsNeverCount()
+    begin(kid, "aKidStudioInAnySpellingCaseMakesItMadeForKids") : aKidStudioInAnySpellingCaseMakesItMadeForKids()
+    begin(kid, "anEpisodeTakesAKnownSeriesGenreOrStudio") : anEpisodeTakesAKnownSeriesGenreOrStudio()
+    begin(kid, "anEpisodeWhoseSeriesIsMissingMatchesOnItsOwnNamesOnly") : anEpisodeWhoseSeriesIsMissingMatchesOnItsOwnNamesOnly()
+    begin(kid, "aChildrensRatingMakesItMadeForKidsWithOnlyAThemeGenre") : aChildrensRatingMakesItMadeForKidsWithOnlyAThemeGenre()
+    begin(kid, "aGeneralAudienceRatingAloneIsNotMadeForKids") : aGeneralAudienceRatingAloneIsNotMadeForKids()
+    begin(kid, "anEpisodeTakesAChildrensRatingFromItsKnownSeries") : anEpisodeTakesAChildrensRatingFromItsKnownSeries()
+    begin(kid, "aMissingSeriesContributesNoRating") : aMissingSeriesContributesNoRating()
+    begin(kid, "anAnimationStudioMakesItMadeForKidsExceptTheOneLeftOff") : anAnimationStudioMakesItMadeForKidsExceptTheOneLeftOff()
+    begin(kid, "aStudioWithEmbeddedControlOrFormatCharactersStillMatchesItsListedStudio") : aStudioWithEmbeddedControlOrFormatCharactersStillMatchesItsListedStudio()
+    begin(kid, "aTabBetweenWordsIsASpaceNotAFusion") : aTabBetweenWordsIsASpaceNotAFusion()
+    begin(kid, "aStudioNameOfOnlyFormatCharactersMatchesNothing") : aStudioNameOfOnlyFormatCharactersMatchesNothing()
+    begin(kid, "anAnimatedFamilyGFilmIsMadeForKids") : anAnimatedFamilyGFilmIsMadeForKids()
+    begin(kid, "anAnimatedFamilyTvGEpisodeTakesItsSeriesGenres") : anAnimatedFamilyTvGEpisodeTakesItsSeriesGenres()
+    begin(kid, "anAnimatedFamilyEpisodeInAGrownUpRatedSeriesIsNot") : anAnimatedFamilyEpisodeInAGrownUpRatedSeriesIsNot()
+    begin(kid, "anUnratedAnimatedFamilyFilmIsMadeForKidsButFailsEveryCeiling") : anUnratedAnimatedFamilyFilmIsMadeForKidsButFailsEveryCeiling()
+    begin(kid, "anAnimatedFamilyPg13FilmIsNot") : anAnimatedFamilyPg13FilmIsNot()
+    begin(kid, "aLiveActionFamilyGFilmIsNot") : aLiveActionFamilyGFilmIsNot()
+    begin(kid, "animatedWithoutFamilyIsNot") : animatedWithoutFamilyIsNot()
+    begin(kid, "seriesLevelMatchesTheSameLists") : seriesLevelMatchesTheSameLists()
+    begin(kid, "theVersionIsKidHoldThree") : theVersionIsKidHoldThree()
+    begin(kid, "theManifestIsFrozenUnderItsVersionName") : theManifestIsFrozenUnderItsVersionName()
+    begin(kid, "theStudioListIsFrozenUnderItsVersionName") : theStudioListIsFrozenUnderItsVersionName()
+    begin(kid, "theAnimationStudiosFollowTheChannelAndLabelStudios") : theAnimationStudiosFollowTheChannelAndLabelStudios()
+    begin(kid, "theChildrensRatingsAreFrozenUnderBothHoldVersions") : theChildrensRatingsAreFrozenUnderBothHoldVersions()
+    begin(kid, "theChildrensRatingRuleReadsTheItemAndItsKnownSeries") : theChildrensRatingRuleReadsTheItemAndItsKnownSeries()
+    begin(kid, "theAnimatedFamilyListsAreFrozenUnderBothHoldVersions") : theAnimatedFamilyListsAreFrozenUnderBothHoldVersions()
+    begin(kid, "theHoldVersionNamesMoveTogether") : theHoldVersionNamesMoveTogether()
+    begin(kid, "theGrownUpGateIsPinnedUnderBothHoldVersions") : theGrownUpGateIsPinnedUnderBothHoldVersions()
+    begin(kid, "theUnratedSpellingsTrimAllWhitespace") : theUnratedSpellingsTrimAllWhitespace()
+    begin(kid, "aKidsChoiceNeverLetsThroughWhatTheStoredCeilingHeldBack") : aKidsChoiceNeverLetsThroughWhatTheStoredCeilingHeldBack()
+    begin(kid, "everyCeilingChoiceLetsThroughExactlyTheRatingsUpToIt") : everyCeilingChoiceLetsThroughExactlyTheRatingsUpToIt()
+
+    begin(animated, "aRatingOfOnlyANoBreakSpaceIsBlankSoTheEpisodeFallsBackToItsSeriesRating") : aRatingOfOnlyANoBreakSpaceIsBlankSoTheEpisodeFallsBackToItsSeriesRating()
+    begin(animated, "aRatingOfOnlyANoBreakSpacePassesAsNoRating") : aRatingOfOnlyANoBreakSpacePassesAsNoRating()
+    begin(animated, "anUnratedSpellingPaddedWithANoBreakSpaceTrimsToUnrated") : anUnratedSpellingPaddedWithANoBreakSpaceTrimsToUnrated()
+    begin(animated, "U+200B is not whitespace: a rating of it is neither blank nor unrated") : uTwoHundredBIsNotWhitespaceARatingOfItIsNeitherBlankNorUnrated()
+
+    begin(grown, "aGRatedAnimatedFamilyFilmIsDroppedFromGrownUpAndKeptByAKidPool") : aGRatedAnimatedFamilyFilmIsDroppedFromGrownUpAndKeptByAKidPool()
+    begin(grown, "anUnratedAnimatedFamilyFilmIsKeptByGrownUpAndHeldOutOfAKidPool") : anUnratedAnimatedFamilyFilmIsKeptByGrownUpAndHeldOutOfAKidPool()
+    begin(grown, "aKidStudioFilmRatedTvPgIsKeptByGrownUp") : aKidStudioFilmRatedTvPgIsKeptByGrownUp()
+    begin(grown, "aKidStudioFilmRatedPgIsDroppedFromGrownUp") : aKidStudioFilmRatedPgIsDroppedFromGrownUp()
+    begin(grown, "aKidStudioSeriesRatedTv14WithTv14EpisodesIsKeptByGrownUp") : aKidStudioSeriesRatedTv14WithTv14EpisodesIsKeptByGrownUp()
+    begin(grown, "aKidsGenreFilmRatedAboveTheKidCeilingIsKeptByGrownUp") : aKidsGenreFilmRatedAboveTheKidCeilingIsKeptByGrownUp()
+    begin(grown, "grownUpKeepsALiveActionFamilyPgFilm") : grownUpKeepsALiveActionFamilyPgFilm()
+    begin(grown, "anEpisodeWhoseSeriesIsMissingFromTheSnapshotIsKept") : anEpisodeWhoseSeriesIsMissingFromTheSnapshotIsKept()
+    begin(grown, "madeForKidsOutCountsOnlyWhatIsDropped") : madeForKidsOutCountsOnlyWhatIsDropped()
+    begin(grown, "dropsFromGrownUpIsMadeForKidsAndWithinTheWidestKidCeiling") : dropsFromGrownUpIsMadeForKidsAndWithinTheWidestKidCeiling()
+
+    begin(policy, "anUnheldEvaluationIsTodaysPoolWithNothingHeldOut") : anUnheldEvaluationIsTodaysPoolWithNothingHeldOut()
+    begin(policy, "theLadderIsUnchangedWhenNotHeld") : theLadderIsUnchangedWhenNotHeld()
+    begin(policy, "aHeldPgChannelKeepsOnlyKidsContentUnderTheKidTable") : aHeldPgChannelKeepsOnlyKidsContentUnderTheKidTable()
+    begin(policy, "anEpisodeOfAMissingSeriesThatFailsTheGateIsHeldOutNotCountedUnknown") : anEpisodeOfAMissingSeriesThatFailsTheGateIsHeldOutNotCountedUnknown()
+    begin(policy, "anEpisodeOfAMissingSeriesThatPassesTheGateOnItsOwnNamesIsCountedUnknownAndBlocked") : anEpisodeOfAMissingSeriesThatPassesTheGateOnItsOwnNamesIsCountedUnknownAndBlocked()
+    begin(policy, "exclusionsComeBeforeTheHold") : exclusionsComeBeforeTheHold()
+    begin(policy, "aHeldPoolsCountsAddUpToWhatMatched") : aHeldPoolsCountsAddUpToWhatMatched()
+    begin(policy, "aGrownUpPoolDropsAnItemRatedTvYAndCountsItApart") : aGrownUpPoolDropsAnItemRatedTvYAndCountsItApart()
+    begin(policy, "aGrownUpPoolKeepsAnEpisodeWhoseSeriesIsChildrensWhenTheEpisodeIsOverTheKidCeiling") : aGrownUpPoolKeepsAnEpisodeWhoseSeriesIsChildrensWhenTheEpisodeIsOverTheKidCeiling()
+    begin(policy, "aGrownUpPoolKeepsPgTvPgAndUnratedItems") : aGrownUpPoolKeepsPgTvPgAndUnratedItems()
+    begin(policy, "aGrownUpPoolStillAppliesTheLadderCeilingToWhatItKeeps") : aGrownUpPoolStillAppliesTheLadderCeilingToWhatItKeeps()
+    begin(policy, "openAndKidsOnlyAreUnchangedByTheGrownUpPolicy") : openAndKidsOnlyAreUnchangedByTheGrownUpPolicy()
+    begin(policy, "aGrownUpPoolsCountsAddUpToWhatMatched") : aGrownUpPoolsCountsAddUpToWhatMatched()
+
+    begin(own, "port: Kotlin whitespace is exactly Kotlin's") : portKotlinWhitespaceIsExactlyKotlins()
+    begin(own, "port: blank and trim match Kotlin") : portKotlinBlankAndTrimMatchKotlin()
+    begin(own, "port: a rating that is not text fails closed") : portTheSnapshotsRatingIsTextOrNothingAndAnythingElseFailsClosed()
+    begin(own, "port: an unknown policy fails the evaluation") : portAnUnknownPolicyFailsTheEvaluationInsteadOfFallingThroughToALooserOne()
+    begin(own, "port: the ceiling is checked before the policy") : portTheCeilingIsCheckedBeforeThePolicy()
+    begin(own, "port: the filters apply after the hold and before the ceiling") : portTheFiltersApplyAfterTheHoldAndBeforeTheCeiling()
+    begin(own, "port: duplicate IDs fail under every policy") : portDuplicateIdsStillFailUnderEveryPolicy()
+    begin(own, "port: names are folded by ASCII only") : portAHoldedItemReadsTheSnapshotsFoldedNamesNotTheRawOnes()
+
+    eqInt("the reference's lists were read: genres", RefKidGenres().count(), 8)
+    eqInt("the reference's lists were read: studios", RefKidStudios().count(), 59)
+    eqStr("the reference's kid hold version", RefKidVersion(), KidHoldVersionName())
+    eqStr("the reference's grown-up hold version", RefGrownUpVersion(), GrownUpHoldVersionName())
+    eqList("the reference's genres are the port's", KidHoldGenres(), RefKidGenres())
+    eqList("the reference's studios are the port's", KidHoldStudios(), RefKidStudios())
+    eqList("the reference's children's ratings are the port's", KidHoldChildrensRatings(), RefChildrensRatings())
+    eqList("the reference's ceiling choices are the port's", KidHoldCeilingChoices(), RefCeilingChoices())
+    eqList("the reference's animated-family ratings are the port's", AnimatedFamilyRatings(), RefAnimatedFamilyRatings())
+    eqList("the reference's unrated spellings are the port's", AnimatedFamilyUnratedSpellings(), RefAnimatedFamilyUnrated())
+    eqStr("the reference's animation genre", AnimatedFamilyGenreAnimation(), RefAnimatedFamilyAnimation())
+    eqStr("the reference's family genre", AnimatedFamilyGenreFamily(), RefAnimatedFamilyFamily())
+
+    for each group in [kid, grown, policy, animated, own]
+        print "TESTS " + group + " " + m.tests[group].toStr()
+    end for
+    print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
+end sub
