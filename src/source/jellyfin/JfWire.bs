@@ -491,8 +491,10 @@ end function
 ' user. A refusal of the request itself (some servers answer 401 or 403 with Quick Connect off) is QuickConnectDisabled.
 function JfParseQuickConnectInitiate(response as dynamic) as object
     if type(response) = "roAssociativeArray"
-        if response.status = 401 or response.status = 403
-            return JfFail("QuickConnectDisabled")
+        if JfIsWhole(response.status)
+            if response.status = 401 or response.status = 403
+                return JfFail("QuickConnectDisabled")
+            end if
         end if
     end if
     body = JfBodyOf(response, false, JfMaxBodyBytes())
@@ -568,8 +570,10 @@ end function
 ' `found` = its version; a server whose startup wizard has not finished is ServerNotSetUp.
 function JfParsePublicInfo(response as dynamic) as object
     if type(response) = "roAssociativeArray"
-        if response.status = 404
-            return JfBadAnswer()
+        if JfIsWhole(response.status)
+            if response.status = 404
+                return JfBadAnswer()
+            end if
         end if
     end if
     body = JfBodyOf(response, false, JfProbeMaxBodyBytes())

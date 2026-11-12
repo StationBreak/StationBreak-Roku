@@ -19,7 +19,7 @@ sub execute()
 end sub
 
 function runCall(request as dynamic, session as dynamic, kind as string, args as dynamic) as object
-    planned = JfPlanRequest(request, session, JfTransportProfile())
+    planned = JfPrepareCall(request, session, JfTransportProfileFor(CreateObject("roAppInfo").isDev()))
     if not planned.ok
         return planned
     end if
@@ -27,6 +27,11 @@ function runCall(request as dynamic, session as dynamic, kind as string, args as
     sent = transfer(plan)
     if not sent.ok
         return sent
+    end if
+    ' roUrlTransfer exposes no final URL that is known of, so none is passed (JfCheckFinalUrl: an open device measurement).
+    where = JfCheckFinalUrl(plan.address, invalid)
+    if not where.ok
+        return where
     end if
     response = JfAnswerOf(sent.code, sent.body, sent.contentLength, plan.maxBodyBytes)
     return JfParseAnswer(kind, response, args)

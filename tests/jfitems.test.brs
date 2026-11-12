@@ -288,5 +288,24 @@ sub main()
     check("an embedded text subtitle has no separate URL", type(JfSubtitleUrl(address, LIB(), s.id, st[5]).value) = "Invalid")
     check("a burned-in picture subtitle has no separate URL", type(JfSubtitleUrl(address, LIB(), s.id, st[3]).value) = "Invalid")
 
+    ' ---- Bounds on genres, tags and rating (security review) ----
+    manyNames = []
+    for i = 1 to 70
+        manyNames.push("`g" + stri(i).trim() + "`")
+    end for
+    gp = JfParseItemsPage(page("{`Id`:`" + LIB() + "`,`Genres`:[" + manyNames.join(",") + "],`Tags`:[" + manyNames.join(",") + "]}", "1", "0"), LIB(), 0, 200)
+    check("at most 64 genres and tags are kept, the first ones", gp.ok and gp.value.items[0].genres.count() = 64 and gp.value.items[0].tags.count() = 64 and JfSame(gp.value.items[0].genres[0], "g1") and JfSame(gp.value.items[0].genres[63], "g64"))
+    gp = JfParseItemsPage(page("{`Id`:`" + LIB() + "`,`Genres`:[`" + String(257, "s") + "`,`" + String(256, "t") + "`,`ok`],`Tags`:[`" + String(257, "s") + "`]}", "1", "0"), LIB(), 0, 200)
+    check("a genre over 256 characters is dropped, one of 256 is kept", gp.ok and gp.value.items[0].genres.count() = 2 and gp.value.items[0].tags.count() = 0)
+    gs = JfParseSeriesPage(page("{`Id`:`" + LIB() + "`,`Genres`:[" + manyNames.join(",") + "],`Tags`:[`" + String(257, "s") + "`,`k`]}", "1", "0"), 0, 200)
+    check("a series is bounded the same way", gs.ok and gs.value.series[0].genres.count() = 64 and gs.value.series[0].tags.count() = 1)
+    check("a rating of 64 characters is kept", JfParseItemsPage(page("{`Id`:`" + LIB() + "`,`OfficialRating`:`" + String(64, "r") + "`}", "1", "0"), LIB(), 0, 200).ok)
+    fails("a rating over 64 characters fails the page", JfParseItemsPage(page("{`Id`:`" + LIB() + "`,`OfficialRating`:`" + String(65, "r") + "`}", "1", "0"), LIB(), 0, 200), "NotJellyfin")
+    fails("a series rating over 64 characters fails the page", JfParseSeriesPage(page("{`Id`:`" + LIB() + "`,`OfficialRating`:`" + String(65, "r") + "`}", "1", "0"), 0, 200), "NotJellyfin")
+
+    ' ---- A status that is not a number fails closed (security review) ----
+    fails("a series answer with a text status", JfParseSeries({ status: "404", headers: {}, body: "{}" }, LIB()), "Unknown")
+    fails("a series answer with no status", JfParseSeries({ headers: {}, body: "{}" }, LIB()), "Unknown")
+
     print "DONE " + stri(m.total) + " checks, " + stri(m.failed) + " failed"
 end sub

@@ -175,5 +175,9 @@ sub main()
     check("a value is not a name", JfSame(JfStripApiKey("https://a.example/x?b=api_key"), "https://a.example/x?b=api_key"))
     check("text that is not a URL is returned as it is", type(JfStripApiKey(5)) = "Integer")
 
+    check("a URL over the limit is refused, not scanned", type(JfStripApiKey("https://a.example/x?" + String(JfMaxUrlChars(), "a") + "=1")) = "Invalid")
+    check("a URL at the limit is still read", JfStripApiKey("https://a.example/x?api_key=1" + String(JfMaxUrlChars() - 30, "z")) <> invalid)
+    check("a percent sign that is not an escape does not stop the scan", JfSame(JfStripApiKey("https://a.example/x?a=%zz&api_key=S"), "https://a.example/x?a=%zz"))
+
     print "DONE " + stri(m.total) + " checks, " + stri(m.failed) + " failed"
 end sub

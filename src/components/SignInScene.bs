@@ -56,6 +56,8 @@ sub signOut()
     m.top.session = {}
     m.top.signedIn = false
     if type(session) = "roAssociativeArray"
+        ' It came from the store, which keeps only a session that was bound at sign-in (JfSessionFromAuth).
+        session.bound = true
         revoked = JfReqLogout()
         if revoked.ok
             m.logoutTask = startTask(revoked.value, "logout", {}, session)
@@ -83,7 +85,7 @@ function startTask(request as object, parser as string, args as object, session 
 end function
 
 function plainSession(token as dynamic) as object
-    return { address: m.address, acknowledgement: m.acknowledgement, token: token, deviceId: m.deviceId, identity: appIdentity() }
+    return { address: m.address, acknowledgement: m.acknowledgement, bound: false, token: token, deviceId: m.deviceId, identity: appIdentity() }
 end function
 
 sub onTaskResult(event as object)

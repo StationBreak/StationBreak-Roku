@@ -69,8 +69,10 @@ end function
 ' that is already gone). A token-bearing call: a 401 is SessionExpired.
 function JfNoContent(response as dynamic, goneIsOk as boolean) as object
     if goneIsOk and type(response) = "roAssociativeArray"
-        if response.status = 404
-            return JfOk(true)
+        if JfIsWhole(response.status)
+            if response.status = 404
+                return JfOk(true)
+            end if
         end if
     end if
     body = JfBodyOf(response, true, JfMaxBodyBytes())

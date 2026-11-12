@@ -142,13 +142,16 @@ cleartext and redirect rules, the size cap, which parser reads which answer, the
 are tested headless (`tests/jftransport.test.brs`, `tests/jfsession.test.brs`). Use a synthetic or a throwaway test server, never a real
 library, and put no address, key or title into a commit, an issue or a log.
 
-- [ ] **Redirects (blocks password sign-in).** `roUrlTransfer` follows redirects and BrightScript has no switch to refuse one. Measure, against
-      a test server that answers `307` to another origin: (a) whether the `Authorization` header is re-sent to the other origin; (b) whether a
-      `POST` body is re-sent there (307/308); (c) whether the final URL, or the fact of a redirect, is visible anywhere (`roUrlEvent`
-      headers, `GetResponseCode()` of the last hop, `GetTargetIpAddress()`), and whether a `3xx` can ever reach the code. Until a way to
-      refuse or detect it is shown, `JfTransportProfile()` says `refusesRedirects = false` and every body-secret request (password and
-      Quick Connect sign-in) is refused with `TransportUnsafe`: THE SIGN-IN SCREEN CANNOT COMPLETE A PASSWORD SIGN-IN until this is
-      resolved or the owner decides otherwise. The one place to change is `JfTransportProfile()` (`JfTransportPlan.bs`).
+- [ ] **Redirects (owed before password sign-in is allowed in a release build).** `roUrlTransfer` follows redirects, and no way to refuse one
+      or to see where a transfer ended has been found. Measure, against a test server that answers `307` (and `301`/`302`) to another origin
+      and to the same host over http: (a) does `roUrlTransfer` follow a 3xx at all, and can a 3xx status ever reach the code; (b) is
+      `Authorization` re-sent to the other origin; (c) is a `POST` body re-sent there (307/308); (d) what does the event expose about the final
+      URL (the response headers, `GetResponseCode()` of the last hop, `GetTargetIpAddress()`, `GetFailureReason()`; say plainly if it is
+      nothing). `JfCheckFinalUrl` (`JfTransportPlan.bs`) compares a final URL with the session's origin and maps anything else to `Redirected`,
+      but the Task passes none today, so **no redirect is detected**. The pure client's comments that a 3xx "is never followed" describe the
+      reference's OkHttp client, not this transport. **Until this is measured, a password or Quick Connect sign-in is a DEBUG-ONLY
+      allowance:** a side-loaded build (`roAppInfo.IsDev()`) may send one (`JfTransportProfileFor`), a release build refuses it with
+      `TransportUnsafe`. The allowance is not a finding that the transport is safe; the PR must say so.
 - [ ] **Token-bearing calls on redirect.** The pure client holds only body-secret calls to the strict rule; a token-bearing call (`Users/Me`,
       items, PlaybackInfo) is sent. If (a) above shows the header is re-sent cross-origin, that call is also exposed to a hostile or
       hijacked server's redirect; decide whether to hold those too.
@@ -177,4 +180,8 @@ library, and put no address, key or title into a commit, an issue or a log.
 - [ ] **A stored session skips the sign-in**, and a `streamUrl=` launch argument still goes straight to the live scene without one.
 - [ ] **Nothing is printed.** With the debug console open through a whole sign-in, a failure and a sign-out: no URL, header, body, key or
       server text appears.
+- [ ] **`ParseJson` on hostile bodies.** Every answer goes through `ParseJson` (`JfJsonRoot`, `StrictJson`). Does a malformed body make `ParseJson`
+      print an excerpt of it to the debug console (the headless interpreter prints `ParseJSON: Expected double-quoted property name ... at
+      position N`; check whether a device prints any of the body, which could be a token or server text)? And how does it behave on deep
+      nesting (a body of 100,000 `[`): an error, a crash of the Task, or memory exhaustion? Use a synthetic body; record the firmware.
 

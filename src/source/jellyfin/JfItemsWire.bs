@@ -152,6 +152,44 @@ function JfFStudios(o as object, key as string) as dynamic
     return names
 end function
 
+' The most genres or tags kept for one item or series, and the longest one (the same bounds as the studios).
+function JfMaxNames() as integer
+    return 64
+end function
+
+' The longest OfficialRating kept. A real rating is a few characters; a longer one is not a rating, and dropping it would make the item
+' look unrated (which changes the holds), so an answer that holds one fails whole (NotJellyfin) rather than be read in part.
+function JfMaxRatingChars() as integer
+    return 64
+end function
+
+' A list of text field (genres, tags) as JfFTexts reads it, then bounded as the studios are: an entry over JfMaxStudioChars() is dropped
+' and the first JfMaxNames() that remain are kept, in the server's order.
+function JfFNames(o as object, key as string) as dynamic
+    list = JfFTexts(o, key)
+    if JfIsWrong(list)
+        return list
+    end if
+    names = []
+    for each entry in list
+        if names.count() < JfMaxNames() and len(entry) <= JfMaxStudioChars()
+            names.push(entry)
+        end if
+    end for
+    return names
+end function
+
+' OfficialRating: as JfFText, and the wrong mark for text over JfMaxRatingChars().
+function JfFRating(o as object) as dynamic
+    rating = JfFText(o, "OfficialRating")
+    if JfIsText(rating)
+        if len(rating) > JfMaxRatingChars()
+            return JfWrong()
+        end if
+    end if
+    return rating
+end function
+
 ' A linked id (parent, series, season): invalid when absent or null, the wrong mark when it is text but not an id or not text.
 function JfFLinkedId(o as object, key as string) as dynamic
     v = JfMember(o, key)
@@ -176,7 +214,7 @@ function JfItemOf(raw as dynamic, libraryId as string) as dynamic
         return JfWrong()
     end if
     typeText = JfFText(raw, "Type")
-    rating = JfFText(raw, "OfficialRating")
+    rating = JfFRating(raw)
     created = JfFText(raw, "DateCreated")
     premiere = JfFText(raw, "PremiereDate")
     if JfIsWrong(typeText) or JfIsWrong(rating) or JfIsWrong(created) or JfIsWrong(premiere)
@@ -195,8 +233,8 @@ function JfItemOf(raw as dynamic, libraryId as string) as dynamic
     if JfIsWrong(runtimeMs) or JfIsWrong(year) or JfIsWrong(season) or JfIsWrong(episode)
         return JfWrong()
     end if
-    genres = JfFTexts(raw, "Genres")
-    tags = JfFTexts(raw, "Tags")
+    genres = JfFNames(raw, "Genres")
+    tags = JfFNames(raw, "Tags")
     studios = JfFStudios(raw, "Studios")
     if JfIsWrong(genres) or JfIsWrong(tags) or JfIsWrong(studios)
         return JfWrong()
@@ -258,12 +296,12 @@ function JfSeriesOf(raw as dynamic) as dynamic
         return JfWrong()
     end if
     name = JfFText(raw, "Name")
-    rating = JfFText(raw, "OfficialRating")
+    rating = JfFRating(raw)
     if JfIsWrong(name) or JfIsWrong(rating)
         return JfWrong()
     end if
-    genres = JfFTexts(raw, "Genres")
-    tags = JfFTexts(raw, "Tags")
+    genres = JfFNames(raw, "Genres")
+    tags = JfFNames(raw, "Tags")
     studios = JfFStudios(raw, "Studios")
     if JfIsWrong(genres) or JfIsWrong(tags) or JfIsWrong(studios)
         return JfWrong()
@@ -299,8 +337,10 @@ function JfParseSeries(response as dynamic, asked as dynamic) as object
         return JfFail("Unknown")
     end if
     if type(response) = "roAssociativeArray"
-        if response.status = 404
-            return JfOk(invalid)
+        if JfIsWhole(response.status)
+            if response.status = 404
+                return JfOk(invalid)
+            end if
         end if
     end if
     body = JfBodyOf(response, true, JfMaxBodyBytes())

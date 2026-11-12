@@ -36,7 +36,7 @@ function tokenText() as string
 end function
 
 function session(address as object) as object
-    return { address: address, acknowledgement: invalid, token: tokenText(), deviceId: "0123456789abcdef0123456789abcdef", identity: identity() }
+    return { address: address, acknowledgement: invalid, bound: true, token: tokenText(), deviceId: "0123456789abcdef0123456789abcdef", identity: identity() }
 end function
 
 function strict() as object
@@ -57,7 +57,7 @@ sub main()
 
     ' ---- A plan for a plain read ----
     users = JfReqUsersMe().value
-    p = JfPlanRequest(users, session(sec()), JfTransportProfile())
+    p = JfPrepareCall(users, session(sec()), JfTransportProfile())
     check("a token-bearing read plans", p.ok)
     if p.ok
         plan = p.value
@@ -71,7 +71,7 @@ sub main()
         check("https is flagged", plan.https = true)
         check("token-bearing is carried", plan.tokenBearing = true)
     end if
-    plain = JfPlanRequest(users, session(lan()), JfTransportProfile())
+    plain = JfPrepareCall(users, session(lan()), JfTransportProfile())
     check("a private cleartext address needs no acknowledgement", plain.ok)
     if plain.ok
         check("http is flagged", plain.value.https = false)
@@ -79,7 +79,7 @@ sub main()
     end if
 
     ' ---- The probe carries no identity, token or credentials ----
-    probe = JfPlanRequest(JfReqPublicInfo().value, session(wan()), JfTransportProfile())
+    probe = JfPrepareCall(JfReqPublicInfo().value, session(wan()), JfTransportProfile())
     check("the probe may go to a public cleartext address unacknowledged (nothing secret in it)", probe.ok)
     if probe.ok
         check("the probe sends no Authorization", not probe.value.headers.doesExist("Authorization"))
@@ -87,25 +87,25 @@ sub main()
     end if
 
     ' ---- Cleartext rules (ADR-0014) ----
-    reason("an identity-bearing call to a public cleartext address is refused", JfPlanRequest(users, session(wan()), JfTransportProfile()), "CleartextNotConfirmed")
+    reason("an identity-bearing call to a public cleartext address is refused", JfPrepareCall(users, session(wan()), JfTransportProfile()), "CleartextNotConfirmed")
     acked = session(wan())
     acked.acknowledgement = wan()
-    check("the same call with that address acknowledged goes", JfPlanRequest(users, acked, JfTransportProfile()).ok)
+    check("the same call with that address acknowledged goes", JfPrepareCall(users, acked, JfTransportProfile()).ok)
     other = session(wan())
     other.acknowledgement = JfServerAddress("http", "media.example.com", 8097, "", false).value
-    reason("an acknowledgement for another port does not count", JfPlanRequest(users, other, JfTransportProfile()), "CleartextNotConfirmed")
+    reason("an acknowledgement for another port does not count", JfPrepareCall(users, other, JfTransportProfile()), "CleartextNotConfirmed")
     fb = JfServerAddress("http", "10.0.0.5", 8096, "", true).value
-    reason("a private host reached by fallback still needs the acknowledgement", JfPlanRequest(users, session(fb), JfTransportProfile()), "CleartextNotConfirmed")
+    reason("a private host reached by fallback still needs the acknowledgement", JfPrepareCall(users, session(fb), JfTransportProfile()), "CleartextNotConfirmed")
 
     ' ---- A password or Quick Connect secret in a body: only over a transport shown to refuse redirects ----
     pw = JfReqPasswordSignIn("alice", "pa" + q + "ss").value
-    reason("a password sign-in is refused on a transport not shown to refuse redirects", JfPlanRequest(pw, session(sec()), JfTransportProfile()), "TransportUnsafe")
-    reason("the same on an explicit false", JfPlanRequest(pw, session(sec()), { refusesRedirects: false }), "TransportUnsafe")
-    reason("a profile that is not a Boolean true is not trusted", JfPlanRequest(pw, session(sec()), { refusesRedirects: 1 }), "TransportUnsafe")
-    reason("no profile at all", JfPlanRequest(pw, session(sec()), invalid), "TransportUnsafe")
+    reason("a password sign-in is refused on a transport not shown to refuse redirects", JfPrepareCall(pw, session(sec()), JfTransportProfile()), "TransportUnsafe")
+    reason("the same on an explicit false", JfPrepareCall(pw, session(sec()), { refusesRedirects: false }), "TransportUnsafe")
+    reason("a profile that is not a Boolean true is not trusted", JfPrepareCall(pw, session(sec()), { refusesRedirects: 1 }), "TransportUnsafe")
+    reason("no profile at all", JfPrepareCall(pw, session(sec()), invalid), "TransportUnsafe")
     qc = JfReqQuickConnectAuth("abcdef0123").value
-    reason("a Quick Connect secret in a body is refused the same way", JfPlanRequest(qc, session(sec()), JfTransportProfile()), "TransportUnsafe")
-    pwPlan = JfPlanRequest(pw, session(sec()), strict())
+    reason("a Quick Connect secret in a body is refused the same way", JfPrepareCall(qc, session(sec()), JfTransportProfile()), "TransportUnsafe")
+    pwPlan = JfPrepareCall(pw, session(sec()), strict())
     check("a password sign-in goes on a transport shown to refuse redirects", pwPlan.ok)
     if pwPlan.ok
         check("POST", JfSame(pwPlan.value.method, "POST"))
@@ -113,47 +113,79 @@ sub main()
         check("sign-in sends identity but no token", instr(1, pwPlan.value.headers["Authorization"], "Token=") = 0)
         check("a sign-in is not token-bearing", pwPlan.value.tokenBearing = false)
     end if
-    reason("a password to a public cleartext address is still refused on a strict transport", JfPlanRequest(pw, session(wan()), strict()), "CleartextNotConfirmed")
+    reason("a password to a public cleartext address is still refused on a strict transport", JfPrepareCall(pw, session(wan()), strict()), "CleartextNotConfirmed")
     pwAcked = session(wan())
     pwAcked.acknowledgement = wan()
-    check("and goes once acknowledged", JfPlanRequest(pw, pwAcked, strict()).ok)
-    check("a secret in a query is not a body secret: the poll goes on the default profile", JfPlanRequest(JfReqQuickConnectPoll("abcdef0123").value, session(sec()), JfTransportProfile()).ok)
+    check("and goes once acknowledged", JfPrepareCall(pw, pwAcked, strict()).ok)
+    check("a secret in a query is not a body secret: the poll goes on the default profile", JfPrepareCall(JfReqQuickConnectPoll("abcdef0123").value, session(sec()), JfTransportProfile()).ok)
+
+    ' ---- The debug-only allowance ----
+    check("a release profile has no allowance", JfTransportProfileFor(false).allowsBodySecretUnverified = false and JfTransportProfileFor(invalid).allowsBodySecretUnverified = false and JfTransportProfileFor("true").allowsBodySecretUnverified = false)
+    reason("a release build still refuses a password", JfPrepareCall(pw, session(sec()), JfTransportProfileFor(false)), "TransportUnsafe")
+    check("a development build may send a password", JfPrepareCall(pw, session(sec()), JfTransportProfileFor(true)).ok)
+    reason("a development build still honours the cleartext gate", JfPrepareCall(pw, session(wan()), JfTransportProfileFor(true)), "CleartextNotConfirmed")
+    check("the allowance does not change the refusal of the default profile", JfTransportProfileFor(true).refusesRedirects = false)
+    reason("an allowance that is not a Boolean true is not trusted", JfPrepareCall(pw, session(sec()), { refusesRedirects: false, allowsBodySecretUnverified: 1 }), "TransportUnsafe")
+
+    ' ---- A token goes only to a bound session ----
+    unbound = session(sec())
+    unbound.bound = false
+    reason("an unbound session is refused for a token call", JfPrepareCall(users, unbound, JfTransportProfile()), "ServerMismatch")
+    unbound.Delete("bound")
+    reason("a session with no bound flag is refused for a token call", JfPrepareCall(users, unbound, JfTransportProfile()), "ServerMismatch")
+    unbound.bound = 1
+    reason("a bound that is not a Boolean true is refused", JfPrepareCall(users, unbound, JfTransportProfile()), "ServerMismatch")
+    unbound.bound = false
+    check("an unbound session may still sign in (no token is sent)", JfPrepareCall(JfReqQuickConnectInitiate().value, unbound, JfTransportProfile()).ok)
+    check("and probe", JfPrepareCall(JfReqPublicInfo().value, unbound, JfTransportProfile()).ok)
+    check("a plan holds the checked address", JfAddressesEqual(JfPrepareCall(users, session(sec()), JfTransportProfile()).value.address, sec()))
+
+    ' ---- The final URL ----
+    check("no final URL known is not a refusal (an open measurement)", JfCheckFinalUrl(sec(), invalid).ok)
+    check("the same server", JfCheckFinalUrl(sec(), "https://media.example.com:8920/jf/Users/Me").ok)
+    reason("another host", JfCheckFinalUrl(sec(), "https://other.example.com:8920/jf/Users/Me"), "Redirected")
+    reason("another port", JfCheckFinalUrl(sec(), "https://media.example.com:443/jf/Users/Me"), "Redirected")
+    reason("a downgrade to http", JfCheckFinalUrl(sec(), "http://media.example.com:8920/jf/Users/Me"), "Redirected")
+    reason("outside the base path", JfCheckFinalUrl(sec(), "https://media.example.com:8920/other/Users/Me"), "Redirected")
+    reason("a dot segment", JfCheckFinalUrl(sec(), "https://media.example.com:8920/jf/../x"), "Redirected")
+    reason("text that is not a URL", JfCheckFinalUrl(sec(), "nonsense"), "Redirected")
+    reason("a final URL and no address", JfCheckFinalUrl(invalid, "https://media.example.com:8920/jf/"), "Redirected")
 
     ' ---- A token-bearing call without a token ----
     noToken = session(sec())
     noToken.token = invalid
-    reason("no token on a token-bearing call is an expired session", JfPlanRequest(users, noToken, JfTransportProfile()), "SessionExpired")
+    reason("no token on a token-bearing call is an expired session", JfPrepareCall(users, noToken, JfTransportProfile()), "SessionExpired")
     emptyToken = session(sec())
     emptyToken.token = ""
-    reason("an empty token too", JfPlanRequest(users, emptyToken, JfTransportProfile()), "SessionExpired")
-    check("a sign-in needs no token", JfPlanRequest(JfReqQuickConnectInitiate().value, noToken, JfTransportProfile()).ok)
+    reason("an empty token too", JfPrepareCall(users, emptyToken, JfTransportProfile()), "SessionExpired")
+    check("a sign-in needs no token", JfPrepareCall(JfReqQuickConnectInitiate().value, noToken, JfTransportProfile()).ok)
 
     ' ---- Bad input is refused whole ----
-    reason("no request", JfPlanRequest(invalid, session(sec()), JfTransportProfile()), "Unknown")
-    reason("no session", JfPlanRequest(users, invalid, JfTransportProfile()), "Unknown")
-    reason("an address that is not an address", JfPlanRequest(users, { address: { scheme: "ftp", host: "x", port: 21, subpath: "", viaFallback: false }, acknowledgement: invalid, token: "t", deviceId: "d", identity: identity() }, JfTransportProfile()), "InvalidAddress")
-    reason("a missing address", JfPlanRequest(users, { acknowledgement: invalid, token: "t", deviceId: "d", identity: identity() }, JfTransportProfile()), "InvalidAddress")
+    reason("no request", JfPrepareCall(invalid, session(sec()), JfTransportProfile()), "Unknown")
+    reason("no session", JfPrepareCall(users, invalid, JfTransportProfile()), "Unknown")
+    reason("an address that is not an address", JfPrepareCall(users, { address: { scheme: "ftp", host: "x", port: 21, subpath: "", viaFallback: false }, acknowledgement: invalid, token: "t", deviceId: "d", identity: identity() }, JfTransportProfile()), "InvalidAddress")
+    reason("a missing address", JfPrepareCall(users, { acknowledgement: invalid, token: "t", deviceId: "d", identity: identity() }, JfTransportProfile()), "InvalidAddress")
     badPath = JfReqUsersMe().value
     badPath.path = "../x"
-    reason("a dot segment in a path", JfPlanRequest(badPath, session(sec()), JfTransportProfile()), "Unknown")
+    reason("a dot segment in a path", JfPrepareCall(badPath, session(sec()), JfTransportProfile()), "Unknown")
     badMethod = JfReqUsersMe().value
     badMethod.method = "PUT"
-    reason("a method that is not GET, POST or DELETE", JfPlanRequest(badMethod, session(sec()), JfTransportProfile()), "Unknown")
+    reason("a method that is not GET, POST or DELETE", JfPrepareCall(badMethod, session(sec()), JfTransportProfile()), "Unknown")
     getBody = JfReqUsersMe().value
     getBody.body = "x"
-    reason("a body on a GET", JfPlanRequest(getBody, session(sec()), JfTransportProfile()), "Unknown")
+    reason("a body on a GET", JfPrepareCall(getBody, session(sec()), JfTransportProfile()), "Unknown")
     postNoBody = JfReqLogout().value
     postNoBody.body = invalid
-    reason("a POST with no body text", JfPlanRequest(postNoBody, session(sec()), JfTransportProfile()), "Unknown")
+    reason("a POST with no body text", JfPrepareCall(postNoBody, session(sec()), JfTransportProfile()), "Unknown")
     noIdentity = session(sec())
     noIdentity.identity = invalid
-    reason("no identity", JfPlanRequest(users, noIdentity, JfTransportProfile()), "Unknown")
-    check("a logout POST has an empty body", JfSame(JfPlanRequest(JfReqLogout().value, session(sec()), JfTransportProfile()).value.body, ""))
+    reason("no identity", JfPrepareCall(users, noIdentity, JfTransportProfile()), "Unknown")
+    check("a logout POST has an empty body", JfSame(JfPrepareCall(JfReqLogout().value, session(sec()), JfTransportProfile()).value.body, ""))
     longUrl = JfReqLibraryItems(JfIdOf("0123456789abcdef0123456789abcdef"), 0, 50).value
     check("the plan never holds the Authorization in the static headers of the description", not JfReqUsersMe().value.headers.doesExist("Authorization"))
     check("the description is not changed by planning", not users.headers.doesExist("Authorization"))
     del = JfReqStopEncoding("0123456789abcdef0123456789abcdef", "play_1-a").value
-    delPlan = JfPlanRequest(del, session(sec()), JfTransportProfile())
+    delPlan = JfPrepareCall(del, session(sec()), JfTransportProfile())
     check("a DELETE plans, with its query", delPlan.ok and JfSame(delPlan.value.method, "DELETE") and instr(1, delPlan.value.url, "?DeviceId=0123456789abcdef0123456789abcdef&PlaySessionId=play_1-a") > 0)
 
     ' ---- Timeouts ----

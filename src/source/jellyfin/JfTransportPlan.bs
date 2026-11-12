@@ -3,22 +3,36 @@
 ' is a shell around it. Built on the request descriptions of JfRequests.bs, the address and cleartext rules of JfAddress.bs and the
 ' header of JfAuth.bs.
 '
-' A SESSION, as this module reads it: { address, acknowledgement, token, deviceId, identity }
+' A SESSION, as this module reads it: { address, acknowledgement, bound, token, deviceId, identity }
 '   address          JfAddress.bs (re-checked here: a stored or edited one is untrusted)
 '   acknowledgement  an address the user confirmed for cleartext (ADR-0014), or invalid
+'   bound            Boolean: the token was issued by the server at `address` (the sign-in's server id matched the probe's). Needed for token calls.
 '   token            the session token (text) or invalid before sign-in. A SECRET: never printed, logged or put in a reason.
 '   deviceId         the install id (JfSession.bs)
 '   identity         { clientName, deviceName, appVersion } (JfAuth.bs)
 '
-' A TRANSPORT PROFILE, { refusesRedirects }: whether this transport is SHOWN to refuse a redirect. JfRequests.bs holds a password or
+' THE ONE ENTRY POINT: JfPrepareCall is the only thing the transport calls to get a URL, headers and a body. Nothing in JellyfinTask calls
+' JfRequestUrl or JfRequestHeaders itself, so no path exists that builds a call without the checks below.
+'
+' A TRANSPORT PROFILE, { refusesRedirects, allowsBodySecretUnverified }: whether this transport is SHOWN to refuse a redirect. JfRequests.bs holds a password or
 ' Quick Connect sign-in (a secret in the body) "to the strictest rule: only a transport shown to refuse redirects", as the reference does
 ' (its client never follows one). roUrlTransfer follows redirects and nothing found so far lets BrightScript refuse one or see the final
 ' URL, so JfTransportProfile() says false and a body-secret request is refused with TransportUnsafe until a device measurement
-' (docs/spikes/device-checklist.md, "Jellyfin transport") shows otherwise. The flag is a Boolean true or it is not trusted.
+' (docs/spikes/device-checklist.md, "Jellyfin transport") shows otherwise. The flags are a Boolean true or they are not trusted.
+' allowsBodySecretUnverified is the DEBUG-ONLY allowance: a side-loaded (development) build may send a password although redirects are not
+' shown to be refused, so the owner can sign in during development. A store build has it false. It is NOT a finding that the transport is safe.
 
 ' What the Roku transport has been shown to do. ONE place to change, and only after the device measurement: see the file header.
 function JfTransportProfile() as object
-    return { refusesRedirects: false }
+    return { refusesRedirects: false, allowsBodySecretUnverified: false }
+end function
+
+' The profile for this run: as JfTransportProfile, plus the debug-only allowance when `isDev` is a Boolean true (roAppInfo.IsDev(): a
+' side-loaded build). Anything else, including a missing value, is a release build.
+function JfTransportProfileFor(isDev as dynamic) as object
+    profile = JfTransportProfile()
+    profile.allowsBodySecretUnverified = type(isDev) = "Boolean" and isDev
+    return profile
 end function
 
 ' How long the Task waits for the whole answer (roUrlTransfer has no timeout of its own; the Task cancels at this). The probe is the
@@ -34,15 +48,16 @@ function JfTimeoutMs(request as dynamic) as integer
 end function
 
 ' The plan for `request` under `session` on a transport with `profile`: { ok: true, value: { method, url, headers, body, timeoutMs,
-' maxBodyBytes, tokenBearing, https } } or a failure. The URL, the headers and the body can hold a secret: the caller prints none of
+' maxBodyBytes, tokenBearing, address, https } } or a failure. The URL, the headers and the body can hold a secret: the caller prints none of
 ' them. Checked, in this order, and nothing is sent when one fails:
 '   Unknown               the request is not a description this transport sends (method, path, body, query)
 '   InvalidAddress        the address is not one JfServerAddress accepts
 '   TransportUnsafe       a secret in the body and the transport is not shown to refuse redirects
 '   CleartextNotConfirmed an identity-bearing call over cleartext that needs a confirmation the user has not given (ADR-0014)
 '   SessionExpired        a token-bearing call and no token
+'   ServerMismatch        a token-bearing call and a session that is not bound (session.bound is not Boolean true)
 '   Unknown               a header that cannot be built, a URL that cannot be built or is over JfMaxUrlChars()
-function JfPlanRequest(request as dynamic, session as dynamic, profile as dynamic) as object
+function JfPrepareCall(request as dynamic, session as dynamic, profile as dynamic) as object
     if type(request) <> "roAssociativeArray" or type(session) <> "roAssociativeArray"
         return JfFail("Unknown")
     end if
@@ -78,6 +93,9 @@ function JfPlanRequest(request as dynamic, session as dynamic, profile as dynami
             trusted = false
             if type(profile) = "roAssociativeArray"
                 trusted = type(profile.refusesRedirects) = "Boolean" and profile.refusesRedirects
+                if not trusted
+                    trusted = type(profile.allowsBodySecretUnverified) = "Boolean" and profile.allowsBodySecretUnverified
+                end if
             end if
             if not trusted
                 return JfFail("TransportUnsafe")
@@ -97,6 +115,10 @@ function JfPlanRequest(request as dynamic, session as dynamic, profile as dynami
     if JfIsTrue(request.tokenBearing)
         if JfLenOf(session.token) < 1
             return JfFail("SessionExpired")
+        end if
+        ' A token goes only to a server the token is bound to (the sign-in matched the server's id): the caller's own fact, as JfMayAttachAuth.
+        if not JfIsTrue(session.bound)
+            return JfFail("ServerMismatch")
         end if
     end if
     headers = JfRequestHeaders(request, session.identity, session.deviceId, session.token)
@@ -122,6 +144,7 @@ function JfPlanRequest(request as dynamic, session as dynamic, profile as dynami
         timeoutMs: JfTimeoutMs(request),
         maxBodyBytes: cap,
         tokenBearing: JfIsTrue(request.tokenBearing),
+        address: address,
         https: JfSame(address.scheme, "https")
     })
 end function
@@ -174,4 +197,35 @@ function JfAnswerOf(code as integer, body as dynamic, contentLength as dynamic, 
         text = ""
     end if
     return { status: code, headers: {}, body: text, tooLarge: large }
+end function
+
+' Whether the URL a finished transfer says it ended at is still the session's server: { ok: true, value: true } when `finalUrl` is text with
+' the same scheme, host and port as `address` and a path at or below its subpath, or when it is invalid (the transport exposed nothing:
+' this cannot be checked, which is an OPEN DEVICE MEASUREMENT: roUrlTransfer follows redirects and nothing found so far tells the Task where
+' it ended); anything else is Redirected. The check is here so the day a final URL is known it is applied; today JellyfinTask passes invalid.
+function JfCheckFinalUrl(address as dynamic, finalUrl as dynamic) as object
+    if type(finalUrl) = "Invalid"
+        return JfOk(true)
+    end if
+    if type(address) <> "roAssociativeArray"
+        return JfFail("Redirected")
+    end if
+    parsed = JfParseUrl(finalUrl)
+    if type(parsed) = "Invalid"
+        return JfFail("Redirected")
+    end if
+    if not JfSame(parsed.scheme, address.scheme) or not JfSame(parsed.host, address.host) or parsed.port <> address.port
+        return JfFail("Redirected")
+    end if
+    if JfHasEncodedSeparator(parsed.path) or JfHasDotSegment(parsed.path)
+        return JfFail("Redirected")
+    end if
+    path = parsed.path
+    if len(path) = 0
+        path = "/"
+    end if
+    if JfSame(path, address.subpath) or JfStartsWith(path, address.subpath + "/")
+        return JfOk(true)
+    end if
+    return JfFail("Redirected")
 end function

@@ -291,9 +291,10 @@ function JfPercentDecodeAscii(text as string) as string
     out = ""
     at = instr(1, text, "%")
     start = 1
+    hex2 = CreateObject("roRegex", "^[0-9a-fA-F]{2}$", "")
     while at > 0
         pair = mid(text, at + 1, 2)
-        if CreateObject("roRegex", "^[0-9a-fA-F]{2}$", "").isMatch(pair) and val(pair, 16) < 128
+        if hex2.isMatch(pair) and val(pair, 16) < 128
             out = out + mid(text, start, at - start) + chr(val(pair, 16))
             start = at + 3
             at = instr(start, text, "%")
@@ -308,10 +309,14 @@ end function
 
 ' `url` without any query parameter named api_key or ApiKey (any case, a percent-encoded name too), on whatever server: a playlist
 ' may carry one, and it would be a second credential on the wire and in any log (ADR-0016). Other text is untouched. A URL with no
-' query, or one this function cannot read as text, comes back as it is.
+' query, or one this function cannot read as text, comes back as it is. A URL over JfMaxUrlChars() is REFUSED (invalid): it is not
+' read, so a hostile playlist cannot make this loop over a huge query.
 function JfStripApiKey(url as dynamic) as dynamic
     if not JfIsText(url)
         return url
+    end if
+    if len(url) > JfMaxUrlChars()
+        return invalid
     end if
     q = instr(1, url, "?")
     if q = 0
