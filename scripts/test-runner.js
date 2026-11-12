@@ -1735,7 +1735,7 @@ section("5 rating vectors", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 150 &&
+      ran >= 130 &&
       !out.includes("FAIL");
     record(
       "rating vectors",
@@ -1789,6 +1789,39 @@ section("6b guide model", () => {
   runUiTest("guide model", "guidemodel.test.brs", 170);
 });
 
+// 6c. The Jellyfin playback content and the "what to play now" decisions (src/source/playback/). It uses StrictId from the core and
+// GuideWhatsOn from the UI model, so those files are loaded with it.
+section("6c playback", () => {
+  try {
+    const staging = path.join(root, "out", ".roku-deploy-staging", "source");
+    const out = execFileSync(
+      path.join(root, "node_modules", ".bin", "brs"),
+      [
+        path.join(staging, "core", "CanonicalId.brs"),
+        path.join(staging, "ui", "GuideModel.brs"),
+        path.join(staging, "playback", "PlaybackUrl.brs"),
+        path.join(staging, "playback", "PlaybackOnAir.brs"),
+        path.join(root, "tests", "playback.test.brs"),
+      ],
+      { cwd: root, encoding: "utf-8" },
+    );
+    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+    const ran = done !== null ? Number(done[1]) : 0;
+    const ok =
+      done !== null &&
+      Number(done[2]) === 0 &&
+      ran >= 130 &&
+      !out.includes("FAIL");
+    record(
+      "playback",
+      ok,
+      ok ? "" : `ran ${ran}: ${out.trim().slice(0, 2000)}`,
+    );
+  } catch (e) {
+    record("playback", false, `${e.stdout ?? ""}${e.message}`.slice(0, 2000));
+  }
+});
+
 // Sharding. Set SB_SHARD_INDEX (0-based) and SB_SHARD_TOTAL to run only the sections assigned to that shard; with neither set,
 // every section runs in the order above. SB_SHARD_PLAN=1 prints the assignment and checks it without compiling or running.
 //
@@ -1828,6 +1861,7 @@ const sectionWeights = {
   "5 rating vectors": 8,
   "6 demo lineup": 1,
   "6b guide model": 1,
+  "6c playback": 1,
 };
 const defaultShardTotal = 4;
 

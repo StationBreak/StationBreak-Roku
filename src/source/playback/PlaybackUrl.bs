@@ -1,0 +1,422 @@
+' What a Video node needs to play one item from a Jellyfin 12 server as HLS, as pure functions of their inputs. No clock, no network, no
+' node, and nothing here logs or prints anything: a playback URL is never to be logged (CONVENTIONS.md, reference ADR-0016).
+'
+' Follows the reference's HlsUrls.kt (`/Videos/{id}/master.m3u8`, H.264 and AAC in MPEG-TS segments, no server-supplied URL, no
+' credential in the URL), with Roku's limits instead of an Android device's: 1080p, H.264 up to level 4.1, 8-bit, stereo AAC.
+'
+' Start offset: by client seek (the content's playStart, whole seconds), not by StartTimeTicks. That is the reference's choice (Kotlin
+' StreamUrls.hls: "There is no start: the playlist covers the whole runtime from 0 and the player seeks; the server rejects
+' StartTimeTicks on segment requests, Jellyfin 12.2"). A playlist that starts at the offset would also make every item's timeline start
+' at 0, so a late joiner could not tell where in the item it is.
+'
+' The access token is never in the URL (no api_key, no userinfo). It goes in an `Authorization` header the Video node sends with its
+' requests; this module only builds the header's text.
+'
+' Scope of the header: it is for content whose master URL was built here, from the session's own base URL, and nothing else. A URL that
+' a server supplies (a TranscodingUrl, a DeliveryUrl, a redirect target) is never given this header by this code. Plain http is only
+' allowed to a server on the local network, because the header carries the token.
+
+' The client name and version the server shows for this device in its dashboard (the manifest's version).
+function PlaybackClientName() as string
+    return "StationBreak"
+end function
+
+function PlaybackClientVersion() as string
+    return "0.1.0"
+end function
+
+function PlaybackFail(reason as string) as object
+    return { ok: false, reason: reason, value: invalid }
+end function
+
+function PlaybackPass(value as object) as object
+    return { ok: true, reason: invalid, value: value }
+end function
+
+' The most seconds a ContentNode's playStart takes (a 32-bit Integer).
+function PlaybackMaxStartSeconds() as integer
+    return 2147483647
+end function
+
+' The video budget: the whole stream's cap, and what the audio reserves of it (the reference's 192 kb/s for stereo AAC).
+function PlaybackMaxStreamingBitrate() as integer
+    return 12000000
+end function
+
+function PlaybackAudioBitrate() as integer
+    return 192000
+end function
+
+' ---------------------------------------------------------------------------------------------------------------- characters
+
+function PlaybackIsText(value as dynamic) as boolean
+    kind = type(value)
+    return kind = "String" or kind = "roString"
+end function
+
+' True when every character of `text` is in `allowed` (ASCII only; `allowed` is a plain list of characters). An empty text is not.
+function PlaybackAllIn(text as string, allowed as string) as boolean
+    if len(text) = 0
+        return false
+    end if
+    for index = 1 to len(text)
+        if instr(1, allowed, mid(text, index, 1)) = 0
+            return false
+        end if
+    end for
+    return true
+end function
+
+function PlaybackAlphanumerics() as string
+    return "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+end function
+
+' ---------------------------------------------------------------------------------------------------------------- base URL
+
+' The base address cleaned: lower-case http or https, a host (a name, an IPv4 address or a bracketed IPv6 address), an optional port
+' of 1 to 65535, an optional path (a reverse proxy's prefix) with no empty, "." or ".." segment, and no trailing slash. Anything else
+' (userinfo, query, fragment, another scheme, a space) is refused. Plain http is only for a host on the local network (the token
+' travels in a header): see PlaybackHostIsLocal. Returns { url } (the text), or { url: invalid, reason } with a fixed reason.
+function PlaybackBaseUrl(input as dynamic) as object
+    badAddress = { url: invalid, reason: "The server address is not an http or https address" }
+    if not PlaybackIsText(input)
+        return badAddress
+    end if
+    text = input
+    scheme = ""
+    if lcase(left(text, 7)) = "http://"
+        scheme = "http://"
+    else if lcase(left(text, 8)) = "https://"
+        scheme = "https://"
+    else
+        return badAddress
+    end if
+    rest = mid(text, len(scheme) + 1)
+    slash = instr(1, rest, "/")
+    authority = rest
+    path = ""
+    if slash > 0
+        authority = left(rest, slash - 1)
+        path = mid(rest, slash)
+    end if
+    if not PlaybackAuthorityOk(authority)
+        return badAddress
+    end if
+    if scheme = "http://"
+        if not PlaybackHostIsLocal(PlaybackHostOf(authority))
+            return { url: invalid, reason: "Plain http is only allowed to a server on the local network; use https" }
+        end if
+    end if
+    if path = "/"
+        path = ""
+    else if right(path, 1) = "/"
+        path = left(path, len(path) - 1)
+    end if
+    if path <> ""
+        if not PlaybackPathOk(path)
+            return badAddress
+        end if
+    end if
+    return { url: left(scheme, len(scheme) - 3) + "://" + authority + path, reason: invalid }
+end function
+
+' The host of a checked authority: the text inside the brackets of an IPv6 address (kept with its "[" first so it can be told apart),
+' else what is before the port.
+function PlaybackHostOf(authority as string) as string
+    if left(authority, 1) = "["
+        return mid(authority, 1, instr(1, authority, "]"))
+    end if
+    colon = instr(1, authority, ":")
+    if colon > 0
+        return left(authority, colon - 1)
+    end if
+    return authority
+end function
+
+' True when a host is on the local network, so plain http to it is allowed: loopback, 10/8, 172.16/12, 192.168/16, link-local
+' 169.254/16, carrier-grade NAT 100.64/10, a name ending ".local", or a name of one label (localhost, a NAS's hostname); for IPv6 ::1,
+' fc00::/7 and fe80::/10. STRICT: an IPv4 address is only four plain decimal numbers of 0 to 255 with no leading zero; short, octal,
+' hex and single-number spellings (127.1, 0x7f.0.0.1, 2130706433, 010.0.0.1) are refused, because resolvers differ on what they mean.
+' A name whose last label does not start with a letter is numeric and is refused.
+' Small on purpose: to be replaced by the fuller classifier in src/source/jellyfin/JfAddress.bs when that lands.
+function PlaybackHostIsLocal(rawHost as string) as boolean
+    host = lcase(rawHost)
+    if left(host, 1) = "["
+        return PlaybackV6IsLocal(mid(host, 2, len(host) - 2))
+    end if
+    labels = []
+    startAt = 1
+    while startAt <= len(host) + 1
+        dot = instr(startAt, host, ".")
+        if dot = 0
+            dot = len(host) + 1
+        end if
+        labels.push(mid(host, startAt, dot - startAt))
+        startAt = dot + 1
+    end while
+    last = labels[labels.count() - 1]
+    firstChar = left(last, 1)
+    if firstChar >= "a" and firstChar <= "z"
+        if labels.count() = 1
+            return true
+        end if
+        return last = "local" and labels.count() >= 2
+    end if
+    if labels.count() <> 4
+        return false
+    end if
+    parts = []
+    for each label in labels
+        if not PlaybackAllIn(label, "0123456789") or len(label) > 3
+            return false
+        end if
+        if len(label) > 1 and left(label, 1) = "0"
+            return false
+        end if
+        number = val(label)
+        if number > 255
+            return false
+        end if
+        parts.push(number)
+    end for
+    a = parts[0]
+    b = parts[1]
+    if a = 127 or a = 10
+        return true
+    end if
+    if a = 192 and b = 168
+        return true
+    end if
+    if a = 169 and b = 254
+        return true
+    end if
+    if a = 172 and b >= 16 and b <= 31
+        return true
+    end if
+    return a = 100 and b >= 64 and b <= 127
+end function
+
+' `host` is the text inside the brackets, already lower case.
+function PlaybackV6IsLocal(host as string) as boolean
+    if host = "::1"
+        return true
+    end if
+    colon = instr(1, host, ":")
+    if colon < 2 or colon > 5
+        return false
+    end if
+    first = left(host, colon - 1)
+    if not PlaybackAllIn(first, "0123456789abcdef")
+        return false
+    end if
+    value = 0
+    for index = 1 to len(first)
+        value = value * 16 + instr(1, "0123456789abcdef", mid(first, index, 1)) - 1
+    end for
+    return (value >= 64512 and value <= 65023) or (value >= 65152 and value <= 65215)
+end function
+
+function PlaybackAuthorityOk(authority as string) as boolean
+    host = authority
+    port = ""
+    hasPort = false
+    if left(authority, 1) = "["
+        close = instr(1, authority, "]")
+        if close < 4
+            return false
+        end if
+        host = mid(authority, 2, close - 2)
+        if not PlaybackAllIn(host, "0123456789abcdefABCDEF:.")
+            return false
+        end if
+        if instr(1, host, ":") = 0
+            return false
+        end if
+        after = mid(authority, close + 1)
+        if after <> ""
+            if left(after, 1) <> ":"
+                return false
+            end if
+            hasPort = true
+            port = mid(after, 2)
+        end if
+    else
+        colon = instr(1, authority, ":")
+        if colon > 0
+            host = left(authority, colon - 1)
+            port = mid(authority, colon + 1)
+            hasPort = true
+        end if
+        if not PlaybackAllIn(host, PlaybackAlphanumerics() + ".-")
+            return false
+        end if
+        if left(host, 1) = "." or left(host, 1) = "-" or right(host, 1) = "." or right(host, 1) = "-"
+            return false
+        end if
+        if instr(1, host, "..") > 0
+            return false
+        end if
+    end if
+    if hasPort
+        if len(port) > 5 or not PlaybackAllIn(port, "0123456789")
+            return false
+        end if
+        number = val(port)
+        if number < 1 or number > 65535
+            return false
+        end if
+    end if
+    return true
+end function
+
+' `path` starts with "/" and has no trailing one.
+function PlaybackPathOk(path as string) as boolean
+    if not PlaybackAllIn(path, PlaybackAlphanumerics() + "._~/-")
+        return false
+    end if
+    segStart = 2
+    while segStart <= len(path) + 1
+        segEnd = instr(segStart, path, "/")
+        if segEnd = 0
+            segEnd = len(path) + 1
+        end if
+        segment = mid(path, segStart, segEnd - segStart)
+        if segment = "" or segment = "." or segment = ".."
+            return false
+        end if
+        segStart = segEnd + 1
+    end while
+    return true
+end function
+
+' ---------------------------------------------------------------------------------------------------------------- the content
+
+' What a Video node plays for `input` at `offsetMs` into the item.
+'   input   { baseUrl, itemId, deviceId, token, mediaSourceId (optional), playSessionId (optional) }
+'             itemId is the canonical 32 lower-case hex; mediaSourceId and playSessionId are letters, digits, "_" and "-" (up to 64);
+'             deviceId letters, digits, ".", "_" and "-" (up to 128); token letters, digits and "._~+/=-" (up to 256), the last two
+'             because they go inside the header's quotes.
+'   offsetMs  how far into the item to start, 0 up to what a 32-bit count of seconds holds
+' Returns { ok: true, value } with
+'   url            the master playlist: no token, no device, no key
+'   streamFormat   "hls"
+'   playStart      whole seconds (rounded down): the client seek
+'   authorization  the Authorization header's value
+'   httpHeaders    ["Authorization: <value>"], the ContentNode.HttpHeaders form
+' or { ok: false, reason } with a fixed reason that repeats nothing it was given. The token is in `authorization` and `httpHeaders` only.
+function PlaybackContent(input as dynamic, offsetMs as double) as object
+    if type(input) <> "roAssociativeArray"
+        return PlaybackFail("The playback input is missing")
+    end if
+    checked = PlaybackBaseUrl(input.baseUrl)
+    if checked.url = invalid
+        return PlaybackFail(checked.reason)
+    end if
+    base = checked.url
+    if not PlaybackIsText(input.itemId)
+        return PlaybackFail("The item ID is not a canonical ID")
+    end if
+    itemId = StrictId(input.itemId)
+    if itemId = invalid
+        return PlaybackFail("The item ID is not a canonical ID")
+    end if
+    if not PlaybackIsText(input.deviceId)
+        return PlaybackFail("The device ID is not usable")
+    end if
+    if len(input.deviceId) > 128 or not PlaybackAllIn(input.deviceId, PlaybackAlphanumerics() + "._-")
+        return PlaybackFail("The device ID is not usable")
+    end if
+    if not PlaybackIsText(input.token)
+        return PlaybackFail("The access token is not usable")
+    end if
+    if len(input.token) > 256 or not PlaybackAllIn(input.token, PlaybackAlphanumerics() + "._~+/=-")
+        return PlaybackFail("The access token is not usable")
+    end if
+    mediaSourceId = invalid
+    if type(input.mediaSourceId) <> "Invalid"
+        if not PlaybackIdOk(input.mediaSourceId)
+            return PlaybackFail("The media source ID is not usable")
+        end if
+        mediaSourceId = input.mediaSourceId
+    end if
+    playSessionId = invalid
+    if type(input.playSessionId) <> "Invalid"
+        if not PlaybackIdOk(input.playSessionId)
+            return PlaybackFail("The play session ID is not usable")
+        end if
+        playSessionId = input.playSessionId
+    end if
+    seconds = PlaybackStartSeconds(offsetMs)
+    if seconds < 0
+        return PlaybackFail("The start offset is out of range")
+    end if
+
+    query = []
+    if mediaSourceId <> invalid
+        query.push("MediaSourceId=" + mediaSourceId)
+    end if
+    if playSessionId <> invalid
+        query.push("PlaySessionId=" + playSessionId)
+    end if
+    query.push("VideoCodec=h264")
+    query.push("AudioCodec=aac")
+    query.push("MaxAudioChannels=2")
+    query.push("TranscodingMaxAudioChannels=2")
+    query.push("MaxWidth=1920")
+    query.push("MaxHeight=1080")
+    query.push("h264-level=41")
+    query.push("h264-profile=high,main,baseline,constrainedbaseline")
+    query.push("h264-videobitdepth=8")
+    query.push("MaxStreamingBitrate=" + PlaybackMaxStreamingBitrate().toStr())
+    query.push("VideoBitrate=" + (PlaybackMaxStreamingBitrate() - PlaybackAudioBitrate()).toStr())
+    query.push("AudioBitrate=" + PlaybackAudioBitrate().toStr())
+    query.push("SegmentContainer=ts")
+    query.push("BreakOnNonKeyFrames=True")
+    query.push("AllowVideoStreamCopy=true")
+    query.push("AllowAudioStreamCopy=true")
+    url = base + "/Videos/" + itemId + "/master.m3u8?"
+    for index = 0 to query.count() - 1
+        if index > 0
+            url = url + "&"
+        end if
+        url = url + query[index]
+    end for
+
+    quote = chr(34)
+    authorization = "MediaBrowser Client=" + quote + PlaybackClientName() + quote
+    authorization = authorization + ", Device=" + quote + "Roku" + quote
+    authorization = authorization + ", DeviceId=" + quote + input.deviceId + quote
+    authorization = authorization + ", Version=" + quote + PlaybackClientVersion() + quote
+    authorization = authorization + ", Token=" + quote + input.token + quote
+    return PlaybackPass({
+        url: url,
+        streamFormat: "hls",
+        playStart: seconds,
+        authorization: authorization,
+        httpHeaders: ["Authorization: " + authorization]
+    })
+end function
+
+function PlaybackIdOk(value as dynamic) as boolean
+    if not PlaybackIsText(value)
+        return false
+    end if
+    if len(value) > 64
+        return false
+    end if
+    return PlaybackAllIn(value, PlaybackAlphanumerics() + "_-")
+end function
+
+' The whole seconds of `offsetMs` (rounded down), or -1 when it is negative, not a number, or more than playStart holds.
+function PlaybackStartSeconds(offsetMs as double) as integer
+    if offsetMs <> offsetMs
+        return -1
+    end if
+    if offsetMs < 0#
+        return -1
+    end if
+    if offsetMs >= (0# + PlaybackMaxStartSeconds() + 1#) * 1000#
+        return -1
+    end if
+    return int(offsetMs / 1000#)
+end function
