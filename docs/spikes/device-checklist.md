@@ -95,3 +95,42 @@ firmware.
       are UTF-16. On a device, run the manifest check of `tests/catalog.test.brs` (or only `fingerprintOf` over the catalog) and
       confirm every fingerprint matches, in particular a grown-up recipe such as `laugh-track`. Confirm `Utf8Bytes(Chr(8217)).count()`
       is 3. (The fingerprint code is test support, not part of the channel.)
+
+## Live scene, channel banner and guide shell (#9, #10, first cut)
+
+Everything on screen here is unverified: SceneGraph cannot run under `brs`, so the build only proves the components compile. The
+decisions behind it (flip order, `whatsOn`, clipping, focus, viewport, the Back ladder, banner and details text) are tested headless
+(`tests/guidemodel.test.brs`, `tests/demolineup.test.brs`). Run on a real Roku, on the lowest-end device first, with the stand-in
+lineup (no server needed; add `streamUrl=...` to the launch arguments to put a real video under it, never into a commit or a log).
+
+- [ ] **The channel loads and shows the neutral card.** With no `streamUrl`: the card reads "1  Synthetic One / No stream set", the
+      banner appears for about 4 s and then goes. Nothing is printed to the debug console that looks like a URL.
+- [ ] **The guide's clock is the wall clock.** `clockOffsetMinutes()` (`LiveScene.bs`) takes the local offset from `roDateTime`
+      (`ToLocalTime()` then `AsSeconds()`): confirm the banner and the guide's time columns read local time, in the right zone and across
+      a daylight-saving change. If they read UTC, `AsSeconds()` after `ToLocalTime()` does not shift on this firmware.
+- [ ] **Grid rendering.** Five rows of 84 px, the 90 minute window (three half-hour columns) from x 348 to 1824, the channel column
+      (number over name), cells cut at the window edge marked with `<` and `>`, a slate cell dimmed and titled "Off air", the red now line
+      at the right place. Text sits inside the safe zone (96 px sides, 54 px top and bottom) on a TV with overscan, and Medium/Small system
+      fonts are legible from the sofa at FHD (nothing truncated that should fit; ellipsis where it should not).
+- [ ] **Focus.** The focused cell is orange with a white ring and dark text and can be found at a glance from across the room. Up/Down keep
+      the time column and wrap past the first and last row, skipping rows with nothing; Left/Right stop at the ends of a row and scroll the
+      viewport a slot at a time; a cell that began before the viewport still counts as visible. Rows scroll one at a time past the fifth.
+- [ ] **Held keys.** Hold Left, Right, Up and Down: the grid keeps up and focus never disappears (it rebuilds about 90 nodes per press; the
+      reference's ADR-0008 numbers say this is the weak spot). If it stutters on the lowest-end device, pool the cell nodes before anything
+      else. The key-repeat rate of a held Up/Down while flipping in the picture is also unmeasured (the reference paces it, `LiveTimings`).
+- [ ] **Flip.** Up goes to the next higher channel number, Down the next lower, wrapping; channel 4 (empty) is never landed on. The banner
+      shows at once on each press; `tuned` fires about 400 ms after the last press, once, for the channel stopped on.
+- [ ] **Banner timing.** Up for about 4 s after a flip, after OK, and after a tune from the guide; a second flip while it is up keeps it up
+      for another 4 s from that press; it does not show while the guide is open. Progress bar and the "Next: ... at ..." line match the
+      guide for the same channel.
+- [ ] **Overlay over video.** With a `streamUrl` playing, opening the guide shrinks the Video into the top-right window (1184, 54, 640 x
+      360) without a black flash or a restart, the picture keeps playing, and closing the guide restores full screen. If resizing a playing
+      Video misbehaves on any model, switch `setPicture` to leave it full screen and draw the guide on a translucent panel.
+- [ ] **Back.** From the picture, Back opens the guide on the playing cell. In the guide: Back from another cell returns to the playing
+      cell with the grid at now; Back from the playing cell moves to the Exit entry; only Back (or OK) there leaves the channel. The hint row
+      names each step as it is. Back never leaves the channel on its first or second press in the guide. Home leaves at once (Roku's).
+- [ ] **OK in the guide.** OK on the cell on air now tunes that channel and closes the guide; OK on a later cell, a slate or an unavailable
+      cell does nothing (the reference opens an info overlay on a later programme; not built yet). `*` hides the guide.
+- [ ] **Rebuild each minute.** The `LineupTask` re-runs every minute: the now line and the banner's slot move on, the guide's focus stays on
+      its cell (or returns to the playing cell if that cell has left the window), and the picture does not hiccup when the task finishes.
+      Time the task with a real engine before keeping the one-minute period.

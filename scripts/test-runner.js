@@ -1368,7 +1368,7 @@ section("5 rating vectors", () => {
   }
 });
 
-// 6. The Jellyfin client's network-free half (issue #8), src/source/jellyfin/. Each section runs one test file headlessly with
+// 7. The Jellyfin client's network-free half (issue #8), src/source/jellyfin/. Each section runs one test file headlessly with
 // the compiled files it needs ("core/X" or "jellyfin/X", in load order) and requires a clean DONE line with at least
 // `minimum` checks. Test data is synthetic only (CONVENTIONS.md, Privacy).
 function jellyfinSection(name, label, files, testFile, minimum) {
@@ -1398,7 +1398,7 @@ function jellyfinSection(name, label, files, testFile, minimum) {
 }
 
 jellyfinSection(
-  "6a jellyfin address",
+  "7a jellyfin address",
   "jellyfin address",
   ["jellyfin/JfAddress"],
   "jfaddress.test.brs",
@@ -1406,7 +1406,7 @@ jellyfinSection(
 );
 
 jellyfinSection(
-  "6b jellyfin auth header",
+  "7b jellyfin auth header",
   "jellyfin auth header",
   ["jellyfin/JfAddress", "jellyfin/JfAuth"],
   "jfauth.test.brs",
@@ -1414,7 +1414,7 @@ jellyfinSection(
 );
 
 jellyfinSection(
-  "6c jellyfin errors",
+  "7c jellyfin errors",
   "jellyfin errors",
   ["jellyfin/JfAddress", "jellyfin/JfErrors"],
   "jferrors.test.brs",
@@ -1422,7 +1422,7 @@ jellyfinSection(
 );
 
 jellyfinSection(
-  "6d jellyfin requests and stream urls",
+  "7d jellyfin requests and stream urls",
   "jellyfin requests and stream urls",
   [
     "core/StrictJson",
@@ -1441,7 +1441,7 @@ jellyfinSection(
 );
 
 jellyfinSection(
-  "6e jellyfin sign-in, probe and library parsers",
+  "7e jellyfin sign-in, probe and library parsers",
   "jellyfin sign-in, probe and library parsers",
   [
     "core/StrictJson",
@@ -1460,7 +1460,7 @@ jellyfinSection(
 );
 
 jellyfinSection(
-  "6f jellyfin item, series and playback parsers",
+  "7f jellyfin item, series and playback parsers",
   "jellyfin item, series and playback parsers",
   [
     "core/StrictJson",
@@ -1479,7 +1479,7 @@ jellyfinSection(
 );
 
 jellyfinSection(
-  "6g jellyfin answers into the pool",
+  "7g jellyfin answers into the pool",
   "jellyfin answers into the pool",
   [
     "core/StrictJson",
@@ -1525,6 +1525,47 @@ jellyfinSection(
   "jfsnapshot.test.brs",
   25,
 );
+// 6. The UI's pure logic (src/source/ui), run headlessly: the stand-in lineup, then the guide model. SceneGraph components cannot run
+// under brs, so only these pure files are tested here; the screens are checked on a device (docs/spikes/device-checklist.md).
+// Each test file prints one FAIL line per failed check and a DONE line; a minimum count guards against a test that stops early.
+function runUiTest(label, testFile, minimumChecks) {
+  try {
+    const staging = path.join(
+      root,
+      "out",
+      ".roku-deploy-staging",
+      "source",
+      "ui",
+    );
+    const out = execFileSync(
+      path.join(root, "node_modules", ".bin", "brs"),
+      [
+        path.join(staging, "GuideModel.brs"),
+        path.join(staging, "DemoLineup.brs"),
+        path.join(root, "tests", testFile),
+      ],
+      { cwd: root, encoding: "utf-8" },
+    );
+    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+    const ran = done !== null ? Number(done[1]) : 0;
+    const ok =
+      done !== null &&
+      Number(done[2]) === 0 &&
+      ran >= minimumChecks &&
+      !out.includes("FAIL");
+    record(label, ok, ok ? "" : `ran ${ran}: ${out.trim().slice(0, 2000)}`);
+  } catch (e) {
+    record(label, false, `${e.stdout ?? ""}${e.message}`.slice(0, 2000));
+  }
+}
+
+section("6 demo lineup", () => {
+  runUiTest("demo lineup", "demolineup.test.brs", 300);
+});
+
+section("6b guide model", () => {
+  runUiTest("guide model", "guidemodel.test.brs", 170);
+});
 
 // Sharding. Set SB_SHARD_INDEX (0-based) and SB_SHARD_TOTAL to run only the sections assigned to that shard; with neither set,
 // every section runs in the order above. SB_SHARD_PLAN=1 prints the assignment and checks it without compiling or running.
@@ -1558,13 +1599,15 @@ const sectionWeights = {
   "4p lineup vectors": 77,
   "4q day timing": 47,
   "5 rating vectors": 8,
-  "6a jellyfin address": 2,
-  "6b jellyfin auth header": 2,
-  "6c jellyfin errors": 2,
-  "6d jellyfin requests and stream urls": 3,
-  "6e jellyfin sign-in, probe and library parsers": 3,
-  "6f jellyfin item, series and playback parsers": 3,
-  "6g jellyfin answers into the pool": 5,
+  "7a jellyfin address": 2,
+  "7b jellyfin auth header": 2,
+  "7c jellyfin errors": 2,
+  "7d jellyfin requests and stream urls": 3,
+  "7e jellyfin sign-in, probe and library parsers": 3,
+  "7f jellyfin item, series and playback parsers": 3,
+  "7g jellyfin answers into the pool": 5,
+  "6 demo lineup": 1,
+  "6b guide model": 1,
 };
 const defaultShardTotal = 4;
 
