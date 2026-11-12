@@ -1,16 +1,66 @@
 name: CI
 
+# Push runs only on main, so a PR is tested once (by pull_request), not twice.
 on:
   push:
+    branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
+env:
+  # The number of shards. Must equal the length of the test matrix below (the test job checks it).
+  SB_SHARD_TOTAL: "4"
+
 jobs:
-  build:
+  lint-build:
+    name: Lint and build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build
+        run: npm run build
+
+      # Every section the runner knows must be in exactly one shard (no compile, no tests).
+      - name: Check the shard plan
+        run: SB_SHARD_PLAN=1 node scripts/test-runner.js
+
+  test:
+    name: Test (shard ${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+
+    steps:
+      - name: Matrix size matches SB_SHARD_TOTAL
+        run: test "${{ strategy.job-total }}" = "$SB_SHARD_TOTAL"
+
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -24,11 +74,28 @@ jobs:
       - name: Check out the reference
         run: bash scripts/reference.sh
 
-      - name: Lint
-        run: npm run lint
-
-      - name: Build
-        run: npm run build
-
       - name: Test
+        env:
+          SB_SHARD_INDEX: ${{ matrix.shard }}
         run: npm test
+
+  # One stable check name for branch protection, whatever the number of shards. Keeps the name the single job used to have.
+  build:
+    name: build
+    if: ${{ always() }}
+    needs: [lint-build, test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Require every job to have succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "needs results: $RESULTS"
+          for r in $RESULTS; do
+            if [ "$r" != "success" ]; then
+              echo "a required job did not succeed: $r" >&2
+              exit 1
+            fi
+          done
