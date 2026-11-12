@@ -1,0 +1,73 @@
+' Name tables the curation reads, frozen under CurationVersionName(): a change to either is a new version. Ported from
+' CurationTables.kt (curationTables.ts in StationBreak-VegaOS). Studio and network names are allowed in this file only.
+'
+' Each table is built on every call (a few dozen MatcherOf folds): a caller that matches many names keeps the array. The tables
+' are fixed, so a build that fails would be a bug; it gives invalid and the tests pin the contents against the reference's Kotlin.
+
+' The version name of both tables.
+function CurationVersionName() as string
+    return "curation-1"
+end function
+
+' The matchers of `specs`, flat pairs of kind and name, in order; invalid when one cannot be built.
+function CurationMatchersOf(specs as object) as dynamic
+    out = []
+    i = 0
+    while i < specs.count()
+        built = MatcherOf(specs[i], specs[i + 1])
+        if not built.ok
+            return invalid
+        end if
+        out.push(built.value)
+        i = i + 2
+    end while
+    return out
+end function
+
+' Studios and networks that mark an animated title as anime. A one-word name is a whole-word match, so a short name does not match
+' inside a longer one; a name of several words is a substring match.
+function CurationAnimeStudios() as dynamic
+    return CurationMatchersOf([
+        "contains", "Tokyo MX",
+        "word", "AT-X",
+        "word", "Nippon",
+        "contains", "Fuji TV",
+        "contains", "TV Tokyo",
+        "word", "Aniplex",
+        "word", "Sunrise",
+        "contains", "Toei Animation",
+        "word", "Madhouse",
+        "contains", "Production I.G",
+        "word", "Bones",
+        "word", "MAPPA",
+        "contains", "Kyoto Animation",
+        "word", "Tatsunoko",
+        "word", "KADOKAWA",
+        "word", "Crunchyroll",
+        "contains", "Studio Ghibli",
+        "word", "Tokuma",
+        "word", "TMS",
+        "word", "Pierrot",
+        "contains", "Kinema Citrus",
+        "word", "OLM",
+        "word", "Gonzo",
+        "word", "Shaft",
+        "contains", "Wit Studio",
+        "contains", "A-1 Pictures",
+        "contains", "J.C.Staff",
+        "contains", "Studio Bind",
+        "word", "BS11"
+    ])
+end function
+
+' Networks whose animation is for grown-ups.
+function CurationAdultAnimationNetworks() as dynamic
+    return CurationMatchersOf([
+        "contains", "Adult Swim",
+        "contains", "Comedy Central",
+        "word", "FX",
+        "word", "FXX",
+        "contains", "MTV",
+        "contains", "Netflix"
+    ])
+end function

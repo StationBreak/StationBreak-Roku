@@ -830,6 +830,100 @@ try {
   record("kid hold and grown-up hold", false, e.message);
 }
 
+// 4n3. The lineup leaves, Recipe and Theme (issue #7, slice 2), run headlessly: LineupDefaults, TmdbGenres, HouseholdSources,
+// Recipe (with Band and LeftoversRecipe), Theme (NameMatcher, anchors, themes) and CurationTables. Vega's lineupLeaves (10 tests),
+// recipe (9) and the six of the reference's NameMatcherTest (7) that do not need LibraryNames, then this port's own cases. The
+// reference's constants, lists, bands, `require` messages and curation tables are read from its Kotlin (gen-vectors.js,
+// generateLineupLeaves) and compared with the port's. Every test is counted: the number of each group is asserted.
+try {
+  const { generateLineupLeaves } = require("./gen-vectors");
+  const staging = path.join(
+    root,
+    "out",
+    ".roku-deploy-staging",
+    "source",
+    "core",
+  );
+  const leaves = generateLineupLeaves();
+  const generated = path.join(
+    root,
+    "out",
+    "tests",
+    "lineupleaves.generated.brs",
+  );
+  fs.mkdirSync(path.dirname(generated), { recursive: true });
+  fs.writeFileSync(generated, leaves.text);
+  const files = [
+    "StrictJson",
+    "StrictJsonBytes",
+    "CanonicalId",
+    "U64",
+    "Primitives",
+    "U64Decimal",
+    "Seeds",
+    "Epochs",
+    "NameFold",
+    "Rating",
+    "RulesVocabulary",
+    "RulesFields",
+    "RulesSources",
+    "RulesFilters",
+    "RulesTiming",
+    "RulesOrdering",
+    "RulesDecode",
+    "RulesReader",
+    "RuleSnapshot",
+    "LineupDefaults",
+    "TmdbGenres",
+    "Theme",
+    "CurationTables",
+    "HouseholdSources",
+    "Recipe",
+  ].map((name) => path.join(staging, `${name}.brs`));
+  const out = execFileSync(
+    path.join(root, "node_modules", ".bin", "brs"),
+    [...files, generated, path.join(root, "tests", "lineupleaves.test.brs")],
+    { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
+  );
+  const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+  const ran = done !== null ? Number(done[1]) : 0;
+  const tests = {};
+  for (const [, group, n] of out.matchAll(/^TESTS (\S+) (\d+)$/gm))
+    tests[group] = Number(n);
+  const expected = {
+    LineupLeaves: 10,
+    RecipeTest: 9,
+    NameMatcherTest: 6,
+    Port: 12,
+  };
+  const counted =
+    Object.keys(tests).length === Object.keys(expected).length &&
+    Object.entries(expected).every(([group, n]) => tests[group] === n);
+  const ok =
+    done !== null &&
+    Number(done[2]) === 0 &&
+    ran >= 400 &&
+    counted &&
+    leaves.facts.genres.length === 27 &&
+    leaves.facts.messages.length === 14 &&
+    leaves.facts.animeStudios.length === 58 &&
+    !out.includes("FAIL");
+  record(
+    "lineup leaves, recipe and theme",
+    ok,
+    ok
+      ? ""
+      : `ran ${ran}, tests ${JSON.stringify(tests)}: ${out.trim().slice(0, 2000)}`,
+  );
+  console.log(
+    `     lineup leaves: ${ran} checks, ${Object.entries(tests)
+      .map(([group, n]) => `${group} ${n} tests`)
+      .join(", ")}`,
+  );
+} catch (e) {
+  record("lineup leaves, recipe and theme", false, e.message);
+}
+
 // 4o. The play orders (issue #6, part 1): the key-order vectors (key-order.json, key-order-v2.json, key-order-v3.json), generated
 // from the reference files at test time, then the hand-written cases for "Verify your client" items 17 and 22.
 try {

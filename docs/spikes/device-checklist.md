@@ -59,3 +59,17 @@ firmware.
       once per item or series. Confirm on the lowest-end device that building a snapshot whose series rating is 100,000 characters
       of U+00A0 takes about the same whatever the number of episodes, and that `tests/kidhold.test.brs`'s "the cost does not grow"
       figures hold (the headless run is only a sanity check).
+
+## Lineup leaves, Recipe and Theme (#7, slice 2)
+
+- [ ] **`instr()` is case-sensitive.** `MatcherIndexOf` (`Theme.bs`) takes a candidate from `instr()` and verifies it with `RulesStrEq`, so
+      the answer is right either way, but a case-insensitive `instr()` would cost extra candidates. Confirm
+      `Instr(1, "xABCx", "abc")` is 0 on a device. The headless run's `=` on two strings is case-sensitive (checked); confirm the same on a
+      device, because `Rating.bs` and `RulesVocabulary.bs` assume it folds case and never rely on either.
+- [ ] **A capital hex id finds a lower-case key.** `HouseholdNameOf` (`HouseholdSources.bs`) refuses an id that is not canonical before it
+      looks it up, because an associative array folds case. `tests/lineupleaves.test.brs` ("an id that only differs in case") asserts the
+      trap exists (`doesExist` finds `...0A` for `...0a`); confirm it does on a device, so the guard is still needed.
+- [ ] **Speed of the curation tables.** `CurationAnimeStudios()` builds 29 matchers (a studio clean and fold each) on every call. Time one
+      call and a loop of 5,000 `MatcherMatches` over the table on the lowest-end device before the curation (a later slice) calls it per item.
+- [ ] **Clean of a long collection name.** `NameCleanStudio` gives "" over 1,024 characters, so `HouseholdIsOnly` calls such a name
+      household-only (the reference's Kotlin has no cap). Confirm no real collection name is that long, or lift the cap for this caller.

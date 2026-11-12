@@ -1,0 +1,218 @@
+' Name matchers, anchors and themes. Ported from Theme.kt (theme.ts in StationBreak-VegaOS).
+'
+' A matcher is an associative array { kind, name, folded }: kind is "exact", "prefix", "contains" or "word" (lowerCamel, compared
+' with RulesStrEq), name the text it was made from and folded that text through the studio clean and the ASCII fold of
+' docs/rules-format.md, "String matching" (NameFold.bs: the same fold the studio source uses). A name is never used as an
+' associative-array key. A constructor returns { ok: true, value } or { ok: false, reason }, the reason being the Kotlin `require`
+' message word for word.
+'
+' Matching is by code point, never with `=` (which folds case): RulesStrEq for equality, and a prefix is compared on the text
+' cut to its length. instr() finds a candidate and the candidate is verified with RulesStrEq, so the answer does not depend on
+' whether a device's instr() is case-sensitive.
+
+' The kinds of matcher, in the order Theme.kt declares them.
+function MatcherKinds() as object
+    return ["exact", "prefix", "contains", "word"]
+end function
+
+' `name` through the studio clean and the ASCII fold: the form MatcherMatches reads (NameMatcher.fold).
+function MatcherFold(name as string) as string
+    return NameFoldAscii(NameCleanStudio(name))
+end function
+
+' A letter a-z or digit 0-9 (folded text holds no capital).
+function MatcherIsAlnum(code as integer) as boolean
+    return (code >= 97 and code <= 122) or (code >= 48 and code <= 57)
+end function
+
+' A letter, digit or "_".
+function MatcherIsWordChar(code as integer) as boolean
+    return MatcherIsAlnum(code) or code = 95
+end function
+
+' The matcher of `kind` for `name`. An unknown kind is refused (the port's own reason: Kotlin's types cannot say it).
+function MatcherOf(kind as string, name as string) as object
+    if not RulesNameIn(kind, MatcherKinds())
+        return RulesFieldBad("A matcher is exact, prefix, contains or word")
+    end if
+    folded = MatcherFold(name)
+    if len(folded) = 0
+        return RulesFieldBad("A matcher needs a name")
+    end if
+    if RulesStrEq(kind, "word")
+        edges = MatcherIsAlnum(asc(left(folded, 1))) and MatcherIsAlnum(asc(right(folded, 1)))
+        if not edges
+            return RulesFieldBad("A word starts and ends with a letter or digit")
+        end if
+    end if
+    return RulesFieldOk({ kind: kind, name: name, folded: folded })
+end function
+
+' The whole name equals `name`.
+function MatcherExact(name as string) as object
+    return MatcherOf("exact", name)
+end function
+
+' The name starts with `name`.
+function MatcherPrefix(name as string) as object
+    return MatcherOf("prefix", name)
+end function
+
+' The name has `name` anywhere in it.
+function MatcherContains(name as string) as object
+    return MatcherOf("contains", name)
+end function
+
+' The name has `name` as whole words: the characters on either side of it are not letters, digits or "_". The folded name must
+' start and end with a letter or digit.
+function MatcherWord(name as string) as object
+    return MatcherOf("word", name)
+end function
+
+' True for a value that is a matcher this file built (structure only: the checks of MatcherOf are not repeated).
+function MatcherIsMatcher(value as dynamic) as boolean
+    if type(value) <> "roAssociativeArray"
+        return false
+    end if
+    kind = value.lookup("kind")
+    folded = value.lookup("folded")
+    if type(kind) <> "String" and type(kind) <> "roString"
+        return false
+    end if
+    if type(folded) <> "String" and type(folded) <> "roString"
+        return false
+    end if
+    return RulesNameIn(kind, MatcherKinds()) and len(folded) > 0
+end function
+
+' The 1-based position of the first place at or after `startAt` where `needle` is in `text`, or 0. A candidate from instr() is
+' checked with RulesStrEq.
+function MatcherIndexOf(text as string, needle as string, startAt as integer) as integer
+    here = startAt
+    size = len(needle)
+    while here <= len(text)
+        found = instr(here, text, needle)
+        if found = 0
+            return 0
+        end if
+        if RulesStrEq(mid(text, found, size), needle)
+            return found
+        end if
+        here = found + 1
+    end while
+    return 0
+end function
+
+' Whole-word search (Word.matches): a place where `folded` is in `foldedName` with no word character before or after it.
+function MatcherWordMatches(folded as string, foldedName as string) as boolean
+    size = len(folded)
+    total = len(foldedName)
+    here = MatcherIndexOf(foldedName, folded, 1)
+    while here > 0
+        after = here + size
+        startsWord = true
+        if here > 1
+            startsWord = not MatcherIsWordChar(asc(mid(foldedName, here - 1, 1)))
+        end if
+        endsWord = true
+        if after <= total
+            endsWord = not MatcherIsWordChar(asc(mid(foldedName, after, 1)))
+        end if
+        if startsWord and endsWord
+            return true
+        end if
+        here = MatcherIndexOf(foldedName, folded, here + 1)
+    end while
+    return false
+end function
+
+' True when `foldedName` (already through MatcherFold) matches. Anything that is not a matcher matches nothing.
+function MatcherMatches(matcher as object, foldedName as string) as boolean
+    if not MatcherIsMatcher(matcher)
+        return false
+    end if
+    folded = matcher.folded
+    if RulesStrEq(matcher.kind, "exact")
+        return RulesStrEq(foldedName, folded)
+    end if
+    if RulesStrEq(matcher.kind, "prefix")
+        if len(foldedName) < len(folded)
+            return false
+        end if
+        return RulesStrEq(left(foldedName, len(folded)), folded)
+    end if
+    if RulesStrEq(matcher.kind, "contains")
+        return MatcherIndexOf(foldedName, folded, 1) > 0
+    end if
+    return MatcherWordMatches(folded, foldedName)
+end function
+
+' --- Anchors, format promises and themes ---------------------------------------------------------------------------------
+
+' What a recipe's anchor names.
+function AnchorKinds() as object
+    return ["collection", "title", "studio"]
+end function
+
+' What a themed channel promises about its shape.
+function FormatPromises() as object
+    return ["films", "shortSeries"]
+end function
+
+' One anchor of a theme: a collection, a title (a series or a film) or a studio that `match` picks out by name. Kotlin's types
+' rule out a kind that is not one of the three and a match that is not a matcher; a value that is neither is refused (the port's own).
+function AnchorNew(kind as string, match as dynamic) as object
+    if not RulesNameIn(kind, AnchorKinds())
+        return RulesFieldBad("An anchor is a collection, a title or a studio")
+    end if
+    if not MatcherIsMatcher(match)
+        return RulesFieldBad("An anchor needs a matcher")
+    end if
+    return RulesFieldOk({ kind: kind, match: match })
+end function
+
+' What makes a recipe themed: `anchors` (the sources it is built round), `themeStudios` (studios whose items fit it), a `format`
+' promise (a name from FormatPromises, or invalid for none) and `animeOnly` for a channel that airs anime alone. The arrays are
+' copied. Kotlin's types rule out the failures below; they are the port's own.
+function ThemeNew(anchors as dynamic, themeStudios as dynamic, format as dynamic, animeOnly as dynamic) as object
+    if type(anchors) <> "roArray"
+        return RulesFieldBad("A theme needs a list of anchors")
+    end if
+    if type(themeStudios) <> "roArray"
+        return RulesFieldBad("A theme needs a list of studios")
+    end if
+    keptAnchors = []
+    for each anchor in anchors
+        good = false
+        if type(anchor) = "roAssociativeArray"
+            kind = anchor.lookup("kind")
+            if type(kind) = "String" or type(kind) = "roString"
+                good = RulesNameIn(kind, AnchorKinds()) and MatcherIsMatcher(anchor.lookup("match"))
+            end if
+        end if
+        if not good
+            return RulesFieldBad("A theme anchor is not an anchor")
+        end if
+        keptAnchors.push(anchor)
+    end for
+    keptStudios = []
+    for each matcher in themeStudios
+        if not MatcherIsMatcher(matcher)
+            return RulesFieldBad("A theme studio is not a matcher")
+        end if
+        keptStudios.push(matcher)
+    end for
+    if type(format) <> "Invalid"
+        formatOk = false
+        if type(format) = "String" or type(format) = "roString"
+            formatOk = RulesNameIn(format, FormatPromises())
+        end if
+        if not formatOk
+            return RulesFieldBad("A theme format is films or shortSeries")
+        end if
+    end if
+    if type(animeOnly) <> "Boolean" and type(animeOnly) <> "roBoolean"
+        return RulesFieldBad("A theme's animeOnly is true or false")
+    end if
+    return RulesFieldOk({ anchors: keptAnchors, themeStudios: keptStudios, format: format, animeOnly: animeOnly })
+end function

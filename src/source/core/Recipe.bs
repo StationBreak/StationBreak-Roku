@@ -1,0 +1,356 @@
+' Recipes: the themed channels the catalog can fill from a library, and the leftovers channel. Ported from Recipe.kt
+' (recipe.ts in StationBreak-VegaOS): Band, Recipe, LeftoversRecipe and their `init` checks.
+'
+' REPRESENTATION. A Kotlin data class is an associative array built by a checked constructor (RecipeNew, LeftoversRecipeNew)
+' that returns { ok: true, value } or { ok: false, reason } (RulesFieldOk / RulesFieldBad). The reason of a failed Kotlin `require`
+' is the message word for word, and the checks run in the Kotlin's order, so the first problem is the one reported. An enum is its
+' lowerCamel name (a band is "kids", "general", "drama", "genre", "world" or "premium"; an ordering mode is a name of
+' RulesOrderingModeNames), compared with RulesStrEq, never `=`. A source is what RulesSources.bs builds, { kind, ... }.
+'
+' Kotlin's types rule out a field of the wrong type or kind; BrightScript's do not, so the constructors first check the shape of
+' the input and refuse a wrong one with the reasons below, which are the port's own and come before every Kotlin message:
+' "A recipe field is missing or of the wrong type: <field>", "A recipe source is not a source" (and the leftovers twin). A
+' recipe's `filters` is what RulesFilters.bs builds (its genres and tags are lists of text, or invalid).
+'
+' The built recipe is { key, name, personality, band, number, optIn, sources, exclusions, maxRating, ordering, collectionHints,
+' filters, theme, kidSafe, curated, guestOnly, themeGenres, themeTags }. Absent parts are invalid. The lists are copied (the
+' elements are shared, never changed).
+
+' The cable-style number bands, in order. Shipped default numbers stay inside their band and are never reused.
+function RecipeBands() as object
+    return ["kids", "general", "drama", "genre", "world", "premium"]
+end function
+
+' The numbers of a band (Band.numbers) as { first, last }, or invalid for a name that is not a band.
+function RecipeBandNumbers(band as string) as dynamic
+    if RulesStrEq(band, "kids")
+        return { first: 1, last: 99 }
+    end if
+    if RulesStrEq(band, "general")
+        return { first: 100, last: 199 }
+    end if
+    if RulesStrEq(band, "drama")
+        return { first: 200, last: 299 }
+    end if
+    if RulesStrEq(band, "genre")
+        return { first: 300, last: 399 }
+    end if
+    if RulesStrEq(band, "world")
+        return { first: 400, last: 499 }
+    end if
+    if RulesStrEq(band, "premium")
+        return { first: 500, last: 599 }
+    end if
+    return invalid
+end function
+
+' The band `number` is in, or invalid when it is in none (the custom, seasonal and any other range).
+function RecipeBandOf(number as integer) as dynamic
+    for each name in RecipeBands()
+        if LineupInRange(RecipeBandNumbers(name), number)
+            return name
+        end if
+    end for
+    return invalid
+end function
+
+' --- shape -----------------------------------------------------------------------------------------------------------------
+
+function RecipeIsText(value as dynamic) as boolean
+    return type(value) = "String" or type(value) = "roString"
+end function
+
+function RecipeIsWhole(value as dynamic) as boolean
+    return type(value) = "Integer" or type(value) = "roInt"
+end function
+
+function RecipeIsFlag(value as dynamic) as boolean
+    return type(value) = "Boolean" or type(value) = "roBoolean"
+end function
+
+' True for a list whose entries are all text.
+function RecipeIsTextList(value as dynamic) as boolean
+    if type(value) <> "roArray"
+        return false
+    end if
+    for each entry in value
+        if not RecipeIsText(entry)
+            return false
+        end if
+    end for
+    return true
+end function
+
+' "" when `value` is a list of sources (each an object with a text kind, a text name for a genre, tag or studio and whole years
+' for a year range), else the port's reason. A source of any other kind passes here and fails the portability check.
+function RecipeSourcesProblem(value as dynamic) as string
+    for each source in value
+        if type(source) <> "roAssociativeArray"
+            return "A recipe source is not a source"
+        end if
+        kind = source.lookup("kind")
+        if not RecipeIsText(kind)
+            return "A recipe source is not a source"
+        end if
+        if RulesNameIn(kind, ["genre", "tag", "studio"])
+            if not RecipeIsText(source.lookup("name"))
+                return "A recipe source is not a source"
+            end if
+        else if RulesStrEq(kind, "yearRange")
+            if not RecipeIsWhole(source.lookup("from")) or not RecipeIsWhole(source.lookup("to"))
+                return "A recipe source is not a source"
+            end if
+        end if
+    end for
+    return ""
+end function
+
+' The field a recipe input lacks or has of the wrong type, as text ("" when its shape is right).
+function RecipeShapeProblem(input as object) as string
+    for each field in ["key", "name", "personality", "band"]
+        if not RecipeIsText(input.lookup(field))
+            return "A recipe field is missing or of the wrong type: " + field
+        end if
+    end for
+    if not RecipeIsWhole(input.lookup("number"))
+        return "A recipe field is missing or of the wrong type: number"
+    end if
+    if not RecipeIsFlag(input.lookup("optIn"))
+        return "A recipe field is missing or of the wrong type: optIn"
+    end if
+    if not RulesNameIn(input.band, RecipeBands())
+        return "A recipe field is missing or of the wrong type: band"
+    end if
+    for each field in ["sources", "exclusions"]
+        if type(input.lookup(field)) <> "roArray"
+            return "A recipe field is missing or of the wrong type: " + field
+        end if
+        problem = RecipeSourcesProblem(input.lookup(field))
+        if len(problem) > 0
+            return problem
+        end if
+    end for
+    rating = input.lookup("maxRating")
+    if type(rating) <> "Invalid" and not RecipeIsText(rating)
+        return "A recipe field is missing or of the wrong type: maxRating"
+    end if
+    ordering = input.lookup("ordering")
+    if type(ordering) <> "Invalid"
+        if not RecipeIsText(ordering)
+            return "A recipe field is missing or of the wrong type: ordering"
+        end if
+        if not RulesNameIn(ordering, RulesOrderingModeNames())
+            return "A recipe field is missing or of the wrong type: ordering"
+        end if
+    end if
+    if not RecipeIsTextList(input.lookup("collectionHints"))
+        return "A recipe field is missing or of the wrong type: collectionHints"
+    end if
+    filters = input.lookup("filters")
+    if type(filters) <> "Invalid"
+        if type(filters) <> "roAssociativeArray"
+            return "A recipe field is missing or of the wrong type: filters"
+        end if
+        for each field in ["genres", "tags"]
+            list = filters.lookup(field)
+            if type(list) <> "Invalid" and not RecipeIsTextList(list)
+                return "A recipe field is missing or of the wrong type: filters"
+            end if
+        end for
+    end if
+    theme = input.lookup("theme")
+    if type(theme) <> "Invalid" and type(theme) <> "roAssociativeArray"
+        return "A recipe field is missing or of the wrong type: theme"
+    end if
+    return ""
+end function
+
+' --- helpers of the checks ---------------------------------------------------------------------------------------------------
+
+' A ceiling of PG or lower: it has a rank and the rank is no higher than PG's (atMostPg).
+function RecipeAtMostPg(rating as dynamic) as boolean
+    rank = RatingRank(rating)
+    return rank >= 0 and rank <= RatingRank("PG")
+end function
+
+' A genre, tag, studio or year range (isPortable); anything else, a library or a collection say, is not.
+function RecipeIsPortable(source as object) as boolean
+    return RulesNameIn(source.kind, ["genre", "tag", "yearRange", "studio"])
+end function
+
+' A copy of the list `values`.
+function RecipeCopyOf(values as object) as object
+    out = []
+    for each value in values
+        out.push(value)
+    end for
+    return out
+end function
+
+' The distinct texts of `values`, in order of first appearance (code-point equality).
+function RecipeDistinct(values as object) as object
+    out = []
+    for each value in values
+        if not RulesNameIn(value, out)
+            out.push(value)
+        end if
+    end for
+    return out
+end function
+
+' The names of the sources of `kind`, in order, followed by `extra` (a list of text, or invalid), each once.
+function RecipeNamesOf(sources as object, kind as string, extra as dynamic) as object
+    names = []
+    for each source in sources
+        if RulesStrEq(source.kind, kind)
+            names.push(source.name)
+        end if
+    end for
+    if type(extra) = "roArray"
+        for each name in extra
+            names.push(name)
+        end for
+    end if
+    return RecipeDistinct(names)
+end function
+
+' --- the recipe ------------------------------------------------------------------------------------------------------------
+
+' The recipe of `input`, an object with the fields key, name, personality, band, number, optIn, sources, exclusions, maxRating
+' (text, or invalid), ordering (a mode name, or invalid), collectionHints and, optionally, filters and theme (invalid when
+' absent). The checks and messages are the Kotlin `init` block's, in its order.
+function RecipeNew(input as object) as object
+    shape = RecipeShapeProblem(input)
+    if len(shape) > 0
+        return RulesFieldBad(shape)
+    end if
+    key = input.key
+    band = input.band
+    number = input.number
+    maxRating = input.lookup("maxRating")
+    ordering = input.lookup("ordering")
+    sources = input.sources
+    exclusions = input.exclusions
+    hints = input.collectionHints
+    filters = input.lookup("filters")
+    theme = input.lookup("theme")
+    kidSafe = RulesStrEq(band, "kids")
+    hasCeiling = type(maxRating) <> "Invalid"
+
+    if not IsRecipeKey(key)
+        return RulesFieldBad("The recipe key is not valid")
+    end if
+    if not LineupInRange(RecipeBandNumbers(band), number)
+        return RulesFieldBad("The number is outside the band")
+    end if
+    if kidSafe <> hasCeiling
+        return RulesFieldBad("A recipe is kid-safe exactly when it has a rating ceiling")
+    end if
+    if hasCeiling
+        if not RulesIsRating(maxRating)
+            return RulesFieldBad("The rating ceiling is not on the ladder")
+        end if
+    end if
+    if kidSafe
+        if not RecipeAtMostPg(maxRating)
+            return RulesFieldBad("A kid-safe recipe has a ceiling of PG or lower")
+        end if
+    end if
+    if sources.count() = 0
+        return RulesFieldBad("A recipe needs a source")
+    end if
+    for each list in [sources, exclusions]
+        for each source in list
+            if not RecipeIsPortable(source)
+                return RulesFieldBad("A recipe uses genre, tag, studio, year range")
+            end if
+        end for
+    end for
+    curated = false
+    if type(ordering) <> "Invalid"
+        curated = RulesStrEq(ordering, "curated")
+    end if
+    if type(theme) <> "Invalid"
+        if not curated
+            return RulesFieldBad("A themed recipe is programmed (curated)")
+        end if
+        if hints.count() <> 0
+            return RulesFieldBad("A themed recipe has no collection hints")
+        end if
+    end if
+
+    guestOnly = false
+    for each source in sources
+        if RulesStrEq(source.kind, "yearRange")
+            guestOnly = true
+        end if
+    end for
+    genres = invalid
+    tags = invalid
+    if type(filters) = "roAssociativeArray"
+        genres = filters.lookup("genres")
+        tags = filters.lookup("tags")
+    end if
+    return RulesFieldOk({
+        key: key,
+        name: input.name,
+        personality: input.personality,
+        band: band,
+        number: number,
+        optIn: input.optIn,
+        sources: RecipeCopyOf(sources),
+        exclusions: RecipeCopyOf(exclusions),
+        maxRating: maxRating,
+        ordering: ordering,
+        collectionHints: RecipeCopyOf(hints),
+        filters: filters,
+        theme: theme,
+        kidSafe: kidSafe,
+        curated: curated,
+        guestOnly: guestOnly,
+        themeGenres: RecipeNamesOf(sources, "genre", genres),
+        themeTags: RecipeNamesOf(sources, "tag", tags)
+    })
+end function
+
+' --- the leftovers recipe --------------------------------------------------------------------------------------------------
+
+' A channel that airs what no other switched-on channel does. `input` has key, name, personality, number and maxRating (text, or
+' invalid). Its pool is computed by the engine, not by rules. The checks and messages are the Kotlin `init` block's.
+function LeftoversRecipeNew(input as object) as object
+    for each field in ["key", "name", "personality"]
+        if not RecipeIsText(input.lookup(field))
+            return RulesFieldBad("A recipe field is missing or of the wrong type: " + field)
+        end if
+    end for
+    if not RecipeIsWhole(input.lookup("number"))
+        return RulesFieldBad("A recipe field is missing or of the wrong type: number")
+    end if
+    maxRating = input.lookup("maxRating")
+    if type(maxRating) <> "Invalid" and not RecipeIsText(maxRating)
+        return RulesFieldBad("A recipe field is missing or of the wrong type: maxRating")
+    end if
+    number = input.number
+
+    if not IsRecipeKey(input.key)
+        return RulesFieldBad("The recipe key is not valid")
+    end if
+    kids = LineupInRange(RecipeBandNumbers("kids"), number)
+    general = LineupInRange(RecipeBandNumbers("general"), number)
+    if not kids and not general
+        return RulesFieldBad("The number is outside the Kids and General bands")
+    end if
+    if type(maxRating) <> "Invalid"
+        if not RulesIsRating(maxRating)
+            return RulesFieldBad("The rating ceiling is not on the ladder")
+        end if
+    end if
+    if kids
+        if not RecipeAtMostPg(maxRating)
+            return RulesFieldBad("Kids' leftovers need a ceiling of PG or lower")
+        end if
+    else if type(maxRating) <> "Invalid"
+        return RulesFieldBad("Grown-up leftovers have no rating ceiling")
+    end if
+    return RulesFieldOk({ key: input.key, name: input.name, personality: input.personality, number: number, maxRating: maxRating })
+end function
