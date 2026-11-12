@@ -1,0 +1,947 @@
+' The guide's logic, with no SceneGraph and no clock: the rows and cells the grid shows, what is on a channel (for tuning), flipping,
+' focus and viewport rules, the Back ladder, and the text of the banner and the details panel. Ported from the reference's
+' feature/guide (GuideModel.kt, GuideFocus.kt, GuideViewModel.kt `back()`), feature/live (FlipOrder.kt, LiveTimings.kt, Banners.kt) and
+' spec 17, so it is tested headless (tests/guidemodel.test.brs). The components in src/components only draw what this decides.
+'
+' The input is the lineup DemoLineup.bs describes (the shape the engine will hand over). Times are milliseconds since the Unix epoch
+' held as Doubles (whole numbers, exact to 2^53; a real timestamp is about 1.76e12, past 32 bits). Nothing here goes through Int() or
+' CDbl; use 0# + value to widen. Do not rely on short-circuit and/or: every guard is a nested if.
+'
+' The model
+'   model  { originMs, endMs, nowMs, rows }
+'              originMs  the half hour that holds now; endMs the end of the window (originMs + GuideWindowSpanMs())
+'   row    { channelId, number, name, cells }       channels in number order; a hidden channel (empty today) has no row
+'   cell   { channelId, startMs, endMs, shownStartMs, shownEndMs, clippedStart, clippedEnd, kind, itemId, title, subtitle, overview }
+'              startMs, endMs   the programme's real half-open time, a programme split at a day edge already merged
+'              shownStartMs, shownEndMs   the same clipped to the window; clippedStart/clippedEnd say it was cut
+'              kind "program", "slate" (nothing to play) or "unavailable" (the item left the library)
+'   focus  { channelId, cellStartMs, anchorMs }     a cell by identity (channel and real start), plus the time Up and Down keep
+'   state  { focus, viewportStartMs, firstVisibleRow, onMenu }     what the guide screen holds between key presses
+' Up and Down in the guide wrap and skip rows with no cells (as live TV's flipping does). Left and Right stop at the ends of a row.
+
+function GuideSlotMs() as double
+    return 1800000#
+end function
+
+' The window the model covers: seven hours from the half hour holding now, so at least 6 hours 30 minutes past now (spec 17, P3).
+function GuideWindowSpanMs() as double
+    return 25200000#
+end function
+
+' How much time the grid shows at once (the reference's GUIDE_VIEWPORT_SPAN): 90 minutes.
+function GuideViewportSpanMs() as double
+    return 5400000#
+end function
+
+' How many channel rows the grid shows at once.
+function GuideVisibleRows() as integer
+    return 5
+end function
+
+' How long the banner stays over the picture (the reference's LiveTimings.bannerLinger, spec 17 P6: about 4 s).
+function GuideBannerLingerMs() as integer
+    return 4000
+end function
+
+' How long after the last Up or Down press the channel the viewer stopped on is tuned (LiveTimings.flipSettle).
+function GuideFlipSettleMs() as integer
+    return 400
+end function
+
+function GuideDayMs() as double
+    return 86400000#
+end function
+
+' ------------------------------------------------------------------------------------------------------------------------------
+' Whole-number arithmetic on Doubles
+
+' floor(a / b) of whole numbers held as Doubles, b positive: the quotient is estimated, then corrected, so the answer is exact for
+' every |a| up to 2^52 and never goes through a 32-bit Int(). (The same method as SchedFloorDiv in src/source/core, kept here so
+' src/source/ui does not depend on the engine's files.)
+function GuideFloorDiv(a as double, b as double) as double
+    estimate = a / b
+    shift = 4503599627370496#
+    rounded = 0#
+    if estimate >= 0#
+        rounded = (estimate + shift) - shift
+    else
+        rounded = -((-estimate + shift) - shift)
+    end if
+    while rounded * b > a
+        rounded = rounded - 1#
+    end while
+    while (rounded + 1#) * b <= a
+        rounded = rounded + 1#
+    end while
+    return rounded
+end function
+
+' a - b * floor(a / b): from 0 up to b - 1.
+function GuideFloorMod(a as double, b as double) as double
+    return a - b * GuideFloorDiv(a, b)
+end function
+
+' The half hour that holds nowMs: the left edge of the guide.
+function GuideOriginMs(nowMs as double) as double
+    return nowMs - GuideFloorMod(nowMs, GuideSlotMs())
+end function
+
+function GuideIsString(value as dynamic) as boolean
+    kind = type(value)
+    return kind = "String" or kind = "roString"
+end function
+
+' Two strings are equal; a string and anything that is not one are not (comparing a string with invalid is an error).
+function GuideStrEq(a as dynamic, b as dynamic) as boolean
+    if GuideIsString(a)
+        if GuideIsString(b)
+            return a = b
+        end if
+    end if
+    return false
+end function
+
+' ------------------------------------------------------------------------------------------------------------------------------
+' Cells and rows
+
+' The blocks of a channel's days laid end to end, with a programme that carries on into the next block joined to it. The window does
+' not say where a broadcast day ends, so a continuation is recognised by what it is (the reference's mergeContinuations): the next
+' block starts exactly where this one ends and airs the same item, picking the media up where this one left off; or both are slates
+' and contiguous. A repeat restarts the item at its own start, so it never matches; neither does a block after a gap.
+' Each entry is { startMs, endMs, itemId, mediaEndMs }.
+function GuideSegments(channel as object) as object
+    segments = []
+    for each day in channel.days
+        for each block in day.blocks
+            joined = false
+            if segments.count() > 0
+                previous = segments.peek()
+                if block.startMs = previous.endMs
+                    if type(block.itemId) = "Invalid"
+                        if type(previous.itemId) = "Invalid"
+                            joined = true
+                        end if
+                    else
+                        if GuideStrEq(block.itemId, previous.itemId)
+                            if block.mediaStartOffsetMs = previous.mediaEndMs
+                                joined = true
+                            end if
+                        end if
+                    end if
+                end if
+                if joined
+                    previous.endMs = block.endMs
+                    previous.mediaEndMs = block.mediaStartOffsetMs + (block.endMs - block.startMs)
+                end if
+            end if
+            if not joined
+                segments.push({
+                    startMs: block.startMs,
+                    endMs: block.endMs,
+                    itemId: block.itemId,
+                    mediaEndMs: block.mediaStartOffsetMs + (block.endMs - block.startMs)
+                })
+            end if
+        end for
+    end for
+    return segments
+end function
+
+' "S2 E5 - Title" for an episode that has a season and an episode number, else its title.
+function GuideEpisodeLine(info as object) as string
+    if info.kind = "episode"
+        if type(info.season) <> "Invalid"
+            if type(info.episode) <> "Invalid"
+                return "S" + info.season.toStr() + " E" + info.episode.toStr() + " - " + info.title
+            end if
+        end if
+        return info.title
+    end if
+    return ""
+end function
+
+' The display title: the series name for an episode of a known series, else the item's own title.
+function GuideDisplayTitle(info as object) as string
+    if info.kind = "episode"
+        if GuideIsString(info.seriesName)
+            return info.seriesName
+        end if
+    end if
+    return info.title
+end function
+
+function GuideCellOf(segment as object, channelId as string, items as object, fromMs as double, toMs as double) as object
+    shownStart = segment.startMs
+    if shownStart < fromMs
+        shownStart = fromMs
+    end if
+    shownEnd = segment.endMs
+    if shownEnd > toMs
+        shownEnd = toMs
+    end if
+    kind = "slate"
+    title = "Off air"
+    subtitle = ""
+    overview = ""
+    if type(segment.itemId) <> "Invalid"
+        if items.doesExist(segment.itemId)
+            info = items[segment.itemId]
+            kind = "program"
+            title = GuideDisplayTitle(info)
+            subtitle = GuideEpisodeLine(info)
+            if GuideIsString(info.overview)
+                overview = info.overview
+            end if
+        else
+            kind = "unavailable"
+            title = "Unavailable"
+        end if
+    end if
+    return {
+        channelId: channelId,
+        startMs: segment.startMs,
+        endMs: segment.endMs,
+        shownStartMs: shownStart,
+        shownEndMs: shownEnd,
+        clippedStart: segment.startMs < fromMs,
+        clippedEnd: segment.endMs > toMs,
+        kind: kind,
+        itemId: segment.itemId,
+        title: title,
+        subtitle: subtitle,
+        overview: overview
+    }
+end function
+
+' A channel's cells that overlap [fromMs, toMs): a cell ending exactly at fromMs, or starting exactly at toMs, is out.
+function GuideCellsOf(channel as object, items as object, fromMs as double, toMs as double) as object
+    cells = []
+    for each segment in GuideSegments(channel)
+        if segment.endMs > fromMs
+            if segment.startMs < toMs
+                cells.push(GuideCellOf(segment, channel.id, items, fromMs, toMs))
+            end if
+        end if
+    end for
+    return cells
+end function
+
+' The grid at nowMs over lineup: a row per channel that is not hidden, in number order, from the half hour holding now for spanMs.
+function GuideBuildModel(lineup as object, nowMs as double, spanMs as double) as object
+    origin = GuideOriginMs(nowMs)
+    windowEnd = origin + spanMs
+    items = {}
+    if type(lineup.items) = "roAssociativeArray"
+        items = lineup.items
+    end if
+    rows = []
+    for each channel in lineup.channels
+        if type(channel.hidden) = "Invalid"
+            row = {
+                channelId: channel.id,
+                number: channel.number,
+                name: channel.name,
+                cells: GuideCellsOf(channel, items, origin, windowEnd)
+            }
+            position = rows.count()
+            rows.push(row)
+            ' Insertion sort by number: the channels are nearly in order already.
+            while position > 0
+                if rows[position - 1].number > rows[position].number
+                    swap = rows[position - 1]
+                    rows[position - 1] = rows[position]
+                    rows[position] = swap
+                    position = position - 1
+                else
+                    position = 0
+                end if
+            end while
+        end if
+    end for
+    return { originMs: origin, endMs: windowEnd, nowMs: nowMs, rows: rows }
+end function
+
+' The part of a cell inside the viewport [viewportStartMs, viewportStartMs + viewportSpanMs): { fromMs, toMs }, or invalid when none
+' of it is (touching at an edge is not inside).
+function GuideCellVisible(cell as object, viewportStartMs as double, viewportSpanMs as double) as dynamic
+    fromMs = cell.shownStartMs
+    if fromMs < viewportStartMs
+        fromMs = viewportStartMs
+    end if
+    toMs = cell.shownEndMs
+    if toMs > viewportStartMs + viewportSpanMs
+        toMs = viewportStartMs + viewportSpanMs
+    end if
+    if toMs <= fromMs
+        return invalid
+    end if
+    return { fromMs: fromMs, toMs: toMs }
+end function
+
+' The cell of a row that is on air at nowMs, or invalid.
+function GuideOnAirCell(row as object, nowMs as double) as dynamic
+    for each cell in row.cells
+        if cell.startMs <= nowMs
+            if nowMs < cell.endMs
+                return cell
+            end if
+        end if
+    end for
+    return invalid
+end function
+
+' ------------------------------------------------------------------------------------------------------------------------------
+' What is on, for tuning
+
+' What a channel is playing at nowMs: { item, offsetMs, blockStartMs, blockEndMs }, or invalid when no block holds the time (before or
+' after the built days, or a gap). item is { itemId } (what the server client resolves into a stream) and offsetMs is how far into it
+' to start (mediaStartOffsetMs + nowMs - blockStartMs); both are invalid for a slate. An edge belongs to the later block. The block is
+' the one holding the time, not the merged cell, so the offset is right across a day edge.
+function GuideWhatsOn(channel as object, nowMs as double) as dynamic
+    for each day in channel.days
+        if day.startMs <= nowMs
+            if nowMs < day.endMs
+                for each block in day.blocks
+                    if block.startMs <= nowMs
+                        if nowMs < block.endMs
+                            result = { item: invalid, offsetMs: invalid, blockStartMs: block.startMs, blockEndMs: block.endMs }
+                            if type(block.itemId) <> "Invalid"
+                                result.item = { itemId: block.itemId }
+                                result.offsetMs = block.mediaStartOffsetMs + (nowMs - block.startMs)
+                            end if
+                            return result
+                        end if
+                    end if
+                end for
+            end if
+        end if
+    end for
+    return invalid
+end function
+
+' ------------------------------------------------------------------------------------------------------------------------------
+' Flipping (the reference's FlipOrder): the channels a flip visits, in number order. A hidden channel (empty today) is never visited.
+
+function GuideFlipOrder(lineup as object) as object
+    order = []
+    for each channel in lineup.channels
+        if type(channel.hidden) = "Invalid"
+            position = order.count()
+            order.push(channel)
+            while position > 0
+                if order[position - 1].number > order[position].number
+                    swap = order[position - 1]
+                    order[position - 1] = order[position]
+                    order[position] = swap
+                    position = position - 1
+                else
+                    position = 0
+                end if
+            end while
+        end if
+    end for
+    return order
+end function
+
+' The channel after fromNumber in direction "up" (the next higher number) or "down" (the next lower), wrapping; fromNumber need not be
+' in the order (a channel that has gone). Invalid when the order is empty.
+function GuideFlipStep(order as object, fromNumber as integer, direction as string) as dynamic
+    if order.count() = 0
+        return invalid
+    end if
+    if direction = "up"
+        for each channel in order
+            if channel.number > fromNumber
+                return channel
+            end if
+        end for
+        return order[0]
+    end if
+    for index = order.count() - 1 to 0 step -1
+        if order[index].number < fromNumber
+            return order[index]
+        end if
+    end for
+    return order[order.count() - 1]
+end function
+
+' ------------------------------------------------------------------------------------------------------------------------------
+' Focus
+
+function GuideFocusOf(channelId as string, cellStartMs as double, anchorMs as double, originMs as double) as object
+    anchor = anchorMs
+    if anchor < originMs
+        anchor = originMs
+    end if
+    return { channelId: channelId, cellStartMs: cellStartMs, anchorMs: anchor }
+end function
+
+' The { row, cell } indexes a focus names, or invalid when that cell is gone: a focus that outlives a rebuilt model finds nothing
+' rather than the wrong cell.
+function GuideIndexOf(model as object, focus as dynamic) as dynamic
+    if type(focus) = "Invalid"
+        return invalid
+    end if
+    for rowIndex = 0 to model.rows.count() - 1
+        if model.rows[rowIndex].channelId = focus.channelId
+            cells = model.rows[rowIndex].cells
+            for cellIndex = 0 to cells.count() - 1
+                if cells[cellIndex].startMs = focus.cellStartMs
+                    return { row: rowIndex, cell: cellIndex }
+                end if
+            end for
+            return invalid
+        end if
+    end for
+    return invalid
+end function
+
+' Where the guide opens: the cell on air now on the current channel's row, or, when that channel is not in the model or has no cells,
+' on the first row that has cells; the row's first cell when none is on air. Invalid when no row has a cell.
+function GuideInitialFocus(model as object, currentChannelId as dynamic, nowMs as double) as dynamic
+    chosen = invalid
+    if GuideIsString(currentChannelId)
+        for each row in model.rows
+            if type(chosen) = "Invalid"
+                if row.channelId = currentChannelId
+                    if row.cells.count() > 0
+                        chosen = row
+                    end if
+                end if
+            end if
+        end for
+    end if
+    if type(chosen) = "Invalid"
+        for each row in model.rows
+            if type(chosen) = "Invalid"
+                if row.cells.count() > 0
+                    chosen = row
+                end if
+            end if
+        end for
+    end if
+    if type(chosen) = "Invalid"
+        return invalid
+    end if
+    cell = GuideOnAirCell(chosen, nowMs)
+    if type(cell) = "Invalid"
+        cell = chosen.cells[0]
+    end if
+    return GuideFocusOf(chosen.channelId, cell.startMs, cell.startMs, model.originMs)
+end function
+
+' The cell on air now on the playing channel, which Back returns to; invalid when that channel is unknown or not in the grid.
+function GuidePlayingFocus(model as object, playingChannelId as dynamic, nowMs as double) as dynamic
+    if not GuideIsString(playingChannelId)
+        return invalid
+    end if
+    focus = GuideInitialFocus(model, playingChannelId, nowMs)
+    if type(focus) = "Invalid"
+        return invalid
+    end if
+    if focus.channelId = playingChannelId
+        return focus
+    end if
+    return invalid
+end function
+
+' The rows Up or Down try, in order, from rowIndex: the rest in that direction, then wrapping round from the far end, never the row itself.
+function GuideRowsFrom(rowTotal as integer, rowIndex as integer, direction as string) as object
+    result = []
+    if direction = "down"
+        for index = rowIndex + 1 to rowTotal - 1
+            result.push(index)
+        end for
+        for index = 0 to rowIndex - 1
+            result.push(index)
+        end for
+    else
+        for index = rowIndex - 1 to 0 step -1
+            result.push(index)
+        end for
+        for index = rowTotal - 1 to rowIndex + 1 step -1
+            result.push(index)
+        end for
+    end if
+    return result
+end function
+
+' One step in direction ("up", "down", "left", "right") from focus at nowMs; at the left or right edge of a row, or when the focused
+' cell is gone, the focus stays. Up and Down skip rows with no cells and wrap, and go by the focus's anchor, never earlier than now
+' (an anchor kept from minutes ago would land on a programme that has ended since). When the anchor is before every cell of the row
+' they land on, that row's first cell (the reference takes its last, a cell far from the anchor).
+function GuideMove(model as object, focus as object, direction as string, nowMs as double) as object
+    found = GuideIndexOf(model, focus)
+    if type(found) = "Invalid"
+        return focus
+    end if
+    row = model.rows[found.row]
+    if direction = "left" or direction = "right"
+        target = found.cell - 1
+        if direction = "right"
+            target = found.cell + 1
+        end if
+        if target >= 0
+            if target < row.cells.count()
+                cell = row.cells[target]
+                return GuideFocusOf(row.channelId, cell.startMs, cell.startMs, model.originMs)
+            end if
+        end if
+        return focus
+    end if
+    anchor = focus.anchorMs
+    if anchor < model.originMs
+        anchor = model.originMs
+    end if
+    if anchor < nowMs
+        anchor = nowMs
+    end if
+    for each candidate in GuideRowsFrom(model.rows.count(), found.row, direction)
+        target = model.rows[candidate]
+        if target.cells.count() > 0
+            return GuideFocusOf(target.channelId, GuideCellNear(target.cells, anchor).startMs, anchor, model.originMs)
+        end if
+    end for
+    return focus
+end function
+
+' The cell holding the time, else the last cell that starts before it, else the first cell. cells is not empty.
+function GuideCellNear(cells as object, anchor as double) as object
+    chosen = cells[0]
+    for each cell in cells
+        if cell.startMs <= anchor
+            chosen = cell
+        end if
+    end for
+    return chosen
+end function
+
+' ------------------------------------------------------------------------------------------------------------------------------
+' Viewport and rows
+
+' The start of the visible time range after focus moves in direction ("up", "down", "left", "right", or invalid for a rebuild: the
+' clock or a new window), always a whole number of half hours from the origin and never before it (the reference's viewportStartFor).
+'  - Up and Down keep the time columns steady: the range stays put while the focused cell overlaps it (a long cell that began before
+'    the range still counts). Only when the cell does not overlap is the range moved, by the fewest whole slots that show the focus's
+'    anchor time if the cell holds it, else the cell's nearest edge, so the focused cell is always at least partly visible.
+'  - Left and Right (and a rebuild) move the range only when the focused cell is entirely outside it, to the slot that holds the
+'    cell's start.
+function GuideViewportStart(model as object, focus as object, viewportStartMs as double, direction as dynamic, spanMs as double) as double
+    origin = model.originMs
+    slot = GuideSlotMs()
+    start = viewportStartMs
+    if start < origin
+        start = origin
+    end if
+    cellStart = focus.cellStartMs
+    if cellStart < origin
+        cellStart = origin
+    end if
+    cellEnd = cellStart + 1#
+    found = GuideIndexOf(model, focus)
+    if type(found) <> "Invalid"
+        realEnd = model.rows[found.row].cells[found.cell].endMs
+        if realEnd > cellEnd
+            cellEnd = realEnd
+        end if
+    end if
+    anchor = focus.anchorMs
+    if anchor < origin
+        anchor = origin
+    end if
+    if cellEnd > start
+        if cellStart < start + spanMs
+            return start
+        end if
+    end if
+    vertical = false
+    if GuideIsString(direction)
+        vertical = direction = "up" or direction = "down"
+    end if
+    if not vertical
+        return origin + GuideFloorDiv(cellStart - origin, slot) * slot
+    end if
+    if cellStart <= anchor
+        if anchor < cellEnd
+            return GuideRevealing(anchor, origin, start, spanMs)
+        end if
+    end if
+    if cellEnd <= start
+        edge = cellEnd - 1#
+        if edge < origin
+            edge = origin
+        end if
+        return GuideRevealing(edge, origin, start, spanMs)
+    end if
+    return GuideRevealing(cellStart, origin, start, spanMs)
+end function
+
+' The fewest whole slots from origin to move start so that timeMs falls inside [start, start + spanMs).
+function GuideRevealing(timeMs as double, origin as double, start as double, spanMs as double) as double
+    slot = GuideSlotMs()
+    if timeMs < start
+        return origin + GuideFloorDiv(timeMs - origin, slot) * slot
+    end if
+    if timeMs >= start + spanMs
+        return start + (GuideFloorDiv(timeMs - spanMs - start, slot) + 1#) * slot
+    end if
+    return start
+end function
+
+' The first row to show once focusRow is focused: it stays visible, scrolling a row at a time at the edges.
+function GuideFirstVisibleRow(focusRow as integer, firstVisibleRow as integer, visibleRows as integer, rowTotal as integer) as integer
+    lastFirst = rowTotal - visibleRows
+    if lastFirst < 0
+        lastFirst = 0
+    end if
+    first = firstVisibleRow
+    if focusRow < firstVisibleRow
+        first = focusRow
+    else if focusRow >= firstVisibleRow + visibleRows
+        first = focusRow - visibleRows + 1
+    end if
+    if first > lastFirst
+        first = lastFirst
+    end if
+    if first < 0
+        first = 0
+    end if
+    return first
+end function
+
+' The first row when the guide opens, or Back returns to the playing cell: the focused row at the top, unless that leaves the grid short.
+function GuideOpeningRow(focusRow as integer, rowTotal as integer, visibleRows as integer) as integer
+    lastFirst = rowTotal - visibleRows
+    if lastFirst < 0
+        lastFirst = 0
+    end if
+    if focusRow > lastFirst
+        return lastFirst
+    end if
+    if focusRow < 0
+        return 0
+    end if
+    return focusRow
+end function
+
+' ------------------------------------------------------------------------------------------------------------------------------
+' Guide state, key presses and the Back ladder
+
+function GuideStateOf(focus as dynamic, viewportStartMs as double, firstVisibleRow as integer, onMenu as boolean) as object
+    return { focus: focus, viewportStartMs: viewportStartMs, firstVisibleRow: firstVisibleRow, onMenu: onMenu }
+end function
+
+' The state with focus shown at the start of the window and its row at the top: how the guide opens, and where Back from elsewhere on
+' the grid goes (the reference's showPlaying).
+function GuideStateShowing(model as object, focus as object) as object
+    found = GuideIndexOf(model, focus)
+    rowIndex = 0
+    if type(found) <> "Invalid"
+        rowIndex = found.row
+    end if
+    viewport = GuideViewportStart(model, focus, model.originMs, invalid, GuideViewportSpanMs())
+    return GuideStateOf(focus, viewport, GuideOpeningRow(rowIndex, model.rows.count(), GuideVisibleRows()), false)
+end function
+
+' The state when the guide opens over the playing channel. With no cell to focus nothing is focused (Back then goes to the menu row
+' first, as with a grid).
+function GuideStateOpen(model as object, playingChannelId as dynamic, nowMs as double) as object
+    focus = GuideInitialFocus(model, playingChannelId, nowMs)
+    if type(focus) = "Invalid"
+        return GuideStateOf(invalid, model.originMs, 0, false)
+    end if
+    return GuideStateShowing(model, focus)
+end function
+
+' Whether the focus is on the grid but off the playing channel's cell on air now (cell, not anchor).
+function GuideIsAway(model as object, state as object, playingChannelId as dynamic, nowMs as double) as boolean
+    if state.onMenu
+        return false
+    end if
+    if type(state.focus) = "Invalid"
+        return false
+    end if
+    playing = GuidePlayingFocus(model, playingChannelId, nowMs)
+    if type(playing) = "Invalid"
+        return false
+    end if
+    return not (state.focus.channelId = playing.channelId and state.focus.cellStartMs = playing.cellStartMs)
+end function
+
+' What Back does in the guide, one step outwards (the reference's GuideViewModel.back, without the info overlay or the channel column):
+'   "toPlaying"  from a cell that is not the playing channel's cell on air now: to that cell, the grid back at now
+'   "toMenu"     from that cell (or when there is none to go to): to the menu row, on Exit
+'   "exit"       from the menu row: leave live TV
+' So the exit is the third Back at the earliest, and the hint row names it.
+function GuideBackAction(model as object, state as object, playingChannelId as dynamic, nowMs as double) as string
+    if state.onMenu
+        return "exit"
+    end if
+    if GuideIsAway(model, state, playingChannelId, nowMs)
+        return "toPlaying"
+    end if
+    return "toMenu"
+end function
+
+' What Back does from the scene: with the picture full screen it opens the guide (spec 17 P1, the owner's decision); with the guide
+' open the guide's own ladder takes it.
+function GuideSceneBack(guideOpen as boolean) as string
+    if guideOpen
+        return "guideLadder"
+    end if
+    return "openGuide"
+end function
+
+function GuideNoAction() as object
+    return { kind: "none", channelId: invalid }
+end function
+
+' One key press in the open guide: { state, action }. key is a Roku key name ("up", "down", "left", "right", "OK", "back",
+' "options"). action.kind is "none", "tune" (with channelId: OK on the cell on air now), "close" (hide the guide, back to the picture)
+' or "exit" (leave live TV).
+'  - On the grid: arrows move (see GuideMove, GuideViewportStart); OK on a programme that is on air now tunes its channel; OK on a later
+'    cell, a slate or an unavailable cell does nothing (the reference opens an info overlay for a later programme; not built yet).
+'  - On the menu row (the Exit entry): Down returns to the playing cell, OK and Back exit, the other arrows do nothing.
+function GuideStateKey(model as object, state as object, key as string, playingChannelId as dynamic, nowMs as double) as object
+    none = GuideNoAction()
+    if key = "options"
+        return { state: state, action: { kind: "close", channelId: invalid } }
+    end if
+    if state.onMenu
+        if key = "OK" or key = "back"
+            return { state: state, action: { kind: "exit", channelId: invalid } }
+        end if
+        if key = "down"
+            playing = GuidePlayingFocus(model, playingChannelId, nowMs)
+            if type(playing) <> "Invalid"
+                return { state: GuideStateShowing(model, playing), action: none }
+            end if
+            if type(state.focus) <> "Invalid"
+                return { state: GuideStateOf(state.focus, state.viewportStartMs, state.firstVisibleRow, false), action: none }
+            end if
+        end if
+        return { state: state, action: none }
+    end if
+    if key = "back"
+        whichBack = GuideBackAction(model, state, playingChannelId, nowMs)
+        if whichBack = "toPlaying"
+            return { state: GuideStateShowing(model, GuidePlayingFocus(model, playingChannelId, nowMs)), action: none }
+        end if
+        return { state: GuideStateOf(state.focus, state.viewportStartMs, state.firstVisibleRow, true), action: none }
+    end if
+    if type(state.focus) = "Invalid"
+        return { state: state, action: none }
+    end if
+    if key = "OK"
+        found = GuideIndexOf(model, state.focus)
+        if type(found) <> "Invalid"
+            cell = model.rows[found.row].cells[found.cell]
+            if cell.kind = "program"
+                if cell.startMs <= nowMs
+                    if nowMs < cell.endMs
+                        return { state: state, action: { kind: "tune", channelId: cell.channelId } }
+                    end if
+                end if
+            end if
+        end if
+        return { state: state, action: none }
+    end if
+    if key = "up" or key = "down" or key = "left" or key = "right"
+        moved = GuideMove(model, state.focus, key, nowMs)
+        viewport = GuideViewportStart(model, moved, state.viewportStartMs, key, GuideViewportSpanMs())
+        found = GuideIndexOf(model, moved)
+        firstRow = state.firstVisibleRow
+        if type(found) <> "Invalid"
+            firstRow = GuideFirstVisibleRow(found.row, state.firstVisibleRow, GuideVisibleRows(), model.rows.count())
+        end if
+        return { state: GuideStateOf(moved, viewport, firstRow, false), action: none }
+    end if
+    return { state: state, action: none }
+end function
+
+' The state after the model was rebuilt (the clock ticked or a new window arrived): a focus that still resolves is kept, with the
+' viewport and the first row kept in range; one whose cell is gone (it ended and left the window) re-opens on the playing cell, and
+' a guide that had nothing to focus focuses as soon as there is something.
+function GuideStateRefresh(model as object, state as object, playingChannelId as dynamic, nowMs as double) as object
+    found = GuideIndexOf(model, state.focus)
+    if type(found) = "Invalid"
+        reopened = GuideStateOpen(model, playingChannelId, nowMs)
+        return GuideStateOf(reopened.focus, reopened.viewportStartMs, reopened.firstVisibleRow, state.onMenu)
+    end if
+    viewport = GuideViewportStart(model, state.focus, state.viewportStartMs, invalid, GuideViewportSpanMs())
+    firstRow = GuideFirstVisibleRow(found.row, state.firstVisibleRow, GuideVisibleRows(), model.rows.count())
+    return GuideStateOf(state.focus, viewport, firstRow, state.onMenu)
+end function
+
+' The hint row: what OK and Back do from here, so leaving live TV is never a surprise (the reference's GuideScreen hints).
+function GuideHints(model as object, state as object, playingChannelId as dynamic, nowMs as double) as object
+    hints = { ok: "", back: "Back  To the menu", close: "*  Hide guide" }
+    if state.onMenu
+        hints.ok = "OK  Exit live TV"
+        hints.back = "Back  Exit live TV"
+        return hints
+    end if
+    if GuideIsAway(model, state, playingChannelId, nowMs)
+        hints.back = "Back  To what's playing"
+    end if
+    found = GuideIndexOf(model, state.focus)
+    if type(found) <> "Invalid"
+        cell = model.rows[found.row].cells[found.cell]
+        if cell.kind = "program"
+            if cell.startMs <= nowMs
+                if nowMs < cell.endMs
+                    hints.ok = "OK  Watch"
+                end if
+            end if
+        end if
+    end if
+    return hints
+end function
+
+' ------------------------------------------------------------------------------------------------------------------------------
+' Text. A clock is utcOffsetMinutes from UTC (minus five hours is -300); the times read as 12-hour, as in the reference ("8:12 PM").
+
+function GuideClockText(ms as double, utcOffsetMinutes as integer) as string
+    localMs = ms + (0# + utcOffsetMinutes) * 60000#
+    minuteOfDay = CInt(GuideFloorMod(localMs, GuideDayMs()) / 60000#)
+    hour24 = minuteOfDay \ 60
+    minute = minuteOfDay - hour24 * 60
+    suffix = "AM"
+    if hour24 >= 12
+        suffix = "PM"
+    end if
+    hour12 = hour24 mod 12
+    if hour12 = 0
+        hour12 = 12
+    end if
+    minuteText = minute.toStr()
+    if minute < 10
+        minuteText = "0" + minuteText
+    end if
+    return hour12.toStr() + ":" + minuteText + " " + suffix
+end function
+
+function GuideRangeText(startMs as double, endMs as double, utcOffsetMinutes as integer) as string
+    return GuideClockText(startMs, utcOffsetMinutes) + " - " + GuideClockText(endMs, utcOffsetMinutes)
+end function
+
+function GuideLocalDay(ms as double, utcOffsetMinutes as integer) as double
+    return GuideFloorDiv(ms + (0# + utcOffsetMinutes) * 60000#, GuideDayMs())
+end function
+
+' The local calendar day of ms minus that of nowMs.
+function GuideDayDelta(ms as double, nowMs as double, utcOffsetMinutes as integer) as integer
+    return CInt(GuideLocalDay(ms, utcOffsetMinutes) - GuideLocalDay(nowMs, utcOffsetMinutes))
+end function
+
+' "Mon" to "Sun" for the local day of ms (the Unix epoch day 0 was a Thursday).
+function GuideWeekdayText(ms as double, utcOffsetMinutes as integer) as string
+    names = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"]
+    return names[CInt(GuideFloorMod(GuideLocalDay(ms, utcOffsetMinutes), 7#))]
+end function
+
+' The time columns of the viewport: one per half hour, { atMs, text }. A tick that begins a new day is prefixed with its weekday
+' ("Sun 12:00 AM"), as the reference does where the guide crosses into the next day.
+function GuideTicks(viewportStartMs as double, spanMs as double, utcOffsetMinutes as integer) as object
+    ticks = []
+    total = CInt(spanMs / GuideSlotMs())
+    for index = 0 to total - 1
+        atMs = viewportStartMs + (0# + index) * GuideSlotMs()
+        text = GuideClockText(atMs, utcOffsetMinutes)
+        if index > 0
+            if GuideLocalDay(atMs, utcOffsetMinutes) <> GuideLocalDay(atMs - GuideSlotMs(), utcOffsetMinutes)
+                text = GuideWeekdayText(atMs, utcOffsetMinutes) + " " + text
+            end if
+        end if
+        ticks.push({ atMs: atMs, text: text })
+    end for
+    return ticks
+end function
+
+' The banner for a channel at nowMs (the reference's Banners.kt, spec 17 P6): { numberText, name, title, subtitle, rangeText,
+' progress, nextText }. title is what is on (the series name for an episode), subtitle the "S2 E5 - Title" line, rangeText the
+' programme's whole slot, progress how far through it now is (0 to 1), nextText "Next: Title at 9:00 PM" for the next programme (a
+' slate is skipped), or "" when none follows. A slate reads "Off air" and "Until <end>". With nothing on, title is "".
+function GuideBannerFor(lineup as object, channel as object, nowMs as double, utcOffsetMinutes as integer) as object
+    banner = {
+        numberText: channel.number.toStr(),
+        name: channel.name,
+        title: "",
+        subtitle: "",
+        rangeText: "",
+        progress: 0#,
+        nextText: ""
+    }
+    items = {}
+    if type(lineup.items) = "roAssociativeArray"
+        items = lineup.items
+    end if
+    cells = GuideCellsOf(channel, items, nowMs, nowMs + 2# * GuideDayMs())
+    onAir = invalid
+    for each cell in cells
+        if type(onAir) = "Invalid"
+            if cell.startMs <= nowMs
+                if nowMs < cell.endMs
+                    onAir = cell
+                end if
+            end if
+        end if
+    end for
+    if type(onAir) = "Invalid"
+        return banner
+    end if
+    banner.title = onAir.title
+    banner.subtitle = onAir.subtitle
+    if onAir.kind = "slate"
+        banner.rangeText = "Until " + GuideClockText(onAir.endMs, utcOffsetMinutes)
+    else
+        banner.rangeText = GuideRangeText(onAir.startMs, onAir.endMs, utcOffsetMinutes)
+        banner.progress = (nowMs - onAir.startMs) / (onAir.endMs - onAir.startMs)
+    end if
+    for each cell in cells
+        if banner.nextText = ""
+            if cell.startMs >= onAir.endMs
+                if cell.kind = "program"
+                    banner.nextText = "Next: " + cell.title + " at " + GuideClockText(cell.startMs, utcOffsetMinutes)
+                end if
+            end if
+        end if
+    end for
+    return banner
+end function
+
+' The details panel for the focused cell (spec 17, decision 6): { title, subtitle, channelLine, timeLine, overview }; all "" with no
+' focus. timeLine says "Now: 8:00 PM - 9:00 PM", "Starts in 25 min: ..." for a programme under an hour away, or "Starts ..."
+' (with "Tomorrow" where it is on another day) otherwise; a slate says "Off air until ...".
+function GuideDetailsFor(model as object, focus as dynamic, nowMs as double, utcOffsetMinutes as integer) as object
+    details = { title: "", subtitle: "", channelLine: "", timeLine: "", overview: "" }
+    found = GuideIndexOf(model, focus)
+    if type(found) = "Invalid"
+        return details
+    end if
+    row = model.rows[found.row]
+    cell = row.cells[found.cell]
+    details.title = cell.title
+    details.subtitle = cell.subtitle
+    details.overview = cell.overview
+    details.channelLine = row.number.toStr() + "  " + row.name
+    range = GuideRangeText(cell.startMs, cell.endMs, utcOffsetMinutes)
+    if cell.kind = "slate"
+        details.timeLine = "Off air until " + GuideClockText(cell.endMs, utcOffsetMinutes)
+    else if cell.startMs <= nowMs and nowMs < cell.endMs
+        details.timeLine = "Now: " + range
+    else if cell.startMs > nowMs
+        untilStart = cell.startMs - nowMs
+        if untilStart < 3600000#
+            minutesAway = CInt(GuideFloorDiv(untilStart + 59999#, 60000#))
+            details.timeLine = "Starts in " + minutesAway.toStr() + " min: " + range
+        else if GuideDayDelta(cell.startMs, nowMs, utcOffsetMinutes) > 0
+            details.timeLine = "Starts tomorrow: " + range
+        else
+            details.timeLine = "Starts: " + range
+        end if
+    else
+        details.timeLine = "Ended: " + range
+    end if
+    return details
+end function

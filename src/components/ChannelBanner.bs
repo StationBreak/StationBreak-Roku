@@ -1,0 +1,35 @@
+sub init()
+    m.number = m.top.findNode("number")
+    m.name = m.top.findNode("name")
+    m.range = m.top.findNode("range")
+    m.title = m.top.findNode("title")
+    m.subtitle = m.top.findNode("subtitle")
+    m.barFill = m.top.findNode("barFill")
+    m.nextLine = m.top.findNode("nextLine")
+    m.hideTimer = m.top.findNode("hideTimer")
+    m.hideTimer.duration = GuideBannerLingerMs() / 1000#
+    m.hideTimer.observeField("fire", "onHide")
+    m.top.visible = false
+end sub
+
+' Show the banner for a new `info` and (re)start the hide timer, so a flip while it is up keeps it up for another linger.
+sub onInfo()
+    info = m.top.info
+    if info = invalid
+        return
+    end if
+    m.number.text = info.numberText
+    m.name.text = info.name
+    m.range.text = info.rangeText
+    m.title.text = info.title
+    m.subtitle.text = info.subtitle
+    m.nextLine.text = info.nextText
+    m.barFill.width = info.progress * 1664
+    m.top.visible = true
+    m.hideTimer.control = "stop"
+    m.hideTimer.control = "start"
+end sub
+
+sub onHide()
+    m.top.visible = false
+end sub

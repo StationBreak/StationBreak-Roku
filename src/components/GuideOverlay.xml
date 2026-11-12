@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The programme guide over the live picture (spec 17, the reference's feature/guide): details of the focused programme top left, the
+    picture in a corner window top right (LiveScene resizes the Video into `GuidePictureRect` while this is open), a clock strip and a
+    channel by half-hour grid below, and a hint row. The grid is built from custom nodes, not TimeGrid (see the notes in GuideOverlay.bs).
+    All decisions (focus, viewport, Back) are GuideModel.bs's; this draws them. 1920 x 1080, 96 px / 54 px safe margins.
+
+    Fields: model (GuideBuildModel result), playingChannelId, nowSeconds, utcOffsetMinutes in; open (true opens it on the playing cell, false
+    closes it); action out: { kind: "tune" | "close" | "exit", channelId, seq }.
+-->
+<component name="GuideOverlay" extends="Group">
+    <interface>
+        <field id="model" type="assocarray" onChange="onModel" />
+        <field id="playingChannelId" type="string" />
+        <field id="nowSeconds" type="integer" />
+        <field id="utcOffsetMinutes" type="integer" />
+        <field id="open" type="boolean" value="false" onChange="onOpen" />
+        <field id="action" type="assocarray" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/GuideOverlay.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/GuideModel.bs" />
+    <children>
+        <!-- The scrim: four panels around the picture window (1184, 54, 640 x 360), so the picture shows through. -->
+        <Rectangle translation="[0, 0]" width="1184" height="1080" color="0x0B0B12F4" />
+        <Rectangle translation="[1184, 0]" width="736" height="54" color="0x0B0B12F4" />
+        <Rectangle translation="[1824, 54]" width="96" height="360" color="0x0B0B12F4" />
+        <Rectangle translation="[1184, 414]" width="736" height="666" color="0x0B0B12F4" />
+        <Rectangle translation="[1178, 48]" width="652" height="6" color="0xFFFFFF80" />
+        <Rectangle translation="[1178, 414]" width="652" height="6" color="0xFFFFFF80" />
+        <Rectangle translation="[1178, 54]" width="6" height="360" color="0xFFFFFF80" />
+        <Rectangle translation="[1824, 54]" width="6" height="360" color="0xFFFFFF80" />
+
+        <!-- Details of the focused programme. -->
+        <Label id="channelLine" translation="[96, 54]" width="700" height="44" font="font:MediumSystemFont" color="0xC8C8D0FF" />
+        <Label id="clock" translation="[800, 54]" width="336" height="44" font="font:MediumSystemFont" color="0xC8C8D0FF" horizAlign="right" />
+        <Label id="detailTitle" translation="[96, 104]" width="1040" height="64" font="font:LargestBoldSystemFont" color="0xFFFFFFFF" />
+        <Label id="detailSubtitle" translation="[96, 172]" width="1040" height="44" font="font:MediumSystemFont" color="0xFFFFFFFF" />
+        <Label id="detailTime" translation="[96, 220]" width="1040" height="44" font="font:MediumBoldSystemFont" color="0xFFA040FF" />
+        <Label id="detailOverview" translation="[96, 274]" width="1040" height="130" font="font:SmallSystemFont" color="0xC8C8D0FF" wrap="true" maxLines="3" />
+
+        <!-- The exit entry of the menu row (reached by Back from the playing cell, see GuideBackAction), and the time columns. -->
+        <Rectangle id="exitRing" translation="[92, 434]" width="250" height="56" color="0xFFFFFFFF" visible="false" />
+        <Rectangle id="exitChip" translation="[96, 438]" width="242" height="48" color="0x24242EFF" />
+        <Label id="exitLabel" translation="[96, 438]" width="242" height="48" font="font:SmallSystemFont" color="0xC8C8D0FF" horizAlign="center" vertAlign="center" text="Exit" />
+        <Group id="gridLayer" />
+
+        <Label id="hints" translation="[96, 972]" width="1728" height="54" font="font:SmallSystemFont" color="0xC8C8D0FF" vertAlign="center" />
+    </children>
+</component>
