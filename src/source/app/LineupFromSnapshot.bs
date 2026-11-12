@@ -1,0 +1,418 @@
+' The lineup the guide and the live scene show, worked out by the real engine from a library snapshot. Pure: no clock, no network, no
+' SceneGraph; the same snapshot, server ID, time and options give the same lineup (the options' timer is the one thing that reads a clock,
+' and it is handed in).
+'
+' Input
+'   snapshot            what PoolSnapshotOf (RuleSnapshot.bs) builds, with the optional member `details` ({ <item ID>: { season,
+'                       episode, premiere } }, each part a value or invalid): see SyntheticSnapshot.bs
+'   serverId            the server's canonical ID (the seed of every channel comes from it and the recipe key)
+'   nowMs               milliseconds since the Unix epoch, a Double
+'   utcOffsetMinutes    the clock's offset from UTC, a multiple of 15 (the timing every starter is resolved with)
+'   options             { maxChannels, maxCandidates, maxBlocksPerDay, budgetMs, timer } or invalid for the defaults. `timer` is anything with
+'                       totalMilliseconds() (an roTimespan); with it, no more work starts once budgetMs has passed. Without it there is no
+'                       time bound (the headless tests).
+' Output { ok: true, value: lineup } or { ok: false, reason }; the lineup is the one src/source/ui/DemoLineup.bs describes
+' ({ nowMs, channels, items }), plus `stats`: { considered, qualifying, channels, truncated, reasons } (how much was looked at and why it
+' stopped; the reasons are fixed words, never server text).
+'
+' What it does, in the reference's order (LineupPlanner.kt, "Choosing the lineup", the first choice):
+'   1. the first maxCandidates (30) catalog starters that are not opt-in, by number, are resolved for this library (RecipeResolver.bs) and each pool evaluated under its
+'      kid policy (KidStatus.bs: a kid recipe airs only what is made for kids, any other recipe never what a kid channel could take);
+'   2. it qualifies when its pool holds LineupMinAirableRuntimeMs() (12 hours) of airable runtime; fewer than LineupFinaliseThreshold() (5)
+'      qualifying and no channel is on yet (the reference's "not finalised": the lineup is empty; if the time budget cut the walk short
+'      the answer is { ok: false } instead, because the lineup was not chosen);
+'   3. a qualifying starter is a channel at its recipe's number;
+'   4. each channel's broadcast days that the guide window touches are built by the scheduler (Day.bs) from its rules.
+'
+' SHORTCUTS against the reference (each is a place where the planner or the curation is not ported yet):
+'   - the first choice looks at only the first maxCandidates starters by number (the cost is per starter, see LineupFromSnapshotMaxCandidates),
+'     and takes those that qualify, in NUMBER order, up to the cap. The reference (catalog 3) selects by identity
+'     (Selection.select, spec 23): it homes every title on the starter it fits best and keeps the best-filling. So which starters appear,
+'     and what a channel airs, can differ from a Fire TV's until the planner and the curation are ported;
+'   - no curation homes: every channel airs its whole pool, so a title can air on several channels at once; the film-to-collection map,
+'     the title weights and the trim window are empty (the scheduler's defaults);
+'   - no leftovers channels, no shelf, no viewer choices, no "Use my collections" flag (it is on: collection sources stay), no previous
+'     rules or day boundaries: the lineup is worked out afresh at nowMs, and is not stored;
+'   - the collection names are the snapshot's own (CollectionNamesOfSnapshot).
+
+' The most channels the lineup holds (the reference's cap is LineupCap(), 50; the interpreter on a device is slow, so the app holds fewer).
+function LineupFromSnapshotMaxChannels() as integer
+    return 24
+end function
+
+' The most blocks of one day kept around the guide window; the rest of the day is one slate.
+' The most starters looked at (resolved and their pool worked out), in number order. The cost is per candidate, qualifying or not: measured
+' headless on an idle machine, about 0.5 s to resolve, 0.75 s to build the kid hold the pool evaluation builds on every call, 0.3 s for
+' the pool of a 126 item library and 0.15 s for the settings (1.7 s in all; a themed title match can add 3 s), so the whole catalog's 93
+' starters would take minutes. A count, not time, decides the lineup, so every device that runs it chooses the same one; the time budget
+' below is only a safety net and, when it is the one that stops the walk, the lineup can differ between devices.
+function LineupFromSnapshotMaxCandidates() as integer
+    return 30
+end function
+
+function LineupFromSnapshotMaxBlocksPerDay() as integer
+    return 64
+end function
+
+' The time the work may take before it stops starting more, in milliseconds. LineupTask starts the timer before it builds the library and
+' the catalog, which on the interpreter take seconds themselves (measured headless on a busy machine: the catalog 20 s, the synthetic
+' snapshot 11 s, the rest about 3 s a candidate). Nothing has been measured on a device.
+function LineupFromSnapshotBudgetMs() as integer
+    return 120000
+end function
+
+' The longest title kept, in characters.
+function LineupTitleMaxChars() as integer
+    return 80
+end function
+
+' ------------------------------------------------------------------------------------------------------------------------------
+' Titles
+
+' Whether a character code is one that is never shown: a C0 or C1 control, a bidirectional override or isolate, a zero-width mark or the
+' byte order mark.
+function LineupIsHiddenCode(code as integer) as boolean
+    if code < 32 or (code >= 127 and code <= 159)
+        return true
+    end if
+    if code = 173 or code = 1564 or (code >= 8203 and code <= 8207) or (code >= 8232 and code <= 8238)
+        return true
+    end if
+    return (code >= 8288 and code <= 8297) or code = 65279
+end function
+
+' The text a title is shown as: `value` when it is text, with every control character (a tab or a line break is a space) taken out, runs
+' of spaces folded to one, the ends trimmed, and at most LineupTitleMaxChars() characters. "" for anything that is not text. Only the first
+' 4 x the cap characters are looked at, so a long name costs nothing more.
+function LineupTitleText(value as dynamic) as string
+    if type(value) <> "String" and type(value) <> "roString"
+        return ""
+    end if
+    cap = LineupTitleMaxChars()
+    text = Left(value, cap * 4)
+    out = ""
+    for index = 1 to len(text)
+        piece = Mid(text, index, 1)
+        code = Asc(piece)
+        if code = 9 or code = 10 or code = 13 or code = 32
+            if len(out) > 0 and Right(out, 1) <> " "
+                out = out + " "
+            end if
+        else if not LineupIsHiddenCode(code)
+            out = out + piece
+        end if
+        if len(out) >= cap
+            exit for
+        end if
+    end for
+    if Right(out, 1) = " "
+        out = Left(out, len(out) - 1)
+    end if
+    ' Never end on the first half of a surrogate pair.
+    if len(out) > 0
+        last = Asc(Right(out, 1))
+        if last >= 55296 and last <= 56319
+            out = Left(out, len(out) - 1)
+        end if
+    end if
+    return out
+end function
+
+' ------------------------------------------------------------------------------------------------------------------------------
+' The day
+
+function LineupFromSnapshotIsEarly(options as object) as boolean
+    timer = options.timer
+    if type(timer) = "Invalid"
+        return false
+    end if
+    return timer.totalMilliseconds() >= options.budgetMs
+end function
+
+' The block list of `day` cut down to what the guide window [fromMs, toMs) needs, as a contiguous cover of the same day: blocks that end
+' before the window opens become one slate, so do blocks that start after it closes, and at most `maxBlocks` blocks are kept in between
+' (the rest of the day is a slate). `truncated` is set on `stats` when that last cut was made.
+function LineupFromSnapshotTrimBlocks(day as object, fromMs as double, toMs as double, maxBlocks as integer, stats as object) as object
+    kept = []
+    cursor = day.startMs
+    for each block in day.blocks
+        if block.endMs <= fromMs or block.startMs >= toMs
+            ' not needed: stays inside a slate
+        else if kept.count() < maxBlocks
+            if block.startMs > cursor
+                kept.push(SchedSlateBlock(cursor, block.startMs))
+            end if
+            kept.push(block)
+            cursor = block.endMs
+        else
+            stats.truncated = true
+        end if
+    end for
+    if cursor < day.endMs
+        kept.push(SchedSlateBlock(cursor, day.endMs))
+    end if
+    return kept
+end function
+
+' The days of `epochNumbers` (Doubles, ascending) built for one set of rules: [{ n, startMs, endMs, blocks }], the lineup's days. { ok: true,
+' value: days } or { ok: false, reason } when the scheduler refuses.
+function LineupFromSnapshotDays(settings as object, dayItems as object, epochFirst as double, epochLast as double, fromMs as double, toMs as double, maxBlocks as integer, stats as object) as object
+    days = []
+    n = epochFirst
+    while n <= epochLast
+        built = SchedBuildDay(settings, dayItems, n, {}, {}, {})
+        if not built.ok
+            return built
+        end if
+        day = built.value
+        days.push({
+            n: n,
+            startMs: day.startMs,
+            endMs: day.endMs,
+            blocks: LineupFromSnapshotTrimBlocks(day, fromMs, toMs, maxBlocks, stats)
+        })
+        n = n + 1#
+    end while
+    return SchedPass(days)
+end function
+
+' The scheduler items of a pool: each pool entry with its season and episode from the snapshot's `details`. An entry the scheduler refuses
+' is left out (it cannot air).
+function LineupFromSnapshotDayItems(poolItems as object, details as dynamic) as object
+    out = []
+    for each entry in poolItems
+        season = invalid
+        episode = invalid
+        premiere = invalid
+        if type(details) = "roAssociativeArray"
+            found = details.lookup(entry.id)
+            if type(found) = "roAssociativeArray"
+                season = found.lookup("season")
+                episode = found.lookup("episode")
+                premiere = found.lookup("premiere")
+            end if
+        end if
+        made = SchedDayItemFromPool(entry, premiere, season, episode)
+        if made.ok
+            out.push(made.value)
+        end if
+    end for
+    return out
+end function
+
+' True when any block of `days` plays an item.
+function LineupFromSnapshotHasProgramme(days as object) as boolean
+    for each day in days
+        for each block in day.blocks
+            if type(block.itemId) <> "Invalid"
+                return true
+            end if
+        end for
+    end for
+    return false
+end function
+
+' The item lookup the guide reads ({ <itemId>: { title, kind, seriesName, season, episode, runtimeMs, overview } }), filled for every item
+' that a block of `channels` plays. Titles are the snapshot's names through LineupTitleText; an item with no usable name is "Untitled".
+function LineupFromSnapshotItems(channels as object, snapshot as object, details as dynamic) as object
+    byId = {}
+    for each entry in snapshot.items
+        byId[entry.id] = entry
+    end for
+    items = {}
+    for each channel in channels
+        for each day in channel.days
+            for each block in day.blocks
+                id = block.itemId
+                if type(id) <> "Invalid"
+                    if not items.doesExist(id)
+                        items[id] = LineupFromSnapshotItemInfo(byId.lookup(id), snapshot, details)
+                    end if
+                end if
+            end for
+        end for
+    end for
+    return items
+end function
+
+function LineupFromSnapshotItemInfo(entry as dynamic, snapshot as object, details as dynamic) as object
+    title = "Untitled"
+    kind = "movie"
+    seriesName = invalid
+    season = invalid
+    episode = invalid
+    runtimeMs = 0#
+    if type(entry) = "roAssociativeArray"
+        shown = LineupTitleText(entry.name)
+        if len(shown) > 0
+            title = shown
+        end if
+        runtimeMs = entry.runtimeMs
+        if entry.isEpisode
+            kind = "episode"
+            if type(entry.seriesId) <> "Invalid"
+                series = snapshot.series.lookup(entry.seriesId)
+                if type(series) = "roAssociativeArray"
+                    named = LineupTitleText(series.name)
+                    if len(named) > 0
+                        seriesName = named
+                    end if
+                end if
+            end if
+            if type(details) = "roAssociativeArray"
+                found = details.lookup(entry.id)
+                if type(found) = "roAssociativeArray"
+                    season = found.lookup("season")
+                    episode = found.lookup("episode")
+                end if
+            end if
+        end if
+    end if
+    return { title: title, kind: kind, seriesName: seriesName, season: season, episode: episode, runtimeMs: runtimeMs, overview: "" }
+end function
+
+' ------------------------------------------------------------------------------------------------------------------------------
+' The lineup
+
+function LineupFromSnapshotOptions(options as dynamic) as object
+    out = { maxChannels: LineupFromSnapshotMaxChannels(), maxCandidates: LineupFromSnapshotMaxCandidates(), maxBlocksPerDay: LineupFromSnapshotMaxBlocksPerDay(), budgetMs: LineupFromSnapshotBudgetMs(), timer: invalid }
+    if type(options) = "roAssociativeArray"
+        for each key in ["maxChannels", "maxCandidates", "maxBlocksPerDay", "budgetMs", "timer"]
+            if options.doesExist(key)
+                out[key] = options[key]
+            end if
+        end for
+    end if
+    return out
+end function
+
+' One starter that qualified: its recipe and rules, the pool's scheduler items and the settings.
+function LineupFromSnapshotQualify(recipe as object, serverId as string, utcOffsetMinutes as integer, collections as object, names as object, snapshot as object, details as dynamic) as dynamic
+    resolved = RecipeResolverResolve(recipe, serverId, utcOffsetMinutes, collections, names)
+    if not resolved.ok
+        return invalid
+    end if
+    rules = resolved.value
+    pool = PoolEvaluateUnder(rules, snapshot, KidStatusPolicyOfRecipe(recipe))
+    if not pool.ok
+        ' A pool that cannot be worked out is empty; never a looser policy.
+        return invalid
+    end if
+    made = SchedSettingsOfRules(rules)
+    if not made.ok
+        return invalid
+    end if
+    if SchedAirableRuntimeMs(pool.value.items, made.value) < LineupMinAirableRuntimeMs()
+        return invalid
+    end if
+    return { recipe: recipe, rules: rules, settings: made.value, dayItems: LineupFromSnapshotDayItems(pool.value.items, details) }
+end function
+
+' The lineup at nowMs (see the top of the file). `snapshot` is trusted only as far as PoolSnapshotOf makes it; a snapshot that is not an
+' object with items, series and collections is { ok: false }.
+function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as double, utcOffsetMinutes as integer, options as dynamic) as object
+    if type(snapshot) <> "roAssociativeArray"
+        return RulesFieldBad("There is no snapshot")
+    end if
+    if type(snapshot.items) <> "roArray" or type(snapshot.series) <> "roAssociativeArray" or type(snapshot.collections) <> "roAssociativeArray"
+        return RulesFieldBad("The snapshot is not the shape the rules read")
+    end if
+    if type(serverId) <> "String" and type(serverId) <> "roString"
+        return RulesFieldBad("The server ID is not text")
+    end if
+    if type(StrictId(serverId)) = "Invalid"
+        return RulesFieldBad("The server ID is not a canonical ID")
+    end if
+    if utcOffsetMinutes < -720 or utcOffsetMinutes > 840
+        return RulesFieldBad("The UTC offset is out of range")
+    end if
+    opts = LineupFromSnapshotOptions(options)
+    catalog = StarterCatalog()
+    if not catalog.ok
+        return RulesFieldBad("The starter catalog did not build")
+    end if
+    details = snapshot.lookup("details")
+    collections = CollectionNamesOfSnapshot(snapshot)
+    if type(collections) = "roAssociativeArray"
+        if collections.doesExist("ok")
+            if not collections.ok
+                return RulesFieldBad("The collection names did not build")
+            end if
+            collections = collections.value
+        end if
+    end if
+    names = LibraryNamesNew(snapshot, collections)
+
+    ' 1 and 2: the starters, by number, that qualify.
+    recipes = []
+    for each recipe in catalog.value.recipes
+        if not recipe.optIn
+            recipes.push(recipe)
+        end if
+    end for
+    recipes.sortBy("number")
+    stats = { considered: 0, qualifying: 0, channels: 0, truncated: false, reasons: [] }
+    qualified = []
+    for each recipe in recipes
+        if qualified.count() >= opts.maxChannels
+            stats.reasons.push("channel cap")
+            exit for
+        end if
+        if stats.considered >= opts.maxCandidates
+            stats.reasons.push("candidate cap")
+            exit for
+        end if
+        if LineupFromSnapshotIsEarly(opts)
+            stats.truncated = true
+            stats.reasons.push("time budget")
+            exit for
+        end if
+        stats.considered = stats.considered + 1
+        found = LineupFromSnapshotQualify(recipe, serverId, utcOffsetMinutes, collections, names, snapshot, details)
+        if type(found) <> "Invalid"
+            qualified.push(found)
+        end if
+    end for
+    stats.qualifying = qualified.count()
+    items = {}
+    if qualified.count() < LineupFinaliseThreshold()
+        if stats.truncated
+            ' The time budget stopped the walk: the lineup was not chosen, which is not the same as an empty library.
+            return RulesFieldBad("The time budget ran out before the lineup was chosen")
+        end if
+        ' Not finalised: nothing is on yet.
+        stats.reasons.push("fewer than the finalise threshold qualify")
+        return RulesFieldOk({ nowMs: nowMs, channels: [], items: items, stats: stats })
+    end if
+
+    ' 4: the days the guide window touches, for every channel.
+    fromMs = nowMs - SchedFloorMod(nowMs, 1800000#)
+    toMs = fromMs + 25200000#
+    channels = []
+    for each starter in qualified
+        if LineupFromSnapshotIsEarly(opts)
+            stats.truncated = true
+            stats.reasons.push("time budget")
+            exit for
+        end if
+        settings = starter.settings
+        first = SchedFloorDiv(fromMs + settings.offsetMs - settings.startMs, settings.epochMs)
+        last = SchedFloorDiv(toMs - 1# + settings.offsetMs - settings.startMs, settings.epochMs)
+        built = LineupFromSnapshotDays(settings, starter.dayItems, first, last, fromMs, toMs, opts.maxBlocksPerDay, stats)
+        if built.ok
+            hidden = invalid
+            if not LineupFromSnapshotHasProgramme(built.value)
+                hidden = "EmptyToday"
+            end if
+            channels.push({
+                id: LineupStarterId(starter.recipe.key),
+                number: starter.recipe.number,
+                name: starter.recipe.name,
+                hidden: hidden,
+                days: built.value
+            })
+        end if
+    end for
+    stats.channels = channels.count()
+    return RulesFieldOk({ nowMs: nowMs, channels: channels, items: LineupFromSnapshotItems(channels, snapshot, details), stats: stats })
+end function
