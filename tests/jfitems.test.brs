@@ -1,0 +1,290 @@
+' Headless test for src/source/jellyfin/JfItemsWire.bs: item, series, collection and playback-info answers, and the dates and ticks they
+' carry. Ported from the Vega itemWire, seriesWire, detailsWire-free playbackWire tests and the reference's decode tests, on synthetic
+' recorded answers. Every id, name and token is made up. A backtick in a fixture is a double quote.
+
+sub check(name as string, ok as boolean)
+    m.total = m.total + 1
+    if not ok
+        m.failed = m.failed + 1
+        print "FAIL " + name
+    end if
+end sub
+
+function jq(text as string) as string
+    return text.replace("`", chr(34))
+end function
+
+function resp(body as string) as object
+    return { status: 200, headers: {}, body: jq(body) }
+end function
+
+sub fails(name as string, r as object, kind as string)
+    good = not r.ok and JfSame(r.reason, kind)
+    if good
+        text = FormatJson(r)
+        for each leak in ["TOKENSHAPED", "SECRETNAME", "0123456789abcdef", "media.example"]
+            if instr(1, text, leak) > 0
+                good = false
+            end if
+        end for
+    end if
+    check(name, good)
+end sub
+
+function LIB() as string
+    return "0123456789abcdef0123456789abcdef"
+end function
+
+function page(items as string, total as string, start as string) as object
+    body = "{`Items`:[" + items + "]"
+    if total <> ""
+        body = body + ",`TotalRecordCount`:" + total
+    end if
+    if start <> ""
+        body = body + ",`StartIndex`:" + start
+    end if
+    return resp(body + "}")
+end function
+
+function movie1() as string
+    return "{`Id`:`AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE`,`Name`:`SECRETNAME one`,`Type`:`Movie`,`RunTimeTicks`:54000000000,`DateCreated`:`2024-03-05T10:20:30.1234567Z`,`PremiereDate`:`1999-12-31T23:00:00-02:00`,`ProductionYear`:1999,`OfficialRating`:`PG-13`,`Genres`:[`Drama`,`Comedy`],`Tags`:[`x`],`Studios`:[{`Name`:` Acme `},{`Name`:null},null,{`Id`:`s`},{`Name`:`B`}]}"
+end function
+
+function episode1() as string
+    return "{`Id`:`11111111111111111111111111111111`,`Type`:`Episode`,`SeriesId`:`22222222-2222-2222-2222-222222222222`,`SeasonId`:`33333333333333333333333333333333`,`ParentIndexNumber`:2,`IndexNumber`:5,`RunTimeTicks`:18000000000,`DateCreated`:`2024-03-05T10:20:30+05:30`,`OfficialRating`:``}"
+end function
+
+sub main()
+    m.total = 0
+    m.failed = 0
+
+    ' ---- Dates and ticks ----
+    check("created at, with a fraction of seven digits", JfEpochMsOf("2024-03-05T10:20:30.1234567Z") = 1709634030123#)
+    check("created at, no zone is UTC", JfEpochMsOf("2024-03-05T10:20:30") = 1709634030000#)
+    check("created at, a short fraction is padded", JfEpochMsOf("2024-03-05T10:20:30.5Z") = 1709634030500#)
+    check("created at, an offset is honoured", JfEpochMsOf("2024-03-05T10:20:30+05:30") = 1709614230000#)
+    check("created at, a negative offset", JfEpochMsOf("2024-03-05T10:20:30-05:30") = 1709653830000#)
+    check("created at, before 1970", JfEpochMsOf("1969-12-31T23:59:59Z") = -1000#)
+    check("created at, 1970", JfEpochMsOf("1970-01-01T00:00:00Z") = 0#)
+    check("created at, a leap day", JfEpochMsOf("2000-02-29T00:00:00Z") = 951782400000#)
+    check("created at, year 1", JfEpochMsOf("0001-01-01T00:00:00Z") = -62135596800000#)
+    check("created at, year 9999", JfEpochMsOf("9999-12-31T23:59:59Z") = 253402300799000#)
+    for each bad in ["", "garbage", "2024-03-05", "2024-03-05T10:20", "2023-02-29T00:00:00Z", "1900-02-29T00:00:00Z", "2024-13-01T00:00:00Z", "2024-00-10T00:00:00Z", "2024-04-31T00:00:00Z", "2024-03-05T24:00:00Z", "2024-03-05T10:60:00Z", "2024-03-05T10:20:60Z", "2024-03-05T10:20:30+19:00", "2024-03-05T10:20:30+18:30", "2024-03-05T10:20:30+05:60", "2024-03-05 10:20:30Z", "2024-03-05T10:20:30.Z", "2024-03-05T10:20:30.1234567890Z", "2024-03-05T10:20:30ZZ", "  2024-03-05T10:20:30Z", "2024-03-05T10:20:30z"]
+        check("not a date: [" + bad + "]", type(JfEpochMsOf(bad)) = "Invalid")
+    end for
+    check("a date that is not text is none", type(JfEpochMsOf(5)) = "Invalid" and type(JfEpochMsOf(invalid)) = "Invalid")
+    check("a date over 40 characters is none", type(JfEpochMsOf("2024-03-05T10:20:30Z" + String(30, " "))) = "Invalid")
+    check("a leap year", JfEpochMsOf("2024-02-29T00:00:00Z") = 1709164800000#)
+    check("an offset of 18:00 is the largest", type(JfEpochMsOf("2024-03-05T10:20:30+18:00")) <> "Invalid")
+    check("premiere date, UTC", JfSame(JfPremiereDateOf("2020-06-15T00:00:00Z"), "2020-06-15"))
+    check("premiere date, an offset moves the day forward", JfSame(JfPremiereDateOf("1999-12-31T23:00:00-02:00"), "2000-01-01"))
+    check("premiere date, an offset moves the day back", JfSame(JfPremiereDateOf("2000-01-01T01:00:00+02:00"), "1999-12-31"))
+    check("premiere date, before 1970", JfSame(JfPremiereDateOf("1950-07-04T12:00:00Z"), "1950-07-04"))
+    check("premiere date, year 1 is allowed", JfSame(JfPremiereDateOf("0001-01-01T00:00:00Z"), "0001-01-01"))
+    check("premiere date, an offset out of year 1 is none", type(JfPremiereDateOf("0001-01-01T00:00:00+01:00")) = "Invalid")
+    check("premiere date, year 9999 is allowed", JfSame(JfPremiereDateOf("9999-12-31T00:00:00Z"), "9999-12-31"))
+    check("premiere date, an offset out of year 9999 is none", type(JfPremiereDateOf("9999-12-31T23:00:00-02:00")) = "Invalid")
+    check("premiere date of nothing", type(JfPremiereDateOf(invalid)) = "Invalid" and type(JfPremiereDateOf("x")) = "Invalid")
+    check("every month's last day round trips", JfSame(JfPremiereDateOf("2023-02-28T00:00:00Z"), "2023-02-28") and JfSame(JfPremiereDateOf("2024-02-29T23:59:59Z"), "2024-02-29") and JfSame(JfPremiereDateOf("2023-12-31T00:00:00Z"), "2023-12-31"))
+    n = 0
+    for each d in ["1900-03-01", "1970-01-01", "1999-12-31", "2000-02-29", "2038-01-19", "2100-03-01", "0400-02-29", "1582-10-15"]
+        if JfSame(JfPremiereDateOf(d + "T00:00:00Z"), d)
+            n = n + 1
+        end if
+    end for
+    check("dates round trip through the epoch", n = 8)
+
+    ' ---- An items page ----
+    r = JfParseItemsPage(page(movie1() + "," + episode1() + ",{`Id`:`44444444444444444444444444444444`,`Type`:`Movie`,`DateCreated`:`2024-03-05T10:20:30Z`},{`Id`:`55555555555555555555555555555555`,`Type`:`Video`,`RunTimeTicks`:10000}", "4", "0"), "{" + UCase(LIB()) + "}", 0, 200)
+    check("an items page", r.ok and r.value.items.count() = 4 and r.value.totalCount = 4 and r.value.startIndex = 0)
+    a = r.value.items[0]
+    check("a movie: id, kind, library", JfSame(a.id, "aaaaaaaabbbbccccddddeeeeeeeeeeee") and a.kind = "movie" and JfSame(a.libraryId, LIB()))
+    check("a movie: no series", type(a.seriesId) = "Invalid" and type(a.seasonId) = "Invalid")
+    check("a movie: year, rating, lists", a.productionYear = 1999 and JfSame(a.officialRating, "PG-13") and a.genres.count() = 2 and JfSame(a.genres[0], "Drama") and a.tags.count() = 1)
+    check("a movie: studios are cleaned and the empty ones dropped", a.studios.count() = 2 and JfSame(a.studios[0], "Acme") and JfSame(a.studios[1], "B"))
+    check("a movie: runtime is floorDiv(ticks, 10000)", a.runtimeMs = 5400000#)
+    check("a movie: created at", a.createdAtMs = 1709634030123#)
+    check("a movie: premiere date", JfSame(a.premiere, "2000-01-01"))
+    check("a movie: no season or episode number", type(a.season) = "Invalid" and type(a.episode) = "Invalid")
+    check("a movie: the name is not kept", not a.doesExist("name") and not a.doesExist("Name") and instr(1, FormatJson(r.value), "SECRETNAME") = 0)
+    check("a movie: no deletedAt", not a.doesExist("deletedAtMs"))
+    e = r.value.items[1]
+    check("an episode", e.kind = "episode" and JfSame(e.seriesId, "22222222222222222222222222222222") and JfSame(e.seasonId, "33333333333333333333333333333333") and e.season = 2 and e.episode = 5 and e.runtimeMs = 1800000#)
+    check("an episode: the empty rating is a value of its own", JfSame(e.officialRating, "") and JfIsText(e.officialRating))
+    check("an episode: created at honours the offset", e.createdAtMs = 1709614230000#)
+    check("an episode: no premiere date", type(e.premiere) = "Invalid")
+    check("an item with no runtime has none (so it is left out of the pool)", type(r.value.items[2].runtimeMs) = "Invalid")
+    check("another kind is other", r.value.items[3].kind = "other")
+    check("a list of nothing is nothing", a.genres.count() = 2 and e.genres.count() = 0 and e.tags.count() = 0 and e.studios.count() = 0)
+
+    check("an empty page", JfParseItemsPage(page("", "0", "0"), LIB(), 0, 200).value.items.count() = 0)
+    check("a page with no StartIndex", JfParseItemsPage(page(movie1(), "1", ""), LIB(), 0, 200).ok)
+    r = JfParseItemsPage(page(movie1(), "", "400"), LIB(), 400, 50)
+    check("a later page carries no total", r.ok and type(r.value.totalCount) = "Invalid" and r.value.startIndex = 400)
+    check("a later page is not asked to carry one, and one is not kept", JfParseItemsPage(page(movie1(), "9", "400"), LIB(), 400, 50).value.totalCount = invalid)
+    fails("a first page with no total", JfParseItemsPage(page(movie1(), "", "0"), LIB(), 0, 200), "ServerError")
+    fails("a total over the cap", JfParseItemsPage(page(movie1(), stri(JfMaxTotalItems() + 1), "0"), LIB(), 0, 200), "ServerError")
+    check("a total at the cap", JfParseItemsPage(page(movie1(), stri(JfMaxTotalItems()), "0"), LIB(), 0, 200).ok)
+    fails("a page with more items than asked for", JfParseItemsPage(page(movie1() + "," + movie1(), "2", "0"), LIB(), 0, 1), "NotJellyfin")
+    fails("a page that is for another window", JfParseItemsPage(page(movie1(), "1", "0"), LIB(), 200, 200), "NotJellyfin")
+    fails("a negative total", JfParseItemsPage(page(movie1(), "-1", "0"), LIB(), 0, 200), "NotJellyfin")
+    fails("a total that is a fraction", JfParseItemsPage(page(movie1(), "1.5", "0"), LIB(), 0, 200), "NotJellyfin")
+    fails("a total that is text", JfParseItemsPage(page(movie1(), "`1`", "0"), LIB(), 0, 200), "NotJellyfin")
+    fails("a start that is text", JfParseItemsPage(page(movie1(), "1", "`0`"), LIB(), 0, 200), "NotJellyfin")
+    fails("a total outside 32 bits", JfParseItemsPage(page(movie1(), "99999999999", "0"), LIB(), 0, 200), "NotJellyfin")
+    fails("no Items", JfParseItemsPage(resp("{`TotalRecordCount`:0}"), LIB(), 0, 200), "NotJellyfin")
+    fails("Items that is an object", JfParseItemsPage(resp("{`Items`:{},`TotalRecordCount`:0}"), LIB(), 0, 200), "NotJellyfin")
+    fails("a root that is a list", JfParseItemsPage(resp("[]"), LIB(), 0, 200), "NotJellyfin")
+    fails("a body that is not JSON", JfParseItemsPage(resp("TOKENSHAPED"), LIB(), 0, 200), "NotJellyfin")
+    fails("an empty body", JfParseItemsPage(resp(""), LIB(), 0, 200), "NotJellyfin")
+    fails("a 401 is an expired session", JfParseItemsPage({ status: 401, headers: {}, body: "" }, LIB(), 0, 200), "SessionExpired")
+    fails("a body over the cap", JfParseItemsPage({ status: 200, headers: {}, body: "", tooLarge: true }, LIB(), 0, 200), "ServerError")
+    fails("a body over the cap by its byte count", JfParseItemsPage({ status: 200, headers: {}, body: "{}", bodyBytes: 1048577 }, LIB(), 0, 200), "ServerError")
+    fails("a bad library id", JfParseItemsPage(page(movie1(), "1", "0"), "nope", 0, 200), "Unknown")
+    fails("a bad window", JfParseItemsPage(page(movie1(), "1", "0"), LIB(), 0, 201), "Unknown")
+    fails("a window of text", JfParseItemsPage(page(movie1(), "1", "0"), LIB(), "0", 200), "Unknown")
+
+    ' A page whose single item is hostile.
+    hostile = [
+        "5", "null", "[]", "`x`", "{}", "{`Id`:5,`Type`:`Movie`}", "{`Id`:null}", "{`Id`:`nope`}", "{`Id`:`" + LIB() + "0`}", "{`Id`:`" + String(65, "a") + "`}", "{`Id`:`" + String(5000, "a") + "`}",
+        "{`Id`:`" + LIB() + "`,`SeriesId`:`not-an-id`}", "{`Id`:`" + LIB() + "`,`SeasonId`:5}", "{`Id`:`" + LIB() + "`,`ParentId`:`nope`}",
+        "{`Id`:`" + LIB() + "`,`Type`:5}", "{`Id`:`" + LIB() + "`,`OfficialRating`:5}", "{`Id`:`" + LIB() + "`,`DateCreated`:5}", "{`Id`:`" + LIB() + "`,`PremiereDate`:[]}",
+        "{`Id`:`" + LIB() + "`,`Genres`:`Drama`}", "{`Id`:`" + LIB() + "`,`Genres`:[5]}", "{`Id`:`" + LIB() + "`,`Genres`:[null]}", "{`Id`:`" + LIB() + "`,`Tags`:{}}", "{`Id`:`" + LIB() + "`,`Tags`:[[`x`]]}",
+        "{`Id`:`" + LIB() + "`,`Studios`:{}}", "{`Id`:`" + LIB() + "`,`Studios`:[5]}", "{`Id`:`" + LIB() + "`,`Studios`:[`x`]}", "{`Id`:`" + LIB() + "`,`Studios`:[{`Name`:5}]}",
+        "{`Id`:`" + LIB() + "`,`ProductionYear`:`1999`}", "{`Id`:`" + LIB() + "`,`ProductionYear`:1.5}", "{`Id`:`" + LIB() + "`,`ProductionYear`:3000000000}", "{`Id`:`" + LIB() + "`,`ProductionYear`:true}",
+        "{`Id`:`" + LIB() + "`,`ParentIndexNumber`:`2`}", "{`Id`:`" + LIB() + "`,`IndexNumber`:2.5}", "{`Id`:`" + LIB() + "`,`IndexNumber`:99999999999}",
+        "{`Id`:`" + LIB() + "`,`RunTimeTicks`:`36000000000`}", "{`Id`:`" + LIB() + "`,`RunTimeTicks`:1.5}", "{`Id`:`" + LIB() + "`,`RunTimeTicks`:true}", "{`Id`:`" + LIB() + "`,`RunTimeTicks`:[1]}"
+    ]
+    for each h in hostile
+        fails("a hostile item fails the page: " + left(h, 44), JfParseItemsPage(page(h, "1", "0"), LIB(), 0, 200), "NotJellyfin")
+    end for
+    ok1 = JfParseItemsPage(page("{`Id`:`" + LIB() + "`,`Type`:`Movie`,`ProductionYear`:null,`Genres`:null,`Tags`:null,`Studios`:null,`SeriesId`:null,`RunTimeTicks`:null,`OfficialRating`:null,`DateCreated`:null,`IndexNumber`:null}", "1", "0"), LIB(), 0, 200)
+    check("null fields are none", ok1.ok and ok1.value.items[0].genres.count() = 0 and type(ok1.value.items[0].productionYear) = "Invalid" and type(ok1.value.items[0].officialRating) = "Invalid" and type(ok1.value.items[0].runtimeMs) = "Invalid" and type(ok1.value.items[0].createdAtMs) = "Invalid")
+    odd = JfParseItemsPage(page("{`Id`:`" + LIB() + "`,`DateCreated`:`garbage`,`PremiereDate`:`garbage`}", "1", "0"), LIB(), 0, 200)
+    check("an unreadable date is none, not a failure", odd.ok and type(odd.value.items[0].createdAtMs) = "Invalid" and type(odd.value.items[0].premiere) = "Invalid")
+    check("an unknown field of any shape is ignored", JfParseItemsPage(page("{`Id`:`" + LIB() + "`,`Mystery`:{`a`:[1,{`b`:null}]},`__proto__`:{}}", "1", "0"), LIB(), 0, 200).ok)
+    check("a year written as 1999.0 is accepted", JfParseItemsPage(page("{`Id`:`" + LIB() + "`,`ProductionYear`:1999.0}", "1", "0"), LIB(), 0, 200).value.items[0].productionYear = 1999)
+    check("a tick count past 32 bits is read exactly", JfParseItemsPage(page("{`Id`:`" + LIB() + "`,`RunTimeTicks`:36000009999}", "1", "0"), LIB(), 0, 200).value.items[0].runtimeMs = 3600000#)
+    check("a tick count of zero is no runtime", type(JfParseItemsPage(page("{`Id`:`" + LIB() + "`,`RunTimeTicks`:0}", "1", "0"), LIB(), 0, 200).value.items[0].runtimeMs) = "Invalid")
+    check("a negative tick count is no runtime", type(JfParseItemsPage(page("{`Id`:`" + LIB() + "`,`RunTimeTicks`:-5}", "1", "0"), LIB(), 0, 200).value.items[0].runtimeMs) = "Invalid")
+    check("the largest tick count is a runtime", JfParseItemsPage(page("{`Id`:`" + LIB() + "`,`RunTimeTicks`:9223372036854775807}", "1", "0"), LIB(), 0, 200).value.items[0].runtimeMs = 922337203685477#)
+    check("a tick count under 10000 is a runtime of zero", JfParseItemsPage(page("{`Id`:`" + LIB() + "`,`RunTimeTicks`:9999}", "1", "0"), LIB(), 0, 200).value.items[0].runtimeMs = 0#)
+    check("a Double tick count is read exactly", JfFloorDiv10000(36000009999#) = 3600000# and JfFloorDiv10000(9007199254740991#) = 900719925474# and JfFloorDiv10000(99999999#) = 9999# and JfFloorDiv10000(100000000#) = 10000# and JfFloorDiv10000(123456789012345#) = 12345678901#)
+
+    many = []
+    for i = 1 to 20
+        many.push("{`Name`:`Studio" + stri(i) + "`}")
+    end for
+    sm = JfParseItemsPage(page("{`Id`:`" + LIB() + "`,`Studios`:[" + many.join(",") + "]}", "1", "0"), LIB(), 0, 200)
+    check("at most 16 studios are kept, in order", sm.ok and sm.value.items[0].studios.count() = 16 and JfSame(sm.value.items[0].studios[0], "Studio 1") and JfSame(sm.value.items[0].studios[15], "Studio 16"))
+    sm = JfParseItemsPage(page("{`Id`:`" + LIB() + "`,`Studios`:[{`Name`:`" + String(257, "s") + "`},{`Name`:`" + String(256, "t") + "`},{`Name`:`​`},{`Name`:`  `}]}", "1", "0"), LIB(), 0, 200)
+    check("a studio name over 256 is dropped, one of 256 is kept, nothing-left names are dropped", sm.value.items[0].studios.count() = 1 and len(sm.value.items[0].studios[0]) = 256)
+
+    ' ---- Series ----
+    sp = JfParseSeriesPage(page("{`Id`:`66666666-6666-6666-6666-666666666666`,`Name`:`SECRETNAME`,`OfficialRating`:`TV-14`,`Genres`:[`Drama`],`Tags`:[],`Studios`:[{`Name`:`Net`}]},{`Id`:`77777777777777777777777777777777`,`OfficialRating`:` `}", "2", "0"), 0, 200)
+    check("a series page", sp.ok and sp.value.series.count() = 2 and JfSame(sp.value.series[0].id, "66666666666666666666666666666666") and JfSame(sp.value.series[0].officialRating, "TV-14") and sp.value.series[0].genres.count() = 1 and JfSame(sp.value.series[0].studios[0], "Net") and sp.value.totalCount = 2)
+    check("a series rating of a space is kept as it is", JfSame(sp.value.series[1].officialRating, " ") and len(sp.value.series[1].officialRating) = 1)
+    check("a series' name is not kept", instr(1, FormatJson(sp.value), "SECRETNAME") = 0)
+    fails("a series with a bad id", JfParseSeriesPage(page("{`Id`:`x`}", "1", "0"), 0, 200), "NotJellyfin")
+    fails("a series with a name that is not text", JfParseSeriesPage(page("{`Id`:`" + LIB() + "`,`Name`:5}", "1", "0"), 0, 200), "NotJellyfin")
+    fails("a series with genres that are not a list", JfParseSeriesPage(page("{`Id`:`" + LIB() + "`,`Genres`:5}", "1", "0"), 0, 200), "NotJellyfin")
+    fails("a series page over its limit", JfParseSeriesPage(page("{`Id`:`" + LIB() + "`},{`Id`:`" + UCase(LIB()) + "`}", "2", "0"), 0, 1), "NotJellyfin")
+    one = resp("{`Id`:`" + UCase(LIB()) + "`,`Type`:`Series`,`Name`:`n`,`OfficialRating`:`TV-MA`,`Genres`:[`A`]}")
+    s1 = JfParseSeries(one, LIB())
+    check("a series by id", s1.ok and JfSame(s1.value.id, LIB()) and JfSame(s1.value.officialRating, "TV-MA"))
+    check("a 404 is no such series", JfParseSeries({ status: 404, headers: {}, body: "" }, LIB()).ok and type(JfParseSeries({ status: 404, headers: {}, body: "" }, LIB()).value) = "Invalid")
+    check("another type is no such series", type(JfParseSeries(resp("{`Id`:`" + LIB() + "`,`Type`:`Movie`}"), LIB()).value) = "Invalid" and JfParseSeries(resp("{`Id`:`" + LIB() + "`,`Type`:`Movie`}"), LIB()).ok)
+    check("no type is no such series", type(JfParseSeries(resp("{`Id`:`" + LIB() + "`}"), LIB()).value) = "Invalid")
+    fails("an answer about another series", JfParseSeries(resp("{`Id`:`11111111111111111111111111111111`,`Type`:`Series`}"), LIB()), "NotJellyfin")
+    fails("a series by id with a type that is not text", JfParseSeries(resp("{`Id`:`" + LIB() + "`,`Type`:5}"), LIB()), "NotJellyfin")
+    fails("a series by id that is not JSON", JfParseSeries(resp("TOKENSHAPED"), LIB()), "NotJellyfin")
+    fails("a series by id with a 500", JfParseSeries({ status: 500, headers: {}, body: "" }, LIB()), "ServerError")
+    fails("a series by id with a 401", JfParseSeries({ status: 401, headers: {}, body: "" }, LIB()), "SessionExpired")
+    fails("a series by id asked with a bad id", JfParseSeries(one, "x"), "Unknown")
+
+    ' ---- Collections ----
+    cp = JfParseCollectionsPage(page("{`Id`:`88888888-8888-8888-8888-888888888888`,`Name`:`Box`},{`Id`:`99999999999999999999999999999999`},{`Id`:`" + LIB() + "`,`Name`:null}", "3", "0"), 0, 100)
+    check("a collections page", cp.ok and cp.value.collections.count() = 3 and JfSame(cp.value.collections[0].id, "88888888888888888888888888888888") and JfSame(cp.value.collections[0].name, "Box"))
+    check("a collection with no name has none", type(cp.value.collections[1].name) = "Invalid" and type(cp.value.collections[2].name) = "Invalid")
+    fails("a collection with a bad id", JfParseCollectionsPage(page("{`Id`:`x`}", "1", "0"), 0, 100), "NotJellyfin")
+    fails("a collection with a name that is not text", JfParseCollectionsPage(page("{`Id`:`" + LIB() + "`,`Name`:5}", "1", "0"), 0, 100), "NotJellyfin")
+    check("a collections page ignores every other field", JfParseCollectionsPage(page("{`Id`:`" + LIB() + "`,`Genres`:5,`Studios`:{}}", "1", "0"), 0, 100).ok)
+    mp = JfParseCollectionMembersPage(page("{`Id`:`" + LIB() + "`,`Type`:`Movie`},{`Id`:`11111111111111111111111111111111`,`Type`:`Episode`},{`Id`:`22222222222222222222222222222222`,`Type`:`Series`},{`Id`:`33333333333333333333333333333333`,`Type`:`Season`},{`Id`:`44444444444444444444444444444444`,`Type`:`BoxSet`},{`Id`:`55555555555555555555555555555555`,`Type`:`Photo`},{`Id`:`66666666666666666666666666666666`}", "7", "0"), 0, 100)
+    check("members by kind", mp.ok and mp.value.members.count() = 7 and mp.value.members[0].kind = "movie" and mp.value.members[1].kind = "episode" and mp.value.members[2].kind = "series" and mp.value.members[3].kind = "season" and mp.value.members[4].kind = "collection" and mp.value.members[5].kind = "other" and mp.value.members[6].kind = "other")
+    fails("a member with a bad id", JfParseCollectionMembersPage(page("{`Id`:`x`,`Type`:`Movie`}", "1", "0"), 0, 100), "NotJellyfin")
+    fails("a member with a type that is not text", JfParseCollectionMembersPage(page("{`Id`:`" + LIB() + "`,`Type`:5}", "1", "0"), 0, 100), "NotJellyfin")
+    coll = JfCollectionFromMembers(cp.value.collections[0], mp.value.members)
+    check("a collection is made of its members by kind", coll.movies.count() = 1 and coll.episodes.count() = 1 and coll.series.count() = 1 and coll.seasons.count() = 1 and JfSame(coll.movies[0], LIB()) and JfSame(coll.name, "Box") and JfSame(coll.id, "88888888888888888888888888888888"))
+    check("a nested collection and another kind are not listed", coll.movies.count() + coll.episodes.count() + coll.series.count() + coll.seasons.count() = 4)
+
+    ' ---- Playback info ----
+    pi = "{`MediaSources`:[{`Id`:`src1`,`Name`:`SECRETNAME v1`,`Container`:`MKV`,`RunTimeTicks`:36000000000,`SupportsDirectPlay`:true,`SupportsDirectStream`:true,`SupportsTranscoding`:true,`Bitrate`:8000000,`DefaultAudioStreamIndex`:1,`DefaultSubtitleStreamIndex`:-1,`Path`:`/data/PATHLEAK.mkv`,`TranscodingUrl`:`/videos/x?api_key=TOKENSHAPED`,`TranscodeReasons`:`VideoCodecNotSupported, AudioCodecNotSupported,,`,`MediaStreams`:["
+    pi = pi + "{`Index`:0,`Type`:`Video`,`Codec`:`H264`,`Profile`:`High`,`Level`:41,`BitDepth`:8,`Width`:1920,`Height`:1080},{`Index`:1,`Type`:`Audio`,`Codec`:`ac3`,`Channels`:6,`Language`:`eng`,`IsDefault`:true},{`Index`:2,`Type`:`Subtitle`,`Codec`:`subrip`,`DeliveryMethod`:`External`,`IsExternal`:true},{`Index`:3,`Type`:`Subtitle`,`Codec`:`PGSSUB`,`DeliveryMethod`:`Encode`},{`Index`:4,`Type`:`Data`},{`Type`:`Audio`,`Codec`:`aac`},{`Index`:6,`Type`:`Audio`,`Codec`:`aac`,`Channels`:2},{`Index`:7,`Type`:`Subtitle`,`Codec`:`srt`,`DeliveryMethod`:`Embed`,`IsForced`:true}]}],`PlaySessionId`:`play_1-a`}"
+    r = JfParsePlaybackInfo(resp(pi))
+    check("a playback info answer", r.ok and r.value.sources.count() = 1 and JfSame(r.value.playSessionId, "play_1-a") and type(r.value.errorCode) = "Invalid")
+    s = r.value.sources[0]
+    check("a source", JfSame(s.id, "src1") and JfSame(s.container, "mkv") and s.runtimeMs = 3600000# and s.supportsDirectPlay and s.supportsDirectStream and s.supportsTranscoding and s.bitrate = 8000000)
+    check("the default tracks", s.defaultAudioIndex = 1 and s.defaultSubtitleIndex = -1)
+    check("transcode reasons from a comma-separated text", s.transcodeReasons.count() = 2 and JfSame(s.transcodeReasons[0], "VideoCodecNotSupported") and JfSame(s.transcodeReasons[1], "AudioCodecNotSupported"))
+    check("a path and a URL are never read", instr(1, FormatJson(r.value), "PATHLEAK") = 0 and instr(1, FormatJson(r.value), "TOKENSHAPED") = 0 and instr(1, FormatJson(r.value), "api_key") = 0)
+    st = s.streams
+    check("tracks: video, audio and subtitles only, tracks with no index dropped", st.count() = 6)
+    check("a video track", st[0].kind = "VIDEO" and st[0].index = 0 and JfSame(st[0].codec, "h264") and JfSame(st[0].profile, "high") and st[0].level = 41 and st[0].bitDepth = 8 and st[0].width = 1920 and st[0].height = 1080 and st[0].position = 0 and type(st[0].delivery) = "Invalid")
+    check("an audio track", st[1].kind = "AUDIO" and JfSame(st[1].codec, "ac3") and st[1].channels = 6 and JfSame(st[1].language, "eng") and st[1].isDefault and st[1].position = 0 and type(st[1].profile) = "Invalid")
+    check("an external subtitle has no position in the file", st[2].kind = "SUBTITLE" and st[2].delivery = "SEPARATE" and st[2].isExternal and type(st[2].position) = "Invalid")
+    check("a picture subtitle is burned in, and is the first embedded subtitle", st[3].delivery = "BURNED_IN" and JfSame(st[3].codec, "pgssub") and st[3].position = 0)
+    check("a track with no index still holds its place in the count", st[4].index = 6 and st[4].position = 2)
+    check("a forced embedded subtitle", st[5].delivery = "IN_STREAM" and st[5].isForced and st[5].position = 1)
+    check("a data track is dropped", st.count() = 6)
+    check("no sources is allowed", JfParsePlaybackInfo(resp("{`MediaSources`:[],`PlaySessionId`:`p`}")).value.sources.count() = 0 and JfParsePlaybackInfo(resp("{}")).value.sources.count() = 0)
+    check("a blank play session is none", type(JfParsePlaybackInfo(resp("{`PlaySessionId`:`   `}")).value.playSessionId) = "Invalid" and type(JfParsePlaybackInfo(resp("{`PlaySessionId`:``}")).value.playSessionId) = "Invalid" and type(JfParsePlaybackInfo(resp("{`PlaySessionId`:null}")).value.playSessionId) = "Invalid")
+    fails("a play session with a character an id may not hold", JfParsePlaybackInfo(resp("{`PlaySessionId`:`a/b`}")), "NotJellyfin")
+    fails("a play session that is not text", JfParsePlaybackInfo(resp("{`PlaySessionId`:5}")), "NotJellyfin")
+    fails("an answer with an error code is a server error", JfParsePlaybackInfo(resp("{`ErrorCode`:`NoCompatibleStream`,`MediaSources`:[]}")), "ServerError")
+    fails("a bad source id in an answer with an error code is NotJellyfin first", JfParsePlaybackInfo(resp("{`ErrorCode`:`X`,`MediaSources`:[{`Id`:`a/b`}]}")), "NotJellyfin")
+    fails("an error code that is not text", JfParsePlaybackInfo(resp("{`ErrorCode`:5}")), "NotJellyfin")
+    bad = [
+        "{`MediaSources`:5}", "{`MediaSources`:[5]}", "{`MediaSources`:[{}]}", "{`MediaSources`:[{`Id`:5}]}", "{`MediaSources`:[{`Id`:``}]}", "{`MediaSources`:[{`Id`:`..`}]}", "{`MediaSources`:[{`Id`:`a b`}]}",
+        "{`MediaSources`:[{`Id`:`s`,`Name`:5}]}", "{`MediaSources`:[{`Id`:`s`,`Container`:[]}]}", "{`MediaSources`:[{`Id`:`s`,`RunTimeTicks`:`5`}]}", "{`MediaSources`:[{`Id`:`s`,`SupportsDirectPlay`:null}]}",
+        "{`MediaSources`:[{`Id`:`s`,`SupportsDirectStream`:`true`}]}", "{`MediaSources`:[{`Id`:`s`,`SupportsTranscoding`:1}]}", "{`MediaSources`:[{`Id`:`s`,`Bitrate`:`1`}]}", "{`MediaSources`:[{`Id`:`s`,`Bitrate`:1.5}]}",
+        "{`MediaSources`:[{`Id`:`s`,`DefaultAudioStreamIndex`:`1`}]}", "{`MediaSources`:[{`Id`:`s`,`DefaultSubtitleStreamIndex`:99999999999}]}", "{`MediaSources`:[{`Id`:`s`,`MediaStreams`:{}}]}",
+        "{`MediaSources`:[{`Id`:`s`,`MediaStreams`:[5]}]}", "{`MediaSources`:[{`Id`:`s`,`MediaStreams`:[{`Type`:5}]}]}", "{`MediaSources`:[{`Id`:`s`,`MediaStreams`:[{`Type`:null}]}]}", "{`MediaSources`:[{`Id`:`s`,`MediaStreams`:[{`Type`:`Audio`,`Index`:`1`}]}]}",
+        "{`MediaSources`:[{`Id`:`s`,`MediaStreams`:[{`Type`:`Data`,`Codec`:5}]}]}", "{`MediaSources`:[{`Id`:`s`,`MediaStreams`:[{`Type`:`Audio`,`IsDefault`:null}]}]}", "{`MediaSources`:[{`Id`:`s`,`MediaStreams`:[{`Type`:`Audio`,`IsForced`:`no`}]}]}",
+        "{`MediaSources`:[{`Id`:`s`,`MediaStreams`:[{`Type`:`Audio`,`Channels`:2.5}]}]}", "{`MediaSources`:[{`Id`:`s`,`MediaStreams`:[{`Type`:`Audio`,`DeliveryMethod`:5}]}]}"
+    ]
+    for each b in bad
+        fails("a hostile playback answer fails: " + left(b, 60), JfParsePlaybackInfo(resp(b)), "NotJellyfin")
+    end for
+    lenient = JfParsePlaybackInfo(resp("{`MediaSources`:[{`Id`:`s`,`MediaStreams`:[{`Type`:`Video`,`Index`:0,`Level`:`41`,`BitDepth`:8.5,`Profile`:`High`}]}]}"))
+    check("a level or a bit depth that is not a whole number is no fact, not a failure", lenient.ok and type(lenient.value.sources[0].streams[0].level) = "Invalid" and type(lenient.value.sources[0].streams[0].bitDepth) = "Invalid")
+    check("a bitrate past 32 bits is clamped", JfParsePlaybackInfo(resp("{`MediaSources`:[{`Id`:`s`,`Bitrate`:99999999999}]}")).value.sources[0].bitrate = 2147483647)
+    check("a negative bitrate is zero", JfParsePlaybackInfo(resp("{`MediaSources`:[{`Id`:`s`,`Bitrate`:-5}]}")).value.sources[0].bitrate = 0)
+    check("transcode reasons from a list", JfParsePlaybackInfo(resp("{`MediaSources`:[{`Id`:`s`,`TranscodeReasons`:[`A`,5,`B`,null]}]}")).value.sources[0].transcodeReasons.count() = 2)
+    check("transcode reasons of another shape are none", JfParsePlaybackInfo(resp("{`MediaSources`:[{`Id`:`s`,`TranscodeReasons`:5}]}")).value.sources[0].transcodeReasons.count() = 0)
+    check("a codec name over 64 characters is no codec", type(JfParsePlaybackInfo(resp("{`MediaSources`:[{`Id`:`s`,`MediaStreams`:[{`Type`:`Audio`,`Index`:0,`Codec`:`" + String(65, "c") + "`}]}]}")).value.sources[0].streams[0].codec) = "Invalid")
+    many = []
+    for i = 1 to 33
+        many.push("{`Id`:`s" + stri(i) + "`}")
+    end for
+    fails("more than 32 sources", JfParsePlaybackInfo(resp("{`MediaSources`:[" + many.join(",") + "]}")), "NotJellyfin")
+    tracks = []
+    for i = 0 to 256
+        tracks.push("{`Type`:`Audio`,`Index`:" + stri(i) + "}")
+    end for
+    fails("more than 256 tracks", JfParsePlaybackInfo(resp("{`MediaSources`:[{`Id`:`s`,`MediaStreams`:[" + tracks.join(",") + "]}]}")), "NotJellyfin")
+    fails("playback info with a 401", JfParsePlaybackInfo({ status: 401, headers: {}, body: "" }), "SessionExpired")
+    fails("playback info with a 500", JfParsePlaybackInfo({ status: 500, headers: {}, body: "" }), "ServerError")
+    fails("playback info over the cap", JfParsePlaybackInfo({ status: 200, headers: {}, body: "", tooLarge: true }), "ServerError")
+
+    ' From the parsed answer to the URLs, end to end.
+    address = JfServerAddress("https", "media.example.com", 443, "", false).value
+    u = JfHlsUrl(address, LIB(), r.value.playSessionId, s, invalid, invalid, JfDeviceCapabilities(), false)
+    check("the HLS URL from a parsed answer names the source's default audio track", u.ok and instr(1, u.value, "MediaSourceId=src1") > 0 and instr(1, u.value, "AudioStreamIndex=1") > 0 and instr(1, u.value, "PlaySessionId=play_1-a") > 0)
+    check("that URL holds nothing from the server's own", instr(1, u.value, "PATHLEAK") = 0 and instr(1, u.value, "TOKENSHAPED") = 0 and instr(1, u.value, "api_key") = 0)
+    sub1 = JfSubtitleUrl(address, LIB(), s.id, st[2])
+    check("the subtitle URL from a parsed answer is a WebVTT URL", sub1.ok and JfSame(sub1.value, "https://media.example.com/Videos/" + LIB() + "/src1/Subtitles/2/0/Stream.vtt"))
+    check("an embedded text subtitle has no separate URL", type(JfSubtitleUrl(address, LIB(), s.id, st[5]).value) = "Invalid")
+    check("a burned-in picture subtitle has no separate URL", type(JfSubtitleUrl(address, LIB(), s.id, st[3]).value) = "Invalid")
+
+    print "DONE " + stri(m.total) + " checks, " + stri(m.failed) + " failed"
+end sub
