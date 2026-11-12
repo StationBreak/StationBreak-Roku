@@ -20,7 +20,7 @@ end function
 
 function inputOf() as object
     return {
-        baseUrl: "http://192.0.2.10:8096",
+        baseUrl: "http://192.168.1.10:8096",
         itemId: hid(7),
         mediaSourceId: hid(8),
         playSessionId: "synthetic-session-01",
@@ -75,7 +75,7 @@ end function
 sub main()
     m.total = 0
     m.failed = 0
-    expected = "http://192.0.2.10:8096/Videos/" + hid(7) + "/master.m3u8?MediaSourceId=" + hid(8) + "&PlaySessionId=synthetic-session-01"
+    expected = "http://192.168.1.10:8096/Videos/" + hid(7) + "/master.m3u8?MediaSourceId=" + hid(8) + "&PlaySessionId=synthetic-session-01"
     expected = expected + "&VideoCodec=h264&AudioCodec=aac&MaxAudioChannels=2&TranscodingMaxAudioChannels=2&MaxWidth=1920&MaxHeight=1080"
     expected = expected + "&h264-level=41&h264-profile=high,main,baseline,constrainedbaseline&h264-videobitdepth=8"
     expected = expected + "&MaxStreamingBitrate=12000000&VideoBitrate=11808000&AudioBitrate=192000&SegmentContainer=ts"
@@ -117,11 +117,32 @@ sub main()
     sub1 = inputOf()
     sub1.baseUrl = "https://media.example.test/jellyfin/"
     check("base: https, a sub path and a trailing slash", PlaybackContent(sub1, 0#).value.url = "https://media.example.test/jellyfin/Videos/" + hid(7) + "/master.m3u8?" + Mid(expected, instr(1, expected, "?") + 1))
-    sub1.baseUrl = "HTTP://192.0.2.10"
-    check("base: scheme in capitals, no port", Left(PlaybackContent(sub1, 0#).value.url, 38) = "http://192.0.2.10/Videos/" + Left(hid(7), 13))
-    sub1.baseUrl = "http://[2001:db8::10]:8096"
-    check("base: a bracketed IPv6 address", Left(PlaybackContent(sub1, 0#).value.url, 28) = "http://[2001:db8::10]:8096/V")
-    for each bad in ["", "   ", "192.0.2.10:8096", "ftp://192.0.2.10", "file:///etc/passwd", "javascript:alert(1)", "http://", "http:///x", "https://", "http://user:pw@192.0.2.10", "http://user@192.0.2.10", "http://192.0.2.10:8096?x=1", "http://192.0.2.10:8096#frag", "http://192.0.2.10:8096/a?b", "http://192.0.2.10:0", "http://192.0.2.10:65536", "http://192.0.2.10:80a", "http://192.0.2.10:", "http://192.0.2.10/../x", "http://192.0.2.10/a/./b", "http://192.0.2.10/a b", "http://192.0.2.10\x", "http://exa mple.test", "http://ex" + chr(10) + "ample.test", "http://[::1", "http://a_b.test", "http://.test", "http:/192.0.2.10", "http://192.0.2.10//x"]
+    sub1.baseUrl = "HTTP://192.168.1.10"
+    check("base: scheme in capitals, no port", Left(PlaybackContent(sub1, 0#).value.url, 40) = "http://192.168.1.10/Videos/" + Left(hid(7), 13))
+    sub1.baseUrl = "https://[2001:db8::10]:8096"
+    check("base: a bracketed IPv6 address", Left(PlaybackContent(sub1, 0#).value.url, 29) = "https://[2001:db8::10]:8096/V")
+    sub1.baseUrl = "https://192.0.2.10:8096"
+    check("base: https to any host", PlaybackContent(sub1, 0#).ok = true)
+    sub1.baseUrl = "https://example.com"
+    check("base: https to a public name", PlaybackContent(sub1, 0#).ok = true)
+
+    ' Plain http only for hosts on the local network (a token travels in the header).
+    for each good in ["http://127.0.0.1:8096", "http://127.255.255.254", "http://10.0.0.5", "http://10.255.255.255", "http://172.16.0.1", "http://172.31.255.254", "http://192.168.0.1", "http://169.254.10.20", "http://100.64.0.1", "http://100.127.255.254", "http://localhost:8096", "http://jellyfin", "http://nas.local", "http://NAS.LOCAL:8096", "http://[::1]:8096", "http://[fd00::10]", "http://[fc00::1]", "http://[fe80::1]", "http://[febf::1]"]
+        sub1.baseUrl = good
+        check("http local: allows " + good, PlaybackContent(sub1, 0#).ok = true)
+    end for
+    for each bad in ["http://example.com", "http://example.com:8096", "http://192.0.2.10", "http://8.8.8.8", "http://172.15.0.1", "http://172.32.0.1", "http://192.169.0.1", "http://169.253.0.1", "http://100.63.255.255", "http://100.128.0.1", "http://11.0.0.1", "http://128.0.0.1", "http://media.example.com.local.example.com", "http://nas.local.example.com", "http://[2001:db8::10]", "http://[fec0::1]", "http://[fe7f::1]", "http://[fb00::1]", "http://[::ffff:192.168.1.1]", "http://[::]", "http://[::2]"]
+        sub1.baseUrl = bad
+        check("http public: refuses " + bad, refused(sub1, 0#))
+    end for
+    ' Short, octal, hex and decimal spellings of an address are not a dotted quad: refused over http (some resolvers read them as another host).
+    for each bad in ["http://127.1", "http://0x7f.0.0.1", "http://0x7f000001", "http://2130706433", "http://017700000001", "http://010.0.0.1", "http://192.168.1", "http://192.168.001.010", "http://192.168.1.10.5", "http://192.168.1.256", "http://1", "http://0x7f", "http://1.2.3.4x", "http://10.0.0.1.example.com"]
+        sub1.baseUrl = bad
+        check("http numeric forms: refuses " + bad, refused(sub1, 0#))
+    end for
+    sub1.baseUrl = "http://example.com"
+    check("http public: a fixed reason that names the host nowhere", reasonLeaksNothing(sub1, 0#) and PlaybackContent(sub1, 0#).reason = "Plain http is only allowed to a server on the local network; use https")
+    for each bad in ["", "   ", "192.0.2.10:8096", "ftp://192.0.2.10", "file:///etc/passwd", "javascript:alert(1)", "http://", "http:///x", "https://", "http://user:pw@192.0.2.10", "http://user@192.0.2.10", "http://192.168.1.10:8096?x=1", "http://192.168.1.10:8096#frag", "http://192.168.1.10:8096/a?b", "http://192.0.2.10:0", "http://192.0.2.10:65536", "http://192.0.2.10:80a", "http://192.0.2.10:", "http://192.0.2.10/../x", "http://192.0.2.10/a/./b", "http://192.0.2.10/a b", "http://192.0.2.10\x", "http://exa mple.test", "http://ex" + chr(10) + "ample.test", "http://[::1", "http://a_b.test", "http://.test", "http:/192.0.2.10", "http://192.0.2.10//x"]
         sub1.baseUrl = bad
         check("base: refuses " + str(len(bad)) + " chars: " + bad, refused(sub1, 0#))
     end for
@@ -186,7 +207,7 @@ sub main()
     cred = inputOf()
     cred.token = "abcDEF012-_.~+/="
     check("token: the usual characters pass", PlaybackContent(cred, 0#).ok = true)
-    check("token: a refusal does not echo the token", reasonLeaksNothing({ baseUrl: "http://192.0.2.10:8096", itemId: hid(7), deviceId: "synthetic-device-01", token: "synthetic token 0001" }, 0#))
+    check("token: a refusal does not echo the token", reasonLeaksNothing({ baseUrl: "http://192.168.1.10:8096", itemId: hid(7), deviceId: "synthetic-device-01", token: "synthetic token 0001" }, 0#))
     check("not an object: refused", PlaybackContent(invalid, 0#).ok = false)
 
     ' ---------------------------------------------------------------- what to play now
@@ -255,6 +276,36 @@ sub main()
     check("wait: a long block", PlaybackWaitSeconds(base, base + minutes(90)) = 5400)
     check("wait: nothing to wait for", PlaybackWaitSeconds(base, invalid) = 0)
     check("wait: a day at most", PlaybackWaitSeconds(base, base + minutes(5000)) = 86400)
+
+    ' ---------------------------------------------------------------- the start throttle (a degenerate schedule cannot start a stream a second)
+    check("gap: the minimum is 5 seconds", PlaybackMinStartGapMs() = 5000#)
+    check("throttle: nothing started yet", PlaybackStartDelayMs(invalid, base) = 0#)
+    check("throttle: a start 1 s ago waits 4 s", PlaybackStartDelayMs(base, base + 1000#) = 4000#)
+    check("throttle: a start 4999 ms ago waits 1 ms", PlaybackStartDelayMs(base, base + 4999#) = 1#)
+    check("throttle: a start 5 s ago may start", PlaybackStartDelayMs(base, base + 5000#) = 0#)
+    check("throttle: a start long ago may start", PlaybackStartDelayMs(base, base + minutes(60)) = 0#)
+    check("throttle: a clock that went back waits the whole gap, not more", PlaybackStartDelayMs(base, base - minutes(60)) = 5000#)
+    ' Walk a schedule of one-second blocks, asking once a second as the scene would: starts are at least 5 s apart.
+    tinyChannel = channelOf(base, [[[0, 1, 1]]])
+    tinyChannel.days[0].blocks = []
+    for index = 0 to 599
+        tinyChannel.days[0].blocks.push(blockOf(base + (0# + index) * 1000#, base + (0# + index + 1) * 1000#, 1 + (index mod 2)))
+    end for
+    lastStart = invalid
+    starts = 0
+    playingNow = invalid
+    for second = 0 to 599
+        nowMs = base + (0# + second) * 1000#
+        wanted = PlaybackWhatNow(tinyChannel, nowMs, playingNow)
+        if wanted.action = "play"
+            if PlaybackStartDelayMs(lastStart, nowMs) = 0#
+                lastStart = nowMs
+                starts = starts + 1
+                playingNow = { blockStartMs: wanted.blockStartMs, itemId: wanted.itemId }
+            end if
+        end if
+    end for
+    check("throttle: 600 one-second blocks start at most 120 streams in 10 minutes", starts <= 120 and starts >= 100)
 
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

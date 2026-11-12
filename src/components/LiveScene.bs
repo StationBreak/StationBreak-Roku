@@ -29,6 +29,8 @@ sub init()
     m.tickTimer = m.top.findNode("tickTimer")
     m.blockTimer = m.top.findNode("blockTimer")
     m.air = invalid
+    m.lastStartMs = invalid
+    m.sessionLive = false
     m.lineup = invalid
     m.model = invalid
     m.order = []
@@ -41,6 +43,7 @@ sub init()
     m.settleTimer.observeField("fire", "onSettled")
     m.tickTimer.observeField("fire", "onTick")
     m.blockTimer.observeField("fire", "onBlockTimer")
+    m.global.observeField("session", "onSessionChanged")
     m.video.observeField("state", "onVideoState")
     m.guide.utcOffsetMinutes = m.offsetMinutes
     showCard("StationBreak", "Loading the lineup")
@@ -132,7 +135,7 @@ sub emitTuned()
         end if
     end if
     m.top.tuned = tuned
-    airNow(invalid)
+    airNow(invalid, true)
 end sub
 
 sub showBanner()
@@ -251,6 +254,7 @@ sub onVideoState()
         m.hasStream = false
         if activeSession() <> invalid and m.air <> invalid
             ' A fixed line: nothing the player or the server said. The block timer is still armed and moves on at the boundary.
+            stopStream()
             showProblemCard()
         else
             showCard("Playback problem", "Error " + m.video.errorCode.toStr())
@@ -259,7 +263,7 @@ sub onVideoState()
         showVideo()
     else if state = "finished"
         if activeSession() <> invalid and m.air <> invalid
-            airNow(m.air)
+            airNow(m.air, false)
         end if
     end if
 end sub
@@ -284,21 +288,59 @@ function activeSession() as dynamic
     return session
 end function
 
+' Stops the picture and drops the content node, which holds the Authorization header, so it does not stay in the node tree.
 sub stopStream()
     m.video.control = "stop"
+    m.video.content = invalid
     m.hasStream = false
 end sub
 
-' Asks what is on the tuned channel now and shows it. `playing` is what was last started ({ blockStartMs, itemId }), or invalid when
-' tuning: the same block asked about again means its item ended early, and the card holds until the block's end.
-sub airNow(playing as dynamic)
-    session = activeSession()
-    if session = invalid or m.channel = invalid
+' The session is the only place the token is held in memory (m.global.session). When it is no longer usable (sign-out clears it to {}),
+' nothing may keep playing or keep a timer that would start a stream with it.
+sub onSessionChanged()
+    if activeSession() = invalid
+        endSession()
+    end if
+end sub
+
+sub endSession()
+    if not m.sessionLive
         return
     end if
+    m.sessionLive = false
+    m.blockTimer.control = "stop"
+    m.air = invalid
+    m.lastStartMs = invalid
+    stopStream()
+    showChannelCard()
+end sub
+
+' Asks what is on the tuned channel now and shows it. `playing` is what was last started ({ blockStartMs, itemId }), or invalid when
+' tuning (`tuning` is true for the viewer's own tune, which is never held back by the start gap): the same block asked about again means its item ended early, and the card holds until the block's end.
+sub airNow(playing as dynamic, tuning as boolean)
+    session = activeSession()
+    if session = invalid
+        endSession()
+        return
+    end if
+    if m.channel = invalid
+        return
+    end if
+    m.sessionLive = true
     nowMs = clockNowMs()
     what = PlaybackWhatNow(m.channel, nowMs, playing)
     m.blockTimer.control = "stop"
+    if what.action = "play" and not tuning
+        ' Not the viewer's tune but a block change, an item's end or a timer: never start streams faster than the minimum gap, whatever the
+        ' schedule holds. Show the card and ask again when the gap is over.
+        delayMs = PlaybackStartDelayMs(m.lastStartMs, nowMs)
+        if delayMs > 0#
+            stopStream()
+            showChannelLine("One moment")
+            armBlockTimer(nowMs, nowMs + delayMs)
+            return
+        end if
+    end if
     armBlockTimer(nowMs, what.nextChangeMs)
     if what.action = "play"
         playItem(session, what)
@@ -314,7 +356,10 @@ sub airNow(playing as dynamic)
     end if
 end sub
 
+' The Authorization header is set only here, on content whose master URL PlaybackContent built from the session's own base URL: never
+' on a URL a server supplied (a playlist's or a segment's own address is the player's business, and the header goes with the request).
 sub playItem(session as object, what as object)
+    m.lastStartMs = clockNowMs()
     input = { baseUrl: session.baseUrl, itemId: what.itemId, deviceId: session.deviceId, token: session.token }
     result = PlaybackContent(input, what.offsetMs)
     stopStream()
@@ -347,7 +392,7 @@ end sub
 
 ' The boundary of the block, or a retry of an early finish: ask the clock again whatever the player is doing.
 sub onBlockTimer()
-    airNow(m.air)
+    airNow(m.air, false)
 end sub
 
 sub showChannelLine(line as string)

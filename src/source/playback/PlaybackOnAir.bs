@@ -60,3 +60,28 @@ function PlaybackWaitSeconds(nowMs as double, changeMs as dynamic) as integer
     end if
     return seconds
 end function
+
+' ---------------------------------------------------------------------------------------------------------------- start throttle
+
+' The least time between two starts of a stream: every start is a transcode on the server, and the schedule's blocks are the data of
+' a library (a run of one-second items must not become one start a second). A start that is asked for sooner waits (the scene shows
+' the card and asks again).
+function PlaybackMinStartGapMs() as double
+    return 5000#
+end function
+
+' Milliseconds to wait before another stream may start, 0 when it may now. `lastStartMs` is when the last one started (invalid: none).
+' A clock that went backwards waits the whole gap, never longer.
+function PlaybackStartDelayMs(lastStartMs as dynamic, nowMs as double) as double
+    if type(lastStartMs) = "Invalid"
+        return 0#
+    end if
+    elapsed = nowMs - lastStartMs
+    if elapsed < 0#
+        return PlaybackMinStartGapMs()
+    end if
+    if elapsed >= PlaybackMinStartGapMs()
+        return 0#
+    end if
+    return PlaybackMinStartGapMs() - elapsed
+end function

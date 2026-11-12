@@ -11,6 +11,10 @@
 '
 ' The access token is never in the URL (no api_key, no userinfo). It goes in an `Authorization` header the Video node sends with its
 ' requests; this module only builds the header's text.
+'
+' Scope of the header: it is for content whose master URL was built here, from the session's own base URL, and nothing else. A URL that
+' a server supplies (a TranscodingUrl, a DeliveryUrl, a redirect target) is never given this header by this code. Plain http is only
+' allowed to a server on the local network, because the header carries the token.
 
 ' The client name and version the server shows for this device in its dashboard (the manifest's version).
 function PlaybackClientName() as string
@@ -71,10 +75,12 @@ end function
 
 ' The base address cleaned: lower-case http or https, a host (a name, an IPv4 address or a bracketed IPv6 address), an optional port
 ' of 1 to 65535, an optional path (a reverse proxy's prefix) with no empty, "." or ".." segment, and no trailing slash. Anything else
-' (userinfo, query, fragment, another scheme, a space) is refused. Returns the text, or invalid.
-function PlaybackBaseUrl(input as dynamic) as dynamic
+' (userinfo, query, fragment, another scheme, a space) is refused. Plain http is only for a host on the local network (the token
+' travels in a header): see PlaybackHostIsLocal. Returns { url } (the text), or { url: invalid, reason } with a fixed reason.
+function PlaybackBaseUrl(input as dynamic) as object
+    badAddress = { url: invalid, reason: "The server address is not an http or https address" }
     if not PlaybackIsText(input)
-        return invalid
+        return badAddress
     end if
     text = input
     scheme = ""
@@ -83,7 +89,7 @@ function PlaybackBaseUrl(input as dynamic) as dynamic
     else if lcase(left(text, 8)) = "https://"
         scheme = "https://"
     else
-        return invalid
+        return badAddress
     end if
     rest = mid(text, len(scheme) + 1)
     slash = instr(1, rest, "/")
@@ -94,7 +100,12 @@ function PlaybackBaseUrl(input as dynamic) as dynamic
         path = mid(rest, slash)
     end if
     if not PlaybackAuthorityOk(authority)
-        return invalid
+        return badAddress
+    end if
+    if scheme = "http://"
+        if not PlaybackHostIsLocal(PlaybackHostOf(authority))
+            return { url: invalid, reason: "Plain http is only allowed to a server on the local network; use https" }
+        end if
     end if
     if path = "/"
         path = ""
@@ -103,10 +114,106 @@ function PlaybackBaseUrl(input as dynamic) as dynamic
     end if
     if path <> ""
         if not PlaybackPathOk(path)
-            return invalid
+            return badAddress
         end if
     end if
-    return left(scheme, len(scheme) - 3) + "://" + authority + path
+    return { url: left(scheme, len(scheme) - 3) + "://" + authority + path, reason: invalid }
+end function
+
+' The host of a checked authority: the text inside the brackets of an IPv6 address (kept with its "[" first so it can be told apart),
+' else what is before the port.
+function PlaybackHostOf(authority as string) as string
+    if left(authority, 1) = "["
+        return mid(authority, 1, instr(1, authority, "]"))
+    end if
+    colon = instr(1, authority, ":")
+    if colon > 0
+        return left(authority, colon - 1)
+    end if
+    return authority
+end function
+
+' True when a host is on the local network, so plain http to it is allowed: loopback, 10/8, 172.16/12, 192.168/16, link-local
+' 169.254/16, carrier-grade NAT 100.64/10, a name ending ".local", or a name of one label (localhost, a NAS's hostname); for IPv6 ::1,
+' fc00::/7 and fe80::/10. STRICT: an IPv4 address is only four plain decimal numbers of 0 to 255 with no leading zero; short, octal,
+' hex and single-number spellings (127.1, 0x7f.0.0.1, 2130706433, 010.0.0.1) are refused, because resolvers differ on what they mean.
+' A name whose last label does not start with a letter is numeric and is refused.
+' Small on purpose: to be replaced by the fuller classifier in src/source/jellyfin/JfAddress.bs when that lands.
+function PlaybackHostIsLocal(rawHost as string) as boolean
+    host = lcase(rawHost)
+    if left(host, 1) = "["
+        return PlaybackV6IsLocal(mid(host, 2, len(host) - 2))
+    end if
+    labels = []
+    startAt = 1
+    while startAt <= len(host) + 1
+        dot = instr(startAt, host, ".")
+        if dot = 0
+            dot = len(host) + 1
+        end if
+        labels.push(mid(host, startAt, dot - startAt))
+        startAt = dot + 1
+    end while
+    last = labels[labels.count() - 1]
+    firstChar = left(last, 1)
+    if firstChar >= "a" and firstChar <= "z"
+        if labels.count() = 1
+            return true
+        end if
+        return last = "local" and labels.count() >= 2
+    end if
+    if labels.count() <> 4
+        return false
+    end if
+    parts = []
+    for each label in labels
+        if not PlaybackAllIn(label, "0123456789") or len(label) > 3
+            return false
+        end if
+        if len(label) > 1 and left(label, 1) = "0"
+            return false
+        end if
+        number = val(label)
+        if number > 255
+            return false
+        end if
+        parts.push(number)
+    end for
+    a = parts[0]
+    b = parts[1]
+    if a = 127 or a = 10
+        return true
+    end if
+    if a = 192 and b = 168
+        return true
+    end if
+    if a = 169 and b = 254
+        return true
+    end if
+    if a = 172 and b >= 16 and b <= 31
+        return true
+    end if
+    return a = 100 and b >= 64 and b <= 127
+end function
+
+' `host` is the text inside the brackets, already lower case.
+function PlaybackV6IsLocal(host as string) as boolean
+    if host = "::1"
+        return true
+    end if
+    colon = instr(1, host, ":")
+    if colon < 2 or colon > 5
+        return false
+    end if
+    first = left(host, colon - 1)
+    if not PlaybackAllIn(first, "0123456789abcdef")
+        return false
+    end if
+    value = 0
+    for index = 1 to len(first)
+        value = value * 16 + instr(1, "0123456789abcdef", mid(first, index, 1)) - 1
+    end for
+    return (value >= 64512 and value <= 65023) or (value >= 65152 and value <= 65215)
 end function
 
 function PlaybackAuthorityOk(authority as string) as boolean
@@ -201,10 +308,11 @@ function PlaybackContent(input as dynamic, offsetMs as double) as object
     if type(input) <> "roAssociativeArray"
         return PlaybackFail("The playback input is missing")
     end if
-    base = PlaybackBaseUrl(input.baseUrl)
-    if base = invalid
-        return PlaybackFail("The server address is not an http or https address")
+    checked = PlaybackBaseUrl(input.baseUrl)
+    if checked.url = invalid
+        return PlaybackFail(checked.reason)
     end if
+    base = checked.url
     if not PlaybackIsText(input.itemId)
         return PlaybackFail("The item ID is not a canonical ID")
     end if

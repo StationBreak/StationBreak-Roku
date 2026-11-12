@@ -141,15 +141,20 @@ Headless tests cover the URL and header text and the "what to play now" decision
 Roku and a Jellyfin 12 test server, with `m.global.session` set by the sign-in slice (or a temporary local edit that is never
 committed). Do not paste a URL, a token or a server address into the notes: write only what the screen and the player did.
 
-- [ ] **Header behaviour on the Video node.** `PlaybackContent` returns the token only as an `Authorization` header, and
+- [ ] **RELEASE BLOCKER: header behaviour on the Video node.** `PlaybackContent` returns the token only as an `Authorization` header, and
       `LiveScene.bs` sets it with `content.update({ HttpHeaders: [...] }, true)`. Confirm on the firmware floor and a current model that
       the server sees the header on the master playlist AND on every variant playlist and segment request (the server's log or a
       reverse proxy in front of it shows an authenticated request, not a 401), and that playback starts. If `HttpHeaders` is not a
       ContentNode field on a model, or is not sent on segments, switch to an `roHttpAgent` with `AddHeader` and `m.video.setHttpAgent`.
-      Also check the header is not sent to another host if the playlist or a segment redirects (a leaked token otherwise).
-- [ ] **No playlist carries a key.** Jellyfin's own playlists can carry `api_key=` in the variant and segment URLs (the reference strips
+      **Release blocker (a):** check the header is not sent to another host if the master playlist, a variant playlist or a segment
+      redirects (a leaked token otherwise). The header is only ever set on content whose master URL `PlaybackContent` built from the
+      session's own base URL; never on a server-supplied URL.
+- [ ] **RELEASE BLOCKER (b): no playlist carries a key.** Jellyfin's own playlists can carry `api_key=` in the variant and segment URLs (the reference strips
       it in its media client). Check whether the server's playlists for this request do on Jellyfin 12; if so, those URLs expose the
       token in the server's access log and the Roku's own network traffic, and the next step is a decision, not a fix in this slice.
+- [ ] **RELEASE BLOCKER (c): the debug console prints no URL on a failure.** Make a segment request fail with a 401 and with a 404
+      (a wrong token on the proxy, a deleted item mid-play): the firmware's debug console (port 8085) and the crash log print no URL
+      or header. Plain `http` is accepted only to local-network hosts; check a public `http` address is refused with the fixed reason.
 - [ ] **Start offset accuracy.** Tune a channel 10, 40 and 90 minutes into an item (a long film and a short episode): the picture
       lands within 2 s of the clock offset (the reference's seek tolerance). `playStart` is whole seconds, rounded down. Check that
       `playStart` is honoured for a transcoded HLS VOD playlist from the server, that the first frame is not from time 0, and the time
@@ -165,3 +170,11 @@ committed). Do not paste a URL, a token or a server address into the notes: writ
 - [ ] **Errors show a fixed line.** Make an item fail (an item ID the server does not have): the card reads "Playback problem /
       This programme can't be played right now", the debug console prints no URL, token or server text, and the next block still starts
       at its boundary.
+- [ ] **Start gap and sign-out.** With a schedule of very short blocks (a few seconds each), starts are at least 5 s apart (watch the
+      server's dashboard: no stream per second) and the card reads "One moment" between them. Clearing `m.global.session` to `{}`
+      while a stream plays stops the picture, leaves no timer running, and shows the neutral card.
+
+**Where the token lives.** `m.global.session` is the only place the access token is held in memory. It is read when a stream starts
+and is never observed into anything that serialises or logs it (the scene observes the field only to stop playing when it is no longer
+usable), and the sign-in clears it to `{}` on sign-out. The content node that carries the header is dropped (`content = invalid`) every
+time a stream is stopped.
