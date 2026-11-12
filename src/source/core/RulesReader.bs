@@ -1,0 +1,184 @@
+' The rules reader, ported from reader.ts (RulesReader.kt, RulesResult.kt). The file is untrusted: the reader never
+' crashes on bad input, it returns a result whose reason is plain text with no file content in it.
+'
+' The order is fixed: the size limit, JSON, then `formatVersion` on its own (a newer file is "update required" even if the
+' rest of it is unreadable), then the body. Unknown fields are kept; an unknown kind makes the file unsupported; a file
+' that is malformed anywhere is invalid, whatever else it holds.
+'
+' The result is an associative array { kind, rules, version, reason }:
+' - kind "ok": a file of version 1 to 3 read in full; `rules` holds it (see RulesDecode.bs). Only "ok" may be scheduled.
+' - kind "updateRequired": the file is from a newer format; `version` is its formatVersion as decimal text (a number too
+'   big for a signed 64-bit integer reads as 9223372036854775807, as the reference's Long does). Not read any further.
+' - kind "unsupported": well formed, but uses a kind this app does not schedule; `reason` says which. `rules` is set
+'   when the whole file could be read (a filler mode other than none) and invalid otherwise.
+' - kind "invalid": not a valid rules file; `reason` is plain text.
+'
+' Unpaired surrogates: reader.ts refuses a file holding one in any string or member name. RulesReadBytes refuses them
+' while decoding UTF-8 (a lone surrogate escape is refused by the strict reader, and UTF-8 cannot encode a raw one), so
+' that walk is not repeated. RulesReadText takes a BrightScript string as it is: on a device a string is UTF-8 and
+' cannot hold a raw lone surrogate, but the headless interpreter keeps UTF-16 units and can. A file from outside the app
+' must be read with RulesReadBytes.
+'
+' Nothing in the file may crash the channel: both entry points run under try/catch, and anything thrown reads as
+' "The file could not be read" (reader.ts's readJsonSafely and failed()).
+
+function RulesReaderUnreadable() as string
+    return "The file could not be read"
+end function
+
+' { kind: "invalid", reason }.
+function RulesReadInvalid(reason as string) as object
+    return { kind: "invalid", rules: invalid, version: invalid, reason: reason }
+end function
+
+' Reads a file given as bytes (an roByteArray): the size limit is checked before anything is decoded, and the bytes must
+' be valid UTF-8. A caller should read at most RulesLimits().maxBytes + 1 bytes, so an oversized or endless source is
+' never held in memory.
+function RulesReadBytes(bytes as object) as object
+    try
+        return RulesReadBytesUnguarded(bytes)
+    catch e
+        return RulesReadInvalid(RulesReaderUnreadable())
+    end try
+end function
+
+function RulesReadBytesUnguarded(bytes as object) as object
+    if type(bytes) <> "roByteArray"
+        return RulesReadInvalid(RulesReaderUnreadable())
+    end if
+    if bytes.count() > RulesLimits().maxBytes
+        return RulesReadInvalid(RulesLimits().tooBig)
+    end if
+    parsed = StrictJsonParseBytes(bytes)
+    if not parsed.ok
+        return RulesReadInvalid(parsed.reason)
+    end if
+    return RulesReadRoot(parsed.value)
+end function
+
+' Reads a file given as text (StrictJsonParse refuses text past the size limit itself). For text the app already holds,
+' and for tests: see the note on unpaired surrogates above.
+function RulesReadText(text as string) as object
+    try
+        return RulesReadTextUnguarded(text)
+    catch e
+        return RulesReadInvalid(RulesReaderUnreadable())
+    end try
+end function
+
+function RulesReadTextUnguarded(text as string) as object
+    parsed = StrictJsonParse(text)
+    if not parsed.ok
+        return RulesReadInvalid(parsed.reason)
+    end if
+    return RulesReadRoot(parsed.value)
+end function
+
+' The root must be an object; then the version gate, then the body.
+function RulesReadRoot(root as dynamic) as object
+    if StrictJsonKind(root) <> "object"
+        return RulesReadInvalid("The file is not a JSON object")
+    end if
+    gate = RulesVersionGate(root)
+    if RulesStrEq(gate.kind, "invalid")
+        return RulesReadInvalid(gate.reason)
+    end if
+    if RulesStrEq(gate.kind, "newer")
+        return { kind: "updateRequired", rules: invalid, version: gate.version, reason: invalid }
+    end if
+    return RulesReadDecode(root, gate.value)
+end function
+
+' True when `a` (decimal digits, no sign, no leading zeros) is greater than `b` (the same), compared as numbers.
+function RulesDigitsGreater(a as string, b as string) as boolean
+    if len(a) <> len(b)
+        return len(a) > len(b)
+    end if
+    for i = 1 to len(a)
+        ca = asc(mid(a, i, 1))
+        cb = asc(mid(b, i, 1))
+        if ca <> cb
+            return ca > cb
+        end if
+    end for
+    return false
+end function
+
+' The version gate of reader.ts: { kind: "current", value: integer } for 1 to 3, { kind: "newer", version: text } for a
+' newer file, { kind: "invalid", reason } otherwise. `formatVersion` must be a JSON number written as a whole number
+' (`-?(0|[1-9][0-9]*)`, so "-0" passes this test and is then below one).
+function RulesVersionGate(root as object) as object
+    notWhole = "formatVersion must be a whole number of 1 or more"
+    belowOne = "formatVersion must be 1 or more"
+    int64Max = "9223372036854775807"
+    int64MinMagnitude = "9223372036854775808"
+
+    element = StrictJsonGet(root, "formatVersion")
+    if StrictJsonKind(element) <> "number"
+        return { kind: "invalid", reason: notWhole }
+    end if
+    text = element.text
+    if type(text) <> "roString" and type(text) <> "String"
+        return { kind: "invalid", reason: notWhole }
+    end if
+    ' A JSON number from the strict reader is already well formed; a whole number has no fraction and no exponent.
+    ' Instr is native and linear: a character-by-character mid() scan is quadratic on a device.
+    if Instr(1, text, ".") > 0 or Instr(1, text, "e") > 0 or Instr(1, text, "E") > 0
+        return { kind: "invalid", reason: notWhole }
+    end if
+
+    negative = len(text) > 0 and asc(text) = 45
+    magnitude = text
+    if negative
+        magnitude = mid(text, 2)
+    end if
+    ' Too big for a signed 64-bit integer: positive is certainly newer than this reader, negative is below one.
+    tooBig = len(magnitude) > 19
+    if not tooBig
+        if negative
+            tooBig = RulesDigitsGreater(magnitude, int64MinMagnitude)
+        else
+            tooBig = RulesDigitsGreater(magnitude, int64Max)
+        end if
+    end if
+    if tooBig
+        if negative
+            return { kind: "invalid", reason: belowOne }
+        end if
+        return { kind: "newer", version: int64Max }
+    end if
+    ' Below one: any negative number, and zero (written "0" or "-0").
+    if negative or RulesStrEq(magnitude, "0")
+        return { kind: "invalid", reason: belowOne }
+    end if
+    supported = RulesLimits().supportedFormatVersion
+    if RulesDigitsGreater(magnitude, RulesNumberOf(supported))
+        return { kind: "newer", version: magnitude }
+    end if
+    ' 1 to the supported version: at most one digit here.
+    return { kind: "current", value: Int(val(magnitude, 10)) }
+end function
+
+' Decodes a current-version file and classifies the result as reader.ts does: a read failure is invalid; a failed type
+' check is unsupported when an unknown kind was recorded (a file whose unknown kinds were skipped can fail a check, say
+' with no sources left) and invalid otherwise; a file that decoded with an unknown kind recorded is unsupported (its
+' rules are not handed out); a filler mode other than none is unsupported here but its rules are kept.
+function RulesReadDecode(root as object, version as integer) as object
+    acc = { reason: invalid }
+    decoded = RulesDecodeOf(root, version, acc)
+    if not decoded.ok
+        if decoded.check = true and type(acc.reason) <> "Invalid"
+            return { kind: "unsupported", rules: invalid, version: invalid, reason: acc.reason }
+        end if
+        return RulesReadInvalid(decoded.reason)
+    end if
+    if type(acc.reason) <> "Invalid"
+        return { kind: "unsupported", rules: invalid, version: invalid, reason: acc.reason }
+    end if
+    rules = decoded.value
+    mode = RulesFillerMode(rules)
+    if not RulesStrEq(mode, "none")
+        return { kind: "unsupported", rules: rules, version: invalid, reason: "filler mode '" + mode + "' is not scheduled here" }
+    end if
+    return { kind: "ok", rules: rules, version: invalid, reason: invalid }
+end function
