@@ -123,7 +123,7 @@ end function
 ' --- the printer -------------------------------------------------------------------------------------------------------------
 
 ' A whole number as a value of the tree: itself (RulesWriteScalar prints it as its decimal spelling, the number the reader would give).
-function RulesWriteInt(value as integer) as integer
+function RulesWriteInt(value as dynamic) as dynamic
     return value
 end function
 
@@ -134,7 +134,7 @@ end function
 
 ' The text of a value that is not an array or an object (bare text, a bare boolean, a whole number, a number, null), or invalid for one that is. Most
 ' members are of this kind, and it lets a member be one piece of text rather than several.
-function RulesWriteScalar(value as dynamic) as dynamic
+function RulesWriteScalar(value as dynamic, st as object) as dynamic
     t = type(value)
     if t = "String" or t = "roString"
         return RulesWriteQuote(value)
@@ -157,7 +157,8 @@ function RulesWriteScalar(value as dynamic) as dynamic
     end if
     if kind = "unknown"
         if not RulesWriteIsOrdered(value)
-            ' Nothing else is a value: a number with no text prints as null rather than as nothing.
+            ' Nothing else is a value (a missing member, an object with no kind): the write fails, it does not print null.
+            RulesWriteProblem(st, "A value the writer cannot write")
             return "null"
         end if
     end if
@@ -168,23 +169,23 @@ end function
 ' and the member name). A value is: bare text, a bare boolean, a number { kind: "number", text }, { kind: "null" }, an array
 ' { kind: "array", items }, an object the strict reader built ({ kind: "object", keys, members }) or the writer's own ordered object
 ' ({ kind: "members", names, values }, below).
-sub RulesWritePrint(lead as string, value as dynamic, depth as integer, parts as object)
-    scalar = RulesWriteScalar(value)
+sub RulesWritePrint(lead as string, value as dynamic, depth as integer, parts as object, st as object)
+    scalar = RulesWriteScalar(value, st)
     if type(scalar) <> "Invalid"
         parts.push(lead + scalar)
         return
     end if
     if StrictJsonKind(value) = "array"
-        RulesWriteArray(lead, value.items, depth, parts)
+        RulesWriteArray(lead, value.items, depth, parts, st)
     else if StrictJsonKind(value) = "object"
         names = value.keys
         values = []
         for each name in names
             values.push(StrictJsonGet(value, name))
         end for
-        RulesWriteMembers(lead, names, values, depth, parts)
+        RulesWriteMembers(lead, names, values, depth, parts, st)
     else
-        RulesWriteMembers(lead, value.names, value.values, depth, parts)
+        RulesWriteMembers(lead, value.names, value.values, depth, parts, st)
     end if
 end sub
 
@@ -200,7 +201,7 @@ function RulesWriteIsOrdered(value as dynamic) as boolean
     return RulesStrEq(kind, "members")
 end function
 
-sub RulesWriteArray(lead as string, items as object, depth as integer, parts as object)
+sub RulesWriteArray(lead as string, items as object, depth as integer, parts as object, st as object)
     if items.count() = 0
         parts.push(lead + "[]")
         return
@@ -212,12 +213,12 @@ sub RulesWriteArray(lead as string, items as object, depth as integer, parts as 
         if i > 0
             before = "," + Chr(10) + inner
         end if
-        RulesWritePrint(before, items[i], depth + 1, parts)
+        RulesWritePrint(before, items[i], depth + 1, parts, st)
     end for
     parts.push(Chr(10) + RulesWritePad(depth) + "]")
 end sub
 
-sub RulesWriteMembers(lead as string, names as object, values as object, depth as integer, parts as object)
+sub RulesWriteMembers(lead as string, names as object, values as object, depth as integer, parts as object, st as object)
     if names.count() = 0
         parts.push(lead + "{}")
         return
@@ -229,7 +230,7 @@ sub RulesWriteMembers(lead as string, names as object, values as object, depth a
         if i > 0
             before = "," + Chr(10) + inner
         end if
-        RulesWritePrint(before + RulesWriteQuote(names[i]) + ": ", values[i], depth + 1, parts)
+        RulesWritePrint(before + RulesWriteQuote(names[i]) + ": ", values[i], depth + 1, parts, st)
     end for
     parts.push(Chr(10) + RulesWritePad(depth) + "}")
 end sub
@@ -285,9 +286,9 @@ function RulesWriteSourceTree(source as object, st as object) as object
     end if
     RulesWriteSet(obj, "type", kind)
     if RulesNameIn(kind, ["library", "collection", "series", "item"])
-        RulesWriteSet(obj, "id", source.id)
+        RulesWriteSet(obj, "id", source.lookup("id"))
     else if RulesNameIn(kind, ["genre", "tag", "studio"])
-        RulesWriteSet(obj, "name", source.name)
+        RulesWriteSet(obj, "name", source.lookup("name"))
     else if RulesStrEq(kind, "yearRange")
         RulesWriteSet(obj, "from", RulesWriteInt(source.from))
         RulesWriteSet(obj, "to", RulesWriteInt(source.to))
@@ -499,7 +500,10 @@ function RulesWrite(rules as object) as object
         return RulesWriteBad(st.problem)
     end if
     parts = []
-    RulesWritePrint("", tree, 0, parts)
+    RulesWritePrint("", tree, 0, parts, st)
+    if len(st.problem) > 0
+        return RulesWriteBad(st.problem)
+    end if
     parts.push(Chr(10))
     return { ok: true, value: StrictJsonJoin(parts) }
 end function
@@ -515,6 +519,9 @@ function RulesSourceEntry(source as object) as object
         return RulesWriteBad(st.problem)
     end if
     parts = []
-    RulesWritePrint(RulesWritePad(2), tree, 2, parts)
+    RulesWritePrint(RulesWritePad(2), tree, 2, parts, st)
+    if len(st.problem) > 0
+        return RulesWriteBad(st.problem)
+    end if
     return { ok: true, value: StrictJsonJoin(parts) }
 end function

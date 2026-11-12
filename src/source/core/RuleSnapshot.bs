@@ -51,6 +51,12 @@
 ' A series: id, name, officialRating, ratingFacts (as an item's), genres, tags, studios and the folded lists. A collection: id, name (invalid for none), movies,
 ' episodes, series, seasons (arrays of canonical IDs).
 
+' The longest item or series title kept, in characters: 1,024, the length NameCleanStudio cleans (it gives "" above it, so a longer title
+' could never match a title anchor). No reference vector has a title near it.
+function PoolMaxNameChars() as integer
+    return 1024
+end function
+
 ' The longest studio name kept, in characters (the reference's sync).
 function PoolMaxStudioChars() as integer
     return 256
@@ -168,6 +174,10 @@ end function
 function PoolNameOf(o as object) as dynamic
     name = PoolMember(o, "name")
     if PoolIsText(name)
+        ' A title over PoolMaxNameChars() is no name, as a studio over its cap is dropped: the clean step gives "" past that length anyway.
+        if len(name) > PoolMaxNameChars()
+            return invalid
+        end if
         return name
     end if
     return invalid

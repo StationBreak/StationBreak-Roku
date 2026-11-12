@@ -66,8 +66,15 @@ function KidStatusIsChannel(channel as dynamic) as boolean
     if type(channel) <> "roAssociativeArray"
         return false
     end if
-    if not LineupIsSource(channel.lookup("source"))
+    source = channel.lookup("source")
+    if not LineupIsSource(source)
         return false
+    end if
+    ' A starter or leftovers source with no readable recipe key is not a channel: its kid status cannot be told, so it is a kid one.
+    if LineupSourceIs(source, "starter") or LineupSourceIs(source, "leftovers")
+        if not LineupIsText(source.lookup("recipeKey"))
+            return false
+        end if
     end if
     return LineupIsText(channel.lookup("state"))
 end function
@@ -145,8 +152,10 @@ end function
 
 ' Whether `channel` is a kid leftovers channel that is switched on.
 function KidStatusIsKidLeftoversOn(channel as dynamic) as boolean
+    ' A value that is not a channel counts as a kid leftovers channel that is on: the grown-up leftovers then stays grown-up (the stricter
+    ' policy) rather than opening up because a channel could not be read.
     if not KidStatusIsChannel(channel)
-        return false
+        return true
     end if
     isLeftovers = LineupSourceIs(channel.source, "leftovers")
     isOn = RulesStrEq(channel.state, "on")

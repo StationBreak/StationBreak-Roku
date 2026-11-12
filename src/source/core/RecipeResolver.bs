@@ -158,7 +158,7 @@ end function
 ' The seed of the automatic channel of `key` on `serverId`: { ok: true, value: { seed, text } } (the U64 and its decimal text), or a
 ' failure for a key that is not a recipe key (the Kotlin AutoSeed.derive throws) or a server ID that is not canonical (Kotlin's type
 ' rules it out). The seed is a pure function of the two texts and costs two 64-bit hashes, so a seed is kept in `m` once worked out (the
-' server ID and the key are lower-case, so the two joined are a key that folds nothing); the kept U64 is shared and never changed.
+' server ID and the key are lower-case, so the two joined are a key that folds nothing); a copy is handed out.
 function RecipeResolverSeedOf(serverId as dynamic, key as dynamic) as object
     if not LineupIsText(serverId)
         return RulesFieldBad("The server ID is not a canonical ID")
@@ -179,7 +179,7 @@ function RecipeResolverSeedOf(serverId as dynamic, key as dynamic) as object
     end if
     found = kept.lookup(serverId + key)
     if type(found) = "roAssociativeArray"
-        return RulesFieldOk(found)
+        return RulesFieldOk(RecipeResolverSeedCopy(found))
     end if
     seed = AutoSeed(serverId, "recipe", key)
     if type(seed) = "Invalid"
@@ -187,7 +187,16 @@ function RecipeResolverSeedOf(serverId as dynamic, key as dynamic) as object
     end if
     made = { seed: seed, text: U64ToDecimal(seed) }
     kept[serverId + key] = made
-    return RulesFieldOk(made)
+    return RulesFieldOk(RecipeResolverSeedCopy(made))
+end function
+
+' A copy of a kept seed (eight bytes), so no caller can change what is kept.
+function RecipeResolverSeedCopy(made as object) as object
+    bytes = []
+    for each b in made.seed
+        bytes.push(b)
+    end for
+    return { seed: bytes, text: made.text }
 end function
 
 ' The timing every resolved channel has: back to back (alignToGrid false), every other field the format's default, the broadcast day at

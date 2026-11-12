@@ -414,7 +414,9 @@ function LineupBuild(input as object) as object
         if not LineupIsObject(channel)
             return LineupWrongField("channels")
         end if
-        if not LineupIsText(channel.lookup("id")) or not LineupIsText(channel.lookup("state"))
+        ' Every channel must pass the checks of LineupChannelNew (cheap: a handful of type tests), so a lineup never holds one KidStatus
+        ' cannot read.
+        if not LineupChannelNew(channel).ok
             return LineupWrongField("channels")
         end if
     end for
