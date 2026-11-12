@@ -1,0 +1,41 @@
+' The lineup's tunable defaults, named once so no other file hard-codes them. Ported from LineupDefaults.kt
+' (lineupDefaults.ts in StationBreak-VegaOS). tests read the reference's Kotlin at test time and compare (scripts/gen-vectors.js,
+' generateLineupLeaves).
+'
+' A Kotlin IntRange is an associative array { first, last }, both ends inclusive. The runtime is a Double (exact to 2^53, the
+' convention of the scheduler's times in milliseconds).
+
+' A recipe qualifies when its whole pool holds this much airable runtime: 12 hours, in milliseconds.
+function LineupMinAirableRuntimeMs() as double
+    return 43200000#
+end function
+
+' The most channels switched on at once; the leftovers channels count.
+function LineupCap() as integer
+    return 50
+end function
+
+' Fewer qualifying recipes than this and the first choice is not finalised yet.
+function LineupFinaliseThreshold() as integer
+    return 5
+end function
+
+' The broadcast day starts at this wall-clock time.
+function LineupDayStart() as string
+    return "06:00"
+end function
+
+' Numbers kept for the user's own channels: spec 12's reserved band, where a new custom channel is numbered.
+function LineupCustomNumbers() as object
+    return { first: 600, last: 899 }
+end function
+
+' Numbers kept for later (seasonal channels).
+function LineupReservedNumbers() as object
+    return { first: 900, last: 999 }
+end function
+
+' True when `value` is in `range` (both ends inclusive).
+function LineupInRange(range as object, value as integer) as boolean
+    return value >= range.first and value <= range.last
+end function

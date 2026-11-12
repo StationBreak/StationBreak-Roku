@@ -1,0 +1,15 @@
+' The genre names TMDB uses, in the movie and TV lists. Any other genre spelling becomes a tag source. Ported from TmdbGenres.kt
+' (tmdbGenres.ts in StationBreak-VegaOS), in the reference's order.
+
+function TmdbGenres() as object
+    return [
+        "Action", "Adventure", "Animation", "Comedy", "Crime", "Documentary", "Drama", "Family", "Fantasy", "History", "Horror",
+        "Music", "Mystery", "Romance", "Science Fiction", "TV Movie", "Thriller", "War", "Western", "Action & Adventure", "Kids",
+        "News", "Reality", "Sci-Fi & Fantasy", "Soap", "Talk", "War & Politics"
+    ]
+end function
+
+' True when `name` is one of the TMDB genres, spelled exactly: a code-point match, never `=` (which folds case).
+function TmdbIsGenre(name as string) as boolean
+    return RulesNameIn(name, TmdbGenres())
+end function

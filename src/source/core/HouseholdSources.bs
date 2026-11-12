@@ -1,0 +1,67 @@
+' "Household" collections are the ones a person made, as against the ones a server makes: a server's end in " Collection". With
+' "Use my collections" off, a starter's household-only collection sources are left out. Ported from HouseholdSources.kt
+' (householdSources.ts in StationBreak-VegaOS).
+'
+' The name goes through the reference's NameMatcher.fold (studio clean, then the ASCII fold: MatcherFold), as in the Kotlin; the
+' Vega twin folds without the clean, which differs for a name with a control, format or edge-space character (see the commit).
+' One limit: NameCleanStudio gives "" for a name over 1024 characters, so such a name is household-only here.
+
+' The ending of a server's collection name, once folded.
+function HouseholdServerSuffix() as string
+    return " collection"
+end function
+
+' True when `collectionName` (invalid or not text: this TV holds none) does not end in " Collection" once folded.
+function HouseholdIsOnly(collectionName as dynamic) as boolean
+    if type(collectionName) <> "String" and type(collectionName) <> "roString"
+        return true
+    end if
+    suffix = HouseholdServerSuffix()
+    folded = MatcherFold(collectionName)
+    if len(folded) < len(suffix)
+        return true
+    end if
+    return not RulesStrEq(right(folded, len(suffix)), suffix)
+end function
+
+' The name of the collection a collection source points at, in `snapshot`, or invalid. An id that is not canonical (32 lower-case
+' hex characters) names no collection: an associative array folds case, so a capital would find a lower-case id's entry.
+function HouseholdNameOf(source as object, snapshot as object) as dynamic
+    id = source.lookup("id")
+    if type(id) <> "String" and type(id) <> "roString"
+        return invalid
+    end if
+    if type(StrictId(id)) = "Invalid"
+        return invalid
+    end if
+    if not snapshot.collections.doesExist(id)
+        return invalid
+    end if
+    return snapshot.collections[id].name
+end function
+
+' `rules` without the collection sources whose collection, named in `snapshot`, is household-only; `rules` itself (the same
+' object) when none is dropped, and invalid when no source is left. A collection the snapshot lacks (before a full collection
+' pass) has no name and counts as household-only; it resolves to nothing then anyway. The other fields are kept (a shallow copy).
+function HouseholdWithout(rules as object, snapshot as object) as dynamic
+    kept = []
+    for each source in rules.sources
+        drop = false
+        if RulesStrEq(source.kind, "collection")
+            drop = HouseholdIsOnly(HouseholdNameOf(source, snapshot))
+        end if
+        if not drop
+            kept.push(source)
+        end if
+    end for
+    if kept.count() = rules.sources.count()
+        return rules
+    end if
+    if kept.count() = 0
+        return invalid
+    end if
+    copy = {}
+    copy.append(rules)
+    copy.sources = kept
+    return copy
+end function
