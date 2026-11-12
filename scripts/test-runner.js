@@ -924,6 +924,110 @@ try {
   record("lineup leaves, recipe and theme", false, e.message);
 }
 
+// 4n4. The starter catalog (issue #7, slice 3). Its data (src/source/core/CatalogData.bs) is generated from the reference's Kotlin by
+// scripts/gen-catalog.js; the first check is that the committed file is exactly what a fresh generation from the reference at
+// REFERENCE_COMMIT gives (the generator also refuses a reference that is not at that commit, and a Kotlin it does not understand).
+// Then the catalog is built headlessly (timed), held to the reference's frozen manifests (every recipe's fingerprint) and to the ported
+// StarterCatalogTest (18), CatalogV3Test (17) and CatalogManifestTest (12), with this port's own cases. The reference's catalog 2,
+// manifests, anchor and studio pins are read from its Kotlin at test time (gen-catalog.js, generateCatalogTests) and never committed.
+try {
+  const { checkCatalogData, generateCatalogTests } = require("./gen-catalog");
+  const fresh = checkCatalogData();
+  record(
+    "catalog data is a fresh generation",
+    fresh.same && fresh.recipes === 95,
+    fresh.same
+      ? `read ${fresh.recipes} recipes, expected 95`
+      : "src/source/core/CatalogData.bs differs from node scripts/gen-catalog.js (run it and commit the result)",
+  );
+  const staging = path.join(
+    root,
+    "out",
+    ".roku-deploy-staging",
+    "source",
+    "core",
+  );
+  const catalogTests = generateCatalogTests();
+  const generated = path.join(root, "out", "tests", "catalog.generated.brs");
+  fs.mkdirSync(path.dirname(generated), { recursive: true });
+  fs.writeFileSync(generated, catalogTests.text);
+  const files = [
+    "StrictJson",
+    "StrictJsonBytes",
+    "CanonicalId",
+    "U64",
+    "Primitives",
+    "U64Decimal",
+    "Seeds",
+    "Epochs",
+    "NameFold",
+    "Rating",
+    "RulesVocabulary",
+    "RulesFields",
+    "RulesSources",
+    "RulesFilters",
+    "RulesTiming",
+    "RulesOrdering",
+    "RulesDecode",
+    "RulesReader",
+    "RuleSnapshot",
+    "LineupDefaults",
+    "TmdbGenres",
+    "Theme",
+    "CurationTables",
+    "HouseholdSources",
+    "Recipe",
+    ...holdCoreFiles.slice(0, 4),
+    "CatalogData",
+    "StarterCatalog",
+  ].map((name) => path.join(staging, `${name}.brs`));
+  const out = execFileSync(
+    path.join(root, "node_modules", ".bin", "brs"),
+    [...files, generated, path.join(root, "tests", "catalog.test.brs")],
+    { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
+  );
+  const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+  const ran = done !== null ? Number(done[1]) : 0;
+  const tests = {};
+  for (const [, group, n] of out.matchAll(/^TESTS (\S+) (\d+)$/gm))
+    tests[group] = Number(n);
+  const expected = {
+    StarterCatalogTest: 18,
+    CatalogV3Test: 17,
+    CatalogManifestTest: 12,
+    Port: 10,
+  };
+  const counted =
+    Object.keys(tests).length === Object.keys(expected).length &&
+    Object.entries(expected).every(([group, n]) => tests[group] === n);
+  const ok =
+    done !== null &&
+    Number(done[2]) === 0 &&
+    ran >= 5000 &&
+    counted &&
+    catalogTests.facts.v2 === 95 &&
+    catalogTests.facts.manifests.every((n) => n === 95) &&
+    catalogTests.facts.anchorPins === 36 &&
+    catalogTests.facts.studioPins === 4 &&
+    !out.includes("FAIL");
+  record(
+    "starter catalog",
+    ok,
+    ok
+      ? ""
+      : `ran ${ran}, tests ${JSON.stringify(tests)}: ${out.trim().slice(0, 2000)}`,
+  );
+  console.log(
+    `     starter catalog: ${ran} checks, ${Object.entries(tests)
+      .map(([group, n]) => `${group} ${n} tests`)
+      .join(", ")}`,
+  );
+  for (const [, line] of out.matchAll(/^TIMING (.*)$/gm))
+    console.log(`     timing: ${line}`);
+} catch (e) {
+  record("starter catalog", false, e.message);
+}
+
 // 4o. The play orders (issue #6, part 1): the key-order vectors (key-order.json, key-order-v2.json, key-order-v3.json), generated
 // from the reference files at test time, then the hand-written cases for "Verify your client" items 17 and 22.
 try {

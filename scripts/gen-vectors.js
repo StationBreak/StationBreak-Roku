@@ -922,6 +922,9 @@ function generateLineupLeaves() {
 }
 
 module.exports = {
+  bs,
+  whole,
+  kotlinStrings,
   generateLineupLeaves,
   generateKidHold,
   generateLineup,

@@ -73,3 +73,25 @@ firmware.
       call and a loop of 5,000 `MatcherMatches` over the table on the lowest-end device before the curation (a later slice) calls it per item.
 - [ ] **Clean of a long collection name.** `NameCleanStudio` gives "" over 1,024 characters, so `HouseholdIsOnly` calls such a name
       household-only (the reference's Kotlin has no cap). Confirm no real collection name is that long, or lift the cap for this caller.
+
+## Starter catalog 3 (#7, slice 3)
+
+- [ ] **Time to build the catalog.** `StarterCatalog()` (`StarterCatalog.bs`) builds the 95 recipes and 2 leftovers recipes of
+      `CatalogData.bs` through the checked constructors (about 600 sources and 160 name matchers, each checked, cleaned and folded)
+      on the first call and keeps the result in `m`. The headless interpreter takes about 13 s (`tests/catalog.test.brs` prints a
+      `TIMING catalog build` line; the figure is a sanity check only, the interpreter is far slower than a device). Time the first
+      call with `roTimespan` on the lowest-end device and record it in issue #7. It must run in a `Task` node, never on the render
+      thread; a second call in the same thread must cost nothing (the test prints `cached 0 ms`).
+- [ ] **The cache lives in the caller's `m`.** `StarterCatalog()` reads and writes `m.starterCatalogBuilt`. Confirm that in a `Task`
+      node `m` is the task's own and the cache survives between calls of one task run, and that two tasks each build their own
+      (no shared `m.global` copy of the catalog: a field of that size would be copied across threads).
+- [ ] **Memory of the built catalog.** Note the free memory (`roAppMemoryMonitor` or `roDeviceInfo`) before and after the build on
+      the lowest-end device. The catalog is roughly 95 recipes with about 160 matchers and 600 source objects.
+- [ ] **The generated file loads.** `CatalogData.bs` is generated (`node scripts/gen-catalog.js`) as one function per band, the
+      largest with about 30 recipes of nested array and associative-array literals. Confirm the channel side-loads and
+      `CatalogDataRecipes()` returns 95 entries on the lowest-end device (no "function too large" or parser error).
+- [ ] **The fingerprint over UTF-8 on a device.** The frozen fingerprints (`CatalogManifestV3`) hash the UTF-8 bytes of text that
+      includes the kids' genre "Children" + U+2019 + "s" (three bytes for the apostrophe). The headless check passes, but its strings
+      are UTF-16. On a device, run the manifest check of `tests/catalog.test.brs` (or only `fingerprintOf` over the catalog) and
+      confirm every fingerprint matches, in particular a grown-up recipe such as `laugh-track`. Confirm `Utf8Bytes(Chr(8217)).count()`
+      is 3. (The fingerprint code is test support, not part of the channel.)

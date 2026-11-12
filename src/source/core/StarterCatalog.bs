@@ -1,0 +1,295 @@
+' The starter catalog (spec 12, spec 23): the themed, programmed channels the lineup is planned from. Ported from StarterCatalog.kt
+' and CatalogV3Recipes.kt (starterCatalog.ts and catalogV3Recipes.ts in StationBreak-VegaOS).
+'
+' THE DATA IS GENERATED. CatalogData.bs holds every recipe, leftovers recipe, number and version as data, written by
+' scripts/gen-catalog.js from the reference's Kotlin at REFERENCE_COMMIT (tests/catalog.test.brs, through scripts/test-runner.js,
+' fails when the committed file differs from a fresh generation). This file is the logic: it builds that data with the CHECKED
+' constructors (RulesSourceCheck, RulesCheckFilters, MatcherOf, AnchorNew, ThemeNew, RecipeNew, LeftoversRecipeNew), so every
+' recipe passes the validation the reference's `init` blocks give, and the Kotlin `recipe()` helper's exclusion rule, which is
+' the one part of the Kotlin that is not data (CatalogExclusionsOf; the generator fails if the Kotlin text changes).
+'
+' THE CATALOG IS BUILT ONCE. It holds 95 recipes with about 180 matchers, each folded and checked, so StarterCatalog() builds it
+' on the first call and keeps it in `m` (the global associative array of the script that calls it; a Task node builds its own).
+' StarterCatalogBuild() builds without the cache, for tests and timing.
+'
+' A catalog is { version, selectsByIdentity, selectsByIdentityFrom, recipes, leftovers, retiredNumbers, retiredKeys,
+' everKidSafeKeys }: the StarterCatalogView of the Kotlin (recipes and leftovers are what RecipeNew and LeftoversRecipeNew give;
+' retiredNumbers is a list of whole numbers, retiredKeys and everKidSafeKeys lists of text, compared with RulesNameIn, never as
+' associative-array keys). A build returns { ok: true, value: catalog } or { ok: false, reason } naming the recipe that failed.
+
+' --- the catalog's version -----------------------------------------------------------------------------------------------
+
+' The catalog's version (StarterCatalog.VERSION).
+function StarterCatalogVersion() as integer
+    return CatalogDataVersion()
+end function
+
+' The first catalog version whose starters the planner selects by identity (SELECTS_BY_IDENTITY_FROM).
+function StarterCatalogSelectsByIdentityFrom() as integer
+    return CatalogDataSelectsByIdentityFrom()
+end function
+
+' --- building -----------------------------------------------------------------------------------------------------------
+
+' The source a spec [kind, name] or ["yearRange", from, to] stands for, through the check of the rules reader.
+function CatalogSourceOf(spec as object) as object
+    source = {}
+    if RulesStrEq(spec[0], "yearRange")
+        source = { kind: "yearRange", from: spec[1], to: spec[2], extras: [] }
+    else
+        source = { kind: spec[0], name: spec[1], extras: [] }
+    end if
+    problem = RulesSourceCheck(source)
+    if len(problem) > 0
+        return RulesFieldBad(problem)
+    end if
+    return RulesFieldOk(source)
+end function
+
+' The sources of a list of specs, each checked.
+function CatalogSourcesOf(specs as object) as object
+    sources = []
+    for each spec in specs
+        made = CatalogSourceOf(spec)
+        if not made.ok
+            return made
+        end if
+        sources.push(made.value)
+    end for
+    return RulesFieldOk(sources)
+end function
+
+' The `filters` of a spec { genres?, notGenres?, kind?, maxRuntime? }: the shape RulesFiltersOf builds, checked by
+' RulesCheckFilters (the Kotlin Filters `init`).
+function CatalogFiltersOf(spec as object) as object
+    filters = {
+        genres: spec.lookup("genres"),
+        yearFrom: invalid,
+        yearTo: invalid,
+        minRuntimeMinutes: invalid,
+        maxRuntimeMinutes: spec.lookup("maxRuntime"),
+        kind: spec.lookup("kind"),
+        extras: [],
+        yearsExtras: [],
+        runtimeExtras: [],
+        tags: invalid,
+        studios: invalid,
+        notGenres: spec.lookup("notGenres"),
+        episodeMinRuntimeMinutes: invalid,
+        episodeMaxRuntimeMinutes: invalid,
+        movieMinRuntimeMinutes: invalid,
+        movieMaxRuntimeMinutes: invalid,
+        episodeRuntimeExtras: [],
+        movieRuntimeExtras: []
+    }
+    problem = RulesCheckFilters(filters)
+    if len(problem) > 0
+        return RulesFieldBad(problem)
+    end if
+    return RulesFieldOk(filters)
+end function
+
+' True when the optional flag `name` of a spec is present and true.
+function CatalogFlagOf(spec as object, name as string) as boolean
+    value = spec.lookup(name)
+    if type(value) = "Boolean" or type(value) = "roBoolean"
+        return value
+    end if
+    return false
+end function
+
+' The optional list `name` of a spec, or an empty one.
+function CatalogListOf(spec as object, name as string) as object
+    value = spec.lookup(name)
+    if type(value) = "roArray"
+        return value
+    end if
+    return []
+end function
+
+' The theme of a spec: its anchors [anchorKind, matcherKind, name], its studios [matcherKind, name], format and animeOnly.
+function CatalogThemeOf(spec as object) as object
+    anchors = []
+    for each entry in CatalogListOf(spec, "anchors")
+        matcher = MatcherOf(entry[1], entry[2])
+        if not matcher.ok
+            return matcher
+        end if
+        anchor = AnchorNew(entry[0], matcher.value)
+        if not anchor.ok
+            return anchor
+        end if
+        anchors.push(anchor.value)
+    end for
+    studios = []
+    for each entry in CatalogListOf(spec, "studios")
+        matcher = MatcherOf(entry[0], entry[1])
+        if not matcher.ok
+            return matcher
+        end if
+        studios.push(matcher.value)
+    end for
+    return ThemeNew(anchors, studios, spec.lookup("format"), CatalogFlagOf(spec, "animeOnly"))
+end function
+
+' What the Kotlin recipe() helper leaves out of a recipe (catalog 3): nothing in the Kids band; the kids' genres for an anime-only
+' or opt-in recipe; the kids' genres and the anime genre and tag for every other. The lists are built once and shared.
+function CatalogExclusionsOf(band as string, animeOnly as boolean, optIn as boolean, kidsGenres as object, animeSources as object) as object
+    if RulesStrEq(band, "kids")
+        return []
+    end if
+    if animeOnly or optIn
+        return kidsGenres
+    end if
+    out = []
+    for each source in kidsGenres
+        out.push(source)
+    end for
+    for each source in animeSources
+        out.push(source)
+    end for
+    return out
+end function
+
+' The recipe of one spec, through RecipeNew (catalog 3: curated, no collection hints, themed). `shared` is
+' { kidsGenres, animeSources }, the exclusion lists of CatalogShared().
+function CatalogRecipeOf(spec as object, shared as object) as object
+    sources = CatalogSourcesOf(spec.sources)
+    if not sources.ok
+        return sources
+    end if
+    filters = invalid
+    filterSpec = spec.lookup("filters")
+    if type(filterSpec) = "roAssociativeArray"
+        made = CatalogFiltersOf(filterSpec)
+        if not made.ok
+            return made
+        end if
+        filters = made.value
+    end if
+    theme = CatalogThemeOf(spec)
+    if not theme.ok
+        return theme
+    end if
+    animeOnly = CatalogFlagOf(spec, "animeOnly")
+    optIn = CatalogFlagOf(spec, "optIn")
+    return RecipeNew({
+        key: spec.key,
+        name: spec.name,
+        personality: spec.says,
+        band: spec.band,
+        number: spec.number,
+        optIn: optIn,
+        sources: sources.value,
+        exclusions: CatalogExclusionsOf(spec.band, animeOnly, optIn, shared.kidsGenres, shared.animeSources),
+        maxRating: spec.lookup("rating"),
+        ordering: "curated",
+        collectionHints: [],
+        filters: filters,
+        theme: theme.value
+    })
+end function
+
+' The exclusion lists every grown-up recipe shares: the kid hold's genres (KidHold.KIDS_GENRES) as genre sources, and the anime
+' genre and tag. { ok, value: { kidsGenres, animeSources } }.
+function CatalogShared() as object
+    specs = []
+    for each name in KidHoldGenres()
+        specs.push(["genre", name])
+    end for
+    kids = CatalogSourcesOf(specs)
+    if not kids.ok
+        return kids
+    end if
+    anime = CatalogSourcesOf([["genre", "Anime"], ["tag", "anime"]])
+    if not anime.ok
+        return anime
+    end if
+    return RulesFieldOk({ kidsGenres: kids.value, animeSources: anime.value })
+end function
+
+' The leftovers recipes (StarterCatalog.leftovers), each through LeftoversRecipeNew.
+function CatalogLeftoversOf(specs as object) as object
+    leftovers = []
+    for each spec in specs
+        made = LeftoversRecipeNew({ key: spec.key, name: spec.name, personality: spec.says, number: spec.number, maxRating: spec.lookup("rating") })
+        if not made.ok
+            return RulesFieldBad(spec.key + ": " + made.reason)
+        end if
+        leftovers.push(made.value)
+    end for
+    return RulesFieldOk(leftovers)
+end function
+
+' Every recipe and leftovers key that has ever been kid-safe (a ceiling of PG or lower) in a released catalog, retired or not
+' (EVER_KID_SAFE_KEYS), each once: this catalog's kid-safe recipes, the retired kid-safe keys, then the leftovers with a ceiling.
+function CatalogEverKidSafeKeys(recipes as object, retiredKidSafe as object, leftovers as object) as object
+    keys = []
+    for each recipe in recipes
+        if recipe.kidSafe
+            keys.push(recipe.key)
+        end if
+    end for
+    for each key in retiredKidSafe
+        keys.push(key)
+    end for
+    for each leftover in leftovers
+        if type(leftover.maxRating) <> "Invalid"
+            keys.push(leftover.key)
+        end if
+    end for
+    return RecipeDistinct(keys)
+end function
+
+' Builds the catalog from CatalogData.bs, with no cache. { ok: true, value: catalog } or { ok: false, reason: "<key>: <reason>" }.
+function StarterCatalogBuild() as object
+    shared = CatalogShared()
+    if not shared.ok
+        return RulesFieldBad("catalog exclusions: " + shared.reason)
+    end if
+    recipes = []
+    for each spec in CatalogDataRecipes()
+        made = CatalogRecipeOf(spec, shared.value)
+        if not made.ok
+            return RulesFieldBad(spec.key + ": " + made.reason)
+        end if
+        recipes.push(made.value)
+    end for
+    leftovers = CatalogLeftoversOf(CatalogDataLeftovers())
+    if not leftovers.ok
+        return leftovers
+    end if
+    retiredKidSafe = CatalogDataRetiredKidSafeKeys()
+    return RulesFieldOk({
+        version: StarterCatalogVersion(),
+        selectsByIdentityFrom: StarterCatalogSelectsByIdentityFrom(),
+        selectsByIdentity: StarterCatalogVersion() >= StarterCatalogSelectsByIdentityFrom(),
+        recipes: recipes,
+        leftovers: leftovers.value,
+        retiredNumbers: CatalogDataRetiredNumbers(),
+        retiredKeys: CatalogDataRetiredKeys(),
+        everKidSafeKeys: CatalogEverKidSafeKeys(recipes, retiredKidSafe, leftovers.value)
+    })
+end function
+
+' The catalog, built on the first call and kept in `m` (see the top of this file). A failed build is kept too: the data is a
+' constant, so it would fail again.
+function StarterCatalog() as object
+    cached = m.lookup("starterCatalogBuilt")
+    if type(cached) = "roAssociativeArray"
+        return cached
+    end if
+    built = StarterCatalogBuild()
+    m.starterCatalogBuilt = built
+    return built
+end function
+
+' The recipe with this key, or invalid (StarterCatalog.recipe).
+function StarterCatalogRecipe(catalog as object, key as string) as dynamic
+    for each recipe in catalog.recipes
+        if RulesStrEq(recipe.key, key)
+            return recipe
+        end if
+    end for
+    return invalid
+end function
