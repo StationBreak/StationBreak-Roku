@@ -1,0 +1,431 @@
+' Headless test for src/source/ui/GuideModel.bs: the rows and cells of the grid (clipping at both edges, half-hour alignment, merging
+' a programme split at midnight), whatsOn for tuning, flipping, the focus rules, the viewport, the Back ladder, and the text the
+' banner and details panel show. Real-sized timestamps (about 1.76e12 ms, past 32 bits) throughout.
+' Prints one FAIL line per failed check and a DONE line.
+
+sub check(name as string, ok as boolean)
+    m.total = m.total + 1
+    if not ok
+        m.failed = m.failed + 1
+        print "FAIL " + name
+    end if
+end sub
+
+function minutes(n as integer) as double
+    return (0# + n) * 60000#
+end function
+
+function hid(n as integer) as string
+    return Right(String(32, "0") + n.toStr(), 32)
+end function
+
+function blockOf(startMs as double, endMs as double, itemNumber as dynamic, offsetMs as double) as object
+    itemId = invalid
+    if type(itemNumber) <> "Invalid"
+        itemId = hid(itemNumber)
+    end if
+    return { startMs: startMs, endMs: endMs, itemId: itemId, mediaStartOffsetMs: offsetMs }
+end function
+
+' A one-day channel from [startMin, endMin, item or invalid] triples, minutes from base.
+function channelOf(id as string, number as integer, base as double, triples as object) as object
+    blocks = []
+    for each triple in triples
+        blocks.push(blockOf(base + minutes(triple[0]), base + minutes(triple[1]), triple[2], 0#))
+    end for
+    return { id: id, number: number, name: "Synthetic " + id, hidden: invalid, days: [{ n: 1#, startMs: base, endMs: base + 86400000#, blocks: blocks }] }
+end function
+
+function testItems() as object
+    items = {}
+    items[hid(1)] = { title: "Synthetic Movie", kind: "movie", seriesName: invalid, season: invalid, episode: invalid, runtimeMs: 0#, overview: "" }
+    items[hid(2)] = { title: "Synthetic Episode Title", kind: "episode", seriesName: "Synthetic Show", season: 2, episode: 5, runtimeMs: 0#, overview: "Synthetic overview." }
+    items[hid(3)] = { title: "Synthetic Orphan Episode", kind: "episode", seriesName: invalid, season: 1, episode: 1, runtimeMs: 0#, overview: "" }
+    return items
+end function
+
+function lineupOf(base as double, nowMs as double, channels as object) as object
+    return { nowMs: nowMs, channels: channels, items: testItems() }
+end function
+
+function cellsOf(model as object, rowIndex as integer) as object
+    return model.rows[rowIndex].cells
+end function
+
+function sameFocus(a as object, b as object) as boolean
+    return a.channelId = b.channelId and a.cellStartMs = b.cellStartMs
+end function
+
+sub main()
+    m.total = 0
+    m.failed = 0
+    ' Local midnight 1762578000000 (2025-11-08 00:00 at UTC-5). A real-sized base: every number below is past 2^32.
+    base = 1762578000000#
+    half = 1800000#
+    span = GuideWindowSpanMs()
+    check("the window is at least 6 hours plus the half hour of alignment", span >= 6# * 3600000# + half)
+    check("a slot is half an hour", GuideSlotMs() = half)
+
+    ' ---------------------------------------------------------------- floor arithmetic on real-sized doubles
+    check("floor div: exact", GuideFloorDiv(base, 86400000#) * 86400000# <= base and (GuideFloorDiv(base, 86400000#) + 1#) * 86400000# > base)
+    check("floor div: negative rounds down", GuideFloorDiv(-1#, 1800000#) = -1#)
+    check("floor div: negative exact", GuideFloorDiv(-1800000#, 1800000#) = -1#)
+    check("floor mod: is in range", GuideFloorMod(base + 12345#, half) = GuideFloorMod(12345#, half))
+    check("floor mod: of a negative", GuideFloorMod(-1#, half) = half - 1#)
+
+    ' ---------------------------------------------------------------- half-hour alignment
+    check("origin of an aligned now is now", GuideOriginMs(base + 22# * 3600000#) = base + 22# * 3600000#)
+    check("origin rounds down to the half hour", GuideOriginMs(base + minutes(22 * 60 + 29)) = base + minutes(22 * 60))
+    check("origin of 22:30 exactly", GuideOriginMs(base + minutes(22 * 60 + 30)) = base + minutes(22 * 60 + 30))
+    check("origin of 22:59:59.999", GuideOriginMs(base + minutes(22 * 60 + 59) + 59999#) = base + minutes(22 * 60 + 30))
+
+    ' ---------------------------------------------------------------- cells: clipping, merging, kinds
+    now = base + minutes(22 * 60 + 17)
+    origin = base + minutes(22 * 60)
+    windowEnd = origin + span
+    channel = channelOf("a", 1, base, [
+        [0, 1230, 1],
+        [1230, 1380, 2],
+        [1380, 1395, invalid],
+        [1395, 1410, 1],
+        [1410, 1440, 2]
+    ])
+    lineup = lineupOf(base, now, [channel])
+    model = GuideBuildModel(lineup, now, span)
+    check("model origin", model.originMs = origin)
+    check("model end is origin plus span", model.endMs = origin + span)
+    check("one row", model.rows.count() = 1)
+    cells = cellsOf(model, 0)
+    check("blocks ended before the window are left out", cells[0].endMs > origin)
+    check("first cell is the one started before the window", cells[0].startMs = base + minutes(1230))
+    check("left clip: shown start is the origin", cells[0].shownStartMs = origin)
+    check("left clip: flagged", cells[0].clippedStart = true and cells[0].clippedEnd = false)
+    check("left clip: real start kept", cells[0].startMs = base + minutes(1230))
+    check("second cell is a slate", cells[1].kind = "slate" and cells[1].title = "Off air" and type(cells[1].itemId) = "Invalid")
+    check("a cell inside the window is not clipped", cells[2].clippedStart = false and cells[2].clippedEnd = false and cells[2].shownStartMs = cells[2].startMs)
+    check("cell titles: movie", cells[2].title = "Synthetic Movie")
+    check("cell titles: episode shows the series", cells[3].title = "Synthetic Show")
+    check("cell subtitle: episode line", cells[3].subtitle = "S2 E5 - Synthetic Episode Title")
+    check("cell subtitle: movie is empty", cells[2].subtitle = "")
+
+    ' A block that ends exactly on the origin is out; one that starts exactly on the end is out.
+    edge = channelOf("e", 2, base, [[0, 1320, 1], [1320, 1500, 2], [1740, 1800, 1]])
+    edgeModel = GuideBuildModel(lineupOf(base, now, [edge]), now, span)
+    check("a block ending exactly at the origin is out", cellsOf(edgeModel, 0)[0].startMs = origin)
+    check("a block starting exactly at the window end is out", cellsOf(edgeModel, 0).count() = 1)
+    check("a block starting at the origin is not clipped", cellsOf(edgeModel, 0)[0].clippedStart = false)
+
+    ' Right clip: a block that runs on past the window end.
+    longer = channelOf("l", 3, base, [[0, 1700, 1], [1700, 2000, 2]])
+    longModel = GuideBuildModel(lineupOf(base, now, [longer]), now, span)
+    ' day is only 24 hours: blocks past 1440 are simply data the day does not hold, but the model must still clip them.
+    check("right clip: shown end is the window end", cellsOf(longModel, 0)[1].shownEndMs = windowEnd)
+    check("right clip: flagged and real end kept", cellsOf(longModel, 0)[1].clippedEnd = true and cellsOf(longModel, 0)[1].endMs = base + minutes(2000))
+    check("a block touching the window end exactly is not clipped", cellsOf(GuideBuildModel(lineupOf(base, now, [channelOf("x", 1, base, [[1320, 1740, 1]])]), now, span), 0)[0].clippedEnd = false)
+    both = channelOf("b", 4, base, [[1200, 1900, 1]])
+    bothCell = cellsOf(GuideBuildModel(lineupOf(base, now, [both]), now, span), 0)[0]
+    check("clipped at both edges", bothCell.clippedStart and bothCell.clippedEnd and bothCell.shownStartMs = origin and bothCell.shownEndMs = windowEnd)
+
+    ' Sub-slot alignment: now on the half hour exactly.
+    onHalf = base + minutes(22 * 60 + 30)
+    halfModel = GuideBuildModel(lineupOf(base, onHalf, [channel]), onHalf, span)
+    check("now on a half hour: the origin is now", halfModel.originMs = onHalf)
+
+    ' Merging a programme split at midnight: two blocks of one item, the second continuing the media.
+    dayOne = { n: 1#, startMs: base, endMs: base + 86400000#, blocks: [blockOf(base + minutes(1380), base + minutes(1440), 1, 0#)] }
+    dayTwo = { n: 2#, startMs: base + 86400000#, endMs: base + 172800000#, blocks: [blockOf(base + minutes(1440), base + minutes(1500), 1, minutes(60)), blockOf(base + minutes(1500), base + minutes(1530), 2, 0#)] }
+    crossing = { id: "c", number: 5, name: "Synthetic c", hidden: invalid, days: [dayOne, dayTwo] }
+    crossModel = GuideBuildModel(lineupOf(base, now, [crossing]), now, span)
+    crossCells = cellsOf(crossModel, 0)
+    check("a programme across midnight is one cell", crossCells.count() = 2)
+    check("the merged cell spans both blocks", crossCells[0].startMs = base + minutes(1380) and crossCells[0].endMs = base + minutes(1500))
+    ' Not a continuation: the same item again at its own start (a repeat) stays a cell of its own.
+    repeatDay = { n: 2#, startMs: base + 86400000#, endMs: base + 172800000#, blocks: [blockOf(base + minutes(1440), base + minutes(1500), 1, 0#)] }
+    repeating = { id: "r", number: 6, name: "Synthetic r", hidden: invalid, days: [dayOne, repeatDay] }
+    check("a repeat is not merged", cellsOf(GuideBuildModel(lineupOf(base, now, [repeating]), now, span), 0).count() = 2)
+    ' Not a continuation: a gap between the blocks.
+    gapDay = { n: 2#, startMs: base + 86400000#, endMs: base + 172800000#, blocks: [blockOf(base + minutes(1450), base + minutes(1500), 1, minutes(60))] }
+    gapping = { id: "g", number: 7, name: "Synthetic g", hidden: invalid, days: [dayOne, gapDay] }
+    check("a gap is not merged", cellsOf(GuideBuildModel(lineupOf(base, now, [gapping]), now, span), 0).count() = 2)
+    ' Slates merge when contiguous.
+    slateOne = { n: 1#, startMs: base, endMs: base + 86400000#, blocks: [blockOf(base + minutes(1400), base + minutes(1440), invalid, 0#)] }
+    slateTwo = { n: 2#, startMs: base + 86400000#, endMs: base + 172800000#, blocks: [blockOf(base + minutes(1440), base + minutes(1470), invalid, 0#)] }
+    slates = { id: "s", number: 8, name: "Synthetic s", hidden: invalid, days: [slateOne, slateTwo] }
+    slateCells = cellsOf(GuideBuildModel(lineupOf(base, now, [slates]), now, span), 0)
+    check("a slate across midnight is one cell", slateCells.count() = 1 and slateCells[0].startMs = base + minutes(1400) and slateCells[0].endMs = base + minutes(1470))
+    ' The first part of a split programme ended before the window, the second is in it: still one cell, started before the window.
+    earlyDay = { n: 1#, startMs: base, endMs: base + 86400000#, blocks: [blockOf(base + minutes(1000), base + minutes(1440), 1, 0#)] }
+    lateDay = { n: 2#, startMs: base + 86400000#, endMs: base + 172800000#, blocks: [blockOf(base + minutes(1440), base + minutes(1500), 1, minutes(440))] }
+    splitting = { id: "p", number: 9, name: "Synthetic p", hidden: invalid, days: [earlyDay, lateDay] }
+    splitCell = cellsOf(GuideBuildModel(lineupOf(base, now, [splitting]), now, span), 0)[0]
+    check("merging happens before the window clips", splitCell.startMs = base + minutes(1000) and splitCell.endMs = base + minutes(1500) and splitCell.clippedStart)
+
+    ' Unavailable: the item left the library.
+    missing = channelOf("m", 10, base, [[1320, 1380, 99]])
+    missingCell = cellsOf(GuideBuildModel(lineupOf(base, now, [missing]), now, span), 0)[0]
+    check("an item not in the table is an unavailable cell, labelled", missingCell.kind = "unavailable" and missingCell.title = "Unavailable" and missingCell.itemId = hid(99))
+    orphan = channelOf("o", 11, base, [[1320, 1380, 3]])
+    check("an episode with no series shows its own title", cellsOf(GuideBuildModel(lineupOf(base, now, [orphan]), now, span), 0)[0].title = "Synthetic Orphan Episode")
+
+    ' Rows: hidden channels are out, rows are in number order, an empty row stays.
+    hiddenChannel = channelOf("h", 3, base, [[1320, 1380, 1]])
+    hiddenChannel.hidden = "EmptyToday"
+    emptyRow = { id: "z", number: 2, name: "Synthetic z", hidden: invalid, days: [{ n: 1#, startMs: base, endMs: base + 86400000#, blocks: [] }] }
+    unsorted = lineupOf(base, now, [channelOf("q", 9, base, [[1320, 1380, 1]]), hiddenChannel, emptyRow, channelOf("k", 4, base, [[1320, 1380, 2]])])
+    rowsModel = GuideBuildModel(unsorted, now, span)
+    check("hidden channels are not rows", rowsModel.rows.count() = 3)
+    check("rows are in number order", rowsModel.rows[0].number = 2 and rowsModel.rows[1].number = 4 and rowsModel.rows[2].number = 9)
+    check("a channel with nothing in the window keeps its row, with no cells", rowsModel.rows[0].cells.count() = 0)
+
+    ' ---------------------------------------------------------------- visible slice of a cell
+    sliceCell = cells[0]
+    visible = GuideCellVisible(sliceCell, origin + half, 5400000#)
+    check("visible: a cell wider than the viewport is cut at both edges", visible.fromMs = origin + half and visible.toMs = base + minutes(1380))
+    check("visible: a cell outside the viewport is invalid", type(GuideCellVisible(sliceCell, base + minutes(1500), 5400000#)) = "Invalid")
+    check("visible: a cell ending exactly at the viewport start is out", type(GuideCellVisible({ shownStartMs: origin, shownEndMs: origin + half }, origin + half, 5400000#)) = "Invalid")
+    check("visible: a cell starting exactly at the viewport end is out", type(GuideCellVisible({ shownStartMs: origin + 5400000#, shownEndMs: origin + 7200000# }, origin, 5400000#)) = "Invalid")
+
+    ' ---------------------------------------------------------------- whatsOn
+    twoDays = { id: "w", number: 1, name: "Synthetic w", hidden: invalid, days: [dayOne, dayTwo] }
+    atMidnight = GuideWhatsOn(twoDays, base + minutes(1440))
+    check("whatsOn: the edge belongs to the later block", atMidnight.item.itemId = hid(1) and atMidnight.blockStartMs = base + minutes(1440))
+    check("whatsOn: offset continues across the day edge", atMidnight.offsetMs = minutes(60))
+    inFirst = GuideWhatsOn(twoDays, base + minutes(1400))
+    check("whatsOn: offset inside a block", inFirst.offsetMs = minutes(20))
+    check("whatsOn: the last millisecond of a block", GuideWhatsOn(twoDays, base + minutes(1380) + 3599999#).offsetMs = 3599999#)
+    check("whatsOn: the first millisecond of a block", GuideWhatsOn(twoDays, base + minutes(1380)).offsetMs = 0#)
+    afterBlock = GuideWhatsOn(twoDays, base + minutes(1500) + 1#)
+    check("whatsOn: the next block", afterBlock.item.itemId = hid(2) and afterBlock.offsetMs = 1#)
+    check("whatsOn: a time past the days is invalid", type(GuideWhatsOn(twoDays, base + minutes(3000))) = "Invalid")
+    check("whatsOn: a time before the days is invalid", type(GuideWhatsOn(twoDays, base - 1#)) = "Invalid")
+    check("whatsOn: a time no block holds is invalid", type(GuideWhatsOn(twoDays, base + minutes(100))) = "Invalid")
+    slateOn = GuideWhatsOn(slates, base + minutes(1450))
+    check("whatsOn: a slate has no item and no offset", type(slateOn.item) = "Invalid" and type(slateOn.offsetMs) = "Invalid" and slateOn.blockEndMs = base + minutes(1470))
+    check("whatsOn: nonzero media start offset on the first block", GuideWhatsOn({ days: [{ startMs: base, endMs: base + 86400000#, blocks: [blockOf(base, base + minutes(10), 1, minutes(5))] }] }, base + minutes(1)).offsetMs = minutes(6))
+
+    ' ---------------------------------------------------------------- flipping
+    order = GuideFlipOrder(unsorted)
+    check("flip order skips hidden channels and sorts", order.count() = 3 and order[0].number = 2 and order[2].number = 9)
+    check("flip up: next higher", GuideFlipStep(order, 2, "up").number = 4)
+    check("flip up: wraps to the lowest", GuideFlipStep(order, 9, "up").number = 2)
+    check("flip down: next lower", GuideFlipStep(order, 9, "down").number = 4)
+    check("flip down: wraps to the highest", GuideFlipStep(order, 2, "down").number = 9)
+    check("flip up from a number that is gone", GuideFlipStep(order, 3, "up").number = 4)
+    check("flip down from a number that is gone", GuideFlipStep(order, 3, "down").number = 2)
+    check("flip up past the top wraps", GuideFlipStep(order, 50, "up").number = 2)
+    check("flip down past the bottom wraps", GuideFlipStep(order, 1, "down").number = 9)
+    check("flip over no channels is invalid", type(GuideFlipStep([], 1, "up")) = "Invalid")
+    check("flip over one channel stays", GuideFlipStep([order[0]], 2, "up").number = 2 and GuideFlipStep([order[0]], 2, "down").number = 2)
+
+    ' ---------------------------------------------------------------- focus: initial and moves
+    demo = DemoLineup(1762658220000#, -300)
+    demoNow = 1762658220000#
+    demoModel = GuideBuildModel(demo, demoNow, span)
+    check("the demo model has four rows (the empty channel is hidden)", demoModel.rows.count() = 4)
+    focus = GuideInitialFocus(demoModel, "synthetic-channel-3", demoNow)
+    check("initial focus: the playing channel's cell on air now", focus.channelId = "synthetic-channel-3")
+    onAir = GuideOnAirCell(demoModel.rows[GuideIndexOf(demoModel, focus).row], demoNow)
+    check("initial focus: the cell holds now", onAir.startMs = focus.cellStartMs)
+    unknown = GuideInitialFocus(demoModel, "nope", demoNow)
+    check("initial focus: an unknown channel falls to the first row with cells", unknown.channelId = "synthetic-channel-1")
+    check("initial focus: no current channel", GuideInitialFocus(demoModel, invalid, demoNow).channelId = "synthetic-channel-1")
+    check("initial focus: nothing at all is invalid", type(GuideInitialFocus({ originMs: origin, endMs: windowEnd, nowMs: now, rows: [] }, "a", now)) = "Invalid")
+    check("initial focus: the anchor is clamped to the origin", focus.anchorMs >= demoModel.originMs)
+
+    ' Up/Down keep a time anchor and wrap.
+    one = GuideInitialFocus(demoModel, "synthetic-channel-1", demoNow)
+    down = GuideMove(demoModel, one, "down", demoNow)
+    check("down goes to the next row", down.channelId = "synthetic-channel-2")
+    rowTwo = demoModel.rows[1]
+    cellTwo = rowTwo.cells[GuideIndexOf(demoModel, down).cell]
+    check("down lands on the cell holding the anchor", cellTwo.startMs <= down.anchorMs and down.anchorMs < cellTwo.endMs)
+    check("down moves the anchor up to now (never earlier)", down.anchorMs = demoNow)
+    up = GuideMove(demoModel, one, "up", demoNow)
+    check("up from the first row wraps to the last", up.channelId = "synthetic-channel-5")
+    wrapDown = GuideMove(demoModel, GuideInitialFocus(demoModel, "synthetic-channel-5", demoNow), "down", demoNow)
+    check("down from the last row wraps to the first", wrapDown.channelId = "synthetic-channel-1")
+    check("up then down returns to the row", GuideMove(demoModel, up, "down", demoNow).channelId = "synthetic-channel-1")
+
+    ' Left and Right: along the row, stay at the ends.
+    right = GuideMove(demoModel, one, "right", demoNow)
+    check("right goes to the next cell", right.cellStartMs > one.cellStartMs and right.channelId = one.channelId)
+    check("right resets the anchor to the new cell start", right.anchorMs = right.cellStartMs)
+    leftBack = GuideMove(demoModel, right, "left", demoNow)
+    check("left returns", leftBack.cellStartMs = one.cellStartMs)
+    firstCell = { channelId: "synthetic-channel-1", cellStartMs: demoModel.rows[0].cells[0].startMs, anchorMs: origin }
+    check("left at the first cell stays", GuideMove(demoModel, firstCell, "left", demoNow).cellStartMs = firstCell.cellStartMs)
+    lastRow = demoModel.rows[0]
+    lastCell = lastRow.cells[lastRow.cells.count() - 1]
+    lastFocus = { channelId: lastRow.channelId, cellStartMs: lastCell.startMs, anchorMs: lastCell.startMs }
+    check("right at the last cell stays", GuideMove(demoModel, lastFocus, "right", demoNow).cellStartMs = lastCell.startMs)
+    gone = { channelId: "synthetic-channel-1", cellStartMs: 5#, anchorMs: 5# }
+    check("a focus whose cell is gone stays put", GuideMove(demoModel, gone, "right", demoNow).cellStartMs = 5#)
+
+    ' The anchor is never earlier than now: an anchor kept from an hour ago must not land on an ended programme.
+    stale = { channelId: "synthetic-channel-1", cellStartMs: one.cellStartMs, anchorMs: origin }
+    stalled = GuideMove(demoModel, stale, "down", demoNow + 1000000#)
+    check("a stale anchor moves up to now", stalled.anchorMs = demoNow + 1000000#)
+
+    ' Up and Down skip rows with no cells.
+    skipModel = GuideBuildModel(unsorted, now, span)
+    skipFocus = GuideInitialFocus(skipModel, "k", now)
+    check("down skips the row with no cells and wraps", GuideMove(skipModel, skipFocus, "down", now).channelId = "q")
+    check("up skips the row with no cells and wraps", GuideMove(skipModel, GuideInitialFocus(skipModel, "q", now), "up", now).channelId = "k")
+    onlyOne = GuideBuildModel(lineupOf(base, now, [channel]), now, span)
+    soloFocus = GuideInitialFocus(onlyOne, "a", now)
+    check("one row: up and down stay put", sameFocus(GuideMove(onlyOne, soloFocus, "down", now), soloFocus) and sameFocus(GuideMove(onlyOne, soloFocus, "up", now), soloFocus))
+    oneWithEmpty = GuideBuildModel(lineupOf(base, now, [channel, emptyRow]), now, span)
+    check("a second row with no cells: stay put", sameFocus(GuideMove(oneWithEmpty, soloFocus, "down", now), soloFocus))
+
+    ' An anchor before every cell of the target row picks that row's first cell (the reference picks its last, which is no cell
+    ' near the anchor).
+    lateRow = channelOf("late", 20, base, [[1400, 1500, 1], [1500, 1600, 2]])
+    lateModel = GuideBuildModel(lineupOf(base, now, [channel, lateRow]), now, span)
+    earlyAnchor = { channelId: "a", cellStartMs: cellsOf(lateModel, 0)[0].startMs, anchorMs: origin }
+    check("anchor before the target row's cells: its first cell", GuideMove(lateModel, earlyAnchor, "down", origin).cellStartMs = base + minutes(1400))
+
+    ' ---------------------------------------------------------------- viewport
+    span90 = GuideViewportSpanMs()
+    check("the viewport is 90 minutes", span90 = 5400000#)
+    wideFocus = GuideInitialFocus(onlyOne, "a", now)
+    check("viewport: stays when the cell overlaps it", GuideViewportStart(onlyOne, wideFocus, origin, invalid, span90) = origin)
+    farCell = cellsOf(onlyOne, 0)[cellsOf(onlyOne, 0).count() - 1]
+    farFocus = { channelId: "a", cellStartMs: farCell.startMs, anchorMs: farCell.startMs }
+    farStart = GuideViewportStart(onlyOne, farFocus, origin, "right", span90)
+    check("viewport: left/right moves to the slot holding the cell start", farStart = origin + GuideFloorDiv(farCell.startMs - origin, half) * half)
+    check("viewport: always a whole number of slots from the origin", GuideFloorMod(farStart - origin, half) = 0#)
+    check("viewport: never before the origin", GuideViewportStart(onlyOne, wideFocus, origin - 3600000#, "left", span90) >= origin)
+    check("viewport: a rebuild moves like left/right", GuideViewportStart(onlyOne, farFocus, origin, invalid, span90) = farStart)
+    ' Up/Down keep the columns steady; only when the cell does not overlap is the range moved, to show the anchor.
+    anchored = { channelId: "a", cellStartMs: farCell.startMs, anchorMs: farCell.startMs + 60000#}
+    check("viewport: up/down reveal the anchor with the fewest slots", GuideViewportStart(onlyOne, anchored, origin, "down", span90) = origin + half)
+    check("viewport: up/down reveal the anchor", GuideViewportStart(onlyOne, anchored, origin, "down", span90) <= anchored.anchorMs and anchored.anchorMs < GuideViewportStart(onlyOne, anchored, origin, "down", span90) + span90)
+    check("viewport: up/down with a cell ending before the viewport go back to its anchor", GuideViewportStart(onlyOne, wideFocus, origin + 4# * half, "up", span90) = origin)
+
+    ' ---------------------------------------------------------------- first visible row
+    check("rows: stays when the focus is visible", GuideFirstVisibleRow(2, 0, 5, 12) = 0)
+    check("rows: scrolls up a row at the edge", GuideFirstVisibleRow(2, 3, 5, 12) = 2)
+    check("rows: scrolls down a row at the edge", GuideFirstVisibleRow(5, 0, 5, 12) = 1)
+    check("rows: clamps at the end", GuideFirstVisibleRow(11, 7, 5, 12) = 7)
+    check("rows: fewer rows than the window", GuideFirstVisibleRow(1, 0, 5, 3) = 0)
+    check("rows: wrap to the last row scrolls to the end", GuideFirstVisibleRow(11, 0, 5, 12) = 7)
+    check("rows: wrap to the first row scrolls to the start", GuideFirstVisibleRow(0, 7, 5, 12) = 0)
+    check("opening row: the focus row at the top, clamped", GuideOpeningRow(3, 12, 5) = 3 and GuideOpeningRow(10, 12, 5) = 7 and GuideOpeningRow(0, 2, 5) = 0)
+
+    ' ---------------------------------------------------------------- state: open, keys and the Back ladder
+    state = GuideStateOpen(demoModel, "synthetic-channel-3", demoNow)
+    check("open: focused on the playing cell", state.focus.channelId = "synthetic-channel-3" and state.onMenu = false)
+    check("open: the viewport starts at the origin", state.viewportStartMs = demoModel.originMs)
+    check("open: the playing row is at the top", state.firstVisibleRow = GuideOpeningRow(GuideIndexOf(demoModel, state.focus).row, demoModel.rows.count(), 5))
+    check("ladder: on the playing cell goes to the menu", GuideBackAction(demoModel, state, "synthetic-channel-3", demoNow) = "toMenu")
+    moved = GuideStateKey(demoModel, state, "right", "synthetic-channel-3", demoNow)
+    check("a move changes the state and has no action", moved.action.kind = "none" and moved.state.focus.cellStartMs > state.focus.cellStartMs)
+    check("ladder: away from the playing cell goes there", GuideBackAction(demoModel, moved.state, "synthetic-channel-3", demoNow) = "toPlaying")
+    movedDown = GuideStateKey(demoModel, state, "down", "synthetic-channel-3", demoNow)
+    check("ladder: away on another row goes to the playing cell", GuideBackAction(demoModel, movedDown.state, "synthetic-channel-3", demoNow) = "toPlaying")
+    backOne = GuideStateKey(demoModel, moved.state, "back", "synthetic-channel-3", demoNow)
+    check("back (1): to the playing cell, viewport at now, no action", backOne.action.kind = "none" and sameFocus(backOne.state.focus, state.focus) and backOne.state.viewportStartMs = demoModel.originMs and backOne.state.onMenu = false)
+    backTwo = GuideStateKey(demoModel, backOne.state, "back", "synthetic-channel-3", demoNow)
+    check("back (2): to the menu, no action, nothing exits", backTwo.action.kind = "none" and backTwo.state.onMenu = true)
+    check("ladder: on the menu it exits", GuideBackAction(demoModel, backTwo.state, "synthetic-channel-3", demoNow) = "exit")
+    backThree = GuideStateKey(demoModel, backTwo.state, "back", "synthetic-channel-3", demoNow)
+    check("back (3): exit is only asked for here", backThree.action.kind = "exit")
+    check("the guide never exits on the first or second back", backOne.action.kind <> "exit" and backTwo.action.kind <> "exit")
+    check("menu: OK exits", GuideStateKey(demoModel, backTwo.state, "OK", "synthetic-channel-3", demoNow).action.kind = "exit")
+    check("menu: left, right and up do nothing", GuideStateKey(demoModel, backTwo.state, "left", "synthetic-channel-3", demoNow).state.onMenu and GuideStateKey(demoModel, backTwo.state, "right", "synthetic-channel-3", demoNow).state.onMenu and GuideStateKey(demoModel, backTwo.state, "up", "synthetic-channel-3", demoNow).state.onMenu)
+    leave = GuideStateKey(demoModel, backTwo.state, "down", "synthetic-channel-3", demoNow)
+    check("menu: down returns to the playing cell", leave.state.onMenu = false and sameFocus(leave.state.focus, state.focus))
+    check("back with nothing playing and nothing focused goes to the menu", GuideBackAction(demoModel, state, invalid, demoNow) = "toMenu")
+    check("back when the playing channel is not in the model goes to the menu", GuideBackAction(demoModel, moved.state, "gone-channel", demoNow) = "toMenu")
+
+    ' OK tunes the cell on air now; on a later cell, on a slate and on an unavailable cell it does nothing (no info overlay yet).
+    tune = GuideStateKey(demoModel, state, "OK", "synthetic-channel-3", demoNow)
+    check("OK on the cell on air now tunes that channel", tune.action.kind = "tune" and tune.action.channelId = "synthetic-channel-3")
+    check("OK on a later cell does nothing", GuideStateKey(demoModel, moved.state, "OK", "synthetic-channel-3", demoNow).action.kind = "none")
+    slateRow = demoModel.rows[2]
+    slateFocus = invalid
+    for each cell in slateRow.cells
+        if cell.kind = "slate"
+            slateFocus = { channelId: slateRow.channelId, cellStartMs: cell.startMs, anchorMs: cell.startMs }
+        end if
+    end for
+    check("the demo has a slate cell to test with", type(slateFocus) <> "Invalid")
+    slateAt = slateRow.cells[GuideIndexOf(demoModel, slateFocus).cell]
+    slateNow = slateAt.startMs + 1000#
+    slateModel = GuideBuildModel(demo, slateNow, span)
+    slateState = { focus: { channelId: slateFocus.channelId, cellStartMs: slateFocus.cellStartMs, anchorMs: slateNow }, viewportStartMs: slateModel.originMs, firstVisibleRow: 0, onMenu: false }
+    check("OK on a slate cell does nothing, even when it is on air", GuideStateKey(slateModel, slateState, "OK", "synthetic-channel-3", slateNow).action.kind = "none")
+    check("options closes the guide", GuideStateKey(demoModel, state, "options", "synthetic-channel-3", demoNow).action.kind = "close")
+    check("an unknown key changes nothing", GuideStateKey(demoModel, state, "play", "synthetic-channel-3", demoNow).action.kind = "none")
+
+    ' Refresh after the clock ticks: a focus that survives stays; one whose cell is gone re-opens on the playing cell.
+    later = demoNow + 3600000#
+    laterModel = GuideBuildModel(demo, later, span)
+    refreshed = GuideStateRefresh(laterModel, moved.state, "synthetic-channel-3", later)
+    check("refresh: a focus that still resolves is kept", type(GuideIndexOf(laterModel, refreshed.focus)) <> "Invalid")
+    broken = { focus: { channelId: "synthetic-channel-3", cellStartMs: 5#, anchorMs: 5# }, viewportStartMs: 0#, firstVisibleRow: 0, onMenu: false }
+    check("refresh: a vanished cell re-opens on the playing cell", sameFocus(GuideStateRefresh(laterModel, broken, "synthetic-channel-3", later).focus, GuideInitialFocus(laterModel, "synthetic-channel-3", later)))
+    check("refresh: the viewport never goes before the new origin", GuideStateRefresh(laterModel, moved.state, "synthetic-channel-3", later).viewportStartMs >= laterModel.originMs)
+
+    ' The Back ladder at the scene level.
+    check("scene back: the picture opens the guide", GuideSceneBack(false) = "openGuide")
+    check("scene back: the guide takes its own ladder", GuideSceneBack(true) = "guideLadder")
+
+    ' Hints say what the keys do, so the exit is never a surprise.
+    check("hint: away from the playing cell", GuideHints(demoModel, moved.state, "synthetic-channel-3", demoNow).back = "Back  To what's playing")
+    check("hint: on the playing cell", GuideHints(demoModel, state, "synthetic-channel-3", demoNow).back = "Back  To the menu")
+    check("hint: on the menu", GuideHints(demoModel, backTwo.state, "synthetic-channel-3", demoNow).back = "Back  Exit live TV")
+    check("hint: OK on the cell on air now watches", GuideHints(demoModel, state, "synthetic-channel-3", demoNow).ok = "OK  Watch")
+    check("hint: OK on a later cell says nothing", GuideHints(demoModel, moved.state, "synthetic-channel-3", demoNow).ok = "")
+
+    ' ---------------------------------------------------------------- text
+    check("clock: 10:05 PM", GuideClockText(base + minutes(22 * 60 + 5), -300) = "10:05 PM")
+    check("clock: midnight is 12:00 AM", GuideClockText(base + minutes(1440), -300) = "12:00 AM")
+    check("clock: noon is 12:00 PM", GuideClockText(base + minutes(12 * 60), -300) = "12:00 PM")
+    check("clock: 12:59 AM", GuideClockText(base + minutes(59), -300) = "12:59 AM")
+    check("clock: 1:00 AM has no leading zero", GuideClockText(base + minutes(60), -300) = "1:00 AM")
+    check("clock: follows the offset", GuideClockText(base + minutes(22 * 60), 60) = "4:00 AM")
+    check("range: start - end", GuideRangeText(base + minutes(22 * 60), base + minutes(23 * 60), -300) = "10:00 PM - 11:00 PM")
+    check("weekday: 2025-11-08 is a Saturday", GuideWeekdayText(base + minutes(60), -300) = "Sat")
+    check("weekday: a day later is Sunday", GuideWeekdayText(base + minutes(1500), -300) = "Sun")
+    check("weekday: epoch day 0 is Thursday", GuideWeekdayText(0#, 0) = "Thu")
+    check("day delta: same day", GuideDayDelta(base + minutes(1400), base + minutes(100), -300) = 0)
+    check("day delta: next day", GuideDayDelta(base + minutes(1441), base + minutes(100), -300) = 1)
+    ticks = GuideTicks(origin, span90, -300)
+    check("ticks: three for 90 minutes", ticks.count() = 3)
+    check("ticks: text of the first", ticks[0].text = "10:00 PM" and ticks[0].atMs = origin)
+    midTicks = GuideTicks(base + minutes(1410), span90, -300)
+    check("ticks: the first after midnight names the day", midTicks[1].text = "Sun 12:00 AM" and midTicks[0].text = "11:30 PM" and midTicks[2].text = "12:30 AM")
+
+    ' Banner for the playing channel.
+    banner = GuideBannerFor(demo, demo.channels[2], demoNow, -300)
+    check("banner: number and name", banner.numberText = "3" and banner.name = "Synthetic Three")
+    check("banner: what is on", banner.title <> "" and instr(1, banner.title, "Synthetic") > 0)
+    check("banner: a time range", instr(1, banner.rangeText, " - ") > 0)
+    check("banner: progress is a fraction", banner.progress >= 0# and banner.progress < 1#)
+    check("banner: says what is next", left(banner.nextText, 6) = "Next: ")
+    ' A programme exactly halfway: progress 0.5.
+    halfway = channelOf("half", 1, base, [[1320, 1380, 1], [1380, 1440, 2]])
+    halfBanner = GuideBannerFor(lineupOf(base, now, [halfway]), halfway, base + minutes(1350), -300)
+    check("banner: progress at the halfway point", halfBanner.progress = 0.5)
+    check("banner: the next programme and its start", halfBanner.nextText = "Next: Synthetic Show at 11:00 PM")
+    slateBanner = GuideBannerFor(lineupOf(base, now, [slates]), slates, base + minutes(1450), -300)
+    check("banner: a slate is off air until the slate ends", slateBanner.title = "Off air" and slateBanner.rangeText = "Until " + GuideClockText(base + minutes(1470), -300))
+    check("banner: nothing next when nothing follows", GuideBannerFor(lineupOf(base, now, [halfway]), halfway, base + minutes(1400), -300).nextText = "")
+    nothing = GuideBannerFor(lineupOf(base, now, [halfway]), halfway, base + minutes(100), -300)
+    check("banner: no block now is a blank card", nothing.title = "" and nothing.numberText = "1")
+    check("banner linger is 4 seconds (the reference's LiveTimings.bannerLinger)", GuideBannerLingerMs() = 4000)
+    check("flip settle is 400 ms (the reference's LiveTimings.flipSettle)", GuideFlipSettleMs() = 400)
+
+    ' Details of the focused cell.
+    details = GuideDetailsFor(demoModel, state.focus, demoNow, -300)
+    check("details: the overview of the item", GuideDetailsFor(demoModel, state.focus, demoNow, -300).overview = "A synthetic episode for the stand-in lineup.")
+    check("details: now", left(details.timeLine, 3) = "Now")
+    check("details: channel line", instr(1, details.channelLine, "Synthetic Three") > 0 and left(details.channelLine, 1) = "3")
+    futureFocus = moved.state.focus
+    futureDetails = GuideDetailsFor(demoModel, futureFocus, demoNow, -300)
+    check("details: a later programme says when it starts", left(futureDetails.timeLine, 6) = "Starts")
+    check("details: starts in N minutes when soon", instr(1, futureDetails.timeLine, "in ") > 0)
+    check("details: no focus is an empty panel", GuideDetailsFor(demoModel, invalid, demoNow, -300).title = "")
+    print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
+end sub

@@ -1,0 +1,317 @@
+' Live TV: the screen shell. What decides what (flipping, whatsOn, the guide's focus and Back ladder) is in source/ui/GuideModel.bs and
+' tested headless; this wires it to nodes, and none of it can run under brs, so everything here is unverified until a device run.
+'
+' Keys (Roku has no channel or guide key on the remote, so the reference's are mapped):
+'   picture:  Up = next higher channel, Down = next lower (wrapping, empty channels skipped; the reference's FlipOrder)
+'             OK = show the banner again
+'             Back = open the guide (the owner's decision in spec 17, P1; with the lineup not loaded yet Back is left to Roku)
+'             * (options) = toggle the guide (the reference's "Guide key", where a remote has one)
+'   guide:    arrows move, OK tunes the programme on air now and closes the guide, Back walks the ladder (to what is playing, to the
+'             Exit entry, only then Exit), * hides the guide. See GuideStateKey.
+' Home always leaves the channel; that is Roku's.
+
+sub init()
+    m.card = m.top.findNode("card")
+    m.cardTitle = m.top.findNode("cardTitle")
+    m.cardLine = m.top.findNode("cardLine")
+    m.video = m.top.findNode("video")
+    m.banner = m.top.findNode("banner")
+    m.guide = m.top.findNode("guide")
+    m.task = m.top.findNode("lineupTask")
+    m.settleTimer = m.top.findNode("settleTimer")
+    m.tickTimer = m.top.findNode("tickTimer")
+    m.lineup = invalid
+    m.model = invalid
+    m.order = []
+    m.channel = invalid
+    m.guideOpen = false
+    m.hasStream = false
+    m.offsetMinutes = clockOffsetMinutes()
+    m.task.observeField("result", "onLineup")
+    m.guide.observeField("action", "onGuideAction")
+    m.settleTimer.observeField("fire", "onSettled")
+    m.tickTimer.observeField("fire", "onTick")
+    m.video.observeField("state", "onVideoState")
+    m.guide.utcOffsetMinutes = m.offsetMinutes
+    showCard("StationBreak", "Loading the lineup")
+    startLineupTask()
+end sub
+
+' ---------------------------------------------------------------------------------------------------------------- clock
+
+function clockNowSeconds() as integer
+    return CreateObject("roDateTime").AsSeconds()
+end function
+
+function clockNowMs() as double
+    return (0# + clockNowSeconds()) * 1000#
+end function
+
+' The local clock's offset from UTC in minutes (minus five hours is -300): the local time's seconds minus UTC's. Check on a device
+' that the guide's clock reads the wall clock.
+function clockOffsetMinutes() as integer
+    dt = CreateObject("roDateTime")
+    utc = dt.AsSeconds()
+    dt.ToLocalTime()
+    return (dt.AsSeconds() - utc) \ 60
+end function
+
+' ---------------------------------------------------------------------------------------------------------------- lineup
+
+sub startLineupTask()
+    m.task.nowSeconds = clockNowSeconds()
+    m.task.utcOffsetMinutes = m.offsetMinutes
+    m.task.control = "RUN"
+end sub
+
+' The lineup is rebuilt every minute, off the render thread, so the guide's "now" and the banner's slot move on.
+sub onTick()
+    if m.task.state <> "run"
+        startLineupTask()
+    end if
+end sub
+
+sub onLineup(event as object)
+    result = event.getData()
+    if result = invalid
+        return
+    end if
+    m.lineup = result.lineup
+    m.model = result.model
+    m.order = GuideFlipOrder(m.lineup)
+    if m.order.count() = 0
+        m.channel = invalid
+        showCard("StationBreak", "Nothing is on right now")
+        return
+    end if
+    ' Keep the channel the viewer is on across a rebuild; first time, the lowest number (recalling the last channel is the Jellyfin
+    ' slice's, with the stored preferences).
+    previous = m.channel
+    m.channel = m.order[0]
+    if previous <> invalid
+        for each candidate in m.order
+            if candidate.id = previous.id
+                m.channel = candidate
+            end if
+        end for
+    end if
+    m.guide.utcOffsetMinutes = m.offsetMinutes
+    m.guide.nowSeconds = CInt(m.model.nowMs / 1000#)
+    m.guide.playingChannelId = m.channel.id
+    m.guide.model = m.model
+    if previous = invalid
+        showChannelCard()
+        emitTuned()
+        showBanner()
+    end if
+end sub
+
+' ---------------------------------------------------------------------------------------------------------------- tuning
+
+sub emitTuned()
+    if m.channel = invalid
+        return
+    end if
+    tuned = { channelId: m.channel.id, number: m.channel.number, name: m.channel.name, itemId: invalid, offsetMs: invalid, slate: true }
+    onAir = GuideWhatsOn(m.channel, clockNowMs())
+    if onAir <> invalid
+        if onAir.item <> invalid
+            tuned.itemId = onAir.item.itemId
+            tuned.offsetMs = onAir.offsetMs
+            tuned.slate = false
+        end if
+    end if
+    m.top.tuned = tuned
+end sub
+
+sub showBanner()
+    if m.channel = invalid
+        return
+    end if
+    m.banner.info = GuideBannerFor(m.lineup, m.channel, clockNowMs(), m.offsetMinutes)
+end sub
+
+sub flip(direction as string)
+    if m.channel = invalid
+        return
+    end if
+    target = GuideFlipStep(m.order, m.channel.number, direction)
+    if target = invalid
+        return
+    end if
+    m.channel = target
+    m.guide.playingChannelId = m.channel.id
+    showChannelCard()
+    showBanner()
+    ' Tune the channel the viewer stopped on, not each one passed (the reference's flipSettle).
+    m.settleTimer.control = "stop"
+    m.settleTimer.control = "start"
+end sub
+
+sub onSettled()
+    emitTuned()
+end sub
+
+' ---------------------------------------------------------------------------------------------------------------- picture and card
+
+' The picture rectangle: full screen, or the guide's corner window (spec 17 P2). x, y, width, height at 1920 x 1080.
+sub setPicture(full as boolean)
+    rect = [0, 0, 1920, 1080]
+    titleFont = "font:LargestBoldSystemFont"
+    lineFont = "font:MediumSystemFont"
+    if not full
+        rect = [1184, 54, 640, 360]
+        titleFont = "font:MediumBoldSystemFont"
+        lineFont = "font:SmallSystemFont"
+    end if
+    m.video.translation = [rect[0], rect[1]]
+    m.video.width = rect[2]
+    m.video.height = rect[3]
+    m.card.translation = [rect[0], rect[1]]
+    m.card.width = rect[2]
+    m.card.height = rect[3]
+    middle = rect[1] + rect[3] * 0.5
+    m.cardTitle.translation = [rect[0], middle - 70]
+    m.cardTitle.width = rect[2]
+    m.cardTitle.font = titleFont
+    m.cardLine.translation = [rect[0], middle + 30]
+    m.cardLine.width = rect[2]
+    m.cardLine.font = lineFont
+end sub
+
+sub showCard(title as string, line as string)
+    m.cardTitle.text = title
+    m.cardLine.text = line
+    m.card.visible = true
+    m.cardTitle.visible = true
+    m.cardLine.visible = true
+    m.video.visible = false
+end sub
+
+' The neutral card for the channel the viewer is on, when no stream is playing.
+sub showChannelCard()
+    if m.hasStream
+        return
+    end if
+    line = "No stream set"
+    if m.channel <> invalid
+        showCard(m.channel.number.toStr() + "  " + m.channel.name, line)
+    end if
+end sub
+
+sub showVideo()
+    m.card.visible = false
+    m.cardTitle.visible = false
+    m.cardLine.visible = false
+    m.video.visible = true
+end sub
+
+sub onStreamChanged()
+    url = m.top.streamUrl
+    if url = ""
+        m.video.control = "stop"
+        m.hasStream = false
+        showChannelCard()
+        return
+    end if
+    content = CreateObject("roSGNode", "ContentNode")
+    content.url = url
+    format = m.top.streamFormat
+    if format = "" and instr(1, url, ".m3u8") > 0
+        format = "hls"
+    end if
+    if format <> ""
+        content.streamFormat = format
+    end if
+    content.playStart = m.top.startOffsetMs \ 1000
+    m.video.content = content
+    m.video.control = "play"
+    m.hasStream = true
+    showVideo()
+end sub
+
+' Never print the content, the URL or the error message: a playback URL can carry a key.
+sub onVideoState()
+    state = m.video.state
+    if state = "error"
+        m.hasStream = false
+        showCard("Playback problem", "Error " + m.video.errorCode.toStr())
+    else if state = "playing"
+        showVideo()
+    end if
+end sub
+
+' ---------------------------------------------------------------------------------------------------------------- guide
+
+function openGuide() as boolean
+    if m.model = invalid or m.channel = invalid
+        return false
+    end if
+    m.guideOpen = true
+    m.banner.visible = false
+    setPicture(false)
+    m.guide.utcOffsetMinutes = m.offsetMinutes
+    m.guide.nowSeconds = clockNowSeconds()
+    m.guide.playingChannelId = m.channel.id
+    m.guide.open = true
+    m.guide.setFocus(true)
+    return true
+end function
+
+sub closeGuide()
+    m.guideOpen = false
+    m.guide.open = false
+    setPicture(true)
+    m.top.setFocus(true)
+end sub
+
+sub onGuideAction(event as object)
+    action = event.getData()
+    if action = invalid
+        return
+    end if
+    if action.kind = "tune"
+        for each candidate in m.order
+            if candidate.id = action.channelId
+                m.channel = candidate
+            end if
+        end for
+        closeGuide()
+        showChannelCard()
+        showBanner()
+        emitTuned()
+    else if action.kind = "close"
+        closeGuide()
+    else if action.kind = "exit"
+        m.top.exitRequested = true
+    end if
+end sub
+
+' ---------------------------------------------------------------------------------------------------------------- keys
+
+function onKeyEvent(key as string, press as boolean) as boolean
+    if not press
+        return false
+    end if
+    if m.guideOpen
+        ' The guide has the focus and takes its own keys; one that bubbles up is not ours either.
+        return false
+    end if
+    if key = "up"
+        flip("up")
+        return true
+    else if key = "down"
+        flip("down")
+        return true
+    else if key = "OK"
+        showBanner()
+        return true
+    else if key = "options"
+        return openGuide()
+    else if key = "back"
+        if GuideSceneBack(false) = "openGuide"
+            return openGuide()
+        end if
+    end if
+    return false
+end function
