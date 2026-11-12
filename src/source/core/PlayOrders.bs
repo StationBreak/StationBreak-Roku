@@ -1,0 +1,245 @@
+' The capped shuffle of one cycle (docs/rules-format.md, "The capped shuffle"), ported from PlayOrders.kt (playOrders.ts): the
+' version 1 shuffle of the pool with items moved later to keep the caps and, while one group is tight, to space it. Inside a
+' group the order is the version 1 shuffle's. O(n log n) for n items.
+'
+' Groups are numbered in group ID order, so the counts order's tie-break (group ID bytes ascending) is the number. `heads` and
+' `counts` are binary min-heaps with lazy removal: an entry that no longer matches its group's head or count is dropped when it
+' reaches the top. The keys are numbers held as Doubles: a head key is the place of a head in the order, a counts key is
+' `(size - count) * 2^32 + group`; both are whole numbers below 2^53 for any pool under about two million items.
+
+' The capped shuffle of `pool` for the epoch seed `seedN` (a U64), the caps { series, film } and the group rules. `trace` is a
+' test seam: invalid in the app, or an array that receives one { n, tight, pick, itemId } per step (n the items left before the
+' step, tight the tight group's ID or invalid, pick the picked group's ID).
+function SchedCappedShuffle(pool as object, seedN as object, caps as object, rules as object, trace as dynamic) as object
+    return SchedPacedWalk(SchedShuffle(pool, seedN), caps, rules, trace)
+end function
+
+' The capped walk over `order`, the version 1 shuffle (the worked example of the spec starts from a given order).
+function SchedPacedWalk(order as object, caps as object, rules as object, trace as dynamic) as object
+    size = order.count()
+    seen = {}
+    ids = []
+    for each item in order
+        id = SchedGroupId(rules, item)
+        if not seen.doesExist(id)
+            seen[id] = true
+            ids.push(id)
+        end if
+    end for
+    ids = SchedSort(ids, SchedCompareIds)
+    number = {}
+    for i = 0 to ids.count() - 1
+        number[ids[i]] = i
+    end for
+    groupCount = ids.count()
+
+    w = {
+        size: size,
+        groupOf: [],
+        capOf: [],
+        itemsLeft: [],
+        members: [],
+        start: [0],
+        head: [],
+        heads: { heapKeys: [] },
+        counts: { heapKeys: [] },
+        last: -1,
+        run: 0
+    }
+    for group = 0 to groupCount - 1
+        w.capOf.push(1)
+        w.itemsLeft.push(0)
+    end for
+    for place = 0 to size - 1
+        item = order[place]
+        group = number[SchedGroupId(rules, item)]
+        w.groupOf.push(group)
+        w.capOf[group] = SchedGroupCap(rules, item, caps)
+        w.itemsLeft[group] = w.itemsLeft[group] + 1
+        w.members.push(0)
+    end for
+    filled = []
+    for group = 0 to groupCount - 1
+        w.start.push(w.start[group] + w.itemsLeft[group])
+        w.head.push(w.start[group])
+        filled.push(w.start[group])
+    end for
+    for place = 0 to size - 1
+        group = w.groupOf[place]
+        w.members[filled[group]] = place
+        filled[group] = filled[group] + 1
+    end for
+    for group = 0 to groupCount - 1
+        SchedNumHeapPush(w.heads, 0# + w.members[w.start[group]])
+        SchedNumHeapPush(w.counts, SchedCountKey(w, group))
+    end for
+
+    out = []
+    for stepNo = 0 to size - 1
+        itemsToGo = size - stepNo
+        tight = SchedPacedTightGroup(w, itemsToGo)
+        pick = -1
+        if tight >= 0
+            if SchedPacedLegal(w, tight)
+                pick = tight
+            end if
+        end if
+        if pick < 0
+            pick = SchedPacedFirstLegalHead(w)
+        end if
+        item = order[w.members[w.head[pick]]]
+        out.push(item)
+        if type(trace) <> "Invalid"
+            tightId = invalid
+            if tight >= 0
+                tightId = ids[tight]
+            end if
+            trace.push({ n: itemsToGo, tight: tightId, pick: ids[pick], itemId: item.id })
+        end if
+        SchedPacedTake(w, pick)
+    end for
+    return out
+end function
+
+function SchedPacedLegal(w as object, group as integer) as boolean
+    return not (group = w.last and w.run >= w.capOf[group])
+end function
+
+' The key of a group in counts: `(size - count) * 2^32 + group`.
+function SchedCountKey(w as object, group as integer) as double
+    return (0# + (w.size - w.itemsLeft[group])) * 4294967296# + group
+end function
+
+' The group number of a counts key.
+function SchedCountKeyGroup(key as double) as integer
+    return CInt(key - Int(key / 4294967296#) * 4294967296#)
+end function
+
+' `size - count` of a counts key.
+function SchedCountKeyTaken(key as double) as integer
+    return Int(key / 4294967296#)
+end function
+
+' The group that holds more than `cap / (cap + 1)` of the items left, else -1. Only the first in counts can.
+function SchedPacedTightGroup(w as object, itemsToGo as integer) as integer
+    ' `and` is not relied on to short-circuit anywhere below: an index is read only after its bound is known to hold.
+    while w.counts.heapKeys.count() > 0
+        if SchedPacedIsCurrentCount(w, w.counts.heapKeys[0])
+            exit while
+        end if
+        SchedNumHeapPop(w.counts)
+    end while
+    if w.counts.heapKeys.count() = 0
+        return -1
+    end if
+    group = SchedCountKeyGroup(w.counts.heapKeys[0])
+    needs = (0# + w.itemsLeft[group]) * (1 + w.capOf[group]) > (0# + w.capOf[group]) * itemsToGo
+    if needs
+        return group
+    end if
+    return -1
+end function
+
+' The first group in heads that may go on; at most two are looked at. Else the first, which gives way.
+function SchedPacedFirstLegalHead(w as object) as integer
+    SchedPacedDropStaleHeads(w)
+    firstKey = SchedNumHeapPop(w.heads)
+    first = w.groupOf[CInt(firstKey)]
+    pick = first
+    if not SchedPacedLegal(w, first)
+        SchedPacedDropStaleHeads(w)
+        if w.heads.heapKeys.count() > 0
+            pick = w.groupOf[CInt(w.heads.heapKeys[0])]
+        end if
+    end if
+    SchedNumHeapPush(w.heads, firstKey)
+    return pick
+end function
+
+sub SchedPacedDropStaleHeads(w as object)
+    while w.heads.heapKeys.count() > 0
+        if SchedPacedIsCurrentHead(w, w.heads.heapKeys[0])
+            exit while
+        end if
+        SchedNumHeapPop(w.heads)
+    end while
+end sub
+
+' Emits `group`'s head: moves its head on and counts it, pushing the new entries.
+sub SchedPacedTake(w as object, group as integer)
+    if group = w.last
+        w.run = w.run + 1
+    else
+        w.run = 1
+    end if
+    w.last = group
+    w.head[group] = w.head[group] + 1
+    w.itemsLeft[group] = w.itemsLeft[group] - 1
+    if w.head[group] < w.start[group + 1]
+        SchedNumHeapPush(w.heads, 0# + w.members[w.head[group]])
+    end if
+    if w.itemsLeft[group] > 0
+        SchedNumHeapPush(w.counts, SchedCountKey(w, group))
+    end if
+end sub
+
+function SchedPacedIsCurrentHead(w as object, key as double) as boolean
+    place = CInt(key)
+    group = w.groupOf[place]
+    if w.head[group] >= w.start[group + 1]
+        return false
+    end if
+    return w.members[w.head[group]] = place
+end function
+
+function SchedPacedIsCurrentCount(w as object, key as double) as boolean
+    group = SchedCountKeyGroup(key)
+    return w.itemsLeft[group] > 0 and w.size - SchedCountKeyTaken(key) = w.itemsLeft[group]
+end function
+
+' ---- a binary min-heap of numbers: { heapKeys } ----
+
+sub SchedNumHeapPush(h as object, key as double)
+    at = h.heapKeys.count()
+    h.heapKeys.push(key)
+    while at > 0
+        parent = (at - 1) \ 2
+        if h.heapKeys[parent] <= h.heapKeys[at]
+            exit while
+        end if
+        swapped = h.heapKeys[at]
+        h.heapKeys[at] = h.heapKeys[parent]
+        h.heapKeys[parent] = swapped
+        at = parent
+    end while
+end sub
+
+function SchedNumHeapPop(h as object) as double
+    top = h.heapKeys[0]
+    moved = h.heapKeys.pop()
+    size = h.heapKeys.count()
+    if size = 0
+        return top
+    end if
+    h.heapKeys[0] = moved
+    at = 0
+    while true
+        child = 2 * at + 1
+        if child >= size
+            exit while
+        end if
+        if child + 1 < size
+            if h.heapKeys[child + 1] < h.heapKeys[child]
+                child = child + 1
+            end if
+        end if
+        if h.heapKeys[at] <= h.heapKeys[child]
+            exit while
+        end if
+        swapped = h.heapKeys[at]
+        h.heapKeys[at] = h.heapKeys[child]
+        h.heapKeys[child] = swapped
+        at = child
+    end while
+    return top
+end function

@@ -718,6 +718,70 @@ try {
   record("epoch pool", false, e.message);
 }
 
+// 4o. The play orders (issue #6, part 1): the key-order vectors (key-order.json, key-order-v2.json, key-order-v3.json), generated
+// from the reference files at test time, then the hand-written cases for "Verify your client" items 17 and 22.
+try {
+  const { generateKeyOrder } = require("./gen-vectors");
+  const staging = path.join(
+    root,
+    "out",
+    ".roku-deploy-staging",
+    "source",
+    "core",
+  );
+  const generated = path.join(root, "out", "tests", "keyorder.generated.brs");
+  fs.mkdirSync(path.dirname(generated), { recursive: true });
+  const keyOrder = generateKeyOrder();
+  fs.writeFileSync(generated, keyOrder.text);
+  const files = [
+    "CanonicalId",
+    "U64",
+    "Primitives",
+    "U64Decimal",
+    "Seeds",
+    "GroupRules",
+    "Orderings",
+    "Runs",
+    "PlayOrders",
+    "CuratedWalk",
+  ].map((name) => path.join(staging, `${name}.brs`));
+  const started = Date.now();
+  const out = execFileSync(
+    path.join(root, "node_modules", ".bin", "brs"),
+    [...files, generated, path.join(root, "tests", "keyorder.test.brs")],
+    { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
+  );
+  const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+  const made = /GENERATED\s+(\d+)/.exec(out);
+  const ran = done !== null ? Number(done[1]) : 0;
+  // Every case counts toward an asserted total: the vector checks the test made must be exactly what the generator counted,
+  // and the files must hold the numbers of cases the reference gives (52, 47 and 21).
+  const ok =
+    done !== null &&
+    Number(done[2]) === 0 &&
+    made !== null &&
+    Number(made[1]) === keyOrder.count &&
+    ran > keyOrder.count &&
+    keyOrder.cases["key-order.json"] === 52 &&
+    keyOrder.cases["key-order-v2.json"] === 47 &&
+    keyOrder.cases["key-order-v3.json"] === 21 &&
+    !out.includes("FAIL");
+  record(
+    "key order vectors",
+    ok,
+    ok ? "" : `ran ${ran}: ${out.trim().slice(0, 2000)}`,
+  );
+  console.log(
+    `     key order: ${ran} checks (${keyOrder.count} from the vectors: ${Object.entries(
+      keyOrder.cases,
+    )
+      .map(([f, n]) => `${f} ${n} cases`)
+      .join(", ")}) in ${((Date.now() - started) / 1000).toFixed(1)} s`,
+  );
+} catch (e) {
+  record("key order vectors", false, e.message);
+}
+
 // 5. The rating ladder against rating.json, run headlessly.
 try {
   const { generateRating } = require("./gen-vectors");

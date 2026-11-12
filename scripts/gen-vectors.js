@@ -403,8 +403,142 @@ function generatePool() {
   return { text: lines.join("\n") + "\n", count };
 }
 
+// The key-order vectors (key-order.json, key-order-v2.json, key-order-v3.json) as BrightScript data, one function per file.
+// Every vector value goes through bs(), q(), lit() or whole(); a 64-bit value is given by its 16 hex digits (q()). An item is
+// built by SchedItemOf (the core's own constructor), so the date text is derived by the code under test, not by this script.
+const keyOrderFiles = [
+  { file: "key-order.json", fn: "KeyOrderV1" },
+  { file: "key-order-v2.json", fn: "KeyOrderV2" },
+  { file: "key-order-v3.json", fn: "KeyOrderV3" },
+];
+
+const hexOf = (v) => q(v.hex);
+const idList = (a) => `[${a.map(bs).join(", ")}]`;
+const idLists = (a) => `[${a.map(idList).join(", ")}]`;
+const optionalWhole = (v) =>
+  v === undefined || v === null ? "invalid" : whole(v);
+
+function keyOrderItem(it) {
+  if (it.kind !== "movie" && it.kind !== "episode")
+    throw new Error("unexpected item kind");
+  const runtime = it.runtimeMs === undefined ? "0#" : `${whole(it.runtimeMs)}#`;
+  return `SchedItemOf(${bs(it.id)}, ${it.kind === "episode" ? "true" : "false"}, ${orNull(it.seriesId)}, ${orNull(it.premiere)}, ${optionalWhole(it.year)}, ${optionalWhole(it.season)}, ${optionalWhole(it.episode)}, ${runtime})`;
+}
+
+// A map of id to a whole number as a flat list sorted by key: [key, value, key, value, ...].
+function flatCounts(m) {
+  const keys = Object.keys(m ?? {}).sort();
+  return `[${keys.flatMap((k) => [bs(k), whole(m[k])]).join(", ")}]`;
+}
+
+// Returns { lines, checks } for one case; `checks` mirrors, one for one, what tests/keyorder.test.brs asserts for the mode.
+function keyOrderCase(c, file) {
+  const f = [
+    `name: ${bs(c.name)}`,
+    `mode: ${bs(c.mode)}`,
+    `items: [${c.items.map(keyOrderItem).join(", ")}]`,
+    `blockLength: ${c.blockLength === undefined ? "0" : whole(c.blockLength)}`,
+    `seedHex: ${c.seed === undefined ? "invalid" : hexOf(c.seed)}`,
+    `n: ${c.n === undefined ? "invalid" : bs(c.n)}`,
+    `seedNHex: ${c.seedN === undefined ? "invalid" : hexOf(c.seedN)}`,
+    `order: ${idList(c.order)}`,
+    `runs: ${idLists(c.runs)}`,
+  ];
+  let checks = 0;
+  if (c.mode === "shuffle" && file === "key-order.json") {
+    f.push(
+      `keys: [${c.keys.map((k) => `{ id: ${bs(k.id)}, hex: ${hexOf(k.key)} }`).join(", ")}]`,
+    );
+    checks = (c.seed !== undefined ? 1 : 0) + c.keys.length + 2;
+  } else if (c.mode === "chronological") {
+    f.push(
+      `keys: [${c.keys.map((k) => `{ id: ${bs(k.id)}, undated: ${whole(k.keyParts.undated)}, date: ${orNull(k.keyParts.date)} }`).join(", ")}]`,
+    );
+    checks = c.keys.length + 2;
+  } else if (c.mode === "randomInOrder") {
+    f.push(
+      `groups: [${c.groups.map((g) => `{ groupId: ${bs(g.groupId)}, hex: ${hexOf(g.key)}, itemIds: ${idList(g.itemIds)} }`).join(", ")}]`,
+    );
+    checks = 1 + 2 * c.groups.length + 2;
+  } else if (c.mode === "rotation") {
+    f.push(
+      `caps: { series: ${whole(c.caps.series)}, film: ${whole(c.caps.film)} }`,
+      `films: ${flatMap(c.films)}`,
+      `epochHours: ${c.epochHours === undefined ? "24" : whole(c.epochHours)}`,
+      `groups: [${c.groups.map((g) => `{ groupId: ${bs(g.groupId)}, hex: ${hexOf(g.key)}, cap: ${whole(g.cap)}, itemIds: ${idList(g.itemIds)} }`).join(", ")}]`,
+    );
+    checks = 1 + 3 * c.groups.length + 2;
+  } else if (c.mode === "shuffle") {
+    f.push(
+      `caps: { series: ${whole(c.caps.series)}, film: ${whole(c.caps.film)} }`,
+      `films: ${flatMap(c.films)}`,
+      `keys: [${c.keys.map((k) => `{ id: ${bs(k.id)}, hex: ${hexOf(k.key)} }`).join(", ")}]`,
+      `shuffleOrder: ${idList(c.shuffleOrder)}`,
+      `groups: [${c.groups.map((g) => `{ groupId: ${bs(g.groupId)}, cap: ${whole(g.cap)}, itemIds: ${idList(g.itemIds)} }`).join(", ")}]`,
+      `walk: [${c.walk.map((w) => `{ n: ${whole(w.N)}, tight: ${orNull(w.tight)}, pick: ${bs(w.pick)}, itemId: ${bs(w.itemId)} }`).join(", ")}]`,
+    );
+    checks =
+      1 + c.keys.length + 1 + 2 * c.groups.length + 1 + c.walk.length + 2;
+  } else if (c.mode === "inOrder") {
+    f.push(
+      `groups: [${c.groups.map((g) => `{ groupId: ${bs(g.groupId)}, undated: ${whole(g.undated)}, date: ${orNull(g.date)}, itemIds: ${idList(g.itemIds)} }`).join(", ")}]`,
+    );
+    checks = c.groups.length + 3;
+  } else if (c.mode === "curated") {
+    f.push(
+      `films: ${flatMap(c.franchises)}`,
+      `weights: ${flatCounts(c.weights)}`,
+      `repeatGapMs: ${whole(c.repeatGapMs)}#`,
+      `pairUpToMs: ${whole(c.pairUpToMs)}#`,
+      `alignToGrid: ${c.alignToGrid === true ? "true" : "false"}`,
+      `gridMinutes: ${whole(c.gridMinutes)}`,
+      `groups: [${c.groups
+        .map(
+          (g) =>
+            `{ groupId: ${bs(g.groupId)}, kind: ${bs(g.kind)}, hex: ${hexOf(g.key)}, size: ${whole(g.size)}, startIndex: ${whole(g.startIndex)}, weight: ${whole(g.weight)}, startPass: ${whole(g.startPass)}#, queue: ${idList(g.queue)} }`,
+        )
+        .join(", ")}]`,
+      `walk: [${c.walk
+        .map(
+          (w) =>
+            `{ clock: ${whole(w.clock)}#, ready: ${idList(w.ready)}, relaxed: ${w.relaxed === true ? "true" : "false"}, chosen: ${bs(w.chosen)}, run: ${idList(w.run)}, slot: ${whole(w.slot)}#, passBefore: ${whole(w.passBefore)}#, passAfter: ${whole(w.passAfter)}# }`,
+        )
+        .join(", ")}]`,
+    );
+    checks = 2 + 7 * c.groups.length + 3 + 8 * c.walk.length;
+  } else {
+    throw new Error(`unexpected mode ${c.mode}`);
+  }
+  return { text: `        { ${f.join(", ")} },`, checks };
+}
+
+function generateKeyOrder() {
+  const lines = [
+    "' Generated by scripts/gen-vectors.js. Do not edit; do not commit.",
+  ];
+  let count = 0;
+  const cases = {};
+  const modes = new Set();
+  for (const { file, fn } of keyOrderFiles) {
+    const all = load(file).vectors;
+    cases[file] = all.length;
+    lines.push(`function ${fn}() as object`, "    return [");
+    for (const c of all) {
+      const made = keyOrderCase(c, file);
+      lines.push(made.text);
+      count += made.checks;
+      modes.add(`${file}:${c.mode}`);
+    }
+    lines.push("    ]", "end function");
+  }
+  lines.push("function KeyOrderCheckCount() as integer");
+  lines.push(`    return ${count}`, "end function");
+  return { text: lines.join("\n") + "\n", count, cases, modes: [...modes] };
+}
+
 module.exports = {
   generatePool,
+  generateKeyOrder,
   generate,
   vectorCheckCount,
   generateRating,

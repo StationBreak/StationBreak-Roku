@@ -14,3 +14,15 @@ firmware.
       Confirm on a device that a creation time near 1.7e12 survives `PoolItemOf` unchanged (`EpochPool` boundary checks, item 13).
 - [ ] **Speed.** `RatingSpaceRun` (binary search over `left`/`right`) and `PoolEvaluate` on a snapshot of tens of thousands of
       items; measure on the lowest-end device (CONVENTIONS.md, Roku specifics).
+
+## Scheduler play orders (#6, part 1)
+
+- [ ] **Speed of an order on a big pool.** `SchedShuffle`, `SchedChronological`, `SchedOrderingGroups` + `SchedRotationTurns`,
+      `SchedCappedShuffle` and `SchedCuratedRuns` on a synthetic pool of 10,000 items (a few hundred series): time each on the
+      lowest-end device. The hash keys (`SchedShuffleKey`, one `Fnv1a64` + `Splitmix64` per item or group) are the dominant cost;
+      the sorts are a written merge sort (O(n log n)). Record the figures in issue #6.
+- [ ] **Short-circuit.** The code never relies on `and`/`or` short-circuiting (an index is read only after its bound is known).
+      Nothing to confirm; listed so a later edit keeps to it.
+- [ ] **Doubles in the walk.** The curated clock, `last` and pass values are Doubles (exact to 2^53) and `NEVER` is `-2^63`;
+      the capped shuffle's counts key is `(size - count) * 2^32 + group` as a Double. Confirm on a device that
+      `Int(key / 4294967296#)` and `CInt(key)` give the same numbers as the interpreter (the vectors cover this headlessly).
