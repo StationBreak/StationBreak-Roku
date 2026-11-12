@@ -1525,6 +1525,49 @@ jellyfinSection(
   "jfsnapshot.test.brs",
   25,
 );
+
+jellyfinSection(
+  "7h jellyfin transport plan",
+  "jellyfin transport plan",
+  [
+    "core/StrictJson",
+    "core/CanonicalId",
+    "core/NameFold",
+    "jellyfin/JfAddress",
+    "jellyfin/JfAuth",
+    "jellyfin/JfErrors",
+    "jellyfin/JfDevice",
+    "jellyfin/JfRequests",
+    "jellyfin/JfWire",
+    "jellyfin/JfItemsWire",
+    "jellyfin/JfTransportPlan",
+    "jellyfin/JfTransportParse",
+  ],
+  "jftransport.test.brs",
+  100,
+);
+
+jellyfinSection(
+  "7i jellyfin session and sign-in",
+  "jellyfin session and sign-in",
+  [
+    "core/StrictJson",
+    "core/CanonicalId",
+    "core/NameFold",
+    "jellyfin/JfAddress",
+    "jellyfin/JfAuth",
+    "jellyfin/JfErrors",
+    "jellyfin/JfDevice",
+    "jellyfin/JfRequests",
+    "jellyfin/JfWire",
+    "jellyfin/JfItemsWire",
+    "jellyfin/JfSession",
+    "jellyfin/JfSignIn",
+    "platform/SessionStore",
+  ],
+  "jfsession.test.brs",
+  95,
+);
 // 6. The UI's pure logic (src/source/ui), run headlessly: the stand-in lineup, then the guide model. SceneGraph components cannot run
 // under brs, so only these pure files are tested here; the screens are checked on a device (docs/spikes/device-checklist.md).
 // Each test file prints one FAIL line per failed check and a DONE line; a minimum count guards against a test that stops early.
@@ -1606,6 +1649,8 @@ const sectionWeights = {
   "7e jellyfin sign-in, probe and library parsers": 3,
   "7f jellyfin item, series and playback parsers": 3,
   "7g jellyfin answers into the pool": 5,
+  "7h jellyfin transport plan": 3,
+  "7i jellyfin session and sign-in": 3,
   "6 demo lineup": 1,
   "6b guide model": 1,
 };

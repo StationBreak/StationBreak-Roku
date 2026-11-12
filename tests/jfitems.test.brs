@@ -241,7 +241,9 @@ sub main()
     fails("a play session with a character an id may not hold", JfParsePlaybackInfo(resp("{`PlaySessionId`:`a/b`}")), "NotJellyfin")
     fails("a play session that is not text", JfParsePlaybackInfo(resp("{`PlaySessionId`:5}")), "NotJellyfin")
     fails("an answer with an error code is a server error", JfParsePlaybackInfo(resp("{`ErrorCode`:`NoCompatibleStream`,`MediaSources`:[]}")), "ServerError")
-    fails("a bad source id in an answer with an error code is NotJellyfin first", JfParsePlaybackInfo(resp("{`ErrorCode`:`X`,`MediaSources`:[{`Id`:`a/b`}]}")), "NotJellyfin")
+    fails("an error code is checked before a bad source id (the Kotlin order)", JfParsePlaybackInfo(resp("{`ErrorCode`:`X`,`MediaSources`:[{`Id`:`a/b`}]}")), "ServerError")
+    fails("an error code is checked before a bad play session id", JfParsePlaybackInfo(resp("{`ErrorCode`:`X`,`PlaySessionId`:`a/b`,`MediaSources`:[]}")), "ServerError")
+    fails("a bad source id with no error code is still NotJellyfin", JfParsePlaybackInfo(resp("{`MediaSources`:[{`Id`:`a/b`}]}")), "NotJellyfin")
     fails("an error code that is not text", JfParsePlaybackInfo(resp("{`ErrorCode`:5}")), "NotJellyfin")
     bad = [
         "{`MediaSources`:5}", "{`MediaSources`:[5]}", "{`MediaSources`:[{}]}", "{`MediaSources`:[{`Id`:5}]}", "{`MediaSources`:[{`Id`:``}]}", "{`MediaSources`:[{`Id`:`..`}]}", "{`MediaSources`:[{`Id`:`a b`}]}",

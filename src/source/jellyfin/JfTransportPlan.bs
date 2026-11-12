@@ -1,0 +1,177 @@
+' What the Roku transport (JellyfinTask, roUrlTransfer) is told to send, and the checks made before anything leaves the device. Pure: it
+' sends nothing, reads nothing from the device and prints nothing, so every decision of the transport is testable headless and the Task
+' is a shell around it. Built on the request descriptions of JfRequests.bs, the address and cleartext rules of JfAddress.bs and the
+' header of JfAuth.bs.
+'
+' A SESSION, as this module reads it: { address, acknowledgement, token, deviceId, identity }
+'   address          JfAddress.bs (re-checked here: a stored or edited one is untrusted)
+'   acknowledgement  an address the user confirmed for cleartext (ADR-0014), or invalid
+'   token            the session token (text) or invalid before sign-in. A SECRET: never printed, logged or put in a reason.
+'   deviceId         the install id (JfSession.bs)
+'   identity         { clientName, deviceName, appVersion } (JfAuth.bs)
+'
+' A TRANSPORT PROFILE, { refusesRedirects }: whether this transport is SHOWN to refuse a redirect. JfRequests.bs holds a password or
+' Quick Connect sign-in (a secret in the body) "to the strictest rule: only a transport shown to refuse redirects", as the reference does
+' (its client never follows one). roUrlTransfer follows redirects and nothing found so far lets BrightScript refuse one or see the final
+' URL, so JfTransportProfile() says false and a body-secret request is refused with TransportUnsafe until a device measurement
+' (docs/spikes/device-checklist.md, "Jellyfin transport") shows otherwise. The flag is a Boolean true or it is not trusted.
+
+' What the Roku transport has been shown to do. ONE place to change, and only after the device measurement: see the file header.
+function JfTransportProfile() as object
+    return { refusesRedirects: false }
+end function
+
+' How long the Task waits for the whole answer (roUrlTransfer has no timeout of its own; the Task cancels at this). The probe is the
+' reference's 20 s call timeout (ServerProbe.kt); the rest are this port's own choice and have NO reference value (a device
+' measurement should settle them).
+function JfTimeoutMs(request as dynamic) as integer
+    if type(request) = "roAssociativeArray"
+        if type(request.identityHeader) = "Boolean" and not request.identityHeader
+            return 20000
+        end if
+    end if
+    return 30000
+end function
+
+' The plan for `request` under `session` on a transport with `profile`: { ok: true, value: { method, url, headers, body, timeoutMs,
+' maxBodyBytes, tokenBearing, https } } or a failure. The URL, the headers and the body can hold a secret: the caller prints none of
+' them. Checked, in this order, and nothing is sent when one fails:
+'   Unknown               the request is not a description this transport sends (method, path, body, query)
+'   InvalidAddress        the address is not one JfServerAddress accepts
+'   TransportUnsafe       a secret in the body and the transport is not shown to refuse redirects
+'   CleartextNotConfirmed an identity-bearing call over cleartext that needs a confirmation the user has not given (ADR-0014)
+'   SessionExpired        a token-bearing call and no token
+'   Unknown               a header that cannot be built, a URL that cannot be built or is over JfMaxUrlChars()
+function JfPlanRequest(request as dynamic, session as dynamic, profile as dynamic) as object
+    if type(request) <> "roAssociativeArray" or type(session) <> "roAssociativeArray"
+        return JfFail("Unknown")
+    end if
+    method = request.method
+    if not JfIsText(method)
+        return JfFail("Unknown")
+    end if
+    isPost = JfSame(method, "POST")
+    if not (isPost or JfSame(method, "GET") or JfSame(method, "DELETE"))
+        return JfFail("Unknown")
+    end if
+    body = request.body
+    if isPost
+        if not JfIsText(body)
+            return JfFail("Unknown")
+        end if
+    else if type(body) <> "Invalid"
+        return JfFail("Unknown")
+    end if
+
+    a = session.address
+    if type(a) <> "roAssociativeArray"
+        return JfFail("InvalidAddress")
+    end if
+    checked = JfServerAddress(a.scheme, a.host, a.port, a.subpath, a.viaFallback)
+    if not checked.ok
+        return JfFail("InvalidAddress")
+    end if
+    address = checked.value
+
+    if JfIsText(request.carriesSecret)
+        if JfSame(request.carriesSecret, "body")
+            trusted = false
+            if type(profile) = "roAssociativeArray"
+                trusted = type(profile.refusesRedirects) = "Boolean" and profile.refusesRedirects
+            end if
+            if not trusted
+                return JfFail("TransportUnsafe")
+            end if
+        end if
+    else
+        return JfFail("Unknown")
+    end if
+
+    ' Anything that sends the app's identity or a credential is cleartext-gated; only the probe (no identity, no credential) is not.
+    if JfIsTrue(request.identityHeader)
+        if not JfCleartextGate(address, session.acknowledgement)
+            return JfFail("CleartextNotConfirmed")
+        end if
+    end if
+
+    if JfIsTrue(request.tokenBearing)
+        if JfLenOf(session.token) < 1
+            return JfFail("SessionExpired")
+        end if
+    end if
+    headers = JfRequestHeaders(request, session.identity, session.deviceId, session.token)
+    if type(headers) = "Invalid"
+        return JfFail("Unknown")
+    end if
+    url = JfRequestUrl(address, request)
+    if not JfIsText(url)
+        return JfFail("Unknown")
+    end if
+    if len(url) > JfMaxUrlChars()
+        return JfFail("Unknown")
+    end if
+    cap = request.maxBodyBytes
+    if not JfWholeIn(cap, 1, JfMaxBodyBytes())
+        return JfFail("Unknown")
+    end if
+    return JfOk({
+        method: method,
+        url: url,
+        headers: headers,
+        body: body,
+        timeoutMs: JfTimeoutMs(request),
+        maxBodyBytes: cap,
+        tokenBearing: JfIsTrue(request.tokenBearing),
+        https: JfSame(address.scheme, "https")
+    })
+end function
+
+' The failure name (JfTransportFailures()) for the response code of a transfer that did not get an HTTP answer. roUrlEvent reports
+' such a failure as a NEGATIVE code, which is read here as the negated libcurl code (CURLE_*): ASSUMED, to be confirmed on a device.
+' Anything else is "other". Expired and not-yet-valid certificates and a hostname mismatch are not told apart by a code, so a
+' certificate that fails is "tls-untrusted" (a failure that never falls back to cleartext, whichever it was).
+function JfTransportFailureOf(code as dynamic) as string
+    if not JfIsWhole(code)
+        return "other"
+    end if
+    n = 0 - code
+    if n = 6
+        return "dns"
+    else if n = 7
+        return "refused"
+    else if n = 28
+        return "timeout"
+    else if n = 51 or n = 58 or n = 60 or n = 77 or n = 83
+        return "tls-untrusted"
+    else if n = 35 or n = 53 or n = 54 or n = 66 or n = 80 or n = 82
+        return "tls-handshake"
+    end if
+    return "other"
+end function
+
+' The response a parser takes (JfErrors.bs, "THE RESPONSE") from what a finished transfer gave: the status `code`, the body text `body`
+' (as read: roUrlTransfer reads all of it), the Content-Length header text `contentLength` (or invalid) and the cap `maxBytes`.
+' tooLarge is set when the declared length or the text read is over the cap, and then the body is dropped. The body of anything but a 2xx
+' is dropped too: it is server text and no parser reads it. No header is passed on. Because the transfer has ALREADY read the whole body
+' by now, this cannot bound memory (an open device measurement); it only refuses to parse it.
+function JfAnswerOf(code as integer, body as dynamic, contentLength as dynamic, maxBytes as integer) as object
+    text = ""
+    if JfIsText(body)
+        text = body
+    end if
+    large = false
+    if JfIsText(contentLength)
+        if CreateObject("roRegex", "^[0-9]{1,15}$", "").isMatch(contentLength)
+            if val(contentLength) > maxBytes
+                large = true
+            end if
+        end if
+    end if
+    if len(text) > maxBytes
+        large = true
+    end if
+    if large or code < 200 or code > 299
+        text = ""
+    end if
+    return { status: code, headers: {}, body: text, tooLarge: large }
+end function

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The app's scene: the live TV screen, and the fields it exposes (aliases of LiveScene's, see there). -->
+<!-- The app's scene: sign-in first (skipped when a session is stored), then the live TV screen; and the fields it exposes (aliases of LiveScene's, see there). -->
 <component name="MainScene" extends="Scene">
     <interface>
         <field id="streamUrl" type="string" alias="live.streamUrl" />
@@ -10,6 +10,7 @@
     </interface>
     <script type="text/brightscript" uri="pkg:/components/MainScene.bs" />
     <children>
-        <LiveScene id="live" />
+        <LiveScene id="live" visible="false" />
+        <SignInScene id="signin" />
     </children>
 </component>

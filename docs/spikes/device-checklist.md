@@ -134,3 +134,47 @@ lineup (no server needed; add `streamUrl=...` to the launch arguments to put a r
 - [ ] **Rebuild each minute.** The `LineupTask` re-runs every minute: the now line and the banner's slot move on, the guide's focus stays on
       its cell (or returns to the playing cell if that cell has left the window), and the picture does not hiccup when the task finishes.
       Time the task with a real engine before keeping the one-minute period.
+
+## Jellyfin transport and sign-in (#8)
+
+`JellyfinTask` (`roUrlTransfer`), the session registry and `SignInScene` cannot run under `brs`. The decisions behind them (the plan, the
+cleartext and redirect rules, the size cap, which parser reads which answer, the failure names, the stored session, the sign-in messages)
+are tested headless (`tests/jftransport.test.brs`, `tests/jfsession.test.brs`). Use a synthetic or a throwaway test server, never a real
+library, and put no address, key or title into a commit, an issue or a log.
+
+- [ ] **Redirects (blocks password sign-in).** `roUrlTransfer` follows redirects and BrightScript has no switch to refuse one. Measure, against
+      a test server that answers `307` to another origin: (a) whether the `Authorization` header is re-sent to the other origin; (b) whether a
+      `POST` body is re-sent there (307/308); (c) whether the final URL, or the fact of a redirect, is visible anywhere (`roUrlEvent`
+      headers, `GetResponseCode()` of the last hop, `GetTargetIpAddress()`), and whether a `3xx` can ever reach the code. Until a way to
+      refuse or detect it is shown, `JfTransportProfile()` says `refusesRedirects = false` and every body-secret request (password and
+      Quick Connect sign-in) is refused with `TransportUnsafe`: THE SIGN-IN SCREEN CANNOT COMPLETE A PASSWORD SIGN-IN until this is
+      resolved or the owner decides otherwise. The one place to change is `JfTransportProfile()` (`JfTransportPlan.bs`).
+- [ ] **Token-bearing calls on redirect.** The pure client holds only body-secret calls to the strict rule; a token-bearing call (`Users/Me`,
+      items, PlaybackInfo) is sent. If (a) above shows the header is re-sent cross-origin, that call is also exposed to a hostile or
+      hijacked server's redirect; decide whether to hold those too.
+- [ ] **Response code of a failed transfer.** `JfTransportFailureOf` reads a negative `GetResponseCode()` as the negated libcurl code (6 DNS,
+      7 refused, 28 timeout, 35/53/54/66/80/82 handshake, 51/58/60/77/83 certificate). Confirm on a device with: a name that does not
+      resolve, a closed port, a black-holed address, a self-signed certificate, an expired certificate, a certificate for another name,
+      plain http on an https port, and https on a plain port. Record what each gives; fix the table where it differs. Certificate failures are
+      not told apart by a code (all read as `tls-untrusted`); check whether `GetFailureReason()` can, without logging it.
+- [ ] **Fallback to http.** With a bare host typed, https is tried first and http (marked as a fallback, confirmation required) only after
+      a refusal, an unreachable network or a plaintext answer. Confirm which of those a real "nothing on 443" gives on this device.
+- [ ] **Size cap.** `AsyncGetToString` reads the whole body before the code can look at it, so the cap (1 MiB, 64 KiB for the probe) only
+      refuses to parse; it cannot stop the read. Measure the memory on the lowest-end device when a server sends a 50 MB body, and whether
+      `Content-Length` is visible in `GetResponseHeaders()` (the code drops the body when it declares more than the cap).
+- [ ] **Timeouts.** The task cancels at 20 s (probe) and 30 s (everything else): this port's own numbers (the reference's probe call timeout
+      is 20 s). Check they suit a slow home network and a transcode start.
+- [ ] **DELETE.** `SetRequest("DELETE")` then `AsyncGetToString()` is how `Videos/ActiveEncodings` is sent. Confirm the verb on the wire.
+- [ ] **Certificates.** `SetCertificatesFile("common:/certs/ca-bundle.crt")` + `InitClientCertificates()` + peer/host verification: confirm a
+      server with a public certificate (a test one) is accepted and a self-signed one is refused.
+- [ ] **Registry.** The session survives a channel restart and a reboot; signing out removes it (restart and see the sign-in); the device id
+      survives sign-out and a channel update. The registry's size limit is no concern (nine short values).
+- [ ] **Sign-in dialogs.** `StandardKeyboardDialog` for the address, the user name and the password: the password is masked
+      (`textEditBox.secure`), OK and Cancel work, Back on a dialog is the same as Cancel (the screen then reads "Press OK to start again").
+      Dialogs opened from a child of the scene (`m.top.getScene().dialog`) take focus and give it back to the sign-in screen.
+- [ ] **Sign-out key.** Rewind on the live screen opens "Sign out?"; the live scene's own keys still work otherwise. Check no remote
+      sends another meaning for it, and whether the picture stops and the sign-in starts.
+- [ ] **A stored session skips the sign-in**, and a `streamUrl=` launch argument still goes straight to the live scene without one.
+- [ ] **Nothing is printed.** With the debug console open through a whole sign-in, a failure and a sign-out: no URL, header, body, key or
+      server text appears.
+

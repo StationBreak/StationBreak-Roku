@@ -1,0 +1,312 @@
+' Server sign-in. See SignInScene.xml. The steps, in order: address (keyboard dialog) -> probe (JellyfinTask, "publicInfo", with the
+' https then http attempts of JfAddressAttempts) -> confirm cleartext when ADR-0014 asks -> user name (dialog) -> password (dialog, masked)
+' -> sign-in (JellyfinTask, "authResult") -> keep the session (SessionStore) -> signedIn. A failure shows JfSignInMessage's fixed text.
+' SceneGraph does not run under brs: all of this is unverified until a device run. NOTHING here prints.
+'
+' The password lives in a local of onDialogButton and in the request description handed to one task node, which clears it as it starts and
+' is dropped when it answers; the dialog's own copy is blanked before it closes.
+
+sub init()
+    m.status = m.top.findNode("status")
+    m.store = SessionStoreOpen()
+    m.deviceId = ""
+    m.step = "idle"
+    m.candidate = invalid
+    m.attempts = []
+    m.attemptIndex = 0
+    m.address = invalid
+    m.acknowledgement = invalid
+    m.info = invalid
+    m.username = ""
+    m.dialog = invalid
+    m.task = invalid
+    m.logoutTask = invalid
+    m.afterMessage = "idle"
+end sub
+
+' ---------------------------------------------------------------------------------------------------------------- entry points
+
+sub beginSignIn()
+    m.deviceId = SessionStoreDeviceId(m.store, CreateObject("roDeviceInfo").getRandomUUID())
+    if len(m.deviceId) = 0
+        showStatus("This device could not keep its settings, so it cannot sign in.")
+        return
+    end if
+    kept = SessionStoreRead(m.store, m.deviceId)
+    if type(kept) = "roAssociativeArray"
+        m.top.session = kept
+        m.top.signedIn = true
+        return
+    end if
+    askAddress()
+end sub
+
+sub cancelSignIn()
+    closeDialog()
+    m.task = invalid
+    m.step = "idle"
+    showStatus("")
+end sub
+
+' Sign-out: forget the session at once (a hung network must not keep a token on the device), then ask the server to revoke it, best effort.
+sub signOut()
+    closeDialog()
+    session = m.top.session
+    SessionStoreClear(m.store)
+    m.top.session = {}
+    m.top.signedIn = false
+    if type(session) = "roAssociativeArray"
+        revoked = JfReqLogout()
+        if revoked.ok
+            m.logoutTask = startTask(revoked.value, "logout", {}, session)
+        end if
+    end if
+    askAddress()
+end sub
+
+' ---------------------------------------------------------------------------------------------------------------- tasks
+
+function appIdentity() as object
+    return JfIdentityOf(CreateObject("roAppInfo").getVersion())
+end function
+
+' A new JellyfinTask running `request`, its answer to onTaskResult; `session` as JfTransportPlan.bs reads it.
+function startTask(request as object, parser as string, args as object, session as object) as object
+    task = CreateObject("roSGNode", "JellyfinTask")
+    task.request = request
+    task.parser = parser
+    task.args = args
+    task.session = session
+    task.observeField("result", "onTaskResult")
+    task.control = "RUN"
+    return task
+end function
+
+function plainSession(token as dynamic) as object
+    return { address: m.address, acknowledgement: m.acknowledgement, token: token, deviceId: m.deviceId, identity: appIdentity() }
+end function
+
+sub onTaskResult(event as object)
+    result = event.getData()
+    if type(result) <> "roAssociativeArray" or result.count() = 0
+        return
+    end if
+    if m.step = "probe"
+        m.task = invalid
+        onProbed(result)
+    else if m.step = "auth"
+        m.task = invalid
+        onAuthenticated(result)
+    end if
+end sub
+
+' ---------------------------------------------------------------------------------------------------------------- steps
+
+sub askAddress()
+    m.step = "address"
+    showStatus("")
+    askText("Server address", "Type the address of your Jellyfin server, for example media.example.com", false, "")
+end sub
+
+sub onAddress(text as string)
+    parsed = JfParseAddress(text)
+    if parsed.ok
+        m.attempts = JfAddressAttempts(parsed.value)
+    else
+        m.attempts = []
+    end if
+    if m.attempts.count() = 0
+        showMessage("That address is not valid.", "address")
+        return
+    end if
+    m.attemptIndex = 0
+    probe()
+end sub
+
+sub probe()
+    m.step = "probe"
+    m.address = m.attempts[m.attemptIndex]
+    m.acknowledgement = invalid
+    showStatus("Checking the server")
+    request = JfReqPublicInfo()
+    m.task = startTask(request.value, "publicInfo", {}, plainSession(invalid))
+end sub
+
+sub onProbed(result as object)
+    if not result.ok
+        following = JfNextAttempt(m.attempts.count(), m.attemptIndex, result)
+        if following >= 0
+            m.attemptIndex = following
+            probe()
+        else
+            showMessage(JfSignInMessage(result), "address")
+        end if
+        return
+    end if
+    m.info = result.value
+    if JfCleartextNeedsConfirmation(m.address)
+        m.step = "confirm"
+        showStatus("")
+        choose("Unencrypted connection", "This server is reached without encryption. Your password and sign-in key would travel in the clear. Continue only on a network you trust.", ["Continue", "Cancel"])
+    else
+        askUsername()
+    end if
+end sub
+
+sub askUsername()
+    m.step = "username"
+    showStatus("")
+    askText("User name", "Sign in to " + m.info.name, false, m.username)
+end sub
+
+sub askPassword()
+    m.step = "password"
+    askText("Password", "Password for " + m.username, true, "")
+end sub
+
+sub onCredentials(password as string)
+    request = JfReqPasswordSignIn(m.username, password)
+    if not request.ok
+        showMessage(JfSignInMessage(request), "username")
+        return
+    end if
+    m.step = "auth"
+    showStatus("Signing in")
+    m.task = startTask(request.value, "authResult", {}, plainSession(invalid))
+end sub
+
+sub onAuthenticated(result as object)
+    if not result.ok
+        again = "address"
+        if result.reason = "HttpUnauthorized"
+            again = "username"
+        end if
+        showMessage(JfSignInMessage(result), again)
+        return
+    end if
+    made = JfSessionFromAuth(m.address, m.acknowledgement, m.deviceId, m.info, result.value)
+    if not made.ok
+        showMessage(JfSignInMessage(made), "address")
+        return
+    end if
+    if not SessionStoreWrite(m.store, made.value)
+        showMessage("This device could not keep the sign-in.", "address")
+        return
+    end if
+    m.step = "idle"
+    m.username = ""
+    showStatus("")
+    m.top.session = made.value
+    m.top.signedIn = true
+end sub
+
+' ---------------------------------------------------------------------------------------------------------------- dialogs
+
+sub showStatus(text as string)
+    m.status.text = text
+end sub
+
+sub closeDialog()
+    if m.dialog <> invalid
+        m.dialog.unobserveFieldScoped("buttonSelected")
+        m.dialog.close = true
+        m.dialog = invalid
+    end if
+end sub
+
+sub openDialog(dialog as object)
+    closeDialog()
+    m.dialog = dialog
+    dialog.observeFieldScoped("buttonSelected", "onDialogButton")
+    m.top.getScene().dialog = dialog
+end sub
+
+sub askText(title as string, message as string, secure as boolean, initial as string)
+    dialog = CreateObject("roSGNode", "StandardKeyboardDialog")
+    dialog.title = title
+    dialog.message = [message]
+    dialog.text = initial
+    dialog.buttons = ["OK", "Cancel"]
+    editBox = dialog.textEditBox
+    editBox.secure = secure
+    openDialog(dialog)
+end sub
+
+sub choose(title as string, message as string, buttons as object)
+    dialog = CreateObject("roSGNode", "StandardMessageDialog")
+    dialog.title = title
+    dialog.message = [message]
+    dialog.buttons = buttons
+    openDialog(dialog)
+end sub
+
+' A message with one button; `after` is the step to go back to: "address", "username" or "idle".
+sub showMessage(text as string, after as string)
+    m.step = "message"
+    m.afterMessage = after
+    showStatus("")
+    choose("Could not sign in", text, ["OK"])
+end sub
+
+sub onDialogButton(event as object)
+    dialog = m.dialog
+    if dialog = invalid
+        return
+    end if
+    index = event.getData()
+    text = ""
+    if m.step = "address" or m.step = "username" or m.step = "password"
+        text = dialog.text
+        dialog.text = ""
+    end if
+    closeDialog()
+    if m.step = "message"
+        proceedAfterMessage()
+    else if m.step = "confirm"
+        if index = 0
+            m.acknowledgement = m.address
+            askUsername()
+        else
+            showStatus("Sign-in was cancelled. Press OK to start again.")
+            m.step = "idle"
+        end if
+    else if index <> 0
+        ' Cancel on a text dialog.
+        m.step = "idle"
+        showStatus("Sign-in was cancelled. Press OK to start again.")
+    else if m.step = "address"
+        onAddress(text)
+    else if m.step = "username"
+        if JfUsernameOk(text)
+            m.username = text
+            askPassword()
+        else
+            showMessage("Type a user name.", "username")
+        end if
+    else if m.step = "password"
+        if JfPasswordOk(text)
+            onCredentials(text)
+        else
+            showMessage("That password is too long.", "username")
+        end if
+    end if
+end sub
+
+sub proceedAfterMessage()
+    if m.afterMessage = "username"
+        askUsername()
+    else if m.afterMessage = "address"
+        askAddress()
+    else
+        m.step = "idle"
+    end if
+end sub
+
+' OK on the idle screen (after a cancel) starts again.
+function onKeyEvent(key as string, press as boolean) as boolean
+    if press and key = "OK" and m.step = "idle" and not m.top.signedIn
+        askAddress()
+        return true
+    end if
+    return false
+end function

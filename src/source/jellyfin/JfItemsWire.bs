@@ -694,8 +694,10 @@ end function
 ' The answer to POST Items/{id}/PlaybackInfo (JfReqPlaybackInfo): { ok: true, value: { sources, playSessionId, errorCode } }.
 ' playSessionId is text, or invalid when the server sent none or a blank one; one that holds a character an id may not is
 ' NotJellyfin. The answer fails as a whole (NotJellyfin) when the root is not an object or a field the parser keeps has the wrong
-' type. errorCode is passed on as sent for a caller that wants it, but an answer that carries one is a ServerError, as the Vega
-' client does (after the fields are checked, so a bad id in the same answer is NotJellyfin first).
+' type. errorCode is passed on as sent for a caller that wants it, but an answer that carries one is a ServerError, as the Kotlin
+' reference does: checked after the three top-level fields have the right types and BEFORE the ids and sources are converted, so
+' a bad id in the same answer is a ServerError, not NotJellyfin (the Vega port checks it last; this port follows the Kotlin). One
+' difference remains: the Kotlin decodes every field of a source before the error code, this parser reads a source only after it.
 function JfParsePlaybackInfo(response as dynamic) as object
     body = JfBodyOf(response, true, JfMaxBodyBytes())
     if not body.ok
@@ -710,6 +712,11 @@ function JfParsePlaybackInfo(response as dynamic) as object
     rawSources = JfFList(root, "MediaSources")
     if JfIsWrong(errorCode) or JfIsWrong(sessionText) or JfIsWrong(rawSources)
         return JfBadAnswer()
+    end if
+    ' The server's own error code comes before anything is converted (the Kotlin order: MediaCalls.playbackInfo checks errorCode
+    ' after the answer decodes and before the ids and sources are converted), so a bad id beside an error code is a ServerError.
+    if type(errorCode) <> "Invalid"
+        return JfFail("ServerError")
     end if
     playSession = invalid
     if type(sessionText) <> "Invalid"
@@ -731,8 +738,5 @@ function JfParsePlaybackInfo(response as dynamic) as object
         end if
         sources.push(source)
     end for
-    if type(errorCode) <> "Invalid"
-        return JfFail("ServerError")
-    end if
     return JfOk({ sources: sources, playSessionId: playSession, errorCode: errorCode })
 end function

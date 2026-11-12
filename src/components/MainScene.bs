@@ -1,4 +1,64 @@
+' Sign-in first, unless a session is stored, then the live scene. A stream handed in at launch (the demo, streamUrl=...) needs no
+' sign-in and goes straight to the live scene. Rewind on the live scene asks to sign out (an owner's choice for now: a settings screen
+' does not exist yet).
+
 sub init()
     m.top.backgroundColor = "0x000000FF"
-    m.top.findNode("live").setFocus(true)
+    m.live = m.top.findNode("live")
+    m.signin = m.top.findNode("signin")
+    m.signin.observeField("signedIn", "onSignedIn")
+    m.live.observeField("streamUrl", "onDemoStream")
+    m.signin.callFunc("beginSignIn")
+end sub
+
+sub onSignedIn(event as object)
+    if event.getData() = true
+        showLive()
+    else
+        showSignIn()
+    end if
+end sub
+
+' A stream set while the sign-in is showing is the demo launch: no server to sign in to.
+sub onDemoStream()
+    if m.live.streamUrl <> "" and not m.live.visible
+        m.signin.callFunc("cancelSignIn")
+        showLive()
+    end if
+end sub
+
+sub showLive()
+    m.signin.visible = false
+    m.live.visible = true
+    m.live.setFocus(true)
+end sub
+
+sub showSignIn()
+    m.live.streamUrl = ""
+    m.live.visible = false
+    m.signin.visible = true
+    m.signin.setFocus(true)
+end sub
+
+function onKeyEvent(key as string, press as boolean) as boolean
+    if press and key = "rewind" and m.live.visible
+        dialog = CreateObject("roSGNode", "StandardMessageDialog")
+        dialog.title = "Sign out"
+        dialog.message = ["Sign out of this server? You will need your user name and password to sign in again."]
+        dialog.buttons = ["Sign out", "Cancel"]
+        dialog.observeFieldScoped("buttonSelected", "onSignOutChoice")
+        m.signOutDialog = dialog
+        m.top.dialog = dialog
+        return true
+    end if
+    return false
+end function
+
+sub onSignOutChoice(event as object)
+    index = event.getData()
+    m.signOutDialog.close = true
+    m.signOutDialog = invalid
+    if index = 0
+        m.signin.callFunc("signOut")
+    end if
 end sub

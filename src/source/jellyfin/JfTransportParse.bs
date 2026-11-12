@@ -1,0 +1,81 @@
+' Which parser reads the answer to which request. The Task is given the name of the parser with the request, because a description does
+' not say what its answer is. Pure: the names are a closed list and any other is Unknown; arguments the parser needs (a page's window,
+' the id asked for) come in `args` and are checked here, so a missing one is Unknown, never a crash.
+
+function JfParserNames() as object
+    return [
+        "publicInfo", "authResult", "userMe", "quickConnectEnabled", "quickConnectInitiate", "quickConnectPoll", "libraries",
+        "itemsPage", "seriesPage", "series", "collectionsPage", "collectionMembersPage", "playbackInfo", "logout", "stopEncoding"
+    ]
+end function
+
+' Whether `args` holds a page window { startIndex, limit } of whole numbers.
+function JfHasWindow(args as object) as boolean
+    return JfWholeIn(args.startIndex, 0, 2147483647) and JfWholeIn(args.limit, 1, 2147483647)
+end function
+
+' The typed result of `response` read as `kind`: { ok: true, value } or { ok: false, reason, causes }.
+function JfParseAnswer(kind as dynamic, response as dynamic, args as dynamic) as object
+    if not JfIsText(kind) or type(args) <> "roAssociativeArray"
+        return JfFail("Unknown")
+    end if
+    if JfSame(kind, "publicInfo")
+        return JfParsePublicInfo(response)
+    else if JfSame(kind, "authResult")
+        return JfParseAuthResult(response)
+    else if JfSame(kind, "userMe")
+        return JfParseUserMe(response)
+    else if JfSame(kind, "quickConnectEnabled")
+        return JfParseQuickConnectEnabled(response)
+    else if JfSame(kind, "quickConnectInitiate")
+        return JfParseQuickConnectInitiate(response)
+    else if JfSame(kind, "quickConnectPoll")
+        return JfParseQuickConnectPoll(response)
+    else if JfSame(kind, "libraries")
+        return JfParseLibraries(response)
+    else if JfSame(kind, "itemsPage")
+        if not JfHasWindow(args) or not JfIsText(args.libraryId)
+            return JfFail("Unknown")
+        end if
+        return JfParseItemsPage(response, args.libraryId, args.startIndex, args.limit)
+    else if JfSame(kind, "seriesPage")
+        if not JfHasWindow(args)
+            return JfFail("Unknown")
+        end if
+        return JfParseSeriesPage(response, args.startIndex, args.limit)
+    else if JfSame(kind, "series")
+        return JfParseSeries(response, args.asked)
+    else if JfSame(kind, "collectionsPage")
+        if not JfHasWindow(args)
+            return JfFail("Unknown")
+        end if
+        return JfParseCollectionsPage(response, args.startIndex, args.limit)
+    else if JfSame(kind, "collectionMembersPage")
+        if not JfHasWindow(args)
+            return JfFail("Unknown")
+        end if
+        return JfParseCollectionMembersPage(response, args.startIndex, args.limit)
+    else if JfSame(kind, "playbackInfo")
+        return JfParsePlaybackInfo(response)
+    else if JfSame(kind, "logout")
+        return JfNoContent(response, false)
+    else if JfSame(kind, "stopEncoding")
+        return JfNoContent(response, true)
+    end if
+    return JfFail("Unknown")
+end function
+
+' A call whose answer has no body that matters: { ok: true, value: true } on any 2xx. `goneIsOk`: a 404 is success too (a stopped encode
+' that is already gone). A token-bearing call: a 401 is SessionExpired.
+function JfNoContent(response as dynamic, goneIsOk as boolean) as object
+    if goneIsOk and type(response) = "roAssociativeArray"
+        if response.status = 404
+            return JfOk(true)
+        end if
+    end if
+    body = JfBodyOf(response, true, JfMaxBodyBytes())
+    if not body.ok
+        return body
+    end if
+    return JfOk(true)
+end function

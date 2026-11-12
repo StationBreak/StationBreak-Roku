@@ -1,0 +1,125 @@
+' The pure decisions of the sign-in screens (SignInScene): which addresses to try for what was typed, whether to fall back, the plain
+' message for a failure, and the session a sign-in makes. Nothing here draws, sends or stores.
+
+' The identity the app sends in the Authorization header. The device name is a fixed word, never the owner's name for the device.
+function JfIdentityOf(appVersion as dynamic) as object
+    return { clientName: "StationBreak", deviceName: "Roku", appVersion: appVersion }
+end function
+
+' The addresses to probe, in order, for `candidate` (JfParseAddress's value): the one typed when a scheme was typed; else https first
+' (on the typed port, else 443) and then http as a FALLBACK (on the typed port, else 80), which needs the user's confirmation whatever
+' the host (ADR-0014). Empty when the candidate is not usable.
+function JfAddressAttempts(candidate as dynamic) as object
+    if type(candidate) <> "roAssociativeArray"
+        return []
+    end if
+    if JfIsText(candidate.scheme)
+        built = JfAddressAt(candidate, candidate.scheme)
+        if built.ok
+            return [built.value]
+        end if
+        return []
+    end if
+    secure = JfAddressAt(candidate, "https")
+    if not secure.ok
+        return []
+    end if
+    port = candidate.port
+    if type(port) = "Invalid"
+        port = JfDefaultPort("http")
+    end if
+    plain = JfServerAddress("http", candidate.host, port, candidate.subpath, true)
+    if not plain.ok
+        return [secure.value]
+    end if
+    return [secure.value, plain.value]
+end function
+
+' The index of the next attempt after attempt `index` of `count` failed with `failure`, or -1 for none (only a refusal, an unreachable
+' network or a plaintext answer ever falls back: JfAllowsHttpFallback).
+function JfNextAttempt(count as integer, index as integer, failure as dynamic) as integer
+    if index + 1 >= count or type(failure) <> "roAssociativeArray"
+        return -1
+    end if
+    if not JfIsText(failure.reason)
+        return -1
+    end if
+    if JfAllowsHttpFallback(failure.reason)
+        return index + 1
+    end if
+    return -1
+end function
+
+' The plain message for a failure: fixed text chosen by its kind. Nothing a failure carries beyond its kind (never a server's text, an
+' address or a name) is read.
+function JfSignInMessage(failure as dynamic) as string
+    kind = ""
+    if type(failure) = "roAssociativeArray"
+        if JfIsText(failure.reason)
+            kind = failure.reason
+        end if
+    end if
+    messages = {
+        DnsFailure: "Could not find that server. Check the address.",
+        ConnectionRefused: "The server refused the connection. Check the address and port.",
+        NetworkUnreachable: "The server could not be reached. Check the network.",
+        Timeout: "The server took too long to answer.",
+        TlsUntrusted: "The server's certificate is not trusted, so the connection was refused.",
+        TlsHostnameMismatch: "The server's certificate is for a different name.",
+        TlsCertificateExpired: "The server's certificate has expired.",
+        TlsCertificateNotYetValid: "The server's certificate is not valid yet.",
+        TlsCertificateChanged: "The server's certificate has changed since it was first trusted.",
+        TlsHandshakeFailed: "A secure connection could not be set up.",
+        NotTls: "That address answered without encryption.",
+        HttpUnauthorized: "Wrong user name or password.",
+        HttpForbidden: "That user is not allowed to sign in here.",
+        NotJellyfin: "That address does not look like a Jellyfin server.",
+        UnsupportedVersion: "This app needs Jellyfin 12 or later.",
+        ServerNotSetUp: "That server has not finished its setup.",
+        Redirected: "The server redirected the request, which is not allowed.",
+        CleartextNotConfirmed: "The unencrypted connection was not confirmed.",
+        SessionExpired: "Your sign-in has expired. Please sign in again.",
+        ServerMismatch: "The server that answered is not the one that was checked.",
+        QuickConnectDisabled: "Quick Connect is turned off on this server.",
+        ServerError: "The server had a problem. Try again later.",
+        InvalidAddress: "That address is not valid.",
+        NotFound: "The server could not find what was asked for.",
+        TransportUnsafe: "This device cannot yet send a password safely: it cannot refuse a redirect."
+    }
+    if messages.doesExist(kind)
+        return messages[kind]
+    end if
+    return "Something went wrong. Try again."
+end function
+
+' The session a password sign-in makes: `info` is the probe's answer (JfParsePublicInfo's value), `auth` the sign-in's (JfParseAuthResult's
+' value). The token must be for the server that was probed: a sign-in answered by another server is ServerMismatch, so a token is never
+' kept for a server it was not issued by.
+function JfSessionFromAuth(address as dynamic, acknowledgement as dynamic, deviceId as dynamic, info as dynamic, auth as dynamic) as object
+    if type(info) <> "roAssociativeArray" or type(auth) <> "roAssociativeArray"
+        return JfFail("Unknown")
+    end if
+    if not JfIsText(info.id) or not JfIsText(auth.serverId)
+        return JfFail("Unknown")
+    end if
+    if not JfSame(info.id, auth.serverId)
+        return JfFail("ServerMismatch")
+    end if
+    return JfSessionCheck({ address: address, acknowledgement: acknowledgement, userId: auth.userId, token: auth.accessToken, deviceId: deviceId })
+end function
+
+' Whether what was typed is usable as a user name: not blank, at most JfMaxCredentialChars().
+function JfUsernameOk(text as dynamic) as boolean
+    if not JfIsText(text)
+        return false
+    end if
+    return len(text.trim()) > 0 and len(text) <= JfMaxCredentialChars()
+end function
+
+' A password may be empty (Jellyfin allows an account with none); it may not be over JfMaxCredentialChars().
+function JfPasswordOk(text as dynamic) as boolean
+    if not JfIsText(text)
+        return false
+    end if
+    return len(text) <= JfMaxCredentialChars()
+end function
