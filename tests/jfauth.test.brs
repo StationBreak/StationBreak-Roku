@@ -35,15 +35,15 @@ sub main()
     ' ---- The header value ----
     h = JfAuthHeader(identity(), "device-1", invalid)
     expected = "MediaBrowser Client=" + q + "StationBreak" + q + ", Device=" + q + "Living%20Room" + q + ", DeviceId=" + q + "device-1" + q + ", Version=" + q + "0.1.0" + q
-    check("header without a token", type(h) = "String" and JfSame(h, expected))
+    check("header without a token", (type(h) = "String" or type(h) = "roString") and JfSame(h, expected))
     h = JfAuthHeader(identity(), "device-1", "tok-EN_1.x~")
-    check("header with a token", type(h) = "String" and JfSame(h, expected + ", Token=" + q + "tok-EN_1.x~" + q))
+    check("header with a token", (type(h) = "String" or type(h) = "roString") and JfSame(h, expected + ", Token=" + q + "tok-EN_1.x~" + q))
     check("header without a token has four fields", fields(JfAuthHeader(identity(), "d", invalid)).count() = 4)
     check("header with a token has five fields", fields(JfAuthHeader(identity(), "d", "t")).count() = 5)
 
     hostile = { clientName: "A" + q + ", Token=" + q + "x", deviceName: "B" + chr(13) + chr(10) + "Evil: 1", appVersion: "1,2" }
     h = JfAuthHeader(hostile, "id" + q, invalid)
-    check("a device name cannot add a field, close quotes or break the line", type(h) = "String" and fields(h).count() = 4 and instr(1, h, chr(13)) = 0 and instr(1, h, chr(10)) = 0)
+    check("a device name cannot add a field, close quotes or break the line", (type(h) = "String" or type(h) = "roString") and fields(h).count() = 4 and instr(1, h, chr(13)) = 0 and instr(1, h, chr(10)) = 0)
     check("a quote and a comma are encoded", instr(1, h, "A%22%2C%20Token%3D%22x") > 0 and instr(1, h, "1%2C2") > 0)
     check("a control character is encoded", instr(1, h, "B%0D%0AEvil%3A%201") > 0)
 
@@ -69,7 +69,7 @@ sub main()
         all = all + chr(c)
     end for
     enc = JfEncodeComponent(all)
-    check("every reserved ASCII character is encoded", type(enc) = "String" and not CreateObject("roRegex", "[^A-Za-z0-9._~%-]", "").isMatch(enc))
+    check("every reserved ASCII character is encoded", (type(enc) = "String" or type(enc) = "roString") and not CreateObject("roRegex", "[^A-Za-z0-9._~%-]", "").isMatch(enc))
     check("a 64-piece boundary does not split a surrogate pair", JfSame(JfEncodeComponent(string(63, "a") + emoji + "b"), string(63, "a") + "%F0%9F%98%80b"))
     check("a long text with reserved characters is encoded", len(JfEncodeComponent(string(3000, ","))) = 9000)
     check("an over-long component gives invalid", type(JfEncodeComponent(string(8193, "a"))) = "Invalid")
@@ -173,7 +173,7 @@ sub main()
     check("another name that contains api_key is kept", JfSame(JfStripApiKey("https://a.example/x?my_api_key=1"), "https://a.example/x?my_api_key=1"))
     check("a URL with no query is untouched", JfSame(JfStripApiKey("https://a.example/api_key=1"), "https://a.example/api_key=1"))
     check("a value is not a name", JfSame(JfStripApiKey("https://a.example/x?b=api_key"), "https://a.example/x?b=api_key"))
-    check("text that is not a URL is returned as it is", type(JfStripApiKey(5)) = "Integer")
+    check("text that is not a URL is returned as it is", (type(JfStripApiKey(5)) = "Integer" or type(JfStripApiKey(5)) = "roInt" or type(JfStripApiKey(5)) = "roInteger"))
 
     check("a URL over the limit is refused, not scanned", type(JfStripApiKey("https://a.example/x?" + String(JfMaxUrlChars(), "a") + "=1")) = "Invalid")
     check("a URL at the limit is still read", JfStripApiKey("https://a.example/x?api_key=1" + String(JfMaxUrlChars() - 30, "z")) <> invalid)

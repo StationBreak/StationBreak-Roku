@@ -38,7 +38,7 @@
     <script type="text/brightscript" uri="pkg:/source/platform/SessionStore.bs" />
     <children>
         <Rectangle id="background" translation="[0, 0]" width="1920" height="1080" color="0x101018FF" />
-        <Label id="title" translation="[0, 400]" width="1920" height="96" font="font:LargestBoldSystemFont" color="0xFFFFFFFF" horizAlign="center" vertAlign="center" text="StationBreak" />
+        <Label id="title" translation="[0, 400]" width="1920" height="96" font="font:LargeBoldSystemFont" color="0xFFFFFFFF" horizAlign="center" vertAlign="center" text="StationBreak" />
         <Label id="status" translation="[96, 504]" width="1728" height="64" font="font:MediumSystemFont" color="0xC8C8D0FF" horizAlign="center" vertAlign="center" />
     </children>
 </component>

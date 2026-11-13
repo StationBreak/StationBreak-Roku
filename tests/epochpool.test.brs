@@ -11,7 +11,7 @@ sub check(name as string, ok as boolean)
 end sub
 
 function same(a as dynamic, b as string) as boolean
-    if type(a) <> "roString" and type(a) <> "String"
+    if (type(a) <> "String" and type(a) <> "roString") and (type(a) <> "String" and type(a) <> "roString")
         return false
     end if
     return RulesStrEq(a, b)

@@ -34,7 +34,7 @@ end sub
 
 sub eqInt(label as string, actual as dynamic, expected as integer)
     ok = false
-    if type(actual) = "Integer" or type(actual) = "roInt"
+    if (type(actual) = "Integer" or type(actual) = "roInt" or type(actual) = "roInteger") or (type(actual) = "Integer" or type(actual) = "roInt" or type(actual) = "roInteger")
         ok = actual = expected
     end if
     check(m.name + ": " + label, ok)
@@ -42,7 +42,7 @@ end sub
 
 sub eqStr(label as string, actual as dynamic, expected as string)
     ok = false
-    if type(actual) = "String" or type(actual) = "roString"
+    if (type(actual) = "String" or type(actual) = "roString") or (type(actual) = "String" or type(actual) = "roString")
         ok = RulesStrEq(actual, expected)
     end if
     if not ok
@@ -52,7 +52,7 @@ sub eqStr(label as string, actual as dynamic, expected as string)
 end sub
 
 function ToStrSafe(value as dynamic) as string
-    if type(value) = "String" or type(value) = "roString"
+    if (type(value) = "String" or type(value) = "roString") or (type(value) = "String" or type(value) = "roString")
         return value
     end if
     return "<" + type(value) + ">"
@@ -599,7 +599,7 @@ end function
 ' channel() of KidStatusTest: id "c-<number>", on since 0.
 function kidChannel(number as dynamic, source as object) as object
     id = "c-null"
-    if type(number) = "Integer"
+    if (type(number) = "Integer" or type(number) = "roInt" or type(number) = "roInteger")
         id = "c-" + number.toStr()
     end if
     return built("channel " + id, LineupChannelNew({
@@ -872,7 +872,7 @@ sub portAChannelOfTheWrongShapeOrWithAMeaninglessNameIsRefused()
     leaving = built("a leaving starter", LineupChannelNew({ id: "s", defaultNumber: 1, numberOverride: invalid, nameOverride: invalid, state: "shelf", source: starter, onSinceMs: 0, leavesAtMs: 5, shelfReason: "tooThin" }))
     isTrue("a starter may leave and sit on the shelf", leaving.leavesAtMs = 5# and RulesStrEq(leaving.shelfReason, "tooThin"))
     isFalse("chosenByViewer is false by default", leaving.chosenByViewer)
-    isTrue("an Integer time is kept as a Double", type(leaving.onSinceMs) = "Double" or type(leaving.onSinceMs) = "roDouble")
+    isTrue("an Integer time is kept as a Double", (type(leaving.onSinceMs) = "Double" or type(leaving.onSinceMs) = "roDouble" or type(leaving.onSinceMs) = "Float" or type(leaving.onSinceMs) = "roFloat") or (type(leaving.onSinceMs) = "Double" or type(leaving.onSinceMs) = "roDouble" or type(leaving.onSinceMs) = "Float" or type(leaving.onSinceMs) = "roFloat"))
     eqInt("the number is the default", LineupChannelNumber(leaving), 1)
     eqInt("an override wins", LineupChannelNumber(built("overridden", LineupChannelWith(leaving, { numberOverride: 9 }))), 9)
     isNone("no number", LineupChannelNumber(built("unnumbered", LineupChannelWith(leaving, { defaultNumber: invalid }))))

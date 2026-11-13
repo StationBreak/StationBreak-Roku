@@ -37,7 +37,7 @@ end sub
 
 sub eqInt(label as string, actual as dynamic, expected as integer)
     ok = false
-    if type(actual) = "Integer" or type(actual) = "roInt"
+    if (type(actual) = "Integer" or type(actual) = "roInt" or type(actual) = "roInteger") or (type(actual) = "Integer" or type(actual) = "roInt" or type(actual) = "roInteger")
         ok = actual = expected
     end if
     check(m.name + ": " + label, ok)
@@ -45,7 +45,7 @@ end sub
 
 sub eqStr(label as string, actual as dynamic, expected as string)
     ok = false
-    if type(actual) = "String" or type(actual) = "roString"
+    if (type(actual) = "String" or type(actual) = "roString") or (type(actual) = "String" or type(actual) = "roString")
         ok = RulesStrEq(actual, expected)
     end if
     check(m.name + ": " + label, ok)
@@ -75,7 +75,7 @@ function labelOf(value as dynamic) as string
     if type(value) = "Invalid"
         return "null"
     end if
-    if type(value) = "String" or type(value) = "roString"
+    if (type(value) = "String" or type(value) = "roString") or (type(value) = "String" or type(value) = "roString")
         return "[" + value + "]"
     end if
     return type(value)

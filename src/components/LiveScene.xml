@@ -37,7 +37,7 @@
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfDebug.bs" />
     <children>
         <Rectangle id="card" translation="[0, 0]" width="1920" height="1080" color="0x101018FF" />
-        <Label id="cardTitle" translation="[0, 400]" width="1920" height="96" font="font:LargestBoldSystemFont" color="0xFFFFFFFF" horizAlign="center" vertAlign="center" />
+        <Label id="cardTitle" translation="[0, 400]" width="1920" height="96" font="font:LargeBoldSystemFont" color="0xFFFFFFFF" horizAlign="center" vertAlign="center" />
         <Label id="cardLine" translation="[0, 504]" width="1920" height="64" font="font:MediumSystemFont" color="0xC8C8D0FF" horizAlign="center" vertAlign="center" />
         <Video id="video" translation="[0, 0]" width="1920" height="1080" enableUI="false" visible="false" />
         <ChannelBanner id="banner" />

@@ -119,7 +119,7 @@ sub main()
 
     ' The empty channel: hidden, with no blocks, as the engine hands one over.
     empty = channelNumbered(lineup, 4)
-    check("channel 4 is hidden", type(empty.hidden) = "String" and empty.hidden = "EmptyToday")
+    check("channel 4 is hidden", (type(empty.hidden) = "String" or type(empty.hidden) = "roString") and empty.hidden = "EmptyToday")
     check("channel 4 has no blocks", allBlocks(empty).count() = 0)
 
     ' A programme running past the 7 hour window end: channel 5 has a block spanning origin + 7 h.

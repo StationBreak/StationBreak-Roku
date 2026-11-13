@@ -263,7 +263,7 @@ sub main()
     allSafe = true
     for each t in odd
         r = JfParseAddress(t)
-        if type(r.ok) <> "Boolean"
+        if (type(r.ok) <> "Boolean" and type(r.ok) <> "roBoolean")
             allSafe = false
         end if
     end for

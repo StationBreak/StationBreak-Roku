@@ -46,7 +46,7 @@ end sub
 
 sub eqInt(label as string, actual as dynamic, expected as integer)
     ok = false
-    if type(actual) = "Integer" or type(actual) = "roInt"
+    if (type(actual) = "Integer" or type(actual) = "roInt" or type(actual) = "roInteger") or (type(actual) = "Integer" or type(actual) = "roInt" or type(actual) = "roInteger")
         ok = actual = expected
     end if
     check(m.name + ": " + label, ok)
@@ -54,7 +54,7 @@ end sub
 
 sub eqStr(label as string, actual as dynamic, expected as string)
     ok = false
-    if type(actual) = "String" or type(actual) = "roString"
+    if (type(actual) = "String" or type(actual) = "roString") or (type(actual) = "String" or type(actual) = "roString")
         ok = RulesStrEq(actual, expected)
     end if
     check(m.name + ": " + label, ok)
@@ -435,7 +435,7 @@ end sub
 ' (a test-only key: the recipe is not changed otherwise), because the manifest checks fingerprint the whole catalog many times.
 function fingerprintOf(recipe as object) as dynamic
     memo = recipe.lookup("fingerprintMemo")
-    if type(memo) = "String" or type(memo) = "roString"
+    if (type(memo) = "String" or type(memo) = "roString") or (type(memo) = "String" or type(memo) = "roString")
         return memo
     end if
     state = fpState()
@@ -913,7 +913,7 @@ sub theCatalogIsAStarterCatalogView()
     view = StarterCatalog().value
     isTrue("the same recipes", view.recipes.count() = v3Recipes().count())
     isTrue("the same leftovers", view.leftovers.count() = shipped().leftovers.count())
-    isTrue("a view has a version", type(view.version) = "Integer")
+    isTrue("a view has a version", (type(view.version) = "Integer" or type(view.version) = "roInt" or type(view.version) = "roInteger"))
     isTrue("a view has retired numbers", type(view.retiredNumbers) = "roArray")
     isTrue("a view has retired keys", type(view.retiredKeys) = "roArray")
 end sub

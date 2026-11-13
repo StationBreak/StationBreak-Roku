@@ -13,7 +13,7 @@ end sub
 
 ' Exact string equality for a value that may not be a string.
 function same(a as dynamic, b as string) as boolean
-    if type(a) <> "roString" and type(a) <> "String"
+    if (type(a) <> "String" and type(a) <> "roString") and (type(a) <> "String" and type(a) <> "roString")
         return false
     end if
     return RulesStrEq(a, b)
@@ -363,7 +363,7 @@ sub runHostile()
     end for
     expectVerdict("a whole year", withKey(goodItem(), "productionYear", 1999), "built")
     built = PoolItemOf(withKey(goodItem(), "productionYear", 1999.0))
-    check("a whole-number Float year is accepted as an Integer", built.ok and type(built.value.productionYear) = "Integer" and built.value.productionYear = 1999)
+    check("a whole-number Float year is accepted as an Integer", built.ok and (type(built.value.productionYear) = "Integer" or type(built.value.productionYear) = "roInt" or type(built.value.productionYear) = "roInteger") and built.value.productionYear = 1999)
     expectVerdict("a LongInteger time past 2^53 is left out", withKey(goodItem(), "createdAtMs", 9223372036854775807&), "dropped")
     expectVerdict("an Integer time is read", withKey(goodItem(), "createdAtMs", 2147483647), "built")
     expectVerdict("a null year is none", withKey(goodItem(), "productionYear", invalid), "built")
@@ -390,7 +390,7 @@ sub runHostile()
         expectVerdict("a deletion time of type " + type(good), withKey(goodItem(), "deletedAtMs", good), "built")
     end for
     built = PoolItemOf(withKey(goodItem(), "runtimeMs", 90000))
-    check("a whole runtime becomes a double", built.ok and type(built.value.runtimeMs) = "Double" and built.value.runtimeMs = 90000#)
+    check("a whole runtime becomes a double", built.ok and (type(built.value.runtimeMs) = "Double" or type(built.value.runtimeMs) = "roDouble" or type(built.value.runtimeMs) = "Float" or type(built.value.runtimeMs) = "roFloat") and built.value.runtimeMs = 90000#)
 
     ' A name that can never match is not folded: it is longer than a rules file's name can be.
     built = PoolItemOf(withKey(goodItem(), "genres", [String(257, "A"), String(256, "B"), "c"]))

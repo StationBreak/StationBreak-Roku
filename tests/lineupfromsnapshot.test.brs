@@ -297,7 +297,7 @@ sub testLineup()
             titlesOk = false
         end if
         if info.kind = "episode"
-            if type(info.season) <> "Integer" or type(info.episode) <> "Integer" or not startsWith(info.seriesName, "Show ")
+            if (type(info.season) <> "Integer" and type(info.season) <> "roInt" and type(info.season) <> "roInteger") or (type(info.episode) <> "Integer" and type(info.episode) <> "roInt" and type(info.episode) <> "roInteger") or not startsWith(info.seriesName, "Show ")
                 titlesOk = false
             end if
         else if info.kind <> "movie"

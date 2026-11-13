@@ -16,6 +16,15 @@ if (!host || !process.env.ROKU_DEV_PASSWORD) {
   console.error("Set ROKU_DEVICE_IP and ROKU_DEV_PASSWORD in .env.");
   process.exit(1);
 }
+// The vector tests read files the headless runner generates from the reference checkout (out/tests/*.generated.brs). Without them
+// the packaged tests crash on the device for a reason that is not the device's: run `node scripts/test-runner.js` first.
+for (const need of ["vectors.generated.brs", "lineup.generated.brs"])
+  if (!fs.existsSync(path.join(root, "out", "tests", need))) {
+    console.error(
+      `out/tests/${need} is missing: run node scripts/test-runner.js (with the reference checkout beside this repo) first.`,
+    );
+    process.exit(1);
+  }
 const asked = process.argv.slice(2);
 const names = (
   asked.length
