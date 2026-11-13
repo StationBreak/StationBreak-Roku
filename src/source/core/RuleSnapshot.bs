@@ -59,7 +59,7 @@ end function
 
 function PoolIsWhole(value as dynamic) as boolean
     t = type(value)
-    return t = "Integer" or t = "roInt" or t = "LongInteger" or t = "roLongInteger"
+    return t = "Integer" or t = "roInt" or t = "roInteger" or t = "LongInteger" or t = "roLongInteger"
 end function
 
 ' `value` as a Double when it is a finite number within +-2^53 (a whole number a Double holds exactly), else invalid. `0# + value`
@@ -67,7 +67,7 @@ end function
 ' on a device both are exact.
 function PoolNumberOf(value as dynamic) as dynamic
     t = type(value)
-    if not (t = "Integer" or t = "roInt" or t = "LongInteger" or t = "roLongInteger" or t = "Float" or t = "roFloat" or t = "Double" or t = "roDouble")
+    if not (t = "Integer" or t = "roInt" or t = "roInteger" or t = "LongInteger" or t = "roLongInteger" or t = "Float" or t = "roFloat" or t = "Double" or t = "roDouble")
         return invalid
     end if
     number = 0# + value

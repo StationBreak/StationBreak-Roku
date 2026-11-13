@@ -61,7 +61,7 @@ function RecipeIsText(value as dynamic) as boolean
 end function
 
 function RecipeIsWhole(value as dynamic) as boolean
-    return type(value) = "Integer" or type(value) = "roInt"
+    return type(value) = "Integer" or type(value) = "roInt" or type(value) = "roInteger"
 end function
 
 function RecipeIsFlag(value as dynamic) as boolean
