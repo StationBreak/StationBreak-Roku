@@ -2067,15 +2067,30 @@ section("7k debug sign-in is off by default", () => {
   walk(path.join(root, "src"));
   const allowed = [
     "components/SignInScene.bs",
+    "source/jellyfin/JfDebug.bs",
     "source/platform/TaskTransfer.bs",
   ].sort();
   const found = users
     .filter((f) => f.endsWith(".bs") || f.endsWith(".brs"))
     .sort();
   record(
-    "only TaskTransfer.bs and SignInScene.bs use SB_DEBUG_SIGNIN in a #if, #elseif or #const",
+    "only TaskTransfer.bs, SignInScene.bs and JfDebug.bs use SB_DEBUG_SIGNIN in a #if, #elseif or #const",
     JSON.stringify(found) === JSON.stringify(allowed),
     found.join(", "),
+  );
+  // JfDebug.bs may use the constant for one thing only: its #if block holds a single `print line` (the trace of fixed words and
+  // numbers), so it can never reach the sign-in allowance.
+  const debugText = fs.readFileSync(
+    path.join(root, "src", "source", "jellyfin", "JfDebug.bs"),
+    "utf-8",
+  );
+  const debugBlocks = [
+    ...debugText.matchAll(/#if SB_DEBUG_SIGNIN\s*\n([\s\S]*?)#end if/g),
+  ].map((m) => m[1].trim());
+  record(
+    "JfDebug.bs uses SB_DEBUG_SIGNIN only around one print of its trace line",
+    debugBlocks.length === 1 && debugBlocks[0] === "print line",
+    JSON.stringify(debugBlocks),
   );
   // The debug profile is built in one place only: the one call of JfDebugSignInProfile( outside its own file is inside the
   // `#if SB_DEBUG_SIGNIN` block of TaskTransfer.bs, so no other path can ask for it.
