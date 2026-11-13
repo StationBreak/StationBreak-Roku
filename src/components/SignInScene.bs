@@ -133,6 +133,14 @@ function plainSession(token as dynamic) as object
 end function
 
 sub onTaskResult(event as object)
+    ' Only the current step's task counts: the logout task started at sign-out reports here too, and with a quick next sign-in its
+    ' answer would otherwise be read as the probe's (seen on the device with the debug preset).
+    if m.task = invalid
+        return
+    end if
+    if not event.getRoSGNode().isSameNode(m.task)
+        return
+    end if
     result = event.getData()
     if type(result) <> "roAssociativeArray" or result.count() = 0
         return

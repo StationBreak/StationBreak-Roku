@@ -131,6 +131,8 @@ sub render()
     m.channelLine.text = details.channelLine
     m.clock.text = GuideWeekdayText(nowMs, offset) + " " + GuideClockText(nowMs, offset)
     m.detailTitle.text = details.title
+    ' Debug builds: the length of the title handed to the label (never the text), to tell an empty title from one that does not draw.
+    JfDebugTrace("guide:titlelength", invalid, len(details.title))
     m.detailSubtitle.text = details.subtitle
     m.detailTime.text = details.timeLine
     m.detailOverview.text = details.overview
