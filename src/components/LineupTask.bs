@@ -43,7 +43,21 @@ sub build()
                     snapshot = built.value
                 end if
             end if
+            traceItems = invalid
+            if type(snapshot) = "roAssociativeArray"
+                if type(snapshot.items) = "roArray"
+                    traceItems = snapshot.items.count()
+                end if
+            end if
+            JfDebugTrace("lineup:snapshotitems", invalid, traceItems)
             made = LineupFromSnapshot(snapshot, serverId, nowMs, offset, { timer: clock })
+            if not made.ok
+                JfDebugTrace("lineup:refused", made, invalid)
+            else if type(made.value) = "roAssociativeArray"
+                if type(made.value.channels) = "roArray"
+                    JfDebugTrace("lineup:channels", invalid, made.value.channels.count())
+                end if
+            end if
             if made.ok
                 lineup = made.value
                 stats = made.value.stats
