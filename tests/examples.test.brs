@@ -22,7 +22,7 @@ function ExampleVerdict(result as object) as string
         return "update|" + result.version
     end if
     attached = "norules"
-    if type(result.rules) <> "Invalid"
+    if result.rules <> invalid
         attached = "rules"
     end if
     return "unsupported|" + result.reason + "|" + attached

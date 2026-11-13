@@ -29,15 +29,15 @@ sub accepted(text as string, scheme as dynamic, host as string, port as dynamic,
     good = type(c) = "roAssociativeArray"
     if good
         good = JfSame(c.host, host) and JfSame(c.subpath, subpath)
-        if type(scheme) = "Invalid"
-            good = good and type(c.scheme) = "Invalid"
+        if scheme = invalid
+            good = good and c.scheme = invalid
         else
-            good = good and type(c.scheme) <> "Invalid" and JfSame(c.scheme, scheme)
+            good = good and c.scheme <> invalid and JfSame(c.scheme, scheme)
         end if
-        if type(port) = "Invalid"
-            good = good and type(c.port) = "Invalid"
+        if port = invalid
+            good = good and c.port = invalid
         else
-            good = good and type(c.port) <> "Invalid" and c.port = port
+            good = good and c.port <> invalid and c.port = port
         end if
     end if
     check("accepts " + text, good)
@@ -190,7 +190,7 @@ sub main()
     c = candidateOf("192.168.1.10")
     check("no typed port gives the scheme's own: http 80", JfAddressAt(c, "http").value.port = 80)
     check("no typed port gives the scheme's own: https 443", JfAddressAt(c, "https").value.port = 443)
-    check("no scheme typed gives no explicit address", type(JfCandidateExplicit(c)) = "Invalid")
+    check("no scheme typed gives no explicit address", JfCandidateExplicit(c) = invalid)
     check("a typed scheme gives the explicit address", JfCandidateExplicit(candidateOf("http://nas:81")).port = 81)
     ok1 = JfServerAddress("https", "media.example.com", 443, "", false)
     check("an address builds", ok1.ok)

@@ -38,7 +38,7 @@ function bad(text as string, reason as string) as boolean
 end function
 
 function isMissing(x as dynamic) as boolean
-    return type(x) = "Invalid"
+    return x = invalid
 end function
 
 sub main()

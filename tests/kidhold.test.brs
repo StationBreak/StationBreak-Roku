@@ -52,7 +52,7 @@ sub eqStr(label as string, actual as dynamic, expected as string)
 end sub
 
 sub isNone(label as string, actual as dynamic)
-    check(m.name + ": " + label, type(actual) = "Invalid")
+    check(m.name + ": " + label, actual = invalid)
 end sub
 
 sub eqList(label as string, actual as dynamic, expected as object)
@@ -72,7 +72,7 @@ end sub
 
 ' A rating (text or invalid) as text for a label.
 function labelOf(value as dynamic) as string
-    if type(value) = "Invalid"
+    if value = invalid
         return "null"
     end if
     if (type(value) = "String" or type(value) = "roString") or (type(value) = "String" or type(value) = "roString")
@@ -600,7 +600,7 @@ function rulesOf(exclusions as string, maxRating as dynamic) as object
     if len(exclusions) > 0
         members = members + "`exclusions`:" + exclusions + ","
     end if
-    if type(maxRating) <> "Invalid"
+    if maxRating <> invalid
         members = members + "`maxRating`:`" + maxRating + "`,"
     end if
     text = "{`formatVersion`:1,`seed`:`0`,`sources`:[{`type`:`library`,`id`:`" + libId() + "`}]," + members + "`timing`:{`broadcastDay`:{`utcOffsetMinutes`:0}}}"

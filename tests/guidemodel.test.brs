@@ -21,7 +21,7 @@ end function
 
 function blockOf(startMs as double, endMs as double, itemNumber as dynamic, offsetMs as double) as object
     itemId = invalid
-    if type(itemNumber) <> "Invalid"
+    if itemNumber <> invalid
         itemId = hid(itemNumber)
     end if
     return { startMs: startMs, endMs: endMs, itemId: itemId, mediaStartOffsetMs: offsetMs }
@@ -101,7 +101,7 @@ sub main()
     check("left clip: shown start is the origin", cells[0].shownStartMs = origin)
     check("left clip: flagged", cells[0].clippedStart = true and cells[0].clippedEnd = false)
     check("left clip: real start kept", cells[0].startMs = base + minutes(1230))
-    check("second cell is a slate", cells[1].kind = "slate" and cells[1].title = "Off air" and type(cells[1].itemId) = "Invalid")
+    check("second cell is a slate", cells[1].kind = "slate" and cells[1].title = "Off air" and cells[1].itemId = invalid)
     check("a cell inside the window is not clipped", cells[2].clippedStart = false and cells[2].clippedEnd = false and cells[2].shownStartMs = cells[2].startMs)
     check("cell titles: movie", cells[2].title = "Synthetic Movie")
     check("cell titles: episode shows the series", cells[3].title = "Synthetic Show")
@@ -182,8 +182,8 @@ sub main()
     visible = GuideCellVisible(sliceCell, origin + half, 5400000#)
     check("visible: a cell wider than the viewport is cut at both edges", visible.fromMs = origin + half and visible.toMs = base + minutes(1380))
     check("visible: a cell outside the viewport is invalid", type(GuideCellVisible(sliceCell, base + minutes(1500), 5400000#)) = "Invalid")
-    check("visible: a cell ending exactly at the viewport start is out", type(GuideCellVisible({ shownStartMs: origin, shownEndMs: origin + half }, origin + half, 5400000#)) = "Invalid")
-    check("visible: a cell starting exactly at the viewport end is out", type(GuideCellVisible({ shownStartMs: origin + 5400000#, shownEndMs: origin + 7200000# }, origin, 5400000#)) = "Invalid")
+    check("visible: a cell ending exactly at the viewport start is out", GuideCellVisible({ shownStartMs: origin, shownEndMs: origin + half }, origin + half, 5400000#) = invalid)
+    check("visible: a cell starting exactly at the viewport end is out", GuideCellVisible({ shownStartMs: origin + 5400000#, shownEndMs: origin + 7200000# }, origin, 5400000#) = invalid)
 
     ' ---------------------------------------------------------------- whatsOn
     twoDays = { id: "w", number: 1, name: "Synthetic w", hidden: invalid, days: [dayOne, dayTwo] }
@@ -197,10 +197,10 @@ sub main()
     afterBlock = GuideWhatsOn(twoDays, base + minutes(1500) + 1#)
     check("whatsOn: the next block", afterBlock.item.itemId = hid(2) and afterBlock.offsetMs = 1#)
     check("whatsOn: a time past the days is invalid", type(GuideWhatsOn(twoDays, base + minutes(3000))) = "Invalid")
-    check("whatsOn: a time before the days is invalid", type(GuideWhatsOn(twoDays, base - 1#)) = "Invalid")
+    check("whatsOn: a time before the days is invalid", GuideWhatsOn(twoDays, base - 1#) = invalid)
     check("whatsOn: a time no block holds is invalid", type(GuideWhatsOn(twoDays, base + minutes(100))) = "Invalid")
     slateOn = GuideWhatsOn(slates, base + minutes(1450))
-    check("whatsOn: a slate has no item and no offset", type(slateOn.item) = "Invalid" and type(slateOn.offsetMs) = "Invalid" and slateOn.blockEndMs = base + minutes(1470))
+    check("whatsOn: a slate has no item and no offset", slateOn.item = invalid and slateOn.offsetMs = invalid and slateOn.blockEndMs = base + minutes(1470))
     check("whatsOn: nonzero media start offset on the first block", GuideWhatsOn({ days: [{ startMs: base, endMs: base + 86400000#, blocks: [blockOf(base, base + minutes(10), 1, minutes(5))] }] }, base + minutes(1)).offsetMs = minutes(6))
 
     ' ---------------------------------------------------------------- flipping
@@ -214,7 +214,7 @@ sub main()
     check("flip down from a number that is gone", GuideFlipStep(order, 3, "down").number = 2)
     check("flip up past the top wraps", GuideFlipStep(order, 50, "up").number = 2)
     check("flip down past the bottom wraps", GuideFlipStep(order, 1, "down").number = 9)
-    check("flip over no channels is invalid", type(GuideFlipStep([], 1, "up")) = "Invalid")
+    check("flip over no channels is invalid", GuideFlipStep([], 1, "up") = invalid)
     check("flip over one channel stays", GuideFlipStep([order[0]], 2, "up").number = 2 and GuideFlipStep([order[0]], 2, "down").number = 2)
 
     ' ---------------------------------------------------------------- focus: initial and moves
@@ -229,7 +229,7 @@ sub main()
     unknown = GuideInitialFocus(demoModel, "nope", demoNow)
     check("initial focus: an unknown channel falls to the first row with cells", unknown.channelId = "synthetic-channel-1")
     check("initial focus: no current channel", GuideInitialFocus(demoModel, invalid, demoNow).channelId = "synthetic-channel-1")
-    check("initial focus: nothing at all is invalid", type(GuideInitialFocus({ originMs: origin, endMs: windowEnd, nowMs: now, rows: [] }, "a", now)) = "Invalid")
+    check("initial focus: nothing at all is invalid", GuideInitialFocus({ originMs: origin, endMs: windowEnd, nowMs: now, rows: [] }, "a", now) = invalid)
     check("initial focus: the anchor is clamped to the origin", focus.anchorMs >= demoModel.originMs)
 
     ' Up/Down keep a time anchor and wrap.
@@ -349,7 +349,7 @@ sub main()
             slateFocus = { channelId: slateRow.channelId, cellStartMs: cell.startMs, anchorMs: cell.startMs }
         end if
     end for
-    check("the demo has a slate cell to test with", type(slateFocus) <> "Invalid")
+    check("the demo has a slate cell to test with", slateFocus <> invalid)
     slateAt = slateRow.cells[GuideIndexOf(demoModel, slateFocus).cell]
     slateNow = slateAt.startMs + 1000#
     slateModel = GuideBuildModel(demo, slateNow, span)
@@ -362,7 +362,7 @@ sub main()
     later = demoNow + 3600000#
     laterModel = GuideBuildModel(demo, later, span)
     refreshed = GuideStateRefresh(laterModel, moved.state, "synthetic-channel-3", later)
-    check("refresh: a focus that still resolves is kept", type(GuideIndexOf(laterModel, refreshed.focus)) <> "Invalid")
+    check("refresh: a focus that still resolves is kept", GuideIndexOf(laterModel, refreshed.focus) <> invalid)
     broken = { focus: { channelId: "synthetic-channel-3", cellStartMs: 5#, anchorMs: 5# }, viewportStartMs: 0#, firstVisibleRow: 0, onMenu: false }
     check("refresh: a vanished cell re-opens on the playing cell", sameFocus(GuideStateRefresh(laterModel, broken, "synthetic-channel-3", later).focus, GuideInitialFocus(laterModel, "synthetic-channel-3", later)))
     check("refresh: the viewport never goes before the new origin", GuideStateRefresh(laterModel, moved.state, "synthetic-channel-3", later).viewportStartMs >= laterModel.originMs)

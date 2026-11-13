@@ -105,9 +105,9 @@ sub main()
     r = JfNextPage(200, 200, 450, 200)
     check("the third page follows", r.ok and r.value.startIndex = 400)
     r = JfNextPage(400, 50, 450, 200)
-    check("the walk is complete at the total", r.ok and type(r.value) = "Invalid")
+    check("the walk is complete at the total", r.ok and r.value = invalid)
     r = JfNextPage(0, 0, 0, 200)
-    check("an empty library is complete", r.ok and type(r.value) = "Invalid")
+    check("an empty library is complete", r.ok and r.value = invalid)
     r = JfNextPage(0, 0, invalid, 1)
     check("a limit of 1 is allowed", r.ok and r.value.limit = 1)
     reason("a limit of 0", JfNextPage(0, 0, invalid, 0), "Unknown")
@@ -127,7 +127,7 @@ sub main()
     total = 1234
     received = 0
     r = JfNextPage(0, 0, invalid, 200)
-    while r.ok and type(r.value) <> "Invalid" and guard < 100
+    while r.ok and r.value <> invalid and guard < 100
         start = r.value.startIndex
         received = total - start
         if received > 200

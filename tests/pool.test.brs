@@ -97,7 +97,7 @@ sub runCase(label as string, c as object, version as integer)
     end for
     again = PoolEvaluate(rules, TestSnapshotOf(reversed, c.series, c.collections))
     check(name + ": the reversed server order gives the same pool, in ID order", again.ok and sameList(idsInOrder(again.value.items), idsInOrder(pool.items)) and sameList(idsInOrder(pool.items), sortedIds(pool.items)))
-    if type(c.films) <> "Invalid"
+    if c.films <> invalid
         films = PoolFilmCollections(rules, snapshot, pool.items)
         check(name + ": films", sameList(flatMapOf(films, pool.items), c.films))
     end if
@@ -111,7 +111,7 @@ sub runCase(label as string, c as object, version as integer)
     else
         check(name + ": franchises", false)
     end if
-    if type(c.afterRuntime) <> "Invalid"
+    if c.afterRuntime <> invalid
         window = EpochPoolRuntimeFilterOf(rules.filters)
         kept = []
         for each entry in pool.items
@@ -276,7 +276,7 @@ function verdictOf(o as dynamic) as string
     if not result.ok
         return "failed"
     end if
-    if type(result.value) = "Invalid"
+    if result.value = invalid
         return "dropped"
     end if
     return "built"
@@ -408,7 +408,7 @@ sub runHostile()
         check("a collection's " + key + " that is null is empty", PoolCollectionOf(withKey({ id: idOf(401) }, key, invalid)).ok)
     end for
     collection = PoolCollectionOf({ id: String(32, "C"), name: 5, movies: [String(32, "D")], episodes: [], series: [], seasons: [] })
-    check("a collection's capitalised IDs are normalised and a name that is not text is no name", collection.ok and same(collection.value.id, String(32, "c")) and same(collection.value.movies[0], String(32, "d")) and type(collection.value.name) = "Invalid")
+    check("a collection's capitalised IDs are normalised and a name that is not text is no name", collection.ok and same(collection.value.id, String(32, "c")) and same(collection.value.movies[0], String(32, "d")) and collection.value.name = invalid)
     check("two collections with one ID fail the snapshot", not PoolSnapshotOf([], [], [{ id: String(32, "c") }, { id: String(32, "C") }]).ok)
 
     ' A series with the wrong type is left out; its episode then fails closed under a genre exclusion, like one with a missing series.

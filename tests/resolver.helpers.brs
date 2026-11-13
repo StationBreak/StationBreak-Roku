@@ -66,7 +66,7 @@ function ToStrSafe(value as dynamic) as string
 end function
 
 sub isNone(label as string, actual as dynamic)
-    check(m.name + ": " + label, type(actual) = "Invalid")
+    check(m.name + ": " + label, actual = invalid)
 end sub
 
 sub eqList(label as string, actual as dynamic, expected as object)

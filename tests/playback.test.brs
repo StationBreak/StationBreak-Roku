@@ -51,7 +51,7 @@ end function
 
 function blockOf(startMs as double, endMs as double, itemNumber as dynamic) as object
     itemId = invalid
-    if type(itemNumber) <> "Invalid"
+    if itemNumber <> invalid
         itemId = hid(itemNumber)
     end if
     return { startMs: startMs, endMs: endMs, itemId: itemId, mediaStartOffsetMs: 0# }

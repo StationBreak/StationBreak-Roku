@@ -68,7 +68,7 @@ sub main()
     check("the offset picks the local midnight", channelNumbered(east, 1).days[0].startMs = 1762560000000# + 86400000# - 3600000#)
 
     for each channel in lineup.channels
-        if type(channel.hidden) = "Invalid"
+        if channel.hidden = invalid
             check("channel " + channel.number.toStr() + " blocks are contiguous", contiguous(channel))
             check("channel " + channel.number.toStr() + " covers both days", allBlocks(channel)[0].startMs = midnight and allBlocks(channel).peek().endMs = midnight + 172800000#)
         end if
@@ -78,7 +78,7 @@ sub main()
     lengths = {}
     for each channel in lineup.channels
         for each block in allBlocks(channel)
-            if type(block.itemId) <> "Invalid"
+            if block.itemId <> invalid
                 lengths[((block.endMs - block.startMs) \ 60000#).toStr()] = true
             end if
         end for
@@ -91,7 +91,7 @@ sub main()
     origin = midnight + 79200000#
     startedBefore = false
     for each block in allBlocks(first)
-        if block.startMs < origin and block.endMs > origin and type(block.itemId) <> "Invalid"
+        if block.startMs < origin and block.endMs > origin and block.itemId <> invalid
             startedBefore = true
         end if
     end for
@@ -102,7 +102,7 @@ sub main()
     second = channelNumbered(lineup, 2)
     lastOfDayOne = second.days[0].blocks.peek()
     firstOfDayTwo = second.days[1].blocks[0]
-    check("midnight: same item across the day edge", type(lastOfDayOne.itemId) <> "Invalid" and lastOfDayOne.itemId = firstOfDayTwo.itemId)
+    check("midnight: same item across the day edge", lastOfDayOne.itemId <> invalid and lastOfDayOne.itemId = firstOfDayTwo.itemId)
     check("midnight: the second block continues the media", firstOfDayTwo.mediaStartOffsetMs = lastOfDayOne.mediaStartOffsetMs + (lastOfDayOne.endMs - lastOfDayOne.startMs))
     check("midnight: the first block ends exactly at midnight", lastOfDayOne.endMs = midnight + 86400000#)
 
@@ -110,7 +110,7 @@ sub main()
     third = channelNumbered(lineup, 3)
     slates = 0
     for each block in allBlocks(third)
-        if type(block.itemId) = "Invalid"
+        if block.itemId = invalid
             slates = slates + 1
             check("a slate has offset 0", block.mediaStartOffsetMs = 0)
         end if
@@ -135,7 +135,7 @@ sub main()
     ' Every block's item is in the items table, and the titles are plainly synthetic.
     for each channel in lineup.channels
         for each block in allBlocks(channel)
-            if type(block.itemId) <> "Invalid"
+            if block.itemId <> invalid
                 check("item known: " + block.itemId, lineup.items.doesExist(block.itemId))
             end if
         end for

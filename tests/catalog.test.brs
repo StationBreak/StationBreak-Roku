@@ -61,7 +61,7 @@ sub eqStr(label as string, actual as dynamic, expected as string)
 end sub
 
 sub isNone(label as string, actual as dynamic)
-    check(m.name + ": " + label, type(actual) = "Invalid")
+    check(m.name + ": " + label, actual = invalid)
 end sub
 
 ' The same text lists in the same order.
@@ -194,10 +194,10 @@ function v2Recipes() as object
 end function
 
 function ratingEq(a as dynamic, b as dynamic) as boolean
-    if type(a) = "Invalid" and type(b) = "Invalid"
+    if a = invalid and b = invalid
         return true
     end if
-    if type(a) = "Invalid" or type(b) = "Invalid"
+    if a = invalid or b = invalid
         return false
     end if
     return RulesStrEq(a, b)
@@ -209,7 +209,7 @@ end function
 function testCatalogNew(recipes as object, version as integer, leftovers as object, retiredNumbers as object, retiredKeys as object, selectsByIdentity as boolean) as object
     if selectsByIdentity
         for each recipe in recipes
-            if type(recipe.theme) = "Invalid"
+            if recipe.theme = invalid
                 return { ok: false, reason: "A selecting catalog is themed throughout" }
             end if
         end for
@@ -319,7 +319,7 @@ end sub
 
 ' A nullable whole number: "null" or its digits (Kotlin's append(Int?)).
 sub fpNumber(state as object, value as dynamic)
-    if type(value) = "Invalid"
+    if value = invalid
         fpRaw(state, "null")
     else
         fpRaw(state, RulesNumberOf(value))
@@ -382,7 +382,7 @@ sub fpFilters(state as object, filters as object)
     fpRaw(state, ":")
     fpNumber(state, filters.movieMaxRuntimeMinutes)
     fpRaw(state, "kind")
-    if type(filters.kind) = "Invalid"
+    if filters.kind = invalid
         fpRaw(state, "-")
     else
         fpText(state, filters.kind)
@@ -415,7 +415,7 @@ sub fpTheme(state as object, theme as object)
         fpMatcher(state, studio)
     end for
     fpRaw(state, "]format")
-    if type(theme.format) = "Invalid"
+    if theme.format = invalid
         fpRaw(state, "-")
     else if RulesStrEq(theme.format, "films")
         fpRaw(state, "films")
@@ -452,7 +452,7 @@ function fingerprintOf(recipe as object) as dynamic
         fpText(state, hint)
     end for
     fpRaw(state, "]ordering[")
-    if type(recipe.ordering) = "Invalid"
+    if recipe.ordering = invalid
         fpRaw(state, "-")
     else
         fpText(state, recipe.ordering)
@@ -483,19 +483,19 @@ function manifestRecipeOf(recipe as object) as object
 end function
 
 function manifestRecipeEquals(a as dynamic, b as dynamic) as boolean
-    if type(a) = "Invalid" or type(b) = "Invalid"
+    if a = invalid or b = invalid
         return type(a) = type(b)
     end if
     same = a.number = b.number and a.optIn = b.optIn
     same = same and RulesStrEq(a.band, b.band) and ratingEq(a.maxRating, b.maxRating)
-    if type(a.fingerprint) = "Invalid" or type(b.fingerprint) = "Invalid"
+    if a.fingerprint = invalid or b.fingerprint = invalid
         return same and type(a.fingerprint) = type(b.fingerprint)
     end if
     return same and RulesStrEq(a.fingerprint, b.fingerprint)
 end function
 
 function manifestLeftoversEquals(a as dynamic, b as dynamic) as boolean
-    if type(a) = "Invalid" or type(b) = "Invalid"
+    if a = invalid or b = invalid
         return type(a) = type(b)
     end if
     return a.number = b.number and ratingEq(a.maxRating, b.maxRating)
@@ -586,7 +586,7 @@ function manifestProblems(catalog as object, manifest as object) as object
     leftovers = byKeyOf(catalog.leftovers)
     for each promise in manifest.recipes
         recipe = recipes.lookup(promise.key)
-        if type(recipe) = "Invalid"
+        if recipe = invalid
             for each problem in retirementProblems(catalog, promise.key, promise.number)
                 problems.push(problem)
             end for
@@ -596,7 +596,7 @@ function manifestProblems(catalog as object, manifest as object) as object
     end for
     for each promise in manifest.leftovers
         recipe = leftovers.lookup(promise.key)
-        if type(recipe) = "Invalid"
+        if recipe = invalid
             for each problem in retirementProblems(catalog, promise.key, promise.number)
                 problems.push(problem)
             end for
@@ -666,12 +666,12 @@ end function
 function manifestKidKeys(manifest as object) as object
     out = []
     for each entry in manifest.recipes
-        if type(entry.maxRating) <> "Invalid"
+        if entry.maxRating <> invalid
             out.push(entry.key)
         end if
     end for
     for each entry in manifest.leftovers
-        if type(entry.maxRating) <> "Invalid"
+        if entry.maxRating <> invalid
             out.push(entry.key)
         end if
     end for
@@ -1049,7 +1049,7 @@ sub theFormatPromisesAreWhereTheyShouldBe()
     end for
     promised = []
     for each recipe in v3Recipes()
-        if type(recipe.theme.format) <> "Invalid"
+        if recipe.theme.format <> invalid
             promised.push(recipe.key)
         end if
     end for
@@ -1417,14 +1417,14 @@ end sub
 
 sub theKidsLeftoversKeyIsAlwaysShippedWithACeiling()
     kids = recipeOfKey(shipped().leftovers, "kids-odds-and-ends")
-    isTrue("a ceiling", type(kids.maxRating) <> "Invalid")
+    isTrue("a ceiling", kids.maxRating <> invalid)
     isFalse("not retired", RulesNameIn("kids-odds-and-ends", shipped().retiredKeys))
     for each manifest in m.manifests
         found = false
         for each entry in manifest.leftovers
             if RulesStrEq(entry.key, "kids-odds-and-ends")
                 found = true
-                isTrue("manifest v" + RulesNumberOf(manifest.version) + " has a ceiling", type(entry.maxRating) <> "Invalid")
+                isTrue("manifest v" + RulesNumberOf(manifest.version) + " has a ceiling", entry.maxRating <> invalid)
             end if
         end for
         isTrue("manifest v" + RulesNumberOf(manifest.version) + " has it", found)
@@ -1495,12 +1495,12 @@ end function
 sub everKidSafeKeysHoldEveryKidSafeKeyOfTheCatalogAndEveryManifest()
     current = []
     for each recipe in v3Recipes()
-        if type(recipe.maxRating) <> "Invalid"
+        if recipe.maxRating <> invalid
             current.push(recipe.key)
         end if
     end for
     for each leftover in shipped().leftovers
-        if type(leftover.maxRating) <> "Invalid"
+        if leftover.maxRating <> invalid
             current.push(leftover.key)
         end if
     end for

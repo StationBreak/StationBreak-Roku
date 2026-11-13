@@ -51,7 +51,7 @@ sub eqStr(label as string, actual as dynamic, expected as string)
 end sub
 
 sub isNone(label as string, actual as dynamic)
-    check(m.name + ": " + label, type(actual) = "Invalid")
+    check(m.name + ": " + label, actual = invalid)
 end sub
 
 sub eqList(label as string, actual as dynamic, expected as object)

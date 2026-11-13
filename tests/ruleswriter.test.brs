@@ -66,7 +66,7 @@ function ToStrSafe(value as dynamic) as string
 end function
 
 sub isNone(label as string, actual as dynamic)
-    check(m.name + ": " + label, type(actual) = "Invalid")
+    check(m.name + ": " + label, actual = invalid)
 end sub
 
 ' --- the examples ------------------------------------------------------------------------------------------------------------
@@ -229,13 +229,13 @@ sub roundTripEach(names as object, mustBeVersion as integer)
         example = exampleNamed(name)
         bytes = exampleBytes(example.hex)
         result = resultOf(name)
-        if type(example.interpreter) <> "Invalid"
+        if example.interpreter <> invalid
             ' The headless interpreter's verdict, not the reference's (tests/exampleInterpreterOverrides.js).
             isTrue(name + " reads in the interpreter as it says", RulesStrEq(result.kind + "|" + ToStrSafe(result.reason), example.interpreter))
             m.skipped = m.skipped + 1
         else
             rules = rulesOf(result)
-            if type(rules) = "Invalid"
+            if rules = invalid
                 check(m.name + ": " + name + " reads: " + result.kind + " " + ToStrSafe(result.reason), false)
             else
                 if mustBeVersion > 0
@@ -263,7 +263,7 @@ end sub
 sub everyValidExampleReadsAsOkExceptTheUnscheduledFillerModes()
     for each name in namesOf("valid")
         example = exampleNamed(name)
-        if type(example.interpreter) = "Invalid"
+        if example.interpreter = invalid
             result = resultOf(name)
             expected = "ok"
             if RulesNameIn(name, notScheduled())
@@ -348,8 +348,8 @@ end sub
 
 sub theFullExampleKeepsEverySection()
     rules = rulesOf(resultOf("full.json"))
-    isTrue("full.json decodes", type(rules) <> "Invalid")
-    if type(rules) = "Invalid"
+    isTrue("full.json decodes", rules <> invalid)
+    if rules = invalid
         return
     end if
     eqStr("ordering mode", RulesOrderingMode(rules), "randomInOrder")
@@ -367,7 +367,7 @@ end sub
 sub aHundredEmojiNameCountsAsOneHundredCodePoints()
     name = "name-100-code-points.json"
     example = exampleNamed(name)
-    isTrue("the interpreter's verdict is the known one", type(example.interpreter) <> "Invalid")
+    isTrue("the interpreter's verdict is the known one", example.interpreter <> invalid)
     parsed = StrictJsonParseBytes(exampleBytes(example.hex))
     isTrue("the file parses", parsed.ok)
     if parsed.ok
