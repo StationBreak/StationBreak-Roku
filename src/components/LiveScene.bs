@@ -145,6 +145,7 @@ sub onLineup(event as object)
     result = event.getData()
     view = gateView(event.getRoSGNode().isSameNode(m.task))
     if not ResultGateLineup(view, result)
+        JfDebugTrace("scene:gatedropped", invalid, invalid)
         return
     end if
     if result.source = "refused"
@@ -156,6 +157,21 @@ sub onLineup(event as object)
     m.lineup = result.lineup
     m.model = result.model
     m.order = GuideFlipOrder(m.lineup)
+    traceChannels = invalid
+    if type(m.lineup) = "roAssociativeArray"
+        if type(m.lineup.channels) = "roArray"
+            traceChannels = m.lineup.channels.count()
+            traceHidden = 0
+            for each traceChannel in m.lineup.channels
+                if traceChannel.hidden <> invalid
+                    traceHidden = traceHidden + 1
+                end if
+            end for
+            JfDebugTrace("scene:hidden", invalid, traceHidden)
+        end if
+    end if
+    JfDebugTrace("scene:channels", invalid, traceChannels)
+    JfDebugTrace("scene:order", invalid, m.order.count())
     if m.order.count() = 0
         dropLineup()
         if m.mode = "session"

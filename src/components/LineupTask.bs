@@ -56,6 +56,13 @@ sub build()
             else if type(made.value) = "roAssociativeArray"
                 if type(made.value.channels) = "roArray"
                     JfDebugTrace("lineup:channels", invalid, made.value.channels.count())
+                    traceHidden = 0
+                    for each traceChannel in made.value.channels
+                        if traceChannel.hidden <> invalid
+                            traceHidden = traceHidden + 1
+                        end if
+                    end for
+                    JfDebugTrace("lineup:hidden", invalid, traceHidden)
                 end if
                 traceStats = made.value.stats
                 if type(traceStats) = "roAssociativeArray"
