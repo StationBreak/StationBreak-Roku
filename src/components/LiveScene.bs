@@ -451,6 +451,8 @@ end sub
 ' Never print the content, the URL or the error message: a playback URL can carry a key.
 sub onVideoState()
     state = m.video.state
+    ' Debug builds: the state word and the player's error code only (never its message, which can hold a URL).
+    JfDebugTrace("video:" + JfDebugWord(state), invalid, m.video.errorCode)
     if state = "error"
         m.hasStream = false
         if activeSession() <> invalid and m.air <> invalid
@@ -585,11 +587,14 @@ sub playItem(session as object, what as object)
     stopStream()
     m.air = { blockStartMs: what.blockStartMs, itemId: what.itemId }
     if not result.ok
+        JfDebugTrace("play:content", result, invalid)
         showProblemCard()
         return
     end if
     content = CreateObject("roSGNode", "ContentNode")
     ' update() with create-fields: HttpHeaders is set where the firmware has it (unverified, see the device checklist).
+    JfDebugTrace("play:offsetseconds", invalid, int(what.offsetMs / 1000#))
+    JfDebugTrace("play:playstart", invalid, int(result.value.playStart))
     content.update({
         url: result.value.url,
         streamFormat: result.value.streamFormat,
