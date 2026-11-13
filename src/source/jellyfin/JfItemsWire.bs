@@ -701,7 +701,7 @@ function JfSourceOf(raw as dynamic) as dynamic
     if bitrate <> invalid
         ' A Long: a whole number with no 32-bit limit, clamped to 0 .. 2^31 - 1 as the reference's coerceIn does.
         t = type(bitrate)
-        if not (t = "Integer" or t = "roInt" or t = "LongInteger" or t = "roLongInteger" or t = "Float" or t = "roFloat" or t = "Double" or t = "roDouble")
+        if not (t = "Integer" or t = "roInt" or t = "roInteger" or t = "LongInteger" or t = "roLongInteger" or t = "Float" or t = "roFloat" or t = "Double" or t = "roDouble")
             return JfWrong()
         end if
         n = JfAsWhole(bitrate, 0, 2147483647)

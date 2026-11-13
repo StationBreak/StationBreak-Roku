@@ -156,7 +156,7 @@ end function
 ' Whether startIndex and limit are a legal page: a start of 0 or more, a limit of 1 to JfMaxPageSize().
 function JfPagingOk(startIndex as dynamic, limit as dynamic) as boolean
     ' Integers only (a LongInteger would not pass into the typed helpers below).
-    if (type(startIndex) <> "Integer" and type(startIndex) <> "roInt") or (type(limit) <> "Integer" and type(limit) <> "roInt")
+    if (type(startIndex) <> "Integer" and type(startIndex) <> "roInt" and type(startIndex) <> "roInteger") or (type(limit) <> "Integer" and type(limit) <> "roInt" and type(limit) <> "roInteger")
         return false
     end if
     return JfWholeIn(startIndex, 0, 2000000000) and JfWholeIn(limit, 1, JfMaxPageSize())

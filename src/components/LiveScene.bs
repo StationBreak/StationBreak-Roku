@@ -253,7 +253,7 @@ sub onSnapshotProgress(event as object)
 end sub
 
 function countText(value as dynamic) as string
-    if type(value) = "Integer" or type(value) = "roInt"
+    if type(value) = "Integer" or type(value) = "roInt" or type(value) = "roInteger"
         return value.toStr()
     end if
     return "0"

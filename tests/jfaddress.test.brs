@@ -11,7 +11,7 @@ sub check(name as string, ok as boolean)
 end sub
 
 ' The candidate of `text`, or invalid when it is refused.
-function candidate(text as dynamic) as dynamic
+function candidateOf(text as dynamic) as dynamic
     r = JfParseAddress(text)
     if r.ok
         return r.value
@@ -25,7 +25,7 @@ sub refused(text as dynamic, name as string)
 end sub
 
 sub accepted(text as string, scheme as dynamic, host as string, port as dynamic, subpath as string)
-    c = candidate(text)
+    c = candidateOf(text)
     good = type(c) = "roAssociativeArray"
     if good
         good = JfSame(c.host, host) and JfSame(c.subpath, subpath)
@@ -184,14 +184,14 @@ sub main()
     check("the reason holds no input", not r.ok and instr(1, r.reason, "hunter2") = 0 and instr(1, r.reason, "media") = 0 and r.reason = "InvalidAddress")
 
     ' ---- Addresses (ServerAddress.kt) ----
-    c = candidate("192.168.1.10:8096")
+    c = candidateOf("192.168.1.10:8096")
     a = JfAddressAt(c, "http")
     check("a typed port wins", a.ok and a.value.port = 8096 and a.value.scheme = "http" and a.value.viaFallback = false)
-    c = candidate("192.168.1.10")
+    c = candidateOf("192.168.1.10")
     check("no typed port gives the scheme's own: http 80", JfAddressAt(c, "http").value.port = 80)
     check("no typed port gives the scheme's own: https 443", JfAddressAt(c, "https").value.port = 443)
     check("no scheme typed gives no explicit address", type(JfCandidateExplicit(c)) = "Invalid")
-    check("a typed scheme gives the explicit address", JfCandidateExplicit(candidate("http://nas:81")).port = 81)
+    check("a typed scheme gives the explicit address", JfCandidateExplicit(candidateOf("http://nas:81")).port = 81)
     ok1 = JfServerAddress("https", "media.example.com", 443, "", false)
     check("an address builds", ok1.ok)
     check("an upper-case host is refused", not JfServerAddress("https", "Media.Example.com", 443, "", false).ok)
@@ -272,7 +272,7 @@ sub main()
 
     ' The accepted spellings render back to themselves.
     for each t in ["https://media.example.com", "http://192.168.1.10:8096", "http://nas:8096/jf", "https://media.example.com:8920/a/b"]
-        c = candidate(t)
+        c = candidateOf(t)
         built = JfAddressAt(c, c.scheme)
         check("round trip " + t, built.ok and JfSame(JfAddressBaseUrl(built.value), t))
     end for

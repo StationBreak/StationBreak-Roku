@@ -71,7 +71,7 @@ end function
 ' or Double that holds a whole number in range. invalid otherwise.
 function JfAsWhole(v as dynamic, low as integer, high as integer) as dynamic
     t = type(v)
-    if t = "Integer" or t = "roInt"
+    if t = "Integer" or t = "roInt" or t = "roInteger"
         if v >= low and v <= high
             return v
         end if
@@ -187,7 +187,7 @@ function JfFTicksAsMs(o as object, key as string) as dynamic
         return invalid
     end if
     t = type(v)
-    if t = "Integer" or t = "roInt"
+    if t = "Integer" or t = "roInt" or t = "roInteger"
         if v <= 0
             return invalid
         end if

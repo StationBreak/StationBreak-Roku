@@ -2278,7 +2278,8 @@ section("6e boxed values", () => {
 //   - type() takes one argument (the two-argument form is not used here).
 // A literal counts as a test when the line calls type() or the literal is next to = or <> or is an argument of a *StrEq call.
 const intrinsicTypeNames = [
-  ["Integer", "roInt"],
+  // A boxed Integer is "roInteger" on a Streaming Stick (OS 15.3.4, device probe 2026-11-12); "roInt" is kept as well.
+  ["Integer", "roInt", "roInteger"],
   ["Float", "roFloat"],
   ["Double", "roDouble"],
   ["LongInteger", "roLongInteger"],
@@ -2302,13 +2303,11 @@ function boxedTypeProblems(line) {
     line.includes(`"${name}" =`) ||
     line.includes(`"${name}" <>`) ||
     new RegExp(`StrEq\\([^)]*"${name}"`).test(line);
-  for (const [plain, boxed] of intrinsicTypeNames) {
-    const hasPlain = literals.includes(plain);
-    const hasBoxed = literals.includes(boxed);
-    if (hasPlain && !hasBoxed && isTest(plain))
-      problems.push(`"${plain}" without "${boxed}"`);
-    if (hasBoxed && !hasPlain && isTest(boxed))
-      problems.push(`"${boxed}" without "${plain}"`);
+  for (const names of intrinsicTypeNames) {
+    const tested = names.filter((n) => literals.includes(n) && isTest(n));
+    if (tested.length === 0) continue;
+    for (const n of names)
+      if (!literals.includes(n)) problems.push(`"${tested[0]}" without "${n}"`);
   }
   if (/\btype\([^()]*,/.test(line)) problems.push("type() with two arguments");
   return problems;
@@ -2322,6 +2321,7 @@ section("6f boxed type names", () => {
     'if type(x) <> "roInvalid"',
     'return type(x) = "Integer"',
     'if type(x) = "roInt"',
+    'if type(x) = "Integer" or type(x) = "roInt"',
     'if type(x) = "String" or type(y) = "roString" and type(z) = "Float"',
     'if kind = "Boolean"',
     'if RatingStrEq(t, "String")',
@@ -2329,7 +2329,7 @@ section("6f boxed type names", () => {
   ];
   const accepted = [
     'if type(x) = "String" or type(x) = "roString"',
-    'if t = "Integer" or t = "roInt" or t = "LongInteger" or t = "roLongInteger"',
+    'if t = "Integer" or t = "roInt" or t = "roInteger" or t = "LongInteger" or t = "roLongInteger"',
     'if type(x) = "roAssociativeArray"',
     "if x <> invalid",
     'name = "Invalid is the word here"',

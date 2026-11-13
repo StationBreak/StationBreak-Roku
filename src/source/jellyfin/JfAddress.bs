@@ -52,7 +52,7 @@ end function
 ' Whether `value` is a whole number (Integer or LongInteger) from `low` to `high`, both included. Safe on any value (no short-circuit).
 function JfWholeIn(value as dynamic, low as integer, high as integer) as boolean
     t = type(value)
-    if t = "Integer" or t = "roInt"
+    if t = "Integer" or t = "roInt" or t = "roInteger"
         return value >= low and value <= high
     end if
     if t = "LongInteger" or t = "roLongInteger"
@@ -359,7 +359,7 @@ function JfServerAddress(scheme as dynamic, host as dynamic, port as dynamic, su
     if not (JfSame(scheme, "http") or JfSame(scheme, "https"))
         return JfAddressFail()
     end if
-    if type(port) <> "Integer" and type(port) <> "roInt"
+    if type(port) <> "Integer" and type(port) <> "roInt" and type(port) <> "roInteger"
         return JfAddressFail()
     end if
     if type(viaFallback) <> "Boolean" and type(viaFallback) <> "roBoolean"

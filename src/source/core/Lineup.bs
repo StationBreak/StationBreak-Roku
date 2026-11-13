@@ -56,7 +56,7 @@ function LineupIsText(value as dynamic) as boolean
 end function
 
 function LineupIsWhole(value as dynamic) as boolean
-    return type(value) = "Integer" or type(value) = "roInt"
+    return type(value) = "Integer" or type(value) = "roInt" or type(value) = "roInteger"
 end function
 
 function LineupIsFlag(value as dynamic) as boolean
@@ -66,7 +66,7 @@ end function
 ' A time or a count of milliseconds: any number type.
 function LineupIsNumber(value as dynamic) as boolean
     t = type(value)
-    return t = "Integer" or t = "roInt" or t = "LongInteger" or t = "roLongInteger" or t = "Float" or t = "roFloat" or t = "Double" or t = "roDouble"
+    return t = "Integer" or t = "roInt" or t = "roInteger" or t = "LongInteger" or t = "roLongInteger" or t = "Float" or t = "roFloat" or t = "Double" or t = "roDouble"
 end function
 
 function LineupIsObject(value as dynamic) as boolean

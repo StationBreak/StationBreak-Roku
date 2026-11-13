@@ -212,7 +212,7 @@ end function
 ' millisecond is 10,000 ticks.
 function JfTicksText(positionMs as dynamic) as dynamic
     t = type(positionMs)
-    if not (t = "Integer" or t = "roInt" or t = "LongInteger" or t = "roLongInteger" or t = "Float" or t = "roFloat" or t = "Double" or t = "roDouble")
+    if not (t = "Integer" or t = "roInt" or t = "roInteger" or t = "LongInteger" or t = "roLongInteger" or t = "Float" or t = "roFloat" or t = "Double" or t = "roDouble")
         return invalid
     end if
     ms = 0# + positionMs

@@ -145,7 +145,7 @@ function RulesWriteScalar(value as dynamic, st as object) as dynamic
         end if
         return "false"
     end if
-    if t = "Integer" or t = "roInt"
+    if t = "Integer" or t = "roInt" or t = "roInteger"
         return RulesNumberOf(value)
     end if
     kind = StrictJsonKind(value)

@@ -82,7 +82,7 @@ end function
 ' token is no longer good (SessionExpired) rather than a wrong password (HttpUnauthorized). Only the probe, which asks for a fixed
 ' endpoint, reads a 404 as "not a Jellyfin server"; elsewhere it is NotFound.
 function JfFromStatus(code as dynamic, tokenBearing as boolean) as object
-    if type(code) <> "Integer" and type(code) <> "roInt"
+    if type(code) <> "Integer" and type(code) <> "roInt" and type(code) <> "roInteger"
         return JfFail("Unknown")
     end if
     if code = 401
@@ -139,7 +139,7 @@ end function
 
 function JfIsWhole(value as dynamic) as boolean
     t = type(value)
-    return t = "Integer" or t = "roInt" or t = "LongInteger" or t = "roLongInteger"
+    return t = "Integer" or t = "roInt" or t = "roInteger" or t = "LongInteger" or t = "roLongInteger"
 end function
 
 ' The first step of every parser: the body of a successful response, or the failure it maps to.

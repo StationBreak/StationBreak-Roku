@@ -185,7 +185,7 @@ end function
 ' Adds `bytes` to what the fetch has read; false when it is not a size or the sum passes JfSnapshotMaxBytes().
 function JfSnapSpend(state as object, bytes as dynamic) as boolean
     kind = type(bytes)
-    if kind <> "Integer" and kind <> "roInt" and kind <> "Float" and kind <> "roFloat" and kind <> "Double" and kind <> "roDouble" and kind <> "LongInteger" and kind <> "roLongInteger"
+    if kind <> "Integer" and kind <> "roInt" and kind <> "roInteger" and kind <> "Float" and kind <> "roFloat" and kind <> "Double" and kind <> "roDouble" and kind <> "LongInteger" and kind <> "roLongInteger"
         return false
     end if
     if bytes < 0 or bytes > JfSnapshotMaxBytes()

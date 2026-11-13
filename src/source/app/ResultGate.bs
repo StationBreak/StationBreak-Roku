@@ -23,7 +23,7 @@ end function
 
 function ResultGateIsWhole(value as dynamic) as boolean
     t = type(value)
-    return t = "Integer" or t = "roInt" or t = "LongInteger" or t = "roLongInteger"
+    return t = "Integer" or t = "roInt" or t = "roInteger" or t = "LongInteger" or t = "roLongInteger"
 end function
 
 function ResultGateIsBool(value as dynamic) as boolean
