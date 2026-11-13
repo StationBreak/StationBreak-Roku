@@ -33,7 +33,7 @@
         <!-- Details of the focused programme. -->
         <Label id="channelLine" translation="[96, 54]" width="700" height="44" font="font:MediumSystemFont" color="0xC8C8D0FF" />
         <Label id="clock" translation="[800, 54]" width="336" height="44" font="font:MediumSystemFont" color="0xC8C8D0FF" horizAlign="right" />
-        <Label id="detailTitle" translation="[96, 104]" width="1040" height="64" font="font:LargestBoldSystemFont" color="0xFFFFFFFF" />
+        <Label id="detailTitle" translation="[96, 104]" width="1040" font="font:LargestBoldSystemFont" color="0xFFFFFFFF" />
         <Label id="detailSubtitle" translation="[96, 172]" width="1040" height="44" font="font:MediumSystemFont" color="0xFFFFFFFF" />
         <Label id="detailTime" translation="[96, 220]" width="1040" height="44" font="font:MediumBoldSystemFont" color="0xFFA040FF" />
         <Label id="detailOverview" translation="[96, 274]" width="1040" height="130" font="font:SmallSystemFont" color="0xC8C8D0FF" wrap="true" maxLines="3" />
