@@ -57,6 +57,18 @@ sub build()
                 if type(made.value.channels) = "roArray"
                     JfDebugTrace("lineup:channels", invalid, made.value.channels.count())
                 end if
+                traceStats = made.value.stats
+                if type(traceStats) = "roAssociativeArray"
+                    JfDebugTrace("lineup:considered", invalid, traceStats.considered)
+                    JfDebugTrace("lineup:qualifying", invalid, traceStats.qualifying)
+                    JfDebugTrace("lineup:threshold", invalid, LineupFinaliseThreshold())
+                    if type(traceStats.reasons) = "roArray"
+                        for each traceReason in traceStats.reasons
+                            ' Fixed phrases from LineupFromSnapshot.bs; spaces dropped so the trace's plain-word filter keeps them.
+                            JfDebugTrace("lineup:reason", { reason: traceReason.replace(" ", "") }, invalid)
+                        end for
+                    end if
+                end if
             end if
             if made.ok
                 lineup = made.value
