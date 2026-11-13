@@ -454,6 +454,16 @@ sub onVideoState()
     ' Debug builds: the state word and the player's error code only (never its message, which can hold a URL).
     JfDebugTrace("video:" + JfDebugWord(state), invalid, m.video.errorCode)
     if state = "error"
+        ' The player's errorInfo: category and source as plain words, errcode as a number. Never dbgmsg or errorStr (they can hold a URL).
+        info = m.video.errorInfo
+        if type(info) = "roAssociativeArray"
+            JfDebugTrace("video:errorinfo", { reason: JfDebugWord(info.category) }, info.errcode)
+            JfDebugTrace("video:errorsource", { reason: JfDebugWord(info.source) }, info.drmerrcode)
+        else
+            JfDebugTrace("video:noerrorinfo", invalid, invalid)
+        end if
+    end if
+    if state = "error"
         m.hasStream = false
         if activeSession() <> invalid and m.air <> invalid
             ' A fixed line: nothing the player or the server said. The block timer is still armed and moves on at the boundary.
