@@ -2078,6 +2078,35 @@ section("7k debug sign-in is off by default", () => {
     JSON.stringify(found) === JSON.stringify(allowed),
     found.join(", "),
   );
+  // The sign-in preset (debug-preset.json) is read in one place, SignInScene.bs's debugPreset(), inside its #if SB_DEBUG_SIGNIN block,
+  // and packaged by scripts/build.js only for a debug build; no other source names it.
+  const presetUsers = [];
+  const presetScan = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) presetScan(full);
+      else if (fs.readFileSync(full, "utf-8").includes("debug-preset"))
+        presetUsers.push(path.relative(path.join(root, "src"), full));
+    }
+  };
+  presetScan(path.join(root, "src"));
+  const sceneText = fs.readFileSync(
+    path.join(root, "src", "components", "SignInScene.bs"),
+    "utf-8",
+  );
+  const presetBlock =
+    /#if SB_DEBUG_SIGNIN\s*\n([\s\S]*?)#end if/.exec(
+      sceneText.slice(sceneText.indexOf("function debugPreset(")),
+    ) || [];
+  record(
+    "only SignInScene.bs reads debug-preset.json, inside its #if SB_DEBUG_SIGNIN block",
+    JSON.stringify(presetUsers) ===
+      JSON.stringify(["components/SignInScene.bs"]) &&
+      presetBlock.length > 1 &&
+      presetBlock[1].includes('ReadAsciiFile("pkg:/debug-preset.json")') &&
+      sceneText.split('ReadAsciiFile("pkg:/debug-preset.json")').length === 2,
+    presetUsers.join(", "),
+  );
   // JfDebug.bs may use the constant for one thing only: its #if block holds a single `print line` (the trace of fixed words and
   // numbers), so it can never reach the sign-in allowance.
   const debugText = fs.readFileSync(

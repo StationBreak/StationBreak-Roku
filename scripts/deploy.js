@@ -47,7 +47,13 @@ deploy({
   // before zipping. Use a separate one.
   stagingDir: path.join(root, "out", "deploy-staging"),
   // roku-deploy would read bsconfig.json and match its .bs globs against the transpiled output, leaving every .brs out.
-  files: ["manifest", "source/**/*.*", "components/**/*.*"],
+  // debug-preset.json exists only in a debug build (scripts/build.js), which this script deploys only with --debug.
+  files: [
+    "manifest",
+    "source/**/*.*",
+    "components/**/*.*",
+    "debug-preset.json",
+  ],
   outDir: path.join(root, "out", "deploy"),
   deleteInstalledChannel: true,
 })

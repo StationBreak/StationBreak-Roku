@@ -25,6 +25,7 @@ sub init()
     m.clearPending = false
     m.signInCount = 0
     m.afterMessage = "idle"
+    m.preset = invalid
 end sub
 
 ' ---------------------------------------------------------------------------------------------------------------- entry points
@@ -150,6 +151,11 @@ end sub
 sub askAddress()
     m.step = "address"
     showStatus("")
+    m.preset = debugPreset()
+    if m.preset <> invalid
+        onAddress(m.preset.address)
+        return
+    end if
     askText("Server address", "Type the address of your Jellyfin server, for example media.example.com", false, "")
 end sub
 
@@ -210,11 +216,20 @@ end sub
 sub askUsername()
     m.step = "username"
     showStatus("")
+    if m.preset <> invalid
+        m.username = m.preset.username
+        askPassword()
+        return
+    end if
     askText("User name", "Sign in to " + m.info.name, false, m.username)
 end sub
 
 sub askPassword()
     m.step = "password"
+    if m.preset <> invalid
+        onCredentials(m.preset.password)
+        return
+    end if
     askText("Password", "Password for " + m.username, true, "")
 end sub
 
@@ -380,4 +395,26 @@ function onKeyEvent(key as string, press as boolean) as boolean
         return true
     end if
     return false
+end function
+
+' DEBUG BUILDS ONLY (docs/debug-signin.md): the throwaway test server's address, user name and password from pkg:/debug-preset.json,
+' which scripts/build.js packages only in a debug build and only from the git-ignored debug-preset.local.json, so a test run signs in
+' without typing. Invalid in a default build (the file is not read there) and when the file is missing or not three non-empty texts
+' that pass the same checks as typed ones. The values are never printed or shown. The cleartext confirmation still has to be answered.
+function debugPreset() as dynamic
+    preset = invalid
+    #if SB_DEBUG_SIGNIN
+        text = ReadAsciiFile("pkg:/debug-preset.json")
+        if len(text) > 0 and len(text) < 4096
+            parsed = ParseJson(text)
+            if type(parsed) = "roAssociativeArray"
+                if JfLenOf(parsed.address) > 0 and JfLenOf(parsed.username) > 0 and JfLenOf(parsed.password) > 0
+                    if JfUsernameOk(parsed.username) and JfPasswordOk(parsed.password)
+                        preset = { address: parsed.address, username: parsed.username, password: parsed.password }
+                    end if
+                end if
+            end if
+        end if
+    #end if
+    return preset
 end function

@@ -36,3 +36,41 @@ const marker = path.join(staging, ".debug-signin");
 fs.rmSync(marker, { force: true });
 execFileSync(bsc, args, { cwd: root, stdio: "inherit" });
 if (debug) fs.writeFileSync(marker, "SB_DEBUG_SIGNIN\n");
+
+// A debug build may carry the throwaway test server's sign-in (debug-preset.local.json, git-ignored; scripts/debug-preset.js writes
+// it from the throwaway server's credentials.env) as pkg:/debug-preset.json, so a device test signs in without typing. Only a debug
+// build gets it, and only when the address is an http URL whose host is a private IPv4 literal; every other build removes it.
+const preset = path.join(staging, "debug-preset.json");
+fs.rmSync(preset, { force: true });
+const presetSource = path.join(root, "debug-preset.local.json");
+if (debug && fs.existsSync(presetSource)) {
+  const value = JSON.parse(fs.readFileSync(presetSource, "utf-8"));
+  const host = /^http:\/\/([0-9.]+)(:[0-9]{1,5})?\/?$/.exec(
+    String(value.address),
+  );
+  const octets = host ? host[1].split(".").map(Number) : [];
+  const privateIp =
+    octets.length === 4 &&
+    octets.every((n) => Number.isInteger(n) && n >= 0 && n <= 255) &&
+    (octets[0] === 10 ||
+      (octets[0] === 172 && octets[1] >= 16 && octets[1] <= 31) ||
+      (octets[0] === 192 && octets[1] === 168));
+  if (!privateIp) {
+    console.error(
+      "debug-preset.local.json: the address must be http://<private IPv4>[:port]. Not packaged.",
+    );
+    process.exit(1);
+  }
+  fs.writeFileSync(
+    preset,
+    JSON.stringify({
+      address: value.address,
+      username: value.username,
+      password: value.password,
+    }),
+    { mode: 0o600 },
+  );
+  console.warn(
+    "DEBUG BUILD: packaged the throwaway sign-in preset (debug-preset.json). Throwaway server and credentials only.",
+  );
+}
