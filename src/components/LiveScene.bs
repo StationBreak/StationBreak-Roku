@@ -592,7 +592,9 @@ end sub
 ' on a URL a server supplied (a playlist's or a segment's own address is the player's business, and the header goes with the request).
 sub playItem(session as object, what as object)
     m.lastStartMs = clockNowMs()
-    input = { baseUrl: session.baseUrl, itemId: what.itemId, deviceId: session.deviceId, token: session.token }
+    ' Jellyfin refuses master.m3u8 without MediaSourceId (400, measured against the throwaway server). An item's default media source has
+    ' the item's own ID; the reference takes it from PlaybackInfo, which also covers items with several versions (follow-up).
+    input = { baseUrl: session.baseUrl, itemId: what.itemId, mediaSourceId: what.itemId, deviceId: session.deviceId, token: session.token }
     result = PlaybackContent(input, what.offsetMs)
     stopStream()
     m.air = { blockStartMs: what.blockStartMs, itemId: what.itemId }
