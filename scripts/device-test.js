@@ -5,6 +5,9 @@
 //   npm run build
 //   node --env-file=.env scripts/device-test.js jfaddress.test.brs jellyfin/JfAddress
 //   node --env-file=.env scripts/device-test.js <test file in tests/> <source module> [<source module> ...]
+//   node --env-file=.env scripts/device-test.js <test file in tests/> --all [--with <helper file in tests/> ...]
+//
+// --all packages every built module under source/ except main.brs (the app's entry); --with adds a tests/*.helpers.brs file.
 //
 // The source modules are the same list the test-runner section for that test uses (scripts/test-runner.js). Synthetic
 // test data only; this replaces the sideloaded channel, so redeploy the app afterwards.
@@ -14,7 +17,28 @@ const { deploy } = require("roku-deploy");
 
 const root = path.join(__dirname, "..");
 const staging = path.join(root, "out", ".roku-deploy-staging");
-const [testFile, ...modules] = process.argv.slice(2);
+const [testFile, ...rest] = process.argv.slice(2);
+const helpers = [];
+let modules = [];
+let all = false;
+for (let i = 0; i < rest.length; i++) {
+  if (rest[i] === "--all") all = true;
+  else if (rest[i] === "--with") helpers.push(rest[++i]);
+  else modules.push(rest[i]);
+}
+if (all) {
+  const base = path.join(staging, "source");
+  const walk = (dir) =>
+    fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+      const full = path.join(dir, e.name);
+      if (e.isDirectory()) return walk(full);
+      return e.name.endsWith(".brs")
+        ? [path.relative(base, full).slice(0, -4)]
+        : [];
+    });
+  if (fs.existsSync(base))
+    modules = walk(base).filter((m) => m !== "main" && !/(^|\/)main$/.test(m));
+}
 if (!testFile || modules.length === 0) {
   console.error(
     "Usage: device-test.js <test file in tests/> <source module> [...]",
@@ -53,6 +77,12 @@ for (const m of modules) {
 fs.copyFileSync(
   path.join(root, "tests", testFile),
   path.join(dir, "source", "test.brs"),
+);
+helpers.forEach((h, i) =>
+  fs.copyFileSync(
+    path.join(root, "tests", h),
+    path.join(dir, "source", `helper${i}.brs`),
+  ),
 );
 
 console.log(

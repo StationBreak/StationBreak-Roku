@@ -27,7 +27,7 @@ function LIB2() as string
     return "fedcba9876543210fedcba9876543210"
 end function
 
-function SERIES() as string
+function SYNTH_SERIES() as string
     return "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
 end function
 
@@ -71,8 +71,8 @@ sub main()
     m.failed = 0
 
     ' Two pages of library one (limit 3, total 5) and one page of library two.
-    p1 = "{`Items`:[" + itemJson(id32("1"), "Movie", "36000000000", ",`Genres`:[`Drama`],`ProductionYear`:1999,`OfficialRating`:`PG`,`Studios`:[{`Name`:`Acme`}]") + "," + itemJson(id32("2"), "Movie", "54000000000", ",`Genres`:[`Comedy`],`OfficialRating`:`R`") + "," + itemJson(id32("3"), "Episode", "18000000000", ",`SeriesId`:`" + SERIES() + "`,`SeasonId`:`" + id32("a") + "`,`ParentIndexNumber`:1,`IndexNumber`:1") + "],`TotalRecordCount`:5,`StartIndex`:0}"
-    p2 = "{`Items`:[" + itemJson(id32("4"), "Episode", "18000000000", ",`SeriesId`:`" + SERIES() + "`,`SeasonId`:`" + id32("a") + "`,`ParentIndexNumber`:1,`IndexNumber`:2") + "," + itemJson(id32("5"), "Movie", "", ",`Genres`:[`Drama`]") + "],`StartIndex`:3}"
+    p1 = "{`Items`:[" + itemJson(id32("1"), "Movie", "36000000000", ",`Genres`:[`Drama`],`ProductionYear`:1999,`OfficialRating`:`PG`,`Studios`:[{`Name`:`Acme`}]") + "," + itemJson(id32("2"), "Movie", "54000000000", ",`Genres`:[`Comedy`],`OfficialRating`:`R`") + "," + itemJson(id32("3"), "Episode", "18000000000", ",`SeriesId`:`" + SYNTH_SERIES() + "`,`SeasonId`:`" + id32("a") + "`,`ParentIndexNumber`:1,`IndexNumber`:1") + "],`TotalRecordCount`:5,`StartIndex`:0}"
+    p2 = "{`Items`:[" + itemJson(id32("4"), "Episode", "18000000000", ",`SeriesId`:`" + SYNTH_SERIES() + "`,`SeasonId`:`" + id32("a") + "`,`ParentIndexNumber`:1,`IndexNumber`:2") + "," + itemJson(id32("5"), "Movie", "", ",`Genres`:[`Drama`]") + "],`StartIndex`:3}"
     p3 = "{`Items`:[" + itemJson(id32("6"), "Movie", "36000000000", ",`Genres`:[`drama`]") + "],`TotalRecordCount`:1,`StartIndex`:0}"
     first = JfParseItemsPage(resp(p1), LIB(), 0, 3)
     check("the first page parses", first.ok and first.value.items.count() = 3 and first.value.totalCount = 5)
@@ -96,10 +96,10 @@ sub main()
         raw.push(item)
     end for
 
-    seriesPage = JfParseSeriesPage(resp("{`Items`:[{`Id`:`" + SERIES() + "`,`Name`:`n`,`OfficialRating`:`TV-14`,`Genres`:[`Anime`],`Studios`:[{`Name`:`Net`}]}],`TotalRecordCount`:1,`StartIndex`:0}"), 0, 200)
+    seriesPage = JfParseSeriesPage(resp("{`Items`:[{`Id`:`" + SYNTH_SERIES() + "`,`Name`:`n`,`OfficialRating`:`TV-14`,`Genres`:[`Anime`],`Studios`:[{`Name`:`Net`}]}],`TotalRecordCount`:1,`StartIndex`:0}"), 0, 200)
     check("the series page parses", seriesPage.ok)
     boxes = JfParseCollectionsPage(resp("{`Items`:[{`Id`:`" + BOXID() + "`,`Name`:`Box`}],`TotalRecordCount`:1,`StartIndex`:0}"), 0, 100)
-    members = JfParseCollectionMembersPage(resp("{`Items`:[{`Id`:`" + id32("2") + "`,`Type`:`Movie`},{`Id`:`" + id32("6") + "`,`Type`:`Movie`},{`Id`:`" + SERIES() + "`,`Type`:`Series`}],`TotalRecordCount`:3,`StartIndex`:0}"), 0, 100)
+    members = JfParseCollectionMembersPage(resp("{`Items`:[{`Id`:`" + id32("2") + "`,`Type`:`Movie`},{`Id`:`" + id32("6") + "`,`Type`:`Movie`},{`Id`:`" + SYNTH_SERIES() + "`,`Type`:`Series`}],`TotalRecordCount`:3,`StartIndex`:0}"), 0, 100)
     check("the collection pages parse", boxes.ok and members.ok)
     collection = JfCollectionFromMembers(boxes.value.collections[0], members.value.members)
 
@@ -108,11 +108,11 @@ sub main()
     snapshot = built.value
     check("the snapshot holds the movies and episodes with a runtime", snapshot.items.count() = 5 and snapshot.droppedItems = 1 and snapshot.droppedSeries = 0)
     check("the item with no runtime is left out, as the spec says", snapshot.droppedItems = 1)
-    check("the series is in the snapshot, keyed by its canonical id", snapshot.series.doesExist(SERIES()) and JfSame(snapshot.series[SERIES()].officialRating, "TV-14"))
+    check("the series is in the snapshot, keyed by its canonical id", snapshot.series.doesExist(SYNTH_SERIES()) and JfSame(snapshot.series[SYNTH_SERIES()].officialRating, "TV-14"))
     check("the collection is in the snapshot", snapshot.collections.doesExist(BOXID()) and snapshot.collections[BOXID()].movies.count() = 2 and snapshot.collections[BOXID()].series.count() = 1)
     check("the items are in canonical id order", snapshot.items[0].id = id32("1") and snapshot.items[4].id = id32("6"))
     check("a snapshot item carries what the parser read", snapshot.items[0].runtimeMs = 3600000# and snapshot.items[0].createdAtMs = 1704067200000# and snapshot.items[0].productionYear = 1999 and JfSame(snapshot.items[0].officialRating, "PG"))
-    check("an episode carries its series and library", snapshot.items[2].isEpisode and JfSame(snapshot.items[2].seriesId, SERIES()) and JfSame(snapshot.items[2].libraryId, LIB()))
+    check("an episode carries its series and library", snapshot.items[2].isEpisode and JfSame(snapshot.items[2].seriesId, SYNTH_SERIES()) and JfSame(snapshot.items[2].libraryId, LIB()))
     check("the studio fold is done by the snapshot", snapshot.items[0].foldedStudios.count() = 1 and JfSame(snapshot.items[0].foldedStudios[0], "acme"))
 
     ' Rules over it.
