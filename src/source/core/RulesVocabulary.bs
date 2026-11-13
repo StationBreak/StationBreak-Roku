@@ -29,11 +29,8 @@ end function
 ' The decimal spelling of `value` with no leading space. `Str()` adds a leading
 ' space to a non-negative number, which a message must not carry.
 function RulesNumberOf(value as integer) as string
-    text = Str(value)
-    if len(text) > 0 and asc(left(text, 1)) = 32
-        return mid(text, 2, len(text) - 1)
-    end if
-    return text
+    ' Not Str(): on a device it takes a Float, so a whole number of eight digits or more can come out in exponent form.
+    return value.toStr()
 end function
 
 ' RulesLimits.kt: the limits a reader applies to a file from outside. Whole-file

@@ -432,11 +432,8 @@ end function
 
 ' The decimal spelling of a whole number with no leading space (Str() adds one).
 function JfDigits(value as integer) as string
-    text = str(value)
-    if len(text) > 0 and left(text, 1) = " "
-        return mid(text, 2)
-    end if
-    return text
+    ' Not Str(): on a device it takes a Float, so a whole number of eight digits or more can come out in exponent form.
+    return value.toStr()
 end function
 
 ' ---------------------------------------------------------------------------------------------------------------
