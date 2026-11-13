@@ -315,7 +315,9 @@ function JfEpochMsOf(text as dynamic) as dynamic
         return invalid
     end if
     g = CreateObject("roRegex", "^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?(Z|[+-]\d{2}:\d{2})?$", "").match(text)
-    if g.count() < 9
+    ' On a device the match leaves out trailing optional groups that took no part (here the fraction and the zone); brs gives "" for
+    ' them. Seven entries (the whole match and six fields) is the least a date has.
+    if g.count() < 7
         return invalid
     end if
     year = val(g[1], 10)
@@ -324,8 +326,18 @@ function JfEpochMsOf(text as dynamic) as dynamic
     hour = val(g[4], 10)
     minute = val(g[5], 10)
     second = val(g[6], 10)
-    fraction = g[7]
-    zone = g[8]
+    fraction = ""
+    if g.count() > 7
+        if JfIsText(g[7])
+            fraction = g[7]
+        end if
+    end if
+    zone = ""
+    if g.count() > 8
+        if JfIsText(g[8])
+            zone = g[8]
+        end if
+    end if
     if month < 1 or month > 12 or day < 1 or day > JfDaysInMonth(year, month)
         return invalid
     end if
@@ -549,16 +561,21 @@ function JfParseVersion(text as dynamic) as dynamic
         return invalid
     end if
     g = CreateObject("roRegex", "^(\d{1,9})(?:\.(\d{1,9}))?(?:\.(\d{1,9}))?(?:\.\d{1,9})?(?:[-+].*)?$", "").match(text.trim())
-    if g.count() < 4
+    ' On a device trailing optional groups that took no part are left out of the match (brs gives ""): two entries is the least.
+    if g.count() < 2
         return invalid
     end if
     minor = 0
     patch = 0
-    if len(g[2]) > 0
-        minor = val(g[2], 10)
+    if g.count() > 2
+        if JfLenOf(g[2]) > 0
+            minor = val(g[2], 10)
+        end if
     end if
-    if len(g[3]) > 0
-        patch = val(g[3], 10)
+    if g.count() > 3
+        if JfLenOf(g[3]) > 0
+            patch = val(g[3], 10)
+        end if
     end if
     return { major: val(g[1], 10), minor: minor, patch: patch }
 end function
