@@ -27,6 +27,7 @@
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfAddress.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfAuth.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfErrors.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfDebug.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfDevice.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfRequests.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfWire.bs" />

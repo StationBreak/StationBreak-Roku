@@ -164,6 +164,11 @@ sub onAddress(text as string)
         m.attempts = []
     end if
     if m.attempts.count() = 0
+        if parsed.ok
+            JfDebugTrace("address:noattempts", invalid, invalid)
+        else
+            JfDebugTrace("address", parsed, invalid)
+        end if
         showMessage("That address is not valid.", "address")
         return
     end if
@@ -187,6 +192,7 @@ sub onProbed(result as object)
             m.attemptIndex = following
             probe()
         else
+            JfDebugTrace("probe", result, invalid)
             showMessage(JfSignInMessage(result), "address")
         end if
         return
@@ -292,7 +298,8 @@ sub askText(title as string, message as string, secure as boolean, initial as st
     dialog.text = initial
     dialog.buttons = ["OK", "Cancel"]
     editBox = dialog.textEditBox
-    editBox.secure = secure
+    ' TextEditBox's masking field is secureMode; a field named secure does not exist and was ignored on the device.
+    editBox.secureMode = secure
     openDialog(dialog)
 end sub
 
