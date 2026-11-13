@@ -30,51 +30,70 @@ const TIMEOUT_MS = Number(process.env.SB_SWEEP_TIMEOUT_MS || 600000);
 const CRASH =
   /runtime error|Syntax Error|Type Mismatch|BrightScript Debugger|STOP \(runtime|compile error/i;
 
-// Collects console text from the moment it is opened until `done` matches, or the timeout.
+// Console text from the moment the socket opens. On connect the device first replays earlier output; the sweep notes how much has
+// arrived before it deploys (`from`) and reads only what follows, so a replayed DONE or crash is never counted.
 function listen() {
-  let text = "";
+  const state = { text: "", from: -1 };
   let finish;
   const result = new Promise((resolve) => (finish = resolve));
   const socket = net.connect(8085, host);
   const timer = setTimeout(() => {
     socket.destroy();
-    finish({ text, timedOut: true });
+    finish({ timedOut: true });
   }, TIMEOUT_MS);
-  socket.on("data", (d) => {
-    text += d.toString("utf-8");
-    if (/DONE\b/.test(text) || CRASH.test(text)) {
+  let ending = false;
+  const check = () => {
+    if (state.from < 0 || ending) return;
+    const fresh = state.text.slice(state.from);
+    if (/DONE\b/.test(fresh) || CRASH.test(fresh)) {
+      ending = true;
       setTimeout(() => {
         clearTimeout(timer);
         socket.destroy();
-        finish({ text, timedOut: false });
+        finish({ timedOut: false });
       }, 1500);
     }
+  };
+  socket.on("data", (d) => {
+    state.text += d.toString("utf-8");
+    check();
   });
   socket.on("error", () => {
     clearTimeout(timer);
-    finish({ text, timedOut: false, error: true });
+    finish({ timedOut: false, error: true });
   });
-  return { result, socket };
+  return { result, socket, state, check };
 }
 
 (async () => {
   const summary = [];
   for (const name of names) {
-    const { result, socket } = listen();
+    const { result, socket, state, check } = listen();
     await new Promise((r) => socket.once("connect", r).once("error", r));
+    // Let the replay of earlier output arrive, then mark where this test's output begins.
+    await new Promise((r) => setTimeout(r, 2500));
+    state.from = state.text.length;
     try {
       execFileSync(
         "node",
         [path.join(__dirname, "device-test.js"), `${name}.test.brs`, "--auto"],
-        { cwd: root, stdio: "ignore", env: process.env },
+        { cwd: root, stdio: ["ignore", "ignore", "pipe"], env: process.env },
       );
-    } catch {
+    } catch (e) {
       socket.destroy();
-      summary.push(`${name}: DEPLOY FAILED`);
+      // device-test.js prints only fixed text and roku-deploy's message (never the password).
+      const why =
+        String(e.stderr || "")
+          .trim()
+          .split("\n")
+          .pop() || "";
+      summary.push(`${name}: DEPLOY FAILED ${why.slice(0, 160)}`);
       console.log(summary[summary.length - 1]);
       continue;
     }
-    const { text, timedOut, error } = await result;
+    check();
+    const { timedOut, error } = await result;
+    const text = state.text.slice(Math.max(state.from, 0));
     const lines = text.split(/\r?\n/);
     const done = lines.find((l) => /DONE\b/.test(l));
     const fails = lines.filter((l) => /^FAIL\b/.test(l.trim()));

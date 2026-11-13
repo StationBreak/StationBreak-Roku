@@ -160,7 +160,8 @@ for (const m of modules) {
     path.join(
       dir,
       "source",
-      `${m.replace(/^(\.\.\/)+/, "gen_").replace(/\//g, "_")}.brs`,
+      // Letters, digits and "_" only: the device does not load a source file named with extra dots (x.generated.brs).
+      `${m.replace(/^(\.\.\/)+/, "gen_").replace(/[^A-Za-z0-9_]/g, "_")}.brs`,
     ),
   );
 }
@@ -197,13 +198,31 @@ if (clashing.length)
   console.log(
     `Renamed for the device: ${clashing.join(", ")} (test text only).`,
   );
-fs.writeFileSync(path.join(dir, "source", "test.brs"), renamed(testTexts[0]));
-helpers.forEach((h, i) =>
-  fs.writeFileSync(
-    path.join(dir, "source", `helper${i}.brs`),
-    renamed(testTexts[i + 1]),
-  ),
+// The first line main() prints, so a console reader (scripts/device-sweep.js) can ignore output replayed from an earlier run.
+const marker = `SBTEST BEGIN ${testFile} ${Date.now()}`;
+const withMarker = (text) =>
+  text.replace(
+    /^(\s*sub\s+main\s*\([^)]*\)[^\n]*\n)/im,
+    `$1    print "${marker}"\n`,
+  );
+fs.writeFileSync(
+  path.join(dir, "source", "test.brs"),
+  withMarker(renamed(testTexts[0])),
 );
+// A helper that defines a function the test (or an earlier helper) also defines would be a duplicate on the device: that helper's own
+// copy is renamed inside the helper's text only (H<n>_<name>), so the helper keeps using its own.
+const seen = new Set(definedIn(testTexts[0]));
+helpers.forEach((h, i) => {
+  let text = renamed(testTexts[i + 1]);
+  for (const f of definedIn(text).filter((f) => seen.has(f)))
+    text = text.replace(
+      new RegExp(`(?<![.\\w])${f}(?=\\s*\\()`, "gi"),
+      `H${i}_${f}`,
+    );
+  definedIn(text).forEach((f) => seen.add(f));
+  fs.writeFileSync(path.join(dir, "source", `helper${i}.brs`), text);
+});
+fs.writeFileSync(path.join(dir, ".marker"), marker);
 
 if (dry) {
   const { execFileSync } = require("child_process");
