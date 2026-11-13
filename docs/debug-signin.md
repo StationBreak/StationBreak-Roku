@@ -69,4 +69,5 @@ For device test runs against the throwaway server, a debug build can sign in wit
    confirmation still has to be answered (OK on the remote, or an ECP keypress).
 
 Throwaway server, synthetic media and generated credentials only. The password is in the sideloaded package on the device; never use
-a real one. Delete `debug-preset.local.json` and rebuild when done.
+a real one. The deploy keeps no copy of the package on disk. If the preset is refused (wrong password), the next attempt asks for typed
+values instead of resending it. When done: delete `debug-preset.local.json`, `npm run build`, and redeploy, so the device holds no preset.

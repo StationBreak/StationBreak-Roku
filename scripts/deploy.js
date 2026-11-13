@@ -56,6 +56,8 @@ deploy({
   ],
   outDir: path.join(root, "out", "deploy"),
   deleteInstalledChannel: true,
+  // The package can hold the debug sign-in preset (a throwaway password): keep no copy of it on disk after the upload.
+  retainDeploymentArchive: false,
 })
   .then(() => console.log("Deployed."))
   .catch((error) => {

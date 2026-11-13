@@ -250,6 +250,8 @@ sub onAuthenticated(result as object)
         if result.reason = "HttpUnauthorized"
             again = "username"
         end if
+        ' A refused preset is not sent again: the next attempt is typed, so a test loop cannot lock the throwaway user out.
+        m.preset = invalid
         showMessage(JfSignInMessage(result), again)
         return
     end if

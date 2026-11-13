@@ -15,6 +15,16 @@ if (!envFile || !address) {
   );
   process.exit(1);
 }
+if (
+  !/^http:\/\/(10|172\.(1[6-9]|2[0-9]|3[01])|192\.168)\.[0-9.]+(:[0-9]{1,5})?\/?$/.test(
+    address,
+  )
+) {
+  console.error(
+    "The address must be http://<private IPv4>[:port] (a throwaway test server on the LAN).",
+  );
+  process.exit(1);
+}
 const values = {};
 for (const line of fs.readFileSync(envFile, "utf-8").split("\n")) {
   const m = /^([A-Z_]+)=(.*)$/.exec(line.trim());
