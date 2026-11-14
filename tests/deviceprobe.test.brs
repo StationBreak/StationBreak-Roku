@@ -15,7 +15,7 @@ sub say(label as string, value as dynamic)
         else
             shown = "false"
         end if
-    else if t = "Integer" or t = "roInt" or t = "LongInteger" or t = "roLongInteger" or t = "Float" or t = "roFloat" or t = "Double" or t = "roDouble"
+    else if t = "Integer" or t = "roInt" or t = "roInteger" or t = "LongInteger" or t = "roLongInteger" or t = "Float" or t = "roFloat" or t = "Double" or t = "roDouble"
         shown = value.toStr()
     else if t = "String" or t = "roString"
         shown = chr(34) + value + chr(34)
