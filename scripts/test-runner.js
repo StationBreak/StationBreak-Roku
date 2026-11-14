@@ -2574,6 +2574,35 @@ section("6g reserved names", () => {
     patterns > 20 && dollar.length === 0,
     dollar.slice(0, 30).join("\n"),
   );
+
+  // On a Roku String(n, ch) returns "" from n = 32767 up (device probe 2026-11-14), so source code may call it only with a small
+  // literal count. RulesWriter's indent (depth * 2, depth capped by StrictJsonMaxDepth) is the one computed count allowed.
+  const stringCalls = [];
+  for (const file of files.filter((f) =>
+    f.startsWith(path.join(root, "src")),
+  )) {
+    fs.readFileSync(file, "utf-8")
+      .split("\n")
+      .forEach((raw, i) => {
+        const code = raw.replace(/"(?:[^"]|"")*"/g, '""').replace(/'.*$/, "");
+        for (const m of code.matchAll(/(?<![.\w])string\(\s*([^,]+),/gi)) {
+          const count = m[1].trim();
+          const small = /^[0-9]+$/.test(count) && Number(count) < 10000;
+          const allowed =
+            file.endsWith(path.join("core", "RulesWriter.bs")) &&
+            count === "depth * 2";
+          if (!small && !allowed)
+            stringCalls.push(
+              `${path.relative(root, file)}:${i + 1}: String(${count}, ...)`,
+            );
+        }
+      });
+  }
+  record(
+    'String() guard: source code calls String() only with a small literal count (a device returns "" from 32767 up)',
+    stringCalls.length === 0,
+    stringCalls.slice(0, 30).join("\n"),
+  );
 });
 
 // Sharding. Set SB_SHARD_INDEX (0-based) and SB_SHARD_TOTAL to run only the sections assigned to that shard; with neither set,
