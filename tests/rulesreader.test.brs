@@ -64,6 +64,23 @@ function repeatText(n as integer, unit as string) as string
     return out
 end function
 
+' True on a Roku: a supplementary-plane character decoded from UTF-8 is one unit there, two in the headless interpreter.
+function onDevice() as boolean
+    emoji = CreateObject("roByteArray")
+    emoji.FromHexString("f09f9880")
+    return len(emoji.ToAsciiString()) = 1
+end function
+
+' Reads `text` with the byte reader on a device (as the app does) and with the text reader in the interpreter.
+function readAsDevice(text as string) as object
+    if onDevice()
+        bytes = CreateObject("roByteArray")
+        bytes.FromAsciiString(text)
+        return RulesReadBytes(bytes)
+    end if
+    return RulesReadText(text)
+end function
+
 function Body() as string
     return ",`seed`:`1`,`sources`:[{`type`:`library`,`id`:`" + String(32, "a") + "`}],`timing`:{`broadcastDay`:{`utcOffsetMinutes`:0}}}"
 end function
@@ -127,10 +144,10 @@ sub main()
     check("a raw lone surrogate in the bytes is invalid", same(RulesReadBytes(lone).kind, "invalid"))
     huge = jq("{`formatVersion`:" + repeatText(200000, "9") + Body())
     t0 = CreateObject("roTimespan")
-    r = RulesReadText(huge)
+    r = readAsDevice(huge)
     print "INFO huge-version: len=" + len(huge).toStr() + " kind=" + r.kind + " version=" + infoText(r.version) + " reason=" + infoText(r.reason) + " ms=" + t0.TotalMilliseconds().toStr()
     check("a huge digit-string version is newer, read in linear time", same(r.kind, "updateRequired") and same(r.version, "9223372036854775807") and t0.TotalMilliseconds() < 40000)
-    neg = RulesReadText(jq("{`formatVersion`:-" + repeatText(200000, "9") + Body()))
+    neg = readAsDevice(jq("{`formatVersion`:-" + repeatText(200000, "9") + Body()))
     print "INFO huge-negative: kind=" + neg.kind + " reason=" + infoText(neg.reason)
     check("a huge negative version is below one", same(neg.reason, "formatVersion must be 1 or more"))
     check("not a byte array",same(RulesReadBytes("{}").kind, "invalid") and same(RulesReadBytes("{}").reason, "The file could not be read"))
