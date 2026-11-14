@@ -1,17 +1,99 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    Builds the lineup and the guide model off the render thread (the real engine is heavy; nothing in the UI plans on the render thread).
-    Today it calls the stand-in DemoLineup; the engine replaces that one call. Inputs: nowSeconds (whole seconds since the Unix epoch, an Integer field: no field type holds epoch milliseconds exactly except longinteger, which BrightScript cannot build from a Double) and
-    utcOffsetMinutes (the clock's offset from UTC). Output: result = { lineup, model }, the shapes in src/source/ui/DemoLineup.bs and
-    GuideModel.bs, handed over in one field so the two always belong to the same moment. Run it again (control = "RUN") to rebuild.
+    Chooses the lineup and builds the guide model off the render thread (the engine is heavy; nothing in the UI plans on the render thread).
+
+    INPUTS (set them, then control = "RUN"; run it again to rebuild)
+      nowSeconds          whole seconds since the Unix epoch (an Integer field: no field type holds epoch milliseconds exactly except
+                          longinteger, which BrightScript cannot build from a Double)
+      utcOffsetMinutes    the clock's offset from UTC, a multiple of 15
+      snapshot            THE SEAM FOR THE REAL LIBRARY. A library snapshot as PoolSnapshotOf (source/core/RuleSnapshot.bs) builds it, with the
+                          optional member `details` ({ <item ID>: { season, episode, premiere } }); see source/app/LineupFromSnapshot.bs. The
+                          Jellyfin client sets this field and serverId, and bumps snapshotRevision; nothing else changes. Empty (the default) means
+                          no snapshot.
+      serverId            the server's canonical ID (32 lower-case hex), with a real snapshot
+      snapshotRevision    bump it when `snapshot` changes, so the cached lineup is not reused
+      useSyntheticSnapshot  the DEBUG SWITCH (launch argument syntheticLibrary=1, see source/main.bs): with no `snapshot`, run the engine over
+                          the made-up library of source/app/SyntheticSnapshot.bs. Off (the default) and no snapshot: the stand-in DemoLineup.
+    The engine's work is bounded (source/app/LineupFromSnapshot.bs: channels, blocks per day, a time budget). When it cannot choose a lineup
+    (no snapshot, a refusal, or the time budget ran out before enough channels qualified) the stand-in DemoLineup is the fallback.
+
+    OUTPUT  result = { lineup, model, source, stats, reason }, handed over in one field so the lineup and the model always belong to the same
+    moment. lineup and model are the shapes in source/ui/DemoLineup.bs and GuideModel.bs. source is "snapshot", "synthetic" or "demo"; stats
+    (the engine's counts) is invalid for "demo"; reason is a fixed phrase (never server text) when the engine was asked and refused.
+    The engine's lineup (or its refusal) is kept in `cache` and reused while the guide's half hour, the source, the server, the offset and snapshotRevision are
+    the same, so the once-a-minute rebuild costs only the model.
 -->
 <component name="LineupTask" extends="Task">
     <interface>
         <field id="nowSeconds" type="integer" />
         <field id="utcOffsetMinutes" type="integer" />
+        <field id="snapshot" type="assocarray" />
+        <field id="serverId" type="string" value="" />
+        <field id="snapshotRevision" type="integer" value="0" />
+        <field id="useSyntheticSnapshot" type="boolean" value="false" />
+        <field id="cache" type="assocarray" />
         <field id="result" type="assocarray" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/LineupTask.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/StrictJson.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/StrictJsonBytes.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/CanonicalId.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/U64.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/Primitives.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/U64Decimal.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/Seeds.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/Epochs.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/NameFold.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/Rating.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/RulesVocabulary.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/RulesFields.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/RulesSources.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/RulesFilters.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/RulesTiming.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/RulesOrdering.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/RulesDecode.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/RulesReader.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/RulesWriter.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/RuleSnapshot.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/NameMatch.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/SourceMatcher.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/ItemFilters.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/CeilingCheck.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/KotlinText.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/RatingFacts.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/AnimatedFamilySignal.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/KidHold.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/GrownUpHold.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/PoolPolicy.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/PoolEvaluator.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/Orderings.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/EpochPool.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/SchedSettings.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/LineupDefaults.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/TmdbGenres.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/Theme.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/CurationTables.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/HouseholdSources.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/Recipe.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/CatalogData.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/StarterCatalog.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/Lineup.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/LineupDay.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/CollectionNames.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/LibraryNames.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/KidStatus.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/Leftovers.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/RecipeResolver.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/GroupRules.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/Runs.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/PlayOrders.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/CuratedWalk.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/TrimWindow.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/Timeline.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/Day.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/DayTail.bs" />
+    <script type="text/brightscript" uri="pkg:/source/app/SyntheticSnapshot.bs" />
+    <script type="text/brightscript" uri="pkg:/source/app/LineupFromSnapshot.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/DemoLineup.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/GuideModel.bs" />
 </component>

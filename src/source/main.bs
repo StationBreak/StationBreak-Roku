@@ -1,6 +1,8 @@
 ' The channel's entry point. A stream can be handed in at launch for a demo, through launch arguments (never committed, never logged):
 '   streamUrl=<url> [streamFormat=hls] [startOffsetMs=<ms>]
 ' The same fields can be set on the scene by whatever resolves a stream from the scene's `tuned` field.
+' A debug launch argument, syntheticLibrary=1, makes the guide and the live scene show the engine's lineup over a made-up library
+' (source/app/SyntheticSnapshot.bs) until the Jellyfin client hands in a real snapshot (see components/LineupTask.xml).
 sub Main(args as dynamic)
     screen = CreateObject("roSGScreen")
     port = CreateObject("roMessagePort")
@@ -12,6 +14,9 @@ sub Main(args as dynamic)
     scene.observeField("exitRequested", port)
     screen.show()
     if type(args) = "roAssociativeArray"
+        if type(args.syntheticLibrary) = "roString" or type(args.syntheticLibrary) = "String"
+            scene.syntheticLibrary = args.syntheticLibrary = "1"
+        end if
         if type(args.streamFormat) = "roString" or type(args.streamFormat) = "String"
             scene.streamFormat = args.streamFormat
         end if

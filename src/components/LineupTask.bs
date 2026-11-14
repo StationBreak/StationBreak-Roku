@@ -1,11 +1,83 @@
+' Runs on the task's own thread, never the render thread: the engine is heavy (the interpreter takes seconds to choose a lineup).
+' The inputs and the output are documented in LineupTask.xml.
 sub init()
     m.top.functionName = "build"
 end sub
 
-' Runs on the task's own thread.
 sub build()
+    clock = CreateObject("roTimespan")
     nowMs = (0# + m.top.nowSeconds) * 1000#
-    lineup = DemoLineup(nowMs, m.top.utcOffsetMinutes)
+    offset = m.top.utcOffsetMinutes
+    serverId = m.top.serverId
+    useReal = hasSnapshot(m.top.snapshot)
+    source = "demo"
+    if useReal
+        source = "snapshot"
+    else if m.top.useSyntheticSnapshot
+        ' The debug switch (launch argument syntheticLibrary=1): the engine runs over a made-up library, until the Jellyfin client hands in
+        ' a real snapshot.
+        source = "synthetic"
+        serverId = SyntheticServerId()
+    end if
+    lineup = invalid
+    stats = invalid
+    reason = ""
+    if source <> "demo"
+        origin = GuideOriginMs(nowMs)
+        key = source + "|" + serverId + "|" + offset.toStr() + "|" + m.top.snapshotRevision.toStr()
+        cached = m.top.cache
+        if cacheHolds(cached, key, origin)
+            ' Same half hour, same inputs: the engine's answer (or refusal) is the same, so only the model is rebuilt (once a minute).
+            lineup = cached.lineup
+            stats = cached.stats
+            reason = cached.reason
+        else
+            ' The made-up library is built only here (it takes seconds on the interpreter), never for a cached lineup.
+            snapshot = m.top.snapshot
+            if source = "synthetic"
+                built = SyntheticSnapshotOf()
+                snapshot = invalid
+                if built.ok
+                    snapshot = built.value
+                end if
+            end if
+            made = LineupFromSnapshot(snapshot, serverId, nowMs, offset, { timer: clock })
+            if made.ok
+                lineup = made.value
+                stats = made.value.stats
+                m.top.cache = { key: key, origin: origin, lineup: lineup, stats: stats, reason: "" }
+            else
+                reason = made.reason
+                ' A refusal is kept for the half hour too: the same inputs would be refused again, minutes later.
+                m.top.cache = { key: key, origin: origin, lineup: invalid, stats: invalid, reason: reason }
+            end if
+        end if
+    end if
+    if lineup = invalid
+        ' No snapshot, or the engine could not choose a lineup: the stand-in, so the screens still work.
+        source = "demo"
+        lineup = DemoLineup(nowMs, offset)
+    end if
     model = GuideBuildModel(lineup, nowMs, GuideWindowSpanMs())
-    m.top.result = { lineup: lineup, model: model }
+    m.top.result = { lineup: lineup, model: model, source: source, stats: stats, reason: reason }
 end sub
+
+function hasSnapshot(value as dynamic) as boolean
+    if type(value) <> "roAssociativeArray"
+        return false
+    end if
+    return type(value.items) = "roArray"
+end function
+
+function cacheHolds(cached as dynamic, key as string, origin as double) as boolean
+    if type(cached) <> "roAssociativeArray"
+        return false
+    end if
+    if type(cached.key) <> "String" and type(cached.key) <> "roString"
+        return false
+    end if
+    if cached.key <> key
+        return false
+    end if
+    return cached.origin = origin
+end function
