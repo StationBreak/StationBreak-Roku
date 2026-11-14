@@ -1,0 +1,344 @@
+' The Authorization header and the rule for where it may go, ported from AuthHeaderBuilder.kt and MediaCallFactory.kt (reference) and
+' ADR-0016, decision 3. Pure: nothing here sends anything or reads a stored token.
+'
+' CREDENTIALS ONLY IN THE HEADER. A token, a password or a Quick Connect secret is never put in a URL this module builds; the one
+' header is `Authorization: MediaBrowser Client="..", Device="..", DeviceId="..", Version="..", Token=".."`, every value
+' percent-encoded as UTF-8 so a device name cannot add a field, close its quotes or carry a control character.
+'
+' THE HEADER ONLY FOR THE SESSION'S ORIGIN AND BASE PATH. JfMayAttachAuth decides, for a session and a URL (a media request: a
+' playlist, a segment, a subtitle), whether the header may be attached. It may when ALL hold:
+'  (a) the method is GET or HEAD,
+'  (b) the URL's scheme, host and port equal the session address's, it has no user-info, its path is the address's base path or
+'      below it, holds no encoded separator (%2f, %5c, any case) and no dot segment (raw or %2e), and
+'  (c) the session is cleared: the cleartext gate of ADR-0014 passes (not needed, or acknowledged for exactly this address) and
+'      its token is bound to the server (the caller's own fact: this module cannot probe).
+' Anything else is sent with no credentials. A URL that is not plain printable ASCII, is over 4096 characters or cannot be read
+' fails closed: no header.
+'
+' A session, as this module reads it, is { address, acknowledgement, bound }: address (JfAddress.bs), acknowledgement (an address
+' the user confirmed, or invalid) and bound (boolean). It carries no token here.
+'
+' Differences from the reference: it asks OkHttp's HttpUrl for the path, which RESOLVES dot segments ("/jf/../x" is "/x"); this
+' port refuses the header for any URL with a dot segment instead, and for non-ASCII text, which HttpUrl would encode.
+
+function JfMaxUrlChars() as integer
+    return 4096
+end function
+
+' The longest value (client, device, device id, version, token) that is percent-encoded into the header.
+function JfMaxHeaderValueChars() as integer
+    return 1024
+end function
+
+' The longest text JfEncodeComponent will encode (a query value; an item ids list is the longest, 50 ids).
+function JfMaxEncodeChars() as integer
+    return 8192
+end function
+
+function JfHexDigits() as string
+    return "0123456789ABCDEF"
+end function
+
+' The UTF-8 bytes of the code point `c` as an array. The headless interpreter keeps UTF-16 units and a device whole code points:
+' a surrogate pair is joined by the caller. A lone surrogate is encoded as U+FFFD, as a UTF-8 encoder does.
+function JfUtf8Of(c as integer) as object
+    if c >= 55296 and c <= 57343
+        c = 65533
+    end if
+    if c < 128
+        return [c]
+    end if
+    if c < 2048
+        return [192 + (c \ 64), 128 + (c mod 64)]
+    end if
+    if c < 65536
+        return [224 + (c \ 4096), 128 + ((c \ 64) mod 64), 128 + (c mod 64)]
+    end if
+    return [240 + (c \ 262144), 128 + ((c \ 4096) mod 64), 128 + ((c \ 64) mod 64), 128 + (c mod 64)]
+end function
+
+' One byte as "%XX" (upper-case hex).
+function JfPercentByte(b as integer) as string
+    hex = JfHexDigits()
+    return "%" + mid(hex, (b \ 16) + 1, 1) + mid(hex, (b mod 16) + 1, 1)
+end function
+
+' A piece of at most 64 characters, percent-encoded as UTF-8 bytes with only the RFC 3986 unreserved characters (A-Z a-z 0-9 - . _ ~)
+' left alone.
+function JfEncodePiece(piece as string) as string
+    out = ""
+    n = len(piece)
+    i = 1
+    while i <= n
+        c = asc(mid(piece, i, 1))
+        ' Join a UTF-16 surrogate pair (headless); on a device Asc already returns the whole code point.
+        if c >= 55296 and c <= 56319 and i < n
+            low = asc(mid(piece, i + 1, 1))
+            if low >= 56320 and low <= 57343
+                c = 65536 + ((c - 55296) * 1024) + (low - 56320)
+                i = i + 1
+            end if
+        end if
+        if (c >= 65 and c <= 90) or (c >= 97 and c <= 122) or (c >= 48 and c <= 57) or c = 45 or c = 46 or c = 95 or c = 126
+            out = out + chr(c)
+        else
+            for each b in JfUtf8Of(c)
+                out = out + JfPercentByte(b)
+            end for
+        end if
+        i = i + 1
+    end while
+    return out
+end function
+
+' `text` as an encoded URL component (or header value), or invalid when it is not text or is longer than `limit` characters.
+' Pieces of 64 characters are taken with one mid() each, so a long text does not cost a mid() per character (mid is O(i) on a
+' device); a text of unreserved characters only is returned as it is.
+function JfEncodeLimited(text as dynamic, limit as integer) as dynamic
+    if not JfIsText(text)
+        return invalid
+    end if
+    n = len(text)
+    if n > limit
+        return invalid
+    end if
+    if CreateObject("roRegex", "^[A-Za-z0-9._~-]*$", "").isMatch(text)
+        return text
+    end if
+    parts = []
+    start = 1
+    while start <= n
+        piece = mid(text, start, 64)
+        ' Do not cut a surrogate pair between two pieces: the pair belongs to the piece that holds its first half.
+        if len(piece) > 0
+            last = asc(right(piece, 1))
+            if last >= 55296 and last <= 56319 and start + len(piece) <= n
+                piece = mid(text, start, 65)
+            end if
+        end if
+        parts.push(JfEncodePiece(piece))
+        start = start + len(piece)
+    end while
+    return parts.join("")
+end function
+
+' A URL component (path segment, query name or value) encoded; invalid when it is not text or over JfMaxEncodeChars().
+function JfEncodeComponent(text as dynamic) as dynamic
+    return JfEncodeLimited(text, JfMaxEncodeChars())
+end function
+
+' The client identity { clientName, deviceName, appVersion } is the app's own and a device id is an install id: neither is a secret.
+' The `Authorization` value for a call by `deviceId` with `token` (text, or invalid for none). invalid when a value is not text or
+' is over JfMaxHeaderValueChars() characters: a header is never built from part of its values.
+function JfAuthHeader(identity as dynamic, deviceId as dynamic, token as dynamic) as dynamic
+    if type(identity) <> "roAssociativeArray"
+        return invalid
+    end if
+    limit = JfMaxHeaderValueChars()
+    client = JfEncodeLimited(identity.clientName, limit)
+    device = JfEncodeLimited(identity.deviceName, limit)
+    id = JfEncodeLimited(deviceId, limit)
+    version = JfEncodeLimited(identity.appVersion, limit)
+    if type(client) = "Invalid" or type(device) = "Invalid" or type(id) = "Invalid" or type(version) = "Invalid"
+        return invalid
+    end if
+    header = "MediaBrowser Client=" + chr(34) + client + chr(34)
+    header = header + ", Device=" + chr(34) + device + chr(34)
+    header = header + ", DeviceId=" + chr(34) + id + chr(34)
+    header = header + ", Version=" + chr(34) + version + chr(34)
+    if type(token) <> "Invalid"
+        encoded = JfEncodeLimited(token, limit)
+        if type(encoded) = "Invalid"
+            return invalid
+        end if
+        header = header + ", Token=" + chr(34) + encoded + chr(34)
+    end if
+    return header
+end function
+
+' ---------------------------------------------------------------------------------------------------------------
+' Reading a URL
+' ---------------------------------------------------------------------------------------------------------------
+
+' { scheme, host, port, path, query } of an absolute http(s) URL (host lower-case, brackets removed, port explicit, path as
+' written ("" when none), query the text after "?" up to "#", "" when none), or invalid when it is not one this port will judge:
+' not text, over JfMaxUrlChars(), not printable ASCII, a backslash, user-info, another scheme or an unreadable host or port.
+function JfParseUrl(url as dynamic) as dynamic
+    if not JfIsText(url)
+        return invalid
+    end if
+    if len(url) = 0 or len(url) > JfMaxUrlChars()
+        return invalid
+    end if
+    if JfHasNonPrintable(url) or instr(1, url, "\") > 0
+        return invalid
+    end if
+    sep = instr(1, url, "://")
+    if sep = 0
+        return invalid
+    end if
+    scheme = lcase(left(url, sep - 1))
+    if scheme <> "http" and scheme <> "https"
+        return invalid
+    end if
+    rest = mid(url, sep + 3)
+    authEnd = JfFirstDelimiter(rest, "/?#")
+    authority = left(rest, authEnd - 1)
+    tail = mid(rest, authEnd)
+    if len(authority) = 0 or instr(1, authority, "@") > 0
+        return invalid
+    end if
+    parts = JfSplitHostAndPort(authority)
+    if type(parts) = "Invalid"
+        return invalid
+    end if
+    port = parts.port
+    if type(port) = "Invalid"
+        port = JfDefaultPort(scheme)
+    end if
+    host = lcase(parts.host)
+    if len(host) = 0
+        return invalid
+    end if
+    pathEnd = JfFirstDelimiter(tail, "?#")
+    path = left(tail, pathEnd - 1)
+    after = mid(tail, pathEnd)
+    query = ""
+    if left(after, 1) = "?"
+        hash = instr(1, after, "#")
+        if hash = 0
+            query = mid(after, 2)
+        else
+            query = mid(after, 2, hash - 2)
+        end if
+    end if
+    return { scheme: scheme, host: host, port: port, path: path, query: query }
+end function
+
+' Whether the cleartext gate of ADR-0014 lets a credential go to `address` with `acknowledgement` (an address, or invalid): when
+' no confirmation is needed, or the acknowledgement is for exactly this address (host, port, scheme and subpath).
+function JfCleartextGate(address as dynamic, acknowledgement as dynamic) as boolean
+    if type(address) <> "roAssociativeArray"
+        return false
+    end if
+    if not JfCleartextNeedsConfirmation(address)
+        return true
+    end if
+    return JfAddressesEqual(address, acknowledgement)
+end function
+
+' Whether `path` holds an encoded separator (%2f or %5c, any case).
+function JfHasEncodedSeparator(path as string) as boolean
+    return CreateObject("roRegex", "%2f|%5c", "i").isMatch(path)
+end function
+
+' Whether `path` holds a dot segment, raw or percent-encoded ("." or ".." as a whole segment).
+function JfHasDotSegment(path as string) as boolean
+    dots = CreateObject("roRegex", "^(?:\.|%2e){1,2}$", "i")
+    for each segment in path.split("/")
+        if dots.isMatch(segment)
+            return true
+        end if
+    end for
+    return false
+end function
+
+' Whether the Authorization header may be attached to a `method` request for `url`, for `session` (see the header of this file).
+function JfMayAttachAuth(session as dynamic, method as dynamic, url as dynamic) as boolean
+    if type(session) <> "roAssociativeArray" or not JfIsText(method)
+        return false
+    end if
+    if not (JfSame(method, "GET") or JfSame(method, "HEAD"))
+        return false
+    end if
+    address = session.address
+    if type(address) <> "roAssociativeArray"
+        return false
+    end if
+    if type(session.bound) <> "Boolean" or not session.bound
+        return false
+    end if
+    if not JfCleartextGate(address, session.acknowledgement)
+        return false
+    end if
+    parsed = JfParseUrl(url)
+    if type(parsed) = "Invalid"
+        return false
+    end if
+    if not JfSame(parsed.scheme, address.scheme) or not JfSame(parsed.host, address.host) or parsed.port <> address.port
+        return false
+    end if
+    path = parsed.path
+    if len(path) = 0
+        path = "/"
+    end if
+    if JfHasEncodedSeparator(path) or JfHasDotSegment(path)
+        return false
+    end if
+    prefix = address.subpath
+    if JfSame(path, prefix)
+        return true
+    end if
+    return JfStartsWith(path, prefix + "/")
+end function
+
+' ---------------------------------------------------------------------------------------------------------------
+' api_key
+' ---------------------------------------------------------------------------------------------------------------
+
+' `text` with each "%XX" that is ASCII decoded (anything else left as written). For comparing names, never for building a URL.
+function JfPercentDecodeAscii(text as string) as string
+    out = ""
+    at = instr(1, text, "%")
+    start = 1
+    while at > 0
+        pair = mid(text, at + 1, 2)
+        if CreateObject("roRegex", "^[0-9a-fA-F]{2}$", "").isMatch(pair) and val(pair, 16) < 128
+            out = out + mid(text, start, at - start) + chr(val(pair, 16))
+            start = at + 3
+            at = instr(start, text, "%")
+        else
+            out = out + mid(text, start, at - start + 1)
+            start = at + 1
+            at = instr(start, text, "%")
+        end if
+    end while
+    return out + mid(text, start)
+end function
+
+' `url` without any query parameter named api_key or ApiKey (any case, a percent-encoded name too), on whatever server: a playlist
+' may carry one, and it would be a second credential on the wire and in any log (ADR-0016). Other text is untouched. A URL with no
+' query, or one this function cannot read as text, comes back as it is.
+function JfStripApiKey(url as dynamic) as dynamic
+    if not JfIsText(url)
+        return url
+    end if
+    q = instr(1, url, "?")
+    if q = 0
+        return url
+    end if
+    head = left(url, q - 1)
+    rest = mid(url, q + 1)
+    fragment = ""
+    h = instr(1, rest, "#")
+    if h > 0
+        fragment = mid(rest, h)
+        rest = left(rest, h - 1)
+    end if
+    kept = []
+    for each pair in rest.split("&")
+        eq = instr(1, pair, "=")
+        name = pair
+        if eq > 0
+            name = left(pair, eq - 1)
+        end if
+        decoded = lcase(JfPercentDecodeAscii(name))
+        if decoded <> "api_key" and decoded <> "apikey"
+            kept.push(pair)
+        end if
+    end for
+    if kept.count() = 0
+        return head + fragment
+    end if
+    return head + "?" + kept.join("&") + fragment
+end function

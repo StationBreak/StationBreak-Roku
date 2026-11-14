@@ -262,6 +262,50 @@ function generateExamples() {
   return { text: lines.join("\n"), count: names.length };
 }
 
+// The published example files the writer must give back byte for byte (RulesRoundTripTest, SourceEntryTest, issue #7 slice 5): every
+// file outside the invalid directories, with its name (relative to the examples directory) and its bytes as hex. The set is read from
+// the directory and held to tests/exampleResults.js, so a new example in the reference is a failure here (add it to the table) and an
+// example the reader refuses cannot be in it. The text is one BrightScript function, WriterExamples().
+function generateWriterExamples() {
+  const results = require("../tests/exampleResults.js");
+  const names = [];
+  for (const sub of ["", "v2", "v3"]) {
+    const dir = path.join(exampleDir, sub);
+    for (const file of fs.readdirSync(dir).sort()) {
+      if (file.endsWith(".json"))
+        names.push(sub === "" ? file : `${sub}/${file}`);
+    }
+  }
+  // Each is a file the reader decodes in full: ok, or unsupported with its rules attached (a filler mode that is not scheduled).
+  const writable = (v) => v === "ok" || /^unsupported\|.*\|rules$/.test(v);
+  for (const name of names) {
+    if (!(name in results)) throw new Error(`example ${name} has no verdict`);
+    if (!writable(results[name]))
+      throw new Error(`example ${name} cannot be read back whole`);
+  }
+  for (const [name, verdict] of Object.entries(results)) {
+    if (name.includes("invalid/") || !writable(verdict)) continue;
+    if (!names.includes(name))
+      throw new Error(`the table names ${name}, which is not a file`);
+  }
+  // An example whose verdict differs in the headless interpreter (tests/exampleInterpreterOverrides.js) is one the writer test cannot
+  // round-trip there: it carries the verdict the interpreter must give instead, and the test checks that and skips the write.
+  const overrides = require("../tests/exampleInterpreterOverrides.js");
+  for (const name of Object.keys(overrides))
+    if (!names.includes(name))
+      throw new Error(`override for unknown example ${name}`);
+  const lines = ["function WriterExamples() as object", "    return ["];
+  names.forEach((name, i) => {
+    const hex = fs.readFileSync(path.join(exampleDir, name)).toString("hex");
+    const override = name in overrides ? bs(overrides[name]) : "invalid";
+    lines.push(
+      `        { name: ${bs(name)}, hex: ${q(hex)}, interpreter: ${override} }${i < names.length - 1 ? "," : ""}`,
+    );
+  });
+  lines.push("    ]", "end function", "");
+  return { text: lines.join("\n"), count: names.length };
+}
+
 // The pool vectors (pool.json, pool-v2.json, pool-v3.json) as BrightScript data, one function per file. Each case carries
 // the rules as JSON text (built here as the reference's own tests build them: the rules are then read by the Roku rules
 // reader, so the sources and filters are the decoded ones), the snapshot as plain data, and what is expected. Non-ASCII
@@ -934,4 +978,5 @@ module.exports = {
   vectorCheckCount,
   generateRating,
   generateExamples,
+  generateWriterExamples,
 };

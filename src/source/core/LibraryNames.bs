@@ -1,0 +1,158 @@
+' The names a library holds, which a themed recipe is matched against: collections by name (from a CollectionNames), studios, and titles
+' (series and films) from a snapshot. Ported from LibraryNames.kt (libraryNames.ts in StationBreak-VegaOS). Every answer is in a fixed
+' order, so equal inputs in any order give equal answers. Names are folded once each (MatcherFold: the studio clean, then the ASCII
+' fold, as NameMatcher.fold), on the first call that needs them, and the folded names are reused by every later call (Kotlin's
+' `by lazy`: the four lists are `invalid` until then). No regex.
+'
+' A LibraryNames is an associative array { snapshot, collectionNames, seriesNames, filmNames, studioKeys, collectionFolded } built by
+' LibraryNamesNew; the last four are the lazy lists and are filled in place by the functions below, so keep one for as long as the
+' snapshot it reads is the same. A name is never an associative-array key: a name is looked at only by a scan or by MatcherMatches.
+'
+' IDs sort as text, which for canonical IDs (lower-case hex) is their byte order; a studio is sorted by SchedSort and SchedCompareIds
+' (Orderings.bs), which order text by code unit, as Kotlin's String.compareTo does.
+'
+' A series or film with no name (invalid) is not held. A film is an item that is not an episode.
+
+' The library names of `snapshot` (RuleSnapshot.bs) and `collectionNames` (CollectionNames.bs).
+function LibraryNamesNew(snapshot as object, collectionNames as object) as object
+    return {
+        snapshot: snapshot,
+        collectionNames: collectionNames,
+        seriesNames: invalid,
+        filmNames: invalid,
+        studioKeys: invalid,
+        collectionFolded: invalid
+    }
+end function
+
+' The name of an item or a series: text, or invalid.
+function LibraryNamesNameOf(entry as object) as dynamic
+    name = entry.lookup("name")
+    if type(name) = "String" or type(name) = "roString"
+        return name
+    end if
+    return invalid
+end function
+
+' Series, each as { id, folded }, in ID order; a series with no name is not held.
+function LibraryNamesSeries(names as object) as object
+    if type(names.seriesNames) = "roArray"
+        return names.seriesNames
+    end if
+    out = []
+    for each key in names.snapshot.series
+        series = names.snapshot.series[key]
+        name = LibraryNamesNameOf(series)
+        if type(name) <> "Invalid"
+            out.push({ id: series.id, folded: MatcherFold(name) })
+        end if
+    end for
+    out.sortBy("id")
+    names.seriesNames = out
+    return out
+end function
+
+' Films, each as { id, folded }, in ID order; an item with no name, and an episode, is not held.
+function LibraryNamesFilms(names as object) as object
+    if type(names.filmNames) = "roArray"
+        return names.filmNames
+    end if
+    out = []
+    for each entry in names.snapshot.items
+        name = LibraryNamesNameOf(entry)
+        if type(name) <> "Invalid"
+            if not entry.isEpisode
+                out.push({ id: entry.id, folded: MatcherFold(name) })
+            end if
+        end if
+    end for
+    out.sortBy("id")
+    names.filmNames = out
+    return out
+end function
+
+' The folded studio names (studio clean, then ASCII fold) held by items and series, once each, in ascending order. The snapshot folded
+' them when it built each entry (foldedStudios: the same clean and fold, a name left empty dropped), so they are read, not folded again.
+function LibraryNamesStudioKeys(names as object) as object
+    if type(names.studioKeys) = "roArray"
+        return names.studioKeys
+    end if
+    gathered = []
+    for each entry in names.snapshot.items
+        for each folded in entry.foldedStudios
+            gathered.push(folded)
+        end for
+    end for
+    for each key in names.snapshot.series
+        for each folded in names.snapshot.series[key].foldedStudios
+            gathered.push(folded)
+        end for
+    end for
+    sorted = SchedSort(gathered, SchedCompareIds)
+    out = []
+    for each folded in sorted
+        if out.count() = 0
+            out.push(folded)
+        else if not PoolNameEq(out[out.count() - 1], folded)
+            out.push(folded)
+        end if
+    end for
+    names.studioKeys = out
+    return out
+end function
+
+' The collections of the names, each as { id, folded }, in ID order; a collection with no name is not held (it is not in the names).
+function LibraryNamesCollectionList(names as object) as object
+    if type(names.collectionFolded) = "roArray"
+        return names.collectionFolded
+    end if
+    out = []
+    for each id in names.collectionNames.ids
+        name = CollectionNamesGet(names.collectionNames, id)
+        if type(name) <> "Invalid"
+            out.push({ id: id, folded: MatcherFold(name) })
+        end if
+    end for
+    names.collectionFolded = out
+    return out
+end function
+
+' The IDs of the collections whose name `match`es (a matcher of Theme.bs), in ascending ID order.
+function LibraryNamesCollections(names as object, match as object) as object
+    out = []
+    for each pair in LibraryNamesCollectionList(names)
+        if MatcherMatches(match, pair.folded)
+            out.push(pair.id)
+        end if
+    end for
+    return out
+end function
+
+' The studios `match`es, in ascending order. Each is the folded name (MatcherFold), not a spelling the library holds: a studio source
+' matches under the same fold, so what airs is the same, and the rules do not change when an item with another spelling of a studio is
+' added.
+function LibraryNamesStudios(names as object, match as object) as object
+    keys = []
+    for each key in LibraryNamesStudioKeys(names)
+        if MatcherMatches(match, key)
+            keys.push(key)
+        end if
+    end for
+    return keys
+end function
+
+' A series source for every series whose name `match`es, then an item source for every film, each in ID order.
+function LibraryNamesTitles(names as object, match as object) as object
+    out = []
+    for each pair in LibraryNamesSeries(names)
+        if MatcherMatches(match, pair.folded)
+            out.push({ kind: "series", id: pair.id, extras: [] })
+        end if
+    end for
+    for each pair in LibraryNamesFilms(names)
+        if MatcherMatches(match, pair.folded)
+            out.push({ kind: "item", id: pair.id, extras: [] })
+        end if
+    end for
+    return out
+end function
