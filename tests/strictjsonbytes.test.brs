@@ -39,6 +39,23 @@ function infoText(v as dynamic) as string
     return t
 end function
 
+' n copies of `unit`, built by doubling. Not String(n, unit): on a Roku String() returns "" for a large n.
+function repeatText(n as integer, unit as string) as string
+    out = ""
+    piece = unit
+    remaining = n
+    while remaining > 0
+        if remaining mod 2 = 1
+            out = out + piece
+        end if
+        remaining = remaining \ 2
+        if remaining > 0
+            piece = piece + piece
+        end if
+    end while
+    return out
+end function
+
 sub main()
     m.total = 0
     m.failed = 0
@@ -193,7 +210,7 @@ sub main()
 
     ' The size limit is checked on the byte count before anything is read.
     big = CreateObject("roByteArray")
-    big.FromAsciiString(String(StrictJsonMaxBytes() + 1, " "))
+    big.FromAsciiString(repeatText(StrictJsonMaxBytes() + 1, " "))
     res = StrictJsonParseBytes(big)
     print "INFO over-limit: count=" + big.Count().toStr() + " max=" + StrictJsonMaxBytes().toStr() + " ok=" + res.ok.toStr() + " reason=" + infoText(res.reason)
     check("over the limit is refused first", res.reason = "The file is over 256 KiB")

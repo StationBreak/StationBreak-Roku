@@ -90,6 +90,23 @@ function chars(codes as object) as string
     return text
 end function
 
+' n copies of `unit`, built by doubling. Not String(n, unit): on a Roku String() returns "" for a large n.
+function repeatText(n as integer, unit as string) as string
+    out = ""
+    piece = unit
+    remaining = n
+    while remaining > 0
+        if remaining mod 2 = 1
+            out = out + piece
+        end if
+        remaining = remaining \ 2
+        if remaining > 0
+            piece = piece + piece
+        end if
+    end while
+    return out
+end function
+
 ' A canonical ID made of n in hex, zero padded.
 function idOf(n as integer) as string
     digits = "0123456789abcdef"
@@ -950,9 +967,9 @@ sub portKotlinBlankAndTrimMatchKotlin()
     eqStr("trim leaves U+200B", KotlinTrim(chars([&h200B]) + "a"), chars([&h200B]) + "a")
     eqStr("trim of an untrimmed text", KotlinTrim("abc"), "abc")
     ' A long text is trimmed without reading it a character at a time.
-    padded = string(5000, chr(160)) + "x" + string(5000, chr(&h2007))
+    padded = repeatText(5000, chr(160)) + "x" + repeatText(5000, chr(&h2007))
     eqStr("a long padded text", KotlinTrim(padded), "x")
-    isTrue("a long blank text", KotlinIsBlank(string(5000, chr(&h202F))))
+    isTrue("a long blank text", KotlinIsBlank(repeatText(5000, chr(&h202F))))
 end sub
 
 sub portTheSnapshotsRatingIsTextOrNothingAndAnythingElseFailsClosed()
@@ -1021,7 +1038,7 @@ sub portTheRatingFactsAreWhatTheHoldsRead()
 end sub
 
 sub portAMegabyteOfNoBreakSpacesIsStillKotlinBlank()
-    big = string(1000000, chr(160))
+    big = repeatText(1000000, chr(160))
     isTrue("KotlinIsBlank of a megabyte of U+00A0", KotlinIsBlank(big))
     eqStr("KotlinTrim of it", KotlinTrim(big), "")
     facts = RatingFactsOf(big)
@@ -1034,13 +1051,13 @@ sub portAMegabyteOfNoBreakSpacesIsStillKotlinBlank()
     isFalse("padded NR is not blank", padded.blank)
     eqStr("padded NR trims to the unrated spelling", padded.unrated, "NR")
     isTrue("an animated family film padded NR passes", AnimatedFamilyHolds(filmWithId(51, big + "NR" + big, animatedFamily(), []), invalid))
-    long = RatingFactsOf(string(100000, "x"))
+    long = RatingFactsOf(repeatText(100000, "x"))
     print "INFO letters-100k: blank=" + long.blank.toStr() + " absent=" + long.absent.toStr()
     isFalse("100,000 letters are not blank", long.blank)
     isNone("100,000 letters have no unrated spelling", long.unrated)
-    isFalse("an animated family film with them does not pass", AnimatedFamilyHolds(filmWithId(52, string(100000, "x"), animatedFamily(), []), invalid))
+    isFalse("an animated family film with them does not pass", AnimatedFamilyHolds(filmWithId(52, repeatText(100000, "x"), animatedFamily(), []), invalid))
     ' A megabyte of ordinary spaces: the ladder trims them (U+0020 of any length), so "PG" in them is PG.
-    spaces = RatingFactsOf(string(1000000, " ") + "PG")
+    spaces = RatingFactsOf(repeatText(1000000, " ") + "PG")
     eqStr("a megabyte of spaces then PG is PG", spaces.name, "PG")
 end sub
 
@@ -1073,7 +1090,7 @@ sub portACostThatDoesNotGrowWithEpisodesTimesRatingLength()
     ' once when the snapshot is built, the evaluation never touches the text, so the two cost the same. The snapshots (and their
     ' facts) are built outside the timing; the rules too.
     shortSnapshot = longSeriesSnapshot(40, string(10, "x"))
-    largeSnapshot = longSeriesSnapshot(40, string(1000000, chr(160)))
+    largeSnapshot = longSeriesSnapshot(40, repeatText(1000000, chr(160)))
     for each policy in [PoolPolicyKidsOnly(), PoolPolicyGrownUp(), PoolPolicyOpen()]
         base = longSeriesTime(shortSnapshot, policy)
         long = longSeriesTime(largeSnapshot, policy)

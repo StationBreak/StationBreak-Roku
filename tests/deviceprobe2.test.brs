@@ -11,6 +11,23 @@ sub probe2Show(label as string, value as dynamic, original as double)
     print "PROBE2 " + label + " type=" + t + " diff=" + diff
 end sub
 
+' n copies of `unit`, built by doubling. Not String(n, unit): on a Roku String() returns "" for a large n.
+function repeatText(n as integer, unit as string) as string
+    out = ""
+    piece = unit
+    remaining = n
+    while remaining > 0
+        if remaining mod 2 = 1
+            out = out + piece
+        end if
+        remaining = remaining \ 2
+        if remaining > 0
+            piece = piece + piece
+        end if
+    end while
+    return out
+end function
+
 sub main()
     ms = 1700000000123#
     ticks = 54000000007#
@@ -42,5 +59,8 @@ sub main()
         probe2Show("node field array double", back.arr[0], ms)
         probe2Show("node field nested double", back.inner.ms, ms)
     end if
+    for each n in [1000, 10000, 32767, 32768, 65535, 65536, 100000, 1000000]
+        print "INFO string-cap: n=" + n.toStr() + " String=" + len(String(n, " ")).toStr() + " repeatText=" + len(repeatText(n, " ")).toStr()
+    end for
     print "DONE probe2"
 end sub

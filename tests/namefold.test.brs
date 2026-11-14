@@ -23,6 +23,23 @@ function same(a as string, b as string) as boolean
     return true
 end function
 
+' n copies of `unit`, built by doubling. Not String(n, unit): on a Roku String() returns "" for a large n.
+function repeatText(n as integer, unit as string) as string
+    out = ""
+    piece = unit
+    remaining = n
+    while remaining > 0
+        if remaining mod 2 = 1
+            out = out + piece
+        end if
+        remaining = remaining \ 2
+        if remaining > 0
+            piece = piece + piece
+        end if
+    end while
+    return out
+end function
+
 sub main()
     m.total = 0
     m.failed = 0
@@ -97,10 +114,10 @@ sub main()
     end for
     check("fold of a long name with no capital is the same text", same(NameFoldAscii(String(900, "a")), String(900, "a")))
     check("clean across piece borders", same(NameCleanStudio(String(255, "a") + Chr(8203) + String(2, "b") + Chr(9) + String(300, "c")), String(255, "a") + "bb c" + String(299, "c")))
-    check("clean at the length cap", len(NameCleanStudio(String(1024, "a"))) = 1024)
-    check("clean over the length cap is refused", same(NameCleanStudio(String(1025, "a")), ""))
-    check("clean of a hostile long name is refused fast", same(NameCleanStudio(String(100000, "a")), ""))
-    check("studio fold drops a name over the cap", NameFoldStudioNames([String(1025, "a"), "ok"]).count() = 1)
+    check("clean at the length cap", len(NameCleanStudio(repeatText(1024, "a"))) = 1024)
+    check("clean over the length cap is refused", same(NameCleanStudio(repeatText(1025, "a")), ""))
+    check("clean of a hostile long name is refused fast", same(NameCleanStudio(repeatText(100000, "a")), ""))
+    check("studio fold drops a name over the cap", NameFoldStudioNames([repeatText(1025, "a"), "ok"]).count() = 1)
     check("trimming works across piece borders", same(NameCleanStudio(String(300, " ") + "x" + String(300, " ")), "x"))
 
     ' ---- Studio names folded ----
