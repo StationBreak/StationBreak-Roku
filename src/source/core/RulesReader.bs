@@ -167,12 +167,12 @@ function RulesReadDecode(root as object, version as integer) as object
     acc = { reason: invalid }
     decoded = RulesDecodeOf(root, version, acc)
     if not decoded.ok
-        if decoded.check = true and type(acc.reason) <> "Invalid"
+        if decoded.check = true and acc.reason <> invalid
             return { kind: "unsupported", rules: invalid, version: invalid, reason: acc.reason }
         end if
         return RulesReadInvalid(decoded.reason)
     end if
-    if type(acc.reason) <> "Invalid"
+    if acc.reason <> invalid
         return { kind: "unsupported", rules: invalid, version: invalid, reason: acc.reason }
     end if
     rules = decoded.value

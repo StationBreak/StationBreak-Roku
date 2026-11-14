@@ -48,7 +48,7 @@ end function
 ' Whole seconds to wait from nowMs until `changeMs` (rounded up, at least 1, at most a day, so a timer is never zero or huge); 0 when
 ' there is no change to wait for.
 function PlaybackWaitSeconds(nowMs as double, changeMs as dynamic) as integer
-    if type(changeMs) = "Invalid"
+    if changeMs = invalid
         return 0
     end if
     seconds = int((changeMs - nowMs + 999#) / 1000#)
@@ -73,7 +73,7 @@ end function
 ' Milliseconds to wait before another stream may start, 0 when it may now. `lastStartMs` is when the last one started (invalid: none).
 ' A clock that went backwards waits the whole gap, never longer.
 function PlaybackStartDelayMs(lastStartMs as dynamic, nowMs as double) as double
-    if type(lastStartMs) = "Invalid"
+    if lastStartMs = invalid
         return 0#
     end if
     elapsed = nowMs - lastStartMs

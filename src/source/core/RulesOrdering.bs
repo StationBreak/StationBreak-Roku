@@ -99,14 +99,14 @@ end function
 ' The TypeScript's RulesDecoder.caps: reads the `ordering.caps` object.
 function RulesOrderingCapsOf(element as dynamic) as object
     obj = RulesAsObject(element)
-    if type(obj) = "Invalid"
+    if obj = invalid
         return RulesFieldBad("ordering.caps must be an object")
     end if
     constants = RulesConstants()
 
     series = invalid
     seriesElement = StrictJsonGet(obj, "series")
-    if type(seriesElement) <> "Invalid"
+    if seriesElement <> invalid
         seriesResult = RulesRanged(seriesElement, "ordering.caps.series", constants.minCap, constants.maxCap)
         if not seriesResult.ok
             return seriesResult
@@ -116,7 +116,7 @@ function RulesOrderingCapsOf(element as dynamic) as object
 
     film = invalid
     filmElement = StrictJsonGet(obj, "film")
-    if type(filmElement) <> "Invalid"
+    if filmElement <> invalid
         filmResult = RulesRanged(filmElement, "ordering.caps.film", constants.minCap, constants.maxCap)
         if not filmResult.ok
             return filmResult
@@ -142,12 +142,12 @@ function RulesCheckOrderingCaps(caps as object) as string
     constants = RulesConstants()
 
     series = caps.series
-    if type(series) <> "Invalid" and (series < constants.minCap or series > constants.maxCap)
+    if series <> invalid and (series < constants.minCap or series > constants.maxCap)
         return "A series cap is 1 to 10"
     end if
 
     film = caps.film
-    if type(film) <> "Invalid" and (film < constants.minCap or film > constants.maxCap)
+    if film <> invalid and (film < constants.minCap or film > constants.maxCap)
         return "A film cap is 1 to 10"
     end if
 
@@ -157,7 +157,7 @@ end function
 ' The most episodes of one show in a row: 3 when the file does not say (the
 ' TypeScript's DEFAULT_SERIES_CAP).
 function RulesEffectiveSeries(caps as object) as integer
-    if type(caps.series) = "Invalid"
+    if caps.series = invalid
         return 3
     end if
     return caps.series
@@ -166,7 +166,7 @@ end function
 ' The most films of one collection in a row: 1 when the file does not say (the
 ' TypeScript's DEFAULT_FILM_CAP).
 function RulesEffectiveFilm(caps as object) as integer
-    if type(caps.film) = "Invalid"
+    if caps.film = invalid
         return 1
     end if
     return caps.film
@@ -179,7 +179,7 @@ end function
 ' null.
 function RulesOrderingOf(element as dynamic, version as integer, acc as object) as object
     obj = RulesAsObject(element)
-    if type(obj) = "Invalid"
+    if obj = invalid
         return RulesFieldBad("ordering must be an object")
     end if
 
@@ -194,7 +194,7 @@ function RulesOrderingOf(element as dynamic, version as integer, acc as object) 
 
     mode = RulesOrderingModeFromWireName(modeText.value)
     known = false
-    if type(mode) <> "Invalid"
+    if mode <> invalid
         known = RulesNameIn(mode, RulesOrderingKnownModes(version))
     end if
     if not known
@@ -207,7 +207,7 @@ function RulesOrderingOf(element as dynamic, version as integer, acc as object) 
     caps = invalid
     if version >= constants.version2
         capsElement = StrictJsonGet(obj, "caps")
-        if type(capsElement) <> "Invalid"
+        if capsElement <> invalid
             capsResult = RulesOrderingCapsOf(capsElement)
             if not capsResult.ok
                 return capsResult
@@ -219,7 +219,7 @@ function RulesOrderingOf(element as dynamic, version as integer, acc as object) 
     repeatGapMinutes = invalid
     if version >= constants.version3
         gapElement = StrictJsonGet(obj, "repeatGapMinutes")
-        if type(gapElement) <> "Invalid"
+        if gapElement <> invalid
             gapResult = RulesRanged(gapElement, "ordering.repeatGapMinutes", 0, constants.maxRepeatGapMinutes)
             if not gapResult.ok
                 return gapResult
@@ -231,7 +231,7 @@ function RulesOrderingOf(element as dynamic, version as integer, acc as object) 
     pairUpToMinutes = invalid
     if version >= constants.version3
         pairElement = StrictJsonGet(obj, "pairUpToMinutes")
-        if type(pairElement) <> "Invalid"
+        if pairElement <> invalid
             pairResult = RulesRanged(pairElement, "ordering.pairUpToMinutes", constants.minPairUpMinutes, constants.maxPairUpMinutes)
             if not pairResult.ok
                 return pairResult
@@ -240,7 +240,7 @@ function RulesOrderingOf(element as dynamic, version as integer, acc as object) 
         end if
     end if
 
-    if type(mode) = "Invalid"
+    if mode = invalid
         return RulesFieldOk(invalid)
     end if
 
@@ -266,7 +266,7 @@ end function
 function RulesCheckOrdering(ordering as object) as string
     constants = RulesConstants()
 
-    if type(ordering.caps) <> "Invalid"
+    if ordering.caps <> invalid
         problem = RulesCheckOrderingCaps(ordering.caps)
         if len(problem) > 0
             return problem
@@ -278,33 +278,33 @@ function RulesCheckOrdering(ordering as object) as string
         return problem
     end if
 
-    if type(ordering.caps) <> "Invalid" and RulesExtrasHas(ordering.extras, "caps")
+    if ordering.caps <> invalid and RulesExtrasHas(ordering.extras, "caps")
         return "An unknown field cannot reuse the known field name 'caps'"
     end if
 
-    if RulesStrEq(ordering.mode, "curated") and type(ordering.caps) <> "Invalid"
+    if RulesStrEq(ordering.mode, "curated") and ordering.caps <> invalid
         return "The curated order has no caps"
     end if
 
-    if type(ordering.repeatGapMinutes) <> "Invalid"
+    if ordering.repeatGapMinutes <> invalid
         gap = ordering.repeatGapMinutes
         if gap < 0 or gap > constants.maxRepeatGapMinutes
             return "The repeat gap is 0 to 1440 minutes"
         end if
     end if
 
-    if type(ordering.pairUpToMinutes) <> "Invalid"
+    if ordering.pairUpToMinutes <> invalid
         pairUp = ordering.pairUpToMinutes
         if pairUp < constants.minPairUpMinutes or pairUp > constants.maxPairUpMinutes
             return "The pair-up length is 1 to 1440 minutes"
         end if
     end if
 
-    if type(ordering.repeatGapMinutes) <> "Invalid" and RulesExtrasHas(ordering.extras, "repeatGapMinutes")
+    if ordering.repeatGapMinutes <> invalid and RulesExtrasHas(ordering.extras, "repeatGapMinutes")
         return "An unknown field cannot reuse the known field name 'repeatGapMinutes'"
     end if
 
-    if type(ordering.pairUpToMinutes) <> "Invalid" and RulesExtrasHas(ordering.extras, "pairUpToMinutes")
+    if ordering.pairUpToMinutes <> invalid and RulesExtrasHas(ordering.extras, "pairUpToMinutes")
         return "An unknown field cannot reuse the known field name 'pairUpToMinutes'"
     end if
 
@@ -314,7 +314,7 @@ end function
 ' The shortest time before a title or franchise may air again under `curated`:
 ' the TypeScript's DEFAULT_REPEAT_GAP_MINUTES (180) when the file does not say.
 function RulesEffectiveRepeatGapMinutes(ordering as object) as integer
-    if type(ordering.repeatGapMinutes) = "Invalid"
+    if ordering.repeatGapMinutes = invalid
         return RulesConstants().defaultRepeatGapMinutes
     end if
     return ordering.repeatGapMinutes
@@ -323,7 +323,7 @@ end function
 ' The longest episode that is paired with the next under `curated`: the
 ' TypeScript's DEFAULT_PAIR_UP_MINUTES (35) when the file does not say.
 function RulesEffectivePairUpToMinutes(ordering as object) as integer
-    if type(ordering.pairUpToMinutes) = "Invalid"
+    if ordering.pairUpToMinutes = invalid
         return RulesConstants().defaultPairUpMinutes
     end if
     return ordering.pairUpToMinutes
@@ -334,7 +334,7 @@ end function
 ' ({ ok: true, value: invalid }), before `every` or `source` is read.
 function RulesFillerOf(element as dynamic, version as integer, acc as object) as object
     obj = RulesAsObject(element)
-    if type(obj) = "Invalid"
+    if obj = invalid
         return RulesFieldBad("filler must be an object")
     end if
 
@@ -348,7 +348,7 @@ function RulesFillerOf(element as dynamic, version as integer, acc as object) as
     end if
 
     mode = RulesFillerModeFromWireName(modeText.value)
-    if type(mode) = "Invalid"
+    if mode = invalid
         RulesUnsupportedMark(acc, "filler mode", modeText.value)
         return RulesFieldOk(invalid)
     end if
@@ -364,7 +364,7 @@ function RulesFillerBuild(mode as string, obj as object, version as integer, acc
 
     every = invalid
     everyElement = StrictJsonGet(obj, "every")
-    if type(everyElement) <> "Invalid"
+    if everyElement <> invalid
         everyResult = RulesRanged(everyElement, "filler.every", 1, constants.maxEvery)
         if not everyResult.ok
             return everyResult
@@ -374,7 +374,7 @@ function RulesFillerBuild(mode as string, obj as object, version as integer, acc
 
     source = invalid
     sourceElement = StrictJsonGet(obj, "source")
-    if type(sourceElement) <> "Invalid"
+    if sourceElement <> invalid
         sourceResult = RulesSourceOf(sourceElement, "filler.source", version, acc, true)
         if not sourceResult.ok
             return sourceResult
@@ -382,14 +382,14 @@ function RulesFillerBuild(mode as string, obj as object, version as integer, acc
         source = sourceResult.value
     end if
 
-    if RulesStrEq(mode, "betweenEveryN") and type(every) = "Invalid"
+    if RulesStrEq(mode, "betweenEveryN") and every = invalid
         return RulesFieldBad("filler.every is required for betweenEveryN")
     end if
 
     ' A source of an unknown kind comes back invalid with `acc.reason` already
     ' set: that is not a missing source. Only a source that was never written
     ' (and no kind was recorded) is "required", exactly as decode.ts checks.
-    missingSource = not RulesStrEq(mode, "none") and type(source) = "Invalid" and type(acc.reason) = "Invalid"
+    missingSource = not RulesStrEq(mode, "none") and source = invalid and acc.reason = invalid
     if missingSource
         return RulesFieldBad("filler.source is required for " + mode)
     end if
@@ -414,7 +414,7 @@ end function
 function RulesCheckFiller(filler as object) as string
     constants = RulesConstants()
 
-    if type(filler.source) <> "Invalid"
+    if filler.source <> invalid
         problem = RulesSourceCheck(filler.source)
         if len(problem) > 0
             return problem
@@ -422,19 +422,19 @@ function RulesCheckFiller(filler as object) as string
     end if
 
     every = filler.every
-    if type(every) <> "Invalid" and (every < 1 or every > constants.maxEvery)
+    if every <> invalid and (every < 1 or every > constants.maxEvery)
         return "Every is 1 to 1000"
     end if
 
-    if RulesStrEq(filler.mode, "betweenEveryN") and type(every) = "Invalid"
+    if RulesStrEq(filler.mode, "betweenEveryN") and every = invalid
         return "betweenEveryN needs every"
     end if
 
-    if not RulesStrEq(filler.mode, "none") and type(filler.source) = "Invalid"
+    if not RulesStrEq(filler.mode, "none") and filler.source = invalid
         return "A filler mode other than none needs a source"
     end if
 
-    if type(filler.source) <> "Invalid" and not RulesNameIn(filler.source.kind, ["library", "collection", "tag"])
+    if filler.source <> invalid and not RulesNameIn(filler.source.kind, ["library", "collection", "tag"])
         return "Filler comes from a library, a collection or a tag"
     end if
 

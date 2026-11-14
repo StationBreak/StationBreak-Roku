@@ -117,8 +117,8 @@ function GuideSegments(channel as object) as object
             if segments.count() > 0
                 previous = segments.peek()
                 if block.startMs = previous.endMs
-                    if type(block.itemId) = "Invalid"
-                        if type(previous.itemId) = "Invalid"
+                    if block.itemId = invalid
+                        if previous.itemId = invalid
                             joined = true
                         end if
                     else
@@ -150,8 +150,8 @@ end function
 ' "S2 E5 - Title" for an episode that has a season and an episode number, else its title.
 function GuideEpisodeLine(info as object) as string
     if info.kind = "episode"
-        if type(info.season) <> "Invalid"
-            if type(info.episode) <> "Invalid"
+        if info.season <> invalid
+            if info.episode <> invalid
                 return "S" + info.season.toStr() + " E" + info.episode.toStr() + " - " + info.title
             end if
         end if
@@ -183,7 +183,7 @@ function GuideCellOf(segment as object, channelId as string, items as object, fr
     title = "Off air"
     subtitle = ""
     overview = ""
-    if type(segment.itemId) <> "Invalid"
+    if segment.itemId <> invalid
         if items.doesExist(segment.itemId)
             info = items[segment.itemId]
             kind = "program"
@@ -236,7 +236,7 @@ function GuideBuildModel(lineup as object, nowMs as double, spanMs as double) as
     end if
     rows = []
     for each channel in lineup.channels
-        if type(channel.hidden) = "Invalid"
+        if channel.hidden = invalid
             row = {
                 channelId: channel.id,
                 number: channel.number,
@@ -305,7 +305,7 @@ function GuideWhatsOn(channel as object, nowMs as double) as dynamic
                     if block.startMs <= nowMs
                         if nowMs < block.endMs
                             result = { item: invalid, offsetMs: invalid, blockStartMs: block.startMs, blockEndMs: block.endMs }
-                            if type(block.itemId) <> "Invalid"
+                            if block.itemId <> invalid
                                 result.item = { itemId: block.itemId }
                                 result.offsetMs = block.mediaStartOffsetMs + (nowMs - block.startMs)
                             end if
@@ -325,7 +325,7 @@ end function
 function GuideFlipOrder(lineup as object) as object
     order = []
     for each channel in lineup.channels
-        if type(channel.hidden) = "Invalid"
+        if channel.hidden = invalid
             position = order.count()
             order.push(channel)
             while position > 0
@@ -379,7 +379,7 @@ end function
 ' The { row, cell } indexes a focus names, or invalid when that cell is gone: a focus that outlives a rebuilt model finds nothing
 ' rather than the wrong cell.
 function GuideIndexOf(model as object, focus as dynamic) as dynamic
-    if type(focus) = "Invalid"
+    if focus = invalid
         return invalid
     end if
     for rowIndex = 0 to model.rows.count() - 1
@@ -402,7 +402,7 @@ function GuideInitialFocus(model as object, currentChannelId as dynamic, nowMs a
     chosen = invalid
     if GuideIsString(currentChannelId)
         for each row in model.rows
-            if type(chosen) = "Invalid"
+            if chosen = invalid
                 if row.channelId = currentChannelId
                     if row.cells.count() > 0
                         chosen = row
@@ -411,20 +411,20 @@ function GuideInitialFocus(model as object, currentChannelId as dynamic, nowMs a
             end if
         end for
     end if
-    if type(chosen) = "Invalid"
+    if chosen = invalid
         for each row in model.rows
-            if type(chosen) = "Invalid"
+            if chosen = invalid
                 if row.cells.count() > 0
                     chosen = row
                 end if
             end if
         end for
     end if
-    if type(chosen) = "Invalid"
+    if chosen = invalid
         return invalid
     end if
     cell = GuideOnAirCell(chosen, nowMs)
-    if type(cell) = "Invalid"
+    if cell = invalid
         cell = chosen.cells[0]
     end if
     return GuideFocusOf(chosen.channelId, cell.startMs, cell.startMs, model.originMs)
@@ -436,7 +436,7 @@ function GuidePlayingFocus(model as object, playingChannelId as dynamic, nowMs a
         return invalid
     end if
     focus = GuideInitialFocus(model, playingChannelId, nowMs)
-    if type(focus) = "Invalid"
+    if focus = invalid
         return invalid
     end if
     if focus.channelId = playingChannelId
@@ -472,7 +472,7 @@ end function
 ' they land on, that row's first cell (the reference takes its last, a cell far from the anchor).
 function GuideMove(model as object, focus as object, direction as string, nowMs as double) as object
     found = GuideIndexOf(model, focus)
-    if type(found) = "Invalid"
+    if found = invalid
         return focus
     end if
     row = model.rows[found.row]
@@ -539,7 +539,7 @@ function GuideViewportStart(model as object, focus as object, viewportStartMs as
     end if
     cellEnd = cellStart + 1#
     found = GuideIndexOf(model, focus)
-    if type(found) <> "Invalid"
+    if found <> invalid
         realEnd = model.rows[found.row].cells[found.cell].endMs
         if realEnd > cellEnd
             cellEnd = realEnd
@@ -636,7 +636,7 @@ end function
 function GuideStateShowing(model as object, focus as object) as object
     found = GuideIndexOf(model, focus)
     rowIndex = 0
-    if type(found) <> "Invalid"
+    if found <> invalid
         rowIndex = found.row
     end if
     viewport = GuideViewportStart(model, focus, model.originMs, invalid, GuideViewportSpanMs())
@@ -647,7 +647,7 @@ end function
 ' first, as with a grid).
 function GuideStateOpen(model as object, playingChannelId as dynamic, nowMs as double) as object
     focus = GuideInitialFocus(model, playingChannelId, nowMs)
-    if type(focus) = "Invalid"
+    if focus = invalid
         return GuideStateOf(invalid, model.originMs, 0, false)
     end if
     return GuideStateShowing(model, focus)
@@ -658,11 +658,11 @@ function GuideIsAway(model as object, state as object, playingChannelId as dynam
     if state.onMenu
         return false
     end if
-    if type(state.focus) = "Invalid"
+    if state.focus = invalid
         return false
     end if
     playing = GuidePlayingFocus(model, playingChannelId, nowMs)
-    if type(playing) = "Invalid"
+    if playing = invalid
         return false
     end if
     return not (state.focus.channelId = playing.channelId and state.focus.cellStartMs = playing.cellStartMs)
@@ -713,10 +713,10 @@ function GuideStateKey(model as object, state as object, key as string, playingC
         end if
         if key = "down"
             playing = GuidePlayingFocus(model, playingChannelId, nowMs)
-            if type(playing) <> "Invalid"
+            if playing <> invalid
                 return { state: GuideStateShowing(model, playing), action: none }
             end if
-            if type(state.focus) <> "Invalid"
+            if state.focus <> invalid
                 return { state: GuideStateOf(state.focus, state.viewportStartMs, state.firstVisibleRow, false), action: none }
             end if
         end if
@@ -729,12 +729,12 @@ function GuideStateKey(model as object, state as object, key as string, playingC
         end if
         return { state: GuideStateOf(state.focus, state.viewportStartMs, state.firstVisibleRow, true), action: none }
     end if
-    if type(state.focus) = "Invalid"
+    if state.focus = invalid
         return { state: state, action: none }
     end if
     if key = "OK"
         found = GuideIndexOf(model, state.focus)
-        if type(found) <> "Invalid"
+        if found <> invalid
             cell = model.rows[found.row].cells[found.cell]
             if cell.kind = "program"
                 if cell.startMs <= nowMs
@@ -751,7 +751,7 @@ function GuideStateKey(model as object, state as object, key as string, playingC
         viewport = GuideViewportStart(model, moved, state.viewportStartMs, key, GuideViewportSpanMs())
         found = GuideIndexOf(model, moved)
         firstRow = state.firstVisibleRow
-        if type(found) <> "Invalid"
+        if found <> invalid
             firstRow = GuideFirstVisibleRow(found.row, state.firstVisibleRow, GuideVisibleRows(), model.rows.count())
         end if
         return { state: GuideStateOf(moved, viewport, firstRow, false), action: none }
@@ -764,7 +764,7 @@ end function
 ' a guide that had nothing to focus focuses as soon as there is something.
 function GuideStateRefresh(model as object, state as object, playingChannelId as dynamic, nowMs as double) as object
     found = GuideIndexOf(model, state.focus)
-    if type(found) = "Invalid"
+    if found = invalid
         reopened = GuideStateOpen(model, playingChannelId, nowMs)
         return GuideStateOf(reopened.focus, reopened.viewportStartMs, reopened.firstVisibleRow, state.onMenu)
     end if
@@ -785,7 +785,7 @@ function GuideHints(model as object, state as object, playingChannelId as dynami
         hints.back = "Back  To what's playing"
     end if
     found = GuideIndexOf(model, state.focus)
-    if type(found) <> "Invalid"
+    if found <> invalid
         cell = model.rows[found.row].cells[found.cell]
         if cell.kind = "program"
             if cell.startMs <= nowMs
@@ -879,7 +879,7 @@ function GuideBannerFor(lineup as object, channel as object, nowMs as double, ut
     cells = GuideCellsOf(channel, items, nowMs, nowMs + 2# * GuideDayMs())
     onAir = invalid
     for each cell in cells
-        if type(onAir) = "Invalid"
+        if onAir = invalid
             if cell.startMs <= nowMs
                 if nowMs < cell.endMs
                     onAir = cell
@@ -887,7 +887,7 @@ function GuideBannerFor(lineup as object, channel as object, nowMs as double, ut
             end if
         end if
     end for
-    if type(onAir) = "Invalid"
+    if onAir = invalid
         return banner
     end if
     banner.title = onAir.title
@@ -916,7 +916,7 @@ end function
 function GuideDetailsFor(model as object, focus as dynamic, nowMs as double, utcOffsetMinutes as integer) as object
     details = { title: "", subtitle: "", channelLine: "", timeLine: "", overview: "" }
     found = GuideIndexOf(model, focus)
-    if type(found) = "Invalid"
+    if found = invalid
         return details
     end if
     row = model.rows[found.row]

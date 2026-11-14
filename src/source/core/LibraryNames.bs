@@ -43,7 +43,7 @@ function LibraryNamesSeries(names as object) as object
     for each key in names.snapshot.series
         series = names.snapshot.series[key]
         name = LibraryNamesNameOf(series)
-        if type(name) <> "Invalid"
+        if name <> invalid
             out.push({ id: series.id, folded: MatcherFold(name) })
         end if
     end for
@@ -60,7 +60,7 @@ function LibraryNamesFilms(names as object) as object
     out = []
     for each entry in names.snapshot.items
         name = LibraryNamesNameOf(entry)
-        if type(name) <> "Invalid"
+        if name <> invalid
             if not entry.isEpisode
                 out.push({ id: entry.id, folded: MatcherFold(name) })
             end if
@@ -109,7 +109,7 @@ function LibraryNamesCollectionList(names as object) as object
     out = []
     for each id in names.collectionNames.ids
         name = CollectionNamesGet(names.collectionNames, id)
-        if type(name) <> "Invalid"
+        if name <> invalid
             out.push({ id: id, folded: MatcherFold(name) })
         end if
     end for

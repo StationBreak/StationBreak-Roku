@@ -89,7 +89,7 @@ function SchedPacedWalk(order as object, caps as object, rules as object, trace 
         end if
         item = order[w.members[w.head[pick]]]
         out.push(item)
-        if type(trace) <> "Invalid"
+        if trace <> invalid
             tightId = invalid
             if tight >= 0
                 tightId = ids[tight]

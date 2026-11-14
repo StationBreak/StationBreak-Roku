@@ -333,14 +333,14 @@ function PlaybackContent(input as dynamic, offsetMs as double) as object
         return PlaybackFail("The access token is not usable")
     end if
     mediaSourceId = invalid
-    if type(input.mediaSourceId) <> "Invalid"
+    if input.mediaSourceId <> invalid
         if not PlaybackIdOk(input.mediaSourceId)
             return PlaybackFail("The media source ID is not usable")
         end if
         mediaSourceId = input.mediaSourceId
     end if
     playSessionId = invalid
-    if type(input.playSessionId) <> "Invalid"
+    if input.playSessionId <> invalid
         if not PlaybackIdOk(input.playSessionId)
             return PlaybackFail("The play session ID is not usable")
         end if
