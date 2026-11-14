@@ -222,6 +222,40 @@ library, and put no address, key or title into a commit, an issue or a log.
       position N`; check whether a device prints any of the body, which could be a token or server text)? And how does it behave on deep
       nesting (a body of 100,000 `[`): an error, a crash of the Task, or memory exhaustion? Use a synthetic body; record the firmware.
 
+## Lineup from a snapshot (#10)
+
+Nothing here runs under the headless interpreter: the tests (`tests/lineupfromsnapshot.test.brs`) cover the engine over the synthetic
+library, not the Task node, the scene wiring or the speed on a device. Sideload with the launch argument `syntheticLibrary=1` (the
+debug switch, `source/main.bs`); without it the stand-in lineup shows, as before. Use a synthetic library only; never a real one.
+
+- [ ] **The debug switch reaches the task.** Launched with `syntheticLibrary=1`, the card says "Loading the lineup", then the guide
+      shows engine channels (names such as "Saturday Morning", numbers from the catalog: 16, 20, 28, ...), with titles "Film N", "Show A"
+      and "S1 E2 - Episode A1x2". Launched without it, the five "Synthetic One..Five" stand-in channels show. If the switch is set after
+      the stand-in's first run has finished, the scene starts over once (no tuned event for the stand-in lineup survives).
+- [ ] **How long the first lineup takes.** Time from launch to the guide on each model you have, lowest-end first. Headless on a busy
+      machine, 126 items: the catalog builds in about 20 s, the synthetic snapshot in about 11 s, and each starter looked at costs about
+      1.7 s (the kid hold is rebuilt on every pool call: 0.75 s of that). The first five channels qualify within ten candidates; the task
+      looks at up to 30 candidates and stops at 24 channels or 120 s. Record the seconds; if the device is slower than the interpreter
+      here, lower `LineupFromSnapshotMaxCandidates()` or the budget, or fix the kid hold's cost first. The result must be the same on every
+      run and every device: if two runs show different channel numbers, the time budget (not the candidate count) stopped the walk.
+- [ ] **Off the render thread.** While the first lineup builds, the remote still responds (Home leaves the channel at once; Back is left to
+      Roku), and nothing else is drawn late. A watchdog or "not responding" at any point means the Task is running on the render thread.
+- [ ] **The cache.** After the first lineup, the one-minute rebuild is quick (it rebuilds only the guide model): the now line moves on
+      without a pause or a loading card. The engine runs again only when the half hour changes; at the half hour a pause of the first
+      lineup's length must not freeze the picture or the keys. The cache is a field of the Task node (`cache`); confirm the second run
+      sees it (a rebuild that takes as long as the first means the field is not shared between runs).
+- [ ] **The guide shape.** A row per channel, numbers ascending; each row is filled across the 7 hour window with programmes and, where the
+      day's blocks were cut (more than 64 around the window), an "Off air" slate; no row is empty; the window across 06:00 local (the
+      broadcast-day start) shows a programme ending and the next starting at 06:00 with no gap. Run it once with the clock set to 03:00
+      to see two broadcast days in one window.
+- [ ] **Titles.** Every title is at most 80 characters and shows no box or odd glyph (the synthetic names are plain; a real library's are
+      the Jellyfin client's to check against the cap and the control-character strip).
+- [ ] **Fallback.** With the time budget made tiny (edit `LineupFromSnapshotBudgetMs()` for the build), the engine refuses ("The time
+      budget ran out before the lineup was chosen"), and the stand-in lineup shows instead of "Nothing is on right now". Put the budget
+      back.
+- [ ] **Flip and tune on engine channels.** Up/Down visit every engine channel by number, wrapping; `tuned` carries the channel's
+      `starter:<key>` ID and the item on air, with an offset that matches the guide's cell.
+
 ## Playing the schedule from a Jellyfin 12 server (#9, playback slice)
 
 Headless tests cover the URL and header text and the "what to play now" decisions (`tests/playback.test.brs`). Everything below needs a

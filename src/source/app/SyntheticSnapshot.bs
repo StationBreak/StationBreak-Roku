@@ -1,0 +1,127 @@
+' A synthetic library snapshot, for the headless tests and for the on-device demo (the debug switch of LineupTask). Pure: no clock, no
+' network, no randomness; the same call gives the same snapshot. Every name says it is synthetic ("Film 1", "Show A", "Episode A3"), every ID
+' is made up (a kind digit, then a number, in 32 digits of hex), and nothing here came from a real server.
+'
+' What it holds: three libraries, 30 films, 8 series with 12 episodes each (three seasons), and the genres, tags and production years that make
+' several catalog starters resolve (a genre starter, a decade starter, a tag starter). The shape is what PoolSnapshotOf (RuleSnapshot.bs)
+' builds, plus one member of its own, `details`: { <item ID>: { season, episode } } for the episodes (the snapshot has no season or episode
+' number: the rules never read them, the scheduler does, to play a series in order, and the guide shows them). The Jellyfin client fills the
+' same member when it syncs; LineupFromSnapshot reads it and works without it (an episode with no entry plays in the order of its ID).
+
+function SyntheticServerId() as string
+    return "5e000000000000000000000000000001"
+end function
+
+' A made-up canonical ID: `kind` (one digit, 0 to 9), then `number` in decimal, 32 characters in all, which are all hex digits.
+function SyntheticId(kind as integer, number as integer) as string
+    return kind.toStr() + Right(String(31, "0") + number.toStr(), 31)
+end function
+
+' The film profiles, used in turn: genres and rating. Four in ten films are made for children (Family, Animation, Fantasy, tagged Kids), so the kid
+' starters resolve too.
+function SyntheticFilmProfiles() as object
+    return [
+        { genres: ["Comedy"], rating: "PG-13" },
+        { genres: ["Drama"], rating: "R" },
+        { genres: ["Action"], rating: "PG-13" },
+        { genres: ["Science Fiction"], rating: "PG-13" },
+        { genres: ["Thriller"], rating: "R" },
+        { genres: ["Comedy", "Romance"], rating: "PG-13" },
+        { genres: ["Family", "Kids"], rating: "G" },
+        { genres: ["Family", "Animation", "Kids"], rating: "G" },
+        { genres: ["Family", "Animation", "Kids"], rating: "G" },
+        { genres: ["Fantasy", "Family", "Kids"], rating: "G" }
+    ]
+end function
+
+' The series: name, genres, tags, rating, minutes an episode, production year.
+function SyntheticSeriesList() as object
+    return [
+        { letter: "A", name: "Show A", genres: ["Comedy"], tags: ["sitcom"], rating: "TV-PG", minutes: 30, year: 1998 },
+        { letter: "B", name: "Show B", genres: ["Drama"], tags: ["prestige"], rating: "TV-14", minutes: 50, year: 2012 },
+        { letter: "C", name: "Show C", genres: ["Crime", "Mystery"], tags: ["detective"], rating: "TV-14", minutes: 45, year: 1987 },
+        { letter: "D", name: "Show D", genres: ["Animation", "Comedy"], tags: ["cartoon"], rating: "TV-Y7", minutes: 30, year: 2004 },
+        { letter: "E", name: "Show E", genres: ["Reality"], tags: ["reality tv"], rating: "TV-PG", minutes: 42, year: 2016 },
+        { letter: "F", name: "Show F", genres: ["Documentary"], tags: ["history"], rating: "TV-G", minutes: 48, year: 2021 },
+        { letter: "G", name: "Show G", genres: ["Science Fiction"], tags: ["space"], rating: "TV-14", minutes: 44, year: 1993 },
+        { letter: "H", name: "Show H", genres: ["Comedy", "Talk"], tags: ["talk show"], rating: "TV-PG", minutes: 30, year: 1975 }
+    ]
+end function
+
+' The synthetic snapshot: { ok: true, value: snapshot } (as PoolSnapshotOf), the value carrying `details` too. The build is whole or fails
+' as PoolSnapshotOf does (it cannot, for this data: the tests pin that).
+function SyntheticSnapshotOf() as object
+    createdAt = 1600000000000#
+    libraryMovies = SyntheticId(5, 1)
+    libraryShows = SyntheticId(5, 2)
+    libraryOther = SyntheticId(5, 3)
+    rawItems = []
+    rawSeries = []
+    details = {}
+    profiles = SyntheticFilmProfiles()
+    for number = 1 to 30
+        rawItems.push({
+            id: SyntheticId(1, number),
+            kind: "movie",
+            libraryId: libraryMovies,
+            name: "Film " + number.toStr(),
+            productionYear: 1955 + ((number * 7) mod 70),
+            officialRating: profiles[number mod profiles.count()].rating,
+            genres: profiles[number mod profiles.count()].genres,
+            tags: [],
+            studios: ["Studio " + (1 + (number mod 3)).toStr()],
+            runtimeMs: (0# + 80 + ((number * 13) mod 50)) * 60000#,
+            createdAtMs: createdAt
+        })
+    end for
+    index = 0
+    for each show in SyntheticSeriesList()
+        index = index + 1
+        seriesId = SyntheticId(2, index)
+        rawSeries.push({
+            id: seriesId,
+            name: show.name,
+            officialRating: show.rating,
+            genres: show.genres,
+            tags: show.tags,
+            studios: ["Studio " + (1 + (index mod 3)).toStr()]
+        })
+        libraryFor = libraryShows
+        if show.letter = "E" or show.letter = "F"
+            libraryFor = libraryOther
+        end if
+        for episode = 1 to 12
+            season = 1
+            inSeason = episode
+            if episode > 8
+                season = 3
+                inSeason = episode - 8
+            else if episode > 4
+                season = 2
+                inSeason = episode - 4
+            end if
+            id = SyntheticId(3, index * 100 + episode)
+            rawItems.push({
+                id: id,
+                kind: "episode",
+                libraryId: libraryFor,
+                seriesId: seriesId,
+                seasonId: SyntheticId(4, index * 10 + season),
+                name: "Episode " + show.letter + season.toStr() + "x" + inSeason.toStr(),
+                productionYear: show.year,
+                officialRating: show.rating,
+                genres: [],
+                tags: [],
+                studios: [],
+                runtimeMs: (0# + show.minutes) * 60000#,
+                createdAtMs: createdAt
+            })
+            details[id] = { season: season, episode: inSeason }
+        end for
+    end for
+    built = PoolSnapshotOf(rawItems, rawSeries, [])
+    if built.ok
+        built.value.details = details
+    end if
+    return built
+end function

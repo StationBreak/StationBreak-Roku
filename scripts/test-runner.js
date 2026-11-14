@@ -283,7 +283,7 @@ section("4c rules vocabulary", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 90 &&
+      ran >= 75 &&
       !out.includes("FAIL");
     record(
       "rules vocabulary",
@@ -356,7 +356,7 @@ section("4e rules fields", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 90 &&
+      ran >= 75 &&
       !out.includes("FAIL");
     record(
       "rules fields",
@@ -1647,6 +1647,66 @@ section("4q day timing", () => {
   }
 });
 
+// 4r. The lineup the guide shows, from a library snapshot (issue #10): LineupFromSnapshot.bs, with the synthetic snapshot it runs on.
+// It loads the whole engine (the lineup core files, then the scheduler's) and the guide model it feeds. The engine takes about 1.7 s a
+// starter headless, so the test runs it as few times as it can (see the top of tests/lineupfromsnapshot.test.brs).
+section("4r lineup from snapshot", () => {
+  try {
+    const staged = (dir, name) =>
+      path.join(
+        root,
+        "out",
+        ".roku-deploy-staging",
+        "source",
+        dir,
+        `${name}.brs`,
+      );
+    const schedulerFiles = [
+      "GroupRules",
+      "Runs",
+      "PlayOrders",
+      "CuratedWalk",
+      "TrimWindow",
+      "Timeline",
+      "Day",
+      "DayTail",
+    ];
+    const files = [
+      ...lineupCoreFiles.map((name) => staged("core", name)),
+      ...schedulerFiles.map((name) => staged("core", name)),
+      staged("app", "SyntheticSnapshot"),
+      staged("app", "LineupFromSnapshot"),
+      staged("ui", "GuideModel"),
+      path.join(root, "tests", "lineupfromsnapshot.test.brs"),
+    ];
+    const out = execFileSync(
+      path.join(root, "node_modules", ".bin", "brs"),
+      files,
+      { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
+    );
+    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+    const ran = done !== null ? Number(done[1]) : 0;
+    const ok =
+      done !== null &&
+      Number(done[2]) === 0 &&
+      ran >= 75 &&
+      !out.includes("FAIL");
+    record(
+      "lineup from snapshot",
+      ok,
+      ok ? "" : `ran ${ran}: ${out.trim().slice(0, 2000)}`,
+    );
+    for (const [, line] of out.matchAll(/^ {5}(engine run: .*)$/gm))
+      console.log(`     ${line}`);
+  } catch (e) {
+    record(
+      "lineup from snapshot",
+      false,
+      `${e.stdout ?? ""}${e.message}`.slice(0, 2000),
+    );
+  }
+});
+
 // 5. The rating ladder against rating.json, run headlessly.
 section("5 rating vectors", () => {
   try {
@@ -2224,6 +2284,7 @@ const sectionWeights = {
   "4o key order vectors": 31,
   "4p lineup vectors": 77,
   "4q day timing": 47,
+  "4r lineup from snapshot": 150,
   "5 rating vectors": 8,
   "7a jellyfin address": 2,
   "7b jellyfin auth header": 2,

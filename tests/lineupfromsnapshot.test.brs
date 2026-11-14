@@ -1,0 +1,338 @@
+' Headless test for src/source/app/LineupFromSnapshot.bs (the lineup the engine works out from a snapshot) and SyntheticSnapshot.bs (the
+' made-up library it runs on in tests and on the device demo). Real-sized timestamps (about 1.76e12 ms, past 32 bits) are used throughout.
+' Prints one FAIL line per failed check and a DONE line. Test data is synthetic.
+'
+' The engine costs about 1.7 s a starter headless, so the tests run it as few times as they can: one run over 5 channels (the shared one,
+' `lineup`), one with 3 candidates, and one starter on its own for the day arithmetic and determinism.
+
+sub check(name as string, ok as boolean)
+    m.total = m.total + 1
+    if not ok
+        m.failed = m.failed + 1
+        print "FAIL " + name
+    end if
+end sub
+
+function hasControl(text as string) as boolean
+    for index = 1 to len(text)
+        code = Asc(Mid(text, index, 1))
+        if code < 32 or (code >= 127 and code <= 159)
+            return true
+        end if
+    end for
+    return false
+end function
+
+function startsWith(text as string, prefix as string) as boolean
+    return Left(text, len(prefix)) = prefix
+end function
+
+function countOf(snapshot as object, wantEpisodes as boolean) as integer
+    total = 0
+    for each entry in snapshot.items
+        if entry.isEpisode = wantEpisodes
+            total = total + 1
+        end if
+    end for
+    return total
+end function
+
+function numbersOf(lineup as object) as object
+    out = []
+    for each channel in lineup.channels
+        out.push(channel.number)
+    end for
+    return out
+end function
+
+function contiguousDay(day as object) as boolean
+    cursor = day.startMs
+    for each block in day.blocks
+        if block.startMs <> cursor or block.endMs <= block.startMs
+            return false
+        end if
+        cursor = block.endMs
+    end for
+    return cursor = day.endMs
+end function
+
+function hasReason(stats as object, reason as string) as boolean
+    for each found in stats.reasons
+        if found = reason
+            return true
+        end if
+    end for
+    return false
+end function
+
+function expiredTimer() as object
+    return { totalMilliseconds: function() as integer
+        return 999999
+    end function }
+end function
+
+sub testSnapshot()
+    built = SyntheticSnapshotOf()
+    check("the synthetic snapshot builds", built.ok)
+    snapshot = built.value
+    check("30 films", countOf(snapshot, false) = 30)
+    check("96 episodes", countOf(snapshot, true) = 96)
+    check("8 series", snapshot.series.count() = 8)
+    check("nothing dropped", snapshot.droppedItems = 0 and snapshot.droppedSeries = 0)
+    libraries = {}
+    ids = {}
+    names = true
+    for each entry in snapshot.items
+        libraries[entry.libraryId] = true
+        ids[entry.id] = true
+        if not (startsWith(entry.name, "Film ") or startsWith(entry.name, "Episode "))
+            names = false
+        end if
+    end for
+    check("three libraries", libraries.count() = 3)
+    check("every ID is its own", ids.count() = 126)
+    check("every item name says what it is (synthetic)", names)
+    named = true
+    for each id in snapshot.series
+        if not startsWith(snapshot.series[id].name, "Show ")
+            named = false
+        end if
+    end for
+    check("every series name is synthetic", named)
+    check("a detail for every episode", snapshot.details.count() = 96)
+    check("details are season and episode", snapshot.details[SyntheticId(3, 101)].season = 1 and snapshot.details[SyntheticId(3, 109)].season = 3)
+    check("the server ID is canonical", type(StrictId(SyntheticServerId())) <> "Invalid")
+    again = SyntheticSnapshotOf()
+    check("deterministic", FormatJson(again.value.items) = FormatJson(snapshot.items))
+end sub
+
+sub testTitles()
+    check("plain text is kept", LineupTitleText("Film 1") = "Film 1")
+    check("not text is empty", LineupTitleText(invalid) = "" and LineupTitleText(5) = "" and LineupTitleText({}) = "")
+    check("controls are taken out", LineupTitleText("A" + Chr(7) + "B" + Chr(0) + "C" + Chr(127) + "D") = "ABCD")
+    check("a line break is a space", LineupTitleText("A" + Chr(10) + "B" + Chr(13) + Chr(10) + "C" + Chr(9) + "D") = "A B C D")
+    check("ends are trimmed, runs of spaces folded", LineupTitleText("  A    B  ") = "A B")
+    check("only controls is empty", LineupTitleText(Chr(1) + Chr(2)) = "")
+    check("bidi overrides and the byte order mark are taken out", LineupTitleText("A" + Chr(8238) + "B" + Chr(8294) + "C" + Chr(65279)) = "ABC")
+    long = String(500, "x")
+    check("capped at 80", len(LineupTitleText(long)) = 80)
+    check("exactly 80 stays", len(LineupTitleText(String(80, "y"))) = 80 and len(LineupTitleText(String(79, "y"))) = 79)
+    pair = String(79, "z") + Chr(55357) + Chr(56832)
+    check("never ends on half a surrogate pair", len(LineupTitleText(pair)) = 79)
+    check("a long run of controls in front does not eat the title", LineupTitleText(String(100, Chr(7)) + "Film") = "Film")
+end sub
+
+sub testItemInfo()
+    ' Hostile names, through the snapshot builders: the guide's text is the capped, stripped one.
+    hostile = "Show" + Chr(7) + String(300, "n")
+    raw = [
+        { id: SyntheticId(1, 1), kind: "movie", libraryId: SyntheticId(5, 1), name: "Bad" + Chr(10) + "Title" + Chr(7), runtimeMs: 6000000#, createdAtMs: 0# },
+        { id: SyntheticId(1, 2), kind: "movie", libraryId: SyntheticId(5, 1), runtimeMs: 6000000#, createdAtMs: 0# },
+        { id: SyntheticId(1, 3), kind: "episode", libraryId: SyntheticId(5, 1), seriesId: SyntheticId(2, 1), name: String(200, "e"), runtimeMs: 1800000#, createdAtMs: 0# }
+    ]
+    built = PoolSnapshotOf(raw, [{ id: SyntheticId(2, 1), name: hostile }], [])
+    check("the hostile snapshot builds", built.ok)
+    snapshot = built.value
+    details = { }
+    details[SyntheticId(1, 3)] = { season: 2, episode: 5 }
+    one = LineupFromSnapshotItemInfo(snapshot.items[0], snapshot, details)
+    check("a line break in a title is a space, controls are gone", one.title = "Bad Title" and one.kind = "movie")
+    two = LineupFromSnapshotItemInfo(snapshot.items[1], snapshot, details)
+    check("an item with no name is Untitled", two.title = "Untitled")
+    three = LineupFromSnapshotItemInfo(snapshot.items[2], snapshot, details)
+    check("an episode: kind, season and episode", three.kind = "episode" and three.season = 2 and three.episode = 5)
+    check("an episode's title is capped", len(three.title) = 80)
+    check("its series name is capped and stripped", len(three.seriesName) = 80 and not hasControl(three.seriesName) and startsWith(three.seriesName, "Shown"))
+    gone = LineupFromSnapshotItemInfo(invalid, snapshot, details)
+    check("an item the snapshot lacks is Untitled, never a crash", gone.title = "Untitled")
+end sub
+
+sub testRefusals()
+    snapshot = SyntheticSnapshotOf().value
+    nowMs = 1762578000000# + 80220000#
+    check("no snapshot is refused", not LineupFromSnapshot(invalid, SyntheticServerId(), nowMs, -300, invalid).ok)
+    check("a snapshot of the wrong shape is refused", not LineupFromSnapshot({ items: 1 }, SyntheticServerId(), nowMs, -300, invalid).ok)
+    check("a server ID that is not an ID is refused", not LineupFromSnapshot(snapshot, "not-an-id", nowMs, -300, invalid).ok)
+    check("a server ID that is not text is refused", not LineupFromSnapshot(snapshot, 5, nowMs, -300, invalid).ok)
+    check("an offset out of range is refused", not LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, 2000, invalid).ok)
+    late = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { timer: expiredTimer(), budgetMs: 1 })
+    check("a spent time budget before the lineup is chosen is a refusal, not an empty lineup", not late.ok)
+end sub
+
+sub testCandidateCap()
+    snapshot = SyntheticSnapshotOf().value
+    nowMs = 1762578000000# + 80220000#
+    made = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { maxCandidates: 3 })
+    check("three candidates: ok", made.ok)
+    check("three were looked at", made.value.stats.considered = 3)
+    check("fewer than the threshold qualify, so nothing is on", made.value.channels.count() = 0 and made.value.items.count() = 0)
+    check("the candidate cap is the reason", hasReason(made.value.stats, "candidate cap"))
+    check("the finalise threshold is the other", hasReason(made.value.stats, "fewer than the finalise threshold qualify"))
+end sub
+
+' One starter on its own: the days of the guide window across two broadcast days, and determinism.
+sub testOneStarter()
+    snapshot = SyntheticSnapshotOf().value
+    catalog = StarterCatalog().value
+    collections = CollectionNamesOfSnapshot(snapshot).value
+    names = LibraryNamesNew(snapshot, collections)
+    recipe = StarterCatalogRecipe(catalog, "saturday-morning")
+    found = LineupFromSnapshotQualify(recipe, SyntheticServerId(), -300, collections, names, snapshot, snapshot.details)
+    check("a kid starter qualifies over the synthetic library", type(found) = "roAssociativeArray")
+    again = LineupFromSnapshotQualify(recipe, SyntheticServerId(), -300, collections, names, snapshot, snapshot.details)
+    check("determinism: the same starter, the same day items", FormatJson(found.dayItems) = FormatJson(again.dayItems))
+    settings = found.settings
+    ' 2025-11-09 03:10 local (UTC-5): the guide window (03:00 to 10:00) crosses the 06:00 broadcast-day start, so two days.
+    midnight = 1762664400000#
+    nowMs = midnight + 11400000#
+    fromMs = nowMs - SchedFloorMod(nowMs, 1800000#)
+    toMs = fromMs + 25200000#
+    first = SchedFloorDiv(fromMs + settings.offsetMs - settings.startMs, settings.epochMs)
+    last = SchedFloorDiv(toMs - 1# + settings.offsetMs - settings.startMs, settings.epochMs)
+    check("two epochs", last = first + 1#)
+    stats = { truncated: false }
+    built = LineupFromSnapshotDays(settings, found.dayItems, first, last, fromMs, toMs, 64, stats)
+    check("the days build", built.ok)
+    days = built.value
+    check("two days", days.count() = 2)
+    check("the days are consecutive, 24 hours each", days[0].endMs = days[1].startMs and days[0].endMs - days[0].startMs = 86400000# and days[1].endMs - days[1].startMs = 86400000#)
+    check("the first day starts at 06:00 local", days[0].startMs = midnight - 86400000# + 21600000#)
+    check("every day is a contiguous cover", contiguousDay(days[0]) and contiguousDay(days[1]))
+    check("a programme airs in the window", LineupFromSnapshotHasProgramme(days))
+    again = LineupFromSnapshotDays(settings, again.dayItems, first, last, fromMs, toMs, 64, { truncated: false })
+    check("determinism: the same days", FormatJson(again.value) = FormatJson(days))
+    ' Only a handful of blocks: the cut is a slate, and says so.
+    cutStats = { truncated: false }
+    cut = LineupFromSnapshotDays(settings, found.dayItems, first, last, fromMs, toMs, 3, cutStats)
+    check("a block cap cuts the day", cutStats.truncated)
+    covered = true
+    programmes = 0
+    for each day in cut.value
+        if not contiguousDay(day)
+            covered = false
+        end if
+        for each block in day.blocks
+            if type(block.itemId) <> "Invalid"
+                programmes = programmes + 1
+            end if
+        end for
+    end for
+    check("a cut day is still a contiguous cover", covered)
+    check("at most 3 programmes a day are kept", programmes <= 6)
+end sub
+
+' The shared run: 5 channels.
+sub testLineup()
+    snapshot = SyntheticSnapshotOf().value
+    ' 2025-11-08 22:17 at UTC-5: local midnight is 1762578000000, and now is 22 h 17 min after it. The guide window is 22:00 to 05:00.
+    midnight = 1762578000000#
+    nowMs = midnight + 80220000#
+    clock = CreateObject("roTimespan")
+    made = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { maxChannels: 5, timer: clock, budgetMs: 600000 })
+    print "     engine run: " + clock.totalMilliseconds().toStr() + " ms"
+    check("the lineup builds", made.ok)
+    if not made.ok
+        print "     " + made.reason
+        return
+    end if
+    lineup = made.value
+    check("the lineup carries nowMs", lineup.nowMs = nowMs)
+    check("five channels (the channel cap)", lineup.channels.count() = 5)
+    check("the channel cap is the reason", hasReason(lineup.stats, "channel cap"))
+    check("numbered as the catalog numbers them, ascending", FormatJson(numbersOf(lineup)) = "[16,20,28,36,40]")
+    check("the first is the starter's permanent ID", lineup.channels[0].id = "starter:saturday-morning" and lineup.channels[0].name = "Saturday Morning")
+    check("stats count what was looked at", lineup.stats.qualifying = 5 and lineup.stats.channels = 5 and lineup.stats.considered <= LineupFromSnapshotMaxCandidates() and not lineup.stats.truncated)
+    check("the defaults hold more than the finalise threshold", LineupFromSnapshotMaxChannels() >= LineupFinaliseThreshold() and LineupFromSnapshotMaxBlocksPerDay() > 28 and LineupTitleMaxChars() = 80)
+
+    allProgrammes = true
+    covered = true
+    inItems = true
+    titlesOk = true
+    shapeOk = true
+    blockCapOk = true
+    uniqueNumbers = {}
+    for each channel in lineup.channels
+        uniqueNumbers[channel.number.toStr()] = true
+        if type(channel.hidden) <> "Invalid"
+            allProgrammes = false
+        end if
+        ' The window 22:00 to 05:00 is inside the broadcast day that starts at 06:00 local: one day.
+        if channel.days.count() <> 1
+            shapeOk = false
+        else
+            day = channel.days[0]
+            if day.startMs <> midnight + 21600000# or day.endMs <> midnight + 21600000# + 86400000#
+                shapeOk = false
+            end if
+        end if
+        for each day in channel.days
+            if not contiguousDay(day)
+                covered = false
+            end if
+            if day.blocks.count() > LineupFromSnapshotMaxBlocksPerDay() + 2
+                blockCapOk = false
+            end if
+            for each block in day.blocks
+                if type(block.itemId) <> "Invalid"
+                    if not lineup.items.doesExist(block.itemId)
+                        inItems = false
+                    end if
+                end if
+            end for
+        end for
+    end for
+    check("numbers are unique", uniqueNumbers.count() = 5)
+    check("no channel is hidden: each airs something", allProgrammes)
+    check("one broadcast day, 06:00 to 06:00", shapeOk)
+    check("every day is a contiguous cover", covered)
+    check("blocks per day are capped", blockCapOk)
+    check("every block's item is in the lookup", inItems)
+    check("the lookup holds only what airs", lineup.items.count() > 0 and lineup.items.count() <= 126)
+    for each id in lineup.items
+        info = lineup.items[id]
+        if len(info.title) > 80 or len(info.title) = 0 or hasControl(info.title)
+            titlesOk = false
+        end if
+        if not (startsWith(info.title, "Film ") or startsWith(info.title, "Episode "))
+            titlesOk = false
+        end if
+        if info.kind = "episode"
+            if type(info.season) <> "Integer" or type(info.episode) <> "Integer" or not startsWith(info.seriesName, "Show ")
+                titlesOk = false
+            end if
+        else if info.kind <> "movie"
+            titlesOk = false
+        end if
+    end for
+    check("every title is a capped, stripped synthetic one", titlesOk)
+
+    ' The guide model the UI builds from it.
+    model = GuideBuildModel(lineup, nowMs, GuideWindowSpanMs())
+    check("the guide has a row per channel, in number order", model.rows.count() = 5 and model.rows[0].number = 16 and model.rows[4].number = 40)
+    cells = true
+    for each row in model.rows
+        if row.cells.count() = 0
+            cells = false
+        end if
+    end for
+    check("every row has cells", cells)
+    check("the window opens at 22:00 and spans 7 hours", model.originMs = midnight + 79200000# and model.endMs = model.originMs + 25200000#)
+    first = model.rows[0].cells[0]
+    check("the first cell is a programme that holds the half hour of now", first.kind = "program" and first.shownStartMs <= model.originMs and first.endMs > model.originMs)
+    onAir = GuideWhatsOn(lineup.channels[0], nowMs)
+    check("what's on at now is a programme", type(onAir) = "roAssociativeArray" and type(onAir.item) <> "Invalid")
+    check("the flipping order is every channel, by number", GuideFlipOrder(lineup).count() = 5)
+end sub
+
+sub main()
+    m.total = 0
+    m.failed = 0
+    testSnapshot()
+    testTitles()
+    testItemInfo()
+    testRefusals()
+    testOneStarter()
+    testCandidateCap()
+    testLineup()
+    print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
+end sub

@@ -7,6 +7,7 @@
         <field id="startOffsetMs" type="integer" alias="live.startOffsetMs" />
         <field id="tuned" type="assocarray" alias="live.tuned" />
         <field id="exitRequested" type="boolean" alias="live.exitRequested" />
+        <field id="syntheticLibrary" type="boolean" alias="live.syntheticLibrary" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/MainScene.bs" />
     <children>
