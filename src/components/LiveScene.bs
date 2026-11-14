@@ -37,6 +37,7 @@ sub init()
     m.channel = invalid
     m.guideOpen = false
     m.hasStream = false
+    m.rerunAfterTask = false
     m.offsetMinutes = clockOffsetMinutes()
     m.task.observeField("result", "onLineup")
     m.guide.observeField("action", "onGuideAction")
@@ -71,6 +72,19 @@ end function
 
 ' ---------------------------------------------------------------------------------------------------------------- lineup
 
+' The debug switch arrives after init (Main sets it once the scene exists), by when the first run, the stand-in's, has started. Start the
+' lineup over: the next result is a first one again (tuned, banner), because it is another lineup.
+sub onSyntheticLibraryChanged()
+    m.task.useSyntheticSnapshot = m.top.syntheticLibrary
+    m.channel = invalid
+    showCard("StationBreak", "Loading the lineup")
+    if m.task.state = "run"
+        m.rerunAfterTask = true
+    else
+        startLineupTask()
+    end if
+end sub
+
 sub startLineupTask()
     m.task.nowSeconds = clockNowSeconds()
     m.task.utcOffsetMinutes = m.offsetMinutes
@@ -87,6 +101,12 @@ end sub
 sub onLineup(event as object)
     result = event.getData()
     if result = invalid
+        return
+    end if
+    if m.rerunAfterTask
+        ' A result of the lineup this run was started for before the switch was set: drop it and start again.
+        m.rerunAfterTask = false
+        startLineupTask()
         return
     end if
     m.lineup = result.lineup
