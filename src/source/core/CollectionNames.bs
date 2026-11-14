@@ -1,0 +1,66 @@
+' The current names of an account's collections that are not deleted, by ID (spec 12). A snapshot holds no names for the recipes' hints
+' ("Kaiju") to be matched against, so these do. Ported from CollectionNames.kt. A name is text a person typed: it is never an
+' associative-array key and never reaches a log.
+'
+' The names are { ids, byId }: `ids` the canonical IDs that have a name, in ascending (canonical-ID) order, so there is one order
+' whatever order the names came from, and `byId` an associative array of ID to name (every ID is 32 lower-case hex characters, so a key
+' never folds into another). CollectionNamesNew copies what it is given, so a later change to the input is not seen.
+
+' The names of `entries`, an array of { id, name } (the port's form of Kotlin's Map<CanonicalId, String>, which cannot hold an ID twice
+' or one that is not canonical; here both are refused, with reasons of the port's own). { ok: true, value } or { ok: false, reason }.
+function CollectionNamesNew(entries as object) as object
+    pairs = []
+    for each entry in entries
+        if type(entry) <> "roAssociativeArray"
+            return RulesFieldBad("A collection name entry is not an entry")
+        end if
+        id = entry.lookup("id")
+        name = entry.lookup("name")
+        if type(id) <> "String" and type(id) <> "roString"
+            return RulesFieldBad("A collection has no canonical ID")
+        end if
+        if StrictId(id) = invalid
+            return RulesFieldBad("A collection has no canonical ID")
+        end if
+        if type(name) <> "String" and type(name) <> "roString"
+            return RulesFieldBad("A collection name is not text")
+        end if
+        pairs.push({ id: id, name: name })
+    end for
+    ' Lower-case hex: the text order of the IDs is their byte order.
+    pairs.sortBy("id")
+    ids = []
+    byId = {}
+    for each pair in pairs
+        if byId.doesExist(pair.id)
+            return RulesFieldBad("Two collections share an ID")
+        end if
+        byId[pair.id] = pair.name
+        ids.push(pair.id)
+    end for
+    return RulesFieldOk({ ids: ids, byId: byId })
+end function
+
+' The name of the collection `id`, or invalid when it is not one of these (unknown, or deleted). An ID that is not canonical names no
+' collection: an associative array folds case, so a capital would find a lower-case ID's entry.
+function CollectionNamesGet(names as object, id as dynamic) as dynamic
+    if type(id) <> "String" and type(id) <> "roString"
+        return invalid
+    end if
+    if StrictId(id) = invalid
+        return invalid
+    end if
+    return names.byId.lookup(id)
+end function
+
+' The names of the collections of a snapshot (RuleSnapshot.bs) that have one, as CollectionNamesNew gives them.
+function CollectionNamesOfSnapshot(snapshot as object) as object
+    entries = []
+    for each id in snapshot.collections
+        collection = snapshot.collections[id]
+        if collection.name <> invalid
+            entries.push({ id: collection.id, name: collection.name })
+        end if
+    end for
+    return CollectionNamesNew(entries)
+end function

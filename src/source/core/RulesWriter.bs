@@ -1,0 +1,527 @@
+' Writes rules in one stable form: fixed field order, two-space indent, a closing newline. Ported from RulesWriter.kt and
+' FiltersWriter.kt (writer.ts in StationBreak-VegaOS). A field that has a default is written only if the rules hold it, and the fields
+' of an `extras` come after the known ones, so a file read and written again keeps its text. The seed is written as the canonical
+' decimal string of its 64 bits (U64ToDecimal).
+'
+' THE TEXT IS KOTLIN'S. The reference builds a kotlinx.serialization tree and prints it with prettyPrint on and a two-space indent;
+' the printer is written out here (RulesWritePrint). An object is `{`, a newline, each member as indent, the quoted name, `: ` and
+' the value, joined by `,` and a newline, a newline, the closing indent and `}`; an empty object is `{}`, an empty array `[]`. A
+' string is quoted as kotlinx quotes it: `"` and `\` are escaped, and so are the C0 controls (`\b \t \n \f \r`, any other as a
+' lower-case `\u00xx`); every other character, 0x7F and the characters above 0x7F included, is written as it is. A number keeps the
+' spelling it was read with (an extras value) or is the decimal text of a whole number. Tests/ruleswriter.test.brs proves the text
+' against every published example file of the reference: each reads, then writes back to the same bytes.
+'
+' THE RESULT. BrightScript has no exceptions and Kotlin's `when` over the sealed Source is exhaustive; here a source of an unknown
+' kind, or an ordering, filler or filter kind that is not text, would be a half-written file, so a write returns { ok: true, value:
+' text } or { ok: false, reason } and never text it did not write in full.
+'
+' THE RULES are what RulesDecode.bs builds (see its header): `seed` is a U64, absent parts are `invalid`, every list of extras is an
+' array of { name, value } pairs, `value` being a strict-reader value (StrictJson.bs: bare text and booleans, or { kind } objects).
+' An `extras` that is missing reads as empty. An extra whose name is one the writer has already put is dropped, as Kotlin's `obj`
+' does; one that reuses the name of a known field that is absent (a `name` when the rules have none) is written.
+'
+' The printer builds the text as a list of pieces that is joined once (StrictJsonJoin): appending to one string in a loop is
+' quadratic. Strings are cut into pieces of RulesWritePiece() characters before they are read one character at a time, because mid()
+' costs the position it is asked for.
+
+' The characters taken per mid() call when a string is quoted.
+function RulesWritePiece() as integer
+    return 256
+end function
+
+' What the writer puts between two entries of the `sources` list.
+function RulesSourceSeparator() as string
+    return "," + Chr(10)
+end function
+
+' A failed write.
+function RulesWriteBad(reason as string) as object
+    return { ok: false, reason: reason }
+end function
+
+' --- strings ---------------------------------------------------------------------------------------------------------------
+
+' The two lower-case hex digits of a code below 256.
+function RulesWriteHex2(code as integer) as string
+    digits = "0123456789abcdef"
+    return mid(digits, (code \ 16) + 1, 1) + mid(digits, (code mod 16) + 1, 1)
+end function
+
+' The escape of a character that must be escaped (code 34, 92 or below 32), as kotlinx writes it.
+function RulesWriteEscapeOf(code as integer) as string
+    if code = 34
+        return Chr(92) + Chr(34)
+    end if
+    if code = 92
+        return Chr(92) + Chr(92)
+    end if
+    if code = 8
+        return Chr(92) + "b"
+    end if
+    if code = 9
+        return Chr(92) + "t"
+    end if
+    if code = 10
+        return Chr(92) + "n"
+    end if
+    if code = 12
+        return Chr(92) + "f"
+    end if
+    if code = 13
+        return Chr(92) + "r"
+    end if
+    return Chr(92) + "u00" + RulesWriteHex2(code)
+end function
+
+' The expression that finds a character that is escaped inside a JSON string: a C0 control (code 1 to 31: a string holds no NUL), `"`
+' or `\`. One native match tells a piece with nothing to escape, which is nearly every name, without reading it character by
+' character; it is built once and kept in `m`.
+function RulesWriteEscapeRegex() as object
+    rx = m.lookup("rulesWriteEscapeRegex")
+    if type(rx) <> "roRegex"
+        rx = CreateObject("roRegex", "[\x01-\x1f\x22\x5c]", "")
+        m.rulesWriteEscapeRegex = rx
+    end if
+    return rx
+end function
+
+' One piece of a string with its escapes; a piece with nothing to escape is handed back as it is.
+function RulesWriteEscapePiece(piece as string) as string
+    if not RulesWriteEscapeRegex().isMatch(piece)
+        return piece
+    end if
+    out = []
+    for i = 1 to len(piece)
+        c = mid(piece, i, 1)
+        code = asc(c)
+        if code < 32 or code = 34 or code = 92
+            out.push(RulesWriteEscapeOf(code))
+        else
+            out.push(c)
+        end if
+    end for
+    return StrictJsonJoin(out)
+end function
+
+' `text` in double quotes with its escapes: what JsonPrimitive(text).toString() gives.
+function RulesWriteQuote(text as string) as string
+    n = len(text)
+    size = RulesWritePiece()
+    if n <= size
+        return Chr(34) + RulesWriteEscapePiece(text) + Chr(34)
+    end if
+    parts = [Chr(34)]
+    at = 1
+    while at <= n
+        parts.push(RulesWriteEscapePiece(mid(text, at, size)))
+        at = at + size
+    end while
+    parts.push(Chr(34))
+    return StrictJsonJoin(parts)
+end function
+
+' --- the printer -------------------------------------------------------------------------------------------------------------
+
+' A whole number as a value of the tree: itself (RulesWriteScalar prints it as its decimal spelling, the number the reader would give).
+function RulesWriteInt(value as dynamic) as dynamic
+    return value
+end function
+
+' The two spaces of one level, depth times.
+function RulesWritePad(depth as integer) as string
+    return String(depth * 2, " ")
+end function
+
+' The text of a value that is not an array or an object (bare text, a bare boolean, a whole number, a number, null), or invalid for one that is. Most
+' members are of this kind, and it lets a member be one piece of text rather than several.
+function RulesWriteScalar(value as dynamic, st as object) as dynamic
+    t = type(value)
+    if t = "String" or t = "roString"
+        return RulesWriteQuote(value)
+    end if
+    if t = "Boolean" or t = "roBoolean"
+        if value
+            return "true"
+        end if
+        return "false"
+    end if
+    if t = "Integer" or t = "roInt" or t = "roInteger"
+        return RulesNumberOf(value)
+    end if
+    kind = StrictJsonKind(value)
+    if kind = "null"
+        return "null"
+    end if
+    if kind = "number"
+        return value.text
+    end if
+    if kind = "unknown"
+        if not RulesWriteIsOrdered(value)
+            ' Nothing else is a value (a missing member, an object with no kind): the write fails, it does not print null.
+            RulesWriteProblem(st, "A value the writer cannot write")
+            return "null"
+        end if
+    end if
+    return invalid
+end function
+
+' Appends the text of `value` printed at `depth` to `parts`, after `lead` (what comes before it on its line: the separator, the indent
+' and the member name). A value is: bare text, a bare boolean, a number { kind: "number", text }, { kind: "null" }, an array
+' { kind: "array", items }, an object the strict reader built ({ kind: "object", keys, members }) or the writer's own ordered object
+' ({ kind: "members", names, values }, below).
+sub RulesWritePrint(lead as string, value as dynamic, depth as integer, parts as object, st as object)
+    scalar = RulesWriteScalar(value, st)
+    if scalar <> invalid
+        parts.push(lead + scalar)
+        return
+    end if
+    if StrictJsonKind(value) = "array"
+        RulesWriteArray(lead, value.items, depth, parts, st)
+    else if StrictJsonKind(value) = "object"
+        names = value.keys
+        values = []
+        for each name in names
+            values.push(StrictJsonGet(value, name))
+        end for
+        RulesWriteMembers(lead, names, values, depth, parts, st)
+    else
+        RulesWriteMembers(lead, value.names, value.values, depth, parts, st)
+    end if
+end sub
+
+' True for the writer's own ordered object.
+function RulesWriteIsOrdered(value as dynamic) as boolean
+    if type(value) <> "roAssociativeArray"
+        return false
+    end if
+    kind = value.lookup("kind")
+    if not RulesWriteIsText(kind)
+        return false
+    end if
+    return RulesStrEq(kind, "members")
+end function
+
+sub RulesWriteArray(lead as string, items as object, depth as integer, parts as object, st as object)
+    if items.count() = 0
+        parts.push(lead + "[]")
+        return
+    end if
+    inner = RulesWritePad(depth + 1)
+    parts.push(lead + "[" + Chr(10))
+    for i = 0 to items.count() - 1
+        before = inner
+        if i > 0
+            before = "," + Chr(10) + inner
+        end if
+        RulesWritePrint(before, items[i], depth + 1, parts, st)
+    end for
+    parts.push(Chr(10) + RulesWritePad(depth) + "]")
+end sub
+
+sub RulesWriteMembers(lead as string, names as object, values as object, depth as integer, parts as object, st as object)
+    if names.count() = 0
+        parts.push(lead + "{}")
+        return
+    end if
+    inner = RulesWritePad(depth + 1)
+    parts.push(lead + "{" + Chr(10))
+    for i = 0 to names.count() - 1
+        before = inner
+        if i > 0
+            before = "," + Chr(10) + inner
+        end if
+        RulesWritePrint(before + RulesWriteQuote(names[i]) + ": ", values[i], depth + 1, parts, st)
+    end for
+    parts.push(Chr(10) + RulesWritePad(depth) + "}")
+end sub
+
+' --- the tree ----------------------------------------------------------------------------------------------------------------
+
+' An empty ordered object.
+function RulesWriteObject() as object
+    return { kind: "members", names: [], values: [] }
+end function
+
+' Adds a member at the end (the writer never sets a name twice).
+sub RulesWriteSet(obj as object, name as string, value as dynamic)
+    obj.names.push(name)
+    obj.values.push(value)
+end sub
+
+' The list of extras of `o`, or an empty list when it has none.
+function RulesWriteExtrasOf(o as object) as object
+    extras = o.lookup("extras")
+    if type(extras) = "roArray"
+        return extras
+    end if
+    return []
+end function
+
+' `obj` with the extras of `o` after its known members: an extra that reuses a name `obj` already holds is dropped (Kotlin's obj).
+function RulesWriteWithExtras(obj as object, o as object) as object
+    for each pair in RulesWriteExtrasOf(o)
+        if not RulesNameIn(pair.name, obj.names)
+            RulesWriteSet(obj, pair.name, pair.value)
+        end if
+    end for
+    return obj
+end function
+
+' True for a member that is present: not invalid.
+function RulesWriteHas(value as dynamic) as boolean
+    return value <> invalid
+end function
+
+function RulesWriteIsText(value as dynamic) as boolean
+    return type(value) = "String" or type(value) = "roString"
+end function
+
+' The tree of one source; a source of a kind the writer does not know is noted in `st.problem` (first one kept).
+function RulesWriteSourceTree(source as object, st as object) as object
+    obj = RulesWriteObject()
+    kind = source.lookup("kind")
+    if not RulesWriteIsText(kind)
+        RulesWriteProblem(st, "A source has a kind the writer does not know")
+        return obj
+    end if
+    RulesWriteSet(obj, "type", kind)
+    if RulesNameIn(kind, ["library", "collection", "series", "item"])
+        RulesWriteSet(obj, "id", source.lookup("id"))
+    else if RulesNameIn(kind, ["genre", "tag", "studio"])
+        RulesWriteSet(obj, "name", source.lookup("name"))
+    else if RulesStrEq(kind, "yearRange")
+        RulesWriteSet(obj, "from", RulesWriteInt(source.from))
+        RulesWriteSet(obj, "to", RulesWriteInt(source.to))
+    else
+        RulesWriteProblem(st, "A source has a kind the writer does not know")
+    end if
+    return RulesWriteWithExtras(obj, source)
+end function
+
+sub RulesWriteProblem(st as object, reason as string)
+    if len(st.problem) = 0
+        st.problem = reason
+    end if
+end sub
+
+function RulesWriteSourcesTree(sources as object, st as object) as object
+    items = []
+    for each source in sources
+        items.push(RulesWriteSourceTree(source, st))
+    end for
+    return { kind: "array", items: items }
+end function
+
+' A list of names as an array of text.
+function RulesWriteNamesTree(names as object) as object
+    items = []
+    for each name in names
+        items.push(name)
+    end for
+    return { kind: "array", items: items }
+end function
+
+function RulesWriteOrderingTree(ordering as object, st as object) as object
+    obj = RulesWriteObject()
+    if not RulesWriteIsText(ordering.mode)
+        RulesWriteProblem(st, "An ordering mode is not text")
+    else
+        RulesWriteSet(obj, "mode", ordering.mode)
+    end if
+    caps = ordering.caps
+    if RulesWriteHas(caps)
+        capsObj = RulesWriteObject()
+        if RulesWriteHas(caps.series)
+            RulesWriteSet(capsObj, "series", RulesWriteInt(caps.series))
+        end if
+        if RulesWriteHas(caps.film)
+            RulesWriteSet(capsObj, "film", RulesWriteInt(caps.film))
+        end if
+        RulesWriteSet(obj, "caps", RulesWriteWithExtras(capsObj, caps))
+    end if
+    if RulesWriteHas(ordering.repeatGapMinutes)
+        RulesWriteSet(obj, "repeatGapMinutes", RulesWriteInt(ordering.repeatGapMinutes))
+    end if
+    if RulesWriteHas(ordering.pairUpToMinutes)
+        RulesWriteSet(obj, "pairUpToMinutes", RulesWriteInt(ordering.pairUpToMinutes))
+    end if
+    return RulesWriteWithExtras(obj, ordering)
+end function
+
+function RulesWriteTimingTree(timing as object) as object
+    obj = RulesWriteObject()
+    if RulesWriteHas(timing.blockLength)
+        RulesWriteSet(obj, "blockLength", RulesWriteInt(timing.blockLength))
+    end if
+    if RulesWriteHas(timing.alignToGrid)
+        RulesWriteSet(obj, "alignToGrid", timing.alignToGrid)
+    end if
+    if RulesWriteHas(timing.epochHours)
+        RulesWriteSet(obj, "epochHours", RulesWriteInt(timing.epochHours))
+    end if
+    if RulesWriteHas(timing.graceHours)
+        RulesWriteSet(obj, "graceHours", RulesWriteInt(timing.graceHours))
+    end if
+    if RulesWriteHas(timing.gridMinutes)
+        RulesWriteSet(obj, "gridMinutes", RulesWriteInt(timing.gridMinutes))
+    end if
+    if RulesWriteHas(timing.minRuntimeSeconds)
+        RulesWriteSet(obj, "minRuntimeSeconds", RulesWriteInt(timing.minRuntimeSeconds))
+    end if
+    day = timing.broadcastDay
+    dayObj = RulesWriteObject()
+    RulesWriteSet(dayObj, "utcOffsetMinutes", RulesWriteInt(day.utcOffsetMinutes))
+    if RulesWriteHas(day.start)
+        RulesWriteSet(dayObj, "start", day.start)
+    end if
+    RulesWriteSet(obj, "broadcastDay", RulesWriteWithExtras(dayObj, day))
+    return RulesWriteWithExtras(obj, timing)
+end function
+
+function RulesWriteFillerTree(filler as object, st as object) as object
+    obj = RulesWriteObject()
+    if not RulesWriteIsText(filler.mode)
+        RulesWriteProblem(st, "A filler mode is not text")
+    else
+        RulesWriteSet(obj, "mode", filler.mode)
+    end if
+    if RulesWriteHas(filler.every)
+        RulesWriteSet(obj, "every", RulesWriteInt(filler.every))
+    end if
+    if RulesWriteHas(filler.source)
+        RulesWriteSet(obj, "source", RulesWriteSourceTree(filler.source, st))
+    end if
+    return RulesWriteWithExtras(obj, filler)
+end function
+
+' The `minMinutes` / `maxMinutes` object of one runtime window, or invalid when neither is set.
+function RulesWriteWindowTree(lowest as dynamic, highest as dynamic, extras as dynamic) as dynamic
+    if not RulesWriteHas(lowest) and not RulesWriteHas(highest)
+        return invalid
+    end if
+    obj = RulesWriteObject()
+    if RulesWriteHas(lowest)
+        RulesWriteSet(obj, "minMinutes", RulesWriteInt(lowest))
+    end if
+    if RulesWriteHas(highest)
+        RulesWriteSet(obj, "maxMinutes", RulesWriteInt(highest))
+    end if
+    return RulesWriteWithExtras(obj, { extras: extras })
+end function
+
+function RulesWriteRuntimeTree(filters as object) as object
+    obj = RulesWriteObject()
+    if RulesWriteHas(filters.minRuntimeMinutes)
+        RulesWriteSet(obj, "minMinutes", RulesWriteInt(filters.minRuntimeMinutes))
+    end if
+    if RulesWriteHas(filters.maxRuntimeMinutes)
+        RulesWriteSet(obj, "maxMinutes", RulesWriteInt(filters.maxRuntimeMinutes))
+    end if
+    episode = RulesWriteWindowTree(filters.episodeMinRuntimeMinutes, filters.episodeMaxRuntimeMinutes, filters.episodeRuntimeExtras)
+    if RulesWriteHas(episode)
+        RulesWriteSet(obj, "episode", episode)
+    end if
+    movie = RulesWriteWindowTree(filters.movieMinRuntimeMinutes, filters.movieMaxRuntimeMinutes, filters.movieRuntimeExtras)
+    if RulesWriteHas(movie)
+        RulesWriteSet(obj, "movie", movie)
+    end if
+    return RulesWriteWithExtras(obj, { extras: filters.runtimeExtras })
+end function
+
+' The `filters` object, in the field order of docs/rules-format.md, "Filters" (FiltersWriter.kt).
+function RulesWriteFiltersTree(filters as object, st as object) as object
+    obj = RulesWriteObject()
+    if RulesWriteHas(filters.genres)
+        RulesWriteSet(obj, "genres", RulesWriteNamesTree(filters.genres))
+    end if
+    if RulesWriteHas(filters.notGenres)
+        RulesWriteSet(obj, "notGenres", RulesWriteNamesTree(filters.notGenres))
+    end if
+    if RulesWriteHas(filters.tags)
+        RulesWriteSet(obj, "tags", RulesWriteNamesTree(filters.tags))
+    end if
+    if RulesWriteHas(filters.studios)
+        RulesWriteSet(obj, "studios", RulesWriteNamesTree(filters.studios))
+    end if
+    if RulesWriteHas(filters.yearFrom) and RulesWriteHas(filters.yearTo)
+        years = RulesWriteObject()
+        RulesWriteSet(years, "from", RulesWriteInt(filters.yearFrom))
+        RulesWriteSet(years, "to", RulesWriteInt(filters.yearTo))
+        RulesWriteSet(obj, "years", RulesWriteWithExtras(years, { extras: filters.yearsExtras }))
+    end if
+    if RulesFilterHasAnyRuntime(filters)
+        RulesWriteSet(obj, "runtime", RulesWriteRuntimeTree(filters))
+    end if
+    if RulesWriteHas(filters.kind)
+        if not RulesWriteIsText(filters.kind)
+            RulesWriteProblem(st, "A filter kind is not text")
+        else
+            RulesWriteSet(obj, "kind", filters.kind)
+        end if
+    end if
+    return RulesWriteWithExtras(obj, filters)
+end function
+
+function RulesWriteRulesTree(rules as object, st as object) as object
+    obj = RulesWriteObject()
+    RulesWriteSet(obj, "formatVersion", RulesWriteInt(rules.formatVersion))
+    if RulesWriteHas(rules.name)
+        RulesWriteSet(obj, "name", rules.name)
+    end if
+    RulesWriteSet(obj, "seed", U64ToDecimal(rules.seed))
+    RulesWriteSet(obj, "sources", RulesWriteSourcesTree(rules.sources, st))
+    if RulesWriteHas(rules.exclusions)
+        RulesWriteSet(obj, "exclusions", RulesWriteSourcesTree(rules.exclusions, st))
+    end if
+    if RulesWriteHas(rules.maxRating)
+        RulesWriteSet(obj, "maxRating", rules.maxRating)
+    end if
+    if RulesWriteHas(rules.ordering)
+        RulesWriteSet(obj, "ordering", RulesWriteOrderingTree(rules.ordering, st))
+    end if
+    if RulesWriteHas(rules.filters)
+        RulesWriteSet(obj, "filters", RulesWriteFiltersTree(rules.filters, st))
+    end if
+    RulesWriteSet(obj, "timing", RulesWriteTimingTree(rules.timing))
+    if RulesWriteHas(rules.filler)
+        RulesWriteSet(obj, "filler", RulesWriteFillerTree(rules.filler, st))
+    end if
+    return RulesWriteWithExtras(obj, rules)
+end function
+
+' --- the public functions ------------------------------------------------------------------------------------------------------
+
+' `rules` as text: one stable form, ending in a newline. { ok: true, value: text }, or { ok: false, reason } for rules the writer
+' cannot write whole (see the header).
+function RulesWrite(rules as object) as object
+    st = { problem: "" }
+    tree = RulesWriteRulesTree(rules, st)
+    if len(st.problem) > 0
+        return RulesWriteBad(st.problem)
+    end if
+    parts = []
+    RulesWritePrint("", tree, 0, parts, st)
+    if len(st.problem) > 0
+        return RulesWriteBad(st.problem)
+    end if
+    parts.push(Chr(10))
+    return { ok: true, value: StrictJsonJoin(parts) }
+end function
+
+' The text `source` takes as one entry of the `sources` list in RulesWrite's output, indent included and without the separator before
+' or after it. Rules with one more source are written RulesSourceSeparator() plus this longer, so a caller can add up the size of
+' rules source by source without writing them whole each time. (Kotlin cuts this out of a list in a list; the entry is at depth 2,
+' under the top-level object and its list, and is printed there directly.) { ok, value } as RulesWrite.
+function RulesSourceEntry(source as object) as object
+    st = { problem: "" }
+    tree = RulesWriteSourceTree(source, st)
+    if len(st.problem) > 0
+        return RulesWriteBad(st.problem)
+    end if
+    parts = []
+    RulesWritePrint(RulesWritePad(2), tree, 2, parts, st)
+    if len(st.problem) > 0
+        return RulesWriteBad(st.problem)
+    end if
+    return { ok: true, value: StrictJsonJoin(parts) }
+end function

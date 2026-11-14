@@ -58,7 +58,7 @@ end function
 ' A text field: the text, invalid when absent or null, the wrong mark for any other type.
 function JfFText(o as object, key as string) as dynamic
     v = JfMember(o, key)
-    if type(v) = "Invalid"
+    if v = invalid
         return invalid
     end if
     if JfIsText(v)
@@ -71,7 +71,7 @@ end function
 ' or Double that holds a whole number in range. invalid otherwise.
 function JfAsWhole(v as dynamic, low as integer, high as integer) as dynamic
     t = type(v)
-    if t = "Integer" or t = "roInt"
+    if t = "Integer" or t = "roInt" or t = "roInteger"
         if v >= low and v <= high
             return v
         end if
@@ -101,11 +101,11 @@ end function
 ' An Int field (-2^31 to 2^31 - 1): invalid when absent or null, the wrong mark for any other type or a value outside 32 bits.
 function JfFInt32(o as object, key as string) as dynamic
     v = JfMember(o, key)
-    if type(v) = "Invalid"
+    if v = invalid
         return invalid
     end if
     n = JfAsWhole(v, -2147483647 - 1, 2147483647)
-    if type(n) = "Invalid"
+    if n = invalid
         return JfWrong()
     end if
     return n
@@ -117,7 +117,7 @@ function JfFCount(o as object, key as string) as dynamic
     if JfIsWrong(n)
         return n
     end if
-    if type(n) <> "Invalid"
+    if n <> invalid
         if n < 0
             return JfWrong()
         end if
@@ -140,7 +140,7 @@ end function
 ' A list field: an empty array when absent or null, the array, the wrong mark for any other type.
 function JfFList(o as object, key as string) as dynamic
     v = JfMember(o, key)
-    if type(v) = "Invalid"
+    if v = invalid
         return []
     end if
     if type(v) = "roArray"
@@ -183,11 +183,11 @@ end function
 ' or not exact (a whole Float, whose 24 bits cannot hold a tick count); the wrong mark for a value that is not a whole number.
 function JfFTicksAsMs(o as object, key as string) as dynamic
     v = JfMember(o, key)
-    if type(v) = "Invalid"
+    if v = invalid
         return invalid
     end if
     t = type(v)
-    if t = "Integer" or t = "roInt"
+    if t = "Integer" or t = "roInt" or t = "roInteger"
         if v <= 0
             return invalid
         end if
@@ -335,7 +335,7 @@ function JfEpochMsOf(text as dynamic) as dynamic
     offset = 0
     if len(zone) > 0 and zone <> "Z"
         offset = JfOffsetMinutes(zone)
-        if type(offset) = "Invalid"
+        if offset = invalid
             return invalid
         end if
     end if
@@ -360,7 +360,7 @@ end function
 ' 1 to 9999, which the rules format does not allow. An offset can move the date, so the text is converted to UTC first.
 function JfPremiereDateOf(text as dynamic) as dynamic
     ms = JfEpochMsOf(text)
-    if type(ms) = "Invalid"
+    if ms = invalid
         return invalid
     end if
     days = Int(ms / 86400000#)
@@ -433,7 +433,7 @@ function JfParseAuthResult(response as dynamic) as object
         return body
     end if
     root = JfJsonRoot(body.value)
-    if type(root) = "Invalid"
+    if root = invalid
         return JfBadAnswer()
     end if
     user = JfMember(root, "User")
@@ -443,7 +443,7 @@ function JfParseAuthResult(response as dynamic) as object
         return JfBadAnswer()
     end if
     userId = JfUserIdOf(JfMember(user, "Id"))
-    if type(userId) = "Invalid"
+    if userId = invalid
         return JfBadAnswer()
     end if
     if len(token) = 0 or len(token) > JfMaxSecretChars() or not JfIsSegmentId(server)
@@ -459,11 +459,11 @@ function JfParseUserMe(response as dynamic) as object
         return body
     end if
     user = JfJsonRoot(body.value)
-    if type(user) = "Invalid"
+    if user = invalid
         return JfBadAnswer()
     end if
     userId = JfUserIdOf(JfMember(user, "Id"))
-    if type(userId) = "Invalid"
+    if userId = invalid
         return JfBadAnswer()
     end if
     return JfOk({ userId: userId, isAdministrator: JfIsAdministrator(user) })
@@ -502,7 +502,7 @@ function JfParseQuickConnectInitiate(response as dynamic) as object
         return body
     end if
     root = JfJsonRoot(body.value)
-    if type(root) = "Invalid"
+    if root = invalid
         return JfBadAnswer()
     end if
     secret = JfMember(root, "Secret")
@@ -527,7 +527,7 @@ function JfParseQuickConnectPoll(response as dynamic) as object
         return body
     end if
     root = JfJsonRoot(body.value)
-    if type(root) = "Invalid"
+    if root = invalid
         return JfBadAnswer()
     end if
     flag = JfMember(root, "Authenticated")
@@ -588,7 +588,7 @@ function JfParsePublicInfo(response as dynamic) as object
         return body
     end if
     root = JfJsonRoot(body.value)
-    if type(root) = "Invalid"
+    if root = invalid
         return JfBadAnswer()
     end if
     serverName = JfMember(root, "ServerName")
@@ -603,7 +603,7 @@ function JfParsePublicInfo(response as dynamic) as object
         return JfBadAnswer()
     end if
     version = JfParseVersion(versionText)
-    if type(version) = "Invalid"
+    if version = invalid
         return JfBadAnswer()
     end if
     if not JfIsSegmentId(id)
@@ -629,7 +629,7 @@ end function
 
 ' The library kind of a CollectionType: absent is mixed content, an unlisted type (music, playlists...) is none (invalid).
 function JfLibraryKind(collectionType as dynamic) as dynamic
-    if type(collectionType) = "Invalid"
+    if collectionType = invalid
         return "mixed"
     end if
     if JfSame(collectionType, "movies")
@@ -656,7 +656,7 @@ function JfParseLibraries(response as dynamic) as object
         return body
     end if
     root = JfJsonRoot(body.value)
-    if type(root) = "Invalid"
+    if root = invalid
         return JfBadAnswer()
     end if
     items = JfMember(root, "Items")
@@ -670,17 +670,17 @@ function JfParseLibraries(response as dynamic) as object
             return JfBadAnswer()
         end if
         id = JfIdOf(JfMember(view, "Id"))
-        if type(id) = "Invalid"
+        if id = invalid
             return JfBadAnswer()
         end if
         if not seen.doesExist(id)
             seen[id] = true
             collectionType = JfMember(view, "CollectionType")
-            if type(collectionType) <> "Invalid" and not JfIsText(collectionType)
+            if collectionType <> invalid and not JfIsText(collectionType)
                 return JfBadAnswer()
             end if
             kind = JfLibraryKind(collectionType)
-            if type(kind) <> "Invalid"
+            if kind <> invalid
                 name = JfMember(view, "Name")
                 if not JfIsText(name)
                     name = ""

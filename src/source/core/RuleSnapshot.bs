@@ -32,15 +32,30 @@
 ' longer than 256 characters is dropped, as the reference's sync does (the spec's "Scheduler inputs from the server"), before
 ' the clean step, whose cost is bounded by that.
 '
+' NAMES (issue #7, slice 5). An item and a series may carry a `name` (the title, for the themed recipes' title anchors: LibraryNames.bs).
+' It is the server's text as it is, or invalid when the member is absent, null or not text: a name that is not text is no name, as a
+' collection's (a title with no name matches no anchor; nothing is left out of a pool for it). It is never an associative-array key and
+' never reaches a log.
+'
+' collectionsSynced (a snapshot's own flag, Kotlin's RuleSnapshot.collectionsSynced) is true for a snapshot PoolSnapshotOf builds: the
+' collections it was given are all there is. The Jellyfin client (issue #8), which knows whether it fetched them, sets it to false when
+' it could not; Leftovers.bs copies it into its counts and nothing else reads it yet.
+'
 ' An item is an associative array:
 '   ratingFacts (RatingFacts.bs: the rating worked out once where it enters, which the holds and the ceiling read in place of the
 '   text, so a long rating is never reprocessed per episode),
 '   id, isEpisode (boolean), libraryId, seriesId (invalid for none), seasonId (invalid for none), productionYear (integer or
 '   invalid), officialRating (text or invalid; "" and " " are values of their own), genres, tags, studios (arrays of text, in
 '   the server's order), foldedGenres, foldedTags, foldedStudios (through the ASCII fold, the studios cleaned first, folded
-'   once here so a pass does not fold), and runtimeMs, createdAtMs (doubles) and deletedAtMs (a double, or invalid).
-' A series: id, officialRating, ratingFacts (as an item's), genres, tags, studios and the folded lists. A collection: id, name (invalid for none), movies,
+'   once here so a pass does not fold), runtimeMs, createdAtMs (doubles), deletedAtMs (a double, or invalid) and name (text, or invalid).
+' A series: id, name, officialRating, ratingFacts (as an item's), genres, tags, studios and the folded lists. A collection: id, name (invalid for none), movies,
 ' episodes, series, seasons (arrays of canonical IDs).
+
+' The longest item or series title kept, in characters: 1,024, the length NameCleanStudio cleans (it gives "" above it, so a longer title
+' could never match a title anchor). No reference vector has a title near it.
+function PoolMaxNameChars() as integer
+    return 1024
+end function
 
 ' The longest studio name kept, in characters (the reference's sync).
 function PoolMaxStudioChars() as integer
@@ -59,7 +74,7 @@ end function
 
 function PoolIsWhole(value as dynamic) as boolean
     t = type(value)
-    return t = "Integer" or t = "roInt" or t = "LongInteger" or t = "roLongInteger"
+    return t = "Integer" or t = "roInt" or t = "roInteger" or t = "LongInteger" or t = "roLongInteger"
 end function
 
 ' `value` as a Double when it is a finite number within +-2^53 (a whole number a Double holds exactly), else invalid. `0# + value`
@@ -67,7 +82,7 @@ end function
 ' on a device both are exact.
 function PoolNumberOf(value as dynamic) as dynamic
     t = type(value)
-    if not (t = "Integer" or t = "roInt" or t = "LongInteger" or t = "roLongInteger" or t = "Float" or t = "roFloat" or t = "Double" or t = "roDouble")
+    if not (t = "Integer" or t = "roInt" or t = "roInteger" or t = "LongInteger" or t = "roLongInteger" or t = "Float" or t = "roFloat" or t = "Double" or t = "roDouble")
         return invalid
     end if
     number = 0# + value
@@ -118,7 +133,7 @@ end function
 function PoolTextList(o as object, key as string) as dynamic
     out = []
     values = PoolMember(o, key)
-    if type(values) = "Invalid"
+    if values = invalid
         return out
     end if
     if type(values) <> "roArray"
@@ -155,32 +170,45 @@ function PoolKeptStudios(names as object) as object
     return out
 end function
 
+' The `name` member of `o` (an item or a series): the text, or invalid when it is absent, null or not text.
+function PoolNameOf(o as object) as dynamic
+    name = PoolMember(o, "name")
+    if PoolIsText(name)
+        ' A title over PoolMaxNameChars() is no name, as a studio over its cap is dropped: the clean step gives "" past that length anyway.
+        if len(name) > PoolMaxNameChars()
+            return invalid
+        end if
+        return name
+    end if
+    return invalid
+end function
+
 ' One item of the snapshot from `o` (an associative array: id, kind, libraryId, seriesId, seasonId, productionYear,
-' officialRating, genres, tags, studios, runtimeMs, createdAtMs, deletedAtMs). { ok: true, value: item }, or
+' officialRating, genres, tags, studios, runtimeMs, createdAtMs, deletedAtMs, name). { ok: true, value: item }, or
 ' { ok: true, value: invalid } when the item is left out, or { ok: false, reason } when the snapshot must fail.
 function PoolItemOf(o as dynamic) as object
     if type(o) <> "roAssociativeArray"
         return RulesFieldBad("An item is not an object")
     end if
     id = PoolIdOf(PoolMember(o, "id"))
-    if type(id) = "Invalid"
+    if id = invalid
         return RulesFieldBad("An item has no canonical ID")
     end if
     libraryId = PoolIdOf(PoolMember(o, "libraryId"))
-    if type(libraryId) = "Invalid"
+    if libraryId = invalid
         return RulesFieldBad("An item has no canonical library ID")
     end if
     seriesId = invalid
-    if type(PoolMember(o, "seriesId")) <> "Invalid"
+    if PoolMember(o, "seriesId") <> invalid
         seriesId = PoolIdOf(o.seriesId)
-        if type(seriesId) = "Invalid"
+        if seriesId = invalid
             return RulesFieldBad("An item has a series ID that is not an ID")
         end if
     end if
     seasonId = invalid
-    if type(PoolMember(o, "seasonId")) <> "Invalid"
+    if PoolMember(o, "seasonId") <> invalid
         seasonId = PoolIdOf(o.seasonId)
-        if type(seasonId) = "Invalid"
+        if seasonId = invalid
             return RulesFieldBad("An item has a season ID that is not an ID")
         end if
     end if
@@ -195,14 +223,14 @@ function PoolItemOf(o as dynamic) as object
         return RulesFieldOk(invalid)
     end if
     year = PoolMember(o, "productionYear")
-    if type(year) <> "Invalid"
+    if year <> invalid
         year = PoolYearOf(year)
-        if type(year) = "Invalid"
+        if year = invalid
             return RulesFieldOk(invalid)
         end if
     end if
     rating = PoolMember(o, "officialRating")
-    if type(rating) <> "Invalid"
+    if rating <> invalid
         if not PoolIsText(rating)
             return RulesFieldOk(invalid)
         end if
@@ -210,23 +238,24 @@ function PoolItemOf(o as dynamic) as object
     genres = PoolTextList(o, "genres")
     tags = PoolTextList(o, "tags")
     studios = PoolTextList(o, "studios")
-    if type(genres) = "Invalid" or type(tags) = "Invalid" or type(studios) = "Invalid"
+    if genres = invalid or tags = invalid or studios = invalid
         return RulesFieldOk(invalid)
     end if
     runtimeMs = PoolNumberOf(PoolMember(o, "runtimeMs"))
     createdAtMs = PoolNumberOf(PoolMember(o, "createdAtMs"))
-    if type(runtimeMs) = "Invalid" or type(createdAtMs) = "Invalid"
+    if runtimeMs = invalid or createdAtMs = invalid
         return RulesFieldOk(invalid)
     end if
     deletedAtMs = invalid
-    if type(PoolMember(o, "deletedAtMs")) <> "Invalid"
+    if PoolMember(o, "deletedAtMs") <> invalid
         deletedAtMs = PoolNumberOf(o.deletedAtMs)
-        if type(deletedAtMs) = "Invalid"
+        if deletedAtMs = invalid
             return RulesFieldOk(invalid)
         end if
     end if
     studios = PoolKeptStudios(studios)
     return RulesFieldOk({
+        name: PoolNameOf(o),
         id: id,
         isEpisode: isEpisode,
         libraryId: libraryId,
@@ -253,11 +282,11 @@ function PoolSeriesOf(o as dynamic) as object
         return RulesFieldBad("A series is not an object")
     end if
     id = PoolIdOf(PoolMember(o, "id"))
-    if type(id) = "Invalid"
+    if id = invalid
         return RulesFieldBad("A series has no canonical ID")
     end if
     rating = PoolMember(o, "officialRating")
-    if type(rating) <> "Invalid"
+    if rating <> invalid
         if not PoolIsText(rating)
             return RulesFieldOk(invalid)
         end if
@@ -265,11 +294,12 @@ function PoolSeriesOf(o as dynamic) as object
     genres = PoolTextList(o, "genres")
     tags = PoolTextList(o, "tags")
     studios = PoolTextList(o, "studios")
-    if type(genres) = "Invalid" or type(tags) = "Invalid" or type(studios) = "Invalid"
+    if genres = invalid or tags = invalid or studios = invalid
         return RulesFieldOk(invalid)
     end if
     studios = PoolKeptStudios(studios)
     return RulesFieldOk({
+        name: PoolNameOf(o),
         id: id,
         officialRating: rating,
         ratingFacts: RatingFactsOf(rating),
@@ -287,7 +317,7 @@ end function
 function PoolMemberIds(o as object, key as string) as object
     out = []
     values = PoolMember(o, key)
-    if type(values) = "Invalid"
+    if values = invalid
         return RulesFieldOk(out)
     end if
     if type(values) <> "roArray"
@@ -295,7 +325,7 @@ function PoolMemberIds(o as object, key as string) as object
     end if
     for each value in values
         id = PoolIdOf(value)
-        if type(id) = "Invalid"
+        if id = invalid
             return RulesFieldBad("A collection has a member that is not an ID")
         end if
         out.push(id)
@@ -310,7 +340,7 @@ function PoolCollectionOf(o as dynamic) as object
         return RulesFieldBad("A collection is not an object")
     end if
     id = PoolIdOf(PoolMember(o, "id"))
-    if type(id) = "Invalid"
+    if id = invalid
         return RulesFieldBad("A collection has no canonical ID")
     end if
     collection = { id: id, name: invalid }
@@ -338,13 +368,13 @@ function PoolSnapshotOf(rawItems as dynamic, rawSeries as dynamic, rawCollection
     if type(rawItems) <> "roArray" or type(rawSeries) <> "roArray" or type(rawCollections) <> "roArray"
         return RulesFieldBad("A snapshot is made of lists")
     end if
-    snapshot = { items: [], series: {}, collections: {}, droppedItems: 0, droppedSeries: 0 }
+    snapshot = { items: [], series: {}, collections: {}, droppedItems: 0, droppedSeries: 0, collectionsSynced: true }
     for each raw in rawItems
         built = PoolItemOf(raw)
         if not built.ok
             return built
         end if
-        if type(built.value) = "Invalid"
+        if built.value = invalid
             snapshot.droppedItems = snapshot.droppedItems + 1
         else
             snapshot.items.push(built.value)
@@ -356,7 +386,7 @@ function PoolSnapshotOf(rawItems as dynamic, rawSeries as dynamic, rawCollection
         if not built.ok
             return built
         end if
-        if type(built.value) = "Invalid"
+        if built.value = invalid
             snapshot.droppedSeries = snapshot.droppedSeries + 1
         else
             if snapshot.series.doesExist(built.value.id)

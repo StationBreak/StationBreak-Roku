@@ -13,7 +13,7 @@
 function PoolFilmCollections(rules as object, snapshot as object, poolItems as object) as object
     map = {}
     curated = RulesStrEq(RulesOrderingMode(rules), "curated")
-    if not curated and type(RulesEffectiveCaps(rules)) = "Invalid"
+    if not curated and RulesEffectiveCaps(rules) = invalid
         return map
     end if
     films = {}
@@ -45,7 +45,7 @@ function PoolFilmCollections(rules as object, snapshot as object, poolItems as o
     named.sort()
     for each id in named
         members = snapshot.collections[id]
-        if type(members) <> "Invalid"
+        if members <> invalid
             for each film in members.movies
                 if films.doesExist(film) and not map.doesExist(film)
                     map[film] = id

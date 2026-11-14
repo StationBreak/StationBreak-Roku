@@ -23,11 +23,11 @@ end function
 ' It is made once and survives sign-out: the server lists devices by it, and a new one per sign-in would clutter that list.
 function SessionStoreDeviceId(section as object, uuid as dynamic) as string
     kept = JfIdOf(section.Read(SessionStoreDeviceKey()))
-    if type(kept) <> "Invalid"
+    if kept <> invalid
         return kept
     end if
     made = JfDeviceIdOf(uuid)
-    if type(made) = "Invalid"
+    if made = invalid
         return ""
     end if
     if not section.Write(SessionStoreDeviceKey(), made)

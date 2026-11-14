@@ -68,7 +68,7 @@ end function
 ' and is shown only through RulesShown, which keeps file text out of reasons it
 ' is not safe to echo.
 sub RulesUnsupportedMark(acc as object, what as string, value as string)
-    if type(acc.reason) <> "Invalid"
+    if acc.reason <> invalid
         return
     end if
     acc.reason = what + " '" + RulesShown(value) + "' is not known to this version"
@@ -102,7 +102,7 @@ function RulesSourcesOf(element as dynamic, version as integer, acc as object, p
         if not result.ok
             return result
         end if
-        if type(result.value) <> "Invalid"
+        if result.value <> invalid
             sources.push(result.value)
         end if
     end for
@@ -124,7 +124,7 @@ end function
 ' The body of RulesSourceOf, with the known kinds already built.
 function RulesSourceDecode(kinds as object, element as dynamic, path as string, acc as object, filler as boolean) as object
     obj = RulesAsObject(element)
-    if type(obj) = "Invalid"
+    if obj = invalid
         return RulesFieldBad(path + " must be an object")
     end if
 
@@ -186,7 +186,7 @@ function RulesSourceId(obj as object, path as string) as object
         return text
     end if
     parsed = StrictId(text.value)
-    if type(parsed) = "Invalid"
+    if parsed = invalid
         return RulesFieldBad(path + ".id must be 32 lower-case hexadecimal characters")
     end if
     return RulesFieldOk(parsed)

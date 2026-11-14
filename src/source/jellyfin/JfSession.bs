@@ -52,11 +52,11 @@ function JfSessionCheck(session as dynamic) as object
     end if
     userId = JfUserIdOf(session.userId)
     deviceId = JfIdOf(session.deviceId)
-    if type(userId) = "Invalid" or type(deviceId) = "Invalid"
+    if userId = invalid or deviceId = invalid
         return JfFail("Unknown")
     end if
     ack = session.acknowledgement
-    if type(ack) <> "Invalid"
+    if ack <> invalid
         if not JfAddressesEqual(ack, address)
             return JfFail("Unknown")
         end if
@@ -98,7 +98,7 @@ function JfSessionToStore(session as object) as object
         port: JfDigits(a.port),
         subpath: a.subpath,
         viaFallback: JfFlag(a.viaFallback),
-        ack: JfFlag(type(session.acknowledgement) <> "Invalid"),
+        ack: JfFlag(session.acknowledgement <> invalid),
         userId: session.userId,
         token: session.token
     }

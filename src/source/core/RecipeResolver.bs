@@ -1,0 +1,514 @@
+' Turns a catalog recipe into the rules of a real channel. Pure: the same inputs give the same rules. Ported from RecipeResolver.kt
+' (recipeResolver.ts in StationBreak-VegaOS). The rules are written with RulesWriter.bs, because the budget of a starter's sources is the
+' byte size of the written rules (RulesWriter.sourceEntry gives each further source's cost on its own, so the rules are written whole
+' once, never once per source).
+'
+' The rules are what RulesDecode.bs builds (see its header); a result is { ok: true, value } or { ok: false, reason }, as everywhere:
+' the failures are the checks the Kotlin `ChannelRules` `init` makes (RulesCheckChannelRules, the first problem in its order, as a
+' RulesCheckBad), a recipe key or server ID the automatic seed refuses, and what the writer refuses.
+'
+' THE EARLY STOP. Only the leading MAX_STARTER_SOURCES candidates can ever be kept, and an equal source is dropped in favour of the
+' earlier, so the candidates after the 48th distinct one change nothing. The themed list stops growing at the 48th: the result is the
+' reference's, and a library with thousands of title matches costs the first 48 (the call that lists them, LibraryNamesTitles, still
+' runs whole).
+'
+' EQUAL SOURCES. Kotlin's LinkedHashSet<Source> drops a source equal to one it holds, by value, extras included. The value here is the
+' text of the source's entry (RulesSourceEntry), as the TypeScript does, compared by code point (RecipeResolverHold: a name is never an
+' associative-array key as it is, because a key folds case).
+
+' The version of the rules format the resolver writes before it takes the lowest the rules need (LATEST_FORMAT).
+function RecipeResolverLatestFormat() as integer
+    return 3
+end function
+
+' The most sources a resolved starter keeps, whatever the budget allows.
+function RecipeResolverMaxStarterSources() as integer
+    return 48
+end function
+
+' Room for catalog starters in the lineup file: today's catalog has 97, shelved ones included.
+function RecipeResolverMaxCatalogStarters() as integer
+    return 120
+end function
+
+' The most bytes one copy of a starter's rules takes in the lineup file (the rules text as a JSON string, escapes included). The file
+' holds the rules of every catalog starter, and the rules again as `previousRules` for its keepers (the planner gives a previous copy only
+' to them: the protected starters, then the switched-on starters by number, together at most LineupCap() however many the viewer switches
+' on, then the hidden and opt-in starters whose pools the leftovers withhold, up to MAX_CATALOG_STARTERS + LineupCap() less the starters
+' in the lineup; any other starter takes new rules at once and holds no copy): at most MAX_CATALOG_STARTERS + LineupCap() copies, so all
+' those copies together total at most half the file cap. The channel envelopes (IDs, numbers, state), the leftovers, the custom
+' channels, the curation basis and the meta sit in the other half; this bounds the copies only, not each starter's whole entry.
+function RecipeResolverStarterRulesBudgetBytes() as integer
+    return (LineupMaxFileBytes() \ 2) \ (RecipeResolverMaxCatalogStarters() + LineupCap())
+end function
+
+' The two quotes around a JSON string.
+function RecipeResolverQuotes() as integer
+    return 2
+end function
+
+' --- measuring -------------------------------------------------------------------------------------------------------------------
+
+' The bytes `text` takes inside a JSON string, its quotes left out: its UTF-8 bytes, a `"` or `\` or a named control (`\b \t \n \f \r`)
+' as two, any other C0 control as the six of `\u00xx`. Escaping goes character by character, so the escaped parts of a text add up to
+' the escaped whole. A supplementary-plane character is 4 bytes, whether the runtime holds it as one code point or as a UTF-16 pair.
+'
+' Nearly all of a rules text is printable ASCII, one byte a character: the plain characters (and the line feeds, counted apart: each is
+' two) are taken out by one native replace, and only what is left, a name's accents and the like, is read character by character. A
+' text of nothing but such characters costs what reading it costs.
+function RecipeResolverEscapedBytes(text as string) as integer
+    lines = text.split(Chr(10)).count() - 1
+    rest = RecipeResolverPlainRegex().replaceAll(text, "")
+    plain = len(text) - len(rest)
+    return plain + lines + RecipeResolverRestBytes(rest)
+end function
+
+' The bytes of `rest`, the characters left when the plain ones are taken out, read in pieces of RulesWritePiece() characters. A pair of
+' UTF-16 units is one character, and is never cut between two pieces.
+function RecipeResolverRestBytes(rest as string) as integer
+    total = 0
+    n = len(rest)
+    size = RulesWritePiece()
+    at = 1
+    while at <= n
+        piece = mid(rest, at, size)
+        count = len(piece)
+        if count = size and at + count <= n
+            if RecipeResolverIsHighSurrogate(asc(mid(piece, count, 1)))
+                piece = piece + mid(rest, at + count, 1)
+                count = count + 1
+            end if
+        end if
+        total = total + RecipeResolverPieceBytes(piece, count)
+        at = at + count
+    end while
+    return total
+end function
+
+' The bytes the `count` characters of `piece` take inside a JSON string (see RecipeResolverEscapedBytes), read one by one.
+function RecipeResolverPieceBytes(piece as string, count as integer) as integer
+    total = 0
+    i = 1
+    while i <= count
+        code = asc(mid(piece, i, 1))
+        i = i + 1
+        if RecipeResolverIsHighSurrogate(code)
+            total = total + 3
+            if i <= count
+                low = asc(mid(piece, i, 1))
+                if low >= 56320 and low <= 57343
+                    total = total + 1
+                    i = i + 1
+                end if
+            end if
+        else if code < 32
+            if code = 8 or code = 9 or code = 10 or code = 12 or code = 13
+                total = total + 2
+            else
+                total = total + 6
+            end if
+        else if code = 34 or code = 92
+            total = total + 2
+        else if code < 128
+            total = total + 1
+        else if code < 2048
+            total = total + 2
+        else if code < 65536
+            total = total + 3
+        else
+            total = total + 4
+        end if
+    end while
+    return total
+end function
+
+' The expression that finds a plain character: a line feed or printable ASCII (space to DEL) other than `"` and `\`, which are one byte in
+' a JSON string (a line feed is plain here because it is counted apart). Built once and kept in `m`.
+function RecipeResolverPlainRegex() as object
+    rx = m.lookup("recipeResolverPlainRegex")
+    if type(rx) <> "roRegex"
+        rx = CreateObject("roRegex", "[\x0a\x20\x21\x23-\x5b\x5d-\x7f]", "")
+        m.recipeResolverPlainRegex = rx
+    end if
+    return rx
+end function
+
+function RecipeResolverIsHighSurrogate(code as integer) as boolean
+    return code >= 55296 and code <= 56319
+end function
+
+' What `rules` take in the lineup file: the rules text held as a JSON string, the size STARTER_RULES_BUDGET_BYTES bounds. { ok, value }
+' (the writer's failure is passed on).
+function RecipeResolverFileBytes(rules as object) as object
+    written = RulesWrite(rules)
+    if not written.ok
+        return written
+    end if
+    return RulesFieldOk(RecipeResolverEscapedBytes(written.value) + RecipeResolverQuotes())
+end function
+
+' --- the shell of the rules ------------------------------------------------------------------------------------------------------
+
+' How long one broadcast day of a resolved starter or a leftovers channel is, in milliseconds (a double): the timing every one of them
+' resolves to (LineupDayStart(), the format's epoch). The lineup's day (LineupDay.bs).
+function RecipeResolverDayMs() as double
+    return (0# + RulesEffectiveEpochHours(RecipeResolverTimingAt(0))) * 3600000#
+end function
+
+' The seed of the automatic channel of `key` on `serverId`: { ok: true, value: { seed, text } } (the U64 and its decimal text), or a
+' failure for a key that is not a recipe key (the Kotlin AutoSeed.derive throws) or a server ID that is not canonical (Kotlin's type
+' rules it out). The seed is a pure function of the two texts and costs two 64-bit hashes, so a seed is kept in `m` once worked out (the
+' server ID and the key are lower-case, so the two joined are a key that folds nothing); a copy is handed out.
+function RecipeResolverSeedOf(serverId as dynamic, key as dynamic) as object
+    if not LineupIsText(serverId)
+        return RulesFieldBad("The server ID is not a canonical ID")
+    end if
+    if StrictId(serverId) = invalid
+        return RulesFieldBad("The server ID is not a canonical ID")
+    end if
+    if not LineupIsText(key)
+        return RulesFieldBad("The recipe key is not valid")
+    end if
+    if not IsRecipeKey(key)
+        return RulesFieldBad("The recipe key is not valid")
+    end if
+    kept = m.lookup("recipeResolverSeeds")
+    if type(kept) <> "roAssociativeArray"
+        kept = {}
+        m.recipeResolverSeeds = kept
+    end if
+    found = kept.lookup(serverId + key)
+    if type(found) = "roAssociativeArray"
+        return RulesFieldOk(RecipeResolverSeedCopy(found))
+    end if
+    seed = AutoSeed(serverId, "recipe", key)
+    if seed = invalid
+        return RulesFieldBad("The recipe key is not valid")
+    end if
+    made = { seed: seed, text: U64ToDecimal(seed) }
+    kept[serverId + key] = made
+    return RulesFieldOk(RecipeResolverSeedCopy(made))
+end function
+
+' A copy of a kept seed (eight bytes), so no caller can change what is kept.
+function RecipeResolverSeedCopy(made as object) as object
+    bytes = []
+    for each b in made.seed
+        bytes.push(b)
+    end for
+    return { seed: bytes, text: made.text }
+end function
+
+' The timing every resolved channel has: back to back (alignToGrid false), every other field the format's default, the broadcast day at
+' LineupDayStart() and `utcOffsetMinutes`.
+function RecipeResolverTimingAt(utcOffsetMinutes as integer) as object
+    return {
+        blockLength: invalid,
+        alignToGrid: false,
+        epochHours: invalid,
+        graceHours: invalid,
+        gridMinutes: invalid,
+        minRuntimeSeconds: invalid,
+        broadcastDay: { utcOffsetMinutes: utcOffsetMinutes, start: LineupDayStart(), extras: [] },
+        extras: []
+    }
+end function
+
+' A copy of `rules` with `changes` set.
+function RecipeResolverCopy(rules as object, changes as object) as object
+    out = {}
+    out.append(rules)
+    out.append(changes)
+    return out
+end function
+
+' The collection sources of the collections of `collections` whose name equals a hint (ASCII case-insensitive), in canonical-ID order
+' and once each. A hint that matches nothing adds nothing.
+function RecipeResolverHinted(hints as object, collections as object) as object
+    out = []
+    if hints.count() = 0
+        return out
+    end if
+    wanted = []
+    for each hint in hints
+        wanted.push(NameFoldAscii(hint))
+    end for
+    for each id in collections.ids
+        name = CollectionNamesGet(collections, id)
+        if name <> invalid
+            if RulesNameIn(NameFoldAscii(name), wanted)
+                out.push({ kind: "collection", id: id, extras: [] })
+            end if
+        end if
+    end for
+    return out
+end function
+
+' --- the themed sources --------------------------------------------------------------------------------------------------------
+
+' Whether `source` is already held in `st`, and holds it if not: { ok: true, value: true } for a source that was there. A source with a
+' canonical ID and no extras (nearly all of them) is held under its kind and ID, both lower-case. Any other is held under its entry text
+' (RulesSourceEntry) put to lower case, which is only a bucket: the entries in a bucket are told apart by their exact text, so two
+' sources that differ in case are two, and the answer does not rest on how the platform lower-cases.
+function RecipeResolverHold(st as object, source as object) as object
+    kind = source.lookup("kind")
+    extras = source.lookup("extras")
+    id = source.lookup("id")
+    if LineupIsText(kind) and LineupIsText(id) and type(extras) = "roArray"
+        if extras.count() = 0 and RulesNameIn(kind, ["library", "collection", "series", "item"])
+            if StrictId(id) <> invalid
+                key = "i" + kind + id
+                if st.seen.doesExist(key)
+                    return RulesFieldOk(true)
+                end if
+                st.seen[key] = true
+                return RulesFieldOk(false)
+            end if
+        end if
+    end if
+    entry = RulesSourceEntry(source)
+    if not entry.ok
+        return entry
+    end if
+    bucket = "e" + lcase(entry.value)
+    held = st.seen.lookup(bucket)
+    if type(held) <> "roArray"
+        st.seen[bucket] = [entry.value]
+        return RulesFieldOk(false)
+    end if
+    if PoolNameSetHas(held, entry.value)
+        return RulesFieldOk(true)
+    end if
+    held.push(entry.value)
+    return RulesFieldOk(false)
+end function
+
+' The state of one themed list: the sources so far (`out`), the keys they are held under (`seen`), the folded names of the studios
+' (`studios`) and the first problem (`problem`, "" for none).
+function RecipeResolverThemeState() as object
+    return { out: [], seen: {}, studios: [], problem: "" }
+end function
+
+' Whether the list holds as many as can ever be kept.
+function RecipeResolverIsFull(st as object) as boolean
+    return st.out.count() >= RecipeResolverMaxStarterSources()
+end function
+
+' Adds `source` unless the list is full or holds an equal one.
+sub RecipeResolverAdd(st as object, source as object)
+    if RecipeResolverIsFull(st) or len(st.problem) > 0
+        return
+    end if
+    already = RecipeResolverHold(st, source)
+    if not already.ok
+        st.problem = already.reason
+        return
+    end if
+    if not already.value
+        st.out.push(source)
+    end if
+end sub
+
+' Adds a studio source named `name` unless a studio of the same folded name is held (studio sources are held by folded name).
+sub RecipeResolverAddStudio(st as object, name as string)
+    if RecipeResolverIsFull(st) or len(st.problem) > 0
+        return
+    end if
+    folded = MatcherFold(name)
+    if not PoolNameSetHas(st.studios, folded)
+        st.studios.push(folded)
+        RecipeResolverAdd(st, { kind: "studio", name: name, extras: [] })
+    end if
+end sub
+
+' The candidates of a themed recipe: its own sources, then for each anchor in turn a collection source for every collection that matches
+' (the household's own included; the day build drops those when "Use my collections" is off), the series and films that match a title
+' anchor, or a studio source; then a studio source for each studio of `names` a theme studio matches. Anchors come before theme studios
+' so the cap never cuts an anchor first. A source already present is dropped (studio sources by folded name).
+function RecipeResolverThemed(recipe as object, theme as object, names as object) as object
+    st = RecipeResolverThemeState()
+    for each source in recipe.sources
+        if RulesStrEq(source.kind, "studio")
+            RecipeResolverAddStudio(st, source.name)
+        else
+            RecipeResolverAdd(st, source)
+        end if
+    end for
+    for each anchor in theme.anchors
+        if not RecipeResolverIsFull(st)
+            if RulesStrEq(anchor.kind, "collection")
+                for each id in LibraryNamesCollections(names, anchor.match)
+                    RecipeResolverAdd(st, { kind: "collection", id: id, extras: [] })
+                end for
+            else if RulesStrEq(anchor.kind, "title")
+                for each source in LibraryNamesTitles(names, anchor.match)
+                    RecipeResolverAdd(st, source)
+                end for
+            else
+                for each studio in LibraryNamesStudios(names, anchor.match)
+                    RecipeResolverAddStudio(st, studio)
+                end for
+            end if
+        end if
+    end for
+    for each matcher in theme.themeStudios
+        if not RecipeResolverIsFull(st)
+            for each studio in LibraryNamesStudios(names, matcher)
+                RecipeResolverAddStudio(st, studio)
+            end for
+        end if
+    end for
+    if len(st.problem) > 0
+        return RulesFieldBad(st.problem)
+    end if
+    return RulesFieldOk(st.out)
+end function
+
+' The leading `candidates` that fit MAX_STARTER_SOURCES and STARTER_RULES_BUDGET_BYTES, always at least the first. The rules with the
+' first source alone (`shell`) are measured once; each further source adds its own entry and the separator before it
+' (RulesSourceEntry), measured on its own as the file escapes it, so the sizes add up exactly and the rules are never written whole per
+' source. { ok, value: the sources kept }.
+function RecipeResolverWithinBudget(shell as object, candidates as object) as object
+    if candidates.count() <= 1
+        return RulesFieldOk(candidates)
+    end if
+    first = RecipeResolverFileBytes(shell)
+    if not first.ok
+        return first
+    end if
+    used = first.value
+    count = 1
+    budget = RecipeResolverStarterRulesBudgetBytes()
+    limit = RecipeResolverMaxStarterSources()
+    while count < candidates.count() and count < limit
+        entry = RulesSourceEntry(candidates[count])
+        if not entry.ok
+            return entry
+        end if
+        cost = RecipeResolverEscapedBytes(RulesSourceSeparator() + entry.value)
+        if used + cost > budget
+            exit while
+        end if
+        used = used + cost
+        count = count + 1
+    end while
+    kept = []
+    for i = 0 to count - 1
+        kept.push(candidates[i])
+    end for
+    return RulesFieldOk(kept)
+end function
+
+' --- resolving -----------------------------------------------------------------------------------------------------------------------
+
+' The rules for `recipe` (Recipe.bs) on `serverId`. The sources are the recipe's own, then a collection source for every collection in
+' `collections` (CollectionNames.bs) whose name equals a hint (ASCII case-insensitive, as everywhere in the rules format), in
+' canonical-ID order and once each. A hint that matches nothing adds nothing. The broadcast day starts at LineupDayStart() at
+' `utcOffsetMinutes`. `alignToGrid` is written as false, so the channel runs back to back (the format's own default is true); every
+' other timing field is left to its default.
+'
+' A themed recipe has its own sources, then for each anchor in turn: a collection source for every collection that matches (the
+' household's own included; the day build drops those when "Use my collections" is off), the series and films that match a title
+' anchor, or a studio source; then a studio source for each studio of `names` (LibraryNames.bs) a theme studio matches. Anchors come
+' before theme studios so the cap never cuts an anchor first. A source already present is dropped (studio sources by folded name), and
+' the first ones that fit MAX_STARTER_SOURCES and STARTER_RULES_BUDGET_BYTES are kept (so theme studios are cut first). Its ordering is
+' curated. The format version is the lowest the rules need.
+function RecipeResolverResolve(recipe as object, serverId as dynamic, utcOffsetMinutes as integer, collections as object, names as object) as object
+    theme = recipe.theme
+    candidates = []
+    if theme = invalid
+        for each source in recipe.sources
+            candidates.push(source)
+        end for
+        for each source in RecipeResolverHinted(recipe.collectionHints, collections)
+            candidates.push(source)
+        end for
+    else
+        themedList = RecipeResolverThemed(recipe, theme, names)
+        if not themedList.ok
+            return themedList
+        end if
+        candidates = themedList.value
+    end if
+    seed = RecipeResolverSeedOf(serverId, recipe.key)
+    if not seed.ok
+        return seed
+    end if
+    mode = recipe.ordering
+    if theme <> invalid
+        mode = "curated"
+    end if
+    ordering = invalid
+    if mode <> invalid
+        ordering = { mode: mode, caps: invalid, repeatGapMinutes: invalid, pairUpToMinutes: invalid, extras: [] }
+    end if
+    exclusions = invalid
+    if recipe.exclusions.count() > 0
+        exclusions = recipe.exclusions
+    end if
+    first = []
+    if candidates.count() > 0
+        first.push(candidates[0])
+    end if
+    rules = {
+        formatVersion: RecipeResolverLatestFormat(),
+        name: recipe.name,
+        seed: seed.value.seed,
+        seedText: seed.value.text,
+        sources: first,
+        exclusions: exclusions,
+        maxRating: recipe.maxRating,
+        ordering: ordering,
+        timing: RecipeResolverTimingAt(utcOffsetMinutes),
+        filler: invalid,
+        filters: recipe.filters,
+        extras: []
+    }
+    problem = RulesCheckChannelRules(rules)
+    if len(problem) > 0
+        return RulesCheckBad(problem)
+    end if
+    kept = RecipeResolverWithinBudget(rules, candidates)
+    if not kept.ok
+        return kept
+    end if
+    fitted = RecipeResolverCopy(rules, { sources: kept.value })
+    ' The checks are a pure function of the rules: when the first source is all that is kept, `fitted` is the rules just checked.
+    if kept.value.count() > 1
+        problem = RulesCheckChannelRules(fitted)
+        if len(problem) > 0
+            return RulesCheckBad(problem)
+        end if
+    end if
+    finished = RecipeResolverCopy(fitted, { formatVersion: RulesRequiredVersion(fitted) })
+    problem = RulesCheckChannelRules(finished)
+    if len(problem) > 0
+        return RulesCheckBad(problem)
+    end if
+    return RulesFieldOk(finished)
+end function
+
+' The scheduler settings of a leftovers channel (LeftoversRecipeNew's value): those of a resolved recipe with the same key, no ordering
+' of its own (shuffle) and the same back-to-back timing. Its pool is the engine's business, not the rules'. { ok, value } as
+' SchedSettingsOf gives them.
+function RecipeResolverLeftoversSettings(recipe as object, serverId as dynamic, utcOffsetMinutes as integer) as object
+    seed = RecipeResolverSeedOf(serverId, recipe.key)
+    if not seed.ok
+        return seed
+    end if
+    shell = {
+        formatVersion: RecipeResolverLatestFormat(),
+        name: invalid,
+        seed: seed.value.seed,
+        seedText: seed.value.text,
+        sources: [],
+        exclusions: invalid,
+        maxRating: invalid,
+        ordering: invalid,
+        timing: RecipeResolverTimingAt(utcOffsetMinutes),
+        filler: invalid,
+        filters: invalid,
+        extras: []
+    }
+    return SchedSettingsOfRules(shell)
+end function

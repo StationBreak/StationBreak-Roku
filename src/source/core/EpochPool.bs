@@ -24,7 +24,7 @@ end function
 ' The `filters.runtime` windows of decoded filters (RulesFilters.bs, in minutes) as milliseconds, or invalid when the rules set no
 ' runtime bound (no filters, or none of the six bounds). A bound not given is invalid.
 function EpochPoolRuntimeFilterOf(filters as dynamic) as dynamic
-    if type(filters) = "Invalid"
+    if filters = invalid
         return invalid
     end if
     if not RulesFilterHasAnyRuntime(filters)
@@ -42,7 +42,7 @@ end function
 
 ' A bound in minutes as milliseconds, or invalid when open.
 function EpochPoolMinutesToMs(minutes as dynamic) as dynamic
-    if type(minutes) = "Invalid"
+    if minutes = invalid
         return invalid
     end if
     return CDbl(minutes) * 60000#
@@ -50,12 +50,12 @@ end function
 
 ' True when `runtimeMs` is between the bounds; a bound that is invalid is open.
 function EpochPoolWithin(runtimeMs as double, lowest as dynamic, highest as dynamic) as boolean
-    if type(lowest) <> "Invalid"
+    if lowest <> invalid
         if runtimeMs < lowest
             return false
         end if
     end if
-    if type(highest) <> "Invalid"
+    if highest <> invalid
         if runtimeMs > highest
             return false
         end if
@@ -65,7 +65,7 @@ end function
 
 ' True when `runtimeMs` is inside the general window and the window of the item's kind; no filter (invalid) admits everything.
 function EpochPoolRuntimeAdmits(window as dynamic, runtimeMs as double, isEpisode as boolean) as boolean
-    if type(window) = "Invalid"
+    if window = invalid
         return true
     end if
     if isEpisode
@@ -94,7 +94,7 @@ function EpochPoolHas(inputs as object, entry as object, epochStartMs as double)
     if not (entry.createdAtMs < cutoffMs)
         return false
     end if
-    if type(entry.deletedAtMs) <> "Invalid"
+    if entry.deletedAtMs <> invalid
         if entry.deletedAtMs < cutoffMs
             return false
         end if

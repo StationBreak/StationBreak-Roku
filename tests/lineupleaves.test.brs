@@ -4,8 +4,7 @@
 ' Ported one to one, same names and same data, from Vega's lineupLeaves.test.ts (10 tests: the reference has no Kotlin test of
 ' LineupDefaults, TmdbGenres or HouseholdSources, and Vega wrote these), recipe.test.ts (9: the Recipe-only tests of the
 ' reference's StarterCatalogTest.kt and RecipeResolverThemeTest.kt, plus Vega's band cases) and, from the reference's
-' NameMatcherTest.kt (7 tests), the six that do not need LibraryNames (aNullNameMatchesNoTitleAnchor does; that class is not ported
-' yet). Each test is a `sub` named for it and is called from main() after begin(group, name), which counts it; scripts/test-runner.js
+' NameMatcherTest.kt, all 7 tests (aNullNameMatchesNoTitleAnchor waited on LibraryNames, which slice 5 ported). Each test is a `sub` named for it and is called from main() after begin(group, name), which counts it; scripts/test-runner.js
 ' asserts the number of tests of each group. The tests after those are this port's own (marked "port:").
 '
 ' The reference's constants, lists, bands, `require` messages and curation tables are read from its Kotlin at test time
@@ -422,7 +421,7 @@ function leftInput(number as integer, rating as dynamic) as object
 end function
 
 ' =====================================================================================================================
-' NameMatcherTest.kt (6 of 7: aNullNameMatchesNoTitleAnchor needs LibraryNames)
+' NameMatcherTest.kt (7 of 7)
 ' =====================================================================================================================
 
 function fold(name as string) as string
@@ -457,6 +456,14 @@ end sub
 
 sub aMatcherNeedsAName()
     isBad("two spaces", MatcherContains("  "), "A matcher needs a name")
+end sub
+
+' An item with no name (the reference's movie() has none) matches no title anchor: LibraryNames holds no name for it.
+sub aNullNameMatchesNoTitleAnchor()
+    unnamed = TestItemOf({ id: idOf(1), kind: "movie", libraryId: idOf(160) })
+    isNone("the item has no name", unnamed.name)
+    names = LibraryNamesNew(TestSnapshotOf([{ id: idOf(1), kind: "movie", libraryId: idOf(160) }], [], []), built("no collection names", CollectionNamesNew([])))
+    eqInt("no title matches", LibraryNamesTitles(names, builtMatcher("contains a", MatcherContains("a"))).count(), 0)
 end sub
 
 sub aWordMatcherStartsAndEndsWithALetterOrDigit()
@@ -796,6 +803,7 @@ sub main()
     begin(matchers, "exactPrefixContainsAndWordOnFoldedNames") : exactPrefixContainsAndWordOnFoldedNames()
     begin(matchers, "wordMatchesOnWordBoundariesOfTheFoldedName") : wordMatchesOnWordBoundariesOfTheFoldedName()
     begin(matchers, "aMatcherNeedsAName") : aMatcherNeedsAName()
+    begin(matchers, "aNullNameMatchesNoTitleAnchor") : aNullNameMatchesNoTitleAnchor()
     begin(matchers, "aWordMatcherStartsAndEndsWithALetterOrDigit") : aWordMatcherStartsAndEndsWithALetterOrDigit()
     begin(matchers, "everyAnimeTableWordMatchesWholeWordsOnlyAndEveryContainsMatchesInside") : everyAnimeTableWordMatchesWholeWordsOnlyAndEveryContainsMatchesInside()
     begin(matchers, "theCurationTablesVersionIsPinned") : theCurationTablesVersionIsPinned()

@@ -88,7 +88,7 @@ end function
 function JfReqPasswordSignIn(username as dynamic, password as dynamic) as object
     user = JfJsonQuote(username, JfMaxCredentialChars())
     pw = JfJsonQuote(password, JfMaxCredentialChars())
-    if type(user) = "Invalid" or type(pw) = "Invalid"
+    if user = invalid or pw = invalid
         return JfFail("Unknown")
     end if
     body = JfJsonObject([["Username", user], ["Pw", pw]])
@@ -117,7 +117,7 @@ end function
 ' POST Users/AuthenticateWithQuickConnect: spends the secret. { "Secret": .. }.
 function JfReqQuickConnectAuth(secret as dynamic) as object
     quoted = JfJsonQuote(secret, JfMaxCredentialChars())
-    if type(quoted) = "Invalid" or JfLenOf(secret) < 1
+    if quoted = invalid or JfLenOf(secret) < 1
         return JfFail("Unknown")
     end if
     body = JfJsonObject([["Secret", quoted]])
@@ -156,7 +156,7 @@ end function
 ' Whether startIndex and limit are a legal page: a start of 0 or more, a limit of 1 to JfMaxPageSize().
 function JfPagingOk(startIndex as dynamic, limit as dynamic) as boolean
     ' Integers only (a LongInteger would not pass into the typed helpers below).
-    if type(startIndex) <> "Integer" or type(limit) <> "Integer"
+    if (type(startIndex) <> "Integer" and type(startIndex) <> "roInt" and type(startIndex) <> "roInteger") or (type(limit) <> "Integer" and type(limit) <> "roInt" and type(limit) <> "roInteger")
         return false
     end if
     return JfWholeIn(startIndex, 0, 2000000000) and JfWholeIn(limit, 1, JfMaxPageSize())
@@ -185,7 +185,7 @@ end function
 ' 1 to JfMaxPageSize(). The total (TotalRecordCount) is asked for on the first page only: walk the pages with JfNextPage.
 function JfReqLibraryItems(libraryId as dynamic, startIndex as dynamic, limit as dynamic) as object
     id = JfIdOf(libraryId)
-    if type(id) = "Invalid" or not JfPagingOk(startIndex, limit)
+    if id = invalid or not JfPagingOk(startIndex, limit)
         return JfFail("Unknown")
     end if
     query = JfRecursiveQuery(id, startIndex, limit, JfItemTypes())
@@ -199,7 +199,7 @@ end function
 ' GET Items: one page of the Series under `libraryId`, with the fields a rule matches on.
 function JfReqLibrarySeries(libraryId as dynamic, startIndex as dynamic, limit as dynamic) as object
     id = JfIdOf(libraryId)
-    if type(id) = "Invalid" or not JfPagingOk(startIndex, limit)
+    if id = invalid or not JfPagingOk(startIndex, limit)
         return JfFail("Unknown")
     end if
     query = JfRecursiveQuery(id, startIndex, limit, "Series")
@@ -214,7 +214,7 @@ end function
 function JfReqSeriesById(userId as dynamic, seriesId as dynamic) as object
     user = JfIdOf(userId)
     id = JfIdOf(seriesId)
-    if type(user) = "Invalid" or type(id) = "Invalid"
+    if user = invalid or id = invalid
         return JfFail("Unknown")
     end if
     return JfOk(JfRequest("GET", "Items/" + id, [["userId", user], ["fields", JfSeriesFields()]], invalid, "authHeader", invalid))
@@ -239,7 +239,7 @@ end function
 ' GET Items?parentId=..: one page of a collection's DIRECT members (not recursive: a nested BoxSet would be flattened into the list).
 function JfReqCollectionMembers(collectionId as dynamic, startIndex as dynamic, limit as dynamic) as object
     id = JfIdOf(collectionId)
-    if type(id) = "Invalid" or not JfPagingOk(startIndex, limit)
+    if id = invalid or not JfPagingOk(startIndex, limit)
         return JfFail("Unknown")
     end if
     query = [["parentId", id]]
@@ -262,7 +262,7 @@ end function
 ' `userId` the signed-in user's, `playback` is { startMs, audioIndex, subtitleIndex, forceTranscode }, `caps` JfDeviceCapabilities().
 function JfReqPlaybackInfo(item as dynamic, userId as dynamic, playback as dynamic, caps as dynamic) as object
     id = JfIdOf(item)
-    if type(id) = "Invalid"
+    if id = invalid
         return JfFail("Unknown")
     end if
     body = JfPlaybackInfoBody(playback, userId, caps)
@@ -310,7 +310,7 @@ function JfRequestUrl(address as dynamic, request as dynamic) as dynamic
     for each pair in request.query
         name = JfEncodeComponent(pair[0])
         value = JfEncodeComponent(pair[1])
-        if type(name) = "Invalid" or type(value) = "Invalid"
+        if name = invalid or value = invalid
             return invalid
         end if
         pairs.push(name + "=" + value)
@@ -344,7 +344,7 @@ function JfRequestHeaders(request as dynamic, identity as dynamic, deviceId as d
             useToken = token
         end if
         value = JfAuthHeader(identity, deviceId, useToken)
-        if type(value) = "Invalid"
+        if value = invalid
             return invalid
         end if
         headers["Authorization"] = value
