@@ -53,8 +53,9 @@ function JfDebugPasswordAllowed(profile as dynamic, request as dynamic, address 
 end function
 
 ' Whether a finished transfer shows that a redirect happened: a 3xx status (a redirect that was not followed to the end, or a limit hit) or a
-' Location header on the answer. `headers` is the response headers (an associative array) or invalid. Only what roUrlTransfer exposes can
-' be seen: a redirect that was followed to a 2xx leaves no mark here (an OPEN DEVICE MEASUREMENT, docs/spikes/device-checklist.md).
+' Location header on the answer. `headers` is the response headers (an associative array) or invalid. MEASURED on a device
+' (spike/redirects/README.md): roUrlTransfer follows every redirect itself and reports the final status, but the headers it exposes are
+' the first (3xx) response's, so a followed redirect still shows its Location header here.
 function JfRedirectSeen(code as dynamic, headers as dynamic) as boolean
     if JfIsWhole(code)
         if code >= 300 and code <= 399

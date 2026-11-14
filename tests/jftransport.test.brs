@@ -104,7 +104,21 @@ sub main()
     reason("a profile that is not a Boolean true is not trusted", JfPrepareCall(pw, session(sec()), { refusesRedirects: 1 }), "TransportUnsafe")
     reason("no profile at all", JfPrepareCall(pw, session(sec()), invalid), "TransportUnsafe")
     qc = JfReqQuickConnectAuth("abcdef0123").value
-    reason("a Quick Connect secret in a body is refused the same way", JfPrepareCall(qc, session(sec()), JfTransportProfile()), "TransportUnsafe")
+    qcPlan = JfPrepareCall(qc, session(sec()), JfTransportProfile())
+    check("the Quick Connect sign-in goes on the default profile (owner decision 2026-11-14, JfQuickConnectSignInAllowed)", qcPlan.ok)
+    if qcPlan.ok
+        check("the Quick Connect sign-in is a POST", JfSame(qcPlan.value.method, "POST"))
+        check("the Quick Connect sign-in sends no token", instr(1, qcPlan.value.headers["Authorization"], "Token=") = 0)
+    end if
+    qcElsewhere = JfReqQuickConnectAuth("abcdef0123").value
+    qcElsewhere.path = "Users/AuthenticateByName"
+    reason("the allowance is for its own path only", JfPrepareCall(qcElsewhere, session(sec()), JfTransportProfile()), "TransportUnsafe")
+    qcAsPassword = JfReqQuickConnectAuth("abcdef0123").value
+    qcAsPassword.signIn = "password"
+    reason("a body secret marked as a password sign-in is still refused", JfPrepareCall(qcAsPassword, session(sec()), JfTransportProfile()), "TransportUnsafe")
+    qcGet = JfReqQuickConnectAuth("abcdef0123").value
+    qcGet.method = "GET"
+    reason("a GET may not carry the secret at all (refused before the allowance)", JfPrepareCall(qcGet, session(sec()), JfTransportProfile()), "Unknown")
     pwPlan = JfPrepareCall(pw, session(sec()), strict())
     check("a password sign-in goes on a transport shown to refuse redirects", pwPlan.ok)
     if pwPlan.ok
@@ -125,7 +139,7 @@ sub main()
     reason("a debug build still refuses a password to a public host", JfPrepareCall(pw, session(sec()), JfDebugSignInProfile()), "TransportUnsafe")
     reason("an allowance that is not a Boolean true is not trusted", JfPrepareCall(pw, session(lan()), { refusesRedirects: false, debugPasswordToPrivateIp: 1 }), "TransportUnsafe")
     reason("the default profile still refuses a password to a private IP", JfPrepareCall(pw, session(lan()), JfTransportProfile()), "TransportUnsafe")
-    reason("a debug build still refuses a Quick Connect secret in a body", JfPrepareCall(qc, session(lan()), JfDebugSignInProfile()), "TransportUnsafe")
+    check("a debug build allows the Quick Connect sign-in as every build does", JfPrepareCall(qc, session(lan()), JfDebugSignInProfile()).ok)
 
     ' ---- A token goes only to a bound session ----
     unbound = session(sec())

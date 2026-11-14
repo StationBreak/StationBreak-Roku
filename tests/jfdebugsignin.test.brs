@@ -86,7 +86,8 @@ sub main()
 
     ' ---- On: only the password sign-in ----
     lan = addr("http", "10.0.0.5", 8096)
-    check("on: Quick Connect secret in a body stays refused", planReason(qc, on, lan) = "TransportUnsafe")
+    ' The debug allowance covers the password only; the Quick Connect sign-in passes on its own allowance (JfQuickConnectSignInAllowed).
+    check("on: the debug allowance does not cover a Quick Connect secret", not JfDebugPasswordAllowed(on, qc, lan))
     check("on: a token call is unchanged", planOk(JfReqUsersMe().value, on, lan))
     check("off: a token call is unchanged", planOk(JfReqUsersMe().value, off, lan))
     check("on: the probe is unchanged", planOk(JfReqPublicInfo().value, on, lan))

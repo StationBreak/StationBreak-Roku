@@ -285,6 +285,9 @@ sub runQuickConnect(given as object)
         m.qcTimer.control = "start"
     else if act.kind = "show"
         if act.state = "CodeIssued"
+            ' DEBUG BUILDS ONLY (JfDebugTrace prints nothing otherwise): the code, so a remote tester can pass it on. The code is meant to be
+            ' shown to the user and is only 4 to 10 digits (JfParseQuickConnectInitiate); the secret that spends it is never printed.
+            JfDebugTrace("qc:code", invalid, act.code)
             showStatus("")
             choose("Quick Connect", "On a phone or computer already signed in to " + m.info.name + ", open Quick Connect and enter this code: " + act.code, ["Cancel"])
         end if
