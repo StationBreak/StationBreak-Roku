@@ -98,7 +98,7 @@ function DemoDays(midnightMs as double, segments as object) as object
         startMs = midnightMs + cursor * 60000#
         endMs = startMs + (0# + segment[0]) * 60000#
         itemId = invalid
-        if type(segment[1]) <> "Invalid"
+        if segment[1] <> invalid
             itemId = DemoItemId(segment[1])
         end if
         edge = midnightMs + dayMs
@@ -109,7 +109,7 @@ function DemoDays(midnightMs as double, segments as object) as object
         else
             blocksOne.push({ startMs: startMs, endMs: edge, itemId: itemId, mediaStartOffsetMs: 0# })
             carried = 0#
-            if type(itemId) <> "Invalid"
+            if itemId <> invalid
                 carried = edge - startMs
             end if
             blocksTwo.push({ startMs: edge, endMs: endMs, itemId: itemId, mediaStartOffsetMs: carried })

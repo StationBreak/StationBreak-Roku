@@ -31,7 +31,7 @@ function HouseholdNameOf(source as object, snapshot as object) as dynamic
     if type(id) <> "String" and type(id) <> "roString"
         return invalid
     end if
-    if type(StrictId(id)) = "Invalid"
+    if StrictId(id) = invalid
         return invalid
     end if
     if not snapshot.collections.doesExist(id)

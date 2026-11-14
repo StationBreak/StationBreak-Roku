@@ -66,24 +66,24 @@ end function
 
 ' One bound of a runtime window, minutes to milliseconds; invalid when open.
 function SchedMinutesToMs(minutes as dynamic) as dynamic
-    if type(minutes) = "Invalid"
+    if minutes = invalid
         return invalid
     end if
     return (0# + minutes) * 60000#
 end function
 
 function SchedWindowProblem(lowest as dynamic, highest as dynamic) as string
-    if type(lowest) <> "Invalid"
+    if lowest <> invalid
         if lowest < 1#
             return "The minimum runtime is at least 1 ms"
         end if
     end if
-    if type(highest) <> "Invalid"
+    if highest <> invalid
         if highest < 1#
             return "The maximum runtime is at least 1 ms"
         end if
     end if
-    if type(lowest) <> "Invalid" and type(highest) <> "Invalid"
+    if lowest <> invalid and highest <> invalid
         if lowest > highest
             return "The minimum runtime is not above the maximum"
         end if
@@ -104,7 +104,7 @@ function SchedRuntimeFilterOf(minMinutes as dynamic, maxMinutes as dynamic, epis
     }
     anyBound = false
     for each key in ["minMs", "maxMs", "episodeMinMs", "episodeMaxMs", "movieMinMs", "movieMaxMs"]
-        if type(window[key]) <> "Invalid"
+        if window[key] <> invalid
             anyBound = true
         end if
     end for
@@ -135,7 +135,7 @@ function SchedSettingsOf(raw as object) as object
         return SchedFail("An unknown ordering mode")
     end if
     seed = ParseSeed(raw.seedText)
-    if type(seed) = "Invalid"
+    if seed = invalid
         return SchedFail("The seed is 0 to 2^64 - 1 in canonical decimal form")
     end if
     if raw.blockLength < 1 or raw.blockLength > 100
@@ -170,11 +170,11 @@ function SchedSettingsOf(raw as object) as object
     curated = invalid
     if isCurated
         repeatGapMs = SchedDefaultRepeatGapMs()
-        if type(raw.repeatGapMs) <> "Invalid"
+        if raw.repeatGapMs <> invalid
             repeatGapMs = raw.repeatGapMs
         end if
         pairUpToMs = SchedDefaultPairUpToMs()
-        if type(raw.pairUpToMs) <> "Invalid"
+        if raw.pairUpToMs <> invalid
             pairUpToMs = raw.pairUpToMs
         end if
         if repeatGapMs < 0# or repeatGapMs > 86400000#
@@ -186,10 +186,10 @@ function SchedSettingsOf(raw as object) as object
         curated = { repeatGapMs: repeatGapMs, pairUpToMs: pairUpToMs }
     end if
     caps = raw.caps
-    if RulesStrEq(raw.mode, "rotation") and type(caps) = "Invalid"
+    if RulesStrEq(raw.mode, "rotation") and caps = invalid
         return SchedFail("Rotation needs caps")
     end if
-    if type(caps) <> "Invalid" and raw.epochHours <> 24
+    if caps <> invalid and raw.epochHours <> 24
         return SchedFail("Caps need a 24-hour epoch")
     end if
     return SchedPass({
@@ -220,7 +220,7 @@ end function
 function SchedWeightsOf(map as object) as object
     weights = {}
     for each id in map
-        if type(StrictId(id)) = "Invalid"
+        if StrictId(id) = invalid
             return SchedFail("A weight is for a canonical ID")
         end if
         weight = map[id]
@@ -236,7 +236,7 @@ end function
 function SchedKeepsOf(map as object) as object
     keeps = {}
     for each id in map
-        if type(StrictId(id)) = "Invalid"
+        if StrictId(id) = invalid
             return SchedFail("A cap is for a canonical ID")
         end if
         cap = map[id]
@@ -284,36 +284,36 @@ function SchedDayItemOf(id as string, kind as string, seriesId as dynamic, premi
     if not isEpisode and not RulesStrEq(kind, "movie")
         return SchedFail("An item is a movie or an episode")
     end if
-    if type(StrictId(id)) = "Invalid"
+    if StrictId(id) = invalid
         return SchedFail("An item ID is 32 lower-case hexadecimal characters")
     end if
-    if type(seriesId) <> "Invalid"
-        if type(StrictId(seriesId)) = "Invalid"
+    if seriesId <> invalid
+        if StrictId(seriesId) = invalid
             return SchedFail("A series ID is 32 lower-case hexadecimal characters")
         end if
     end if
-    if type(premiere) <> "Invalid"
+    if premiere <> invalid
         if not SchedDateOk(premiere)
             return SchedFail("A premiere date is YYYY-MM-DD, with a year from 0001 to 9999")
         end if
     end if
-    if type(year) <> "Invalid"
+    if year <> invalid
         if year < 1 or year > 9999
             return SchedFail("A production year is 1 to 9999")
         end if
     end if
-    if type(season) <> "Invalid"
+    if season <> invalid
         if season < 0
             return SchedFail("A season number is not negative")
         end if
     end if
-    if type(episode) <> "Invalid"
+    if episode <> invalid
         if episode < 0
             return SchedFail("An episode number is not negative")
         end if
     end if
     if not isEpisode
-        if type(seriesId) <> "Invalid" or type(season) <> "Invalid" or type(episode) <> "Invalid"
+        if seriesId <> invalid or season <> invalid or episode <> invalid
             return SchedFail("A movie has no series, season or episode number")
         end if
     end if
@@ -345,13 +345,13 @@ function SchedSettingsOfRules(rules as object) as object
     startMinute = CInt(Val(left(startText, 2))) * 60 + CInt(Val(mid(startText, 4, 2)))
     caps = invalid
     inForce = RulesEffectiveCaps(rules)
-    if type(inForce) <> "Invalid"
+    if inForce <> invalid
         series = 3
         film = 1
-        if type(inForce.series) <> "Invalid"
+        if inForce.series <> invalid
             series = inForce.series
         end if
-        if type(inForce.film) <> "Invalid"
+        if inForce.film <> invalid
             film = inForce.film
         end if
         capsResult = SchedCapsOf(series, film)
@@ -362,7 +362,7 @@ function SchedSettingsOfRules(rules as object) as object
     end if
     repeatGapMs = invalid
     pairUpToMs = invalid
-    if type(rules.ordering) <> "Invalid"
+    if rules.ordering <> invalid
         repeatGapMs = SchedMinutesToMs(rules.ordering.repeatGapMinutes)
         pairUpToMs = SchedMinutesToMs(rules.ordering.pairUpToMinutes)
     end if
@@ -382,4 +382,26 @@ function SchedSettingsOfRules(rules as object) as object
         repeatGapMs: repeatGapMs,
         pairUpToMs: pairUpToMs
     })
+end function
+
+' ---- airable runtime ----
+
+' Whether an item of `runtimeMs` (a double) can air under `settings`: its runtime is from the minimum runtime to the epoch length, both
+' ends included, and it is inside the `runtime` filter's windows when the rules have one (SchedulerSettings.isAirable).
+function SchedIsAirable(settings as object, runtimeMs as double, isEpisode as boolean) as boolean
+    inFilter = EpochPoolRuntimeAdmits(settings.runtimeFilter, runtimeMs, isEpisode)
+    inRange = runtimeMs >= settings.minRuntimeMs and runtimeMs <= settings.epochMs
+    return inRange and inFilter
+end function
+
+' The total runtime, in milliseconds (a double), of the `items` (entries of a snapshot) that can air under `settings`
+' (airableRuntimeMs of SchedulerSettingsFromRules.kt).
+function SchedAirableRuntimeMs(items as object, settings as object) as double
+    total = 0#
+    for each entry in items
+        if SchedIsAirable(settings, entry.runtimeMs, entry.isEpisode)
+            total = total + entry.runtimeMs
+        end if
+    end for
+    return total
 end function

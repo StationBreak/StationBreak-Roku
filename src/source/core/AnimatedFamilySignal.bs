@@ -96,10 +96,10 @@ function AnimatedFamilyFactsPass(facts as object) as boolean
     if facts.blank
         return true
     end if
-    if type(facts.name) <> "Invalid"
+    if facts.name <> invalid
         return AnimatedFamilyContains(AnimatedFamilyRatings(), facts.name)
     end if
-    if type(facts.unrated) = "Invalid"
+    if facts.unrated = invalid
         return false
     end if
     return AnimatedFamilyContains(AnimatedFamilyUnratedSpellings(), facts.unrated)

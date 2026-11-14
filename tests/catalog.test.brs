@@ -12,11 +12,11 @@
 ' canonical text of what the recipe airs (CatalogManifest.kt, fingerprintOf), so one changed field, one reordered source or one
 ' changed matcher is a different hash.
 '
-' NOT PORTED (they need the RecipeResolver, a later slice):
-'   - StarterCatalogTest.everyRecipeResolvesWithinTheRulesListLimits: the exclusion-count half is ported; the RecipeResolver.resolve
-'     half is not.
-'   - CatalogV3Test.everyKidRecipeStaysKidSafe: everything but assertAnchorsPassTheKidHold (it resolves each recipe with the
-'     RecipeResolver and LibraryNames, then evaluates the pool with KidStatus.policyOf).
+' FINISHED WITH THE RECIPE RESOLVER (issue #7, slice 5; they waited on it in slice 3):
+'   - StarterCatalogTest.everyRecipeResolvesWithinTheRulesListLimits: the exclusion-count half, and RecipeResolver.resolve over every recipe
+'     against an empty library (the Kotlin `resolve` throws where its rules break a limit; here the result must be ok).
+'   - CatalogV3Test.everyKidRecipeStaysKidSafe: everything it had, and assertAnchorsPassTheKidHold, which resolves each kid recipe against a
+'     synthetic library with the RecipeResolver and LibraryNames, then evaluates the pool under KidStatus.policyOf (the recipe's policy).
 ' Already ported with the leaves (tests/lineupleaves.test.brs): StarterCatalogTest's aRecipeNeedsAValidKeyANumberInItsBandAndAPortableSource,
 ' aRecipeIsKidSafeExactlyWhenItHasACeiling, aKidRecipeCeilingIsOnTheLadderAndNoHigherThanPg, lineupDefaultsAreTheDecidedValues,
 ' aNonPortableExclusionIsRejected and leftoversAreStrictAboutNumberAndCeiling.
@@ -278,58 +278,19 @@ function leftoversCopy(recipe as object, changes as object) as object
     return built("the leftovers copy", LeftoversRecipeNew(input))
 end function
 
-' --- catalog 2 (CatalogV2Recipes.kt): plain recipes, built from the reference's data --------------------------------------------
-
-' Catalog 2's recipe(): kids get no exclusions, every other band the kids' genres; the ordering and hints are the spec's.
-function v2RecipesOf(specs as object) as object
-    kidsGenres = []
-    for each name in KidHoldGenres()
-        kidsGenres.push(srcGenre(name))
-    end for
-    out = []
-    for each spec in specs
-        sources = []
-        for each entry in spec.sources
-            if RulesStrEq(entry[0], "yearRange")
-                sources.push(srcYears(entry[1], entry[2]))
-            else
-                sources.push({ kind: entry[0], name: entry[1], extras: [] })
-            end if
-        end for
-        exclusions = kidsGenres
-        if RulesStrEq(spec.band, "kids")
-            exclusions = []
-        end if
-        hints = spec.lookup("hints")
-        if type(hints) <> "roArray"
-            hints = []
-        end if
-        optIn = false
-        if type(spec.lookup("optIn")) = "Boolean"
-            optIn = spec.optIn
-        end if
-        made = RecipeNew({
-            key: spec.key,
-            name: spec.name,
-            personality: spec.says,
-            band: spec.band,
-            number: spec.number,
-            optIn: optIn,
-            sources: sources,
-            exclusions: exclusions,
-            maxRating: spec.lookup("rating"),
-            ordering: spec.lookup("ordering"),
-            collectionHints: hints
-        })
-        if not made.ok
-            print "FAIL catalog 2 recipe " + spec.key + ": " + made.reason
-            m.failed = m.failed + 1
-            return out
-        end if
-        out.push(made.value)
-    end for
-    return out
+' A canonical ID made of n in hex, zero padded (idOf of the reference's Snapshots.kt).
+function idOf(n as integer) as string
+    digits = "0123456789abcdef"
+    text = ""
+    rest = n
+    while rest > 0
+        text = mid(digits, (rest mod 16) + 1, 1) + text
+        rest = rest \ 16
+    end while
+    return string(32 - len(text), "0") + text
 end function
+
+' --- catalog 2 (CatalogV2Recipes.kt): v2RecipesOf is in tests/catalog.helpers.brs, which the resolver tests share -------------------
 
 ' --- CatalogManifest.kt: the fingerprint ------------------------------------------------------------------------------------------
 
@@ -854,13 +815,18 @@ sub grownUpRecipesCarryNoCeiling()
     end for
 end sub
 
-' The half of everyRecipeResolvesWithinTheRulesListLimits that does not need the RecipeResolver: each exclusion list is within
-' RulesLimits.MAX_LIST_ENTRIES. (RecipeResolver.resolve over every recipe comes with the resolver.)
+' Each exclusion list is within RulesLimits.MAX_LIST_ENTRIES, and every recipe resolves against an empty library: building the rules
+' checks the limits again, collection hints included (the Kotlin `resolve` throws where it fails).
 sub everyRecipeResolvesWithinTheRulesListLimits()
     limit = RulesLimits().maxListEntries
     for each recipe in v3Recipes()
         isTrue(recipe.key + " exclusions", recipe.exclusions.count() <= limit)
         isTrue(recipe.key + " sources", recipe.sources.count() <= limit)
+        resolved = RecipeResolverResolve(recipe, idOf(&h5E), 0, m.noNames, m.noLibrary)
+        if not resolved.ok
+            print "     " + recipe.key + ": " + resolved.reason
+        end if
+        isTrue(recipe.key + " resolves", resolved.ok)
     end for
 end sub
 
@@ -1166,7 +1132,6 @@ sub guestOnlyIsExactlyTheYearRangeRecipes()
     eqSet("the guest-only keys", found, expected)
 end sub
 
-' Everything but assertAnchorsPassTheKidHold (RecipeResolver and the pool through KidStatus: a later slice).
 sub everyKidRecipeStaysKidSafe()
     count = 0
     for each fresh in v3Recipes()
@@ -1180,9 +1145,80 @@ sub everyKidRecipeStaysKidSafe()
             for each name in namesOfKind(fresh.sources, "genre")
                 isTrue(fresh.key + " gains genre " + name, RulesNameIn(name, oldGenres))
             end for
+            assertAnchorsPassTheKidHold(fresh)
         end if
     end for
     eqInt("20 kid recipes", count, 20)
+end sub
+
+' A neutral library: for every collection or title anchor, a matching collection or title that holds three films. Only the anchors can
+' reach them. The R film is above every kid ceiling, so it proves the ceiling still applies. The G drama is inside the ceiling but not
+' made for kids, so it proves the made-for-kids gate still applies. The TV-Y film passes both, and being kept proves the anchor reaches
+' the pool.
+sub assertAnchorsPassTheKidHold(recipe as object)
+    anchors = []
+    for each anchor in recipe.theme.anchors
+        if not RulesStrEq(anchor.kind, "studio")
+            anchors.push(anchor)
+        end if
+    end for
+    if anchors.count() = 0
+        return
+    end if
+    items = []
+    collections = []
+    collectionEntries = []
+    grownUp = []
+    kids = []
+    for i = 0 to anchors.count() - 1
+        anchor = anchors[i]
+        name = anchor.match.folded
+        adult = { id: idOf(&h100 + 3 * i), kind: "movie", libraryId: idOf(&hA0), officialRating: "R", genres: ["Drama"] }
+        plain = { id: idOf(&h102 + 3 * i), kind: "movie", libraryId: idOf(&hA0), officialRating: "G", genres: ["Drama"] }
+        kid = { id: idOf(&h101 + 3 * i), kind: "movie", libraryId: idOf(&hA0), officialRating: "TV-Y" }
+        grownUp.push(adult.id)
+        grownUp.push(plain.id)
+        kids.push(kid.id)
+        if RulesStrEq(anchor.kind, "collection")
+            id = idOf(&h1000 + i)
+            collections.push({ id: id, movies: [adult.id, kid.id, plain.id], episodes: [], series: [], seasons: [] })
+            collectionEntries.push({ id: id, name: name })
+            items.push(adult)
+            items.push(kid)
+            items.push(plain)
+        else
+            adult.name = name
+            kid.name = name
+            plain.name = name
+            items.push(adult)
+            items.push(kid)
+            items.push(plain)
+        end if
+    end for
+    names = built("the collection names", CollectionNamesNew(collectionEntries))
+    library = TestSnapshotOf(items, [], collections)
+    resolved = RecipeResolverResolve(recipe, idOf(&h5E), 0, names, LibraryNamesNew(library, names))
+    if not resolved.ok
+        check(recipe.key + ": the anchors resolve: " + resolved.reason, false)
+        return
+    end if
+    evaluated = PoolEvaluateUnder(resolved.value, library, KidStatusPolicyOfRecipe(recipe))
+    if not evaluated.ok
+        check(recipe.key + ": the pool evaluates: " + evaluated.reason, false)
+        return
+    end if
+    kept = []
+    for each entry in evaluated.value.items
+        kept.push(entry.id)
+    end for
+    eqSet(recipe.key + ": the kid films are kept and the grown-up ones held out", kept, kids)
+    held = true
+    for each id in kept
+        if RulesNameIn(id, grownUp)
+            held = false
+        end if
+    end for
+    isTrue(recipe.key + ": none of the grown-up films is kept", held)
 end sub
 
 function kindLetter(kind as string) as string
@@ -1703,6 +1739,9 @@ sub main()
     m.failed = 0
     m.name = ""
     m.tests = {}
+    ' The reference's NO_NAMES and NO_LIBRARY: no collection has a name and the library holds none.
+    m.noNames = CollectionNamesNew([]).value
+    m.noLibrary = LibraryNamesNew(PoolSnapshotOf([], [], []).value, m.noNames)
 
     ' The catalog is built once and kept: the first call is the build, which is timed (the figure for the device checklist).
     clock = CreateObject("roTimespan")
@@ -1744,7 +1783,7 @@ sub main()
     begin(starter, "everyBandHasRecipes") : everyBandHasRecipes()
     begin(starter, "kidRecipesCarryACeilingNoHigherThanPg") : kidRecipesCarryACeilingNoHigherThanPg()
     begin(starter, "grownUpRecipesCarryNoCeiling") : grownUpRecipesCarryNoCeiling()
-    begin(starter, "everyRecipeResolvesWithinTheRulesListLimits (the list limits only)") : everyRecipeResolvesWithinTheRulesListLimits()
+    begin(starter, "everyRecipeResolvesWithinTheRulesListLimits") : everyRecipeResolvesWithinTheRulesListLimits()
     begin(starter, "afterHoursIsTheOnlyOptInRecipe") : afterHoursIsTheOnlyOptInRecipe()
     begin(starter, "theLeftoversChannelsAreWhereTheyShouldBe") : theLeftoversChannelsAreWhereTheyShouldBe()
     begin(starter, "noNameContainsARealNetworkName") : noNameContainsARealNetworkName()
@@ -1768,7 +1807,7 @@ sub main()
     begin(catalogThree, "keysNumbersBandsCeilingsAndOptInMatchCatalogTwo") : keysNumbersBandsCeilingsAndOptInMatchCatalogTwo()
     begin(catalogThree, "grownUpRecipesKeepTheKidsGenreExclusionsAndAnimeAndKidRecipesHaveNone") : grownUpRecipesKeepTheKidsGenreExclusionsAndAnimeAndKidRecipesHaveNone()
     begin(catalogThree, "guestOnlyIsExactlyTheYearRangeRecipes") : guestOnlyIsExactlyTheYearRangeRecipes()
-    begin(catalogThree, "everyKidRecipeStaysKidSafe (without the kid-hold pool check)") : everyKidRecipeStaysKidSafe()
+    begin(catalogThree, "everyKidRecipeStaysKidSafe") : everyKidRecipeStaysKidSafe()
     begin(catalogThree, "theAnchorPortIsPinnedPerRecipe") : theAnchorPortIsPinnedPerRecipe()
     begin(catalogThree, "theThemeStudiosArePinnedPerRecipe") : theThemeStudiosArePinnedPerRecipe()
     print "TIMING starter and v3 tests " + clock.totalMilliseconds().toStr() + " ms"

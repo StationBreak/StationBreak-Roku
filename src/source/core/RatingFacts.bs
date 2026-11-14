@@ -17,7 +17,7 @@
 ' The facts of `rating` (text or invalid; any other value is "bad").
 function RatingFactsOf(rating as dynamic) as object
     facts = { kind: "none", absent: true, blank: true, name: invalid, rank: -1, unrated: invalid }
-    if type(rating) = "Invalid"
+    if rating = invalid
         return facts
     end if
     if not RatingIsString(rating)

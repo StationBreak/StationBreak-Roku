@@ -25,7 +25,7 @@ function JfAddressAttempts(candidate as dynamic) as object
         return []
     end if
     port = candidate.port
-    if type(port) = "Invalid"
+    if port = invalid
         port = JfDefaultPort("http")
     end if
     plain = JfServerAddress("http", candidate.host, port, candidate.subpath, true)

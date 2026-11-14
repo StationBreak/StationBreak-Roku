@@ -102,7 +102,7 @@ end function
 function JfSnapAdvance(state as object, totalCount as dynamic, received as integer) as object
     page = state.page
     if page.start = 0
-        if type(totalCount) = "Invalid"
+        if totalCount = invalid
             return JfFail("ServerError")
         end if
         page.total = totalCount
@@ -111,7 +111,7 @@ function JfSnapAdvance(state as object, totalCount as dynamic, received as integ
     if not following.ok
         return following
     end if
-    if type(following.value) = "Invalid"
+    if following.value = invalid
         return following
     end if
     if following.value.startIndex <= page.start
@@ -126,7 +126,7 @@ function JfSnapDeclare(state as object, key as string, totalCount as dynamic) as
     if state.page.start <> 0
         return true
     end if
-    if type(totalCount) = "Invalid"
+    if totalCount = invalid
         return false
     end if
     state[key] = state[key] + totalCount
@@ -140,7 +140,7 @@ function JfSnapshotStart(session as dynamic) as object
         return JfSnapFail(JfFail("Unknown"))
     end if
     userId = JfIdOf(session.userId)
-    if type(userId) = "Invalid"
+    if userId = invalid
         return JfSnapFail(JfFail("Unknown"))
     end if
     state = {
@@ -185,7 +185,7 @@ end function
 ' Adds `bytes` to what the fetch has read; false when it is not a size or the sum passes JfSnapshotMaxBytes().
 function JfSnapSpend(state as object, bytes as dynamic) as boolean
     kind = type(bytes)
-    if kind <> "Integer" and kind <> "roInt" and kind <> "Float" and kind <> "roFloat" and kind <> "Double" and kind <> "roDouble" and kind <> "LongInteger" and kind <> "roLongInteger"
+    if kind <> "Integer" and kind <> "roInt" and kind <> "roInteger" and kind <> "Float" and kind <> "roFloat" and kind <> "Double" and kind <> "roDouble" and kind <> "LongInteger" and kind <> "roLongInteger"
         return false
     end if
     if bytes < 0 or bytes > JfSnapshotMaxBytes()
@@ -232,7 +232,7 @@ function JfSnapOnSeries(state as object, value as dynamic) as object
         return JfSnapFail(advance)
     end if
     id = state.libs[state.libIndex].id
-    if type(advance.value) = "Invalid"
+    if advance.value = invalid
         state.phase = "items"
         window = JfSnapBeginPaging(state)
         return JfSnapAsk(state, JfReqLibraryItems(id, window.startIndex, window.limit), "itemsPage", { libraryId: id, startIndex: window.startIndex, limit: window.limit })
@@ -258,7 +258,7 @@ function JfSnapOnItems(state as object, value as dynamic) as object
         return JfSnapFail(advance)
     end if
     id = state.libs[state.libIndex].id
-    if type(advance.value) = "Invalid"
+    if advance.value = invalid
         state.libIndex = state.libIndex + 1
         return JfSnapStartLibrary(state)
     end if
@@ -288,7 +288,7 @@ function JfSnapOnCollections(state as object, value as dynamic) as object
     if not advance.ok
         return JfSnapFail(advance)
     end if
-    if type(advance.value) = "Invalid"
+    if advance.value = invalid
         state.boxIndex = 0
         return JfSnapStartMembers(state)
     end if
@@ -324,7 +324,7 @@ function JfSnapOnMembers(state as object, value as dynamic) as object
         return JfSnapFail(advance)
     end if
     coll = state.boxes[state.boxIndex]
-    if type(advance.value) = "Invalid"
+    if advance.value = invalid
         state.collections.push(JfCollectionFromMembers(coll, state.members))
         state.boxIndex = state.boxIndex + 1
         return JfSnapStartMembers(state)
@@ -376,7 +376,7 @@ function JfSnapOnHidden(state as object, value as dynamic) as object
         if JfSame(value.id, asked)
             state.series.push(value)
         end if
-    else if type(value) <> "Invalid"
+    else if value <> invalid
         return JfSnapFail(JfFail("NotJellyfin"))
     end if
     state.hiddenIndex = state.hiddenIndex + 1

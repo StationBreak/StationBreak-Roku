@@ -11,7 +11,7 @@
 
 ' The synthetic sources of a list of names: one source of `kindName` per name.
 function PoolNamedSources(kindName as string, names as dynamic) as dynamic
-    if type(names) = "Invalid"
+    if names = invalid
         return invalid
     end if
     sources = []
@@ -32,23 +32,23 @@ function PoolItemFiltersOf(filters as dynamic, snapshot as object) as object
         yearTo: invalid,
         kind: invalid
     }
-    if type(filters) = "Invalid"
+    if filters = invalid
         return prepared
     end if
     genres = PoolNamedSources("genre", filters.genres)
-    if type(genres) <> "Invalid"
+    if genres <> invalid
         prepared.genres = PoolSourceMatcherOf(genres, snapshot, false)
     end if
     tags = PoolNamedSources("tag", filters.tags)
-    if type(tags) <> "Invalid"
+    if tags <> invalid
         prepared.tags = PoolSourceMatcherOf(tags, snapshot, false)
     end if
     studios = PoolNamedSources("studio", filters.studios)
-    if type(studios) <> "Invalid"
+    if studios <> invalid
         prepared.studios = PoolSourceMatcherOf(studios, snapshot, false)
     end if
     notGenres = PoolNamedSources("genre", filters.notGenres)
-    if type(notGenres) <> "Invalid"
+    if notGenres <> invalid
         prepared.notGenres = PoolSourceMatcherOf(notGenres, snapshot, true)
     end if
     prepared.yearFrom = filters.yearFrom
@@ -65,22 +65,22 @@ function PoolFiltersPass(prepared as object, entry as object, series as dynamic)
     if not PoolPassesYears(prepared.yearFrom, prepared.yearTo, entry)
         return false
     end if
-    if type(prepared.genres) <> "Invalid"
+    if prepared.genres <> invalid
         if not PoolMatches(prepared.genres, entry, series)
             return false
         end if
     end if
-    if type(prepared.tags) <> "Invalid"
+    if prepared.tags <> invalid
         if not PoolMatches(prepared.tags, entry, series)
             return false
         end if
     end if
-    if type(prepared.studios) <> "Invalid"
+    if prepared.studios <> invalid
         if not PoolMatches(prepared.studios, entry, series)
             return false
         end if
     end if
-    if type(prepared.notGenres) <> "Invalid"
+    if prepared.notGenres <> invalid
         if PoolMatches(prepared.notGenres, entry, series)
             return false
         end if
@@ -89,7 +89,7 @@ function PoolFiltersPass(prepared as object, entry as object, series as dynamic)
 end function
 
 function PoolPassesKind(wanted as dynamic, entry as object) as boolean
-    if type(wanted) = "Invalid"
+    if wanted = invalid
         return true
     end if
     isMovie = not entry.isEpisode
@@ -100,11 +100,11 @@ function PoolPassesKind(wanted as dynamic, entry as object) as boolean
 end function
 
 function PoolPassesYears(yearFrom as dynamic, yearTo as dynamic, entry as object) as boolean
-    if type(yearFrom) = "Invalid" or type(yearTo) = "Invalid"
+    if yearFrom = invalid or yearTo = invalid
         return true
     end if
     year = entry.productionYear
-    if type(year) = "Invalid"
+    if year = invalid
         return false
     end if
     return year >= yearFrom and year <= yearTo

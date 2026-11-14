@@ -40,7 +40,7 @@
 ' became `open` would air grown-up items on a kid channel. Pinned by the `port:` tests of tests/kidhold.test.brs.
 function PoolEvaluateUnder(rules as object, snapshot as object, policy as dynamic) as object
     ceiling = rules.maxRating
-    if type(ceiling) <> "Invalid"
+    if ceiling <> invalid
         if not RulesIsRating(ceiling)
             return RulesFieldBad("The rating ceiling is not on the ladder")
         end if
@@ -76,7 +76,7 @@ function PoolEvaluateUnder(rules as object, snapshot as object, policy as dynami
         id = entry.id
         visited = visited + 1
         if not unordered
-            if type(previousId) <> "Invalid"
+            if previousId <> invalid
                 if not (previousId < id)
                     ' The first step out of order: everything before it was ascending, so unique; start the set from it.
                     unordered = true
@@ -95,7 +95,7 @@ function PoolEvaluateUnder(rules as object, snapshot as object, policy as dynami
         end if
 
         series = invalid
-        if type(entry.seriesId) <> "Invalid"
+        if entry.seriesId <> invalid
             series = snapshot.series[entry.seriesId]
         end if
         if PoolMatches(sourceMatcher, entry, series)
@@ -124,8 +124,8 @@ function PoolEvaluateUnder(rules as object, snapshot as object, policy as dynami
                         counts.filteredOut = counts.filteredOut + 1
                     else
                         if entry.isEpisode
-                            if type(entry.seriesId) <> "Invalid"
-                                if type(series) = "Invalid"
+                            if entry.seriesId <> invalid
+                                if series = invalid
                                     counts.episodesWithUnknownSeries = counts.episodesWithUnknownSeries + 1
                                 end if
                             end if
