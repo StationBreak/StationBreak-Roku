@@ -241,7 +241,9 @@ sub main()
     fails("a play session with a character an id may not hold", JfParsePlaybackInfo(resp("{`PlaySessionId`:`a/b`}")), "NotJellyfin")
     fails("a play session that is not text", JfParsePlaybackInfo(resp("{`PlaySessionId`:5}")), "NotJellyfin")
     fails("an answer with an error code is a server error", JfParsePlaybackInfo(resp("{`ErrorCode`:`NoCompatibleStream`,`MediaSources`:[]}")), "ServerError")
-    fails("a bad source id in an answer with an error code is NotJellyfin first", JfParsePlaybackInfo(resp("{`ErrorCode`:`X`,`MediaSources`:[{`Id`:`a/b`}]}")), "NotJellyfin")
+    fails("an error code is checked before a bad source id (the Kotlin order)", JfParsePlaybackInfo(resp("{`ErrorCode`:`X`,`MediaSources`:[{`Id`:`a/b`}]}")), "ServerError")
+    fails("an error code is checked before a bad play session id", JfParsePlaybackInfo(resp("{`ErrorCode`:`X`,`PlaySessionId`:`a/b`,`MediaSources`:[]}")), "ServerError")
+    fails("a bad source id with no error code is still NotJellyfin", JfParsePlaybackInfo(resp("{`MediaSources`:[{`Id`:`a/b`}]}")), "NotJellyfin")
     fails("an error code that is not text", JfParsePlaybackInfo(resp("{`ErrorCode`:5}")), "NotJellyfin")
     bad = [
         "{`MediaSources`:5}", "{`MediaSources`:[5]}", "{`MediaSources`:[{}]}", "{`MediaSources`:[{`Id`:5}]}", "{`MediaSources`:[{`Id`:``}]}", "{`MediaSources`:[{`Id`:`..`}]}", "{`MediaSources`:[{`Id`:`a b`}]}",
@@ -285,6 +287,25 @@ sub main()
     check("the subtitle URL from a parsed answer is a WebVTT URL", sub1.ok and JfSame(sub1.value, "https://media.example.com/Videos/" + LIB() + "/src1/Subtitles/2/0/Stream.vtt"))
     check("an embedded text subtitle has no separate URL", type(JfSubtitleUrl(address, LIB(), s.id, st[5]).value) = "Invalid")
     check("a burned-in picture subtitle has no separate URL", type(JfSubtitleUrl(address, LIB(), s.id, st[3]).value) = "Invalid")
+
+    ' ---- Bounds on genres, tags and rating (security review) ----
+    manyNames = []
+    for i = 1 to 70
+        manyNames.push("`g" + stri(i).trim() + "`")
+    end for
+    gp = JfParseItemsPage(page("{`Id`:`" + LIB() + "`,`Genres`:[" + manyNames.join(",") + "],`Tags`:[" + manyNames.join(",") + "]}", "1", "0"), LIB(), 0, 200)
+    check("at most 64 genres and tags are kept, the first ones", gp.ok and gp.value.items[0].genres.count() = 64 and gp.value.items[0].tags.count() = 64 and JfSame(gp.value.items[0].genres[0], "g1") and JfSame(gp.value.items[0].genres[63], "g64"))
+    gp = JfParseItemsPage(page("{`Id`:`" + LIB() + "`,`Genres`:[`" + String(257, "s") + "`,`" + String(256, "t") + "`,`ok`],`Tags`:[`" + String(257, "s") + "`]}", "1", "0"), LIB(), 0, 200)
+    check("a genre over 256 characters is dropped, one of 256 is kept", gp.ok and gp.value.items[0].genres.count() = 2 and gp.value.items[0].tags.count() = 0)
+    gs = JfParseSeriesPage(page("{`Id`:`" + LIB() + "`,`Genres`:[" + manyNames.join(",") + "],`Tags`:[`" + String(257, "s") + "`,`k`]}", "1", "0"), 0, 200)
+    check("a series is bounded the same way", gs.ok and gs.value.series[0].genres.count() = 64 and gs.value.series[0].tags.count() = 1)
+    check("a rating of 64 characters is kept", JfParseItemsPage(page("{`Id`:`" + LIB() + "`,`OfficialRating`:`" + String(64, "r") + "`}", "1", "0"), LIB(), 0, 200).ok)
+    fails("a rating over 64 characters fails the page", JfParseItemsPage(page("{`Id`:`" + LIB() + "`,`OfficialRating`:`" + String(65, "r") + "`}", "1", "0"), LIB(), 0, 200), "NotJellyfin")
+    fails("a series rating over 64 characters fails the page", JfParseSeriesPage(page("{`Id`:`" + LIB() + "`,`OfficialRating`:`" + String(65, "r") + "`}", "1", "0"), 0, 200), "NotJellyfin")
+
+    ' ---- A status that is not a number fails closed (security review) ----
+    fails("a series answer with a text status", JfParseSeries({ status: "404", headers: {}, body: "{}" }, LIB()), "Unknown")
+    fails("a series answer with no status", JfParseSeries({ headers: {}, body: "{}" }, LIB()), "Unknown")
 
     print "DONE " + stri(m.total) + " checks, " + stri(m.failed) + " failed"
 end sub

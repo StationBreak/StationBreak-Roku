@@ -22,6 +22,21 @@ if (!fs.existsSync(path.join(staging, "manifest"))) {
   process.exit(1);
 }
 
+// A staging folder built with the debug sign-in allowance (scripts/build.js leaves a marker) is sideloaded only on purpose:
+// `npm run deploy -- --debug` or SB_DEPLOY_DEBUG=1 (docs/debug-signin.md). The messages are fixed text.
+if (fs.existsSync(path.join(staging, ".debug-signin"))) {
+  if (process.argv.includes("--debug") || process.env.SB_DEPLOY_DEBUG === "1") {
+    console.warn(
+      "WARNING: this is a DEBUG sign-in build (password sign-in to a private IP test server). Throwaway server and credentials only.",
+    );
+  } else {
+    console.error(
+      "Refusing to deploy a debug sign-in build. Rebuild with `npm run build`, or pass --debug (npm run deploy -- --debug) to deploy it on purpose.",
+    );
+    process.exit(1);
+  }
+}
+
 console.log(`Deploying to ${host}...`);
 
 deploy({

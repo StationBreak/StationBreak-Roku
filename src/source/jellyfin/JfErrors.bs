@@ -145,7 +145,8 @@ end function
 ' The first step of every parser: the body of a successful response, or the failure it maps to.
 '   - not a response object, no whole-number status or a body that is not text: Unknown
 '   - tooLarge, bodyBytes over `maxBytes`, or a body longer than `maxBytes` characters: ServerError (the Vega's tooLarge answer)
-'   - a 3xx: Redirected (a redirect is never followed, and a redirect's body is never read)
+'   - a 3xx: Redirected (the status a transport hands over; a 3xx's body is never read). This maps a 3xx that is REPORTED. It does not make a
+'     transport refuse to follow one: the Kotlin client's does, roUrlTransfer does not (JfTransportPlan.bs)
 '   - any other status outside 200 to 299: JfFromStatus
 ' { ok: true, value: body } for a 2xx within the cap. `tokenBearing` is as JfFromStatus.
 function JfBodyOf(response as dynamic, tokenBearing as boolean, maxBytes as integer) as object

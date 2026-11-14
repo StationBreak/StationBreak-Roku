@@ -1,0 +1,70 @@
+' The DEBUG-ONLY sign-in allowance (docs/debug-signin.md). Pure: it decides, it sends nothing and prints nothing.
+'
+' roUrlTransfer follows redirects and nothing found so far lets the code refuse one, so a password sign-in is refused (TransportUnsafe) on
+' this transport. A developer who signs in to a THROWAWAY test server (synthetic media, generated credentials) before the redirect
+' measurements exist can build with bs_const SB_DEBUG_SIGNIN, which makes JellyfinTask ask for JfDebugSignInProfile(). That profile lets
+' JfPrepareCall send ONE kind of request with a body secret, the password sign-in, and only to a private IP-literal host. A default build
+' never calls JfDebugSignInProfile (the call is inside `#if SB_DEBUG_SIGNIN`); these functions are pure data and logic, so they are compiled
+' in and tested either way.
+
+' The one line the sign-in screen shows while the allowance is active.
+function JfDebugSignInNotice() as string
+    return "Debug build: password sign-in to a local test server only."
+end function
+
+' The transport profile of a debug-sign-in build: not shown to refuse redirects, but a password may go to a private IP-literal host.
+function JfDebugSignInProfile() as object
+    return { refusesRedirects: false, debugPasswordToPrivateIp: true }
+end function
+
+' Whether `address` is a host the allowance covers: an IP literal (IPv4 or IPv6) that JfHostClass puts in the private class (RFC 1918,
+' loopback, link-local). A NAME is never covered, not a single-label one (`nas`), not `.local`, not `.home.arpa`: a name resolves to
+' whatever the network says, and a redirect could name one. Anything that is not a valid address is not covered.
+function JfDebugHostAllowed(address as dynamic) as boolean
+    if type(address) <> "roAssociativeArray"
+        return false
+    end if
+    host = address.host
+    if not JfIsText(host)
+        return false
+    end if
+    if JfHostClass(host) <> "private"
+        return false
+    end if
+    return JfHostSyntax(host).kind = "address"
+end function
+
+' Whether the allowance lets `request` go to `address` under `profile`: the profile's flag is a Boolean true, the request is the password
+' sign-in (not Quick Connect, not anything else with a body secret) and the host is one JfDebugHostAllowed covers.
+function JfDebugPasswordAllowed(profile as dynamic, request as dynamic, address as dynamic) as boolean
+    if type(profile) <> "roAssociativeArray" or type(request) <> "roAssociativeArray"
+        return false
+    end if
+    if not ((type(profile.debugPasswordToPrivateIp) = "Boolean" or type(profile.debugPasswordToPrivateIp) = "roBoolean") and profile.debugPasswordToPrivateIp)
+        return false
+    end if
+    if not JfIsText(request.signIn)
+        return false
+    end if
+    if not JfSame(request.signIn, "password")
+        return false
+    end if
+    return JfDebugHostAllowed(address)
+end function
+
+' Whether a finished transfer shows that a redirect happened: a 3xx status (a redirect that was not followed to the end, or a limit hit) or a
+' Location header on the answer. `headers` is the response headers (an associative array) or invalid. Only what roUrlTransfer exposes can
+' be seen: a redirect that was followed to a 2xx leaves no mark here (an OPEN DEVICE MEASUREMENT, docs/spikes/device-checklist.md).
+function JfRedirectSeen(code as dynamic, headers as dynamic) as boolean
+    if JfIsWhole(code)
+        if code >= 300 and code <= 399
+            return true
+        end if
+    end if
+    if type(headers) = "roAssociativeArray"
+        if headers.doesExist("location")
+            return true
+        end if
+    end if
+    return false
+end function

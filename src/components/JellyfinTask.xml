@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Sends ONE Jellyfin request off the render thread and hands back the typed answer. A thin shell: every decision (the URL, the headers,
+    the cleartext and redirect checks, the size cap, which parser reads the answer) is in src/source/jellyfin/JfTransportPlan.bs and
+    JfTransportParse.bs and tested headless; this only runs roUrlTransfer on what the plan says. Make one node per call.
+
+    Inputs (set them, then control = "RUN"):
+      request   a description from JfRequests.bs (a Jf* function's `.value`)
+      session   { address, acknowledgement, token, deviceId, identity } (JfTransportPlan.bs): the token is a secret
+      parser    the name of the parser for the answer (JfParserNames())
+      args      what that parser needs (a page window, the id asked for); {} for most
+    Output: result = { ok: true, value } or { ok: false, reason, causes }. A failure never holds a URL, header, body or server text.
+    The inputs are cleared from the node as soon as the task starts (a request can hold a password), and NOTHING is ever printed.
+-->
+<component name="JellyfinTask" extends="Task">
+    <interface>
+        <field id="request" type="assocarray" />
+        <field id="session" type="assocarray" />
+        <field id="parser" type="string" />
+        <field id="args" type="assocarray" />
+        <field id="result" type="assocarray" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/JellyfinTask.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/StrictJson.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/CanonicalId.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/NameFold.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfAddress.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfAuth.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfErrors.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfDevice.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfRequests.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfWire.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfItemsWire.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfTransportPlan.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfDebugSignIn.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfTransportParse.bs" />
+</component>

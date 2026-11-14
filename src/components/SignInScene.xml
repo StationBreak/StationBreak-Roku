@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Server sign-in: the server address, then the user name and password, in the standard keyboard dialogs (the password masked), run
+    through JellyfinTask. What decides what (which addresses to try, the messages, what makes a session) is in
+    src/source/jellyfin/JfSignIn.bs and tested headless; this is the wiring, unverified until a device run.
+
+      beginSignIn() (callFunc) reads the stored session: found, it sets session and signedIn and is done; none, it asks for the server address.
+      signOut()    (callFunc) forgets the stored session (the device id stays), asks the server to revoke the token without waiting, and starts
+                   the sign-in again.
+      cancelSignIn() (callFunc) closes whatever is open and stops (the demo launch with a streamUrl needs no sign-in).
+      signedIn     out  true once there is a session; false after sign-out
+    There is NO session field: a field is readable by any component, and the session holds the token. The session is kept inside this
+    component and handed on only as m.global.session = { baseUrl, token, deviceId } (what LiveScene reads), set on sign-in and to {} on sign-out.
+    Nothing here prints; a message shows a fixed text by the failure's kind, never what the server said.
+-->
+<component name="SignInScene" extends="Group">
+    <interface>
+        <field id="signedIn" type="boolean" value="false" />
+        <function name="beginSignIn" />
+        <function name="signOut" />
+        <function name="cancelSignIn" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/SignInScene.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/StrictJson.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/CanonicalId.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/NameFold.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfAddress.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfAuth.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfErrors.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfDevice.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfRequests.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfWire.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfItemsWire.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfSession.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfSignIn.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfDebugSignIn.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/SessionStore.bs" />
+    <children>
+        <Rectangle id="background" translation="[0, 0]" width="1920" height="1080" color="0x101018FF" />
+        <Label id="title" translation="[0, 400]" width="1920" height="96" font="font:LargestBoldSystemFont" color="0xFFFFFFFF" horizAlign="center" vertAlign="center" text="StationBreak" />
+        <Label id="status" translation="[96, 504]" width="1728" height="64" font="font:MediumSystemFont" color="0xC8C8D0FF" horizAlign="center" vertAlign="center" />
+    </children>
+</component>

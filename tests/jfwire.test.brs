@@ -167,6 +167,13 @@ sub main()
     check("a name is cleaned", JfSame(JfParseLibraries(resp("{`Items`:[{`Id`:`" + LIB() + "`,`Name`:`A\u202eB`,`CollectionType`:`movies`}]}")).value[0].name, "AB"))
     fails("a library 401 is an expired session", JfParseLibraries(respStatus(401, "")), "SessionExpired")
 
+    ' ---- A status that is not a number fails closed (security review) ----
+    fails("a quick connect initiate with a text status", JfParseQuickConnectInitiate({ status: "401", headers: {}, body: "{}" }), "Unknown")
+    fails("a quick connect initiate with no status", JfParseQuickConnectInitiate({ headers: {}, body: "{}" }), "Unknown")
+    fails("a probe with a text status", JfParsePublicInfo({ status: "404", headers: {}, body: "{}" }), "Unknown")
+    fails("a probe with a float status", JfParsePublicInfo({ status: 404.5, headers: {}, body: "{}" }), "Unknown")
+    check("a quick connect initiate 401 is still QuickConnectDisabled", not JfParseQuickConnectInitiate(respStatus(401, "")).ok and JfParseQuickConnectInitiate(respStatus(401, "")).reason = "QuickConnectDisabled")
+
     print "DONE " + stri(m.total) + " checks, " + stri(m.failed) + " failed"
 end sub
 

@@ -14,7 +14,8 @@
 '                 Quick Connect secret in the body) | "query" (the Quick Connect poll's secret in the query, as Jellyfin requires)
 '   tokenBearing  Boolean: the call sends the session token, so a 401 means SessionExpired (JfFromStatus). True exactly for "authHeader".
 '   signIn        invalid, "password" or "quickConnect": which sign-in a "body" call is. The transport holds a password sign-in to the
-'                 strictest rule (only a transport shown to refuse redirects), as the reference does.
+'                 strictest rule (only a transport shown to refuse redirects, as the reference's client never follows one; JfTransportPlan.bs
+'                 says what the Roku transport can claim, which is nothing yet).
 '   identityHeader Boolean: send `Authorization: MediaBrowser Client=.. Device=.. DeviceId=.. Version=..` (no token unless tokenBearing).
 '                 False only for the public system info probe, which carries no credentials or identity of any kind.
 '   maxBodyBytes  the most of the answer to read (JfErrors.bs): the transport stops there and reports tooLarge.
