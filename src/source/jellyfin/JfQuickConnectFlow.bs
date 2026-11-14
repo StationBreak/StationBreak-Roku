@@ -1,0 +1,394 @@
+' The Quick Connect sign-in flow as a pure, caller-driven state machine. Ported from the Vega quickConnect.ts (itself a port
+' of QuickConnectFlow.kt): check Quick Connect is enabled, initiate to get a short code, show the code, then poll every
+' intervalMs (at most totalMs in all) until the user approves on another device. On approval the secret is exchanged for an
+' access token.
+'
+' The caller drives it. Every function takes the flow state and returns a STEP { flow: <new flow>, action: <one action> }.
+' The flow is opaque to the caller and is never mutated: each call copies it before it changes anything. Actions are exactly
+' one of:
+'   { kind: "send", call: "enabled" | "initiate" | "poll" | "auth", request: <the JfOk(...) from the builder> }
+'       the caller sends request.value, parses the answer, then calls JfQcOnAnswer(flow, answer, nowMs)
+'   { kind: "wait", ms: <integer> }                          the caller waits, then calls JfQcOnTick(flow, nowMs)
+'   { kind: "show", state: "CodeIssued", code: "123456" }    the caller shows it, then calls JfQcOnShown(flow, nowMs)
+'   { kind: "show", state: "Waiting" }                       the caller shows it, then calls JfQcOnShown(flow, nowMs)
+'   { kind: "done", state: "SignedIn", auth: <auth> }        the flow is over
+'   { kind: "done", state: "Expired" | "Denied" }
+'   { kind: "done", state: "Failed", reason: "<error kind>" }
+' The secret the server issues is only ever held by a poll or auth request and by the flow itself; it is dropped from the
+' flow when the flow ends and it NEVER appears in a show or done action (JfQcSecretFree proves it for a step).
+
+function JfQcLimits() as object
+    return { intervalMs: 5000, totalMs: 300000 }
+end function
+
+function JfQcMaxTotalMs() as integer
+    return 600000
+end function
+
+' The whole-number limits to use: `limits` when it is a usable { intervalMs, totalMs }, else the defaults. totalMs is capped.
+' A value that is not an associative array, a non-integer field, an intervalMs under 1 or a totalMs under intervalMs gives the
+' defaults.
+function JfQcLimitsOf(limits as dynamic) as object
+    d = JfQcLimits()
+    iv = d.intervalMs
+    tv = d.totalMs
+    if type(limits) = "roAssociativeArray"
+        a = limits.intervalMs
+        b = limits.totalMs
+        if JfIsWhole(a) and JfIsWhole(b)
+            if a >= 1 and b >= a
+                iv = a
+                tv = b
+            end if
+        end if
+    end if
+    if tv > JfQcMaxTotalMs()
+        tv = JfQcMaxTotalMs()
+    end if
+    return { intervalMs: iv, totalMs: tv }
+end function
+
+function JfQcStep(flow as object, action as object) as object
+    return { flow: flow, action: action }
+end function
+
+' A shallow copy: the flow is never mutated in place, and the caller may keep the old one.
+function JfQcCopy(flow as object) as object
+    out = {}
+    ks = flow.keys()
+    for i = 0 to ks.count() - 1
+        out[ks[i]] = flow[ks[i]]
+    end for
+    return out
+end function
+
+' A fresh flow, waiting for the answer to the "enabled" request. No secret yet.
+function JfQcNewFlow(lim as object) as object
+    return {
+        phase: "enabled",
+        limits: lim,
+        secret: "",
+        code: "",
+        deadline: 0,
+        pollsLeft: 0,
+        waitingShown: false
+    }
+end function
+
+' Start the flow. Returns the step that sends "enabled".
+function JfQcStart(limits as dynamic, nowMs as dynamic) as object
+    lim = JfQcLimitsOf(limits)
+    fl = JfQcNewFlow(lim)
+    fl.startedAt = 0
+    if JfIsWhole(nowMs)
+        fl.startedAt = nowMs
+    end if
+    return JfQcStep(fl, { kind: "send", call: "enabled", request: JfReqQuickConnectEnabled() })
+end function
+
+function JfQcWaitStep(flow as object) as object
+    ms = 5000
+    lim = flow.limits
+    if type(lim) = "roAssociativeArray"
+        if JfIsWhole(lim.intervalMs)
+            ms = lim.intervalMs
+        end if
+    end if
+    return JfQcStep(flow, { kind: "wait", ms: ms })
+end function
+
+' The end of the flow: the secret and the code are dropped from the flow state.
+function JfQcDoneFlow(flow as object) as object
+    d = JfQcCopy(flow)
+    d.phase = "done"
+    d.secret = ""
+    d.code = ""
+    return d
+end function
+
+function JfQcDoneState(flow as object, value as string) as object
+    return JfQcStep(JfQcDoneFlow(flow), { kind: "done", state: value })
+end function
+
+function JfQcFailed(flow as object, reason as string) as object
+    s = JfQcDoneState(flow, "Failed")
+    s.action.reason = reason
+    return s
+end function
+
+function JfQcSignedIn(flow as object, auth as object) as object
+    s = JfQcDoneState(flow, "SignedIn")
+    s.action.auth = auth
+    return s
+end function
+
+function JfQcReasonOf(answer as object) as string
+    if JfIsText(answer.reason)
+        return answer.reason
+    end if
+    return "Unknown"
+end function
+
+function JfQcFailedWith(flow as object, answer as object) as object
+    return JfQcFailed(flow, JfQcReasonOf(answer))
+end function
+
+' An answer is a result only when it is a map with a Boolean `ok`.
+function JfQcIsAnswer(answer as dynamic) as boolean
+    if type(answer) <> "roAssociativeArray"
+        return false
+    end if
+    t = type(answer.ok)
+    return t = "Boolean" or t = "roBoolean"
+end function
+
+function JfQcOnAnswer(flow as dynamic, answer as dynamic, nowMs as dynamic) as object
+    if type(flow) <> "roAssociativeArray"
+        return JfQcFailed({}, "Unknown")
+    end if
+    fl = JfQcCopy(flow)
+    if not JfQcIsAnswer(answer)
+        return JfQcFailed(fl, "Unknown")
+    end if
+    phase = ""
+    if JfIsText(fl.phase)
+        phase = fl.phase
+    end if
+    if JfSame(phase, "enabled")
+        return JfQcOnEnabled(fl, answer)
+    end if
+    if JfSame(phase, "initiate")
+        return JfQcOnInitiate(fl, answer)
+    end if
+    if JfSame(phase, "poll")
+        return JfQcOnPoll(fl, answer)
+    end if
+    if JfSame(phase, "auth")
+        return JfQcOnAuth(fl, answer)
+    end if
+    return JfQcFailed(fl, "Unknown")
+end function
+
+' The answer to "enabled": true -> ask for a code; false -> Quick Connect is off; else the failure's reason.
+function JfQcOnEnabled(flow as object, answer as object) as object
+    if not answer.ok
+        return JfQcFailedWith(flow, answer)
+    end if
+    v = answer.value
+    t = type(v)
+    if t = "Boolean" or t = "roBoolean"
+        if v
+            flow.phase = "initiate"
+            return JfQcStep(flow, { kind: "send", call: "initiate", request: JfReqQuickConnectInitiate() })
+        end if
+        return JfQcFailed(flow, "QuickConnectDisabled")
+    end if
+    return JfQcFailed(flow, "Unknown")
+end function
+
+' The answer to "initiate": a secret and a code -> show the code. A 401/403 is Quick Connect being off.
+function JfQcOnInitiate(flow as object, answer as object) as object
+    if not answer.ok
+        r = JfQcReasonOf(answer)
+        if JfSame(r, "HttpUnauthorized") or JfSame(r, "HttpForbidden")
+            return JfQcFailed(flow, "QuickConnectDisabled")
+        end if
+        return JfQcFailed(flow, r)
+    end if
+    v = answer.value
+    if type(v) = "roAssociativeArray"
+        secret = v.secret
+        code = v.code
+        if JfIsText(secret) and secret <> "" and JfIsText(code)
+            flow.secret = secret
+            flow.code = code
+            flow.phase = "codeIssued"
+            return JfQcStep(flow, { kind: "show", state: "CodeIssued", code: code })
+        end if
+    end if
+    return JfQcFailed(flow, "Unknown")
+end function
+
+' The answer to a poll: true -> authenticate; false -> keep waiting (Waiting is shown once); NotFound -> Expired;
+' 401/403 -> Denied; else the failure's reason.
+function JfQcOnPoll(flow as object, answer as object) as object
+    if not answer.ok
+        r = JfQcReasonOf(answer)
+        if JfSame(r, "NotFound")
+            return JfQcDoneState(flow, "Expired")
+        end if
+        if JfSame(r, "HttpUnauthorized") or JfSame(r, "HttpForbidden")
+            return JfQcDoneState(flow, "Denied")
+        end if
+        return JfQcFailed(flow, r)
+    end if
+    v = answer.value
+    t = type(v)
+    if t = "Boolean" or t = "roBoolean"
+        if v
+            flow.phase = "auth"
+            return JfQcStep(flow, { kind: "send", call: "auth", request: JfReqQuickConnectAuth(flow.secret) })
+        end if
+        if not flow.waitingShown
+            flow.waitingShown = true
+            flow.phase = "waiting"
+            return JfQcStep(flow, { kind: "show", state: "Waiting" })
+        end if
+        flow.phase = "waiting"
+        return JfQcWaitStep(flow)
+    end if
+    return JfQcFailed(flow, "Unknown")
+end function
+
+' The answer to "auth": the token signs the session in.
+function JfQcOnAuth(flow as object, answer as object) as object
+    if not answer.ok
+        return JfQcFailedWith(flow, answer)
+    end if
+    v = answer.value
+    if type(v) = "roAssociativeArray"
+        if JfIsText(v.accessToken) and v.accessToken <> ""
+            return JfQcSignedIn(flow, v)
+        end if
+    end if
+    return JfQcFailed(flow, "Unknown")
+end function
+
+' After a show: the code starts the clock and the poll count; Waiting only waits.
+function JfQcOnShown(flow as dynamic, nowMs as dynamic) as object
+    if type(flow) <> "roAssociativeArray"
+        return JfQcFailed({}, "Unknown")
+    end if
+    fl = JfQcCopy(flow)
+    phase = ""
+    if JfIsText(fl.phase)
+        phase = fl.phase
+    end if
+    if JfSame(phase, "codeIssued")
+        at = 0
+        if JfIsWhole(nowMs)
+            at = nowMs
+        end if
+        iv = 5000
+        tv = 300000
+        lim = fl.limits
+        if type(lim) = "roAssociativeArray"
+            if JfIsWhole(lim.intervalMs)
+                iv = lim.intervalMs
+            end if
+            if JfIsWhole(lim.totalMs)
+                tv = lim.totalMs
+            end if
+        end if
+        if iv < 1
+            iv = 5000
+        end if
+        fl.deadline = at + tv
+        fl.pollsLeft = tv \ iv
+        fl.phase = "waiting"
+        return JfQcStep(fl, { kind: "wait", ms: iv })
+    end if
+    if JfSame(phase, "waiting")
+        return JfQcWaitStep(fl)
+    end if
+    return JfQcFailed(fl, "Unknown")
+end function
+
+' A tick: the deadline and the poll count both bound the flow. Past either, Expired. Otherwise send one more poll.
+function JfQcOnTick(flow as dynamic, nowMs as dynamic) as object
+    if type(flow) <> "roAssociativeArray"
+        return JfQcFailed({}, "Unknown")
+    end if
+    fl = JfQcCopy(flow)
+    phase = ""
+    if JfIsText(fl.phase)
+        phase = fl.phase
+    end if
+    if not JfSame(phase, "waiting")
+        return JfQcFailed(fl, "Unknown")
+    end if
+    at = 0
+    if JfIsWhole(nowMs)
+        at = nowMs
+    end if
+    if JfIsWhole(fl.deadline)
+        if at >= fl.deadline
+            return JfQcDoneState(fl, "Expired")
+        end if
+    end if
+    pl = fl.pollsLeft
+    if not JfIsWhole(pl)
+        return JfQcDoneState(fl, "Expired")
+    end if
+    if pl < 1
+        return JfQcDoneState(fl, "Expired")
+    end if
+    fl.pollsLeft = pl - 1
+    fl.phase = "poll"
+    return JfQcStep(fl, { kind: "send", call: "poll", request: JfReqQuickConnectPoll(fl.secret) })
+end function
+
+' Cancel at any time: the flow ends as a failure and the secret is dropped. The caller ignores any later answer.
+function JfQcCancel(flow as dynamic) as object
+    fl = {}
+    if type(flow) = "roAssociativeArray"
+        fl = JfQcCopy(flow)
+    end if
+    return JfQcFailed(fl, "Unknown")
+end function
+
+' Whether `needle` is anywhere inside `item`.
+function JfQcHoldsText(item as dynamic, needle as string, depth as integer) as boolean
+    if depth > 32
+        return false
+    end if
+    t = type(item)
+    if t = "String" or t = "roString"
+        return instr(1, item, needle) > 0
+    end if
+    if t = "roAssociativeArray"
+        ks = item.keys()
+        for i = 0 to ks.count() - 1
+            if JfQcHoldsText(item[ks[i]], needle, depth + 1)
+                return true
+            end if
+        end for
+        return false
+    end if
+    if t = "roArray"
+        for i = 0 to item.count() - 1
+            if JfQcHoldsText(item[i], needle, depth + 1)
+                return true
+            end if
+        end for
+        return false
+    end if
+    return false
+end function
+
+' True when the step's action is free of the flow's secret, except that a poll or auth request is allowed to carry it.
+function JfQcSecretFree(given as object) as boolean
+    if type(given) <> "roAssociativeArray"
+        return true
+    end if
+    act = given.action
+    if type(act) <> "roAssociativeArray"
+        return true
+    end if
+    if JfSame(act.kind, "send")
+        if JfSame(act.call, "poll") or JfSame(act.call, "auth")
+            return true
+        end if
+    end if
+    secret = ""
+    fl = given.flow
+    if type(fl) = "roAssociativeArray"
+        if JfIsText(fl.secret)
+            secret = fl.secret
+        end if
+    end if
+    if secret = ""
+        return true
+    end if
+    return not JfQcHoldsText(act, secret, 0)
+end function
