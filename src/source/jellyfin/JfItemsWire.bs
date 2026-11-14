@@ -29,7 +29,7 @@ end function
 
 ' The kind of an item's Type, as the snapshot spells it.
 function JfItemKind(typeText as dynamic) as string
-    if type(typeText) = "Invalid"
+    if typeText = invalid
         return "other"
     end if
     if JfSame(typeText, "Movie")
@@ -45,7 +45,7 @@ end function
 ' unread. A count is never negative.
 function JfReadPage(body as string) as object
     root = JfJsonRoot(body)
-    if type(root) = "Invalid"
+    if root = invalid
         return JfBadAnswer()
     end if
     entries = JfMember(root, "Items")
@@ -69,7 +69,7 @@ function JfCheckWindow(frame as object, startIndex as integer, limit as integer)
     if frame.entries.count() > limit or frame.entries.count() > JfMaxItemsPerAnswer()
         return JfBadAnswer()
     end if
-    if type(frame.startIndex) <> "Invalid"
+    if frame.startIndex <> invalid
         if frame.startIndex <> startIndex
             return JfBadAnswer()
         end if
@@ -77,7 +77,7 @@ function JfCheckWindow(frame as object, startIndex as integer, limit as integer)
     total = invalid
     if startIndex = 0
         total = frame.totalCount
-        if type(total) = "Invalid"
+        if total = invalid
             return JfFail("ServerError")
         end if
         if total > JfMaxTotalItems()
@@ -118,19 +118,19 @@ end function
 ' 16 that remain are kept, in the server's order.
 function JfFStudios(o as object, key as string) as dynamic
     v = JfMember(o, key)
-    if type(v) = "Invalid"
+    if v = invalid
         return []
     end if
     if type(v) <> "roArray"
         return JfWrong()
     end if
     for each entry in v
-        if type(entry) <> "Invalid"
+        if entry <> invalid
             if type(entry) <> "roAssociativeArray"
                 return JfWrong()
             end if
             name = JfMember(entry, "Name")
-            if type(name) <> "Invalid" and not JfIsText(name)
+            if name <> invalid and not JfIsText(name)
                 return JfWrong()
             end if
         end if
@@ -155,11 +155,11 @@ end function
 ' A linked id (parent, series, season): invalid when absent or null, the wrong mark when it is text but not an id or not text.
 function JfFLinkedId(o as object, key as string) as dynamic
     v = JfMember(o, key)
-    if type(v) = "Invalid"
+    if v = invalid
         return invalid
     end if
     id = JfIdOf(v)
-    if type(id) = "Invalid"
+    if id = invalid
         return JfWrong()
     end if
     return id
@@ -172,7 +172,7 @@ function JfItemOf(raw as dynamic, libraryId as string) as dynamic
         return JfWrong()
     end if
     id = JfIdOf(JfMember(raw, "Id"))
-    if type(id) = "Invalid"
+    if id = invalid
         return JfWrong()
     end if
     typeText = JfFText(raw, "Type")
@@ -225,7 +225,7 @@ end function
 ' totalCount is the whole library's count on the first page, invalid after it.
 function JfParseItemsPage(response as dynamic, libraryId as dynamic, startIndex as dynamic, limit as dynamic) as object
     library = JfIdOf(libraryId)
-    if type(library) = "Invalid"
+    if library = invalid
         return JfFail("Unknown")
     end if
     page = JfPageOf(response, true, startIndex, limit)
@@ -254,7 +254,7 @@ function JfSeriesOf(raw as dynamic) as dynamic
         return JfWrong()
     end if
     id = JfIdOf(JfMember(raw, "Id"))
-    if type(id) = "Invalid"
+    if id = invalid
         return JfWrong()
     end if
     name = JfFText(raw, "Name")
@@ -295,7 +295,7 @@ end function
 ' come from a wrong proxy path, so a caller must not drop cached data on invalid alone.
 function JfParseSeries(response as dynamic, asked as dynamic) as object
     id = JfIdOf(asked)
-    if type(id) = "Invalid"
+    if id = invalid
         return JfFail("Unknown")
     end if
     if type(response) = "roAssociativeArray"
@@ -308,14 +308,14 @@ function JfParseSeries(response as dynamic, asked as dynamic) as object
         return body
     end if
     root = JfJsonRoot(body.value)
-    if type(root) = "Invalid"
+    if root = invalid
         return JfBadAnswer()
     end if
     typeText = JfFText(root, "Type")
     if JfIsWrong(typeText)
         return JfBadAnswer()
     end if
-    if type(typeText) = "Invalid" or not JfSame(typeText, "Series")
+    if typeText = invalid or not JfSame(typeText, "Series")
         return JfOk(invalid)
     end if
     series = JfSeriesOf(root)
@@ -343,11 +343,11 @@ function JfParseCollectionsPage(response as dynamic, startIndex as dynamic, limi
         end if
         id = JfIdOf(JfMember(raw, "Id"))
         name = JfFText(raw, "Name")
-        if type(id) = "Invalid" or JfIsWrong(name)
+        if id = invalid or JfIsWrong(name)
             return JfBadAnswer()
         end if
         shown = invalid
-        if type(name) <> "Invalid"
+        if name <> invalid
             shown = JfCleanName(name, "Collection")
         end if
         collections.push({ id: id, name: shown })
@@ -358,7 +358,7 @@ end function
 ' What a collection's member can be: Movie, Episode, Series, Season; BoxSet is "collection" (not followed); anything else, and an
 ' absent type, is "other".
 function JfMemberKind(typeText as dynamic) as string
-    if type(typeText) = "Invalid"
+    if typeText = invalid
         return "other"
     end if
     if JfSame(typeText, "Movie")
@@ -393,7 +393,7 @@ function JfParseCollectionMembersPage(response as dynamic, startIndex as dynamic
         end if
         id = JfIdOf(JfMember(raw, "Id"))
         typeText = JfFText(raw, "Type")
-        if type(id) = "Invalid" or JfIsWrong(typeText)
+        if id = invalid or JfIsWrong(typeText)
             return JfBadAnswer()
         end if
         members.push({ id: id, kind: JfMemberKind(typeText) })
@@ -461,7 +461,7 @@ end function
 ' How the server delivers a subtitle: Embed is in the stream, External and Hls are separate, Encode is burned in; anything else,
 ' a missing method included, is not delivered ("NONE").
 function JfDeliveryOf(method as dynamic) as string
-    if type(method) = "Invalid"
+    if method = invalid
         return "NONE"
     end if
     if JfSame(method, "Embed")
@@ -541,14 +541,14 @@ function JfStreamsOf(raws as object) as dynamic
         if JfIsWrong(entry)
             return entry
         end if
-        if type(entry.kind) <> "Invalid"
+        if entry.kind <> invalid
             position = invalid
             external = JfSame(entry.kind, "SUBTITLE") and entry.isExternal
             if not external
                 position = seen[entry.kind]
                 seen[entry.kind] = position + 1
             end if
-            if type(entry.index) <> "Invalid"
+            if entry.index <> invalid
                 video = JfSame(entry.kind, "VIDEO")
                 delivery = invalid
                 if JfSame(entry.kind, "SUBTITLE")
@@ -648,14 +648,14 @@ function JfSourceOf(raw as dynamic) as dynamic
             return JfWrong()
         end if
     end for
-    if type(bitrate) <> "Invalid"
+    if bitrate <> invalid
         ' A Long: a whole number with no 32-bit limit, clamped to 0 .. 2^31 - 1 as the reference's coerceIn does.
         t = type(bitrate)
-        if not (t = "Integer" or t = "roInt" or t = "LongInteger" or t = "roLongInteger" or t = "Float" or t = "roFloat" or t = "Double" or t = "roDouble")
+        if not (t = "Integer" or t = "roInt" or t = "roInteger" or t = "LongInteger" or t = "roLongInteger" or t = "Float" or t = "roFloat" or t = "Double" or t = "roDouble")
             return JfWrong()
         end if
         n = JfAsWhole(bitrate, 0, 2147483647)
-        if type(n) <> "Invalid"
+        if n <> invalid
             bitrate = n
         else
             d = 0# + bitrate
@@ -702,7 +702,7 @@ function JfParsePlaybackInfo(response as dynamic) as object
         return body
     end if
     root = JfJsonRoot(body.value)
-    if type(root) = "Invalid"
+    if root = invalid
         return JfBadAnswer()
     end if
     errorCode = JfFText(root, "ErrorCode")
@@ -712,7 +712,7 @@ function JfParsePlaybackInfo(response as dynamic) as object
         return JfBadAnswer()
     end if
     playSession = invalid
-    if type(sessionText) <> "Invalid"
+    if sessionText <> invalid
         if len(left(sessionText, 130).trim()) > 0
             if not JfIsSegmentId(sessionText)
                 return JfBadAnswer()
@@ -731,7 +731,7 @@ function JfParsePlaybackInfo(response as dynamic) as object
         end if
         sources.push(source)
     end for
-    if type(errorCode) <> "Invalid"
+    if errorCode <> invalid
         return JfFail("ServerError")
     end if
     return JfOk({ sources: sources, playSessionId: playSession, errorCode: errorCode })

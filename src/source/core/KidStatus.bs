@@ -87,7 +87,7 @@ function KidStatusIsKidChannel(channel as dynamic) as boolean
     end if
     number = LineupChannelNumber(channel)
     inKidsBand = false
-    if type(number) <> "Invalid"
+    if number <> invalid
         if LineupIsWhole(number)
             inKidsBand = LineupInRange(RecipeBandNumbers("kids"), number)
         else
@@ -97,7 +97,7 @@ function KidStatusIsKidChannel(channel as dynamic) as boolean
     end if
     key = KidStatusKeyOf(channel.source)
     wasKidSafe = false
-    if type(key) <> "Invalid"
+    if key <> invalid
         wasKidSafe = KidStatusKeyWasEverKidSafe(key)
     end if
     return inKidsBand or wasKidSafe

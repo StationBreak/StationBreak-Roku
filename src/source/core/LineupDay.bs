@@ -36,7 +36,7 @@ end function
 ' One that leaves at the next boundary is still on the air today.
 function LineupLeavesBy(channel as object, day as object) as boolean
     leavesAt = channel.lookup("leavesAtMs")
-    if type(leavesAt) = "Invalid"
+    if leavesAt = invalid
         return false
     end if
     return leavesAt <= day.startMs
@@ -56,8 +56,8 @@ end function
 function LineupStarterRulesFor(starter as object, dayStartMs as double) as object
     boundary = starter.rulesFromMs
     previous = starter.previousRules
-    if type(boundary) <> "Invalid"
-        if type(previous) <> "Invalid"
+    if boundary <> invalid
+        if previous <> invalid
             if dayStartMs < boundary
                 return previous
             end if

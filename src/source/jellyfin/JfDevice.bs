@@ -77,7 +77,7 @@ end function
 
 function JfIsTextSubtitle(codec as dynamic) as boolean
     folded = JfNormaliseCodec(codec)
-    return type(folded) <> "Invalid" and JfInList(JfTextSubtitleCodecs(), folded)
+    return folded <> invalid and JfInList(JfTextSubtitleCodecs(), folded)
 end function
 
 ' Plain code-unit order of the entries of `values`, as a new array (never locale order).
@@ -212,7 +212,7 @@ end function
 ' millisecond is 10,000 ticks.
 function JfTicksText(positionMs as dynamic) as dynamic
     t = type(positionMs)
-    if not (t = "Integer" or t = "roInt" or t = "LongInteger" or t = "roLongInteger" or t = "Float" or t = "roFloat" or t = "Double" or t = "roDouble")
+    if not (t = "Integer" or t = "roInt" or t = "roInteger" or t = "LongInteger" or t = "roLongInteger" or t = "Float" or t = "roFloat" or t = "Double" or t = "roDouble")
         return invalid
     end if
     ms = 0# + positionMs
@@ -288,7 +288,7 @@ function JfCapabilitiesOk(caps as dynamic) as boolean
                 return false
             end if
         end for
-        if type(support.maxLevel) <> "Invalid"
+        if support.maxLevel <> invalid
             if not JfWholeIn(support.maxLevel, 1, 1000)
                 return false
             end if
@@ -351,7 +351,7 @@ function JfVideoCodecProfile(support as object) as string
     if support.profiles.count() > 0
         conditions.push(JfCondition("EqualsAny", "VideoProfile", JfProfileNames(support).join("|")))
     end if
-    if type(support.maxLevel) <> "Invalid"
+    if support.maxLevel <> invalid
         conditions.push(JfCondition("LessThanEqual", "VideoLevel", JfDigits(support.maxLevel)))
     end if
     conditions.push(JfCondition("LessThanEqual", "Width", JfDigits(support.maxWidth)))
@@ -413,12 +413,12 @@ function JfPlaybackInfoBody(request as dynamic, userId as dynamic, caps as dynam
         id = JfIdOf(userId)
     end if
     ticks = JfTicksText(request.startMs)
-    if type(id) = "Invalid" or type(ticks) = "Invalid" or type(request.forceTranscode) <> "Boolean"
+    if id = invalid or ticks = invalid or (type(request.forceTranscode) <> "Boolean" and type(request.forceTranscode) <> "roBoolean")
         return JfFail("Unknown")
     end if
     for each key in ["audioIndex", "subtitleIndex"]
         v = request[key]
-        if type(v) <> "Invalid"
+        if v <> invalid
             if not JfWholeIn(v, 0, 100000)
                 return JfFail("Unknown")
             end if
@@ -430,10 +430,10 @@ function JfPlaybackInfoBody(request as dynamic, userId as dynamic, caps as dynam
         directText = "true"
     end if
     members = [["UserId", JfJsonQuote(id, 64)], ["StartTimeTicks", ticks]]
-    if type(request.audioIndex) <> "Invalid"
+    if request.audioIndex <> invalid
         members.push(["AudioStreamIndex", JfDigits(request.audioIndex)])
     end if
-    if type(request.subtitleIndex) <> "Invalid"
+    if request.subtitleIndex <> invalid
         members.push(["SubtitleStreamIndex", JfDigits(request.subtitleIndex)])
     end if
     members.push(["MaxStreamingBitrate", JfDigits(caps.maxStreamingBitrate)])
@@ -497,7 +497,7 @@ function JfParam(name as string, value as dynamic) as dynamic
         text = JfDigits(value)
     end if
     encoded = JfEncodeComponent(text)
-    if type(encoded) = "Invalid"
+    if encoded = invalid
         return invalid
     end if
     return JfEncodeComponent(name) + "=" + encoded
@@ -527,42 +527,42 @@ function JfHlsUrl(address as dynamic, item as dynamic, playSession as dynamic, s
     if type(address) <> "roAssociativeArray" or type(source) <> "roAssociativeArray" or not JfCapabilitiesOk(caps)
         return bad
     end if
-    if not JfIsSegmentId(item) or not JfIsSegmentId(source.id) or type(forceTranscode) <> "Boolean"
+    if not JfIsSegmentId(item) or not JfIsSegmentId(source.id) or (type(forceTranscode) <> "Boolean" and type(forceTranscode) <> "roBoolean")
         return bad
     end if
-    if type(playSession) <> "Invalid" and not JfIsSegmentId(playSession)
+    if playSession <> invalid and not JfIsSegmentId(playSession)
         return bad
     end if
     for each v in [audioIndex, burnIn]
-        if type(v) <> "Invalid"
+        if v <> invalid
             if not JfWholeIn(v, 0, 100000)
                 return bad
             end if
         end if
     end for
     audio = audioIndex
-    if type(audio) = "Invalid"
+    if audio = invalid
         audio = source.defaultAudioIndex
     end if
     h264 = invalid
     for each support in caps.videoCodecs
-        if JfSame(support.codec, "h264") and type(h264) = "Invalid"
+        if JfSame(support.codec, "h264") and h264 = invalid
             h264 = support
         end if
     end for
     params = []
     params.push(JfParam("MediaSourceId", source.id))
-    if type(playSession) <> "Invalid"
+    if playSession <> invalid
         params.push(JfParam("PlaySessionId", playSession))
     end if
     params.push(JfParam("VideoCodec", "h264"))
     params.push(JfParam("AudioCodec", JfTranscodeAudio(caps)))
     params.push(JfParam("MaxAudioChannels", caps.maxAudioChannels))
     params.push(JfParam("TranscodingMaxAudioChannels", caps.maxAudioChannels))
-    if type(h264) <> "Invalid"
+    if h264 <> invalid
         params.push(JfParam("MaxWidth", h264.maxWidth))
         params.push(JfParam("MaxHeight", h264.maxHeight))
-        if type(h264.maxLevel) <> "Invalid"
+        if h264.maxLevel <> invalid
             params.push(JfParam("h264-level", h264.maxLevel))
         end if
         if h264.profiles.count() > 0
@@ -586,15 +586,15 @@ function JfHlsUrl(address as dynamic, item as dynamic, playSession as dynamic, s
     params.push(JfParam("BreakOnNonKeyFrames", "True"))
     params.push(JfParam("AllowVideoStreamCopy", not forceTranscode))
     params.push(JfParam("AllowAudioStreamCopy", true))
-    if type(audio) <> "Invalid"
+    if audio <> invalid
         params.push(JfParam("AudioStreamIndex", audio))
     end if
-    if type(burnIn) <> "Invalid"
+    if burnIn <> invalid
         params.push(JfParam("SubtitleStreamIndex", burnIn))
         params.push(JfParam("SubtitleMethod", "Encode"))
     end if
     for each p in params
-        if type(p) = "Invalid"
+        if p = invalid
             return bad
         end if
     end for
@@ -606,11 +606,11 @@ function JfOriginalUrl(address as dynamic, item as dynamic, playSession as dynam
     if type(address) <> "roAssociativeArray" or not JfIsSegmentId(item) or not JfIsSegmentId(sourceId)
         return JfFail("Unknown")
     end if
-    if type(playSession) <> "Invalid" and not JfIsSegmentId(playSession)
+    if playSession <> invalid and not JfIsSegmentId(playSession)
         return JfFail("Unknown")
     end if
     params = [JfParam("static", true), JfParam("mediaSourceId", sourceId)]
-    if type(playSession) <> "Invalid"
+    if playSession <> invalid
         params.push(JfParam("playSessionId", playSession))
     end if
     return JfOk(JfStreamUrl(address, ["Videos", item, "stream"], params))
