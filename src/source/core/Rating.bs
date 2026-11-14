@@ -64,6 +64,9 @@ end function
 function RatingSpaceRun(s as string, fromLeft as boolean) as integer
     low = 0
     high = len(s)
+    ' Spaces as long as `s`, made once by doubling: not string(half, " "), which on a Roku returns "" from 32767 up (device probe
+    ' 2026-11-14), so a long run was never measured there.
+    blanks = RatingSpaces(high)
     while low < high
         half = int((low + high + 1) / 2)
         if fromLeft
@@ -71,13 +74,30 @@ function RatingSpaceRun(s as string, fromLeft as boolean) as integer
         else
             piece = right(s, half)
         end if
-        if piece = string(half, " ")
+        if piece = left(blanks, half)
             low = half
         else
             high = half - 1
         end if
     end while
     return low
+end function
+
+' `count` spaces, built by doubling (String() returns "" on a Roku for a count of 32767 or more).
+function RatingSpaces(count as integer) as string
+    out = ""
+    piece = " "
+    remaining = count
+    while remaining > 0
+        if remaining mod 2 = 1
+            out = out + piece
+        end if
+        remaining = remaining \ 2
+        if remaining > 0
+            piece = piece + piece
+        end if
+    end while
+    return out
 end function
 
 ' Trim U+0020 from both ends only; no other whitespace is trimmed.
