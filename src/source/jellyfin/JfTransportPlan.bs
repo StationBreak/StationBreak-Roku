@@ -31,6 +31,12 @@
 ' redirects stops the flow before the secret is sent; (2) over https with host verification only the server or its proxy can send that
 ' redirect (over cleartext, which the user confirmed, the body can be read anyway); (3) the secret is single-use, short-lived and valid only
 ' at that server. A password sign-in is NOT covered: it stays the debug-only allowance (JfDebugSignIn.bs).
+' WHAT IT GUARANTEES, precisely (crew:security review of #70): a redirect is only seen AFTER roUrlTransfer followed it, so on this call a
+' 307/308 to another origin has already re-sent the secret when Redirected comes back. Premise (1) stops the flow early only for a redirect
+' that applies the same way to the earlier calls (a whole-server move, or a POST rule: Initiate is a POST too), not one scoped to this path
+' or chosen per request. Whoever receives the secret can spend it at the real server for the user's token. The real protection is
+' premise (2): over verified https only the server or its proxy can send such a redirect. The allowance also checks the request's
+' contents, not only its labels: one Secret in the body, no query, no token, so no other description can borrow it.
 function JfQuickConnectSignInAllowed(request as dynamic) as boolean
     if type(request) <> "roAssociativeArray"
         return false
@@ -38,7 +44,27 @@ function JfQuickConnectSignInAllowed(request as dynamic) as boolean
     if not JfIsText(request.signIn) or not JfIsText(request.method) or not JfIsText(request.path)
         return false
     end if
-    return JfSame(request.signIn, "quickConnect") and JfSame(request.method, "POST") and JfSame(request.path, "Users/AuthenticateWithQuickConnect")
+    if not (JfSame(request.signIn, "quickConnect") and JfSame(request.method, "POST") and JfSame(request.path, "Users/AuthenticateWithQuickConnect"))
+        return false
+    end if
+    if type(request.query) <> "roArray"
+        return false
+    end if
+    if request.query.count() <> 0 or request.tokenBearing = true
+        return false
+    end if
+    if not JfIsText(request.body)
+        return false
+    end if
+    parsed = ParseJson(request.body)
+    if type(parsed) <> "roAssociativeArray"
+        return false
+    end if
+    if parsed.count() <> 1 or not parsed.doesExist("Secret")
+        return false
+    end if
+    secret = parsed.lookup("Secret")
+    return JfIsText(secret) and JfLenOf(secret) >= 1 and JfLenOf(secret) <= JfMaxCredentialChars()
 end function
 
 ' What the Roku transport has been shown to do. ONE place to change, and only after the device measurement: see the file header.

@@ -199,7 +199,8 @@ function JfQcOnInitiate(flow as object, answer as object) as object
     if type(v) = "roAssociativeArray"
         secret = v.secret
         code = v.code
-        if JfIsText(secret) and secret <> "" and JfIsText(code)
+        ' The code is shown and (debug builds) traced: re-checked here as 4 to 10 digits, not only by the parser in JfWire.bs.
+        if JfIsText(secret) and secret <> "" and JfIsText(code) and JfQcCodeOk(code)
             flow.secret = secret
             flow.code = code
             flow.phase = "codeIssued"
@@ -391,4 +392,12 @@ function JfQcSecretFree(given as object) as boolean
         return true
     end if
     return not JfQcHoldsText(act, secret, 0)
+end function
+
+' Whether `code` is 4 to 10 ASCII digits and nothing else (no trailing newline: PCRE's end anchor would allow one).
+function JfQcCodeOk(code as dynamic) as boolean
+    if not JfIsText(code)
+        return false
+    end if
+    return CreateObject("roRegex", "^[0-9]{4,10}(?![\s\S])", "").isMatch(code)
 end function

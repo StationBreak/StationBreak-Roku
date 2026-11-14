@@ -27,6 +27,7 @@ sub init()
     m.afterMessage = "idle"
     m.preset = invalid
     m.qc = invalid
+    m.qcAuthTask = invalid
     m.qcClock = CreateObject("roTimespan")
     m.qcTimer = m.top.createChild("Timer")
     m.qcTimer.repeat = false
@@ -141,6 +142,16 @@ end function
 sub onTaskResult(event as object)
     ' Only the current step's task counts: the logout task started at sign-out reports here too, and with a quick next sign-in its
     ' answer would otherwise be read as the probe's (seen on the device with the debug preset).
+    ' A Quick Connect sign-in that answers after the flow was cancelled: no session is made, and a token it carries is revoked, best effort,
+    ' so no live session is left registered under this device (crew:security review of #70).
+    if m.qcAuthTask <> invalid and event.getRoSGNode().isSameNode(m.qcAuthTask)
+        if m.qc = invalid or m.task = invalid or not event.getRoSGNode().isSameNode(m.task)
+            m.qcAuthTask = invalid
+            revokeLateSignIn(event.getData())
+            return
+        end if
+        m.qcAuthTask = invalid
+    end if
     if m.task = invalid
         return
     end if
@@ -279,6 +290,9 @@ sub runQuickConnect(given as object)
         end if
         m.step = "qc"
         m.task = startTask(act.request.value, parser, {}, plainSession(invalid))
+        if act.call = "auth"
+            m.qcAuthTask = m.task
+        end if
     else if act.kind = "wait"
         m.step = "qc"
         m.qcTimer.duration = act.ms / 1000.0
@@ -290,6 +304,8 @@ sub runQuickConnect(given as object)
             JfDebugTrace("qc:code", invalid, act.code)
             showStatus("")
             choose("Quick Connect", "On a phone or computer already signed in to " + m.info.name + ", open Quick Connect and enter this code: " + act.code, ["Cancel"])
+            ' Back closes a dialog without a button: that is a cancel too, or the polls would go on out of sight.
+            m.dialog.observeFieldScoped("wasClosed", "onQcDialogClosed")
         end if
         m.step = "qc"
         runQuickConnect(JfQcOnShown(m.qc, qcNowMs()))
@@ -318,6 +334,36 @@ sub finishQuickConnect(act as object)
         showMessage("The Quick Connect request was refused.", "quickConnect")
     else
         showMessage(JfSignInMessage(JfFail(act.reason)), "address")
+    end if
+end sub
+
+sub onQcDialogClosed()
+    if m.step <> "qc" or m.qc = invalid
+        return
+    end if
+    m.dialog = invalid
+    cancelQuickConnect()
+end sub
+
+sub cancelQuickConnect()
+    stopQuickConnect()
+    m.task = invalid
+    m.step = "idle"
+    showStatus("Sign-in was cancelled. Press OK to start again.")
+end sub
+
+' The token of a Quick Connect sign-in that answered too late, revoked at the address that issued it, best effort. Nothing is kept.
+sub revokeLateSignIn(result as dynamic)
+    if type(result) <> "roAssociativeArray"
+        return
+    end if
+    if not result.ok
+        return
+    end if
+    revoke = JfRevokeSession(m.address, m.acknowledgement, m.deviceId, result.value, appIdentity())
+    logout = JfReqLogout()
+    if revoke.ok and logout.ok
+        m.logoutTask = startTask(logout.value, "logout", {}, revoke.value)
     end if
 end sub
 
@@ -402,6 +448,7 @@ end sub
 sub closeDialog()
     if m.dialog <> invalid
         m.dialog.unobserveFieldScoped("buttonSelected")
+        m.dialog.unobserveFieldScoped("wasClosed")
         m.dialog.close = true
         m.dialog = invalid
     end if
@@ -481,10 +528,7 @@ sub onDialogButton(event as object)
         end if
     else if m.step = "qc"
         ' The code dialog's only button is Cancel.
-        stopQuickConnect()
-        m.task = invalid
-        m.step = "idle"
-        showStatus("Sign-in was cancelled. Press OK to start again.")
+        cancelQuickConnect()
     else if index <> 0
         ' Cancel on a text dialog.
         m.step = "idle"

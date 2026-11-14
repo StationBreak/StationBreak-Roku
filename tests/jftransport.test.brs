@@ -116,6 +116,18 @@ sub main()
     qcAsPassword = JfReqQuickConnectAuth("abcdef0123").value
     qcAsPassword.signIn = "password"
     reason("a body secret marked as a password sign-in is still refused", JfPrepareCall(qcAsPassword, session(sec()), JfTransportProfile()), "TransportUnsafe")
+    qcPw = JfReqQuickConnectAuth("abcdef0123").value
+    qcPw.body = JfReqPasswordSignIn("alice", "secret").value.body
+    reason("the allowance checks the body: a password body with the Quick Connect marking is refused", JfPrepareCall(qcPw, session(sec()), JfTransportProfile()), "TransportUnsafe")
+    qcExtra = JfReqQuickConnectAuth("abcdef0123").value
+    qcExtra.body = "{" + q + "Secret" + q + ":" + q + "abcdef0123" + q + "," + q + "Pw" + q + ":" + q + "x" + q + "}"
+    reason("an extra key in the body is refused", JfPrepareCall(qcExtra, session(sec()), JfTransportProfile()), "TransportUnsafe")
+    qcQuery = JfReqQuickConnectAuth("abcdef0123").value
+    qcQuery.query = [["secret", "abcdef0123"]]
+    reason("a query on the sign-in is refused", JfPrepareCall(qcQuery, session(sec()), JfTransportProfile()), "TransportUnsafe")
+    qcToken = JfReqQuickConnectAuth("abcdef0123").value
+    qcToken.tokenBearing = true
+    reason("a token-bearing marking is refused", JfPrepareCall(qcToken, session(sec()), JfTransportProfile()), "TransportUnsafe")
     qcGet = JfReqQuickConnectAuth("abcdef0123").value
     qcGet.method = "GET"
     reason("a GET may not carry the secret at all (refused before the allowance)", JfPrepareCall(qcGet, session(sec()), JfTransportProfile()), "Unknown")

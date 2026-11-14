@@ -248,5 +248,26 @@ sub main()
     st = JfQcOnShown(f2, t0)
     check("OnShown does not mutate its input", f2.deadline = 0 and st.flow.deadline = t0 + 300000)
 
+    ' ---- A redirect on an early call ends the flow before the secret is ever sent (the owner's premise, #70) ----
+    st = JfQcStart(JfQcLimits(), 0)
+    st = JfQcOnAnswer(st.flow, JfFail("Redirected"), 0)
+    check("a redirect on Enabled ends the flow", st.action.kind = "done" and st.action.state = "Failed" and st.action.reason = "Redirected")
+    st = JfQcStart(JfQcLimits(), 0)
+    st = JfQcOnAnswer(st.flow, JfOk(true), 0)
+    st = JfQcOnAnswer(st.flow, JfFail("Redirected"), 0)
+    check("a redirect on Initiate ends the flow", st.action.kind = "done" and st.action.reason = "Redirected")
+    st = atPoll(0)
+    st = JfQcOnAnswer(st.flow, JfFail("Redirected"), 5000)
+    check("a redirect on a poll ends the flow, with no auth sent", st.action.kind = "done" and st.action.reason = "Redirected")
+
+    ' ---- The code is re-checked as 4 to 10 digits ----
+    for each bad in ["", "12a456", "123", "12345678901", "1234" + chr(10)]
+        st = JfQcStart(JfQcLimits(), 0)
+        st = JfQcOnAnswer(st.flow, JfOk(true), 0)
+        st = JfQcOnAnswer(st.flow, JfOk({ secret: synthSecret(), code: bad }), 0)
+        check("a code that is not 4 to 10 digits is refused (" + len(bad).toStr() + " chars)", st.action.kind = "done" and st.action.state = "Failed")
+    end for
+    check("4 to 10 digits are a code", JfQcCodeOk("1234") and JfQcCodeOk("1234567890"))
+
     print "DONE " + stri(m.total) + " checks, " + stri(m.failed) + " failed"
 end sub
