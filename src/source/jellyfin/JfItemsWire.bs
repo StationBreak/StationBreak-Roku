@@ -1,0 +1,738 @@
+' Response parsers, part 2: items, series, collections and their members, and playback info. Ported from the Vega itemWire.ts,
+' seriesWire.ts and playbackWire.ts and the reference's Wire.kt (ItemDto, toMediaItem, SeriesDto, CollectionDto...).
+' Read JfWire.bs first: the shared readers, the byte cap and the rules about untrusted fields apply to everything here.
+'
+' ITEM WIRE -> THE SNAPSHOT. An item of a page is returned as the associative array RuleSnapshot.bs's PoolItemOf takes (PoolSnapshotOf
+' of the items of every page, the series and the collections is the snapshot):
+'   id, kind ("movie", "episode", or "other": the snapshot leaves "other" out), libraryId (the library asked about), seriesId,
+'   seasonId (invalid for none), productionYear (Integer or invalid), officialRating (text or invalid; "" and " " are values of
+'   their own), genres, tags (arrays of text, as sent), studios (cleaned, at most 16: the sync's conversion), runtimeMs, createdAtMs
+'   (Doubles: floorDiv(ticks, 10000) and the creation time in ms; invalid when absent, which leaves the item out of the pool),
+' and, for the scheduler's items beside the snapshot (the snapshot carries no premiere date, season or episode: SchedDayItemFromPool
+' takes them):
+'   premiere ("YYYY-MM-DD" UTC or invalid), season, episode (whole numbers or invalid).
+' deletedAtMs is not a server field and is never set here (rules-format.md, "The pool of an epoch").
+' The item's NAME is not read: no pool or schedule needs it, and a title is fetched when it is to be shown.
+'
+' A PAGE FAILS AS A WHOLE (NotJellyfin) when the root is not an object with an Items array, when TotalRecordCount or StartIndex is
+' present and not a count, when an entry is not an object or has an Id (or ParentId, SeriesId, SeasonId) that is text but not an id
+' (dropping one would silently change how an item is grouped), or when a field it does send has the wrong type; and when the page
+' holds more items than `limit` or a StartIndex other than the one asked for (this port's own checks: a server ignoring the paging
+' would otherwise repeat items). A first page (startIndex 0) must carry the total, and a total over JfMaxTotalItems() is refused
+' with ServerError before anything is read from it (JfErrors.bs). The limits on lists (16 studios, 256-character studio names)
+' are the sync's; the others below are this port's.
+
+' The most items read from one answer, whatever `limit` says: a bound on the work of one page.
+function JfMaxItemsPerAnswer() as integer
+    return 200
+end function
+
+' The kind of an item's Type, as the snapshot spells it.
+function JfItemKind(typeText as dynamic) as string
+    if type(typeText) = "Invalid"
+        return "other"
+    end if
+    if JfSame(typeText, "Movie")
+        return "movie"
+    end if
+    if JfSame(typeText, "Episode")
+        return "episode"
+    end if
+    return "other"
+end function
+
+' The frame every page shares: { ok: true, value: { entries, totalCount, startIndex } } or NotJellyfin. `entries` is the Items array,
+' unread. A count is never negative.
+function JfReadPage(body as string) as object
+    root = JfJsonRoot(body)
+    if type(root) = "Invalid"
+        return JfBadAnswer()
+    end if
+    entries = JfMember(root, "Items")
+    if type(entries) <> "roArray"
+        return JfBadAnswer()
+    end if
+    total = JfFCount(root, "TotalRecordCount")
+    start = JfFCount(root, "StartIndex")
+    if JfIsWrong(total) or JfIsWrong(start)
+        return JfBadAnswer()
+    end if
+    return JfOk({ entries: entries, totalCount: total, startIndex: start })
+end function
+
+' The checks every page of a walk shares, once the frame is read: the window (`startIndex`, `limit`) asked for. { ok: true, value:
+' frame } with totalCount only on the first page (invalid after it, as the server is asked for it there only), or a failure.
+function JfCheckWindow(frame as object, startIndex as integer, limit as integer) as object
+    if not JfPagingOk(startIndex, limit)
+        return JfFail("Unknown")
+    end if
+    if frame.entries.count() > limit or frame.entries.count() > JfMaxItemsPerAnswer()
+        return JfBadAnswer()
+    end if
+    if type(frame.startIndex) <> "Invalid"
+        if frame.startIndex <> startIndex
+            return JfBadAnswer()
+        end if
+    end if
+    total = invalid
+    if startIndex = 0
+        total = frame.totalCount
+        if type(total) = "Invalid"
+            return JfFail("ServerError")
+        end if
+        if total > JfMaxTotalItems()
+            return JfFail("ServerError")
+        end if
+    end if
+    return JfOk({ entries: frame.entries, totalCount: total, startIndex: startIndex })
+end function
+
+' The page frame of `response`: the body check, the frame, the window.
+function JfPageOf(response as dynamic, tokenBearing as boolean, startIndex as dynamic, limit as dynamic) as object
+    if not JfPagingOk(startIndex, limit)
+        return JfFail("Unknown")
+    end if
+    body = JfBodyOf(response, tokenBearing, JfMaxBodyBytes())
+    if not body.ok
+        return body
+    end if
+    frame = JfReadPage(body.value)
+    if not frame.ok
+        return frame
+    end if
+    return JfCheckWindow(frame.value, startIndex, limit)
+end function
+
+' The most studios kept for one item or series (the sync's conversion), and the longest name.
+function JfMaxStudios() as integer
+    return 16
+end function
+
+function JfMaxStudioChars() as integer
+    return 256
+end function
+
+' The cleaned studio names of a Studios field: an empty list when absent or null, the wrong mark unless it is a list whose entries
+' are null or objects with a text Name (absent or null allowed). An entry with no usable name is dropped, a name over 256
+' characters is dropped, every other is cleaned as the studio fold says (NameCleanStudio) and dropped if nothing is left; the first
+' 16 that remain are kept, in the server's order.
+function JfFStudios(o as object, key as string) as dynamic
+    v = JfMember(o, key)
+    if type(v) = "Invalid"
+        return []
+    end if
+    if type(v) <> "roArray"
+        return JfWrong()
+    end if
+    for each entry in v
+        if type(entry) <> "Invalid"
+            if type(entry) <> "roAssociativeArray"
+                return JfWrong()
+            end if
+            name = JfMember(entry, "Name")
+            if type(name) <> "Invalid" and not JfIsText(name)
+                return JfWrong()
+            end if
+        end if
+    end for
+    names = []
+    for each entry in v
+        if names.count() < JfMaxStudios() and type(entry) = "roAssociativeArray"
+            name = JfMember(entry, "Name")
+            if JfIsText(name)
+                if len(name) <= JfMaxStudioChars()
+                    cleaned = NameCleanStudio(name)
+                    if len(cleaned) > 0
+                        names.push(cleaned)
+                    end if
+                end if
+            end if
+        end if
+    end for
+    return names
+end function
+
+' A linked id (parent, series, season): invalid when absent or null, the wrong mark when it is text but not an id or not text.
+function JfFLinkedId(o as object, key as string) as dynamic
+    v = JfMember(o, key)
+    if type(v) = "Invalid"
+        return invalid
+    end if
+    id = JfIdOf(v)
+    if type(id) = "Invalid"
+        return JfWrong()
+    end if
+    return id
+end function
+
+' One entry of a page as the snapshot's raw item (see the header), or the wrong mark when it is not an object, its Id is not an id,
+' or any field it does send has the wrong type. `libraryId` is the canonical id of the library the page was asked about.
+function JfItemOf(raw as dynamic, libraryId as string) as dynamic
+    if type(raw) <> "roAssociativeArray"
+        return JfWrong()
+    end if
+    id = JfIdOf(JfMember(raw, "Id"))
+    if type(id) = "Invalid"
+        return JfWrong()
+    end if
+    typeText = JfFText(raw, "Type")
+    rating = JfFText(raw, "OfficialRating")
+    created = JfFText(raw, "DateCreated")
+    premiere = JfFText(raw, "PremiereDate")
+    if JfIsWrong(typeText) or JfIsWrong(rating) or JfIsWrong(created) or JfIsWrong(premiere)
+        return JfWrong()
+    end if
+    parentId = JfFLinkedId(raw, "ParentId")
+    seriesId = JfFLinkedId(raw, "SeriesId")
+    seasonId = JfFLinkedId(raw, "SeasonId")
+    if JfIsWrong(parentId) or JfIsWrong(seriesId) or JfIsWrong(seasonId)
+        return JfWrong()
+    end if
+    runtimeMs = JfFTicksAsMs(raw, "RunTimeTicks")
+    year = JfFInt32(raw, "ProductionYear")
+    season = JfFInt32(raw, "ParentIndexNumber")
+    episode = JfFInt32(raw, "IndexNumber")
+    if JfIsWrong(runtimeMs) or JfIsWrong(year) or JfIsWrong(season) or JfIsWrong(episode)
+        return JfWrong()
+    end if
+    genres = JfFTexts(raw, "Genres")
+    tags = JfFTexts(raw, "Tags")
+    studios = JfFStudios(raw, "Studios")
+    if JfIsWrong(genres) or JfIsWrong(tags) or JfIsWrong(studios)
+        return JfWrong()
+    end if
+    return {
+        id: id,
+        kind: JfItemKind(typeText),
+        libraryId: libraryId,
+        seriesId: seriesId,
+        seasonId: seasonId,
+        productionYear: year,
+        officialRating: rating,
+        genres: genres,
+        tags: tags,
+        studios: studios,
+        runtimeMs: runtimeMs,
+        createdAtMs: JfEpochMsOf(created),
+        premiere: JfPremiereDateOf(premiere),
+        season: season,
+        episode: episode
+    }
+end function
+
+' The answer to a library items page (JfReqLibraryItems): { ok: true, value: { totalCount, startIndex, items } }. `libraryId` is the
+' library the page was asked about, `startIndex` and `limit` the window asked for (see the header for what fails the page).
+' totalCount is the whole library's count on the first page, invalid after it.
+function JfParseItemsPage(response as dynamic, libraryId as dynamic, startIndex as dynamic, limit as dynamic) as object
+    library = JfIdOf(libraryId)
+    if type(library) = "Invalid"
+        return JfFail("Unknown")
+    end if
+    page = JfPageOf(response, true, startIndex, limit)
+    if not page.ok
+        return page
+    end if
+    items = []
+    for each raw in page.value.entries
+        item = JfItemOf(raw, library)
+        if JfIsWrong(item)
+            return JfBadAnswer()
+        end if
+        items.push(item)
+    end for
+    return JfOk({ totalCount: page.value.totalCount, startIndex: startIndex, items: items })
+end function
+
+' ---------------------------------------------------------------------------------------------------------------
+' Series and collections
+' ---------------------------------------------------------------------------------------------------------------
+
+' One entry of a series page as the snapshot's raw series { id, officialRating, genres, tags, studios }, or the wrong mark. The
+' rating is exactly as sent: invalid, "" and " " are three values, none trimmed.
+function JfSeriesOf(raw as dynamic) as dynamic
+    if type(raw) <> "roAssociativeArray"
+        return JfWrong()
+    end if
+    id = JfIdOf(JfMember(raw, "Id"))
+    if type(id) = "Invalid"
+        return JfWrong()
+    end if
+    name = JfFText(raw, "Name")
+    rating = JfFText(raw, "OfficialRating")
+    if JfIsWrong(name) or JfIsWrong(rating)
+        return JfWrong()
+    end if
+    genres = JfFTexts(raw, "Genres")
+    tags = JfFTexts(raw, "Tags")
+    studios = JfFStudios(raw, "Studios")
+    if JfIsWrong(genres) or JfIsWrong(tags) or JfIsWrong(studios)
+        return JfWrong()
+    end if
+    return { id: id, officialRating: rating, genres: genres, tags: tags, studios: studios }
+end function
+
+' The answer to a library series page (JfReqLibrarySeries): { ok: true, value: { totalCount, startIndex, series } }, as
+' JfParseItemsPage.
+function JfParseSeriesPage(response as dynamic, startIndex as dynamic, limit as dynamic) as object
+    page = JfPageOf(response, true, startIndex, limit)
+    if not page.ok
+        return page
+    end if
+    series = []
+    for each raw in page.value.entries
+        entry = JfSeriesOf(raw)
+        if JfIsWrong(entry)
+            return JfBadAnswer()
+        end if
+        series.push(entry)
+    end for
+    return JfOk({ totalCount: page.value.totalCount, startIndex: startIndex, series: series })
+end function
+
+' The answer to GET Items/{id} for a series (JfReqSeriesById): { ok: true, value: series } or { ok: true, value: invalid } when
+' the answer is no such series: a 404, an item of another type. `asked` is the id that was asked for: an answer about another id is
+' NotJellyfin (a server that answers for another id would make the caller refresh one series and store another). A 404 can also
+' come from a wrong proxy path, so a caller must not drop cached data on invalid alone.
+function JfParseSeries(response as dynamic, asked as dynamic) as object
+    id = JfIdOf(asked)
+    if type(id) = "Invalid"
+        return JfFail("Unknown")
+    end if
+    if type(response) = "roAssociativeArray"
+        if response.status = 404
+            return JfOk(invalid)
+        end if
+    end if
+    body = JfBodyOf(response, true, JfMaxBodyBytes())
+    if not body.ok
+        return body
+    end if
+    root = JfJsonRoot(body.value)
+    if type(root) = "Invalid"
+        return JfBadAnswer()
+    end if
+    typeText = JfFText(root, "Type")
+    if JfIsWrong(typeText)
+        return JfBadAnswer()
+    end if
+    if type(typeText) = "Invalid" or not JfSame(typeText, "Series")
+        return JfOk(invalid)
+    end if
+    series = JfSeriesOf(root)
+    if JfIsWrong(series)
+        return JfBadAnswer()
+    end if
+    if not JfSame(series.id, id)
+        return JfBadAnswer()
+    end if
+    return JfOk(series)
+end function
+
+' The answer to a BoxSet page (JfReqCollections): { ok: true, value: { totalCount, startIndex, collections: [{ id, name }] } }. Only
+' the id and the name are read, so no other field can fail the page. `name` is invalid when absent or null; it is cleaned display
+' text otherwise.
+function JfParseCollectionsPage(response as dynamic, startIndex as dynamic, limit as dynamic) as object
+    page = JfPageOf(response, true, startIndex, limit)
+    if not page.ok
+        return page
+    end if
+    collections = []
+    for each raw in page.value.entries
+        if type(raw) <> "roAssociativeArray"
+            return JfBadAnswer()
+        end if
+        id = JfIdOf(JfMember(raw, "Id"))
+        name = JfFText(raw, "Name")
+        if type(id) = "Invalid" or JfIsWrong(name)
+            return JfBadAnswer()
+        end if
+        shown = invalid
+        if type(name) <> "Invalid"
+            shown = JfCleanName(name, "Collection")
+        end if
+        collections.push({ id: id, name: shown })
+    end for
+    return JfOk({ totalCount: page.value.totalCount, startIndex: startIndex, collections: collections })
+end function
+
+' What a collection's member can be: Movie, Episode, Series, Season; BoxSet is "collection" (not followed); anything else, and an
+' absent type, is "other".
+function JfMemberKind(typeText as dynamic) as string
+    if type(typeText) = "Invalid"
+        return "other"
+    end if
+    if JfSame(typeText, "Movie")
+        return "movie"
+    end if
+    if JfSame(typeText, "Episode")
+        return "episode"
+    end if
+    if JfSame(typeText, "Series")
+        return "series"
+    end if
+    if JfSame(typeText, "Season")
+        return "season"
+    end if
+    if JfSame(typeText, "BoxSet")
+        return "collection"
+    end if
+    return "other"
+end function
+
+' The answer to a collection's members page (JfReqCollectionMembers): { ok: true, value: { totalCount, startIndex, members: [{ id,
+' kind }] } }. The item itself is never read, only its id and type.
+function JfParseCollectionMembersPage(response as dynamic, startIndex as dynamic, limit as dynamic) as object
+    page = JfPageOf(response, true, startIndex, limit)
+    if not page.ok
+        return page
+    end if
+    members = []
+    for each raw in page.value.entries
+        if type(raw) <> "roAssociativeArray"
+            return JfBadAnswer()
+        end if
+        id = JfIdOf(JfMember(raw, "Id"))
+        typeText = JfFText(raw, "Type")
+        if type(id) = "Invalid" or JfIsWrong(typeText)
+            return JfBadAnswer()
+        end if
+        members.push({ id: id, kind: JfMemberKind(typeText) })
+    end for
+    return JfOk({ totalCount: page.value.totalCount, startIndex: startIndex, members: members })
+end function
+
+' The snapshot's raw collection { id, name, movies, episodes, series, seasons } from a collection ({ id, name }) and ALL its members
+' (the members of every page, in order): the ids by kind, a member that is itself a collection or of another kind not listed
+' (collections are not followed).
+function JfCollectionFromMembers(collection as object, members as object) as object
+    out = { id: collection.id, name: collection.name, movies: [], episodes: [], series: [], seasons: [] }
+    for each member in members
+        if JfSame(member.kind, "movie")
+            out.movies.push(member.id)
+        else if JfSame(member.kind, "episode")
+            out.episodes.push(member.id)
+        else if JfSame(member.kind, "series")
+            out.series.push(member.id)
+        else if JfSame(member.kind, "season")
+            out.seasons.push(member.id)
+        end if
+    end for
+    return out
+end function
+
+' ---------------------------------------------------------------------------------------------------------------
+' Playback info
+' ---------------------------------------------------------------------------------------------------------------
+
+' Caps on what a PlaybackInfo answer may hold (this port's own).
+function JfMaxSources() as integer
+    return 32
+end function
+
+function JfMaxStreams() as integer
+    return 256
+end function
+
+function JfMaxReasons() as integer
+    return 32
+end function
+
+' A text kept only when it is short: invalid when it is longer than `limit` (a cut codec name could match the wrong codec).
+function JfShort(text as dynamic, limit as integer) as dynamic
+    if JfLenOf(text) >= 0 and JfLenOf(text) <= limit
+        return text
+    end if
+    return invalid
+end function
+
+function JfStreamKind(typeText as string) as dynamic
+    if JfSame(typeText, "Video")
+        return "VIDEO"
+    end if
+    if JfSame(typeText, "Audio")
+        return "AUDIO"
+    end if
+    if JfSame(typeText, "Subtitle")
+        return "SUBTITLE"
+    end if
+    return invalid
+end function
+
+' How the server delivers a subtitle: Embed is in the stream, External and Hls are separate, Encode is burned in; anything else,
+' a missing method included, is not delivered ("NONE").
+function JfDeliveryOf(method as dynamic) as string
+    if type(method) = "Invalid"
+        return "NONE"
+    end if
+    if JfSame(method, "Embed")
+        return "IN_STREAM"
+    end if
+    if JfSame(method, "External") or JfSame(method, "Hls")
+        return "SEPARATE"
+    end if
+    if JfSame(method, "Encode")
+        return "BURNED_IN"
+    end if
+    return "NONE"
+end function
+
+' One track as its read fields, or the wrong mark when it is not an object or a field it sends has the wrong type. `Type` is text and
+' an unknown type is no kind (the track is dropped), never an error. Level and BitDepth are read leniently: anything but a whole
+' number in 32 bits is no fact.
+function JfReadStream(raw as dynamic) as dynamic
+    if type(raw) <> "roAssociativeArray"
+        return JfWrong()
+    end if
+    typeText = ""
+    if raw.doesExist("Type")
+        if not JfIsText(raw.Type)
+            return JfWrong()
+        end if
+        typeText = raw.Type
+    end if
+    codec = JfFText(raw, "Codec")
+    language = JfFText(raw, "Language")
+    method = JfFText(raw, "DeliveryMethod")
+    profile = JfFText(raw, "Profile")
+    index = JfFInt32(raw, "Index")
+    channels = JfFInt32(raw, "Channels")
+    width = JfFInt32(raw, "Width")
+    height = JfFInt32(raw, "Height")
+    isExternal = JfFBool(raw, "IsExternal")
+    isDefault = JfFBool(raw, "IsDefault")
+    isForced = JfFBool(raw, "IsForced")
+    for each v in [codec, language, method, profile, index, channels, width, height, isExternal, isDefault, isForced]
+        if JfIsWrong(v)
+            return JfWrong()
+        end if
+    end for
+    return {
+        kind: JfStreamKind(typeText),
+        index: index,
+        codec: JfNormaliseCodec(JfShort(codec, 64)),
+        language: JfShort(language, 32),
+        channels: channels,
+        width: width,
+        height: height,
+        isExternal: isExternal,
+        isDefault: isDefault,
+        isForced: isForced,
+        delivery: JfDeliveryOf(method),
+        profile: JfNormaliseCodec(JfShort(profile, 64)),
+        level: JfAsWhole(JfMember(raw, "Level"), -2147483647 - 1, 2147483647),
+        bitDepth: JfAsWhole(JfMember(raw, "BitDepth"), -2147483647 - 1, 2147483647)
+    }
+end function
+
+' The tracks of a source as { index, kind, codec, language, channels, width, height, isExternal, isDefault, isForced, delivery,
+' position, profile, level, bitDepth } (video, audio and subtitle only, in the server's order), or the wrong mark when any entry
+' is not an object or has a field of the wrong type (also on a track that is then dropped). A track with no Index cannot be chosen
+' and is dropped, but still holds its place in the count of its kind. `position` is the 0-based position among the EMBEDDED tracks of
+' its kind (invalid for an external subtitle, which is not in the file). Only the video's own facts (profile, level, bitDepth) are
+' kept for a video track.
+function JfStreamsOf(raws as object) as dynamic
+    if raws.count() > JfMaxStreams()
+        return JfWrong()
+    end if
+    seen = { VIDEO: 0, AUDIO: 0, SUBTITLE: 0 }
+    out = []
+    for each raw in raws
+        entry = JfReadStream(raw)
+        if JfIsWrong(entry)
+            return entry
+        end if
+        if type(entry.kind) <> "Invalid"
+            position = invalid
+            external = JfSame(entry.kind, "SUBTITLE") and entry.isExternal
+            if not external
+                position = seen[entry.kind]
+                seen[entry.kind] = position + 1
+            end if
+            if type(entry.index) <> "Invalid"
+                video = JfSame(entry.kind, "VIDEO")
+                delivery = invalid
+                if JfSame(entry.kind, "SUBTITLE")
+                    delivery = entry.delivery
+                end if
+                profile = invalid
+                level = invalid
+                bitDepth = invalid
+                if video
+                    profile = entry.profile
+                    level = entry.level
+                    bitDepth = entry.bitDepth
+                end if
+                out.push({
+                    index: entry.index,
+                    kind: entry.kind,
+                    codec: entry.codec,
+                    language: entry.language,
+                    channels: entry.channels,
+                    width: entry.width,
+                    height: entry.height,
+                    isExternal: entry.isExternal,
+                    isDefault: entry.isDefault,
+                    isForced: entry.isForced,
+                    delivery: delivery,
+                    position: position,
+                    profile: profile,
+                    level: level,
+                    bitDepth: bitDepth
+                })
+            end if
+        end if
+    end for
+    return out
+end function
+
+' The TranscodeReasons the server gave, as leniently as the reference: an array gives its text entries (others ignored), a text is
+' split on "," with each part trimmed and empties dropped, anything else gives none. At most JfMaxReasons() of at most 64 characters.
+function JfReasonsOf(value as dynamic) as object
+    out = []
+    parts = []
+    if type(value) = "roArray"
+        for each entry in value
+            if JfIsText(entry)
+                parts.push(entry)
+            end if
+        end for
+    else if JfIsText(value)
+        if len(value) <= 2048
+            for each part in value.split(",")
+                trimmed = part.trim()
+                if len(trimmed) > 0
+                    parts.push(trimmed)
+                end if
+            end for
+        end if
+    end if
+    for each part in parts
+        if out.count() < JfMaxReasons() and len(part) <= 64
+            out.push(part)
+        end if
+    end for
+    return out
+end function
+
+' A source's name as cleaned display text, "" when it has none or is over 256 characters.
+function JfSourceName(name as dynamic) as string
+    if JfLenOf(name) < 0 or JfLenOf(name) > 256
+        return ""
+    end if
+    return JfCleanName(name, "")
+end function
+
+' One version of the item as { id, name, container, runtimeMs, supportsDirectPlay, supportsDirectStream, supportsTranscoding,
+' bitrate, defaultAudioIndex, defaultSubtitleIndex, streams, transcodeReasons }, or the wrong mark when it is not an object, its Id
+' is not a usable id, or a field it sends has the wrong type. The server's file path and its play URLs are never read (ADR-0016).
+function JfSourceOf(raw as dynamic) as dynamic
+    if type(raw) <> "roAssociativeArray"
+        return JfWrong()
+    end if
+    id = JfMember(raw, "Id")
+    if not JfIsSegmentId(id)
+        return JfWrong()
+    end if
+    name = JfFText(raw, "Name")
+    container = JfFText(raw, "Container")
+    runtimeMs = JfFTicksAsMs(raw, "RunTimeTicks")
+    direct = JfFBool(raw, "SupportsDirectPlay")
+    stream = JfFBool(raw, "SupportsDirectStream")
+    transcode = JfFBool(raw, "SupportsTranscoding")
+    defaultAudio = JfFInt32(raw, "DefaultAudioStreamIndex")
+    defaultSubtitle = JfFInt32(raw, "DefaultSubtitleStreamIndex")
+    rawStreams = JfFList(raw, "MediaStreams")
+    bitrate = JfMember(raw, "Bitrate")
+    for each v in [name, container, runtimeMs, direct, stream, transcode, defaultAudio, defaultSubtitle, rawStreams]
+        if JfIsWrong(v)
+            return JfWrong()
+        end if
+    end for
+    if type(bitrate) <> "Invalid"
+        ' A Long: a whole number with no 32-bit limit, clamped to 0 .. 2^31 - 1 as the reference's coerceIn does.
+        t = type(bitrate)
+        if not (t = "Integer" or t = "roInt" or t = "LongInteger" or t = "roLongInteger" or t = "Float" or t = "roFloat" or t = "Double" or t = "roDouble")
+            return JfWrong()
+        end if
+        n = JfAsWhole(bitrate, 0, 2147483647)
+        if type(n) <> "Invalid"
+            bitrate = n
+        else
+            d = 0# + bitrate
+            if d <> d
+                return JfWrong()
+            end if
+            if d > 2147483647#
+                bitrate = 2147483647
+            else if d < 0# and d = -Int(-d)
+                bitrate = 0
+            else
+                return JfWrong()
+            end if
+        end if
+    end if
+    streams = JfStreamsOf(rawStreams)
+    if JfIsWrong(streams)
+        return JfWrong()
+    end if
+    return {
+        id: id,
+        name: JfSourceName(name),
+        container: JfNormaliseCodec(JfShort(container, 128)),
+        runtimeMs: runtimeMs,
+        supportsDirectPlay: direct,
+        supportsDirectStream: stream,
+        supportsTranscoding: transcode,
+        bitrate: bitrate,
+        defaultAudioIndex: defaultAudio,
+        defaultSubtitleIndex: defaultSubtitle,
+        streams: streams,
+        transcodeReasons: JfReasonsOf(JfMember(raw, "TranscodeReasons"))
+    }
+end function
+
+' The answer to POST Items/{id}/PlaybackInfo (JfReqPlaybackInfo): { ok: true, value: { sources, playSessionId, errorCode } }.
+' playSessionId is text, or invalid when the server sent none or a blank one; one that holds a character an id may not is
+' NotJellyfin. The answer fails as a whole (NotJellyfin) when the root is not an object or a field the parser keeps has the wrong
+' type. errorCode is passed on as sent for a caller that wants it, but an answer that carries one is a ServerError, as the Vega
+' client does (after the fields are checked, so a bad id in the same answer is NotJellyfin first).
+function JfParsePlaybackInfo(response as dynamic) as object
+    body = JfBodyOf(response, true, JfMaxBodyBytes())
+    if not body.ok
+        return body
+    end if
+    root = JfJsonRoot(body.value)
+    if type(root) = "Invalid"
+        return JfBadAnswer()
+    end if
+    errorCode = JfFText(root, "ErrorCode")
+    sessionText = JfFText(root, "PlaySessionId")
+    rawSources = JfFList(root, "MediaSources")
+    if JfIsWrong(errorCode) or JfIsWrong(sessionText) or JfIsWrong(rawSources)
+        return JfBadAnswer()
+    end if
+    playSession = invalid
+    if type(sessionText) <> "Invalid"
+        if len(left(sessionText, 130).trim()) > 0
+            if not JfIsSegmentId(sessionText)
+                return JfBadAnswer()
+            end if
+            playSession = sessionText
+        end if
+    end if
+    if rawSources.count() > JfMaxSources()
+        return JfBadAnswer()
+    end if
+    sources = []
+    for each raw in rawSources
+        source = JfSourceOf(raw)
+        if JfIsWrong(source)
+            return JfBadAnswer()
+        end if
+        sources.push(source)
+    end for
+    if type(errorCode) <> "Invalid"
+        return JfFail("ServerError")
+    end if
+    return JfOk({ sources: sources, playSessionId: playSession, errorCode: errorCode })
+end function

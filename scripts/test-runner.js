@@ -1687,6 +1687,163 @@ section("5 rating vectors", () => {
   }
 });
 
+// 7. The Jellyfin client's network-free half (issue #8), src/source/jellyfin/. Each section runs one test file headlessly with
+// the compiled files it needs ("core/X" or "jellyfin/X", in load order) and requires a clean DONE line with at least
+// `minimum` checks. Test data is synthetic only (CONVENTIONS.md, Privacy).
+function jellyfinSection(name, label, files, testFile, minimum) {
+  section(name, () => {
+    try {
+      const staging = path.join(root, "out", ".roku-deploy-staging", "source");
+      const out = execFileSync(
+        path.join(root, "node_modules", ".bin", "brs"),
+        [
+          ...files.map((f) => path.join(staging, `${f}.brs`)),
+          path.join(root, "tests", testFile),
+        ],
+        { cwd: root, encoding: "utf-8" },
+      );
+      const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+      const ran = done !== null ? Number(done[1]) : 0;
+      const ok =
+        done !== null &&
+        Number(done[2]) === 0 &&
+        ran >= minimum &&
+        !out.includes("FAIL");
+      record(label, ok, ok ? "" : `ran ${ran}: ${out.trim().slice(0, 2000)}`);
+    } catch (e) {
+      record(label, false, e.message);
+    }
+  });
+}
+
+jellyfinSection(
+  "7a jellyfin address",
+  "jellyfin address",
+  ["jellyfin/JfAddress"],
+  "jfaddress.test.brs",
+  250,
+);
+
+jellyfinSection(
+  "7b jellyfin auth header",
+  "jellyfin auth header",
+  ["jellyfin/JfAddress", "jellyfin/JfAuth"],
+  "jfauth.test.brs",
+  100,
+);
+
+jellyfinSection(
+  "7c jellyfin errors",
+  "jellyfin errors",
+  ["jellyfin/JfAddress", "jellyfin/JfErrors"],
+  "jferrors.test.brs",
+  90,
+);
+
+jellyfinSection(
+  "7d jellyfin requests and stream urls",
+  "jellyfin requests and stream urls",
+  [
+    "core/StrictJson",
+    "core/CanonicalId",
+    "core/NameFold",
+    "jellyfin/JfAddress",
+    "jellyfin/JfAuth",
+    "jellyfin/JfErrors",
+    "jellyfin/JfDevice",
+    "jellyfin/JfRequests",
+    "jellyfin/JfWire",
+    "jellyfin/JfItemsWire",
+  ],
+  "jfrequests.test.brs",
+  250,
+);
+
+jellyfinSection(
+  "7e jellyfin sign-in, probe and library parsers",
+  "jellyfin sign-in, probe and library parsers",
+  [
+    "core/StrictJson",
+    "core/CanonicalId",
+    "core/NameFold",
+    "jellyfin/JfAddress",
+    "jellyfin/JfAuth",
+    "jellyfin/JfErrors",
+    "jellyfin/JfDevice",
+    "jellyfin/JfRequests",
+    "jellyfin/JfWire",
+    "jellyfin/JfItemsWire",
+  ],
+  "jfwire.test.brs",
+  100,
+);
+
+jellyfinSection(
+  "7f jellyfin item, series and playback parsers",
+  "jellyfin item, series and playback parsers",
+  [
+    "core/StrictJson",
+    "core/CanonicalId",
+    "core/NameFold",
+    "jellyfin/JfAddress",
+    "jellyfin/JfAuth",
+    "jellyfin/JfErrors",
+    "jellyfin/JfDevice",
+    "jellyfin/JfRequests",
+    "jellyfin/JfWire",
+    "jellyfin/JfItemsWire",
+  ],
+  "jfitems.test.brs",
+  200,
+);
+
+jellyfinSection(
+  "7g jellyfin answers into the pool",
+  "jellyfin answers into the pool",
+  [
+    "core/StrictJson",
+    "core/StrictJsonBytes",
+    "core/CanonicalId",
+    "core/U64",
+    "core/Primitives",
+    "core/U64Decimal",
+    "core/Seeds",
+    "core/Epochs",
+    "core/NameFold",
+    "core/Rating",
+    "core/RulesVocabulary",
+    "core/RulesFields",
+    "core/RulesSources",
+    "core/RulesFilters",
+    "core/RulesTiming",
+    "core/RulesOrdering",
+    "core/RulesDecode",
+    "core/RulesReader",
+    "core/RuleSnapshot",
+    "core/NameMatch",
+    "core/SourceMatcher",
+    "core/ItemFilters",
+    "core/CeilingCheck",
+    "core/KotlinText",
+    "core/RatingFacts",
+    "core/AnimatedFamilySignal",
+    "core/KidHold",
+    "core/GrownUpHold",
+    "core/PoolPolicy",
+    "core/PoolEvaluator",
+    "core/GroupCollections",
+    "core/EpochPool",
+    "jellyfin/JfAddress",
+    "jellyfin/JfAuth",
+    "jellyfin/JfErrors",
+    "jellyfin/JfDevice",
+    "jellyfin/JfRequests",
+    "jellyfin/JfWire",
+    "jellyfin/JfItemsWire",
+  ],
+  "jfsnapshot.test.brs",
+  25,
+);
 // 6. The UI's pure logic (src/source/ui), run headlessly: the stand-in lineup, then the guide model. SceneGraph components cannot run
 // under brs, so only these pure files are tested here; the screens are checked on a device (docs/spikes/device-checklist.md).
 // Each test file prints one FAIL line per failed check and a DONE line; a minimum count guards against a test that stops early.
@@ -1798,6 +1955,13 @@ const sectionWeights = {
   "4p lineup vectors": 77,
   "4q day timing": 47,
   "5 rating vectors": 8,
+  "7a jellyfin address": 2,
+  "7b jellyfin auth header": 2,
+  "7c jellyfin errors": 2,
+  "7d jellyfin requests and stream urls": 3,
+  "7e jellyfin sign-in, probe and library parsers": 3,
+  "7f jellyfin item, series and playback parsers": 3,
+  "7g jellyfin answers into the pool": 5,
   "6 demo lineup": 1,
   "6b guide model": 1,
   "6c playback": 1,
