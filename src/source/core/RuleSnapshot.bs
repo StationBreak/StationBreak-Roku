@@ -32,15 +32,30 @@
 ' longer than 256 characters is dropped, as the reference's sync does (the spec's "Scheduler inputs from the server"), before
 ' the clean step, whose cost is bounded by that.
 '
+' NAMES (issue #7, slice 5). An item and a series may carry a `name` (the title, for the themed recipes' title anchors: LibraryNames.bs).
+' It is the server's text as it is, or invalid when the member is absent, null or not text: a name that is not text is no name, as a
+' collection's (a title with no name matches no anchor; nothing is left out of a pool for it). It is never an associative-array key and
+' never reaches a log.
+'
+' collectionsSynced (a snapshot's own flag, Kotlin's RuleSnapshot.collectionsSynced) is true for a snapshot PoolSnapshotOf builds: the
+' collections it was given are all there is. The Jellyfin client (issue #8), which knows whether it fetched them, sets it to false when
+' it could not; Leftovers.bs copies it into its counts and nothing else reads it yet.
+'
 ' An item is an associative array:
 '   ratingFacts (RatingFacts.bs: the rating worked out once where it enters, which the holds and the ceiling read in place of the
 '   text, so a long rating is never reprocessed per episode),
 '   id, isEpisode (boolean), libraryId, seriesId (invalid for none), seasonId (invalid for none), productionYear (integer or
 '   invalid), officialRating (text or invalid; "" and " " are values of their own), genres, tags, studios (arrays of text, in
 '   the server's order), foldedGenres, foldedTags, foldedStudios (through the ASCII fold, the studios cleaned first, folded
-'   once here so a pass does not fold), and runtimeMs, createdAtMs (doubles) and deletedAtMs (a double, or invalid).
-' A series: id, officialRating, ratingFacts (as an item's), genres, tags, studios and the folded lists. A collection: id, name (invalid for none), movies,
+'   once here so a pass does not fold), runtimeMs, createdAtMs (doubles), deletedAtMs (a double, or invalid) and name (text, or invalid).
+' A series: id, name, officialRating, ratingFacts (as an item's), genres, tags, studios and the folded lists. A collection: id, name (invalid for none), movies,
 ' episodes, series, seasons (arrays of canonical IDs).
+
+' The longest item or series title kept, in characters: 1,024, the length NameCleanStudio cleans (it gives "" above it, so a longer title
+' could never match a title anchor). No reference vector has a title near it.
+function PoolMaxNameChars() as integer
+    return 1024
+end function
 
 ' The longest studio name kept, in characters (the reference's sync).
 function PoolMaxStudioChars() as integer
@@ -155,8 +170,21 @@ function PoolKeptStudios(names as object) as object
     return out
 end function
 
+' The `name` member of `o` (an item or a series): the text, or invalid when it is absent, null or not text.
+function PoolNameOf(o as object) as dynamic
+    name = PoolMember(o, "name")
+    if PoolIsText(name)
+        ' A title over PoolMaxNameChars() is no name, as a studio over its cap is dropped: the clean step gives "" past that length anyway.
+        if len(name) > PoolMaxNameChars()
+            return invalid
+        end if
+        return name
+    end if
+    return invalid
+end function
+
 ' One item of the snapshot from `o` (an associative array: id, kind, libraryId, seriesId, seasonId, productionYear,
-' officialRating, genres, tags, studios, runtimeMs, createdAtMs, deletedAtMs). { ok: true, value: item }, or
+' officialRating, genres, tags, studios, runtimeMs, createdAtMs, deletedAtMs, name). { ok: true, value: item }, or
 ' { ok: true, value: invalid } when the item is left out, or { ok: false, reason } when the snapshot must fail.
 function PoolItemOf(o as dynamic) as object
     if type(o) <> "roAssociativeArray"
@@ -227,6 +255,7 @@ function PoolItemOf(o as dynamic) as object
     end if
     studios = PoolKeptStudios(studios)
     return RulesFieldOk({
+        name: PoolNameOf(o),
         id: id,
         isEpisode: isEpisode,
         libraryId: libraryId,
@@ -270,6 +299,7 @@ function PoolSeriesOf(o as dynamic) as object
     end if
     studios = PoolKeptStudios(studios)
     return RulesFieldOk({
+        name: PoolNameOf(o),
         id: id,
         officialRating: rating,
         ratingFacts: RatingFactsOf(rating),
@@ -338,7 +368,7 @@ function PoolSnapshotOf(rawItems as dynamic, rawSeries as dynamic, rawCollection
     if type(rawItems) <> "roArray" or type(rawSeries) <> "roArray" or type(rawCollections) <> "roArray"
         return RulesFieldBad("A snapshot is made of lists")
     end if
-    snapshot = { items: [], series: {}, collections: {}, droppedItems: 0, droppedSeries: 0 }
+    snapshot = { items: [], series: {}, collections: {}, droppedItems: 0, droppedSeries: 0, collectionsSynced: true }
     for each raw in rawItems
         built = PoolItemOf(raw)
         if not built.ok

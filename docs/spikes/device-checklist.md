@@ -96,6 +96,42 @@ firmware.
       confirm every fingerprint matches, in particular a grown-up recipe such as `laugh-track`. Confirm `Utf8Bytes(Chr(8217)).count()`
       is 3. (The fingerprint code is test support, not part of the channel.)
 
+## Lineup model, rules writer and recipe resolver (#7, slice 5)
+
+- [ ] **`name-100-code-points.json` round-trips on a device.** The headless interpreter keeps strings as UTF-16 units, so it reads the
+      example (100 supplementary-plane characters) as invalid (200 units) and `tests/ruleswriter.test.brs` can only check that verdict and
+      the 200 units. On a device the reader must give `ok` and `RulesWrite` must give back the file's bytes (the writer copies every
+      character above U+007F as it is). The other 33 example files already round-trip headlessly.
+- [ ] **Escaped byte count with a real code point.** `RecipeResolverEscapedBytes` counts a code point above U+FFFF as 4 bytes whether the
+      runtime holds it as one character (a device) or as a UTF-16 pair (the interpreter). Confirm on a device that
+      `RecipeResolverEscapedBytes(Chr(128512))` is 4 and that it equals `Utf8Bytes(RulesWriteQuote(text)).count() - 2` for a text with
+      an emoji, a quote, a backslash and a tab.
+- [ ] **`roRegex` classes and `split` on a device.** `RulesWriteEscapeRegex` finds a character that needs escaping with the one
+      expression `[\x01-\x1f\x22\x5c]` (the interpreter's `Chr(0)` is the empty string, so a string holds no NUL and 0 is left out), and
+      `RecipeResolverEscapedBytes` takes the plain characters out with `[\x0a\x20\x21\x23-\x5b\x5d-\x7f]` and counts the line feeds with
+      `text.split(Chr(10)).count() - 1`. Confirm on a device that `isMatch(Chr(9))`, `isMatch(Chr(34))` and `isMatch(Chr(92))` are true
+      and `isMatch("abc")` is false for the first, that `replaceAll("ab" + Chr(233) + Chr(10), "")` of the second leaves `Chr(233)`, and that
+      `split` of a text with two line feeds counts 3.
+- [ ] **The resolver's seed cache lives in the caller's `m`.** `RecipeResolverSeedOf` keeps each seed (`m.recipeResolverSeeds`, keyed by the
+      server ID and the recipe key, both lower-case) once the two 64-bit hashes are done; confirm in a `Task` node that `m` is the task's own,
+      as for the catalog cache above, and that a second resolve of the same recipe costs no hash.
+- [ ] **Text order of studio names.** `LibraryNamesStudioKeys` orders the folded studio names with `SchedSort` and `SchedCompareIds`
+      (`<` and `>` on text, the same code-unit order the scheduler relies on). On a device a text comparison is by code point, which
+      differs from Kotlin's UTF-16 order only for a name that mixes a character above U+FFFF with one from U+E000 to U+FFFF. Confirm
+      `"a" + Chr(128512) < "a" + Chr(65533)` is false on a device (the Kotlin's `String.compareTo` says true), and decide whether a
+      library can hold such a studio pair (the list is only ever matched, and the two orders give the same sources unless two studios
+      differ in that position).
+- [ ] **Speed of the library names.** `LibraryNames` folds each series and film name once (the studio clean and the ASCII fold), on the
+      first title anchor, and sorts every folded studio of the library once, on the first studio anchor or theme studio. Time both on a
+      snapshot of 10,000 items with a few hundred series on the lowest-end device (`LibraryNamesTitles`, `LibraryNamesStudios`).
+- [ ] **Speed of a resolve.** `RecipeResolverResolve` checks the rules three times (`RulesCheckChannelRules`), writes them once and
+      measures each further source on its own. Time the 95 recipes of the catalog against an empty library and against a synthetic
+      library of 300 collections on the lowest-end device; the headless interpreter takes about 0.6 s a recipe (a third of it the three
+      `RulesCheckChannelRules` passes, a third the write, the rest the sources).
+- [ ] **`roArray.sortBy("id")` on lower-case hex.** `CollectionNamesNew` and `LibraryNames` order records by the text of their canonical
+      IDs with `sortBy("id")`, relying on a case-sensitive, code-unit text order for lower-case hex (as `PoolSnapshotOf` does for items).
+      Confirm the order on a device with IDs that differ only in their digits and letters (`...0a`, `...0b`, `...10`).
+
 ## Live scene, channel banner and guide shell (#9, #10, first cut)
 
 Everything on screen here is unverified: SceneGraph cannot run under `brs`, so the build only proves the components compile. The
@@ -134,3 +170,47 @@ lineup (no server needed; add `streamUrl=...` to the launch arguments to put a r
 - [ ] **Rebuild each minute.** The `LineupTask` re-runs every minute: the now line and the banner's slot move on, the guide's focus stays on
       its cell (or returns to the playing cell if that cell has left the window), and the picture does not hiccup when the task finishes.
       Time the task with a real engine before keeping the one-minute period.
+
+## Playing the schedule from a Jellyfin 12 server (#9, playback slice)
+
+Headless tests cover the URL and header text and the "what to play now" decisions (`tests/playback.test.brs`). Everything below needs a
+Roku and a Jellyfin 12 test server, with `m.global.session` set by the sign-in slice (or a temporary local edit that is never
+committed). Do not paste a URL, a token or a server address into the notes: write only what the screen and the player did.
+
+- [ ] **RELEASE BLOCKER: header behaviour on the Video node.** `PlaybackContent` returns the token only as an `Authorization` header, and
+      `LiveScene.bs` sets it with `content.update({ HttpHeaders: [...] }, true)`. Confirm on the firmware floor and a current model that
+      the server sees the header on the master playlist AND on every variant playlist and segment request (the server's log or a
+      reverse proxy in front of it shows an authenticated request, not a 401), and that playback starts. If `HttpHeaders` is not a
+      ContentNode field on a model, or is not sent on segments, switch to an `roHttpAgent` with `AddHeader` and `m.video.setHttpAgent`.
+      **Release blocker (a):** check the header is not sent to another host if the master playlist, a variant playlist or a segment
+      redirects (a leaked token otherwise). The header is only ever set on content whose master URL `PlaybackContent` built from the
+      session's own base URL; never on a server-supplied URL.
+- [ ] **RELEASE BLOCKER (b): no playlist carries a key.** Jellyfin's own playlists can carry `api_key=` in the variant and segment URLs (the reference strips
+      it in its media client). Check whether the server's playlists for this request do on Jellyfin 12; if so, those URLs expose the
+      token in the server's access log and the Roku's own network traffic, and the next step is a decision, not a fix in this slice.
+- [ ] **RELEASE BLOCKER (c): the debug console prints no URL on a failure.** Make a segment request fail with a 401 and with a 404
+      (a wrong token on the proxy, a deleted item mid-play): the firmware's debug console (port 8085) and the crash log print no URL
+      or header. Plain `http` is accepted only to local-network hosts; check a public `http` address is refused with the fixed reason.
+- [ ] **Start offset accuracy.** Tune a channel 10, 40 and 90 minutes into an item (a long film and a short episode): the picture
+      lands within 2 s of the clock offset (the reference's seek tolerance). `playStart` is whole seconds, rounded down. Check that
+      `playStart` is honoured for a transcoded HLS VOD playlist from the server, that the first frame is not from time 0, and the time
+      to first picture. If `playStart` is ignored or lands on a segment boundary far from the offset, add a `seek` after `playing`.
+- [ ] **End-of-stream event.** Let an item play to its end: `state` becomes `finished` once, the scene asks the clock what is on, and
+      the next block starts at its own offset (0 when on time). For an item that ends before its block ends (a file shorter than the
+      scheduled run) the card reads "Next programme soon" until the block's end and the item is not replayed. For one that runs past
+      its block, the next block starts at the boundary (the block timer) with no wait for the player.
+- [ ] **Stop on channel change.** Flip while an item plays: the old picture continues until the settle delay, then stops and the new
+      channel starts. Check on the server's dashboard that the old stream's transcode ends (no stream left running after a few
+      flips), and that audio from the old stream never overlaps the new one. Flip onto a slate: the card reads "Off air" and no
+      stream is left playing.
+- [ ] **Errors show a fixed line.** Make an item fail (an item ID the server does not have): the card reads "Playback problem /
+      This programme can't be played right now", the debug console prints no URL, token or server text, and the next block still starts
+      at its boundary.
+- [ ] **Start gap and sign-out.** With a schedule of very short blocks (a few seconds each), starts are at least 5 s apart (watch the
+      server's dashboard: no stream per second) and the card reads "One moment" between them. Clearing `m.global.session` to `{}`
+      while a stream plays stops the picture, leaves no timer running, and shows the neutral card.
+
+**Where the token lives.** `m.global.session` is the only place the access token is held in memory. It is read when a stream starts
+and is never observed into anything that serialises or logs it (the scene observes the field only to stop playing when it is no longer
+usable), and the sign-in clears it to `{}` on sign-out. The content node that carries the header is dropped (`content = invalid`) every
+time a stream is stopped.
