@@ -237,7 +237,7 @@ end function
 function JfHasDotSegment(path as string) as boolean
     dots = CreateObject("roRegex", "^(?:\.|%2e){1,2}(?![\s\S])", "i")
     for each segment in path.split("/")
-        if CreateObject("roRegex", "[^!-~]", "").isMatch(segment)
+        if JfHasNonPrintable(segment)
             return true
         end if
         if dots.isMatch(segment)
