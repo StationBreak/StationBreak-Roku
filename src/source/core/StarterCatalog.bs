@@ -234,7 +234,7 @@ function CatalogEverKidSafeKeys(recipes as object, retiredKidSafe as object, lef
         keys.push(key)
     end for
     for each leftover in leftovers
-        if type(leftover.maxRating) <> "Invalid"
+        if leftover.maxRating <> invalid
             keys.push(leftover.key)
         end if
     end for

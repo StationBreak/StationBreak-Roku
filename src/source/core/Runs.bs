@@ -67,7 +67,7 @@ end function
 function SchedRunsCycle(settings as object, pool as object, seedN as object, groups as object) as object
     mode = settings.orderingMode
     if RulesStrEq(mode, "shuffle")
-        if type(settings.caps) = "Invalid"
+        if settings.caps = invalid
             order = SchedShuffle(pool, seedN)
         else
             order = SchedCappedShuffle(pool, seedN, settings.caps, groups, invalid)

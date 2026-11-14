@@ -23,7 +23,7 @@ end function
 ' array whose keys are the canonical IDs that are claimed (the value is not read); `maxRating` a ladder name or invalid; `policy` one of
 ' PoolPolicy.bs.
 function LeftoversPool(snapshot as object, claimed as object, maxRating as dynamic, policy as dynamic) as object
-    if type(maxRating) <> "Invalid"
+    if maxRating <> invalid
         if not LineupIsText(maxRating)
             return RulesFieldBad(LeftoversNotOnLadder())
         end if
@@ -45,7 +45,7 @@ function LeftoversPool(snapshot as object, claimed as object, maxRating as dynam
     for each entry in snapshot.items
         if not claimed.doesExist(entry.id)
             series = invalid
-            if type(entry.seriesId) <> "Invalid"
+            if entry.seriesId <> invalid
                 series = snapshot.series.lookup(entry.seriesId)
             end if
             held = false
@@ -62,8 +62,8 @@ function LeftoversPool(snapshot as object, claimed as object, maxRating as dynam
             end if
             if not held
                 if entry.isEpisode
-                    if type(entry.seriesId) <> "Invalid"
-                        if type(series) = "Invalid"
+                    if entry.seriesId <> invalid
+                        if series = invalid
                             counts.episodesWithUnknownSeries = counts.episodesWithUnknownSeries + 1
                         end if
                     end if

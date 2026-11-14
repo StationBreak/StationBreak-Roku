@@ -56,7 +56,7 @@ function LineupIsText(value as dynamic) as boolean
 end function
 
 function LineupIsWhole(value as dynamic) as boolean
-    return type(value) = "Integer" or type(value) = "roInt"
+    return type(value) = "Integer" or type(value) = "roInt" or type(value) = "roInteger"
 end function
 
 function LineupIsFlag(value as dynamic) as boolean
@@ -66,7 +66,7 @@ end function
 ' A time or a count of milliseconds: any number type.
 function LineupIsNumber(value as dynamic) as boolean
     t = type(value)
-    return t = "Integer" or t = "roInt" or t = "LongInteger" or t = "roLongInteger" or t = "Float" or t = "roFloat" or t = "Double" or t = "roDouble"
+    return t = "Integer" or t = "roInt" or t = "roInteger" or t = "LongInteger" or t = "roLongInteger" or t = "Float" or t = "roFloat" or t = "Double" or t = "roDouble"
 end function
 
 function LineupIsObject(value as dynamic) as boolean
@@ -103,20 +103,20 @@ function LineupStarterNew(input as object) as object
         return LineupWrongField("rules")
     end if
     previousRules = input.lookup("previousRules")
-    if type(previousRules) <> "Invalid"
+    if previousRules <> invalid
         if not LineupIsObject(previousRules)
             return LineupWrongField("previousRules")
         end if
     end if
     rulesFromMs = input.lookup("rulesFromMs")
-    if type(rulesFromMs) <> "Invalid"
+    if rulesFromMs <> invalid
         if not LineupIsNumber(rulesFromMs)
             return LineupWrongField("rulesFromMs")
         end if
         rulesFromMs = LineupDoubleOf(rulesFromMs)
     end if
-    hasPrevious = type(previousRules) <> "Invalid"
-    hasFrom = type(rulesFromMs) <> "Invalid"
+    hasPrevious = previousRules <> invalid
+    hasFrom = rulesFromMs <> invalid
     if hasPrevious <> hasFrom
         return RulesFieldBad("Previous rules go with their boundary")
     end if
@@ -157,7 +157,7 @@ end function
 ' step (Starter.mapRules).
 function LineupStarterMapRules(starter as object, transform as function) as object
     changes = { rules: transform(starter.rules), previousRules: invalid }
-    if type(starter.previousRules) <> "Invalid"
+    if starter.previousRules <> invalid
         changes.previousRules = transform(starter.previousRules)
     end if
     return LineupStarterCopy(starter, changes)
@@ -170,7 +170,7 @@ function LineupLeftoversNew(recipeKey as dynamic, maxRating as dynamic) as objec
     if not LineupIsText(recipeKey)
         return LineupWrongField("recipeKey")
     end if
-    if type(maxRating) <> "Invalid"
+    if maxRating <> invalid
         if not LineupIsText(maxRating)
             return LineupWrongField("maxRating")
         end if
@@ -234,14 +234,14 @@ function LineupChannelNew(input as object) as object
     end if
     for each field in ["defaultNumber", "numberOverride"]
         value = input.lookup(field)
-        if type(value) <> "Invalid"
+        if value <> invalid
             if not LineupIsWhole(value)
                 return LineupWrongField(field)
             end if
         end if
     end for
     nameOverride = input.lookup("nameOverride")
-    if type(nameOverride) <> "Invalid"
+    if nameOverride <> invalid
         if not LineupIsText(nameOverride)
             return LineupWrongField("nameOverride")
         end if
@@ -262,21 +262,21 @@ function LineupChannelNew(input as object) as object
         return LineupWrongField("onSinceMs")
     end if
     chosenByViewer = input.lookup("chosenByViewer")
-    if type(chosenByViewer) = "Invalid"
+    if chosenByViewer = invalid
         chosenByViewer = false
     end if
     if not LineupIsFlag(chosenByViewer)
         return LineupWrongField("chosenByViewer")
     end if
     leavesAtMs = input.lookup("leavesAtMs")
-    if type(leavesAtMs) <> "Invalid"
+    if leavesAtMs <> invalid
         if not LineupIsNumber(leavesAtMs)
             return LineupWrongField("leavesAtMs")
         end if
         leavesAtMs = LineupDoubleOf(leavesAtMs)
     end if
     shelfReason = input.lookup("shelfReason")
-    if type(shelfReason) <> "Invalid"
+    if shelfReason <> invalid
         if not LineupIsText(shelfReason)
             return LineupWrongField("shelfReason")
         end if
@@ -287,7 +287,7 @@ function LineupChannelNew(input as object) as object
 
     ' require(source is Starter || (leavesAtMs == null && shelfReason == null)): neither is read unless the source is not a starter.
     if not LineupSourceIs(source, "starter")
-        if type(leavesAtMs) <> "Invalid" or type(shelfReason) <> "Invalid"
+        if leavesAtMs <> invalid or shelfReason <> invalid
             return RulesFieldBad("Only a starter leaves the lineup or sits on the shelf for a reason")
         end if
     end if
@@ -318,7 +318,7 @@ end function
 ' default (LineupChannel.number).
 function LineupChannelNumber(channel as object) as dynamic
     byUser = channel.lookup("numberOverride")
-    if type(byUser) <> "Invalid"
+    if byUser <> invalid
         return byUser
     end if
     return channel.lookup("defaultNumber")
@@ -367,7 +367,7 @@ function LineupUniqueNumbers(channels as object) as boolean
     seen = {}
     for each channel in channels
         number = LineupChannelNumber(channel)
-        if type(number) <> "Invalid"
+        if number <> invalid
             key = number.toStr()
             if seen.doesExist(key)
                 return false
@@ -382,7 +382,7 @@ end function
 function LineupOnAreNumbered(channels as object) as boolean
     for each channel in channels
         if RulesStrEq(channel.state, "on")
-            if type(LineupChannelNumber(channel)) = "Invalid"
+            if LineupChannelNumber(channel) = invalid
                 return false
             end if
         end if
@@ -421,20 +421,20 @@ function LineupBuild(input as object) as object
         end if
     end for
     useMyCollections = input.lookup("useMyCollections")
-    if type(useMyCollections) = "Invalid"
+    if useMyCollections = invalid
         useMyCollections = true
     end if
     if not LineupIsFlag(useMyCollections)
         return LineupWrongField("useMyCollections")
     end if
     curationBasis = input.lookup("curationBasis")
-    if type(curationBasis) <> "Invalid"
+    if curationBasis <> invalid
         if not LineupIsObject(curationBasis)
             return LineupWrongField("curationBasis")
         end if
     end if
     viewerChoicesKnown = input.lookup("viewerChoicesKnown")
-    if type(viewerChoicesKnown) = "Invalid"
+    if viewerChoicesKnown = invalid
         viewerChoicesKnown = true
     end if
     if not LineupIsFlag(viewerChoicesKnown)

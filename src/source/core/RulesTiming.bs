@@ -54,7 +54,7 @@ end function
 ' say.
 function RulesEffectiveStart(day as object) as string
     start = day.start
-    if type(start) = "Invalid"
+    if start = invalid
         return "06:00"
     end if
     return start
@@ -63,7 +63,7 @@ end function
 ' effectiveBlockLength: the most items in a block, 1 when the file did not say.
 function RulesEffectiveBlockLength(timing as object) as integer
     blockLength = timing.blockLength
-    if type(blockLength) = "Invalid"
+    if blockLength = invalid
         return 1
     end if
     return blockLength
@@ -72,7 +72,7 @@ end function
 ' effectiveAlignToGrid: true when the file did not say.
 function RulesEffectiveAlignToGrid(timing as object) as boolean
     alignToGrid = timing.alignToGrid
-    if type(alignToGrid) = "Invalid"
+    if alignToGrid = invalid
         return true
     end if
     return alignToGrid
@@ -82,7 +82,7 @@ end function
 ' say.
 function RulesEffectiveEpochHours(timing as object) as integer
     epochHours = timing.epochHours
-    if type(epochHours) = "Invalid"
+    if epochHours = invalid
         return 24
     end if
     return epochHours
@@ -91,7 +91,7 @@ end function
 ' effectiveGraceHours: the grace window G in hours, 6 when the file did not say.
 function RulesEffectiveGraceHours(timing as object) as integer
     graceHours = timing.graceHours
-    if type(graceHours) = "Invalid"
+    if graceHours = invalid
         return 6
     end if
     return graceHours
@@ -101,7 +101,7 @@ end function
 ' when the file did not say.
 function RulesEffectiveMinRuntimeSeconds(timing as object) as integer
     minRuntimeSeconds = timing.minRuntimeSeconds
-    if type(minRuntimeSeconds) = "Invalid"
+    if minRuntimeSeconds = invalid
         return 60
     end if
     return minRuntimeSeconds
@@ -111,7 +111,7 @@ end function
 ' say.
 function RulesEffectiveGridMinutes(timing as object) as integer
     gridMinutes = timing.gridMinutes
-    if type(gridMinutes) = "Invalid"
+    if gridMinutes = invalid
         return 30
     end if
     return gridMinutes
@@ -136,7 +136,7 @@ function RulesCheckBroadcastDay(day as object) as string
     end if
 
     start = day.start
-    if type(start) <> "Invalid"
+    if start <> invalid
         if not RulesIsStartTime(start)
             return "The start is HH:MM on a half hour"
         end if
@@ -157,35 +157,35 @@ function RulesCheckTiming(timing as object) as string
     constants = RulesConstants()
 
     blockLength = timing.blockLength
-    if type(blockLength) <> "Invalid"
+    if blockLength <> invalid
         if blockLength < 1 or blockLength > constants.maxBlockLength
             return "A block is 1 to 100 items"
         end if
     end if
 
     epochHours = timing.epochHours
-    if type(epochHours) <> "Invalid"
+    if epochHours <> invalid
         if not RulesNumberIn(epochHours, RulesEpochHours())
             return "An epoch length must divide 24"
         end if
     end if
 
     graceHours = timing.graceHours
-    if type(graceHours) <> "Invalid"
+    if graceHours <> invalid
         if graceHours < 0 or graceHours > constants.maxGraceHours
             return "Grace is 0 to 48 hours"
         end if
     end if
 
     minRuntimeSeconds = timing.minRuntimeSeconds
-    if type(minRuntimeSeconds) <> "Invalid"
+    if minRuntimeSeconds <> invalid
         if minRuntimeSeconds < 1 or minRuntimeSeconds > constants.maxMinRuntimeSeconds
             return "The minimum runtime is 1 to 3600 seconds"
         end if
     end if
 
     gridMinutes = timing.gridMinutes
-    if type(gridMinutes) <> "Invalid"
+    if gridMinutes <> invalid
         if not RulesNumberIn(gridMinutes, RulesGridMinutes())
             return "The grid is 15, 30 or 60 minutes"
         end if
@@ -212,7 +212,7 @@ end function
 ' not have it.
 function RulesBroadcastDayOf(element as dynamic) as object
     obj = RulesAsObject(element)
-    if type(obj) = "Invalid"
+    if obj = invalid
         return RulesFieldBad("timing.broadcastDay must be an object")
     end if
 
@@ -234,14 +234,14 @@ function RulesBroadcastDayOf(element as dynamic) as object
 
     start = invalid
     startElement = StrictJsonGet(obj, "start")
-    if type(startElement) <> "Invalid"
+    if startElement <> invalid
         result = RulesString(startElement, path + ".start")
         if not result.ok
             return result
         end if
         start = result.value
     end if
-    if type(start) <> "Invalid"
+    if start <> invalid
         if not RulesIsStartTime(start)
             return RulesFieldBad(path + ".start must be HH:MM on a half hour")
         end if
@@ -271,7 +271,7 @@ end function
 ' one reported.
 function RulesTimingOf(element as dynamic) as object
     obj = RulesAsObject(element)
-    if type(obj) = "Invalid"
+    if obj = invalid
         return RulesFieldBad("timing must be an object")
     end if
 
@@ -279,7 +279,7 @@ function RulesTimingOf(element as dynamic) as object
 
     epochHours = invalid
     epochElement = StrictJsonGet(obj, "epochHours")
-    if type(epochElement) <> "Invalid"
+    if epochElement <> invalid
         result = RulesInt(epochElement, "timing.epochHours")
         if not result.ok
             return result
@@ -292,7 +292,7 @@ function RulesTimingOf(element as dynamic) as object
 
     gridMinutes = invalid
     gridElement = StrictJsonGet(obj, "gridMinutes")
-    if type(gridElement) <> "Invalid"
+    if gridElement <> invalid
         result = RulesInt(gridElement, "timing.gridMinutes")
         if not result.ok
             return result
@@ -313,7 +313,7 @@ function RulesTimingOf(element as dynamic) as object
     end if
     broadcastDay = readDay.value
 
-    if type(gridMinutes) <> "Invalid"
+    if gridMinutes <> invalid
         if gridMinutes = constants.hourlyGrid
             start = RulesEffectiveStart(broadcastDay)
             if not RulesStrEq(right(start, 3), ":00")
@@ -324,7 +324,7 @@ function RulesTimingOf(element as dynamic) as object
 
     blockLength = invalid
     blockElement = StrictJsonGet(obj, "blockLength")
-    if type(blockElement) <> "Invalid"
+    if blockElement <> invalid
         result = RulesRanged(blockElement, "timing.blockLength", 1, constants.maxBlockLength)
         if not result.ok
             return result
@@ -334,7 +334,7 @@ function RulesTimingOf(element as dynamic) as object
 
     alignToGrid = invalid
     alignElement = StrictJsonGet(obj, "alignToGrid")
-    if type(alignElement) <> "Invalid"
+    if alignElement <> invalid
         result = RulesBoolean(alignElement, "timing.alignToGrid")
         if not result.ok
             return result
@@ -344,7 +344,7 @@ function RulesTimingOf(element as dynamic) as object
 
     graceHours = invalid
     graceElement = StrictJsonGet(obj, "graceHours")
-    if type(graceElement) <> "Invalid"
+    if graceElement <> invalid
         result = RulesRanged(graceElement, "timing.graceHours", 0, constants.maxGraceHours)
         if not result.ok
             return result
@@ -354,7 +354,7 @@ function RulesTimingOf(element as dynamic) as object
 
     minRuntimeSeconds = invalid
     runtimeElement = StrictJsonGet(obj, "minRuntimeSeconds")
-    if type(runtimeElement) <> "Invalid"
+    if runtimeElement <> invalid
         result = RulesRanged(runtimeElement, "timing.minRuntimeSeconds", 1, constants.maxMinRuntimeSeconds)
         if not result.ok
             return result

@@ -28,7 +28,7 @@ end function
 
 ' The ordering mode to use: shuffle when the file has no `ordering`. Ported from orderingMode.
 function RulesOrderingMode(rules as object) as string
-    if type(rules.ordering) = "Invalid"
+    if rules.ordering = invalid
         return "shuffle"
     end if
     return rules.ordering.mode
@@ -36,7 +36,7 @@ end function
 
 ' The filler mode to use: none when the file has no `filler`. Ported from fillerMode.
 function RulesFillerMode(rules as object) as string
-    if type(rules.filler) = "Invalid"
+    if rules.filler = invalid
         return "none"
     end if
     return rules.filler.mode
@@ -44,7 +44,7 @@ end function
 
 ' The exclusions to use: none when the file has no `exclusions`. Ported from effectiveExclusions.
 function RulesEffectiveExclusions(rules as object) as object
-    if type(rules.exclusions) = "Invalid"
+    if rules.exclusions = invalid
         return []
     end if
     return rules.exclusions
@@ -56,16 +56,16 @@ function RulesEffectiveCaps(rules as object) as dynamic
     mode = RulesOrderingMode(rules)
     if RulesStrEq(mode, "rotation")
         caps = invalid
-        if type(rules.ordering) <> "Invalid"
+        if rules.ordering <> invalid
             caps = rules.ordering.caps
         end if
-        if type(caps) = "Invalid"
+        if caps = invalid
             return { series: invalid, film: invalid, extras: [] }
         end if
         return caps
     end if
     if RulesStrEq(mode, "shuffle")
-        if type(rules.ordering) = "Invalid"
+        if rules.ordering = invalid
             return invalid
         end if
         return rules.ordering.caps
@@ -92,7 +92,7 @@ function RulesRequiredVersion(rules as object) as integer
     mode = RulesOrderingMode(rules)
 
     usesV3 = RulesAnySourceKind(rules.sources, "studio") or RulesAnySourceKind(exclusions, "studio")
-    if type(rules.filters) <> "Invalid"
+    if rules.filters <> invalid
         if RulesFilterUsesVersion3(rules.filters)
             usesV3 = true
         end if
@@ -100,21 +100,21 @@ function RulesRequiredVersion(rules as object) as integer
     if RulesStrEq(mode, "curated")
         usesV3 = true
     end if
-    if type(rules.ordering) <> "Invalid"
-        if type(rules.ordering.repeatGapMinutes) <> "Invalid" or type(rules.ordering.pairUpToMinutes) <> "Invalid"
+    if rules.ordering <> invalid
+        if rules.ordering.repeatGapMinutes <> invalid or rules.ordering.pairUpToMinutes <> invalid
             usesV3 = true
         end if
     end if
 
     usesV2 = RulesAnySourceKind(rules.sources, "item") or RulesAnySourceKind(exclusions, "item")
-    if type(rules.filters) <> "Invalid"
+    if rules.filters <> invalid
         usesV2 = true
     end if
     if RulesStrEq(mode, "rotation") or RulesStrEq(mode, "inOrder")
         usesV2 = true
     end if
-    if type(rules.ordering) <> "Invalid"
-        if type(rules.ordering.caps) <> "Invalid"
+    if rules.ordering <> invalid
+        if rules.ordering.caps <> invalid
             usesV2 = true
         end if
     end if
@@ -159,13 +159,13 @@ function RulesCheckChannelRules(rules as object) as string
             return problem
         end if
     end for
-    if type(rules.filler) <> "Invalid"
+    if rules.filler <> invalid
         problem = RulesCheckFiller(rules.filler)
         if len(problem) > 0
             return problem
         end if
     end if
-    if type(rules.ordering) <> "Invalid"
+    if rules.ordering <> invalid
         problem = RulesCheckOrdering(rules.ordering)
         if len(problem) > 0
             return problem
@@ -175,7 +175,7 @@ function RulesCheckChannelRules(rules as object) as string
     if len(problem) > 0
         return problem
     end if
-    if type(rules.filters) <> "Invalid"
+    if rules.filters <> invalid
         problem = RulesCheckFilters(rules.filters)
         if len(problem) > 0
             return problem
@@ -188,7 +188,7 @@ function RulesCheckChannelRules(rules as object) as string
     if rules.formatVersion < RulesRequiredVersion(rules)
         return "The file version is below the lowest that has these features"
     end if
-    if type(rules.name) <> "Invalid"
+    if rules.name <> invalid
         problem = RulesCheckText(rules.name, limits.maxNameCodePoints, "The name")
         if len(problem) > 0
             return problem
@@ -200,12 +200,12 @@ function RulesCheckChannelRules(rules as object) as string
     if exclusions.count() > limits.maxListEntries
         return "There are at most 256 exclusions"
     end if
-    if type(rules.maxRating) <> "Invalid"
+    if rules.maxRating <> invalid
         if not RulesIsRating(rules.maxRating)
             return "The rating is not on the ladder"
         end if
     end if
-    if type(RulesEffectiveCaps(rules)) <> "Invalid"
+    if RulesEffectiveCaps(rules) <> invalid
         if RulesEffectiveEpochHours(rules.timing) < constants.capsEpochHours
             return "Caps need a 24-hour epoch"
         end if
@@ -214,13 +214,13 @@ function RulesCheckChannelRules(rules as object) as string
     if len(problem) > 0
         return problem
     end if
-    if type(rules.ordering) <> "Invalid"
+    if rules.ordering <> invalid
         problem = RulesFreeExtrasProblem(RulesDecodeKeys(rules.ordering.extras), RulesOrderingNames(rules.formatVersion))
         if len(problem) > 0
             return problem
         end if
     end if
-    if type(rules.filters) <> "Invalid"
+    if rules.filters <> invalid
         problem = RulesFreeExtrasProblem(RulesDecodeKeys(rules.filters.extras), RulesFilterNames(rules.formatVersion))
         if len(problem) > 0
             return problem
@@ -244,10 +244,10 @@ function RulesDecodeSeed(root as object) as object
         text = found.value
     end if
     seed = invalid
-    if type(text) <> "Invalid"
+    if text <> invalid
         seed = ParseSeed(text)
     end if
-    if type(seed) = "Invalid"
+    if seed = invalid
         return RulesFieldBad("seed must be a decimal string from 0 to 18446744073709551615, with no leading zeros")
     end if
     return RulesFieldOk({ text: text, value: seed })
@@ -283,7 +283,7 @@ function RulesDecodeOf(root as object, version as integer, acc as object) as obj
 
     decodedName = invalid
     nameElement = StrictJsonGet(root, "name")
-    if type(nameElement) <> "Invalid"
+    if nameElement <> invalid
         nameResult = RulesName(nameElement, "name", limits.maxNameCodePoints)
         if not nameResult.ok
             return nameResult
@@ -307,7 +307,7 @@ function RulesDecodeOf(root as object, version as integer, acc as object) as obj
 
     exclusions = invalid
     exclusionsElement = StrictJsonGet(root, "exclusions")
-    if type(exclusionsElement) <> "Invalid"
+    if exclusionsElement <> invalid
         exclusionsResult = RulesSourcesOf(exclusionsElement, version, acc, "exclusions", 0)
         if not exclusionsResult.ok
             return exclusionsResult
@@ -317,7 +317,7 @@ function RulesDecodeOf(root as object, version as integer, acc as object) as obj
 
     maxRating = invalid
     maxRatingElement = StrictJsonGet(root, "maxRating")
-    if type(maxRatingElement) <> "Invalid"
+    if maxRatingElement <> invalid
         ratingResult = RulesDecodeMaxRating(maxRatingElement)
         if not ratingResult.ok
             return ratingResult
@@ -327,7 +327,7 @@ function RulesDecodeOf(root as object, version as integer, acc as object) as obj
 
     ordering = invalid
     orderingElement = StrictJsonGet(root, "ordering")
-    if type(orderingElement) <> "Invalid"
+    if orderingElement <> invalid
         orderingResult = RulesOrderingOf(orderingElement, version, acc)
         if not orderingResult.ok
             return orderingResult
@@ -346,7 +346,7 @@ function RulesDecodeOf(root as object, version as integer, acc as object) as obj
 
     filler = invalid
     fillerElement = StrictJsonGet(root, "filler")
-    if type(fillerElement) <> "Invalid"
+    if fillerElement <> invalid
         fillerResult = RulesFillerOf(fillerElement, version, acc)
         if not fillerResult.ok
             return fillerResult
@@ -357,7 +357,7 @@ function RulesDecodeOf(root as object, version as integer, acc as object) as obj
     filters = invalid
     if version >= constants.version2
         filtersElement = StrictJsonGet(root, "filters")
-        if type(filtersElement) <> "Invalid"
+        if filtersElement <> invalid
             filtersResult = RulesFiltersOf(filtersElement, version, acc)
             if not filtersResult.ok
                 return filtersResult

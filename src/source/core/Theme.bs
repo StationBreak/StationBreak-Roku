@@ -202,7 +202,7 @@ function ThemeNew(anchors as dynamic, themeStudios as dynamic, format as dynamic
         end if
         keptStudios.push(matcher)
     end for
-    if type(format) <> "Invalid"
+    if format <> invalid
         formatOk = false
         if type(format) = "String" or type(format) = "roString"
             formatOk = RulesNameIn(format, FormatPromises())

@@ -88,7 +88,7 @@ end function
 ' `required`; `path` is "" for a top-level field, exactly as in the TypeScript.
 function RulesRequired(obj as object, key as string, path as string) as object
     value = StrictJsonGet(obj, key)
-    if type(value) = "Invalid"
+    if value = invalid
         if len(path) = 0
             return RulesFieldBad(key + " is missing")
         end if
@@ -121,7 +121,7 @@ end function
 ' shorter ten-digit cap is used instead.
 function RulesInt(element as dynamic, path as string) as object
     numeric = RulesAsNumber(element)
-    if type(numeric) = "Invalid"
+    if numeric = invalid
         return RulesFieldBad(path + " must be a whole number")
     end if
     if not StrictJsonIsWholeNumber(numeric)

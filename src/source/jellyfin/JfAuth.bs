@@ -139,16 +139,16 @@ function JfAuthHeader(identity as dynamic, deviceId as dynamic, token as dynamic
     device = JfEncodeLimited(identity.deviceName, limit)
     id = JfEncodeLimited(deviceId, limit)
     version = JfEncodeLimited(identity.appVersion, limit)
-    if type(client) = "Invalid" or type(device) = "Invalid" or type(id) = "Invalid" or type(version) = "Invalid"
+    if client = invalid or device = invalid or id = invalid or version = invalid
         return invalid
     end if
     header = "MediaBrowser Client=" + chr(34) + client + chr(34)
     header = header + ", Device=" + chr(34) + device + chr(34)
     header = header + ", DeviceId=" + chr(34) + id + chr(34)
     header = header + ", Version=" + chr(34) + version + chr(34)
-    if type(token) <> "Invalid"
+    if token <> invalid
         encoded = JfEncodeLimited(token, limit)
-        if type(encoded) = "Invalid"
+        if encoded = invalid
             return invalid
         end if
         header = header + ", Token=" + chr(34) + encoded + chr(34)
@@ -189,11 +189,11 @@ function JfParseUrl(url as dynamic) as dynamic
         return invalid
     end if
     parts = JfSplitHostAndPort(authority)
-    if type(parts) = "Invalid"
+    if parts = invalid
         return invalid
     end if
     port = parts.port
-    if type(port) = "Invalid"
+    if port = invalid
         port = JfDefaultPort(scheme)
     end if
     host = lcase(parts.host)
@@ -255,14 +255,14 @@ function JfMayAttachAuth(session as dynamic, method as dynamic, url as dynamic) 
     if type(address) <> "roAssociativeArray"
         return false
     end if
-    if type(session.bound) <> "Boolean" or not session.bound
+    if (type(session.bound) <> "Boolean" and type(session.bound) <> "roBoolean") or not session.bound
         return false
     end if
     if not JfCleartextGate(address, session.acknowledgement)
         return false
     end if
     parsed = JfParseUrl(url)
-    if type(parsed) = "Invalid"
+    if parsed = invalid
         return false
     end if
     if not JfSame(parsed.scheme, address.scheme) or not JfSame(parsed.host, address.host) or parsed.port <> address.port

@@ -62,7 +62,7 @@ end function
 ' True when neither end of a runtime window is set, the Kotlin Runtime.isEmpty.
 ' Ported from `windowIsEmpty`.
 function RulesWindowIsEmpty(window as object) as boolean
-    return type(window.min) = "Invalid" and type(window.max) = "Invalid"
+    return window.min = invalid and window.max = invalid
 end function
 
 ' The `filters` entry point, ported from FiltersDecoder.filters. Reads the whole
@@ -71,13 +71,13 @@ end function
 ' the parts version 3 adds.
 function RulesFiltersOf(element as dynamic, version as integer, acc as object) as object
     obj = RulesAsObject(element)
-    if type(obj) = "Invalid"
+    if obj = invalid
         return RulesFieldBad("filters must be an object")
     end if
 
     genres = invalid
     genresElement = StrictJsonGet(obj, "genres")
-    if type(genresElement) <> "Invalid"
+    if genresElement <> invalid
         genresResult = RulesFilterNameList(genresElement, "filters.genres")
         if not genresResult.ok
             return genresResult
@@ -96,7 +96,7 @@ function RulesFiltersOf(element as dynamic, version as integer, acc as object) a
 
     years = invalid
     yearsElement = StrictJsonGet(obj, "years")
-    if type(yearsElement) <> "Invalid"
+    if yearsElement <> invalid
         yearsResult = RulesFilterYearsOf(yearsElement)
         if not yearsResult.ok
             return yearsResult
@@ -106,7 +106,7 @@ function RulesFiltersOf(element as dynamic, version as integer, acc as object) a
 
     runtime = invalid
     runtimeElement = StrictJsonGet(obj, "runtime")
-    if type(runtimeElement) <> "Invalid"
+    if runtimeElement <> invalid
         runtimeResult = RulesFilterRuntimeOf(runtimeElement, version)
         if not runtimeResult.ok
             return runtimeResult
@@ -116,7 +116,7 @@ function RulesFiltersOf(element as dynamic, version as integer, acc as object) a
 
     kind = invalid
     kindElement = StrictJsonGet(obj, "kind")
-    kindPresent = type(kindElement) <> "Invalid"
+    kindPresent = kindElement <> invalid
     if kindPresent
         kindResult = RulesFilterKind(kindElement, acc)
         if not kindResult.ok
@@ -128,7 +128,7 @@ function RulesFiltersOf(element as dynamic, version as integer, acc as object) a
     kept = RulesExtras(obj, RulesFilterNames(version))
 
     ' An unknown kind makes the file unsupported, but only after every other part has been checked.
-    if kindPresent and type(kind) = "Invalid"
+    if kindPresent and kind = invalid
         return RulesFieldOk(invalid)
     end if
 
@@ -152,21 +152,21 @@ function RulesFiltersOf(element as dynamic, version as integer, acc as object) a
         episodeRuntimeExtras: [],
         movieRuntimeExtras: []
     }
-    if type(years) <> "Invalid"
+    if years <> invalid
         filters.yearFrom = years.from
         filters.yearTo = years.to
         filters.yearsExtras = years.extras
     end if
-    if type(runtime) <> "Invalid"
+    if runtime <> invalid
         filters.minRuntimeMinutes = runtime.min
         filters.maxRuntimeMinutes = runtime.max
         filters.runtimeExtras = runtime.extras
-        if type(runtime.episode) <> "Invalid"
+        if runtime.episode <> invalid
             filters.episodeMinRuntimeMinutes = runtime.episode.min
             filters.episodeMaxRuntimeMinutes = runtime.episode.max
             filters.episodeRuntimeExtras = runtime.episode.extras
         end if
-        if type(runtime.movie) <> "Invalid"
+        if runtime.movie <> invalid
             filters.movieMinRuntimeMinutes = runtime.movie.min
             filters.movieMaxRuntimeMinutes = runtime.movie.max
             filters.movieRuntimeExtras = runtime.movie.extras
@@ -212,7 +212,7 @@ end function
 function RulesFilterVersionThreeLists(obj as object) as object
     notGenres = invalid
     notGenresElement = StrictJsonGet(obj, "notGenres")
-    if type(notGenresElement) <> "Invalid"
+    if notGenresElement <> invalid
         notGenresResult = RulesFilterNameList(notGenresElement, "filters.notGenres")
         if not notGenresResult.ok
             return notGenresResult
@@ -222,7 +222,7 @@ function RulesFilterVersionThreeLists(obj as object) as object
 
     tags = invalid
     tagsElement = StrictJsonGet(obj, "tags")
-    if type(tagsElement) <> "Invalid"
+    if tagsElement <> invalid
         tagsResult = RulesFilterNameList(tagsElement, "filters.tags")
         if not tagsResult.ok
             return tagsResult
@@ -232,7 +232,7 @@ function RulesFilterVersionThreeLists(obj as object) as object
 
     studios = invalid
     studiosElement = StrictJsonGet(obj, "studios")
-    if type(studiosElement) <> "Invalid"
+    if studiosElement <> invalid
         studiosResult = RulesFilterNameList(studiosElement, "filters.studios")
         if not studiosResult.ok
             return studiosResult
@@ -247,7 +247,7 @@ end function
 ' year, with `to` not below `from`.
 function RulesFilterYearsOf(element as dynamic) as object
     obj = RulesAsObject(element)
-    if type(obj) = "Invalid"
+    if obj = invalid
         return RulesFieldBad("filters.years must be an object")
     end if
 
@@ -310,7 +310,7 @@ end function
 ' set.
 function RulesFilterRuntimeOf(element as dynamic, version as integer) as object
     obj = RulesAsObject(element)
-    if type(obj) = "Invalid"
+    if obj = invalid
         return RulesFieldBad("filters.runtime must be an object")
     end if
 
@@ -323,7 +323,7 @@ function RulesFilterRuntimeOf(element as dynamic, version as integer) as object
     episode = invalid
     if version >= RulesConstants().version3
         episodeElement = StrictJsonGet(obj, "episode")
-        if type(episodeElement) <> "Invalid"
+        if episodeElement <> invalid
             episodeResult = RulesFilterKindWindowOf(episodeElement, "filters.runtime.episode")
             if not episodeResult.ok
                 return episodeResult
@@ -335,7 +335,7 @@ function RulesFilterRuntimeOf(element as dynamic, version as integer) as object
     movie = invalid
     if version >= RulesConstants().version3
         movieElement = StrictJsonGet(obj, "movie")
-        if type(movieElement) <> "Invalid"
+        if movieElement <> invalid
             movieResult = RulesFilterKindWindowOf(movieElement, "filters.runtime.movie")
             if not movieResult.ok
                 return movieResult
@@ -344,7 +344,7 @@ function RulesFilterRuntimeOf(element as dynamic, version as integer) as object
         end if
     end if
 
-    if RulesWindowIsEmpty(general) and type(episode) = "Invalid" and type(movie) = "Invalid"
+    if RulesWindowIsEmpty(general) and episode = invalid and movie = invalid
         return RulesFieldBad("filters.runtime needs minMinutes or maxMinutes")
     end if
 
@@ -357,7 +357,7 @@ end function
 ' the window itself, which must set an end.
 function RulesFilterKindWindowOf(element as dynamic, path as string) as object
     obj = RulesAsObject(element)
-    if type(obj) = "Invalid"
+    if obj = invalid
         return RulesFieldBad(path + " must be an object")
     end if
 
@@ -379,7 +379,7 @@ end function
 function RulesFilterWindowOf(obj as object, path as string, known as object) as object
     low = invalid
     minElement = StrictJsonGet(obj, "minMinutes")
-    if type(minElement) <> "Invalid"
+    if minElement <> invalid
         minResult = RulesRanged(minElement, path + ".minMinutes", 1, RulesConstants().maxRuntimeMinutes)
         if not minResult.ok
             return minResult
@@ -389,7 +389,7 @@ function RulesFilterWindowOf(obj as object, path as string, known as object) as 
 
     high = invalid
     maxElement = StrictJsonGet(obj, "maxMinutes")
-    if type(maxElement) <> "Invalid"
+    if maxElement <> invalid
         maxResult = RulesRanged(maxElement, path + ".maxMinutes", 1, RulesConstants().maxRuntimeMinutes)
         if not maxResult.ok
             return maxResult
@@ -397,7 +397,7 @@ function RulesFilterWindowOf(obj as object, path as string, known as object) as 
         high = maxResult.value
     end if
 
-    if type(low) <> "Invalid" and type(high) <> "Invalid" and low > high
+    if low <> invalid and high <> invalid and low > high
         return RulesFieldBad(path + ".maxMinutes must not be below minMinutes")
     end if
 
@@ -426,19 +426,19 @@ end function
 
 ' True when the general runtime window is set. Ported from hasRuntimeWindow.
 function RulesFilterHasRuntimeWindow(filters as object) as boolean
-    return type(filters.minRuntimeMinutes) <> "Invalid" or type(filters.maxRuntimeMinutes) <> "Invalid"
+    return filters.minRuntimeMinutes <> invalid or filters.maxRuntimeMinutes <> invalid
 end function
 
 ' True when the version 3 runtime window for episodes is set. Ported from
 ' hasEpisodeRuntimeWindow.
 function RulesFilterHasEpisodeRuntimeWindow(filters as object) as boolean
-    return type(filters.episodeMinRuntimeMinutes) <> "Invalid" or type(filters.episodeMaxRuntimeMinutes) <> "Invalid"
+    return filters.episodeMinRuntimeMinutes <> invalid or filters.episodeMaxRuntimeMinutes <> invalid
 end function
 
 ' True when the version 3 runtime window for movies is set. Ported from
 ' hasMovieRuntimeWindow.
 function RulesFilterHasMovieRuntimeWindow(filters as object) as boolean
-    return type(filters.movieMinRuntimeMinutes) <> "Invalid" or type(filters.movieMaxRuntimeMinutes) <> "Invalid"
+    return filters.movieMinRuntimeMinutes <> invalid or filters.movieMaxRuntimeMinutes <> invalid
 end function
 
 ' True when any runtime window is set: the general one or one for a kind. Ported
@@ -457,13 +457,13 @@ end function
 ' usedFilterNames.
 function RulesFilterUsedFilterNames(filters as object) as object
     names = []
-    if type(filters.tags) <> "Invalid"
+    if filters.tags <> invalid
         names.push("tags")
     end if
-    if type(filters.studios) <> "Invalid"
+    if filters.studios <> invalid
         names.push("studios")
     end if
-    if type(filters.notGenres) <> "Invalid"
+    if filters.notGenres <> invalid
         names.push("notGenres")
     end if
     return names
@@ -502,7 +502,7 @@ end function
 ' The problem text of checkNameList: a filter list is null, or 1 to
 ' MAX_LIST_ENTRIES names of 1 to MAX_TEXT_CODE_POINTS code points. "" when fine.
 function RulesFilterCheckNameList(names as dynamic, what as string) as string
-    if type(names) = "Invalid"
+    if names = invalid
         return ""
     end if
     limits = RulesLimits()
@@ -522,13 +522,13 @@ end function
 ' to MAX_RUNTIME_MINUTES, and the longest is not below the shortest. "" when fine.
 function RulesFilterRequireWindow(low as dynamic, high as dynamic) as string
     minutes = RulesConstants().maxRuntimeMinutes
-    if type(low) <> "Invalid" and (low < 1 or low > minutes)
+    if low <> invalid and (low < 1 or low > minutes)
         return "A runtime bound is 1 to 1440 minutes"
     end if
-    if type(high) <> "Invalid" and (high < 1 or high > minutes)
+    if high <> invalid and (high < 1 or high > minutes)
         return "A runtime bound is 1 to 1440 minutes"
     end if
-    if type(low) <> "Invalid" and type(high) <> "Invalid" and low > high
+    if low <> invalid and high <> invalid and low > high
         return "The longest runtime is not below the shortest"
     end if
     return ""
@@ -557,10 +557,10 @@ function RulesCheckFilters(filters as object) as string
 
     yearFrom = filters.yearFrom
     yearTo = filters.yearTo
-    if (type(yearFrom) = "Invalid") <> (type(yearTo) = "Invalid")
+    if (yearFrom = invalid) <> (yearTo = invalid)
         return "The years need both a first and a last"
     end if
-    if type(yearFrom) <> "Invalid" and type(yearTo) <> "Invalid"
+    if yearFrom <> invalid and yearTo <> invalid
         constants = RulesConstants()
         if yearFrom < constants.minYear or yearFrom > constants.maxYear
             return "A year is from 1 to 9999"
@@ -583,7 +583,7 @@ function RulesCheckFilters(filters as object) as string
         return problem
     end if
 
-    if filters.yearsExtras.count() <> 0 and type(yearFrom) = "Invalid"
+    if filters.yearsExtras.count() <> 0 and yearFrom = invalid
         return "Unknown year fields need years"
     end if
     if filters.runtimeExtras.count() <> 0 and not RulesFilterHasAnyRuntime(filters)
@@ -628,13 +628,13 @@ end function
 
 ' True when a part of format version 3 is set: the file must say 3. Ported from filtersUsesVersion3.
 function RulesFilterUsesVersion3(filters as object) as boolean
-    if type(filters.tags) <> "Invalid"
+    if filters.tags <> invalid
         return true
     end if
-    if type(filters.studios) <> "Invalid"
+    if filters.studios <> invalid
         return true
     end if
-    if type(filters.notGenres) <> "Invalid"
+    if filters.notGenres <> invalid
         return true
     end if
     return RulesFilterHasKindRuntime(filters)
@@ -642,16 +642,16 @@ end function
 
 ' True when no part is set: the object changes nothing. Ported from filtersIsEmpty.
 function RulesFilterIsEmpty(filters as object) as boolean
-    if type(filters.genres) <> "Invalid"
+    if filters.genres <> invalid
         return false
     end if
-    if type(filters.yearFrom) <> "Invalid"
+    if filters.yearFrom <> invalid
         return false
     end if
     if RulesFilterHasAnyRuntime(filters)
         return false
     end if
-    if type(filters.kind) <> "Invalid"
+    if filters.kind <> invalid
         return false
     end if
     return not RulesFilterUsesVersion3(filters)

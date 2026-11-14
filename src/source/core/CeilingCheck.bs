@@ -8,7 +8,7 @@
 ' per series), so a long rating is not reprocessed for every episode of its series; the answers are those of RatingMovieEligible
 ' and RatingEpisodeEligible (Rating.bs), which the rating vectors pin. A rating that is not text has rank -1 and passes nothing.
 function PoolPassesCeiling(entry as object, series as dynamic, maxRating as dynamic) as boolean
-    if type(maxRating) = "Invalid"
+    if maxRating = invalid
         return true
     end if
     ceiling = RatingRank(maxRating)
@@ -19,7 +19,7 @@ function PoolPassesCeiling(entry as object, series as dynamic, maxRating as dyna
     if not entry.isEpisode
         return PoolRankWithin(own, ceiling)
     end if
-    if type(entry.seriesId) = "Invalid"
+    if entry.seriesId = invalid
         return PoolRankWithin(own, ceiling)
     end if
     ' The ID is set but the snapshot has no such series: fail closed.

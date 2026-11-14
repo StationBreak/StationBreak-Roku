@@ -56,7 +56,7 @@ function PoolSourceMatcherOf(sources as object, snapshot as object, missingSerie
         else if RulesStrEq(kindName, "collection")
             ' A collection that is not in the snapshot selects nothing.
             members = snapshot.collections[source.id]
-            if type(members) <> "Invalid"
+            if members <> invalid
                 PoolAddIds(matcher.movieMembers, members.movies)
                 PoolAddIds(matcher.episodeMembers, members.episodes)
                 PoolAddIds(matcher.seriesMembers, members.series)
@@ -75,7 +75,7 @@ end sub
 
 ' True when the ID `id` (text or invalid) is in the ID set.
 function PoolIdIn(idSet as object, id as dynamic) as boolean
-    if type(id) = "Invalid"
+    if id = invalid
         return false
     end if
     return idSet.doesExist(id)
@@ -126,7 +126,7 @@ function PoolMatches(matcher as object, entry as object, series as dynamic) as b
     if PoolNamesMatch(matcher, matcher.studios, entry.foldedStudios, inherited, "foldedStudios")
         return true
     end if
-    seriesIsMissing = isEpisode and type(seriesId) <> "Invalid" and type(series) = "Invalid"
+    seriesIsMissing = isEpisode and seriesId <> invalid and series = invalid
     if matcher.missingSeriesMatchesNames and seriesIsMissing
         if matcher.genres.count() > 0 or matcher.tags.count() > 0
             return true
@@ -149,7 +149,7 @@ function PoolNamesMatch(matcher as object, nameSet as object, own as object, inh
     if PoolNameSetHasAny(nameSet, own)
         return true
     end if
-    if type(inherited) = "Invalid"
+    if inherited = invalid
         return false
     end if
     hits = matcher.seriesHits[field]
@@ -164,7 +164,7 @@ end function
 
 ' An item with no production year matches no year range.
 function PoolYearMatches(matcher as object, year as dynamic) as boolean
-    if type(year) = "Invalid"
+    if year = invalid
         return false
     end if
     for i = 0 to matcher.yearFrom.count() - 1
