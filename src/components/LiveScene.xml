@@ -12,6 +12,9 @@
       exitRequested   out  true when the viewer chose Exit in the guide
       syntheticLibrary in  debug switch (launch argument syntheticLibrary=1): the lineup is the engine's, over a made-up library
     The lineup comes from LineupTask: the engine over a library snapshot when one is given (see LineupTask.xml), else the stand-in.
+
+    With m.global.session set ({ baseUrl, token, deviceId }) the scene plays the schedule itself (see LiveScene.bs); streamUrl and
+    startOffsetMs are the demo seam used when there is no session.
 -->
 <component name="LiveScene" extends="Group">
     <interface>
@@ -24,6 +27,9 @@
     </interface>
     <script type="text/brightscript" uri="pkg:/components/LiveScene.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/GuideModel.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/CanonicalId.bs" />
+    <script type="text/brightscript" uri="pkg:/source/playback/PlaybackUrl.bs" />
+    <script type="text/brightscript" uri="pkg:/source/playback/PlaybackOnAir.bs" />
     <children>
         <Rectangle id="card" translation="[0, 0]" width="1920" height="1080" color="0x101018FF" />
         <Label id="cardTitle" translation="[0, 400]" width="1920" height="96" font="font:LargestBoldSystemFont" color="0xFFFFFFFF" horizAlign="center" vertAlign="center" />
@@ -33,6 +39,7 @@
         <GuideOverlay id="guide" />
         <LineupTask id="lineupTask" />
         <Timer id="settleTimer" repeat="false" duration="0.4" />
+        <Timer id="blockTimer" repeat="false" duration="1" />
         <Timer id="tickTimer" repeat="true" duration="60" control="start" />
     </children>
 </component>

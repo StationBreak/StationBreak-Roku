@@ -1,0 +1,634 @@
+' What this device asks the server for: the device capability table, the PlaybackInfo request body (the device profile) and the stream
+' URLs. Ported from DeviceProfiles.kt, HlsUrls.kt and ADR-0016 (reference), with the Vega port's deviceProfile.ts and hlsUrls.ts.
+' Pure: nothing here sends anything, and no URL built here carries a credential (a token is added only as the Authorization
+' header, JfAuth.bs; the playlists Jellyfin serves behind these URLs may carry api_key=, so a player URL is never logged).
+'
+' URLS ARE BUILT FROM IDS, WITH THIS DEVICE'S LIMITS (ADR-0016, decision 1): never the server's TranscodingUrl, DirectStreamUrl,
+' DeliveryUrl or Path. The base address keeps its subpath. Item and source IDs are single path segments, and "." or ".." is refused.
+' The HLS URL carries NO StartTimeTicks (ADR-0016, update 2026-10-22): the player starts at the position; the PlaybackInfo body does.
+'
+' THE DEVICE TABLE (JfDeviceCapabilities) IS THE ONE PLACE THE LIMITS LIVE. Roku's real limits need a device; every value in it is a
+' conservative guess marked "needs device confirmation" and is the only thing to edit when a device says otherwise.
+
+' The Jellyfin device profile's name.
+function JfProfileName() as string
+    return "StationBreak"
+end function
+
+' What the audio takes of the bitrate budget, so the video is asked for the rest: the 192 kb/s the server reserves for stereo AAC
+' (AudioBitrate=192000 in its own transcoding URL). It assumes stereo AAC.
+function JfAudioReserve() as integer
+    return 192000
+end function
+
+' The capabilities of this device, as one table. EVERY VALUE BELOW NEEDS DEVICE CONFIRMATION (nothing was measured on a Roku):
+'   videoCodecs: only H.264 (High profile up to level 4.1 and 1920x1080, 8 bit): the one codec every Roku model plays. HEVC, VP9
+'     and AV1 are left out until a device shows them, so the server transcodes them to H.264.
+'   audioDecoders: only AAC. audioPassthrough: none (no HDMI sink is probed here), so AC-3, E-AC-3 and DTS are transcoded to AAC.
+'   containers (direct play): mp4, m4v and mov, the containers an H.264/AAC file is most likely to play from on every model.
+'     This only feeds the direct-play profile of the PlaybackInfo body: the HLS URL below is always the route this slice builds.
+'   maxAudioChannels: 2 (stereo). maxStreamingBitrate: 20 Mb/s (the server's default is 40; a low-end model may not sustain it).
+' Names are the neutral vocabulary of the reference (ffmpeg's, lower case); h264 profiles are in the order they are sent.
+function JfDeviceCapabilities() as object
+    return {
+        videoCodecs: [
+            {
+                codec: "h264",
+                profiles: ["baseline", "main", "high"],
+                maxLevel: 41,
+                maxWidth: 1920,
+                maxHeight: 1080,
+                maxBitDepth: 8
+            }
+        ],
+        audioDecoders: ["aac"],
+        audioPassthrough: [],
+        containers: ["m4v", "mov", "mp4"],
+        maxAudioChannels: 2,
+        maxStreamingBitrate: 20000000
+    }
+end function
+
+' The text subtitle formats the server may deliver as text (embedded or as WebVTT), and the picture formats it burns in.
+function JfTextSubtitleCodecs() as object
+    return ["srt", "subrip", "ass", "ssa", "vtt", "webvtt", "mov_text"]
+end function
+
+function JfImageSubtitleCodecs() as object
+    return ["pgs", "pgssub", "dvdsub", "dvd_subtitle", "vobsub", "dvb_subtitle", "dvbsub", "xsub"]
+end function
+
+' `value` folded the way the reference's vocabulary does: trimmed, lower case. invalid stays invalid.
+function JfNormaliseCodec(value as dynamic) as dynamic
+    if not JfIsText(value)
+        return invalid
+    end if
+    return lcase(value.trim())
+end function
+
+function JfInList(values as object, value as string) as boolean
+    for each v in values
+        if JfSame(v, value)
+            return true
+        end if
+    end for
+    return false
+end function
+
+function JfIsTextSubtitle(codec as dynamic) as boolean
+    folded = JfNormaliseCodec(codec)
+    return type(folded) <> "Invalid" and JfInList(JfTextSubtitleCodecs(), folded)
+end function
+
+' Plain code-unit order of the entries of `values`, as a new array (never locale order).
+function JfSortedCopy(values as object) as object
+    out = []
+    for each v in values
+        out.push(v)
+    end for
+    out.sort()
+    return out
+end function
+
+' The audio the server may put in a transcode: AAC, then any codec the sink takes as it is (sorted).
+function JfTranscodeAudio(caps as object) as string
+    names = ["aac"]
+    for each name in JfSortedCopy(caps.audioPassthrough)
+        names.push(name)
+    end for
+    return names.join(",")
+end function
+
+' The profile names to send for one video codec. ffprobe names an encoder's baseline-without-extras output "Constrained Baseline",
+' which the server compares as a name of its own, so it is listed beside "baseline" (every baseline decoder plays it).
+function JfProfileNames(support as object) as object
+    names = []
+    for each name in support.profiles
+        names.push(name)
+        if JfSame(support.codec, "h264") and JfSame(name, "baseline")
+            names.push("constrained baseline")
+        end if
+    end for
+    return names
+end function
+
+' ---------------------------------------------------------------------------------------------------------------
+' JSON text, written by hand (the members keep their order, and a 64-bit tick count is exact)
+' ---------------------------------------------------------------------------------------------------------------
+
+function JfHex4(code as integer) as string
+    digits = "0123456789abcdef"
+    return mid(digits, (code \ 4096) mod 16 + 1, 1) + mid(digits, (code \ 256) mod 16 + 1, 1) + mid(digits, (code \ 16) mod 16 + 1, 1) + mid(digits, code mod 16 + 1, 1)
+end function
+
+' A piece of at most 64 characters as the inside of a JSON string.
+function JfQuotePiece(piece as string) as string
+    out = ""
+    n = len(piece)
+    i = 1
+    while i <= n
+        c = asc(mid(piece, i, 1))
+        if c = 34
+            out = out + "\" + chr(34)
+        else if c = 92
+            out = out + "\\"
+        else if c < 32 or c = 127
+            out = out + "\u" + JfHex4(c)
+        else if c >= 55296 and c <= 56319 and i < n and asc(mid(piece, i + 1, 1)) >= 56320 and asc(mid(piece, i + 1, 1)) <= 57343
+            ' A whole surrogate pair is kept (headless; on a device Asc already gives the code point).
+            out = out + mid(piece, i, 2)
+            i = i + 1
+        else if c >= 55296 and c <= 57343
+            out = out + "\u" + JfHex4(c)
+        else
+            out = out + chr(c)
+        end if
+        i = i + 1
+    end while
+    return out
+end function
+
+' `text` as a JSON string literal, quotes included: quote, backslash and control characters escaped, a lone surrogate escaped
+' too. invalid when it is not text or longer than `limit` characters.
+function JfJsonQuote(text as dynamic, limit as integer) as dynamic
+    if not JfIsText(text)
+        return invalid
+    end if
+    n = len(text)
+    if n > limit
+        return invalid
+    end if
+    parts = [chr(34)]
+    start = 1
+    while start <= n
+        piece = mid(text, start, 64)
+        if len(piece) > 0
+            last = asc(right(piece, 1))
+            if last >= 55296 and last <= 56319 and start + len(piece) <= n
+                piece = mid(text, start, 65)
+            end if
+        end if
+        parts.push(JfQuotePiece(piece))
+        start = start + len(piece)
+    end while
+    parts.push(chr(34))
+    return parts.join("")
+end function
+
+' A JSON object from `members`, an array of [name, rawJson] pairs in the order to write them.
+function JfJsonObject(members as object) as string
+    parts = []
+    for each member in members
+        parts.push(chr(34) + member[0] + chr(34) + ":" + member[1])
+    end for
+    return "{" + parts.join(",") + "}"
+end function
+
+' The whole part of a non-negative number held as a Double (below 2^53) as decimal text, with no exponent and no leading space. Int()
+' is 32-bit, so the number is taken eight digits at a time.
+function JfWholeText(value as double) as string
+    if value < 100000000#
+        if value < 0#
+            return "0"
+        end if
+        return JfDigits(Int(value))
+    end if
+    high = Int(value / 100000000#)
+    low = value - (0# + high) * 100000000#
+    ' A quotient that rounded up across a boundary leaves a negative remainder.
+    if low < 0#
+        high = high - 1
+        low = low + 100000000#
+    end if
+    text = JfDigits(Int(low))
+    while len(text) < 8
+        text = "0" + text
+    end while
+    return JfWholeText(0# + high) + text
+end function
+
+' `positionMs` (a Double or a whole number, in milliseconds) as the server's 100 ns ticks, as decimal text: a position before the
+' start is 0, one past the largest signed 64-bit tick count is that count (the Kotlin's nanosecond Duration caps there too). A
+' millisecond is 10,000 ticks.
+function JfTicksText(positionMs as dynamic) as dynamic
+    t = type(positionMs)
+    if not (t = "Integer" or t = "roInt" or t = "LongInteger" or t = "roLongInteger" or t = "Float" or t = "roFloat" or t = "Double" or t = "roDouble")
+        return invalid
+    end if
+    ms = 0# + positionMs
+    if ms <> ms
+        return invalid
+    end if
+    if ms <= 0#
+        return "0"
+    end if
+    ' 2^63 - 1 ticks is 922337203685477.58 ms.
+    if ms >= 922337203685477#
+        return "9223372036854775807"
+    end if
+    whole = JfWholeText(ms)
+    if whole = "0"
+        return "0"
+    end if
+    return whole + "0000"
+end function
+
+' ---------------------------------------------------------------------------------------------------------------
+' The PlaybackInfo body (DeviceProfiles.kt)
+' ---------------------------------------------------------------------------------------------------------------
+
+function JfCondition(kind as string, property as string, value as string) as string
+    return JfJsonObject([["Condition", JfJsonQuote(kind, 64)], ["Property", JfJsonQuote(property, 64)], ["Value", JfJsonQuote(value, 256)], ["IsRequired", "true"]])
+end function
+
+' A name in a capability list is part of a "," or "|" separated value the server splits: one that holds either, or a control
+' character or nothing, would add entries to the server's list.
+function JfListNameOk(name as dynamic) as boolean
+    if not JfIsText(name)
+        return false
+    end if
+    if len(name) = 0 or len(name) > 64
+        return false
+    end if
+    return not CreateObject("roRegex", "[^a-z0-9 ._-]", "").isMatch(name)
+end function
+
+' Whether the capability table is well formed enough to be sent: every name in it is plain (no "," or "|"), the numbers are whole
+' and in range. A table that fails is a caller bug and no body is built from it.
+function JfCapabilitiesOk(caps as dynamic) as boolean
+    if type(caps) <> "roAssociativeArray"
+        return false
+    end if
+    for each key in ["videoCodecs", "audioDecoders", "audioPassthrough", "containers"]
+        if type(caps[key]) <> "roArray"
+            return false
+        end if
+    end for
+    for each list in [caps.audioDecoders, caps.audioPassthrough, caps.containers]
+        for each name in list
+            if not JfListNameOk(name)
+                return false
+            end if
+        end for
+    end for
+    for each support in caps.videoCodecs
+        if type(support) <> "roAssociativeArray"
+            return false
+        end if
+        if not JfListNameOk(support.codec) or type(support.profiles) <> "roArray"
+            return false
+        end if
+        for each name in support.profiles
+            if not JfListNameOk(name)
+                return false
+            end if
+        end for
+        for each key in ["maxWidth", "maxHeight", "maxBitDepth"]
+            if not JfWholeIn(support[key], 1, 100000)
+                return false
+            end if
+        end for
+        if type(support.maxLevel) <> "Invalid"
+            if not JfWholeIn(support.maxLevel, 1, 1000)
+                return false
+            end if
+        end if
+    end for
+    if not JfWholeIn(caps.maxAudioChannels, 1, 16)
+        return false
+    end if
+    if not JfWholeIn(caps.maxStreamingBitrate, JfAudioReserve() + 1, 2000000000)
+        return false
+    end if
+    return true
+end function
+
+function JfJsonArray(items as object) as string
+    return "[" + items.join(",") + "]"
+end function
+
+function JfDirectPlayProfiles(caps as object) as string
+    if caps.containers.count() = 0 or caps.videoCodecs.count() = 0
+        return "[]"
+    end if
+    codecs = []
+    for each support in caps.videoCodecs
+        codecs.push(support.codec)
+    end for
+    audio = []
+    for each name in JfSortedCopy(caps.audioDecoders)
+        audio.push(name)
+    end for
+    for each name in JfSortedCopy(caps.audioPassthrough)
+        if not JfInList(audio, name)
+            audio.push(name)
+        end if
+    end for
+    audio = JfSortedCopy(audio)
+    return JfJsonArray([JfJsonObject([
+        ["Container", JfJsonQuote(JfSortedCopy(caps.containers).join(","), 512)],
+        ["Type", JfJsonQuote("Video", 16)],
+        ["VideoCodec", JfJsonQuote(codecs.join(","), 512)],
+        ["AudioCodec", JfJsonQuote(audio.join(","), 512)]
+    ])])
+end function
+
+function JfTranscodingProfile(caps as object) as string
+    return JfJsonObject([
+        ["Container", JfJsonQuote("ts", 16)],
+        ["Type", JfJsonQuote("Video", 16)],
+        ["Protocol", JfJsonQuote("hls", 16)],
+        ["VideoCodec", JfJsonQuote("h264", 16)],
+        ["AudioCodec", JfJsonQuote(JfTranscodeAudio(caps), 512)],
+        ["Context", JfJsonQuote("Streaming", 16)],
+        ["MaxAudioChannels", JfJsonQuote(JfDigits(caps.maxAudioChannels), 8)],
+        ["BreakOnNonKeyFrames", "true"]
+    ])
+end function
+
+function JfVideoCodecProfile(support as object) as string
+    conditions = []
+    if support.profiles.count() > 0
+        conditions.push(JfCondition("EqualsAny", "VideoProfile", JfProfileNames(support).join("|")))
+    end if
+    if type(support.maxLevel) <> "Invalid"
+        conditions.push(JfCondition("LessThanEqual", "VideoLevel", JfDigits(support.maxLevel)))
+    end if
+    conditions.push(JfCondition("LessThanEqual", "Width", JfDigits(support.maxWidth)))
+    conditions.push(JfCondition("LessThanEqual", "Height", JfDigits(support.maxHeight)))
+    conditions.push(JfCondition("LessThanEqual", "VideoBitDepth", JfDigits(support.maxBitDepth)))
+    return JfJsonObject([["Type", JfJsonQuote("Video", 16)], ["Codec", JfJsonQuote(support.codec, 64)], ["Conditions", JfJsonArray(conditions)]])
+end function
+
+function JfCodecProfiles(caps as object) as string
+    profiles = []
+    for each support in caps.videoCodecs
+        profiles.push(JfVideoCodecProfile(support))
+    end for
+    ' Audio the device decodes itself, but does not pass through, is limited to its channel count.
+    limited = []
+    for each name in JfSortedCopy(caps.audioDecoders)
+        if not JfInList(caps.audioPassthrough, name)
+            limited.push(name)
+        end if
+    end for
+    if limited.count() > 0
+        profiles.push(JfJsonObject([
+            ["Type", JfJsonQuote("VideoAudio", 16)],
+            ["Codec", JfJsonQuote(limited.join(","), 512)],
+            ["Conditions", JfJsonArray([JfCondition("LessThanEqual", "AudioChannels", JfDigits(caps.maxAudioChannels))])]
+        ]))
+    end if
+    return JfJsonArray(profiles)
+end function
+
+function JfSubtitleProfile(format as string, method as string) as string
+    return JfJsonObject([["Format", JfJsonQuote(format, 32)], ["Method", JfJsonQuote(method, 32)]])
+end function
+
+function JfSubtitleProfiles() as string
+    profiles = []
+    for each format in JfTextSubtitleCodecs()
+        profiles.push(JfSubtitleProfile(format, "Embed"))
+    end for
+    profiles.push(JfSubtitleProfile("vtt", "External"))
+    for each format in JfImageSubtitleCodecs()
+        profiles.push(JfSubtitleProfile(format, "Encode"))
+    end for
+    return JfJsonArray(profiles)
+end function
+
+' The PlaybackInfo request body as { ok: true, value: text }: the device profile built from `caps` (JfDeviceCapabilities()), the
+' start and the choices. `userId` is the signed-in user's canonical id: the server applies that user's own audio and subtitle
+' preferences only for the UserId sent here. `request` is { startMs, audioIndex, subtitleIndex, forceTranscode }: startMs a
+' number of milliseconds (a position before the start is the start), the two indices a whole number or invalid (left out, so the
+' server applies the user's preferences), forceTranscode a Boolean. Nothing in the body is a credential. A bad argument is
+' { ok: false, reason: "Unknown" } with no value in it.
+function JfPlaybackInfoBody(request as dynamic, userId as dynamic, caps as dynamic) as object
+    if type(request) <> "roAssociativeArray" or not JfCapabilitiesOk(caps)
+        return JfFail("Unknown")
+    end if
+    id = invalid
+    if JfIsText(userId)
+        id = JfIdOf(userId)
+    end if
+    ticks = JfTicksText(request.startMs)
+    if type(id) = "Invalid" or type(ticks) = "Invalid" or type(request.forceTranscode) <> "Boolean"
+        return JfFail("Unknown")
+    end if
+    for each key in ["audioIndex", "subtitleIndex"]
+        v = request[key]
+        if type(v) <> "Invalid"
+            if not JfWholeIn(v, 0, 100000)
+                return JfFail("Unknown")
+            end if
+        end if
+    end for
+    direct = not request.forceTranscode
+    directText = "false"
+    if direct
+        directText = "true"
+    end if
+    members = [["UserId", JfJsonQuote(id, 64)], ["StartTimeTicks", ticks]]
+    if type(request.audioIndex) <> "Invalid"
+        members.push(["AudioStreamIndex", JfDigits(request.audioIndex)])
+    end if
+    if type(request.subtitleIndex) <> "Invalid"
+        members.push(["SubtitleStreamIndex", JfDigits(request.subtitleIndex)])
+    end if
+    members.push(["MaxStreamingBitrate", JfDigits(caps.maxStreamingBitrate)])
+    members.push(["EnableDirectPlay", directText])
+    members.push(["EnableDirectStream", directText])
+    members.push(["EnableTranscoding", "true"])
+    members.push(["AllowVideoStreamCopy", directText])
+    members.push(["AllowAudioStreamCopy", "true"])
+    members.push(["AutoOpenLiveStream", "false"])
+    profile = JfJsonObject([
+        ["Name", JfJsonQuote(JfProfileName(), 64)],
+        ["MaxStreamingBitrate", JfDigits(caps.maxStreamingBitrate)],
+        ["DirectPlayProfiles", JfDirectPlayProfiles(caps)],
+        ["TranscodingProfiles", JfJsonArray([JfTranscodingProfile(caps)])],
+        ["ContainerProfiles", "[]"],
+        ["CodecProfiles", JfCodecProfiles(caps)],
+        ["SubtitleProfiles", JfSubtitleProfiles()]
+    ])
+    members.push(["DeviceProfile", profile])
+    return JfOk(JfJsonObject(members))
+end function
+
+' The canonical id (32 lower-case hex) of `text` (braces, hyphens and capitals repaired), or invalid. Text over 64 characters is
+' not looked at. (NormaliseId, CanonicalId.bs.)
+function JfIdOf(text as dynamic) as dynamic
+    if not JfIsText(text)
+        return invalid
+    end if
+    if len(text) > 64
+        return invalid
+    end if
+    return NormaliseId(text)
+end function
+
+' ---------------------------------------------------------------------------------------------------------------
+' Stream URLs (HlsUrls.kt, ADR-0016)
+' ---------------------------------------------------------------------------------------------------------------
+
+' Whether `text` is usable as one path segment that names an item, a source or a play session: letters, digits, "-" and "_" only
+' (the model's id rule), so never "." or "..", a separator, a percent sign or a space.
+function JfIsSegmentId(text as dynamic) as boolean
+    if not JfIsText(text)
+        return false
+    end if
+    if len(text) = 0 or len(text) > 128
+        return false
+    end if
+    return CreateObject("roRegex", "^[A-Za-z0-9_-]+$", "").isMatch(text)
+end function
+
+' name=value with both sides encoded, or invalid.
+function JfParam(name as string, value as dynamic) as dynamic
+    text = value
+    if type(value) = "Boolean" or type(value) = "roBoolean"
+        if value
+            text = "true"
+        else
+            text = "false"
+        end if
+    else if JfIsWhole(value)
+        text = JfDigits(value)
+    end if
+    encoded = JfEncodeComponent(text)
+    if type(encoded) = "Invalid"
+        return invalid
+    end if
+    return JfEncodeComponent(name) + "=" + encoded
+end function
+
+' The URL of `segments` (encoded each) and the `name=value` `params` (already encoded) under the address's base URL. No credential.
+function JfStreamUrl(address as object, segments as object, params as object) as string
+    parts = []
+    for each segment in segments
+        parts.push(JfEncodeComponent(segment))
+    end for
+    url = JfAddressBaseUrl(address) + "/" + parts.join("/")
+    if params.count() > 0
+        url = url + "?" + params.join("&")
+    end if
+    return url
+end function
+
+' The HLS (master.m3u8) URL for one source of an item, as { ok: true, value: url } or { ok: false, reason: "Unknown" }.
+'   address: a JfAddress.bs address. item: the canonical item id (the answer's own). playSession: text or invalid (a hint for
+'   the server, not a secret). source: { id, defaultAudioIndex } of a MediaSource (JfParsePlaybackInfo). audioIndex, burnIn: a
+'   whole number or invalid (burnIn is the picture subtitle to burn in). caps: JfDeviceCapabilities(). forceTranscode: Boolean.
+' The audio track named is the one asked for, else the source's default (the server resolved the user's preference into it): a URL
+' that names none plays the file's first track, not the user's preference (ADR-0016, decision 6).
+function JfHlsUrl(address as dynamic, item as dynamic, playSession as dynamic, source as dynamic, audioIndex as dynamic, burnIn as dynamic, caps as dynamic, forceTranscode as dynamic) as object
+    bad = JfFail("Unknown")
+    if type(address) <> "roAssociativeArray" or type(source) <> "roAssociativeArray" or not JfCapabilitiesOk(caps)
+        return bad
+    end if
+    if not JfIsSegmentId(item) or not JfIsSegmentId(source.id) or type(forceTranscode) <> "Boolean"
+        return bad
+    end if
+    if type(playSession) <> "Invalid" and not JfIsSegmentId(playSession)
+        return bad
+    end if
+    for each v in [audioIndex, burnIn]
+        if type(v) <> "Invalid"
+            if not JfWholeIn(v, 0, 100000)
+                return bad
+            end if
+        end if
+    end for
+    audio = audioIndex
+    if type(audio) = "Invalid"
+        audio = source.defaultAudioIndex
+    end if
+    h264 = invalid
+    for each support in caps.videoCodecs
+        if JfSame(support.codec, "h264") and type(h264) = "Invalid"
+            h264 = support
+        end if
+    end for
+    params = []
+    params.push(JfParam("MediaSourceId", source.id))
+    if type(playSession) <> "Invalid"
+        params.push(JfParam("PlaySessionId", playSession))
+    end if
+    params.push(JfParam("VideoCodec", "h264"))
+    params.push(JfParam("AudioCodec", JfTranscodeAudio(caps)))
+    params.push(JfParam("MaxAudioChannels", caps.maxAudioChannels))
+    params.push(JfParam("TranscodingMaxAudioChannels", caps.maxAudioChannels))
+    if type(h264) <> "Invalid"
+        params.push(JfParam("MaxWidth", h264.maxWidth))
+        params.push(JfParam("MaxHeight", h264.maxHeight))
+        if type(h264.maxLevel) <> "Invalid"
+            params.push(JfParam("h264-level", h264.maxLevel))
+        end if
+        if h264.profiles.count() > 0
+            ' The server's own spelling in this URL has no space ("constrainedbaseline"); the profile body keeps it.
+            names = []
+            for each name in JfProfileNames(h264)
+                names.push(name.replace(" ", ""))
+            end for
+            params.push(JfParam("h264-profile", names.join(",")))
+        end if
+        params.push(JfParam("h264-videobitdepth", h264.maxBitDepth))
+    end if
+    params.push(JfParam("MaxStreamingBitrate", caps.maxStreamingBitrate))
+    videoBitrate = caps.maxStreamingBitrate - JfAudioReserve()
+    if videoBitrate < 1
+        videoBitrate = 1
+    end if
+    params.push(JfParam("VideoBitrate", videoBitrate))
+    params.push(JfParam("AudioBitrate", JfAudioReserve()))
+    params.push(JfParam("SegmentContainer", "ts"))
+    params.push(JfParam("BreakOnNonKeyFrames", "True"))
+    params.push(JfParam("AllowVideoStreamCopy", not forceTranscode))
+    params.push(JfParam("AllowAudioStreamCopy", true))
+    if type(audio) <> "Invalid"
+        params.push(JfParam("AudioStreamIndex", audio))
+    end if
+    if type(burnIn) <> "Invalid"
+        params.push(JfParam("SubtitleStreamIndex", burnIn))
+        params.push(JfParam("SubtitleMethod", "Encode"))
+    end if
+    for each p in params
+        if type(p) = "Invalid"
+            return bad
+        end if
+    end for
+    return JfOk(JfStreamUrl(address, ["Videos", item, "master.m3u8"], params))
+end function
+
+' The URL of the original file (direct play): /Videos/{item}/stream?static=true&mediaSourceId=..[&playSessionId=..].
+function JfOriginalUrl(address as dynamic, item as dynamic, playSession as dynamic, sourceId as dynamic) as object
+    if type(address) <> "roAssociativeArray" or not JfIsSegmentId(item) or not JfIsSegmentId(sourceId)
+        return JfFail("Unknown")
+    end if
+    if type(playSession) <> "Invalid" and not JfIsSegmentId(playSession)
+        return JfFail("Unknown")
+    end if
+    params = [JfParam("static", true), JfParam("mediaSourceId", sourceId)]
+    if type(playSession) <> "Invalid"
+        params.push(JfParam("playSessionId", playSession))
+    end if
+    return JfOk(JfStreamUrl(address, ["Videos", item, "stream"], params))
+end function
+
+' The WebVTT URL of a text subtitle the server delivers separately, or { ok: true, value: invalid } when the stream is not one
+' (a picture subtitle, an embedded one, or a codec this port does not read as text). stream is { codec, delivery, index, kind }
+' as JfParsePlaybackInfo reads it ("SUBTITLE", delivery "SEPARATE").
+function JfSubtitleUrl(address as dynamic, item as dynamic, sourceId as dynamic, stream as dynamic) as object
+    if type(address) <> "roAssociativeArray" or type(stream) <> "roAssociativeArray" or not JfIsSegmentId(item) or not JfIsSegmentId(sourceId)
+        return JfFail("Unknown")
+    end if
+    if not JfWholeIn(stream.index, 0, 2147483647)
+        return JfFail("Unknown")
+    end if
+    isText = JfSame(stream.kind, "SUBTITLE") and JfIsTextSubtitle(stream.codec) and JfSame(stream.delivery, "SEPARATE")
+    if not isText
+        return JfOk(invalid)
+    end if
+    return JfOk(JfStreamUrl(address, ["Videos", item, sourceId, "Subtitles", JfDigits(stream.index), "0", "Stream.vtt"], []))
+end function

@@ -1,0 +1,360 @@
+' Request DESCRIPTIONS for the Jellyfin client: pure functions that say what to send and where the secret travels, and send nothing.
+' A later slice adds the transport that executes them on a device (roUrlTransfer in a Task node). Ported from MediaCalls.kt,
+' Authenticator.kt, QuickConnectFlow.kt and the Vega apiClient.ts, mediaCalls.ts and quickConnect.ts.
+'
+' A description is an associative array:
+'   method        "GET" | "POST" | "DELETE"
+'   path          the path under the server's base URL, no leading slash, e.g. "Items" or "Items/<id>/PlaybackInfo". Segments are plain
+'                 ASCII (letters, digits, "." "_" "-") chosen in code or canonical hex ids; never a dot segment.
+'   query         an ORDERED array of [name, value] pairs (text, unencoded). An associative array would lose the order.
+'   headers       the static headers: Accept, Cache-Control and (for a POST) Content-Type. NEVER Authorization: that is built from
+'                 the session by JfRequestHeaders, so no description holds a token.
+'   body          the request body text (a POST), or invalid. A sign-in body holds a secret: see carriesSecret.
+'   carriesSecret where this call's secret travels: "none" | "authHeader" (the session token, in the header) | "body" (a password or
+'                 Quick Connect secret in the body) | "query" (the Quick Connect poll's secret in the query, as Jellyfin requires)
+'   tokenBearing  Boolean: the call sends the session token, so a 401 means SessionExpired (JfFromStatus). True exactly for "authHeader".
+'   signIn        invalid, "password" or "quickConnect": which sign-in a "body" call is. The transport holds a password sign-in to the
+'                 strictest rule (only a transport shown to refuse redirects), as the reference does.
+'   identityHeader Boolean: send `Authorization: MediaBrowser Client=.. Device=.. DeviceId=.. Version=..` (no token unless tokenBearing).
+'                 False only for the public system info probe, which carries no credentials or identity of any kind.
+'   maxBodyBytes  the most of the answer to read (JfErrors.bs): the transport stops there and reports tooLarge.
+'
+' A body that holds a secret (a password, a Quick Connect secret) or a request that carries one in its query must not be logged,
+' cached or put in a reason: the description is the one place those texts live, so treat the whole description as secret when
+' carriesSecret is "body" or "query".
+'
+' A bad argument (an id that is not an id, a page size out of range, text that is not text) is { ok: false, reason: "Unknown" } with
+' no argument in it. Success is { ok: true, value: description }.
+
+' The video kinds that are items (docs/rules-format.md, "Scheduler inputs from the server": nothing but Movie and Episode is an item).
+' The Vega client also asks for Video and MusicVideo, for its cache; the snapshot would leave them out, so they are not asked for.
+function JfItemTypes() as string
+    return "Movie,Episode"
+end function
+
+' The optional fields an item page needs: what the snapshot reads (Genres, Tags, Studios, DateCreated) and what the scheduler's
+' items read beside it (PremiereDate). Id, Type, RunTimeTicks, ProductionYear, OfficialRating, SeriesId, SeasonId, ParentIndexNumber
+' and IndexNumber come with every item and are not asked for. The Vega client also asks for ParentId and ProviderIds, which only its
+' cache uses; the library of an item here is the one asked about.
+function JfItemFields() as string
+    return "DateCreated,PremiereDate,Genres,Tags,Studios"
+end function
+
+' The series calls: only Series, with the fields a rule matches on (the rating and the name come anyway).
+function JfSeriesFields() as string
+    return "Genres,Tags,Studios"
+end function
+
+function JfRequest(method as string, path as string, query as object, body as dynamic, carriesSecret as string, signIn as dynamic) as object
+    headers = { "Accept": "application/json", "Cache-Control": "no-store" }
+    if JfSame(method, "POST")
+        headers["Content-Type"] = "application/json; charset=utf-8"
+    end if
+    return {
+        method: method,
+        path: path,
+        query: query,
+        headers: headers,
+        body: body,
+        carriesSecret: carriesSecret,
+        tokenBearing: JfSame(carriesSecret, "authHeader"),
+        signIn: signIn,
+        identityHeader: true,
+        maxBodyBytes: JfMaxBodyBytes()
+    }
+end function
+
+' ---------------------------------------------------------------------------------------------------------------
+' Sign-in
+' ---------------------------------------------------------------------------------------------------------------
+
+' GET System/Info/Public: asks an address who it is, with no credentials or identity of any kind. Its answer is a few hundred
+' bytes, so only 64 KiB of it is read.
+function JfReqPublicInfo() as object
+    r = JfRequest("GET", "System/Info/Public", [], invalid, "none", invalid)
+    r.identityHeader = false
+    r.maxBodyBytes = JfProbeMaxBodyBytes()
+    return JfOk(r)
+end function
+
+' The longest user name, password and Quick Connect secret that is sent.
+function JfMaxCredentialChars() as integer
+    return 1024
+end function
+
+' POST Users/AuthenticateByName: the password is in the body. { "Username": .., "Pw": .. }. The password is text here (a device has no
+' byte array to wipe); the caller drops its copy when the call is done.
+function JfReqPasswordSignIn(username as dynamic, password as dynamic) as object
+    user = JfJsonQuote(username, JfMaxCredentialChars())
+    pw = JfJsonQuote(password, JfMaxCredentialChars())
+    if type(user) = "Invalid" or type(pw) = "Invalid"
+        return JfFail("Unknown")
+    end if
+    body = JfJsonObject([["Username", user], ["Pw", pw]])
+    return JfOk(JfRequest("POST", "Users/AuthenticateByName", [], body, "body", "password"))
+end function
+
+' GET QuickConnect/Enabled.
+function JfReqQuickConnectEnabled() as object
+    return JfOk(JfRequest("GET", "QuickConnect/Enabled", [], invalid, "none", invalid))
+end function
+
+' POST QuickConnect/Initiate: asks for a code to type elsewhere and a secret that spends it. No body.
+function JfReqQuickConnectInitiate() as object
+    return JfOk(JfRequest("POST", "QuickConnect/Initiate", [], "", "none", invalid))
+end function
+
+' GET QuickConnect/Connect?secret=..: whether the request was approved. The secret travels in the query, as the Jellyfin API
+' requires; it is single-use and short-lived.
+function JfReqQuickConnectPoll(secret as dynamic) as object
+    if JfLenOf(secret) < 1 or JfLenOf(secret) > JfMaxCredentialChars()
+        return JfFail("Unknown")
+    end if
+    return JfOk(JfRequest("GET", "QuickConnect/Connect", [["secret", secret]], invalid, "query", invalid))
+end function
+
+' POST Users/AuthenticateWithQuickConnect: spends the secret. { "Secret": .. }.
+function JfReqQuickConnectAuth(secret as dynamic) as object
+    quoted = JfJsonQuote(secret, JfMaxCredentialChars())
+    if type(quoted) = "Invalid" or JfLenOf(secret) < 1
+        return JfFail("Unknown")
+    end if
+    body = JfJsonObject([["Secret", quoted]])
+    return JfOk(JfRequest("POST", "Users/AuthenticateWithQuickConnect", [], body, "body", "quickConnect"))
+end function
+
+' GET Users/Me: who the token belongs to, and whether that user is an administrator.
+function JfReqUsersMe() as object
+    return JfOk(JfRequest("GET", "Users/Me", [], invalid, "authHeader", invalid))
+end function
+
+' POST Sessions/Logout: revokes the token.
+function JfReqLogout() as object
+    return JfOk(JfRequest("POST", "Sessions/Logout", [], "", "authHeader", invalid))
+end function
+
+' ---------------------------------------------------------------------------------------------------------------
+' Libraries and items
+' ---------------------------------------------------------------------------------------------------------------
+
+' GET UserViews: the user's libraries. includeHidden: a library hidden from the server's home screen is still listed, because
+' hiding it there is a display setting and a listing that left it out would read as the library going missing.
+function JfReqLibraries() as object
+    return JfOk(JfRequest("GET", "UserViews", [["includeHidden", "true"]], invalid, "authHeader", invalid))
+end function
+
+' The paging every items call shares; the total is asked for on the first page only.
+function JfPagedQuery(startIndex as integer, limit as integer) as object
+    first = "false"
+    if startIndex = 0
+        first = "true"
+    end if
+    return [["sortBy", "SortName"], ["sortOrder", "Ascending"], ["startIndex", JfDigits(startIndex)], ["limit", JfDigits(limit)], ["enableTotalRecordCount", first]]
+end function
+
+' Whether startIndex and limit are a legal page: a start of 0 or more, a limit of 1 to JfMaxPageSize().
+function JfPagingOk(startIndex as dynamic, limit as dynamic) as boolean
+    ' Integers only (a LongInteger would not pass into the typed helpers below).
+    if type(startIndex) <> "Integer" or type(limit) <> "Integer"
+        return false
+    end if
+    return JfWholeIn(startIndex, 0, 2000000000) and JfWholeIn(limit, 1, JfMaxPageSize())
+end function
+
+' The query every library call shares: recursive under the library, one set of types, then the paging.
+function JfRecursiveQuery(libraryId as string, startIndex as integer, limit as integer, types as string) as object
+    return [["parentId", libraryId], ["recursive", "true"], ["includeItemTypes", types], ["collapseBoxSetItems", "false"], ["sortBy", "SortName"], ["sortOrder", "Ascending"], ["startIndex", JfDigits(startIndex)], ["limit", JfDigits(limit)], ["enableTotalRecordCount", JfFirstText(startIndex)]]
+end function
+
+function JfFirstText(startIndex as integer) as string
+    if startIndex = 0
+        return "true"
+    end if
+    return "false"
+end function
+
+' What an items listing leaves out: images and user data are most of an item's bytes and are never read. Sent so a page of 200 stays
+' well inside the body cap. (The Vega client sends these only on its ID-only listings; the reference not on its item pages.)
+function JfNoExtrasQuery() as object
+    return [["enableImages", "false"], ["enableUserData", "false"]]
+end function
+
+' GET Items: one page of every Movie and Episode under `libraryId` at any depth, in a stable order, with the fields the rule snapshot
+' needs (JfItemFields). `libraryId` is the library's id (any spelling of it: it is sent canonical). `startIndex` 0 or more, `limit`
+' 1 to JfMaxPageSize(). The total (TotalRecordCount) is asked for on the first page only: walk the pages with JfNextPage.
+function JfReqLibraryItems(libraryId as dynamic, startIndex as dynamic, limit as dynamic) as object
+    id = JfIdOf(libraryId)
+    if type(id) = "Invalid" or not JfPagingOk(startIndex, limit)
+        return JfFail("Unknown")
+    end if
+    query = JfRecursiveQuery(id, startIndex, limit, JfItemTypes())
+    query.push(["fields", JfItemFields()])
+    for each pair in JfNoExtrasQuery()
+        query.push(pair)
+    end for
+    return JfOk(JfRequest("GET", "Items", query, invalid, "authHeader", invalid))
+end function
+
+' GET Items: one page of the Series under `libraryId`, with the fields a rule matches on.
+function JfReqLibrarySeries(libraryId as dynamic, startIndex as dynamic, limit as dynamic) as object
+    id = JfIdOf(libraryId)
+    if type(id) = "Invalid" or not JfPagingOk(startIndex, limit)
+        return JfFail("Unknown")
+    end if
+    query = JfRecursiveQuery(id, startIndex, limit, "Series")
+    query.push(["fields", JfSeriesFields()])
+    for each pair in JfNoExtrasQuery()
+        query.push(pair)
+    end for
+    return JfOk(JfRequest("GET", "Items", query, invalid, "authHeader", invalid))
+end function
+
+' GET Items/{id}: one series by its id, as the signed-in user. A by-id read still answers for a series the list queries collapse away.
+function JfReqSeriesById(userId as dynamic, seriesId as dynamic) as object
+    user = JfIdOf(userId)
+    id = JfIdOf(seriesId)
+    if type(user) = "Invalid" or type(id) = "Invalid"
+        return JfFail("Unknown")
+    end if
+    return JfOk(JfRequest("GET", "Items/" + id, [["userId", user], ["fields", JfSeriesFields()]], invalid, "authHeader", invalid))
+end function
+
+' GET Items: one page of the BoxSets the account can see, anywhere (a collection is under no library). Only the id and name are read.
+function JfReqCollections(startIndex as dynamic, limit as dynamic) as object
+    if not JfPagingOk(startIndex, limit)
+        return JfFail("Unknown")
+    end if
+    query = [["recursive", "true"], ["includeItemTypes", "BoxSet"]]
+    for each pair in JfPagedQuery(startIndex, limit)
+        query.push(pair)
+    end for
+    for each pair in JfNoExtrasQuery()
+        query.push(pair)
+    end for
+    query.push(["collapseBoxSetItems", "false"])
+    return JfOk(JfRequest("GET", "Items", query, invalid, "authHeader", invalid))
+end function
+
+' GET Items?parentId=..: one page of a collection's DIRECT members (not recursive: a nested BoxSet would be flattened into the list).
+function JfReqCollectionMembers(collectionId as dynamic, startIndex as dynamic, limit as dynamic) as object
+    id = JfIdOf(collectionId)
+    if type(id) = "Invalid" or not JfPagingOk(startIndex, limit)
+        return JfFail("Unknown")
+    end if
+    query = [["parentId", id]]
+    for each pair in JfPagedQuery(startIndex, limit)
+        query.push(pair)
+    end for
+    for each pair in JfNoExtrasQuery()
+        query.push(pair)
+    end for
+    query.push(["collapseBoxSetItems", "false"])
+    return JfOk(JfRequest("GET", "Items", query, invalid, "authHeader", invalid))
+end function
+
+' ---------------------------------------------------------------------------------------------------------------
+' Playback
+' ---------------------------------------------------------------------------------------------------------------
+
+' POST Items/{id}/PlaybackInfo: the item's versions (sources), the play session to report under, and the server's error code. The
+' body is the device profile (JfPlaybackInfoBody); the token travels only in the Authorization header. `item` is the item's id,
+' `userId` the signed-in user's, `playback` is { startMs, audioIndex, subtitleIndex, forceTranscode }, `caps` JfDeviceCapabilities().
+function JfReqPlaybackInfo(item as dynamic, userId as dynamic, playback as dynamic, caps as dynamic) as object
+    id = JfIdOf(item)
+    if type(id) = "Invalid"
+        return JfFail("Unknown")
+    end if
+    body = JfPlaybackInfoBody(playback, userId, caps)
+    if not body.ok
+        return body
+    end if
+    return JfOk(JfRequest("POST", "Items/" + id + "/PlaybackInfo", [], body.value, "authHeader", invalid))
+end function
+
+' DELETE Videos/ActiveEncodings?DeviceId=..&PlaySessionId=..: tells the server to stop the transcode it runs for the play session and
+' free its files. The device id travels in the query, as the Jellyfin API requires: it is an install identifier, not a credential,
+' but it shows in proxy and server access logs, so it must not be copied into other calls. A 404 is "already gone": the caller maps
+' it to success. Every encode a client starts is stopped (ADR-0016, decision 5).
+function JfReqStopEncoding(deviceId as dynamic, playSession as dynamic) as object
+    if JfLenOf(deviceId) < 1 or JfLenOf(deviceId) > 256 or not JfIsSegmentId(playSession)
+        return JfFail("Unknown")
+    end if
+    return JfOk(JfRequest("DELETE", "Videos/ActiveEncodings", [["DeviceId", deviceId], ["PlaySessionId", playSession]], invalid, "authHeader", invalid))
+end function
+
+' ---------------------------------------------------------------------------------------------------------------
+' From a description to the pieces a transport needs
+' ---------------------------------------------------------------------------------------------------------------
+
+' The URL of `request` under `address`, or invalid when the path or the address is unusable: a path segment that is empty, "." or
+' "..", holds a character outside letters, digits and ". _ -" (the paths here are chosen in code and ids are hex), or a query
+' that cannot be encoded. { scheme://host[:port][/subpath]/path?query }. No credential is ever in it except the one a request
+' declares in carriesSecret = "query": that is the Quick Connect poll's secret, so a URL built from such a request is secret.
+function JfRequestUrl(address as dynamic, request as dynamic) as dynamic
+    if type(address) <> "roAssociativeArray" or type(request) <> "roAssociativeArray"
+        return invalid
+    end if
+    if not JfIsText(request.path)
+        return invalid
+    end if
+    segments = request.path.split("/")
+    plain = CreateObject("roRegex", "^[A-Za-z0-9._-]+$", "")
+    for each segment in segments
+        if len(segment) = 0 or segment = "." or segment = ".." or not plain.isMatch(segment)
+            return invalid
+        end if
+    end for
+    url = JfAddressBaseUrl(address) + "/" + request.path
+    pairs = []
+    for each pair in request.query
+        name = JfEncodeComponent(pair[0])
+        value = JfEncodeComponent(pair[1])
+        if type(name) = "Invalid" or type(value) = "Invalid"
+            return invalid
+        end if
+        pairs.push(name + "=" + value)
+    end for
+    if pairs.count() > 0
+        url = url + "?" + pairs.join("&")
+    end if
+    return url
+end function
+
+' The headers to send for `request`: its static headers plus Authorization (see the header of this file), or invalid when the
+' request needs a token and none is given, or a value cannot be encoded. `identity` is { clientName, deviceName, appVersion },
+' `token` the session token (text) or invalid. A token is added only when the request is tokenBearing.
+function JfRequestHeaders(request as dynamic, identity as dynamic, deviceId as dynamic, token as dynamic) as dynamic
+    if type(request) <> "roAssociativeArray"
+        return invalid
+    end if
+    if type(request.headers) <> "roAssociativeArray"
+        return invalid
+    end if
+    headers = {}
+    for each key in request.headers
+        headers[key] = request.headers[key]
+    end for
+    if JfIsTrue(request.identityHeader)
+        useToken = invalid
+        if JfIsTrue(request.tokenBearing)
+            if JfLenOf(token) < 1
+                return invalid
+            end if
+            useToken = token
+        end if
+        value = JfAuthHeader(identity, deviceId, useToken)
+        if type(value) = "Invalid"
+            return invalid
+        end if
+        headers["Authorization"] = value
+    end if
+    return headers
+end function
+
+' Whether `v` is the Boolean true (and not a number, which BrightScript also calls equal to true).
+function JfIsTrue(v as dynamic) as boolean
+    if type(v) = "Boolean" or type(v) = "roBoolean"
+        return v
+    end if
+    return false
+end function
