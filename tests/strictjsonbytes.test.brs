@@ -21,6 +21,24 @@ function inString(body as object) as object
     return StrictJsonParseBytes(all)
 end function
 
+' Anything turned into short printable text for a diagnostic line: never file contents.
+function infoText(v as dynamic) as string
+    if v = invalid
+        return "invalid"
+    end if
+    t = type(v)
+    if t = "String" or t = "roString"
+        if len(v) > 80
+            return left(v, 80) + "..."
+        end if
+        return v
+    end if
+    if t = "Integer" or t = "roInt" or t = "roInteger" or t = "LongInteger" or t = "roLongInteger"
+        return v.toStr()
+    end if
+    return t
+end function
+
 sub main()
     m.total = 0
     m.failed = 0
@@ -176,7 +194,9 @@ sub main()
     ' The size limit is checked on the byte count before anything is read.
     big = CreateObject("roByteArray")
     big.FromAsciiString(String(StrictJsonMaxBytes() + 1, " "))
-    check("over the limit is refused first", StrictJsonParseBytes(big).reason = "The file is over 256 KiB")
+    res = StrictJsonParseBytes(big)
+    print "INFO over-limit: count=" + big.Count().toStr() + " max=" + StrictJsonMaxBytes().toStr() + " ok=" + res.ok.toStr() + " reason=" + infoText(res.reason)
+    check("over the limit is refused first", res.reason = "The file is over 256 KiB")
 
     ' Truncated input at every point of a small document never crashes and is refused.
     doc = [123, 34, 97, 34, 58, 91, 49, 44, 34, 120, 92, 117, 48, 48, 52, 49, 34, 44, 116, 114, 117, 101, 93, 125]
