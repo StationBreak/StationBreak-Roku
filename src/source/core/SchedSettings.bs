@@ -383,3 +383,25 @@ function SchedSettingsOfRules(rules as object) as object
         pairUpToMs: pairUpToMs
     })
 end function
+
+' ---- airable runtime ----
+
+' Whether an item of `runtimeMs` (a double) can air under `settings`: its runtime is from the minimum runtime to the epoch length, both
+' ends included, and it is inside the `runtime` filter's windows when the rules have one (SchedulerSettings.isAirable).
+function SchedIsAirable(settings as object, runtimeMs as double, isEpisode as boolean) as boolean
+    inFilter = EpochPoolRuntimeAdmits(settings.runtimeFilter, runtimeMs, isEpisode)
+    inRange = runtimeMs >= settings.minRuntimeMs and runtimeMs <= settings.epochMs
+    return inRange and inFilter
+end function
+
+' The total runtime, in milliseconds (a double), of the `items` (entries of a snapshot) that can air under `settings`
+' (airableRuntimeMs of SchedulerSettingsFromRules.kt).
+function SchedAirableRuntimeMs(items as object, settings as object) as double
+    total = 0#
+    for each entry in items
+        if SchedIsAirable(settings, entry.runtimeMs, entry.isEpisode)
+            total = total + entry.runtimeMs
+        end if
+    end for
+    return total
+end function

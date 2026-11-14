@@ -1,0 +1,511 @@
+' The lineup model: where a channel stands, what it airs, and one account's lineup of channels (spec 12). Ported from Lineup.kt and
+' LineupLimits.kt (lineup.ts in StationBreak-VegaOS): ChannelState, ChannelSource (Starter, Leftovers, Custom, Unusable), ShelfReason,
+' CurationBasis, LineupChannel, Lineup and LineupIds, each with the checks of its Kotlin `init` block.
+'
+' REPRESENTATION. A Kotlin data class is an associative array built by a checked constructor that returns { ok: true, value } or
+' { ok: false, reason } (RulesFieldOk / RulesFieldBad), as Recipe.bs does; the reason of a failed Kotlin `require` is its message
+' word for word, and the checks run in the Kotlin's order, so the first problem is the one reported. An enum is its lowerCamel name
+' (a state is "on", "shelf" or "userHidden"; a shelf reason "empty", "tooThin", "belowCap" or "optIn"; a source kind "starter",
+' "leftovers", "custom" or "unusable"), compared with RulesStrEq, never `=`. A Kotlin `copy(...)` is the matching With function, which
+' runs the checks again (Kotlin's `copy` runs `init`). A time is milliseconds since the Unix epoch held as a Double (exact to 2^53, as
+' the scheduler's times are); a number that is a whole Integer or LongInteger is accepted and kept as a Double.
+'
+' Kotlin's types rule out a field of the wrong type; BrightScript's do not, so each constructor first checks the shape of its input and
+' refuses a wrong one with "A lineup field is missing or of the wrong type: <field>" (the port's own reason, which comes before every
+' Kotlin message). The shape check also refuses a state, shelf reason or source kind that is not one of the names above: what the
+' parental controls read (KidStatus.bs) can only ever be a value of these.
+'
+' A source is { kind: "starter", recipeKey, edited, rules, previousRules, rulesFromMs } (previousRules and rulesFromMs invalid for
+' none), { kind: "leftovers", recipeKey, maxRating } (maxRating text or invalid), { kind: "custom", rules } or { kind: "unusable",
+' rawJson }. `rules` are what RulesDecode.bs / RecipeResolver.bs build. A channel is { id, defaultNumber, numberOverride,
+' nameOverride, state, source, onSinceMs, chosenByViewer, leavesAtMs, shelfReason }, each absent part invalid; a lineup is { serverId,
+' userId, catalogVersion, utcOffsetMinutes, finalised, channels, useMyCollections, curationBasis, viewerChoicesKnown }. A set of channel
+' IDs (the curated on-set) is a list of text, each ID once, in lineup order.
+'
+' A channel ID is text compared by code point (RulesStrEq). It is never used as an associative-array key as it is, because a key folds
+' case and an ID such as "a" and "A" are two channels: uniqueness is checked on the hex spelling of each ID (StrictJsonEncodeName).
+
+' The largest lineup file the store reads or writes: 1 MiB. A bigger one is a fault, never data (LineupLimits.MAX_FILE_BYTES).
+function LineupMaxFileBytes() as integer
+    return 1048576
+end function
+
+' --- names -------------------------------------------------------------------------------------------------------------------------
+
+' Where a lineup channel stands (ChannelState): switched on (on the guide and in flipping), on the shelf (known, not switched on: the
+' planner may switch it on by itself, if it has a number and fills), or hidden or removed by the user (the planner never changes it).
+function LineupStates() as object
+    return ["on", "shelf", "userHidden"]
+end function
+
+' Why an untouched starter is on the shelf, set by the planner (ShelfReason): nothing fits it, too little fits once every show has
+' its best home, stronger channels filled the lineup, or it is opt-in.
+function LineupShelfReasons() as object
+    return ["empty", "tooThin", "belowCap", "optIn"]
+end function
+
+' What a lineup channel airs (ChannelSource).
+function LineupSourceKinds() as object
+    return ["starter", "leftovers", "custom", "unusable"]
+end function
+
+' --- shape ---------------------------------------------------------------------------------------------------------------------------
+
+function LineupIsText(value as dynamic) as boolean
+    return type(value) = "String" or type(value) = "roString"
+end function
+
+function LineupIsWhole(value as dynamic) as boolean
+    return type(value) = "Integer" or type(value) = "roInt"
+end function
+
+function LineupIsFlag(value as dynamic) as boolean
+    return type(value) = "Boolean" or type(value) = "roBoolean"
+end function
+
+' A time or a count of milliseconds: any number type.
+function LineupIsNumber(value as dynamic) as boolean
+    t = type(value)
+    return t = "Integer" or t = "roInt" or t = "LongInteger" or t = "roLongInteger" or t = "Float" or t = "roFloat" or t = "Double" or t = "roDouble"
+end function
+
+function LineupIsObject(value as dynamic) as boolean
+    return type(value) = "roAssociativeArray"
+end function
+
+' The reason of a field that is missing or of the wrong type.
+function LineupWrongField(name as string) as object
+    return RulesFieldBad("A lineup field is missing or of the wrong type: " + name)
+end function
+
+' `value` as a Double (a time), assuming LineupIsNumber(value).
+function LineupDoubleOf(value as dynamic) as double
+    return 0# + value
+end function
+
+' --- the sources of a channel ------------------------------------------------------------------------------------------------------
+
+' A catalog recipe resolved into `rules`. While not `edited` it follows catalog updates; once edited it is never touched by them. A
+' change of `rules` by the planner starts at a day boundary: `previousRules` are the rules before it, kept for the days that start before
+' `rulesFromMs` (both set, or both invalid). Use the With functions for a change, never a copy of one field.
+' `input` has recipeKey, edited, rules and, optionally, previousRules and rulesFromMs.
+function LineupStarterNew(input as object) as object
+    recipeKey = input.lookup("recipeKey")
+    if not LineupIsText(recipeKey)
+        return LineupWrongField("recipeKey")
+    end if
+    edited = input.lookup("edited")
+    if not LineupIsFlag(edited)
+        return LineupWrongField("edited")
+    end if
+    rules = input.lookup("rules")
+    if not LineupIsObject(rules)
+        return LineupWrongField("rules")
+    end if
+    previousRules = input.lookup("previousRules")
+    if type(previousRules) <> "Invalid"
+        if not LineupIsObject(previousRules)
+            return LineupWrongField("previousRules")
+        end if
+    end if
+    rulesFromMs = input.lookup("rulesFromMs")
+    if type(rulesFromMs) <> "Invalid"
+        if not LineupIsNumber(rulesFromMs)
+            return LineupWrongField("rulesFromMs")
+        end if
+        rulesFromMs = LineupDoubleOf(rulesFromMs)
+    end if
+    hasPrevious = type(previousRules) <> "Invalid"
+    hasFrom = type(rulesFromMs) <> "Invalid"
+    if hasPrevious <> hasFrom
+        return RulesFieldBad("Previous rules go with their boundary")
+    end if
+    return RulesFieldOk({
+        kind: "starter",
+        recipeKey: recipeKey,
+        edited: edited,
+        rules: rules,
+        previousRules: previousRules,
+        rulesFromMs: rulesFromMs
+    })
+end function
+
+' A copy of `starter` with the fields of `changes` set (a key set to invalid clears it), through the checks of LineupStarterNew.
+function LineupStarterCopy(starter as object, changes as object) as object
+    input = {}
+    input.append(starter)
+    input.append(changes)
+    return LineupStarterNew(input)
+end function
+
+' This starter with `rules` kept for the days before `fromMs`: the pair is always set together (Starter.withPrevious).
+function LineupStarterWithPrevious(starter as object, rules as object, fromMs as double) as object
+    return LineupStarterCopy(starter, { previousRules: rules, rulesFromMs: fromMs })
+end function
+
+' This starter with `rules` at once and no previous rules: for a starter nothing of which airs today (Starter.withRulesNow).
+function LineupStarterWithRulesNow(starter as object, rules as object) as object
+    return LineupStarterCopy(starter, { rules: rules, previousRules: invalid, rulesFromMs: invalid })
+end function
+
+' This starter with no previous rules and no boundary (Starter.withoutPrevious).
+function LineupStarterWithoutPrevious(starter as object) as object
+    return LineupStarterCopy(starter, { previousRules: invalid, rulesFromMs: invalid })
+end function
+
+' This starter with `transform` (a function from rules to rules) applied to its rules and to its previous rules, so the two stay in
+' step (Starter.mapRules).
+function LineupStarterMapRules(starter as object, transform as function) as object
+    changes = { rules: transform(starter.rules), previousRules: invalid }
+    if type(starter.previousRules) <> "Invalid"
+        changes.previousRules = transform(starter.previousRules)
+    end if
+    return LineupStarterCopy(starter, changes)
+end function
+
+' A leftovers channel: its pool is the engine's, worked out from the other channels, under `maxRating`. The ceiling is a rating-ladder
+' name or invalid. While `recipeKey` is in the catalog the planner takes the ceiling from the catalog on every call; the stored one counts
+' only once the key has left it.
+function LineupLeftoversNew(recipeKey as dynamic, maxRating as dynamic) as object
+    if not LineupIsText(recipeKey)
+        return LineupWrongField("recipeKey")
+    end if
+    if type(maxRating) <> "Invalid"
+        if not LineupIsText(maxRating)
+            return LineupWrongField("maxRating")
+        end if
+        if not RulesIsRating(maxRating)
+            return RulesFieldBad("The rating ceiling is not on the ladder")
+        end if
+    end if
+    return RulesFieldOk({ kind: "leftovers", recipeKey: recipeKey, maxRating: maxRating })
+end function
+
+' The user's own rules, or a starter whose recipe left the catalog. The planner never changes them.
+function LineupCustomNew(rules as dynamic) as object
+    if not LineupIsObject(rules)
+        return LineupWrongField("rules")
+    end if
+    return RulesFieldOk({ kind: "custom", rules: rules })
+end function
+
+' A stored channel that could not be read. Kept as written, so nothing is lost; only decoding makes one.
+function LineupUnusableNew(rawJson as dynamic) as object
+    if not LineupIsText(rawJson)
+        return LineupWrongField("rawJson")
+    end if
+    return RulesFieldOk({ kind: "unusable", rawJson: rawJson })
+end function
+
+' True for a source the constructors above built: an object with a kind that is one of the four.
+function LineupIsSource(source as dynamic) as boolean
+    if not LineupIsObject(source)
+        return false
+    end if
+    kind = source.lookup("kind")
+    if not LineupIsText(kind)
+        return false
+    end if
+    return RulesNameIn(kind, LineupSourceKinds())
+end function
+
+' True when `source` is a source of `kind` (and false for anything that is not a source at all).
+function LineupSourceIs(source as dynamic, kind as string) as boolean
+    if not LineupIsSource(source)
+        return false
+    end if
+    return RulesStrEq(source.kind, kind)
+end function
+
+' --- a channel -------------------------------------------------------------------------------------------------------------------------
+
+' One channel of a lineup. Its `id` is permanent and separate from its number, so renumbering never breaks favourites. `numberOverride`
+' and `nameOverride` are the user's and do not detach a starter from the catalog. `onSinceMs` is when the channel was last switched on
+' (for a channel that was never on, when it joined the lineup); a starter the planner switched on for the next boundary has that
+' boundary, a time ahead, and is not on the air until then (as `leavesAtMs` in reverse). `chosenByViewer` is true once the viewer
+' switched the channel on or off or gave it a number (default false). `leavesAtMs` is when an untouched starter the planner dropped goes
+' to the shelf, and `shelfReason` why it is there (starters only).
+' `input` has id, defaultNumber, numberOverride, nameOverride (each a value or invalid), state, source, onSinceMs and, optionally,
+' chosenByViewer, leavesAtMs and shelfReason.
+function LineupChannelNew(input as object) as object
+    id = input.lookup("id")
+    if not LineupIsText(id)
+        return LineupWrongField("id")
+    end if
+    for each field in ["defaultNumber", "numberOverride"]
+        value = input.lookup(field)
+        if type(value) <> "Invalid"
+            if not LineupIsWhole(value)
+                return LineupWrongField(field)
+            end if
+        end if
+    end for
+    nameOverride = input.lookup("nameOverride")
+    if type(nameOverride) <> "Invalid"
+        if not LineupIsText(nameOverride)
+            return LineupWrongField("nameOverride")
+        end if
+    end if
+    state = input.lookup("state")
+    if not LineupIsText(state)
+        return LineupWrongField("state")
+    end if
+    if not RulesNameIn(state, LineupStates())
+        return LineupWrongField("state")
+    end if
+    source = input.lookup("source")
+    if not LineupIsSource(source)
+        return LineupWrongField("source")
+    end if
+    onSinceMs = input.lookup("onSinceMs")
+    if not LineupIsNumber(onSinceMs)
+        return LineupWrongField("onSinceMs")
+    end if
+    chosenByViewer = input.lookup("chosenByViewer")
+    if type(chosenByViewer) = "Invalid"
+        chosenByViewer = false
+    end if
+    if not LineupIsFlag(chosenByViewer)
+        return LineupWrongField("chosenByViewer")
+    end if
+    leavesAtMs = input.lookup("leavesAtMs")
+    if type(leavesAtMs) <> "Invalid"
+        if not LineupIsNumber(leavesAtMs)
+            return LineupWrongField("leavesAtMs")
+        end if
+        leavesAtMs = LineupDoubleOf(leavesAtMs)
+    end if
+    shelfReason = input.lookup("shelfReason")
+    if type(shelfReason) <> "Invalid"
+        if not LineupIsText(shelfReason)
+            return LineupWrongField("shelfReason")
+        end if
+        if not RulesNameIn(shelfReason, LineupShelfReasons())
+            return LineupWrongField("shelfReason")
+        end if
+    end if
+
+    ' require(source is Starter || (leavesAtMs == null && shelfReason == null)): neither is read unless the source is not a starter.
+    if not LineupSourceIs(source, "starter")
+        if type(leavesAtMs) <> "Invalid" or type(shelfReason) <> "Invalid"
+            return RulesFieldBad("Only a starter leaves the lineup or sits on the shelf for a reason")
+        end if
+    end if
+    return RulesFieldOk({
+        id: id,
+        defaultNumber: input.lookup("defaultNumber"),
+        numberOverride: input.lookup("numberOverride"),
+        nameOverride: nameOverride,
+        state: state,
+        source: source,
+        onSinceMs: LineupDoubleOf(onSinceMs),
+        chosenByViewer: chosenByViewer,
+        leavesAtMs: leavesAtMs,
+        shelfReason: shelfReason
+    })
+end function
+
+' A copy of `channel` with the fields of `changes` set (a key set to invalid clears it), through the checks of LineupChannelNew
+' (Kotlin's `copy(...)`).
+function LineupChannelWith(channel as object, changes as object) as object
+    input = {}
+    input.append(channel)
+    input.append(changes)
+    return LineupChannelNew(input)
+end function
+
+' The number the channel is shown at, or invalid while it has none (it waits on the shelf for the user): the user's override, else the
+' default (LineupChannel.number).
+function LineupChannelNumber(channel as object) as dynamic
+    byUser = channel.lookup("numberOverride")
+    if type(byUser) <> "Invalid"
+        return byUser
+    end if
+    return channel.lookup("defaultNumber")
+end function
+
+' --- the curation basis -------------------------------------------------------------------------------------------------------------
+
+' What the curation looked at on the days before `fromMs`: the channels `on` (a list of channel IDs, the curated on-set) and the
+' `household` flag then in force.
+function LineupBasisNew(fromMs as dynamic, onSet as dynamic, household as dynamic) as object
+    if not LineupIsNumber(fromMs)
+        return LineupWrongField("fromMs")
+    end if
+    if type(onSet) <> "roArray"
+        return LineupWrongField("on")
+    end if
+    for each id in onSet
+        if not LineupIsText(id)
+            return LineupWrongField("on")
+        end if
+    end for
+    if not LineupIsFlag(household)
+        return LineupWrongField("household")
+    end if
+    return RulesFieldOk({ fromMs: LineupDoubleOf(fromMs), on: onSet, household: household })
+end function
+
+' --- the lineup -----------------------------------------------------------------------------------------------------------------------
+
+' True when no two channels have the same ID: compared by code point, through the hex spelling of the ID (an ID is text a person may
+' have typed, so "a" and "A" are two).
+function LineupUniqueIds(channels as object) as boolean
+    seen = {}
+    for each channel in channels
+        key = StrictJsonEncodeName(channel.id)
+        if seen.doesExist(key)
+            return false
+        end if
+        seen[key] = true
+    end for
+    return true
+end function
+
+' True when no two numbers that are set are the same.
+function LineupUniqueNumbers(channels as object) as boolean
+    seen = {}
+    for each channel in channels
+        number = LineupChannelNumber(channel)
+        if type(number) <> "Invalid"
+            key = number.toStr()
+            if seen.doesExist(key)
+                return false
+            end if
+            seen[key] = true
+        end if
+    end for
+    return true
+end function
+
+' True when every switched-on channel has a number.
+function LineupOnAreNumbered(channels as object) as boolean
+    for each channel in channels
+        if RulesStrEq(channel.state, "on")
+            if type(LineupChannelNumber(channel)) = "Invalid"
+                return false
+            end if
+        end if
+    end for
+    return true
+end function
+
+' The shape problem of a lineup input, or the checked fields: { ok: true, value: lineup } or { ok: false, reason }. Used by both
+' LineupNew and LineupOfOrNull, which differ only in how a broken invariant is reported.
+function LineupBuild(input as object) as object
+    for each field in ["serverId", "userId"]
+        if not LineupIsText(input.lookup(field))
+            return LineupWrongField(field)
+        end if
+    end for
+    for each field in ["catalogVersion", "utcOffsetMinutes"]
+        if not LineupIsWhole(input.lookup(field))
+            return LineupWrongField(field)
+        end if
+    end for
+    if not LineupIsFlag(input.lookup("finalised"))
+        return LineupWrongField("finalised")
+    end if
+    channels = input.lookup("channels")
+    if type(channels) <> "roArray"
+        return LineupWrongField("channels")
+    end if
+    for each channel in channels
+        if not LineupIsObject(channel)
+            return LineupWrongField("channels")
+        end if
+        ' Every channel must pass the checks of LineupChannelNew (cheap: a handful of type tests), so a lineup never holds one KidStatus
+        ' cannot read.
+        if not LineupChannelNew(channel).ok
+            return LineupWrongField("channels")
+        end if
+    end for
+    useMyCollections = input.lookup("useMyCollections")
+    if type(useMyCollections) = "Invalid"
+        useMyCollections = true
+    end if
+    if not LineupIsFlag(useMyCollections)
+        return LineupWrongField("useMyCollections")
+    end if
+    curationBasis = input.lookup("curationBasis")
+    if type(curationBasis) <> "Invalid"
+        if not LineupIsObject(curationBasis)
+            return LineupWrongField("curationBasis")
+        end if
+    end if
+    viewerChoicesKnown = input.lookup("viewerChoicesKnown")
+    if type(viewerChoicesKnown) = "Invalid"
+        viewerChoicesKnown = true
+    end if
+    if not LineupIsFlag(viewerChoicesKnown)
+        return LineupWrongField("viewerChoicesKnown")
+    end if
+    return RulesFieldOk({
+        serverId: input.serverId,
+        userId: input.userId,
+        catalogVersion: input.catalogVersion,
+        utcOffsetMinutes: input.utcOffsetMinutes,
+        finalised: input.finalised,
+        channels: channels,
+        useMyCollections: useMyCollections,
+        curationBasis: curationBasis,
+        viewerChoicesKnown: viewerChoicesKnown
+    })
+end function
+
+' One account's channel lineup on one server (spec 12). Every starter and leftovers channel uses the one `utcOffsetMinutes` chosen at
+' first setup. `input` has serverId, userId, catalogVersion, utcOffsetMinutes, finalised, channels (built by LineupChannelNew) and,
+' optionally, useMyCollections (the "Use my collections" flag, default true), curationBasis (LineupBasisNew: the old on-set and flag for
+' days before its boundary; default invalid) and viewerChoicesKnown (false for a lineup read from a file before version 3, whose
+' chosenByViewer is only inferred; default true).
+'
+' Invariants, checked in this order with these messages: channel IDs are unique, numbers that are set are unique, and every
+' switched-on channel has a number.
+function LineupNew(input as object) as object
+    built = LineupBuild(input)
+    if not built.ok
+        return built
+    end if
+    channels = built.value.channels
+    if not LineupUniqueIds(channels)
+        return RulesFieldBad("Channel IDs are unique")
+    end if
+    if not LineupUniqueNumbers(channels)
+        return RulesFieldBad("Channel numbers are unique")
+    end if
+    if not LineupOnAreNumbered(channels)
+        return RulesFieldBad("A switched-on channel has a number")
+    end if
+    return built
+end function
+
+' The lineup of `input`, or invalid when its channels break an invariant (duplicate IDs, duplicate numbers, or a switched-on channel
+' without a number) or its shape is wrong, for callers such as decoding that must not fail (Lineup.ofOrNull).
+function LineupOfOrNull(input as object) as dynamic
+    made = LineupNew(input)
+    if not made.ok
+        return invalid
+    end if
+    return made.value
+end function
+
+' A copy of `lineup` with the fields of `changes` set (a key set to invalid clears it), through the checks of LineupNew (Kotlin's
+' `copy(...)`).
+function LineupWith(lineup as object, changes as object) as object
+    input = {}
+    input.append(lineup)
+    input.append(changes)
+    return LineupNew(input)
+end function
+
+' --- the permanent IDs of catalog channels -------------------------------------------------------------------------------------------
+
+' `starter:<key>`. A starter keeps its ID when it becomes a custom channel.
+function LineupStarterId(recipeKey as string) as string
+    return "starter:" + recipeKey
+end function
+
+' `leftovers:<key>`.
+function LineupLeftoversId(recipeKey as string) as string
+    return "leftovers:" + recipeKey
+end function

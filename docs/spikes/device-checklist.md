@@ -96,6 +96,42 @@ firmware.
       confirm every fingerprint matches, in particular a grown-up recipe such as `laugh-track`. Confirm `Utf8Bytes(Chr(8217)).count()`
       is 3. (The fingerprint code is test support, not part of the channel.)
 
+## Lineup model, rules writer and recipe resolver (#7, slice 5)
+
+- [ ] **`name-100-code-points.json` round-trips on a device.** The headless interpreter keeps strings as UTF-16 units, so it reads the
+      example (100 supplementary-plane characters) as invalid (200 units) and `tests/ruleswriter.test.brs` can only check that verdict and
+      the 200 units. On a device the reader must give `ok` and `RulesWrite` must give back the file's bytes (the writer copies every
+      character above U+007F as it is). The other 33 example files already round-trip headlessly.
+- [ ] **Escaped byte count with a real code point.** `RecipeResolverEscapedBytes` counts a code point above U+FFFF as 4 bytes whether the
+      runtime holds it as one character (a device) or as a UTF-16 pair (the interpreter). Confirm on a device that
+      `RecipeResolverEscapedBytes(Chr(128512))` is 4 and that it equals `Utf8Bytes(RulesWriteQuote(text)).count() - 2` for a text with
+      an emoji, a quote, a backslash and a tab.
+- [ ] **`roRegex` classes and `split` on a device.** `RulesWriteEscapeRegex` finds a character that needs escaping with the one
+      expression `[\x01-\x1f\x22\x5c]` (the interpreter's `Chr(0)` is the empty string, so a string holds no NUL and 0 is left out), and
+      `RecipeResolverEscapedBytes` takes the plain characters out with `[\x0a\x20\x21\x23-\x5b\x5d-\x7f]` and counts the line feeds with
+      `text.split(Chr(10)).count() - 1`. Confirm on a device that `isMatch(Chr(9))`, `isMatch(Chr(34))` and `isMatch(Chr(92))` are true
+      and `isMatch("abc")` is false for the first, that `replaceAll("ab" + Chr(233) + Chr(10), "")` of the second leaves `Chr(233)`, and that
+      `split` of a text with two line feeds counts 3.
+- [ ] **The resolver's seed cache lives in the caller's `m`.** `RecipeResolverSeedOf` keeps each seed (`m.recipeResolverSeeds`, keyed by the
+      server ID and the recipe key, both lower-case) once the two 64-bit hashes are done; confirm in a `Task` node that `m` is the task's own,
+      as for the catalog cache above, and that a second resolve of the same recipe costs no hash.
+- [ ] **Text order of studio names.** `LibraryNamesStudioKeys` orders the folded studio names with `SchedSort` and `SchedCompareIds`
+      (`<` and `>` on text, the same code-unit order the scheduler relies on). On a device a text comparison is by code point, which
+      differs from Kotlin's UTF-16 order only for a name that mixes a character above U+FFFF with one from U+E000 to U+FFFF. Confirm
+      `"a" + Chr(128512) < "a" + Chr(65533)` is false on a device (the Kotlin's `String.compareTo` says true), and decide whether a
+      library can hold such a studio pair (the list is only ever matched, and the two orders give the same sources unless two studios
+      differ in that position).
+- [ ] **Speed of the library names.** `LibraryNames` folds each series and film name once (the studio clean and the ASCII fold), on the
+      first title anchor, and sorts every folded studio of the library once, on the first studio anchor or theme studio. Time both on a
+      snapshot of 10,000 items with a few hundred series on the lowest-end device (`LibraryNamesTitles`, `LibraryNamesStudios`).
+- [ ] **Speed of a resolve.** `RecipeResolverResolve` checks the rules three times (`RulesCheckChannelRules`), writes them once and
+      measures each further source on its own. Time the 95 recipes of the catalog against an empty library and against a synthetic
+      library of 300 collections on the lowest-end device; the headless interpreter takes about 0.6 s a recipe (a third of it the three
+      `RulesCheckChannelRules` passes, a third the write, the rest the sources).
+- [ ] **`roArray.sortBy("id")` on lower-case hex.** `CollectionNamesNew` and `LibraryNames` order records by the text of their canonical
+      IDs with `sortBy("id")`, relying on a case-sensitive, code-unit text order for lower-case hex (as `PoolSnapshotOf` does for items).
+      Confirm the order on a device with IDs that differ only in their digits and letters (`...0a`, `...0b`, `...10`).
+
 ## Live scene, channel banner and guide shell (#9, #10, first cut)
 
 Everything on screen here is unverified: SceneGraph cannot run under `brs`, so the build only proves the components compile. The
