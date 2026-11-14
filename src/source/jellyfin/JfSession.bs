@@ -9,6 +9,8 @@
 '   bound            Boolean. The token was issued by the server at `address` (a sign-in whose server id matched the probe's), so token calls may
 '                    go there (JfPrepareCall). JfSessionFromAuth and JfSessionFromStore make it true (a stored session was bound when it was
 '                    kept: only a bound one is ever written); JfSessionCheck keeps it only when it is a Boolean true. It is NOT stored.
+'   serverId         the server's canonical id (32 lower-case hex) as its public info reported it at sign-in, or invalid for a session kept
+'                    before it was stored. Not a secret. A later fetch compares the server's id with it before any token call.
 '   deviceId         the install's id (32 lower-case hex), made once and kept for the life of the install (it is NOT cleared on sign-out)
 '
 ' WHAT IS KEPT: the keys of JfSessionKeys(), all text, in the channel's own registry section (docs/session-storage.md). The device id is
@@ -23,7 +25,7 @@ end function
 
 ' The keys one session occupies in the store. Clearing a session deletes exactly these.
 function JfSessionKeys() as object
-    return ["v", "scheme", "host", "port", "subpath", "viaFallback", "ack", "userId", "token"]
+    return ["v", "scheme", "host", "port", "subpath", "viaFallback", "ack", "userId", "token", "serverId"]
 end function
 
 ' The device id for `uuid` (the platform's random UUID, text): 32 lower-case hex, or invalid when it is not one.
@@ -55,6 +57,13 @@ function JfSessionCheck(session as dynamic) as object
     if userId = invalid or deviceId = invalid
         return JfFail("Unknown")
     end if
+    serverId = invalid
+    if JfIsText(session.serverId) and JfLenOf(session.serverId) > 0
+        serverId = JfIdOf(session.serverId)
+        if serverId = invalid
+            return JfFail("Unknown")
+        end if
+    end if
     ack = session.acknowledgement
     if ack <> invalid
         if not JfAddressesEqual(ack, address)
@@ -62,7 +71,7 @@ function JfSessionCheck(session as dynamic) as object
         end if
         ack = address
     end if
-    return JfOk({ address: address, acknowledgement: ack, userId: userId, token: token, deviceId: deviceId, bound: JfIsTrue(session.bound) })
+    return JfOk({ address: address, acknowledgement: ack, userId: userId, token: token, serverId: serverId, deviceId: deviceId, bound: JfIsTrue(session.bound) })
 end function
 
 ' The session a call is prepared with (JfTransportPlan.bs reads { address, acknowledgement, bound, token, deviceId, identity }): `session`
@@ -93,6 +102,14 @@ function JfSessionSame(a as dynamic, b as dynamic) as boolean
     if not JfIsText(a.token) or not JfIsText(b.token)
         return false
     end if
+    if JfIsText(a.serverId) <> JfIsText(b.serverId)
+        return false
+    end if
+    if JfIsText(a.serverId)
+        if not JfSame(a.serverId, b.serverId)
+            return false
+        end if
+    end if
     return JfSame(a.token, b.token) and JfSame(a.userId, b.userId) and JfSame(a.deviceId, b.deviceId) and JfIsTrue(a.bound) = JfIsTrue(b.bound)
 end function
 
@@ -103,9 +120,13 @@ function JfFlag(on as boolean) as string
     return "0"
 end function
 
-' The text values to keep for `session` (assumed checked): { v, scheme, host, port, subpath, viaFallback, ack, userId, token }.
+' The text values to keep for `session` (assumed checked): { v, scheme, host, port, subpath, viaFallback, ack, userId, token, serverId }.
 function JfSessionToStore(session as object) as object
     a = session.address
+    serverId = ""
+    if JfIsText(session.serverId)
+        serverId = session.serverId
+    end if
     return {
         v: JfStoreVersion(),
         scheme: a.scheme,
@@ -115,7 +136,8 @@ function JfSessionToStore(session as object) as object
         viaFallback: JfFlag(a.viaFallback),
         ack: JfFlag(session.acknowledgement <> invalid),
         userId: session.userId,
-        token: session.token
+        token: session.token,
+        serverId: serverId
     }
 end function
 
@@ -145,5 +167,5 @@ function JfSessionFromStore(values as dynamic, deviceId as dynamic) as object
     if JfSame(JfStoredText(values, "ack"), "1")
         ack = built.value
     end if
-    return JfSessionCheck({ address: built.value, acknowledgement: ack, userId: JfStoredText(values, "userId"), token: JfStoredText(values, "token"), deviceId: deviceId, bound: true })
+    return JfSessionCheck({ address: built.value, acknowledgement: ack, userId: JfStoredText(values, "userId"), token: JfStoredText(values, "token"), serverId: JfStoredText(values, "serverId"), deviceId: deviceId, bound: true })
 end function

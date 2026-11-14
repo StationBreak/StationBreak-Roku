@@ -7,18 +7,33 @@ end sub
 
 ' Runs on the task's own thread.
 sub fetch()
+    if m.top.cancel
+        m.top.result = JfFail("SessionExpired")
+        return
+    end if
     session = storedSession()
     if session = invalid
         m.top.result = JfFail("SessionExpired")
         return
     end if
+    probed = fetchServerId(session)
+    if m.top.cancel
+        m.top.result = JfFail("SessionExpired")
+        return
+    end if
+    if not probed.ok
+        m.top.result = probed
+        return
+    end if
+    serverId = probed.value
     current = JfSnapshotStart(session)
     while current.kind = "request"
         ' The stored session is read again before EVERY request: if it is gone, or its address, user, token or device id are no longer the
         ' ones this fetch began with (a sign-out, or a sign-in as another user, while it ran), nothing more is sent. The comparison is
         ' here on the Task thread; the token is never on a field or in the state.
+        ' A cancel from the scene (sign-out, even when the store could not be cleared) stops it as well.
         latest = storedSession()
-        if not JfSessionSame(session, latest)
+        if m.top.cancel or not JfSessionSame(session, latest)
             current = JfSnapFail(JfFail("SessionExpired"))
             exit while
         end if
@@ -30,11 +45,36 @@ sub fetch()
     end while
     if current.kind = "done"
         m.top.progress = current.counts
+        m.top.serverId = serverId
         m.top.result = JfOk(current.snapshot)
     else
         m.top.result = current.failure
     end if
 end sub
+
+' The server's canonical id from its public info (the probe the sign-in made; the stored session does not keep it), or a typed failure (the transport's own, else NotJellyfin). The call
+' carries no token: the session it runs with is the stored one's address and device, unbound, with no token.
+function fetchServerId(session as object) as dynamic
+    asked = JfReqPublicInfo()
+    probe = { address: session.address, acknowledgement: session.acknowledgement, bound: false, token: invalid, deviceId: session.deviceId, identity: session.identity }
+    answer = JfRunCall(asked.value, probe, "publicInfo", {})
+    if not answer.ok
+        return answer
+    end if
+    id = JfIdOf(answer.value.id)
+    if id = invalid
+        return JfFail("NotJellyfin")
+    end if
+    ' The server that answers must be the one the sign-in saw. A session kept before the id was stored cannot be checked: it is treated as
+    ' an expired one (the scene signs out), never trusted on the probe's word. Nothing token-bearing has been sent at this point.
+    if not JfIsText(session.serverId)
+        return JfFail("SessionExpired")
+    end if
+    if not JfSame(session.serverId, id)
+        return JfFail("ServerMismatch")
+    end if
+    return JfOk(id)
+end function
 
 ' The stored session with the app identity, as JfPrepareCall reads it, or invalid when none is stored (or it fails its checks).
 function storedSession() as dynamic

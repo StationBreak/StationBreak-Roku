@@ -12,7 +12,9 @@
 ' takes them):
 '   premiere ("YYYY-MM-DD" UTC or invalid), season, episode (whole numbers or invalid).
 ' deletedAtMs is not a server field and is never set here (rules-format.md, "The pool of an epoch").
-' The item's NAME is not read: no pool or schedule needs it, and a title is fetched when it is to be shown.
+' The item's NAME is kept as `name` (text as sent, or invalid when absent or not text: ONE rule for items and series, a name that is not text is no name and never
+' fails a page): the guide shows titles from the snapshot (LineupFromSnapshot.bs caps and cleans them when it builds the lineup). It is server
+' text and untrusted: it is never a key, never printed. (The first cut left it out; the integration of the lineup needs it.)
 '
 ' A PAGE FAILS AS A WHOLE (NotJellyfin) when the root is not an object with an Items array, when TotalRecordCount or StartIndex is
 ' present and not a count, when an entry is not an object or has an Id (or ParentId, SeriesId, SeasonId) that is text but not an id
@@ -239,8 +241,13 @@ function JfItemOf(raw as dynamic, libraryId as string) as dynamic
     if JfIsWrong(genres) or JfIsWrong(tags) or JfIsWrong(studios)
         return JfWrong()
     end if
+    name = JfMember(raw, "Name")
+    if not JfIsText(name)
+        name = invalid
+    end if
     return {
         id: id,
+        name: name,
         kind: JfItemKind(typeText),
         libraryId: libraryId,
         seriesId: seriesId,
@@ -295,9 +302,12 @@ function JfSeriesOf(raw as dynamic) as dynamic
     if id = invalid
         return JfWrong()
     end if
-    name = JfFText(raw, "Name")
+    name = JfMember(raw, "Name")
+    if not JfIsText(name)
+        name = invalid
+    end if
     rating = JfFRating(raw)
-    if JfIsWrong(name) or JfIsWrong(rating)
+    if JfIsWrong(rating)
         return JfWrong()
     end if
     genres = JfFNames(raw, "Genres")
@@ -306,7 +316,7 @@ function JfSeriesOf(raw as dynamic) as dynamic
     if JfIsWrong(genres) or JfIsWrong(tags) or JfIsWrong(studios)
         return JfWrong()
     end if
-    return { id: id, officialRating: rating, genres: genres, tags: tags, studios: studios }
+    return { id: id, name: name, officialRating: rating, genres: genres, tags: tags, studios: studios }
 end function
 
 ' The answer to a library series page (JfReqLibrarySeries): { ok: true, value: { totalCount, startIndex, series } }, as
@@ -704,7 +714,7 @@ function JfSourceOf(raw as dynamic) as dynamic
             end if
             if d > 2147483647#
                 bitrate = 2147483647
-            else if d < 0# and d = -Int(-d)
+            else if d < 0# and d = JfFloor(d)
                 bitrate = 0
             else
                 return JfWrong()

@@ -23,7 +23,9 @@ sub init()
     m.logoutTask = invalid
     m.session = invalid
     m.clearPending = false
+    m.signInCount = 0
     m.afterMessage = "idle"
+    m.preset = invalid
 end sub
 
 ' ---------------------------------------------------------------------------------------------------------------- entry points
@@ -88,12 +90,19 @@ function retryClear() as boolean
     return false
 end function
 
-' The session is held here and handed to the rest of the app only through m.global.session = { baseUrl, token, deviceId } (what LiveScene
+' The session is held here and handed to the rest of the app only through m.global.session = { baseUrl, token, deviceId, serverId, serial } (what LiveScene
 ' reads and observes), never through an interface field of this component: a field is readable by any component. m.global is the one
 ' route that works for a node the scene does not own; whoever reads it must not print it. Sign-out sets it to {}.
 sub becomeSignedIn(session as object)
     m.session = session
-    m.global.session = { baseUrl: JfAddressBaseUrl(session.address), token: session.token, deviceId: session.deviceId }
+    ' serverId and serial (a count of sign-ins in this run) are the scene's fingerprint of WHO is signed in, with baseUrl and deviceId; both are
+    ' public, the token is never part of it. A second sign-in is a new serial, so the scene can tell it from the first.
+    m.signInCount = m.signInCount + 1
+    serverId = ""
+    if type(session.serverId) = "roString" or type(session.serverId) = "String"
+        serverId = session.serverId
+    end if
+    m.global.session = { baseUrl: JfAddressBaseUrl(session.address), token: session.token, deviceId: session.deviceId, serverId: serverId, serial: m.signInCount }
     m.top.signedIn = true
 end sub
 
@@ -124,6 +133,14 @@ function plainSession(token as dynamic) as object
 end function
 
 sub onTaskResult(event as object)
+    ' Only the current step's task counts: the logout task started at sign-out reports here too, and with a quick next sign-in its
+    ' answer would otherwise be read as the probe's (seen on the device with the debug preset).
+    if m.task = invalid
+        return
+    end if
+    if not event.getRoSGNode().isSameNode(m.task)
+        return
+    end if
     result = event.getData()
     if type(result) <> "roAssociativeArray" or result.count() = 0
         return
@@ -142,6 +159,11 @@ end sub
 sub askAddress()
     m.step = "address"
     showStatus("")
+    m.preset = debugPreset()
+    if m.preset <> invalid
+        onAddress(m.preset.address)
+        return
+    end if
     askText("Server address", "Type the address of your Jellyfin server, for example media.example.com", false, "")
 end sub
 
@@ -156,6 +178,11 @@ sub onAddress(text as string)
         m.attempts = []
     end if
     if m.attempts.count() = 0
+        if parsed.ok
+            JfDebugTrace("address:noattempts", invalid, invalid)
+        else
+            JfDebugTrace("address", parsed, invalid)
+        end if
         showMessage("That address is not valid.", "address")
         return
     end if
@@ -179,6 +206,7 @@ sub onProbed(result as object)
             m.attemptIndex = following
             probe()
         else
+            JfDebugTrace("probe", result, invalid)
             showMessage(JfSignInMessage(result), "address")
         end if
         return
@@ -196,11 +224,20 @@ end sub
 sub askUsername()
     m.step = "username"
     showStatus("")
+    if m.preset <> invalid
+        m.username = m.preset.username
+        askPassword()
+        return
+    end if
     askText("User name", "Sign in to " + m.info.name, false, m.username)
 end sub
 
 sub askPassword()
     m.step = "password"
+    if m.preset <> invalid
+        onCredentials(m.preset.password)
+        return
+    end if
     askText("Password", "Password for " + m.username, true, "")
 end sub
 
@@ -221,6 +258,8 @@ sub onAuthenticated(result as object)
         if result.reason = "HttpUnauthorized"
             again = "username"
         end if
+        ' A refused preset is not sent again: the next attempt is typed, so a test loop cannot lock the throwaway user out.
+        m.preset = invalid
         showMessage(JfSignInMessage(result), again)
         return
     end if
@@ -284,7 +323,8 @@ sub askText(title as string, message as string, secure as boolean, initial as st
     dialog.text = initial
     dialog.buttons = ["OK", "Cancel"]
     editBox = dialog.textEditBox
-    editBox.secure = secure
+    ' TextEditBox's masking field is secureMode; a field named secure does not exist and was ignored on the device.
+    editBox.secureMode = secure
     openDialog(dialog)
 end sub
 
@@ -365,4 +405,26 @@ function onKeyEvent(key as string, press as boolean) as boolean
         return true
     end if
     return false
+end function
+
+' DEBUG BUILDS ONLY (docs/debug-signin.md): the throwaway test server's address, user name and password from pkg:/debug-preset.json,
+' which scripts/build.js packages only in a debug build and only from the git-ignored debug-preset.local.json, so a test run signs in
+' without typing. Invalid in a default build (the file is not read there) and when the file is missing or not three non-empty texts
+' that pass the same checks as typed ones. The values are never printed or shown. The cleartext confirmation still has to be answered.
+function debugPreset() as dynamic
+    preset = invalid
+    #if SB_DEBUG_SIGNIN
+        text = ReadAsciiFile("pkg:/debug-preset.json")
+        if len(text) > 0 and len(text) < 4096
+            parsed = ParseJson(text)
+            if type(parsed) = "roAssociativeArray"
+                if JfLenOf(parsed.address) > 0 and JfLenOf(parsed.username) > 0 and JfLenOf(parsed.password) > 0
+                    if JfUsernameOk(parsed.username) and JfPasswordOk(parsed.password)
+                        preset = { address: parsed.address, username: parsed.username, password: parsed.password }
+                    end if
+                end if
+            end if
+        end if
+    #end if
+    return preset
 end function

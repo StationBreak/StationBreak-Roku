@@ -11,8 +11,9 @@
 ' V3CompatibilityTest; Vega added it and so is it here, as this port's own).
 '
 ' The headless interpreter keeps strings as UTF-16 units, so name-100-code-points.json (100 supplementary-plane characters: 100 code
-' points on a Roku, 200 units here) is read as invalid, as in tests/examples.test.brs. Its round trip cannot be proved headlessly; the
-' test checks the interpreter's verdict and the 200 units, and device-checklist.md lists it for a device run.
+' points on a Roku, 200 units off one) is read as invalid there, as in tests/examples.test.brs, where a device reads it as any other valid
+' example. The tests branch on wholeCodePoints(): off a device they check the interpreter's verdict and the 200 units, and a device run
+' checks the example reads as ok and round-trips like the rest. device-checklist.md lists it for that device run.
 '
 ' Each test is a `sub` named for it and is called from main() after begin(group, name), which counts it; scripts/test-runner.js asserts
 ' the number of tests of each group. The tests after those are this port's own (marked "port:"). Test data is synthetic.
@@ -24,6 +25,14 @@ sub check(name as string, ok as boolean)
         print "FAIL " + name
     end if
 end sub
+
+' True on a Roku, where a supplementary-plane character is one unit; false in the headless interpreter (two UTF-16 units).
+' Decoded from UTF-8 bytes (U+1F600), not made with Chr(): the interpreter's Chr() keeps only 16 bits, so it would say 1 too.
+function wholeCodePoints() as boolean
+    emoji = CreateObject("roByteArray")
+    emoji.FromHexString("f09f9880")
+    return len(emoji.ToAsciiString()) = 1
+end function
 
 sub begin(group as string, name as string)
     m.name = name
@@ -40,7 +49,7 @@ end sub
 
 sub eqInt(label as string, actual as dynamic, expected as integer)
     ok = false
-    if type(actual) = "Integer" or type(actual) = "roInt"
+    if (type(actual) = "Integer" or type(actual) = "roInt" or type(actual) = "roInteger") or (type(actual) = "Integer" or type(actual) = "roInt" or type(actual) = "roInteger")
         ok = actual = expected
     end if
     check(m.name + ": " + label, ok)
@@ -48,7 +57,7 @@ end sub
 
 sub eqStr(label as string, actual as dynamic, expected as string)
     ok = false
-    if type(actual) = "String" or type(actual) = "roString"
+    if (type(actual) = "String" or type(actual) = "roString") or (type(actual) = "String" or type(actual) = "roString")
         ok = RulesStrEq(actual, expected)
     end if
     if not ok
@@ -59,14 +68,14 @@ sub eqStr(label as string, actual as dynamic, expected as string)
 end sub
 
 function ToStrSafe(value as dynamic) as string
-    if type(value) = "String" or type(value) = "roString"
+    if (type(value) = "String" or type(value) = "roString") or (type(value) = "String" or type(value) = "roString")
         return value
     end if
     return "<" + type(value) + ">"
 end function
 
 sub isNone(label as string, actual as dynamic)
-    check(m.name + ": " + label, type(actual) = "Invalid")
+    check(m.name + ": " + label, actual = invalid)
 end sub
 
 ' --- the examples ------------------------------------------------------------------------------------------------------------
@@ -223,19 +232,21 @@ function notScheduled() as object
     return ["filler-pad-to-grid.json", "filler-between-every-n.json", "filler-tag-source.json", "full.json"]
 end function
 
-' Reads then writes each file of `names` and compares the bytes; an interpreter override is checked and skipped.
+' Reads then writes each file of `names` and compares the bytes; off a device an interpreter override is checked and skipped, and a
+' device reads the example as any other and round-trips it.
 sub roundTripEach(names as object, mustBeVersion as integer)
     for each name in names
         example = exampleNamed(name)
         bytes = exampleBytes(example.hex)
         result = resultOf(name)
-        if type(example.interpreter) <> "Invalid"
-            ' The headless interpreter's verdict, not the reference's (tests/exampleInterpreterOverrides.js).
+        if example.interpreter <> invalid and not wholeCodePoints()
+            ' The headless interpreter's verdict, not the reference's (tests/exampleInterpreterOverrides.js); a device reads the example
+            ' as any other of its folder (wholeCodePoints).
             isTrue(name + " reads in the interpreter as it says", RulesStrEq(result.kind + "|" + ToStrSafe(result.reason), example.interpreter))
             m.skipped = m.skipped + 1
         else
             rules = rulesOf(result)
-            if type(rules) = "Invalid"
+            if rules = invalid
                 check(m.name + ": " + name + " reads: " + result.kind + " " + ToStrSafe(result.reason), false)
             else
                 if mustBeVersion > 0
@@ -263,7 +274,7 @@ end sub
 sub everyValidExampleReadsAsOkExceptTheUnscheduledFillerModes()
     for each name in namesOf("valid")
         example = exampleNamed(name)
-        if type(example.interpreter) = "Invalid"
+        if example.interpreter = invalid or wholeCodePoints()
             result = resultOf(name)
             expected = "ok"
             if RulesNameIn(name, notScheduled())
@@ -348,8 +359,8 @@ end sub
 
 sub theFullExampleKeepsEverySection()
     rules = rulesOf(resultOf("full.json"))
-    isTrue("full.json decodes", type(rules) <> "Invalid")
-    if type(rules) = "Invalid"
+    isTrue("full.json decodes", rules <> invalid)
+    if rules = invalid
         return
     end if
     eqStr("ordering mode", RulesOrderingMode(rules), "randomInOrder")
@@ -362,15 +373,22 @@ sub theFullExampleKeepsEverySection()
     eqInt("filler source extras", rules.filler.source.extras.count(), 0)
 end sub
 
-' 100 emoji: 200 UTF-16 units. The interpreter refuses the name (100 code points on a Roku, 200 units here), so the name is read from
-' the strict reader's tree, where the reference's `rules.name?.length` is 200 as well.
+' 100 emoji: 100 code points on a Roku, 200 UTF-16 units in the headless interpreter, which therefore refuses the 200-unit name. The
+' name is read from the strict reader's tree either way: 100 code points on a device, 200 units off one.
 sub aHundredEmojiNameCountsAsOneHundredCodePoints()
     name = "name-100-code-points.json"
     example = exampleNamed(name)
-    isTrue("the interpreter's verdict is the known one", type(example.interpreter) <> "Invalid")
     parsed = StrictJsonParseBytes(exampleBytes(example.hex))
     isTrue("the file parses", parsed.ok)
-    if parsed.ok
+    if not parsed.ok
+        return
+    end if
+    if wholeCodePoints()
+        ' The interpreter-only verdict (tests/exampleInterpreterOverrides.js) is not a device's: the 100-code-point name is within the
+        ' limit there.
+        eqInt("the name is 100 code points long", len(StrictJsonGet(parsed.value, "name")), 100)
+    else
+        isTrue("the interpreter's verdict is the known one", example.interpreter <> invalid)
         eqInt("the name is 200 units long", len(StrictJsonGet(parsed.value, "name")), 200)
     end if
 end sub
@@ -473,8 +491,12 @@ end sub
 
 sub portTheWholeSetOfExamplesRoundTripsExceptTheInterpretersOne()
     eqInt("the examples", m.examples.count(), 34)
-    eqInt("one is the interpreter's own", m.skipped, 1)
-    eqInt("every other one round-tripped", m.roundTripped, 33)
+    if wholeCodePoints()
+        eqInt("the interpreter has none of its own on a device", m.skipped, 0)
+    else
+        eqInt("one is the interpreter's own", m.skipped, 1)
+    end if
+    eqInt("the rest round-tripped", m.roundTripped, 34 - m.skipped)
 end sub
 
 ' A string is quoted as kotlinx does: " and \ escaped, the C0 controls as \b \t \n \f \r or lower-case \u00xx, nothing else.

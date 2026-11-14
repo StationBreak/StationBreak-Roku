@@ -1,7 +1,7 @@
 ' The ONE place a planned Jellyfin request is run with roUrlTransfer, for every Task (JellyfinTask, SnapshotTask). Include it from a
 ' Task's component XML only: roUrlTransfer and roMessagePort need a Task thread, and nothing on the render thread may call these. All
 ' decisions are in JfTransportPlan.bs (JfPrepareCall is the only way to a URL, headers and body) and JfTransportParse.bs and are tested
-' headless; this file is the thin shell around the device calls, unverified until a device run. NOTHING in it prints.
+' headless; this file is the thin shell around the device calls, unverified until a device run. Nothing in it prints, except JfDebugTrace in a debug build (fixed words and numbers only).
 
 function JfRunCall(request as dynamic, session as dynamic, kind as string, args as dynamic) as object
     return JfRunCallSized(request, session, kind, args).result
@@ -12,25 +12,33 @@ end function
 function JfRunCallSized(request as dynamic, session as dynamic, kind as string, args as dynamic) as object
     planned = JfPrepareCall(request, session, JfBuildTransportProfile())
     if not planned.ok
+        JfDebugTrace("plan", planned, 0)
         return { result: planned, bytes: 0 }
     end if
     plan = planned.value
     sent = JfTransfer(plan)
     if not sent.ok
+        JfDebugTrace("transfer", sent, 0)
         return { result: sent, bytes: 0 }
     end if
     bytes = JfSentBytes(sent.body, sent.contentLength)
     ' roUrlTransfer exposes no final URL that is known of, so none is passed (JfCheckFinalUrl: an open device measurement). What it does
     ' expose (a 3xx status, a Location header) is checked: a redirect seen means Redirected, and nothing is parsed or stored.
     if JfRedirectSeen(sent.code, sent.headers)
+        JfDebugTrace("redirect", invalid, sent.code)
         return { result: JfFail("Redirected"), bytes: bytes }
     end if
     where = JfCheckFinalUrl(plan.address, invalid)
     if not where.ok
+        JfDebugTrace("finalurl", where, sent.code)
         return { result: where, bytes: bytes }
     end if
     response = JfAnswerOf(sent.code, sent.body, sent.contentLength, plan.maxBodyBytes)
-    return { result: JfParseAnswer(kind, response, args), bytes: bytes }
+    parsed = JfParseAnswer(kind, response, args)
+    if not parsed.ok
+        JfDebugTrace("parse:" + kind, parsed, sent.code)
+    end if
+    return { result: parsed, bytes: bytes }
 end function
 
 ' The transport profile of this build. A default build has no allowance: JfTransportProfile() refuses a body secret. A build made with
@@ -82,6 +90,7 @@ function JfTransfer(plan as object) as object
     end if
     code = event.getResponseCode()
     if code < 0
+        JfDebugTrace("device", invalid, code)
         return JfFromTransport(JfTransportFailureOf(code))
     end if
     length = invalid

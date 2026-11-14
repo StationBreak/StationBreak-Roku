@@ -15,10 +15,12 @@
       useSyntheticSnapshot  the DEBUG SWITCH (launch argument syntheticLibrary=1, see source/main.bs): with no `snapshot`, run the engine over
                           the made-up library of source/app/SyntheticSnapshot.bs. Off (the default) and no snapshot: the stand-in DemoLineup.
     The engine's work is bounded (source/app/LineupFromSnapshot.bs: channels, blocks per day, a time budget). When it cannot choose a lineup
-    (no snapshot, a refusal, or the time budget ran out before enough channels qualified) the stand-in DemoLineup is the fallback.
+    over the made-up library, or with no snapshot, the stand-in DemoLineup is the fallback. Over a REAL snapshot there is no fallback: a refusal (or the
+    time budget running out before enough channels qualified) is the result { lineup: invalid, model: invalid, source: "refused", reason },
+    because the stand-in's item ids are not the server's and must never be asked of it.
 
-    OUTPUT  result = { lineup, model, source, stats, reason }, handed over in one field so the lineup and the model always belong to the same
-    moment. lineup and model are the shapes in source/ui/DemoLineup.bs and GuideModel.bs. source is "snapshot", "synthetic" or "demo"; stats
+    OUTPUT  result = { lineup, model, source, stats, reason, revision } (revision: the snapshotRevision the run started with), handed over in one field so the lineup and the model always belong to the same
+    moment. lineup and model are the shapes in source/ui/DemoLineup.bs and GuideModel.bs. source is "snapshot", "synthetic", "demo" or "refused"; stats
     (the engine's counts) is invalid for "demo"; reason is a fixed phrase (never server text) when the engine was asked and refused.
     The engine's lineup (or its refusal) is kept in `cache` and reused while the guide's half hour, the source, the server, the offset and snapshotRevision are
     the same, so the once-a-minute rebuild costs only the model.
@@ -96,4 +98,5 @@
     <script type="text/brightscript" uri="pkg:/source/app/LineupFromSnapshot.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/DemoLineup.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/GuideModel.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfDebug.bs" />
 </component>

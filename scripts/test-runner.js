@@ -1677,6 +1677,8 @@ section("4r lineup from snapshot", () => {
       staged("app", "SyntheticSnapshot"),
       staged("app", "LineupFromSnapshot"),
       staged("ui", "GuideModel"),
+      staged("playback", "PlaybackUrl"),
+      staged("playback", "PlaybackOnAir"),
       path.join(root, "tests", "lineupfromsnapshot.test.brs"),
     ];
     const out = execFileSync(
@@ -1689,7 +1691,7 @@ section("4r lineup from snapshot", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 75 &&
+      ran >= 80 &&
       !out.includes("FAIL");
     record(
       "lineup from snapshot",
@@ -2020,6 +2022,7 @@ jellyfinSection(
     "jellyfin/JfDebugSignIn",
     "jellyfin/JfSession",
     "jellyfin/JfSnapshotFetch",
+    "playback/PlaybackUrl",
   ],
   "jfsnapshotfetch.test.brs",
   25,
@@ -2064,15 +2067,59 @@ section("7k debug sign-in is off by default", () => {
   walk(path.join(root, "src"));
   const allowed = [
     "components/SignInScene.bs",
+    "source/jellyfin/JfDebug.bs",
     "source/platform/TaskTransfer.bs",
   ].sort();
   const found = users
     .filter((f) => f.endsWith(".bs") || f.endsWith(".brs"))
     .sort();
   record(
-    "only TaskTransfer.bs and SignInScene.bs use SB_DEBUG_SIGNIN in a #if, #elseif or #const",
+    "only TaskTransfer.bs, SignInScene.bs and JfDebug.bs use SB_DEBUG_SIGNIN in a #if, #elseif or #const",
     JSON.stringify(found) === JSON.stringify(allowed),
     found.join(", "),
+  );
+  // The sign-in preset (debug-preset.json) is read in one place, SignInScene.bs's debugPreset(), inside its #if SB_DEBUG_SIGNIN block,
+  // and packaged by scripts/build.js only for a debug build; no other source names it.
+  const presetUsers = [];
+  const presetScan = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) presetScan(full);
+      else if (fs.readFileSync(full, "utf-8").includes("debug-preset"))
+        presetUsers.push(path.relative(path.join(root, "src"), full));
+    }
+  };
+  presetScan(path.join(root, "src"));
+  const sceneText = fs.readFileSync(
+    path.join(root, "src", "components", "SignInScene.bs"),
+    "utf-8",
+  );
+  const presetBlock =
+    /#if SB_DEBUG_SIGNIN\s*\n([\s\S]*?)#end if/.exec(
+      sceneText.slice(sceneText.indexOf("function debugPreset(")),
+    ) || [];
+  record(
+    "only SignInScene.bs reads debug-preset.json, inside its #if SB_DEBUG_SIGNIN block",
+    JSON.stringify(presetUsers) ===
+      JSON.stringify(["components/SignInScene.bs"]) &&
+      presetBlock.length > 1 &&
+      presetBlock[1].includes('ReadAsciiFile("pkg:/debug-preset.json")') &&
+      sceneText.split('ReadAsciiFile("pkg:/debug-preset.json")').length === 2,
+    presetUsers.join(", "),
+  );
+  // JfDebug.bs may use the constant for one thing only: its #if block holds a single `print line` (the trace of fixed words and
+  // numbers), so it can never reach the sign-in allowance.
+  const debugText = fs.readFileSync(
+    path.join(root, "src", "source", "jellyfin", "JfDebug.bs"),
+    "utf-8",
+  );
+  const debugBlocks = [
+    ...debugText.matchAll(/#if SB_DEBUG_SIGNIN\s*\n([\s\S]*?)#end if/g),
+  ].map((m) => m[1].trim());
+  record(
+    "JfDebug.bs uses SB_DEBUG_SIGNIN only around one print of its trace line",
+    debugBlocks.length === 1 && debugBlocks[0] === "print line",
+    JSON.stringify(debugBlocks),
   );
   // The debug profile is built in one place only: the one call of JfDebugSignInProfile( outside its own file is inside the
   // `#if SB_DEBUG_SIGNIN` block of TaskTransfer.bs, so no other path can ask for it.
@@ -2188,10 +2235,43 @@ section("6c playback", () => {
   }
 });
 
-// 6c. Boxed values, run headlessly. On a Roku a value read out of an array or an associative array is boxed (type() says
+// 6d. Which task results the live scene may act on (src/source/app/ResultGate.bs): stale revision, wrong mode or load state, a sign-out.
+section("6d result gate", () => {
+  try {
+    const staging = path.join(root, "out", ".roku-deploy-staging", "source");
+    const out = execFileSync(
+      path.join(root, "node_modules", ".bin", "brs"),
+      [
+        path.join(staging, "app", "ResultGate.brs"),
+        path.join(root, "tests", "resultgate.test.brs"),
+      ],
+      { cwd: root, encoding: "utf-8" },
+    );
+    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+    const ran = done !== null ? Number(done[1]) : 0;
+    const ok =
+      done !== null &&
+      Number(done[2]) === 0 &&
+      ran >= 25 &&
+      !out.includes("FAIL");
+    record(
+      "result gate",
+      ok,
+      ok ? "" : `ran ${ran}: ${out.trim().slice(0, 2000)}`,
+    );
+  } catch (e) {
+    record(
+      "result gate",
+      false,
+      `${e.stdout ?? ""}${e.message}`.slice(0, 2000),
+    );
+  }
+});
+
+// 6e. Boxed values, run headlessly. On a Roku a value read out of an array or an associative array is boxed (type() says
 // "roInvalid", "roInt", "roString"), where this interpreter says "Invalid", "Integer", "String" for the same unboxed value. The
 // interpreter can make boxed values (box(), CreateObject), so the paths that crashed on a device run here with them.
-section("6c boxed values", () => {
+section("6e boxed values", () => {
   try {
     const staging = path.join(root, "out", ".roku-deploy-staging", "source");
     const files = [
@@ -2231,7 +2311,7 @@ section("6c boxed values", () => {
   }
 });
 
-// 6d. The boxed-type guard (node only, nothing is run). type() says "roInt" for a boxed 5 and "Integer" for an unboxed one (and
+// 6f. The boxed-type guard (node only, nothing is run). type() says "roInt" for a boxed 5 and "Integer" for an unboxed one (and
 // "roInvalid"/"Invalid", "roString"/"String", ...): on a device the same value is either, depending on where it was read from, and
 // the headless interpreter always gives the unboxed name, so a test of one name alone passes here and is wrong there. In
 // src/**/*.bs (comments excepted):
@@ -2277,7 +2357,7 @@ function boxedTypeProblems(line) {
   return problems;
 }
 
-section("6d boxed type names", () => {
+section("6f boxed type names", () => {
   // The rule itself: lines it must refuse and lines it must accept.
   const refused = [
     'if type(x) = "Invalid"',
@@ -2340,6 +2420,191 @@ section("6d boxed type names", () => {
   );
 });
 
+// 6g. Reserved names (node only). A Roku refuses to compile a file that uses `box` or `pos` (and the other words below) as a
+// variable, loop variable or parameter; brs accepts them, so the headless suite cannot show it (device sweep 2026-11-13).
+const reservedNames = [
+  "box",
+  "pos",
+  "tab",
+  "run",
+  "eval",
+  "type",
+  "stop",
+  "goto",
+  "dim",
+  "rem",
+  "let",
+  "line_num",
+  "objfun",
+  "getglobalaa",
+  "createobject",
+  "next",
+  "step",
+  "exit",
+];
+
+// The reserved word one line of BrightScript (comment already removed) uses as a name, or "".
+function reservedNameUse(line) {
+  const code = line.replace(/"(?:[^"]|"")*"/g, '""');
+  for (const r of reservedNames) {
+    if (
+      new RegExp(`^\\s*${r}\\s*=(?!=)`, "i").test(code) ||
+      new RegExp(`\\bfor\\s+(each\\s+)?${r}\\b`, "i").test(code) ||
+      new RegExp(
+        `\\b(function|sub)\\s*\\w*\\s*\\([^)]*\\b${r}\\s+as\\b`,
+        "i",
+      ).test(code)
+    )
+      return r;
+  }
+  return "";
+}
+
+section("6g reserved names", () => {
+  const refused = [
+    "for each box in boxes",
+    "for pos = 1 to 3",
+    "    box = {}",
+    "function f(a as string, pos as integer) as string",
+    "sub(type as string)",
+  ];
+  const accepted = [
+    "for each entry in boxes",
+    "boxes = []",
+    "x = pos(1)",
+    'name = "box"',
+    "if box.id = 1",
+    "m.box = 1",
+  ];
+  const bad = refused.filter((l) => reservedNameUse(l) === "");
+  const wrong = accepted.filter((l) => reservedNameUse(l) !== "");
+  record(
+    "reserved name guard: the rule refuses what it should and accepts what it should",
+    bad.length === 0 && wrong.length === 0,
+    `not refused: ${JSON.stringify(bad)}; wrongly refused: ${JSON.stringify(wrong)}`,
+  );
+
+  const files = [];
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (/\.(bs|brs)$/.test(entry.name)) files.push(full);
+    }
+  };
+  walk(path.join(root, "src"));
+  walk(path.join(root, "tests"));
+  const found = [];
+  for (const file of files) {
+    fs.readFileSync(file, "utf-8")
+      .split("\n")
+      .forEach((raw, i) => {
+        let line = "";
+        let inText = false;
+        for (const ch of raw) {
+          if (ch === '"') inText = !inText;
+          if (!inText && ch === "'") break;
+          line += ch;
+        }
+        const r = reservedNameUse(line);
+        if (r)
+          found.push(
+            `${path.relative(root, file)}:${i + 1}: "${r}" used as a name`,
+          );
+      });
+  }
+  record(
+    `reserved name guard: ${files.length} files under src/ and tests/ use no reserved word as a name`,
+    files.length > 40 && found.length === 0,
+    found.slice(0, 30).join("\n"),
+  );
+
+  // A Roku's roRegex is PCRE: `$` also matches before a final newline, so "^[a-z]+$" accepts "a" + chr(10) there (brs, which
+  // uses JavaScript regex, does not). Patterns end with (?![\s\S]) instead, which means the true end in both.
+  // \Z is the same in PCRE (and a literal Z in JavaScript); an m flag makes ^ match after any newline; s lets . match one.
+  const regexProblems = (line) => {
+    const problems = [];
+    for (const m of line.matchAll(
+      /CreateObject\("roRegex",\s*"((?:[^"]|"")*)",\s*"([^"]*)"/gi,
+    )) {
+      if (/(^|[^\\])\$/.test(m[1])) problems.push("a $ in the pattern");
+      if (/\\Z/.test(m[1])) problems.push("a \\Z in the pattern");
+      if (/[ms]/.test(m[2])) problems.push(`the flag "${m[2]}"`);
+    }
+    return problems;
+  };
+  const regexRefused = [
+    'x = CreateObject("roRegex", "^[a-z]+$", "")',
+    'x = CreateObject("roRegex", "(?:a$|b)", "")',
+    'x = CreateObject("roRegex", "^a\\Z", "")',
+    'x = CreateObject("roRegex", "^a(?![\\s\\S])", "m")',
+    'x = CreateObject("roRegex", "^a(?![\\s\\S])", "is")',
+  ];
+  const regexAccepted = [
+    'x = CreateObject("roRegex", "^[a-z]+(?![\\s\\S])", "")',
+    'x = CreateObject("roRegex", "^a\\$b(?![\\s\\S])", "i")',
+    'x = CreateObject("roRegex", "[^!-~]", "")',
+  ];
+  const regexBad = regexRefused.filter((l) => regexProblems(l).length === 0);
+  const regexWrong = regexAccepted.filter((l) => regexProblems(l).length !== 0);
+  record(
+    "regex guard: the rule refuses what it should and accepts what it should",
+    regexBad.length === 0 && regexWrong.length === 0,
+    `not refused: ${JSON.stringify(regexBad)}; wrongly refused: ${JSON.stringify(regexWrong)}`,
+  );
+  const dollar = [];
+  let patterns = 0;
+  for (const file of files.filter((f) =>
+    f.startsWith(path.join(root, "src")),
+  )) {
+    fs.readFileSync(file, "utf-8")
+      .split("\n")
+      .forEach((raw, i) => {
+        if (/CreateObject\("roRegex"/i.test(raw)) patterns += 1;
+        if (/\$"/.test(raw))
+          dollar.push(
+            `${path.relative(root, file)}:${i + 1}: a $ before a closing quote`,
+          );
+        for (const problem of regexProblems(raw))
+          dollar.push(`${path.relative(root, file)}:${i + 1}: ${problem}`);
+      });
+  }
+  record(
+    `regex guard: none of the ${patterns} patterns under src/ uses $, \\Z or an m/s flag (each lets a newline through on a device)`,
+    patterns > 20 && dollar.length === 0,
+    dollar.slice(0, 30).join("\n"),
+  );
+
+  // On a Roku String(n, ch) returns "" from n = 32767 up (device probe 2026-11-14), so source code may call it only with a small
+  // literal count. RulesWriter's indent (depth * 2, depth capped by StrictJsonMaxDepth) is the one computed count allowed.
+  const stringCalls = [];
+  for (const file of files.filter((f) =>
+    f.startsWith(path.join(root, "src")),
+  )) {
+    fs.readFileSync(file, "utf-8")
+      .split("\n")
+      .forEach((raw, i) => {
+        const code = raw.replace(/"(?:[^"]|"")*"/g, '""').replace(/'.*$/, "");
+        for (const m of code.matchAll(/(?<![.\w])string\(\s*([^,]+),/gi)) {
+          const count = m[1].trim();
+          const small = /^[0-9]+$/.test(count) && Number(count) < 10000;
+          const allowed =
+            file.endsWith(path.join("core", "RulesWriter.bs")) &&
+            count === "depth * 2";
+          if (!small && !allowed)
+            stringCalls.push(
+              `${path.relative(root, file)}:${i + 1}: String(${count}, ...)`,
+            );
+        }
+      });
+  }
+  record(
+    'String() guard: source code calls String() only with a small literal count (a device returns "" from 32767 up)',
+    stringCalls.length === 0,
+    stringCalls.slice(0, 30).join("\n"),
+  );
+});
+
 // Sharding. Set SB_SHARD_INDEX (0-based) and SB_SHARD_TOTAL to run only the sections assigned to that shard; with neither set,
 // every section runs in the order above. SB_SHARD_PLAN=1 prints the assignment and checks it without compiling or running.
 //
@@ -2392,8 +2657,10 @@ const sectionWeights = {
   "6 demo lineup": 1,
   "6b guide model": 1,
   "6c playback": 1,
-  "6c boxed values": 2,
-  "6d boxed type names": 1,
+  "6d result gate": 1,
+  "6e boxed values": 2,
+  "6f boxed type names": 1,
+  "6g reserved names": 1,
 };
 const defaultShardTotal = 4;
 

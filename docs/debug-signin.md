@@ -56,3 +56,18 @@ default again (`npm run build`) before anything else that is meant to be a defau
 
 The test runner (`7k`) fails if the committed manifest does not say `bs_const=SB_DEBUG_SIGNIN=false`, or if any source other than
 `source/platform/TaskTransfer.bs` and `SignInScene.bs` uses `SB_DEBUG_SIGNIN` in an `#if`, `#elseif` or `#const`, or if `bsconfig.json` overrides the manifest.
+
+## Sign-in preset (no typing on the remote)
+
+For device test runs against the throwaway server, a debug build can sign in without typing:
+
+1. `node scripts/debug-preset.js <throwaway credentials.env> http://<private IPv4>[:port]` writes `debug-preset.local.json`
+   (git-ignored, mode 600) with the throwaway server's non-admin user. Nothing is printed.
+2. `npm run build:debug` packages it as `pkg:/debug-preset.json`, only in a debug build and only when the address is `http://` to a
+   private IPv4 literal. `npm run build` removes it.
+3. `npm run deploy -- --debug`. The sign-in screen then fills the address, user name and password from it. The cleartext
+   confirmation still has to be answered (OK on the remote, or an ECP keypress).
+
+Throwaway server, synthetic media and generated credentials only. The password is in the sideloaded package on the device; never use
+a real one. The deploy keeps no copy of the package on disk. If the preset is refused (wrong password), the next attempt asks for typed
+values instead of resending it. When done: delete `debug-preset.local.json`, `npm run build`, and redeploy, so the device holds no preset.

@@ -16,6 +16,16 @@
 ' clock gives, with the URL and headers of PlaybackContent (PlaybackUrl.bs). It never trusts the player for what is next. With no
 ' session none of this runs: the demo lineup and the streamUrl argument behave as before. The URL, the token and the player's own
 ' error text are never printed or shown; a failure shows a fixed line.
+'
+' Where the lineup comes from (m.mode):
+'   "session"   a session is set: SnapshotTask reads the library (it reads the stored session itself: no token on a field), then LineupTask
+'               chooses the channels from that snapshot. While it loads a fixed card shows counts only. If the fetch fails or the engine
+'               refuses (too few channels qualify) a FIXED message shows and OK tries again: there is NO fallback to the synthetic or the
+'               stand-in lineup here, whose item ids are made up and must never be asked of a server. SessionExpired asks the scene above
+'               to sign out (sessionExpired). Signing out (the session changes to {}) drops the library, the lineup and the picture.
+'   "synthetic" no session, the debug switch syntheticLibrary=1: the engine over a made-up library (no server is involved).
+'   "standin"   no session, a demo stream was given at launch: the stand-in lineup.
+'   ""          nothing yet (the sign-in is showing).
 
 sub init()
     m.card = m.top.findNode("card")
@@ -24,7 +34,7 @@ sub init()
     m.video = m.top.findNode("video")
     m.banner = m.top.findNode("banner")
     m.guide = m.top.findNode("guide")
-    m.task = m.top.findNode("lineupTask")
+    m.task = invalid
     m.settleTimer = m.top.findNode("settleTimer")
     m.tickTimer = m.top.findNode("tickTimer")
     m.blockTimer = m.top.findNode("blockTimer")
@@ -37,9 +47,13 @@ sub init()
     m.channel = invalid
     m.guideOpen = false
     m.hasStream = false
-    m.rerunAfterTask = false
+    m.mode = ""
+    m.loadState = ""
+    m.loadTask = invalid
+    m.attemptFingerprint = ""
+    m.revision = 0
     m.offsetMinutes = clockOffsetMinutes()
-    m.task.observeField("result", "onLineup")
+    newAttempt()
     m.guide.observeField("action", "onGuideAction")
     m.settleTimer.observeField("fire", "onSettled")
     m.tickTimer.observeField("fire", "onTick")
@@ -47,8 +61,7 @@ sub init()
     m.global.observeField("session", "onSessionChanged")
     m.video.observeField("state", "onVideoState")
     m.guide.utcOffsetMinutes = m.offsetMinutes
-    showCard("StationBreak", "Loading the lineup")
-    startLineupTask()
+    showCard("StationBreak", "")
 end sub
 
 ' ---------------------------------------------------------------------------------------------------------------- clock
@@ -75,17 +88,41 @@ end function
 ' The debug switch arrives after init (Main sets it once the scene exists), by when the first run, the stand-in's, has started. Start the
 ' lineup over: the next result is a first one again (tuned, banner), because it is another lineup.
 sub onSyntheticLibraryChanged()
-    m.task.useSyntheticSnapshot = m.top.syntheticLibrary
+    if activeSession() <> invalid
+        ' A signed-in session wins: the library is the server's.
+        return
+    end if
+    if not m.top.syntheticLibrary
+        return
+    end if
+    newAttempt()
+    m.task.useSyntheticSnapshot = true
+    m.mode = "synthetic"
     m.channel = invalid
     showCard("StationBreak", "Loading the lineup")
-    if m.task.state = "run"
-        m.rerunAfterTask = true
-    else
-        startLineupTask()
+    startLineupTask()
+end sub
+
+' A new attempt (a mode change, a new session, a sign-out): the LineupTask node is REPLACED, not stopped. control = "STOP" does not interrupt
+' a Task's function: the old run goes on, and sets its result (and writes its cache) later. With a new node and a new revision nothing of
+' the old run is reachable from the scene, and ResultGate.bs drops whatever it still delivers.
+sub newAttempt()
+    if m.task <> invalid
+        m.task.unobserveField("result")
+        m.task.control = "STOP"
+        ' Best effort: the old run still holds its own copies until it ends; this only drops what the old node exposes.
+        m.task.snapshot = {}
+        m.task.cache = {}
+        m.task.result = {}
     end if
+    m.revision = m.revision + 1
+    m.task = CreateObject("roSGNode", "LineupTask")
+    m.task.snapshotRevision = m.revision
+    m.task.observeField("result", "onLineup")
 end sub
 
 sub startLineupTask()
+    m.task.snapshotRevision = m.revision
     m.task.nowSeconds = clockNowSeconds()
     m.task.utcOffsetMinutes = m.offsetMinutes
     m.task.control = "RUN"
@@ -93,6 +130,12 @@ end sub
 
 ' The lineup is rebuilt every minute, off the render thread, so the guide's "now" and the banner's slot move on.
 sub onTick()
+    if m.mode = ""
+        return
+    end if
+    if m.mode = "session" and m.loadState <> "ready"
+        return
+    end if
     if m.task.state <> "run"
         startLineupTask()
     end if
@@ -100,22 +143,47 @@ end sub
 
 sub onLineup(event as object)
     result = event.getData()
-    if result = invalid
+    view = gateView(event.getRoSGNode().isSameNode(m.task))
+    if not ResultGateLineup(view, result)
+        JfDebugTrace("scene:gatedropped", invalid, invalid)
         return
     end if
-    if m.rerunAfterTask
-        ' A result of the lineup this run was started for before the switch was set: drop it and start again.
-        m.rerunAfterTask = false
-        startLineupTask()
+    if result.source = "refused"
+        dropLineup()
+        m.loadState = "refused"
+        showCard("StationBreak", "Your library could not be turned into channels. Press OK to try again")
         return
     end if
     m.lineup = result.lineup
     m.model = result.model
     m.order = GuideFlipOrder(m.lineup)
+    traceChannels = invalid
+    if type(m.lineup) = "roAssociativeArray"
+        if type(m.lineup.channels) = "roArray"
+            traceChannels = m.lineup.channels.count()
+            traceHidden = 0
+            for each traceChannel in m.lineup.channels
+                if traceChannel.hidden <> invalid
+                    traceHidden = traceHidden + 1
+                end if
+            end for
+            JfDebugTrace("scene:hidden", invalid, traceHidden)
+        end if
+    end if
+    JfDebugTrace("scene:channels", invalid, traceChannels)
+    JfDebugTrace("scene:order", invalid, m.order.count())
     if m.order.count() = 0
-        m.channel = invalid
-        showCard("StationBreak", "Nothing is on right now")
+        dropLineup()
+        if m.mode = "session"
+            m.loadState = "refused"
+            showCard("StationBreak", "Your library does not have enough to fill the channels yet. Press OK to try again")
+        else
+            showCard("StationBreak", "Nothing is on right now")
+        end if
         return
+    end if
+    if m.mode = "session"
+        m.loadState = "ready"
     end if
     ' Keep the channel the viewer is on across a rebuild; first time, the lowest number (recalling the last channel is the Jellyfin
     ' slice's, with the stored preferences).
@@ -137,6 +205,112 @@ sub onLineup(event as object)
         emitTuned()
         showBanner()
     end if
+end sub
+
+' The lineup is gone (a refusal, a sign-out): nothing to flip, tune or show, and what was playing stops.
+sub dropLineup()
+    if m.guideOpen
+        closeGuide()
+    end if
+    m.lineup = invalid
+    m.model = invalid
+    m.order = []
+    m.channel = invalid
+    m.blockTimer.control = "stop"
+    m.air = invalid
+    m.lastStartMs = invalid
+    stopStream()
+end sub
+
+' ---------------------------------------------------------------------------------------------------------------- the library (session)
+
+' A session is set: read the server's library, then choose the channels from it. One SnapshotTask node per attempt.
+sub beginLibrary()
+    stopLibraryTask()
+    dropLineup()
+    m.mode = "session"
+    m.loadState = "loading"
+    m.attemptFingerprint = ResultGateFingerprint(m.global.session)
+    newAttempt()
+    showCard("Loading your library", "Starting")
+    task = CreateObject("roSGNode", "SnapshotTask")
+    task.observeField("progress", "onSnapshotProgress")
+    task.observeField("result", "onSnapshotResult")
+    m.loadTask = task
+    task.control = "RUN"
+end sub
+
+sub stopLibraryTask()
+    if m.loadTask <> invalid
+        m.loadTask.unobserveField("progress")
+        m.loadTask.unobserveField("result")
+        m.loadTask.cancel = true
+        m.loadTask.control = "STOP"
+        m.loadTask = invalid
+    end if
+end sub
+
+' Counts only: nothing the server said is shown here.
+sub onSnapshotProgress(event as object)
+    if m.mode <> "session" or m.loadState <> "loading"
+        return
+    end if
+    if m.loadTask = invalid
+        return
+    end if
+    if not event.getRoSGNode().isSameNode(m.loadTask)
+        return
+    end if
+    p = event.getData()
+    if type(p) <> "roAssociativeArray"
+        return
+    end if
+    showCard("Loading your library", countText(p.items) + " titles, " + countText(p.series) + " series, " + countText(p.collections) + " collections")
+end sub
+
+function countText(value as dynamic) as string
+    if type(value) = "Integer" or type(value) = "roInt" or type(value) = "roInteger"
+        return value.toStr()
+    end if
+    return "0"
+end function
+
+' What ResultGate.bs decides over: the scene's state now, and who is signed in now against who this attempt began for.
+function gateView(senderCurrent as boolean) as object
+    active = activeSession() <> invalid
+    now = ""
+    if active
+        now = ResultGateFingerprint(m.global.session)
+    end if
+    return { mode: m.mode, loadState: m.loadState, revision: m.revision, sessionActive: active, senderCurrent: senderCurrent, fingerprint: now, attemptFingerprint: m.attemptFingerprint }
+end function
+
+sub onSnapshotResult(event as object)
+    result = event.getData()
+    current = false
+    if m.loadTask <> invalid
+        current = event.getRoSGNode().isSameNode(m.loadTask)
+    end if
+    view = gateView(current)
+    if not ResultGateSnapshot(view, result)
+        return
+    end if
+    serverId = m.loadTask.serverId
+    stopLibraryTask()
+    if result.ok = true
+        m.loadState = "choosing"
+        showCard("Loading your library", "Choosing your channels")
+        m.task.snapshot = result.value
+        m.task.serverId = serverId
+        startLineupTask()
+        return
+    end if
+    m.loadState = "failed"
+    if result.reason = "SessionExpired"
+        m.top.sessionExpired = true
+        return
+    end if
+    showCard("StationBreak", "Your library could not be loaded. Press OK to try again")
 end sub
 
 ' ---------------------------------------------------------------------------------------------------------------- tuning
@@ -191,7 +365,7 @@ end sub
 ' The picture rectangle: full screen, or the guide's corner window (spec 17 P2). x, y, width, height at 1920 x 1080.
 sub setPicture(full as boolean)
     rect = [0, 0, 1920, 1080]
-    titleFont = "font:LargestBoldSystemFont"
+    titleFont = "font:LargeBoldSystemFont"
     lineFont = "font:MediumSystemFont"
     if not full
         rect = [1184, 54, 640, 360]
@@ -251,6 +425,13 @@ sub onStreamChanged()
         showChannelCard()
         return
     end if
+    if m.mode = "" and activeSession() = invalid
+        ' A demo stream with no server: the stand-in lineup, for the no-server run only.
+        m.mode = "standin"
+        newAttempt()
+        showCard("StationBreak", "Loading the lineup")
+        startLineupTask()
+    end if
     content = CreateObject("roSGNode", "ContentNode")
     content.url = url
     format = m.top.streamFormat
@@ -270,6 +451,18 @@ end sub
 ' Never print the content, the URL or the error message: a playback URL can carry a key.
 sub onVideoState()
     state = m.video.state
+    ' Debug builds: the state word and the player's error code only (never its message, which can hold a URL).
+    JfDebugTrace("video:" + JfDebugWord(state), invalid, m.video.errorCode)
+    if state = "error"
+        ' The player's errorInfo: category and source as plain words, errcode as a number. Never dbgmsg or errorStr (they can hold a URL).
+        info = m.video.errorInfo
+        if type(info) = "roAssociativeArray"
+            JfDebugTrace("video:errorinfo", { reason: JfDebugWord(info.category) }, info.errcode)
+            JfDebugTrace("video:errorsource", { reason: JfDebugWord(info.source) }, info.drmerrcode)
+        else
+            JfDebugTrace("video:noerrorinfo", invalid, invalid)
+        end if
+    end if
     if state = "error"
         m.hasStream = false
         if activeSession() <> invalid and m.air <> invalid
@@ -320,10 +513,29 @@ end sub
 sub onSessionChanged()
     if activeSession() = invalid
         endSession()
+    else if m.mode <> "session"
+        beginLibrary()
+    else if not ResultGateSameSignIn({ fingerprint: ResultGateFingerprint(m.global.session), attemptFingerprint: m.attemptFingerprint })
+        ' Another sign-in while this one's library was loading or shown (without a cleared session in between): everything of the
+        ' first goes, then the second starts over.
+        endSession()
+        beginLibrary()
     end if
 end sub
 
 sub endSession()
+    if m.mode = "session"
+        ' Signed out: the library, the lineup and the picture all go; the next session starts over.
+        m.sessionLive = false
+        stopLibraryTask()
+        newAttempt()
+        dropLineup()
+        m.mode = ""
+        m.loadState = ""
+        m.attemptFingerprint = ""
+        showCard("StationBreak", "")
+        return
+    end if
     if not m.sessionLive
         return
     end if
@@ -380,16 +592,21 @@ end sub
 ' on a URL a server supplied (a playlist's or a segment's own address is the player's business, and the header goes with the request).
 sub playItem(session as object, what as object)
     m.lastStartMs = clockNowMs()
-    input = { baseUrl: session.baseUrl, itemId: what.itemId, deviceId: session.deviceId, token: session.token }
+    ' Jellyfin refuses master.m3u8 without MediaSourceId (400, measured against the throwaway server). An item's default media source has
+    ' the item's own ID; the reference takes it from PlaybackInfo, which also covers items with several versions (follow-up).
+    input = { baseUrl: session.baseUrl, itemId: what.itemId, mediaSourceId: what.itemId, deviceId: session.deviceId, token: session.token }
     result = PlaybackContent(input, what.offsetMs)
     stopStream()
     m.air = { blockStartMs: what.blockStartMs, itemId: what.itemId }
     if not result.ok
+        JfDebugTrace("play:content", result, invalid)
         showProblemCard()
         return
     end if
     content = CreateObject("roSGNode", "ContentNode")
     ' update() with create-fields: HttpHeaders is set where the firmware has it (unverified, see the device checklist).
+    JfDebugTrace("play:offsetseconds", invalid, int(what.offsetMs / 1000#))
+    JfDebugTrace("play:playstart", invalid, int(result.value.playStart))
     content.update({
         url: result.value.url,
         streamFormat: result.value.streamFormat,
@@ -476,6 +693,10 @@ end sub
 function onKeyEvent(key as string, press as boolean) as boolean
     if not press
         return false
+    end if
+    if key = "OK" and m.mode = "session" and (m.loadState = "failed" or m.loadState = "refused")
+        beginLibrary()
+        return true
     end if
     if m.guideOpen
         ' The guide has the focus and takes its own keys; one that bubbles up is not ours either.

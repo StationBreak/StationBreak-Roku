@@ -78,10 +78,10 @@ function mapOfFlat(flat as object) as object
 end function
 
 function sameOrBothMissing(a as dynamic, b as dynamic) as boolean
-    if type(a) = "Invalid"
-        return type(b) = "Invalid"
+    if a = invalid
+        return b = invalid
     end if
-    if type(b) = "Invalid"
+    if b = invalid
         return false
     end if
     return a = b
@@ -91,10 +91,10 @@ end function
 
 sub runShuffleV1(c as object, label as string)
     seedN = U64FromHex(c.seedNHex)
-    if type(c.seedHex) <> "Invalid"
+    if c.seedHex <> invalid
         derived = EpochSeed(U64FromHex(c.seedHex), c.n)
         ok = false
-        if type(derived) <> "Invalid"
+        if derived <> invalid
             ok = U64ToHex(derived) = c.seedNHex
         end if
         vcheck(label + ": seed_n from seed and n", ok)
@@ -117,7 +117,7 @@ sub runChronological(c as object, label as string)
         if byId.doesExist(k.id)
             item = byId[k.id]
             undated = 0
-            if type(item.dateText) = "Invalid"
+            if item.dateText = invalid
                 undated = 1
             end if
             ok = undated = k.undated and sameOrBothMissing(item.dateText, k.date)
@@ -195,7 +195,7 @@ sub runCappedShuffle(c as object, label as string)
     seedN = U64FromHex(c.seedNHex)
     derived = EpochSeed(U64FromHex(c.seedHex), c.n)
     seedOk = false
-    if type(derived) <> "Invalid"
+    if derived <> invalid
         seedOk = U64ToHex(derived) = c.seedNHex
     end if
     vcheck(label + ": seed_n from seed and n", seedOk)
@@ -245,7 +245,7 @@ sub runInOrder(c as object, label as string)
         if i < groups.count()
             got = groups[i]
             undated = 0
-            if type(got.firstDate) = "Invalid"
+            if got.firstDate = invalid
                 undated = 1
             end if
             ok = got.groupId = want.groupId and undated = want.undated and sameOrBothMissing(got.firstDate, want.date) and listsEqual(idsOf(got.items), want.itemIds)
@@ -265,7 +265,7 @@ sub runCurated(c as object, label as string)
     seedN = U64FromHex(c.seedNHex)
     derived = EpochSeed(U64FromHex(c.seedHex), c.n)
     seedOk = false
-    if type(derived) <> "Invalid"
+    if derived <> invalid
         seedOk = U64ToHex(derived) = c.seedNHex
     end if
     vcheck(label + ": seed_n from seed and n", seedOk)
@@ -364,7 +364,7 @@ sub runFile(fileName as string, cases as object)
         label = fileName + ": " + c.name
         mode = c.mode
         if mode = "shuffle"
-            if type(c.caps) = "Invalid"
+            if c.caps = invalid
                 runShuffleV1(c, label)
             else
                 runCappedShuffle(c, label)
@@ -500,7 +500,7 @@ sub runItem17CappedShuffle()
     check("item 17 capped shuffle: A1 f A2 A3 g A4 A5", listsEqual(namesOf(idsOf(result), names), ["A1", "f", "A2", "A3", "g", "A4", "A5"]))
     tightSeries = []
     for each walkStep in trace
-        tightSeries.push(type(walkStep.tight) <> "Invalid")
+        tightSeries.push(walkStep.tight <> invalid)
     end for
     check("item 17 capped shuffle: A is tight at N = 7, 5, 4, 2 and 1 and not at N = 6 and 3", listsEqual(tightSeries, [true, false, true, true, false, true, true]))
     check("item 17 capped shuffle: N counts down from 7", trace[0].n = 7 and trace[6].n = 1)

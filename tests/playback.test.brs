@@ -31,7 +31,7 @@ end function
 
 function refused(input as object, offsetMs as double) as boolean
     result = PlaybackContent(input, offsetMs)
-    return result.ok = false and type(result.reason) = "String" and result.value = invalid
+    return result.ok = false and (type(result.reason) = "String" or type(result.reason) = "roString") and result.value = invalid
 end function
 
 ' A refusal never repeats what it was given.
@@ -40,7 +40,7 @@ function reasonLeaksNothing(input as object, offsetMs as double) as boolean
     reason = result.reason
     for each key in input
         value = input[key]
-        if type(value) = "String" and len(value) > 3
+        if (type(value) = "String" or type(value) = "roString") and len(value) > 3
             if instr(1, reason, value) > 0
                 return false
             end if
@@ -51,7 +51,7 @@ end function
 
 function blockOf(startMs as double, endMs as double, itemNumber as dynamic) as object
     itemId = invalid
-    if type(itemNumber) <> "Invalid"
+    if itemNumber <> invalid
         itemId = hid(itemNumber)
     end if
     return { startMs: startMs, endMs: endMs, itemId: itemId, mediaStartOffsetMs: 0# }

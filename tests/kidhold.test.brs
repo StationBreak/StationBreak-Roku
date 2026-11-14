@@ -37,7 +37,7 @@ end sub
 
 sub eqInt(label as string, actual as dynamic, expected as integer)
     ok = false
-    if type(actual) = "Integer" or type(actual) = "roInt"
+    if (type(actual) = "Integer" or type(actual) = "roInt" or type(actual) = "roInteger") or (type(actual) = "Integer" or type(actual) = "roInt" or type(actual) = "roInteger")
         ok = actual = expected
     end if
     check(m.name + ": " + label, ok)
@@ -45,14 +45,14 @@ end sub
 
 sub eqStr(label as string, actual as dynamic, expected as string)
     ok = false
-    if type(actual) = "String" or type(actual) = "roString"
+    if (type(actual) = "String" or type(actual) = "roString") or (type(actual) = "String" or type(actual) = "roString")
         ok = RulesStrEq(actual, expected)
     end if
     check(m.name + ": " + label, ok)
 end sub
 
 sub isNone(label as string, actual as dynamic)
-    check(m.name + ": " + label, type(actual) = "Invalid")
+    check(m.name + ": " + label, actual = invalid)
 end sub
 
 sub eqList(label as string, actual as dynamic, expected as object)
@@ -72,10 +72,10 @@ end sub
 
 ' A rating (text or invalid) as text for a label.
 function labelOf(value as dynamic) as string
-    if type(value) = "Invalid"
+    if value = invalid
         return "null"
     end if
-    if type(value) = "String" or type(value) = "roString"
+    if (type(value) = "String" or type(value) = "roString") or (type(value) = "String" or type(value) = "roString")
         return "[" + value + "]"
     end if
     return type(value)
@@ -88,6 +88,23 @@ function chars(codes as object) as string
         text = text + chr(code)
     end for
     return text
+end function
+
+' n copies of `unit`, built by doubling. Not String(n, unit): on a Roku String() returns "" for a large n.
+function repeatText(n as integer, unit as string) as string
+    out = ""
+    piece = unit
+    remaining = n
+    while remaining > 0
+        if remaining mod 2 = 1
+            out = out + piece
+        end if
+        remaining = remaining \ 2
+        if remaining > 0
+            piece = piece + piece
+        end if
+    end while
+    return out
 end function
 
 ' A canonical ID made of n in hex, zero padded.
@@ -600,7 +617,7 @@ function rulesOf(exclusions as string, maxRating as dynamic) as object
     if len(exclusions) > 0
         members = members + "`exclusions`:" + exclusions + ","
     end if
-    if type(maxRating) <> "Invalid"
+    if maxRating <> invalid
         members = members + "`maxRating`:`" + maxRating + "`,"
     end if
     text = "{`formatVersion`:1,`seed`:`0`,`sources`:[{`type`:`library`,`id`:`" + libId() + "`}]," + members + "`timing`:{`broadcastDay`:{`utcOffsetMinutes`:0}}}"
@@ -950,9 +967,9 @@ sub portKotlinBlankAndTrimMatchKotlin()
     eqStr("trim leaves U+200B", KotlinTrim(chars([&h200B]) + "a"), chars([&h200B]) + "a")
     eqStr("trim of an untrimmed text", KotlinTrim("abc"), "abc")
     ' A long text is trimmed without reading it a character at a time.
-    padded = string(5000, chr(160)) + "x" + string(5000, chr(&h2007))
+    padded = repeatText(5000, chr(160)) + "x" + repeatText(5000, chr(&h2007))
     eqStr("a long padded text", KotlinTrim(padded), "x")
-    isTrue("a long blank text", KotlinIsBlank(string(5000, chr(&h202F))))
+    isTrue("a long blank text", KotlinIsBlank(repeatText(5000, chr(&h202F))))
 end sub
 
 sub portTheSnapshotsRatingIsTextOrNothingAndAnythingElseFailsClosed()
@@ -1021,10 +1038,11 @@ sub portTheRatingFactsAreWhatTheHoldsRead()
 end sub
 
 sub portAMegabyteOfNoBreakSpacesIsStillKotlinBlank()
-    big = string(1000000, chr(160))
+    big = repeatText(1000000, chr(160))
     isTrue("KotlinIsBlank of a megabyte of U+00A0", KotlinIsBlank(big))
     eqStr("KotlinTrim of it", KotlinTrim(big), "")
     facts = RatingFactsOf(big)
+    print "INFO nbsp-megabyte: len=" + len(big).toStr() + " blank=" + facts.blank.toStr() + " absent=" + facts.absent.toStr()
     isTrue("its facts are blank", facts.blank)
     isFalse("and it is not absent", facts.absent)
     isNone("and it is on no ladder", facts.name)
@@ -1033,12 +1051,13 @@ sub portAMegabyteOfNoBreakSpacesIsStillKotlinBlank()
     isFalse("padded NR is not blank", padded.blank)
     eqStr("padded NR trims to the unrated spelling", padded.unrated, "NR")
     isTrue("an animated family film padded NR passes", AnimatedFamilyHolds(filmWithId(51, big + "NR" + big, animatedFamily(), []), invalid))
-    long = RatingFactsOf(string(100000, "x"))
+    long = RatingFactsOf(repeatText(100000, "x"))
+    print "INFO letters-100k: blank=" + long.blank.toStr() + " absent=" + long.absent.toStr()
     isFalse("100,000 letters are not blank", long.blank)
     isNone("100,000 letters have no unrated spelling", long.unrated)
-    isFalse("an animated family film with them does not pass", AnimatedFamilyHolds(filmWithId(52, string(100000, "x"), animatedFamily(), []), invalid))
+    isFalse("an animated family film with them does not pass", AnimatedFamilyHolds(filmWithId(52, repeatText(100000, "x"), animatedFamily(), []), invalid))
     ' A megabyte of ordinary spaces: the ladder trims them (U+0020 of any length), so "PG" in them is PG.
-    spaces = RatingFactsOf(string(1000000, " ") + "PG")
+    spaces = RatingFactsOf(repeatText(1000000, " ") + "PG")
     eqStr("a megabyte of spaces then PG is PG", spaces.name, "PG")
 end sub
 
@@ -1071,7 +1090,7 @@ sub portACostThatDoesNotGrowWithEpisodesTimesRatingLength()
     ' once when the snapshot is built, the evaluation never touches the text, so the two cost the same. The snapshots (and their
     ' facts) are built outside the timing; the rules too.
     shortSnapshot = longSeriesSnapshot(40, string(10, "x"))
-    largeSnapshot = longSeriesSnapshot(40, string(1000000, chr(160)))
+    largeSnapshot = longSeriesSnapshot(40, repeatText(1000000, chr(160)))
     for each policy in [PoolPolicyKidsOnly(), PoolPolicyGrownUp(), PoolPolicyOpen()]
         base = longSeriesTime(shortSnapshot, policy)
         long = longSeriesTime(largeSnapshot, policy)

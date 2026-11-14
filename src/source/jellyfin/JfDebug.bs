@@ -1,0 +1,32 @@
+' Debug-build console trace for sign-in and Jellyfin calls. Include it wherever JfDebugTrace is called.
+' DEBUG BUILDS ONLY (bs_const SB_DEBUG_SIGNIN): one console line naming the stage, the failure kind and the HTTP status. Never the URL,
+' the host, a header, the body, a token or a name: only these fixed words and numbers. Compiled out of a default build.
+function JfDebugTrace(stage as string, failure as dynamic, code as dynamic) as string
+    reason = "-"
+    if type(failure) = "roAssociativeArray"
+        if failure.reason <> invalid
+            reason = JfDebugWord(failure.reason)
+        end if
+    end if
+    status = "-"
+    if code <> invalid
+        status = code.toStr()
+    end if
+    line = "[sb-debug] call stage=" + stage + " kind=" + reason + " http=" + status
+    #if SB_DEBUG_SIGNIN
+        print line
+    #end if
+    ' Returned so a default build (no print) still uses it; callers ignore it. It holds only fixed words and numbers.
+    return line
+end function
+
+' Only a plain word (letters, digits) is printed; anything else is replaced, so no text from a server can reach the console.
+function JfDebugWord(value as dynamic) as string
+    if type(value) <> "String" and type(value) <> "roString"
+        return "?"
+    end if
+    if not CreateObject("roRegex", "^[A-Za-z0-9]{1,40}(?![\s\S])", "").isMatch(value)
+        return "?"
+    end if
+    return value
+end function

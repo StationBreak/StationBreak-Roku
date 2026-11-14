@@ -105,7 +105,11 @@ function JfSessionFromAuth(address as dynamic, acknowledgement as dynamic, devic
     if not JfSame(info.id, auth.serverId)
         return JfFail("ServerMismatch")
     end if
-    return JfSessionCheck({ address: address, acknowledgement: acknowledgement, userId: auth.userId, token: auth.accessToken, deviceId: deviceId, bound: true })
+    serverId = JfIdOf(info.id)
+    if serverId = invalid
+        return JfFail("NotJellyfin")
+    end if
+    return JfSessionCheck({ address: address, acknowledgement: acknowledgement, userId: auth.userId, token: auth.accessToken, serverId: serverId, deviceId: deviceId, bound: true })
 end function
 
 ' The session that revokes a token a sign-in just issued and the app refuses to keep (a server-id mismatch): the token is sent to the address

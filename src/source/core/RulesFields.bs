@@ -147,7 +147,16 @@ function RulesInt(element as dynamic, path as string) as object
     if value& < -2147483648& or value& > 2147483647&
         return RulesFieldBad(path + " must be a whole number")
     end if
-    return RulesFieldOk(Cint(value&))
+    ' In range: read again as an Integer. Not CInt(value&): on a device CInt() takes a Float (24 bits) and loses the low digits.
+    ' Built on the negative side, which also holds -2147483648.
+    n = 0
+    for i = start to len(text)
+        n = n * 10 - (asc(mid(text, i, 1)) - 48)
+    end for
+    if not negative
+        n = -n
+    end if
+    return RulesFieldOk(n)
 end function
 
 ' `element` as a whole number from `low` to `high`, or a failure. Ported from

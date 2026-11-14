@@ -23,10 +23,62 @@ function jq(text as string) as string
 end function
 
 function same(a as dynamic, b as string) as boolean
-    if type(a) <> "roString" and type(a) <> "String"
+    if (type(a) <> "String" and type(a) <> "roString") and (type(a) <> "String" and type(a) <> "roString")
         return false
     end if
     return RulesStrEq(a, b)
+end function
+
+' Anything turned into short printable text for a diagnostic line: never file contents.
+function infoText(v as dynamic) as string
+    if v = invalid
+        return "invalid"
+    end if
+    t = type(v)
+    if t = "String" or t = "roString"
+        if len(v) > 80
+            return left(v, 80) + "..."
+        end if
+        return v
+    end if
+    if t = "Integer" or t = "roInt" or t = "roInteger" or t = "LongInteger" or t = "roLongInteger"
+        return v.toStr()
+    end if
+    return t
+end function
+
+' n copies of `unit`, built by doubling. Not String(n, unit): on a Roku String() returns "" for a large n.
+function repeatText(n as integer, unit as string) as string
+    out = ""
+    piece = unit
+    remaining = n
+    while remaining > 0
+        if remaining mod 2 = 1
+            out = out + piece
+        end if
+        remaining = remaining \ 2
+        if remaining > 0
+            piece = piece + piece
+        end if
+    end while
+    return out
+end function
+
+' True on a Roku: a supplementary-plane character decoded from UTF-8 is one unit there, two in the headless interpreter.
+function onDevice() as boolean
+    emoji = CreateObject("roByteArray")
+    emoji.FromHexString("f09f9880")
+    return len(emoji.ToAsciiString()) = 1
+end function
+
+' Reads `text` with the byte reader on a device (as the app does) and with the text reader in the interpreter.
+function readAsDevice(text as string) as object
+    if onDevice()
+        bytes = CreateObject("roByteArray")
+        bytes.FromAsciiString(text)
+        return RulesReadBytes(bytes)
+    end if
+    return RulesReadText(text)
 end function
 
 function Body() as string
@@ -79,8 +131,10 @@ sub main()
     b.FromAsciiString(jq("{`formatVersion`:1" + Body()))
     check("bytes are read", same(RulesReadBytes(b).kind, "ok"))
     big = CreateObject("roByteArray")
-    big.FromAsciiString(String(RulesLimits().maxBytes + 1, " "))
+    big.FromAsciiString(repeatText(RulesLimits().maxBytes + 1, " "))
+    print "INFO too-many-bytes: count=" + big.Count().toStr() + " max=" + RulesLimits().maxBytes.toStr()
     r = RulesReadBytes(big)
+    print "INFO too-many-bytes: kind=" + r.kind + " reason=" + infoText(r.reason)
     check("too many bytes", same(r.kind, "invalid") and same(r.reason, "The file is larger than 256 KiB"))
     bom = CreateObject("roByteArray")
     bom.FromHexString("efbbbf7b7d")
@@ -88,11 +142,14 @@ sub main()
     lone = CreateObject("roByteArray")
     lone.FromHexString("7b2261223a22eda080227d")
     check("a raw lone surrogate in the bytes is invalid", same(RulesReadBytes(lone).kind, "invalid"))
-    huge = jq("{`formatVersion`:" + String(200000, "9") + Body())
+    huge = jq("{`formatVersion`:" + repeatText(200000, "9") + Body())
     t0 = CreateObject("roTimespan")
-    r = RulesReadText(huge)
+    r = readAsDevice(huge)
+    print "INFO huge-version: len=" + len(huge).toStr() + " kind=" + r.kind + " version=" + infoText(r.version) + " reason=" + infoText(r.reason) + " ms=" + t0.TotalMilliseconds().toStr()
     check("a huge digit-string version is newer, read in linear time", same(r.kind, "updateRequired") and same(r.version, "9223372036854775807") and t0.TotalMilliseconds() < 40000)
-    check("a huge negative version is below one", same(RulesReadText(jq("{`formatVersion`:-" + String(200000, "9") + Body())).reason, "formatVersion must be 1 or more"))
+    neg = readAsDevice(jq("{`formatVersion`:-" + repeatText(200000, "9") + Body()))
+    print "INFO huge-negative: kind=" + neg.kind + " reason=" + infoText(neg.reason)
+    check("a huge negative version is below one", same(neg.reason, "formatVersion must be 1 or more"))
     check("not a byte array",same(RulesReadBytes("{}").kind, "invalid") and same(RulesReadBytes("{}").reason, "The file could not be read"))
 
     ' Classification.

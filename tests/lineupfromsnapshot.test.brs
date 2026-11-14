@@ -212,7 +212,7 @@ sub testOneStarter()
             covered = false
         end if
         for each block in day.blocks
-            if type(block.itemId) <> "Invalid"
+            if block.itemId <> invalid
                 programmes = programmes + 1
             end if
         end for
@@ -253,7 +253,7 @@ sub testLineup()
     uniqueNumbers = {}
     for each channel in lineup.channels
         uniqueNumbers[channel.number.toStr()] = true
-        if type(channel.hidden) <> "Invalid"
+        if channel.hidden <> invalid
             allProgrammes = false
         end if
         ' The window 22:00 to 05:00 is inside the broadcast day that starts at 06:00 local: one day.
@@ -273,7 +273,7 @@ sub testLineup()
                 blockCapOk = false
             end if
             for each block in day.blocks
-                if type(block.itemId) <> "Invalid"
+                if block.itemId <> invalid
                     if not lineup.items.doesExist(block.itemId)
                         inItems = false
                     end if
@@ -297,7 +297,7 @@ sub testLineup()
             titlesOk = false
         end if
         if info.kind = "episode"
-            if type(info.season) <> "Integer" or type(info.episode) <> "Integer" or not startsWith(info.seriesName, "Show ")
+            if (type(info.season) <> "Integer" and type(info.season) <> "roInt" and type(info.season) <> "roInteger") or (type(info.episode) <> "Integer" and type(info.episode) <> "roInt" and type(info.episode) <> "roInteger") or not startsWith(info.seriesName, "Show ")
                 titlesOk = false
             end if
         else if info.kind <> "movie"
@@ -320,8 +320,35 @@ sub testLineup()
     first = model.rows[0].cells[0]
     check("the first cell is a programme that holds the half hour of now", first.kind = "program" and first.shownStartMs <= model.originMs and first.endMs > model.originMs)
     onAir = GuideWhatsOn(lineup.channels[0], nowMs)
-    check("what's on at now is a programme", type(onAir) = "roAssociativeArray" and type(onAir.item) <> "Invalid")
+    check("what's on at now is a programme", type(onAir) = "roAssociativeArray" and onAir.item <> invalid)
     check("the flipping order is every channel, by number", GuideFlipOrder(lineup).count() = 5)
+
+    ' The ids the lineup carries are the ones PlaybackContent plays (32 lower-case hex): every block's item, and what is on air now.
+    playable = true
+    for each channel in lineup.channels
+        for each day in channel.days
+            for each block in day.blocks
+                if block.itemId <> invalid
+                    made = PlaybackContent({ baseUrl: "http://192.168.1.10:8096", itemId: block.itemId, deviceId: "dev-1", token: "tok-1" }, 0#)
+                    if not made.ok or StrictId(block.itemId) = invalid
+                        playable = false
+                    end if
+                end if
+            end for
+        end for
+    end for
+    check("every item id in the lineup is one PlaybackContent accepts", playable)
+    what = PlaybackWhatNow(lineup.channels[0], nowMs, invalid)
+    check("what to play now on the first channel is an item PlaybackContent accepts", what.action = "play" and PlaybackContent({ baseUrl: "http://192.168.1.10:8096", itemId: what.itemId, deviceId: "dev-1", token: "tok-1" }, 0#).ok)
+end sub
+
+' The kid hold's folded lists are worked out once and kept: the same values as a fresh fold, and the same object every time.
+sub testKidHoldMemo()
+    fresh = { genres: NameFoldNames(KidHoldGenres()), studios: NameFoldNames(KidHoldStudios()) }
+    first = KidHoldNew()
+    second = KidHoldNew()
+    check("the kid hold equals a fresh fold", FormatJson(first) = FormatJson(fresh))
+    check("a second call gives the same hold", FormatJson(second) = FormatJson(first))
 end sub
 
 sub main()
@@ -333,6 +360,7 @@ sub main()
     testRefusals()
     testOneStarter()
     testCandidateCap()
+    testKidHoldMemo()
     testLineup()
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

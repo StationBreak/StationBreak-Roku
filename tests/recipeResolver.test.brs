@@ -105,10 +105,10 @@ function badItemsMatching(kid as object) as object
         end if
         for each rating in ratings
             o = { genres: genres, tags: tags }
-            if type(rating) <> "Invalid"
+            if rating <> invalid
                 o.officialRating = rating
             end if
-            if type(year) <> "Invalid"
+            if year <> invalid
                 o.productionYear = year
             end if
             out.push(movie(n, o))
@@ -117,7 +117,7 @@ function badItemsMatching(kid as object) as object
         ' A well-rated episode of a series the snapshot does not have is still blocked.
         ghostSeries = &h9000 + n
         o = { genres: genres, tags: tags, officialRating: "G" }
-        if type(year) <> "Invalid"
+        if year <> invalid
             o.productionYear = year
         end if
         out.push(episode(n, ghostSeries, o))

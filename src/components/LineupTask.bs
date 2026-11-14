@@ -9,6 +9,8 @@ sub build()
     nowMs = (0# + m.top.nowSeconds) * 1000#
     offset = m.top.utcOffsetMinutes
     serverId = m.top.serverId
+    ' The attempt this run was started for: handed back so the scene can drop a result of an earlier one (ResultGate.bs).
+    revision = m.top.snapshotRevision
     useReal = hasSnapshot(m.top.snapshot)
     source = "demo"
     if useReal
@@ -41,7 +43,40 @@ sub build()
                     snapshot = built.value
                 end if
             end if
+            traceItems = invalid
+            if type(snapshot) = "roAssociativeArray"
+                if type(snapshot.items) = "roArray"
+                    traceItems = snapshot.items.count()
+                end if
+            end if
+            JfDebugTrace("lineup:snapshotitems", invalid, traceItems)
             made = LineupFromSnapshot(snapshot, serverId, nowMs, offset, { timer: clock })
+            if not made.ok
+                JfDebugTrace("lineup:refused", made, invalid)
+            else if type(made.value) = "roAssociativeArray"
+                if type(made.value.channels) = "roArray"
+                    JfDebugTrace("lineup:channels", invalid, made.value.channels.count())
+                    traceHidden = 0
+                    for each traceChannel in made.value.channels
+                        if traceChannel.hidden <> invalid
+                            traceHidden = traceHidden + 1
+                        end if
+                    end for
+                    JfDebugTrace("lineup:hidden", invalid, traceHidden)
+                end if
+                traceStats = made.value.stats
+                if type(traceStats) = "roAssociativeArray"
+                    JfDebugTrace("lineup:considered", invalid, traceStats.considered)
+                    JfDebugTrace("lineup:qualifying", invalid, traceStats.qualifying)
+                    JfDebugTrace("lineup:threshold", invalid, LineupFinaliseThreshold())
+                    if type(traceStats.reasons) = "roArray"
+                        for each traceReason in traceStats.reasons
+                            ' Fixed phrases from LineupFromSnapshot.bs; spaces dropped so the trace's plain-word filter keeps them.
+                            JfDebugTrace("lineup:reason", { reason: traceReason.replace(" ", "") }, invalid)
+                        end for
+                    end if
+                end if
+            end if
             if made.ok
                 lineup = made.value
                 stats = made.value.stats
@@ -53,13 +88,18 @@ sub build()
             end if
         end if
     end if
+    if lineup = invalid and source = "snapshot"
+        ' A real library the engine refused: NO stand-in (its item ids are made up and must never reach a server). The scene shows a fixed line.
+        m.top.result = { lineup: invalid, model: invalid, source: "refused", stats: invalid, reason: reason, revision: revision }
+        return
+    end if
     if lineup = invalid
-        ' No snapshot, or the engine could not choose a lineup: the stand-in, so the screens still work.
+        ' No snapshot, or the engine could not choose a lineup over the made-up library: the stand-in, so the screens still work.
         source = "demo"
         lineup = DemoLineup(nowMs, offset)
     end if
     model = GuideBuildModel(lineup, nowMs, GuideWindowSpanMs())
-    m.top.result = { lineup: lineup, model: model, source: source, stats: stats, reason: reason }
+    m.top.result = { lineup: lineup, model: model, source: source, stats: stats, reason: reason, revision: revision }
 end sub
 
 function hasSnapshot(value as dynamic) as boolean

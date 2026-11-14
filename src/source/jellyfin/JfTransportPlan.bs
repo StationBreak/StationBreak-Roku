@@ -177,7 +177,7 @@ function JfAnswerOf(code as integer, body as dynamic, contentLength as dynamic, 
     end if
     large = false
     if JfIsText(contentLength)
-        if CreateObject("roRegex", "^[0-9]{1,15}$", "").isMatch(contentLength)
+        if CreateObject("roRegex", "^[0-9]{1,15}(?![\s\S])", "").isMatch(contentLength)
             if val(contentLength) > maxBytes
                 large = true
             end if
@@ -199,7 +199,7 @@ function JfSentBytes(body as dynamic, contentLength as dynamic) as integer
         size = len(body)
     end if
     if JfIsText(contentLength)
-        if CreateObject("roRegex", "^[0-9]{1,9}$", "").isMatch(contentLength)
+        if CreateObject("roRegex", "^[0-9]{1,9}(?![\s\S])", "").isMatch(contentLength)
             declared = val(contentLength)
             if declared > size
                 size = declared

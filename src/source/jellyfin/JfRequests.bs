@@ -299,7 +299,7 @@ function JfRequestUrl(address as dynamic, request as dynamic) as dynamic
         return invalid
     end if
     segments = request.path.split("/")
-    plain = CreateObject("roRegex", "^[A-Za-z0-9._-]+$", "")
+    plain = CreateObject("roRegex", "^[A-Za-z0-9._-]+(?![\s\S])", "")
     for each segment in segments
         if len(segment) = 0 or segment = "." or segment = ".." or not plain.isMatch(segment)
             return invalid

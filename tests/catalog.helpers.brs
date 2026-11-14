@@ -29,7 +29,7 @@ function v2RecipesOf(specs as object) as object
             hints = []
         end if
         optIn = false
-        if type(spec.lookup("optIn")) = "Boolean"
+        if (type(spec.lookup("optIn")) = "Boolean" or type(spec.lookup("optIn")) = "roBoolean")
             optIn = spec.optIn
         end if
         made = RecipeNew({

@@ -99,7 +99,8 @@ sub main()
     for each notNumber in ["`5`", "true", "null", "[]", "{}"]
         check("int refuses a non-number " + notNumber, badWith(RulesInt(V(notNumber), "q.r"), "q.r must be a whole number"))
     end for
-    check("int result is an integer", type(RulesInt(V("12"), "p").value) = "roInt" or type(RulesInt(V("12"), "p").value) = "Integer")
+    t = type(RulesInt(V("12"), "p").value)
+    check("int result is an integer", t = "Integer" or t = "roInt" or t = "roInteger")
 
     ' ---- ranged ----
     check("ranged inside", RulesRanged(V("5"), "p", 1, 10).ok and RulesRanged(V("5"), "p", 1, 10).value = 5)

@@ -11,7 +11,7 @@ sub check(name as string, ok as boolean)
 end sub
 
 function same(a as dynamic, b as string) as boolean
-    if type(a) <> "roString" and type(a) <> "String"
+    if (type(a) <> "String" and type(a) <> "roString") and (type(a) <> "String" and type(a) <> "roString")
         return false
     end if
     return RulesStrEq(a, b)
@@ -66,7 +66,7 @@ sub main()
     check("the default grace is 6 hours", inputs.graceHours = 6)
     check("the default minimum runtime is 60000 ms", inputs.minRuntimeMs = 60000#)
     check("the default epoch is 86400000 ms", inputs.epochMs = 86400000#)
-    check("no runtime filter by default", type(inputs.runtimeFilter) = "Invalid")
+    check("no runtime filter by default", inputs.runtimeFilter = invalid)
     check("the cut-off is S - 21600000", EpochPoolCutoff(start, 6) = start - 21600000#)
 
     ' Item 13: created at S - 21600001 is in, at S - 21600000 is not.
@@ -101,14 +101,14 @@ sub main()
     ' The runtime filter: the general window and the window of the item's kind, both ends included, in minutes.
     general = EpochPoolInputsOf(rulesOf("`filters`:{`runtime`:{`minMinutes`:20,`maxMinutes`:40}},", ""))
     check("a general window is read in ms", general.runtimeFilter.minMs = 1200000# and general.runtimeFilter.maxMs = 2400000#)
-    check("a window not given is open", type(general.runtimeFilter.episodeMinMs) = "Invalid" and type(general.runtimeFilter.movieMaxMs) = "Invalid")
+    check("a window not given is open", general.runtimeFilter.episodeMinMs = invalid and general.runtimeFilter.movieMaxMs = invalid)
     check("runtime filter: 1199999 is out", not EpochPoolHas(general, itemOf(0#, invalid, 1199999#), start))
     check("runtime filter: 1200000 is in", EpochPoolHas(general, itemOf(0#, invalid, 1200000#), start))
     check("runtime filter: 2400000 is in", EpochPoolHas(general, itemOf(0#, invalid, 2400000#), start))
     check("runtime filter: 2400001 is out", not EpochPoolHas(general, itemOf(0#, invalid, 2400001#), start))
 
     perKind = EpochPoolInputsOf(rulesOf("`filters`:{`runtime`:{`episode`:{`minMinutes`:10,`maxMinutes`:30},`movie`:{`minMinutes`:80}}},", ""))
-    check("a window for one kind alone is a runtime filter", type(perKind.runtimeFilter) <> "Invalid")
+    check("a window for one kind alone is a runtime filter", perKind.runtimeFilter <> invalid)
     check("an episode of 9 minutes is out", not EpochPoolHas(perKind, episodeOf(540000#), start))
     check("an episode of 10 minutes is in", EpochPoolHas(perKind, episodeOf(600000#), start))
     check("an episode of 31 minutes is out", not EpochPoolHas(perKind, episodeOf(1860000#), start))

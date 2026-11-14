@@ -92,9 +92,9 @@ function serve(request as object) as object
     end if
     if path = "Items" and qv(request, "parentId") <> ""
         parent = qv(request, "parentId")
-        for each box in m.boxes
-            if box.id = parent
-                return sliceList(box.members, start, limit)
+        for each entry in m.boxes
+            if entry.id = parent
+                return sliceList(entry.members, start, limit)
             end if
         end for
         for each lib in m.libs
@@ -181,7 +181,7 @@ sub main()
     for n = 1 to 250
         big.push(itemJson(numId("1", n), "Movie", ",`Genres`:[`Drama`]"))
     end for
-    big.push(itemJson(numId("1", 900), "Episode", ",`SeriesId`:`" + id32("5") + "`,`SeasonId`:`" + id32("6") + "`"))
+    big.push(itemJson(numId("1", 900), "Episode", ",`Name`:`Made-up episode`,`ParentIndexNumber`:2,`IndexNumber`:7,`PremiereDate`:`2001-02-03T00:00:00Z`,`SeriesId`:`" + id32("5") + "`,`SeasonId`:`" + id32("6") + "`"))
     big.push(itemJson(numId("1", 901), "Episode", ",`SeriesId`:`" + id32("7") + "`"))
     big.push(itemJson(numId("1", 902), "Episode", ",`SeriesId`:`" + id32("8") + "`"))
     small = [itemJson(numId("2", 1), "Movie", "")]
@@ -201,12 +201,33 @@ sub main()
         ' 1 views + 2 libs * (series + items pages) + collections + members + 3 hidden lookups
         check("the request count is what the walk needs", m.calls = 1 + (1 + 2) + (1 + 1) + 1 + 1 + 2)
         check("counts only in the summary", done.counts.items = 254 and done.counts.libraries = 2 and done.counts.requests = m.calls)
+        check("details carry season, episode and premiere for the episode that has them, and nothing for one that has none", type(snap.details[numId("1", 900)]) = "roAssociativeArray" and snap.details[numId("1", 900)].season = 2 and snap.details[numId("1", 900)].episode = 7 and snap.details[numId("1", 900)].premiere <> invalid and not snap.details.doesExist(numId("1", 901)))
+        named = snap.items.count() > 0
+        for each entry in snap.items
+            if entry.id = numId("1", 900)
+                named = JfSame(entry.name, "Made-up episode")
+            end if
+        end for
+        check("the snapshot's item keeps its name", named)
+        check("no name is in the counts the task reports as progress", instr(1, FormatJson(done.counts), "Made-up") = 0)
         rules = RulesReadText(jq("{`formatVersion`:3,`seed`:`1`,`sources`:[{`type`:`library`,`id`:`" + LIB1() + "`}],`timing`:{`broadcastDay`:{`utcOffsetMinutes`:0}}}"))
         check("the rules read", rules.kind = "ok")
         if rules.kind = "ok"
             pool = PoolEvaluate(rules.rules, snap)
             check("the fetched snapshot feeds the pool: library one's items are in it", pool.ok and pool.value.items.count() = 253)
         end if
+    end if
+
+    ' ---- Item ids reach the lineup as PlaybackContent wants them: 32 lower-case hex, whatever form the server wrote ----
+    world([{ id: LIB1(), items: [itemJson("AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE", "Movie", ",`Name`:`Made-up film`,`PremiereDate`:`1999-01-02T00:00:00Z`")], series: [] }], [], {})
+    dashed = walk(sessionOf())
+    check("a dashed upper-case item id is read", dashed.kind = "done" and dashed.snapshot.items.count() = 1)
+    if dashed.kind = "done" and dashed.snapshot.items.count() = 1
+        wanted = "aaaaaaaabbbbccccddddeeeeeeeeeeee"
+        check("the snapshot's item id is the canonical 32 lower-case hex", dashed.snapshot.items[0].id = wanted and StrictId(dashed.snapshot.items[0].id) <> invalid)
+        check("its details are keyed by that same id", dashed.snapshot.details.doesExist(wanted))
+        playable = PlaybackContent({ baseUrl: "http://192.168.1.10:8096", itemId: dashed.snapshot.items[0].id, deviceId: "dev-1", token: "tok-1" }, 0#)
+        check("PlaybackContent accepts it", playable.ok)
     end if
 
     ' ---- Empty ----
@@ -253,6 +274,11 @@ sub main()
     m.fail = {}
     m.fail["Items||0"] = status(503)
     check("a server error on the collections is passed through", walk(sessionOf()).kind = "failed")
+    world([{ id: LIB1(), items: [itemJson(numId("1", 1), "Movie", ",`Name`:`Made-up named movie`")], series: [] }], [], {})
+    m.fail["Items||0"] = status(503)
+    late = walk(sessionOf())
+    check("a failure after names were read carries no name, no id and only the fixed fields", late.kind = "failed" and instr(1, FormatJson(late.failure), "Made-up") = 0 and instr(1, FormatJson(late.failure), numId("1", 1)) = 0 and late.failure.count() = 3 and late.failure.doesExist("ok") and late.failure.doesExist("reason") and late.failure.doesExist("causes") and not late.doesExist("snapshot"))
+    check("the failed step as a whole carries no name", instr(1, FormatJson(late), "Made-up") = 0 and late.count() = 2)
     direct = JfSnapshotStep(JfSnapshotStart(sessionOf()).state, { ok: false, reason: "Timeout", causes: ["timeout", "x", "http://leak.example/secret"], extra: "text" }, 0)
     check("a typed failure keeps its kind and its fixed-name causes only", direct.kind = "failed" and direct.failure.reason = "Timeout" and direct.failure.causes.count() = 1 and direct.failure.causes[0] = "timeout" and not direct.failure.doesExist("extra"))
     odd = JfSnapshotStep(JfSnapshotStart(sessionOf()).state, { ok: false, reason: "Not A Kind http://leak.example", causes: [1, "dns"] }, 0)

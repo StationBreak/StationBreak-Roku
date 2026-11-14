@@ -389,6 +389,15 @@ function JfSnapFinish(state as object) as object
         ' Server data the pool refuses (an id that is not one, two series with one id): no server text is carried.
         return JfSnapFail(JfFail("NotJellyfin"))
     end if
+    ' The scheduler's items take a season, an episode and a premiere date the snapshot does not carry (LineupFromSnapshot.bs reads them
+    ' from `details`, keyed by item id): taken from the same raw items, for those that have any of the three.
+    details = {}
+    for each raw in state.items
+        if raw.season <> invalid or raw.episode <> invalid or raw.premiere <> invalid
+            details[raw.id] = { season: raw.season, episode: raw.episode, premiere: raw.premiere }
+        end if
+    end for
+    built.value.details = details
     state.phase = "done"
     return { kind: "done", snapshot: built.value, counts: JfSnapCounts(state) }
 end function

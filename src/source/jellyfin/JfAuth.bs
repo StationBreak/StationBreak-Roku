@@ -102,7 +102,7 @@ function JfEncodeLimited(text as dynamic, limit as integer) as dynamic
     if n > limit
         return invalid
     end if
-    if CreateObject("roRegex", "^[A-Za-z0-9._~-]*$", "").isMatch(text)
+    if CreateObject("roRegex", "^[A-Za-z0-9._~-]*(?![\s\S])", "").isMatch(text)
         return text
     end if
     parts = []
@@ -232,10 +232,14 @@ function JfHasEncodedSeparator(path as string) as boolean
     return CreateObject("roRegex", "%2f|%5c", "i").isMatch(path)
 end function
 
-' Whether `path` holds a dot segment, raw or percent-encoded ("." or ".." as a whole segment).
+' Whether `path` holds a dot segment, raw or percent-encoded ("." or ".." as a whole segment), or a segment holding a character
+' outside printable ASCII: a parser that drops a tab or a newline could turn "..<LF>" into "..".
 function JfHasDotSegment(path as string) as boolean
-    dots = CreateObject("roRegex", "^(?:\.|%2e){1,2}$", "i")
+    dots = CreateObject("roRegex", "^(?:\.|%2e){1,2}(?![\s\S])", "i")
     for each segment in path.split("/")
+        if JfHasNonPrintable(segment)
+            return true
+        end if
         if dots.isMatch(segment)
             return true
         end if
@@ -291,7 +295,7 @@ function JfPercentDecodeAscii(text as string) as string
     out = ""
     at = instr(1, text, "%")
     start = 1
-    hex2 = CreateObject("roRegex", "^[0-9a-fA-F]{2}$", "")
+    hex2 = CreateObject("roRegex", "^[0-9a-fA-F]{2}(?![\s\S])", "")
     while at > 0
         pair = mid(text, at + 1, 2)
         if hex2.isMatch(pair) and val(pair, 16) < 128

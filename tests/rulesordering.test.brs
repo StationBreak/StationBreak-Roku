@@ -31,7 +31,7 @@ function newAcc() as object
 end function
 
 function absent(x as dynamic) as boolean
-    return type(x) = "Invalid"
+    return x = invalid
 end function
 
 function ReadOrdering(text as string, version as integer, acc as object) as object

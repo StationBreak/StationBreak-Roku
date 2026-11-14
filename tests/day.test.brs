@@ -19,10 +19,10 @@ sub vcheck(name as string, ok as boolean)
 end sub
 
 function sameOrBothMissing(a as dynamic, b as dynamic) as boolean
-    if type(a) = "Invalid"
-        return type(b) = "Invalid"
+    if a = invalid
+        return b = invalid
     end if
-    if type(b) = "Invalid"
+    if b = invalid
         return false
     end if
     return a = b
@@ -62,14 +62,14 @@ function settingsOfCase(c as object) as object
     for each key in c.settings
         raw[key] = c.settings[key]
     end for
-    if type(raw.caps) <> "Invalid"
+    if raw.caps <> invalid
         capsResult = SchedCapsOf(raw.caps.series, raw.caps.film)
         if not capsResult.ok
             return capsResult
         end if
         raw.caps = capsResult.value
     end if
-    if type(raw.runtimeFilter) <> "Invalid"
+    if raw.runtimeFilter <> invalid
         f = raw.runtimeFilter
         filterResult = SchedRuntimeFilterOf(f.minMinutes, f.maxMinutes, f.episodeMin, f.episodeMax, f.movieMin, f.movieMax)
         if not filterResult.ok
@@ -216,7 +216,7 @@ function blockTexts(day as object, names as object) as object
     texts = []
     for each block in day.blocks
         label = "slate"
-        if type(block.itemId) <> "Invalid"
+        if block.itemId <> invalid
             label = names[block.itemId]
         end if
         texts.push(label + " [" + SchedWholeText(block.startMs / 60000#) + "," + SchedWholeText(block.endMs / 60000#) + ")")
@@ -347,16 +347,16 @@ sub runItem15WhatsOn()
     at = SchedWhatsOn(day, 120# * minute - 1#, 1)
     check("item 15: t one millisecond earlier is M1 at offset 5399999 ms", at.ok and at.value.block.itemId = hid(1) and at.value.offsetMs = 5399999#)
     at = SchedWhatsOn(day, 240# * minute, 1)
-    check("item 15: t at minute 240 is a slate with no offset", at.ok and type(at.value.block.itemId) = "Invalid" and type(at.value.offsetMs) = "Invalid" and at.value.next.count() = 0)
+    check("item 15: t at minute 240 is a slate with no offset", at.ok and at.value.block.itemId = invalid and at.value.offsetMs = invalid and at.value.next.count() = 0)
     check("item 15: t at minute 270 is an error for day 0", not SchedWhatsOn(day, 270# * minute, 0).ok)
     check("item 15: t one millisecond before the day is an error", not SchedWhatsOn(day, 30# * minute - 1#, 0).ok)
     check("item 15: a negative k is an error", not SchedWhatsOn(day, 30# * minute, -1).ok)
     at = SchedWhatsOn(day, 30# * minute, 2)
-    check("item 15: whatsOn(day 0, t = 30, k = 2) is M1 at offset 0, next M2 then the slate", at.ok and at.value.block.itemId = hid(1) and at.value.offsetMs = 0# and at.value.next.count() = 2 and at.value.next[0].itemId = hid(2) and type(at.value.next[1].itemId) = "Invalid")
+    check("item 15: whatsOn(day 0, t = 30, k = 2) is M1 at offset 0, next M2 then the slate", at.ok and at.value.block.itemId = hid(1) and at.value.offsetMs = 0# and at.value.next.count() = 2 and at.value.next[0].itemId = hid(2) and at.value.next[1].itemId = invalid)
     at = SchedWhatsOn(day, 30# * minute, 100)
     check("item 15: next holds fewer blocks at the end of the day", at.ok and at.value.next.count() = 2)
     at = SchedWhatsOn(day, 269# * minute, 0)
-    check("item 15: the last minute of the day is the slate, with k = 0 no next", at.ok and type(at.value.block.itemId) = "Invalid" and at.value.next.count() = 0)
+    check("item 15: the last minute of the day is the slate, with k = 0 no next", at.ok and at.value.block.itemId = invalid and at.value.next.count() = 0)
     ' Day 1 holds the time that is an error for day 0.
     day1 = mkDay(settings, items, 1#)
     at = SchedWhatsOn(day1, 270# * minute, 0)
@@ -632,7 +632,7 @@ sub runSettings()
     check("runtime filter: a minimum above its maximum is refused", not SchedRuntimeFilterOf(10, 5, invalid, invalid, invalid, invalid).ok and not SchedRuntimeFilterOf(invalid, invalid, 30, 20, invalid, invalid).ok)
     check("runtime filter: a bound of 0 is refused", not SchedRuntimeFilterOf(0, invalid, invalid, invalid, invalid, invalid).ok)
     filter = SchedRuntimeFilterOf(10, 90, invalid, invalid, invalid, 100)
-    check("runtime filter: bounds in minutes become milliseconds", filter.ok and filter.value.minMs = 600000# and filter.value.maxMs = 5400000# and type(filter.value.episodeMinMs) = "Invalid" and filter.value.movieMaxMs = 6000000#)
+    check("runtime filter: bounds in minutes become milliseconds", filter.ok and filter.value.minMs = 600000# and filter.value.maxMs = 5400000# and filter.value.episodeMinMs = invalid and filter.value.movieMaxMs = 6000000#)
 
     check("weights: 1 to 3 accepted", SchedWeightsOf({ "00000000000000000000000000000001": 3 }).ok)
     check("weights: 4 and 0 refused", not SchedWeightsOf({ "00000000000000000000000000000001": 4 }).ok and not SchedWeightsOf({ "00000000000000000000000000000001": 0 }).ok)
@@ -691,7 +691,7 @@ sub runPoolMapping()
     check("mapping: the premiere, season and episode are the caller's", mapped.value.dateText = "1999-03-04" and mapped.value.season = 2 and mapped.value.episode = 3)
     film = PoolItemOf({ id: hid(7), kind: "movie", libraryId: hid(1), productionYear: 2001, genres: [], tags: [], studios: [], runtimeMs: 5400000, createdAtMs: 0 })
     filmMapped = SchedDayItemFromPool(film.value, invalid, invalid, invalid)
-    check("mapping: a film with no premiere is dated by its production year", filmMapped.ok and filmMapped.value.dateText = "2001-01-01" and not filmMapped.value.isEpisode and type(filmMapped.value.deletedAtMs) = "Invalid")
+    check("mapping: a film with no premiere is dated by its production year", filmMapped.ok and filmMapped.value.dateText = "2001-01-01" and not filmMapped.value.isEpisode and filmMapped.value.deletedAtMs = invalid)
     check("mapping: the mapping refuses what the item checks refuse (a film with a season)", not SchedDayItemFromPool(film.value, invalid, 1, invalid).ok)
 
     ' Settings from rules read by the reader.

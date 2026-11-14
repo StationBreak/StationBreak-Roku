@@ -138,8 +138,14 @@ function KidHoldNamesOf(o as object, key as string) as object
 end function
 
 ' The name lists, folded once: { genres, studios } (arrays of folded names, for NameMatch.bs).
+' The lists are constants, so the fold is worked out once per component and kept in `m` (measured, folding them on every pool evaluation was
+' about 0.75 s of the roughly 1.7 s a lineup candidate costs on the interpreter). The hold is read-only for every caller (the predicates
+' only look things up in it): nobody may change what this returns.
 function KidHoldNew() as object
-    return { genres: NameFoldNames(KidHoldGenres()), studios: NameFoldNames(KidHoldStudios()) }
+    if type(m.kidHoldFolded) <> "roAssociativeArray"
+        m.kidHoldFolded = { genres: NameFoldNames(KidHoldGenres()), studios: NameFoldNames(KidHoldStudios()) }
+    end if
+    return m.kidHoldFolded
 end function
 
 ' The kids choice that holds a channel to what `rating` held it to, never looser: the highest of KidHoldCeilingChoices() whose

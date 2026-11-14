@@ -50,7 +50,7 @@ function bad(text as string, version as integer, reason as string) as boolean
 end function
 
 function absent(x as dynamic) as boolean
-    return type(x) = "Invalid"
+    return x = invalid
 end function
 
 function names(count as integer) as string

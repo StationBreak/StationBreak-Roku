@@ -14,6 +14,23 @@ function jq(text as string) as string
     return text.replace("`", chr(34))
 end function
 
+' n copies of `unit`, built by doubling. Not String(n, unit): on a Roku String() returns "" for a large n.
+function repeatText(n as integer, unit as string) as string
+    out = ""
+    piece = unit
+    remaining = n
+    while remaining > 0
+        if remaining mod 2 = 1
+            out = out + piece
+        end if
+        remaining = remaining \ 2
+        if remaining > 0
+            piece = piece + piece
+        end if
+    end while
+    return out
+end function
+
 function resp(body as string) as object
     return { status: 200, headers: {}, body: jq(body) }
 end function
@@ -65,12 +82,12 @@ sub main()
         "{`User`:{`Id`:`" + LIB() + "`},`AccessToken`:5,`ServerId`:`s`}", "{`User`:{`Id`:`" + LIB() + "`},`AccessToken`:`t`,`ServerId`:5}",
         "{`User`:{`Id`:`" + LIB() + "`},`AccessToken`:``,`ServerId`:`s`}", "{`User`:{`Id`:`" + LIB() + "`},`AccessToken`:`t`}",
         "{`User`:{`Id`:`" + LIB() + "`},`AccessToken`:`t`,`ServerId`:`a/b`}", "{`User`:{`Id`:`" + LIB() + "`},`AccessToken`:`t`,`ServerId`:``}",
-        "{`User`:{`Id`:`" + LIB() + "`},`AccessToken`:`" + String(1025, "t") + "`,`ServerId`:`s`}", "not json at all", "", "   ", "<html>" + tok() + "</html>", "{`User`:{`Id`:`" + LIB() + "`},`AccessToken`:`TOKENSHAPED-1`,"
+        "{`User`:{`Id`:`" + LIB() + "`},`AccessToken`:`" + repeatText(1025, "t") + "`,`ServerId`:`s`}", "not json at all", "", "   ", "<html>" + tok() + "</html>", "{`User`:{`Id`:`" + LIB() + "`},`AccessToken`:`TOKENSHAPED-1`,"
     ]
     for each b in bads
         fails("a bad sign-in answer is NotJellyfin: " + left(b, 30), JfParseAuthResult(resp(b)), "NotJellyfin")
     end for
-    check("a 1024-character token is kept", JfParseAuthResult(resp("{`User`:{`Id`:`" + LIB() + "`},`AccessToken`:`" + String(1024, "t") + "`,`ServerId`:`s`}")).ok)
+    check("a 1024-character token is kept", JfParseAuthResult(resp("{`User`:{`Id`:`" + LIB() + "`},`AccessToken`:`" + repeatText(1024, "t") + "`,`ServerId`:`s`}")).ok)
     fails("a 401 to a sign-in is a wrong password", JfParseAuthResult(respStatus(401, "{`AccessToken`:`" + tok() + "`}")), "HttpUnauthorized")
     fails("a 403 to a sign-in", JfParseAuthResult(respStatus(403, "")), "HttpForbidden")
     fails("a 500 to a sign-in", JfParseAuthResult(respStatus(500, "TOKENSHAPED")), "ServerError")
@@ -135,8 +152,8 @@ sub main()
     fails("a 404 means something else is there", JfParsePublicInfo(respStatus(404, "")), "NotJellyfin")
     fails("a probe body that is not JSON", JfParsePublicInfo(resp("<html>" + tok() + "</html>")), "NotJellyfin")
     fails("a probe answer past the cap is not a system info", JfParsePublicInfo({ status: 200, headers: {}, body: "", tooLarge: true }), "NotJellyfin")
-    fails("a probe answer past 64 KiB is not a system info", JfParsePublicInfo({ status: 200, headers: {}, body: String(65537, " ") }), "NotJellyfin")
-    check("a probe answer at 64 KiB is read", JfParsePublicInfo({ status: 200, headers: {}, body: jq(info) + String(65536 - len(info), " ") }).ok)
+    fails("a probe answer past 64 KiB is not a system info", JfParsePublicInfo({ status: 200, headers: {}, body: repeatText(65537, " ") }), "NotJellyfin")
+    check("a probe answer at 64 KiB is read", JfParsePublicInfo({ status: 200, headers: {}, body: jq(info) + repeatText(65536 - len(info), " ") }).ok)
     fails("a probe 500 stays a server error", JfParsePublicInfo(respStatus(500, "")), "ServerError")
     fails("a probe 500 past the cap stays a server error", JfParsePublicInfo({ status: 500, headers: {}, body: "", tooLarge: true }), "ServerError")
     fails("a probe 401", JfParsePublicInfo(respStatus(401, "")), "HttpUnauthorized")

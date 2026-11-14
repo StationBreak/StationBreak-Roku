@@ -171,74 +171,6 @@ lineup (no server needed; add `streamUrl=...` to the launch arguments to put a r
       its cell (or returns to the playing cell if that cell has left the window), and the picture does not hiccup when the task finishes.
       Time the task with a real engine before keeping the one-minute period.
 
-## Jellyfin transport and sign-in (#8)
-
-`JellyfinTask` (`roUrlTransfer`), the session registry and `SignInScene` cannot run under `brs`. The decisions behind them (the plan, the
-cleartext and redirect rules, the size cap, which parser reads which answer, the failure names, the stored session, the sign-in messages)
-are tested headless (`tests/jftransport.test.brs`, `tests/jfsession.test.brs`). Use a synthetic or a throwaway test server, never a real
-library, and put no address, key or title into a commit, an issue or a log.
-
-- [ ] **Redirects (owed before password sign-in is allowed in a release build).** `roUrlTransfer` follows redirects, and no way to refuse one
-      or to see where a transfer ended has been found. Measure, against a test server that answers `307` (and `301`/`302`) to another origin
-      and to the same host over http: (a) does `roUrlTransfer` follow a 3xx at all, and can a 3xx status ever reach the code; (b) is
-      `Authorization` re-sent to the other origin; (c) is a `POST` body re-sent there (307/308); (d) what does the event expose about the final
-      URL (the response headers, `GetResponseCode()` of the last hop, `GetTargetIpAddress()`, `GetFailureReason()`; say plainly if it is
-      nothing). `JfCheckFinalUrl` (`JfTransportPlan.bs`) compares a final URL with the session's origin and maps anything else to `Redirected`,
-      but the Task passes none today, so **no redirect is detected**. The pure client's comments that a 3xx "is never followed" describe the
-      reference's OkHttp client, not this transport. **Until this is measured, password sign-in is a DEBUG-ONLY
-      allowance** (`docs/debug-signin.md`): a build made with `bs_const` `SB_DEBUG_SIGNIN` may send a password, only to a private IP-literal host;
-      a default build, and so a release build, refuses every body-secret call with `TransportUnsafe`. When this is measured the allowance is
-      removed or re-justified. A 3xx status or a `Location` header on an answer is failed as `Redirected` in every build. The sign-in's server-id check against the probe gives no protection against a followed redirect (the id is public data), so it does not lessen this item. The allowance is not a finding that the transport is safe; the PR must say so.
-- [ ] **Token-bearing calls on redirect.** The pure client holds only body-secret calls to the strict rule; a token-bearing call (`Users/Me`,
-      items, PlaybackInfo) is sent. If (a) above shows the header is re-sent cross-origin, that call is also exposed to a hostile or
-      hijacked server's redirect; decide whether to hold those too.
-- [ ] **Response code of a failed transfer.** `JfTransportFailureOf` reads a negative `GetResponseCode()` as the negated libcurl code (6 DNS,
-      7 refused, 28 timeout, 35/53/54/66/80/82 handshake, 51/58/60/77/83 certificate). Confirm on a device with: a name that does not
-      resolve, a closed port, a black-holed address, a self-signed certificate, an expired certificate, a certificate for another name,
-      plain http on an https port, and https on a plain port. Record what each gives; fix the table where it differs. Certificate failures are
-      not told apart by a code (all read as `tls-untrusted`); check whether `GetFailureReason()` can, without logging it.
-- [ ] **Fallback to http.** With a bare host typed, https is tried first and http (marked as a fallback, confirmation required) only after
-      a refusal, an unreachable network or a plaintext answer. Confirm which of those a real "nothing on 443" gives on this device.
-- [ ] **Size cap.** `AsyncGetToString` reads the whole body before the code can look at it, so the cap (1 MiB, 64 KiB for the probe) only
-      refuses to parse; it cannot stop the read. Measure the memory on the lowest-end device when a server sends a 50 MB body, and whether
-      `Content-Length` is visible in `GetResponseHeaders()` (the code drops the body when it declares more than the cap).
-- [ ] **Timeouts.** The task cancels at 20 s (probe) and 30 s (everything else): this port's own numbers (the reference's probe call timeout
-      is 20 s). Check they suit a slow home network and a transcode start.
-- [ ] **DELETE.** `SetRequest("DELETE")` then `AsyncGetToString()` is how `Videos/ActiveEncodings` is sent. Confirm the verb on the wire.
-- [ ] **Certificates.** `SetCertificatesFile("common:/certs/ca-bundle.crt")` + `InitClientCertificates()` + peer/host verification: confirm a
-      server with a public certificate (a test one) is accepted and a self-signed one is refused.
-- [ ] **Registry.** The session survives a channel restart and a reboot; signing out removes it (restart and see the sign-in); the device id
-      survives sign-out and a channel update. The registry's size limit is no concern (nine short values).
-- [ ] **Sign-in dialogs.** `StandardKeyboardDialog` for the address, the user name and the password: the password is masked
-      (`textEditBox.secure`), OK and Cancel work, Back on a dialog is the same as Cancel (the screen then reads "Press OK to start again").
-      Dialogs opened from a child of the scene (`m.top.getScene().dialog`) take focus and give it back to the sign-in screen.
-- [ ] **Sign-out key.** Rewind on the live screen opens "Sign out?"; the live scene's own keys still work otherwise. Check no remote
-      sends another meaning for it, and whether the picture stops and the sign-in starts.
-- [ ] **A stored session skips the sign-in**, and a `streamUrl=` launch argument still goes straight to the live scene without one.
-- [ ] **Nothing is printed.** With the debug console open through a whole sign-in, a failure and a sign-out: no URL, header, body, key or
-      server text appears.
-- [ ] **`ParseJson` on hostile bodies.** Every answer goes through `ParseJson` (`JfJsonRoot`, `StrictJson`). Does a malformed body make `ParseJson`
-      print an excerpt of it to the debug console (the headless interpreter prints `ParseJSON: Expected double-quoted property name ... at
-      position N`; check whether a device prints any of the body, which could be a token or server text)? And how does it behave on deep
-      nesting (a body of 100,000 `[`): an error, a crash of the Task, or memory exhaustion? Use a synthetic body; record the firmware.
-
-
-## Snapshot fetch (#8)
-
-`SnapshotTask` cannot run under `brs`; the state machine behind it (`JfSnapshotFetch.bs`) is tested headless (`tests/jfsnapshotfetch.test.brs`).
-Use a synthetic or a throwaway test server, never a real library.
-
-- [ ] **Snapshot memory budget (the real number is owed).** The caps count entries (`JfMaxTotalItems()`, 50,000 of each kind, and the
-      collections and their members in all) and the fetch keeps a running total of the sizes of all the answers it read, failing `ServerError`
-      past `JfSnapshotMaxBytes()` (`JfSnapshotFetch.bs`). The 64 MiB there is a conservative GUESS, not a measurement. On the lowest-end
-      Roku, build a synthetic library at the item cap (with long overviews/genres, and many collections) and record the memory of the
-      `SnapshotTask` thread and of the node-field copy of the result (the snapshot is copied when `result` is set; doubles and `invalid`
-      members may not survive the copy: check). Then set `JfSnapshotMaxBytes()` and the entry caps from that, and record the numbers here.
-      The size counted is the body's text length or a plain-digits `Content-Length`, whichever is larger (a floor on bytes): check that
-      `Content-Length` is visible on a device.
-- [ ] **A changed session stops the fetch.** Start a fetch against a throwaway server, sign out (and, separately, sign in as another user) while
-      it runs: it ends `SessionExpired` and the server sees no further request.
-
 ## Lineup from a snapshot (#10)
 
 Nothing here runs under the headless interpreter: the tests (`tests/lineupfromsnapshot.test.brs`) cover the engine over the synthetic
@@ -316,3 +248,100 @@ committed). Do not paste a URL, a token or a server address into the notes: writ
 and is never observed into anything that serialises or logs it (the scene observes the field only to stop playing when it is no longer
 usable), and the sign-in clears it to `{}` on sign-out. The content node that carries the header is dropped (`content = invalid`) every
 time a stream is stopped.
+
+## Jellyfin transport and sign-in (#8)
+
+`JellyfinTask` (`roUrlTransfer`), the session registry and `SignInScene` cannot run under `brs`. The decisions behind them (the plan, the
+cleartext and redirect rules, the size cap, which parser reads which answer, the failure names, the stored session, the sign-in messages)
+are tested headless (`tests/jftransport.test.brs`, `tests/jfsession.test.brs`). Use a synthetic or a throwaway test server, never a real
+library, and put no address, key or title into a commit, an issue or a log.
+
+- [ ] **Redirects (owed before password sign-in is allowed in a release build).** `roUrlTransfer` follows redirects, and no way to refuse one
+      or to see where a transfer ended has been found. Measure, against a test server that answers `307` (and `301`/`302`) to another origin
+      and to the same host over http: (a) does `roUrlTransfer` follow a 3xx at all, and can a 3xx status ever reach the code; (b) is
+      `Authorization` re-sent to the other origin; (c) is a `POST` body re-sent there (307/308); (d) what does the event expose about the final
+      URL (the response headers, `GetResponseCode()` of the last hop, `GetTargetIpAddress()`, `GetFailureReason()`; say plainly if it is
+      nothing). `JfCheckFinalUrl` (`JfTransportPlan.bs`) compares a final URL with the session's origin and maps anything else to `Redirected`,
+      but the Task passes none today, so **no redirect is detected**. The pure client's comments that a 3xx "is never followed" describe the
+      reference's OkHttp client, not this transport. **Until this is measured, password sign-in is a DEBUG-ONLY
+      allowance** (`docs/debug-signin.md`): a build made with `bs_const` `SB_DEBUG_SIGNIN` may send a password, only to a private IP-literal host;
+      a default build, and so a release build, refuses every body-secret call with `TransportUnsafe`. When this is measured the allowance is
+      removed or re-justified. A 3xx status or a `Location` header on an answer is failed as `Redirected` in every build. The sign-in's server-id check against the probe gives no protection against a followed redirect (the id is public data), so it does not lessen this item. The allowance is not a finding that the transport is safe; the PR must say so.
+- [ ] **Token-bearing calls on redirect.** The pure client holds only body-secret calls to the strict rule; a token-bearing call (`Users/Me`,
+      items, PlaybackInfo) is sent. If (a) above shows the header is re-sent cross-origin, that call is also exposed to a hostile or
+      hijacked server's redirect; decide whether to hold those too.
+- [ ] **Response code of a failed transfer.** `JfTransportFailureOf` reads a negative `GetResponseCode()` as the negated libcurl code (6 DNS,
+      7 refused, 28 timeout, 35/53/54/66/80/82 handshake, 51/58/60/77/83 certificate). Confirm on a device with: a name that does not
+      resolve, a closed port, a black-holed address, a self-signed certificate, an expired certificate, a certificate for another name,
+      plain http on an https port, and https on a plain port. Record what each gives; fix the table where it differs. Certificate failures are
+      not told apart by a code (all read as `tls-untrusted`); check whether `GetFailureReason()` can, without logging it.
+- [ ] **Fallback to http.** With a bare host typed, https is tried first and http (marked as a fallback, confirmation required) only after
+      a refusal, an unreachable network or a plaintext answer. Confirm which of those a real "nothing on 443" gives on this device.
+- [ ] **Size cap.** `AsyncGetToString` reads the whole body before the code can look at it, so the cap (1 MiB, 64 KiB for the probe) only
+      refuses to parse; it cannot stop the read. Measure the memory on the lowest-end device when a server sends a 50 MB body, and whether
+      `Content-Length` is visible in `GetResponseHeaders()` (the code drops the body when it declares more than the cap).
+- [ ] **Timeouts.** The task cancels at 20 s (probe) and 30 s (everything else): this port's own numbers (the reference's probe call timeout
+      is 20 s). Check they suit a slow home network and a transcode start.
+- [ ] **DELETE.** `SetRequest("DELETE")` then `AsyncGetToString()` is how `Videos/ActiveEncodings` is sent. Confirm the verb on the wire.
+- [ ] **Certificates.** `SetCertificatesFile("common:/certs/ca-bundle.crt")` + `InitClientCertificates()` + peer/host verification: confirm a
+      server with a public certificate (a test one) is accepted and a self-signed one is refused.
+- [ ] **Registry.** The session survives a channel restart and a reboot; signing out removes it (restart and see the sign-in); the device id
+      survives sign-out and a channel update. The registry's size limit is no concern (nine short values).
+- [ ] **Sign-in dialogs.** `StandardKeyboardDialog` for the address, the user name and the password: the password is masked
+      (`textEditBox.secure`), OK and Cancel work, Back on a dialog is the same as Cancel (the screen then reads "Press OK to start again").
+      Dialogs opened from a child of the scene (`m.top.getScene().dialog`) take focus and give it back to the sign-in screen.
+- [ ] **Sign-out key.** Rewind on the live screen opens "Sign out?"; the live scene's own keys still work otherwise. Check no remote
+      sends another meaning for it, and whether the picture stops and the sign-in starts.
+- [ ] **A stored session skips the sign-in**, and a `streamUrl=` launch argument still goes straight to the live scene without one.
+- [ ] **Nothing is printed.** With the debug console open through a whole sign-in, a failure and a sign-out: no URL, header, body, key or
+      server text appears.
+- [ ] **`ParseJson` on hostile bodies.** Every answer goes through `ParseJson` (`JfJsonRoot`, `StrictJson`). Does a malformed body make `ParseJson`
+      print an excerpt of it to the debug console (the headless interpreter prints `ParseJSON: Expected double-quoted property name ... at
+      position N`; check whether a device prints any of the body, which could be a token or server text)? And how does it behave on deep
+      nesting (a body of 100,000 `[`): an error, a crash of the Task, or memory exhaustion? Use a synthetic body; record the firmware.
+
+
+## Sign in, load the library, watch the guide it makes (integration demo, #8, #9, #10)
+
+Nothing here has run: the headless tests cover the pure parts (the snapshot fetch machine, the engine, the playback decisions and
+that the ids agree), not one SceneGraph node. Use a throwaway Jellyfin 12 server with synthetic media only. Do not write an address, a
+user name, a title or a token in the notes: write what the screen and the player did.
+
+- [ ] **Flow.** Sideload one build (`npm run build:debug` for a private test server over http, see `docs/debug-signin.md`). Sign-in shows
+      first; after signing in a card "Loading your library" shows with counts only (titles, series, collections); then "Choosing your
+      channels"; then the picture and the banner of the lowest channel.
+- [ ] **Time.** Note how long each step takes on the Roku (the library fetch, the engine). The engine was measured only headless (about
+      1.7 s a candidate on a PC); the time budget is 120 s and, when it runs out, the message "Your library could not be turned into
+      channels" shows instead of a lineup.
+- [ ] **Titles and numbers.** The guide's rows carry the server's titles (capped at 80 characters) and the channel numbers of the starters.
+      A film and an episode both play from their own offset into the hour.
+- [ ] **Too small a library.** With a server holding a handful of items, the fixed message "Your library does not have enough to fill the
+      channels yet" shows and OK tries again; nothing plays and no stand-in channel shows.
+- [ ] **Load failure.** Stop the server during the fetch: the fixed message "Your library could not be loaded" shows; OK tries again.
+- [ ] **Session expired.** Revoke the device's token on the server (Dashboard, Devices) and relaunch, or press OK on a failed load after
+      revoking: the app returns to sign-in (the stored session is cleared) rather than retrying forever.
+- [ ] **Playback of an engine item.** Tune a channel: the item on air plays at the offset the clock gives, and a 401 from the stream (an
+      expired token mid-programme) shows "Playback problem" (the player's error does not say why; a 401 on playback does not sign out yet).
+- [ ] **Sign-out.** Rewind, Sign out: the picture stops, the lineup and the library are gone, sign-in shows; signing in as another user
+      starts a fresh load (no channel of the earlier user).
+- [ ] **No fallback.** With a session, the synthetic and stand-in lineups never show, even with the launch argument `syntheticLibrary=1`.
+
+## Snapshot fetch (#8)
+
+`SnapshotTask` cannot run under `brs`; the state machine behind it (`JfSnapshotFetch.bs`) is tested headless (`tests/jfsnapshotfetch.test.brs`).
+Use a synthetic or a throwaway test server, never a real library.
+
+- [ ] **Snapshot memory budget (the real number is owed).** The caps count entries (`JfMaxTotalItems()`, 50,000 of each kind, and the
+      collections and their members in all) and the fetch keeps a running total of the sizes of all the answers it read, failing `ServerError`
+      past `JfSnapshotMaxBytes()` (`JfSnapshotFetch.bs`). The 64 MiB there is a conservative GUESS, not a measurement. On the lowest-end
+      Roku, build a synthetic library at the item cap (with long overviews/genres, and many collections) and record the memory of the
+      `SnapshotTask` thread and of the node-field copy of the result (the snapshot is copied when `result` is set; doubles and `invalid`
+      members may not survive the copy: check). Then set `JfSnapshotMaxBytes()` and the entry caps from that, and record the numbers here.
+      The size counted is the body's text length or a plain-digits `Content-Length`, whichever is larger (a floor on bytes): check that
+      `Content-Length` is visible on a device.
+- [ ] **A changed session stops the fetch.** Start a fetch against a throwaway server, sign out (and, separately, sign in as another user) while
+      it runs: it ends `SessionExpired` and the server sees no further request.
+- [ ] **Cancel works when the store clear fails.** The scene sets `SnapshotTask.cancel` on sign-out. With a store that cannot be cleared (the
+      sign-out message about not forgetting the sign-in shows), sign out while a fetch runs: the server sees no further request from the old
+      token. Also sign in twice without a sign-out between (a second sign-in has a new serial in `m.global.session`): the first library goes,
+      the second loads, and the guide never shows the first's titles.
