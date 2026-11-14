@@ -47,6 +47,23 @@ function infoText(v as dynamic) as string
     return t
 end function
 
+' n copies of `unit`, built by doubling. Not String(n, unit): on a Roku String() returns "" for a large n.
+function repeatText(n as integer, unit as string) as string
+    out = ""
+    piece = unit
+    remaining = n
+    while remaining > 0
+        if remaining mod 2 = 1
+            out = out + piece
+        end if
+        remaining = remaining \ 2
+        if remaining > 0
+            piece = piece + piece
+        end if
+    end while
+    return out
+end function
+
 function Body() as string
     return ",`seed`:`1`,`sources`:[{`type`:`library`,`id`:`" + String(32, "a") + "`}],`timing`:{`broadcastDay`:{`utcOffsetMinutes`:0}}}"
 end function
@@ -97,7 +114,7 @@ sub main()
     b.FromAsciiString(jq("{`formatVersion`:1" + Body()))
     check("bytes are read", same(RulesReadBytes(b).kind, "ok"))
     big = CreateObject("roByteArray")
-    big.FromAsciiString(String(RulesLimits().maxBytes + 1, " "))
+    big.FromAsciiString(repeatText(RulesLimits().maxBytes + 1, " "))
     print "INFO too-many-bytes: count=" + big.Count().toStr() + " max=" + RulesLimits().maxBytes.toStr()
     r = RulesReadBytes(big)
     print "INFO too-many-bytes: kind=" + r.kind + " reason=" + infoText(r.reason)
@@ -108,12 +125,12 @@ sub main()
     lone = CreateObject("roByteArray")
     lone.FromHexString("7b2261223a22eda080227d")
     check("a raw lone surrogate in the bytes is invalid", same(RulesReadBytes(lone).kind, "invalid"))
-    huge = jq("{`formatVersion`:" + String(200000, "9") + Body())
+    huge = jq("{`formatVersion`:" + repeatText(200000, "9") + Body())
     t0 = CreateObject("roTimespan")
     r = RulesReadText(huge)
     print "INFO huge-version: len=" + len(huge).toStr() + " kind=" + r.kind + " version=" + infoText(r.version) + " reason=" + infoText(r.reason) + " ms=" + t0.TotalMilliseconds().toStr()
     check("a huge digit-string version is newer, read in linear time", same(r.kind, "updateRequired") and same(r.version, "9223372036854775807") and t0.TotalMilliseconds() < 40000)
-    neg = RulesReadText(jq("{`formatVersion`:-" + String(200000, "9") + Body()))
+    neg = RulesReadText(jq("{`formatVersion`:-" + repeatText(200000, "9") + Body()))
     print "INFO huge-negative: kind=" + neg.kind + " reason=" + infoText(neg.reason)
     check("a huge negative version is below one", same(neg.reason, "formatVersion must be 1 or more"))
     check("not a byte array",same(RulesReadBytes("{}").kind, "invalid") and same(RulesReadBytes("{}").reason, "The file could not be read"))

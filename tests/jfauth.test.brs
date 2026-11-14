@@ -10,6 +10,23 @@ sub check(name as string, ok as boolean)
     end if
 end sub
 
+' n copies of `unit`, built by doubling. Not String(n, unit): on a Roku String() returns "" for a large n.
+function repeatText(n as integer, unit as string) as string
+    out = ""
+    piece = unit
+    remaining = n
+    while remaining > 0
+        if remaining mod 2 = 1
+            out = out + piece
+        end if
+        remaining = remaining \ 2
+        if remaining > 0
+            piece = piece + piece
+        end if
+    end while
+    return out
+end function
+
 function identity() as object
     return { clientName: "StationBreak", deviceName: "Living Room", appVersion: "0.1.0" }
 end function
@@ -54,7 +71,7 @@ sub main()
     check("a character outside the BMP is encoded as four bytes", instr(1, h, "a%F0%9F%98%80") > 0)
     h = JfAuthHeader({ clientName: "a" + chr(55357) + "b", deviceName: "d", appVersion: "v" }, "d", invalid)
     check("a lone surrogate is U+FFFD", instr(1, h, "a%EF%BF%BDb") > 0)
-    long = string(1024, "x")
+    long = repeatText(1024, "x")
     check("a 1024-character value is accepted", type(JfAuthHeader(identity(), long, "t")) = "String")
     check("a 1025-character device id gives no header", type(JfAuthHeader(identity(), long + "x", "t")) = "Invalid")
     check("a 1025-character token gives no header", type(JfAuthHeader(identity(), "d", long + "x")) = "Invalid")
@@ -71,8 +88,8 @@ sub main()
     enc = JfEncodeComponent(all)
     check("every reserved ASCII character is encoded", (type(enc) = "String" or type(enc) = "roString") and not CreateObject("roRegex", "[^A-Za-z0-9._~%-]", "").isMatch(enc))
     check("a 64-piece boundary does not split a surrogate pair", JfSame(JfEncodeComponent(string(63, "a") + emoji + "b"), string(63, "a") + "%F0%9F%98%80b"))
-    check("a long text with reserved characters is encoded", len(JfEncodeComponent(string(3000, ","))) = 9000)
-    check("an over-long component gives invalid", type(JfEncodeComponent(string(8193, "a"))) = "Invalid")
+    check("a long text with reserved characters is encoded", len(JfEncodeComponent(repeatText(3000, ","))) = 9000)
+    check("an over-long component gives invalid", type(JfEncodeComponent(repeatText(8193, "a"))) = "Invalid")
     check("a component that is not text gives invalid", JfEncodeComponent(5) = invalid)
     check("an empty component is empty", JfSame(JfEncodeComponent(""), ""))
 
@@ -99,7 +116,7 @@ sub main()
     check("a file URL is refused", not JfMayAttachAuth(s, "GET", "file://media.example.com/x"))
     check("a backslash is refused", not JfMayAttachAuth(s, "GET", "https://media.example.com\@evil.example/x"))
     check("non-ASCII text is refused", not JfMayAttachAuth(s, "GET", "https://media.example.com/caf" + chr(233)))
-    check("an over-long URL is refused", not JfMayAttachAuth(s, "GET", "https://media.example.com/" + string(4096, "a")))
+    check("an over-long URL is refused", not JfMayAttachAuth(s, "GET", "https://media.example.com/" + repeatText(4096, "a")))
     check("a URL that is not text is refused", not JfMayAttachAuth(s, "GET", invalid))
     check("a method that is not text is refused", not JfMayAttachAuth(s, invalid, "https://media.example.com/x"))
     check("an empty URL is refused", not JfMayAttachAuth(s, "GET", ""))
@@ -180,8 +197,8 @@ sub main()
     check("a value is not a name", JfSame(JfStripApiKey("https://a.example/x?b=api_key"), "https://a.example/x?b=api_key"))
     check("text that is not a URL is returned as it is", (type(JfStripApiKey(5)) = "Integer" or type(JfStripApiKey(5)) = "roInt" or type(JfStripApiKey(5)) = "roInteger"))
 
-    check("a URL over the limit is refused, not scanned", type(JfStripApiKey("https://a.example/x?" + String(JfMaxUrlChars(), "a") + "=1")) = "Invalid")
-    check("a URL at the limit is still read", JfStripApiKey("https://a.example/x?api_key=1" + String(JfMaxUrlChars() - 30, "z")) <> invalid)
+    check("a URL over the limit is refused, not scanned", type(JfStripApiKey("https://a.example/x?" + repeatText(JfMaxUrlChars(), "a") + "=1")) = "Invalid")
+    check("a URL at the limit is still read", JfStripApiKey("https://a.example/x?api_key=1" + repeatText(JfMaxUrlChars() - 30, "z")) <> invalid)
     check("a percent sign that is not an escape does not stop the scan", JfSame(JfStripApiKey("https://a.example/x?a=%zz&api_key=S"), "https://a.example/x?a=%zz"))
 
     print "DONE " + stri(m.total) + " checks, " + stri(m.failed) + " failed"
