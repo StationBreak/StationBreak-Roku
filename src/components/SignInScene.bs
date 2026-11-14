@@ -26,6 +26,11 @@ sub init()
     m.signInCount = 0
     m.afterMessage = "idle"
     m.preset = invalid
+    m.qc = invalid
+    m.qcClock = CreateObject("roTimespan")
+    m.qcTimer = m.top.createChild("Timer")
+    m.qcTimer.repeat = false
+    m.qcTimer.observeField("fire", "onQcTimer")
 end sub
 
 ' ---------------------------------------------------------------------------------------------------------------- entry points
@@ -45,6 +50,7 @@ sub beginSignIn()
 end sub
 
 sub cancelSignIn()
+    stopQuickConnect()
     closeDialog()
     m.task = invalid
     m.step = "idle"
@@ -151,6 +157,9 @@ sub onTaskResult(event as object)
     else if m.step = "auth"
         m.task = invalid
         onAuthenticated(result)
+    else if m.step = "qc" and m.qc <> invalid
+        m.task = invalid
+        runQuickConnect(JfQcOnAnswer(m.qc, result, qcNowMs()))
     end if
 end sub
 
@@ -217,7 +226,102 @@ sub onProbed(result as object)
         showStatus("")
         choose("Unencrypted connection", "This server is reached without encryption. Your password and sign-in key would travel in the clear. Continue only on a network you trust.", ["Continue", "Cancel"])
     else
+        chooseSignIn()
+    end if
+end sub
+
+' After the server is known (and any cleartext confirmed): Quick Connect, the reference's way to sign in on a TV. A debug build (bs_const
+' SB_DEBUG_SIGNIN, docs/debug-signin.md) also offers the password, and its preset goes straight to it so a test run needs no typing.
+sub chooseSignIn()
+    if m.preset <> invalid
         askUsername()
+        return
+    end if
+    #if SB_DEBUG_SIGNIN
+        m.step = "method"
+        showStatus("")
+        choose("Sign in", "How do you want to sign in to " + m.info.name + "?", ["Quick Connect", "Password"])
+        return
+    #end if
+    startQuickConnect()
+end sub
+
+' ---------------------------------------------------------------------------------------------------------------- Quick Connect
+' The flow is JfQuickConnectFlow.bs (pure, tested headless); this runs its actions: a request through JellyfinTask, a wait on m.qcTimer,
+' the code in a dialog with Cancel. The secret stays inside the flow state and the request handed to one task; it is never shown or printed.
+
+function qcNowMs() as integer
+    return m.qcClock.totalMilliseconds()
+end function
+
+sub startQuickConnect()
+    m.step = "qc"
+    showStatus("Starting Quick Connect")
+    runQuickConnect(JfQcStart(JfQcLimits(), qcNowMs()))
+end sub
+
+sub runQuickConnect(given as object)
+    m.qc = given.flow
+    act = given.action
+    if act.kind = "send"
+        parser = "authResult"
+        if act.call = "enabled"
+            parser = "quickConnectEnabled"
+        else if act.call = "initiate"
+            parser = "quickConnectInitiate"
+        else if act.call = "poll"
+            parser = "quickConnectPoll"
+        end if
+        if not act.request.ok
+            stopQuickConnect()
+            showMessage(JfSignInMessage(act.request), "address")
+            return
+        end if
+        m.step = "qc"
+        m.task = startTask(act.request.value, parser, {}, plainSession(invalid))
+    else if act.kind = "wait"
+        m.step = "qc"
+        m.qcTimer.duration = act.ms / 1000.0
+        m.qcTimer.control = "start"
+    else if act.kind = "show"
+        if act.state = "CodeIssued"
+            showStatus("")
+            choose("Quick Connect", "On a phone or computer already signed in to " + m.info.name + ", open Quick Connect and enter this code: " + act.code, ["Cancel"])
+        end if
+        m.step = "qc"
+        runQuickConnect(JfQcOnShown(m.qc, qcNowMs()))
+    else
+        finishQuickConnect(act)
+    end if
+end sub
+
+sub onQcTimer()
+    if m.step <> "qc" or m.qc = invalid
+        return
+    end if
+    runQuickConnect(JfQcOnTick(m.qc, qcNowMs()))
+end sub
+
+sub finishQuickConnect(act as object)
+    m.qc = invalid
+    m.qcTimer.control = "stop"
+    closeDialog()
+    if act.state = "SignedIn"
+        m.step = "auth"
+        onAuthenticated(JfOk(act.auth))
+    else if act.state = "Expired"
+        showMessage("The Quick Connect code expired. Try again.", "quickConnect")
+    else if act.state = "Denied"
+        showMessage("The Quick Connect request was refused.", "quickConnect")
+    else
+        showMessage(JfSignInMessage(JfFail(act.reason)), "address")
+    end if
+end sub
+
+sub stopQuickConnect()
+    m.qc = invalid
+    if m.qcTimer <> invalid
+        m.qcTimer.control = "stop"
     end if
 end sub
 
@@ -361,11 +465,23 @@ sub onDialogButton(event as object)
     else if m.step = "confirm"
         if index = 0
             m.acknowledgement = m.address
-            askUsername()
+            chooseSignIn()
         else
             showStatus("Sign-in was cancelled. Press OK to start again.")
             m.step = "idle"
         end if
+    else if m.step = "method"
+        if index = 0
+            startQuickConnect()
+        else
+            askUsername()
+        end if
+    else if m.step = "qc"
+        ' The code dialog's only button is Cancel.
+        stopQuickConnect()
+        m.task = invalid
+        m.step = "idle"
+        showStatus("Sign-in was cancelled. Press OK to start again.")
     else if index <> 0
         ' Cancel on a text dialog.
         m.step = "idle"
@@ -391,6 +507,8 @@ end sub
 sub proceedAfterMessage()
     if m.afterMessage = "username"
         askUsername()
+    else if m.afterMessage = "quickConnect"
+        startQuickConnect()
     else if m.afterMessage = "address"
         askAddress()
     else
