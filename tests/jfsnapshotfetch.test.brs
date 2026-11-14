@@ -92,9 +92,9 @@ function serve(request as object) as object
     end if
     if path = "Items" and qv(request, "parentId") <> ""
         parent = qv(request, "parentId")
-        for each box in m.boxes
-            if box.id = parent
-                return sliceList(box.members, start, limit)
+        for each entry in m.boxes
+            if entry.id = parent
+                return sliceList(entry.members, start, limit)
             end if
         end for
         for each lib in m.libs

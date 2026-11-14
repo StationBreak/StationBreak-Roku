@@ -714,7 +714,7 @@ function JfSourceOf(raw as dynamic) as dynamic
             end if
             if d > 2147483647#
                 bitrate = 2147483647
-            else if d < 0# and d = -Int(-d)
+            else if d < 0# and d = JfFloor(d)
                 bitrate = 0
             else
                 return JfWrong()

@@ -2420,6 +2420,162 @@ section("6f boxed type names", () => {
   );
 });
 
+// 6g. Reserved names (node only). A Roku refuses to compile a file that uses `box` or `pos` (and the other words below) as a
+// variable, loop variable or parameter; brs accepts them, so the headless suite cannot show it (device sweep 2026-11-13).
+const reservedNames = [
+  "box",
+  "pos",
+  "tab",
+  "run",
+  "eval",
+  "type",
+  "stop",
+  "goto",
+  "dim",
+  "rem",
+  "let",
+  "line_num",
+  "objfun",
+  "getglobalaa",
+  "createobject",
+  "next",
+  "step",
+  "exit",
+];
+
+// The reserved word one line of BrightScript (comment already removed) uses as a name, or "".
+function reservedNameUse(line) {
+  const code = line.replace(/"(?:[^"]|"")*"/g, '""');
+  for (const r of reservedNames) {
+    if (
+      new RegExp(`^\\s*${r}\\s*=(?!=)`, "i").test(code) ||
+      new RegExp(`\\bfor\\s+(each\\s+)?${r}\\b`, "i").test(code) ||
+      new RegExp(
+        `\\b(function|sub)\\s*\\w*\\s*\\([^)]*\\b${r}\\s+as\\b`,
+        "i",
+      ).test(code)
+    )
+      return r;
+  }
+  return "";
+}
+
+section("6g reserved names", () => {
+  const refused = [
+    "for each box in boxes",
+    "for pos = 1 to 3",
+    "    box = {}",
+    "function f(a as string, pos as integer) as string",
+    "sub(type as string)",
+  ];
+  const accepted = [
+    "for each entry in boxes",
+    "boxes = []",
+    "x = pos(1)",
+    'name = "box"',
+    "if box.id = 1",
+    "m.box = 1",
+  ];
+  const bad = refused.filter((l) => reservedNameUse(l) === "");
+  const wrong = accepted.filter((l) => reservedNameUse(l) !== "");
+  record(
+    "reserved name guard: the rule refuses what it should and accepts what it should",
+    bad.length === 0 && wrong.length === 0,
+    `not refused: ${JSON.stringify(bad)}; wrongly refused: ${JSON.stringify(wrong)}`,
+  );
+
+  const files = [];
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (/\.(bs|brs)$/.test(entry.name)) files.push(full);
+    }
+  };
+  walk(path.join(root, "src"));
+  walk(path.join(root, "tests"));
+  const found = [];
+  for (const file of files) {
+    fs.readFileSync(file, "utf-8")
+      .split("\n")
+      .forEach((raw, i) => {
+        let line = "";
+        let inText = false;
+        for (const ch of raw) {
+          if (ch === '"') inText = !inText;
+          if (!inText && ch === "'") break;
+          line += ch;
+        }
+        const r = reservedNameUse(line);
+        if (r)
+          found.push(
+            `${path.relative(root, file)}:${i + 1}: "${r}" used as a name`,
+          );
+      });
+  }
+  record(
+    `reserved name guard: ${files.length} files under src/ and tests/ use no reserved word as a name`,
+    files.length > 40 && found.length === 0,
+    found.slice(0, 30).join("\n"),
+  );
+
+  // A Roku's roRegex is PCRE: `$` also matches before a final newline, so "^[a-z]+$" accepts "a" + chr(10) there (brs, which
+  // uses JavaScript regex, does not). Patterns end with (?![\s\S]) instead, which means the true end in both.
+  // \Z is the same in PCRE (and a literal Z in JavaScript); an m flag makes ^ match after any newline; s lets . match one.
+  const regexProblems = (line) => {
+    const problems = [];
+    for (const m of line.matchAll(
+      /CreateObject\("roRegex",\s*"((?:[^"]|"")*)",\s*"([^"]*)"/gi,
+    )) {
+      if (/(^|[^\\])\$/.test(m[1])) problems.push("a $ in the pattern");
+      if (/\\Z/.test(m[1])) problems.push("a \\Z in the pattern");
+      if (/[ms]/.test(m[2])) problems.push(`the flag "${m[2]}"`);
+    }
+    return problems;
+  };
+  const regexRefused = [
+    'x = CreateObject("roRegex", "^[a-z]+$", "")',
+    'x = CreateObject("roRegex", "(?:a$|b)", "")',
+    'x = CreateObject("roRegex", "^a\\Z", "")',
+    'x = CreateObject("roRegex", "^a(?![\\s\\S])", "m")',
+    'x = CreateObject("roRegex", "^a(?![\\s\\S])", "is")',
+  ];
+  const regexAccepted = [
+    'x = CreateObject("roRegex", "^[a-z]+(?![\\s\\S])", "")',
+    'x = CreateObject("roRegex", "^a\\$b(?![\\s\\S])", "i")',
+    'x = CreateObject("roRegex", "[^!-~]", "")',
+  ];
+  const regexBad = regexRefused.filter((l) => regexProblems(l).length === 0);
+  const regexWrong = regexAccepted.filter((l) => regexProblems(l).length !== 0);
+  record(
+    "regex guard: the rule refuses what it should and accepts what it should",
+    regexBad.length === 0 && regexWrong.length === 0,
+    `not refused: ${JSON.stringify(regexBad)}; wrongly refused: ${JSON.stringify(regexWrong)}`,
+  );
+  const dollar = [];
+  let patterns = 0;
+  for (const file of files.filter((f) =>
+    f.startsWith(path.join(root, "src")),
+  )) {
+    fs.readFileSync(file, "utf-8")
+      .split("\n")
+      .forEach((raw, i) => {
+        if (/CreateObject\("roRegex"/i.test(raw)) patterns += 1;
+        if (/\$"/.test(raw))
+          dollar.push(
+            `${path.relative(root, file)}:${i + 1}: a $ before a closing quote`,
+          );
+        for (const problem of regexProblems(raw))
+          dollar.push(`${path.relative(root, file)}:${i + 1}: ${problem}`);
+      });
+  }
+  record(
+    `regex guard: none of the ${patterns} patterns under src/ uses $, \\Z or an m/s flag (each lets a newline through on a device)`,
+    patterns > 20 && dollar.length === 0,
+    dollar.slice(0, 30).join("\n"),
+  );
+});
+
 // Sharding. Set SB_SHARD_INDEX (0-based) and SB_SHARD_TOTAL to run only the sections assigned to that shard; with neither set,
 // every section runs in the order above. SB_SHARD_PLAN=1 prints the assignment and checks it without compiling or running.
 //
@@ -2475,6 +2631,7 @@ const sectionWeights = {
   "6d result gate": 1,
   "6e boxed values": 2,
   "6f boxed type names": 1,
+  "6g reserved names": 1,
 };
 const defaultShardTotal = 4;
 

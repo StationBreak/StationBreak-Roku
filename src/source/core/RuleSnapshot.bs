@@ -102,11 +102,32 @@ function PoolYearOf(value as dynamic) as dynamic
     t = type(value)
     if t = "Float" or t = "roFloat" or t = "Double" or t = "roDouble"
         number = 0# + value
-        if number >= -2147483647# and number <= 2147483647# and number = Int(number)
-            return Int(number)
+        if number >= -2147483647# and number <= 2147483647#
+            whole = PoolFloorSmall(number)
+            if number = whole
+                ' Two 16-bit halves, each exact through Int().
+                high = PoolFloorSmall(whole / 65536#)
+                return Int(high) * 65536 + Int(whole - high * 65536#)
+            end if
         end if
     end if
     return invalid
+end function
+
+' floor(d) for |d| below 2^52, as a Double. Not Int(): on a device Int() takes a Float (24 bits), so 1999.9999 would pass as whole
+' and a large year would lose digits. Adding and taking away 2^52 rounds a Double to a whole number exactly; then corrected.
+function PoolFloorSmall(d as double) as double
+    shift = 4503599627370496#
+    r = 0#
+    if d >= 0#
+        r = (d + shift) - shift
+    else
+        r = -((-d + shift) - shift)
+    end if
+    if r > d
+        r = r - 1#
+    end if
+    return r
 end function
 
 ' The canonical ID of `value`, or invalid when it is not text or not an ID.

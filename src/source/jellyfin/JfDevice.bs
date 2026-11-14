@@ -184,23 +184,18 @@ function JfJsonObject(members as object) as string
     return "{" + parts.join(",") + "}"
 end function
 
-' The whole part of a non-negative number held as a Double (below 2^53) as decimal text, with no exponent and no leading space. Int()
-' is 32-bit, so the number is taken eight digits at a time.
+' The whole part of a non-negative number held as a Double (below 2^53) as decimal text, with no exponent and no leading space. Taken
+' eight digits at a time with JfWire.bs's exact floor (Int() goes through a Float on a device).
 function JfWholeText(value as double) as string
     if value < 100000000#
         if value < 0#
             return "0"
         end if
-        return JfDigits(Int(value))
+        return JfDigits(JfWholeInt(JfFloor(value)))
     end if
-    high = Int(value / 100000000#)
-    low = value - (0# + high) * 100000000#
-    ' A quotient that rounded up across a boundary leaves a negative remainder.
-    if low < 0#
-        high = high - 1
-        low = low + 100000000#
-    end if
-    text = JfDigits(Int(low))
+    high = JfFloorDivD(JfFloor(value), 100000000#)
+    low = JfFloor(value) - high * 100000000#
+    text = JfDigits(JfWholeInt(low))
     while len(text) < 8
         text = "0" + text
     end while
@@ -481,7 +476,7 @@ function JfIsSegmentId(text as dynamic) as boolean
     if len(text) = 0 or len(text) > 128
         return false
     end if
-    return CreateObject("roRegex", "^[A-Za-z0-9_-]+$", "").isMatch(text)
+    return CreateObject("roRegex", "^[A-Za-z0-9_-]+(?![\s\S])", "").isMatch(text)
 end function
 
 ' name=value with both sides encoded, or invalid.

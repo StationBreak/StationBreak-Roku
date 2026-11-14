@@ -25,7 +25,7 @@ function JfDebugWord(value as dynamic) as string
     if type(value) <> "String" and type(value) <> "roString"
         return "?"
     end if
-    if not CreateObject("roRegex", "^[A-Za-z0-9]{1,40}$", "").isMatch(value)
+    if not CreateObject("roRegex", "^[A-Za-z0-9]{1,40}(?![\s\S])", "").isMatch(value)
         return "?"
     end if
     return value

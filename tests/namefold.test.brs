@@ -90,10 +90,10 @@ sub main()
     ' ---- Long names: pieces, and the length guard ----
     check("fold across piece borders", same(NameFoldAscii(String(700, "Q")), String(700, "q")))
     check("fold of a long name with a capital only at the end", same(NameFoldAscii(String(900, "a") + "Z"), String(900, "a") + "z"))
-    for each pos in [1, 255, 256, 257, 258, 511, 512, 513, 514]
-        text = String(pos - 1, "a") + "Q" + String(600 - pos, "a")
-        want = String(pos - 1, "a") + "q" + String(600 - pos, "a")
-        check("a lone capital at position " + stri(pos), same(NameFoldAscii(text), want))
+    for each at in [1, 255, 256, 257, 258, 511, 512, 513, 514]
+        text = String(at - 1, "a") + "Q" + String(600 - at, "a")
+        want = String(at - 1, "a") + "q" + String(600 - at, "a")
+        check("a lone capital at position " + stri(at), same(NameFoldAscii(text), want))
     end for
     check("fold of a long name with no capital is the same text", same(NameFoldAscii(String(900, "a")), String(900, "a")))
     check("clean across piece borders", same(NameCleanStudio(String(255, "a") + Chr(8203) + String(2, "b") + Chr(9) + String(300, "c")), String(255, "a") + "bb c" + String(299, "c")))
