@@ -18,6 +18,55 @@ const holdCoreFiles = [
   "PoolPolicy",
 ];
 
+// Everything from the rules reader to the recipe resolver, for the programs of issue #7, slice 5 (the lineup model, the writer, the
+// resolver and the catalog tests that resolve every recipe): the compiled files each of them loads, in dependency order.
+const lineupCoreFiles = [
+  "StrictJson",
+  "StrictJsonBytes",
+  "CanonicalId",
+  "U64",
+  "Primitives",
+  "U64Decimal",
+  "Seeds",
+  "Epochs",
+  "NameFold",
+  "Rating",
+  "RulesVocabulary",
+  "RulesFields",
+  "RulesSources",
+  "RulesFilters",
+  "RulesTiming",
+  "RulesOrdering",
+  "RulesDecode",
+  "RulesReader",
+  "RulesWriter",
+  "RuleSnapshot",
+  "NameMatch",
+  "SourceMatcher",
+  "ItemFilters",
+  "CeilingCheck",
+  ...holdCoreFiles,
+  "PoolEvaluator",
+  "Orderings",
+  "EpochPool",
+  "SchedSettings",
+  "LineupDefaults",
+  "TmdbGenres",
+  "Theme",
+  "CurationTables",
+  "HouseholdSources",
+  "Recipe",
+  "CatalogData",
+  "StarterCatalog",
+  "Lineup",
+  "LineupDay",
+  "CollectionNames",
+  "LibraryNames",
+  "KidStatus",
+  "Leftovers",
+  "RecipeResolver",
+];
+
 function record(name, ok, detail) {
   results.push({ name, ok });
   console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok ? "" : `: ${detail}`}`);
@@ -874,7 +923,7 @@ section("4n2 kid hold and grown-up hold", () => {
 
 // 4n3. The lineup leaves, Recipe and Theme (issue #7, slice 2), run headlessly: LineupDefaults, TmdbGenres, HouseholdSources,
 // Recipe (with Band and LeftoversRecipe), Theme (NameMatcher, anchors, themes) and CurationTables. Vega's lineupLeaves (10 tests),
-// recipe (9) and the six of the reference's NameMatcherTest (7) that do not need LibraryNames, then this port's own cases. The
+// recipe (9) and the reference's NameMatcherTest (7), then this port's own cases. The
 // reference's constants, lists, bands, `require` messages and curation tables are read from its Kotlin (gen-vectors.js,
 // generateLineupLeaves) and compared with the port's. Every test is counted: the number of each group is asserted.
 section("4n3 lineup leaves, recipe and theme", () => {
@@ -922,10 +971,21 @@ section("4n3 lineup leaves, recipe and theme", () => {
       "CurationTables",
       "HouseholdSources",
       "Recipe",
+      // The library names (NameMatcherTest.aNullNameMatchesNoTitleAnchor) and the snapshot builder under them.
+      "KotlinText",
+      "RatingFacts",
+      "Orderings",
+      "CollectionNames",
+      "LibraryNames",
     ].map((name) => path.join(staging, `${name}.brs`));
     const out = execFileSync(
       path.join(root, "node_modules", ".bin", "brs"),
-      [...files, generated, path.join(root, "tests", "lineupleaves.test.brs")],
+      [
+        ...files,
+        generated,
+        path.join(root, "tests", "pool.helpers.brs"),
+        path.join(root, "tests", "lineupleaves.test.brs"),
+      ],
       { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
     );
     const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
@@ -936,7 +996,7 @@ section("4n3 lineup leaves, recipe and theme", () => {
     const expected = {
       LineupLeaves: 10,
       RecipeTest: 9,
-      NameMatcherTest: 6,
+      NameMatcherTest: 7,
       Port: 12,
     };
     const counted =
@@ -996,39 +1056,18 @@ section("4n4 starter catalog", () => {
     const generated = path.join(root, "out", "tests", "catalog.generated.brs");
     fs.mkdirSync(path.dirname(generated), { recursive: true });
     fs.writeFileSync(generated, catalogTests.text);
-    const files = [
-      "StrictJson",
-      "StrictJsonBytes",
-      "CanonicalId",
-      "U64",
-      "Primitives",
-      "U64Decimal",
-      "Seeds",
-      "Epochs",
-      "NameFold",
-      "Rating",
-      "RulesVocabulary",
-      "RulesFields",
-      "RulesSources",
-      "RulesFilters",
-      "RulesTiming",
-      "RulesOrdering",
-      "RulesDecode",
-      "RulesReader",
-      "RuleSnapshot",
-      "LineupDefaults",
-      "TmdbGenres",
-      "Theme",
-      "CurationTables",
-      "HouseholdSources",
-      "Recipe",
-      ...holdCoreFiles.slice(0, 4),
-      "CatalogData",
-      "StarterCatalog",
-    ].map((name) => path.join(staging, `${name}.brs`));
+    const files = lineupCoreFiles.map((name) =>
+      path.join(staging, `${name}.brs`),
+    );
     const out = execFileSync(
       path.join(root, "node_modules", ".bin", "brs"),
-      [...files, generated, path.join(root, "tests", "catalog.test.brs")],
+      [
+        ...files,
+        generated,
+        path.join(root, "tests", "pool.helpers.brs"),
+        path.join(root, "tests", "catalog.helpers.brs"),
+        path.join(root, "tests", "catalog.test.brs"),
+      ],
       { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
     );
     const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
@@ -1071,6 +1110,286 @@ section("4n4 starter catalog", () => {
       console.log(`     timing: ${line}`);
   } catch (e) {
     record("starter catalog", false, e.message);
+  }
+});
+
+// 4n5. The rules writer (issue #7, slice 5). RulesWriter.bs writes rules in the reference's one stable form; the check is that every
+// published example file of the reference (outside the invalid directories: 34 files, read at test time by gen-vectors.js,
+// generateWriterExamples) reads and then writes back to the same bytes, plus the ported RulesRoundTripTest (11) and SourceEntryTest (2)
+// and this port's own cases. The one example the headless interpreter cannot read (100 supplementary-plane characters are 200 UTF-16 units
+// there) is counted apart and listed in docs/spikes/device-checklist.md.
+section("4n5 rules writer", () => {
+  try {
+    const { generateWriterExamples } = require("./gen-vectors");
+    const overrides = require("../tests/exampleInterpreterOverrides.js");
+    const staging = path.join(
+      root,
+      "out",
+      ".roku-deploy-staging",
+      "source",
+      "core",
+    );
+    const examples = generateWriterExamples();
+    const generated = path.join(root, "out", "tests", "writer.generated.brs");
+    fs.mkdirSync(path.dirname(generated), { recursive: true });
+    fs.writeFileSync(generated, examples.text);
+    const files = [
+      "StrictJson",
+      "StrictJsonBytes",
+      "CanonicalId",
+      "U64",
+      "Primitives",
+      "U64Decimal",
+      "Seeds",
+      "RulesVocabulary",
+      "RulesFields",
+      "RulesSources",
+      "RulesFilters",
+      "RulesTiming",
+      "RulesOrdering",
+      "RulesDecode",
+      "RulesReader",
+      "RulesWriter",
+    ].map((name) => path.join(staging, `${name}.brs`));
+    const out = execFileSync(
+      path.join(root, "node_modules", ".bin", "brs"),
+      [...files, generated, path.join(root, "tests", "ruleswriter.test.brs")],
+      { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
+    );
+    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+    const ran = done !== null ? Number(done[1]) : 0;
+    const tests = {};
+    for (const [, group, n] of out.matchAll(/^TESTS (\S+) (\d+)$/gm))
+      tests[group] = Number(n);
+    const expected = { RulesRoundTripTest: 11, SourceEntryTest: 2, Port: 10 };
+    const counted =
+      Object.keys(tests).length === Object.keys(expected).length &&
+      Object.entries(expected).every(([group, n]) => tests[group] === n);
+    // Every example is either written back byte for byte or an interpreter case: none is skipped silently.
+    const trip = /^ROUNDTRIP (\d+) (\d+)$/m.exec(out);
+    const roundTripped = trip !== null ? Number(trip[1]) : -1;
+    const skipped = trip !== null ? Number(trip[2]) : -1;
+    const ok =
+      done !== null &&
+      Number(done[2]) === 0 &&
+      ran >= 200 &&
+      counted &&
+      examples.count === 34 &&
+      skipped === Object.keys(overrides).length &&
+      roundTripped + skipped === examples.count &&
+      !out.includes("FAIL");
+    record(
+      "rules writer",
+      ok,
+      ok
+        ? ""
+        : `ran ${ran}, tests ${JSON.stringify(tests)}, round trips ${roundTripped}, skipped ${skipped}: ${out.trim().slice(0, 2000)}`,
+    );
+    console.log(
+      `     rules writer: ${ran} checks, ${roundTripped} of ${examples.count} example files written back byte for byte (${skipped} left to a device), ${Object.entries(
+        tests,
+      )
+        .map(([group, n]) => `${group} ${n} tests`)
+        .join(", ")}`,
+    );
+    for (const [, line] of out.matchAll(/^TIMING (.*)$/gm))
+      console.log(`     timing: ${line}`);
+  } catch (e) {
+    record("rules writer", false, e.message);
+  }
+});
+
+// 4n6. The lineup model, the library names, the kid status and the leftovers pool (issue #7, slice 5): the ported LineupTest (3),
+// LineupDayTest (5), LibraryNamesTest (3), KidStatusTest (9) and LeftoversTest (11), then this port's own cases (the shape and the
+// fail-closed behaviour BrightScript needs where Kotlin's types decide).
+section("4n6 lineup model, kid status and leftovers", () => {
+  try {
+    const staging = path.join(
+      root,
+      "out",
+      ".roku-deploy-staging",
+      "source",
+      "core",
+    );
+    const files = lineupCoreFiles.map((name) =>
+      path.join(staging, `${name}.brs`),
+    );
+    const out = execFileSync(
+      path.join(root, "node_modules", ".bin", "brs"),
+      [
+        ...files,
+        path.join(root, "tests", "pool.helpers.brs"),
+        path.join(root, "tests", "lineup.test.brs"),
+      ],
+      { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
+    );
+    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+    const ran = done !== null ? Number(done[1]) : 0;
+    const tests = {};
+    for (const [, group, n] of out.matchAll(/^TESTS (\S+) (\d+)$/gm))
+      tests[group] = Number(n);
+    const expected = {
+      LineupTest: 3,
+      LineupDayTest: 5,
+      LibraryNamesTest: 3,
+      KidStatusTest: 9,
+      LeftoversTest: 11,
+      Port: 12,
+    };
+    const counted =
+      Object.keys(tests).length === Object.keys(expected).length &&
+      Object.entries(expected).every(([group, n]) => tests[group] === n);
+    const ok =
+      done !== null &&
+      Number(done[2]) === 0 &&
+      ran >= 400 &&
+      counted &&
+      !out.includes("FAIL");
+    record(
+      "lineup model, kid status and leftovers",
+      ok,
+      ok
+        ? ""
+        : `ran ${ran}, tests ${JSON.stringify(tests)}: ${out.trim().slice(0, 2000)}`,
+    );
+    console.log(
+      `     lineup model: ${ran} checks, ${Object.entries(tests)
+        .map(([group, n]) => `${group} ${n} tests`)
+        .join(", ")}`,
+    );
+    for (const [, line] of out.matchAll(/^TIMING (.*)$/gm))
+      console.log(`     timing: ${line}`);
+  } catch (e) {
+    record("lineup model, kid status and leftovers", false, e.message);
+  }
+});
+
+// 4n7. The recipe resolver (issue #7, slice 5): the ported RecipeResolverTest (9), against catalog 2 (read from the reference's Kotlin at
+// test time, gen-catalog.js) and the shipped catalog, then this port's own cases. Its themed recipes are 4n8.
+section("4n7 recipe resolver", () => {
+  try {
+    const { generateCatalogTests } = require("./gen-catalog");
+    const staging = path.join(
+      root,
+      "out",
+      ".roku-deploy-staging",
+      "source",
+      "core",
+    );
+    const catalogTests = generateCatalogTests();
+    const generated = path.join(
+      root,
+      "out",
+      "tests",
+      "recipeResolver.generated.brs",
+    );
+    fs.mkdirSync(path.dirname(generated), { recursive: true });
+    fs.writeFileSync(generated, catalogTests.text);
+    const files = lineupCoreFiles.map((name) =>
+      path.join(staging, `${name}.brs`),
+    );
+    const out = execFileSync(
+      path.join(root, "node_modules", ".bin", "brs"),
+      [
+        ...files,
+        generated,
+        path.join(root, "tests", "pool.helpers.brs"),
+        path.join(root, "tests", "catalog.helpers.brs"),
+        path.join(root, "tests", "resolver.helpers.brs"),
+        path.join(root, "tests", "recipeResolver.test.brs"),
+      ],
+      { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
+    );
+    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+    const ran = done !== null ? Number(done[1]) : 0;
+    const tests = {};
+    for (const [, group, n] of out.matchAll(/^TESTS (\S+) (\d+)$/gm))
+      tests[group] = Number(n);
+    const expected = { RecipeResolverTest: 9, Port: 4 };
+    const counted =
+      Object.keys(tests).length === Object.keys(expected).length &&
+      Object.entries(expected).every(([group, n]) => tests[group] === n);
+    const ok =
+      done !== null &&
+      Number(done[2]) === 0 &&
+      ran >= 700 &&
+      counted &&
+      catalogTests.facts.v2 === 95 &&
+      !out.includes("FAIL");
+    record(
+      "recipe resolver",
+      ok,
+      ok
+        ? ""
+        : `ran ${ran}, tests ${JSON.stringify(tests)}: ${out.trim().slice(0, 2000)}`,
+    );
+    console.log(
+      `     recipe resolver: ${ran} checks, ${Object.entries(tests)
+        .map(([group, n]) => `${group} ${n} tests`)
+        .join(", ")}`,
+    );
+    for (const [, line] of out.matchAll(/^TIMING (.*)$/gm))
+      console.log(`     timing: ${line}`);
+  } catch (e) {
+    record("recipe resolver", false, e.message);
+  }
+});
+
+// 4n8. The recipe resolver's themed recipes (issue #7, slice 5): the ported RecipeResolverThemeTest (15) over a synthetic library, with
+// the byte budget of a starter's rules, then this port's own case.
+section("4n8 recipe resolver, themed recipes", () => {
+  try {
+    const staging = path.join(
+      root,
+      "out",
+      ".roku-deploy-staging",
+      "source",
+      "core",
+    );
+    const files = lineupCoreFiles.map((name) =>
+      path.join(staging, `${name}.brs`),
+    );
+    const out = execFileSync(
+      path.join(root, "node_modules", ".bin", "brs"),
+      [
+        ...files,
+        path.join(root, "tests", "pool.helpers.brs"),
+        path.join(root, "tests", "resolver.helpers.brs"),
+        path.join(root, "tests", "recipeResolverTheme.test.brs"),
+      ],
+      { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
+    );
+    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+    const ran = done !== null ? Number(done[1]) : 0;
+    const tests = {};
+    for (const [, group, n] of out.matchAll(/^TESTS (\S+) (\d+)$/gm))
+      tests[group] = Number(n);
+    const expected = { RecipeResolverThemeTest: 15, Port: 1 };
+    const counted =
+      Object.keys(tests).length === Object.keys(expected).length &&
+      Object.entries(expected).every(([group, n]) => tests[group] === n);
+    const ok =
+      done !== null &&
+      Number(done[2]) === 0 &&
+      ran >= 100 &&
+      counted &&
+      !out.includes("FAIL");
+    record(
+      "recipe resolver, themed recipes",
+      ok,
+      ok
+        ? ""
+        : `ran ${ran}, tests ${JSON.stringify(tests)}: ${out.trim().slice(0, 2000)}`,
+    );
+    console.log(
+      `     recipe resolver, themed: ${ran} checks, ${Object.entries(tests)
+        .map(([group, n]) => `${group} ${n} tests`)
+        .join(", ")}`,
+    );
+    for (const [, line] of out.matchAll(/^TIMING (.*)$/gm))
+      console.log(`     timing: ${line}`);
+  } catch (e) {
+    record("recipe resolver, themed recipes", false, e.message);
   }
 });
 
@@ -1437,7 +1756,11 @@ const sectionWeights = {
   "4n epoch pool": 3,
   "4n2 kid hold and grown-up hold": 85,
   "4n3 lineup leaves, recipe and theme": 6,
-  "4n4 starter catalog": 127,
+  "4n4 starter catalog": 320,
+  "4n5 rules writer": 21,
+  "4n6 lineup model, kid status and leftovers": 36,
+  "4n7 recipe resolver": 216,
+  "4n8 recipe resolver, themed recipes": 142,
   "4o key order vectors": 31,
   "4p lineup vectors": 77,
   "4q day timing": 47,
