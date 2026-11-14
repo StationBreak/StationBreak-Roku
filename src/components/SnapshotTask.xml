@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Reads the rule snapshot from the signed-in server, off the render thread: the libraries, their series and items, the collections and
+    their members, and the series that episodes name but no listing returned (src/source/jellyfin/JfSnapshotFetch.bs, a pure state machine
+    tested headless). This Task is a loop around it: it runs each request it asks for with JfRunCall (TaskTransfer.bs, the same code as
+    JellyfinTask, every call through JfPrepareCall) and hands back the typed answer. Unverified until a device run.
+
+    START: make one node per fetch, observe `result`, then set control = "RUN". There is NO input field: the task reads the stored
+    session (SessionStore) and the app identity itself, so the token is never on an interface field. No session stored is SessionExpired.
+    Do not run it while signed out. The stored session is read again before EACH request (on this thread; the token is never on a field or
+    in the state): if it is gone, or its address, user, token or device id differ from the ones the fetch began with, the fetch stops with
+    SessionExpired and sends nothing more.
+    BOUNDS: at most JfSnapshotMaxRequests() requests and JfMaxTotalItems() entries of each kind, and JfSnapshotMaxBytes() of answers in all
+    (a guess, not a measurement: see docs/spikes/device-checklist.md); over any of them the result is ServerError.
+
+    OUTPUT
+      progress  assocarray, counts only, updated after every answer: { phase, libraries, librariesDone, items, series, collections, requests }
+                (phase is "libraries" | "series" | "items" | "collections" | "members" | "hidden"). Nothing else: no id, name, URL or text.
+      result    set ONCE, when the fetch ends:
+                  { ok: true, value: snapshot }                    snapshot = { items, series, collections, droppedItems, droppedSeries }
+                       items        array of items, in canonical-id order (RuleSnapshot.bs: id, isEpisode, libraryId, seriesId, ...)
+                       series       assocarray keyed by canonical series id
+                       collections  assocarray keyed by canonical collection id
+                  { ok: false, reason: "<kind>", causes: [] }      a typed failure (JfErrorKinds(): SessionExpired, ServerError, Timeout,
+                       NotJellyfin, Redirected, TransportUnsafe, ...); never a URL, header, body or server text
+    Nothing is printed.
+-->
+<component name="SnapshotTask" extends="Task">
+    <interface>
+        <field id="progress" type="assocarray" />
+        <field id="result" type="assocarray" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/SnapshotTask.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/StrictJson.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/StrictJsonBytes.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/CanonicalId.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/U64.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/Primitives.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/U64Decimal.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/Seeds.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/Epochs.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/NameFold.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/Rating.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/RulesVocabulary.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/RulesFields.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/RulesSources.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/RulesFilters.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/RulesTiming.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/RulesOrdering.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/RulesDecode.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/RulesReader.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/KotlinText.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/AnimatedFamilySignal.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/RatingFacts.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/NameMatch.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/KidHold.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/GrownUpHold.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/PoolPolicy.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/RuleSnapshot.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfAddress.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfAuth.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfErrors.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfDevice.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfRequests.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfWire.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfItemsWire.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfTransportPlan.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfDebugSignIn.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfTransportParse.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfSession.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfSignIn.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfSnapshotFetch.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/SessionStore.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/TaskTransfer.bs" />
+</component>

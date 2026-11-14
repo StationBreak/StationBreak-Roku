@@ -1,0 +1,394 @@
+' Fetching the rule snapshot from the server, as a state machine with NO I/O: the caller (SnapshotTask) runs each request it asks for and
+' hands the typed answer back. Pure, so every step is tested headless with recorded answers.
+'
+'   JfSnapshotStart(session)        -> a step
+'   JfSnapshotStep(state, result)   -> a step
+'
+' A STEP is one of
+'   { kind: "request", request, parser, args, state }  run `request` (a JfRequests.bs description), read the answer with the parser
+'                                                      named `parser` and `args` (JfTransportParse.bs: JfParseAnswer), and call
+'                                                      JfSnapshotStep(state, thatTypedResult)
+'   { kind: "done", snapshot, counts }                 snapshot is PoolSnapshotOf's value (RuleSnapshot.bs): the snapshot the pool reads
+'   { kind: "failed", failure }                        failure is a typed failure { ok: false, reason, causes }
+' A failed answer keeps its kind (SessionExpired stays SessionExpired) but is REBUILT from the fixed names (JfSnapRebuild), not passed on
+' as it came. The state holds the user id and what has been read,
+' never the token or the session.
+'
+' THE SEQUENCE, as the reference's sync reads a library: the user's libraries; for each library its series (paged) and then its movies and
+' episodes (paged); the collections (paged) and each one's direct members (paged); then the series that episodes name but no library
+' listing returned (by id, at most JfSnapshotHiddenLookups() of them, as the reference's HIDDEN_LOOKUPS_PER_PASS); then PoolSnapshotOf.
+' The reference reads into a database across passes; this reads once into memory, so it adds bounds the reference does not have: see
+' JfSnapshotMaxRequests() and the total cap below. Series left unread (over the cap, or the server says there is no such series) leave their
+' episodes failing closed in the pool, as a missing series does in the reference.
+'
+' BOUNDS: pages of JfMaxPageSize() (200); at most JfMaxTotalItems() (50,000) items and as many series IN ALL (the first page's total of each
+' library is added up before its pages are read, so a library that would pass the cap is refused up front, not read in part); every page
+' must advance (JfNextPage refuses an empty page before the total, and the start index must grow here too); at most JfSnapshotMaxRequests()
+' requests; the collections and their members are capped IN ALL the same way (declared totals summed); and the sum of the answers' sizes
+' stays within JfSnapshotMaxBytes() (the caller passes each answer's size with it, a number only). Anything over fails ServerError.
+
+function JfSnapshotMaxRequests() as integer
+    return 2000
+end function
+
+function JfSnapshotHiddenLookups() as integer
+    return 200
+end function
+
+' The most of answers a fetch reads IN ALL: the sum of the body sizes over every page. A conservative guess (64 MiB), NOT a measurement:
+' the entry caps count entries, not bytes, and nothing here knows what a low-end Roku can hold (docs/spikes/device-checklist.md, the
+' snapshot memory item). Over it the fetch fails ServerError.
+function JfSnapshotMaxBytes() as integer
+    return 67108864
+end function
+
+function JfSnapFail(failure as dynamic) as object
+    return { kind: "failed", failure: JfSnapRebuild(failure) }
+end function
+
+' A failure rebuilt from the closed lists only: the reason through JfFail (an unknown kind reads as Unknown), the causes limited to the
+' fixed transport names (JfTransportFailures()). Nothing else the answer carried is kept.
+function JfSnapRebuild(failure as dynamic) as object
+    if type(failure) <> "roAssociativeArray"
+        return JfFail("Unknown")
+    end if
+    kind = "Unknown"
+    if JfIsText(failure.reason)
+        kind = failure.reason
+    end if
+    causes = []
+    if type(failure.causes) = "roArray"
+        for each cause in failure.causes
+            if JfIsText(cause)
+                for each known in JfTransportFailures()
+                    if JfSame(known, cause) and causes.count() < JfTransportFailures().count()
+                        causes.push(known)
+                    end if
+                end for
+            end if
+        end for
+    end if
+    return JfFailure(kind, causes)
+end function
+
+function JfSnapCounts(state as object) as object
+    return { phase: state.phase, libraries: state.libs.count(), librariesDone: state.libIndex, items: state.items.count(), series: state.series.count(), collections: state.boxes.count(), requests: state.requests }
+end function
+
+' The step that runs `built` (a Jf request result) and reads its answer as `parser`; counts the request against the cap.
+function JfSnapAsk(state as object, built as object, parser as string, args as object) as object
+    if not built.ok
+        return JfSnapFail(built)
+    end if
+    state.requests = state.requests + 1
+    if state.requests > JfSnapshotMaxRequests()
+        return JfSnapFail(JfFail("ServerError"))
+    end if
+    return { kind: "request", request: built.value, parser: parser, args: args, state: state }
+end function
+
+function JfSnapWindow(start as integer) as object
+    return { startIndex: start, limit: JfMaxPageSize() }
+end function
+
+' Starts a listing walk: the page state, the first window.
+function JfSnapBeginPaging(state as object) as object
+    state.page = { start: 0, total: invalid }
+    return JfSnapWindow(0)
+end function
+
+' After a page of `received` entries (`totalCount` is set on the first page only): { ok: true, value: window } for the next page,
+' { ok: true, value: invalid } when the listing is complete, or a failure. The start index must grow.
+function JfSnapAdvance(state as object, totalCount as dynamic, received as integer) as object
+    page = state.page
+    if page.start = 0
+        if totalCount = invalid
+            return JfFail("ServerError")
+        end if
+        page.total = totalCount
+    end if
+    following = JfNextPage(page.start, received, page.total, JfMaxPageSize())
+    if not following.ok
+        return following
+    end if
+    if following.value = invalid
+        return following
+    end if
+    if following.value.startIndex <= page.start
+        return JfFail("ServerError")
+    end if
+    page.start = following.value.startIndex
+    return following
+end function
+
+' Adds the first page's total to what this kind of listing has declared so far and refuses a sum over the cap.
+function JfSnapDeclare(state as object, key as string, totalCount as dynamic) as boolean
+    if state.page.start <> 0
+        return true
+    end if
+    if totalCount = invalid
+        return false
+    end if
+    state[key] = state[key] + totalCount
+    return state[key] <= JfMaxTotalItems()
+end function
+
+' ---------------------------------------------------------------------------------------------------------------- start
+
+function JfSnapshotStart(session as dynamic) as object
+    if type(session) <> "roAssociativeArray"
+        return JfSnapFail(JfFail("Unknown"))
+    end if
+    userId = JfIdOf(session.userId)
+    if userId = invalid
+        return JfSnapFail(JfFail("Unknown"))
+    end if
+    state = {
+        phase: "libraries", userId: userId, requests: 0, libs: [], libIndex: 0, items: [], series: [], boxes: [], collections: [],
+        members: [], boxIndex: 0, hidden: [], hiddenIndex: 0, page: { start: 0, total: invalid }, declaredItems: 0, declaredSeries: 0,
+        declaredCollections: 0, declaredMembers: 0, bytes: 0
+    }
+    return JfSnapAsk(state, JfReqLibraries(), "libraries", {})
+end function
+
+' ---------------------------------------------------------------------------------------------------------------- step
+
+' `bytes` is the size of the answer `result` was read from (a number, 0 or more).
+function JfSnapshotStep(state as dynamic, result as dynamic, bytes as dynamic) as object
+    if type(state) <> "roAssociativeArray" or type(result) <> "roAssociativeArray"
+        return JfSnapFail(JfFail("Unknown"))
+    end if
+    if not JfIsTrue(result.ok)
+        return JfSnapFail(result)
+    end if
+    if not JfSnapSpend(state, bytes)
+        return JfSnapFail(JfFail("ServerError"))
+    end if
+    phase = state.phase
+    value = result.value
+    if JfSame(phase, "libraries")
+        return JfSnapOnLibraries(state, value)
+    else if JfSame(phase, "series")
+        return JfSnapOnSeries(state, value)
+    else if JfSame(phase, "items")
+        return JfSnapOnItems(state, value)
+    else if JfSame(phase, "collections")
+        return JfSnapOnCollections(state, value)
+    else if JfSame(phase, "members")
+        return JfSnapOnMembers(state, value)
+    else if JfSame(phase, "hidden")
+        return JfSnapOnHidden(state, value)
+    end if
+    return JfSnapFail(JfFail("Unknown"))
+end function
+
+' Adds `bytes` to what the fetch has read; false when it is not a size or the sum passes JfSnapshotMaxBytes().
+function JfSnapSpend(state as object, bytes as dynamic) as boolean
+    kind = type(bytes)
+    if kind <> "Integer" and kind <> "roInt" and kind <> "roInteger" and kind <> "Float" and kind <> "roFloat" and kind <> "Double" and kind <> "roDouble" and kind <> "LongInteger" and kind <> "roLongInteger"
+        return false
+    end if
+    if bytes < 0 or bytes > JfSnapshotMaxBytes()
+        return false
+    end if
+    state.bytes = state.bytes + bytes
+    return state.bytes <= JfSnapshotMaxBytes()
+end function
+
+function JfSnapOnLibraries(state as object, value as dynamic) as object
+    if type(value) <> "roArray"
+        return JfSnapFail(JfFail("NotJellyfin"))
+    end if
+    state.libs = value
+    state.libIndex = 0
+    return JfSnapStartLibrary(state)
+end function
+
+' The next library's series, or the collections when every library is read.
+function JfSnapStartLibrary(state as object) as object
+    if state.libIndex >= state.libs.count()
+        return JfSnapStartCollections(state)
+    end if
+    state.phase = "series"
+    window = JfSnapBeginPaging(state)
+    return JfSnapAsk(state, JfReqLibrarySeries(state.libs[state.libIndex].id, window.startIndex, window.limit), "seriesPage", window)
+end function
+
+function JfSnapOnSeries(state as object, value as dynamic) as object
+    if type(value) <> "roAssociativeArray" or type(value.series) <> "roArray"
+        return JfSnapFail(JfFail("NotJellyfin"))
+    end if
+    if not JfSnapDeclare(state, "declaredSeries", value.totalCount)
+        return JfSnapFail(JfFail("ServerError"))
+    end if
+    for each entry in value.series
+        state.series.push(entry)
+    end for
+    if state.series.count() > JfMaxTotalItems()
+        return JfSnapFail(JfFail("ServerError"))
+    end if
+    advance = JfSnapAdvance(state, value.totalCount, value.series.count())
+    if not advance.ok
+        return JfSnapFail(advance)
+    end if
+    id = state.libs[state.libIndex].id
+    if advance.value = invalid
+        state.phase = "items"
+        window = JfSnapBeginPaging(state)
+        return JfSnapAsk(state, JfReqLibraryItems(id, window.startIndex, window.limit), "itemsPage", { libraryId: id, startIndex: window.startIndex, limit: window.limit })
+    end if
+    return JfSnapAsk(state, JfReqLibrarySeries(id, advance.value.startIndex, advance.value.limit), "seriesPage", advance.value)
+end function
+
+function JfSnapOnItems(state as object, value as dynamic) as object
+    if type(value) <> "roAssociativeArray" or type(value.items) <> "roArray"
+        return JfSnapFail(JfFail("NotJellyfin"))
+    end if
+    if not JfSnapDeclare(state, "declaredItems", value.totalCount)
+        return JfSnapFail(JfFail("ServerError"))
+    end if
+    for each entry in value.items
+        state.items.push(entry)
+    end for
+    if state.items.count() > JfMaxTotalItems()
+        return JfSnapFail(JfFail("ServerError"))
+    end if
+    advance = JfSnapAdvance(state, value.totalCount, value.items.count())
+    if not advance.ok
+        return JfSnapFail(advance)
+    end if
+    id = state.libs[state.libIndex].id
+    if advance.value = invalid
+        state.libIndex = state.libIndex + 1
+        return JfSnapStartLibrary(state)
+    end if
+    return JfSnapAsk(state, JfReqLibraryItems(id, advance.value.startIndex, advance.value.limit), "itemsPage", { libraryId: id, startIndex: advance.value.startIndex, limit: advance.value.limit })
+end function
+
+function JfSnapStartCollections(state as object) as object
+    state.phase = "collections"
+    window = JfSnapBeginPaging(state)
+    return JfSnapAsk(state, JfReqCollections(window.startIndex, window.limit), "collectionsPage", window)
+end function
+
+function JfSnapOnCollections(state as object, value as dynamic) as object
+    if type(value) <> "roAssociativeArray" or type(value.collections) <> "roArray"
+        return JfSnapFail(JfFail("NotJellyfin"))
+    end if
+    if not JfSnapDeclare(state, "declaredCollections", value.totalCount)
+        return JfSnapFail(JfFail("ServerError"))
+    end if
+    for each entry in value.collections
+        state.boxes.push(entry)
+    end for
+    if state.boxes.count() > JfMaxTotalItems()
+        return JfSnapFail(JfFail("ServerError"))
+    end if
+    advance = JfSnapAdvance(state, value.totalCount, value.collections.count())
+    if not advance.ok
+        return JfSnapFail(advance)
+    end if
+    if advance.value = invalid
+        state.boxIndex = 0
+        return JfSnapStartMembers(state)
+    end if
+    return JfSnapAsk(state, JfReqCollections(advance.value.startIndex, advance.value.limit), "collectionsPage", advance.value)
+end function
+
+' The next collection's members, or the unlisted series when every collection is read.
+function JfSnapStartMembers(state as object) as object
+    if state.boxIndex >= state.boxes.count()
+        return JfSnapStartHidden(state)
+    end if
+    state.phase = "members"
+    state.members = []
+    window = JfSnapBeginPaging(state)
+    return JfSnapAsk(state, JfReqCollectionMembers(state.boxes[state.boxIndex].id, window.startIndex, window.limit), "collectionMembersPage", window)
+end function
+
+function JfSnapOnMembers(state as object, value as dynamic) as object
+    if type(value) <> "roAssociativeArray" or type(value.members) <> "roArray"
+        return JfSnapFail(JfFail("NotJellyfin"))
+    end if
+    if not JfSnapDeclare(state, "declaredMembers", value.totalCount)
+        return JfSnapFail(JfFail("ServerError"))
+    end if
+    for each entry in value.members
+        state.members.push(entry)
+    end for
+    if state.members.count() > JfMaxTotalItems()
+        return JfSnapFail(JfFail("ServerError"))
+    end if
+    advance = JfSnapAdvance(state, value.totalCount, value.members.count())
+    if not advance.ok
+        return JfSnapFail(advance)
+    end if
+    coll = state.boxes[state.boxIndex]
+    if advance.value = invalid
+        state.collections.push(JfCollectionFromMembers(coll, state.members))
+        state.boxIndex = state.boxIndex + 1
+        return JfSnapStartMembers(state)
+    end if
+    return JfSnapAsk(state, JfReqCollectionMembers(coll.id, advance.value.startIndex, advance.value.limit), "collectionMembersPage", advance.value)
+end function
+
+' The series ids that items name and no series listing returned, in the order first named, at most JfSnapshotHiddenLookups().
+function JfSnapHiddenIds(state as object) as object
+    known = {}
+    for each entry in state.series
+        known[entry.id] = true
+    end for
+    out = []
+    for each item in state.items
+        sid = item.seriesId
+        if JfIsText(sid)
+            if not known.doesExist(sid)
+                known[sid] = true
+                if out.count() < JfSnapshotHiddenLookups()
+                    out.push(sid)
+                end if
+            end if
+        end if
+    end for
+    return out
+end function
+
+function JfSnapStartHidden(state as object) as object
+    state.phase = "hidden"
+    state.hidden = JfSnapHiddenIds(state)
+    state.hiddenIndex = 0
+    return JfSnapNextHidden(state)
+end function
+
+function JfSnapNextHidden(state as object) as object
+    if state.hiddenIndex >= state.hidden.count()
+        return JfSnapFinish(state)
+    end if
+    id = state.hidden[state.hiddenIndex]
+    return JfSnapAsk(state, JfReqSeriesById(state.userId, id), "series", { asked: id })
+end function
+
+' `value` is the series, or invalid when the server says there is none (left out: its episodes fail closed). Anything else is not an
+' answer this phase can get from the parser: NotJellyfin.
+function JfSnapOnHidden(state as object, value as dynamic) as object
+    asked = state.hidden[state.hiddenIndex]
+    if type(value) = "roAssociativeArray"
+        if JfSame(value.id, asked)
+            state.series.push(value)
+        end if
+    else if value <> invalid
+        return JfSnapFail(JfFail("NotJellyfin"))
+    end if
+    state.hiddenIndex = state.hiddenIndex + 1
+    return JfSnapNextHidden(state)
+end function
+
+function JfSnapFinish(state as object) as object
+    built = PoolSnapshotOf(state.items, state.series, state.collections)
+    if not built.ok
+        ' Server data the pool refuses (an id that is not one, two series with one id): no server text is carried.
+        return JfSnapFail(JfFail("NotJellyfin"))
+    end if
+    state.phase = "done"
+    return { kind: "done", snapshot: built.value, counts: JfSnapCounts(state) }
+end function

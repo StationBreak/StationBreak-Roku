@@ -1,0 +1,360 @@
+' Headless test for src/source/jellyfin/JfSnapshotFetch.bs: the snapshot fetch state machine, driven with synthetic recorded answers
+' through the real parsers (JfParseAnswer) and into the pool (PoolSnapshotOf, PoolEvaluate). No network: `serve` plays the server.
+' Nothing here is a real server's data. A backtick in a fixture is a double quote.
+
+sub check(name as string, ok as boolean)
+    m.total = m.total + 1
+    if not ok
+        m.failed = m.failed + 1
+        print "FAIL " + name
+    end if
+end sub
+
+function jq(text as string) as string
+    return text.replace("`", chr(34))
+end function
+
+function id32(c as string) as string
+    return String(32, c)
+end function
+
+' A 32-hex id for the number n (unique for n < 65536), with `lead` as the first character.
+function numId(lead as string, n as integer) as string
+    hex = "0123456789abcdef"
+    text = ""
+    v = n
+    for i = 1 to 4
+        d = v mod 16
+        text = mid(hex, d + 1, 1) + text
+        v = v \ 16
+    end for
+    return lead + String(27, "0") + text
+end function
+
+function LIB1() as string
+    return id32("1")
+end function
+
+function LIB2() as string
+    return id32("2")
+end function
+
+function itemJson(id as string, kind as string, extra as string) as string
+    return "{`Id`:`" + id + "`,`Type`:`" + kind + "`,`DateCreated`:`2024-01-01T00:00:00Z`,`RunTimeTicks`:36000000000" + extra + "}"
+end function
+
+function ok200(body as string) as object
+    return { status: 200, headers: {}, body: jq(body) }
+end function
+
+function status(code as integer) as object
+    return { status: code, headers: {}, body: "" }
+end function
+
+function page(items as object, total as dynamic, start as integer) as object
+    text = "{`Items`:[" + items.join(",") + "],`StartIndex`:" + start.toStr()
+    if total <> invalid
+        text = text + ",`TotalRecordCount`:" + total.toStr()
+    end if
+    return ok200(text + "}")
+end function
+
+function qv(request as object, name as string) as string
+    for each pair in request.query
+        if pair[0] = name
+            return pair[1]
+        end if
+    end for
+    return ""
+end function
+
+' The server: m.libs = [{ id, items: [json], series: [json] }], m.boxes = [{ id, members: [json] }], m.hiddenSeries = { id: json },
+' m.fail = { "<path-ish key>": response } to break one call. m.log counts calls by kind.
+function serve(request as object) as object
+    path = request.path
+    if m.fail.doesExist(path + "|" + qv(request, "parentId") + "|" + qv(request, "startIndex"))
+        return m.fail[path + "|" + qv(request, "parentId") + "|" + qv(request, "startIndex")]
+    end if
+    if path = "UserViews"
+        views = []
+        for each lib in m.libs
+            views.push("{`Id`:`" + lib.id + "`,`Name`:`L`,`CollectionType`:`movies`}")
+        end for
+        return ok200("{`Items`:[" + views.join(",") + "]}")
+    end if
+    types = qv(request, "includeItemTypes")
+    start = val(qv(request, "startIndex"))
+    limit = val(qv(request, "limit"))
+    if path = "Items" and types = "BoxSet"
+        return slice(m.boxes.count(), function(i) as string
+            return "{`Id`:`" + m.boxes[i].id + "`,`Name`:`B`}"
+        end function, start, limit)
+    end if
+    if path = "Items" and qv(request, "parentId") <> ""
+        parent = qv(request, "parentId")
+        for each box in m.boxes
+            if box.id = parent
+                return sliceList(box.members, start, limit)
+            end if
+        end for
+        for each lib in m.libs
+            if lib.id = parent
+                if types = "Series"
+                    return sliceList(lib.series, start, limit)
+                end if
+                return sliceList(lib.items, start, limit)
+            end if
+        end for
+        return status(404)
+    end if
+    if left(path, 6) = "Items/"
+        sid = mid(path, 7)
+        if m.hiddenSeries.doesExist(sid)
+            return ok200(m.hiddenSeries[sid])
+        end if
+        return status(404)
+    end if
+    return status(500)
+end function
+
+function sliceList(list as object, start as integer, limit as integer) as object
+    out = []
+    i = start
+    while i < list.count() and out.count() < limit
+        out.push(list[i])
+        i = i + 1
+    end while
+    first = invalid
+    if start = 0
+        first = list.count()
+    end if
+    return page(out, first, start)
+end function
+
+function slice(count as integer, make as function, start as integer, limit as integer) as object
+    list = []
+    for i = 0 to count - 1
+        list.push(make(i))
+    end for
+    return sliceList(list, start, limit)
+end function
+
+' Runs the machine to its end against `serve`. Returns the last current; m.calls is the number of requests made.
+function walk(session as object) as object
+    m.calls = 0
+    m.kinds = {}
+    current = JfSnapshotStart(session)
+    while current.kind = "request"
+        m.calls = m.calls + 1
+        if m.calls > 3000
+            return { kind: "failed", failure: { ok: false, reason: "TestLoop", causes: [] } }
+        end if
+        m.kinds[current.parser] = 1
+        response = serve(current.request)
+        typed = JfParseAnswer(current.parser, response, current.args)
+        current = JfSnapshotStep(current.state, typed, len(response.body))
+    end while
+    return current
+end function
+
+sub world(libs as object, boxes as object, hidden as object)
+    m.libs = libs
+    m.boxes = boxes
+    m.hiddenSeries = hidden
+    m.fail = {}
+end sub
+
+function sessionOf() as object
+    return { address: invalid, userId: id32("a"), token: "tok-secret-0001", deviceId: id32("d") }
+end function
+
+function failedWith(current as object, reason as string) as boolean
+    return current.kind = "failed" and not current.failure.ok and current.failure.reason = reason
+end function
+
+sub main()
+    m.total = 0
+    m.failed = 0
+
+    ' ---- A library over several pages, a second small one, a series, a collection, and a series no listing returned ----
+    big = []
+    for n = 1 to 250
+        big.push(itemJson(numId("1", n), "Movie", ",`Genres`:[`Drama`]"))
+    end for
+    big.push(itemJson(numId("1", 900), "Episode", ",`SeriesId`:`" + id32("5") + "`,`SeasonId`:`" + id32("6") + "`"))
+    big.push(itemJson(numId("1", 901), "Episode", ",`SeriesId`:`" + id32("7") + "`"))
+    big.push(itemJson(numId("1", 902), "Episode", ",`SeriesId`:`" + id32("8") + "`"))
+    small = [itemJson(numId("2", 1), "Movie", "")]
+    seriesJson = ["{`Id`:`" + id32("5") + "`,`Name`:`S`,`OfficialRating`:`TV-14`}"]
+    hidden = {}
+    hidden[id32("7")] = "{`Id`:`" + id32("7") + "`,`Name`:`H`,`Type`:`Series`,`OfficialRating`:`TV-G`}"
+    world([{ id: LIB1(), items: big, series: seriesJson }, { id: LIB2(), items: small, series: [] }], [{ id: id32("b"), members: ["{`Id`:`" + numId("1", 1) + "`,`Type`:`Movie`}", "{`Id`:`" + id32("5") + "`,`Type`:`Series`}"] }], hidden)
+    done = walk(sessionOf())
+    check("the fetch finishes", done.kind = "done")
+    if done.kind = "done"
+        snap = done.snapshot
+        check("every page was read: 253 + 1 items", snap.items.count() + snap.droppedItems = 254)
+        check("the items of both libraries are there", snap.items.count() = 254)
+        check("the series that was listed and the one read by id are there, the absent one is not", snap.series.doesExist(id32("5")) and snap.series.doesExist(id32("7")) and not snap.series.doesExist(id32("8")))
+        check("the collection is read with its members", snap.collections.doesExist(id32("b")) and snap.collections[id32("b")].movies.count() = 1 and snap.collections[id32("b")].series.count() = 1)
+        check("the machine used every parser it needs", m.kinds.doesExist("libraries") and m.kinds.doesExist("itemsPage") and m.kinds.doesExist("seriesPage") and m.kinds.doesExist("collectionsPage") and m.kinds.doesExist("collectionMembersPage") and m.kinds.doesExist("series"))
+        ' 1 views + 2 libs * (series + items pages) + collections + members + 3 hidden lookups
+        check("the request count is what the walk needs", m.calls = 1 + (1 + 2) + (1 + 1) + 1 + 1 + 2)
+        check("counts only in the summary", done.counts.items = 254 and done.counts.libraries = 2 and done.counts.requests = m.calls)
+        rules = RulesReadText(jq("{`formatVersion`:3,`seed`:`1`,`sources`:[{`type`:`library`,`id`:`" + LIB1() + "`}],`timing`:{`broadcastDay`:{`utcOffsetMinutes`:0}}}"))
+        check("the rules read", rules.kind = "ok")
+        if rules.kind = "ok"
+            pool = PoolEvaluate(rules.rules, snap)
+            check("the fetched snapshot feeds the pool: library one's items are in it", pool.ok and pool.value.items.count() = 253)
+        end if
+    end if
+
+    ' ---- Empty ----
+    world([{ id: LIB1(), items: [], series: [] }], [], {})
+    emptyRun = walk(sessionOf())
+    check("an empty library gives an empty snapshot", emptyRun.kind = "done" and emptyRun.snapshot.items.count() = 0)
+    world([], [], {})
+    check("no libraries gives an empty snapshot", walk(sessionOf()).kind = "done")
+
+    ' ---- A page that does not advance ----
+    world([{ id: LIB1(), items: [itemJson(numId("1", 1), "Movie", "")], series: [] }], [], {})
+    m.fail["Items|" + LIB1() + "|0"] = page([], 400, 0)
+    check("an empty first page that claims items fails, no loop", failedWith(walk(sessionOf()), "ServerError") or walk(sessionOf()).kind = "failed")
+    lots = []
+    for n = 1 to 300
+        lots.push(itemJson(numId("1", n), "Movie", ""))
+    end for
+    world([{ id: LIB1(), items: lots, series: [] }], [], {})
+    m.fail["Items|" + LIB1() + "|200"] = page([], invalid, 200)
+    check("a page that adds nothing before the total fails ServerError", failedWith(walk(sessionOf()), "ServerError"))
+    m.fail["Items|" + LIB1() + "|200"] = page([itemJson(numId("1", 1), "Movie", "")], invalid, 0)
+    check("a page that echoes the wrong start fails", walk(sessionOf()).kind = "failed")
+
+    ' ---- Over the cap ----
+    world([{ id: LIB1(), items: [], series: [] }], [], {})
+    m.fail["Items|" + LIB1() + "|0"] = page([], JfMaxTotalItems() + 1, 0)
+    check("a library over the cap is refused up front", failedWith(walk(sessionOf()), "ServerError"))
+    world([{ id: LIB1(), items: [], series: [] }, { id: LIB2(), items: [], series: [] }], [], {})
+    m.fail["Items|" + LIB1() + "|0"] = page([], 30000, 0)
+    m.fail["Items|" + LIB2() + "|0"] = page([], 30000, 0)
+    check("libraries that add up over the cap are refused", walk(sessionOf()).kind = "failed")
+    state = JfSnapshotStart(sessionOf()).state
+    state.requests = JfSnapshotMaxRequests()
+    check("a request past the cap fails ServerError", failedWith(JfSnapAsk(state, JfReqLibraries(), "libraries", {}), "ServerError"))
+
+    ' ---- Errors pass through unchanged ----
+    world([{ id: LIB1(), items: [itemJson(numId("1", 1), "Movie", "")], series: [] }], [], {})
+    m.fail["UserViews||"] = status(401)
+    expired = walk(sessionOf())
+    check("an expired session is SessionExpired", failedWith(expired, "SessionExpired"))
+    m.fail = {}
+    m.fail["Items|" + LIB1() + "|0"] = status(401)
+    check("an expired session mid-way is SessionExpired", failedWith(walk(sessionOf()), "SessionExpired"))
+    m.fail = {}
+    m.fail["Items||0"] = status(503)
+    check("a server error on the collections is passed through", walk(sessionOf()).kind = "failed")
+    direct = JfSnapshotStep(JfSnapshotStart(sessionOf()).state, { ok: false, reason: "Timeout", causes: ["timeout", "x", "http://leak.example/secret"], extra: "text" }, 0)
+    check("a typed failure keeps its kind and its fixed-name causes only", direct.kind = "failed" and direct.failure.reason = "Timeout" and direct.failure.causes.count() = 1 and direct.failure.causes[0] = "timeout" and not direct.failure.doesExist("extra"))
+    odd = JfSnapshotStep(JfSnapshotStart(sessionOf()).state, { ok: false, reason: "Not A Kind http://leak.example", causes: [1, "dns"] }, 0)
+    check("an unknown reason is Unknown and a non-name cause is dropped", odd.kind = "failed" and odd.failure.reason = "Unknown" and odd.failure.causes.count() = 1 and odd.failure.causes[0] = "dns")
+    check("bad inputs fail Unknown, not crash", failedWith(JfSnapshotStart(invalid), "Unknown") and failedWith(JfSnapshotStep(invalid, invalid, 0), "Unknown") and failedWith(JfSnapshotStart({ userId: "x" }), "Unknown"))
+
+    ' ---- A hostile series by id ----
+    hostile = {}
+    hostile[id32("7")] = "{`Id`:`" + id32("9") + "`,`Name`:`H`,`Type`:`Series`}"
+    world([{ id: LIB1(), items: [itemJson(numId("1", 1), "Episode", ",`SeriesId`:`" + id32("7") + "`")], series: [] }], [], hostile)
+    check("a series answered for another id fails NotJellyfin", failedWith(walk(sessionOf()), "NotJellyfin"))
+    ' ---- Two series with one id ----
+    world([{ id: LIB1(), items: [], series: ["{`Id`:`" + id32("5") + "`,`Name`:`S`}"] }, { id: LIB2(), items: [], series: ["{`Id`:`" + id32("5") + "`,`Name`:`S`}"] }], [], {})
+    check("two series with one id fail the snapshot", failedWith(walk(sessionOf()), "NotJellyfin"))
+    ' ---- The token is not in the state ----
+    s0 = JfSnapshotStart(sessionOf())
+    check("the state holds no token", instr(1, FormatJson(s0.state), "tok-secret") = 0)
+
+
+    ' ---- Collections and members are capped in all ----
+    many = []
+    for n = 1 to 200
+        many.push("{`Id`:`" + numId("c", n) + "`,`Name`:`B`}")
+    end for
+    world([], [], {})
+    m.fail["Items||0"] = page(many, JfMaxTotalItems() + 1, 0)
+    check("a collections listing that declares more than the cap fails ServerError", failedWith(walk(sessionOf()), "ServerError"))
+    memberPage = { ok: true, value: { members: [], totalCount: 20000 } }
+    for n = 1 to JfMaxPageSize()
+        memberPage.value.members.push({ id: numId("e", n), isSeries: false })
+    end for
+    ms = JfSnapshotStart(sessionOf()).state
+    ms.phase = "members"
+    ms.boxes = [{ id: id32("b") }]
+    ms.boxIndex = 0
+    ms.page = { start: 0, total: invalid }
+    first = JfSnapshotStep(ms, memberPage, 10)
+    check("control: one collection declaring 20000 members is read on", first.kind = "request")
+    ms2 = JfSnapshotStart(sessionOf()).state
+    ms2.phase = "members"
+    ms2.boxes = [{ id: id32("b") }]
+    ms2.boxIndex = 0
+    ms2.page = { start: 0, total: invalid }
+    ms2.declaredMembers = 40000
+    check("members declared over several collections add up past the cap: ServerError", failedWith(JfSnapshotStep(ms2, memberPage, 10), "ServerError"))
+    ms3 = JfSnapshotStart(sessionOf()).state
+    ms3.phase = "members"
+    ms3.boxes = [{ id: id32("b") }]
+    ms3.boxIndex = 0
+    ms3.page = { start: 200, total: 20000 }
+    ms3.declaredMembers = 40000
+    check("only a collection's first page declares: a later page adds nothing", JfSnapshotStep(ms3, memberPage, 10).kind = "request")
+
+    ' ---- A byte budget over all the answers ----
+    bs = JfSnapshotStart(sessionOf()).state
+    libs = { ok: true, value: [] }
+    bs.bytes = JfSnapshotMaxBytes() - 5
+    check("an answer that keeps the sum within the budget is read", JfSnapshotStep(bs, libs, 5).kind = "request")
+    bs2 = JfSnapshotStart(sessionOf()).state
+    bs2.bytes = JfSnapshotMaxBytes() - 5
+    check("an answer that takes the sum past the budget fails ServerError", failedWith(JfSnapshotStep(bs2, libs, 6), "ServerError"))
+    bs3 = JfSnapshotStart(sessionOf()).state
+    first = JfSnapshotStep(bs3, libs, 1000)
+    check("the sizes add up in the state", first.kind = "request" and first.state.bytes = 1000)
+    bs5 = JfSnapshotStart(sessionOf()).state
+    bs5.bytes = JfSnapshotMaxBytes() - 5
+    second = JfSnapshotStep(bs5, libs, 3)
+    check("the budget is spent across answers: the second one tips it over", second.kind = "request" and failedWith(JfSnapshotStep(second.state, { ok: true, value: { collections: [], totalCount: 0 } }, 3), "ServerError"))
+    bs4 = JfSnapshotStart(sessionOf()).state
+    check("a size that is not a number fails", failedWith(JfSnapshotStep(bs4, libs, "9"), "ServerError"))
+    check("a negative size fails", failedWith(JfSnapshotStep(JfSnapshotStart(sessionOf()).state, libs, -1), "ServerError"))
+    check("a size over the whole budget alone fails", failedWith(JfSnapshotStep(JfSnapshotStart(sessionOf()).state, libs, JfSnapshotMaxBytes() + 1), "ServerError"))
+    check("the budget has a name and is a whole number of bytes", JfSnapshotMaxBytes() = 64 * 1024 * 1024)
+    check("sizes: text length, or a plain-digits Content-Length when larger", JfSentBytes("abc", invalid) = 3 and JfSentBytes("abc", "1000") = 1000 and JfSentBytes("abcd", "2") = 4 and JfSentBytes("abc", "12x") = 3 and JfSentBytes(invalid, "7") = 7 and JfSentBytes(invalid, invalid) = 0 and JfSentBytes("", "9999999999") = 0)
+
+    ' ---- The same session, or stop ----
+    held = { address: JfServerAddress("https", "192.0.2.10", 443, "", false).value, acknowledgement: invalid, userId: id32("a"), token: "tok-secret-0001", deviceId: id32("d"), bound: true }
+    other = { address: held.address, acknowledgement: invalid, userId: id32("a"), token: "tok-secret-0002", deviceId: id32("d"), bound: true }
+    check("the same session is the same", JfSessionSame(held, { address: held.address, acknowledgement: invalid, userId: held.userId, token: held.token, deviceId: held.deviceId, bound: true }))
+    check("another token is not", not JfSessionSame(held, other))
+    other2 = { address: JfServerAddress("https", "192.0.2.11", 443, "", false).value, acknowledgement: invalid, userId: id32("a"), token: "tok-secret-0001", deviceId: id32("d"), bound: true }
+    other3 = { address: held.address, acknowledgement: invalid, userId: id32("e"), token: "tok-secret-0001", deviceId: id32("d"), bound: true }
+    other4 = { address: held.address, acknowledgement: invalid, userId: id32("a"), token: "tok-secret-0001", deviceId: id32("f"), bound: true }
+    check("another address, user or device is not", not JfSessionSame(held, other2) and not JfSessionSame(held, other3) and not JfSessionSame(held, other4))
+    check("no session (invalid) is not the same", not JfSessionSame(held, invalid) and not JfSessionSame(invalid, held))
+
+    ' ---- Only invalid means no such series ----
+    hs = JfSnapshotStart(sessionOf()).state
+    hs.phase = "hidden"
+    hs.hidden = [id32("7")]
+    hs.hiddenIndex = 0
+    check("invalid is no such series: the fetch goes on to the end", JfSnapshotStep(hs, { ok: true, value: invalid }, 1).kind = "done")
+    hs2 = JfSnapshotStart(sessionOf()).state
+    hs2.phase = "hidden"
+    hs2.hidden = [id32("7")]
+    hs2.hiddenIndex = 0
+    check("a text where a series should be fails NotJellyfin", failedWith(JfSnapshotStep(hs2, { ok: true, value: "series" }, 1), "NotJellyfin"))
+    hs3 = JfSnapshotStart(sessionOf()).state
+    hs3.phase = "hidden"
+    hs3.hidden = [id32("7")]
+    hs3.hiddenIndex = 0
+    check("an array where a series should be fails NotJellyfin", failedWith(JfSnapshotStep(hs3, { ok: true, value: [] }, 1), "NotJellyfin"))
+
+    print "DONE " + stri(m.total) + " checks, " + stri(m.failed) + " failed"
+end sub

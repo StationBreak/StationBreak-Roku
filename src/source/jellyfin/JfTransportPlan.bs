@@ -192,6 +192,23 @@ function JfAnswerOf(code as integer, body as dynamic, contentLength as dynamic, 
     return { status: code, headers: {}, body: text, tooLarge: large }
 end function
 
+' The size of what a finished transfer read: the larger of the body's text length and a plain-digits Content-Length.
+function JfSentBytes(body as dynamic, contentLength as dynamic) as integer
+    size = 0
+    if JfIsText(body)
+        size = len(body)
+    end if
+    if JfIsText(contentLength)
+        if CreateObject("roRegex", "^[0-9]{1,9}$", "").isMatch(contentLength)
+            declared = val(contentLength)
+            if declared > size
+                size = declared
+            end if
+        end if
+    end if
+    return size
+end function
+
 ' Whether the URL a finished transfer says it ended at is still the session's server: { ok: true, value: true } when `finalUrl` is text with
 ' the same scheme, host and port as `address` and a path at or below its subpath, or when it is invalid (the transport exposed nothing:
 ' this cannot be checked, which is an OPEN DEVICE MEASUREMENT: roUrlTransfer follows redirects and nothing found so far tells the Task where

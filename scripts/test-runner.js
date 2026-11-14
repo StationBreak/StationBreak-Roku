@@ -1972,6 +1972,59 @@ jellyfinSection(
   40,
 );
 
+jellyfinSection(
+  "7l jellyfin snapshot fetch",
+  "jellyfin snapshot fetch",
+  [
+    "core/StrictJson",
+    "core/StrictJsonBytes",
+    "core/CanonicalId",
+    "core/U64",
+    "core/Primitives",
+    "core/U64Decimal",
+    "core/Seeds",
+    "core/Epochs",
+    "core/NameFold",
+    "core/Rating",
+    "core/RulesVocabulary",
+    "core/RulesFields",
+    "core/RulesSources",
+    "core/RulesFilters",
+    "core/RulesTiming",
+    "core/RulesOrdering",
+    "core/RulesDecode",
+    "core/RulesReader",
+    "core/RuleSnapshot",
+    "core/NameMatch",
+    "core/SourceMatcher",
+    "core/ItemFilters",
+    "core/CeilingCheck",
+    "core/KotlinText",
+    "core/RatingFacts",
+    "core/AnimatedFamilySignal",
+    "core/KidHold",
+    "core/GrownUpHold",
+    "core/PoolPolicy",
+    "core/PoolEvaluator",
+    "core/GroupCollections",
+    "core/EpochPool",
+    "jellyfin/JfAddress",
+    "jellyfin/JfAuth",
+    "jellyfin/JfErrors",
+    "jellyfin/JfDevice",
+    "jellyfin/JfRequests",
+    "jellyfin/JfWire",
+    "jellyfin/JfItemsWire",
+    "jellyfin/JfTransportParse",
+    "jellyfin/JfTransportPlan",
+    "jellyfin/JfDebugSignIn",
+    "jellyfin/JfSession",
+    "jellyfin/JfSnapshotFetch",
+  ],
+  "jfsnapshotfetch.test.brs",
+  25,
+);
+
 // The debug-only sign-in allowance (docs/debug-signin.md) is one compile-time switch, off in the committed manifest, and named by
 // `#if` in the two components that use it and nowhere else.
 section("7k debug sign-in is off by default", () => {
@@ -2010,16 +2063,54 @@ section("7k debug sign-in is off by default", () => {
   };
   walk(path.join(root, "src"));
   const allowed = [
-    "components/JellyfinTask.bs",
     "components/SignInScene.bs",
+    "source/platform/TaskTransfer.bs",
   ].sort();
   const found = users
     .filter((f) => f.endsWith(".bs") || f.endsWith(".brs"))
     .sort();
   record(
-    "only JellyfinTask.bs and SignInScene.bs use SB_DEBUG_SIGNIN in a #if, #elseif or #const",
+    "only TaskTransfer.bs and SignInScene.bs use SB_DEBUG_SIGNIN in a #if, #elseif or #const",
     JSON.stringify(found) === JSON.stringify(allowed),
     found.join(", "),
+  );
+  // The debug profile is built in one place only: the one call of JfDebugSignInProfile( outside its own file is inside the
+  // `#if SB_DEBUG_SIGNIN` block of TaskTransfer.bs, so no other path can ask for it.
+  const callSites = [];
+  const scan = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) scan(full);
+      else if (/\.(bs|brs|xml)$/.test(entry.name)) {
+        const lines = fs.readFileSync(full, "utf-8").split(/\r?\n/);
+        let inside = false;
+        lines.forEach((line, i) => {
+          if (/^\s*#\s*if\s+SB_DEBUG_SIGNIN\b/.test(line)) inside = true;
+          else if (/^\s*#\s*(end\s*if|endif)\b/.test(line)) inside = false;
+          else if (/^\s*#\s*(else|elseif|else\s+if)\b/.test(line))
+            inside = false;
+          const code = line.replace(/'.*$/, "");
+          if (
+            /JfDebugSignInProfile\s*\(/.test(code) &&
+            !/^\s*(function|sub)\s/i.test(code)
+          )
+            callSites.push({
+              file: path.relative(path.join(root, "src"), full),
+              line: i + 1,
+              inside,
+            });
+        });
+      }
+    }
+  };
+  scan(path.join(root, "src"));
+  record(
+    "the only call site of JfDebugSignInProfile( is inside the #if SB_DEBUG_SIGNIN block in TaskTransfer.bs",
+    callSites.length === 1 &&
+      callSites[0].file ===
+        path.join("source", "platform", "TaskTransfer.bs") &&
+      callSites[0].inside === true,
+    JSON.stringify(callSites),
   );
 });
 // 6. The UI's pure logic (src/source/ui), run headlessly: the stand-in lineup, then the guide model. SceneGraph components cannot run
@@ -2297,6 +2388,7 @@ const sectionWeights = {
   "7i jellyfin session and sign-in": 3,
   "7j jellyfin debug sign-in": 2,
   "7k debug sign-in is off by default": 1,
+  "7l jellyfin snapshot fetch": 37,
   "6 demo lineup": 1,
   "6b guide model": 1,
   "6c playback": 1,

@@ -1,0 +1,96 @@
+' The ONE place a planned Jellyfin request is run with roUrlTransfer, for every Task (JellyfinTask, SnapshotTask). Include it from a
+' Task's component XML only: roUrlTransfer and roMessagePort need a Task thread, and nothing on the render thread may call these. All
+' decisions are in JfTransportPlan.bs (JfPrepareCall is the only way to a URL, headers and body) and JfTransportParse.bs and are tested
+' headless; this file is the thin shell around the device calls, unverified until a device run. NOTHING in it prints.
+
+function JfRunCall(request as dynamic, session as dynamic, kind as string, args as dynamic) as object
+    return JfRunCallSized(request, session, kind, args).result
+end function
+
+' As JfRunCall, plus the size of the answer read: { result, bytes }. `bytes` is a number (0 when no answer came): the larger of the body's
+' text length (a floor on a device: a character is one to four bytes) and a Content-Length that is plain digits. Nothing else is passed.
+function JfRunCallSized(request as dynamic, session as dynamic, kind as string, args as dynamic) as object
+    planned = JfPrepareCall(request, session, JfBuildTransportProfile())
+    if not planned.ok
+        return { result: planned, bytes: 0 }
+    end if
+    plan = planned.value
+    sent = JfTransfer(plan)
+    if not sent.ok
+        return { result: sent, bytes: 0 }
+    end if
+    bytes = JfSentBytes(sent.body, sent.contentLength)
+    ' roUrlTransfer exposes no final URL that is known of, so none is passed (JfCheckFinalUrl: an open device measurement). What it does
+    ' expose (a 3xx status, a Location header) is checked: a redirect seen means Redirected, and nothing is parsed or stored.
+    if JfRedirectSeen(sent.code, sent.headers)
+        return { result: JfFail("Redirected"), bytes: bytes }
+    end if
+    where = JfCheckFinalUrl(plan.address, invalid)
+    if not where.ok
+        return { result: where, bytes: bytes }
+    end if
+    response = JfAnswerOf(sent.code, sent.body, sent.contentLength, plan.maxBodyBytes)
+    return { result: JfParseAnswer(kind, response, args), bytes: bytes }
+end function
+
+' The transport profile of this build. A default build has no allowance: JfTransportProfile() refuses a body secret. A build made with
+' bs_const SB_DEBUG_SIGNIN (docs/debug-signin.md) asks for the debug-only profile, which the pure plan limits to a password sign-in to a
+' private IP-literal host. Compiled out of a default build, so no path in it reaches the allowance.
+function JfBuildTransportProfile() as object
+    profile = JfTransportProfile()
+    #if SB_DEBUG_SIGNIN
+        profile = JfDebugSignInProfile()
+    #end if
+    return profile
+end function
+
+' One transfer: { ok: true, code, body, contentLength } when an HTTP answer came, else a failure by the name of the transport's failure.
+' roUrlTransfer follows redirects, and this cannot refuse one or see where it went (the plan holds a body-secret call to a transport shown
+' to refuse them, which this is not: JfTransportProfile). It reads the whole body, so the size cap cannot stop the read, only the parse.
+function JfTransfer(plan as object) as object
+    port = CreateObject("roMessagePort")
+    xfer = CreateObject("roUrlTransfer")
+    xfer.setMessagePort(port)
+    xfer.setUrl(plan.url)
+    if plan.https
+        xfer.setCertificatesFile("common:/certs/ca-bundle.crt")
+        xfer.initClientCertificates()
+        xfer.enablePeerVerification(true)
+        xfer.enableHostVerification(true)
+    end if
+    xfer.setHeaders(plan.headers)
+    started = false
+    if plan.method = "POST"
+        started = xfer.asyncPostFromString(plan.body)
+    else
+        if plan.method = "DELETE"
+            xfer.setRequest("DELETE")
+        end if
+        started = xfer.asyncGetToString()
+    end if
+    if not started
+        return JfFromTransport("other")
+    end if
+    event = wait(plan.timeoutMs, port)
+    if event = invalid
+        xfer.asyncCancel()
+        return JfFromTransport("timeout")
+    end if
+    if type(event) <> "roUrlEvent"
+        xfer.asyncCancel()
+        return JfFromTransport("other")
+    end if
+    code = event.getResponseCode()
+    if code < 0
+        return JfFromTransport(JfTransportFailureOf(code))
+    end if
+    length = invalid
+    headers = event.getResponseHeaders()
+    if type(headers) = "roAssociativeArray"
+        if headers.doesExist("content-length")
+            length = headers["content-length"]
+        end if
+    end if
+    ' The headers are kept only to look for a redirect (JfRedirectSeen); none is printed or passed on.
+    return { ok: true, code: code, body: event.getString(), contentLength: length, headers: headers }
+end function
