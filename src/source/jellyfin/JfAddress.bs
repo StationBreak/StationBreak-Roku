@@ -610,6 +610,10 @@ function JfSubpathOf(path as string) as dynamic
     end while
     dots = CreateObject("roRegex", "^(?:\.|%2e){1,2}(?![\s\S])", "i")
     for each segment in segments
+        ' A character outside printable ASCII could become a dot segment in a parser that drops tabs or newlines.
+        if CreateObject("roRegex", "[^!-~]", "").isMatch(segment)
+            return invalid
+        end if
         if dots.isMatch(segment)
             return invalid
         end if

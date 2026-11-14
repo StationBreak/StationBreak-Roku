@@ -205,6 +205,7 @@ sub main()
     check("a subpath without a leading slash is refused", not JfServerAddress("https", "nas", 443, "jf", false).ok)
     check("a subpath with a trailing slash is refused", not JfServerAddress("https", "nas", 443, "/jf/", false).ok)
     check("a subpath with a control character is refused", not JfServerAddress("https", "nas", 443, "/j" + chr(10) + "f", false).ok)
+    check("a subpath segment with a tab or a line feed is refused by JfSubpathOf itself", JfSubpathOf("/jf" + chr(9) + "x") = invalid and JfSubpathOf("/a/.." + chr(10)) = invalid)
     check("a non-boolean viaFallback is refused", not JfServerAddress("https", "nas", 443, "", "no").ok)
     check("a non-text scheme is refused", not JfServerAddress(invalid, "nas", 443, "", false).ok)
 
