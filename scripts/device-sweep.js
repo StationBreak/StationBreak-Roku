@@ -34,7 +34,8 @@ const names = (
         .filter((f) => f.endsWith(".test.brs"))
         .map((f) => f.slice(0, -".test.brs".length))
 ).filter((n) => !n.startsWith("deviceprobe"));
-const TIMEOUT_MS = Number(process.env.SB_SWEEP_TIMEOUT_MS || 600000);
+// 20 minutes per file: strictjson takes about 9.7 min on a Streaming Stick (device run 2026-11-14), too close to 10.
+const TIMEOUT_MS = Number(process.env.SB_SWEEP_TIMEOUT_MS || 1200000);
 // A crash or a compile error on the device ends the run without a DONE line.
 const CRASH =
   /runtime error|Syntax Error|Type Mismatch|BrightScript Debugger|STOP \(runtime|compile error/i;
