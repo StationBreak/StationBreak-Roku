@@ -5,12 +5,23 @@
 #
 #   scripts/local-ci.sh <pr-number> [--post]
 #
-# Everything runs under a fresh temporary directory: the PR's worktree, the reference checkout that
-# scripts/reference.sh puts next to it, and one worktree per test shard (each shard compiles into its
-# own out/, so shards cannot share a directory). The current checkout is untouched.
+# Everything runs under a fresh temporary directory: the PR's worktree and the reference checkout that
+# scripts/reference.sh puts next to it. Tests run as parallel shards with this checkout's
+# scripts/parallel-test.sh (so older PR heads get it too). The current checkout is untouched.
 # SB_LOCAL_SHARDS (default 4) sets how many shards run in parallel.
 # The comment carries only the commit, each step's result and the test totals: no logs.
 set -euo pipefail
+
+# Run inside a memory-capped systemd scope pinned to a few CPUs, so a runaway run is killed instead of exhausting the
+# machine's RAM. The CPU pin also sets the shard count (scripts/parallel-test.sh uses nproc, which honours it).
+# SB_CI_MEMORY (default 12G) and SB_CI_CPUS (default 4) set the limits; SB_CI_SCOPED=1 skips both.
+if [ -z "${SB_CI_SCOPED:-}" ] && command -v systemd-run >/dev/null 2>&1 && command -v taskset >/dev/null 2>&1; then
+  export SB_CI_SCOPED=1
+  cpus="${SB_CI_CPUS:-4}"
+  [[ "$cpus" =~ ^[1-9][0-9]?$ ]] || { echo "SB_CI_CPUS must be 1..99" >&2; exit 2; }
+  exec systemd-run --user --scope -q -p MemoryMax="${SB_CI_MEMORY:-12G}" -p MemorySwapMax=0 -- \
+    taskset -c "0-$((cpus - 1))" "$0" "$@"
+fi
 
 pr="${1:?usage: scripts/local-ci.sh <pr-number> [--post]}"
 post="${2:-}"
@@ -48,35 +59,15 @@ step() {
   fi
 }
 
-# Runs every shard in its own worktree, in parallel. Fails if any shard fails.
-run_shards() {
-  local i dir pids=() rc=0
-  for ((i = 0; i < shards; i++)); do
-    dir="$base/shard-$i"
-    mkdir -p "$dir"
-    git -C "$repo_root" worktree add -q --detach "$dir/repo" "$sha"
-    cp -al "$work/node_modules" "$dir/repo/node_modules"
-    ln -s "$base/stationbreaktv" "$dir/stationbreaktv"
-    (cd "$dir/repo" && SB_SHARD_INDEX=$i SB_SHARD_TOTAL=$shards npm test >"$dir/test.log" 2>&1) &
-    pids+=($!)
-  done
-  for i in "${!pids[@]}"; do
-    wait "${pids[$i]}" || rc=1
-    cat "$base/shard-$i/test.log"
-  done
-  return $rc
-}
-
 step "npm ci" npm ci --no-audit --no-fund
 step "Format" npx prettier --check .
 step "Lint" npm run lint
 step "Build" npm run build
 step "Shard plan" env SB_SHARD_PLAN=1 SB_SHARD_TOTAL="$shards" node scripts/test-runner.js
 step "Reference" bash scripts/reference.sh
-step "Test ($shards shards)" run_shards
+step "Test ($shards shards)" env SB_PARALLEL="$shards" bash "$repo_root/scripts/parallel-test.sh"
 
-totals="$(grep -E '^[0-9]+ passed, [0-9]+ failed' "$log" |
-  awk '{p += $1; f += $3} END {if (NR) printf "%d passed, %d failed (%d shards)", p, f, NR}')"
+totals="$(grep -E '^[0-9]+ passed, [0-9]+ failed \([0-9]+ shards\)$' "$log" | tail -1 || true)"
 verdict=$([ "$failed" = 0 ] && echo "PASS" || echo "FAIL")
 
 body="$(
