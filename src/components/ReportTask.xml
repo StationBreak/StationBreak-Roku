@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Playback reporting off the render thread (F1.5, ADR-0018): one long-running task per live screen that runs the reporter worker
+    (src/source/playback/ReportWorker.bs) against the signed-in server. Every decision is in the worker and the wire (tested headless);
+    this only waits for events and for the next check-in, and runs the calls in order.
+
+    Input:  event   one reporter event AA ({ type: "Sitting" | "Visit" | "Stall" | "Resumed" | "Paused" | "Unpaused" | "Seeking" |
+                    "Seeked" | "Leave" | "Close", ... }), stamped by the scene with its own clock (`at`, epoch ms). Set it once per event.
+    The task reads the stored session itself (the token never passes through a field) and reads it again before every call: once the
+    stored session is gone or another one, it makes no more calls. It ends after a Close. NOTHING is ever printed.
+-->
+<component name="ReportTask" extends="Task">
+    <interface>
+        <field id="event" type="assocarray" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/ReportTask.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/StrictJson.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/CanonicalId.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/NameFold.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/StudioFold2.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfAddress.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfAuth.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfErrors.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfDebug.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfDevice.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfRequests.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfWire.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfItemsWire.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfReportWire.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfTransportPlan.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfDebugSignIn.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfTransportParse.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/TaskTransfer.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfSession.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfSignIn.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/SessionStore.bs" />
+    <script type="text/brightscript" uri="pkg:/source/playback/WatchLedger.bs" />
+    <script type="text/brightscript" uri="pkg:/source/playback/ReportWorker.bs" />
+    <script type="text/brightscript" uri="pkg:/source/playback/ReportServer.bs" />
+</component>

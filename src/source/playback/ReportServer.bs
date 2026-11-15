@@ -1,0 +1,78 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The server the reporter worker talks to (ReportWorkerNew's `server`), on a Task thread: each function builds the request
+' (JfReportWire.bs) and runs it synchronously with JfRunCall under the session. Called as `server.reportStart(report)`, so `m` is the
+' server object and holds the session. Returns { ok: true, value } or { ok: false, reason }, the worker's shape. Prints nothing.
+
+function ReportServerNew(session as object) as object
+    return {
+        session: session,
+        reportStart: ReportServerStart,
+        reportProgress: ReportServerProgress,
+        reportStopped: ReportServerStopped,
+        userData: ReportServerUserData,
+        markPlayed: ReportServerMarkPlayed,
+        current: invalid
+    }
+end function
+
+' Runs `planned` under `session` when the stored session is still that one (`m.current`, when set, reads it again: a sign-out or another
+' sign-in stops the calls, and the worker halts on the SessionExpired it gets).
+' A sign-out that lands between this check and the call still lets that one call go out with the old token: accepted, as the call waits at
+' most 5 s (JfReportTimeoutMs), the sign-out revokes the token on the server, and the task ends at its next wake.
+function ReportServerSend(planned as object, session as object, kind as string, current as dynamic) as object
+    if not planned.ok
+        return planned
+    end if
+    ' Two stop signals: the scene's session in memory, which a sign-out always clears even when clearing the store fails, and the stored one.
+    if not ReportServerSignedIn(session)
+        return JfFail("SessionExpired")
+    end if
+    if current <> invalid
+        latest = current()
+        if latest = invalid
+            return JfFail("SessionExpired")
+        end if
+        if not JfSessionSame(session, latest)
+            return JfFail("SessionExpired")
+        end if
+    end if
+    return JfRunCall(planned.value, session, kind, {})
+end function
+
+function ReportServerStart(report as object) as object
+    return ReportServerSend(JfReqReportStart(report), m.session, "reported", m.current)
+end function
+
+function ReportServerProgress(report as object) as object
+    return ReportServerSend(JfReqReportProgress(report), m.session, "reported", m.current)
+end function
+
+function ReportServerStopped(report as object, failed as boolean) as object
+    return ReportServerSend(JfReqReportStopped(report, failed), m.session, "reported", m.current)
+end function
+
+function ReportServerUserData(itemId as string) as object
+    return ReportServerSend(JfReqUserData(itemId), m.session, "userData", m.current)
+end function
+
+function ReportServerMarkPlayed(itemId as string) as object
+    return ReportServerSend(JfReqMarkPlayed(itemId), m.session, "reported", m.current)
+end function
+
+' Whether the scene's session in memory (m.global.session) is set and carries `session`'s token. Only a boolean leaves here; neither token is
+' copied or kept.
+function ReportServerSignedIn(session as object) as boolean
+    held = m.global.session
+    if type(held) <> "roAssociativeArray"
+        return false
+    end if
+    token = held.lookup("token")
+    if type(token) <> "roString" and type(token) <> "String"
+        return false
+    end if
+    if token = ""
+        return false
+    end if
+    return token = session.token
+end function

@@ -1,0 +1,98 @@
+' The playback reporting task. See ReportTask.xml. Unverified on a device (SceneGraph and roUrlTransfer do not run under brs); the worker
+' it drives is tested in tests/reportworker.test.brs. NOTHING in this file prints.
+
+sub init()
+    m.top.functionName = "runReports"
+end sub
+
+' Runs on the task's own thread until a Close: events in the order they were set, check-ins when they fall due.
+sub runReports()
+    port = CreateObject("roMessagePort")
+    m.top.observeField("event", port)
+    session = reportSession()
+    if session = invalid
+        return
+    end if
+    server = ReportServerNew(session)
+    server.current = reportSession
+    worker = ReportWorkerNew(server, session, ReportingConfigNew({}))
+    running = true
+    while running
+        msg = wait(reportWaitMs(worker), port)
+        ' The task never outlives its session: on every wake it reads the stored session again and ends once it is gone or another one,
+        ' so a lost Close cannot leave a thread holding the token. It also ends once a 401 halted the run and no visit is open.
+        if not reportSessionStill(session)
+            return
+        end if
+        if worker.halted and ReportWorkerOpenVisitId(worker) = invalid
+            return
+        end if
+        if type(msg) = "roSGNodeEvent"
+            if msg.getField() = "event"
+                event = msg.getData()
+                if type(event) = "roAssociativeArray" and (type(event.type) = "roString" or type(event.type) = "String")
+                    running = ReportWorkerHandle(worker, event)
+                end if
+            end if
+        end if
+        due = ReportWorkerNextTickAt(worker)
+        if running and due <> invalid
+            now = reportNowMs()
+            if now >= due
+                ReportWorkerHandle(worker, { type: "Tick", visitId: ReportWorkerOpenVisitId(worker), at: now, fromTimer: true })
+            end if
+        end if
+    end while
+end sub
+
+' How long to wait for an event: until the next check-in falls due (at least 50 ms), or a minute when none is due.
+function reportWaitMs(worker as object) as integer
+    due = ReportWorkerNextTickAt(worker)
+    if due = invalid
+        return 60000
+    end if
+    left = due - reportNowMs()
+    if left < 50#
+        return 50
+    end if
+    if left > 60000#
+        return 60000
+    end if
+    return Int(left)
+end function
+
+' The wall clock in epoch ms, on the scene's terms (LiveScene's clockNowMs: whole seconds).
+function reportNowMs() as double
+    return (0# + CreateObject("roDateTime").AsSeconds()) * 1000#
+end function
+
+' The stored session for calls, as SnapshotTask reads it, or invalid when there is none.
+function reportSession() as dynamic
+    ' Read-only: this task never writes the store (no device id is made here; the sign-in made it).
+    store = SessionStoreOpen()
+    deviceId = JfIdOf(store.Read(SessionStoreDeviceKey()))
+    if deviceId = invalid
+        return invalid
+    end if
+    kept = SessionStoreRead(store, deviceId)
+    if type(kept) <> "roAssociativeArray"
+        return invalid
+    end if
+    made = JfSessionForCalls(kept, JfIdentityOf(CreateObject("roAppInfo").getVersion()))
+    if not made.ok
+        return invalid
+    end if
+    return made.value
+end function
+
+' Whether `session` is still the signed-in one: the scene's session in memory (always cleared on sign-out) and the stored one.
+function reportSessionStill(session as object) as boolean
+    if not ReportServerSignedIn(session)
+        return false
+    end if
+    latest = reportSession()
+    if latest = invalid
+        return false
+    end if
+    return JfSessionSame(session, latest)
+end function
