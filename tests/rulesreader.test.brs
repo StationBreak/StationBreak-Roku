@@ -95,10 +95,10 @@ sub main()
     notWhole = "formatVersion must be a whole number of 1 or more"
     belowOne = "formatVersion must be 1 or more"
 
-    for each v in ["1", "2", "3"]
+    for each v in ["1", "2", "3", "4"]
         check("version " + v + " is read", same(ReadDoc(v).kind, "ok"))
     end for
-    for each v in ["4", "10", "99", "9223372036854775807"]
+    for each v in ["5", "10", "99", "9223372036854775807"]
         r = ReadDoc(v)
         check("version " + v + " needs an update", same(r.kind, "updateRequired") and same(r.version, v))
     end for
@@ -116,7 +116,7 @@ sub main()
     end for
     r = RulesReadText(jq("{`seed`:`1`}"))
     check("a missing version is not a whole number", same(r.reason, notWhole))
-    check("a newer file is not read further", same(RulesReadText(jq("{`formatVersion`:4,`seed`:5}")).kind, "updateRequired"))
+    check("a newer file is not read further", same(RulesReadText(jq("{`formatVersion`:5,`seed`:5}")).kind, "updateRequired"))
     check("an invalid body with a newer version still needs an update", same(RulesReadText(jq("{`formatVersion`:7}")).kind, "updateRequired"))
 
     ' The root.

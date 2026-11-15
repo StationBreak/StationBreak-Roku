@@ -183,7 +183,7 @@ function RulesCheckChannelRules(rules as object) as string
     end if
 
     if rules.formatVersion < 1 or rules.formatVersion > limits.supportedFormatVersion
-        return "Only format versions 1 to 3 can be held"
+        return "Only format versions 1 to 4 can be held"
     end if
     if rules.formatVersion < RulesRequiredVersion(rules)
         return "The file version is below the lowest that has these features"
@@ -385,4 +385,67 @@ function RulesDecodeOf(root as object, version as integer, acc as object) as obj
         return RulesCheckBad(problem)
     end if
     return RulesFieldOk(rules)
+end function
+
+' --- Format 4 (ADR-0026, Versioning) ------------------------------------------------------------------------------------------------
+
+' True when the rules hold a `studio` source, a `studio` exclusion or a `studios` filter: the studio features.
+function RulesUsesStudios(rules as object) as boolean
+    if RulesAnySourceKind(rules.sources, "studio") or RulesAnySourceKind(RulesEffectiveExclusions(rules), "studio")
+        return true
+    end if
+    if rules.filters <> invalid
+        return rules.filters.studios <> invalid
+    end if
+    return false
+end function
+
+' True when studio names match under studio fold 2 (a file that says 4 or more), false under studio fold 1 (1 to 3).
+function RulesMatchesStudiosByFold2(rules as object) as boolean
+    return rules.formatVersion >= StudioFold2Gate().formatVersion
+end function
+
+' The version the app writes these rules at, for rules made from a file that said `previousVersion` (invalid for new rules), with
+' the gate as `gatePassed`: RulesRequiredVersion, except for rules that RulesUsesStudios: 4 once the gate has passed, and before it
+' never lower than the version they were read at, so a file that says 4 is not written back as 3. RulesRequiredVersion is not
+' changed by the gate: a studio file that says 3 stays valid. Ported from writeVersion.
+function RulesWriteVersion(rules as object, previousVersion as dynamic, gatePassed as boolean) as integer
+    required = RulesRequiredVersion(rules)
+    if not RulesUsesStudios(rules)
+        return required
+    end if
+    if gatePassed
+        return StudioFold2Gate().formatVersion
+    end if
+    if previousVersion = invalid
+        return required
+    end if
+    if previousVersion > required
+        return previousVersion
+    end if
+    return required
+end function
+
+' These rules as the app keeps them after reading, importing or restoring them (the upgrade): once the gate (`gatePassed`) has
+' passed, rules that say 3 and hold a studio feature say 4, and nothing else changes; otherwise they are returned as they are.
+' Rules that say 1 or 2 are never upgraded, and rules at 4 are left alone. `rules` is never changed: it is returned itself when
+' not upgraded, and an upgraded copy is shallow (sources, exclusions and filters are shared), so a caller must not edit either in place.
+function RulesUpgradedToStudioFold2(rules as object, gatePassed as boolean) as object
+    if gatePassed and rules.formatVersion = 3 and RulesUsesStudios(rules)
+        upgraded = {}
+        upgraded.append(rules)
+        upgraded.formatVersion = StudioFold2Gate().formatVersion
+        return upgraded
+    end if
+    return rules
+end function
+
+' These rules at their RulesWriteVersion: what a writer that edits rules should write (the lowest version that has their features,
+' except that rules with a studio feature are never written below the version they said, and are written at 4 once the gate,
+' `gatePassed`, has passed). A shallow copy (sources, exclusions and filters are shared); `rules` is not changed. Ported from normalised.
+function RulesNormalised(rules as object, gatePassed as boolean) as object
+    out = {}
+    out.append(rules)
+    out.formatVersion = RulesWriteVersion(rules, rules.formatVersion, gatePassed)
+    return out
 end function

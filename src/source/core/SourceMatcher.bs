@@ -14,8 +14,20 @@
 ' A source is an associative array as RulesSources.bs decodes it: kind, and id (library, collection, series, item), name
 ' (genre, tag, studio) or from and to (yearRange).
 
-' The matcher of `sources` over `snapshot`.
+' The matcher of `sources` over `snapshot`, matching studios under studio fold 1 (format versions 1 to 3).
 function PoolSourceMatcherOf(sources as object, snapshot as object, missingSeriesMatchesNames as boolean) as object
+    return PoolSourceMatcherFolded(sources, snapshot, missingSeriesMatchesNames, false, false)
+end function
+
+' The matcher of `sources` over `snapshot`. With `studioFold2` (a file that says formatVersion 4, ADR-0026) a `studio` entry matches
+' by studio fold 2 keys (StudioKey2 against the items' foldedStudios2); without it, by studio fold 1, as in versions 1 to 3. Under
+' fold 2 an entry whose key is empty matches nothing, unless `emptyStudioKeyMatches` (used for exclusions, the empty-key rule of
+' ADR-0026): then it matches every item that has, or whose series has, a studio whose key is empty (hasEmptyStudioKey2).
+function PoolSourceMatcherFolded(sources as object, snapshot as object, missingSeriesMatchesNames as boolean, studioFold2 as boolean, emptyStudioKeyMatches as boolean) as object
+    studioField = "foldedStudios"
+    if studioFold2
+        studioField = "foldedStudios2"
+    end if
     matcher = {
         byLibrary: {},
         byItem: {},
@@ -29,8 +41,10 @@ function PoolSourceMatcherOf(sources as object, snapshot as object, missingSerie
         studios: [],
         yearFrom: [],
         yearTo: [],
-        seriesHits: { foldedGenres: {}, foldedTags: {}, foldedStudios: {} },
-        missingSeriesMatchesNames: missingSeriesMatchesNames
+        seriesHits: { foldedGenres: {}, foldedTags: {}, foldedStudios: {}, foldedStudios2: {} },
+        missingSeriesMatchesNames: missingSeriesMatchesNames,
+        studioField: studioField,
+        emptyStudioKey: false
     }
     for each source in sources
         kindName = source.kind
@@ -41,10 +55,20 @@ function PoolSourceMatcherOf(sources as object, snapshot as object, missingSerie
         else if RulesStrEq(kindName, "item")
             matcher.byItem[source.id] = true
         else if RulesStrEq(kindName, "studio")
-            ' The studio fold cleans, then folds; a name that cleans to nothing matches nothing.
-            cleaned = NameCleanStudio(source.name)
-            if len(cleaned) > 0
-                matcher.studios.push(NameFoldAscii(cleaned))
+            ' Fold 1 cleans, then folds; fold 2 gives the key. A name that comes to nothing matches nothing, except a fold 2
+            ' exclusion (the empty-key rule).
+            if studioFold2
+                key = StudioKey2(source.name)
+                if len(key) > 0
+                    matcher.studios.push(key)
+                else if emptyStudioKeyMatches
+                    matcher.emptyStudioKey = true
+                end if
+            else
+                cleaned = NameCleanStudio(source.name)
+                if len(cleaned) > 0
+                    matcher.studios.push(NameFoldAscii(cleaned))
+                end if
             end if
         else if RulesStrEq(kindName, "genre")
             matcher.genres.push(NameFoldAscii(source.name))
@@ -65,6 +89,14 @@ function PoolSourceMatcherOf(sources as object, snapshot as object, missingSerie
         end if
     end for
     return matcher
+end function
+
+' True only for a boolean true (boxed or not); anything else, invalid included, is false.
+function PoolFlagIsTrue(value as dynamic) as boolean
+    if type(value) = "Boolean" or type(value) = "roBoolean"
+        return value
+    end if
+    return false
 end function
 
 sub PoolAddIds(idSet as object, ids as object)
@@ -123,8 +155,18 @@ function PoolMatches(matcher as object, entry as object, series as dynamic) as b
     if PoolNamesMatch(matcher, matcher.tags, entry.foldedTags, inherited, "foldedTags")
         return true
     end if
-    if PoolNamesMatch(matcher, matcher.studios, entry.foldedStudios, inherited, "foldedStudios")
+    if PoolNamesMatch(matcher, matcher.studios, entry[matcher.studioField], inherited, matcher.studioField)
         return true
+    end if
+    if matcher.emptyStudioKey
+        if PoolFlagIsTrue(entry.hasEmptyStudioKey2)
+            return true
+        end if
+        if inherited <> invalid
+            if PoolFlagIsTrue(inherited.hasEmptyStudioKey2)
+                return true
+            end if
+        end if
     end if
     seriesIsMissing = isEpisode and seriesId <> invalid and series = invalid
     if matcher.missingSeriesMatchesNames and seriesIsMissing

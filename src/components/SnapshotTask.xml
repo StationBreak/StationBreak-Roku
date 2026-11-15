@@ -57,6 +57,7 @@
     <script type="text/brightscript" uri="pkg:/source/core/RulesTiming.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/RulesOrdering.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/RulesDecode.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/StudioFold2Gate.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/RulesReader.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/KotlinText.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/AnimatedFamilySignal.bs" />
