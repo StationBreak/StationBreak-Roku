@@ -58,6 +58,11 @@ sub init()
     m.settleTimer.observeField("fire", "onSettled")
     m.tickTimer.observeField("fire", "onTick")
     m.blockTimer.observeField("fire", "onBlockTimer")
+    m.transportTimer = m.top.findNode("transportTimer")
+    m.transportTimer.observeField("fire", "onTransportTimer")
+    m.transportLine = m.top.findNode("transportLine")
+    m.transportBack = m.top.findNode("transportBack")
+    m.transport = invalid
     m.global.observeField("session", "onSessionChanged")
     m.video.observeField("state", "onVideoState")
     m.guide.utcOffsetMinutes = m.offsetMinutes
@@ -507,6 +512,7 @@ end function
 ' Stops the picture and drops the content node, which holds the Authorization header, so it does not stay in the node tree.
 sub stopStream()
     reportLeave()
+    dropTransport()
     m.video.control = "stop"
     m.video.content = invalid
     m.hasStream = false
@@ -582,7 +588,7 @@ sub airNow(playing as dynamic, tuning as boolean)
     end if
     armBlockTimer(nowMs, what.nextChangeMs)
     if what.action = "play"
-        playItem(session, what)
+        playItem(session, what, nowMs)
         return
     end if
     stopStream()
@@ -600,7 +606,7 @@ end sub
 
 ' The Authorization header is set only here, on content whose master URL PlaybackContent built from the session's own base URL: never
 ' on a URL a server supplied (a playlist's or a segment's own address is the player's business, and the header goes with the request).
-sub playItem(session as object, what as object)
+sub playItem(session as object, what as object, nowMs as double)
     m.lastStartMs = clockNowMs()
     ' Jellyfin refuses master.m3u8 without MediaSourceId (400, measured against the throwaway server). An item's default media source has
     ' the item's own ID; the reference takes it from PlaybackInfo, which also covers items with several versions (follow-up).
@@ -629,6 +635,8 @@ sub playItem(session as object, what as object)
     m.video.content = content
     m.video.control = "play"
     m.hasStream = true
+    ' Pause and seek act on this block (spec 20): its media start is where the block's start is in the media.
+    m.transport = LiveTransportNew({ startMs: what.blockStartMs, endMs: what.blockEndMs, itemId: what.itemId, mediaStartOffsetMs: what.offsetMs - (nowMs - what.blockStartMs) })
     showVideo()
 end sub
 
@@ -642,6 +650,10 @@ end sub
 
 ' The boundary of the block, or a retry of an early finish: ask the clock again whatever the player is doing.
 sub onBlockTimer()
+    ' Behind live, the item plays on past its slot: the transport catches up at the item's end (spec 20).
+    if LiveTransportIsBehind(m.transport)
+        return
+    end if
     airNow(m.air, false)
 end sub
 
@@ -706,6 +718,10 @@ end sub
 
 function onKeyEvent(key as string, press as boolean) as boolean
     if not press
+        if (key = "rewind" or key = "fastforward" or key = "replay") and m.transport <> invalid and not m.guideOpen
+            applyTransport(LiveTransportStepReleased(m.transport, clockNowMsFine()))
+            return true
+        end if
         return false
     end if
     if key = "OK" and m.mode = "session" and (m.loadState = "failed" or m.loadState = "refused")
@@ -715,6 +731,9 @@ function onKeyEvent(key as string, press as boolean) as boolean
     if m.guideOpen
         ' The guide has the focus and takes its own keys; one that bubbles up is not ours either.
         return false
+    end if
+    if transportKey(key)
+        return true
     end if
     if key = "up"
         flip("up")
@@ -819,4 +838,101 @@ function itemRuntimeMs(itemId as string) as dynamic
         return invalid
     end if
     return info.lookup("runtimeMs")
+end function
+
+' ---------------------------------------------------------------------------------------------------------------- pause and seek
+
+' Play/Pause pauses or plays; Rewind and Instant Replay step back 10 s, Fast-forward steps ahead 30 s (spec 20, ADR-0021). Only while a
+' program plays from the server: on a card, a slate or the stand-in lineup the keys do nothing.
+function transportKey(key as string) as boolean
+    if m.transport = invalid or not m.hasStream
+        return false
+    end if
+    nowMs = clockNowMsFine()
+    if key = "play"
+        applyTransport(LiveTransportToggle(m.transport, nowMs, currentPlayerMs()))
+        return true
+    end if
+    if key = "rewind" or key = "replay"
+        applyTransport(LiveTransportStepKey(m.transport, "back", nowMs, currentPlayerMs()))
+        m.transportTimer.control = "start"
+        return true
+    end if
+    if key = "fastforward"
+        applyTransport(LiveTransportStepKey(m.transport, "ahead", nowMs, currentPlayerMs()))
+        m.transportTimer.control = "start"
+        return true
+    end if
+    return false
+end function
+
+' Carries out the transport's actions on the player, the reporter and the screen.
+sub applyTransport(actions as object)
+    for each action in actions
+        if action.kind = "pause"
+            m.video.control = "pause"
+            sendReport({ type: "Paused", positionMs: currentPlayerMs() })
+        else if action.kind = "resume"
+            m.video.control = "resume"
+            sendReport({ type: "Unpaused" })
+        else if action.kind = "seek"
+            sendReport({ type: "Seeking", positionMs: currentPlayerMs() })
+            m.video.seek = action.toMs / 1000#
+            sendReport({ type: "Seeked", toMs: action.toMs })
+        else if action.kind = "goLive" or action.kind = "catchUp"
+            ' Back to the schedule: what is on now at its position (a catch-up is the item's end, a goLive the ahead clamp at live).
+            m.transport = invalid
+            airNow(invalid, true)
+        end if
+    end for
+    showTransport()
+end sub
+
+' Ticks while behind: a settle that fell due, the catch-up at the item's end, and the line.
+sub onTransportTimer()
+    if m.transport = invalid
+        m.transportTimer.control = "stop"
+        showTransport()
+        return
+    end if
+    applyTransport(LiveTransportTick(m.transport, clockNowMsFine(), currentPlayerMs()))
+end sub
+
+sub showTransport()
+    line = LiveTransportLine(m.transport, clockNowMsFine(), currentPlayerMs())
+    m.transportLine.text = line
+    m.transportLine.visible = line <> ""
+    m.transportBack.visible = line <> ""
+    if line <> ""
+        m.transportTimer.control = "start"
+    end if
+end sub
+
+sub dropTransport()
+    m.transport = invalid
+    if m.transportTimer <> invalid
+        m.transportTimer.control = "stop"
+    end if
+    if m.transportLine <> invalid
+        m.transportLine.visible = false
+        m.transportBack.visible = false
+    end if
+end sub
+
+' The player's media position in ms, or invalid when it has none yet.
+function currentPlayerMs() as dynamic
+    if not m.hasStream
+        return invalid
+    end if
+    position = m.video.position
+    if position = invalid
+        return invalid
+    end if
+    return (0# + position) * 1000#
+end function
+
+' The clock with milliseconds (the step settle times presses 400 ms apart; clockNowMs has whole seconds).
+function clockNowMsFine() as double
+    dt = CreateObject("roDateTime")
+    return (0# + dt.AsSeconds()) * 1000# + dt.GetMilliseconds()
 end function

@@ -2137,6 +2137,22 @@ jellyfinSection(
 );
 
 jellyfinSection(
+  "9v pause and seek arithmetic",
+  "pause and seek arithmetic",
+  ["playback/TransportMath"],
+  "transportmath.test.brs",
+  47,
+);
+
+jellyfinSection(
+  "9w pause and seek on a live channel",
+  "pause and seek on a live channel",
+  ["playback/TransportMath", "playback/LiveTransport"],
+  "livetransport.test.brs",
+  22,
+);
+
+jellyfinSection(
   "7a jellyfin address",
   "jellyfin address",
   ["jellyfin/JfAddress"],
@@ -3231,6 +3247,8 @@ const sectionWeights = {
   "7b jellyfin auth header": 2,
   "7c jellyfin errors": 2,
   "7d jellyfin requests and stream urls": 3,
+  "9v pause and seek arithmetic": 1,
+  "9w pause and seek on a live channel": 1,
   "9r playback reporting watch ledger": 1,
   "9s playback reporting worker": 1,
   "9t playback reporting pause and lifecycle": 1,

@@ -1,0 +1,227 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The place arithmetic of pause and seek (spec 20, ADR-0021), ported one to one from the Kotlin Transport.kt
+' (`TransportMath`, `returnTo` and `TransportView`'s two functions) and StepSettle.kt. All times are media or clock
+' milliseconds, as Doubles.
+'
+' A block is { startMs: Double, endMs: Double, itemId: string or invalid, mediaStartOffsetMs: Double }: the item airing
+' on the channel, `startMs` and `endMs` its schedule bounds, and `mediaStartOffsetMs` the media position it starts at
+' (nonzero for a split item). A slate or break has no position: `itemId` is invalid, or `isBreak` is true. There are no
+' stand-ins in this port.
+
+' The media position within `block` at the schedule time `atMs`, or invalid when the block has no position (a slate or
+' a break), as Kotlin's `AiringBlock.positionAt` returns null there.
+function TransportPositionAt(block as object, atMs as double) as dynamic
+    ' A block may lack isBreak (blocks before format 5): only a real boolean true marks a break.
+    isBreak = block.lookup("isBreak")
+    if type(isBreak) = "Boolean" or type(isBreak) = "roBoolean"
+        if isBreak
+            return invalid
+        end if
+    end if
+    if block.itemId = invalid
+        return invalid
+    end if
+    return block.mediaStartOffsetMs + (atMs - block.startMs)
+end function
+
+' The block's first media millisecond: where a back seek stops. A slate or break has no media and counts as 0.
+function TransportInPointMs(block as object) as double
+    position = TransportPositionAt(block, block.startMs)
+    if position = invalid
+        return 0#
+    end if
+    return position
+end function
+
+' Where the block is cut: the media position at its end.
+function TransportCutMs(block as object) as double
+    position = TransportPositionAt(block, block.endMs)
+    if position = invalid
+        return 0#
+    end if
+    return position
+end function
+
+' The media position at the virtual time `vnowMs`; not capped at the cut.
+function TransportLiveMs(block as object, vnowMs as double) as double
+    position = TransportPositionAt(block, vnowMs)
+    if position = invalid
+        return 0#
+    end if
+    return position
+end function
+
+' How far behind live the viewer is, never negative.
+function TransportBehindMs(liveMs as double, mediaMs as double) as double
+    if liveMs > mediaMs
+        return liveMs - mediaMs
+    end if
+    return 0#
+end function
+
+' `targetMs` clamped to the in-point: a back seek stops there.
+function TransportBack(targetMs as double, inPointMs as double) as double
+    if targetMs > inPointMs
+        return targetMs
+    end if
+    return inPointMs
+end function
+
+' `targetMs` clamped to the lesser of live and the cut: an ahead seek stops there.
+function TransportAhead(targetMs as double, liveMs as double, cutMs as double) as double
+    high = liveMs
+    if cutMs < high
+        high = cutMs
+    end if
+    if targetMs < high
+        return targetMs
+    end if
+    return high
+end function
+
+' `fromMs` stepped one press in `direction` ("back" or "ahead") on `block`: back by TransportStepBackMs, never before
+' the in-point; ahead by TransportStepAheadMs, never past the lesser of `liveMs` and the cut.
+function TransportStep(fromMs as double, direction as string, block as object, liveMs as double) as double
+    if direction = "back"
+        return TransportBack(fromMs - TransportStepBackMs(), TransportInPointMs(block))
+    end if
+    return TransportAhead(fromMs + TransportStepAheadMs(), liveMs, TransportCutMs(block))
+end function
+
+' How far one press of the back key moves the picture (LiveTimings.stepBack, ten seconds).
+function TransportStepBackMs() as double
+    return 10000#
+end function
+
+' How far one press of the ahead key moves the picture (LiveTimings.stepAhead, thirty seconds).
+function TransportStepAheadMs() as double
+    return 30000#
+end function
+
+' True when the ahead clamp hit live, which is before the cut: the viewer is back at live.
+function TransportReachesLive(targetMs as double, liveMs as double, cutMs as double) as boolean
+    if liveMs >= cutMs
+        return false
+    end if
+    return targetMs >= liveMs
+end function
+
+' The place to return to at `nowMs` (a fresh sitting: no drift), or invalid to join live (ADR-0017, 2 as amended). A
+' block not yet started by the clock, or a place at its cut, is dropped; a place ahead of the clock's live position is
+' clamped there (never ahead of the schedule); a block already ended by the clock keeps the place (behind, caught up at
+' the item's end). A place is { channelId: string, block: object, mediaMs: Double }.
+function TransportReturnTo(place as object, nowMs as double) as dynamic
+    block = place.block
+    if nowMs < block.startMs
+        return invalid
+    end if
+    if place.mediaMs >= TransportCutMs(block)
+        return invalid
+    end if
+    live = TransportLiveMs(block, nowMs)
+    if place.mediaMs > live
+        return {
+            channelId: place.channelId,
+            block: block,
+            mediaMs: live
+        }
+    end if
+    return place
+end function
+
+' What the screen shows of the transport while the viewer is behind or paused; null while live. A view is
+' { paused: boolean, seeking: boolean, seekable: boolean, visible: boolean, mediaMs: Double, targetMs: Double or
+' invalid, asOfMs: Double, blockStartMs: Double, inPointMs: Double, cutMs: Double, driftMs: Double }: `mediaMs` is the
+' media position as of `asOfMs` (the clock's epoch ms), `blockStartMs` the schedule time of the block's start,
+' `inPointMs` and `cutMs` its media bounds, and `driftMs` how far the sitting runs ahead of the clock.
+
+' The media position that is live at the clock time `nowMs`; not capped at the cut.
+function TransportViewLiveMs(view as object, nowMs as double) as double
+    return view.inPointMs + (nowMs + view.driftMs - view.blockStartMs)
+end function
+
+' How far behind live the viewer is at `nowMs`, never negative. The position moves on from `asOfMs` only while the
+' picture plays, so a pause and a seek hold it still.
+function TransportViewBehindMs(view as object, nowMs as double) as double
+    moving = (not view.paused) and (not view.seeking)
+    media = view.mediaMs
+    if moving
+        media = view.mediaMs + (nowMs - view.asOfMs)
+    end if
+    return TransportBehindMs(TransportViewLiveMs(view, nowMs), media)
+end function
+
+' When the Back and Ahead steps settle into one seek, and where to (spec 20, ADR-0021 2 and 9). It follows the flip's
+' rule (#430, R55): nothing settles while the key is down except the release fallback after the last press, for a
+' release that never comes; on the release, the target settles at the later of the last press plus the settle time, and
+' now. A tap therefore settles its settle time after its press, so quick taps add up to one seek, and a held key seeks
+' once, when it comes up.
+'
+' Ported from StepSettle.kt. A Roku remote sends no key repeats, so there is no held flip's pace and a key always
+' steps. The clock is passed in as `nowMs` (epoch ms), so a test can move it. Defaults: settle 400 ms
+' (LiveTimings.flipSettle), fallback 1000 ms (LiveTimings.flipReleaseFallback).
+
+' A step settle over `settleMs` and `fallbackMs`: no key down, and nothing waiting to settle. A settle is an AA of
+' { settleMs, fallbackMs, keyDown, lastKeyAtMs, target, dueAtMs }; `target` is invalid or { toMs, live } and `dueAtMs`
+' invalid or a Double (the clock time the pending target settles at).
+function StepSettleNew(settleMs as double, fallbackMs as double) as object
+    return {
+        settleMs: settleMs,
+        fallbackMs: fallbackMs,
+        keyDown: false,
+        lastKeyAtMs: 0#,
+        target: invalid,
+        dueAtMs: invalid
+    }
+end function
+
+' A Back or Ahead press at `nowMs`, the clock when it arrives; `atMs` is the key event's own time, kept for the
+' Kotlin signature but unused, as no key repeats means no pace to judge it against. Each press puts the settle off to
+' the release fallback. Always steps, so it always returns true.
+function StepSettleKey(settle as object, nowMs as double, atMs as dynamic) as boolean
+    settle.keyDown = true
+    settle.lastKeyAtMs = nowMs
+    settle.dueAtMs = nowMs + settle.fallbackMs
+    return true
+end function
+
+' The steps now add up to `toMs`; `live` when an Ahead step's clamp hit the live position.
+sub StepSettleAim(settle as object, toMs as double, live as boolean)
+    settle.target = { toMs: toMs, live: live }
+end sub
+
+' The key came up: true when the target settles now. A release with no key down does nothing.
+function StepSettleReleased(settle as object, nowMs as double) as boolean
+    if not settle.keyDown
+        return false
+    end if
+    settle.keyDown = false
+    due = settle.lastKeyAtMs + settle.settleMs
+    if nowMs > due
+        due = nowMs
+    end if
+    settle.dueAtMs = due
+    return StepSettleIsDue(settle, nowMs)
+end function
+
+' True when the pending target's deadline has arrived at `nowMs`.
+function StepSettleIsDue(settle as object, nowMs as double) as boolean
+    if settle.dueAtMs = invalid
+        return false
+    end if
+    return nowMs >= settle.dueAtMs
+end function
+
+' Settles: the pending target, if any, and nothing waits any more.
+function StepSettleTake(settle as object) as dynamic
+    return StepSettleDrop(settle)
+end function
+
+' Drops the pending target (given back, so it can be logged) and the deadline; the key's state is kept.
+function StepSettleDrop(settle as object) as dynamic
+    held = settle.target
+    settle.target = invalid
+    settle.dueAtMs = invalid
+    return held
+end function
