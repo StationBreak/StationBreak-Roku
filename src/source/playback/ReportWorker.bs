@@ -1,0 +1,354 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The I/O half of the playback reporter (spec 16, ADR-0018; spec 20, ADR-0021): the port of the Vega OS port's
+' reportWorker.ts and reportCalls.ts, themselves ported from the Kotlin. It handles one event at a time — so its
+' calls are strictly ordered — keeps the open visit's reporting state, and talks to the server through the functions
+' its host gave it.
+'
+' BrightScript has no async, no timers and no closures here, so the worker is a synchronous state machine whose host
+' owns the clock and the timer: the host stamps every event with its own `at` and hands it to `ReportWorkerHandle`,
+' and it runs the check-in timer itself, reading `ReportWorkerNextTickAt` and handing back a Tick once that wall time
+' has come. Every log line is pushed onto `lines` rather than printed.
+'
+' A worker is an roAssociativeArray:
+'   server          the five server functions, called synchronously: reportStart(report), reportProgress(report),
+'                   reportStopped(report, failed), userData(itemId) and markPlayed(itemId). Each answers either
+'                   { ok: true, value: ... } or { ok: false, reason: "<kind>" } ("Timeout", "SessionExpired",
+'                   "HttpUnauthorized", ...). The transport enforces the call timeout, so a hung call simply comes
+'                   back as the "Timeout" reason.
+'   session         the session the calls are made for; the host's server functions read it themselves
+'   config          the reporting tunables (ReportingConfigNew)
+'   ledger          what the viewer actually watched (WatchLedgerNew)
+'   visit           the open visit, or invalid
+'   visitCounter    how many visits have been opened, for their ids
+'   halted          true once a 401 was seen: the rest of the run makes no more calls (R9)
+'   lines           every log line, in order
+'   published       the open airing as of the last event handled, for the reporter to publish off its thread
+'
+' A visit is an roAssociativeArray: its id, what it is airing (key and target), when its next check-in is due
+' (`nextTickAt`, invalid while it is not reporting), and the rest of what the TS `OpenVisit` holds.
+'
+' An event is an roAssociativeArray with a `type` and that event's fields in reportWorker.ts: Sitting { id, at },
+' Visit { sittingId, key, target, fromMs, at }, Stall { at, positionMs }, Resumed { at, fromMs }, Paused { at,
+' positionMs }, Unpaused { at }, Seeking { at, positionMs }, Seeked { at, toMs }, Leave { at }, Seed { snapshot },
+' Tick { visitId, at, fromTimer } and Close { at }. A target is { itemId, sourceId, playSessionId, playMethod,
+' runtime }, an airing key is { channelId, blockStartMs, itemId } and a report is { itemId, sourceId, playSessionId,
+' positionMs, isPaused, playMethod, canSeek }.
+'
+' A visit ends on a leave, on a visit to another airing, on a new sitting and on close; a visit to the airing that is
+' already open (same sitting) just takes the newest target. A Start that timed out may still have reached the server;
+' the next check-in sends Start again, and if the viewer leaves first no Stopped is sent, so the server ends that
+' session itself at the safe position (ADR-0018).
+
+' An empty worker over `server` and `config`, for `session`.
+function ReportWorkerNew(server as object, session as dynamic, config as object) as object
+    return {
+        server: server,
+        session: session,
+        config: config,
+        ledger: WatchLedgerNew(config),
+        visit: invalid,
+        visitCounter: 0,
+        halted: false,
+        lines: [],
+        published: invalid
+    }
+end function
+
+' Handles `event` as of its own `at`. Returns false once the worker should end (a Close), so the host stops pumping
+' events. The published open airing is refreshed at the end, so it never describes an airing the ledger has moved
+' past.
+function ReportWorkerHandle(worker as object, event as object) as boolean
+    ReportWorkerDispatch(worker, event)
+    worker.published = WatchLedgerOpenAiring(worker.ledger)
+    return event.type <> "Close"
+end function
+
+' The wall time the open visit's next check-in is due, or invalid when none is open or it is not reporting.
+function ReportWorkerNextTickAt(worker as object) as dynamic
+    if worker.visit = invalid then return invalid
+    return worker.visit.nextTickAt
+end function
+
+' The open visit's id: what the ticks of its timer must carry; invalid when none is open.
+function ReportWorkerOpenVisitId(worker as object) as dynamic
+    if worker.visit = invalid then return invalid
+    return worker.visit.id
+end function
+
+' One event, at its own time.
+sub ReportWorkerDispatch(worker as object, event as object)
+    kind = event.type
+    if kind = "Sitting"
+        ReportWorkerEndVisit(worker, event.at)
+        WatchLedgerSittingStarted(worker.ledger, event.id, event.at)
+    else if kind = "Visit"
+        ReportWorkerOnVisit(worker, event)
+    else if kind = "Stall"
+        WatchLedgerStall(worker.ledger, event.at, event.positionMs)
+    else if kind = "Resumed"
+        WatchLedgerResumed(worker.ledger, event.at, event.fromMs)
+    else if kind = "Paused" or kind = "Unpaused" or kind = "Seeking" or kind = "Seeked"
+        ReportWorkerOnTransport(worker, event)
+    else if kind = "Leave"
+        ReportWorkerEndVisit(worker, event.at)
+    else if kind = "Seed"
+        WatchLedgerSeed(worker.ledger, event.snapshot)
+    else if kind = "Tick"
+        ReportWorkerOnTick(worker, event)
+    else if kind = "Close"
+        ReportWorkerEndVisit(worker, event.at)
+    end if
+end sub
+
+' A visit just opened: `nextTickAt` is when its first check-in is due, invalid when it may not report at all.
+function ReportWorkerVisitNew(id as integer, sittingId as integer, key as object, target as object, nextTickAt as dynamic) as object
+    return {
+        id: id,
+        sittingId: sittingId,
+        key: key,
+        target: target,
+        nextTickAt: nextTickAt,
+        userDataTries: 0,
+        userRead: false,
+        resume: 0#,
+        userPlayed: false,
+        started: false,
+        needsFreshStart: false,
+        pausedAt: invalid,
+        silent: false
+    }
+end function
+
+' True when `a` and `b` are the same airing (the three joined fields, as Kotlin's data-class equality).
+function ReportWorkerSameAiring(a as object, b as object) as boolean
+    return a.channelId = b.channelId and a.blockStartMs = b.blockStartMs and a.itemId = b.itemId
+end function
+
+' A visit to `key`: the same open airing in the same sitting just takes the newest target, anything else ends the
+' open visit first and starts this one.
+sub ReportWorkerOnVisit(worker as object, event as object)
+    visiting = worker.visit
+    if visiting <> invalid and ReportWorkerSameAiring(visiting.key, event.key) and visiting.sittingId = event.sittingId
+        visiting.target = event.target
+        return
+    end if
+    ReportWorkerEndVisit(worker, event.at)
+    WatchLedgerEnter(worker.ledger, event.key, event.at, event.fromMs)
+    dwell = WatchLedgerDwell(worker.ledger, event.sittingId, event.at)
+    worker.visitCounter = worker.visitCounter + 1
+    nextTickAt = invalid
+    if not worker.halted
+        nextTickAt = event.at + dwell
+    end if
+    worker.visit = ReportWorkerVisitNew(worker.visitCounter, event.sittingId, event.key, event.target, nextTickAt)
+end sub
+
+' The viewer's pause and seek keys, for the open visit (none: nothing to do).
+sub ReportWorkerOnTransport(worker as object, event as object)
+    v = worker.visit
+    if v = invalid then return
+    kind = event.type
+    if kind = "Paused"
+        WatchLedgerPause(worker.ledger, event.at, event.positionMs)
+        if v.pausedAt = invalid
+            v.pausedAt = event.at
+        end if
+    else if kind = "Unpaused"
+        WatchLedgerUnpause(worker.ledger, event.at)
+        ' After the silence the server has let the session go: a fresh Playing now, then the cadence.
+        wasSilent = v.silent
+        v.pausedAt = invalid
+        v.silent = false
+        if wasSilent
+            v.needsFreshStart = true
+            ' The tick the TS posts is not a timer tick, and is handled at once: this host has no queue to put it on.
+            ReportWorkerHandle(worker, { type: "Tick", visitId: v.id, at: event.at, fromTimer: false })
+        end if
+    else if kind = "Seeking"
+        WatchLedgerSeeking(worker.ledger, event.at, event.positionMs)
+    else if kind = "Seeked"
+        WatchLedgerSeeked(worker.ledger, event.at, event.toMs)
+    end if
+end sub
+
+' A check-in is due (or the fresh Playing after a silence): a timer tick re-arms the timer first, as the TS posts
+' its tick and then waits `progressEvery` again. A tick that finds the run halted just cancels the timer.
+sub ReportWorkerOnTick(worker as object, event as object)
+    visiting = worker.visit
+    if visiting = invalid or visiting.id <> event.visitId
+        return
+    end if
+    if worker.halted
+        visiting.nextTickAt = invalid
+        return
+    end if
+    if event.fromTimer
+        visiting.nextTickAt = event.at + worker.config.progressEvery
+    end if
+    ReportWorkerMarkIfDue(worker, visiting, event.at)
+    if not worker.halted and not ReportWorkerQuiet(worker, visiting, event.at)
+        ReportWorkerCheckIn(worker, visiting)
+    end if
+end sub
+
+' True when this tick sends nothing because the viewer is paused: before the first Playing (no Playing while paused),
+' or once the pause has outlasted `pauseReportMax`, which also sets [silent] and logs it once.
+function ReportWorkerQuiet(worker as object, v as object, at as double) as boolean
+    since = v.pausedAt
+    paused = 0#
+    if since <> invalid
+        paused = at - since
+    end if
+    outlasted = v.started and not v.silent and paused >= worker.config.pauseReportMax
+    if outlasted
+        v.silent = true
+        ReportWorkerLog(worker, "report silent afterMs=" + ReportWorkerMsText(paused))
+    end if
+    return since <> invalid and (not v.started or v.silent or v.needsFreshStart)
+end function
+
+' One read of the item's user data, within the per-visit budget. True when [v] now knows its resume position.
+function ReportWorkerReadUserData(worker as object, v as object) as boolean
+    state = invalid
+    if v.userDataTries < worker.config.userDataAttempts
+        v.userDataTries = v.userDataTries + 1
+        state = ReportWorkerCall(worker, worker.server.userData(v.key.itemId))
+    end if
+    if Type(state) <> "roAssociativeArray"
+        return false
+    end if
+    v.resume = state.positionMs
+    v.userPlayed = state.played
+    v.userRead = true
+    return true
+end function
+
+' Playing on the first check-in that gets through, Progress after. Always at the safe position.
+sub ReportWorkerCheckIn(worker as object, v as object)
+    if not v.userRead
+        if not ReportWorkerReadUserData(worker, v) then return
+    end if
+    position = ReportWorkerSafePosition(worker, v)
+    if v.started and not v.needsFreshStart
+        paused = (v.pausedAt <> invalid)
+        sent = ReportWorkerCall(worker, worker.server.reportProgress(ReportWorkerReport(v, position, paused)))
+        if sent <> invalid
+            ReportWorkerLog(worker, ReportWorkerProgressLine(position, paused))
+        end if
+    else
+        sent = ReportWorkerCall(worker, worker.server.reportStart(ReportWorkerReport(v, position, false)))
+        if sent <> invalid
+            v.started = true
+            v.needsFreshStart = false
+            ReportWorkerLog(worker, "report start pos=" + ReportWorkerMsText(position))
+        end if
+    end if
+end sub
+
+' The visit is over as of `at`: stop its timer, mark it played if due, and send Stopped if it was reported playing.
+sub ReportWorkerEndVisit(worker as object, at as double)
+    v = worker.visit
+    if v = invalid
+        return
+    end if
+    worker.visit = invalid
+    v.nextTickAt = invalid
+    WatchLedgerLeave(worker.ledger, at)
+    if not worker.halted
+        ReportWorkerMarkIfDue(worker, v, at)
+    end if
+    if not worker.halted and v.started
+        position = ReportWorkerSafePosition(worker, v)
+        sent = ReportWorkerCall(worker, worker.server.reportStopped(ReportWorkerReport(v, position, false), true))
+        if sent <> invalid
+            ReportWorkerLog(worker, "report stop pos=" + ReportWorkerMsText(position))
+        end if
+    end if
+end sub
+
+' Marks the airing played when it has been watched enough, once.
+sub ReportWorkerMarkIfDue(worker as object, v as object, at as double)
+    if v.userPlayed then return
+    if not WatchLedgerMarkDue(worker.ledger, v.key, v.target.runtime, at) then return
+    done = ReportWorkerCall(worker, worker.server.markPlayed(v.key.itemId)) <> invalid
+    WatchLedgerMarkResult(worker.ledger, v.key, done)
+    if done
+        ReportWorkerLog(worker, "report played")
+    end if
+end sub
+
+' The item's resume position, or 0 once it is played or the app has marked it played (R7).
+function ReportWorkerSafePosition(worker as object, v as object) as double
+    if v.userPlayed or WatchLedgerIsMarked(worker.ledger, v.key)
+        return 0#
+    end if
+    return v.resume
+end function
+
+' `v`'s report of `position`, paused when the viewer is (the shape JfReportWire takes).
+function ReportWorkerReport(v as object, position as double, paused as boolean) as object
+    return {
+        itemId: v.key.itemId,
+        sourceId: v.target.sourceId,
+        playSessionId: v.target.playSessionId,
+        positionMs: position,
+        isPaused: paused,
+        playMethod: v.target.playMethod,
+        canSeek: false
+    }
+end function
+
+' The log line of a Progress: its paused flag when the viewer is paused, then the position.
+function ReportWorkerProgressLine(position as double, paused as boolean) as string
+    if paused
+        return "report progress paused=1 pos=" + ReportWorkerMsText(position)
+    end if
+    return "report progress pos=" + ReportWorkerMsText(position)
+end function
+
+' One server call's result: its value on ok (or true when it carried none), else invalid after logging why. A 401
+' sets `halted`: no further call is worth making this run (R9).
+function ReportWorkerCall(worker as object, result as dynamic) as dynamic
+    if Type(result) <> "roAssociativeArray"
+        ReportWorkerLog(worker, "report error kind=exception")
+        return invalid
+    end if
+    if Type(result.ok) <> "Boolean" and Type(result.ok) <> "roBoolean"
+        ReportWorkerLog(worker, "report error kind=exception")
+        return invalid
+    end if
+    if result.ok
+        if result.value = invalid
+            return true
+        end if
+        return result.value
+    end if
+    reason = result.reason
+    if reason = "HttpUnauthorized" or reason = "SessionExpired"
+        worker.halted = true
+    end if
+    ReportWorkerLog(worker, "report error kind=" + LCase(reason))
+    return invalid
+end function
+
+' One log line, kept instead of printed: a headless run has nowhere to print to, and the tests read these.
+sub ReportWorkerLog(worker as object, text as string)
+    worker.lines.push(text)
+end sub
+
+' Whole milliseconds as digits, as the reference's log lines print them: a Double's own toStr() can turn to exponent form.
+function ReportWorkerMsText(ms as double) as string
+    if ms <= 0#
+        return "0"
+    end if
+    text = ""
+    rest = Int(ms / 1000000000#)
+    low = ms - rest * 1000000000#
+    lowText = Int(low).toStr()
+    if rest > 0
+        lowText = Right("000000000" + lowText, 9)
+        text = rest.toStr()
+    end if
+    return text + lowText
+end function

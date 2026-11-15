@@ -2113,6 +2113,22 @@ jellyfinSection(
 );
 
 jellyfinSection(
+  "9s playback reporting worker",
+  "playback reporting worker",
+  ["playback/WatchLedger", "playback/ReportWorker"],
+  "reportworker.test.brs",
+  42,
+);
+
+jellyfinSection(
+  "9t playback reporting pause and lifecycle",
+  "playback reporting pause and lifecycle",
+  ["playback/WatchLedger", "playback/ReportWorker"],
+  "reportworkerpaused.test.brs",
+  45,
+);
+
+jellyfinSection(
   "7a jellyfin address",
   "jellyfin address",
   ["jellyfin/JfAddress"],
@@ -3204,6 +3220,8 @@ const sectionWeights = {
   "7c jellyfin errors": 2,
   "7d jellyfin requests and stream urls": 3,
   "9r playback reporting watch ledger": 1,
+  "9s playback reporting worker": 1,
+  "9t playback reporting pause and lifecycle": 1,
   "7d2 jellyfin playback reporting calls": 1,
   "7e jellyfin sign-in, probe and library parsers": 3,
   "7f jellyfin item, series and playback parsers": 3,
