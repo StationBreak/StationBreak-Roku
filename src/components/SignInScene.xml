@@ -24,6 +24,7 @@
     <script type="text/brightscript" uri="pkg:/source/core/StrictJson.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/CanonicalId.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/NameFold.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/StudioFold2.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfAddress.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfAuth.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfErrors.bs" />

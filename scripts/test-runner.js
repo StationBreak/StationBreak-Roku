@@ -30,6 +30,7 @@ const lineupCoreFiles = [
   "Seeds",
   "Epochs",
   "NameFold",
+  "StudioFold2",
   "Rating",
   "RulesVocabulary",
   "RulesFields",
@@ -328,6 +329,62 @@ section("4d name fold", () => {
     );
   } catch (e) {
     record("name fold", false, e.message);
+  }
+});
+
+// 4d2. Studio fold 2 (ADR-0026, "The sets" and "The pass"): the vectors of the reference's studio-fold-2.json, generated at
+// test time (gen-vectors.js, generateStudioFold2), plus the reference's sets, then this port's own cases (the joiners, a lone
+// surrogate half and the length cap). The test compares the port's tables with the reference's sets element for element, so a
+// mistyped code point in either shows up here.
+section("4d2 studio fold 2", () => {
+  try {
+    const { generateStudioFold2 } = require("./gen-vectors");
+    const staging = path.join(
+      root,
+      "out",
+      ".roku-deploy-staging",
+      "source",
+      "core",
+    );
+    const generated = path.join(
+      root,
+      "out",
+      "tests",
+      "studiofold2.generated.brs",
+    );
+    fs.mkdirSync(path.dirname(generated), { recursive: true });
+    const fold2 = generateStudioFold2();
+    fs.writeFileSync(generated, fold2.text);
+    const out = execFileSync(
+      path.join(root, "node_modules", ".bin", "brs"),
+      [
+        path.join(staging, "StrictJson.brs"),
+        path.join(staging, "NameFold.brs"),
+        path.join(staging, "StudioFold2.brs"),
+        generated,
+        path.join(root, "tests", "studiofold2.test.brs"),
+      ],
+      { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
+    );
+    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+    const ran = done !== null ? Number(done[1]) : 0;
+    // Fold 1 is skipped on inputs with a character beyond U+FFFF (the interpreter holds it as two halves): 62 of the 325 at this pin, at most 70.
+    const skipped = /^SKIPPED fold 1 (\d+)$/m.exec(out);
+    const ok =
+      done !== null &&
+      Number(done[2]) === 0 &&
+      fold2.count === 325 &&
+      skipped !== null &&
+      Number(skipped[1]) <= 70 &&
+      ran + Number(skipped[1]) >= 4 * fold2.count + 10 &&
+      !out.includes("FAIL");
+    record(
+      "studio fold 2",
+      ok,
+      ok ? "" : `ran ${ran}: ${out.trim().slice(0, 2000)}`,
+    );
+  } catch (e) {
+    record("studio fold 2", false, e.message);
   }
 });
 
@@ -709,6 +766,7 @@ section("4m pool vectors", () => {
       "Seeds",
       "Epochs",
       "NameFold",
+      "StudioFold2",
       "Rating",
       "RulesVocabulary",
       "RulesFields",
@@ -775,6 +833,7 @@ section("4n epoch pool", () => {
       "Seeds",
       "Epochs",
       "NameFold",
+      "StudioFold2",
       "Rating",
       "RulesVocabulary",
       "RulesFields",
@@ -821,7 +880,7 @@ section("4n epoch pool", () => {
 });
 
 // 4n2. The kid hold and the grown-up hold (issue #7, slice 1), run headlessly: the reference's KidHoldTest (41),
-// PoolEvaluatorGrownUpHoldTest (10) and the policy cases of PoolEvaluatorTest (13), Vega's animated-family no-break-space cases
+// PoolEvaluatorGrownUpHoldTest (11) and the policy cases of PoolEvaluatorTest (13), Vega's animated-family no-break-space cases
 // (4 tests), then this port's own fail-closed cases. The reference's lists and version names are read from its Kotlin
 // (gen-vectors.js, generateKidHold) and compared with the port's. Every test is counted: the number of each group is asserted.
 section("4n2 kid hold and grown-up hold", () => {
@@ -836,9 +895,9 @@ section("4n2 kid hold and grown-up hold", () => {
     );
     const hold = generateKidHold();
     // The version names must be the reference's, exactly (CONVENTIONS.md): a reference that moved fails here before the test runs.
-    if (hold.facts.kidVersion !== "kid-hold-3")
+    if (hold.facts.kidVersion !== "kid-hold-4")
       throw new Error(`reference kid hold is ${hold.facts.kidVersion}`);
-    if (hold.facts.grownVersion !== "grown-up-hold-2")
+    if (hold.facts.grownVersion !== "grown-up-hold-3")
       throw new Error(`reference grown-up hold is ${hold.facts.grownVersion}`);
     const generated = path.join(root, "out", "tests", "kidhold.generated.brs");
     fs.mkdirSync(path.dirname(generated), { recursive: true });
@@ -853,6 +912,7 @@ section("4n2 kid hold and grown-up hold", () => {
       "Seeds",
       "Epochs",
       "NameFold",
+      "StudioFold2",
       "Rating",
       "RulesVocabulary",
       "RulesFields",
@@ -888,10 +948,11 @@ section("4n2 kid hold and grown-up hold", () => {
       tests[group] = Number(n);
     const expected = {
       KidHoldTest: 41,
-      PoolEvaluatorGrownUpHoldTest: 10,
+      PoolEvaluatorGrownUpHoldTest: 11,
       PoolEvaluatorTest: 13,
       AnimatedFamilySignalTest: 4,
       Port: 13,
+      KidHold4Vectors: 1,
     };
     const counted = Object.entries(expected).every(
       ([group, n]) => tests[group] === n,
@@ -899,10 +960,11 @@ section("4n2 kid hold and grown-up hold", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 580 &&
+      ran >= 580 + 2 * 154 &&
       counted &&
       hold.facts.genres.length === 8 &&
       hold.facts.studios.length === 59 &&
+      hold.facts.hold4Count === 154 &&
       !out.includes("FAIL");
     record(
       "kid hold and grown-up hold",
@@ -955,6 +1017,7 @@ section("4n3 lineup leaves, recipe and theme", () => {
       "Seeds",
       "Epochs",
       "NameFold",
+      "StudioFold2",
       "Rating",
       "RulesVocabulary",
       "RulesFields",
@@ -1470,6 +1533,7 @@ const dayCoreFiles = [
   "Seeds",
   "Epochs",
   "NameFold",
+  "StudioFold2",
   "Rating",
   "StrictJson",
   "StrictJsonBytes",
@@ -1809,6 +1873,7 @@ jellyfinSection(
     "core/StrictJson",
     "core/CanonicalId",
     "core/NameFold",
+    "core/StudioFold2",
     "jellyfin/JfAddress",
     "jellyfin/JfAuth",
     "jellyfin/JfErrors",
@@ -1828,6 +1893,7 @@ jellyfinSection(
     "core/StrictJson",
     "core/CanonicalId",
     "core/NameFold",
+    "core/StudioFold2",
     "jellyfin/JfAddress",
     "jellyfin/JfAuth",
     "jellyfin/JfErrors",
@@ -1847,6 +1913,7 @@ jellyfinSection(
     "core/StrictJson",
     "core/CanonicalId",
     "core/NameFold",
+    "core/StudioFold2",
     "jellyfin/JfAddress",
     "jellyfin/JfAuth",
     "jellyfin/JfErrors",
@@ -1872,6 +1939,7 @@ jellyfinSection(
     "core/Seeds",
     "core/Epochs",
     "core/NameFold",
+    "core/StudioFold2",
     "core/Rating",
     "core/RulesVocabulary",
     "core/RulesFields",
@@ -1914,6 +1982,7 @@ jellyfinSection(
     "core/StrictJson",
     "core/CanonicalId",
     "core/NameFold",
+    "core/StudioFold2",
     "jellyfin/JfAddress",
     "jellyfin/JfAuth",
     "jellyfin/JfErrors",
@@ -1936,6 +2005,7 @@ jellyfinSection(
     "core/StrictJson",
     "core/CanonicalId",
     "core/NameFold",
+    "core/StudioFold2",
     "jellyfin/JfAddress",
     "jellyfin/JfAuth",
     "jellyfin/JfErrors",
@@ -1960,6 +2030,7 @@ jellyfinSection(
     "core/StrictJson",
     "core/CanonicalId",
     "core/NameFold",
+    "core/StudioFold2",
     "jellyfin/JfAddress",
     "jellyfin/JfAuth",
     "jellyfin/JfErrors",
@@ -1979,6 +2050,7 @@ jellyfinSection(
     "core/StrictJson",
     "core/CanonicalId",
     "core/NameFold",
+    "core/StudioFold2",
     "jellyfin/JfAddress",
     "jellyfin/JfAuth",
     "jellyfin/JfErrors",
@@ -2006,6 +2078,7 @@ jellyfinSection(
     "core/Seeds",
     "core/Epochs",
     "core/NameFold",
+    "core/StudioFold2",
     "core/Rating",
     "core/RulesVocabulary",
     "core/RulesFields",
@@ -2299,6 +2372,7 @@ section("6e boxed values", () => {
         "Rating",
         "RulesVocabulary",
         "NameFold",
+        "StudioFold2",
         ...holdCoreFiles,
       ].map((name) => path.join(staging, "core", `${name}.brs`)),
       path.join(staging, "ui", "GuideModel.brs"),
@@ -2806,6 +2880,7 @@ const sectionWeights = {
   "4b strict json bytes": 2,
   "4c rules vocabulary": 1,
   "4d name fold": 3,
+  "4d2 studio fold 2": 6,
   "4e rules fields": 1,
   "4f rules timing": 4,
   "4g rules sources": 9,

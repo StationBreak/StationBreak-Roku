@@ -47,7 +47,8 @@
 '   id, isEpisode (boolean), libraryId, seriesId (invalid for none), seasonId (invalid for none), productionYear (integer or
 '   invalid), officialRating (text or invalid; "" and " " are values of their own), genres, tags, studios (arrays of text, in
 '   the server's order), foldedGenres, foldedTags, foldedStudios (through the ASCII fold, the studios cleaned first, folded
-'   once here so a pass does not fold), runtimeMs, createdAtMs (doubles), deletedAtMs (a double, or invalid) and name (text, or invalid).
+'   once here so a pass does not fold), foldedStudios2 (the studios through studio fold 2, StudioKeys2 in StudioFold2.bs, ADR-0026: the
+'   holds match by these; a name whose key is empty is dropped), runtimeMs, createdAtMs (doubles), deletedAtMs (a double, or invalid) and name (text, or invalid).
 ' A series: id, name, officialRating, ratingFacts (as an item's), genres, tags, studios and the folded lists. A collection: id, name (invalid for none), movies,
 ' episodes, series, seasons (arrays of canonical IDs).
 
@@ -291,6 +292,7 @@ function PoolItemOf(o as dynamic) as object
         foldedGenres: PoolFoldedNames(genres),
         foldedTags: PoolFoldedNames(tags),
         foldedStudios: NameFoldStudioNames(studios),
+        foldedStudios2: StudioKeys2(studios),
         runtimeMs: runtimeMs,
         createdAtMs: createdAtMs,
         deletedAtMs: deletedAtMs
@@ -329,7 +331,8 @@ function PoolSeriesOf(o as dynamic) as object
         studios: studios,
         foldedGenres: PoolFoldedNames(genres),
         foldedTags: PoolFoldedNames(tags),
-        foldedStudios: NameFoldStudioNames(studios)
+        foldedStudios: NameFoldStudioNames(studios),
+        foldedStudios2: StudioKeys2(studios)
     })
 end function
 

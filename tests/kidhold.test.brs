@@ -2,7 +2,7 @@
 ' KotlinText.bs, GrownUpHold.bs, PoolPolicy.bs and the policy handling of PoolEvaluator.bs.
 '
 ' Ported one to one, same names and same data, from the reference's KidHoldTest.kt (41 tests), PoolEvaluatorGrownUpHoldTest.kt
-' (10), the policy cases of PoolEvaluatorTest.kt (13: the "kid hold" and "grown-up policy" sections) and, for the no-break-space
+' (11), the policy cases of PoolEvaluatorTest.kt (13: the "kid hold" and "grown-up policy" sections) and, for the no-break-space
 ' cases the reference's own tests do not have, Vega's animatedFamilySignal.test.ts (4 tests, 10 cases). Each Kotlin test is a `sub`
 ' named for it and is called from main() after begin(group, name), which counts it; scripts/test-runner.js asserts the number of
 ' tests of each group. The tests after those are this port's own (marked "port:"): the fail-closed edges the types of the
@@ -338,9 +338,10 @@ sub aStudioWithEmbeddedControlOrFormatCharactersStillMatchesItsListedStudio()
     isTrue("override inside a series studio", madeForKids(episodeOf(invalid, showId(), [], []), show(invalid, [], ["No" + override + "ggin"])))
 end sub
 
-sub aTabBetweenWordsIsASpaceNotAFusion()
+sub spacingBetweenWordsDoesNotMatter()
     isTrue("a tab is a space", madeForKids(film(invalid, [], ["Cartoon" + chars([9]) + "Network Studios"]), invalid))
-    isFalse("a zero width space is removed, not a space", madeForKids(film(invalid, [], ["Cartoon" + chars([&h200B]) + "NetworkStudios"]), invalid))
+    isTrue("a zero width space between fused words still matches", madeForKids(film(invalid, [], ["Cartoon" + chars([&h200B]) + "NetworkStudios"]), invalid))
+    isTrue("a no-break space and an ideographic space between words match", madeForKids(film(invalid, [], ["Cartoon" + chars([&hA0, &h3000]) + "Network"]), invalid))
 end sub
 
 sub aStudioNameOfOnlyFormatCharactersMatchesNothing()
@@ -414,12 +415,12 @@ sub seriesLevelMatchesTheSameLists()
     isFalse("Drama", KidHoldIsSeriesMadeForKids(m.hold, show(invalid, ["Drama"], [])))
 end sub
 
-sub theVersionIsKidHoldThree()
-    eqStr("the version name", KidHoldVersionName(), "kid-hold-3")
+sub theVersionIsKidHoldFour()
+    eqStr("the version name", KidHoldVersionName(), "kid-hold-4")
 end sub
 
 sub theManifestIsFrozenUnderItsVersionName()
-    eqStr("the version name", KidHoldVersionName(), "kid-hold-3")
+    eqStr("the version name", KidHoldVersionName(), "kid-hold-4")
     eqList("the kids genres", KidHoldGenres(), ["Children", "Children's", "Children" + chr(8217) + "s", "Childrens", "Kids", "Kid", "Preschool", "Pre-school"])
 end sub
 
@@ -457,8 +458,8 @@ end sub
 
 ' A change to the set is a new version name of BOTH holds: this test names both.
 sub theChildrensRatingsAreFrozenUnderBothHoldVersions()
-    eqStr("the kid hold", KidHoldVersionName(), "kid-hold-3")
-    eqStr("the grown-up hold", GrownUpHoldVersionName(), "grown-up-hold-2")
+    eqStr("the kid hold", KidHoldVersionName(), "kid-hold-4")
+    eqStr("the grown-up hold", GrownUpHoldVersionName(), "grown-up-hold-3")
     eqList("the children's ratings", KidHoldChildrensRatings(), ["TV-Y", "TV-Y7", "TV-Y7-FV"])
 end sub
 
@@ -475,8 +476,8 @@ end sub
 
 ' The signal's lists are frozen under both hold versions: a change is a new version name of each.
 sub theAnimatedFamilyListsAreFrozenUnderBothHoldVersions()
-    eqStr("the kid hold", KidHoldVersionName(), "kid-hold-3")
-    eqStr("the grown-up hold", GrownUpHoldVersionName(), "grown-up-hold-2")
+    eqStr("the kid hold", KidHoldVersionName(), "kid-hold-4")
+    eqStr("the grown-up hold", GrownUpHoldVersionName(), "grown-up-hold-3")
     eqStr("the animation genre", AnimatedFamilyGenreAnimation(), "animation")
     eqStr("the family genre", AnimatedFamilyGenreFamily(), "family")
     eqList("the ratings", AnimatedFamilyRatings(), ["G", "TV-G", "TV-Y", "TV-Y7", "TV-Y7-FV", "Approved"])
@@ -485,7 +486,7 @@ end sub
 
 ' The grown-up hold follows kid-hold's predicate, so the two version names move together: a pinned pair.
 sub theHoldVersionNamesMoveTogether()
-    eqStr("the pair", KidHoldVersionName() + " " + GrownUpHoldVersionName(), "kid-hold-3 grown-up-hold-2")
+    eqStr("the pair", KidHoldVersionName() + " " + GrownUpHoldVersionName(), "kid-hold-4 grown-up-hold-3")
 end sub
 
 sub dropsOf(name as string, entry as object, expected as boolean)
@@ -498,8 +499,8 @@ end sub
 
 ' The gate's behaviour is pinned under both version names: a change to any vector is a new version of each hold.
 sub theGrownUpGateIsPinnedUnderBothHoldVersions()
-    eqStr("the kid hold", KidHoldVersionName(), "kid-hold-3")
-    eqStr("the grown-up hold", GrownUpHoldVersionName(), "grown-up-hold-2")
+    eqStr("the kid hold", KidHoldVersionName(), "kid-hold-4")
+    eqStr("the grown-up hold", GrownUpHoldVersionName(), "grown-up-hold-3")
     dropsOf("G animated family", film("G", animatedFamily(), []), true)
     dropsOf("TV-Y", film("TV-Y", [], []), true)
     dropsOf("PG kids genre", film("PG", ["Kids"], []), true)
@@ -607,7 +608,7 @@ function labelOfCode(text as string) as string
 end function
 
 ' =====================================================================================================================
-' PoolEvaluatorGrownUpHoldTest.kt (10) and the policy cases of PoolEvaluatorTest.kt (13)
+' PoolEvaluatorGrownUpHoldTest.kt (11) and the policy cases of PoolEvaluatorTest.kt (13)
 ' =====================================================================================================================
 
 ' The rules of a library source (the library of the builders) with the exclusion JSON `exclusions` (an array text, or "") and the
@@ -721,6 +722,15 @@ sub aKidStudioFilmRatedPgIsDroppedFromGrownUp()
     pool = evaluate(libraryRules(), snap, PoolPolicyGrownUp())
     eqNumbers("dropped", numbersOf(pool), [])
     eqInt("made for kids out", pool.counts.madeForKidsOut, 1)
+end sub
+
+' grown-up-hold-3 (ADR-0026): a kid studio spelled with a blank-width letter between its words still counts.
+sub aKidStudioSpelledWithAHangulFillerIsDroppedFromGrownUpAtPg()
+    snap = snapshotOf([rawFilm(1, "PG", [], ["Cartoon" + chars([&h3164]) + "Network"]), rawFilm(2, "PG", [], ["Other Co"])], [])
+    pool = evaluate(libraryRules(), snap, PoolPolicyGrownUp())
+    eqNumbers("the look-alike is dropped", numbersOf(pool), [2])
+    eqInt("made for kids out", pool.counts.madeForKidsOut, 1)
+    eqNumbers("the kid pool keeps it", numbersOf(evaluate(kidsRules(), snap, PoolPolicyKidsOnly())), [1])
 end sub
 
 sub aKidStudioSeriesRatedTv14WithTv14EpisodesIsKeptByGrownUp()
@@ -1124,11 +1134,11 @@ sub portTheGrownUpGateReadsJunkAsNothingToDrop()
     junk.officialRating = 7
     junk.ratingFacts = RatingFactsOf(7)
     junk.foldedGenres = "Kids"
-    junk.foldedStudios = 5
+    junk.foldedStudios2 = 5
     isFalse("the grown-up gate does not drop it", GrownUpDropsFromGrownUp(m.hold, junk, invalid))
     isFalse("it is not made for kids", madeForKids(junk, invalid))
     isFalse("it passes no kid ceiling", passesCeiling(junk, invalid, invalid))
-    isFalse("a series with non-list genres and a non-text rating is not made for kids", KidHoldIsSeriesMadeForKids(m.hold, { foldedGenres: 1, foldedStudios: invalid, officialRating: 7, ratingFacts: RatingFactsOf(7) }))
+    isFalse("a series with non-list genres and a non-text rating is not made for kids", KidHoldIsSeriesMadeForKids(m.hold, { foldedGenres: 1, foldedStudios2: invalid, officialRating: 7, ratingFacts: RatingFactsOf(7) }))
     isFalse("a series that is not an object is not made for kids", KidHoldIsSeriesMadeForKids(m.hold, "Kids"))
     isFalse("nor is invalid", KidHoldIsSeriesMadeForKids(m.hold, invalid))
 end sub
@@ -1197,6 +1207,71 @@ sub runGroup(group as string)
     m.tests[group] = 0
 end sub
 
+' kid-hold-4.json (ADR-0026, Versioning), read from the reference at test time (gen-vectors.js, generateKidHold: RefKidHold4Cases):
+' every case has no genres and no children's rating, so only the studio list decides. kid-hold-4 and grown-up-hold-3 are checked on
+' the port; kid-hold-3's answer (studio fold 1 against the vector's kid studios) is checked on the snapshot's fold 1 names, so a
+' case that only fold 2 matches is shown to be one.
+sub kidHold4Vectors()
+    cases = RefKidHold4Cases()
+    eqInt("the cases were read", cases.count(), 154)
+    fold1 = NameFoldNames(RefKidHold4Studios())
+    for each listed in RefKidHold4Studios()
+        isTrue("a vector kid studio is in the list: " + listed, KidHoldStudios().count() > 0 and listedIn(listed, KidHoldStudios()))
+    end for
+    for each c in cases
+        series = invalid
+        if c.kind = "episode"
+            series = show(c.series.officialRating, [], c.series.studios)
+            entry = episodeOf(c.officialRating, showId(), [], c.studios)
+        else
+            entry = film(c.officialRating, [], c.studios)
+        end if
+        isTrue(c.name + ": kid-hold-4", madeForKids(entry, series) = c.kidHold4)
+        isTrue(c.name + ": grown-up-hold-3", GrownUpDropsFromGrownUp(m.hold, entry, series) = c.grownUpHold3Drops)
+        ' The interpreter holds a character beyond U+FFFF as two surrogate halves, which fold 1 (NameCleanStudio) drops one by
+        ' one; a Roku holds it whole and fold 1 keeps it. So kid-hold-3 is only checked where no studio has one.
+        if not anySurrogate(c.studios)
+            old = PoolNameSetHasAny(fold1, entry.foldedStudios)
+            if series <> invalid
+                old = old or PoolNameSetHasAny(fold1, series.foldedStudios)
+            end if
+            isTrue(c.name + ": kid-hold-3", old = c.kidHold3)
+        end if
+    end for
+end sub
+
+' Whether any text of `texts` holds a surrogate half (the interpreter's form of a character beyond U+FFFF).
+function anySurrogate(texts as object) as boolean
+    for each text in texts
+        for i = 1 to len(text)
+            code = asc(mid(text, i, 1))
+            if code >= 55296 and code <= 57343
+                return true
+            end if
+        end for
+    end for
+    return false
+end function
+
+' Whether `name` is one of `names`, compared code point by code point (`=` ignores case).
+function listedIn(name as string, names as object) as boolean
+    for each other in names
+        if len(other) = len(name)
+            alike = true
+            for i = 1 to len(name)
+                if asc(mid(name, i, 1)) <> asc(mid(other, i, 1))
+                    alike = false
+                    exit for
+                end if
+            end for
+            if alike
+                return true
+            end if
+        end if
+    end for
+    return false
+end function
+
 sub main()
     m.total = 0
     m.failed = 0
@@ -1209,7 +1284,8 @@ sub main()
     policy = "PoolEvaluatorTest"
     animated = "AnimatedFamilySignalTest"
     own = "Port"
-    for each group in [kid, grown, policy, animated, own]
+    vectors = "KidHold4Vectors"
+    for each group in [kid, grown, policy, animated, own, vectors]
         m.tests[group] = 0
     end for
 
@@ -1232,7 +1308,7 @@ sub main()
     begin(kid, "aMissingSeriesContributesNoRating") : aMissingSeriesContributesNoRating()
     begin(kid, "anAnimationStudioMakesItMadeForKidsExceptTheOneLeftOff") : anAnimationStudioMakesItMadeForKidsExceptTheOneLeftOff()
     begin(kid, "aStudioWithEmbeddedControlOrFormatCharactersStillMatchesItsListedStudio") : aStudioWithEmbeddedControlOrFormatCharactersStillMatchesItsListedStudio()
-    begin(kid, "aTabBetweenWordsIsASpaceNotAFusion") : aTabBetweenWordsIsASpaceNotAFusion()
+    begin(kid, "spacingBetweenWordsDoesNotMatter") : spacingBetweenWordsDoesNotMatter()
     begin(kid, "aStudioNameOfOnlyFormatCharactersMatchesNothing") : aStudioNameOfOnlyFormatCharactersMatchesNothing()
     begin(kid, "anAnimatedFamilyGFilmIsMadeForKids") : anAnimatedFamilyGFilmIsMadeForKids()
     begin(kid, "anAnimatedFamilyTvGEpisodeTakesItsSeriesGenres") : anAnimatedFamilyTvGEpisodeTakesItsSeriesGenres()
@@ -1242,7 +1318,7 @@ sub main()
     begin(kid, "aLiveActionFamilyGFilmIsNot") : aLiveActionFamilyGFilmIsNot()
     begin(kid, "animatedWithoutFamilyIsNot") : animatedWithoutFamilyIsNot()
     begin(kid, "seriesLevelMatchesTheSameLists") : seriesLevelMatchesTheSameLists()
-    begin(kid, "theVersionIsKidHoldThree") : theVersionIsKidHoldThree()
+    begin(kid, "theVersionIsKidHoldFour") : theVersionIsKidHoldFour()
     begin(kid, "theManifestIsFrozenUnderItsVersionName") : theManifestIsFrozenUnderItsVersionName()
     begin(kid, "theStudioListIsFrozenUnderItsVersionName") : theStudioListIsFrozenUnderItsVersionName()
     begin(kid, "theAnimationStudiosFollowTheChannelAndLabelStudios") : theAnimationStudiosFollowTheChannelAndLabelStudios()
@@ -1264,6 +1340,7 @@ sub main()
     begin(grown, "anUnratedAnimatedFamilyFilmIsKeptByGrownUpAndHeldOutOfAKidPool") : anUnratedAnimatedFamilyFilmIsKeptByGrownUpAndHeldOutOfAKidPool()
     begin(grown, "aKidStudioFilmRatedTvPgIsKeptByGrownUp") : aKidStudioFilmRatedTvPgIsKeptByGrownUp()
     begin(grown, "aKidStudioFilmRatedPgIsDroppedFromGrownUp") : aKidStudioFilmRatedPgIsDroppedFromGrownUp()
+    begin(grown, "aKidStudioSpelledWithAHangulFillerIsDroppedFromGrownUpAtPg") : aKidStudioSpelledWithAHangulFillerIsDroppedFromGrownUpAtPg()
     begin(grown, "aKidStudioSeriesRatedTv14WithTv14EpisodesIsKeptByGrownUp") : aKidStudioSeriesRatedTv14WithTv14EpisodesIsKeptByGrownUp()
     begin(grown, "aKidsGenreFilmRatedAboveTheKidCeilingIsKeptByGrownUp") : aKidsGenreFilmRatedAboveTheKidCeilingIsKeptByGrownUp()
     begin(grown, "grownUpKeepsALiveActionFamilyPgFilm") : grownUpKeepsALiveActionFamilyPgFilm()
@@ -1312,7 +1389,9 @@ sub main()
     eqStr("the reference's animation genre", AnimatedFamilyGenreAnimation(), RefAnimatedFamilyAnimation())
     eqStr("the reference's family genre", AnimatedFamilyGenreFamily(), RefAnimatedFamilyFamily())
 
-    for each group in [kid, grown, policy, animated, own]
+    begin(vectors, "kid-hold-4.json") : kidHold4Vectors()
+
+    for each group in [kid, grown, policy, animated, own, vectors]
         print "TESTS " + group + " " + m.tests[group].toStr()
     end for
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"

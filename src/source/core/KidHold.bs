@@ -1,23 +1,24 @@
 ' The kid hold (spec 18, "The kid hold"; ADR-0019): what a held channel will air. Ported from KidHold.kt (kidHold.ts). A held
 ' channel airs only what is made for children (KidHoldIsMadeForKids) and that passes a kid rating table
 ' (KidHoldPassesCeiling). It is pure: it reads the entry and its series and nothing else. Tags never take part. The lists below
-' are frozen under KidHoldVersionName(); a change to either is a new version name. `kid-hold-3` adds the animated-family signal
+' are frozen under KidHoldVersionName(); a change to either is a new version name. `kid-hold-4` matches KidHoldStudios() by studio
+' fold 2 key (StudioFold2.bs, ADR-0026) instead of studio fold 1. `kid-hold-3` adds the animated-family signal
 ' (AnimatedFamilySignal.bs; ADR-0019 addendum).
 '
 ' FAIL CLOSED. Anything unknown, missing or malformed holds an item OUT of a kid pool: a rating that is not text or has no kid
 ' tier has no rank and passes no ceiling; an episode whose series is not in the snapshot passes nothing; a series that is not
 ' an object contributes nothing.
 '
-' The two name lists are folded (ASCII only, NameFoldNames) once into a "hold" (KidHoldNew()), which every predicate takes, so
+' The genres are folded (ASCII only, NameFoldNames) and the studios keyed by studio fold 2 (StudioKeys2) once into a "hold" (KidHoldNew()), which every predicate takes, so
 ' a pool pass does not fold them again for every item. As everywhere in the pool, a name is matched by code point
 ' (NameMatch.bs), never as an associative-array key.
 '
 ' An item is an associative array as RuleSnapshot.bs builds it (isEpisode, seriesId or invalid, officialRating, foldedGenres,
-' foldedStudios), and a series the same without the first two; `series` is invalid when the item has none or the snapshot lacks it.
+' foldedStudios2), and a series the same without the first two; `series` is invalid when the item has none or the snapshot lacks it.
 
 ' The name of this version of the gate lists and the rating table.
 function KidHoldVersionName() as string
-    return "kid-hold-3"
+    return "kid-hold-4"
 end function
 
 ' The genres that mean made for children, in their spellings. Family is not one of them. The starter catalog's grown-up recipes
@@ -137,13 +138,14 @@ function KidHoldNamesOf(o as object, key as string) as object
     return []
 end function
 
-' The name lists, folded once: { genres, studios } (arrays of folded names, for NameMatch.bs).
+' The name lists, folded once: { genres, studios } (genres through the ASCII fold, studios as studio fold 2 keys, for NameMatch.bs; two
+' studios that differ only by a space share one key, which is harmless).
 ' The lists are constants, so the fold is worked out once per component and kept in `m` (measured, folding them on every pool evaluation was
 ' about 0.75 s of the roughly 1.7 s a lineup candidate costs on the interpreter). The hold is read-only for every caller (the predicates
 ' only look things up in it): nobody may change what this returns.
 function KidHoldNew() as object
     if type(m.kidHoldFolded) <> "roAssociativeArray"
-        m.kidHoldFolded = { genres: NameFoldNames(KidHoldGenres()), studios: NameFoldNames(KidHoldStudios()) }
+        m.kidHoldFolded = { genres: NameFoldNames(KidHoldGenres()), studios: StudioKeys2(KidHoldStudios()) }
     end if
     return m.kidHoldFolded
 end function
@@ -174,7 +176,7 @@ function KidHoldIsMadeForKids(hold as object, entry as object, series as dynamic
     if PoolNameSetHasAny(hold.genres, KidHoldNamesOf(entry, "foldedGenres"))
         return true
     end if
-    if PoolNameSetHasAny(hold.studios, KidHoldNamesOf(entry, "foldedStudios"))
+    if PoolNameSetHasAny(hold.studios, KidHoldNamesOf(entry, "foldedStudios2"))
         return true
     end if
     if KidHoldHasChildrensRating(entry, series)
@@ -184,7 +186,7 @@ function KidHoldIsMadeForKids(hold as object, entry as object, series as dynamic
         if PoolNameSetHasAny(hold.genres, KidHoldNamesOf(series, "foldedGenres"))
             return true
         end if
-        if PoolNameSetHasAny(hold.studios, KidHoldNamesOf(series, "foldedStudios"))
+        if PoolNameSetHasAny(hold.studios, KidHoldNamesOf(series, "foldedStudios2"))
             return true
         end if
     end if
@@ -201,7 +203,7 @@ function KidHoldIsSeriesMadeForKids(hold as object, series as dynamic) as boolea
     if PoolNameSetHasAny(hold.genres, KidHoldNamesOf(series, "foldedGenres"))
         return true
     end if
-    if PoolNameSetHasAny(hold.studios, KidHoldNamesOf(series, "foldedStudios"))
+    if PoolNameSetHasAny(hold.studios, KidHoldNamesOf(series, "foldedStudios2"))
         return true
     end if
     if KidHoldFactsAreChildrens(RatingFactsOfEntry(series))

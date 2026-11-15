@@ -16,7 +16,7 @@ shards="${SB_PARALLEL:-$((cpus < 4 ? cpus : 4))}"
 [[ "$shards" =~ ^[1-9][0-9]?$ ]] || { echo "SB_PARALLEL must be 1..99" >&2; exit 2; }
 [ -d node_modules ] || { echo "run npm ci first" >&2; exit 2; }
 reference="$(cd .. && pwd)/stationbreaktv"
-[ -d "$reference/.git" ] || { echo "run scripts/reference.sh first" >&2; exit 2; }
+[ -e "$reference/.git" ] || { echo "run scripts/reference.sh first" >&2; exit 2; }
 sha="$(git rev-parse HEAD)"
 
 base="$(mktemp -d)"

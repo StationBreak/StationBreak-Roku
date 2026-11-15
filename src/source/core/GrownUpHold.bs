@@ -3,9 +3,10 @@
 ' airs nowhere because of the holds. The gate is built from KidHoldIsMadeForKids and KidHoldPassesCeiling, so it changes whenever
 ' either of them does.
 
-' The name of this version of the grown-up gate.
+' The name of this version of the grown-up gate. `grown-up-hold-3` moves with `kid-hold-4` (the kid studio list matched by studio fold 2,
+' ADR-0026).
 function GrownUpHoldVersionName() as string
-    return "grown-up-hold-2"
+    return "grown-up-hold-3"
 end function
 
 ' Whether a grown-up pool drops `entry`: it is made for kids (KidHoldIsMadeForKids) and passes the widest kid ceiling
