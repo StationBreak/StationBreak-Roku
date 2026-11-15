@@ -348,8 +348,15 @@ end sub
 sub cancelQuickConnect()
     stopQuickConnect()
     m.task = invalid
+    waitForOk("Sign-in was cancelled. Press OK to start again.")
+end sub
+
+' Idle, waiting for OK to start again: the scene takes the focus back, since a closed dialog does not return it and onKeyEvent only
+' sees keys while this component holds the focus (on the device OK did nothing after a cancel).
+sub waitForOk(text as string)
     m.step = "idle"
-    showStatus("Sign-in was cancelled. Press OK to start again.")
+    showStatus(text)
+    m.top.setFocus(true)
 end sub
 
 ' The token of a Quick Connect sign-in that answered too late, revoked at the address that issued it, best effort. Nothing is kept.
@@ -517,8 +524,7 @@ sub onDialogButton(event as object)
             m.acknowledgement = m.address
             chooseSignIn()
         else
-            showStatus("Sign-in was cancelled. Press OK to start again.")
-            m.step = "idle"
+            waitForOk("Sign-in was cancelled. Press OK to start again.")
         end if
     else if m.step = "method"
         if index = 0
@@ -531,8 +537,7 @@ sub onDialogButton(event as object)
         cancelQuickConnect()
     else if index <> 0
         ' Cancel on a text dialog.
-        m.step = "idle"
-        showStatus("Sign-in was cancelled. Press OK to start again.")
+        waitForOk("Sign-in was cancelled. Press OK to start again.")
     else if m.step = "address"
         onAddress(text)
     else if m.step = "username"
@@ -559,7 +564,7 @@ sub proceedAfterMessage()
     else if m.afterMessage = "address"
         askAddress()
     else
-        m.step = "idle"
+        waitForOk("")
     end if
 end sub
 
