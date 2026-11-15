@@ -2632,6 +2632,173 @@ section("6g reserved names", () => {
 // by side). It must name every section above exactly once; a section missing from it, or in it but not above, fails the plan.
 // Update it when a section is added or gets much slower. The assignment is greedy: heaviest section first onto the lightest
 // shard so far, ties broken by the order of the table, so every shard computes the same plan.
+// 6h. Log lines (node only, issue #71). The app logs nothing that could name a server, a person or a title: no URL, host, token,
+// user or account name, title, file name, path or real item ID (CONVENTIONS.md; the reference's ADR-0016 logging rule), so a
+// device log can be relayed as is. This is enforced at the source, as the reference does, and this section keeps it so:
+// 1. the only `print` (or its `?` shorthand) in src/ is the one in JfDebug.bs, inside `#if SB_DEBUG_SIGNIN` (debug builds only);
+// 2. every JfDebugTrace call names its stage with a literal word (optionally + JfDebugWord(...) or + kind, an internal constant);
+//    its failure argument only ever reaches the console through JfDebugWord (letters and digits, at most 40);
+// 3. its third argument (the number printed) is one of the expressions below, each reviewed. A new one fails here until it is
+//    reviewed and added with the reason it is safe.
+const logNumberReviewed = {
+  invalid: "nothing printed",
+  0: "a constant",
+  "len(details.title)": "a title's length, not the title",
+  "act.code":
+    "the Quick Connect code: owner decision 2026-11-14, debug builds only, ephemeral (one-minute lifetime)",
+  traceHidden: "a count of hidden channels",
+  traceChannels: "a count of channels",
+  traceItems: "a count of snapshot items",
+  "m.order.count()": "a count of channels in the order",
+  "m.video.errorCode": "the Video node's numeric error code",
+  "info.errcode": "the Video node's numeric error code",
+  "info.drmerrcode": "the Video node's numeric DRM error code",
+  "int(what.offsetMs / 1000#)": "a tune offset in seconds",
+  "int(result.value.playStart)": "a start position in seconds",
+  "made.value.channels.count()": "a count of channels",
+  "traceStats.considered": "a count of recipes considered",
+  "traceStats.qualifying": "a count of qualifying recipes",
+  "LineupFinaliseThreshold()": "a constant threshold",
+  "sent.code": "an HTTP status",
+  code: "roUrlTransfer's numeric response or failure code",
+};
+const logStageOk = (arg) =>
+  /^"[a-z0-9:]+"( \+ (JfDebugWord\([A-Za-z0-9_.]+\)|kind))?$/.test(arg);
+// The top-level arguments of the call starting at `open` (the index of its "("), or null when the parentheses do not close.
+const logCallArgs = (text, open) => {
+  const args = [];
+  let depth = 0;
+  let inText = false;
+  let current = "";
+  for (let i = open + 1; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '"') inText = !inText;
+    if (!inText && (ch === "(" || ch === "{" || ch === "[")) depth++;
+    if (!inText && (ch === ")" || ch === "}" || ch === "]")) {
+      if (depth === 0) {
+        args.push(current.trim());
+        return args;
+      }
+      depth--;
+    }
+    if (!inText && ch === "," && depth === 0) {
+      args.push(current.trim());
+      current = "";
+    } else current += ch;
+  }
+  return null;
+};
+// The problems of one line of code (comments already removed), as text; "" when none. `file` is relative to the repo root.
+const logLineProblems = (file, code, previous) => {
+  const problems = [];
+  if (/^\s*(print\b|\?)/i.test(code)) {
+    if (file !== "src/source/jellyfin/JfDebug.bs")
+      problems.push("a print outside JfDebug.bs");
+    else if (!/^\s*#if SB_DEBUG_SIGNIN\s*$/i.test(previous))
+      problems.push("a print not directly inside #if SB_DEBUG_SIGNIN");
+  }
+  for (const m of code.matchAll(/\bJfDebugTrace\(/g)) {
+    if (/\bfunction\s+JfDebugTrace\(/i.test(code)) continue;
+    const args = logCallArgs(code, m.index + m[0].length - 1);
+    if (args === null || args.length !== 3) {
+      problems.push(
+        "a JfDebugTrace call that is not three arguments on one line",
+      );
+      continue;
+    }
+    if (!logStageOk(args[0]))
+      problems.push(
+        `a JfDebugTrace stage that is not a literal word: ${args[0]}`,
+      );
+    if (!Object.prototype.hasOwnProperty.call(logNumberReviewed, args[2]))
+      problems.push(`an unreviewed JfDebugTrace number: ${args[2]}`);
+  }
+  return problems.join("; ");
+};
+section("6h log lines", () => {
+  const debugFile = "src/source/jellyfin/JfDebug.bs";
+  const refused = [
+    ["src/components/X.bs", '    print "url " + plan.url', ""],
+    ["src/components/X.bs", "    ? session.token", ""],
+    [debugFile, "        print line", "    line = 1"],
+    ["src/components/X.bs", '    JfDebugTrace("play", invalid, item.name)', ""],
+    [
+      "src/components/X.bs",
+      '    JfDebugTrace("play:" + item.name, invalid, 0)',
+      "",
+    ],
+    ["src/components/X.bs", "    JfDebugTrace(stage, invalid, 0)", ""],
+  ];
+  const accepted = [
+    [debugFile, "        print line", "    #if SB_DEBUG_SIGNIN"],
+    [
+      "src/components/X.bs",
+      '    JfDebugTrace("video:" + JfDebugWord(state), invalid, m.video.errorCode)',
+      "",
+    ],
+    [
+      "src/components/X.bs",
+      '    JfDebugTrace("parse:" + kind, parsed, sent.code)',
+      "",
+    ],
+    [
+      "src/components/X.bs",
+      '    JfDebugTrace("lineup:reason", { reason: traceReason.replace(" ", "") }, invalid)',
+      "",
+    ],
+    ["src/components/X.bs", '    m.status = "printing"', ""],
+  ];
+  const bad = refused.filter(([f, c, p]) => logLineProblems(f, c, p) === "");
+  const wrong = accepted.filter(([f, c, p]) => logLineProblems(f, c, p) !== "");
+  record(
+    "log line guard: the rule refuses what it should and accepts what it should",
+    bad.length === 0 && wrong.length === 0,
+    `not refused: ${JSON.stringify(bad)}; wrongly refused: ${JSON.stringify(wrong)}`,
+  );
+
+  const files = [];
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (/\.(bs|brs)$/.test(entry.name)) files.push(full);
+    }
+  };
+  walk(path.join(root, "src"));
+  const found = [];
+  let prints = 0;
+  let traces = 0;
+  for (const file of files) {
+    const rel = path.relative(root, file).split(path.sep).join("/");
+    let previous = "";
+    fs.readFileSync(file, "utf-8")
+      .split("\n")
+      .forEach((raw, i) => {
+        let code = "";
+        let inText = false;
+        for (const ch of raw) {
+          if (ch === '"') inText = !inText;
+          if (!inText && ch === "'") break;
+          code += ch;
+        }
+        if (/^\s*(print\b|\?)/i.test(code)) prints++;
+        if (
+          /\bJfDebugTrace\(/.test(code) &&
+          !/\bfunction\s+JfDebugTrace\(/i.test(code)
+        )
+          traces++;
+        const r = logLineProblems(rel, code, previous);
+        if (r) found.push(`${rel}:${i + 1}: ${r}`);
+        if (code.trim() !== "") previous = code;
+      });
+  }
+  record(
+    `log line guard: ${files.length} files under src/, ${prints} print and ${traces} trace calls, nothing unreviewed`,
+    files.length > 40 && prints === 1 && traces > 20 && found.length === 0,
+    `${prints} prints; ${found.slice(0, 30).join("\n")}`,
+  );
+});
+
 const sectionWeights = {
   "2 CoreVersion": 1,
   "3 primitives vectors": 5,
@@ -2681,6 +2848,7 @@ const sectionWeights = {
   "6e boxed values": 2,
   "6f boxed type names": 1,
   "6g reserved names": 1,
+  "6h log lines": 1,
 };
 const defaultShardTotal = 4;
 
