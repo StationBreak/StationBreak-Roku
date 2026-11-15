@@ -5,7 +5,7 @@
 function JfParserNames() as object
     return [
         "publicInfo", "authResult", "userMe", "quickConnectEnabled", "quickConnectInitiate", "quickConnectPoll", "libraries",
-        "itemsPage", "seriesPage", "series", "collectionsPage", "collectionMembersPage", "playbackInfo", "logout", "stopEncoding"
+        "itemsPage", "seriesPage", "series", "collectionsPage", "collectionMembersPage", "playbackInfo", "logout", "stopEncoding", "reported", "userData"
     ]
 end function
 
@@ -61,6 +61,11 @@ function JfParseAnswer(kind as dynamic, response as dynamic, args as dynamic) as
         return JfNoContent(response, false)
     else if JfSame(kind, "stopEncoding")
         return JfNoContent(response, true)
+    else if JfSame(kind, "reported")
+        ' Sessions/Playing, /Progress, /Stopped and UserPlayedItems: any 2xx; a 401 is SessionExpired.
+        return JfNoContent(response, false)
+    else if JfSame(kind, "userData")
+        return JfParseUserData(response)
     end if
     return JfFail("Unknown")
 end function

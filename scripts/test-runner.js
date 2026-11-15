@@ -2173,6 +2173,26 @@ jellyfinSection(
 );
 
 jellyfinSection(
+  "7d2 jellyfin playback reporting calls",
+  "jellyfin playback reporting calls",
+  [
+    "core/StrictJson",
+    "core/CanonicalId",
+    "jellyfin/JfAddress",
+    "jellyfin/JfAuth",
+    "jellyfin/JfErrors",
+    "jellyfin/JfDevice",
+    "jellyfin/JfRequests",
+    "jellyfin/JfWire",
+    "jellyfin/JfItemsWire",
+    "jellyfin/JfReportWire",
+    "jellyfin/JfTransportParse",
+  ],
+  "jfreport.test.brs",
+  30,
+);
+
+jellyfinSection(
   "7e jellyfin sign-in, probe and library parsers",
   "jellyfin sign-in, probe and library parsers",
   [
@@ -2277,6 +2297,7 @@ jellyfinSection(
     "jellyfin/JfRequests",
     "jellyfin/JfWire",
     "jellyfin/JfItemsWire",
+    "jellyfin/JfReportWire",
     "jellyfin/JfTransportPlan",
     "jellyfin/JfTransportParse",
     "jellyfin/JfDebugSignIn",
@@ -3201,6 +3222,7 @@ const sectionWeights = {
   "9r playback reporting watch ledger": 1,
   "9s playback reporting worker": 1,
   "9t playback reporting pause and lifecycle": 1,
+  "7d2 jellyfin playback reporting calls": 1,
   "7e jellyfin sign-in, probe and library parsers": 3,
   "7f jellyfin item, series and playback parsers": 3,
   "7g jellyfin answers into the pool": 5,
