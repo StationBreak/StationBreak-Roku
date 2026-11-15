@@ -2105,6 +2105,14 @@ function jellyfinSection(name, label, files, testFile, minimum) {
 }
 
 jellyfinSection(
+  "9r playback reporting watch ledger",
+  "playback reporting watch ledger",
+  ["playback/WatchLedger"],
+  "watchledger.test.brs",
+  31,
+);
+
+jellyfinSection(
   "7a jellyfin address",
   "jellyfin address",
   ["jellyfin/JfAddress"],
@@ -3195,6 +3203,7 @@ const sectionWeights = {
   "7b jellyfin auth header": 2,
   "7c jellyfin errors": 2,
   "7d jellyfin requests and stream urls": 3,
+  "9r playback reporting watch ledger": 1,
   "7d2 jellyfin playback reporting calls": 1,
   "7e jellyfin sign-in, probe and library parsers": 3,
   "7f jellyfin item, series and playback parsers": 3,
