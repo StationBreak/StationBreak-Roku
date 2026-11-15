@@ -68,9 +68,10 @@ end function
 
 ' The stored session for calls, as SnapshotTask reads it, or invalid when there is none.
 function reportSession() as dynamic
+    ' Read-only: this task never writes the store (no device id is made here; the sign-in made it).
     store = SessionStoreOpen()
-    deviceId = SessionStoreDeviceId(store, CreateObject("roDeviceInfo").getRandomUUID())
-    if len(deviceId) = 0
+    deviceId = JfIdOf(store.Read(SessionStoreDeviceKey()))
+    if deviceId = invalid
         return invalid
     end if
     kept = SessionStoreRead(store, deviceId)
@@ -84,8 +85,11 @@ function reportSession() as dynamic
     return made.value
 end function
 
-' Whether the stored session is still `session`.
+' Whether `session` is still the signed-in one: the scene's session in memory (always cleared on sign-out) and the stored one.
 function reportSessionStill(session as object) as boolean
+    if not ReportServerSignedIn(session)
+        return false
+    end if
     latest = reportSession()
     if latest = invalid
         return false

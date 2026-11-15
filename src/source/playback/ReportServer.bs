@@ -24,6 +24,10 @@ function ReportServerSend(planned as object, session as object, kind as string, 
     if not planned.ok
         return planned
     end if
+    ' Two stop signals: the scene's session in memory, which a sign-out always clears even when clearing the store fails, and the stored one.
+    if not ReportServerSignedIn(session)
+        return JfFail("SessionExpired")
+    end if
     if current <> invalid
         latest = current()
         if latest = invalid
@@ -54,4 +58,21 @@ end function
 
 function ReportServerMarkPlayed(itemId as string) as object
     return ReportServerSend(JfReqMarkPlayed(itemId), m.session, "reported", m.current)
+end function
+
+' Whether the scene's session in memory (m.global.session) is set and carries `session`'s token. Only a boolean leaves here; neither token is
+' copied or kept.
+function ReportServerSignedIn(session as object) as boolean
+    held = m.global.session
+    if type(held) <> "roAssociativeArray"
+        return false
+    end if
+    token = held.lookup("token")
+    if type(token) <> "roString" and type(token) <> "String"
+        return false
+    end if
+    if token = ""
+        return false
+    end if
+    return token = session.token
 end function
