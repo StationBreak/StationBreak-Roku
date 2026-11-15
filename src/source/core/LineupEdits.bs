@@ -154,8 +154,17 @@ function LineupEditsMarkChoice(before as object, edit as object, outcome as obje
         return outcome
     end if
     marked = []
+    ' The channels before the edit by ID, in a case-sensitive associative array (SetModeCaseSensitive: IDs differing only in case are two);
+    ' a walk of the list per channel cost a code-point compare with every ID.
+    old = {}
+    old.SetModeCaseSensitive()
+    for each channel in before.channels
+        if not old.doesExist(channel.id)
+            old[channel.id] = channel
+        end if
+    end for
     for each candidate in outcome.lineup.channels
-        was = LineupEditsChannelById(before.channels, candidate.id)
+        was = old.lookup(candidate.id)
         own = RulesStrEq(candidate.id, edit.id)
         moved = false
         if was <> invalid
@@ -182,7 +191,7 @@ function LineupEditsMarkChoice(before as object, edit as object, outcome as obje
             marked.push(changed)
         end if
     end for
-    made = LineupWith(outcome.lineup, { channels: marked })
+    made = LineupEditsWithChannels(outcome.lineup, marked)
     if not made.ok
         return LineupEditsRefused("unknownEdit")
     end if
@@ -461,11 +470,31 @@ function LineupEditsSwapped(lineup as object, channel as object, holder as objec
             return LineupEditsRefused("kidsBandOnly")
         end if
     end if
-    made = LineupWith(lineup, { channels: LineupEditsReplacedChannels(lineup.channels, [moved, taken]) })
+    made = LineupEditsWithChannels(lineup, LineupEditsReplacedChannels(lineup.channels, [moved, taken]))
     if not made.ok
         return LineupEditsRefused("unknownEdit")
     end if
     return LineupEditsAccepted(made.value)
+end function
+
+' `lineup` with `channels` in place of its own: Kotlin's `lineup.copy(channels = ...)`, with the Lineup invariants checked (unique IDs,
+' unique numbers, every switched-on channel numbered). Every channel here is one of `lineup`'s, which LineupNew checked, or one built by
+' LineupChannelWith, which checks it, so the shape of each is not checked again (LineupWith would: about 44 ms a channel headless, a
+' second for a whole catalog lineup on a device, on every edit).
+function LineupEditsWithChannels(lineup as object, channels as object) as object
+    if not LineupUniqueIds(channels)
+        return RulesFieldBad("Channel IDs are unique")
+    end if
+    if not LineupUniqueNumbers(channels)
+        return RulesFieldBad("Channel numbers are unique")
+    end if
+    if not LineupOnAreNumbered(channels)
+        return RulesFieldBad("A switched-on channel has a number")
+    end if
+    out = {}
+    out.append(lineup)
+    out.channels = channels
+    return RulesFieldOk(out)
 end function
 
 ' The override that shows the channel at `number`: none when that is its default.
@@ -496,7 +525,7 @@ end function
 
 ' The lineup with `channel` in place of its own, accepted (or unknownEdit when that would build a bad lineup).
 function LineupEditsAppliedWith(lineup as object, channel as object) as object
-    made = LineupWith(lineup, { channels: LineupEditsReplacedChannels(lineup.channels, [channel]) })
+    made = LineupEditsWithChannels(lineup, LineupEditsReplacedChannels(lineup.channels, [channel]))
     if not made.ok
         return LineupEditsRefused("unknownEdit")
     end if
@@ -550,19 +579,20 @@ end function
 ' The lowest number free in the channel's own band, then (for a grown-up channel) anywhere from 100; free means no channel has
 ' it as a default or an override and the catalog has not retired it.
 function FreeNumbersLowest(channels as object, channel as object, isKid as boolean, catalog as object) as dynamic
-    used = []
+    ' The numbers in use, as a set keyed by their decimal text.
+    used = {}
     for each candidate in channels
         default = candidate.lookup("defaultNumber")
         if default <> invalid
-            used.push(default)
+            used[default.toStr()] = true
         end if
         override = candidate.lookup("numberOverride")
         if override <> invalid
-            used.push(override)
+            used[override.toStr()] = true
         end if
     end for
     for each retired in catalog.retiredNumbers
-        used.push(retired)
+        used[retired.toStr()] = true
     end for
     ranges = []
     if isKid
@@ -577,7 +607,7 @@ function FreeNumbersLowest(channels as object, channel as object, isKid as boole
     for each range in ranges
         candidate = range.first
         while candidate <= range.last
-            if not LineupEditsInList(used, candidate)
+            if not used.doesExist(candidate.toStr())
                 return candidate
             end if
             candidate = candidate + 1
@@ -587,6 +617,18 @@ function FreeNumbersLowest(channels as object, channel as object, isKid as boole
 end function
 
 ' --- deep equality (the Kotlin's data-class `equals`) -------------------------------------------------------------------
+
+' Two texts the same by code point, as RulesStrEq, through a one-key case-sensitive associative array (SetModeCaseSensitive): a
+' character-by-character compare costs about 9 ms a text headless, and a whole lineup compare is thousands of them.
+function LineupEditsTextSame(a as string, b as string) as boolean
+    if len(a) <> len(b)
+        return false
+    end if
+    one = {}
+    one.SetModeCaseSensitive()
+    one[a] = true
+    return one.doesExist(b)
+end function
 
 ' Two values equal all the way down: text by code point, lists in order, objects by key, numbers by value, invalid with invalid.
 function LineupEditsSame(a as dynamic, b as dynamic) as boolean
@@ -599,7 +641,7 @@ function LineupEditsSame(a as dynamic, b as dynamic) as boolean
         if tb <> "String" and tb <> "roString"
             return false
         end if
-        return RulesStrEq(a, b)
+        return LineupEditsTextSame(a, b)
     end if
     if ta = "roArray"
         if tb <> "roArray"

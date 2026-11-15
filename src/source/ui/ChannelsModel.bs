@@ -1,0 +1,1129 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+' The Channels screen (spec 21, channel management) with no SceneGraph and no clock: the managed lineup the screen lists, its rows and
+' groups, the actions a row offers, the copy of every panel, the number picker, and one key press at a time. It is the port of the
+' reference's feature/channels (the screen and its view model, and ChannelsChoices.kt's Choice list and PickerState) and is tested
+' headless (tests/channelsmodel.test.brs). The components in src/components only draw what this decides.
+'
+' The input is the catalog the engine builds (StarterCatalog().value), the lineup the engine built ({ channels, thin }: `hidden` is why
+' a switched-on channel has nothing to air), the viewer's stored choices (ViewerChoices.bs) and ctx
+' { catalog, built, nowMs, boundaryMs, serverId, userId }. The screen holds no clock: every time comes from ctx.
+'
+' THE MANAGED LINEUP. The reference stores a whole lineup and edits it; this port stores only what the viewer chose (ViewerChoices.bs),
+' so ChannelsManagedLineup works the lineup out again from the catalog and those choices: one starter channel per catalog recipe, with
+' the planned lineup's on-set and the planner's own shelf reasons wherever the viewer has said nothing. Every change is then
+' LineupEditsApply, the same function the reference's screen calls, so an edit means the same thing on every device.
+'
+' A SCREEN is { lineup, rows, choices, focus, panel, choice, picker, message, confirmingReset, changed }. One key press gives a new
+' screen and a list of effects { kind: "save", choices }, { kind: "watch", channelId }, { kind: "close" } or { kind: "reset" }: only the
+' caller writes the registry, tunes a channel or leaves the screen. Nothing here fails open: a lineup that will not build shows the
+' failure copy and no rows.
+'
+' A ROW is { id, number, name, group, kid, optIn, reason, shelfReason, hasOverride }: `group` is "on", "shelf" or "off" (the state
+' "userHidden"), `reason` is the built channel's `hidden` for an On row, `shelfReason` why a shelved channel sits there, and
+' `hasOverride` whether the number shown is the viewer's rather than the default. The copy is channels-strings.xml.
+
+' --- the shape of the input ---------------------------------------------------------------------------------------------
+
+' Two values that are both text and the same by code point (RulesStrEq); false when either is not text (a missing field).
+function ChannelsSame(a as dynamic, b as dynamic) as boolean
+    if not LineupIsText(a) or not LineupIsText(b)
+        return false
+    end if
+    return RulesStrEq(a, b)
+end function
+
+' True only for a Boolean true (a flag read out of an AA the Kotlin's types would have ruled out).
+function ChannelsIsTrue(value as dynamic) as boolean
+    if type(value) = "Boolean" or type(value) = "roBoolean"
+        return value
+    end if
+    return false
+end function
+
+' The channels of the built lineup the engine handed over, or [].
+function ChannelsBuiltChannels(built as dynamic) as object
+    if not LineupIsObject(built)
+        return []
+    end if
+    channels = built.lookup("channels")
+    if type(channels) <> "roArray"
+        return []
+    end if
+    return channels
+end function
+
+' The thin channel IDs of the built lineup, or [].
+function ChannelsBuiltThin(built as dynamic) as object
+    if not LineupIsObject(built)
+        return []
+    end if
+    thin = built.lookup("thin")
+    if type(thin) <> "roArray"
+        return []
+    end if
+    return thin
+end function
+
+' The built channel of `id`, or invalid when the planner did not switch it on.
+function ChannelsBuiltChannel(built as dynamic, id as dynamic) as dynamic
+    if not LineupIsText(id)
+        return invalid
+    end if
+    if not LineupIsObject(built)
+        return invalid
+    end if
+    ' The built channels by ID, made once and kept on `built` (ChannelsIndexBy).
+    index = built.lookup("channelsIndex")
+    if type(index) <> "roAssociativeArray"
+        index = ChannelsIndexBy(ChannelsBuiltChannels(built), "id")
+        built.channelsIndex = index
+    end if
+    return index.lookup(id)
+end function
+
+' Whether `id` is one of `ids` (never an associative-array key: IDs are compared by code point).
+function ChannelsIsInList(ids as dynamic, id as dynamic) as boolean
+    if type(ids) <> "roArray"
+        return false
+    end if
+    if not LineupIsText(id)
+        return false
+    end if
+    for each entry in ids
+        if LineupIsText(entry)
+            if ChannelsSame(entry, id)
+                return true
+            end if
+        end if
+    end for
+    return false
+end function
+
+' The catalog recipe a starter channel was built from, or invalid.
+function ChannelsRecipeOf(catalog as dynamic, channel as object) as dynamic
+    if not LineupIsObject(catalog)
+        return invalid
+    end if
+    source = channel.lookup("source")
+    if not LineupSourceIs(source, "starter")
+        return invalid
+    end if
+    if not LineupIsText(source.lookup("recipeKey"))
+        return invalid
+    end if
+    ' The catalog's recipes by key, made once and kept on the catalog: a walk of the list per row cost a code-point compare with every key.
+    index = catalog.lookup("channelsRecipeIndex")
+    if type(index) <> "roAssociativeArray"
+        index = ChannelsIndexBy(catalog.recipes, "key")
+        catalog.channelsRecipeIndex = index
+    end if
+    return index.lookup(source.recipeKey)
+end function
+
+' `items` (AAs) by their text field `field`, in a case-sensitive associative array (SetModeCaseSensitive: two keys that differ only in
+' case are two); the first of each wins, as a walk of the list would find it. Items without that field as text are left out.
+function ChannelsIndexBy(items as dynamic, field as string) as object
+    out = {}
+    out.SetModeCaseSensitive()
+    if type(items) <> "roArray"
+        return out
+    end if
+    for each item in items
+        if LineupIsObject(item)
+            value = item.lookup(field)
+            if LineupIsText(value)
+                key = value
+                if not out.doesExist(key)
+                    out[key] = item
+                end if
+            end if
+        end if
+    end for
+    return out
+end function
+
+' The channel of `lineup` whose ID is `id`, or invalid.
+function ChannelsLineupChannel(lineup as dynamic, id as dynamic) as dynamic
+    if not LineupIsObject(lineup)
+        return invalid
+    end if
+    if not LineupIsText(id)
+        return invalid
+    end if
+    channels = lineup.lookup("channels")
+    if type(channels) <> "roArray"
+        return invalid
+    end if
+    for each channel in channels
+        if LineupIsObject(channel)
+            if LineupIsText(channel.lookup("id"))
+                if ChannelsSame(channel.id, id)
+                    return channel
+                end if
+            end if
+        end if
+    end for
+    return invalid
+end function
+
+' --- the managed lineup -------------------------------------------------------------------------------------------------
+
+' Whether a stored choice other than `id`'s own holds `number` as its number, so the recipe waits numberless (the reference's rule:
+' a number the viewer gave another channel is never handed out twice).
+function ChannelsNumberHeld(choices as dynamic, id as dynamic, number as dynamic) as boolean
+    if not LineupIsWhole(number)
+        return false
+    end if
+    if type(choices) <> "roArray"
+        return false
+    end if
+    for each choice in choices
+        if LineupIsObject(choice)
+            if not ChannelsSame(choice.lookup("id"), id)
+                override = choice.lookup("numberOverride")
+                if LineupIsWhole(override)
+                    if override = number
+                        return true
+                    end if
+                end if
+            end if
+        end if
+    end for
+    return false
+end function
+
+' The state of a managed channel: the viewer's choice wins (a plain "on" for an opt-in recipe is not consent), else the planned
+' lineup's on-set, else the shelf.
+function ChannelsManagedState(ctx as object, recipe as object, id as string, choice as dynamic) as string
+    if choice <> invalid
+        if ChannelsSame(choice.lookup("state"), "on")
+            if ChannelsIsTrue(recipe.lookup("optIn")) and not ChannelsIsTrue(choice.lookup("optInConfirmed"))
+                return "shelf"
+            end if
+        end if
+        return choice.state
+    end if
+    if ChannelsBuiltChannel(ctx.lookup("built"), id) <> invalid
+        return "on"
+    end if
+    return "shelf"
+end function
+
+' Why the planner shelved an untouched starter: the opt-in gate first, then too little fitting, else the stronger channels.
+function ChannelsManagedShelfReason(ctx as object, recipe as object, id as string) as string
+    if ChannelsIsTrue(recipe.lookup("optIn"))
+        return "optIn"
+    end if
+    if ChannelsIsInList(ChannelsBuiltThin(ctx.lookup("built")), id)
+        return "tooThin"
+    end if
+    return "belowCap"
+end function
+
+' One catalog recipe as a managed channel, under `choices`.
+function ChannelsManagedChannel(ctx as object, recipe as object, choices as object) as object
+    id = LineupStarterId(recipe.key)
+    choice = ViewerChoicesFor(choices, id)
+    defaultNumber = recipe.number
+    if ChannelsNumberHeld(choices, id, recipe.number)
+        defaultNumber = invalid
+    end if
+    numberOverride = invalid
+    if choice <> invalid
+        numberOverride = choice.lookup("numberOverride")
+    end if
+    state = ChannelsManagedState(ctx, recipe, id, choice)
+    shelfReason = invalid
+    if ChannelsSame(state, "shelf") and choice = invalid
+        shelfReason = ChannelsManagedShelfReason(ctx, recipe, id)
+    end if
+    source = LineupStarterNew({ recipeKey: recipe.key, edited: false, rules: {} })
+    if not source.ok
+        return source
+    end if
+    return LineupChannelNew({
+        id: id,
+        defaultNumber: defaultNumber,
+        numberOverride: numberOverride,
+        nameOverride: invalid,
+        state: state,
+        source: source.value,
+        onSinceMs: 0#,
+        chosenByViewer: choice <> invalid,
+        leavesAtMs: invalid,
+        shelfReason: shelfReason
+    })
+end function
+
+' The lineup the screen manages: one starter channel per catalog recipe, in catalog order, through the checks of LineupNew.
+function ChannelsManagedLineup(ctx as object, choices as object) as object
+    catalog = ctx.lookup("catalog")
+    if not LineupIsObject(catalog)
+        return RulesFieldBad("The catalog is missing")
+    end if
+    recipes = catalog.lookup("recipes")
+    if type(recipes) <> "roArray"
+        return RulesFieldBad("The catalog has no recipes")
+    end if
+    channels = []
+    for each recipe in recipes
+        made = ChannelsManagedChannel(ctx, recipe, choices)
+        if not made.ok
+            return made
+        end if
+        channels.push(made.value)
+    end for
+    return LineupNew({
+        serverId: ctx.serverId,
+        userId: ctx.userId,
+        catalogVersion: 1,
+        utcOffsetMinutes: 0,
+        finalised: true,
+        channels: channels
+    })
+end function
+
+' --- the rows -----------------------------------------------------------------------------------------------------------
+
+' The group a channel is listed in: On, the shelf, or Off for one the viewer switched off.
+function ChannelsGroupOf(channel as object) as string
+    if ChannelsSame(channel.lookup("state"), "on")
+        return "on"
+    end if
+    if ChannelsSame(channel.lookup("state"), "userHidden")
+        return "off"
+    end if
+    return "shelf"
+end function
+
+function ChannelsGroupRank(group as dynamic) as integer
+    if ChannelsSame(group, "on")
+        return 0
+    end if
+    if ChannelsSame(group, "off")
+        return 2
+    end if
+    return 1
+end function
+
+' Whether `channel` is a kid channel (KidStatusIsKidChannel), from `ctx.kids` when the caller worked the kid channels out once (a list
+' of channel IDs: ChannelsKidIds): a channel's kid status cannot change in this screen (the edits keep a grown-up channel out of the Kids
+' band and a kid channel by band inside it), and the check costs about 26 ms headless.
+function ChannelsIsKid(channel as object, ctx as object) as boolean
+    kids = ctx.lookup("kids")
+    if type(kids) <> "roAssociativeArray"
+        return KidStatusIsKidChannel(channel)
+    end if
+    return kids.doesExist(channel.id)
+end function
+
+' The kid channels of `lineup`, as a case-sensitive set of IDs (SetModeCaseSensitive), for `ctx.kids`.
+function ChannelsKidIds(lineup as object) as object
+    out = {}
+    out.SetModeCaseSensitive()
+    for each channel in lineup.channels
+        if KidStatusIsKidChannel(channel)
+            out[channel.id] = true
+        end if
+    end for
+    return out
+end function
+
+' One row of the screen.
+function ChannelsRowOf(channel as object, ctx as object) as object
+    id = channel.id
+    recipe = ChannelsRecipeOf(ctx.lookup("catalog"), channel)
+    number = LineupChannelNumber(channel)
+    group = ChannelsGroupOf(channel)
+    default = channel.lookup("defaultNumber")
+    hasOverride = false
+    if default <> invalid and number <> invalid
+        if number <> default
+            hasOverride = true
+        end if
+    end if
+    reason = invalid
+    if ChannelsSame(group, "on")
+        planned = ChannelsBuiltChannel(ctx.lookup("built"), id)
+        if planned <> invalid
+            reason = planned.lookup("hidden")
+        end if
+    end if
+    shelfReason = invalid
+    if not ChannelsSame(group, "off")
+        shelfReason = channel.lookup("shelfReason")
+    end if
+    name = id
+    optIn = false
+    if recipe <> invalid
+        name = recipe.name
+        optIn = ChannelsIsTrue(recipe.lookup("optIn"))
+    end if
+    return {
+        id: id,
+        number: number,
+        name: name,
+        group: group,
+        kid: ChannelsIsKid(channel, ctx),
+        optIn: optIn,
+        reason: reason,
+        shelfReason: shelfReason,
+        hasOverride: hasOverride
+    }
+end function
+
+' Whether `a` is listed before `b`: group first, then number, a channel with no number last (and a stable order behind that).
+function ChannelsRowBefore(a as object, b as object) as boolean
+    ra = ChannelsGroupRank(a.group)
+    rb = ChannelsGroupRank(b.group)
+    if ra <> rb
+        return ra < rb
+    end if
+    na = a.number
+    nb = b.number
+    if na = invalid
+        return false
+    end if
+    if nb = invalid
+        return true
+    end if
+    return na < nb
+end function
+
+' The rows of `lineup`, sorted (an insertion sort: the catalog is nearly in number order already).
+function ChannelsRowsOf(lineup as dynamic, ctx as object) as object
+    rows = []
+    if not LineupIsObject(lineup)
+        return rows
+    end if
+    channels = lineup.lookup("channels")
+    if type(channels) <> "roArray"
+        return rows
+    end if
+    ' The order of ChannelsRowBefore (group, then number, numberless last; equal keys keep lineup order) as one sort key, sorted by the
+    ' platform's stable sortBy, then the key is taken off again.
+    for each channel in channels
+        row = ChannelsRowOf(channel, ctx)
+        number = 1000
+        if row.number <> invalid
+            number = row.number
+        end if
+        row.sortKey = ChannelsGroupRank(row.group) * 10000 + number
+        rows.push(row)
+    end for
+    rows.sortBy("sortKey")
+    for each row in rows
+        row.delete("sortKey")
+    end for
+    return rows
+end function
+
+' The row with `id`, or invalid.
+function ChannelsRowById(rows as dynamic, id as dynamic) as dynamic
+    if type(rows) <> "roArray"
+        return invalid
+    end if
+    if not LineupIsText(id)
+        return invalid
+    end if
+    for each row in rows
+        if LineupIsObject(row)
+            if LineupIsText(row.lookup("id"))
+                if ChannelsSame(row.id, id)
+                    return row
+                end if
+            end if
+        end if
+    end for
+    return invalid
+end function
+
+' --- the actions of a row -----------------------------------------------------------------------------------------------
+
+' What the actions panel of `row` offers, in order (the reference's actionsOf, without the builder: #67).
+function ChannelsActionsOf(row as object) as object
+    actions = []
+    if ChannelsSame(row.lookup("group"), "on")
+        if row.lookup("reason") = invalid
+            actions.push("watch")
+        end if
+        actions.push("switchOff")
+    else
+        actions.push("switchOn")
+    end if
+    actions.push("changeNumber")
+    if ChannelsIsTrue(row.lookup("hasOverride"))
+        actions.push("defaultNumber")
+    end if
+    return actions
+end function
+
+' --- the copy (channels-strings.xml) ------------------------------------------------------------------------------------
+
+' Why a switched-on channel has nothing to air, or "" for a code this port does not know.
+function ChannelsReasonText(code as dynamic) as string
+    if ChannelsSame(code, "CollectionsNotSynced")
+        return "Still reading your collections"
+    end if
+    if ChannelsSame(code, "NoMatches")
+        return "Nothing in your libraries fits this channel"
+    end if
+    if ChannelsSame(code, "NothingMadeForKids")
+        return "No rated kids' titles fit this channel"
+    end if
+    if ChannelsSame(code, "ChildrensRatingsOnly")
+        return "Kids' titles air on the kids channels"
+    end if
+    if ChannelsSame(code, "AllExcluded")
+        return "Everything that fits is excluded"
+    end if
+    if ChannelsSame(code, "AllBlockedByCeiling")
+        return "All above the rating limit, or unrated"
+    end if
+    if ChannelsSame(code, "EmptyToday")
+        return "Nothing to air today; back when there is"
+    end if
+    return ""
+end function
+
+' Why a channel sits on the shelf, or "".
+function ChannelsShelfText(reason as dynamic) as string
+    if ChannelsSame(reason, "empty")
+        return "Nothing in your libraries fits this channel yet"
+    end if
+    if ChannelsSame(reason, "tooThin")
+        return "Too little fits here once every show has its best home"
+    end if
+    if ChannelsSame(reason, "belowCap")
+        return "Fits, but stronger channels filled the lineup"
+    end if
+    if ChannelsSame(reason, "optIn")
+        return "Only on if you switch it on"
+    end if
+    return ""
+end function
+
+' The line under a row's name: why an On row has nothing to air, or why a shelved channel is on the shelf; "" otherwise.
+function ChannelsRowStatus(row as object) as string
+    if ChannelsSame(row.lookup("group"), "on")
+        return ChannelsReasonText(row.lookup("reason"))
+    end if
+    if ChannelsSame(row.lookup("group"), "shelf")
+        return ChannelsShelfText(row.lookup("shelfReason"))
+    end if
+    return ""
+end function
+
+' The label of a choice in a panel. The confirm choice has none here: the same choice reads Switch on, Swap or Reset, and its label
+' is the panel's own (ChannelsConfirmText).
+function ChannelsChoiceText(name as dynamic) as string
+    if ChannelsSame(name, "watch")
+        return "Watch"
+    end if
+    if ChannelsSame(name, "switchOn")
+        return "Switch on"
+    end if
+    if ChannelsSame(name, "switchOff")
+        return "Switch off"
+    end if
+    if ChannelsSame(name, "changeNumber")
+        return "Change number"
+    end if
+    if ChannelsSame(name, "defaultNumber")
+        return "Default number"
+    end if
+    if ChannelsSame(name, "cancel")
+        return "Cancel"
+    end if
+    return ""
+end function
+
+' The label of the confirm choice of the open panel: the consent question's yes is Switch on, the swap's is Swap, and the reset
+' question (no panel) is Reset.
+function ChannelsConfirmText(panel as dynamic) as string
+    if not LineupIsObject(panel)
+        return "Reset"
+    end if
+    kind = panel.lookup("kind")
+    if ChannelsSame(kind, "confirmOptIn")
+        return "Switch on"
+    end if
+    if ChannelsSame(kind, "swap")
+        return "Swap"
+    end if
+    return "Reset"
+end function
+
+' The title over a group of rows.
+function ChannelsGroupTitle(group as dynamic) as string
+    if ChannelsSame(group, "on")
+        return "On"
+    end if
+    if ChannelsSame(group, "shelf")
+        return "More channels"
+    end if
+    if ChannelsSame(group, "off")
+        return "Off"
+    end if
+    return ""
+end function
+
+' The kids band, named as the band the numbers are actually checked against.
+function ChannelsKidsBandText() as string
+    band = RecipeBandNumbers("kids")
+    return "Numbers " + band.first.toStr() + " to " + band.last.toStr() + " are for kids channels."
+end function
+
+function ChannelsLastOnText() as string
+    return "At least one channel stays on."
+end function
+
+function ChannelsNoNumberText() as string
+    return "There is no free number for this channel."
+end function
+
+function ChannelsFailedText() as string
+    return "Something went wrong. Nothing was changed."
+end function
+
+' This port's own copy: the picker can build a number the lineup will not take.
+function ChannelsRangeText() as string
+    return "Choose a number from " + LineupEditsMinNumber().toStr() + " to " + LineupEditsMaxNumber().toStr() + "."
+end function
+
+function ChannelsOptInText(name as dynamic) as string
+    if not LineupIsText(name)
+        return ""
+    end if
+    return name + " shows adult content. Switch it on?"
+end function
+
+function ChannelsSwapText(number as dynamic, name as dynamic) as string
+    numberText = ""
+    if LineupIsWhole(number)
+        numberText = number.toStr()
+    end if
+    nameText = ""
+    if LineupIsText(name)
+        nameText = name
+    end if
+    return "Channel " + numberText + " is " + nameText + ". Swap numbers?"
+end function
+
+function ChannelsResetText() as string
+    return "Reset channels? Your numbers and switched-off channels on this TV will be lost."
+end function
+
+' --- the number picker (ChannelsChoices.kt PickerState) -----------------------------------------------------------------
+
+' As many digits as the biggest channel number has.
+function ChannelsPickerDigits() as integer
+    return 3
+end function
+
+' The picker for `start`: anything that is not a whole number, or is outside 0 to 999, is clamped, and the digits are zero-padded.
+function ChannelsPickerOf(start as dynamic) as object
+    value = 0
+    if LineupIsWhole(start)
+        value = start
+    end if
+    if value < 0
+        value = 0
+    end if
+    if value > 999
+        value = 999
+    end if
+    text = value.toStr()
+    while len(text) < ChannelsPickerDigits()
+        text = "0" + text
+    end while
+    digits = []
+    for index = 1 to ChannelsPickerDigits()
+        digits.push(Mid(text, index, 1).toInt())
+    end for
+    return { digits: digits, at: 0 }
+end function
+
+' The number the digits make.
+function ChannelsPickerValue(picker as dynamic) as integer
+    if not LineupIsObject(picker)
+        return 0
+    end if
+    value = 0
+    for each digit in picker.digits
+        value = value * 10 + digit
+    end for
+    return value
+end function
+
+' One key press on the picker: Up and Down step the focused digit (9 wraps to 0 and 0 wraps to 9), Left and Right move the focus,
+' clamped to the first and the last digit.
+function ChannelsPickerKey(picker as dynamic, key as string) as object
+    current = picker
+    if not LineupIsObject(current)
+        current = ChannelsPickerOf(0)
+    end if
+    digits = []
+    for each digit in current.digits
+        digits.push(digit)
+    end for
+    at = current.lookup("at")
+    if not LineupIsWhole(at)
+        at = 0
+    end if
+    if at < 0
+        at = 0
+    end if
+    if at > digits.count() - 1
+        at = digits.count() - 1
+    end if
+    if ChannelsSame(key, "left")
+        if at > 0
+            at = at - 1
+        end if
+        return { digits: digits, at: at }
+    end if
+    if ChannelsSame(key, "right")
+        if at < digits.count() - 1
+            at = at + 1
+        end if
+        return { digits: digits, at: at }
+    end if
+    if ChannelsSame(key, "up")
+        digits[at] = (digits[at] + 1) mod 10
+        return { digits: digits, at: at }
+    end if
+    if ChannelsSame(key, "down")
+        digits[at] = (digits[at] + 9) mod 10
+        return { digits: digits, at: at }
+    end if
+    return { digits: digits, at: at }
+end function
+
+' --- the screen ---------------------------------------------------------------------------------------------------------
+
+' One key press: { screen, effects }.
+function ChannelsOutcome(screen as object, effects as object) as object
+    return { screen: screen, effects: effects }
+end function
+
+' The screen's own top-level copy, so a key press never changes the screen it was handed.
+function ChannelsScreenCopy(screen as object) as object
+    out = {}
+    out.append(screen)
+    return out
+end function
+
+' The screen over `choices`: the rows of the managed lineup, with the focus on its first row (the Reset channels row when there is
+' none). A lineup that will not build leaves no rows and says so.
+function ChannelsOpen(ctx as object, choices as object) as object
+    screen = {
+        lineup: invalid,
+        rows: [],
+        choices: choices,
+        focus: "reset",
+        panel: invalid,
+        choice: 0,
+        picker: invalid,
+        message: "",
+        confirmingReset: false,
+        changed: false
+    }
+    made = ChannelsManagedLineup(ctx, choices)
+    if not made.ok
+        screen.message = ChannelsFailedText()
+        return screen
+    end if
+    screen.lineup = made.value
+    ' The kid channels, worked out once and kept on the caller's context (ChannelsIsKid).
+    if type(ctx.lookup("kids")) <> "roAssociativeArray"
+        ctx.kids = ChannelsKidIds(made.value)
+    end if
+    screen.rows = ChannelsRowsOf(made.value, ctx)
+    if screen.rows.count() > 0
+        screen.focus = screen.rows[0].id
+    end if
+    return screen
+end function
+
+' The choices of the open panel, in the order they are listed: the row's actions, the confirm question, or none for the number
+' picker. With no panel open this is the reset question's own pair.
+function ChannelsPanelChoices(screen as object) as object
+    panel = screen.lookup("panel")
+    if not LineupIsObject(panel)
+        return ["confirm", "cancel"]
+    end if
+    kind = panel.lookup("kind")
+    if ChannelsSame(kind, "number")
+        return []
+    end if
+    if ChannelsSame(kind, "actions")
+        row = ChannelsRowById(screen.lookup("rows"), panel.lookup("id"))
+        actions = []
+        if row <> invalid
+            actions = ChannelsActionsOf(row)
+        end if
+        if actions.count() = 0
+            return ["cancel"]
+        end if
+        return actions
+    end if
+    return ["confirm", "cancel"]
+end function
+
+' --- the list of rows ---------------------------------------------------------------------------------------------------
+
+' Where the focus stands in the list of rows plus the Reset channels row.
+function ChannelsFocusIndex(screen as object) as integer
+    rows = screen.rows
+    if ChannelsSame(screen.focus, "reset")
+        return rows.count()
+    end if
+    for index = 0 to rows.count() - 1
+        if ChannelsSame(rows[index].id, screen.focus)
+            return index
+        end if
+    end for
+    return 0
+end function
+
+' The focus one row up or down, clamped at both ends (the list does not wrap).
+function ChannelsFocusMoved(screen as object, key as string) as string
+    rows = screen.rows
+    total = rows.count() + 1
+    index = ChannelsFocusIndex(screen)
+    if ChannelsSame(key, "down")
+        if index < total - 1
+            index = index + 1
+        end if
+    else
+        if index > 0
+            index = index - 1
+        end if
+    end if
+    if index >= rows.count()
+        return "reset"
+    end if
+    return rows[index].id
+end function
+
+function ChannelsListKey(screen as object, key as string) as object
+    if ChannelsSame(key, "back")
+        return ChannelsOutcome(screen, [{ kind: "close" }])
+    end if
+    if ChannelsSame(key, "up") or ChannelsSame(key, "down")
+        screen.focus = ChannelsFocusMoved(screen, key)
+        return ChannelsOutcome(screen, [])
+    end if
+    if ChannelsSame(key, "OK")
+        if ChannelsSame(screen.focus, "reset")
+            screen.confirmingReset = true
+            screen.choice = 1
+            return ChannelsOutcome(screen, [])
+        end if
+        row = ChannelsRowById(screen.rows, screen.focus)
+        if row <> invalid
+            screen.panel = { kind: "actions", id: row.id }
+            screen.choice = 0
+            screen.picker = invalid
+        end if
+        return ChannelsOutcome(screen, [])
+    end if
+    return ChannelsOutcome(screen, [])
+end function
+
+' The focused choice one step up or down, clamped (the panels do not wrap).
+function ChannelsChoiceMoved(current as dynamic, total as integer, key as string) as integer
+    if total < 1
+        return 0
+    end if
+    index = 0
+    if LineupIsWhole(current)
+        index = current
+    end if
+    if ChannelsSame(key, "down")
+        if index < total - 1
+            index = index + 1
+        end if
+    else
+        if index > 0
+            index = index - 1
+        end if
+    end if
+    if index < 0
+        index = 0
+    end if
+    if index > total - 1
+        index = total - 1
+    end if
+    return index
+end function
+
+' --- the reset question -------------------------------------------------------------------------------------------------
+
+' The Reset channels question, where Cancel is the one under the focus (a reset is hard to take back).
+function ChannelsResetKey(screen as object, key as string) as object
+    if ChannelsSame(key, "back")
+        screen.confirmingReset = false
+        screen.choice = 0
+        return ChannelsOutcome(screen, [])
+    end if
+    if ChannelsSame(key, "up") or ChannelsSame(key, "down")
+        screen.choice = ChannelsChoiceMoved(screen.choice, 2, key)
+        return ChannelsOutcome(screen, [])
+    end if
+    if ChannelsSame(key, "OK")
+        reset = screen.choice = 0
+        screen.confirmingReset = false
+        screen.choice = 0
+        if reset
+            return ChannelsOutcome(screen, [{ kind: "reset" }, { kind: "close" }])
+        end if
+        return ChannelsOutcome(screen, [])
+    end if
+    return ChannelsOutcome(screen, [])
+end function
+
+' --- the panels ---------------------------------------------------------------------------------------------------------
+
+function ChannelsPanelKey(screen as object, key as string, ctx as object) as object
+    panel = screen.panel
+    if ChannelsSame(panel.lookup("kind"), "number")
+        return ChannelsNumberKey(screen, key, ctx)
+    end if
+    if ChannelsSame(key, "back")
+        screen.panel = invalid
+        screen.choice = 0
+        screen.picker = invalid
+        return ChannelsOutcome(screen, [])
+    end if
+    options = ChannelsPanelChoices(screen)
+    if ChannelsSame(key, "up") or ChannelsSame(key, "down")
+        screen.choice = ChannelsChoiceMoved(screen.choice, options.count(), key)
+        return ChannelsOutcome(screen, [])
+    end if
+    if ChannelsSame(key, "OK")
+        name = ""
+        if screen.choice >= 0 and screen.choice < options.count()
+            name = options[screen.choice]
+        end if
+        return ChannelsChoiceKey(screen, name, ctx)
+    end if
+    return ChannelsOutcome(screen, [])
+end function
+
+' What the focused choice of a panel does.
+function ChannelsChoiceKey(screen as object, name as string, ctx as object) as object
+    panel = screen.panel
+    id = panel.lookup("id")
+    if ChannelsSame(name, "cancel")
+        screen.panel = invalid
+        screen.choice = 0
+        screen.picker = invalid
+        return ChannelsOutcome(screen, [])
+    end if
+    if ChannelsSame(name, "watch")
+        screen.panel = invalid
+        screen.choice = 0
+        screen.picker = invalid
+        return ChannelsOutcome(screen, [{ kind: "watch", channelId: id }, { kind: "close" }])
+    end if
+    if ChannelsSame(name, "switchOn")
+        return ChannelsApply(screen, { kind: "switchOn", id: id, confirmedOptIn: false }, ctx, invalid, false)
+    end if
+    if ChannelsSame(name, "switchOff")
+        return ChannelsApply(screen, { kind: "switchOff", id: id }, ctx, invalid, false)
+    end if
+    if ChannelsSame(name, "changeNumber")
+        screen.panel = { kind: "number", id: id }
+        screen.choice = 0
+        screen.picker = ChannelsPickerOf(ChannelsRowNumber(screen, id))
+        return ChannelsOutcome(screen, [])
+    end if
+    if ChannelsSame(name, "defaultNumber")
+        return ChannelsApply(screen, { kind: "clearNumber", id: id, swapWith: invalid }, ctx, invalid, false)
+    end if
+    if ChannelsSame(name, "confirm")
+        return ChannelsConfirmKey(screen, ctx)
+    end if
+    return ChannelsOutcome(screen, [])
+end function
+
+' The confirm choice: the panel's own yes.
+function ChannelsConfirmKey(screen as object, ctx as object) as object
+    panel = screen.panel
+    kind = panel.lookup("kind")
+    id = panel.lookup("id")
+    if ChannelsSame(kind, "confirmOptIn")
+        return ChannelsApply(screen, { kind: "switchOn", id: id, confirmedOptIn: true }, ctx, id, true)
+    end if
+    if ChannelsSame(kind, "swap")
+        if ChannelsIsTrue(panel.lookup("toDefault"))
+            return ChannelsApply(screen, { kind: "clearNumber", id: id, swapWith: panel.lookup("holder") }, ctx, invalid, false)
+        end if
+        return ChannelsApply(screen, { kind: "setNumber", id: id, number: panel.lookup("number"), swapWith: panel.lookup("holder") }, ctx, invalid, false)
+    end if
+    return ChannelsOutcome(screen, [])
+end function
+
+' The number a row is shown at (the viewer's, else the default), or invalid.
+function ChannelsRowNumber(screen as object, id as dynamic) as dynamic
+    channel = ChannelsLineupChannel(screen.lineup, id)
+    if channel = invalid
+        return invalid
+    end if
+    return LineupChannelNumber(channel)
+end function
+
+' The name of the row with `id`, or "".
+function ChannelsRowName(screen as object, id as dynamic) as string
+    row = ChannelsRowById(screen.rows, id)
+    if row = invalid
+        return ""
+    end if
+    name = row.lookup("name")
+    if not LineupIsText(name)
+        return ""
+    end if
+    return name
+end function
+
+' The default number of the channel with `id`, or invalid.
+function ChannelsDefaultNumber(screen as object, id as dynamic) as dynamic
+    channel = ChannelsLineupChannel(screen.lineup, id)
+    if channel = invalid
+        return invalid
+    end if
+    return channel.lookup("defaultNumber")
+end function
+
+' The number panel: its keys go to the picker, and OK offers the number it shows.
+function ChannelsNumberKey(screen as object, key as string, ctx as object) as object
+    panel = screen.panel
+    id = panel.lookup("id")
+    if ChannelsSame(key, "back")
+        screen.panel = invalid
+        screen.choice = 0
+        screen.picker = invalid
+        return ChannelsOutcome(screen, [])
+    end if
+    if ChannelsSame(key, "up") or ChannelsSame(key, "down") or ChannelsSame(key, "left") or ChannelsSame(key, "right")
+        screen.picker = ChannelsPickerKey(screen.picker, key)
+        return ChannelsOutcome(screen, [])
+    end if
+    if ChannelsSame(key, "OK")
+        number = ChannelsPickerValue(screen.picker)
+        return ChannelsApply(screen, { kind: "setNumber", id: id, number: number, swapWith: invalid }, ctx, invalid, false)
+    end if
+    return ChannelsOutcome(screen, [])
+end function
+
+' --- applying an edit ---------------------------------------------------------------------------------------------------
+
+' The edit through LineupEditsApply: applied means a new lineup, new rows, the choices to store, and a "save" effect; refused means
+' a question, or the copy for why nothing changed.
+function ChannelsApply(screen as object, edit as object, ctx as object, switchedId as dynamic, confirmed as boolean) as object
+    outcome = LineupEditsApply(screen.lineup, edit, ctx.nowMs, ctx.boundaryMs, ctx.catalog)
+    if not outcome.applied
+        return ChannelsRefused(screen, edit, outcome.refusal)
+    end if
+    screen.lineup = outcome.lineup
+    screen.rows = ChannelsRowsOf(outcome.lineup, ctx)
+    screen.choices = ChannelsChoicesAfter(outcome.lineup, screen.choices, switchedId, confirmed)
+    screen.changed = true
+    screen.panel = invalid
+    screen.choice = 0
+    screen.picker = invalid
+    id = edit.lookup("id")
+    if ChannelsRowById(screen.rows, id) <> invalid
+        screen.focus = id
+    end if
+    return ChannelsOutcome(screen, [{ kind: "save", choices: screen.choices }])
+end function
+
+' The choices to store after an edit: what the edited lineup holds, with the consent the viewer gave carried over (the id just
+' switched on with the confirmation, and every id already confirmed that is still on).
+function ChannelsChoicesAfter(lineup as object, before as dynamic, switchedId as dynamic, confirmed as boolean) as object
+    out = []
+    for each choice in ViewerChoicesOfLineup(lineup)
+        consent = false
+        if confirmed and LineupIsText(switchedId)
+            if ChannelsSame(choice.id, switchedId)
+                consent = true
+            end if
+        end if
+        if not consent
+            was = ViewerChoicesFor(before, choice.id)
+            if was <> invalid
+                if ChannelsIsTrue(was.lookup("optInConfirmed")) and ChannelsSame(choice.lookup("state"), "on")
+                    consent = true
+                end if
+            end if
+        end if
+        out.push({ id: choice.id, state: choice.state, numberOverride: choice.numberOverride, optInConfirmed: consent })
+    end for
+    return out
+end function
+
+' A refused edit: the consent question, the swap question, or the copy for why nothing changed. A refusal changes nothing else and
+' has no effects.
+function ChannelsRefused(screen as object, edit as object, refusal as object) as object
+    kind = refusal.lookup("kind")
+    id = edit.lookup("id")
+    if ChannelsSame(kind, "optInNotConfirmed")
+        screen.panel = { kind: "confirmOptIn", id: id }
+        screen.choice = 1
+        screen.picker = invalid
+        return ChannelsOutcome(screen, [])
+    end if
+    if ChannelsSame(kind, "numberTaken")
+        holder = refusal.lookup("holder")
+        number = edit.lookup("number")
+        toDefault = false
+        if ChannelsSame(edit.lookup("kind"), "clearNumber")
+            toDefault = true
+            number = ChannelsDefaultNumber(screen, id)
+        end if
+        screen.panel = {
+            kind: "swap",
+            id: id,
+            number: number,
+            holder: holder,
+            holderName: ChannelsRowName(screen, holder),
+            toDefault: toDefault
+        }
+        screen.choice = 0
+        screen.picker = invalid
+        return ChannelsOutcome(screen, [])
+    end if
+    screen.panel = invalid
+    screen.choice = 0
+    screen.picker = invalid
+    if ChannelsSame(kind, "kidsBandOnly")
+        screen.message = ChannelsKidsBandText()
+    else if ChannelsSame(kind, "lastOn")
+        screen.message = ChannelsLastOnText()
+    else if ChannelsSame(kind, "noFreeNumber")
+        screen.message = ChannelsNoNumberText()
+    else if ChannelsSame(kind, "outOfRange")
+        screen.message = ChannelsRangeText()
+    else
+        screen.message = ChannelsFailedText()
+    end if
+    return ChannelsOutcome(screen, [])
+end function
+
+' --- one key press ------------------------------------------------------------------------------------------------------
+
+' One key press in the channels screen: { screen, effects }. Any key clears the last message first.
+function ChannelsKey(screen as object, key as string, ctx as object) as object
+    out = ChannelsScreenCopy(screen)
+    out.message = ""
+    if ChannelsIsTrue(out.lookup("confirmingReset"))
+        return ChannelsResetKey(out, key)
+    end if
+    if LineupIsObject(out.lookup("panel"))
+        return ChannelsPanelKey(out, key, ctx)
+    end if
+    return ChannelsListKey(out, key)
+end function

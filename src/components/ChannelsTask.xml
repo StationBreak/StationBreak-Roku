@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+    The Channels screen's thread (spec 21, channel management): the model (source/ui/ChannelsModel.bs) needs the starter catalog, which
+    takes seconds to build, so it runs here and never on the render thread. One task per opening of the screen.
+
+    INPUTS (set them, then control = "RUN")
+      built            the lineup the scene shows: { channels: [{ id, number, name, hidden }], thin: [channel IDs] }
+      nowSeconds       whole seconds since the Unix epoch
+      boundarySeconds  the next broadcast-day start, whole seconds since the Unix epoch
+      serverId, userId the account (32 lower-case hex each): the viewer's choices are stored per account (source/app/ViewerChoices.bs)
+      key              one key press, { key, seq } (a Roku key name; seq a new whole number per press)
+      done             set true to end the task without a close (the screen was torn down)
+    OUTPUTS
+      view             what ChannelsOverlay draws (see channelsView in ChannelsTask.bs)
+      effect           set once, when the screen closes: { kind: "close", watch (a channel ID or invalid), changed (the stored choices
+                       changed: the lineup must be built again) }
+    The task writes the stored choices itself. NOTHING is printed.
+-->
+<component name="ChannelsTask" extends="Task">
+    <interface>
+        <field id="built" type="assocarray" />
+        <field id="nowSeconds" type="integer" />
+        <field id="boundarySeconds" type="integer" />
+        <field id="serverId" type="string" value="" />
+        <field id="userId" type="string" value="" />
+        <field id="key" type="assocarray" />
+        <field id="done" type="boolean" value="false" />
+        <field id="view" type="assocarray" />
+        <field id="effect" type="assocarray" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/ChannelsTask.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/StrictJson.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/StrictJsonBytes.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/CanonicalId.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/U64.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/Primitives.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/U64Decimal.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/Seeds.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/Epochs.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/NameFold.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/StudioFold2.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/Rating.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/RulesVocabulary.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/RulesFields.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/RulesSources.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/RulesFilters.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/RulesTiming.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/RulesOrdering.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/RulesDecode.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/StudioFold2Gate.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/SpreadDayEnd.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/RulesReader.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/RulesWriter.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/RuleSnapshot.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/NameMatch.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/SourceMatcher.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/ItemFilters.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/CeilingCheck.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/KotlinText.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/RatingFacts.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/AnimatedFamilySignal.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/KidHold.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/GrownUpHold.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/PoolPolicy.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/PoolEvaluator.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/Orderings.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/EpochPool.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/SchedSettings.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/LineupDefaults.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/TmdbGenres.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/Theme.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/CurationTables.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/HouseholdSources.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/Recipe.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/CatalogData.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/StarterCatalog.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/Lineup.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/LineupDay.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/CollectionNames.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/LibraryNames.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/KidStatus.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/Leftovers.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/RecipeResolver.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/GroupRules.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/Runs.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/PlayOrders.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/CuratedWalk.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/TrimWindow.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/Timeline.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/Breaks.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/Spread.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/Day.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/DayTail.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/LineupEdits.bs" />
+    <script type="text/brightscript" uri="pkg:/source/app/ViewerChoices.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/ChannelsModel.bs" />
+</component>

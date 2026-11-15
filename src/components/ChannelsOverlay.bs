@@ -1,0 +1,184 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' Draws ChannelsTask's view (see ChannelsTask.bs, channelsView) and hands it the keys. No decisions here. Checked on a device.
+
+sub init()
+    m.listLayer = m.top.findNode("listLayer")
+    m.panelLayer = m.top.findNode("panelLayer")
+    m.line = m.top.findNode("line")
+    m.message = m.top.findNode("message")
+    m.hints = m.top.findNode("hints")
+    m.seq = 0
+    m.view = invalid
+end sub
+
+sub onTask()
+    task = m.top.task
+    if task = invalid
+        return
+    end if
+    task.observeField("view", "onView")
+    render(task.view)
+end sub
+
+sub onView(event as object)
+    render(event.getData())
+end sub
+
+' The rows shown at once, and their height.
+function visibleRows() as integer
+    return 12
+end function
+
+function rowHeight() as integer
+    return 64
+end function
+
+sub render(view as dynamic)
+    m.listLayer.removeChildrenIndex(m.listLayer.getChildCount(), 0)
+    m.panelLayer.removeChildrenIndex(m.panelLayer.getChildCount(), 0)
+    m.view = view
+    if type(view) <> "roAssociativeArray"
+        return
+    end if
+    if view.ready <> true
+        m.line.text = view.line
+        m.message.text = ""
+        m.hints.text = "Back  Close"
+        return
+    end if
+    m.line.text = ""
+    m.message.text = view.message
+    entries = view.entries
+    first = view.focusIndex - 5
+    if first > entries.count() - visibleRows()
+        first = entries.count() - visibleRows()
+    end if
+    if first < 0
+        first = 0
+    end if
+    top = 130
+    last = first + visibleRows() - 1
+    if last > entries.count() - 1
+        last = entries.count() - 1
+    end if
+    for index = first to last
+        drawEntry(entries[index], top + (index - first) * rowHeight(), index = view.focusIndex and view.panel = invalid, index = view.focusIndex)
+    end for
+    if view.panel <> invalid
+        drawPanel(view.panel)
+        if view.panel.digits <> invalid
+            m.hints.text = "Up/Down  Change digit     Left/Right  Move     OK  Set number     Back  Cancel"
+        else
+            m.hints.text = "OK  Choose     Back  Cancel"
+        end if
+    else
+        m.hints.text = "OK  Select     Back  Close"
+    end if
+end sub
+
+sub drawEntry(entry as object, y as integer, focused as boolean, selected as boolean)
+    if entry.kind = "heading"
+        m.listLayer.appendChild(newLabel(96, y + 14, 1000, 48, entry.text, "font:SmallBoldSystemFont", "0xFFA040FF"))
+        return
+    end if
+    chip = "0x24242EFF"
+    text = "0xFFFFFFFF"
+    subColor = "0xC8C8D0FF"
+    if focused
+        chip = "0xFFA040FF"
+        text = "0x101010FF"
+        subColor = "0x101010FF"
+    else if selected
+        chip = "0x3A3A48FF"
+    end if
+    m.listLayer.appendChild(newRect(96, y + 4, 1000, rowHeight() - 8, chip))
+    if entry.kind = "reset"
+        m.listLayer.appendChild(newLabel(116, y + 4, 960, rowHeight() - 8, entry.text, "font:MediumSystemFont", text))
+        return
+    end if
+    if entry.dim = true and not focused
+        text = "0x8C8C96FF"
+    end if
+    m.listLayer.appendChild(newLabel(116, y + 4, 90, rowHeight() - 8, entry.number, "font:MediumBoldSystemFont", text))
+    m.listLayer.appendChild(newLabel(216, y + 4, 380, rowHeight() - 8, entry.name, "font:MediumSystemFont", text))
+    m.listLayer.appendChild(newLabel(606, y + 4, 90, rowHeight() - 8, entry.label, "font:SmallerSystemFont", subColor))
+    m.listLayer.appendChild(newLabel(706, y + 4, 380, rowHeight() - 8, entry.status, "font:SmallerSystemFont", subColor))
+end sub
+
+sub drawPanel(panel as object)
+    x = 1180
+    y = 200
+    m.panelLayer.appendChild(newRect(x, y, 644, 560, "0x1A1A24FF"))
+    title = newLabel(x + 24, y + 20, 596, 140, panel.title, "font:MediumSystemFont", "0xFFFFFFFF")
+    title.wrap = true
+    title.maxLines = 3
+    title.vertAlign = "top"
+    m.panelLayer.appendChild(title)
+    if panel.digits <> invalid
+        for index = 0 to panel.digits.count() - 1
+            dx = x + 160 + index * 110
+            color = "0x24242EFF"
+            textColor = "0xFFFFFFFF"
+            if index = panel.at
+                color = "0xFFA040FF"
+                textColor = "0x101010FF"
+            end if
+            m.panelLayer.appendChild(newRect(dx, y + 220, 96, 128, color))
+            digit = newLabel(dx, y + 220, 96, 128, panel.digits[index].toStr(), "font:LargeBoldSystemFont", textColor)
+            digit.horizAlign = "center"
+            m.panelLayer.appendChild(digit)
+        end for
+        return
+    end if
+    for index = 0 to panel.choices.count() - 1
+        cy = y + 180 + index * 72
+        color = "0x24242EFF"
+        textColor = "0xFFFFFFFF"
+        if index = panel.choice
+            color = "0xFFA040FF"
+            textColor = "0x101010FF"
+        end if
+        m.panelLayer.appendChild(newRect(x + 24, cy, 596, 60, color))
+        m.panelLayer.appendChild(newLabel(x + 44, cy, 556, 60, panel.choices[index], "font:MediumSystemFont", textColor))
+    end for
+end sub
+
+function newRect(x as float, y as float, w as float, h as float, color as string) as object
+    node = CreateObject("roSGNode", "Rectangle")
+    node.translation = [x, y]
+    node.width = w
+    node.height = h
+    node.color = color
+    return node
+end function
+
+function newLabel(x as float, y as float, w as float, h as float, text as dynamic, font as string, color as string) as object
+    node = CreateObject("roSGNode", "Label")
+    node.translation = [x, y]
+    node.width = w
+    node.height = h
+    if type(text) = "String" or type(text) = "roString"
+        node.text = text
+    end if
+    node.font = font
+    node.color = color
+    node.vertAlign = "center"
+    return node
+end function
+
+function onKeyEvent(key as string, press as boolean) as boolean
+    if not press
+        return false
+    end if
+    if key <> "up" and key <> "down" and key <> "left" and key <> "right" and key <> "OK" and key <> "back"
+        return false
+    end if
+    task = m.top.task
+    if task = invalid
+        return false
+    end if
+    m.seq = m.seq + 1
+    task.key = { key: key, seq: m.seq }
+    return true
+end function

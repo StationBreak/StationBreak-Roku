@@ -2105,6 +2105,49 @@ function jellyfinSection(name, label, files, testFile, minimum) {
   });
 }
 
+// 4n9. The Channels screen's model (spec 21): ChannelsModel.bs over the real catalog, with the edits and the stored choices.
+section("4n9 channels model", () => {
+  try {
+    const staging = path.join(root, "out", ".roku-deploy-staging", "source");
+    const xml = fs.readFileSync(
+      path.join(root, "src", "components", "LineupTask.xml"),
+      "utf-8",
+    );
+    const core = [...xml.matchAll(/pkg:\/source\/core\/(\w+)\.bs/g)].map((m) =>
+      path.join(staging, "core", `${m[1]}.brs`),
+    );
+    const out = execFileSync(
+      path.join(root, "node_modules", ".bin", "brs"),
+      [
+        ...core,
+        path.join(staging, "core", "LineupEdits.brs"),
+        path.join(staging, "app", "ViewerChoices.brs"),
+        path.join(staging, "ui", "ChannelsModel.brs"),
+        path.join(root, "tests", "channelsmodel.test.brs"),
+      ],
+      { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
+    );
+    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+    const ran = done !== null ? Number(done[1]) : 0;
+    const ok =
+      done !== null &&
+      Number(done[2]) === 0 &&
+      ran >= 213 &&
+      !out.includes("FAIL");
+    record(
+      "channels model",
+      ok,
+      ok ? "" : `ran ${ran}: ${out.trim().slice(0, 2000)}`,
+    );
+  } catch (e) {
+    record(
+      "channels model",
+      false,
+      `${e.stdout ?? ""}${e.message}`.slice(0, 2000),
+    );
+  }
+});
+
 // 4n8. The viewer's lineup edits (spec 21): LineupEdits.bs, with the whole engine core it reads (the catalog's kid-safe keys).
 section("4n8 lineup edits", () => {
   try {
@@ -2686,7 +2729,7 @@ section("6 demo lineup", () => {
 });
 
 section("6b guide model", () => {
-  runUiTest("guide model", "guidemodel.test.brs", 229);
+  runUiTest("guide model", "guidemodel.test.brs", 235);
 });
 
 // 6c. The Jellyfin playback content and the "what to play now" decisions (src/source/playback/). It uses StrictId from the core and
@@ -3309,6 +3352,7 @@ const sectionWeights = {
   "9w pause and seek on a live channel": 1,
   "4r2 viewer channel choices": 1,
   "4n8 lineup edits": 145,
+  "4n9 channels model": 225,
   "9r playback reporting watch ledger": 1,
   "9s playback reporting worker": 1,
   "9t playback reporting pause and lifecycle": 1,

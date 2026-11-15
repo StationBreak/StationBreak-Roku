@@ -348,12 +348,14 @@ end function
 
 ' --- the lineup -----------------------------------------------------------------------------------------------------------------------
 
-' True when no two channels have the same ID: compared by code point, through the hex spelling of the ID (an ID is text a person may
-' have typed, so "a" and "A" are two).
+' True when no two channels have the same ID: compared by code point, in a case-sensitive set (an ID is text a person may have typed, so
+' "a" and "A" are two; an associative array folds case unless SetModeCaseSensitive is called, and the hex spelling this used before cost
+' about 22 ms an ID headless).
 function LineupUniqueIds(channels as object) as boolean
     seen = {}
+    seen.SetModeCaseSensitive()
     for each channel in channels
-        key = StrictJsonEncodeName(channel.id)
+        key = channel.id
         if seen.doesExist(key)
             return false
         end if

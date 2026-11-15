@@ -24,10 +24,12 @@ sub build()
     lineup = invalid
     stats = invalid
     reason = ""
+    account = invalid
     if source <> "demo"
         origin = GuideOriginMs(nowMs)
         ' The viewer's channel choices for this account (spec 21), read on this thread; they are part of the cache key, so a change rebuilds.
         choices = readChoices(source, serverId)
+        account = { serverId: serverId, userId: choicesUserId(source) }
         key = source + "|" + serverId + "|" + offset.toStr() + "|" + m.top.snapshotRevision.toStr() + "|" + m.top.userId + "|" + ViewerChoicesEncode(choices)
         cached = m.top.cache
         if cacheHolds(cached, key, origin)
@@ -101,20 +103,24 @@ sub build()
         lineup = DemoLineup(nowMs, offset)
     end if
     model = GuideBuildModel(lineup, nowMs, GuideWindowSpanMs())
-    m.top.result = { lineup: lineup, model: model, source: source, stats: stats, reason: reason, revision: revision }
+    m.top.result = { lineup: lineup, model: model, source: source, stats: stats, reason: reason, revision: revision, account: account }
 end sub
 
 ' The stored choices of the signed-in account (the made-up library's own account for "synthetic"); [] when there are none or no account.
 function readChoices(source as string, serverId as string) as object
-    userId = m.top.userId
-    if source = "synthetic"
-        userId = SyntheticServerId()
-    end if
-    read = ViewerChoicesRead(ViewerChoicesOpen(), serverId, userId)
+    read = ViewerChoicesRead(ViewerChoicesOpen(), serverId, choicesUserId(source))
     if read = invalid
         return []
     end if
     return read
+end function
+
+' The user the choices are stored under: the signed-in one, or the made-up library's own account for "synthetic".
+function choicesUserId(source as string) as string
+    if source = "synthetic"
+        return SyntheticServerId()
+    end if
+    return m.top.userId
 end function
 
 function hasSnapshot(value as dynamic) as boolean
