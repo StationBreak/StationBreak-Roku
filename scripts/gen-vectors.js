@@ -669,9 +669,11 @@ function lineupItem(it) {
 
 // A block's item: invalid for a slate and for a break (a break only in lineup-v5.json); anything else must name its item.
 function blockItemId(b, v5) {
-  if (b.break === true && !v5) throw new Error("a break outside lineup-v5.json");
+  if (b.break === true && !v5)
+    throw new Error("a break outside lineup-v5.json");
   if (b.slate === true || b.break === true) {
-    if (b.itemId !== undefined) throw new Error("a slate or break with an item");
+    if (b.itemId !== undefined)
+      throw new Error("a slate or break with an item");
     return "invalid";
   }
   if (typeof b.itemId !== "string") throw new Error("a block with no item");
