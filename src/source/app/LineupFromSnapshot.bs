@@ -8,11 +8,13 @@
 '   serverId            the server's canonical ID (the seed of every channel comes from it and the recipe key)
 '   nowMs               milliseconds since the Unix epoch, a Double
 '   utcOffsetMinutes    the clock's offset from UTC, a multiple of 15 (the timing every starter is resolved with)
-'   options             { maxChannels, maxCandidates, maxBlocksPerDay, budgetMs, timer } or invalid for the defaults. `timer` is anything with
+'   options             { maxChannels, maxCandidates, maxBlocksPerDay, budgetMs, timer, choices } or invalid for the defaults. `choices` is
+'                       the viewer's channel choices (ViewerChoices.bs; a list that fails its checks counts as none). `timer` is anything with
 '                       totalMilliseconds() (an roTimespan); with it, no more work starts once budgetMs has passed. Without it there is no
 '                       time bound (the headless tests).
 ' Output { ok: true, value: lineup } or { ok: false, reason }; the lineup is the one src/source/ui/DemoLineup.bs describes
-' ({ nowMs, channels, items }), plus `stats`: { considered, qualifying, channels, truncated, reasons } (how much was looked at and why it
+' ({ nowMs, channels, items }), plus `thin` (the IDs of the starters the planner looked at that did not qualify, for channel management's shelf) and `stats`:
+' { considered, qualifying, channels, truncated, reasons } (how much was looked at and why it
 ' stopped; the reasons are fixed words, never server text).
 '
 ' What it does, in the reference's order (LineupPlanner.kt, "Choosing the lineup", the first choice):
@@ -31,8 +33,8 @@
 '     and what a channel airs, can differ from a Fire TV's until the planner and the curation are ported;
 '   - no curation homes: every channel airs its whole pool, so a title can air on several channels at once; the film-to-collection map,
 '     the title weights and the trim window are empty (the scheduler's defaults);
-'   - no leftovers channels, no shelf, no viewer choices, no "Use my collections" flag (it is on: collection sources stay), no previous
-'     rules or day boundaries: the lineup is worked out afresh at nowMs, and is not stored;
+'   - no leftovers channels, no "Use my collections" flag (it is on: collection sources stay), no previous rules or day boundaries: the
+'     lineup is worked out afresh at nowMs, and only the viewer's choices are stored (ViewerChoices.bs, the `choices` option);
 '   - the collection names are the snapshot's own (CollectionNamesOfSnapshot).
 
 ' The most channels the lineup holds (the reference's cap is LineupCap(), 50; the interpreter on a device is slow, so the app holds fewer).
@@ -275,19 +277,30 @@ end function
 ' The lineup
 
 function LineupFromSnapshotOptions(options as dynamic) as object
-    out = { maxChannels: LineupFromSnapshotMaxChannels(), maxCandidates: LineupFromSnapshotMaxCandidates(), maxBlocksPerDay: LineupFromSnapshotMaxBlocksPerDay(), budgetMs: LineupFromSnapshotBudgetMs(), timer: invalid }
+    out = { maxChannels: LineupFromSnapshotMaxChannels(), maxCandidates: LineupFromSnapshotMaxCandidates(), maxBlocksPerDay: LineupFromSnapshotMaxBlocksPerDay(), budgetMs: LineupFromSnapshotBudgetMs(), timer: invalid, choices: [] }
     if type(options) = "roAssociativeArray"
-        for each key in ["maxChannels", "maxCandidates", "maxBlocksPerDay", "budgetMs", "timer"]
+        for each key in ["maxChannels", "maxCandidates", "maxBlocksPerDay", "budgetMs", "timer", "choices"]
             if options.doesExist(key)
                 out[key] = options[key]
             end if
         end for
     end if
+    ' Choices that do not pass the checks are no choices (ViewerChoices.bs), never part of them.
+    checked = ViewerChoicesCheck(out.choices)
+    if checked = invalid
+        checked = []
+    end if
+    out.choices = checked
     return out
 end function
 
 ' One starter that qualified: its recipe and rules, the pool's scheduler items and the settings.
 function LineupFromSnapshotQualify(recipe as object, serverId as string, utcOffsetMinutes as integer, collections as object, names as object, snapshot as object, details as dynamic) as dynamic
+    return LineupFromSnapshotQualifyOr(recipe, serverId, utcOffsetMinutes, collections, names, snapshot, details, false)
+end function
+
+' As LineupFromSnapshotQualify; with `chosen` (the viewer switched it on) a starter whose pool is too thin is kept: it airs what it has.
+function LineupFromSnapshotQualifyOr(recipe as object, serverId as string, utcOffsetMinutes as integer, collections as object, names as object, snapshot as object, details as dynamic, chosen as boolean) as dynamic
     resolved = RecipeResolverResolve(recipe, serverId, utcOffsetMinutes, collections, names)
     if not resolved.ok
         return invalid
@@ -302,7 +315,7 @@ function LineupFromSnapshotQualify(recipe as object, serverId as string, utcOffs
     if not made.ok
         return invalid
     end if
-    if SchedAirableRuntimeMs(pool.value.items, made.value) < LineupMinAirableRuntimeMs()
+    if not chosen and SchedAirableRuntimeMs(pool.value.items, made.value) < LineupMinAirableRuntimeMs()
         return invalid
     end if
     return { recipe: recipe, rules: rules, settings: made.value, dayItems: LineupFromSnapshotDayItems(pool.value.items, details) }
@@ -343,22 +356,55 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
     end if
     names = LibraryNamesNew(snapshot, collections)
 
-    ' 1 and 2: the starters, by number, that qualify.
+    ' 1 and 2: the starters, by number, that qualify. The viewer's choices come first (spec 21): a channel the viewer switched off is never
+    ' looked at, one they switched on is always there (even when thin, and an opt-in one only this way), and a number they gave holds,
+    ' so a starter whose own number a viewer's channel holds waits on the shelf (the reference's builder call 1).
+    choices = opts.choices
+    chosenOn = []
     recipes = []
     for each recipe in catalog.value.recipes
-        if not recipe.optIn
-            recipes.push(recipe)
+        id = LineupStarterId(recipe.key)
+        choice = ViewerChoicesFor(choices, id)
+        if choice = invalid
+            if not recipe.optIn and not LineupFromSnapshotNumberHeld(choices, recipe.number, id)
+                recipes.push(recipe)
+            end if
+        else if RulesStrEq(choice.state, "on")
+            chosenOn.push(recipe)
+        else if RulesStrEq(choice.state, "shelf")
+            if not recipe.optIn and (choice.numberOverride <> invalid or not LineupFromSnapshotNumberHeld(choices, recipe.number, id))
+                recipes.push(recipe)
+            end if
         end if
     end for
+    chosenOn.sortBy("number")
     recipes.sortBy("number")
     stats = { considered: 0, qualifying: 0, channels: 0, truncated: false, reasons: [] }
     qualified = []
+    thin = []
+    for each recipe in chosenOn
+        if LineupFromSnapshotIsEarly(opts)
+            stats.truncated = true
+            stats.reasons.push("time budget")
+            exit for
+        end if
+        stats.considered = stats.considered + 1
+        found = LineupFromSnapshotQualifyOr(recipe, serverId, utcOffsetMinutes, collections, names, snapshot, details, true)
+        if found <> invalid
+            found.number = LineupFromSnapshotNumberOf(choices, recipe)
+            qualified.push(found)
+        end if
+    end for
+    planned = 0
     for each recipe in recipes
+        if stats.truncated
+            exit for
+        end if
         if qualified.count() >= opts.maxChannels
             stats.reasons.push("channel cap")
             exit for
         end if
-        if stats.considered >= opts.maxCandidates
+        if planned >= opts.maxCandidates
             stats.reasons.push("candidate cap")
             exit for
         end if
@@ -368,9 +414,13 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
             exit for
         end if
         stats.considered = stats.considered + 1
+        planned = planned + 1
         found = LineupFromSnapshotQualify(recipe, serverId, utcOffsetMinutes, collections, names, snapshot, details)
         if found <> invalid
+            found.number = LineupFromSnapshotNumberOf(choices, recipe)
             qualified.push(found)
+        else
+            thin.push(LineupStarterId(recipe.key))
         end if
     end for
     stats.qualifying = qualified.count()
@@ -382,7 +432,7 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
         end if
         ' Not finalised: nothing is on yet.
         stats.reasons.push("fewer than the finalise threshold qualify")
-        return RulesFieldOk({ nowMs: nowMs, channels: [], items: items, stats: stats })
+        return RulesFieldOk({ nowMs: nowMs, channels: [], items: items, stats: stats, thin: thin })
     end if
 
     ' 4: the days the guide window touches, for every channel.
@@ -406,7 +456,7 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
             end if
             channels.push({
                 id: LineupStarterId(starter.recipe.key),
-                number: starter.recipe.number,
+                number: starter.number,
                 name: starter.recipe.name,
                 identity: LineupFromSnapshotIdentity(starter.recipe),
                 hidden: hidden,
@@ -415,7 +465,32 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
         end if
     end for
     stats.channels = channels.count()
-    return RulesFieldOk({ nowMs: nowMs, channels: channels, items: LineupFromSnapshotItems(channels, snapshot, details), stats: stats })
+    ' Flipping and the guide go by number, and a viewer's number can put a channel anywhere.
+    channels.sortBy("number")
+    return RulesFieldOk({ nowMs: nowMs, channels: channels, items: LineupFromSnapshotItems(channels, snapshot, details), stats: stats, thin: thin })
+end function
+
+' The number channel `recipe` shows at: the viewer's override, else the recipe's own.
+function LineupFromSnapshotNumberOf(choices as object, recipe as object) as integer
+    choice = ViewerChoicesFor(choices, LineupStarterId(recipe.key))
+    if choice <> invalid
+        if choice.numberOverride <> invalid
+            return choice.numberOverride
+        end if
+    end if
+    return recipe.number
+end function
+
+' Whether a viewer's override on a channel other than `id` holds `number`.
+function LineupFromSnapshotNumberHeld(choices as object, number as integer, id as string) as boolean
+    for each choice in choices
+        if choice.numberOverride <> invalid
+            if choice.numberOverride = number and not RulesStrEq(choice.id, id)
+                return true
+            end if
+        end if
+    end for
+    return false
 end function
 
 ' Who a starter is, as the guide's channel box shows it (GuideChannelBoxFor): { kind, kid (the Kids band), ceiling (the recipe's rating

@@ -351,6 +351,44 @@ sub testKidHoldMemo()
     check("a second call gives the same hold", FormatJson(second) = FormatJson(first))
 end sub
 
+' The viewer's choices (spec 21): a channel switched off is never chosen, one switched on is always there (an opt-in one too, even when
+' nothing fits it), and a viewer's number holds and orders the channels.
+sub testChoices()
+    snapshot = SyntheticSnapshotOf().value
+    nowMs = 1762578000000# + 80220000#
+    choices = [
+        { id: "starter:saturday-morning", state: "userHidden", numberOverride: invalid },
+        { id: "starter:backyard-fort", state: "on", numberOverride: 900 },
+        { id: "starter:after-hours", state: "on", numberOverride: invalid },
+    ]
+    made = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { maxChannels: 5, choices: choices })
+    check("choices: the lineup builds", made.ok)
+    if not made.ok
+        return
+    end if
+    lineup = made.value
+    ids = []
+    for each channel in lineup.channels
+        ids.push(channel.id)
+    end for
+    joined = FormatJson(ids)
+    check("choices: five channels", lineup.channels.count() = 5)
+    check("choices: a channel the viewer switched off is not there", Instr(1, joined, "saturday-morning") = 0)
+    check("choices: the opt-in channel the viewer switched on is there", Instr(1, joined, "starter:after-hours") > 0)
+    last = lineup.channels[lineup.channels.count() - 1]
+    check("choices: the viewer's number holds and orders the lineup", last.id = "starter:backyard-fort" and last.number = 900)
+    ascending = true
+    for index = 1 to lineup.channels.count() - 1
+        if lineup.channels[index - 1].number >= lineup.channels[index].number
+            ascending = false
+        end if
+    end for
+    check("choices: numbers ascend", ascending)
+    check("choices: the planner's misses are listed as thin", type(lineup.thin) = "roArray")
+    bad = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { maxCandidates: 3, choices: [{ id: "Bad Id", state: "on", numberOverride: invalid }] })
+    check("choices: a list that fails its checks counts as none", bad.ok and bad.value.stats.considered = 3)
+end sub
+
 sub main()
     m.total = 0
     m.failed = 0
@@ -362,5 +400,6 @@ sub main()
     testCandidateCap()
     testKidHoldMemo()
     testLineup()
+    testChoices()
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

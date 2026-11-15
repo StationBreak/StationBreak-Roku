@@ -11,6 +11,8 @@
                           Jellyfin client sets this field and serverId, and bumps snapshotRevision; nothing else changes. Empty (the default) means
                           no snapshot.
       serverId            the server's canonical ID (32 lower-case hex), with a real snapshot
+      userId              the signed-in user's ID (32 lower-case hex), with a real snapshot: the viewer's channel choices are stored per
+                          server and user (source/app/ViewerChoices.bs) and read here, on the task's thread, on every run
       snapshotRevision    bump it when `snapshot` changes, so the cached lineup is not reused
       useSyntheticSnapshot  the DEBUG SWITCH (launch argument syntheticLibrary=1, see source/main.bs): with no `snapshot`, run the engine over
                           the made-up library of source/app/SyntheticSnapshot.bs. Off (the default) and no snapshot: the stand-in DemoLineup.
@@ -31,6 +33,7 @@
         <field id="utcOffsetMinutes" type="integer" />
         <field id="snapshot" type="assocarray" />
         <field id="serverId" type="string" value="" />
+        <field id="userId" type="string" value="" />
         <field id="snapshotRevision" type="integer" value="0" />
         <field id="useSyntheticSnapshot" type="boolean" value="false" />
         <field id="cache" type="assocarray" />
@@ -100,6 +103,7 @@
     <script type="text/brightscript" uri="pkg:/source/core/Day.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/DayTail.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/SyntheticSnapshot.bs" />
+    <script type="text/brightscript" uri="pkg:/source/app/ViewerChoices.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/LineupFromSnapshot.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/DemoLineup.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/GuideModel.bs" />

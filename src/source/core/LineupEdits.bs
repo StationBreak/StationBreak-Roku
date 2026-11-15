@@ -1,0 +1,645 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+' The lineup edits (spec 21): the viewer's own changes to a lineup's channels. Pure, and the result always keeps the Lineup
+' invariants. Nothing here checks the household cap; the user may switch on as many channels as they like. Ported from
+' LineupEdits.kt (lineupEdits.ts in StationBreak-VegaOS), the four channel edits only: SwitchOn (with confirmedOptIn),
+' SwitchOff, SetNumber (with swapWith) and ClearNumber (with swapWith), with markChoice, marksItself, applyTo, switchOn,
+' switchedOn, hidden, switchOff, setNumber, numberRefusal (with ownKidsMove always false), leavesKids, swapped, withNumber,
+' replaced, isOptIn and FreeNumbers (lowest and bandOf).
+'
+' Not ported here (the channel builder, #67; the curation basis): UseMyCollections, AddCustom, ReplaceCustom, Reseed and
+' RemoveCustom; firstFreeCustom, freeCustomNumbers, addCustom, newNumberRefusal, replaceCustom, keptOrFirstFree, reseed,
+' removeCustom and without; and `withBasisFor`, so an edit that changes the curated on-set records nothing yet:
+' LineupEditsApply returns the edited lineup as it is, with no curation basis.
+'
+' AN EDIT is an associative array: { kind: "switchOn", id, confirmedOptIn }, { kind: "switchOff", id },
+' { kind: "setNumber", id, number, swapWith } or { kind: "clearNumber", id, swapWith }. `swapWith` is invalid for none and
+' `confirmedOptIn` is false when absent. A LINEUP and a CHANNEL are what Lineup.bs builds; `catalog` is the StarterCatalogView
+' (recipes with key, number, band and optIn, and retiredNumbers), as StarterCatalog().value has. Time is milliseconds since
+' the Unix epoch as a Double. Channel IDs are compared by code point with RulesStrEq, never as associative-array keys
+' (Lineup.bs explains why). Kotlin's types rule out an edit of an unknown kind or the wrong shape; BrightScript's do not, so
+' both are refused as { kind: "unknownEdit" } (this port's own reason, which comes before every Kotlin refusal).
+
+' --- the numbers an edit may use ----------------------------------------------------------------------------------------
+
+' LineupEdits.MIN_NUMBER.
+function LineupEditsMinNumber() as integer
+    return 1
+end function
+
+' LineupEdits.MAX_NUMBER.
+function LineupEditsMaxNumber() as integer
+    return 999
+end function
+
+' --- the edit's own shape ----------------------------------------------------------------------------------------------
+
+' True when `kind` is one of the four edits this port carries.
+function LineupEditsKnownKind(kind as dynamic) as boolean
+    if not LineupIsText(kind)
+        return false
+    end if
+    if RulesStrEq(kind, "switchOn")
+        return true
+    end if
+    if RulesStrEq(kind, "switchOff")
+        return true
+    end if
+    if RulesStrEq(kind, "setNumber")
+        return true
+    end if
+    return RulesStrEq(kind, "clearNumber")
+end function
+
+' --- outcomes ----------------------------------------------------------------------------------------------------------
+
+' { applied: true, lineup }.
+function LineupEditsAccepted(lineup as object) as object
+    return { applied: true, lineup: lineup }
+end function
+
+' { applied: false, refusal } with { kind }.
+function LineupEditsRefused(kind as string) as object
+    return { applied: false, refusal: { kind: kind } }
+end function
+
+' { applied: false, refusal } with a refusal the caller already built.
+function LineupEditsRefusedAs(refusal as object) as object
+    return { applied: false, refusal: refusal }
+end function
+
+' A refusal of `kind`, { kind }.
+function LineupEditsRefusalOf(kind as string) as object
+    return { kind: kind }
+end function
+
+' A refusal of `kind` that names the channel holding the number, { kind, holder }.
+function LineupEditsRefusalHeld(kind as string, holder as string) as object
+    return { kind: kind, holder: holder }
+end function
+
+' --- the shapes an edit's fields may have ------------------------------------------------------------------------------
+
+' The `swapWith` of an edit: a channel ID, or invalid for none.
+function LineupEditsSwapOf(edit as object) as dynamic
+    swap = edit.lookup("swapWith")
+    if LineupIsText(swap)
+        return swap
+    end if
+    return invalid
+end function
+
+' The channel of `channels` whose ID is `id`, or invalid.
+function LineupEditsChannelById(channels as object, id as string) as dynamic
+    for each channel in channels
+        if RulesStrEq(channel.id, id)
+            return channel
+        end if
+    end for
+    return invalid
+end function
+
+' `channel` with `changes` set, or invalid when that would build a bad channel (a bug: the Kotlin `copy` throws).
+function LineupEditsCopyWith(channel as object, changes as object) as dynamic
+    made = LineupChannelWith(channel, changes)
+    if not made.ok
+        return invalid
+    end if
+    return made.value
+end function
+
+' Whether `value` is one of `values` (the Kotlin `in` a List).
+function LineupEditsInList(values as object, value as dynamic) as boolean
+    for each entry in values
+        if entry = value
+            return true
+        end if
+    end for
+    return false
+end function
+
+' --- the edits ---------------------------------------------------------------------------------------------------------
+
+' Applies `edit` to `lineup` at `nowMs`, with `boundaryMs` the next broadcast-day start, numbering from `catalog`'s recipes
+' and retired numbers. { applied: true, lineup } or { applied: false, refusal }.
+function LineupEditsApply(lineup as object, edit as object, nowMs as double, boundaryMs as double, catalog as object) as object
+    if type(edit) <> "roAssociativeArray"
+        return LineupEditsRefused("unknownEdit")
+    end if
+    if not LineupEditsKnownKind(edit.lookup("kind"))
+        return LineupEditsRefused("unknownEdit")
+    end if
+    if not LineupIsText(edit.lookup("id"))
+        return LineupEditsRefused("unknownEdit")
+    end if
+    return LineupEditsApplyChannelEdit(lineup, edit, nowMs, boundaryMs, catalog)
+end function
+
+' The edit applied to its channel: unknown when no channel has the edit's ID, else the edit, then markChoice.
+function LineupEditsApplyChannelEdit(lineup as object, edit as object, nowMs as double, boundaryMs as double, catalog as object) as object
+    channel = LineupEditsChannelById(lineup.channels, edit.id)
+    if channel = invalid
+        return LineupEditsRefused("unknownChannel")
+    end if
+    outcome = LineupEditsApplyTo(lineup, channel, edit, nowMs, boundaryMs, catalog)
+    return LineupEditsMarkChoice(lineup, edit, outcome)
+end function
+
+' A viewer's switch or number marks the edited channel as chosen, and any channel the edit moved (a swap holder); a marked
+' channel on the air stops leaving. An edit that changed nothing is not a choice.
+function LineupEditsMarkChoice(before as object, edit as object, outcome as object) as object
+    if not outcome.applied
+        return outcome
+    end if
+    if LineupEditsSame(outcome.lineup, before)
+        return outcome
+    end if
+    marked = []
+    for each candidate in outcome.lineup.channels
+        was = LineupEditsChannelById(before.channels, candidate.id)
+        own = RulesStrEq(candidate.id, edit.id)
+        moved = false
+        if was <> invalid
+            if not own
+                if (not LineupEditsSameNumber(was, candidate)) or (not RulesStrEq(was.state, candidate.state))
+                    moved = true
+                end if
+            end if
+        end if
+        if not own and not moved
+            marked.push(candidate)
+        else if RulesStrEq(candidate.state, "on")
+            ' The viewer's choice beats the planner's: a channel on the air no longer leaves.
+            changed = LineupEditsCopyWith(candidate, { chosenByViewer: true, leavesAtMs: invalid, shelfReason: invalid })
+            if changed = invalid
+                return LineupEditsRefused("unknownEdit")
+            end if
+            marked.push(changed)
+        else
+            changed = LineupEditsCopyWith(candidate, { chosenByViewer: true })
+            if changed = invalid
+                return LineupEditsRefused("unknownEdit")
+            end if
+            marked.push(changed)
+        end if
+    end for
+    made = LineupWith(outcome.lineup, { channels: marked })
+    if not made.ok
+        return LineupEditsRefused("unknownEdit")
+    end if
+    return LineupEditsAccepted(made.value)
+end function
+
+' Two channel numbers equal, invalid matching invalid (LineupChannel.number).
+function LineupEditsSameNumber(a as object, b as object) as boolean
+    na = LineupChannelNumber(a)
+    nb = LineupChannelNumber(b)
+    if na = invalid and nb = invalid
+        return true
+    end if
+    if na = invalid or nb = invalid
+        return false
+    end if
+    return na = nb
+end function
+
+' The edit dispatched to its channel's rule.
+function LineupEditsApplyTo(lineup as object, channel as object, edit as object, nowMs as double, boundaryMs as double, catalog as object) as object
+    kind = edit.kind
+    if RulesStrEq(kind, "switchOn")
+        confirmed = false
+        optIn = edit.lookup("confirmedOptIn")
+        if type(optIn) = "Boolean" or type(optIn) = "roBoolean"
+            confirmed = optIn
+        end if
+        return LineupEditsSwitchOn(lineup, channel, confirmed, nowMs, boundaryMs, catalog)
+    end if
+    if RulesStrEq(kind, "switchOff")
+        return LineupEditsSwitchOff(lineup, channel, boundaryMs)
+    end if
+    if RulesStrEq(kind, "setNumber")
+        return LineupEditsSetNumber(lineup, channel, edit.lookup("number"), LineupEditsSwapOf(edit), catalog)
+    end if
+    if RulesStrEq(kind, "clearNumber")
+        default = channel.lookup("defaultNumber")
+        if default = invalid
+            return LineupEditsAccepted(lineup)
+        end if
+        current = LineupChannelNumber(channel)
+        if current <> invalid
+            if current = default
+                return LineupEditsAccepted(lineup)
+            end if
+        end if
+        return LineupEditsSetNumber(lineup, channel, default, LineupEditsSwapOf(edit), catalog)
+    end if
+    return LineupEditsRefused("unknownEdit")
+end function
+
+' --- switching on ------------------------------------------------------------------------------------------------------
+
+' Whether the channel has left `lineup` by the day that ends at `boundaryMs` (checks in the Kotlin's order).
+function LineupEditsSwitchOn(lineup as object, channel as object, confirmedOptIn as boolean, nowMs as double, boundaryMs as double, catalog as object) as object
+    dayMade = LineupDayEndingAt(boundaryMs)
+    if not dayMade.ok
+        return LineupEditsRefused("unknownEdit")
+    end if
+    day = dayMade.value
+    startsAfter = LineupStartsAfter(channel, day)
+    if RulesStrEq(channel.state, "on") and not startsAfter
+        ' Already on but leaving: switching it on keeps it (the viewer's choice beats the planner's).
+        changed = LineupEditsCopyWith(channel, { leavesAtMs: invalid, shelfReason: invalid })
+        if changed = invalid
+            return LineupEditsRefused("unknownEdit")
+        end if
+        return LineupEditsAppliedWith(lineup, changed)
+    end if
+    if LineupSourceIs(channel.source, "unusable")
+        return LineupEditsRefused("notSwitchable")
+    end if
+    ' Checked before anything goes on the air now, a channel starting at the boundary included: the consent gate is never
+    ' passed by.
+    if not confirmedOptIn and LineupEditsIsOptIn(channel, catalog)
+        return LineupEditsRefused("optInNotConfirmed")
+    end if
+    if RulesStrEq(channel.state, "on")
+        ' Switched on by the planner to start at the boundary: the viewer pressing On expects it on now.
+        changed = LineupEditsCopyWith(channel, { onSinceMs: nowMs, leavesAtMs: invalid, shelfReason: invalid })
+        if changed = invalid
+            return LineupEditsRefused("unknownEdit")
+        end if
+        return LineupEditsAppliedWith(lineup, changed)
+    end if
+    return LineupEditsSwitchedOn(lineup, channel, nowMs, catalog)
+end function
+
+' A channel without a number gets one first, as the user's (an override), so its default stays empty.
+function LineupEditsSwitchedOn(lineup as object, channel as object, nowMs as double, catalog as object) as object
+    turned = LineupEditsCopyWith(channel, { state: "on", onSinceMs: nowMs, leavesAtMs: invalid, shelfReason: invalid })
+    if turned = invalid
+        return LineupEditsRefused("unknownEdit")
+    end if
+    current = LineupChannelNumber(channel)
+    kid = KidStatusIsKidChannel(channel)
+    number = current
+    if number = invalid
+        number = FreeNumbersLowest(lineup.channels, channel, kid, catalog)
+    end if
+    if number = invalid
+        return LineupEditsRefused("noFreeNumber")
+    end if
+    if current = invalid
+        numbered = LineupEditsCopyWith(turned, { numberOverride: number })
+        if numbered = invalid
+            return LineupEditsRefused("unknownEdit")
+        end if
+        return LineupEditsAppliedWith(lineup, numbered)
+    end if
+    return LineupEditsAppliedWith(lineup, turned)
+end function
+
+' --- hiding ------------------------------------------------------------------------------------------------------------
+
+' Hidden by the viewer: it no longer leaves the lineup or sits on the shelf for a reason.
+function LineupEditsHidden(lineup as object, channel as object) as object
+    hidden = LineupEditsCopyWith(channel, { state: "userHidden", leavesAtMs: invalid, shelfReason: invalid })
+    if hidden = invalid
+        return LineupEditsRefused("unknownEdit")
+    end if
+    return LineupEditsAppliedWith(lineup, hidden)
+end function
+
+' Today is the day that ends at `boundaryMs` ([LineupDay.endingAt]).
+function LineupEditsSwitchOff(lineup as object, channel as object, boundaryMs as double) as object
+    onCount = 0
+    for each candidate in lineup.channels
+        if RulesStrEq(candidate.state, "on")
+            onCount = onCount + 1
+        end if
+    end for
+    if RulesStrEq(channel.state, "userHidden")
+        return LineupEditsAccepted(lineup)
+    end if
+    ' Switched on by the planner to start at the boundary: it never aired, so it goes back on the shelf. Checked before the
+    ' last-on rule: it is not on the air yet, so switching it off takes nothing off it.
+    dayMade = LineupDayEndingAt(boundaryMs)
+    if not dayMade.ok
+        return LineupEditsRefused("unknownEdit")
+    end if
+    day = dayMade.value
+    if RulesStrEq(channel.state, "on") and LineupStartsAfter(channel, day)
+        shelved = LineupEditsCopyWith(channel, { state: "shelf", leavesAtMs: invalid, shelfReason: invalid })
+        if shelved = invalid
+            return LineupEditsRefused("unknownEdit")
+        end if
+        return LineupEditsAppliedWith(lineup, shelved)
+    end if
+    if RulesStrEq(channel.state, "on") and onCount = 1
+        return LineupEditsRefused("lastOn")
+    end if
+    return LineupEditsHidden(lineup, channel)
+end function
+
+' --- numbering ---------------------------------------------------------------------------------------------------------
+
+' LineupEdits.setNumber, with ownKidsMove always false (that is a ReplaceCustom's, not ported here).
+function LineupEditsSetNumber(lineup as object, channel as object, number as dynamic, swapWith as dynamic, catalog as object) as object
+    holder = LineupEditsHolderOf(lineup.channels, channel, number)
+    refusal = LineupEditsNumberRefusal(channel, number, holder, swapWith)
+    if refusal <> invalid
+        return LineupEditsRefusedAs(refusal)
+    end if
+    current = LineupChannelNumber(channel)
+    if current <> invalid
+        if current = number
+            return LineupEditsAccepted(lineup)
+        end if
+    end if
+    if holder = invalid
+        changed = LineupEditsWithNumber(channel, number)
+        if changed = invalid
+            return LineupEditsRefused("unknownEdit")
+        end if
+        return LineupEditsAppliedWith(lineup, changed)
+    end if
+    return LineupEditsSwapped(lineup, channel, holder, number, catalog)
+end function
+
+' The channel of `channels`, other than `channel`, that holds `number`, or invalid (no holder for a number that is not whole).
+function LineupEditsHolderOf(channels as object, channel as object, number as dynamic) as dynamic
+    if not LineupIsWhole(number)
+        return invalid
+    end if
+    for each candidate in channels
+        if not RulesStrEq(candidate.id, channel.id)
+            candidateNumber = LineupChannelNumber(candidate)
+            if candidateNumber <> invalid
+                if candidateNumber = number
+                    return candidate
+                end if
+            end if
+        end if
+    end for
+    return invalid
+end function
+
+' Why `channel` cannot take `number`, held by `holder` (or free): out of range, the kid band for a grown-up channel, leaving
+' the kid band, or held by a channel other than the one named to swap. Kotlin's ownKidsMove is always false here.
+function LineupEditsNumberRefusal(channel as object, number as dynamic, holder as dynamic, swapWith as dynamic) as dynamic
+    if not LineupIsWhole(number)
+        return LineupEditsRefusalOf("outOfRange")
+    end if
+    if number < LineupEditsMinNumber() or number > LineupEditsMaxNumber()
+        return LineupEditsRefusalOf("outOfRange")
+    end if
+    if LineupInRange(RecipeBandNumbers("kids"), number)
+        if not KidStatusIsKidChannel(channel)
+            return LineupEditsRefusalOf("kidsBandOnly")
+        end if
+    end if
+    if LineupEditsLeavesKids(channel, number)
+        return LineupEditsRefusalOf("kidsBandOnly")
+    end if
+    if holder <> invalid
+        matches = false
+        if swapWith <> invalid
+            matches = RulesStrEq(swapWith, holder.id)
+        end if
+        if not matches
+            return LineupEditsRefusalHeld("numberTaken", holder.id)
+        end if
+    end if
+    return invalid
+end function
+
+' Whether `channel`, a kid channel now, would not be one at `number` (a kid key stays kid at any number).
+function LineupEditsLeavesKids(channel as object, number as integer) as boolean
+    if not KidStatusIsKidChannel(channel)
+        return false
+    end if
+    moved = LineupEditsWithNumber(channel, number)
+    if moved = invalid
+        return false
+    end if
+    return not KidStatusIsKidChannel(moved)
+end function
+
+' The holder takes the edited channel's old number, or one of its own bands' free ones if that had none.
+function LineupEditsSwapped(lineup as object, channel as object, holder as object, number as integer, catalog as object) as object
+    old = LineupChannelNumber(channel)
+    holderIsKid = KidStatusIsKidChannel(holder)
+    if old <> invalid
+        if LineupInRange(RecipeBandNumbers("kids"), old)
+            if not holderIsKid
+                return LineupEditsRefused("kidsBandOnly")
+            end if
+        end if
+    end if
+    moved = LineupEditsWithNumber(channel, number)
+    if moved = invalid
+        return LineupEditsRefused("unknownEdit")
+    end if
+    cleared = LineupEditsCopyWith(holder, { numberOverride: invalid })
+    if cleared = invalid
+        return LineupEditsRefused("unknownEdit")
+    end if
+    ' Looking for the holder's number: the edited channel already has the new one, the holder keeps its default.
+    others = LineupEditsReplacedChannels(lineup.channels, [moved, cleared])
+    holderNumber = old
+    if holderNumber = invalid
+        holderNumber = FreeNumbersLowest(others, holder, holderIsKid, catalog)
+    end if
+    if holderNumber = invalid
+        return LineupEditsRefused("noFreeNumber")
+    end if
+    taken = LineupEditsWithNumber(holder, holderNumber)
+    if taken = invalid
+        return LineupEditsRefused("unknownEdit")
+    end if
+    ' A swap never changes the holder's kid status: a kid channel that would leave the band stays put.
+    if holderIsKid
+        if not KidStatusIsKidChannel(taken)
+            return LineupEditsRefused("kidsBandOnly")
+        end if
+    end if
+    made = LineupWith(lineup, { channels: LineupEditsReplacedChannels(lineup.channels, [moved, taken]) })
+    if not made.ok
+        return LineupEditsRefused("unknownEdit")
+    end if
+    return LineupEditsAccepted(made.value)
+end function
+
+' The override that shows the channel at `number`: none when that is its default.
+function LineupEditsWithNumber(channel as object, number as integer) as dynamic
+    override = number
+    default = channel.lookup("defaultNumber")
+    if default <> invalid
+        if number = default
+            override = invalid
+        end if
+    end if
+    return LineupEditsCopyWith(channel, { numberOverride: override })
+end function
+
+' `channels` with each channel of `changed` (a list, matched by ID) in place of its own.
+function LineupEditsReplacedChannels(channels as object, changed as object) as object
+    out = []
+    for each candidate in channels
+        replacement = LineupEditsChannelById(changed, candidate.id)
+        if replacement = invalid
+            out.push(candidate)
+        else
+            out.push(replacement)
+        end if
+    end for
+    return out
+end function
+
+' The lineup with `channel` in place of its own, accepted (or unknownEdit when that would build a bad lineup).
+function LineupEditsAppliedWith(lineup as object, channel as object) as object
+    made = LineupWith(lineup, { channels: LineupEditsReplacedChannels(lineup.channels, [channel]) })
+    if not made.ok
+        return LineupEditsRefused("unknownEdit")
+    end if
+    return LineupEditsAccepted(made.value)
+end function
+
+' Whether the channel's starter recipe is opted in (the catalog's optIn).
+function LineupEditsIsOptIn(channel as object, catalog as object) as boolean
+    source = channel.source
+    if not LineupSourceIs(source, "starter")
+        return false
+    end if
+    for each recipe in catalog.recipes
+        if RulesStrEq(recipe.key, source.recipeKey)
+            if recipe.optIn
+                return true
+            end if
+        end if
+    end for
+    return false
+end function
+
+' --- finding the number a channel takes when it has none ------------------------------------------------------------------
+
+' Where a grown-up channel looks for a number once its own band is full (Band.General.numbers.first..MAX_NUMBER).
+function FreeNumbersAnyGrownUp() as object
+    return { first: RecipeBandNumbers("general").first, last: LineupEditsMaxNumber() }
+end function
+
+' The band of `channel`: its recipe's band for a starter, General for the leftovers, the custom numbers for a custom channel,
+' none for an unusable one.
+function FreeNumbersBandOf(channel as object, catalog as object) as dynamic
+    source = channel.source
+    if LineupSourceIs(source, "starter")
+        for each recipe in catalog.recipes
+            if RulesStrEq(recipe.key, source.recipeKey)
+                return RecipeBandNumbers(recipe.band)
+            end if
+        end for
+        return invalid
+    end if
+    if LineupSourceIs(source, "leftovers")
+        return RecipeBandNumbers("general")
+    end if
+    if LineupSourceIs(source, "custom")
+        return LineupCustomNumbers()
+    end if
+    return invalid
+end function
+
+' The lowest number free in the channel's own band, then (for a grown-up channel) anywhere from 100; free means no channel has
+' it as a default or an override and the catalog has not retired it.
+function FreeNumbersLowest(channels as object, channel as object, isKid as boolean, catalog as object) as dynamic
+    used = []
+    for each candidate in channels
+        default = candidate.lookup("defaultNumber")
+        if default <> invalid
+            used.push(default)
+        end if
+        override = candidate.lookup("numberOverride")
+        if override <> invalid
+            used.push(override)
+        end if
+    end for
+    for each retired in catalog.retiredNumbers
+        used.push(retired)
+    end for
+    ranges = []
+    if isKid
+        ranges.push(RecipeBandNumbers("kids"))
+    else
+        band = FreeNumbersBandOf(channel, catalog)
+        if band <> invalid
+            ranges.push(band)
+        end if
+        ranges.push(FreeNumbersAnyGrownUp())
+    end if
+    for each range in ranges
+        candidate = range.first
+        while candidate <= range.last
+            if not LineupEditsInList(used, candidate)
+                return candidate
+            end if
+            candidate = candidate + 1
+        end while
+    end for
+    return invalid
+end function
+
+' --- deep equality (the Kotlin's data-class `equals`) -------------------------------------------------------------------
+
+' Two values equal all the way down: text by code point, lists in order, objects by key, numbers by value, invalid with invalid.
+function LineupEditsSame(a as dynamic, b as dynamic) as boolean
+    if a = invalid or b = invalid
+        return a = invalid and b = invalid
+    end if
+    ta = type(a)
+    tb = type(b)
+    if ta = "String" or ta = "roString"
+        if tb <> "String" and tb <> "roString"
+            return false
+        end if
+        return RulesStrEq(a, b)
+    end if
+    if ta = "roArray"
+        if tb <> "roArray"
+            return false
+        end if
+        if a.count() <> b.count()
+            return false
+        end if
+        for i = 0 to a.count() - 1
+            if not LineupEditsSame(a[i], b[i])
+                return false
+            end if
+        end for
+        return true
+    end if
+    if ta = "roAssociativeArray"
+        if tb <> "roAssociativeArray"
+            return false
+        end if
+        if a.count() <> b.count()
+            return false
+        end if
+        for each key in a
+            if not b.doesExist(key)
+                return false
+            end if
+            if not LineupEditsSame(a[key], b[key])
+                return false
+            end if
+        end for
+        return true
+    end if
+    if ta = "Boolean" or ta = "roBoolean"
+        if tb <> "Boolean" and tb <> "roBoolean"
+            return false
+        end if
+        return a = b
+    end if
+    if tb = "roArray" or tb = "roAssociativeArray" or tb = "String" or tb = "roString" or tb = "Boolean" or tb = "roBoolean"
+        return false
+    end if
+    return a = b
+end function

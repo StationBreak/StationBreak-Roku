@@ -1,0 +1,271 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The viewer's channel choices (spec 21, channel management): which channels the viewer switched on or off, and the numbers they gave.
+' This port does not store a whole lineup (LineupFromSnapshot.bs works the lineup out afresh); it stores only what the viewer chose, and
+' the lineup is worked out with it (LineupFromSnapshot's `choices` option). That keeps the reference's rule that the app never undoes a
+' viewer's choice: a channel switched off is never chosen again, a channel switched on stays on, and a number the viewer set stays.
+'
+' A choice is { id, state, numberOverride }: `id` a catalog channel ID ("starter:<key>"), `state` "on", "userHidden" or "shelf" (renumbered only), `numberOverride`
+' a whole number 1 to 999 or invalid (the channel's default number). A list of choices has each ID once and each override once.
+'
+' STORAGE. One registry value per account (server and user), in the section ViewerChoicesSectionName(), as plain text: the first line is
+' the format ("choices 1"), then one line per choice, "<id> <state> <number or ->". Nothing secret is in it; it holds catalog channel IDs
+' and numbers only. A value that is not exactly this shape is read as no choices (never as part of them), and the size is capped.
+' Every function takes the registry section as an argument and uses only Read, Write, Delete and Flush, so a stand-in stands for it in
+' the headless test.
+
+function ViewerChoicesSectionName() as string
+    return "stationbreak.lineup"
+end function
+
+function ViewerChoicesOpen() as object
+    return CreateObject("roRegistrySection", ViewerChoicesSectionName())
+end function
+
+' The most choices kept, and the longest stored text (a registry value is small; the catalog has fewer than 100 channels).
+function ViewerChoicesMaxCount() as integer
+    return 200
+end function
+
+function ViewerChoicesMaxChars() as integer
+    return 16384
+end function
+
+function ViewerChoicesMaxIdChars() as integer
+    return 64
+end function
+
+' The registry key of an account's choices, or invalid when either ID is not a canonical ID (32 lower-case hex).
+function ViewerChoicesKey(serverId as dynamic, userId as dynamic) as dynamic
+    for each value in [serverId, userId]
+        if type(value) <> "String" and type(value) <> "roString"
+            return invalid
+        end if
+        if StrictId(value) = invalid
+            return invalid
+        end if
+    end for
+    return "choices." + serverId + "." + userId
+end function
+
+' Whether `id` is a channel ID this store keeps: 1 to 64 characters of lower-case letters, digits, "-" and ":".
+function ViewerChoicesIsId(id as dynamic) as boolean
+    if type(id) <> "String" and type(id) <> "roString"
+        return false
+    end if
+    count = len(id)
+    if count < 1 or count > ViewerChoicesMaxIdChars()
+        return false
+    end if
+    for index = 1 to count
+        code = Asc(Mid(id, index, 1))
+        letter = code >= 97 and code <= 122
+        digit = code >= 48 and code <= 57
+        if not (letter or digit or code = 45 or code = 58)
+            return false
+        end if
+    end for
+    return true
+end function
+
+function ViewerChoicesIsWhole(value as dynamic) as boolean
+    return type(value) = "Integer" or type(value) = "roInt" or type(value) = "roInteger"
+end function
+
+' The checked list of choices, or invalid when `choices` is not one: a list of { id, state, numberOverride } with each ID and each
+' override once, at most ViewerChoicesMaxCount() of them. The result holds fresh AAs with exactly those three fields.
+function ViewerChoicesCheck(choices as dynamic) as dynamic
+    if type(choices) <> "roArray"
+        return invalid
+    end if
+    if choices.count() > ViewerChoicesMaxCount()
+        return invalid
+    end if
+    ids = {}
+    numbers = {}
+    out = []
+    for each choice in choices
+        if type(choice) <> "roAssociativeArray"
+            return invalid
+        end if
+        id = choice.lookup("id")
+        if not ViewerChoicesIsId(id)
+            return invalid
+        end if
+        state = choice.lookup("state")
+        if type(state) <> "String" and type(state) <> "roString"
+            return invalid
+        end if
+        if not (RulesStrEq(state, "on") or RulesStrEq(state, "userHidden") or RulesStrEq(state, "shelf"))
+            return invalid
+        end if
+        number = choice.lookup("numberOverride")
+        if number <> invalid
+            if not ViewerChoicesIsWhole(number)
+                return invalid
+            end if
+            if number < 1 or number > 999
+                return invalid
+            end if
+            if numbers.doesExist(number.toStr())
+                return invalid
+            end if
+            numbers[number.toStr()] = true
+        end if
+        ' IDs are lower case only (ViewerChoicesIsId), so an AA key, which folds case, cannot confuse two of them.
+        if ids.doesExist(id)
+            return invalid
+        end if
+        ids[id] = true
+        out.push({ id: id, state: state, numberOverride: number })
+    end for
+    return out
+end function
+
+' The choice for channel `id` in a checked list, or invalid.
+function ViewerChoicesFor(choices as dynamic, id as dynamic) as dynamic
+    if type(choices) <> "roArray"
+        return invalid
+    end if
+    if type(id) <> "String" and type(id) <> "roString"
+        return invalid
+    end if
+    for each choice in choices
+        if RulesStrEq(choice.id, id)
+            return choice
+        end if
+    end for
+    return invalid
+end function
+
+' The stored text of a checked list.
+function ViewerChoicesEncode(choices as object) as string
+    lines = ["choices 1"]
+    for each choice in choices
+        number = "-"
+        if choice.numberOverride <> invalid
+            number = choice.numberOverride.toStr()
+        end if
+        lines.push(choice.id + " " + choice.state + " " + number)
+    end for
+    out = ""
+    for each piece in lines
+        out = out + piece + Chr(10)
+    end for
+    return out
+end function
+
+' The checked list stored as `text`, or invalid when the text is not exactly the stored shape.
+function ViewerChoicesDecode(text as dynamic) as dynamic
+    if type(text) <> "String" and type(text) <> "roString"
+        return invalid
+    end if
+    if len(text) > ViewerChoicesMaxChars()
+        return invalid
+    end if
+    rows = text.split(Chr(10))
+    if rows.count() < 2
+        return invalid
+    end if
+    if rows[0] <> "choices 1" or rows[rows.count() - 1] <> ""
+        return invalid
+    end if
+    choices = []
+    for index = 1 to rows.count() - 2
+        parts = rows[index].split(" ")
+        if parts.count() <> 3
+            return invalid
+        end if
+        number = invalid
+        if parts[2] <> "-"
+            number = ViewerChoicesNumberOf(parts[2])
+            if number = invalid
+                return invalid
+            end if
+        end if
+        choices.push({ id: parts[0], state: parts[1], numberOverride: number })
+    end for
+    return ViewerChoicesCheck(choices)
+end function
+
+' A stored number: 1 to 3 digits, no leading zero, as an Integer; else invalid.
+function ViewerChoicesNumberOf(text as string) as dynamic
+    count = len(text)
+    if count < 1 or count > 3
+        return invalid
+    end if
+    for index = 1 to count
+        code = Asc(Mid(text, index, 1))
+        if code < 48 or code > 57
+            return invalid
+        end if
+    end for
+    if Left(text, 1) = "0"
+        return invalid
+    end if
+    return text.toInt()
+end function
+
+' The account's stored choices: a checked list, [] when nothing (or nothing readable) is stored, invalid when the IDs are not canonical.
+function ViewerChoicesRead(section as object, serverId as dynamic, userId as dynamic) as dynamic
+    key = ViewerChoicesKey(serverId, userId)
+    if key = invalid
+        return invalid
+    end if
+    if not section.Exists(key)
+        return []
+    end if
+    decoded = ViewerChoicesDecode(section.Read(key))
+    if decoded = invalid
+        return []
+    end if
+    return decoded
+end function
+
+' Stores the account's choices (an empty list removes the value). False when the IDs or the list do not pass the checks, or the store
+' refuses the value or the flush.
+function ViewerChoicesWrite(section as object, serverId as dynamic, userId as dynamic, choices as dynamic) as boolean
+    key = ViewerChoicesKey(serverId, userId)
+    if key = invalid
+        return false
+    end if
+    checked = ViewerChoicesCheck(choices)
+    if checked = invalid
+        return false
+    end if
+    if checked.count() = 0
+        section.Delete(key)
+        return section.Flush()
+    end if
+    text = ViewerChoicesEncode(checked)
+    if len(text) > ViewerChoicesMaxChars()
+        return false
+    end if
+    if not section.Write(key, text)
+        return false
+    end if
+    return section.Flush()
+end function
+
+' Forgets the account's choices (Reset channels). Sign-out, session expiry and an account switch never call it.
+function ViewerChoicesForget(section as object, serverId as dynamic, userId as dynamic) as boolean
+    key = ViewerChoicesKey(serverId, userId)
+    if key = invalid
+        return false
+    end if
+    section.Delete(key)
+    return section.Flush()
+end function
+
+' The choices a lineup (Lineup.bs) holds: every channel the viewer chose (chosenByViewer), as { id, state, numberOverride }, in lineup
+' order. A chosen channel on the shelf (one the viewer renumbered, or switched off then back to the shelf by the reference's rules) keeps
+' its number; the planner may still switch it on.
+function ViewerChoicesOfLineup(lineup as object) as object
+    out = []
+    for each channel in lineup.channels
+        if channel.chosenByViewer = true
+            out.push({ id: channel.id, state: channel.state, numberOverride: channel.numberOverride })
+        end if
+    end for
+    return out
+end function

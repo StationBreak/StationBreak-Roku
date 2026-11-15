@@ -26,7 +26,9 @@ sub build()
     reason = ""
     if source <> "demo"
         origin = GuideOriginMs(nowMs)
-        key = source + "|" + serverId + "|" + offset.toStr() + "|" + m.top.snapshotRevision.toStr()
+        ' The viewer's channel choices for this account (spec 21), read on this thread; they are part of the cache key, so a change rebuilds.
+        choices = readChoices(source, serverId)
+        key = source + "|" + serverId + "|" + offset.toStr() + "|" + m.top.snapshotRevision.toStr() + "|" + ViewerChoicesEncode(choices)
         cached = m.top.cache
         if cacheHolds(cached, key, origin)
             ' Same half hour, same inputs: the engine's answer (or refusal) is the same, so only the model is rebuilt (once a minute).
@@ -50,7 +52,7 @@ sub build()
                 end if
             end if
             JfDebugTrace("lineup:snapshotitems", invalid, traceItems)
-            made = LineupFromSnapshot(snapshot, serverId, nowMs, offset, { timer: clock })
+            made = LineupFromSnapshot(snapshot, serverId, nowMs, offset, { timer: clock, choices: choices })
             if not made.ok
                 JfDebugTrace("lineup:refused", made, invalid)
             else if type(made.value) = "roAssociativeArray"
@@ -101,6 +103,19 @@ sub build()
     model = GuideBuildModel(lineup, nowMs, GuideWindowSpanMs())
     m.top.result = { lineup: lineup, model: model, source: source, stats: stats, reason: reason, revision: revision }
 end sub
+
+' The stored choices of the signed-in account (the made-up library's own account for "synthetic"); [] when there are none or no account.
+function readChoices(source as string, serverId as string) as object
+    userId = m.top.userId
+    if source = "synthetic"
+        userId = SyntheticServerId()
+    end if
+    read = ViewerChoicesRead(ViewerChoicesOpen(), serverId, userId)
+    if read = invalid
+        return []
+    end if
+    return read
+end function
 
 function hasSnapshot(value as dynamic) as boolean
     if type(value) <> "roAssociativeArray"

@@ -97,7 +97,7 @@ function retryClear() as boolean
     return false
 end function
 
-' The session is held here and handed to the rest of the app only through m.global.session = { baseUrl, token, deviceId, serverId, serial } (what LiveScene
+' The session is held here and handed to the rest of the app only through m.global.session = { baseUrl, token, deviceId, serverId, userId, serial } (what LiveScene
 ' reads and observes), never through an interface field of this component: a field is readable by any component. m.global is the one
 ' route that works for a node the scene does not own; whoever reads it must not print it. Sign-out sets it to {}.
 sub becomeSignedIn(session as object)
@@ -109,7 +109,7 @@ sub becomeSignedIn(session as object)
     if type(session.serverId) = "roString" or type(session.serverId) = "String"
         serverId = session.serverId
     end if
-    m.global.session = { baseUrl: JfAddressBaseUrl(session.address), token: session.token, deviceId: session.deviceId, serverId: serverId, serial: m.signInCount }
+    m.global.session = { baseUrl: JfAddressBaseUrl(session.address), token: session.token, deviceId: session.deviceId, serverId: serverId, userId: sessionUserIdOf(session), serial: m.signInCount }
     m.top.signedIn = true
 end sub
 
@@ -603,4 +603,13 @@ function debugPreset() as dynamic
         end if
     #end if
     return preset
+end function
+
+' The user's ID of a checked session (public: the viewer's channel choices are stored per user), or "".
+function sessionUserIdOf(session as object) as string
+    userId = session.lookup("userId")
+    if type(userId) <> "String" and type(userId) <> "roString"
+        return ""
+    end if
+    return userId
 end function
