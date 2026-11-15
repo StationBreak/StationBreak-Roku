@@ -38,6 +38,7 @@ const lineupCoreFiles = [
   "RulesFilters",
   "RulesTiming",
   "RulesOrdering",
+  "StudioFold2Gate",
   "RulesDecode",
   "RulesReader",
   "RulesWriter",
@@ -607,6 +608,7 @@ section("4j rules decode", () => {
           "RulesFilters",
           "RulesTiming",
           "RulesOrdering",
+          "StudioFold2Gate",
           "RulesDecode",
         ].map((name) => path.join(staging, `${name}.brs`)),
         path.join(root, "tests", "rulesdecode.test.brs"),
@@ -663,6 +665,7 @@ section("4k rules reader examples", () => {
           "RulesFilters",
           "RulesTiming",
           "RulesOrdering",
+          "StudioFold2Gate",
           "RulesDecode",
           "RulesReader",
         ].map((name) => path.join(staging, `${name}.brs`)),
@@ -716,6 +719,7 @@ section("4l rules reader", () => {
           "RulesFilters",
           "RulesTiming",
           "RulesOrdering",
+          "StudioFold2Gate",
           "RulesDecode",
           "RulesReader",
         ].map((name) => path.join(staging, `${name}.brs`)),
@@ -774,6 +778,7 @@ section("4m pool vectors", () => {
       "RulesFilters",
       "RulesTiming",
       "RulesOrdering",
+      "StudioFold2Gate",
       "RulesDecode",
       "RulesReader",
       "RuleSnapshot",
@@ -813,6 +818,194 @@ section("4m pool vectors", () => {
   }
 });
 
+// 4m2. Format version 4, `writeVersion` and the upgrade behind the gate (ADR-0026, Versioning): the ported StudioFold2FormatTest
+// (11 tests) and UpgradeV4VectorsTest (3), its cases read from the reference's upgrade-v4.json at test time (gen-vectors.js,
+// generateUpgradeV4). The file list is the pool section's, plus RulesWriter (the write, the write version and the upgrade).
+section("4m2 studio fold 2 format", () => {
+  try {
+    const { generateUpgradeV4 } = require("./gen-vectors");
+    const staging = path.join(
+      root,
+      "out",
+      ".roku-deploy-staging",
+      "source",
+      "core",
+    );
+    const generated = path.join(
+      root,
+      "out",
+      "tests",
+      "upgradev4.generated.brs",
+    );
+    fs.mkdirSync(path.dirname(generated), { recursive: true });
+    const upgrade = generateUpgradeV4();
+    fs.writeFileSync(generated, upgrade.text);
+    const files = [
+      "StrictJson",
+      "StrictJsonBytes",
+      "CanonicalId",
+      "U64",
+      "Primitives",
+      "U64Decimal",
+      "Seeds",
+      "Epochs",
+      "NameFold",
+      "StudioFold2",
+      "Rating",
+      "RulesVocabulary",
+      "RulesFields",
+      "RulesSources",
+      "RulesFilters",
+      "RulesTiming",
+      "RulesOrdering",
+      "StudioFold2Gate",
+      "RulesDecode",
+      "RulesReader",
+      "RulesWriter",
+      "RuleSnapshot",
+      "NameMatch",
+      "SourceMatcher",
+      "ItemFilters",
+      "CeilingCheck",
+      ...holdCoreFiles,
+      "PoolEvaluator",
+      "GroupCollections",
+      "EpochPool",
+    ].map((name) => path.join(staging, `${name}.brs`));
+    const out = execFileSync(
+      path.join(root, "node_modules", ".bin", "brs"),
+      [
+        ...files,
+        generated,
+        path.join(root, "tests", "studiofold2format.test.brs"),
+      ],
+      { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
+    );
+    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+    const ran = done !== null ? Number(done[1]) : 0;
+    const tests = {};
+    for (const [, group, n] of out.matchAll(/^TESTS (\S+) (\d+)$/gm))
+      tests[group] = Number(n);
+    const expected = { StudioFold2FormatTest: 11, UpgradeV4VectorsTest: 3 };
+    const counted =
+      Object.keys(tests).length === Object.keys(expected).length &&
+      Object.entries(expected).every(([group, n]) => tests[group] === n);
+    const ok =
+      done !== null &&
+      Number(done[2]) === 0 &&
+      ran >= 20 &&
+      counted &&
+      upgrade.count >= 10 &&
+      !out.includes("FAIL");
+    record(
+      "studio fold 2 format",
+      ok,
+      ok
+        ? ""
+        : `ran ${ran}, tests ${JSON.stringify(tests)}: ${out.trim().slice(0, 2000)}`,
+    );
+    console.log(
+      `     studio fold 2 format: ${ran} checks, ${Object.entries(tests)
+        .map(([group, n]) => `${group} ${n} tests`)
+        .join(", ")}`,
+    );
+  } catch (e) {
+    record(
+      "studio fold 2 format",
+      false,
+      `${e.stdout ?? ""}${e.message}`.slice(0, 2000),
+    );
+  }
+});
+
+// 4m3. Studio matching by format version (ADR-0026): the ported StudioFold2MatchingTest (6). A file that says 3 matches studio
+// sources, studio exclusions and the studios filter under fold 1, one that says 4 under fold 2, with the empty-key rule.
+section("4m3 studio fold 2 matching", () => {
+  try {
+    const staging = path.join(
+      root,
+      "out",
+      ".roku-deploy-staging",
+      "source",
+      "core",
+    );
+    const files = [
+      "StrictJson",
+      "StrictJsonBytes",
+      "CanonicalId",
+      "U64",
+      "Primitives",
+      "U64Decimal",
+      "Seeds",
+      "Epochs",
+      "NameFold",
+      "StudioFold2",
+      "Rating",
+      "RulesVocabulary",
+      "RulesFields",
+      "RulesSources",
+      "RulesFilters",
+      "RulesTiming",
+      "RulesOrdering",
+      "StudioFold2Gate",
+      "RulesDecode",
+      "RulesReader",
+      "RulesWriter",
+      "RuleSnapshot",
+      "NameMatch",
+      "SourceMatcher",
+      "ItemFilters",
+      "CeilingCheck",
+      ...holdCoreFiles,
+      "PoolEvaluator",
+      "GroupCollections",
+      "EpochPool",
+    ].map((name) => path.join(staging, `${name}.brs`));
+    const out = execFileSync(
+      path.join(root, "node_modules", ".bin", "brs"),
+      [
+        ...files,
+        path.join(root, "tests", "pool.helpers.brs"),
+        path.join(root, "tests", "studiofold2matching.test.brs"),
+      ],
+      { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
+    );
+    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+    const ran = done !== null ? Number(done[1]) : 0;
+    const tests = {};
+    for (const [, group, n] of out.matchAll(/^TESTS (\S+) (\d+)$/gm))
+      tests[group] = Number(n);
+    const expected = { StudioFold2MatchingTest: 6 };
+    const counted =
+      Object.keys(tests).length === Object.keys(expected).length &&
+      Object.entries(expected).every(([group, n]) => tests[group] === n);
+    const ok =
+      done !== null &&
+      Number(done[2]) === 0 &&
+      ran >= 15 &&
+      counted &&
+      !out.includes("FAIL");
+    record(
+      "studio fold 2 matching",
+      ok,
+      ok
+        ? ""
+        : `ran ${ran}, tests ${JSON.stringify(tests)}: ${out.trim().slice(0, 2000)}`,
+    );
+    console.log(
+      `     studio fold 2 matching: ${ran} checks, ${Object.entries(tests)
+        .map(([group, n]) => `${group} ${n} tests`)
+        .join(", ")}`,
+    );
+  } catch (e) {
+    record(
+      "studio fold 2 matching",
+      false,
+      `${e.stdout ?? ""}${e.message}`.slice(0, 2000),
+    );
+  }
+});
+
 // 4n. The pool of an epoch (grace hours, minimum runtime and the runtime filter), run headlessly.
 section("4n epoch pool", () => {
   try {
@@ -841,6 +1034,7 @@ section("4n epoch pool", () => {
       "RulesFilters",
       "RulesTiming",
       "RulesOrdering",
+      "StudioFold2Gate",
       "RulesDecode",
       "RulesReader",
       "RuleSnapshot",
@@ -920,6 +1114,7 @@ section("4n2 kid hold and grown-up hold", () => {
       "RulesFilters",
       "RulesTiming",
       "RulesOrdering",
+      "StudioFold2Gate",
       "RulesDecode",
       "RulesReader",
       "RuleSnapshot",
@@ -1025,6 +1220,7 @@ section("4n3 lineup leaves, recipe and theme", () => {
       "RulesFilters",
       "RulesTiming",
       "RulesOrdering",
+      "StudioFold2Gate",
       "RulesDecode",
       "RulesReader",
       "RuleSnapshot",
@@ -1210,6 +1406,7 @@ section("4n5 rules writer", () => {
       "RulesFilters",
       "RulesTiming",
       "RulesOrdering",
+      "StudioFold2Gate",
       "RulesDecode",
       "RulesReader",
       "RulesWriter",
@@ -1398,7 +1595,7 @@ section("4n7 recipe resolver", () => {
   }
 });
 
-// 4n8. The recipe resolver's themed recipes (issue #7, slice 5): the ported RecipeResolverThemeTest (15) over a synthetic library, with
+// 4n8. The recipe resolver's themed recipes (issue #7, slice 5): the ported RecipeResolverThemeTest (16) over a synthetic library, with
 // the byte budget of a starter's rules, then this port's own case.
 section("4n8 recipe resolver, themed recipes", () => {
   try {
@@ -1427,7 +1624,7 @@ section("4n8 recipe resolver, themed recipes", () => {
     const tests = {};
     for (const [, group, n] of out.matchAll(/^TESTS (\S+) (\d+)$/gm))
       tests[group] = Number(n);
-    const expected = { RecipeResolverThemeTest: 15, Port: 1 };
+    const expected = { RecipeResolverThemeTest: 16, Port: 1 };
     const counted =
       Object.keys(tests).length === Object.keys(expected).length &&
       Object.entries(expected).every(([group, n]) => tests[group] === n);
@@ -1543,6 +1740,7 @@ const dayCoreFiles = [
   "RulesFilters",
   "RulesTiming",
   "RulesOrdering",
+  "StudioFold2Gate",
   "RulesDecode",
   "RulesReader",
   "RuleSnapshot",
@@ -1947,6 +2145,7 @@ jellyfinSection(
     "core/RulesFilters",
     "core/RulesTiming",
     "core/RulesOrdering",
+    "core/StudioFold2Gate",
     "core/RulesDecode",
     "core/RulesReader",
     "core/RuleSnapshot",
@@ -2086,6 +2285,7 @@ jellyfinSection(
     "core/RulesFilters",
     "core/RulesTiming",
     "core/RulesOrdering",
+    "core/StudioFold2Gate",
     "core/RulesDecode",
     "core/RulesReader",
     "core/RuleSnapshot",
@@ -2890,6 +3090,8 @@ const sectionWeights = {
   "4k rules reader examples": 16,
   "4l rules reader": 49,
   "4m pool vectors": 139,
+  "4m2 studio fold 2 format": 58,
+  "4m3 studio fold 2 matching": 12,
   "4n epoch pool": 3,
   "4n2 kid hold and grown-up hold": 85,
   "4n3 lineup leaves, recipe and theme": 6,

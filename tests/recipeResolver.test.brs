@@ -220,7 +220,7 @@ sub portTheBudgetAndTheDayAreTheReferences()
     eqInt("the most sources", RecipeResolverMaxStarterSources(), 48)
     eqInt("the most catalog starters", RecipeResolverMaxCatalogStarters(), 120)
     isTrue("a day is 24 hours", RecipeResolverDayMs() = 86400000#)
-    eqInt("the latest format", RecipeResolverLatestFormat(), 3)
+    eqInt("the latest format", RecipeResolverLatestFormat(), 4)
 end sub
 
 ' The resolver's own count of the bytes a text takes in a JSON string equals the count of the quoted text's UTF-8 bytes (the Kotlin's

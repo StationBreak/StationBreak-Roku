@@ -95,6 +95,33 @@ sub aThemedRecipeWritesFormatThreeAndCurated()
     isSame("the filters", rules.filters, filters)
 end sub
 
+' ADR-0026: a starter with a studio source is written at 3 while the gate is off, and at 4 once it has passed; one without a studio
+' feature stays at the lowest version it needs either way.
+sub aStudioStarterIsWrittenAt4OnlyOnceTheGateHasPassed()
+    recipe = themed(themeFrom([anchorFrom("studio", matcherFrom(MatcherExact("Studio A")))], [], invalid), comedy(), invalid)
+    names = collectionNames()
+    library = LibraryNamesNew(librarySnapshot(), names)
+    before = built("before the gate", RecipeResolverResolveGated(recipe, server(), 0, names, library, false))
+    after = built("after the gate", RecipeResolverResolveGated(recipe, server(), 0, names, library, true))
+    hasStudio = false
+    for each source in before.sources
+        if RulesStrEq(source.kind, "studio")
+            hasStudio = true
+        end if
+    end for
+    isTrue("the starter has a studio source", hasStudio)
+    eqInt("before the gate", before.formatVersion, 3)
+    eqInt("after the gate", after.formatVersion, 4)
+    isSame("the app's default: the gate has passed", resolveThemed(recipe, names, librarySnapshot()), after)
+    lowered = {}
+    lowered.append(after)
+    lowered.formatVersion = 3
+    isSame("only the version differs", lowered, before)
+    plain = themed(themeFrom([], [], "films"), comedy(), invalid)
+    plainAfter = built("a plain starter after the gate", RecipeResolverResolveGated(plain, server(), 0, names, library, true))
+    eqInt("a starter without a studio feature", plainAfter.formatVersion, 3)
+end sub
+
 sub aRecipeThatResolvesToMoreSourcesThanTheBudgetKeepsTheFirstOnesThatFit()
     theme = themeFrom([boxSets()], [], invalid)
     rules = resolveThemed(themed(theme, comedy(), invalid), manyCollections(), librarySnapshot())
@@ -361,6 +388,7 @@ sub main()
     begin(themeGroup, "anotherSpellingOfAStudioLeavesTheRulesEqual") : anotherSpellingOfAStudioLeavesTheRulesEqual()
     begin(themeGroup, "studioSourcesAreUniqueByFoldedName") : studioSourcesAreUniqueByFoldedName()
     begin(themeGroup, "anchorsSurviveTheCapWhenThemeStudiosOverflowIt") : anchorsSurviveTheCapWhenThemeStudiosOverflowIt()
+    begin(themeGroup, "aStudioStarterIsWrittenAt4OnlyOnceTheGateHasPassed") : aStudioStarterIsWrittenAt4OnlyOnceTheGateHasPassed()
     print "TIMING theme tests " + clock.totalMilliseconds().toStr() + " ms"
 
     begin(own, "port: a themed list stops at the 48th distinct source") : portAThemedListStopsAtTheFortyEighthDistinctSource()

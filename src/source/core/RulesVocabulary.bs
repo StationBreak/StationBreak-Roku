@@ -37,7 +37,7 @@ end function
 ' size and nesting checks live with the strict JSON reader.
 function RulesLimits() as object
     return {
-        supportedFormatVersion: 3,
+        supportedFormatVersion: 4,
         maxBytes: 256 * 1024,
         tooBig: "The file is larger than 256 KiB",
         maxDepth: 16,

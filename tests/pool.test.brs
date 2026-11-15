@@ -1,5 +1,5 @@
 ' Headless test for the channel pool (issue #5): the golden vectors pool.json, pool-v2.json and pool-v3.json (generated into
-' out/ by scripts/gen-vectors.js, PoolVectorsV1/V2/V3), then hand-written cases for "Verify your client" item 16 (an
+' out/ by scripts/gen-vectors.js, PoolVectorsV1/V2/V3/V4, and V4AsV3), then hand-written cases for "Verify your client" item 16 (an
 ' episode of a series missing from the snapshot is removed under a genre exclusion). scripts/test-runner.js runs this with
 ' the compiled core files and the generated data. Prints one FAIL line per failed check and a DONE line at the end.
 
@@ -525,6 +525,10 @@ sub main()
     runFile("pool.json", PoolVectorsV1(), 1)
     runFile("pool-v2.json", PoolVectorsV2(), 2)
     runFile("pool-v3.json", PoolVectorsV3(), 3)
+    ' Format 4 (ADR-0026): pool-v4.json as a file that says 4 (studio fold 2), then as one that says 3 (fold 1, expectedV3). The version
+    ' given is not 3, so the pool-v3.json extras are not run on them.
+    runFile("pool-v4.json", PoolVectorsV4(), 4)
+    runFile("pool-v4.json (as 3)", PoolVectorsV4AsV3(), 0)
     vectorChecks = m.total
     check("every vector check ran: " + vectorChecks.toStr() + " of " + PoolVectorCheckCount().toStr(), vectorChecks = PoolVectorCheckCount())
 

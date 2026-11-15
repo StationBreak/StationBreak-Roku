@@ -48,7 +48,8 @@
 '   invalid), officialRating (text or invalid; "" and " " are values of their own), genres, tags, studios (arrays of text, in
 '   the server's order), foldedGenres, foldedTags, foldedStudios (through the ASCII fold, the studios cleaned first, folded
 '   once here so a pass does not fold), foldedStudios2 (the studios through studio fold 2, StudioKeys2 in StudioFold2.bs, ADR-0026: the
-'   holds match by these; a name whose key is empty is dropped), runtimeMs, createdAtMs (doubles), deletedAtMs (a double, or invalid) and name (text, or invalid).
+'   holds match by these; a name whose key is empty is dropped), hasEmptyStudioKey2 (true when one of the studios has an empty
+'   fold 2 key: the empty-key rule of exclusions), runtimeMs, createdAtMs (doubles), deletedAtMs (a double, or invalid) and name (text, or invalid).
 ' A series: id, name, officialRating, ratingFacts (as an item's), genres, tags, studios and the folded lists. A collection: id, name (invalid for none), movies,
 ' episodes, series, seasons (arrays of canonical IDs).
 
@@ -276,6 +277,7 @@ function PoolItemOf(o as dynamic) as object
         end if
     end if
     studios = PoolKeptStudios(studios)
+    keys2 = StudioKeys2(studios)
     return RulesFieldOk({
         name: PoolNameOf(o),
         id: id,
@@ -292,7 +294,8 @@ function PoolItemOf(o as dynamic) as object
         foldedGenres: PoolFoldedNames(genres),
         foldedTags: PoolFoldedNames(tags),
         foldedStudios: NameFoldStudioNames(studios),
-        foldedStudios2: StudioKeys2(studios),
+        foldedStudios2: keys2,
+        hasEmptyStudioKey2: keys2.count() < studios.count(),
         runtimeMs: runtimeMs,
         createdAtMs: createdAtMs,
         deletedAtMs: deletedAtMs
@@ -321,6 +324,7 @@ function PoolSeriesOf(o as dynamic) as object
         return RulesFieldOk(invalid)
     end if
     studios = PoolKeptStudios(studios)
+    keys2 = StudioKeys2(studios)
     return RulesFieldOk({
         name: PoolNameOf(o),
         id: id,
@@ -332,7 +336,8 @@ function PoolSeriesOf(o as dynamic) as object
         foldedGenres: PoolFoldedNames(genres),
         foldedTags: PoolFoldedNames(tags),
         foldedStudios: NameFoldStudioNames(studios),
-        foldedStudios2: StudioKeys2(studios)
+        foldedStudios2: keys2,
+        hasEmptyStudioKey2: keys2.count() < studios.count()
     })
 end function
 

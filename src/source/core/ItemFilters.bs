@@ -23,6 +23,12 @@ end function
 
 ' The filters of the rules, ready to test items. `snapshot` is only read by the matchers (a name matcher reads no collection).
 function PoolItemFiltersOf(filters as dynamic, snapshot as object) as object
+    return PoolItemFiltersFolded(filters, snapshot, false)
+end function
+
+' As PoolItemFiltersOf, with the `studios` filter matched under studio fold 2 when `studioFold2` (a file that says formatVersion 4,
+' ADR-0026), else under fold 1; a `studios` name whose fold 2 key is empty matches nothing.
+function PoolItemFiltersFolded(filters as dynamic, snapshot as object, studioFold2 as boolean) as object
     prepared = {
         genres: invalid,
         tags: invalid,
@@ -45,7 +51,7 @@ function PoolItemFiltersOf(filters as dynamic, snapshot as object) as object
     end if
     studios = PoolNamedSources("studio", filters.studios)
     if studios <> invalid
-        prepared.studios = PoolSourceMatcherOf(studios, snapshot, false)
+        prepared.studios = PoolSourceMatcherFolded(studios, snapshot, false, studioFold2, false)
     end if
     notGenres = PoolNamedSources("genre", filters.notGenres)
     if notGenres <> invalid

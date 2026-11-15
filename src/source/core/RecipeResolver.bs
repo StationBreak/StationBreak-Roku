@@ -16,9 +16,9 @@
 ' text of the source's entry (RulesSourceEntry), as the TypeScript does, compared by code point (RecipeResolverHold: a name is never an
 ' associative-array key as it is, because a key folds case).
 
-' The version of the rules format the resolver writes before it takes the lowest the rules need (LATEST_FORMAT).
+' The newest version this app reads (LATEST_FORMAT): the rules are built at it and then written at their write version.
 function RecipeResolverLatestFormat() as integer
-    return 3
+    return RulesLimits().supportedFormatVersion
 end function
 
 ' The most sources a resolved starter keeps, whatever the budget allows.
@@ -412,8 +412,14 @@ end function
 ' anchor, or a studio source; then a studio source for each studio of `names` (LibraryNames.bs) a theme studio matches. Anchors come
 ' before theme studios so the cap never cuts an anchor first. A source already present is dropped (studio sources by folded name), and
 ' the first ones that fit MAX_STARTER_SOURCES and STARTER_RULES_BUDGET_BYTES are kept (so theme studios are cut first). Its ordering is
-' curated. The format version is the lowest the rules need.
+' curated. The format version is the rules' write version (RulesWriteVersion, ADR-0026): the lowest the rules need, or 4 for a starter
+' with a studio source or exclusion once the gate has passed.
 function RecipeResolverResolve(recipe as object, serverId as dynamic, utcOffsetMinutes as integer, collections as object, names as object) as object
+    return RecipeResolverResolveGated(recipe, serverId, utcOffsetMinutes, collections, names, StudioFold2Gate().writesFormat4)
+end function
+
+' As RecipeResolverResolve, with the gate given (`gatePassed`), for the tests of both sides of it.
+function RecipeResolverResolveGated(recipe as object, serverId as dynamic, utcOffsetMinutes as integer, collections as object, names as object, gatePassed as boolean) as object
     theme = recipe.theme
     candidates = []
     if theme = invalid
@@ -480,7 +486,7 @@ function RecipeResolverResolve(recipe as object, serverId as dynamic, utcOffsetM
             return RulesCheckBad(problem)
         end if
     end if
-    finished = RecipeResolverCopy(fitted, { formatVersion: RulesRequiredVersion(fitted) })
+    finished = RecipeResolverCopy(fitted, { formatVersion: RulesWriteVersion(fitted, invalid, gatePassed) })
     problem = RulesCheckChannelRules(finished)
     if len(problem) > 0
         return RulesCheckBad(problem)

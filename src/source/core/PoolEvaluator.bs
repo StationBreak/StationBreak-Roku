@@ -56,12 +56,14 @@ function PoolEvaluateUnder(rules as object, snapshot as object, policy as dynami
     end if
 
     exclusions = RulesEffectiveExclusions(rules)
-    sourceMatcher = PoolSourceMatcherOf(rules.sources, snapshot, false)
-    exclusionMatcher = PoolSourceMatcherOf(exclusions, snapshot, true)
+    ' A file that says 4 matches studios under studio fold 2 (ADR-0026); 1 to 3 under fold 1. Exclusions take the empty-key rule.
+    fold2 = RulesMatchesStudiosByFold2(rules)
+    sourceMatcher = PoolSourceMatcherFolded(rules.sources, snapshot, false, fold2, false)
+    exclusionMatcher = PoolSourceMatcherFolded(exclusions, snapshot, true, fold2, true)
     unresolvedExclusions = PoolUnresolvedCollections(exclusions, snapshot)
     ' Exclusions fail closed: one that cannot be checked removes everything (rule 3 as amended).
     excludeAll = unresolvedExclusions.count() > 0
-    filters = PoolItemFiltersOf(rules.filters, snapshot)
+    filters = PoolItemFiltersFolded(rules.filters, snapshot, fold2)
     counts = { excluded: 0, heldOut: 0, madeForKidsOut: 0, filteredOut: 0, blockedByCeiling: 0, episodesWithUnknownSeries: 0 }
 
     ' The IDs seen so far, built only once the items stop being in strictly ascending ID order: a snapshot is canonical, so
