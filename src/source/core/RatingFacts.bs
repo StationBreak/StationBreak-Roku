@@ -8,7 +8,10 @@
 '   kind     "none" (invalid: no rating), "text", or "bad" (present but not text; the snapshot never builds one, a hand-made
 '            item might). A "bad" rating is blank to nothing, absent to nothing, ranks nowhere and passes nothing: fail closed.
 '   absent   no rating or "" (Kotlin's isNullOrEmpty, the inheritance rule's "own rating is absent").
-'   blank    Kotlin's isNullOrBlank (KotlinText.bs: U+00A0, U+2007 and U+202F are whitespace).
+'   blank    Kotlin's isNullOrBlank (KotlinText.bs: U+00A0, U+2007 and U+202F are whitespace). Since kid-hold-5 no hold reads it as
+'            "absent" (that is `spaces`); it only gates `unrated` below.
+'   spaces   no rating, or text made only of U+0020 spaces ("" included): kid-hold-5's "absent" (EpisodeRating.isAbsent). A tab,
+'            a no-break space or an ideographic space makes a rating present.
 '   name     the ladder spelling (RatingNormalise: "TV-PG", "Approved", ...), or invalid when the rating is not on the ladder.
 '   rank     the ladder rank 0 to 7 (RatingRank), or -1.
 '   unrated  the ASCII upper-cased, Kotlin-trimmed text when the rating is text, is not blank, is not on the ladder and is at
@@ -16,7 +19,7 @@
 
 ' The facts of `rating` (text or invalid; any other value is "bad").
 function RatingFactsOf(rating as dynamic) as object
-    facts = { kind: "none", absent: true, blank: true, name: invalid, rank: -1, unrated: invalid }
+    facts = { kind: "none", absent: true, blank: true, spaces: true, name: invalid, rank: -1, unrated: invalid }
     if rating = invalid
         return facts
     end if
@@ -25,6 +28,7 @@ function RatingFactsOf(rating as dynamic) as object
     end if
     facts.kind = "text"
     facts.absent = len(rating) = 0
+    facts.spaces = RatingSpacesRegex().isMatch(rating)
     ladder = RatingLadder()
     index = RatingLookupOn(ladder, RatingCanonical(rating))
     if index >= 0
@@ -43,9 +47,18 @@ function RatingFactsOf(rating as dynamic) as object
     return facts
 end function
 
+' The regex for `spaces` (only U+0020 to the true end: `$` would also match before a final newline on a device), compiled once
+' per component and kept in `m`.
+function RatingSpacesRegex() as object
+    if m.ratingSpacesRegex = invalid
+        m.ratingSpacesRegex = CreateObject("roRegex", "^ *(?![\s\S])", "")
+    end if
+    return m.ratingSpacesRegex
+end function
+
 ' The facts of a rating that is present but not text: not absent, not blank, no name, no rank, no spelling.
 function RatingFactsBad() as object
-    return { kind: "bad", absent: false, blank: false, name: invalid, rank: -1, unrated: invalid }
+    return { kind: "bad", absent: false, blank: false, spaces: false, name: invalid, rank: -1, unrated: invalid }
 end function
 
 ' The facts held by `o` (an item or a series of the snapshot); a thing that carries none reads as "bad", so a hand-made item

@@ -42,15 +42,13 @@ function AnimatedFamilyHolds(entry as object, series as dynamic) as boolean
     if not AnimatedFamilyGenresHold(KidHoldNamesOf(entry, "foldedGenres"), seriesGenres)
         return false
     end if
+    ' kid-hold-5: a known series' rating decides when present and the entry's own is ignored; a known series with no rating leaves
+    ' the entry's own to decide (the Farscape guard).
     own = RatingFactsOfEntry(entry)
-    effective = own
-    if own.blank
-        effective = seriesFacts
+    if type(series) = "roAssociativeArray"
+        return AnimatedFamilyFactsPass(KidHoldDecisiveFacts(own, seriesFacts))
     end if
-    if not AnimatedFamilyFactsPass(effective)
-        return false
-    end if
-    return AnimatedFamilyFactsPass(seriesFacts)
+    return AnimatedFamilyFactsPass(own)
 end function
 
 ' The signal on `series` alone.
@@ -93,7 +91,9 @@ function AnimatedFamilyFactsPass(facts as object) as boolean
     if RulesStrEq(facts.kind, "bad")
         return false
     end if
-    if facts.blank
+    ' Absent (kid-hold-5): no rating or only U+0020 spaces. The trim behind `unrated` only matches the NR spellings; it never
+    ' decides absent.
+    if facts.spaces = true
         return true
     end if
     if facts.name <> invalid
