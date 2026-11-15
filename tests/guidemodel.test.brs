@@ -418,6 +418,17 @@ sub main()
     check("hint: on the playing cell", GuideHints(demoModel, state, "synthetic-channel-3", demoNow).back = "Back  To the menu")
     check("hint: on the menu", GuideHints(demoModel, backTwo.state, "synthetic-channel-3", demoNow).back = "Back  Exit live TV")
     check("hint: OK on the cell on air now watches", GuideHints(demoModel, state, "synthetic-channel-3", demoNow).ok = "OK  Watch")
+    ' The menu row: Sign out, then Exit (where Back lands).
+    menu = backTwo.state
+    check("menu: Back lands on Exit", GuideMenuItem(menu) = "exit")
+    toSignOut = GuideStateKey(demoModel, menu, "left", "synthetic-channel-3", demoNow)
+    check("menu: Left moves to Sign out", toSignOut.state.onMenu and GuideMenuItem(toSignOut.state) = "signOut" and toSignOut.action.kind = "none")
+    check("menu: OK on Sign out asks to sign out", GuideStateKey(demoModel, toSignOut.state, "OK", "synthetic-channel-3", demoNow).action.kind = "signOut")
+    check("menu: Back on Sign out still exits", GuideStateKey(demoModel, toSignOut.state, "back", "synthetic-channel-3", demoNow).action.kind = "exit")
+    backToExit = GuideStateKey(demoModel, toSignOut.state, "right", "synthetic-channel-3", demoNow)
+    check("menu: Right moves back to Exit, and OK exits", GuideMenuItem(backToExit.state) = "exit" and GuideStateKey(demoModel, backToExit.state, "OK", "synthetic-channel-3", demoNow).action.kind = "exit")
+    check("menu: the hint says OK signs out on Sign out", GuideHints(demoModel, toSignOut.state, "synthetic-channel-3", demoNow).ok = "OK  Sign out")
+    check("menu: Down from Sign out returns to the grid", not GuideStateKey(demoModel, toSignOut.state, "down", "synthetic-channel-3", demoNow).state.onMenu)
     check("hint: OK on a later cell says nothing", GuideHints(demoModel, moved.state, "synthetic-channel-3", demoNow).ok = "")
 
     ' ---------------------------------------------------------------- the channel column and the channel box (reference ea9c698b, #777)

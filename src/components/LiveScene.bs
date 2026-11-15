@@ -696,6 +696,9 @@ sub onGuideAction(event as object)
         emitTuned()
     else if action.kind = "close"
         closeGuide()
+    else if action.kind = "signOut"
+        ' The scene above asks first (MainScene's Sign out dialog); the guide stays open behind it.
+        m.top.signOutRequested = true
     else if action.kind = "exit"
         stopReporting()
         m.top.exitRequested = true

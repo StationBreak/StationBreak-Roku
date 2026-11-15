@@ -18,6 +18,9 @@ sub init()
     m.detailSubtitle = m.top.findNode("detailSubtitle")
     m.detailTime = m.top.findNode("detailTime")
     m.detailOverview = m.top.findNode("detailOverview")
+    m.signOutRing = m.top.findNode("signOutRing")
+    m.signOutChip = m.top.findNode("signOutChip")
+    m.signOutLabel = m.top.findNode("signOutLabel")
     m.exitRing = m.top.findNode("exitRing")
     m.exitChip = m.top.findNode("exitChip")
     m.exitLabel = m.top.findNode("exitLabel")
@@ -142,14 +145,9 @@ sub render()
     m.detailSubtitle.text = details.subtitle
     m.detailTime.text = details.timeLine
     m.detailOverview.text = details.overview
-    m.exitRing.visible = state.onMenu
-    if state.onMenu
-        m.exitChip.color = "0xFFA040FF"
-        m.exitLabel.color = "0x101010FF"
-    else
-        m.exitChip.color = "0x24242EFF"
-        m.exitLabel.color = "0xC8C8D0FF"
-    end if
+    item = GuideMenuItem(state)
+    renderMenuEntry(m.exitRing, m.exitChip, m.exitLabel, state.onMenu and item = "exit")
+    renderMenuEntry(m.signOutRing, m.signOutChip, m.signOutLabel, state.onMenu and item = "signOut")
 
     hints = GuideHints(model, state, m.top.playingChannelId, nowMs)
     m.hints.text = hints.ok + "          " + hints.back + "          " + hints.close
@@ -177,6 +175,17 @@ sub render()
     if nowMs >= state.viewportStartMs and nowMs < state.viewportStartMs + span
         nowX = gridLeft() + (nowMs - state.viewportStartMs) * pxPerMs
         m.gridLayer.appendChild(newRect(nowX - 2, 438, 4, rowTop(GuideVisibleRows() - 1) + 84 - 438, "0xFF5050FF"))
+    end if
+end sub
+
+sub renderMenuEntry(ring as object, chip as object, label as object, focused as boolean)
+    ring.visible = focused
+    if focused
+        chip.color = "0xFFA040FF"
+        label.color = "0x101010FF"
+    else
+        chip.color = "0x24242EFF"
+        label.color = "0xC8C8D0FF"
     end if
 end sub
 

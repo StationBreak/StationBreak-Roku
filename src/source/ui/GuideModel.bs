@@ -756,6 +756,15 @@ function GuideStateOf(focus as dynamic, viewportStartMs as double, firstVisibleR
     return { focus: focus, viewportStartMs: viewportStartMs, firstVisibleRow: firstVisibleRow, onMenu: onMenu, onChannel: false }
 end function
 
+' The focused entry of the menu row: "signOut" or "exit" (a state without the field, as every state reaching the row by Back, is on Exit).
+function GuideMenuItem(state as object) as string
+    item = state.lookup("menuItem")
+    if GuideStrEq(item, "signOut")
+        return "signOut"
+    end if
+    return "exit"
+end function
+
 ' Whether the focus is on the channel column of its row rather than its cell (the reference's channel column, #631). A state without
 ' the field is on the grid.
 function GuideIsOnChannel(state as object) as boolean
@@ -848,13 +857,27 @@ end function
 ' or "exit" (leave live TV).
 '  - On the grid: arrows move (see GuideMove, GuideViewportStart); OK on a programme that is on air now tunes its channel; OK on a later
 '    cell, a slate or an unavailable cell does nothing (the reference opens an info overlay for a later programme; not built yet).
-'  - On the menu row (the Exit entry): Down returns to the playing cell, OK and Back exit, the other arrows do nothing.
+'  - On the menu row (Sign out, then Exit, where Back lands): Left and Right move between them, OK does the focused one ("signOut" or
+'    "exit"), Back exits, Down returns to the playing cell, Up does nothing.
 function GuideStateKey(model as object, state as object, key as string, playingChannelId as dynamic, nowMs as double) as object
     none = GuideNoAction()
     if key = "options"
         return { state: state, action: { kind: "close", channelId: invalid } }
     end if
     if state.onMenu
+        ' The menu row holds Sign out, then Exit (where Back lands). Left and Right move between them; OK does the focused one; Back
+        ' exits from either.
+        if key = "left" or key = "right"
+            moved = GuideStateOf(state.focus, state.viewportStartMs, state.firstVisibleRow, true)
+            moved.menuItem = "exit"
+            if key = "left"
+                moved.menuItem = "signOut"
+            end if
+            return { state: moved, action: none }
+        end if
+        if key = "OK" and GuideMenuItem(state) = "signOut"
+            return { state: state, action: { kind: "signOut", channelId: invalid } }
+        end if
         if key = "OK" or key = "back"
             return { state: state, action: { kind: "exit", channelId: invalid } }
         end if
@@ -964,6 +987,11 @@ end function
 ' The hint row: what OK and Back do from here, so leaving live TV is never a surprise (the reference's GuideScreen hints).
 function GuideHints(model as object, state as object, playingChannelId as dynamic, nowMs as double) as object
     hints = { ok: "", back: "Back  To the menu", close: "*  Hide guide" }
+    if state.onMenu and GuideMenuItem(state) = "signOut"
+        hints.ok = "OK  Sign out"
+        hints.back = "Back  Exit live TV"
+        return hints
+    end if
     if state.onMenu
         hints.ok = "OK  Exit live TV"
         hints.back = "Back  Exit live TV"

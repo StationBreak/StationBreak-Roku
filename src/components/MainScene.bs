@@ -1,6 +1,6 @@
 ' Sign-in first, unless a session is stored, then the live scene. A stream handed in at launch (the demo, streamUrl=...) needs no
-' sign-in and goes straight to the live scene. Rewind on the live scene asks to sign out (an owner's choice for now: a settings screen
-' does not exist yet).
+' sign-in and goes straight to the live scene. Sign out is the guide menu row's entry
+' next to Exit (the owner's choice, 2026-11-15: a settings screen does not exist yet).
 
 sub init()
     m.top.backgroundColor = "0x000000FF"
@@ -10,6 +10,7 @@ sub init()
     m.live.observeField("streamUrl", "onDemoStream")
     m.live.observeField("syntheticLibrary", "onDemoLibrary")
     m.live.observeField("sessionExpired", "onSessionExpired")
+    m.live.observeField("signOutRequested", "onSignOutRequested")
     m.signin.callFunc("beginSignIn")
 end sub
 
@@ -60,19 +61,21 @@ sub showSignIn()
     m.signin.setFocus(true)
 end sub
 
-function onKeyEvent(key as string, press as boolean) as boolean
-    if press and key = "rewind" and m.live.visible
-        dialog = CreateObject("roSGNode", "StandardMessageDialog")
-        dialog.title = "Sign out"
-        dialog.message = ["Sign out of this server? You will need your user name and password to sign in again."]
-        dialog.buttons = ["Sign out", "Cancel"]
-        dialog.observeFieldScoped("buttonSelected", "onSignOutChoice")
-        m.signOutDialog = dialog
-        m.top.dialog = dialog
-        return true
+' Sign out is in the guide's menu row (next to Exit): the live scene asks, and this confirms. Rewind is the live picture's "back 10 s"
+' (spec 20), so it no longer signs out.
+sub onSignOutRequested()
+    if not m.live.signOutRequested or not m.live.visible
+        return
     end if
-    return false
-end function
+    m.live.signOutRequested = false
+    dialog = CreateObject("roSGNode", "StandardMessageDialog")
+    dialog.title = "Sign out"
+    dialog.message = ["Sign out of this server? You will need your user name and password to sign in again."]
+    dialog.buttons = ["Sign out", "Cancel"]
+    dialog.observeFieldScoped("buttonSelected", "onSignOutChoice")
+    m.signOutDialog = dialog
+    m.top.dialog = dialog
+end sub
 
 sub onSignOutChoice(event as object)
     index = event.getData()
