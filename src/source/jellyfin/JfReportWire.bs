@@ -1,0 +1,161 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The playback reporting calls (F1.5, ADR-0018), ported from the reference's MediaCalls.report / userData / markPlayed and the
+' Vega OS port's reportWire.ts: Sessions/Playing, /Progress and /Stopped, UserItems/{id}/UserData and UserPlayedItems/{id}. What to
+' report and when (the safe position, the cadence, a failed stop) is the reporter's decision, not this file's.
+'
+' A report is { itemId, sourceId, playSessionId (or invalid), positionMs, isPaused, playMethod (or invalid), canSeek }. Its position
+' is milliseconds; the body carries ticks. Nothing here is a credential: the token travels only in the Authorization header.
+
+' The play methods the server knows.
+function JfPlayMethods() as object
+    return ["DirectPlay", "DirectStream", "Transcode"]
+end function
+
+' The body of Sessions/Playing, /Progress and /Stopped, with the reference's members and order: ItemId, MediaSourceId, PositionTicks,
+' PlaySessionId (left out when invalid), then IsPaused, PlayMethod (left out when invalid) and CanSeek when `withPaused`, then
+' Failed (only when `failed`). { ok: true, value: text } or { ok: false, reason: "Unknown" } for a report that is not well formed.
+function JfReportBody(report as dynamic, withPaused as boolean, failed as boolean) as object
+    if type(report) <> "roAssociativeArray"
+        return JfFail("Unknown")
+    end if
+    if not JfIsSegmentId(report.itemId) or not JfIsSegmentId(report.sourceId)
+        return JfFail("Unknown")
+    end if
+    ticks = JfTicksText(report.positionMs)
+    if ticks = invalid
+        return JfFail("Unknown")
+    end if
+    members = [["ItemId", JfJsonQuote(report.itemId, 128)], ["MediaSourceId", JfJsonQuote(report.sourceId, 128)], ["PositionTicks", ticks]]
+    playSession = report.lookup("playSessionId")
+    if playSession <> invalid
+        if not JfIsSegmentId(playSession)
+            return JfFail("Unknown")
+        end if
+        members.push(["PlaySessionId", JfJsonQuote(playSession, 128)])
+    end if
+    if withPaused
+        if not JfReportIsBool(report.isPaused) or not JfReportIsBool(report.canSeek)
+            return JfFail("Unknown")
+        end if
+        members.push(["IsPaused", JfReportBoolText(report.isPaused)])
+        method = report.lookup("playMethod")
+        if method <> invalid
+            if not JfReportIsPlayMethod(method)
+                return JfFail("Unknown")
+            end if
+            members.push(["PlayMethod", JfJsonQuote(method, 32)])
+        end if
+        members.push(["CanSeek", JfReportBoolText(report.canSeek)])
+    end if
+    if failed
+        members.push(["Failed", "true"])
+    end if
+    return JfOk(JfJsonObject(members))
+end function
+
+function JfReportIsBool(value as dynamic) as boolean
+    kind = type(value)
+    return kind = "Boolean" or kind = "roBoolean"
+end function
+
+function JfReportBoolText(value as boolean) as string
+    if value
+        return "true"
+    end if
+    return "false"
+end function
+
+function JfReportIsPlayMethod(value as dynamic) as boolean
+    if not JfIsText(value)
+        return false
+    end if
+    for each known in JfPlayMethods()
+        if JfSame(value, known)
+            return true
+        end if
+    end for
+    return false
+end function
+
+' POST Sessions/Playing: playback of the report's item began.
+function JfReqReportStart(report as dynamic) as object
+    return JfReqReport("Sessions/Playing", report, true, false)
+end function
+
+' POST Sessions/Playing/Progress: how far playback has got.
+function JfReqReportProgress(report as dynamic) as object
+    return JfReqReport("Sessions/Playing/Progress", report, true, false)
+end function
+
+' POST Sessions/Playing/Stopped: playback ended at the report's position, which is what stores a resume point. `failed` marks an end
+' caused by an error; it is sent on this call only.
+function JfReqReportStopped(report as dynamic, failed as boolean) as object
+    return JfReqReport("Sessions/Playing/Stopped", report, false, failed)
+end function
+
+function JfReqReport(path as string, report as dynamic, withPaused as boolean, failed as boolean) as object
+    body = JfReportBody(report, withPaused, failed)
+    if not body.ok
+        return body
+    end if
+    return JfOk(JfRequest("POST", path, [], body.value, "authHeader", invalid))
+end function
+
+' GET UserItems/{id}/UserData: the signed-in user's resume position and played flag for the item.
+function JfReqUserData(item as dynamic) as object
+    id = JfIdOf(item)
+    if id = invalid
+        return JfFail("Unknown")
+    end if
+    return JfOk(JfRequest("GET", "UserItems/" + id + "/UserData", [], invalid, "authHeader", invalid))
+end function
+
+' POST UserPlayedItems/{id}: marks the item played for the signed-in user.
+function JfReqMarkPlayed(item as dynamic) as object
+    id = JfIdOf(item)
+    if id = invalid
+        return JfFail("Unknown")
+    end if
+    return JfOk(JfRequest("POST", "UserPlayedItems/" + id, [], invalid, "authHeader", invalid))
+end function
+
+' The answer to UserItems/{id}/UserData: { ok: true, value: { positionMs, played } }. The answer fails as a whole (NotJellyfin) when it
+' is not a JSON object or a field it sends has the wrong type: PlaybackPositionTicks a whole number (absent: 0; null fails, as the
+' reference's non-nullable Long does; a negative one is the start), Played a boolean (absent: false). A 401 is SessionExpired (the
+' call is token-bearing).
+function JfParseUserData(response as dynamic) as object
+    body = JfBodyOf(response, true, JfMaxBodyBytes())
+    if not body.ok
+        return body
+    end if
+    root = JfJsonRoot(body.value)
+    if type(root) <> "roAssociativeArray"
+        return JfFail("NotJellyfin")
+    end if
+    positionMs = 0#
+    if root.doesExist("PlaybackPositionTicks")
+        ticks = root.lookup("PlaybackPositionTicks")
+        kind = type(ticks)
+        if kind = "Integer" or kind = "roInt" or kind = "roInteger"
+            if ticks > 0
+                positionMs = 0# + (ticks \ 10000)
+            end if
+        else if kind = "LongInteger" or kind = "roLongInteger"
+            if ticks > 0&
+                positionMs = 0# + (ticks \ 10000&)
+            end if
+        else
+            return JfFail("NotJellyfin")
+        end if
+    end if
+    played = false
+    if root.doesExist("Played")
+        flag = root.lookup("Played")
+        if not JfReportIsBool(flag)
+            return JfFail("NotJellyfin")
+        end if
+        played = flag
+    end if
+    return JfOk({ positionMs: positionMs, played: played })
+end function

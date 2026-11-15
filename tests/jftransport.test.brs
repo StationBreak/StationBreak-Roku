@@ -274,7 +274,7 @@ sub main()
     reason("a parser name that is not text", JfParseAnswer(5, resp(200, "{}"), {}), "Unknown")
     reason("a redirect status that reaches a parser", JfParseAnswer("userMe", resp(302, ""), {}), "Redirected")
     reason("too large", JfParseAnswer("userMe", { status: 200, headers: {}, body: "", tooLarge: true }, {}), "ServerError")
-    check("every parser name is listed", JfParserNames().count() = 15)
+    check("every parser name is listed", JfParserNames().count() = 17)
     for each name in JfParserNames()
         check("listed parser " + name + " answers something", type(JfParseAnswer(name, resp(200, "x"), { startIndex: 0, limit: 50, libraryId: "0123456789abcdef0123456789abcdef", asked: "0123456789abcdef0123456789abcdef" })) = "roAssociativeArray")
     end for

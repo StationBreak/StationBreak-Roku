@@ -2149,6 +2149,26 @@ jellyfinSection(
 );
 
 jellyfinSection(
+  "7d2 jellyfin playback reporting calls",
+  "jellyfin playback reporting calls",
+  [
+    "core/StrictJson",
+    "core/CanonicalId",
+    "jellyfin/JfAddress",
+    "jellyfin/JfAuth",
+    "jellyfin/JfErrors",
+    "jellyfin/JfDevice",
+    "jellyfin/JfRequests",
+    "jellyfin/JfWire",
+    "jellyfin/JfItemsWire",
+    "jellyfin/JfReportWire",
+    "jellyfin/JfTransportParse",
+  ],
+  "jfreport.test.brs",
+  30,
+);
+
+jellyfinSection(
   "7e jellyfin sign-in, probe and library parsers",
   "jellyfin sign-in, probe and library parsers",
   [
@@ -2253,6 +2273,7 @@ jellyfinSection(
     "jellyfin/JfRequests",
     "jellyfin/JfWire",
     "jellyfin/JfItemsWire",
+    "jellyfin/JfReportWire",
     "jellyfin/JfTransportPlan",
     "jellyfin/JfTransportParse",
     "jellyfin/JfDebugSignIn",
