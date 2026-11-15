@@ -1658,6 +1658,46 @@ section("4n8 recipe resolver, themed recipes", () => {
   }
 });
 
+// 4o2. The best-fit selection of rules format 5 (the spread day end): SchedBestFit and SchedBestGroupedFit, the port of
+// Breaks.kt's bestFit and bestGroupedFit (through the Vega OS port breaks.ts and its test bestFit.test.ts, one to one), run
+// headlessly.
+section("4o2 best fit", () => {
+  try {
+    const staging = path.join(
+      root,
+      "out",
+      ".roku-deploy-staging",
+      "source",
+      "core",
+    );
+    const out = execFileSync(
+      path.join(root, "node_modules", ".bin", "brs"),
+      [
+        path.join(staging, "Breaks.brs"),
+        path.join(root, "tests", "bestfit.test.brs"),
+      ],
+      { cwd: root, encoding: "utf-8" },
+    );
+    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+    const ran = done !== null ? Number(done[1]) : 0;
+    const tests = /^TESTS BestFitTest (\d+)$/m.exec(out);
+    const ok =
+      done !== null &&
+      Number(done[2]) === 0 &&
+      ran >= 1000 &&
+      tests !== null &&
+      Number(tests[1]) === 12 &&
+      !out.includes("FAIL");
+    record(
+      "best fit",
+      ok,
+      ok ? "" : `ran ${ran}: ${out.trim().slice(0, 2000)}`,
+    );
+  } catch (e) {
+    record("best fit", false, e.message);
+  }
+});
+
 // 4o. The play orders (issue #6, part 1): the key-order vectors (key-order.json, key-order-v2.json, key-order-v3.json), generated
 // from the reference files at test time, then the hand-written cases for "Verify your client" items 17 and 22.
 section("4o key order vectors", () => {
@@ -3105,6 +3145,7 @@ const sectionWeights = {
   "4n6 lineup model, kid status and leftovers": 36,
   "4n7 recipe resolver": 216,
   "4n8 recipe resolver, themed recipes": 142,
+  "4o2 best fit": 93,
   "4o key order vectors": 31,
   "4p lineup vectors": 77,
   "4q day timing": 47,

@@ -1,0 +1,238 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' Ported from Breaks.kt (rules format 5's best-fit selection, the spread day end) through the Vega OS port breaks.ts,
+' which was itself ported one to one from the reference.
+'
+' BrightScript has no closures, so the weight and group FUNCTIONS of the TypeScript become parallel arrays the caller
+' fills: weightsMs[i] is the weight in milliseconds of candidate i and groupKeys[i] is its group (a canonical ID). The
+' fits return the positions of the chosen candidates, ascending, exactly as bestFit and bestGroupedFit do.
+
+' At most this many candidates are looked at; the rest of the pool is ignored.
+function SchedMaxFitCandidates() as integer
+    return 64
+end function
+
+' The largest budget looked at, in seconds: one day, the longest epoch. A longer budget is cut to it, so a weight (at
+' most this plus one once clamped) and the sum of SchedMaxFitCandidates() of them stay far inside an Int.
+function SchedBreaksMaxBudgetSeconds() as integer
+    return 86400
+end function
+
+' The budget in whole seconds, rounded down and cut to one day. Zero or less gives -1: the callers answer an empty
+' result for it, and only its sign matters.
+function SchedBreaksBudgetSeconds(budgetMs as double) as integer
+    seconds = Int(budgetMs / 1000#)
+    if seconds <= 0
+        return -1
+    end if
+    if seconds > SchedBreaksMaxBudgetSeconds()
+        return SchedBreaksMaxBudgetSeconds()
+    end if
+    return Cint(seconds)
+end function
+
+' [ms] in whole seconds, rounded up, without overflow; past the largest budget it is clamped to one more. A weight is
+' at least one second: the TypeScript throws a RangeError for a smaller one, which BrightScript cannot do portably, so
+' the two entry points below return invalid for it (callers treat invalid as "refused").
+function SchedBreaksSeconds(ms as double) as integer
+    if ms > (SchedBreaksMaxBudgetSeconds() + 1) * 1000#
+        return SchedBreaksMaxBudgetSeconds() + 1
+    end if
+    ' ceil(ms / 1000), written as -Int(-x): Int() floors, also for a negative argument. Cint() narrows the Double that
+    ' Int() gives back for a Double to the Integer this function returns (the value is whole either way).
+    up = -Int(-ms / 1000#)
+    return Cint(up)
+end function
+
+' The subset sums, sparse. The TypeScript keeps reach as a dense array of budget + 1 entries and walks every second of it
+' for every candidate: up to 64 x 86,400 steps for a day, which is slow on a Roku and far slower in the headless
+' interpreter. Here only the sums actually reached are visited. The result is the same: a sum is set by the first
+' candidate (in order) that reaches it from a sum reached before that candidate, and the largest sum reached wins.
+' A state is an associative array: reach (the decimal sum as key: an associative array's case folding cannot touch digits)
+' to the index that first reached it, sums (the reached sums, in the order reached) and best (the largest).
+function SchedBreaksNewSums() as object
+    reach = {}
+    reach["0"] = -2
+    return {reach: reach, sums: [0], best: 0}
+end function
+
+' Adds w to each sum in state.sums[0 .. last] (the sums reached before this step) that stays within budget and is not yet
+' reached, marking it as reached by `index`.
+sub SchedBreaksAddWeight(state as object, last as integer, w as integer, budget as integer, index as integer)
+    reach = state.reach
+    sums = state.sums
+    for k = 0 to last
+        s = sums[k] + w
+        if s <= budget
+            key = s.toStr()
+            if reach[key] = invalid
+                reach[key] = index
+                sums.push(s)
+                if s > state.best
+                    state.best = s
+                end if
+            end if
+        end if
+    end for
+end sub
+
+' The positions in weightsMs (ascending) of the candidates whose weights add up to the most seconds that fit in
+' budgetMs (a whole-second subset-sum). Weights round up and the budget rounds down, so the real sum never exceeds the
+' budget. Ties go to the set reached first when candidates are taken in order. Only the first
+' SchedMaxFitCandidates() candidates that fit alone count, and a budget over one day counts as one day. Returns invalid
+' when a weight is under one second.
+function SchedBestFit(weightsMs as object, budgetMs as double) as object
+    budget = SchedBreaksBudgetSeconds(budgetMs)
+    if budget <= 0
+        return []
+    end if
+    positions = []
+    for index = 0 to weightsMs.count() - 1
+        ' The TypeScript evaluates seconds() for every candidate before the cap, and it throws for a weight under one
+        ' second, so the whole pool is checked here too.
+        if weightsMs[index] < 1000#
+            return invalid
+        end if
+        fits = SchedBreaksSeconds(weightsMs[index]) <= budget
+        if fits and positions.count() < SchedMaxFitCandidates()
+            positions.push(index)
+        end if
+    end for
+    pool = []
+    for each position in positions
+        pool.push(weightsMs[position])
+    end for
+    ' reach[s]: the index in `pool` of the item that first made s reachable; the sum before it is s - w(item).
+    state = SchedBreaksNewSums()
+    for index = 0 to pool.count() - 1
+        SchedBreaksAddWeight(state, state.sums.count() - 1, SchedBreaksSeconds(pool[index]), budget, index)
+    end for
+    chosen = []
+    for index = 0 to pool.count() - 1
+        chosen.push(false)
+    end for
+    s = state.best
+    while s > 0
+        index = state.reach[s.toStr()]
+        chosen[index] = true
+        s = s - SchedBreaksSeconds(pool[index])
+    end while
+    result = []
+    for i = 0 to positions.count() - 1
+        if chosen[i]
+            result.push(positions[i])
+        end if
+    end for
+    return result
+end function
+
+' The cut and the cap, as positions in groupKeys/weightsMs: a group whose first candidate does not fit alone passes the
+' group over, losing that candidate and the group's later ones, then the first SchedMaxFitCandidates() positions remain.
+' Returns invalid when a weight is under one second, as SchedBestFit.
+function SchedBreaksGroupedPool(groupKeys as object, weightsMs as object, budget as integer) as object
+    passedOver = {}
+    pool = []
+    for position = 0 to weightsMs.count() - 1
+        group = groupKeys[position]
+        if weightsMs[position] < 1000#
+            return invalid
+        end if
+        fits = SchedBreaksSeconds(weightsMs[position]) <= budget
+        if not fits
+            passedOver[group] = true
+        end if
+        if fits
+            if passedOver[group] = invalid
+                pool.push(position)
+            end if
+        end if
+    end for
+    limit = pool.count()
+    if limit > SchedMaxFitCandidates()
+        limit = SchedMaxFitCandidates()
+    end if
+    result = []
+    for i = 0 to limit - 1
+        result.push(pool[i])
+    end for
+    return result
+end function
+
+' Like SchedBestFit for the ordered modes, where within a group only a prefix (in candidate order) may be taken. A
+' group's first candidate that does not fit alone passes the group over: it and the group's later candidates are
+' dropped, as in the end-of-day fill. At most one prefix is taken per group. Returns positions in the candidate list,
+' ascending, or invalid when a weight is under one second.
+function SchedBestGroupedFit(groupKeys as object, weightsMs as object, budgetMs as double) as object
+    budget = SchedBreaksBudgetSeconds(budgetMs)
+    if budget <= 0
+        return []
+    end if
+    positions = SchedBreaksGroupedPool(groupKeys, weightsMs, budget)
+    if positions = invalid
+        return invalid
+    end if
+    pool = []
+    for each position in positions
+        pool.push(weightsMs[position])
+    end for
+    ' Group order: a TypeScript Map keeps insertion order, but an associative array does not keep order and its keys
+    ' ignore case, so the group keys are kept in an roArray in first-seen order beside an associative array from key to
+    ' index. The keys are canonical IDs, lower-case hex, so case folding cannot merge two of them.
+    groupNames = []
+    groupAt = {}
+    members = []
+    for index = 0 to pool.count() - 1
+        group = groupKeys[positions[index]]
+        if groupAt[group] = invalid
+            groupAt[group] = groupNames.count()
+            groupNames.push(group)
+            members.push([])
+        end if
+        list = members[groupAt[group]]
+        list.push(index)
+    end for
+    ' prefixSum[i]: the weight of the group's prefix that ends with pool item i.
+    prefixSum = []
+    for index = 0 to pool.count() - 1
+        prefixSum.push(0)
+    end for
+    for each list in members
+        running = 0
+        for each index in list
+            running = running + SchedBreaksSeconds(pool[index])
+            prefixSum[index] = running
+        end for
+    end for
+    ' reach[s]: the pool index of the last item of the prefix that first made s reachable. Each group adds its prefixes
+    ' to the sums reached before the group only, so no two prefixes of one group are added together.
+    state = SchedBreaksNewSums()
+    for each list in members
+        last = state.sums.count() - 1
+        for each index in list
+            SchedBreaksAddWeight(state, last, prefixSum[index], budget, index)
+        end for
+    end for
+    chosen = []
+    for index = 0 to pool.count() - 1
+        chosen.push(false)
+    end for
+    s = state.best
+    while s > 0
+        last = state.reach[s.toStr()]
+        ' The prefix is the group's items up to and including `last`.
+        list = members[groupAt[groupKeys[positions[last]]]]
+        for each index in list
+            if index <= last
+                chosen[index] = true
+            end if
+        end for
+        s = s - prefixSum[last]
+    end while
+    result = []
+    for i = 0 to positions.count() - 1
+        if chosen[i]
+            result.push(positions[i])
+        end if
+    end for
+    return result
+end function
