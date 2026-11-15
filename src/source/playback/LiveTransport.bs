@@ -1,0 +1,139 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' Pause, back and skip ahead on a live channel (spec 20, ADR-0021), for the live scene: one transport per program block played. Pure: the
+' scene passes the clock (`nowMs`, epoch ms) and the player's media position (`playerMs`, ms; invalid when the player cannot say) and
+' carries out the actions it gets back. Simplified from the reference's BehindPlay to this port's live scene; the rules are the owner's:
+'   - the schedule never moves: pausing or stepping back puts the viewer behind, and catching up happens at the item's end, where the
+'     next item starts at the schedule's position for it (a "catchUp" action);
+'   - Back steps 10 s, never before the block's in-point (the start of the item as this block airs it, not where the viewer joined);
+'   - Ahead steps 30 s, never past the lesser of live and the block's cut; reaching live is a "goLive" action;
+'   - steps add up and settle into one seek (StepSettle) on the key's release.
+' A transport is { block, mode ("live" or "behind"), paused, mediaMs, asOfMs, settle }. Actions are AAs: { kind: "pause" },
+' { kind: "resume" }, { kind: "seek", toMs }, { kind: "goLive" }, { kind: "catchUp" }.
+
+function LiveTransportNew(block as object) as object
+    return { block: block, mode: "live", paused: false, mediaMs: 0#, asOfMs: 0#, settle: StepSettleNew(400#, LiveTransportReleaseFallbackMs()) }
+end function
+
+' How long a step waits for a release that never comes before it settles anyway (LiveTimings.flipReleaseFallback).
+function LiveTransportReleaseFallbackMs() as double
+    return 1000#
+end function
+
+function LiveTransportIsBehind(t as dynamic) as boolean
+    if type(t) <> "roAssociativeArray"
+        return false
+    end if
+    return t.mode = "behind"
+end function
+
+' Where the media is at `nowMs`: the player's position when it says, else the last known position moved on while playing.
+function LiveTransportMediaMs(t as object, nowMs as double, playerMs as dynamic) as double
+    if playerMs <> invalid
+        return 0# + playerMs
+    end if
+    if t.mode = "live"
+        return TransportLiveMs(t.block, nowMs)
+    end if
+    if t.paused
+        return t.mediaMs
+    end if
+    return t.mediaMs + (nowMs - t.asOfMs)
+end function
+
+' How far behind live the viewer is at `nowMs` (0 while live).
+function LiveTransportBehindMs(t as object, nowMs as double, playerMs as dynamic) as double
+    if t.mode = "live"
+        return 0#
+    end if
+    return TransportBehindMs(TransportLiveMs(t.block, nowMs), LiveTransportMediaMs(t, nowMs, playerMs))
+end function
+
+sub LiveTransportAt(t as object, mediaMs as double, nowMs as double)
+    t.mediaMs = mediaMs
+    t.asOfMs = nowMs
+end sub
+
+' Play/Pause: pause holds the picture (the viewer is now behind); play carries on from the paused place.
+function LiveTransportToggle(t as object, nowMs as double, playerMs as dynamic) as object
+    media = LiveTransportMediaMs(t, nowMs, playerMs)
+    if t.paused
+        t.paused = false
+        LiveTransportAt(t, media, nowMs)
+        return [{ kind: "resume" }]
+    end if
+    t.mode = "behind"
+    t.paused = true
+    LiveTransportAt(t, media, nowMs)
+    return [{ kind: "pause" }]
+end function
+
+' A Back or Ahead press at `nowMs` ("back" or "ahead"). Ahead while live and playing does nothing. The step aims the pending target (the
+' last one, else the media position) and waits for the release.
+function LiveTransportStepKey(t as object, direction as string, nowMs as double, playerMs as dynamic) as object
+    if direction = "ahead" and t.mode = "live" and not t.paused
+        return []
+    end if
+    StepSettleKey(t.settle, nowMs, nowMs)
+    fromMs = LiveTransportMediaMs(t, nowMs, playerMs)
+    if t.settle.target <> invalid
+        fromMs = t.settle.target.toMs
+    end if
+    liveMs = TransportLiveMs(t.block, nowMs)
+    toMs = TransportStep(fromMs, direction, t.block, liveMs)
+    StepSettleAim(t.settle, toMs, direction = "ahead" and TransportReachesLive(toMs, liveMs, TransportCutMs(t.block)))
+    return []
+end function
+
+' The step key came up: the steps settle into one seek (or, at live, a goLive) when due.
+function LiveTransportStepReleased(t as object, nowMs as double) as object
+    if StepSettleReleased(t.settle, nowMs)
+        return LiveTransportSettle(t, nowMs)
+    end if
+    return []
+end function
+
+' A clock tick (the scene's transport timer): a settle that fell due, and the catch-up when a behind play reaches the block's cut.
+function LiveTransportTick(t as object, nowMs as double, playerMs as dynamic) as object
+    if StepSettleIsDue(t.settle, nowMs)
+        return LiveTransportSettle(t, nowMs)
+    end if
+    if t.mode = "behind" and not t.paused
+        if LiveTransportMediaMs(t, nowMs, playerMs) >= TransportCutMs(t.block)
+            return [{ kind: "catchUp" }]
+        end if
+    end if
+    return []
+end function
+
+function LiveTransportSettle(t as object, nowMs as double) as object
+    target = StepSettleTake(t.settle)
+    if target = invalid
+        return []
+    end if
+    if target.live
+        t.mode = "live"
+        t.paused = false
+        return [{ kind: "goLive" }]
+    end if
+    t.mode = "behind"
+    LiveTransportAt(t, target.toMs, nowMs)
+    return [{ kind: "seek", toMs: target.toMs }]
+end function
+
+' The line the live scene shows while behind or paused, "" while live: "Paused" or "Behind live", with the minutes.
+function LiveTransportLine(t as dynamic, nowMs as double, playerMs as dynamic) as string
+    if not LiveTransportIsBehind(t)
+        return ""
+    end if
+    behind = LiveTransportBehindMs(t, nowMs, playerMs)
+    minutesBehind = Int(behind / 60000#)
+    text = "Behind live"
+    if t.paused
+        text = "Paused"
+    end if
+    if minutesBehind >= 1
+        return text + " " + Chr(183) + " " + minutesBehind.toStr() + " min behind"
+    end if
+    return text
+end function
