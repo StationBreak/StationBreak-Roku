@@ -30,7 +30,7 @@ sub runReports()
         if type(msg) = "roSGNodeEvent"
             if msg.getField() = "event"
                 event = msg.getData()
-                if type(event) = "roAssociativeArray" and type(event.type) = "roString"
+                if type(event) = "roAssociativeArray" and (type(event.type) = "roString" or type(event.type) = "String")
                     running = ReportWorkerHandle(worker, event)
                 end if
             end if
