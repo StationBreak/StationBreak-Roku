@@ -223,7 +223,7 @@ sub renderCell(cell as object, visible as object, x as float, top as float, w as
     ' A 4 px gap shows the edge between two cells.
     m.gridLayer.appendChild(newRect(x, top, w - 4, 84, fill))
     ' Too narrow for a title (under about 10 minutes): no text; the details panel has it when focused.
-    if w >= 120
+    if w >= GuideCompactBelowPx()
         title = cell.title
         if visible.fromMs > cell.startMs
             title = "< " + title

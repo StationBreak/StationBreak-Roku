@@ -159,6 +159,80 @@ function GuideIsBreak(block as object) as boolean
     return flag
 end function
 
+' The width, in pixels, below which the overlay draws a cell with no label (the reference's CompactBelow), and the grid's width for
+' the viewport span (GuideOverlay.bs gridWidth()).
+function GuideCompactBelowPx() as float
+    return 120
+end function
+
+function GuideGridWidthPx() as float
+    return 1476
+end function
+
+' The time a break must last on the grid to be a focus stop (the reference's narrowBreakBelowMs): a shorter one is drawn too narrow
+' for its label, and Left, Right, Up and Down pass it by (GuideIsNarrowBreak). About 7 minutes on this screen.
+function GuideNarrowBreakBelowMs() as double
+    return GuideCompactBelowPx() / GuideGridWidthPx() * GuideViewportSpanMs()
+end function
+
+' Whether `cell` is a break too narrow to be a focus stop: drawn on the grid as less than the model's narrowBreakBelowMs of time,
+' from the origin as the grid draws it. A model with no narrowBreakBelowMs makes every break a stop.
+function GuideIsNarrowBreak(model as object, cell as object) as boolean
+    if cell.kind <> "break"
+        return false
+    end if
+    below = model.narrowBreakBelowMs
+    if GetInterface(below, "ifDouble") = invalid and GetInterface(below, "ifFloat") = invalid and GetInterface(below, "ifInt") = invalid
+        return false
+    end if
+    from = cell.startMs
+    if from < model.originMs
+        from = model.originMs
+    end if
+    return cell.endMs - from < below
+end function
+
+' Each break cell with the start (upNextMs) and title (upNextTitle) of the programme past the breaks that follow it, invalid when a
+' slate or nothing follows (the title also for an unavailable programme): the reference's withUpNext.
+sub GuideWithUpNext(cells as object)
+    for i = 0 to cells.count() - 1
+        cell = cells[i]
+        if cell.kind = "break"
+            cell.upNextMs = invalid
+            cell.upNextTitle = invalid
+            j = i + 1
+            while j < cells.count() and cells[j].kind = "break"
+                j = j + 1
+            end while
+            if j < cells.count()
+                following = cells[j]
+                if following.kind = "program"
+                    cell.upNextMs = following.startMs
+                    cell.upNextTitle = following.title
+                else if following.kind = "unavailable"
+                    cell.upNextMs = following.startMs
+                end if
+            end if
+        end if
+    end for
+end sub
+
+' A break's meta line: "Up next: <title> at <time>", or "Up next at <time>" when the programme that follows has no title (it is
+' unavailable) or nothing does; the time is when it starts, or the break's end when nothing follows (the reference's upNextLine).
+function GuideUpNextLine(cell as object, utcOffsetMinutes as integer) as string
+    atMs = cell.endMs
+    if cell.upNextMs <> invalid
+        atMs = cell.upNextMs
+    end if
+    time = GuideClockText(atMs, utcOffsetMinutes)
+    if GuideIsString(cell.upNextTitle)
+        if len(cell.upNextTitle.trim()) > 0
+            return "Up next: " + cell.upNextTitle + " at " + time
+        end if
+    end if
+    return "Up next at " + time
+end function
+
 ' The name of a station break cell (the reference's guide_station_break), shown in capitals on the cell.
 function GuideStationBreak() as string
     return "Station break"
@@ -244,6 +318,7 @@ function GuideCellsOf(channel as object, items as object, fromMs as double, toMs
             end if
         end if
     end for
+    GuideWithUpNext(cells)
     return cells
 end function
 
@@ -279,7 +354,7 @@ function GuideBuildModel(lineup as object, nowMs as double, spanMs as double) as
             end while
         end if
     end for
-    return { originMs: origin, endMs: windowEnd, nowMs: nowMs, rows: rows }
+    return { originMs: origin, endMs: windowEnd, nowMs: nowMs, rows: rows, narrowBreakBelowMs: GuideNarrowBreakBelowMs() }
 end function
 
 ' The part of a cell inside the viewport [viewportStartMs, viewportStartMs + viewportSpanMs): { fromMs, toMs }, or invalid when none
@@ -498,16 +573,19 @@ function GuideMove(model as object, focus as object, direction as string, nowMs 
     end if
     row = model.rows[found.row]
     if direction = "left" or direction = "right"
-        target = found.cell - 1
+        ' Left and Right pass over a narrow break (GuideIsNarrowBreak); wider breaks are stops.
+        stepBy = -1
         if direction = "right"
-            target = found.cell + 1
+            stepBy = 1
         end if
-        if target >= 0
-            if target < row.cells.count()
-                cell = row.cells[target]
+        target = found.cell + stepBy
+        while target >= 0 and target < row.cells.count()
+            cell = row.cells[target]
+            if not GuideIsNarrowBreak(model, cell)
                 return GuideFocusOf(row.channelId, cell.startMs, cell.startMs, model.originMs)
             end if
-        end if
+            target = target + stepBy
+        end while
         return focus
     end if
     anchor = focus.anchorMs
@@ -520,10 +598,35 @@ function GuideMove(model as object, focus as object, direction as string, nowMs 
     for each candidate in GuideRowsFrom(model.rows.count(), found.row, direction)
         target = model.rows[candidate]
         if target.cells.count() > 0
-            return GuideFocusOf(target.channelId, GuideCellNear(target.cells, anchor).startMs, anchor, model.originMs)
+            return GuideFocusOf(target.channelId, GuideStopNear(model, target.cells, anchor).startMs, anchor, model.originMs)
         end if
     end for
     return focus
+end function
+
+' GuideCellNear, except that a narrow break is not a stop: the cell after it, else the one before it (it ends the row), else it after
+' all (the reference's moveVertically).
+function GuideStopNear(model as object, cells as object, anchor as double) as object
+    landed = 0
+    for i = 0 to cells.count() - 1
+        if cells[i].startMs <= anchor
+            landed = i
+        end if
+    end for
+    if not GuideIsNarrowBreak(model, cells[landed])
+        return cells[landed]
+    end if
+    for i = landed + 1 to cells.count() - 1
+        if not GuideIsNarrowBreak(model, cells[i])
+            return cells[i]
+        end if
+    end for
+    for i = landed - 1 to 0 step -1
+        if not GuideIsNarrowBreak(model, cells[i])
+            return cells[i]
+        end if
+    end for
+    return cells[landed]
 end function
 
 ' The cell holding the time, else the last cell that starts before it, else the first cell. cells is not empty.
@@ -933,8 +1036,8 @@ end function
 
 ' The details panel for the focused cell (spec 17, decision 6): { title, subtitle, channelLine, timeLine, overview }; all "" with no
 ' focus. timeLine says "Now: 8:00 PM - 9:00 PM", "Starts in 25 min: ..." for a programme under an hour away, or "Starts ..."
-' (with "Tomorrow" where it is on another day) otherwise; a slate says "Off air until ...". A station break's title is "Station break
-' · Up next at ..." (the reference's program_station_break_up_next), with the end of the break as the time.
+' (with "Tomorrow" where it is on another day) otherwise; a slate says "Off air until ...". A station break's title is "Station break"
+' and its subtitle the meta line of what is up next (GuideUpNextLine).
 function GuideDetailsFor(model as object, focus as dynamic, nowMs as double, utcOffsetMinutes as integer) as object
     details = { title: "", subtitle: "", channelLine: "", timeLine: "", overview: "" }
     found = GuideIndexOf(model, focus)
@@ -945,9 +1048,13 @@ function GuideDetailsFor(model as object, focus as dynamic, nowMs as double, utc
     cell = row.cells[found.cell]
     details.title = cell.title
     if cell.kind = "break"
-        details.title = GuideStationBreak() + " · Up next at " + GuideClockText(cell.endMs, utcOffsetMinutes)
+        details.title = GuideStationBreak()
     end if
     details.subtitle = cell.subtitle
+    if cell.kind = "break"
+        ' The reference's panel: the title "Station break", the meta line what is up next.
+        details.subtitle = GuideUpNextLine(cell, utcOffsetMinutes)
+    end if
     details.overview = cell.overview
     details.channelLine = row.number.toStr() + "  " + row.name
     range = GuideRangeText(cell.startMs, cell.endMs, utcOffsetMinutes)

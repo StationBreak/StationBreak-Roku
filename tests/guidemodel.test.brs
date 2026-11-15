@@ -163,7 +163,35 @@ sub main()
     check("break: a station break is its own cell, not joined to the slate after it", breakCells.count() = 3 and breakCells[2].kind = "slate")
     check("break: a 'break' cell titled STATION BREAK with no item", breakCells[1].kind = "break" and breakCells[1].title = "STATION BREAK" and breakCells[1].itemId = invalid)
     breakDetails = GuideDetailsFor(breakModel, { channelId: "b", cellStartMs: breakCells[1].startMs }, now, -300)
-    check("break: the details say when the next programme is up", breakDetails.title = "Station break · Up next at " + GuideClockText(base + minutes(1410), -300))
+    check("break: the panel title is Station break", breakDetails.title = "Station break")
+    check("break: a slate follows, so the meta line has the break's end alone", breakDetails.subtitle = "Up next at " + GuideClockText(base + minutes(1410), -300))
+
+    ' The station-break polish (reference e1eb2743): up next past the breaks that follow, with the programme's title; a break narrower
+    ' than the unlabelled width is not a focus stop.
+    pausing = channelOf("q", 11, base, [[1320, 1350, 1], [1350, 1351, invalid], [1351, 1353, invalid], [1353, 1380, 2], [1380, 1410, invalid], [1410, 1440, 3]])
+    pausing.days[0].blocks[1].isBreak = true
+    pausing.days[0].blocks[2].isBreak = true
+    pausing.days[0].blocks[4].isBreak = true
+    landing = channelOf("r", 12, base, [[1320, 1350, 1], [1350, 1351, invalid], [1351, 1440, 2]])
+    landing.days[0].blocks[1].isBreak = true
+    polish = GuideBuildModel(lineupOf(base, now, [pausing, landing]), now, span)
+    pc = cellsOf(polish, 0)
+    check("polish: both breaks before a programme are up next at its start with its title", pc[1].upNextMs = base + minutes(1353) and pc[2].upNextMs = base + minutes(1353) and pc[1].upNextTitle = "Synthetic Show")
+    upNext = GuideDetailsFor(polish, { channelId: "q", cellStartMs: pc[1].startMs }, now, -300)
+    check("polish: the meta line names the programme up next", upNext.title = "Station break" and upNext.subtitle = "Up next: Synthetic Show at " + GuideClockText(base + minutes(1353), -300))
+    check("polish: the narrow threshold is the unlabelled width's time", polish.narrowBreakBelowMs > minutes(7) and polish.narrowBreakBelowMs < minutes(8))
+    fromFirst = GuideFocusOf("q", pc[0].startMs, pc[0].startMs, polish.originMs)
+    check("polish: Right passes over two narrow breaks", GuideMove(polish, fromFirst, "right", now).cellStartMs = base + minutes(1353))
+    fromSecond = GuideFocusOf("q", pc[3].startMs, pc[3].startMs, polish.originMs)
+    check("polish: Left passes over them back", GuideMove(polish, fromSecond, "left", now).cellStartMs = base + minutes(1320))
+    check("polish: a 30-minute break is still a stop", GuideMove(polish, fromSecond, "right", now).cellStartMs = base + minutes(1380))
+    everyStop = {}
+    everyStop.append(polish)
+    everyStop.narrowBreakBelowMs = invalid
+    check("polish: with no threshold every break is a stop", GuideMove(everyStop, fromFirst, "right", now).cellStartMs = base + minutes(1350))
+    anchored = GuideFocusOf("q", pc[0].startMs, base + minutes(1350) + 30000#, polish.originMs)
+    down = GuideMove(polish, anchored, "down", base + minutes(1320))
+    check("polish: Down landing on a narrow break goes on to the programme after it", down.channelId = "r" and down.cellStartMs = base + minutes(1351))
     breakOn = GuideWhatsOn(breaking, base + minutes(1405))
     check("whatsOn: a station break has no item and says it is a break", breakOn.item = invalid and breakOn.offsetMs = invalid and breakOn.isBreak)
     check("whatsOn: a slate is not a break", not GuideWhatsOn(breaking, base + minutes(1420)).isBreak)
