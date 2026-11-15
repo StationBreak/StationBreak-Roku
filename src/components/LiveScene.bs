@@ -582,6 +582,9 @@ sub airNow(playing as dynamic, tuning as boolean)
     if what.action = "hold"
         m.air = playing
         showChannelLine("Next programme soon")
+    else if what.action = "break"
+        m.air = invalid
+        showChannelLine(GuideStationBreak() + " · Up next at " + GuideClockText(what.blockEndMs, m.offsetMinutes))
     else
         m.air = invalid
         showChannelLine("Off air")

@@ -229,6 +229,12 @@ sub main()
     check("slate: no video, the card", slate.action = "slate" and slate.itemId = invalid and slate.offsetMs = invalid)
     check("slate: the next change is when it ends", slate.nextChangeMs = base + minutes(60))
     check("slate: carries the block", slate.blockStartMs = base + minutes(30) and slate.blockEndMs = base + minutes(60))
+    ' A station break (rules format version 5): no video, the card that says when the next programme is up.
+    breaking = channelOf(base, [[[0, 30, 1], [30, 32, invalid], [32, 60, 2]]])
+    breaking.days[0].blocks[1].isBreak = true
+    pause = PlaybackWhatNow(breaking, base + minutes(31), invalid)
+    check("break: no video, the break card", pause.action = "break" and pause.itemId = invalid and pause.offsetMs = invalid)
+    check("break: the next change is when it ends", pause.nextChangeMs = base + minutes(32) and pause.blockEndMs = base + minutes(32))
 
     nothing = PlaybackWhatNow(channel, base + minutes(5000), invalid)
     check("nothing built: the card and no next change", nothing.action = "none" and nothing.nextChangeMs = invalid and nothing.itemId = invalid)
