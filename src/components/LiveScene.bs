@@ -528,6 +528,8 @@ sub onSessionChanged()
 end sub
 
 sub endSession()
+    ' Reporting ends first, in every mode: its task holds the session, and a sign-out must stop all use of the token.
+    stopReporting()
     if m.mode = "session"
         ' Signed out: the library, the lineup and the picture all go; the next session starts over.
         m.sessionLive = false
@@ -544,7 +546,6 @@ sub endSession()
         return
     end if
     m.sessionLive = false
-    stopReporting()
     m.blockTimer.control = "stop"
     m.air = invalid
     m.lastStartMs = invalid

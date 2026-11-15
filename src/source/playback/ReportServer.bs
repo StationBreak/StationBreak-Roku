@@ -18,6 +18,8 @@ end function
 
 ' Runs `planned` under `session` when the stored session is still that one (`m.current`, when set, reads it again: a sign-out or another
 ' sign-in stops the calls, and the worker halts on the SessionExpired it gets).
+' A sign-out that lands between this check and the call still lets that one call go out with the old token: accepted, as the call waits at
+' most 5 s (JfReportTimeoutMs), the sign-out revokes the token on the server, and the task ends at its next wake.
 function ReportServerSend(planned as object, session as object, kind as string, current as dynamic) as object
     if not planned.ok
         return planned

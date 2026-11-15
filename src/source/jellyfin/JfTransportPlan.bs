@@ -77,7 +77,8 @@ end function
 ' measurement should settle them).
 function JfTimeoutMs(request as dynamic) as integer
     if type(request) = "roAssociativeArray"
-        ' A request may ask for a shorter wait (the playback reports: 5 s, so a hung call cannot hold the ones behind it for long).
+        ' A request may ask for a shorter wait. Only JfReportWire sets one (the playback reports: 5 s, so a hung call cannot hold the ones
+        ' behind it for long); it is checked before the probe's 20 s and can never exceed the 30 s ceiling.
         asked = request.lookup("timeoutMs")
         if JfWholeIn(asked, 1000, 30000)
             return asked

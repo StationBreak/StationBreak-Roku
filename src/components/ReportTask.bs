@@ -19,6 +19,14 @@ sub runReports()
     running = true
     while running
         msg = wait(reportWaitMs(worker), port)
+        ' The task never outlives its session: on every wake it reads the stored session again and ends once it is gone or another one,
+        ' so a lost Close cannot leave a thread holding the token. It also ends once a 401 halted the run and no visit is open.
+        if not reportSessionStill(session)
+            return
+        end if
+        if worker.halted and ReportWorkerOpenVisitId(worker) = invalid
+            return
+        end if
         if type(msg) = "roSGNodeEvent"
             if msg.getField() = "event"
                 event = msg.getData()
@@ -74,4 +82,13 @@ function reportSession() as dynamic
         return invalid
     end if
     return made.value
+end function
+
+' Whether the stored session is still `session`.
+function reportSessionStill(session as object) as boolean
+    latest = reportSession()
+    if latest = invalid
+        return false
+    end if
+    return JfSessionSame(session, latest)
 end function
