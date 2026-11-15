@@ -3195,6 +3195,7 @@ const sectionWeights = {
   "7b jellyfin auth header": 2,
   "7c jellyfin errors": 2,
   "7d jellyfin requests and stream urls": 3,
+  "7d2 jellyfin playback reporting calls": 1,
   "7e jellyfin sign-in, probe and library parsers": 3,
   "7f jellyfin item, series and playback parsers": 3,
   "7g jellyfin answers into the pool": 5,
