@@ -85,6 +85,19 @@ function Body() as string
     return ",`seed`:`1`,`sources`:[{`type`:`library`,`id`:`" + String(32, "a") + "`}],`timing`:{`broadcastDay`:{`utcOffsetMinutes`:0}}}"
 end function
 
+' The same names in the same order.
+function namesEqual(a as object, b as object) as boolean
+    if a.count() <> b.count()
+        return false
+    end if
+    for i = 0 to a.count() - 1
+        if a[i] <> b[i]
+            return false
+        end if
+    end for
+    return true
+end function
+
 function ReadDoc(version as string) as object
     return RulesReadText(jq("{`formatVersion`:" + version + Body()))
 end function
@@ -95,10 +108,24 @@ sub main()
     notWhole = "formatVersion must be a whole number of 1 or more"
     belowOne = "formatVersion must be 1 or more"
 
-    for each v in ["1", "2", "3", "4"]
+    for each v in ["1", "2", "3", "4", "5"]
         check("version " + v + " is read", same(ReadDoc(v).kind, "ok"))
     end for
-    for each v in ["5", "10", "99", "9223372036854775807"]
+    ' Version 5 (the spread day end) is a behaviour version: it knows the fields of version 4 and nothing more, is held at 5,
+    ' and only a file that says 5 spreads the day end (FormatVersionGateTest).
+    five = ReadDoc("5")
+    check("version 5 is held at 5", same(five.kind, "ok") and five.rules.formatVersion = 5)
+    check("version 5 spreads the day end", same(five.kind, "ok") and RulesSpreadsDayEnd(five.rules))
+    check("requiredVersion never reports 5", same(five.kind, "ok") and RulesRequiredVersion(five.rules) < 5)
+    for each v in ["1", "2", "3", "4"]
+        r = ReadDoc(v)
+        check("version " + v + " gathers the day end", same(r.kind, "ok") and not RulesSpreadsDayEnd(r.rules))
+    end for
+    check("version 5 knows the top-level fields of version 4", namesEqual(RulesTopLevelNames(4), RulesTopLevelNames(5)))
+    check("version 5 knows the ordering fields of version 4", namesEqual(RulesOrderingNames(4), RulesOrderingNames(5)))
+    check("version 5 knows the filter fields of version 4", namesEqual(RulesFilterNames(4), RulesFilterNames(5)))
+    check("version 5 knows the runtime filter fields of version 4", namesEqual(RulesFilterRuntimeNames(4), RulesFilterRuntimeNames(5)))
+    for each v in ["6", "10", "99", "9223372036854775807"]
         r = ReadDoc(v)
         check("version " + v + " needs an update", same(r.kind, "updateRequired") and same(r.version, v))
     end for
@@ -116,7 +143,7 @@ sub main()
     end for
     r = RulesReadText(jq("{`seed`:`1`}"))
     check("a missing version is not a whole number", same(r.reason, notWhole))
-    check("a newer file is not read further", same(RulesReadText(jq("{`formatVersion`:5,`seed`:5}")).kind, "updateRequired"))
+    check("a newer file is not read further", same(RulesReadText(jq("{`formatVersion`:6,`seed`:5}")).kind, "updateRequired"))
     check("an invalid body with a newer version still needs an update", same(RulesReadText(jq("{`formatVersion`:7}")).kind, "updateRequired"))
 
     ' The root.

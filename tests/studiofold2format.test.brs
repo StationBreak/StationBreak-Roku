@@ -168,7 +168,7 @@ sub theGateHasPassedInThisRelease()
     gate = StudioFold2Gate()
     isTrue("writes format 4", gate.writesFormat4)
     eqInt("the format version", gate.formatVersion, 4)
-    eqInt("the newest version the reader takes", RulesLimits().supportedFormatVersion, 4)
+    eqInt("the newest version the reader takes", RulesLimits().supportedFormatVersion, 5)
 end sub
 
 sub aFormat4FileReadsAndWritesByteForByte()
@@ -192,10 +192,99 @@ sub aFormat4FileReadsAndWritesByteForByte()
     isTrue("written twice, the same bytes", twice.ok and sameText(twice.value, text))
 end sub
 
-sub aFormat5FileNeedsAnUpdate()
-    result = RulesReadText(studioFile(5))
+sub aFormat6FileNeedsAnUpdate()
+    result = RulesReadText(studioFile(6))
     isTrue("an update is needed", same(result.kind, "updateRequired"))
-    isTrue("the version", same(result.version, "5"))
+    isTrue("the version", same(result.version, "6"))
+end sub
+
+' Version 5 (the spread day end) keeps studio fold 2: fold 2 is "4 or more", not "exactly 4".
+sub aV4StudioFileStillUsesFold2AtV5()
+    four = studioRules(4)
+    five = studioRules(5)
+    if four = invalid or five = invalid
+        return
+    end if
+    isTrue("a version 4 studio file matches by fold 2", RulesMatchesStudiosByFold2(four))
+    isTrue("a version 5 studio file matches by fold 2", RulesMatchesStudiosByFold2(five))
+    eqInt("requiredVersion never reports 5", RulesRequiredVersion(five), 3)
+end sub
+
+sub normalisingAV5FileKeepsV5()
+    tagRules = readOk("the tags file", withMembers(5, "`filters`:{`tags`:[`Tag A`]},"))
+    plain = readOk("the plain file", minimalRules(5))
+    studio = studioRules(5)
+    if tagRules = invalid or plain = invalid or studio = invalid
+        return
+    end if
+    for each rules in [studio, tagRules, plain]
+        for each gate in [false, true]
+            normalised = RulesNormalised(rules, gate)
+            eqInt("a v5 file is left at 5 with the gate " + gate.toStr(), normalised.formatVersion, 5)
+            eqText("a v5 file is left as it is with the gate " + gate.toStr(), writtenOfRules(normalised), writtenOfRules(rules))
+        end for
+    end for
+end sub
+
+sub writeVersionNeverLowersAV5File()
+    plain = readOk("the plain file", minimalRules(5))
+    studio = studioRules(5)
+    if plain = invalid or studio = invalid
+        return
+    end if
+    for each gate in [false, true]
+        label = " with the gate " + gate.toStr()
+        eqInt("a v5 studio file from 5" + label, RulesWriteVersion(studio, 5, gate), 5)
+        eqInt("a v5 plain file from 5" + label, RulesWriteVersion(plain, 5, gate), 5)
+        ' Keyed on the stored file's version, not on the version the rules object was built at.
+        eqInt("a plain file with no previous version" + label, RulesWriteVersion(plain, invalid, gate), 1)
+        eqInt("a plain file from 4" + label, RulesWriteVersion(plain, 4, gate), 1)
+    end for
+    eqInt("a v5 studio file from 4, gate passed", RulesWriteVersion(studio, 4, true), 4)
+    eqInt("a v5 studio file from nothing, gate passed", RulesWriteVersion(studio, invalid, true), 4)
+    eqInt("a v5 studio file from nothing, gate off", RulesWriteVersion(studio, invalid, false), 3)
+    eqInt("a v5 studio file from its own version", RulesWriteVersion(studio, studio.formatVersion, true), 5)
+    eqInt("a v5 plain file from its own version", RulesWriteVersion(plain, plain.formatVersion, true), 5)
+end sub
+
+' ADR-0027: new rules (a new channel, a copy, a resolved starter) are written at the write version with a floor of 5, whatever
+' they need, whatever the format 4 gate says and whatever the rules they were copied from said.
+sub newRulesAreWrittenAt5()
+    plain = readOk("the plain file", minimalRules(1))
+    tagRules = readOk("the tags file", withMembers(3, "`filters`:{`tags`:[`Tag A`]},"))
+    three = studioRules(3)
+    four = studioRules(4)
+    five = studioRules(5)
+    if plain = invalid or tagRules = invalid or three = invalid or four = invalid or five = invalid
+        return
+    end if
+    for each rules in [plain, tagRules, three, four, five]
+        for each previous in [invalid, 1, 2, 3, 4, 5]
+            for each gate in [false, true]
+                written = RulesNewRulesWriteVersion(rules, previous, gate)
+                eqInt("required " + RulesRequiredVersion(rules).toStr() + ", gate " + gate.toStr(), written, 5)
+                floored = RulesWriteVersion(rules, previous, gate)
+                if floored < 5
+                    floored = 5
+                end if
+                eqInt("the floor over the write version", written, floored)
+            end for
+        end for
+    end for
+    eqInt("an edit keeps the lowest version", RulesWriteVersion(plain, invalid, true), 1)
+end sub
+
+' ADR-0026's one-time rewrite and its invariant touch only files that say 3.
+sub adr0026RewriteLeavesAV5StudioFileAlone()
+    five = studioRules(5)
+    if five = invalid
+        return
+    end if
+    for each gate in [false, true]
+        kept = RulesUpgradedToStudioFold2(five, gate)
+        eqInt("a v5 studio file stays at 5 with the gate " + gate.toStr(), kept.formatVersion, 5)
+        eqText("a v5 studio file is unchanged with the gate " + gate.toStr(), writtenOfRules(kept), writtenOfRules(five))
+    end for
 end sub
 
 sub version4KnowsTheVersion3FieldsAndNothingMore()
@@ -397,7 +486,12 @@ sub main()
 
     begin(formatGroup, "theGateHasPassedInThisRelease") : theGateHasPassedInThisRelease()
     begin(formatGroup, "aFormat4FileReadsAndWritesByteForByte") : aFormat4FileReadsAndWritesByteForByte()
-    begin(formatGroup, "aFormat5FileNeedsAnUpdate") : aFormat5FileNeedsAnUpdate()
+    begin(formatGroup, "aFormat6FileNeedsAnUpdate") : aFormat6FileNeedsAnUpdate()
+    begin(formatGroup, "aV4StudioFileStillUsesFold2AtV5") : aV4StudioFileStillUsesFold2AtV5()
+    begin(formatGroup, "normalisingAV5FileKeepsV5") : normalisingAV5FileKeepsV5()
+    begin(formatGroup, "writeVersionNeverLowersAV5File") : writeVersionNeverLowersAV5File()
+    begin(formatGroup, "newRulesAreWrittenAt5") : newRulesAreWrittenAt5()
+    begin(formatGroup, "adr0026RewriteLeavesAV5StudioFileAlone") : adr0026RewriteLeavesAV5StudioFileAlone()
     begin(formatGroup, "version4KnowsTheVersion3FieldsAndNothingMore") : version4KnowsTheVersion3FieldsAndNothingMore()
     begin(formatGroup, "aFormat3StudioFileStaysValidAndMatchesUnderFold1") : aFormat3StudioFileStaysValidAndMatchesUnderFold1()
     begin(formatGroup, "everyStudioFeatureCounts") : everyStudioFeatureCounts()

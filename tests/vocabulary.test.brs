@@ -72,7 +72,7 @@ sub main()
 
     ' Limits and constants.
     l = RulesLimits()
-    check("limits", l.supportedFormatVersion = 4 and l.maxBytes = 262144 and l.tooBig = "The file is larger than 256 KiB" and l.maxDepth = 16 and l.maxListEntries = 256 and l.maxNameCodePoints = 100 and l.maxTextCodePoints = 256)
+    check("limits", l.supportedFormatVersion = 5 and l.maxBytes = 262144 and l.tooBig = "The file is larger than 256 KiB" and l.maxDepth = 16 and l.maxListEntries = 256 and l.maxNameCodePoints = 100 and l.maxTextCodePoints = 256)
     c = RulesConstants()
     check("constants a", c.version2 = 2 and c.version3 = 3 and c.maxBlockLength = 100 and c.minCap = 1 and c.maxCap = 10 and c.maxRuntimeMinutes = 1440 and c.maxRepeatGapMinutes = 1440)
     check("constants b", c.minPairUpMinutes = 1 and c.maxPairUpMinutes = 1440 and c.defaultRepeatGapMinutes = 180 and c.defaultPairUpMinutes = 35 and c.capsEpochHours = 24 and c.maxGraceHours = 48)

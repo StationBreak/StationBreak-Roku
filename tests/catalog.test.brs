@@ -653,8 +653,9 @@ function manifestProblems(catalog as object, manifest as object) as object
     return problems
 end function
 
-function problemsV3(catalog as object) as object
-    return manifestProblems(catalog, m.manifests[2])
+' The problems of `catalog` against the current manifest (catalog 4's).
+function problemsNow(catalog as object) as object
+    return manifestProblems(catalog, m.manifests[3])
 end function
 
 ' The manifest recipe of `key`.
@@ -683,9 +684,9 @@ end function
 sub theCatalogHasSeventyToAHundredRecipes()
     size = v3Recipes().count()
     isTrue("size was " + RulesNumberOf(size), size >= 70 and size <= 100)
-    eqInt("VERSION", StarterCatalogVersion(), 3)
-    eqInt("version", shipped().version, 3)
-    eqInt("the reference's version", RefCatalogVersion(), 3)
+    eqInt("VERSION", StarterCatalogVersion(), 4)
+    eqInt("version", shipped().version, 4)
+    eqInt("the reference's version", RefCatalogVersion(), 4)
     eqInt("95 recipes", size, 95)
 end sub
 
@@ -1329,10 +1330,27 @@ sub theShippedCatalogKeepsEveryManifest()
             print "     " + problem
         end for
     end for
-    eqInt("three manifests", m.manifests.count(), 3)
-    eqInt("oldest first, one per version", m.manifests[0].version * 100 + m.manifests[1].version * 10 + m.manifests[2].version, 123)
-    eqInt("the current version is frozen too", shipped().version, m.manifests[2].version)
-    eqInt("as many recipes as the last manifest", v3Recipes().count(), m.manifests[2].recipes.count())
+    eqInt("four manifests", m.manifests.count(), 4)
+    eqInt("oldest first, one per version", m.manifests[0].version * 1000 + m.manifests[1].version * 100 + m.manifests[2].version * 10 + m.manifests[3].version, 1234)
+    eqInt("the current version is frozen too", shipped().version, m.manifests[3].version)
+    eqInt("as many recipes as the last manifest", v3Recipes().count(), m.manifests[3].recipes.count())
+end sub
+
+' Catalog 4 (the spread day end) changed no recipe and no leftovers: the bump only moves starters to format 5.
+sub versionFourIsVersionThreeEntryForEntry()
+    eqInt("manifest 4 is version 4", m.manifests[3].version, 4)
+    eqInt("the same recipes", m.manifests[3].recipes.count(), m.manifests[2].recipes.count())
+    for i = 0 to m.manifests[2].recipes.count() - 1
+        a = m.manifests[2].recipes[i]
+        b = m.manifests[3].recipes[i]
+        isTrue("recipe " + a.key, RulesStrEq(a.key, b.key) and a.number = b.number and RulesStrEq(a.band, b.band) and a.optIn = b.optIn and ratingEq(a.maxRating, b.maxRating) and RulesStrEq(a.fingerprint, b.fingerprint))
+    end for
+    eqInt("the same leftovers", m.manifests[3].leftovers.count(), m.manifests[2].leftovers.count())
+    for i = 0 to m.manifests[2].leftovers.count() - 1
+        a = m.manifests[2].leftovers[i]
+        b = m.manifests[3].leftovers[i]
+        isTrue("leftovers " + a.key, RulesStrEq(a.key, b.key) and a.number = b.number and ratingEq(a.maxRating, b.maxRating))
+    end for
 end sub
 
 ' The catalog swap (spec 23) keeps every promise but what the recipes air: the same keys, numbers, bands, opt-in flags and ceilings,
@@ -1544,8 +1562,8 @@ sub aChangeToWhatARecipeAirsNeedsANewerVersion()
         withLast(recipeOf("brand-new", 598, [], invalid))
     ]
     for i = 0 to changed.count() - 1
-        isTrue("change " + RulesNumberOf(i) + " is caught at version 3", problemsV3(catalogOf(changed[i], 3)).count() > 0)
-        eqInt("change " + RulesNumberOf(i) + " is allowed at version 4", problemsV3(catalogOf(changed[i], 4)).count(), 0)
+        isTrue("change " + RulesNumberOf(i) + " is caught at version 4", problemsNow(catalogOf(changed[i], 4)).count() > 0)
+        eqInt("change " + RulesNumberOf(i) + " is allowed at version 5", problemsNow(catalogOf(changed[i], 5)).count(), 0)
     end for
     stricter = []
     for each leftover in shipped().leftovers
@@ -1555,8 +1573,8 @@ sub aChangeToWhatARecipeAirsNeedsANewerVersion()
             stricter.push(leftover)
         end if
     end for
-    isTrue("a stricter leftovers is caught at version 3", problemsV3(catalogWith(recipes, 3, stricter, [], [])).count() > 0)
-    eqInt("and allowed at version 4", problemsV3(catalogWith(recipes, 4, stricter, [], [])).count(), 0)
+    isTrue("a stricter leftovers is caught at version 4", problemsNow(catalogWith(recipes, 4, stricter, [], [])).count() > 0)
+    eqInt("and allowed at version 5", problemsNow(catalogWith(recipes, 5, stricter, [], [])).count(), 0)
 end sub
 
 ' The shipped recipes with the first one replaced by `replacement`.
@@ -1582,17 +1600,17 @@ sub aShippedKeyStaysAtItsNumberOrIsRetiredWithIt()
     recipes = v3Recipes()
     first = recipes[0]
     moved = withFirst(recipeCopy(first, { number: first.number + 1 }))
-    isTrue("a shipped number never changes", problemsV3(catalogOf(moved, 4)).count() > 0)
+    isTrue("a shipped number never changes", problemsNow(catalogOf(moved, 5)).count() > 0)
 
     dropped = []
     for i = 1 to recipes.count() - 1
         dropped.push(recipes[i])
     end for
-    isTrue("dropped without retiring", problemsV3(catalogOf(dropped, 4)).count() > 0)
-    keyOnly = catalogWith(dropped, 4, shipped().leftovers, [first.key], [])
-    isTrue("retired without its number", problemsV3(keyOnly).count() > 0)
-    retired = catalogWith(dropped, 4, shipped().leftovers, [first.key], [first.number])
-    eqInt("retired with its number", problemsV3(retired).count(), 0)
+    isTrue("dropped without retiring", problemsNow(catalogOf(dropped, 5)).count() > 0)
+    keyOnly = catalogWith(dropped, 5, shipped().leftovers, [first.key], [])
+    isTrue("retired without its number", problemsNow(keyOnly).count() > 0)
+    retired = catalogWith(dropped, 5, shipped().leftovers, [first.key], [first.number])
+    eqInt("retired with its number", problemsNow(retired).count(), 0)
 
     noLeftovers = []
     movedLeftovers = []
@@ -1604,8 +1622,8 @@ sub aShippedKeyStaysAtItsNumberOrIsRetiredWithIt()
             movedLeftovers.push(leftoversCopy(leftover, { number: 198 }))
         end if
     end for
-    isTrue("a leftovers dropped", problemsV3(catalogWith(recipes, 4, noLeftovers, [], [])).count() > 0)
-    isTrue("a leftovers moved", problemsV3(catalogWith(recipes, 4, movedLeftovers, [], [])).count() > 0)
+    isTrue("a leftovers dropped", problemsNow(catalogWith(recipes, 5, noLeftovers, [], [])).count() > 0)
+    isTrue("a leftovers moved", problemsNow(catalogWith(recipes, 5, movedLeftovers, [], [])).count() > 0)
 end sub
 
 ' --- this port's own tests ------------------------------------------------------------------------------------------------------
@@ -1699,6 +1717,7 @@ sub portTheManifestsAreTheReferencesAndEveryCatalogTwoRecipeIsInThem()
     eqInt("manifest 1", m.manifests[0].recipes.count(), 95)
     eqInt("manifest 2", m.manifests[1].recipes.count(), 95)
     eqInt("manifest 3", m.manifests[2].recipes.count(), 95)
+    eqInt("manifest 4", m.manifests[3].recipes.count(), 95)
     eqInt("catalog 2", v2Recipes().count(), 95)
     for each manifest in m.manifests
         eqInt("manifest " + RulesNumberOf(manifest.version) + " leftovers", manifest.leftovers.count(), 2)
@@ -1762,7 +1781,7 @@ sub main()
     clock.mark()
     m.v2 = v2RecipesOf(RefCatalogV2Specs())
     v2Ms = clock.totalMilliseconds()
-    m.manifests = [RefManifestV1(), RefManifestV2(), RefManifestV3()]
+    m.manifests = [RefManifestV1(), RefManifestV2(), RefManifestV3(), RefManifestV4()]
     print "TIMING catalog 2 build " + v2Ms.toStr() + " ms"
 
     starter = "StarterCatalogTest"
@@ -1814,6 +1833,7 @@ sub main()
 
     clock.mark()
     begin(manifestGroup, "theShippedCatalogKeepsEveryManifest") : theShippedCatalogKeepsEveryManifest()
+    begin(manifestGroup, "versionFourIsVersionThreeEntryForEntry") : versionFourIsVersionThreeEntryForEntry()
     print "TIMING the manifests of the shipped catalog " + clock.totalMilliseconds().toStr() + " ms"
     begin(manifestGroup, "versionThreeKeepsEveryKeyNumberBandAndCeiling") : versionThreeKeepsEveryKeyNumberBandAndCeiling()
     begin(manifestGroup, "versionTwoKeepsEveryVersionOneKeyNumberAndBand") : versionTwoKeepsEveryVersionOneKeyNumberAndBand()

@@ -206,9 +206,9 @@ sub main()
     check("an item exclusion requires v2", result.ok and RulesRequiredVersion(result.value) = 2)
 
     ' ---- format version bounds ----
-    check("format version 0", badCheck(Doc(0, ""), 1, "Only format versions 1 to 4 can be held"))
-    check("format version 5", badCheck(Doc(5, ""), 3, "Only format versions 1 to 4 can be held"))
-    check("format version negative", badCheck(Doc(-1, ""), 1, "Only format versions 1 to 4 can be held"))
+    check("format version 0", badCheck(Doc(0, ""), 1, "Only format versions 1 to 5 can be held"))
+    check("format version 6", badCheck(Doc(6, ""), 3, "Only format versions 1 to 5 can be held"))
+    check("format version negative", badCheck(Doc(-1, ""), 1, "Only format versions 1 to 5 can be held"))
 
     ' ---- caps need a 24-hour epoch ----
     check("rotation has caps by default, so a 12-hour epoch is refused", badCheck("{`formatVersion`:2,`seed`:`1`,`sources`:[" + LIB() + "],`ordering`:{`mode`:`rotation`},`timing`:{`epochHours`:12,`broadcastDay`:{`utcOffsetMinutes`:0}}}", 2, "Caps need a 24-hour epoch"))

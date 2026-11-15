@@ -87,17 +87,18 @@ sub householdCollectionsStayInTheRules()
     eqList("the sources", keysOfSources(rules.sources), ["genre:Comedy", "collection:" + idOf(4)])
 end sub
 
-sub aThemedRecipeWritesFormatThreeAndCurated()
+sub aThemedRecipeNeedsFormatThreeIsWrittenAt5AndCurated()
     filters = filtersOf(["Comedy"], ["tag a"])
     rules = resolveThemed(themed(themeFrom([], [], "films"), comedy(), filters), collectionNames(), librarySnapshot())
-    eqInt("the format version", rules.formatVersion, 3)
+    eqInt("the required version", RulesRequiredVersion(rules), 3)
+    eqInt("the format version", rules.formatVersion, 5)
     eqStr("the ordering mode", RulesOrderingMode(rules), "curated")
     isSame("the filters", rules.filters, filters)
 end sub
 
-' ADR-0026: a starter with a studio source is written at 3 while the gate is off, and at 4 once it has passed; one without a studio
-' feature stays at the lowest version it needs either way.
-sub aStudioStarterIsWrittenAt4OnlyOnceTheGateHasPassed()
+' ADR-0026 and the spread day end: a starter with a studio source would be written at 3 while the gate is off and at 4 once it has
+' passed, and the floor of 5 is over both, so it is at 5 (studio fold 2) either way; so is one without a studio feature.
+sub aStudioStarterIsWrittenAt5WhateverTheGate()
     recipe = themed(themeFrom([anchorFrom("studio", matcherFrom(MatcherExact("Studio A")))], [], invalid), comedy(), invalid)
     names = collectionNames()
     library = LibraryNamesNew(librarySnapshot(), names)
@@ -110,16 +111,14 @@ sub aStudioStarterIsWrittenAt4OnlyOnceTheGateHasPassed()
         end if
     end for
     isTrue("the starter has a studio source", hasStudio)
-    eqInt("before the gate", before.formatVersion, 3)
-    eqInt("after the gate", after.formatVersion, 4)
-    isSame("the app's default: the gate has passed", resolveThemed(recipe, names, librarySnapshot()), after)
-    lowered = {}
-    lowered.append(after)
-    lowered.formatVersion = 3
-    isSame("only the version differs", lowered, before)
+    eqInt("before the gate", before.formatVersion, 5)
+    eqInt("ADR-0026's alone", RulesWriteVersion(before, invalid, false), 3)
+    eqInt("after the gate", after.formatVersion, 5)
+    isSame("the app's default", resolveThemed(recipe, names, librarySnapshot()), after)
+    isSame("the gate changes nothing", after, before)
     plain = themed(themeFrom([], [], "films"), comedy(), invalid)
     plainAfter = built("a plain starter after the gate", RecipeResolverResolveGated(plain, server(), 0, names, library, true))
-    eqInt("a starter without a studio feature", plainAfter.formatVersion, 3)
+    eqInt("a starter without a studio feature", plainAfter.formatVersion, 5)
 end sub
 
 sub aRecipeThatResolvesToMoreSourcesThanTheBudgetKeepsTheFirstOnesThatFit()
@@ -251,7 +250,8 @@ sub anUnthemedRecipeResolvesAsBefore()
         collectionHints: ["box set 2"]
     }))
     rules = resolveThemed(plain, collectionNames(), librarySnapshot())
-    eqInt("the format version", rules.formatVersion, 1)
+    eqInt("the required version", RulesRequiredVersion(rules), 1)
+    eqInt("written at the floor", rules.formatVersion, 5)
     eqList("the sources", keysOfSources(rules.sources), keysOfSources(plusSources(plain.sources, [srcCollection(4)])))
     isNone("the ordering", rules.ordering)
     isNone("the filters", rules.filters)
@@ -375,7 +375,7 @@ sub main()
     clock.mark()
     begin(themeGroup, "anchorsAndThemeStudiosBecomeSources") : anchorsAndThemeStudiosBecomeSources()
     begin(themeGroup, "householdCollectionsStayInTheRules") : householdCollectionsStayInTheRules()
-    begin(themeGroup, "aThemedRecipeWritesFormatThreeAndCurated") : aThemedRecipeWritesFormatThreeAndCurated()
+    begin(themeGroup, "aThemedRecipeNeedsFormatThreeIsWrittenAt5AndCurated") : aThemedRecipeNeedsFormatThreeIsWrittenAt5AndCurated()
     begin(themeGroup, "aRecipeThatResolvesToMoreSourcesThanTheBudgetKeepsTheFirstOnesThatFit") : aRecipeThatResolvesToMoreSourcesThanTheBudgetKeepsTheFirstOnesThatFit()
     begin(themeGroup, "thirtyCharacterStudioNamesFitTheBudgetAndAreCutBeforeAnchors") : thirtyCharacterStudioNamesFitTheBudgetAndAreCutBeforeAnchors()
     begin(themeGroup, "longNonAsciiStudioNamesStillFitTheBudget") : longNonAsciiStudioNamesStillFitTheBudget()
@@ -388,7 +388,7 @@ sub main()
     begin(themeGroup, "anotherSpellingOfAStudioLeavesTheRulesEqual") : anotherSpellingOfAStudioLeavesTheRulesEqual()
     begin(themeGroup, "studioSourcesAreUniqueByFoldedName") : studioSourcesAreUniqueByFoldedName()
     begin(themeGroup, "anchorsSurviveTheCapWhenThemeStudiosOverflowIt") : anchorsSurviveTheCapWhenThemeStudiosOverflowIt()
-    begin(themeGroup, "aStudioStarterIsWrittenAt4OnlyOnceTheGateHasPassed") : aStudioStarterIsWrittenAt4OnlyOnceTheGateHasPassed()
+    begin(themeGroup, "aStudioStarterIsWrittenAt5WhateverTheGate") : aStudioStarterIsWrittenAt5WhateverTheGate()
     print "TIMING theme tests " + clock.totalMilliseconds().toStr() + " ms"
 
     begin(own, "port: a themed list stops at the 48th distinct source") : portAThemedListStopsAtTheFortyEighthDistinctSource()

@@ -892,7 +892,7 @@ section("4m2 studio fold 2 format", () => {
     const tests = {};
     for (const [, group, n] of out.matchAll(/^TESTS (\S+) (\d+)$/gm))
       tests[group] = Number(n);
-    const expected = { StudioFold2FormatTest: 11, UpgradeV4VectorsTest: 3 };
+    const expected = { StudioFold2FormatTest: 16, UpgradeV4VectorsTest: 3 };
     const counted =
       Object.keys(tests).length === Object.keys(expected).length &&
       Object.entries(expected).every(([group, n]) => tests[group] === n);
@@ -1306,7 +1306,7 @@ section("4n3 lineup leaves, recipe and theme", () => {
 // scripts/gen-catalog.js; the first check is that the committed file is exactly what a fresh generation from the reference at
 // REFERENCE_COMMIT gives (the generator also refuses a reference that is not at that commit, and a Kotlin it does not understand).
 // Then the catalog is built headlessly (timed), held to the reference's frozen manifests (every recipe's fingerprint) and to the ported
-// StarterCatalogTest (18), CatalogV3Test (17) and CatalogManifestTest (12), with this port's own cases. The reference's catalog 2,
+// StarterCatalogTest (18), CatalogV3Test (17) and CatalogManifestTest (13), with this port's own cases. The reference's catalog 2,
 // manifests, anchor and studio pins are read from its Kotlin at test time (gen-catalog.js, generateCatalogTests) and never committed.
 section("4n4 starter catalog", () => {
   try {
@@ -1352,7 +1352,7 @@ section("4n4 starter catalog", () => {
     const expected = {
       StarterCatalogTest: 18,
       CatalogV3Test: 17,
-      CatalogManifestTest: 12,
+      CatalogManifestTest: 13,
       Port: 10,
     };
     const counted =
@@ -1581,7 +1581,7 @@ section("4n7 recipe resolver", () => {
     const tests = {};
     for (const [, group, n] of out.matchAll(/^TESTS (\S+) (\d+)$/gm))
       tests[group] = Number(n);
-    const expected = { RecipeResolverTest: 9, Port: 4 };
+    const expected = { RecipeResolverTest: 11, Port: 4 };
     const counted =
       Object.keys(tests).length === Object.keys(expected).length &&
       Object.entries(expected).every(([group, n]) => tests[group] === n);
