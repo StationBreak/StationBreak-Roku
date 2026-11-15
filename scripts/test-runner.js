@@ -1073,10 +1073,12 @@ section("4n epoch pool", () => {
   }
 });
 
-// 4n2. The kid hold and the grown-up hold (issue #7, slice 1), run headlessly: the reference's KidHoldTest (41),
+// 4n2. The kid hold and the grown-up hold (issue #7, slice 1), run headlessly: the reference's KidHoldTest (48),
 // PoolEvaluatorGrownUpHoldTest (11) and the policy cases of PoolEvaluatorTest (13), Vega's animated-family no-break-space cases
-// (4 tests), then this port's own fail-closed cases. The reference's lists and version names are read from its Kotlin
-// (gen-vectors.js, generateKidHold) and compared with the port's. Every test is counted: the number of each group is asserted.
+// (4 tests, read under kid-hold-5's absence rule), then this port's own fail-closed cases and the kid-hold-4.json and
+// kid-hold-5.json vectors. The reference's lists and version names are read from its Kotlin (gen-vectors.js, generateKidHold),
+// its vectors from the reference's vector files, and both are compared with the port's. Every test is counted: the number of each
+// group is asserted.
 section("4n2 kid hold and grown-up hold", () => {
   try {
     const { generateKidHold } = require("./gen-vectors");
@@ -1089,9 +1091,9 @@ section("4n2 kid hold and grown-up hold", () => {
     );
     const hold = generateKidHold();
     // The version names must be the reference's, exactly (CONVENTIONS.md): a reference that moved fails here before the test runs.
-    if (hold.facts.kidVersion !== "kid-hold-4")
+    if (hold.facts.kidVersion !== "kid-hold-5")
       throw new Error(`reference kid hold is ${hold.facts.kidVersion}`);
-    if (hold.facts.grownVersion !== "grown-up-hold-3")
+    if (hold.facts.grownVersion !== "grown-up-hold-4")
       throw new Error(`reference grown-up hold is ${hold.facts.grownVersion}`);
     const generated = path.join(root, "out", "tests", "kidhold.generated.brs");
     fs.mkdirSync(path.dirname(generated), { recursive: true });
@@ -1142,12 +1144,13 @@ section("4n2 kid hold and grown-up hold", () => {
     for (const [, group, n] of out.matchAll(/^TESTS (\S+) (\d+)$/gm))
       tests[group] = Number(n);
     const expected = {
-      KidHoldTest: 41,
+      KidHoldTest: 48,
       PoolEvaluatorGrownUpHoldTest: 11,
       PoolEvaluatorTest: 13,
       AnimatedFamilySignalTest: 4,
       Port: 13,
       KidHold4Vectors: 1,
+      KidHold5Vectors: 1,
     };
     const counted = Object.entries(expected).every(
       ([group, n]) => tests[group] === n,
@@ -1155,11 +1158,13 @@ section("4n2 kid hold and grown-up hold", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 580 + 2 * 154 &&
+      ran >= 580 + 2 * 154 + hold.facts.hold5Count &&
       counted &&
       hold.facts.genres.length === 8 &&
       hold.facts.studios.length === 59 &&
       hold.facts.hold4Count === 154 &&
+      hold.facts.hold5Sections === 6 &&
+      hold.facts.hold5Count > 12 &&
       !out.includes("FAIL");
     record(
       "kid hold and grown-up hold",

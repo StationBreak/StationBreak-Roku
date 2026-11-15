@@ -1,15 +1,17 @@
 ' Headless test for the kid hold and the grown-up hold of the pool (issue #7, slice 1): KidHold.bs, AnimatedFamilySignal.bs,
 ' KotlinText.bs, GrownUpHold.bs, PoolPolicy.bs and the policy handling of PoolEvaluator.bs.
 '
-' Ported one to one, same names and same data, from the reference's KidHoldTest.kt (41 tests), PoolEvaluatorGrownUpHoldTest.kt
+' Ported one to one, same names and same data, from the reference's KidHoldTest.kt (48 tests), PoolEvaluatorGrownUpHoldTest.kt
 ' (11), the policy cases of PoolEvaluatorTest.kt (13: the "kid hold" and "grown-up policy" sections) and, for the no-break-space
-' cases the reference's own tests do not have, Vega's animatedFamilySignal.test.ts (4 tests, 10 cases). Each Kotlin test is a `sub`
+' cases the reference's own tests do not have, Vega's animatedFamilySignal.test.ts (4 tests, 10 cases), read under kid-hold-5's
+' absence rule (a rating is absent only when it has none or is only U+0020 spaces). Each Kotlin test is a `sub`
 ' named for it and is called from main() after begin(group, name), which counts it; scripts/test-runner.js asserts the number of
 ' tests of each group. The tests after those are this port's own (marked "port:"): the fail-closed edges the types of the
 ' reference rule out, and the code-point whitespace.
 '
 ' The lists and version names of the reference are read from the reference's source at test time (scripts/gen-vectors.js,
-' generateKidHold: RefKid...) and compared with the port's, so a change to the reference shows here.
+' generateKidHold: RefKid...), and its kid-hold-4.json and kid-hold-5.json vectors too (RefKidHold4Cases, RefKidHold5Cases),
+' and compared with the port's, so a change to the reference shows here.
 ' Test data is synthetic: invented item IDs, the reference's own test names for genres and studios.
 ' A backtick in JSON text stands for a double quote.
 
@@ -193,7 +195,7 @@ function signalOf(entry as object, ofSeries as dynamic) as boolean
 end function
 
 ' =====================================================================================================================
-' KidHoldTest.kt (41)
+' KidHoldTest.kt (48)
 ' =====================================================================================================================
 
 sub kidRankPutsEachServerSpellingOnItsKidTier()
@@ -349,6 +351,9 @@ sub aStudioNameOfOnlyFormatCharactersMatchesNothing()
     isFalse("zero width and whitespace", madeForKids(film(invalid, [], [chars([&h200B]), chars([9, 10])]), invalid))
 end sub
 
+' --- The animated-family signal (added in kid-hold-3, unchanged by kid-hold-5 except that a known series' rating decides):
+' animated + Family + a rating that is G, TV-G or unrated ---
+
 sub anAnimatedFamilyGFilmIsMadeForKids()
     isTrue("G", madeForKids(film("G", animatedFamily(), []), invalid))
     isTrue("TV-G with other genres", madeForKids(film("TV-G", ["animation", "FAMILY", "Comedy"], []), invalid))
@@ -370,8 +375,12 @@ end sub
 
 sub anAnimatedFamilyEpisodeInAGrownUpRatedSeriesIsNot()
     isFalse("TV-G in TV-14", madeForKids(episodeOf("TV-G", showId(), [], []), show("TV-14", animatedFamily(), [])))
-    isFalse("TV-14 in TV-G", madeForKids(episodeOf("TV-14", showId(), [], []), show("TV-G", animatedFamily(), [])))
     isFalse("null in TV-PG", madeForKids(episodeOf(invalid, showId(), [], []), show("TV-PG", animatedFamily(), [])))
+end sub
+
+sub anAnimatedFamilyEpisodeInAKidRatedSeriesIsMadeForKidsWhateverItsOwnRating()
+    ' The series rating decides (kid-hold-5): a TV-G series makes its TV-14 episode animated family.
+    isTrue("TV-14 in TV-G", madeForKids(episodeOf("TV-14", showId(), [], []), show("TV-G", animatedFamily(), [])))
 end sub
 
 sub anUnratedAnimatedFamilyFilmIsMadeForKidsButFailsEveryCeiling()
@@ -415,12 +424,12 @@ sub seriesLevelMatchesTheSameLists()
     isFalse("Drama", KidHoldIsSeriesMadeForKids(m.hold, show(invalid, ["Drama"], [])))
 end sub
 
-sub theVersionIsKidHoldFour()
-    eqStr("the version name", KidHoldVersionName(), "kid-hold-4")
+sub theVersionIsKidHoldFive()
+    eqStr("the version name", KidHoldVersionName(), "kid-hold-5")
 end sub
 
 sub theManifestIsFrozenUnderItsVersionName()
-    eqStr("the version name", KidHoldVersionName(), "kid-hold-4")
+    eqStr("the version name", KidHoldVersionName(), "kid-hold-5")
     eqList("the kids genres", KidHoldGenres(), ["Children", "Children's", "Children" + chr(8217) + "s", "Childrens", "Kids", "Kid", "Preschool", "Pre-school"])
 end sub
 
@@ -458,8 +467,8 @@ end sub
 
 ' A change to the set is a new version name of BOTH holds: this test names both.
 sub theChildrensRatingsAreFrozenUnderBothHoldVersions()
-    eqStr("the kid hold", KidHoldVersionName(), "kid-hold-4")
-    eqStr("the grown-up hold", GrownUpHoldVersionName(), "grown-up-hold-3")
+    eqStr("the kid hold", KidHoldVersionName(), "kid-hold-5")
+    eqStr("the grown-up hold", GrownUpHoldVersionName(), "grown-up-hold-4")
     eqList("the children's ratings", KidHoldChildrensRatings(), ["TV-Y", "TV-Y7", "TV-Y7-FV"])
 end sub
 
@@ -476,8 +485,8 @@ end sub
 
 ' The signal's lists are frozen under both hold versions: a change is a new version name of each.
 sub theAnimatedFamilyListsAreFrozenUnderBothHoldVersions()
-    eqStr("the kid hold", KidHoldVersionName(), "kid-hold-4")
-    eqStr("the grown-up hold", GrownUpHoldVersionName(), "grown-up-hold-3")
+    eqStr("the kid hold", KidHoldVersionName(), "kid-hold-5")
+    eqStr("the grown-up hold", GrownUpHoldVersionName(), "grown-up-hold-4")
     eqStr("the animation genre", AnimatedFamilyGenreAnimation(), "animation")
     eqStr("the family genre", AnimatedFamilyGenreFamily(), "family")
     eqList("the ratings", AnimatedFamilyRatings(), ["G", "TV-G", "TV-Y", "TV-Y7", "TV-Y7-FV", "Approved"])
@@ -486,7 +495,7 @@ end sub
 
 ' The grown-up hold follows kid-hold's predicate, so the two version names move together: a pinned pair.
 sub theHoldVersionNamesMoveTogether()
-    eqStr("the pair", KidHoldVersionName() + " " + GrownUpHoldVersionName(), "kid-hold-4 grown-up-hold-3")
+    eqStr("the pair", KidHoldVersionName() + " " + GrownUpHoldVersionName(), "kid-hold-5 grown-up-hold-4")
 end sub
 
 sub dropsOf(name as string, entry as object, expected as boolean)
@@ -499,8 +508,8 @@ end sub
 
 ' The gate's behaviour is pinned under both version names: a change to any vector is a new version of each hold.
 sub theGrownUpGateIsPinnedUnderBothHoldVersions()
-    eqStr("the kid hold", KidHoldVersionName(), "kid-hold-4")
-    eqStr("the grown-up hold", GrownUpHoldVersionName(), "grown-up-hold-3")
+    eqStr("the kid hold", KidHoldVersionName(), "kid-hold-5")
+    eqStr("the grown-up hold", GrownUpHoldVersionName(), "grown-up-hold-4")
     dropsOf("G animated family", film("G", animatedFamily(), []), true)
     dropsOf("TV-Y", film("TV-Y", [], []), true)
     dropsOf("PG kids genre", film("PG", ["Kids"], []), true)
@@ -514,7 +523,8 @@ sub theGrownUpGateIsPinnedUnderBothHoldVersions()
     ' An episode: the series is read; a missing series fails the kid ceiling, so it is kept.
     isTrue("TV-Y7 episode of a TV-Y7 series", GrownUpDropsFromGrownUp(m.hold, episodeOf("TV-Y7", showId(), [], []), show("TV-Y7", [], [])))
     isFalse("TV-Y7 episode, no series", GrownUpDropsFromGrownUp(m.hold, episodeOf("TV-Y7", showId(), [], []), invalid))
-    isFalse("TV-PG episode of a TV-Y7 series", GrownUpDropsFromGrownUp(m.hold, episodeOf("TV-PG", showId(), [], []), show("TV-Y7", [], [])))
+    ' kid-hold-5: the series rating decides, so an off-rated episode of a TV-Y7 series drops too.
+    isTrue("TV-PG episode of a TV-Y7 series", GrownUpDropsFromGrownUp(m.hold, episodeOf("TV-PG", showId(), [], []), show("TV-Y7", [], [])))
 end sub
 
 sub theUnratedSpellingsTrimAllWhitespace()
@@ -566,8 +576,60 @@ sub everyCeilingChoiceLetsThroughExactlyTheRatingsUpToIt()
     end for
 end sub
 
+' --- kid-hold-5 (ADR-0019 addendum 2026-11-13): the rating of a known, rated series decides for its episodes ---
+
+sub aKnownRatedSeriesDecidesForItsEpisodes()
+    isTrue("TV-PG episode of a TV-Y series under PG", passesCeiling(episodeOf("TV-PG", showId(), [], []), show("TV-Y", [], []), "PG"))
+    isTrue("NR episode of a TV-Y series under PG", passesCeiling(episodeOf("NR", showId(), [], []), show("TV-Y", [], []), "PG"))
+    isTrue("TV-14 episode of a TV-Y7 series under TV-Y7", passesCeiling(episodeOf("TV-14", showId(), [], []), show("TV-Y7", [], []), "TV-Y7"))
+    isFalse("TV-Y episode of a TV-PG series under PG", passesCeiling(episodeOf("TV-Y", showId(), [], []), show("TV-PG", [], []), "PG"))
+    isFalse("TV-Y episode of an NR series under PG", passesCeiling(episodeOf("TV-Y", showId(), [], []), show("NR", [], []), "PG"))
+    isFalse("TV-Y episode of a Not Rated series under PG", passesCeiling(episodeOf("TV-Y", showId(), [], []), show("Not Rated", [], []), "PG"))
+    isFalse("G episode of a TV-Y7 series under G", passesCeiling(episodeOf("G", showId(), [], []), show("TV-Y7", [], []), "G"))
+end sub
+
+sub aKnownSeriesWithNoRatingFallsBackToTheEpisode()
+    isFalse("empty series rating, TV-PG episode", passesCeiling(episodeOf("TV-PG", showId(), [], []), show("", [], []), "PG"))
+    isFalse("null series rating, TV-PG episode", passesCeiling(episodeOf("TV-PG", showId(), [], []), show(invalid, [], []), "PG"))
+    isFalse("spaces series rating, TV-PG episode", passesCeiling(episodeOf("TV-PG", showId(), [], []), show("  ", [], []), "PG"))
+    isTrue("null series rating, TV-Y episode", passesCeiling(episodeOf("TV-Y", showId(), [], []), show(invalid, [], []), "PG"))
+end sub
+
+sub theGrownUpHoldDropsOffRatedEpisodesOfAKidsSeries()
+    kids = show("TV-Y", ["Children"], [])
+    isTrue("TV-PG episode of a kids series", GrownUpDropsFromGrownUp(m.hold, episodeOf("TV-PG", showId(), [], []), kids))
+    isTrue("Unrated episode of a kids series", GrownUpDropsFromGrownUp(m.hold, episodeOf("Unrated", showId(), [], []), kids))
+    isFalse("TV-PG episode of an unrated kids series", GrownUpDropsFromGrownUp(m.hold, episodeOf("TV-PG", showId(), [], []), show(invalid, ["Children"], [])))
+end sub
+
+sub theAnimatedFamilySignalTakesTheSeriesRatingWhenPresent()
+    af = animatedFamily()
+    isTrue("PG episode of a TV-Y series", signalOf(episodeOf("PG", showId(), af, []), show("TV-Y", [], [])))
+    isFalse("TV-Y episode of a PG series", signalOf(episodeOf("TV-Y", showId(), af, []), show("PG", [], [])))
+    isFalse("PG episode of a spaces series", signalOf(episodeOf("PG", showId(), af, []), show(" ", [], [])))
+end sub
+
+' kid-hold-5's absence (EpisodeRating.isAbsent): the rating facts' `spaces`, no rating or only U+0020 spaces.
+sub aSeriesRatingIsAbsentOnlyWhenNullOrEmptyAfterTrimmingSpaces()
+    for each absent in [invalid, "", " ", "   "]
+        isTrue("[" + labelOf(absent) + "]", RatingFactsOf(absent).spaces)
+    end for
+    for each present in [chr(9), chr(&h00A0), chr(&h3000), " " + chr(9) + " ", "TV-Y", chr(10), " " + chr(10)]
+        isFalse("[" + labelOf(present) + "]", RatingFactsOf(present).spaces)
+    end for
+end sub
+
+sub aSeriesRatingOfOtherWhitespaceIsPresentSoItFailsTheKidCeiling()
+    for each odd in [chr(9), chr(&h00A0), chr(&h3000)]
+        isFalse("TV-Y episode of a series rated " + labelOf(odd), passesCeiling(episodeOf("TV-Y", showId(), [], []), show(odd, [], []), "PG"))
+        isTrue("TV-Y episode of a spaces series", passesCeiling(episodeOf("TV-Y", showId(), [], []), show("  ", [], []), "PG"))
+    end for
+end sub
+
 ' =====================================================================================================================
 ' Vega's animatedFamilySignal.test.ts: Kotlin whitespace (#39). Kotlin counts U+00A0, U+2007 and U+202F as whitespace.
+' Under kid-hold-5 a rating is absent only when it has none or is only U+0020 spaces, so a rating of any other whitespace
+' is present and off the ladder, and fails the signal.
 ' =====================================================================================================================
 
 function noBreakSpaces() as object
@@ -575,6 +637,8 @@ function noBreakSpaces() as object
 end function
 
 sub aRatingOfOnlyANoBreakSpaceIsBlankSoTheEpisodeFallsBackToItsSeriesRating()
+    ' The episode's rating is still Kotlin-blank (facts.blank), but kid-hold-5 reads a present series rating as the decisive
+    ' one, so the series' TV-Y or TV-MA decides here.
     for each space in noBreakSpaces()
         kidSeries = seriesWithId(idOf(1), "TV-Y", animatedFamily(), [])
         adultSeries = seriesWithId(idOf(2), "TV-MA", animatedFamily(), [])
@@ -585,10 +649,12 @@ sub aRatingOfOnlyANoBreakSpaceIsBlankSoTheEpisodeFallsBackToItsSeriesRating()
     end for
 end sub
 
-sub aRatingOfOnlyANoBreakSpacePassesAsNoRating()
+' kid-hold-5 reads a rating as absent only when it has none or is only U+0020 spaces: a rating of only no-break spaces is
+' present and off the ladder, so it is neither absent nor a spelling, and the signal fails for it.
+sub aRatingOfOnlyANoBreakSpaceIsPresentSoItFailsTheSignal()
     for each space in noBreakSpaces()
-        isTrue("U+" + labelOfCode(space) + " film", AnimatedFamilyHolds(filmWithId(20, space, animatedFamily(), []), invalid))
-        isTrue("U+" + labelOfCode(space) + " series", AnimatedFamilyHoldsForSeries(seriesWithId(idOf(21), space, animatedFamily(), [])))
+        isFalse("U+" + labelOfCode(space) + " film", AnimatedFamilyHolds(filmWithId(20, space, animatedFamily(), []), invalid))
+        isFalse("U+" + labelOfCode(space) + " series", AnimatedFamilyHoldsForSeries(seriesWithId(idOf(21), space, animatedFamily(), [])))
     end for
 end sub
 
@@ -880,20 +946,21 @@ end function
 
 sub aGrownUpPoolDropsAnItemRatedTvYAndCountsItApart()
     pool = evaluate(libraryRules(), grownUpSnapshot(), PoolPolicyGrownUp())
-    eqNumbers("kept", numbersOf(pool), [2, 3, 4, 5, 6])
-    ' The TV-Y movie and the TV-Y7-FV movie. The TV-PG episode of a TV-Y7 series is made for kids but over every kid ceiling, so it stays.
-    eqInt("made for kids out", pool.counts.madeForKidsOut, 2)
+    eqNumbers("kept", numbersOf(pool), [2, 3, 4, 6])
+    ' The TV-Y movie, the TV-Y7-FV movie, and the TV-PG episode of a TV-Y7 series: the series rating decides (kid-hold-5), so the
+    ' episode is within the kid ceiling and made for kids.
+    eqInt("made for kids out", pool.counts.madeForKidsOut, 3)
     eqInt("held out", pool.counts.heldOut, 0)
     eqInt("blocked by the ceiling", pool.counts.blockedByCeiling, 0)
 end sub
 
-sub aGrownUpPoolKeepsAnEpisodeWhoseSeriesIsChildrensWhenTheEpisodeIsOverTheKidCeiling()
+sub aGrownUpPoolDropsAnEpisodeWhoseSeriesIsChildrensEvenWhenTheEpisodeIsOverTheKidCeiling()
     kidsSeries = idOf(80)
     ep = rawEpisode(1, kidsSeries, "TV-PG", [])
     allSeries = [rawSeries(kidsSeries, "TV-Y7", [], [])]
     pool = evaluate(libraryRules(), snapshotOf([ep], allSeries), PoolPolicyGrownUp())
-    eqNumbers("kept", numbersOf(pool), [1])
-    eqInt("nothing dropped", pool.counts.madeForKidsOut, 0)
+    eqNumbers("dropped", numbersOf(pool), [])
+    eqInt("made for kids out", pool.counts.madeForKidsOut, 1)
     kidEpisode = rawEpisode(2, kidsSeries, "TV-Y7", [])
     dropped = evaluate(libraryRules(), snapshotOf([kidEpisode], allSeries), PoolPolicyGrownUp())
     eqNumbers("the kid episode is dropped", numbersOf(dropped), [])
@@ -910,8 +977,8 @@ end sub
 sub aGrownUpPoolStillAppliesTheLadderCeilingToWhatItKeeps()
     pool = evaluate(rulesOf("", "PG"), grownUpSnapshot(), PoolPolicyGrownUp())
     ' TV-PG is on the PG step of the ladder; the unrated movie is blocked by the ceiling.
-    eqInt("made for kids out", pool.counts.madeForKidsOut, 2)
-    eqNumbers("kept", numbersOf(pool), [2, 3, 5, 6])
+    eqInt("made for kids out", pool.counts.madeForKidsOut, 3)
+    eqNumbers("kept", numbersOf(pool), [2, 3, 6])
     eqInt("blocked by the ceiling", pool.counts.blockedByCeiling, 1)
 end sub
 
@@ -1007,19 +1074,24 @@ sub portTheSnapshotsRatingIsTextOrNothingAndAnythingElseFailsClosed()
 end sub
 
 sub portTheRatingFactsAreWhatTheHoldsRead()
-    ' kind, absent, blank, name, rank, unrated of each rating, worked out once (RatingFacts.bs).
+    ' kind, absent, blank, spaces, name, rank, unrated of each rating, worked out once (RatingFacts.bs).
     none = RatingFactsOf(invalid)
     eqStr("none: kind", none.kind, "none")
     isTrue("none: absent", none.absent)
     isTrue("none: blank", none.blank)
+    isTrue("none: spaces", none.spaces)
     isNone("none: name", none.name)
     eqInt("none: rank", none.rank, -1)
     empty = RatingFactsOf("")
     isTrue("empty: absent", empty.absent)
     isTrue("empty: blank", empty.blank)
+    isTrue("empty: spaces", empty.spaces)
+    isTrue("only U+0020 is spaces", RatingFactsOf("   ").spaces)
+    isFalse("a tab is not spaces", RatingFactsOf(chr(9)).spaces)
     blanks = RatingFactsOf(chr(160) + chr(&h2007))
     isFalse("no-break spaces: not absent", blanks.absent)
     isTrue("no-break spaces: blank", blanks.blank)
+    isFalse("no-break spaces: not spaces, so present to kid-hold-5", blanks.spaces)
     isNone("no-break spaces: no spelling", blanks.unrated)
     pg = RatingFactsOf(" pg ")
     eqStr("pg: name", pg.name, "PG")
@@ -1055,8 +1127,11 @@ sub portAMegabyteOfNoBreakSpacesIsStillKotlinBlank()
     print "INFO nbsp-megabyte: len=" + len(big).toStr() + " blank=" + facts.blank.toStr() + " absent=" + facts.absent.toStr()
     isTrue("its facts are blank", facts.blank)
     isFalse("and it is not absent", facts.absent)
+    isFalse("and it is not spaces", facts.spaces)
     isNone("and it is on no ladder", facts.name)
-    isTrue("so an animated family film with it passes as unrated", AnimatedFamilyHolds(filmWithId(50, big, animatedFamily(), []), invalid))
+    ' kid-hold-5: a rating is absent only when it has none or is only U+0020 spaces, so a megabyte of no-break spaces is
+    ' present and off the ladder, and the signal fails for it.
+    isFalse("so an animated family film with it fails", AnimatedFamilyHolds(filmWithId(50, big, animatedFamily(), []), invalid))
     padded = RatingFactsOf(big + "NR" + big)
     isFalse("padded NR is not blank", padded.blank)
     eqStr("padded NR trims to the unrated spelling", padded.unrated, "NR")
@@ -1106,11 +1181,12 @@ sub portACostThatDoesNotGrowWithEpisodesTimesRatingLength()
         long = longSeriesTime(largeSnapshot, policy)
         isTrue(policy + ": a rating a hundred thousand times longer costs under twice the time (" + base.toStr() + " ms, " + long.toStr() + " ms)", long < 2 * base + 100)
     end for
-    ' And the answers are the reference's: a blank series rating is unrated, so a kid pool holds the episodes at the ceiling and a
-    ' grown-up pool keeps them (made for kids by the signal, but passing no kid ceiling).
+    ' And the answers are the reference's: a series rating of only no-break spaces is present and off the ladder (kid-hold-5), so
+    ' the animated-family signal fails and a kid pool holds every episode out; a grown-up pool keeps them.
     kids = evaluate(rulesOf("", "PG"), largeSnapshot, PoolPolicyKidsOnly())
     eqInt("kid pool", kids.items.count(), 0)
-    eqInt("kid pool: blocked by the kid table", kids.counts.blockedByCeiling, 40)
+    eqInt("kid pool: held out, nothing reaches the kid table", kids.counts.heldOut, 40)
+    eqInt("kid pool: blocked by the ceiling", kids.counts.blockedByCeiling, 0)
     grown = evaluate(rulesOf("", invalid), largeSnapshot, PoolPolicyGrownUp())
     eqInt("grown-up pool keeps them", grown.items.count(), 40)
 end sub
@@ -1208,8 +1284,10 @@ sub runGroup(group as string)
 end sub
 
 ' kid-hold-4.json (ADR-0026, Versioning), read from the reference at test time (gen-vectors.js, generateKidHold: RefKidHold4Cases):
-' every case has no genres and no children's rating, so only the studio list decides. kid-hold-4 and grown-up-hold-3 are checked on
-' the port; kid-hold-3's answer (studio fold 1 against the vector's kid studios) is checked on the snapshot's fold 1 names, so a
+' every case has no genres and no children's rating, so only the studio list decides. The kidHold4 and grownUpHold3Drops answers are
+' asserted against the CURRENT holds (kid-hold-5, grown-up-hold-4), on purpose: those versions keep studio fold 2 unchanged, and no
+' case here has an episode whose own rating differs from its series', so the series-rating rule of kid-hold-5 cannot change an
+' answer. kid-hold-3's answer (studio fold 1 against the vector's kid studios) is checked on the snapshot's fold 1 names, so a
 ' case that only fold 2 matches is shown to be one.
 sub kidHold4Vectors()
     cases = RefKidHold4Cases()
@@ -1223,6 +1301,9 @@ sub kidHold4Vectors()
         if c.kind = "episode"
             series = show(c.series.officialRating, [], c.series.studios)
             entry = episodeOf(c.officialRating, showId(), [], c.studios)
+            ' kid-hold-5 judges an episode of a rated series on the series' rating alone, so the answers below stay true under
+            ' it only while an episode's own rating equals its series' rating.
+            isTrue(c.name + ": the episode's rating matches its series'", labelOf(c.officialRating) = labelOf(c.series.officialRating))
         else
             entry = film(c.officialRating, [], c.studios)
         end if
@@ -1272,6 +1353,66 @@ function listedIn(name as string, names as object) as boolean
     return false
 end function
 
+' kid-hold-5.json (ADR-0019 addendum 2026-11-13): the rating of a known, rated series decides for its episodes. Six sections, read
+' from the reference's vectors at test time (gen-vectors.js, RefKidHold5Cases), every row checked as KidHold5VectorCheck.kt checks
+' it: the same builders, so a row is an episode (id 2) of the series (id showId()) unless its shape says otherwise.
+function hold5Episode(row as object) as object
+    return episodeOf(row.episode, showId(), row.episodeGenres, [])
+end function
+
+function hold5Series(row as object) as object
+    return show(row.series, row.seriesGenres, [])
+end function
+
+sub kidHold5Vectors()
+    cases = RefKidHold5Cases()
+    rows = 0
+    for each section in [cases.passesKidCeiling, cases.animatedFamily, cases.madeForKids, cases.seriesMadeForKids, cases.dropsFromGrownUp, cases.unchanged]
+        rows = rows + section.count()
+    end for
+    isTrue("the vector has rows in every section", rows > 12)
+
+    for each row in cases.passesKidCeiling
+        isTrue(row.name + ": passesKidCeiling", passesCeiling(hold5Episode(row), hold5Series(row), row.ceiling) = row.passes)
+    end for
+
+    for each row in cases.animatedFamily
+        entry = hold5Episode(row)
+        ofSeries = hold5Series(row)
+        if RulesStrEq(row.shape, "movie")
+            entry = film(row.episode, row.episodeGenres, [])
+            ofSeries = invalid
+        end if
+        isTrue(row.name + ": animatedFamily", signalOf(entry, ofSeries) = row.holds)
+    end for
+
+    for each row in cases.madeForKids
+        isTrue(row.name + ": madeForKids", madeForKids(hold5Episode(row), hold5Series(row)) = row.madeForKids)
+    end for
+
+    for each row in cases.seriesMadeForKids
+        isTrue(row.name + ": seriesMadeForKids", KidHoldIsSeriesMadeForKids(m.hold, hold5Series(row)) = row.madeForKids)
+    end for
+
+    for each row in cases.dropsFromGrownUp
+        isTrue(row.name + ": dropsFromGrownUp", GrownUpDropsFromGrownUp(m.hold, hold5Episode(row), hold5Series(row)) = row.drops)
+    end for
+
+    for each row in cases.unchanged
+        if RulesStrEq(row.shape, "movie")
+            entry = film(row.rating, [], [])
+        else if RulesStrEq(row.shape, "episodeNoSeriesId")
+            entry = episodeOf(row.rating, invalid, [], [])
+        else if RulesStrEq(row.shape, "episodeSeriesUnknown")
+            entry = episodeOf(row.rating, showId(), [], [])
+        else
+            isTrue(row.name + ": the shape is known", false)
+            entry = film(row.rating, [], [])
+        end if
+        isTrue(row.name + ": unchanged", passesCeiling(entry, invalid, row.ceiling) = row.passes)
+    end for
+end sub
+
 sub main()
     m.total = 0
     m.failed = 0
@@ -1285,7 +1426,8 @@ sub main()
     animated = "AnimatedFamilySignalTest"
     own = "Port"
     vectors = "KidHold4Vectors"
-    for each group in [kid, grown, policy, animated, own, vectors]
+    vectors5 = "KidHold5Vectors"
+    for each group in [kid, grown, policy, animated, own, vectors, vectors5]
         m.tests[group] = 0
     end for
 
@@ -1313,12 +1455,13 @@ sub main()
     begin(kid, "anAnimatedFamilyGFilmIsMadeForKids") : anAnimatedFamilyGFilmIsMadeForKids()
     begin(kid, "anAnimatedFamilyTvGEpisodeTakesItsSeriesGenres") : anAnimatedFamilyTvGEpisodeTakesItsSeriesGenres()
     begin(kid, "anAnimatedFamilyEpisodeInAGrownUpRatedSeriesIsNot") : anAnimatedFamilyEpisodeInAGrownUpRatedSeriesIsNot()
+    begin(kid, "anAnimatedFamilyEpisodeInAKidRatedSeriesIsMadeForKidsWhateverItsOwnRating") : anAnimatedFamilyEpisodeInAKidRatedSeriesIsMadeForKidsWhateverItsOwnRating()
     begin(kid, "anUnratedAnimatedFamilyFilmIsMadeForKidsButFailsEveryCeiling") : anUnratedAnimatedFamilyFilmIsMadeForKidsButFailsEveryCeiling()
     begin(kid, "anAnimatedFamilyPg13FilmIsNot") : anAnimatedFamilyPg13FilmIsNot()
     begin(kid, "aLiveActionFamilyGFilmIsNot") : aLiveActionFamilyGFilmIsNot()
     begin(kid, "animatedWithoutFamilyIsNot") : animatedWithoutFamilyIsNot()
     begin(kid, "seriesLevelMatchesTheSameLists") : seriesLevelMatchesTheSameLists()
-    begin(kid, "theVersionIsKidHoldFour") : theVersionIsKidHoldFour()
+    begin(kid, "theVersionIsKidHoldFive") : theVersionIsKidHoldFive()
     begin(kid, "theManifestIsFrozenUnderItsVersionName") : theManifestIsFrozenUnderItsVersionName()
     begin(kid, "theStudioListIsFrozenUnderItsVersionName") : theStudioListIsFrozenUnderItsVersionName()
     begin(kid, "theAnimationStudiosFollowTheChannelAndLabelStudios") : theAnimationStudiosFollowTheChannelAndLabelStudios()
@@ -1330,9 +1473,15 @@ sub main()
     begin(kid, "theUnratedSpellingsTrimAllWhitespace") : theUnratedSpellingsTrimAllWhitespace()
     begin(kid, "aKidsChoiceNeverLetsThroughWhatTheStoredCeilingHeldBack") : aKidsChoiceNeverLetsThroughWhatTheStoredCeilingHeldBack()
     begin(kid, "everyCeilingChoiceLetsThroughExactlyTheRatingsUpToIt") : everyCeilingChoiceLetsThroughExactlyTheRatingsUpToIt()
+    begin(kid, "aKnownRatedSeriesDecidesForItsEpisodes") : aKnownRatedSeriesDecidesForItsEpisodes()
+    begin(kid, "aKnownSeriesWithNoRatingFallsBackToTheEpisode") : aKnownSeriesWithNoRatingFallsBackToTheEpisode()
+    begin(kid, "theGrownUpHoldDropsOffRatedEpisodesOfAKidsSeries") : theGrownUpHoldDropsOffRatedEpisodesOfAKidsSeries()
+    begin(kid, "theAnimatedFamilySignalTakesTheSeriesRatingWhenPresent") : theAnimatedFamilySignalTakesTheSeriesRatingWhenPresent()
+    begin(kid, "aSeriesRatingIsAbsentOnlyWhenNullOrEmptyAfterTrimmingSpaces") : aSeriesRatingIsAbsentOnlyWhenNullOrEmptyAfterTrimmingSpaces()
+    begin(kid, "aSeriesRatingOfOtherWhitespaceIsPresentSoItFailsTheKidCeiling") : aSeriesRatingOfOtherWhitespaceIsPresentSoItFailsTheKidCeiling()
 
     begin(animated, "aRatingOfOnlyANoBreakSpaceIsBlankSoTheEpisodeFallsBackToItsSeriesRating") : aRatingOfOnlyANoBreakSpaceIsBlankSoTheEpisodeFallsBackToItsSeriesRating()
-    begin(animated, "aRatingOfOnlyANoBreakSpacePassesAsNoRating") : aRatingOfOnlyANoBreakSpacePassesAsNoRating()
+    begin(animated, "aRatingOfOnlyANoBreakSpaceIsPresentSoItFailsTheSignal") : aRatingOfOnlyANoBreakSpaceIsPresentSoItFailsTheSignal()
     begin(animated, "anUnratedSpellingPaddedWithANoBreakSpaceTrimsToUnrated") : anUnratedSpellingPaddedWithANoBreakSpaceTrimsToUnrated()
     begin(animated, "U+200B is not whitespace: a rating of it is neither blank nor unrated") : uTwoHundredBIsNotWhitespaceARatingOfItIsNeitherBlankNorUnrated()
 
@@ -1356,7 +1505,7 @@ sub main()
     begin(policy, "exclusionsComeBeforeTheHold") : exclusionsComeBeforeTheHold()
     begin(policy, "aHeldPoolsCountsAddUpToWhatMatched") : aHeldPoolsCountsAddUpToWhatMatched()
     begin(policy, "aGrownUpPoolDropsAnItemRatedTvYAndCountsItApart") : aGrownUpPoolDropsAnItemRatedTvYAndCountsItApart()
-    begin(policy, "aGrownUpPoolKeepsAnEpisodeWhoseSeriesIsChildrensWhenTheEpisodeIsOverTheKidCeiling") : aGrownUpPoolKeepsAnEpisodeWhoseSeriesIsChildrensWhenTheEpisodeIsOverTheKidCeiling()
+    begin(policy, "aGrownUpPoolDropsAnEpisodeWhoseSeriesIsChildrensEvenWhenTheEpisodeIsOverTheKidCeiling") : aGrownUpPoolDropsAnEpisodeWhoseSeriesIsChildrensEvenWhenTheEpisodeIsOverTheKidCeiling()
     begin(policy, "aGrownUpPoolKeepsPgTvPgAndUnratedItems") : aGrownUpPoolKeepsPgTvPgAndUnratedItems()
     begin(policy, "aGrownUpPoolStillAppliesTheLadderCeilingToWhatItKeeps") : aGrownUpPoolStillAppliesTheLadderCeilingToWhatItKeeps()
     begin(policy, "openAndKidsOnlyAreUnchangedByTheGrownUpPolicy") : openAndKidsOnlyAreUnchangedByTheGrownUpPolicy()
@@ -1390,8 +1539,9 @@ sub main()
     eqStr("the reference's family genre", AnimatedFamilyGenreFamily(), RefAnimatedFamilyFamily())
 
     begin(vectors, "kid-hold-4.json") : kidHold4Vectors()
+    begin(vectors5, "kid-hold-5.json") : kidHold5Vectors()
 
-    for each group in [kid, grown, policy, animated, own, vectors]
+    for each group in [kid, grown, policy, animated, own, vectors, vectors5]
         print "TESTS " + group + " " + m.tests[group].toStr()
     end for
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"

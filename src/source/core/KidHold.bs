@@ -1,7 +1,8 @@
 ' The kid hold (spec 18, "The kid hold"; ADR-0019): what a held channel will air. Ported from KidHold.kt (kidHold.ts). A held
 ' channel airs only what is made for children (KidHoldIsMadeForKids) and that passes a kid rating table
 ' (KidHoldPassesCeiling). It is pure: it reads the entry and its series and nothing else. Tags never take part. The lists below
-' are frozen under KidHoldVersionName(); a change to either is a new version name. `kid-hold-4` matches KidHoldStudios() by studio
+' are frozen under KidHoldVersionName(); a change to either is a new version name. `kid-hold-5` adds that the rating of a known,
+' rated series decides for its episodes (KidHoldDecisiveFacts; ADR-0019 addendum 2026-11-13). `kid-hold-4` matches KidHoldStudios() by studio
 ' fold 2 key (StudioFold2.bs, ADR-0026) instead of studio fold 1. `kid-hold-3` adds the animated-family signal
 ' (AnimatedFamilySignal.bs; ADR-0019 addendum).
 '
@@ -18,7 +19,7 @@
 
 ' The name of this version of the gate lists and the rating table.
 function KidHoldVersionName() as string
-    return "kid-hold-4"
+    return "kid-hold-5"
 end function
 
 ' The genres that mean made for children, in their spellings. Family is not one of them. The starter catalog's grown-up recipes
@@ -283,10 +284,12 @@ end function
 
 ' Whether `entry` passes the kid rating table under `maxRating` (text or invalid), with `series` as in KidHoldIsMadeForKids. The
 ' ceiling is the kid tier of `maxRating` capped at PG (no ceiling is PG too, and one with no kid tier is the lowest tier). A
-' movie passes when its own tier exists and is within it. An episode follows RatingEpisodeEligible: its effective rating (its
-' own, or its series' when its own is absent) must pass; a series that is present with a non-empty rating must pass too; a
-' series ID the snapshot lacks fails; an episode with no series ID is checked on its own rating. The ratings are read from the
-' facts (RatingFacts.bs).
+' movie passes when its own tier exists and is within it. An episode of a known series is judged on the series' rating when it
+' has one (not absent: KidHoldDecisiveFacts), and the episode's own rating is ignored; when the series has no rating, the
+' episode is judged on its own (the Farscape guard). This deliberately departs from RatingEpisodeEligible (rules-format rule 4)
+' for a known rated series; that rule keeps the per-episode check for open and grown-up channels (kid-hold-5). A series ID the
+' snapshot lacks fails; an episode with no series ID is checked on its own rating. The ratings are read from the facts
+' (RatingFacts.bs).
 function KidHoldPassesCeiling(entry as object, series as dynamic, maxRating as dynamic) as boolean
     ceiling = KidHoldTierPg()
     if maxRating <> invalid
@@ -308,18 +311,19 @@ function KidHoldPassesCeiling(entry as object, series as dynamic, maxRating as d
     if type(series) <> "roAssociativeArray"
         return false
     end if
-    seriesFacts = RatingFactsOfEntry(series)
-    effective = own
-    if own.absent
-        effective = seriesFacts
+    ' kid-hold-5: the series' rating decides when it is present (not absent: KidHoldDecisiveFacts), the episode's own is ignored; a
+    ' series with no rating leaves the episode's own to decide (the Farscape guard).
+    return KidHoldWithin(KidHoldDecisiveFacts(own, RatingFactsOfEntry(series)), ceiling)
+end function
+
+' The rating facts that count for an episode of a known series (kid-hold-5, ADR-0019 addendum 2026-11-13; EpisodeRating.decisive):
+' the series' when present (not `spaces`: no rating or only U+0020 spaces), otherwise the episode's `own`. Read by the ceiling and the
+' animated-family signal, so the two cannot drift.
+function KidHoldDecisiveFacts(own as object, seriesFacts as object) as object
+    if seriesFacts.spaces = true
+        return own
     end if
-    if not KidHoldWithin(effective, ceiling)
-        return false
-    end if
-    if seriesFacts.absent
-        return true
-    end if
-    return KidHoldWithin(seriesFacts, ceiling)
+    return seriesFacts
 end function
 
 ' Whether the rating of `facts` has a kid tier at or below `ceiling`.

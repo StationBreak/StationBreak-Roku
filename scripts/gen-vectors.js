@@ -862,6 +862,74 @@ function generateKidHold() {
   }
   lines.push("    return out", "end function");
   facts.hold4Count = hold4.cases.length;
+  // kid-hold-5.json (ADR-0019 addendum 2026-11-13): the six sections the port's KidHold5Vectors check reads, exactly as
+  // KidHold5VectorCheck.kt reads them. Each row carries the episode and series ratings, the optional genres, the optional shape
+  // (the animatedFamily movie rows and the unchanged rows), the ceiling and the expected answer. Non-ASCII text goes through bs().
+  const hold5File = load("kid-hold-5.json");
+  // The sections are at the top level; a wrapper object (a "cases" member) is unwrapped if the reference gives one.
+  const hold5 =
+    hold5File.cases !== undefined && hold5File.passesKidCeiling === undefined
+      ? hold5File.cases
+      : hold5File;
+  const text5 = (v, what) => {
+    if (v === undefined || v === null) return "invalid";
+    if (typeof v !== "string") throw new Error(`unexpected kid-hold-5 ${what}`);
+    return bs(v);
+  };
+  const list5 = (v, what) => {
+    if (v === undefined) return "[]";
+    if (!Array.isArray(v) || !v.every((s) => typeof s === "string"))
+      throw new Error(`unexpected kid-hold-5 ${what}`);
+    return `[${v.map(bs).join(", ")}]`;
+  };
+  const flag5 = (v, what) => {
+    if (v === true || v === "true") return "true";
+    if (v === false || v === "false") return "false";
+    throw new Error(`unexpected kid-hold-5 ${what}`);
+  };
+  const hold5Sections = [
+    { name: "passesKidCeiling", flag: "passes" },
+    { name: "animatedFamily", flag: "holds" },
+    { name: "madeForKids", flag: "madeForKids" },
+    { name: "seriesMadeForKids", flag: "madeForKids" },
+    { name: "dropsFromGrownUp", flag: "drops" },
+    { name: "unchanged", flag: "passes" },
+  ];
+  let hold5Count = 0;
+  lines.push("function RefKidHold5Cases() as object", "    return {");
+  hold5Sections.forEach(({ name, flag }, i) => {
+    const cases = hold5[name];
+    if (!Array.isArray(cases) || cases.length === 0)
+      throw new Error(`unexpected kid-hold-5 ${name}`);
+    hold5Count += cases.length;
+    lines.push(`        ${name}: [`);
+    cases.forEach((c, j) => {
+      if (typeof c.name !== "string")
+        throw new Error(`unexpected kid-hold-5 ${name} case`);
+      const shape =
+        c.shape === undefined || c.shape === null
+          ? '""'
+          : text5(c.shape, `${name} shape`);
+      const fields = [
+        `name: ${bs(c.name)}`,
+        `episode: ${text5(c.episode, `${name} episode`)}`,
+        `series: ${text5(c.series, `${name} series`)}`,
+        `episodeGenres: ${list5(c.episodeGenres, `${name} episodeGenres`)}`,
+        `seriesGenres: ${list5(c.seriesGenres, `${name} seriesGenres`)}`,
+        `shape: ${shape}`,
+        `rating: ${text5(c.rating, `${name} rating`)}`,
+        `ceiling: ${text5(c.ceiling, `${name} ceiling`)}`,
+        `${flag}: ${flag5(c[flag], `${name} ${flag}`)}`,
+      ];
+      lines.push(
+        `            { ${fields.join(", ")} }${j < cases.length - 1 ? "," : ""}`,
+      );
+    });
+    lines.push(`        ]${i < hold5Sections.length - 1 ? "," : ""}`);
+  });
+  lines.push("    }", "end function");
+  facts.hold5Sections = hold5Sections.length;
+  facts.hold5Count = hold5Count;
   return { text: lines.join("\n") + "\n", facts };
 }
 
