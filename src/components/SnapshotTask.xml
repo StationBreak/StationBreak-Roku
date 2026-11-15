@@ -48,6 +48,7 @@
     <script type="text/brightscript" uri="pkg:/source/core/Seeds.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/Epochs.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/NameFold.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/StudioFold2.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/Rating.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/RulesVocabulary.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/RulesFields.bs" />
