@@ -153,6 +153,20 @@ sub main()
     slates = { id: "s", number: 8, name: "Synthetic s", hidden: invalid, days: [slateOne, slateTwo] }
     slateCells = cellsOf(GuideBuildModel(lineupOf(base, now, [slates]), now, span), 0)
     check("a slate across midnight is one cell", slateCells.count() = 1 and slateCells[0].startMs = base + minutes(1400) and slateCells[0].endMs = base + minutes(1470))
+    ' A station break (rules format version 5): a "break" cell with no item, titled in capitals, never joined to the slate after it.
+    breakBlock = blockOf(base + minutes(1400), base + minutes(1410), invalid, 0#)
+    breakBlock.isBreak = true
+    breakDay = { n: 1#, startMs: base, endMs: base + 86400000#, blocks: [blockOf(base + minutes(1380), base + minutes(1400), 1, 0#), breakBlock, blockOf(base + minutes(1410), base + minutes(1440), invalid, 0#)] }
+    breaking = { id: "b", number: 10, name: "Synthetic b", hidden: invalid, days: [breakDay] }
+    breakModel = GuideBuildModel(lineupOf(base, now, [breaking]), now, span)
+    breakCells = cellsOf(breakModel, 0)
+    check("break: a station break is its own cell, not joined to the slate after it", breakCells.count() = 3 and breakCells[2].kind = "slate")
+    check("break: a 'break' cell titled STATION BREAK with no item", breakCells[1].kind = "break" and breakCells[1].title = "STATION BREAK" and breakCells[1].itemId = invalid)
+    breakDetails = GuideDetailsFor(breakModel, { channelId: "b", cellStartMs: breakCells[1].startMs }, now, -300)
+    check("break: the details say when the next programme is up", breakDetails.title = "Station break · Up next at " + GuideClockText(base + minutes(1410), -300))
+    breakOn = GuideWhatsOn(breaking, base + minutes(1405))
+    check("whatsOn: a station break has no item and says it is a break", breakOn.item = invalid and breakOn.offsetMs = invalid and breakOn.isBreak)
+    check("whatsOn: a slate is not a break", not GuideWhatsOn(breaking, base + minutes(1420)).isBreak)
     ' The first part of a split programme ended before the window, the second is in it: still one cell, started before the window.
     earlyDay = { n: 1#, startMs: base, endMs: base + 86400000#, blocks: [blockOf(base + minutes(1000), base + minutes(1440), 1, 0#)] }
     lateDay = { n: 2#, startMs: base + 86400000#, endMs: base + 172800000#, blocks: [blockOf(base + minutes(1440), base + minutes(1500), 1, minutes(440))] }

@@ -34,20 +34,22 @@ function resolved(recipe as object, offset as integer, collections as object, na
     return built("the rules of " + recipe.key, RecipeResolverResolve(recipe, server(), offset, collections, names))
 end function
 
-sub everyStarterResolvesAgainstAnEmptyLibraryAtFormatOne()
-    ' Catalog 2's recipes, which lineups from before the swap hold, are plain: format 1.
+sub everyCatalogTwoStarterResolvesAgainstAnEmptyLibraryAtFormat5()
+    ' Catalog 2's recipes, which lineups from before the swap hold, are plain (they need only 1), and are written at 5 all the
+    ' same: a resolved starter has the floor of a new channel (the spread day end).
     for each r in m.v2
         rules = resolved(r, 0, noNames(), noLibrary())
-        eqInt(r.key + " is format 1", rules.formatVersion, 1)
+        eqInt(r.key + " needs format 1", RulesRequiredVersion(rules), 1)
+        eqInt(r.key + " is format 5", rules.formatVersion, 5)
         isSame(r.key + " keeps its sources", rules.sources, r.sources)
     end for
 end sub
 
-sub everyCatalogThreeStarterResolvesAgainstAnEmptyLibraryAtFormatThree()
+sub everyCatalogStarterResolvesAgainstAnEmptyLibraryAtFormat5()
     ' With no names in the library no anchor or theme studio adds a source.
     for each r in m.catalog.recipes
         rules = resolved(r, 0, noNames(), noLibrary())
-        eqInt(r.key + " is format 3", rules.formatVersion, 3)
+        eqInt(r.key + " is format 5", rules.formatVersion, 5)
         eqStr(r.key + " is curated", RulesOrderingMode(rules), "curated")
         isSame(r.key + " keeps its sources", rules.sources, r.sources)
     end for
@@ -199,8 +201,47 @@ sub leftoversSettingsEqualsAnEquivalentResolvedRecipe()
     }))
     rules = resolved(equivalent, 345, noNames(), noLibrary())
     expected = built("the settings of the resolved recipe", SchedSettingsOfRules(rules))
+    ' Held once recipes resolve at 5 too (the spread day end): a leftovers channel always gathers.
+    expected.leftover = "Gather"
     actual = built("the leftovers settings", RecipeResolverLeftoversSettings(grownUpOdds, server(), 345))
     isSame("the settings are those of the equivalent recipe", actual, expected)
+end sub
+
+sub leftoversGather()
+    for each left in m.catalog.leftovers
+        settings = built("the leftovers settings of " + left.key, RecipeResolverLeftoversSettings(left, server(), 0))
+        eqStr(left.key + " gathers", settings.leftover, "Gather")
+    end for
+end sub
+
+' The spread day end: every starter is written at 5, a floor over ADR-0026's write version, so a studio starter is at 5 (and
+' matched under studio fold 2) whatever the format 4 gate says.
+sub everyStarterResolvesAtVersion5()
+    plain = resolved(plainRecipe(), 0, noNames(), noLibrary())
+    eqInt("a plain starter is at 5", plain.formatVersion, 5)
+    isTrue("a plain starter spreads the day end", RulesSpreadsDayEnd(plain))
+    studio = built("the studio recipe", RecipeNew({
+        key: "test-channel",
+        name: "Test Channel",
+        personality: "Synthetic.",
+        band: "general",
+        number: 110,
+        optIn: false,
+        sources: [srcStudio("Studio A")],
+        exclusions: [],
+        maxRating: invalid,
+        ordering: invalid,
+        collectionHints: []
+    }))
+    for each gate in [false, true]
+        rules = built("the studio starter", RecipeResolverResolveGated(studio, server(), 0, noNames(), noLibrary(), gate))
+        eqInt("a studio starter is at 5 with the gate " + gate.toStr(), rules.formatVersion, 5)
+        isTrue("a studio starter matches by fold 2 with the gate " + gate.toStr(), RulesMatchesStudiosByFold2(rules))
+    end for
+    for each r in m.catalog.recipes
+        rules = resolved(r, 0, noNames(), noLibrary())
+        isTrue(r.key + " spreads the day end", RulesSpreadsDayEnd(rules))
+    end for
 end sub
 
 sub airableRuntimeSumsOnlyAirableItems()
@@ -220,7 +261,7 @@ sub portTheBudgetAndTheDayAreTheReferences()
     eqInt("the most sources", RecipeResolverMaxStarterSources(), 48)
     eqInt("the most catalog starters", RecipeResolverMaxCatalogStarters(), 120)
     isTrue("a day is 24 hours", RecipeResolverDayMs() = 86400000#)
-    eqInt("the latest format", RecipeResolverLatestFormat(), 4)
+    eqInt("the latest format", RecipeResolverLatestFormat(), 5)
 end sub
 
 ' The resolver's own count of the bytes a text takes in a JSON string equals the count of the quoted text's UTF-8 bytes (the Kotlin's
@@ -305,10 +346,10 @@ sub main()
     end for
 
     clock.mark()
-    begin(resolverGroup, "everyStarterResolvesAgainstAnEmptyLibraryAtFormatOne") : everyStarterResolvesAgainstAnEmptyLibraryAtFormatOne()
+    begin(resolverGroup, "everyCatalogTwoStarterResolvesAgainstAnEmptyLibraryAtFormat5") : everyCatalogTwoStarterResolvesAgainstAnEmptyLibraryAtFormat5()
     print "TIMING catalog 2 resolved " + clock.totalMilliseconds().toStr() + " ms"
     clock.mark()
-    begin(resolverGroup, "everyCatalogThreeStarterResolvesAgainstAnEmptyLibraryAtFormatThree") : everyCatalogThreeStarterResolvesAgainstAnEmptyLibraryAtFormatThree()
+    begin(resolverGroup, "everyCatalogStarterResolvesAgainstAnEmptyLibraryAtFormat5") : everyCatalogStarterResolvesAgainstAnEmptyLibraryAtFormat5()
     print "TIMING catalog 3 resolved " + clock.totalMilliseconds().toStr() + " ms"
     begin(resolverGroup, "resolveSetsNameSeedSourcesCeilingAndTiming") : resolveSetsNameSeedSourcesCeilingAndTiming()
     begin(resolverGroup, "noOrderingLeavesTheFieldOut") : noOrderingLeavesTheFieldOut()
@@ -319,6 +360,8 @@ sub main()
     print "TIMING kid recipes block unrated and unknown " + clock.totalMilliseconds().toStr() + " ms"
     begin(resolverGroup, "leftoversSettingsEqualsAnEquivalentResolvedRecipe") : leftoversSettingsEqualsAnEquivalentResolvedRecipe()
     begin(resolverGroup, "airableRuntimeSumsOnlyAirableItems") : airableRuntimeSumsOnlyAirableItems()
+    begin(resolverGroup, "leftoversGather") : leftoversGather()
+    begin(resolverGroup, "everyStarterResolvesAtVersion5") : everyStarterResolvesAtVersion5()
 
     clock.mark()
     begin(own, "port: the budget and the day are the references") : portTheBudgetAndTheDayAreTheReferences()

@@ -1,0 +1,38 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' Format version 5, the spread day end (docs/adr/0027-v5-release-rule.md; docs/rules-format.md): a file that says 5 spreads the
+' time left at the end of a broadcast day through the day as station breaks, and matches studios under studio fold 2 as a format
+' 4 file does; a file that says 1 to 4 gathers that time at the end. A behaviour version, not a feature version: it adds no
+' field, and RulesRequiredVersion never reports it. Ported from SpreadDayEnd.kt (spreadDayEnd.ts) and the spreadsDayEnd and
+' newRulesWriteVersion of types.ts.
+
+' The first format version that spreads the day's leftover time as station breaks.
+function SpreadDayEndFormatVersion() as integer
+    return 5
+end function
+
+' True when the rules spread the end of the day as station breaks: a file that says 5 or more (ADR-0027).
+function RulesSpreadsDayEnd(rules as object) as boolean
+    return rules.formatVersion >= SpreadDayEndFormatVersion()
+end function
+
+' The scheduler's leftover policy for `rules`: "Spread" when they spread the end of the day, "Gather" otherwise.
+function RulesLeftoverOf(rules as object) as string
+    if RulesSpreadsDayEnd(rules)
+        return "Spread"
+    end if
+    return "Gather"
+end function
+
+' The version new rules are written at (ADR-0027, ADR-0022's addendum): a channel made in the app (from scratch or copied from
+' another channel's rules, said at `previousVersion`, invalid for none) and a resolved starter. It is RulesWriteVersion with one
+' floor, SpreadDayEndFormatVersion(), so new rules are always written at 5 and spread the end of the day. This and
+' RulesWriteVersion are the one version policy: an edit of stored rules uses RulesWriteVersion alone. `gatePassed` (the format 4
+' gate) is passed through but cannot change the result: everything the gate decides is below the floor.
+function RulesNewRulesWriteVersion(rules as object, previousVersion as dynamic, gatePassed as boolean) as integer
+    version = RulesWriteVersion(rules, previousVersion, gatePassed)
+    if version < SpreadDayEndFormatVersion()
+        return SpreadDayEndFormatVersion()
+    end if
+    return version
+end function

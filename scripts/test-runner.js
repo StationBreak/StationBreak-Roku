@@ -40,6 +40,7 @@ const lineupCoreFiles = [
   "RulesOrdering",
   "StudioFold2Gate",
   "RulesDecode",
+  "SpreadDayEnd",
   "RulesReader",
   "RulesWriter",
   "RuleSnapshot",
@@ -610,6 +611,7 @@ section("4j rules decode", () => {
           "RulesOrdering",
           "StudioFold2Gate",
           "RulesDecode",
+          "SpreadDayEnd",
         ].map((name) => path.join(staging, `${name}.brs`)),
         path.join(root, "tests", "rulesdecode.test.brs"),
       ],
@@ -667,6 +669,7 @@ section("4k rules reader examples", () => {
           "RulesOrdering",
           "StudioFold2Gate",
           "RulesDecode",
+          "SpreadDayEnd",
           "RulesReader",
         ].map((name) => path.join(staging, `${name}.brs`)),
         generated,
@@ -721,6 +724,7 @@ section("4l rules reader", () => {
           "RulesOrdering",
           "StudioFold2Gate",
           "RulesDecode",
+          "SpreadDayEnd",
           "RulesReader",
         ].map((name) => path.join(staging, `${name}.brs`)),
         path.join(root, "tests", "rulesreader.test.brs"),
@@ -780,6 +784,7 @@ section("4m pool vectors", () => {
       "RulesOrdering",
       "StudioFold2Gate",
       "RulesDecode",
+      "SpreadDayEnd",
       "RulesReader",
       "RuleSnapshot",
       "NameMatch",
@@ -860,6 +865,7 @@ section("4m2 studio fold 2 format", () => {
       "RulesOrdering",
       "StudioFold2Gate",
       "RulesDecode",
+      "SpreadDayEnd",
       "RulesReader",
       "RulesWriter",
       "RuleSnapshot",
@@ -886,7 +892,7 @@ section("4m2 studio fold 2 format", () => {
     const tests = {};
     for (const [, group, n] of out.matchAll(/^TESTS (\S+) (\d+)$/gm))
       tests[group] = Number(n);
-    const expected = { StudioFold2FormatTest: 11, UpgradeV4VectorsTest: 3 };
+    const expected = { StudioFold2FormatTest: 16, UpgradeV4VectorsTest: 3 };
     const counted =
       Object.keys(tests).length === Object.keys(expected).length &&
       Object.entries(expected).every(([group, n]) => tests[group] === n);
@@ -949,6 +955,7 @@ section("4m3 studio fold 2 matching", () => {
       "RulesOrdering",
       "StudioFold2Gate",
       "RulesDecode",
+      "SpreadDayEnd",
       "RulesReader",
       "RulesWriter",
       "RuleSnapshot",
@@ -1036,6 +1043,7 @@ section("4n epoch pool", () => {
       "RulesOrdering",
       "StudioFold2Gate",
       "RulesDecode",
+      "SpreadDayEnd",
       "RulesReader",
       "RuleSnapshot",
       "NameMatch",
@@ -1118,6 +1126,7 @@ section("4n2 kid hold and grown-up hold", () => {
       "RulesOrdering",
       "StudioFold2Gate",
       "RulesDecode",
+      "SpreadDayEnd",
       "RulesReader",
       "RuleSnapshot",
       "NameMatch",
@@ -1227,6 +1236,7 @@ section("4n3 lineup leaves, recipe and theme", () => {
       "RulesOrdering",
       "StudioFold2Gate",
       "RulesDecode",
+      "SpreadDayEnd",
       "RulesReader",
       "RuleSnapshot",
       "LineupDefaults",
@@ -1296,7 +1306,7 @@ section("4n3 lineup leaves, recipe and theme", () => {
 // scripts/gen-catalog.js; the first check is that the committed file is exactly what a fresh generation from the reference at
 // REFERENCE_COMMIT gives (the generator also refuses a reference that is not at that commit, and a Kotlin it does not understand).
 // Then the catalog is built headlessly (timed), held to the reference's frozen manifests (every recipe's fingerprint) and to the ported
-// StarterCatalogTest (18), CatalogV3Test (17) and CatalogManifestTest (12), with this port's own cases. The reference's catalog 2,
+// StarterCatalogTest (18), CatalogV3Test (17) and CatalogManifestTest (13), with this port's own cases. The reference's catalog 2,
 // manifests, anchor and studio pins are read from its Kotlin at test time (gen-catalog.js, generateCatalogTests) and never committed.
 section("4n4 starter catalog", () => {
   try {
@@ -1342,7 +1352,7 @@ section("4n4 starter catalog", () => {
     const expected = {
       StarterCatalogTest: 18,
       CatalogV3Test: 17,
-      CatalogManifestTest: 12,
+      CatalogManifestTest: 13,
       Port: 10,
     };
     const counted =
@@ -1413,6 +1423,7 @@ section("4n5 rules writer", () => {
       "RulesOrdering",
       "StudioFold2Gate",
       "RulesDecode",
+      "SpreadDayEnd",
       "RulesReader",
       "RulesWriter",
     ].map((name) => path.join(staging, `${name}.brs`));
@@ -1570,7 +1581,7 @@ section("4n7 recipe resolver", () => {
     const tests = {};
     for (const [, group, n] of out.matchAll(/^TESTS (\S+) (\d+)$/gm))
       tests[group] = Number(n);
-    const expected = { RecipeResolverTest: 9, Port: 4 };
+    const expected = { RecipeResolverTest: 11, Port: 4 };
     const counted =
       Object.keys(tests).length === Object.keys(expected).length &&
       Object.entries(expected).every(([group, n]) => tests[group] === n);
@@ -1655,6 +1666,46 @@ section("4n8 recipe resolver, themed recipes", () => {
       console.log(`     timing: ${line}`);
   } catch (e) {
     record("recipe resolver, themed recipes", false, e.message);
+  }
+});
+
+// 4o2. The best-fit selection of rules format 5 (the spread day end): SchedBestFit and SchedBestGroupedFit, the port of
+// Breaks.kt's bestFit and bestGroupedFit (through the Vega OS port breaks.ts and its test bestFit.test.ts, one to one), run
+// headlessly.
+section("4o2 best fit", () => {
+  try {
+    const staging = path.join(
+      root,
+      "out",
+      ".roku-deploy-staging",
+      "source",
+      "core",
+    );
+    const out = execFileSync(
+      path.join(root, "node_modules", ".bin", "brs"),
+      [
+        path.join(staging, "Breaks.brs"),
+        path.join(root, "tests", "bestfit.test.brs"),
+      ],
+      { cwd: root, encoding: "utf-8" },
+    );
+    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+    const ran = done !== null ? Number(done[1]) : 0;
+    const tests = /^TESTS BestFitTest (\d+)$/m.exec(out);
+    const ok =
+      done !== null &&
+      Number(done[2]) === 0 &&
+      ran >= 1000 &&
+      tests !== null &&
+      Number(tests[1]) === 12 &&
+      !out.includes("FAIL");
+    record(
+      "best fit",
+      ok,
+      ok ? "" : `ran ${ran}: ${out.trim().slice(0, 2000)}`,
+    );
+  } catch (e) {
+    record("best fit", false, e.message);
   }
 });
 
@@ -1747,6 +1798,7 @@ const dayCoreFiles = [
   "RulesOrdering",
   "StudioFold2Gate",
   "RulesDecode",
+  "SpreadDayEnd",
   "RulesReader",
   "RuleSnapshot",
   "NameMatch",
@@ -1765,6 +1817,8 @@ const dayCoreFiles = [
   "SchedSettings",
   "TrimWindow",
   "Timeline",
+  "Breaks",
+  "Spread",
   "Day",
   "DayTail",
 ];
@@ -1793,7 +1847,7 @@ section("4p lineup vectors", () => {
     const made = /GENERATED\s+(\d+)/.exec(out);
     const ran = done !== null ? Number(done[1]) : 0;
     // Every case counts toward an asserted total: the vector checks the test made must be exactly what the generator counted,
-    // and the files must hold the numbers of cases the reference gives (130, 41 and 32).
+    // and the files must hold the numbers of cases the reference gives (130, 41, 32 and 22).
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
@@ -1803,6 +1857,7 @@ section("4p lineup vectors", () => {
       lineup.cases["lineup.json"] === 130 &&
       lineup.cases["lineup-v2.json"] === 41 &&
       lineup.cases["lineup-v3.json"] === 32 &&
+      lineup.cases["lineup-v5.json"] === 22 &&
       !out.includes("FAIL");
     record(
       "lineup vectors",
@@ -1867,6 +1922,8 @@ section("4q day timing", () => {
       "SchedSettings",
       "TrimWindow",
       "Timeline",
+      "Breaks",
+      "Spread",
       "Day",
     ].map((name) => path.join(staging, `${name}.brs`));
     for (const { mode, caps } of timingModes) {
@@ -1935,6 +1992,8 @@ section("4r lineup from snapshot", () => {
       "CuratedWalk",
       "TrimWindow",
       "Timeline",
+      "Breaks",
+      "Spread",
       "Day",
       "DayTail",
     ];
@@ -3105,6 +3164,7 @@ const sectionWeights = {
   "4n6 lineup model, kid status and leftovers": 36,
   "4n7 recipe resolver": 216,
   "4n8 recipe resolver, themed recipes": 142,
+  "4o2 best fit": 93,
   "4o key order vectors": 31,
   "4p lineup vectors": 77,
   "4q day timing": 47,

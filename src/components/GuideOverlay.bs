@@ -207,7 +207,7 @@ sub renderCell(cell as object, visible as object, x as float, top as float, w as
     fill = "0x2A2F45FF"
     textColor = "0xFFFFFFFF"
     subColor = "0xC8C8D0FF"
-    if cell.kind = "slate"
+    if cell.kind = "slate" or cell.kind = "break"
         fill = "0x181820FF"
         textColor = "0x9A9AA6FF"
     else if cell.kind = "unavailable"

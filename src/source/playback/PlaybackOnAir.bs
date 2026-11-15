@@ -8,6 +8,7 @@
 ' Returns { action, itemId, offsetMs, blockStartMs, blockEndMs, nextChangeMs }:
 '   "play"   itemId at offsetMs (mediaStartOffsetMs + now - block start, so a late join or a late end lands where the clock says)
 '   "slate"  the block is a slate: no video, the card
+'   "break"  the block is a station break (rules format version 5): no video, the card saying when the next programme is up
 '   "hold"   the block on air is the one that was already playing (its item ended early, or a timer fired a moment early): no video,
 '            the card, and ask again at nextChangeMs
 '   "none"   no built block holds the time (before the first day, in a gap, after the last): no video, the card
@@ -35,6 +36,9 @@ function PlaybackWhatNow(channel as dynamic, nowMs as double, playing as dynamic
         return PlaybackWhat("none", invalid, invalid, invalid, invalid, nextDay)
     end if
     if onAir.item = invalid
+        if onAir.isBreak
+            return PlaybackWhat("break", invalid, invalid, onAir.blockStartMs, onAir.blockEndMs, onAir.blockEndMs)
+        end if
         return PlaybackWhat("slate", invalid, invalid, onAir.blockStartMs, onAir.blockEndMs, onAir.blockEndMs)
     end if
     if type(playing) = "roAssociativeArray"

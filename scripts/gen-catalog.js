@@ -784,7 +784,7 @@ function generateCatalog() {
 
 // --- what the tests read -------------------------------------------------------------------------------------------------
 
-// The reference's frozen manifests (CatalogManifestV1/V2/V3.kt), as { version, recipes: [[key, number, band, optIn, rating,
+// The reference's frozen manifests (CatalogManifestV1/V2/V3/V4.kt), as { version, recipes: [[key, number, band, optIn, rating,
 // fingerprint]], leftovers: [[key, number, rating]] }. A line that does not match throws, and so does a count that is off.
 function readManifest(version) {
   const source = read(lineupTestDir, `CatalogManifestV${version}.kt`);
@@ -876,7 +876,7 @@ function readWorkedFingerprints() {
 // out/ for a run and never committed.
 function generateCatalogTests() {
   const v2 = readCatalogV2();
-  const manifests = [1, 2, 3].map(readManifest);
+  const manifests = [1, 2, 3, 4].map(readManifest);
   const pins = readPins();
   const worked = readWorkedFingerprints();
   const kotlinCatalog = readCatalogV3();

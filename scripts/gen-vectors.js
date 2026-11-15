@@ -600,7 +600,7 @@ function generateKeyOrder() {
   return { text: lines.join("\n") + "\n", count, cases, modes: [...modes] };
 }
 
-// The whole-day vectors (lineup.json, lineup-v2.json, lineup-v3.json) as BrightScript data, one function per file. Every vector value
+// The whole-day vectors (lineup.json, lineup-v2.json, lineup-v3.json, lineup-v5.json) as BrightScript data, one function per file. Every vector value
 // goes through bs(), lit(), whole() or a literal chosen here; a time or runtime is a Double literal (whole(...) + "#"). A case holds
 // the raw settings, items and side inputs as plain values: the test builds them through the core's own validating builders
 // (SchedSettingsOf, SchedDayItemOf, SchedWeightsOf, SchedKeepsOf), so an "input error" case reaches the code that must reject it.
@@ -608,6 +608,8 @@ const lineupFiles = [
   { file: "lineup.json", fn: "LineupV1" },
   { file: "lineup-v2.json", fn: "LineupV2" },
   { file: "lineup-v3.json", fn: "LineupV3" },
+  // Rules format version 5, the spread day end: its days spread the leftover time as station breaks ("break": true blocks).
+  { file: "lineup-v5.json", fn: "LineupV5", v5: true },
 ];
 
 const dbl = (v) => `${whole(v)}#`;
@@ -624,7 +626,8 @@ function flatBig(m) {
   return `[${keys.flatMap((k) => [bs(k), dbl(m[k])]).join(", ")}]`;
 }
 
-function lineupSettings(c) {
+// `v5`: the case is a rules file of format 5 (lineup-v5.json), which spreads the end of the day; the earlier files gather it.
+function lineupSettings(c, v5) {
   const s = c.settings;
   const timing = s.timing;
   const day = timing.broadcastDay;
@@ -655,6 +658,7 @@ function lineupSettings(c) {
     `runtimeFilter: ${filter}`,
     `repeatGapMs: ${optionalDouble(s.repeatGapMs)}`,
     `pairUpToMs: ${optionalDouble(s.pairUpToMs)}`,
+    `leftover: ${v5 ? '"Spread"' : '"Gather"'}`,
   ].join(", ");
 }
 
@@ -663,13 +667,26 @@ function lineupItem(it) {
   return `{ id: ${bs(it.id)}, kind: ${bs(it.kind)}, runtimeMs: ${dbl(it.runtimeMs)}, createdAtMs: ${dbl(it.createdAtMs)}, deletedAtMs: ${optionalDouble(it.deletedAtMs)}, premiere: ${orNull(it.premiereDate)}, year: ${optNumber(it.productionYear)}, seriesId: ${orNull(it.seriesId)}, season: ${optNumber(it.season)}, episode: ${optNumber(it.episode)} }`;
 }
 
+// A block's item: invalid for a slate and for a break (a break only in lineup-v5.json); anything else must name its item.
+function blockItemId(b, v5) {
+  if (b.break === true && !v5)
+    throw new Error("a break outside lineup-v5.json");
+  if (b.slate === true || b.break === true) {
+    if (b.itemId !== undefined)
+      throw new Error("a slate or break with an item");
+    return "invalid";
+  }
+  if (typeof b.itemId !== "string") throw new Error("a block with no item");
+  return bs(b.itemId);
+}
+
 // Returns { text, checks }: `checks` mirrors, one for one, what tests/day.test.brs asserts for the case.
-function lineupCase(c) {
+function lineupCase(c, v5) {
   const s = c.settings;
   const f = [
     `name: ${bs(c.name)}`,
     `inputError: ${c.inputError === true ? "true" : "false"}`,
-    `settings: { ${lineupSettings(c)} }`,
+    `settings: { ${lineupSettings(c, v5)} }`,
     `items: [${c.items.map(lineupItem).join(", ")}]`,
     // The film-to-collection map of the epoch (`films`, or `franchises` for curated), the weights and the trim caps.
     `films: ${flatMap(s.films ?? s.franchises)}`,
@@ -687,7 +704,7 @@ function lineupCase(c) {
     `blocks: [${c.blocks
       .map(
         (b) =>
-          `{ startMs: ${dbl(b.startMs)}, endMs: ${dbl(b.endMs)}, itemId: ${b.slate === true ? "invalid" : bs(b.itemId)} }`,
+          `{ startMs: ${dbl(b.startMs)}, endMs: ${dbl(b.endMs)}, itemId: ${blockItemId(b, v5)}, isBreak: ${b.break === true ? "true" : "false"} }`,
       )
       .join(", ")}]`,
     `queries: [${c.queries
@@ -714,12 +731,12 @@ function generateLineup() {
   ];
   let count = 0;
   const cases = {};
-  for (const { file, fn } of lineupFiles) {
+  for (const { file, fn, v5 } of lineupFiles) {
     const all = load(file).cases;
     cases[file] = all.length;
     lines.push(`function ${fn}() as object`, "    return [");
     for (const c of all) {
-      const made = lineupCase(c);
+      const made = lineupCase(c, v5 === true);
       lines.push(made.text);
       count += made.checks;
     }

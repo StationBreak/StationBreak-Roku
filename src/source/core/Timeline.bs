@@ -79,19 +79,42 @@ function SchedStartAtOrAfter(settings as object, t as double) as double
     return t + SchedFloorMod(-(t + settings.offsetMs), settings.gridMs)
 end function
 
+' A block is { startMs, endMs, itemId, mediaStartOffsetMs, isBreak }: itemId is invalid for a slate and for a station break,
+' and isBreak tells them apart (rules format version 5, ScheduleContent.Break). A block built elsewhere may lack isBreak: read it
+' with SchedIsBreak.
 function SchedSlateBlock(startMs as double, endMs as double) as object
-    return { startMs: startMs, endMs: endMs, itemId: invalid, mediaStartOffsetMs: 0# }
+    return { startMs: startMs, endMs: endMs, itemId: invalid, mediaStartOffsetMs: 0#, isBreak: false }
+end function
+
+' Leftover time spread as a station break (rules format version 5).
+function SchedBreakBlock(startMs as double, endMs as double) as object
+    return { startMs: startMs, endMs: endMs, itemId: invalid, mediaStartOffsetMs: 0#, isBreak: true }
+end function
+
+' True when `block` is a station break; false for a programme, a slate, or a block with no isBreak field.
+function SchedIsBreak(block as object) as boolean
+    return PoolFlagIsTrue(block.isBreak)
 end function
 
 function SchedProgramBlock(startMs as double, endMs as double, itemId as string) as object
-    return { startMs: startMs, endMs: endMs, itemId: itemId, mediaStartOffsetMs: 0# }
+    return { startMs: startMs, endMs: endMs, itemId: itemId, mediaStartOffsetMs: 0#, isBreak: false }
 end function
 
 ' Lays the day out: runs from `startRun` at `dayStart`, each at the first grid mark at or after the previous run's end when
-' aligned, and the end of the day planned by SchedFillEnd when the next run would end after `dayEnd`. Returns { blocks,
-' runsStarted }. `cycle` is not empty.
-function SchedLayout(settings as object, cycle as object, startRun as integer, dayStart as double, dayEnd as double, groups as object) as object
+' aligned. When the next run would end after `dayEnd`, the end of the day is planned by SchedFillEnd ("Gather") or by SchedSpread
+' ("Spread", Spread.bs), which also reads `pastAirings` ({ item, endMs } each): what aired before `dayStart` in a repair's tail,
+' empty for a whole day. Returns { blocks, runsStarted, runEnds }: runEnds is where each run the regular layout started ended.
+' `cycle` is not empty.
+function SchedLayout(settings as object, cycle as object, startRun as integer, dayStart as double, dayEnd as double, groups as object, pastAirings as object) as object
     blocks = []
+    runEnds = []
+    spreads = RulesStrEq(settings.leftover, "Spread")
+    aired = []
+    if spreads
+        for each airing in pastAirings
+            aired.push(airing)
+        end for
+    end if
     cursor = dayStart
     index = startRun
     started = 0
@@ -110,10 +133,18 @@ function SchedLayout(settings as object, cycle as object, startRun as integer, d
         for each item in oneRun.items
             blocks.push(SchedProgramBlock(cursor, cursor + item.runtimeMs, item.id))
             cursor = cursor + item.runtimeMs
+            if spreads
+                aired.push({ item: item, endMs: cursor })
+            end if
         end for
+        runEnds.push(cursor)
         started = started + 1
         index = (index + 1) mod cycle.count()
     end while
+    if spreads
+        spreadBlocks = SchedSpreadEndOfLayout(settings, cycle, unstarted, blocks, runEnds, aired, groups, dayStart, dayEnd)
+        return { blocks: spreadBlocks, runsStarted: started, runEnds: runEnds }
+    end if
     if unstarted >= 0
         filled = SchedFillEnd(settings, cycle, unstarted, cursor, dayEnd, groups)
         for each block in filled
@@ -126,7 +157,37 @@ function SchedLayout(settings as object, cycle as object, startRun as integer, d
     if cursor < dayEnd
         blocks.push(SchedSlateBlock(cursor, dayEnd))
     end if
-    return { blocks: blocks, runsStarted: started }
+    return { blocks: blocks, runsStarted: started, runEnds: runEnds }
+end function
+
+' SchedSpread over the visit of the planned end: from the first item of the run that did not fit (`unstarted`), the cycle's
+' items, wrapping in `shuffle` and `curated` and stopping at the cycle's end in the other modes; no visit when every run fitted
+' (`unstarted` is -1). Ported from spreadEnd of timeline.ts.
+function SchedSpreadEndOfLayout(settings as object, cycle as object, unstarted as integer, regular as object, runEnds as object, aired as object, groups as object, dayStart as double, dayEnd as double) as object
+    items = []
+    for each oneRun in cycle
+        for each item in oneRun.items
+            items.push(item)
+        end for
+    end for
+    firstItem = 0
+    for index = 0 to unstarted - 1
+        firstItem = firstItem + cycle[index].items.count()
+    end for
+    wraps = RulesStrEq(settings.orderingMode, "shuffle") or RulesStrEq(settings.orderingMode, "curated")
+    visit = []
+    if unstarted >= 0
+        if wraps
+            for i = 0 to items.count() - 1
+                visit.push(items[(firstItem + i) mod items.count()])
+            end for
+        else
+            for i = firstItem to items.count() - 1
+                visit.push(items[i])
+            end for
+        end if
+    end if
+    return SchedSpread(settings, regular, runEnds, visit, firstItem, aired, groups, dayStart, dayEnd)
 end function
 
 ' The planned end of the day (single pass). Starting at the first item of the run that would not fit (`unstarted`), visits at most

@@ -1,5 +1,5 @@
-' Headless test for the whole days of the scheduler (issue #6, part 2): the golden vectors lineup.json, lineup-v2.json and
-' lineup-v3.json (generated into out/ by scripts/gen-vectors.js as LineupV1/V2/V3, read from the reference checkout at test time),
+' Headless test for the whole days of the scheduler (issue #6, part 2): the golden vectors lineup.json, lineup-v2.json,
+' lineup-v3.json and lineup-v5.json (the spread day end; generated into out/ by scripts/gen-vectors.js as LineupV1/V2/V3/V5, read from the reference checkout at test time),
 ' then the named tests: the worked examples 1 and 2 and "Verify your client" items 14, 15, 21 and 22, the trim window, the
 ' tail of a day, the settings and item checks, and the mapping from the pool.
 ' Prints one FAIL line per failed check, a GENERATED line (how many checks the vectors made) and a DONE line at the end.
@@ -38,7 +38,7 @@ function mapOfFlat(flat as object) as object
 end function
 
 function sameBlock(a as object, b as object) as boolean
-    return a.startMs = b.startMs and a.endMs = b.endMs and sameOrBothMissing(a.itemId, b.itemId)
+    return a.startMs = b.startMs and a.endMs = b.endMs and sameOrBothMissing(a.itemId, b.itemId) and SchedIsBreak(a) = SchedIsBreak(b)
 end function
 
 function sameBlocks(a as object, b as object) as boolean
@@ -530,27 +530,51 @@ sub runDayTail()
     minute = 60000#
     day = mkDay(settings, items, 0#)
     pool = day.pool
-    whole = SchedLayoutTail(settings, pool, 0#, {}, {}, day.startMs, {})
+    whole = SchedLayoutTail(settings, pool, 0#, {}, {}, day.startMs, {}, [])
     check("tail: from the start of the day with nothing aired is the whole day", whole.ok and sameBlocks(whole.value, day.blocks))
-    ended = SchedLayoutTail(settings, pool, 0#, {}, {}, day.endMs, {})
+    ended = SchedLayoutTail(settings, pool, 0#, {}, {}, day.endMs, {}, [])
     check("tail: at the end of the day is an empty list", ended.ok and ended.value.count() = 0)
-    check("tail: before the day is an error", not SchedLayoutTail(settings, pool, 0#, {}, {}, day.startMs - 1#, {}).ok)
-    check("tail: after the end of the day is an error", not SchedLayoutTail(settings, pool, 0#, {}, {}, day.endMs + 1#, {}).ok)
+    check("tail: before the day is an error", not SchedLayoutTail(settings, pool, 0#, {}, {}, day.startMs - 1#, {}, []).ok)
+    check("tail: after the end of the day is an error", not SchedLayoutTail(settings, pool, 0#, {}, {}, day.endMs + 1#, {}, []).ok)
     aired = {}
     aired[hid(1)] = true
-    tail = SchedLayoutTail(settings, pool, 0#, {}, {}, 120# * minute, aired)
+    tail = SchedLayoutTail(settings, pool, 0#, {}, {}, 120# * minute, aired, [])
     check("tail: with M1 aired, from minute 120 the cycle is M2 M3 and M3 starts again from its beginning (M3 [120,210), slate [210,270))", tail.ok and sameBlocks(tail.value, [SchedProgramBlock(120# * minute, 210# * minute, hid(3)), SchedSlateBlock(210# * minute, 270# * minute)]))
     allAired = { }
     for each item in items
         allAired[item.id] = true
     end for
-    everything = SchedLayoutTail(settings, pool, 0#, {}, {}, day.startMs, allAired)
+    everything = SchedLayoutTail(settings, pool, 0#, {}, {}, day.startMs, allAired, [])
     check("tail: when every run has aired the cycle is not emptied", everything.ok and sameBlocks(everything.value, day.blocks))
-    empty = SchedLayoutTail(settings, [], 0#, {}, {}, 60# * minute, {})
+    empty = SchedLayoutTail(settings, [], 0#, {}, {}, 60# * minute, {}, [])
     check("tail: an empty pool gives one slate from the moment to the end", empty.ok and sameBlocks(empty.value, [SchedSlateBlock(60# * minute, 270# * minute)]))
     ' The run that is mid-air at the moment starts again from its beginning: from minute 150 (inside M2) the day continues with M2 at 150.
-    mid = SchedLayoutTail(settings, pool, 0#, {}, {}, 150# * minute, {})
+    mid = SchedLayoutTail(settings, pool, 0#, {}, {}, 150# * minute, {}, [])
     check("tail: a run mid-air at the moment is laid from its beginning on the next mark (M2 at 150)", mid.ok and mid.value[0].startMs = 150# * minute and mid.value[0].itemId = hid(2))
+
+    ' The past airings (read by rules format version 5 only): each must be in aired and end by the start of the tail, and the pool
+    ' must be the day's airable pool. A version 1 to 4 day ignores them otherwise.
+    m1 = invalid
+    for each item in pool
+        if item.id = hid(1)
+            m1 = item
+        end if
+    end for
+    seen = [{ item: m1, endMs: 90# * minute }]
+    withPast = SchedLayoutTail(settings, pool, 0#, {}, {}, 120# * minute, aired, seen)
+    check("tail: past airings in aired, ended before the tail, leave a gathered day as it was", withPast.ok and sameBlocks(withPast.value, tail.value))
+    check("tail: a past airing that is not in aired is an error", not SchedLayoutTail(settings, pool, 0#, {}, {}, 120# * minute, {}, seen).ok)
+    late = [{ item: m1, endMs: 121# * minute }]
+    check("tail: a past airing that ends after the start of the tail is an error", not SchedLayoutTail(settings, pool, 0#, {}, {}, 120# * minute, aired, late).ok)
+    check("tail: a past airing that is not an object is an error, not a crash", not SchedLayoutTail(settings, pool, 0#, {}, {}, 120# * minute, aired, [invalid]).ok)
+    check("tail: a past airing with no end is an error, not a crash", not SchedLayoutTail(settings, pool, 0#, {}, {}, 120# * minute, aired, [{ item: m1 }]).ok)
+    check("tail: a past airing with no item is an error, not a crash", not SchedLayoutTail(settings, pool, 0#, {}, {}, 120# * minute, aired, [{ endMs: 0# }]).ok)
+    tooLong = []
+    for each item in pool
+        tooLong.push(item)
+    end for
+    tooLong.push(mkItem(9, "movie", 300, invalid, invalid, invalid, invalid))
+    check("tail: a pool with an item longer than the epoch is an error", not SchedLayoutTail(settings, tooLong, 0#, {}, {}, 120# * minute, aired, []).ok)
 
     ' A composed day.
     kept = [SchedProgramBlock(day.startMs, 120# * minute, hid(1))]
@@ -722,6 +746,7 @@ sub main()
     runFile("lineup.json", LineupV1())
     runFile("lineup-v2.json", LineupV2())
     runFile("lineup-v3.json", LineupV3())
+    runFile("lineup-v5.json", LineupV5())
     print "GENERATED " + m.generated.toStr()
     check("every check the generator promised ran (" + m.generated.toStr() + " of " + LineupCheckCount().toStr() + ")", m.generated = LineupCheckCount())
     runWorkedExample1()

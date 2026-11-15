@@ -107,8 +107,9 @@ end function
 ' The blocks of a channel's days laid end to end, with a programme that carries on into the next block joined to it. The window does
 ' not say where a broadcast day ends, so a continuation is recognised by what it is (the reference's mergeContinuations): the next
 ' block starts exactly where this one ends and airs the same item, picking the media up where this one left off; or both are slates
-' and contiguous. A repeat restarts the item at its own start, so it never matches; neither does a block after a gap.
-' Each entry is { startMs, endMs, itemId, mediaEndMs }.
+' and contiguous. A repeat restarts the item at its own start, so it never matches; neither does a block after a gap. A station break
+' (rules format version 5) is never joined to anything, as in the reference, which joins programmes only.
+' Each entry is { startMs, endMs, itemId, mediaEndMs, isBreak }.
 function GuideSegments(channel as object) as object
     segments = []
     for each day in channel.days
@@ -118,7 +119,7 @@ function GuideSegments(channel as object) as object
                 previous = segments.peek()
                 if block.startMs = previous.endMs
                     if block.itemId = invalid
-                        if previous.itemId = invalid
+                        if previous.itemId = invalid and not GuideIsBreak(block) and not previous.isBreak
                             joined = true
                         end if
                     else
@@ -139,12 +140,28 @@ function GuideSegments(channel as object) as object
                     startMs: block.startMs,
                     endMs: block.endMs,
                     itemId: block.itemId,
-                    mediaEndMs: block.mediaStartOffsetMs + (block.endMs - block.startMs)
+                    mediaEndMs: block.mediaStartOffsetMs + (block.endMs - block.startMs),
+                    isBreak: GuideIsBreak(block)
                 })
             end if
         end for
     end for
     return segments
+end function
+
+' True when `block` is a station break (rules format version 5): its isBreak is true. A block with no isBreak (built before version 5
+' or by a test) is not one.
+function GuideIsBreak(block as object) as boolean
+    flag = block.isBreak
+    if GetInterface(flag, "ifBoolean") = invalid
+        return false
+    end if
+    return flag
+end function
+
+' The name of a station break cell (the reference's guide_station_break), shown in capitals on the cell.
+function GuideStationBreak() as string
+    return "Station break"
 end function
 
 ' "S2 E5 - Title" for an episode that has a season and an episode number, else its title.
@@ -183,7 +200,11 @@ function GuideCellOf(segment as object, channelId as string, items as object, fr
     title = "Off air"
     subtitle = ""
     overview = ""
-    if segment.itemId <> invalid
+    if segment.isBreak
+        ' A station break: drawn as a plate in the slate's style, with no item.
+        kind = "break"
+        title = UCase(GuideStationBreak())
+    else if segment.itemId <> invalid
         if items.doesExist(segment.itemId)
             info = items[segment.itemId]
             kind = "program"
@@ -304,7 +325,7 @@ function GuideWhatsOn(channel as object, nowMs as double) as dynamic
                 for each block in day.blocks
                     if block.startMs <= nowMs
                         if nowMs < block.endMs
-                            result = { item: invalid, offsetMs: invalid, blockStartMs: block.startMs, blockEndMs: block.endMs }
+                            result = { item: invalid, offsetMs: invalid, blockStartMs: block.startMs, blockEndMs: block.endMs, isBreak: GuideIsBreak(block) }
                             if block.itemId <> invalid
                                 result.item = { itemId: block.itemId }
                                 result.offsetMs = block.mediaStartOffsetMs + (nowMs - block.startMs)
@@ -892,7 +913,7 @@ function GuideBannerFor(lineup as object, channel as object, nowMs as double, ut
     end if
     banner.title = onAir.title
     banner.subtitle = onAir.subtitle
-    if onAir.kind = "slate"
+    if onAir.kind = "slate" or onAir.kind = "break"
         banner.rangeText = "Until " + GuideClockText(onAir.endMs, utcOffsetMinutes)
     else
         banner.rangeText = GuideRangeText(onAir.startMs, onAir.endMs, utcOffsetMinutes)
@@ -912,7 +933,8 @@ end function
 
 ' The details panel for the focused cell (spec 17, decision 6): { title, subtitle, channelLine, timeLine, overview }; all "" with no
 ' focus. timeLine says "Now: 8:00 PM - 9:00 PM", "Starts in 25 min: ..." for a programme under an hour away, or "Starts ..."
-' (with "Tomorrow" where it is on another day) otherwise; a slate says "Off air until ...".
+' (with "Tomorrow" where it is on another day) otherwise; a slate says "Off air until ...". A station break's title is "Station break
+' · Up next at ..." (the reference's program_station_break_up_next), with the end of the break as the time.
 function GuideDetailsFor(model as object, focus as dynamic, nowMs as double, utcOffsetMinutes as integer) as object
     details = { title: "", subtitle: "", channelLine: "", timeLine: "", overview: "" }
     found = GuideIndexOf(model, focus)
@@ -922,6 +944,9 @@ function GuideDetailsFor(model as object, focus as dynamic, nowMs as double, utc
     row = model.rows[found.row]
     cell = row.cells[found.cell]
     details.title = cell.title
+    if cell.kind = "break"
+        details.title = GuideStationBreak() + " · Up next at " + GuideClockText(cell.endMs, utcOffsetMinutes)
+    end if
     details.subtitle = cell.subtitle
     details.overview = cell.overview
     details.channelLine = row.number.toStr() + "  " + row.name
