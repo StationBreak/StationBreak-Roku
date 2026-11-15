@@ -408,6 +408,7 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
                 id: LineupStarterId(starter.recipe.key),
                 number: starter.recipe.number,
                 name: starter.recipe.name,
+                identity: LineupFromSnapshotIdentity(starter.recipe),
                 hidden: hidden,
                 days: built.value
             })
@@ -415,4 +416,14 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
     end for
     stats.channels = channels.count()
     return RulesFieldOk({ nowMs: nowMs, channels: channels, items: LineupFromSnapshotItems(channels, snapshot, details), stats: stats })
+end function
+
+' Who a starter is, as the guide's channel box shows it (GuideChannelBoxFor): { kind, kid (the Kids band), ceiling (the recipe's rating
+' ceiling, or invalid), personality (its catalog line) }. Every channel of this lineup is a starter.
+function LineupFromSnapshotIdentity(recipe as object) as object
+    personality = recipe.lookup("personality")
+    if type(personality) <> "String" and type(personality) <> "roString"
+        personality = invalid
+    end if
+    return { kind: "starter", kid: recipe.band = "kids", ceiling: recipe.maxRating, personality: personality }
 end function

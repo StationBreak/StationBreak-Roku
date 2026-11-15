@@ -127,7 +127,13 @@ sub render()
     nowMs = currentNowMs()
     m.gridLayer.removeChildrenIndex(m.gridLayer.getChildCount(), 0)
 
-    details = GuideDetailsFor(model, state.focus, nowMs, offset)
+    details = invalid
+    if GuideIsOnChannel(state)
+        ' The channel box (#777): who the channel is, its tags and what is on now and next.
+        details = GuideChannelBoxFor(model, state.focus, nowMs, offset)
+    else
+        details = GuideDetailsFor(model, state.focus, nowMs, offset)
+    end if
     m.channelLine.text = details.channelLine
     m.clock.text = GuideWeekdayText(nowMs, offset) + " " + GuideClockText(nowMs, offset)
     m.detailTitle.text = details.title
@@ -182,18 +188,32 @@ sub renderRow(row as object, slot as integer, state as object, pxPerMs as float)
         channelColor = "0x3A3550FF"
         m.gridLayer.appendChild(newRect(96, top, 8, 84, "0xFFA040FF"))
     end if
-    m.gridLayer.appendChild(newRect(104, top, 234, 84, channelColor))
-    m.gridLayer.appendChild(newLabel(116, top + 2, 214, 40, row.number.toStr(), "font:MediumBoldSystemFont", "0xFFFFFFFF"))
-    m.gridLayer.appendChild(newLabel(116, top + 42, 214, 38, row.name, "font:SmallerSystemFont", "0xC8C8D0FF"))
-
     focus = state.focus
+    numberColor = "0xFFFFFFFF"
+    nameColor = "0xC8C8D0FF"
+    onChannel = GuideIsOnChannel(state) and not state.onMenu
+    channelFocused = false
+    if onChannel and focus <> invalid
+        channelFocused = row.channelId = focus.channelId
+    end if
+    if channelFocused
+        ' The channel column has the focus: the cell's white ring and orange fill, on the channel's box.
+        m.gridLayer.appendChild(newRect(101, top - 3, 240, 90, "0xFFFFFFFF"))
+        channelColor = "0xFFA040FF"
+        numberColor = "0x101010FF"
+        nameColor = "0x303030FF"
+    end if
+    m.gridLayer.appendChild(newRect(104, top, 234, 84, channelColor))
+    m.gridLayer.appendChild(newLabel(116, top + 2, 214, 40, row.number.toStr(), "font:MediumBoldSystemFont", numberColor))
+    m.gridLayer.appendChild(newLabel(116, top + 42, 214, 38, row.name, "font:SmallerSystemFont", nameColor))
+
     for each cell in row.cells
         visible = GuideCellVisible(cell, state.viewportStartMs, GuideViewportSpanMs())
         if visible <> invalid
             x = gridLeft() + (visible.fromMs - state.viewportStartMs) * pxPerMs
             w = (visible.toMs - visible.fromMs) * pxPerMs
             focused = false
-            if not state.onMenu and focus <> invalid
+            if not state.onMenu and not onChannel and focus <> invalid
                 if row.channelId = focus.channelId and cell.startMs = focus.cellStartMs
                     focused = true
                 end if

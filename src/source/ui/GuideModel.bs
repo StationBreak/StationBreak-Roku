@@ -337,6 +337,7 @@ function GuideBuildModel(lineup as object, nowMs as double, spanMs as double) as
                 channelId: channel.id,
                 number: channel.number,
                 name: channel.name,
+                identity: channel.lookup("identity"),
                 cells: GuideCellsOf(channel, items, origin, windowEnd)
             }
             position = rows.count()
@@ -752,7 +753,29 @@ end function
 ' Guide state, key presses and the Back ladder
 
 function GuideStateOf(focus as dynamic, viewportStartMs as double, firstVisibleRow as integer, onMenu as boolean) as object
-    return { focus: focus, viewportStartMs: viewportStartMs, firstVisibleRow: firstVisibleRow, onMenu: onMenu }
+    return { focus: focus, viewportStartMs: viewportStartMs, firstVisibleRow: firstVisibleRow, onMenu: onMenu, onChannel: false }
+end function
+
+' Whether the focus is on the channel column of its row rather than its cell (the reference's channel column, #631). A state without
+' the field is on the grid.
+function GuideIsOnChannel(state as object) as boolean
+    onChannel = state.lookup("onChannel")
+    if GuideIsBoolean(onChannel)
+        return onChannel
+    end if
+    return false
+end function
+
+function GuideIsBoolean(value as dynamic) as boolean
+    kind = type(value)
+    return kind = "Boolean" or kind = "roBoolean"
+end function
+
+' `state` with the focus on (true) or off (false) the channel column.
+function GuideStateWithChannel(state as object, onChannel as boolean) as object
+    out = GuideStateOf(state.focus, state.viewportStartMs, state.firstVisibleRow, state.onMenu)
+    out.onChannel = onChannel
+    return out
 end function
 
 ' The state with focus shown at the start of the window and its row at the top: how the guide opens, and where Back from elsewhere on
@@ -846,6 +869,11 @@ function GuideStateKey(model as object, state as object, key as string, playingC
         end if
         return { state: state, action: none }
     end if
+    onChannel = GuideIsOnChannel(state)
+    if key = "back" and onChannel
+        ' The ladder: the channel column first goes back to its row's cell.
+        return { state: GuideStateWithChannel(state, false), action: none }
+    end if
     if key = "back"
         whichBack = GuideBackAction(model, state, playingChannelId, nowMs)
         if whichBack = "toPlaying"
@@ -858,6 +886,10 @@ function GuideStateKey(model as object, state as object, key as string, playingC
     end if
     if key = "OK"
         found = GuideIndexOf(model, state.focus)
+        if found <> invalid and onChannel
+            ' OK on the channel column tunes the channel.
+            return { state: state, action: { kind: "tune", channelId: model.rows[found.row].channelId } }
+        end if
         if found <> invalid
             cell = model.rows[found.row].cells[found.cell]
             if cell.kind = "program"
@@ -870,6 +902,18 @@ function GuideStateKey(model as object, state as object, key as string, playingC
         end if
         return { state: state, action: none }
     end if
+    if onChannel and key = "left"
+        return { state: state, action: none }
+    end if
+    if onChannel and key = "right"
+        return { state: GuideStateWithChannel(state, false), action: none }
+    end if
+    if key = "left" and GuideIsAtRowStart(model, state.focus)
+        ' Left from a row's earliest stop (only narrow breaks, or nothing, before it) reaches the channel column.
+        if GuideIndexOf(model, state.focus) <> invalid
+            return { state: GuideStateWithChannel(state, true), action: none }
+        end if
+    end if
     if key = "up" or key = "down" or key = "left" or key = "right"
         moved = GuideMove(model, state.focus, key, nowMs)
         viewport = GuideViewportStart(model, moved, state.viewportStartMs, key, GuideViewportSpanMs())
@@ -878,9 +922,27 @@ function GuideStateKey(model as object, state as object, key as string, playingC
         if found <> invalid
             firstRow = GuideFirstVisibleRow(found.row, state.firstVisibleRow, GuideVisibleRows(), model.rows.count())
         end if
-        return { state: GuideStateOf(moved, viewport, firstRow, false), action: none }
+        out = GuideStateOf(moved, viewport, firstRow, false)
+        ' On the channel column Up and Down move between channels and stay on the column.
+        out.onChannel = onChannel
+        return { state: out, action: none }
     end if
     return { state: state, action: none }
+end function
+
+' Whether no stop is left of focus on its row: every cell before it is a narrow break (GuideIsNarrowBreak), or there is none.
+function GuideIsAtRowStart(model as object, focus as dynamic) as boolean
+    found = GuideIndexOf(model, focus)
+    if found = invalid
+        return false
+    end if
+    cells = model.rows[found.row].cells
+    for index = 0 to found.cell - 1
+        if not GuideIsNarrowBreak(model, cells[index])
+            return false
+        end if
+    end for
+    return true
 end function
 
 ' The state after the model was rebuilt (the clock ticked or a new window arrived): a focus that still resolves is kept, with the
@@ -894,7 +956,9 @@ function GuideStateRefresh(model as object, state as object, playingChannelId as
     end if
     viewport = GuideViewportStart(model, state.focus, state.viewportStartMs, invalid, GuideViewportSpanMs())
     firstRow = GuideFirstVisibleRow(found.row, state.firstVisibleRow, GuideVisibleRows(), model.rows.count())
-    return GuideStateOf(state.focus, viewport, firstRow, state.onMenu)
+    out = GuideStateOf(state.focus, viewport, firstRow, state.onMenu)
+    out.onChannel = GuideIsOnChannel(state)
+    return out
 end function
 
 ' The hint row: what OK and Back do from here, so leaving live TV is never a surprise (the reference's GuideScreen hints).
@@ -903,6 +967,11 @@ function GuideHints(model as object, state as object, playingChannelId as dynami
     if state.onMenu
         hints.ok = "OK  Exit live TV"
         hints.back = "Back  Exit live TV"
+        return hints
+    end if
+    if GuideIsOnChannel(state) and GuideIndexOf(model, state.focus) <> invalid
+        hints.ok = "OK  Watch"
+        hints.back = "Back  To the programmes"
         return hints
     end if
     if GuideIsAway(model, state, playingChannelId, nowMs)
@@ -1075,5 +1144,180 @@ function GuideDetailsFor(model as object, focus as dynamic, nowMs as double, utc
     else
         details.timeLine = "Ended: " + range
     end if
+    return details
+end function
+
+' ------------------------------------------------------------------------------------------------------------------------------
+' The channel box (reference feature/guide/.../ui/ChannelBoxText.kt, #777): with focus on the channel column, the details panel says
+' who the channel is. A row's identity is { kind ("starter", "custom" or "leftovers"), kid, ceiling (a rating name or invalid),
+' personality (a starter's catalog line, or invalid) }, or invalid when the lineup does not say (the box then shows the name and what
+' is on). Not ported: a custom channel's line from the properties sheet's "What it plays", and the hours / "Home to:" / "Mostly:"
+' lines (the port has no channel holdings).
+
+function GuidePlaysLeftovers() as string
+    return "Plays whatever nothing else does"
+end function
+
+' The line under the channel's name: a starter's personality without quotation marks, a leftovers channel's "Plays whatever nothing
+' else does", or "" when there is nothing to say.
+function GuideTagLine(identity as dynamic) as string
+    if type(identity) <> "roAssociativeArray"
+        return ""
+    end if
+    personality = identity.lookup("personality")
+    if GuideIsString(personality)
+        text = GuideTrimQuotes(personality)
+        if text <> ""
+            return text
+        end if
+    end if
+    if GuideStrEq(identity.lookup("kind"), "leftovers")
+        return GuidePlaysLeftovers()
+    end if
+    return ""
+end function
+
+' `text` trimmed of white space and of the quotation marks at either end (straight and curly, double and single).
+function GuideTrimQuotes(text as string) as string
+    quotes = [Chr(34), Chr(39), Chr(8220), Chr(8221), Chr(8216), Chr(8217)]
+    out = text.trim()
+    trimming = true
+    while trimming and len(out) > 0
+        trimming = false
+        for each quote in quotes
+            if left(out, 1) = quote
+                out = mid(out, 2)
+                trimming = true
+            end if
+            if len(out) > 0 and right(out, 1) = quote
+                out = left(out, len(out) - 1)
+                trimming = true
+            end if
+        end for
+    end while
+    return out.trim()
+end function
+
+' The tags, upper-case: "KIDS · UP TO <ceiling>" (or "KIDS" with no ceiling) for a kids channel, then "BUILT-IN", "CUSTOM" or
+' "LEFTOVERS".
+function GuideChannelTags(identity as dynamic) as object
+    tags = []
+    if type(identity) <> "roAssociativeArray"
+        return tags
+    end if
+    kid = identity.lookup("kid")
+    if GuideIsBoolean(kid)
+        if kid
+            ceiling = identity.lookup("ceiling")
+            if GuideIsString(ceiling)
+                tags.push(UCase("Kids " + Chr(183) + " up to " + ceiling))
+            else
+                tags.push("KIDS")
+            end if
+        end if
+    end if
+    kind = identity.lookup("kind")
+    if GuideStrEq(kind, "starter")
+        tags.push("BUILT-IN")
+    else if GuideStrEq(kind, "custom")
+        tags.push("CUSTOM")
+    else if GuideStrEq(kind, "leftovers")
+        tags.push("LEFTOVERS")
+    end if
+    return tags
+end function
+
+' The minutes from nowMs to atMs as the viewer reads them (the reference's ProgramText.minutesUntil): both cut to the minute, at least
+' 1 until atMs, 0 from then on.
+function GuideMinutesUntil(atMs as double, nowMs as double) as integer
+    if atMs <= nowMs
+        return 0
+    end if
+    minutesLeft = GuideFloorDiv(atMs, 60000#) - GuideFloorDiv(nowMs, 60000#)
+    if minutesLeft < 1#
+        return 1
+    end if
+    return CInt(minutesLeft)
+end function
+
+' A cell as the grid labels it, for the On now / Next line.
+function GuideGridLabel(cell as object) as string
+    if cell.kind = "slate"
+        return "Off air"
+    end if
+    if cell.kind = "break"
+        return GuideStationBreak()
+    end if
+    if cell.kind = "program" and GuideIsString(cell.title)
+        if cell.title.trim() <> ""
+            return cell.title
+        end if
+    end if
+    return "Unavailable"
+end function
+
+' The On now / Next line in its parts: { onNow ("On now: <title>"), minutesLeft ("<N> min left"), next ("Next: <title> at <time>", or
+' "" when nothing follows) } from the row's own cells: the cell airing at nowMs, and the first after it that is not a station break.
+' invalid when nothing airs at nowMs.
+function GuideOnNowLine(row as object, nowMs as double, utcOffsetMinutes as integer) as dynamic
+    now = GuideOnAirCell(row, nowMs)
+    if now = invalid
+        return invalid
+    end if
+    nextText = ""
+    for each cell in row.cells
+        if cell.startMs >= now.endMs and cell.kind <> "break"
+            nextText = "Next: " + GuideGridLabel(cell) + " at " + GuideClockText(cell.startMs, utcOffsetMinutes)
+            exit for
+        end if
+    end for
+    return { onNow: "On now: " + GuideGridLabel(now), minutesLeft: GuideMinutesUntil(now.endMs, nowMs).toStr() + " min left", next: nextText }
+end function
+
+' The room on the panel for the whole On now / Next line, in characters; past it "Next: ..." is dropped whole first, then the on-air
+' title is cut with an ellipsis. "<N> min left" always shows.
+function GuideOnNowRoom() as integer
+    return 72
+end function
+
+function GuideOnNowText(line as dynamic) as string
+    if line = invalid
+        return ""
+    end if
+    sep = " " + Chr(183) + " "
+    whole = line.onNow + sep + line.minutesLeft
+    if line.next <> "" and len(whole) + len(sep) + len(line.next) <= GuideOnNowRoom()
+        return whole + sep + line.next
+    end if
+    if len(whole) <= GuideOnNowRoom()
+        return whole
+    end if
+    keep = GuideOnNowRoom() - len(sep) - len(line.minutesLeft) - 1
+    return left(line.onNow, keep) + Chr(8230) + sep + line.minutesLeft
+end function
+
+' The details panel for the channel column: { title (the name), subtitle (the tag line), channelLine ("CHANNEL n"), timeLine (the
+' tags), overview (On now / Next) }, the fields GuideDetailsFor fills for a cell.
+function GuideChannelBoxFor(model as object, focus as dynamic, nowMs as double, utcOffsetMinutes as integer) as object
+    details = { title: "", subtitle: "", channelLine: "", timeLine: "", overview: "" }
+    found = GuideIndexOf(model, focus)
+    if found = invalid
+        return details
+    end if
+    row = model.rows[found.row]
+    identity = row.lookup("identity")
+    details.title = row.name
+    details.channelLine = "CHANNEL " + row.number.toStr()
+    details.subtitle = GuideTagLine(identity)
+    tags = GuideChannelTags(identity)
+    tagText = ""
+    for each tag in tags
+        if tagText <> ""
+            tagText = tagText + "   "
+        end if
+        tagText = tagText + "[ " + tag + " ]"
+    end for
+    details.timeLine = tagText
+    details.overview = GuideOnNowText(GuideOnNowLine(row, nowMs, utcOffsetMinutes))
     return details
 end function
