@@ -50,7 +50,7 @@ end function
 
 function sample() as object
     return [
-        { id: "starter:western", state: "on", numberOverride: 7 },
+        { id: "starter:western", state: "on", numberOverride: 7, optInConfirmed: true },
         { id: "starter:mystery", state: "userHidden", numberOverride: invalid },
         { id: "starter:night-owl", state: "shelf", numberOverride: 640 },
     ]
@@ -64,7 +64,10 @@ sub main()
     ' ---- Checks ----
     checked = ViewerChoicesCheck(sample())
     check("a good list passes", checked <> invalid and checked.count() = 3)
-    check("the checked list holds only the three fields", checked[0].count() = 3)
+    check("the checked list holds only the four fields", checked[0].count() = 4)
+    check("an absent confirmation is false", checked[1].optInConfirmed = false)
+    check("a confirmation needs the on state", ViewerChoicesCheck([{ id: "starter:a", state: "userHidden", numberOverride: invalid, optInConfirmed: true }]) = invalid)
+    check("a confirmation that is not a flag fails", ViewerChoicesCheck([{ id: "starter:a", state: "on", numberOverride: invalid, optInConfirmed: "yes" }]) = invalid)
     check("not a list fails", ViewerChoicesCheck({}) = invalid and ViewerChoicesCheck(invalid) = invalid)
     check("an empty list passes", ViewerChoicesCheck([]) <> invalid)
     check("an ID with upper case fails", ViewerChoicesCheck([{ id: "starter:West", state: "on", numberOverride: invalid }]) = invalid)
@@ -83,26 +86,34 @@ sub main()
     dupNumber = [{ id: "starter:a", state: "on", numberOverride: 5 }, { id: "starter:b", state: "on", numberOverride: 5 }]
     check("a number twice fails", ViewerChoicesCheck(dupNumber) = invalid)
     many = []
-    for index = 1 to 201
+    for index = 1 to 101
         many.push({ id: "starter:c" + index.toStr(), state: "on", numberOverride: invalid })
     end for
-    check("more than 200 choices fails", ViewerChoicesCheck(many) = invalid)
+    check("more than 100 choices fails", ViewerChoicesCheck(many) = invalid)
     check("a choice that is not an object fails", ViewerChoicesCheck(["starter:a"]) = invalid)
 
     ' ---- Text ----
     text = ViewerChoicesEncode(checked)
-    check("the stored text", text = "choices 1" + nl + "starter:western on 7" + nl + "starter:mystery userHidden -" + nl + "starter:night-owl shelf 640" + nl)
+    check("the stored text", text = "choices 1" + nl + "starter:western on 7 optIn" + nl + "starter:mystery userHidden - -" + nl + "starter:night-owl shelf 640 -" + nl)
     back = ViewerChoicesDecode(text)
-    check("the text reads back the same", back <> invalid and back.count() = 3 and back[0].numberOverride = 7 and back[1].numberOverride = invalid and back[2].state = "shelf")
+    check("the text reads back the same", back <> invalid and back.count() = 3 and back[0].numberOverride = 7 and back[1].numberOverride = invalid and back[2].state = "shelf" and back[0].optInConfirmed = true and back[1].optInConfirmed = false)
     check("no choices reads as an empty list", ViewerChoicesDecode("choices 1" + nl) <> invalid and ViewerChoicesDecode("choices 1" + nl).count() = 0)
     check("another format fails", ViewerChoicesDecode("choices 2" + nl) = invalid)
-    check("text without the last line break fails", ViewerChoicesDecode("choices 1" + nl + "starter:a on 7") = invalid)
-    check("a leading zero fails", ViewerChoicesDecode("choices 1" + nl + "starter:a on 07" + nl) = invalid)
-    check("a four-digit number fails", ViewerChoicesDecode("choices 1" + nl + "starter:a on 1234" + nl) = invalid)
-    check("a sign fails", ViewerChoicesDecode("choices 1" + nl + "starter:a on -5" + nl) = invalid)
-    check("an extra field fails", ViewerChoicesDecode("choices 1" + nl + "starter:a on 7 x" + nl) = invalid)
-    check("a blank line fails", ViewerChoicesDecode("choices 1" + nl + nl + "starter:a on 7" + nl) = invalid)
-    check("text past the cap fails", ViewerChoicesDecode("choices 1" + nl + String(16400, "a")) = invalid)
+    check("text without the last line break fails", ViewerChoicesDecode("choices 1" + nl + "starter:a on 7 -") = invalid)
+    check("a leading zero fails", ViewerChoicesDecode("choices 1" + nl + "starter:a on 07 -" + nl) = invalid)
+    check("a four-digit number fails", ViewerChoicesDecode("choices 1" + nl + "starter:a on 1234 -" + nl) = invalid)
+    check("a sign fails", ViewerChoicesDecode("choices 1" + nl + "starter:a on -5 -" + nl) = invalid)
+    check("an extra field fails", ViewerChoicesDecode("choices 1" + nl + "starter:a on 7 - x" + nl) = invalid)
+    check("a blank line fails", ViewerChoicesDecode("choices 1" + nl + nl + "starter:a on 7 -" + nl) = invalid)
+    check("the old three-field line fails", ViewerChoicesDecode("choices 1" + nl + "starter:a on 7" + nl) = invalid)
+    check("an unknown consent word fails", ViewerChoicesDecode("choices 1" + nl + "starter:a on 7 yes" + nl) = invalid)
+    check("a confirmation on a hidden channel fails", ViewerChoicesDecode("choices 1" + nl + "starter:a userHidden - optIn" + nl) = invalid)
+    rows = "choices 1" + nl
+    for index = 1 to 101
+        rows = rows + "a" + index.toStr() + " on - -" + nl
+    end for
+    check("more than 100 stored lines fail", ViewerChoicesDecode(rows) = invalid)
+    check("text past the cap fails", ViewerChoicesDecode("choices 1" + nl + String(4100, "a")) = invalid)
     check("not text fails", ViewerChoicesDecode(invalid) = invalid)
 
     ' ---- Store ----
@@ -137,7 +148,7 @@ sub main()
         { id: "starter:c", state: "userHidden", numberOverride: invalid, chosenByViewer: true },
     ] }
     of = ViewerChoicesOfLineup(lineup)
-    check("a lineup's choices are its chosen channels", of.count() = 2 and of[0].id = "starter:a" and of[0].numberOverride = 9 and of[1].state = "userHidden")
+    check("a lineup's choices are its chosen channels", of.count() = 2 and of[0].id = "starter:a" and of[0].numberOverride = 9 and of[1].state = "userHidden" and of[0].optInConfirmed = false)
 
     print "DONE " + stri(m.total) + " checks, " + stri(m.failed) + " failed"
 end sub

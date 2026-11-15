@@ -370,7 +370,10 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
                 recipes.push(recipe)
             end if
         else if RulesStrEq(choice.state, "on")
-            chosenOn.push(recipe)
+            ' An opt-in (adult) channel is switched on only with the viewer's confirmation, never by a plain "on".
+            if not recipe.optIn or choice.optInConfirmed = true
+                chosenOn.push(recipe)
+            end if
         else if RulesStrEq(choice.state, "shelf")
             if not recipe.optIn and (choice.numberOverride <> invalid or not LineupFromSnapshotNumberHeld(choices, recipe.number, id))
                 recipes.push(recipe)
@@ -470,18 +473,37 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
     return RulesFieldOk({ nowMs: nowMs, channels: channels, items: LineupFromSnapshotItems(channels, snapshot, details), stats: stats, thin: thin })
 end function
 
-' The number channel `recipe` shows at: the viewer's override, else the recipe's own.
+' The number channel `recipe` shows at: the viewer's override, else the recipe's own. A stored override the edits would refuse (the
+' Kids band, 1 to 99, for a channel that is not a kid one; or a kid channel by its band moved out of the band, where it would stop being
+' one) is dropped for the default: fail closed (LineupEdits.bs, numberRefusal).
 function LineupFromSnapshotNumberOf(choices as object, recipe as object) as integer
     choice = ViewerChoicesFor(choices, LineupStarterId(recipe.key))
     if choice <> invalid
         if choice.numberOverride <> invalid
-            return choice.numberOverride
+            if LineupFromSnapshotOverrideFits(recipe, choice.numberOverride)
+                return choice.numberOverride
+            end if
         end if
     end if
     return recipe.number
 end function
 
-' Whether a viewer's override on a channel other than `id` holds `number`.
+' Whether `recipe`'s channel may show at `number` by the band rules of the edits.
+function LineupFromSnapshotOverrideFits(recipe as object, number as integer) as boolean
+    inKids = LineupInRange(RecipeBandNumbers("kids"), number)
+    kid = KidStatusIsKidRecipe(recipe)
+    if inKids
+        return kid
+    end if
+    if kid
+        ' A kid key stays a kid channel at any number; a channel that is kid only by its band would stop being one.
+        return KidStatusKeyWasEverKidSafe(recipe.key)
+    end if
+    return true
+end function
+
+' Whether a viewer's override on a channel other than `id` holds `number`. Overrides are taken as stored, dropped ones included: a starter
+' stays off a number the viewer gave away, whether or not that override still fits.
 function LineupFromSnapshotNumberHeld(choices as object, number as integer, id as string) as boolean
     for each choice in choices
         if choice.numberOverride <> invalid

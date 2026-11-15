@@ -28,7 +28,7 @@ sub build()
         origin = GuideOriginMs(nowMs)
         ' The viewer's channel choices for this account (spec 21), read on this thread; they are part of the cache key, so a change rebuilds.
         choices = readChoices(source, serverId)
-        key = source + "|" + serverId + "|" + offset.toStr() + "|" + m.top.snapshotRevision.toStr() + "|" + ViewerChoicesEncode(choices)
+        key = source + "|" + serverId + "|" + offset.toStr() + "|" + m.top.snapshotRevision.toStr() + "|" + m.top.userId + "|" + ViewerChoicesEncode(choices)
         cached = m.top.cache
         if cacheHolds(cached, key, origin)
             ' Same half hour, same inputs: the engine's answer (or refusal) is the same, so only the model is rebuilt (once a minute).

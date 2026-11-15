@@ -359,7 +359,7 @@ sub testChoices()
     choices = [
         { id: "starter:saturday-morning", state: "userHidden", numberOverride: invalid },
         { id: "starter:backyard-fort", state: "on", numberOverride: 900 },
-        { id: "starter:after-hours", state: "on", numberOverride: invalid },
+        { id: "starter:after-hours", state: "on", numberOverride: invalid, optInConfirmed: true },
     ]
     made = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { maxChannels: 5, choices: choices })
     check("choices: the lineup builds", made.ok)
@@ -387,6 +387,14 @@ sub testChoices()
     check("choices: the planner's misses are listed as thin", type(lineup.thin) = "roArray")
     bad = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { maxCandidates: 3, choices: [{ id: "Bad Id", state: "on", numberOverride: invalid }] })
     check("choices: a list that fails its checks counts as none", bad.ok and bad.value.stats.considered = 3)
+    plain = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { maxCandidates: 0, choices: [{ id: "starter:after-hours", state: "on", numberOverride: invalid }] })
+    check("choices: a plain on is no consent for an opt-in channel", plain.ok and plain.value.stats.considered = 0)
+    catalog = StarterCatalog().value
+    grownUp = StarterCatalogRecipe(catalog, "after-hours")
+    kid = StarterCatalogRecipe(catalog, "saturday-morning")
+    check("choices: a grown-up channel's override in the Kids band is dropped", not LineupFromSnapshotOverrideFits(grownUp, 5) and LineupFromSnapshotNumberOf([{ id: "starter:after-hours", state: "on", numberOverride: 5, optInConfirmed: true }], grownUp) = 504)
+    check("choices: a grown-up channel's override outside the band holds", LineupFromSnapshotOverrideFits(grownUp, 650))
+    check("choices: a kid channel's override inside the band holds", LineupFromSnapshotOverrideFits(kid, 30))
 end sub
 
 sub main()

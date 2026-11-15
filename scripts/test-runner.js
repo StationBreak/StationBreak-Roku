@@ -2159,7 +2159,7 @@ jellyfinSection(
   "viewer channel choices",
   ["core/CanonicalId", "core/RulesVocabulary", "app/ViewerChoices"],
   "viewerchoices.test.brs",
-  48,
+  55,
 );
 
 jellyfinSection(
