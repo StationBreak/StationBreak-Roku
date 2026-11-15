@@ -99,7 +99,17 @@ function JfReqReport(path as string, report as dynamic, withPaused as boolean, f
     if not body.ok
         return body
     end if
-    return JfOk(JfRequest("POST", path, [], body.value, "authHeader", invalid))
+    return JfOk(JfReportTimed(JfRequest("POST", path, [], body.value, "authHeader", invalid)))
+end function
+
+' The reporting calls wait at most JfReportTimeoutMs() (the reference's callTimeout): reporting is best effort and never holds up others.
+function JfReportTimeoutMs() as integer
+    return 5000
+end function
+
+function JfReportTimed(request as object) as object
+    request.timeoutMs = JfReportTimeoutMs()
+    return request
 end function
 
 ' GET UserItems/{id}/UserData: the signed-in user's resume position and played flag for the item.
@@ -108,7 +118,7 @@ function JfReqUserData(item as dynamic) as object
     if id = invalid
         return JfFail("Unknown")
     end if
-    return JfOk(JfRequest("GET", "UserItems/" + id + "/UserData", [], invalid, "authHeader", invalid))
+    return JfOk(JfReportTimed(JfRequest("GET", "UserItems/" + id + "/UserData", [], invalid, "authHeader", invalid)))
 end function
 
 ' POST UserPlayedItems/{id}: marks the item played for the signed-in user.
@@ -117,7 +127,7 @@ function JfReqMarkPlayed(item as dynamic) as object
     if id = invalid
         return JfFail("Unknown")
     end if
-    return JfOk(JfRequest("POST", "UserPlayedItems/" + id, [], invalid, "authHeader", invalid))
+    return JfOk(JfReportTimed(JfRequest("POST", "UserPlayedItems/" + id, [], invalid, "authHeader", invalid)))
 end function
 
 ' The answer to UserItems/{id}/UserData: { ok: true, value: { positionMs, played } }. The answer fails as a whole (NotJellyfin) when it

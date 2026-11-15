@@ -473,7 +473,10 @@ sub onVideoState()
             showCard("Playback problem", "Error " + m.video.errorCode.toStr())
         end if
     else if state = "playing"
+        reportPlaying()
         showVideo()
+    else if state = "buffering"
+        reportStall()
     else if state = "finished"
         if activeSession() <> invalid and m.air <> invalid
             airNow(m.air, false)
@@ -503,6 +506,7 @@ end function
 
 ' Stops the picture and drops the content node, which holds the Authorization header, so it does not stay in the node tree.
 sub stopStream()
+    reportLeave()
     m.video.control = "stop"
     m.video.content = invalid
     m.hasStream = false
@@ -540,6 +544,7 @@ sub endSession()
         return
     end if
     m.sessionLive = false
+    stopReporting()
     m.blockTimer.control = "stop"
     m.air = invalid
     m.lastStartMs = invalid
@@ -559,6 +564,7 @@ sub airNow(playing as dynamic, tuning as boolean)
         return
     end if
     m.sessionLive = true
+    startReporting()
     nowMs = clockNowMs()
     what = PlaybackWhatNow(m.channel, nowMs, playing)
     m.blockTimer.control = "stop"
@@ -601,6 +607,9 @@ sub playItem(session as object, what as object)
     result = PlaybackContent(input, what.offsetMs)
     stopStream()
     m.air = { blockStartMs: what.blockStartMs, itemId: what.itemId }
+    if result.ok and m.channel <> invalid
+        m.reportVisit = ReportVisitNew(m.channel.id, what.blockStartMs, what.itemId, what.offsetMs, m.lastStartMs, itemRuntimeMs(what.itemId))
+    end if
     if not result.ok
         JfDebugTrace("play:content", result, invalid)
         showProblemCard()
@@ -687,6 +696,7 @@ sub onGuideAction(event as object)
     else if action.kind = "close"
         closeGuide()
     else if action.kind = "exit"
+        stopReporting()
         m.top.exitRequested = true
     end if
 end sub
@@ -722,4 +732,90 @@ function onKeyEvent(key as string, press as boolean) as boolean
         end if
     end if
     return false
+end function
+
+' ---------------------------------------------------------------------------------------------------------------- playback reporting
+
+' One reporting task per live session (F1.5, ADR-0018): it reads the stored session itself, so no token passes through it from here.
+sub startReporting()
+    if m.reportTask <> invalid
+        return
+    end if
+    m.reportTask = CreateObject("roSGNode", "ReportTask")
+    m.reportTask.control = "RUN"
+    m.reportVisit = invalid
+    sendReport({ type: "Sitting", id: 1 })
+end sub
+
+' The session or the screen ends: the open visit is left, and the task sends its last calls and ends on the Close.
+sub stopReporting()
+    if m.reportTask = invalid
+        return
+    end if
+    reportLeave()
+    sendReport({ type: "Close" })
+    m.reportTask = invalid
+end sub
+
+sub sendReport(event as object)
+    if m.reportTask = invalid
+        return
+    end if
+    event.at = clockNowMs()
+    m.reportTask.event = event
+end sub
+
+' The picture plays: the visit opens on its first play; after a stall it goes on from the player's position.
+sub reportPlaying()
+    visit = m.reportVisit
+    if visit = invalid
+        return
+    end if
+    if not visit.open
+        sendReport(ReportVisitEvent(visit, 1, clockNowMs()))
+        visit.open = true
+    else if visit.stalled
+        sendReport({ type: "Resumed", fromMs: (0# + m.video.position) * 1000# })
+        visit.stalled = false
+    end if
+end sub
+
+' The player stopped to buffer: the time until it plays again is not watched time.
+sub reportStall()
+    visit = m.reportVisit
+    if visit = invalid
+        return
+    end if
+    if visit.open and not visit.stalled
+        sendReport({ type: "Stall", positionMs: (0# + m.video.position) * 1000# })
+        visit.stalled = true
+    end if
+end sub
+
+' The block is left (another block, a card, an error, the end): an open visit sends its Stopped.
+sub reportLeave()
+    visit = m.reportVisit
+    m.reportVisit = invalid
+    if visit = invalid
+        return
+    end if
+    if visit.open
+        sendReport({ type: "Leave" })
+    end if
+end sub
+
+' The item's runtime in ms from the lineup's item details, or invalid when unknown.
+function itemRuntimeMs(itemId as string) as dynamic
+    if type(m.lineup) <> "roAssociativeArray"
+        return invalid
+    end if
+    items = m.lineup.lookup("items")
+    if type(items) <> "roAssociativeArray"
+        return invalid
+    end if
+    info = items.lookup(itemId)
+    if type(info) <> "roAssociativeArray"
+        return invalid
+    end if
+    return info.lookup("runtimeMs")
 end function

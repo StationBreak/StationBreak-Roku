@@ -77,6 +77,11 @@ end function
 ' measurement should settle them).
 function JfTimeoutMs(request as dynamic) as integer
     if type(request) = "roAssociativeArray"
+        ' A request may ask for a shorter wait (the playback reports: 5 s, so a hung call cannot hold the ones behind it for long).
+        asked = request.lookup("timeoutMs")
+        if JfWholeIn(asked, 1000, 30000)
+            return asked
+        end if
         if (type(request.identityHeader) = "Boolean" or type(request.identityHeader) = "roBoolean") and not request.identityHeader
             return 20000
         end if

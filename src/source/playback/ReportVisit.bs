@@ -1,0 +1,49 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The live scene's side of playback reporting (the reference's Sitting.holdReporting, simplified to this port's live scene): what the
+' scene sends ReportTask for one block played from the server. Pure: the scene stamps and sends the events.
+
+' The visit for the block of `channelId` starting at `blockStartMs` that plays item `itemId` from `offsetMs` (tuned at `startedAtMs`),
+' with the item's runtime in ms (0 or less: unknown, never marked played). This port asks for no PlaybackInfo: the media source is the
+' item's own id, there is no play session, and the master playlist is the server's transcode, so the method is "Transcode". invalid for
+' an item id that is not one.
+function ReportVisitNew(channelId as string, blockStartMs as double, itemId as string, offsetMs as double, startedAtMs as double, runtimeMs as dynamic) as dynamic
+    if not ReportVisitIsId(itemId)
+        return invalid
+    end if
+    runtime = invalid
+    if runtimeMs <> invalid
+        if runtimeMs > 0
+            runtime = 0# + runtimeMs
+        end if
+    end if
+    offset = offsetMs
+    if offset < 0#
+        offset = 0#
+    end if
+    return {
+        key: { channelId: channelId, blockStartMs: blockStartMs, itemId: itemId },
+        target: { itemId: itemId, sourceId: itemId, playSessionId: invalid, playMethod: "Transcode", runtime: runtime },
+        offsetMs: offset,
+        startedAtMs: startedAtMs,
+        open: false,
+        stalled: false
+    }
+end function
+
+' The Visit event for `visit` when its picture first plays at `nowMs`: the media position is the tune's offset plus the time since.
+function ReportVisitEvent(visit as object, sittingId as integer, nowMs as double) as object
+    since = nowMs - visit.startedAtMs
+    if since < 0#
+        since = 0#
+    end if
+    return { type: "Visit", sittingId: sittingId, key: visit.key, target: visit.target, fromMs: visit.offsetMs + since }
+end function
+
+' Whether `text` is an id the report may carry: letters, digits, "-" and "_", 1 to 128 of them (JfIsSegmentId's rule).
+function ReportVisitIsId(text as string) as boolean
+    if len(text) = 0 or len(text) > 128
+        return false
+    end if
+    return CreateObject("roRegex", "^[A-Za-z0-9_-]+(?![\s\S])", "").isMatch(text)
+end function
