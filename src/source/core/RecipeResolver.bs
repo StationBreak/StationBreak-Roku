@@ -412,8 +412,8 @@ end function
 ' anchor, or a studio source; then a studio source for each studio of `names` (LibraryNames.bs) a theme studio matches. Anchors come
 ' before theme studios so the cap never cuts an anchor first. A source already present is dropped (studio sources by folded name), and
 ' the first ones that fit MAX_STARTER_SOURCES and STARTER_RULES_BUDGET_BYTES are kept (so theme studios are cut first). Its ordering is
-' curated. The format version is the rules' write version (RulesWriteVersion, ADR-0026): the lowest the rules need, or 4 for a starter
-' with a studio source or exclusion once the gate has passed.
+' curated. The format version is the version of new rules (RulesNewRulesWriteVersion, ADR-0027): 5, the spread day end, the same as
+' a new channel's. The format 4 gate (kept for ADR-0026's tests) is passed through but cannot change it.
 function RecipeResolverResolve(recipe as object, serverId as dynamic, utcOffsetMinutes as integer, collections as object, names as object) as object
     return RecipeResolverResolveGated(recipe, serverId, utcOffsetMinutes, collections, names, StudioFold2Gate().writesFormat4)
 end function
@@ -486,7 +486,10 @@ function RecipeResolverResolveGated(recipe as object, serverId as dynamic, utcOf
             return RulesCheckBad(problem)
         end if
     end if
-    finished = RecipeResolverCopy(fitted, { formatVersion: RulesWriteVersion(fitted, invalid, gatePassed) })
+    ' The version of new rules (ADR-0027): 5, the spread day end, the same as a new channel's, so every resolved starter is matched
+    ' under studio fold 2 and spreads the end of its day. The format 4 gate is passed through but cannot change it: the gate only
+    ' matters for an edit.
+    finished = RecipeResolverCopy(fitted, { formatVersion: RulesNewRulesWriteVersion(fitted, invalid, gatePassed) })
     problem = RulesCheckChannelRules(finished)
     if len(problem) > 0
         return RulesCheckBad(problem)
@@ -516,5 +519,11 @@ function RecipeResolverLeftoversSettings(recipe as object, serverId as dynamic, 
         filters: invalid,
         extras: []
     }
-    return SchedSettingsOfRules(shell)
+    made = SchedSettingsOfRules(shell)
+    ' A leftovers channel has no rules file to say 5: it gathers the end of its day (the shell is at the latest format only to
+    ' be readable).
+    if made.ok
+        made.value.leftover = "Gather"
+    end if
+    return made
 end function

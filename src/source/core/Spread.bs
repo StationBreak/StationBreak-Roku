@@ -1,0 +1,657 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' Ported from the reference's Spread.kt and SpreadBreaks.kt (the spread end of the day of rules format version 5)
+' through the Vega OS port spread.ts and spreadBreaks.ts, which were themselves ported one to one from the reference.
+'
+' BrightScript has no closures and no Map or Set: the weight and group functions of the TypeScript become parallel
+' arrays (the shape Breaks.bs takes), and a Set or Map keyed by a canonical ID becomes an associative array. Canonical
+' IDs are lower-case hex, so an associative array's case folding cannot merge two of them. An associative array keeps
+' no order, so wherever the order matters an roArray of the keys is kept beside it.
+'
+' Times are Doubles holding whole milliseconds. A bigint division of non-negative values is SchedFloorDiv().
+
+' The target spacing of the breaks: one per 150 minutes of the laid-out window.
+function SchedBreakSpacingMs() as double
+    return 9000000#
+end function
+
+' The shortest card share, 60 s, unless the whole remainder is shorter.
+function SchedMinCardMs() as double
+    return 60000#
+end function
+
+' The spread end of the day (rules format version 5): the time the regular layout leaves before layoutEnd is filled
+' with a best fit of the items the planned end may visit and spread as station breaks at run boundaries. Returns every
+' block of [layoutStart, layoutEnd): the regular blocks (moved later by the breaks before them) with the breaks.
+'
+' - runEnds: the end of each run of the regular layout, in order; the last is c, the end of the regular layout.
+' - visit: the items the planned end visits, from the first item of the run that did not fit; firstItem is that item's
+'   index in the cycle's items, so a visit item's cycle index is (firstItem + v) mod visit.count() in the modes that
+'   wrap.
+' - aired: what aired before layoutStart (the past airings) and every programme of the regular layout, each with its
+'   end before any shift. An airing that ends after layoutStart is one of the regular layout's.
+function SchedSpread(settings as object, regular as object, runEnds as object, visit as object, firstItem as integer, aired as object, groups as object, layoutStart as double, layoutEnd as double) as object
+    spreadEnd = SchedSpreadEndOf(settings, runEnds, visit, firstItem, aired, groups, layoutStart, layoutEnd)
+    ' The Kotlin SpreadEnd.spread: the off-the-grid layout, in SchedSpreadBreaks().
+    if settings.alignToGrid
+        return SchedSpreadOnGrid(spreadEnd, regular)
+    end if
+    return SchedSpreadBreaks(spreadEnd, regular)
+end function
+
+' The inputs of SchedSpread() that every step reads, and the steps both layouts share. The TypeScript's SpreadEnd
+' object: settings, runEnds, visit, firstItem, aired, groups, start, endMs, mode, wraps and c. (The field is endMs
+' rather than `end`, which is a BrightScript reserved word; nothing outside this file reads it.)
+function SchedSpreadEndOf(settings as object, runEnds as object, visit as object, firstItem as integer, aired as object, groups as object, startMs as double, endMs as double) as object
+    ' `shuffle` and `curated` wrap the visit and spread their fill; the other modes are ordered.
+    wraps = RulesStrEq(settings.orderingMode, "shuffle") or RulesStrEq(settings.orderingMode, "curated")
+    if runEnds.count() = 0
+        c = startMs
+    else
+        c = runEnds[runEnds.count() - 1]
+    end if
+    return {settings: settings, runEnds: runEnds, visit: visit, firstItem: firstItem, aired: aired, groups: groups, start: startMs, endMs: endMs, mode: settings.orderingMode, wraps: wraps, c: c}
+end function
+
+' The group an item is judged by: the walk's group, the series or the item, or for `shuffle` the item.
+function SchedSpreadGroupKey(spreadEnd as object, item as object) as string
+    if RulesStrEq(spreadEnd.mode, "shuffle")
+        return item.id
+    end if
+    if RulesStrEq(spreadEnd.mode, "curated") or RulesStrEq(spreadEnd.mode, "rotation")
+        return SchedGroupId(spreadEnd.groups, item)
+    end if
+    ' The ordered modes: chronological, randomInOrder and inOrder.
+    return SchedItemGroupOf(item)
+end function
+
+' Today's planned end as a selection, in visit indices: from c, each item at the next grid mark when aligned, taken
+' when it ends by spreadEnd.endMs; in the ordered modes a group is passed over at its first item that does not fit.
+function SchedSpreadFirstFit(spreadEnd as object) as object
+    passedOver = {}
+    chosen = []
+    cursor = spreadEnd.c
+    visit = spreadEnd.visit
+    for v = 0 to visit.count() - 1
+        item = visit[v]
+        group = SchedSpreadGroupKey(spreadEnd, item)
+        consider = true
+        if not spreadEnd.wraps and passedOver.doesExist(group)
+            consider = false
+        end if
+        if consider
+            at = SchedStartAtOrAfter(spreadEnd.settings, cursor)
+            if at + item.runtimeMs <= spreadEnd.endMs
+                chosen.push(v)
+                cursor = at + item.runtimeMs
+            else if not spreadEnd.wraps
+                passedOver[group] = true
+            end if
+        end if
+    end for
+    return chosen
+end function
+
+' The visit indices of the items that have not aired (by canonical ID), in visit order.
+function SchedSpreadUnaired(spreadEnd as object) as object
+    airedIds = {}
+    for each airing in spreadEnd.aired
+        airedIds[airing.item.id] = true
+    end for
+    out = []
+    for v = 0 to spreadEnd.visit.count() - 1
+        if not airedIds.doesExist(spreadEnd.visit[v].id)
+            out.push(v)
+        end if
+    end for
+    return out
+end function
+
+' SchedBestFit() over the visit items at [subset] (visit indices, ascending), as visit indices. bySlot takes the
+' grid-rounded slot as the weight, else the runtime.
+function SchedSpreadBestFitOf(spreadEnd as object, subset as object, budgetMs as double, bySlot as boolean) as object
+    weights = []
+    for each v in subset
+        if bySlot
+            weights.push(SchedSpreadSlotOf(spreadEnd, spreadEnd.visit[v]))
+        else
+            weights.push(spreadEnd.visit[v].runtimeMs)
+        end if
+    end for
+    fits = SchedBestFit(weights, budgetMs)
+    ' The pool is airable here, so the fit never refuses; a refusal is an empty selection.
+    if fits = invalid
+        return []
+    end if
+    out = []
+    for each position in fits
+        out.push(subset[position])
+    end for
+    return out
+end function
+
+' SchedBestGroupedFit() over the visit items at [indices] (visit indices, ascending), as visit indices.
+function SchedSpreadBestGroupedOf(spreadEnd as object, indices as object, budgetMs as double, bySlot as boolean) as object
+    groupKeys = []
+    weights = []
+    for each v in indices
+        item = spreadEnd.visit[v]
+        groupKeys.push(SchedSpreadGroupKey(spreadEnd, item))
+        if bySlot
+            weights.push(SchedSpreadSlotOf(spreadEnd, item))
+        else
+            weights.push(item.runtimeMs)
+        end if
+    end for
+    fits = SchedBestGroupedFit(groupKeys, weights, budgetMs)
+    if fits = invalid
+        return []
+    end if
+    out = []
+    for each position in fits
+        out.push(indices[position])
+    end for
+    return out
+end function
+
+' The visit indices 0 .. count - 1, in order: the whole visit as a subset.
+function SchedSpreadAllIndices(spreadEnd as object) as object
+    out = []
+    for v = 0 to spreadEnd.visit.count() - 1
+        out.push(v)
+    end for
+    return out
+end function
+
+' The total slot length of [selection] (visit indices).
+function SchedSpreadSlotSum(spreadEnd as object, selection as object) as double
+    total = 0#
+    for each v in selection
+        total = total + SchedSpreadSlotOf(spreadEnd, spreadEnd.visit[v])
+    end for
+    return total
+end function
+
+' The visit items at [indices].
+function SchedSpreadItemsAt(spreadEnd as object, indices as object) as object
+    out = []
+    for each index in indices
+        out.push(spreadEnd.visit[index])
+    end for
+    return out
+end function
+
+' The cycle index of visit item [v]: the walk's order.
+function SchedSpreadCycleIndex(spreadEnd as object, v as integer) as integer
+    return (spreadEnd.firstItem + v) mod spreadEnd.visit.count()
+end function
+
+' The earliest break point each group may take, from what aired: in `curated` its last airing's end plus repeatGapMs;
+' in `shuffle` just after the end of the run of its last airing (for an airing before start, its own end). Groups with
+' no airing are absent.
+function SchedSpreadEarliestPoints(spreadEnd as object) as object
+    out = {}
+    if spreadEnd.settings.curated = invalid
+        gap = 0#
+    else
+        gap = spreadEnd.settings.curated.repeatGapMs
+    end if
+    for each airing in spreadEnd.aired
+        if RulesStrEq(spreadEnd.mode, "curated")
+            earliest = airing.endMs + gap
+        else
+            earliest = SchedSpreadRunEnd(spreadEnd, airing) + 1#
+        end if
+        key = SchedSpreadGroupKey(spreadEnd, airing.item)
+        if out.doesExist(key)
+            if earliest > out[key]
+                out[key] = earliest
+            end if
+        else
+            out[key] = earliest
+        end if
+    end for
+    return out
+end function
+
+' The end of the run [airing] aired in: an entry of runEnds for the regular layout's airings, its own end otherwise.
+function SchedSpreadRunEnd(spreadEnd as object, airing as object) as double
+    ' No run end (no run fitted): its own end, never a read past the list.
+    if airing.endMs <= spreadEnd.start or spreadEnd.runEnds.count() = 0
+        return airing.endMs
+    end if
+    low = 0
+    high = spreadEnd.runEnds.count() - 1
+    while low < high
+        middle = (low + high) \ 2
+        if spreadEnd.runEnds[middle] >= airing.endMs
+            high = middle
+        else
+            low = middle + 1
+        end if
+    end while
+    return spreadEnd.runEnds[low]
+end function
+
+' Grid first: today's planned end with the best fit by slot length added (in `shuffle` and `curated` the best fit of
+' the unaired items unless all items fill more), and no spreading. The kept selection is laid out as the planned end
+' lays it (each item at the next grid mark, gaps as slates), then one break to spreadEnd.endMs.
+function SchedSpreadOnGrid(spreadEnd as object, regular as object) as object
+    budget = spreadEnd.endMs - SchedStartAtOrAfter(spreadEnd.settings, spreadEnd.c)
+    chosen = []
+    if spreadEnd.wraps
+        ' As off the grid, the items that have not aired come first: their best fit is kept unless the best fit of all
+        ' fills more slot time (ties to the unaired).
+        fresh = SchedSpreadBestFitOf(spreadEnd, SchedSpreadUnaired(spreadEnd), budget, true)
+        any = SchedSpreadBestFitOf(spreadEnd, SchedSpreadAllIndices(spreadEnd), budget, true)
+        if SchedSpreadSlotSum(spreadEnd, any) > SchedSpreadSlotSum(spreadEnd, fresh)
+            chosen = any
+        else
+            chosen = fresh
+        end if
+    else
+        chosen = SchedSpreadBestGroupedOf(spreadEnd, SchedSpreadAllIndices(spreadEnd), budget, true)
+    end if
+    withExtra = []
+    for each v in chosen
+        withExtra.push(v)
+    end for
+    extra = SchedSpreadExtraItem(spreadEnd, chosen)
+    if extra >= 0
+        withExtra.push(extra)
+    end if
+    first = SchedSpreadFirstFit(spreadEnd)
+    if SchedSpreadEndOnGrid(spreadEnd, first) > SchedSpreadEndOnGrid(spreadEnd, withExtra)
+        kept = first
+    else
+        kept = withExtra
+    end if
+    out = []
+    for each block in regular
+        out.push(block)
+    end for
+    cursor = spreadEnd.c
+    for each v in kept
+        item = spreadEnd.visit[v]
+        at = SchedStartAtOrAfter(spreadEnd.settings, cursor)
+        if at > cursor
+            out.push(SchedSlateBlock(cursor, at))
+        end if
+        out.push(SchedProgramBlock(at, at + item.runtimeMs, item.id))
+        cursor = at + item.runtimeMs
+    end for
+    if cursor < spreadEnd.endMs
+        out.push(SchedBreakBlock(cursor, spreadEnd.endMs))
+    end if
+    return out
+end function
+
+' An item's runtime rounded up to the grid.
+function SchedSpreadSlotOf(spreadEnd as object, item as object) as double
+    grid = spreadEnd.settings.gridMs
+    return SchedFloorDiv(item.runtimeMs + grid - 1#, grid) * grid
+end function
+
+' Where [selection] ends when laid out from c, each item at the next grid mark.
+function SchedSpreadEndOnGrid(spreadEnd as object, selection as object) as double
+    cursor = spreadEnd.c
+    for each v in selection
+        cursor = SchedStartAtOrAfter(spreadEnd.settings, cursor) + spreadEnd.visit[v].runtimeMs
+    end for
+    return cursor
+end function
+
+' The extra pass: after [chosen], the first eligible visit item that still ends by the end from the next grid mark, or
+' -1. In the ordered modes only the item right after its group's chosen prefix (or a group's first item when none of it
+' is chosen) is eligible; in `shuffle` and `curated` any item not chosen.
+function SchedSpreadExtraItem(spreadEnd as object, chosen as object) as integer
+    from = SchedStartAtOrAfter(spreadEnd.settings, SchedSpreadEndOnGrid(spreadEnd, chosen))
+    chosenIds = {}
+    for each v in chosen
+        chosenIds[spreadEnd.visit[v].id] = true
+    end for
+    prefix = {}
+    for each v in chosen
+        group = SchedSpreadGroupKey(spreadEnd, spreadEnd.visit[v])
+        if prefix.doesExist(group)
+            prefix[group] = prefix[group] + 1
+        else
+            prefix[group] = 1
+        end if
+    end for
+    seen = {}
+    for v = 0 to spreadEnd.visit.count() - 1
+        item = spreadEnd.visit[v]
+        eligible = false
+        if spreadEnd.wraps
+            if not chosenIds.doesExist(item.id)
+                eligible = true
+            end if
+        else
+            group = SchedSpreadGroupKey(spreadEnd, item)
+            if seen.doesExist(group)
+                position = seen[group]
+            else
+                position = 0
+            end if
+            seen[group] = position + 1
+            if prefix.doesExist(group)
+                expected = prefix[group]
+            else
+                expected = 0
+            end if
+            if position = expected
+                eligible = true
+            end if
+        end if
+        if eligible and from + item.runtimeMs <= spreadEnd.endMs
+            return v
+        end if
+    end for
+    return -1
+end function
+
+' One candidate fill laid out as breaks (the TypeScript's BreakPlan): the break [points] in order (the last is c), the
+' units placed in each break in the order they were placed, each break's card length, the ordered modes' [fill] after
+' the last break's card, and the runtime [placed].
+'
+' Off the grid: each candidate fill is laid out as breaks (SchedSpreadPlan()) and the one that places the most runtime
+' is kept, ties to the earliest candidate. The ordered modes try the grouped best fit, then first fit; `shuffle` and
+' `curated` the best fit of the items that have not aired, the best fit of all, then first fit.
+function SchedSpreadBreaks(spreadEnd as object, regular as object) as object
+    leftover = spreadEnd.endMs - spreadEnd.c
+    candidates = []
+    if spreadEnd.wraps
+        candidates.push(SchedSpreadBestFitOf(spreadEnd, SchedSpreadUnaired(spreadEnd), leftover, false))
+        candidates.push(SchedSpreadBestFitOf(spreadEnd, SchedSpreadAllIndices(spreadEnd), leftover, false))
+        candidates.push(SchedSpreadFirstFit(spreadEnd))
+    else
+        candidates.push(SchedSpreadBestGroupedOf(spreadEnd, SchedSpreadAllIndices(spreadEnd), leftover, false))
+        candidates.push(SchedSpreadFirstFit(spreadEnd))
+    end if
+    earliest = SchedSpreadEarliestPoints(spreadEnd)
+    best = invalid
+    for each fill in candidates
+        laid = SchedSpreadPlan(spreadEnd, fill, earliest)
+        if best = invalid
+            best = laid
+        else if laid.placed > best.placed
+            best = laid
+        end if
+    end for
+    return SchedSpreadEmit(spreadEnd, regular, best)
+end function
+
+' S1 to S4 for the candidate [fill] (visit indices).
+function SchedSpreadPlan(spreadEnd as object, fill as object, earliest as object) as object
+    leftover = spreadEnd.endMs - spreadEnd.c
+    sum = 0#
+    for each v in fill
+        sum = sum + spreadEnd.visit[v].runtimeMs
+    end for
+    r0 = leftover - sum
+    n0 = 0#
+    if spreadEnd.wraps
+        n0 = fill.count()
+    end if
+    windowBreaks = SchedFloorDiv(spreadEnd.endMs - spreadEnd.start, SchedBreakSpacingMs())
+    cardBreaks = n0 + SchedFloorDiv(r0, SchedMinCardMs())
+    k = Cint(Int(SchedSpreadMax(1#, SchedSpreadMin(windowBreaks, cardBreaks))))
+    breakPoints = SchedSpreadPoints(spreadEnd, k)
+    units = []
+    for i = 0 to breakPoints.count() - 1
+        units.push([])
+    end for
+    if spreadEnd.wraps
+        placed = SchedSpreadPlaceUnits(spreadEnd, fill, breakPoints, units, earliest)
+        ordered = []
+    else
+        placed = sum
+        ordered = SchedSpreadItemsAt(spreadEnd, fill)
+    end if
+    return {points: breakPoints, units: units, cards: SchedSpreadCards(leftover - placed, breakPoints.count()), fill: ordered, placed: placed}
+end function
+
+' S2: the break points. c is always one; then for each target t_i, the run end inside the regular layout nearest to it
+' (ties to the earlier) that has an unchosen run end between it and every chosen point; a target with none is skipped.
+function SchedSpreadPoints(spreadEnd as object, k as integer) as object
+    if spreadEnd.runEnds.count() = 0
+        return [spreadEnd.c]
+    end if
+    chosenIndexes = [spreadEnd.runEnds.count() - 1]
+    for i = 0 to k - 2
+        target = spreadEnd.start + SchedFloorDiv((i + 1) * (spreadEnd.c - spreadEnd.start), k)
+        pick = -1
+        ' Every run end but the last lies strictly inside (start, c).
+        for j = 0 to spreadEnd.runEnds.count() - 2
+            closer = false
+            if pick < 0
+                closer = true
+            else if SchedSpreadAbs(spreadEnd.runEnds[j] - target) < SchedSpreadAbs(spreadEnd.runEnds[pick] - target)
+                closer = true
+            end if
+            if closer and not SchedSpreadHasIndex(chosenIndexes, j) and SchedSpreadSeparated(j, chosenIndexes)
+                pick = j
+            end if
+        end for
+        if pick >= 0
+            chosenIndexes.push(pick)
+        end if
+    end for
+    ' roArray.sort() puts the numbers in ascending order.
+    chosenIndexes.sort()
+    out = []
+    for each index in chosenIndexes
+        out.push(spreadEnd.runEnds[index])
+    end for
+    return out
+end function
+
+' True when [value] is in [values].
+function SchedSpreadHasIndex(values as object, value as integer) as boolean
+    for each it in values
+        if it = value
+            return true
+        end if
+    end for
+    return false
+end function
+
+' True when an unchosen run end lies strictly between run end [j] and every chosen one. Equivalent to the Kotlin's
+' check against every chosen index, in O(k) and with no allocation: when the nearest chosen index on a side is at least
+' two away, the index next to [j] on that side is unchosen and lies between [j] and every chosen index on that side;
+' when it is adjacent, nothing lies between [j] and it. (A run count in the tens of thousands is possible from library
+' data, so the per-candidate cost matters.)
+function SchedSpreadSeparated(j as integer, chosen as object) as boolean
+    below = -1
+    above = -1
+    for each q in chosen
+        if q < j and (below < 0 or q > below)
+            below = q
+        end if
+        if q > j and (above < 0 or q < above)
+            above = q
+        end if
+    end for
+    return (below < 0 or j - below >= 2) and (above < 0 or above - j >= 2)
+end function
+
+' S3 for `shuffle` and `curated`: the fill as units (each item in `shuffle`, each group in `curated`, ordered by their
+' first place in the fill, the items of a unit in cycle order), unit j placed at the first break from j mod k' on whose
+' point its group may take, or dropped. Returns the runtime placed.
+function SchedSpreadPlaceUnits(spreadEnd as object, fill as object, points as object, units as object, earliest as object) as double
+    ' The TypeScript's Map, in insertion order. An associative array keeps no order and folds case, so the keys are
+    ' kept in an roArray in first-seen order beside an associative array from key to its members. The keys are canonical
+    ' IDs (lower-case hex) or "#" + the fill index, which cannot collide with one.
+    keys = []
+    membersAt = {}
+    for index = 0 to fill.count() - 1
+        v = fill[index]
+        if RulesStrEq(spreadEnd.settings.orderingMode, "curated")
+            key = SchedSpreadGroupKey(spreadEnd, spreadEnd.visit[v])
+        else
+            key = "#" + index.toStr()
+        end if
+        if membersAt.doesExist(key)
+            members = membersAt[key]
+        else
+            members = []
+            membersAt[key] = members
+            keys.push(key)
+        end if
+        members.push(v)
+    end for
+    placed = 0#
+    j = 0
+    for each key in keys
+        members = membersAt[key]
+        unitIndexes = []
+        for each v in members
+            unitIndexes.push(v)
+        end for
+        ' The unit's items in cycle order: units are small, so an insertion sort will do.
+        SchedSpreadSortUnit(spreadEnd, unitIndexes)
+        unit = SchedSpreadItemsAt(spreadEnd, unitIndexes)
+        group = SchedSpreadGroupKey(spreadEnd, unit[0])
+        hasFrom = false
+        from = 0#
+        if earliest.doesExist(group)
+            hasFrom = true
+            from = earliest[group]
+        end if
+        at = -1
+        it = j mod points.count()
+        while it < points.count() and at < 0
+            take = false
+            if not hasFrom
+                take = true
+            else if points[it] >= from
+                take = true
+            end if
+            if take
+                at = it
+            end if
+            it = it + 1
+        end while
+        if at >= 0
+            units[at].push(unit)
+            for each item in unit
+                placed = placed + item.runtimeMs
+            end for
+        end if
+        j = j + 1
+    end for
+    return placed
+end function
+
+' [indexes] in ascending cycle index (an insertion sort: roArray.sort() cannot take a comparator, and a unit is small).
+sub SchedSpreadSortUnit(spreadEnd as object, indexes as object)
+    for i = 1 to indexes.count() - 1
+        value = indexes[i]
+        key = SchedSpreadCycleIndex(spreadEnd, value)
+        j = i - 1
+        while j >= 0 and SchedSpreadCycleIndex(spreadEnd, indexes[j]) > key
+            indexes[j + 1] = indexes[j]
+            j = j - 1
+        end while
+        indexes[j + 1] = value
+    end for
+end sub
+
+' S4: [remainder] as cards: m of them, on breaks (j + 1) * k' / m - 1, each R / m cut to whole seconds, and the last
+' also taking what that cut leaves.
+function SchedSpreadCards(remainder as double, breaks as integer) as object
+    out = []
+    for i = 0 to breaks - 1
+        out.push(0#)
+    end for
+    if remainder = 0#
+        return out
+    end if
+    cardCount = Cint(Int(SchedSpreadMax(1#, SchedSpreadMin(breaks * 1#, SchedFloorDiv(remainder, SchedMinCardMs())))))
+    msPerSecond = 1000#
+    share = SchedFloorDiv(SchedFloorDiv(remainder, cardCount), msPerSecond) * msPerSecond
+    for j = 0 to cardCount - 1
+        position = (((j + 1) * breaks) \ cardCount) - 1
+        out[position] = out[position] + share
+    end for
+    out[breaks - 1] = out[breaks - 1] + remainder - cardCount * share
+    return out
+end function
+
+' The regular blocks with [plan]'s breaks after the runs that end at its points, every later block moved by them.
+function SchedSpreadEmit(spreadEnd as object, regular as object, plan as object) as object
+    out = []
+    shift = 0#
+    nextBreak = 0
+    if plan.points[0] = spreadEnd.start
+        shift = shift + SchedSpreadEmitBreak(spreadEnd, out, plan, nextBreak, spreadEnd.start)
+        nextBreak = nextBreak + 1
+    end if
+    for each block in regular
+        out.push({startMs: block.startMs + shift, endMs: block.endMs + shift, itemId: block.itemId, mediaStartOffsetMs: block.mediaStartOffsetMs, isBreak: SchedIsBreak(block)})
+        if nextBreak < plan.points.count() and plan.points[nextBreak] = block.endMs
+            shift = shift + SchedSpreadEmitBreak(spreadEnd, out, plan, nextBreak, block.endMs + shift)
+            nextBreak = nextBreak + 1
+        end if
+    end for
+    return out
+end function
+
+' Break [index] at [at]: its units, then its card; the last break of an ordered mode is its card, then the fill, or
+' the fill, then its card when the card is under SchedMinCardMs(). Returns its length.
+function SchedSpreadEmitBreak(spreadEnd as object, out as object, plan as object, index as integer, at as double) as double
+    cursor = at
+    programmes = []
+    for each unit in plan.units[index]
+        for each item in unit
+            programmes.push(item)
+        end for
+    end for
+    ' A plain loop, not one push per fill item: the fill can hold tens of thousands of items, past the argument limit a
+    ' spread call would need.
+    if index = plan.points.count() - 1
+        for each item in plan.fill
+            programmes.push(item)
+        end for
+    end if
+    card = plan.cards[index]
+    cardFirst = not spreadEnd.wraps and card >= SchedMinCardMs()
+    if cardFirst and card > 0#
+        out.push(SchedBreakBlock(cursor, cursor + card))
+        cursor = cursor + card
+    end if
+    for each item in programmes
+        out.push(SchedProgramBlock(cursor, cursor + item.runtimeMs, item.id))
+        cursor = cursor + item.runtimeMs
+    end for
+    if not cardFirst and card > 0#
+        out.push(SchedBreakBlock(cursor, cursor + card))
+        cursor = cursor + card
+    end if
+    return cursor - at
+end function
+
+' Kotlin's maxOf on two longs.
+function SchedSpreadMax(a as double, b as double) as double
+    if a > b
+        return a
+    end if
+    return b
+end function
+
+' Kotlin's minOf on two longs.
+function SchedSpreadMin(a as double, b as double) as double
+    if a < b
+        return a
+    end if
+    return b
+end function
+
+' kotlin.math.abs on a long.
+function SchedSpreadAbs(value as double) as double
+    if value < 0#
+        return -value
+    end if
+    return value
+end function

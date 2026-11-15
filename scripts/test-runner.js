@@ -40,6 +40,7 @@ const lineupCoreFiles = [
   "RulesOrdering",
   "StudioFold2Gate",
   "RulesDecode",
+  "SpreadDayEnd",
   "RulesReader",
   "RulesWriter",
   "RuleSnapshot",
@@ -610,6 +611,7 @@ section("4j rules decode", () => {
           "RulesOrdering",
           "StudioFold2Gate",
           "RulesDecode",
+          "SpreadDayEnd",
         ].map((name) => path.join(staging, `${name}.brs`)),
         path.join(root, "tests", "rulesdecode.test.brs"),
       ],
@@ -667,6 +669,7 @@ section("4k rules reader examples", () => {
           "RulesOrdering",
           "StudioFold2Gate",
           "RulesDecode",
+          "SpreadDayEnd",
           "RulesReader",
         ].map((name) => path.join(staging, `${name}.brs`)),
         generated,
@@ -721,6 +724,7 @@ section("4l rules reader", () => {
           "RulesOrdering",
           "StudioFold2Gate",
           "RulesDecode",
+          "SpreadDayEnd",
           "RulesReader",
         ].map((name) => path.join(staging, `${name}.brs`)),
         path.join(root, "tests", "rulesreader.test.brs"),
@@ -780,6 +784,7 @@ section("4m pool vectors", () => {
       "RulesOrdering",
       "StudioFold2Gate",
       "RulesDecode",
+      "SpreadDayEnd",
       "RulesReader",
       "RuleSnapshot",
       "NameMatch",
@@ -860,6 +865,7 @@ section("4m2 studio fold 2 format", () => {
       "RulesOrdering",
       "StudioFold2Gate",
       "RulesDecode",
+      "SpreadDayEnd",
       "RulesReader",
       "RulesWriter",
       "RuleSnapshot",
@@ -949,6 +955,7 @@ section("4m3 studio fold 2 matching", () => {
       "RulesOrdering",
       "StudioFold2Gate",
       "RulesDecode",
+      "SpreadDayEnd",
       "RulesReader",
       "RulesWriter",
       "RuleSnapshot",
@@ -1036,6 +1043,7 @@ section("4n epoch pool", () => {
       "RulesOrdering",
       "StudioFold2Gate",
       "RulesDecode",
+      "SpreadDayEnd",
       "RulesReader",
       "RuleSnapshot",
       "NameMatch",
@@ -1118,6 +1126,7 @@ section("4n2 kid hold and grown-up hold", () => {
       "RulesOrdering",
       "StudioFold2Gate",
       "RulesDecode",
+      "SpreadDayEnd",
       "RulesReader",
       "RuleSnapshot",
       "NameMatch",
@@ -1227,6 +1236,7 @@ section("4n3 lineup leaves, recipe and theme", () => {
       "RulesOrdering",
       "StudioFold2Gate",
       "RulesDecode",
+      "SpreadDayEnd",
       "RulesReader",
       "RuleSnapshot",
       "LineupDefaults",
@@ -1413,6 +1423,7 @@ section("4n5 rules writer", () => {
       "RulesOrdering",
       "StudioFold2Gate",
       "RulesDecode",
+      "SpreadDayEnd",
       "RulesReader",
       "RulesWriter",
     ].map((name) => path.join(staging, `${name}.brs`));
@@ -1787,6 +1798,7 @@ const dayCoreFiles = [
   "RulesOrdering",
   "StudioFold2Gate",
   "RulesDecode",
+  "SpreadDayEnd",
   "RulesReader",
   "RuleSnapshot",
   "NameMatch",
@@ -1805,6 +1817,8 @@ const dayCoreFiles = [
   "SchedSettings",
   "TrimWindow",
   "Timeline",
+  "Breaks",
+  "Spread",
   "Day",
   "DayTail",
 ];
@@ -1833,7 +1847,7 @@ section("4p lineup vectors", () => {
     const made = /GENERATED\s+(\d+)/.exec(out);
     const ran = done !== null ? Number(done[1]) : 0;
     // Every case counts toward an asserted total: the vector checks the test made must be exactly what the generator counted,
-    // and the files must hold the numbers of cases the reference gives (130, 41 and 32).
+    // and the files must hold the numbers of cases the reference gives (130, 41, 32 and 22).
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
@@ -1843,6 +1857,7 @@ section("4p lineup vectors", () => {
       lineup.cases["lineup.json"] === 130 &&
       lineup.cases["lineup-v2.json"] === 41 &&
       lineup.cases["lineup-v3.json"] === 32 &&
+      lineup.cases["lineup-v5.json"] === 22 &&
       !out.includes("FAIL");
     record(
       "lineup vectors",
@@ -1907,6 +1922,8 @@ section("4q day timing", () => {
       "SchedSettings",
       "TrimWindow",
       "Timeline",
+      "Breaks",
+      "Spread",
       "Day",
     ].map((name) => path.join(staging, `${name}.brs`));
     for (const { mode, caps } of timingModes) {
@@ -1975,6 +1992,8 @@ section("4r lineup from snapshot", () => {
       "CuratedWalk",
       "TrimWindow",
       "Timeline",
+      "Breaks",
+      "Spread",
       "Day",
       "DayTail",
     ];

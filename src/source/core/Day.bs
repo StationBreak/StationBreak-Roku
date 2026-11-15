@@ -98,7 +98,7 @@ function SchedBuildDay(settings as object, items as object, n as double, films a
         return SchedPass(SchedDayOf(n, startMs, endMs, [SchedSlateBlock(startMs, endMs)], pool, 0, 0, 0))
     end if
     startRun = SchedStartRun(settings, cycle, startMs)
-    laidOut = SchedLayout(settings, cycle, startRun, startMs, endMs, groups)
+    laidOut = SchedLayout(settings, cycle, startRun, startMs, endMs, groups, [])
     return SchedPass(SchedDayOf(n, startMs, endMs, laidOut.blocks, pool, startRun, laidOut.runsStarted, cycle.count()))
 end function
 

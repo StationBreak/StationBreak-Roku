@@ -183,7 +183,7 @@ function RulesCheckChannelRules(rules as object) as string
     end if
 
     if rules.formatVersion < 1 or rules.formatVersion > limits.supportedFormatVersion
-        return "Only format versions 1 to 4 can be held"
+        return "Only format versions 1 to 5 can be held"
     end if
     if rules.formatVersion < RulesRequiredVersion(rules)
         return "The file version is below the lowest that has these features"
@@ -408,8 +408,16 @@ end function
 ' The version the app writes these rules at, for rules made from a file that said `previousVersion` (invalid for new rules), with
 ' the gate as `gatePassed`: RulesRequiredVersion, except for rules that RulesUsesStudios: 4 once the gate has passed, and before it
 ' never lower than the version they were read at, so a file that says 4 is not written back as 3. RulesRequiredVersion is not
-' changed by the gate: a studio file that says 3 stays valid. Ported from writeVersion.
+' changed by the gate: a studio file that says 3 stays valid. A file that said 5 or more (the spread day end, a behaviour version)
+' is written at that version, never lower, whatever the rules hold: that reads `previousVersion`, never the rules' own
+' formatVersion, since new rules are built at the newest version this app reads and must not be written at it for that reason
+' alone. Ported from writeVersion.
 function RulesWriteVersion(rules as object, previousVersion as dynamic, gatePassed as boolean) as integer
+    if previousVersion <> invalid
+        if previousVersion >= SpreadDayEndFormatVersion()
+            return previousVersion
+        end if
+    end if
     required = RulesRequiredVersion(rules)
     if not RulesUsesStudios(rules)
         return required

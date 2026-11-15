@@ -127,7 +127,10 @@ end function
 ' The settings from `raw`, an associative array of the fields as plain values:
 '   mode (text), seedText (a canonical decimal seed), blockLength, alignToGrid, gridMinutes, epochHours, utcOffsetMinutes,
 '   startMinuteOfDay, graceHours, minRuntimeSeconds (integers), caps ({ series, film } or invalid), runtimeFilter (a result of
-'   SchedRuntimeFilterOf's value, or invalid) and, for `curated`, repeatGapMs and pairUpToMs (doubles, or invalid for the defaults).
+'   SchedRuntimeFilterOf's value, or invalid) and, for `curated`, repeatGapMs and pairUpToMs (doubles, or invalid for the defaults),
+'   and leftover: where the time left at the end of a broadcast day goes (LeftoverPolicy), "Spread" for rules that say
+'   formatVersion 5 or more (the spread day end) and "Gather" otherwise; invalid (absent) is "Gather", the meaning of versions 1
+'   to 4, so the callers that predate version 5 need not name it.
 ' Rejects, with nothing built, a field outside its range or list (SchedulerSettings.kt `init`), an unknown ordering mode and a
 ' seed that is not an unsigned 64-bit decimal in canonical form.
 function SchedSettingsOf(raw as object) as object
@@ -185,6 +188,16 @@ function SchedSettingsOf(raw as object) as object
         end if
         curated = { repeatGapMs: repeatGapMs, pairUpToMs: pairUpToMs }
     end if
+    leftover = "Gather"
+    if raw.leftover <> invalid
+        if GetInterface(raw.leftover, "ifString") = invalid
+            return SchedFail("The leftover policy is Gather or Spread")
+        end if
+        if not RulesNameIn(raw.leftover, ["Gather", "Spread"])
+            return SchedFail("The leftover policy is Gather or Spread")
+        end if
+        leftover = raw.leftover
+    end if
     caps = raw.caps
     if RulesStrEq(raw.mode, "rotation") and caps = invalid
         return SchedFail("Rotation needs caps")
@@ -206,6 +219,7 @@ function SchedSettingsOf(raw as object) as object
         caps: caps,
         runtimeFilter: raw.runtimeFilter,
         curated: curated,
+        leftover: leftover,
         epochMs: (0# + raw.epochHours) * 3600000#,
         gridMs: (0# + raw.gridMinutes) * 60000#,
         offsetMs: (0# + raw.utcOffsetMinutes) * 60000#,
@@ -380,7 +394,9 @@ function SchedSettingsOfRules(rules as object) as object
         caps: caps,
         runtimeFilter: EpochPoolRuntimeFilterOf(rules.filters),
         repeatGapMs: repeatGapMs,
-        pairUpToMs: pairUpToMs
+        pairUpToMs: pairUpToMs,
+        ' The day end is "Spread" for rules that spread it (a file that says 5 or more) and "Gather" otherwise.
+        leftover: RulesLeftoverOf(rules)
     })
 end function
 

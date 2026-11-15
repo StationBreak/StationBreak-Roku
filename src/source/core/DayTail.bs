@@ -7,12 +7,37 @@
 ' replays its aired items. In chronological ordering a run that is mid-air at `fromMs` starts again from its beginning, not
 ' mid-run. An empty cycle gives one slate. `fromMs` must be in [epochStart(n), epochEnd(n)]; at epochEnd(n) it gives an empty
 ' list, so the caller's kept blocks must already cover the day. Returns { ok: true, value: blocks } or { ok: false, reason }.
-function SchedLayoutTail(settings as object, pool as object, n as double, films as object, weights as object, fromMs as double, aired as object) as object
+'
+' `pastAirings` is every programme that aired in [epochStart(n), fromMs) as the viewer saw it, each { item, endMs } with its real
+' end. Only the spread end of the day (rules format version 5) reads it: a short that aired goes into a break only after a run
+' boundary past its airing (`shuffle`) or repeatGapMs after it (`curated`), and the fill prefers items that have not aired. Breaks
+' are planned over [fromMs, epochEnd(n)) only. Version 1 to 4 days ignore it, and a caller may pass an empty list for them.
+'
+' The two describe the same airings: `aired` is the IDs the leave-out rule reads, and `pastAirings` the ones the caller could
+' resolve to items, with their ends. So every ID of `pastAirings` must be in `aired` (refused otherwise). `aired` may hold more: an
+' airing whose item could not be resolved, or one a caller counts as aired for the leave-out rule but not as seen (a gone item in
+' a repair).
+function SchedLayoutTail(settings as object, pool as object, n as double, films as object, weights as object, fromMs as double, aired as object, pastAirings as object) as object
     startMs = SchedEpochStart(settings, n)
     endMs = startMs + settings.epochMs
     if fromMs < startMs or fromMs > endMs
         return SchedFail("The time is outside the day")
     end if
+    for each airing in pastAirings
+        if not aired.doesExist(airing.item.id)
+            return SchedFail("Every past airing must be in aired")
+        end if
+        ' Port guards (the reference leaves both to the caller): a past airing ends by `fromMs` (it is in the past), and the pool
+        ' is the day's airable pool, as the whole day's is, so the spread's best fit never meets a runtime under a second.
+        if airing.endMs > fromMs
+            return SchedFail("A past airing must end by the start of the tail")
+        end if
+    end for
+    for each item in pool
+        if not SchedIsAirable(settings, item.runtimeMs, item.isEpisode)
+            return SchedFail("The tail's pool must be the day's airable pool")
+        end if
+    end for
     groups = SchedGroupRules(films, weights)
     seedN = SchedSeedN(settings.seed, n)
     if seedN = invalid
@@ -42,7 +67,7 @@ function SchedLayoutTail(settings as object, pool as object, n as double, films 
         return SchedPass([SchedSlateBlock(fromMs, endMs)])
     end if
     startRun = SchedStartRun(settings, cycle, fromMs)
-    return SchedPass(SchedLayout(settings, cycle, startRun, fromMs, endMs, groups).blocks)
+    return SchedPass(SchedLayout(settings, cycle, startRun, fromMs, endMs, groups, pastAirings).blocks)
 end function
 
 ' A day of epoch `n` made from `blocks`, which must be contiguous half-open blocks covering exactly [startMs, endMs); otherwise
