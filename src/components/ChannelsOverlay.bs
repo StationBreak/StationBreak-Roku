@@ -178,6 +178,14 @@ function onKeyEvent(key as string, press as boolean) as boolean
     if task = invalid
         return false
     end if
+    ' Until the list is shown, only Back is passed on: a press the viewer made without seeing the screen does nothing else.
+    ready = false
+    if type(m.view) = "roAssociativeArray"
+        ready = m.view.ready = true
+    end if
+    if not ready and key <> "back"
+        return true
+    end if
     m.seq = m.seq + 1
     task.key = { key: key, seq: m.seq }
     return true

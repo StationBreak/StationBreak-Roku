@@ -203,6 +203,10 @@ function ChannelsManagedState(ctx as object, recipe as object, id as string, cho
         end if
         return choice.state
     end if
+    ' An opt-in channel is on only by the viewer's confirmed choice, never because the built lineup lists it (a stale one).
+    if ChannelsIsTrue(recipe.lookup("optIn"))
+        return "shelf"
+    end if
     if ChannelsBuiltChannel(ctx.lookup("built"), id) <> invalid
         return "on"
     end if
@@ -231,6 +235,12 @@ function ChannelsManagedChannel(ctx as object, recipe as object, choices as obje
     numberOverride = invalid
     if choice <> invalid
         numberOverride = choice.lookup("numberOverride")
+        ' A stored override the edits would refuse is dropped, as the engine drops it (ViewerChoicesOverrideFits).
+        if LineupIsWhole(numberOverride)
+            if not ViewerChoicesOverrideFits(recipe, numberOverride)
+                numberOverride = invalid
+            end if
+        end if
     end if
     state = ChannelsManagedState(ctx, recipe, id, choice)
     shelfReason = invalid

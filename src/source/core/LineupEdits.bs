@@ -15,8 +15,8 @@
 ' { kind: "setNumber", id, number, swapWith } or { kind: "clearNumber", id, swapWith }. `swapWith` is invalid for none and
 ' `confirmedOptIn` is false when absent. A LINEUP and a CHANNEL are what Lineup.bs builds; `catalog` is the StarterCatalogView
 ' (recipes with key, number, band and optIn, and retiredNumbers), as StarterCatalog().value has. Time is milliseconds since
-' the Unix epoch as a Double. Channel IDs are compared by code point with RulesStrEq, never as associative-array keys
-' (Lineup.bs explains why). Kotlin's types rule out an edit of an unknown kind or the wrong shape; BrightScript's do not, so
+' the Unix epoch as a Double. Channel IDs are compared by code point; an associative array keyed by ID is made
+' case-sensitive (SetModeCaseSensitive) before its first insert (Lineup.bs explains why). Kotlin's types rule out an edit of an unknown kind or the wrong shape; BrightScript's do not, so
 ' both are refused as { kind: "unknownEdit" } (this port's own reason, which comes before every Kotlin refusal).
 
 ' --- the numbers an edit may use ----------------------------------------------------------------------------------------
@@ -477,7 +477,8 @@ function LineupEditsSwapped(lineup as object, channel as object, holder as objec
     return LineupEditsAccepted(made.value)
 end function
 
-' `lineup` with `channels` in place of its own: Kotlin's `lineup.copy(channels = ...)`, with the Lineup invariants checked (unique IDs,
+' PRIVATE TO THIS FILE: only the edits here call it, each with channels checked already. `lineup` with `channels` in place of its own:
+' Kotlin's `lineup.copy(channels = ...)`, with the Lineup invariants checked (unique IDs,
 ' unique numbers, every switched-on channel numbered). Every channel here is one of `lineup`'s, which LineupNew checked, or one built by
 ' LineupChannelWith, which checks it, so the shape of each is not checked again (LineupWith would: about 44 ms a channel headless, a
 ' second for a whole catalog lineup on a device, on every edit).

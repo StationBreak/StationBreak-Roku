@@ -399,6 +399,21 @@ sub ChannelsTestManagedLineup(catalog as object)
     ChannelsCheckText(other.shelfReason, "belowCap", "and says the stronger channels filled the lineup")
     ChannelsCheck(other.chosenByViewer = false, "and is not the viewer's")
 
+    ' Review fixes: an opt-in channel a stale built lineup lists is still on the shelf; a stored override in the Kids band for a grown-up
+    ' channel (only a corrupt value) is dropped for the default.
+    staleMade = ChannelsManagedLineup(ChannelsTestCtx(catalog, { channels: [ChannelsTestBuiltChannel(optInId, invalid)], thin: [] }), [])
+    ChannelsCheck(staleMade.ok, "the stale lineup builds")
+    if staleMade.ok
+        ChannelsCheckText(ChannelsTestChannel(staleMade.value, optInId).state, "shelf", "an opt-in channel is never on from the built lineup alone")
+    end if
+    corrupt = [{ id: grownId, state: "on", numberOverride: 5, optInConfirmed: false }]
+    corruptMade = ChannelsManagedLineup(ctx, corrupt)
+    ChannelsCheck(corruptMade.ok, "the lineup with a corrupt override builds")
+    if corruptMade.ok
+        ChannelsCheck(ChannelsTestChannel(corruptMade.value, grownId).numberOverride = invalid, "a grown-up override in the Kids band is dropped")
+        ChannelsCheckWhole(LineupChannelNumber(ChannelsTestChannel(corruptMade.value, grownId)), recipes.grown.number, "for the default number")
+    end if
+
     thinMade = ChannelsManagedLineup(ChannelsTestCtx(catalog, { channels: [], thin: [otherId] }), [])
     ChannelsCheck(thinMade.ok, "the thin lineup builds")
     if thinMade.ok
@@ -432,16 +447,18 @@ sub ChannelsTestManagedLineup(catalog as object)
         ChannelsCheckText(ChannelsTestChannel(consentMade.value, optInId).state, "on", "a confirmed switch on is on")
     end if
 
-    heldChoices = [{ id: grownId, state: "shelf", numberOverride: recipes.kid.number, optInConfirmed: false }]
+    ' A grown-up channel the viewer gave another grown-up channel's number: that one's default is dropped and it waits numberless.
+    heldId = LineupStarterId(recipes.grown2.key)
+    heldChoices = [{ id: grownId, state: "shelf", numberOverride: recipes.grown2.number, optInConfirmed: false }]
     heldMade = ChannelsManagedLineup(emptyCtx, heldChoices)
     ChannelsCheck(heldMade.ok, "the lineup with a held number builds")
     if heldMade.ok
-        heldKid = ChannelsTestChannel(heldMade.value, kidId)
-        ChannelsCheck(heldKid.defaultNumber = invalid, "a number another choice holds is dropped")
-        ChannelsCheck(LineupChannelNumber(heldKid) = invalid, "the channel waits numberless")
+        heldOther = ChannelsTestChannel(heldMade.value, heldId)
+        ChannelsCheck(heldOther.defaultNumber = invalid, "a number another choice holds is dropped")
+        ChannelsCheck(LineupChannelNumber(heldOther) = invalid, "the channel waits numberless")
         heldGrown = ChannelsTestChannel(heldMade.value, grownId)
         ChannelsCheckWhole(heldGrown.defaultNumber, recipes.grown.number, "the holder keeps its own default")
-        ChannelsCheckWhole(LineupChannelNumber(heldGrown), recipes.kid.number, "and is shown at the number the viewer gave it")
+        ChannelsCheckWhole(LineupChannelNumber(heldGrown), recipes.grown2.number, "and is shown at the number the viewer gave it")
     end if
 end sub
 
@@ -502,16 +519,17 @@ sub ChannelsTestRows(catalog as object)
         ChannelsCheckText(ChannelsRowStatus(last), "", "with no status line")
     end if
 
-    heldChoices = [{ id: grownId, state: "shelf", numberOverride: recipes.kid.number, optInConfirmed: false }]
+    heldId = LineupStarterId(recipes.grown2.key)
+    heldChoices = [{ id: grownId, state: "shelf", numberOverride: recipes.grown2.number, optInConfirmed: false }]
     heldCtx = ChannelsTestCtx(catalog, { channels: [], thin: [] })
     heldMade = ChannelsManagedLineup(heldCtx, heldChoices)
     if heldMade.ok
         heldRows = ChannelsRowsOf(heldMade.value, heldCtx)
-        ChannelsCheckText(heldRows[heldRows.count() - 1].id, kidId, "a numberless channel is listed last")
-        ChannelsCheck(ChannelsTestRow(heldRows, kidId).number = invalid, "and shows no number")
+        ChannelsCheckText(heldRows[heldRows.count() - 1].id, heldId, "a numberless channel is listed last")
+        ChannelsCheck(ChannelsTestRow(heldRows, heldId).number = invalid, "and shows no number")
         heldGrown = ChannelsTestRow(heldRows, grownId)
         ChannelsCheck(heldGrown.hasOverride, "the row the viewer gave a number says so")
-        ChannelsCheckWhole(heldGrown.number, recipes.kid.number, "and shows the number it was given")
+        ChannelsCheckWhole(heldGrown.number, recipes.grown2.number, "and shows the number it was given")
         ChannelsCheck(heldGrown.reason = invalid, "a shelf row has no reason")
         ChannelsCheck(heldGrown.shelfReason = invalid, "and, being the viewer's, no shelf copy")
         ChannelsCheckText(ChannelsRowStatus(heldGrown), "", "so its status line is blank")

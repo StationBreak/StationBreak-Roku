@@ -490,16 +490,7 @@ end function
 
 ' Whether `recipe`'s channel may show at `number` by the band rules of the edits.
 function LineupFromSnapshotOverrideFits(recipe as object, number as integer) as boolean
-    inKids = LineupInRange(RecipeBandNumbers("kids"), number)
-    kid = KidStatusIsKidRecipe(recipe)
-    if inKids
-        return kid
-    end if
-    if kid
-        ' A kid key stays a kid channel at any number; a channel that is kid only by its band would stop being one.
-        return KidStatusKeyWasEverKidSafe(recipe.key)
-    end if
-    return true
+    return ViewerChoicesOverrideFits(recipe, number)
 end function
 
 ' Whether a viewer's override on a channel other than `id` holds `number`. Overrides are taken as stored, dropped ones included: a starter

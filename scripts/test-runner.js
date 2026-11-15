@@ -2132,7 +2132,7 @@ section("4n9 channels model", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 213 &&
+      ran >= 218 &&
       !out.includes("FAIL");
     record(
       "channels model",
@@ -2179,7 +2179,7 @@ section("4n8 lineup edits", () => {
       Number(done[2]) === 0 &&
       ran >= 1300 &&
       tests.LineupEditsTest === 37 &&
-      tests.Port === 3 &&
+      tests.Port === 4 &&
       !out.includes("FAIL");
     record(
       "lineup edits",

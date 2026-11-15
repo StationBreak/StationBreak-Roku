@@ -772,6 +772,22 @@ sub portANumberTakenRefusalCarriesTheHolder()
     eqStr("the holder", outcome.refusal.holder, LineupStarterId("mystery"))
 end sub
 
+' IDs that differ only in case are two channels (Lineup.bs): the case-sensitive sets and indexes keep them apart.
+sub portIdsDifferingOnlyInCaseAreTwo()
+    lower = starter("western", 310, "on", invalid, "starter:a")
+    upper = starter("mystery", 205, "on", invalid, "starter:A")
+    isTrue("both are unique IDs", LineupUniqueIds([lower, upper]))
+    isFalse("the same ID twice is not", LineupUniqueIds([lower, lower]))
+    isFalse("the texts are not the same", LineupEditsTextSame("starter:a", "starter:A"))
+    isTrue("a text is the same as itself", LineupEditsTextSame("starter:a", "starter:a"))
+    lineup = lineupOf([lower, upper])
+    outcome = apply(lineup, { kind: "switchOff", id: "starter:A" })
+    isTrue("applied", outcome.applied)
+    eqStr("only the upper-case one is off", byId(outcome.lineup, "starter:A").state, "userHidden")
+    eqStr("the lower-case one stays on", byId(outcome.lineup, "starter:a").state, "on")
+    isTrue("only the upper-case one is marked", byId(outcome.lineup, "starter:A").chosenByViewer and not byId(outcome.lineup, "starter:a").chosenByViewer)
+end sub
+
 sub main()
     m.total = 0
     m.failed = 0
@@ -825,6 +841,7 @@ sub main()
     begin(own, "port: an unknown edit kind is refused") : portAnUnknownEditKindIsRefused()
     begin(own, "port: a wrong-shaped edit is refused") : portAWrongShapedEditIsRefused()
     begin(own, "port: a numberTaken refusal carries the holder") : portANumberTakenRefusalCarriesTheHolder()
+    begin(own, "port: IDs differing only in case are two") : portIdsDifferingOnlyInCaseAreTwo()
 
     for each group in [lineupGroup, own]
         print "TESTS " + group + " " + m.tests[group].toStr()

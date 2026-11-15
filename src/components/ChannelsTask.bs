@@ -41,11 +41,17 @@ sub runChannels()
                     if (type(seq) = "Integer" or type(seq) = "roInt" or type(seq) = "roInteger") and (type(name) = "String" or type(name) = "roString")
                         if seq <> lastSeq
                             lastSeq = seq
+                            ' ChannelsKey works on a copy, so `screen` is still the state before the press: a change whose save fails is
+                            ' rolled back to it, so the screen never shows what the stored choices (and so the lineup) do not hold.
                             outcome = ChannelsKey(screen, name, ctx)
-                            screen = outcome.screen
-                            closing = channelsEffects(outcome.effects, section, ctx, screen)
+                            done = channelsEffects(outcome.effects, section, ctx, outcome.screen)
+                            if done.failed <> ""
+                                screen.message = done.failed
+                            else
+                                screen = outcome.screen
+                            end if
                             m.top.view = channelsView(screen)
-                            if closing
+                            if done.closing
                                 return
                             end if
                         end if
@@ -75,29 +81,29 @@ function channelsContext(catalog as object) as object
 end function
 
 ' Carries out the effects in order: saves the choices, forgets them on a reset, and hands watch and close to the scene (one `effect`
-' field set per close, with what changed). True when the screen closes.
-function channelsEffects(effects as object, section as object, ctx as object, screen as object) as boolean
+' field set per close, with what changed). { closing, failed }: closing when the screen closes; failed "" or the line to show when a
+' save or a reset did not reach the store (then nothing after it is carried out and the screen stays open, as it was before the press).
+function channelsEffects(effects as object, section as object, ctx as object, screen as object) as object
     watch = invalid
     reset = false
-    saveFailed = false
     for each effect in effects
         if effect.kind = "save"
             if not ViewerChoicesWrite(section, ctx.serverId, ctx.userId, effect.choices)
-                saveFailed = true
+                return { closing: false, failed: "Couldn't save that change. Try again." }
             end if
         else if effect.kind = "reset"
-            reset = ViewerChoicesForget(section, ctx.serverId, ctx.userId)
+            if not ViewerChoicesForget(section, ctx.serverId, ctx.userId)
+                return { closing: false, failed: "Something went wrong. Nothing was changed." }
+            end if
+            reset = true
         else if effect.kind = "watch"
             watch = effect.channelId
         else if effect.kind = "close"
             m.top.effect = { kind: "close", watch: watch, changed: screen.changed = true or reset }
-            return true
+            return { closing: true, failed: "" }
         end if
     end for
-    if saveFailed
-        screen.message = "Couldn't save that change. Try again."
-    end if
-    return false
+    return { closing: false, failed: "" }
 end function
 
 ' What the overlay draws: a flat list of entries (group headings, channel rows, the Reset row), which one is focused, the panel (its

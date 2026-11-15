@@ -274,6 +274,22 @@ function ViewerChoicesWrite(section as object, serverId as dynamic, userId as dy
     return section.Flush()
 end function
 
+' Whether a stored override `number` fits `recipe`'s channel by the band rules of the edits (LineupEdits.bs, numberRefusal): the Kids band,
+' 1 to 99, only for a kid channel, and a channel that is a kid one only by its band never outside it. A stored override that does not fit
+' (only a corrupt or older value can be one) is dropped for the default number, by the engine and the Channels screen alike.
+function ViewerChoicesOverrideFits(recipe as object, number as integer) as boolean
+    inKids = LineupInRange(RecipeBandNumbers("kids"), number)
+    kid = KidStatusIsKidRecipe(recipe)
+    if inKids
+        return kid
+    end if
+    if kid
+        ' A kid key stays a kid channel at any number; a channel that is kid only by its band would stop being one.
+        return KidStatusKeyWasEverKidSafe(recipe.key)
+    end if
+    return true
+end function
+
 ' Forgets the account's choices (Reset channels). Sign-out, session expiry and an account switch never call it.
 function ViewerChoicesForget(section as object, serverId as dynamic, userId as dynamic) as boolean
     key = ViewerChoicesKey(serverId, userId)
