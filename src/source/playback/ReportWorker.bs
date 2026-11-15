@@ -314,7 +314,7 @@ function ReportWorkerCall(worker as object, result as dynamic) as dynamic
         ReportWorkerLog(worker, "report error kind=exception")
         return invalid
     end if
-    if Type(result.ok) <> "Boolean"
+    if Type(result.ok) <> "Boolean" and Type(result.ok) <> "roBoolean"
         ReportWorkerLog(worker, "report error kind=exception")
         return invalid
     end if
