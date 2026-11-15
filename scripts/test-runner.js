@@ -2001,6 +2001,7 @@ section("4r lineup from snapshot", () => {
       ...lineupCoreFiles.map((name) => staged("core", name)),
       ...schedulerFiles.map((name) => staged("core", name)),
       staged("app", "SyntheticSnapshot"),
+      staged("app", "ViewerChoices"),
       staged("app", "LineupFromSnapshot"),
       staged("ui", "GuideModel"),
       staged("playback", "PlaybackUrl"),
@@ -2103,6 +2104,63 @@ function jellyfinSection(name, label, files, testFile, minimum) {
     }
   });
 }
+
+// 4n8. The viewer's lineup edits (spec 21): LineupEdits.bs, with the whole engine core it reads (the catalog's kid-safe keys).
+section("4n8 lineup edits", () => {
+  try {
+    const staging = path.join(root, "out", ".roku-deploy-staging", "source");
+    const xml = fs.readFileSync(
+      path.join(root, "src", "components", "LineupTask.xml"),
+      "utf-8",
+    );
+    const core = [...xml.matchAll(/pkg:\/source\/core\/(\w+)\.bs/g)].map((m) =>
+      path.join(staging, "core", `${m[1]}.brs`),
+    );
+    const out = execFileSync(
+      path.join(root, "node_modules", ".bin", "brs"),
+      [
+        ...core,
+        path.join(staging, "core", "LineupEdits.brs"),
+        path.join(root, "tests", "pool.helpers.brs"),
+        path.join(root, "tests", "lineupedits.test.brs"),
+      ],
+      { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
+    );
+    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+    const ran = done !== null ? Number(done[1]) : 0;
+    const tests = {};
+    for (const [, group, n] of out.matchAll(/^TESTS (\S+) (\d+)$/gm))
+      tests[group] = Number(n);
+    const ok =
+      done !== null &&
+      Number(done[2]) === 0 &&
+      ran >= 1300 &&
+      tests.LineupEditsTest === 37 &&
+      tests.Port === 3 &&
+      !out.includes("FAIL");
+    record(
+      "lineup edits",
+      ok,
+      ok
+        ? ""
+        : `ran ${ran}, tests ${JSON.stringify(tests)}: ${out.trim().slice(0, 2000)}`,
+    );
+  } catch (e) {
+    record(
+      "lineup edits",
+      false,
+      `${e.stdout ?? ""}${e.message}`.slice(0, 2000),
+    );
+  }
+});
+
+jellyfinSection(
+  "4r2 viewer channel choices",
+  "viewer channel choices",
+  ["core/CanonicalId", "core/RulesVocabulary", "app/ViewerChoices"],
+  "viewerchoices.test.brs",
+  55,
+);
 
 jellyfinSection(
   "9r playback reporting watch ledger",
@@ -3241,7 +3299,7 @@ const sectionWeights = {
   "4o key order vectors": 31,
   "4p lineup vectors": 77,
   "4q day timing": 47,
-  "4r lineup from snapshot": 150,
+  "4r lineup from snapshot": 185,
   "5 rating vectors": 8,
   "7a jellyfin address": 2,
   "7b jellyfin auth header": 2,
@@ -3249,6 +3307,8 @@ const sectionWeights = {
   "7d jellyfin requests and stream urls": 3,
   "9v pause and seek arithmetic": 1,
   "9w pause and seek on a live channel": 1,
+  "4r2 viewer channel choices": 1,
+  "4n8 lineup edits": 145,
   "9r playback reporting watch ledger": 1,
   "9s playback reporting worker": 1,
   "9t playback reporting pause and lifecycle": 1,
@@ -3378,6 +3438,12 @@ if (shardIndex !== undefined) {
   console.log(
     `shard ${shardIndex}/${shardTotal}: ${selected.length} sections: ${selected.map((s) => s.name).join(", ")}`,
   );
+}
+
+// SB_ONLY (a local convenience, never set in CI): run only the sections whose name starts with one of its comma-separated prefixes.
+if (process.env.SB_ONLY) {
+  const prefixes = process.env.SB_ONLY.split(",");
+  selected = selected.filter((s) => prefixes.some((p) => s.name.startsWith(p)));
 }
 
 // 1. Compile src/ to out/ (in every shard).

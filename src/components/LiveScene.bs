@@ -307,6 +307,7 @@ sub onSnapshotResult(event as object)
         showCard("Loading your library", "Choosing your channels")
         m.task.snapshot = result.value
         m.task.serverId = serverId
+        m.task.userId = sessionUserId()
         startLineupTask()
         return
     end if
@@ -490,6 +491,19 @@ sub onVideoState()
 end sub
 
 ' ---------------------------------------------------------------------------------------------------------------- the schedule
+
+' The signed-in user's ID from m.global.session (public, never a secret, never logged), or "".
+function sessionUserId() as string
+    session = m.global.session
+    if type(session) <> "roAssociativeArray"
+        return ""
+    end if
+    userId = session.lookup("userId")
+    if type(userId) <> "String" and type(userId) <> "roString"
+        return ""
+    end if
+    return userId
+end function
 
 ' The session when there is one to play with: baseUrl, token and deviceId, all non-empty text. Otherwise invalid.
 function activeSession() as dynamic
