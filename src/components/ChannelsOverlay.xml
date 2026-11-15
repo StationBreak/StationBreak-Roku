@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+    The Channels screen (spec 21, channel management) over the live picture: one list of every channel in three groups (On, More channels,
+    Off), then Reset channels; a panel to the right for a channel's actions, a question, or the number picker; a message line and a hint row.
+    Every decision is ChannelsTask's (the model, source/ui/ChannelsModel.bs); this draws its view and hands it the keys. 1920 x 1080, 96 px
+    / 54 px safe margins.
+
+    Fields: task (the ChannelsTask node, running) in. Keys: up, down, left, right, OK and back go to the task; the screen closes when the
+    task sets its effect (LiveScene observes it).
+-->
+<component name="ChannelsOverlay" extends="Group">
+    <interface>
+        <field id="task" type="node" onChange="onTask" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/ChannelsOverlay.bs" />
+    <children>
+        <Rectangle translation="[0, 0]" width="1920" height="1080" color="0x0B0B12F8" />
+        <Label translation="[96, 54]" width="1000" height="60" font="font:LargeBoldSystemFont" color="0xFFFFFFFF" text="Channels" />
+        <Group id="listLayer" />
+        <Group id="panelLayer" />
+        <Label id="line" translation="[96, 400]" width="1000" height="60" font="font:MediumSystemFont" color="0xC8C8D0FF" />
+        <Label id="message" translation="[96, 916]" width="1728" height="48" font="font:SmallSystemFont" color="0xFFA040FF" vertAlign="center" />
+        <Label id="hints" translation="[96, 972]" width="1728" height="54" font="font:SmallSystemFont" color="0xC8C8D0FF" vertAlign="center" />
+    </children>
+</component>

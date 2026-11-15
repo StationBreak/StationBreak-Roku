@@ -22,8 +22,9 @@
 ' userId, catalogVersion, utcOffsetMinutes, finalised, channels, useMyCollections, curationBasis, viewerChoicesKnown }. A set of channel
 ' IDs (the curated on-set) is a list of text, each ID once, in lineup order.
 '
-' A channel ID is text compared by code point (RulesStrEq). It is never used as an associative-array key as it is, because a key folds
-' case and an ID such as "a" and "A" are two channels: uniqueness is checked on the hex spelling of each ID (StrictJsonEncodeName).
+' A channel ID is text compared by code point (RulesStrEq). An associative array folds case, and an ID such as "a" and "A" are two
+' channels: any associative array keyed by channel ID must call SetModeCaseSensitive() before its first insert (as LineupUniqueIds does),
+' or key by the hex spelling of the ID (StrictJsonEncodeName).
 
 ' The largest lineup file the store reads or writes: 1 MiB. A bigger one is a fault, never data (LineupLimits.MAX_FILE_BYTES).
 function LineupMaxFileBytes() as integer
@@ -348,12 +349,14 @@ end function
 
 ' --- the lineup -----------------------------------------------------------------------------------------------------------------------
 
-' True when no two channels have the same ID: compared by code point, through the hex spelling of the ID (an ID is text a person may
-' have typed, so "a" and "A" are two).
+' True when no two channels have the same ID: compared by code point, in a case-sensitive set (an ID is text a person may have typed, so
+' "a" and "A" are two; an associative array folds case unless SetModeCaseSensitive is called, and the hex spelling this used before cost
+' about 22 ms an ID headless).
 function LineupUniqueIds(channels as object) as boolean
     seen = {}
+    seen.SetModeCaseSensitive()
     for each channel in channels
-        key = StrictJsonEncodeName(channel.id)
+        key = channel.id
         if seen.doesExist(key)
             return false
         end if

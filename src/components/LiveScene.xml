@@ -50,6 +50,7 @@
         <Label id="transportLine" translation="[100, 60]" width="580" height="64" font="font:MediumSystemFont" color="0xFFFFFFFF" vertAlign="center" visible="false" />
         <ChannelBanner id="banner" />
         <GuideOverlay id="guide" />
+        <ChannelsOverlay id="channels" visible="false" />
         <Timer id="settleTimer" repeat="false" duration="0.4" />
         <Timer id="blockTimer" repeat="false" duration="1" />
         <Timer id="transportTimer" repeat="true" duration="0.5" />

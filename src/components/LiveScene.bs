@@ -34,6 +34,10 @@ sub init()
     m.video = m.top.findNode("video")
     m.banner = m.top.findNode("banner")
     m.guide = m.top.findNode("guide")
+    m.channelsOverlay = m.top.findNode("channels")
+    m.channelsTask = invalid
+    m.channelsOpen = false
+    m.lineupAccount = invalid
     m.task = invalid
     m.settleTimer = m.top.findNode("settleTimer")
     m.tickTimer = m.top.findNode("tickTimer")
@@ -161,6 +165,7 @@ sub onLineup(event as object)
     end if
     m.lineup = result.lineup
     m.model = result.model
+    m.lineupAccount = result.lookup("account")
     m.order = GuideFlipOrder(m.lineup)
     traceChannels = invalid
     if type(m.lineup) = "roAssociativeArray"
@@ -194,18 +199,30 @@ sub onLineup(event as object)
     ' slice's, with the stored preferences).
     previous = m.channel
     m.channel = m.order[0]
+    lost = false
     if previous <> invalid
+        lost = true
         for each candidate in m.order
             if candidate.id = previous.id
                 m.channel = candidate
+                lost = false
             end if
         end for
+        if lost
+            ' The playing channel was switched off in Channels (spec 21): the next channel on by number, wrapping.
+            for each candidate in m.order
+                if candidate.number > previous.number
+                    m.channel = candidate
+                    exit for
+                end if
+            end for
+        end if
     end if
     m.guide.utcOffsetMinutes = m.offsetMinutes
     m.guide.nowSeconds = CInt(m.model.nowMs / 1000#)
     m.guide.playingChannelId = m.channel.id
     m.guide.model = m.model
-    if previous = invalid
+    if previous = invalid or lost
         showChannelCard()
         emitTuned()
         showBanner()
@@ -217,6 +234,7 @@ sub dropLineup()
     if m.guideOpen
         closeGuide()
     end if
+    closeChannels()
     m.lineup = invalid
     m.model = invalid
     m.order = []
@@ -722,12 +740,95 @@ sub onGuideAction(event as object)
         emitTuned()
     else if action.kind = "close"
         closeGuide()
+    else if action.kind = "channels"
+        openChannels()
     else if action.kind = "signOut"
         ' The scene above asks first (MainScene's Sign out dialog); the guide stays open behind it.
         m.top.signOutRequested = true
     else if action.kind = "exit"
         stopReporting()
         m.top.exitRequested = true
+    end if
+end sub
+
+' ---------------------------------------------------------------------------------------------------------------- channels
+
+' Opens channel management (spec 21) from the guide's Channels entry, over the full picture. Only for a lineup the engine chose (a real or
+' the made-up library): the stand-in lineup has no catalog channels to manage, so the guide stays open.
+sub openChannels()
+    if m.lineupAccount = invalid or type(m.lineup) <> "roAssociativeArray"
+        return
+    end if
+    closeGuide()
+    built = { channels: [], thin: [] }
+    for each channel in m.lineup.channels
+        built.channels.push({ id: channel.id, number: channel.number, name: channel.name, hidden: channel.hidden })
+    end for
+    thin = m.lineup.lookup("thin")
+    if type(thin) = "roArray"
+        built.thin = thin
+    end if
+    nowSeconds = clockNowSeconds()
+    m.channelsTask = CreateObject("roSGNode", "ChannelsTask")
+    m.channelsTask.built = built
+    m.channelsTask.nowSeconds = nowSeconds
+    m.channelsTask.boundarySeconds = nextDayStartSeconds(nowSeconds, m.offsetMinutes)
+    m.channelsTask.serverId = m.lineupAccount.serverId
+    m.channelsTask.userId = m.lineupAccount.userId
+    m.channelsTask.observeField("effect", "onChannelsEffect")
+    m.channelsTask.control = "RUN"
+    m.channelsOverlay.task = m.channelsTask
+    m.channelsOverlay.visible = true
+    m.channelsOverlay.setFocus(true)
+    m.channelsOpen = true
+end sub
+
+' The next broadcast-day start (06:00 local, LineupDayStart) after `nowSeconds`, in seconds since the Unix epoch.
+function nextDayStartSeconds(nowSeconds as integer, offsetMinutes as integer) as integer
+    day = 86400
+    local = nowSeconds + offsetMinutes * 60
+    start = local - (local mod day) + 6 * 3600
+    if start <= local
+        start = start + day
+    end if
+    return start - offsetMinutes * 60
+end function
+
+' The screen closed: tune to the channel the viewer chose to watch, and build the lineup again with the new choices (the engine takes
+' seconds; the picture keeps playing meanwhile, and a switched-off playing channel gives way when the new lineup lands).
+sub onChannelsEffect(event as object)
+    effect = event.getData()
+    if type(effect) <> "roAssociativeArray"
+        return
+    end if
+    closeChannels()
+    watch = effect.lookup("watch")
+    if watch <> invalid
+        for each candidate in m.order
+            if candidate.id = watch
+                m.channel = candidate
+                showChannelCard()
+                showBanner()
+                emitTuned()
+            end if
+        end for
+    end if
+    if effect.changed = true and m.task <> invalid
+        startLineupTask()
+    end if
+end sub
+
+sub closeChannels()
+    if m.channelsTask <> invalid
+        m.channelsTask.unobserveField("effect")
+        m.channelsTask.done = true
+        m.channelsTask = invalid
+    end if
+    if m.channelsOpen
+        m.channelsOverlay.visible = false
+        m.channelsOverlay.task = invalid
+        m.channelsOpen = false
+        m.top.setFocus(true)
     end if
 end sub
 
@@ -745,8 +846,8 @@ function onKeyEvent(key as string, press as boolean) as boolean
         beginLibrary()
         return true
     end if
-    if m.guideOpen
-        ' The guide has the focus and takes its own keys; one that bubbles up is not ours either.
+    if m.guideOpen or m.channelsOpen
+        ' The guide (or the Channels screen) has the focus and takes its own keys; one that bubbles up is not ours either.
         return false
     end if
     if transportKey(key)

@@ -418,7 +418,7 @@ sub main()
     check("hint: on the playing cell", GuideHints(demoModel, state, "synthetic-channel-3", demoNow).back = "Back  To the menu")
     check("hint: on the menu", GuideHints(demoModel, backTwo.state, "synthetic-channel-3", demoNow).back = "Back  Exit live TV")
     check("hint: OK on the cell on air now watches", GuideHints(demoModel, state, "synthetic-channel-3", demoNow).ok = "OK  Watch")
-    ' The menu row: Sign out, then Exit (where Back lands).
+    ' The menu row: Channels, Sign out, then Exit (where Back lands).
     menu = backTwo.state
     check("menu: Back lands on Exit", GuideMenuItem(menu) = "exit")
     toSignOut = GuideStateKey(demoModel, menu, "left", "synthetic-channel-3", demoNow)
@@ -429,6 +429,13 @@ sub main()
     check("menu: Right moves back to Exit, and OK exits", GuideMenuItem(backToExit.state) = "exit" and GuideStateKey(demoModel, backToExit.state, "OK", "synthetic-channel-3", demoNow).action.kind = "exit")
     check("menu: the hint says OK signs out on Sign out", GuideHints(demoModel, toSignOut.state, "synthetic-channel-3", demoNow).ok = "OK  Sign out")
     check("menu: Down from Sign out returns to the grid", not GuideStateKey(demoModel, toSignOut.state, "down", "synthetic-channel-3", demoNow).state.onMenu)
+    toChannels = GuideStateKey(demoModel, toSignOut.state, "left", "synthetic-channel-3", demoNow)
+    check("menu: Left from Sign out moves to Channels", GuideMenuItem(toChannels.state) = "channels" and toChannels.action.kind = "none")
+    check("menu: Left on Channels stays (no wrap)", GuideMenuItem(GuideStateKey(demoModel, toChannels.state, "left", "synthetic-channel-3", demoNow).state) = "channels")
+    check("menu: OK on Channels opens channel management", GuideStateKey(demoModel, toChannels.state, "OK", "synthetic-channel-3", demoNow).action.kind = "channels")
+    check("menu: the hint says OK opens Channels", GuideHints(demoModel, toChannels.state, "synthetic-channel-3", demoNow).ok = "OK  Channels")
+    check("menu: Back on Channels still exits", GuideStateKey(demoModel, toChannels.state, "back", "synthetic-channel-3", demoNow).action.kind = "exit")
+    check("menu: Right on Exit stays (no wrap)", GuideMenuItem(GuideStateKey(demoModel, menu, "right", "synthetic-channel-3", demoNow).state) = "exit")
     check("hint: OK on a later cell says nothing", GuideHints(demoModel, moved.state, "synthetic-channel-3", demoNow).ok = "")
 
     ' ---------------------------------------------------------------- the channel column and the channel box (reference ea9c698b, #777)

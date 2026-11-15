@@ -1,0 +1,175 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The Channels screen's thread. See ChannelsTask.xml. Every decision is src/source/ui/ChannelsModel.bs's (tested headless); this builds the
+' catalog once, keeps the screen state, runs each key through ChannelsKey, writes the stored choices, and hands the overlay a flat view.
+' SceneGraph does not run under brs: this file is checked on a device. NOTHING in this file prints.
+
+sub init()
+    m.top.functionName = "runChannels"
+end sub
+
+sub runChannels()
+    port = CreateObject("roMessagePort")
+    m.top.observeField("key", port)
+    m.top.observeField("done", port)
+    m.top.view = { ready: false, line: "Getting your channels ready" }
+    catalog = StarterCatalog()
+    if not catalog.ok
+        m.top.view = { ready: false, line: "Something went wrong. Nothing was changed." }
+        return
+    end if
+    ctx = channelsContext(catalog.value)
+    section = ViewerChoicesOpen()
+    choices = ViewerChoicesRead(section, ctx.serverId, ctx.userId)
+    if choices = invalid
+        choices = []
+    end if
+    screen = ChannelsOpen(ctx, choices)
+    m.top.view = channelsView(screen)
+    lastSeq = -1
+    while true
+        msg = wait(0, port)
+        if type(msg) = "roSGNodeEvent"
+            if msg.getField() = "done"
+                return
+            end if
+            if msg.getField() = "key"
+                press = msg.getData()
+                if type(press) = "roAssociativeArray"
+                    seq = press.lookup("seq")
+                    name = press.lookup("key")
+                    if (type(seq) = "Integer" or type(seq) = "roInt" or type(seq) = "roInteger") and (type(name) = "String" or type(name) = "roString")
+                        if seq <> lastSeq
+                            lastSeq = seq
+                            ' ChannelsKey works on a copy, so `screen` is still the state before the press: a change whose save fails is
+                            ' rolled back to it, so the screen never shows what the stored choices (and so the lineup) do not hold.
+                            outcome = ChannelsKey(screen, name, ctx)
+                            done = channelsEffects(outcome.effects, section, ctx, outcome.screen)
+                            if done.failed <> ""
+                                screen.message = done.failed
+                            else
+                                screen = outcome.screen
+                            end if
+                            m.top.view = channelsView(screen)
+                            if done.closing
+                                return
+                            end if
+                        end if
+                    end if
+                end if
+            end if
+        end if
+    end while
+end sub
+
+' The model's context: the catalog, the lineup the scene shows (its channel IDs, numbers, names and reasons, and the planner's misses),
+' the time, the next broadcast-day start and the account.
+function channelsContext(catalog as object) as object
+    built = m.top.built
+    if type(built) <> "roAssociativeArray"
+        built = { channels: [], thin: [] }
+    end if
+    nowMs = (0# + m.top.nowSeconds) * 1000#
+    return {
+        catalog: catalog,
+        built: built,
+        nowMs: nowMs,
+        boundaryMs: (0# + m.top.boundarySeconds) * 1000#,
+        serverId: m.top.serverId,
+        userId: m.top.userId
+    }
+end function
+
+' Carries out the effects in order: saves the choices, forgets them on a reset, and hands watch and close to the scene (one `effect`
+' field set per close, with what changed). { closing, failed }: closing when the screen closes; failed "" or the line to show when a
+' save or a reset did not reach the store (then nothing after it is carried out and the screen stays open, as it was before the press).
+function channelsEffects(effects as object, section as object, ctx as object, screen as object) as object
+    watch = invalid
+    reset = false
+    for each effect in effects
+        if effect.kind = "save"
+            if not ViewerChoicesWrite(section, ctx.serverId, ctx.userId, effect.choices)
+                return { closing: false, failed: "Couldn't save that change. Try again." }
+            end if
+        else if effect.kind = "reset"
+            if not ViewerChoicesForget(section, ctx.serverId, ctx.userId)
+                return { closing: false, failed: "Something went wrong. Nothing was changed." }
+            end if
+            reset = true
+        else if effect.kind = "watch"
+            watch = effect.channelId
+        else if effect.kind = "close"
+            m.top.effect = { kind: "close", watch: watch, changed: screen.changed = true or reset }
+            return { closing: true, failed: "" }
+        end if
+    end for
+    return { closing: false, failed: "" }
+end function
+
+' What the overlay draws: a flat list of entries (group headings, channel rows, the Reset row), which one is focused, the panel (its
+' title and choices, or the picker's digits), the reset question and the message line.
+function channelsView(screen as object) as object
+    entries = []
+    focusIndex = 0
+    group = ""
+    for each row in screen.rows
+        if row.group <> group
+            group = row.group
+            entries.push({ kind: "heading", text: ChannelsGroupTitle(group) })
+        end if
+        number = "-"
+        if row.number <> invalid
+            number = row.number.toStr()
+        end if
+        label = ""
+        if row.kid
+            label = "Kids"
+        end if
+        if channelsSame(screen.focus, row.id)
+            focusIndex = entries.count()
+        end if
+        entries.push({ kind: "row", number: number, name: row.name, label: label, status: ChannelsRowStatus(row), dim: row.reason <> invalid })
+    end for
+    if channelsSame(screen.focus, "reset")
+        focusIndex = entries.count()
+    end if
+    entries.push({ kind: "reset", text: "Reset channels" })
+    view = { ready: true, entries: entries, focusIndex: focusIndex, panel: invalid, message: screen.message }
+    if screen.confirmingReset = true
+        view.panel = { title: ChannelsResetText(), choices: ["Reset", "Cancel"], choice: screen.choice }
+    else if type(screen.panel) = "roAssociativeArray"
+        view.panel = channelsPanelView(screen)
+    end if
+    return view
+end function
+
+function channelsPanelView(screen as object) as object
+    panel = screen.panel
+    name = ""
+    for each row in screen.rows
+        if channelsSame(row.id, panel.id)
+            name = row.name
+        end if
+    end for
+    if panel.kind = "number"
+        return { title: "Change number: " + name, digits: screen.picker.digits, at: screen.picker.at, choices: [], choice: 0 }
+    end if
+    labels = []
+    confirm = "Switch on"
+    title = name
+    if panel.kind = "confirmOptIn"
+        title = ChannelsOptInText(name)
+    else if panel.kind = "swap"
+        title = ChannelsSwapText(panel.number, panel.holderName)
+        confirm = "Swap"
+    end if
+    for each choice in ChannelsPanelChoices(screen)
+        if choice = "confirm"
+            labels.push(confirm)
+        else
+            labels.push(ChannelsChoiceText(choice))
+        end if
+    end for
+    return { title: title, choices: labels, choice: screen.choice }
+end function
+
