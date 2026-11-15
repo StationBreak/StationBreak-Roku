@@ -1,0 +1,516 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The playback reporting tunables (ADR-0018, spec 16): safe defaults in one place, no user-facing setting yet.
+' ReportingConfigNew(over) is the same set with any of the fields replaced by `over`; a failed check returns invalid
+' (where the Kotlin `init` block throws).
+'   startAfter       how long the viewer must stay on a channel before the TV is reported as playing (the dwell). A
+'                    sitting older than this reports each later item at once.
+'   progressEvery    the check-in interval once reporting; also the retry interval for a failed call.
+'   playedThreshold  the share of an item's runtime that must be watched for the app to mark it played.
+'   callTimeout      the longest one server call may take before it is abandoned, so a hung call cannot hold up the
+'                    calls queued behind it for long.
+'   userDataAttempts how many times one visit may try to read the item's user data before it gives up.
+'   markAttempts     how many times marking one airing played may be tried before it gives up.
+'   pauseReportMax   how long a pause is reported as paused before check-ins go silent (spec 20). `LiveChannel`
+'                    overrides it from LiveTimings.pauseReportMax.
+
+' How many call timeouts a closing reporter may take to drain its queue (DRAIN_CALLS).
+function ReportingConfigDrainCalls() as integer
+    return 3
+end function
+
+' The reporting tunables with the Kotlin defaults, checked as the Kotlin `init` block does; `over` replaces any of
+' them (an absent or invalid field keeps its default). Returns invalid when a check fails.
+function ReportingConfigNew(over as object) as object
+    if over = invalid
+        over = {}
+    end if
+    ' DEFAULT_PAUSE_REPORT_MAX_MS, the default pauseReportMax, is 5 minutes.
+    config = {
+        startAfter: 30000#,
+        progressEvery: 30000#,
+        playedThreshold: 0.9#,
+        callTimeout: 5000#,
+        userDataAttempts: 3,
+        markAttempts: 3,
+        pauseReportMax: 300000#
+    }
+    if over.startAfter <> invalid
+        config.startAfter = over.startAfter
+    end if
+    if over.progressEvery <> invalid
+        config.progressEvery = over.progressEvery
+    end if
+    if over.playedThreshold <> invalid
+        config.playedThreshold = over.playedThreshold
+    end if
+    if over.callTimeout <> invalid
+        config.callTimeout = over.callTimeout
+    end if
+    if over.userDataAttempts <> invalid
+        config.userDataAttempts = over.userDataAttempts
+    end if
+    if over.markAttempts <> invalid
+        config.markAttempts = over.markAttempts
+    end if
+    if over.pauseReportMax <> invalid
+        config.pauseReportMax = over.pauseReportMax
+    end if
+    if not (config.startAfter >= 0#)
+        return invalid
+    end if
+    if not (config.progressEvery > 0#)
+        return invalid
+    end if
+    if not (config.playedThreshold > 0# and config.playedThreshold <= 1#)
+        return invalid
+    end if
+    if not (config.callTimeout > 0#)
+        return invalid
+    end if
+    ' An old run's last Stopped drains for up to three call timeouts after the run ends; a new run's first Playing
+    ' must not come before it, or the server could see Playing(B) then Stopped(A).
+    if not (config.startAfter > config.callTimeout * ReportingConfigDrainCalls())
+        return invalid
+    end if
+    if not (config.userDataAttempts >= 1)
+        return invalid
+    end if
+    if not (config.markAttempts >= 1)
+        return invalid
+    end if
+    if not (config.pauseReportMax >= 0#)
+        return invalid
+    end if
+    return config
+end function
+
+' What the viewer actually watched, per airing, for the life of one `LiveChannel.run` (spec 16, R3/R4/R5/R7; spec 20).
+' Pure: every function is told the time, so virtual time drives it.
+'
+' A ledger is an roAssociativeArray:
+'   config              the reporting tunables
+'   entries             the airings, keyed by WatchLedgerKeyId
+'   order               those key ids in insertion order, for the cap
+'   sittingId/sittingStart  the sitting the dwell is measured from
+'   open                the open airing's AiringKey, invalid when none is open
+'   fromMs              the open airing's media position when it last stopped or was positioned
+'   since               when the open airing began running from fromMs, invalid while it does not run
+'   stalled/paused/isSeeking  what is holding the open airing
+'
+' An AiringKey is { channelId: string, blockStartMs: double, itemId: string }: one airing of one item, the block of
+' `channelId` that started at `blockStartMs`. A retry of the same block is the same airing; a back-to-back repeat of
+' the item is a new block, so a new airing. A MediaSpan is { startMs: double, endMs: double }: a stretch of media that
+' was played, up to but not including endMs.
+'
+' Watched time is the length of the union of the media spans played, so a rewatch counts once and a skip counts
+' nothing; it adds up across flips away and back. The open airing runs only while it is not stalled, not paused and
+' not seeking; its media position then advances at 1x from fromMs.
+
+' The larger of `a` and `b`.
+function WatchLedgerMax(a as double, b as double) as double
+    if a > b
+        return a
+    end if
+    return b
+end function
+
+' The smaller of `a` and `b`.
+function WatchLedgerMin(a as double, b as double) as double
+    if a < b
+        return a
+    end if
+    return b
+end function
+
+' The string an AiringKey is held under: an roAssociativeArray is keyed by strings, so its three fields are joined.
+function WatchLedgerKeyId(key as object) as string
+    return key.channelId + "|" + key.blockStartMs.toStr() + "|" + key.itemId
+end function
+
+' The most airings remembered (MAX_ENTRIES): far more than a viewer can flip through, small enough to stay tiny.
+function WatchLedgerMaxEntries() as integer
+    return 256
+end function
+
+' One airing's remembered state: its spans, its mark, and how many mark attempts failed. The key is kept as well, so
+' the string-keyed map can still tell one airing from another. An entry is an roAssociativeArray.
+function WatchLedgerEntryNew(key as object) as object
+    return {
+        key: key,
+        spans: [],
+        marked: false,
+        markFailures: 0
+    }
+end function
+
+' An empty ledger over `config`.
+function WatchLedgerNew(config as object) as object
+    return {
+        config: config,
+        entries: {},
+        order: [],
+        sittingId: invalid,
+        sittingStart: invalid,
+        open: invalid,
+        fromMs: 0#,
+        since: invalid,
+        stalled: false,
+        paused: false,
+        isSeeking: false
+    }
+end function
+
+' How many airings are remembered.
+function WatchLedgerSize(ledger as object) as integer
+    return ledger.order.Count()
+end function
+
+sub WatchLedgerSittingStarted(ledger as object, sittingId as integer, at as double)
+    ledger.sittingId = sittingId
+    ledger.sittingStart = at
+end sub
+
+' How long to wait before reporting an item that just began in sitting `id` (R4): what is left of `startAfter` since
+' the sitting began, so none once the sitting is that old; the full `startAfter` for any other sitting.
+function WatchLedgerDwell(ledger as object, id as integer, at as double) as double
+    age = 0#
+    if ledger.sittingStart <> invalid
+        if ledger.sittingId = id
+            age = WatchLedgerMax(0#, at - ledger.sittingStart)
+        end if
+    end if
+    return WatchLedgerMax(0#, ledger.config.startAfter - age)
+end function
+
+' Starts counting `key` from media position `fromMs`; any airing still open is closed first. Earlier blocks of the
+' same channel are over, so their entries are dropped; the map is also capped, oldest first, so a long run cannot
+' grow it without bound.
+sub WatchLedgerEnter(ledger as object, key as object, at as double, fromMs as double)
+    WatchLedgerLeave(ledger, at)
+    victims = []
+    for each heldId in ledger.order
+        held = ledger.entries[heldId]
+        if held <> invalid
+            if held.key.channelId = key.channelId and held.key.blockStartMs < key.blockStartMs
+                victims.push(heldId)
+            end if
+        end if
+    end for
+    for each heldId in victims
+        WatchLedgerRemove(ledger, heldId)
+    end for
+    WatchLedgerEntryFor(ledger, key)
+    id = WatchLedgerKeyId(key)
+    while ledger.order.Count() > WatchLedgerMaxEntries()
+        victim = invalid
+        for each candidate in ledger.order
+            if candidate <> id
+                victim = candidate
+                exit for
+            end if
+        end for
+        if victim = invalid
+            exit while
+        end if
+        WatchLedgerRemove(ledger, victim)
+    end while
+    ledger.open = key
+    ledger.fromMs = fromMs
+    ledger.stalled = false
+    ledger.paused = false
+    ledger.isSeeking = false
+    ledger.since = at
+end sub
+
+' Media stops (a stall or a failed play) at `positionMs` when known (invalid when not), else at the derived position.
+sub WatchLedgerStall(ledger as object, at as double, positionMs as dynamic)
+    if ledger.open = invalid
+        return
+    end if
+    WatchLedgerStop(ledger, at, positionMs)
+    ledger.stalled = true
+end sub
+
+' Media runs again from where it stopped, or from `fromMs` (a retry at the place).
+sub WatchLedgerResumed(ledger as object, at as double, fromMs as dynamic)
+    if ledger.open = invalid or ledger.stalled = false
+        return
+    end if
+    ledger.stalled = false
+    if fromMs <> invalid
+        ledger.fromMs = fromMs
+    end if
+    WatchLedgerRunIfClear(ledger, at)
+end sub
+
+sub WatchLedgerPause(ledger as object, at as double, positionMs as dynamic)
+    if ledger.open = invalid
+        return
+    end if
+    WatchLedgerStop(ledger, at, positionMs)
+    ledger.paused = true
+end sub
+
+sub WatchLedgerUnpause(ledger as object, at as double)
+    if ledger.open = invalid or ledger.paused = false
+        return
+    end if
+    ledger.paused = false
+    WatchLedgerRunIfClear(ledger, at)
+end sub
+
+' A seek began from `positionMs`, the player's exact position just before it when known (else invalid, and the
+' derived one stands): counting stops there until `seeked`, so both ends of the seek are in the player's coordinates.
+sub WatchLedgerSeeking(ledger as object, at as double, positionMs as dynamic)
+    if ledger.open = invalid
+        return
+    end if
+    WatchLedgerStop(ledger, at, positionMs)
+    ledger.isSeeking = true
+end sub
+
+' The seek is done at `toMs` (the player's SeekDone.positionMs): counting may run again from there.
+sub WatchLedgerSeeked(ledger as object, at as double, toMs as double)
+    if ledger.open = invalid or ledger.isSeeking = false
+        return
+    end if
+    ledger.isSeeking = false
+    ledger.fromMs = toMs
+    WatchLedgerRunIfClear(ledger, at)
+end sub
+
+' Closes the open airing; time while it was stopped is simply not counted.
+sub WatchLedgerLeave(ledger as object, at as double)
+    if ledger.open = invalid
+        return
+    end if
+    WatchLedgerStop(ledger, at, invalid)
+    ledger.open = invalid
+    ledger.since = invalid
+    ledger.stalled = false
+    ledger.paused = false
+    ledger.isSeeking = false
+end sub
+
+' The total length of the union of what was played, the open interval included.
+function WatchLedgerWatched(ledger as object, key as object, at as double) as double
+    held = WatchLedgerSnapshot(ledger, key, at)
+    if held = invalid
+        return 0#
+    end if
+    total = 0#
+    for each span in held.spans
+        total = total + (span.endMs - span.startMs)
+    end for
+    return total
+end function
+
+' True when `key` was watched for at least the threshold of `runtime` and is not yet marked (R5, R6). `runtime` is
+' invalid when the item's runtime is not known.
+function WatchLedgerMarkDue(ledger as object, key as object, runtime as dynamic, at as double) as boolean
+    held = ledger.entries[WatchLedgerKeyId(key)]
+    if held = invalid
+        return false
+    end if
+    if held.marked
+        return false
+    end if
+    if held.markFailures >= ledger.config.markAttempts
+        return false
+    end if
+    if runtime = invalid
+        return false
+    end if
+    if not (runtime > 0#)
+        return false
+    end if
+    return WatchLedgerWatched(ledger, key, at) >= runtime * ledger.config.playedThreshold
+end function
+
+' Records how marking `key` played went: done for good, or one more failure.
+sub WatchLedgerMarkResult(ledger as object, key as object, succeeded as boolean)
+    held = WatchLedgerEntryFor(ledger, key)
+    if succeeded
+        held.marked = true
+    else
+        held.markFailures = held.markFailures + 1
+    end if
+end sub
+
+' `key`'s played spans and mark, the open interval closed at `at`; invalid when `key` is not remembered.
+function WatchLedgerSnapshot(ledger as object, key as object, at as double) as object
+    held = ledger.entries[WatchLedgerKeyId(key)]
+    if held = invalid
+        return invalid
+    end if
+    since = invalid
+    if ledger.open <> invalid and WatchLedgerKeyId(ledger.open) = WatchLedgerKeyId(key)
+        since = ledger.since
+    end if
+    airing = WatchOpenAiringNew(key, held.spans, held.marked, ledger.fromMs, since)
+    return WatchOpenAiringAt(airing, at, invalid)
+end function
+
+' Unites `snapshot` (watched time from before a screen stop) into the entry for its key, and keeps its mark.
+sub WatchLedgerSeed(ledger as object, snapshot as object)
+    held = WatchLedgerEntryFor(ledger, snapshot.key)
+    spans = held.spans
+    for each span in snapshot.spans
+        spans = WatchLedgerMerge(spans, span)
+    end for
+    held.spans = spans
+    if snapshot.marked
+        held.marked = true
+    end if
+end sub
+
+' The open airing as it stands, for the reporter to publish off its worker; invalid when none is open.
+function WatchLedgerOpenAiring(ledger as object) as object
+    key = ledger.open
+    if key = invalid
+        return invalid
+    end if
+    held = ledger.entries[WatchLedgerKeyId(key)]
+    if held = invalid
+        return invalid
+    end if
+    return WatchOpenAiringNew(key, held.spans, held.marked, ledger.fromMs, ledger.since)
+end function
+
+function WatchLedgerIsMarked(ledger as object, key as object) as boolean
+    held = ledger.entries[WatchLedgerKeyId(key)]
+    if held = invalid
+        return false
+    end if
+    return held.marked
+end function
+
+' The entry for `key`, made and remembered when it is not held yet.
+function WatchLedgerEntryFor(ledger as object, key as object) as object
+    id = WatchLedgerKeyId(key)
+    held = ledger.entries[id]
+    if held <> invalid
+        return held
+    end if
+    created = WatchLedgerEntryNew(key)
+    ledger.entries[id] = created
+    ledger.order.push(id)
+    return created
+end function
+
+' Drops the entry held under `id`, and its place in the insertion order.
+sub WatchLedgerRemove(ledger as object, id as string)
+    ledger.entries.Delete(id)
+    for i = 0 to ledger.order.Count() - 1
+        if ledger.order[i] = id
+            ledger.order.Delete(i)
+            exit for
+        end if
+    end for
+end sub
+
+' While the open airing runs, closes its span at `positionMs` (never past the derived position) and stops it.
+sub WatchLedgerStop(ledger as object, at as double, positionMs as dynamic)
+    key = ledger.open
+    if key = invalid
+        return
+    end if
+    from = ledger.since
+    if from = invalid
+        return
+    end if
+    derived = ledger.fromMs + WatchLedgerMax(0#, at - from)
+    ' An exact position may only shorten the span: the player can land ahead of where it was asked, and keeps
+    ' playing before the span's clock is stamped, so it could read ahead of the wall time. Never over-count.
+    endMs = derived
+    if positionMs <> invalid
+        endMs = WatchLedgerMin(positionMs, derived)
+    end if
+    held = WatchLedgerEntryFor(ledger, key)
+    held.spans = WatchLedgerMerge(held.spans, { startMs: ledger.fromMs, endMs: endMs })
+    ledger.fromMs = endMs
+    ledger.since = invalid
+end sub
+
+' Starts the open airing's clock again at `at` when nothing is holding it.
+sub WatchLedgerRunIfClear(ledger as object, at as double)
+    if not ledger.stalled and not ledger.paused and not ledger.isSeeking
+        ledger.since = at
+    end if
+end sub
+
+' `spans` plus `add` (clipped at 0), joined where they overlap or touch.
+function WatchLedgerMerge(spans as object, add as object) as object
+    start = WatchLedgerMax(add.startMs, 0#)
+    if add.endMs <= start
+        return spans
+    end if
+    low = start
+    high = add.endMs
+    result = []
+    for each span in spans
+        if span.endMs < low
+            result.push(span)
+        else if span.startMs > high
+            result.push(span)
+        else
+            low = WatchLedgerMin(low, span.startMs)
+            high = WatchLedgerMax(high, span.endMs)
+        end if
+    end for
+    result.push({ startMs: low, endMs: high })
+    return WatchLedgerSortSpans(result)
+end function
+
+' `spans` sorted by startMs. An insertion sort: the list comes in nearly sorted, no comparator is needed, and the
+' order of spans that start at the same time is kept (as the TypeScript's sort keeps it).
+function WatchLedgerSortSpans(spans as object) as object
+    out = []
+    for each span in spans
+        out.push(span)
+        i = out.Count() - 1
+        while i > 0
+            if out[i - 1].startMs <= out[i].startMs
+                exit while
+            end if
+            held = out[i - 1]
+            out[i - 1] = out[i]
+            out[i] = held
+            i = i - 1
+        end while
+    end for
+    return out
+end function
+
+' The open airing as the ledger last had it: its closed `spans` and mark, and the interval running from `fromMs`
+' since `since` (invalid while stopped). An open airing is an roAssociativeArray.
+function WatchOpenAiringNew(key as object, spans as object, marked as boolean, fromMs as double, since as dynamic) as object
+    return {
+        key: key,
+        spans: spans,
+        marked: marked,
+        fromMs: fromMs,
+        since: since
+    }
+end function
+
+' The spans with the running interval closed at `now`, and never past `atMostMs` when given (invalid when not; never
+' over-count). By design this may under-count: a seek back and a pause still queued for the worker end the interval
+' at the cap, though some of what played after the seek's landing was watched.
+function WatchOpenAiringAt(airing as object, now as double, atMostMs as dynamic) as object
+    from = airing.since
+    if from = invalid
+        return { key: airing.key, spans: airing.spans, marked: airing.marked }
+    end if
+    derived = airing.fromMs + WatchLedgerMax(0#, now - from)
+    endMs = derived
+    if atMostMs <> invalid
+        endMs = WatchLedgerMin(atMostMs, derived)
+    end if
+    return {
+        key: airing.key,
+        spans: WatchLedgerMerge(airing.spans, { startMs: airing.fromMs, endMs: endMs }),
+        marked: airing.marked
+    }
+end function
