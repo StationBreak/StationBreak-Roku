@@ -565,6 +565,12 @@ end sub
 
 ' OK on the idle screen (after a cancel) starts again.
 function onKeyEvent(key as string, press as boolean) as boolean
+    ' Back during Quick Connect cancels it: an unclaimed Back would close the channel instead (normal on the idle screen, not mid-sign-in).
+    if press and key = "back" and m.step = "qc"
+        closeDialog()
+        cancelQuickConnect()
+        return true
+    end if
     if press and key = "OK" and m.step = "idle" and not m.top.signedIn
         askAddress()
         return true
