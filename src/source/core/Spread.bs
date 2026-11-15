@@ -242,8 +242,13 @@ function SchedSpreadOnGrid(spreadEnd as object, regular as object) as object
     if spreadEnd.wraps
         ' As off the grid, the items that have not aired come first: their best fit is kept unless the best fit of all
         ' fills more slot time (ties to the unaired).
-        fresh = SchedSpreadBestFitOf(spreadEnd, SchedSpreadUnaired(spreadEnd), budget, true)
-        any = SchedSpreadBestFitOf(spreadEnd, SchedSpreadAllIndices(spreadEnd), budget, true)
+        unaired = SchedSpreadUnaired(spreadEnd)
+        fresh = SchedSpreadBestFitOf(spreadEnd, unaired, budget, true)
+        ' When nothing has aired the two fits are over the same items: the same result, computed once.
+        any = fresh
+        if unaired.count() < spreadEnd.visit.count()
+            any = SchedSpreadBestFitOf(spreadEnd, SchedSpreadAllIndices(spreadEnd), budget, true)
+        end if
         if SchedSpreadSlotSum(spreadEnd, any) > SchedSpreadSlotSum(spreadEnd, fresh)
             chosen = any
         else
@@ -362,8 +367,15 @@ function SchedSpreadBreaks(spreadEnd as object, regular as object) as object
     leftover = spreadEnd.endMs - spreadEnd.c
     candidates = []
     if spreadEnd.wraps
-        candidates.push(SchedSpreadBestFitOf(spreadEnd, SchedSpreadUnaired(spreadEnd), leftover, false))
-        candidates.push(SchedSpreadBestFitOf(spreadEnd, SchedSpreadAllIndices(spreadEnd), leftover, false))
+        unaired = SchedSpreadUnaired(spreadEnd)
+        fresh = SchedSpreadBestFitOf(spreadEnd, unaired, leftover, false)
+        candidates.push(fresh)
+        ' When nothing has aired the two fits are over the same items: the same result, computed once.
+        if unaired.count() < spreadEnd.visit.count()
+            candidates.push(SchedSpreadBestFitOf(spreadEnd, SchedSpreadAllIndices(spreadEnd), leftover, false))
+        else
+            candidates.push(fresh)
+        end if
         candidates.push(SchedSpreadFirstFit(spreadEnd))
     else
         candidates.push(SchedSpreadBestGroupedOf(spreadEnd, SchedSpreadAllIndices(spreadEnd), leftover, false))
@@ -544,8 +556,29 @@ function SchedSpreadPlaceUnits(spreadEnd as object, fill as object, points as ob
     return placed
 end function
 
-' [indexes] in ascending cycle index (an insertion sort: roArray.sort() cannot take a comparator, and a unit is small).
+' [indexes] in ascending cycle index. The members come in visit order, and the visit is the cycle rotated at firstItem, so the
+' members past the wrap (firstItem + v at or past the item count: the smallest cycle indices) are moved to the front first; the
+' list is then already ascending and the insertion sort that follows (roArray.sort() cannot take a comparator) is one pass, not
+' quadratic for a unit of thousands of short items.
 sub SchedSpreadSortUnit(spreadEnd as object, indexes as object)
+    wrapped = []
+    unwrapped = []
+    for each v in indexes
+        if spreadEnd.firstItem + v >= spreadEnd.visit.count()
+            wrapped.push(v)
+        else
+            unwrapped.push(v)
+        end if
+    end for
+    at = 0
+    for each v in wrapped
+        indexes[at] = v
+        at = at + 1
+    end for
+    for each v in unwrapped
+        indexes[at] = v
+        at = at + 1
+    end for
     for i = 1 to indexes.count() - 1
         value = indexes[i]
         key = SchedSpreadCycleIndex(spreadEnd, value)

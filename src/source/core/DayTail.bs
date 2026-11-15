@@ -24,6 +24,9 @@ function SchedLayoutTail(settings as object, pool as object, n as double, films 
         return SchedFail("The time is outside the day")
     end if
     for each airing in pastAirings
+        if not SchedIsPastAiring(airing)
+            return SchedFail("A past airing is an item and the moment it ended")
+        end if
         if not aired.doesExist(airing.item.id)
             return SchedFail("Every past airing must be in aired")
         end if
@@ -68,6 +71,20 @@ function SchedLayoutTail(settings as object, pool as object, n as double, films 
     end if
     startRun = SchedStartRun(settings, cycle, fromMs)
     return SchedPass(SchedLayout(settings, cycle, startRun, fromMs, endMs, groups, pastAirings).blocks)
+end function
+
+' True when `airing` is { item: { id: a string, ... }, endMs: a number }.
+function SchedIsPastAiring(airing as dynamic) as boolean
+    if type(airing) <> "roAssociativeArray"
+        return false
+    end if
+    if type(airing.item) <> "roAssociativeArray"
+        return false
+    end if
+    if GetInterface(airing.item.id, "ifString") = invalid
+        return false
+    end if
+    return GetInterface(airing.endMs, "ifDouble") <> invalid or GetInterface(airing.endMs, "ifInt") <> invalid or GetInterface(airing.endMs, "ifFloat") <> invalid
 end function
 
 ' A day of epoch `n` made from `blocks`, which must be contiguous half-open blocks covering exactly [startMs, endMs); otherwise

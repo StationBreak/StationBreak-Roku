@@ -566,6 +566,9 @@ sub runDayTail()
     check("tail: a past airing that is not in aired is an error", not SchedLayoutTail(settings, pool, 0#, {}, {}, 120# * minute, {}, seen).ok)
     late = [{ item: m1, endMs: 121# * minute }]
     check("tail: a past airing that ends after the start of the tail is an error", not SchedLayoutTail(settings, pool, 0#, {}, {}, 120# * minute, aired, late).ok)
+    check("tail: a past airing that is not an object is an error, not a crash", not SchedLayoutTail(settings, pool, 0#, {}, {}, 120# * minute, aired, [invalid]).ok)
+    check("tail: a past airing with no end is an error, not a crash", not SchedLayoutTail(settings, pool, 0#, {}, {}, 120# * minute, aired, [{ item: m1 }]).ok)
+    check("tail: a past airing with no item is an error, not a crash", not SchedLayoutTail(settings, pool, 0#, {}, {}, 120# * minute, aired, [{ endMs: 0# }]).ok)
     tooLong = []
     for each item in pool
         tooLong.push(item)

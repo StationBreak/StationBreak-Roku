@@ -48,11 +48,13 @@ end function
 ' for every candidate: up to 64 x 86,400 steps for a day, which is slow on a Roku and far slower in the headless
 ' interpreter. Here only the sums actually reached are visited. The result is the same: a sum is set by the first
 ' candidate (in order) that reaches it from a sum reached before that candidate, and the largest sum reached wins.
-' A state is an associative array: reach (the decimal sum as key: an associative array's case folding cannot touch digits)
-' to the index that first reached it, sums (the reached sums, in the order reached) and best (the largest).
-function SchedBreaksNewSums() as object
-    reach = {}
-    reach["0"] = -2
+' A state is an associative array: reach (an roArray indexed by the sum, invalid where no candidate reached it yet, else the
+' index that first reached it), sums (the reached sums, in the order reached) and best (the largest). Once best is the whole
+' budget the callers stop adding candidates: entries are never overwritten and the traceback from the budget only reads sums
+' reached before it, so the result is the same (and a fill that fills the budget exactly costs no more steps).
+function SchedBreaksNewSums(budget as integer) as object
+    reach = CreateObject("roArray", budget + 1, true)
+    reach[0] = -2
     return {reach: reach, sums: [0], best: 0}
 end function
 
@@ -64,9 +66,8 @@ sub SchedBreaksAddWeight(state as object, last as integer, w as integer, budget 
     for k = 0 to last
         s = sums[k] + w
         if s <= budget
-            key = s.toStr()
-            if reach[key] = invalid
-                reach[key] = index
+            if reach[s] = invalid
+                reach[s] = index
                 sums.push(s)
                 if s > state.best
                     state.best = s
@@ -103,9 +104,11 @@ function SchedBestFit(weightsMs as object, budgetMs as double) as object
         pool.push(weightsMs[position])
     end for
     ' reach[s]: the index in `pool` of the item that first made s reachable; the sum before it is s - w(item).
-    state = SchedBreaksNewSums()
+    state = SchedBreaksNewSums(budget)
     for index = 0 to pool.count() - 1
-        SchedBreaksAddWeight(state, state.sums.count() - 1, SchedBreaksSeconds(pool[index]), budget, index)
+        if state.best < budget
+            SchedBreaksAddWeight(state, state.sums.count() - 1, SchedBreaksSeconds(pool[index]), budget, index)
+        end if
     end for
     chosen = []
     for index = 0 to pool.count() - 1
@@ -113,7 +116,7 @@ function SchedBestFit(weightsMs as object, budgetMs as double) as object
     end for
     s = state.best
     while s > 0
-        index = state.reach[s.toStr()]
+        index = state.reach[s]
         chosen[index] = true
         s = s - SchedBreaksSeconds(pool[index])
     end while
@@ -205,12 +208,14 @@ function SchedBestGroupedFit(groupKeys as object, weightsMs as object, budgetMs 
     end for
     ' reach[s]: the pool index of the last item of the prefix that first made s reachable. Each group adds its prefixes
     ' to the sums reached before the group only, so no two prefixes of one group are added together.
-    state = SchedBreaksNewSums()
+    state = SchedBreaksNewSums(budget)
     for each list in members
-        last = state.sums.count() - 1
-        for each index in list
-            SchedBreaksAddWeight(state, last, prefixSum[index], budget, index)
-        end for
+        if state.best < budget
+            last = state.sums.count() - 1
+            for each index in list
+                SchedBreaksAddWeight(state, last, prefixSum[index], budget, index)
+            end for
+        end if
     end for
     chosen = []
     for index = 0 to pool.count() - 1
@@ -218,7 +223,7 @@ function SchedBestGroupedFit(groupKeys as object, weightsMs as object, budgetMs 
     end for
     s = state.best
     while s > 0
-        last = state.reach[s.toStr()]
+        last = state.reach[s]
         ' The prefix is the group's items up to and including `last`.
         list = members[groupAt[groupKeys[positions[last]]]]
         for each index in list
