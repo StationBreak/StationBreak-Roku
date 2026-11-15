@@ -123,7 +123,8 @@ end function
 ' The answer to UserItems/{id}/UserData: { ok: true, value: { positionMs, played } }. The answer fails as a whole (NotJellyfin) when it
 ' is not a JSON object or a field it sends has the wrong type: PlaybackPositionTicks a whole number (absent: 0; null fails, as the
 ' reference's non-nullable Long does; a negative one is the start), Played a boolean (absent: false). A 401 is SessionExpired (the
-' call is token-bearing).
+' call is token-bearing). The position has no upper bound here: the reporter only ever sends it back to the server as the safe
+' position (ADR-0018) and never seeks to it, so a server that sends a huge one only gets it back. A caller that seeks must clamp it.
 function JfParseUserData(response as dynamic) as object
     body = JfBodyOf(response, true, JfMaxBodyBytes())
     if not body.ok
