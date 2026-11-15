@@ -1954,6 +1954,25 @@ jellyfinSection(
 );
 
 jellyfinSection(
+  "7m jellyfin quick connect flow",
+  "jellyfin quick connect flow",
+  [
+    "core/StrictJson",
+    "core/CanonicalId",
+    "core/NameFold",
+    "jellyfin/JfAddress",
+    "jellyfin/JfAuth",
+    "jellyfin/JfErrors",
+    "jellyfin/JfDevice",
+    "jellyfin/JfRequests",
+    "jellyfin/JfWire",
+    "jellyfin/JfQuickConnectFlow",
+  ],
+  "jfquickconnect.test.brs",
+  75,
+);
+
+jellyfinSection(
   "7j jellyfin debug sign-in",
   "jellyfin debug sign-in",
   [
@@ -2652,6 +2671,7 @@ const sectionWeights = {
   "7h jellyfin transport plan": 3,
   "7i jellyfin session and sign-in": 3,
   "7j jellyfin debug sign-in": 2,
+  "7m jellyfin quick connect flow": 2,
   "7k debug sign-in is off by default": 1,
   "7l jellyfin snapshot fetch": 37,
   "6 demo lineup": 1,

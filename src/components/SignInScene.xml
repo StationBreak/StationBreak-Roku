@@ -34,6 +34,7 @@
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfItemsWire.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfSession.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfSignIn.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfQuickConnectFlow.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfDebugSignIn.bs" />
     <script type="text/brightscript" uri="pkg:/source/platform/SessionStore.bs" />
     <children>

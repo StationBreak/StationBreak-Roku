@@ -22,8 +22,9 @@ function JfRunCallSized(request as dynamic, session as dynamic, kind as string, 
         return { result: sent, bytes: 0 }
     end if
     bytes = JfSentBytes(sent.body, sent.contentLength)
-    ' roUrlTransfer exposes no final URL that is known of, so none is passed (JfCheckFinalUrl: an open device measurement). What it does
-    ' expose (a 3xx status, a Location header) is checked: a redirect seen means Redirected, and nothing is parsed or stored.
+    ' roUrlTransfer exposes no final URL, so none is passed (JfCheckFinalUrl). What it does expose is checked: a 3xx status, or the Location
+    ' header that a followed redirect leaves in the headers (measured, spike/redirects/README.md). A redirect seen means Redirected, and
+    ' nothing is parsed or stored.
     if JfRedirectSeen(sent.code, sent.headers)
         JfDebugTrace("redirect", invalid, sent.code)
         return { result: JfFail("Redirected"), bytes: bytes }

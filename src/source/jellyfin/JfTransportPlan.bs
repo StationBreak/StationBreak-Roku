@@ -23,6 +23,50 @@
 ' body secret, may go to a private IP-literal host. The profile that carries it exists only in a build made with bs_const SB_DEBUG_SIGNIN
 ' (JellyfinTask.bs); a default build never asks for it. It is NOT a finding that the transport is safe.
 
+' Quick Connect's sign-in call (POST Users/AuthenticateWithQuickConnect, its single-use secret in the body), in every build. OWNER
+' DECISION 2026-11-14, after the device measurement (spike/redirects/README.md): roUrlTransfer follows a cross-origin 307/308 and re-sends
+' the body, so this secret could follow a redirect that the server or its proxy sends. Accepted because (1) every answer carrying a 3xx
+' or a Location header is failed as Redirected (TaskTransfer.bs, JfRedirectSeen; measured: the headers exposed are the redirect's), and
+' this call only comes after QuickConnect/Enabled, Initiate and at least one poll to the same server in the same flow, so a server that
+' redirects stops the flow before the secret is sent; (2) over https with host verification only the server or its proxy can send that
+' redirect (over cleartext, which the user confirmed, the body can be read anyway); (3) the secret is single-use, short-lived and valid only
+' at that server. A password sign-in is NOT covered: it stays the debug-only allowance (JfDebugSignIn.bs).
+' WHAT IT GUARANTEES, precisely (crew:security review of #70): a redirect is only seen AFTER roUrlTransfer followed it, so on this call a
+' 307/308 to another origin has already re-sent the secret when Redirected comes back. Premise (1) stops the flow early only for a redirect
+' that applies the same way to the earlier calls (a whole-server move, or a POST rule: Initiate is a POST too), not one scoped to this path
+' or chosen per request. Whoever receives the secret can spend it at the real server for the user's token. The real protection is
+' premise (2): over verified https only the server or its proxy can send such a redirect. The allowance also checks the request's
+' contents, not only its labels: one Secret in the body, no query, no token, so no other description can borrow it.
+function JfQuickConnectSignInAllowed(request as dynamic) as boolean
+    if type(request) <> "roAssociativeArray"
+        return false
+    end if
+    if not JfIsText(request.signIn) or not JfIsText(request.method) or not JfIsText(request.path)
+        return false
+    end if
+    if not (JfSame(request.signIn, "quickConnect") and JfSame(request.method, "POST") and JfSame(request.path, "Users/AuthenticateWithQuickConnect"))
+        return false
+    end if
+    if type(request.query) <> "roArray"
+        return false
+    end if
+    if request.query.count() <> 0 or request.tokenBearing = true
+        return false
+    end if
+    if not JfIsText(request.body)
+        return false
+    end if
+    parsed = ParseJson(request.body)
+    if type(parsed) <> "roAssociativeArray"
+        return false
+    end if
+    if parsed.count() <> 1 or not parsed.doesExist("Secret")
+        return false
+    end if
+    secret = parsed.lookup("Secret")
+    return JfIsText(secret) and JfLenOf(secret) >= 1 and JfLenOf(secret) <= JfMaxCredentialChars()
+end function
+
 ' What the Roku transport has been shown to do. ONE place to change, and only after the device measurement: see the file header.
 function JfTransportProfile() as object
     return { refusesRedirects: false, debugPasswordToPrivateIp: false }
@@ -88,6 +132,9 @@ function JfPrepareCall(request as dynamic, session as dynamic, profile as dynami
                 trusted = (type(profile.refusesRedirects) = "Boolean" or type(profile.refusesRedirects) = "roBoolean") and profile.refusesRedirects
                 if not trusted
                     trusted = JfDebugPasswordAllowed(profile, request, address)
+                end if
+                if not trusted
+                    trusted = JfQuickConnectSignInAllowed(request)
                 end if
             end if
             if not trusted

@@ -26,6 +26,12 @@ sub init()
     m.signInCount = 0
     m.afterMessage = "idle"
     m.preset = invalid
+    m.qc = invalid
+    m.qcAuthTask = invalid
+    m.qcClock = CreateObject("roTimespan")
+    m.qcTimer = m.top.createChild("Timer")
+    m.qcTimer.repeat = false
+    m.qcTimer.observeField("fire", "onQcTimer")
 end sub
 
 ' ---------------------------------------------------------------------------------------------------------------- entry points
@@ -45,6 +51,7 @@ sub beginSignIn()
 end sub
 
 sub cancelSignIn()
+    stopQuickConnect()
     closeDialog()
     m.task = invalid
     m.step = "idle"
@@ -135,6 +142,16 @@ end function
 sub onTaskResult(event as object)
     ' Only the current step's task counts: the logout task started at sign-out reports here too, and with a quick next sign-in its
     ' answer would otherwise be read as the probe's (seen on the device with the debug preset).
+    ' A Quick Connect sign-in that answers after the flow was cancelled: no session is made, and a token it carries is revoked, best effort,
+    ' so no live session is left registered under this device (crew:security review of #70).
+    if m.qcAuthTask <> invalid and event.getRoSGNode().isSameNode(m.qcAuthTask)
+        if m.qc = invalid or m.task = invalid or not event.getRoSGNode().isSameNode(m.task)
+            m.qcAuthTask = invalid
+            revokeLateSignIn(event.getData())
+            return
+        end if
+        m.qcAuthTask = invalid
+    end if
     if m.task = invalid
         return
     end if
@@ -151,6 +168,9 @@ sub onTaskResult(event as object)
     else if m.step = "auth"
         m.task = invalid
         onAuthenticated(result)
+    else if m.step = "qc" and m.qc <> invalid
+        m.task = invalid
+        runQuickConnect(JfQcOnAnswer(m.qc, result, qcNowMs()))
     end if
 end sub
 
@@ -217,7 +237,147 @@ sub onProbed(result as object)
         showStatus("")
         choose("Unencrypted connection", "This server is reached without encryption. Your password and sign-in key would travel in the clear. Continue only on a network you trust.", ["Continue", "Cancel"])
     else
+        chooseSignIn()
+    end if
+end sub
+
+' After the server is known (and any cleartext confirmed): Quick Connect, the reference's way to sign in on a TV. A debug build (bs_const
+' SB_DEBUG_SIGNIN, docs/debug-signin.md) also offers the password, and its preset goes straight to it so a test run needs no typing.
+sub chooseSignIn()
+    if m.preset <> invalid
         askUsername()
+        return
+    end if
+    #if SB_DEBUG_SIGNIN
+        m.step = "method"
+        showStatus("")
+        choose("Sign in", "How do you want to sign in to " + m.info.name + "?", ["Quick Connect", "Password"])
+        return
+    #end if
+    startQuickConnect()
+end sub
+
+' ---------------------------------------------------------------------------------------------------------------- Quick Connect
+' The flow is JfQuickConnectFlow.bs (pure, tested headless); this runs its actions: a request through JellyfinTask, a wait on m.qcTimer,
+' the code in a dialog with Cancel. The secret stays inside the flow state and the request handed to one task; it is never shown or printed.
+
+function qcNowMs() as integer
+    return m.qcClock.totalMilliseconds()
+end function
+
+sub startQuickConnect()
+    m.step = "qc"
+    showStatus("Starting Quick Connect")
+    runQuickConnect(JfQcStart(JfQcLimits(), qcNowMs()))
+end sub
+
+sub runQuickConnect(given as object)
+    m.qc = given.flow
+    act = given.action
+    if act.kind = "send"
+        parser = "authResult"
+        if act.call = "enabled"
+            parser = "quickConnectEnabled"
+        else if act.call = "initiate"
+            parser = "quickConnectInitiate"
+        else if act.call = "poll"
+            parser = "quickConnectPoll"
+        end if
+        if not act.request.ok
+            stopQuickConnect()
+            showMessage(JfSignInMessage(act.request), "address")
+            return
+        end if
+        m.step = "qc"
+        m.task = startTask(act.request.value, parser, {}, plainSession(invalid))
+        if act.call = "auth"
+            m.qcAuthTask = m.task
+        end if
+    else if act.kind = "wait"
+        m.step = "qc"
+        m.qcTimer.duration = act.ms / 1000.0
+        m.qcTimer.control = "start"
+    else if act.kind = "show"
+        if act.state = "CodeIssued"
+            ' DEBUG BUILDS ONLY (JfDebugTrace prints nothing otherwise): the code, so a remote tester can pass it on. The code is meant to be
+            ' shown to the user and is only 4 to 10 digits (JfParseQuickConnectInitiate); the secret that spends it is never printed.
+            JfDebugTrace("qc:code", invalid, act.code)
+            showStatus("")
+            choose("Quick Connect", "On a phone or computer already signed in to " + m.info.name + ", open Quick Connect and enter this code: " + act.code, ["Cancel"])
+            ' Back closes a dialog without a button: that is a cancel too, or the polls would go on out of sight.
+            m.dialog.observeFieldScoped("wasClosed", "onQcDialogClosed")
+        end if
+        m.step = "qc"
+        runQuickConnect(JfQcOnShown(m.qc, qcNowMs()))
+    else
+        finishQuickConnect(act)
+    end if
+end sub
+
+sub onQcTimer()
+    if m.step <> "qc" or m.qc = invalid
+        return
+    end if
+    runQuickConnect(JfQcOnTick(m.qc, qcNowMs()))
+end sub
+
+sub finishQuickConnect(act as object)
+    m.qc = invalid
+    m.qcTimer.control = "stop"
+    closeDialog()
+    if act.state = "SignedIn"
+        m.step = "auth"
+        onAuthenticated(JfOk(act.auth))
+    else if act.state = "Expired"
+        showMessage("The Quick Connect code expired. Try again.", "quickConnect")
+    else if act.state = "Denied"
+        showMessage("The Quick Connect request was refused.", "quickConnect")
+    else
+        showMessage(JfSignInMessage(JfFail(act.reason)), "address")
+    end if
+end sub
+
+sub onQcDialogClosed()
+    if m.step <> "qc" or m.qc = invalid
+        return
+    end if
+    m.dialog = invalid
+    cancelQuickConnect()
+end sub
+
+sub cancelQuickConnect()
+    stopQuickConnect()
+    m.task = invalid
+    waitForOk("Sign-in was cancelled. Press OK to start again.")
+end sub
+
+' Idle, waiting for OK to start again: the scene takes the focus back, since a closed dialog does not return it and onKeyEvent only
+' sees keys while this component holds the focus (on the device OK did nothing after a cancel).
+sub waitForOk(text as string)
+    m.step = "idle"
+    showStatus(text)
+    m.top.setFocus(true)
+end sub
+
+' The token of a Quick Connect sign-in that answered too late, revoked at the address that issued it, best effort. Nothing is kept.
+sub revokeLateSignIn(result as dynamic)
+    if type(result) <> "roAssociativeArray"
+        return
+    end if
+    if not result.ok
+        return
+    end if
+    revoke = JfRevokeSession(m.address, m.acknowledgement, m.deviceId, result.value, appIdentity())
+    logout = JfReqLogout()
+    if revoke.ok and logout.ok
+        m.logoutTask = startTask(logout.value, "logout", {}, revoke.value)
+    end if
+end sub
+
+sub stopQuickConnect()
+    m.qc = invalid
+    if m.qcTimer <> invalid
+        m.qcTimer.control = "stop"
     end if
 end sub
 
@@ -295,6 +455,7 @@ end sub
 sub closeDialog()
     if m.dialog <> invalid
         m.dialog.unobserveFieldScoped("buttonSelected")
+        m.dialog.unobserveFieldScoped("wasClosed")
         m.dialog.close = true
         m.dialog = invalid
     end if
@@ -361,15 +522,22 @@ sub onDialogButton(event as object)
     else if m.step = "confirm"
         if index = 0
             m.acknowledgement = m.address
-            askUsername()
+            chooseSignIn()
         else
-            showStatus("Sign-in was cancelled. Press OK to start again.")
-            m.step = "idle"
+            waitForOk("Sign-in was cancelled. Press OK to start again.")
         end if
+    else if m.step = "method"
+        if index = 0
+            startQuickConnect()
+        else
+            askUsername()
+        end if
+    else if m.step = "qc"
+        ' The code dialog's only button is Cancel.
+        cancelQuickConnect()
     else if index <> 0
         ' Cancel on a text dialog.
-        m.step = "idle"
-        showStatus("Sign-in was cancelled. Press OK to start again.")
+        waitForOk("Sign-in was cancelled. Press OK to start again.")
     else if m.step = "address"
         onAddress(text)
     else if m.step = "username"
@@ -391,15 +559,23 @@ end sub
 sub proceedAfterMessage()
     if m.afterMessage = "username"
         askUsername()
+    else if m.afterMessage = "quickConnect"
+        startQuickConnect()
     else if m.afterMessage = "address"
         askAddress()
     else
-        m.step = "idle"
+        waitForOk("")
     end if
 end sub
 
 ' OK on the idle screen (after a cancel) starts again.
 function onKeyEvent(key as string, press as boolean) as boolean
+    ' Back during Quick Connect cancels it: an unclaimed Back would close the channel instead (normal on the idle screen, not mid-sign-in).
+    if press and key = "back" and m.step = "qc"
+        closeDialog()
+        cancelQuickConnect()
+        return true
+    end if
     if press and key = "OK" and m.step = "idle" and not m.top.signedIn
         askAddress()
         return true
