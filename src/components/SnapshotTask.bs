@@ -26,6 +26,10 @@ sub fetch()
         return
     end if
     serverId = probed.value
+    if m.top.checkOnly
+        m.top.result = checkSession(session)
+        return
+    end if
     current = JfSnapshotStart(session)
     while current.kind = "request"
         ' The stored session is read again before EVERY request: if it is gone, or its address, user, token or device id are no longer the
@@ -74,6 +78,23 @@ function fetchServerId(session as object) as dynamic
         return JfFail("ServerMismatch")
     end if
     return JfOk(id)
+end function
+
+' Whether the server still takes `session`: one token-bearing call (the user's libraries), sent only if the stored session is still this one
+' and no cancel came. { ok: true, value: invalid } when it answered, else its typed failure (a 401 is SessionExpired, JfErrors.bs).
+function checkSession(session as object) as object
+    if m.top.cancel or not JfSessionSame(session, storedSession())
+        return JfFail("SessionExpired")
+    end if
+    asked = JfReqLibraries()
+    if not asked.ok
+        return JfFail("ServerError")
+    end if
+    answer = JfRunCall(asked.value, session, "libraries", {})
+    if not answer.ok
+        return answer
+    end if
+    return JfOk(invalid)
 end function
 
 ' The stored session with the app identity, as JfPrepareCall reads it, or invalid when none is stored (or it fails its checks).

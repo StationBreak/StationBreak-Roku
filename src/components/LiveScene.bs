@@ -51,6 +51,8 @@ sub init()
     m.channel = invalid
     m.guideOpen = false
     m.hasStream = false
+    m.sessionContent = false
+    m.checkTask = invalid
     m.mode = ""
     m.loadState = ""
     m.loadTask = invalid
@@ -467,6 +469,8 @@ sub onStreamChanged()
     end if
     content.playStart = m.top.startOffsetMs \ 1000
     m.video.content = content
+    ' A stream handed in at launch is not the session's: its 401 or 403 never signs out.
+    m.sessionContent = false
     m.video.control = "play"
     m.hasStream = true
     showVideo()
@@ -489,6 +493,15 @@ sub onVideoState()
     end if
     if state = "error"
         m.hasStream = false
+        if activeSession() <> invalid and m.sessionContent = true and PlaybackRefusesSession(m.video.errorInfo)
+            ' A 401 or 403 on the stream this scene built from the session: no fallback (the reference's rule). The player cannot say which
+            ' request failed (a proxy, another host or one item can answer 403 too), so the stored session is asked once with a token-bearing
+            ' library call before signing out (crew:security review of #62): only a refusal there signs out. Meanwhile the problem card.
+            stopStream()
+            showProblemCard()
+            startSessionCheck()
+            return
+        end if
         if activeSession() <> invalid and m.air <> invalid
             ' A fixed line: nothing the player or the server said. The block timer is still armed and moves on at the boundary.
             stopStream()
@@ -547,7 +560,57 @@ sub stopStream()
     dropTransport()
     m.video.control = "stop"
     m.video.content = invalid
+    m.sessionContent = false
     m.hasStream = false
+end sub
+
+' Asks the server once whether it still takes the stored session (SnapshotTask with checkOnly: it reads the stored session itself, so no
+' token is on a field). One check at a time; a sign-out stops it (endSession).
+sub startSessionCheck()
+    if m.checkTask <> invalid
+        return
+    end if
+    task = CreateObject("roSGNode", "SnapshotTask")
+    task.checkOnly = true
+    task.observeField("result", "onSessionCheck")
+    m.checkTask = task
+    task.control = "RUN"
+end sub
+
+sub stopSessionCheck()
+    if m.checkTask <> invalid
+        m.checkTask.unobserveField("result")
+        m.checkTask.cancel = true
+        m.checkTask.control = "STOP"
+        m.checkTask = invalid
+    end if
+end sub
+
+' The check's answer: SessionExpired (the server refused the session, or it is no longer the stored one) signs out, as the library path
+' does; anything else leaves the session alone (the problem card stays and the block timer moves on).
+sub onSessionCheck(event as object)
+    if m.checkTask = invalid or not event.getRoSGNode().isSameNode(m.checkTask)
+        return
+    end if
+    stopSessionCheck()
+    result = event.getData()
+    if type(result) <> "roAssociativeArray" or activeSession() = invalid
+        return
+    end if
+    ok = result.lookup("ok")
+    if type(ok) <> "Boolean" and type(ok) <> "roBoolean"
+        return
+    end if
+    if ok
+        return
+    end if
+    reason = result.lookup("reason")
+    if type(reason) <> "String" and type(reason) <> "roString"
+        return
+    end if
+    if reason = "SessionExpired"
+        m.top.sessionExpired = true
+    end if
 end sub
 
 ' The session is the only place the token is held in memory (m.global.session). When it is no longer usable (sign-out clears it to {}),
@@ -568,6 +631,7 @@ end sub
 sub endSession()
     ' Reporting ends first, in every mode: its task holds the session, and a sign-out must stop all use of the token.
     stopReporting()
+    stopSessionCheck()
     if m.mode = "session"
         ' Signed out: the library, the lineup and the picture all go; the next session starts over.
         m.sessionLive = false
@@ -665,6 +729,7 @@ sub playItem(session as object, what as object, nowMs as double)
         HttpHeaders: result.value.httpHeaders
     }, true)
     m.video.content = content
+    m.sessionContent = true
     m.video.control = "play"
     m.hasStream = true
     ' Pause and seek act on this block (spec 20): its media start is where the block's start is in the media.
