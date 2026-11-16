@@ -332,6 +332,9 @@ sub finishQuickConnect(act as object)
         showMessage("The Quick Connect code expired. Try again.", "quickConnect")
     else if act.state = "Denied"
         showMessage("The Quick Connect request was refused.", "quickConnect")
+    else if act.reason = "QuickConnectDisabled"
+        ' The reference offers the password instead (S0.3.2): the message says so, and OK goes to the user name.
+        showMessage(JfSignInMessage(JfFail(act.reason)), "username")
     else
         showMessage(JfSignInMessage(JfFail(act.reason)), "address")
     end if
