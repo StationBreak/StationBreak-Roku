@@ -39,7 +39,7 @@ sub onDemoLibrary()
     end if
 end sub
 
-' The library fetch got SessionExpired, or the player got a 401 or 403: the stored session is dead. Forget it (SignInScene.signOut clears the store and m.global.session,
+' The library fetch got SessionExpired, or a player error a library call confirmed: the stored session is dead. Forget it (SignInScene.signOut clears the store and m.global.session,
 ' then revokes best effort) and go back to sign-in; the live scene has ended its session on the global's change.
 sub onSessionExpired()
     if m.live.sessionExpired

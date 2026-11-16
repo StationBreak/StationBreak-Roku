@@ -89,24 +89,3 @@ function PlaybackStartDelayMs(lastStartMs as dynamic, nowMs as double) as double
     end if
     return PlaybackMinStartGapMs() - elapsed
 end function
-
-' True when the player's error says the server refused the session: an HTTP 401 or 403 on a media load (the reference's
-' TuneController: such a tune is SessionExpired, never falls back, and the live screen signs out). `info` is the Video node's
-' errorInfo; only its category and errcode are read (never dbgmsg or errorStr, which can hold a URL). Anything else is not a refusal.
-function PlaybackRefusesSession(info as dynamic) as boolean
-    if type(info) <> "roAssociativeArray"
-        return false
-    end if
-    category = info.lookup("category")
-    if type(category) <> "String" and type(category) <> "roString"
-        return false
-    end if
-    if LCase(category) <> "http"
-        return false
-    end if
-    code = info.lookup("errcode")
-    if type(code) <> "Integer" and type(code) <> "roInt" and type(code) <> "roInteger"
-        return false
-    end if
-    return code = 401 or code = 403
-end function
