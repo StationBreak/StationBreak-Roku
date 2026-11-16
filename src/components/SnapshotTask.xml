@@ -31,7 +31,7 @@
                 Empty until then, and on a failure. If the public info cannot be read or its id is not canonical the result is a failure.
     CHECK ONLY: set checkOnly = true before RUN to ask only whether the server still takes the stored session: the same probe, then ONE
     token-bearing call (the user's libraries, JfReqLibraries). The result is { ok: true, value: invalid } when it answered, otherwise that
-    call's typed failure (SessionExpired on a 401). Nothing is fetched beyond it. LiveScene runs it before signing out on a player 401/403.
+    call's typed failure (SessionExpired on a 401). Nothing is fetched beyond it. LiveScene runs it after a player error on the session's stream.
     Nothing is printed.
 -->
 <component name="SnapshotTask" extends="Task">

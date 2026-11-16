@@ -11,7 +11,7 @@
                            guide), from the schedule's whatsOn: the glue resolves itemId into a stream and sets streamUrl and startOffsetMs
       exitRequested   out  true when the viewer chose Exit in the guide
       signOutRequested out true each time the viewer chose Sign out in the guide's menu row (the scene above confirms it)
-      sessionExpired  out  true when the server said the session is no longer good (SessionExpired from the library fetch, or the player's HTTP 401 or 403 on a media load): the scene
+      sessionExpired  out  true when the server said the session is no longer good (SessionExpired from the library fetch, or a player error on the session's stream that a library call then confirms): the scene
                            above clears the session and returns to sign-in, then the field is set back to false
       syntheticLibrary in  debug switch (launch argument syntheticLibrary=1): the lineup is the engine's, over a made-up library
     The lineup comes from LineupTask: the engine over a library snapshot when one is given (see LineupTask.xml), else the stand-in.

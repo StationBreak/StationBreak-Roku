@@ -53,6 +53,8 @@ sub init()
     m.hasStream = false
     m.sessionContent = false
     m.checkTask = invalid
+    m.sessionCheckedMs = invalid
+    m.checkClock = CreateObject("roTimespan")
     m.mode = ""
     m.loadState = ""
     m.loadTask = invalid
@@ -493,10 +495,11 @@ sub onVideoState()
     end if
     if state = "error"
         m.hasStream = false
-        if activeSession() <> invalid and m.sessionContent = true and PlaybackRefusesSession(m.video.errorInfo)
-            ' A 401 or 403 on the stream this scene built from the session: no fallback (the reference's rule). The player cannot say which
-            ' request failed (a proxy, another host or one item can answer 403 too), so the stored session is asked once with a token-bearing
-            ' library call before signing out (crew:security review of #62): only a refusal there signs out. Meanwhile the problem card.
+        if activeSession() <> invalid and m.sessionContent = true
+            ' An error on the stream this scene built from the session. The reference signs out on a 401 or 403 here (no fallback), but the
+            ' Roku player does not give the HTTP status (on a device, a revoked token showed category "http" with errcode 2), nor which
+            ' request failed (a proxy, another host or one item can refuse too). So the stored session is asked with one token-bearing
+            ' library call (crew:security review of #62): only a refusal there signs out. Meanwhile the problem card, as for any error.
             stopStream()
             showProblemCard()
             startSessionCheck()
@@ -570,6 +573,10 @@ sub startSessionCheck()
     if m.checkTask <> invalid
         return
     end if
+    ' A check that ended without signing out less than a minute ago is not repeated (PlaybackSessionCheckDue, on a monotonic clock).
+    if not PlaybackSessionCheckDue(m.sessionCheckedMs, m.checkClock.TotalMilliseconds())
+        return
+    end if
     task = CreateObject("roSGNode", "SnapshotTask")
     task.checkOnly = true
     task.observeField("result", "onSessionCheck")
@@ -597,6 +604,8 @@ sub onSessionCheck(event as object)
     if type(result) <> "roAssociativeArray" or activeSession() = invalid
         return
     end if
+    ' Any end but a sign-out starts the gap before the next check.
+    m.sessionCheckedMs = 0# + m.checkClock.TotalMilliseconds()
     ok = result.lookup("ok")
     if type(ok) <> "Boolean" and type(ok) <> "roBoolean"
         return
@@ -632,6 +641,7 @@ sub endSession()
     ' Reporting ends first, in every mode: its task holds the session, and a sign-out must stop all use of the token.
     stopReporting()
     stopSessionCheck()
+    m.sessionCheckedMs = invalid
     if m.mode = "session"
         ' Signed out: the library, the lineup and the picture all go; the next session starts over.
         m.sessionLive = false

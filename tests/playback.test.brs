@@ -81,23 +81,14 @@ sub main()
     expected = expected + "&MaxStreamingBitrate=12000000&VideoBitrate=11808000&AudioBitrate=192000&SegmentContainer=ts"
     expected = expected + "&BreakOnNonKeyFrames=True&AllowVideoStreamCopy=true&AllowAudioStreamCopy=true"
 
-    ' ---------------------------------------------------------------- a refused session (the player's errorInfo)
-    check("refusal: http 401", PlaybackRefusesSession({ category: "http", errcode: 401, source: "buffer:loop", dbgmsg: "synthetic" }) = true)
-    check("refusal: http 403", PlaybackRefusesSession({ category: "http", errcode: 403 }) = true)
-    check("refusal: the category in any case", PlaybackRefusesSession({ category: "HTTP", errcode: 401 }) = true)
-    check("refusal: a boxed code", PlaybackRefusesSession({ category: "http", errcode: box(401) }) = true)
-    check("refusal: a boxed category", PlaybackRefusesSession({ category: box("http"), errcode: 403 }) = true)
-    check("refusal: http 404 is not", PlaybackRefusesSession({ category: "http", errcode: 404 }) = false)
-    check("refusal: http 500 is not", PlaybackRefusesSession({ category: "http", errcode: 500 }) = false)
-    check("refusal: http 400 is not", PlaybackRefusesSession({ category: "http", errcode: 400 }) = false)
-    check("refusal: 401 from another category is not", PlaybackRefusesSession({ category: "mediaerror", errcode: 401 }) = false)
-    check("refusal: a 401 only in the message is not", PlaybackRefusesSession({ category: "mediaerror", errcode: -1, dbgmsg: "HTTP 401" }) = false)
-    check("refusal: a text code is not", PlaybackRefusesSession({ category: "http", errcode: "401" }) = false)
-    check("refusal: a float code is not", PlaybackRefusesSession({ category: "http", errcode: 401.0 }) = false)
-    check("refusal: no category", PlaybackRefusesSession({ errcode: 401 }) = false)
-    check("refusal: no code", PlaybackRefusesSession({ category: "http" }) = false)
-    check("refusal: no info", PlaybackRefusesSession(invalid) = false)
-    check("refusal: not an object", PlaybackRefusesSession("http 401") = false)
+    ' ---------------------------------------------------------------- when a player error asks the server about the session
+    check("session check: none yet asks", PlaybackSessionCheckDue(invalid, 5000#) = true)
+    check("session check: just after one waits", PlaybackSessionCheckDue(1000#, 1000#) = false)
+    check("session check: 59999 ms after waits", PlaybackSessionCheckDue(1000#, 60999#) = false)
+    check("session check: 60000 ms after asks", PlaybackSessionCheckDue(1000#, 61000#) = true)
+    check("session check: long after asks", PlaybackSessionCheckDue(1000#, 9000000#) = true)
+    check("session check: a clock that went back asks", PlaybackSessionCheckDue(61000#, 1000#) = true)
+    check("session check: the gap is a minute", PlaybackSessionCheckGapMs() = 60000#)
 
     ' ---------------------------------------------------------------- the content
     good = PlaybackContent(inputOf(), 754321#)

@@ -2753,7 +2753,7 @@ section("6c playback", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 220 &&
+      ran >= 211 &&
       !out.includes("FAIL");
     record(
       "playback",
