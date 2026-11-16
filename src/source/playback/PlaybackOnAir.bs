@@ -89,3 +89,22 @@ function PlaybackStartDelayMs(lastStartMs as dynamic, nowMs as double) as double
     end if
     return PlaybackMinStartGapMs() - elapsed
 end function
+
+' How long after a session check that did not sign out (the server took the session, or did not answer as a refusal) no new check is
+' started on a player error: an item that keeps failing, or a viewer flipping on a broken server, must not send a call per try.
+function PlaybackSessionCheckGapMs() as double
+    return 60000#
+end function
+
+' Whether a player error on the session's stream should ask the server now. `lastCheckedMs` is when the last check that did not sign out
+' ended (invalid: none since this session began), `nowMs` a monotonic clock in ms. A clock that went backwards asks.
+function PlaybackSessionCheckDue(lastCheckedMs as dynamic, nowMs as double) as boolean
+    if lastCheckedMs = invalid
+        return true
+    end if
+    sinceMs = nowMs - lastCheckedMs
+    if sinceMs < 0#
+        return true
+    end if
+    return sinceMs >= PlaybackSessionCheckGapMs()
+end function

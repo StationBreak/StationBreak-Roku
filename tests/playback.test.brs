@@ -81,6 +81,15 @@ sub main()
     expected = expected + "&MaxStreamingBitrate=12000000&VideoBitrate=11808000&AudioBitrate=192000&SegmentContainer=ts"
     expected = expected + "&BreakOnNonKeyFrames=True&AllowVideoStreamCopy=true&AllowAudioStreamCopy=true"
 
+    ' ---------------------------------------------------------------- when a player error asks the server about the session
+    check("session check: none yet asks", PlaybackSessionCheckDue(invalid, 5000#) = true)
+    check("session check: just after one waits", PlaybackSessionCheckDue(1000#, 1000#) = false)
+    check("session check: 59999 ms after waits", PlaybackSessionCheckDue(1000#, 60999#) = false)
+    check("session check: 60000 ms after asks", PlaybackSessionCheckDue(1000#, 61000#) = true)
+    check("session check: long after asks", PlaybackSessionCheckDue(1000#, 9000000#) = true)
+    check("session check: a clock that went back asks", PlaybackSessionCheckDue(61000#, 1000#) = true)
+    check("session check: the gap is a minute", PlaybackSessionCheckGapMs() = 60000#)
+
     ' ---------------------------------------------------------------- the content
     good = PlaybackContent(inputOf(), 754321#)
     check("content: ok", good.ok = true and good.reason = invalid)

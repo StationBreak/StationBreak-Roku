@@ -53,7 +53,8 @@ sub init()
     m.hasStream = false
     m.sessionContent = false
     m.checkTask = invalid
-    m.sessionCheckedOkMs = invalid
+    m.sessionCheckedMs = invalid
+    m.checkClock = CreateObject("roTimespan")
     m.mode = ""
     m.loadState = ""
     m.loadTask = invalid
@@ -572,12 +573,9 @@ sub startSessionCheck()
     if m.checkTask <> invalid
         return
     end if
-    ' A session the server took less than a minute ago is not asked again: an item that keeps failing must not send a call per retry.
-    if m.sessionCheckedOkMs <> invalid
-        sinceMs = clockNowMs() - m.sessionCheckedOkMs
-        if sinceMs >= 0# and sinceMs < 60000#
-            return
-        end if
+    ' A check that ended without signing out less than a minute ago is not repeated (PlaybackSessionCheckDue, on a monotonic clock).
+    if not PlaybackSessionCheckDue(m.sessionCheckedMs, m.checkClock.TotalMilliseconds())
+        return
     end if
     task = CreateObject("roSGNode", "SnapshotTask")
     task.checkOnly = true
@@ -606,12 +604,13 @@ sub onSessionCheck(event as object)
     if type(result) <> "roAssociativeArray" or activeSession() = invalid
         return
     end if
+    ' Any end but a sign-out starts the gap before the next check.
+    m.sessionCheckedMs = 0# + m.checkClock.TotalMilliseconds()
     ok = result.lookup("ok")
     if type(ok) <> "Boolean" and type(ok) <> "roBoolean"
         return
     end if
     if ok
-        m.sessionCheckedOkMs = clockNowMs()
         return
     end if
     reason = result.lookup("reason")
@@ -642,7 +641,7 @@ sub endSession()
     ' Reporting ends first, in every mode: its task holds the session, and a sign-out must stop all use of the token.
     stopReporting()
     stopSessionCheck()
-    m.sessionCheckedOkMs = invalid
+    m.sessionCheckedMs = invalid
     if m.mode = "session"
         ' Signed out: the library, the lineup and the picture all go; the next session starts over.
         m.sessionLive = false
