@@ -81,6 +81,24 @@ sub main()
     expected = expected + "&MaxStreamingBitrate=12000000&VideoBitrate=11808000&AudioBitrate=192000&SegmentContainer=ts"
     expected = expected + "&BreakOnNonKeyFrames=True&AllowVideoStreamCopy=true&AllowAudioStreamCopy=true"
 
+    ' ---------------------------------------------------------------- a refused session (the player's errorInfo)
+    check("refusal: http 401", PlaybackRefusesSession({ category: "http", errcode: 401, source: "buffer:loop", dbgmsg: "synthetic" }) = true)
+    check("refusal: http 403", PlaybackRefusesSession({ category: "http", errcode: 403 }) = true)
+    check("refusal: the category in any case", PlaybackRefusesSession({ category: "HTTP", errcode: 401 }) = true)
+    check("refusal: a boxed code", PlaybackRefusesSession({ category: "http", errcode: box(401) }) = true)
+    check("refusal: a boxed category", PlaybackRefusesSession({ category: box("http"), errcode: 403 }) = true)
+    check("refusal: http 404 is not", PlaybackRefusesSession({ category: "http", errcode: 404 }) = false)
+    check("refusal: http 500 is not", PlaybackRefusesSession({ category: "http", errcode: 500 }) = false)
+    check("refusal: http 400 is not", PlaybackRefusesSession({ category: "http", errcode: 400 }) = false)
+    check("refusal: 401 from another category is not", PlaybackRefusesSession({ category: "mediaerror", errcode: 401 }) = false)
+    check("refusal: a 401 only in the message is not", PlaybackRefusesSession({ category: "mediaerror", errcode: -1, dbgmsg: "HTTP 401" }) = false)
+    check("refusal: a text code is not", PlaybackRefusesSession({ category: "http", errcode: "401" }) = false)
+    check("refusal: a float code is not", PlaybackRefusesSession({ category: "http", errcode: 401.0 }) = false)
+    check("refusal: no category", PlaybackRefusesSession({ errcode: 401 }) = false)
+    check("refusal: no code", PlaybackRefusesSession({ category: "http" }) = false)
+    check("refusal: no info", PlaybackRefusesSession(invalid) = false)
+    check("refusal: not an object", PlaybackRefusesSession("http 401") = false)
+
     ' ---------------------------------------------------------------- the content
     good = PlaybackContent(inputOf(), 754321#)
     check("content: ok", good.ok = true and good.reason = invalid)
