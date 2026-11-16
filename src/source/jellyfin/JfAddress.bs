@@ -400,6 +400,12 @@ function JfCleartextNeedsConfirmation(address as object) as boolean
     return JfHostClass(address.host) <> "private"
 end function
 
+' True for any http address, private or not. A password sign-in the server steers the app into (Quick Connect reported off) needs its
+' own confirmation on such an address: anyone on the path can fake that refusal, and Quick Connect never sends the password at all.
+function JfIsCleartext(address as object) as boolean
+    return JfSame(address.scheme, "http")
+end function
+
 ' Whether two addresses are the same in every part (a cleartext acknowledgement matches only the exact address).
 function JfAddressesEqual(a as dynamic, b as dynamic) as boolean
     if type(a) <> "roAssociativeArray" or type(b) <> "roAssociativeArray"

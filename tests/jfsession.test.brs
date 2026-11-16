@@ -196,6 +196,7 @@ sub main()
     end for
     check("a wrong password reads as wrong user or password", instr(1, lcase(JfSignInMessage(JfFail("HttpUnauthorized"))), "password") > 0)
     check("an old server names the minimum", instr(1, JfSignInMessage(JfFail("UnsupportedVersion")), "12") > 0)
+    check("quick connect off offers the password instead", instr(1, JfSignInMessage(JfFail("QuickConnectDisabled")), "password instead") > 0)
     check("an unsafe transport says so plainly", instr(1, lcase(JfSignInMessage(JfFail("TransportUnsafe"))), "redirect") > 0)
     hostile = JfFail("ServerError")
     hostile.message = "secret server text media.example.com"

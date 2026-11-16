@@ -80,7 +80,7 @@ function JfSignInMessage(failure as dynamic) as string
         CleartextNotConfirmed: "The unencrypted connection was not confirmed.",
         SessionExpired: "Your sign-in has expired. Please sign in again.",
         ServerMismatch: "The server that answered is not the one that was checked.",
-        QuickConnectDisabled: "Quick Connect is turned off on this server.",
+        QuickConnectDisabled: "Quick Connect is turned off on this server. Sign in with your user name and password instead.",
         ServerError: "The server had a problem. Try again later.",
         InvalidAddress: "That address is not valid.",
         NotFound: "The server could not find what was asked for.",
