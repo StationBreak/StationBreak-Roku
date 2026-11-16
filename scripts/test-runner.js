@@ -3173,6 +3173,8 @@ const logNumberReviewed = {
   "LineupFinaliseThreshold()": "a constant threshold",
   "sent.code": "an HTTP status",
   code: "roUrlTransfer's numeric response or failure code",
+  "clock.TotalMilliseconds()":
+    "the milliseconds a step took (roTimespan), a duration only",
 };
 const logStageOk = (arg) =>
   /^"[a-z0-9:]+"( \+ (JfDebugWord\([A-Za-z0-9_.]+\)|kind))?$/.test(arg);

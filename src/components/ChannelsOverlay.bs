@@ -10,6 +10,7 @@ sub init()
     m.hints = m.top.findNode("hints")
     m.seq = 0
     m.view = invalid
+    m.slots = invalid
 end sub
 
 sub onTask()
@@ -22,7 +23,10 @@ sub onTask()
 end sub
 
 sub onView(event as object)
+    clock = CreateObject("roTimespan")
     render(event.getData())
+    ' Debug builds: the milliseconds a view took to draw (fixed words and a number).
+    JfDebugTrace("channels:renderms", invalid, clock.TotalMilliseconds())
 end sub
 
 ' The rows shown at once, and their height.
@@ -35,7 +39,10 @@ function rowHeight() as integer
 end function
 
 sub render(view as dynamic)
-    m.listLayer.removeChildrenIndex(m.listLayer.getChildCount(), 0)
+    ensureSlots()
+    for each slot in m.slots
+        slot.group.visible = false
+    end for
     m.panelLayer.removeChildrenIndex(m.panelLayer.getChildCount(), 0)
     m.view = view
     if type(view) <> "roAssociativeArray"
@@ -58,13 +65,12 @@ sub render(view as dynamic)
     if first < 0
         first = 0
     end if
-    top = 130
     last = first + visibleRows() - 1
     if last > entries.count() - 1
         last = entries.count() - 1
     end if
     for index = first to last
-        drawEntry(entries[index], top + (index - first) * rowHeight(), index = view.focusIndex and view.panel = invalid, index = view.focusIndex)
+        drawEntry(entries[index], m.slots[index - first], index = view.focusIndex and view.panel = invalid, index = view.focusIndex)
     end for
     if view.panel <> invalid
         drawPanel(view.panel)
@@ -78,9 +84,47 @@ sub render(view as dynamic)
     end if
 end sub
 
-sub drawEntry(entry as object, y as integer, focused as boolean, selected as boolean)
-    if entry.kind = "heading"
-        m.listLayer.appendChild(newLabel(96, y + 14, 1000, 48, entry.text, "font:SmallBoldSystemFont", "0xFFA040FF"))
+' The list's row slots, made once: each a group (at its row's place) holding a chip, a heading line, a wide line for the Reset row, and the
+' number, name, Kids label and status of a channel row. A key only changes their text, colours and visibility (making and dropping some
+' sixty nodes per key was the render thread's cost on a device).
+sub ensureSlots()
+    if m.slots <> invalid
+        return
+    end if
+    m.slots = []
+    for index = 0 to visibleRows() - 1
+        group = CreateObject("roSGNode", "Group")
+        group.translation = [0, 130 + index * rowHeight()]
+        slot = {
+            group: group,
+            chip: newRect(96, 4, 1000, rowHeight() - 8, "0x24242EFF"),
+            heading: newLabel(96, 14, 1000, 48, "", "font:SmallBoldSystemFont", "0xFFA040FF"),
+            wide: newLabel(116, 4, 960, rowHeight() - 8, "", "font:MediumSystemFont", "0xFFFFFFFF"),
+            number: newLabel(116, 4, 90, rowHeight() - 8, "", "font:MediumBoldSystemFont", "0xFFFFFFFF"),
+            name: newLabel(216, 4, 380, rowHeight() - 8, "", "font:MediumSystemFont", "0xFFFFFFFF"),
+            tag: newLabel(606, 4, 90, rowHeight() - 8, "", "font:SmallerSystemFont", "0xC8C8D0FF"),
+            status: newLabel(706, 4, 380, rowHeight() - 8, "", "font:SmallerSystemFont", "0xC8C8D0FF")
+        }
+        for each part in ["chip", "heading", "wide", "number", "name", "tag", "status"]
+            group.appendChild(slot[part])
+        end for
+        m.listLayer.appendChild(group)
+        m.slots.push(slot)
+    end for
+end sub
+
+sub drawEntry(entry as object, slot as object, focused as boolean, selected as boolean)
+    slot.group.visible = true
+    isHeading = entry.kind = "heading"
+    isReset = entry.kind = "reset"
+    slot.chip.visible = not isHeading
+    slot.heading.visible = isHeading
+    slot.wide.visible = isReset
+    for each part in [slot.number, slot.name, slot.tag, slot.status]
+        part.visible = not isHeading and not isReset
+    end for
+    if isHeading
+        slot.heading.text = entry.text
         return
     end if
     chip = "0x24242EFF"
@@ -93,18 +137,23 @@ sub drawEntry(entry as object, y as integer, focused as boolean, selected as boo
     else if selected
         chip = "0x3A3A48FF"
     end if
-    m.listLayer.appendChild(newRect(96, y + 4, 1000, rowHeight() - 8, chip))
-    if entry.kind = "reset"
-        m.listLayer.appendChild(newLabel(116, y + 4, 960, rowHeight() - 8, entry.text, "font:MediumSystemFont", text))
+    slot.chip.color = chip
+    if isReset
+        slot.wide.text = entry.text
+        slot.wide.color = text
         return
     end if
     if entry.dim = true and not focused
         text = "0x8C8C96FF"
     end if
-    m.listLayer.appendChild(newLabel(116, y + 4, 90, rowHeight() - 8, entry.number, "font:MediumBoldSystemFont", text))
-    m.listLayer.appendChild(newLabel(216, y + 4, 380, rowHeight() - 8, entry.name, "font:MediumSystemFont", text))
-    m.listLayer.appendChild(newLabel(606, y + 4, 90, rowHeight() - 8, entry.label, "font:SmallerSystemFont", subColor))
-    m.listLayer.appendChild(newLabel(706, y + 4, 380, rowHeight() - 8, entry.status, "font:SmallerSystemFont", subColor))
+    slot.number.text = entry.number
+    slot.number.color = text
+    slot.name.text = entry.name
+    slot.name.color = text
+    slot.tag.text = entry.label
+    slot.tag.color = subColor
+    slot.status.text = entry.status
+    slot.status.color = subColor
 end sub
 
 sub drawPanel(panel as object)
