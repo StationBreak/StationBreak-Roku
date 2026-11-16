@@ -49,6 +49,7 @@ sub render(view as dynamic)
     end if
     m.line.text = ""
     m.message.text = view.message
+    ' ChannelsTask already sends only the window of entries to show (at most visibleRows); the same rule here keeps any longer list right.
     entries = view.entries
     first = view.focusIndex - 5
     if first > entries.count() - visibleRows()

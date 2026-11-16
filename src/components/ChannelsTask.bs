@@ -25,7 +25,8 @@ sub runChannels()
         choices = []
     end if
     screen = ChannelsOpen(ctx, choices)
-    m.top.view = channelsView(screen)
+    list = channelsList(screen)
+    m.top.view = channelsView(screen, list)
     lastSeq = -1
     while true
         msg = wait(0, port)
@@ -50,7 +51,10 @@ sub runChannels()
                             else
                                 screen = outcome.screen
                             end if
-                            m.top.view = channelsView(screen)
+                            if screen.rowsSerial <> list.serial
+                                list = channelsList(screen)
+                            end if
+                            m.top.view = channelsView(screen, list)
                             if done.closing
                                 return
                             end if
@@ -106,11 +110,12 @@ function channelsEffects(effects as object, section as object, ctx as object, sc
     return { closing: false, failed: "" }
 end function
 
-' What the overlay draws: a flat list of entries (group headings, channel rows, the Reset row), which one is focused, the panel (its
-' title and choices, or the picker's digits), the reset question and the message line.
-function channelsView(screen as object) as object
+' The drawn list of `screen`'s rows, built once per set of rows (its serial, ChannelsSetRows): a flat list of entries (group headings,
+' channel rows, the Reset row), each row's entry position by ID (case-sensitive), and the Reset row's position.
+function channelsList(screen as object) as object
     entries = []
-    focusIndex = 0
+    at = {}
+    at.SetModeCaseSensitive()
     group = ""
     for each row in screen.rows
         if row.group <> group
@@ -125,16 +130,44 @@ function channelsView(screen as object) as object
         if row.kid
             label = "Kids"
         end if
-        if channelsSame(screen.focus, row.id)
-            focusIndex = entries.count()
-        end if
+        at[row.id] = entries.count()
         entries.push({ kind: "row", number: number, name: row.name, label: label, status: ChannelsRowStatus(row), dim: row.reason <> invalid })
     end for
-    if channelsSame(screen.focus, "reset")
-        focusIndex = entries.count()
-    end if
+    resetAt = entries.count()
     entries.push({ kind: "reset", text: "Reset channels" })
-    view = { ready: true, entries: entries, focusIndex: focusIndex, panel: invalid, message: screen.message }
+    return { entries: entries, at: at, resetAt: resetAt, serial: screen.rowsSerial }
+end function
+
+' The view of `screen` over its drawn `list`: only the entries the overlay shows (a window of visibleRows around the focus, the
+' overlay's own rule), so a key press copies a dozen entries to the render thread, not the whole list.
+function channelsView(screen as object, list as object) as object
+    entries = list.entries
+    focusIndex = 0
+    if channelsSame(screen.focus, "reset")
+        focusIndex = list.resetAt
+    else if type(screen.focus) = "String" or type(screen.focus) = "roString"
+        found = list.at.lookup(screen.focus)
+        if found <> invalid
+            focusIndex = found
+        end if
+    end if
+    shown = 12
+    first = focusIndex - 5
+    if first > entries.count() - shown
+        first = entries.count() - shown
+    end if
+    if first < 0
+        first = 0
+    end if
+    last = first + shown - 1
+    if last > entries.count() - 1
+        last = entries.count() - 1
+    end if
+    window = []
+    for index = first to last
+        window.push(entries[index])
+    end for
+    view = { ready: true, entries: window, focusIndex: focusIndex - first, panel: invalid, message: screen.message }
     if screen.confirmingReset = true
         view.panel = { title: ChannelsResetText(), choices: ["Reset", "Cancel"], choice: screen.choice }
     else if type(screen.panel) = "roAssociativeArray"
@@ -146,11 +179,12 @@ end function
 function channelsPanelView(screen as object) as object
     panel = screen.panel
     name = ""
-    for each row in screen.rows
-        if channelsSame(row.id, panel.id)
-            name = row.name
+    if type(panel.id) = "String" or type(panel.id) = "roString"
+        at = screen.rowIndex.lookup(panel.id)
+        if at <> invalid
+            name = screen.rows[at].name
         end if
-    end for
+    end if
     if panel.kind = "number"
         return { title: "Change number: " + name, digits: screen.picker.digits, at: screen.picker.at, choices: [], choice: 0 }
     end if

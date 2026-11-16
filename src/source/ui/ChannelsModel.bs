@@ -737,7 +737,9 @@ function ChannelsOpen(ctx as object, choices as object) as object
         picker: invalid,
         message: "",
         confirmingReset: false,
-        changed: false
+        changed: false,
+        rowIndex: invalid,
+        rowsSerial: 0
     }
     made = ChannelsManagedLineup(ctx, choices)
     if not made.ok
@@ -749,7 +751,7 @@ function ChannelsOpen(ctx as object, choices as object) as object
     if type(ctx.lookup("kids")) <> "roAssociativeArray"
         ctx.kids = ChannelsKidIds(made.value)
     end if
-    screen.rows = ChannelsRowsOf(made.value, ctx)
+    ChannelsSetRows(screen, ChannelsRowsOf(made.value, ctx))
     if screen.rows.count() > 0
         screen.focus = screen.rows[0].id
     end if
@@ -783,11 +785,48 @@ end function
 
 ' --- the list of rows ---------------------------------------------------------------------------------------------------
 
+' Sets the rows of `screen`, with their index by ID (case-sensitive, as IDs are: see Lineup.bs) and a serial that changes with every
+' new set of rows, so a caller can tell the rows changed without comparing them (ChannelsTask keeps its drawn list until then).
+sub ChannelsSetRows(screen as object, rows as object)
+    screen.rows = rows
+    screen.rowIndex = ChannelsRowIndexOf(rows)
+    serial = 0
+    if LineupIsWhole(screen.lookup("rowsSerial"))
+        serial = screen.rowsSerial
+    end if
+    screen.rowsSerial = serial + 1
+end sub
+
+' Each row's position by its ID, in an associative array keyed case-sensitively.
+function ChannelsRowIndexOf(rows as object) as object
+    index = {}
+    index.SetModeCaseSensitive()
+    for at = 0 to rows.count() - 1
+        row = rows[at]
+        if LineupIsObject(row)
+            if LineupIsText(row.lookup("id"))
+                index[row.id] = at
+            end if
+        end if
+    end for
+    return index
+end function
+
 ' Where the focus stands in the list of rows plus the Reset channels row.
 function ChannelsFocusIndex(screen as object) as integer
     rows = screen.rows
     if ChannelsSame(screen.focus, "reset")
         return rows.count()
+    end if
+    rowIndex = screen.lookup("rowIndex")
+    if type(rowIndex) = "roAssociativeArray" and LineupIsText(screen.focus)
+        at = rowIndex.lookup(screen.focus)
+        if LineupIsWhole(at)
+            if at >= 0 and at < rows.count()
+                return at
+            end if
+        end if
+        return 0
     end if
     for index = 0 to rows.count() - 1
         if ChannelsSame(rows[index].id, screen.focus)
@@ -1038,7 +1077,7 @@ function ChannelsApply(screen as object, edit as object, ctx as object, switched
         return ChannelsRefused(screen, edit, outcome.refusal)
     end if
     screen.lineup = outcome.lineup
-    screen.rows = ChannelsRowsOf(outcome.lineup, ctx)
+    ChannelsSetRows(screen, ChannelsRowsOf(outcome.lineup, ctx))
     screen.choices = ChannelsChoicesAfter(outcome.lineup, screen.choices, switchedId, confirmed)
     screen.changed = true
     screen.panel = invalid
