@@ -2,7 +2,8 @@
 
 ' The Channels screen's thread. See ChannelsTask.xml. Every decision is src/source/ui/ChannelsModel.bs's (tested headless); this builds the
 ' catalog once, keeps the screen state, runs each key through ChannelsKey, writes the stored choices, and hands the overlay a flat view.
-' SceneGraph does not run under brs: this file is checked on a device. NOTHING in this file prints.
+' SceneGraph does not run under brs: this file is checked on a device. Nothing in this file prints but the debug build's timing traces
+' (JfDebugTrace: fixed words and milliseconds).
 
 sub init()
     m.top.functionName = "runChannels"
@@ -44,6 +45,7 @@ sub runChannels()
                             lastSeq = seq
                             ' ChannelsKey works on a copy, so `screen` is still the state before the press: a change whose save fails is
                             ' rolled back to it, so the screen never shows what the stored choices (and so the lineup) do not hold.
+                            clock = CreateObject("roTimespan")
                             outcome = ChannelsKey(screen, name, ctx)
                             done = channelsEffects(outcome.effects, section, ctx, outcome.screen)
                             if done.failed <> ""
@@ -51,10 +53,13 @@ sub runChannels()
                             else
                                 screen = outcome.screen
                             end if
+                            ' Debug builds: the milliseconds a key took here (model, saves, the drawn list) and before the view was handed over.
+                            JfDebugTrace("channels:keyms", invalid, clock.TotalMilliseconds())
                             if screen.rowsSerial <> list.serial
                                 list = channelsList(screen)
                             end if
                             m.top.view = channelsView(screen, list)
+                            JfDebugTrace("channels:viewms", invalid, clock.TotalMilliseconds())
                             if done.closing
                                 return
                             end if
