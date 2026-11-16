@@ -242,7 +242,8 @@ sub onProbed(result as object)
 end sub
 
 ' After the server is known (and any cleartext confirmed): Quick Connect, the reference's way to sign in on a TV. A debug build (bs_const
-' SB_DEBUG_SIGNIN, docs/debug-signin.md) also offers the password, and its preset goes straight to it so a test run needs no typing.
+' SB_DEBUG_SIGNIN, docs/debug-signin.md) also offers the password, and its preset goes straight to it so a test run needs no typing. Every
+' build falls back to the password when the server reports Quick Connect off (finishQuickConnect), after its own confirmation on http.
 sub chooseSignIn()
     if m.preset <> invalid
         askUsername()
@@ -332,6 +333,11 @@ sub finishQuickConnect(act as object)
         showMessage("The Quick Connect code expired. Try again.", "quickConnect")
     else if act.state = "Denied"
         showMessage("The Quick Connect request was refused.", "quickConnect")
+    else if act.reason = "QuickConnectDisabled" and JfIsCleartext(m.address)
+        ' Anyone on an unencrypted path can fake this refusal to get a password typed, so the password needs its own yes here.
+        m.step = "passwordFallback"
+        showStatus("")
+        choose("Quick Connect is off", "Quick Connect is turned off on this server. Signing in with your password instead sends it without encryption. Continue only on a network you trust.", ["Use password", "Cancel"])
     else if act.reason = "QuickConnectDisabled"
         ' The reference offers the password instead (S0.3.2): the message says so, and OK goes to the user name.
         showMessage(JfSignInMessage(JfFail(act.reason)), "username")
@@ -526,6 +532,12 @@ sub onDialogButton(event as object)
         if index = 0
             m.acknowledgement = m.address
             chooseSignIn()
+        else
+            waitForOk("Sign-in was cancelled. Press OK to start again.")
+        end if
+    else if m.step = "passwordFallback"
+        if index = 0
+            askUsername()
         else
             waitForOk("Sign-in was cancelled. Press OK to start again.")
         end if
