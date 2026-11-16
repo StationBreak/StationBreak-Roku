@@ -11,13 +11,29 @@ sub init()
     m.seq = 0
     m.view = invalid
     m.slots = invalid
+    m.observedTask = invalid
 end sub
 
+' The task to draw. Observed once per task node: on a device the draws per key grew with the presses (about 4 a press at first, some 200
+' after a hundred), as if each notice of this field added another observer of `view`. A notice for the task already observed does nothing,
+' and a new or cleared task drops the old observer first.
 sub onTask()
     task = m.top.task
+    if m.observedTask <> invalid
+        if task <> invalid
+            if m.observedTask.isSameNode(task)
+                return
+            end if
+        end if
+        m.observedTask.unobserveField("view")
+        m.observedTask = invalid
+    end if
     if task = invalid
         return
     end if
+    m.observedTask = task
+    ' Debug builds: one line per observer added (expected once per opening of the screen).
+    JfDebugTrace("channels:observe", invalid, invalid)
     task.observeField("view", "onView")
     render(task.view)
 end sub
