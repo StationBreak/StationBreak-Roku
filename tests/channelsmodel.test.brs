@@ -18,6 +18,7 @@ sub main()
     ChannelsTestTexts()
     ChannelsTestPicker()
     ChannelsTestKeys(catalog)
+    ChannelsTestRowIndex(catalog)
     print "DONE " + stri(m.total) + " checks, " + stri(m.failed) + " failed"
 end sub
 
@@ -889,4 +890,49 @@ sub ChannelsTestKeys(catalog as object)
     outcome = ChannelsKey(screen, "OK", ctx)
     ChannelsCheckList(ChannelsTestEffectKinds(outcome.effects), ["reset", "close"], "Reset forgets the choices and leaves the screen")
     ChannelsCheck(outcome.screen.confirmingReset = false, "and the question is closed")
+end sub
+
+' The rows' index by ID and their serial (ChannelsSetRows): the focus is found through the index, navigation keeps the rows and their
+' serial, an edit gives new rows and a new serial, and an ID differing only in case is not the same row.
+sub ChannelsTestRowIndex(catalog as object)
+    recipes = ChannelsTestRecipes(catalog)
+    if recipes = invalid
+        return
+    end if
+    grownId = LineupStarterId(recipes.grown.key)
+    grown2Id = LineupStarterId(recipes.grown2.key)
+    built = { channels: [ChannelsTestBuiltChannel(grownId, invalid), ChannelsTestBuiltChannel(grown2Id, invalid)], thin: [] }
+    ctx = ChannelsTestCtx(catalog, built)
+    screen = ChannelsOpen(ctx, [])
+    ChannelsCheck(type(screen.rowIndex) = "roAssociativeArray", "the open screen has a row index")
+    ChannelsCheckWhole(screen.rowIndex.count(), screen.rows.count(), "with an entry per row")
+    ChannelsCheckWhole(screen.rowsSerial, 1, "and its rows are the first set")
+    allAt = true
+    for at = 0 to screen.rows.count() - 1
+        if screen.rowIndex.lookup(screen.rows[at].id) <> at
+            allAt = false
+        end if
+    end for
+    ChannelsCheck(allAt, "each row's index is its position")
+    last = screen.rows.count() - 1
+    screen.focus = screen.rows[last].id
+    ChannelsCheckWhole(ChannelsFocusIndex(screen), last, "the focus is found through the index")
+    screen.focus = UCase(screen.rows[last].id)
+    if screen.focus <> screen.rows[last].id or LCase(screen.focus) <> screen.focus
+        ChannelsCheckWhole(ChannelsFocusIndex(screen), 0, "an ID differing only in case is not that row")
+    end if
+    screen.focus = "reset"
+    ChannelsCheckWhole(ChannelsFocusIndex(screen), screen.rows.count(), "the Reset row stands after the rows")
+
+    screen = ChannelsOpen(ctx, [])
+    moved = ChannelsKey(screen, "down", ctx).screen
+    ChannelsCheckWhole(moved.rowsSerial, screen.rowsSerial, "moving keeps the rows' serial")
+    ChannelsCheckText(moved.focus, screen.rows[1].id, "and moves through the index")
+
+    ' switching the second grown-up channel off is an edit: new rows, a new serial, a fresh index
+    screen = ChannelsTestFocusRow(screen, grown2Id, ctx)
+    serialBefore = screen.rowsSerial
+    screen = ChannelsTestChoose(screen, "switchOff", ctx).screen
+    ChannelsCheck(screen.rowsSerial > serialBefore, "an edit gives the rows a new serial")
+    ChannelsCheckWhole(screen.rowIndex.lookup(grown2Id), ChannelsFocusIndex(screen), "and the index follows the new rows")
 end sub
