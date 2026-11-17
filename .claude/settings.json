@@ -12,10 +12,7 @@
     "ponytail@ponytail": true
   },
   "permissions": {
-    "allow": [
-      "Bash(npm run lint)",
-      "Bash(bash .claude/hooks/lint-on-stop.sh)"
-    ]
+    "allow": ["Bash(npm run lint)", "Bash(bash .claude/hooks/lint-on-stop.sh)"]
   },
   "hooks": {
     "Stop": [
