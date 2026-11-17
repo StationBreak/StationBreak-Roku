@@ -1,0 +1,61 @@
+# StationBreak for Roku
+
+BrightScript / SceneGraph channel (BrighterScript `.bs`), a port of StationBreak. `CONVENTIONS.md` is the porting contract (same lineup as the Fire TV app, golden vectors, privacy). This file is how to build and change the repo. `AGENTS.md` points here.
+
+## Stack
+
+- Language: BrightScript, written as BrighterScript (`.bs`) and compiled with `bsc` (`brighterscript`).
+- UI: SceneGraph. Manifest: `src/manifest` (`rsg_version=1.3`, FHD).
+- Lint: `@rokucommunity/bslint`, loaded as a `bsc` plugin from `bsconfig.json`. There is no `bslint.json`; the plugin's built-in defaults run. Warnings do not fail the command.
+- Tests: `@rokucommunity/brs` runs compiled BrightScript in Node. `rooibos-roku` is installed and unused; do not add a second test framework.
+- Device deploy: `roku-deploy` via `npm run deploy` (needs `.env`). Not used in CI.
+
+## Commands
+
+Run from the repo root. Verified: `npm ci`, `npm run lint`, `npm run build`, `npm run package`.
+
+| Action | Command |
+| --- | --- |
+| Install | `npm ci` |
+| Lint (CI step) | `npm run lint` (`bsc --copy-to-staging false --create-package false`, bslint plugin on) |
+| Lint CLI | `npx bslint` (same compiler diagnostics; `--checkUsage` is approximate and false-positives on `.bs` script includes) |
+| Build | `npm run build` (staging under `out/`, gitignored) |
+| Debug sideload build | `npm run build:debug` (sets `SB_DEBUG_SIGNIN`; do not release) |
+| Package | `npm run package` (`bsc --createPackage`, zip under `out/`) |
+| Headless tests | `npm test` |
+| Same CI as GitHub, locally | `scripts/local-ci.sh <pr-number>` (add `--post` to comment). See `docs/local-ci.md`. |
+
+`npm test` compiles `src/` and runs `scripts/test-runner.js`. Sections that read the reference need `bash scripts/reference.sh` first (clones `StationBreak/stationbreaktv` next to this repo at `REFERENCE_COMMIT`). Do not edit that checkout. Shards: `SB_SHARD_INDEX` / `SB_SHARD_TOTAL`, or `bash scripts/parallel-test.sh`.
+
+CI (`.github/workflows/ci.yml`) on a non-draft PR into `main`: `npm ci`, `npx prettier --check .`, `npm run lint`, `npm run build`, the shard-plan check, `scripts/reference.sh`, `scripts/parallel-test.sh`. Prettier is not a dependency; CI fetches it with `npx`. Docs-only changes are ignored by that workflow.
+
+## Layout
+
+| Path | Lane |
+| --- | --- |
+| `src/source/core/` | Platform-free engine (rules, pool, scheduler, folds). No SceneGraph, `roUrlTransfer`, registry, or clock. |
+| `src/source/jellyfin/` | Request building and response parsing. Pure, headless-tested. |
+| `src/source/playback/` | What to play, URLs, transport math, watch reporting. Pure. |
+| `src/source/ui/`, `src/source/app/` | Screen models (guide, channels, lineup). Pure, headless-tested. |
+| `src/source/platform/` | `roRegistrySection` (`SessionStore.bs`) and the only `roUrlTransfer` shell (`TaskTransfer.bs`). |
+| `src/components/` | SceneGraph. `*Task.xml` nodes do network, lineup, catalog, and reporting. |
+| `src/source/main.bs` | `roSGScreen` entry. Launch args: `streamUrl`, `streamFormat`, `startOffsetMs`, `syntheticLibrary`. |
+| `tests/` | Headless `*.test.brs` plus small Node helpers. |
+| `scripts/` | Build, test runner, reference checkout, local CI. |
+| `docs/`, `prompts/`, `CONVENTIONS.md` | Existing plan and porting rules. Extend them; do not replace them. |
+
+## Rules
+
+- Use a Roku SDK component or API before writing one. Prefer `Video`, `ContentNode`, `RowList` / `MarkupList` / `LabelList`, `TimeGrid` when it can meet the behavior, `StandardKeyboardDialog`, `StandardMessageDialog`, `Timer`, `roDateTime`, `roRegistrySection`, `roUrlTransfer`, `Task`, `ParseJson` / `FormatJson`. This channel is SceneGraph; RAF is the 2D `roScreen` API, not a substitute for `Video`.
+- `GuideOverlay.bs` documents why `TimeGrid` does not meet the guide (wrap, tested focus rules, slate vs unavailable cells). Do not swap it in while that still holds.
+- Keep `src/source/core/` free of device objects so the headless tests and the Fire TV lineup stay on the same code. A strict rules reader exists because `ParseJson` is lenient and `roByteArray.ToAsciiString` is lossy on bad UTF-8 (`docs/spikes/64bit.md`). Do not reimplement that reader.
+- `roUrlTransfer` runs only inside a `Task` (`TaskTransfer.bs`). The render thread draws and handles keys.
+- Observers: call `unobserveField` or `unobserveFieldScoped` before dropping a node you observed. `LiveScene.newAttempt` and `SignInScene.closeDialog` are the pattern.
+- DRY. No dead code. No new dependency without a reason in the commit message.
+- Small, focused PRs. One behavior at a time.
+- Risky logic (parsers, windowing, auth, playback URLs, anything that must match the reference) gets a headless test with the same inputs and expected values. Do not loosen a vector.
+- Never log a playback URL, token, server address, username, title, or item id. Tokens stay in `roRegistrySection`, not in a log.
+
+## Ponytail
+
+Claude Code loads the [ponytail](https://github.com/DietrichGebert/ponytail) plugin from `.claude/settings.json` (`extraKnownMarketplaces` + `enabledPlugins` for `ponytail@ponytail`). After trusting this folder, confirm with `/plugin`. The interactive install in that repo's `INSTALL.md` (`/plugin marketplace add DietrichGebert/ponytail`, then `/plugin install ponytail@ponytail`) is per machine and is not committed here.
