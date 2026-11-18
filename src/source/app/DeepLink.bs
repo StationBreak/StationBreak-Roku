@@ -1,0 +1,64 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+' Deep links (certification 5.1 / 5.2): what a launch argument or a Roku input message asks the channel to tune. Roku delivers them as
+' { contentId, mediaType } through the launch args and, while the channel runs, through an roInputEvent (supports_input_launch=1).
+' This channel is live TV, so the one media type it takes is "live" and the contentId is a channel's stable id. The values come from
+' outside (a voice command, an ECP call, another app) and are untrusted: they are only ever compared with the lineup's ids, never put
+' in a path, a URL or a log. Pure and headless-tested (tests/deeplink.test.brs).
+
+' Longest contentId taken: far more than any channel id holds.
+function DeepLinkMaxIdChars() as integer
+    return 128
+end function
+
+function DeepLinkIsText(value as dynamic) as boolean
+    return type(value) = "String" or type(value) = "roString"
+end function
+
+' { channelId } for a launch-args or roInput info object that asks for a live channel, or invalid for anything else: no object, a media
+' type other than "live", a contentId that is missing, not text, empty, too long, or holds a control character.
+function DeepLinkFrom(info as dynamic) as dynamic
+    if type(info) <> "roAssociativeArray"
+        return invalid
+    end if
+    mediaType = info.lookup("mediaType")
+    id = info.lookup("contentId")
+    if not DeepLinkIsText(mediaType) or not DeepLinkIsText(id)
+        return invalid
+    end if
+    if mediaType <> "live"
+        return invalid
+    end if
+    count = len(id)
+    if count < 1 or count > DeepLinkMaxIdChars()
+        return invalid
+    end if
+    for index = 1 to count
+        code = asc(mid(id, index, 1))
+        if code < 32 or code = 127
+            return invalid
+        end if
+    end for
+    return { channelId: id }
+end function
+
+' The channel of `order` (the scene's flip order) whose id is `link.channelId`, or invalid: an unknown id is a normal launch.
+function DeepLinkFind(order as dynamic, link as dynamic) as dynamic
+    if type(order) <> "roArray" or type(link) <> "roAssociativeArray"
+        return invalid
+    end if
+    wanted = link.lookup("channelId")
+    if not DeepLinkIsText(wanted)
+        return invalid
+    end if
+    for each channel in order
+        if type(channel) = "roAssociativeArray"
+            id = channel.lookup("id")
+            if DeepLinkIsText(id)
+                if id = wanted
+                    return channel
+                end if
+            end if
+        end if
+    end for
+    return invalid
+end function

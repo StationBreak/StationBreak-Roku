@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The app's scene: sign-in first (skipped when a session is stored), then the live TV screen; and the fields it exposes (aliases of LiveScene's, see there). -->
+<!-- The app's scene: sign-in first (skipped when a session is stored), then the live TV screen; and the fields it exposes (aliases of LiveScene's, see there, except deepLink: MainScene's own, dropped while the Sign out question is up). -->
 <component name="MainScene" extends="Scene">
     <interface>
         <field id="streamUrl" type="string" alias="live.streamUrl" />
@@ -8,6 +8,7 @@
         <field id="tuned" type="assocarray" alias="live.tuned" />
         <field id="exitRequested" type="boolean" alias="live.exitRequested" />
         <field id="syntheticLibrary" type="boolean" alias="live.syntheticLibrary" />
+        <field id="deepLink" type="assocarray" alwaysNotify="true" onChange="onDeepLink" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/MainScene.bs" />
     <children>

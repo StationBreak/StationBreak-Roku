@@ -2799,6 +2799,141 @@ section("6d result gate", () => {
   }
 });
 
+// 6k. Deep links: which launch args or input messages ask for a channel, and which one (source/app/DeepLink.bs), headless.
+section("6k deep link", () => {
+  try {
+    const staging = path.join(root, "out", ".roku-deploy-staging", "source");
+    const out = execFileSync(
+      path.join(root, "node_modules", ".bin", "brs"),
+      [
+        path.join(staging, "app", "DeepLink.brs"),
+        path.join(root, "tests", "deeplink.test.brs"),
+      ],
+      { cwd: root, encoding: "utf-8" },
+    );
+    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+    const ran = done !== null ? Number(done[1]) : 0;
+    const ok =
+      done !== null &&
+      Number(done[2]) === 0 &&
+      ran >= 30 &&
+      !out.includes("FAIL");
+    record(
+      "deep link",
+      ok,
+      ok ? "" : `ran ${ran}: ${out.trim().slice(0, 2000)}`,
+    );
+  } catch (e) {
+    record("deep link", false, `${e.stdout ?? ""}${e.message}`.slice(0, 2000));
+  }
+  // The wiring that SceneGraph cannot run here: the manifest key Roku needs for a link while the channel runs, and main.bs taking both
+  // the launch args and the roInputEvent through DeepLinkFrom (comments stripped).
+  const manifestText = fs.readFileSync(
+    path.join(root, "src", "manifest"),
+    "utf-8",
+  );
+  const mainText = fs
+    .readFileSync(path.join(root, "src", "source", "main.bs"), "utf-8")
+    .replace(/^\s*'.*$/gm, "");
+  record(
+    "manifest sets supports_input_launch=1",
+    /^supports_input_launch=1\s*$/m.test(manifestText),
+    "supports_input_launch=1 is missing from src/manifest",
+  );
+  record(
+    "main.bs sends launch args and roInputEvent through DeepLinkFrom",
+    /DeepLinkFrom\(args\)/.test(mainText) &&
+      /kind = "roInputEvent"/.test(mainText) &&
+      /DeepLinkFrom\(msg\.getInfo\(\)\)/.test(mainText) &&
+      /CreateObject\("roInput"\)/.test(mainText) &&
+      /input\.setMessagePort\(port\)/.test(mainText) &&
+      (mainText.match(/scene\.deepLink = link/g) || []).length === 2,
+    "main.bs does not parse both the launch args and the input event with DeepLinkFrom, on the message port, into scene.deepLink",
+  );
+  // LiveScene's side, anchored to the routines: a link never outlives its session, never tunes under a dialog or to the channel already
+  // on, and tunes after the settle timer (a flood of input events costs one stream start).
+  const liveText = fs
+    .readFileSync(path.join(root, "src", "components", "LiveScene.bs"), "utf-8")
+    .replace(/^\s*'.*$/gm, "");
+  const liveBody = (name) => {
+    const at = liveText.search(new RegExp(`^sub ${name}\\(`, "m"));
+    return at < 0 ? "" : liveText.slice(at, liveText.indexOf("\nend sub", at));
+  };
+  const onLink = liveBody("onDeepLink");
+  const endSessionText = liveBody("endSession");
+  const onLineupText = liveBody("onLineup");
+  const clearAt = endSessionText.indexOf("m.pendingLink = invalid");
+  record(
+    "LiveScene: a pending deep link is cleared at sign-out (before the signed-in early return), needs a session, and is taken once by the first lineup",
+    clearAt >= 0 &&
+      clearAt < endSessionText.indexOf('if m.mode = "session"') &&
+      /activeSession\(\) = invalid/.test(onLink) &&
+      /DeepLinkFind\(m\.order, m\.pendingLink\)/.test(onLineupText) &&
+      /m\.pendingLink = invalid[\s\S]*previous = invalid and linked <> invalid/.test(
+        onLineupText,
+      ),
+    "onDeepLink, endSession or onLineup no longer keep a link to its session and its first tune",
+  );
+  record(
+    "LiveScene: a deep link tunes after the settle timer, not for the channel already on, and restarts the lineup after closing Channels",
+    /found\.id = m\.channel\.id/.test(onLink) &&
+      /m\.settleTimer\.control = "start"/.test(onLink) &&
+      !/emitTuned\(\)/.test(onLink) &&
+      /m\.task\.state <> "run"/.test(onLink) &&
+      !/getScene\(\)\.dialog/.test(onLink),
+    "onDeepLink no longer debounces, skips the current channel or restarts the lineup",
+  );
+  const mainSceneText = fs
+    .readFileSync(path.join(root, "src", "components", "MainScene.bs"), "utf-8")
+    .replace(/^\s*'.*$/gm, "");
+  const mainBody = (name) => {
+    const at = mainSceneText.search(new RegExp(`^sub ${name}\\(`, "m"));
+    return at < 0
+      ? ""
+      : mainSceneText.slice(at, mainSceneText.indexOf("\nend sub", at));
+  };
+  const linkGate = mainBody("onDeepLink");
+  record(
+    "MainScene drops a deep link while its Sign out dialog is up, tracks that dialog on every close path, and ends it when it leaves the live scene",
+    /m\.signOutDialog <> invalid[\s\S]*return[\s\S]*m\.live\.deepLink = m\.top\.deepLink/.test(
+      linkGate,
+    ) &&
+      /observeFieldScoped\("wasClosed", "onSignOutClosed"\)/.test(
+        mainBody("onSignOutRequested"),
+      ) &&
+      /unobserveFieldScoped\("wasClosed"\)/.test(
+        mainBody("releaseSignOutDialog"),
+      ) &&
+      /m\.signOutDialog = invalid/.test(mainBody("releaseSignOutDialog")) &&
+      /releaseSignOutDialog\(\)[\s\S]*m\.signOutDialog = dialog[\s\S]*m\.top\.dialog = dialog/.test(
+        mainBody("onSignOutRequested"),
+      ) &&
+      /releaseSignOutDialog\(\)[\s\S]*dialog\.close = true/.test(
+        mainBody("showSignIn"),
+      ) &&
+      /releaseSignOutDialog\(\)/.test(mainBody("onSignOutClosed")) &&
+      // an event that is not from the question that is up is ignored (a forced sign-out released it, or it was replaced)
+      /isSameNode\(dialog\)[\s\S]*return[\s\S]*releaseSignOutDialog\(\)/.test(
+        mainBody("onSignOutChoice"),
+      ) &&
+      /isSameNode\(m\.signOutDialog\)[\s\S]*return[\s\S]*releaseSignOutDialog\(\)/.test(
+        mainBody("onSignOutClosed"),
+      ) &&
+      // the gate heals itself: a question that is no longer the scene's dialog is let go, not held forever
+      /m\.top\.dialog\.isSameNode\(m\.signOutDialog\)[\s\S]*return[\s\S]*releaseSignOutDialog\(\)[\s\S]*m\.live\.deepLink/.test(
+        linkGate,
+      ) &&
+      /releaseSignOutDialog\(\)/.test(mainBody("onSignOutChoice")) &&
+      /id="deepLink"[^>]*onChange="onDeepLink"/.test(
+        fs.readFileSync(
+          path.join(root, "src", "components", "MainScene.xml"),
+          "utf-8",
+        ),
+      ),
+    "MainScene's deepLink is not its own field gated on m.signOutDialog, or the dialog's close is not observed",
+  );
+});
+
 // 6e. Boxed values, run headlessly. On a Roku a value read out of an array or an associative array is boxed (type() says
 // "roInvalid", "roInt", "roString"), where this interpreter says "Invalid", "Integer", "String" for the same unboxed value. The
 // interpreter can make boxed values (box(), CreateObject), so the paths that crashed on a device run here with them.
@@ -3552,6 +3687,7 @@ const sectionWeights = {
   "6b guide model": 1,
   "6c playback": 1,
   "6d result gate": 1,
+  "6k deep link": 1,
   "6e boxed values": 2,
   "6f boxed type names": 1,
   "6g reserved names": 1,

@@ -13,6 +13,7 @@ sub init()
     m.live.observeField("sessionExpired", "onSessionExpired")
     m.live.observeField("signOutRequested", "onSignOutRequested")
     m.launchSignalled = false
+    m.signOutDialog = invalid
     m.dialogOpen = false
     m.signin.observeField("asking", "onSigninAsking")
     m.signin.callFunc("beginSignIn")
@@ -96,6 +97,13 @@ sub onLiveRendered()
 end sub
 
 sub showSignIn()
+    ' Leaving the live scene (a sign-out, an expired session) ends a Sign out question still up, so its state cannot go stale and hold back
+    ' every later deep link; this does not depend on the firmware reporting a replaced dialog as closed.
+    if m.signOutDialog <> invalid
+        dialog = m.signOutDialog
+        releaseSignOutDialog()
+        dialog.close = true
+    end if
     m.live.streamUrl = ""
     m.live.visible = false
     m.signin.visible = true
@@ -113,20 +121,52 @@ sub onSignOutRequested()
     dialog.title = "Sign out"
     dialog.message = ["Sign out of this server? You will need your user name and password to sign in again."]
     dialog.buttons = ["Sign out", "Cancel"]
-    if m.signOutDialog <> invalid
-        m.signOutDialog.unobserveFieldScoped("buttonSelected")
-    end if
+    releaseSignOutDialog()
     dialog.observeFieldScoped("buttonSelected", "onSignOutChoice")
+    dialog.observeFieldScoped("wasClosed", "onSignOutClosed")
     m.signOutDialog = dialog
     m.top.dialog = dialog
 end sub
 
 sub onSignOutChoice(event as object)
     index = event.getData()
-    event.getRoSGNode().unobserveFieldScoped("buttonSelected")
-    m.signOutDialog.close = true
-    m.signOutDialog = invalid
+    dialog = m.signOutDialog
+    ' Only the question that is up: a button event that arrives after the dialog was released (a forced sign-out) or replaced is not ours.
+    if dialog = invalid or not event.getRoSGNode().isSameNode(dialog)
+        return
+    end if
+    releaseSignOutDialog()
+    dialog.close = true
     if index = 0
         m.signin.callFunc("signOut")
     end if
+end sub
+
+' Back closes the dialog without choosing a button: it is gone all the same.
+sub onSignOutClosed(event as object)
+    if m.signOutDialog = invalid or not event.getRoSGNode().isSameNode(m.signOutDialog)
+        return
+    end if
+    releaseSignOutDialog()
+end sub
+
+sub releaseSignOutDialog()
+    if m.signOutDialog <> invalid
+        m.signOutDialog.unobserveFieldScoped("buttonSelected")
+        m.signOutDialog.unobserveFieldScoped("wasClosed")
+        m.signOutDialog = invalid
+    end if
+end sub
+
+' A deep link from main.bs goes on to the live scene, except while the Sign out question is up (its own state here, not the scene's dialog
+' field: the firmware may leave that set after a dialog closes), when the link is dropped rather than tune behind the question.
+sub onDeepLink()
+    if m.signOutDialog <> invalid
+        ' The question is up only while it is the scene's dialog; if not (closed or replaced with no event), the state is stale: let it go.
+        if m.top.dialog <> invalid and m.top.dialog.isSameNode(m.signOutDialog)
+            return
+        end if
+        releaseSignOutDialog()
+    end if
+    m.live.deepLink = m.top.deepLink
 end sub
