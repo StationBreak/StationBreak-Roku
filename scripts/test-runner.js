@@ -3492,6 +3492,37 @@ section("6j launch beacons", () => {
   );
 });
 
+// A Sign out in a demo launch (a stream or synthetic library handed in at launch, never signed in) sets signedIn false over false. Without
+// alwaysNotify MainScene never hears it, showSignIn never runs and the address prompt opens over the live scene. Source checks (SceneGraph
+// does not run headless), anchored to the field and to signOut.
+section("6l sign-out notify", () => {
+  const xml = fs.readFileSync(
+    path.join(root, "src", "components", "SignInScene.xml"),
+    "utf-8",
+  );
+  const code = fs
+    .readFileSync(
+      path.join(root, "src", "components", "SignInScene.bs"),
+      "utf-8",
+    )
+    .replace(/^\s*'.*$/gm, "");
+  const signOutAt = code.search(/^sub signOut\(/m);
+  const signOut =
+    signOutAt < 0
+      ? ""
+      : code.slice(signOutAt, code.indexOf("\nend sub", signOutAt));
+  record(
+    "SignInScene.signedIn notifies on every set, so a demo launch's Sign out reaches MainScene",
+    /<field id="signedIn"[^>]*alwaysNotify="true"/.test(xml),
+    "the signedIn field lacks alwaysNotify",
+  );
+  record(
+    "SignInScene.signOut sets signedIn false before it asks for the address",
+    /m\.top\.signedIn = false[\s\S]*askAddress\(\)/.test(signOut),
+    "signOut no longer sets signedIn false ahead of askAddress",
+  );
+});
+
 const sectionWeights = {
   "2 CoreVersion": 1,
   "3 primitives vectors": 5,
@@ -3558,6 +3589,7 @@ const sectionWeights = {
   "6h log lines": 1,
   "6i manifest art": 1,
   "6j launch beacons": 1,
+  "6l sign-out notify": 1,
 };
 const defaultShardTotal = 4;
 
