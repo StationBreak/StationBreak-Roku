@@ -147,7 +147,9 @@ fs.rmSync(dir, { recursive: true, force: true });
 fs.mkdirSync(path.join(dir, "source"), { recursive: true });
 const manifest = fs
   .readFileSync(path.join(staging, "manifest"), "utf-8")
-  .replace(/^title=.*$/m, "title=StationBreak device test");
+  .replace(/^title=.*$/m, "title=StationBreak device test")
+  // The test channel packs no images/, so the art keys would point at nothing.
+  .replace(/^(mm_icon_focus|splash_screen)_\w+=.*\n/gm, "");
 fs.writeFileSync(path.join(dir, "manifest"), manifest);
 for (const m of modules) {
   const from = path.join(staging, "source", `${m}.brs`);
