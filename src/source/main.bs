@@ -7,6 +7,9 @@ sub Main(args as dynamic)
     screen = CreateObject("roSGScreen")
     port = CreateObject("roMessagePort")
     screen.setMessagePort(port)
+    ' While the channel runs, Roku delivers a deep link (supports_input_launch=1 in the manifest) as an roInputEvent.
+    input = CreateObject("roInput")
+    input.setMessagePort(port)
     ' The signed-in session for the screens that play: { baseUrl, token, deviceId }, or {} when signed out (set by MainScene on sign-in). A SECRET: never printed.
     screen.getGlobalNode().addFields({ session: {} })
     scene = screen.CreateScene("MainScene")
@@ -25,6 +28,11 @@ sub Main(args as dynamic)
         if type(args.streamUrl) = "roString" or type(args.streamUrl) = "String"
             scene.streamUrl = args.streamUrl
         end if
+        ' A deep link at launch: mediaType and contentId (a live channel's id). Untrusted, so DeepLinkFrom checks it; nothing is logged.
+        link = DeepLinkFrom(args)
+        if link <> invalid
+            scene.deepLink = link
+        end if
     end if
     while true
         msg = wait(0, port)
@@ -32,6 +40,13 @@ sub Main(args as dynamic)
         if kind = "roSGScreenEvent"
             if msg.isScreenClosed()
                 exit while
+            end if
+        else if kind = "roInputEvent"
+            if msg.isInput()
+                link = DeepLinkFrom(msg.getInfo())
+                if link <> invalid
+                    scene.deepLink = link
+                end if
             end if
         else if kind = "roSGNodeEvent"
             if msg.getField() = "exitRequested"

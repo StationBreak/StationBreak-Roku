@@ -49,6 +49,7 @@ sub init()
     m.model = invalid
     m.order = []
     m.channel = invalid
+    m.pendingLink = invalid
     m.guideOpen = false
     m.hasStream = false
     m.sessionContent = false
@@ -203,6 +204,12 @@ sub onLineup(event as object)
     ' slice's, with the stored preferences).
     previous = m.channel
     m.channel = m.order[0]
+    ' A deep link that came before the lineup was ready picks the first channel (the lowest number otherwise); once only.
+    linked = DeepLinkFind(m.order, m.pendingLink)
+    m.pendingLink = invalid
+    if previous = invalid and linked <> invalid
+        m.channel = linked
+    end if
     lost = false
     if previous <> invalid
         lost = true
@@ -650,6 +657,8 @@ sub onSessionChanged()
 end sub
 
 sub endSession()
+    ' A deep link waiting for a lineup belongs to the session that ended: the next account starts without it.
+    m.pendingLink = invalid
     ' Reporting ends first, in every mode: its task holds the session, and a sign-out must stop all use of the token.
     stopReporting()
     stopSessionCheck()
@@ -811,6 +820,44 @@ sub closeGuide()
     m.guide.open = false
     setPicture(true)
     m.top.setFocus(true)
+end sub
+
+' A deep link (certification 5.1): tune the channel it names. With no session (not signed in) it is a normal launch, so it is dropped; with
+' a session but no lineup yet it waits for the first one (onLineup); an id the lineup does not hold is a normal launch too. It is ignored
+' for the channel already on (after closing the guide or Channels), and MainScene drops it while the Sign out question is up. A link parked behind a refused or empty lineup stays for the same session's retry. Like a flip it tunes after the settle timer, so a flood
+' of input events from outside costs one stream start, not one each.
+sub onDeepLink()
+    link = m.top.deepLink
+    if activeSession() = invalid or type(link) <> "roAssociativeArray"
+        return
+    end if
+    if m.channel = invalid
+        m.pendingLink = link
+        return
+    end if
+    found = DeepLinkFind(m.order, link)
+    if found = invalid
+        return
+    end if
+    if m.guideOpen
+        closeGuide()
+    end if
+    channelsWereOpen = m.channelsTask <> invalid
+    closeChannels()
+    if channelsWereOpen and m.task <> invalid and m.task.state <> "run"
+        ' What the viewer changed in Channels still has to reach the lineup (onChannelsEffect does the same); a rebuild already running
+        ' picks it up on its next tick.
+        startLineupTask()
+    end if
+    if found.id = m.channel.id
+        return
+    end if
+    m.channel = found
+    m.guide.playingChannelId = m.channel.id
+    showChannelCard()
+    showBanner()
+    m.settleTimer.control = "stop"
+    m.settleTimer.control = "start"
 end sub
 
 sub onGuideAction(event as object)

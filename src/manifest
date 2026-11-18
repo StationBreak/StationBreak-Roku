@@ -4,6 +4,7 @@ minor_version=1
 build_version=0
 ui_resolutions=fhd
 rsg_version=1.3
+supports_input_launch=1
 bs_const=SB_DEBUG_SIGNIN=false
 mm_icon_focus_fhd=pkg:/images/mm_icon_focus_fhd.png
 mm_icon_focus_hd=pkg:/images/mm_icon_focus_hd.png
