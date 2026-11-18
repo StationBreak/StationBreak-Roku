@@ -67,21 +67,21 @@ usually answers before the picture would start. Misses are guide jumps, a cold l
   no text subtitle) stored for the full lifetime, so an item without subtitles is not asked again every minute; and a **failure** (timeout, error)
   remembered for about 1 minute so an item that keeps failing is not waited on at every tune.
 - All lifetimes and gaps use one monotonic millisecond clock passed in by the caller (`m.checkClock.TotalMilliseconds()`, the `roTimespan` the
-  session check uses); `clockNowMs` is wall-clock whole seconds and is not used for them.
+  session check uses); `clockNowMs` is wall-clock whole seconds and is not used for them. `TotalMilliseconds()` is a 32-bit integer and goes negative after about 24.8 days of uptime (the session check shares this limit), so the cache treats `now < storedAt` as expired.
 - Cleared at the **top** of `endSession` (before its mode branches, next to `stopReporting`); that also covers a sign-in replaced by another
   (`onSessionChanged` calls `endSession`).
 
 ### 2. The fetch: a thin `PlaybackInfoTask`
-- It **reads the stored session itself**; no token on a field and the scene never builds a `bound` session. Before **every send** it requires both
+- It **reads the stored session itself** with the **read-only** reader `ReportTask.reportSession`/`reportSessionStill` (not `SnapshotTask.storedSession`, which calls `SessionStoreDeviceId` and can write and flush the registry: a background fetch must never write the store). Slice 1 moves those two into one shared task-side script used by `ReportTask` and `PlaybackInfoTask` (no third copy). No token on a field and the scene never builds a `bound` session. Before **every send** it requires both
   `JfSessionSame(started, storedNow)` and `ReportServerSignedIn(started)` (the token in `m.global.session` equals the stored one: sign-out sets the
   global to `{}` even when the registry clear fails, so a store-only comparison is not enough), and it checks a `cancel` field that `endSession` sets
   (the `SnapshotTask.cancel` pattern). A node queued before a sign-out sends nothing. It builds `JfReqPlaybackInfo` from `{ itemId }` and reuses
   `JfRunCall`. `timeoutMs` 3000.
-- **Concurrency bound (Task threads cannot be stopped):** at most **one running node per session**, with the **latest wanted item** pending (fetched
+- **Concurrency bound (Task threads cannot be stopped):** at most **one running node, app-wide**, with the **latest wanted item** pending (fetched
   unconditionally when the node ends, unless it is by then a hit or a remembered failure) and a **1 s minimum gap** between starts. A landing on
-  the item already being fetched keeps that fetch. After a sign-out the dropped node keeps the slot until it ends (it is unobserved and its result
-  ignored), so there are never two threads even across a session change. An outsider flooding flips or deep links cannot cause more than about one
+  the item already being fetched keeps that fetch. The scene **keeps the node reference after teardown**: the slot is busy while `held <> invalid and held.state = "run"`, tested lazily whenever a start is wanted (a node that has ended is released then). Only the current node is observed, to dispatch the pending item; a dropped node is unobserved and its result ignored. So it is **one running node at a time, app-wide** (not "per session"), even across a sign-out. The pure scheduler's tests include: a dropped node still running means no start. An outsider flooding flips or deep links cannot cause more than about one
   authenticated PlaybackInfo POST per second.
+- **The answer is reduced in the task**, by a pure, headless-tested `PlaybackInfoReduce(askedItemId, parsed)`: the task's `result` field carries only `{ entry kind, reduced source }` or a failure reason, never the full parse (up to 32 sources x 256 streams, `name`, `transcodeReasons`, `playSessionId`), which would be an expensive copy onto the render thread and data this plan promises not to keep. The scene keys the entry by its own record of the item it asked for. `PlaybackInfoReduce` picks the source whose id equals the asked item id, compared with the canonical id function (`CanonicalId`/`JfSame`), not raw `=`; passes the stream `delivery` of an embedded text track so slice 1's `PlaybackSubtitleTracks` can treat `IN_STREAM` as a sidecar (`JfSubtitleUrl` accepts only `SEPARATE`; the test covers an `IN_STREAM` text track); and validates `language`.
 - A **late answer from a replaced or stale sender is dropped** (unobserved, as `newAttempt` does). Not stored.
 - The request asks for: the item's `userId` (from the session), `startMs` 0, `forceTranscode` false, **no audio or subtitle index** (so the server
   applies the user's own preferences and reports `DefaultSubtitleStreamIndex`). This channel always plays HLS, so slice 1 treats an embedded text
@@ -132,10 +132,9 @@ usually answers before the picture would start. Misses are guide jumps, a cold l
 - Timeout, HTTP error: play without subtitles; remembered for a minute; never retried on a tune.
 - **`SessionExpired` from this task** is a background call the viewer did not ask for: it goes to `startSessionCheck` (the player-error path), never
   signs anyone out directly. The scene-side answer gate decides whether it counts at all: sender current, `ResultGateSameSignIn` (the fingerprint at
-  the ask equals the one now) and `sessionActive`; tested A then B (a late 401 for account A must not touch account B). The task's own "store
-  changed or cancelled" outcome is silent.
+  the ask equals the one now) and `sessionActive`; tested A then B (a late 401 for account A must not touch account B). The task's own "not sent" outcome (the store changed, or `cancel`) has its **own reason**, distinct from a 401: `SnapshotTask` reports both as `SessionExpired`, which must not be copied; the gate test covers it.
 - **Teardown** (`stopPlaybackInfo()`, called from `endSession` next to `stopReporting`/`stopSessionCheck`, and from `dropLineup`): unobserve the running
-  node, set its `cancel`, clear the pending item and the min-gap state, stop the 150 ms quiet timer and (later) the prefetch timer. `endSession` also
+  node, set its `cancel`, clear the pending item (the **min-gap state is kept**: clearing it weakens the one-per-second bound for nothing, since the held node already blocks), stop the 150 ms quiet timer and (later) the prefetch timer. `endSession` also
   clears the cache; `dropLineup` does not.
 - Fast flips: the pending item is replaced; the running node finishes (one request); its answer is gated.
 - Nothing is logged (CONVENTIONS.md): no request, answer, id, URL or title; only fixed words and counts through `JfDebugTrace`.
@@ -166,6 +165,7 @@ redirected subtitle fetch: device checks; do not treat "Redirected" as protectio
 4. **Wider track cap** (after the up-front-fetch check) and **the forced default** (`Video.subtitleTrack`).
 
 ## Device checklist (before the later slices rely on it)
+- Redirects forward the Authorization header? This must be answered **before the next-item prefetch slice** (prefetch adds token calls while the viewer surfs).
 - PlaybackInfo round trip on this server, warm and cold (sets D, and whether waiting is worth it).
 - Can a playing content gain `SubtitleTracks`, or must they be set before play (decides whether B is possible)?
 - Does the platform fetch all `SubtitleTracks` URLs up front when there are several (server extraction cost)? **Gates widening the cap.**
