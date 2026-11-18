@@ -3056,6 +3056,25 @@ section("6o playback info wiring", () => {
       /\.state <> "stop"/.test(body(live, "piSlotBusy")),
     "stopPlaybackInfo does not cancel, unobserve, drop and stop, or lets go of the held node",
   );
+  const platform = (...parts) =>
+    strip(fs.readFileSync(path.join(root, "src", "source", ...parts), "utf-8"));
+  const session = platform("platform", "TaskSession.bs");
+  const reportSend = body(
+    platform("playback", "ReportServer.bs"),
+    "ReportServerSend",
+  );
+  const still = body(session, "taskSessionStill");
+  record(
+    "the in-memory signed-in check runs before the stored read in taskSessionStill and before the send in ReportServerSend",
+    /function TaskSceneSignedIn\(/.test(session) &&
+      still.indexOf("TaskSceneSignedIn(") >= 0 &&
+      still.indexOf("TaskSceneSignedIn(") <
+        still.indexOf("taskStoredSession()") &&
+      reportSend.indexOf("TaskSceneSignedIn(") >= 0 &&
+      reportSend.indexOf("TaskSceneSignedIn(") <
+        reportSend.indexOf("JfRunCall("),
+    "taskSessionStill or ReportServerSend lost the in-memory signed-in check before reading the store or sending",
+  );
   const uris = taskXml.match(/uri="[^"]+"/g) || [];
   record(
     "neither component lists a script twice (a duplicate may not compile on a device)",
@@ -3129,7 +3148,8 @@ section("6o playback info wiring", () => {
     "playItem leaves the master URL as it was (mediaSourceId stays the item id) and adds at most one SubtitleTracks entry, from the cache only",
     /mediaSourceId: what\.itemId/.test(play) &&
       /piTracksFor\(session, what\.itemId\)/.test(play) &&
-      /SubtitleTracks: tracks/.test(play) &&
+      /fields\.SubtitleTracks = tracks/.test(play) &&
+      /tracks\.count\(\) > 0/.test(play) &&
       /return \[all\[0\]\]/.test(tracksFor) &&
       /PlaybackSubtitleAddress\(session\.baseUrl\)/.test(tracksFor),
     "playItem changed the master input, or the tracks are not one entry from the cache",

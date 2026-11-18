@@ -72,8 +72,8 @@ usually answers before the picture would start. Misses are guide jumps, a cold l
   (`onSessionChanged` calls `endSession`).
 
 ### 2. The fetch: a thin `PlaybackInfoTask`
-- It **reads the stored session itself** with the **read-only** reader `ReportTask.reportSession`/`reportSessionStill` (not `SnapshotTask.storedSession`, which calls `SessionStoreDeviceId` and can write and flush the registry: a background fetch must never write the store). Slice 1 moves those two into one shared task-side script used by `ReportTask` and `PlaybackInfoTask` (no third copy). No token on a field and the scene never builds a `bound` session. Before **every send** it requires both
-  `JfSessionSame(started, storedNow)` and `ReportServerSignedIn(started)` (the token in `m.global.session` equals the stored one: sign-out sets the
+- It **reads the stored session itself** with the **read-only** reader `taskStoredSession`/`taskSessionStill` (first `ReportTask.reportSession`/`reportSessionStill`; now `source/platform/TaskSession.bs`) (not `SnapshotTask.storedSession`, which calls `SessionStoreDeviceId` and can write and flush the registry: a background fetch must never write the store). Slice 1 moves those two into one shared task-side script used by `ReportTask` and `PlaybackInfoTask` (no third copy). No token on a field and the scene never builds a `bound` session. Before **every send** it requires both
+  `JfSessionSame(started, storedNow)` and `TaskSceneSignedIn(started)` (first `ReportServerSignedIn`) (the token in `m.global.session` equals the stored one: sign-out sets the
   global to `{}` even when the registry clear fails, so a store-only comparison is not enough), and it checks a `cancel` field that `endSession` sets
   (the `SnapshotTask.cancel` pattern). A node queued before a sign-out sends nothing. It builds `JfReqPlaybackInfo` from `{ itemId }` and reuses
   `JfRunCall`. `timeoutMs` 3000.

@@ -773,13 +773,17 @@ sub playItem(session as object, what as object, nowMs as double)
     ' update() with create-fields: HttpHeaders is set where the firmware has it (unverified, see the device checklist).
     JfDebugTrace("play:offsetseconds", invalid, int(what.offsetMs / 1000#))
     JfDebugTrace("play:playstart", invalid, int(result.value.playStart))
-    content.update({
+    fields = {
         url: result.value.url,
         streamFormat: result.value.streamFormat,
         playStart: result.value.playStart,
-        HttpHeaders: result.value.httpHeaders,
-        SubtitleTracks: tracks
-    }, true)
+        HttpHeaders: result.value.httpHeaders
+    }
+    ' Only a hit sets the field: a miss leaves the content exactly as it was before captions.
+    if tracks.count() > 0
+        fields.SubtitleTracks = tracks
+    end if
+    content.update(fields, true)
     m.video.content = content
     m.sessionContent = true
     m.video.control = "play"
