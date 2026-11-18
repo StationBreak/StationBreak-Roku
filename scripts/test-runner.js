@@ -2811,6 +2811,7 @@ section("6m playback subtitles", () => {
         path.join(staging, "jellyfin", "JfErrors.brs"),
         path.join(staging, "jellyfin", "JfAuth.brs"),
         path.join(staging, "jellyfin", "JfDevice.brs"),
+        path.join(staging, "jellyfin", "JfRequests.brs"),
         path.join(staging, "playback", "PlaybackUrl.brs"),
         path.join(staging, "playback", "PlaybackSubtitles.brs"),
         path.join(root, "tests", "playbacksubtitles.test.brs"),

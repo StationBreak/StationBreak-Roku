@@ -10,7 +10,14 @@
 ' Every eligible text subtitle is offered so the platform's own caption language setting picks (the Roku way); the reference chooses one itself
 ' because it has an in-app picker, a later slice here. Order: full subtitles first (the server's default among them first, then the server's
 ' order), FORCED ones (narrative-only) last and labelled, because the platform takes the first track whose language matches and a viewer who
-' turns captions on wants full ones. Same-language tracks are told apart only by that fixed label.
+' turns captions on wants full ones. Same-language tracks are told apart only by that fixed label (two full tracks of one language, say SDH and
+' plain, both read "eng": the price of showing no server text).
+'
+' DIFFERENCES FROM THE REFERENCE, for slice 2 (or an owner decision): (1) the reference plays the server's DefaultSubtitleIndex, which Jellyfin often
+' sets to a FORCED track so foreign-language lines show with captions off; the platform's automatic choice does nothing with captions off, so a
+' forced track here shows only if the viewer picks it. When the server's default is a forced track, slice 2 should set Video.subtitleTrack to it.
+' (2) the reference asks for one sidecar; this offers every text track, and every embedded one costs the server an extraction if the platform
+' fetches all SubtitleTracks URLs up front (open on a device).
 '
 ' NO CREDENTIAL IN THE URL (ADR-0016): the token goes in the Authorization header only. Whether the platform sends the content's HttpHeaders when it
 ' fetches a SubtitleTracks URL is not documented; it is unverified on a device (a refused fetch shows as no captions, nothing else).
@@ -22,7 +29,7 @@
 ' where Jellyfin passes on the file's B codes (fre, ger); a B-to-T table is the shortcut if so.
 
 ' The ContentNode.SubtitleTracks entries for `source` (as JfSourceOf reads it: { id, defaultSubtitleIndex, streams }) of item `itemId` on the
-' server `address` (a JfServerAddress value), as [{ Language, TrackName, Description }], default first, or [] when there is none.
+' server `address` (a JfServerAddress value), as [{ Language, TrackName, Description }]: the full default first, then the other full tracks, forced tracks last; [] when there is none.
 ' TrackName is the WebVTT URL. Language is the stream's code when it is exactly 3 letters (ISO 639-2, which is what Jellyfin sends and the
 ' platform matches), else "und". Description is the code (or "Subtitles"), with " (forced)" for a forced track: nothing else the server wrote is shown.
 function PlaybackSubtitleTracks(address as dynamic, itemId as dynamic, source as dynamic) as object
@@ -50,7 +57,7 @@ function PlaybackSubtitleTracks(address as dynamic, itemId as dynamic, source as
     for each stream in streams
         entry = PlaybackSubtitleEntry(address, itemId, sourceId, stream)
         if entry <> invalid
-            if PlaybackIsTrue(stream.lookup("isForced"))
+            if JfIsTrue(stream.lookup("isForced"))
                 forced.push(entry)
             else if PlaybackSameIndex(stream, wanted)
                 fullDefault.push(entry)
@@ -90,7 +97,7 @@ function PlaybackSubtitleEntry(address as dynamic, itemId as dynamic, sourceId a
     if language <> "und"
         description = language
     end if
-    if PlaybackIsTrue(stream.lookup("isForced"))
+    if JfIsTrue(stream.lookup("isForced"))
         description = description + " (forced)"
     end if
     return { Language: language, TrackName: built.value, Description: description }
@@ -98,22 +105,11 @@ end function
 
 ' True when `stream`'s index is the whole number `wanted` (either may be boxed on a device, so both are read as numbers first).
 function PlaybackSameIndex(stream as dynamic, wanted as dynamic) as boolean
-    if wanted = invalid or type(stream) <> "roAssociativeArray"
-        return false
-    end if
     index = stream.lookup("index")
     if not JfIsWhole(index) or not JfIsWhole(wanted)
         return false
     end if
     return index = wanted
-end function
-
-function PlaybackIsTrue(value as dynamic) as boolean
-    kind = type(value)
-    if kind = "Boolean" or kind = "roBoolean"
-        return value
-    end if
-    return false
 end function
 
 function PlaybackSubtitleLanguage(language as dynamic) as string

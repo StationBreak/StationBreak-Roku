@@ -66,6 +66,7 @@ sub main()
     check("a forced track is labelled by a fixed string", ordered[2].Description = "eng (forced)" and ordered[0].Description = "eng")
     forcedOnly = PlaybackSubtitleTracks(address, item, { id: "src1", defaultSubtitleIndex: invalid, streams: [forcedOf("subrip", "IN_STREAM", 7, "en-US")] })
     check("an unknown-language forced track is labelled Subtitles (forced)", forcedOnly[0].Description = "Subtitles (forced)" and forcedOnly[0].Language = "und")
+    ' The next two record the rule a device enforces (a type mismatch there is a crash); brs does not raise on them, so they do not prove the guard.
     check("a non-boolean isForced is not forced", PlaybackSubtitleTracks(address, item, { id: "src1", streams: [{ kind: "SUBTITLE", index: 3, codec: "srt", language: "eng", delivery: "SEPARATE", isForced: "yes" }] })[0].Description = "eng")
     check("a non-text delivery is refused without an error", PlaybackSubtitleTracks(address, item, { id: "src1", streams: [{ kind: "SUBTITLE", index: 3, codec: "srt", language: "eng", delivery: 5, isForced: false }] }).count() = 0)
     check("a non-text kind is refused without an error", PlaybackSubtitleTracks(address, item, { id: "src1", streams: [{ kind: 5, index: 3, codec: "srt", language: "eng", delivery: "SEPARATE", isForced: false }] }).count() = 0)
