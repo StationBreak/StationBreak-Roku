@@ -2912,6 +2912,17 @@ section("6k deep link", () => {
         mainBody("showSignIn"),
       ) &&
       /releaseSignOutDialog\(\)/.test(mainBody("onSignOutClosed")) &&
+      // an event that is not from the question that is up is ignored (a forced sign-out released it, or it was replaced)
+      /isSameNode\(dialog\)[\s\S]*return[\s\S]*releaseSignOutDialog\(\)/.test(
+        mainBody("onSignOutChoice"),
+      ) &&
+      /isSameNode\(m\.signOutDialog\)[\s\S]*return[\s\S]*releaseSignOutDialog\(\)/.test(
+        mainBody("onSignOutClosed"),
+      ) &&
+      // the gate heals itself: a question that is no longer the scene's dialog is let go, not held forever
+      /m\.top\.dialog\.isSameNode\(m\.signOutDialog\)[\s\S]*return[\s\S]*releaseSignOutDialog\(\)[\s\S]*m\.live\.deepLink/.test(
+        linkGate,
+      ) &&
       /releaseSignOutDialog\(\)/.test(mainBody("onSignOutChoice")) &&
       /id="deepLink"[^>]*onChange="onDeepLink"/.test(
         fs.readFileSync(
