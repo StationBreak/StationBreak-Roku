@@ -2816,7 +2816,7 @@ section("6k deep link", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 27 &&
+      ran >= 30 &&
       !out.includes("FAIL");
     record(
       "deep link",
@@ -2843,10 +2843,31 @@ section("6k deep link", () => {
   record(
     "main.bs sends launch args and roInputEvent through DeepLinkFrom",
     /DeepLinkFrom\(args\)/.test(mainText) &&
-      /roInputEvent/.test(mainText) &&
+      /kind = "roInputEvent"/.test(mainText) &&
       /DeepLinkFrom\(msg\.getInfo\(\)\)/.test(mainText) &&
-      /CreateObject\("roInput"\)/.test(mainText),
-    "main.bs does not parse both the launch args and the input event with DeepLinkFrom",
+      /CreateObject\("roInput"\)/.test(mainText) &&
+      /input\.setMessagePort\(port\)/.test(mainText) &&
+      (mainText.match(/scene\.deepLink = link/g) || []).length === 2,
+    "main.bs does not parse both the launch args and the input event with DeepLinkFrom, on the message port, into scene.deepLink",
+  );
+  // LiveScene's side, anchored to the routines: a link never outlives its session, never tunes under a dialog or to the channel already
+  // on, and tunes after the settle timer (a flood of input events costs one stream start).
+  const liveText = fs
+    .readFileSync(path.join(root, "src", "components", "LiveScene.bs"), "utf-8")
+    .replace(/^\s*'.*$/gm, "");
+  const liveBody = (name) => {
+    const at = liveText.search(new RegExp(`^sub ${name}\\(`, "m"));
+    return at < 0 ? "" : liveText.slice(at, liveText.indexOf("\nend sub", at));
+  };
+  const onLink = liveBody("onDeepLink");
+  record(
+    "LiveScene drops a pending deep link at sign-out and debounces a tune like a flip",
+    /m\.pendingLink = invalid/.test(liveBody("endSession")) &&
+      /getScene\(\)\.dialog <> invalid/.test(onLink) &&
+      /found\.id = m\.channel\.id/.test(onLink) &&
+      /m\.settleTimer\.control = "start"/.test(onLink) &&
+      !/emitTuned\(\)/.test(onLink),
+    "onDeepLink or endSession no longer holds the session, dialog, same-channel and settle rules",
   );
 });
 

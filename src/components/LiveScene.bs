@@ -645,6 +645,8 @@ sub onSessionChanged()
 end sub
 
 sub endSession()
+    ' A deep link waiting for a lineup belongs to the session that ended: the next account starts without it.
+    m.pendingLink = invalid
     ' Reporting ends first, in every mode: its task holds the session, and a sign-out must stop all use of the token.
     stopReporting()
     stopSessionCheck()
@@ -806,10 +808,15 @@ sub closeGuide()
 end sub
 
 ' A deep link (certification 5.1): tune the channel it names. With no session (not signed in) it is a normal launch, so it is dropped; with
-' a session but no lineup yet it waits for the first one (onLineup); an id the lineup does not hold is a normal launch too.
+' a session but no lineup yet it waits for the first one (onLineup); an id the lineup does not hold is a normal launch too. It is ignored
+' while a dialog (the Sign out question) is up, and for the channel already on. Like a flip it tunes after the settle timer, so a flood
+' of input events from outside costs one stream start, not one each.
 sub onDeepLink()
     link = m.top.deepLink
     if activeSession() = invalid or type(link) <> "roAssociativeArray"
+        return
+    end if
+    if m.top.getScene().dialog <> invalid
         return
     end if
     if m.channel = invalid
@@ -817,19 +824,24 @@ sub onDeepLink()
         return
     end if
     found = DeepLinkFind(m.order, link)
-    if found = invalid
+    if found = invalid or found.id = m.channel.id
         return
     end if
     if m.guideOpen
         closeGuide()
     end if
-    if m.channelsTask <> invalid
-        closeChannels()
+    channelsWereOpen = m.channelsTask <> invalid
+    closeChannels()
+    if channelsWereOpen and m.task <> invalid
+        ' What the viewer changed in Channels still has to reach the lineup (onChannelsEffect does the same).
+        startLineupTask()
     end if
     m.channel = found
+    m.guide.playingChannelId = m.channel.id
     showChannelCard()
     showBanner()
-    emitTuned()
+    m.settleTimer.control = "stop"
+    m.settleTimer.control = "start"
 end sub
 
 sub onGuideAction(event as object)

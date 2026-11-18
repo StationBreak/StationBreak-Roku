@@ -34,6 +34,10 @@ sub main()
     longest = string(DeepLinkMaxIdChars(), "x")
     check("an id of the longest length is taken", DeepLinkFrom({ mediaType: "live", contentId: longest }) <> invalid)
     check("an id one longer is refused", DeepLinkFrom({ mediaType: "live", contentId: longest + "x" }) = invalid)
+    check("a numeric media type is refused", DeepLinkFrom({ mediaType: 7, contentId: "chan-a" }) = invalid)
+    padded = DeepLinkFrom({ mediaType: "live", contentId: " chan-a " })
+    check("a padded id is taken as it is, and so finds no channel", padded <> invalid and DeepLinkFind([{ id: "chan-a", number: 1 }], padded) = invalid)
+    check("a non-ASCII id is taken (only ASCII control characters are refused)", DeepLinkFrom({ mediaType: "live", contentId: "ch" + chr(233) + "a" }) <> invalid)
     check("extra keys are ignored", DeepLinkFrom({ mediaType: "live", contentId: "chan-a", extra: "x" }) <> invalid)
     ' --- DeepLinkFind
     order = [{ id: "chan-a", number: 1 }, { id: "chan-b", number: 2 }, { id: "chan-c", number: 3 }]
