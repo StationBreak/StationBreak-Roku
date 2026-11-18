@@ -3334,16 +3334,35 @@ section("6i manifest art", () => {
     if (at > 0 && !line.startsWith("#"))
       manifest[line.slice(0, at).trim()] = line.slice(at + 1).trim();
   }
-  // Roku's static analysis flags a channel that never fires AppLaunchComplete (an error): MainScene fires it when the live scene first shows.
+  // Roku's static analysis flags a channel that never fires AppLaunchComplete (an error), and it measures the launch to it: MainScene fires it
+  // once, from onLiveRendered, when LiveScene's `rendered` field goes true (a picture playing or a card at rest). Comments are stripped
+  // first, so a commented-out call does not count.
+  const code = (file) =>
+    fs
+      .readFileSync(path.join(root, "src", "components", file), "utf-8")
+      .replace(/^\s*'.*$/gm, "");
+  const mainCode = code("MainScene.bs");
   record(
-    "MainScene signals the AppLaunchComplete beacon",
-    /signalBeacon\("AppLaunchComplete"\)/.test(
-      fs.readFileSync(
-        path.join(root, "src", "components", "MainScene.bs"),
-        "utf-8",
+    "MainScene signals AppLaunchComplete once, from onLiveRendered",
+    /sub onLiveRendered\(\)[\s\S]*?not m\.launchSignalled[\s\S]*?signalBeacon\("AppLaunchComplete"\)[\s\S]*?end sub/.test(
+      mainCode,
+    ) &&
+      (mainCode.match(/signalBeacon\("AppLaunchComplete"\)/g) || []).length ===
+        1 &&
+      /observeField\("rendered", "onLiveRendered"\)/.test(mainCode),
+    "AppLaunchComplete is not signalled once, behind m.launchSignalled, from onLiveRendered",
+  );
+  record(
+    "LiveScene sets rendered for a playing picture and for a resting card",
+    /m\.top\.rendered = true/.test(code("LiveScene.bs")) &&
+      /showRestCard\(/.test(code("LiveScene.bs")) &&
+      /id="rendered"/.test(
+        fs.readFileSync(
+          path.join(root, "src", "components", "LiveScene.xml"),
+          "utf-8",
+        ),
       ),
-    ),
-    'no signalBeacon("AppLaunchComplete") in MainScene.bs',
+    "LiveScene never sets its rendered field",
   );
   const staging = path.join(root, "out", ".roku-deploy-staging");
   const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
