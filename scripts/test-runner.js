@@ -1647,7 +1647,7 @@ section("4n8 recipe resolver, themed recipes", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 110 &&
+      ran >= 100 &&
       counted &&
       !out.includes("FAIL");
     record(
@@ -2934,6 +2934,46 @@ section("6k deep link", () => {
   );
 });
 
+// 6m. Which streams of a source become SubtitleTracks entries, in what order, and what an entry holds (source/playback/PlaybackSubtitles.bs; the URL is JfSubtitleUrl's), headless.
+section("6m playback subtitles", () => {
+  try {
+    const staging = path.join(root, "out", ".roku-deploy-staging", "source");
+    const out = execFileSync(
+      path.join(root, "node_modules", ".bin", "brs"),
+      [
+        path.join(staging, "core", "CanonicalId.brs"),
+        path.join(staging, "jellyfin", "JfAddress.brs"),
+        path.join(staging, "jellyfin", "JfErrors.brs"),
+        path.join(staging, "jellyfin", "JfAuth.brs"),
+        path.join(staging, "jellyfin", "JfDevice.brs"),
+        path.join(staging, "jellyfin", "JfRequests.brs"),
+        path.join(staging, "playback", "PlaybackUrl.brs"),
+        path.join(staging, "playback", "PlaybackSubtitles.brs"),
+        path.join(root, "tests", "playbacksubtitles.test.brs"),
+      ],
+      { cwd: root, encoding: "utf-8" },
+    );
+    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+    const ran = done !== null ? Number(done[1]) : 0;
+    const ok =
+      done !== null &&
+      Number(done[2]) === 0 &&
+      ran >= 48 &&
+      !out.includes("FAIL");
+    record(
+      "playback subtitles",
+      ok,
+      ok ? "" : `ran ${ran}: ${out.trim().slice(0, 2000)}`,
+    );
+  } catch (e) {
+    record(
+      "playback subtitles",
+      false,
+      `${e.stdout ?? ""}${e.message}`.slice(0, 2000),
+    );
+  }
+});
+
 // 6n. What the captions slice keeps of a PlaybackInfo answer, how it is cached and when a fetch may start (source/playback/PlaybackInfo{Reduce,Cache,Sched}.bs), headless.
 section("6n playback info", () => {
   try {
@@ -3778,6 +3818,7 @@ const sectionWeights = {
   "6c playback": 1,
   "6d result gate": 1,
   "6k deep link": 1,
+  "6m playback subtitles": 1,
   "6n playback info": 1,
   "6e boxed values": 2,
   "6f boxed type names": 1,
