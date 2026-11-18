@@ -105,5 +105,24 @@ sub main()
     check("an empty language is und", PlaybackSubtitleLanguage("") = "und")
     und = PlaybackSubtitleTracks(address, item, { id: "src1", streams: [streamOf("subrip", "SEPARATE", 3, "en-US")] })
     check("an unknown language gives Language und and Description Subtitles", und[0].Language = "und" and und[0].Description = "Subtitles")
+    testAddress()
     print "DONE " + stri(m.total) + " checks, " + stri(m.failed) + " failed"
+end sub
+
+
+' The address built from a session's base URL names the same origin and path as PlaybackBaseUrl, which the master URL is built from.
+sub testAddress()
+    bases = ["https://media.example.com:8920/jf", "http://192.168.1.20:8096", "https://media.example.com", "https://media.example.com:8920/a/b", "http://[fd00::1]:8096", "http://media.local"]
+    for each base in bases
+        address = PlaybackSubtitleAddress(base)
+        check("an address is built from " + base, address <> invalid)
+        if address <> invalid
+            check("and it names the same base as PlaybackBaseUrl for " + base, JfAddressBaseUrl(address) = PlaybackBaseUrl(base).url)
+        end if
+    end for
+    check("a base URL with a trailing slash names the same base", JfAddressBaseUrl(PlaybackSubtitleAddress("https://media.example.com/")) = PlaybackBaseUrl("https://media.example.com/").url)
+    check("a default https port is filled in", PlaybackSubtitleAddress("https://media.example.com").port = 443)
+    check("a default http port is filled in", PlaybackSubtitleAddress("http://media.local").port = 80)
+    check("text that is not a base URL gives no address", PlaybackSubtitleAddress("not a url") = invalid and PlaybackSubtitleAddress("") = invalid and PlaybackSubtitleAddress(invalid) = invalid and PlaybackSubtitleAddress(5) = invalid)
+    check("a sidecar url built on that address starts with the master's base", instr(1, JfStreamUrl(PlaybackSubtitleAddress("https://media.example.com:8920/jf"), ["Videos", "x"], []), PlaybackBaseUrl("https://media.example.com:8920/jf").url) = 1)
 end sub

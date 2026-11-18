@@ -42,6 +42,18 @@
     <script type="text/brightscript" uri="pkg:/source/core/CanonicalId.bs" />
     <script type="text/brightscript" uri="pkg:/source/playback/PlaybackUrl.bs" />
     <script type="text/brightscript" uri="pkg:/source/playback/PlaybackOnAir.bs" />
+    <script type="text/brightscript" uri="pkg:/source/playback/PlaybackInfoReduce.bs" />
+    <script type="text/brightscript" uri="pkg:/source/playback/PlaybackInfoCache.bs" />
+    <script type="text/brightscript" uri="pkg:/source/playback/PlaybackInfoSched.bs" />
+    <script type="text/brightscript" uri="pkg:/source/playback/PlaybackSubtitles.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfAddress.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfAuth.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfErrors.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfDevice.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfRequests.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/StrictJson.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/NameFold.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfWire.bs" />
     <script type="text/brightscript" uri="pkg:/source/playback/ReportVisit.bs" />
     <script type="text/brightscript" uri="pkg:/source/playback/TransportMath.bs" />
     <script type="text/brightscript" uri="pkg:/source/playback/LiveTransport.bs" />
@@ -59,6 +71,7 @@
         <ChannelsOverlay id="channels" visible="false" />
         <Timer id="settleTimer" repeat="false" duration="0.4" />
         <Timer id="blockTimer" repeat="false" duration="1" />
+        <Timer id="piTimer" repeat="false" duration="0.15" />
         <Timer id="transportTimer" repeat="true" duration="0.5" />
         <Timer id="tickTimer" repeat="true" duration="60" control="start" />
     </children>
