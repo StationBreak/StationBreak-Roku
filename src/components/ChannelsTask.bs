@@ -143,8 +143,8 @@ function channelsList(screen as object) as object
     return { entries: entries, at: at, resetAt: resetAt, serial: screen.rowsSerial }
 end function
 
-' The view of `screen` over its drawn `list`: only the entries the overlay shows (a window of visibleRows around the focus, the
-' overlay's own rule), so a key press copies a dozen entries to the render thread, not the whole list.
+' The view of `screen` over its drawn `list`: only the window of entries the overlay draws (ChannelsWindow, applied here and nowhere
+' else), so a key press copies a dozen entries to the render thread, not the whole list.
 function channelsView(screen as object, list as object) as object
     entries = list.entries
     focusIndex = 0
@@ -156,23 +156,12 @@ function channelsView(screen as object, list as object) as object
             focusIndex = found
         end if
     end if
-    shown = 12
-    first = focusIndex - 5
-    if first > entries.count() - shown
-        first = entries.count() - shown
-    end if
-    if first < 0
-        first = 0
-    end if
-    last = first + shown - 1
-    if last > entries.count() - 1
-        last = entries.count() - 1
-    end if
+    shown = ChannelsWindow(entries.count(), focusIndex)
     window = []
-    for index = first to last
+    for index = shown.first to shown.last
         window.push(entries[index])
     end for
-    view = { ready: true, entries: window, focusIndex: focusIndex - first, panel: invalid, message: screen.message }
+    view = { ready: true, entries: window, focusIndex: shown.focus, panel: invalid, message: screen.message }
     if screen.confirmingReset = true
         view.panel = { title: ChannelsResetText(), choices: ["Reset", "Cancel"], choice: screen.choice }
     else if type(screen.panel) = "roAssociativeArray"

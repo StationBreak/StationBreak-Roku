@@ -45,11 +45,7 @@ sub onView(event as object)
     JfDebugTrace("channels:renderms", invalid, clock.TotalMilliseconds())
 end sub
 
-' The rows shown at once, and their height.
-function visibleRows() as integer
-    return 12
-end function
-
+' The height of a row; how many there are is ChannelsWindowRows().
 function rowHeight() as integer
     return 64
 end function
@@ -72,21 +68,15 @@ sub render(view as dynamic)
     end if
     m.line.text = ""
     m.message.text = view.message
-    ' ChannelsTask already sends only the window of entries to show (at most visibleRows); the same rule here keeps any longer list right.
+    ' ChannelsTask sends exactly the window to draw (ChannelsWindow): every entry here is drawn, and focusIndex is within them.
     entries = view.entries
-    first = view.focusIndex - 5
-    if first > entries.count() - visibleRows()
-        first = entries.count() - visibleRows()
+    ' Never past the slots: a longer list is cut, not windowed again (and not a render-thread crash).
+    last = entries.count() - 1
+    if last > m.slots.count() - 1
+        last = m.slots.count() - 1
     end if
-    if first < 0
-        first = 0
-    end if
-    last = first + visibleRows() - 1
-    if last > entries.count() - 1
-        last = entries.count() - 1
-    end if
-    for index = first to last
-        drawEntry(entries[index], m.slots[index - first], index = view.focusIndex and view.panel = invalid, index = view.focusIndex)
+    for index = 0 to last
+        drawEntry(entries[index], m.slots[index], index = view.focusIndex and view.panel = invalid, index = view.focusIndex)
     end for
     if view.panel <> invalid
         drawPanel(view.panel)
@@ -108,7 +98,7 @@ sub ensureSlots()
         return
     end if
     m.slots = []
-    for index = 0 to visibleRows() - 1
+    for index = 0 to ChannelsWindowRows() - 1
         group = CreateObject("roSGNode", "Group")
         group.translation = [0, 130 + index * rowHeight()]
         slot = {
