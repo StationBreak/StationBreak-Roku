@@ -14,7 +14,7 @@
         <field id="event" type="assocarray" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/ReportTask.bs" />
-    <script type="text/brightscript" uri="pkg:/components/TaskSession.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/TaskSession.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/StrictJson.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/CanonicalId.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/NameFold.bs" />

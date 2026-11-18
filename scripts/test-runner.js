@@ -3015,7 +3015,7 @@ section("6n playback info", () => {
   }
 });
 
-// 6o. The captions slice's PlaybackInfo wiring (components/LiveScene.bs, PlaybackInfoTask.*, TaskSession.bs). SceneGraph does not run headless, so these are
+// 6o. The captions slice's PlaybackInfo wiring (components/LiveScene.bs, PlaybackInfoTask.*, source/platform/TaskSession.bs). SceneGraph does not run headless, so these are
 // source checks, each anchored to its routine's body (full-line comments stripped): the gate before a store, "notsent" never stored, SessionExpired to the
 // session check, the teardown at the top of endSession and in dropLineup, one node kept as the slot holder, one track, the master URL untouched, the task
 // reading the stored session itself and checking it and `cancel` before it sends, no token on a field.
@@ -3129,7 +3129,7 @@ section("6o playback info wiring", () => {
     "playItem leaves the master URL as it was (mediaSourceId stays the item id) and adds at most one SubtitleTracks entry, from the cache only",
     /mediaSourceId: what\.itemId/.test(play) &&
       /piTracksFor\(session, what\.itemId\)/.test(play) &&
-      /content\.SubtitleTracks = tracks/.test(play) &&
+      /SubtitleTracks: tracks/.test(play) &&
       /return \[all\[0\]\]/.test(tracksFor) &&
       /PlaybackSubtitleAddress\(session\.baseUrl\)/.test(tracksFor),
     "playItem changed the master input, or the tracks are not one entry from the cache",
@@ -3152,7 +3152,7 @@ section("6o playback info wiring", () => {
   );
   record(
     "LiveScene's component XML has the PlaybackInfo scripts and the timer",
-    /PlaybackInfoReduce\.bs/.test(liveXml) &&
+    !/PlaybackInfoReduce\.bs/.test(liveXml) &&
       /PlaybackInfoCache\.bs/.test(liveXml) &&
       /PlaybackInfoSched\.bs/.test(liveXml) &&
       /PlaybackSubtitles\.bs/.test(liveXml) &&

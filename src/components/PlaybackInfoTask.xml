@@ -19,7 +19,7 @@
         <field id="result" type="assocarray" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/PlaybackInfoTask.bs" />
-    <script type="text/brightscript" uri="pkg:/components/TaskSession.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/TaskSession.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/StrictJson.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/CanonicalId.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/NameFold.bs" />
@@ -40,7 +40,6 @@
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfSession.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfSignIn.bs" />
     <script type="text/brightscript" uri="pkg:/source/platform/SessionStore.bs" />
-    <script type="text/brightscript" uri="pkg:/source/playback/ReportServer.bs" />
     <script type="text/brightscript" uri="pkg:/source/playback/PlaybackInfoReduce.bs" />
     <script type="text/brightscript" uri="pkg:/source/playback/PlaybackInfoCache.bs" />
 </component>

@@ -20,9 +20,26 @@ function taskStoredSession() as dynamic
     return made.value
 end function
 
+' Whether the scene's session in memory (m.global.session) is set and carries `session`'s token. Only a boolean leaves here; neither token is
+' copied or kept.
+function TaskSceneSignedIn(session as object) as boolean
+    held = m.global.session
+    if type(held) <> "roAssociativeArray"
+        return false
+    end if
+    token = held.lookup("token")
+    if type(token) <> "roString" and type(token) <> "String"
+        return false
+    end if
+    if token = ""
+        return false
+    end if
+    return token = session.token
+end function
+
 ' Whether `session` is still the signed-in one: the scene's session in memory (always cleared on sign-out) and the stored one.
 function taskSessionStill(session as object) as boolean
-    if not ReportServerSignedIn(session)
+    if not TaskSceneSignedIn(session)
         return false
     end if
     latest = taskStoredSession()

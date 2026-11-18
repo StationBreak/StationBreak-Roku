@@ -42,7 +42,6 @@
     <script type="text/brightscript" uri="pkg:/source/core/CanonicalId.bs" />
     <script type="text/brightscript" uri="pkg:/source/playback/PlaybackUrl.bs" />
     <script type="text/brightscript" uri="pkg:/source/playback/PlaybackOnAir.bs" />
-    <script type="text/brightscript" uri="pkg:/source/playback/PlaybackInfoReduce.bs" />
     <script type="text/brightscript" uri="pkg:/source/playback/PlaybackInfoCache.bs" />
     <script type="text/brightscript" uri="pkg:/source/playback/PlaybackInfoSched.bs" />
     <script type="text/brightscript" uri="pkg:/source/playback/PlaybackSubtitles.bs" />
