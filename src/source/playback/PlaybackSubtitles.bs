@@ -1,0 +1,127 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+' The sidecar subtitles a Video node can be given for one item, as ContentNode.SubtitleTracks entries. Pure: no clock, no network, no node,
+' nothing printed or logged. The URL of each track is JfSubtitleUrl's (JfDevice.bs, the port of the reference's HlsUrls.subtitle: the session's
+' address and ids only, no credential, no query); this module only decides WHICH streams get one and what the entry holds.
+'
+' This channel plays HLS only (PlaybackContent builds master.m3u8), and an HLS playlist carries no text subtitle. So, as the reference's
+' PlaybackResolver does on an HLS route, an EMBEDDED text subtitle (delivery IN_STREAM) is fetched as WebVTT too: the server extracts it
+' (ADR-0016, update 2026-10-22). A picture subtitle is burned in, never sent as text, and has no track.
+'
+' Every eligible text subtitle is offered so the platform's own caption language setting picks (the Roku way); the reference chooses one itself
+' because it has an in-app picker, a later slice here. Order: full subtitles first (the server's default among them first, then the server's
+' order), FORCED ones (narrative-only) last and labelled, because the platform takes the first track whose language matches and a viewer who
+' turns captions on wants full ones. Same-language tracks are told apart only by that fixed label (two full tracks of one language, say SDH and
+' plain, both read "eng": the price of showing no server text).
+'
+' DIFFERENCES FROM THE REFERENCE, for slice 2 (or an owner decision): (1) the reference plays the server's DefaultSubtitleIndex, which Jellyfin often
+' sets to a FORCED track so foreign-language lines show with captions off; the platform's automatic choice does nothing with captions off, so a
+' forced track here shows only if the viewer picks it. When the server's default is a forced track, slice 2 should set Video.subtitleTrack to it.
+' (2) the reference asks for one sidecar; this offers every text track, and every embedded one costs the server an extraction if the platform
+' fetches all SubtitleTracks URLs up front (open on a device).
+'
+' NO CREDENTIAL IN THE URL (ADR-0016): the token goes in the Authorization header only. Whether the platform sends the content's HttpHeaders when it
+' fetches a SubtitleTracks URL is not documented; it is unverified on a device (a refused fetch shows as no captions, nothing else).
+'
+' Not wired yet: playItem builds the master URL from the item id alone and does not hold the item's streams. A later slice fetches PlaybackInfo
+' (JfParsePlaybackInfo) and hands the session's address and the source to PlaybackSubtitleTracks. That slice must build the master URL and the subtitle
+' URLs from ONE address (PlaybackContent builds the master from base-URL text with its own query; JfHlsUrl and JfSubtitleUrl take an address value),
+' or the two can drift (base path, port, IPv6 brackets). Open on a device: whether the platform's language match wants ISO 639-2/T codes (fra, deu)
+' where Jellyfin passes on the file's B codes (fre, ger); a B-to-T table is the shortcut if so.
+
+' The ContentNode.SubtitleTracks entries for `source` (as JfSourceOf reads it: { id, defaultSubtitleIndex, streams }) of item `itemId` on the
+' server `address` (a JfServerAddress value), as [{ Language, TrackName, Description }]: the full default first, then the other full tracks, forced tracks last; [] when there is none.
+' TrackName is the WebVTT URL. Language is the stream's code when it is exactly 3 letters (ISO 639-2, which is what Jellyfin sends and the
+' platform matches), else "und". Description is the code (or "Subtitles"), with " (forced)" for a forced track: nothing else the server wrote is shown.
+function PlaybackSubtitleTracks(address as dynamic, itemId as dynamic, source as dynamic) as object
+    tracks = []
+    if type(source) <> "roAssociativeArray"
+        return tracks
+    end if
+    streams = source.lookup("streams")
+    if type(streams) <> "roArray"
+        return tracks
+    end if
+    wanted = source.lookup("defaultSubtitleIndex")
+    ' A device boxes what it reads out of an associative array, and brs's join refuses a boxed string: the ids are made plain text here
+    ' (the boxed-id check in the tests fails without this).
+    sourceId = source.lookup("id")
+    if PlaybackIsText(sourceId)
+        sourceId = "" + sourceId
+    end if
+    if PlaybackIsText(itemId)
+        itemId = "" + itemId
+    end if
+    fullDefault = []
+    full = []
+    forced = []
+    for each stream in streams
+        entry = PlaybackSubtitleEntry(address, itemId, sourceId, stream)
+        if entry <> invalid
+            if JfIsTrue(stream.lookup("isForced"))
+                forced.push(entry)
+            else if PlaybackSameIndex(stream, wanted)
+                fullDefault.push(entry)
+            else
+                full.push(entry)
+            end if
+        end if
+    end for
+    for each group in [fullDefault, full, forced]
+        for each entry in group
+            tracks.push(entry)
+        end for
+    end for
+    return tracks
+end function
+
+' One track entry, or invalid for a stream that is not a text subtitle with a sidecar URL.
+function PlaybackSubtitleEntry(address as dynamic, itemId as dynamic, sourceId as dynamic, stream as dynamic) as dynamic
+    if type(stream) <> "roAssociativeArray"
+        return invalid
+    end if
+    delivery = stream.lookup("delivery")
+    if not PlaybackIsText(delivery) or not PlaybackIsText(stream.lookup("kind"))
+        return invalid
+    end if
+    if delivery <> "SEPARATE" and delivery <> "IN_STREAM"
+        return invalid
+    end if
+    ' An embedded text subtitle is asked for as a sidecar (the server extracts it); JfSubtitleUrl reads only SEPARATE.
+    asSidecar = { kind: stream.lookup("kind"), index: stream.lookup("index"), codec: stream.lookup("codec"), delivery: "SEPARATE" }
+    built = JfSubtitleUrl(address, itemId, sourceId, asSidecar)
+    if not built.ok or built.value = invalid
+        return invalid
+    end if
+    language = PlaybackSubtitleLanguage(stream.lookup("language"))
+    description = "Subtitles"
+    if language <> "und"
+        description = language
+    end if
+    if JfIsTrue(stream.lookup("isForced"))
+        description = description + " (forced)"
+    end if
+    return { Language: language, TrackName: built.value, Description: description }
+end function
+
+' True when `stream`'s index is the whole number `wanted` (either may be boxed on a device, so both are read as numbers first).
+function PlaybackSameIndex(stream as dynamic, wanted as dynamic) as boolean
+    index = stream.lookup("index")
+    if not JfIsWhole(index) or not JfIsWhole(wanted)
+        return false
+    end if
+    return index = wanted
+end function
+
+function PlaybackSubtitleLanguage(language as dynamic) as string
+    if not PlaybackIsText(language)
+        return "und"
+    end if
+    if len(language) <> 3
+        return "und"
+    end if
+    folded = lcase(language)
+    if not PlaybackAllIn(folded, "abcdefghijklmnopqrstuvwxyz")
+        return "und"
+    end if
+    return folded
+end function
