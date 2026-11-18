@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component name="SpikeScene" extends="Scene">
+    <interface>
+        <field id="route" type="string" onChange="onRoute" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/SpikeScene.brs" />
+    <children>
+        <Video id="video" translation="[0,0]" width="1920" height="1080" />
+        <Label id="status" translation="[40,40]" width="1840" font="font:MediumBoldSystemFont" color="0xFFFF00FF" />
+    </children>
+</component>
