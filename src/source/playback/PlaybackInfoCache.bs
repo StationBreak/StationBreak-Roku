@@ -1,0 +1,139 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+' A small cache of what the captions slice knows about each item, kept by the scene (docs/design/captions-slice2-playbackinfo.md). Pure: the caller
+' passes the clock (a monotonic millisecond count, m.checkClock.TotalMilliseconds()), nothing here reads one, prints or logs.
+'
+' A cache is an associative array made by PlaybackCacheNew() and changed in place. It holds, per ITEM ID THE CLIENT ASKED FOR (never an id from an
+' answer; PlaybackCacheKey is the one key rule, the canonical id, used by the reduce, the cache and the scheduler alike), one entry { kind, source, atMs }
+' of the kinds PlaybackInfoReduce gives: "subtitles" (a reduced source), "none" (no subtitles: kept for the full lifetime so an item without any is not
+' asked again every minute) and "failed" (a short lifetime, so an item that keeps failing is not waited on at every tune). A "notsent" result is
+' never stored. The cache is bound to a session FINGERPRINT (ResultGateFingerprint) and FAILS CLOSED: a fingerprint that is not non-empty text (""
+' is what ResultGateFingerprint gives when nobody is signed in) is a miss that empties the cache and stores nothing; a different fingerprint is a miss
+' that empties it (an unbound cache's fingerprint is "", never invalid). At most 32 entries (the oldest go first). A clock that went backwards (the 32-bit count wraps after about 24.8 days) makes an entry
+' expired, never newer. The entries hold no name, path, URL, token or play session id. A hit returns the cached source itself: treat it as read-only.
+
+function PlaybackCacheMaxEntries() as integer
+    return 32
+end function
+
+' How long an entry of `kind` is good, in milliseconds.
+function PlaybackCacheLifetimeMs(kind as string) as double
+    if kind = "failed"
+        return 60000#
+    end if
+    return 600000#
+end function
+
+' The key for an item id: its canonical form (32 lower-case hex), or invalid for anything that is not an id.
+function PlaybackCacheKey(itemId as dynamic) as dynamic
+    return JfIdOf(itemId)
+end function
+
+' The fingerprint is "" (never invalid) when the cache is unbound, so it is always text and JfSame can compare it without a guard.
+function PlaybackCacheNew() as object
+    return { fingerprint: "", entries: {}, order: [] }
+end function
+
+sub PlaybackCacheClear(cache as object)
+    cache.fingerprint = ""
+    cache.entries = {}
+    cache.order = []
+end sub
+
+' { kind, source }: kind "subtitles", "none" or "failed" for a fresh entry, "miss" otherwise (unknown, expired, or another session's).
+function PlaybackCacheLookup(cache as object, fingerprint as dynamic, nowMs as double, itemId as dynamic) as object
+    miss = { kind: "miss", source: invalid }
+    if not PlaybackCacheBind(cache, fingerprint)
+        return miss
+    end if
+    key = PlaybackCacheKey(itemId)
+    if key = invalid
+        return miss
+    end if
+    entry = cache.entries.lookup(key)
+    if type(entry) <> "roAssociativeArray"
+        return miss
+    end if
+    age = nowMs - entry.atMs
+    if age < 0# or age >= PlaybackCacheLifetimeMs(entry.kind)
+        PlaybackCacheRemove(cache, key)
+        return miss
+    end if
+    return { kind: entry.kind, source: entry.source }
+end function
+
+' Keeps `entry` ({ kind, source } as PlaybackInfoReduce gives it) for `itemId`. A bad or different fingerprint empties the cache first (and a bad
+' one stores nothing). An entry of an unknown kind (including "notsent"), a key that is not an id, or a subtitles entry with no source is not stored.
+sub PlaybackCacheStore(cache as object, fingerprint as dynamic, nowMs as double, itemId as dynamic, entry as dynamic)
+    if not PlaybackCacheBind(cache, fingerprint)
+        return
+    end if
+    key = PlaybackCacheKey(itemId)
+    if key = invalid or type(entry) <> "roAssociativeArray"
+        return
+    end if
+    kindText = entry.lookup("kind")
+    if not JfIsText(kindText)
+        return
+    end if
+    ' The matched literal is stored, not the caller's spelling; a "none" or "failed" entry holds no source.
+    kind = ""
+    if JfSame(kindText, "subtitles")
+        kind = "subtitles"
+    else if JfSame(kindText, "none")
+        kind = "none"
+    else if JfSame(kindText, "failed")
+        kind = "failed"
+    else
+        return
+    end if
+    source = invalid
+    if kind = "subtitles"
+        stored = entry.lookup("source")
+        if type(stored) <> "roAssociativeArray"
+            return
+        end if
+        ' Defence in depth for the plan's "a source is used only when its id equals the asked item id": a source under another id is not stored.
+        sourceKey = PlaybackCacheKey(stored.lookup("id"))
+        if sourceKey = invalid
+            return
+        end if
+        if sourceKey <> key
+            return
+        end if
+        ' Only the three fields the plan keeps, whatever else the caller's object holds.
+        source = { id: stored.lookup("id"), defaultSubtitleIndex: stored.lookup("defaultSubtitleIndex"), streams: stored.lookup("streams") }
+    end if
+    PlaybackCacheRemove(cache, key)
+    cache.entries[key] = { kind: kind, source: source, atMs: nowMs }
+    cache.order.push(key)
+    while cache.order.count() > PlaybackCacheMaxEntries()
+        oldest = cache.order.shift()
+        cache.entries.delete(oldest)
+    end while
+end sub
+
+sub PlaybackCacheRemove(cache as object, key as string)
+    if cache.entries.doesExist(key)
+        cache.entries.delete(key)
+        for index = cache.order.count() - 1 to 0 step -1
+            if cache.order[index] = key
+                cache.order.delete(index)
+            end if
+        end for
+    end if
+end sub
+
+' Binds the cache to `fingerprint` and says whether it may be used. False, with the cache emptied, for a fingerprint that is not non-empty text
+' or differs from the one the cache holds entries for.
+function PlaybackCacheBind(cache as object, fingerprint as dynamic) as boolean
+    if JfLenOf(fingerprint) < 1
+        PlaybackCacheClear(cache)
+        return false
+    end if
+    ' A different fingerprint empties the cache, then the cache is bound to the new one (clearing an empty cache costs nothing).
+    if not JfSame(cache.fingerprint, fingerprint)
+        PlaybackCacheClear(cache)
+    end if
+    cache.fingerprint = fingerprint
+    return true
+end function

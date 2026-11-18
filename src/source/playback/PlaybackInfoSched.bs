@@ -1,0 +1,109 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+' When the captions slice may start a PlaybackInfo fetch (docs/design/captions-slice2-playbackinfo.md). Pure: the caller passes the clock (monotonic
+' milliseconds), whether the one task slot is busy, and the cache; nothing here reads a clock, starts a task, prints or logs.
+'
+' The rule: the scene runs at most ONE fetch node at a time, app-wide (a Task cannot be stopped); `slotBusy` is the held node's own state
+' (held <> invalid and held.state = "run"), never anything kept here. While it runs only the LATEST wanted item is kept as pending. A pending item
+' starts when the slot is free, its quiet period (150 ms after a landing, 0 after a guide tune or the launch) is over, and at least 1 s has passed since the last
+' start. A pending item that is by then a cache hit or a remembered failure (the scheduler asks the cache itself) is dropped, not asked. The item
+' being fetched needs no special rule: its result is stored before the next Next, and then it is a hit. A teardown (sign-out, a dropped lineup) clears
+' the pending item but KEEPS the last start time: clearing it would weaken the one-per-second bound for nothing, since the held node blocks.
+'
+' Next answers { action: "start", itemId, fingerprint }, { action: "wait", ms } (ask again after that long), { action: "busy" } (the slot is taken: ask again when
+' the held node ends, or poll) or { action: "none" } (nothing pending). Items are keyed by PlaybackCacheKey (the canonical id) everywhere.
+'
+' The pending item carries the fingerprint it was wanted under; Next drops it when the fingerprint it is given now differs (a missed teardown cannot send account
+' A's wanted item under account B), and the "start" answer carries that fingerprint, so the caller stamps its node with it and stores the late result under it
+' (after the gate), never under the current one.
+'
+' A "start" answer is ATOMIC: Next itself records the start time and clears the pending item, so a caller that asks twice cannot start twice and nothing has to
+' be remembered afterwards. The caller then sets its held node (so `slotBusy` is true from then on) and stores the node's reduced result BEFORE it asks again (the
+' finished item is then a cache hit, which is the only thing that stops a second fetch of it). A node that ends with no result must still be followed by a Next.
+' With no usable fingerprint (nobody signed in) nothing starts: the pending item is dropped.
+'
+' A scheduler is an associative array made by PlaybackSchedNew() and changed in place.
+
+function PlaybackSchedQuietMs() as double
+    return 150#
+end function
+
+function PlaybackSchedGapMs() as double
+    return 1000#
+end function
+
+function PlaybackSchedNew() as object
+    return { pending: invalid, pendingFingerprint: "", readyAtMs: 0#, lastStartMs: invalid }
+end function
+
+' The viewer wants `itemId` (a landing: not immediate; a guide or Channels tune, a miss, or the launch: immediate). The latest wanted item
+' replaces the pending one. An id that is not an id is ignored.
+sub PlaybackSchedWant(sched as object, itemId as dynamic, nowMs as double, immediate as boolean, fingerprint as dynamic)
+    key = PlaybackCacheKey(itemId)
+    if key = invalid or JfLenOf(fingerprint) < 1
+        return
+    end if
+    sched.pending = key
+    sched.pendingFingerprint = fingerprint
+    quiet = PlaybackSchedQuietMs()
+    if immediate
+        quiet = 0#
+    end if
+    sched.readyAtMs = nowMs + quiet
+end sub
+
+' What to do now. The cache and its `fingerprint` are asked about the pending item (a hit or a remembered failure drops it).
+function PlaybackSchedNext(sched as object, nowMs as double, slotBusy as boolean, cache as object, fingerprint as dynamic) as object
+    if sched.pending = invalid
+        return { action: "none" }
+    end if
+    ' Two ifs, not one `or`: BrightScript does not short-circuit, and JfSame takes strings, so it must not be reached with a fingerprint that is not text.
+    if JfLenOf(fingerprint) < 1
+        sched.pending = invalid
+        return { action: "none" }
+    end if
+    if not JfSame(sched.pendingFingerprint, fingerprint)
+        sched.pending = invalid
+        return { action: "none" }
+    end if
+    if PlaybackCacheLookup(cache, fingerprint, nowMs, sched.pending).kind <> "miss"
+        sched.pending = invalid
+        return { action: "none" }
+    end if
+    if slotBusy
+        return { action: "busy" }
+    end if
+    ' A ready time further off than a quiet period means the clock wrapped since the Want: ready now.
+    if sched.readyAtMs - nowMs > PlaybackSchedQuietMs()
+        sched.readyAtMs = nowMs
+    end if
+    waitMs = 0#
+    if nowMs < sched.readyAtMs
+        waitMs = sched.readyAtMs - nowMs
+    end if
+    if sched.lastStartMs <> invalid
+        sinceMs = nowMs - sched.lastStartMs
+        ' A clock that went backwards (the 32-bit count wraps) waits the whole gap ONCE: the last start is taken to be now, so it recovers.
+        if sinceMs < 0#
+            sched.lastStartMs = nowMs
+            sinceMs = 0#
+        end if
+        if sinceMs < PlaybackSchedGapMs()
+            gapWait = PlaybackSchedGapMs() - sinceMs
+            if gapWait > waitMs
+                waitMs = gapWait
+            end if
+        end if
+    end if
+    if waitMs > 0#
+        return { action: "wait", ms: waitMs }
+    end if
+    started = sched.pending
+    sched.pending = invalid
+    sched.lastStartMs = nowMs
+    return { action: "start", itemId: started, fingerprint: fingerprint }
+end function
+
+' A teardown: nothing is pending any more; the last start time stays.
+sub PlaybackSchedDrop(sched as object)
+    sched.pending = invalid
+end sub
