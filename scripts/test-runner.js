@@ -3421,6 +3421,39 @@ section("6j launch beacons", () => {
     ),
     "showChannelCard's no-session card does not set rendered",
   );
+  const signIn = code("SignInScene.bs");
+  record(
+    "MainScene brackets the sign-in with one dialog pair, only before AppLaunchComplete",
+    (main.match(/signalBeacon\("AppDialogInitiate"\)/g) || []).length === 1 &&
+      (main.match(/signalBeacon\("AppDialogComplete"\)/g) || []).length === 1 &&
+      /^\s*if m\.launchSignalled\s*\n\s*return/m.test(
+        body(main, "onSigninAsking"),
+      ) &&
+      /not m\.dialogOpen[\s\S]*signalBeacon\("AppDialogInitiate"\)/.test(
+        body(main, "onSigninAsking"),
+      ) &&
+      /signalBeacon\("AppDialogComplete"\)/.test(
+        body(main, "endDialogBeacon"),
+      ) &&
+      /endDialogBeacon\(\)/.test(body(main, "showLive")) &&
+      /observeField\("asking", "onSigninAsking"\)/.test(main),
+    "the dialog pair is not signalled once each, behind m.launchSignalled and m.dialogOpen, with showLive closing it",
+  );
+  record(
+    "SignInScene sets asking true when a dialog opens and false when signed in or cancelled",
+    /m\.top\.asking = true/.test(body(signIn, "openDialog")) &&
+      /m\.top\.asking = false[\s\S]*m\.top\.signedIn = true/.test(
+        body(signIn, "becomeSignedIn"),
+      ) &&
+      /m\.top\.asking = false/.test(body(signIn, "cancelSignIn")) &&
+      /id="asking"/.test(
+        fs.readFileSync(
+          path.join(root, "src", "components", "SignInScene.xml"),
+          "utf-8",
+        ),
+      ),
+    "asking is not set in openDialog, becomeSignedIn (before signedIn) and cancelSignIn, or not declared",
+  );
   record(
     "LiveScene declares the rendered field",
     /id="rendered"/.test(
