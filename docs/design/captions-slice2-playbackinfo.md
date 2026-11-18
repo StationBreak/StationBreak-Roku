@@ -8,11 +8,13 @@ search summaries and the repo's code.
 ## Evidence: the sidecar route works on a Roku (spike)
 A throwaway synthetic channel (branch `spike/subtitle-headers`, never merged; fake-literal headers, no Jellyfin, no token) played an HLS clip with
 `content.HttpHeaders = ["X-SB-Spike: 1", "Authorization: ..."]` and one WebVTT `SubtitleTracks` sidecar. The server noted only yes/no per header.
-Result on that Roku: **every** sidecar request carried both headers (2 of 2; the master 2 of 2, segments 8 of 8) and the sidecar captions rendered on
-screen with the system caption setting on. So `ContentNode.HttpHeaders` reaches the `SubtitleTracks` fetch, and a sidecar authenticated by the
-header (no token in the URL, ADR-0016) is workable. The HLS-rendition route was still running when this was written; it is not needed, because the
-sidecar route is the reference's own and needs **no change to the master URL or its golden vectors**. Slice 2 is designed on the sidecar route.
-Firmware and counts are recorded in `docs/spikes/roku-subtitle-headers.md`. One firmware, one run: the device checklist keeps what it did not settle.
+Result on that Roku, across two runs of each route: **every** request carried both headers on every kind (master, segment, sidecar `.vtt`, HLS
+master, HLS variant, HLS segment, HLS subtitle playlist, HLS subtitle segment). With the system caption setting On, the **sidecar route rendered the
+caption** (a cue was visible) and the **HLS-rendition route did not** (the playlists and segments were fetched with the headers, no cue appeared in six
+screenshots, no error was shown). So `ContentNode.HttpHeaders` reaches the `SubtitleTracks` fetch and a sidecar authenticated by the header (no
+token in the URL, ADR-0016) works; subtitles inside the HLS playlist, which would also have needed a change to the master URL, did not render here.
+Slice 2 is designed on the sidecar route, the reference's own, with **no change to the master URL or its golden vectors**. The record is
+`docs/spikes/roku-subtitle-headers.md`. One firmware, one synthetic clip: the device checklist keeps what it did not settle.
 
 ## What happens today
 - A flip sets `m.channel`, then waits the settle timer (0.4 s, `LiveScene.xml`). Guide tunes, Channels tunes, the launch and a transport
