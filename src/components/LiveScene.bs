@@ -56,6 +56,13 @@ sub init()
     m.checkTask = invalid
     m.sessionCheckedMs = invalid
     m.checkClock = CreateObject("roTimespan")
+    ' Captions slice 2 (docs/design/captions-slice2-playbackinfo.md): the PlaybackInfo cache and scheduler live for the life of the scene (the scheduler across
+    ' sign-outs, so its one-start-per-second gap survives; the cache is cleared at sign-out), and at most one fetch node is ever held.
+    m.piCache = PlaybackCacheNew()
+    m.piSched = PlaybackSchedNew()
+    m.piNode = invalid
+    m.piAsked = invalid
+    m.piTimer = m.top.findNode("piTimer")
     m.mode = ""
     m.loadState = ""
     m.loadTask = invalid
@@ -67,6 +74,7 @@ sub init()
     m.settleTimer.observeField("fire", "onSettled")
     m.tickTimer.observeField("fire", "onTick")
     m.blockTimer.observeField("fire", "onBlockTimer")
+    m.piTimer.observeField("fire", "onPiTimer")
     m.transportTimer = m.top.findNode("transportTimer")
     m.transportTimer.observeField("fire", "onTransportTimer")
     m.transportLine = m.top.findNode("transportLine")
@@ -242,6 +250,7 @@ end sub
 
 ' The lineup is gone (a refusal, a sign-out): nothing to flip, tune or show, and what was playing stops.
 sub dropLineup()
+    stopPlaybackInfo()
     if m.guideOpen
         closeGuide()
     end if
@@ -389,6 +398,8 @@ sub flip(direction as string)
     ' Tune the channel the viewer stopped on, not each one passed (the reference's flipSettle).
     m.settleTimer.control = "stop"
     m.settleTimer.control = "start"
+    ' The item on air here is asked about after a short quiet period, inside the settle window, so its answer is usually in before the picture starts.
+    piWantOnAir(false)
 end sub
 
 sub onSettled()
@@ -659,6 +670,9 @@ end sub
 sub endSession()
     ' A deep link waiting for a lineup belongs to the session that ended: the next account starts without it.
     m.pendingLink = invalid
+    ' What the captions slice knows is the session's: the cache goes, and the fetch is cancelled and unobserved (its node is kept as the slot holder until it ends).
+    PlaybackCacheClear(m.piCache)
+    stopPlaybackInfo()
     ' Reporting ends first, in every mode: its task holds the session, and a sign-out must stop all use of the token.
     stopReporting()
     stopSessionCheck()
@@ -762,6 +776,12 @@ sub playItem(session as object, what as object, nowMs as double)
         playStart: result.value.playStart,
         HttpHeaders: result.value.httpHeaders
     }, true)
+    ' Captions: a cache hit gives the item's one sidecar track (the platform renders it under the viewer's global caption setting); a miss plays exactly as
+    ' before and queues the fetch, so a revisit within the block hits. The master URL is not touched (mediaSourceId stays the item id).
+    tracks = piTracksFor(session, what.itemId)
+    if tracks.count() > 0
+        content.SubtitleTracks = tracks
+    end if
     m.video.content = content
     m.sessionContent = true
     m.video.control = "play"
@@ -1008,6 +1028,181 @@ function onKeyEvent(key as string, press as boolean) as boolean
     end if
     return false
 end function
+
+' ---------------------------------------------------------------------------------------------------------------- PlaybackInfo (captions)
+
+' The one sidecar track for `itemId` from the cache (an empty list on a miss, a "none", a failure, or an address that will not parse). ONE track until the
+' platform's up-front-fetch behaviour is measured (docs/design/captions-slice2-playbackinfo.md). On a miss it also queues the fetch.
+function piTracksFor(session as object, itemId as dynamic) as object
+    cached = PlaybackCacheLookup(m.piCache, piFingerprint(), piNowMs(), itemId)
+    if cached.kind = "miss"
+        piWant(itemId, true)
+        return []
+    end if
+    if cached.kind <> "subtitles"
+        return []
+    end if
+    address = PlaybackSubtitleAddress(session.baseUrl)
+    if address = invalid
+        return []
+    end if
+    all = PlaybackSubtitleTracks(address, itemId, cached.source)
+    if all.count() = 0
+        return []
+    end if
+    return [all[0]]
+end function
+
+' A monotonic millisecond count (the session check's clock), never the wall clock.
+function piNowMs() as double
+    return 0# + m.checkClock.TotalMilliseconds()
+end function
+
+function piFingerprint() as string
+    return ResultGateFingerprint(m.global.session)
+end function
+
+' Whether the held fetch node is still running (the slot is busy). A node unobserved at teardown is still held, so its end is seen here.
+function piSlotBusy() as boolean
+    if m.piNode = invalid
+        return false
+    end if
+    return m.piNode.state <> "stop" and m.piNode.state <> "done"
+end function
+
+' The item on air on the current channel is wanted (a flip's landing: not immediate).
+sub piWantOnAir(immediate as boolean)
+    if m.channel = invalid
+        return
+    end if
+    what = PlaybackWhatNow(m.channel, clockNowMs(), invalid)
+    if what.action = "play"
+        piWant(what.itemId, immediate)
+    end if
+end sub
+
+' `itemId` is wanted. Only in session mode with a ready lineup: synthetic, stand-in and demo modes never start the task.
+sub piWant(itemId as dynamic, immediate as boolean)
+    if m.mode <> "session" or m.lineup = invalid
+        return
+    end if
+    PlaybackSchedWant(m.piSched, itemId, piNowMs(), immediate, piFingerprint())
+    piPump()
+end sub
+
+' Asks the scheduler what to do now and does it: start the one fetch, arm a Timer for a wait, or poll while the slot is busy (the held node may have been
+' unobserved at a teardown, so nothing would tell us when it ends).
+sub piPump()
+    m.piTimer.control = "stop"
+    decision = PlaybackSchedNext(m.piSched, piNowMs(), piSlotBusy(), m.piCache, piFingerprint())
+    if decision.action = "start"
+        piStart(decision)
+    else if decision.action = "wait"
+        piArm(decision.ms)
+    else if decision.action = "busy"
+        piArm(1000#)
+    end if
+end sub
+
+sub piArm(ms as double)
+    seconds = ms / 1000#
+    if seconds > 2#
+        seconds = 2#
+    end if
+    if seconds < 0.05
+        seconds = 0.05
+    end if
+    m.piTimer.duration = seconds
+    m.piTimer.control = "start"
+end sub
+
+sub onPiTimer()
+    piPump()
+end sub
+
+' Starts the fetch: a new node, stamped with the item and the fingerprint the scheduler answered with, which the answer is stored under (after the gate).
+sub piStart(decision as object)
+    node = CreateObject("roSGNode", "PlaybackInfoTask")
+    if node = invalid
+        return
+    end if
+    ' The node it replaces ended (or was cancelled); drop whichever observer is still on it.
+    if m.piNode <> invalid
+        m.piNode.unobserveField("result")
+        m.piNode.unobserveField("state")
+    end if
+    node.itemId = decision.itemId
+    node.observeField("result", "onPiResult")
+    node.observeField("state", "onPiState")
+    m.piNode = node
+    m.piAsked = { itemId: decision.itemId, fingerprint: decision.fingerprint }
+    node.control = "RUN"
+end sub
+
+' The held node answered. Gate first: the sender is the current node, the sign-in is the one that asked, and a session is still active.
+sub onPiResult(event as object)
+    node = event.getRoSGNode()
+    if m.piNode = invalid
+        return
+    end if
+    if not node.isSameNode(m.piNode)
+        return
+    end if
+    node.unobserveField("result")
+    asked = m.piAsked
+    result = event.getData()
+    if asked <> invalid and type(result) = "roAssociativeArray"
+        if m.mode = "session" and activeSession() <> invalid
+            if ResultGateSameSignIn({ fingerprint: piFingerprint(), attemptFingerprint: asked.fingerprint })
+                piAccept(asked, result)
+            end if
+        end if
+    end if
+    piPump()
+end sub
+
+' A reduced answer that passed the gate. "notsent" is never stored; a SessionExpired is a background call the viewer did not ask for, so it goes to the
+' session check (which asks again and decides), never straight to a sign-out, and is cached as a failure too so a server that refuses only this call is not sent the token at every tune; anything else is cached under the item and fingerprint the scene recorded.
+sub piAccept(asked as object, result as object)
+    kind = result.lookup("kind")
+    if kind = "notsent"
+        return
+    end if
+    if kind = "failed"
+        if result.lookup("reason") = "SessionExpired"
+            startSessionCheck()
+        end if
+    end if
+    PlaybackCacheStore(m.piCache, asked.fingerprint, piNowMs(), asked.itemId, result)
+end sub
+
+' The held node ended (with or without a result): the next pending item may start.
+sub onPiState(event as object)
+    node = event.getRoSGNode()
+    if m.piNode = invalid
+        return
+    end if
+    if not node.isSameNode(m.piNode)
+        return
+    end if
+    if node.state = "run"
+        return
+    end if
+    node.unobserveField("state")
+    piPump()
+end sub
+
+' A teardown (sign-out, a dropped lineup): nothing is pending, the Timer stops, and the running node is cancelled and unobserved. It is KEPT as the slot
+' holder until it ends (a Task cannot be stopped), so there is never a second thread; the scheduler keeps its last start time.
+sub stopPlaybackInfo()
+    m.piTimer.control = "stop"
+    PlaybackSchedDrop(m.piSched)
+    if m.piNode <> invalid
+        m.piNode.unobserveField("result")
+        m.piNode.unobserveField("state")
+        m.piNode.cancel = true
+    end if
+end sub
 
 ' ---------------------------------------------------------------------------------------------------------------- playback reporting
 

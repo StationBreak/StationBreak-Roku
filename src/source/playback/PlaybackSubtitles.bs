@@ -22,9 +22,8 @@
 ' NO CREDENTIAL IN THE URL (ADR-0016): the token goes in the Authorization header only. Whether the platform sends the content's HttpHeaders when it
 ' fetches a SubtitleTracks URL is not documented; it is unverified on a device (a refused fetch shows as no captions, nothing else).
 '
-' Not wired yet: playItem builds the master URL from the item id alone and does not hold the item's streams. A later slice fetches PlaybackInfo
-' (JfParsePlaybackInfo) and hands the session's address and the source to PlaybackSubtitleTracks. That slice must build the master URL and the subtitle
-' URLs from ONE address (PlaybackContent builds the master from base-URL text with its own query; JfHlsUrl and JfSubtitleUrl take an address value),
+' Wired by LiveScene (slice 2): a cached PlaybackInfo answer gives the source, and PlaybackSubtitleAddress the address. The master URL and the subtitle URLs must name ONE address
+' (PlaybackContent builds the master from base-URL text with its own query; JfHlsUrl and JfSubtitleUrl take an address value),
 ' or the two can drift (base path, port, IPv6 brackets). Open on a device: whether the platform's language match wants ISO 639-2/T codes (fra, deu)
 ' where Jellyfin passes on the file's B codes (fre, ger); a B-to-T table is the shortcut if so.
 
@@ -124,4 +123,32 @@ function PlaybackSubtitleLanguage(language as dynamic) as string
         return "und"
     end if
     return folded
+end function
+
+' The address value (JfServerAddress's) for a session's base URL text, or invalid: what PlaybackSubtitleTracks takes. The scene keeps only the base URL
+' (JfAddressBaseUrl of the sign-in's address, which leaves a default port out), so it is parsed back; JfParseAddress gives a candidate, not an address,
+' so the default port of the scheme is filled in. Tested to name the same origin and path as PlaybackBaseUrl (which builds the master URL) for every shape
+' of base URL, so the sidecar and the master playlist cannot drift apart.
+function PlaybackSubtitleAddress(baseUrl as dynamic) as dynamic
+    parsed = JfParseAddress(baseUrl)
+    if not parsed.ok
+        return invalid
+    end if
+    candidate = parsed.value
+    if not JfIsText(candidate.scheme)
+        return invalid
+    end if
+    port = candidate.port
+    if not JfWholeIn(port, 1, 65535)
+        if JfSame(candidate.scheme, "https")
+            port = 443
+        else
+            port = 80
+        end if
+    end if
+    made = JfServerAddress(candidate.scheme, candidate.host, port, candidate.subpath, false)
+    if not made.ok
+        return invalid
+    end if
+    return made.value
 end function

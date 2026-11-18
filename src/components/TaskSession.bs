@@ -1,0 +1,33 @@
+' The task-side reader of the stored session, shared by the tasks that call the server for the scene (ReportTask, PlaybackInfoTask). READ-ONLY: it
+' never writes the store (no device id is made here; the sign-in made it), unlike SnapshotTask's reader, which can write and flush the registry. The
+' token stays on the task thread: it is never put on a node field.
+
+' The stored session for calls, or invalid when there is none.
+function taskStoredSession() as dynamic
+    store = SessionStoreOpen()
+    deviceId = JfIdOf(store.Read(SessionStoreDeviceKey()))
+    if deviceId = invalid
+        return invalid
+    end if
+    kept = SessionStoreRead(store, deviceId)
+    if type(kept) <> "roAssociativeArray"
+        return invalid
+    end if
+    made = JfSessionForCalls(kept, JfIdentityOf(CreateObject("roAppInfo").getVersion()))
+    if not made.ok
+        return invalid
+    end if
+    return made.value
+end function
+
+' Whether `session` is still the signed-in one: the scene's session in memory (always cleared on sign-out) and the stored one.
+function taskSessionStill(session as object) as boolean
+    if not ReportServerSignedIn(session)
+        return false
+    end if
+    latest = taskStoredSession()
+    if latest = invalid
+        return false
+    end if
+    return JfSessionSame(session, latest)
+end function
