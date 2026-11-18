@@ -21,13 +21,13 @@ sub init()
     m.dialog = invalid
     m.task = invalid
     m.logoutTask = invalid
+    m.pending = []
     m.session = invalid
     m.clearPending = false
     m.signInCount = 0
     m.afterMessage = "idle"
     m.preset = invalid
     m.qc = invalid
-    m.qcAuthTask = invalid
     m.qcClock = CreateObject("roTimespan")
     m.qcTimer = m.top.createChild("Timer")
     m.qcTimer.repeat = false
@@ -53,7 +53,7 @@ end sub
 sub cancelSignIn()
     stopQuickConnect()
     closeDialog()
-    m.task = invalid
+    dropTask()
     m.step = "idle"
     showStatus("")
 end sub
@@ -74,7 +74,7 @@ sub signOut()
         revoked = JfReqLogout()
         forCalls = JfSessionForCalls(session, appIdentity())
         if revoked.ok and forCalls.ok
-            m.logoutTask = startTask(revoked.value, "logout", {}, forCalls.value)
+            startLogout(revoked.value, forCalls.value)
         end if
     end if
     if cleared
@@ -130,10 +130,32 @@ function startTask(request as object, parser as string, args as object, session 
     task.parser = parser
     task.args = args
     task.session = session
+    task.origin = { address: session.address, acknowledgement: session.acknowledgement }
     task.observeField("result", "onTaskResult")
     task.control = "RUN"
     return task
 end function
+
+' A logout is fire and forget: its answer is never read. One still running when the next starts stays in m.pending until it answers.
+sub startLogout(request as object, session as object)
+    if m.logoutTask <> invalid
+        m.pending.push(m.logoutTask)
+    end if
+    m.logoutTask = startTask(request, "logout", {}, session)
+end sub
+
+' Forget the current step's task. A sign-in call (parser "authResult") keeps its observer, and a reference in m.pending so the node
+' lives to answer: its late answer still has to reach onTaskResult so the token it carries is revoked. control = "STOP" is not used: it does not interrupt a Task's function (see LiveScene.newAttempt).
+sub dropTask()
+    if m.task <> invalid
+        if m.task.parser = "authResult"
+            m.pending.push(m.task)
+        else
+            m.task.unobserveField("result")
+        end if
+    end if
+    m.task = invalid
+end sub
 
 function plainSession(token as dynamic) as object
     return { address: m.address, acknowledgement: m.acknowledgement, bound: false, token: token, deviceId: m.deviceId, identity: appIdentity() }
@@ -144,13 +166,28 @@ sub onTaskResult(event as object)
     ' answer would otherwise be read as the probe's (seen on the device with the debug preset).
     ' A Quick Connect sign-in that answers after the flow was cancelled: no session is made, and a token it carries is revoked, best effort,
     ' so no live session is left registered under this device (crew:security review of #70).
-    if m.qcAuthTask <> invalid and event.getRoSGNode().isSameNode(m.qcAuthTask)
-        if m.qc = invalid or m.task = invalid or not event.getRoSGNode().isSameNode(m.task)
-            m.qcAuthTask = invalid
-            revokeLateSignIn(event.getData())
+    ' A task sets its result once, so its observer is done with.
+    node = event.getRoSGNode()
+    node.unobserveField("result")
+    for i = m.pending.count() - 1 to 0 step -1
+        if m.pending[i].isSameNode(node)
+            m.pending.delete(i)
+        end if
+    end for
+    if m.logoutTask <> invalid and node.isSameNode(m.logoutTask)
+        m.logoutTask = invalid
+    end if
+    if node.parser = "authResult"
+        current = m.task <> invalid and node.isSameNode(m.task)
+        ' Only these two keep the token; every other state revokes it rather than drop it live.
+        keeps = current and (m.step = "auth" or (m.step = "qc" and m.qc <> invalid))
+        if not keeps
+            if current
+                m.task = invalid
+            end if
+            revokeLateSignIn(event.getData(), node.origin)
             return
         end if
-        m.qcAuthTask = invalid
     end if
     if m.task = invalid
         return
@@ -291,9 +328,6 @@ sub runQuickConnect(given as object)
         end if
         m.step = "qc"
         m.task = startTask(act.request.value, parser, {}, plainSession(invalid))
-        if act.call = "auth"
-            m.qcAuthTask = m.task
-        end if
     else if act.kind = "wait"
         m.step = "qc"
         m.qcTimer.duration = act.ms / 1000.0
@@ -350,13 +384,13 @@ sub onQcDialogClosed()
     if m.step <> "qc" or m.qc = invalid
         return
     end if
-    m.dialog = invalid
+    closeDialog()
     cancelQuickConnect()
 end sub
 
 sub cancelQuickConnect()
     stopQuickConnect()
-    m.task = invalid
+    dropTask()
     waitForOk("Sign-in was cancelled. Press OK to start again.")
 end sub
 
@@ -368,18 +402,19 @@ sub waitForOk(text as string)
     m.top.setFocus(true)
 end sub
 
-' The token of a Quick Connect sign-in that answered too late, revoked at the address that issued it, best effort. Nothing is kept.
-sub revokeLateSignIn(result as dynamic)
-    if type(result) <> "roAssociativeArray"
+' The token of a sign-in that answered too late, revoked at the address that issued it (`origin`, not the current m.address: the viewer
+' may have typed another server since), best effort. Nothing is kept.
+sub revokeLateSignIn(result as dynamic, origin as dynamic)
+    if type(result) <> "roAssociativeArray" or type(origin) <> "roAssociativeArray"
         return
     end if
     if not result.ok
         return
     end if
-    revoke = JfRevokeSession(m.address, m.acknowledgement, m.deviceId, result.value, appIdentity())
+    revoke = JfRevokeSession(origin.address, origin.acknowledgement, m.deviceId, result.value, appIdentity())
     logout = JfReqLogout()
     if revoke.ok and logout.ok
-        m.logoutTask = startTask(logout.value, "logout", {}, revoke.value)
+        startLogout(logout.value, revoke.value)
     end if
 end sub
 
@@ -439,7 +474,7 @@ sub onAuthenticated(result as object)
             revoke = JfRevokeSession(m.address, m.acknowledgement, m.deviceId, result.value, appIdentity())
             logout = JfReqLogout()
             if revoke.ok and logout.ok
-                m.logoutTask = startTask(logout.value, "logout", {}, revoke.value)
+                startLogout(logout.value, revoke.value)
             end if
         end if
         showMessage(JfSignInMessage(made), "address")

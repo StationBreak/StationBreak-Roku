@@ -9,6 +9,7 @@
       session   { address, acknowledgement, token, deviceId, identity } (JfTransportPlan.bs): the token is a secret
       parser    the name of the parser for the answer (JfParserNames())
       args      what that parser needs (a page window, the id asked for); {} for most
+      origin    { address, acknowledgement } the call went to, set by the scene and never cleared: a late sign-in answer is revoked there
     Output: result = { ok: true, value } or { ok: false, reason, causes }. A failure never holds a URL, header, body or server text.
     The inputs are cleared from the node as soon as the task starts (a request can hold a password), and NOTHING is ever printed.
 -->
@@ -18,6 +19,7 @@
         <field id="session" type="assocarray" />
         <field id="parser" type="string" />
         <field id="args" type="assocarray" />
+        <field id="origin" type="assocarray" />
         <field id="result" type="assocarray" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/JellyfinTask.bs" />
