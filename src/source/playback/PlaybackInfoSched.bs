@@ -1,0 +1,98 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+' When the captions slice may start a PlaybackInfo fetch (docs/design/captions-slice2-playbackinfo.md). Pure: the caller passes the clock (monotonic
+' milliseconds) and whether the one task slot is busy; nothing here reads a clock, starts a task, prints or logs.
+'
+' The rule: the scene runs at most ONE fetch node at a time, app-wide (a Task cannot be stopped). While it runs, only the LATEST wanted item is
+' kept as pending. A pending item starts when the slot is free, its quiet period (150 ms after a landing, 0 after a guide tune or the launch) is
+' over, and at least 1 s has passed since the last start. A pending item that is by then a cache hit or a remembered failure is dropped, not asked.
+' A teardown (sign-out, a dropped lineup) clears the pending item but KEEPS the last start time: clearing it would weaken the one-per-second bound
+' for nothing, since the held node already blocks.
+'
+' A scheduler is an associative array made by PlaybackSchedNew() and changed in place.
+
+function PlaybackSchedQuietMs() as double
+    return 150#
+end function
+
+function PlaybackSchedGapMs() as double
+    return 1000#
+end function
+
+function PlaybackSchedNew() as object
+    return { pending: invalid, readyAtMs: 0#, lastStartMs: invalid, running: invalid }
+end function
+
+' The viewer wants `itemId` (a landing: not immediate; a guide or Channels tune or the launch: immediate). The latest wanted item replaces the
+' pending one. The item being fetched right now is not asked for again.
+sub PlaybackSchedWant(sched as object, itemId as dynamic, nowMs as double, immediate as boolean)
+    if not JfIsText(itemId) or len(itemId) < 1 or len(itemId) > 64
+        return
+    end if
+    if sched.running <> invalid and sched.running = itemId
+        sched.pending = invalid
+        return
+    end if
+    sched.pending = itemId
+    quiet = PlaybackSchedQuietMs()
+    if immediate
+        quiet = 0#
+    end if
+    sched.readyAtMs = nowMs + quiet
+end sub
+
+' What to do now: { action: "start", itemId }, { action: "wait", ms } (ask again after that long) or { action: "none" }.
+' `slotBusy` is whether the held node is still running (the scene tests its state). `cachedKind` is the cache's kind for the PENDING item
+' ("subtitles", "none", "failed" or "miss"): anything but "miss" drops the pending item.
+function PlaybackSchedNext(sched as object, nowMs as double, slotBusy as boolean, cachedKind as string) as object
+    none = { action: "none" }
+    if sched.pending = invalid
+        return none
+    end if
+    if cachedKind <> "miss"
+        sched.pending = invalid
+        return none
+    end if
+    if slotBusy
+        return none
+    end if
+    waitMs = 0#
+    if nowMs < sched.readyAtMs
+        waitMs = sched.readyAtMs - nowMs
+    end if
+    if sched.lastStartMs <> invalid
+        sinceMs = nowMs - sched.lastStartMs
+        ' A clock that went backwards waits the whole gap, never longer.
+        if sinceMs < 0#
+            sinceMs = 0#
+        end if
+        if sinceMs < PlaybackSchedGapMs()
+            gapWait = PlaybackSchedGapMs() - sinceMs
+            if gapWait > waitMs
+                waitMs = gapWait
+            end if
+        end if
+    end if
+    if waitMs > 0#
+        return { action: "wait", ms: waitMs }
+    end if
+    return { action: "start", itemId: sched.pending }
+end function
+
+' The scene started a fetch for `itemId`.
+sub PlaybackSchedStarted(sched as object, itemId as string, nowMs as double)
+    sched.running = itemId
+    sched.lastStartMs = nowMs
+    if sched.pending = itemId
+        sched.pending = invalid
+    end if
+end sub
+
+' The fetch node ended (its answer arrived, failed or was dropped).
+sub PlaybackSchedEnded(sched as object)
+    sched.running = invalid
+end sub
+
+' A teardown: nothing is pending any more; the last start time stays.
+sub PlaybackSchedDrop(sched as object)
+    sched.pending = invalid
+end sub

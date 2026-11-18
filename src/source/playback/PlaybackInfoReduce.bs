@@ -1,0 +1,120 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+' Reduces the parsed answer of POST Items/{id}/PlaybackInfo (JfParsePlaybackInfo) to the little the captions slice keeps, in the fetch task, so the
+' full parse (up to 32 sources x 256 streams, names, transcode reasons, a play session id) never reaches the render thread or the cache.
+' Pure: no clock, no network, no node, nothing printed or logged. See docs/design/captions-slice2-playbackinfo.md.
+'
+' PlaybackInfoReduce(askedItemId, parsed) returns { kind, source, reason }:
+'   kind "subtitles"  source = { id, defaultSubtitleIndex, streams }: the source whose id IS the asked item id, and its text subtitle streams
+'   kind "none"       the answer had no source with that id, or that source has no text subtitle: remembered as "no subtitles" (a full lifetime)
+'   kind "failed"     the call failed; reason is "SessionExpired" or "Failed" (a short lifetime); nothing else of the failure is kept
+'   A source is used only when its id equals the asked item id (compared as canonical ids), so the master URL stays `mediaSourceId = itemId`
+'   and a hit and a miss play the same version. The play session id is dropped on purpose. The streams kept are { kind, index, codec,
+'   language, isForced, delivery }: `kind` stays because JfSubtitleUrl needs it; `language` is kept only as a 2 or 3 letter code (the
+'   server's own text never goes further), else invalid; `delivery` is SEPARATE or IN_STREAM (an embedded text subtitle is asked for as a
+'   sidecar on an HLS route). No name, path, URL, reason list or token is kept.
+
+' The most subtitle streams one reduced source keeps.
+function PlaybackInfoMaxStreams() as integer
+    return 32
+end function
+
+function PlaybackInfoReduce(askedItemId as dynamic, parsed as dynamic) as object
+    if type(parsed) <> "roAssociativeArray"
+        return PlaybackInfoFailed("Failed")
+    end if
+    if parsed.lookup("ok") <> true
+        reason = "Failed"
+        if parsed.lookup("reason") = "SessionExpired"
+            reason = "SessionExpired"
+        end if
+        return PlaybackInfoFailed(reason)
+    end if
+    asked = JfIdOf(askedItemId)
+    value = parsed.lookup("value")
+    if asked = invalid or type(value) <> "roAssociativeArray"
+        return PlaybackInfoFailed("Failed")
+    end if
+    sources = value.lookup("sources")
+    if type(sources) <> "roArray"
+        return PlaybackInfoNone()
+    end if
+    for each source in sources
+        if type(source) = "roAssociativeArray"
+            if JfIdOf(source.lookup("id")) = asked
+                return PlaybackInfoOfSource(source)
+            end if
+        end if
+    end for
+    return PlaybackInfoNone()
+end function
+
+function PlaybackInfoOfSource(source as object) as object
+    streams = []
+    raw = source.lookup("streams")
+    if type(raw) = "roArray"
+        for each stream in raw
+            kept = PlaybackInfoStream(stream)
+            if kept <> invalid and streams.count() < PlaybackInfoMaxStreams()
+                streams.push(kept)
+            end if
+        end for
+    end if
+    if streams.count() = 0
+        return PlaybackInfoNone()
+    end if
+    defaultIndex = source.lookup("defaultSubtitleIndex")
+    if not JfWholeIn(defaultIndex, 0, 2147483647)
+        defaultIndex = invalid
+    end if
+    return { kind: "subtitles", reason: invalid, source: { id: source.lookup("id") + "", defaultSubtitleIndex: defaultIndex, streams: streams } }
+end function
+
+' One text subtitle stream as { kind, index, codec, language, isForced, delivery }, or invalid for anything else.
+function PlaybackInfoStream(stream as dynamic) as dynamic
+    if type(stream) <> "roAssociativeArray"
+        return invalid
+    end if
+    kind = stream.lookup("kind")
+    delivery = stream.lookup("delivery")
+    if not JfIsText(kind) or not JfIsText(delivery)
+        return invalid
+    end if
+    if kind <> "SUBTITLE" or (delivery <> "SEPARATE" and delivery <> "IN_STREAM")
+        return invalid
+    end if
+    codec = stream.lookup("codec")
+    if not JfIsTextSubtitle(codec)
+        return invalid
+    end if
+    index = stream.lookup("index")
+    if not JfWholeIn(index, 0, 2147483647)
+        return invalid
+    end if
+    return { kind: "SUBTITLE", index: index, codec: lcase(codec.trim()), language: PlaybackInfoLanguage(stream.lookup("language")), isForced: JfIsTrue(stream.lookup("isForced")), delivery: delivery + "" }
+end function
+
+' The language as a 2 or 3 letter lower-case code, else invalid: nothing else the server wrote about it is kept.
+function PlaybackInfoLanguage(language as dynamic) as dynamic
+    if not JfIsText(language)
+        return invalid
+    end if
+    count = len(language)
+    if count < 2 or count > 3
+        return invalid
+    end if
+    folded = lcase(language)
+    for index = 1 to count
+        if instr(1, "abcdefghijklmnopqrstuvwxyz", mid(folded, index, 1)) = 0
+            return invalid
+        end if
+    end for
+    return folded
+end function
+
+function PlaybackInfoNone() as object
+    return { kind: "none", source: invalid, reason: invalid }
+end function
+
+function PlaybackInfoFailed(reason as string) as object
+    return { kind: "failed", source: invalid, reason: reason }
+end function

@@ -2934,6 +2934,47 @@ section("6k deep link", () => {
   );
 });
 
+// 6n. What the captions slice keeps of a PlaybackInfo answer, how it is cached and when a fetch may start (source/playback/PlaybackInfo{Reduce,Cache,Sched}.bs), headless.
+section("6n playback info", () => {
+  try {
+    const staging = path.join(root, "out", ".roku-deploy-staging", "source");
+    const out = execFileSync(
+      path.join(root, "node_modules", ".bin", "brs"),
+      [
+        path.join(staging, "core", "CanonicalId.brs"),
+        path.join(staging, "jellyfin", "JfAddress.brs"),
+        path.join(staging, "jellyfin", "JfErrors.brs"),
+        path.join(staging, "jellyfin", "JfAuth.brs"),
+        path.join(staging, "jellyfin", "JfDevice.brs"),
+        path.join(staging, "jellyfin", "JfRequests.brs"),
+        path.join(staging, "playback", "PlaybackInfoReduce.brs"),
+        path.join(staging, "playback", "PlaybackInfoCache.brs"),
+        path.join(staging, "playback", "PlaybackInfoSched.brs"),
+        path.join(root, "tests", "playbackinfo.test.brs"),
+      ],
+      { cwd: root, encoding: "utf-8" },
+    );
+    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+    const ran = done !== null ? Number(done[1]) : 0;
+    const ok =
+      done !== null &&
+      Number(done[2]) === 0 &&
+      ran >= 72 &&
+      !out.includes("FAIL");
+    record(
+      "playback info",
+      ok,
+      ok ? "" : `ran ${ran}: ${out.trim().slice(0, 2000)}`,
+    );
+  } catch (e) {
+    record(
+      "playback info",
+      false,
+      `${e.stdout ?? ""}${e.message}`.slice(0, 2000),
+    );
+  }
+});
+
 // 6e. Boxed values, run headlessly. On a Roku a value read out of an array or an associative array is boxed (type() says
 // "roInvalid", "roInt", "roString"), where this interpreter says "Invalid", "Integer", "String" for the same unboxed value. The
 // interpreter can make boxed values (box(), CreateObject), so the paths that crashed on a device run here with them.
@@ -3737,6 +3778,7 @@ const sectionWeights = {
   "6c playback": 1,
   "6d result gate": 1,
   "6k deep link": 1,
+  "6n playback info": 1,
   "6e boxed values": 2,
   "6f boxed type names": 1,
   "6g reserved names": 1,
