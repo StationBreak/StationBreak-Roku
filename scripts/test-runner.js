@@ -2799,6 +2799,57 @@ section("6d result gate", () => {
   }
 });
 
+// 6k. Deep links: which launch args or input messages ask for a channel, and which one (source/app/DeepLink.bs), headless.
+section("6k deep link", () => {
+  try {
+    const staging = path.join(root, "out", ".roku-deploy-staging", "source");
+    const out = execFileSync(
+      path.join(root, "node_modules", ".bin", "brs"),
+      [
+        path.join(staging, "app", "DeepLink.brs"),
+        path.join(root, "tests", "deeplink.test.brs"),
+      ],
+      { cwd: root, encoding: "utf-8" },
+    );
+    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+    const ran = done !== null ? Number(done[1]) : 0;
+    const ok =
+      done !== null &&
+      Number(done[2]) === 0 &&
+      ran >= 27 &&
+      !out.includes("FAIL");
+    record(
+      "deep link",
+      ok,
+      ok ? "" : `ran ${ran}: ${out.trim().slice(0, 2000)}`,
+    );
+  } catch (e) {
+    record("deep link", false, `${e.stdout ?? ""}${e.message}`.slice(0, 2000));
+  }
+  // The wiring that SceneGraph cannot run here: the manifest key Roku needs for a link while the channel runs, and main.bs taking both
+  // the launch args and the roInputEvent through DeepLinkFrom (comments stripped).
+  const manifestText = fs.readFileSync(
+    path.join(root, "src", "manifest"),
+    "utf-8",
+  );
+  const mainText = fs
+    .readFileSync(path.join(root, "src", "source", "main.bs"), "utf-8")
+    .replace(/^\s*'.*$/gm, "");
+  record(
+    "manifest sets supports_input_launch=1",
+    /^supports_input_launch=1\s*$/m.test(manifestText),
+    "supports_input_launch=1 is missing from src/manifest",
+  );
+  record(
+    "main.bs sends launch args and roInputEvent through DeepLinkFrom",
+    /DeepLinkFrom\(args\)/.test(mainText) &&
+      /roInputEvent/.test(mainText) &&
+      /DeepLinkFrom\(msg\.getInfo\(\)\)/.test(mainText) &&
+      /CreateObject\("roInput"\)/.test(mainText),
+    "main.bs does not parse both the launch args and the input event with DeepLinkFrom",
+  );
+});
+
 // 6e. Boxed values, run headlessly. On a Roku a value read out of an array or an associative array is boxed (type() says
 // "roInvalid", "roInt", "roString"), where this interpreter says "Invalid", "Integer", "String" for the same unboxed value. The
 // interpreter can make boxed values (box(), CreateObject), so the paths that crashed on a device run here with them.
@@ -3426,6 +3477,7 @@ const sectionWeights = {
   "6b guide model": 1,
   "6c playback": 1,
   "6d result gate": 1,
+  "6k deep link": 1,
   "6e boxed values": 2,
   "6f boxed type names": 1,
   "6g reserved names": 1,

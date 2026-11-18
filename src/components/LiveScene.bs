@@ -49,6 +49,7 @@ sub init()
     m.model = invalid
     m.order = []
     m.channel = invalid
+    m.pendingLink = invalid
     m.guideOpen = false
     m.hasStream = false
     m.sessionContent = false
@@ -203,6 +204,12 @@ sub onLineup(event as object)
     ' slice's, with the stored preferences).
     previous = m.channel
     m.channel = m.order[0]
+    ' A deep link that came before the lineup was ready picks the first channel (the lowest number otherwise); once only.
+    linked = DeepLinkFind(m.order, m.pendingLink)
+    m.pendingLink = invalid
+    if previous = invalid and linked <> invalid
+        m.channel = linked
+    end if
     lost = false
     if previous <> invalid
         lost = true
@@ -796,6 +803,33 @@ sub closeGuide()
     m.guide.open = false
     setPicture(true)
     m.top.setFocus(true)
+end sub
+
+' A deep link (certification 5.1): tune the channel it names. With no session (not signed in) it is a normal launch, so it is dropped; with
+' a session but no lineup yet it waits for the first one (onLineup); an id the lineup does not hold is a normal launch too.
+sub onDeepLink()
+    link = m.top.deepLink
+    if activeSession() = invalid or type(link) <> "roAssociativeArray"
+        return
+    end if
+    if m.channel = invalid
+        m.pendingLink = link
+        return
+    end if
+    found = DeepLinkFind(m.order, link)
+    if found = invalid
+        return
+    end if
+    if m.guideOpen
+        closeGuide()
+    end if
+    if m.channelsTask <> invalid
+        closeChannels()
+    end if
+    m.channel = found
+    showChannelCard()
+    showBanner()
+    emitTuned()
 end sub
 
 sub onGuideAction(event as object)

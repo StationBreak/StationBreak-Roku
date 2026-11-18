@@ -8,6 +8,7 @@
         <field id="tuned" type="assocarray" alias="live.tuned" />
         <field id="exitRequested" type="boolean" alias="live.exitRequested" />
         <field id="syntheticLibrary" type="boolean" alias="live.syntheticLibrary" />
+        <field id="deepLink" type="assocarray" alias="live.deepLink" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/MainScene.bs" />
     <children>
