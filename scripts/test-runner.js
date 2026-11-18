@@ -3314,6 +3314,59 @@ section("6h log lines", () => {
   );
 });
 
+// The manifest's icons and splash screens (certification 6.4, the manifest reference): each attribute is a pkg: URI to a PNG in src/ of
+// the size the reference gives, and opaque (no alpha channel, no tRNS chunk). A missing one keeps the app off devices after publication.
+section("6i manifest art", () => {
+  const wanted = {
+    mm_icon_focus_fhd: [540, 405],
+    mm_icon_focus_hd: [290, 218],
+    splash_screen_fhd: [1920, 1080],
+    splash_screen_hd: [1280, 720],
+    splash_screen_sd: [720, 480],
+  };
+  const manifest = {};
+  for (const line of fs
+    .readFileSync(path.join(root, "src", "manifest"), "utf-8")
+    .split("\n")) {
+    const at = line.indexOf("=");
+    if (at > 0 && !line.startsWith("#"))
+      manifest[line.slice(0, at).trim()] = line.slice(at + 1).trim();
+  }
+  for (const [key, [width, height]] of Object.entries(wanted)) {
+    const uri = manifest[key] || "";
+    const file = path.join(root, "src", uri.replace(/^pkg:\//, ""));
+    let problem = "";
+    if (!uri.startsWith("pkg:/")) problem = "not a pkg: URI";
+    else if (!fs.existsSync(file)) problem = "file not in src/";
+    else {
+      const png = fs.readFileSync(file);
+      const isPng = png.length > 33 && png.subarray(1, 4).toString() === "PNG";
+      if (!isPng) problem = "not a PNG";
+      else if (
+        png.readUInt32BE(16) !== width ||
+        png.readUInt32BE(20) !== height
+      )
+        problem = `size is not ${width}x${height}`;
+      else if (png[25] === 4 || png[25] === 6 || png.includes("tRNS"))
+        problem = "has transparency";
+    }
+    record(
+      `manifest ${key}: ${width}x${height} opaque PNG at a pkg: URI`,
+      problem === "",
+      problem,
+    );
+  }
+  // bsconfig.json's "files" decides what the package holds: without images/ the manifest would point at files that never ship.
+  const packaged = JSON.parse(
+    fs.readFileSync(path.join(root, "bsconfig.json"), "utf-8"),
+  ).files;
+  record(
+    "manifest art: bsconfig files put images/ in the package",
+    packaged.some((f) => f.startsWith("images/")),
+    JSON.stringify(packaged),
+  );
+});
+
 const sectionWeights = {
   "2 CoreVersion": 1,
   "3 primitives vectors": 5,
@@ -3378,6 +3431,7 @@ const sectionWeights = {
   "6f boxed type names": 1,
   "6g reserved names": 1,
   "6h log lines": 1,
+  "6i manifest art": 1,
 };
 const defaultShardTotal = 4;
 
