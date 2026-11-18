@@ -767,21 +767,23 @@ sub playItem(session as object, what as object, nowMs as double)
         return
     end if
     content = CreateObject("roSGNode", "ContentNode")
+    ' Captions: a cache hit gives the item's one sidecar track (the platform renders it under the viewer's global caption setting); a miss plays exactly as
+    ' before and queues the fetch, so a revisit within the block hits. The master URL is not touched (mediaSourceId stays the item id).
+    tracks = piTracksFor(session, what.itemId)
     ' update() with create-fields: HttpHeaders is set where the firmware has it (unverified, see the device checklist).
     JfDebugTrace("play:offsetseconds", invalid, int(what.offsetMs / 1000#))
     JfDebugTrace("play:playstart", invalid, int(result.value.playStart))
-    content.update({
+    fields = {
         url: result.value.url,
         streamFormat: result.value.streamFormat,
         playStart: result.value.playStart,
         HttpHeaders: result.value.httpHeaders
-    }, true)
-    ' Captions: a cache hit gives the item's one sidecar track (the platform renders it under the viewer's global caption setting); a miss plays exactly as
-    ' before and queues the fetch, so a revisit within the block hits. The master URL is not touched (mediaSourceId stays the item id).
-    tracks = piTracksFor(session, what.itemId)
+    }
+    ' Only a hit sets the field: a miss leaves the content exactly as it was before captions.
     if tracks.count() > 0
-        content.SubtitleTracks = tracks
+        fields.SubtitleTracks = tracks
     end if
+    content.update(fields, true)
     m.video.content = content
     m.sessionContent = true
     m.video.control = "play"

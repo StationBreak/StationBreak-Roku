@@ -7,16 +7,17 @@
 ' PlaybackResolver does on an HLS route, an EMBEDDED text subtitle (delivery IN_STREAM) is fetched as WebVTT too: the server extracts it
 ' (ADR-0016, update 2026-10-22). A picture subtitle is burned in, never sent as text, and has no track.
 '
-' Every eligible text subtitle is offered so the platform's own caption language setting picks (the Roku way); the reference chooses one itself
-' because it has an in-app picker, a later slice here. Order: full subtitles first (the server's default among them first, then the server's
+' This builds an entry for every eligible text subtitle; the scene (LiveScene.piTracksFor, D = 0 in docs/design/captions-slice2-playbackinfo.md) passes only
+' the first one, until a later slice offers more. The platform's own caption language setting picks among those offered (the Roku way); the reference
+' chooses one itself because it has an in-app picker. Order: full subtitles first (the server's default among them first, then the server's
 ' order), FORCED ones (narrative-only) last and labelled, because the platform takes the first track whose language matches and a viewer who
 ' turns captions on wants full ones. Same-language tracks are told apart only by that fixed label (two full tracks of one language, say SDH and
 ' plain, both read "eng": the price of showing no server text).
 '
-' DIFFERENCES FROM THE REFERENCE, for slice 2 (or an owner decision): (1) the reference plays the server's DefaultSubtitleIndex, which Jellyfin often
+' DIFFERENCES FROM THE REFERENCE, for a later slice (or an owner decision): (1) the reference plays the server's DefaultSubtitleIndex, which Jellyfin often
 ' sets to a FORCED track so foreign-language lines show with captions off; the platform's automatic choice does nothing with captions off, so a
-' forced track here shows only if the viewer picks it. When the server's default is a forced track, slice 2 should set Video.subtitleTrack to it.
-' (2) the reference asks for one sidecar; this offers every text track, and every embedded one costs the server an extraction if the platform
+' forced track here shows only if the viewer picks it. When the server's default is a forced track, a later slice should set Video.subtitleTrack to it.
+' (2) the reference asks for one sidecar; this builds every text track (the scene passes one), and every embedded one costs the server an extraction if the platform
 ' fetches all SubtitleTracks URLs up front (open on a device).
 '
 ' NO CREDENTIAL IN THE URL (ADR-0016): the token goes in the Authorization header only. Whether the platform sends the content's HttpHeaders when it
