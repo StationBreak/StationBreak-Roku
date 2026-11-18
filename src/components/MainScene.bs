@@ -88,6 +88,8 @@ end sub
 ' during init, before anything is drawn). Static analysis flags the channel when it never fires. Sign-in time is Roku's dialog beacons.
 sub onLiveRendered()
     if m.live.rendered and not m.launchSignalled
+        ' A queued "playing" can arrive after a sign-out has opened a dialog: close the pair first, so Complete never follows Launch.
+        endDialogBeacon()
         m.launchSignalled = true
         m.top.signalBeacon("AppLaunchComplete")
     end if

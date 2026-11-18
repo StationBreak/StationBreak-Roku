@@ -3407,12 +3407,37 @@ section("6j launch beacons", () => {
     rendered.test(body(live, "showRestCard")),
     "showRestCard does not set rendered",
   );
+  const airNow = body(live, "airNow");
   record(
-    "LiveScene is rendered at a hold, a station break and off air",
-    rendered.test(
-      body(live, "airNow").slice(body(live, "airNow").indexOf('"Off air"')),
-    ),
-    "airNow's resting cards (hold, break, off air) do not set rendered",
+    "LiveScene is rendered at the tail of airNow (hold, break and off air), not in a wait",
+    // after the last `end if`, so outside every branch; and not before the block timer is armed (the "One moment" start gap)
+    rendered.test(airNow.slice(airNow.lastIndexOf("end if"))) &&
+      !rendered.test(
+        airNow.slice(
+          0,
+          airNow.indexOf("armBlockTimer(nowMs, what.nextChangeMs)"),
+        ),
+      ),
+    "airNow does not set rendered after its branches, or sets it in the start-gap wait",
+  );
+  const restSites = [
+    'showRestCard("StationBreak", "Your library could not be turned into channels',
+    'showRestCard("StationBreak", "Your library does not have enough',
+    'showRestCard("StationBreak", "Nothing is on right now")',
+    'showRestCard("StationBreak", "Your library could not be loaded',
+    'showRestCard("Playback problem", "Error "',
+    'showRestCard("Playback problem", "This programme',
+  ];
+  record(
+    "LiveScene shows its resting cards with showRestCard",
+    restSites.every((site) => live.includes(site)),
+    `a resting card is not shown with showRestCard: ${restSites.filter((site) => !live.includes(site)).join(" | ")}`,
+  );
+  record(
+    "LiveScene sets rendered nowhere else: not in showCard, and exactly four places",
+    !rendered.test(body(live, "showCard")) &&
+      (live.match(/m\.top\.rendered = true/g) || []).length === 4,
+    "rendered is set in showCard (the Loading cards) or the number of places changed",
   );
   record(
     "LiveScene is rendered at the no-stream stand-in card, not at One moment",
