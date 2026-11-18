@@ -41,7 +41,6 @@
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfSignIn.bs" />
     <script type="text/brightscript" uri="pkg:/source/platform/SessionStore.bs" />
     <script type="text/brightscript" uri="pkg:/source/playback/ReportServer.bs" />
-    <script type="text/brightscript" uri="pkg:/source/playback/ReportServer.bs" />
     <script type="text/brightscript" uri="pkg:/source/playback/PlaybackInfoReduce.bs" />
     <script type="text/brightscript" uri="pkg:/source/playback/PlaybackInfoCache.bs" />
 </component>
