@@ -26,10 +26,10 @@ function PlaybackInfoReduce(askedItemId as dynamic, parsed as dynamic) as object
     if not JfIsTrue(parsed.lookup("ok"))
         why = parsed.lookup("reason")
         if JfIsText(why)
-            if why = "NotSent"
+            if JfSame(why, "NotSent")
                 return { kind: "notsent", source: invalid, reason: "NotSent" }
             end if
-            if why = "SessionExpired"
+            if JfSame(why, "SessionExpired")
                 return PlaybackInfoFailed("SessionExpired")
             end if
         end if
@@ -46,8 +46,11 @@ function PlaybackInfoReduce(askedItemId as dynamic, parsed as dynamic) as object
     end if
     for each source in sources
         if type(source) = "roAssociativeArray"
-            if JfIdOf(source.lookup("id")) = asked
-                return PlaybackInfoOfSource(source, asked)
+            sourceKey = PlaybackCacheKey(source.lookup("id"))
+            if sourceKey <> invalid
+                if sourceKey = asked
+                    return PlaybackInfoOfSource(source, asked)
+                end if
             end if
         end if
     end for
@@ -97,6 +100,10 @@ function PlaybackInfoStream(stream as dynamic) as dynamic
         return invalid
     end if
     codec = stream.lookup("codec")
+    ' A stream with no codec arrives as invalid: not text, no track (and JfIsTextSubtitle is not asked about it).
+    if not JfIsText(codec)
+        return invalid
+    end if
     if not JfIsTextSubtitle(codec)
         return invalid
     end if

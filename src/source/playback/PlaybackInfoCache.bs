@@ -77,8 +77,19 @@ sub PlaybackCacheStore(cache as object, fingerprint as dynamic, nowMs as double,
     if kind <> "subtitles" and kind <> "none" and kind <> "failed"
         return
     end if
-    if kind = "subtitles" and type(entry.lookup("source")) <> "roAssociativeArray"
-        return
+    if kind = "subtitles"
+        stored = entry.lookup("source")
+        if type(stored) <> "roAssociativeArray"
+            return
+        end if
+        ' Defence in depth for the plan's "a source is used only when its id equals the asked item id": a source under another id is not stored.
+        sourceKey = PlaybackCacheKey(stored.lookup("id"))
+        if sourceKey = invalid
+            return
+        end if
+        if sourceKey <> key
+            return
+        end if
     end if
     PlaybackCacheRemove(cache, key)
     cache.entries[key] = { kind: kind, source: entry.lookup("source"), atMs: nowMs }
@@ -107,7 +118,7 @@ function PlaybackCacheBind(cache as object, fingerprint as dynamic) as boolean
         PlaybackCacheClear(cache)
         return false
     end if
-    if cache.entries.count() > 0 and cache.fingerprint <> fingerprint
+    if cache.entries.count() > 0 and not JfSame(cache.fingerprint, fingerprint)
         PlaybackCacheClear(cache)
         cache.fingerprint = fingerprint
         return true

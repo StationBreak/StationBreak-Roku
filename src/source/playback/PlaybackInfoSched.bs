@@ -12,6 +12,11 @@
 ' Next answers { action: "start", itemId }, { action: "wait", ms } (ask again after that long), { action: "busy" } (the slot is taken: ask again when
 ' the held node ends, or poll) or { action: "none" } (nothing pending). Items are keyed by PlaybackCacheKey (the canonical id) everywhere.
 '
+' A "start" answer is ATOMIC: Next itself records the start time and clears the pending item, so a caller that asks twice cannot start twice and nothing has to
+' be remembered afterwards. The caller then sets its held node (so `slotBusy` is true from then on) and stores the node's reduced result BEFORE it asks again (the
+' finished item is then a cache hit, which is the only thing that stops a second fetch of it). A node that ends with no result must still be followed by a Next.
+' With no usable fingerprint (nobody signed in) nothing starts: the pending item is dropped.
+'
 ' A scheduler is an associative array made by PlaybackSchedNew() and changed in place.
 
 function PlaybackSchedQuietMs() as double
@@ -46,12 +51,20 @@ function PlaybackSchedNext(sched as object, nowMs as double, slotBusy as boolean
     if sched.pending = invalid
         return { action: "none" }
     end if
+    if JfLenOf(fingerprint) < 1
+        sched.pending = invalid
+        return { action: "none" }
+    end if
     if PlaybackCacheLookup(cache, fingerprint, nowMs, sched.pending).kind <> "miss"
         sched.pending = invalid
         return { action: "none" }
     end if
     if slotBusy
         return { action: "busy" }
+    end if
+    ' A ready time further off than a quiet period means the clock wrapped since the Want: ready now.
+    if sched.readyAtMs - nowMs > PlaybackSchedQuietMs()
+        sched.readyAtMs = nowMs
     end if
     waitMs = 0#
     if nowMs < sched.readyAtMs
@@ -74,16 +87,11 @@ function PlaybackSchedNext(sched as object, nowMs as double, slotBusy as boolean
     if waitMs > 0#
         return { action: "wait", ms: waitMs }
     end if
-    return { action: "start", itemId: sched.pending }
-end function
-
-' The scene started a fetch for `itemId`.
-sub PlaybackSchedStarted(sched as object, itemId as dynamic, nowMs as double)
+    started = sched.pending
+    sched.pending = invalid
     sched.lastStartMs = nowMs
-    if sched.pending = PlaybackCacheKey(itemId)
-        sched.pending = invalid
-    end if
-end sub
+    return { action: "start", itemId: started }
+end function
 
 ' A teardown: nothing is pending any more; the last start time stays.
 sub PlaybackSchedDrop(sched as object)
