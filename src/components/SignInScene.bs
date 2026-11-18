@@ -51,6 +51,7 @@ sub beginSignIn()
 end sub
 
 sub cancelSignIn()
+    m.top.asking = false
     stopQuickConnect()
     closeDialog()
     dropTask()
@@ -109,6 +110,7 @@ sub becomeSignedIn(session as object)
     if type(session.serverId) = "roString" or type(session.serverId) = "String"
         serverId = session.serverId
     end if
+    m.top.asking = false
     m.global.session = { baseUrl: JfAddressBaseUrl(session.address), token: session.token, deviceId: session.deviceId, serverId: serverId, userId: sessionUserIdOf(session), serial: m.signInCount }
     m.top.signedIn = true
 end sub
@@ -221,6 +223,7 @@ sub askAddress()
         onAddress(m.preset.address)
         return
     end if
+    m.top.asking = true
     askText("Server address", "Type the address of your Jellyfin server, for example media.example.com", false, "")
 end sub
 

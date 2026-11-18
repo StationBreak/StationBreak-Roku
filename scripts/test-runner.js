@@ -3364,6 +3364,24 @@ section("6i manifest art", () => {
       ),
     "LiveScene never sets its rendered field",
   );
+  // And the dialog pair around the sign-in (Roku warns when it is missing): both calls, and the sign-in's `asking` field they follow.
+  const mainScene = fs.readFileSync(
+    path.join(root, "src", "components", "MainScene.bs"),
+    "utf-8",
+  );
+  const signIn = fs.readFileSync(
+    path.join(root, "src", "components", "SignInScene.bs"),
+    "utf-8",
+  );
+  record(
+    "MainScene signals AppDialogInitiate and AppDialogComplete from the sign-in's asking field",
+    /signalBeacon\("AppDialogInitiate"\)/.test(mainScene) &&
+      /signalBeacon\("AppDialogComplete"\)/.test(mainScene) &&
+      /observeField\("asking"/.test(mainScene) &&
+      /m\.top\.asking = true/.test(signIn) &&
+      /m\.top\.asking = false/.test(signIn),
+    "a dialog beacon, the observer or an asking assignment is missing",
+  );
   const staging = path.join(root, "out", ".roku-deploy-staging");
   const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
   for (const [key, [width, height]] of Object.entries(wanted)) {

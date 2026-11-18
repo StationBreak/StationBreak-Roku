@@ -13,7 +13,31 @@ sub init()
     m.live.observeField("sessionExpired", "onSessionExpired")
     m.live.observeField("signOutRequested", "onSignOutRequested")
     m.launchSignalled = false
+    m.dialogOpen = false
+    m.signin.observeField("asking", "onSigninAsking")
     m.signin.callFunc("beginSignIn")
+end sub
+
+' Roku takes the time a login screen waits on the viewer out of the launch time when it is bracketed by AppDialogInitiate and
+' AppDialogComplete (only before the home page; none once AppLaunchComplete has gone). One pair spans the whole sign-in, the Quick
+' Connect waiting screen included: a judgment call, as Roku's docs do not say whether that screen counts as a dialog.
+sub onSigninAsking(event as object)
+    if m.launchSignalled
+        return
+    end if
+    if event.getData() = true and not m.dialogOpen
+        m.dialogOpen = true
+        m.top.signalBeacon("AppDialogInitiate")
+    else if event.getData() = false
+        endDialogBeacon()
+    end if
+end sub
+
+sub endDialogBeacon()
+    if m.dialogOpen
+        m.dialogOpen = false
+        m.top.signalBeacon("AppDialogComplete")
+    end if
 end sub
 
 sub onSignedIn(event as object)
@@ -54,6 +78,7 @@ sub showLive()
     m.signin.visible = false
     m.live.visible = true
     m.live.setFocus(true)
+    endDialogBeacon()
 end sub
 
 ' Roku measures the launch to this beacon, once per launch, and wants it when the home screen is fully rendered: the live scene with a
@@ -61,6 +86,7 @@ end sub
 ' during init, before anything is drawn). Static analysis flags the channel when it never fires. Sign-in time is Roku's dialog beacons.
 sub onLiveRendered()
     if m.live.rendered and not m.launchSignalled
+        endDialogBeacon()
         m.launchSignalled = true
         m.top.signalBeacon("AppLaunchComplete")
     end if
