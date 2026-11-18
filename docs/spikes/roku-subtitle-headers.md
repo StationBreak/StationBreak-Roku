@@ -37,7 +37,7 @@ Captions rendered with the system caption setting On:
 ## What it settles, and what it does not
 - Settled (on this firmware, this clip): `ContentNode.HttpHeaders` reaches the `SubtitleTracks` fetch; a sidecar authenticated by the header works and
   renders; subtitles inside the HLS playlist did not render here, so that route (which would also change the master URL) is not an option.
-- Firmware version: **not recorded in the report this note was written from; fill it in** (the device-testing session has it).
+- Firmware version: **not recorded; add at the next approved device run** (listed on the certification checklist, #123).
 - Not settled: several `SubtitleTracks` at once (the spike had one; whether the platform fetches all of them up front is the server-extraction
   question in the design note); whether `Authorization` is forwarded when the sidecar URL redirects to another origin; ISO 639-2 B vs T codes; whether
   a playing content can gain `SubtitleTracks` after play. These stay on the device checklist.
