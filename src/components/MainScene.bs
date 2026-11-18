@@ -11,6 +11,7 @@ sub init()
     m.live.observeField("syntheticLibrary", "onDemoLibrary")
     m.live.observeField("sessionExpired", "onSessionExpired")
     m.live.observeField("signOutRequested", "onSignOutRequested")
+    m.launchSignalled = false
     m.signin.callFunc("beginSignIn")
 end sub
 
@@ -52,6 +53,12 @@ sub showLive()
     m.signin.visible = false
     m.live.visible = true
     m.live.setFocus(true)
+    ' Roku measures the launch from the app's start to this beacon, once per launch: the live scene is the home screen (the guide opens
+    ' over it), and it is up and taking keys here. Static analysis flags the channel when it never fires. Sign-in comes before it.
+    if not m.launchSignalled
+        m.launchSignalled = true
+        m.top.signalBeacon("AppLaunchComplete")
+    end if
 end sub
 
 sub showSignIn()

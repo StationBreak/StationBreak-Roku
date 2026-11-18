@@ -3334,6 +3334,17 @@ section("6i manifest art", () => {
     if (at > 0 && !line.startsWith("#"))
       manifest[line.slice(0, at).trim()] = line.slice(at + 1).trim();
   }
+  // Roku's static analysis flags a channel that never fires AppLaunchComplete (an error): MainScene fires it when the live scene first shows.
+  record(
+    "MainScene signals the AppLaunchComplete beacon",
+    /signalBeacon\("AppLaunchComplete"\)/.test(
+      fs.readFileSync(
+        path.join(root, "src", "components", "MainScene.bs"),
+        "utf-8",
+      ),
+    ),
+    'no signalBeacon("AppLaunchComplete") in MainScene.bs',
+  );
   const staging = path.join(root, "out", ".roku-deploy-staging");
   const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
   for (const [key, [width, height]] of Object.entries(wanted)) {
