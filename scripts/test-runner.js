@@ -1647,7 +1647,7 @@ section("4n8 recipe resolver, themed recipes", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 109 &&
+      ran >= 110 &&
       counted &&
       !out.includes("FAIL");
     record(
@@ -2959,7 +2959,7 @@ section("6n playback info", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 109 &&
+      ran >= 110 &&
       !out.includes("FAIL");
     record(
       "playback info",

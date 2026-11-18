@@ -100,7 +100,8 @@ sub PlaybackCacheStore(cache as object, fingerprint as dynamic, nowMs as double,
         if sourceKey <> key
             return
         end if
-        source = stored
+        ' Only the three fields the plan keeps, whatever else the caller's object holds.
+        source = { id: stored.lookup("id"), defaultSubtitleIndex: stored.lookup("defaultSubtitleIndex"), streams: stored.lookup("streams") }
     end if
     PlaybackCacheRemove(cache, key)
     cache.entries[key] = { kind: kind, source: source, atMs: nowMs }

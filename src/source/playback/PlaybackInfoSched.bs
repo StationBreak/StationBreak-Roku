@@ -56,7 +56,12 @@ function PlaybackSchedNext(sched as object, nowMs as double, slotBusy as boolean
     if sched.pending = invalid
         return { action: "none" }
     end if
-    if JfLenOf(fingerprint) < 1 or not JfSame(sched.pendingFingerprint, fingerprint)
+    ' Two ifs, not one `or`: BrightScript does not short-circuit, and JfSame takes strings, so it must not be reached with a fingerprint that is not text.
+    if JfLenOf(fingerprint) < 1
+        sched.pending = invalid
+        return { action: "none" }
+    end if
+    if not JfSame(sched.pendingFingerprint, fingerprint)
         sched.pending = invalid
         return { action: "none" }
     end if

@@ -12,7 +12,7 @@
 '   and a hit and a miss play the same version; the reduced source's id IS the asked (canonical) id, never the answer's own spelling. The play session id is dropped on purpose. The streams kept are { kind, index, codec,
 '   language, isForced, delivery }: `kind` stays because JfSubtitleUrl needs it; `language` is kept only as a 2 or 3 letter code (the
 '   server's own text never goes further), else invalid; `delivery` is SEPARATE or IN_STREAM (an embedded text subtitle is asked for as a
-'   sidecar on an HLS route). No name, path, URL, reason list or token is kept. At most 32 streams are kept (a bound of this reduce).
+'   sidecar on an HLS route). `defaultSubtitleIndex` is a range-checked HINT, not matched against the kept streams here: a consumer looks it up among them. No name, path, URL, reason list or token is kept. At most 32 streams are kept (a bound of this reduce).
 
 ' The most subtitle streams one reduced source keeps.
 function PlaybackInfoMaxStreams() as integer
