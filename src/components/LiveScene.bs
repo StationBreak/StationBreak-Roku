@@ -1067,7 +1067,7 @@ function piSlotBusy() as boolean
     if m.piNode = invalid
         return false
     end if
-    return m.piNode.state = "run"
+    return m.piNode.state <> "stop" and m.piNode.state <> "done"
 end function
 
 ' The item on air on the current channel is wanted (a flip's landing: not immediate).
@@ -1123,6 +1123,9 @@ end sub
 ' Starts the fetch: a new node, stamped with the item and the fingerprint the scheduler answered with, which the answer is stored under (after the gate).
 sub piStart(decision as object)
     node = CreateObject("roSGNode", "PlaybackInfoTask")
+    if node = invalid
+        return
+    end if
     node.itemId = decision.itemId
     node.observeField("result", "onPiResult")
     node.observeField("state", "onPiState")
@@ -1154,7 +1157,7 @@ sub onPiResult(event as object)
 end sub
 
 ' A reduced answer that passed the gate. "notsent" is never stored; a SessionExpired is a background call the viewer did not ask for, so it goes to the
-' session check (which asks again and decides), never straight to a sign-out; anything else is cached under the item and fingerprint the scene recorded.
+' session check (which asks again and decides), never straight to a sign-out, and is cached as a failure too so a server that refuses only this call is not sent the token at every tune; anything else is cached under the item and fingerprint the scene recorded.
 sub piAccept(asked as object, result as object)
     kind = result.lookup("kind")
     if kind = "notsent"
@@ -1163,7 +1166,6 @@ sub piAccept(asked as object, result as object)
     if kind = "failed"
         if result.lookup("reason") = "SessionExpired"
             startSessionCheck()
-            return
         end if
     end if
     PlaybackCacheStore(m.piCache, asked.fingerprint, piNowMs(), asked.itemId, result)

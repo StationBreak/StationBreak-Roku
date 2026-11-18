@@ -3053,8 +3053,18 @@ section("6o playback info wiring", () => {
       /PlaybackSchedDrop\(m\.piSched\)/.test(stop) &&
       /m\.piTimer\.control = "stop"/.test(stop) &&
       !/m\.piNode = invalid/.test(stop) &&
-      /\.state = "run"/.test(body(live, "piSlotBusy")),
+      /\.state <> "stop"/.test(body(live, "piSlotBusy")),
     "stopPlaybackInfo does not cancel, unobserve, drop and stop, or lets go of the held node",
+  );
+  const uris = taskXml.match(/uri="[^"]+"/g) || [];
+  record(
+    "neither component lists a script twice (a duplicate may not compile on a device)",
+    new Set(uris).size === uris.length &&
+      (() => {
+        const l = liveXml.match(/uri="[^"]+"/g) || [];
+        return new Set(l).size === l.length;
+      })(),
+    "PlaybackInfoTask.xml or LiveScene.xml includes a script more than once",
   );
   const start = body(live, "piStart");
   record(
@@ -3086,6 +3096,7 @@ section("6o playback info wiring", () => {
       accept.indexOf("startSessionCheck()") >= 0 &&
       accept.indexOf("startSessionCheck()") <
         accept.indexOf("PlaybackCacheStore(") &&
+      !/startSessionCheck\(\)\s*\n\s*return/.test(accept) &&
       /PlaybackCacheStore\(m\.piCache, asked\.fingerprint, piNowMs\(\), asked\.itemId, result\)/.test(
         accept,
       ) &&
