@@ -11,6 +11,8 @@
                            guide), from the schedule's whatsOn: the glue resolves itemId into a stream and sets streamUrl and startOffsetMs
       exitRequested   out  true when the viewer chose Exit in the guide
       deepLink        in   { channelId } from DeepLinkFrom (source/app/DeepLink.bs): tune that channel; an unknown id, or no sign-in, is a normal launch
+      rendered        out  true once the scene has come up: a picture playing, or a card where it rests (not a "Loading" or "One moment" card).
+                      Latched, never reset: MainScene's once-per-launch beacon relies on it
       signOutRequested out true each time the viewer chose Sign out in the guide's menu row (the scene above confirms it)
       sessionExpired  out  true when the server said the session is no longer good (SessionExpired from the library fetch, or a player error on the session's stream that a library call then confirms): the scene
                            above clears the session and returns to sign-in, then the field is set back to false
@@ -27,6 +29,7 @@
         <field id="startOffsetMs" type="integer" value="0" />
         <field id="tuned" type="assocarray" />
         <field id="exitRequested" type="boolean" value="false" />
+        <field id="rendered" type="boolean" value="false" />
         <field id="signOutRequested" type="boolean" value="false" alwaysNotify="true" />
         <field id="sessionExpired" type="boolean" value="false" />
         <field id="syntheticLibrary" type="boolean" value="false" onChange="onSyntheticLibraryChanged" />

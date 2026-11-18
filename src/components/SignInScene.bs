@@ -51,6 +51,7 @@ sub beginSignIn()
 end sub
 
 sub cancelSignIn()
+    m.top.asking = false
     stopQuickConnect()
     closeDialog()
     dropTask()
@@ -109,6 +110,7 @@ sub becomeSignedIn(session as object)
     if type(session.serverId) = "roString" or type(session.serverId) = "String"
         serverId = session.serverId
     end if
+    m.top.asking = false
     m.global.session = { baseUrl: JfAddressBaseUrl(session.address), token: session.token, deviceId: session.deviceId, serverId: serverId, userId: sessionUserIdOf(session), serial: m.signInCount }
     m.top.signedIn = true
 end sub
@@ -506,6 +508,7 @@ sub closeDialog()
 end sub
 
 sub openDialog(dialog as object)
+    m.top.asking = true
     closeDialog()
     m.dialog = dialog
     dialog.observeFieldScoped("buttonSelected", "onDialogButton")

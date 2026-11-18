@@ -9,9 +9,36 @@ sub init()
     m.signin.observeField("signedIn", "onSignedIn")
     m.live.observeField("streamUrl", "onDemoStream")
     m.live.observeField("syntheticLibrary", "onDemoLibrary")
+    m.live.observeField("rendered", "onLiveRendered")
     m.live.observeField("sessionExpired", "onSessionExpired")
     m.live.observeField("signOutRequested", "onSignOutRequested")
+    m.launchSignalled = false
+    m.dialogOpen = false
+    m.signin.observeField("asking", "onSigninAsking")
     m.signin.callFunc("beginSignIn")
+end sub
+
+' Roku takes the time a login screen waits on the viewer out of the launch time when it is bracketed by AppDialogInitiate and
+' AppDialogComplete (only before the home page; none once AppLaunchComplete has gone). One pair spans the whole sign-in. Judgment calls,
+' as Roku's docs (seen as search summaries) do not settle them: the Quick Connect waiting screen counts, and so do the short network
+' waits between prompts, which makes the measurement slightly lenient.
+sub onSigninAsking(event as object)
+    if m.launchSignalled
+        return
+    end if
+    if event.getData() = true and not m.dialogOpen
+        m.dialogOpen = true
+        m.top.signalBeacon("AppDialogInitiate")
+    else if event.getData() = false
+        endDialogBeacon()
+    end if
+end sub
+
+sub endDialogBeacon()
+    if m.dialogOpen
+        m.dialogOpen = false
+        m.top.signalBeacon("AppDialogComplete")
+    end if
 end sub
 
 sub onSignedIn(event as object)
@@ -52,6 +79,20 @@ sub showLive()
     m.signin.visible = false
     m.live.visible = true
     m.live.setFocus(true)
+    ' Closes the pair even if the observer's callback for asking = false is still queued behind this one.
+    endDialogBeacon()
+end sub
+
+' Roku measures the launch to this beacon, once per launch, and wants it when the home screen is fully rendered: the live scene with a
+' picture playing or a card at rest, not at sign-in and not while it still says "Loading" (a stored session shows the live scene
+' during init, before anything is drawn). Static analysis flags the channel when it never fires. Sign-in time is Roku's dialog beacons.
+sub onLiveRendered()
+    if m.live.rendered and not m.launchSignalled
+        ' A queued "playing" can arrive after a sign-out has opened a dialog: close the pair first, so Complete never follows Launch.
+        endDialogBeacon()
+        m.launchSignalled = true
+        m.top.signalBeacon("AppLaunchComplete")
+    end if
 end sub
 
 sub showSignIn()
