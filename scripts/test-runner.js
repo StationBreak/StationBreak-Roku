@@ -2808,6 +2808,8 @@ section("6m playback subtitles", () => {
       [
         path.join(staging, "core", "CanonicalId.brs"),
         path.join(staging, "jellyfin", "JfAddress.brs"),
+        path.join(staging, "jellyfin", "JfErrors.brs"),
+        path.join(staging, "jellyfin", "JfAuth.brs"),
         path.join(staging, "jellyfin", "JfDevice.brs"),
         path.join(staging, "playback", "PlaybackUrl.brs"),
         path.join(staging, "playback", "PlaybackSubtitles.brs"),
@@ -2820,7 +2822,7 @@ section("6m playback subtitles", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 43 &&
+      ran >= 39 &&
       !out.includes("FAIL");
     record(
       "playback subtitles",
