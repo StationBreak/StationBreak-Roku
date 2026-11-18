@@ -3389,7 +3389,8 @@ section("6j launch beacons", () => {
   record(
     "MainScene signals AppLaunchComplete once, from onLiveRendered, behind m.launchSignalled",
     /not m\.launchSignalled/.test(body(main, "onLiveRendered")) &&
-      /signalBeacon\("AppLaunchComplete"\)/.test(
+      // the order is the point: close any open dialog pair, latch, then signal, so Complete can never follow Launch
+      /endDialogBeacon\(\)[\s\S]*m\.launchSignalled = true[\s\S]*signalBeacon\("AppLaunchComplete"\)/.test(
         body(main, "onLiveRendered"),
       ) &&
       (main.match(/signalBeacon\("AppLaunchComplete"\)/g) || []).length === 1 &&
