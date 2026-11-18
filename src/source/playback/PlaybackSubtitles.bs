@@ -125,3 +125,31 @@ function PlaybackSubtitleLanguage(language as dynamic) as string
     end if
     return folded
 end function
+
+' The address value (JfServerAddress's) for a session's base URL text, or invalid: what PlaybackSubtitleTracks takes. The scene keeps only the base URL
+' (JfAddressBaseUrl of the sign-in's address, which leaves a default port out), so it is parsed back; JfParseAddress gives a candidate, not an address,
+' so the default port of the scheme is filled in. Tested to name the same origin and path as PlaybackBaseUrl (which builds the master URL) for every shape
+' of base URL, so the sidecar and the master playlist cannot drift apart.
+function PlaybackSubtitleAddress(baseUrl as dynamic) as dynamic
+    parsed = JfParseAddress(baseUrl)
+    if not parsed.ok
+        return invalid
+    end if
+    candidate = parsed.value
+    if not JfIsText(candidate.scheme)
+        return invalid
+    end if
+    port = candidate.port
+    if not JfWholeIn(port, 1, 65535)
+        if JfSame(candidate.scheme, "https")
+            port = 443
+        else
+            port = 80
+        end if
+    end if
+    made = JfServerAddress(candidate.scheme, candidate.host, port, candidate.subpath, false)
+    if not made.ok
+        return invalid
+    end if
+    return made.value
+end function

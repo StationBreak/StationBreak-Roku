@@ -2958,7 +2958,7 @@ section("6m playback subtitles", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 48 &&
+      ran >= 65 &&
       !out.includes("FAIL");
     record(
       "playback subtitles",
@@ -3013,6 +3013,137 @@ section("6n playback info", () => {
       `${e.stdout ?? ""}${e.message}`.slice(0, 2000),
     );
   }
+});
+
+// 6o. The captions slice's PlaybackInfo wiring (components/LiveScene.bs, PlaybackInfoTask.*, TaskSession.bs). SceneGraph does not run headless, so these are
+// source checks, each anchored to its routine's body (full-line comments stripped): the gate before a store, "notsent" never stored, SessionExpired to the
+// session check, the teardown at the top of endSession and in dropLineup, one node kept as the slot holder, one track, the master URL untouched, the task
+// reading the stored session itself and checking it and `cancel` before it sends, no token on a field.
+section("6o playback info wiring", () => {
+  const read = (...parts) =>
+    fs.readFileSync(path.join(root, "src", "components", ...parts), "utf-8");
+  const strip = (text) => text.replace(/^\s*'.*$/gm, "");
+  const live = strip(read("LiveScene.bs"));
+  const task = strip(read("PlaybackInfoTask.bs"));
+  const taskXml = read("PlaybackInfoTask.xml");
+  const liveXml = read("LiveScene.xml");
+  const body = (src, name) => {
+    const at = src.search(new RegExp(`^(sub|function) ${name}\\(`, "m"));
+    if (at < 0) return "";
+    const end = src.indexOf("\nend ", at);
+    return src.slice(at, end < 0 ? src.length : end);
+  };
+  const endSession = body(live, "endSession");
+  const firstMode = endSession.indexOf('if m.mode = "session"');
+  record(
+    "endSession clears the cache and tears the fetch down before its mode branches; dropLineup tears it down too",
+    endSession.indexOf("PlaybackCacheClear(m.piCache)") >= 0 &&
+      endSession.indexOf("PlaybackCacheClear(m.piCache)") < firstMode &&
+      endSession.indexOf("stopPlaybackInfo()") >= 0 &&
+      endSession.indexOf("stopPlaybackInfo()") < firstMode &&
+      /stopPlaybackInfo\(\)/.test(body(live, "dropLineup")),
+    "endSession or dropLineup no longer clears the cache and stops the fetch first",
+  );
+  const stop = body(live, "stopPlaybackInfo");
+  record(
+    "a teardown cancels and unobserves the node but KEEPS it as the slot holder, drops the pending item and stops the Timer",
+    /unobserveField\("result"\)/.test(stop) &&
+      /unobserveField\("state"\)/.test(stop) &&
+      /\.cancel = true/.test(stop) &&
+      /PlaybackSchedDrop\(m\.piSched\)/.test(stop) &&
+      /m\.piTimer\.control = "stop"/.test(stop) &&
+      !/m\.piNode = invalid/.test(stop) &&
+      /\.state = "run"/.test(body(live, "piSlotBusy")),
+    "stopPlaybackInfo does not cancel, unobserve, drop and stop, or lets go of the held node",
+  );
+  const start = body(live, "piStart");
+  record(
+    "one PlaybackInfoTask node per start, stamped with the item and the fingerprint the scheduler answered with",
+    (start.match(/CreateObject\("roSGNode", "PlaybackInfoTask"\)/g) || [])
+      .length === 1 &&
+      /fingerprint: decision\.fingerprint/.test(start) &&
+      /itemId: decision\.itemId/.test(start) &&
+      /m\.piNode = node/.test(start),
+    "piStart does not record the item and fingerprint it asked under, or makes more than one node",
+  );
+  const result = body(live, "onPiResult");
+  const accept = body(live, "piAccept");
+  record(
+    "an answer is gated (the current node, session mode, an active session, the same sign-in) before it is accepted",
+    result.indexOf("isSameNode(m.piNode)") >= 0 &&
+      result.indexOf("isSameNode(m.piNode)") < result.indexOf("piAccept(") &&
+      /m\.mode = "session"/.test(result) &&
+      /activeSession\(\) <> invalid/.test(result) &&
+      result.indexOf("ResultGateSameSignIn(") >= 0 &&
+      result.indexOf("ResultGateSameSignIn(") < result.indexOf("piAccept(") &&
+      /attemptFingerprint: asked\.fingerprint/.test(result),
+    "onPiResult does not gate the answer on the node, the mode, the session and the same sign-in before piAccept",
+  );
+  record(
+    "a not-sent result is never stored, SessionExpired goes to the session check (never a sign-out), the rest is stored under the recorded item and fingerprint",
+    accept.indexOf('"notsent"') >= 0 &&
+      accept.indexOf('"notsent"') < accept.indexOf("PlaybackCacheStore(") &&
+      accept.indexOf("startSessionCheck()") >= 0 &&
+      accept.indexOf("startSessionCheck()") <
+        accept.indexOf("PlaybackCacheStore(") &&
+      /PlaybackCacheStore\(m\.piCache, asked\.fingerprint, piNowMs\(\), asked\.itemId, result\)/.test(
+        accept,
+      ) &&
+      !/sessionExpired/.test(accept) &&
+      !/sessionExpired = true/.test(result),
+    "piAccept stores a not-sent result, signs out on a 401, or stores under something other than the recorded item and fingerprint",
+  );
+  record(
+    "a node that ends, with or without a result, is followed by a pump; a wait or a busy slot arms the Timer",
+    /piPump\(\)/.test(body(live, "onPiState")) &&
+      /piArm\(/.test(body(live, "piPump")) &&
+      /"busy"/.test(body(live, "piPump")) &&
+      /piPump\(\)/.test(body(live, "onPiTimer")),
+    "the pump is not run when the node ends, or a wait or busy answer does not arm the Timer",
+  );
+  record(
+    "the fetch starts only in session mode with a ready lineup, and a flip's landing wants the item on air after the quiet period",
+    /m\.mode <> "session" or m\.lineup = invalid/.test(body(live, "piWant")) &&
+      /piWantOnAir\(false\)/.test(body(live, "flip")) &&
+      /piWant\(itemId, true\)/.test(body(live, "piTracksFor")),
+    "piWant is not limited to session mode with a lineup, flip does not want the item on air, or a miss does not queue the fetch",
+  );
+  const play = body(live, "playItem");
+  const tracksFor = body(live, "piTracksFor");
+  record(
+    "playItem leaves the master URL as it was (mediaSourceId stays the item id) and adds at most one SubtitleTracks entry, from the cache only",
+    /mediaSourceId: what\.itemId/.test(play) &&
+      /piTracksFor\(session, what\.itemId\)/.test(play) &&
+      /content\.SubtitleTracks = tracks/.test(play) &&
+      /return \[all\[0\]\]/.test(tracksFor) &&
+      /PlaybackSubtitleAddress\(session\.baseUrl\)/.test(tracksFor),
+    "playItem changed the master input, or the tracks are not one entry from the cache",
+  );
+  record(
+    "the task reads the stored session itself (read-only), checks it and cancel just before it sends, asks with a 3 s wait and puts only the reduced answer on its result",
+    /taskStoredSession\(\)/.test(task) &&
+      /m\.top\.cancel or session = invalid/.test(task) &&
+      /taskSessionStill\(session\)/.test(task) &&
+      task.indexOf("taskSessionStill(session)") < task.indexOf("JfRunCall(") &&
+      /m\.top\.cancel or not taskSessionStill\(session\)/.test(task) &&
+      /request\.timeoutMs = 3000/.test(task) &&
+      /PlaybackInfoReduce\(itemId, JfRunCall\(/.test(task) &&
+      /"NotSent"/.test(task) &&
+      !/storedSession\(\)/.test(task) &&
+      !/token/i.test(taskXml.replace(/<!--[\s\S]*?-->/g, "")) &&
+      /<field id="itemId"/.test(taskXml) &&
+      !/print /.test(task),
+    "PlaybackInfoTask does not read the store read-only, check the session and cancel before sending, bound its wait, return only the reduced answer, or it puts a token on a field",
+  );
+  record(
+    "LiveScene's component XML has the PlaybackInfo scripts and the timer",
+    /PlaybackInfoReduce\.bs/.test(liveXml) &&
+      /PlaybackInfoCache\.bs/.test(liveXml) &&
+      /PlaybackInfoSched\.bs/.test(liveXml) &&
+      /PlaybackSubtitles\.bs/.test(liveXml) &&
+      /id="piTimer"/.test(liveXml),
+    "LiveScene.xml lacks a PlaybackInfo script or the piTimer",
+  );
 });
 
 // 6e. Boxed values, run headlessly. On a Roku a value read out of an array or an associative array is boxed (type() says
@@ -3820,6 +3951,7 @@ const sectionWeights = {
   "6k deep link": 1,
   "6m playback subtitles": 1,
   "6n playback info": 1,
+  "6o playback info wiring": 1,
   "6e boxed values": 2,
   "6f boxed type names": 1,
   "6g reserved names": 1,
