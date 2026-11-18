@@ -1126,6 +1126,11 @@ sub piStart(decision as object)
     if node = invalid
         return
     end if
+    ' The node it replaces ended (or was cancelled); drop whichever observer is still on it.
+    if m.piNode <> invalid
+        m.piNode.unobserveField("result")
+        m.piNode.unobserveField("state")
+    end if
     node.itemId = decision.itemId
     node.observeField("result", "onPiResult")
     node.observeField("state", "onPiState")

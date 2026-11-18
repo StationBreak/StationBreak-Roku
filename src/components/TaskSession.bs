@@ -4,7 +4,6 @@
 
 ' The stored session for calls, or invalid when there is none.
 function taskStoredSession() as dynamic
-    ' Read-only: this task never writes the store (no device id is made here; the sign-in made it).
     store = SessionStoreOpen()
     deviceId = JfIdOf(store.Read(SessionStoreDeviceKey()))
     if deviceId = invalid

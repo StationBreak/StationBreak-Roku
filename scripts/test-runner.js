@@ -3073,7 +3073,11 @@ section("6o playback info wiring", () => {
       .length === 1 &&
       /fingerprint: decision\.fingerprint/.test(start) &&
       /itemId: decision\.itemId/.test(start) &&
-      /m\.piNode = node/.test(start),
+      /m\.piNode = node/.test(start) &&
+      start.indexOf('m.piNode.unobserveField("result")') >= 0 &&
+      start.indexOf('m.piNode.unobserveField("state")') >= 0 &&
+      start.indexOf("m.piNode.unobserveField") <
+        start.indexOf("m.piNode = node"),
     "piStart does not record the item and fingerprint it asked under, or makes more than one node",
   );
   const result = body(live, "onPiResult");

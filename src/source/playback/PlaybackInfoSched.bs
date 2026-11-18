@@ -3,7 +3,7 @@
 ' milliseconds), whether the one task slot is busy, and the cache; nothing here reads a clock, starts a task, prints or logs.
 '
 ' The rule: the scene runs at most ONE fetch node at a time, app-wide (a Task cannot be stopped); `slotBusy` is the held node's own state
-' (held <> invalid and held.state = "run"), never anything kept here. While it runs only the LATEST wanted item is kept as pending. A pending item
+' (held <> invalid and held.state is neither "stop" nor "done"), never anything kept here. While it runs only the LATEST wanted item is kept as pending. A pending item
 ' starts when the slot is free, its quiet period (150 ms after a landing, 0 after a guide tune or the launch) is over, and at least 1 s has passed since the last
 ' start. A pending item that is by then a cache hit or a remembered failure (the scheduler asks the cache itself) is dropped, not asked. The item
 ' being fetched needs no special rule: its result is stored before the next Next, and then it is a hit. A teardown (sign-out, a dropped lineup) clears
