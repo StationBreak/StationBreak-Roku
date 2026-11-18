@@ -2860,9 +2860,31 @@ section("6k deep link", () => {
     return at < 0 ? "" : liveText.slice(at, liveText.indexOf("\nend sub", at));
   };
   const onLink = liveBody("onDeepLink");
+  const endSessionText = liveBody("endSession");
+  const onLineupText = liveBody("onLineup");
+  const mainSceneText = fs
+    .readFileSync(path.join(root, "src", "components", "MainScene.bs"), "utf-8")
+    .replace(/^\s*'.*$/gm, "");
+  const signOutChoice = mainSceneText.slice(
+    mainSceneText.indexOf("sub onSignOutChoice("),
+  );
   record(
     "LiveScene drops a pending deep link at sign-out and debounces a tune like a flip",
-    /m\.pendingLink = invalid/.test(liveBody("endSession")) &&
+    // the clear comes before the signed-in early return, so the sign-out path is covered
+    endSessionText.indexOf("m.pendingLink = invalid") >= 0 &&
+      endSessionText.indexOf("m.pendingLink = invalid") <
+        endSessionText.indexOf('if m.mode = "session"') &&
+      // a link needs a session; the first lineup takes it once, and only for the first tune
+      /activeSession\(\) = invalid/.test(onLink) &&
+      /DeepLinkFind\(m\.order, m\.pendingLink\)/.test(onLineupText) &&
+      /m\.pendingLink = invalid[\s\S]*previous = invalid and linked <> invalid/.test(
+        onLineupText,
+      ) &&
+      /m\.task\.state <> "run"/.test(onLink) &&
+      // the Sign out dialog must not leave the scene's dialog field set, or every later link is ignored
+      /m\.top\.dialog = invalid/.test(
+        signOutChoice.slice(0, signOutChoice.indexOf("end sub")),
+      ) &&
       /getScene\(\)\.dialog <> invalid/.test(onLink) &&
       /found\.id = m\.channel\.id/.test(onLink) &&
       /m\.settleTimer\.control = "start"/.test(onLink) &&

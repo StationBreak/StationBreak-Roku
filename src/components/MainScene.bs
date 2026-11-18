@@ -85,6 +85,8 @@ sub onSignOutChoice(event as object)
     event.getRoSGNode().unobserveFieldScoped("buttonSelected")
     m.signOutDialog.close = true
     m.signOutDialog = invalid
+    ' LiveScene ignores a deep link while the scene's dialog field is set: clear it, whatever the firmware does when a dialog closes.
+    m.top.dialog = invalid
     if index = 0
         m.signin.callFunc("signOut")
     end if

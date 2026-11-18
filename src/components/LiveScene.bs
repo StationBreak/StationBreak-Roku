@@ -832,7 +832,7 @@ sub onDeepLink()
     end if
     channelsWereOpen = m.channelsTask <> invalid
     closeChannels()
-    if channelsWereOpen and m.task <> invalid
+    if channelsWereOpen and m.task <> invalid and m.task.state <> "run"
         ' What the viewer changed in Channels still has to reach the lineup (onChannelsEffect does the same).
         startLineupTask()
     end if
