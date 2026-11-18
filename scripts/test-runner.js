@@ -3366,6 +3366,132 @@ section("6i manifest art", () => {
   }
 });
 
+// Roku's static analysis flags a channel that never fires AppLaunchComplete (an error), and measures the launch to it. MainScene fires it
+// once, from onLiveRendered, when LiveScene's `rendered` field goes true: a picture playing, or a card where the scene rests (a failure,
+// an empty lineup, a station break, a slate or off air). These are source checks (SceneGraph does not run headless): each is anchored to
+// the body of its routine, full-line comments are stripped, and a trailing comment holding a call does not count.
+section("6j launch beacons", () => {
+  const code = (file) =>
+    fs
+      .readFileSync(path.join(root, "src", "components", file), "utf-8")
+      .replace(/^\s*'.*$/gm, "");
+  const body = (src, name) => {
+    const at = src.search(new RegExp(`^(sub|function) ${name}\\(`, "m"));
+    if (at < 0) return "";
+    const end = src.indexOf("\nend ", at);
+    return src.slice(at, end < 0 ? src.length : end);
+  };
+  const main = code("MainScene.bs");
+  const live = code("LiveScene.bs");
+  const lives = body(live, "onVideoState");
+  const playing = lives.slice(lives.indexOf('state = "playing"'));
+  const rendered = /m\.top\.rendered = true/;
+  record(
+    "MainScene signals AppLaunchComplete once, from onLiveRendered, behind m.launchSignalled",
+    /not m\.launchSignalled/.test(body(main, "onLiveRendered")) &&
+      // the order is the point: close any open dialog pair, latch, then signal, so Complete can never follow Launch
+      /endDialogBeacon\(\)[\s\S]*m\.launchSignalled = true[\s\S]*signalBeacon\("AppLaunchComplete"\)/.test(
+        body(main, "onLiveRendered"),
+      ) &&
+      (main.match(/signalBeacon\("AppLaunchComplete"\)/g) || []).length === 1 &&
+      !/'[^"\n]*signalBeacon/.test(main) &&
+      /observeField\("rendered", "onLiveRendered"\)/.test(main),
+    "AppLaunchComplete is not signalled once, behind m.launchSignalled, from onLiveRendered",
+  );
+  record(
+    "LiveScene is rendered when a picture plays",
+    rendered.test(playing.slice(0, playing.indexOf("else if", 10))),
+    'no rendered in the "playing" branch of onVideoState',
+  );
+  record(
+    "LiveScene is rendered at a rest card",
+    rendered.test(body(live, "showRestCard")),
+    "showRestCard does not set rendered",
+  );
+  const airNow = body(live, "airNow");
+  record(
+    "LiveScene is rendered at the tail of airNow (hold, break and off air), not in a wait",
+    // after the last `end if`, so outside every branch; and not before the block timer is armed (the "One moment" start gap)
+    rendered.test(airNow.slice(airNow.lastIndexOf("end if"))) &&
+      !rendered.test(
+        airNow.slice(
+          0,
+          airNow.indexOf("armBlockTimer(nowMs, what.nextChangeMs)"),
+        ),
+      ),
+    "airNow does not set rendered after its branches, or sets it in the start-gap wait",
+  );
+  const restSites = [
+    'showRestCard("StationBreak", "Your library could not be turned into channels',
+    'showRestCard("StationBreak", "Your library does not have enough',
+    'showRestCard("StationBreak", "Nothing is on right now")',
+    'showRestCard("StationBreak", "Your library could not be loaded',
+    'showRestCard("Playback problem", "Error "',
+    'showRestCard("Playback problem", "This programme',
+  ];
+  record(
+    "LiveScene shows its resting cards with showRestCard",
+    restSites.every((site) => live.includes(site)),
+    `a resting card is not shown with showRestCard: ${restSites.filter((site) => !live.includes(site)).join(" | ")}`,
+  );
+  record(
+    "LiveScene sets rendered nowhere else: not in showCard, and exactly four places",
+    !rendered.test(body(live, "showCard")) &&
+      (live.match(/m\.top\.rendered = true/g) || []).length === 4,
+    "rendered is set in showCard (the Loading cards) or the number of places changed",
+  );
+  record(
+    "LiveScene is rendered at the no-stream stand-in card, not at One moment",
+    /activeSession\(\) = invalid[\s\S]*m\.top\.rendered = true/.test(
+      body(live, "showChannelCard"),
+    ),
+    "showChannelCard's no-session card does not set rendered",
+  );
+  const signIn = code("SignInScene.bs");
+  record(
+    "MainScene brackets the sign-in with one dialog pair, only before AppLaunchComplete",
+    (main.match(/signalBeacon\("AppDialogInitiate"\)/g) || []).length === 1 &&
+      (main.match(/signalBeacon\("AppDialogComplete"\)/g) || []).length === 1 &&
+      /^\s*if m\.launchSignalled\s*\n\s*return/m.test(
+        body(main, "onSigninAsking"),
+      ) &&
+      /not m\.dialogOpen[\s\S]*signalBeacon\("AppDialogInitiate"\)/.test(
+        body(main, "onSigninAsking"),
+      ) &&
+      /signalBeacon\("AppDialogComplete"\)/.test(
+        body(main, "endDialogBeacon"),
+      ) &&
+      /endDialogBeacon\(\)/.test(body(main, "showLive")) &&
+      /observeField\("asking", "onSigninAsking"\)/.test(main),
+    "the dialog pair is not signalled once each, behind m.launchSignalled and m.dialogOpen, with showLive closing it",
+  );
+  record(
+    "SignInScene sets asking true when a dialog opens and false when signed in or cancelled",
+    /m\.top\.asking = true/.test(body(signIn, "openDialog")) &&
+      /m\.top\.asking = false[\s\S]*m\.top\.signedIn = true/.test(
+        body(signIn, "becomeSignedIn"),
+      ) &&
+      /m\.top\.asking = false/.test(body(signIn, "cancelSignIn")) &&
+      /id="asking"/.test(
+        fs.readFileSync(
+          path.join(root, "src", "components", "SignInScene.xml"),
+          "utf-8",
+        ),
+      ),
+    "asking is not set in openDialog, becomeSignedIn (before signedIn) and cancelSignIn, or not declared",
+  );
+  record(
+    "LiveScene declares the rendered field",
+    /id="rendered"/.test(
+      fs.readFileSync(
+        path.join(root, "src", "components", "LiveScene.xml"),
+        "utf-8",
+      ),
+    ),
+    "LiveScene.xml has no rendered field",
+  );
+});
+
 const sectionWeights = {
   "2 CoreVersion": 1,
   "3 primitives vectors": 5,
@@ -3431,6 +3557,7 @@ const sectionWeights = {
   "6g reserved names": 1,
   "6h log lines": 1,
   "6i manifest art": 1,
+  "6j launch beacons": 1,
 };
 const defaultShardTotal = 4;
 

@@ -164,7 +164,7 @@ sub onLineup(event as object)
     if result.source = "refused"
         dropLineup()
         m.loadState = "refused"
-        showCard("StationBreak", "Your library could not be turned into channels. Press OK to try again")
+        showRestCard("StationBreak", "Your library could not be turned into channels. Press OK to try again")
         return
     end if
     m.lineup = result.lineup
@@ -190,9 +190,9 @@ sub onLineup(event as object)
         dropLineup()
         if m.mode = "session"
             m.loadState = "refused"
-            showCard("StationBreak", "Your library does not have enough to fill the channels yet. Press OK to try again")
+            showRestCard("StationBreak", "Your library does not have enough to fill the channels yet. Press OK to try again")
         else
-            showCard("StationBreak", "Nothing is on right now")
+            showRestCard("StationBreak", "Nothing is on right now")
         end if
         return
     end if
@@ -338,7 +338,7 @@ sub onSnapshotResult(event as object)
         m.top.sessionExpired = true
         return
     end if
-    showCard("StationBreak", "Your library could not be loaded. Press OK to try again")
+    showRestCard("StationBreak", "Your library could not be loaded. Press OK to try again")
 end sub
 
 ' ---------------------------------------------------------------------------------------------------------------- tuning
@@ -415,6 +415,13 @@ sub setPicture(full as boolean)
     m.cardLine.font = lineFont
 end sub
 
+' A card that is where the screen comes to rest (a failure, an empty lineup), not a "Loading" step: the scene counts as rendered. With a
+' picture playing (onVideoState) that is the other way the home screen is up. MainScene signals Roku's launch beacon from it.
+sub showRestCard(title as string, line as string)
+    showCard(title, line)
+    m.top.rendered = true
+end sub
+
 sub showCard(title as string, line as string)
     m.cardTitle.text = title
     m.cardLine.text = line
@@ -435,6 +442,10 @@ sub showChannelCard()
     end if
     if m.channel <> invalid
         showCard(m.channel.number.toStr() + "  " + m.channel.name, line)
+        ' No session (the debug stand-in with no stream) is a card at rest; with one, "One moment" is a wait.
+        if activeSession() = invalid
+            m.top.rendered = true
+        end if
     end if
 end sub
 
@@ -510,11 +521,12 @@ sub onVideoState()
             stopStream()
             showProblemCard()
         else
-            showCard("Playback problem", "Error " + m.video.errorCode.toStr())
+            showRestCard("Playback problem", "Error " + m.video.errorCode.toStr())
         end if
     else if state = "playing"
         reportPlaying()
         showVideo()
+        m.top.rendered = true
     else if state = "buffering"
         reportStall()
     else if state = "finished"
@@ -708,6 +720,9 @@ sub airNow(playing as dynamic, tuning as boolean)
         m.air = invalid
         showChannelLine("Off air")
     end if
+    ' A hold, a station break or off air is where the home screen rests when the viewer tunes into one: the scene is rendered (the
+    ' beacon must not wait for the block to end, and "off air" may never reach a picture).
+    m.top.rendered = true
 end sub
 
 ' The Authorization header is set only here, on content whose master URL PlaybackContent built from the session's own base URL: never
@@ -771,7 +786,7 @@ sub showChannelLine(line as string)
 end sub
 
 sub showProblemCard()
-    showCard("Playback problem", "This programme can't be played right now")
+    showRestCard("Playback problem", "This programme can't be played right now")
 end sub
 
 ' ---------------------------------------------------------------------------------------------------------------- guide
