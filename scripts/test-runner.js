@@ -3516,6 +3516,24 @@ section("6l sign-out notify", () => {
     /<field id="signedIn"[^>]*alwaysNotify="true"/.test(xml),
     "the signedIn field lacks alwaysNotify",
   );
+  const mainText = fs
+    .readFileSync(path.join(root, "src", "components", "MainScene.bs"), "utf-8")
+    .replace(/^\s*'.*$/gm, "");
+  const onSignedInAt = mainText.search(/^sub onSignedIn\(/m);
+  const onSignedIn =
+    onSignedInAt < 0
+      ? ""
+      : mainText.slice(
+          onSignedInAt,
+          mainText.indexOf("\nend sub", onSignedInAt),
+        );
+  record(
+    "signedIn is written in exactly two places (an event: every write reaches MainScene), and MainScene sends false to showSignIn",
+    (code.match(/m\.top\.signedIn = /g) || []).length === 2 &&
+      /m\.top\.signedIn = true/.test(code) &&
+      /showLive\(\)[\s\S]*else[\s\S]*showSignIn\(\)/.test(onSignedIn),
+    "SignInScene writes signedIn somewhere new, or MainScene.onSignedIn no longer shows the sign-in on false",
+  );
   record(
     "SignInScene.signOut sets signedIn false before it asks for the address",
     /m\.top\.signedIn = false[\s\S]*askAddress\(\)/.test(signOut),

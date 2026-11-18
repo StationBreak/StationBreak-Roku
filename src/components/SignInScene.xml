@@ -9,7 +9,8 @@
                    the sign-in again.
       cancelSignIn() (callFunc) closes whatever is open and stops (the demo launch with a streamUrl needs no sign-in).
       signedIn     out  true once there is a session; false after sign-out. alwaysNotify: a demo launch (a stream handed in at launch) never signs in, so
-                        its Sign out sets false over false, and MainScene must still hear it to show the sign-in
+                        its Sign out sets false over false, and MainScene must still hear it to show the sign-in. Every write is therefore an event:
+                        it is written in exactly two places (becomeSignedIn, signOut), and a test counts them
       asking       out  true while the sign-in waits on the viewer: from the first dialog it opens until signed in or cancelSignIn(). MainScene
                         turns it into Roku's AppDialogInitiate / AppDialogComplete beacons (only before the launch beacon)
     There is NO session field: a field is readable by any component, and the session holds the token. The session is kept inside this
