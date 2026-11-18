@@ -2862,34 +2862,58 @@ section("6k deep link", () => {
   const onLink = liveBody("onDeepLink");
   const endSessionText = liveBody("endSession");
   const onLineupText = liveBody("onLineup");
-  const mainSceneText = fs
-    .readFileSync(path.join(root, "src", "components", "MainScene.bs"), "utf-8")
-    .replace(/^\s*'.*$/gm, "");
-  const signOutChoice = mainSceneText.slice(
-    mainSceneText.indexOf("sub onSignOutChoice("),
-  );
+  const clearAt = endSessionText.indexOf("m.pendingLink = invalid");
   record(
-    "LiveScene drops a pending deep link at sign-out and debounces a tune like a flip",
-    // the clear comes before the signed-in early return, so the sign-out path is covered
-    endSessionText.indexOf("m.pendingLink = invalid") >= 0 &&
-      endSessionText.indexOf("m.pendingLink = invalid") <
-        endSessionText.indexOf('if m.mode = "session"') &&
-      // a link needs a session; the first lineup takes it once, and only for the first tune
+    "LiveScene: a pending deep link is cleared at sign-out (before the signed-in early return), needs a session, and is taken once by the first lineup",
+    clearAt >= 0 &&
+      clearAt < endSessionText.indexOf('if m.mode = "session"') &&
       /activeSession\(\) = invalid/.test(onLink) &&
       /DeepLinkFind\(m\.order, m\.pendingLink\)/.test(onLineupText) &&
       /m\.pendingLink = invalid[\s\S]*previous = invalid and linked <> invalid/.test(
         onLineupText,
-      ) &&
-      /m\.task\.state <> "run"/.test(onLink) &&
-      // the Sign out dialog must not leave the scene's dialog field set, or every later link is ignored
-      /m\.top\.dialog = invalid/.test(
-        signOutChoice.slice(0, signOutChoice.indexOf("end sub")),
-      ) &&
-      /getScene\(\)\.dialog <> invalid/.test(onLink) &&
-      /found\.id = m\.channel\.id/.test(onLink) &&
+      ),
+    "onDeepLink, endSession or onLineup no longer keep a link to its session and its first tune",
+  );
+  record(
+    "LiveScene: a deep link tunes after the settle timer, not for the channel already on, and restarts the lineup after closing Channels",
+    /found\.id = m\.channel\.id/.test(onLink) &&
       /m\.settleTimer\.control = "start"/.test(onLink) &&
-      !/emitTuned\(\)/.test(onLink),
-    "onDeepLink or endSession no longer holds the session, dialog, same-channel and settle rules",
+      !/emitTuned\(\)/.test(onLink) &&
+      /m\.task\.state <> "run"/.test(onLink) &&
+      !/getScene\(\)\.dialog/.test(onLink),
+    "onDeepLink no longer debounces, skips the current channel or restarts the lineup",
+  );
+  const mainSceneText = fs
+    .readFileSync(path.join(root, "src", "components", "MainScene.bs"), "utf-8")
+    .replace(/^\s*'.*$/gm, "");
+  const mainBody = (name) => {
+    const at = mainSceneText.search(new RegExp(`^sub ${name}\\(`, "m"));
+    return at < 0
+      ? ""
+      : mainSceneText.slice(at, mainSceneText.indexOf("\nend sub", at));
+  };
+  const linkGate = mainBody("onDeepLink");
+  record(
+    "MainScene holds a deep link back while its Sign out dialog is up, and sees the dialog go on Back too",
+    /m\.signOutDialog <> invalid[\s\S]*return[\s\S]*m\.live\.deepLink = m\.top\.deepLink/.test(
+      linkGate,
+    ) &&
+      /observeFieldScoped\("wasClosed", "onSignOutClosed"\)/.test(
+        mainBody("onSignOutRequested"),
+      ) &&
+      /unobserveFieldScoped\("wasClosed"\)/.test(
+        mainBody("releaseSignOutDialog"),
+      ) &&
+      /m\.signOutDialog = invalid/.test(mainBody("releaseSignOutDialog")) &&
+      /releaseSignOutDialog\(\)/.test(mainBody("onSignOutClosed")) &&
+      /releaseSignOutDialog\(\)/.test(mainBody("onSignOutChoice")) &&
+      /id="deepLink"[^>]*onChange="onDeepLink"/.test(
+        fs.readFileSync(
+          path.join(root, "src", "components", "MainScene.xml"),
+          "utf-8",
+        ),
+      ),
+    "MainScene's deepLink is not its own field gated on m.signOutDialog, or the dialog's close is not observed",
   );
 });
 

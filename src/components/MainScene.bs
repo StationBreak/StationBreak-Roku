@@ -72,22 +72,41 @@ sub onSignOutRequested()
     dialog.title = "Sign out"
     dialog.message = ["Sign out of this server? You will need your user name and password to sign in again."]
     dialog.buttons = ["Sign out", "Cancel"]
-    if m.signOutDialog <> invalid
-        m.signOutDialog.unobserveFieldScoped("buttonSelected")
-    end if
+    releaseSignOutDialog()
     dialog.observeFieldScoped("buttonSelected", "onSignOutChoice")
+    dialog.observeFieldScoped("wasClosed", "onSignOutClosed")
     m.signOutDialog = dialog
     m.top.dialog = dialog
 end sub
 
 sub onSignOutChoice(event as object)
     index = event.getData()
-    event.getRoSGNode().unobserveFieldScoped("buttonSelected")
-    m.signOutDialog.close = true
-    m.signOutDialog = invalid
-    ' LiveScene ignores a deep link while the scene's dialog field is set: clear it, whatever the firmware does when a dialog closes.
-    m.top.dialog = invalid
+    dialog = m.signOutDialog
+    releaseSignOutDialog()
+    dialog.close = true
     if index = 0
         m.signin.callFunc("signOut")
     end if
+end sub
+
+' Back closes the dialog without choosing a button: it is gone all the same.
+sub onSignOutClosed()
+    releaseSignOutDialog()
+end sub
+
+sub releaseSignOutDialog()
+    if m.signOutDialog <> invalid
+        m.signOutDialog.unobserveFieldScoped("buttonSelected")
+        m.signOutDialog.unobserveFieldScoped("wasClosed")
+        m.signOutDialog = invalid
+    end if
+end sub
+
+' A deep link from main.bs goes on to the live scene, except while the Sign out question is up (its own state here, not the scene's dialog
+' field: the firmware may leave that set after a dialog closes), when the link is dropped rather than tune behind the question.
+sub onDeepLink()
+    if m.signOutDialog <> invalid
+        return
+    end if
+    m.live.deepLink = m.top.deepLink
 end sub

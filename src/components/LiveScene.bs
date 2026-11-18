@@ -809,14 +809,11 @@ end sub
 
 ' A deep link (certification 5.1): tune the channel it names. With no session (not signed in) it is a normal launch, so it is dropped; with
 ' a session but no lineup yet it waits for the first one (onLineup); an id the lineup does not hold is a normal launch too. It is ignored
-' while a dialog (the Sign out question) is up, and for the channel already on. Like a flip it tunes after the settle timer, so a flood
+' for the channel already on (after closing the guide or Channels), and MainScene holds it back while the Sign out question is up. Like a flip it tunes after the settle timer, so a flood
 ' of input events from outside costs one stream start, not one each.
 sub onDeepLink()
     link = m.top.deepLink
     if activeSession() = invalid or type(link) <> "roAssociativeArray"
-        return
-    end if
-    if m.top.getScene().dialog <> invalid
         return
     end if
     if m.channel = invalid
@@ -824,7 +821,7 @@ sub onDeepLink()
         return
     end if
     found = DeepLinkFind(m.order, link)
-    if found = invalid or found.id = m.channel.id
+    if found = invalid
         return
     end if
     if m.guideOpen
@@ -833,8 +830,12 @@ sub onDeepLink()
     channelsWereOpen = m.channelsTask <> invalid
     closeChannels()
     if channelsWereOpen and m.task <> invalid and m.task.state <> "run"
-        ' What the viewer changed in Channels still has to reach the lineup (onChannelsEffect does the same).
+        ' What the viewer changed in Channels still has to reach the lineup (onChannelsEffect does the same); a rebuild already running
+        ' picks it up on its next tick.
         startLineupTask()
+    end if
+    if found.id = m.channel.id
+        return
     end if
     m.channel = found
     m.guide.playingChannelId = m.channel.id
