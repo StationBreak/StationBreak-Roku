@@ -1,0 +1,26 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+' The window of the channels list that is drawn: the one place that decides which entries show and where the focus sits in them.
+' ChannelsTask applies it once; the overlay draws every entry it is sent. Pure, so it is tested headless (tests/channelsmodel.test.brs).
+
+' How many entries the overlay draws at once.
+function ChannelsWindowRows() as integer
+    return 12
+end function
+
+' { first, last, focus } for `count` entries with the focus at `focusIndex`: the window keeps the focus five rows down where it can, and
+' stays inside the list. `focus` is the focus index within the window; last < first when there are no entries.
+function ChannelsWindow(count as integer, focusIndex as integer) as object
+    rows = ChannelsWindowRows()
+    first = focusIndex - 5
+    if first > count - rows
+        first = count - rows
+    end if
+    if first < 0
+        first = 0
+    end if
+    last = first + rows - 1
+    if last > count - 1
+        last = count - 1
+    end if
+    return { first: first, last: last, focus: focusIndex - first }
+end function

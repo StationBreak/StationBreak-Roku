@@ -15,6 +15,7 @@
         <field id="task" type="node" onChange="onTask" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/ChannelsOverlay.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/ChannelsWindow.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfDebug.bs" />
     <children>
         <Rectangle translation="[0, 0]" width="1920" height="1080" color="0x0B0B12F8" />

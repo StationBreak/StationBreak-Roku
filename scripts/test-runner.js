@@ -2123,6 +2123,7 @@ section("4n9 channels model", () => {
         path.join(staging, "core", "LineupEdits.brs"),
         path.join(staging, "app", "ViewerChoices.brs"),
         path.join(staging, "ui", "ChannelsModel.brs"),
+        path.join(staging, "ui", "ChannelsWindow.brs"),
         path.join(root, "tests", "channelsmodel.test.brs"),
       ],
       { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },

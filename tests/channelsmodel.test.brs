@@ -19,6 +19,7 @@ sub main()
     ChannelsTestPicker()
     ChannelsTestKeys(catalog)
     ChannelsTestRowIndex(catalog)
+    ChannelsTestWindow()
     print "DONE " + stri(m.total) + " checks, " + stri(m.failed) + " failed"
 end sub
 
@@ -935,4 +936,23 @@ sub ChannelsTestRowIndex(catalog as object)
     screen = ChannelsTestChoose(screen, "switchOff", ctx).screen
     ChannelsCheck(screen.rowsSerial > serialBefore, "an edit gives the rows a new serial")
     ChannelsCheckWhole(screen.rowIndex.lookup(grown2Id), ChannelsFocusIndex(screen), "and the index follows the new rows")
+end sub
+
+' The window of the list that is drawn (ChannelsWindow): the focus is never clipped out of it.
+sub ChannelsTestWindow()
+    last20 = ChannelsWindow(20, 19)
+    ChannelsCheckWhole(last20.last - last20.first + 1, 12, "20 entries, focus last: 12 are drawn")
+    ChannelsCheckWhole(last20.focus, 11, "and the focus is on the last of them")
+    ChannelsCheckWhole(last20.first, 8, "and the window starts at 8")
+    full12 = ChannelsWindow(12, 11)
+    ChannelsCheckWhole(full12.last - full12.first + 1, 12, "12 entries, focus last: all 12 are drawn")
+    ChannelsCheckWhole(full12.focus, 11, "and the focus is on the last row")
+    top = ChannelsWindow(20, 0)
+    ChannelsCheckWhole(top.first, 0, "focus on the first entry: the window starts at 0")
+    ChannelsCheckWhole(top.focus, 0, "and the focus is the first drawn")
+    middle = ChannelsWindow(20, 10)
+    ChannelsCheckWhole(middle.focus, 5, "focus in the middle: five rows down")
+    short = ChannelsWindow(3, 2)
+    ChannelsCheckWhole(short.last - short.first + 1, 3, "a short list is drawn whole")
+    ChannelsCheckWhole(short.focus, 2, "with the focus where it was")
 end sub
