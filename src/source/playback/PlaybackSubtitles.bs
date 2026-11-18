@@ -1,0 +1,89 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+' The sidecar subtitle a Video node can be given for one item: a port of the reference's HlsUrls.subtitle (HlsUrls.kt at REFERENCE_COMMIT,
+' tests in SubtitleUrlTest.kt). Pure: no clock, no network, no node, nothing printed or logged. The Jellyfin master playlist is NOT asked for
+' subtitles (that URL and its golden vectors stay as PlaybackContent builds them); a text subtitle the server delivers SEPARATE has its own
+' WebVTT URL, built here from the session's base URL and ids only.
+'
+' NO CREDENTIAL IN THE URL (ADR-0016): the token is never put in a subtitle URL. Whether the platform sends the content's Authorization
+' header when it fetches a SubtitleTracks URL is not documented (it is unverified on a device), so a sidecar fetch may be refused by the
+' server; that shows as no captions and nothing else.
+'
+' Not wired yet: playItem builds the master URL from the item id alone and does not hold the item's streams. A later slice fetches
+' PlaybackInfo (JfParsePlaybackInfo) and hands its source to PlaybackSubtitleTracks.
+
+' The WebVTT URL of one subtitle `stream` (as JfStreamsOf reads it: { kind, index, codec, delivery, ... }) of `source` (as JfSourceOf reads it,
+' for its `id`) of item `itemId`, on the server `baseUrl`, or invalid: not a subtitle, a codec that is not text (an image subtitle is
+' burned in, not sent as text), a delivery other than SEPARATE, an id or base URL that PlaybackContent would refuse, or no usable index.
+function PlaybackSubtitleUrl(baseUrl as dynamic, itemId as dynamic, source as dynamic, stream as dynamic) as dynamic
+    if type(source) <> "roAssociativeArray" or type(stream) <> "roAssociativeArray"
+        return invalid
+    end if
+    if stream.lookup("kind") <> "SUBTITLE" or stream.lookup("delivery") <> "SEPARATE"
+        return invalid
+    end if
+    if not JfIsTextSubtitle(stream.lookup("codec"))
+        return invalid
+    end if
+    index = stream.lookup("index")
+    if type(index) <> "Integer" and type(index) <> "roInt" and type(index) <> "roInteger"
+        return invalid
+    end if
+    if index < 0 or index > 100000
+        return invalid
+    end if
+    checked = PlaybackBaseUrl(baseUrl)
+    if checked.url = invalid
+        return invalid
+    end if
+    if not PlaybackIsText(itemId)
+        return invalid
+    end if
+    item = StrictId(itemId)
+    sourceId = source.lookup("id")
+    ' PlaybackIdOk allows letters, digits, "_" and "-" only, so a source id can never be a dot segment (the reference refuses those).
+    if item = invalid or not PlaybackIdOk(sourceId)
+        return invalid
+    end if
+    return checked.url + "/Videos/" + item + "/" + sourceId + "/Subtitles/" + index.toStr() + "/0/Stream.vtt"
+end function
+
+' The ContentNode.SubtitleTracks entries for `source`: the server's default subtitle stream (source.defaultSubtitleIndex) when it is a text
+' subtitle with a sidecar URL, as [{ Language, TrackName, Description }], else []. TrackName is the URL, Language the stream's language when
+' it is a plain 2 or 3 letter code (else "und"), Description a fixed word: nothing the server wrote is shown or kept.
+function PlaybackSubtitleTracks(baseUrl as dynamic, itemId as dynamic, source as dynamic) as object
+    if type(source) <> "roAssociativeArray"
+        return []
+    end if
+    wanted = source.lookup("defaultSubtitleIndex")
+    streams = source.lookup("streams")
+    if wanted = invalid or type(streams) <> "roArray"
+        return []
+    end if
+    for each stream in streams
+        if type(stream) = "roAssociativeArray"
+            if stream.lookup("kind") = "SUBTITLE" and stream.lookup("index") = wanted
+                url = PlaybackSubtitleUrl(baseUrl, itemId, source, stream)
+                if url = invalid
+                    return []
+                end if
+                return [{ Language: PlaybackSubtitleLanguage(stream.lookup("language")), TrackName: url, Description: "Subtitles" }]
+            end if
+        end if
+    end for
+    return []
+end function
+
+function PlaybackSubtitleLanguage(language as dynamic) as string
+    if not PlaybackIsText(language)
+        return "und"
+    end if
+    count = len(language)
+    if count < 2 or count > 3
+        return "und"
+    end if
+    folded = lcase(language)
+    if not PlaybackAllIn(folded, "abcdefghijklmnopqrstuvwxyz")
+        return "und"
+    end if
+    return folded
+end function
