@@ -8,7 +8,7 @@
 ' asked again every minute) and "failed" (a short lifetime, so an item that keeps failing is not waited on at every tune). A "notsent" result is
 ' never stored. The cache is bound to a session FINGERPRINT (ResultGateFingerprint) and FAILS CLOSED: a fingerprint that is not non-empty text (""
 ' is what ResultGateFingerprint gives when nobody is signed in) is a miss that empties the cache and stores nothing; a different fingerprint is a miss
-' that empties it. At most 32 entries (the oldest go first). A clock that went backwards (the 32-bit count wraps after about 24.8 days) makes an entry
+' that empties it (an unbound cache's fingerprint is "", never invalid). At most 32 entries (the oldest go first). A clock that went backwards (the 32-bit count wraps after about 24.8 days) makes an entry
 ' expired, never newer. The entries hold no name, path, URL, token or play session id. A hit returns the cached source itself: treat it as read-only.
 
 function PlaybackCacheMaxEntries() as integer
@@ -28,12 +28,13 @@ function PlaybackCacheKey(itemId as dynamic) as dynamic
     return JfIdOf(itemId)
 end function
 
+' The fingerprint is "" (never invalid) when the cache is unbound, so it is always text and JfSame can compare it without a guard.
 function PlaybackCacheNew() as object
-    return { fingerprint: invalid, entries: {}, order: [] }
+    return { fingerprint: "", entries: {}, order: [] }
 end function
 
 sub PlaybackCacheClear(cache as object)
-    cache.fingerprint = invalid
+    cache.fingerprint = ""
     cache.entries = {}
     cache.order = []
 end sub
@@ -70,13 +71,22 @@ sub PlaybackCacheStore(cache as object, fingerprint as dynamic, nowMs as double,
     if key = invalid or type(entry) <> "roAssociativeArray"
         return
     end if
-    kind = entry.lookup("kind")
-    if not JfIsText(kind)
+    kindText = entry.lookup("kind")
+    if not JfIsText(kindText)
         return
     end if
-    if kind <> "subtitles" and kind <> "none" and kind <> "failed"
+    ' The matched literal is stored, not the caller's spelling; a "none" or "failed" entry holds no source.
+    kind = ""
+    if JfSame(kindText, "subtitles")
+        kind = "subtitles"
+    else if JfSame(kindText, "none")
+        kind = "none"
+    else if JfSame(kindText, "failed")
+        kind = "failed"
+    else
         return
     end if
+    source = invalid
     if kind = "subtitles"
         stored = entry.lookup("source")
         if type(stored) <> "roAssociativeArray"
@@ -90,9 +100,10 @@ sub PlaybackCacheStore(cache as object, fingerprint as dynamic, nowMs as double,
         if sourceKey <> key
             return
         end if
+        source = stored
     end if
     PlaybackCacheRemove(cache, key)
-    cache.entries[key] = { kind: kind, source: entry.lookup("source"), atMs: nowMs }
+    cache.entries[key] = { kind: kind, source: source, atMs: nowMs }
     cache.order.push(key)
     while cache.order.count() > PlaybackCacheMaxEntries()
         oldest = cache.order.shift()
@@ -118,10 +129,9 @@ function PlaybackCacheBind(cache as object, fingerprint as dynamic) as boolean
         PlaybackCacheClear(cache)
         return false
     end if
-    if cache.entries.count() > 0 and not JfSame(cache.fingerprint, fingerprint)
+    ' A different fingerprint empties the cache, then the cache is bound to the new one (clearing an empty cache costs nothing).
+    if not JfSame(cache.fingerprint, fingerprint)
         PlaybackCacheClear(cache)
-        cache.fingerprint = fingerprint
-        return true
     end if
     cache.fingerprint = fingerprint
     return true

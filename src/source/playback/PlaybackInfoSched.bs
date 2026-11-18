@@ -9,8 +9,12 @@
 ' being fetched needs no special rule: its result is stored before the next Next, and then it is a hit. A teardown (sign-out, a dropped lineup) clears
 ' the pending item but KEEPS the last start time: clearing it would weaken the one-per-second bound for nothing, since the held node blocks.
 '
-' Next answers { action: "start", itemId }, { action: "wait", ms } (ask again after that long), { action: "busy" } (the slot is taken: ask again when
+' Next answers { action: "start", itemId, fingerprint }, { action: "wait", ms } (ask again after that long), { action: "busy" } (the slot is taken: ask again when
 ' the held node ends, or poll) or { action: "none" } (nothing pending). Items are keyed by PlaybackCacheKey (the canonical id) everywhere.
+'
+' The pending item carries the fingerprint it was wanted under; Next drops it when the fingerprint it is given now differs (a missed teardown cannot send account
+' A's wanted item under account B), and the "start" answer carries that fingerprint, so the caller stamps its node with it and stores the late result under it
+' (after the gate), never under the current one.
 '
 ' A "start" answer is ATOMIC: Next itself records the start time and clears the pending item, so a caller that asks twice cannot start twice and nothing has to
 ' be remembered afterwards. The caller then sets its held node (so `slotBusy` is true from then on) and stores the node's reduced result BEFORE it asks again (the
@@ -28,17 +32,18 @@ function PlaybackSchedGapMs() as double
 end function
 
 function PlaybackSchedNew() as object
-    return { pending: invalid, readyAtMs: 0#, lastStartMs: invalid }
+    return { pending: invalid, pendingFingerprint: "", readyAtMs: 0#, lastStartMs: invalid }
 end function
 
 ' The viewer wants `itemId` (a landing: not immediate; a guide or Channels tune, a miss, or the launch: immediate). The latest wanted item
 ' replaces the pending one. An id that is not an id is ignored.
-sub PlaybackSchedWant(sched as object, itemId as dynamic, nowMs as double, immediate as boolean)
+sub PlaybackSchedWant(sched as object, itemId as dynamic, nowMs as double, immediate as boolean, fingerprint as dynamic)
     key = PlaybackCacheKey(itemId)
-    if key = invalid
+    if key = invalid or JfLenOf(fingerprint) < 1
         return
     end if
     sched.pending = key
+    sched.pendingFingerprint = fingerprint
     quiet = PlaybackSchedQuietMs()
     if immediate
         quiet = 0#
@@ -51,7 +56,7 @@ function PlaybackSchedNext(sched as object, nowMs as double, slotBusy as boolean
     if sched.pending = invalid
         return { action: "none" }
     end if
-    if JfLenOf(fingerprint) < 1
+    if JfLenOf(fingerprint) < 1 or not JfSame(sched.pendingFingerprint, fingerprint)
         sched.pending = invalid
         return { action: "none" }
     end if
@@ -90,7 +95,7 @@ function PlaybackSchedNext(sched as object, nowMs as double, slotBusy as boolean
     started = sched.pending
     sched.pending = invalid
     sched.lastStartMs = nowMs
-    return { action: "start", itemId: started }
+    return { action: "start", itemId: started, fingerprint: fingerprint }
 end function
 
 ' A teardown: nothing is pending any more; the last start time stays.
