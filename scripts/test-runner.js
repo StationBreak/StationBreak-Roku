@@ -2894,7 +2894,7 @@ section("6k deep link", () => {
   };
   const linkGate = mainBody("onDeepLink");
   record(
-    "MainScene holds a deep link back while its Sign out dialog is up, and sees the dialog go on Back too",
+    "MainScene drops a deep link while its Sign out dialog is up, tracks that dialog on every close path, and ends it when it leaves the live scene",
     /m\.signOutDialog <> invalid[\s\S]*return[\s\S]*m\.live\.deepLink = m\.top\.deepLink/.test(
       linkGate,
     ) &&
@@ -2905,6 +2905,12 @@ section("6k deep link", () => {
         mainBody("releaseSignOutDialog"),
       ) &&
       /m\.signOutDialog = invalid/.test(mainBody("releaseSignOutDialog")) &&
+      /releaseSignOutDialog\(\)[\s\S]*m\.signOutDialog = dialog[\s\S]*m\.top\.dialog = dialog/.test(
+        mainBody("onSignOutRequested"),
+      ) &&
+      /releaseSignOutDialog\(\)[\s\S]*dialog\.close = true/.test(
+        mainBody("showSignIn"),
+      ) &&
       /releaseSignOutDialog\(\)/.test(mainBody("onSignOutClosed")) &&
       /releaseSignOutDialog\(\)/.test(mainBody("onSignOutChoice")) &&
       /id="deepLink"[^>]*onChange="onDeepLink"/.test(

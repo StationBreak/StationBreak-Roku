@@ -55,6 +55,13 @@ sub showLive()
 end sub
 
 sub showSignIn()
+    ' Leaving the live scene (a sign-out, an expired session) ends a Sign out question still up, so its state cannot go stale and hold back
+    ' every later deep link; this does not depend on the firmware reporting a replaced dialog as closed.
+    if m.signOutDialog <> invalid
+        dialog = m.signOutDialog
+        releaseSignOutDialog()
+        dialog.close = true
+    end if
     m.live.streamUrl = ""
     m.live.visible = false
     m.signin.visible = true

@@ -809,7 +809,7 @@ end sub
 
 ' A deep link (certification 5.1): tune the channel it names. With no session (not signed in) it is a normal launch, so it is dropped; with
 ' a session but no lineup yet it waits for the first one (onLineup); an id the lineup does not hold is a normal launch too. It is ignored
-' for the channel already on (after closing the guide or Channels), and MainScene holds it back while the Sign out question is up. Like a flip it tunes after the settle timer, so a flood
+' for the channel already on (after closing the guide or Channels), and MainScene drops it while the Sign out question is up. A link parked behind a refused or empty lineup stays for the same session's retry. Like a flip it tunes after the settle timer, so a flood
 ' of input events from outside costs one stream start, not one each.
 sub onDeepLink()
     link = m.top.deepLink
