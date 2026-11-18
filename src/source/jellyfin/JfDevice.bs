@@ -613,7 +613,8 @@ end function
 
 ' The WebVTT URL of a text subtitle the server delivers separately, or { ok: true, value: invalid } when the stream is not one
 ' (a picture subtitle, an embedded one, or a codec this port does not read as text). stream is { codec, delivery, index, kind }
-' as JfParsePlaybackInfo reads it ("SUBTITLE", delivery "SEPARATE").
+' as JfParsePlaybackInfo reads it ("SUBTITLE", delivery "SEPARATE"). On an HLS route a caller that wants an embedded text subtitle passes it with delivery
+' "SEPARATE" (the server extracts it): see PlaybackSubtitleTracks.
 function JfSubtitleUrl(address as dynamic, item as dynamic, sourceId as dynamic, stream as dynamic) as object
     if type(address) <> "roAssociativeArray" or type(stream) <> "roAssociativeArray" or not JfIsSegmentId(item) or not JfIsSegmentId(sourceId)
         return JfFail("Unknown")

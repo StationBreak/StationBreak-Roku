@@ -13,6 +13,12 @@ function streamOf(codec as string, delivery as dynamic, index as dynamic, langua
     return { kind: "SUBTITLE", index: index, codec: codec, language: language, delivery: delivery, isExternal: false, isDefault: false, isForced: false }
 end function
 
+function forcedOf(codec as string, delivery as dynamic, index as dynamic, language as dynamic) as object
+    stream = streamOf(codec, delivery, index, language)
+    stream.isForced = true
+    return stream
+end function
+
 function vtt(address as object, item as string, index as integer) as string
     return JfStreamUrl(address, ["Videos", item, "src1", "Subtitles", JfDigits(index), "0", "Stream.vtt"], [])
 end function
@@ -27,6 +33,7 @@ sub main()
     tracks = PlaybackSubtitleTracks(address, item, one)
     check("a separate text subtitle becomes a track", tracks.count() = 1)
     check("its TrackName is JfSubtitleUrl's sidecar url", tracks[0].TrackName = vtt(address, item, 3))
+    check("and that url is this literal path", tracks[0].TrackName = "https://media.example.com:8920/jf/Videos/aaaaaaaabbbbbbbbccccccccdddddddd/src1/Subtitles/3/0/Stream.vtt")
     check("its Language is the 3-letter code", tracks[0].Language = "eng")
     check("its Description is the code", tracks[0].Description = "eng")
     check("a track holds only those three fields", tracks[0].count() = 3)
@@ -50,6 +57,18 @@ sub main()
     check("with no default they stay in the server's order", PlaybackSubtitleTracks(address, item, { id: "src1", defaultSubtitleIndex: invalid, streams: many.streams })[0].TrackName = vtt(address, item, 3))
     check("a default that is not among the streams changes nothing", PlaybackSubtitleTracks(address, item, { id: "src1", defaultSubtitleIndex: 99, streams: many.streams })[0].TrackName = vtt(address, item, 3))
     check("a default that is a picture stream changes nothing", PlaybackSubtitleTracks(address, item, { id: "src1", defaultSubtitleIndex: 4, streams: many.streams })[0].TrackName = vtt(address, item, 3))
+    ' --- forced tracks come last and are labelled; a forced default does not come first
+    withForced = { id: "src1", defaultSubtitleIndex: 4, streams: [streamOf("subrip", "SEPARATE", 3, "eng"), forcedOf("subrip", "SEPARATE", 4, "eng"), streamOf("ass", "SEPARATE", 5, "eng")] }
+    ordered = PlaybackSubtitleTracks(address, item, withForced)
+    check("all three are offered", ordered.count() = 3)
+    check("full tracks come first, in the server's order", ordered[0].TrackName = vtt(address, item, 3) and ordered[1].TrackName = vtt(address, item, 5))
+    check("a forced default does not come first: it is last", ordered[2].TrackName = vtt(address, item, 4))
+    check("a forced track is labelled by a fixed string", ordered[2].Description = "eng (forced)" and ordered[0].Description = "eng")
+    forcedOnly = PlaybackSubtitleTracks(address, item, { id: "src1", defaultSubtitleIndex: invalid, streams: [forcedOf("subrip", "IN_STREAM", 7, "en-US")] })
+    check("an unknown-language forced track is labelled Subtitles (forced)", forcedOnly[0].Description = "Subtitles (forced)" and forcedOnly[0].Language = "und")
+    check("a non-boolean isForced is not forced", PlaybackSubtitleTracks(address, item, { id: "src1", streams: [{ kind: "SUBTITLE", index: 3, codec: "srt", language: "eng", delivery: "SEPARATE", isForced: "yes" }] })[0].Description = "eng")
+    check("a non-text delivery is refused without an error", PlaybackSubtitleTracks(address, item, { id: "src1", streams: [{ kind: "SUBTITLE", index: 3, codec: "srt", language: "eng", delivery: 5, isForced: false }] }).count() = 0)
+    check("a non-text kind is refused without an error", PlaybackSubtitleTracks(address, item, { id: "src1", streams: [{ kind: 5, index: 3, codec: "srt", language: "eng", delivery: "SEPARATE", isForced: false }] }).count() = 0)
     ' --- boxed values (a device boxes what it reads out of arrays and associative arrays)
     boxedStream = streamOf("subrip", "SEPARATE", box(3), box("eng"))
     boxedSource = { id: box("src1"), defaultSubtitleIndex: box(3), streams: [streamOf("ass", "SEPARATE", 2, "fra"), boxedStream] }

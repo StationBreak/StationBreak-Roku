@@ -7,19 +7,24 @@
 ' PlaybackResolver does on an HLS route, an EMBEDDED text subtitle (delivery IN_STREAM) is fetched as WebVTT too: the server extracts it
 ' (ADR-0016, update 2026-10-22). A picture subtitle is burned in, never sent as text, and has no track.
 '
-' Every eligible text subtitle is offered, in the server's order with its default first, so the platform's own caption language setting picks
-' (the Roku way); the reference chooses one itself because it has an in-app picker, a later slice here.
+' Every eligible text subtitle is offered so the platform's own caption language setting picks (the Roku way); the reference chooses one itself
+' because it has an in-app picker, a later slice here. Order: full subtitles first (the server's default among them first, then the server's
+' order), FORCED ones (narrative-only) last and labelled, because the platform takes the first track whose language matches and a viewer who
+' turns captions on wants full ones. Same-language tracks are told apart only by that fixed label.
 '
 ' NO CREDENTIAL IN THE URL (ADR-0016): the token goes in the Authorization header only. Whether the platform sends the content's HttpHeaders when it
 ' fetches a SubtitleTracks URL is not documented; it is unverified on a device (a refused fetch shows as no captions, nothing else).
 '
 ' Not wired yet: playItem builds the master URL from the item id alone and does not hold the item's streams. A later slice fetches PlaybackInfo
-' (JfParsePlaybackInfo) and hands the session's address and the source to PlaybackSubtitleTracks.
+' (JfParsePlaybackInfo) and hands the session's address and the source to PlaybackSubtitleTracks. That slice must build the master URL and the subtitle
+' URLs from ONE address (PlaybackContent builds the master from base-URL text with its own query; JfHlsUrl and JfSubtitleUrl take an address value),
+' or the two can drift (base path, port, IPv6 brackets). Open on a device: whether the platform's language match wants ISO 639-2/T codes (fra, deu)
+' where Jellyfin passes on the file's B codes (fre, ger); a B-to-T table is the shortcut if so.
 
 ' The ContentNode.SubtitleTracks entries for `source` (as JfSourceOf reads it: { id, defaultSubtitleIndex, streams }) of item `itemId` on the
 ' server `address` (a JfServerAddress value), as [{ Language, TrackName, Description }], default first, or [] when there is none.
 ' TrackName is the WebVTT URL. Language is the stream's code when it is exactly 3 letters (ISO 639-2, which is what Jellyfin sends and the
-' platform matches), else "und". Description is the code, or "Subtitles": nothing else the server wrote is shown.
+' platform matches), else "und". Description is the code (or "Subtitles"), with " (forced)" for a forced track: nothing else the server wrote is shown.
 function PlaybackSubtitleTracks(address as dynamic, itemId as dynamic, source as dynamic) as object
     tracks = []
     if type(source) <> "roAssociativeArray"
@@ -30,7 +35,8 @@ function PlaybackSubtitleTracks(address as dynamic, itemId as dynamic, source as
         return tracks
     end if
     wanted = source.lookup("defaultSubtitleIndex")
-    ' A device boxes what it reads out of an associative array: the ids are made plain text here, so a path built from them joins.
+    ' A device boxes what it reads out of an associative array, and brs's join refuses a boxed string: the ids are made plain text here
+    ' (the boxed-id check in the tests fails without this).
     sourceId = source.lookup("id")
     if PlaybackIsText(sourceId)
         sourceId = "" + sourceId
@@ -38,23 +44,25 @@ function PlaybackSubtitleTracks(address as dynamic, itemId as dynamic, source as
     if PlaybackIsText(itemId)
         itemId = "" + itemId
     end if
-    first = []
-    rest = []
+    fullDefault = []
+    full = []
+    forced = []
     for each stream in streams
         entry = PlaybackSubtitleEntry(address, itemId, sourceId, stream)
         if entry <> invalid
-            if PlaybackSameIndex(stream, wanted)
-                first.push(entry)
+            if PlaybackIsTrue(stream.lookup("isForced"))
+                forced.push(entry)
+            else if PlaybackSameIndex(stream, wanted)
+                fullDefault.push(entry)
             else
-                rest.push(entry)
+                full.push(entry)
             end if
         end if
     end for
-    for each entry in first
-        tracks.push(entry)
-    end for
-    for each entry in rest
-        tracks.push(entry)
+    for each group in [fullDefault, full, forced]
+        for each entry in group
+            tracks.push(entry)
+        end for
     end for
     return tracks
 end function
@@ -65,6 +73,9 @@ function PlaybackSubtitleEntry(address as dynamic, itemId as dynamic, sourceId a
         return invalid
     end if
     delivery = stream.lookup("delivery")
+    if not PlaybackIsText(delivery) or not PlaybackIsText(stream.lookup("kind"))
+        return invalid
+    end if
     if delivery <> "SEPARATE" and delivery <> "IN_STREAM"
         return invalid
     end if
@@ -79,6 +90,9 @@ function PlaybackSubtitleEntry(address as dynamic, itemId as dynamic, sourceId a
     if language <> "und"
         description = language
     end if
+    if PlaybackIsTrue(stream.lookup("isForced"))
+        description = description + " (forced)"
+    end if
     return { Language: language, TrackName: built.value, Description: description }
 end function
 
@@ -88,15 +102,18 @@ function PlaybackSameIndex(stream as dynamic, wanted as dynamic) as boolean
         return false
     end if
     index = stream.lookup("index")
-    if not PlaybackIsWhole(index) or not PlaybackIsWhole(wanted)
+    if not JfIsWhole(index) or not JfIsWhole(wanted)
         return false
     end if
     return index = wanted
 end function
 
-function PlaybackIsWhole(value as dynamic) as boolean
+function PlaybackIsTrue(value as dynamic) as boolean
     kind = type(value)
-    return kind = "Integer" or kind = "roInt" or kind = "roInteger"
+    if kind = "Boolean" or kind = "roBoolean"
+        return value
+    end if
+    return false
 end function
 
 function PlaybackSubtitleLanguage(language as dynamic) as string

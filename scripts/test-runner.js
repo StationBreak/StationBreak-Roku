@@ -2799,7 +2799,7 @@ section("6d result gate", () => {
   }
 });
 
-// 6m. The sidecar subtitle URL and the SubtitleTracks entry (source/playback/PlaybackSubtitles.bs, a port of the reference's HlsUrls.subtitle), headless.
+// 6m. Which streams of a source become SubtitleTracks entries, in what order, and what an entry holds (source/playback/PlaybackSubtitles.bs; the URL is JfSubtitleUrl's), headless.
 section("6m playback subtitles", () => {
   try {
     const staging = path.join(root, "out", ".roku-deploy-staging", "source");
@@ -2822,7 +2822,7 @@ section("6m playback subtitles", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 39 &&
+      ran >= 48 &&
       !out.includes("FAIL");
     record(
       "playback subtitles",
