@@ -72,6 +72,9 @@ sub onSignOutRequested()
     dialog.title = "Sign out"
     dialog.message = ["Sign out of this server? You will need your user name and password to sign in again."]
     dialog.buttons = ["Sign out", "Cancel"]
+    if m.signOutDialog <> invalid
+        m.signOutDialog.unobserveFieldScoped("buttonSelected")
+    end if
     dialog.observeFieldScoped("buttonSelected", "onSignOutChoice")
     m.signOutDialog = dialog
     m.top.dialog = dialog
@@ -79,6 +82,7 @@ end sub
 
 sub onSignOutChoice(event as object)
     index = event.getData()
+    event.getRoSGNode().unobserveFieldScoped("buttonSelected")
     m.signOutDialog.close = true
     m.signOutDialog = invalid
     if index = 0
