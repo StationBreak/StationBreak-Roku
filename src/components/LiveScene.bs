@@ -442,6 +442,10 @@ sub showChannelCard()
     end if
     if m.channel <> invalid
         showCard(m.channel.number.toStr() + "  " + m.channel.name, line)
+        ' No session (the debug stand-in with no stream) is a card at rest; with one, "One moment" is a wait.
+        if activeSession() = invalid
+            m.top.rendered = true
+        end if
     end if
 end sub
 
@@ -716,6 +720,9 @@ sub airNow(playing as dynamic, tuning as boolean)
         m.air = invalid
         showChannelLine("Off air")
     end if
+    ' A hold, a station break or off air is where the home screen rests when the viewer tunes into one: the scene is rendered (the
+    ' beacon must not wait for the block to end, and "off air" may never reach a picture).
+    m.top.rendered = true
 end sub
 
 ' The Authorization header is set only here, on content whose master URL PlaybackContent built from the session's own base URL: never

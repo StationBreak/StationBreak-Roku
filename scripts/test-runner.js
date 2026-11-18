@@ -3334,36 +3334,6 @@ section("6i manifest art", () => {
     if (at > 0 && !line.startsWith("#"))
       manifest[line.slice(0, at).trim()] = line.slice(at + 1).trim();
   }
-  // Roku's static analysis flags a channel that never fires AppLaunchComplete (an error), and it measures the launch to it: MainScene fires it
-  // once, from onLiveRendered, when LiveScene's `rendered` field goes true (a picture playing or a card at rest). Comments are stripped
-  // first, so a commented-out call does not count.
-  const code = (file) =>
-    fs
-      .readFileSync(path.join(root, "src", "components", file), "utf-8")
-      .replace(/^\s*'.*$/gm, "");
-  const mainCode = code("MainScene.bs");
-  record(
-    "MainScene signals AppLaunchComplete once, from onLiveRendered",
-    /sub onLiveRendered\(\)[\s\S]*?not m\.launchSignalled[\s\S]*?signalBeacon\("AppLaunchComplete"\)[\s\S]*?end sub/.test(
-      mainCode,
-    ) &&
-      (mainCode.match(/signalBeacon\("AppLaunchComplete"\)/g) || []).length ===
-        1 &&
-      /observeField\("rendered", "onLiveRendered"\)/.test(mainCode),
-    "AppLaunchComplete is not signalled once, behind m.launchSignalled, from onLiveRendered",
-  );
-  record(
-    "LiveScene sets rendered for a playing picture and for a resting card",
-    /m\.top\.rendered = true/.test(code("LiveScene.bs")) &&
-      /showRestCard\(/.test(code("LiveScene.bs")) &&
-      /id="rendered"/.test(
-        fs.readFileSync(
-          path.join(root, "src", "components", "LiveScene.xml"),
-          "utf-8",
-        ),
-      ),
-    "LiveScene never sets its rendered field",
-  );
   const staging = path.join(root, "out", ".roku-deploy-staging");
   const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
   for (const [key, [width, height]] of Object.entries(wanted)) {
@@ -3394,6 +3364,73 @@ section("6i manifest art", () => {
       problem,
     );
   }
+});
+
+// Roku's static analysis flags a channel that never fires AppLaunchComplete (an error), and measures the launch to it. MainScene fires it
+// once, from onLiveRendered, when LiveScene's `rendered` field goes true: a picture playing, or a card where the scene rests (a failure,
+// an empty lineup, a station break, a slate or off air). These are source checks (SceneGraph does not run headless): each is anchored to
+// the body of its routine, full-line comments are stripped, and a trailing comment holding a call does not count.
+section("6j launch beacons", () => {
+  const code = (file) =>
+    fs
+      .readFileSync(path.join(root, "src", "components", file), "utf-8")
+      .replace(/^\s*'.*$/gm, "");
+  const body = (src, name) => {
+    const at = src.search(new RegExp(`^(sub|function) ${name}\\(`, "m"));
+    if (at < 0) return "";
+    const end = src.indexOf("\nend ", at);
+    return src.slice(at, end < 0 ? src.length : end);
+  };
+  const main = code("MainScene.bs");
+  const live = code("LiveScene.bs");
+  const lives = body(live, "onVideoState");
+  const playing = lives.slice(lives.indexOf('state = "playing"'));
+  const rendered = /m\.top\.rendered = true/;
+  record(
+    "MainScene signals AppLaunchComplete once, from onLiveRendered, behind m.launchSignalled",
+    /not m\.launchSignalled/.test(body(main, "onLiveRendered")) &&
+      /signalBeacon\("AppLaunchComplete"\)/.test(
+        body(main, "onLiveRendered"),
+      ) &&
+      (main.match(/signalBeacon\("AppLaunchComplete"\)/g) || []).length === 1 &&
+      !/'[^"\n]*signalBeacon/.test(main) &&
+      /observeField\("rendered", "onLiveRendered"\)/.test(main),
+    "AppLaunchComplete is not signalled once, behind m.launchSignalled, from onLiveRendered",
+  );
+  record(
+    "LiveScene is rendered when a picture plays",
+    rendered.test(playing.slice(0, playing.indexOf("else if", 10))),
+    'no rendered in the "playing" branch of onVideoState',
+  );
+  record(
+    "LiveScene is rendered at a rest card",
+    rendered.test(body(live, "showRestCard")),
+    "showRestCard does not set rendered",
+  );
+  record(
+    "LiveScene is rendered at a hold, a station break and off air",
+    rendered.test(
+      body(live, "airNow").slice(body(live, "airNow").indexOf('"Off air"')),
+    ),
+    "airNow's resting cards (hold, break, off air) do not set rendered",
+  );
+  record(
+    "LiveScene is rendered at the no-stream stand-in card, not at One moment",
+    /activeSession\(\) = invalid[\s\S]*m\.top\.rendered = true/.test(
+      body(live, "showChannelCard"),
+    ),
+    "showChannelCard's no-session card does not set rendered",
+  );
+  record(
+    "LiveScene declares the rendered field",
+    /id="rendered"/.test(
+      fs.readFileSync(
+        path.join(root, "src", "components", "LiveScene.xml"),
+        "utf-8",
+      ),
+    ),
+    "LiveScene.xml has no rendered field",
+  );
 });
 
 const sectionWeights = {
@@ -3461,6 +3498,7 @@ const sectionWeights = {
   "6g reserved names": 1,
   "6h log lines": 1,
   "6i manifest art": 1,
+  "6j launch beacons": 1,
 };
 const defaultShardTotal = 4;
 
