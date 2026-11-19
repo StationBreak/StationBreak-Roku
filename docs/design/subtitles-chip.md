@@ -167,19 +167,20 @@ allows, and a Roku-specific choice is made only where it cannot. The first table
 | A choice re-tunes at the current position under snow with a label `SWITCHING AUDIO/SUBTITLES/VERSION` and a brief pause; the banner reopens on the chip; failure falls back with `Couldn't switch` | `retuneAt` and the retuning phase above, for all three; the label reads the same words on the banner during the phase |
 | B3: audio and in-container text subtitle instant on direct play (a mid-play override); separate-file text subtitle, picture subtitle and version always re-tune; the label says which | Roku: **every choice re-plays** until a device shows an instant path (`Video.audioTrack` among HLS renditions, `Video.subtitleTrack` among offered tracks); a single `switchCost(...)` function decides, so the label and the behaviour cannot disagree, as in the reference. The device checks below set which rows become instant |
 | Choices carry (B2.5/B2.6): audio and subtitle **language** (plus subtitles on/off and SDH) per account, kept across restarts, never written to Jellyfin; commentary, forced and audio-description tracks never carry; Off does not remove a forced default | Same rules, same store (`audio language`, `subtitles`, and the versions below), keyed `<kind>.<serverId>.<userId>` |
-| **Version is remembered per item** (item id to source id, the most recent 200), applied whenever the item plays and **only while the item still offers that source**, otherwise the server's default version silently; choosing a version carries no track choice (the new version's audio and subtitles come from the carried languages); choosing the version that plays does nothing; failing to play it falls back to the previous one with `Couldn't switch` and remembers nothing | Same, in the same store, with the same 200 cap. The default version stays the item's own id (today's master URL, unchanged); an alternate version plays with its source id as `mediaSourceId` |
+| **Version is remembered per item** (item id to source id, the most recent 200), applied whenever the item plays and **only while the item still offers that source**, otherwise the server's default version silently; choosing a version carries no track choice (the new version's audio and subtitles come from the carried languages); choosing the version that plays does nothing; failing to play it falls back to the previous one with `Couldn't switch` and remembers nothing | Same, in the same store, under the shared registry budget (the count is capped well below 200, see below). The default version stays the item's own id (today's master URL, unchanged); an alternate version plays with its source id as `mediaSourceId` |
 | Interrupting choices carry a trailing "brief pause" label, or one heading when every row pauses | Same wording |
 | `KEYCODE_CAPTIONS` / `KEYCODE_MEDIA_AUDIO_TRACK` open the pickers from the picture | **Roku's remote has no such keys and `*` is the guide (Phil)**: OK is the only way in |
 | `Transcoding` shown while the route is a transcode | Not done until the route is known on the scene (the reduce does not keep it); a later addition if wanted |
 | The banner always uses the dark token set; chips 28 dp, 2 dp radius, focused = accent fill | Roku draws its own row (black bar, label); the focused look is designed with the picker slice |
 
 **What Roku cannot do the same way (flagged, with the default chosen):**
-1. **Server text on screen.** The reference labels audio, subtitle and version rows from server titles (Commentary, SDH, edition name, DisplayTitle). Roku's
-   rule (CLAUDE.md/CONVENTIONS.md, reviewed on slices 1 and 2) is that no server text reaches the screen. Default: rows are built from validated facts only
-   (language code to a table name, codec and layout from fixed lists, resolution from integers, the server's boolean flags for SDH/forced/default), and an
-   alternate version with no distinguishing fact reads `Version 2`, `Version 3` in the server's order. **Owner decision**: allow the edition name through a
-   strict sanitiser (a short length cap, printable ASCII/Latin letters, digits and a few separators, shown as text only, never in a URL or a log) so a row
-   reads `1080p HEVC Director's Cut`? Without it, two versions of the same resolution and codec are told apart only by position.
+1. **Server text on screen: a self-imposed choice, not a platform limit.** CLAUDE.md and CONVENTIONS.md forbid *logging* titles; nothing forbids showing
+   them (the banner already shows the programme title). The reduce's rule (`PlaybackInfoReduce.bs:12-15`, a security preference reviewed on slices 1 and 2)
+   is that only validated codes and flags cross to the render thread. Under the owner's parity direction the options are: (a) **default**: rows are built
+   from validated facts (language table name, codec and layout from fixed lists, resolution from integers, the server's boolean flags) and an alternate
+   version with no distinguishing fact reads `Version 2`, `Version 3` in the server's order; (b) allow the edition name through the existing source-name
+   cleaner (`JfSourceName`/`JfCleanName`, `JfItemsWire.bs:668-673`; no new sanitiser), shown as text only, so a row reads `1080p HEVC Director's Cut`. The
+   choice is **the owner's**; (a) is the default until decided. Commentary and SDH recognised from titles is the same choice for the decision logic.
 2. **Instant switching** depends on the device (checks below); until then every choice is a brief re-play.
 3. **Commentary and audio-description tracks** are recognised in the reference from the title; Roku has the server's `IsDefault`/forced flags and, for
    audio, no commentary flag, so they would carry. Default: audio language carry picks the default-flagged track in the language, else the first; a
@@ -196,26 +197,51 @@ use the **chosen** version's source id (`JfSubtitleUrl` already takes a source i
 chosen nothing plays and captions exactly as today. This is a wider reduce and a bigger cache entry (the 32-stream cap becomes per source and a total
 cap); it needs its own plan note in the data slice below and a security look (more server-shaped data kept, still only validated facts).
 
-**Version: what must change together, and the schedule.** (From the plan review's checks of the code.)
-- Three places hold today's invariant "the master URL's `mediaSourceId` is the item id and a hit and a miss play the same version": the reduce keeps only
-  the source whose id equals the item id (`PlaybackInfoReduce.bs:11-12`), the cache refuses a source whose id is not the key (`PlaybackInfoCache.bs:96-100`),
-  and `playItem` hard-codes `mediaSourceId: what.itemId` (`LiveScene.bs:771-773`). The wider-reduce slice changes **all three in one slice**, with the
-  item's own id remaining the default version, so a viewer who chose nothing plays byte-identical URLs and gets the same captions as today; a chosen
-  alternate version is the only case that differs, and the subtitle URLs and indices always come from the version that PLAYS (never another source's).
-  `PlaybackContent` already validates an optional `mediaSourceId` (`PlaybackUrl.bs:336-340`), so the URL side is small.
+**Version: what must change together, and the schedule.** (From the plan reviews' checks of the code.)
+- **Four** places hold today's invariant "the master URL's `mediaSourceId` is the item id, and a hit and a miss play the same version": the reduce keeps
+  only the source whose id equals the item id (`PlaybackInfoReduce.bs:11-12,51`), the cache refuses a source whose id is not the key
+  (`PlaybackInfoCache.bs:95-102`), `playItem` hard-codes `mediaSourceId: what.itemId` (`LiveScene.bs:757`), and **reporting** hard-codes
+  `sourceId: itemId` (`ReportVisit.bs:26`) with the lineup's runtime (`LiveScene.bs:762`, `itemRuntimeMs`), which is sent to Jellyfin
+  (`JfReportWire.bs:29`). The version slice changes **all four together**: `ReportVisitNew` takes the playing source id and that source's runtime
+  (headless-tested). The item's own id stays the default version, so a viewer who chose nothing plays byte-identical URLs and reports as today.
+- **One playable-source-id rule** for the reduce, the cache, the memory, the URL and the report: the reduce/cache use `JfIdOf`/`NormaliseId` (at most 64
+  characters, normalised), `PlaybackContent` accepts `mediaSourceId` only as 64 characters of `[A-Za-z0-9_-]` (`PlaybackUrl.bs:336-340,400-407`), while
+  `JfIsSegmentId` allows 128 (`JfDevice.bs:472-479`). A source whose id fails the playable rule is not kept (so a version is never offered that would show
+  the problem card), and ids compare in canonical form. Slice 2's note "the 64 versus 128 question disappears" is reopened by this.
+- **A remembered version on a cache miss.** The reference applies a remembered version only while the item still offers it, which needs PlaybackInfo
+  before play; Roku plays at D = 0. The rule: **a remembered version applies only on a cache hit; a miss plays the default and queues the fetch**, so a
+  cold tune and a revisit can play different cuts. This is a declared deviation (the alternative, playing the remembered id blind, ends in a stream error
+  and the problem card when that version is gone), and it also makes the memory rarely apply until next-item prefetch exists. The same rule holds for the
+  carried audio language: the server default plays on a miss.
 - **The schedule stays on the item's runtime** (`RunTimeTicks`; parity with the Fire TV lineup, CONVENTIONS.md). A version choice never feeds back into
   `src/source/core/`. Another cut has another length and the same millisecond is not the same scene, so: the re-play position is the schedule offset
-  clamped to the chosen source's runtime (a shorter source ends early: the block ends as an early end, the same path as a stream that ends before the block);
-  a longer one is cut at the block boundary as every item is. Accepted and noted; the reference does the same (it re-tunes at the current position).
-- **Persistence.** The per-item version memory is the reference's (item id to source id, the most recent 200, applied only while the item still offers
-  that source). On Roku it lives in the registry (a size budget well under the channel's 16 KB: 200 entries of two 32-character ids do not fit, so the
-  Roku cap is **40 entries** (about 3 KB) unless the owner wants it for the sitting only): a declared deviation from the 200.
-- **Caps.** A wider reduce multiplies what the cache holds. Explicit bounds: at most 8 sources kept per item, at most 32 audio and 32 text streams per
-  source and 128 streams in total, and the cache's 32 entries stay; only validated codes, indices and boolean flags cross to the render thread (no
-  `DisplayTitle`, path or name). A security review of that slice is part of it.
-- **Deviations from the reference, written down.** Row labels use validated facts, not server titles (above); commentary and SDH are recognised from the
-  server's boolean flags only (`IsHearingImpaired`, forced, default), not from the title, so a commentary track with no flag can carry; the version
-  memory cap is 40, not 200; every choice is a re-play until a device shows otherwise (B3 has no proven Roku "instant" cell).
+  clamped to the chosen source's runtime. A shorter source ends early: the stream-ended path holds until the block ends (`LiveScene.bs:550-553`, then
+  `airNow`). A longer one is cut at the block boundary **except while the transport is behind live**, where `onBlockTimer` returns early and the item
+  plays on past its slot (`LiveScene.bs:806-809`): a longer cut extends that overrun. Accepted and noted; the clamp is tested for the behind-live case.
+- **What the cache holds.** Today `none` means "no usable source or no text subtitle", and a source with no text streams becomes `none`
+  (`PlaybackInfoReduce.bs:71-73`, `PlaybackInfoCache.bs:80-88`). Once Audio and Version exist, an item with no subtitles but two audio tracks or two
+  versions must cache its sources, so the kinds change (`source` with its facts, and `none` = no usable source) and `Subtitles  None` versus `...` is
+  derived from the source's text streams. Named in the slice where it first matters (the audio slice below).
+- **Caps.** At most 8 sources kept per item; per source only the default indices and, per stream, index, kind, language, codec, layout and boolean flags
+  (no `DisplayTitle`, path or name unless the owner chooses the cleaner above); at most 32 audio and 32 text streams per source and 128 streams in total
+  (about 4,000 small arrays at 32 cache entries is the ceiling on what crosses to the render thread, so the per-stream field list stays minimal); the
+  cache's 32 entries stay. A security review of the wider reduce is part of that slice.
+- **Registry budget (channel-wide).** The channel's registry is about 16 KB, shared by the session, the viewer's channel choices (up to 4,096 characters
+  **per account**, `ViewerChoices.bs:36-38`) and these stores, and sign-out keeps the choices, so the number of accounts is not bounded. A full registry
+  makes `SessionStoreWrite` clear the session on a failed write or flush (`SessionStore.bs:63-70`), which would break sign-in. So the stores share ONE
+  budget table: the subtitle, audio-language and version values are small fixed grammars with a character cap, the version memory is capped across all accounts in one value (200 entries of two ids per account would not fit, so the count is set from the
+  table, with the version memory the first to give way), the number of accounts kept is capped, and these writes never run before or in place of a session write. The
+  numbers are fixed when the store slice is planned, from the table, not now.
+- **Deviations from the reference, written down.** Row labels use validated facts, not titles, unless the owner chooses the cleaner; commentary and SDH
+  come from the server's boolean flags only, so a commentary track with no flag can carry; the version memory is capped well below 200 and shared
+  across accounts; a remembered version and a carried audio language apply only on a cache hit; **the Version chip is hidden while the sources are
+  unknown and with one version, and never inserted while the row has focus** (the reference shows it inert, B2.8); every choice is a re-play until a
+  device shows otherwise (B3 has no proven Roku "instant" cell), so the B2.7 single "brief pause" heading is used now and a `switchCost(...)` function
+  arrives with the first instant cell (until then it would be a constant).
+- **Audio rows show what plays.** The master URL forces `AudioCodec=aac` and `MaxAudioChannels=2` (`PlaybackUrl.bs:362-364`), so a row reading
+  "English 5.1 AC3" would describe the source, not the stream; the reference's rule is that the chips show what is actually playing. Audio rows therefore
+  show language and the played layout. `PlaybackContent` has no `AudioStreamIndex` input (`PlaybackUrl.bs:295-298`): the audio slice names that contract
+  change and its validation test.
 
 ## Slices, revised for the three chips (each live on its own; both guardians on each exact head; no device runs)
 1. **The actions row and a read-only Subtitles chip.** In review (PR #133); unaffected by this direction: the row holds one chip, built so the other two
@@ -224,10 +250,14 @@ cap); it needs its own plan note in the data slice below and a security look (mo
    phase, the Off-with-forced rule, `switchCost`. (As above.)
 3. **The forced default** for viewers with no preference (its own behaviour change).
 4. **Persistence and carry for subtitles**: the store, `LanguageCodes` (+ `LanguageSame`), SDH flag, carry at tune, the `Server default` row.
-5. **The wider reduce**: every source and its audio streams in the reduce and the cache; the version-aware subtitle URLs. No visible change on its own
-   except that items whose version ids differ from the item id now get subtitles, so it is live. Plan note and a security review first.
-6. **Audio chip**: picker, re-play with the chosen audio stream, audio-language carry in the same store.
-7. **Version chip**: shown only with more than one version; picker, re-play with the chosen source, the per-item memory (200), the fallback.
+5. **Audio chip** (live on its own): the audio streams and `defaultAudioIndex` of the item-id source in the reduce (the parser already reads
+   `DefaultAudioStreamIndex`, `JfItemsWire.bs:692`), the cache-kind change above, `PlaybackContent`'s `AudioStreamIndex` input, the picker, the re-play
+   with the chosen audio stream, audio-language carry (hit only) in the shared store.
+6. **Version chip** (live on its own): the wider reduce to every other source (capped), the four invariant sites changed together, the playable-source-id
+   rule, subtitles from the PLAYING version, the chip hidden until known and with one version, the picker, the re-play with the chosen source, the
+   per-item memory (hit only; the shared budget), the fallback. Plan note and a security review first.
+
+The earlier slice that widened the reduce alone is gone: nothing would read it, and an alternate source never plays without a version choice.
 
 ## Device checks this adds (to #123, none now)
 - Does `Video.audioTrack` switch among HLS audio renditions in the Jellyfin master (instant audio), or does the master carry only the chosen audio stream?
