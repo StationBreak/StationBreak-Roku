@@ -69,5 +69,15 @@ function LanguageName(code as dynamic) as string
             return parts[1]
         end if
     end for
+    ' Only a bare 2 or 3 letter a-z code is shown as it is; anything else (a long or odd string a caller should never pass) is "Unknown", so server text
+    ' cannot reach the screen through here even if a future caller forgets to narrow it first.
+    if len(canonical) < 2 or len(canonical) > 3
+        return "Unknown"
+    end if
+    for index = 1 to len(canonical)
+        if instr(1, "abcdefghijklmnopqrstuvwxyz", mid(canonical, index, 1)) = 0
+            return "Unknown"
+        end if
+    end for
     return ucase(canonical)
 end function

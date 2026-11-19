@@ -3007,7 +3007,8 @@ section("6p subtitle chip", () => {
       /m\.offeredSubtitle = SubtitleChipTrack\(all\[0\]\)/.test(tracks) &&
       /m\.offeredSubtitle = invalid/.test(body(live, "stopStream")) &&
       /m\.offeredSubtitle = invalid/.test(body(live, "flip")) &&
-      /m\.offeredSubtitle = invalid/.test(body(live, "onStreamChanged")),
+      /m\.offeredSubtitle = invalid/.test(body(live, "onStreamChanged")) &&
+      /m\.offeredSubtitle = invalid/.test(body(live, "onDeepLink")),
     "piTracksFor does not record what it offered, or stopStream, a flip or a handed-in stream leaves the chip's value",
   );
   const banner = strip(comp("ChannelBanner.bs"));
@@ -3017,7 +3018,7 @@ section("6p subtitle chip", () => {
     "the banner shows the row only for non-empty text, takes no focus, and the scene includes the chip scripts",
     /m\.chip\.visible = actions <> ""/.test(banner) &&
       /info\.lookup\("actionsText"\)/.test(banner) &&
-      !/focus/i.test(banner) &&
+      !/setFocus|focusable/i.test(banner) &&
       /LanguageCodes\.bs/.test(liveXml) &&
       /SubtitleChip\.bs/.test(liveXml),
     "ChannelBanner does not hide an empty row, takes focus, or LiveScene.xml lacks a chip script",

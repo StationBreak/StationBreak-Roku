@@ -489,6 +489,7 @@ sub showVideo()
 end sub
 
 sub onStreamChanged()
+    m.offeredSubtitle = invalid
     url = m.top.streamUrl
     if url = ""
         m.video.control = "stop"
@@ -503,7 +504,6 @@ sub onStreamChanged()
         showCard("StationBreak", "Loading the lineup")
         startLineupTask()
     end if
-    m.offeredSubtitle = invalid
     content = CreateObject("roSGNode", "ContentNode")
     content.url = url
     format = m.top.streamFormat
@@ -891,6 +891,7 @@ sub onDeepLink()
         return
     end if
     m.channel = found
+    m.offeredSubtitle = invalid
     m.guide.playingChannelId = m.channel.id
     showChannelCard()
     showBanner()
