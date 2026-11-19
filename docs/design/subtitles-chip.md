@@ -1,7 +1,7 @@
 # The Subtitles chip on the actions banner
 
-Status: plan, revised after crew:architecture's plan review (CONCERN on the first draft: the Off/forced rule, the re-tune premise, the storage key and the
-slicing were wrong; all four are changed below). Reference read-only at `REFERENCE_COMMIT` (ea9c698): `docs/design/live-banner-and-tracks.md` (Part A "Select
+Status: plan, revised after three crew:architecture plan reviews and one crew:security plan review (all CONCERN, nothing structural by the third; see
+"Decisions from the third reviews" at the end for the last round). Reference read-only at `REFERENCE_COMMIT` (ea9c698): `docs/design/live-banner-and-tracks.md` (Part A "Select
 banner", B2, B3, B4), `core/domain/.../tracks/TrackChoiceStore.kt`, `TrackCarry.kt`, `LanguageCodes.kt`, `data/settings/.../FileTrackChoiceStore.kt`. Phil's
 decisions: `*` stays the guide; the picker is a banner chip like the reference's BannerActions `subtitles`, a PickerRow list of Off / each track /
 Server default. Builds on captions slices 1 and 2 (`PlaybackSubtitles.bs`, `PlaybackInfoCache.bs`, `LiveScene.piTracksFor`).
@@ -23,9 +23,9 @@ Server default. Builds on captions slices 1 and 2 (`PlaybackSubtitles.bs`, `Play
 1. **Surface.** An **explicit OK** on the picture opens the banner with the actions row (flip, deep link and guide tunes show the banner without the
    row and without focus, so an OK pressed to refresh it cannot open a picker). The chip takes focus on open; OK opens the picker; Up/Down move in it and
    never flip channels; OK chooses and closes; Back closes the picker, Back again closes the banner (this extends the guide's Back ladder with a
-   `bannerOpen` state in `GuideSceneBack`, tested). The banner reports its own hide to the scene (a `closed` field) so a hidden banner never keeps focus.
+   `bannerOpen` state, see "Decisions from the third reviews": the banner machine owns Back while the row is open). The banner reports its own hide to the scene (a `closed` field) so a hidden banner never keeps focus.
    The linger is suspended while the picker is open. No Roku key for captions exists, so OK is the only way in. **The picker is bound to the item it
-   was opened for**: every `playItem`, `stopStream` and `endSession` (the block timer, a sign-out, the guide opening, a stream error) closes it, so a
+   was opened for**: every `playItem`, `stopStream` and `endSession` (the block timer, a sign-out, a stream error) closes it, and so does the banner closing by any route (below), so a
    choice never applies to another item with the old item's indexes. The pure state machine in `source/ui/` carries the **full key table**: states
    (closed, banner with row, chip focused, picker open) times every key (arrows, OK, Back, `options`, the transport keys, flips), with what holds
    focus when the chip shows `None` or `…` and so cannot take it; tested headless like `GuideStateKey`.
@@ -94,7 +94,6 @@ Server default. Builds on captions slices 1 and 2 (`PlaybackSubtitles.bs`, `Play
 - **Off = no track offered**, except a forced server default stays (the reference's 2026-11-09 rule); Roku's caption setting is never touched.
 - Carry across restarts (the reference's choice), not the sitting only.
 - SDH from the server flag only, not the name.
-- The wording of the pause label, only if the fallback re-play route is used.
 - The chip shows the offered track even while Roku's caption setting is Off (the reference's "chips show what is actually playing").
 
 ## Device checks this adds (to #123, none now)
@@ -107,3 +106,46 @@ Server default. Builds on captions slices 1 and 2 (`PlaybackSubtitles.bs`, `Play
 
 ## Not here
 Info / Last / Audio / Version chips, a Roku captions key, audio carry, a wider track cap, next-item prefetch (other captions slices).
+
+## Decisions from the third reviews (architecture: CONCERN, "nothing here is structural"; security: CONCERN)
+**Banner and Back (slice 1 and 2).**
+- Closing the banner is ONE scene routine that clears the chip and picker state. It is called from the banner's own hide, from `openGuide` (which keeps
+  the stream playing and sets `m.banner.visible = false` directly, `LiveScene.bs:825-838`) and from the Channels overlay (`LiveScene.bs:941`), so no
+  route leaves the state stale. The `closed` field alone would not fire on those routes.
+- The banner state machine owns **every key while the row is open** and returns "not mine" otherwise; `GuideSceneBack` stays unchanged and is consulted
+  only when the machine passes. One tested table, not two that can drift.
+
+**`retuneAt` (slice 2): the rules to write before building.**
+- A **retuning phase** lasts from setting the content until the first `playing`. An error in that phase takes a fallback branch that runs BEFORE the
+  generic error path (`onVideoState` would otherwise `stopStream()`, show the problem card and start a session check, `LiveScene.bs:525-536`, losing
+  the visit and the transport). The fallback is **exactly one** re-play of the previous choice, allowed past the start gap, never retried; if it fails,
+  the normal error path runs, and a 401-style failure still reaches `startSessionCheck`, never a restore loop. `m.lastStartMs` is updated on both.
+  The phase rule is tested.
+- **Reporting.** The visit stays open. `Seeking` (the position before the swap) and `Seeked` (the target) are sent, and `Stall` / `Resumed` are
+  **suppressed during the retuning phase** (mid-swap `m.video.position` belongs to unloaded content, `LiveScene.bs:1250,1262`).
+- **Transport.** The position is read when the debounce fires, not when the viewer chose. A pending settle is folded into the retune position. A paused
+  transport is re-paused at the first `playing` with no `Unpaused` sent (the plain `control = "play"` would resume it silently, `LiveScene.bs:789`).
+  `playStart` is whole seconds, so the picture may step back by up to 1 s: accepted. The position rule is tested for a paused, a behind-live and a
+  settle-pending transport.
+- **Timer ownership.** The debounce/gap timer is dropped in `playItem`, `stopStream` and `endSession`, and it re-checks at fire time that `m.air.itemId`
+  still equals the item the picker was bound to and reads `activeSession()` fresh (invalid: `endSession`, no stream from a captured session). While a
+  choice waits for the gap the old stream keeps playing and the chip reads `…`. A retune moves `m.lastStartMs`, so a block boundary within 5 s takes the
+  "One moment" path (`LiveScene.bs:719-728`): accepted, noted. The picker keeps the source it was opened with, so an expiring cache entry cannot turn a
+  choice into a miss. Slice 2 names a builder that picks ONE track by index (`piTracksFor` returns only `all[0]`).
+
+**Stored data (slice 3).**
+- **Account scoping.** `m.lineupAccount` is set only in `onLineup` (`LiveScene.bs:181`) and is not cleared by `dropLineup` or `endSession`, so a read at
+  session-change time would load the previous account's choice. So: `dropLineup` sets `m.lineupAccount = invalid`; the choice is read in `onLineup`
+  right after the account is set from that lineup's own result; the in-memory copy is cleared in `endSession` (sign-out and account switch alike). The
+  write is asynchronous (it waits for `playing`), so the choice captures `{ serverId, userId }` and the sign-in fingerprint when made, the write is
+  dropped when `ResultGateSameSignIn` no longer matches, and `endSession` cancels a pending write. A headless test: account A chooses, switch to B with no
+  sign-out between, B's first tune gets the server default.
+- **Grammar.** The whole value is exactly `s=off`, `s=on:<c>` or `s=on:<c>:sdh`, `<c>` 2 or 3 lower-case letters and a canonical entry of the
+  `LanguageCodes` table; at most 16 characters; anything else is rejected whole; encode validates too. A code that is not in the table shows as
+  `Unknown` (never server text). Raw ids in the registry key follow `ViewerChoicesKey` (the registry is private to the channel): a deliberate deviation
+  from the reference's hashed file name, recorded in the PR's port notes. `IsHearingImpaired` counts only as a JSON Boolean true; a wrong type never
+  fails a whole Items/snapshot parse (tested on `JfReadStream`). Any `JfDebugTrace` for the chip, the carry or `retuneAt` uses fixed tags and counts only.
+
+**Slices.** The forced default (the default stream by index for no preference, `Server default` and no match) is its **own small slice**, before slice 2
+or after it (it needs only `defaultSubtitleIndex`, already reduced), not part of persistence. Slice 3 is then the store, `isHearingImpaired`, the SDH
+label, `isDefault` through the reduce and the carry at tune.
