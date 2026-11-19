@@ -45,6 +45,8 @@
     <script type="text/brightscript" uri="pkg:/source/playback/PlaybackInfoCache.bs" />
     <script type="text/brightscript" uri="pkg:/source/playback/PlaybackInfoSched.bs" />
     <script type="text/brightscript" uri="pkg:/source/playback/PlaybackSubtitles.bs" />
+    <script type="text/brightscript" uri="pkg:/source/playback/LanguageCodes.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/SubtitleChip.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfAddress.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfAuth.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfErrors.bs" />

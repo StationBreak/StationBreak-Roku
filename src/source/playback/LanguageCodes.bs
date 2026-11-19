@@ -1,0 +1,83 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' Language codes as the server reports them, made comparable, and the names the Subtitles chip shows. A port of the reference's LanguageCodes.kt
+' (core/model, read-only at REFERENCE_COMMIT). Jellyfin sends ISO 639-2 codes and files disagree on the "bibliographic" and "terminologic" forms of one
+' language (ger / deu), and some carry the two-letter code. LanguageCanonical folds those to one form: the two-letter code where the language is in
+' the table, else the lowercase code as given. Pure. LanguageSame (the reference's comparison) comes back with the carry slice that calls it.
+
+' The languages worth folding: "<two>|<Name>|<three-letter spellings>".
+function LanguageTable() as object
+    return [
+        "ar|Arabic|ara", "bg|Bulgarian|bul", "ca|Catalan|cat", "cs|Czech|cze ces", "da|Danish|dan", "de|German|ger deu", "el|Greek|gre ell",
+        "en|English|eng", "es|Spanish|spa", "et|Estonian|est", "fa|Persian|per fas", "fi|Finnish|fin", "fr|French|fre fra", "he|Hebrew|heb",
+        "hi|Hindi|hin", "hr|Croatian|hrv", "hu|Hungarian|hun", "id|Indonesian|ind", "is|Icelandic|ice isl", "it|Italian|ita", "ja|Japanese|jpn",
+        "ko|Korean|kor", "lt|Lithuanian|lit", "lv|Latvian|lav", "nl|Dutch|dut nld", "no|Norwegian|nor nob nb", "pl|Polish|pol", "pt|Portuguese|por",
+        "ro|Romanian|rum ron", "ru|Russian|rus", "sk|Slovak|slo slk", "sl|Slovenian|slv", "sr|Serbian|srp", "sv|Swedish|swe", "th|Thai|tha",
+        "tr|Turkish|tur", "uk|Ukrainian|ukr", "vi|Vietnamese|vie", "zh|Chinese|chi zho"
+    ]
+end function
+
+' Every spelling (the two-letter code and each three-letter one) to its two-letter code.
+function LanguageSpellings() as object
+    spellings = {}
+    for each row in LanguageTable()
+        parts = row.split("|")
+        spellings.addReplace(parts[0], parts[0])
+        for each three in parts[2].split(" ")
+            spellings.addReplace(three, parts[0])
+        end for
+    end for
+    return spellings
+end function
+
+' The comparable form of `code`, or invalid when it is missing or says "no language" (undetermined, no linguistic content, multiple, uncoded). A region
+' ("en-US", "pt_BR") is dropped.
+function LanguageCanonical(code as dynamic) as dynamic
+    if type(code) <> "roString" and type(code) <> "String"
+        return invalid
+    end if
+    folded = lcase(code.trim())
+    for each separator in ["-", "_"]
+        at = instr(1, folded, separator)
+        if at > 0
+            folded = left(folded, at - 1)
+        end if
+    end for
+    for each none in ["", "und", "zxx", "mul", "mis", "unk"]
+        if folded = none
+            return invalid
+        end if
+    end for
+    known = LanguageSpellings().lookup(folded)
+    if known <> invalid
+        return known
+    end if
+    return folded
+end function
+
+' The name to show for `code`: from the table, else the code in capitals so a track is never nameless (the reference's rule, StreamLabels.kt), and "Unknown"
+' only when there is no language. The code is already narrowed upstream to three ASCII letters (PlaybackSubtitleLanguage); nothing else the server
+' supplied is shown.
+function LanguageName(code as dynamic) as string
+    canonical = LanguageCanonical(code)
+    if canonical = invalid
+        return "Unknown"
+    end if
+    for each row in LanguageTable()
+        parts = row.split("|")
+        if parts[0] = canonical
+            return parts[1]
+        end if
+    end for
+    ' Only a bare 2 or 3 letter a-z code is shown as it is; anything else (a long or odd string a caller should never pass) is "Unknown", so server text
+    ' cannot reach the screen through here even if a future caller forgets to narrow it first.
+    if len(canonical) < 2 or len(canonical) > 3
+        return "Unknown"
+    end if
+    for index = 1 to len(canonical)
+        if instr(1, "abcdefghijklmnopqrstuvwxyz", mid(canonical, index, 1)) = 0
+            return "Unknown"
+        end if
+    end for
+    return ucase(canonical)
+end function

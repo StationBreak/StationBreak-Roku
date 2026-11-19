@@ -6,6 +6,8 @@ sub init()
     m.subtitle = m.top.findNode("subtitle")
     m.barFill = m.top.findNode("barFill")
     m.nextLine = m.top.findNode("nextLine")
+    m.actionsBack = m.top.findNode("actionsBack")
+    m.chip = m.top.findNode("chip")
     m.hideTimer = m.top.findNode("hideTimer")
     m.hideTimer.duration = GuideBannerLingerMs() / 1000#
     m.hideTimer.observeField("fire", "onHide")
@@ -25,6 +27,14 @@ sub onInfo()
     m.subtitle.text = info.subtitle
     m.nextLine.text = info.nextText
     m.barFill.width = info.progress * 1664
+    ' The actions row (the Subtitles chip) is part of `info`; empty text hides it.
+    actions = info.lookup("actionsText")
+    if type(actions) <> "roString" and type(actions) <> "String"
+        actions = ""
+    end if
+    m.chip.text = actions
+    m.chip.visible = actions <> ""
+    m.actionsBack.visible = m.chip.visible
     m.top.visible = true
     m.hideTimer.control = "stop"
     m.hideTimer.control = "start"

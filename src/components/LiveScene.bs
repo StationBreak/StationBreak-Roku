@@ -58,6 +58,7 @@ sub init()
     m.checkClock = CreateObject("roTimespan")
     ' Captions slice 2 (docs/design/captions-slice2-playbackinfo.md): the PlaybackInfo cache and scheduler live for the life of the scene (the scheduler across
     ' sign-outs, so its one-start-per-second gap survives; the cache is cleared at sign-out), and at most one fetch node is ever held.
+    m.offeredSubtitle = invalid
     m.piCache = PlaybackCacheNew()
     m.piSched = PlaybackSchedNew()
     m.piNode = invalid
@@ -377,10 +378,21 @@ sub emitTuned()
 end sub
 
 sub showBanner()
+    showBannerRow(false)
+end sub
+
+' The banner, with the actions row (the Subtitles chip) only when the viewer asked for it with OK: a flip, a deep link or a guide tune shows the banner
+' alone. The row is read-only in this slice (nothing on it takes focus). It is empty, and so hidden, when nothing is playing from a session.
+sub showBannerRow(withRow as boolean)
     if m.channel = invalid
         return
     end if
-    m.banner.info = GuideBannerFor(m.lineup, m.channel, clockNowMs(), m.offsetMinutes)
+    info = GuideBannerFor(m.lineup, m.channel, clockNowMs(), m.offsetMinutes)
+    info.actionsText = ""
+    if withRow
+        info.actionsText = SubtitleChipText(m.offeredSubtitle)
+    end if
+    m.banner.info = info
 end sub
 
 sub flip(direction as string)
@@ -392,6 +404,8 @@ sub flip(direction as string)
         return
     end if
     m.channel = target
+    ' The picture is still the old channel until the settle: the chip (what that picture offered) must not sit under the new channel's banner.
+    m.offeredSubtitle = invalid
     m.guide.playingChannelId = m.channel.id
     showChannelCard()
     showBanner()
@@ -475,6 +489,7 @@ sub showVideo()
 end sub
 
 sub onStreamChanged()
+    m.offeredSubtitle = invalid
     url = m.top.streamUrl
     if url = ""
         m.video.control = "stop"
@@ -589,6 +604,7 @@ end function
 
 ' Stops the picture and drops the content node, which holds the Authorization header, so it does not stay in the node tree.
 sub stopStream()
+    m.offeredSubtitle = invalid
     reportLeave()
     dropTransport()
     m.video.control = "stop"
@@ -875,6 +891,7 @@ sub onDeepLink()
         return
     end if
     m.channel = found
+    m.offeredSubtitle = invalid
     m.guide.playingChannelId = m.channel.id
     showChannelCard()
     showBanner()
@@ -1019,7 +1036,7 @@ function onKeyEvent(key as string, press as boolean) as boolean
         flip("down")
         return true
     else if key = "OK"
-        showBanner()
+        showBannerRow(true)
         return true
     else if key = "options"
         return openGuide()
@@ -1037,7 +1054,10 @@ end function
 ' platform's up-front-fetch behaviour is measured (docs/design/captions-slice2-playbackinfo.md). On a miss it also queues the fetch.
 function piTracksFor(session as object, itemId as dynamic) as object
     cached = PlaybackCacheLookup(m.piCache, piFingerprint(), piNowMs(), itemId)
+    ' What the Subtitles chip reads is what this call OFFERS (a tune that missed plays with no track, so the chip says "..." until the next play).
+    m.offeredSubtitle = SubtitleChipNone()
     if cached.kind = "miss"
+        m.offeredSubtitle = SubtitleChipUnknown()
         piWant(itemId, true)
         return []
     end if
@@ -1052,6 +1072,7 @@ function piTracksFor(session as object, itemId as dynamic) as object
     if all.count() = 0
         return []
     end if
+    m.offeredSubtitle = SubtitleChipTrack(all[0])
     return [all[0]]
 end function
 

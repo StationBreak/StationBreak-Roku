@@ -2934,6 +2934,97 @@ section("6k deep link", () => {
   );
 });
 
+// 6p. The Subtitles chip (slice 1 of docs/design/subtitles-chip.md): the language folding and names and the chip's text, headless; then source checks for the
+// wiring (the scene records what playItem offered, only an explicit OK shows the row, a stopped stream clears it, the banner hides the row when empty).
+section("6p subtitle chip", () => {
+  try {
+    const staging = path.join(root, "out", ".roku-deploy-staging", "source");
+    const out = execFileSync(
+      path.join(root, "node_modules", ".bin", "brs"),
+      [
+        path.join(staging, "core", "CanonicalId.brs"),
+        path.join(staging, "jellyfin", "JfAddress.brs"),
+        path.join(staging, "jellyfin", "JfErrors.brs"),
+        path.join(staging, "jellyfin", "JfAuth.brs"),
+        path.join(staging, "jellyfin", "JfDevice.brs"),
+        path.join(staging, "jellyfin", "JfRequests.brs"),
+        path.join(staging, "playback", "PlaybackUrl.brs"),
+        path.join(staging, "playback", "PlaybackSubtitles.brs"),
+        path.join(staging, "playback", "LanguageCodes.brs"),
+        path.join(staging, "ui", "SubtitleChip.brs"),
+        path.join(root, "tests", "subtitlechip.test.brs"),
+      ],
+      { cwd: root, encoding: "utf-8" },
+    );
+    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+    const ran = done !== null ? Number(done[1]) : 0;
+    const ok =
+      done !== null &&
+      Number(done[2]) === 0 &&
+      ran >= 44 &&
+      !out.includes("FAIL");
+    record(
+      "language folding and the chip text",
+      ok,
+      ok ? "" : `ran ${ran}: ${out.trim().slice(0, 2000)}`,
+    );
+  } catch (e) {
+    record(
+      "language folding and the chip text",
+      false,
+      `${e.stdout ?? ""}${e.message}`.slice(0, 2000),
+    );
+  }
+  const comp = (name) =>
+    fs.readFileSync(path.join(root, "src", "components", name), "utf-8");
+  const strip = (text) => text.replace(/^\s*'.*$/gm, "");
+  const live = strip(comp("LiveScene.bs"));
+  const body = (src, name) => {
+    const at = src.search(new RegExp(`^(sub|function) ${name}\\(`, "m"));
+    if (at < 0) return "";
+    const end = src.indexOf("\nend ", at);
+    return src.slice(at, end < 0 ? src.length : end);
+  };
+  const keys = body(live, "onKeyEvent");
+  const row = body(live, "showBannerRow");
+  record(
+    "only an explicit OK shows the actions row; the other banner shows do not",
+    /else if key = "OK"\s+showBannerRow\(true\)/.test(keys) &&
+      /showBannerRow\(false\)/.test(body(live, "showBanner")) &&
+      !/showBannerRow\(true\)/.test(live.replace(keys, "")) &&
+      row.indexOf('info.actionsText = ""') >= 0 &&
+      row.indexOf('info.actionsText = ""') <
+        row.indexOf("m.banner.info = info") &&
+      row.indexOf("SubtitleChipText(m.offeredSubtitle)") <
+        row.indexOf("m.banner.info = info"),
+    "OK does not show the row, another path shows it, or the row text is not in `info` before the banner is shown",
+  );
+  const tracks = body(live, "piTracksFor");
+  record(
+    "the chip reads what piTracksFor offered (unknown on a miss, none, the one track) and a stopped stream clears it",
+    /m\.offeredSubtitle = SubtitleChipNone\(\)/.test(tracks) &&
+      /m\.offeredSubtitle = SubtitleChipUnknown\(\)/.test(tracks) &&
+      /m\.offeredSubtitle = SubtitleChipTrack\(all\[0\]\)/.test(tracks) &&
+      /m\.offeredSubtitle = invalid/.test(body(live, "stopStream")) &&
+      /m\.offeredSubtitle = invalid/.test(body(live, "flip")) &&
+      /m\.offeredSubtitle = invalid/.test(body(live, "onStreamChanged")) &&
+      /m\.offeredSubtitle = invalid/.test(body(live, "onDeepLink")),
+    "piTracksFor does not record what it offered, or stopStream, a flip or a handed-in stream leaves the chip's value",
+  );
+  const banner = strip(comp("ChannelBanner.bs"));
+  const bannerXml = comp("ChannelBanner.xml");
+  const liveXml = comp("LiveScene.xml");
+  record(
+    "the banner shows the row only for non-empty text, takes no focus, and the scene includes the chip scripts",
+    /m\.chip\.visible = actions <> ""/.test(banner) &&
+      /info\.lookup\("actionsText"\)/.test(banner) &&
+      !/setFocus|focusable/i.test(banner) &&
+      /LanguageCodes\.bs/.test(liveXml) &&
+      /SubtitleChip\.bs/.test(liveXml),
+    "ChannelBanner does not hide an empty row, takes focus, or LiveScene.xml lacks a chip script",
+  );
+});
+
 // 6m. Which streams of a source become SubtitleTracks entries, in what order, and what an entry holds (source/playback/PlaybackSubtitles.bs; the URL is JfSubtitleUrl's), headless.
 section("6m playback subtitles", () => {
   try {
@@ -3987,6 +4078,7 @@ const sectionWeights = {
   "6m playback subtitles": 1,
   "6n playback info": 1,
   "6o playback info wiring": 1,
+  "6p subtitle chip": 1,
   "6e boxed values": 2,
   "6f boxed type names": 1,
   "6g reserved names": 1,
