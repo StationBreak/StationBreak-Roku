@@ -115,7 +115,7 @@ usually answers before the picture would start. Misses are guide jumps, a cold l
   `mediaSourceId: what.itemId` and the master URL stays **byte-identical to today on every path**; hit and miss always play the same version
   (runtime and the schedule's maths depend on it); the 64 versus 128 source-id length question disappears (`itemId` is 32 hex). Items with several
   versions whose ids differ from the item id get no subtitles for now. **This is a deliberate difference from the reference**, which chooses a source;
-  a version picker would lift it.
+  a version picker would lift it. **Superseded (2026-11-19, owner direction):** the chips follow Fire OS, so a real version choice is planned (docs/design/subtitles-chip.md, "Parity with Fire OS"); the reduce then keeps every source and this rule goes away in that slice. Until that slice ships it stays as written.
 - The subtitle URLs use `JfSubtitleUrl` with the address parsed from the **same** `session.baseUrl`. Slice 1 of the list adds the test that
   `JfParseAddress(session.baseUrl)` and `PlaybackBaseUrl(session.baseUrl)` agree on the origin and path, on the inputs `PlaybackBaseUrl` accepts and
   `JfParseAddress` repairs (default port, trailing slash, subpath).
@@ -178,4 +178,4 @@ redirected subtitle fetch: device checks; do not treat "Redirected" as protectio
 1. D, the longest a tune may wait for subtitles on a miss (decided after the measurement; 0 until then). A larger D means more flip time on a cold
    server; 0 means captions only on a cache hit.
 2. Whether the wait applies only when the Roku caption setting is on.
-3. Items whose versions have ids other than the item id get no subtitles until a version picker exists: acceptable?
+3. Items whose versions have ids other than the item id get no subtitles until a version picker exists: acceptable? (Answered by the owner's parity direction: a version choice is planned, subtitles-chip.md.)

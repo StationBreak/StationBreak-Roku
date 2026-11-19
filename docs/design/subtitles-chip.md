@@ -8,7 +8,9 @@ Server default. Builds on captions slices 1 and 2 (`PlaybackSubtitles.bs`, `Play
 
 ## What exists, what does not
 - Roku has only the passive `ChannelBanner` (OK shows it, hides itself after 4 s, nothing focusable). **There is no actions banner**: this adds its first
-  row with exactly one chip (Subtitles). Info / Last / Audio / Version are out of scope; the row is built so they can be added, with no placeholders.
+  row. Owner direction (Phil, 2026-11-19): the chips work the same on any device as on Fire OS, so the target is the reference's BannerActions **Audio,
+  Subtitles and Version** chips, each behaving as on Fire OS (see "Parity with Fire OS" below). The row starts with the Subtitles chip alone (slice 1);
+  Info / Last / Live are not part of this direction.
 - Slice 2 offers ONE sidecar track, from the cache, on a hit only: `piTracksFor` returns `all[0]`, and `PlaybackSubtitleTracks` sorts **forced tracks
   last even when the server's default is a forced one** (`PlaybackSubtitles.bs:58-68`). So today "the server's default" on Roku is the first FULL track.
 - Roku draws the caption under the viewer's global caption setting (certification 4.8 as summarised: follow it). The chip chooses **which track is
@@ -105,7 +107,7 @@ Server default. Builds on captions slices 1 and 2 (`PlaybackSubtitles.bs`, `Play
 - The row and the picker at FHD and HD, inside the safe zone, readable over video.
 
 ## Not here
-Info / Last / Audio / Version chips, a Roku captions key, audio carry, a wider track cap, next-item prefetch (other captions slices).
+Info / Last / Live chips, a Roku captions key (none exists), a wider track cap and next-item prefetch (other captions slices).
 
 ## Decisions from the third reviews (architecture: CONCERN, "nothing here is structural"; security: CONCERN)
 **Banner and Back (slice 1 and 2).**
@@ -149,3 +151,64 @@ Info / Last / Audio / Version chips, a Roku captions key, audio carry, a wider t
 **Slices.** The forced default (the default stream by index for no preference, `Server default` and no match) is its **own small slice**, before slice 2
 or after it (it needs only `defaultSubtitleIndex`, already reduced), not part of persistence. Slice 3 is then the store, `isHearingImpaired`, the SDH
 label, `isDefault` through the reduce and the carry at tune.
+
+## Parity with Fire OS (owner direction, 2026-11-19)
+Phil: the Subtitles chip should work the same on any device as on Fire OS, in the banner for the current stream, with an Audio chip and a Video (version)
+chip for media with several versions. So the reference's behaviour (`live-banner-and-tracks.md` B2, B3, B4) is the default everywhere the platform
+allows, and a Roku-specific choice is made only where it cannot. The first table maps each behaviour; the second lists what Roku cannot do the same way.
+
+| Fire OS behaviour (reference) | Roku |
+|---|---|
+| Three chips on the Select banner: `Audio`, `Subtitles`, `Version`, each `Label  Value`; focus on open starts at Info | The same three, **Audio, Subtitles, Version**, in the row above the banner; the row's first focusable chip takes focus on open (no Info chip). **The Version chip is shown only when the item has more than one version** (Phil's wording; the reference shows it inert). One audio track: the Audio chip shows but is not focusable. No text subtitle: `Subtitles  None`, not focusable |
+| OK on a chip opens its picker over it; Up/Down move; OK chooses; Back closes the picker, Back again the banner; linger suspended; Up/Down never flip while open | As planned above (explicit OK opens the row; bound to its item; the banner machine owns keys; one Back owner) |
+| Subtitles rows: `Off` first, each track, last `Server default` | Same |
+| Audio rows: language (or "Unknown"), flags, layout and codec | Language and layout/codec from validated fields; flags from the server's booleans only (see below) |
+| Version rows: resolution, codec, edition name | Resolution and codec from numeric/validated fields; **the edition name is server text** (see below) |
+| A choice re-tunes at the current position under snow with a label `SWITCHING AUDIO/SUBTITLES/VERSION` and a brief pause; the banner reopens on the chip; failure falls back with `Couldn't switch` | `retuneAt` and the retuning phase above, for all three; the label reads the same words on the banner during the phase |
+| B3: audio and in-container text subtitle instant on direct play (a mid-play override); separate-file text subtitle, picture subtitle and version always re-tune; the label says which | Roku: **every choice re-plays** until a device shows an instant path (`Video.audioTrack` among HLS renditions, `Video.subtitleTrack` among offered tracks); a single `switchCost(...)` function decides, so the label and the behaviour cannot disagree, as in the reference. The device checks below set which rows become instant |
+| Choices carry (B2.5/B2.6): audio and subtitle **language** (plus subtitles on/off and SDH) per account, kept across restarts, never written to Jellyfin; commentary, forced and audio-description tracks never carry; Off does not remove a forced default | Same rules, same store (`audio language`, `subtitles`, and the versions below), keyed `<kind>.<serverId>.<userId>` |
+| **Version is remembered per item** (item id to source id, the most recent 200), applied whenever the item plays and **only while the item still offers that source**, otherwise the server's default version silently; choosing a version carries no track choice (the new version's audio and subtitles come from the carried languages); choosing the version that plays does nothing; failing to play it falls back to the previous one with `Couldn't switch` and remembers nothing | Same, in the same store, with the same 200 cap. The default version stays the item's own id (today's master URL, unchanged); an alternate version plays with its source id as `mediaSourceId` |
+| Interrupting choices carry a trailing "brief pause" label, or one heading when every row pauses | Same wording |
+| `KEYCODE_CAPTIONS` / `KEYCODE_MEDIA_AUDIO_TRACK` open the pickers from the picture | **Roku's remote has no such keys and `*` is the guide (Phil)**: OK is the only way in |
+| `Transcoding` shown while the route is a transcode | Not done until the route is known on the scene (the reduce does not keep it); a later addition if wanted |
+| The banner always uses the dark token set; chips 28 dp, 2 dp radius, focused = accent fill | Roku draws its own row (black bar, label); the focused look is designed with the picker slice |
+
+**What Roku cannot do the same way (flagged, with the default chosen):**
+1. **Server text on screen.** The reference labels audio, subtitle and version rows from server titles (Commentary, SDH, edition name, DisplayTitle). Roku's
+   rule (CLAUDE.md/CONVENTIONS.md, reviewed on slices 1 and 2) is that no server text reaches the screen. Default: rows are built from validated facts only
+   (language code to a table name, codec and layout from fixed lists, resolution from integers, the server's boolean flags for SDH/forced/default), and an
+   alternate version with no distinguishing fact reads `Version 2`, `Version 3` in the server's order. **Owner decision**: allow the edition name through a
+   strict sanitiser (a short length cap, printable ASCII/Latin letters, digits and a few separators, shown as text only, never in a URL or a log) so a row
+   reads `1080p HEVC Director's Cut`? Without it, two versions of the same resolution and codec are told apart only by position.
+2. **Instant switching** depends on the device (checks below); until then every choice is a brief re-play.
+3. **Commentary and audio-description tracks** are recognised in the reference from the title; Roku has the server's `IsDefault`/forced flags and, for
+   audio, no commentary flag, so they would carry. Default: audio language carry picks the default-flagged track in the language, else the first; a
+   commentary-titled track is not excluded. Flagged as a known difference (the alternative is the same title-text decision as above).
+4. **Remote keys** and **the `Transcoding` label**: as in the table.
+5. **Roku's global caption setting** governs whether captions draw at all (certification 4.8); the chip states which track is offered. The reference's
+   `CaptioningManager` rule has no Roku counterpart beyond that.
+
+**What this changes in the data.** `PlaybackInfoReduce` keeps ONE source whose id equals the item id and drops everything else (captions slice 2's
+deliberate rule: "no subtitles for versions whose ids differ" because the master URL did not choose a source). With a real version choice that rule is
+gone: the reduce keeps **every source** (capped, ids validated as segment ids; resolution, codec and container as validated facts; the audio and
+text subtitle streams of each, with their indices, languages, codecs and boolean flags), the cache stores them under the item, and the subtitle URLs
+use the **chosen** version's source id (`JfSubtitleUrl` already takes a source id). The default version is still the item's own id, so a viewer who has
+chosen nothing plays and captions exactly as today. This is a wider reduce and a bigger cache entry (the 32-stream cap becomes per source and a total
+cap); it needs its own plan note in the data slice below and a security look (more server-shaped data kept, still only validated facts).
+
+## Slices, revised for the three chips (each live on its own; both guardians on each exact head; no device runs)
+1. **The actions row and a read-only Subtitles chip.** In review (PR #133); unaffected by this direction: the row holds one chip, built so the other two
+   are added beside it, nothing focusable.
+2. **Picker and a Subtitles choice for the item on air**: focusable chip, the picker, the key table and `bannerOpen` ownership, `retuneAt`, the retuning
+   phase, the Off-with-forced rule, `switchCost`. (As above.)
+3. **The forced default** for viewers with no preference (its own behaviour change).
+4. **Persistence and carry for subtitles**: the store, `LanguageCodes` (+ `LanguageSame`), SDH flag, carry at tune, the `Server default` row.
+5. **The wider reduce**: every source and its audio streams in the reduce and the cache; the version-aware subtitle URLs. No visible change on its own
+   except that items whose version ids differ from the item id now get subtitles, so it is live. Plan note and a security review first.
+6. **Audio chip**: picker, re-play with the chosen audio stream, audio-language carry in the same store.
+7. **Version chip**: shown only with more than one version; picker, re-play with the chosen source, the per-item memory (200), the fallback.
+
+## Device checks this adds (to #123, none now)
+- Does `Video.audioTrack` switch among HLS audio renditions in the Jellyfin master (instant audio), or does the master carry only the chosen audio stream?
+- Does a content re-play with `AudioStreamIndex` and `MediaSourceId` on the master URL keep the position within a second?
+- Do two versions of one item play with each version's own `MediaSourceId` and its own subtitle URLs?
