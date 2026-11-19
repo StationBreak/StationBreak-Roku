@@ -1,73 +1,90 @@
 # The Subtitles chip on the actions banner
 
-Status: plan, for review before any code. Reference read-only at `REFERENCE_COMMIT` (ea9c698): `docs/design/live-banner-and-tracks.md` (Part A "Select
-banner", B2 answers 1 to 10, B3), `core/domain/.../tracks/TrackChoiceStore.kt`, `TrackCarry.kt`, `data/settings/.../FileTrackChoiceStore.kt`. Phil's
+Status: plan, revised after crew:architecture's plan review (CONCERN on the first draft: the Off/forced rule, the re-tune premise, the storage key and the
+slicing were wrong; all four are changed below). Reference read-only at `REFERENCE_COMMIT` (ea9c698): `docs/design/live-banner-and-tracks.md` (Part A "Select
+banner", B2, B3, B4), `core/domain/.../tracks/TrackChoiceStore.kt`, `TrackCarry.kt`, `LanguageCodes.kt`, `data/settings/.../FileTrackChoiceStore.kt`. Phil's
 decisions: `*` stays the guide; the picker is a banner chip like the reference's BannerActions `subtitles`, a PickerRow list of Off / each track /
 Server default. Builds on captions slices 1 and 2 (`PlaybackSubtitles.bs`, `PlaybackInfoCache.bs`, `LiveScene.piTracksFor`).
 
 ## What exists, what does not
-- Roku today has only the passive `ChannelBanner` (OK shows it, 4 s linger, nothing focusable). **There is no actions banner**, so this adds its first
-  row: a banner with focusable chips, of which this work builds exactly one (Subtitles). The reference's Info / Last / Audio / Version chips are out of
-  scope; the row is built so they can be added, not with placeholders for them.
-- Slice 2 offers ONE sidecar track, from the cache, on a hit only (the server's default first). That is the "Server default" row's behaviour and stays
-  the behaviour when the viewer has chosen nothing.
-- Roku draws the caption itself, under the viewer's global caption setting (certification 4.8: follow it; the Options menu's On / Off / instant replay
-  stay Roku's). The chip chooses **which track is offered**, never whether captions are on.
+- Roku has only the passive `ChannelBanner` (OK shows it, hides itself after 4 s, nothing focusable). **There is no actions banner**: this adds its first
+  row with exactly one chip (Subtitles). Info / Last / Audio / Version are out of scope; the row is built so they can be added, with no placeholders.
+- Slice 2 offers ONE sidecar track, from the cache, on a hit only: `piTracksFor` returns `all[0]`, and `PlaybackSubtitleTracks` sorts **forced tracks
+  last even when the server's default is a forced one** (`PlaybackSubtitles.bs:58-68`). So today "the server's default" on Roku is the first FULL track.
+- Roku draws the caption under the viewer's global caption setting (certification 4.8 as summarised: follow it; Options' On / Off / instant replay stay
+  Roku's). The chip chooses **which track is offered**; it never turns captions on or off.
+- "Back 10 s" is `m.video.seek` (`LiveScene.bs:1330`), not a re-play. `playItem` calls `stopStream()`, which runs `reportLeave()` and `dropTransport()`, then
+  opens a new report visit, and its offset comes from the schedule clock. **There is no re-play-at-position path on Roku**, and the obvious one (call
+  `playItem`) would send a Leave and a new visit to the server, drop a paused or behind-live transport, and jump the picture back to live.
 
-## Behaviour ported (reference B2, with the Roku differences)
-1. **Surface.** OK on the picture opens the banner as today and now adds an actions row under it; the chip takes focus on open (it is the only one).
-   Left/Right do nothing yet. OK on the chip opens the picker beside it with focus on the playing row; Up/Down move in the picker and do not flip
-   channels while it is open; OK chooses and closes; Back closes the picker to the chip, Back again closes the banner. The 4 s linger is suspended while
-   the picker is open and re-arms when it closes. No Roku key for captions exists (`*` is the guide), so OK is the only way in.
-2. **Rows.** `Off` always first; then each **text** track of the item (language name, or "Unknown"; "Forced" for a forced track; "SDH" for a
-   hearing-impaired one); last **`Server default`**, the way back from a chosen track or Off to the server deciding again (it forgets the stored choice).
-   The chip reads `Subtitles  <value>` with the value the row in use; `None` and not focusable when the item has no text track. Picture subtitles are
-   never offered (burn-in, and slice 1's rule).
-3. **A choice re-tunes.** A separate-file text subtitle is the reference's re-tune case. Choose a row: the scene re-plays the item at the current
-   position with `SubtitleTracks` set to exactly the chosen track (or none, for Off) under the usual brief pause, labelled on the banner
-   (`SWITCHING SUBTITLES`), then reopens the banner with the chip showing the new value. If the re-tune fails, fall back to the previous choice and show
-   `Couldn't switch` on the chip for one linger. Offering one track at a time sidesteps the "up-front fetch of several tracks" device question.
-4. **What carries (B2.5, B2.6).** The stored preference is a language plus on/off (and whether the chosen track was SDH), per signed-in account, on the
-   device, kept across restarts, **never sent to the server**. The exact track applies to the item on air. On the next item the carried language picks
-   its **text** track (the default-flagged one, else the first; commentary, forced tracks never carry); a plain track is preferred unless SDH was
-   chosen, with the other kind as the fallback; no match leaves the server's default silently. **Off does not remove a forced track**: when the
-   server's default subtitle is forced, the default stands (owner decision 2026-11-09 in the reference). No stored choice = today's behaviour.
-5. **Edge states.** An item whose PlaybackInfo is not cached yet (a first air): the chip reads `Subtitles  …`, not focusable, and the scene asks for it
-   at once (the scheduler's `immediate` want); a "none" or a failure reads `None`.
+## Behaviour ported (reference B2), and how Roku differs
+1. **Surface.** An **explicit OK** on the picture opens the banner with the actions row (flip, deep link and guide tunes show the banner without the
+   row and without focus, so an OK pressed to refresh it cannot open a picker). The chip takes focus on open; OK opens the picker; Up/Down move in it and
+   never flip channels; OK chooses and closes; Back closes the picker, Back again closes the banner (this extends the guide's Back ladder with a
+   `bannerOpen` state in `GuideSceneBack`, tested). The banner reports its own hide to the scene (a `closed` field) so a hidden banner never keeps focus.
+   The linger is suspended while the picker is open. No Roku key for captions exists, so OK is the only way in.
+2. **Rows.** `Off` first; each **text** track (language name, "Unknown" when none; "Forced"; "SDH" from the server's flag only); last **`Server default`**
+   (forgets the stored choice). The chip reads `Subtitles  <value>`, and **what `playItem` actually offered** (recorded at play time as
+   `m.offeredSubtitle`, not read from the cache: a miss plays with no track while the cache fills later). `None`, not focusable, when the item has no text
+   track; `…`, not focusable, while its PlaybackInfo is unknown (the scene asks at once). Picture subtitles are never offered.
+3. **Carry (B2.5 and B2.6).** A stored preference is `off`, or `on` with a **canonical** language and whether the track was SDH; per account, kept across
+   restarts, never sent to the server. The exact track applies to the item on air (kept as `{ itemId, index }`; it ends when the item changes). On the
+   next item the carried language picks its text track (default-flagged else first; forced tracks never carry); a plain track unless SDH was chosen,
+   with the other kind as the fallback; no match leaves the server's default silently.
+4. **The carry result keeps three kinds, as the reference does**: `SubtitleCarry = off | serverDefault | track(index)`. **Off does not remove a forced
+   track**: when the source's default subtitle is forced, the answer is that exact stream by index, and the chip reads it. (The first draft returned
+   "server default", which on Roku offers the first full track: a viewer who chose Off would have got full captions.) Which stream the server default
+   is comes from `defaultSubtitleIndex`, stated here as the stand-in for the per-stream `isDefault` flag the reduce drops.
+5. **Language.** `TrackCarry` needs `LanguageCodes.same` / `canonical` (ISO 639-2 B vs T, 2 vs 3 letters, region stripped): ported from the reference as
+   ONE table that also gives the display names, so there is no second table. The stored form is the canonical code.
+
+## The choice: platform first, a re-play only if it must
+- **Preferred route, if the device allows:** offer every text track in `SubtitleTracks` and let `Video.subtitleTrack` pick (it chooses among offered
+  tracks; `globalCaptionMode` is the on/off and stays Roku's, so this does not fight 4.8). No re-play, no `SWITCHING` label, no reporting change. It
+  needs the #123 answer to "does Roku fetch every `SubtitleTracks` URL up front?" (a server extraction cost per embedded track) and "can a playing content
+  gain or change tracks".
+- **Fallback if that costs extractions:** a one-entry **re-play at the current position**: a new `retuneAt(positionMs)` that keeps `m.reportVisit` (or
+  sends Seeking/Seeked, never Leave and a new visit) and keeps `m.transport`, with its position rule headless-tested. On failure it returns to the
+  previous choice and the chip reads `Couldn't switch` for one linger.
+- The device answer decides before the picker slice; the model and the store do not depend on it.
 
 ## Data and storage
-- `source/playback/SubtitleChoice.bs`, pure: the preference value, the carry rule `SubtitleCarryFor(preference, source)` (a port of `TrackCarry` for
-  subtitles only; audio and version carry stay out), the picker's rows `SubtitleRowsFor(source, chosen)` and its text encode/decode. Headless
-  vectors ported from `TrackCarryTest` (same inputs and expected values).
-- `source/platform/SubtitleChoiceStore.bs`, a `roRegistrySection` shell like `ViewerChoices.bs`: one registry value per account (the fingerprint of
-  server and user, as the other stores key), plain text `s=off` / `s=on:<lang>` / `s=on:<lang>:sdh`, size capped, an unreadable value read as no
-  choice, faults never thrown, nothing logged, no token in it. Sign-out leaves it (as the reference). Reading and writing stay out of `Task`
-  threads' way: the scene reads it at sign-in and on a choice (a few bytes).
-- **Source facts the picker needs.** The reduce (`PlaybackInfoReduce.bs`) keeps `{ kind, index, codec, language, isForced, delivery }` and no
-  server text (a deliberate security rule: no title reaches a label). SDH therefore needs one more **boolean**, `isHearingImpaired`, from Jellyfin's
-  `MediaStream.IsHearingImpaired`; the reference's title heuristic ("SDH" in the name) is NOT ported, because it would put server text into the
-  decision. Language names come from a small fixed code-to-name table in the repo; an unknown code shows as `Unknown`.
+- `source/playback/SubtitleChoice.bs` (pure): the preference, `SubtitleCarryFor(preference, source)`, language folding. `source/ui/SubtitleRows.bs`
+  (pure screen model): the picker rows and the chip text. `source/ui/` also holds the chip/picker/Back/linger state machine, tested headless like
+  `GuideStateKey` (not only source checks).
+- `source/platform/SubtitleChoiceStore.bs`: a `roRegistrySection` shell (not copied from `ViewerChoices.bs`, which sits in `source/app/`; CLAUDE.md puts
+  the registry in `source/platform/`). **Key: `subtitles.<serverId>.<userId>`**, built like `ViewerChoicesKey` (both parts through `StrictId`), in its own
+  named section. It is NOT `ResultGateFingerprint` (that holds the device id and a per-sign-in serial and has no user id: the preference would be lost at
+  each sign-in and shared between users). Plain text `s=off` / `s=on:<lang>` / `s=on:<lang>:sdh`; size capped; an unreadable value is no choice;
+  faults never thrown; nothing logged; no token in it. Sign-out keeps it. It is read again on every session change (not only at sign-in) and the
+  in-memory copy is cleared at sign-out. It is written only after a choice took effect (a failed re-play remembers nothing).
+- **Source facts.** The reduce keeps `{ kind, index, codec, language, isForced, delivery }` and no server text (a deliberate security rule). Added, as
+  booleans only: `isHearingImpaired` and `isDefault`. They are read **leniently** (defaulting to false on a wrong type, like `Level` and `BitDepth` in
+  `JfReadStream`, `JfItemsWire.bs:572`): `JfReadStream` is strict and shared with the library snapshot parse, so a strict read would add a new way for
+  every Items/PlaybackInfo answer to fail. The reference's title heuristics (SDH, commentary, description in the name) are **not** ported: they would put
+  server text into the decision. Which Jellyfin versions set `IsHearingImpaired` is unchecked; without it the flag reads false.
+- **Vectors.** `TrackCarryTest`'s vectors are ported with the same inputs and expected values, except those that depend on a title (commentary,
+  audio-description, SDH by name); the PR lists each ported and each dropped vector and why, so none is loosened quietly. A language such as `en-US`
+  is dropped by the reduce (longer than 3), so it never carries; noted, accepted.
 
-## Slices (small PRs, both guardians on each exact head; none runs on a device)
-1. **Pure model + store**: `SubtitleChoice.bs` (preference, carry, rows, encode/decode), the `isHearingImpaired` boolean through the parser and the
-   reduce, `SubtitleChoiceStore.bs` with a stand-in section in the headless test. Accepted one PR ahead of its caller, as slice 2's pure PR was.
-2. **Apply at tune**: `piTracksFor` uses the stored preference (the carried track instead of `all[0]`, nothing for Off); the scene reads the store at
-   sign-in. Visible: a stored choice changes what is offered. Nothing yet sets one except the next slice.
-3. **The row and the picker**: the actions row, the Subtitles chip, the picker, focus and Back, the linger suspension, the re-tune with fallback, writing
-   the choice. Source-check records as in 6o; every rule seen failing when broken.
+## Slices (each PR live on its own; both guardians on each exact head; no device runs)
+1. **The actions row and a read-only chip.** Explicit OK opens the banner with the row; the chip shows what was actually offered (`m.offeredSubtitle`),
+   `None` / `…`; focus, the banner's `closed` field, the Back ladder with `bannerOpen`, the linger. Live with nothing to choose from yet.
+2. **The picker and a choice for the item on air**, by the route the device check allows; the exact track, no persistence; the Off-with-forced rule.
+3. **Persistence and carry**: the store, `LanguageCodes`, `isHearingImpaired`, `isDefault`, the carry at tune, the `Server default` row.
 
 ## Open for the owner (defaults chosen so work can start)
-- **Off means "no track offered"**, so Roku's caption setting has nothing to show. Alternative: keep the track and drive `Video.subtitleTrack`/the
-  global mode, which would fight criterion 4.8. Default: no track.
-- Carry across restarts (the reference's choice) rather than the sitting only. Default: across restarts.
-- **SDH from the server flag only**, not the title. A library whose files set no flag will not distinguish SDH tracks. Default: flag only.
-- Whether the chip's pause label wording `SWITCHING SUBTITLES` is right for Roku's brief re-tune (the reference's snow is its own).
+- **Off = no track offered**, except a forced server default stays (the reference's 2026-11-09 rule); Roku's caption setting is never touched.
+- Carry across restarts (the reference's choice), not the sitting only.
+- SDH from the server flag only, not the name.
+- The wording of the pause label, only if the fallback re-play route is used.
+- The chip shows the offered track even while Roku's caption setting is Off (the reference's "chips show what is actually playing").
 
-## Device checks this adds (to the batched list on #123, none now)
-- Does a re-play with a different `SubtitleTracks` at the current position keep the picture position (the existing "back 10 s" re-play shows it can)?
-- A track chosen while the system caption setting is Off: nothing shows, and turning it On shows the chosen track without a re-tune.
-- The picker and the actions row at FHD and HD, inside the safe zone, readable over video.
+## Device checks this adds (to #123, none now)
+- Up-front fetch of several `SubtitleTracks` and `Video.subtitleTrack` picking among them: **first in the batch, before slice 2**.
+- A track chosen while the system caption setting is Off: nothing shows, and turning it On shows it without a re-play.
+- With one track offered and Roku's caption language set to something else, does the platform still show it?
+- The row and the picker at FHD and HD, inside the safe zone, readable over video.
 
 ## Not here
-Info / Last / Audio / Version chips, a Roku remote key for captions (none exists), audio-language carry, the forced default via `Video.subtitleTrack`, a
-wider track cap, next-item prefetch (all other captions slices).
+Info / Last / Audio / Version chips, a Roku captions key, audio carry, a wider track cap, next-item prefetch (other captions slices).
