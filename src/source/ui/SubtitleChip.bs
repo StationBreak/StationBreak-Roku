@@ -1,0 +1,59 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' What the Subtitles chip on the banner's actions row says (docs/design/subtitles-chip.md, slice 1). Pure. The chip shows what playItem actually
+' OFFERED to the player, recorded at play time, not what the cache holds later: a tune that missed the cache plays with no track while the answer
+' arrives, so it reads "...". It does not decide whether captions show: that is Roku's global caption setting.
+'
+' An "offered" value is invalid (no row: nothing is playing from a session), { state: "unknown" } (no answer was cached yet), { state: "none" } (no text
+' track, or no usable address) or { state: "track", language, forced } (the one track slice 2 of the captions offers).
+
+function SubtitleChipUnknown() as object
+    return { state: "unknown" }
+end function
+
+function SubtitleChipNone() as object
+    return { state: "none" }
+end function
+
+' From the first entry of a SubtitleTracks list (PlaybackSubtitleEntry's { Language, TrackName, Description }); invalid or anything else is "none". The
+' forced mark is read from the entry's own fixed description text, which is the only place the entry says it.
+function SubtitleChipTrack(entry as dynamic) as object
+    if type(entry) <> "roAssociativeArray"
+        return SubtitleChipNone()
+    end if
+    language = entry.lookup("Language")
+    description = entry.lookup("Description")
+    forced = false
+    if type(description) = "roString" or type(description) = "String"
+        forced = instr(1, description, "(forced)") > 0
+    end if
+    return { state: "track", language: language, forced: forced }
+end function
+
+' The chip's text, or "" when there is no row to show.
+function SubtitleChipText(offered as dynamic) as string
+    if type(offered) <> "roAssociativeArray"
+        return ""
+    end if
+    state = offered.lookup("state")
+    if type(state) <> "roString" and type(state) <> "String"
+        return ""
+    end if
+    if state = "unknown"
+        return "Subtitles  ..."
+    end if
+    if state = "none"
+        return "Subtitles  None"
+    end if
+    if state <> "track"
+        return ""
+    end if
+    text = "Subtitles  " + LanguageName(offered.lookup("language"))
+    forced = offered.lookup("forced")
+    if type(forced) = "roBoolean" or type(forced) = "Boolean"
+        if forced
+            text = text + " (forced)"
+        end if
+    end if
+    return text
+end function
