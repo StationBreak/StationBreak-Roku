@@ -75,10 +75,13 @@ Server default. Builds on captions slices 1 and 2 (`PlaybackSubtitles.bs`, `Play
   in-memory copy is cleared at sign-out. It is written only after a choice took effect (a failed re-play remembers nothing).
 - **Source facts.** The reduce keeps `{ kind, index, codec, language, isForced, delivery }` and no server text (a deliberate security rule). Added: `isDefault` passes through the reduce as the parser already reads it (strictly, `JfItemsWire.bs:552`, kept by `JfStreamsOf`; no parser
   change), and `isHearingImpaired` is the only NEW wire read, **lenient** (false on a wrong type, like `Level` and `BitDepth`, `JfItemsWire.bs:572`):
-  `JfReadStream` is strict and shared with the library snapshot parse, so a strict read would add a new way for every Items/PlaybackInfo answer to fail. The reference's title heuristics (SDH, commentary, description in the name) are **not** ported: they would put
-  server text into the decision. Which Jellyfin versions set `IsHearingImpaired` is unchecked; without it the flag reads false.
-- **Vectors.** `TrackCarryTest`'s vectors are ported with the same inputs and expected values, except (a) those that depend on a title (commentary,
-  audio-description, SDH by name), dropped, and (b) **Off over a forced default, whose expected value changes** from the reference's `ServerDefault` to
+  `JfReadStream` is strict and shared with the library snapshot parse, so a strict read would add a new way for every Items/PlaybackInfo answer to fail. **Owner direction (via the orchestrator, 2026-11-19): port the reference's `TrackFlags`, do not invent a Roku rule.** The reference's flags are the
+  server's own forced / hearing-impaired booleans plus case-insensitive word matches on the stream's `Title` and `DisplayTitle` (`commentar`; `\bsdh\b`,
+  `hearing[\s-]+impaired`, `deaf`; `\bforced\b`; `audio[\s-]+descri`, `\bdescriptive\b`, `\bvisually[\s-]+impaired\b`). The match runs **in the task on the
+  title text, and only the four booleans (`commentary`, `sdh`, `forced`, `description`) cross to the render thread**: the title stays in the task and is
+  never logged. Which Jellyfin versions set `IsHearingImpaired` is unchecked; without it the title match still applies.
+- **Vectors.** `TrackCarryTest`'s vectors are ported with the same inputs and expected values, (the title-dependent ones included, since `TrackFlags` is ported),
+  except (a) none dropped, and (b) **Off over a forced default, whose expected value changes** from the reference's `ServerDefault` to
   `track(index)` of that forced stream (and the no-preference and no-match cases likewise resolve to the default stream). The PR lists every ported,
   dropped and changed vector and why, so none is loosened quietly. A language such as `en-US`
   is dropped by the reduce (longer than 3), so it never carries; noted, accepted.
@@ -162,8 +165,8 @@ allows, and a Roku-specific choice is made only where it cannot. The first table
 | Three chips on the Select banner: `Audio`, `Subtitles`, `Version`, each `Label  Value`; focus on open starts at Info | The same three, **Audio, Subtitles, Version**, in the row above the banner; the row's first focusable chip takes focus on open (no Info chip). **The Version chip is shown only when the item has more than one version** (Phil's wording; the reference shows it inert). One audio track: the Audio chip shows but is not focusable. No text subtitle: `Subtitles  None`, not focusable |
 | OK on a chip opens its picker over it; Up/Down move; OK chooses; Back closes the picker, Back again the banner; linger suspended; Up/Down never flip while open | As planned above (explicit OK opens the row; bound to its item; the banner machine owns keys; one Back owner) |
 | Subtitles rows: `Off` first, each track, last `Server default` | Same |
-| Audio rows: language (or "Unknown"), flags, layout and codec | Language and layout/codec from validated fields; flags from the server's booleans only (see below) |
-| Version rows: resolution, codec, edition name | Resolution and codec from numeric/validated fields; **the edition name is server text** (see below) |
+| Audio rows: language (or "Unknown"), flags, layout and codec | Language name from the table, flags from the ported `TrackFlags` (four booleans out of the task), layout and codec from fixed lists; **played** layout (below) |
+| Version rows: resolution, codec, edition name | Resolution and codec from integers and fixed lists; the edition name ported from `versionRow`/`editionName`/`isFileName`, cleaned and capped (see below) |
 | A choice re-tunes at the current position under snow with a label `SWITCHING AUDIO/SUBTITLES/VERSION` and a brief pause; the banner reopens on the chip; failure falls back with `Couldn't switch` | `retuneAt` and the retuning phase above, for all three; the label reads the same words on the banner during the phase |
 | B3: audio and in-container text subtitle instant on direct play (a mid-play override); separate-file text subtitle, picture subtitle and version always re-tune; the label says which | Roku: **every choice re-plays** until a device shows an instant path (`Video.audioTrack` among HLS renditions, `Video.subtitleTrack` among offered tracks); a single `switchCost(...)` function decides, so the label and the behaviour cannot disagree, as in the reference. The device checks below set which rows become instant |
 | Choices carry (B2.5/B2.6): audio and subtitle **language** (plus subtitles on/off and SDH) per account, kept across restarts, never written to Jellyfin; commentary, forced and audio-description tracks never carry; Off does not remove a forced default | Same rules, same store (`audio language`, `subtitles`, and the versions below), keyed `<kind>.<serverId>.<userId>` |
@@ -174,17 +177,24 @@ allows, and a Roku-specific choice is made only where it cannot. The first table
 | The banner always uses the dark token set; chips 28 dp, 2 dp radius, focused = accent fill | Roku draws its own row (black bar, label); the focused look is designed with the picker slice |
 
 **What Roku cannot do the same way (flagged, with the default chosen):**
-1. **Server text on screen: a self-imposed choice, not a platform limit.** CLAUDE.md and CONVENTIONS.md forbid *logging* titles; nothing forbids showing
-   them (the banner already shows the programme title). The reduce's rule (`PlaybackInfoReduce.bs:12-15`, a security preference reviewed on slices 1 and 2)
-   is that only validated codes and flags cross to the render thread. Under the owner's parity direction the options are: (a) **default**: rows are built
-   from validated facts (language table name, codec and layout from fixed lists, resolution from integers, the server's boolean flags) and an alternate
-   version with no distinguishing fact reads `Version 2`, `Version 3` in the server's order; (b) allow the edition name through the existing source-name
-   cleaner (`JfSourceName`/`JfCleanName`, `JfItemsWire.bs:668-673`; no new sanitiser), shown as text only, so a row reads `1080p HEVC Director's Cut`. The
-   choice is **the owner's**; (a) is the default until decided. Commentary and SDH recognised from titles is the same choice for the decision logic.
+1. **Server text on screen: parity, with the cleaner and caps (owner direction, 2026-11-19).** CLAUDE.md and CONVENTIONS.md forbid *logging* titles;
+   nothing forbids showing them (the banner already shows the programme title). The reduce's rule so far (`PlaybackInfoReduce.bs:12-15`) was that only
+   validated codes and flags cross to the render thread. Phil's direction is "the same on any device as on Fire OS", and the reference's `versionRow`
+   (`StreamLabels.kt`) reads `resolution · codec · name`. So this plan **ports `versionRow`, `editionName` and `isFileName` with the reference's vectors**:
+   the name (the source's `Name`) is shown only when it says something more: not the resolution or codec words again, not the programme's or episode's
+   title, and not a file name (an underscore, a `[tag]`, two or more dots inside words, a video file extension, or longer than 40 characters; "Director's
+   Cut" and "Extended Edition" pass). **The name crosses to the render thread already cleaned and capped**: through the existing
+   `JfSourceName`/`JfCleanName` (`JfItemsWire.bs:668-673`; no new sanitiser), at most the reference's 40 characters (a longer name is a file name and
+   never crosses), shown as text only, **never in a URL, never logged**, never stored in the registry. The programme and episode titles `editionName`
+   compares against are the scene's, so the verdict is the scene's, on the cleaned name. This **widens what crosses to the render thread** from validated
+   codes and flags to one cleaned, length-capped string per source (at most 8 per item); the security review of the version slice covers it.
+   Language rows likewise use the language table's names, flag words (`Commentary`, `SDH`, `Forced`, `Audio description`) and form words (`Text`,
+   `Picture`); where twin rows read the same the reference tells them apart by a track's own title or a version's bitrate (`pickerTexts`, `informs`):
+   ported with the same cleaner and cap, as a separate, last item of the picker slice, so it can be dropped on review if the track title is judged
+   too much text from the server.
 2. **Instant switching** depends on the device (checks below); until then every choice is a brief re-play.
-3. **Commentary and audio-description tracks** are recognised in the reference from the title; Roku has the server's `IsDefault`/forced flags and, for
-   audio, no commentary flag, so they would carry. Default: audio language carry picks the default-flagged track in the language, else the first; a
-   commentary-titled track is not excluded. Flagged as a known difference (the alternative is the same title-text decision as above).
+3. **Commentary and audio-description tracks** are recognised as the reference does (above): the title match in the task, four booleans out. No
+   Roku-specific rule.
 4. **Remote keys** and **the `Transcoding` label**: as in the table.
 5. **Roku's global caption setting** governs whether captions draw at all (certification 4.8); the chip states which track is offered. The reference's
    `CaptioningManager` rule has no Roku counterpart beyond that.
@@ -195,7 +205,7 @@ gone: the reduce keeps **every source** (capped, ids validated as segment ids; r
 text subtitle streams of each, with their indices, languages, codecs and boolean flags), the cache stores them under the item, and the subtitle URLs
 use the **chosen** version's source id (`JfSubtitleUrl` already takes a source id). The default version is still the item's own id, so a viewer who has
 chosen nothing plays and captions exactly as today. This is a wider reduce and a bigger cache entry (the 32-stream cap becomes per source and a total
-cap); it needs its own plan note in the data slice below and a security look (more server-shaped data kept, still only validated facts).
+cap); it needs its own plan note in the data slice below and a security look (more server-shaped data kept: validated facts plus one cleaned, capped name per source).
 
 **Version: what must change together, and the schedule.** (From the plan reviews' checks of the code.)
 - **Four** places hold today's invariant "the master URL's `mediaSourceId` is the item id, and a hit and a miss play the same version": the reduce keeps
@@ -232,8 +242,8 @@ cap); it needs its own plan note in the data slice below and a security look (mo
   budget table: the subtitle, audio-language and version values are small fixed grammars with a character cap, the version memory is capped across all accounts in one value (200 entries of two ids per account would not fit, so the count is set from the
   table, with the version memory the first to give way), the number of accounts kept is capped, and these writes never run before or in place of a session write. The
   numbers are fixed when the store slice is planned, from the table, not now.
-- **Deviations from the reference, written down.** Row labels use validated facts, not titles, unless the owner chooses the cleaner; commentary and SDH
-  come from the server's boolean flags only, so a commentary track with no flag can carry; the version memory is capped well below 200 and shared
+- **Deviations from the reference, written down.** Row labels follow the reference's (edition name through the cleaner and the 40-character cap; flags from `TrackFlags`), so there is NO
+  deviation there; the version memory is capped well below 200 and shared
   across accounts; a remembered version and a carried audio language apply only on a cache hit; **the Version chip is hidden while the sources are
   unknown and with one version, and never inserted while the row has focus** (the reference shows it inert, B2.8); every choice is a re-play until a
   device shows otherwise (B3 has no proven Roku "instant" cell), so the B2.7 single "brief pause" heading is used now and a `switchCost(...)` function
