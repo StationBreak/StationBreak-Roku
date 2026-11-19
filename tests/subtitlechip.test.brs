@@ -13,9 +13,9 @@ sub main()
     m.total = 0
     m.failed = 0
     testCanonical()
-    testSame()
     testName()
     testChip()
+    testRealEntries()
     print "DONE " + str(m.total).trim() + " checks, " + str(m.failed).trim() + " failed"
 end sub
 
@@ -40,24 +40,14 @@ sub testCanonical()
     check("canonical a number is none", LanguageCanonical(5) = invalid)
 end sub
 
-sub testSame()
-    check("same ger and deu", LanguageSame("ger", "deu"))
-    check("same eng and en-GB", LanguageSame("eng", "en-GB"))
-    check("not same eng and fra", not LanguageSame("eng", "fra"))
-    check("not same when one is und", not LanguageSame("und", "und"))
-    check("not same when one is missing", not LanguageSame(invalid, "eng"))
-    check("same unknown codes equal", LanguageSame("xyz", "XYZ"))
-end sub
-
 sub testName()
     check("name eng", LanguageName("eng") = "English")
     check("name fra", LanguageName("fra") = "French")
     check("name deu", LanguageName("deu") = "German")
     check("name two-letter", LanguageName("ja") = "Japanese")
-    check("name unknown code is Unknown", LanguageName("xyz") = "Unknown")
+    check("name unknown code is the code in capitals", LanguageName("xyz") = "XYZ")
     check("name und is Unknown", LanguageName("und") = "Unknown")
     check("name invalid is Unknown", LanguageName(invalid) = "Unknown")
-    names = {}
     allNamed = true
     for each row in LanguageTable()
         parts = row.split("|")
@@ -73,6 +63,19 @@ sub testName()
     check("every table row names itself under every spelling", allNamed)
 end sub
 
+sub testRealEntries()
+    address = JfServerAddress("https", "media.example.com", 8920, "/jf", false).value
+    item = "aaaaaaaabbbbbbbbccccccccdddddddd"
+    source = { id: item, defaultSubtitleIndex: 3, streams: [
+        { kind: "SUBTITLE", index: 3, codec: "subrip", language: "fra", delivery: "SEPARATE", isExternal: true, isDefault: true, isForced: true },
+        { kind: "SUBTITLE", index: 4, codec: "subrip", language: "eng", delivery: "SEPARATE", isExternal: true, isDefault: false, isForced: false }
+    ] }
+    tracks = PlaybackSubtitleTracks(address, item, source)
+    check("two real entries", tracks.count() = 2)
+    check("the full track is first and reads its language", SubtitleChipText(SubtitleChipTrack(tracks[0])) = "Subtitles  English")
+    check("a REAL forced entry reads as forced (the chip reads the entry builder's own text)", SubtitleChipText(SubtitleChipTrack(tracks[1])) = "Subtitles  French (forced)")
+end sub
+
 sub testChip()
     check("no offered value, no row", SubtitleChipText(invalid) = "")
     check("not an assoc array, no row", SubtitleChipText("track") = "")
@@ -86,7 +89,7 @@ sub testChip()
     check("a full track", SubtitleChipText(SubtitleChipTrack(full)) = "Subtitles  English")
     check("a forced track", SubtitleChipText(SubtitleChipTrack(forced)) = "Subtitles  French (forced)")
     check("a track without a language", SubtitleChipText(SubtitleChipTrack(undetermined)) = "Subtitles  Unknown")
-    check("an unknown code", SubtitleChipText(SubtitleChipTrack({ Language: "xyz", TrackName: "u", Description: "xyz" })) = "Subtitles  Unknown")
+    check("an unknown code shows in capitals", SubtitleChipText(SubtitleChipTrack({ Language: "xyz", TrackName: "u", Description: "xyz" })) = "Subtitles  XYZ")
     check("no entry is none", SubtitleChipText(SubtitleChipTrack(invalid)) = "Subtitles  None")
     check("an entry that is not an assoc array is none", SubtitleChipText(SubtitleChipTrack("x")) = "Subtitles  None")
     check("an entry with no fields is a track of Unknown language", SubtitleChipText(SubtitleChipTrack({})) = "Subtitles  Unknown")

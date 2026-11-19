@@ -2,13 +2,12 @@
 <!--
     The channel banner (spec 17 P6, the reference's Banners.kt): number, name, what is on, its time range, a progress bar and what is next.
     Setting `info` (a GuideBannerFor() result) shows it and starts the hide timer (GuideBannerLingerMs, 4 s). Laid out for 1920 x 1080
-    inside the safe zone (96 px at the sides, 54 px at the top and bottom). `actionsText` (set before `info`) is the Subtitles chip on a row above the
+    inside the safe zone (96 px at the sides, 54 px at the top and bottom). `info.actionsText` is the Subtitles chip on a row above the
     banner; empty text hides the row. Nothing on it takes focus yet (docs/design/subtitles-chip.md, slice 1).
 -->
 <component name="ChannelBanner" extends="Group">
     <interface>
         <field id="info" type="assocarray" onChange="onInfo" />
-        <field id="actionsText" type="string" value="" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/ChannelBanner.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/GuideModel.bs" />

@@ -3,7 +3,7 @@
 ' Language codes as the server reports them, made comparable, and the names the Subtitles chip shows. A port of the reference's LanguageCodes.kt
 ' (core/model, read-only at REFERENCE_COMMIT). Jellyfin sends ISO 639-2 codes and files disagree on the "bibliographic" and "terminologic" forms of one
 ' language (ger / deu), and some carry the two-letter code. LanguageCanonical folds those to one form: the two-letter code where the language is in
-' the table, else the lowercase code as given. Pure; no server text is ever shown: a code the table does not know is shown as "Unknown".
+' the table, else the lowercase code as given. Pure. LanguageSame (the reference's comparison) comes back with the carry slice that calls it.
 
 ' The languages worth folding: "<two>|<Name>|<three-letter spellings>".
 function LanguageTable() as object
@@ -55,20 +55,9 @@ function LanguageCanonical(code as dynamic) as dynamic
     return folded
 end function
 
-' True when both name the same known language.
-function LanguageSame(a as dynamic, b as dynamic) as boolean
-    first = LanguageCanonical(a)
-    if first = invalid
-        return false
-    end if
-    second = LanguageCanonical(b)
-    if second = invalid
-        return false
-    end if
-    return first = second
-end function
-
-' The name to show for `code`: from the table, else "Unknown" (never anything the server supplied).
+' The name to show for `code`: from the table, else the code in capitals so a track is never nameless (the reference's rule, StreamLabels.kt), and "Unknown"
+' only when there is no language. The code is already narrowed upstream to three ASCII letters (PlaybackSubtitleLanguage); nothing else the server
+' supplied is shown.
 function LanguageName(code as dynamic) as string
     canonical = LanguageCanonical(code)
     if canonical = invalid
@@ -80,5 +69,5 @@ function LanguageName(code as dynamic) as string
             return parts[1]
         end if
     end for
-    return "Unknown"
+    return ucase(canonical)
 end function

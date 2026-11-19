@@ -2942,6 +2942,14 @@ section("6p subtitle chip", () => {
     const out = execFileSync(
       path.join(root, "node_modules", ".bin", "brs"),
       [
+        path.join(staging, "core", "CanonicalId.brs"),
+        path.join(staging, "jellyfin", "JfAddress.brs"),
+        path.join(staging, "jellyfin", "JfErrors.brs"),
+        path.join(staging, "jellyfin", "JfAuth.brs"),
+        path.join(staging, "jellyfin", "JfDevice.brs"),
+        path.join(staging, "jellyfin", "JfRequests.brs"),
+        path.join(staging, "playback", "PlaybackUrl.brs"),
+        path.join(staging, "playback", "PlaybackSubtitles.brs"),
         path.join(staging, "playback", "LanguageCodes.brs"),
         path.join(staging, "ui", "SubtitleChip.brs"),
         path.join(root, "tests", "subtitlechip.test.brs"),
@@ -2953,7 +2961,7 @@ section("6p subtitle chip", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 47 &&
+      ran >= 44 &&
       !out.includes("FAIL");
     record(
       "language folding and the chip text",
@@ -2984,12 +2992,12 @@ section("6p subtitle chip", () => {
     /else if key = "OK"\s+showBannerRow\(true\)/.test(keys) &&
       /showBannerRow\(false\)/.test(body(live, "showBanner")) &&
       !/showBannerRow\(true\)/.test(live.replace(keys, "")) &&
-      row.indexOf('m.banner.actionsText = ""') >= 0 &&
-      row.indexOf('m.banner.actionsText = ""') <
-        row.indexOf("m.banner.info =") &&
+      row.indexOf('info.actionsText = ""') >= 0 &&
+      row.indexOf('info.actionsText = ""') <
+        row.indexOf("m.banner.info = info") &&
       row.indexOf("SubtitleChipText(m.offeredSubtitle)") <
-        row.indexOf("m.banner.info ="),
-    "OK does not show the row, another path shows it, or the row text is not set before `info`",
+        row.indexOf("m.banner.info = info"),
+    "OK does not show the row, another path shows it, or the row text is not in `info` before the banner is shown",
   );
   const tracks = body(live, "piTracksFor");
   record(
@@ -2997,16 +3005,18 @@ section("6p subtitle chip", () => {
     /m\.offeredSubtitle = SubtitleChipNone\(\)/.test(tracks) &&
       /m\.offeredSubtitle = SubtitleChipUnknown\(\)/.test(tracks) &&
       /m\.offeredSubtitle = SubtitleChipTrack\(all\[0\]\)/.test(tracks) &&
-      /m\.offeredSubtitle = invalid/.test(body(live, "stopStream")),
-    "piTracksFor does not record what it offered, or stopStream leaves the chip's value",
+      /m\.offeredSubtitle = invalid/.test(body(live, "stopStream")) &&
+      /m\.offeredSubtitle = invalid/.test(body(live, "flip")) &&
+      /m\.offeredSubtitle = invalid/.test(body(live, "onStreamChanged")),
+    "piTracksFor does not record what it offered, or stopStream, a flip or a handed-in stream leaves the chip's value",
   );
   const banner = strip(comp("ChannelBanner.bs"));
   const bannerXml = comp("ChannelBanner.xml");
   const liveXml = comp("LiveScene.xml");
   record(
     "the banner shows the row only for non-empty text, takes no focus, and the scene includes the chip scripts",
-    /m\.chip\.visible = m\.top\.actionsText <> ""/.test(banner) &&
-      /id="actionsText"/.test(bannerXml) &&
+    /m\.chip\.visible = actions <> ""/.test(banner) &&
+      /info\.lookup\("actionsText"\)/.test(banner) &&
       !/focus/i.test(banner) &&
       /LanguageCodes\.bs/.test(liveXml) &&
       /SubtitleChip\.bs/.test(liveXml),

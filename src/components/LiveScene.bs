@@ -387,11 +387,12 @@ sub showBannerRow(withRow as boolean)
     if m.channel = invalid
         return
     end if
-    m.banner.actionsText = ""
+    info = GuideBannerFor(m.lineup, m.channel, clockNowMs(), m.offsetMinutes)
+    info.actionsText = ""
     if withRow
-        m.banner.actionsText = SubtitleChipText(m.offeredSubtitle)
+        info.actionsText = SubtitleChipText(m.offeredSubtitle)
     end if
-    m.banner.info = GuideBannerFor(m.lineup, m.channel, clockNowMs(), m.offsetMinutes)
+    m.banner.info = info
 end sub
 
 sub flip(direction as string)
@@ -403,6 +404,8 @@ sub flip(direction as string)
         return
     end if
     m.channel = target
+    ' The picture is still the old channel until the settle: the chip (what that picture offered) must not sit under the new channel's banner.
+    m.offeredSubtitle = invalid
     m.guide.playingChannelId = m.channel.id
     showChannelCard()
     showBanner()
@@ -500,6 +503,7 @@ sub onStreamChanged()
         showCard("StationBreak", "Loading the lineup")
         startLineupTask()
     end if
+    m.offeredSubtitle = invalid
     content = CreateObject("roSGNode", "ContentNode")
     content.url = url
     format = m.top.streamFormat
