@@ -196,6 +196,27 @@ use the **chosen** version's source id (`JfSubtitleUrl` already takes a source i
 chosen nothing plays and captions exactly as today. This is a wider reduce and a bigger cache entry (the 32-stream cap becomes per source and a total
 cap); it needs its own plan note in the data slice below and a security look (more server-shaped data kept, still only validated facts).
 
+**Version: what must change together, and the schedule.** (From the plan review's checks of the code.)
+- Three places hold today's invariant "the master URL's `mediaSourceId` is the item id and a hit and a miss play the same version": the reduce keeps only
+  the source whose id equals the item id (`PlaybackInfoReduce.bs:11-12`), the cache refuses a source whose id is not the key (`PlaybackInfoCache.bs:96-100`),
+  and `playItem` hard-codes `mediaSourceId: what.itemId` (`LiveScene.bs:771-773`). The wider-reduce slice changes **all three in one slice**, with the
+  item's own id remaining the default version, so a viewer who chose nothing plays byte-identical URLs and gets the same captions as today; a chosen
+  alternate version is the only case that differs, and the subtitle URLs and indices always come from the version that PLAYS (never another source's).
+  `PlaybackContent` already validates an optional `mediaSourceId` (`PlaybackUrl.bs:336-340`), so the URL side is small.
+- **The schedule stays on the item's runtime** (`RunTimeTicks`; parity with the Fire TV lineup, CONVENTIONS.md). A version choice never feeds back into
+  `src/source/core/`. Another cut has another length and the same millisecond is not the same scene, so: the re-play position is the schedule offset
+  clamped to the chosen source's runtime (a shorter source ends early: the block ends as an early end, the same path as a stream that ends before the block);
+  a longer one is cut at the block boundary as every item is. Accepted and noted; the reference does the same (it re-tunes at the current position).
+- **Persistence.** The per-item version memory is the reference's (item id to source id, the most recent 200, applied only while the item still offers
+  that source). On Roku it lives in the registry (a size budget well under the channel's 16 KB: 200 entries of two 32-character ids do not fit, so the
+  Roku cap is **40 entries** (about 3 KB) unless the owner wants it for the sitting only): a declared deviation from the 200.
+- **Caps.** A wider reduce multiplies what the cache holds. Explicit bounds: at most 8 sources kept per item, at most 32 audio and 32 text streams per
+  source and 128 streams in total, and the cache's 32 entries stay; only validated codes, indices and boolean flags cross to the render thread (no
+  `DisplayTitle`, path or name). A security review of that slice is part of it.
+- **Deviations from the reference, written down.** Row labels use validated facts, not server titles (above); commentary and SDH are recognised from the
+  server's boolean flags only (`IsHearingImpaired`, forced, default), not from the title, so a commentary track with no flag can carry; the version
+  memory cap is 40, not 200; every choice is a re-play until a device shows otherwise (B3 has no proven Roku "instant" cell).
+
 ## Slices, revised for the three chips (each live on its own; both guardians on each exact head; no device runs)
 1. **The actions row and a read-only Subtitles chip.** In review (PR #133); unaffected by this direction: the row holds one chip, built so the other two
    are added beside it, nothing focusable.
