@@ -262,15 +262,14 @@ library, and put no address, key or title into a commit, an issue or a log.
 
 - [ ] **Redirects (owed before password sign-in is allowed in a release build).** `roUrlTransfer` follows redirects, and no way to refuse one
       or to see where a transfer ended has been found. Measure, against a test server that answers `307` (and `301`/`302`) to another origin
-      and to the same host over http: (a) does `roUrlTransfer` follow a 3xx at all, and can a 3xx status ever reach the code; (b) is
-      `Authorization` re-sent to the other origin; (c) is a `POST` body re-sent there (307/308); (d) what does the event expose about the final
+      and to the same host over http: (a) does `roUrlTransfer` follow a 3xx at all, and can a 3xx status ever reach the code (MEASURED, per the code's comments citing `spike/redirects/README.md`, not in this tree: it follows every redirect itself and reports the final status); (b) is
+      `Authorization` re-sent to the other origin (OPEN for host, scheme and port: the #123 batch reported it dropped on a cross-origin redirect without recording the kind); (c) is a `POST` body re-sent there (307/308) (MEASURED: yes, `JfTransportPlan.bs`, owner decision of 2026-11-14); (d) what does the event expose about the final
       URL (the response headers, `GetResponseCode()` of the last hop, `GetTargetIpAddress()`, `GetFailureReason()`; say plainly if it is
       nothing). `JfCheckFinalUrl` (`JfTransportPlan.bs`) compares a final URL with the session's origin and maps anything else to `Redirected`,
       but the Task passes none today; a redirect is detected only AFTER it was followed (a 3xx status or a `Location` header fails the answer as `Redirected`, `TaskTransfer.bs`), so nothing is stopped and no final URL is available. The pure client's comments that a 3xx "is never followed" describe the
-      reference's OkHttp client, not this transport. **Until this is measured, password sign-in is a DEBUG-ONLY
+      reference's OkHttp client, not this transport. **Until the owner re-justifies or removes it, password sign-in is a DEBUG-ONLY
       allowance** (`docs/debug-signin.md`): a build made with `bs_const` `SB_DEBUG_SIGNIN` may send a password, only to a private IP-literal host;
-      a default build, and so a release build, refuses every body-secret call with `TransportUnsafe`. When this is measured the allowance is
-      removed or re-justified. A 3xx status or a `Location` header on an answer is failed as `Redirected` in every build. The sign-in's server-id check against the probe gives no protection against a followed redirect (the id is public data), so it does not lessen this item. The allowance is not a finding that the transport is safe; the PR must say so.
+      a default build, and so a release build, refuses every body-secret call with `TransportUnsafe` except the Quick Connect sign-in (`JfQuickConnectSignInAllowed`, owner decision of 2026-11-14). The allowance is removed or re-justified by the owner. A 3xx status or a `Location` header on an answer is failed as `Redirected` in every build. The sign-in's server-id check against the probe gives no protection against a followed redirect (the id is public data), so it does not lessen this item. The allowance is not a finding that the transport is safe; the PR must say so.
 - [ ] **Token-bearing calls on redirect.** The pure client holds only body-secret calls to the strict rule; a token-bearing call (`Users/Me`,
       items, PlaybackInfo) is sent. Partial answers: the #123 batch reported Authorization dropped on a cross-origin redirect, "same for roUrlTransfer", without recording whether
       it was a host, scheme or port change (docs/design/captions-slice2-playbackinfo.md, "Device findings"); this item stays open for the kinds not recorded. The POST body

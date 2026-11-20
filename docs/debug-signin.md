@@ -3,21 +3,22 @@
 ## What it allows
 
 A password sign-in (`Users/AuthenticateByName`) is refused on the Roku transport (`TransportUnsafe`): `roUrlTransfer` follows redirects,
-nothing found so far lets the code refuse one or see where a transfer ended, and a followed redirect could carry the password body to
-another host (ADR-0016, `JfRequests.bs`). The refusal stays in every default build and every release build.
+the code cannot refuse one or see the final URL (it sees a redirect only afterwards, through the `Location` header), and a followed redirect carries the password body to
+another host: measured on a device, a cross-origin 307/308 is followed and the body re-sent (`JfTransportPlan.bs`, owner decision of 2026-11-14; ADR-0016, `JfRequests.bs`). The refusal stays in every default build and every release build.
 
-A **debug sign-in build** relaxes exactly one thing, so a developer can sign in to a throwaway test server before the redirect
-measurements exist (`docs/spikes/device-checklist.md`, "Redirects"):
+A **debug sign-in build** relaxes exactly one thing, so a developer can sign in to a throwaway test server while the password question
+is open (`docs/spikes/device-checklist.md`, "Redirects"):
 
-- Only the **password sign-in** is allowed. A Quick Connect secret in a body is still refused. Token calls (libraries, items, PlaybackInfo)
+- Only the **password sign-in** is allowed. The Quick Connect sign-in is not part of this allowance: it is allowed in every build by the owner decision of 2026-11-14 (`JfQuickConnectSignInAllowed`, `JfTransportPlan.bs`); every other body secret is still refused. Token calls (libraries, items, PlaybackInfo)
   are unchanged, and the probe is unchanged.
 - Only to a **private IP-literal host**: IPv4 RFC 1918 (`10/8`, `172.16/12`, `192.168/16`), loopback (`127/8`, `::1`), link-local
   (`169.254/16`), as `JfHostClass` classes them, written as an IP address. A name is never covered: not `nas` (single label), not
   `box.local`, not `router.home.arpa`, not a public name or address. Over `http` or `https`.
 - Every other check still applies (cleartext confirmation for a fallback address, address validity, session rules).
 - After the response, a **3xx status or a `Location` header** is failed as `Redirected` and nothing is stored. (This check is made in every
-  build.) A redirect that `roUrlTransfer` followed to a 2xx leaves no mark the code can see, so it is **not detected**: that is the open
-  measurement, and why this is for a throwaway server only.
+  build.) A followed redirect is seen only AFTER it was followed: `roUrlTransfer` reports the final status but exposes the first (3xx) response's headers, so
+  its `Location` header is visible and fails the answer as `Redirected` (measured, per `TaskTransfer.bs` and `JfDebugSignIn.bs`). Nothing is stopped and no
+  final URL is available: the password body has already been sent to the redirect target by then, which is why this is for a throwaway server only.
 - The sign-in dialogs show a fixed line: "Debug build: password sign-in to a local test server only."
 
 - **The server-id binding gives no protection here.** After a sign-in the app compares the server id in the answer with the probe's, and on a
@@ -32,7 +33,7 @@ The decision is pure and tested: `src/source/jellyfin/JfDebugSignIn.bs`, `tests/
 Redirect behaviour of `roUrlTransfer` is only partly measured (the #123 batch reported Authorization dropped on a cross-origin redirect, kind of origin change not recorded; an earlier measurement, recorded in `JfTransportPlan.bs`, found that a cross-origin 307/308 re-sends the POST body). This is a developer aid for a **throwaway server with synthetic media and generated
 credentials**. Never use a real library, a real account or a real password with it. It is not a finding that the transport is safe.
 
-**It must be removed or re-justified once the device measurements exist** (the checklist item "Redirects"): delete the `#if SB_DEBUG_SIGNIN`
+**It must be removed or re-justified by the owner** (the checklist item "Redirects": the follow, the body re-send and what the headers expose are recorded in the code; the Authorization case per origin kind is still open): delete the `#if SB_DEBUG_SIGNIN`
 code, `JfDebugSignIn.bs`'s profile and the `bs_const`, or replace it with the measured rule.
 
 ## How a developer turns it on

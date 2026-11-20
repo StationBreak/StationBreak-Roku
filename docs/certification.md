@@ -35,7 +35,7 @@ submission and check the points marked "unverified".
   playlist. Keep it that way: any future telemetry or update check would need this rule read first.
 - **`roHttpAgent.InitClientCertificates()` is deprecated, and the channel calls it.** `src/source/platform/TaskTransfer.bs:66` calls `xfer.initClientCertificates()`
   on every HTTPS request made through `JfTransfer` (the one `roUrlTransfer` in `src/`, which implements `ifHttpAgent`, where the method lives; the Video node's own HTTP for
-  the stream and the sidecar does not make this call); `docs/spikes/device-checklist.md:286` lists it as a device item. It is
+  the stream and the sidecar does not make this call); the device checklist's "Certificates" item lists it. It is
   not needed for a Jellyfin server, which never asks for Roku's client certificate. **Proposed follow-up (a separate small code change, not made here): remove that one
   line**, keeping `setCertificatesFile` and both `enablePeerVerification` / `enableHostVerification` calls, and run the device checklist's certificates item
   afterwards. Until then the static-analysis check may flag it.
@@ -46,7 +46,7 @@ from search summaries of Roku's Static Analysis pages and the Spring and Fall 20
 found, and the Developer Dashboard's own report is the place to confirm the open points.
 - **A deprecated API we use, with a deadline.** `roHttpAgent.InitClientCertificates()` is deprecated; per the summaries (unverified) Static Analysis **warns now and
   reports an error from 1 April 2027 that blocks publishing**. `src/source/platform/TaskTransfer.bs:66` calls it; the proposed removal and what it keeps are above
-  ("Fall 2026 rules"). Two things the removal's follow-up should also do: update the device checklist's certificates item (`docs/spikes/device-checklist.md:286`, which
+  ("Fall 2026 rules"). Two things the removal's follow-up should also do: update the device checklist's certificates item (`docs/spikes/device-checklist.md`, "Certificates", which
   names the call and tests only "public certificate accepted, self-signed refused") to add "a certificate for another host name is refused", so host verification is
   proven too; and note that the Video node's own TLS (the stream and the sidecar) relies on platform defaults, the three `roUrlTransfer` calls do not apply to it.
 - **Manifest (`src/manifest`), present:** `title`; `major_version`/`minor_version`/`build_version` (0/1/0; the summaries say Roku flags a manifest whose version
