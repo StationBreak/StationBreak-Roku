@@ -63,5 +63,23 @@ found, and the Developer Dashboard's own report is the place to confirm the open
 - **Open (needs Roku's pages or the Dashboard report):** whether `ui_resolutions=fhd` alone is accepted; whether Static Analysis has any message about `bs_const` values or about
   the splash screens (the key is present and false in release; acceptance is not known).
 
+## Safe zones and buffering (#123, read from the repo, 2026-11-19)
+Evidence: Roku's graphics and UX design guidance via search summaries (the exact certification text could not be fetched; unverified). **Action-safe** is 90 % of the UI
+resolution (FHD: 1726x970, offset 96,53) for important visuals; **title-safe** is 80 % (FHD: 1534x866, offset 192,106) for text the viewer must read; a Roku forum
+says both are rules of thumb, not a hard certification threshold. Keeping the viewer informed during buffering and channel loading is described as a **best practice**;
+no stated certification test for a spinner was found (confirm in the criteria).
+- **Action-safe (a static scan of every component XML at FHD, 96..1824 x 54..1026):** everything is inside except full-screen backgrounds and the Video (edge to edge, fine), the
+  guide's focus rings and corner picture window ring (a few pixels outside by design), and **the transport strip's background (`LiveScene.xml`, `transportBack`, x=80: 16 px
+  outside the left edge; its label at x=100 is inside)**. The card and sign-in title labels are 1920 wide and centered; titles are capped at 80 characters, about 1,600 px at
+  the large font, inside. The banner and the captions actions row sit inside (x 96..1824, bottom 1026).
+- **Title-safe: not applied, and not to be:** text starts at x=96..128 and the guide's hints and the banner's bottom line reach below the title-safe margins. Not required (above);
+  adopting it is a layout rework of the guide, hints and banner. **Decision (owner-accepted recommendation): do not adopt title-safe margins.**
+- **Buffering:** the Video is `enableUI="false"` (no platform buffering bar). The app shows a text card ("Loading", "One moment", the channel line) from the tune until the first
+  `playing`, but a mid-play `buffering` state only reports a stall to the server (`LiveScene.bs`, `onVideoState`): **no on-screen indicator during a stall**, and there is no
+  spinner node anywhere in `src/`. The #123 device batch's spike saw playback sit at 0 % buffering for more than 8 seconds once (tracks added after play start).
+- **Proposals, held by the owner (the files are shared with the UI and branding work):** (1) a small mid-play buffering indicator (a `BusySpinner` shown when the Video's state is
+  `buffering` for more than about a second after the first `playing`, hidden on `playing`, `stopped`, `error` and teardown, no server text, with a source check and a state
+  test); (2) move `transportBack` to x=96 and its label to x=116.
+
 ## Already covered elsewhere
 Launch beacons, deep linking and the manifest art: `#123` rows 2 to 4, 7, 8 and `docs/deep-linking.md`; `rsg_version=1.3` and the minimum firmware: the audit above.
