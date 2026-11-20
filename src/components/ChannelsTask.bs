@@ -97,7 +97,7 @@ function channelsEffects(effects as object, section as object, ctx as object, sc
     reset = false
     for each effect in effects
         if effect.kind = "save"
-            if not ViewerChoicesWrite(section, ctx.serverId, ctx.userId, effect.choices, RegistryBudgetNew(CreateObject("roRegistry"), section, ViewerChoicesKey(ctx.serverId, ctx.userId), ViewerChoicesEvictOldest, RegistryBudgetReserve()))
+            if not ViewerChoicesWrite(section, ctx.serverId, ctx.userId, effect.choices, RegistryBudgetNew(CreateObject("roRegistry"), section, ViewerChoicesKey(ctx.serverId, ctx.userId), ViewerChoicesEvictOldest, ViewerChoicesEvictable, RegistryBudgetReserve()))
                 return { closing: false, failed: "Couldn't save that change. Try again." }
             end if
         else if effect.kind = "reset"

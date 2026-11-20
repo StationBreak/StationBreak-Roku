@@ -17,7 +17,7 @@
 ' capped well under the channel's whole registry (16 KB on a Roku), which the session needs too. Reading as no choices fails OPEN for a
 ' channel the viewer switched off (it can come back), and CLOSED for an opt-in one (it stays off): accepted, as the value is only ever
 ' written whole by this file.
-' Every function takes the registry section as an argument and uses only Read, Write, Delete and Flush, so a stand-in stands for it in
+' Every function takes the registry section as an argument and uses only Read, Write, Delete, Flush, Exists and GetKeyList, so a stand-in stands for it in
 ' the headless test.
 
 ' The most choices kept, and the longest stored text (a registry value is small; the catalog has fewer than 100 channels).

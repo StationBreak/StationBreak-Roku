@@ -13,7 +13,7 @@ end sub
 ' A stand-in for the channel's registry: sections that count key and value characters against one limit. A Write that would pass the limit
 ' returns false and changes nothing; `failAfter` (when >= 0) makes the write after that many more writes fail once (a transient fault).
 function fakeRegistry(limit as integer) as object
-    reg = { limit: limit, sections: {}, failAfter: -1, unknownSpace: false }
+    reg = { limit: limit, sections: {}, failAfter: -1, unknownSpace: false, stuck: false, stickAfterFail: false, flushLog: [], badSpaceType: false }
     reg.used = function() as integer
         total = 0
         for each name in m.sections
@@ -23,9 +23,12 @@ function fakeRegistry(limit as integer) as object
         end for
         return total
     end function
-    reg.GetSpaceAvailable = function() as integer
+    reg.GetSpaceAvailable = function() as dynamic
         if m.unknownSpace
             return -1
+        end if
+        if m.badSpaceType
+            return "plenty"
         end if
         return m.limit - m.used()
     end function
@@ -40,8 +43,12 @@ function fakeRegistry(limit as integer) as object
             end function
             s.Write = function(key as string, value as string) as boolean
                 r = m.registry
+                if r.stuck
+                    return false
+                end if
                 if r.failAfter = 0
                     r.failAfter = -1
+                    r.stuck = r.stickAfterFail
                     return false
                 end if
                 if r.failAfter > 0
@@ -65,6 +72,7 @@ function fakeRegistry(limit as integer) as object
                 return m.values.doesExist(key)
             end function
             s.Flush = function() as boolean
+                m.registry.flushLog.push({ token: m.Read("token"), userId: m.Read("userId") })
                 return true
             end function
             s.GetKeyList = function() as object
@@ -107,7 +115,7 @@ end function
 
 ' The session store's section and the choices' section of one registry, and a budget over them for the account `n` (the one never evicted).
 function budgetFor(reg as object, n as integer, reserve as integer) as object
-    return RegistryBudgetNew(reg, reg.section("stationbreak.lineup"), accountKey(n), ViewerChoicesEvictOldest, reserve)
+    return RegistryBudgetNew(reg, reg.section("stationbreak.lineup"), accountKey(n), ViewerChoicesEvictOldest, ViewerChoicesEvictable, reserve)
 end function
 
 function sessionBytes(token as string) as integer
@@ -125,6 +133,9 @@ sub main()
     testAccountCap()
     testForget()
     testReserve()
+    testFailClosed()
+    testNoWastedEviction()
+    testOddRegistries()
     print "DONE " + str(m.total).trim() + " checks, " + str(m.failed).trim() + " failed"
 end sub
 
@@ -144,7 +155,7 @@ sub testSessionWrite()
     lineup.Write(accountKey(3), choicesText(100))
     lineup.Write(accountKey(1), choicesText(80))
     lineup.Write("order", accountKey(2) + " " + accountKey(3) + " " + accountKey(1))
-    reg.limit = reg.used() + need - 60
+    reg.limit = reg.used() + need - 40
     store = reg.section("stationbreak.session")
     check("the registry is too full for the session", reg.GetSpaceAvailable() < need)
     ok = SessionStoreWrite(store, session(1, "tok-secret-0001"), budgetFor(reg, 1, 0))
@@ -152,7 +163,7 @@ sub testSessionWrite()
     check("the session reads back", SessionStoreRead(store, "0123456789abcdef0123456789abcdef") <> invalid)
     check("the oldest other account was evicted first", not lineup.Exists(accountKey(2)))
     check("the current account's choices were never evicted", lineup.Exists(accountKey(1)))
-    check("only as many as needed were evicted", lineup.Exists(accountKey(3)) or reg.GetSpaceAvailable() >= 0)
+    check("only as many as needed were evicted", lineup.Exists(accountKey(3)))
     ' Legacy values (in no order list) are older than any listed one.
     reg = fakeRegistry(100000)
     lineup = reg.section("stationbreak.lineup")
@@ -160,7 +171,7 @@ sub testSessionWrite()
     lineup.Write(accountKey(3), choicesText(100))
     lineup.Write(accountKey(1), choicesText(80))
     lineup.Write("order", accountKey(3) + " " + accountKey(1))
-    reg.limit = reg.used() + need - 60
+    reg.limit = reg.used() + need - 40
     SessionStoreWrite(reg.section("stationbreak.session"), session(1, "tok-secret-0001"), budgetFor(reg, 1, 0))
     check("a value in no order list is evicted before a listed one", not lineup.Exists(accountKey(2)) and lineup.Exists(accountKey(3)))
     ' Nothing evictable and still no room: false, and the PREVIOUS valid session is untouched.
@@ -203,7 +214,7 @@ sub testRestore()
         return false
     end function
     check("a failed flush returns false", not SessionStoreWrite(store, session(2, "tok-secret-0002"), invalid))
-    check("and the previous session's values are back", store.Read("token") = "tok-secret-0001" and store.Read("userId") = userId(1))
+    check("and it fails closed: the old session or none, never a mix", store.Read("token") = "" or (store.Read("token") = "tok-secret-0001" and store.Read("userId") = userId(1)))
 end sub
 
 sub testChoicesWrite()
@@ -267,5 +278,88 @@ sub testReserve()
     reg = fakeRegistry(500)
     reg.unknownSpace = true
     check("unknown space does not block a choices write", ViewerChoicesWrite(reg.section("stationbreak.lineup"), serverId(), userId(1), choices, budgetFor(reg, 1, 480)))
-    check("the real reserve covers the largest session", RegistryBudgetReserve() >= 2048)
+    check("the real reserve covers the largest session (derived from the JfMax constants)", RegistryBudgetReserve() >= JfMaxSecretChars() + JfMaxAddressInputChars() + JfMaxHostChars() + 64 + 200 + 32)
+end sub
+
+' A session write that fails never leaves a mixed session on disk (the token of one server beside the address of another), and never flushes a half-written one.
+sub testFailClosed()
+    reg = fakeRegistry(100000)
+    store = reg.section("stationbreak.session")
+    SessionStoreWrite(store, session(1, "tok-secret-0001"), invalid)
+    reg.flushLog = []
+    reg.failAfter = 3
+    check("a midway failure is false", not SessionStoreWrite(store, session(2, "tok-secret-0002"), invalid))
+    coherent = true
+    for each entry in reg.flushLog
+        if not (entry.token = "tok-secret-0001" and entry.userId = userId(1))
+            coherent = false
+        end if
+    end for
+    check("nothing persisted was ever a mixed session", coherent)
+    check("and the failed attempt did not flush the half it wrote", reg.flushLog.count() = 1)
+    ' The restore itself failing: the session is wiped, never mixed.
+    reg = fakeRegistry(100000)
+    store = reg.section("stationbreak.session")
+    SessionStoreWrite(store, session(1, "tok-secret-0001"), invalid)
+    reg.failAfter = 3
+    reg.stickAfterFail = true
+    check("a write that cannot even be undone is false", not SessionStoreWrite(store, session(2, "tok-secret-0002"), invalid))
+    check("and fails closed: no token beside another session's address", store.Read("token") = "" and SessionStoreRead(store, "0123456789abcdef0123456789abcdef") = invalid)
+    ' The previous values were not a valid session: a failed write leaves nothing.
+    reg = fakeRegistry(100000)
+    store = reg.section("stationbreak.session")
+    store.Write("token", "left-over")
+    store.Write("host", "elsewhere.example.com")
+    reg.failAfter = 2
+    check("a failed write over junk is false", not SessionStoreWrite(store, session(1, "tok-secret-0001"), invalid))
+    check("and leaves none of the junk or the new values", store.values.count() = 0)
+    ' A transient fault with a budget: the previous session is put back, the oldest other account is evicted and the write retried.
+    reg = fakeRegistry(100000)
+    lineup = reg.section("stationbreak.lineup")
+    lineup.Write(accountKey(2), choicesText(50))
+    lineup.Write(accountKey(3), choicesText(50))
+    lineup.Write("order", accountKey(2) + " " + accountKey(3))
+    reg.failAfter = 2
+    store = reg.section("stationbreak.session")
+    check("a transient failure is retried after one eviction", SessionStoreWrite(store, session(1, "tok-secret-0001"), budgetFor(reg, 1, 0)))
+    check("the session was kept and the oldest other account was given up", SessionStoreRead(store, "0123456789abcdef0123456789abcdef") <> invalid and not lineup.Exists(accountKey(2)) and lineup.Exists(accountKey(3)))
+    ' A write that fails every time stops after the accounts run out.
+    reg = fakeRegistry(100000)
+    lineup = reg.section("stationbreak.lineup")
+    lineup.Write(accountKey(2), choicesText(50))
+    reg.failAfter = 0
+    reg.stickAfterFail = true
+    check("a permanently failing write is false in the end", not SessionStoreWrite(reg.section("stationbreak.session"), session(1, "tok-secret-0001"), budgetFor(reg, 1, 0)))
+end sub
+
+' A write that could not fit even after every eviction must not cost another account its choices.
+sub testNoWastedEviction()
+    need = sessionBytes("tok-secret-0001")
+    reg = fakeRegistry(100000)
+    lineup = reg.section("stationbreak.lineup")
+    lineup.Write(accountKey(2), choicesText(50))
+    lineup.Write(accountKey(3), choicesText(50))
+    lineup.Write("order", accountKey(2) + " " + accountKey(3))
+    reg.limit = reg.used() + 20
+    check("a session that cannot fit even then is refused", not SessionStoreWrite(reg.section("stationbreak.session"), session(1, "tok-secret-0001"), budgetFor(reg, 1, 0)))
+    check("and no other account's choices were given up for it", lineup.Exists(accountKey(2)) and lineup.Exists(accountKey(3)))
+    choices = [{ id: "starter:a", state: "on", numberOverride: invalid }]
+    check("same for a choices write that cannot keep the reserve", not ViewerChoicesWrite(lineup, serverId(), userId(1), choices, budgetFor(reg, 1, 100000)) and lineup.Exists(accountKey(2)) and lineup.Exists(accountKey(3)))
+    check("the session needed a size", need > 0)
+end sub
+
+sub testOddRegistries()
+    ' A registry that answers with something that is not a number: unknown, the write is tried.
+    reg = fakeRegistry(100000)
+    reg.badSpaceType = true
+    check("a non-numeric space is unknown, not an obstacle", RegistrySpace(reg) = -1 and SessionStoreWrite(reg.section("stationbreak.session"), session(1, "tok-secret-0001"), budgetFor(reg, 1, 0)))
+    check("no registry object is unknown too", RegistrySpace(invalid) = -1)
+    ' An evict function that claims success and frees nothing cannot loop forever.
+    reg = fakeRegistry(100)
+    budget = RegistryBudgetNew(reg, reg.section("stationbreak.lineup"), "", function(section as object, keepKey as string) as boolean
+        return true
+    end function, function(section as object, keepKey as string) as integer
+        return 1000000
+    end function, 0)
+    check("a runaway evict stops after its cap and says no", not RegistryBudgetMakeRoom(budget, 5000, ""))
 end sub

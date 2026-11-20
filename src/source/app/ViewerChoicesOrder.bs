@@ -120,3 +120,13 @@ function ViewerChoicesEvictOldest(section as object, keepKey as string) as boole
     return false
 end function
 
+' The bytes the stored accounts' choices other than `keepKey` take (key and value), which a full registry can get back by evicting them.
+function ViewerChoicesEvictable(section as object, keepKey as string) as integer
+    total = 0
+    for each key in ViewerChoicesOrder(section)
+        if key <> keepKey
+            total = total + len(key) + len(section.Read(key))
+        end if
+    end for
+    return total
+end function

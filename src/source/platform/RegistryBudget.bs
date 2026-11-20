@@ -4,23 +4,32 @@
 ' channel choices (ViewerChoices.bs) and, later, the captions choices all live in it. A session write that finds it full must not clear the stored
 ' session (#135), so the space is checked BEFORE a write and, when it is short, the oldest stored choices of OTHER accounts are evicted first.
 '
-' A budget is { registry, choices, keepKey, evict, reserve }: `registry` the roRegistry (only GetSpaceAvailable is used; a stand-in stands for it in the
-' headless test), `choices` the section the evictable values are in, `keepKey` the value never evicted (the current account's), `evict` a function
-' (section, keepKey) as boolean that deletes the oldest evictable value and says whether it did, `reserve` the bytes a non-session write must leave
-' free so a session can still be written. Nothing here prints or logs, and nothing here is secret.
+' A budget is { registry, choices, keepKey, evict, evictable, reserve }: `registry` the roRegistry (only GetSpaceAvailable is used; a stand-in stands for it
+' in the headless test), `choices` the section the evictable values are in, `keepKey` the value never evicted (the current account's), `evict` a function
+' (section, keepKey) as boolean that deletes the oldest evictable value and says whether it did, `evictable` a function (section, keepKey) as integer, the
+' bytes those values take, `reserve` the bytes a non-session write must leave free so a session can still be written. Nothing here prints or logs, and
+' nothing here is secret. The free space is whatever GetSpaceAvailable says: whether it counts each entry's own overhead is a device check, so a write that
+' still fails after the check is retried after one more eviction (SessionStoreWrite).
 
-' Room a session write may always use: the largest session (the token up to JfMaxSecretChars = 1024 characters, the address, the ids and the keys),
-' with margin, plus the device id. The total registry is about 16 KB; three accounts of choices at 4096 each leave this and more.
+' Room a session write may always use: the largest session is the token (JfMaxSecretChars = 1024), the server's base path (up to JfMaxAddressInputChars =
+' 2048), the host (up to 253), the two ids (64), the other values and the key names (about 200), and the device id (32): about 3.6 KB, so 4,096. The
+' registry is about 16 KB. The reserve is enforced LIVE against GetSpaceAvailable; the three-account cap is hygiene (#93), not a guarantee that three full
+' accounts plus the reserve fit.
 function RegistryBudgetReserve() as integer
-    return 3072
+    return 4096
 end function
 
-function RegistryBudgetNew(registry as dynamic, choices as dynamic, keepKey as dynamic, evict as dynamic, reserve as integer) as object
+' Extra bytes a session write asks for beyond the measured size, for whatever the registry counts that this module does not.
+function RegistryBudgetSlack() as integer
+    return 128
+end function
+
+function RegistryBudgetNew(registry as dynamic, choices as dynamic, keepKey as dynamic, evict as dynamic, evictable as dynamic, reserve as integer) as object
     key = ""
     if type(keepKey) = "String" or type(keepKey) = "roString"
         key = keepKey
     end if
-    return { registry: registry, choices: choices, keepKey: key, evict: evict, reserve: reserve }
+    return { registry: registry, choices: choices, keepKey: key, evict: evict, evictable: evictable, reserve: reserve }
 end function
 
 ' The bytes the registry says are free, or -1 when it cannot say (then a write is simply tried, as before).
@@ -36,8 +45,16 @@ function RegistrySpace(registry as dynamic) as integer
 end function
 
 ' Makes `need` bytes free by evicting the oldest values of other accounts, one at a time. True when the space is there (or cannot be measured), false
-' when it is not and nothing more can be evicted. `keepKey` is never evicted. At most 100 evictions, so a misbehaving evict cannot loop.
+' when it is not. NOTHING is evicted unless evicting every other account's values could reach `need`, so a write that cannot fit never costs another
+' account its choices. `keepKey` is never evicted. At most 100 evictions, so a misbehaving evict cannot loop.
 function RegistryBudgetMakeRoom(budget as object, need as integer, keepKey as string) as boolean
+    space = RegistrySpace(budget.registry)
+    if space < 0 or space >= need
+        return true
+    end if
+    if space + budget.evictable(budget.choices, keepKey) < need
+        return false
+    end if
     for tries = 1 to 100
         space = RegistrySpace(budget.registry)
         if space < 0 or space >= need

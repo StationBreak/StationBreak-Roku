@@ -64,9 +64,16 @@ The registry is small (about 16 KB for the whole channel on a Roku) and the sess
 out (#135, #93):
 
 - The session write checks the free space first. When it is short, the **oldest other account's** choices are evicted (never the signing-in
-  account's), one value at a time, until it fits. If it still does not fit, the write fails and nothing is touched.
-- A choices write must leave a **reserve** (`RegistryBudgetReserve()`, 3,072 bytes: the largest session with margin) free, evicting older
+  account's), one value at a time, until it fits, but only when evicting every other account's values could make it fit: a write that cannot fit
+  never costs another account its choices. A write or flush that still fails (the registry may count each entry's own overhead, a device check) is
+  retried after one more eviction, up to eight times; then the write fails.
+- The keys are written with the **token last**, the flush happens only after every key was written, and a failed write puts the previous valid
+  session back (the token first removed and written last). When even that cannot be done every key is deleted: a sign-out in that rare case, never
+  a token beside another session's address.
+- A choices write must leave a **reserve** (`RegistryBudgetReserve()`, 4,096 bytes: the largest session, about 3.6 KB, from the token, the base path, the host, the ids and the key names) free, evicting older
   accounts' values to do it, and is refused when it cannot.
+- The reserve is enforced live against `GetSpaceAvailable()`; the cap of three accounts is hygiene (#93), not a guarantee that three full accounts plus
+  the reserve fit.
 - Only **three accounts'** choices are kept (`ViewerChoicesMaxAccounts()`); a write for a fourth evicts the oldest. "Oldest" is an order list
   (`order`, the account keys space-separated, oldest first) kept in the choices section; a value in no list (written before the list existed)
   counts as older than any listed one.

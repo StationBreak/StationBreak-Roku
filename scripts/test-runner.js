@@ -2490,6 +2490,7 @@ jellyfinSection(
     "jellyfin/JfDebugSignIn",
     "jellyfin/JfSession",
     "jellyfin/JfSignIn",
+    "platform/RegistryBudget",
     "platform/SessionStore",
   ],
   "jfsession.test.brs",
