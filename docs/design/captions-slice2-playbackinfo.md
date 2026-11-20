@@ -166,9 +166,9 @@ redirect, custom headers are kept; that does NOT answer `roUrlTransfer`.
 4. **Wider track cap** (after the up-front-fetch check) and **the forced default** (`Video.subtitleTrack`).
 
 ## Device checklist (before the later slices rely on it)
-- Does **`roUrlTransfer`** (the transport of the PlaybackInfo and every token call) forward the Authorization header across origins on a redirect? This must be answered **before the next-item prefetch slice** (prefetch adds token calls while the viewer surfs). The #123 batch answered it for the Video node's sidecar fetch only ("Device findings" below), not for `roUrlTransfer`.
+- Does **`roUrlTransfer`** (the transport of the PlaybackInfo and every token call) forward the Authorization header across origins on a redirect? This must be answered **before the next-item prefetch slice** (prefetch adds token calls while the viewer surfs). The #123 batch answered it for the Video node's sidecar fetch only ("Device findings" below), and for a cross-origin change of host only as far as is recorded: the scheme and port cases (the same host over http, another port) stay open, for both the Video node and `roUrlTransfer`.
 - PlaybackInfo round trip on this server, warm and cold (sets D, and whether waiting is worth it).
-- ~~Can a playing content gain `SubtitleTracks`, or must they be set before play?~~ Settled: tracks must be set before play ("Device findings" below); the redirect cases of scheme and port stay open.
+- ~~Can a playing content gain `SubtitleTracks`, or must they be set before play?~~ Settled: tracks must be set before play ("Device findings" below).
 - Does the platform fetch all `SubtitleTracks` URLs up front when there are several (server extraction cost)? **Gates widening the cap.**
 - ISO 639-2 B vs T language codes (`fre` vs `fra`).
 - The script set slice 1's component XML must include: `CanonicalId`, `JfAddress`, `JfErrors`, `JfAuth`, `JfDevice`, `JfRequests`,
@@ -193,8 +193,8 @@ Counts and timings only, from the owner-approved run on one firmware (the versio
    the item on air after the 150 ms quiet period (`piWantOnAir`) and the tune follows at the 0.4 s settle, so the PlaybackInfo POST starts about 0.25 s
    before the tune. When the answer is in before `playItem` runs, that first air of the channel is a cache **hit**: `SubtitleTracks` is set before play and
    the platform fetches the sidecar a few hundred milliseconds after the picture starts (0.6 to 0.8 s after the POST). After the launch tune there is no
-   earlier want, so the first air is a miss (no track, no GET); that is the difference seen. The lead does not hold when the slot is busy or a start happened
-   within the last second (surfing: a start less than about 0.6 s before the flip pushes the next start past the tune, so that landing is a miss; a busy slot is polled every second), and a deep
+   earlier want, so the first air is a miss (no track, no GET); that is the difference seen. The lead shrinks after a start in the last second and is lost when the start was under about 0.6 s
+   before the flip (surfing: it pushes the next start past the tune, so that landing is a miss), and a busy slot is polled every second, and a deep
    link or a guide tune has no earlier want either (misses, like the launch). The scheduler allows at most one PlaybackInfo POST per second across the whole app and none for an item already cached (a hit or a remembered failure), and the
    app never fetches a sidecar itself; the GET is the platform's, and nothing in the app can send it later than play. Whether the platform retries a
    sidecar fetch is not something the app can see (see item 4: two GETs per hit are recorded and unexplained); the cue appearing about 5 s after one tune

@@ -3265,7 +3265,8 @@ section("6o playback info wiring", () => {
   const printsInLive = live
     .split("\n")
     .filter((line) => /(^|:|\bthen)\s*(print\b|\?)/i.test(line));
-  // Best effort: a one-line scan for the obvious cases (a rename, an alias or an argument spread over lines would pass); it guards against a careless edit.
+  // Best effort, a second layer: JfDebugTrace itself prints only a stage word, a sanitised reason and a number, so it cannot echo a URL or a header whatever it is
+  // passed. A one-line scan for the obvious cases (a rename, an alias or an argument spread over lines would pass); it guards against a careless edit.
   record(
     "tracks are set before play and only there: SubtitleTracks is named once in src, in playItem, set before the content's one update() and before the content reaches the player, and nothing in the scene prints",
     trackNames.length === 1 &&
