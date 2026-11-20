@@ -60,7 +60,7 @@ usually answers before the picture would start. Misses are guide jumps, a cold l
   cache also stores the session fingerprint (`ResultGateFingerprint`) and treats another fingerprint as a miss and clears itself, as defence in
   depth. Tests: account A stores, account B looks up: a miss.
 - Holds a **reduced** entry only: for a usable source its `id` and its subtitle streams (`kind`, `index`, `codec`, `language`, `isForced`,
-  `delivery`) with `defaultSubtitleIndex`. `kind` stays (`JfSubtitleUrl` needs it). `language` is kept only as a 2 or 3 letter code, else invalid (the
+  `delivery`, and since the chip's stream-flags slice `isDefault`, `commentary`, `sdh`, `description`: `docs/design/subtitles-chip.md`) with `defaultSubtitleIndex`. `kind` stays (`JfSubtitleUrl` needs it). `language` is kept only as a 2 or 3 letter code, else invalid (the
   server's text never reaches a track field). Never `name`, `transcodeReasons`, a path, a URL, a token or the answer's `playSessionId` (dropped on
   purpose: the master URL contract does not change). At most 32 entries (oldest out), 10 minute lifetime.
 - **Three kinds of entry:** a source with subtitles; **"no subtitles"** (an answer with no usable source, or whose source id is not the item id, or

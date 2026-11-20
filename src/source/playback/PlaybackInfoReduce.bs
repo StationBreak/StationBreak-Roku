@@ -10,7 +10,7 @@
 '   kind "notsent"   the task did not send (the store changed, or it was cancelled): never cached, so the item is simply asked again later
 '   A source is used only when its id equals the asked item id (compared as canonical ids), so the master URL stays `mediaSourceId = itemId`
 '   and a hit and a miss play the same version; the reduced source's id IS the asked (canonical) id, never the answer's own spelling. The play session id is dropped on purpose. The streams kept are { kind, index, codec,
-'   language, isForced, delivery, isDefault, commentary, sdh, description }: the last four are the reference's TrackFlags (PlaybackInfoFlagsOf: the server's
+'   language, isForced, delivery, isDefault, commentary, sdh, description }: commentary, sdh, description and isForced are the reference's TrackFlags (isDefault is the server's flag as read) (PlaybackInfoFlagsOf: the server's
 '   forced / hearing-impaired booleans plus word matches on the stream's Title and DisplayTitle, run HERE on the kept streams only; `isForced` is the flag's
 '   forced); the title text itself never leaves this function. `kind` stays because JfSubtitleUrl needs it; `language` is kept only as a 2 or 3 letter code (the
 '   server's own text never goes further), else invalid; `delivery` is SEPARATE or IN_STREAM (an embedded text subtitle is asked for as a

@@ -83,7 +83,7 @@ Server default. Builds on captions slices 1 and 2 (`PlaybackSubtitles.bs`, `Play
   audio ones); the four matches run in `PlaybackInfoReduce` on the kept text subtitle streams only (at most 32: a stream past the cap is not matched), the four `roRegex` objects **compiled once
   per reduce**, never built from server text; then the titles are discarded and **only four booleans (`commentary`, `sdh`, `forced`, `description`) are
   in the reduced stream**. The title never reaches the scene (until the separable twin-title slice, below), is never logged, never put in an error
-  string or a `reason`, and stays in task-local variables. `isDefault` passes through the reduce as the parser already reads it (`JfItemsWire.bs:552`).
+  string or a `reason`, and stays in task-local variables. `isDefault` passes through the reduce as the parser already reads it (`JfItemsWire.bs`, `isDefault = JfFBool(raw, "IsDefault")`).
   Note for the vectors: the reference's `\b` is Unicode-aware (Android ICU) and PCRE's is ASCII; they differ only next to non-ASCII letters, noted with the
   ported vectors. Which Jellyfin versions set `IsHearingImpaired` is unchecked; without it the title match still applies.
 - **Vectors.** `TrackCarryTest`'s vectors are ported with the same inputs and expected values (the title-dependent ones included, since `TrackFlags` is
@@ -238,7 +238,7 @@ because the row is the way to name which version to play.
   `airNow`). A longer one is cut at the block boundary **except while the transport is behind live**, where `onBlockTimer` returns early and the item
   plays on past its slot (`LiveScene.bs:806-809`): a longer cut extends that overrun. Accepted and noted; the clamp is tested for the behind-live case.
 - **What the cache holds.** Today `none` means "no usable source or no text subtitle", and a source with no text streams becomes `none`
-  (`PlaybackInfoReduce.bs:71-73`, `PlaybackInfoCache.bs:80-88`). Once Audio and Version exist, an item with no subtitles but two audio tracks or two
+  (`PlaybackInfoReduce.bs`, `PlaybackInfoOfSource`: `streams.count() = 0` returns none; `PlaybackInfoCache.bs:80-88`). Once Audio and Version exist, an item with no subtitles but two audio tracks or two
   versions must cache its sources, so the kinds change (`source` with its facts, and `none` = no usable source) and `Subtitles  None` versus `...` is
   derived from the source's text streams. Named in the slice where it first matters (the audio slice below).
 - **Caps.** At most 8 sources kept per item (the item-id source always, then the first 7 others in the server's order); per source the default indices
@@ -274,7 +274,7 @@ because the row is the way to name which version to play.
 1. **The actions row and a read-only Subtitles chip.** PR #133; the row holds one chip, nothing focusable.
 2. **Stream flags**: `JfReadStream` reads `Title`, `DisplayTitle` and `IsHearingImpaired` leniently; the ported `TrackFlags` in the reduce (four booleans, the
    regexes compiled once); `isDefault` through the reduce; (`LanguageCodes.canonical` / `LanguageSame` in the task is NOT part of this slice as built: nothing reads a canonical language yet, so it comes back with chip slice 5, the persistence and carry slice that reads it, and `en-US` stays dropped until then); the forced-last
-   sort and the Off-with-forced rule use the flags. Visible: forced marking follows the reference. It comes before the picker so the forced semantics
+   sort uses the flags (the Off-with-forced rule is chip slices 4 and 5 work and does not exist yet). Visible: forced marking follows the reference. It comes before the picker so the forced semantics
    do not change after the picker ships.
 3. **The forced default** for viewers with no preference, `Server default` and no carry match (its own behaviour change, needs `defaultSubtitleIndex`).
 4. **Picker and a Subtitles choice for the item on air**: the focusable chip, the picker, the key table and `bannerOpen` ownership, the numbering
