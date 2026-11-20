@@ -1,0 +1,353 @@
+# Device-only checks
+
+Things the headless runner (the `brs` interpreter) cannot settle and a Roku must. Tick each after a device run and note the
+firmware.
+
+## Channel pool (#5)
+
+- [ ] **Emoji in a rules-file name.** `pool.json`, case "string matching: a tag with an emoji (a surrogate pair in the file)
+      matches by its code points". The strict JSON reader decodes a surrogate-pair escape with one `Chr(codePoint)`; the
+      interpreter's `Chr()` keeps 16 bits, so the headless run uses an override (`tests/poolInterpreterOverrides.js`, the pool is
+      empty there). On a device the pool must be the reference's, items `...101` and `...102`: run the case with the override
+      removed.
+- [ ] **`CDbl()` precision.** The interpreter's `CDbl()` returns a single-precision Float, so `RuleSnapshot.bs` uses `0# + value`.
+      Confirm on a device that a creation time near 1.7e12 survives `PoolItemOf` unchanged (`EpochPool` boundary checks, item 13).
+- [ ] **Speed.** `RatingSpaceRun` (binary search over `left`/`right`) and `PoolEvaluate` on a snapshot of tens of thousands of
+      items; measure on the lowest-end device (CONVENTIONS.md, Roku specifics).
+
+## Scheduler play orders (#6, part 1)
+
+- [ ] **Speed of an order on a big pool.** `SchedShuffle`, `SchedChronological`, `SchedOrderingGroups` + `SchedRotationTurns`,
+      `SchedCappedShuffle` and `SchedCuratedRuns` on a synthetic pool of 10,000 items (a few hundred series): time each on the
+      lowest-end device. The hash keys (`SchedShuffleKey`, one `Fnv1a64` + `Splitmix64` per item or group) are the dominant cost;
+      the sorts are a written merge sort (O(n log n)). Record the figures in issue #6.
+- [ ] **Short-circuit.** The code never relies on `and`/`or` short-circuiting (an index is read only after its bound is known).
+      Nothing to confirm; listed so a later edit keeps to it.
+- [ ] **Doubles in the walk.** The curated clock, `last` and pass values are Doubles (exact to 2^53) and `NEVER` is `-2^63`;
+      the capped shuffle's counts key is `(size - count) * 2^32 + group` as a Double. Confirm on a device that
+      `Int(key / 4294967296#)` and `CInt(key)` give the same numbers as the interpreter (the vectors cover this headlessly).
+
+## Scheduler whole days (#6, part 2)
+
+- [ ] **Time to build one whole day of a 10,000-item synthetic pool.** The issue's "Done when" asks for this on a real device.
+      `tests/daytiming.test.brs` builds the pool (300 series of 30 episodes and 1,000 films, synthetic) and times
+      `SchedBuildDay` with `roTimespan`, one mode a run, for `shuffle`, `shuffle` with caps, `chronological`, `randomInOrder`,
+      `rotation`, `inOrder` and `curated` (a `TIMING` line each). The headless interpreter's figures (in the PR) are only a sanity
+      check; measure on the lowest-end device (CONVENTIONS.md, Roku specifics) and record the seven figures in issue #6. The cost
+      is the cycle of the whole pool (one `Fnv1a64` + `Splitmix64` per item or group, the merge sort, the capped walk's heaps);
+      the layout of the day itself touches only the blocks of one epoch.
+- [ ] **Floor division of times.** `SchedFloorDiv` rounds with the 2^52 trick instead of `Int()` (which is 32-bit on a device), and
+      corrects the estimate with an exact multiply. Confirm on a device that `SchedFloorMod(-1000000000000001#, 1800000#)` is 799999 and
+      that the start of the day at `n = -1, 0, 20760` is where the interpreter puts it (the vectors cover this headlessly).
+- [ ] **`roTimespan` and string building.** The day's `SchedWholeText` builds the epoch number text for the seed; confirm it
+      gives `-1`, `0` and `20760` on a device (`Str()` writes a leading space, `toStr()` of a large Double may use an exponent).
+
+## Kid hold and grown-up hold (#7, slice 1)
+
+- [ ] **Kotlin whitespace on a device.** `KotlinText.bs` makes Kotlin's blank and trim from `Replace(Chr(code), " ")` for each of
+      its 27 non-space whitespace code points, then measures the runs of spaces with `RatingSpaceRun`. On a device strings are UTF-8
+      and `Chr()` of a code point above 127 must give that one character. Confirm `KotlinIsBlank(Chr(160) + Chr(8199) + Chr(8239))`
+      is true, `KotlinTrim(Chr(160) + "NR" + Chr(8239))` is `NR`, and that U+200B and U+FEFF are not whitespace (the headless run
+      checks the same in UTF-16: `tests/kidhold.test.brs`, the `port:` cases and Vega's no-break-space cases).
+- [ ] **Speed of a held pool.** `KidHoldIsMadeForKids` scans the folded name lists (8 genres, 59 studios) for each of an item's
+      own names and its series', with no hash (a name is never an associative-array key). `PoolEvaluateUnder` with `kidsOnly` and
+      `grownUp` on a snapshot of tens of thousands of items: measure on the lowest-end device and compare with `open`.
+- [ ] **A long rating costs once.** A rating is server text with no length cap. `RatingFactsOf` (`RatingFacts.bs`) works out
+      everything the holds and the ceiling ask of it (absent, Kotlin-blank, ladder name and rank, the unrated spelling) ONCE, when
+      `PoolItemOf` or `PoolSeriesOf` builds the entry, and an episode reads its series' facts; no hold or ceiling check touches the
+      text. A text that starts and ends with a printable ASCII character skips the 27 `Replace()` passes; any other text pays them
+      once per item or series. Confirm on the lowest-end device that building a snapshot whose series rating is 100,000 characters
+      of U+00A0 takes about the same whatever the number of episodes, and that `tests/kidhold.test.brs`'s "the cost does not grow"
+      figures hold (the headless run is only a sanity check).
+
+## Lineup leaves, Recipe and Theme (#7, slice 2)
+
+- [ ] **`instr()` is case-sensitive.** `MatcherIndexOf` (`Theme.bs`) takes a candidate from `instr()` and verifies it with `RulesStrEq`, so
+      the answer is right either way, but a case-insensitive `instr()` would cost extra candidates. Confirm
+      `Instr(1, "xABCx", "abc")` is 0 on a device. The headless run's `=` on two strings is case-sensitive (checked); confirm the same on a
+      device, because `Rating.bs` and `RulesVocabulary.bs` assume it folds case and never rely on either.
+- [ ] **A capital hex id finds a lower-case key.** `HouseholdNameOf` (`HouseholdSources.bs`) refuses an id that is not canonical before it
+      looks it up, because an associative array folds case. `tests/lineupleaves.test.brs` ("an id that only differs in case") asserts the
+      trap exists (`doesExist` finds `...0A` for `...0a`); confirm it does on a device, so the guard is still needed.
+- [ ] **Speed of the curation tables.** `CurationAnimeStudios()` builds 29 matchers (a studio clean and fold each) on every call. Time one
+      call and a loop of 5,000 `MatcherMatches` over the table on the lowest-end device before the curation (a later slice) calls it per item.
+- [ ] **Clean of a long collection name.** `NameCleanStudio` gives "" over 1,024 characters, so `HouseholdIsOnly` calls such a name
+      household-only (the reference's Kotlin has no cap). Confirm no real collection name is that long, or lift the cap for this caller.
+
+## Starter catalog 3 (#7, slice 3)
+
+- [ ] **Time to build the catalog.** `StarterCatalog()` (`StarterCatalog.bs`) builds the 95 recipes and 2 leftovers recipes of
+      `CatalogData.bs` through the checked constructors (about 600 sources and 160 name matchers, each checked, cleaned and folded)
+      on the first call and keeps the result in `m`. The headless interpreter takes about 13 s (`tests/catalog.test.brs` prints a
+      `TIMING catalog build` line; the figure is a sanity check only, the interpreter is far slower than a device). Time the first
+      call with `roTimespan` on the lowest-end device and record it in issue #7. It must run in a `Task` node, never on the render
+      thread; a second call in the same thread must cost nothing (the test prints `cached 0 ms`).
+- [ ] **The cache lives in the caller's `m`.** `StarterCatalog()` reads and writes `m.starterCatalogBuilt`. Confirm that in a `Task`
+      node `m` is the task's own and the cache survives between calls of one task run, and that two tasks each build their own
+      (no shared `m.global` copy of the catalog: a field of that size would be copied across threads).
+- [ ] **Memory of the built catalog.** Note the free memory (`roAppMemoryMonitor` or `roDeviceInfo`) before and after the build on
+      the lowest-end device. The catalog is roughly 95 recipes with about 160 matchers and 600 source objects.
+- [ ] **The generated file loads.** `CatalogData.bs` is generated (`node scripts/gen-catalog.js`) as one function per band, the
+      largest with about 30 recipes of nested array and associative-array literals. Confirm the channel side-loads and
+      `CatalogDataRecipes()` returns 95 entries on the lowest-end device (no "function too large" or parser error).
+- [ ] **The fingerprint over UTF-8 on a device.** The frozen fingerprints (`CatalogManifestV3`) hash the UTF-8 bytes of text that
+      includes the kids' genre "Children" + U+2019 + "s" (three bytes for the apostrophe). The headless check passes, but its strings
+      are UTF-16. On a device, run the manifest check of `tests/catalog.test.brs` (or only `fingerprintOf` over the catalog) and
+      confirm every fingerprint matches, in particular a grown-up recipe such as `laugh-track`. Confirm `Utf8Bytes(Chr(8217)).count()`
+      is 3. (The fingerprint code is test support, not part of the channel.)
+
+## Lineup model, rules writer and recipe resolver (#7, slice 5)
+
+- [ ] **`name-100-code-points.json` round-trips on a device.** The headless interpreter keeps strings as UTF-16 units, so it reads the
+      example (100 supplementary-plane characters) as invalid (200 units) and `tests/ruleswriter.test.brs` can only check that verdict and
+      the 200 units. On a device the reader must give `ok` and `RulesWrite` must give back the file's bytes (the writer copies every
+      character above U+007F as it is). The other 33 example files already round-trip headlessly.
+- [ ] **Escaped byte count with a real code point.** `RecipeResolverEscapedBytes` counts a code point above U+FFFF as 4 bytes whether the
+      runtime holds it as one character (a device) or as a UTF-16 pair (the interpreter). Confirm on a device that
+      `RecipeResolverEscapedBytes(Chr(128512))` is 4 and that it equals `Utf8Bytes(RulesWriteQuote(text)).count() - 2` for a text with
+      an emoji, a quote, a backslash and a tab.
+- [ ] **`roRegex` classes and `split` on a device.** `RulesWriteEscapeRegex` finds a character that needs escaping with the one
+      expression `[\x01-\x1f\x22\x5c]` (the interpreter's `Chr(0)` is the empty string, so a string holds no NUL and 0 is left out), and
+      `RecipeResolverEscapedBytes` takes the plain characters out with `[\x0a\x20\x21\x23-\x5b\x5d-\x7f]` and counts the line feeds with
+      `text.split(Chr(10)).count() - 1`. Confirm on a device that `isMatch(Chr(9))`, `isMatch(Chr(34))` and `isMatch(Chr(92))` are true
+      and `isMatch("abc")` is false for the first, that `replaceAll("ab" + Chr(233) + Chr(10), "")` of the second leaves `Chr(233)`, and that
+      `split` of a text with two line feeds counts 3.
+- [ ] **The resolver's seed cache lives in the caller's `m`.** `RecipeResolverSeedOf` keeps each seed (`m.recipeResolverSeeds`, keyed by the
+      server ID and the recipe key, both lower-case) once the two 64-bit hashes are done; confirm in a `Task` node that `m` is the task's own,
+      as for the catalog cache above, and that a second resolve of the same recipe costs no hash.
+- [ ] **Text order of studio names.** `LibraryNamesStudioKeys` orders the folded studio names with `SchedSort` and `SchedCompareIds`
+      (`<` and `>` on text, the same code-unit order the scheduler relies on). On a device a text comparison is by code point, which
+      differs from Kotlin's UTF-16 order only for a name that mixes a character above U+FFFF with one from U+E000 to U+FFFF. Confirm
+      `"a" + Chr(128512) < "a" + Chr(65533)` is false on a device (the Kotlin's `String.compareTo` says true), and decide whether a
+      library can hold such a studio pair (the list is only ever matched, and the two orders give the same sources unless two studios
+      differ in that position).
+- [ ] **Speed of the library names.** `LibraryNames` folds each series and film name once (the studio clean and the ASCII fold), on the
+      first title anchor, and sorts every folded studio of the library once, on the first studio anchor or theme studio. Time both on a
+      snapshot of 10,000 items with a few hundred series on the lowest-end device (`LibraryNamesTitles`, `LibraryNamesStudios`).
+- [ ] **Speed of a resolve.** `RecipeResolverResolve` checks the rules three times (`RulesCheckChannelRules`), writes them once and
+      measures each further source on its own. Time the 95 recipes of the catalog against an empty library and against a synthetic
+      library of 300 collections on the lowest-end device; the headless interpreter takes about 0.6 s a recipe (a third of it the three
+      `RulesCheckChannelRules` passes, a third the write, the rest the sources).
+- [ ] **`roArray.sortBy("id")` on lower-case hex.** `CollectionNamesNew` and `LibraryNames` order records by the text of their canonical
+      IDs with `sortBy("id")`, relying on a case-sensitive, code-unit text order for lower-case hex (as `PoolSnapshotOf` does for items).
+      Confirm the order on a device with IDs that differ only in their digits and letters (`...0a`, `...0b`, `...10`).
+
+## Live scene, channel banner and guide shell (#9, #10, first cut)
+
+Everything on screen here is unverified: SceneGraph cannot run under `brs`, so the build only proves the components compile. The
+decisions behind it (flip order, `whatsOn`, clipping, focus, viewport, the Back ladder, banner and details text) are tested headless
+(`tests/guidemodel.test.brs`, `tests/demolineup.test.brs`). Run on a real Roku, on the lowest-end device first, with the stand-in
+lineup (no server needed; add `streamUrl=...` to the launch arguments to put a real video under it, never into a commit or a log).
+
+- [ ] **The channel loads and shows the neutral card.** With no `streamUrl`: the card reads "1  Synthetic One / No stream set", the
+      banner appears for about 4 s and then goes. Nothing is printed to the debug console that looks like a URL.
+- [ ] **The guide's clock is the wall clock.** `clockOffsetMinutes()` (`LiveScene.bs`) takes the local offset from `roDateTime`
+      (`ToLocalTime()` then `AsSeconds()`): confirm the banner and the guide's time columns read local time, in the right zone and across
+      a daylight-saving change. If they read UTC, `AsSeconds()` after `ToLocalTime()` does not shift on this firmware.
+- [ ] **Grid rendering.** Five rows of 84 px, the 90 minute window (three half-hour columns) from x 348 to 1824, the channel column
+      (number over name), cells cut at the window edge marked with `<` and `>`, a slate cell dimmed and titled "Off air", the red now line
+      at the right place. Text sits inside the safe zone (96 px sides, 54 px top and bottom) on a TV with overscan, and Medium/Small system
+      fonts are legible from the sofa at FHD (nothing truncated that should fit; ellipsis where it should not).
+- [ ] **Focus.** The focused cell is orange with a white ring and dark text and can be found at a glance from across the room. Up/Down keep
+      the time column and wrap past the first and last row, skipping rows with nothing; Left/Right stop at the ends of a row and scroll the
+      viewport a slot at a time; a cell that began before the viewport still counts as visible. Rows scroll one at a time past the fifth.
+- [ ] **Held keys.** Hold Left, Right, Up and Down: the grid keeps up and focus never disappears (it rebuilds about 90 nodes per press; the
+      reference's ADR-0008 numbers say this is the weak spot). If it stutters on the lowest-end device, pool the cell nodes before anything
+      else. The key-repeat rate of a held Up/Down while flipping in the picture is also unmeasured (the reference paces it, `LiveTimings`).
+- [ ] **Flip.** Up goes to the next higher channel number, Down the next lower, wrapping; channel 4 (empty) is never landed on. The banner
+      shows at once on each press; `tuned` fires about 400 ms after the last press, once, for the channel stopped on.
+- [ ] **Banner timing.** Up for about 4 s after a flip, after OK, and after a tune from the guide; a second flip while it is up keeps it up
+      for another 4 s from that press; it does not show while the guide is open. Progress bar and the "Next: ... at ..." line match the
+      guide for the same channel.
+- [ ] **Overlay over video.** With a `streamUrl` playing, opening the guide shrinks the Video into the top-right window (1184, 54, 640 x
+      360) without a black flash or a restart, the picture keeps playing, and closing the guide restores full screen. If resizing a playing
+      Video misbehaves on any model, switch `setPicture` to leave it full screen and draw the guide on a translucent panel.
+- [ ] **Back.** From the picture, Back opens the guide on the playing cell. In the guide: Back from another cell returns to the playing
+      cell with the grid at now; Back from the playing cell moves to the Exit entry; only Back (or OK) there leaves the channel. The hint row
+      names each step as it is. Back never leaves the channel on its first or second press in the guide. Home leaves at once (Roku's).
+- [ ] **OK in the guide.** OK on the cell on air now tunes that channel and closes the guide; OK on a later cell, a slate or an unavailable
+      cell does nothing (the reference opens an info overlay on a later programme; not built yet). `*` hides the guide.
+- [ ] **Rebuild each minute.** The `LineupTask` re-runs every minute: the now line and the banner's slot move on, the guide's focus stays on
+      its cell (or returns to the playing cell if that cell has left the window), and the picture does not hiccup when the task finishes.
+      Time the task with a real engine before keeping the one-minute period.
+
+## Lineup from a snapshot (#10)
+
+Nothing here runs under the headless interpreter: the tests (`tests/lineupfromsnapshot.test.brs`) cover the engine over the synthetic
+library, not the Task node, the scene wiring or the speed on a device. Sideload with the launch argument `syntheticLibrary=1` (the
+debug switch, `source/main.bs`); without it the stand-in lineup shows, as before. Use a synthetic library only; never a real one.
+
+- [ ] **The debug switch reaches the task.** Launched with `syntheticLibrary=1`, the card says "Loading the lineup", then the guide
+      shows engine channels (names such as "Saturday Morning", numbers from the catalog: 16, 20, 28, ...), with titles "Film N", "Show A"
+      and "S1 E2 - Episode A1x2". Launched without it, the five "Synthetic One..Five" stand-in channels show. If the switch is set after
+      the stand-in's first run has finished, the scene starts over once (no tuned event for the stand-in lineup survives).
+- [ ] **How long the first lineup takes.** Time from launch to the guide on each model you have, lowest-end first. Headless on a busy
+      machine, 126 items: the catalog builds in about 20 s, the synthetic snapshot in about 11 s, and each starter looked at costs about
+      1.7 s (the kid hold is rebuilt on every pool call: 0.75 s of that). The first five channels qualify within ten candidates; the task
+      looks at up to 30 candidates and stops at 24 channels or 120 s. Record the seconds; if the device is slower than the interpreter
+      here, lower `LineupFromSnapshotMaxCandidates()` or the budget, or fix the kid hold's cost first. The result must be the same on every
+      run and every device: if two runs show different channel numbers, the time budget (not the candidate count) stopped the walk.
+- [ ] **Off the render thread.** While the first lineup builds, the remote still responds (Home leaves the channel at once; Back is left to
+      Roku), and nothing else is drawn late. A watchdog or "not responding" at any point means the Task is running on the render thread.
+- [ ] **The cache.** After the first lineup, the one-minute rebuild is quick (it rebuilds only the guide model): the now line moves on
+      without a pause or a loading card. The engine runs again only when the half hour changes; at the half hour a pause of the first
+      lineup's length must not freeze the picture or the keys. The cache is a field of the Task node (`cache`); confirm the second run
+      sees it (a rebuild that takes as long as the first means the field is not shared between runs).
+- [ ] **The guide shape.** A row per channel, numbers ascending; each row is filled across the 7 hour window with programmes and, where the
+      day's blocks were cut (more than 64 around the window), an "Off air" slate; no row is empty; the window across 06:00 local (the
+      broadcast-day start) shows a programme ending and the next starting at 06:00 with no gap. Run it once with the clock set to 03:00
+      to see two broadcast days in one window.
+- [ ] **Titles.** Every title is at most 80 characters and shows no box or odd glyph (the synthetic names are plain; a real library's are
+      the Jellyfin client's to check against the cap and the control-character strip).
+- [ ] **Fallback.** With the time budget made tiny (edit `LineupFromSnapshotBudgetMs()` for the build), the engine refuses ("The time
+      budget ran out before the lineup was chosen"), and the stand-in lineup shows instead of "Nothing is on right now". Put the budget
+      back.
+- [ ] **Flip and tune on engine channels.** Up/Down visit every engine channel by number, wrapping; `tuned` carries the channel's
+      `starter:<key>` ID and the item on air, with an offset that matches the guide's cell.
+
+## Playing the schedule from a Jellyfin 12 server (#9, playback slice)
+
+Headless tests cover the URL and header text and the "what to play now" decisions (`tests/playback.test.brs`). Everything below needs a
+Roku and a Jellyfin 12 test server, with `m.global.session` set by the sign-in slice (or a temporary local edit that is never
+committed). Do not paste a URL, a token or a server address into the notes: write only what the screen and the player did.
+
+- [ ] **RELEASE BLOCKER: header behaviour on the Video node.** `PlaybackContent` returns the token only as an `Authorization` header, and
+      `LiveScene.bs` sets it with `content.update({ HttpHeaders: [...] }, true)`. Confirm on the firmware floor and a current model that
+      the server sees the header on the master playlist AND on every variant playlist and segment request (the server's log or a
+      reverse proxy in front of it shows an authenticated request, not a 401), and that playback starts. If `HttpHeaders` is not a
+      ContentNode field on a model, or is not sent on segments, switch to an `roHttpAgent` with `AddHeader` and `m.video.setHttpAgent`.
+      **Release blocker (a):** check the header is not sent to another ORIGIN (another host, another scheme or another port, including the same
+      host over http, where the token would travel in cleartext) if the master playlist, a variant playlist or a segment redirects (a leaked token
+      otherwise). The #123 batch measured that the Video node drops Authorization on a cross-origin redirect of the SIDECAR URL and keeps custom
+      headers (docs/design/captions-slice2-playbackinfo.md, "Device findings"); it did not record which origin changes it tested, nor the firmware,
+      and a sidecar redirect does not stand in for a master playlist, variant playlist or segment redirect. The token must stay in Authorization
+      only. The header is only ever set on content whose master URL `PlaybackContent` built from the session's own base URL; never on a
+      server-supplied URL.
+- [ ] **RELEASE BLOCKER (b): no playlist carries a key.** Jellyfin's own playlists can carry `api_key=` in the variant and segment URLs (the reference strips
+      it in its media client). Check whether the server's playlists for this request do on Jellyfin 12; if so, those URLs expose the
+      token in the server's access log and the Roku's own network traffic, and the next step is a decision, not a fix in this slice.
+- [ ] **RELEASE BLOCKER (c): the debug console prints no URL on a failure.** Make a segment request fail with a 401 and with a 404
+      (a wrong token on the proxy, a deleted item mid-play): the firmware's debug console (port 8085) and the crash log print no URL
+      or header. Plain `http` is accepted only to local-network hosts; check a public `http` address is refused with the fixed reason.
+- [ ] **Start offset accuracy.** Tune a channel 10, 40 and 90 minutes into an item (a long film and a short episode): the picture
+      lands within 2 s of the clock offset (the reference's seek tolerance). `playStart` is whole seconds, rounded down. Check that
+      `playStart` is honoured for a transcoded HLS VOD playlist from the server, that the first frame is not from time 0, and the time
+      to first picture. If `playStart` is ignored or lands on a segment boundary far from the offset, add a `seek` after `playing`.
+- [ ] **End-of-stream event.** Let an item play to its end: `state` becomes `finished` once, the scene asks the clock what is on, and
+      the next block starts at its own offset (0 when on time). For an item that ends before its block ends (a file shorter than the
+      scheduled run) the card reads "Next programme soon" until the block's end and the item is not replayed. For one that runs past
+      its block, the next block starts at the boundary (the block timer) with no wait for the player.
+- [ ] **Stop on channel change.** Flip while an item plays: the old picture continues until the settle delay, then stops and the new
+      channel starts. Check on the server's dashboard that the old stream's transcode ends (no stream left running after a few
+      flips), and that audio from the old stream never overlaps the new one. Flip onto a slate: the card reads "Off air" and no
+      stream is left playing.
+- [ ] **Errors show a fixed line.** Make an item fail (an item ID the server does not have): the card reads "Playback problem /
+      This programme can't be played right now", the debug console prints no URL, token or server text, and the next block still starts
+      at its boundary.
+- [ ] **Start gap and sign-out.** With a schedule of very short blocks (a few seconds each), starts are at least 5 s apart (watch the
+      server's dashboard: no stream per second) and the card reads "One moment" between them. Clearing `m.global.session` to `{}`
+      while a stream plays stops the picture, leaves no timer running, and shows the neutral card.
+
+**Where the token lives.** `m.global.session` is the only place the access token is held in memory. It is read when a stream starts
+and is never observed into anything that serialises or logs it (the scene observes the field only to stop playing when it is no longer
+usable), and the sign-in clears it to `{}` on sign-out. The content node that carries the header is dropped (`content = invalid`) every
+time a stream is stopped.
+
+## Jellyfin transport and sign-in (#8)
+
+`JellyfinTask` (`roUrlTransfer`), the session registry and `SignInScene` cannot run under `brs`. The decisions behind them (the plan, the
+cleartext and redirect rules, the size cap, which parser reads which answer, the failure names, the stored session, the sign-in messages)
+are tested headless (`tests/jftransport.test.brs`, `tests/jfsession.test.brs`). Use a synthetic or a throwaway test server, never a real
+library, and put no address, key or title into a commit, an issue or a log.
+
+- [ ] **Redirects (owed before password sign-in is allowed in a release build).** `roUrlTransfer` follows redirects, and no way to refuse one
+      or to see where a transfer ended has been found. Measure, against a test server that answers `307` (and `301`/`302`) to another origin
+      and to the same host over http: (a) does `roUrlTransfer` follow a 3xx at all, and can a 3xx status ever reach the code; (b) is
+      `Authorization` re-sent to the other origin; (c) is a `POST` body re-sent there (307/308); (d) what does the event expose about the final
+      URL (the response headers, `GetResponseCode()` of the last hop, `GetTargetIpAddress()`, `GetFailureReason()`; say plainly if it is
+      nothing). `JfCheckFinalUrl` (`JfTransportPlan.bs`) compares a final URL with the session's origin and maps anything else to `Redirected`,
+      but the Task passes none today, so **no redirect is detected**. The pure client's comments that a 3xx "is never followed" describe the
+      reference's OkHttp client, not this transport. **Until this is measured, password sign-in is a DEBUG-ONLY
+      allowance** (`docs/debug-signin.md`): a build made with `bs_const` `SB_DEBUG_SIGNIN` may send a password, only to a private IP-literal host;
+      a default build, and so a release build, refuses every body-secret call with `TransportUnsafe`. When this is measured the allowance is
+      removed or re-justified. A 3xx status or a `Location` header on an answer is failed as `Redirected` in every build. The sign-in's server-id check against the probe gives no protection against a followed redirect (the id is public data), so it does not lessen this item. The allowance is not a finding that the transport is safe; the PR must say so.
+- [ ] **Token-bearing calls on redirect.** The pure client holds only body-secret calls to the strict rule; a token-bearing call (`Users/Me`,
+      items, PlaybackInfo) is sent. Partial answer: the #123 batch reported "cross-origin: Authorization dropped (same for roUrlTransfer)" without recording whether
+      it was a host, scheme or port change (docs/design/captions-slice2-playbackinfo.md, "Device findings"); this item stays open for the kinds not recorded and for the
+      POST body. If (b) of the Redirects item shows the header is re-sent cross-origin, that call is also exposed to a hostile or
+      hijacked server's redirect; decide whether to hold those too.
+- [ ] **Response code of a failed transfer.** `JfTransportFailureOf` reads a negative `GetResponseCode()` as the negated libcurl code (6 DNS,
+      7 refused, 28 timeout, 35/53/54/66/80/82 handshake, 51/58/60/77/83 certificate). Confirm on a device with: a name that does not
+      resolve, a closed port, a black-holed address, a self-signed certificate, an expired certificate, a certificate for another name,
+      plain http on an https port, and https on a plain port. Record what each gives; fix the table where it differs. Certificate failures are
+      not told apart by a code (all read as `tls-untrusted`); check whether `GetFailureReason()` can, without logging it.
+- [ ] **Fallback to http.** With a bare host typed, https is tried first and http (marked as a fallback, confirmation required) only after
+      a refusal, an unreachable network or a plaintext answer. Confirm which of those a real "nothing on 443" gives on this device.
+- [ ] **Size cap.** `AsyncGetToString` reads the whole body before the code can look at it, so the cap (1 MiB, 64 KiB for the probe) only
+      refuses to parse; it cannot stop the read. Measure the memory on the lowest-end device when a server sends a 50 MB body, and whether
+      `Content-Length` is visible in `GetResponseHeaders()` (the code drops the body when it declares more than the cap).
+- [ ] **Timeouts.** The task cancels at 20 s (probe) and 30 s (everything else): this port's own numbers (the reference's probe call timeout
+      is 20 s). Check they suit a slow home network and a transcode start.
+- [ ] **DELETE.** `SetRequest("DELETE")` then `AsyncGetToString()` is how `Videos/ActiveEncodings` is sent. Confirm the verb on the wire.
+- [ ] **Certificates.** `SetCertificatesFile("common:/certs/ca-bundle.crt")` + `InitClientCertificates()` + peer/host verification: confirm a
+      server with a public certificate (a test one) is accepted and a self-signed one is refused.
+- [ ] **Registry.** The session survives a channel restart and a reboot; signing out removes it (restart and see the sign-in); the device id
+      survives sign-out and a channel update. The registry's size limit is no concern (nine short values).
+- [ ] **Sign-in dialogs.** `StandardKeyboardDialog` for the address, the user name and the password: the password is masked
+      (`textEditBox.secure`), OK and Cancel work, Back on a dialog is the same as Cancel (the screen then reads "Press OK to start again").
+      Dialogs opened from a child of the scene (`m.top.getScene().dialog`) take focus and give it back to the sign-in screen.
+- [ ] **Sign-out key.** Rewind on the live screen opens "Sign out?"; the live scene's own keys still work otherwise. Check no remote
+      sends another meaning for it, and whether the picture stops and the sign-in starts.
+- [ ] **A stored session skips the sign-in**, and a `streamUrl=` launch argument still goes straight to the live scene without one.
+- [ ] **Nothing is printed.** With the debug console open through a whole sign-in, a failure and a sign-out: no URL, header, body, key or
+      server text appears.
+- [ ] **`ParseJson` on hostile bodies.** Every answer goes through `ParseJson` (`JfJsonRoot`, `StrictJson`). Does a malformed body make `ParseJson`
+      print an excerpt of it to the debug console (the headless interpreter prints `ParseJSON: Expected double-quoted property name ... at
+      position N`; check whether a device prints any of the body, which could be a token or server text)? And how does it behave on deep
+      nesting (a body of 100,000 `[`): an error, a crash of the Task, or memory exhaustion? Use a synthetic body; record the firmware.
+
+
+## Sign in, load the library, watch the guide it makes (integration demo, #8, #9, #10)
+
+Nothing here has run: the headless tests cover the pure parts (the snapshot fetch machine, the engine, the playback decisions and
+that the ids agree), not one SceneGraph node. Use a throwaway Jellyfin 12 server with synthetic media only. Do not write an address, a
+user name, a title or a token in the notes: write what the screen and the player did.
+
+- [ ] **Flow.** Sideload one build (`npm run build:debug` for a private test server over http, see `docs/debug-signin.md`). Sign-in shows
+      first; after signing in a card "Loading your library" shows with counts only (titles, series, collections); then "Choosing your
+      channels"; then the picture and the banner of the lowest channel.
+- [ ] **Time.** Note how long each step takes on the Roku (the library fetch, the engine). The engine was measured only headless (about
+      1.7 s a candidate on a PC); the time budget is 120 s and, when it runs out, the message "Your library could not be turned into
+      channels" shows instead of a lineup.
+- [ ] **Titles and numbers.** The guide's rows carry the server's titles (capped at 80 characters) and the channel numbers of the starters.
+      A film and an episode both play from their own offset into the hour.
+- [ ] **Too small a library.** With a server holding a handful of items, the fixed message "Your library does not have enough to fill the
+      channels yet" shows and OK tries again; nothing plays and no stand-in channel shows.
+- [ ] **Load failure.** Stop the server during the fetch: the fixed message "Your library could not be loaded" shows; OK tries again.
+- [ ] **Session expired.** Revoke the device's token on the server (Dashboard, Devices) and relaunch, or press OK on a failed load after
+      revoking: the app returns to sign-in (the stored session is cleared) rather than retrying forever.
+- [ ] **Playback of an engine item.** Tune a channel: the item on air plays at the offset the clock gives, and a 401 from the stream (an
+      expired token mid-programme) shows "Playback problem" (the player's error does not say why; a 401 on playback does not sign out yet).
+- [ ] **Sign-out.** Rewind, Sign out: the picture stops, the lineup and the library are gone, sign-in shows; signing in as another user
+      starts a fresh load (no channel of the earlier user).
+- [ ] **No fallback.** With a session, the synthetic and stand-in lineups never show, even with the launch argument `syntheticLibrary=1`.
+
+## Snapshot fetch (#8)
+
+`SnapshotTask` cannot run under `brs`; the state machine behind it (`JfSnapshotFetch.bs`) is tested headless (`tests/jfsnapshotfetch.test.brs`).
+Use a synthetic or a throwaway test server, never a real library.
+
+- [ ] **Snapshot memory budget (the real number is owed).** The caps count entries (`JfMaxTotalItems()`, 50,000 of each kind, and the
+      collections and their members in all) and the fetch keeps a running total of the sizes of all the answers it read, failing `ServerError`
+      past `JfSnapshotMaxBytes()` (`JfSnapshotFetch.bs`). The 64 MiB there is a conservative GUESS, not a measurement. On the lowest-end
+      Roku, build a synthetic library at the item cap (with long overviews/genres, and many collections) and record the memory of the
+      `SnapshotTask` thread and of the node-field copy of the result (the snapshot is copied when `result` is set; doubles and `invalid`
+      members may not survive the copy: check). Then set `JfSnapshotMaxBytes()` and the entry caps from that, and record the numbers here.
+      The size counted is the body's text length or a plain-digits `Content-Length`, whichever is larger (a floor on bytes): check that
+      `Content-Length` is visible on a device.
+- [ ] **A changed session stops the fetch.** Start a fetch against a throwaway server, sign out (and, separately, sign in as another user) while
+      it runs: it ends `SessionExpired` and the server sees no further request.
+- [ ] **Cancel works when the store clear fails.** The scene sets `SnapshotTask.cancel` on sign-out. With a store that cannot be cleared (the
+      sign-out message about not forgetting the sign-in shows), sign out while a fetch runs: the server sees no further request from the old
+      token. Also sign in twice without a sign-out between (a second sign-in has a new serial in `m.global.session`): the first library goes,
+      the second loads, and the guide never shows the first's titles.
