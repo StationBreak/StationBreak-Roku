@@ -3264,18 +3264,19 @@ section("6o playback info wiring", () => {
     .filter(Boolean);
   const printsInLive = live
     .split("\n")
-    .filter((line) => /^\s*(print\b|\?)/i.test(line));
+    .filter((line) => /(^|:|\bthen)\s*(print\b|\?)/i.test(line));
+  // Best effort: a one-line scan for the obvious cases (a rename, an alias or an argument spread over lines would pass); it guards against a careless edit.
   record(
     "tracks are set before play and only there: SubtitleTracks is named once in src, in playItem, set before the content's one update() and before the content reaches the player, and nothing in the scene prints",
     trackNames.length === 1 &&
-      (play.match(/\.update\(/g) || []).length === 1 &&
+      (play.match(/\.update\(/gi) || []).length === 1 &&
       play.indexOf("fields.SubtitleTracks = tracks") >= 0 &&
       play.indexOf("fields.SubtitleTracks = tracks") <
         play.indexOf("content.update(fields, true)") &&
       play.indexOf("content.update(fields, true)") <
         play.indexOf("m.video.content = content") &&
       printsInLive.length === 0 &&
-      !/JfDebugTrace\([^\n]*\b(fields|content|tracks|TrackName)\b/.test(
+      !/JfDebugTrace\([^\n]*\b(fields|content|tracks|TrackName|token|result\.value\.(url|httpHeaders))\b/i.test(
         live.replace(/"[^"\n]*"/g, '""'),
       ),
     "SubtitleTracks is named outside playItem, set after the content reaches the player (the platform fetches nothing for tracks added to a playing content), updated a second time, or the scene prints or traces the content, the fields or the track list (they hold the sidecar URL and the Authorization header)",
@@ -3289,8 +3290,10 @@ section("6o playback info wiring", () => {
   record(
     "the content's HttpHeaders is exactly one Authorization entry (a custom header survives a cross-origin redirect, so the token goes only in Authorization)",
     /httpHeaders: \["Authorization: " \+ authorization\]/.test(urlSrc) &&
-      (urlSrc.match(/httpHeaders:/g) || []).length === 1,
-    "PlaybackContent's httpHeaders is not exactly one Authorization entry",
+      (urlSrc.match(/httpHeaders:/gi) || []).length === 1 &&
+      (live.match(/httpheaders/gi) || []).length === 2 &&
+      /HttpHeaders: result\.value\.httpHeaders/.test(play),
+    "PlaybackContent's httpHeaders is not exactly one Authorization entry, or the scene puts anything else on the content's HttpHeaders (it must copy result.value.httpHeaders and name HttpHeaders only in that one assignment)",
   );
   record(
     "the task reads the stored session itself (read-only), checks it and cancel just before it sends, asks with a 3 s wait and puts only the reduced answer on its result",

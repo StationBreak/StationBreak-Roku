@@ -217,7 +217,7 @@ committed). Do not paste a URL, a token or a server address into the notes: writ
       reverse proxy in front of it shows an authenticated request, not a 401), and that playback starts. If `HttpHeaders` is not a
       ContentNode field on a model, or is not sent on segments, switch to an `roHttpAgent` with `AddHeader` and `m.video.setHttpAgent`.
       **Release blocker (a):** check the header is not sent to another host if the master playlist, a variant playlist or a segment
-      redirects (a leaked token otherwise). The header is only ever set on content whose master URL `PlaybackContent` built from the
+      redirects (a leaked token otherwise). The #123 batch measured that the Video node drops Authorization on a cross-origin redirect of the sidecar URL and keeps custom headers (docs/design/captions-slice2-playbackinfo.md, "Device findings"): the same platform, so the token must stay in Authorization only. The header is only ever set on content whose master URL `PlaybackContent` built from the
       session's own base URL; never on a server-supplied URL.
 - [ ] **RELEASE BLOCKER (b): no playlist carries a key.** Jellyfin's own playlists can carry `api_key=` in the variant and segment URLs (the reference strips
       it in its media client). Check whether the server's playlists for this request do on Jellyfin 12; if so, those URLs expose the
