@@ -40,6 +40,23 @@ submission and check the points marked "unverified".
   line**, keeping `setCertificatesFile` and both `enablePeerVerification` / `enableHostVerification` calls, and run the device checklist's certificates item
   afterwards. Until then the static-analysis check may flag it.
 
+## Static-analysis self-audit (#123, row 9 and the static-analysis items; read from the repo, 2026-11-19)
+Roku's Static Analysis tool reports **errors** (the channel fails certification) and **warnings** (it may fail now or later, or hurt performance). The list below is
+from search summaries of Roku's Static Analysis pages and the Spring and Fall 2026 update posts (unverified against Roku's text); the full message list was not
+found, and the Developer Dashboard's own report is the place to confirm the open points.
+- **A deprecated API we use, with a deadline.** `roHttpAgent.InitClientCertificates()` is deprecated; per the summaries Static Analysis **warns now and reports an
+  error from 1 April 2027 that blocks publishing**. `src/source/platform/TaskTransfer.bs:66` calls it (see above). Proposed, not made: remove that one line, keep
+  `setCertificatesFile` and both `enable*Verification` calls, run the device checklist's certificates item. The owner decides.
+- **Manifest (`src/manifest`), all present:** `title`; `major_version`/`minor_version`/`build_version` (0/1/0: Roku flags only a manifest where every version attribute
+  is 0); `ui_resolutions=fhd`; `rsg_version=1.3` (a warning now, an error from 1 October 2026); `supports_input_launch=1`; `mm_icon_focus_fhd`/`hd`; `splash_screen_fhd`/
+  `hd`/`sd`. Image sizes measured from the PNG headers: focus icons 540x405 (FHD) and 290x218 (HD), splash screens 1920x1080, 1280x720 and 720x480 (a test covers them,
+  section 6i). `bs_const` is fine. The minimum firmware is a Developer Dashboard upload field, not a manifest key (owner action at upload; 15.1.0 or later for the check).
+- **API use in `src/`, nothing flagged:** `roDeviceInfo` only for `getRandomUUID` (`SignInScene.bs`, `SnapshotTask.bs`), none of the deprecated getters; `roAppInfo.getVersion()`
+  is the app version; no `roChannelStore`, sockets, `Eval`/`Run`, `roScreen`/`roList` or `GetGlobalAA`; the only `print` is in the debug helper (`JfDebug.bs`, debug builds);
+  `roUrlTransfer` only in `TaskTransfer.bs`, inside Tasks, never on the render thread; beacons are the local `signalBeacon` calls. `bsc` and `bslint` pass.
+- **Not applicable:** subscriptions and Roku Pay (Enhanced Subscription Recovery); an in-channel screensaver (Req 4.5: nothing implements one).
+- **Open (needs Roku's pages or the Dashboard report):** whether `ui_resolutions=fhd` alone is accepted; any Static Analysis message about `bs_const` or the splash screens.
+
 ## Already covered elsewhere
 Launch beacons, deep linking, the manifest art and `rsg_version=1.3`: `#123` rows 2 to 4, 7, 8 and `docs/deep-linking.md`. The minimum firmware (15.1.0 or later for
 the static-analysis check) is the Developer Dashboard's upload field, not a manifest key (row 9, owner action at upload).
