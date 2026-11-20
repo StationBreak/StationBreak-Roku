@@ -181,30 +181,37 @@ redirected subtitle fetch: device checks; do not treat "Redirected" as protectio
 3. Items whose versions have ids other than the item id get no subtitles until a version picker exists: acceptable? (Answered by the owner's parity direction: a version choice is planned, subtitles-chip.md.)
 
 ## Device findings and the decisions they led to (the #123 batch, 2026-11-19; no device needed to decide)
-Counts and timings only, from the owner-approved run on one firmware. See also `docs/spikes/roku-subtitle-headers.md`.
+Counts and timings only, from the owner-approved run on one firmware (the version was not recorded). See also `docs/spikes/roku-subtitle-headers.md`.
 
 1. **Tracks must be set before play** (the spike: a track added to content that is already playing fetches nothing, and playback sat at 0 % buffering).
-   The scene obeys it by construction: `SubtitleTracks` is assigned in exactly one place, `playItem`, in the content's single `update()` call, before
-   `m.video.content` is set (a source check, section 6o, fails on any other assignment). **A late PlaybackInfo answer is never applied to the picture that
-   is already playing** (that is the design: a miss plays without a track and the answer serves the next tune of that item). A re-play with a track is
-   the picker slice's `retuneAt`.
-2. **The late sidecar GET after a flip to a never-visited channel (#136) is neither a retry nor a late track set.** A flip wants the item on air after
-   the 150 ms quiet period (`piWantOnAir`) and the tune follows at the 0.4 s settle, so the PlaybackInfo POST starts about 0.25 s before the tune. When the
-   answer is in before `playItem` runs, that first air of the channel is a cache **hit**: `SubtitleTracks` is set before play and the platform fetches the
-   sidecar a few hundred milliseconds after the picture starts (0.6 to 0.8 s after the POST). After the launch tune there is no earlier want, so the first
-   air is a miss (no track, no GET); that is the difference seen. The app sends one POST per item per quiet window (the scheduler allows one per second)
-   and never fetches a sidecar itself; the GET is the platform's. Nothing in the app can send it later than play. Whether the platform retries a sidecar
-   fetch is not something the app can see; the cue appearing about 5 s after one tune is the platform's fetch and parse (or the cue's own time), not an
-   app timer.
+   The scene obeys it by construction: `SubtitleTracks` is named in exactly one place in `src/`, `playItem`, set in the content's single `update()` call before
+   `m.video.content` is set. Section 6o checks exactly that (the name, case-insensitive, once over `src/components` and `src/source`; one `update(` in
+   `playItem`; the order), and that the scene has no `print` and traces neither the content, the fields nor the tracks (they hold the sidecar URL and the
+   Authorization header). **A late PlaybackInfo answer is never applied to the picture that is already playing** (that is the design: a miss plays without a track and the answer
+   serves the next tune of that item). A re-play with a track is the picker slice's `retuneAt`.
+2. **The late sidecar GET after a flip to a never-visited channel (#136) is neither a retry nor a late track set.** For a single flip from rest: a flip wants
+   the item on air after the 150 ms quiet period (`piWantOnAir`) and the tune follows at the 0.4 s settle, so the PlaybackInfo POST starts about 0.25 s
+   before the tune. When the answer is in before `playItem` runs, that first air of the channel is a cache **hit**: `SubtitleTracks` is set before play and
+   the platform fetches the sidecar a few hundred milliseconds after the picture starts (0.6 to 0.8 s after the POST). After the launch tune there is no
+   earlier want, so the first air is a miss (no track, no GET); that is the difference seen. The lead does not hold when the slot is busy or a start happened
+   within the last second (surfing: the poll runs every second and the minimum gap can push the start past the tune, so that landing is a miss), and a deep
+   link or a guide tune has no earlier want either (misses, like the launch). The app sends one POST per item per quiet window (the scheduler allows one per
+   second) and never fetches a sidecar itself; the GET is the platform's, and nothing in the app can send it later than play. Whether the platform retries a
+   sidecar fetch is not something the app can see (see item 4: two GETs per hit are recorded and unexplained); the cue appearing about 5 s after one tune
+   is the platform's fetch and parse (or the cue's own time), not an app timer.
 3. **Authorization is dropped on a cross-origin redirect of the sidecar URL; custom headers are kept (#137).** A sidecar behind a redirect is then
-   refused by the server. The app's contract is that this means **no captions for that stream**: it never sets an error card (the error branch of
-   `onVideoState` reacts only to the video's own `error` state, and the spike showed a refused sidecar as "no captions, nothing else"), never retries (the
-   app does not fetch sidecars), and never logs a URL (the track list and URLs are not printed or traced; the 6o check above). Whether a refused sidecar
-   can ever raise the video's `error` state is a device check, listed with the batch for the next run.
-4. **With system captions Off the platform still fetches the sidecar (2 GETs on a hit) although no cue shows (#137).** Decision: **keep offering the
-   track** (accept the fetch). Reasons: Roku's "On instant replay" and "When mute" modes and a viewer turning captions On from Settings mid-item need the
-   track to be on the content before play (it cannot be added later, item 1), so skipping it when the mode reads Off would make captions unavailable until
-   the next tune; the cost is one small sidecar per hit, and a hit only exists after an answer that is cached for ten minutes. The cost that is real is a
-   server extraction for an EMBEDDED text subtitle, once per item (the server caches the result). **Owner point:** skip the track when the global mode
-   reads Off (`roDeviceInfo.GetCaptionsMode()`, unverified) to save that extraction, at the price above.
-
+   refused by the server. The app is **designed** so that this means no captions for that stream: it sets no error card for it (the error branch of
+   `onVideoState` reacts only to the video's own `error` state, and the spike showed a refused sidecar as "no captions, nothing else"), never retries (the app
+   does not fetch sidecars), and never logs a URL (6o above). **Unverified on a device:** that a refused sidecar never raises the video's `error` state (it would
+   stop the stream, show the problem card and start a session check). **Which origin changes the batch exercised is not recorded** (host only, or also scheme
+   and port), nor the firmware: add "a redirect to the same host over http, and to another port" to the next device run (an older libcurl kept credentials
+   when only the scheme or port changed). **Invariant that other code now relies on: the token goes only in the `Authorization` header, never in a custom
+   header** (custom headers survive a redirect); `PlaybackContent`'s `httpHeaders` is exactly one `Authorization` entry (`tests/playback.test.brs` and 6o pin it).
+4. **With system captions Off the platform still fetches the sidecar, 2 GETs on a hit, although no cue shows (#137).** Two GETs for one track is itself
+   unexplained (a platform retry or a double fetch; the count with captions On was not recorded here): an open device check, with the count with captions On.
+   Decision: **keep offering the track** (accept the fetch). The reason is the viewer who turns captions On while this item plays (from Roku Settings; the
+   remote's options key opens the guide here): the track must be on the content before play and cannot be added later (item 1), so skipping it when the
+   global mode reads Off would leave that viewer without captions until the next tune. ("On instant replay" and "When mute" are separate modes from Off, so
+   they are not an argument either way.) The cost is one small sidecar request per hit (two per hit as measured) to the session's own server, with the same
+   header as every other request, and the server's extraction of an EMBEDDED text subtitle, once per item (the server caches the result). **Owner point:**
+   skip the track when the global mode reads Off (`roDeviceInfo.GetCaptionsMode()`, unverified) to save that cost, at the price above.

@@ -3109,7 +3109,8 @@ section("6n playback info", () => {
 // 6o. The captions slice's PlaybackInfo wiring (components/LiveScene.bs, PlaybackInfoTask.*, source/platform/TaskSession.bs). SceneGraph does not run headless, so these are
 // source checks, each anchored to its routine's body (full-line comments stripped): the gate before a store, "notsent" never stored, SessionExpired to the
 // session check, the teardown at the top of endSession and in dropLineup, one node kept as the slot holder, one track, the master URL untouched, the task
-// reading the stored session itself and checking it and `cancel` before it sends, no token on a field.
+// reading the stored session itself and checking it and `cancel` before it sends, no token on a field; and the device findings' rules (#136, #137): tracks
+// are set once, before play, nothing prints the content, and the only content header is Authorization.
 section("6o playback info wiring", () => {
   const read = (...parts) =>
     fs.readFileSync(path.join(root, "src", "components", ...parts), "utf-8");
@@ -3245,19 +3246,51 @@ section("6o playback info wiring", () => {
       /PlaybackSubtitleAddress\(session\.baseUrl\)/.test(tracksFor),
     "playItem changed the master input, or the tracks are not one entry from the cache",
   );
-  const trackAssigns = live.match(/(?<![A-Za-z])SubtitleTracks/g) || [];
+  // Every .bs under src/components and src/source, full-line comments stripped: SubtitleTracks (BrightScript names are case-insensitive) is named once.
+  const walk = (dir) =>
+    fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) return walk(full);
+      return entry.name.endsWith(".bs") ? [full] : [];
+    });
+  const trackNames = ["components", "source"]
+    .flatMap((dir) => walk(path.join(root, "src", dir)))
+    .map((file) =>
+      strip(fs.readFileSync(file, "utf-8")).match(
+        /(?<![A-Za-z])subtitletracks/gi,
+      ),
+    )
+    .flat()
+    .filter(Boolean);
+  const printsInLive = live
+    .split("\n")
+    .filter((line) => /^\s*(print\b|\?)/i.test(line));
   record(
-    "tracks are set before play and only there: SubtitleTracks is assigned only in playItem, before the content reaches the player, and the track list is never printed or traced",
-    trackAssigns.length === 1 &&
+    "tracks are set before play and only there: SubtitleTracks is named once in src, in playItem, set before the content's one update() and before the content reaches the player, and nothing in the scene prints",
+    trackNames.length === 1 &&
+      (play.match(/\.update\(/g) || []).length === 1 &&
       play.indexOf("fields.SubtitleTracks = tracks") >= 0 &&
       play.indexOf("fields.SubtitleTracks = tracks") <
         play.indexOf("content.update(fields, true)") &&
       play.indexOf("content.update(fields, true)") <
         play.indexOf("m.video.content = content") &&
-      !/(print|JfDebugTrace)[^\n]*(SubtitleTracks|TrackName|tracks)/i.test(
-        live,
+      printsInLive.length === 0 &&
+      !/JfDebugTrace\([^\n]*\b(fields|content|tracks|TrackName)\b/.test(
+        live.replace(/"[^"\n]*"/g, '""'),
       ),
-    "SubtitleTracks is set outside playItem or after the content reaches the player (the platform fetches nothing for tracks added to a playing content), or the track list or a sidecar URL is printed or traced",
+    "SubtitleTracks is named outside playItem, set after the content reaches the player (the platform fetches nothing for tracks added to a playing content), updated a second time, or the scene prints or traces the content, the fields or the track list (they hold the sidecar URL and the Authorization header)",
+  );
+  const urlSrc = strip(
+    fs.readFileSync(
+      path.join(root, "src", "source", "playback", "PlaybackUrl.bs"),
+      "utf-8",
+    ),
+  );
+  record(
+    "the content's HttpHeaders is exactly one Authorization entry (a custom header survives a cross-origin redirect, so the token goes only in Authorization)",
+    /httpHeaders: \["Authorization: " \+ authorization\]/.test(urlSrc) &&
+      (urlSrc.match(/httpHeaders:/g) || []).length === 1,
+    "PlaybackContent's httpHeaders is not exactly one Authorization entry",
   );
   record(
     "the task reads the stored session itself (read-only), checks it and cancel just before it sends, asks with a 3 s wait and puts only the reduced answer on its result",

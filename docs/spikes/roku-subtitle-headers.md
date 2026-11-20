@@ -39,5 +39,7 @@ Captions rendered with the system caption setting On:
   renders; subtitles inside the HLS playlist did not render here, so that route (which would also change the master URL) is not an option.
 - Firmware version: **not recorded; add at the next approved device run** (listed on the certification checklist, #123).
 - Not settled: several `SubtitleTracks` at once (the spike had one; whether the platform fetches all of them up front is the server-extraction
-  question in the design note); whether `Authorization` is forwarded when the sidecar URL redirects to another origin; ISO 639-2 B vs T codes; whether
-  a playing content can gain `SubtitleTracks` after play. These stay on the device checklist.
+  question in the design note); ISO 639-2 B vs T codes. These stay on the device checklist.
+- Settled later (the #123 batch, `docs/design/captions-slice2-playbackinfo.md`, "Device findings"): `Authorization` is dropped on a cross-origin redirect of
+  the sidecar URL and custom headers are kept (which origin changes were exercised, and the firmware, are not recorded); tracks must be set before play (a
+  track added to content that is already playing fetches nothing).
