@@ -3245,6 +3245,21 @@ section("6o playback info wiring", () => {
       /PlaybackSubtitleAddress\(session\.baseUrl\)/.test(tracksFor),
     "playItem changed the master input, or the tracks are not one entry from the cache",
   );
+  const trackAssigns = live.match(/(?<![A-Za-z])SubtitleTracks/g) || [];
+  record(
+    "tracks are set before play and only there: SubtitleTracks is assigned only in playItem, before the content reaches the player, and the track list is never printed or traced",
+    trackAssigns.length ===
+      (play.match(/(?<![A-Za-z])SubtitleTracks/g) || []).length &&
+      play.indexOf("fields.SubtitleTracks = tracks") >= 0 &&
+      play.indexOf("fields.SubtitleTracks = tracks") <
+        play.indexOf("content.update(fields, true)") &&
+      play.indexOf("content.update(fields, true)") <
+        play.indexOf("m.video.content = content") &&
+      !/(print|JfDebugTrace)[^\n]*(SubtitleTracks|TrackName|tracks)/i.test(
+        live,
+      ),
+    "SubtitleTracks is set outside playItem or after the content reaches the player (the platform fetches nothing for tracks added to a playing content), or the track list or a sidecar URL is printed or traced",
+  );
   record(
     "the task reads the stored session itself (read-only), checks it and cancel just before it sends, asks with a 3 s wait and puts only the reduced answer on its result",
     /taskStoredSession\(\)/.test(task) &&
