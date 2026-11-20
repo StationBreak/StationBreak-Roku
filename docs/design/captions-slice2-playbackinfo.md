@@ -60,7 +60,7 @@ usually answers before the picture would start. Misses are guide jumps, a cold l
   cache also stores the session fingerprint (`ResultGateFingerprint`) and treats another fingerprint as a miss and clears itself, as defence in
   depth. Tests: account A stores, account B looks up: a miss.
 - Holds a **reduced** entry only: for a usable source its `id` and its subtitle streams (`kind`, `index`, `codec`, `language`, `isForced`,
-  `delivery`) with `defaultSubtitleIndex`. `kind` stays (`JfSubtitleUrl` needs it). `language` is kept only as a 2 or 3 letter code, else invalid (the
+  `delivery`, and since the chip's stream-flags slice `isDefault`, `commentary`, `sdh`, `description`: `docs/design/subtitles-chip.md`) with `defaultSubtitleIndex`. `kind` stays (`JfSubtitleUrl` needs it). `language` is kept only as a 2 or 3 letter code, else invalid (the
   server's text never reaches a track field). Never `name`, `transcodeReasons`, a path, a URL, a token or the answer's `playSessionId` (dropped on
   purpose: the master URL contract does not change). At most 32 entries (oldest out), 10 minute lifetime.
 - **Three kinds of entry:** a source with subtitles; **"no subtitles"** (an answer with no usable source, or whose source id is not the item id, or
@@ -151,22 +151,23 @@ channels is bounded by that one track, not by this design; the up-front-fetch de
 parse cap, not a read cap (`JfTransfer` reads the whole body); that is the existing transport's limit and this plan does not claim to bound it.
 The spike measured that the platform sends the content's `HttpHeaders` on a `SubtitleTracks` fetch (one firmware), so the sidecar carries the token
 in the header only and the same origin rule applies as for the master playlist and segments; a refused fetch is just no captions.
-Open: whether `roUrlTransfer` forwards the Authorization header across origins on a redirect (the transport has been measured following a cross-origin
-307/308; this applies to every token call, and prefetching adds up to one per second while the viewer surfs): a device check; do not treat "Redirected"
-as protection until it is known. Settled for the Video platform's sidecar fetch only ("Device findings" below): Authorization is dropped on a cross-origin
-redirect, custom headers are kept; that does NOT answer `roUrlTransfer`.
+Reported by the #123 device batch (counts only, a Streaming Stick on firmware 15.3.4; "Device findings" below), verbatim: "on a cross-origin redirect of the sidecar URL, Authorization
+is dropped and custom headers are kept (same for roUrlTransfer)". So Authorization is dropped on a cross-origin redirect, for the Video platform's sidecar fetch and, per the "(same for
+roUrlTransfer)" remark, for `roUrlTransfer`, the transport of every token call (prefetching adds up to one per second while the viewer surfs). **Which kind of origin change the rig
+made (host, scheme or port) is NOT recorded**, so none of the three is established; an older libcurl kept credentials when only the scheme or port changed. Whether the "(same ...)"
+remark also covers the custom-headers half for `roUrlTransfer` is not stated; do not rely on it. Do not treat "Redirected" as protection beyond what was measured.
 
 ## Slices (no dead code: each is visible)
 1. **Cache + task + landing and miss fetch**, with `SubtitleTracks` (**one track**) on a **cache hit only** (D = 0), `mediaSourceId` unchanged: the
    pure cache, the one-running/pending/min-gap scheduler (pure, headless), the gate decision in `ResultGate.bs` (reusing `ResultGateSameSignIn` and
    `ResultGateFingerprint`, covering `SessionExpired` A then B), `stopPlaybackInfo`, the thin task, the origin-equality test.
    crew:architecture and crew:security.
-2. **Next-item prefetch** (needs no device measurement), so a block change is a hit.
+2. **Next-item prefetch** so a block change is a hit. Gated on the redirect check in the Device checklist below: treat it as UNMET until a device run records which origin change (host, scheme, port) drops Authorization for `roUrlTransfer`, or the owner decides that the unrecorded "cross-origin" evidence is enough.
 3. **The bounded wait on a miss**, after the device measurement: `PlaybackInfoWait`, the pending-tune state and its cancel paths.
 4. **Wider track cap** (after the up-front-fetch check) and **the forced default** (`Video.subtitleTrack`).
 
 ## Device checklist (before the later slices rely on it)
-- Does **`roUrlTransfer`** (the transport of the PlaybackInfo and every token call) forward the Authorization header across origins on a redirect? This must be answered **before the next-item prefetch slice** (prefetch adds token calls while the viewer surfs). The #123 batch answered it for the Video node's sidecar fetch only ("Device findings" below), and for a cross-origin change of host only as far as is recorded: the scheme and port cases (the same host over http, another port) stay open, for both the Video node and `roUrlTransfer`.
+- Does **`roUrlTransfer`** (the transport of the PlaybackInfo and every token call) forward the Authorization header across origins on a redirect? The #123 batch reported (see the verbatim sentence above) Authorization dropped on a cross-origin redirect, "same for roUrlTransfer", without recording the kind of origin change; so this gate for the **next-item prefetch slice** (prefetch adds token calls while the viewer surfs) stays **unmet** until a run records the host, scheme and port cases (the same host over http, another port, another host), or the owner decides the evidence is enough.
 - PlaybackInfo round trip on this server, warm and cold (sets D, and whether waiting is worth it).
 - ~~Can a playing content gain `SubtitleTracks`, or must they be set before play?~~ Settled: tracks must be set before play ("Device findings" below).
 - Does the platform fetch all `SubtitleTracks` URLs up front when there are several (server extraction cost)? **Gates widening the cap.**
@@ -181,7 +182,7 @@ redirect, custom headers are kept; that does NOT answer `roUrlTransfer`.
 3. Items whose versions have ids other than the item id get no subtitles until a version picker exists: acceptable? (Answered by the owner's parity direction: a version choice is planned, subtitles-chip.md.)
 
 ## Device findings and the decisions they led to (the #123 batch, 2026-11-19; no device needed to decide)
-Counts and timings only, from the owner-approved run on one firmware (the version was not recorded). See also `docs/spikes/roku-subtitle-headers.md`.
+Counts and timings only, from the owner-approved run on one firmware (a Streaming Stick, 15.3.4). See also `docs/spikes/roku-subtitle-headers.md`.
 
 1. **Tracks must be set before play** (the spike: a track added to content that is already playing fetches nothing, and playback sat at 0 % buffering).
    The scene obeys it by construction: `SubtitleTracks` is set in exactly one place in the code (`.bs`), `playItem`, in the content's single `update()` call before
@@ -200,11 +201,10 @@ Counts and timings only, from the owner-approved run on one firmware (the versio
    sidecar fetch is not something the app can see (see item 4: two GETs per hit are recorded and unexplained); the cue appearing about 5 s after one tune
    is the platform's fetch and parse (or the cue's own time), not an app timer.
 3. **Authorization is dropped on a cross-origin redirect of the sidecar URL; custom headers are kept (#137).** A sidecar behind a redirect is then
-   refused by the server. This is the Video platform's fetch of the sidecar; it does not answer `roUrlTransfer` (the open check above). The app is **designed** so that this means no captions for that stream: it sets no error card for it (the error branch of
+   refused by the server. The batch comment's "finding 4" (not this note's item 4) also says "(same for roUrlTransfer)"; this paragraph is about the Video platform's sidecar fetch, and the prefetch gate (Device checklist) stays unmet until the origin change is recorded or the owner decides. The app is **designed** so that this means no captions for that stream: it sets no error card for it (the error branch of
    `onVideoState` reacts only to the video's own `error` state, and the spike showed a refused sidecar as "no captions, nothing else"), never retries (the app
    does not fetch sidecars), and never logs a URL (6o above). **Unverified on a device:** that a refused sidecar never raises the video's `error` state (it would
-   stop the stream, show the problem card and start a session check). **Which origin changes the batch exercised is not recorded** (host only, or also scheme
-   and port), nor the firmware: add "a redirect to the same host over http, and to another port" to the next device run (an older libcurl kept credentials
+   stop the stream, show the problem card and start a session check). **Which origin changes the batch exercised is not recorded** (host, scheme or port; the firmware was 15.3.4): add "a redirect to another host, to the same host over http, and to another port" to the next device run (an older libcurl kept credentials
    when only the scheme or port changed). **Invariant that other code now relies on: the token goes only in the `Authorization` header, never in a custom
    header** (custom headers survive a redirect); `PlaybackContent`'s `httpHeaders` is exactly one `Authorization` entry (`tests/playback.test.brs` and 6o pin it).
 4. **With system captions Off the platform still fetches the sidecar, 2 GETs on a hit, although no cue shows (#137).** Two GETs for one track is itself

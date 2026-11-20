@@ -159,7 +159,8 @@ sub testFlags()
     tracks = PlaybackSubtitleTracks(address, item(), e2e.source)
     check("a title-forced track sorts last and is marked forced", tracks.count() = 2 and tracks[0].Description = "eng" and tracks[1].Description = "eng (forced)")
     ' The matchers are compiled once per reduce and are fixed patterns: a hostile title with regex characters is just text.
-    check("a title made of pattern characters matches nothing and cannot break the match", not flagsOf(titled(1, "(((.*)))[[[\\", "$^*+?{", false, false)).commentary)
+    odd = flagsOf(titled(1, "(((.*)))[[[\\", "$^*+?{", false, false))
+    check("a title made of pattern characters matches nothing and cannot break the match", not odd.commentary and not odd.sdh and not odd.forced and not odd.description)
 end sub
 
 sub testCache()
