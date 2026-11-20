@@ -216,9 +216,13 @@ committed). Do not paste a URL, a token or a server address into the notes: writ
       the server sees the header on the master playlist AND on every variant playlist and segment request (the server's log or a
       reverse proxy in front of it shows an authenticated request, not a 401), and that playback starts. If `HttpHeaders` is not a
       ContentNode field on a model, or is not sent on segments, switch to an `roHttpAgent` with `AddHeader` and `m.video.setHttpAgent`.
-      **Release blocker (a):** check the header is not sent to another host if the master playlist, a variant playlist or a segment
-      redirects (a leaked token otherwise). The header is only ever set on content whose master URL `PlaybackContent` built from the
-      session's own base URL; never on a server-supplied URL.
+      **Release blocker (a):** check the header is not sent to another ORIGIN (another host, another scheme or another port, including the same
+      host over http, where the token would travel in cleartext) if the master playlist, a variant playlist or a segment redirects (a leaked token
+      otherwise). The #123 batch measured that the Video node drops Authorization on a cross-origin redirect of the SIDECAR URL and keeps custom
+      headers (docs/design/captions-slice2-playbackinfo.md, "Device findings"); it did not record which origin changes it tested, nor the firmware,
+      and a sidecar redirect does not stand in for a master playlist, variant playlist or segment redirect. The token must stay in Authorization
+      only. The header is only ever set on content whose master URL `PlaybackContent` built from the session's own base URL; never on a
+      server-supplied URL.
 - [ ] **RELEASE BLOCKER (b): no playlist carries a key.** Jellyfin's own playlists can carry `api_key=` in the variant and segment URLs (the reference strips
       it in its media client). Check whether the server's playlists for this request do on Jellyfin 12; if so, those URLs expose the
       token in the server's access log and the Roku's own network traffic, and the next step is a decision, not a fix in this slice.
