@@ -3090,7 +3090,7 @@ section("6n playback info", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 110 &&
+      ran >= 128 &&
       !out.includes("FAIL");
     record(
       "playback info",

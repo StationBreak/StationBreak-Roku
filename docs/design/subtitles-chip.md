@@ -272,7 +272,7 @@ because the row is the way to name which version to play.
 ## Slices (the one authoritative list; each live on its own; both guardians on each exact head; no device runs)
 1. **The actions row and a read-only Subtitles chip.** PR #133; the row holds one chip, nothing focusable.
 2. **Stream flags**: `JfReadStream` reads `Title`, `DisplayTitle` and `IsHearingImpaired` leniently; the ported `TrackFlags` in the reduce (four booleans, the
-   regexes compiled once); `isDefault` through the reduce; `LanguageCodes.canonical` (+ `LanguageSame`) in the task so `en-US` canonicalises; the forced-last
+   regexes compiled once); `isDefault` through the reduce; (`LanguageCodes.canonical` / `LanguageSame` in the task is NOT part of this slice as built: nothing reads a canonical language yet, so it comes back with the carry slice that does, and `en-US` stays dropped until then); the forced-last
    sort and the Off-with-forced rule use the flags. Visible: forced marking follows the reference. It comes before the picker so the forced semantics
    do not change after the picker ships.
 3. **The forced default** for viewers with no preference, `Server default` and no carry match (its own behaviour change, needs `defaultSubtitleIndex`).

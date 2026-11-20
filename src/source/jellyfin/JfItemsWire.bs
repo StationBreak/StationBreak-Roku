@@ -526,9 +526,33 @@ function JfDeliveryOf(method as dynamic) as string
     return "NONE"
 end function
 
+' The longest Title or DisplayTitle read from a track; a longer one is no title (the stream flags match words in it, JfStreamsOf).
+function JfMaxTrackTitleChars() as integer
+    return 256
+end function
+
+' A track's text field read leniently: its text when it is text of at most JfMaxTrackTitleChars() characters, else invalid. A wrong type or an overlong
+' text is no title, never a failed parse (JfReadStream is strict, so one odd title must not cost the whole answer).
+function JfLenientTitle(raw as object, key as string) as dynamic
+    value = JfMember(raw, key)
+    if not JfIsText(value)
+        return invalid
+    end if
+    return JfShort(value, JfMaxTrackTitleChars())
+end function
+
+' A track's boolean read leniently: true only for a JSON true.
+function JfLenientTrue(raw as object, key as string) as boolean
+    value = JfMember(raw, key)
+    if type(value) = "Boolean" or type(value) = "roBoolean"
+        return value
+    end if
+    return false
+end function
+
 ' One track as its read fields, or the wrong mark when it is not an object or a field it sends has the wrong type. `Type` is text and
 ' an unknown type is no kind (the track is dropped), never an error. Level and BitDepth are read leniently: anything but a whole
-' number in 32 bits is no fact.
+' number in 32 bits is no fact. So are Title, DisplayTitle and IsHearingImpaired (JfLenientTitle, JfLenientTrue).
 function JfReadStream(raw as dynamic) as dynamic
     if type(raw) <> "roAssociativeArray"
         return JfWrong()
@@ -570,12 +594,15 @@ function JfReadStream(raw as dynamic) as dynamic
         delivery: JfDeliveryOf(method),
         profile: JfNormaliseCodec(JfShort(profile, 64)),
         level: JfAsWhole(JfMember(raw, "Level"), -2147483647 - 1, 2147483647),
-        bitDepth: JfAsWhole(JfMember(raw, "BitDepth"), -2147483647 - 1, 2147483647)
+        bitDepth: JfAsWhole(JfMember(raw, "BitDepth"), -2147483647 - 1, 2147483647),
+        title: JfLenientTitle(raw, "Title"),
+        displayTitle: JfLenientTitle(raw, "DisplayTitle"),
+        isHearingImpaired: JfLenientTrue(raw, "IsHearingImpaired")
     }
 end function
 
 ' The tracks of a source as { index, kind, codec, language, channels, width, height, isExternal, isDefault, isForced, delivery,
-' position, profile, level, bitDepth } (video, audio and subtitle only, in the server's order), or the wrong mark when any entry
+' position, profile, level, bitDepth, title, displayTitle, isHearingImpaired } (video, audio and subtitle only, in the server's order), or the wrong mark when any entry
 ' is not an object or has a field of the wrong type (also on a track that is then dropped). A track with no Index cannot be chosen
 ' and is dropped, but still holds its place in the count of its kind. `position` is the 0-based position among the EMBEDDED tracks of
 ' its kind (invalid for an external subtitle, which is not in the file). Only the video's own facts (profile, level, bitDepth) are
@@ -612,6 +639,16 @@ function JfStreamsOf(raws as object) as dynamic
                     level = entry.level
                     bitDepth = entry.bitDepth
                 end if
+                ' The titles and the hearing-impaired flag are kept for audio and subtitle tracks only: the captions reduce turns them into four flags
+                ' (PlaybackInfoFlagsOf) and drops the text, so no title text goes past the fetch task.
+                title = invalid
+                displayTitle = invalid
+                hearingImpaired = false
+                if JfSame(entry.kind, "AUDIO") or JfSame(entry.kind, "SUBTITLE")
+                    title = entry.title
+                    displayTitle = entry.displayTitle
+                    hearingImpaired = entry.isHearingImpaired
+                end if
                 out.push({
                     index: entry.index,
                     kind: entry.kind,
@@ -627,7 +664,10 @@ function JfStreamsOf(raws as object) as dynamic
                     position: position,
                     profile: profile,
                     level: level,
-                    bitDepth: bitDepth
+                    bitDepth: bitDepth,
+                    title: title,
+                    displayTitle: displayTitle,
+                    isHearingImpaired: hearingImpaired
                 })
             end if
         end if

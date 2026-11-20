@@ -45,6 +45,7 @@ sub main()
     m.total = 0
     m.failed = 0
     testReduce()
+    testFlags()
     testCache()
     testSched()
     print "DONE " + stri(m.total) + " checks, " + stri(m.failed) + " failed"
@@ -56,7 +57,7 @@ sub testReduce()
     check("a matching source with text subtitles reduces to subtitles", r.kind = "subtitles" and r.source <> invalid)
     check("the source keeps its id and default index", r.source.id = item() and r.source.defaultSubtitleIndex = 2)
     check("only the text subtitle streams are kept (separate or embedded)", r.source.streams.count() = 2)
-    check("a stream keeps only kind, index, codec, language, isForced and delivery", r.source.streams[0].count() = 6 and r.source.streams[0].kind = "SUBTITLE" and r.source.streams[0].index = 2)
+    check("a stream keeps only kind, index, codec, language, isForced, delivery, isDefault and the four flags", r.source.streams[0].count() = 10 and r.source.streams[0].kind = "SUBTITLE" and r.source.streams[0].index = 2)
     check("a language is lower-cased", r.source.streams[1].language = "fra")
     check("a forced flag is kept", r.source.streams[1].isForced = true and r.source.streams[0].isForced = false)
     check("an embedded text stream keeps its IN_STREAM delivery", r.source.streams[1].delivery = "IN_STREAM")
@@ -108,6 +109,48 @@ sub testReduce()
     check("an asked item id that is not an id is failed", PlaybackInfoReduce(invalid, answer([sourceOf(item(), invalid, streams)])).kind = "failed")
     check("an ok answer with no value is failed", PlaybackInfoReduce(item(), { ok: true }).kind = "failed")
     check("boxed ids and strings reduce the same", PlaybackInfoReduce(box(item()), answer([sourceOf(item(), box(2), [subOf(2, "subrip", "SEPARATE", box("eng"), false)])])).kind = "subtitles")
+end sub
+
+' A stream as the parser gives it, with the title fields the flags read (and a server hearing-impaired and forced flag).
+function titled(index as integer, title as dynamic, displayTitle as dynamic, forced as boolean, impaired as boolean) as object
+    return { kind: "SUBTITLE", index: index, codec: "subrip", language: "eng", delivery: "SEPARATE", isExternal: false, isDefault: false, isForced: forced, title: title, displayTitle: displayTitle, isHearingImpaired: impaired }
+end function
+
+function flagsOf(stream as object) as object
+    return PlaybackInfoFlagsOf(stream, PlaybackInfoFlagMatchers())
+end function
+
+' The reference's TrackFlagsTest (core/model), the same inputs and expected values, then the cases this port adds.
+sub testFlags()
+    plain = flagsOf(titled(1, "English", "English - AC3 - 5.1", false, false))
+    check("a plain track has no flags", not plain.commentary and not plain.sdh and not plain.forced and not plain.description)
+    check("a track with no titles has no flags", not flagsOf(titled(1, invalid, invalid, false, false)).commentary)
+    check("commentary from the title", flagsOf(titled(1, "Director's Commentary", invalid, false, false)).commentary)
+    check("commentary from the display title", flagsOf(titled(1, invalid, "English - Commentary - AC3", false, false)).commentary)
+    check("sdh from its abbreviation", flagsOf(titled(1, "English SDH", invalid, false, false)).sdh)
+    check("sdh from its words", flagsOf(titled(1, "English (Hearing Impaired)", invalid, false, false)).sdh)
+    check("a word that merely contains the letters is not sdh", not flagsOf(titled(1, "Sdhuvan", invalid, false, false)).sdh)
+    check("the server's hearing-impaired flag makes a track sdh whatever its title", flagsOf(titled(1, "English", invalid, false, true)).sdh)
+    check("forced from the server's flag", flagsOf(titled(1, invalid, invalid, true, false)).forced)
+    check("forced from the title", flagsOf(titled(1, "English [Forced]", invalid, false, false)).forced)
+    check("audio description from the title", flagsOf(titled(1, "English Audio Description", invalid, false, false)).description)
+    check("audio description from the display title", flagsOf(titled(1, invalid, "Descriptive Video Service", false, false)).description)
+    ' Added here (not in the reference's test): case, hyphens, the deaf and visually-impaired words, wrong types.
+    check("the matches are case-insensitive", flagsOf(titled(1, "COMMENTARY", invalid, false, false)).commentary and flagsOf(titled(1, "english sdh", invalid, false, false)).sdh)
+    check("hyphenated words match", flagsOf(titled(1, "Hearing-Impaired", invalid, false, false)).sdh and flagsOf(titled(1, "Audio-Description", invalid, false, false)).description)
+    check("deaf and visually impaired match", flagsOf(titled(1, "For the Deaf", invalid, false, false)).sdh and flagsOf(titled(1, "Visually Impaired", invalid, false, false)).description)
+    check("a title that is not text is no title", not flagsOf(titled(1, 5, true, false, false)).commentary and not flagsOf(titled(1, 5, true, false, false)).sdh)
+    check("the flags are independent", flagsOf(titled(1, "English SDH Commentary", invalid, true, false)).sdh and flagsOf(titled(1, "English SDH Commentary", invalid, true, false)).commentary and flagsOf(titled(1, "English SDH Commentary", invalid, true, false)).forced)
+    ' In the reduce: only flags and isDefault cross, never the title text; a title-forced track is a forced one (so it sorts last and is marked).
+    streams = [titled(2, "English SDH ZZMARK", "English - Commentary ZZMARK", false, false), titled(3, "Francais [Forced] ZZMARK", invalid, false, false)]
+    streams[0].isDefault = true
+    r = PlaybackInfoReduce(item(), answer([sourceOf(item(), 2, streams)]))
+    kept = r.source.streams
+    check("the reduce keeps the flags and the default flag", kept.count() = 2 and kept[0].sdh and kept[0].commentary and not kept[0].description and kept[0].isDefault and not kept[1].isDefault)
+    check("a title-forced track is a forced track in the reduce", kept[1].isForced and not kept[0].isForced)
+    check("no title text is kept anywhere in the reduced answer", instr(1, FormatJson(r), "ZZMARK") = 0 and not kept[0].doesExist("title") and not kept[0].doesExist("displayTitle"))
+    ' The matchers are compiled once per reduce and are fixed patterns: a hostile title with regex characters is just text.
+    check("a title made of pattern characters matches nothing and cannot break the match", not flagsOf(titled(1, "(((.*)))[[[\\", "$^*+?{", false, false)).commentary)
 end sub
 
 sub testCache()
