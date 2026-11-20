@@ -3248,8 +3248,7 @@ section("6o playback info wiring", () => {
   const trackAssigns = live.match(/(?<![A-Za-z])SubtitleTracks/g) || [];
   record(
     "tracks are set before play and only there: SubtitleTracks is assigned only in playItem, before the content reaches the player, and the track list is never printed or traced",
-    trackAssigns.length ===
-      (play.match(/(?<![A-Za-z])SubtitleTracks/g) || []).length &&
+    trackAssigns.length === 1 &&
       play.indexOf("fields.SubtitleTracks = tracks") >= 0 &&
       play.indexOf("fields.SubtitleTracks = tracks") <
         play.indexOf("content.update(fields, true)") &&
