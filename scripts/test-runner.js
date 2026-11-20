@@ -3114,6 +3114,8 @@ section("6n playback info", () => {
         path.join(staging, "jellyfin", "JfAuth.brs"),
         path.join(staging, "jellyfin", "JfDevice.brs"),
         path.join(staging, "jellyfin", "JfRequests.brs"),
+        path.join(staging, "playback", "PlaybackUrl.brs"),
+        path.join(staging, "playback", "PlaybackSubtitles.brs"),
         path.join(staging, "playback", "PlaybackInfoReduce.brs"),
         path.join(staging, "playback", "PlaybackInfoCache.brs"),
         path.join(staging, "playback", "PlaybackInfoSched.brs"),
@@ -3126,7 +3128,7 @@ section("6n playback info", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 110 &&
+      ran >= 128 &&
       !out.includes("FAIL");
     record(
       "playback info",

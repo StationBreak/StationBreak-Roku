@@ -10,7 +10,9 @@
 '   kind "notsent"   the task did not send (the store changed, or it was cancelled): never cached, so the item is simply asked again later
 '   A source is used only when its id equals the asked item id (compared as canonical ids), so the master URL stays `mediaSourceId = itemId`
 '   and a hit and a miss play the same version; the reduced source's id IS the asked (canonical) id, never the answer's own spelling. The play session id is dropped on purpose. The streams kept are { kind, index, codec,
-'   language, isForced, delivery }: `kind` stays because JfSubtitleUrl needs it; `language` is kept only as a 2 or 3 letter code (the
+'   language, isForced, delivery, isDefault, commentary, sdh, description }: the last four are the reference's TrackFlags (PlaybackInfoFlagsOf: the server's
+'   forced / hearing-impaired booleans plus word matches on the stream's Title and DisplayTitle, run HERE on the kept streams only; `isForced` is the flag's
+'   forced); the title text itself never leaves this function. `kind` stays because JfSubtitleUrl needs it; `language` is kept only as a 2 or 3 letter code (the
 '   server's own text never goes further), else invalid; `delivery` is SEPARATE or IN_STREAM (an embedded text subtitle is asked for as a
 '   sidecar on an HLS route). `defaultSubtitleIndex` is a range-checked HINT, not matched against the kept streams here: a consumer looks it up among them. No name, path, URL, reason list or token is kept. At most 32 streams are kept (a bound of this reduce).
 
@@ -60,11 +62,15 @@ end function
 function PlaybackInfoOfSource(source as object, asked as string) as object
     streams = []
     raw = source.lookup("streams")
+    flagMatchers = PlaybackInfoFlagMatchers()
     if type(raw) = "roArray"
         for each stream in raw
-            kept = PlaybackInfoStream(stream)
-            if kept <> invalid and streams.count() < PlaybackInfoMaxStreams()
-                streams.push(kept)
+            ' The flags are matched only while there is room: a stream past the cap is not matched.
+            if streams.count() < PlaybackInfoMaxStreams()
+                kept = PlaybackInfoStream(stream, flagMatchers)
+                if kept <> invalid
+                    streams.push(kept)
+                end if
             end if
         end for
     end if
@@ -78,8 +84,46 @@ function PlaybackInfoOfSource(source as object, asked as string) as object
     return { kind: "subtitles", reason: invalid, source: { id: asked, defaultSubtitleIndex: defaultIndex, streams: streams } }
 end function
 
-' One text subtitle stream as { kind, index, codec, language, isForced, delivery }, or invalid for anything else.
-function PlaybackInfoStream(stream as dynamic) as dynamic
+' The four word matches of the reference's TrackFlags (core/model TrackFlags.kt), compiled once per reduce. Fixed patterns, never built from server text.
+function PlaybackInfoFlagMatchers() as object
+    return {
+        commentary: CreateObject("roRegex", "commentar", "i"),
+        sdh: CreateObject("roRegex", "\bsdh\b|hearing[\s-]+impaired|deaf", "i"),
+        forced: CreateObject("roRegex", "\bforced\b", "i"),
+        description: CreateObject("roRegex", "audio[\s-]+descri|\bdescriptive\b|\bvisually[\s-]+impaired\b", "i")
+    }
+end function
+
+' What a track is for, beyond its language, as { commentary, sdh, forced, description }: the server's own forced and hearing-impaired booleans, and word
+' matches on the track's Title and DisplayTitle for the rest (a port of TrackFlags.kt: sdh = IsHearingImpaired or the SDH words, forced = IsForced or the
+' word, commentary and description from the titles alone). Only the four booleans are returned.
+function PlaybackInfoFlagsOf(stream as object, matchers as object) as object
+    commentary = false
+    sdh = JfIsTrue(stream.lookup("isHearingImpaired"))
+    forced = JfIsTrue(stream.lookup("isForced"))
+    description = false
+    for each key in ["title", "displayTitle"]
+        text = stream.lookup(key)
+        if JfIsText(text)
+            if matchers.commentary.isMatch(text)
+                commentary = true
+            end if
+            if matchers.sdh.isMatch(text)
+                sdh = true
+            end if
+            if matchers.forced.isMatch(text)
+                forced = true
+            end if
+            if matchers.description.isMatch(text)
+                description = true
+            end if
+        end if
+    end for
+    return { commentary: commentary, sdh: sdh, forced: forced, description: description }
+end function
+
+' One text subtitle stream as { kind, index, codec, language, isForced, delivery, isDefault, commentary, sdh, description }, or invalid for anything else.
+function PlaybackInfoStream(stream as dynamic, matchers as object) as dynamic
     if type(stream) <> "roAssociativeArray"
         return invalid
     end if
@@ -111,7 +155,19 @@ function PlaybackInfoStream(stream as dynamic) as dynamic
     if not JfWholeIn(index, 0, 2147483647)
         return invalid
     end if
-    return { kind: "SUBTITLE", index: index, codec: JfNormaliseCodec(codec), language: PlaybackInfoLanguage(stream.lookup("language")), isForced: JfIsTrue(stream.lookup("isForced")), delivery: delivery }
+    flags = PlaybackInfoFlagsOf(stream, matchers)
+    return {
+        kind: "SUBTITLE",
+        index: index,
+        codec: JfNormaliseCodec(codec),
+        language: PlaybackInfoLanguage(stream.lookup("language")),
+        isForced: flags.forced,
+        delivery: delivery,
+        isDefault: JfIsTrue(stream.lookup("isDefault")),
+        commentary: flags.commentary,
+        sdh: flags.sdh,
+        description: flags.description
+    }
 end function
 
 ' The language as a 2 or 3 letter lower-case code, else invalid: nothing else the server wrote about it is kept.
