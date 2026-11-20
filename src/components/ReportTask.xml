@@ -35,6 +35,7 @@
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfSession.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfSignIn.bs" />
     <script type="text/brightscript" uri="pkg:/source/platform/SessionStore.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/RegistryBudget.bs" />
     <script type="text/brightscript" uri="pkg:/source/playback/WatchLedger.bs" />
     <script type="text/brightscript" uri="pkg:/source/playback/ReportWorker.bs" />
     <script type="text/brightscript" uri="pkg:/source/playback/ReportServer.bs" />

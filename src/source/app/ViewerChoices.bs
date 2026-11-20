@@ -20,14 +20,6 @@
 ' Every function takes the registry section as an argument and uses only Read, Write, Delete and Flush, so a stand-in stands for it in
 ' the headless test.
 
-function ViewerChoicesSectionName() as string
-    return "stationbreak.lineup"
-end function
-
-function ViewerChoicesOpen() as object
-    return CreateObject("roRegistrySection", ViewerChoicesSectionName())
-end function
-
 ' The most choices kept, and the longest stored text (a registry value is small; the catalog has fewer than 100 channels).
 function ViewerChoicesMaxCount() as integer
     return 100
@@ -39,19 +31,6 @@ end function
 
 function ViewerChoicesMaxIdChars() as integer
     return 64
-end function
-
-' The registry key of an account's choices, or invalid when either ID is not a canonical ID (32 lower-case hex).
-function ViewerChoicesKey(serverId as dynamic, userId as dynamic) as dynamic
-    for each value in [serverId, userId]
-        if type(value) <> "String" and type(value) <> "roString"
-            return invalid
-        end if
-        if StrictId(value) = invalid
-            return invalid
-        end if
-    end for
-    return "choices." + serverId + "." + userId
 end function
 
 ' Whether `id` is a channel ID this store keeps: 1 to 64 characters of lower-case letters, digits, "-" and ":".
@@ -249,9 +228,11 @@ function ViewerChoicesRead(section as object, serverId as dynamic, userId as dyn
     return decoded
 end function
 
-' Stores the account's choices (an empty list removes the value). False when the IDs or the list do not pass the checks, or the store
-' refuses the value or the flush.
-function ViewerChoicesWrite(section as object, serverId as dynamic, userId as dynamic, choices as dynamic) as boolean
+' Saves the account's choices; an empty list removes the value. False when the IDs or the list are not valid, the text is too long, the registry has no room
+' for it (see RegistryBudget.bs: the oldest OTHER accounts' values are evicted first, and the write is refused when it still could not leave
+' `budget.reserve` bytes free for a session) or the store refuses it. `budget` is a RegistryBudgetNew value or invalid (no space check). The value
+' written is put last in the order list, and only ViewerChoicesMaxAccounts() accounts are kept: a write past that evicts the oldest (#93, #135).
+function ViewerChoicesWrite(section as object, serverId as dynamic, userId as dynamic, choices as dynamic, budget as dynamic) as boolean
     key = ViewerChoicesKey(serverId, userId)
     if key = invalid
         return false
@@ -262,15 +243,32 @@ function ViewerChoicesWrite(section as object, serverId as dynamic, userId as dy
     end if
     if checked.count() = 0
         section.Delete(key)
+        ViewerChoicesSetOrder(section, ViewerChoicesWithout(ViewerChoicesOrder(section), key))
         return section.Flush()
     end if
     text = ViewerChoicesEncode(checked)
     if len(text) > ViewerChoicesMaxChars()
         return false
     end if
+    if budget <> invalid
+        before = section.Read(key)
+        need = len(text) - len(before) + budget.reserve
+        if before = ""
+            need = need + len(key)
+        end if
+        if not RegistryBudgetMakeRoom(budget, need, key)
+            return false
+        end if
+    end if
     if not section.Write(key, text)
         return false
     end if
+    order = ViewerChoicesWithout(ViewerChoicesOrder(section), key)
+    order.push(key)
+    while order.count() > ViewerChoicesMaxAccounts()
+        section.Delete(order.shift())
+    end while
+    ViewerChoicesSetOrder(section, order)
     return section.Flush()
 end function
 
@@ -297,6 +295,7 @@ function ViewerChoicesForget(section as object, serverId as dynamic, userId as d
         return false
     end if
     section.Delete(key)
+    ViewerChoicesSetOrder(section, ViewerChoicesWithout(ViewerChoicesOrder(section), key))
     return section.Flush()
 end function
 

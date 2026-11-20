@@ -36,8 +36,10 @@ Never stored: the password, the user name, the Quick Connect secret, any server 
 
 - **Read** (`SessionStoreRead`): every value is re-checked as a whole (the address through `JfServerAddress`, the id, the token
   length, the format). A store that fails any check, or lacks any key, is no session: the app asks for sign-in.
-- **Write** (`SessionStoreWrite`): the session is checked first, then every key is written and the section flushed. If any step fails,
-  every key of the session is deleted again, so a half-written session is never left to be read.
+- **Write** (`SessionStoreWrite`): the session is checked first, then the registry's free space is checked (`GetSpaceAvailable()`, see
+  "The registry budget" below), then every key is written and the section flushed. If any step fails, the PREVIOUS stored session is put back
+  when it was a valid one (a failed write never clears a session that was still good), and otherwise every key of the session is deleted, so a
+  half-written session is never left to be read.
 - **Clear** (`SessionStoreClear`, sign-out): deletes the nine keys and flushes. The device id stays, so a new sign-in is the same device
   to the server.
 - **Device id** (`SessionStoreDeviceId`): the one kept, else a new one made and flushed. If it cannot be kept, none is used (a device id
@@ -54,3 +56,22 @@ The key is this port's own choice (there is no settings screen yet; the referenc
 While signed in the session is held inside `SignInScene` and is not an interface field (any component can read a field). The rest of the
 app gets `m.global.session = { baseUrl, token, deviceId }`, set on sign-in and to `{}` on sign-out. A clear that fails at sign-out
 (`SessionStoreClear` returns false) shows a fixed error, never "signed out", and is tried again before the next sign-in.
+
+## The registry budget
+
+The registry is small (about 16 KB for the whole channel on a Roku) and the session shares it with the viewer's channel choices
+(`stationbreak.lineup`, one value per account, up to 4,096 characters each, kept after sign-out). So that a full registry cannot sign the viewer
+out (#135, #93):
+
+- The session write checks the free space first. When it is short, the **oldest other account's** choices are evicted (never the signing-in
+  account's), one value at a time, until it fits. If it still does not fit, the write fails and nothing is touched.
+- A choices write must leave a **reserve** (`RegistryBudgetReserve()`, 3,072 bytes: the largest session with margin) free, evicting older
+  accounts' values to do it, and is refused when it cannot.
+- Only **three accounts'** choices are kept (`ViewerChoicesMaxAccounts()`); a write for a fourth evicts the oldest. "Oldest" is an order list
+  (`order`, the account keys space-separated, oldest first) kept in the choices section; a value in no list (written before the list existed)
+  counts as older than any listed one.
+- Item ids and other choices that later stores add (captions, docs/design/subtitles-chip.md) join the same budget; they are kept after
+  sign-out too.
+
+Code: `src/source/platform/RegistryBudget.bs`, `src/source/app/ViewerChoicesOrder.bs`.
+

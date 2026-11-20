@@ -1,0 +1,122 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The viewer's channel choices' registry key, and which accounts' choices are oldest so a full registry can give them up first (#135). Split from
+' ViewerChoices.bs so the sign-in screen can build the registry budget without the whole lineup engine in its scope. Needs CanonicalId.bs (StrictId).
+
+function ViewerChoicesSectionName() as string
+    return "stationbreak.lineup"
+end function
+
+function ViewerChoicesOpen() as object
+    return CreateObject("roRegistrySection", ViewerChoicesSectionName())
+end function
+
+' The registry key of an account's choices, or invalid when either ID is not a canonical ID (32 lower-case hex).
+function ViewerChoicesKey(serverId as dynamic, userId as dynamic) as dynamic
+    for each value in [serverId, userId]
+        if type(value) <> "String" and type(value) <> "roString"
+            return invalid
+        end if
+        if StrictId(value) = invalid
+            return invalid
+        end if
+    end for
+    return "choices." + serverId + "." + userId
+end function
+
+' ---------------------------------------------------------------------------------------------------------------- the order list and eviction
+' Which account's choices are oldest, so that a full registry can give them up first (#135). One small value under ViewerChoicesOrderKey(): the keys of
+' the stored accounts, space-separated, oldest first. A choice value that is in no order list (written before this existed) counts as older than any
+' listed one. Nothing secret is in it.
+
+function ViewerChoicesMaxAccounts() as integer
+    return 3
+end function
+
+function ViewerChoicesOrderKey() as string
+    return "order"
+end function
+
+' Whether `key` is an account's choices key: "choices." and two canonical IDs.
+function ViewerChoicesKeyOk(key as dynamic) as boolean
+    if type(key) <> "String" and type(key) <> "roString"
+        return false
+    end if
+    parts = key.split(".")
+    if parts.count() <> 3
+        return false
+    end if
+    if parts[0] <> "choices"
+        return false
+    end if
+    if StrictId(parts[1]) = invalid
+        return false
+    end if
+    return StrictId(parts[2]) <> invalid
+end function
+
+' The stored accounts' keys, oldest first: values in no order list first, then the listed ones that still have a value. A junk entry is ignored.
+function ViewerChoicesOrder(section as object) as object
+    listed = []
+    for each key in section.Read(ViewerChoicesOrderKey()).split(" ")
+        if ViewerChoicesKeyOk(key) and section.Read(key) <> "" and not ViewerChoicesHas(listed, key)
+            listed.push(key)
+        end if
+    end for
+    legacy = []
+    for each key in section.GetKeyList()
+        if ViewerChoicesKeyOk(key) and not ViewerChoicesHas(listed, key) and not ViewerChoicesHas(legacy, key)
+            legacy.push(key)
+        end if
+    end for
+    ordered = []
+    for each key in legacy
+        ordered.push(key)
+    end for
+    for each key in listed
+        ordered.push(key)
+    end for
+    return ordered
+end function
+
+function ViewerChoicesHas(keys as object, key as string) as boolean
+    for each other in keys
+        if other = key
+            return true
+        end if
+    end for
+    return false
+end function
+
+function ViewerChoicesWithout(keys as object, key as string) as object
+    kept = []
+    for each other in keys
+        if other <> key
+            kept.push(other)
+        end if
+    end for
+    return kept
+end function
+
+' Stores the order list (deleted when empty). Does not flush.
+function ViewerChoicesSetOrder(section as object, keys as object) as boolean
+    if keys.count() = 0
+        return section.Delete(ViewerChoicesOrderKey())
+    end if
+    return section.Write(ViewerChoicesOrderKey(), keys.join(" "))
+end function
+
+' Deletes the oldest stored account's choices other than `keepKey` and says whether there was one to delete (RegistryBudget's evict).
+function ViewerChoicesEvictOldest(section as object, keepKey as string) as boolean
+    order = ViewerChoicesOrder(section)
+    for each key in order
+        if key <> keepKey
+            section.Delete(key)
+            ViewerChoicesSetOrder(section, ViewerChoicesWithout(order, key))
+            section.Flush()
+            return true
+        end if
+    end for
+    return false
+end function
+

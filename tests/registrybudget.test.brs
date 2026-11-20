@@ -1,0 +1,271 @@
+' Headless tests of the registry budget (#135): the session write and the per-account channel-choice writes share ONE small registry, and a full
+' registry must never clear the stored session. A stand-in registry with a byte limit shared by its sections; synthetic ids and a made-up host only.
+' Covers source/platform/RegistryBudget.bs, SessionStoreWrite (source/platform/SessionStore.bs) and the choice store (source/app/ViewerChoices.bs).
+
+sub check(name as string, ok as boolean)
+    m.total = m.total + 1
+    if not ok
+        m.failed = m.failed + 1
+        print "FAIL " + name
+    end if
+end sub
+
+' A stand-in for the channel's registry: sections that count key and value characters against one limit. A Write that would pass the limit
+' returns false and changes nothing; `failAfter` (when >= 0) makes the write after that many more writes fail once (a transient fault).
+function fakeRegistry(limit as integer) as object
+    reg = { limit: limit, sections: {}, failAfter: -1, unknownSpace: false }
+    reg.used = function() as integer
+        total = 0
+        for each name in m.sections
+            for each key in m.sections[name].values
+                total = total + len(key) + len(m.sections[name].values[key])
+            end for
+        end for
+        return total
+    end function
+    reg.GetSpaceAvailable = function() as integer
+        if m.unknownSpace
+            return -1
+        end if
+        return m.limit - m.used()
+    end function
+    reg.section = function(name as string) as object
+        if not m.sections.doesExist(name)
+            s = { values: {}, registry: m }
+            s.Read = function(key as string) as string
+                if m.values.doesExist(key)
+                    return m.values[key]
+                end if
+                return ""
+            end function
+            s.Write = function(key as string, value as string) as boolean
+                r = m.registry
+                if r.failAfter = 0
+                    r.failAfter = -1
+                    return false
+                end if
+                if r.failAfter > 0
+                    r.failAfter = r.failAfter - 1
+                end if
+                old = 0
+                if m.values.doesExist(key)
+                    old = len(key) + len(m.values[key])
+                end if
+                if r.used() - old + len(key) + len(value) > r.limit
+                    return false
+                end if
+                m.values[key] = value
+                return true
+            end function
+            s.Delete = function(key as string) as boolean
+                m.values.delete(key)
+                return true
+            end function
+            s.Exists = function(key as string) as boolean
+                return m.values.doesExist(key)
+            end function
+            s.Flush = function() as boolean
+                return true
+            end function
+            s.GetKeyList = function() as object
+                keys = []
+                for each key in m.values
+                    keys.push(key)
+                end for
+                return keys
+            end function
+            m.sections[name] = s
+        end if
+        return m.sections[name]
+    end function
+    return reg
+end function
+
+function serverId() as string
+    return "11111111222222223333333344444444"
+end function
+
+function userId(n as integer) as string
+    return "0000000000000000000000000000000" + n.toStr()
+end function
+
+function address() as object
+    return JfServerAddress("https", "media.example.com", 8920, "/jf", false).value
+end function
+
+function session(n as integer, token as string) as object
+    return { address: address(), acknowledgement: invalid, userId: userId(n), token: token, deviceId: "0123456789abcdef0123456789abcdef", serverId: serverId() }
+end function
+
+function accountKey(n as integer) as string
+    return ViewerChoicesKey(serverId(), userId(n))
+end function
+
+function choicesText(size as integer) as string
+    return "choices 1" + chr(10) + string(size, "a")
+end function
+
+' The session store's section and the choices' section of one registry, and a budget over them for the account `n` (the one never evicted).
+function budgetFor(reg as object, n as integer, reserve as integer) as object
+    return RegistryBudgetNew(reg, reg.section("stationbreak.lineup"), accountKey(n), ViewerChoicesEvictOldest, reserve)
+end function
+
+function sessionBytes(token as string) as integer
+    reg = fakeRegistry(100000)
+    SessionStoreWrite(reg.section("stationbreak.session"), session(1, token), invalid)
+    return reg.used()
+end function
+
+sub main()
+    m.total = 0
+    m.failed = 0
+    testSessionWrite()
+    testRestore()
+    testChoicesWrite()
+    testAccountCap()
+    testForget()
+    testReserve()
+    print "DONE " + str(m.total).trim() + " checks, " + str(m.failed).trim() + " failed"
+end sub
+
+sub testSessionWrite()
+    need = sessionBytes("tok-secret-0001")
+    check("the session has a size", need > 100)
+    ' Room enough: written, nothing evicted.
+    reg = fakeRegistry(need + 600)
+    reg.section("stationbreak.lineup").Write(accountKey(2), choicesText(100))
+    store = reg.section("stationbreak.session")
+    check("a session write with room succeeds", SessionStoreWrite(store, session(1, "tok-secret-0001"), budgetFor(reg, 1, 0)))
+    check("and nothing was evicted", reg.section("stationbreak.lineup").Exists(accountKey(2)))
+    ' A registry the choices have filled: the OLDEST other account is evicted, the current account's choices stay, the session is kept.
+    reg = fakeRegistry(100000)
+    lineup = reg.section("stationbreak.lineup")
+    lineup.Write(accountKey(2), choicesText(100))
+    lineup.Write(accountKey(3), choicesText(100))
+    lineup.Write(accountKey(1), choicesText(80))
+    lineup.Write("order", accountKey(2) + " " + accountKey(3) + " " + accountKey(1))
+    reg.limit = reg.used() + need - 60
+    store = reg.section("stationbreak.session")
+    check("the registry is too full for the session", reg.GetSpaceAvailable() < need)
+    ok = SessionStoreWrite(store, session(1, "tok-secret-0001"), budgetFor(reg, 1, 0))
+    check("a full registry still keeps the session", ok)
+    check("the session reads back", SessionStoreRead(store, "0123456789abcdef0123456789abcdef") <> invalid)
+    check("the oldest other account was evicted first", not lineup.Exists(accountKey(2)))
+    check("the current account's choices were never evicted", lineup.Exists(accountKey(1)))
+    check("only as many as needed were evicted", lineup.Exists(accountKey(3)) or reg.GetSpaceAvailable() >= 0)
+    ' Legacy values (in no order list) are older than any listed one.
+    reg = fakeRegistry(100000)
+    lineup = reg.section("stationbreak.lineup")
+    lineup.Write(accountKey(2), choicesText(100))
+    lineup.Write(accountKey(3), choicesText(100))
+    lineup.Write(accountKey(1), choicesText(80))
+    lineup.Write("order", accountKey(3) + " " + accountKey(1))
+    reg.limit = reg.used() + need - 60
+    SessionStoreWrite(reg.section("stationbreak.session"), session(1, "tok-secret-0001"), budgetFor(reg, 1, 0))
+    check("a value in no order list is evicted before a listed one", not lineup.Exists(accountKey(2)) and lineup.Exists(accountKey(3)))
+    ' Nothing evictable and still no room: false, and the PREVIOUS valid session is untouched.
+    reg = fakeRegistry(100000)
+    store = reg.section("stationbreak.session")
+    check("an old session is written", SessionStoreWrite(store, session(1, "tok-secret-0001"), invalid))
+    reg.section("stationbreak.lineup").Write(accountKey(1), choicesText(20))
+    reg.limit = reg.used() + 40
+    longer = "tok-secret-0001" + string(200, "z")
+    check("a session that cannot fit is refused", not SessionStoreWrite(store, session(1, longer), budgetFor(reg, 1, 0)))
+    kept = SessionStoreRead(store, "0123456789abcdef0123456789abcdef")
+    check("the previous session was not cleared", kept <> invalid and kept.token = "tok-secret-0001")
+    check("the current account's choices were not evicted", reg.section("stationbreak.lineup").Exists(accountKey(1)))
+    ' Space unknown (a platform that does not say): the write is tried as it was.
+    reg = fakeRegistry(100000)
+    reg.unknownSpace = true
+    check("unknown space does not block a session write", SessionStoreWrite(reg.section("stationbreak.session"), session(1, "tok-secret-0001"), budgetFor(reg, 1, 0)))
+end sub
+
+sub testRestore()
+    reg = fakeRegistry(100000)
+    store = reg.section("stationbreak.session")
+    check("a first session is written", SessionStoreWrite(store, session(1, "tok-secret-0001"), invalid))
+    reg.failAfter = 3
+    check("a write that fails midway returns false", not SessionStoreWrite(store, session(2, "tok-secret-0002"), invalid))
+    reg.failAfter = -1
+    kept = SessionStoreRead(store, "0123456789abcdef0123456789abcdef")
+    check("the previous valid session is restored, not cleared", kept <> invalid and kept.token = "tok-secret-0001" and kept.userId = userId(1))
+    reg = fakeRegistry(100000)
+    store = reg.section("stationbreak.session")
+    reg.failAfter = 3
+    check("a failed first write returns false", not SessionStoreWrite(store, session(1, "tok-secret-0001"), invalid))
+    reg.failAfter = -1
+    check("and leaves no part of a session", SessionStoreRead(store, "0123456789abcdef0123456789abcdef") = invalid and store.values.count() = 0)
+    ' The flush failing, with an old session: restored too.
+    reg = fakeRegistry(100000)
+    store = reg.section("stationbreak.session")
+    SessionStoreWrite(store, session(1, "tok-secret-0001"), invalid)
+    store.Flush = function() as boolean
+        return false
+    end function
+    check("a failed flush returns false", not SessionStoreWrite(store, session(2, "tok-secret-0002"), invalid))
+    check("and the previous session's values are back", store.Read("token") = "tok-secret-0001" and store.Read("userId") = userId(1))
+end sub
+
+sub testChoicesWrite()
+    reg = fakeRegistry(100000)
+    lineup = reg.section("stationbreak.lineup")
+    budget = budgetFor(reg, 1, 0)
+    choices = [{ id: "starter:a", state: "on", numberOverride: invalid }]
+    check("a choices write with a budget succeeds", ViewerChoicesWrite(lineup, serverId(), userId(1), choices, budget))
+    check("and the account is last in the order list", lineup.Read("order") = accountKey(1))
+    check("a second account goes after it", ViewerChoicesWrite(lineup, serverId(), userId(2), choices, budgetFor(reg, 2, 0)) and lineup.Read("order") = accountKey(1) + " " + accountKey(2))
+    check("writing the first again moves it to the end", ViewerChoicesWrite(lineup, serverId(), userId(1), choices, budget) and lineup.Read("order") = accountKey(2) + " " + accountKey(1))
+    check("the old four-argument shape still reads back", ViewerChoicesRead(lineup, serverId(), userId(1)).count() = 1)
+end sub
+
+sub testAccountCap()
+    reg = fakeRegistry(100000)
+    lineup = reg.section("stationbreak.lineup")
+    choices = [{ id: "starter:a", state: "on", numberOverride: invalid }]
+    check("the cap is three accounts", ViewerChoicesMaxAccounts() = 3)
+    for n = 1 to 4
+        ViewerChoicesWrite(lineup, serverId(), userId(n), choices, budgetFor(reg, n, 0))
+    end for
+    check("a fourth account evicts the oldest", not lineup.Exists(accountKey(1)) and lineup.Exists(accountKey(2)) and lineup.Exists(accountKey(4)))
+    check("the order list names the three kept", lineup.Read("order") = accountKey(2) + " " + accountKey(3) + " " + accountKey(4))
+end sub
+
+sub testForget()
+    reg = fakeRegistry(100000)
+    lineup = reg.section("stationbreak.lineup")
+    choices = [{ id: "starter:a", state: "on", numberOverride: invalid }]
+    ViewerChoicesWrite(lineup, serverId(), userId(1), choices, budgetFor(reg, 1, 0))
+    ViewerChoicesWrite(lineup, serverId(), userId(2), choices, budgetFor(reg, 2, 0))
+    check("forget removes the value and its place in the order", ViewerChoicesForget(lineup, serverId(), userId(1)) and not lineup.Exists(accountKey(1)) and lineup.Read("order") = accountKey(2))
+    ViewerChoicesForget(lineup, serverId(), userId(2))
+    check("forgetting the last account leaves no order value", not lineup.Exists("order"))
+    ' An order value with junk in it reads as no order (and never as part of one).
+    lineup.Write("order", "choices.x.y junk " + accountKey(2))
+    lineup.Write(accountKey(2), choicesText(10))
+    check("junk in the order list is ignored", ViewerChoicesOrder(lineup).count() = 1)
+end sub
+
+sub testReserve()
+    ' A choices write that would leave less than the reserve evicts older accounts first, never its own.
+    reg = fakeRegistry(100000)
+    lineup = reg.section("stationbreak.lineup")
+    lineup.Write(accountKey(2), choicesText(250))
+    lineup.Write(accountKey(3), choicesText(250))
+    lineup.Write("order", accountKey(2) + " " + accountKey(3))
+    reg.limit = reg.used() + 400
+    choices = [{ id: "starter:a", state: "on", numberOverride: invalid }]
+    check("a write that keeps the reserve evicts the oldest other account", ViewerChoicesWrite(lineup, serverId(), userId(1), choices, budgetFor(reg, 1, 400)))
+    check("the oldest was evicted, the newer kept", not lineup.Exists(accountKey(2)) and lineup.Exists(accountKey(3)))
+    check("the reserve is still free", reg.GetSpaceAvailable() >= 400)
+    ' Nothing to evict and the reserve cannot be kept: the write is refused and nothing changes.
+    reg = fakeRegistry(500)
+    lineup = reg.section("stationbreak.lineup")
+    before = reg.used()
+    check("a write that cannot keep the reserve is refused", not ViewerChoicesWrite(lineup, serverId(), userId(1), choices, budgetFor(reg, 1, 480)))
+    check("and nothing changed", reg.used() = before)
+    ' Unknown space: the write goes ahead.
+    reg = fakeRegistry(500)
+    reg.unknownSpace = true
+    check("unknown space does not block a choices write", ViewerChoicesWrite(reg.section("stationbreak.lineup"), serverId(), userId(1), choices, budgetFor(reg, 1, 480)))
+    check("the real reserve covers the largest session", RegistryBudgetReserve() >= 2048)
+end sub

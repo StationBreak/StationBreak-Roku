@@ -1,0 +1,51 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The channel's registry is small (about 16 KB for the whole channel on a Roku) and shared: the session (SessionStore.bs), the viewer's per-account
+' channel choices (ViewerChoices.bs) and, later, the captions choices all live in it. A session write that finds it full must not clear the stored
+' session (#135), so the space is checked BEFORE a write and, when it is short, the oldest stored choices of OTHER accounts are evicted first.
+'
+' A budget is { registry, choices, keepKey, evict, reserve }: `registry` the roRegistry (only GetSpaceAvailable is used; a stand-in stands for it in the
+' headless test), `choices` the section the evictable values are in, `keepKey` the value never evicted (the current account's), `evict` a function
+' (section, keepKey) as boolean that deletes the oldest evictable value and says whether it did, `reserve` the bytes a non-session write must leave
+' free so a session can still be written. Nothing here prints or logs, and nothing here is secret.
+
+' Room a session write may always use: the largest session (the token up to JfMaxSecretChars = 1024 characters, the address, the ids and the keys),
+' with margin, plus the device id. The total registry is about 16 KB; three accounts of choices at 4096 each leave this and more.
+function RegistryBudgetReserve() as integer
+    return 3072
+end function
+
+function RegistryBudgetNew(registry as dynamic, choices as dynamic, keepKey as dynamic, evict as dynamic, reserve as integer) as object
+    key = ""
+    if type(keepKey) = "String" or type(keepKey) = "roString"
+        key = keepKey
+    end if
+    return { registry: registry, choices: choices, keepKey: key, evict: evict, reserve: reserve }
+end function
+
+' The bytes the registry says are free, or -1 when it cannot say (then a write is simply tried, as before).
+function RegistrySpace(registry as dynamic) as integer
+    if registry = invalid
+        return -1
+    end if
+    space = registry.GetSpaceAvailable()
+    if type(space) <> "Integer" and type(space) <> "roInt" and type(space) <> "roInteger"
+        return -1
+    end if
+    return space
+end function
+
+' Makes `need` bytes free by evicting the oldest values of other accounts, one at a time. True when the space is there (or cannot be measured), false
+' when it is not and nothing more can be evicted. `keepKey` is never evicted. At most 100 evictions, so a misbehaving evict cannot loop.
+function RegistryBudgetMakeRoom(budget as object, need as integer, keepKey as string) as boolean
+    for tries = 1 to 100
+        space = RegistrySpace(budget.registry)
+        if space < 0 or space >= need
+            return true
+        end if
+        if not budget.evict(budget.choices, keepKey)
+            return false
+        end if
+    end for
+    return false
+end function

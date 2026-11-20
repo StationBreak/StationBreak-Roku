@@ -88,5 +88,6 @@
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfSignIn.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfSnapshotFetch.bs" />
     <script type="text/brightscript" uri="pkg:/source/platform/SessionStore.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/RegistryBudget.bs" />
     <script type="text/brightscript" uri="pkg:/source/platform/TaskTransfer.bs" />
 </component>

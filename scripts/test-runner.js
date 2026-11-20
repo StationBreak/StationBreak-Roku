@@ -2201,9 +2201,44 @@ section("4n8 lineup edits", () => {
 jellyfinSection(
   "4r2 viewer channel choices",
   "viewer channel choices",
-  ["core/CanonicalId", "core/RulesVocabulary", "app/ViewerChoices"],
+  [
+    "core/CanonicalId",
+    "core/RulesVocabulary",
+    "platform/RegistryBudget",
+    "app/ViewerChoicesOrder",
+    "app/ViewerChoices",
+  ],
   "viewerchoices.test.brs",
   55,
+);
+
+jellyfinSection(
+  "7n registry budget",
+  "registry budget",
+  [
+    "core/StrictJson",
+    "core/CanonicalId",
+    "core/NameFold",
+    "core/StudioFold2",
+    "core/RulesVocabulary",
+    "jellyfin/JfAddress",
+    "jellyfin/JfAuth",
+    "jellyfin/JfErrors",
+    "jellyfin/JfDevice",
+    "jellyfin/JfRequests",
+    "jellyfin/JfWire",
+    "jellyfin/JfItemsWire",
+    "jellyfin/JfTransportPlan",
+    "jellyfin/JfDebugSignIn",
+    "jellyfin/JfSession",
+    "jellyfin/JfSignIn",
+    "platform/RegistryBudget",
+    "platform/SessionStore",
+    "app/ViewerChoicesOrder",
+    "app/ViewerChoices",
+  ],
+  "registrybudget.test.brs",
+  30,
 );
 
 jellyfinSection(
@@ -4066,6 +4101,7 @@ const sectionWeights = {
   "7g jellyfin answers into the pool": 5,
   "7h jellyfin transport plan": 3,
   "7i jellyfin session and sign-in": 3,
+  "7n registry budget": 1,
   "7j jellyfin debug sign-in": 2,
   "7m jellyfin quick connect flow": 2,
   "7k debug sign-in is off by default": 1,

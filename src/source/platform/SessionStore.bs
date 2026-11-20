@@ -52,25 +52,56 @@ function SessionStoreRead(section as object, deviceId as dynamic) as dynamic
     return invalid
 end function
 
-' Keeps `session`. False when it fails its checks, or the store refuses a value or the flush: then no part of it is left behind.
-function SessionStoreWrite(section as object, session as dynamic) as boolean
+' Keeps `session`. False when it fails its checks, or the registry has no room for it, or the store refuses a value or the flush: then the PREVIOUS stored
+' session is left exactly as it was when it was valid (it is put back), and no part of the new one stays behind. It never clears a valid session because
+' a write failed (#135). `budget` (RegistryBudget.bs) or invalid: with one, the space is checked first and, when short, the oldest stored choices of other
+' accounts are evicted before anything is written; nothing is touched when there is still no room.
+function SessionStoreWrite(section as object, session as dynamic, budget as dynamic) as boolean
     checked = JfSessionCheck(session)
     if not checked.ok
         return false
     end if
     values = JfSessionToStore(checked.value)
+    previous = {}
+    delta = 0
     for each key in JfSessionKeys()
-        if not section.Write(key, values[key])
-            SessionStoreClear(section)
-            return false
+        previous[key] = section.Read(key)
+        delta = delta + len(values[key]) - len(previous[key])
+        if previous[key] = ""
+            delta = delta + len(key)
         end if
     end for
-    if not section.Flush()
-        SessionStoreClear(section)
-        return false
+    if budget <> invalid and delta > 0
+        if not RegistryBudgetMakeRoom(budget, delta, budget.keepKey)
+            return false
+        end if
     end if
-    return true
+    written = true
+    for each key in JfSessionKeys()
+        if written and not section.Write(key, values[key])
+            written = false
+        end if
+    end for
+    if written and section.Flush()
+        return true
+    end if
+    SessionStoreRestore(section, previous, checked.value)
+    return false
 end function
+
+' Puts back what was stored before a failed write: the previous session when it was a valid one, else nothing (every key deleted, so a half-written
+' session is never left to be read). Best effort: it only uses Write, Delete and Flush.
+sub SessionStoreRestore(section as object, previous as object, session as object)
+    restored = JfSessionFromStore(previous, session.deviceId)
+    for each key in JfSessionKeys()
+        if restored.ok and previous[key] <> ""
+            section.Write(key, previous[key])
+        else
+            section.Delete(key)
+        end if
+    end for
+    section.Flush()
+end sub
 
 ' Forgets the session (sign-out): deletes every key of it and flushes. The device id stays. True when the flush worked.
 function SessionStoreClear(section as object) as boolean
