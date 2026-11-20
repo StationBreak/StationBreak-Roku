@@ -28,13 +28,14 @@ submission and check the points marked "unverified".
   non-U.S. apps above 1 million hours a month would not reach this channel either.
 
 ## Fall 2026 rules that touch this channel (search summaries; unverified against Roku's text)
-- **No use of Roku devices, connections or bandwidth for anything unrelated to the app's own function.** Every request the channel builds goes to the signed-in
-  Jellyfin server (sign-in, library, playback, reports, the captions PlaybackInfo and sidecar): no analytics, no update check, no third-party host, no background work
+- **No use of Roku devices, connections or bandwidth for anything unrelated to the app's own function.** Every request the channel builds goes to the viewer's chosen
+  Jellyfin server (the address typed at sign-in, then the signed-in server) (sign-in, library, playback, reports, the captions PlaybackInfo and sidecar): no analytics, no update check, no third-party host, no background work
   for anyone else. Exceptions to state plainly: the **demo `streamUrl` launch argument** (`main.bs`), which plays a URL the launcher supplies in a release build
   too (see `docs/deep-linking.md`, "Other untrusted launch input"); and what a server decides: redirects (`roUrlTransfer` follows them) and the segment URLs inside a
   playlist. Keep it that way: any future telemetry or update check would need this rule read first.
 - **`roHttpAgent.InitClientCertificates()` is deprecated, and the channel calls it.** `src/source/platform/TaskTransfer.bs:66` calls `xfer.initClientCertificates()`
-  on every HTTPS request (`roUrlTransfer` implements `ifHttpAgent`, where the method lives); `docs/spikes/device-checklist.md:286` lists it as a device item. It is
+  on every HTTPS request made through `JfTransfer` (the one `roUrlTransfer` in `src/`, which implements `ifHttpAgent`, where the method lives; the Video node's own HTTP for
+  the stream and the sidecar does not make this call); `docs/spikes/device-checklist.md:286` lists it as a device item. It is
   not needed for a Jellyfin server, which never asks for Roku's client certificate. **Proposed follow-up (a separate small code change, not made here): remove that one
   line**, keeping `setCertificatesFile` and both `enablePeerVerification` / `enableHostVerification` calls, and run the device checklist's certificates item
   afterwards. Until then the static-analysis check may flag it.
