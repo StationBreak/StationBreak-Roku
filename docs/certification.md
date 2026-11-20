@@ -67,7 +67,7 @@ found, and the Developer Dashboard's own report is the place to confirm the open
 Evidence: Roku's graphics and UX design guidance via search summaries (the exact certification text could not be fetched; unverified). The summaries give **action-safe** as 90 %
 of the UI resolution for important visuals and **title-safe** as 80 % for text the viewer must read, and quote FHD figures of 1726x970 at offset 96,53 and 1534x866 at offset
 192,106. Those figures are Roku's as summarised, not exact percentages (90 % of FHD is 1728x972 at 96,54; 80 % is 1536x864 at 192,108). **This scan uses the exact 90 % box,
-x 96..1824 and y 54..1026**; against the quoted figures a few edges (the banner and the actions row ending at 1824 and 1026, the guide and Channels hints, the guide grid and the
+x 96..1824 and y 54..1026**; against the quoted figures a few edges (the banner (right 1824, bottom 1026) and the actions row (right 1824), the guide and Channels hints, the guide grid and the
 Channels panel at 1824) would sit 2 to 3 px outside, which does not change the conclusions. A Roku forum says both areas are rules of thumb, not a hard certification threshold.
 Keeping the viewer informed during buffering and channel loading is described as a **best practice**; no stated certification test for a spinner was found (confirm in the criteria).
 - **Action-safe (a scan of every component XML and of the nodes the guide and Channels screens build in code, FHD):** everything is inside except full-screen backgrounds and the
@@ -82,8 +82,7 @@ Keeping the viewer informed during buffering and channel loading is described as
 - **Buffering:** the Video is `enableUI="false"` (no platform buffering bar). `playItem` sets `m.video.control = "play"` and then calls `showVideo()` at once, which hides the text card
   (`LiveScene.bs`), so from the tune until the first frame the viewer sees a black Video: **no on-screen indicator during the initial load either, not only during a stall**. A mid-play
   `buffering` state only reports a stall to the server (when a reporting visit is open; debug builds also trace the state word) and shows nothing. There is no spinner node anywhere
-  in `src/`. The #123 device batch's spike saw playback sit at 0 % buffering for more than 8 seconds once (tracks added after play start: issue #123's results comment, and
-  `docs/spikes/roku-subtitle-headers.md`), which is the initial-load case.
+  in `src/`. The #123 device batch (https://github.com/StationBreak/StationBreak-Roku/issues/123#issuecomment-7008369055, spike build on a throwaway channel) saw tracks added after play start trigger no fetch while playback sat at 0 % buffering for more than 8 seconds: a stall after tracks were added mid-play on the spike channel, not this channel's tune path, so it is context only; the conclusion above rests on the code.
 - **Proposals, held by the owner (2026-11-19, via the orchestrator; the files are shared with the UI and branding work):** (1) a small buffering indicator: a `BusySpinner` shown from the
   tune until the first `playing` (or keeping the card until `playing`) and again when the Video's state is `buffering` for more than about a second, hidden on `playing`, `stopped`, `error`
   and teardown; no text from the server or the player (a test should confirm it never takes `errorMsg`, `errorStr`, `errorInfo.dbgmsg` or any content field), with a source check and a
