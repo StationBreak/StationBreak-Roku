@@ -43,6 +43,8 @@
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfQuickConnectFlow.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfDebugSignIn.bs" />
     <script type="text/brightscript" uri="pkg:/source/platform/SessionStore.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/RegistryBudget.bs" />
+    <script type="text/brightscript" uri="pkg:/source/app/ViewerChoicesOrder.bs" />
     <children>
         <Rectangle id="background" translation="[0, 0]" width="1920" height="1080" color="0x101018FF" />
         <Label id="title" translation="[0, 400]" width="1920" height="96" font="font:LargeBoldSystemFont" color="0xFFFFFFFF" horizAlign="center" vertAlign="center" text="StationBreak" />

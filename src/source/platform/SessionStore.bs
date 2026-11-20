@@ -1,5 +1,6 @@
 ' The session in the channel's registry (roRegistrySection), which is the platform's per-channel storage on a Roku. Every function takes
-' the section as an argument and uses only its Read, Write, Delete and Flush, so a stand-in object stands for it in the headless test
+' the section as an argument and uses only its Read, Write, Delete and Flush (the budget also uses the registry's GetSpaceAvailable and the choices section's
+' Exists and GetKeyList), so a stand-in object stands for it in the headless test
 ' (tests/jfsession.test.brs); SessionStoreOpen is the one place the real one is made. What is checked, and what is kept, is in
 ' src/source/jellyfin/JfSession.bs, and docs/session-storage.md says exactly what is stored.
 '
@@ -52,25 +53,110 @@ function SessionStoreRead(section as object, deviceId as dynamic) as dynamic
     return invalid
 end function
 
-' Keeps `session`. False when it fails its checks, or the store refuses a value or the flush: then no part of it is left behind.
-function SessionStoreWrite(section as object, session as dynamic) as boolean
+' The order the session's keys are written in: the token LAST, so a token is never stored beside an address that is not its own.
+function SessionStoreWriteOrder() as object
+    keys = []
+    for each key in JfSessionKeys()
+        if key <> "token"
+            keys.push(key)
+        end if
+    end for
+    keys.push("token")
+    return keys
+end function
+
+' Keeps `session`. False when it fails its checks, or the registry has no room for it, or the store refuses a value or the flush: then the stored session is
+' the PREVIOUS one when it was valid, or none, never a mix of the two (#135). `budget` (RegistryBudget.bs) or invalid: with one, the space is checked first
+' (nothing is evicted or written when the registry could not have room even after giving up every other account's choices); and when a write or flush
+' fails WHILE the measured free space is short of the session plus an estimate of the registry's per-entry overhead, the oldest other account's choices are evicted and the write retried, up
+' to eight times. A failure with ample free space, or with space that cannot be measured, is not about room and evicts nothing.
+function SessionStoreWrite(section as object, session as dynamic, budget as dynamic) as boolean
     checked = JfSessionCheck(session)
     if not checked.ok
         return false
     end if
     values = JfSessionToStore(checked.value)
-    for each key in JfSessionKeys()
-        if not section.Write(key, values[key])
-            SessionStoreClear(section)
+    for attempt = 1 to 8
+        previous = {}
+        delta = 0
+        for each key in JfSessionKeys()
+            previous[key] = section.Read(key)
+            delta = delta + len(values[key]) - len(previous[key])
+            if previous[key] = ""
+                delta = delta + len(key)
+            end if
+        end for
+        if budget <> invalid
+            if delta > 0
+                if not RegistryBudgetMakeRoom(budget, delta + RegistryBudgetSlack(), budget.keepKey)
+                    return false
+                end if
+            end if
+        end if
+        if SessionStorePut(section, values)
+            return true
+        end if
+        SessionStoreRestore(section, previous, checked.value)
+        if budget = invalid
+            return false
+        end if
+        space = RegistrySpace(budget.registry)
+        if space < 0
+            return false
+        end if
+        if space >= delta + RegistryBudgetSlack() + JfSessionKeys().count() * RegistryBudgetEntryOverhead()
+            return false
+        end if
+        if not budget.evict(budget.choices, budget.keepKey)
             return false
         end if
     end for
-    if not section.Flush()
-        SessionStoreClear(section)
-        return false
-    end if
-    return true
+    return false
 end function
+
+' Writes every key (the token last) and flushes; stops at the first refusal and does NOT flush then, so a half-written session is never persisted by this
+' call (BrightScript evaluates both sides of `and`, so this is nested, not `written and Flush()`).
+function SessionStorePut(section as object, values as object) as boolean
+    ' The old token goes first, so at no point of the write is a token stored beside an address that is not its own (a flush from anywhere in that window
+    ' would at worst persist no token, a sign-out, never a mixed session).
+    section.Delete("token")
+    for each key in SessionStoreWriteOrder()
+        if not section.Write(key, values[key])
+            return false
+        end if
+    end for
+    return section.Flush()
+end function
+
+' Puts back what was stored before a failed write: the previous session when it was a valid one, else nothing. Fails CLOSED: the token goes first and is
+' written last, and when any value cannot be put back every key of the session is deleted, so a token is never left beside another session's address
+' (a sign-out in that rare case, never a mixed session). Best effort: it only uses Write, Delete and Flush.
+sub SessionStoreRestore(section as object, previous as object, session as object)
+    section.Delete("token")
+    restored = JfSessionFromStore(previous, session.deviceId)
+    if restored.ok
+        ok = true
+        for each key in SessionStoreWriteOrder()
+            if ok
+                if previous[key] = ""
+                    section.Delete(key)
+                else if not section.Write(key, previous[key])
+                    ok = false
+                end if
+            end if
+        end for
+        if ok
+            if section.Flush()
+                return
+            end if
+        end if
+    end if
+    section.Delete("token")
+    for each key in JfSessionKeys()
+        section.Delete(key)
+    end for
+    section.Flush()
+end sub
 
 ' Forgets the session (sign-out): deletes every key of it and flushes. The device id stays. True when the flush worked.
 function SessionStoreClear(section as object) as boolean

@@ -94,6 +94,8 @@
     <script type="text/brightscript" uri="pkg:/source/core/Day.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/DayTail.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/LineupEdits.bs" />
+    <script type="text/brightscript" uri="pkg:/source/app/ViewerChoicesOrder.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/RegistryBudget.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/ViewerChoices.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/ChannelsModel.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/ChannelsWindow.bs" />

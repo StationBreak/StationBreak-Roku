@@ -482,7 +482,10 @@ sub onAuthenticated(result as object)
         showMessage(JfSignInMessage(made), "address")
         return
     end if
-    if not SessionStoreWrite(m.store, made.value)
+    ' The registry is small and shared with the viewer's stored channel choices: the write checks the space first and gives up the oldest OTHER accounts'
+    ' choices before it would fail (#135); a failed write leaves a previous valid session as it was.
+    budget = RegistryBudgetNew(CreateObject("roRegistry"), ViewerChoicesOpen(), ViewerChoicesKey(made.value.serverId, made.value.userId), ViewerChoicesEvictOldest, ViewerChoicesEvictable, RegistryBudgetReserve())
+    if not SessionStoreWrite(m.store, made.value, budget)
         showMessage("This device could not keep the sign-in.", "address")
         return
     end if

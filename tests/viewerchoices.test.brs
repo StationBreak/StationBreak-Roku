@@ -45,6 +45,13 @@ function fakeSection() as object
         Flush: function() as boolean
             return not m.refuseFlush
         end function,
+        GetKeyList: function() as object
+            keys = []
+            for each key in m.values
+                keys.push(key)
+            end for
+            return keys
+        end function,
     }
 end function
 
@@ -121,22 +128,22 @@ sub main()
     check("the key needs canonical IDs", ViewerChoicesKey("x", user()) = invalid and ViewerChoicesKey(server(), invalid) = invalid)
     check("the key is per account", ViewerChoicesKey(server(), user()) = "choices." + server() + "." + user())
     check("nothing stored reads as no choices", ViewerChoicesRead(section, server(), user()).count() = 0)
-    check("a write is kept", ViewerChoicesWrite(section, server(), user(), sample()))
+    check("a write is kept", ViewerChoicesWrite(section, server(), user(), sample(), invalid))
     check("and reads back", ViewerChoicesRead(section, server(), user()).count() = 3)
     check("another user has none", ViewerChoicesRead(section, server(), "99999999222222223333333344444444").count() = 0)
     section.values[ViewerChoicesKey(server(), user())] = "garbage"
     check("unreadable text reads as no choices", ViewerChoicesRead(section, server(), user()).count() = 0)
-    check("a bad list is not written", not ViewerChoicesWrite(section, server(), user(), dupId))
-    check("bad IDs are not written", not ViewerChoicesWrite(section, "x", user(), sample()))
-    ViewerChoicesWrite(section, server(), user(), sample())
-    check("an empty list removes the value", ViewerChoicesWrite(section, server(), user(), []) and not section.Exists(ViewerChoicesKey(server(), user())))
-    ViewerChoicesWrite(section, server(), user(), sample())
+    check("a bad list is not written", not ViewerChoicesWrite(section, server(), user(), dupId, invalid))
+    check("bad IDs are not written", not ViewerChoicesWrite(section, "x", user(), sample(), invalid))
+    ViewerChoicesWrite(section, server(), user(), sample(), invalid)
+    check("an empty list removes the value", ViewerChoicesWrite(section, server(), user(), [], invalid) and not section.Exists(ViewerChoicesKey(server(), user())))
+    ViewerChoicesWrite(section, server(), user(), sample(), invalid)
     check("forget removes the value", ViewerChoicesForget(section, server(), user()) and not section.Exists(ViewerChoicesKey(server(), user())))
     section.refuseWrite = true
-    check("a refused write is false", not ViewerChoicesWrite(section, server(), user(), sample()))
+    check("a refused write is false", not ViewerChoicesWrite(section, server(), user(), sample(), invalid))
     section.refuseWrite = false
     section.refuseFlush = true
-    check("a refused flush is false", not ViewerChoicesWrite(section, server(), user(), sample()))
+    check("a refused flush is false", not ViewerChoicesWrite(section, server(), user(), sample(), invalid))
     check("unknown accounts read invalid", ViewerChoicesRead(section, invalid, user()) = invalid)
 
     ' ---- Lookups ----
