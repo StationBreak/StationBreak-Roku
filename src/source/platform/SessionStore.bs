@@ -68,7 +68,7 @@ end function
 ' Keeps `session`. False when it fails its checks, or the registry has no room for it, or the store refuses a value or the flush: then the stored session is
 ' the PREVIOUS one when it was valid, or none, never a mix of the two (#135). `budget` (RegistryBudget.bs) or invalid: with one, the space is checked first
 ' (nothing is evicted or written when the registry could not have room even after giving up every other account's choices); and when a write or flush
-' fails WHILE the measured free space is short of the session plus the reserve, the oldest other account's choices are evicted and the write retried, up
+' fails WHILE the measured free space is short of the session plus an estimate of the registry's per-entry overhead, the oldest other account's choices are evicted and the write retried, up
 ' to eight times. A failure with ample free space, or with space that cannot be measured, is not about room and evicts nothing.
 function SessionStoreWrite(section as object, session as dynamic, budget as dynamic) as boolean
     checked = JfSessionCheck(session)
@@ -104,7 +104,7 @@ function SessionStoreWrite(section as object, session as dynamic, budget as dyna
         if space < 0
             return false
         end if
-        if space >= delta + budget.reserve
+        if space >= delta + RegistryBudgetSlack() + JfSessionKeys().count() * RegistryBudgetEntryOverhead()
             return false
         end if
         if not budget.evict(budget.choices, budget.keepKey)
@@ -151,6 +151,7 @@ sub SessionStoreRestore(section as object, previous as object, session as object
             end if
         end if
     end if
+    section.Delete("token")
     for each key in JfSessionKeys()
         section.Delete(key)
     end for

@@ -64,10 +64,11 @@ The registry is small (about 16 KB for the whole channel on a Roku) and the sess
 out (#135, #93):
 
 - The session write checks the free space first. When it is short, the **oldest other account's** choices are evicted (never the signing-in
-  account's), one value at a time, until it fits, but only when evicting every other account's values could make it fit: a write that cannot fit
-  never costs another account its choices. A write or flush that still fails (the registry may count each entry's own overhead, a device check) is
-  retried after one more eviction, up to eight times, but only while the measured free space is short of the session plus the reserve: a failure with
-  ample space, or with space that cannot be measured, evicts nothing.
+  account's), one value at a time, until it fits, but only when evicting every other account's values could make it fit: a write that cannot fit by the
+  measured space never costs another account its choices. A write or flush that still fails (the registry may count each entry's own overhead, a device check) is
+  retried after one more eviction, up to eight times, but only while the measured free space is within the session plus a small slack and an
+  estimate of the registry's per-entry overhead (`RegistryBudgetSlack()`, `RegistryBudgetEntryOverhead()`): a failure with more room than that, or
+  with space that cannot be measured, evicts nothing.
 - The old token is removed first and the keys are written with the **token last**, the flush happens only after every key was written, and a failed write puts the previous valid
   session back (the token first removed and written last). When even that cannot be done every key is deleted: a sign-out in that rare case, never
   a token beside another session's address.

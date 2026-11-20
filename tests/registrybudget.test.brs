@@ -338,7 +338,7 @@ sub testFailClosed()
     reg.limit = reg.used() + sessionBytes("tok-secret-0001") + 200
     reg.failAfter = 2
     store = reg.section("stationbreak.session")
-    check("a failure while space is short is retried after one eviction", SessionStoreWrite(store, session(1, "tok-secret-0001"), budgetFor(reg, 1, 4096)))
+    check("a failure while space is within the overhead margin is retried after one eviction", SessionStoreWrite(store, session(1, "tok-secret-0001"), budgetFor(reg, 1, 4096)))
     check("the session was kept and the oldest other account was given up", SessionStoreRead(store, "0123456789abcdef0123456789abcdef") <> invalid and not lineup.Exists(accountKey(2)) and lineup.Exists(accountKey(3)))
     ' A write that fails every time stops after the accounts run out.
     reg = fakeRegistry(100000)
@@ -362,6 +362,15 @@ sub testFailClosed()
     reg.failAfter = 2
     check("a failure with unmeasurable space is false", not SessionStoreWrite(reg.section("stationbreak.session"), session(1, "tok-secret-0001"), budgetFor(reg, 1, 4096)))
     check("and evicted nothing either", lineup.Exists(accountKey(2)))
+    ' Headroom just above the margin (slack plus the overhead estimate per key): a fault is not about room, so nothing is evicted.
+    reg = fakeRegistry(100000)
+    lineup = reg.section("stationbreak.lineup")
+    lineup.Write(accountKey(2), choicesText(50))
+    lineup.Write("order", accountKey(2))
+    reg.limit = reg.used() + sessionBytes("tok-secret-0001") + RegistryBudgetSlack() + JfSessionKeys().count() * RegistryBudgetEntryOverhead() + 200
+    reg.failAfter = 2
+    check("a fault with headroom above the margin is false", not SessionStoreWrite(reg.section("stationbreak.session"), session(1, "tok-secret-0001"), budgetFor(reg, 1, 4096)))
+    check("and evicted nothing for it", lineup.Exists(accountKey(2)))
     ' At no point of a write is a token stored beside an address that is not its own.
     reg = fakeRegistry(100000)
     store = reg.section("stationbreak.session")
@@ -386,7 +395,7 @@ sub testFailClosed()
     SessionStoreWrite(store, sessionAt(2, "tok-secret-0002", "other.example.com"), invalid)
     pairs = true
     for each entry in reg.writeLog
-        if entry.token = "tok-secret-0001" and entry.host <> "media.example.com" and entry.host <> ""
+        if entry.token = "tok-secret-0001" and entry.host <> "media.example.com"
             pairs = false
         end if
         if entry.token = "tok-secret-0002" and entry.host <> "other.example.com"
