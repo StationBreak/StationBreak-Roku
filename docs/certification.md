@@ -47,8 +47,8 @@ found, and the Developer Dashboard's own report is the place to confirm the open
 - **A deprecated API we use, with a deadline.** `roHttpAgent.InitClientCertificates()` is deprecated; per the summaries (unverified) Static Analysis **warns now and
   reports an error from 1 April 2027 that blocks publishing**. `src/source/platform/TaskTransfer.bs:66` calls it; the proposed removal and what it keeps are above
   ("Fall 2026 rules"). Two things the removal's follow-up should also do: update the device checklist's certificates item (`docs/spikes/device-checklist.md`, "Certificates", which
-  names the call and tests only "public certificate accepted, self-signed refused") to add "a certificate for another host name is refused", so host verification is
-  proven too; and note that the Video node's own TLS (the stream and the sidecar) relies on platform defaults, the three `roUrlTransfer` calls do not apply to it.
+  names the call and tests only "public certificate accepted, self-signed refused") so that it also covers "a certificate for another name" (listed today under "Response
+  code of a failed transfer"), making host verification part of that item; and note that the Video node's own TLS (the stream and the sidecar) relies on platform defaults, the three `roUrlTransfer` calls do not apply to it.
 - **Manifest (`src/manifest`), present:** `title`; `major_version`/`minor_version`/`build_version` (0/1/0; the summaries say Roku flags a manifest whose version
   attributes are all 0: unverified); `ui_resolutions=fhd`; `supports_input_launch=1`; `mm_icon_focus_fhd`/`hd`; `splash_screen_fhd`/`hd`/`sd`; `bs_const=SB_DEBUG_SIGNIN=false` (the
   debug flag is off in a release build). **`rsg_version=1.3` is present, so the rule that targets a MISSING `rsg_version=1.3` (a warning, and per the summaries an

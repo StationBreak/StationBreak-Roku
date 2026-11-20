@@ -18,7 +18,7 @@ is open (`docs/spikes/device-checklist.md`, "Redirects"):
 - After the response, a **3xx status or a `Location` header** is failed as `Redirected` and nothing is stored. (This check is made in every
   build.) A followed redirect is seen only AFTER it was followed: `roUrlTransfer` reports the final status but exposes the first (3xx) response's headers, so
   its `Location` header is visible and fails the answer as `Redirected` (measured, per `TaskTransfer.bs` and `JfDebugSignIn.bs`). Nothing is stopped and no
-  final URL is available: the password body has already been sent to the redirect target by then, which is why this is for a throwaway server only.
+  final URL is available: for a 307/308 (the case measured) the password body has already been sent to the redirect target by then, which is why this is for a throwaway server only.
 - The sign-in dialogs show a fixed line: "Debug build: password sign-in to a local test server only."
 
 - **The server-id binding gives no protection here.** After a sign-in the app compares the server id in the answer with the probe's, and on a
