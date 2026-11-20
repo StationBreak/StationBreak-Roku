@@ -13,7 +13,7 @@ end sub
 ' A stand-in for the channel's registry: sections that count key and value characters against one limit. A Write that would pass the limit
 ' returns false and changes nothing; `failAfter` (when >= 0) makes the write after that many more writes fail once (a transient fault).
 function fakeRegistry(limit as integer) as object
-    reg = { limit: limit, sections: {}, failAfter: -1, unknownSpace: false, stuck: false, stickAfterFail: false, flushLog: [], badSpaceType: false }
+    reg = { limit: limit, sections: {}, failAfter: -1, unknownSpace: false, stuck: false, stickAfterFail: false, flushLog: [], writeLog: [], badSpaceType: false }
     reg.used = function() as integer
         total = 0
         for each name in m.sections
@@ -62,10 +62,12 @@ function fakeRegistry(limit as integer) as object
                     return false
                 end if
                 m.values[key] = value
+                m.registry.writeLog.push({ token: m.Read("token"), host: m.Read("host") })
                 return true
             end function
             s.Delete = function(key as string) as boolean
                 m.values.delete(key)
+                m.registry.writeLog.push({ token: m.Read("token"), host: m.Read("host") })
                 return true
             end function
             s.Exists = function(key as string) as boolean
@@ -103,6 +105,12 @@ end function
 
 function session(n as integer, token as string) as object
     return { address: address(), acknowledgement: invalid, userId: userId(n), token: token, deviceId: "0123456789abcdef0123456789abcdef", serverId: serverId() }
+end function
+
+function sessionAt(n as integer, token as string, host as string) as object
+    s = session(n, token)
+    s.address = JfServerAddress("https", host, 8920, "/jf", false).value
+    return s
 end function
 
 function accountKey(n as integer) as string
@@ -211,10 +219,18 @@ sub testRestore()
     store = reg.section("stationbreak.session")
     SessionStoreWrite(store, session(1, "tok-secret-0001"), invalid)
     store.Flush = function() as boolean
+        m.registry.flushLog.push({ token: m.Read("token"), userId: m.Read("userId") })
         return false
     end function
     check("a failed flush returns false", not SessionStoreWrite(store, session(2, "tok-secret-0002"), invalid))
-    check("and it fails closed: the old session or none, never a mix", store.Read("token") = "" or (store.Read("token") = "tok-secret-0001" and store.Read("userId") = userId(1)))
+    check("and it fails closed: no token is left", store.Read("token") = "")
+    persistedOk = true
+    for each entry in reg.flushLog
+        if entry.token <> "" and not ((entry.token = "tok-secret-0001" and entry.userId = userId(1)) or (entry.token = "tok-secret-0002" and entry.userId = userId(2)))
+            persistedOk = false
+        end if
+    end for
+    check("and nothing it persisted was ever a mixed session", persistedOk and reg.flushLog.count() > 1)
 end sub
 
 sub testChoicesWrite()
@@ -319,9 +335,10 @@ sub testFailClosed()
     lineup.Write(accountKey(2), choicesText(50))
     lineup.Write(accountKey(3), choicesText(50))
     lineup.Write("order", accountKey(2) + " " + accountKey(3))
+    reg.limit = reg.used() + sessionBytes("tok-secret-0001") + 200
     reg.failAfter = 2
     store = reg.section("stationbreak.session")
-    check("a transient failure is retried after one eviction", SessionStoreWrite(store, session(1, "tok-secret-0001"), budgetFor(reg, 1, 0)))
+    check("a failure while space is short is retried after one eviction", SessionStoreWrite(store, session(1, "tok-secret-0001"), budgetFor(reg, 1, 4096)))
     check("the session was kept and the oldest other account was given up", SessionStoreRead(store, "0123456789abcdef0123456789abcdef") <> invalid and not lineup.Exists(accountKey(2)) and lineup.Exists(accountKey(3)))
     ' A write that fails every time stops after the accounts run out.
     reg = fakeRegistry(100000)
@@ -329,7 +346,54 @@ sub testFailClosed()
     lineup.Write(accountKey(2), choicesText(50))
     reg.failAfter = 0
     reg.stickAfterFail = true
-    check("a permanently failing write is false in the end", not SessionStoreWrite(reg.section("stationbreak.session"), session(1, "tok-secret-0001"), budgetFor(reg, 1, 0)))
+    check("a permanently failing write is false in the end", not SessionStoreWrite(reg.section("stationbreak.session"), session(1, "tok-secret-0001"), budgetFor(reg, 1, 4096)))
+    check("and with ample space it cost no other account its choices", lineup.Exists(accountKey(2)))
+    ' A failure that is not about room (ample space, or space that cannot be measured) evicts nothing and fails.
+    reg = fakeRegistry(100000)
+    lineup = reg.section("stationbreak.lineup")
+    lineup.Write(accountKey(2), choicesText(50))
+    reg.failAfter = 2
+    check("a transient failure with ample space is false", not SessionStoreWrite(reg.section("stationbreak.session"), session(1, "tok-secret-0001"), budgetFor(reg, 1, 4096)))
+    check("and evicted nothing", lineup.Exists(accountKey(2)))
+    reg = fakeRegistry(100000)
+    reg.unknownSpace = true
+    lineup = reg.section("stationbreak.lineup")
+    lineup.Write(accountKey(2), choicesText(50))
+    reg.failAfter = 2
+    check("a failure with unmeasurable space is false", not SessionStoreWrite(reg.section("stationbreak.session"), session(1, "tok-secret-0001"), budgetFor(reg, 1, 4096)))
+    check("and evicted nothing either", lineup.Exists(accountKey(2)))
+    ' At no point of a write is a token stored beside an address that is not its own.
+    reg = fakeRegistry(100000)
+    store = reg.section("stationbreak.session")
+    SessionStoreWrite(store, sessionAt(1, "tok-secret-0001", "media.example.com"), invalid)
+    reg.writeLog = []
+    SessionStoreWrite(store, sessionAt(2, "tok-secret-0002", "other.example.com"), invalid)
+    pairs = true
+    for each entry in reg.writeLog
+        if entry.token = "tok-secret-0001" and entry.host <> "media.example.com"
+            pairs = false
+        end if
+        if entry.token = "tok-secret-0002" and entry.host <> "other.example.com"
+            pairs = false
+        end if
+    end for
+    check("while a session is replaced no token ever sits beside another session's address", pairs and reg.writeLog.count() > 5)
+    reg = fakeRegistry(100000)
+    store = reg.section("stationbreak.session")
+    SessionStoreWrite(store, sessionAt(1, "tok-secret-0001", "media.example.com"), invalid)
+    reg.writeLog = []
+    reg.failAfter = 4
+    SessionStoreWrite(store, sessionAt(2, "tok-secret-0002", "other.example.com"), invalid)
+    pairs = true
+    for each entry in reg.writeLog
+        if entry.token = "tok-secret-0001" and entry.host <> "media.example.com" and entry.host <> ""
+            pairs = false
+        end if
+        if entry.token = "tok-secret-0002" and entry.host <> "other.example.com"
+            pairs = false
+        end if
+    end for
+    check("nor while a failed write is undone", pairs)
 end sub
 
 ' A write that could not fit even after every eviction must not cost another account its choices.

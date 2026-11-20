@@ -65,27 +65,27 @@ function SessionStoreWriteOrder() as object
     return keys
 end function
 
-' Keeps `session`. False when it fails its checks, or the registry has no room for it, or the store refuses a value or the flush: then the PREVIOUS stored
-' session is left exactly as it was when it was valid (it is put back), and no part of the new one stays behind. It never clears a valid session because
-' a write failed (#135). `budget` (RegistryBudget.bs) or invalid: with one, the space is checked first (nothing is evicted or written when the registry
-' could not have room even after giving up every other account's choices), and when a write or the flush still fails the oldest other account's choices
-' are evicted and the write is retried, up to eight times.
+' Keeps `session`. False when it fails its checks, or the registry has no room for it, or the store refuses a value or the flush: then the stored session is
+' the PREVIOUS one when it was valid, or none, never a mix of the two (#135). `budget` (RegistryBudget.bs) or invalid: with one, the space is checked first
+' (nothing is evicted or written when the registry could not have room even after giving up every other account's choices); and when a write or flush
+' fails WHILE the measured free space is short of the session plus the reserve, the oldest other account's choices are evicted and the write retried, up
+' to eight times. A failure with ample free space, or with space that cannot be measured, is not about room and evicts nothing.
 function SessionStoreWrite(section as object, session as dynamic, budget as dynamic) as boolean
     checked = JfSessionCheck(session)
     if not checked.ok
         return false
     end if
     values = JfSessionToStore(checked.value)
-    previous = {}
-    delta = 0
-    for each key in JfSessionKeys()
-        previous[key] = section.Read(key)
-        delta = delta + len(values[key]) - len(previous[key])
-        if previous[key] = ""
-            delta = delta + len(key)
-        end if
-    end for
     for attempt = 1 to 8
+        previous = {}
+        delta = 0
+        for each key in JfSessionKeys()
+            previous[key] = section.Read(key)
+            delta = delta + len(values[key]) - len(previous[key])
+            if previous[key] = ""
+                delta = delta + len(key)
+            end if
+        end for
         if budget <> invalid
             if delta > 0
                 if not RegistryBudgetMakeRoom(budget, delta + RegistryBudgetSlack(), budget.keepKey)
@@ -100,6 +100,13 @@ function SessionStoreWrite(section as object, session as dynamic, budget as dyna
         if budget = invalid
             return false
         end if
+        space = RegistrySpace(budget.registry)
+        if space < 0
+            return false
+        end if
+        if space >= delta + budget.reserve
+            return false
+        end if
         if not budget.evict(budget.choices, budget.keepKey)
             return false
         end if
@@ -110,6 +117,9 @@ end function
 ' Writes every key (the token last) and flushes; stops at the first refusal and does NOT flush then, so a half-written session is never persisted by this
 ' call (BrightScript evaluates both sides of `and`, so this is nested, not `written and Flush()`).
 function SessionStorePut(section as object, values as object) as boolean
+    ' The old token goes first, so at no point of the write is a token stored beside an address that is not its own (a flush from anywhere in that window
+    ' would at worst persist no token, a sign-out, never a mixed session).
+    section.Delete("token")
     for each key in SessionStoreWriteOrder()
         if not section.Write(key, values[key])
             return false

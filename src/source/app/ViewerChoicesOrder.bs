@@ -113,8 +113,7 @@ function ViewerChoicesEvictOldest(section as object, keepKey as string) as boole
         if key <> keepKey
             section.Delete(key)
             ViewerChoicesSetOrder(section, ViewerChoicesWithout(order, key))
-            section.Flush()
-            return true
+            return section.Flush()
         end if
     end for
     return false
