@@ -74,12 +74,13 @@ Server default. Builds on captions slices 1 and 2 (`PlaybackSubtitles.bs`, `Play
   each sign-in and shared between users). Plain text `s=off` / `s=on:<lang>` / `s=on:<lang>:sdh`; size capped; an unreadable value is no choice;
   faults never thrown; nothing logged; no token in it. Sign-out keeps it. It is read again on every session change (not only at sign-in) and the
   in-memory copy is cleared at sign-out. It is written only after a choice took effect (a failed re-play remembers nothing).
-- **Source facts and `TrackFlags`.** The reduce keeps `{ kind, index, codec, language, isForced, delivery }`. **Owner direction (2026-11-19): port the
+- **Source facts and `TrackFlags`.** The reduce kept `{ kind, index, codec, language, isForced, delivery }` before the flags slice and keeps `{ kind, index, codec, language, isForced, delivery, isDefault, commentary, sdh, description }` after it. **Owner direction (2026-11-19): port the
   reference's `TrackFlags`, do not invent a Roku rule.** Its flags are the server's forced / hearing-impaired booleans plus case-insensitive word matches on
   the stream's `Title` and `DisplayTitle` (`commentar`; `\bsdh\b`, `hearing[\s-]+impaired`, `deaf`; `\bforced\b`; `audio[\s-]+descri`, `\bdescriptive\b`,
   `\bvisually[\s-]+impaired\b`). Where it runs: `JfReadStream` (reached only through `JfParsePlaybackInfo`, so not the library snapshot) reads `Title`,
-  `DisplayTitle` and `IsHearingImpaired` **leniently** (a wrong type gives "" or false, never a failed parse; each title capped at 256 characters before
-  any matching); the four matches run in `PlaybackInfoReduce` on the **kept streams only** (at most 8 x 64), the four `roRegex` objects **compiled once
+  `DisplayTitle` and `IsHearingImpaired` **leniently** (a wrong type gives no title or false, never a failed parse; a title of more than 256 characters is DROPPED, not cut, so a long
+  title loses its flags: a deviation from the reference, which matches the full text; the parser keeps these for subtitle tracks only until the audio slice reads
+  audio ones); the four matches run in `PlaybackInfoReduce` on the kept text subtitle streams only (at most 32: a stream past the cap is not matched), the four `roRegex` objects **compiled once
   per reduce**, never built from server text; then the titles are discarded and **only four booleans (`commentary`, `sdh`, `forced`, `description`) are
   in the reduced stream**. The title never reaches the scene (until the separable twin-title slice, below), is never logged, never put in an error
   string or a `reason`, and stays in task-local variables. `isDefault` passes through the reduce as the parser already reads it (`JfItemsWire.bs:552`).
@@ -89,7 +90,7 @@ Server default. Builds on captions slices 1 and 2 (`PlaybackSubtitles.bs`, `Play
   ported), except **Off over a forced default, whose expected value changes** from the reference's `ServerDefault` to `track(index)` of that forced
   stream (and the no-preference and no-match cases likewise resolve to the default stream). The PR lists every ported and changed vector and why, so none
   is loosened quietly. A language with a region (`en-US`) can be canonicalised in the task with the ported `LanguageCodes.canonical`, so the earlier
-  deviation (the reduce keeps 2 or 3 letters only) is avoidable and is removed in the flags slice.
+  deviation (the reduce keeps 2 or 3 letters only) is avoidable and is removed in chip slice 5 (persistence and carry), where it is first read.
 
 ## Open for the owner (defaults chosen so work can start)
 - **Off = no track offered**, except a forced server default stays (the reference's 2026-11-09 rule); Roku's caption setting is never touched.
@@ -272,7 +273,7 @@ because the row is the way to name which version to play.
 ## Slices (the one authoritative list; each live on its own; both guardians on each exact head; no device runs)
 1. **The actions row and a read-only Subtitles chip.** PR #133; the row holds one chip, nothing focusable.
 2. **Stream flags**: `JfReadStream` reads `Title`, `DisplayTitle` and `IsHearingImpaired` leniently; the ported `TrackFlags` in the reduce (four booleans, the
-   regexes compiled once); `isDefault` through the reduce; (`LanguageCodes.canonical` / `LanguageSame` in the task is NOT part of this slice as built: nothing reads a canonical language yet, so it comes back with the carry slice that does, and `en-US` stays dropped until then); the forced-last
+   regexes compiled once); `isDefault` through the reduce; (`LanguageCodes.canonical` / `LanguageSame` in the task is NOT part of this slice as built: nothing reads a canonical language yet, so it comes back with chip slice 5, the persistence and carry slice that reads it, and `en-US` stays dropped until then); the forced-last
    sort and the Off-with-forced rule use the flags. Visible: forced marking follows the reference. It comes before the picker so the forced semantics
    do not change after the picker ships.
 3. **The forced default** for viewers with no preference, `Server default` and no carry match (its own behaviour change, needs `defaultSubtitleIndex`).

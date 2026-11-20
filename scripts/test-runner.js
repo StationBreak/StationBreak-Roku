@@ -3078,6 +3078,8 @@ section("6n playback info", () => {
         path.join(staging, "jellyfin", "JfAuth.brs"),
         path.join(staging, "jellyfin", "JfDevice.brs"),
         path.join(staging, "jellyfin", "JfRequests.brs"),
+        path.join(staging, "playback", "PlaybackUrl.brs"),
+        path.join(staging, "playback", "PlaybackSubtitles.brs"),
         path.join(staging, "playback", "PlaybackInfoReduce.brs"),
         path.join(staging, "playback", "PlaybackInfoCache.brs"),
         path.join(staging, "playback", "PlaybackInfoSched.brs"),

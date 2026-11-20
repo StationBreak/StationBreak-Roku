@@ -541,18 +541,9 @@ function JfLenientTitle(raw as object, key as string) as dynamic
     return JfShort(value, JfMaxTrackTitleChars())
 end function
 
-' A track's boolean read leniently: true only for a JSON true.
-function JfLenientTrue(raw as object, key as string) as boolean
-    value = JfMember(raw, key)
-    if type(value) = "Boolean" or type(value) = "roBoolean"
-        return value
-    end if
-    return false
-end function
-
 ' One track as its read fields, or the wrong mark when it is not an object or a field it sends has the wrong type. `Type` is text and
 ' an unknown type is no kind (the track is dropped), never an error. Level and BitDepth are read leniently: anything but a whole
-' number in 32 bits is no fact. So are Title, DisplayTitle and IsHearingImpaired (JfLenientTitle, JfLenientTrue).
+' number in 32 bits is no fact. So are Title, DisplayTitle and IsHearingImpaired (JfLenientTitle; JfIsTrue is true only for a JSON true).
 function JfReadStream(raw as dynamic) as dynamic
     if type(raw) <> "roAssociativeArray"
         return JfWrong()
@@ -597,7 +588,7 @@ function JfReadStream(raw as dynamic) as dynamic
         bitDepth: JfAsWhole(JfMember(raw, "BitDepth"), -2147483647 - 1, 2147483647),
         title: JfLenientTitle(raw, "Title"),
         displayTitle: JfLenientTitle(raw, "DisplayTitle"),
-        isHearingImpaired: JfLenientTrue(raw, "IsHearingImpaired")
+        isHearingImpaired: JfIsTrue(JfMember(raw, "IsHearingImpaired"))
     }
 end function
 
@@ -639,12 +630,12 @@ function JfStreamsOf(raws as object) as dynamic
                     level = entry.level
                     bitDepth = entry.bitDepth
                 end if
-                ' The titles and the hearing-impaired flag are kept for audio and subtitle tracks only: the captions reduce turns them into four flags
-                ' (PlaybackInfoFlagsOf) and drops the text, so no title text goes past the fetch task.
+                ' The titles and the hearing-impaired flag are kept for SUBTITLE tracks only, the only ones the captions reduce reads: it turns them into four
+                ' flags (PlaybackInfoFlagsOf) and drops the text, so no title text goes past the fetch task. The audio slice adds AUDIO here when it reads them.
                 title = invalid
                 displayTitle = invalid
                 hearingImpaired = false
-                if JfSame(entry.kind, "AUDIO") or JfSame(entry.kind, "SUBTITLE")
+                if JfSame(entry.kind, "SUBTITLE")
                     title = entry.title
                     displayTitle = entry.displayTitle
                     hearingImpaired = entry.isHearingImpaired

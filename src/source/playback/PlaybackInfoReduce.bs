@@ -65,9 +65,12 @@ function PlaybackInfoOfSource(source as object, asked as string) as object
     flagMatchers = PlaybackInfoFlagMatchers()
     if type(raw) = "roArray"
         for each stream in raw
-            kept = PlaybackInfoStream(stream, flagMatchers)
-            if kept <> invalid and streams.count() < PlaybackInfoMaxStreams()
-                streams.push(kept)
+            ' The flags are matched only while there is room: a stream past the cap is not matched.
+            if streams.count() < PlaybackInfoMaxStreams()
+                kept = PlaybackInfoStream(stream, flagMatchers)
+                if kept <> invalid
+                    streams.push(kept)
+                end if
             end if
         end for
     end if

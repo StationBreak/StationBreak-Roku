@@ -121,10 +121,13 @@ function flagsOf(stream as object) as object
 end function
 
 ' The reference's TrackFlagsTest (core/model), the same inputs and expected values, then the cases this port adds.
+' Engine note: the reference's `\\b` is ICU (Unicode-aware) and PCRE's on a device is ASCII; brs runs JS RegExp, whose `\\s` also matches non-breaking and other Unicode
+' spaces (a device's PCRE `\\s` is ASCII, like the reference's). They differ only next to non-ASCII characters, which the vectors do not use.
 sub testFlags()
     plain = flagsOf(titled(1, "English", "English - AC3 - 5.1", false, false))
     check("a plain track has no flags", not plain.commentary and not plain.sdh and not plain.forced and not plain.description)
-    check("a track with no titles has no flags", not flagsOf(titled(1, invalid, invalid, false, false)).commentary)
+    noTitles = flagsOf(titled(1, invalid, invalid, false, false))
+    check("a track with no titles has no flags", not noTitles.commentary and not noTitles.sdh and not noTitles.forced and not noTitles.description)
     check("commentary from the title", flagsOf(titled(1, "Director's Commentary", invalid, false, false)).commentary)
     check("commentary from the display title", flagsOf(titled(1, invalid, "English - Commentary - AC3", false, false)).commentary)
     check("sdh from its abbreviation", flagsOf(titled(1, "English SDH", invalid, false, false)).sdh)
@@ -136,6 +139,7 @@ sub testFlags()
     check("audio description from the title", flagsOf(titled(1, "English Audio Description", invalid, false, false)).description)
     check("audio description from the display title", flagsOf(titled(1, invalid, "Descriptive Video Service", false, false)).description)
     ' Added here (not in the reference's test): case, hyphens, the deaf and visually-impaired words, wrong types.
+    check("a hyphen is a word boundary, as in the reference: Non-Forced reads as forced", flagsOf(titled(1, "English (Non-Forced)", invalid, false, false)).forced)
     check("the matches are case-insensitive", flagsOf(titled(1, "COMMENTARY", invalid, false, false)).commentary and flagsOf(titled(1, "english sdh", invalid, false, false)).sdh)
     check("hyphenated words match", flagsOf(titled(1, "Hearing-Impaired", invalid, false, false)).sdh and flagsOf(titled(1, "Audio-Description", invalid, false, false)).description)
     check("deaf and visually impaired match", flagsOf(titled(1, "For the Deaf", invalid, false, false)).sdh and flagsOf(titled(1, "Visually Impaired", invalid, false, false)).description)
@@ -149,6 +153,11 @@ sub testFlags()
     check("the reduce keeps the flags and the default flag", kept.count() = 2 and kept[0].sdh and kept[0].commentary and not kept[0].description and kept[0].isDefault and not kept[1].isDefault)
     check("a title-forced track is a forced track in the reduce", kept[1].isForced and not kept[0].isForced)
     check("no title text is kept anywhere in the reduced answer", instr(1, FormatJson(r), "ZZMARK") = 0 and not kept[0].doesExist("title") and not kept[0].doesExist("displayTitle"))
+    ' End to end: a title-forced stream with no IsForced flag goes last and is labelled forced through PlaybackSubtitleTracks (the one device-visible change of the flags slice).
+    address = JfServerAddress("https", "media.example.com", 8920, "/jf", false).value
+    e2e = PlaybackInfoReduce(item(), answer([sourceOf(item(), invalid, [titled(2, "Francais [Forced]", invalid, false, false), titled(3, "English", invalid, false, false)])]))
+    tracks = PlaybackSubtitleTracks(address, item(), e2e.source)
+    check("a title-forced track sorts last and is marked forced", tracks.count() = 2 and tracks[0].Description = "eng" and tracks[1].Description = "eng (forced)")
     ' The matchers are compiled once per reduce and are fixed patterns: a hostile title with regex characters is just text.
     check("a title made of pattern characters matches nothing and cannot break the match", not flagsOf(titled(1, "(((.*)))[[[\\", "$^*+?{", false, false)).commentary)
 end sub

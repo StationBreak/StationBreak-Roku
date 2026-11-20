@@ -245,14 +245,15 @@ sub main()
     check("a forced embedded subtitle", st[5].delivery = "IN_STREAM" and st[5].isForced and st[5].position = 1)
     check("a data track is dropped", st.count() = 6)
     ' Title, DisplayTitle and IsHearingImpaired are read leniently (the captions flags match words in them): a wrong type or an overlong title is no title, never a failed parse.
-    tj = "{`MediaSources`:[{`Id`:`s`,`MediaStreams`:[{`Index`:1,`Type`:`Audio`,`Title`:`English SDH`,`DisplayTitle`:`English - Commentary`,`IsHearingImpaired`:true},{`Index`:2,`Type`:`Audio`,`Title`:5,`DisplayTitle`:null,`IsHearingImpaired`:`yes`},{`Index`:3,`Type`:`Subtitle`,`Codec`:`srt`,`Title`:`" + string(257, "a") + "`},{`Index`:4,`Type`:`Video`,`Codec`:`h264`,`Title`:`Not kept`,`IsHearingImpaired`:true},{`Index`:5,`Type`:`Subtitle`,`Codec`:`srt`,`Title`:`" + string(256, "b") + "`}]}]}"
+    tj = "{`MediaSources`:[{`Id`:`s`,`MediaStreams`:[{`Index`:1,`Type`:`Subtitle`,`Codec`:`srt`,`Title`:`English SDH`,`DisplayTitle`:`English - Commentary`,`IsHearingImpaired`:true},{`Index`:2,`Type`:`Subtitle`,`Codec`:`srt`,`Title`:5,`DisplayTitle`:null,`IsHearingImpaired`:`yes`},{`Index`:3,`Type`:`Subtitle`,`Codec`:`srt`,`Title`:`" + string(257, "a") + "`},{`Index`:4,`Type`:`Video`,`Codec`:`h264`,`Title`:`Not kept`,`IsHearingImpaired`:true},{`Index`:6,`Type`:`Audio`,`Codec`:`ac3`,`Title`:`Audio titles wait for the audio slice`,`IsHearingImpaired`:true},{`Index`:5,`Type`:`Subtitle`,`Codec`:`srt`,`Title`:`" + string(256, "b") + "`}]}]}"
     tr = JfParsePlaybackInfo(resp(tj))
-    check("odd titles do not fail the answer", tr.ok and tr.value.sources[0].streams.count() = 5)
+    check("odd titles do not fail the answer", tr.ok and tr.value.sources[0].streams.count() = 6)
     ts = tr.value.sources[0].streams
-    check("a title and a display title are kept for an audio track, with the server's hearing-impaired flag", JfSame(ts[0].title, "English SDH") and JfSame(ts[0].displayTitle, "English - Commentary") and ts[0].isHearingImpaired)
+    check("a title and a display title are kept for a subtitle track, with the server's hearing-impaired flag", JfSame(ts[0].title, "English SDH") and JfSame(ts[0].displayTitle, "English - Commentary") and ts[0].isHearingImpaired)
     check("a title that is not text, a null display title and a hearing-impaired that is not a boolean are no facts", ts[1].title = invalid and ts[1].displayTitle = invalid and not ts[1].isHearingImpaired)
-    check("a title of 257 characters is no title and one of 256 is kept", ts[2].title = invalid and len(ts[4].title) = 256)
+    check("a title of 257 characters is no title and one of 256 is kept", ts[2].title = invalid and len(ts[5].title) = 256)
     check("a video track keeps no title and no hearing-impaired flag", ts[3].title = invalid and ts[3].displayTitle = invalid and not ts[3].isHearingImpaired)
+    check("an audio track keeps none yet either (the audio slice reads them)", ts[4].title = invalid and not ts[4].isHearingImpaired)
     check("no sources is allowed", JfParsePlaybackInfo(resp("{`MediaSources`:[],`PlaySessionId`:`p`}")).value.sources.count() = 0 and JfParsePlaybackInfo(resp("{}")).value.sources.count() = 0)
     check("a blank play session is none", type(JfParsePlaybackInfo(resp("{`PlaySessionId`:`   `}")).value.playSessionId) = "Invalid" and type(JfParsePlaybackInfo(resp("{`PlaySessionId`:``}")).value.playSessionId) = "Invalid" and type(JfParsePlaybackInfo(resp("{`PlaySessionId`:null}")).value.playSessionId) = "Invalid")
     fails("a play session with a character an id may not hold", JfParsePlaybackInfo(resp("{`PlaySessionId`:`a/b`}")), "NotJellyfin")
