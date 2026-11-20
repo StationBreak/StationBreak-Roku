@@ -219,7 +219,7 @@ committed). Do not paste a URL, a token or a server address into the notes: writ
       **Release blocker (a):** check the header is not sent to another ORIGIN (another host, another scheme or another port, including the same
       host over http, where the token would travel in cleartext) if the master playlist, a variant playlist or a segment redirects (a leaked token
       otherwise). The #123 batch measured that the Video node drops Authorization on a cross-origin redirect of the SIDECAR URL and keeps custom
-      headers (docs/design/captions-slice2-playbackinfo.md, "Device findings"); it did not record which origin changes it tested, nor the firmware,
+      headers (docs/design/captions-slice2-playbackinfo.md, "Device findings"); it did not record which origin changes it tested (the firmware was 15.3.4),
       and a sidecar redirect does not stand in for a master playlist, variant playlist or segment redirect. The token must stay in Authorization
       only. The header is only ever set on content whose master URL `PlaybackContent` built from the session's own base URL; never on a
       server-supplied URL.
@@ -266,15 +266,16 @@ library, and put no address, key or title into a commit, an issue or a log.
       `Authorization` re-sent to the other origin; (c) is a `POST` body re-sent there (307/308); (d) what does the event expose about the final
       URL (the response headers, `GetResponseCode()` of the last hop, `GetTargetIpAddress()`, `GetFailureReason()`; say plainly if it is
       nothing). `JfCheckFinalUrl` (`JfTransportPlan.bs`) compares a final URL with the session's origin and maps anything else to `Redirected`,
-      but the Task passes none today, so **no redirect is detected**. The pure client's comments that a 3xx "is never followed" describe the
+      but the Task passes none today; a redirect is detected only AFTER it was followed (a 3xx status or a `Location` header fails the answer as `Redirected`, `TaskTransfer.bs`), so nothing is stopped and no final URL is available. The pure client's comments that a 3xx "is never followed" describe the
       reference's OkHttp client, not this transport. **Until this is measured, password sign-in is a DEBUG-ONLY
       allowance** (`docs/debug-signin.md`): a build made with `bs_const` `SB_DEBUG_SIGNIN` may send a password, only to a private IP-literal host;
       a default build, and so a release build, refuses every body-secret call with `TransportUnsafe`. When this is measured the allowance is
       removed or re-justified. A 3xx status or a `Location` header on an answer is failed as `Redirected` in every build. The sign-in's server-id check against the probe gives no protection against a followed redirect (the id is public data), so it does not lessen this item. The allowance is not a finding that the transport is safe; the PR must say so.
 - [ ] **Token-bearing calls on redirect.** The pure client holds only body-secret calls to the strict rule; a token-bearing call (`Users/Me`,
-      items, PlaybackInfo) is sent. Partial answer: the #123 batch reported "cross-origin: Authorization dropped (same for roUrlTransfer)" without recording whether
-      it was a host, scheme or port change (docs/design/captions-slice2-playbackinfo.md, "Device findings"); this item stays open for the kinds not recorded and for the
-      POST body. If (b) of the Redirects item shows the header is re-sent cross-origin, that call is also exposed to a hostile or
+      items, PlaybackInfo) is sent. Partial answers: the #123 batch reported Authorization dropped on a cross-origin redirect, "same for roUrlTransfer", without recording whether
+      it was a host, scheme or port change (docs/design/captions-slice2-playbackinfo.md, "Device findings"); this item stays open for the kinds not recorded. The POST body
+      is NOT open: an earlier device measurement is recorded in the code as an owner decision of 2026-11-14 (`JfTransportPlan.bs`, citing `spike/redirects/README.md`,
+      which is not in this tree): `roUrlTransfer` follows a cross-origin 307/308 and RE-SENDS the body. If (b) of the Redirects item shows the header is re-sent cross-origin, that call is also exposed to a hostile or
       hijacked server's redirect; decide whether to hold those too.
 - [ ] **Response code of a failed transfer.** `JfTransportFailureOf` reads a negative `GetResponseCode()` as the negated libcurl code (6 DNS,
       7 refused, 28 timeout, 35/53/54/66/80/82 handshake, 51/58/60/77/83 certificate). Confirm on a device with: a name that does not

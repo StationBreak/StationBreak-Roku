@@ -29,7 +29,7 @@ The decision is pure and tested: `src/source/jellyfin/JfDebugSignIn.bs`, `tests/
 
 ## Why, and what it is for
 
-Redirect behaviour of `roUrlTransfer` is only partly measured (the #123 batch reported Authorization dropped on a cross-origin redirect, kind of origin change not recorded; the POST body and the rest are unmeasured). This is a developer aid for a **throwaway server with synthetic media and generated
+Redirect behaviour of `roUrlTransfer` is only partly measured (the #123 batch reported Authorization dropped on a cross-origin redirect, kind of origin change not recorded; an earlier measurement, recorded in `JfTransportPlan.bs`, found that a cross-origin 307/308 re-sends the POST body). This is a developer aid for a **throwaway server with synthetic media and generated
 credentials**. Never use a real library, a real account or a real password with it. It is not a finding that the transport is safe.
 
 **It must be removed or re-justified once the device measurements exist** (the checklist item "Redirects"): delete the `#if SB_DEBUG_SIGNIN`

@@ -37,7 +37,7 @@ Captions rendered with the system caption setting On:
 ## What it settles, and what it does not
 - Settled (on this firmware, this clip): `ContentNode.HttpHeaders` reaches the `SubtitleTracks` fetch; a sidecar authenticated by the header works and
   renders; subtitles inside the HLS playlist did not render here, so that route (which would also change the master URL) is not an option.
-- Firmware version: the #123 batch's results comment records a Streaming Stick on firmware 15.3.4 for that run; this spike's own run did not record it.
+- Firmware version: the #123 batch's results comment records a Streaming Stick on firmware 15.3.4 for the batch's run; this spike's own run did not record it.
 - Not settled: several `SubtitleTracks` at once (the spike had one; whether the platform fetches all of them up front is the server-extraction
   question in the design note); ISO 639-2 B vs T codes. These stay on the device checklist.
 - Settled later (the #123 batch, `docs/design/captions-slice2-playbackinfo.md`, "Device findings"): `Authorization` is dropped on a cross-origin redirect of
