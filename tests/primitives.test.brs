@@ -185,5 +185,15 @@ sub main()
     ' Every vector in the generated file must have been checked (the count comes from the JSON, not from this loop).
     check("every vector was checked", m.total - before = VectorCheckCount())
 
+    ' A genre name with an unpaired surrogate is refused, not silently re-encoded (the reference's AutoSeedVectorsTest: "Bad\uD800" and "\uDC00Bad").
+    hi = chr(55296)
+    lo = chr(56320)
+    sid = string(32, "1")
+    check("genre with a trailing lone high surrogate is invalid", AutoSeedBytes(sid, "genre", "Bad" + hi) = invalid and AutoSeed(sid, "genre", "Bad" + hi) = invalid)
+    check("genre with a leading lone low surrogate is invalid", AutoSeedBytes(sid, "genre", lo + "Bad") = invalid)
+    check("genre with a reversed pair is invalid", AutoSeedBytes(sid, "genre", lo + hi) = invalid)
+    check("genre with a lone high surrogate before text is invalid", AutoSeedBytes(sid, "genre", hi + "Bad") = invalid)
+    check("genre with a valid surrogate pair is kept", AutoSeedBytes(sid, "genre", "Ok" + hi + lo) <> invalid)
+
     print "DONE " + stri(m.total) + " checks, " + stri(m.failed) + " failed"
 end sub
