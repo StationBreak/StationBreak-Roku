@@ -5,6 +5,7 @@ Read [CLAUDE.md](CLAUDE.md) in full before changing this repository. It is the p
 Ponytail is declared for Claude Code in `.claude/settings.json`.
 
 ## Model routing and session hygiene
+
 - The orchestrator (opus) plans, delegates and reviews. It does not edit code directly.
 - Every Task/subagent spawn sets an explicit model. Never inherit.
   - haiku: read-only work (search, grep, file reading, log and CI triage, summaries).
