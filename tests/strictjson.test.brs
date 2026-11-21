@@ -114,6 +114,16 @@ sub main()
     for each t in ["1.0", "1e2", "-0", "0.0", "1E2"]
         check("not whole " + t, not StrictJsonIsWholeNumber({ kind: "number", text: t }))
     end for
+    nines = string(19, "9")
+    check("whole at 20 characters", StrictJsonIsWholeNumber({ kind: "number", text: "-" + nines }) and StrictJsonIsWholeNumber({ kind: "number", text: nines + "9" }))
+    check("not whole at 21 characters", not StrictJsonIsWholeNumber({ kind: "number", text: nines + "99" }) and not StrictJsonIsWholeNumber({ kind: "number", text: "-" + nines + "9" }))
+    hugeNumber = { kind: "number", text: string(200000, "9") }
+    t0 = CreateObject("roTimespan")
+    hugeWhole = StrictJsonIsWholeNumber(hugeNumber)
+    hugeMs = t0.TotalMilliseconds()
+    print "INFO huge-whole-number: len=200000 ms=" + hugeMs.toStr()
+    check("a 200,000-digit integer is refused on length, not scanned", not hugeWhole and hugeMs < 40000)
+    check("a 200,000-digit negative integer is refused on length", not StrictJsonIsWholeNumber({ kind: "number", text: "-" + string(200000, "9") }))
 
     ' Duplicate names, at any level, after escapes are decoded.
     for each t in ["{`a`:1,`a`:2}", "{`a`:{`b`:1,`b`:2}}", "[{`a`:1,`a`:1}]", "{`note`:1,`note`:2}", "{`a\/b`:1,`a/b`:2}", "{`a\\`:1,`a\\`:2}"]
