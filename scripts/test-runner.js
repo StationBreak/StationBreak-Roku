@@ -4030,7 +4030,7 @@ section("6j launch beacons", () => {
   record(
     "SignInScene revokes a sign-in it does not keep (a failed session or a failed store write), at the call's origin",
     /stored = SessionStoreWrite\(/.test(body(signIn, "onAuthenticated")) &&
-      /if not stored[\s\S]*JfRevokeUnkept\(made, stored, origin\.address, origin\.acknowledgement[\s\S]*startLogout\(/.test(
+      /if JfRevokeNeeded\(made, stored\)[\s\S]*revokeLateSignIn\(result, origin\)/.test(
         body(signIn, "onAuthenticated"),
       ) &&
       /onAuthenticated\(result, node\.origin\)/.test(signIn),

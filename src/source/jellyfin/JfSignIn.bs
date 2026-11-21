@@ -132,14 +132,10 @@ function JfRevokeSession(address as dynamic, acknowledgement as dynamic, deviceI
     return JfOk({ address: checked.value, acknowledgement: acknowledgement, bound: true, token: token, deviceId: deviceId, identity: identity })
 end function
 
-' Whether a sign-in the server answered successfully is revoked: always, unless the session was made AND stored. `made` is JfSessionFromAuth's
-' result (any failure reason, not only ServerMismatch) and `stored` whether SessionStoreWrite kept it. A kept sign-in is { ok: false, reason: "Kept" } (not a JfFail kind); any other
-' is JfRevokeSession's answer (a failure there means no usable token or address, so there is nothing to revoke).
-function JfRevokeUnkept(made as dynamic, stored as boolean, address as dynamic, acknowledgement as dynamic, deviceId as dynamic, auth as dynamic, identity as dynamic) as object
-    if type(made) = "roAssociativeArray" and made.ok = true and stored
-        return { ok: false, reason: "Kept", causes: [] }
-    end if
-    return JfRevokeSession(address, acknowledgement, deviceId, auth, identity)
+' Whether the token of a sign-in the server answered successfully must be revoked: always, unless the session was made (JfSessionFromAuth's result,
+' any failure reason, not only ServerMismatch) AND kept (`stored`, SessionStoreWrite's answer).
+function JfRevokeNeeded(made as dynamic, stored as boolean) as boolean
+    return not (type(made) = "roAssociativeArray" and made.ok = true and stored)
 end function
 
 ' Whether what was typed is usable as a user name: not blank, at most JfMaxCredentialChars().

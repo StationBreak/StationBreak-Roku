@@ -404,7 +404,7 @@ sub waitForOk(text as string)
     m.top.setFocus(true)
 end sub
 
-' The token of a sign-in that answered too late, revoked at the address that issued it (`origin`, not the current m.address: the viewer
+' The token of a sign-in the app does not keep (it answered too late, or the session was refused or not stored), revoked at the address that issued it (`origin`, not the current m.address: the viewer
 ' may have typed another server since), best effort. Nothing is kept.
 sub revokeLateSignIn(result as dynamic, origin as dynamic)
     if type(result) <> "roAssociativeArray" or type(origin) <> "roAssociativeArray"
@@ -478,13 +478,9 @@ sub onAuthenticated(result as object, origin as object)
         budget = RegistryBudgetNew(CreateObject("roRegistry"), ViewerChoicesOpen(), ViewerChoicesKey(made.value.serverId, made.value.userId), ViewerChoicesEvictOldest, ViewerChoicesEvictable, RegistryBudgetReserve())
         stored = SessionStoreWrite(m.store, made.value, budget)
     end if
-    if not stored
+    if JfRevokeNeeded(made, stored)
         ' The server issued a token the app did not keep (whatever the reason): revoke it at the address that issued it, best effort.
-        revoke = JfRevokeUnkept(made, stored, origin.address, origin.acknowledgement, m.deviceId, result.value, appIdentity())
-        logout = JfReqLogout()
-        if revoke.ok and logout.ok
-            startLogout(logout.value, revoke.value)
-        end if
+        revokeLateSignIn(result, origin)
         if made.ok
             showMessage("This device could not keep the sign-in.", "address")
         else
