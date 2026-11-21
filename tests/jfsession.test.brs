@@ -255,6 +255,20 @@ sub main()
     cleartext = JfRevokeSession(wan(), invalid, devId(), auth, JfIdentityOf("0.1.0"))
     check("the revoke still honours the cleartext gate", cleartext.ok and not JfPrepareCall(logout, cleartext.value, JfTransportProfile()).ok)
 
+    ' ---- A revoke is planned for every failure after a successful sign-in answer (#124) ----
+    noTokenAuth = { accessToken: "", userId: userId(), serverId: info.id, isAdministrator: false }
+    failures = [JfSessionFromAuth(sec(), invalid, devId(), wrongInfo, auth), JfFail("Unknown"), JfFail("NotJellyfin"), JfSessionFromAuth(sec(), invalid, devId(), info, noTokenAuth)]
+    for each failed in failures
+        check("a revoke is planned after the failure " + failed.reason, failed.ok = false and JfRevokeNeeded(failed, false))
+        check("a revoke is planned after the failure " + failed.reason + " even if a store claimed success", JfRevokeNeeded(failed, true))
+    end for
+    check("a revoke is planned when the store refused the session", JfRevokeNeeded(made, false))
+    check("no revoke for a sign-in that was kept", not JfRevokeNeeded(made, true))
+    check("no session value is a failure to keep", JfRevokeNeeded(invalid, true))
+    wanRevoke = JfRevokeSession(wan(), wan(), devId(), auth, JfIdentityOf("0.1.0"))
+    wanPlan = JfPrepareCall(logout, wanRevoke.value, JfTransportProfile())
+    check("the revoke goes to the address that answered, and can be sent", wanRevoke.ok and wanPlan.ok and instr(1, wanPlan.value.url, "media.example.com") > 0)
+
     ' ---- The server id is kept with the session (the fetch compares the probe's id with it) ----
     check("a sign-in keeps the server id, canonical", JfSame(made.value.serverId, "aaaaaaaabbbbbbbbccccccccdddddddd"))
     dashed = { name: "S", id: "AAAAAAAA-BBBB-BBBB-CCCC-CCCCDDDDDDDD", version: info.version }
