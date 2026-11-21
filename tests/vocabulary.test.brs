@@ -108,6 +108,16 @@ sub main()
     check("a low surrogate code is flagged", RulesHasUnpairedSurrogate(Chr(57343)))
     check("just below the range is fine", not RulesHasUnpairedSurrogate(Chr(55295)))
     check("just above the range is fine", not RulesHasUnpairedSurrogate(Chr(57344)))
+    hi = Chr(55296)
+    lo = Chr(56320)
+    check("a valid pair is not unpaired", not RulesHasUnpairedSurrogate("a" + hi + lo + "b"))
+    check("adjacent pairs are not unpaired", not RulesHasUnpairedSurrogate(hi + lo + hi + lo))
+    check("a lone high surrogate is unpaired", RulesHasUnpairedSurrogate("a" + hi + "b") and RulesHasUnpairedSurrogate(hi))
+    check("a lone low surrogate is unpaired", RulesHasUnpairedSurrogate("a" + lo + "b") and RulesHasUnpairedSurrogate(lo))
+    check("high, high, low is unpaired", RulesHasUnpairedSurrogate(hi + hi + lo))
+    check("a reversed pair is unpaired", RulesHasUnpairedSurrogate(lo + hi))
+    check("high, low, low is unpaired", RulesHasUnpairedSurrogate(hi + lo + lo))
+    check("a valid text with a pair passes the text check", RulesCheckText("x" + hi + lo, 10, "n") = "" and RulesCheckText("x" + hi, 10, "n") <> "")
 
     ' Start times: ^([01][0-9]|2[0-3]):(00|30)$
     for each good in ["00:00", "00:30", "09:00", "19:30", "20:00", "23:30", "12:30", "01:00", "10:30"]

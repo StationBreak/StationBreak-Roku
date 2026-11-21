@@ -129,6 +129,7 @@ section("3 primitives vectors", () => {
       "U64Decimal.brs",
       "CanonicalId.brs",
       "Seeds.brs",
+      "RulesVocabulary.brs",
       "Epochs.brs",
     ].map((f) => path.join(staging, f));
     const out = execFileSync(
@@ -1731,6 +1732,7 @@ section("4o key order vectors", () => {
       "Primitives",
       "U64Decimal",
       "Seeds",
+      "RulesVocabulary",
       "GroupRules",
       "Orderings",
       "Runs",
