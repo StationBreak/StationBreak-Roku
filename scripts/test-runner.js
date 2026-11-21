@@ -4039,6 +4039,18 @@ section("6j launch beacons", () => {
     "onAuthenticated does not revoke at the origin on every failure after a successful answer",
   );
   record(
+    "SignInScene treats Back on the cleartext and password-fallback dialogs as Cancel",
+    /observeFieldScoped\("wasClosed", "onChoiceDialogClosed"\)/.test(
+      body(signIn, "chooseOrCancel"),
+    ) &&
+      /"confirm"[\s\S]*"passwordFallback"[\s\S]*closeDialog\(\)[\s\S]*waitForOk\(/.test(
+        body(signIn, "onChoiceDialogClosed"),
+      ) &&
+      /chooseOrCancel\("Unencrypted connection"/.test(signIn) &&
+      /chooseOrCancel\("Quick Connect is off"/.test(signIn),
+    "Back on the cleartext confirmation or the Quick Connect off dialog is not a cancel",
+  );
+  record(
     "SignInScene sets asking true when a dialog opens and false when signed in or cancelled",
     /m\.top\.asking = true/.test(body(signIn, "openDialog")) &&
       /m\.top\.asking = false[\s\S]*m\.top\.signedIn = true/.test(

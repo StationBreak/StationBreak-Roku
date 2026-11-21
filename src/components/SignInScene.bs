@@ -274,7 +274,7 @@ sub onProbed(result as object)
     if JfCleartextNeedsConfirmation(m.address)
         m.step = "confirm"
         showStatus("")
-        choose("Unencrypted connection", "This server is reached without encryption. Your password and sign-in key would travel in the clear. Continue only on a network you trust.", ["Continue", "Cancel"])
+        chooseOrCancel("Unencrypted connection", "This server is reached without encryption. Your password and sign-in key would travel in the clear. Continue only on a network you trust.", ["Continue", "Cancel"])
     else
         chooseSignIn()
     end if
@@ -373,13 +373,28 @@ sub finishQuickConnect(act as object)
         ' Anyone on an unencrypted path can fake this refusal to get a password typed, so the password needs its own yes here.
         m.step = "passwordFallback"
         showStatus("")
-        choose("Quick Connect is off", "Quick Connect is turned off on this server. Signing in with your password instead sends it without encryption. Continue only on a network you trust.", ["Use password", "Cancel"])
+        chooseOrCancel("Quick Connect is off", "Quick Connect is turned off on this server. Signing in with your password instead sends it without encryption. Continue only on a network you trust.", ["Use password", "Cancel"])
     else if act.reason = "QuickConnectDisabled"
         ' The reference offers the password instead (S0.3.2): the message says so, and OK goes to the user name.
         showMessage(JfSignInMessage(JfFail(act.reason)), "username")
     else
         showMessage(JfSignInMessage(JfFail(act.reason)), "address")
     end if
+end sub
+
+' A choice whose last button is Cancel (the cleartext confirmation, and the password fallback after Quick Connect is off): Back closes the dialog
+' without a button, so it is a cancel too, or the step would stay with nothing on screen.
+sub chooseOrCancel(title as string, message as string, buttons as object)
+    choose(title, message, buttons)
+    m.dialog.observeFieldScoped("wasClosed", "onChoiceDialogClosed")
+end sub
+
+sub onChoiceDialogClosed()
+    if m.step <> "confirm" and m.step <> "passwordFallback"
+        return
+    end if
+    closeDialog()
+    waitForOk("Sign-in was cancelled. Press OK to start again.")
 end sub
 
 sub onQcDialogClosed()
