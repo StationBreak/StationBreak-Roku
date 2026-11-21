@@ -264,7 +264,8 @@ sub main()
         check("a revoke is planned after the failure " + failed.reason, failed.ok = false and JfRevokeUnkept(failed, false, sec(), invalid, devId(), auth, ident).ok)
     end for
     check("a revoke is planned when the store refused the session", JfRevokeUnkept(made, false, sec(), invalid, devId(), auth, ident).ok)
-    check("the revoke goes to the address that answered", JfRevokeUnkept(made, false, wan(), invalid, devId(), auth, ident).value.address.host = "media.example.com")
+    wanRevoke = JfRevokeUnkept(made, false, wan(), wan(), devId(), auth, ident)
+    check("the revoke goes to the address that answered, and can be sent", wanRevoke.ok and JfPrepareCall(logout, wanRevoke.value, JfTransportProfile()).ok and instr(1, JfPrepareCall(logout, wanRevoke.value, JfTransportProfile()).value.url, "media.example.com") > 0)
     reason("no revoke for a sign-in that was kept", JfRevokeUnkept(made, true, sec(), invalid, devId(), auth, ident), "Kept")
     reason("nothing to revoke without a token", JfRevokeUnkept(JfFail("Unknown"), false, sec(), invalid, devId(), noTokenAuth, ident), "Unknown")
 

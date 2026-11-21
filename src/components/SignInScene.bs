@@ -470,7 +470,7 @@ sub onAuthenticated(result as object, origin as object)
         showMessage(JfSignInMessage(result), again)
         return
     end if
-    made = JfSessionFromAuth(m.address, m.acknowledgement, m.deviceId, m.info, result.value)
+    made = JfSessionFromAuth(origin.address, origin.acknowledgement, m.deviceId, m.info, result.value)
     stored = false
     if made.ok
         ' The registry is small and shared with the viewer's stored channel choices: the write checks the space first and gives up the oldest OTHER accounts'
