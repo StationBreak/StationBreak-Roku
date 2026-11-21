@@ -4028,6 +4028,15 @@ section("6j launch beacons", () => {
     "the dialog pair is not signalled once each, behind m.launchSignalled and m.dialogOpen, with showLive closing it",
   );
   record(
+    "SignInScene revokes a sign-in it does not keep (a failed session or a failed store write), at the call's origin",
+    /stored = SessionStoreWrite\(/.test(body(signIn, "onAuthenticated")) &&
+      /if not stored[\s\S]*JfRevokeUnkept\(made, stored, origin\.address, origin\.acknowledgement[\s\S]*startLogout\(/.test(
+        body(signIn, "onAuthenticated"),
+      ) &&
+      /onAuthenticated\(result, node\.origin\)/.test(signIn),
+    "onAuthenticated does not revoke at the origin on every failure after a successful answer",
+  );
+  record(
     "SignInScene sets asking true when a dialog opens and false when signed in or cancelled",
     /m\.top\.asking = true/.test(body(signIn, "openDialog")) &&
       /m\.top\.asking = false[\s\S]*m\.top\.signedIn = true/.test(

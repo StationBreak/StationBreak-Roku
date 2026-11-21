@@ -255,6 +255,19 @@ sub main()
     cleartext = JfRevokeSession(wan(), invalid, devId(), auth, JfIdentityOf("0.1.0"))
     check("the revoke still honours the cleartext gate", cleartext.ok and not JfPrepareCall(logout, cleartext.value, JfTransportProfile()).ok)
 
+    ' ---- A revoke is planned for every failure after a successful sign-in answer (#124) ----
+    ident = JfIdentityOf("0.1.0")
+    wrongMade = JfSessionFromAuth(sec(), invalid, devId(), wrongInfo, auth)
+    noTokenAuth = { accessToken: "", userId: userId(), serverId: info.id, isAdministrator: false }
+    failures = [wrongMade, JfFail("Unknown"), JfFail("NotJellyfin"), JfSessionFromAuth(sec(), invalid, devId(), info, noTokenAuth)]
+    for each failed in failures
+        check("a revoke is planned after the failure " + failed.reason, failed.ok = false and JfRevokeUnkept(failed, false, sec(), invalid, devId(), auth, ident).ok)
+    end for
+    check("a revoke is planned when the store refused the session", JfRevokeUnkept(made, false, sec(), invalid, devId(), auth, ident).ok)
+    check("the revoke goes to the address that answered", JfRevokeUnkept(made, false, wan(), invalid, devId(), auth, ident).value.address.host = "media.example.com")
+    reason("no revoke for a sign-in that was kept", JfRevokeUnkept(made, true, sec(), invalid, devId(), auth, ident), "Kept")
+    reason("nothing to revoke without a token", JfRevokeUnkept(JfFail("Unknown"), false, sec(), invalid, devId(), noTokenAuth, ident), "Unknown")
+
     ' ---- The server id is kept with the session (the fetch compares the probe's id with it) ----
     check("a sign-in keeps the server id, canonical", JfSame(made.value.serverId, "aaaaaaaabbbbbbbbccccccccdddddddd"))
     dashed = { name: "S", id: "AAAAAAAA-BBBB-BBBB-CCCC-CCCCDDDDDDDD", version: info.version }

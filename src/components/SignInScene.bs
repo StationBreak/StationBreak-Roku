@@ -206,7 +206,7 @@ sub onTaskResult(event as object)
         onProbed(result)
     else if m.step = "auth"
         m.task = invalid
-        onAuthenticated(result)
+        onAuthenticated(result, node.origin)
     else if m.step = "qc" and m.qc <> invalid
         m.task = invalid
         runQuickConnect(JfQcOnAnswer(m.qc, result, qcNowMs()))
@@ -364,7 +364,7 @@ sub finishQuickConnect(act as object)
     closeDialog()
     if act.state = "SignedIn"
         m.step = "auth"
-        onAuthenticated(JfOk(act.auth))
+        onAuthenticated(JfOk(act.auth), { address: m.address, acknowledgement: m.acknowledgement })
     else if act.state = "Expired"
         showMessage("The Quick Connect code expired. Try again.", "quickConnect")
     else if act.state = "Denied"
@@ -458,7 +458,8 @@ sub onCredentials(password as string)
     m.task = startTask(request.value, "authResult", {}, plainSession(invalid))
 end sub
 
-sub onAuthenticated(result as object)
+' `origin` is { address, acknowledgement } the sign-in was sent to.
+sub onAuthenticated(result as object, origin as object)
     if not result.ok
         again = "address"
         if result.reason = "HttpUnauthorized"
@@ -470,23 +471,25 @@ sub onAuthenticated(result as object)
         return
     end if
     made = JfSessionFromAuth(m.address, m.acknowledgement, m.deviceId, m.info, result.value)
-    if not made.ok
-        if made.reason = "ServerMismatch"
-            ' A token the app will not keep is revoked at the server that issued it, best effort, before it is dropped.
-            revoke = JfRevokeSession(m.address, m.acknowledgement, m.deviceId, result.value, appIdentity())
-            logout = JfReqLogout()
-            if revoke.ok and logout.ok
-                startLogout(logout.value, revoke.value)
-            end if
-        end if
-        showMessage(JfSignInMessage(made), "address")
-        return
+    stored = false
+    if made.ok
+        ' The registry is small and shared with the viewer's stored channel choices: the write checks the space first and gives up the oldest OTHER accounts'
+        ' choices before it would fail (#135); a failed write leaves a previous valid session as it was.
+        budget = RegistryBudgetNew(CreateObject("roRegistry"), ViewerChoicesOpen(), ViewerChoicesKey(made.value.serverId, made.value.userId), ViewerChoicesEvictOldest, ViewerChoicesEvictable, RegistryBudgetReserve())
+        stored = SessionStoreWrite(m.store, made.value, budget)
     end if
-    ' The registry is small and shared with the viewer's stored channel choices: the write checks the space first and gives up the oldest OTHER accounts'
-    ' choices before it would fail (#135); a failed write leaves a previous valid session as it was.
-    budget = RegistryBudgetNew(CreateObject("roRegistry"), ViewerChoicesOpen(), ViewerChoicesKey(made.value.serverId, made.value.userId), ViewerChoicesEvictOldest, ViewerChoicesEvictable, RegistryBudgetReserve())
-    if not SessionStoreWrite(m.store, made.value, budget)
-        showMessage("This device could not keep the sign-in.", "address")
+    if not stored
+        ' The server issued a token the app did not keep (whatever the reason): revoke it at the address that issued it, best effort.
+        revoke = JfRevokeUnkept(made, stored, origin.address, origin.acknowledgement, m.deviceId, result.value, appIdentity())
+        logout = JfReqLogout()
+        if revoke.ok and logout.ok
+            startLogout(logout.value, revoke.value)
+        end if
+        if made.ok
+            showMessage("This device could not keep the sign-in.", "address")
+        else
+            showMessage(JfSignInMessage(made), "address")
+        end if
         return
     end if
     m.step = "idle"
