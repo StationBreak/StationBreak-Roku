@@ -61,6 +61,7 @@ CI (`.github/workflows/ci.yml`) on a non-draft PR into `main`: `npm ci`, `npx pr
 Claude Code loads the [ponytail](https://github.com/DietrichGebert/ponytail) plugin from `.claude/settings.json` (`extraKnownMarketplaces` + `enabledPlugins` for `ponytail@ponytail`). After trusting this folder, confirm with `/plugin`. The interactive install in that repo's `INSTALL.md` (`/plugin marketplace add DietrichGebert/ponytail`, then `/plugin install ponytail@ponytail`) is per machine and is not committed here.
 
 ## Model routing and session hygiene
+
 - The orchestrator (opus) plans, delegates and reviews. It does not edit code directly.
 - Every Task/subagent spawn sets an explicit model. Never inherit.
   - haiku: read-only work (search, grep, file reading, log and CI triage, summaries).
