@@ -1565,8 +1565,16 @@ sub portAVeryLongRatingIsUnknownAndCheap()
     paddedMs = clock2.TotalMilliseconds()
     isTrue("read in well under 10 seconds (" + RulesNumberOf(paddedMs) + " ms)", paddedMs < 10000)
     eqInt("spaces only, 400,000 of them", RatingMapLevelOf(repeatText(400000, " ")), -1)
-    atLimit = repeatText(RatingMapMaxChars() - 2, "G")
-    eqInt("at the limit and unreadable", RatingMapLevelOf(atLimit), -1)
+    eqInt("the bound is 128", RatingMapMaxChars(), 128)
+    ' A valid list of exactly 128 characters once cleaned is read; one of 129 is unknown (adult), though every part of it is valid.
+    atLimit = repeatText(62, "G/") + "G/PG"
+    eqInt("the 128 character list has 128 characters", len(atLimit), 128)
+    eqInt("a valid rating of exactly 128 characters is read", RatingMapLevelOf(atLimit), 2)
+    eqInt("with U+0020 padding outside the 128", RatingMapLevelOf("   " + atLimit + "   "), 2)
+    over = repeatText(62, "G/") + "G/G/G"
+    eqInt("the 129 character list has 129 characters", len(over), 129)
+    eqInt("a valid rating of 129 characters is unknown", RatingMapLevelOf(over), -1)
+    eqInt("the same without the extra part is read", RatingMapLevelOf(repeatText(62, "G/") + "G/G"), 0)
     eqInt("a list that fits", RatingMapLevelOf(repeatText(20, "G/") + "R"), 5)
 end sub
 
@@ -1709,7 +1717,8 @@ sub kidHold6Vectors()
         rows = rows + 1
         isTrue("customCeiling: " + row.name, customCeilingPasses(row) = row.passes)
     end for
-    isTrue("the vector has rows: " + RulesNumberOf(rows), rows >= 100)
+    ' Every row of kid-hold-6.json was checked: 94 rating-map, 52 tier, 7 kid-ceiling and 16 custom-ceiling rows (the runner pins each count).
+    eqInt("the rows checked", rows, 169)
 end sub
 
 ' The row's item alone in a snapshot, through the evaluator under the row's policy and ceiling.
