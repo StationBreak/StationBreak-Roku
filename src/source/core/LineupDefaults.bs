@@ -16,7 +16,7 @@ end function
 ' unknown bar is the standard one: never a lower bar than the catalog gave.
 function LineupMinAirableRuntimeMsOf(bar as dynamic) as double
     if type(bar) = "String" or type(bar) = "roString"
-        if bar = "niche"
+        if RulesStrEq(bar, "niche")
             return 21600000#
         end if
     end if

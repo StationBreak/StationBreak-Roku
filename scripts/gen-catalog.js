@@ -388,6 +388,14 @@ const V3_PORTED = [
         theme = Theme(anchors, themeStudios, format, animeOnly),
         qualifyingBar = bar,
     )`,
+  // The helper's parameters up to the bar: if the default ever became Niche, or the helper stopped passing the bar on, this fails
+  // instead of generating standard recipes without a word.
+  `    filters: Filters? = null,
+    format: FormatPromise? = null,
+    animeOnly: Boolean = false,
+    bar: QualifyingBar = QualifyingBar.Standard,
+): Recipe =
+    Recipe(`,
   `private fun filters(
     genres: List<String>? = null,
     notGenres: List<String>? = null,

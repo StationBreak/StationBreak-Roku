@@ -260,7 +260,7 @@ end function
 ' Kotlin's `copy`: the recipe with `changes` (field name to value), through RecipeNew again (a data class runs its `init` on a copy).
 function recipeCopy(recipe as object, changes as object) as object
     input = {}
-    for each field in ["key", "name", "personality", "band", "number", "optIn", "sources", "exclusions", "maxRating", "ordering", "collectionHints", "filters", "theme"]
+    for each field in ["key", "name", "personality", "band", "number", "optIn", "sources", "exclusions", "maxRating", "ordering", "collectionHints", "filters", "theme", "qualifyingBar"]
         input[field] = recipe.lookup(field)
     end for
     for each field in changes.keys()
@@ -1561,6 +1561,8 @@ sub aChangeToWhatARecipeAirsNeedsANewerVersion()
         withFirst(recipeCopy(first, { theme: moreAnchors })),
         withFirst(recipeCopy(first, { filters: moviesOnly() })),
         withFirst(recipeCopy(first, { maxRating: "G" })),
+        ' Lowering a grown-up recipe's bar to niche admits thinner channels: it needs a newer catalog (catalog 5's regression guard).
+        withKey("punchline", recipeCopy(recipeOfKey(recipes, "punchline"), { qualifyingBar: "niche" })),
         withLast(recipeOf("brand-new", 598, [], invalid))
     ]
     for i = 0 to changed.count() - 1
@@ -1600,6 +1602,19 @@ function withFirst(replacement as object) as object
     return out
 end function
 
+' The shipped recipes with the one of `key` replaced by `replacement`.
+function withKey(key as string, replacement as object) as object
+    out = []
+    for each recipe in v3Recipes()
+        if RulesStrEq(recipe.key, key)
+            out.push(replacement)
+        else
+            out.push(recipe)
+        end if
+    end for
+    return out
+end function
+
 ' The shipped recipes and then `extra`.
 function withLast(extra as object) as object
     out = []
@@ -1621,12 +1636,9 @@ sub versionFiveChangesOnlyTheRecipesTheCatalogGapsNames()
         b = m.manifests[4].leftovers[i]
         isTrue("leftovers " + a.key, RulesStrEq(a.key, b.key) and a.number = b.number and ratingEq(a.maxRating, b.maxRating))
     end for
-    named = ["cartoons-after-dark", "laugh-track"]
-    for each recipe in v3Recipes()
-        if recipe.qualifyingBar = "niche"
-            named.push(recipe.key)
-        end if
-    end for
+    ' Named here, not derived from the shipped data: lowering a recipe's bar changes its fingerprint, so a recipe that gained the niche bar
+    ' without being named would be caught only if this list were independent of the catalog (the same nine as theNicheRecipes...).
+    named = ["cartoons-after-dark", "laugh-track", "midnight-projector", "dusty-trails", "front-lines", "matinee-tears", "couch-talk", "glass-house", "backstage-pass", "tokyo-after-school"]
     changed = []
     for each old in m.manifests[3].recipes
         fresh = manifestEntry(m.manifests[4], old.key)
@@ -1638,13 +1650,8 @@ sub versionFiveChangesOnlyTheRecipesTheCatalogGapsNames()
             changed.push(old.key)
         end if
     end for
-    eqSet("only the named recipes air or need something else", changed, dedupeText(named))
+    eqSet("only the named recipes air or need something else", changed, named)
 end sub
-
-' Text items of `items`, each once, in order.
-function dedupeText(items as object) as object
-    return RecipeDistinct(items)
-end function
 
 ' The bar joins the fingerprint only when it is not the standard one, so every earlier manifest still holds.
 sub theQualifyingBarIsInTheFingerprintOnlyWhenItIsNotTheStandardOne()
@@ -1701,11 +1708,27 @@ sub theNicheRecipesHaveTheLowerBarAndNoOtherRecipeDoes()
 end sub
 
 sub theLowerBarIsSixHoursAndTheStandardIsTwelve()
+    isTrue("the niche bar is lower than the standard one", LineupMinAirableRuntimeMsOf("niche") < LineupMinAirableRuntimeMs())
     isTrue("niche is 6 hours", LineupMinAirableRuntimeMsOf("niche") = 21600000#)
     isTrue("standard is 12 hours", LineupMinAirableRuntimeMsOf("standard") = 43200000#)
     isTrue("no bar is the standard one", LineupMinAirableRuntimeMsOf(invalid) = 43200000#)
     isTrue("an unknown bar is never a lower one", LineupMinAirableRuntimeMsOf("Niche") = 43200000#)
     isTrue("a bar that is not text is never a lower one", LineupMinAirableRuntimeMsOf(6) = 43200000#)
+end sub
+
+' Every bar RecipeNew accepts is handled by name: the hours (LineupMinAirableRuntimeMsOf) and the catalog's reading of a spec (CatalogBarOf) agree
+' with the list, so a bar added to RecipeQualifyingBars() without them fails here instead of falling back to the standard bar in silence.
+sub everyQualifyingBarIsHandledByName()
+    hours = { standard: 43200000#, niche: 21600000# }
+    eqInt("two bars", RecipeQualifyingBars().count(), 2)
+    for each bar in RecipeQualifyingBars()
+        isTrue(bar + " has hours here", hours.doesExist(bar))
+        isTrue(bar + " has those hours", LineupMinAirableRuntimeMsOf(bar) = hours[bar])
+        eqStr(bar + " is read from a spec", CatalogBarOf({ bar: bar }), bar)
+        isTrue(bar + " is accepted by RecipeNew", RecipeNew({ key: "sample", name: "Sample", personality: "A sample.", band: "general", number: 150, optIn: false, sources: [srcGenre("Comedy")], exclusions: [], maxRating: invalid, ordering: invalid, collectionHints: [], qualifyingBar: bar }).ok)
+    end for
+    eqStr("a spec with no bar is standard", CatalogBarOf({}), "standard")
+    eqStr("an unknown spec bar is standard", CatalogBarOf({ bar: "Niche" }), "standard")
 end sub
 
 sub aKidRecipeCannotCarryTheLowerBar()
@@ -1848,7 +1871,7 @@ sub portTheManifestsAreTheReferencesAndEveryCatalogTwoRecipeIsInThem()
     eqList("catalog 3's keys are manifest 3's, in order", keysOf(v3Recipes()), keysOf(m.manifests[2].recipes))
 end sub
 
-sub portEveryFrozenFingerprintOfCatalogThreeIsReproduced()
+sub portEveryFrozenFingerprintOfTheShippedCatalogIsReproduced()
     ' The key check, written out recipe by recipe so a failure names the recipe.
     for each recipe in v3Recipes()
         entry = manifestEntry(m.manifests[4], recipe.key)
@@ -1943,6 +1966,7 @@ sub main()
     begin(catalogThree, "catalogGapsAreClosed") : catalogGapsAreClosed()
     begin(catalogThree, "theNicheRecipesHaveTheLowerBarAndNoOtherRecipeDoes") : theNicheRecipesHaveTheLowerBarAndNoOtherRecipeDoes()
     begin(catalogThree, "theLowerBarIsSixHoursAndTheStandardIsTwelve") : theLowerBarIsSixHoursAndTheStandardIsTwelve()
+    begin(catalogThree, "everyQualifyingBarIsHandledByName") : everyQualifyingBarIsHandledByName()
     begin(catalogThree, "aKidRecipeCannotCarryTheLowerBar") : aKidRecipeCannotCarryTheLowerBar()
     begin(catalogThree, "comedyCountyKeepsSatireDesksKeyAndNumber") : comedyCountyKeepsSatireDesksKeyAndNumber()
     begin(catalogThree, "theFormatPromisesAreWhereTheyShouldBe") : theFormatPromisesAreWhereTheyShouldBe()
@@ -1982,7 +2006,7 @@ sub main()
     begin(own, "port: the fingerprint refuses what the Kotlin refuses") : portTheFingerprintRefusesWhatTheKotlinRefuses()
     begin(own, "port: the fingerprint is over UTF-8 bytes") : portTheFingerprintIsOverUtf8Bytes()
     begin(own, "port: the manifests are the reference's") : portTheManifestsAreTheReferencesAndEveryCatalogTwoRecipeIsInThem()
-    begin(own, "port: every frozen fingerprint is reproduced") : portEveryFrozenFingerprintOfCatalogThreeIsReproduced()
+    begin(own, "port: every frozen fingerprint is reproduced") : portEveryFrozenFingerprintOfTheShippedCatalogIsReproduced()
     begin(own, "port: the leftovers are built by the checked constructor") : portTheLeftoversAreBuiltByTheCheckedConstructor()
     begin(own, "port: the ever kid-safe keys list each key once") : portEverKidSafeKeysListEachKeyOnce()
 

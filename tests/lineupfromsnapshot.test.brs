@@ -242,7 +242,19 @@ sub testQualifyingBar()
         unknown[key] = niche[key]
     end for
     unknown.qualifyingBar = "Niche"
+
     check("an unknown bar is never a lower one", type(LineupFromSnapshotQualify(unknown, SyntheticServerId(), -300, collections, names, snapshot, snapshot.details)) <> "roAssociativeArray")
+    ' Defence in depth: a kid recipe is held to the standard bar even if a hand-built recipe says niche.
+    kid = StarterCatalogRecipe(catalog, "saturday-morning")
+    handBuilt = {}
+    for each key in kid
+        handBuilt[key] = kid[key]
+    end for
+    handBuilt.qualifyingBar = "niche"
+    check("a kid recipe that says niche is held to the standard bar", LineupFromSnapshotBarOf(handBuilt) = "standard")
+    check("a recipe with no kidSafe answer is held to the standard bar", LineupFromSnapshotBarOf({ qualifyingBar: "niche" }) = "standard")
+    check("a grown-up niche recipe keeps its bar", LineupFromSnapshotBarOf(niche) = "niche")
+    check("a grown-up standard recipe keeps its bar", LineupFromSnapshotBarOf(standard) = "standard")
 end sub
 
 ' The shared run: 5 channels.

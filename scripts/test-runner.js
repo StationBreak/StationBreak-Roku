@@ -1352,7 +1352,7 @@ section("4n4 starter catalog", () => {
       tests[group] = Number(n);
     const expected = {
       StarterCatalogTest: 18,
-      CatalogV3Test: 21,
+      CatalogV3Test: 22,
       CatalogManifestTest: 15,
       Port: 10,
     };

@@ -295,6 +295,19 @@ function LineupFromSnapshotOptions(options as dynamic) as object
 end function
 
 ' One starter that qualified: its recipe and rules, the pool's scheduler items and the settings.
+' The qualifying bar a recipe is held to: its own, except that a kid recipe is always held to the standard one (Recipe.kt: "A kid recipe has the
+' standard qualifying bar"), whatever a hand-built recipe says: a lower bar must never admit a thinner kids' channel.
+function LineupFromSnapshotBarOf(recipe as object) as string
+    if recipe.lookup("kidSafe") <> false
+        return "standard"
+    end if
+    bar = recipe.lookup("qualifyingBar")
+    if type(bar) = "String" or type(bar) = "roString"
+        return bar
+    end if
+    return "standard"
+end function
+
 function LineupFromSnapshotQualify(recipe as object, serverId as string, utcOffsetMinutes as integer, collections as object, names as object, snapshot as object, details as dynamic) as dynamic
     return LineupFromSnapshotQualifyOr(recipe, serverId, utcOffsetMinutes, collections, names, snapshot, details, false)
 end function
@@ -315,7 +328,7 @@ function LineupFromSnapshotQualifyOr(recipe as object, serverId as string, utcOf
     if not made.ok
         return invalid
     end if
-    if not chosen and SchedAirableRuntimeMs(pool.value.items, made.value) < LineupMinAirableRuntimeMsOf(recipe.lookup("qualifyingBar"))
+    if not chosen and SchedAirableRuntimeMs(pool.value.items, made.value) < LineupMinAirableRuntimeMsOf(LineupFromSnapshotBarOf(recipe))
         return invalid
     end if
     return { recipe: recipe, rules: rules, settings: made.value, dayItems: LineupFromSnapshotDayItems(pool.value.items, details) }
