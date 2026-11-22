@@ -12,6 +12,7 @@ const runnerStarted = Date.now();
 const holdCoreFiles = [
   "KotlinText",
   "RatingFacts",
+  "RatingMap",
   "AnimatedFamilySignal",
   "KidHold",
   "GrownUpHold",
@@ -1100,9 +1101,9 @@ section("4n2 kid hold and grown-up hold", () => {
     );
     const hold = generateKidHold();
     // The version names must be the reference's, exactly (CONVENTIONS.md): a reference that moved fails here before the test runs.
-    if (hold.facts.kidVersion !== "kid-hold-5")
+    if (hold.facts.kidVersion !== "kid-hold-6")
       throw new Error(`reference kid hold is ${hold.facts.kidVersion}`);
-    if (hold.facts.grownVersion !== "grown-up-hold-4")
+    if (hold.facts.grownVersion !== "grown-up-hold-5")
       throw new Error(`reference grown-up hold is ${hold.facts.grownVersion}`);
     const generated = path.join(root, "out", "tests", "kidhold.generated.brs");
     fs.mkdirSync(path.dirname(generated), { recursive: true });
@@ -1155,12 +1156,13 @@ section("4n2 kid hold and grown-up hold", () => {
       tests[group] = Number(n);
     const expected = {
       KidHoldTest: 48,
-      PoolEvaluatorGrownUpHoldTest: 11,
+      PoolEvaluatorGrownUpHoldTest: 12,
       PoolEvaluatorTest: 13,
       AnimatedFamilySignalTest: 4,
       Port: 13,
       KidHold4Vectors: 1,
       KidHold5Vectors: 1,
+      KidHold6Vectors: 1,
     };
     const counted = Object.entries(expected).every(
       ([group, n]) => tests[group] === n,
@@ -1175,6 +1177,10 @@ section("4n2 kid hold and grown-up hold", () => {
       hold.facts.hold4Count === 154 &&
       hold.facts.hold5Sections === 6 &&
       hold.facts.hold5Count > 12 &&
+      hold.facts.hold6.ratingMap > 50 &&
+      hold.facts.hold6.tier > 30 &&
+      hold.facts.hold6.passesKidCeiling > 3 &&
+      hold.facts.hold6.customCeiling > 10 &&
       !out.includes("FAIL");
     record(
       "kid hold and grown-up hold",
@@ -1249,6 +1255,7 @@ section("4n3 lineup leaves, recipe and theme", () => {
       // The library names (NameMatcherTest.aNullNameMatchesNoTitleAnchor) and the snapshot builder under them.
       "KotlinText",
       "RatingFacts",
+      "RatingMap",
       "Orderings",
       "CollectionNames",
       "LibraryNames",
@@ -2430,6 +2437,7 @@ jellyfinSection(
     "core/CeilingCheck",
     "core/KotlinText",
     "core/RatingFacts",
+    "core/RatingMap",
     "core/AnimatedFamilySignal",
     "core/KidHold",
     "core/GrownUpHold",
@@ -2572,6 +2580,7 @@ jellyfinSection(
     "core/CeilingCheck",
     "core/KotlinText",
     "core/RatingFacts",
+    "core/RatingMap",
     "core/AnimatedFamilySignal",
     "core/KidHold",
     "core/GrownUpHold",

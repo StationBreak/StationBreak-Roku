@@ -2,14 +2,23 @@
 ' CeilingCheck.kt (ceilingCheck.ts). A movie passes on its own rating. An episode passes on its effective rating and its
 ' series' rating (Rating.bs); an episode with no series ID is checked on its own rating alone, and one whose series ID is set
 ' but whose series is not in the snapshot fails closed. A null ceiling (invalid) passes everything.
+'
+' With `approvedIsUnrated` (`kid-hold-6`, ADR-0028: every app channel but the rules-format reference, policy `open`), `Approved` has no rank
+' either: an item whose effective rating, or whose known series' rating, is `Approved` fails every ceiling, as NR, Passed and no rating
+' already do. The reference evaluation (the pool vectors) keeps it at rank 0.
 
 ' `entry` is an item of the snapshot, `series` its series from the snapshot or invalid, `maxRating` the ceiling or invalid. The ratings
 ' are read from the rating facts (RatingFacts.bs: the ladder rank and whether the rating is absent, worked out once per item and
 ' per series), so a long rating is not reprocessed for every episode of its series; the answers are those of RatingMovieEligible
 ' and RatingEpisodeEligible (Rating.bs), which the rating vectors pin. A rating that is not text has rank -1 and passes nothing.
-function PoolPassesCeiling(entry as object, series as dynamic, maxRating as dynamic) as boolean
+function PoolPassesCeiling(entry as object, series as dynamic, maxRating as dynamic, approvedIsUnrated as boolean) as boolean
     if maxRating = invalid
         return true
+    end if
+    if approvedIsUnrated
+        if PoolRatedApproved(entry, series)
+            return false
+        end if
     end if
     ceiling = RatingRank(maxRating)
     if ceiling < 0
@@ -46,4 +55,35 @@ function PoolRankWithin(facts as object, ceiling as integer) as boolean
         return false
     end if
     return facts.rank <= ceiling
+end function
+
+' Whether the rating rule 4 reads for `entry` (its effective rating, and a known series' non-empty rating) is Approved. Read from the
+' facts (RatingFacts.bs), so a rating that is not text is not Approved (it passes no ceiling anyway). An item with a series ID but no series
+' in the snapshot reads its own rating only, and fails the ceiling for that reason.
+function PoolRatedApproved(entry as object, series as dynamic) as boolean
+    own = RatingFactsOfEntry(entry)
+    alone = not entry.isEpisode or entry.seriesId = invalid
+    seriesFacts = invalid
+    if not alone and type(series) = "roAssociativeArray"
+        seriesFacts = RatingFactsOfEntry(series)
+    end if
+    effective = own
+    if own.absent and seriesFacts <> invalid
+        effective = seriesFacts
+    end if
+    if PoolFactsAreApproved(effective)
+        return true
+    end if
+    if seriesFacts <> invalid
+        return PoolFactsAreApproved(seriesFacts)
+    end if
+    return false
+end function
+
+' Whether the ladder spelling of `facts` is Approved.
+function PoolFactsAreApproved(facts as object) as boolean
+    if facts.name = invalid
+        return false
+    end if
+    return RulesStrEq(facts.name, "Approved")
 end function

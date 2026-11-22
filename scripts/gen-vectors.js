@@ -809,6 +809,8 @@ function kotlinConst(source, name) {
 
 function generateKidHold() {
   const kid = kotlinSource("KidHold.kt");
+  const tier = kotlinSource("RatingTier.kt");
+  const ratingMap = kotlinSource("RatingMap.kt");
   const grown = kotlinSource("GrownUpHold.kt");
   const animated = kotlinSource("AnimatedFamilySignal.kt");
   const facts = {
@@ -816,8 +818,11 @@ function generateKidHold() {
     grownVersion: kotlinConst(grown, "VERSION_NAME"),
     genres: kotlinStrings(kid, "val KIDS_GENRES", "listOf"),
     studios: kotlinStrings(kid, "val KID_STUDIOS", "listOf"),
-    childrens: kotlinStrings(kid, "val CHILDRENS_RATINGS", "setOf"),
     choices: kotlinStrings(kid, "val CEILING_CHOICES", "listOf"),
+    explicitTags: kotlinStrings(tier, "val EXPLICIT_TAGS", "listOf"),
+    adultGenres: kotlinStrings(tier, "val ADULT_GENRES", "listOf"),
+    goreTags: kotlinStrings(tier, "val GORE_TAGS", "listOf"),
+    unrated: kotlinStrings(ratingMap, "val UNRATED", "setOf"),
     afRatings: kotlinStrings(animated, "val RATINGS", "setOf"),
     afUnrated: kotlinStrings(animated, "val UNRATED_SPELLINGS", "setOf"),
     afAnimation: kotlinConst(animated, "GENRE_ANIMATION"),
@@ -842,8 +847,11 @@ function generateKidHold() {
   text("RefGrownUpVersion", facts.grownVersion);
   array("RefKidGenres", facts.genres);
   array("RefKidStudios", facts.studios);
-  array("RefChildrensRatings", facts.childrens);
   array("RefCeilingChoices", facts.choices);
+  array("RefExplicitTags", facts.explicitTags);
+  array("RefAdultGenres", facts.adultGenres);
+  array("RefGoreTags", facts.goreTags);
+  array("RefRatingMapUnrated", facts.unrated);
   array("RefAnimatedFamilyRatings", facts.afRatings);
   array("RefAnimatedFamilyUnrated", facts.afUnrated);
   text("RefAnimatedFamilyAnimation", facts.afAnimation);
@@ -947,6 +955,78 @@ function generateKidHold() {
   lines.push("    }", "end function");
   facts.hold5Sections = hold5Sections.length;
   facts.hold5Count = hold5Count;
+  // kid-hold-6.json (ADR-0028): ratingMap, tier, passesKidCeiling and customCeiling, exactly as KidHold6VectorCheck.kt reads them.
+  const hold6 = load("kid-hold-6.json");
+  const opt = (v) => (v === undefined || v === null ? "invalid" : bs(v));
+  const names6 = (v, what) => {
+    if (v === undefined) return "[]";
+    if (!Array.isArray(v) || !v.every((x) => typeof x === "string"))
+      throw new Error(`unexpected kid-hold-6 ${what}`);
+    return `[${v.map(bs).join(", ")}]`;
+  };
+  const flag6 = (v, what) => {
+    if (v === true || v === "true") return "true";
+    if (v === false || v === "false") return "false";
+    throw new Error(`unexpected kid-hold-6 ${what}`);
+  };
+  for (const name of ["ratingMap", "tier", "passesKidCeiling", "customCeiling"])
+    if (!Array.isArray(hold6[name]) || hold6[name].length === 0)
+      throw new Error(`unexpected kid-hold-6 ${name}`);
+  lines.push("function RefKidHold6RatingMap() as object", "    return [");
+  hold6.ratingMap.forEach((r, i) => {
+    if (r.level !== null && !Number.isInteger(r.level))
+      throw new Error("unexpected kid-hold-6 level");
+    lines.push(
+      `        { rating: ${opt(r.rating)}, level: ${r.level === null ? "-1" : r.level} }${i < hold6.ratingMap.length - 1 ? "," : ""}`,
+    );
+  });
+  lines.push("    ]", "end function");
+  lines.push("function RefKidHold6Tiers() as object", "    return [");
+  hold6.tier.forEach((r, i) => {
+    if (
+      ![
+        "movie",
+        "episode",
+        "episodeNoSeriesId",
+        "episodeSeriesUnknown",
+      ].includes(r.shape)
+    )
+      throw new Error("unexpected kid-hold-6 shape");
+    if (!["kids", "family", "teen", "adult"].includes(r.tier))
+      throw new Error("unexpected kid-hold-6 tier");
+    const series =
+      r.series === undefined || r.series === null
+        ? "invalid"
+        : `{ rating: ${opt(r.series.rating)}, genres: ${names6(r.series.genres, "series genres")}, tags: ${names6(r.series.tags, "series tags")}, studios: ${names6(r.series.studios, "series studios")} }`;
+    lines.push(
+      `        { name: ${bs(r.name)}, shape: ${bs(r.shape)}, rating: ${opt(r.rating)}, genres: ${names6(r.genres, "genres")}, tags: ${names6(r.tags, "tags")}, studios: ${names6(r.studios, "studios")}, series: ${series}, tier: ${bs(r.tier)} }${i < hold6.tier.length - 1 ? "," : ""}`,
+    );
+  });
+  lines.push("    ]", "end function");
+  lines.push("function RefKidHold6KidCeilings() as object", "    return [");
+  hold6.passesKidCeiling.forEach((r, i) => {
+    lines.push(
+      `        { name: ${bs(r.name)}, rating: ${opt(r.rating)}, ceiling: ${opt(r.ceiling)}, passes: ${flag6(r.passes, "passes")} }${i < hold6.passesKidCeiling.length - 1 ? "," : ""}`,
+    );
+  });
+  lines.push("    ]", "end function");
+  lines.push("function RefKidHold6CustomCeilings() as object", "    return [");
+  hold6.customCeiling.forEach((r, i) => {
+    if (!["custom", "grownUp", "open"].includes(r.policy))
+      throw new Error("unexpected kid-hold-6 policy");
+    if (!["movie", "episode"].includes(r.shape))
+      throw new Error("unexpected kid-hold-6 customCeiling shape");
+    lines.push(
+      `        { name: ${bs(r.name)}, policy: ${bs(r.policy)}, shape: ${bs(r.shape)}, rating: ${opt(r.rating)}, seriesRating: ${opt(r.seriesRating)}, ceiling: ${opt(r.ceiling)}, passes: ${flag6(r.passes, "passes")} }${i < hold6.customCeiling.length - 1 ? "," : ""}`,
+    );
+  });
+  lines.push("    ]", "end function");
+  facts.hold6 = {
+    ratingMap: hold6.ratingMap.length,
+    tier: hold6.tier.length,
+    passesKidCeiling: hold6.passesKidCeiling.length,
+    customCeiling: hold6.customCeiling.length,
+  };
   return { text: lines.join("\n") + "\n", facts };
 }
 

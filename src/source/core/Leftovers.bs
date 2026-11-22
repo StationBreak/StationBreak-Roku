@@ -3,15 +3,15 @@
 ' order.
 '
 ' THIS IS A PARENTAL CONTROL (ADR-0019, ADR-0020). The policy and the ceiling are read as PoolEvaluateUnder reads them and in the same
-' order: the ceiling must be on the ladder, then the policy must be one of the three of PoolPolicy.bs. A failure means the channel's
+' order: the ceiling must be on the ladder, then the policy must be one of the four of PoolPolicy.bs. A failure means the channel's
 ' pool is EMPTY: a caller must never fall back to the `open` policy when this fails (the reference's types admit no other policy, so
 ' it has no such case; a policy that cannot be read must not become a looser one).
 '
 ' Counts: nothing matched by source (matchedBySource, an empty list: PoolEvaluator.bs does not work it out), excluded 0, blockedByCeiling and
 ' episodesWithUnknownSeries as PoolEvaluator counts them, collectionsSynced from the snapshot, no unresolved entries, filteredOut 0.
-' Under `kidsOnly`, an unclaimed item that is not made for kids is dropped and counted in heldOut, and the kid rating table replaces the
-' ladder; under `grownUp` an unclaimed item that GrownUpDropsFromGrownUp accepts (made for kids and passing the widest kid ceiling) is
-' dropped and counted in madeForKidsOut; both as PoolEvaluator does.
+' Under `kidsOnly`, an unclaimed item that is not in the kids tier (KidHoldAdmits) is dropped and counted in heldOut, and the kid ceiling
+' replaces the ladder; under `grownUp` an unclaimed item that GrownUpDropsFromGrownUp accepts (the kids tier) is dropped and counted in
+' madeForKidsOut; both as PoolEvaluator does. Approved is unrated under a ceiling on every policy but `open` (kid-hold-6, ADR-0028).
 
 ' The reason of a ceiling that is not on the ladder (Leftovers.NOT_ON_LADDER).
 function LeftoversNotOnLadder() as string
@@ -32,7 +32,7 @@ function LeftoversPool(snapshot as object, claimed as object, maxRating as dynam
         end if
     end if
     if not PoolPolicyKnown(policy)
-        return RulesFieldBad("The pool policy is not one of open, kidsOnly and grownUp")
+        return RulesFieldBad("The pool policy is not one of open, custom, kidsOnly and grownUp")
     end if
     kidsOnly = RulesStrEq(policy, PoolPolicyKidsOnly())
     grownUp = RulesStrEq(policy, PoolPolicyGrownUp())
@@ -50,7 +50,7 @@ function LeftoversPool(snapshot as object, claimed as object, maxRating as dynam
             end if
             held = false
             if kidsOnly
-                held = not KidHoldIsMadeForKids(hold, entry, series)
+                held = not KidHoldAdmits(hold, entry, series)
                 if held
                     counts.heldOut = counts.heldOut + 1
                 end if
@@ -71,7 +71,7 @@ function LeftoversPool(snapshot as object, claimed as object, maxRating as dynam
                 if kidsOnly
                     passes = KidHoldPassesCeiling(entry, series, maxRating)
                 else
-                    passes = PoolPassesCeiling(entry, series, maxRating)
+                    passes = PoolPassesCeiling(entry, series, maxRating, PoolPolicyApprovedIsUnrated(policy))
                 end if
                 if passes
                     kept.push(entry)

@@ -974,9 +974,9 @@ end sub
 ' The leftovers pool never lets an unreadable policy become a looser one, and checks the ceiling first (the pool evaluator's order).
 sub portLeftoversFailsClosedOnWhatItCannotRead()
     snap = snapshotOf([movie(1, { officialRating: "R" })], [], [])
-    isBad("an unknown policy", LeftoversPool(snap, {}, invalid, "kids"), "The pool policy is not one of open, kidsOnly and grownUp")
-    isBad("a policy in the wrong case", LeftoversPool(snap, {}, invalid, "KidsOnly"), "The pool policy is not one of open, kidsOnly and grownUp")
-    isBad("no policy", LeftoversPool(snap, {}, invalid, invalid), "The pool policy is not one of open, kidsOnly and grownUp")
+    isBad("an unknown policy", LeftoversPool(snap, {}, invalid, "kids"), "The pool policy is not one of open, custom, kidsOnly and grownUp")
+    isBad("a policy in the wrong case", LeftoversPool(snap, {}, invalid, "KidsOnly"), "The pool policy is not one of open, custom, kidsOnly and grownUp")
+    isBad("no policy", LeftoversPool(snap, {}, invalid, invalid), "The pool policy is not one of open, custom, kidsOnly and grownUp")
     isBad("the ceiling is read first", LeftoversPool(snap, {}, "XX", "kids"), "The rating ceiling is not on the ladder")
     isBad("a ceiling that is not text", LeftoversPool(snap, {}, 5, PoolPolicyOpen()), "The rating ceiling is not on the ladder")
     isBad("a ceiling in the wrong case", LeftoversPool(snap, {}, "pg", PoolPolicyOpen()), "The rating ceiling is not on the ladder")
