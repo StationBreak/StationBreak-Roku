@@ -59,8 +59,9 @@ sub main()
     check("a boxed string is a string", RatingIsString(box("PG")))
     check("a boxed string is rated", RatingFactsOf(box("PG")).name = "PG")
 
-    ' The kid ceiling. No ceiling (a boxed invalid, as it comes out of a settings object) is PG: a PG film passes, a TV-PG one does not.
-    check("boxed no ceiling: PG passes", KidHoldPassesCeiling(film("PG"), invalid, boxedInvalid()))
+    ' The kid ceiling. No ceiling (a boxed invalid, as it comes out of a settings object) is level 7 (kid-hold-6): a TV-Y7 film passes, a PG one does not.
+    check("boxed no ceiling: TV-Y7 passes", KidHoldPassesCeiling(film("TV-Y7"), invalid, boxedInvalid()))
+    check("boxed no ceiling: PG is held out", not KidHoldPassesCeiling(film("PG"), invalid, boxedInvalid()))
     check("boxed no ceiling: TV-PG is held out", not KidHoldPassesCeiling(film("TV-PG"), invalid, boxedInvalid()))
     check("boxed no ceiling: R is held out", not KidHoldPassesCeiling(film("R"), invalid, boxedInvalid()))
     ' Fail closed: a film with no rating (a boxed invalid) never passes.
@@ -74,7 +75,7 @@ sub main()
     orphan = { isEpisode: true, seriesId: box("series-x"), ratingFacts: RatingFactsOf("G") }
     check("an episode whose series is missing fails closed", not KidHoldPassesCeiling(orphan, invalid, "PG"))
     ' A rating the hold reads from a boxed string.
-    check("a boxed ceiling string is read", KidHoldRank(box("TV-PG")) = 3)
+    check("a boxed ceiling string is read", KidHoldRank(box("TV-PG")) = 2)
     check("a boxed invalid has no kid tier", KidHoldRank(boxedInvalid()) = invalid)
 
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"

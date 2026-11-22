@@ -275,7 +275,9 @@ sub testLineup()
     check("the lineup carries nowMs", lineup.nowMs = nowMs)
     check("five channels (the channel cap)", lineup.channels.count() = 5)
     check("the channel cap is the reason", hasReason(lineup.stats, "channel cap"))
-    check("numbered as the catalog numbers them, ascending", FormatJson(numbersOf(lineup)) = "[16,20,28,36,40]")
+    ' Which five starters come first follows the tiers (kid-hold-6, ADR-0028): a kids channel airs only kid-rated titles with made-for-kids evidence, so
+    ' the synthetic library's cartoon (Show D, TV-Y7, no kids genre) no longer fills Backyard Fort (40); Giggle Garage (60) is the fifth.
+    check("numbered as the catalog numbers them, ascending", FormatJson(numbersOf(lineup)) = "[16,20,28,36,60]")
     check("the first is the starter's permanent ID", lineup.channels[0].id = "starter:saturday-morning" and lineup.channels[0].name = "Saturday Morning")
     check("stats count what was looked at", lineup.stats.qualifying = 5 and lineup.stats.channels = 5 and lineup.stats.considered <= LineupFromSnapshotMaxCandidates() and not lineup.stats.truncated)
     check("the defaults hold more than the finalise threshold", LineupFromSnapshotMaxChannels() >= LineupFinaliseThreshold() and LineupFromSnapshotMaxBlocksPerDay() > 28 and LineupTitleMaxChars() = 80)
@@ -344,7 +346,7 @@ sub testLineup()
 
     ' The guide model the UI builds from it.
     model = GuideBuildModel(lineup, nowMs, GuideWindowSpanMs())
-    check("the guide has a row per channel, in number order", model.rows.count() = 5 and model.rows[0].number = 16 and model.rows[4].number = 40)
+    check("the guide has a row per channel, in number order", model.rows.count() = 5 and model.rows[0].number = 16 and model.rows[4].number = 60)
     cells = true
     for each row in model.rows
         if row.cells.count() = 0
@@ -380,7 +382,7 @@ end sub
 
 ' The kid hold's folded lists are worked out once and kept: the same values as a fresh fold, and the same object every time.
 sub testKidHoldMemo()
-    fresh = { genres: NameFoldNames(KidHoldGenres()), studios: StudioKeys2(KidHoldStudios()) }
+    fresh = { genres: NameFoldNames(KidHoldGenres()), studios: StudioKeys2(KidHoldStudios()), explicitTags: NameFoldNames(KidHoldExplicitTags()), adultGenres: NameFoldNames(KidHoldAdultGenres()), goreTags: NameFoldNames(KidHoldGoreTags()) }
     first = KidHoldNew()
     second = KidHoldNew()
     check("the kid hold equals a fresh fold", FormatJson(first) = FormatJson(fresh))

@@ -1519,7 +1519,7 @@ section("4n6 lineup model, kid status and leftovers", () => {
       LineupDayTest: 5,
       LibraryNamesTest: 3,
       KidStatusTest: 9,
-      LeftoversTest: 11,
+      LeftoversTest: 13,
       Port: 12,
     };
     const counted =
@@ -2657,6 +2657,31 @@ section("7k debug sign-in is off by default", () => {
     "only TaskTransfer.bs, SignInScene.bs and JfDebug.bs use SB_DEBUG_SIGNIN in a #if, #elseif or #const",
     JSON.stringify(found) === JSON.stringify(allowed),
     found.join(", "),
+  );
+  // The pool policy is never defaulted in production (kid-hold-6, Vega #215): PoolEvaluate (the rules-format `open` reference, for the vectors
+  // and tests) and the `open` policy are named by no file of src/ except where they are defined, so no channel can run under the reading where
+  // Approved ranks with G, and a caller that forgot a policy cannot get it.
+  const policyUsers = [];
+  const policyScan = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) policyScan(full);
+      else if (/\.bs$/.test(entry.name)) {
+        const text = fs.readFileSync(full, "utf-8").replace(/'.*$/gm, "");
+        if (/\bPoolEvaluate\(|\bPoolPolicyOpen\(/.test(text))
+          policyUsers.push(path.relative(path.join(root, "src"), full));
+      }
+    }
+  };
+  policyScan(path.join(root, "src"));
+  record(
+    "no source but PoolEvaluator.bs and PoolPolicy.bs names the open policy or PoolEvaluate",
+    JSON.stringify(policyUsers.sort()) ===
+      JSON.stringify([
+        "source/core/PoolEvaluator.bs",
+        "source/core/PoolPolicy.bs",
+      ]),
+    policyUsers.join(", "),
   );
   // The sign-in preset (debug-preset.json) is read in one place, SignInScene.bs's debugPreset(), inside its #if SB_DEBUG_SIGNIN block,
   // and packaged by scripts/build.js only for a debug build; no other source names it.
