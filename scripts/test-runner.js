@@ -1270,7 +1270,7 @@ section("4n3 lineup leaves, recipe and theme", () => {
       tests[group] = Number(n);
     const expected = {
       LineupLeaves: 10,
-      RecipeTest: 9,
+      RecipeTest: 10,
       NameMatcherTest: 7,
       Port: 12,
     };
@@ -1283,7 +1283,7 @@ section("4n3 lineup leaves, recipe and theme", () => {
       ran >= 400 &&
       counted &&
       leaves.facts.genres.length === 27 &&
-      leaves.facts.messages.length === 14 &&
+      leaves.facts.messages.length === 15 &&
       leaves.facts.animeStudios.length === 58 &&
       !out.includes("FAIL");
     record(
