@@ -20,7 +20,7 @@
 ' What it does, in the reference's order (LineupPlanner.kt, "Choosing the lineup", the first choice):
 '   1. the first maxCandidates (30) catalog starters that are not opt-in, by number, are resolved for this library (RecipeResolver.bs) and each pool evaluated under its
 '      kid policy (KidStatus.bs: a kid recipe airs only what is made for kids, any other recipe never what a kid channel could take);
-'   2. it qualifies when its pool holds LineupMinAirableRuntimeMs() (12 hours) of airable runtime; fewer than LineupFinaliseThreshold() (5)
+'   2. it qualifies when its pool holds LineupMinAirableRuntimeMsOf(its qualifying bar) of airable runtime (12 hours; a niche recipe 6, catalog 5); fewer than LineupFinaliseThreshold() (5)
 '      qualifying and no channel is on yet (the reference's "not finalised": the lineup is empty; if the time budget cut the walk short
 '      the answer is { ok: false } instead, because the lineup was not chosen);
 '   3. a qualifying starter is a channel at its recipe's number;
@@ -315,7 +315,7 @@ function LineupFromSnapshotQualifyOr(recipe as object, serverId as string, utcOf
     if not made.ok
         return invalid
     end if
-    if not chosen and SchedAirableRuntimeMs(pool.value.items, made.value) < LineupMinAirableRuntimeMs()
+    if not chosen and SchedAirableRuntimeMs(pool.value.items, made.value) < LineupMinAirableRuntimeMsOf(recipe.lookup("qualifyingBar"))
         return invalid
     end if
     return { recipe: recipe, rules: rules, settings: made.value, dayItems: LineupFromSnapshotDayItems(pool.value.items, details) }
