@@ -1155,7 +1155,7 @@ sub assertAnchorsPassTheKidHold(recipe as object)
         name = anchor.match.folded
         adult = { id: idOf(&h100 + 3 * i), kind: "movie", libraryId: idOf(&hA0), officialRating: "R", genres: ["Drama"] }
         plain = { id: idOf(&h102 + 3 * i), kind: "movie", libraryId: idOf(&hA0), officialRating: "G", genres: ["Drama"] }
-        kid = { id: idOf(&h101 + 3 * i), kind: "movie", libraryId: idOf(&hA0), officialRating: "TV-Y" }
+        kid = { id: idOf(&h101 + 3 * i), kind: "movie", libraryId: idOf(&hA0), officialRating: "TV-Y", genres: ["Kids"] }
         grownUp.push(adult.id)
         grownUp.push(plain.id)
         kids.push(kid.id)
