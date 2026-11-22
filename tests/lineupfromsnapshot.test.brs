@@ -221,6 +221,30 @@ sub testOneStarter()
     check("at most 3 programmes a day are kept", programmes <= 6)
 end sub
 
+' Catalog 5's qualifying bar: Couch Talk is the catalog's single lane for the Talk genre (a niche recipe), and the synthetic library gives its pool
+' a little under 12 airable hours, more than the niche bar's 6. It qualifies; the same recipe with the standard bar does not.
+sub testQualifyingBar()
+    snapshot = SyntheticSnapshotOf().value
+    catalog = StarterCatalog().value
+    collections = CollectionNamesOfSnapshot(snapshot).value
+    names = LibraryNamesNew(snapshot, collections)
+    niche = StarterCatalogRecipe(catalog, "couch-talk")
+    check("Couch Talk carries the niche bar", niche.qualifyingBar = "niche")
+    check("a niche recipe qualifies on 6 airable hours", type(LineupFromSnapshotQualify(niche, SyntheticServerId(), -300, collections, names, snapshot, snapshot.details)) = "roAssociativeArray")
+    standard = {}
+    for each key in niche
+        standard[key] = niche[key]
+    end for
+    standard.qualifyingBar = "standard"
+    check("the same recipe with the standard bar does not", type(LineupFromSnapshotQualify(standard, SyntheticServerId(), -300, collections, names, snapshot, snapshot.details)) <> "roAssociativeArray")
+    unknown = {}
+    for each key in niche
+        unknown[key] = niche[key]
+    end for
+    unknown.qualifyingBar = "Niche"
+    check("an unknown bar is never a lower one", type(LineupFromSnapshotQualify(unknown, SyntheticServerId(), -300, collections, names, snapshot, snapshot.details)) <> "roAssociativeArray")
+end sub
+
 ' The shared run: 5 channels.
 sub testLineup()
     snapshot = SyntheticSnapshotOf().value
@@ -405,6 +429,7 @@ sub main()
     testItemInfo()
     testRefusals()
     testOneStarter()
+    testQualifyingBar()
     testCandidateCap()
     testKidHoldMemo()
     testLineup()
