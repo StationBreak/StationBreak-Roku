@@ -358,6 +358,20 @@ sub aKidRecipeCeilingIsOnTheLadderAndNoHigherThanPg()
     end for
 end sub
 
+' Catalog 5 (#786): the lower qualifying bar is for grown-up recipes; a kid recipe always has the standard one. The check comes after the
+' portable-source one, as in the Kotlin `init` block.
+sub aKidRecipeHasTheStandardQualifyingBar()
+    isBad("a kid recipe with the niche bar", sample({ band: "kids", number: 5, maxRating: "G", qualifyingBar: "niche" }), "A kid recipe has the standard qualifying bar")
+    kid = built("a kid recipe with the standard bar", sample({ band: "kids", number: 5, maxRating: "G", qualifyingBar: "standard" }))
+    eqStr("the standard bar", kid.qualifyingBar, "standard")
+    eqStr("no bar is the standard one", built("a kid recipe", sample({ band: "kids", number: 5, maxRating: "G" })).qualifyingBar, "standard")
+    grownUp = built("a grown-up recipe with the niche bar", sample({ qualifyingBar: "niche" }))
+    eqStr("the niche bar", grownUp.qualifyingBar, "niche")
+    isBad("an unknown bar", sample({ qualifyingBar: "Niche" }), "A recipe field is missing or of the wrong type: qualifyingBar")
+    isBad("a bar that is not text", sample({ qualifyingBar: 6 }), "A recipe field is missing or of the wrong type: qualifyingBar")
+    isBad("the portable-source check comes first", sample({ band: "kids", number: 5, maxRating: "G", qualifyingBar: "niche", sources: [{ kind: "collection", id: idOf(1), extras: [] }] }), "A recipe uses genre, tag, studio, year range")
+end sub
+
 sub aNonPortableExclusionIsRejected()
     result = RecipeNew(sampleInput({ key: "x", name: "X", personality: "x", exclusions: [srcLibrary()] }))
     isBad("an excluded library", result, "A recipe uses genre, tag, studio, year range")
@@ -793,6 +807,7 @@ sub main()
     begin(recipes, "aRecipeNeedsAValidKeyANumberInItsBandAndAPortableSource") : aRecipeNeedsAValidKeyANumberInItsBandAndAPortableSource()
     begin(recipes, "aRecipeIsKidSafeExactlyWhenItHasACeiling") : aRecipeIsKidSafeExactlyWhenItHasACeiling()
     begin(recipes, "aKidRecipeCeilingIsOnTheLadderAndNoHigherThanPg") : aKidRecipeCeilingIsOnTheLadderAndNoHigherThanPg()
+    begin(recipes, "aKidRecipeHasTheStandardQualifyingBar") : aKidRecipeHasTheStandardQualifyingBar()
     begin(recipes, "aNonPortableExclusionIsRejected") : aNonPortableExclusionIsRejected()
     begin(recipes, "aThemedRecipeMustBeCuratedAndHaveNoHints") : aThemedRecipeMustBeCuratedAndHaveNoHints()
     begin(recipes, "themeGenresAndTagsComeFromSourcesThenFilters") : themeGenresAndTagsComeFromSourcesThenFilters()
@@ -843,7 +858,7 @@ sub main()
     eqInt("adult networks were read", RefAdultNetworks().count(), 12)
     ' Every message of the reference's `require`s is a reason the tests saw, and every reason seen is the reference's.
     messages = RefRequireMessages()
-    eqInt("14 messages were read", messages.count(), 14)
+    eqInt("15 messages were read", messages.count(), 15)
     for each message in messages
         isTrue("the port gives: " + message, RulesNameIn(message, m.seen))
     end for

@@ -186,8 +186,18 @@ function CatalogRecipeOf(spec as object, shared as object) as object
         ordering: "curated",
         collectionHints: [],
         filters: filters,
-        theme: theme.value
+        theme: theme.value,
+        qualifyingBar: CatalogBarOf(spec)
     })
+end function
+
+' The qualifying bar of a spec: "niche" when the catalog says so (bar: "niche"), else "standard" (catalog 5).
+function CatalogBarOf(spec as object) as string
+    bar = spec.lookup("bar")
+    if bar <> invalid and RulesStrEq(bar, "niche")
+        return "niche"
+    end if
+    return "standard"
 end function
 
 ' The exclusion lists every grown-up recipe shares: the kid hold's genres (KidHold.KIDS_GENRES) as genre sources, and the anime

@@ -224,7 +224,15 @@ class Reader {
         fail("a TMDB_GENRES.filter with something but strings");
       return this.genres.filter((g) => !names.positional.includes(g));
     }
-    if (!["Band", "FilterKind", "FormatPromise", "OrderingMode"].includes(head))
+    if (
+      ![
+        "Band",
+        "FilterKind",
+        "FormatPromise",
+        "OrderingMode",
+        "QualifyingBar",
+      ].includes(head)
+    )
       fail(`unknown qualified name ${head}.${member.value}`);
     return { enum: head, entry: member.value };
   }
@@ -378,7 +386,16 @@ const V3_PORTED = [
         collectionHints = emptyList(),
         filters = filters,
         theme = Theme(anchors, themeStudios, format, animeOnly),
+        qualifyingBar = bar,
     )`,
+  // The helper's parameters up to the bar: if the default ever became Niche, or the helper stopped passing the bar on, this fails
+  // instead of generating standard recipes without a word.
+  `    filters: Filters? = null,
+    format: FormatPromise? = null,
+    animeOnly: Boolean = false,
+    bar: QualifyingBar = QualifyingBar.Standard,
+): Recipe =
+    Recipe(`,
   `private fun filters(
     genres: List<String>? = null,
     notGenres: List<String>? = null,
@@ -428,6 +445,7 @@ const RECIPE_FIELDS_V3 = [
   "filters",
   "format",
   "animeOnly",
+  "bar",
 ];
 const RECIPE_FIELDS_V2 = [
   "n",
@@ -471,6 +489,10 @@ function recipeFunction(fields, version) {
       spec.animeOnly = get("animeOnly", false);
       if (typeof spec.animeOnly !== "boolean")
         fail("an animeOnly that is not true or false");
+      // Catalog 5: the qualifying bar, "standard" unless the catalog names the recipe the single lane of a niche theme.
+      spec.bar = enumName(get("bar", null), "QualifyingBar");
+      if (spec.bar !== null && spec.bar !== "Niche")
+        fail("a qualifying bar that is neither Standard nor Niche");
     } else {
       spec.hints = get("hints", []);
       spec.order = enumName(get("order", null), "OrderingMode");
@@ -518,6 +540,11 @@ function readCatalogV3() {
     "worldBand",
     "premiumBand",
   ];
+  // Catalog 5's shared genre lists, named once in the Kotlin (Laugh Track and Comedy County read them).
+  for (const name of ["COMEDY_TWIST_GENRES", "NOT_A_SITCOM_GENRES"]) {
+    reader.seek(name);
+    env[name] = reader.expression();
+  }
   for (const name of partNames) {
     reader.seek(name);
     env[name] = reader.expression();
@@ -674,6 +701,8 @@ function specText(spec, indent) {
   if (spec.format !== undefined && spec.format !== null)
     lines.push(`format: ${bs(lowerFirst(spec.format))}`);
   if (spec.animeOnly === true) lines.push("animeOnly: true");
+  if (spec.bar !== undefined && spec.bar !== null)
+    lines.push(`bar: ${bs(lowerFirst(spec.bar))}`);
   return `${pad}{\n${lines.map((l) => `${pad}    ${l}`).join(",\n")}\n${pad}}`;
 }
 
@@ -727,7 +756,7 @@ function generateCatalog() {
     "'",
     "' The catalog's data only: StarterCatalog.bs builds it with the checked constructors (RecipeNew, LeftoversRecipeNew, ThemeNew).",
     "' A recipe is an associative array { band, number, key, name, says, sources, rating?, optIn?, anchors?, studios?, filters?,",
-    '\' format?, animeOnly? }; a source is [kind, name] or ["yearRange", from, to]; an anchor is [kind, matcherKind, name]; a theme',
+    '\' format?, animeOnly?, bar? }; a source is [kind, name] or ["yearRange", from, to]; an anchor is [kind, matcherKind, name]; a theme',
     "' studio is [matcherKind, name]; filters are { genres?, notGenres?, kind?, maxRuntime? }. An absent part is left out.",
     "",
     "function CatalogDataVersion() as integer",
@@ -784,7 +813,7 @@ function generateCatalog() {
 
 // --- what the tests read -------------------------------------------------------------------------------------------------
 
-// The reference's frozen manifests (CatalogManifestV1/V2/V3/V4.kt), as { version, recipes: [[key, number, band, optIn, rating,
+// The reference's frozen manifests (CatalogManifestV1 to V5.kt), as { version, recipes: [[key, number, band, optIn, rating,
 // fingerprint]], leftovers: [[key, number, rating]] }. A line that does not match throws, and so does a count that is off.
 function readManifest(version) {
   const source = read(lineupTestDir, `CatalogManifestV${version}.kt`);
@@ -876,7 +905,7 @@ function readWorkedFingerprints() {
 // out/ for a run and never committed.
 function generateCatalogTests() {
   const v2 = readCatalogV2();
-  const manifests = [1, 2, 3, 4].map(readManifest);
+  const manifests = [1, 2, 3, 4, 5].map(readManifest);
   const pins = readPins();
   const worked = readWorkedFingerprints();
   const kotlinCatalog = readCatalogV3();

@@ -162,7 +162,19 @@ function RecipeShapeProblem(input as object) as string
     if theme <> invalid and type(theme) <> "roAssociativeArray"
         return "A recipe field is missing or of the wrong type: theme"
     end if
+    bar = input.lookup("qualifyingBar")
+    if bar <> invalid
+        if not RecipeIsText(bar) or not RulesNameIn(bar, RecipeQualifyingBars())
+            return "A recipe field is missing or of the wrong type: qualifyingBar"
+        end if
+    end if
     return ""
+end function
+
+' The qualifying bars (catalog 5, QualifyingBar.kt): what a starter must hold to be a channel. "standard" is the global bar; "niche" is the
+' lower one the catalog gives the single lane of a niche theme (LineupMinAirableRuntimeMsOf in LineupDefaults.bs gives the hours).
+function RecipeQualifyingBars() as object
+    return ["standard", "niche"]
 end function
 
 ' --- helpers of the checks ---------------------------------------------------------------------------------------------------
@@ -217,8 +229,8 @@ end function
 ' --- the recipe ------------------------------------------------------------------------------------------------------------
 
 ' The recipe of `input`, an object with the fields key, name, personality, band, number, optIn, sources, exclusions, maxRating
-' (text, or invalid), ordering (a mode name, or invalid), collectionHints and, optionally, filters and theme (invalid when
-' absent). The checks and messages are the Kotlin `init` block's, in its order.
+' (text, or invalid), ordering (a mode name, or invalid), collectionHints and, optionally, filters, theme (invalid when
+' absent) and qualifyingBar ("standard", the default, or "niche"). The checks and messages are the Kotlin `init` block's, in its order.
 function RecipeNew(input as object) as object
     shape = RecipeShapeProblem(input)
     if len(shape) > 0
@@ -266,6 +278,13 @@ function RecipeNew(input as object) as object
             end if
         end for
     end for
+    bar = "standard"
+    if input.lookup("qualifyingBar") <> invalid
+        bar = input.qualifyingBar
+    end if
+    if kidSafe and not RulesStrEq(bar, "standard")
+        return RulesFieldBad("A kid recipe has the standard qualifying bar")
+    end if
     curated = false
     if ordering <> invalid
         curated = RulesStrEq(ordering, "curated")
@@ -308,6 +327,7 @@ function RecipeNew(input as object) as object
         kidSafe: kidSafe,
         curated: curated,
         guestOnly: guestOnly,
+        qualifyingBar: bar,
         themeGenres: RecipeNamesOf(sources, "genre", genres),
         themeTags: RecipeNamesOf(sources, "tag", tags)
     })

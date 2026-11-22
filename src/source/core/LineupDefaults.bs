@@ -10,6 +10,19 @@ function LineupMinAirableRuntimeMs() as double
     return 43200000#
 end function
 
+' The least airable runtime a recipe of the given qualifying bar must hold (catalog 5, QualifyingBar): the standard bar is 12 hours
+' (LineupMinAirableRuntimeMs), a niche recipe's 6 hours (CurationDefaults.MIN_USABLE_MS_NICHE), in milliseconds. The bar's title count
+' (6, niche 4) is not checked: the first choice here does not count titles (see the shortcuts at the top of LineupFromSnapshot.bs). An
+' unknown bar is the standard one: never a lower bar than the catalog gave.
+function LineupMinAirableRuntimeMsOf(bar as dynamic) as double
+    if type(bar) = "String" or type(bar) = "roString"
+        if RulesStrEq(bar, "niche")
+            return 21600000#
+        end if
+    end if
+    return LineupMinAirableRuntimeMs()
+end function
+
 ' The most channels switched on at once; the leftovers channels count.
 function LineupCap() as integer
     return 50
