@@ -1159,7 +1159,7 @@ section("4n2 kid hold and grown-up hold", () => {
       PoolEvaluatorGrownUpHoldTest: 12,
       PoolEvaluatorTest: 13,
       AnimatedFamilySignalTest: 4,
-      Port: 20,
+      Port: 21,
       KidHold4Vectors: 1,
       KidHold5Vectors: 1,
       KidHold6Vectors: 1,
@@ -2659,16 +2659,41 @@ section("7k debug sign-in is off by default", () => {
     found.join(", "),
   );
   // The pool policy is never defaulted in production (kid-hold-6, Vega #215): PoolEvaluate (the rules-format `open` reference, for the vectors
-  // and tests) and the `open` policy are named by no file of src/ except where they are defined, so no channel can run under the reading where
-  // Approved ranks with G, and a caller that forgot a policy cannot get it.
+  // and tests), PoolPolicyOpen and an "open" string literal are named by no file of src/ (.bs, .brs and component XML) except where they are
+  // defined, so no channel can run under the reading where Approved ranks with G, and a caller that forgot a policy cannot get it. Comments
+  // are removed outside string literals only (an apostrophe inside a string is not a comment).
+  const stripComments = (text) => {
+    let out = "";
+    let inString = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (inString) {
+        out += c;
+        if (c === '"') inString = false;
+        if (c === "\n") inString = false;
+      } else if (c === '"') {
+        inString = true;
+        out += c;
+      } else if (c === "'") {
+        while (i < text.length && text[i] !== "\n") i++;
+        out += "\n";
+      } else out += c;
+    }
+    return out.replace(/^\s*rem\b.*$/gim, "");
+  };
   const policyUsers = [];
   const policyScan = (dir) => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) policyScan(full);
-      else if (/\.bs$/.test(entry.name)) {
-        const text = fs.readFileSync(full, "utf-8").replace(/'.*$/gm, "");
-        if (/\bPoolEvaluate\(|\bPoolPolicyOpen\(/.test(text))
+      else if (/\.(bs|brs|xml)$/.test(entry.name)) {
+        const raw = fs.readFileSync(full, "utf-8");
+        const text = /\.xml$/.test(entry.name) ? raw : stripComments(raw);
+        const literal = /\.xml$/.test(entry.name) ? /(?!)/ : /"open"/i;
+        if (
+          /\bPoolEvaluate\s*\(|\bPoolPolicyOpen\b/.test(text) ||
+          literal.test(text)
+        )
           policyUsers.push(path.relative(path.join(root, "src"), full));
       }
     }

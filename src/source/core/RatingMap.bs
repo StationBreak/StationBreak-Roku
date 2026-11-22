@@ -110,8 +110,16 @@ function RatingMapUsLevel(key as string) as integer
             return aliases[i + 1]
         end if
     end for
+    ' Approved is unrated here: excluded by its ladder NAME, not only by the exact spelling, so no spelling the ladder reads as Approved (a suffix, a
+    ' descriptor group) can come back as rank 0, a kid level. (The ladder reads none today: only TV-PG, TV-14 and TV-MA take descriptors.)
     if RatingStrEq(key, "APPROVED")
         return -1
+    end if
+    name = RatingNormalise(key)
+    if name <> invalid
+        if RulesStrEq(name, "Approved")
+            return -1
+        end if
     end if
     return RatingRank(key)
 end function

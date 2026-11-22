@@ -1533,6 +1533,20 @@ sub portTheRatingMapReadsOnlyText()
     eqInt("a list with an unknown part is unknown", RatingMapLevelOf("PG/Bogus"), -1)
     eqInt("a list with an empty part is unknown", RatingMapLevelOf("PG//R"), -1)
     eqInt("Approved in a list is unknown", RatingMapLevelOf("PG/Approved"), -1)
+    eqInt("Approved first in a list is unknown", RatingMapLevelOf("Approved/G"), -1)
+    eqInt("a trailing separator leaves an empty part", RatingMapLevelOf("G/"), -1)
+    eqInt("a leading separator leaves an empty part", RatingMapLevelOf("/G"), -1)
+    eqInt("a lone separator", RatingMapLevelOf("/"), -1)
+end sub
+
+' Approved is unrated whatever follows it: no suffix, descriptor group or list part can make it a kid level (rank 0). The ladder reads no descriptor
+' for Approved, and the map excludes it by its ladder name besides the exact spelling.
+sub portApprovedWithASuffixIsNeverAKidLevel()
+    for each r in ["Approved", "APPROVED", " approved ", "Approved-X", "APPROVED-V", "Approved-DLSV", "Approved (PCA 1234)", "Approved 1234", "Rated Approved", "Approved/Approved", "TV-PG/Approved", "Approved/TV-Y", "G/Approved", "Approved+", "Approved" + chr(8211) + "X"]
+        eqInt("[" + r + "]", RatingMapLevelOf(r), -1)
+        isTrue("[" + r + "] is not a kid level in the facts", RatingFactsOf(r).level < 0)
+    end for
+    isNone("KidHoldRank", KidHoldRank("Approved-X"))
 end sub
 
 ' A rating comes from the server and may be any length: a longer one than any real rating is unknown (adult) at once, and costs no quadratic
@@ -1544,7 +1558,13 @@ sub portAVeryLongRatingIsUnknownAndCheap()
     ms = clock.TotalMilliseconds()
     eqInt("a 600,000 character list", level, -1)
     isTrue("read in well under a second (" + RulesNumberOf(ms) + " ms)", ms < 5000)
-    eqInt("a padded long rating", RatingMapLevelOf(repeatText(100000, " ") + "G" + repeatText(100000, " ")), 0)
+    ' RatingTrimSpaces is a binary search over whole-piece comparisons (Rating.bs), so a rating padded with a huge run of U+0020 is read in linear time.
+    padded = repeatText(200000, " ") + "G" + repeatText(200000, " ")
+    clock2 = CreateObject("roTimespan")
+    eqInt("a rating padded with 400,000 spaces", RatingMapLevelOf(padded), 0)
+    paddedMs = clock2.TotalMilliseconds()
+    isTrue("read in well under 10 seconds (" + RulesNumberOf(paddedMs) + " ms)", paddedMs < 10000)
+    eqInt("spaces only, 400,000 of them", RatingMapLevelOf(repeatText(400000, " ")), -1)
     atLimit = repeatText(RatingMapMaxChars() - 2, "G")
     eqInt("at the limit and unreadable", RatingMapLevelOf(atLimit), -1)
     eqInt("a list that fits", RatingMapLevelOf(repeatText(20, "G/") + "R"), 5)
@@ -1587,6 +1607,24 @@ sub portAnUnknownOrMissingRatingIsAdultWhateverElseTheTitleSays()
     eqStr("a hand-built item", KidHoldTierOf(hold, { isEpisode: false, seriesId: invalid, foldedGenres: ["kids"], foldedTags: [], foldedStudios2: [] }, invalid), "adult")
     eqStr("a hand-built episode of an unknown series", KidHoldTierOf(hold, { isEpisode: true, seriesId: showId(), foldedGenres: ["kids"], foldedTags: [], foldedStudios2: [] }, invalid), "adult")
     eqStr("a series that is not an object", KidHoldTierOf(hold, episodeOf("G", showId(), ["Kids"], []), 7), "adult")
+    ' A name list that is missing is never "no veto": an item or a hold without its lists is adult.
+    noTags = { isEpisode: false, seriesId: invalid, ratingFacts: RatingFactsOf("G"), foldedGenres: ["kids"], foldedStudios2: [] }
+    eqStr("an item with no folded tags", KidHoldTierOf(hold, noTags, invalid), "adult")
+    noGenres = { isEpisode: false, seriesId: invalid, ratingFacts: RatingFactsOf("G"), foldedTags: [], foldedStudios2: [] }
+    eqStr("an item with no folded genres", KidHoldTierOf(hold, noGenres, invalid), "adult")
+    full = { isEpisode: false, seriesId: invalid, ratingFacts: RatingFactsOf("G"), foldedGenres: ["kids"], foldedTags: [], foldedStudios2: [] }
+    eqStr("the same item with its lists is kids", KidHoldTierOf(hold, full, invalid), "kids")
+    for each key in ["genres", "studios", "explicitTags", "adultGenres", "goreTags"]
+        broken = {}
+        for each k in hold
+            broken[k] = hold[k]
+        end for
+        broken[key] = "not a list"
+        eqStr("a hold whose " + key + " is not a list", KidHoldTierOf(broken, full, invalid), "adult")
+    end for
+    eqStr("a hold that is empty", KidHoldTierOf({}, full, invalid), "adult")
+    seriesNoTags = { ratingFacts: RatingFactsOf("TV-Y7"), foldedGenres: [], foldedStudios2: [] }
+    eqStr("a known series with no folded tags", KidHoldTierOf(hold, episodeOf("TV-Y7", showId(), ["Kids"], []), seriesNoTags), "adult")
 end sub
 
 sub portTheVetoTagsAndGenresSendATitleUpEvenWithKidsEvidence()
@@ -1861,6 +1899,7 @@ sub main()
     begin(approvedGroup, "withNoCeilingEverythingStillPasses") : withNoCeilingEverythingStillPasses()
     begin(approvedGroup, "theOpenReferenceIsUnchanged") : theOpenReferenceIsUnchanged()
     begin(own, "port: the rating map reads only text") : portTheRatingMapReadsOnlyText()
+    begin(own, "port: Approved with a suffix is never a kid level") : portApprovedWithASuffixIsNeverAKidLevel()
     begin(own, "port: a very long rating is unknown and cheap") : portAVeryLongRatingIsUnknownAndCheap()
     begin(own, "port: a country table is read by code units and never by key") : portACountryTableIsReadByCodeUnitsAndNeverByKey()
     begin(own, "port: an unknown or missing rating is adult") : portAnUnknownOrMissingRatingIsAdultWhateverElseTheTitleSays()

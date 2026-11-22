@@ -256,6 +256,11 @@ end function
 '   teen    levels 3 and 4, and a gore tag on a level up to 2; no explicit tag or adult genre.
 '   adult   everything else: level 5 and up, unrated, unknown, a series the snapshot lacks, and what a veto sent up.
 function KidHoldTierOf(hold as object, entry as object, series as dynamic) as string
+    ' FAIL CLOSED on a hold or an item that cannot be read: a name list that is missing (a hand-built value; the snapshot always builds them) must
+    ' not mean "no veto". It is adult.
+    if not KidHoldListsReadable(hold, entry, series)
+        return KidHoldTierAdult()
+    end if
     level = KidHoldDecisiveLevel(entry, series)
     if level < 0
         return KidHoldTierAdult()
@@ -277,6 +282,34 @@ function KidHoldTierOf(hold as object, entry as object, series as dynamic) as st
         return KidHoldTierTeen()
     end if
     return KidHoldTierAdult()
+end function
+
+' Whether every name list the tier reads is a list: the hold's five, and the folded genres, tags and studios of `entry` and of a known `series`.
+function KidHoldListsReadable(hold as dynamic, entry as dynamic, series as dynamic) as boolean
+    if type(hold) <> "roAssociativeArray" or type(entry) <> "roAssociativeArray"
+        return false
+    end if
+    for each key in ["genres", "studios", "explicitTags", "adultGenres", "goreTags"]
+        if type(hold[key]) <> "roArray"
+            return false
+        end if
+    end for
+    if not KidHoldItemListsReadable(entry)
+        return false
+    end if
+    if type(series) = "roAssociativeArray"
+        return KidHoldItemListsReadable(series)
+    end if
+    return true
+end function
+
+function KidHoldItemListsReadable(o as object) as boolean
+    for each key in ["foldedGenres", "foldedTags", "foldedStudios2"]
+        if type(o[key]) <> "roArray"
+            return false
+        end if
+    end for
+    return true
 end function
 
 ' The level of the rating that decides for `entry`: a movie's or a series-less episode's own; for an episode of a known series, the series'
