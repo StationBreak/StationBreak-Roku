@@ -1446,6 +1446,204 @@ sub kidHold5Vectors()
     end for
 end sub
 
+' =====================================================================================================================
+' RatingMapTest.kt (3) and ApprovedIsUnratedTest.kt (3 here; the leftovers case is in tests/lineup.test.brs): the US-first rating map and Approved as unrated (kid-hold-6, ADR-0028, #987).
+' =====================================================================================================================
+
+' TV and PG are also ISO country codes (Tuvalu, Papua New Guinea): the US names are read first, whole.
+sub tv14IsNeverReadAsACountryCode()
+    eqInt("TV-14", RatingMapLevelOf("TV-14"), 4)
+    eqInt("tv-14-v", RatingMapLevelOf("tv-14-v"), 4)
+    eqInt("TV-14/TV-MA", RatingMapLevelOf("TV-14/TV-MA"), 6)
+    eqInt("PG-13", RatingMapLevelOf("PG-13"), 3)
+end sub
+
+' #987 maps AU PG to 10 once a licensed Australian table lands. Until then it is unknown, so adult.
+sub auPgIsUnknownUntilALicensedTableLands()
+    eqInt("AU PG", RatingMapLevelOf("AU PG"), -1)
+    eqInt("AU-PG", RatingMapLevelOf("AU-PG"), -1)
+    eqInt("AU:PG", RatingMapLevelOf("AU:PG"), -1)
+end sub
+
+sub aUsLadderNameMapsToItsRulesLadderRankExceptApproved()
+    ladder = RatingLadder()
+    names = 0
+    for i = 0 to ladder.count() - 3 step 3
+        name = ladder[i + 1]
+        if RulesStrEq(name, "Approved")
+            eqInt("Approved", RatingMapLevelOf(name), -1)
+        else
+            names = names + 1
+            eqInt(name, RatingMapLevelOf(name), ladder[i + 2])
+        end if
+    end for
+    isTrue("the ladder names were read", names > 10)
+    eqInt("the shared ladder has eight levels", 8, ladder[ladder.count() - 1] + 1)
+end sub
+
+function approvedItems() as object
+    return [rawFilm(1, "Approved", [], []), rawFilm(2, "Passed", [], []), rawFilm(3, "G", [], []), rawFilm(4, "PG-13", [], [])]
+end function
+
+function approvedIds(policy as string, ceiling as dynamic) as object
+    return numbersOf(evaluate(rulesOf("", ceiling), snapshotOf(approvedItems(), []), policy))
+end function
+
+sub approvedAndPassedFailAGAndAPg13CeilingOnACustomChannel()
+    eqNumbers("custom G", approvedIds(PoolPolicyCustom(), "G"), [3])
+    eqNumbers("custom PG-13", approvedIds(PoolPolicyCustom(), "PG-13"), [3, 4])
+    eqNumbers("grown-up PG-13", approvedIds(PoolPolicyGrownUp(), "PG-13"), [3, 4])
+end sub
+
+sub withNoCeilingEverythingStillPasses()
+    eqNumbers("custom, no ceiling", approvedIds(PoolPolicyCustom(), invalid), [1, 2, 3, 4])
+end sub
+
+' The rules-format reference (rating.json, the pool vectors) keeps rule 4: Approved ranks with G there.
+sub theOpenReferenceIsUnchanged()
+    eqNumbers("open G", approvedIds(PoolPolicyOpen(), "G"), [1, 3])
+end sub
+
+' =====================================================================================================================
+' This port's own cases for the tiers: fail closed, no property lookups on untrusted text, a bound on a long rating.
+' =====================================================================================================================
+
+sub portTheRatingMapReadsOnlyText()
+    for each value in [invalid, 7, 7.5, true, [], {}]
+        eqInt("a value that is not text", RatingMapLevelOf(value), -1)
+    end for
+    eqInt("an empty rating", RatingMapLevelOf(""), -1)
+    eqInt("spaces only", RatingMapLevelOf("    "), -1)
+    for each r in ["NR", "Not Rated", "unrated", "Passed", " approved "]
+        eqInt("unrated spelling " + r, RatingMapLevelOf(r), -1)
+    end for
+    eqInt("Rated PG", RatingMapLevelOf("Rated PG"), 2)
+    eqInt("an en dash", RatingMapLevelOf("TV" + chr(8211) + "14"), 4)
+    eqInt("GP is PG", RatingMapLevelOf("GP"), 2)
+    eqInt("PG13 is PG-13", RatingMapLevelOf("PG13"), 3)
+    eqInt("XXX is X", RatingMapLevelOf("XXX"), 7)
+    eqInt("C and M are 16", RatingMapLevelOf("c"), 5)
+    eqInt("M", RatingMapLevelOf("M"), 5)
+    eqInt("A is adult", RatingMapLevelOf("A"), 6)
+    eqInt("a bare age rounds up", RatingMapLevelOf("6"), 1)
+    eqInt("a bare age with a plus", RatingMapLevelOf("12+"), 3)
+    eqInt("an age above 17 is 18", RatingMapLevelOf("99"), 6)
+    eqInt("three digits are not an age", RatingMapLevelOf("123"), -1)
+    eqInt("a list takes its highest level", RatingMapLevelOf("PG/12/R"), 5)
+    eqInt("a list with an unknown part is unknown", RatingMapLevelOf("PG/Bogus"), -1)
+    eqInt("a list with an empty part is unknown", RatingMapLevelOf("PG//R"), -1)
+    eqInt("Approved in a list is unknown", RatingMapLevelOf("PG/Approved"), -1)
+end sub
+
+' A rating comes from the server and may be any length: a longer one than any real rating is unknown (adult) at once, and costs no quadratic
+' scan (RatingMapMaxChars; a deliberate difference from the reference, which has no bound).
+sub portAVeryLongRatingIsUnknownAndCheap()
+    long = repeatText(200000, "PG/")
+    clock = CreateObject("roTimespan")
+    level = RatingMapLevelOf(long)
+    ms = clock.TotalMilliseconds()
+    eqInt("a 600,000 character list", level, -1)
+    isTrue("read in well under a second (" + RulesNumberOf(ms) + " ms)", ms < 5000)
+    eqInt("a padded long rating", RatingMapLevelOf(repeatText(100000, " ") + "G" + repeatText(100000, " ")), 0)
+    atLimit = repeatText(RatingMapMaxChars() - 2, "G")
+    eqInt("at the limit and unreadable", RatingMapLevelOf(atLimit), -1)
+    eqInt("a list that fits", RatingMapLevelOf(repeatText(20, "G/") + "R"), 5)
+end sub
+
+' A country prefix is looked up in the tables by code unit and by code point equality, never as an associative-array key (a key folds case, and
+' "__proto__" or "constructor" must not find anything). The shipped tables are empty; a table is passed in here (Vega #215, #245, #248).
+sub portACountryTableIsReadByCodeUnitsAndNeverByKey()
+    eqInt("the shipped tables are empty", RatingMapCountryTables().count(), 0)
+    tables = [{ country: "AB", ratings: [{ rating: "16", level: 5 }] }, { country: "__PROTO__", ratings: [{ rating: "12", level: 3 }] }]
+    eqInt("AB-16", RatingMapCountryLevel("AB-16", tables), 5)
+    eqInt("AB:16", RatingMapCountryLevel("AB:16", tables), 5)
+    eqInt("a padded prefix", RatingMapCountryLevel("AB - 16", tables), 5)
+    eqInt("an unknown country", RatingMapCountryLevel("CD-16", tables), -1)
+    eqInt("an unknown rating", RatingMapCountryLevel("AB-12", tables), -1)
+    eqInt("the separator first", RatingMapCountryLevel("-16", tables), -1)
+    eqInt("no separator", RatingMapCountryLevel("AB16", tables), -1)
+    eqInt("an empty rating", RatingMapCountryLevel("AB-", tables), -1)
+    eqInt("a key named like a property is found only by its own name", RatingMapCountryLevel("__PROTO__-12", tables), 3)
+    eqInt("constructor", RatingMapCountryLevel("CONSTRUCTOR-12", tables), -1)
+    eqInt("toString", RatingMapCountryLevel("TOSTRING-12", tables), -1)
+    ' An astral character before the separator is two code units here, and the cut is made at the same unit the separator is found at.
+    astral = chr(55357) + chr(56832)
+    wide = [{ country: "A" + astral + "B", ratings: [{ rating: "16", level: 5 }] }]
+    eqInt("an astral character in the prefix", RatingMapCountryLevel("A" + astral + "B-16", wide), 5)
+    eqInt("an astral character does not shift the cut", RatingMapCountryLevel("A" + astral + "-B16", wide), -1)
+    eqInt("the shipped tables read nothing", RatingMapLevelOf("DE-12"), -1)
+    eqInt("the shipped tables read nothing (a name)", RatingMapLevelOf("Germany: 12"), -1)
+end sub
+
+sub portAnUnknownOrMissingRatingIsAdultWhateverElseTheTitleSays()
+    hold = m.hold
+    for each rating in [invalid, "", "NR", "Approved", "Bogus", "AU-PG", "12A"]
+        kids = TestItemOf({ id: idOf(1), kind: "movie", libraryId: libId(), officialRating: rating, genres: ["Kids", "Family", "Animation"], tags: [], studios: ["Pixar"] })
+        eqStr("tier of " + labelOf(rating) + " with kids names", KidHoldTierOf(hold, kids, invalid), "adult")
+        isFalse("not admitted by a kid channel: " + labelOf(rating), KidHoldAdmits(hold, kids, invalid))
+        isFalse("not dropped by a grown-up channel: " + labelOf(rating), GrownUpDropsFromGrownUp(hold, kids, invalid))
+    end for
+    ' An item that carries no facts at all (a hand-built value) is adult too, never kids.
+    eqStr("a hand-built item", KidHoldTierOf(hold, { isEpisode: false, seriesId: invalid, foldedGenres: ["kids"], foldedTags: [], foldedStudios2: [] }, invalid), "adult")
+    eqStr("a hand-built episode of an unknown series", KidHoldTierOf(hold, { isEpisode: true, seriesId: showId(), foldedGenres: ["kids"], foldedTags: [], foldedStudios2: [] }, invalid), "adult")
+    eqStr("a series that is not an object", KidHoldTierOf(hold, episodeOf("G", showId(), ["Kids"], []), 7), "adult")
+end sub
+
+sub portTheVetoTagsAndGenresSendATitleUpEvenWithKidsEvidence()
+    hold = m.hold
+    base = film("G", ["Kids"], [])
+    eqStr("the control", KidHoldTierOf(hold, base, invalid), "kids")
+    for each tag in KidHoldExplicitTags()
+        item = TestItemOf({ id: idOf(1), kind: "movie", libraryId: libId(), officialRating: "G", genres: ["Kids"], tags: [tag], studios: [] })
+        eqStr("explicit tag " + tag, KidHoldTierOf(hold, item, invalid), "adult")
+    end for
+    for each genre in KidHoldAdultGenres()
+        item = TestItemOf({ id: idOf(1), kind: "movie", libraryId: libId(), officialRating: "G", genres: ["Kids", genre], tags: [], studios: [] })
+        eqStr("adult genre " + genre, KidHoldTierOf(hold, item, invalid), "adult")
+    end for
+    for each tag in KidHoldGoreTags()
+        item = TestItemOf({ id: idOf(1), kind: "movie", libraryId: libId(), officialRating: "G", genres: ["Kids"], tags: [tag], studios: [] })
+        eqStr("gore tag " + tag + " keeps it out of kids", KidHoldTierOf(hold, item, invalid), "teen")
+    end for
+    ' A veto on the series counts for its episode.
+    veto = showTagged("TV-Y7", ["nudity"])
+    eqStr("a veto tag on the series", KidHoldTierOf(hold, episodeOf("TV-Y7", showId(), ["Kids"], []), veto), "adult")
+    ' The veto is the exact folded name: a variant is not the tag (the reference's rule; Vega #215 asks for a looser key, which needs the owner).
+    near = TestItemOf({ id: idOf(1), kind: "movie", libraryId: libId(), officialRating: "G", genres: ["Kids"], tags: ["nudity "], studios: [] })
+    eqStr("a padded veto tag is not the tag", KidHoldTierOf(hold, near, invalid), "kids")
+    upper = TestItemOf({ id: idOf(1), kind: "movie", libraryId: libId(), officialRating: "G", genres: ["Kids"], tags: ["NUDITY"], studios: [] })
+    eqStr("case is folded", KidHoldTierOf(hold, upper, invalid), "adult")
+end sub
+
+sub portTheApprovedRuleAndThePolicyAreFailClosed()
+    isFalse("open reads Approved at rank 0", PoolPolicyApprovedIsUnrated(PoolPolicyOpen()))
+    for each policy in [PoolPolicyCustom(), PoolPolicyKidsOnly(), PoolPolicyGrownUp()]
+        isTrue("Approved is unrated under " + policy, PoolPolicyApprovedIsUnrated(policy))
+    end for
+    isTrue("an unknown policy is never the looser reading", PoolPolicyApprovedIsUnrated("Open"))
+    isTrue("a policy that is not text is never the looser reading", PoolPolicyApprovedIsUnrated(invalid))
+    isTrue("custom is a policy", PoolPolicyKnown(PoolPolicyCustom()))
+    isFalse("Custom in the wrong case is not", PoolPolicyKnown("Custom"))
+    ' Approved on the series of an episode, with a blank own rating, fails a ceiling too.
+    ep = TestItemOf({ id: idOf(2), kind: "episode", libraryId: libId(), seriesId: showId(), officialRating: "", genres: [], tags: [], studios: [] })
+    isFalse("an episode of an Approved series, custom", PoolPassesCeiling(ep, show("Approved", [], []), "PG-13", true))
+    isTrue("the same under open", PoolPassesCeiling(ep, show("Approved", [], []), "PG-13", false))
+    own = TestItemOf({ id: idOf(2), kind: "episode", libraryId: libId(), seriesId: showId(), officialRating: "Approved", genres: [], tags: [], studios: [] })
+    isFalse("an Approved episode of a G series, custom", PoolPassesCeiling(own, show("G", [], []), "PG-13", true))
+    isFalse("an Approved series over a G episode, custom", PoolPassesCeiling(episodeOf("G", showId(), [], []), show("Approved", [], []), "PG-13", true))
+    isTrue("a G episode of a G series, custom", PoolPassesCeiling(episodeOf("G", showId(), [], []), show("G", [], []), "PG-13", true))
+    isFalse("an item with no facts is not Approved", PoolRatedApproved({ isEpisode: false, seriesId: invalid }, invalid))
+end sub
+
+sub portTheRatingFactsCarryTheLevel()
+    eqInt("no rating", RatingFactsOf(invalid).level, -1)
+    eqInt("G", RatingFactsOf("G").level, 0)
+    eqInt("TV-Y7", RatingFactsOf("TV-Y7").level, 1)
+    eqInt("Approved", RatingFactsOf("Approved").level, -1)
+    eqInt("not text", RatingFactsOf(7).level, -1)
+    eqInt("a hand-built item with no facts", RatingFactsOfEntry({}).level, -1)
+end sub
+
 ' kid-hold-6.json (ADR-0028), read from the reference at test time (gen-vectors.js, generateKidHold: RefKidHold6*), exactly as
 ' KidHold6VectorCheck.kt reads it: the rating map, the tier of one item (and that a kid channel admits and a grown-up channel drops exactly
 ' the kids tier), the kid ceiling, and the ceiling of the custom, grown-up and open policies (Approved is unrated on every app policy).
@@ -1535,7 +1733,9 @@ sub main()
     vectors = "KidHold4Vectors"
     vectors5 = "KidHold5Vectors"
     vectors6 = "KidHold6Vectors"
-    for each group in [kid, grown, policy, animated, own, vectors, vectors5, vectors6]
+    ratingMapGroup = "RatingMapTest"
+    approvedGroup = "ApprovedIsUnratedTest"
+    for each group in [kid, grown, policy, animated, own, vectors, vectors5, vectors6, ratingMapGroup, approvedGroup]
         m.tests[group] = 0
     end for
 
@@ -1654,7 +1854,21 @@ sub main()
     begin(vectors5, "kid-hold-5.json") : kidHold5Vectors()
     begin(vectors6, "kid-hold-6.json") : kidHold6Vectors()
 
-    for each group in [kid, grown, policy, animated, own, vectors, vectors5, vectors6]
+    begin(ratingMapGroup, "tv14IsNeverReadAsACountryCode") : tv14IsNeverReadAsACountryCode()
+    begin(ratingMapGroup, "auPgIsUnknownUntilALicensedTableLands") : auPgIsUnknownUntilALicensedTableLands()
+    begin(ratingMapGroup, "aUsLadderNameMapsToItsRulesLadderRankExceptApproved") : aUsLadderNameMapsToItsRulesLadderRankExceptApproved()
+    begin(approvedGroup, "approvedAndPassedFailAGAndAPg13CeilingOnACustomChannel") : approvedAndPassedFailAGAndAPg13CeilingOnACustomChannel()
+    begin(approvedGroup, "withNoCeilingEverythingStillPasses") : withNoCeilingEverythingStillPasses()
+    begin(approvedGroup, "theOpenReferenceIsUnchanged") : theOpenReferenceIsUnchanged()
+    begin(own, "port: the rating map reads only text") : portTheRatingMapReadsOnlyText()
+    begin(own, "port: a very long rating is unknown and cheap") : portAVeryLongRatingIsUnknownAndCheap()
+    begin(own, "port: a country table is read by code units and never by key") : portACountryTableIsReadByCodeUnitsAndNeverByKey()
+    begin(own, "port: an unknown or missing rating is adult") : portAnUnknownOrMissingRatingIsAdultWhateverElseTheTitleSays()
+    begin(own, "port: the veto tags and genres send a title up") : portTheVetoTagsAndGenresSendATitleUpEvenWithKidsEvidence()
+    begin(own, "port: Approved and the policy are fail closed") : portTheApprovedRuleAndThePolicyAreFailClosed()
+    begin(own, "port: the rating facts carry the level") : portTheRatingFactsCarryTheLevel()
+
+    for each group in [kid, grown, policy, animated, own, vectors, vectors5, vectors6, ratingMapGroup, approvedGroup]
         print "TESTS " + group + " " + m.tests[group].toStr()
     end for
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"

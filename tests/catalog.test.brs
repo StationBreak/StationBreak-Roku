@@ -205,25 +205,19 @@ end function
 
 ' --- the reference's TestCatalog and recipeOf ---------------------------------------------------------------------------------
 
-' TestCatalog.kt: a catalog view for tests. One that selects by identity holds only themed recipes, as a shipped one must.
-function testCatalogNew(recipes as object, version as integer, leftovers as object, retiredNumbers as object, retiredKeys as object, selectsByIdentity as boolean) as object
-    if selectsByIdentity
-        for each recipe in recipes
-            if recipe.theme = invalid
-                return { ok: false, reason: "A selecting catalog is themed throughout" }
-            end if
-        end for
-    end if
-    return RulesFieldOk({ version: version, selectsByIdentity: selectsByIdentity, recipes: recipes, leftovers: leftovers, retiredNumbers: retiredNumbers, retiredKeys: retiredKeys })
+' TestCatalog.kt: a catalog view for tests. The planner always selects by identity since reference 0a38283f (the ranked paths are gone), so a
+' catalog view no longer says whether it does.
+function testCatalogNew(recipes as object, version as integer, leftovers as object, retiredNumbers as object, retiredKeys as object) as object
+    return RulesFieldOk({ version: version, recipes: recipes, leftovers: leftovers, retiredNumbers: retiredNumbers, retiredKeys: retiredKeys })
 end function
 
 ' A catalog of `recipes` at `version`, with the shipped leftovers and nothing retired.
 function catalogOf(recipes as object, version as integer) as object
-    return built("the test catalog", testCatalogNew(recipes, version, shipped().leftovers, [], [], false))
+    return built("the test catalog", testCatalogNew(recipes, version, shipped().leftovers, [], []))
 end function
 
 function catalogWith(recipes as object, version as integer, leftovers as object, retiredKeys as object, retiredNumbers as object) as object
-    return built("the test catalog", testCatalogNew(recipes, version, leftovers, retiredNumbers, retiredKeys, false))
+    return built("the test catalog", testCatalogNew(recipes, version, leftovers, retiredNumbers, retiredKeys))
 end function
 
 ' recipeOf(key, number, hints, sources): the genre `key` as its one source unless `sources` is given; a kids recipe gets a G ceiling.
@@ -889,30 +883,13 @@ sub recipeLooksUpByKey()
     isNone("no-such-recipe", StarterCatalogRecipe(shipped(), "no-such-recipe"))
 end sub
 
-' The planner selects by identity only over themed recipes: a mixed catalog that selects fails here.
-sub aCatalogThatSelectsByIdentityIsThemedThroughout()
+' The planner selects by identity (reference 0a38283f: the only path), over themed recipes: every recipe of the shipped catalog is themed.
+sub theShippedCatalogIsThemedThroughout()
     view = shipped()
-    isTrue("selectsByIdentity follows the version", view.selectsByIdentity = (view.version >= StarterCatalogSelectsByIdentityFrom()))
-    if view.selectsByIdentity
-        for each recipe in view.recipes
-            isTrue(recipe.key + " is themed", type(recipe.theme) = "roAssociativeArray")
-        end for
-    end if
-    isTrue("catalog 3 selects", view.selectsByIdentity)
-    themed = v3Recipes()[0]
-    plain = invalid
-    for each recipe in v2Recipes()
-        if plain = invalid
-            if not RulesStrEq(recipe.key, themed.key)
-                plain = recipe
-            end if
-        end if
+    for each recipe in view.recipes
+        isTrue(recipe.key + " is themed", type(recipe.theme) = "roAssociativeArray")
     end for
-    isTrue("a plain recipe of catalog 2", type(plain) = "roAssociativeArray")
-    mixed = testCatalogNew([themed, plain], 1, shipped().leftovers, [], [], true)
-    isFalse("a mixed catalog that selects is refused", mixed.ok)
-    eqStr("with the reference's message", mixed.reason, "A selecting catalog is themed throughout")
-    isTrue("a mixed catalog that does not select is fine", testCatalogNew([themed, plain], 1, shipped().leftovers, [], [], false).ok)
+    isFalse("a catalog view no longer carries the flag", view.doesExist("selectsByIdentity"))
 end sub
 
 sub theCatalogIsAStarterCatalogView()
@@ -1953,7 +1930,7 @@ sub main()
     begin(starter, "noNameContainsARealNetworkName") : noNameContainsARealNetworkName()
     begin(starter, "everySourceIsPortableAndEveryKeyIsAValidRecipeKey") : everySourceIsPortableAndEveryKeyIsAValidRecipeKey()
     begin(starter, "recipeLooksUpByKey") : recipeLooksUpByKey()
-    begin(starter, "aCatalogThatSelectsByIdentityIsThemedThroughout") : aCatalogThatSelectsByIdentityIsThemedThroughout()
+    begin(starter, "theShippedCatalogIsThemedThroughout") : theShippedCatalogIsThemedThroughout()
     begin(starter, "theCatalogIsAStarterCatalogView") : theCatalogIsAStarterCatalogView()
     begin(starter, "noRecipeListsTwoSourcesThatDifferOnlyByCase") : noRecipeListsTwoSourcesThatDifferOnlyByCase()
 

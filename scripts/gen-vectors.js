@@ -1103,6 +1103,8 @@ function generateLineupLeaves() {
   const facts = {
     minAirableMs: kotlinNumber(defaults, "MIN_AIRABLE_RUNTIME_MS"),
     cap: kotlinNumber(defaults, "CAP"),
+    plannerPicks: kotlinNumber(defaults, "PLANNER_PICKS"),
+    keeperCopies: kotlinNumber(defaults, "KEEPER_COPIES"),
     finalise: kotlinNumber(defaults, "FINALISE_THRESHOLD"),
     dayStart: kotlinText(defaults, "DAY_START"),
     custom: kotlinRange(defaults, "CUSTOM_NUMBERS"),
@@ -1153,6 +1155,12 @@ function generateLineupLeaves() {
     );
   whole1("RefMinAirableRuntimeMs", facts.minAirableMs);
   lines.push(
+    "function RefPlannerPicks() as integer",
+    `    return ${facts.plannerPicks}`,
+    "end function",
+    "function RefKeeperCopies() as integer",
+    `    return ${facts.keeperCopies}`,
+    "end function",
     "function RefCap() as integer",
     `    return ${whole(facts.cap)}`,
     "end function",
