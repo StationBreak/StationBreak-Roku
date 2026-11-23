@@ -514,7 +514,7 @@ function filtersFunction() {
   };
 }
 
-// The catalog's data: { version, selectsFrom, parts: [{ name, specs }], leftovers, retiredKidSafeKeys, ... }.
+// The catalog's data: { version, parts: [{ name, specs }], leftovers, retiredKidSafeKeys, ... }.
 function readCatalogV3() {
   const catalogSource = read(lineupDir, "CatalogV3Recipes.kt");
   const starterSource = read(lineupDir, "StarterCatalog.kt");
@@ -608,7 +608,6 @@ function readCatalogV3() {
   // The catalog's version number reaches the planner and the manifests: it must be what the Kotlin says.
   return {
     version: number("VERSION"),
-    selectsFrom: number("SELECTS_BY_IDENTITY_FROM"),
     parts,
     ...lists,
   };
@@ -761,10 +760,6 @@ function generateCatalog() {
     "",
     "function CatalogDataVersion() as integer",
     `    return ${whole(catalog.version)}`,
-    "end function",
-    "",
-    "function CatalogDataSelectsByIdentityFrom() as integer",
-    `    return ${whole(catalog.selectsFrom)}`,
     "end function",
     "",
   ];

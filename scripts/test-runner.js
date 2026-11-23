@@ -12,6 +12,7 @@ const runnerStarted = Date.now();
 const holdCoreFiles = [
   "KotlinText",
   "RatingFacts",
+  "RatingMap",
   "AnimatedFamilySignal",
   "KidHold",
   "GrownUpHold",
@@ -1100,9 +1101,9 @@ section("4n2 kid hold and grown-up hold", () => {
     );
     const hold = generateKidHold();
     // The version names must be the reference's, exactly (CONVENTIONS.md): a reference that moved fails here before the test runs.
-    if (hold.facts.kidVersion !== "kid-hold-5")
+    if (hold.facts.kidVersion !== "kid-hold-6")
       throw new Error(`reference kid hold is ${hold.facts.kidVersion}`);
-    if (hold.facts.grownVersion !== "grown-up-hold-4")
+    if (hold.facts.grownVersion !== "grown-up-hold-5")
       throw new Error(`reference grown-up hold is ${hold.facts.grownVersion}`);
     const generated = path.join(root, "out", "tests", "kidhold.generated.brs");
     fs.mkdirSync(path.dirname(generated), { recursive: true });
@@ -1155,12 +1156,15 @@ section("4n2 kid hold and grown-up hold", () => {
       tests[group] = Number(n);
     const expected = {
       KidHoldTest: 48,
-      PoolEvaluatorGrownUpHoldTest: 11,
+      PoolEvaluatorGrownUpHoldTest: 12,
       PoolEvaluatorTest: 13,
       AnimatedFamilySignalTest: 4,
-      Port: 13,
+      Port: 21,
       KidHold4Vectors: 1,
       KidHold5Vectors: 1,
+      KidHold6Vectors: 1,
+      RatingMapTest: 3,
+      ApprovedIsUnratedTest: 3,
     };
     const counted = Object.entries(expected).every(
       ([group, n]) => tests[group] === n,
@@ -1175,6 +1179,10 @@ section("4n2 kid hold and grown-up hold", () => {
       hold.facts.hold4Count === 154 &&
       hold.facts.hold5Sections === 6 &&
       hold.facts.hold5Count > 12 &&
+      hold.facts.hold6.ratingMap === 94 &&
+      hold.facts.hold6.tier === 52 &&
+      hold.facts.hold6.passesKidCeiling === 7 &&
+      hold.facts.hold6.customCeiling === 16 &&
       !out.includes("FAIL");
     record(
       "kid hold and grown-up hold",
@@ -1249,6 +1257,7 @@ section("4n3 lineup leaves, recipe and theme", () => {
       // The library names (NameMatcherTest.aNullNameMatchesNoTitleAnchor) and the snapshot builder under them.
       "KotlinText",
       "RatingFacts",
+      "RatingMap",
       "Orderings",
       "CollectionNames",
       "LibraryNames",
@@ -1510,7 +1519,7 @@ section("4n6 lineup model, kid status and leftovers", () => {
       LineupDayTest: 5,
       LibraryNamesTest: 3,
       KidStatusTest: 9,
-      LeftoversTest: 11,
+      LeftoversTest: 13,
       Port: 12,
     };
     const counted =
@@ -2430,6 +2439,7 @@ jellyfinSection(
     "core/CeilingCheck",
     "core/KotlinText",
     "core/RatingFacts",
+    "core/RatingMap",
     "core/AnimatedFamilySignal",
     "core/KidHold",
     "core/GrownUpHold",
@@ -2572,6 +2582,7 @@ jellyfinSection(
     "core/CeilingCheck",
     "core/KotlinText",
     "core/RatingFacts",
+    "core/RatingMap",
     "core/AnimatedFamilySignal",
     "core/KidHold",
     "core/GrownUpHold",
@@ -2646,6 +2657,130 @@ section("7k debug sign-in is off by default", () => {
     "only TaskTransfer.bs, SignInScene.bs and JfDebug.bs use SB_DEBUG_SIGNIN in a #if, #elseif or #const",
     JSON.stringify(found) === JSON.stringify(allowed),
     found.join(", "),
+  );
+  // The pool policy is never defaulted in production (kid-hold-6, Vega #215): PoolEvaluate (the rules-format `open` reference, for the vectors
+  // and tests), PoolPolicyOpen and an "open" string literal are named by no file of src/ (.bs, .brs and component XML) except where they are
+  // defined, so no channel can run under the reading where Approved ranks with G, and a caller that forgot a policy cannot get it. Comments
+  // are removed outside string literals only (an apostrophe inside a string is not a comment).
+  const stripComments = (text) => {
+    let out = "";
+    let inString = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (inString) {
+        out += c;
+        if (c === '"') inString = false;
+        if (c === "\n") inString = false;
+      } else if (c === '"') {
+        inString = true;
+        out += c;
+      } else if (c === "'") {
+        while (i < text.length && text[i] !== "\n") i++;
+        out += "\n";
+      } else out += c;
+    }
+    return out.replace(/^\s*rem\b.*$/gim, "");
+  };
+  const policyUsers = [];
+  const policyScan = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) policyScan(full);
+      else if (/\.(bs|brs|xml)$/.test(entry.name)) {
+        const raw = fs.readFileSync(full, "utf-8");
+        const text = /\.xml$/.test(entry.name) ? raw : stripComments(raw);
+        const literal = /\.xml$/.test(entry.name) ? /(?!)/ : /"open"/i;
+        if (
+          /\bPoolEvaluate\s*\(|\bPoolPolicyOpen\b/.test(text) ||
+          literal.test(text)
+        )
+          policyUsers.push(path.relative(path.join(root, "src"), full));
+      }
+    }
+  };
+  policyScan(path.join(root, "src"));
+  record(
+    "no source but PoolEvaluator.bs and PoolPolicy.bs names the open policy or PoolEvaluate",
+    JSON.stringify(policyUsers.sort()) ===
+      JSON.stringify([
+        "source/core/PoolEvaluator.bs",
+        "source/core/PoolPolicy.bs",
+      ]),
+    policyUsers.join(", "),
+  );
+  // RatingFacts.bs calls RatingMap.bs (RatingMapLevelOf, in RatingFactsOf): everything that loads the one must load the other, or a rating's
+  // level would be a runtime error (or, in a list that omits it, silently untested). Every component XML and every file list of this runner that
+  // names RatingFacts also names RatingMap.
+  const missingMap = [];
+  const xmlDir = path.join(root, "src", "components");
+  for (const name of fs.readdirSync(xmlDir)) {
+    if (!name.endsWith(".xml")) continue;
+    const text = fs.readFileSync(path.join(xmlDir, name), "utf-8");
+    if (/core\/RatingFacts\.bs/.test(text) && !/core\/RatingMap\.bs/.test(text))
+      missingMap.push(`components/${name}`);
+  }
+  const runnerText = fs.readFileSync(__filename, "utf-8");
+  let listsWithFacts = 0;
+  for (const m of runnerText.matchAll(/\[([^\[\]]*?)\]/gs)) {
+    if (!/"(?:core\/)?RatingFacts"/.test(m[1])) continue;
+    listsWithFacts++;
+    if (!/"(?:core\/)?RatingMap"/.test(m[1]))
+      missingMap.push(
+        `a file list near line ${runnerText.slice(0, m.index).split("\n").length}`,
+      );
+  }
+  record(
+    "everything that loads RatingFacts also loads RatingMap (component XML and runner file lists)",
+    missingMap.length === 0 && listsWithFacts >= 4,
+    missingMap.join(", ") ||
+      `only ${listsWithFacts} runner lists name RatingFacts`,
+  );
+  // The ceiling's Approved reading is a decision of the policy, never a literal: every call of PoolPassesCeiling in src/ passes its fourth argument
+  // from PoolPolicyApprovedIsUnrated(...) or a variable, so no call site can fix Approved at rank 0 (or at unrated) by writing true or false.
+  const ceilingCalls = [];
+  const ceilingScan = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) ceilingScan(full);
+      else if (/\.(bs|brs)$/.test(entry.name)) {
+        const text = stripComments(fs.readFileSync(full, "utf-8"));
+        for (const m of text.matchAll(/\bPoolPassesCeiling\s*\(/g)) {
+          // The definition says `as boolean`; a call's arguments are read up to the matching parenthesis.
+          let depth = 1;
+          let i = m.index + m[0].length;
+          const args = [];
+          let current = "";
+          let quoted = false;
+          for (; i < text.length && depth > 0; i++) {
+            const c = text[i];
+            if (c === '"') quoted = !quoted;
+            if (!quoted && c === "(") depth++;
+            if (!quoted && c === ")") depth--;
+            if (depth === 0) break;
+            if (!quoted && depth === 1 && c === ",") {
+              args.push(current.trim());
+              current = "";
+            } else current += c;
+          }
+          args.push(current.trim());
+          if (/\bas\s+\w+/i.test(args[args.length - 1])) continue;
+          ceilingCalls.push({
+            file: path.relative(path.join(root, "src"), full),
+            args,
+          });
+        }
+      }
+    }
+  };
+  ceilingScan(path.join(root, "src"));
+  const badCalls = ceilingCalls.filter(
+    (c) => c.args.length !== 4 || /^(true|false)$/i.test(c.args[3]),
+  );
+  record(
+    "every PoolPassesCeiling call in src/ passes the Approved reading from the policy, never a literal",
+    ceilingCalls.length >= 2 && badCalls.length === 0,
+    badCalls.map((c) => `${c.file}(${c.args.join(", ")})`).join("; ") ||
+      `only ${ceilingCalls.length} calls found`,
   );
   // The sign-in preset (debug-preset.json) is read in one place, SignInScene.bs's debugPreset(), inside its #if SB_DEBUG_SIGNIN block,
   // and packaged by scripts/build.js only for a debug build; no other source names it.

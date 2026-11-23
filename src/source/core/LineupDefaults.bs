@@ -23,7 +23,21 @@ function LineupMinAirableRuntimeMsOf(bar as dynamic) as double
     return LineupMinAirableRuntimeMs()
 end function
 
-' The most channels switched on at once; the leftovers channels count.
+' The most starters the planner picks by identity (reference PLANNER_PICKS, ADR-0023, the seat rule): its free picks and the pinned starters inside
+' the top of the one order. A custom channel, an edited starter, an opt-in starter, a pinned starter outside the top and the leftovers channels cost
+' no seat, so the lineup can hold more. Roku's first choice does not use it yet (see the shortcuts at the top of LineupFromSnapshot.bs).
+function LineupPlannerPicks() as integer
+    return 48
+end function
+
+' The most starters that hold previous rules as keepers (reference KEEPER_COPIES): what the resolver's per-copy budget is sized for, beside the
+' catalog's starters, so the budget does not move with the cap.
+function LineupKeeperCopies() as integer
+    return 60
+end function
+
+' The older planner's cap: the most channels switched on at once, the leftovers channels included (reference CAP, kept only to rebuild that planner's
+' choices from a stored file; the planner's own picks are capped at LineupPlannerPicks()).
 function LineupCap() as integer
     return 50
 end function

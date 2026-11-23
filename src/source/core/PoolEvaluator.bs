@@ -15,10 +15,11 @@
 ' No time filter: this does not look at creation, deletion or runtime. Deterministic: the result depends only on the
 ' arguments. The pool is in the order of `snapshot.items`.
 '
-' POLICIES (ADR-0019, ADR-0020; the app's narrowing, not rules-format behaviour, PoolPolicy.bs). After the exclusions, under
-' `kidsOnly` an item must also be made for kids (KidHold.bs) and passes the kid rating table in place of the ladder; under
-' `grownUp` it must not be something a kid channel could take (GrownUpHold.bs: made for kids and passing the widest kid ceiling),
-' and the ladder applies as usual. `open` is exactly the rules-format evaluation. The checks keep the reference's order: sources,
+' POLICIES (ADR-0019, ADR-0020, ADR-0028; the app's narrowing, not rules-format behaviour, PoolPolicy.bs). After the exclusions, under
+' `kidsOnly` an item must also be in the kids tier (KidHoldAdmits) and within the kid ceiling in place of the ladder; under `grownUp` it
+' must not be something a kid channel could take (GrownUpHold.bs: the kids tier), and the ladder applies as usual, with Approved unrated;
+' `custom` is the evaluation with Approved unrated under a ceiling and no hold. `open` is exactly the rules-format evaluation (the reference
+' the pool vectors hold; no app channel runs under it). The checks keep the reference's order: sources,
 ' exclusions, the policy hold, the filters, the ceiling. The `genres`, `years` and `kind` filters apply after the hold.
 '
 ' NOT PORTED: the per-source counts (matchedBySource); no pool vector reads them. The per-reason counts the policy tests read are
@@ -32,10 +33,11 @@
 '  - when two items of the snapshot share an ID, whether or not either would be kept. The reason does NOT name the ID, unlike
 '    the reference's ("Duplicate item ID <id>: ..."): a server item ID must not reach a message or a log;
 '  - when `rules.maxRating` is not on the rating ladder, whatever the items (so even an empty snapshot fails);
-'  - when `policy` is not one of the three of PoolPolicy.bs, whatever the items (a deliberate difference: the reference's type
+'  - when `policy` is not one of the four of PoolPolicy.bs, whatever the items (a deliberate difference: the reference's type
 '    system admits no other, and a policy that cannot be read must not become a looser one).
 '
-' CALLER CONTRACT. A failed evaluation (`ok` false: an unknown policy, a ceiling off the ladder, a duplicate ID) means the channel's
+' CALLER CONTRACT. Production callers pass a policy: PoolEvaluate below is the rules-format reference evaluation for the vectors and tests
+' (tests/... pin that nothing in src/ calls it). A failed evaluation (`ok` false: an unknown policy, a ceiling off the ladder, a duplicate ID) means the channel's
 ' pool is EMPTY. A caller must never fall back to PoolEvaluate or to the `open` policy when this fails: a mistyped kid policy that
 ' became `open` would air grown-up items on a kid channel. Pinned by the `port:` tests of tests/kidhold.test.brs.
 function PoolEvaluateUnder(rules as object, snapshot as object, policy as dynamic) as object
@@ -46,10 +48,12 @@ function PoolEvaluateUnder(rules as object, snapshot as object, policy as dynami
         end if
     end if
     if not PoolPolicyKnown(policy)
-        return RulesFieldBad("The pool policy is not one of open, kidsOnly and grownUp")
+        return RulesFieldBad("The pool policy is not one of open, custom, kidsOnly and grownUp")
     end if
     kidsOnly = RulesStrEq(policy, PoolPolicyKidsOnly())
     grownUp = RulesStrEq(policy, PoolPolicyGrownUp())
+    ' Every app channel but the rules-format reference (`open`) reads Approved as unrated under a ceiling (kid-hold-6, ADR-0028).
+    approvedIsUnrated = PoolPolicyApprovedIsUnrated(policy)
     hold = invalid
     if kidsOnly or grownUp
         hold = KidHoldNew()
@@ -111,7 +115,7 @@ function PoolEvaluateUnder(rules as object, snapshot as object, policy as dynami
                 ' The app's narrowing, after the exclusions and before the filters and the ceiling.
                 held = false
                 if kidsOnly
-                    held = not KidHoldIsMadeForKids(hold, entry, series)
+                    held = not KidHoldAdmits(hold, entry, series)
                     if held
                         counts.heldOut = counts.heldOut + 1
                     end if
@@ -135,7 +139,7 @@ function PoolEvaluateUnder(rules as object, snapshot as object, policy as dynami
                         if kidsOnly
                             passes = KidHoldPassesCeiling(entry, series, ceiling)
                         else
-                            passes = PoolPassesCeiling(entry, series, ceiling)
+                            passes = PoolPassesCeiling(entry, series, ceiling, approvedIsUnrated)
                         end if
                         if passes
                             kept.push(entry)

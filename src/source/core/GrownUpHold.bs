@@ -1,21 +1,17 @@
-' The grown-up hold (ADR-0020): the name of the version of its gate, and the gate itself. Ported from GrownUpHold.kt
-' (grownUpHold.ts). A grown-up pool drops an item only when a kid channel could take it (GrownUpDropsFromGrownUp), so nothing
-' airs nowhere because of the holds. The gate is built from KidHoldIsMadeForKids and KidHoldPassesCeiling, so it changes whenever
-' either of them does.
+' The grown-up hold (ADR-0020, ADR-0028): the name of the version of its gate, and the gate itself. Ported from GrownUpHold.kt (grownUpHold.ts). A
+' grown-up pool drops an item only when a kid channel could take it (GrownUpDropsFromGrownUp), so nothing airs nowhere because of the holds.
+' The gate is built from KidHoldAdmits, so it changes whenever the kids tier does.
 
 ' The name of this version of the grown-up gate. `grown-up-hold-3` moves with `kid-hold-4` (the kid studio list matched by studio fold 2,
-' ADR-0026), and `grown-up-hold-4` with `kid-hold-5` (an episode of a rated series follows the series rating).
+' ADR-0026), `grown-up-hold-4` with `kid-hold-5` (an episode of a rated series follows the series rating), and `grown-up-hold-5` with
+' `kid-hold-6` (ADR-0028): it drops exactly the kids tier.
 function GrownUpHoldVersionName() as string
-    return "grown-up-hold-4"
+    return "grown-up-hold-5"
 end function
 
-' Whether a grown-up pool drops `entry`: it is made for kids (KidHoldIsMadeForKids) and passes the widest kid ceiling
-' (KidHoldPassesCeiling with no ceiling, which is PG), so some kid channel can take it. A made-for-kids item that fails that
-' ceiling (unrated, or rated above what a kid channel airs) is kept, and the usual rating ceiling of the grown-up channel applies
-' to it. Pure: it reads the entry and its `series` (invalid when none or unknown) only. `hold` is KidHoldNew().
+' Whether a grown-up pool drops `entry`: it is in the kids tier (KidHoldAdmits), so some kid channel can take it. Everything else (family, teen
+' and adult titles, made for kids or not) is kept, and the usual rating ceiling of the grown-up channel applies to it. Pure: it reads the entry
+' and its `series` (invalid when none or unknown) only. `hold` is KidHoldNew().
 function GrownUpDropsFromGrownUp(hold as object, entry as object, series as dynamic) as boolean
-    if not KidHoldIsMadeForKids(hold, entry, series)
-        return false
-    end if
-    return KidHoldPassesCeiling(entry, series, invalid)
+    return KidHoldAdmits(hold, entry, series)
 end function

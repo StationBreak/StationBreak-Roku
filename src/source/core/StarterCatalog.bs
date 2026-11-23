@@ -12,7 +12,7 @@
 ' on the first call and keeps it in `m` (the global associative array of the script that calls it; a Task node builds its own).
 ' StarterCatalogBuild() builds without the cache, for tests and timing.
 '
-' A catalog is { version, selectsByIdentity, selectsByIdentityFrom, recipes, leftovers, retiredNumbers, retiredKeys,
+' A catalog is { version, recipes, leftovers, retiredNumbers, retiredKeys,
 ' everKidSafeKeys }: the StarterCatalogView of the Kotlin (recipes and leftovers are what RecipeNew and LeftoversRecipeNew give;
 ' retiredNumbers is a list of whole numbers, retiredKeys and everKidSafeKeys lists of text, compared with RulesNameIn, never as
 ' associative-array keys). A build returns { ok: true, value: catalog } or { ok: false, reason } naming the recipe that failed.
@@ -22,11 +22,6 @@
 ' The catalog's version (StarterCatalog.VERSION).
 function StarterCatalogVersion() as integer
     return CatalogDataVersion()
-end function
-
-' The first catalog version whose starters the planner selects by identity (SELECTS_BY_IDENTITY_FROM).
-function StarterCatalogSelectsByIdentityFrom() as integer
-    return CatalogDataSelectsByIdentityFrom()
 end function
 
 ' --- building -----------------------------------------------------------------------------------------------------------
@@ -272,8 +267,6 @@ function StarterCatalogBuild() as object
     retiredKidSafe = CatalogDataRetiredKidSafeKeys()
     return RulesFieldOk({
         version: StarterCatalogVersion(),
-        selectsByIdentityFrom: StarterCatalogSelectsByIdentityFrom(),
-        selectsByIdentity: StarterCatalogVersion() >= StarterCatalogSelectsByIdentityFrom(),
         recipes: recipes,
         leftovers: leftovers.value,
         retiredNumbers: CatalogDataRetiredNumbers(),

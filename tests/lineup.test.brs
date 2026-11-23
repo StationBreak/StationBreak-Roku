@@ -642,9 +642,9 @@ sub aGrownUpStarterIsGrownUpEditedOrNot()
     eqStr("alpha, edited", KidStatusBasePolicyOf(kidStarter("alpha", 110, true)), PoolPolicyGrownUp())
 end sub
 
-sub aCustomChannelIsOpenOutsideTheKidsBandAndKidsOnlyInsideIt()
+sub aCustomChannelIsCustomOutsideTheKidsBandAndKidsOnlyInsideIt()
     rules = kidRulesOf("alpha")
-    eqStr("outside the kids band", KidStatusBasePolicyOf(kidChannel(150, customSourceOf(rules))), PoolPolicyOpen())
+    eqStr("outside the kids band", KidStatusBasePolicyOf(kidChannel(150, customSourceOf(rules))), PoolPolicyCustom())
     eqStr("inside the kids band", KidStatusBasePolicyOf(kidChannel(20, customSourceOf(rules))), PoolPolicyKidsOnly())
 end sub
 
@@ -655,15 +655,15 @@ sub theKidsLeftoversIsKidsOnlyAndTheGrownUpLeftoversIsGrownUp()
     eqStr("the grown-up leftovers", KidStatusBasePolicyOf(odds), PoolPolicyGrownUp())
 end sub
 
-sub theGrownUpLeftoversIsOpenUnlessAKidLeftoversIsOnInTheLineup()
+sub theGrownUpLeftoversIsCustomUnlessAKidLeftoversIsOnInTheLineup()
     kids = kidChannel(99, leftoversSource("kids-odds-and-ends", "PG"))
     odds = kidChannel(199, leftoversSource("odds-and-ends", invalid))
     alpha = kidStarter("alpha", 110, false)
     eqStr("with the kids leftovers on", KidStatusPolicyOfChannel(odds, lineupOf([kids, odds])), PoolPolicyGrownUp())
-    eqStr("without it", KidStatusPolicyOfChannel(odds, lineupOf([odds])), PoolPolicyOpen())
+    eqStr("without it", KidStatusPolicyOfChannel(odds, lineupOf([odds])), PoolPolicyCustom())
     for each state in ["shelf", "userHidden"]
         off = built("kids " + state, LineupChannelWith(kids, { state: state }))
-        eqStr("the kids leftovers " + state, KidStatusPolicyOfChannel(odds, lineupOf([off, odds])), PoolPolicyOpen())
+        eqStr("the kids leftovers " + state, KidStatusPolicyOfChannel(odds, lineupOf([off, odds])), PoolPolicyCustom())
     end for
     ' Everything else is as without a lineup.
     eqStr("a grown-up starter", KidStatusPolicyOfChannel(alpha, lineupOf([alpha, odds])), PoolPolicyGrownUp())
@@ -676,7 +676,7 @@ sub aKidLeftoversThatStartsAfterTheDayIsOffForThatDaysPolicy()
     odds = kidChannel(199, leftoversSource("odds-and-ends", invalid))
     starting = built("the starting kids", LineupChannelWith(kids, { onSinceMs: day.endMs }))
     ' Starting later: off today (open), on from its boundary; started: on.
-    eqStr("starting later is off today", KidStatusPolicyOfChannelOn(odds, lineupOf([starting, odds]), day), PoolPolicyOpen())
+    eqStr("starting later is off today", KidStatusPolicyOfChannelOn(odds, lineupOf([starting, odds]), day), PoolPolicyCustom())
     following = built("the next day", LineupDayStartingAt(day.endMs))
     eqStr("on from its boundary", KidStatusPolicyOfChannelOn(odds, lineupOf([starting, odds]), following), PoolPolicyGrownUp())
     eqStr("started is on", KidStatusPolicyOfChannelOn(odds, lineupOf([kids, odds]), day), PoolPolicyGrownUp())
@@ -692,8 +692,8 @@ sub aLeftoversChannelCannotLeaveSoOnlyStartingTakesAKidLeftoversOffADay()
     isFalse("a leftovers channel cannot leave", LineupChannelWith(kids, { leavesAtMs: 1000# }).ok)
 end sub
 
-sub aCustomChannelStaysOpen()
-    eqStr("a custom channel", KidStatusBasePolicyOf(kidChannel(150, customSourceOf(kidRulesOf("alpha")))), PoolPolicyOpen())
+sub aCustomChannelStaysCustom()
+    eqStr("a custom channel", KidStatusBasePolicyOf(kidChannel(150, customSourceOf(kidRulesOf("alpha")))), PoolPolicyCustom())
 end sub
 
 ' --- LeftoversTest ------------------------------------------------------------------------------------------------------------------
@@ -754,11 +754,34 @@ sub aHeldLeftoversChannelDropsGrownUpItemsAndKeepsKidsItemsUnderTheCeiling()
     ], [], [])
     result = pool(snap, claimedOf([4]), "PG", PoolPolicyKidsOnly())
     eqList("the items", idsOf(result.items), idList([1]))
-    eqInt("held out", result.counts.heldOut, 1)
-    eqInt("blocked by the ceiling", result.counts.blockedByCeiling, 1)
+    ' kid-hold-6: a TV-PG kids film is family, not kids, so it is held out, not blocked.
+    eqInt("held out", result.counts.heldOut, 2)
+    eqInt("blocked by the ceiling", result.counts.blockedByCeiling, 0)
     unheld = pool(snap, claimedOf([4]), "PG", PoolPolicyOpen())
     eqInt("held out when open", unheld.counts.heldOut, 0)
     eqList("the items when open", idsOf(unheld.items), idList([1, 2, 3]))
+end sub
+
+' Fix round 2 (ADR-0028): with Kids' Odds & Ends off, the grown-up Odds & Ends lifts the grown-up hold only. Under its ceiling an unclaimed
+' Approved movie is still unrated and does not air.
+sub theGrownUpLeftoversFallbackStillReadsApprovedAsUnratedUnderACeiling()
+    odds = kidChannel(199, leftoversSource("odds-and-ends", "G"))
+    policy = KidStatusPolicyOfChannel(odds, lineupOf([odds]))
+    eqStr("the fallback policy", policy, PoolPolicyCustom())
+    snap = snapshotOf([movie(1, { officialRating: "Approved" }), movie(2, { officialRating: "G" })], [], [])
+    for each ceiling in ["G", "PG"]
+        result = pool(snap, {}, ceiling, policy)
+        eqList("the items under " + ceiling, idsOf(result.items), idList([2]))
+    end for
+end sub
+
+' A leftovers pool reads Approved as unrated under a ceiling on every policy but the rules-format reference (kid-hold-6, ADR-0028).
+sub aLeftoversPoolReadsApprovedTheSameWay()
+    snap = snapshotOf([movie(1, { officialRating: "Approved" }), movie(2, { officialRating: "Passed" }), movie(3, { officialRating: "G" }), movie(4, { officialRating: "PG-13" })], [], [])
+    eqList("custom PG-13", idsOf(pool(snap, {}, "PG-13", PoolPolicyCustom()).items), idList([3, 4]))
+    eqList("grown-up PG-13", idsOf(pool(snap, {}, "PG-13", PoolPolicyGrownUp()).items), idList([3, 4]))
+    eqList("open G keeps Approved at rank 0", idsOf(pool(snap, {}, "G", PoolPolicyOpen()).items), idList([1, 3]))
+    eqList("custom, no ceiling", idsOf(pool(snap, {}, invalid, PoolPolicyCustom()).items), idList([1, 2, 3, 4]))
 end sub
 
 sub aHeldLeftoversEpisodeOfAnUnknownSeriesIsHeldOutAndNotCountedUnknown()
@@ -770,7 +793,7 @@ sub aHeldLeftoversEpisodeOfAnUnknownSeriesIsHeldOutAndNotCountedUnknown()
 end sub
 
 sub aGrownUpLeftoversPolicyDropsChildrensRatedItemsAndCountsThemApart()
-    snap = snapshotOf([movie(1, { officialRating: "TV-Y" }), movie(2, { officialRating: "PG" }), movie(3, {})], [], [])
+    snap = snapshotOf([movie(1, { officialRating: "TV-Y", genres: ["Kids"] }), movie(2, { officialRating: "PG" }), movie(3, {})], [], [])
     result = pool(snap, {}, invalid, PoolPolicyGrownUp())
     eqList("the items", idsOf(result.items), idList([2, 3]))
     eqInt("made for kids out", result.counts.madeForKidsOut, 1)
@@ -779,7 +802,7 @@ end sub
 
 sub theGrownUpLeftoversDropsOnlyWhatAKidChannelCouldTake()
     snap = snapshotOf([
-        movie(1, { officialRating: "PG", studios: ["Pixar"] }),
+        movie(1, { officialRating: "G", studios: ["Pixar"] }),
         movie(2, { officialRating: "PG-13", genres: ["Kids"] }),
         movie(3, { officialRating: "G", genres: ["Animation", "Family"] }),
         movie(4, { officialRating: "PG", genres: ["Family", "Comedy"] }),
@@ -931,7 +954,7 @@ sub portKidStatusFailsClosedOnWhatItCannotRead()
     eqStr("a channel with a source of no known kind", KidStatusBasePolicyOf({ id: "x", state: "on", defaultNumber: 150, source: { kind: "playlist" } }), kids)
     eqStr("a channel with no state", KidStatusBasePolicyOf({ id: "x", defaultNumber: 150, source: { kind: "custom", rules: {} } }), kids)
     eqStr("a number that is not whole cannot be placed outside the kids band", KidStatusBasePolicyOf({ id: "x", state: "on", defaultNumber: "150", source: { kind: "custom", rules: {} } }), kids)
-    eqStr("an unusable channel is open", KidStatusBasePolicyOf(kidChannel(150, built("unusable", LineupUnusableNew("{}")))), PoolPolicyOpen())
+    eqStr("an unusable channel is custom", KidStatusBasePolicyOf(kidChannel(150, built("unusable", LineupUnusableNew("{}")))), PoolPolicyCustom())
     eqStr("a recipe that is not one", KidStatusPolicyOfRecipe(invalid), kids)
     eqStr("a recipe with no band", KidStatusPolicyOfRecipe({ key: "alpha" }), kids)
     isTrue("a channel that is not one is a kid channel", KidStatusIsKidChannel(7))
@@ -945,12 +968,12 @@ sub portKidStatusFailsClosedOnWhatItCannotRead()
     eqStr("an unreadable channel keeps the grown-up leftovers grown-up", KidStatusPolicyGivenKidLeftovers(odds2, KidStatusIsKidLeftoversOn({ id: "x" })), PoolPolicyGrownUp())
     ' The grown-up leftovers' policy is open only when it can tell that no kid leftovers is on.
     odds = kidChannel(199, leftoversSource("odds-and-ends", invalid))
-    eqStr("a lineup with no kid leftovers", KidStatusPolicyOfChannel(odds, lineupOf([odds])), PoolPolicyOpen())
-    eqStr("the kid band is exactly 1 to 99", KidStatusBasePolicyOf(kidChannel(100, customSourceOf(kidRulesOf("alpha")))), PoolPolicyOpen())
+    eqStr("a lineup with no kid leftovers", KidStatusPolicyOfChannel(odds, lineupOf([odds])), PoolPolicyCustom())
+    eqStr("the kid band is exactly 1 to 99", KidStatusBasePolicyOf(kidChannel(100, customSourceOf(kidRulesOf("alpha")))), PoolPolicyCustom())
     eqStr("number 99", KidStatusBasePolicyOf(kidChannel(99, customSourceOf(kidRulesOf("alpha")))), kids)
     eqStr("number 1", KidStatusBasePolicyOf(kidChannel(1, customSourceOf(kidRulesOf("alpha")))), kids)
     eqStr("an override into the kid band", KidStatusBasePolicyOf(built("moved", LineupChannelWith(kidChannel(150, customSourceOf(kidRulesOf("alpha"))), { numberOverride: 30 }))), kids)
-    eqStr("an override out of the kid band", KidStatusBasePolicyOf(built("moved out", LineupChannelWith(kidChannel(30, customSourceOf(kidRulesOf("alpha"))), { numberOverride: 300 }))), PoolPolicyOpen())
+    eqStr("an override out of the kid band", KidStatusBasePolicyOf(built("moved out", LineupChannelWith(kidChannel(30, customSourceOf(kidRulesOf("alpha"))), { numberOverride: 300 }))), PoolPolicyCustom())
     ' A catalog that cannot be built has no ever-kid-safe list: every key counts as on it.
     saved = m.starterCatalogBuilt
     m.starterCatalogBuilt = { ok: false, reason: "down" }
@@ -974,9 +997,9 @@ end sub
 ' The leftovers pool never lets an unreadable policy become a looser one, and checks the ceiling first (the pool evaluator's order).
 sub portLeftoversFailsClosedOnWhatItCannotRead()
     snap = snapshotOf([movie(1, { officialRating: "R" })], [], [])
-    isBad("an unknown policy", LeftoversPool(snap, {}, invalid, "kids"), "The pool policy is not one of open, kidsOnly and grownUp")
-    isBad("a policy in the wrong case", LeftoversPool(snap, {}, invalid, "KidsOnly"), "The pool policy is not one of open, kidsOnly and grownUp")
-    isBad("no policy", LeftoversPool(snap, {}, invalid, invalid), "The pool policy is not one of open, kidsOnly and grownUp")
+    isBad("an unknown policy", LeftoversPool(snap, {}, invalid, "kids"), "The pool policy is not one of open, custom, kidsOnly and grownUp")
+    isBad("a policy in the wrong case", LeftoversPool(snap, {}, invalid, "KidsOnly"), "The pool policy is not one of open, custom, kidsOnly and grownUp")
+    isBad("no policy", LeftoversPool(snap, {}, invalid, invalid), "The pool policy is not one of open, custom, kidsOnly and grownUp")
     isBad("the ceiling is read first", LeftoversPool(snap, {}, "XX", "kids"), "The rating ceiling is not on the ladder")
     isBad("a ceiling that is not text", LeftoversPool(snap, {}, 5, PoolPolicyOpen()), "The rating ceiling is not on the ladder")
     isBad("a ceiling in the wrong case", LeftoversPool(snap, {}, "pg", PoolPolicyOpen()), "The rating ceiling is not on the ladder")
@@ -1076,17 +1099,19 @@ sub main()
     begin(kidGroup, "aKidRecipeIsKidsOnlyAndAnyOtherRecipeIsGrownUp") : aKidRecipeIsKidsOnlyAndAnyOtherRecipeIsGrownUp()
     begin(kidGroup, "aKidStarterIsKidsOnly") : aKidStarterIsKidsOnly()
     begin(kidGroup, "aGrownUpStarterIsGrownUpEditedOrNot") : aGrownUpStarterIsGrownUpEditedOrNot()
-    begin(kidGroup, "aCustomChannelIsOpenOutsideTheKidsBandAndKidsOnlyInsideIt") : aCustomChannelIsOpenOutsideTheKidsBandAndKidsOnlyInsideIt()
+    begin(kidGroup, "aCustomChannelIsCustomOutsideTheKidsBandAndKidsOnlyInsideIt") : aCustomChannelIsCustomOutsideTheKidsBandAndKidsOnlyInsideIt()
     begin(kidGroup, "theKidsLeftoversIsKidsOnlyAndTheGrownUpLeftoversIsGrownUp") : theKidsLeftoversIsKidsOnlyAndTheGrownUpLeftoversIsGrownUp()
-    begin(kidGroup, "theGrownUpLeftoversIsOpenUnlessAKidLeftoversIsOnInTheLineup") : theGrownUpLeftoversIsOpenUnlessAKidLeftoversIsOnInTheLineup()
+    begin(kidGroup, "theGrownUpLeftoversIsCustomUnlessAKidLeftoversIsOnInTheLineup") : theGrownUpLeftoversIsCustomUnlessAKidLeftoversIsOnInTheLineup()
     begin(kidGroup, "aKidLeftoversThatStartsAfterTheDayIsOffForThatDaysPolicy") : aKidLeftoversThatStartsAfterTheDayIsOffForThatDaysPolicy()
     begin(kidGroup, "aLeftoversChannelCannotLeaveSoOnlyStartingTakesAKidLeftoversOffADay") : aLeftoversChannelCannotLeaveSoOnlyStartingTakesAKidLeftoversOffADay()
-    begin(kidGroup, "aCustomChannelStaysOpen") : aCustomChannelStaysOpen()
+    begin(kidGroup, "aCustomChannelStaysCustom") : aCustomChannelStaysCustom()
     print "TIMING kid status tests " + clock.totalMilliseconds().toStr() + " ms"
 
     clock.mark()
     begin(leftoversGroup, "loneSeriesAirsOnLeftovers") : loneSeriesAirsOnLeftovers()
     begin(leftoversGroup, "claimedItemsAreLeftOut") : claimedItemsAreLeftOut()
+    begin(leftoversGroup, "theGrownUpLeftoversFallbackStillReadsApprovedAsUnratedUnderACeiling") : theGrownUpLeftoversFallbackStillReadsApprovedAsUnratedUnderACeiling()
+    begin(leftoversGroup, "aLeftoversPoolReadsApprovedTheSameWay") : aLeftoversPoolReadsApprovedTheSameWay()
     begin(leftoversGroup, "nothingLeftGivesEmptyPool") : nothingLeftGivesEmptyPool()
     begin(leftoversGroup, "kidsLeftoversAppliesCeiling") : kidsLeftoversAppliesCeiling()
     begin(leftoversGroup, "episodeOfUnknownSeriesBlockedUnderCeiling") : episodeOfUnknownSeriesBlockedUnderCeiling()

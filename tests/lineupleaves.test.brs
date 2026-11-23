@@ -840,6 +840,8 @@ sub main()
     m.name = "the reference"
     isTrue("MIN_AIRABLE_RUNTIME_MS", RefMinAirableRuntimeMs() = LineupMinAirableRuntimeMs())
     eqInt("CAP", RefCap(), LineupCap())
+    eqInt("PLANNER_PICKS", RefPlannerPicks(), LineupPlannerPicks())
+    eqInt("KEEPER_COPIES", RefKeeperCopies(), LineupKeeperCopies())
     eqInt("FINALISE_THRESHOLD", RefFinaliseThreshold(), LineupFinaliseThreshold())
     eqStr("DAY_START", LineupDayStart(), RefDayStart())
     eqRange("CUSTOM_NUMBERS", LineupCustomNumbers(), RefCustomNumbers().first, RefCustomNumbers().last)

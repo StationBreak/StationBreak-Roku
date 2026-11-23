@@ -1,28 +1,44 @@
 ' What the app narrows a pool by, after the rules' own exclusions (ADR-0019, ADR-0020), ported from PoolPolicy.kt
 ' (poolPolicy.ts). It is the app's narrowing, not rules-format behaviour: rules format v1 knows nothing of it. A policy is one of
-' three fixed texts, compared by code point (RulesStrEq); PoolEvaluateUnder refuses any other value, so a mistyped or missing
+' four fixed texts, compared by code point (RulesStrEq); PoolEvaluateUnder refuses any other value, so a mistyped or missing
 ' policy can never fall through to a looser one.
 
-' No narrowing: exactly the evaluation docs/rules-format.md describes.
+' No narrowing: exactly the evaluation docs/rules-format.md describes (the reference the pool vectors hold, where Approved keeps rank 0). No
+' app channel runs under it (KidStatus.bs gives every channel one of the other three): it is for the vectors.
 function PoolPolicyOpen() as string
     return "open"
 end function
 
-' A kid channel: only what is made for kids (KidHoldIsMadeForKids) under the kid rating table.
+' A custom channel outside the Kids band: the rules-format evaluation, except that under a ceiling `Approved` is unrated and fails it
+' (`kid-hold-6`, ADR-0028).
+function PoolPolicyCustom() as string
+    return "custom"
+end function
+
+' A kid channel: only the kids tier (KidHoldAdmits) under the kid ceiling.
 function PoolPolicyKidsOnly() as string
     return "kidsOnly"
 end function
 
-' A grown-up channel: nothing a kid channel could take (GrownUpDropsFromGrownUp: made for kids and passing the widest kid
-' ceiling); the ladder applies. Made-for-kids items no kid channel can take stay eligible.
+' A grown-up channel: nothing a kid channel could take (GrownUpDropsFromGrownUp: the kids tier); the ladder applies, with `Approved` unrated as
+' under custom. Made-for-kids items no kid channel can take stay eligible.
 function PoolPolicyGrownUp() as string
     return "grownUp"
 end function
 
-' Whether `policy` is one of the three.
+' Whether the ceiling of `policy` reads Approved as unrated (kid-hold-6): every app channel but the rules-format reference. A policy that is not
+' one of the four is not looser: it reads Approved as unrated too (PoolEvaluateUnder refuses it anyway).
+function PoolPolicyApprovedIsUnrated(policy as dynamic) as boolean
+    if RatingIsString(policy)
+        return not RulesStrEq(policy, PoolPolicyOpen())
+    end if
+    return true
+end function
+
+' Whether `policy` is one of the four.
 function PoolPolicyKnown(policy as dynamic) as boolean
     if not RatingIsString(policy)
         return false
     end if
-    return RulesStrEq(policy, PoolPolicyOpen()) or RulesStrEq(policy, PoolPolicyKidsOnly()) or RulesStrEq(policy, PoolPolicyGrownUp())
+    return RulesStrEq(policy, PoolPolicyOpen()) or RulesStrEq(policy, PoolPolicyCustom()) or RulesStrEq(policy, PoolPolicyKidsOnly()) or RulesStrEq(policy, PoolPolicyGrownUp())
 end function

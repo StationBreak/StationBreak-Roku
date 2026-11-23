@@ -14,12 +14,13 @@
 '            a no-break space or an ideographic space makes a rating present.
 '   name     the ladder spelling (RatingNormalise: "TV-PG", "Approved", ...), or invalid when the rating is not on the ladder.
 '   rank     the ladder rank 0 to 7 (RatingRank), or -1.
+'   level    the level of the tier holds' rating map (RatingMapLevelOf, ADR-0028): 0 to 7, or -1 for unrated and unknown (adult).
 '   unrated  the ASCII upper-cased, Kotlin-trimmed text when the rating is text, is not blank, is not on the ladder and is at
 '            most 9 characters (the longest unrated spelling, "NOT RATED"); invalid otherwise, which matches no spelling.
 
 ' The facts of `rating` (text or invalid; any other value is "bad").
 function RatingFactsOf(rating as dynamic) as object
-    facts = { kind: "none", absent: true, blank: true, spaces: true, name: invalid, rank: -1, unrated: invalid }
+    facts = { kind: "none", absent: true, blank: true, spaces: true, name: invalid, rank: -1, level: -1, unrated: invalid }
     if rating = invalid
         return facts
     end if
@@ -29,6 +30,7 @@ function RatingFactsOf(rating as dynamic) as object
     facts.kind = "text"
     facts.absent = len(rating) = 0
     facts.spaces = RatingSpacesRegex().isMatch(rating)
+    facts.level = RatingMapLevelOf(rating)
     ladder = RatingLadder()
     index = RatingLookupOn(ladder, RatingCanonical(rating))
     if index >= 0
@@ -58,7 +60,7 @@ end function
 
 ' The facts of a rating that is present but not text: not absent, not blank, no name, no rank, no spelling.
 function RatingFactsBad() as object
-    return { kind: "bad", absent: false, blank: false, spaces: false, name: invalid, rank: -1, unrated: invalid }
+    return { kind: "bad", absent: false, blank: false, spaces: false, name: invalid, rank: -1, level: -1, unrated: invalid }
 end function
 
 ' The facts held by `o` (an item or a series of the snapshot); a thing that carries none reads as "bad", so a hand-made item
