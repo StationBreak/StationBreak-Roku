@@ -2766,6 +2766,38 @@ section("7k debug sign-in is off by default", () => {
       !/(have|wanted)\[[^\]]*\]\s*(=|<>)\s*(have|wanted)\[/.test(bumpText),
     "a provider id is compared with a folding operator",
   );
+  // The provider id cleaners compare keys by code point too: PoolProviderIdsOf (RuleSnapshot.bs) and JfProviderIdsOfEntries (JfItemsWire.bs) use RulesStrEq and
+  // JfSame, never `=` or `<>` on a key (a device's `=` folds case, the interpreter's does not), and JfProviderIdsOf reads the object by its keys(), not by looking a
+  // fixed key up (an associative-array lookup folds case on a device only).
+  const functionText = (file, name) => {
+    const text = stripComments(
+      fs.readFileSync(path.join(root, "src", "source", file), "utf-8"),
+    );
+    const at = text.indexOf(`function ${name}(`);
+    const end = text.indexOf("end function", at);
+    return at < 0 || end < 0 ? "" : text.slice(at, end);
+  };
+  const poolIds = functionText("core/RuleSnapshot.bs", "PoolProviderIdsOf");
+  const jfEntries = functionText(
+    "jellyfin/JfItemsWire.bs",
+    "JfProviderIdsOfEntries",
+  );
+  const jfIds = functionText("jellyfin/JfItemsWire.bs", "JfProviderIdsOf");
+  const folding =
+    /\b(key|engine|entries\[[^\]]*\])\s*(=|<>)\s*(key|engine|entries|ids)\b/;
+  record(
+    "the provider id cleaners compare keys with RulesStrEq or JfSame and read the object by keys()",
+    poolIds.length > 0 &&
+      jfEntries.length > 0 &&
+      jfIds.length > 0 &&
+      /RulesStrEq\(key, engine\)/.test(poolIds) &&
+      /JfSame\(JfLowerAscii\(entries\[i\]\), engine\)/.test(jfEntries) &&
+      !folding.test(poolIds) &&
+      !folding.test(jfEntries) &&
+      /ids\.keys\(\)/.test(jfIds) &&
+      !/doesExist|lookup\(/.test(jfIds),
+    "a provider id key is compared with a folding operator or looked up by name",
+  );
   // The ceiling's Approved reading is a decision of the policy, never a literal: every call of PoolPassesCeiling in src/ passes its fourth argument
   // from PoolPolicyApprovedIsUnrated(...) or a variable, so no call site can fix Approved at rank 0 (or at unrated) by writing true or false.
   const ceilingCalls = [];

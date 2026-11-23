@@ -4,25 +4,23 @@
 ' Frozen under KidHoldVersionName(). Not a general exclusions library: an entry needs a reason, a provider id and a test.
 '
 ' A series matches when one of its provider ids (the snapshot series' `providerIds`: flat pairs of key and value, the keys of
-' ProviderIdKeysEngine(), as PoolProviderIdsOf cleans them) equals one of the entry's, by code point (RulesStrEq: no case folding, no
+' ProviderIdKeysEngine() of RuleSnapshot.bs, as PoolProviderIdsOf cleans them) equals one of the entry's, by code point (RulesStrEq: no case folding, no
 ' trimming). The title is never the match, so a mis-scraped or renamed title cannot hit. Episodes follow their known series; a movie or an
 ' episode whose series is unknown is never listed.
 
-' The provider id keys the rule engine reads (ProviderIdKeys.ENGINE), lower case: the snapshot keeps these only, and a bump-list entry may only
-' name these. Every other key the server sends is never read.
-function ProviderIdKeysEngine() as object
-    return ["imdb", "tmdb", "tvdb"]
-end function
-
-' The entries, each { reason, ids } with ids as flat pairs of key and value. Each is commented with its title and year, which are for people only.
+' The entries, each { reason, ids } with ids as flat pairs of key and value. Each is commented with its title and year, which are for people only. Built once
+' per component and kept in `m` (as KidHoldNew does): read-only for every caller, nobody may change what this returns.
 function KidBumpListEntries() as object
-    return [
-        ' The Ren & Stimpy Show (1991, Nickelodeon). Ids from thetvdb.com, themoviedb.org and imdb.com.
-        {
-            reason: "Gross-out humor and innuendo under a TV-Y7; not a kids-band promise.",
-            ids: ["tvdb", "76088", "tmdb", "504", "imdb", "tt0101178"]
-        }
-    ]
+    if type(m.kidBumpEntries) <> "roArray"
+        m.kidBumpEntries = [
+            ' The Ren & Stimpy Show (1991, Nickelodeon). Ids from thetvdb.com, themoviedb.org and imdb.com.
+            {
+                reason: "Gross-out humor and innuendo under a TV-Y7; not a kids-band promise.",
+                ids: ["tvdb", "76088", "tmdb", "504", "imdb", "tt0101178"]
+            }
+        ]
+    end if
+    return m.kidBumpEntries
 end function
 
 ' Whether `series` (a snapshot series, or invalid for none) is on the list. A series with no provider ids, or whose `providerIds` is not a list, is

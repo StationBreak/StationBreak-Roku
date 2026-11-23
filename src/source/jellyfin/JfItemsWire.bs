@@ -319,26 +319,85 @@ function JfSeriesOf(raw as dynamic) as dynamic
     return { id: id, name: name, officialRating: rating, genres: genres, tags: tags, studios: studios, providerIds: JfProviderIdsOf(raw) }
 end function
 
-' The provider ids of a raw series (the server's `ProviderIds` object) as flat pairs of key and id, for the snapshot's bump list (kid-hold-7, ADR-0029):
-' only the engine keys imdb, tmdb and tvdb are looked up, by name (an associative-array lookup folds case, so the server's Imdb, IMDB or imdb all
-' find it), and an id is kept only if it is text, 1 to 64 characters, printable ASCII with no `;` or `=`; anything else is dropped, never cut or
-' repaired. Anything but an object, or no ProviderIds, gives no pairs: an odd answer must not fail a page. Never logged.
+' The provider ids of a raw series (the server's `ProviderIds` object) as flat pairs of key and id, for the snapshot's bump list (kid-hold-7, ADR-0029).
+' It does NOT rely on how an associative array folds case (a device's ParseJson may keep the server's Imdb, Tmdb, Tvdb or fold them, and the headless
+' interpreter differs): it reads every key the object has (`keys()`) and hands the pairs to JfProviderIdsOfEntries, which compares them lower-cased by
+' code point. Anything but an object, or no ProviderIds, gives no pairs: an odd answer must not fail a page. Never logged.
 function JfProviderIdsOf(raw as object) as object
-    out = []
     ids = JfMember(raw, "ProviderIds")
     if type(ids) <> "roAssociativeArray"
-        return out
+        return []
     end if
-    for each key in ["imdb", "tmdb", "tvdb"]
-        if ids.doesExist(key)
-            id = ids[key]
-            if JfProviderIdUsable(id)
-                out.push(key)
-                out.push(id)
+    entries = []
+    for each key in ids.keys()
+        entries.push(key)
+        entries.push(ids[key])
+    end for
+    return JfProviderIdsOfEntries(entries)
+end function
+
+' The engine provider id keys (ProviderIdKeys.ENGINE; the snapshot re-checks them with ProviderIdKeysEngine, and a test pins that the two lists agree).
+function JfProviderIdKeys() as object
+    return ["imdb", "tmdb", "tvdb"]
+end function
+
+' The pairs of `entries` (flat: key, id, key, id ...: what the object's keys() and values gave) that are an engine key in any ASCII case, as flat pairs of the
+' LOWER-CASE key and the id, in the order of JfProviderIdKeys(), one pair per key. A key is the engine key when its ASCII lower-cased form equals it by code
+' point (JfSame); an id is kept only if it is usable (JfProviderIdUsable: it is dropped, never cut or repaired). When several keys differ only in case, the
+' one with a usable id that sorts first by code point is the one read (the reference's rule: an entry that is not usable is skipped, then the value of the key that
+' sorts first as sent). Pure: no associative array, so no folding is involved.
+function JfProviderIdsOfEntries(entries as object) as object
+    out = []
+    for each engine in JfProviderIdKeys()
+        chosen = -1
+        for i = 0 to entries.count() - 2 step 2
+            if JfIsText(entries[i])
+                if JfSame(JfLowerAscii(entries[i]), engine) and JfProviderIdUsable(entries[i + 1])
+                    if chosen < 0
+                        chosen = i
+                    else if JfTextSortsBefore(entries[i], entries[chosen])
+                        chosen = i
+                    end if
+                end if
             end if
+        end for
+        if chosen >= 0
+            out.push(engine)
+            out.push(entries[chosen + 1])
         end if
     end for
     return out
+end function
+
+' `text` with ASCII A to Z lower-cased and every other character as it is.
+function JfLowerAscii(text as string) as string
+    out = ""
+    for i = 1 to len(text)
+        c = mid(text, i, 1)
+        code = asc(c)
+        if code >= 65 and code <= 90
+            out = out + chr(code + 32)
+        else
+            out = out + c
+        end if
+    end for
+    return out
+end function
+
+' Whether `a` sorts before `b` by code point (a shorter text that is a prefix of the other sorts first).
+function JfTextSortsBefore(a as string, b as string) as boolean
+    count = len(a)
+    if len(b) < count
+        count = len(b)
+    end if
+    for i = 1 to count
+        x = asc(mid(a, i, 1))
+        y = asc(mid(b, i, 1))
+        if x <> y
+            return x < y
+        end if
+    end for
+    return len(a) < len(b)
 end function
 
 function JfProviderIdUsable(id as dynamic) as boolean

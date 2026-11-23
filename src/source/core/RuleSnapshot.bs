@@ -342,6 +342,12 @@ function PoolSeriesOf(o as dynamic) as object
     })
 end function
 
+' The provider id keys the rule engine reads (ProviderIdKeys.ENGINE), lower case: the snapshot keeps these only, and a bump-list entry (KidBumpList.bs) may only
+' name these. Every other key the server sends is never read. Defined here, with the cleaning that uses it, so a file that loads the snapshot loads it.
+function ProviderIdKeysEngine() as object
+    return ["imdb", "tmdb", "tvdb"]
+end function
+
 ' The provider ids of a series (kid-hold-7, the bump list only; ADR-0029): `value` is flat pairs of key and id (the raw series member `providerIds`,
 ' as JfProviderIdsOf cleans them), and what is kept is only a pair whose key is one of ProviderIdKeysEngine() (lower case, exact) and whose id is
 ' usable: text, 1 to 64 characters, printable ASCII (U+0021 to U+007E) with no `;` or `=`. A value that is not a list, an odd count, a pair that

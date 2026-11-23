@@ -813,7 +813,11 @@ function kotlinBumpIds(source) {
   const at = source.indexOf("val ENTRIES");
   if (at < 0) throw new Error("reference changed: KidBumpList ENTRIES");
   const out = [];
-  for (const m of source.slice(at).matchAll(/"([a-z]+)" to "([^"\\$]+)"/g))
+  // The list ends at its closing parenthesis, the first line of eight spaces and `)` after `val ENTRIES`: nothing after it (a second list, a doc example) is read.
+  const end = source.indexOf("\n        )\n", at);
+  if (end < 0)
+    throw new Error("reference changed: the end of KidBumpList ENTRIES");
+  for (const m of source.slice(at, end).matchAll(/"([a-z]+)" to "([^"\\$]+)"/g))
     out.push(m[1], m[2]);
   if (out.length === 0) throw new Error("reference changed: no bump list ids");
   return out;

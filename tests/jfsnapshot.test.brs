@@ -154,5 +154,19 @@ sub main()
     snap3 = PoolSnapshotOf(longGenre.value.items, [], [])
     check("a genre too long to match anything is not folded", snap3.ok and snap3.value.items[0].foldedGenres.count() = 0)
 
+    ' kid-hold-7: the provider ids the Jellyfin lane cleans and the ones the snapshot re-checks follow one rule, and a series answer reaches the bump list.
+    check("the two engine key lists agree", FormatJson(JfProviderIdKeys()) = FormatJson(ProviderIdKeysEngine()))
+    probes = ["tt0101178", "504", "76088", "", " a", "a ", "a;b", "a=b", "a b", "~", "!", Chr(127), "caf" + Chr(233), String(64, "a"), String(65, "a"), Chr(34)]
+    for each probe in probes
+        check("the usable-id checks agree on [" + probe + "]", JfProviderIdUsable(probe) = PoolProviderIdUsable(probe))
+    end for
+    check("neither accepts a value that is not text", not JfProviderIdUsable(7) and not PoolProviderIdUsable(7) and not JfProviderIdUsable(invalid) and not PoolProviderIdUsable(invalid))
+    answer = JfParseSeriesPage(resp("{`Items`:[{`Id`:`" + SYNTH_SERIES() + "`,`Name`:`n`,`OfficialRating`:`TV-Y7`,`Genres`:[`Animation`,`Family`],`ProviderIds`:{`Tvdb`:`76088`,`Zap2It`:`x`}}],`TotalRecordCount`:1,`StartIndex`:0}"), 0, 200)
+    check("a series answer with the listed id parses", answer.ok and answer.value.series.count() = 1)
+    if answer.ok
+        made = PoolSeriesOf(answer.value.series[0])
+        check("the snapshot keeps the id", made.ok and made.value.providerIds.count() = 2)
+        check("and the bump list reads it", made.ok and KidBumpListLists(made.value))
+    end if
     print "DONE " + stri(m.total) + " checks, " + stri(m.failed) + " failed"
 end sub
