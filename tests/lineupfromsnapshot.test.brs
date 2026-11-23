@@ -275,9 +275,10 @@ sub testLineup()
     check("the lineup carries nowMs", lineup.nowMs = nowMs)
     check("five channels (the channel cap)", lineup.channels.count() = 5)
     check("the channel cap is the reason", hasReason(lineup.stats, "channel cap"))
-    ' Which five starters come first follows the tiers (kid-hold-6, ADR-0028): a kids channel airs only kid-rated titles with made-for-kids evidence, so
-    ' the synthetic library's cartoon (Show D, TV-Y7, no kids genre) no longer fills Backyard Fort (40); Giggle Garage (60) is the fifth.
-    check("numbered as the catalog numbers them, ascending", FormatJson(numbersOf(lineup)) = "[16,20,28,36,60]")
+    ' Which five starters come first follows the catalog and the holds: a kids channel airs only kid-rated titles with made-for-kids evidence (kid-hold-6),
+    ' and since catalog 6 (#591) the kids recipes stop copying Saturday Morning (Backyard Fort, Giggle Garage, Robot Factory drop the Kids genre, Little
+    ' Spirits drops Animation), so over the synthetic library only Saturday Morning (16) and one more kids channel (36) fill; three General channels follow.
+    check("numbered as the catalog numbers them, ascending", FormatJson(numbersOf(lineup)) = "[16,36,110,118,122]")
     check("the first is the starter's permanent ID", lineup.channels[0].id = "starter:saturday-morning" and lineup.channels[0].name = "Saturday Morning")
     check("stats count what was looked at", lineup.stats.qualifying = 5 and lineup.stats.channels = 5 and lineup.stats.considered <= LineupFromSnapshotMaxCandidates() and not lineup.stats.truncated)
     check("the defaults hold more than the finalise threshold", LineupFromSnapshotMaxChannels() >= LineupFinaliseThreshold() and LineupFromSnapshotMaxBlocksPerDay() > 28 and LineupTitleMaxChars() = 80)
@@ -346,7 +347,7 @@ sub testLineup()
 
     ' The guide model the UI builds from it.
     model = GuideBuildModel(lineup, nowMs, GuideWindowSpanMs())
-    check("the guide has a row per channel, in number order", model.rows.count() = 5 and model.rows[0].number = 16 and model.rows[4].number = 60)
+    check("the guide has a row per channel, in number order", model.rows.count() = 5 and model.rows[0].number = 16 and model.rows[4].number = 122)
     cells = true
     for each row in model.rows
         if row.cells.count() = 0
