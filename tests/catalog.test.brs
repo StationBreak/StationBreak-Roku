@@ -654,7 +654,7 @@ end function
 
 ' The problems of `catalog` against the current manifest (catalog 4's).
 function problemsNow(catalog as object) as object
-    return manifestProblems(catalog, m.manifests[4])
+    return manifestProblems(catalog, m.manifests[6])
 end function
 
 ' The manifest recipe of `key`.
@@ -683,9 +683,9 @@ end function
 sub theCatalogHasSeventyToAHundredRecipes()
     size = v3Recipes().count()
     isTrue("size was " + RulesNumberOf(size), size >= 70 and size <= 100)
-    eqInt("VERSION", StarterCatalogVersion(), 5)
-    eqInt("version", shipped().version, 5)
-    eqInt("the reference's version", RefCatalogVersion(), 5)
+    eqInt("VERSION", StarterCatalogVersion(), 7)
+    eqInt("version", shipped().version, 7)
+    eqInt("the reference's version", RefCatalogVersion(), 7)
     eqInt("95 recipes", size, 95)
 end sub
 
@@ -921,6 +921,27 @@ end sub
 
 ' --- CatalogV3Test ------------------------------------------------------------------------------------------------------------
 
+' Not TMDB genres: anime, and the preschool shelf scrapers file under their own genre (Little Farm, #591).
+function scraperGenres() as object
+    return ["Anime", "Preschool", "Pre-school"]
+end function
+
+' Catalog 7 (#994, #997, #998, #1000): TVDb / OMDb spellings, allowed per recipe and nowhere else (CatalogV3Test.EXEMPT_AT_7).
+function exemptAtSeven(key as string) as object
+    pairs = [
+        ["starport", "Sci-Fi"], ["one-season-only", "Mini-Series"], ["life-stories", "Biography"], ["game-night", "Game Show"],
+        ["couch-talk", "Talk Show"], ["sideline", "Sport"], ["open-road", "Travel"], ["simmer", "Food"], ["fixer-hour", "Home and Garden"],
+        ["curtain-call", "Musical"], ["noir-nights", "Film-Noir"], ["kung-fu-theater", "Martial Arts"]
+    ]
+    out = []
+    for each pair in pairs
+        if RulesStrEq(pair[0], key)
+            out.push(pair[1])
+        end if
+    end for
+    return out
+end function
+
 sub everyGenreIsATmdbGenreOrAnime()
     for each recipe in v3Recipes()
         names = []
@@ -935,7 +956,7 @@ sub everyGenreIsATmdbGenreOrAnime()
             end if
         end if
         for each name in names
-            isTrue(recipe.key + " has genre " + name, TmdbIsGenre(name) or RulesStrEq(name, "Anime"))
+            isTrue(recipe.key + " has genre " + name, TmdbIsGenre(name) or RulesNameIn(name, scraperGenres()) or RulesNameIn(name, exemptAtSeven(recipe.key)))
         end for
     end for
 end sub
@@ -1038,7 +1059,7 @@ end sub
 
 sub mustAlsoMatchFiltersAreWhereTheyShouldBe()
     kungFu = recipeOfKey(v3Recipes(), "kung-fu-theater").filters
-    eqList("kung fu genres", kungFu.genres, ["Action", "Adventure", "Drama", "Fantasy", "History"])
+    eqList("kung fu genres", kungFu.genres, ["Action", "Adventure", "Drama", "Fantasy", "History", "Martial Arts"])
     eqList("kung fu notGenres", kungFu.notGenres, ["Science Fiction", "Sci-Fi"])
     eqList("deep space", recipeOfKey(v3Recipes(), "deep-space-drift").filters.genres, ["Science Fiction", "Sci-Fi & Fantasy"])
     eqList("creature feature", recipeOfKey(v3Recipes(), "creature-feature").filters.genres, ["Horror", "Science Fiction", "Thriller"])
@@ -1071,7 +1092,12 @@ sub keysNumbersBandsCeilingsAndOptInMatchCatalogTwo()
         old = manifestEntry(m.manifests[1], fresh.key)
         eqInt(fresh.key + " number", fresh.number, old.number)
         eqStr(fresh.key + " band", fresh.band, old.band)
-        isTrue(fresh.key + " ceiling", ratingEq(fresh.maxRating, old.maxRating))
+        ' Catalog 6 (#591): Small Sleuths' ceiling drops from PG to TV-Y7 (still kid-safe); every other ceiling is kept.
+        expected = old.maxRating
+        if RulesStrEq(fresh.key, "small-sleuths")
+            expected = "TV-Y7"
+        end if
+        isTrue(fresh.key + " ceiling", ratingEq(fresh.maxRating, expected))
         isTrue(fresh.key + " opt-in", fresh.optIn = old.optIn)
     end for
 end sub
@@ -1118,10 +1144,18 @@ sub everyKidRecipeStaysKidSafe()
         if fresh.kidSafe
             count = count + 1
             old = recipeOfKey(v2Recipes(), fresh.key)
-            isTrue(fresh.key + " ceiling", ratingEq(fresh.maxRating, old.maxRating))
+            expectedCeiling = old.maxRating
+            if RulesStrEq(fresh.key, "small-sleuths")
+                expectedCeiling = "TV-Y7"
+            end if
+            isTrue(fresh.key + " ceiling", ratingEq(fresh.maxRating, expectedCeiling))
             eqInt(fresh.key + " has no theme studios", fresh.theme.themeStudios.count(), 0)
-            ' No kid recipe gains a genre source its live recipe did not have.
+            ' No kid recipe gains a genre source its live recipe did not have (but Little Farm at catalog 6, #591).
             oldGenres = namesOfKind(old.sources, "genre")
+            if RulesStrEq(fresh.key, "little-farm")
+                oldGenres.push("Preschool")
+                oldGenres.push("Pre-school")
+            end if
             for each name in namesOfKind(fresh.sources, "genre")
                 isTrue(fresh.key + " gains genre " + name, RulesNameIn(name, oldGenres))
             end for
@@ -1283,7 +1317,7 @@ end sub
 
 sub theThemeStudiosArePinnedPerRecipe()
     pins = RefStudioPins()
-    eqInt("4 pins were read", pins.count(), 4)
+    eqInt("9 pins were read", pins.count(), 9)
     themed = []
     for each recipe in v3Recipes()
         if recipe.theme.themeStudios.count() > 0
@@ -1309,10 +1343,12 @@ sub theShippedCatalogKeepsEveryManifest()
             print "     " + problem
         end for
     end for
-    eqInt("five manifests", m.manifests.count(), 5)
-    eqInt("oldest first, one per version", m.manifests[0].version * 10000 + m.manifests[1].version * 1000 + m.manifests[2].version * 100 + m.manifests[3].version * 10 + m.manifests[4].version, 12345)
-    eqInt("the current version is frozen too", shipped().version, m.manifests[4].version)
-    eqInt("as many recipes as the last manifest", v3Recipes().count(), m.manifests[4].recipes.count())
+    eqInt("seven manifests", m.manifests.count(), 7)
+    for i = 0 to m.manifests.count() - 1
+        eqInt("manifest " + RulesNumberOf(i + 1) + " is version " + RulesNumberOf(i + 1), m.manifests[i].version, i + 1)
+    end for
+    eqInt("the current version is frozen too", shipped().version, m.manifests[6].version)
+    eqInt("as many recipes as the last manifest", v3Recipes().count(), m.manifests[6].recipes.count())
 end sub
 
 ' Catalog 4 (the spread day end) changed no recipe and no leftovers: the bump only moves starters to format 5.
@@ -1543,8 +1579,8 @@ sub aChangeToWhatARecipeAirsNeedsANewerVersion()
         withLast(recipeOf("brand-new", 598, [], invalid))
     ]
     for i = 0 to changed.count() - 1
-        isTrue("change " + RulesNumberOf(i) + " is caught at version 5", problemsNow(catalogOf(changed[i], 5)).count() > 0)
-        eqInt("change " + RulesNumberOf(i) + " is allowed at version 6", problemsNow(catalogOf(changed[i], 6)).count(), 0)
+        isTrue("change " + RulesNumberOf(i) + " is caught at version 7", problemsNow(catalogOf(changed[i], 7)).count() > 0)
+        eqInt("change " + RulesNumberOf(i) + " is allowed at version 8", problemsNow(catalogOf(changed[i], 8)).count(), 0)
     end for
     stricter = []
     for each leftover in shipped().leftovers
@@ -1554,8 +1590,8 @@ sub aChangeToWhatARecipeAirsNeedsANewerVersion()
             stricter.push(leftover)
         end if
     end for
-    isTrue("a stricter leftovers is caught at version 5", problemsNow(catalogWith(recipes, 5, stricter, [], [])).count() > 0)
-    eqInt("and allowed at version 6", problemsNow(catalogWith(recipes, 6, stricter, [], [])).count(), 0)
+    isTrue("a stricter leftovers is caught at version 7", problemsNow(catalogWith(recipes, 7, stricter, [], [])).count() > 0)
+    eqInt("and allowed at version 8", problemsNow(catalogWith(recipes, 8, stricter, [], [])).count(), 0)
 end sub
 
 ' The items of `a` and then of `b`.
@@ -1717,20 +1753,189 @@ sub aKidRecipeCannotCarryTheLowerBar()
     isFalse("an unknown bar is refused", unknown.ok)
 end sub
 
+' Catalog 6 (#591) keeps every key, number, band and opt-in flag and the leftovers. It changes what six kids recipes air and one kids ceiling (Small
+' Sleuths, PG to TV-Y7); nothing else moves.
+sub versionSixChangesOnlyTheKidsRecipesIssue591Names()
+    eqInt("manifest 6 is version 6", m.manifests[5].version, 6)
+    eqSet("the same keys", keysOf(m.manifests[4].recipes), keysOf(m.manifests[5].recipes))
+    eqInt("the same leftovers", m.manifests[5].leftovers.count(), m.manifests[4].leftovers.count())
+    for i = 0 to m.manifests[4].leftovers.count() - 1
+        a = m.manifests[4].leftovers[i]
+        b = m.manifests[5].leftovers[i]
+        isTrue("leftovers " + a.key, RulesStrEq(a.key, b.key) and a.number = b.number and ratingEq(a.maxRating, b.maxRating))
+    end for
+    changed = []
+    for each old in m.manifests[4].recipes
+        fresh = manifestEntry(m.manifests[5], old.key)
+        eqInt(old.key + " number", fresh.number, old.number)
+        eqStr(old.key + " band", fresh.band, old.band)
+        isTrue(old.key + " opt-in", fresh.optIn = old.optIn)
+        if not RulesStrEq(old.key, "small-sleuths")
+            isTrue(old.key + " ceiling", ratingEq(fresh.maxRating, old.maxRating))
+        end if
+        if not RulesStrEq(old.fingerprint, fresh.fingerprint)
+            changed.push(old.key)
+        end if
+    end for
+    eqStr("Small Sleuths held PG", manifestEntry(m.manifests[4], "small-sleuths").maxRating, "PG")
+    eqStr("and holds TV-Y7", manifestEntry(m.manifests[5], "small-sleuths").maxRating, "TV-Y7")
+    eqSet("only the six kids recipes of #591 air something else", changed, ["once-upon", "backyard-fort", "robot-factory", "giggle-garage", "little-spirits", "little-farm"])
+end sub
+
+' The new source lists, pinned (Saturday Morning is not in them: it stays the flagship).
+sub theKidsRecipesTightenedAtVersionSixHaveTheirNewSources()
+    eqList("once-upon", sourceKeysOf(recipeOfKey(v3Recipes(), "once-upon").sources), ["tag:fairy tale", "tag:fairy-tale", "tag:folk tale"])
+    eqList("backyard-fort", sourceKeysOf(recipeOfKey(v3Recipes(), "backyard-fort").sources), ["genre:Adventure", "genre:Action & Adventure", "tag:adventure"])
+    eqList("robot-factory", sourceKeysOf(recipeOfKey(v3Recipes(), "robot-factory").sources), ["genre:Science Fiction", "genre:Sci-Fi & Fantasy", "tag:robots", "tag:space", "tag:sci-fi"])
+    eqList("giggle-garage", sourceKeysOf(recipeOfKey(v3Recipes(), "giggle-garage").sources), ["genre:Comedy", "tag:silly", "tag:slapstick"])
+    eqList("little-spirits", sourceKeysOf(recipeOfKey(v3Recipes(), "little-spirits").sources), ["genre:Anime", "tag:anime", "tag:family anime"])
+    eqList("little-farm", sourceKeysOf(recipeOfKey(v3Recipes(), "little-farm").sources), ["genre:Preschool", "genre:Pre-school", "tag:preschool", "tag:toddler"])
+    eqStr("small-sleuths holds TV-Y7", recipeOfKey(v3Recipes(), "small-sleuths").maxRating, "TV-Y7")
+    eqList("saturday-morning is unchanged", sourceKeysOf(recipeOfKey(v3Recipes(), "saturday-morning").sources), ["genre:Animation", "genre:Kids", "tag:cartoon", "tag:shorts", "tag:children"])
+end sub
+
+' Catalog 7 (the recipe pack: #994, #997 to #999, #1000) keeps every key, number, band, opt-in flag, ceiling and the leftovers, and changes no kids
+' recipe. It changes the sources or filters of the recipes named here.
+sub versionSevenChangesOnlyTheRecipesThePackNames()
+    eqInt("manifest 7 is version 7", m.manifests[6].version, 7)
+    eqSet("the same keys", keysOf(m.manifests[5].recipes), keysOf(m.manifests[6].recipes))
+    eqInt("the same leftovers", m.manifests[6].leftovers.count(), m.manifests[5].leftovers.count())
+    for i = 0 to m.manifests[5].leftovers.count() - 1
+        a = m.manifests[5].leftovers[i]
+        b = m.manifests[6].leftovers[i]
+        isTrue("leftovers " + a.key, RulesStrEq(a.key, b.key) and a.number = b.number and ratingEq(a.maxRating, b.maxRating))
+    end for
+    pack = ["punchline", "game-night", "couch-talk", "matinee-tears", "sideline", "open-road", "simmer", "fixer-hour", "curtain-call", "order-in-the-court", "silver-screen", "dead-drop", "kung-fu-theater", "docs-and-dusters", "front-lines", "noir-nights", "life-stories", "disaster-zone", "starport", "drive-in-double", "neon-rain", "end-times", "whodunit-isles", "continental-drift", "seoul-sundays", "masala-hour", "telenovela-tonight", "one-season-only"]
+    changed = []
+    for each old in m.manifests[5].recipes
+        fresh = manifestEntry(m.manifests[6], old.key)
+        eqInt(old.key + " number", fresh.number, old.number)
+        eqStr(old.key + " band", fresh.band, old.band)
+        isTrue(old.key + " opt-in", fresh.optIn = old.optIn)
+        isTrue(old.key + " ceiling", ratingEq(fresh.maxRating, old.maxRating))
+        if not RulesStrEq(old.fingerprint, fresh.fingerprint)
+            changed.push(old.key)
+            isFalse(old.key + " is not a kids recipe (no kids recipe changes at 7)", RulesStrEq(old.band, "kids"))
+        end if
+    end for
+    eqSet("only the recipes the pack names", changed, pack)
+end sub
+
+' The spellings and sources the pack adds, pinned. Each old string stays where the issue said to keep it.
+sub thePackRecipesHaveTheirNewSources()
+    r = v3Recipes()
+    isTrue("punchline", packHas(r, "punchline", ["tag:stand-up", "tag:stand-up comedy"]))
+    isTrue("life-stories", packHas(r, "life-stories", ["tag:based on a true story", "tag:based on true story", "genre:Biography"]))
+    eqList("end-times", sourceKeysOf(recipeOfKey(r, "end-times").sources), ["tag:post-apocalyptic", "tag:post-apocalyptic future", "tag:apocalypse", "tag:wasteland"])
+    eqList("disaster-zone", sourceKeysOf(recipeOfKey(r, "disaster-zone").sources), ["tag:disaster", "tag:natural disaster"])
+    isTrue("order-in-the-court", packHas(r, "order-in-the-court", ["tag:lawyers", "tag:lawyer"]))
+    isTrue("drive-in-double", packHas(r, "drive-in-double", ["tag:b-movie", "tag:b movie"]))
+    isTrue("one-season-only", packHas(r, "one-season-only", ["genre:Mini-Series"]))
+    isFalse("one-season-only no longer says in order", instr(1, recipeOfKey(r, "one-season-only").personality, "in order") > 0)
+    isTrue("starport", packHas(r, "starport", ["genre:Science Fiction", "genre:Sci-Fi"]))
+    isTrue("game-night", packHas(r, "game-night", ["genre:Game Show"]))
+    eqList("couch-talk", sourceKeysOf(recipeOfKey(r, "couch-talk").sources), ["genre:Talk", "genre:Talk Show", "tag:talk show", "tag:chat show"])
+    eqList("matinee-tears tags", tagKeysOf(recipeOfKey(r, "matinee-tears").sources), ["tag:soap opera"])
+    isTrue("sideline", packHas(r, "sideline", ["genre:Sport"]))
+    isTrue("open-road", packHas(r, "open-road", ["genre:Travel"]))
+    isTrue("simmer", packHas(r, "simmer", ["genre:Food"]))
+    isTrue("fixer-hour", packHas(r, "fixer-hour", ["genre:Home and Garden"]))
+    isTrue("curtain-call", packHas(r, "curtain-call", ["genre:Musical"]))
+    eqList("dead-drop", sourceKeysOf(recipeOfKey(r, "dead-drop").sources), ["tag:spy", "tag:heist", "tag:espionage"])
+    isTrue("dead-drop's Thriller is a filter", RulesNameIn("Thriller", recipeOfKey(r, "dead-drop").filters.genres))
+    eqList("docs-and-dusters filter", recipeOfKey(r, "docs-and-dusters").filters.genres, ["Documentary"])
+    isFalse("docs-and-dusters does not source History", RulesNameIn("genre:History", sourceKeysOf(recipeOfKey(r, "docs-and-dusters").sources)))
+    isFalse("front-lines does not source War & Politics", RulesNameIn("genre:War & Politics", sourceKeysOf(recipeOfKey(r, "front-lines").sources)))
+    isTrue("noir-nights", packHas(r, "noir-nights", ["genre:Film-Noir"]))
+    isFalse("neon-rain no longer has neo-noir", RulesNameIn("tag:neo-noir", sourceKeysOf(recipeOfKey(r, "neon-rain").sources)))
+    isTrue("kung-fu-theater", packHas(r, "kung-fu-theater", ["genre:Martial Arts", "tag:samurai"]))
+    silver = ""
+    for each key in sourceKeysOf(recipeOfKey(r, "silver-screen").sources)
+        if left(key, 10) = "yearRange:"
+            silver = key
+        end if
+    end for
+    eqStr("silver-screen's years are 1920 to 1949", silver, "yearRange:1920:1949")
+end sub
+
+function packHas(recipes as object, key as string, wanted as object) as boolean
+    have = sourceKeysOf(recipeOfKey(recipes, key).sources)
+    for each w in wanted
+        if not RulesNameIn(w, have)
+            return false
+        end if
+    end for
+    return true
+end function
+
+' The tag sources of `sources`, as sourceKeysOf spells them.
+function tagKeysOf(sources as object) as object
+    out = []
+    for each key in sourceKeysOf(sources)
+        if left(key, 4) = "tag:"
+            out.push(key)
+        end if
+    end for
+    return out
+end function
+
+' Whodunit Isles is Tea Time's mystery lane (#999). Continental Drift's first studio list stays short.
+sub theWorldRecipesTakeTheirStudios()
+    r = v3Recipes()
+    tea = recipeOfKey(r, "tea-time").theme.themeStudios
+    whodunit = recipeOfKey(r, "whodunit-isles")
+    eqInt("the same number of British studios", whodunit.theme.themeStudios.count(), tea.count())
+    for i = 0 to tea.count() - 1
+        isTrue("studio " + RulesNumberOf(i) + " is Tea Time's", RulesStrEq(whodunit.theme.themeStudios[i].kind, tea[i].kind) and RulesStrEq(whodunit.theme.themeStudios[i].folded, tea[i].folded))
+    end for
+    eqList("Whodunit Isles' filter", whodunit.filters.genres, ["Mystery", "Crime"])
+    for each key in ["continental-drift", "seoul-sundays", "masala-hour", "telenovela-tonight"]
+        isTrue(key + " has studios", recipeOfKey(r, key).theme.themeStudios.count() > 0)
+    end for
+    isTrue("continental-drift stays short", recipeOfKey(r, "continental-drift").theme.themeStudios.count() <= 8)
+    eqInt("seoul-sundays has 5", recipeOfKey(r, "seoul-sundays").theme.themeStudios.count(), 5)
+    eqInt("telenovela-tonight has 4", recipeOfKey(r, "telenovela-tonight").theme.themeStudios.count(), 4)
+end sub
+
+' #998: a title whose only genre is Martial Arts (TVDb) reaches Kung Fu Theater; the filter must not drop it.
+sub aMartialArtsOnlyTitleLandsOnKungFuTheater()
+    kungFu = recipeOfKey(v3Recipes(), "kung-fu-theater")
+    items = [
+        { id: idOf(1), kind: "movie", libraryId: idOf(&hA0), genres: ["Martial Arts"] },
+        { id: idOf(2), kind: "movie", libraryId: idOf(&hA0), genres: ["Martial Arts", "Family"] },
+        { id: idOf(3), kind: "movie", libraryId: idOf(&hA0), genres: ["Comedy"] }
+    ]
+    names = built("the collection names", CollectionNamesNew([]))
+    library = TestSnapshotOf(items, [], [])
+    resolved = RecipeResolverResolve(kungFu, idOf(&h5E), 0, names, LibraryNamesNew(library, names))
+    isTrue("the recipe resolves", resolved.ok)
+    if resolved.ok
+        evaluated = PoolEvaluateUnder(resolved.value, library, KidStatusPolicyOfRecipe(kungFu))
+        isTrue("the pool evaluates", evaluated.ok)
+        if evaluated.ok
+            kept = []
+            for each entry in evaluated.value.items
+                kept.push(entry.id)
+            end for
+            eqList("the Martial Arts titles are kept, the comedy is not", kept, [idOf(1), idOf(2)])
+        end if
+    end if
+end sub
+
 sub aShippedKeyStaysAtItsNumberOrIsRetiredWithIt()
     recipes = v3Recipes()
     first = recipes[0]
     moved = withFirst(recipeCopy(first, { number: first.number + 1 }))
-    isTrue("a shipped number never changes", problemsNow(catalogOf(moved, 6)).count() > 0)
+    isTrue("a shipped number never changes", problemsNow(catalogOf(moved, 8)).count() > 0)
 
     dropped = []
     for i = 1 to recipes.count() - 1
         dropped.push(recipes[i])
     end for
-    isTrue("dropped without retiring", problemsNow(catalogOf(dropped, 6)).count() > 0)
-    keyOnly = catalogWith(dropped, 6, shipped().leftovers, [first.key], [])
+    isTrue("dropped without retiring", problemsNow(catalogOf(dropped, 8)).count() > 0)
+    keyOnly = catalogWith(dropped, 8, shipped().leftovers, [first.key], [])
     isTrue("retired without its number", problemsNow(keyOnly).count() > 0)
-    retired = catalogWith(dropped, 6, shipped().leftovers, [first.key], [first.number])
+    retired = catalogWith(dropped, 8, shipped().leftovers, [first.key], [first.number])
     eqInt("retired with its number", problemsNow(retired).count(), 0)
 
     noLeftovers = []
@@ -1743,8 +1948,8 @@ sub aShippedKeyStaysAtItsNumberOrIsRetiredWithIt()
             movedLeftovers.push(leftoversCopy(leftover, { number: 198 }))
         end if
     end for
-    isTrue("a leftovers dropped", problemsNow(catalogWith(recipes, 6, noLeftovers, [], [])).count() > 0)
-    isTrue("a leftovers moved", problemsNow(catalogWith(recipes, 6, movedLeftovers, [], [])).count() > 0)
+    isTrue("a leftovers dropped", problemsNow(catalogWith(recipes, 8, noLeftovers, [], [])).count() > 0)
+    isTrue("a leftovers moved", problemsNow(catalogWith(recipes, 8, movedLeftovers, [], [])).count() > 0)
 end sub
 
 ' --- this port's own tests ------------------------------------------------------------------------------------------------------
@@ -1840,6 +2045,8 @@ sub portTheManifestsAreTheReferencesAndEveryCatalogTwoRecipeIsInThem()
     eqInt("manifest 3", m.manifests[2].recipes.count(), 95)
     eqInt("manifest 4", m.manifests[3].recipes.count(), 95)
     eqInt("manifest 5", m.manifests[4].recipes.count(), 95)
+    eqInt("manifest 6", m.manifests[5].recipes.count(), 95)
+    eqInt("manifest 7", m.manifests[6].recipes.count(), 95)
     eqInt("catalog 2", v2Recipes().count(), 95)
     for each manifest in m.manifests
         eqInt("manifest " + RulesNumberOf(manifest.version) + " leftovers", manifest.leftovers.count(), 2)
@@ -1851,7 +2058,7 @@ end sub
 sub portEveryFrozenFingerprintOfTheShippedCatalogIsReproduced()
     ' The key check, written out recipe by recipe so a failure names the recipe.
     for each recipe in v3Recipes()
-        entry = manifestEntry(m.manifests[4], recipe.key)
+        entry = manifestEntry(m.manifests[6], recipe.key)
         eqStr(recipe.key + " fingerprint", fingerprintOf(recipe), entry.fingerprint)
     end for
     for each recipe in v2Recipes()
@@ -1903,7 +2110,7 @@ sub main()
     clock.mark()
     m.v2 = v2RecipesOf(RefCatalogV2Specs())
     v2Ms = clock.totalMilliseconds()
-    m.manifests = [RefManifestV1(), RefManifestV2(), RefManifestV3(), RefManifestV4(), RefManifestV5()]
+    m.manifests = [RefManifestV1(), RefManifestV2(), RefManifestV3(), RefManifestV4(), RefManifestV5(), RefManifestV6(), RefManifestV7()]
     print "TIMING catalog 2 build " + v2Ms.toStr() + " ms"
 
     starter = "StarterCatalogTest"
@@ -1943,6 +2150,7 @@ sub main()
     begin(catalogThree, "catalogGapsAreClosed") : catalogGapsAreClosed()
     begin(catalogThree, "theNicheRecipesHaveTheLowerBarAndNoOtherRecipeDoes") : theNicheRecipesHaveTheLowerBarAndNoOtherRecipeDoes()
     begin(catalogThree, "theLowerBarIsSixHoursAndTheStandardIsTwelve") : theLowerBarIsSixHoursAndTheStandardIsTwelve()
+    begin(catalogThree, "aMartialArtsOnlyTitleLandsOnKungFuTheater") : aMartialArtsOnlyTitleLandsOnKungFuTheater()
     begin(catalogThree, "everyQualifyingBarIsHandledByName") : everyQualifyingBarIsHandledByName()
     begin(catalogThree, "aKidRecipeCannotCarryTheLowerBar") : aKidRecipeCannotCarryTheLowerBar()
     begin(catalogThree, "comedyCountyKeepsSatireDesksKeyAndNumber") : comedyCountyKeepsSatireDesksKeyAndNumber()
@@ -1962,6 +2170,11 @@ sub main()
     begin(manifestGroup, "theShippedCatalogKeepsEveryManifest") : theShippedCatalogKeepsEveryManifest()
     begin(manifestGroup, "versionFourIsVersionThreeEntryForEntry") : versionFourIsVersionThreeEntryForEntry()
     begin(manifestGroup, "versionFiveChangesOnlyTheRecipesTheCatalogGapsNames") : versionFiveChangesOnlyTheRecipesTheCatalogGapsNames()
+    begin(manifestGroup, "versionSixChangesOnlyTheKidsRecipesIssue591Names") : versionSixChangesOnlyTheKidsRecipesIssue591Names()
+    begin(manifestGroup, "theKidsRecipesTightenedAtVersionSixHaveTheirNewSources") : theKidsRecipesTightenedAtVersionSixHaveTheirNewSources()
+    begin(manifestGroup, "versionSevenChangesOnlyTheRecipesThePackNames") : versionSevenChangesOnlyTheRecipesThePackNames()
+    begin(manifestGroup, "thePackRecipesHaveTheirNewSources") : thePackRecipesHaveTheirNewSources()
+    begin(manifestGroup, "theWorldRecipesTakeTheirStudios") : theWorldRecipesTakeTheirStudios()
     begin(manifestGroup, "theQualifyingBarIsInTheFingerprintOnlyWhenItIsNotTheStandardOne") : theQualifyingBarIsInTheFingerprintOnlyWhenItIsNotTheStandardOne()
     print "TIMING the manifests of the shipped catalog " + clock.totalMilliseconds().toStr() + " ms"
     begin(manifestGroup, "versionThreeKeepsEveryKeyNumberBandAndCeiling") : versionThreeKeepsEveryKeyNumberBandAndCeiling()
