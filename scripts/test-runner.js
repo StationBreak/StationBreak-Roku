@@ -2798,6 +2798,31 @@ section("7k debug sign-in is off by default", () => {
       !/doesExist|lookup\(/.test(jfIds),
     "a provider id key is compared with a folding operator or looked up by name",
   );
+  // Roku persists the session and the viewer's channel choices only: no file or registry write of src/ mentions a series or a provider id, so no stored form
+  // carries (or could keep stale) the ids the bump list reads. A source that writes and also names one fails here, and whoever adds a cache decides its key.
+  const writers = [];
+  const writerScan = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) writerScan(full);
+      else if (/\.(bs|brs)$/.test(entry.name)) {
+        const text = stripComments(fs.readFileSync(full, "utf-8"));
+        if (
+          /roRegistrySection|WriteAsciiFile|\.Write\s*\(|\.Flush\s*\(/i.test(
+            text,
+          ) &&
+          /providerIds|ProviderIds/.test(text)
+        )
+          writers.push(path.relative(path.join(root, "src"), full));
+      }
+    }
+  };
+  writerScan(path.join(root, "src"));
+  record(
+    "no source that writes the registry or a file names provider ids",
+    writers.length === 0,
+    writers.join(", "),
+  );
   // The ceiling's Approved reading is a decision of the policy, never a literal: every call of PoolPassesCeiling in src/ passes its fourth argument
   // from PoolPolicyApprovedIsUnrated(...) or a variable, so no call site can fix Approved at rank 0 (or at unrated) by writing true or false.
   const ceilingCalls = [];

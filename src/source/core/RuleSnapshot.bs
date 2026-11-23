@@ -381,7 +381,7 @@ function PoolProviderIdsOf(value as dynamic) as object
     return out
 end function
 
-' Whether `id` is a provider id the snapshot keeps: text, 1 to 64 characters, printable ASCII, no `;` or `=` (the cache's `k=v;k=v` storage form).
+' Whether `id` is a provider id the snapshot keeps: text, 1 to 64 characters, printable ASCII, no `;` or `=` (the reference's rule, so the same ids are kept on both platforms; Roku stores no series or provider id anywhere: a snapshot is rebuilt from a fresh fetch).
 function PoolProviderIdUsable(id as dynamic) as boolean
     if not RatingIsString(id)
         return false

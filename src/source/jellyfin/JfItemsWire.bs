@@ -322,7 +322,9 @@ end function
 ' The provider ids of a raw series (the server's `ProviderIds` object) as flat pairs of key and id, for the snapshot's bump list (kid-hold-7, ADR-0029).
 ' It does NOT rely on how an associative array folds case (a device's ParseJson may keep the server's Imdb, Tmdb, Tvdb or fold them, and the headless
 ' interpreter differs): it reads every key the object has (`keys()`) and hands the pairs to JfProviderIdsOfEntries, which compares them lower-cased by
-' code point. Anything but an object, or no ProviderIds, gives no pairs: an odd answer must not fail a page. Never logged.
+' code point. The tie-break below (keys that differ only in case) applies only when the parsed object keeps case; where an associative array folds case
+' (JfWire.bs parses with ParseJson(body), no flags, so its objects are the platform's default), such duplicates have merged at parse time and there is one key.
+' Either way the result is the same set of engine keys. Anything but an object, or no ProviderIds, gives no pairs: an odd answer must not fail a page. Never logged.
 function JfProviderIdsOf(raw as object) as object
     ids = JfMember(raw, "ProviderIds")
     if type(ids) <> "roAssociativeArray"
@@ -351,7 +353,8 @@ function JfProviderIdsOfEntries(entries as object) as object
     for each engine in JfProviderIdKeys()
         chosen = -1
         for i = 0 to entries.count() - 2 step 2
-            if JfIsText(entries[i])
+            ' Every engine key is 4 characters: a key of any other length is skipped before it is lower-cased, so a hostile object with many long keys costs little.
+            if JfIsText(entries[i]) and len(entries[i]) = 4
                 if JfSame(JfLowerAscii(entries[i]), engine) and JfProviderIdUsable(entries[i + 1])
                     if chosen < 0
                         chosen = i
