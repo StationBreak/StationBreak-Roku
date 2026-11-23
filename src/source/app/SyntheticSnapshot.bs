@@ -17,8 +17,10 @@ function SyntheticId(kind as integer, number as integer) as string
     return kind.toStr() + Right(String(31, "0") + number.toStr(), 31)
 end function
 
-' The film profiles, used in turn: genres and rating. Four in ten films are made for children (Family, Animation, Fantasy, tagged Kids), so the kid
-' starters resolve too.
+' The film profiles, used in turn: genres and rating. Four in ten films carry the Kids genre (the profiles with Kids below), so a kids starter can resolve
+' and fill; since catalog 6 (#591) the kids recipes no longer source the Kids genre (they source Adventure, Science Fiction, Comedy, Anime ...), so the kid hold
+' decides what airs on them: a kid-rated title with made-for-kids evidence (a Kids genre, kid-hold-6). The Adventure and Kids profile at TV-Y7 reaches the
+' narrowed Backyard Fort (genre Adventure) through exactly that hold; the Family, Animation and Kids ones reach Saturday Morning.
 function SyntheticFilmProfiles() as object
     return [
         { genres: ["Comedy"], rating: "PG-13" },
@@ -29,7 +31,7 @@ function SyntheticFilmProfiles() as object
         { genres: ["Comedy", "Romance"], rating: "PG-13" },
         { genres: ["Family", "Kids"], rating: "G" },
         { genres: ["Family", "Animation", "Kids"], rating: "G" },
-        { genres: ["Family", "Animation", "Kids"], rating: "G" },
+        { genres: ["Adventure", "Kids"], rating: "TV-Y7" },
         { genres: ["Fantasy", "Family", "Kids"], rating: "G" }
     ]
 end function

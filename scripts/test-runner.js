@@ -1365,8 +1365,8 @@ section("4n4 starter catalog", () => {
       tests[group] = Number(n);
     const expected = {
       StarterCatalogTest: 18,
-      CatalogV3Test: 22,
-      CatalogManifestTest: 15,
+      CatalogV3Test: 23,
+      CatalogManifestTest: 20,
       Port: 10,
     };
     const counted =
@@ -1380,7 +1380,7 @@ section("4n4 starter catalog", () => {
       catalogTests.facts.v2 === 95 &&
       catalogTests.facts.manifests.every((n) => n === 95) &&
       catalogTests.facts.anchorPins === 36 &&
-      catalogTests.facts.studioPins === 4 &&
+      catalogTests.facts.studioPins === 9 &&
       !out.includes("FAIL");
     record(
       "starter catalog",

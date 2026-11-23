@@ -257,6 +257,39 @@ sub testQualifyingBar()
     check("a grown-up standard recipe keeps its bar", LineupFromSnapshotBarOf(standard) = "standard")
 end sub
 
+' The narrowed kids recipes of catalog 6 over the synthetic library, on their own (the lineup test pins the numbers they explain). Backyard Fort (20) sources
+' Adventure: the library's Adventure and Kids films at TV-Y7 reach it through the kid hold (a Kids genre is the made-for-kids evidence), and only those, but
+' there are too few of them to fill a channel. Robot Factory (28) and Giggle Garage (60) source Science Fiction and Comedy, whose synthetic titles have no
+' kid evidence (and are PG-13 or above), so nothing reaches them.
+sub testNarrowedKidsRecipes()
+    snapshot = SyntheticSnapshotOf().value
+    catalog = StarterCatalog().value
+    collections = CollectionNamesOfSnapshot(snapshot).value
+    names = LibraryNamesNew(snapshot, collections)
+    fort = StarterCatalogRecipe(catalog, "backyard-fort")
+    resolved = RecipeResolverResolve(fort, SyntheticServerId(), -300, collections, names)
+    check("Backyard Fort resolves", resolved.ok)
+    if resolved.ok
+        pool = PoolEvaluateUnder(resolved.value, snapshot, KidStatusPolicyOfRecipe(fort))
+        check("Backyard Fort's pool is built", pool.ok)
+        if pool.ok
+            check("the Adventure and Kids films reach it through the kid hold", pool.value.items.count() > 0)
+            allFit = true
+            for each entry in pool.value.items
+                if not (RulesStrEq(entry.ratingFacts.name, "TV-Y7") and PoolNameSetHas(entry.foldedGenres, "adventure") and PoolNameSetHas(entry.foldedGenres, "kids"))
+                    allFit = false
+                end if
+            end for
+            check("and only TV-Y7 Adventure films with a Kids genre are in it", allFit)
+        end if
+    end if
+    check("Backyard Fort is too thin to be a channel here", LineupFromSnapshotQualify(fort, SyntheticServerId(), -300, collections, names, snapshot, snapshot.details) = invalid)
+    for each key in ["robot-factory", "giggle-garage"]
+        recipe = StarterCatalogRecipe(catalog, key)
+        check(key + " does not qualify here: its titles lack kid evidence", LineupFromSnapshotQualify(recipe, SyntheticServerId(), -300, collections, names, snapshot, snapshot.details) = invalid)
+    end for
+end sub
+
 ' The shared run: 5 channels.
 sub testLineup()
     snapshot = SyntheticSnapshotOf().value
@@ -275,9 +308,43 @@ sub testLineup()
     check("the lineup carries nowMs", lineup.nowMs = nowMs)
     check("five channels (the channel cap)", lineup.channels.count() = 5)
     check("the channel cap is the reason", hasReason(lineup.stats, "channel cap"))
-    ' Which five starters come first follows the tiers (kid-hold-6, ADR-0028): a kids channel airs only kid-rated titles with made-for-kids evidence, so
-    ' the synthetic library's cartoon (Show D, TV-Y7, no kids genre) no longer fills Backyard Fort (40); Giggle Garage (60) is the fifth.
-    check("numbered as the catalog numbers them, ascending", FormatJson(numbersOf(lineup)) = "[16,20,28,36,60]")
+    ' The numbers below are what the engine gives over this library, pinned as a regression guard; the properties that explain them are asserted on their own
+    ' (testNarrowedKidsRecipes: why 20, 28 and 60 are absent; the loop further down: a kids-band channel airs only the kids tier). Which five come first
+    ' follows the catalog and the holds: a kids channel airs only kid-rated titles with made-for-kids evidence (kid-hold-6), and since catalog 6 (#591) the
+    ' kids recipes stop copying Saturday Morning, so over the synthetic library Saturday Morning (16) and one more kids channel (36) fill; three General
+    ' channels follow. Backyard Fort (20), Robot Factory (28) and Giggle Garage (60) are absent because their titles here lack kid evidence or are too few.
+    check("numbered as the catalog numbers them, ascending", FormatJson(numbersOf(lineup)) = "[16,36,110,118,122]")
+    ' Property: every title a kids-band channel (1 to 99) airs is in the kids tier of the kid hold, whichever channels the engine chose.
+    byId = {}
+    for each entry in snapshot.items
+        byId[entry.id] = entry
+    end for
+    hold = KidHoldNew()
+    kidsChannels = 0
+    kidsAired = 0
+    onlyKids = true
+    for each channel in lineup.channels
+        if channel.number <= 99
+            kidsChannels = kidsChannels + 1
+            for each day in channel.days
+                for each block in day.blocks
+                    if block.itemId <> invalid
+                        entry = byId[block.itemId]
+                        ofSeries = invalid
+                        if entry.seriesId <> invalid
+                            ofSeries = snapshot.series[entry.seriesId]
+                        end if
+                        kidsAired = kidsAired + 1
+                        if not KidHoldAdmits(hold, entry, ofSeries)
+                            onlyKids = false
+                        end if
+                    end if
+                end for
+            end for
+        end if
+    end for
+    check("the lineup has kids-band channels that air something", kidsChannels >= 1 and kidsAired > 0)
+    check("every title a kids-band channel airs is in the kids tier", onlyKids)
     check("the first is the starter's permanent ID", lineup.channels[0].id = "starter:saturday-morning" and lineup.channels[0].name = "Saturday Morning")
     check("stats count what was looked at", lineup.stats.qualifying = 5 and lineup.stats.channels = 5 and lineup.stats.considered <= LineupFromSnapshotMaxCandidates() and not lineup.stats.truncated)
     check("the defaults hold more than the finalise threshold", LineupFromSnapshotMaxChannels() >= LineupFinaliseThreshold() and LineupFromSnapshotMaxBlocksPerDay() > 28 and LineupTitleMaxChars() = 80)
@@ -346,7 +413,7 @@ sub testLineup()
 
     ' The guide model the UI builds from it.
     model = GuideBuildModel(lineup, nowMs, GuideWindowSpanMs())
-    check("the guide has a row per channel, in number order", model.rows.count() = 5 and model.rows[0].number = 16 and model.rows[4].number = 60)
+    check("the guide has a row per channel, in number order", model.rows.count() = 5 and model.rows[0].number = 16 and model.rows[4].number = 122)
     cells = true
     for each row in model.rows
         if row.cells.count() = 0
@@ -444,6 +511,7 @@ sub main()
     testRefusals()
     testOneStarter()
     testQualifyingBar()
+    testNarrowedKidsRecipes()
     testCandidateCap()
     testKidHoldMemo()
     testLineup()

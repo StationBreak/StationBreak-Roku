@@ -541,7 +541,11 @@ function readCatalogV3() {
     "premiumBand",
   ];
   // Catalog 5's shared genre lists, named once in the Kotlin (Laugh Track and Comedy County read them).
-  for (const name of ["COMEDY_TWIST_GENRES", "NOT_A_SITCOM_GENRES"]) {
+  for (const name of [
+    "COMEDY_TWIST_GENRES",
+    "NOT_A_SITCOM_GENRES",
+    "BRITISH_STUDIOS",
+  ]) {
     reader.seek(name);
     env[name] = reader.expression();
   }
@@ -808,7 +812,7 @@ function generateCatalog() {
 
 // --- what the tests read -------------------------------------------------------------------------------------------------
 
-// The reference's frozen manifests (CatalogManifestV1 to V5.kt), as { version, recipes: [[key, number, band, optIn, rating,
+// The reference's frozen manifests (CatalogManifestV1 to V7.kt), as { version, recipes: [[key, number, band, optIn, rating,
 // fingerprint]], leftovers: [[key, number, rating]] }. A line that does not match throws, and so does a count that is off.
 function readManifest(version) {
   const source = read(lineupTestDir, `CatalogManifestV${version}.kt`);
@@ -900,7 +904,7 @@ function readWorkedFingerprints() {
 // out/ for a run and never committed.
 function generateCatalogTests() {
   const v2 = readCatalogV2();
-  const manifests = [1, 2, 3, 4, 5].map(readManifest);
+  const manifests = [1, 2, 3, 4, 5, 6, 7].map(readManifest);
   const pins = readPins();
   const worked = readWorkedFingerprints();
   const kotlinCatalog = readCatalogV3();
