@@ -442,12 +442,12 @@ sub seriesLevelMatchesTheSameLists()
     isFalse("Drama", KidHoldIsSeriesMadeForKids(m.hold, show(invalid, ["Drama"], [])))
 end sub
 
-sub theVersionIsKidHoldSix()
-    eqStr("the version name", KidHoldVersionName(), "kid-hold-6")
+sub theVersionIsKidHoldSeven()
+    eqStr("the version name", KidHoldVersionName(), "kid-hold-7")
 end sub
 
 sub theManifestIsFrozenUnderItsVersionName()
-    eqStr("the version name", KidHoldVersionName(), "kid-hold-6")
+    eqStr("the version name", KidHoldVersionName(), "kid-hold-7")
     eqList("the kids genres", KidHoldGenres(), ["Children", "Children's", "Children" + chr(8217) + "s", "Childrens", "Kids", "Kid", "Preschool", "Pre-school"])
 end sub
 
@@ -486,8 +486,8 @@ end sub
 ' A change to the set is a new version name of BOTH holds: this test names both.
 sub theChildrensRatingIsNoLongerFrozenEvidence()
     ' kid-hold-6 removed CHILDRENS_RATINGS: a children's rating alone is not evidence (ADR-0028); the two names move together.
-    eqStr("the kid hold", KidHoldVersionName(), "kid-hold-6")
-    eqStr("the grown-up hold", GrownUpHoldVersionName(), "grown-up-hold-5")
+    eqStr("the kid hold", KidHoldVersionName(), "kid-hold-7")
+    eqStr("the grown-up hold", GrownUpHoldVersionName(), "grown-up-hold-6")
 end sub
 
 sub aChildrensRatingAloneIsNotMadeForKids()
@@ -499,8 +499,8 @@ end sub
 
 ' The signal's lists are frozen under both hold versions: a change is a new version name of each.
 sub theAnimatedFamilyListsAreFrozenUnderBothHoldVersions()
-    eqStr("the kid hold", KidHoldVersionName(), "kid-hold-6")
-    eqStr("the grown-up hold", GrownUpHoldVersionName(), "grown-up-hold-5")
+    eqStr("the kid hold", KidHoldVersionName(), "kid-hold-7")
+    eqStr("the grown-up hold", GrownUpHoldVersionName(), "grown-up-hold-6")
     eqStr("the animation genre", AnimatedFamilyGenreAnimation(), "animation")
     eqStr("the family genre", AnimatedFamilyGenreFamily(), "family")
     eqList("the ratings", AnimatedFamilyRatings(), ["G", "TV-G", "TV-Y", "TV-Y7", "TV-Y7-FV", "Approved"])
@@ -509,7 +509,7 @@ end sub
 
 ' The grown-up hold follows kid-hold's predicate, so the two version names move together: a pinned pair.
 sub theHoldVersionNamesMoveTogether()
-    eqStr("the pair", KidHoldVersionName() + " " + GrownUpHoldVersionName(), "kid-hold-6 grown-up-hold-5")
+    eqStr("the pair", KidHoldVersionName() + " " + GrownUpHoldVersionName(), "kid-hold-7 grown-up-hold-6")
 end sub
 
 sub dropsOf(name as string, entry as object, expected as boolean)
@@ -522,8 +522,8 @@ end sub
 
 ' The gate's behaviour is pinned under both version names: a change to any vector is a new version of each hold.
 sub theGrownUpGateIsPinnedUnderBothHoldVersions()
-    eqStr("the kid hold", KidHoldVersionName(), "kid-hold-6")
-    eqStr("the grown-up hold", GrownUpHoldVersionName(), "grown-up-hold-5")
+    eqStr("the kid hold", KidHoldVersionName(), "kid-hold-7")
+    eqStr("the grown-up hold", GrownUpHoldVersionName(), "grown-up-hold-6")
     dropsOf("G animated family", film("G", animatedFamily(), []), true)
     dropsOf("TV-Y alone", film("TV-Y", [], []), false)
     dropsOf("TV-Y kids genre", film("TV-Y", ["Kids"], []), true)
@@ -1447,6 +1447,215 @@ sub kidHold5Vectors()
 end sub
 
 ' =====================================================================================================================
+' KidHold7Test.kt (14): the moves up of kid-hold-7 (ADR-0029): #988 violence tags, #989 TV Tokyo, #990 the bump list, #1001 Horror.
+' =====================================================================================================================
+
+function tier7(rating as dynamic, genres as object, tags as object, studios as object) as string
+    item = TestItemOf({ id: idOf(1), kind: "movie", libraryId: libId(), officialRating: rating, genres: genres, tags: tags, studios: studios })
+    return KidHoldTierOf(m.hold, item, invalid)
+end function
+
+' A known series with provider ids (flat pairs) for the episode of showId().
+function showWithIds(rating as dynamic, genres as object, tags as object, ids as object) as object
+    result = PoolSeriesOf({ id: showId(), officialRating: rating, genres: genres, tags: tags, studios: [], providerIds: ids })
+    if not result.ok or type(result.value) <> "roAssociativeArray"
+        check("the test series builds", false)
+        return {}
+    end if
+    return result.value
+end function
+
+function rensIds() as object
+    return ["tvdb", "76088"]
+end function
+
+sub aViolenceHeavyTagMovesAPgOrGpFilmToTeen()
+    for each tag in ["mass murder", "decapitation", "child-death", "Mass Murder", "CHILD-DEATH"]
+        for each rating in ["PG", "GP", "TV-PG"]
+            eqStr(rating + " " + tag, tier7(rating, [], [tag], []), "teen")
+        end for
+        eqStr("no tag", tier7("PG", [], [], []), "family")
+    end for
+end sub
+
+sub plainMurderAndKillerDoNotBump()
+    for each tag in ["murder", "killer", "serial killer", "mass", "death", "child"]
+        eqStr("PG " + tag, tier7("PG", [], [tag], []), "family")
+        eqStr("GP " + tag, tier7("GP", [], [tag], []), "family")
+    end for
+end sub
+
+sub theViolenceTagsNeverSendATitleToAdultOnTheirOwnButAnExplicitTagStillDoes()
+    eqStr("PG-13 mass murder", tier7("PG-13", [], ["mass murder"], []), "teen")
+    eqStr("PG child-death and murder", tier7("PG", [], ["child-death", "murder"], []), "teen")
+    eqStr("PG mass murder and nudity", tier7("PG", [], ["mass murder", "nudity"], []), "adult")
+end sub
+
+sub aSeriesTagMovesItsEpisodes()
+    ep = episodeOf("", showId(), [], [])
+    eqStr("a series tagged child-death", KidHoldTierOf(m.hold, ep, showTagged("TV-PG", ["child-death"])), "teen")
+    eqStr("the same series untagged", KidHoldTierOf(m.hold, ep, showTagged("TV-PG", [])), "family")
+end sub
+
+' The kids rule is unchanged: a title that is kids on a kid rating and evidence stays kids.
+sub aKidsTitleWithAFamilyVetoStaysKids()
+    eqStr("G child-death, kids genre", tier7("G", ["Kids"], ["child-death"], []), "kids")
+    eqStr("TV-Y7 kids and horror", tier7("TV-Y7", ["Kids", "Horror"], [], []), "kids")
+    eqStr("PG child-death, kids genre", tier7("PG", ["Kids"], ["child-death"], []), "teen")
+end sub
+
+sub tvTokyoIsNotAKidStudioInAnySpelling()
+    keys = StudioKeys2(KidHoldStudios())
+    for each name in ["TV Tokyo", "TV Tokyo Corporation", "TVTokyo", "TV-Tokyo", "tv tokyo", "TV TOKYO"]
+        nameKeys = StudioKeys2([name])
+        isFalse(name + " is not a kid studio key", PoolNameSetHas(keys, nameKeys[0]))
+        isFalse(name + " is not made for kids", madeForKids(film("TV-Y7", [], [name]), invalid))
+    end for
+    for each studio in KidHoldStudios()
+        isFalse(studio + " has no Tokyo in it", instr(1, lcase(studio), "tokyo") > 0)
+    end for
+    eqStr("TV Tokyo with TV-Y7 is family", tier7("TV-Y7", [], [], ["TV Tokyo"]), "family")
+end sub
+
+sub aListedKidsSeriesIsFamily()
+    ep = episodeOf("", showId(), [], [])
+    listed = showWithIds("TV-Y7", ["Animation", "Family"], [], rensIds())
+    eqStr("a listed series", KidHoldTierOf(m.hold, ep, listed), "family")
+    eqStr("without ids it is kids", KidHoldTierOf(m.hold, ep, showWithIds("TV-Y7", ["Animation", "Family"], [], [])), "kids")
+    for each ids in [["tmdb", "504"], ["imdb", "tt0101178"], ["imdb", "tt1", "tvdb", "76088"]]
+        eqStr("ids " + FormatJson(ids), KidHoldTierOf(m.hold, ep, showWithIds("TV-Y7", ["Animation", "Family"], [], ids)), "family")
+    end for
+    isFalse("a kid channel does not admit it", KidHoldAdmits(m.hold, ep, listed))
+    isTrue("a grown-up channel drops the unlisted one", GrownUpDropsFromGrownUp(m.hold, ep, showWithIds("TV-Y7", ["Animation", "Family"], [], [])))
+    isFalse("and keeps the listed one", GrownUpDropsFromGrownUp(m.hold, ep, listed))
+end sub
+
+sub theListMatchesOnIdsNeverOnTheTitle()
+    named = PoolSeriesOf({ id: showId(), name: "The Ren & Stimpy Show", officialRating: "TV-Y7", genres: ["Animation", "Family"], tags: [], studios: [] }).value
+    ep = episodeOf("", showId(), [], [])
+    eqStr("the title alone", KidHoldTierOf(m.hold, ep, named), "kids")
+    ' The snapshot keeps an id only under an engine key, in lower case, exactly: none of these is the listed id.
+    for each ids in [["tvdb", "504"], ["TVDB", "76088"], ["tvdb", " 76088"], ["x", "76088"]]
+        eqStr("ids " + FormatJson(ids), KidHoldTierOf(m.hold, ep, showWithIds("TV-Y7", ["Animation", "Family"], [], ids)), "kids")
+    end for
+    ' ... and the list itself compares keys and ids by code point, so a hand-built series with a key spelled TVDB is not listed either.
+    isFalse("an upper case key on a hand-built series", KidBumpListLists({ providerIds: ["TVDB", "76088"] }))
+    isFalse("a padded id on a hand-built series", KidBumpListLists({ providerIds: ["tvdb", " 76088"] }))
+    isTrue("the exact pair on a hand-built series", KidBumpListLists({ providerIds: ["tvdb", "76088"] }))
+end sub
+
+' The list moves kids to family and nothing else: Adult Party Cartoon is TV-MA, so a mis-scrape onto the 1991 ids leaves it adult. A listed id never
+' lifts a title either: TV-14 stays teen, an unrated one stays adult.
+sub theListCanNeverMoveATitleDown()
+    ep = episodeOf("", showId(), [], [])
+    eqStr("TV-MA with the listed ids", KidHoldTierOf(m.hold, ep, showWithIds("TV-MA", ["Animation", "Comedy"], [], rensIds())), "adult")
+    eqStr("TV-14 with the listed ids", KidHoldTierOf(m.hold, ep, showWithIds("TV-14", ["Animation", "Comedy"], [], rensIds())), "teen")
+    eqStr("unrated with the listed ids", KidHoldTierOf(m.hold, ep, showWithIds(invalid, ["Animation", "Comedy"], [], rensIds())), "adult")
+    eqStr("explicit with the listed ids", KidHoldTierOf(m.hold, ep, showWithIds("TV-Y7", [], ["nudity"], rensIds())), "adult")
+    real = showWithIds("TV-MA", ["Animation", "Comedy"], [], ["tvdb", "73287", "imdb", "tt0371475"])
+    eqStr("the real Adult Party Cartoon ids", KidHoldTierOf(m.hold, ep, real), "adult")
+    isFalse("they are not on the list", KidBumpListLists(real))
+end sub
+
+sub everyEntryHasAReasonAndIdsAndNoUnknownKeys()
+    isTrue("there are entries", KidBumpListEntries().count() > 0)
+    for each entry in KidBumpListEntries()
+        isTrue("an entry has a reason", len(RatingTrimSpaces(entry.reason)) > 0)
+        isTrue("an entry has ids: " + entry.reason, entry.ids.count() > 0 and entry.ids.count() mod 2 = 0)
+        for i = 0 to entry.ids.count() - 2 step 2
+            known = false
+            for each engine in ProviderIdKeysEngine()
+                if RulesStrEq(engine, entry.ids[i])
+                    known = true
+                end if
+            end for
+            isTrue("the key " + entry.ids[i] + " is an engine key", known)
+            isTrue("the id of " + entry.ids[i] + " is not blank and has no padding", len(entry.ids[i + 1]) > 0 and RulesStrEq(entry.ids[i + 1], RatingTrimSpaces(entry.ids[i + 1])))
+        end for
+    end for
+end sub
+
+sub theFirstEntryIsTheRenAndStimpyShow()
+    eqInt("one entry", KidBumpListEntries().count(), 1)
+    entries = KidBumpListEntries()
+    eqList("its ids", entries[0].ids, ["tvdb", "76088", "tmdb", "504", "imdb", "tt0101178"])
+end sub
+
+sub anUnknownSeriesOrAMovieIsNeverListed()
+    isFalse("no series", KidBumpListLists(invalid))
+    isFalse("a series with no ids", KidBumpListLists(showWithIds("TV-Y7", [], [], [])))
+    eqStr("an episode of an unknown series is adult", KidHoldTierOf(m.hold, episodeOf("TV-Y7", showId(), ["Kids"], []), invalid), "adult")
+end sub
+
+sub horrorMovesAFamilyTitleToTeen()
+    eqStr("PG horror", tier7("PG", ["Horror"], [], []), "teen")
+    eqStr("GP horror and mystery", tier7("GP", ["Horror", "Mystery"], [], []), "teen")
+    eqStr("TV-PG HORROR", tier7("TV-PG", ["HORROR"], [], []), "teen")
+    eqStr("TV-Y horror", tier7("TV-Y", ["Horror"], [], []), "teen")
+    ep = episodeOf("", showId(), [], [])
+    eqStr("a series of horror", KidHoldTierOf(m.hold, ep, show("TV-PG", ["Horror"], [])), "teen")
+end sub
+
+sub thrillerMysteryAndAPlainAdventureStayFamily()
+    eqStr("PG thriller", tier7("PG", ["Thriller"], [], []), "family")
+    eqStr("PG mystery and thriller", tier7("PG", ["Mystery", "Thriller"], [], []), "family")
+    eqStr("PG adventure", tier7("PG", ["Adventure"], [], []), "family")
+    eqStr("PG horror comedy and scary", tier7("PG", ["Horror comedy", "Scary"], [], []), "family")
+end sub
+
+sub horrorNeverLowersATitleOrPassesAnExplicitOne()
+    eqStr("PG-13 horror", tier7("PG-13", ["Horror"], [], []), "teen")
+    eqStr("R horror", tier7("R", ["Horror"], [], []), "adult")
+    eqStr("PG horror and nudity", tier7("PG", ["Horror"], ["nudity"], []), "adult")
+    eqStr("unrated horror", tier7(invalid, ["Horror"], [], []), "adult")
+end sub
+
+' Horror was never an adult genre for kids: a kid-rated title with kids evidence stays kids (#1001).
+sub aKidsHorrorTitleStaysKidsAndABumpedHorrorOneIsTeen()
+    eqStr("G kids and horror", tier7("G", ["Kids", "Horror"], [], []), "kids")
+    eqStr("a bumped horror series", KidHoldTierOf(m.hold, episodeOf("", showId(), [], []), showWithIds("TV-Y7", ["Kids", "Horror"], [], rensIds())), "teen")
+end sub
+
+function keepIds(raw as dynamic) as object
+    return PoolSeriesOf({ id: idOf(1280), officialRating: "TV-Y7", genres: [], tags: [], studios: [], providerIds: raw })
+end function
+
+sub portTheSeriesProviderIdsAreCleanedAndNeverFailTheSeries()
+    eqList("the engine keys, in the order given", keepIds(["tvdb", "76088", "tmdb", "504"]).value.providerIds, ["tvdb", "76088", "tmdb", "504"])
+    eqList("another key is dropped", keepIds(["zap2it", "x", "imdb", "tt1"]).value.providerIds, ["imdb", "tt1"])
+    eqList("a repeated key keeps the first", keepIds(["tvdb", "1", "tvdb", "2"]).value.providerIds, ["tvdb", "1"])
+    eqList("an upper case key is dropped", keepIds(["TVDB", "76088"]).value.providerIds, [])
+    eqList("a padded id is dropped", keepIds(["tvdb", " 76088"]).value.providerIds, [])
+    eqList("a blank id is dropped", keepIds(["tvdb", ""]).value.providerIds, [])
+    eqList("a semicolon is dropped", keepIds(["tvdb", "a;b"]).value.providerIds, [])
+    eqList("an equals sign is dropped", keepIds(["tvdb", "a=b"]).value.providerIds, [])
+    eqList("a non-ASCII id is dropped", keepIds(["tvdb", "caf" + chr(233)]).value.providerIds, [])
+    eqList("a 64 character id is kept", keepIds(["tvdb", repeatText(64, "a")]).value.providerIds, ["tvdb", repeatText(64, "a")])
+    eqList("a 65 character id is dropped", keepIds(["tvdb", repeatText(65, "a")]).value.providerIds, [])
+    eqList("an id that is not text is dropped", keepIds(["tvdb", 76088]).value.providerIds, [])
+    eqList("an odd count drops the last", keepIds(["tvdb", "1", "tmdb"]).value.providerIds, ["tvdb", "1"])
+    for each odd in [invalid, "tvdb", 7, {}, [invalid]]
+        result = keepIds(odd)
+        isTrue("an odd providerIds does not fail the series", result.ok and type(result.value) = "roAssociativeArray")
+        eqList("and keeps no ids", result.value.providerIds, [])
+    end for
+    isTrue("a series with no providerIds member", PoolSeriesOf({ id: idOf(1280), officialRating: invalid, genres: [], tags: [], studios: [] }).value.providerIds.count() = 0)
+end sub
+
+sub portTheBumpListFailsClosedOnWhatItCannotRead()
+    ep = episodeOf("", showId(), [], [])
+    for each odd in [invalid, "tvdb", 7, {}]
+        broken = showWithIds("TV-Y7", ["Animation", "Family"], [], [])
+        broken.providerIds = odd
+        isFalse("providerIds " + labelOf(odd) + " lists nothing", KidBumpListLists(broken))
+        eqStr("and the tier is not lifted by it", KidHoldTierOf(m.hold, ep, broken), "kids")
+    end for
+    isFalse("pairs that are not text", KidBumpListLists({ providerIds: [7, 7, invalid, invalid] }))
+    isFalse("an odd count", KidBumpListLists({ providerIds: ["tvdb"] }))
+    isFalse("a series that is not an object", KidBumpListLists(7))
+end sub
+
+' =====================================================================================================================
 ' RatingMapTest.kt (3) and ApprovedIsUnratedTest.kt (3 here; the leftovers case is in tests/lineup.test.brs): the US-first rating map and Approved as unrated (kid-hold-6, ADR-0028, #987).
 ' =====================================================================================================================
 
@@ -1721,6 +1930,22 @@ sub kidHold6Vectors()
     eqInt("the rows checked", rows, 169)
 end sub
 
+' kid-hold-7.json (ADR-0029): a delta on kid-hold-6.json (which every row above still passes unchanged), only 'tier' rows, with an optional list of provider
+' ids on a series. For every row the tier is the expected one, a kid channel admits and a grown-up channel drops exactly the kids tier.
+sub kidHold7Vectors()
+    rows = 0
+    for each row in RefKidHold7Tiers()
+        rows = rows + 1
+        entry = tierEntry(row)
+        ofSeries = tierSeries(row)
+        tier = KidHoldTierOf(m.hold, entry, ofSeries)
+        eqStr("tier: " + row.name, tier, row.tier)
+        isTrue("admits: " + row.name, KidHoldAdmits(m.hold, entry, ofSeries) = RulesStrEq(tier, "kids"))
+        isTrue("grown-up: " + row.name, GrownUpDropsFromGrownUp(m.hold, entry, ofSeries) = RulesStrEq(tier, "kids"))
+    end for
+    eqInt("the rows checked (the runner pins the count)", rows, 36)
+end sub
+
 ' The row's item alone in a snapshot, through the evaluator under the row's policy and ceiling.
 function customCeilingPasses(row as object) as boolean
     policy = PoolPolicyOpen()
@@ -1757,7 +1982,7 @@ function tierSeries(row as object) as dynamic
     if not RulesStrEq(row.shape, "episode")
         return invalid
     end if
-    result = PoolSeriesOf({ id: showId(), officialRating: row.series.rating, genres: row.series.genres, tags: row.series.tags, studios: row.series.studios })
+    result = PoolSeriesOf({ id: showId(), officialRating: row.series.rating, genres: row.series.genres, tags: row.series.tags, studios: row.series.studios, providerIds: row.series.providerIds })
     if not result.ok or type(result.value) <> "roAssociativeArray"
         check("the test series builds", false)
         return invalid
@@ -1782,7 +2007,9 @@ sub main()
     vectors6 = "KidHold6Vectors"
     ratingMapGroup = "RatingMapTest"
     approvedGroup = "ApprovedIsUnratedTest"
-    for each group in [kid, grown, policy, animated, own, vectors, vectors5, vectors6, ratingMapGroup, approvedGroup]
+    kid7 = "KidHold7Test"
+    vectors7 = "KidHold7Vectors"
+    for each group in [kid, grown, policy, animated, own, vectors, vectors5, vectors6, ratingMapGroup, approvedGroup, kid7, vectors7]
         m.tests[group] = 0
     end for
 
@@ -1816,7 +2043,7 @@ sub main()
     begin(kid, "aLiveActionFamilyGFilmIsNot") : aLiveActionFamilyGFilmIsNot()
     begin(kid, "animatedWithoutFamilyIsNot") : animatedWithoutFamilyIsNot()
     begin(kid, "seriesLevelMatchesTheSameLists") : seriesLevelMatchesTheSameLists()
-    begin(kid, "theVersionIsKidHoldSix") : theVersionIsKidHoldSix()
+    begin(kid, "theVersionIsKidHoldSeven") : theVersionIsKidHoldSeven()
     begin(kid, "theManifestIsFrozenUnderItsVersionName") : theManifestIsFrozenUnderItsVersionName()
     begin(kid, "theStudioListIsFrozenUnderItsVersionName") : theStudioListIsFrozenUnderItsVersionName()
     begin(kid, "theAnimationStudiosFollowTheChannelAndLabelStudios") : theAnimationStudiosFollowTheChannelAndLabelStudios()
@@ -1890,6 +2117,16 @@ sub main()
     eqList("the reference's explicit tags are the port's", KidHoldExplicitTags(), RefExplicitTags())
     eqList("the reference's adult genres are the port's", KidHoldAdultGenres(), RefAdultGenres())
     eqList("the reference's gore tags are the port's", KidHoldGoreTags(), RefGoreTags())
+    eqList("the reference's family veto tags are the port's", KidHoldFamilyVetoTags(), RefFamilyVetoTags())
+    eqList("the reference's family veto genres are the port's", KidHoldFamilyVetoGenres(), RefFamilyVetoGenres())
+    ' Every id of every entry, flattened in order, against the Kotlin list (not only the first entry).
+    allIds = []
+    for each entry in KidBumpListEntries()
+        for each part in entry.ids
+            allIds.push(part)
+        end for
+    end for
+    eqList("the reference's bump list ids are the port's", allIds, RefBumpListIds())
     eqList("the reference's unrated spellings of the rating map are the port's", RatingMapUnrated(), RefRatingMapUnrated())
     eqList("the reference's ceiling choices are the port's", KidHoldCeilingChoices(), RefCeilingChoices())
     eqList("the reference's animated-family ratings are the port's", AnimatedFamilyRatings(), RefAnimatedFamilyRatings())
@@ -1900,6 +2137,25 @@ sub main()
     begin(vectors, "kid-hold-4.json") : kidHold4Vectors()
     begin(vectors5, "kid-hold-5.json") : kidHold5Vectors()
     begin(vectors6, "kid-hold-6.json") : kidHold6Vectors()
+    begin(kid7, "aViolenceHeavyTagMovesAPgOrGpFilmToTeen") : aViolenceHeavyTagMovesAPgOrGpFilmToTeen()
+    begin(kid7, "plainMurderAndKillerDoNotBump") : plainMurderAndKillerDoNotBump()
+    begin(kid7, "theViolenceTagsNeverSendATitleToAdultOnTheirOwnButAnExplicitTagStillDoes") : theViolenceTagsNeverSendATitleToAdultOnTheirOwnButAnExplicitTagStillDoes()
+    begin(kid7, "aSeriesTagMovesItsEpisodes") : aSeriesTagMovesItsEpisodes()
+    begin(kid7, "aKidsTitleWithAFamilyVetoStaysKids") : aKidsTitleWithAFamilyVetoStaysKids()
+    begin(kid7, "tvTokyoIsNotAKidStudioInAnySpelling") : tvTokyoIsNotAKidStudioInAnySpelling()
+    begin(kid7, "aListedKidsSeriesIsFamily") : aListedKidsSeriesIsFamily()
+    begin(kid7, "theListMatchesOnIdsNeverOnTheTitle") : theListMatchesOnIdsNeverOnTheTitle()
+    begin(kid7, "theListCanNeverMoveATitleDown") : theListCanNeverMoveATitleDown()
+    begin(kid7, "everyEntryHasAReasonAndIdsAndNoUnknownKeys") : everyEntryHasAReasonAndIdsAndNoUnknownKeys()
+    begin(kid7, "theFirstEntryIsTheRenAndStimpyShow") : theFirstEntryIsTheRenAndStimpyShow()
+    begin(kid7, "anUnknownSeriesOrAMovieIsNeverListed") : anUnknownSeriesOrAMovieIsNeverListed()
+    begin(kid7, "horrorMovesAFamilyTitleToTeen") : horrorMovesAFamilyTitleToTeen()
+    begin(kid7, "thrillerMysteryAndAPlainAdventureStayFamily") : thrillerMysteryAndAPlainAdventureStayFamily()
+    begin(kid7, "horrorNeverLowersATitleOrPassesAnExplicitOne") : horrorNeverLowersATitleOrPassesAnExplicitOne()
+    begin(kid7, "aKidsHorrorTitleStaysKidsAndABumpedHorrorOneIsTeen") : aKidsHorrorTitleStaysKidsAndABumpedHorrorOneIsTeen()
+    begin(own, "port: the series provider ids are cleaned and never fail the series") : portTheSeriesProviderIdsAreCleanedAndNeverFailTheSeries()
+    begin(own, "port: the bump list fails closed on what it cannot read") : portTheBumpListFailsClosedOnWhatItCannotRead()
+    begin(vectors7, "kid-hold-7.json") : kidHold7Vectors()
 
     begin(ratingMapGroup, "tv14IsNeverReadAsACountryCode") : tv14IsNeverReadAsACountryCode()
     begin(ratingMapGroup, "auPgIsUnknownUntilALicensedTableLands") : auPgIsUnknownUntilALicensedTableLands()
@@ -1916,7 +2172,7 @@ sub main()
     begin(own, "port: Approved and the policy are fail closed") : portTheApprovedRuleAndThePolicyAreFailClosed()
     begin(own, "port: the rating facts carry the level") : portTheRatingFactsCarryTheLevel()
 
-    for each group in [kid, grown, policy, animated, own, vectors, vectors5, vectors6, ratingMapGroup, approvedGroup]
+    for each group in [kid, grown, policy, animated, own, vectors, vectors5, vectors6, ratingMapGroup, approvedGroup, kid7, vectors7]
         print "TESTS " + group + " " + m.tests[group].toStr()
     end for
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"

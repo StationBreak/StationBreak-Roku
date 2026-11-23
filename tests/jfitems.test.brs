@@ -198,6 +198,33 @@ sub main()
     s1 = JfParseSeries(one, LIB())
     check("canary: no series page or series by id keeps Overview, Path, SortName or OriginalTitle", instr(1, FormatJson(sp.value), "CANARYTEXT") = 0 and instr(1, FormatJson(s1.value), "CANARYTEXT") = 0)
     check("a series by id", s1.ok and JfSame(s1.value.id, LIB()) and JfSame(s1.value.officialRating, "TV-MA"))
+    ' ProviderIds (kid-hold-7, ADR-0029): only imdb, tmdb and tvdb are read, by name, and an id is kept only if it is usable; anything else is dropped.
+    pid = JfParseSeriesPage(pageOf("{`Id`:`" + LIB() + "`,`ProviderIds`:{`Imdb`:`tt0101178`,`Tmdb`:`504`,`Tvdb`:`76088`,`Zap2It`:`CANARYID`}}", "1", "0"), 0, 200)
+    check("the engine provider ids of a series, as flat pairs", pid.ok and FormatJson(pid.value.series[0].providerIds) = "[" + Chr(34) + "imdb" + Chr(34) + "," + Chr(34) + "tt0101178" + Chr(34) + "," + Chr(34) + "tmdb" + Chr(34) + "," + Chr(34) + "504" + Chr(34) + "," + Chr(34) + "tvdb" + Chr(34) + "," + Chr(34) + "76088" + Chr(34) + "]")
+    check("canary: another provider's id is not kept", pid.ok and instr(1, FormatJson(pid.value), "CANARYID") = 0)
+    pidOne = JfParseSeries(resp("{`Id`:`" + LIB() + "`,`Type`:`Series`,`ProviderIds`:{`TVDB`:`76088`}}"), LIB())
+    check("a series by id keeps them too, whatever the server's case", pidOne.ok and pidOne.value.providerIds.count() = 2 and JfSame(pidOne.value.providerIds[0], "tvdb") and JfSame(pidOne.value.providerIds[1], "76088"))
+    for each odd in ["`ProviderIds`:5", "`ProviderIds`:null", "`ProviderIds`:[]", "`ProviderIds`:`tvdb`", "`Other`:1"]
+        oddPage = JfParseSeriesPage(pageOf("{`Id`:`" + LIB() + "`," + odd + "}", "1", "0"), 0, 200)
+        check("an odd ProviderIds (" + odd + ") gives no ids and does not fail the page", oddPage.ok and oddPage.value.series[0].providerIds.count() = 0)
+    end for
+    for each bad in ["`a b`", "`a;b`", "`a=b`", "``", "5", "null", "`caf" + Chr(233) + "`", "`" + String(65, "a") + "`"]
+        badPage = JfParseSeriesPage(pageOf("{`Id`:`" + LIB() + "`,`ProviderIds`:{`Tvdb`:" + bad + ",`Tmdb`:`504`}}", "1", "0"), 0, 200)
+        check("an unusable id (" + bad + ") is dropped and the rest is kept", badPage.ok and badPage.value.series[0].providerIds.count() = 2 and JfSame(badPage.value.series[0].providerIds[0], "tmdb"))
+    end for
+    ' The case-safe reading, which no interpreter's associative-array folding can decide: the pure function takes the pairs the object's keys() and values gave.
+    mixed = JfProviderIdsOfEntries(["Imdb", "tt1", "TMDB", "5", "tvdb", "7"])
+    check("mixed-case keys are read as the engine keys, lower-cased, in the engine's order", FormatJson(mixed) = FormatJson(["imdb", "tt1", "tmdb", "5", "tvdb", "7"]))
+    check("the key's case does not matter", FormatJson(JfProviderIdsOfEntries(["TVDB", "9"])) = FormatJson(["tvdb", "9"]) and FormatJson(JfProviderIdsOfEntries(["tVdB", "9"])) = FormatJson(["tvdb", "9"]))
+    check("when keys differ only in case, the one that sorts first by code point is read", FormatJson(JfProviderIdsOfEntries(["Tvdb", "1", "TVDB", "2"])) = FormatJson(["tvdb", "2"]) and FormatJson(JfProviderIdsOfEntries(["TVDB", "2", "Tvdb", "1"])) = FormatJson(["tvdb", "2"]))
+    check("an unusable id is skipped and the next spelling is read", FormatJson(JfProviderIdsOfEntries(["TVDB", "a b", "Tvdb", "1"])) = FormatJson(["tvdb", "1"]))
+    check("another provider, a non-text key and a key that only looks like one give nothing", JfProviderIdsOfEntries(["zap2it", "x", 5, "y", "tvdb ", "1", " tvdb", "2", "tvd", "3", "tvdbx", "4"]).count() = 0)
+    check("an ASCII-only fold: a Kelvin sign is not a k", JfProviderIdsOfEntries(["tvdb", "1", Chr(8490) + "ey", "2"]).count() = 2)
+    check("a trailing key with no id is ignored", FormatJson(JfProviderIdsOfEntries(["tvdb", "1", "imdb"])) = FormatJson(["tvdb", "1"]))
+    check("a key of another length is skipped before it is lower-cased", JfProviderIdsOfEntries([String(100000, "x"), "1", "tvdb", "2"]).count() = 2 and JfProviderIdsOfEntries(["tvdbs", "1", "tvd", "2", "", "3"]).count() = 0)
+    check("no entries, no ids", JfProviderIdsOfEntries([]).count() = 0)
+    check("the lower-casing is ASCII only", JfSame(JfLowerAscii("TvDb" + Chr(201)), "tvdb" + Chr(201)))
+    check("a 64 character id is kept", JfParseSeriesPage(pageOf("{`Id`:`" + LIB() + "`,`ProviderIds`:{`Tvdb`:`" + String(64, "a") + "`}}", "1", "0"), 0, 200).value.series[0].providerIds.count() = 2)
     check("a 404 is no such series", JfParseSeries({ status: 404, headers: {}, body: "" }, LIB()).ok and type(JfParseSeries({ status: 404, headers: {}, body: "" }, LIB()).value) = "Invalid")
     check("another type is no such series", type(JfParseSeries(resp("{`Id`:`" + LIB() + "`,`Type`:`Movie`}"), LIB()).value) = "Invalid" and JfParseSeries(resp("{`Id`:`" + LIB() + "`,`Type`:`Movie`}"), LIB()).ok)
     check("no type is no such series", type(JfParseSeries(resp("{`Id`:`" + LIB() + "`}"), LIB()).value) = "Invalid")

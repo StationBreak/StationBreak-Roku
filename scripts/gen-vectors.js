@@ -807,6 +807,37 @@ function kotlinConst(source, name) {
   return m[1];
 }
 
+// The ids of the bump list's entries in KidBumpList.kt, as flat pairs of key and id in order of appearance: every `"key" to "id"` of every `mapOf(...)` of the
+// list declared by `val ENTRIES`, which ends at its closing parenthesis (the first line of eight spaces and `)` after the declaration). Anything in a mapOf that
+// is not a quoted pair fails loudly, so a changed shape of the Kotlin cannot be read as a shorter list.
+function kotlinBumpIds(source) {
+  const at = source.indexOf("val ENTRIES");
+  if (at < 0) throw new Error("reference changed: KidBumpList ENTRIES");
+  const end = source.indexOf("\n        )\n", at);
+  if (end < 0)
+    throw new Error("reference changed: the end of KidBumpList ENTRIES");
+  const list = source.slice(at, end);
+  const out = [];
+  let maps = 0;
+  for (const m of list.matchAll(/mapOf\(([^)]*)\)/g)) {
+    maps++;
+    const body = m[1];
+    const pairs = [...body.matchAll(/"([a-z]+)" to "([^"\\$]+)"/g)];
+    // What is left of the body once the quoted pairs, commas and spaces are taken out must be nothing, or the Kotlin has changed shape.
+    const rest = body
+      .replace(/"([a-z]+)" to "([^"\\$]+)"/g, "")
+      .replace(/[\s,]/g, "");
+    if (pairs.length === 0 || rest.length !== 0)
+      throw new Error(
+        "reference changed: a bump list entry is not made of quoted pairs",
+      );
+    for (const pair of pairs) out.push(pair[1], pair[2]);
+  }
+  if (maps === 0 || out.length === 0)
+    throw new Error("reference changed: no bump list ids");
+  return out;
+}
+
 function generateKidHold() {
   const kid = kotlinSource("KidHold.kt");
   const tier = kotlinSource("RatingTier.kt");
@@ -823,6 +854,9 @@ function generateKidHold() {
     adultGenres: kotlinStrings(tier, "val ADULT_GENRES", "listOf"),
     goreTags: kotlinStrings(tier, "val GORE_TAGS", "listOf"),
     unrated: kotlinStrings(ratingMap, "val UNRATED", "setOf"),
+    familyVetoTags: kotlinStrings(tier, "val FAMILY_VETO_TAGS", "listOf"),
+    familyVetoGenres: kotlinStrings(tier, "val FAMILY_VETO_GENRES", "listOf"),
+    bumpIds: kotlinBumpIds(kotlinSource("KidBumpList.kt")),
     afRatings: kotlinStrings(animated, "val RATINGS", "setOf"),
     afUnrated: kotlinStrings(animated, "val UNRATED_SPELLINGS", "setOf"),
     afAnimation: kotlinConst(animated, "GENRE_ANIMATION"),
@@ -852,6 +886,9 @@ function generateKidHold() {
   array("RefAdultGenres", facts.adultGenres);
   array("RefGoreTags", facts.goreTags);
   array("RefRatingMapUnrated", facts.unrated);
+  array("RefFamilyVetoTags", facts.familyVetoTags);
+  array("RefFamilyVetoGenres", facts.familyVetoGenres);
+  array("RefBumpListIds", facts.bumpIds);
   array("RefAnimatedFamilyRatings", facts.afRatings);
   array("RefAnimatedFamilyUnrated", facts.afUnrated);
   text("RefAnimatedFamilyAnimation", facts.afAnimation);
@@ -981,28 +1018,51 @@ function generateKidHold() {
     );
   });
   lines.push("    ]", "end function");
-  lines.push("function RefKidHold6Tiers() as object", "    return [");
-  hold6.tier.forEach((r, i) => {
+  // The provider ids of a series row as flat pairs of key and id, sorted by key (kid-hold-7.json adds them; kid-hold-6.json has none).
+  const pairs7 = (ids) => {
+    if (ids === undefined) return "[]";
     if (
-      ![
-        "movie",
-        "episode",
-        "episodeNoSeriesId",
-        "episodeSeriesUnknown",
-      ].includes(r.shape)
+      ids === null ||
+      typeof ids !== "object" ||
+      !Object.values(ids).every((v) => typeof v === "string")
     )
-      throw new Error("unexpected kid-hold-6 shape");
-    if (!["kids", "family", "teen", "adult"].includes(r.tier))
-      throw new Error("unexpected kid-hold-6 tier");
-    const series =
-      r.series === undefined || r.series === null
-        ? "invalid"
-        : `{ rating: ${opt(r.series.rating)}, genres: ${names6(r.series.genres, "series genres")}, tags: ${names6(r.series.tags, "series tags")}, studios: ${names6(r.series.studios, "series studios")} }`;
-    lines.push(
-      `        { name: ${bs(r.name)}, shape: ${bs(r.shape)}, rating: ${opt(r.rating)}, genres: ${names6(r.genres, "genres")}, tags: ${names6(r.tags, "tags")}, studios: ${names6(r.studios, "studios")}, series: ${series}, tier: ${bs(r.tier)} }${i < hold6.tier.length - 1 ? "," : ""}`,
-    );
-  });
-  lines.push("    ]", "end function");
+      throw new Error("unexpected provider ids");
+    return `[${Object.keys(ids)
+      .sort()
+      .flatMap((k) => [bs(k), bs(ids[k])])
+      .join(", ")}]`;
+  };
+  const tierRows = (fn, rows, name) => {
+    lines.push(`function ${fn}() as object`, "    return [");
+    rows.forEach((r, i) => {
+      if (
+        ![
+          "movie",
+          "episode",
+          "episodeNoSeriesId",
+          "episodeSeriesUnknown",
+        ].includes(r.shape)
+      )
+        throw new Error(`unexpected ${name} shape`);
+      if (!["kids", "family", "teen", "adult"].includes(r.tier))
+        throw new Error(`unexpected ${name} tier`);
+      const series =
+        r.series === undefined || r.series === null
+          ? "invalid"
+          : `{ rating: ${opt(r.series.rating)}, genres: ${names6(r.series.genres, "series genres")}, tags: ${names6(r.series.tags, "series tags")}, studios: ${names6(r.series.studios, "series studios")}, providerIds: ${pairs7(r.series.providerIds)} }`;
+      lines.push(
+        `        { name: ${bs(r.name)}, shape: ${bs(r.shape)}, rating: ${opt(r.rating)}, genres: ${names6(r.genres, "genres")}, tags: ${names6(r.tags, "tags")}, studios: ${names6(r.studios, "studios")}, series: ${series}, tier: ${bs(r.tier)} }${i < rows.length - 1 ? "," : ""}`,
+      );
+    });
+    lines.push("    ]", "end function");
+  };
+  tierRows("RefKidHold6Tiers", hold6.tier, "kid-hold-6");
+  // kid-hold-7.json (ADR-0029): a delta on kid-hold-6.json with only 'tier' rows, and an optional providerIds on a series.
+  const hold7 = load("kid-hold-7.json");
+  if (!Array.isArray(hold7.tier) || hold7.tier.length === 0)
+    throw new Error("unexpected kid-hold-7 tier");
+  tierRows("RefKidHold7Tiers", hold7.tier, "kid-hold-7");
+  facts.hold7 = { tier: hold7.tier.length };
   lines.push("function RefKidHold6KidCeilings() as object", "    return [");
   hold6.passesKidCeiling.forEach((r, i) => {
     lines.push(

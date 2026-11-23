@@ -41,9 +41,10 @@ function JfItemFields() as string
     return "DateCreated,PremiereDate,Genres,Tags,Studios"
 end function
 
-' The series calls: only Series, with the fields a rule matches on (the rating and the name come anyway).
+' The series calls: only Series, with the fields a rule matches on (the rating and the name come anyway), and the provider ids the kid hold's bump list
+' reads (kid-hold-7, ADR-0029). Items do not ask for them: only a series is ever listed.
 function JfSeriesFields() as string
-    return "Genres,Tags,Studios"
+    return "Genres,Tags,Studios,ProviderIds"
 end function
 
 function JfRequest(method as string, path as string, query as object, body as dynamic, carriesSecret as string, signIn as dynamic) as object

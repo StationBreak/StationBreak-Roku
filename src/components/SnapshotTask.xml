@@ -70,6 +70,7 @@
     <script type="text/brightscript" uri="pkg:/source/core/RatingMap.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/NameMatch.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/KidHold.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/KidBumpList.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/GrownUpHold.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/PoolPolicy.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/RuleSnapshot.bs" />
