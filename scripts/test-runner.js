@@ -2718,9 +2718,10 @@ section("7k debug sign-in is off by default", () => {
   // KidBumpList.bs (KidBumpListLists, in KidHoldTierOf), or a rating's level, or a tier, would be a runtime error (or, in a list that omits it, silently
   // untested). Every component XML and every file list of this runner that names the one also names the other.
   const missingNeeded = [];
+  // The names are built from pieces so that this array is not itself counted as a file list of the scan below.
   const needed = [
-    ["RatingFacts", "RatingMap"],
-    ["KidHold", "KidBumpList"],
+    ["Rating" + "Facts", "Rating" + "Map"],
+    ["Kid" + "Hold", "Kid" + "BumpList"],
   ];
   const xmlDir = path.join(root, "src", "components");
   for (const name of fs.readdirSync(xmlDir)) {
@@ -2747,7 +2748,7 @@ section("7k debug sign-in is off by default", () => {
   }
   record(
     "everything that loads RatingFacts or KidHold also loads RatingMap or KidBumpList (component XML and runner file lists)",
-    missingNeeded.length === 0 && listsFound.every((n) => n >= 3),
+    missingNeeded.length === 0 && listsFound[0] >= 4 && listsFound[1] >= 3,
     missingNeeded.join(", ") ||
       `only ${listsFound.join(" and ")} runner lists name them`,
   );
@@ -2786,7 +2787,7 @@ section("7k debug sign-in is off by default", () => {
   const folding =
     /\b(key|engine|entries\[[^\]]*\])\s*(=|<>)\s*(key|engine|entries|ids)\b/;
   record(
-    "the provider id cleaners compare keys with RulesStrEq or JfSame and read the object by keys()",
+    "source tripwire: the provider id cleaners compare keys with RulesStrEq or JfSame and read the object by keys() (the mixed-case tests carry the real assurance)",
     poolIds.length > 0 &&
       jfEntries.length > 0 &&
       jfIds.length > 0 &&

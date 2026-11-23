@@ -50,7 +50,9 @@
 '   once here so a pass does not fold), foldedStudios2 (the studios through studio fold 2, StudioKeys2 in StudioFold2.bs, ADR-0026: the
 '   holds match by these; a name whose key is empty is dropped), hasEmptyStudioKey2 (true when one of the studios has an empty
 '   fold 2 key: the empty-key rule of exclusions), runtimeMs, createdAtMs (doubles), deletedAtMs (a double, or invalid) and name (text, or invalid).
-' A series: id, name, officialRating, ratingFacts (as an item's), genres, tags, studios, providerIds (flat key and id pairs, the engine keys only) and the folded lists. A collection: id, name (invalid for none), movies,
+' A series: id, name, officialRating, ratingFacts (as an item's), genres, tags, studios, providerIds (flat key and id pairs, the engine keys only) and the folded lists.
+'   providerIds are a flat array of key, id, key, id (never an associative array): an associative array folds the case of its keys on a device and not in the headless
+'   interpreter, so a key kept in one could not be compared by code point, which the bump list does (KidBumpList.bs). A collection: id, name (invalid for none), movies,
 ' episodes, series, seasons (arrays of canonical IDs).
 
 ' The longest item or series title kept, in characters: 1,024, the length NameCleanStudio cleans (it gives "" above it, so a longer title

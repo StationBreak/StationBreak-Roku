@@ -156,8 +156,18 @@ sub main()
 
     ' kid-hold-7: the provider ids the Jellyfin lane cleans and the ones the snapshot re-checks follow one rule, and a series answer reaches the bump list.
     check("the two engine key lists agree", FormatJson(JfProviderIdKeys()) = FormatJson(ProviderIdKeysEngine()))
-    probes = ["tt0101178", "504", "76088", "", " a", "a ", "a;b", "a=b", "a b", "~", "!", Chr(127), "caf" + Chr(233), String(64, "a"), String(65, "a"), Chr(34)]
-    for each probe in probes
+    ' The two checks agree on every single character (Chr(0) to Chr(255)) and on the lengths 0, 1, 64 and 65. On purpose the Jellyfin lane LOWER-CASES a key it reads
+    ' (JfLowerAscii) while the snapshot matches an engine key EXACTLY (PoolProviderIdsOf: the keys it is given are already lower case): the two copies agree on the
+    ' id, and differ on the key by design, so nobody should "fix" the snapshot to fold case.
+    for code = 0 to 255
+        probe = Chr(code)
+        check("the usable-id checks agree on character " + code.toStr(), JfProviderIdUsable(probe) = PoolProviderIdUsable(probe))
+    end for
+    for each size in [0, 1, 64, 65]
+        probe = String(size, "a")
+        check("the usable-id checks agree on a text of " + size.toStr() + " characters", JfProviderIdUsable(probe) = PoolProviderIdUsable(probe))
+    end for
+    for each probe in ["tt0101178", "504", "76088", " a", "a ", "a;b", "a=b", "a b", "caf" + Chr(233)]
         check("the usable-id checks agree on [" + probe + "]", JfProviderIdUsable(probe) = PoolProviderIdUsable(probe))
     end for
     check("neither accepts a value that is not text", not JfProviderIdUsable(7) and not PoolProviderIdUsable(7) and not JfProviderIdUsable(invalid) and not PoolProviderIdUsable(invalid))

@@ -807,19 +807,34 @@ function kotlinConst(source, name) {
   return m[1];
 }
 
-// The ids of the bump list's entries in KidBumpList.kt, as flat pairs of key and id in order of appearance: every `"key" to "id"` of the ENTRIES list.
-// The Kotlin is read as text: a second entry's ids follow the first's, so the test compares the whole flat list.
+// The ids of the bump list's entries in KidBumpList.kt, as flat pairs of key and id in order of appearance: every `"key" to "id"` of every `mapOf(...)` of the
+// list declared by `val ENTRIES`, which ends at its closing parenthesis (the first line of eight spaces and `)` after the declaration). Anything in a mapOf that
+// is not a quoted pair fails loudly, so a changed shape of the Kotlin cannot be read as a shorter list.
 function kotlinBumpIds(source) {
   const at = source.indexOf("val ENTRIES");
   if (at < 0) throw new Error("reference changed: KidBumpList ENTRIES");
-  const out = [];
-  // The list ends at its closing parenthesis, the first line of eight spaces and `)` after `val ENTRIES`: nothing after it (a second list, a doc example) is read.
   const end = source.indexOf("\n        )\n", at);
   if (end < 0)
     throw new Error("reference changed: the end of KidBumpList ENTRIES");
-  for (const m of source.slice(at, end).matchAll(/"([a-z]+)" to "([^"\\$]+)"/g))
-    out.push(m[1], m[2]);
-  if (out.length === 0) throw new Error("reference changed: no bump list ids");
+  const list = source.slice(at, end);
+  const out = [];
+  let maps = 0;
+  for (const m of list.matchAll(/mapOf\(([^)]*)\)/g)) {
+    maps++;
+    const body = m[1];
+    const pairs = [...body.matchAll(/"([a-z]+)" to "([^"\\$]+)"/g)];
+    // What is left of the body once the quoted pairs, commas and spaces are taken out must be nothing, or the Kotlin has changed shape.
+    const rest = body
+      .replace(/"([a-z]+)" to "([^"\\$]+)"/g, "")
+      .replace(/[\s,]/g, "");
+    if (pairs.length === 0 || rest.length !== 0)
+      throw new Error(
+        "reference changed: a bump list entry is not made of quoted pairs",
+      );
+    for (const pair of pairs) out.push(pair[1], pair[2]);
+  }
+  if (maps === 0 || out.length === 0)
+    throw new Error("reference changed: no bump list ids");
   return out;
 }
 

@@ -2119,8 +2119,14 @@ sub main()
     eqList("the reference's gore tags are the port's", KidHoldGoreTags(), RefGoreTags())
     eqList("the reference's family veto tags are the port's", KidHoldFamilyVetoTags(), RefFamilyVetoTags())
     eqList("the reference's family veto genres are the port's", KidHoldFamilyVetoGenres(), RefFamilyVetoGenres())
-    bumped = KidBumpListEntries()
-    eqList("the reference's bump list ids are the port's", bumped[0].ids, RefBumpListIds())
+    ' Every id of every entry, flattened in order, against the Kotlin list (not only the first entry).
+    allIds = []
+    for each entry in KidBumpListEntries()
+        for each part in entry.ids
+            allIds.push(part)
+        end for
+    end for
+    eqList("the reference's bump list ids are the port's", allIds, RefBumpListIds())
     eqList("the reference's unrated spellings of the rating map are the port's", RatingMapUnrated(), RefRatingMapUnrated())
     eqList("the reference's ceiling choices are the port's", KidHoldCeilingChoices(), RefCeilingChoices())
     eqList("the reference's animated-family ratings are the port's", AnimatedFamilyRatings(), RefAnimatedFamilyRatings())
