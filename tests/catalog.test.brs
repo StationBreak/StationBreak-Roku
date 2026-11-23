@@ -921,12 +921,15 @@ end sub
 
 ' --- CatalogV3Test ------------------------------------------------------------------------------------------------------------
 
-' Not TMDB genres: anime, and the preschool shelf scrapers file under their own genre (Little Farm, #591).
+' Not TMDB genres: anime, and the preschool shelf scrapers file under their own genre (Little Farm, #591). This is the reference's own list
+' (CatalogV3Test.SCRAPER_GENRES) and it is global there, not scoped per recipe: the port keeps it so (Fire is the source of truth). Hand-copied here, so a
+' PORT-OWN regression test of it, not read from the Kotlin (the reference's own list is the follow-up on #162).
 function scraperGenres() as object
     return ["Anime", "Preschool", "Pre-school"]
 end function
 
-' Catalog 7 (#994, #997, #998, #1000): TVDb / OMDb spellings, allowed per recipe and nowhere else (CatalogV3Test.EXEMPT_AT_7).
+' Catalog 7 (#994, #997, #998, #1000): TVDb / OMDb spellings, allowed per recipe and nowhere else (CatalogV3Test.EXEMPT_AT_7). Hand-copied from the
+' reference's test, so a PORT-OWN regression test of which recipe may carry which non-TMDB genre, not read from the Kotlin.
 function exemptAtSeven(key as string) as object
     pairs = [
         ["starport", "Sci-Fi"], ["one-season-only", "Mini-Series"], ["life-stories", "Biography"], ["game-night", "Game Show"],
@@ -942,7 +945,7 @@ function exemptAtSeven(key as string) as object
     return out
 end function
 
-sub everyGenreIsATmdbGenreOrAnime()
+sub everyGenreIsATmdbGenreOrAKnownScraperSpelling()
     for each recipe in v3Recipes()
         names = []
         if not recipe.optIn
@@ -1782,7 +1785,8 @@ sub versionSixChangesOnlyTheKidsRecipesIssue591Names()
     eqSet("only the six kids recipes of #591 air something else", changed, ["once-upon", "backyard-fort", "robot-factory", "giggle-garage", "little-spirits", "little-farm"])
 end sub
 
-' The new source lists, pinned (Saturday Morning is not in them: it stays the flagship).
+' The new source lists, pinned (Saturday Morning is not in them: it stays the flagship). The lists are hand-copied from the reference's test: a PORT-OWN
+' regression test of the generated data, which the manifest fingerprints (read from the Kotlin) already hold to the reference.
 sub theKidsRecipesTightenedAtVersionSixHaveTheirNewSources()
     eqList("once-upon", sourceKeysOf(recipeOfKey(v3Recipes(), "once-upon").sources), ["tag:fairy tale", "tag:fairy-tale", "tag:folk tale"])
     eqList("backyard-fort", sourceKeysOf(recipeOfKey(v3Recipes(), "backyard-fort").sources), ["genre:Adventure", "genre:Action & Adventure", "tag:adventure"])
@@ -1796,6 +1800,7 @@ end sub
 
 ' Catalog 7 (the recipe pack: #994, #997 to #999, #1000) keeps every key, number, band, opt-in flag, ceiling and the leftovers, and changes no kids
 ' recipe. It changes the sources or filters of the recipes named here.
+' (The 28 keys of the pack are hand-copied from the reference's PACK_AT_7: a PORT-OWN regression test; the frozen manifest V7 is what holds the fingerprints.)
 sub versionSevenChangesOnlyTheRecipesThePackNames()
     eqInt("manifest 7 is version 7", m.manifests[6].version, 7)
     eqSet("the same keys", keysOf(m.manifests[5].recipes), keysOf(m.manifests[6].recipes))
@@ -1821,7 +1826,8 @@ sub versionSevenChangesOnlyTheRecipesThePackNames()
     eqSet("only the recipes the pack names", changed, pack)
 end sub
 
-' The spellings and sources the pack adds, pinned. Each old string stays where the issue said to keep it.
+' The spellings and sources the pack adds, pinned. Each old string stays where the issue said to keep it. Hand-copied from the reference's test: a
+' PORT-OWN regression test of the generated data (the fingerprints of the frozen manifest V7 are what tie it to the reference).
 sub thePackRecipesHaveTheirNewSources()
     r = v3Recipes()
     isTrue("punchline", packHas(r, "punchline", ["tag:stand-up", "tag:stand-up comedy"]))
@@ -2141,7 +2147,7 @@ sub main()
     begin(starter, "theCatalogIsAStarterCatalogView") : theCatalogIsAStarterCatalogView()
     begin(starter, "noRecipeListsTwoSourcesThatDifferOnlyByCase") : noRecipeListsTwoSourcesThatDifferOnlyByCase()
 
-    begin(catalogThree, "everyGenreIsATmdbGenreOrAnime") : everyGenreIsATmdbGenreOrAnime()
+    begin(catalogThree, "everyGenreIsATmdbGenreOrAKnownScraperSpelling") : everyGenreIsATmdbGenreOrAKnownScraperSpelling()
     begin(catalogThree, "theOptInRecipesKeepEveryCatalogTwoSource") : theOptInRecipesKeepEveryCatalogTwoSource()
     begin(catalogThree, "everyRecipeIsThemedAndCurated") : everyRecipeIsThemedAndCurated()
     begin(catalogThree, "theFourAnimeChannelsAreAnimeOnly") : theFourAnimeChannelsAreAnimeOnly()
