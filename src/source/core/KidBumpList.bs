@@ -1,0 +1,51 @@
+' The hand-kept bump-to-family list (#990, ADR-0028 addendum, ADR-0029): kid-rated series that must not air on kids channels although nothing else
+' vetoes them. A listed series is the family tier instead of the kids tier (KidHoldTierOf); the list never moves a title down, so a listed id on a
+' series whose rating is TV-14 or above leaves it where its rating put it. Ported from KidBumpList.kt (kidBumpList.ts in StationBreak-VegaOS).
+' Frozen under KidHoldVersionName(). Not a general exclusions library: an entry needs a reason, a provider id and a test.
+'
+' A series matches when one of its provider ids (the snapshot series' `providerIds`: flat pairs of key and value, the keys of
+' ProviderIdKeysEngine(), as PoolProviderIdsOf cleans them) equals one of the entry's, by code point (RulesStrEq: no case folding, no
+' trimming). The title is never the match, so a mis-scraped or renamed title cannot hit. Episodes follow their known series; a movie or an
+' episode whose series is unknown is never listed.
+
+' The provider id keys the rule engine reads (ProviderIdKeys.ENGINE), lower case: the snapshot keeps these only, and a bump-list entry may only
+' name these. Every other key the server sends is never read.
+function ProviderIdKeysEngine() as object
+    return ["imdb", "tmdb", "tvdb"]
+end function
+
+' The entries, each { reason, ids } with ids as flat pairs of key and value. Each is commented with its title and year, which are for people only.
+function KidBumpListEntries() as object
+    return [
+        ' The Ren & Stimpy Show (1991, Nickelodeon). Ids from thetvdb.com, themoviedb.org and imdb.com.
+        {
+            reason: "Gross-out humor and innuendo under a TV-Y7; not a kids-band promise.",
+            ids: ["tvdb", "76088", "tmdb", "504", "imdb", "tt0101178"]
+        }
+    ]
+end function
+
+' Whether `series` (a snapshot series, or invalid for none) is on the list. A series with no provider ids, or whose `providerIds` is not a list, is
+' never listed; an unknown series never is.
+function KidBumpListLists(series as dynamic) as boolean
+    if type(series) <> "roAssociativeArray"
+        return false
+    end if
+    have = series.providerIds
+    if type(have) <> "roArray"
+        return false
+    end if
+    for each entry in KidBumpListEntries()
+        wanted = entry.ids
+        for i = 0 to wanted.count() - 2 step 2
+            for j = 0 to have.count() - 2 step 2
+                if RatingIsString(have[j]) and RatingIsString(have[j + 1])
+                    if RulesStrEq(have[j], wanted[i]) and RulesStrEq(have[j + 1], wanted[i + 1])
+                        return true
+                    end if
+                end if
+            end for
+        end for
+    end for
+    return false
+end function

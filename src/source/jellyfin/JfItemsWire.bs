@@ -292,7 +292,7 @@ end function
 ' Series and collections
 ' ---------------------------------------------------------------------------------------------------------------
 
-' One entry of a series page as the snapshot's raw series { id, officialRating, genres, tags, studios }, or the wrong mark. The
+' One entry of a series page as the snapshot's raw series { id, name, officialRating, genres, tags, studios, providerIds }, or the wrong mark. The
 ' rating is exactly as sent: invalid, "" and " " are three values, none trimmed.
 function JfSeriesOf(raw as dynamic) as dynamic
     if type(raw) <> "roAssociativeArray"
@@ -316,7 +316,45 @@ function JfSeriesOf(raw as dynamic) as dynamic
     if JfIsWrong(genres) or JfIsWrong(tags) or JfIsWrong(studios)
         return JfWrong()
     end if
-    return { id: id, name: name, officialRating: rating, genres: genres, tags: tags, studios: studios }
+    return { id: id, name: name, officialRating: rating, genres: genres, tags: tags, studios: studios, providerIds: JfProviderIdsOf(raw) }
+end function
+
+' The provider ids of a raw series (the server's `ProviderIds` object) as flat pairs of key and id, for the snapshot's bump list (kid-hold-7, ADR-0029):
+' only the engine keys imdb, tmdb and tvdb are looked up, by name (an associative-array lookup folds case, so the server's Imdb, IMDB or imdb all
+' find it), and an id is kept only if it is text, 1 to 64 characters, printable ASCII with no `;` or `=`; anything else is dropped, never cut or
+' repaired. Anything but an object, or no ProviderIds, gives no pairs: an odd answer must not fail a page. Never logged.
+function JfProviderIdsOf(raw as object) as object
+    out = []
+    ids = JfMember(raw, "ProviderIds")
+    if type(ids) <> "roAssociativeArray"
+        return out
+    end if
+    for each key in ["imdb", "tmdb", "tvdb"]
+        if ids.doesExist(key)
+            id = ids[key]
+            if JfProviderIdUsable(id)
+                out.push(key)
+                out.push(id)
+            end if
+        end if
+    end for
+    return out
+end function
+
+function JfProviderIdUsable(id as dynamic) as boolean
+    if not JfIsText(id)
+        return false
+    end if
+    if len(id) < 1 or len(id) > 64
+        return false
+    end if
+    for i = 1 to len(id)
+        code = asc(mid(id, i, 1))
+        if code < 33 or code > 126 or code = 59 or code = 61
+            return false
+        end if
+    end for
+    return true
 end function
 
 ' The answer to a library series page (JfReqLibrarySeries): { ok: true, value: { totalCount, startIndex, series } }, as

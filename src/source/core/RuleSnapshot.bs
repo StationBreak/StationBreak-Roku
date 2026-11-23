@@ -50,7 +50,7 @@
 '   once here so a pass does not fold), foldedStudios2 (the studios through studio fold 2, StudioKeys2 in StudioFold2.bs, ADR-0026: the
 '   holds match by these; a name whose key is empty is dropped), hasEmptyStudioKey2 (true when one of the studios has an empty
 '   fold 2 key: the empty-key rule of exclusions), runtimeMs, createdAtMs (doubles), deletedAtMs (a double, or invalid) and name (text, or invalid).
-' A series: id, name, officialRating, ratingFacts (as an item's), genres, tags, studios and the folded lists. A collection: id, name (invalid for none), movies,
+' A series: id, name, officialRating, ratingFacts (as an item's), genres, tags, studios, providerIds (flat key and id pairs, the engine keys only) and the folded lists. A collection: id, name (invalid for none), movies,
 ' episodes, series, seasons (arrays of canonical IDs).
 
 ' The longest item or series title kept, in characters: 1,024, the length NameCleanStudio cleans (it gives "" above it, so a longer title
@@ -337,8 +337,59 @@ function PoolSeriesOf(o as dynamic) as object
         foldedTags: PoolFoldedNames(tags),
         foldedStudios: NameFoldStudioNames(studios),
         foldedStudios2: keys2,
-        hasEmptyStudioKey2: keys2.count() < studios.count()
+        hasEmptyStudioKey2: keys2.count() < studios.count(),
+        providerIds: PoolProviderIdsOf(PoolMember(o, "providerIds"))
     })
+end function
+
+' The provider ids of a series (kid-hold-7, the bump list only; ADR-0029): `value` is flat pairs of key and id (the raw series member `providerIds`,
+' as JfProviderIdsOf cleans them), and what is kept is only a pair whose key is one of ProviderIdKeysEngine() (lower case, exact) and whose id is
+' usable: text, 1 to 64 characters, printable ASCII (U+0021 to U+007E) with no `;` or `=`. A value that is not a list, an odd count, a pair that
+' fails either test, a repeated key (the first one is kept) and anything past the three keys are dropped, never repaired, and never fail the series: an
+' odd answer must not fail a snapshot, and a series with no ids is simply never on the bump list. Never logged.
+function PoolProviderIdsOf(value as dynamic) as object
+    out = []
+    if type(value) <> "roArray"
+        return out
+    end if
+    for i = 0 to value.count() - 2 step 2
+        key = value[i]
+        id = value[i + 1]
+        if RatingIsString(key) and PoolProviderIdUsable(id)
+            for each engine in ProviderIdKeysEngine()
+                if RulesStrEq(key, engine)
+                    seen = false
+                    for j = 0 to out.count() - 2 step 2
+                        if RulesStrEq(out[j], engine)
+                            seen = true
+                        end if
+                    end for
+                    if not seen
+                        out.push(engine)
+                        out.push(id)
+                    end if
+                end if
+            end for
+        end if
+    end for
+    return out
+end function
+
+' Whether `id` is a provider id the snapshot keeps: text, 1 to 64 characters, printable ASCII, no `;` or `=` (the cache's `k=v;k=v` storage form).
+function PoolProviderIdUsable(id as dynamic) as boolean
+    if not RatingIsString(id)
+        return false
+    end if
+    if len(id) < 1 or len(id) > 64
+        return false
+    end if
+    for i = 1 to len(id)
+        code = asc(mid(id, i, 1))
+        if code < 33 or code > 126 or code = 59 or code = 61
+            return false
+        end if
+    end for
+    return true
 end function
 
 ' The canonical IDs of the list member `key` of `o` ({ ok: true, value: array }), or a failure when it is present but not a list

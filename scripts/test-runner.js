@@ -15,6 +15,7 @@ const holdCoreFiles = [
   "RatingMap",
   "AnimatedFamilySignal",
   "KidHold",
+  "KidBumpList",
   "GrownUpHold",
   "PoolPolicy",
 ];
@@ -1101,9 +1102,9 @@ section("4n2 kid hold and grown-up hold", () => {
     );
     const hold = generateKidHold();
     // The version names must be the reference's, exactly (CONVENTIONS.md): a reference that moved fails here before the test runs.
-    if (hold.facts.kidVersion !== "kid-hold-6")
+    if (hold.facts.kidVersion !== "kid-hold-7")
       throw new Error(`reference kid hold is ${hold.facts.kidVersion}`);
-    if (hold.facts.grownVersion !== "grown-up-hold-5")
+    if (hold.facts.grownVersion !== "grown-up-hold-6")
       throw new Error(`reference grown-up hold is ${hold.facts.grownVersion}`);
     const generated = path.join(root, "out", "tests", "kidhold.generated.brs");
     fs.mkdirSync(path.dirname(generated), { recursive: true });
@@ -1159,10 +1160,12 @@ section("4n2 kid hold and grown-up hold", () => {
       PoolEvaluatorGrownUpHoldTest: 12,
       PoolEvaluatorTest: 13,
       AnimatedFamilySignalTest: 4,
-      Port: 21,
+      Port: 23,
       KidHold4Vectors: 1,
       KidHold5Vectors: 1,
       KidHold6Vectors: 1,
+      KidHold7Test: 16,
+      KidHold7Vectors: 1,
       RatingMapTest: 3,
       ApprovedIsUnratedTest: 3,
     };
@@ -1183,6 +1186,7 @@ section("4n2 kid hold and grown-up hold", () => {
       hold.facts.hold6.tier === 52 &&
       hold.facts.hold6.passesKidCeiling === 7 &&
       hold.facts.hold6.customCeiling === 16 &&
+      hold.facts.hold7.tier === 36 &&
       !out.includes("FAIL");
     record(
       "kid hold and grown-up hold",
@@ -2442,6 +2446,7 @@ jellyfinSection(
     "core/RatingMap",
     "core/AnimatedFamilySignal",
     "core/KidHold",
+    "core/KidBumpList",
     "core/GrownUpHold",
     "core/PoolPolicy",
     "core/PoolEvaluator",
@@ -2585,6 +2590,7 @@ jellyfinSection(
     "core/RatingMap",
     "core/AnimatedFamilySignal",
     "core/KidHold",
+    "core/KidBumpList",
     "core/GrownUpHold",
     "core/PoolPolicy",
     "core/PoolEvaluator",
@@ -2708,32 +2714,57 @@ section("7k debug sign-in is off by default", () => {
       ]),
     policyUsers.join(", "),
   );
-  // RatingFacts.bs calls RatingMap.bs (RatingMapLevelOf, in RatingFactsOf): everything that loads the one must load the other, or a rating's
-  // level would be a runtime error (or, in a list that omits it, silently untested). Every component XML and every file list of this runner that
-  // names RatingFacts also names RatingMap.
-  const missingMap = [];
+  // A file that calls another must not be loaded without it: RatingFacts.bs calls RatingMap.bs (RatingMapLevelOf, in RatingFactsOf) and KidHold.bs calls
+  // KidBumpList.bs (KidBumpListLists, in KidHoldTierOf), or a rating's level, or a tier, would be a runtime error (or, in a list that omits it, silently
+  // untested). Every component XML and every file list of this runner that names the one also names the other.
+  const missingNeeded = [];
+  const needed = [
+    ["RatingFacts", "RatingMap"],
+    ["KidHold", "KidBumpList"],
+  ];
   const xmlDir = path.join(root, "src", "components");
   for (const name of fs.readdirSync(xmlDir)) {
     if (!name.endsWith(".xml")) continue;
     const text = fs.readFileSync(path.join(xmlDir, name), "utf-8");
-    if (/core\/RatingFacts\.bs/.test(text) && !/core\/RatingMap\.bs/.test(text))
-      missingMap.push(`components/${name}`);
+    for (const [caller, callee] of needed)
+      if (
+        new RegExp(`core/${caller}\\.bs`).test(text) &&
+        !new RegExp(`core/${callee}\\.bs`).test(text)
+      )
+        missingNeeded.push(`components/${name} lacks ${callee}`);
   }
   const runnerText = fs.readFileSync(__filename, "utf-8");
-  let listsWithFacts = 0;
+  const listsFound = needed.map(() => 0);
   for (const m of runnerText.matchAll(/\[([^\[\]]*?)\]/gs)) {
-    if (!/"(?:core\/)?RatingFacts"/.test(m[1])) continue;
-    listsWithFacts++;
-    if (!/"(?:core\/)?RatingMap"/.test(m[1]))
-      missingMap.push(
-        `a file list near line ${runnerText.slice(0, m.index).split("\n").length}`,
-      );
+    needed.forEach(([caller, callee], k) => {
+      if (!new RegExp(`"(?:core/)?${caller}"`).test(m[1])) return;
+      listsFound[k]++;
+      if (!new RegExp(`"(?:core/)?${callee}"`).test(m[1]))
+        missingNeeded.push(
+          `a file list near line ${runnerText.slice(0, m.index).split("\n").length} lacks ${callee}`,
+        );
+    });
   }
   record(
-    "everything that loads RatingFacts also loads RatingMap (component XML and runner file lists)",
-    missingMap.length === 0 && listsWithFacts >= 4,
-    missingMap.join(", ") ||
-      `only ${listsWithFacts} runner lists name RatingFacts`,
+    "everything that loads RatingFacts or KidHold also loads RatingMap or KidBumpList (component XML and runner file lists)",
+    missingNeeded.length === 0 && listsFound.every((n) => n >= 3),
+    missingNeeded.join(", ") ||
+      `only ${listsFound.join(" and ")} runner lists name them`,
+  );
+  // The bump list matches by code point: a BrightScript `=` on text folds case on a device (the interpreter's does not, so no headless test can see it), so
+  // KidBumpList.bs compares keys and ids with RulesStrEq only, never with `=` or `<>` on a provider id.
+  const bumpText = stripComments(
+    fs.readFileSync(
+      path.join(root, "src", "source", "core", "KidBumpList.bs"),
+      "utf-8",
+    ),
+  );
+  record(
+    "KidBumpList.bs compares provider ids with RulesStrEq, never with = or <>",
+    /RulesStrEq\(have\[j\], wanted\[i\]\)/.test(bumpText) &&
+      /RulesStrEq\(have\[j \+ 1\], wanted\[i \+ 1\]\)/.test(bumpText) &&
+      !/(have|wanted)\[[^\]]*\]\s*(=|<>)\s*(have|wanted)\[/.test(bumpText),
+    "a provider id is compared with a folding operator",
   );
   // The ceiling's Approved reading is a decision of the policy, never a literal: every call of PoolPassesCeiling in src/ passes its fourth argument
   // from PoolPolicyApprovedIsUnrated(...) or a variable, so no call site can fix Approved at rank 0 (or at unrated) by writing true or false.
