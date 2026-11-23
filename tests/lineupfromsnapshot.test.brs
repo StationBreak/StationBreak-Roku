@@ -382,7 +382,7 @@ end sub
 
 ' The kid hold's folded lists are worked out once and kept: the same values as a fresh fold, and the same object every time.
 sub testKidHoldMemo()
-    fresh = { genres: NameFoldNames(KidHoldGenres()), studios: StudioKeys2(KidHoldStudios()), explicitTags: NameFoldNames(KidHoldExplicitTags()), adultGenres: NameFoldNames(KidHoldAdultGenres()), goreTags: NameFoldNames(KidHoldGoreTags()) }
+    fresh = { genres: NameFoldNames(KidHoldGenres()), studios: StudioKeys2(KidHoldStudios()), explicitTags: NameFoldNames(KidHoldExplicitTags()), adultGenres: NameFoldNames(KidHoldAdultGenres()), goreTags: NameFoldNames(KidHoldGoreTags()), familyVetoTags: NameFoldNames(KidHoldFamilyVetoTags()), familyVetoGenres: NameFoldNames(KidHoldFamilyVetoGenres()) }
     first = KidHoldNew()
     second = KidHoldNew()
     check("the kid hold equals a fresh fold", FormatJson(first) = FormatJson(fresh))
