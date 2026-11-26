@@ -2299,11 +2299,13 @@ jellyfinSection(
     "jellyfin/JfSignIn",
     "platform/RegistryBudget",
     "platform/SessionStore",
+    "platform/LibraryChoiceStore",
+    "core/LibraryDefaults",
     "app/ViewerChoicesOrder",
     "app/ViewerChoices",
   ],
   "registrybudget.test.brs",
-  30,
+  120,
 );
 
 jellyfinSection(
@@ -4399,6 +4401,16 @@ section("6l sign-out notify", () => {
     "SignInScene.signOut sets signedIn false before it asks for the address",
     /m\.top\.signedIn = false[\s\S]*askAddress\(\)/.test(signOut),
     "signOut no longer sets signedIn false ahead of askAddress",
+  );
+  const authAt = code.search(/^sub onAuthenticated\(/m);
+  const authenticated =
+    authAt < 0 ? "" : code.slice(authAt, code.indexOf("\nend sub", authAt));
+  record(
+    "the library choice is cleared on a new sign-in only (once, in onAuthenticated), never on sign-out",
+    (code.match(/LibraryChoiceClear\(/g) || []).length === 1 &&
+      /LibraryChoiceClear\(/.test(authenticated) &&
+      !/LibraryChoiceClear|LibraryChoiceWrite/.test(signOut),
+    "LibraryChoiceClear moved: it must run once, in onAuthenticated, and never in signOut",
   );
 });
 

@@ -84,3 +84,16 @@ out (#135, #93):
 
 Code: `src/source/platform/RegistryBudget.bs`, `src/source/app/ViewerChoicesOrder.bs`.
 
+## The library choice
+
+Which libraries of the server the viewer chose to build channels from is kept per account, next to the channel choices (`LibraryChoiceStore.bs`, rules in
+`LibraryDefaults.bs`, #233 on the Fire TV side).
+
+| section               | key                                  | value                                                                                                  |
+| --------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------ |
+| `stationbreak.lineup` | `libraries.<serverId>.<userId>`      | the line `libraries 1`, then one library id (32 lower-case hex) per line, each once, at most 32, each line ended by a line feed |
+
+Nothing else is in it: no token, URL, address, name or credential. An absent, empty or unreadable value is one state, "no choice", which goes to the
+first pick on the picker and never reads as "all libraries". A write replaces the whole value and leaves the account as it was when it fails. It
+shares the registry budget (a write keeps the reserve, evicting older accounts' channel choices first, and is refused when it cannot), and only three
+accounts keep a value. A new sign-in and Switch user clear it; sign-out and an account switch never do.

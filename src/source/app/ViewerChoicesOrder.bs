@@ -11,8 +11,9 @@ function ViewerChoicesOpen() as object
     return CreateObject("roRegistrySection", ViewerChoicesSectionName())
 end function
 
-' The registry key of an account's choices, or invalid when either ID is not a canonical ID (32 lower-case hex).
-function ViewerChoicesKey(serverId as dynamic, userId as dynamic) as dynamic
+' The registry key of an account's value in a store, "<prefix>.<serverId>.<userId>", or invalid when either ID is not a canonical ID (32 lower-case
+' hex). The one account-key helper: the channel choices ("choices") and the library choice ("libraries", platform/LibraryChoiceStore.bs) share it.
+function ViewerChoicesAccountKey(prefix as string, serverId as dynamic, userId as dynamic) as dynamic
     for each value in [serverId, userId]
         if type(value) <> "String" and type(value) <> "roString"
             return invalid
@@ -21,7 +22,12 @@ function ViewerChoicesKey(serverId as dynamic, userId as dynamic) as dynamic
             return invalid
         end if
     end for
-    return "choices." + serverId + "." + userId
+    return prefix + "." + serverId + "." + userId
+end function
+
+' The registry key of an account's choices, or invalid when either ID is not a canonical ID (32 lower-case hex).
+function ViewerChoicesKey(serverId as dynamic, userId as dynamic) as dynamic
+    return ViewerChoicesAccountKey("choices", serverId, userId)
 end function
 
 ' ---------------------------------------------------------------------------------------------------------------- the order list and eviction
