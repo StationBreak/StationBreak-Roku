@@ -1216,12 +1216,9 @@ section("4s library choice rules", () => {
       "source",
       "core",
     );
-    const files = [
-      "CanonicalId",
-      "Rating",
-      "RulesVocabulary",
-      "LibraryDefaults",
-    ].map((name) => path.join(staging, `${name}.brs`));
+    const files = ["CanonicalId", "RulesVocabulary", "LibraryDefaults"].map(
+      (name) => path.join(staging, `${name}.brs`),
+    );
     const out = execFileSync(
       path.join(root, "node_modules", ".bin", "brs"),
       [...files, path.join(root, "tests", "libraries.test.brs")],
@@ -1235,7 +1232,7 @@ section("4s library choice rules", () => {
     const expected = {
       LibraryDefaultsTest: 2,
       LibrarySelectionChange: 6,
-      Port: 4,
+      Port: 7,
     };
     const counted =
       Object.keys(tests).length === Object.keys(expected).length &&
@@ -1243,7 +1240,7 @@ section("4s library choice rules", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 45 &&
+      ran >= 60 &&
       counted &&
       !out.includes("FAIL");
     record(
@@ -2433,6 +2430,8 @@ jellyfinSection(
     "core/CanonicalId",
     "core/NameFold",
     "core/StudioFold2",
+    "core/RulesVocabulary",
+    "core/LibraryDefaults",
     "jellyfin/JfAddress",
     "jellyfin/JfAuth",
     "jellyfin/JfErrors",

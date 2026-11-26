@@ -119,9 +119,32 @@ sub portAChangeWithAnInputItCannotReadStoresNothing()
         check("listed " + FormatJson(odd), LibraryChoicesChange(good, good, odd).result = "failed")
     end for
     r = LibraryChoicesChange(good, [7], good)
-    check("a failed change keeps the choice as it was", r.result = "failed" and same(r.chosen, good))
-    unreadable = LibraryChoicesChange(7, good, good)
-    check("a choice that cannot be read is empty, never everything", unreadable.result = "failed" and same(unreadable.chosen, []))
+    check("a failed change has no choice to store", r.result = "failed" and r.chosen = invalid)
+    check("no choice yet (empty) is a failure, never everything", LibraryChoicesChange([], good, good).result = "failed")
+    check("no choice yet (invalid) is a failure, with no choice", LibraryChoicesChange(invalid, good, good).chosen = invalid)
+end sub
+
+sub portTheFirstPickIsNotAChange()
+    first = LibraryChoicesFirst(ids([12, 10, 12]))
+    check("the first pick is saved, each once, in order", first.result = "saved" and same(first.chosen, ids([12, 10])))
+    for each odd in [invalid, 7, "x", {}, [], [7], ["nope"], [ucase(idOf(171))]]
+        r = LibraryChoicesFirst(odd)
+        check("first pick " + FormatJson(odd) + " stores nothing", r.result = "failed" and r.chosen = invalid)
+    end for
+end sub
+
+sub portTickingOnlyNewLibrariesWhenEveryChosenOneIsGoneIsTheLastLibrary()
+    r = LibraryChoicesChange(ids([10]), ids([12]), ids([12]))
+    check("as in Fire", r.result = "lastLibrary" and same(r.chosen, ids([10])))
+end sub
+
+sub portTheResultWordsArePinned()
+    check("saved", LibraryResultSaved() = "saved")
+    check("last library", LibraryResultLastLibrary() = "lastLibrary")
+    check("not listed", LibraryResultNotListed() = "notListed")
+    check("failed", LibraryResultFailed() = "failed")
+    check("the kinds", same(LibraryKinds(), ["movies", "tvshows", "mixed", "homevideos", "musicvideos"]))
+    check("a kind is ticked by default but home videos", LibraryKindTickedByDefault("musicvideos") and not LibraryKindTickedByDefault("homevideos") and not LibraryKindTickedByDefault("Movies") and not LibraryKindTickedByDefault(invalid))
 end sub
 
 sub portDuplicatesNeverCountTwice()
@@ -161,6 +184,9 @@ sub main()
     begin(own, "port: a change with an input it cannot read stores nothing") : portAChangeWithAnInputItCannotReadStoresNothing()
     begin(own, "port: duplicates never count twice") : portDuplicatesNeverCountTwice()
     begin(own, "port: the decisions come in the reference's order") : portTheDecisionsComeInTheReferencesOrder()
+    begin(own, "port: the first pick is not a change") : portTheFirstPickIsNotAChange()
+    begin(own, "port: only new libraries ticked, every chosen one gone") : portTickingOnlyNewLibrariesWhenEveryChosenOneIsGoneIsTheLastLibrary()
+    begin(own, "port: the result words are pinned") : portTheResultWordsArePinned()
 
     for each group in [defaults, change, own]
         print "TESTS " + group + " " + m.tests[group].toStr()

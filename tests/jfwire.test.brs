@@ -172,6 +172,20 @@ sub main()
     check("a library listed twice is listed once, as first named", r.value[0].name = "Films")
     check("a library with no name is called Library", JfSame(r.value[4].name, "Library"))
     check("a music library is left out", r.value.count() = 5)
+    ' The kinds JfLibraryKind gives are exactly the kinds core/LibraryDefaults knows (one vocabulary, two owners that must agree).
+    ' (A view with no collection type is "mixed"; every other kind is its own collection type.)
+    check("JfLibraryKind gives mixed for no type", JfLibraryKind(invalid) = "mixed")
+    for each kind in LibraryKinds()
+        if kind <> "mixed"
+            check("JfLibraryKind gives the kind " + kind, JfLibraryKind(kind) = kind)
+        end if
+    end for
+    for each other in ["music", "books", "podcasts", "Movies", "boxsets", "playlists"]
+        check("JfLibraryKind leaves out " + other, JfLibraryKind(other) = invalid)
+    end for
+    for each library in r.value
+        check("a parsed kind is a known kind", RulesNameIn(library.kind, LibraryKinds()))
+    end for
     fails("a library with a bad id fails the answer", JfParseLibraries(resp("{`Items`:[{`Id`:`nope`,`CollectionType`:`music`}]}")), "NotJellyfin")
     fails("a library with no id fails the answer", JfParseLibraries(resp("{`Items`:[{`Name`:`x`}]}")), "NotJellyfin")
     fails("a library type that is not text fails the answer", JfParseLibraries(resp("{`Items`:[{`Id`:`" + LIB() + "`,`CollectionType`:5}]}")), "NotJellyfin")

@@ -7,12 +7,41 @@
 ' A library is { id, name, kind } as JfParseLibraries builds it (kind "movies", "tvshows", "mixed", "homevideos" or "musicvideos"); an id is a canonical
 ' item id (32 lower-case hex). Ids are compared by code point (RulesStrEq), never as associative-array keys.
 '
+' The first pick (the picker's first Done, no choice stored yet) is LibraryChoicesFirst, as Fire's LibrarySetup.choose; LibraryChoicesChange is only for
+' a choice that exists (Fire's change with no stored selection is Failed), so "no choice" can never read as "all libraries".
+'
 ' FAIL CLOSED. A listing entry that is not an object, whose id is not canonical, or whose kind is not one of the five video kinds is never ticked
 ' by default; a change with an input that cannot be read stores nothing ("failed"): it never reads as "tick everything" or "tick nothing".
 
-' The kinds of library StationBreak builds channels from (the video-capable ones, S0.3.3).
+' The kinds of library StationBreak builds channels from (the video-capable ones, S0.3.3). The single owner of the list: JfLibraryKind (JfWire.bs)
+' must give exactly these (tests/jfwire.test.brs pins the agreement).
 function LibraryKinds() as object
     return ["movies", "tvshows", "mixed", "homevideos", "musicvideos"]
+end function
+
+' Whether a library of `kind` is ticked on the picker by default: a video kind, and not home videos (Fire decision 7). Exact, by code point.
+function LibraryKindTickedByDefault(kind as dynamic) as boolean
+    if not LibraryIsText(kind)
+        return false
+    end if
+    return RulesNameIn(kind, LibraryKinds()) and not RulesStrEq(kind, "homevideos")
+end function
+
+' The words of a result of a change, as the callers compare them (never a literal elsewhere).
+function LibraryResultSaved() as string
+    return "saved"
+end function
+
+function LibraryResultLastLibrary() as string
+    return "lastLibrary"
+end function
+
+function LibraryResultNotListed() as string
+    return "notListed"
+end function
+
+function LibraryResultFailed() as string
+    return "failed"
 end function
 
 ' The ids a viewer gets by accepting the defaults on the picker: every library of `libraries` except home videos, in the listing's order, each once.
@@ -25,12 +54,9 @@ function LibraryDefaultsTicked(libraries as dynamic) as object
     for each library in libraries
         if type(library) = "roAssociativeArray"
             id = library.id
-            kind = library.kind
-            if LibraryIdUsable(id) and RatingIsString(kind)
-                if RulesNameIn(kind, LibraryKinds()) and not RulesStrEq(kind, "homevideos")
-                    if not LibraryIdIn(out, id)
-                        out.push(id)
-                    end if
+            if LibraryIdUsable(id) and LibraryKindTickedByDefault(library.kind)
+                if not LibraryIdIn(out, id)
+                    out.push(id)
                 end if
             end if
         end if
@@ -38,42 +64,58 @@ function LibraryDefaultsTicked(libraries as dynamic) as object
     return out
 end function
 
-' What changing the chosen libraries to `ticked` comes to, with `chosen` the libraries chosen now and `listed` the ids the server's last listing gave
-' (arrays of canonical ids). { result, chosen }:
+' The first pick, the picker's first Done: { result, chosen } with `ticked` the ids ticked. "saved" with `chosen` the ids, each once, in order; "failed"
+' (nothing stored, `chosen` invalid) when `ticked` is empty or is not a list of canonical ids (Fire's LibrarySetup.choose refuses an empty choice).
+function LibraryChoicesFirst(ticked as dynamic) as object
+    if not LibraryIdListUsable(ticked)
+        return { result: LibraryResultFailed(), chosen: invalid }
+    end if
+    if ticked.count() = 0
+        return { result: LibraryResultFailed(), chosen: invalid }
+    end if
+    return { result: LibraryResultSaved(), chosen: LibraryIdsDistinct(ticked) }
+end function
+
+' What changing the chosen libraries to `ticked` comes to, with `chosen` the libraries chosen now and `listed` the ids of the video libraries (the
+' JfParseLibraries kinds) the server's last listing gave (arrays of canonical ids). { result, chosen }:
 '   "saved"        stored: `chosen` is the new choice (kept chosen libraries first, in their order, then the added ones in `ticked`'s order), or it is
 '                  the choice as it was when nothing changes.
-'   "lastLibrary"  nothing stored: the change would leave no chosen library (none of the chosen ones stays ticked).
-'   "notListed"    nothing stored: a library to add is not in the last listing.
-'   "failed"       nothing stored: an input is not a list of canonical ids (an empty `ticked` is a valid input and is "lastLibrary").
-' In every case but "saved" `chosen` is the choice as it was.
+'   "lastLibrary"  nothing stored: the change would leave no chosen library (none of the chosen ones stays ticked, so ticking only new libraries when
+'                  every chosen one is gone from the listing is this too, as in Fire). `chosen` is the choice as it was.
+'   "notListed"    nothing stored: a library to add is not in the last listing. `chosen` is the choice as it was.
+'   "failed"       nothing stored, `chosen` invalid (meaningful only on "saved"): there is no choice yet (invalid, empty or not a list of canonical ids:
+'                  the first pick is LibraryChoicesFirst, never this), or `ticked` or `listed` is not a list of canonical ids. An empty `ticked` is a
+'                  valid input and is "lastLibrary".
 function LibraryChoicesChange(chosen as dynamic, ticked as dynamic, listed as dynamic) as object
-    unchanged = { result: "failed", chosen: [] }
-    if LibraryIdListUsable(chosen)
-        unchanged.chosen = LibraryIdsDistinct(chosen)
-    else
-        return unchanged
+    failed = { result: LibraryResultFailed(), chosen: invalid }
+    if not LibraryIdListUsable(chosen)
+        return failed
+    end if
+    if chosen.count() = 0
+        return failed
     end if
     if not LibraryIdListUsable(ticked) or not LibraryIdListUsable(listed)
-        return unchanged
+        return failed
     end if
+    current = LibraryIdsDistinct(chosen)
     kept = []
-    for each id in unchanged.chosen
+    for each id in current
         if LibraryIdIn(ticked, id)
             kept.push(id)
         end if
     end for
     if kept.count() = 0
-        return { result: "lastLibrary", chosen: unchanged.chosen }
+        return { result: LibraryResultLastLibrary(), chosen: current }
     end if
     added = []
     for each id in ticked
-        if not LibraryIdIn(unchanged.chosen, id) and not LibraryIdIn(added, id)
+        if not LibraryIdIn(current, id) and not LibraryIdIn(added, id)
             added.push(id)
         end if
     end for
     for each id in added
         if not LibraryIdIn(listed, id)
-            return { result: "notListed", chosen: unchanged.chosen }
+            return { result: LibraryResultNotListed(), chosen: current }
         end if
     end for
     merged = []
@@ -83,12 +125,18 @@ function LibraryChoicesChange(chosen as dynamic, ticked as dynamic, listed as dy
     for each id in added
         merged.push(id)
     end for
-    return { result: "saved", chosen: merged }
+    return { result: LibraryResultSaved(), chosen: merged }
+end function
+
+' Whether `value` is text (a String or a boxed roString).
+function LibraryIsText(value as dynamic) as boolean
+    kind = type(value)
+    return kind = "String" or kind = "roString"
 end function
 
 ' Whether `id` is a canonical item id (32 lower-case hex characters): text, and StrictId reads it.
 function LibraryIdUsable(id as dynamic) as boolean
-    if not RatingIsString(id)
+    if not LibraryIsText(id)
         return false
     end if
     return StrictId(id) <> invalid
@@ -109,12 +157,7 @@ end function
 
 ' Whether `id` is in `list` (by code point).
 function LibraryIdIn(list as object, id as string) as boolean
-    for each other in list
-        if RulesStrEq(other, id)
-            return true
-        end if
-    end for
-    return false
+    return RulesNameIn(id, list)
 end function
 
 ' `list` with each id once, in order.
