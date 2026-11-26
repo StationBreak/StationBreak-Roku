@@ -1232,7 +1232,7 @@ section("4s library choice rules", () => {
     const expected = {
       LibraryDefaultsTest: 2,
       LibrarySelectionChange: 6,
-      Port: 7,
+      Port: 8,
     };
     const counted =
       Object.keys(tests).length === Object.keys(expected).length &&

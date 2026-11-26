@@ -127,10 +127,23 @@ end sub
 sub portTheFirstPickIsNotAChange()
     first = LibraryChoicesFirst(ids([12, 10, 12]))
     check("the first pick is saved, each once, in order", first.result = "saved" and same(first.chosen, ids([12, 10])))
-    for each odd in [invalid, 7, "x", {}, [], [7], ["nope"], [ucase(idOf(171))]]
+    empty = LibraryChoicesFirst([])
+    check("a readable empty first pick is the last library, like a change", empty.result = "lastLibrary" and empty.chosen = invalid)
+    check("the same word as a change that leaves nothing", LibraryChoicesChange(ids([10]), [], ids([10])).result = empty.result)
+    for each odd in [invalid, 7, "x", {}, [7], ["nope"], [ucase(idOf(171))]]
         r = LibraryChoicesFirst(odd)
         check("first pick " + FormatJson(odd) + " stores nothing", r.result = "failed" and r.chosen = invalid)
     end for
+end sub
+
+sub portNoChoiceRoutesToTheFirstPick()
+    ' The slice-2 loader's one "no choice" state (absent, empty or unreadable stored value) is never a change: a change fails, the first pick recovers.
+    ticks = ids([10, 12])
+    for each noChoice in [invalid, [], 7, ["nope"]]
+        check("a change from no choice " + FormatJson(noChoice) + " fails", LibraryChoicesChange(noChoice, ticks, ticks).result = "failed")
+    end for
+    r = LibraryChoicesFirst(ticks)
+    check("the first pick from explicit ticks recovers it", r.result = "saved" and same(r.chosen, ticks))
 end sub
 
 sub portTickingOnlyNewLibrariesWhenEveryChosenOneIsGoneIsTheLastLibrary()
@@ -186,6 +199,7 @@ sub main()
     begin(own, "port: the decisions come in the reference's order") : portTheDecisionsComeInTheReferencesOrder()
     begin(own, "port: the first pick is not a change") : portTheFirstPickIsNotAChange()
     begin(own, "port: only new libraries ticked, every chosen one gone") : portTickingOnlyNewLibrariesWhenEveryChosenOneIsGoneIsTheLastLibrary()
+    begin(own, "port: no choice routes to the first pick") : portNoChoiceRoutesToTheFirstPick()
     begin(own, "port: the result words are pinned") : portTheResultWordsArePinned()
 
     for each group in [defaults, change, own]

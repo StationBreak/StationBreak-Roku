@@ -10,11 +10,18 @@
 ' The first pick (the picker's first Done, no choice stored yet) is LibraryChoicesFirst, as Fire's LibrarySetup.choose; LibraryChoicesChange is only for
 ' a choice that exists (Fire's change with no stored selection is Failed), so "no choice" can never read as "all libraries".
 '
+' ROUTING (slices 2 and 5). The stored-choice loader maps an absent, an empty and an unreadable stored value to ONE state, "no choice", and "no choice"
+' always goes to LibraryChoicesFirst (explicit ticks, never "all libraries"), so a corrupt stored value is recoverable and never a dead end.
+' LibraryChoicesChange answers "failed" for that state (and for unreadable ticks or listing) and is never the way out of it. Both functions answer
+' "lastLibrary" for a readable `ticked` that leaves nothing ticked, so the picker shows the same "keep at least one" message in both flows (Fire
+' types that refusal only in change; its choose refuses an empty choice as a plain failure: this is the one deliberate difference).
+' The Library* helpers below the two decisions (LibraryIsText, LibraryIdUsable, LibraryIdListUsable, LibraryIdIn, LibraryIdsDistinct) are internal.
+'
 ' FAIL CLOSED. A listing entry that is not an object, whose id is not canonical, or whose kind is not one of the five video kinds is never ticked
 ' by default; a change with an input that cannot be read stores nothing ("failed"): it never reads as "tick everything" or "tick nothing".
 
-' The kinds of library StationBreak builds channels from (the video-capable ones, S0.3.3). The single owner of the list: JfLibraryKind (JfWire.bs)
-' must give exactly these (tests/jfwire.test.brs pins the agreement).
+' The kinds of library StationBreak builds channels from (the video-capable ones, S0.3.3). JfLibraryKind (JfWire.bs) keeps its own mapping of the
+' server's collection types; this list is the one the choice rules use, and tests/jfwire.test.brs pins that the two agree.
 function LibraryKinds() as object
     return ["movies", "tvshows", "mixed", "homevideos", "musicvideos"]
 end function
@@ -64,14 +71,15 @@ function LibraryDefaultsTicked(libraries as dynamic) as object
     return out
 end function
 
-' The first pick, the picker's first Done: { result, chosen } with `ticked` the ids ticked. "saved" with `chosen` the ids, each once, in order; "failed"
-' (nothing stored, `chosen` invalid) when `ticked` is empty or is not a list of canonical ids (Fire's LibrarySetup.choose refuses an empty choice).
+' The first pick, the picker's first Done: { result, chosen } with `ticked` the ids ticked. "saved" with `chosen` the ids, each once, in order;
+' "lastLibrary" (nothing stored, `chosen` invalid) when `ticked` is a readable empty list; "failed" (nothing stored, `chosen` invalid) when `ticked`
+' is not a list of canonical ids.
 function LibraryChoicesFirst(ticked as dynamic) as object
     if not LibraryIdListUsable(ticked)
         return { result: LibraryResultFailed(), chosen: invalid }
     end if
     if ticked.count() = 0
-        return { result: LibraryResultFailed(), chosen: invalid }
+        return { result: LibraryResultLastLibrary(), chosen: invalid }
     end if
     return { result: LibraryResultSaved(), chosen: LibraryIdsDistinct(ticked) }
 end function
@@ -128,13 +136,13 @@ function LibraryChoicesChange(chosen as dynamic, ticked as dynamic, listed as dy
     return { result: LibraryResultSaved(), chosen: merged }
 end function
 
-' Whether `value` is text (a String or a boxed roString).
+' Internal. Whether `value` is text (a String or a boxed roString).
 function LibraryIsText(value as dynamic) as boolean
     kind = type(value)
     return kind = "String" or kind = "roString"
 end function
 
-' Whether `id` is a canonical item id (32 lower-case hex characters): text, and StrictId reads it.
+' Internal. Whether `id` is a canonical item id (32 lower-case hex characters): text, and StrictId reads it.
 function LibraryIdUsable(id as dynamic) as boolean
     if not LibraryIsText(id)
         return false
@@ -142,7 +150,7 @@ function LibraryIdUsable(id as dynamic) as boolean
     return StrictId(id) <> invalid
 end function
 
-' Whether `list` is an array of canonical ids.
+' Internal. Whether `list` is an array of canonical ids.
 function LibraryIdListUsable(list as dynamic) as boolean
     if type(list) <> "roArray"
         return false
@@ -155,12 +163,12 @@ function LibraryIdListUsable(list as dynamic) as boolean
     return true
 end function
 
-' Whether `id` is in `list` (by code point).
+' Internal. Whether `id` is in `list` (by code point).
 function LibraryIdIn(list as object, id as string) as boolean
     return RulesNameIn(id, list)
 end function
 
-' `list` with each id once, in order.
+' Internal. `list` with each id once, in order.
 function LibraryIdsDistinct(list as object) as object
     out = []
     for each id in list
