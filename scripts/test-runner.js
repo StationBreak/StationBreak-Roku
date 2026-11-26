@@ -1205,6 +1205,59 @@ section("4n2 kid hold and grown-up hold", () => {
   }
 });
 
+// 4s. The library choice rules (Roku item 3, library selection, slice 1), run headlessly: LibraryDefaults.bs, the pure defaults and decisions ported from
+// the Fire TV app's LibraryDefaultsTest (2) and LibrarySelection.change (6 decisions), then this port's own fail-closed cases. Every test is counted.
+section("4s library choice rules", () => {
+  try {
+    const staging = path.join(
+      root,
+      "out",
+      ".roku-deploy-staging",
+      "source",
+      "core",
+    );
+    const files = [
+      "CanonicalId",
+      "Rating",
+      "RulesVocabulary",
+      "LibraryDefaults",
+    ].map((name) => path.join(staging, `${name}.brs`));
+    const out = execFileSync(
+      path.join(root, "node_modules", ".bin", "brs"),
+      [...files, path.join(root, "tests", "libraries.test.brs")],
+      { cwd: root, encoding: "utf-8" },
+    );
+    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+    const ran = done !== null ? Number(done[1]) : 0;
+    const tests = {};
+    for (const [, group, n] of out.matchAll(/^TESTS (\S+) (\d+)$/gm))
+      tests[group] = Number(n);
+    const expected = {
+      LibraryDefaultsTest: 2,
+      LibrarySelectionChange: 6,
+      Port: 4,
+    };
+    const counted =
+      Object.keys(tests).length === Object.keys(expected).length &&
+      Object.entries(expected).every(([group, n]) => tests[group] === n);
+    const ok =
+      done !== null &&
+      Number(done[2]) === 0 &&
+      ran >= 45 &&
+      counted &&
+      !out.includes("FAIL");
+    record(
+      "library choice rules",
+      ok,
+      ok
+        ? ""
+        : `ran ${ran}, tests ${JSON.stringify(tests)}: ${out.trim().slice(0, 2000)}`,
+    );
+  } catch (e) {
+    record("library choice rules", false, e.message);
+  }
+});
+
 // 4n3. The lineup leaves, Recipe and Theme (issue #7, slice 2), run headlessly: LineupDefaults, TmdbGenres, HouseholdSources,
 // Recipe (with Band and LeftoversRecipe), Theme (NameMatcher, anchors, themes) and CurationTables. Vega's lineupLeaves (10 tests),
 // recipe (9) and the reference's NameMatcherTest (7), then this port's own cases. The
@@ -4356,6 +4409,7 @@ const sectionWeights = {
   "4 strict json": 65,
   "4b strict json bytes": 2,
   "4c rules vocabulary": 1,
+  "4s library choice rules": 1,
   "4d name fold": 3,
   "4d2 studio fold 2": 6,
   "4e rules fields": 1,

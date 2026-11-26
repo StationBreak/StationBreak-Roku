@@ -1,0 +1,129 @@
+' The library choice rules: which libraries are ticked by default, and what a change of the chosen ones comes to. Pure: no registry, no request, no
+' screen. Ported from the Fire TV app (the reference at 94c4c413): LibraryDefaults.kt (the picker's defaults, S0.5.4, decision 7) and the decisions of
+' LibrarySelection.change (changeOnce: the last library, a library the server did not list), spec 26 Part 4. Fire stores the choice in a database
+' cache with stamps, a seq, an "adding" set and a repair of what is on air; Roku keeps no cache (the lineup is worked out afresh from a fresh fetch),
+' so none of that is here: a library the viewer ticks simply joins the next lineup build, and one unticked is gone from it.
+'
+' A library is { id, name, kind } as JfParseLibraries builds it (kind "movies", "tvshows", "mixed", "homevideos" or "musicvideos"); an id is a canonical
+' item id (32 lower-case hex). Ids are compared by code point (RulesStrEq), never as associative-array keys.
+'
+' FAIL CLOSED. A listing entry that is not an object, whose id is not canonical, or whose kind is not one of the five video kinds is never ticked
+' by default; a change with an input that cannot be read stores nothing ("failed"): it never reads as "tick everything" or "tick nothing".
+
+' The kinds of library StationBreak builds channels from (the video-capable ones, S0.3.3).
+function LibraryKinds() as object
+    return ["movies", "tvshows", "mixed", "homevideos", "musicvideos"]
+end function
+
+' The ids a viewer gets by accepting the defaults on the picker: every library of `libraries` except home videos, in the listing's order, each once.
+' Anything that is not a library (see above) is left out. Nothing ticked when only home videos (or nothing readable) is listed.
+function LibraryDefaultsTicked(libraries as dynamic) as object
+    out = []
+    if type(libraries) <> "roArray"
+        return out
+    end if
+    for each library in libraries
+        if type(library) = "roAssociativeArray"
+            id = library.id
+            kind = library.kind
+            if LibraryIdUsable(id) and RatingIsString(kind)
+                if RulesNameIn(kind, LibraryKinds()) and not RulesStrEq(kind, "homevideos")
+                    if not LibraryIdIn(out, id)
+                        out.push(id)
+                    end if
+                end if
+            end if
+        end if
+    end for
+    return out
+end function
+
+' What changing the chosen libraries to `ticked` comes to, with `chosen` the libraries chosen now and `listed` the ids the server's last listing gave
+' (arrays of canonical ids). { result, chosen }:
+'   "saved"        stored: `chosen` is the new choice (kept chosen libraries first, in their order, then the added ones in `ticked`'s order), or it is
+'                  the choice as it was when nothing changes.
+'   "lastLibrary"  nothing stored: the change would leave no chosen library (none of the chosen ones stays ticked).
+'   "notListed"    nothing stored: a library to add is not in the last listing.
+'   "failed"       nothing stored: an input is not a list of canonical ids (an empty `ticked` is a valid input and is "lastLibrary").
+' In every case but "saved" `chosen` is the choice as it was.
+function LibraryChoicesChange(chosen as dynamic, ticked as dynamic, listed as dynamic) as object
+    unchanged = { result: "failed", chosen: [] }
+    if LibraryIdListUsable(chosen)
+        unchanged.chosen = LibraryIdsDistinct(chosen)
+    else
+        return unchanged
+    end if
+    if not LibraryIdListUsable(ticked) or not LibraryIdListUsable(listed)
+        return unchanged
+    end if
+    kept = []
+    for each id in unchanged.chosen
+        if LibraryIdIn(ticked, id)
+            kept.push(id)
+        end if
+    end for
+    if kept.count() = 0
+        return { result: "lastLibrary", chosen: unchanged.chosen }
+    end if
+    added = []
+    for each id in ticked
+        if not LibraryIdIn(unchanged.chosen, id) and not LibraryIdIn(added, id)
+            added.push(id)
+        end if
+    end for
+    for each id in added
+        if not LibraryIdIn(listed, id)
+            return { result: "notListed", chosen: unchanged.chosen }
+        end if
+    end for
+    merged = []
+    for each id in kept
+        merged.push(id)
+    end for
+    for each id in added
+        merged.push(id)
+    end for
+    return { result: "saved", chosen: merged }
+end function
+
+' Whether `id` is a canonical item id (32 lower-case hex characters): text, and StrictId reads it.
+function LibraryIdUsable(id as dynamic) as boolean
+    if not RatingIsString(id)
+        return false
+    end if
+    return StrictId(id) <> invalid
+end function
+
+' Whether `list` is an array of canonical ids.
+function LibraryIdListUsable(list as dynamic) as boolean
+    if type(list) <> "roArray"
+        return false
+    end if
+    for each id in list
+        if not LibraryIdUsable(id)
+            return false
+        end if
+    end for
+    return true
+end function
+
+' Whether `id` is in `list` (by code point).
+function LibraryIdIn(list as object, id as string) as boolean
+    for each other in list
+        if RulesStrEq(other, id)
+            return true
+        end if
+    end for
+    return false
+end function
+
+' `list` with each id once, in order.
+function LibraryIdsDistinct(list as object) as object
+    out = []
+    for each id in list
+        if not LibraryIdIn(out, id)
+            out.push(id)
+        end if
+    end for
+    return out
+end function
