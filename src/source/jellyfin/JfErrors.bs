@@ -222,3 +222,14 @@ function JfNextPage(startIndex as integer, received as integer, total as dynamic
     end if
     return JfOk({ startIndex: nextStart, limit: limit })
 end function
+
+' The reason name of a task that was cancelled (a sign-out, a restart): not one of the server's error kinds (JfErrorKinds mirrors the reference's), so the scene ignores it
+' (ResultGate.bs) and no message is ever written for it.
+function JfCancelledReason() as string
+    return "Cancelled"
+end function
+
+' { ok: false, reason: "Cancelled", causes: [] }: the result of a task whose `cancel` came. A constant, never rebuilt from an answer.
+function JfCancelled() as object
+    return { ok: false, reason: JfCancelledReason(), causes: [] }
+end function

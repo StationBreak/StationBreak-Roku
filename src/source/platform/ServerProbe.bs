@@ -31,12 +31,3 @@ function fetchServerInfo(session as object) as dynamic
     end if
     return JfOk({ id: id, name: name })
 end function
-
-' The server's canonical id from its public info, or a typed failure (see fetchServerInfo).
-function fetchServerId(session as object) as dynamic
-    info = fetchServerInfo(session)
-    if not info.ok
-        return info
-    end if
-    return JfOk(info.value.id)
-end function

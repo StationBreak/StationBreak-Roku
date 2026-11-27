@@ -8,7 +8,7 @@ end sub
 ' Runs on the task's own thread.
 sub fetch()
     if m.top.cancel
-        m.top.result = JfFail("SessionExpired")
+        m.top.result = JfCancelled()
         return
     end if
     session = storedSession()
@@ -16,16 +16,16 @@ sub fetch()
         m.top.result = JfFail("SessionExpired")
         return
     end if
-    probed = fetchServerId(session)
+    probed = fetchServerInfo(session)
     if m.top.cancel
-        m.top.result = JfFail("SessionExpired")
+        m.top.result = JfCancelled()
         return
     end if
     if not probed.ok
         m.top.result = probed
         return
     end if
-    serverId = probed.value
+    serverId = probed.value.id
     if m.top.checkOnly
         m.top.result = checkSession(session)
         return
@@ -40,7 +40,11 @@ sub fetch()
         ' here on the Task thread; the token is never on a field or in the state.
         ' A cancel from the scene (sign-out, even when the store could not be cleared) stops it as well.
         latest = storedSession()
-        if m.top.cancel or not JfSessionSame(session, latest)
+        if m.top.cancel
+            current = { kind: "failed", failure: JfCancelled() }
+            exit while
+        end if
+        if not JfSessionSame(session, latest)
             current = JfSnapFail(JfFail("SessionExpired"))
             exit while
         end if
@@ -62,7 +66,10 @@ end sub
 ' Whether the server still takes `session`: one token-bearing call (the user's libraries), sent only if the stored session is still this one
 ' and no cancel came. { ok: true, value: invalid } when it answered, else its typed failure (a 401 is SessionExpired, JfErrors.bs).
 function checkSession(session as object) as object
-    if m.top.cancel or not JfSessionSame(session, storedSession())
+    if m.top.cancel
+        return JfCancelled()
+    end if
+    if not JfSessionSame(session, storedSession())
         return JfFail("SessionExpired")
     end if
     asked = JfReqLibraries()

@@ -25,7 +25,6 @@
     </interface>
     <script type="text/brightscript" uri="pkg:/components/LibrariesTask.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/StrictJson.bs" />
-    <script type="text/brightscript" uri="pkg:/source/core/StrictJsonBytes.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/CanonicalId.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/NameFold.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/RulesVocabulary.bs" />

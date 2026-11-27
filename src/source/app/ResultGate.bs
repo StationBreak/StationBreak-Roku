@@ -136,5 +136,26 @@ function ResultGateSnapshot(view as object, result as dynamic) as boolean
     if not ResultGateSameSignIn(view)
         return false
     end if
-    return ResultGateIsBool(result.ok)
+    if not ResultGateIsBool(result.ok)
+        return false
+    end if
+    ' A task that was cancelled (JfCancelled) is never acted on, whatever node sent it.
+    if result.ok = false and ResultGateIsText(result.reason)
+        if result.reason = ResultGateCancelledReason()
+            return false
+        end if
+    end if
+    return true
+end function
+
+' The reason of a task that was cancelled (JfCancelled in jellyfin/JfErrors.bs, which owns it; tests/resultgate.test.brs and tests/jferrors.test.brs pin both spellings): its
+' result is never acted on.
+function ResultGateCancelledReason() as string
+    return "Cancelled"
+end function
+
+' The states a session load can be in, as LiveScene.bs sets m.loadState: the ONE list (a runner check fails if the scene sets a word that is not here). "" is no load.
+' "expired" is set when the load ended in SessionExpired (the scene is signing out); "refused" when the lineup was refused (nothing to air).
+function LiveLoadStates() as object
+    return ["loading", "choosing", "ready", "failed", "refused", "expired"]
 end function

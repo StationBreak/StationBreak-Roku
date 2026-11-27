@@ -9,7 +9,7 @@ end sub
 ' Runs on the task's own thread.
 sub route()
     if m.top.cancel
-        m.top.result = JfFail("SessionExpired")
+        m.top.result = JfCancelled()
         return
     end if
     session = taskStoredSession()
@@ -19,7 +19,7 @@ sub route()
     end if
     info = fetchServerInfo(session)
     if m.top.cancel
-        m.top.result = JfFail("SessionExpired")
+        m.top.result = JfCancelled()
         return
     end if
     if not info.ok
@@ -30,7 +30,11 @@ sub route()
     choice = LibraryChoiceReadState(AccountValuesOpen(), info.value.id, session.userId)
     ' The session is checked again before the one token-bearing call: taskSessionStill needs the scene to still be signed in with this token AND the stored session to be the
     ' same one (a sign-out, or a sign-in as another user, ends it), else nothing is sent. A cancel from the scene stops it as well.
-    if m.top.cancel or not taskSessionStill(session)
+    if m.top.cancel
+        m.top.result = JfCancelled()
+        return
+    end if
+    if not taskSessionStill(session)
         m.top.result = JfFail("SessionExpired")
         return
     end if
@@ -41,7 +45,7 @@ sub route()
     end if
     answer = JfRunCall(asked.value, session, "libraries", {})
     if m.top.cancel
-        m.top.result = JfFail("SessionExpired")
+        m.top.result = JfCancelled()
         return
     end if
     if not answer.ok

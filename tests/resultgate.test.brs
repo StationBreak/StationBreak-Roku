@@ -56,6 +56,8 @@ sub main()
 
     ' ---- the snapshot result ----
     check("a snapshot result while loading, from the current node, with a session, is taken", ResultGateSnapshot(viewOf("session", "loading"), { ok: true, value: {} }))
+    check("a cancelled task's result is never acted on, whatever node sent it", not ResultGateSnapshot(viewOf("session", "loading"), { ok: false, reason: "Cancelled", causes: [] }) and ResultGateCancelledReason() = "Cancelled")
+    check("the load states are one list of six", LiveLoadStates().count() = 6 and LiveLoadStates()[0] = "loading" and LiveLoadStates()[5] = "expired")
     check("a failure is taken the same way (SessionExpired included)", ResultGateSnapshot(viewOf("session", "loading"), { ok: false, reason: "SessionExpired" }))
     stale = viewOf("session", "loading")
     stale.senderCurrent = false
