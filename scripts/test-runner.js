@@ -1232,7 +1232,7 @@ section("4s library choice rules", () => {
     const expected = {
       LibraryDefaultsTest: 2,
       LibrarySelectionChange: 6,
-      Port: 8,
+      Port: 9,
     };
     const counted =
       Object.keys(tests).length === Object.keys(expected).length &&
@@ -2653,6 +2653,7 @@ jellyfinSection(
     "core/PoolEvaluator",
     "core/GroupCollections",
     "core/EpochPool",
+    "core/LibraryDefaults",
     "jellyfin/JfAddress",
     "jellyfin/JfAuth",
     "jellyfin/JfErrors",

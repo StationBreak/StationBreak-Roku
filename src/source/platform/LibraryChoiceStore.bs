@@ -136,14 +136,30 @@ end function
 
 ' The account's chosen library ids (canonical, each once, in the order stored), or invalid, "no choice", when nothing readable is stored.
 function LibraryChoiceRead(section as object, serverId as dynamic, userId as dynamic) as dynamic
+    read = LibraryChoiceReadState(section, serverId, userId)
+    if read.state = LibraryChoiceStateChosen()
+        return read.ids
+    end if
+    return invalid
+end function
+
+' What is stored for the account, as the fetch needs it: { state, ids } with `state` LibraryChoiceStateAbsent() (nothing stored: the defaults),
+' LibraryChoiceStateChosen() (`ids` the choice) or LibraryChoiceStateUnreadable() (something is stored that cannot be read, or the account is not canonical:
+' fails closed, never the defaults and never every library). LibraryChoiceRead is the picker's view of the same thing, where absent and unreadable are both
+' "no choice" (the first pick recovers either).
+function LibraryChoiceReadState(section as object, serverId as dynamic, userId as dynamic) as object
     key = LibraryChoiceKey(serverId, userId)
     if key = invalid
-        return invalid
+        return { state: LibraryChoiceStateUnreadable(), ids: [] }
     end if
     if not section.Exists(key)
-        return invalid
+        return { state: LibraryChoiceStateAbsent(), ids: [] }
     end if
-    return LibraryChoiceDecode(section.Read(key))
+    ids = LibraryChoiceDecode(section.Read(key))
+    if ids = invalid
+        return { state: LibraryChoiceStateUnreadable(), ids: [] }
+    end if
+    return { state: LibraryChoiceStateChosen(), ids: ids }
 end function
 
 ' Saves the account's library choice whole, and says why not when it does not: LibraryChoiceSaved(), LibraryChoiceInvalid() (nothing was written),

@@ -71,6 +71,115 @@ function LibraryDefaultsTicked(libraries as dynamic) as object
     return out
 end function
 
+' The states of a stored library choice as the fetch is told (LibraryChoiceReadState, platform/LibraryChoiceStore.bs): nothing is stored (the defaults), a
+' choice is stored, or something is stored that cannot be read (fails closed: the picker, never the defaults, never every library).
+function LibraryChoiceStateAbsent() as string
+    return "absent"
+end function
+
+function LibraryChoiceStateChosen() as string
+    return "chosen"
+end function
+
+function LibraryChoiceStateUnreadable() as string
+    return "unreadable"
+end function
+
+' Why a fetch has no library to read: the server lists no video library at all; none of the chosen libraries is listed any more; no choice is stored and only
+' home videos are listed; the stored choice cannot be read (or is not a choice). Different remedies, so the router does not re-derive them.
+function LibraryWhyNoVideoLibraries() as string
+    return "noVideoLibraries"
+end function
+
+function LibraryWhyChosenGone() as string
+    return "chosenGone"
+end function
+
+function LibraryWhyOnlyHomeVideos() as string
+    return "onlyHomeVideos"
+end function
+
+function LibraryWhyChoiceUnreadable() as string
+    return "choiceUnreadable"
+end function
+
+function LibraryWhyWords() as object
+    return [LibraryWhyNoVideoLibraries(), LibraryWhyChosenGone(), LibraryWhyOnlyHomeVideos(), LibraryWhyChoiceUnreadable()]
+end function
+
+' The libraries a fetch reads: { libraries, why }. `listed` is the server's listing (JfParseLibraries: { id, name, kind } of the video libraries) and `choice` the
+' stored choice, { state, ids }: absent (the defaults, LibraryDefaultsTicked, so home videos are not read, Fire decision 7), chosen (`ids` canonical ids) or
+' unreadable. `libraries` are the entries of `listed` whose id is wanted, in the listing's order, each once: a chosen id the server does not list is dropped
+' (it is not read, and nothing else takes its place). `libraries` is EMPTY, never "every library", when nothing is left, and then `why` is one of the
+' LibraryWhy words (otherwise ""). A `choice` that is not { state, ids } with a known state, a chosen one whose ids are not a non-empty list of canonical ids,
+' and an unreadable one are all "choiceUnreadable". The one owner of what a choice means: callers pass it through.
+function LibrariesToRead(choice as dynamic, listed as dynamic) as object
+    none = { libraries: [], why: LibraryWhyNoVideoLibraries() }
+    if type(listed) <> "roArray"
+        return none
+    end if
+    video = []
+    for each library in listed
+        if LibraryIsVideoEntry(library) and not LibraryIdIn(video, library.id)
+            video.push(library.id)
+        end if
+    end for
+    if video.count() = 0
+        return none
+    end if
+    unreadable = { libraries: [], why: LibraryWhyChoiceUnreadable() }
+    if type(choice) <> "roAssociativeArray"
+        return unreadable
+    end if
+    state = choice.state
+    wanted = []
+    absent = false
+    if not LibraryIsText(state)
+        return unreadable
+    else if RulesStrEq(state, LibraryChoiceStateAbsent())
+        absent = true
+        wanted = LibraryDefaultsTicked(listed)
+    else if RulesStrEq(state, LibraryChoiceStateChosen())
+        if not LibraryIdListUsable(choice.ids)
+            return unreadable
+        end if
+        if choice.ids.count() = 0
+            return unreadable
+        end if
+        wanted = choice.ids
+    else
+        return unreadable
+    end if
+    out = []
+    seen = []
+    for each library in listed
+        if LibraryIsVideoEntry(library)
+            if LibraryIdIn(wanted, library.id) and not LibraryIdIn(seen, library.id)
+                seen.push(library.id)
+                out.push(library)
+            end if
+        end if
+    end for
+    if out.count() > 0
+        return { libraries: out, why: "" }
+    end if
+    if absent
+        return { libraries: [], why: LibraryWhyOnlyHomeVideos() }
+    end if
+    return { libraries: [], why: LibraryWhyChosenGone() }
+end function
+
+' Internal. Whether `library` is a listing entry of a video kind with a canonical id.
+function LibraryIsVideoEntry(library as dynamic) as boolean
+    if type(library) <> "roAssociativeArray"
+        return false
+    end if
+    if not LibraryIdUsable(library.id) or not LibraryIsText(library.kind)
+        return false
+    end if
+    return RulesNameIn(library.kind, LibraryKinds())
+end function
+
 ' The first pick, the picker's first Done: { result, chosen } with `ticked` the ids ticked. "saved" with `chosen` the ids, each once, in order;
 ' "lastLibrary" (nothing stored, `chosen` invalid) when `ticked` is a readable empty list; "failed" (nothing stored, `chosen` invalid) when `ticked`
 ' is not a list of canonical ids.

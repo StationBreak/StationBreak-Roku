@@ -4,11 +4,11 @@
 ' ViewerChoices.bs so the sign-in screen can build the registry budget without the whole lineup engine in its scope. Needs AccountKey.bs.
 
 function ViewerChoicesSectionName() as string
-    return "stationbreak.lineup"
+    return AccountValuesSectionName()
 end function
 
 function ViewerChoicesOpen() as object
-    return CreateObject("roRegistrySection", ViewerChoicesSectionName())
+    return AccountValuesOpen()
 end function
 
 ' The registry key of an account's choices, or invalid when either ID is not a canonical ID (32 lower-case hex). The shape is AccountKey.bs's.

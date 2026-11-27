@@ -151,6 +151,38 @@ sub portTickingOnlyNewLibrariesWhenEveryChosenOneIsGoneIsTheLastLibrary()
     check("as in Fire", r.result = "lastLibrary" and same(r.chosen, ids([10])))
 end sub
 
+function absent() as object
+    return { state: "absent", ids: [] }
+end function
+
+function chosen(list as object) as object
+    return { state: "chosen", ids: list }
+end function
+
+sub portLibrariesToReadHonoursTheChoice()
+    listed = [library(10, "movies"), library(11, "homevideos"), library(12, "tvshows"), library(13, "mixed")]
+    plan = LibrariesToRead(absent(), listed)
+    read = plan.libraries
+    check("no choice reads the defaults, in listing order", read.count() = 3 and read[0].id = idOf(10) and read[1].id = idOf(12) and read[2].id = idOf(13) and plan.why = "")
+    read = LibrariesToRead(chosen(ids([13, 11, 99, 13])), listed).libraries
+    check("a choice reads the listed ones in LISTING order, each once, unlisted dropped, home videos when chosen", read.count() = 2 and read[0].id = idOf(11) and read[1].id = idOf(13))
+    gone = LibrariesToRead(chosen(ids([99])), listed)
+    check("nothing listed from the choice reads nothing, why chosenGone", gone.libraries.count() = 0 and gone.why = LibraryWhyChosenGone())
+    check("an empty chosen list is unreadable, never everything", LibrariesToRead(chosen([]), listed).libraries.count() = 0 and LibrariesToRead(chosen([]), listed).why = LibraryWhyChoiceUnreadable())
+    check("an unreadable state is unreadable", LibrariesToRead({ state: "unreadable", ids: [] }, listed).why = LibraryWhyChoiceUnreadable() and LibrariesToRead({ state: "unreadable", ids: [] }, listed).libraries.count() = 0)
+    for each odd in [invalid, 7, "x", {}, chosen([7]), chosen(["nope"]), { state: "weird", ids: [] }, { state: 7, ids: [] }, { ids: ids([10]) }]
+        odds = LibrariesToRead(odd, listed)
+        check("a choice that is not a choice reads nothing, never everything: " + FormatJson(odd), odds.libraries.count() = 0 and odds.why = LibraryWhyChoiceUnreadable())
+    end for
+    for each odd in [invalid, 7, "x", {}, []]
+        check("a listing that is not a list, or empty, reads nothing, why noVideoLibraries", LibrariesToRead(absent(), odd).libraries.count() = 0 and LibrariesToRead(absent(), odd).why = LibraryWhyNoVideoLibraries())
+    end for
+    check("only home videos listed and no choice: onlyHomeVideos", LibrariesToRead(absent(), [library(11, "homevideos")]).why = LibraryWhyOnlyHomeVideos())
+    check("entries that are not libraries are never read", LibrariesToRead(chosen(ids([10])), [7, invalid, { id: "nope" }, library(10, "movies")]).libraries.count() = 1)
+    check("an entry of no video kind is not read, even when chosen", LibrariesToRead(chosen(ids([10])), [{ id: idOf(10), name: "n", kind: "podcasts" }]).why = LibraryWhyNoVideoLibraries())
+    check("the why words are fixed", LibraryWhyWords().count() = 4 and LibraryChoiceStateAbsent() = "absent" and LibraryChoiceStateChosen() = "chosen" and LibraryChoiceStateUnreadable() = "unreadable")
+end sub
+
 sub portTheResultWordsArePinned()
     check("saved", LibraryResultSaved() = "saved")
     check("last library", LibraryResultLastLibrary() = "lastLibrary")
@@ -200,6 +232,7 @@ sub main()
     begin(own, "port: the first pick is not a change") : portTheFirstPickIsNotAChange()
     begin(own, "port: only new libraries ticked, every chosen one gone") : portTickingOnlyNewLibrariesWhenEveryChosenOneIsGoneIsTheLastLibrary()
     begin(own, "port: no choice routes to the first pick") : portNoChoiceRoutesToTheFirstPick()
+    begin(own, "port: the libraries a fetch reads honour the choice") : portLibrariesToReadHonoursTheChoice()
     begin(own, "port: the result words are pinned") : portTheResultWordsArePinned()
 
     for each group in [defaults, change, own]
