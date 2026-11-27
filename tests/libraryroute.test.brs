@@ -79,6 +79,18 @@ sub main()
         check("a value that is not a failure is an error: " + FormatJson(odd), is(LibraryRouteAfterFetchFailure(odd), "error", ""))
     end for
 
+    ' ---- after a failed fetch: the router's listing is stale, so run it again once, then the card ----
+    for each route in ["picker", "noLibraries"]
+        plan = { route: route, why: "chosenGone" }
+        check("a " + route + " plan after a failed fetch restarts the router once", LibraryAfterFetchAction(plan, false) = "restart")
+        check("and the card the second time (no loop)", LibraryAfterFetchAction(plan, true) = "card")
+    end for
+    check("an error plan after a failed fetch is the card, restarted or not", LibraryAfterFetchAction({ route: "error", why: "" }, false) = "card" and LibraryAfterFetchAction({ route: "error", why: "" }, true) = "card")
+    check("a fetch plan is never acted on after a failed fetch", LibraryAfterFetchAction({ route: "fetch", why: "" }, false) = "card")
+    for each odd in [invalid, 7, "x", {}, { route: 7 }]
+        check("a plan that is not a plan is the card: " + FormatJson(odd), LibraryAfterFetchAction(odd, false) = "card")
+    end for
+
     ' ---- a cancelled task is its own reason, owned by JfErrors and agreed with the gate ----
     check("the cancelled result is typed and agrees with the gate's word", JfCancelledReason() = "Cancelled" and ResultGateCancelledReason() = JfCancelledReason() and not JfCancelled().ok and JfCancelled().reason = "Cancelled" and JfCancelled().causes.count() = 0 and JfCancelled().count() = 3)
     kinds = JfErrorKinds()
@@ -96,7 +108,12 @@ sub main()
     end for
     check("a choice saved after the session expired is ignored (the scene is signing out)", LibraryLoadOnChoiceChanged("session", "expired") = "ignore")
     states = LiveLoadStates()
-    check("the load states are one list, and every one but expired restarts", states.count() = 6 and LibraryLoadOnChoiceChanged("session", states[0]) = "restart")
+    actions = LoadStateActions()
+    check("the load states come from the one table, six of them, each with an explicit action", states.count() = 6 and actions.count() = 12 and LibraryLoadOnChoiceChanged("session", states[0]) = "restart")
+    for i = 0 to actions.count() - 2 step 2
+        check("the table classifies " + actions[i] + " as restart or ignore", actions[i + 1] = "restart" or actions[i + 1] = "ignore")
+    end for
+    check("a word that is not in the table is ignored", LoadStateChoiceAction("weird") = "ignore" and LoadStateChoiceAction("") = "ignore" and LoadStateChoiceAction(7) = "ignore")
     for each state in states
         wanted = "restart"
         if state = "expired"

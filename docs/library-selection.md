@@ -47,3 +47,23 @@ slice 6 the picker's "change" mode is exercised only by tests.
 reason) and the screen maps them to text. The phases are loading, loadFailed, noLibraries, choosing, saving, saveFailed and finished. A first pick starts from the
 defaults; a stored choice (the later Libraries screen) is shown ticked as far as the server still lists it, and Done goes through `LibraryChoicesChange`. Done with
 nothing ticked is never saved.
+
+## The picker screen's input contract (slice 5c)
+
+What the screen and its host (MainScene) can rely on, fixed before any scene code:
+
+- `LiveScene` stays the load orchestrator. It keeps the router's values in `m.routeValue` (`serverId`, `serverName`, `choice`, `listed`) and the plan in `m.routePlan`
+  (`route`, `why`, `afterFetch`), cleared in the same places (a new load, a sign-out). The `why` (`noChoice`, `choiceUnreadable`, `chosenGone`, `noVideoLibraries`,
+  `onlyHomeVideos`) and the provenance give the host what it needs for copy and pre-ticks. The host gets them through an interface field on `LiveScene` set by `followRoute`.
+- A picker or panel route after a FAILED fetch (`afterFetch`) never shows `routeValue.listed`: the router's listing predicted "fetch", so it is stale. `followRoute` runs the
+  router again once (`LibraryAfterFetchAction`: restart, then the generic card on a second failure, so no loop) and only then shows the picker from the fresh listing.
+- The picker saves under `routeValue.serverId` through `LibrarySetupSave`. The scene never carries the choice: the restart that follows a save re-reads the store (a
+  `libraryChoiceChanged` set on `LiveScene` restarts the load from the top).
+- One place decides a failed load (`LiveScene.loadFailed`, for both tasks): a session that expired signs out (state `expired`; `SignInScene.signOut` always clears
+  `m.global.session`, so the scene is reset even if the store could not be cleared); anything else follows `LibraryRouteAfterFetchFailure`.
+- The load states are one table (`LoadState.bs`, `LoadStateActions`): every state is classified as restart or ignore for a saved choice, so a new state must be classified.
+  `LibraryRoute.bs` does not depend on `ResultGate.bs` any more.
+- BACK on the first-run picker (reference: Fire's Back goes to its "Signed in as ... Continue / Switch user" screen, so Back never skips setup and never leaves the viewer on a
+  dead screen): Back opens the existing Sign out question (`Sign out of this server?`, the same dialog and words as the live scene's, no new copy); cancelling it returns to the
+  picker; confirming signs out through `SignInScene.signOut`, as everywhere else. It never saves, never fetches and never leaves the picker without a stored choice or a
+  sign-out. On the later Libraries screen (`change` mode) Back leaves without saving. While a save is running Back does nothing (`LibraryPickerBack`).

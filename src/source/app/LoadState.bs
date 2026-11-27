@@ -1,0 +1,55 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The states a session load of the live scene can be in (LiveScene.m.loadState) and what a library choice saved in each of them does. Pure. The ONE list: the table below
+' names every state, so a new state must be classified (a test fails when one is not), and a runner check fails if the scene sets a word that is not in it. "" is no load.
+' It depends on no other file.
+'
+' loading    the router or the snapshot is running                         restart: cancel and load again with the new choice
+' choosing   the lineup is being built from a snapshot                     restart
+' ready      the lineup is on air                                          restart (the lineup is rebuilt from the new choice)
+' failed     the load ended and the generic card is up (OK tries again)    restart
+' refused    the lineup was refused (nothing to air)                       restart (a changed choice can fix a lineup that was too thin)
+' expired    the load ended in SessionExpired and the scene is signing out ignore (there is no session to load for)
+
+' The table as flat pairs of state and action ("restart" or "ignore").
+function LoadStateActions() as object
+    return ["loading", "restart", "choosing", "restart", "ready", "restart", "failed", "restart", "refused", "restart", "expired", "ignore"]
+end function
+
+' The load states, from the table.
+function LiveLoadStates() as object
+    out = []
+    pairs = LoadStateActions()
+    for i = 0 to pairs.count() - 2 step 2
+        out.push(pairs[i])
+    end for
+    return out
+end function
+
+' What a library choice saved in `loadState` does: "restart" or "ignore" (a word that is not in the table is ignored).
+function LoadStateChoiceAction(loadState as dynamic) as string
+    kind = type(loadState)
+    if kind <> "String" and kind <> "roString"
+        return "ignore"
+    end if
+    pairs = LoadStateActions()
+    for i = 0 to pairs.count() - 2 step 2
+        if pairs[i] = loadState
+            return pairs[i + 1]
+        end if
+    end for
+    return "ignore"
+end function
+
+' What the scene does when the choice is saved: "restart" cancels the running tasks and loads again from the top (cancel and refetch: a snapshot never outlives its fetch, so
+' none can reflect an old choice), "ignore" when there is no session load to restart. `mode` is the scene's mode and `loadState` its load state.
+function LibraryLoadOnChoiceChanged(mode as dynamic, loadState as dynamic) as string
+    kind = type(mode)
+    if kind <> "String" and kind <> "roString"
+        return "ignore"
+    end if
+    if mode <> "session"
+        return "ignore"
+    end if
+    return LoadStateChoiceAction(loadState)
+end function

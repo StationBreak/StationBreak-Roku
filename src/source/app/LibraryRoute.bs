@@ -2,7 +2,7 @@
 
 ' Where a signed-in session goes next, with respect to the library choice (Roku item 3, slice 5b; the Fire TV app's launch routing, spec 05): to the lineup (fetch the
 ' chosen libraries), to the library picker, or to the "no libraries" panel. Pure: a decision over plain values (what LibrariesTask read), so every case is tested
-' headless (tests/libraryroute.test.brs). The scene follows it (LiveScene.followRoute). Nothing here reads a registry or asks a server. Needs LibraryDefaults.bs and ResultGate.bs.
+' headless (tests/libraryroute.test.brs). The scene follows it (LiveScene.followRoute). Nothing here reads a registry or asks a server. Needs LibraryDefaults.bs.
 '
 ' THE TABLE. `choice` is the stored choice { state, ids } (LibraryChoiceReadState) and `listed` the server's listing (JfParseLibraries):
 '
@@ -86,21 +86,21 @@ function LibraryRouteAfterFetchFailure(failure as dynamic) as object
     return other
 end function
 
-' What the scene does when the choice is saved while it is loading or showing the lineup (the picker's save, later the Libraries screen): "restart" cancels the
-' running tasks and loads again from the top (cancel and refetch: a snapshot never outlives its fetch, so none can reflect an old choice), "ignore" when there is
-' no session load to restart. `mode` is the scene's mode and `loadState` its load state (LiveScene.bs, ResultGate.bs).
-function LibraryLoadOnChoiceChanged(mode as dynamic, loadState as dynamic) as string
-    if not LibraryIsText(mode) or not LibraryIsText(loadState)
-        return "ignore"
+' What a plan that came from a FAILED fetch (LibraryRouteAfterFetchFailure) does: the router's listing predicted "fetch", so for a picker or panel route it is STALE and is never
+' shown: "restart" runs the router again (a fresh listing and choice) ONCE, "card" is the generic card (an error, or a second failure after a restart: no loop). `restarted` is
+' whether the scene already restarted for this problem (it is reset by a viewer's own retry, a saved choice and a sign-out).
+function LibraryAfterFetchAction(plan as dynamic, restarted as boolean) as string
+    if type(plan) <> "roAssociativeArray"
+        return "card"
     end if
-    if not RulesStrEq(mode, "session")
-        return "ignore"
+    if not LibraryIsText(plan.route)
+        return "card"
     end if
-    ' Every load state of the scene (LiveLoadStates, ResultGate.bs: the one list) but "expired" (the load ended in SessionExpired and the scene is signing out) restarts.
-    for each state in LiveLoadStates()
-        if RulesStrEq(loadState, state) and not RulesStrEq(state, "expired")
-            return "restart"
+    if RulesStrEq(plan.route, LibraryRoutePicker()) or RulesStrEq(plan.route, LibraryRouteNoLibraries())
+        if restarted
+            return "card"
         end if
-    end for
-    return "ignore"
+        return "restart"
+    end if
+    return "card"
 end function

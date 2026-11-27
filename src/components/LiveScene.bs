@@ -69,6 +69,8 @@ sub init()
     m.loadTask = invalid
     m.routeTask = invalid
     m.routeValue = invalid
+    m.routePlan = invalid
+    m.restartedAfterFetch = false
     m.attemptFingerprint = ""
     m.revision = 0
     m.offsetMinutes = clockOffsetMinutes()
@@ -275,6 +277,8 @@ end sub
 sub beginLibrary()
     stopLibraryTask()
     m.routeValue = invalid
+    m.routePlan = invalid
+    m.restartedAfterFetch = false
     dropLineup()
     m.mode = "session"
     m.loadState = "loading"
@@ -302,25 +306,38 @@ sub onRouteResult(event as object)
     end if
     stopLibraryTask()
     if result.ok <> true
-        loadFailed(result)
+        loadFailed(result, false)
         return
     end if
     value = result.value
     if type(value) <> "roAssociativeArray"
-        loadFailed(JfFail("Unknown"))
+        loadFailed(JfFail("Unknown"), false)
         return
     end if
     m.routeValue = { serverId: value.serverId, serverName: value.serverName, choice: value.choice, listed: value.listed }
     followRoute(LibraryRoute(value.choice, value.listed), false)
 end sub
 
-' Where a plan { route, why } (LibraryRoute.bs) takes the load: the ONE place both the router's result and a failed fetch go through. `afterFetch` is true when the plan came
-' from a fetch that failed (LibraryRouteAfterFetchFailure), which is never a reason to fetch again.
+' Where a plan { route, why } (LibraryRoute.bs) takes the load: the ONE place both the router's result and a failed fetch go through. The plan is kept in m.routePlan
+' ({ route, why, afterFetch }) with m.routeValue, cleared in the same places, so the picker host (slice 5c) has `why` (noChoice, choiceUnreadable, chosenGone,
+' noVideoLibraries, onlyHomeVideos) and the provenance for its copy and pre-ticks. The picker saves under routeValue.serverId and the restart that follows a save re-reads the
+' store (the choice is never carried by the scene).
+' `afterFetch` is true when the plan came from a fetch that failed (LibraryRouteAfterFetchFailure). The router's listing PREDICTED "fetch", so after a failed fetch it is stale and is never
+' shown: the router runs again for a fresh one (restart, once: LibraryAfterFetchAction), then the generic card.
 sub followRoute(plan as object, afterFetch as boolean)
-    if plan.route = LibraryRouteFetch() and not afterFetch
+    m.routePlan = { route: plan.route, why: plan.why, afterFetch: afterFetch }
+    if afterFetch
+        if LibraryAfterFetchAction(plan, m.restartedAfterFetch) = "restart"
+            beginLibrary()
+            ' beginLibrary clears the guard (every other entry is a fresh load); this restart is the one it must survive.
+            m.restartedAfterFetch = true
+        else
+            showLoadFailedCard()
+        end if
+    else if plan.route = LibraryRouteFetch()
         beginSnapshot()
     else if plan.route = LibraryRoutePicker()
-        showPickerStub(afterFetch)
+        showPickerStub()
     else
         ' The "no libraries" panel and an error are the generic card until the copy is approved (slice 5c); OK runs the whole load again.
         showLoadFailedCard()
@@ -328,14 +345,10 @@ sub followRoute(plan as object, afterFetch as boolean)
 end sub
 
 ' TRANSITIONAL STUB: there is no picker screen yet (slice 5c replaces THIS sub with the picker host; the runner fails if a picker is wired into a component while this stub
-' is still here). Until then a picker route from the router is read as before slice 5 (the stored choice, or the defaults when none); a picker route after a FAILED fetch is the
-' generic card, never another fetch (that would loop). Nothing ships while this stub exists: slices 3 to 6 ship together.
-sub showPickerStub(afterFetch as boolean)
-    if afterFetch
-        showLoadFailedCard()
-    else
-        beginSnapshot()
-    end if
+' is still here). Until then a picker route from the router is read as before slice 5 (the stored choice, or the defaults when none). Nothing ships while this stub exists:
+' slices 3 to 6 ship together.
+sub showPickerStub()
+    beginSnapshot()
 end sub
 
 ' Reads the chosen libraries and builds the lineup from them. One SnapshotTask node per read.
@@ -353,14 +366,20 @@ sub showLoadFailedCard()
     showRestCard("StationBreak", "Your library could not be loaded. Press OK to try again")
 end sub
 
-' A failed load: a refused session signs out (state "expired": a choice saved now restarts nothing), anything else is the generic card.
-sub loadFailed(result as object)
+' A failed load, from either task: the ONE place failures are decided. A refused session signs out (state "expired": a choice saved now restarts nothing; SignInScene.signOut
+' always clears m.global.session, so the scene is reset by onSessionChanged even if the store could not be cleared). A failure after a FETCH (`afterFetch`) follows
+' LibraryRouteAfterFetchFailure; anything else is the generic card.
+sub loadFailed(result as object, afterFetch as boolean)
     if result.reason = "SessionExpired"
         m.loadState = "expired"
         m.top.sessionExpired = true
         return
     end if
-    showLoadFailedCard()
+    if afterFetch
+        followRoute(LibraryRouteAfterFetchFailure(result), true)
+    else
+        showLoadFailedCard()
+    end if
 end sub
 
 ' The library choice was saved while the scene is loading or showing the lineup (the picker's save, later the Libraries screen): cancel the running tasks and load again
@@ -443,12 +462,7 @@ sub onSnapshotResult(event as object)
         startLineupTask()
         return
     end if
-    ' A refused session signs out; any other failure follows LibraryRouteAfterFetchFailure (a NoLibraries `why` goes to the picker or the panel, the rest is an error).
-    if result.reason = "SessionExpired"
-        loadFailed(result)
-        return
-    end if
-    followRoute(LibraryRouteAfterFetchFailure(result), true)
+    loadFailed(result, true)
 end sub
 
 ' ---------------------------------------------------------------------------------------------------------------- tuning
@@ -795,6 +809,8 @@ sub endSession()
         m.mode = ""
         m.loadState = ""
         m.routeValue = invalid
+        m.routePlan = invalid
+        m.restartedAfterFetch = false
         m.attemptFingerprint = ""
         showCard("StationBreak", "")
         return
