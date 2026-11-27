@@ -630,6 +630,9 @@ sub testLibraryChoice()
     check("a budget for a non-canonical account is invalid", AccountValuesBudgetNew(reg, lineup, "nope", userId(1)) = invalid and AccountValuesBudgetNew(reg, lineup, serverId(), 7) = invalid and AccountValuesBudgetNew(reg, lineup, serverId(), userId(1)) <> invalid)
     check("the seam refuses a bad account as invalid, writing nothing", LibrarySetupSaveIn(lineup, "nope", userId(1), ids, reg) = LibraryChoiceInvalid() and reg.used() = usedBefore)
     good = AccountValuesBudgetNew(reg, lineup, serverId(), userId(1))
+    otherAccount = AccountValuesBudgetNew(reg, lineup, serverId(), userId(2))
+    check("a budget for ANOTHER account is refused as invalid, nothing written or evicted", LibraryChoiceWrite(lineup, serverId(), userId(1), ids, otherAccount) = LibraryChoiceInvalid() and not lineup.Exists(libKey(1)) and reg.used() = usedBefore and lineup.Exists(libKey(2)))
+    check("a budget with an empty or odd keep key is refused as invalid", LibraryChoiceWrite(lineup, serverId(), userId(1), ids, RegistryBudgetNew(reg, lineup, "", AccountValuesBudgetEvict, AccountValuesBudgetEvictable, 0)) = LibraryChoiceInvalid() and LibraryChoiceWrite(lineup, serverId(), userId(1), ids, RegistryBudgetNew(reg, lineup, libKey(1), AccountValuesBudgetEvict, AccountValuesBudgetEvictable, 0)) = LibraryChoiceInvalid())
     for each odd in [invalid, 7, "x", [], {}]
         check("a thing that is not a budget is invalid, nothing written: " + FormatJson(odd), LibraryChoiceWrite(lineup, serverId(), userId(1), ids, odd) = LibraryChoiceInvalid() and reg.used() = usedBefore)
     end for

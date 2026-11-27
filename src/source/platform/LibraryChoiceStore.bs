@@ -167,7 +167,7 @@ end function
 '
 ' INTERNAL to the app seam: only LibrarySetup.bs calls this (a runner check pins it), with a budget it builds for THIS account (AccountValuesBudgetNew), like
 ' ViewerChoicesWrite's; the policy of what gives way when the registry is full lives there. The store takes the registry, the two callbacks, the key they never evict
-' (opaque here) and the reserve from it, through RegistryBudgetRebind: bound to the `section` this writes to, whatever section the budget names, the reserve raised to
+' (passed on as it is) and the reserve from it, through RegistryBudgetRebind, and REFUSES a budget whose key is not this account's choices key: bound to the `section` this writes to, whatever section the budget names, the reserve raised to
 ' the real one and held to a cap.
 function LibraryChoiceWrite(section as object, serverId as dynamic, userId as dynamic, ids as dynamic, budget as dynamic) as string
     key = LibraryChoiceKey(serverId, userId)
@@ -177,6 +177,10 @@ function LibraryChoiceWrite(section as object, serverId as dynamic, userId as dy
     end if
     own = RegistryBudgetRebind(budget, section)
     if own = invalid
+        return LibraryChoiceInvalid()
+    end if
+    ' A budget for another account (or none) would make THIS account's own values evictable: refused. Same lane, one shared key shape (AccountKey.bs).
+    if own.keepKey <> AccountKey(AccountChoicesPrefix(), serverId, userId)
         return LibraryChoiceInvalid()
     end if
     if type(own.registry) <> "roRegistry" and type(own.registry) <> "roAssociativeArray"

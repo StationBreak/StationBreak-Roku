@@ -4551,7 +4551,8 @@ section("6q component script closure", () => {
     }
   }
   // The library write is internal to the app seam: only LibrarySetup.bs calls LibraryChoiceWrite, and LibrarySetupSaveIn (the injectable one) is for the headless tests.
-  // A caller anywhere else could point the write at another section or build its own budget. (Textual: it strips comments, then looks for the call.)
+  // A caller anywhere else could point the write at another section or build its own budget. TEXTUAL, so a convention check and not a guarantee: it strips full-line
+  // comments and looks for the name (a call or a function reference); the store's own checks (the budget must be this account's) are what guard the write.
   const callers = { write: [], saveIn: [] };
   const scan = (dir) => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -4564,14 +4565,14 @@ section("6q component script closure", () => {
           .join("/");
         const code = fs.readFileSync(full, "utf-8").replace(/^\s*'.*$/gm, "");
         if (
-          /\bLibraryChoiceWrite\(/.test(code) &&
+          /\bLibraryChoiceWrite\b/.test(code) &&
           !/^source\/(app\/LibrarySetup|platform\/LibraryChoiceStore)\.bs$/.test(
             rel,
           )
         )
           callers.write.push(rel);
         if (
-          /\bLibrarySetupSaveIn\(/.test(code) &&
+          /\bLibrarySetupSaveIn\b/.test(code) &&
           rel !== "source/app/LibrarySetup.bs"
         )
           callers.saveIn.push(rel);
