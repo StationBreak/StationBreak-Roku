@@ -1,30 +1,29 @@
 ' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
 
 ' The viewer's library choice, kept per account (Roku item 3, library selection, slice 2; the Fire TV app's LibrarySetup, spec 05): which libraries of the
-' server the viewer chose to build channels from. The rules are core/LibraryDefaults.bs; this is only the registry shell.
+' server the viewer chose to build channels from. The rules are core/LibraryDefaults.bs; this is only the registry shell. Needs AccountKey.bs,
+' core/LibraryDefaults.bs and platform/RegistryBudget.bs.
 '
-' STORAGE. One registry value per account (server and user), in the channel-choices section (ViewerChoicesSectionName()), under the key
-' "libraries.<serverId>.<userId>" (the shared account-key helper, ViewerChoicesAccountKey). The value is plain text: the first line is the format
-' ("libraries 1"), then one canonical library id (32 lower-case hex) per line, each once, each line ended by a line feed, at most
-' LibraryChoiceMaxLibraries() of them. Nothing else is in it: no token, no URL, no address, no name, no credential, no server text. A library id is an
-' opaque id of the server's own; the key holds the two ids of the account that the channel-choices key already holds.
+' STORAGE. One registry value per account (server and user), in the channel-choices section (ViewerChoicesSectionName(), the caller opens it), under the key
+' "libraries.<serverId>.<userId>" (AccountKey.bs). The value is plain text: the first line is the format ("libraries 1"), then one canonical library id
+' (32 lower-case hex) per line, each once, each line ended by a line feed, at most LibraryChoiceMaxLibraries() of them. Nothing else is in it: no token, no
+' URL, no address, no name, no credential, no server text. A library id is an opaque id of the server's own; the key holds the two ids of the account that
+' the channel-choices key already holds.
 '
 ' NO CHOICE. An absent value, an empty one and one that is not exactly this shape (any other line, a repeated id, too many, too long, a bad id) read as
 ' ONE state, "no choice" (invalid). "No choice" goes to the first pick (LibraryChoicesFirst, explicit ticks), never to "all libraries" and never to a
 ' change (LibraryChoicesChange fails on it), so a corrupt stored value is recoverable on the picker and never a dead end.
 '
 ' WRITTEN WHOLE. A write replaces the whole value: the new text is checked first, written, and flushed; a write or flush that fails leaves the account as
-' it was (a flush that fails puts the previous value back) and says false. Clearing deletes the value.
+' it was (a flush that fails puts the previous value back). Write and Clear answer with a reason word (below), never a bare boolean.
 '
-' THE BUDGET. The registry is small and shared with the session (docs/session-storage.md, "The registry budget"). A write must leave the budget's reserve
-' free (never less than RegistryBudgetReserve(), and a budget is required), evicting only other accounts' LIBRARY values to do it (never a channel choice; only
-' the budget's registry and reserve are taken from the caller), and is refused when it cannot or
-' when the space cannot be measured; so it never takes the room a session needs. The other way round, a session write that is short of room evicts other
-' accounts' library values FIRST (they are the cheapest data here), then the oldest channel choices (ViewerChoicesEvictOldest).
-' Only LibraryChoiceMaxAccounts() accounts' values are kept: a write that leaves more deletes the others beyond the cap (which ones is not specified:
-' a deleted value only means that account sees the picker again). Sign-out and an account switch never delete a value here; a NEW sign-in and
-' Switch user will do, when that flow exists (LibraryChoiceClear, the Fire rule: LibrarySetup.clear; wired at a new sign-in today). The channel-choices store never reads or evicts these values (its keys
-' start "choices.").
+' THE BUDGET. The registry is small and shared with the session (docs/session-storage.md, "The registry budget"). A write takes the REGISTRY and a RESERVE and
+' nothing else from its caller: it must leave at least RegistryBudgetReserve() free (a smaller reserve asked for is raised to it), and is refused ("noRoom") when
+' the space cannot be measured or cannot be made. It makes room only by deleting other accounts' library values (LibraryChoiceEvictOther), never a channel
+' choice and never this account's own value. There is no cap on how many accounts keep a value: a value is at most about 1.1 KB, a full registry is
+' relieved by those evictions, and a session write that is short of room gives these values up FIRST, then the oldest channel choices (the order is composed
+' in app/SessionBudget.bs, not here). Sign-out and an account switch never delete a value here; a NEW sign-in does (LibraryChoiceClear, the Fire rule:
+' LibrarySetup.clear), and Switch user will, when that flow exists. The channel-choices store never reads or evicts these values (its keys start "choices.").
 '
 ' Every function takes the registry section as an argument and uses only Read, Write, Delete, Flush, Exists and GetKeyList, so a stand-in stands for it in
 ' the headless test. Nothing here prints or logs.
@@ -34,9 +33,9 @@ function LibraryChoiceMaxLibraries() as integer
     return 32
 end function
 
-' The most accounts whose library choice is kept.
-function LibraryChoiceMaxAccounts() as integer
-    return 3
+' The characters of one stored id line: the id and its line feed.
+function LibraryChoiceIdLineChars() as integer
+    return 33
 end function
 
 function LibraryChoiceKeyPrefix() as string
@@ -47,14 +46,38 @@ function LibraryChoiceFormat() as string
     return "libraries 1"
 end function
 
+' The reason words of a write or a clear, as the picker compares them (never a literal elsewhere).
+function LibraryChoiceSaved() as string
+    return "saved"
+end function
+
+function LibraryChoiceCleared() as string
+    return "cleared"
+end function
+
+' The ids or the account cannot be stored (not a non-empty list of canonical ids within the cap, or an account that is not canonical).
+function LibraryChoiceInvalid() as string
+    return "invalid"
+end function
+
+' The registry has no room for it, or cannot say how much it has (nothing was changed except other accounts' library values that were given up).
+function LibraryChoiceNoRoom() as string
+    return "noRoom"
+end function
+
+' The registry refused the write, the flush or the delete (the account is as it was).
+function LibraryChoiceFailed() as string
+    return "failed"
+end function
+
 ' The registry key of an account's library choice, or invalid when either ID is not a canonical ID.
 function LibraryChoiceKey(serverId as dynamic, userId as dynamic) as dynamic
-    return ViewerChoicesAccountKey(LibraryChoiceKeyPrefix(), serverId, userId)
+    return AccountKey(LibraryChoiceKeyPrefix(), serverId, userId)
 end function
 
 ' Whether `key` is an account's library choice key: "libraries." and two canonical IDs.
 function LibraryChoiceKeyOk(key as dynamic) as boolean
-    return ViewerChoicesAccountKeyOk(key, LibraryChoiceKeyPrefix())
+    return AccountKeyOk(key, LibraryChoiceKeyPrefix())
 end function
 
 ' The stored text of `ids`, or invalid when they are not a choice that can be stored: a non-empty list of canonical ids, at most LibraryChoiceMaxLibraries()
@@ -79,7 +102,7 @@ function LibraryChoiceDecode(text as dynamic) as dynamic
     if not LibraryIsText(text)
         return invalid
     end if
-    if len(text) > len(LibraryChoiceFormat()) + 1 + 33 * LibraryChoiceMaxLibraries()
+    if len(text) > len(LibraryChoiceFormat()) + 1 + LibraryChoiceIdLineChars() * LibraryChoiceMaxLibraries()
         return invalid
     end if
     ' Every line ends with a line feed: the last character is one, cut off, and the rest is split (so nothing relies on how a split treats a trailing
@@ -122,42 +145,36 @@ function LibraryChoiceRead(section as object, serverId as dynamic, userId as dyn
     return LibraryChoiceDecode(section.Read(key))
 end function
 
-' Saves the account's library choice whole. False, with the account as it was, when `ids` cannot be stored (LibraryChoiceEncode), the account is not
-' canonical, there is no `budget` (a RegistryBudgetNew value is REQUIRED: the session's room does not depend on a caller remembering it), the free space cannot be
-' measured, the registry has no room (the budget: see above), or the registry refuses the write or the flush. The reserve kept is never less than
-' RegistryBudgetReserve(), whatever the budget says, and the slack and the per-entry overhead are asked for too.
-function LibraryChoiceWrite(section as object, serverId as dynamic, userId as dynamic, ids as dynamic, budget as dynamic) as boolean
+' Saves the account's library choice whole, and says why not when it does not: LibraryChoiceSaved(), LibraryChoiceInvalid() (nothing was written),
+' LibraryChoiceNoRoom() (the budget above) or LibraryChoiceFailed() (the registry refused the write or the flush; the account is as it was). `registry` is the
+' roRegistry (only GetSpaceAvailable is used) and `reserve` the bytes a non-session write must leave free (raised to RegistryBudgetReserve() when smaller).
+function LibraryChoiceWrite(section as object, serverId as dynamic, userId as dynamic, ids as dynamic, registry as dynamic, reserve as integer) as string
     key = LibraryChoiceKey(serverId, userId)
-    if key = invalid
-        return false
-    end if
     text = LibraryChoiceEncode(ids)
-    if text = invalid
-        return false
+    if key = invalid or text = invalid
+        return LibraryChoiceInvalid()
     end if
-    if type(budget) <> "roAssociativeArray"
-        return false
+    if type(registry) <> "roRegistry" and type(registry) <> "roAssociativeArray"
+        return LibraryChoiceNoRoom()
     end if
-    if RegistrySpace(budget.registry) < 0
-        return false
+    if RegistrySpace(registry) < 0
+        return LibraryChoiceNoRoom()
     end if
     before = section.Read(key)
-    reserve = RegistryBudgetReserve()
-    if budget.reserve > reserve
-        reserve = budget.reserve
+    floor = RegistryBudgetReserve()
+    if reserve > floor
+        floor = reserve
     end if
-    need = len(text) - len(before) + reserve + RegistryBudgetSlack()
+    need = len(text) - len(before) + floor + RegistryBudgetSlack()
     if before = ""
         need = need + len(key) + RegistryBudgetEntryOverhead()
     end if
-    ' Only the budget's registry and reserve are taken from the caller. The room is made by THIS store's own evict, which gives up other accounts' library
-    ' values only (never a channel choice, never this account's own value, whatever keepKey or section the budget names).
-    own = RegistryBudgetNew(budget.registry, section, key, LibraryChoiceEvictOther, LibraryChoiceEvictable, reserve)
+    own = RegistryBudgetNew(registry, section, key, LibraryChoiceEvictOther, LibraryChoiceEvictable, floor)
     if not RegistryBudgetMakeRoom(own, need, key)
-        return false
+        return LibraryChoiceNoRoom()
     end if
     if not section.Write(key, text)
-        return false
+        return LibraryChoiceFailed()
     end if
     if not section.Flush()
         if before = ""
@@ -165,14 +182,14 @@ function LibraryChoiceWrite(section as object, serverId as dynamic, userId as dy
         else
             section.Write(key, before)
         end if
-        return false
+        return LibraryChoiceFailed()
     end if
-    LibraryChoiceKeepWithinCap(section, key)
-    return true
+    return LibraryChoiceSaved()
 end function
 
-' The keys of the library choices of accounts other than `keepKey`'s (a libraries key), in the section's order.
-function LibraryChoiceOthers(section as object, keepKey as string) as object
+' The keys of the library choices of accounts other than the one whose library key is `keepKey` (any text: one that is no key keeps nothing), in the section's
+' order. The ONE list of "other accounts' library values", for both evict paths. A key that is not an account's library key is never in it.
+function LibraryChoiceOtherKeys(section as object, keepKey as string) as object
     out = []
     for each key in section.GetKeyList()
         if LibraryChoiceKeyOk(key) and key <> keepKey
@@ -182,54 +199,34 @@ function LibraryChoiceOthers(section as object, keepKey as string) as object
     return out
 end function
 
-' RegistryBudget's evict for a library write: deletes one other account's library choice and says whether there was one.
+' RegistryBudget's evict for a library choice: deletes one other account's value (not `keepKey`'s) and says whether it did and flushed.
 function LibraryChoiceEvictOther(section as object, keepKey as string) as boolean
-    for each key in LibraryChoiceOthers(section, keepKey)
+    for each key in LibraryChoiceOtherKeys(section, keepKey)
         section.Delete(key)
         return section.Flush()
     end for
     return false
 end function
 
-' RegistryBudget's evictable for a library write: the bytes of the other accounts' library choices.
+' RegistryBudget's evictable: the bytes of the other accounts' library values.
 function LibraryChoiceEvictable(section as object, keepKey as string) as integer
     total = 0
-    for each key in LibraryChoiceOthers(section, keepKey)
+    for each key in LibraryChoiceOtherKeys(section, keepKey)
         total = total + len(key) + len(section.Read(key))
     end for
     return total
 end function
 
-' Deletes the other accounts' values beyond the cap, so `keepKey` and at most LibraryChoiceMaxAccounts() - 1 others stay, and any junk key that starts
-' "libraries." (it is no account's value). Best effort: a refused delete or flush only leaves a value that the next write removes.
-sub LibraryChoiceKeepWithinCap(section as object, keepKey as string)
-    others = []
-    changed = false
-    for each key in section.GetKeyList()
-        if LibraryChoiceKeyOk(key)
-            if key <> keepKey
-                others.push(key)
-            end if
-        else if Left(key, 10) = LibraryChoiceKeyPrefix() + "."
-            section.Delete(key)
-            changed = true
-        end if
-    end for
-    while others.count() > LibraryChoiceMaxAccounts() - 1
-        section.Delete(others.pop())
-        changed = true
-    end while
-    if changed
-        section.Flush()
-    end if
-end sub
-
-' Forgets the account's library choice (a NEW sign-in, Switch user). True when the value is gone and the registry is flushed. Sign-out never calls it.
-function LibraryChoiceClear(section as object, serverId as dynamic, userId as dynamic) as boolean
+' Forgets the account's library choice (a NEW sign-in, Switch user): LibraryChoiceCleared(), LibraryChoiceInvalid() (the account is not canonical) or
+' LibraryChoiceFailed() (the flush was refused). Sign-out never calls it.
+function LibraryChoiceClear(section as object, serverId as dynamic, userId as dynamic) as string
     key = LibraryChoiceKey(serverId, userId)
     if key = invalid
-        return false
+        return LibraryChoiceInvalid()
     end if
     section.Delete(key)
-    return section.Flush()
+    if not section.Flush()
+        return LibraryChoiceFailed()
+    end if
+    return LibraryChoiceCleared()
 end function
