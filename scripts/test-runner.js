@@ -4772,9 +4772,11 @@ section("6q component script closure", () => {
   const pickerScene = strip("LibraryPickerScene.bs");
   const mainBs = strip("MainScene.bs");
   record(
-    "the library picker screen draws and presses only: no print or token, it stores through LibrarySetupSave alone, Back goes to the host, and the host asks the existing Sign out question once",
+    "the library picker screen draws and presses only: no print, token or global (it never reads m.global), it stores through LibrarySetupSave alone with the route's own ids, Back goes to the host, and the host asks the existing Sign out question once",
     !printy(pickerScene) &&
       !/token/i.test(pickerScene) &&
+      !/\bglobal\b/i.test(pickerScene) &&
+      /route\.userId/.test(pickerScene) &&
       /LibrarySetupSave\(/.test(pickerScene) &&
       !/LibraryChoiceWrite|LibrarySetupSaveIn|LibraryChoiceClear/.test(
         pickerScene,

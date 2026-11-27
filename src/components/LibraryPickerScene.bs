@@ -1,6 +1,6 @@
 ' The library picker's scene: draws the model (LibraryPicker.bs) and turns presses into its events. No decision is made here, and the words come from LibraryPickerCopy.bs. See
-' LibraryPickerScene.xml. NOTHING in this file prints, and no token is ever here: the choice is stored through LibrarySetupSave with the server id of the route and the signed-in
-' user's id (public).
+' LibraryPickerScene.xml. NOTHING in this file prints, and no token is ever here: the choice is stored through LibrarySetupSave with the server id and the user id of the route (both copied by
+' the router from the SAME session snapshot it read), and the scene never reads m.global.
 
 sub init()
     m.list = m.top.findNode("list")
@@ -139,7 +139,7 @@ sub onButton()
         return
     end if
     render()
-    saved = LibrarySetupSave(m.top.route.serverId, signedInUserId(), done.effect.ids)
+    saved = LibrarySetupSave(m.top.route.serverId, m.top.route.userId, done.effect.ids)
     if saved = LibraryChoiceSaved()
         finished = LibraryPickerSaved(m.pk)
         m.pk = finished.state
@@ -150,19 +150,6 @@ sub onButton()
         focusFirst()
     end if
 end sub
-
-' The signed-in user's id (public) from m.global.session, or "".
-function signedInUserId() as string
-    session = m.global.session
-    if type(session) <> "roAssociativeArray"
-        return ""
-    end if
-    id = session.lookup("userId")
-    if type(id) <> "String" and type(id) <> "roString"
-        return ""
-    end if
-    return id
-end function
 
 ' Back never skips setup: the host asks the Sign out question (and nothing happens while the choice is being stored). Down from the list goes to the button, Up goes back.
 function onKeyEvent(key as string, press as boolean) as boolean

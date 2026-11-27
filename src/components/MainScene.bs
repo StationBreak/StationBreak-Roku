@@ -101,10 +101,12 @@ sub onLiveRendered()
 end sub
 
 ' The library picker (slice 5c): LiveScene asks for it with the router's values (libraryRoute); it reports a saved choice or a Retry (the load restarts from the top, the store
-' is read again) or Back (the Sign out question: Back never skips setup). The picker's `asking` field goes through onSigninAsking, so Roku's dialog beacons bracket its wait like the sign-in's.
+' is read again) or Back (the Sign out question: Back never skips setup). The picker's `asking` field goes through onSigninAsking, so Roku's dialog beacons bracket its wait like the sign-in's (m.dialogOpen is shared with the sign-in's `asking`, which is fine: the two never overlap).
+' The picker goes whenever the session ends: a sign-out or an expired session is signedIn = false, which is showSignIn, which hides it (and a route published while the live scene is
+' not showing is ignored).
 sub onLibraryRoute(event as object)
     route = event.getData()
-    if type(route) <> "roAssociativeArray"
+    if type(route) <> "roAssociativeArray" or not m.live.visible
         return
     end if
     m.picker.route = route

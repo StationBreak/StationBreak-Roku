@@ -302,7 +302,7 @@ sub startLibraryLoad()
 end sub
 
 ' The libraries were listed (or the listing failed): follow the route. A result is used only for the scene's current LibrariesTask and the sign-in it began for.
-' The router's values (server id and name, the stored choice, the listing) are kept in m.library.value for the picker (slice 5c); the snapshot does NOT take them: it
+' The router's values (server id, user id and name, the stored choice, the listing) are kept in m.library.value for the picker (slice 5c); the snapshot does NOT take them: it
 ' probes and reads the stored choice again itself, under its own session checks, so the router's "fetch" is only the prediction that starts it (two small calls, deliberate:
 ' a fetch must not trust a read taken before it began).
 sub onRouteResult(event as object)
@@ -324,7 +324,7 @@ sub onRouteResult(event as object)
         loadFailed(JfFail("Unknown"), false)
         return
     end if
-    m.library.value = { serverId: value.serverId, serverName: value.serverName, choice: value.choice, listed: value.listed }
+    m.library.value = { serverId: value.serverId, userId: value.userId, serverName: value.serverName, choice: value.choice, listed: value.listed }
     followRoute(LibraryRoute(value.choice, value.listed), false)
 end sub
 

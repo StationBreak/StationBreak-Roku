@@ -142,7 +142,9 @@ function LibraryRouteCleanName(text as dynamic) as string
     out = ""
     for i = 1 to len(text)
         code = Asc(Mid(text, i, 1))
-        if code >= 32 and code <> 127
+        ' Control characters (below 32, DEL), the line and paragraph separators and the bidi overrides and isolates (a name sits inside a sentence on the panel) are dropped.
+        bidi = (code >= 8234 and code <= 8238) or (code >= 8294 and code <= 8297) or code = 8232 or code = 8233
+        if code >= 32 and code <> 127 and not bidi
             out = out + Mid(text, i, 1)
             if len(out) >= LibraryRouteMaxNameChars()
                 exit for
@@ -153,8 +155,8 @@ function LibraryRouteCleanName(text as dynamic) as string
 end function
 
 ' The event LiveScene publishes on its `libraryRoute` field when the picker or the no-libraries panel is SHOWN (and only then: never for a restart, the generic card or a fetch): a
-' fixed payload { route, why, serverId, serverName, choice, listed }, exactly those six fields, all COPIED (nothing of the router's value is passed through): `route` the constant
-' (LibraryRoutePicker or LibraryRouteNoLibraries), `why` one of the five fixed words or "", `serverId` a canonical id (else ""), `serverName` a cleaned string, `choice` { state, ids }
+' fixed payload { route, why, serverId, userId, serverName, choice, listed }, exactly those seven fields, all COPIED (nothing of the router's value is passed through): `route` the constant
+' (LibraryRoutePicker or LibraryRouteNoLibraries), `why` one of the five fixed words or "", `serverId` and `userId` canonical ids (else ""; the userId is the one of the session the router used, so the picker never pairs a server id with the user of a later session), `serverName` a cleaned string, `choice` { state, ids }
 ' (state one of the three words, ids the canonical ids of a chosen one), `listed` [{ id, name, kind }] of the video libraries only, with cleaned names. `value` is the router's values
 ' (LibrariesTask.result.value) and `plan` the plan { route, why }. A route that is not a picker or panel route, or a value that is not the router's, gives invalid (nothing to publish).
 function LibraryRouteEvent(plan as dynamic, value as dynamic) as dynamic
@@ -176,6 +178,10 @@ function LibraryRouteEvent(plan as dynamic, value as dynamic) as dynamic
     if LibraryIdUsable(value.serverId)
         serverId = value.serverId
     end if
+    userId = ""
+    if LibraryIdUsable(value.userId)
+        userId = value.userId
+    end if
     state = LibraryChoiceStateUnreadable()
     ids = []
     if type(value.choice) = "roAssociativeArray"
@@ -192,5 +198,5 @@ function LibraryRouteEvent(plan as dynamic, value as dynamic) as dynamic
     for each library in LibraryVideoEntries(value.listed)
         listed.push({ id: library.id, name: LibraryRouteCleanName(library.name), kind: library.kind })
     end for
-    return { route: route, why: LibraryRouteWhyOf(plan.why), serverId: serverId, serverName: LibraryRouteCleanName(value.serverName), choice: { state: state, ids: ids }, listed: listed }
+    return { route: route, why: LibraryRouteWhyOf(plan.why), serverId: serverId, userId: userId, serverName: LibraryRouteCleanName(value.serverName), choice: { state: state, ids: ids }, listed: listed }
 end function

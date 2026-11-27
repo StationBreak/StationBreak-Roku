@@ -118,9 +118,9 @@ sub main()
     check("the why filter keeps a fixed word and drops anything else", LibraryRouteWhyOf("chosenGone") = "chosenGone" and LibraryRouteWhyOf("made up") = "" and LibraryRouteWhyOf(7) = "" and LibraryRouteWhyOf(invalid) = "")
 
     ' ---- the libraryRoute event: a fixed payload, only for a picker or panel plan ----
-    value = { serverId: idOf(1), serverName: "Home", choice: absentChoice(), listed: listing() }
+    value = { serverId: idOf(1), userId: idOf(2), serverName: "Home", choice: absentChoice(), listed: listing() }
     event = LibraryRouteEvent({ route: "picker", why: "noChoice", afterFetch: true }, value)
-    check("the event has exactly the six fields of the contract (afterFetch is not one)", event.count() = 6 and event.route = "picker" and event.why = "noChoice" and event.serverId = idOf(1) and event.serverName = "Home" and event.choice.state = "absent" and event.listed.count() = 3)
+    check("the event has exactly the seven fields of the contract (afterFetch is not one)", event.count() = 7 and event.userId = idOf(2) and event.route = "picker" and event.why = "noChoice" and event.serverId = idOf(1) and event.serverName = "Home" and event.choice.state = "absent" and event.listed.count() = 3)
     check("a made-up why in a plan is dropped from the event", LibraryRouteEvent({ route: "noLibraries", why: "made up" }, value).why = "")
     check("the panel's plan is published too", LibraryRouteEvent({ route: "noLibraries", why: "noVideoLibraries" }, value).route = "noLibraries")
     for each route in ["fetch", "error", "weird", 7, invalid]
@@ -134,7 +134,10 @@ sub main()
     ev = LibraryRouteEvent({ route: "picker", why: "noChoice" }, { serverId: idOf(1), serverName: hostile, choice: absentChoice(), listed: [{ id: idOf(10), name: hostile, kind: "movies", extra: "leak", token: "secret" }], token: "secret", address: "http://leak.example" })
     check("a hostile server name is cleaned: no control characters, capped at 128", ev.serverName = left(ev.serverName, 128) and len(ev.serverName) = 128 and instr(1, ev.serverName, chr(7)) = 0 and instr(1, ev.serverName, chr(10)) = 0 and instr(1, ev.serverName, chr(127)) = 0 and left(ev.serverName, 4) = "Home")
     check("a library's name is cleaned the same way and an entry carries exactly id, name and kind", ev.listed.count() = 1 and ev.listed[0].count() = 3 and len(ev.listed[0].name) = 128 and ev.listed[0].id = idOf(10) and ev.listed[0].kind = "movies")
-    check("an extra field of the router's value, or of a library, never reaches the event", ev.count() = 6 and not ev.doesExist("token") and not ev.doesExist("address") and not ev.listed[0].doesExist("extra") and not ev.listed[0].doesExist("token"))
+    check("an extra field of the router's value, or of a library, never reaches the event", ev.count() = 7 and not ev.doesExist("token") and not ev.doesExist("address") and not ev.listed[0].doesExist("extra") and not ev.listed[0].doesExist("token"))
+    check("the userId is copied from the router's snapshot when canonical, and dropped otherwise", LibraryRouteEvent({ route: "picker", why: "" }, value).userId = idOf(2) and LibraryRouteEvent({ route: "picker", why: "" }, { serverId: idOf(1), userId: "nope", serverName: "n", choice: absentChoice(), listed: listing() }).userId = "" and LibraryRouteEvent({ route: "picker", why: "" }, { serverId: idOf(1), serverName: "n", choice: absentChoice(), listed: listing() }).userId = "" and LibraryRouteEvent({ route: "picker", why: "" }, { serverId: idOf(1), userId: ucase(idOf(171)), serverName: "n", choice: absentChoice(), listed: listing() }).userId = "")
+    bidi = "A" + chr(8238) + "B" + chr(8234) + chr(8294) + chr(8297) + chr(8232) + chr(8233) + "C"
+    check("bidi overrides and isolates and the line and paragraph separators are dropped from a name", LibraryRouteCleanName(bidi) = "ABC")
     for each odd in [invalid, 7, {}, [], ["a"]]
         check("a name that is not text is empty: " + FormatJson(odd), LibraryRouteEvent({ route: "picker", why: "" }, { serverId: idOf(1), serverName: odd, choice: absentChoice(), listed: listing() }).serverName = "")
     end for
