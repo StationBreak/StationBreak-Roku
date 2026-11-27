@@ -2341,6 +2341,7 @@ jellyfinSection(
     "core/LibraryDefaults",
     "jellyfin/JfErrors",
     "app/ResultGate",
+    "app/LoadState",
     "app/LibraryRoute",
   ],
   "libraryroute.test.brs",
@@ -4654,6 +4655,12 @@ section("6q component script closure", () => {
       /stopLibraryTask\(\)/.test(subOf(scene, "beginLibrary")) &&
       /m\.routeTask\.cancel = true/.test(subOf(scene, "stopLibraryTask")) &&
       /m\.loadTask\.cancel = true/.test(subOf(scene, "stopLibraryTask")) &&
+      /unobserveField\("result"\)[\s\S]*m\.routeTask\.cancel = true/.test(
+        subOf(scene, "stopLibraryTask"),
+      ) &&
+      /m\.loadTask\.unobserveField\("result"\)[\s\S]*m\.loadTask\.cancel = true/.test(
+        subOf(scene, "stopLibraryTask"),
+      ) &&
       /<field id="libraryChoiceChanged"[^>]*alwaysNotify="true"/.test(sceneXml),
     "the scene no longer restarts the load from the top when the library choice changes",
   );
@@ -4670,13 +4677,13 @@ section("6q component script closure", () => {
   );
   // The routes: ONE followRoute for the router's result and a failed fetch; the stub is replaced when a picker is wired; every load state the scene sets is in the one list.
   const onSnap = subOf(scene, "onSnapshotResult");
-  const stateList =
-    (/function LiveLoadStates\(\)[^\n]*\n\s*return \[([^\]]*)\]/.exec(
-      fs.readFileSync(path.join(sourceRoot, "app", "ResultGate.bs"), "utf-8"),
-    ) || [null, ""])[1]
-      .split(",")
-      .map((x) => x.trim().replace(/"/g, ""))
-      .filter((x) => x !== "");
+  const stateList = [
+    ...(/function LoadStateActions\(\)[^\n]*\n\s*return \[([^\]]*)\]/.exec(
+      fs.readFileSync(path.join(sourceRoot, "app", "LoadState.bs"), "utf-8"),
+    ) || [null, ""])[1].matchAll(/"([^"]*)"/g),
+  ]
+    .map((x) => x[1])
+    .filter((_, i) => i % 2 === 0);
   const setStates = [...scene.matchAll(/m\.loadState = "([^"]*)"/g)].map(
     (x) => x[1],
   );
@@ -4687,14 +4694,24 @@ section("6q component script closure", () => {
   record(
     "one followRoute takes the router's result and a failed fetch, and the picker stub goes when a picker is wired into a component",
     /followRoute\(/.test(subOf(scene, "onRouteResult")) &&
-      /followRoute\(.*,\s*true\)/.test(onSnap) &&
-      /LibraryRouteAfterFetchFailure\(/.test(onSnap) &&
+      /loadFailed\(result, true\)/.test(onSnap) &&
+      /followRoute\(LibraryRouteAfterFetchFailure\(/.test(
+        subOf(scene, "loadFailed"),
+      ) &&
+      !/SessionExpired/.test(onSnap) &&
+      /LibraryAfterFetchAction\(plan, m\.restartedAfterFetch\)/.test(
+        subOf(scene, "followRoute"),
+      ) &&
+      /beginLibrary\(\)[\s\S]*m\.restartedAfterFetch = true/.test(
+        subOf(scene, "followRoute"),
+      ) &&
+      /m\.restartedAfterFetch = false/.test(subOf(scene, "beginLibrary")) &&
       (scene.match(/\bfollowRoute\(/g) || []).length === 3 &&
       !(pickerWired && /showPickerStub/.test(scene)),
     "the routes no longer go through followRoute, or a picker is wired while showPickerStub is still in LiveScene.bs (5c replaces the stub)",
   );
   record(
-    "every load state LiveScene sets is in the one list (LiveLoadStates, ResultGate.bs)",
+    "every load state LiveScene sets is in the one table (LoadStateActions, LoadState.bs)",
     stateList.length > 0 &&
       setStates.every((x) => x === "" || stateList.includes(x)),
     `LiveScene sets [${[...new Set(setStates)].join(", ")}], the list is [${stateList.join(", ")}]`,
@@ -4723,6 +4740,8 @@ section("6q component script closure", () => {
     !printy(libTask) &&
       !printy(probeSrc) &&
       !printy(sessionSrc) &&
+      !fieldy(probeSrc) &&
+      !fieldy(sessionSrc) &&
       !fieldy(libTask) &&
       !/token/i.test(libTask) &&
       !/session\s*=\s*m\.top/.test(libTask) &&

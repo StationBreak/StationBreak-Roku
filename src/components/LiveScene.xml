@@ -43,6 +43,7 @@
     <script type="text/brightscript" uri="pkg:/source/core/CanonicalId.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/RulesVocabulary.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/LibraryDefaults.bs" />
+    <script type="text/brightscript" uri="pkg:/source/app/LoadState.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/LibraryRoute.bs" />
     <script type="text/brightscript" uri="pkg:/source/playback/PlaybackUrl.bs" />
     <script type="text/brightscript" uri="pkg:/source/playback/PlaybackOnAir.bs" />
