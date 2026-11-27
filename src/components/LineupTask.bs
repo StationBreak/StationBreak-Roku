@@ -108,7 +108,7 @@ end sub
 
 ' The stored choices of the signed-in account (the made-up library's own account for "synthetic"); [] when there are none or no account.
 function readChoices(source as string, serverId as string) as object
-    read = ViewerChoicesRead(ViewerChoicesOpen(), serverId, choicesUserId(source))
+    read = ViewerChoicesRead(AccountValuesOpen(), serverId, choicesUserId(source))
     if read = invalid
         return []
     end if

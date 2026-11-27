@@ -14,6 +14,15 @@ function AccountValuesOpen() as object
     return CreateObject("roRegistrySection", AccountValuesSectionName())
 end function
 
+' The prefixes of the two per-account stores that share the section: the channel choices and the library choice.
+function AccountChoicesPrefix() as string
+    return "choices"
+end function
+
+function AccountLibrariesPrefix() as string
+    return "libraries"
+end function
+
 ' The key of the account in the store `prefix`, or invalid when either ID is not a canonical ID.
 function AccountKey(prefix as string, serverId as dynamic, userId as dynamic) as dynamic
     for each value in [serverId, userId]

@@ -3,17 +3,9 @@
 ' The viewer's channel choices' registry key, and which accounts' choices are oldest so a full registry can give them up first (#135). Split from
 ' ViewerChoices.bs so the sign-in screen can build the registry budget without the whole lineup engine in its scope. Needs AccountKey.bs.
 
-function ViewerChoicesSectionName() as string
-    return AccountValuesSectionName()
-end function
-
-function ViewerChoicesOpen() as object
-    return AccountValuesOpen()
-end function
-
 ' The registry key of an account's choices, or invalid when either ID is not a canonical ID (32 lower-case hex). The shape is AccountKey.bs's.
 function ViewerChoicesKey(serverId as dynamic, userId as dynamic) as dynamic
-    return AccountKey("choices", serverId, userId)
+    return AccountKey(AccountChoicesPrefix(), serverId, userId)
 end function
 
 ' ---------------------------------------------------------------------------------------------------------------- the order list and eviction
@@ -31,7 +23,7 @@ end function
 
 ' Whether `key` is an account's choices key: "choices." and two canonical IDs.
 function ViewerChoicesKeyOk(key as dynamic) as boolean
-    return AccountKeyOk(key, "choices")
+    return AccountKeyOk(key, AccountChoicesPrefix())
 end function
 
 ' The stored accounts' keys, oldest first: values in no order list first, then the listed ones that still have a value. A junk entry is ignored.

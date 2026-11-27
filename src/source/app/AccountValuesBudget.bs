@@ -5,10 +5,16 @@
 ' channel choices. The current account's own values are never given up, and a keep key that is not a valid account choices key gives up NOTHING (it fails closed:
 ' there is no account to protect, so nothing is evicted for it). Needs AccountKey.bs, RegistryBudget.bs, LibraryChoiceStore.bs and ViewerChoicesOrder.bs.
 
-' The budget for writing the session, or the channel choices, of the account `serverId` / `userId`, over the registry `registry` and the channel-choices section
-' `section` the caller writes into (the SAME handle its own writes use: the budget evicts from it).
-function AccountValuesBudgetNew(registry as dynamic, section as dynamic, serverId as dynamic, userId as dynamic) as object
-    return RegistryBudgetNew(registry, section, ViewerChoicesKey(serverId, userId), AccountValuesBudgetEvict, AccountValuesBudgetEvictable, RegistryBudgetReserve())
+' The budget for writing the session, the channel choices or the library choice of the account `serverId` / `userId`, over the registry `registry` and the
+' channel-choices section `section` the caller writes into (the SAME handle its own writes use: the budget evicts from it). Invalid when either id is not a canonical id
+' (no account, no budget). The callbacks' keep key is the account's choices key, opaque to the stores that pass it through.
+function AccountValuesBudgetNew(registry as dynamic, section as dynamic, serverId as dynamic, userId as dynamic) as dynamic
+    key = ViewerChoicesKey(serverId, userId)
+    if key = invalid
+        ' No account to protect: no budget (invalid), so no caller can write or evict for it; each caller treats that as its own refusal.
+        return invalid
+    end if
+    return RegistryBudgetNew(registry, section, key, AccountValuesBudgetEvict, AccountValuesBudgetEvictable, RegistryBudgetReserve())
 end function
 
 ' The library key that goes with `choicesKey` (the same account's), or "" when it is not an account's choices key (the evict and evictable then give up nothing at all).
