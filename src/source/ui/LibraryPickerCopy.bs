@@ -1,0 +1,91 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The words of the library picker as text (LibraryPicker.bs gives words, never text), in ONE place so the copy table can be read and approved as a whole. Headless-
+' tested (tests/librarypicker.test.brs): every word the model can give has text. The component only draws what this returns.
+'
+' SOURCE of each line, so a reviewer can tell Fire's words from this port's: "Fire" means the Fire TV app's own string, VERBATIM (the pinned reference,
+' feature/onboarding strings.xml, libraries_* and launch_*, and feature/settings strings.xml, settings_libraries_*); "draft" means there is no Fire string and the
+' line is this port's draft for Phil's approval. Fire's own onboarding strings are marked DRAFT wording by Fire itself ("DRAFT wording for Adorabelle"). This
+' file depends on no other file.
+
+' The headline of the checklist. Fire: libraries_headline.
+function LibraryPickerHeadline() as string
+    return "Choose your libraries"
+end function
+
+' Under the headline. Fire: libraries_subtitle.
+function LibraryPickerSubtitle() as string
+    return "StationBreak will only use the libraries you choose."
+end function
+
+' While the server is asked. Fire: libraries_loading.
+function LibraryPickerLoadingText() as string
+    return "Loading your libraries…"
+end function
+
+' The button. Fire: libraries_continue (Fire's picker says Continue, not Done; the model's Done is this button).
+function LibraryPickerButton() as string
+    return "Continue"
+end function
+
+' After the button, the line about what comes next. Fire: libraries_next.
+function LibraryPickerNextText() as string
+    return "Next, StationBreak builds your channels. This can take a few minutes."
+end function
+
+' Why the button is off, for a LibraryPicker.bs reason word (nothingTicked). Fire: libraries_none_ticked. "" for a word that needs no line (notReady).
+function LibraryPickerReasonText(reason as dynamic) as string
+    if reason = LibraryPickerReasonNothingTicked()
+        return "Choose at least one library to continue."
+    end if
+    return ""
+end function
+
+' A row's kind line, for a LibraryKinds() word. Fire: libraries_kind_*. "" for a word that is not a kind.
+function LibraryPickerKindText(kind as dynamic) as string
+    if kind = "movies"
+        return "Movies"
+    else if kind = "tvshows"
+        return "TV shows"
+    else if kind = "mixed"
+        return "Mixed content"
+    else if kind = "homevideos"
+        return "Home videos"
+    else if kind = "musicvideos"
+        return "Music videos"
+    end if
+    return ""
+end function
+
+' The panel when the server has no library StationBreak can use. `serverName` is the server's cleaned name. Fire: libraries_none_message.
+function LibraryPickerNoLibrariesText(serverName as string) as string
+    return "This server has no libraries StationBreak can use. Add a movie or TV library in " + serverName + ", then choose Retry."
+end function
+
+' The panel when the listing failed, for any of the model's load words. DRAFT, adapted: Fire shows a line per error from its error table; this port shows one
+' generic line for every word, Fire's own launch_unavailable_title, until a table is approved (LibraryPickerUnknown() gets it too).
+function LibraryPickerLoadFailedText() as string
+    return "Can’t connect to your server"
+end function
+
+' The panel when the choice could not be stored, for the model's save word. Fire: libraries_save_failed_message for "failed"; "noRoom" is a DRAFT (Fire has no
+' registry to fill; this port's store can be out of room), and "invalid" reads as "failed".
+function LibraryPickerSaveFailedText(word as dynamic) as string
+    if word = "noRoom"
+        return "This device is out of room. Try again."
+    end if
+    return "Couldn’t save your choice on this TV. Choose Continue to try again."
+end function
+
+' The line under a Done the rules refused, for the model's notice word (the Libraries screen's). Fire: settings_libraries_last_library, settings_libraries_failed,
+' settings_libraries_not_listed (the last is a placeholder in Fire too). "" for no notice.
+function LibraryPickerNoticeText(word as dynamic) as string
+    if word = "lastLibrary"
+        return "Keep at least one library."
+    else if word = "notListed"
+        return "The server isn't showing that library right now."
+    else if word = "failed"
+        return "Couldn't change your libraries. Try again."
+    end if
+    return ""
+end function

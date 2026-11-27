@@ -1232,7 +1232,7 @@ section("4s library choice rules", () => {
     const expected = {
       LibraryDefaultsTest: 2,
       LibrarySelectionChange: 6,
-      Port: 9,
+      Port: 10,
     };
     const counted =
       Object.keys(tests).length === Object.keys(expected).length &&
@@ -2310,6 +2310,24 @@ jellyfinSection(
   ],
   "registrybudget.test.brs",
   120,
+);
+
+// 4t. The library picker model (Roku item 3, slice 4): ui/LibraryPicker.bs, pure, over the library rules and the store's reason words.
+jellyfinSection(
+  "4t library picker model",
+  "library picker model",
+  [
+    "core/CanonicalId",
+    "core/RulesVocabulary",
+    "core/LibraryDefaults",
+    "platform/AccountKey",
+    "platform/RegistryBudget",
+    "platform/LibraryChoiceStore",
+    "ui/LibraryPicker",
+    "ui/LibraryPickerCopy",
+  ],
+  "librarypicker.test.brs",
+  60,
 );
 
 jellyfinSection(
@@ -4585,6 +4603,17 @@ section("6q component script closure", () => {
     callers.write.length === 0 && callers.saveIn.length === 0,
     `outside callers: LibraryChoiceWrite in [${callers.write.join(", ")}], LibrarySetupSaveIn in [${callers.saveIn.join(", ")}]`,
   );
+  const picker = fs
+    .readFileSync(path.join(sourceRoot, "ui", "LibraryPicker.bs"), "utf-8")
+    .replace(/^\s*'.*$/gm, "");
+  const internal = picker.match(
+    /\b(LibraryIsText|LibraryIdIn|LibraryIdListUsable|LibraryIdsDistinct|LibraryIdUsable|LibraryIsVideoEntry)\(/g,
+  );
+  record(
+    "the picker model uses only the rules module's documented functions, never its internal helpers",
+    internal === null,
+    `LibraryPicker.bs calls ${internal === null ? "" : internal.join(", ")}: expose what it needs from LibraryDefaults.bs instead`,
+  );
   record(
     "every component includes the scripts that the files it includes say they need, and every Needs header is readable",
     problems.length === 0,
@@ -4599,6 +4628,7 @@ const sectionWeights = {
   "4b strict json bytes": 2,
   "4c rules vocabulary": 1,
   "4s library choice rules": 1,
+  "4t library picker model": 1,
   "4d name fold": 3,
   "4d2 studio fold 2": 6,
   "4e rules fields": 1,
