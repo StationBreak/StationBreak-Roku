@@ -145,16 +145,24 @@ function slice(count as integer, make as function, start as integer, limit as in
 end function
 
 ' Runs the machine to its end against `serve`. Returns the last current; m.calls is the number of requests made.
-function walk(session as object) as object
-    return walkChosen(session, invalid)
+function absentChoice() as object
+    return { state: "absent", ids: [] }
 end function
 
-' The walk with a stored library choice `chosen` (an array of ids, or invalid for none stored). m.seen names every library asked for.
-function walkChosen(session as object, chosen as dynamic) as object
+function chosenOf(ids as object) as object
+    return { state: "chosen", ids: ids }
+end function
+
+function walk(session as object) as object
+    return walkChosen(session, absentChoice())
+end function
+
+' The walk with a stored library choice `choice` ({ state, ids }). m.seen names every library asked for.
+function walkChosen(session as object, choice as dynamic) as object
     m.calls = 0
     m.kinds = {}
     m.seen = {}
-    current = JfSnapshotStart(session, chosen)
+    current = JfSnapshotStart(session, choice)
     while current.kind = "request"
         m.calls = m.calls + 1
         if m.calls > 3000
@@ -270,7 +278,7 @@ sub main()
     m.fail["Items|" + LIB1() + "|0"] = page([], 30000, 0)
     m.fail["Items|" + LIB2() + "|0"] = page([], 30000, 0)
     check("libraries that add up over the cap are refused", walk(sessionOf()).kind = "failed")
-    state = JfSnapshotStart(sessionOf(), invalid).state
+    state = JfSnapshotStart(sessionOf(), absentChoice()).state
     state.requests = JfSnapshotMaxRequests()
     check("a request past the cap fails ServerError", failedWith(JfSnapAsk(state, JfReqLibraries(), "libraries", {}), "ServerError"))
 
@@ -290,11 +298,11 @@ sub main()
     late = walk(sessionOf())
     check("a failure after names were read carries no name, no id and only the fixed fields", late.kind = "failed" and instr(1, FormatJson(late.failure), "Made-up") = 0 and instr(1, FormatJson(late.failure), numId("1", 1)) = 0 and late.failure.count() = 3 and late.failure.doesExist("ok") and late.failure.doesExist("reason") and late.failure.doesExist("causes") and not late.doesExist("snapshot"))
     check("the failed step as a whole carries no name", instr(1, FormatJson(late), "Made-up") = 0 and late.count() = 2)
-    direct = JfSnapshotStep(JfSnapshotStart(sessionOf(), invalid).state, { ok: false, reason: "Timeout", causes: ["timeout", "x", "http://leak.example/secret"], extra: "text" }, 0)
+    direct = JfSnapshotStep(JfSnapshotStart(sessionOf(), absentChoice()).state, { ok: false, reason: "Timeout", causes: ["timeout", "x", "http://leak.example/secret"], extra: "text" }, 0)
     check("a typed failure keeps its kind and its fixed-name causes only", direct.kind = "failed" and direct.failure.reason = "Timeout" and direct.failure.causes.count() = 1 and direct.failure.causes[0] = "timeout" and not direct.failure.doesExist("extra"))
-    odd = JfSnapshotStep(JfSnapshotStart(sessionOf(), invalid).state, { ok: false, reason: "Not A Kind http://leak.example", causes: [1, "dns"] }, 0)
+    odd = JfSnapshotStep(JfSnapshotStart(sessionOf(), absentChoice()).state, { ok: false, reason: "Not A Kind http://leak.example", causes: [1, "dns"] }, 0)
     check("an unknown reason is Unknown and a non-name cause is dropped", odd.kind = "failed" and odd.failure.reason = "Unknown" and odd.failure.causes.count() = 1 and odd.failure.causes[0] = "dns")
-    check("bad inputs fail Unknown, not crash", failedWith(JfSnapshotStart(invalid, invalid), "Unknown") and failedWith(JfSnapshotStep(invalid, invalid, 0), "Unknown") and failedWith(JfSnapshotStart({ userId: "x" }, invalid), "Unknown"))
+    check("bad inputs fail Unknown, not crash", failedWith(JfSnapshotStart(invalid, absentChoice()), "Unknown") and failedWith(JfSnapshotStep(invalid, invalid, 0), "Unknown") and failedWith(JfSnapshotStart({ userId: "x" }, absentChoice()), "Unknown"))
 
     ' ---- A hostile series by id ----
     hostile = {}
@@ -305,7 +313,7 @@ sub main()
     world([{ id: LIB1(), items: [], series: ["{`Id`:`" + id32("5") + "`,`Name`:`S`}"] }, { id: LIB2(), items: [], series: ["{`Id`:`" + id32("5") + "`,`Name`:`S`}"] }], [], {})
     check("two series with one id fail the snapshot", failedWith(walk(sessionOf()), "NotJellyfin"))
     ' ---- The token is not in the state ----
-    s0 = JfSnapshotStart(sessionOf(), invalid)
+    s0 = JfSnapshotStart(sessionOf(), absentChoice())
     check("the state holds no token", instr(1, FormatJson(s0.state), "tok-secret") = 0)
 
 
@@ -321,21 +329,21 @@ sub main()
     for n = 1 to JfMaxPageSize()
         memberPage.value.members.push({ id: numId("e", n), isSeries: false })
     end for
-    ms = JfSnapshotStart(sessionOf(), invalid).state
+    ms = JfSnapshotStart(sessionOf(), absentChoice()).state
     ms.phase = "members"
     ms.boxes = [{ id: id32("b") }]
     ms.boxIndex = 0
     ms.page = { start: 0, total: invalid }
     first = JfSnapshotStep(ms, memberPage, 10)
     check("control: one collection declaring 20000 members is read on", first.kind = "request")
-    ms2 = JfSnapshotStart(sessionOf(), invalid).state
+    ms2 = JfSnapshotStart(sessionOf(), absentChoice()).state
     ms2.phase = "members"
     ms2.boxes = [{ id: id32("b") }]
     ms2.boxIndex = 0
     ms2.page = { start: 0, total: invalid }
     ms2.declaredMembers = 40000
     check("members declared over several collections add up past the cap: ServerError", failedWith(JfSnapshotStep(ms2, memberPage, 10), "ServerError"))
-    ms3 = JfSnapshotStart(sessionOf(), invalid).state
+    ms3 = JfSnapshotStart(sessionOf(), absentChoice()).state
     ms3.phase = "members"
     ms3.boxes = [{ id: id32("b") }]
     ms3.boxIndex = 0
@@ -344,24 +352,24 @@ sub main()
     check("only a collection's first page declares: a later page adds nothing", JfSnapshotStep(ms3, memberPage, 10).kind = "request")
 
     ' ---- A byte budget over all the answers ----
-    bs = JfSnapshotStart(sessionOf(), invalid).state
+    bs = JfSnapshotStart(sessionOf(), absentChoice()).state
     libs = { ok: true, value: [{ id: LIB1(), name: "L", kind: "movies" }] }
     bs.bytes = JfSnapshotMaxBytes() - 5
     check("an answer that keeps the sum within the budget is read", JfSnapshotStep(bs, libs, 5).kind = "request")
-    bs2 = JfSnapshotStart(sessionOf(), invalid).state
+    bs2 = JfSnapshotStart(sessionOf(), absentChoice()).state
     bs2.bytes = JfSnapshotMaxBytes() - 5
     check("an answer that takes the sum past the budget fails ServerError", failedWith(JfSnapshotStep(bs2, libs, 6), "ServerError"))
-    bs3 = JfSnapshotStart(sessionOf(), invalid).state
+    bs3 = JfSnapshotStart(sessionOf(), absentChoice()).state
     first = JfSnapshotStep(bs3, libs, 1000)
     check("the sizes add up in the state", first.kind = "request" and first.state.bytes = 1000)
-    bs5 = JfSnapshotStart(sessionOf(), invalid).state
+    bs5 = JfSnapshotStart(sessionOf(), absentChoice()).state
     bs5.bytes = JfSnapshotMaxBytes() - 5
     second = JfSnapshotStep(bs5, libs, 3)
     check("the budget is spent across answers: the second one tips it over", second.kind = "request" and failedWith(JfSnapshotStep(second.state, { ok: true, value: { collections: [], totalCount: 0 } }, 3), "ServerError"))
-    bs4 = JfSnapshotStart(sessionOf(), invalid).state
+    bs4 = JfSnapshotStart(sessionOf(), absentChoice()).state
     check("a size that is not a number fails", failedWith(JfSnapshotStep(bs4, libs, "9"), "ServerError"))
-    check("a negative size fails", failedWith(JfSnapshotStep(JfSnapshotStart(sessionOf(), invalid).state, libs, -1), "ServerError"))
-    check("a size over the whole budget alone fails", failedWith(JfSnapshotStep(JfSnapshotStart(sessionOf(), invalid).state, libs, JfSnapshotMaxBytes() + 1), "ServerError"))
+    check("a negative size fails", failedWith(JfSnapshotStep(JfSnapshotStart(sessionOf(), absentChoice()).state, libs, -1), "ServerError"))
+    check("a size over the whole budget alone fails", failedWith(JfSnapshotStep(JfSnapshotStart(sessionOf(), absentChoice()).state, libs, JfSnapshotMaxBytes() + 1), "ServerError"))
     check("the budget has a name and is a whole number of bytes", JfSnapshotMaxBytes() = 64 * 1024 * 1024)
     check("sizes: text length, or a plain-digits Content-Length when larger", JfSentBytes("abc", invalid) = 3 and JfSentBytes("abc", "1000") = 1000 and JfSentBytes("abcd", "2") = 4 and JfSentBytes("abc", "12x") = 3 and JfSentBytes(invalid, "7") = 7 and JfSentBytes(invalid, invalid) = 0 and JfSentBytes("", "9999999999") = 0)
 
@@ -377,17 +385,17 @@ sub main()
     check("no session (invalid) is not the same", not JfSessionSame(held, invalid) and not JfSessionSame(invalid, held))
 
     ' ---- Only invalid means no such series ----
-    hs = JfSnapshotStart(sessionOf(), invalid).state
+    hs = JfSnapshotStart(sessionOf(), absentChoice()).state
     hs.phase = "hidden"
     hs.hidden = [id32("7")]
     hs.hiddenIndex = 0
     check("invalid is no such series: the fetch goes on to the end", JfSnapshotStep(hs, { ok: true, value: invalid }, 1).kind = "done")
-    hs2 = JfSnapshotStart(sessionOf(), invalid).state
+    hs2 = JfSnapshotStart(sessionOf(), absentChoice()).state
     hs2.phase = "hidden"
     hs2.hidden = [id32("7")]
     hs2.hiddenIndex = 0
     check("a text where a series should be fails NotJellyfin", failedWith(JfSnapshotStep(hs2, { ok: true, value: "series" }, 1), "NotJellyfin"))
-    hs3 = JfSnapshotStart(sessionOf(), invalid).state
+    hs3 = JfSnapshotStart(sessionOf(), absentChoice()).state
     hs3.phase = "hidden"
     hs3.hidden = [id32("7")]
     hs3.hiddenIndex = 0
@@ -398,28 +406,36 @@ sub main()
     other = [itemJson(numId("2", 1), "Movie", "")]
     home = [itemJson(numId("3", 1), "Movie", "")]
     world([{ id: LIB1(), items: lone, series: [], kind: "movies" }, { id: id32("3"), items: home, series: [], kind: "homevideos" }, { id: LIB2(), items: other, series: [], kind: "tvshows" }], [], {})
-    none = walkChosen(sessionOf(), invalid)
+    none = walkChosen(sessionOf(), absentChoice())
     check("no stored choice reads the defaults and finishes", none.kind = "done")
     check("no stored choice never reads home videos", m.seen.doesExist(LIB1()) and m.seen.doesExist(LIB2()) and not m.seen.doesExist(id32("3")))
     check("no stored choice: the home video item is not in the snapshot", none.kind = "done" and none.snapshot.items.count() = 2)
-    picked = walkChosen(sessionOf(), [id32("3")])
+    picked = walkChosen(sessionOf(), chosenOf([id32("3")]))
     check("a chosen home videos library IS read", picked.kind = "done" and m.seen.doesExist(id32("3")) and not m.seen.doesExist(LIB1()) and not m.seen.doesExist(LIB2()))
     check("and only its items are in the snapshot", picked.kind = "done" and picked.snapshot.items.count() = 1)
-    partly = walkChosen(sessionOf(), [id32("9"), LIB2(), LIB2()])
+    partly = walkChosen(sessionOf(), chosenOf([id32("9"), LIB2(), LIB2()]))
     check("a chosen library the server does not list is dropped, the rest is read once", partly.kind = "done" and m.seen.doesExist(LIB2()) and not m.seen.doesExist(LIB1()) and not m.seen.doesExist(id32("9")) and partly.snapshot.items.count() = 1)
-    gone = walkChosen(sessionOf(), [id32("9")])
-    check("nothing chosen is listed: NoLibraries", failedWith(gone, "NoLibraries"))
+    gone = walkChosen(sessionOf(), chosenOf([id32("9")]))
+    check("nothing chosen is listed: NoLibraries, why chosenGone", failedWith(gone, "NoLibraries") and gone.failure.why = "chosenGone")
     check("and nothing was read but the listing (never every library)", m.calls = 1 and m.seen.count() = 0)
-    check("the failure is typed: not ok, no causes", gone.kind = "failed" and not gone.failure.ok and gone.failure.causes.count() = 0)
-    check("an empty choice is NoLibraries too", failedWith(walkChosen(sessionOf(), []), "NoLibraries") and m.seen.count() = 0)
-    world([{ id: id32("3"), items: home, series: [], kind: "homevideos" }], [], {})
-    check("only home videos listed and no choice: NoLibraries", failedWith(walkChosen(sessionOf(), invalid), "NoLibraries") and m.seen.count() = 0)
-    for each odd in [7, "x", {}, [7], ["nope"], [ucase(id32("a"))]]
-        check("a choice that is not ids fails Unknown before any request: " + FormatJson(odd), failedWith(JfSnapshotStart(sessionOf(), odd), "Unknown"))
+    check("the failure is typed: not ok, no causes, exactly four fixed fields", gone.kind = "failed" and not gone.failure.ok and gone.failure.causes.count() = 0 and gone.failure.count() = 4 and gone.failure.doesExist("why"))
+    check("the reason has an accessor", JfSnapNoLibrariesReason() = "NoLibraries" and gone.failure.reason = JfSnapNoLibrariesReason())
+    check("an empty chosen list is unreadable, not everything", failedWith(walkChosen(sessionOf(), chosenOf([])), "NoLibraries") and m.seen.count() = 0)
+    unreadable = walkChosen(sessionOf(), { state: "unreadable", ids: [] })
+    check("an unreadable stored choice is NoLibraries, why choiceUnreadable, never the defaults", failedWith(unreadable, "NoLibraries") and unreadable.failure.why = "choiceUnreadable" and m.calls = 1 and m.seen.count() = 0)
+    for each odd in [invalid, 7, "x", {}, { state: "chosen", ids: [7] }, { state: "chosen", ids: ["nope"] }, { state: "chosen", ids: [ucase(id32("a"))] }, { state: "weird", ids: [] }, { ids: [LIB1()] }]
+        r = walkChosen(sessionOf(), odd)
+        check("a choice that is not a choice is unreadable and reads nothing: " + FormatJson(odd), failedWith(r, "NoLibraries") and r.failure.why = "choiceUnreadable" and m.seen.count() = 0)
     end for
-    forged = JfSnapshotStep(JfSnapshotStart(sessionOf(), invalid).state, { ok: false, reason: "NoLibraries", causes: [] }, 0)
-    check("an answer cannot claim NoLibraries: it is rebuilt as Unknown", failedWith(forged, "Unknown"))
-    check("the state keeps ids only", instr(1, FormatJson(JfSnapshotStart(sessionOf(), [LIB1()]).state.chosen), "tok-secret") = 0)
+    world([{ id: id32("3"), items: home, series: [], kind: "homevideos" }], [], {})
+    onlyHome = walkChosen(sessionOf(), absentChoice())
+    check("only home videos listed and no choice: NoLibraries, why onlyHomeVideos", failedWith(onlyHome, "NoLibraries") and onlyHome.failure.why = "onlyHomeVideos" and m.seen.count() = 0)
+    world([], [], {})
+    check("no library listed: NoLibraries, why noVideoLibraries, for a choice or none", walkChosen(sessionOf(), absentChoice()).failure.why = "noVideoLibraries" and walkChosen(sessionOf(), chosenOf([LIB1()])).failure.why = "noVideoLibraries")
+    check("a made-up why is read as unreadable", JfSnapNoLibraries("made up").failure.why = "choiceUnreadable" and JfSnapNoLibraries(7).failure.why = "choiceUnreadable")
+    forged = JfSnapshotStep(JfSnapshotStart(sessionOf(), absentChoice()).state, { ok: false, reason: "NoLibraries", causes: [], why: "chosenGone" }, 0)
+    check("an answer cannot claim NoLibraries: it is rebuilt as Unknown, with no why", failedWith(forged, "Unknown") and not forged.failure.doesExist("why"))
+    check("the state keeps ids only", instr(1, FormatJson(JfSnapshotStart(sessionOf(), chosenOf([LIB1()])).state.choice), "tok-secret") = 0)
 
     print "DONE " + stri(m.total) + " checks, " + stri(m.failed) + " failed"
 end sub

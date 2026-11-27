@@ -30,9 +30,10 @@ sub fetch()
         m.top.result = checkSession(session)
         return
     end if
-    ' The libraries to read are the account's stored choice (invalid when none is stored or it cannot be read: then the defaults, never every library).
-    chosen = LibraryChoiceRead(ViewerChoicesOpen(), serverId, session.userId)
-    current = JfSnapshotStart(session, chosen)
+    ' The libraries to read are the account's stored choice, as { state, ids }: nothing stored is the defaults, something unreadable is NOT (the fetch fails
+    ' NoLibraries with why choiceUnreadable) and never every library.
+    choice = LibraryChoiceReadState(AccountValuesOpen(), serverId, session.userId)
+    current = JfSnapshotStart(session, choice)
     while current.kind = "request"
         ' The stored session is read again before EVERY request: if it is gone, or its address, user, token or device id are no longer the
         ' ones this fetch began with (a sign-out, or a sign-in as another user, while it ran), nothing more is sent. The comparison is

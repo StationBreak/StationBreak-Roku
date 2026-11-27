@@ -555,6 +555,17 @@ sub testLibraryChoice()
     before = reg.used()
     check("a write that cannot keep the reserve is refused", not libSave(reg.section("stationbreak.lineup"), serverId(), userId(1), ids, reg, 480))
     check("and nothing changed", reg.used() = before)
+    ' What is stored, as the fetch is told: absent (the defaults), chosen, or unreadable (never the defaults).
+    stateLine = fakeRegistry(100000).section("stationbreak.lineup")
+    check("nothing stored is absent", LibraryChoiceReadState(stateLine, serverId(), userId(1)).state = LibraryChoiceStateAbsent())
+    stateLine.Write(libKey(1), LibraryChoiceEncode(ids))
+    stored = LibraryChoiceReadState(stateLine, serverId(), userId(1))
+    check("a stored choice is chosen, with its ids", stored.state = LibraryChoiceStateChosen() and sameIds(stored.ids, ids))
+    for each junk in ["", "junk", "libraries 1" + chr(10), "libraries 1" + chr(10) + libId(1) + chr(10) + libId(1) + chr(10)]
+        stateLine.Write(libKey(1), junk)
+        check("a stored value that cannot be read is unreadable, not absent: '" + junk + "'", LibraryChoiceReadState(stateLine, serverId(), userId(1)).state = LibraryChoiceStateUnreadable() and LibraryChoiceRead(stateLine, serverId(), userId(1)) = invalid)
+    end for
+    check("an account that is not canonical is unreadable (fails closed)", LibraryChoiceReadState(stateLine, "nope", userId(1)).state = LibraryChoiceStateUnreadable())
     ' The shared account key: the same ids under another store's prefix.
     check("an account key is prefix.server.user and needs canonical ids", AccountKey("x", serverId(), userId(1)) = "x." + serverId() + "." + userId(1) and AccountKey("x", "nope", userId(1)) = invalid and AccountKey("x", serverId(), 7) = invalid)
     check("an account key is checked against its prefix", AccountKeyOk(libKey(1), "libraries") and not AccountKeyOk(libKey(1), "choices") and not AccountKeyOk("libraries.a.b", "libraries") and not AccountKeyOk(7, "libraries"))
