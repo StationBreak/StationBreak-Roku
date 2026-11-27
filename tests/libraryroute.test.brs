@@ -183,6 +183,16 @@ sub main()
         check("a session that is not a session of a user makes a route stale: " + FormatJson(odd), not LibraryRouteIsCurrent({ userId: idOf(2) }, odd))
     end for
 
+    ' ---- the Libraries screen when the server could not be asked ----
+    check("the unavailable word is the picker model's", LibraryRouteUnavailable() = LibraryPickerRouteUnavailable() and LibraryRouteUnavailable() = "unavailable")
+    unavailable = LibraryUnavailableEvent(idOf(2))
+    check("the unavailable event is exactly { route, mode, userId }, in change mode", unavailable.count() = 3 and unavailable.route = "unavailable" and unavailable.mode = "change" and unavailable.userId = idOf(2))
+    for each badId in [invalid, 7, "nope", "", ucase(idOf(171))]
+        check("an unavailable event without a canonical user id publishes nothing: " + FormatJson(badId), LibraryUnavailableEvent(badId) = invalid)
+    end for
+    check("the unavailable event is for the signed-in user only (the host's check)", LibraryRouteIsCurrent(unavailable, { userId: idOf(2) }) and not LibraryRouteIsCurrent(unavailable, { userId: idOf(3) }))
+    check("the unavailable route is not a picker or panel route (the first pick never publishes it)", evt({ route: "unavailable", why: "" }, value) = invalid)
+
     ' ---- the dialog beacon pair over the screens asking (the sign-in, the picker): balanced across every path ----
     askers = {}
     sent = []

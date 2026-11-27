@@ -68,6 +68,8 @@ sub init()
     m.loadState = ""
     m.loadTask = invalid
     m.routeTask = invalid
+    m.peekTask = invalid
+    m.librariesShown = false
     resetLibraryState()
     m.attemptFingerprint = ""
     m.revision = 0
@@ -287,6 +289,7 @@ end sub
 ' Starts a load from the top WITHOUT touching the restart guard: beginLibrary (a fresh load: it clears the guard first) and restartRouterOnce (which has just set it) share this.
 sub startLibraryLoad()
     clearLibraryRoute()
+    clearLibrariesScreen()
     stopLibraryTask()
     m.library.value = invalid
     m.library.plan = invalid
@@ -419,6 +422,7 @@ sub onLibraryChoiceChanged()
 end sub
 
 sub stopLibraryTask()
+    stopPeekTask()
     if m.routeTask <> invalid
         m.routeTask.unobserveField("result")
         m.routeTask.cancel = true
@@ -431,6 +435,72 @@ sub stopLibraryTask()
         m.loadTask.cancel = true
         m.loadTask.control = "STOP"
         m.loadTask = invalid
+    end if
+end sub
+
+' ---------------------------------------------------------------------------------------------------------------- the Libraries screen
+
+' The guide's Libraries row: the lineup is on air, so the screen is a PEEK, not a load: a LibrariesTask reads the server's libraries and the stored choice, and its result opens the screen
+' (the host, MainScene) in change mode over the picture. The scene's load state does not change (it stays "ready"), so cancelling leaves everything as it was. One peek at a time: a second press
+' while one runs does nothing. A peek is stopped whenever a load starts or the session ends (stopLibraryTask), and its result is used only for this node and this sign-in (ResultGatePeek).
+sub openLibraries()
+    if m.mode <> "session" or m.loadState <> "ready" or activeSession() = invalid or m.peekTask <> invalid
+        return
+    end if
+    closeGuide()
+    task = CreateObject("roSGNode", "LibrariesTask")
+    task.observeField("result", "onPeekResult")
+    m.peekTask = task
+    task.control = "RUN"
+end sub
+
+sub onPeekResult(event as object)
+    result = event.getData()
+    current = false
+    if m.peekTask <> invalid
+        current = event.getRoSGNode().isSameNode(m.peekTask)
+    end if
+    if not ResultGatePeek(gateView(current), result)
+        return
+    end if
+    stopPeekTask()
+    if result.ok = true
+        value = result.value
+        if type(value) = "roAssociativeArray"
+            publishLibrariesScreen(LibraryRouteEvent({ route: LibraryRoutePicker(), why: "" }, value, LibraryModeChange()))
+            return
+        end if
+    else if result.reason = "SessionExpired"
+        loadFailed(result, false)
+        return
+    end if
+    ' The server could not be asked (or answered with something that is not a library listing): the screen says so and Back leaves.
+    publishLibrariesScreen(LibraryUnavailableEvent(sessionUserId()))
+end sub
+
+' Publishes the Libraries screen's event on its own field (never libraryRoute: a change must not enter the first pick's path), and remembers that a screen may be up. An invalid event is nothing.
+sub publishLibrariesScreen(event as dynamic)
+    if event = invalid
+        return
+    end if
+    m.librariesShown = true
+    m.top.librariesScreen = event
+end sub
+
+' Takes a Libraries screen the host may still be showing back (an empty event: the host hides it): when a load starts or the session ends.
+sub clearLibrariesScreen()
+    if m.librariesShown
+        m.librariesShown = false
+        m.top.librariesScreen = {}
+    end if
+end sub
+
+sub stopPeekTask()
+    if m.peekTask <> invalid
+        m.peekTask.unobserveField("result")
+        m.peekTask.cancel = true
+        m.peekTask.control = "STOP"
+        m.peekTask = invalid
     end if
 end sub
 
@@ -832,6 +902,7 @@ sub endSession()
         ' Signed out: the library, the lineup and the picture all go; the next session starts over.
         m.sessionLive = false
         clearLibraryRoute()
+        clearLibrariesScreen()
         stopLibraryTask()
         newAttempt()
         dropLineup()
@@ -1055,6 +1126,8 @@ sub onGuideAction(event as object)
         closeGuide()
     else if action.kind = "channels"
         openChannels()
+    else if action.kind = "libraries"
+        openLibraries()
     else if action.kind = "signOut"
         ' The scene above asks first (MainScene's Sign out dialog); the guide stays open behind it.
         m.top.signOutRequested = true

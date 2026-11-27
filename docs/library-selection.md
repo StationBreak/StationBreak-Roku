@@ -113,3 +113,10 @@ load state, and handles Done through the change rules (`LibraryChoicesChange`) a
 - A saved choice or Retry reloads through `libraryChoiceChanged` in either mode; Back reloads nothing (`LibraryExitAction`: first asks the Sign out question, change dismisses). MainScene snapshots the mode when it
   shows the screen and decides every exit from that snapshot, so the mode cannot change between show and exit.
 - The mode vocabulary is owned by `LibraryHost.bs` (the event normalises it, `LibraryRouteEvent` requires it, MainScene assigns it unchanged).
+
+### 6b: what it does
+
+The guide menu is Channels, Libraries, Sign out, Exit (`GuideMenuItems`; a "Libraries" chip is drawn between Channels and Sign out). OK on it asks `LiveScene.openLibraries`: only for a session scene that is on air
+(`ready`) with no peek running, it closes the guide and runs a `LibrariesTask` (read-only; one token-bearing listing call), gates the result with `ResultGatePeek`, and publishes it on `librariesScreen` with mode `change`
+(the load state does not change). A failed peek publishes an `unavailable` event (`LibraryUnavailableEvent`: the screen shows its load-failed line, no button, Back leaves); an expired session signs out through the
+one failure place. MainScene shows the screen over the picture; Done goes through `LibraryChoicesChange` and reloads (`libraryChoiceChanged`); Back dismisses with no reload.

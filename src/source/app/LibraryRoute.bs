@@ -193,3 +193,16 @@ function LibraryRouteEvent(plan as dynamic, value as dynamic, mode as dynamic) a
     end for
     return { route: route, why: LibraryRouteWhyOf(plan.why), mode: LibraryModeOf(mode), serverId: serverId, userId: userId, serverName: LibraryRouteCleanName(value.serverName), choice: { state: state, ids: ids }, listed: listed }
 end function
+
+' The route word of the Libraries screen when the server could not be asked (the peek failed): the screen shows its load-failed line and Back, nothing else.
+function LibraryRouteUnavailable() as string
+    return "unavailable"
+end function
+
+' The event for that: { route, mode, userId } (the userId of the signed-in user the peek began for, a public id; the host drops it for another user), or invalid when `userId` is not canonical.
+function LibraryUnavailableEvent(userId as dynamic) as dynamic
+    if not LibraryIdUsable(userId)
+        return invalid
+    end if
+    return { route: LibraryRouteUnavailable(), mode: LibraryModeChange(), userId: userId }
+end function

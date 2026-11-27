@@ -4875,6 +4875,56 @@ section("6q component script closure", () => {
       ),
     "MainScene no longer snapshots the picker's mode, decides a way out another way, skips the user check on the Libraries screen route, or includes more of the library files than LibraryHost.bs",
   );
+  // The Libraries screen's PEEK in the live scene (convention checks; the gate and the events are pure and tested): it starts only for a session scene that is on air with no peek running, its result is
+  // gated by ResultGatePeek, it publishes on its OWN field (never libraryRoute, so a change can not enter the first pick's path), it never sets the load state, and it is stopped (unobserve first) and
+  // taken back whenever a load starts or the session ends.
+  const peekSubs = [
+    "openLibraries",
+    "onPeekResult",
+    "publishLibrariesScreen",
+    "clearLibrariesScreen",
+    "stopPeekTask",
+  ];
+  const peekCode = peekSubs.map((name) => subOf(scene, name)).join("\n");
+  record(
+    "the Libraries screen's peek is guarded, gated, on its own field, never changes the load state, and is stopped and cleared with every load and session end",
+    /m\.mode <> "session" or m\.loadState <> "ready"[^\n]*m\.peekTask <> invalid/.test(
+      subOf(scene, "openLibraries"),
+    ) &&
+      /"LibrariesTask"/.test(subOf(scene, "openLibraries")) &&
+      /ResultGatePeek\(gateView\(current\), result\)/.test(
+        subOf(scene, "onPeekResult"),
+      ) &&
+      /LibraryModeChange\(\)/.test(subOf(scene, "onPeekResult")) &&
+      /m\.top\.librariesScreen = /.test(
+        subOf(scene, "publishLibrariesScreen"),
+      ) &&
+      (scene.match(/m\.top\.librariesScreen = /g) || []).length === 2 &&
+      !/m\.top\.libraryRoute = /.test(peekCode) &&
+      !/m\.loadState = /.test(peekCode) &&
+      /loadFailed\(result, false\)/.test(subOf(scene, "onPeekResult")) &&
+      /m\.peekTask\.unobserveField\("result"\)[\s\S]*m\.peekTask\.cancel = true/.test(
+        subOf(scene, "stopPeekTask"),
+      ) &&
+      /stopPeekTask\(\)/.test(subOf(scene, "stopLibraryTask")) &&
+      /clearLibrariesScreen\(\)/.test(subOf(scene, "startLibraryLoad")) &&
+      /clearLibrariesScreen\(\)/.test(subOf(scene, "endSession")),
+    "the Libraries screen's peek is not guarded to a session scene that is on air, is not gated or not stopped and cleared with a load or a sign-out, or it touches the first pick's field or the load state",
+  );
+  const guideOverlayXml = fs.readFileSync(
+    path.join(root, "src", "components", "GuideOverlay.xml"),
+    "utf-8",
+  );
+  record(
+    "the guide's Libraries row is drawn (a chip for the model's menu item) and opens the screen through the scene's action handler",
+    /id="librariesChip"/.test(guideOverlayXml) &&
+      /id="librariesLabel"[^>]*text="Libraries"/.test(guideOverlayXml) &&
+      /m\.librariesChip/.test(strip("GuideOverlay.bs")) &&
+      /action\.kind = "libraries"[\s\S]*openLibraries\(\)/.test(
+        subOf(scene, "onGuideAction"),
+      ),
+    "the Libraries chip is not drawn or the guide's action does not open the screen",
+  );
   record(
     "every component includes the scripts that the files it includes say they need, and every Needs header is readable",
     problems.length === 0,
