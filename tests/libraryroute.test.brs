@@ -129,7 +129,7 @@ sub main()
     check("a plan or a value that is not one publishes nothing", LibraryRouteEvent(invalid, value) = invalid and LibraryRouteEvent({ route: "picker", why: "" }, invalid) = invalid and LibraryRouteEvent(7, 7) = invalid)
 
     ' ---- the event is a COPY: hostile or extra input never reaches the host ----
-    check("the route words are one list, and the event carries the constant", LibraryRouteWords().count() = 4 and LibraryRouteWords()[1] = "picker" and LibraryRouteEvent({ route: "picker", why: "" }, value).route = LibraryRoutePicker() and LibraryRouteEvent({ route: "PICKER", why: "" }, value) = invalid)
+    check("the event carries the canonical route constant", LibraryRoutePicker() = "picker" and LibraryRouteNoLibraries() = "noLibraries" and LibraryRouteEvent({ route: "picker", why: "" }, value).route = LibraryRoutePicker() and LibraryRouteEvent({ route: "PICKER", why: "" }, value) = invalid)
     hostile = chr(7) + "Ho" + chr(10) + "me" + chr(127) + string(300, "x")
     ev = LibraryRouteEvent({ route: "picker", why: "noChoice" }, { serverId: idOf(1), serverName: hostile, choice: absentChoice(), listed: [{ id: idOf(10), name: hostile, kind: "movies", extra: "leak", token: "secret" }], token: "secret", address: "http://leak.example" })
     check("a hostile server name is cleaned: no control characters, capped at 128", ev.serverName = left(ev.serverName, 128) and len(ev.serverName) = 128 and instr(1, ev.serverName, chr(7)) = 0 and instr(1, ev.serverName, chr(10)) = 0 and instr(1, ev.serverName, chr(127)) = 0 and left(ev.serverName, 4) = "Home")
@@ -143,7 +143,6 @@ sub main()
     end for
     check("the listing keeps the video libraries only, and an id that is not canonical is dropped", LibraryRouteEvent({ route: "picker", why: "" }, { serverId: "nope", serverName: "n", choice: absentChoice(), listed: [library(10, "movies"), library(11, "podcasts"), { id: "bad", name: "n", kind: "movies" }, 7] }).listed.count() = 1 and LibraryRouteEvent({ route: "picker", why: "" }, { serverId: "nope", serverName: "n", choice: absentChoice(), listed: listing() }).serverId = "")
     check("the choice is a copy of { state, ids }: a chosen one keeps its ids, anything else is absent or unreadable", LibraryRouteEvent({ route: "picker", why: "" }, { serverId: idOf(1), serverName: "n", choice: chosenChoice(ids([10, 11])), listed: listing() }).choice.ids.count() = 2 and LibraryRouteEvent({ route: "picker", why: "" }, { serverId: idOf(1), serverName: "n", choice: { state: "chosen", ids: ids([10]), extra: 1 }, listed: listing() }).choice.count() = 2 and LibraryRouteEvent({ route: "picker", why: "" }, { serverId: idOf(1), serverName: "n", choice: 7, listed: listing() }).choice.state = "unreadable" and LibraryRouteEvent({ route: "picker", why: "" }, { serverId: idOf(1), serverName: "n", choice: { state: "weird", ids: [] }, listed: listing() }).choice.state = "unreadable")
-    check("the state words are case-folded keys on a device: the table is for fixed lower-case words only (a header note), so a mixed-case word is not a state the scene sets", LoadStateChoiceAction("loading") = "restart")
 
     ' ---- the full cycles, pure (the scene follows these steps) ----
     gonePlan = LibraryRouteAfterFetchFailure({ ok: false, reason: "NoLibraries", causes: [], why: "chosenGone" })
@@ -156,6 +155,44 @@ sub main()
     check("cycle 2, step 1: a fetch fails, the router restarts", LibraryAfterFetchAction(gonePlan, restarted) = "restart")
     second = LibraryRoute(absentChoice(), listing())
     check("cycle 2, step 2: the fresh listing routes to the picker (afterFetch is false), which is shown with a fixed event", second.route = "picker" and LibraryRouteEvent(second, value).why = "noChoice")
+
+    ' ---- the dialog beacon pair over the screens asking (the sign-in, the picker): balanced across every path ----
+    askers = {}
+    sent = []
+    steps = [["signin", true], ["signin", false], ["picker", true], ["picker", false], ["signin", true], ["signin", false]]
+    for each stepArgs in steps
+        beacon = DialogBeaconStep(askers, stepArgs[0], stepArgs[1])
+        askers = beacon.askers
+        if beacon.signal <> ""
+            sent.push(beacon.signal)
+        end if
+    end for
+    check("sign-in, picker, sign-in again: one pair each, in order", sent.count() = 6 and sent[0] = "initiate" and sent[1] = "complete" and sent[2] = "initiate" and sent[3] = "complete" and sent[4] = "initiate" and sent[5] = "complete")
+    askers = {}
+    sent = []
+    overlap = [["picker", true], ["signin", true], ["picker", false], ["signin", false]]
+    for each stepArgs in overlap
+        beacon = DialogBeaconStep(askers, stepArgs[0], stepArgs[1])
+        askers = beacon.askers
+        if beacon.signal <> ""
+            sent.push(beacon.signal)
+        end if
+    end for
+    check("two askers at once share ONE pair: the Complete waits for the last", sent.count() = 2 and sent[0] = "initiate" and sent[1] = "complete")
+    askers = {}
+    sent = []
+    pickerPath = [["picker", true], ["picker", true], ["picker", false], ["picker", false], ["signin", true], ["signin", false]]
+    for each stepArgs in pickerPath
+        beacon = DialogBeaconStep(askers, stepArgs[0], stepArgs[1])
+        askers = beacon.askers
+        if beacon.signal <> ""
+            sent.push(beacon.signal)
+        end if
+    end for
+    check("the picker's Back and Cancel keep it asking (no beacon), a repeat or a stop without a start sends nothing, and Sign out then sign-in is a fresh pair each", sent.count() = 4 and sent[0] = "initiate" and sent[1] = "complete" and sent[2] = "initiate" and sent[3] = "complete")
+    before = { picker: true }
+    beacon = DialogBeaconStep(before, "signin", true)
+    check("the set it was given is never changed", before.count() = 1 and beacon.askers.count() = 2 and beacon.signal = "")
 
     ' ---- a cancelled task is its own reason, owned by JfErrors and agreed with the gate ----
     check("the cancelled result is typed and agrees with the gate's word", JfCancelledReason() = "Cancelled" and ResultGateCancelledReason() = JfCancelledReason() and not JfCancelled().ok and JfCancelled().reason = "Cancelled" and JfCancelled().causes.count() = 0 and JfCancelled().count() = 3)

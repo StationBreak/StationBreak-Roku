@@ -1,0 +1,30 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' Roku's dialog beacons (AppDialogInitiate / AppDialogComplete) bracket the time a screen waits on the viewer before the home page, as ONE pair for the whole wait. Several screens
+' ask (the sign-in, the library picker): this decides when the pair opens and closes, over the set of screens asking now, so two askers never pair a Complete with the wrong Initiate.
+' Pure. It depends on no other file.
+
+' `askers` is the set of screens asking now (an associative array of source word to true), `source` the screen that changed and `asking` whether it is asking now. Returns
+' { askers, signal }: the new set (the old one is never changed) and the beacon to send: "initiate" when the first asker starts, "complete" when the last one stops, else "".
+function DialogBeaconStep(askers as object, source as string, asking as boolean) as object
+    updated = {}
+    for each key in askers
+        if askers[key] = true
+            updated[key] = true
+        end if
+    end for
+    before = updated.count()
+    if asking
+        updated[source] = true
+    else if updated.doesExist(source)
+        updated.delete(source)
+    end if
+    after = updated.count()
+    signal = ""
+    if before = 0 and after > 0
+        signal = "initiate"
+    else if before > 0 and after = 0
+        signal = "complete"
+    end if
+    return { askers: updated, signal: signal }
+end function

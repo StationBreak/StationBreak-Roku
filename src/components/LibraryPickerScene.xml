@@ -3,7 +3,7 @@
     The library picker (Roku item 3, slice 5c; the Fire TV app's LibrariesScreen). It only DRAWS and presses: every decision is src/source/ui/LibraryPicker.bs (the model) and every
     word is src/source/ui/LibraryPickerCopy.bs. Standard components only: a CheckList of the libraries, a Button and Labels.
 
-    HOST (MainScene): set `route` ({ route, why, serverId, userId, serverName, choice, listed }, from LiveScene.libraryRoute) and call show(); it reports through `exit` (set on every
+    HOST (MainScene): set `mode` ("first" now; "change" is slice 6) and `route` ({ route, why, serverId, userId, serverName, choice, listed }, from LiveScene.libraryRoute) and call show(); it reports through `exit` (set on every
     outcome, alwaysNotify): { kind: "finished", ids } (the choice is stored: the host restarts the load), { kind: "retry" } (the no-libraries panel's Retry: the host restarts
     the load) or { kind: "back" } (the host asks the Sign out question; Back never skips setup). The picker stores the choice itself through LibrarySetupSave (the registry
     write on the render thread, as the session's is); no token is ever here, only ids and names.
@@ -12,9 +12,11 @@
 <component name="LibraryPickerScene" extends="Group">
     <interface>
         <field id="route" type="assocarray" />
+        <field id="mode" type="string" value="first" />
         <field id="exit" type="assocarray" alwaysNotify="true" />
         <field id="asking" type="boolean" value="false" />
         <function name="show" />
+        <function name="focus" />
         <function name="hide" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/LibraryPickerScene.bs" />

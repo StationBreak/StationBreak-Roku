@@ -59,6 +59,23 @@ function loaded(choice as dynamic) as object
     return LibraryPickerListed(LibraryPickerNew(), 1, listing(), choice).state
 end function
 
+function fakeSaved(ids as object) as string
+    m.savedIds = ids
+    return "saved"
+end function
+
+function fakeNoRoom(ids as object) as string
+    return "noRoom"
+end function
+
+function fakeOdd(ids as object) as string
+    return "whatever"
+end function
+
+function fakeInvalid(ids as object) as string
+    return "invalid"
+end function
+
 sub main()
     m.total = 0
     m.failed = 0
@@ -201,6 +218,22 @@ sub main()
     check("an out-of-room save says so and the rest read as Fire's failed line", LibraryPickerSaveFailedText("noRoom") = "This device is out of room. Try again." and LibraryPickerSaveFailedText("failed") = "Couldn’t save your choice on this TV. Choose Continue to try again." and LibraryPickerSaveFailedText("invalid") = LibraryPickerSaveFailedText("failed"))
     check("the retry button is Fire's", LibraryPickerRetryText() = "Retry")
     check("the notices", LibraryPickerNoticeText("lastLibrary") = "Keep at least one library." and LibraryPickerNoticeText("notListed") = "The server isn't showing that library right now." and LibraryPickerNoticeText("failed") = "Couldn't change your libraries. Try again." and LibraryPickerNoticeText("") = "")
+
+    ' ---- the tick diff and the Done -> save -> answer sequence live in the model ----
+    check("the saved word is the store's", LibraryPickerSavedWord() = LibraryChoiceSaved())
+    ticksNow = [false, false, true, true]
+    pressed = LibraryPickerApplyTicks(first.state, ticksNow)
+    check("a tick that differs from the model's is a press on that row", same(pressed.state.ticked, ids([12, 13])) and pressed.effect = invalid)
+    check("ticks that match change nothing, and what is not a list changes nothing", same(LibraryPickerApplyTicks(first.state, [true, false, true, true]).state.ticked, ids([10, 12, 13])) and same(LibraryPickerApplyTicks(first.state, invalid).state.ticked, ids([10, 12, 13])) and same(LibraryPickerApplyTicks(first.state, [true]).state.ticked, ids([10, 12, 13])))
+    check("an unticked row is ticked by a press on it", same(LibraryPickerApplyTicks(first.state, [true, true, true, true]).state.ticked, ids([10, 11, 12, 13])))
+    submitted = LibraryPickerSubmit(first.state, fakeSaved)
+    check("Submit with a save that stores finishes with the saved ids and the mode", submitted.state.phase = "finished" and submitted.effect.kind = "finished" and submitted.effect.mode = "first" and same(submitted.effect.ids, ids([10, 12, 13])) and m.savedIds.count() = 3)
+    failedSubmit = LibraryPickerSubmit(first.state, fakeNoRoom)
+    check("Submit with a save out of room keeps the ticks, says noRoom and Done is the retry", failedSubmit.state.phase = "saveFailed" and failedSubmit.state.word = "noRoom" and same(failedSubmit.state.ticked, ids([10, 12, 13])) and failedSubmit.effect = invalid and LibraryPickerDoneState(failedSubmit.state).enabled)
+    check("Submit with any other answer is a failed save", LibraryPickerSubmit(first.state, fakeOdd).state.word = "failed" and LibraryPickerSubmit(first.state, fakeInvalid).state.word = "invalid")
+    m.savedIds = []
+    nothing = LibraryPickerSubmit(noneTicked, fakeSaved)
+    check("Submit with nothing ticked never calls the save", nothing.effect = invalid and m.savedIds.count() = 0)
 
     print "DONE " + str(m.total).trim() + " checks, " + str(m.failed).trim() + " failed"
 end sub

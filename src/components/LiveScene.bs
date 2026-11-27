@@ -286,6 +286,7 @@ end sub
 
 ' Starts a load from the top WITHOUT touching the restart guard: beginLibrary (a fresh load: it clears the guard first) and restartRouterOnce (which has just set it) share this.
 sub startLibraryLoad()
+    clearLibraryRoute()
     stopLibraryTask()
     m.library.value = invalid
     m.library.plan = invalid
@@ -356,6 +357,13 @@ end sub
 sub restartRouterOnce()
     m.library.restarted = true
     startLibraryLoad()
+end sub
+
+' A route the host may still be showing is taken back: an empty libraryRoute (the host hides the picker). Only while the picker is up, so nothing else is published.
+sub clearLibraryRoute()
+    if m.loadState = "picking"
+        m.top.libraryRoute = {}
+    end if
 end sub
 
 ' The picker (or its no-libraries panel) is up: the scene is in the "picking" state and publishes the route ONCE, before the view changes (LibraryRouteEvent: a fixed payload),
@@ -823,6 +831,7 @@ sub endSession()
     if m.mode = "session"
         ' Signed out: the library, the lineup and the picture all go; the next session starts over.
         m.sessionLive = false
+        clearLibraryRoute()
         stopLibraryTask()
         newAttempt()
         dropLineup()

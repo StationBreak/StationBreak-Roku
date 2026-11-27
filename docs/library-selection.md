@@ -87,3 +87,8 @@ with the dialog beacons like the sign-in, and on `finished` or `retry` sets `lib
 first pick in this slice: whatever was stored is not shown, so a corrupt value is overwritten and a choice whose libraries are all gone is chosen again from the defaults. Back asks the
 existing Sign out question (no new copy); cancelling returns the focus to the picker. The words are `src/source/ui/LibraryPickerCopy.bs` (Fire's strings verbatim where they exist, the
 gaps marked); the copy table is in the slice 5c PR for Phil's approval, which gates the merge.
+
+The host never sets focus on the picker group itself (`setFocus` on a group focuses the group, not its children): `show()` and a `focus` function take the focus to the list (or the Retry
+button), and the host calls `focus` after the Sign out question is cancelled. The host sets `mode` ("first" now; "change" is slice 6, where Back dismisses without saving and `show` shows
+the stored choice). LiveScene takes the picker back with an empty `libraryRoute` whenever a load starts or the session ends, so a second sign-in never leaves it up on the old route.
+`finished.ids` is not used by the host yet (slice 6 uses it). The dialog beacons are one pair over the set of screens asking (`DialogBeaconStep`).

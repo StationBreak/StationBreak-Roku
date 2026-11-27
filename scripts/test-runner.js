@@ -2342,6 +2342,7 @@ jellyfinSection(
     "jellyfin/JfErrors",
     "app/ResultGate",
     "app/LoadState",
+    "app/DialogBeacon",
     "app/LibraryRoute",
   ],
   "libraryroute.test.brs",
@@ -4336,17 +4337,17 @@ section("6j launch beacons", () => {
     "MainScene brackets the sign-in with one dialog pair, only before AppLaunchComplete",
     (main.match(/signalBeacon\("AppDialogInitiate"\)/g) || []).length === 1 &&
       (main.match(/signalBeacon\("AppDialogComplete"\)/g) || []).length === 1 &&
-      /^\s*if m\.launchSignalled\s*\n\s*return/m.test(
-        body(main, "onSigninAsking"),
-      ) &&
+      /^\s*if m\.launchSignalled\s*\n\s*return/m.test(body(main, "onAsking")) &&
       /not m\.dialogOpen[\s\S]*signalBeacon\("AppDialogInitiate"\)/.test(
-        body(main, "onSigninAsking"),
+        body(main, "onAsking"),
       ) &&
       /signalBeacon\("AppDialogComplete"\)/.test(
         body(main, "endDialogBeacon"),
       ) &&
       /endDialogBeacon\(\)/.test(body(main, "showLive")) &&
-      /observeField\("asking", "onSigninAsking"\)/.test(main),
+      /signin\.observeField\("asking", "onAsking"\)/.test(main) &&
+      /picker\.observeField\("asking", "onAsking"\)/.test(main) &&
+      /DialogBeaconStep\(/.test(body(main, "onAsking")),
     "the dialog pair is not signalled once each, behind m.launchSignalled and m.dialogOpen, with showLive closing it",
   );
   record(
@@ -4676,7 +4677,10 @@ section("6q component script closure", () => {
       /LibraryRouteEvent\(/.test(subOf(scene, "showPicker")) &&
       /m\.loadState = "picking"/.test(subOf(scene, "showPicker")) &&
       // Published ONCE, and last: no card or state change follows it, so the host never sees the route before the scene is done with the view.
-      (scene.match(/m\.top\.libraryRoute = /g) || []).length === 1 &&
+      (scene.match(/m\.top\.libraryRoute = /g) || []).length === 2 &&
+      /m\.top\.libraryRoute = \{\}/.test(subOf(scene, "clearLibraryRoute")) &&
+      /clearLibraryRoute\(\)/.test(subOf(scene, "startLibraryLoad")) &&
+      /clearLibraryRoute\(\)/.test(subOf(scene, "endSession")) &&
       !/m\.top\.libraryRoute = [^\n]*\n[\s\S]*\b(show\w*|m\.loadState = )/.test(
         subOf(scene, "showPicker"),
       ) &&
@@ -4783,6 +4787,11 @@ section("6q component script closure", () => {
       ) &&
       /kind: "back"/.test(pickerScene) &&
       /askSignOut\(\)/.test(subOf(mainBs, "onPickerExit")) &&
+      !/m\.picker\.setFocus/.test(mainBs) &&
+      /callFunc\("focus"\)/.test(subOf(mainBs, "restorePickerFocus")) &&
+      /hidePicker\(\)/.test(subOf(mainBs, "onLibraryRoute")) &&
+      /LibraryPickerSubmit\(/.test(pickerScene) &&
+      /LibraryPickerApplyTicks\(/.test(pickerScene) &&
       (mainBs.match(/Sign out of this server\?/g) || []).length === 1 &&
       /restorePickerFocus\(\)/.test(subOf(mainBs, "onSignOutClosed")) &&
       /hidePicker\(\)/.test(subOf(mainBs, "showSignIn")),

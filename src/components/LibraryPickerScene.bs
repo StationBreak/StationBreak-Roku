@@ -19,18 +19,29 @@ sub init()
     m.next.text = LibraryPickerNextText()
 end sub
 
-' Shows the picker for `route` (the host set it first). The picker is always the FIRST PICK here (the Libraries screen's "change" mode is slice 6): whatever was stored is
-' not shown, so a corrupt value is overwritten and a choice whose libraries are all gone is chosen again, from the defaults.
+' Shows the picker for `route` (the host set it first, with `mode`). In "first" mode (the only one the host uses until slice 6) whatever was stored is not shown, so a corrupt value is
+' overwritten and a choice whose libraries are all gone is chosen again, from the defaults; in "change" mode the stored choice (route.choice) is shown ticked.
 sub show()
     route = m.top.route
     if type(route) <> "roAssociativeArray"
         return
     end if
-    m.pk = LibraryPickerListed(LibraryPickerNew(), 1, route.listed, { state: LibraryChoiceStateAbsent(), ids: [] }).state
+    choice = { state: LibraryChoiceStateAbsent(), ids: [] }
+    if m.top.mode = LibraryPickerModeChange()
+        choice = route.choice
+    end if
+    m.pk = LibraryPickerListed(LibraryPickerNew(), 1, route.listed, choice).state
     m.top.visible = true
     m.top.asking = true
     render()
     focusFirst()
+end sub
+
+' Takes the focus to the list (or to the button on the no-libraries panel). The host never sets focus on this group itself: setFocus on a group focuses the group, not its children.
+sub focus()
+    if m.pk <> invalid
+        focusFirst()
+    end if
 end sub
 
 sub hide()
@@ -107,23 +118,11 @@ sub onChecked(event as object)
     if m.syncing or m.pk = invalid
         return
     end if
-    now = event.getData()
-    if type(now) <> "roArray"
-        return
-    end if
-    rows = LibraryPickerRows(m.pk)
-    for i = 0 to rows.count() - 1
-        if i < now.count()
-            if now[i] <> rows[i].ticked
-                m.pk = LibraryPickerToggle(m.pk, rows[i].id).state
-                exit for
-            end if
-        end if
-    end for
+    m.pk = LibraryPickerApplyTicks(m.pk, event.getData()).state
     render()
 end sub
 
-' The button: Retry on the no-libraries panel, else Done.
+' The button: Retry on the no-libraries panel, else Done (the model decides, and stores through saveChoice).
 sub onButton()
     if m.pk = invalid
         return
@@ -132,24 +131,24 @@ sub onButton()
         m.top.exit = { kind: "retry" }
         return
     end if
-    done = LibraryPickerDone(m.pk)
-    m.pk = done.state
-    if done.effect = invalid
-        render()
-        return
+    result = LibraryPickerSubmit(m.pk, saveChoice)
+    m.pk = result.state
+    if result.effect <> invalid
+        if result.effect.kind = "finished"
+            m.top.exit = { kind: "finished", ids: result.effect.ids }
+            return
+        end if
     end if
     render()
-    saved = LibrarySetupSave(m.top.route.serverId, m.top.route.userId, done.effect.ids)
-    if saved = LibraryChoiceSaved()
-        finished = LibraryPickerSaved(m.pk)
-        m.pk = finished.state
-        m.top.exit = { kind: "finished", ids: finished.effect.ids }
-    else
-        m.pk = LibraryPickerSaveFailed(m.pk, saved).state
-        render()
+    if m.pk.phase = LibraryPickerPhaseSaveFailed()
         focusFirst()
     end if
 end sub
+
+' Stores the choice through the seam, under the server id and the user id of the route (both copied by the router from the SAME session snapshot): the word the store answers.
+function saveChoice(ids as object) as string
+    return LibrarySetupSave(m.top.route.serverId, m.top.route.userId, ids)
+end function
 
 ' Back never skips setup: the host asks the Sign out question (and nothing happens while the choice is being stored). Down from the list goes to the button, Up goes back.
 function onKeyEvent(key as string, press as boolean) as boolean

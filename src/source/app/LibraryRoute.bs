@@ -123,11 +123,6 @@ function LibraryRouteWhyOf(word as dynamic) as string
     return ""
 end function
 
-' The route words, in one place: what a plan's `route` can be. The host compares a published route against the constants (LibraryRoutePicker, LibraryRouteNoLibraries), never a literal.
-function LibraryRouteWords() as object
-    return [LibraryRouteFetch(), LibraryRoutePicker(), LibraryRouteNoLibraries(), LibraryRouteError()]
-end function
-
 ' The longest display name an event carries (the listing parser caps names at the same 128 characters, JfCleanName).
 function LibraryRouteMaxNameChars() as integer
     return 128

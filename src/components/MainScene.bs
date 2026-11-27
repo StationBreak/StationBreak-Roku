@@ -15,11 +15,12 @@ sub init()
     m.picker = m.top.findNode("picker")
     m.live.observeField("libraryRoute", "onLibraryRoute")
     m.picker.observeField("exit", "onPickerExit")
-    m.picker.observeField("asking", "onSigninAsking")
+    m.picker.observeField("asking", "onAsking")
     m.launchSignalled = false
     m.signOutDialog = invalid
     m.dialogOpen = false
-    m.signin.observeField("asking", "onSigninAsking")
+    m.askers = {}
+    m.signin.observeField("asking", "onAsking")
     m.signin.callFunc("beginSignIn")
 end sub
 
@@ -27,14 +28,20 @@ end sub
 ' AppDialogComplete (only before the home page; none once AppLaunchComplete has gone). One pair spans the whole sign-in. Judgment calls,
 ' as Roku's docs (seen as search summaries) do not settle them: the Quick Connect waiting screen counts, and so do the short network
 ' waits between prompts, which makes the measurement slightly lenient.
-sub onSigninAsking(event as object)
+sub onAsking(event as object)
     if m.launchSignalled
         return
     end if
-    if event.getData() = true and not m.dialogOpen
+    source = "picker"
+    if event.getRoSGNode().isSameNode(m.signin)
+        source = "signin"
+    end if
+    beacon = DialogBeaconStep(m.askers, source, event.getData() = true)
+    m.askers = beacon.askers
+    if beacon.signal = "initiate" and not m.dialogOpen
         m.dialogOpen = true
         m.top.signalBeacon("AppDialogInitiate")
-    else if event.getData() = false
+    else if beacon.signal = "complete"
         endDialogBeacon()
     end if
 end sub
@@ -101,17 +108,22 @@ sub onLiveRendered()
 end sub
 
 ' The library picker (slice 5c): LiveScene asks for it with the router's values (libraryRoute); it reports a saved choice or a Retry (the load restarts from the top, the store
-' is read again) or Back (the Sign out question: Back never skips setup). The picker's `asking` field goes through onSigninAsking, so Roku's dialog beacons bracket its wait like the sign-in's (m.dialogOpen is shared with the sign-in's `asking`, which is fine: the two never overlap).
+' is read again) or Back (the Sign out question: Back never skips setup). The picker's `asking` field goes through onAsking with the sign-in's, one pair over the set of screens asking (DialogBeaconStep), so Roku's dialog beacons bracket its wait like the sign-in's (the pair opens with the first asker and closes with the last).
 ' The picker goes whenever the session ends: a sign-out or an expired session is signedIn = false, which is showSignIn, which hides it (and a route published while the live scene is
 ' not showing is ignored).
 sub onLibraryRoute(event as object)
     route = event.getData()
-    if type(route) <> "roAssociativeArray" or not m.live.visible
+    ' An empty route is LiveScene taking the picker back (a load restarted or the session ended): the picker goes, whatever route it was showing.
+    if type(route) <> "roAssociativeArray" or route.count() = 0
+        hidePicker()
         return
     end if
+    if not m.live.visible
+        return
+    end if
+    m.picker.mode = "first"
     m.picker.route = route
     m.picker.callFunc("show")
-    m.picker.setFocus(true)
 end sub
 
 sub onPickerExit(event as object)
@@ -119,13 +131,16 @@ sub onPickerExit(event as object)
     if type(outcome) <> "roAssociativeArray"
         return
     end if
-    if outcome.kind = "back"
+    ' Back by mode: on the first pick it asks the Sign out question (setup is never skipped); on the later Libraries screen (change) it dismisses without saving.
+    if outcome.kind = "back" and m.picker.mode = "first"
         askSignOut()
         return
     end if
     hidePicker()
     m.live.setFocus(true)
-    m.live.libraryChoiceChanged = true
+    if outcome.kind <> "back"
+        m.live.libraryChoiceChanged = true
+    end if
 end sub
 
 sub hidePicker()
@@ -200,7 +215,7 @@ end sub
 ' The Sign out question closed without signing out: the picker (if it is up) takes the focus back, since a closed dialog does not return it.
 sub restorePickerFocus()
     if m.picker.visible
-        m.picker.setFocus(true)
+        m.picker.callFunc("focus")
     end if
 end sub
 
