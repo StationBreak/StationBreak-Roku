@@ -11,7 +11,6 @@ sub init()
     m.headline = m.top.findNode("headline")
     m.subtitle = m.top.findNode("subtitle")
     m.pk = invalid
-    m.syncing = false
     m.list.observeField("itemSelected", "onSelected")
     m.list.observeField("itemFocused", "onFocused")
     m.rowIds = []
@@ -138,53 +137,39 @@ sub render()
     m.button.focusable = done.enabled
 end sub
 
-' The title of a row: its tick, its name and its kind.
-function rowTitle(row as object) as string
-    mark = "[ ] "
-    if row.ticked
-        mark = "[x] "
-    end if
-    return mark + row.name + "  (" + LibraryPickerKindText(row.kind) + ")"
-end function
-
-' Puts the rows and their ticks on the list. The content is built ONCE per set of rows (the ids): assigning content again resets the list's focus to its first row, so a press only updates the
-' titles of the rows IN PLACE (the focus stays on the row that was pressed).
-sub syncRows()
-    rows = LibraryPickerRows(m.pk)
-    ids = []
-    for each row in rows
-        ids.push(row.id)
-    end for
-    m.syncing = true
-    if not sameIds(ids, m.rowIds)
-        content = CreateObject("roSGNode", "ContentNode")
-        for each row in rows
-            item = content.createChild("ContentNode")
-            item.title = rowTitle(row)
-        end for
-        m.list.content = content
-        m.rowIds = ids
-        m.focused = 0
-    else
-        content = m.list.content
-        for i = 0 to rows.count() - 1
-            content.getChild(i).title = rowTitle(rows[i])
-        end for
-    end if
-    m.syncing = false
-end sub
-
-function sameIds(a as object, b as object) as boolean
-    if a.count() <> b.count()
-        return false
-    end if
-    for i = 0 to a.count() - 1
-        if a[i] <> b[i]
-            return false
-        end if
-    end for
+' Whether a press edits the rows' titles in place (true) or the content is assigned again and the focus put back (false). In place is the default because assigning a list's content resets its focus to
+' its first row. THE ONE SWITCH: if a device (an older Roku OS) does not redraw a title edited in place, flip this to false: the content is assigned again and `m.list.jumpToItem` puts the focus back on the
+' row that was focused (m.focused, kept by onFocused for exactly this fallback), with no other change.
+function rowsInPlace() as boolean
     return true
 end function
+
+' Puts the rows and their ticks on the list; the plan (pure: LibraryPickerRowsPlan) says whether that is a title edit, a content assignment with the focus put back, or a fresh list.
+sub syncRows()
+    rows = LibraryPickerRows(m.pk)
+    plan = LibraryPickerRowsPlan(rows, m.rowIds, rowsInPlace())
+    if plan = "retitle"
+        content = m.list.content
+        for i = 0 to rows.count() - 1
+            content.getChild(i).title = LibraryPickerRowTitle(rows[i], LibraryPickerKindText(rows[i].kind))
+        end for
+        return
+    end if
+    content = CreateObject("roSGNode", "ContentNode")
+    ids = []
+    for each row in rows
+        item = content.createChild("ContentNode")
+        item.title = LibraryPickerRowTitle(row, LibraryPickerKindText(row.kind))
+        ids.push(row.id)
+    end for
+    m.list.content = content
+    m.rowIds = ids
+    if plan = "reassign"
+        m.list.jumpToItem = m.focused
+    else
+        m.focused = 0
+    end if
+end sub
 
 ' Remembers the focused row (to put the focus back on it, and on the last row when it comes back from the button).
 sub onFocused(event as object)
@@ -206,7 +191,7 @@ end sub
 
 ' OK on a row: the model decides what the press comes to (LibraryPickerApplyTicks over the ticks with that row flipped), and only the titles are redrawn: the focus stays on the row.
 sub onSelected(event as object)
-    if m.syncing or m.pk = invalid
+    if m.pk = invalid
         return
     end if
     index = event.getData()
@@ -266,6 +251,7 @@ function onKeyEvent(key as string, press as boolean) as boolean
         end if
         return true
     end if
+    ' Down from the list (only when the LIST has the focus) goes to Continue; a disabled Continue (nothing ticked) is not focusable, so Down then stays on the last row.
     if key = "down" and m.list.hasFocus() and m.button.focusable
         m.button.setFocus(true)
         return true

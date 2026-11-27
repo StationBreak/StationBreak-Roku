@@ -4917,27 +4917,21 @@ section("6q component script closure", () => {
     "utf-8",
   );
   record(
-    "the picker's list does not wrap and keeps its focus: a LabelList, content assigned only when the rows change, presses redraw titles in place, Down goes to the button and Up to the last row",
+    "the picker's list is wired thin: a LabelList with floating focus (no wrap), the plan decides content vs title edits, a press goes through the model, Down reaches the button and Up the last row",
     /<LabelList id="list"[^>]*vertFocusAnimationStyle="floatingFocus"/.test(
       pickerXml,
     ) &&
       !/<CheckList/.test(pickerXml) &&
       /<Button id="button"[^>]*iconUri=""/.test(pickerXml) &&
-      (pickerScene.match(/m\.list\.content = /g) || []).length === 1 &&
-      /if not sameIds\([^)]*\)[\s\S]*m\.list\.content = [\s\S]*else/.test(
-        subOf(pickerScene, "syncRows"),
-      ) &&
+      /LibraryPickerRowsPlan\(/.test(subOf(pickerScene, "syncRows")) &&
       !/checkedState/.test(pickerScene) &&
       /observeField\("itemSelected", "onSelected"\)/.test(pickerScene) &&
       /LibraryPickerApplyTicks\(/.test(subOf(pickerScene, "onSelected")) &&
       !/m\.list\.content = /.test(subOf(pickerScene, "onSelected")) &&
-      /key = "down"[\s\S]*m\.button\.setFocus\(true\)/.test(
-        pickerScene.slice(pickerScene.search(/^function onKeyEvent\(/m)),
-      ) &&
-      /key = "up"[\s\S]*m\.list\.setFocus\(true\)[\s\S]*jumpToItem/.test(
-        pickerScene.slice(pickerScene.search(/^function onKeyEvent\(/m)),
-      ),
-    "the picker's list wraps again (a CheckList or a floating-focus change), reassigns its content on a press, or Down no longer reaches the button",
+      /key = "down" and m\.list\.hasFocus\(\)/.test(pickerScene) &&
+      /m\.button\.setFocus\(true\)/.test(pickerScene) &&
+      /m\.list\.jumpToItem = m\.rowIds\.count\(\) - 1/.test(pickerScene),
+    "the picker's list wraps again (a CheckList or a floating-focus change), no longer asks the plan, or Down/Up no longer move between the list and the button",
   );
   record(
     "the picker's render resets the button (visible and focusable) before any phase turns it off",

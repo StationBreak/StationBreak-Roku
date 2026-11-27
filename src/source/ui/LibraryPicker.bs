@@ -338,3 +338,30 @@ end function
 function LibraryPickerRouteUnavailable() as string
     return "unavailable"
 end function
+
+' The title of a row on the list: its tick, its name and its kind line (`kindText`, from LibraryPickerCopy). The tick is ASCII ("[x]" or "[ ]"): a glyph would need font support on the device.
+function LibraryPickerRowTitle(row as object, kindText as string) as string
+    mark = "[ ] "
+    if row.ticked
+        mark = "[x] "
+    end if
+    return mark + row.name + "  (" + kindText + ")"
+end function
+
+' What the list must do for the rows now shown (`rows`, LibraryPickerRows) against the ids it already shows (`shownIds`): "retitle" (the same rows: only the titles change IN PLACE, so the focus stays on the
+' pressed row), "reassign" (the same rows but the switch `inPlace` is off: the content is assigned again and the focus put back on the focused row by the caller) or "rebuild" (other rows, or none shown yet:
+' assign the content, the focus starts on the first row). Assigning a list's content resets its focus to the first row, which is why in-place is the default.
+function LibraryPickerRowsPlan(rows as object, shownIds as object, inPlace as boolean) as string
+    if rows.count() <> shownIds.count() or rows.count() = 0
+        return "rebuild"
+    end if
+    for i = 0 to rows.count() - 1
+        if rows[i].id <> shownIds[i]
+            return "rebuild"
+        end if
+    end for
+    if inPlace
+        return "retitle"
+    end if
+    return "reassign"
+end function

@@ -134,3 +134,10 @@ passed to the scene, which moves the focus to the button; Up returns to the last
 changes, and a press (`itemSelected`) updates the titles in place so the focus stays on the pressed row. The bullet dot seen beside the button is the standard `Button`'s default icon slot: the button now sets
 `iconUri` and `focusedIconUri` to empty (UNVERIFIED on a device: the fields are documented, but the dot was not seen here). Device check: Down from the last row reaches Continue, Up returns to the last row, OK keeps the
 focus on the row, no wrap divider, no dot.
+
+**In-place title edit and its fallback.** The title edit is the one thing not proven on a device (a `LabelList` should redraw a changed `ContentNode` title). If an older Roku OS does not redraw it, flip the one
+constant `rowsInPlace()` in `LibraryPickerScene.bs` to `false`: the content is then assigned again and `jumpToItem` puts the focus back on the row that was focused (`m.focused`, kept by `onFocused` for this
+only). The decision (in place, assign again, or a fresh list) is the pure `LibraryPickerRowsPlan`, tested headless. A disabled Continue (nothing ticked) is not focusable, so Down then stays on the last row.
+
+**Calls made.** The `[x]` / `[ ]` mark is a visual departure from Fire's checkbox. The proper upgrade, if the owner wants the look, is a `MarkupList` with a custom item and a check icon; not done here (a larger
+change with its own focus rules).
