@@ -2311,6 +2311,23 @@ jellyfinSection(
   120,
 );
 
+// 4t. The library picker model (Roku item 3, slice 4): ui/LibraryPicker.bs, pure, over the library rules and the store's reason words.
+jellyfinSection(
+  "4t library picker model",
+  "library picker model",
+  [
+    "core/CanonicalId",
+    "core/RulesVocabulary",
+    "core/LibraryDefaults",
+    "platform/AccountKey",
+    "platform/RegistryBudget",
+    "platform/LibraryChoiceStore",
+    "ui/LibraryPicker",
+  ],
+  "librarypicker.test.brs",
+  60,
+);
+
 jellyfinSection(
   "9r playback reporting watch ledger",
   "playback reporting watch ledger",
@@ -4538,6 +4555,7 @@ const sectionWeights = {
   "4b strict json bytes": 2,
   "4c rules vocabulary": 1,
   "4s library choice rules": 1,
+  "4t library picker model": 1,
   "4d name fold": 3,
   "4d2 studio fold 2": 6,
   "4e rules fields": 1,

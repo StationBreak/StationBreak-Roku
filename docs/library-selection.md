@@ -1,0 +1,46 @@
+# Library selection
+
+Which libraries of the Jellyfin server StationBreak builds channels from. Ported from the Fire TV app (StationBreak/stationbreaktv#233, spec 05, decision 7:
+every library but home videos is ticked by default). This page is the plan and the contract; the code is named below.
+
+## What exists
+
+| Piece                                               | Where                                                                                           |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| The defaults and the decisions of a change          | `src/source/core/LibraryDefaults.bs` (slice 1)                                                  |
+| The stored choice, one registry value per account   | `src/source/platform/LibraryChoiceStore.bs`, key `libraries.<serverId>.<userId>` (slice 2)      |
+| The new-sign-in clear                               | `src/source/app/LibrarySetup.bs` (`LibrarySetupOnNewSignIn`)                                    |
+| The fetch reads only the chosen libraries           | `src/source/jellyfin/JfSnapshotFetch.bs`, `LibrariesToRead` (slice 3)                           |
+| The picker model, pure                              | `src/source/ui/LibraryPicker.bs` (slice 4)                                                      |
+
+## Slices 3 to 6 ship together
+
+A release between them leaves a server with only home videos, or no usable library, on the generic "Your library could not be loaded" card with no way out.
+
+## Slice 5 hard requirements (the picker screen and its routing)
+
+1. `LibraryChoiceWrite` takes a budget object built by `LibrarySetup` from `AccountValuesBudget`, like `ViewerChoicesWrite`. Today it has its own narrower evict
+   rule (platform cannot import app), so it answers `noRoom` while other accounts' channel choices hold the room.
+2. The choice is read once at fetch start. When the picker saves a new choice while a fetch runs, the finished snapshot reflects the old one. Slice 5 either
+   cancels and refetches on a change, or puts a choice fingerprint on the snapshot.
+3. A stored choice that is unreadable (`choiceUnreadable`) is routed to the picker, which overwrites it (the first pick). The fetch never reads it as the
+   defaults or as every library.
+4. Remove the `ViewerChoicesSectionName` / `ViewerChoicesOpen` aliases when their callers are touched (`AccountValuesSectionName` / `AccountValuesOpen` in
+   `platform/AccountKey.bs` are the owners).
+5. The `""` keep-key sentinel: `AccountValuesBudgetLibraryKeep` returns `""` and `LibraryChoiceOtherKeys` / `LibraryChoiceEvictOther` / `LibraryChoiceEvictable`
+   read `""` as keep-nothing (every `libraries.*` key). Reject it at construction (`AccountValuesBudgetNew` for a bad account yields a budget that never evicts, or
+   the write fails there) and make the helpers reject `""` unless the caller passes an explicit keep-nothing. Check that `LibraryChoiceWrite`'s own narrower evict
+   never passes `""` on purpose. Keep the chain guards as defence in depth.
+6. The runner's `Needs` check (section 6q) fails silently when it cannot find "Needs". Add a loose detector (`/\bneeds\b/i` anywhere in the first comment block)
+   and flag any file where it hits but the strict reader does not (a "Needs" after a colon, a semicolon or a dash, in a second paragraph, or a first line that is
+   not exactly the licence line). Nits: a hyphen in a file name ends the name list (loud through `partial`, fine); the "cannot read the list" message is
+   misleading for prose such as "Needs a restart."; the long sentence in `docs/session-storage.md` about the library write wants re-wrapping.
+7. The picker needs copy (the draft table is in the slice 4 PR; Phil approves it), the key handling for a list of rows with a Done button, and the sign-in
+   routing: after a NEW sign-in the account has no choice, so the picker shows before the first fetch; a stored choice goes straight to the fetch.
+
+## The picker model
+
+`LibraryPicker.bs` is pure: events in (the listing, a press, Done, the save's answer), `{ state, effect }` out. It has no copy: it gives words (phase, kind,
+reason) and the screen maps them to text. The phases are loading, loadFailed, noLibraries, choosing, saving, saveFailed and finished. A first pick starts from the
+defaults; a stored choice (the later Libraries screen) is shown ticked as far as the server still lists it, and Done goes through `LibraryChoicesChange`. Done with
+nothing ticked is never saved.

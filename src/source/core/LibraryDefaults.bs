@@ -169,6 +169,22 @@ function LibrariesToRead(choice as dynamic, listed as dynamic) as object
     return { libraries: [], why: LibraryWhyChosenGone() }
 end function
 
+' The listing entries that are libraries of a video kind with a canonical id, each id once, in the listing's order (`listed` that is not a list gives []).
+function LibraryVideoEntries(listed as dynamic) as object
+    out = []
+    seen = []
+    if type(listed) <> "roArray"
+        return out
+    end if
+    for each library in listed
+        if LibraryIsVideoEntry(library) and not LibraryIdIn(seen, library.id)
+            seen.push(library.id)
+            out.push(library)
+        end if
+    end for
+    return out
+end function
+
 ' Internal. Whether `library` is a listing entry of a video kind with a canonical id.
 function LibraryIsVideoEntry(library as dynamic) as boolean
     if type(library) <> "roAssociativeArray"
