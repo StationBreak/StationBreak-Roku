@@ -15,7 +15,9 @@ every library but home videos is ticked by default). This page is the plan and t
 
 ## Slices 3 to 6 ship together
 
-A release between them leaves a server with only home videos, or no usable library, on the generic "Your library could not be loaded" card with no way out.
+A release between them leaves a server with only home videos, or no usable library, on the generic "Your library could not be loaded" card with no way out. This is a
+release constraint, enforced by process: no release tag and no channel publish until slice 6 has merged (the orchestrator holds them; the PR bodies say so). Until
+slice 6 the picker's "change" mode is exercised only by tests.
 
 ## Slice 5 hard requirements (the picker screen and its routing)
 

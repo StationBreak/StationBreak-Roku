@@ -1232,7 +1232,7 @@ section("4s library choice rules", () => {
     const expected = {
       LibraryDefaultsTest: 2,
       LibrarySelectionChange: 6,
-      Port: 9,
+      Port: 10,
     };
     const counted =
       Object.keys(tests).length === Object.keys(expected).length &&
@@ -2323,6 +2323,7 @@ jellyfinSection(
     "platform/RegistryBudget",
     "platform/LibraryChoiceStore",
     "ui/LibraryPicker",
+    "ui/LibraryPickerCopy",
   ],
   "librarypicker.test.brs",
   60,
@@ -4541,6 +4542,17 @@ section("6q component script closure", () => {
       }
     }
   }
+  const picker = fs
+    .readFileSync(path.join(sourceRoot, "ui", "LibraryPicker.bs"), "utf-8")
+    .replace(/^\s*'.*$/gm, "");
+  const internal = picker.match(
+    /\b(LibraryIsText|LibraryIdIn|LibraryIdListUsable|LibraryIdsDistinct|LibraryIdUsable|LibraryIsVideoEntry)\(/g,
+  );
+  record(
+    "the picker model uses only the rules module's documented functions, never its internal helpers",
+    internal === null,
+    `LibraryPicker.bs calls ${internal === null ? "" : internal.join(", ")}: expose what it needs from LibraryDefaults.bs instead`,
+  );
   record(
     "every component includes the scripts that the files it includes say they need, and every Needs header is readable",
     problems.length === 0,

@@ -107,6 +107,57 @@ function LibraryWhyWords() as object
     return [LibraryWhyNoVideoLibraries(), LibraryWhyChosenGone(), LibraryWhyOnlyHomeVideos(), LibraryWhyChoiceUnreadable()]
 end function
 
+' Whether `choice` is a usable stored choice: { state: "chosen", ids } with a non-empty list of canonical ids. Absent, unreadable and malformed ones are not. The one
+' definition, used by LibrariesToRead and the picker.
+function LibraryChoiceIsUsable(choice as dynamic) as boolean
+    if type(choice) <> "roAssociativeArray"
+        return false
+    end if
+    if not LibraryIsText(choice.state)
+        return false
+    end if
+    if not RulesStrEq(choice.state, LibraryChoiceStateChosen())
+        return false
+    end if
+    if not LibraryIdListUsable(choice.ids)
+        return false
+    end if
+    return choice.ids.count() > 0
+end function
+
+' The ids of a usable stored choice, each once, in the order stored; [] when `choice` is not usable (LibraryChoiceIsUsable).
+function LibraryChoiceIdsOf(choice as dynamic) as object
+    if not LibraryChoiceIsUsable(choice)
+        return []
+    end if
+    return LibraryIdsDistinct(choice.ids)
+end function
+
+' Whether `id` (any value) is in `ids` (an array of canonical ids), by code point; false for anything that is not an id.
+function LibraryHasId(ids as dynamic, id as dynamic) as boolean
+    if type(ids) <> "roArray" or not LibraryIdUsable(id)
+        return false
+    end if
+    return LibraryIdIn(ids, id)
+end function
+
+' Whether `id` is the id of an entry of `libraries` (the listing's video libraries, LibraryVideoEntries).
+function LibraryIsListed(libraries as dynamic, id as dynamic) as boolean
+    if type(libraries) <> "roArray" or not LibraryIdUsable(id)
+        return false
+    end if
+    for each library in libraries
+        if type(library) = "roAssociativeArray"
+            if LibraryIdUsable(library.id)
+                if RulesStrEq(library.id, id)
+                    return true
+                end if
+            end if
+        end if
+    end for
+    return false
+end function
+
 ' The libraries a fetch reads: { libraries, why }. `listed` is the server's listing (JfParseLibraries: { id, name, kind } of the video libraries) and `choice` the
 ' stored choice, { state, ids }: absent (the defaults, LibraryDefaultsTicked, so home videos are not read, Fire decision 7), chosen (`ids` canonical ids) or
 ' unreadable. `libraries` are the entries of `listed` whose id is wanted, in the listing's order, each once: a chosen id the server does not list is dropped
@@ -118,12 +169,7 @@ function LibrariesToRead(choice as dynamic, listed as dynamic) as object
     if type(listed) <> "roArray"
         return none
     end if
-    video = []
-    for each library in listed
-        if LibraryIsVideoEntry(library) and not LibraryIdIn(video, library.id)
-            video.push(library.id)
-        end if
-    end for
+    video = LibraryVideoEntries(listed)
     if video.count() = 0
         return none
     end if
@@ -140,10 +186,7 @@ function LibrariesToRead(choice as dynamic, listed as dynamic) as object
         absent = true
         wanted = LibraryDefaultsTicked(listed)
     else if RulesStrEq(state, LibraryChoiceStateChosen())
-        if not LibraryIdListUsable(choice.ids)
-            return unreadable
-        end if
-        if choice.ids.count() = 0
+        if not LibraryChoiceIsUsable(choice)
             return unreadable
         end if
         wanted = choice.ids
@@ -151,13 +194,9 @@ function LibrariesToRead(choice as dynamic, listed as dynamic) as object
         return unreadable
     end if
     out = []
-    seen = []
-    for each library in listed
-        if LibraryIsVideoEntry(library)
-            if LibraryIdIn(wanted, library.id) and not LibraryIdIn(seen, library.id)
-                seen.push(library.id)
-                out.push(library)
-            end if
+    for each library in video
+        if LibraryIdIn(wanted, library.id)
+            out.push(library)
         end if
     end for
     if out.count() > 0
