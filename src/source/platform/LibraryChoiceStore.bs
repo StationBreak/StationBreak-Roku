@@ -20,7 +20,7 @@
 ' THE BUDGET. The registry is small and shared with the session (docs/session-storage.md, "The registry budget"). A write takes a BUDGET built by the app seam
 ' (LibrarySetupSave, from AccountValuesBudgetNew), like ViewerChoicesWrite's, and the policy of what gives way when the registry is full lives there: other accounts'
 ' library values first, then the oldest channel choices (app/AccountValuesBudget.bs). The write must leave RegistryBudgetReserve() free and is refused ("noRoom") when
-' the space cannot be measured or cannot be made; it REFUSES ("invalid") a budget that is not for this account. There is no cap on how many accounts keep a value:
+' the space cannot be measured or cannot be made; it refuses ("invalid") what is not a budget. There is no cap on how many accounts keep a value:
 ' a value is at most about 1.1 KB and a full registry is relieved by those evictions. Sign-out and an account switch never delete a value here; a NEW sign-in does
 ' (LibraryChoiceClear, the Fire rule: LibrarySetup.clear), and Switch user will, when that flow exists. The channel-choices store never reads or evicts these values
 ' (its keys start "choices.").
@@ -162,49 +162,35 @@ function LibraryChoiceReadState(section as object, serverId as dynamic, userId a
 end function
 
 ' Saves the account's library choice whole, and says why not when it does not: LibraryChoiceSaved(), LibraryChoiceInvalid() (nothing was written: the choice or the
-' account cannot be stored, or `budget` is not the budget of THIS account), LibraryChoiceNoRoom() (the budget above) or LibraryChoiceFailed() (the registry
-' refused the write or the flush; the account is as it was).
+' account cannot be stored, or `budget` is not a budget), LibraryChoiceNoRoom() (the budget above) or LibraryChoiceFailed() (the registry refused the write or the
+' flush; the account is as it was).
 '
-' `budget` is built by the app seam (LibrarySetupSave, from AccountValuesBudgetNew), like ViewerChoicesWrite's: the policy of what gives way when the registry is
-' full lives there, not here. From it this takes the registry, the evict and evictable callbacks and the reserve (raised to RegistryBudgetReserve() when smaller),
-' and it REFUSES a budget whose keep key is not this account's choices key (a budget built for another account, or for none, would not protect this account's own
-' values). The values are evicted from `section`, the section written to, whatever section the budget names.
+' INTERNAL to the app seam: only LibrarySetup.bs calls this (a runner check pins it), with a budget it builds for THIS account (AccountValuesBudgetNew), like
+' ViewerChoicesWrite's; the policy of what gives way when the registry is full lives there. The store takes the registry, the two callbacks, the key they never evict
+' (opaque here) and the reserve from it, through RegistryBudgetRebind: bound to the `section` this writes to, whatever section the budget names, the reserve raised to
+' the real one and held to a cap.
 function LibraryChoiceWrite(section as object, serverId as dynamic, userId as dynamic, ids as dynamic, budget as dynamic) as string
     key = LibraryChoiceKey(serverId, userId)
     text = LibraryChoiceEncode(ids)
-    keep = AccountKey(AccountChoicesPrefix(), serverId, userId)
-    if key = invalid or text = invalid or keep = invalid
+    if key = invalid or text = invalid
         return LibraryChoiceInvalid()
     end if
-    if type(budget) <> "roAssociativeArray"
+    own = RegistryBudgetRebind(budget, section)
+    if own = invalid
+        return LibraryChoiceInvalid()
+    end if
+    if type(own.registry) <> "roRegistry" and type(own.registry) <> "roAssociativeArray"
         return LibraryChoiceNoRoom()
     end if
-    if not LibraryIsText(budget.keepKey)
-        return LibraryChoiceInvalid()
-    end if
-    if budget.keepKey <> keep
-        return LibraryChoiceInvalid()
-    end if
-    if type(budget.registry) <> "roRegistry" and type(budget.registry) <> "roAssociativeArray"
-        return LibraryChoiceNoRoom()
-    end if
-    if RegistrySpace(budget.registry) < 0
+    if RegistrySpace(own.registry) < 0
         return LibraryChoiceNoRoom()
     end if
     before = section.Read(key)
-    floor = RegistryBudgetReserve()
-    need = len(text) - len(before) + floor + RegistryBudgetSlack()
+    need = len(text) - len(before) + own.reserve + RegistryBudgetSlack()
     if before = ""
         need = need + len(key) + RegistryBudgetEntryOverhead()
     end if
-    if type(budget.reserve) = "Integer" or type(budget.reserve) = "roInt" or type(budget.reserve) = "roInteger"
-        if budget.reserve > floor
-            floor = budget.reserve
-            need = need + floor - RegistryBudgetReserve()
-        end if
-    end if
-    own = RegistryBudgetNew(budget.registry, section, keep, budget.evict, budget.evictable, floor)
-    if not RegistryBudgetMakeRoom(own, need, keep)
+    if not RegistryBudgetMakeRoom(own, need, own.keepKey)
         return LibraryChoiceNoRoom()
     end if
     if not section.Write(key, text)

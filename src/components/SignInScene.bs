@@ -491,7 +491,10 @@ sub onAuthenticated(result as object, origin as object)
         ' The registry is small and shared with the viewer's stored channel choices: the write checks the space first and gives up the oldest OTHER accounts'
         ' choices before it would fail (#135); a failed write leaves a previous valid session as it was.
         budget = AccountValuesBudgetNew(CreateObject("roRegistry"), AccountValuesOpen(), made.value.serverId, made.value.userId)
-        stored = SessionStoreWrite(m.store, made.value, budget)
+        ' No budget (an id that is not canonical) means no write: the sign-in is not kept, and the token is revoked below.
+        if budget <> invalid
+            stored = SessionStoreWrite(m.store, made.value, budget)
+        end if
     end if
     if JfRevokeNeeded(made, stored)
         ' The server issued a token the app did not keep (whatever the reason): revoke it at the address that issued it, best effort.

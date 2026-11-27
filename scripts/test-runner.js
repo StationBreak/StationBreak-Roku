@@ -4487,7 +4487,8 @@ section("6q component script closure", () => {
     const said = /(^|[.!?]\s+)needs\s/i.exec(text);
     // The loose detector: "needs" within 30 characters of a .bs file name anywhere in the block. A file where it hits but the strict reader does not has a header this check cannot see ("Needs" after a
     // colon, a semicolon or a dash, in a second paragraph, or a first line that is not the licence line): it would read as "no dependencies".
-    // Plain English "needs" is everywhere (13 files use it), so the detector is "needs" followed within 30 characters by a .bs file name.
+    // Plain English "needs" is everywhere (13 files use it), so the detector is "needs" followed within 30 characters by a .bs file name. KNOWN LIMIT: a prose
+    // sentence with "needs" shortly before a .bs name would be flagged (reword it); a dependency declared further than 30 characters away would not be.
     const loose = /\bneeds\b[^.]{0,30}?[\w/]+\.bs\b/i.test(text);
     if (said === null) return { said: false, names: [], partial: false, loose };
     let rest = text.slice(said.index + said[0].length);
@@ -4549,6 +4550,40 @@ section("6q component script closure", () => {
       }
     }
   }
+  // The library write is internal to the app seam: only LibrarySetup.bs calls LibraryChoiceWrite, and LibrarySetupSaveIn (the injectable one) is for the headless tests.
+  // A caller anywhere else could point the write at another section or build its own budget. (Textual: it strips comments, then looks for the call.)
+  const callers = { write: [], saveIn: [] };
+  const scan = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) scan(full);
+      else if (entry.name.endsWith(".bs")) {
+        const rel = path
+          .relative(path.join(root, "src"), full)
+          .split(path.sep)
+          .join("/");
+        const code = fs.readFileSync(full, "utf-8").replace(/^\s*'.*$/gm, "");
+        if (
+          /\bLibraryChoiceWrite\(/.test(code) &&
+          !/^source\/(app\/LibrarySetup|platform\/LibraryChoiceStore)\.bs$/.test(
+            rel,
+          )
+        )
+          callers.write.push(rel);
+        if (
+          /\bLibrarySetupSaveIn\(/.test(code) &&
+          rel !== "source/app/LibrarySetup.bs"
+        )
+          callers.saveIn.push(rel);
+      }
+    }
+  };
+  scan(path.join(root, "src"));
+  record(
+    "LibraryChoiceWrite is called only by LibrarySetup.bs and LibrarySetupSaveIn only inside it (the seam opens its own section and registry)",
+    callers.write.length === 0 && callers.saveIn.length === 0,
+    `outside callers: LibraryChoiceWrite in [${callers.write.join(", ")}], LibrarySetupSaveIn in [${callers.saveIn.join(", ")}]`,
+  );
   record(
     "every component includes the scripts that the files it includes say they need, and every Needs header is readable",
     problems.length === 0,

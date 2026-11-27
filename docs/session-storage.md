@@ -97,11 +97,11 @@ Nothing else is in it: no token, URL, address, name or credential. An absent, em
 first pick on the picker and never reads as "all libraries". A write replaces the whole value, answers with a reason word (`saved`, `invalid`,
 `noRoom`, `failed`) and leaves the account as it was when it fails.
 
-The write takes a budget built by the app seam (`LibrarySetupSave`, from `AccountValuesBudgetNew`), like the channel-choice writes do, so what gives
+The write is internal to the app seam: `LibrarySetupSave(serverId, userId, ids)` opens the section and the registry itself and builds the budget for the account (`AccountValuesBudgetNew`, which is invalid for a non-canonical account, so there is nothing to write or evict for it), like the channel-choice writes do, so what gives
 way when the registry is full is decided in one place (`AccountValuesBudget.bs`): other accounts' library values first, then the oldest other
 account's channel choices. The reserve kept free is never less than the real one. The store refuses (`invalid`) a budget that is not for the account
 being written, and it evicts from the section it writes to, whatever section the budget names. A budget for a non-canonical account gives up nothing,
-and the helpers that list other accounts' library values list nothing for an empty or non-key keep key. There is no cap on accounts: a value is at
+and the helpers that list other accounts' library values list nothing for an empty or non-key keep key. A library write may evict other accounts' channel choices as a last resort (library values first): the picker save is a launch prerequisite, because nothing is fetched until a choice is stored, so a "no room" there would leave the viewer stuck on the picker, which costs more than another account's channel edits. There is no cap on accounts: a value is at
 most about 1.1 KB and a full registry is relieved by those evictions.
 
 Every interactive sign-in clears the account's value (`LibraryChoiceClear`, called once in `SignInScene.onAuthenticated`; an expired session signs out
