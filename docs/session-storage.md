@@ -95,8 +95,7 @@ Which libraries of the server the viewer chose to build channels from is kept pe
 
 Nothing else is in it: no token, URL, address, name or credential. An absent, empty or unreadable value is one state, "no choice", which goes to the
 first pick on the picker and never reads as "all libraries". A write replaces the whole value, answers with a reason word (`saved`, `invalid`,
-`noRoom`, `failed`) and leaves the account as it was when it fails. It takes only the registry and a reserve from its caller, keeps at least the
-reserve free and makes room only by deleting other accounts' library values, never a channel choice. There is no cap on accounts (a value is at most
+`noRoom`, `failed`) and leaves the account as it was when it fails. It takes only the registry from its caller (the reserve kept free is always the real one) and makes room only by deleting other accounts' library values, never a channel choice. There is no cap on accounts (a value is at most
 about 1.1 KB and a full registry is relieved by those evictions). A session write that is short of room gives other accounts' library values up first,
 then the oldest channel choices (`AccountValuesBudget.bs` composes that order, and the channel-choice writes use the same chain; neither store holds
 the policy). The library write itself keeps its own, narrower evict rule (other accounts' library values only: the platform lane cannot import the app
