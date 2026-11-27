@@ -17,7 +17,8 @@
 ' it was (a flush that fails puts the previous value back) and says false. Clearing deletes the value.
 '
 ' THE BUDGET. The registry is small and shared with the session (docs/session-storage.md, "The registry budget"). A write must leave the budget's reserve
-' free (never less than RegistryBudgetReserve(), and a budget is required), evicting other accounts' values to do it, and is refused when it cannot or
+' free (never less than RegistryBudgetReserve(), and a budget is required), evicting only other accounts' LIBRARY values to do it (never a channel choice; only
+' the budget's registry and reserve are taken from the caller), and is refused when it cannot or
 ' when the space cannot be measured; so it never takes the room a session needs. The other way round, a session write that is short of room evicts other
 ' accounts' library values FIRST (they are the cheapest data here), then the oldest channel choices (ViewerChoicesEvictOldest).
 ' Only LibraryChoiceMaxAccounts() accounts' values are kept: a write that leaves more deletes the others beyond the cap (which ones is not specified:
@@ -86,6 +87,9 @@ function LibraryChoiceDecode(text as dynamic) as dynamic
     if len(text) < 2 or Asc(Right(text, 1)) <> 10
         return invalid
     end if
+    if len(text) >= 3 and Asc(Mid(text, len(text) - 1, 1)) = 10
+        return invalid
+    end if
     rows = Left(text, len(text) - 1).split(Chr(10))
     if rows.count() < 2 or rows.count() > LibraryChoiceMaxLibraries() + 1
         return invalid
@@ -146,7 +150,10 @@ function LibraryChoiceWrite(section as object, serverId as dynamic, userId as dy
     if before = ""
         need = need + len(key) + RegistryBudgetEntryOverhead()
     end if
-    if not RegistryBudgetMakeRoom(budget, need, budget.keepKey)
+    ' Only the budget's registry and reserve are taken from the caller. The room is made by THIS store's own evict, which gives up other accounts' library
+    ' values only (never a channel choice, never this account's own value, whatever keepKey or section the budget names).
+    own = RegistryBudgetNew(budget.registry, section, key, LibraryChoiceEvictOther, LibraryChoiceEvictable, reserve)
+    if not RegistryBudgetMakeRoom(own, need, key)
         return false
     end if
     if not section.Write(key, text)
@@ -162,6 +169,35 @@ function LibraryChoiceWrite(section as object, serverId as dynamic, userId as dy
     end if
     LibraryChoiceKeepWithinCap(section, key)
     return true
+end function
+
+' The keys of the library choices of accounts other than `keepKey`'s (a libraries key), in the section's order.
+function LibraryChoiceOthers(section as object, keepKey as string) as object
+    out = []
+    for each key in section.GetKeyList()
+        if LibraryChoiceKeyOk(key) and key <> keepKey
+            out.push(key)
+        end if
+    end for
+    return out
+end function
+
+' RegistryBudget's evict for a library write: deletes one other account's library choice and says whether there was one.
+function LibraryChoiceEvictOther(section as object, keepKey as string) as boolean
+    for each key in LibraryChoiceOthers(section, keepKey)
+        section.Delete(key)
+        return section.Flush()
+    end for
+    return false
+end function
+
+' RegistryBudget's evictable for a library write: the bytes of the other accounts' library choices.
+function LibraryChoiceEvictable(section as object, keepKey as string) as integer
+    total = 0
+    for each key in LibraryChoiceOthers(section, keepKey)
+        total = total + len(key) + len(section.Read(key))
+    end for
+    return total
 end function
 
 ' Deletes the other accounts' values beyond the cap, so `keepKey` and at most LibraryChoiceMaxAccounts() - 1 others stay, and any junk key that starts

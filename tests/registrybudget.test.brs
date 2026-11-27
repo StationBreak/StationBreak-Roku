@@ -497,7 +497,7 @@ sub testLibraryChoice()
     ' No choice: absent, empty and every unreadable shape read as invalid, never as a list.
     check("absent is no choice", LibraryChoiceRead(lineup, serverId(), userId(2)) = invalid)
     good = "libraries 1" + chr(10) + libId(1) + chr(10)
-    bad = ["", "libraries 1" + chr(10), "libraries 2" + chr(10) + libId(1) + chr(10), libId(1) + chr(10), good + libId(1) + chr(10), good + "nope" + chr(10), good + ucase(libId(2)) + chr(10), "libraries 1" + chr(10) + chr(10), "libraries 1" + chr(10) + libId(1), good + chr(10), good + libId(2) + chr(10) + " ", good + libId(2) + chr(13) + chr(10)]
+    bad = ["", "libraries 1" + chr(10), "libraries 2" + chr(10) + libId(1) + chr(10), libId(1) + chr(10), good + libId(1) + chr(10), good + "nope" + chr(10), good + ucase(libId(2)) + chr(10), "libraries 1" + chr(10) + chr(10), "libraries 1" + chr(10) + libId(1), good + chr(10), good + libId(2) + chr(10) + " ", good + libId(2) + chr(13) + chr(10), good + chr(10) + chr(10)]
     for i = 0 to bad.count() - 1
         lineup.Write(libKey(2), bad[i])
         check("unreadable value " + str(i).trim() + " is no choice", LibraryChoiceRead(lineup, serverId(), userId(2)) = invalid)
@@ -546,9 +546,17 @@ sub testLibraryChoice()
     lineup = reg.section("stationbreak.lineup")
     lineup.Write(accountKey(2), choicesText(5000))
     lineup.Write("order", accountKey(2))
-    reg.limit = reg.used() + 400
-    check("a write that keeps the reserve evicts another account's channel choices", LibraryChoiceWrite(lineup, serverId(), userId(1), ids, budgetFor(reg, 1, 400)))
-    check("the evicted choices are gone, the library choice is saved", not lineup.Exists(accountKey(2)) and LibraryChoiceRead(lineup, serverId(), userId(1)) <> invalid)
+    reg.limit = reg.used() + 3800
+    check("a write that cannot keep the reserve without a channel choice is refused", not LibraryChoiceWrite(lineup, serverId(), userId(1), ids, budgetFor(reg, 1, 400)))
+    check("another account's channel choices are never evicted for it", lineup.Exists(accountKey(2)) and not lineup.Exists(libKey(1)))
+    full = []
+    for n = 1 to LibraryChoiceMaxLibraries()
+        full.push(manyId(n))
+    end for
+    lineup.Write(libKey(2), LibraryChoiceEncode(full))
+    reg.limit = reg.used() + 3800
+    check("a write that keeps the reserve evicts another account's library choice", LibraryChoiceWrite(lineup, serverId(), userId(1), ids, budgetFor(reg, 1, 400)))
+    check("the library choice went, the channel choices stayed, the new one is saved", not lineup.Exists(libKey(2)) and lineup.Exists(accountKey(2)) and LibraryChoiceRead(lineup, serverId(), userId(1)) <> invalid)
     check("the real reserve is kept, whatever the budget says", reg.GetSpaceAvailable() >= RegistryBudgetReserve())
     reg = fakeRegistry(200)
     before = reg.used()
@@ -565,6 +573,16 @@ sub testLibraryChoice()
     ' A reserve of 0 asks for the real one: with less room than that the write is refused.
     reg.limit = reg.used() + RegistryBudgetReserve() - 1
     check("a budget reserve of 0 still keeps the real reserve", not LibraryChoiceWrite(lineup, serverId(), userId(1), ids, budgetFor(reg, 1, 0)))
+    reg.limit = 100000
+    ' The keep key and the section are never trusted from the budget: a wrong or empty keepKey never makes this account's own value evictable.
+    reg = fakeRegistry(100000)
+    lineup = reg.section("stationbreak.lineup")
+    check("an own value exists", LibraryChoiceWrite(lineup, serverId(), userId(1), ids, budgetFor(reg, 1, 0)))
+    reg.limit = reg.used() + 100
+    for each keep in ["", accountKey(2), accountKey(1), "junk"]
+        wrong = RegistryBudgetNew(reg, reg.section("somewhere.else"), keep, ViewerChoicesEvictOldest, ViewerChoicesEvictable, 0)
+        check("a budget with keepKey '" + keep + "' cannot make the own value evictable", not LibraryChoiceWrite(lineup, serverId(), userId(1), [libId(4), libId(5)], wrong) and sameIds(LibraryChoiceRead(lineup, serverId(), userId(1)), ids))
+    end for
     reg.limit = 100000
     ' Junk keys that start libraries. are removed by a write; other keys stay.
     lineup.Write("libraries.junk", "x")
