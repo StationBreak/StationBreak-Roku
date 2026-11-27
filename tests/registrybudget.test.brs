@@ -566,6 +566,22 @@ sub testLibraryChoice()
         check("a stored value that cannot be read is unreadable, not absent: '" + junk + "'", LibraryChoiceReadState(stateLine, serverId(), userId(1)).state = LibraryChoiceStateUnreadable() and LibraryChoiceRead(stateLine, serverId(), userId(1)) = invalid)
     end for
     check("an account that is not canonical is unreadable (fails closed)", LibraryChoiceReadState(stateLine, "nope", userId(1)).state = LibraryChoiceStateUnreadable())
+    ' FAIL CLOSED: a keep key that is not a valid account choices key gives up nothing (the library write's own list would list every libraries.* key for "").
+    guarded = fakeRegistry(100000)
+    guard = guarded.section("stationbreak.lineup")
+    libSave(guard, serverId(), userId(1), ids, guarded)
+    guard.Write(choicesKey(2), choicesText(100))
+    guard.Write("order", choicesKey(2))
+    before = guarded.used()
+    for each badKey in ["", "junk", "libraries." + serverId() + "." + userId(1), "choices.nope.nope"]
+        check("an invalid keep key '" + badKey + "' evicts nothing and counts no bytes", not AccountValuesBudgetEvict(guard, badKey) and AccountValuesBudgetEvictable(guard, badKey) = 0 and guarded.used() = before)
+    end for
+    check("a valid keep key still evicts", AccountValuesBudgetEvictable(guard, choicesKey(3)) > 0)
+    noAccount = AccountValuesBudgetNew(guarded, guard, "nope", userId(1))
+    check("a budget for a non-canonical account has no keep key", noAccount.keepKey = "")
+    guarded.limit = guarded.used() + 10
+    check("a session write that is short of room with it is refused, and nothing was evicted", not SessionStoreWrite(guarded.section("stationbreak.session"), session(1, "tok"), noAccount) and guarded.used() = before and LibraryChoiceRead(guard, serverId(), userId(1)) <> invalid and guard.Exists(choicesKey(2)))
+    check("a channel-choice write for an invalid account writes and evicts nothing", not ViewerChoicesWrite(guard, "nope", userId(1), [{ id: "starter:a", state: "on", numberOverride: invalid }], noAccount) and guarded.used() = before)
     ' The shared account key: the same ids under another store's prefix.
     check("an account key is prefix.server.user and needs canonical ids", AccountKey("x", serverId(), userId(1)) = "x." + serverId() + "." + userId(1) and AccountKey("x", "nope", userId(1)) = invalid and AccountKey("x", serverId(), 7) = invalid)
     check("an account key is checked against its prefix", AccountKeyOk(libKey(1), "libraries") and not AccountKeyOk(libKey(1), "choices") and not AccountKeyOk("libraries.a.b", "libraries") and not AccountKeyOk(7, "libraries"))

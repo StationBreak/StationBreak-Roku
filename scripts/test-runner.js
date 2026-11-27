@@ -4467,31 +4467,36 @@ section("6q component script closure", () => {
     }
   };
   walk(sourceRoot);
-  // { said, names }: whether the header says "Needs", and the file names it lists (the sentence's list, read until it stops matching).
+  // { said, names, partial }: whether the header says "Needs" (at the start of a sentence, any case), the file names it lists, and whether the list ended
+  // anywhere but at the sentence's full stop (a header read in part would read as fewer dependencies). The header is the FIRST comment block of the file (after
+  // the licence line): it ends at the first blank or code line.
   const needsOf = (file) => {
     const head = [];
+    let started = false;
     for (const line of fs
       .readFileSync(path.join(root, "src", file), "utf-8")
       .split("\n")) {
+      if (!started && (line.trim() === "" || /^'\s*SPDX-License/.test(line)))
+        continue;
+      started = true;
       if (line.startsWith("'")) head.push(line.slice(1).trim());
-      else if (head.length > 0 && line.trim() === "") continue;
-      else if (head.length > 0) break;
+      else break;
     }
     const text = head.join(" ");
-    const at = text.indexOf("Needs ");
-    if (at < 0) return { said: false, names: [] };
-    let rest = text.slice(at + "Needs ".length);
+    const said = /(^|[.!?]\s+)needs\s/i.exec(text);
+    if (said === null) return { said: false, names: [], partial: false };
+    let rest = text.slice(said.index + said[0].length);
     const names = [];
     for (;;) {
       const hit =
-        /^\s*([\w/]+\.bs)(\s*\([^)]*\))?\s*(,\s*and\s+|,|\s+and\s+)?/.exec(
+        /^\s*([\w/]+\.bs)(\s*\([^)]*\))?(\s*,\s*and\s+|\s*,\s*|\s+and\s+)?/.exec(
           rest,
         );
       if (hit === null) break;
       names.push(hit[1].split("/").pop());
       rest = rest.slice(hit[0].length);
     }
-    return { said: true, names };
+    return { said: true, names, partial: !/^\.(\s|$)/.test(rest.trim()) };
   };
   const problems = [];
   const read = {};
@@ -4500,6 +4505,10 @@ section("6q component script closure", () => {
   for (const file of all) {
     if (read[file].said && read[file].names.length === 0)
       problems.push(`${file} says "Needs" but this check cannot read the list`);
+    else if (read[file].partial)
+      problems.push(
+        `${file}: the "Needs" list is only partly read (it must end at a full stop)`,
+      );
   }
   for (const file of mustNeed) {
     if (!(file in read) || read[file].names.length === 0)
