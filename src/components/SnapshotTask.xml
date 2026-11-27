@@ -95,4 +95,6 @@
     <script type="text/brightscript" uri="pkg:/source/platform/LibraryChoiceStore.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/LibraryDefaults.bs" />
     <script type="text/brightscript" uri="pkg:/source/platform/TaskTransfer.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/ServerProbe.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/TaskSession.bs" />
 </component>

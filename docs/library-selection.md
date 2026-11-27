@@ -12,6 +12,7 @@ every library but home videos is ticked by default). This page is the plan and t
 | The new-sign-in clear                               | `src/source/app/LibrarySetup.bs` (`LibrarySetupOnNewSignIn`)                                    |
 | The fetch reads only the chosen libraries           | `src/source/jellyfin/JfSnapshotFetch.bs`, `LibrariesToRead` (slice 3)                           |
 | The picker model, pure                              | `src/source/ui/LibraryPicker.bs` (slice 4)                                                      |
+| The router, pure, and the task that feeds it        | `src/source/app/LibraryRoute.bs`, `src/components/LibrariesTask.bs` (slice 5b)                  |
 
 ## Slices 3 to 6 ship together
 
@@ -23,9 +24,9 @@ slice 6 the picker's "change" mode is exercised only by tests.
 
 1. `LibraryChoiceWrite` takes a budget object built by `LibrarySetup` from `AccountValuesBudget`, like `ViewerChoicesWrite`. Today it has its own narrower evict
    rule (platform cannot import app), so it answers `noRoom` while other accounts' channel choices hold the room.
-2. The choice is read once at fetch start. When the picker saves a new choice while a fetch runs, the finished snapshot reflects the old one. Slice 5 either
+2. DONE in 5b (decided: cancel and refetch; `LibraryLoadOnChoiceChanged`, wired in `LiveScene.onLibraryChoiceChanged`, which the picker's save and the later Libraries screen set through the `libraryChoiceChanged` field). The choice is read once at fetch start. When the picker saves a new choice while a fetch runs, the finished snapshot reflects the old one. Slice 5 either
    cancels and refetches on a change, or puts a choice fingerprint on the snapshot.
-3. A stored choice that is unreadable (`choiceUnreadable`) is routed to the picker, which overwrites it (the first pick). The fetch never reads it as the
+3. DONE in 5b for the routing (`LibraryRoute`: absent, unreadable and all-gone go to the picker; until 5c adds the screen the router follows the picker route as a fetch, `LibraryRoutePickerReady`). A stored choice that is unreadable (`choiceUnreadable`) is routed to the picker, which overwrites it (the first pick). The fetch never reads it as the
    defaults or as every library.
 4. Remove the `ViewerChoicesSectionName` / `ViewerChoicesOpen` aliases when their callers are touched (`AccountValuesSectionName` / `AccountValuesOpen` in
    `platform/AccountKey.bs` are the owners).
