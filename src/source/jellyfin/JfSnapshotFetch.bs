@@ -1,7 +1,7 @@
 ' Fetching the rule snapshot from the server, as a state machine with NO I/O: the caller (SnapshotTask) runs each request it asks for and
 ' hands the typed answer back. Pure, so every step is tested headless with recorded answers.
 '
-'   JfSnapshotStart(session)        -> a step
+'   JfSnapshotStart(session, chosen) -> a step   `chosen`: the stored library choice (canonical ids), or invalid when none is stored (the defaults)
 '   JfSnapshotStep(state, result)   -> a step
 '
 ' A STEP is one of
@@ -13,6 +13,10 @@
 ' A failed answer keeps its kind (SessionExpired stays SessionExpired) but is REBUILT from the fixed names (JfSnapRebuild), not passed on
 ' as it came. The state holds the user id and what has been read,
 ' never the token or the session.
+'
+' LIBRARIES READ. Only the libraries the viewer chose (LibrariesToRead, core/LibraryDefaults.bs): the stored choice's ids the server lists, a chosen id the server
+' does not list is dropped, and with NO stored choice the defaults (every video library but home videos: Fire decision 7). When none is left the fetch fails
+' NoLibraries (a typed reason of its own, JfSnapNoLibraries): it never falls back to reading every library.
 '
 ' THE SEQUENCE, as the reference's sync reads a library: the user's libraries; for each library its series (paged) and then its movies and
 ' episodes (paged); the collections (paged) and each one's direct members (paged); then the series that episodes name but no library
@@ -40,6 +44,11 @@ end function
 ' snapshot memory item). Over it the fetch fails ServerError.
 function JfSnapshotMaxBytes() as integer
     return 67108864
+end function
+
+' The typed failure of a fetch with no library left to read. A constant, not rebuilt from an answer: its reason is not one of the server's error kinds.
+function JfSnapNoLibraries() as object
+    return { kind: "failed", failure: { ok: false, reason: "NoLibraries", causes: [] } }
 end function
 
 function JfSnapFail(failure as dynamic) as object
@@ -135,16 +144,23 @@ end function
 
 ' ---------------------------------------------------------------------------------------------------------------- start
 
-function JfSnapshotStart(session as dynamic) as object
+function JfSnapshotStart(session as dynamic, chosen as dynamic) as object
     if type(session) <> "roAssociativeArray"
         return JfSnapFail(JfFail("Unknown"))
+    end if
+    ' The choice is invalid (none stored) or a list of canonical ids; anything else is a caller's mistake and never reads as "all libraries".
+    if chosen <> invalid
+        if not LibraryIdListUsable(chosen)
+            return JfSnapFail(JfFail("Unknown"))
+        end if
+        chosen = LibraryIdsDistinct(chosen)
     end if
     userId = JfIdOf(session.userId)
     if userId = invalid
         return JfSnapFail(JfFail("Unknown"))
     end if
     state = {
-        phase: "libraries", userId: userId, requests: 0, libs: [], libIndex: 0, items: [], series: [], boxes: [], collections: [],
+        phase: "libraries", userId: userId, chosen: chosen, requests: 0, libs: [], libIndex: 0, items: [], series: [], boxes: [], collections: [],
         members: [], boxIndex: 0, hidden: [], hiddenIndex: 0, page: { start: 0, total: invalid }, declaredItems: 0, declaredSeries: 0,
         declaredCollections: 0, declaredMembers: 0, bytes: 0
     }
@@ -199,8 +215,11 @@ function JfSnapOnLibraries(state as object, value as dynamic) as object
     if type(value) <> "roArray"
         return JfSnapFail(JfFail("NotJellyfin"))
     end if
-    state.libs = value
+    state.libs = LibrariesToRead(state.chosen, value)
     state.libIndex = 0
+    if state.libs.count() = 0
+        return JfSnapNoLibraries()
+    end if
     return JfSnapStartLibrary(state)
 end function
 

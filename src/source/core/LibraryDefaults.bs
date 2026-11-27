@@ -71,6 +71,37 @@ function LibraryDefaultsTicked(libraries as dynamic) as object
     return out
 end function
 
+' The libraries a fetch reads: `listed` is the server's listing (JfParseLibraries: { id, name, kind } of the video libraries) and `chosen` the stored choice, an
+' array of canonical ids, or invalid when no choice is stored ("no choice": the defaults, LibraryDefaultsTicked, so home videos are not read, Fire decision 7).
+' The entries of `listed` whose id is in the choice, in the listing's order, each once: a chosen id the server does not list is dropped (it is not read, and
+' nothing else takes its place). The result is EMPTY, never "every library", when nothing is left, when `chosen` is neither invalid nor a list of canonical
+' ids, or when `listed` is not a list. Entries that are not libraries (see above) are never in it.
+function LibrariesToRead(chosen as dynamic, listed as dynamic) as object
+    out = []
+    if type(listed) <> "roArray"
+        return out
+    end if
+    wanted = []
+    if chosen = invalid
+        wanted = LibraryDefaultsTicked(listed)
+    else if LibraryIdListUsable(chosen)
+        wanted = chosen
+    else
+        return out
+    end if
+    seen = []
+    for each library in listed
+        if type(library) = "roAssociativeArray"
+            id = library.id
+            if LibraryIdUsable(id) and LibraryIdIn(wanted, id) and not LibraryIdIn(seen, id)
+                seen.push(id)
+                out.push(library)
+            end if
+        end if
+    end for
+    return out
+end function
+
 ' The first pick, the picker's first Done: { result, chosen } with `ticked` the ids ticked. "saved" with `chosen` the ids, each once, in order;
 ' "lastLibrary" (nothing stored, `chosen` invalid) when `ticked` is a readable empty list; "failed" (nothing stored, `chosen` invalid) when `ticked`
 ' is not a list of canonical ids.

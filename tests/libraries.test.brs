@@ -151,6 +151,23 @@ sub portTickingOnlyNewLibrariesWhenEveryChosenOneIsGoneIsTheLastLibrary()
     check("as in Fire", r.result = "lastLibrary" and same(r.chosen, ids([10])))
 end sub
 
+sub portLibrariesToReadHonoursTheChoice()
+    listed = [library(10, "movies"), library(11, "homevideos"), library(12, "tvshows"), library(13, "mixed")]
+    read = LibrariesToRead(invalid, listed)
+    check("no choice reads the defaults, in listing order", read.count() = 3 and read[0].id = idOf(10) and read[1].id = idOf(12) and read[2].id = idOf(13))
+    read = LibrariesToRead(ids([13, 11, 99, 13]), listed)
+    check("a choice reads the listed ones in LISTING order, each once, unlisted dropped, home videos when chosen", read.count() = 2 and read[0].id = idOf(11) and read[1].id = idOf(13))
+    check("nothing listed from the choice reads nothing", LibrariesToRead(ids([99]), listed).count() = 0)
+    check("an empty choice reads nothing, never everything", LibrariesToRead([], listed).count() = 0)
+    for each odd in [7, "x", {}, [7], ["nope"]]
+        check("an unreadable choice reads nothing, never everything: " + FormatJson(odd), LibrariesToRead(odd, listed).count() = 0)
+    end for
+    for each odd in [invalid, 7, "x", {}]
+        check("a listing that is not a list reads nothing", LibrariesToRead(invalid, odd).count() = 0)
+    end for
+    check("entries that are not libraries are never read", LibrariesToRead(ids([10]), [7, invalid, { id: "nope" }, library(10, "movies")]).count() = 1)
+end sub
+
 sub portTheResultWordsArePinned()
     check("saved", LibraryResultSaved() = "saved")
     check("last library", LibraryResultLastLibrary() = "lastLibrary")
@@ -200,6 +217,7 @@ sub main()
     begin(own, "port: the first pick is not a change") : portTheFirstPickIsNotAChange()
     begin(own, "port: only new libraries ticked, every chosen one gone") : portTickingOnlyNewLibrariesWhenEveryChosenOneIsGoneIsTheLastLibrary()
     begin(own, "port: no choice routes to the first pick") : portNoChoiceRoutesToTheFirstPick()
+    begin(own, "port: the libraries a fetch reads honour the choice") : portLibrariesToReadHonoursTheChoice()
     begin(own, "port: the result words are pinned") : portTheResultWordsArePinned()
 
     for each group in [defaults, change, own]
