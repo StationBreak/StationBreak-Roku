@@ -1,0 +1,296 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The library picker (Roku item 3, slice 4; the Fire TV app's LibrariesViewModel and the Libraries screen's rules, spec 05) with no SceneGraph, no registry and no
+' clock: the rows from the server's listing, which are ticked, whether Done is available and why not, the phase the screen is in, and one event at a time. Pure and
+' headless-tested (tests/librarypicker.test.brs). The components only draw what this decides; the words become text in LibraryPickerCopy.bs.
+'
+' A STATE is { phase, mode, attempt, libraries, ticked, stored, pending, word }. `phase` is one of the LibraryPickerPhase* words: loading, loadFailed,
+' noLibraries, choosing, saving, saveFailed, finished. `mode` is "first" (no readable choice stored: the first pick, LibraryChoicesFirst) or "change" (a choice is
+' stored: LibraryChoicesChange, for the later Libraries screen: only tests exercise it until slice 6). `attempt` counts the loads: an answer carries the attempt it
+' was asked for and is ignored unless it is the current one (a late answer after Retry is stale). `libraries` the listing's video libraries, `ticked` the ticked ids
+' in listing order, `stored` the stored choice ("change" mode), `pending` the ids being saved (saving only, else []). `word` is ONE word whose meaning is the
+' phase's: in choosing why the last Done was refused ("" or a LibraryResult word: lastLibrary, notListed, failed); in loadFailed the load failure (a short word of
+' letters, else LibraryPickerUnknown()); in saveFailed the save failure (one of LibraryPickerSaveFailureWords()); else "". So at most one message is ever set.
+'
+' Every event returns { state, effect }: `effect` is invalid or { kind: "load", attempt } (ask the server for the libraries; the answer carries `attempt`), { kind:
+' "save", mode, ids } (store `ids` whole: LibraryChoiceWrite; the caller then answers LibraryPickerSaved or LibraryPickerSaveFailed), { kind: "finished", mode, ids }
+' (the choice is stored: `ids` is what was saved, so nothing re-reads the store) or { kind: "leave" } (Back). Only the caller reads a registry or asks a server.
+'
+' A stored choice that is absent or unreadable is "first": the picker starts from the defaults (every video library but home videos, Fire decision 7) and its Done
+' overwrites what was unreadable. A stored choice is shown ticked as far as the server still lists it. Nothing here fails open: a Done with nothing ticked is
+' never saved, and an id the server did not list can never be ticked. Needs LibraryDefaults.bs.
+
+function LibraryPickerPhaseLoading() as string
+    return "loading"
+end function
+
+function LibraryPickerPhaseLoadFailed() as string
+    return "loadFailed"
+end function
+
+function LibraryPickerPhaseNoLibraries() as string
+    return "noLibraries"
+end function
+
+function LibraryPickerPhaseChoosing() as string
+    return "choosing"
+end function
+
+function LibraryPickerPhaseSaving() as string
+    return "saving"
+end function
+
+function LibraryPickerPhaseSaveFailed() as string
+    return "saveFailed"
+end function
+
+function LibraryPickerPhaseFinished() as string
+    return "finished"
+end function
+
+function LibraryPickerModeFirst() as string
+    return "first"
+end function
+
+function LibraryPickerModeChange() as string
+    return "change"
+end function
+
+' Why Done is not available: nothing is ticked, or the picker is not showing the checklist.
+function LibraryPickerReasonNothingTicked() as string
+    return "nothingTicked"
+end function
+
+function LibraryPickerReasonNotReady() as string
+    return "notReady"
+end function
+
+' The words of a failed save the picker keeps (the library store's reason words); anything else reads as "failed".
+function LibraryPickerSaveFailureWords() as object
+    return ["noRoom", "failed", "invalid"]
+end function
+
+' The word of a failed load that is not a short word of letters: a UI contract word, with LibraryPickerSaveFailureWords(): the screen shows its generic line for it
+' (and for any load word it has no text of its own for).
+function LibraryPickerUnknown() as string
+    return "Unknown"
+end function
+
+' The state with `changes` (an AA of fields) put over it: the one way a state is made from another.
+function LibraryPickerWith(state as object, changes as object) as object
+    out = {}
+    for each key in state
+        out[key] = state[key]
+    end for
+    for each key in changes
+        out[key] = changes[key]
+    end for
+    return out
+end function
+
+' A loading picker for load number `attempt`.
+function LibraryPickerLoading(attempt as integer) as object
+    return { phase: LibraryPickerPhaseLoading(), mode: LibraryPickerModeFirst(), attempt: attempt, libraries: [], ticked: [], stored: [], pending: [], word: "" }
+end function
+
+' A new picker: loading, and the first load is attempt 1.
+function LibraryPickerNew() as object
+    return LibraryPickerLoading(1)
+end function
+
+' A new state and no effect.
+function LibraryPickerStay(state as object) as object
+    return { state: state, effect: invalid }
+end function
+
+' Whether the checklist is showing and can be edited.
+function LibraryPickerEditable(state as object) as boolean
+    return RulesStrEq(state.phase, LibraryPickerPhaseChoosing()) or RulesStrEq(state.phase, LibraryPickerPhaseSaveFailed())
+end function
+
+' Whether an answer for load `attempt` is the one the picker is waiting for: it is loading and `attempt` is the current load.
+function LibraryPickerIsCurrentLoad(state as object, attempt as dynamic) as boolean
+    if not RulesStrEq(state.phase, LibraryPickerPhaseLoading())
+        return false
+    end if
+    if type(attempt) <> "Integer" and type(attempt) <> "roInt" and type(attempt) <> "roInteger"
+        return false
+    end if
+    return attempt = state.attempt
+end function
+
+' The ids of the listed libraries, in listing order.
+function LibraryPickerListedIds(state as object) as object
+    out = []
+    for each library in state.libraries
+        out.push(library.id)
+    end for
+    return out
+end function
+
+' The server answered load `attempt` with its libraries: `listed` is JfParseLibraries's value and `choice` the stored choice { state, ids } (LibraryChoiceReadState).
+' Only for the current load. Nothing listed that StationBreak can use is "noLibraries".
+function LibraryPickerListed(state as object, attempt as dynamic, listed as dynamic, choice as dynamic) as object
+    if not LibraryPickerIsCurrentLoad(state, attempt)
+        return LibraryPickerStay(state)
+    end if
+    libraries = LibraryVideoEntries(listed)
+    if libraries.count() = 0
+        return LibraryPickerStay(LibraryPickerWith(state, { phase: LibraryPickerPhaseNoLibraries() }))
+    end if
+    mode = LibraryPickerModeFirst()
+    stored = []
+    ticked = LibraryDefaultsTicked(libraries)
+    if LibraryChoiceIsUsable(choice)
+        mode = LibraryPickerModeChange()
+        stored = LibraryChoiceIdsOf(choice)
+        ticked = []
+        for each library in libraries
+            if LibraryHasId(stored, library.id)
+                ticked.push(library.id)
+            end if
+        end for
+    end if
+    return LibraryPickerStay(LibraryPickerWith(state, { phase: LibraryPickerPhaseChoosing(), mode: mode, libraries: libraries, ticked: ticked, stored: stored }))
+end function
+
+' Load `attempt` failed: `reason` is the typed failure's reason (kept only as a short word of letters, else LibraryPickerUnknown()). Only for the current load.
+function LibraryPickerLoadFailed(state as object, attempt as dynamic, reason as dynamic) as object
+    if not LibraryPickerIsCurrentLoad(state, attempt)
+        return LibraryPickerStay(state)
+    end if
+    word = LibraryPickerUnknown()
+    if LibraryPickerIsText(reason)
+        if len(reason) > 0 and len(reason) <= 40 and LibraryPickerLetters(reason)
+            word = reason
+        end if
+    end if
+    return LibraryPickerStay(LibraryPickerWith(state, { phase: LibraryPickerPhaseLoadFailed(), word: word }))
+end function
+
+' Whether `value` is text.
+function LibraryPickerIsText(value as dynamic) as boolean
+    kind = type(value)
+    return kind = "String" or kind = "roString"
+end function
+
+' Whether `text` is letters only (a failure name).
+function LibraryPickerLetters(text as string) as boolean
+    for index = 1 to len(text)
+        code = Asc(Mid(text, index, 1))
+        if not ((code >= 65 and code <= 90) or (code >= 97 and code <= 122))
+            return false
+        end if
+    end for
+    return true
+end function
+
+' A press on a row: ticks or unticks a library the server listed, while the checklist is showing (a failed save goes back to choosing). Anything else is ignored.
+function LibraryPickerToggle(state as object, id as dynamic) as object
+    if not LibraryPickerEditable(state)
+        return LibraryPickerStay(state)
+    end if
+    if not LibraryIsListed(state.libraries, id)
+        return LibraryPickerStay(state)
+    end if
+    wasOn = LibraryHasId(state.ticked, id)
+    ticked = []
+    for each library in state.libraries
+        keep = LibraryHasId(state.ticked, library.id)
+        if RulesStrEq(library.id, id)
+            keep = not wasOn
+        end if
+        if keep
+            ticked.push(library.id)
+        end if
+    end for
+    return LibraryPickerStay(LibraryPickerWith(state, { phase: LibraryPickerPhaseChoosing(), ticked: ticked, pending: [], word: "" }))
+end function
+
+' Whether Done can be pressed and, when it cannot, why: { enabled, reason }. Done is available while the checklist is showing and something is ticked (after a
+' failed save it is the retry).
+function LibraryPickerDoneState(state as object) as object
+    if not LibraryPickerEditable(state)
+        return { enabled: false, reason: LibraryPickerReasonNotReady() }
+    end if
+    if state.ticked.count() = 0
+        return { enabled: false, reason: LibraryPickerReasonNothingTicked() }
+    end if
+    return { enabled: true, reason: "" }
+end function
+
+' What Done comes to: { result, chosen } from the slice-1 rules (LibraryChoicesFirst for the first pick, LibraryChoicesChange against the stored choice and the
+' listing for a change).
+function LibraryPickerDecision(state as object) as object
+    if RulesStrEq(state.mode, LibraryPickerModeChange())
+        return LibraryChoicesChange(state.stored, state.ticked, LibraryPickerListedIds(state))
+    end if
+    return LibraryChoicesFirst(state.ticked)
+end function
+
+' Done. Refused (the state stays, with the reason as its `word`, and no effect) unless it is available and the decision is "saved"; else the picker is saving and
+' the effect says what to store.
+function LibraryPickerDone(state as object) as object
+    if not LibraryPickerDoneState(state).enabled
+        return LibraryPickerStay(state)
+    end if
+    decision = LibraryPickerDecision(state)
+    if not RulesStrEq(decision.result, LibraryResultSaved())
+        return LibraryPickerStay(LibraryPickerWith(state, { phase: LibraryPickerPhaseChoosing(), word: decision.result }))
+    end if
+    saving = LibraryPickerWith(state, { phase: LibraryPickerPhaseSaving(), pending: decision.chosen, word: "" })
+    return { state: saving, effect: { kind: "save", mode: state.mode, ids: decision.chosen } }
+end function
+
+' The store accepted the choice. Only while saving. The effect names what was saved, so nothing re-reads the store.
+function LibraryPickerSaved(state as object) as object
+    if not RulesStrEq(state.phase, LibraryPickerPhaseSaving())
+        return LibraryPickerStay(state)
+    end if
+    finished = LibraryPickerWith(state, { phase: LibraryPickerPhaseFinished(), word: "" })
+    return { state: finished, effect: { kind: "finished", mode: state.mode, ids: state.pending } }
+end function
+
+' The store refused the choice: the ticks stay, Done is the retry. `reason` is kept only when it is one of LibraryPickerSaveFailureWords(), else "failed". Only
+' while saving.
+function LibraryPickerSaveFailed(state as object, reason as dynamic) as object
+    if not RulesStrEq(state.phase, LibraryPickerPhaseSaving())
+        return LibraryPickerStay(state)
+    end if
+    word = "failed"
+    if LibraryPickerIsText(reason)
+        for each known in LibraryPickerSaveFailureWords()
+            if RulesStrEq(known, reason)
+                word = known
+            end if
+        end for
+    end if
+    return LibraryPickerStay(LibraryPickerWith(state, { phase: LibraryPickerPhaseSaveFailed(), pending: [], word: word }))
+end function
+
+' Retry, after a failed listing or when there is nothing to choose from: starts the next load (a new attempt, so an answer still on its way for the last one is
+' stale) and asks the server (effect load). Anything else is ignored.
+function LibraryPickerRetry(state as object) as object
+    if RulesStrEq(state.phase, LibraryPickerPhaseLoadFailed()) or RulesStrEq(state.phase, LibraryPickerPhaseNoLibraries())
+        following = state.attempt + 1
+        return { state: LibraryPickerLoading(following), effect: { kind: "load", attempt: following } }
+    end if
+    return LibraryPickerStay(state)
+end function
+
+' Back: effect { kind: "leave" } unless the choice is being stored (a Back mid-save would show the previous screen only for the finish to replace it).
+function LibraryPickerBack(state as object) as object
+    if RulesStrEq(state.phase, LibraryPickerPhaseSaving())
+        return LibraryPickerStay(state)
+    end if
+    return { state: state, effect: { kind: "leave" } }
+end function
+
+' The rows the screen draws, in listing order: { id, name, kind, ticked } (`kind` one of LibraryKinds(): the screen maps it to its line of text).
+function LibraryPickerRows(state as object) as object
+    rows = []
+    for each library in state.libraries
+        rows.push({ id: library.id, name: library.name, kind: library.kind, ticked: LibraryHasId(state.ticked, library.id) })
+    end for
+    return rows
+end function

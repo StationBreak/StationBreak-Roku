@@ -183,6 +183,18 @@ sub portLibrariesToReadHonoursTheChoice()
     check("the why words are fixed", LibraryWhyWords().count() = 4 and LibraryChoiceStateAbsent() = "absent" and LibraryChoiceStateChosen() = "chosen" and LibraryChoiceStateUnreadable() = "unreadable")
 end sub
 
+sub portTheRulesSurfaceThePickerUses()
+    check("a usable stored choice is chosen with a non-empty list of ids", LibraryChoiceIsUsable(chosen(ids([10, 11]))) and not LibraryChoiceIsUsable(chosen([])) and not LibraryChoiceIsUsable(absent()) and not LibraryChoiceIsUsable({ state: "unreadable", ids: ids([10]) }))
+    for each odd in [invalid, 7, "x", {}, chosen([7]), chosen(["nope"]), { state: 7, ids: ids([10]) }, { ids: ids([10]) }]
+        check("a malformed stored choice is not usable: " + FormatJson(odd), not LibraryChoiceIsUsable(odd) and LibraryChoiceIdsOf(odd).count() = 0)
+    end for
+    check("the ids of a stored choice are distinct, in the order stored", same(LibraryChoiceIdsOf(chosen(ids([11, 10, 11]))), ids([11, 10])))
+    check("an id is in a list by code point, and nothing else is an id", LibraryHasId(ids([10, 11]), idOf(11)) and not LibraryHasId(ids([10]), idOf(11)) and not LibraryHasId(ids([10]), 7) and not LibraryHasId(7, idOf(10)) and not LibraryHasId(ids([10]), ucase(idOf(171))))
+    listed = LibraryVideoEntries([library(10, "movies"), library(11, "podcasts"), library(10, "movies")])
+    check("the video entries are the libraries of a video kind, each once", listed.count() = 1 and listed[0].id = idOf(10))
+    check("an id is listed when an entry has it", LibraryIsListed(listed, idOf(10)) and not LibraryIsListed(listed, idOf(11)) and not LibraryIsListed(listed, invalid) and not LibraryIsListed(7, idOf(10)))
+end sub
+
 sub portTheResultWordsArePinned()
     check("saved", LibraryResultSaved() = "saved")
     check("last library", LibraryResultLastLibrary() = "lastLibrary")
@@ -233,6 +245,7 @@ sub main()
     begin(own, "port: only new libraries ticked, every chosen one gone") : portTickingOnlyNewLibrariesWhenEveryChosenOneIsGoneIsTheLastLibrary()
     begin(own, "port: no choice routes to the first pick") : portNoChoiceRoutesToTheFirstPick()
     begin(own, "port: the libraries a fetch reads honour the choice") : portLibrariesToReadHonoursTheChoice()
+    begin(own, "port: the rules surface the picker uses") : portTheRulesSurfaceThePickerUses()
     begin(own, "port: the result words are pinned") : portTheResultWordsArePinned()
 
     for each group in [defaults, change, own]
