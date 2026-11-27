@@ -12,7 +12,7 @@
 
     OUTPUT
       result  set ONCE:
-                { ok: true, value: { serverId, serverName, choice, listed } }   serverId the server's canonical id, serverName its cleaned display name, `choice` the stored
+                { ok: true, value: { serverId, userId, serverName, choice, listed } }   serverId the server's canonical id, userId the signed-in user's (public) id of the session the task read, serverName its cleaned display name, `choice` the stored
                        choice { state: "absent" | "chosen" | "unreadable", ids } and `listed` the video libraries [{ id, name, kind }] in the server's order
                 { ok: false, reason: "<kind>", causes: [] }                      a typed failure (JfErrorKinds(): SessionExpired, ServerMismatch, ServerError, Timeout,
                        NotJellyfin, Redirected, TransportUnsafe, ...); never a URL, header, body or server text

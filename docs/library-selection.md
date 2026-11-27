@@ -78,3 +78,19 @@ What the screen and its host (MainScene) can rely on, fixed before any scene cod
   scene that was torn down is ignored (the mode is reset, and `LibraryLoadOnChoiceChanged` checks the mode first).
 - The scene keeps the library load's state in ONE record, `m.library = { value, plan, restarted }`, reset in `init` and `endSession`; a load start clears `value` and `plan` and the
   guard, except the one restart (`restartRouterOnce` calls `beginLibrary(true)`), so no call order matters.
+
+## The picker screen (slice 5c)
+
+`LibraryPickerScene` (a `CheckList`, a `Button` and `Label`s; standard components only) draws the model and presses; `MainScene` hosts it. `LiveScene.followRoute` calls
+`showPicker` for a picker or no-libraries route: the scene enters `picking` and publishes `libraryRoute` once (`LibraryRouteEvent`). MainScene shows the screen, brackets its wait
+with the dialog beacons like the sign-in, and on `finished` or `retry` sets `libraryChoiceChanged` so the load restarts from the top (the store is read again). The screen is always the
+first pick in this slice: whatever was stored is not shown, so a corrupt value is overwritten and a choice whose libraries are all gone is chosen again from the defaults. Back asks the
+existing Sign out question (no new copy); cancelling returns the focus to the picker. The words are `src/source/ui/LibraryPickerCopy.bs` (Fire's strings verbatim where they exist, the
+gaps marked); the copy table is in the slice 5c PR for Phil's approval, which gates the merge.
+
+The host never sets focus on the picker group itself (`setFocus` on a group focuses the group, not its children): `show()` and a `focus` function take the focus to the list (or the Retry
+button), and the host calls `focus` after the Sign out question is cancelled. The host sets `mode` ("first" now; "change" is slice 6, where Back dismisses without saving and `show` shows
+the stored choice). LiveScene takes the picker back with an empty `libraryRoute` whenever a load starts or the session ends, so a second sign-in never leaves it up on the old route.
+`finished.ids` is not used by the host yet (slice 6 uses it). The dialog beacons are one pair over the set of screens asking (`DialogBeaconStep`).
+
+For slice 6: `MainScene.onPickerExit` reads `m.picker.mode` at exit time, so the mode must not change between `show` and the exit. The picker refuses a press unless its route still carries canonical ids (`hide` empties the route, so a press queued before a hide stores nothing), and the router publishes no route without canonical ids.

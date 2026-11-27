@@ -28,6 +28,11 @@ function LibraryPickerButton() as string
     return "Continue"
 end function
 
+' The button on the no-libraries panel. Fire: server_retry (libraries_none_message says "choose Retry").
+function LibraryPickerRetryText() as string
+    return "Retry"
+end function
+
 ' After the button, the line about what comes next. Fire: libraries_next.
 function LibraryPickerNextText() as string
     return "Next, StationBreak builds your channels. This can take a few minutes."

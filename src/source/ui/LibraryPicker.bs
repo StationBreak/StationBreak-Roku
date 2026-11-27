@@ -294,3 +294,42 @@ function LibraryPickerRows(state as object) as object
     end for
     return rows
 end function
+
+' The word the library store answers with when the choice was stored (LibraryChoiceSaved; a test pins them equal).
+function LibraryPickerSavedWord() as string
+    return "saved"
+end function
+
+' The ticks the list shows now (`now`, an array of booleans in row order): the first row whose tick differs from the model's is a press on it, and the model decides what it comes to
+' (LibraryPickerToggle). Anything else changes nothing.
+function LibraryPickerApplyTicks(state as object, now as dynamic) as object
+    if type(now) <> "roArray"
+        return LibraryPickerStay(state)
+    end if
+    rows = LibraryPickerRows(state)
+    for i = 0 to rows.count() - 1
+        if i < now.count()
+            if now[i] <> rows[i].ticked
+                return LibraryPickerToggle(state, rows[i].id)
+            end if
+        end if
+    end for
+    return LibraryPickerStay(state)
+end function
+
+' Done, then the save, then its answer: { state, effect }. `save` is a function (ids as object) as string that stores the choice and answers a word (LibraryPickerSavedWord, or a
+' failure word of LibraryPickerSaveFailureWords). Refused (nothing to save) gives LibraryPickerDone's answer; a saved choice gives LibraryPickerSaved's { kind: "finished", mode, ids };
+' anything else LibraryPickerSaveFailed's state (the ticks stay, Done is the retry).
+function LibraryPickerSubmit(state as object, save as function) as object
+    done = LibraryPickerDone(state)
+    if done.effect = invalid
+        return done
+    end if
+    word = save(done.effect.ids)
+    if LibraryPickerIsText(word)
+        if RulesStrEq(word, LibraryPickerSavedWord())
+            return LibraryPickerSaved(done.state)
+        end if
+    end if
+    return LibraryPickerSaveFailed(done.state, word)
+end function

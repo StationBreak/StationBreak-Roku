@@ -11,8 +11,10 @@
         <field id="deepLink" type="assocarray" alwaysNotify="true" onChange="onDeepLink" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/MainScene.bs" />
+    <script type="text/brightscript" uri="pkg:/source/app/DialogBeacon.bs" />
     <children>
         <LiveScene id="live" visible="false" />
         <SignInScene id="signin" />
+        <LibraryPickerScene id="picker" visible="false" />
     </children>
 </component>

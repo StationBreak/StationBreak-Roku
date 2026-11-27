@@ -14,7 +14,8 @@
 ' expired    the load ended in SessionExpired and the scene is signing out ignore (there is no session to load for)
 
 ' The table: every state and what a library choice saved in it does ("restart" or "ignore"). An associative array keyed by the state word (the words are fixed lower-case names, so
-' the fold a device applies to keys cannot confuse two of them).
+' the fold a device applies to keys cannot confuse two of them: a mixed-case word such as "Loading" would match "loading" there, harmless because only the scene sets a state and a runner
+' check pins every word it sets).
 function LoadStateActions() as object
     return { loading: "restart", picking: "restart", choosing: "restart", ready: "restart", failed: "restart", refused: "restart", expired: "ignore" }
 end function

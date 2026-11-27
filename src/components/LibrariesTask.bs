@@ -52,5 +52,5 @@ sub route()
         m.top.result = answer
         return
     end if
-    m.top.result = JfOk({ serverId: info.value.id, serverName: info.value.name, choice: choice, listed: answer.value })
+    m.top.result = JfOk({ serverId: info.value.id, userId: session.userId, serverName: info.value.name, choice: choice, listed: answer.value })
 end sub

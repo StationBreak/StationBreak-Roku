@@ -272,20 +272,24 @@ end sub
 
 ' What the scene knows about the library load, in ONE record: `value` (the router's values: serverId, serverName, choice, listed), `plan` (the route followed: route, why, afterFetch)
 ' and `restarted` (the router was already restarted once after a failed fetch: the guard that stops a loop). Reset in init and when the session ends (endSession); a new load clears
-' value and plan and the guard, except the one restart that must keep it (beginLibrary(true)).
+' value and plan and the guard, except the one restart that must keep it (restartRouterOnce, which calls startLibraryLoad).
 sub resetLibraryState()
     m.library = { value: invalid, plan: invalid, restarted: false }
 end sub
 
 ' A session is set: route first (LibrariesTask: the server's libraries and the account's stored library choice, LibraryRoute.bs), then read the chosen libraries and choose
 ' the channels from them. One LibrariesTask node and one SnapshotTask node per attempt.
-sub beginLibrary(keepGuard as boolean)
+sub beginLibrary()
+    m.library.restarted = false
+    startLibraryLoad()
+end sub
+
+' Starts a load from the top WITHOUT touching the restart guard: beginLibrary (a fresh load: it clears the guard first) and restartRouterOnce (which has just set it) share this.
+sub startLibraryLoad()
+    clearLibraryRoute()
     stopLibraryTask()
     m.library.value = invalid
     m.library.plan = invalid
-    if not keepGuard
-        m.library.restarted = false
-    end if
     dropLineup()
     m.mode = "session"
     m.loadState = "loading"
@@ -299,7 +303,7 @@ sub beginLibrary(keepGuard as boolean)
 end sub
 
 ' The libraries were listed (or the listing failed): follow the route. A result is used only for the scene's current LibrariesTask and the sign-in it began for.
-' The router's values (server id and name, the stored choice, the listing) are kept in m.library.value for the picker (slice 5c); the snapshot does NOT take them: it
+' The router's values (server id, user id and name, the stored choice, the listing) are kept in m.library.value for the picker (slice 5c); the snapshot does NOT take them: it
 ' probes and reads the stored choice again itself, under its own session checks, so the router's "fetch" is only the prediction that starts it (two small calls, deliberate:
 ' a fetch must not trust a read taken before it began).
 sub onRouteResult(event as object)
@@ -321,18 +325,18 @@ sub onRouteResult(event as object)
         loadFailed(JfFail("Unknown"), false)
         return
     end if
-    m.library.value = { serverId: value.serverId, serverName: value.serverName, choice: value.choice, listed: value.listed }
+    m.library.value = { serverId: value.serverId, userId: value.userId, serverName: value.serverName, choice: value.choice, listed: value.listed }
     followRoute(LibraryRoute(value.choice, value.listed), false)
 end sub
 
 ' Where a plan { route, why } (LibraryRoute.bs) takes the load: the ONE place both the router's result and a failed fetch go through. The plan is kept in m.library.plan
-' ({ route, why, afterFetch }) with m.library.value, cleared in the same places, so the picker host (slice 5c) has `why` (noChoice, choiceUnreadable, chosenGone,
+' ({ route, why }: the DECISION; m.library.value is the router's DATA, and the event published for the host is made from both) with m.library.value, cleared in the same places, so the picker host (slice 5c) has `why` (noChoice, choiceUnreadable, chosenGone,
 ' noVideoLibraries, onlyHomeVideos) and the provenance for its copy and pre-ticks. The picker saves under m.library.value.serverId and the restart that follows a save re-reads the
 ' store (the choice is never carried by the scene).
 ' `afterFetch` is true when the plan came from a fetch that failed (LibraryRouteAfterFetchFailure). The router's listing PREDICTED "fetch", so after a failed fetch it is stale and is never
 ' shown: the router runs again for a fresh one (restart, once: LibraryAfterFetchAction), then the generic card.
 sub followRoute(plan as object, afterFetch as boolean)
-    m.library.plan = { route: plan.route, why: plan.why, afterFetch: afterFetch }
+    m.library.plan = { route: plan.route, why: plan.why }
     if afterFetch
         if LibraryAfterFetchAction(plan, m.library.restarted) = "restart"
             restartRouterOnce()
@@ -341,10 +345,10 @@ sub followRoute(plan as object, afterFetch as boolean)
         end if
     else if plan.route = LibraryRouteFetch()
         beginSnapshot()
-    else if plan.route = LibraryRoutePicker()
-        showPickerStub()
+    else if plan.route = LibraryRoutePicker() or plan.route = LibraryRouteNoLibraries()
+        showPicker()
     else
-        ' The "no libraries" panel and an error are the generic card until the copy is approved (slice 5c); OK runs the whole load again.
+        ' An error is the generic card; OK runs the whole load again.
         showLoadFailedCard()
     end if
 end sub
@@ -352,14 +356,27 @@ end sub
 ' The router runs again for a fresh listing, ONCE: the guard survives this restart and nothing else (every other load start clears it).
 sub restartRouterOnce()
     m.library.restarted = true
-    beginLibrary(true)
+    startLibraryLoad()
 end sub
 
-' TRANSITIONAL STUB: there is no picker screen yet (slice 5c replaces THIS sub with the picker host; the runner fails if a picker is wired into a component while this stub
-' is still here). Until then a picker route from the router is read as before slice 5 (the stored choice, or the defaults when none). Nothing ships while this stub exists:
-' slices 3 to 6 ship together.
-sub showPickerStub()
-    beginSnapshot()
+' A route the host may still be showing is taken back: an empty libraryRoute (the host hides the picker). Only while the picker is up, so nothing else is published.
+sub clearLibraryRoute()
+    if m.loadState = "picking"
+        m.top.libraryRoute = {}
+    end if
+end sub
+
+' The picker (or its no-libraries panel) is up: the scene is in the "picking" state and publishes the route ONCE, before the view changes (LibraryRouteEvent: a fixed payload),
+' for the host (MainScene) to show the screen. The host reports a saved choice or a Retry back as libraryChoiceChanged, which restarts the load from the top (the store is read
+' again, so the scene carries no choice). Only a plan that is actually shown gets here: a restart and the generic card never publish.
+sub showPicker()
+    event = LibraryRouteEvent(m.library.plan, m.library.value)
+    if event = invalid
+        showLoadFailedCard()
+        return
+    end if
+    m.loadState = "picking"
+    m.top.libraryRoute = event
 end sub
 
 ' Reads the chosen libraries and builds the lineup from them. One SnapshotTask node per read.
@@ -397,7 +414,7 @@ end sub
 ' from the top (LibraryRoute.bs: LibraryLoadOnChoiceChanged), so a snapshot never reflects an old choice.
 sub onLibraryChoiceChanged()
     if LibraryLoadOnChoiceChanged(m.mode, m.loadState) = "restart"
-        beginLibrary(false)
+        beginLibrary()
     end if
 end sub
 
@@ -792,12 +809,12 @@ sub onSessionChanged()
     if activeSession() = invalid
         endSession()
     else if m.mode <> "session"
-        beginLibrary(false)
+        beginLibrary()
     else if not ResultGateSameSignIn({ fingerprint: ResultGateFingerprint(m.global.session), attemptFingerprint: m.attemptFingerprint })
         ' Another sign-in while this one's library was loading or shown (without a cleared session in between): everything of the
         ' first goes, then the second starts over.
         endSession()
-        beginLibrary(false)
+        beginLibrary()
     end if
 end sub
 
@@ -814,6 +831,7 @@ sub endSession()
     if m.mode = "session"
         ' Signed out: the library, the lineup and the picture all go; the next session starts over.
         m.sessionLive = false
+        clearLibraryRoute()
         stopLibraryTask()
         newAttempt()
         dropLineup()
@@ -1138,7 +1156,7 @@ function onKeyEvent(key as string, press as boolean) as boolean
         return false
     end if
     if key = "OK" and m.mode = "session" and (m.loadState = "failed" or m.loadState = "refused")
-        beginLibrary(false)
+        beginLibrary()
         return true
     end if
     if m.guideOpen or m.channelsOpen
