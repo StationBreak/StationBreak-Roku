@@ -206,3 +206,38 @@ function LibraryUnavailableEvent(userId as dynamic) as dynamic
     end if
     return { route: LibraryRouteUnavailable(), mode: LibraryModeChange(), userId: userId }
 end function
+
+' What a finished peek (the Libraries screen's LibrariesTask result) comes to, decided here so every case ends in something visible: { kind, event }. `result` is the task's result (already
+' gated by the scene) and `userId` the signed-in user's public id. "screen": publish `event` (the change screen for the listing, or the unavailable screen when the server could not be asked or
+' answered something that is not a listing); "expired": the session was refused (the scene signs out); "error": nothing can be shown for a good reason (a result whose ids are not canonical AND no
+' user id to say unavailable for): the scene shows its generic card; "none": not a result at all (ignored). A listing with no video library is a "screen" (the picker's no-libraries panel).
+function LibraryPeekOutcome(result as dynamic, userId as dynamic) as object
+    if type(result) <> "roAssociativeArray"
+        return { kind: "none", event: invalid }
+    end if
+    ok = result.lookup("ok")
+    if type(ok) <> "Boolean" and type(ok) <> "roBoolean"
+        return { kind: "none", event: invalid }
+    end if
+    if ok
+        value = result.lookup("value")
+        if type(value) = "roAssociativeArray"
+            event = LibraryRouteEvent({ route: LibraryRoutePicker(), why: "" }, value, LibraryModeChange())
+            if event <> invalid
+                return { kind: "screen", event: event }
+            end if
+        end if
+    else
+        reason = result.lookup("reason")
+        if LibraryIsText(reason)
+            if RulesStrEq(reason, "SessionExpired")
+                return { kind: "expired", event: invalid }
+            end if
+        end if
+    end if
+    unavailable = LibraryUnavailableEvent(userId)
+    if unavailable <> invalid
+        return { kind: "screen", event: unavailable }
+    end if
+    return { kind: "error", event: invalid }
+end function

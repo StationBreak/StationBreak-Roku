@@ -81,7 +81,9 @@ sub render()
     end if
     state = m.pk
     checking = state.phase = LibraryPickerPhaseChoosing() or state.phase = LibraryPickerPhaseSaving() or state.phase = LibraryPickerPhaseSaveFailed()
+    ' Every render starts with the button drawn and focusable: only the load-failed phase turns it off, and nothing leaves it off for the next show.
     m.button.visible = true
+    m.button.focusable = true
     if state.phase = LibraryPickerPhaseLoadFailed()
         m.list.visible = false
         m.headline.visible = false

@@ -193,6 +193,22 @@ sub main()
     check("the unavailable event is for the signed-in user only (the host's check)", LibraryRouteIsCurrent(unavailable, { userId: idOf(2) }) and not LibraryRouteIsCurrent(unavailable, { userId: idOf(3) }))
     check("the unavailable route is not a picker or panel route (the first pick never publishes it)", evt({ route: "unavailable", why: "" }, value) = invalid)
 
+    ' ---- what a finished peek comes to: every case is visible or defined ----
+    peekValue = { serverId: idOf(1), userId: idOf(2), serverName: "Home", choice: chosenChoice(ids([10])), listed: listing() }
+    shown = LibraryPeekOutcome({ ok: true, value: peekValue }, idOf(2))
+    check("a good answer opens the Libraries screen in change mode", shown.kind = "screen" and shown.event.mode = "change" and shown.event.route = "picker" and shown.event.choice.state = "chosen" and shown.event.listed.count() = 3)
+    empty = LibraryPeekOutcome({ ok: true, value: { serverId: idOf(1), userId: idOf(2), serverName: "n", choice: absentChoice(), listed: [] } }, idOf(2))
+    check("a listing with no video library is a screen too (the picker's no-libraries panel)", empty.kind = "screen" and empty.event.listed.count() = 0 and LibraryPickerListed(LibraryPickerNew(), 1, empty.event.listed, empty.event.choice).state.phase = "noLibraries")
+    check("an expired session is its own outcome", LibraryPeekOutcome({ ok: false, reason: "SessionExpired", causes: [] }, idOf(2)).kind = "expired")
+    for each reason in ["Timeout", "ServerMismatch", "NotJellyfin", "made up"]
+        check("a failed peek (" + reason + ") opens the unavailable screen for the signed-in user", LibraryPeekOutcome({ ok: false, reason: reason, causes: [] }, idOf(2)).kind = "screen" and LibraryPeekOutcome({ ok: false, reason: reason, causes: [] }, idOf(2)).event.route = "unavailable" and LibraryPeekOutcome({ ok: false, reason: reason, causes: [] }, idOf(2)).event.userId = idOf(2))
+    end for
+    check("a good answer whose ids are not canonical is the unavailable screen, never a silent nothing", LibraryPeekOutcome({ ok: true, value: { serverId: "nope", userId: idOf(2), serverName: "n", choice: absentChoice(), listed: listing() } }, idOf(2)).event.route = "unavailable" and LibraryPeekOutcome({ ok: true, value: 7 }, idOf(2)).event.route = "unavailable")
+    check("with no user id to say unavailable for, it is the generic card (error), still visible", LibraryPeekOutcome({ ok: false, reason: "Timeout", causes: [] }, "").kind = "error" and LibraryPeekOutcome({ ok: true, value: { serverId: "nope" } }, invalid).kind = "error" and LibraryPeekOutcome({ ok: false, reason: "Timeout" }, "nope").kind = "error")
+    for each odd in [invalid, 7, "x", {}, { ok: "yes" }, { reason: "Timeout" }]
+        check("a result that is not a result is ignored: " + FormatJson(odd), LibraryPeekOutcome(odd, idOf(2)).kind = "none")
+    end for
+
     ' ---- the dialog beacon pair over the screens asking (the sign-in, the picker): balanced across every path ----
     askers = {}
     sent = []

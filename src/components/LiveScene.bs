@@ -444,7 +444,7 @@ end sub
 ' (the host, MainScene) in change mode over the picture. The scene's load state does not change (it stays "ready"), so cancelling leaves everything as it was. One peek at a time: a second press
 ' while one runs does nothing. A peek is stopped whenever a load starts or the session ends (stopLibraryTask), and its result is used only for this node and this sign-in (ResultGatePeek).
 sub openLibraries()
-    if m.mode <> "session" or m.loadState <> "ready" or activeSession() = invalid or m.peekTask <> invalid
+    if m.mode <> "session" or m.loadState <> "ready" or activeSession() = invalid or m.peekTask <> invalid or m.channelsOpen
         return
     end if
     closeGuide()
@@ -456,26 +456,26 @@ end sub
 
 sub onPeekResult(event as object)
     result = event.getData()
-    current = false
-    if m.peekTask <> invalid
-        current = event.getRoSGNode().isSameNode(m.peekTask)
-    end if
-    if not ResultGatePeek(gateView(current), result)
+    if m.peekTask = invalid
         return
     end if
+    if not event.getRoSGNode().isSameNode(m.peekTask)
+        return
+    end if
+    ' The current peek's answer ends the peek whatever the gate says (otherwise a result dropped after the state left "ready" would leave the peek set and the row dead until the next load).
+    gated = ResultGatePeek(gateView(true), result)
     stopPeekTask()
-    if result.ok = true
-        value = result.value
-        if type(value) = "roAssociativeArray"
-            publishLibrariesScreen(LibraryRouteEvent({ route: LibraryRoutePicker(), why: "" }, value, LibraryModeChange()))
-            return
-        end if
-    else if result.reason = "SessionExpired"
-        loadFailed(result, false)
+    if not gated or m.channelsOpen
         return
     end if
-    ' The server could not be asked (or answered with something that is not a library listing): the screen says so and Back leaves.
-    publishLibrariesScreen(LibraryUnavailableEvent(sessionUserId()))
+    outcome = LibraryPeekOutcome(result, sessionUserId())
+    if outcome.kind = "screen"
+        publishLibrariesScreen(outcome.event)
+    else if outcome.kind = "expired"
+        loadFailed(result, false)
+    else if outcome.kind = "error"
+        showLoadFailedCard()
+    end if
 end sub
 
 ' Publishes the Libraries screen's event on its own field (never libraryRoute: a change must not enter the first pick's path), and remembers that a screen may be up. An invalid event is nothing.
@@ -1050,6 +1050,8 @@ function openGuide() as boolean
     if m.model = invalid or m.channel = invalid
         return false
     end if
+    ' The viewer chose the guide: a Libraries peek still running is dropped (its screen would open over the guide).
+    stopPeekTask()
     m.guideOpen = true
     m.banner.visible = false
     setPicture(false)
@@ -1146,6 +1148,7 @@ sub openChannels()
         return
     end if
     closeGuide()
+    stopPeekTask()
     built = { channels: [], thin: [] }
     for each channel in m.lineup.channels
         built.channels.push({ id: channel.id, number: channel.number, name: channel.name, hidden: channel.hidden })

@@ -136,7 +136,7 @@ sub onLibrariesScreen(event as object)
         end if
         return
     end if
-    if not m.live.visible or m.picker.visible
+    if not m.live.visible or m.picker.visible or modalUp()
         return
     end if
     if not LibraryRouteIsCurrent(route, m.global.session)
@@ -144,6 +144,11 @@ sub onLibrariesScreen(event as object)
     end if
     showPickerFor(route)
 end sub
+
+' Whether a question of this scene is up (the Sign out question): a Libraries screen is not opened over it.
+function modalUp() as boolean
+    return m.signOutDialog <> invalid
+end function
 
 ' Shows the picker for `route` (an event, whose mode the router already normalised). The mode is snapshotted here: what Back and Done do at exit follow THIS show, not a field that could change.
 sub showPickerFor(route as object)

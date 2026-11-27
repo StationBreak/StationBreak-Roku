@@ -4875,9 +4875,8 @@ section("6q component script closure", () => {
       ),
     "MainScene no longer snapshots the picker's mode, decides a way out another way, skips the user check on the Libraries screen route, or includes more of the library files than LibraryHost.bs",
   );
-  // The Libraries screen's PEEK in the live scene (convention checks; the gate and the events are pure and tested): it starts only for a session scene that is on air with no peek running, its result is
-  // gated by ResultGatePeek, it publishes on its OWN field (never libraryRoute, so a change can not enter the first pick's path), it never sets the load state, and it is stopped (unobserve first) and
-  // taken back whenever a load starts or the session ends.
+  // The Libraries screen's PEEK in the live scene (convention checks: the outcomes are pure and tested in 4u, the gate in 6d): it never writes libraryRoute or the load state, it ends on the current
+  // node's answer whatever the gate says, and it is stopped (unobserve first) when a load starts, the session ends or the guide or Channels open.
   const peekSubs = [
     "openLibraries",
     "onPeekResult",
@@ -4887,29 +4886,35 @@ section("6q component script closure", () => {
   ];
   const peekCode = peekSubs.map((name) => subOf(scene, name)).join("\n");
   record(
-    "the Libraries screen's peek is guarded, gated, on its own field, never changes the load state, and is stopped and cleared with every load and session end",
-    /m\.mode <> "session" or m\.loadState <> "ready"[^\n]*m\.peekTask <> invalid/.test(
-      subOf(scene, "openLibraries"),
-    ) &&
-      /"LibrariesTask"/.test(subOf(scene, "openLibraries")) &&
-      /ResultGatePeek\(gateView\(current\), result\)/.test(
+    "the Libraries screen's peek never touches libraryRoute or the load state, decides with LibraryPeekOutcome, always ends on the current answer, and is stopped with every load, sign-out, guide and Channels",
+    !/m\.top\.libraryRoute = /.test(peekCode) &&
+      !/m\.loadState = /.test(peekCode) &&
+      /LibraryPeekOutcome\(/.test(subOf(scene, "onPeekResult")) &&
+      /ResultGatePeek\([\s\S]*stopPeekTask\(\)[\s\S]*if not gated/.test(
         subOf(scene, "onPeekResult"),
       ) &&
-      /LibraryModeChange\(\)/.test(subOf(scene, "onPeekResult")) &&
-      /m\.top\.librariesScreen = /.test(
-        subOf(scene, "publishLibrariesScreen"),
-      ) &&
-      (scene.match(/m\.top\.librariesScreen = /g) || []).length === 2 &&
-      !/m\.top\.libraryRoute = /.test(peekCode) &&
-      !/m\.loadState = /.test(peekCode) &&
-      /loadFailed\(result, false\)/.test(subOf(scene, "onPeekResult")) &&
       /m\.peekTask\.unobserveField\("result"\)[\s\S]*m\.peekTask\.cancel = true/.test(
         subOf(scene, "stopPeekTask"),
       ) &&
       /stopPeekTask\(\)/.test(subOf(scene, "stopLibraryTask")) &&
+      /stopPeekTask\(\)/.test(subOf(scene, "openChannels")) &&
+      /stopPeekTask\(\)/.test(
+        scene.slice(
+          scene.search(/^function openGuide\(/m),
+          scene.search(/^sub closeGuide\(/m),
+        ),
+      ) &&
       /clearLibrariesScreen\(\)/.test(subOf(scene, "startLibraryLoad")) &&
       /clearLibrariesScreen\(\)/.test(subOf(scene, "endSession")),
-    "the Libraries screen's peek is not guarded to a session scene that is on air, is not gated or not stopped and cleared with a load or a sign-out, or it touches the first pick's field or the load state",
+    "the Libraries screen's peek touches the first pick's field or the load state, skips LibraryPeekOutcome, can stay set after a dropped answer, or is not stopped with a load, a sign-out, the guide or Channels",
+  );
+  const pickerRender = subOf(pickerScene, "render");
+  record(
+    "the picker's render resets the button (visible and focusable) before any phase turns it off",
+    /m\.button\.visible = true\s*\n\s*m\.button\.focusable = true[\s\S]*LibraryPickerPhaseLoadFailed\(\)/.test(
+      pickerRender,
+    ),
+    "render no longer resets the button's visible and focusable first, so the load-failed phase could leave Retry unfocusable for the next show",
   );
   const guideOverlayXml = fs.readFileSync(
     path.join(root, "src", "components", "GuideOverlay.xml"),

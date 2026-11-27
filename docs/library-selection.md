@@ -120,3 +120,8 @@ The guide menu is Channels, Libraries, Sign out, Exit (`GuideMenuItems`; a "Libr
 (`ready`) with no peek running, it closes the guide and runs a `LibrariesTask` (read-only; one token-bearing listing call), gates the result with `ResultGatePeek`, and publishes it on `librariesScreen` with mode `change`
 (the load state does not change). A failed peek publishes an `unavailable` event (`LibraryUnavailableEvent`: the screen shows its load-failed line, no button, Back leaves); an expired session signs out through the
 one failure place. MainScene shows the screen over the picture; Done goes through `LibraryChoicesChange` and reloads (`libraryChoiceChanged`); Back dismisses with no reload.
+
+6b behaviour rules (from the #179 reviews): a finished peek is decided by `LibraryPeekOutcome` (a screen, an expired session, an error shown as the generic card, or nothing for a non-result), so a result whose ids are not
+canonical still ends in the unavailable screen and nothing is a silent no-op after the guide closed; a listing with no video library opens the picker's no-libraries panel (Retry reloads). The peek ends on the current node's
+answer whatever the gate says, is stopped when the guide or Channels open (and a peek is not started while Channels is open), and MainScene does not open the screen over the Sign out question (`modalUp`) or a picker that is up.
+The load-failed phase is reached only by the Libraries screen's unavailable route (the first pick's failures are handled before it is shown, so its Retry is unaffected); the picker's render resets the button every time.
