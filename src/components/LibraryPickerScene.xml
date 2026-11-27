@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The library picker (Roku item 3, slice 5c; the Fire TV app's LibrariesScreen). It only DRAWS and presses: every decision is src/source/ui/LibraryPicker.bs (the model) and every
+    word is src/source/ui/LibraryPickerCopy.bs. Standard components only: a CheckList of the libraries, a Button and Labels.
+
+    HOST (MainScene): set `route` ({ why, serverId, serverName, listed, choice }, from LiveScene.libraryRoute) and call show(); it reports through `exit` (set on every
+    outcome, alwaysNotify): { kind: "finished", ids } (the choice is stored: the host restarts the load), { kind: "retry" } (the no-libraries panel's Retry: the host restarts
+    the load) or { kind: "back" } (the host asks the Sign out question; Back never skips setup). The picker stores the choice itself through LibrarySetupSave (the registry
+    write on the render thread, as the session's is); no token is ever here, only ids and names.
+-->
+<component name="LibraryPickerScene" extends="Group">
+    <interface>
+        <field id="route" type="assocarray" />
+        <field id="exit" type="assocarray" alwaysNotify="true" />
+        <function name="show" />
+        <function name="hide" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/LibraryPickerScene.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/CanonicalId.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/RulesVocabulary.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/LibraryDefaults.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/AccountKey.bs" />
+    <script type="text/brightscript" uri="pkg:/source/app/ViewerChoicesOrder.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/RegistryBudget.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/LibraryChoiceStore.bs" />
+    <script type="text/brightscript" uri="pkg:/source/app/AccountValuesBudget.bs" />
+    <script type="text/brightscript" uri="pkg:/source/app/LibrarySetup.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/LibraryPicker.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/LibraryPickerCopy.bs" />
+    <children>
+        <Rectangle id="background" translation="[0, 0]" width="1920" height="1080" color="0x101018FF" />
+        <Label id="headline" translation="[96, 72]" width="1728" height="96" font="font:LargeBoldSystemFont" color="0xFFFFFFFF" vertAlign="center" />
+        <Label id="subtitle" translation="[96, 172]" width="1728" height="56" font="font:MediumSystemFont" color="0xC8C8D0FF" vertAlign="center" />
+        <CheckList id="list" translation="[96, 252]" itemSize="[1200, 72]" itemSpacing="[0, 8]" numRows="7" />
+        <Label id="panel" translation="[96, 300]" width="1728" height="320" font="font:MediumSystemFont" color="0xFFFFFFFF" wrap="true" horizAlign="center" vertAlign="center" />
+        <Label id="notice" translation="[96, 820]" width="1728" height="48" font="font:SmallSystemFont" color="0xFFD27FFF" vertAlign="center" />
+        <Button id="button" translation="[96, 880]" minWidth="320" />
+        <Label id="next" translation="[96, 980]" width="1728" height="48" font="font:SmallSystemFont" color="0xC8C8D0FF" vertAlign="center" />
+    </children>
+</component>

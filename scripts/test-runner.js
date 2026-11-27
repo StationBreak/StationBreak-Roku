@@ -4651,8 +4651,8 @@ section("6q component script closure", () => {
     /LibraryLoadOnChoiceChanged\(/.test(
       subOf(scene, "onLibraryChoiceChanged"),
     ) &&
-      /beginLibrary\(false\)/.test(subOf(scene, "onLibraryChoiceChanged")) &&
-      /stopLibraryTask\(\)/.test(subOf(scene, "beginLibrary")) &&
+      /beginLibrary\(\)/.test(subOf(scene, "onLibraryChoiceChanged")) &&
+      /stopLibraryTask\(\)/.test(subOf(scene, "startLibraryLoad")) &&
       /m\.routeTask\.cancel = true/.test(subOf(scene, "stopLibraryTask")) &&
       /m\.loadTask\.cancel = true/.test(subOf(scene, "stopLibraryTask")) &&
       /unobserveField\("result"\)[\s\S]*m\.routeTask\.cancel = true/.test(
@@ -4666,12 +4666,19 @@ section("6q component script closure", () => {
   );
   record(
     "the load routes before it reads: beginLibrary starts LibrariesTask (never SnapshotTask), and the snapshot starts only from followRoute's fetch route",
-    /"LibrariesTask"/.test(subOf(scene, "beginLibrary")) &&
-      !/"SnapshotTask"/.test(subOf(scene, "beginLibrary")) &&
+    /"LibrariesTask"/.test(subOf(scene, "startLibraryLoad")) &&
+      !/"SnapshotTask"/.test(subOf(scene, "startLibraryLoad")) &&
       /"SnapshotTask"/.test(subOf(scene, "beginSnapshot")) &&
-      (scene.match(/\bbeginSnapshot\(\)/g) || []).length === 3 &&
+      (scene.match(/\bbeginSnapshot\(\)/g) || []).length === 2 &&
       /beginSnapshot\(\)/.test(subOf(scene, "followRoute")) &&
-      /beginSnapshot\(\)/.test(subOf(scene, "showPickerStub")) &&
+      /libraryRoute = /.test(subOf(scene, "showPicker")) &&
+      /LibraryRouteEvent\(/.test(subOf(scene, "showPicker")) &&
+      /m\.loadState = "picking"/.test(subOf(scene, "showPicker")) &&
+      // Published ONCE, and last: no card or state change follows it, so the host never sees the route before the scene is done with the view.
+      (scene.match(/m\.top\.libraryRoute = /g) || []).length === 1 &&
+      !/m\.top\.libraryRoute = [^\n]*\n[\s\S]*\b(show\w*|m\.loadState = )/.test(
+        subOf(scene, "showPicker"),
+      ) &&
       /followRoute\(/.test(subOf(scene, "onRouteResult")),
     "the snapshot is started from somewhere other than the router's fetch route (or the router was bypassed)",
   );
@@ -4690,7 +4697,7 @@ section("6q component script closure", () => {
     .filter((f) => f.endsWith(".bs") && f !== "LiveScene.bs")
     .some((f) => /\bLibraryPicker\w*\(/.test(strip(f)));
   record(
-    "one followRoute takes the router's result and a failed fetch, and the picker stub goes when a picker is wired into a component",
+    "one followRoute takes the router's result and a failed fetch, and the picker stub is gone now that a picker is wired into a component",
     /followRoute\(/.test(subOf(scene, "onRouteResult")) &&
       /loadFailed\(result, true\)/.test(onSnap) &&
       /followRoute\(LibraryRouteAfterFetchFailure\(/.test(
@@ -4701,18 +4708,19 @@ section("6q component script closure", () => {
         subOf(scene, "followRoute"),
       ) &&
       /restartRouterOnce\(\)/.test(subOf(scene, "followRoute")) &&
-      /m\.library\.restarted = true[\s\S]*beginLibrary\(true\)/.test(
+      /m\.library\.restarted = true[\s\S]*startLibraryLoad\(\)/.test(
         subOf(scene, "restartRouterOnce"),
       ) &&
       // The guard is cleared in exactly two places: the record's reset (init and endSession call it) and a load start that does not keep it.
       (scene.match(/restarted(: | = )false/g) || []).length === 2 &&
       /m\.library\.restarted = false/.test(subOf(scene, "beginLibrary")) &&
-      /not keepGuard/.test(subOf(scene, "beginLibrary")) &&
+      /startLibraryLoad\(\)/.test(subOf(scene, "beginLibrary")) &&
       /resetLibraryState\(\)/.test(subOf(scene, "init")) &&
       /resetLibraryState\(\)/.test(subOf(scene, "endSession")) &&
-      (scene.match(/beginLibrary\(true\)/g) || []).length === 1 &&
+      (scene.match(/startLibraryLoad\(\)/g) || []).length === 3 &&
       (scene.match(/\bfollowRoute\(/g) || []).length === 3 &&
-      !(pickerWired && /showPickerStub/.test(scene)),
+      pickerWired &&
+      !/showPickerStub/.test(scene),
     "the routes no longer go through followRoute, or a picker is wired while showPickerStub is still in LiveScene.bs (5c replaces the stub)",
   );
   record(
@@ -4757,6 +4765,25 @@ section("6q component script closure", () => {
       libFields.includes("cancel") &&
       libFields.includes("result"),
     `LibrariesTask sets [${setFields.join(", ")}], fields [${libFields.join(", ")}]`,
+  );
+  // The picker screen's hygiene (convention checks, like the task's): it draws and presses only. No print, no token, the choice is stored only through LibrarySetupSave, Back
+  // is reported to the host (never handled by skipping setup), and the host answers Back with the EXISTING Sign out question (its words appear once, so no new copy).
+  const pickerScene = strip("LibraryPickerScene.bs");
+  const mainBs = strip("MainScene.bs");
+  record(
+    "the library picker screen draws and presses only: no print or token, it stores through LibrarySetupSave alone, Back goes to the host, and the host asks the existing Sign out question once",
+    !printy(pickerScene) &&
+      !/token/i.test(pickerScene) &&
+      /LibrarySetupSave\(/.test(pickerScene) &&
+      !/LibraryChoiceWrite|LibrarySetupSaveIn|LibraryChoiceClear/.test(
+        pickerScene,
+      ) &&
+      /kind: "back"/.test(pickerScene) &&
+      /askSignOut\(\)/.test(subOf(mainBs, "onPickerExit")) &&
+      (mainBs.match(/Sign out of this server\?/g) || []).length === 1 &&
+      /restorePickerFocus\(\)/.test(subOf(mainBs, "onSignOutClosed")) &&
+      /hidePicker\(\)/.test(subOf(mainBs, "showSignIn")),
+    "the picker screen does more than draw and press, or Back no longer goes through the existing Sign out question",
   );
   record(
     "every component includes the scripts that the files it includes say they need, and every Needs header is readable",

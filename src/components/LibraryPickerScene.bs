@@ -1,0 +1,185 @@
+' The library picker's scene: draws the model (LibraryPicker.bs) and turns presses into its events. No decision is made here, and the words come from LibraryPickerCopy.bs. See
+' LibraryPickerScene.xml. NOTHING in this file prints, and no token is ever here: the choice is stored through LibrarySetupSave with the server id of the route and the signed-in
+' user's id (public).
+
+sub init()
+    m.list = m.top.findNode("list")
+    m.button = m.top.findNode("button")
+    m.panel = m.top.findNode("panel")
+    m.notice = m.top.findNode("notice")
+    m.next = m.top.findNode("next")
+    m.headline = m.top.findNode("headline")
+    m.subtitle = m.top.findNode("subtitle")
+    m.pk = invalid
+    m.syncing = false
+    m.list.observeField("checkedState", "onChecked")
+    m.button.observeField("buttonSelected", "onButton")
+    m.headline.text = LibraryPickerHeadline()
+    m.subtitle.text = LibraryPickerSubtitle()
+    m.next.text = LibraryPickerNextText()
+end sub
+
+' Shows the picker for `route` (the host set it first). The picker is always the FIRST PICK here (the Libraries screen's "change" mode is slice 6): whatever was stored is
+' not shown, so a corrupt value is overwritten and a choice whose libraries are all gone is chosen again, from the defaults.
+sub show()
+    route = m.top.route
+    if type(route) <> "roAssociativeArray"
+        return
+    end if
+    m.pk = LibraryPickerListed(LibraryPickerNew(), 1, route.listed, { state: LibraryChoiceStateAbsent(), ids: [] }).state
+    m.top.visible = true
+    render()
+    focusFirst()
+end sub
+
+sub hide()
+    m.top.visible = false
+    m.pk = invalid
+end sub
+
+' Draws the model's state.
+sub render()
+    if m.pk = invalid
+        return
+    end if
+    state = m.pk
+    checking = state.phase = LibraryPickerPhaseChoosing() or state.phase = LibraryPickerPhaseSaving() or state.phase = LibraryPickerPhaseSaveFailed()
+    m.list.visible = checking
+    m.headline.visible = checking
+    m.subtitle.visible = checking
+    m.next.visible = checking
+    m.panel.visible = not checking
+    if state.phase = LibraryPickerPhaseNoLibraries()
+        name = ""
+        route = m.top.route
+        if type(route) = "roAssociativeArray"
+            if type(route.serverName) = "roString" or type(route.serverName) = "String"
+                name = route.serverName
+            end if
+        end if
+        m.panel.text = LibraryPickerNoLibrariesText(name)
+        m.button.text = LibraryPickerRetryText()
+        m.notice.text = ""
+        return
+    end if
+    m.button.text = LibraryPickerButton()
+    syncRows()
+    done = LibraryPickerDoneState(state)
+    text = ""
+    if state.phase = LibraryPickerPhaseSaveFailed()
+        text = LibraryPickerSaveFailedText(state.word)
+    else if state.word <> ""
+        text = LibraryPickerNoticeText(state.word)
+    else if not done.enabled
+        text = LibraryPickerReasonText(done.reason)
+    end if
+    m.notice.text = text
+    m.button.focusable = done.enabled
+end sub
+
+' Puts the rows and their ticks on the list.
+sub syncRows()
+    m.syncing = true
+    content = CreateObject("roSGNode", "ContentNode")
+    checked = []
+    for each row in LibraryPickerRows(m.pk)
+        item = content.createChild("ContentNode")
+        item.title = row.name + "  (" + LibraryPickerKindText(row.kind) + ")"
+        checked.push(row.ticked)
+    end for
+    m.list.content = content
+    m.list.checkedState = checked
+    m.syncing = false
+end sub
+
+sub focusFirst()
+    if m.pk.phase = LibraryPickerPhaseNoLibraries()
+        m.button.setFocus(true)
+    else
+        m.list.setFocus(true)
+    end if
+end sub
+
+' A press on a row: the list says which ticks it now has; the model decides what that comes to.
+sub onChecked(event as object)
+    if m.syncing or m.pk = invalid
+        return
+    end if
+    now = event.getData()
+    if type(now) <> "roArray"
+        return
+    end if
+    rows = LibraryPickerRows(m.pk)
+    for i = 0 to rows.count() - 1
+        if i < now.count()
+            if now[i] <> rows[i].ticked
+                m.pk = LibraryPickerToggle(m.pk, rows[i].id).state
+                exit for
+            end if
+        end if
+    end for
+    render()
+end sub
+
+' The button: Retry on the no-libraries panel, else Done.
+sub onButton()
+    if m.pk = invalid
+        return
+    end if
+    if m.pk.phase = LibraryPickerPhaseNoLibraries()
+        m.top.exit = { kind: "retry" }
+        return
+    end if
+    done = LibraryPickerDone(m.pk)
+    m.pk = done.state
+    if done.effect = invalid
+        render()
+        return
+    end if
+    render()
+    saved = LibrarySetupSave(m.top.route.serverId, signedInUserId(), done.effect.ids)
+    if saved = LibraryChoiceSaved()
+        finished = LibraryPickerSaved(m.pk)
+        m.pk = finished.state
+        m.top.exit = { kind: "finished", ids: finished.effect.ids }
+    else
+        m.pk = LibraryPickerSaveFailed(m.pk, saved).state
+        render()
+        focusFirst()
+    end if
+end sub
+
+' The signed-in user's id (public) from m.global.session, or "".
+function signedInUserId() as string
+    session = m.global.session
+    if type(session) <> "roAssociativeArray"
+        return ""
+    end if
+    id = session.lookup("userId")
+    if type(id) <> "String" and type(id) <> "roString"
+        return ""
+    end if
+    return id
+end function
+
+' Back never skips setup: the host asks the Sign out question (and nothing happens while the choice is being stored). Down from the list goes to the button, Up goes back.
+function onKeyEvent(key as string, press as boolean) as boolean
+    if not press or m.pk = invalid
+        return false
+    end if
+    if key = "back"
+        if LibraryPickerBack(m.pk).effect <> invalid
+            m.top.exit = { kind: "back" }
+        end if
+        return true
+    end if
+    if key = "down" and m.list.hasFocus() and m.button.focusable
+        m.button.setFocus(true)
+        return true
+    end if
+    if key = "up" and m.button.hasFocus() and m.list.visible
+        m.list.setFocus(true)
+        return true
+    end if
+    return false
+end function
