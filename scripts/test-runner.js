@@ -4651,7 +4651,7 @@ section("6q component script closure", () => {
     /LibraryLoadOnChoiceChanged\(/.test(
       subOf(scene, "onLibraryChoiceChanged"),
     ) &&
-      /beginLibrary\(\)/.test(subOf(scene, "onLibraryChoiceChanged")) &&
+      /beginLibrary\(false\)/.test(subOf(scene, "onLibraryChoiceChanged")) &&
       /stopLibraryTask\(\)/.test(subOf(scene, "beginLibrary")) &&
       /m\.routeTask\.cancel = true/.test(subOf(scene, "stopLibraryTask")) &&
       /m\.loadTask\.cancel = true/.test(subOf(scene, "stopLibraryTask")) &&
@@ -4678,12 +4678,10 @@ section("6q component script closure", () => {
   // The routes: ONE followRoute for the router's result and a failed fetch; the stub is replaced when a picker is wired; every load state the scene sets is in the one list.
   const onSnap = subOf(scene, "onSnapshotResult");
   const stateList = [
-    ...(/function LoadStateActions\(\)[^\n]*\n\s*return \[([^\]]*)\]/.exec(
+    ...(/function LoadStateActions\(\)[^\n]*\n\s*return \{([^}]*)\}/.exec(
       fs.readFileSync(path.join(sourceRoot, "app", "LoadState.bs"), "utf-8"),
-    ) || [null, ""])[1].matchAll(/"([^"]*)"/g),
-  ]
-    .map((x) => x[1])
-    .filter((_, i) => i % 2 === 0);
+    ) || [null, ""])[1].matchAll(/(\w+):/g),
+  ].map((x) => x[1]);
   const setStates = [...scene.matchAll(/m\.loadState = "([^"]*)"/g)].map(
     (x) => x[1],
   );
@@ -4699,13 +4697,20 @@ section("6q component script closure", () => {
         subOf(scene, "loadFailed"),
       ) &&
       !/SessionExpired/.test(onSnap) &&
-      /LibraryAfterFetchAction\(plan, m\.restartedAfterFetch\)/.test(
+      /LibraryAfterFetchAction\(plan, m\.library\.restarted\)/.test(
         subOf(scene, "followRoute"),
       ) &&
-      /beginLibrary\(\)[\s\S]*m\.restartedAfterFetch = true/.test(
-        subOf(scene, "followRoute"),
+      /restartRouterOnce\(\)/.test(subOf(scene, "followRoute")) &&
+      /m\.library\.restarted = true[\s\S]*beginLibrary\(true\)/.test(
+        subOf(scene, "restartRouterOnce"),
       ) &&
-      /m\.restartedAfterFetch = false/.test(subOf(scene, "beginLibrary")) &&
+      // The guard is cleared in exactly two places: the record's reset (init and endSession call it) and a load start that does not keep it.
+      (scene.match(/restarted(: | = )false/g) || []).length === 2 &&
+      /m\.library\.restarted = false/.test(subOf(scene, "beginLibrary")) &&
+      /not keepGuard/.test(subOf(scene, "beginLibrary")) &&
+      /resetLibraryState\(\)/.test(subOf(scene, "init")) &&
+      /resetLibraryState\(\)/.test(subOf(scene, "endSession")) &&
+      (scene.match(/beginLibrary\(true\)/g) || []).length === 1 &&
       (scene.match(/\bfollowRoute\(/g) || []).length === 3 &&
       !(pickerWired && /showPickerStub/.test(scene)),
     "the routes no longer go through followRoute, or a picker is wired while showPickerStub is still in LiveScene.bs (5c replaces the stub)",

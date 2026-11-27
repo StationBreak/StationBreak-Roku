@@ -2,26 +2,28 @@
 
 ' The states a session load of the live scene can be in (LiveScene.m.loadState) and what a library choice saved in each of them does. Pure. The ONE list: the table below
 ' names every state, so a new state must be classified (a test fails when one is not), and a runner check fails if the scene sets a word that is not in it. "" is no load.
-' It depends on no other file.
+' It depends on no other file. COUPLING: a load state only exists in the scene's "session" mode, and LibraryLoadOnChoiceChanged checks that mode first, so a choice saved after the scene
+' was torn down (a sign-out resets the mode to "") is ignored whatever the state word left behind.
 '
 ' loading    the router or the snapshot is running                         restart: cancel and load again with the new choice
+' picking    MainScene hosts the library picker (or its no-libraries panel) restart (the picker's save, or its Retry, loads again from the top)
 ' choosing   the lineup is being built from a snapshot                     restart
 ' ready      the lineup is on air                                          restart (the lineup is rebuilt from the new choice)
 ' failed     the load ended and the generic card is up (OK tries again)    restart
 ' refused    the lineup was refused (nothing to air)                       restart (a changed choice can fix a lineup that was too thin)
 ' expired    the load ended in SessionExpired and the scene is signing out ignore (there is no session to load for)
 
-' The table as flat pairs of state and action ("restart" or "ignore").
+' The table: every state and what a library choice saved in it does ("restart" or "ignore"). An associative array keyed by the state word (the words are fixed lower-case names, so
+' the fold a device applies to keys cannot confuse two of them).
 function LoadStateActions() as object
-    return ["loading", "restart", "choosing", "restart", "ready", "restart", "failed", "restart", "refused", "restart", "expired", "ignore"]
+    return { loading: "restart", picking: "restart", choosing: "restart", ready: "restart", failed: "restart", refused: "restart", expired: "ignore" }
 end function
 
 ' The load states, from the table.
 function LiveLoadStates() as object
     out = []
-    pairs = LoadStateActions()
-    for i = 0 to pairs.count() - 2 step 2
-        out.push(pairs[i])
+    for each state in LoadStateActions()
+        out.push(state)
     end for
     return out
 end function
@@ -32,13 +34,11 @@ function LoadStateChoiceAction(loadState as dynamic) as string
     if kind <> "String" and kind <> "roString"
         return "ignore"
     end if
-    pairs = LoadStateActions()
-    for i = 0 to pairs.count() - 2 step 2
-        if pairs[i] = loadState
-            return pairs[i + 1]
-        end if
-    end for
-    return "ignore"
+    actions = LoadStateActions()
+    if not actions.doesExist(loadState)
+        return "ignore"
+    end if
+    return actions[loadState]
 end function
 
 ' What the scene does when the choice is saved: "restart" cancels the running tasks and loads again from the top (cancel and refetch: a snapshot never outlives its fetch, so

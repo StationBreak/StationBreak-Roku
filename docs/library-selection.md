@@ -67,3 +67,14 @@ What the screen and its host (MainScene) can rely on, fixed before any scene cod
   dead screen): Back opens the existing Sign out question (`Sign out of this server?`, the same dialog and words as the live scene's, no new copy); cancelling it returns to the
   picker; confirming signs out through `SignInScene.signOut`, as everywhere else. It never saves, never fetches and never leaves the picker without a stored choice or a
   sign-out. On the later Libraries screen (`change` mode) Back leaves without saving. While a save is running Back does nothing (`LibraryPickerBack`).
+
+### The host contract (what MainScene consumes)
+
+- `LiveScene` has an interface field `libraryRoute` (an associative array, `alwaysNotify`). When the picker or the no-libraries panel is SHOWN the scene sets it once, before
+  the view changes, to a fixed payload `{ route, why, serverId, serverName, choice, listed }` (`LibraryRouteEvent`, exactly those six fields, `why` one of the five fixed words
+  or empty). It is never set for a restart, the generic card or a fetch, so `afterFetch` is not part of the contract. The field is declared now; the scene that sets and consumes it is
+  the next slice.
+- While MainScene hosts the picker the scene's load state is `picking` (one explicit row of `LoadStateActions`: a saved choice or a Retry restarts the load). A choice saved on a
+  scene that was torn down is ignored (the mode is reset, and `LibraryLoadOnChoiceChanged` checks the mode first).
+- The scene keeps the library load's state in ONE record, `m.library = { value, plan, restarted }`, reset in `init` and `endSession`; a load start clears `value` and `plan` and the
+  guard, except the one restart (`restartRouterOnce` calls `beginLibrary(true)`), so no call order matters.

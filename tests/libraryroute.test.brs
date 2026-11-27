@@ -91,6 +91,55 @@ sub main()
         check("a plan that is not a plan is the card: " + FormatJson(odd), LibraryAfterFetchAction(odd, false) = "card")
     end for
 
+    ' ---- the why of a plan is always one of the five fixed words (or ""), whatever the input or a failure contains ----
+    whys = LibraryRouteWhyWords()
+    check("the five why words are fixed", whys.count() = 5 and whys[0] = "noChoice" and whys[1] = "choiceUnreadable" and whys[2] = "chosenGone" and whys[3] = "noVideoLibraries" and whys[4] = "onlyHomeVideos")
+    choices = [invalid, 7, "x", {}, absentChoice(), { state: "unreadable", ids: [] }, chosenChoice([]), chosenChoice(ids([10])), chosenChoice(ids([99])), chosenChoice(["nope"])]
+    listings = [invalid, 7, [], listing(), [library(11, "homevideos")], [library(10, "podcasts")]]
+    badWhy = 0
+    for each c in choices
+        for each l in listings
+            w = LibraryRoute(c, l).why
+            if w <> "" and LibraryRouteWhyOf(w) <> w
+                badWhy = badWhy + 1
+            end if
+        end for
+    end for
+    check("LibraryRoute's why is a fixed word or empty over every choice and listing", badWhy = 0)
+    failures = [invalid, 7, "x", {}, { ok: false, reason: "NoLibraries", why: "http://leak.example/x" }, { ok: false, reason: "NoLibraries", why: "chosenGone" }, { ok: false, reason: "NoLibraries", why: 7 }, { ok: false, reason: "Timeout", why: "chosenGone" }, { ok: false, reason: "NoLibraries", why: "onlyHomeVideos" }]
+    badFailWhy = 0
+    for each f in failures
+        w = LibraryRouteAfterFetchFailure(f).why
+        if w <> "" and LibraryRouteWhyOf(w) <> w
+            badFailWhy = badFailWhy + 1
+        end if
+    end for
+    check("a failed fetch's why is a fixed word or empty, whatever the failure contained", badFailWhy = 0)
+    check("the why filter keeps a fixed word and drops anything else", LibraryRouteWhyOf("chosenGone") = "chosenGone" and LibraryRouteWhyOf("made up") = "" and LibraryRouteWhyOf(7) = "" and LibraryRouteWhyOf(invalid) = "")
+
+    ' ---- the libraryRoute event: a fixed payload, only for a picker or panel plan ----
+    value = { serverId: idOf(1), serverName: "Home", choice: absentChoice(), listed: listing() }
+    event = LibraryRouteEvent({ route: "picker", why: "noChoice", afterFetch: true }, value)
+    check("the event has exactly the six fields of the contract (afterFetch is not one)", event.count() = 6 and event.route = "picker" and event.why = "noChoice" and event.serverId = idOf(1) and event.serverName = "Home" and event.choice.state = "absent" and event.listed.count() = 3)
+    check("a made-up why in a plan is dropped from the event", LibraryRouteEvent({ route: "noLibraries", why: "made up" }, value).why = "")
+    check("the panel's plan is published too", LibraryRouteEvent({ route: "noLibraries", why: "noVideoLibraries" }, value).route = "noLibraries")
+    for each route in ["fetch", "error", "weird", 7, invalid]
+        check("a plan that is not shown (" + FormatJson(route) + ") publishes nothing", LibraryRouteEvent({ route: route, why: "" }, value) = invalid)
+    end for
+    check("a plan or a value that is not one publishes nothing", LibraryRouteEvent(invalid, value) = invalid and LibraryRouteEvent({ route: "picker", why: "" }, invalid) = invalid and LibraryRouteEvent(7, 7) = invalid)
+
+    ' ---- the full cycles, pure (the scene follows these steps) ----
+    gonePlan = LibraryRouteAfterFetchFailure({ ok: false, reason: "NoLibraries", causes: [], why: "chosenGone" })
+    restarted = false
+    check("cycle 1, step 1: a fetch fails NoLibraries chosenGone, so the router restarts", LibraryAfterFetchAction(gonePlan, restarted) = "restart")
+    restarted = true
+    check("cycle 1, step 2: the router predicts a fetch again (a chosen library is listed)", LibraryRoute(chosenChoice(ids([10])), listing()).route = "fetch")
+    check("cycle 1, step 3: the fetch fails again, so the generic card (no loop)", LibraryAfterFetchAction(gonePlan, restarted) = "card")
+    restarted = false
+    check("cycle 2, step 1: a fetch fails, the router restarts", LibraryAfterFetchAction(gonePlan, restarted) = "restart")
+    second = LibraryRoute(absentChoice(), listing())
+    check("cycle 2, step 2: the fresh listing routes to the picker (afterFetch is false), which is shown with a fixed event", second.route = "picker" and LibraryRouteEvent(second, value).why = "noChoice")
+
     ' ---- a cancelled task is its own reason, owned by JfErrors and agreed with the gate ----
     check("the cancelled result is typed and agrees with the gate's word", JfCancelledReason() = "Cancelled" and ResultGateCancelledReason() = JfCancelledReason() and not JfCancelled().ok and JfCancelled().reason = "Cancelled" and JfCancelled().causes.count() = 0 and JfCancelled().count() = 3)
     kinds = JfErrorKinds()
@@ -109,10 +158,12 @@ sub main()
     check("a choice saved after the session expired is ignored (the scene is signing out)", LibraryLoadOnChoiceChanged("session", "expired") = "ignore")
     states = LiveLoadStates()
     actions = LoadStateActions()
-    check("the load states come from the one table, six of them, each with an explicit action", states.count() = 6 and actions.count() = 12 and LibraryLoadOnChoiceChanged("session", states[0]) = "restart")
-    for i = 0 to actions.count() - 2 step 2
-        check("the table classifies " + actions[i] + " as restart or ignore", actions[i + 1] = "restart" or actions[i + 1] = "ignore")
+    check("the load states come from the one table, seven of them, each with an explicit action", states.count() = 7 and actions.count() = 7)
+    for each state in states
+        check("the table classifies " + state + " as restart or ignore", actions[state] = "restart" or actions[state] = "ignore")
     end for
+    check("picking is a state of the table and restarts", LoadStateChoiceAction("picking") = "restart" and LibraryLoadOnChoiceChanged("session", "picking") = "restart")
+    check("a choice saved after the scene was torn down (mode reset) is ignored, whatever state is left", LibraryLoadOnChoiceChanged("", "picking") = "ignore" and LibraryLoadOnChoiceChanged("", "ready") = "ignore")
     check("a word that is not in the table is ignored", LoadStateChoiceAction("weird") = "ignore" and LoadStateChoiceAction("") = "ignore" and LoadStateChoiceAction(7) = "ignore")
     for each state in states
         wanted = "restart"
