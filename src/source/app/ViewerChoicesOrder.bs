@@ -1,7 +1,7 @@
 ' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
 
 ' The viewer's channel choices' registry key, and which accounts' choices are oldest so a full registry can give them up first (#135). Split from
-' ViewerChoices.bs so the sign-in screen can build the registry budget without the whole lineup engine in its scope. Needs CanonicalId.bs (StrictId).
+' ViewerChoices.bs so the sign-in screen can build the registry budget without the whole lineup engine in its scope. Needs AccountKey.bs.
 
 function ViewerChoicesSectionName() as string
     return "stationbreak.lineup"
@@ -11,17 +11,9 @@ function ViewerChoicesOpen() as object
     return CreateObject("roRegistrySection", ViewerChoicesSectionName())
 end function
 
-' The registry key of an account's choices, or invalid when either ID is not a canonical ID (32 lower-case hex).
+' The registry key of an account's choices, or invalid when either ID is not a canonical ID (32 lower-case hex). The shape is AccountKey.bs's.
 function ViewerChoicesKey(serverId as dynamic, userId as dynamic) as dynamic
-    for each value in [serverId, userId]
-        if type(value) <> "String" and type(value) <> "roString"
-            return invalid
-        end if
-        if StrictId(value) = invalid
-            return invalid
-        end if
-    end for
-    return "choices." + serverId + "." + userId
+    return AccountKey("choices", serverId, userId)
 end function
 
 ' ---------------------------------------------------------------------------------------------------------------- the order list and eviction
@@ -39,20 +31,7 @@ end function
 
 ' Whether `key` is an account's choices key: "choices." and two canonical IDs.
 function ViewerChoicesKeyOk(key as dynamic) as boolean
-    if type(key) <> "String" and type(key) <> "roString"
-        return false
-    end if
-    parts = key.split(".")
-    if parts.count() <> 3
-        return false
-    end if
-    if parts[0] <> "choices"
-        return false
-    end if
-    if StrictId(parts[1]) = invalid
-        return false
-    end if
-    return StrictId(parts[2]) <> invalid
+    return AccountKeyOk(key, "choices")
 end function
 
 ' The stored accounts' keys, oldest first: values in no order list first, then the listed ones that still have a value. A junk entry is ignored.

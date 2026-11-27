@@ -84,3 +84,20 @@ out (#135, #93):
 
 Code: `src/source/platform/RegistryBudget.bs`, `src/source/app/ViewerChoicesOrder.bs`.
 
+## The library choice
+
+Which libraries of the server the viewer chose to build channels from is kept per account, next to the channel choices (`LibraryChoiceStore.bs`, rules in
+`LibraryDefaults.bs`, #233 on the Fire TV side; the account key shape is `AccountKey.bs`).
+
+| section               | key                             | value                                                                                                                          |
+| --------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `stationbreak.lineup` | `libraries.<serverId>.<userId>` | the line `libraries 1`, then one library id (32 lower-case hex) per line, each once, at most 32, each line ended by a line feed |
+
+Nothing else is in it: no token, URL, address, name or credential. An absent, empty or unreadable value is one state, "no choice", which goes to the
+first pick on the picker and never reads as "all libraries". A write replaces the whole value, answers with a reason word (`saved`, `invalid`, `noRoom`,
+`failed`) and leaves the account as it was when it fails. It takes only the registry and a reserve from its caller, keeps at least the reserve free and makes
+room only by deleting other accounts' library values, never a channel choice. There is no cap on accounts (a value is at most about 1.1 KB and a full
+registry is relieved by those evictions). A session write that is short of room gives other accounts' library values up first, then the oldest channel
+choices (`SessionBudget.bs` composes that order; neither store holds the policy). Every interactive sign-in clears the account's value (`LibraryChoiceClear`,
+called once in `SignInScene.onAuthenticated`; an expired session signs out first and the app keeps no password, so there is no silent re-auth); Switch user
+will call it when that flow exists; sign-out and an account switch never do.

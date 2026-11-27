@@ -1,0 +1,42 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The registry key of one account's value in a per-account store, "<prefix>.<serverId>.<userId>" (the two ids canonical: 32 lower-case hex). The one helper
+' the stores share (the channel choices, "choices", and the library choice, "libraries"), so neither depends on the other. Needs CanonicalId.bs (StrictId).
+' Eviction policy is not here or in the stores: it is composed in app/SessionBudget.bs.
+
+' The key of the account in the store `prefix`, or invalid when either ID is not a canonical ID.
+function AccountKey(prefix as string, serverId as dynamic, userId as dynamic) as dynamic
+    for each value in [serverId, userId]
+        if type(value) <> "String" and type(value) <> "roString"
+            return invalid
+        end if
+        if StrictId(value) = invalid
+            return invalid
+        end if
+    end for
+    return prefix + "." + serverId + "." + userId
+end function
+
+' Whether `key` is "<prefix>." and two canonical IDs (AccountKey's shape).
+function AccountKeyOk(key as dynamic, prefix as string) as boolean
+    if type(key) <> "String" and type(key) <> "roString"
+        return false
+    end if
+    parts = key.split(".")
+    if parts.count() <> 3
+        return false
+    end if
+    if parts[0] <> prefix
+        return false
+    end if
+    return AccountKey(prefix, parts[1], parts[2]) <> invalid
+end function
+
+' The key of the same account in the store `toPrefix`, or invalid when `key` is not an account key of the store `fromPrefix`.
+function AccountKeyRekey(key as dynamic, fromPrefix as string, toPrefix as string) as dynamic
+    if not AccountKeyOk(key, fromPrefix)
+        return invalid
+    end if
+    parts = key.split(".")
+    return AccountKey(toPrefix, parts[1], parts[2])
+end function
