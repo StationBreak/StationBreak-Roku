@@ -1,0 +1,42 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The public-info probe the Tasks that call the server share (SnapshotTask, LibrariesTask): the server's id and name, with no token. Moved out of SnapshotTask so both use
+' the SAME code. Needs TaskTransfer.bs, JfRequests.bs and JfSession.bs.
+
+' The server's canonical id and name from its public info (the probe the sign-in made; the stored session does not keep the name), or a typed failure (the
+' transport's own, else NotJellyfin): { ok: true, value: { id, name } }. The call carries no token: the session it runs with is the stored one's address and device,
+' unbound, with no token. The name is the server's cleaned display text (JfParsePublicInfo).
+function fetchServerInfo(session as object) as dynamic
+    asked = JfReqPublicInfo()
+    probe = { address: session.address, acknowledgement: session.acknowledgement, bound: false, token: invalid, deviceId: session.deviceId, identity: session.identity }
+    answer = JfRunCall(asked.value, probe, "publicInfo", {})
+    if not answer.ok
+        return answer
+    end if
+    id = JfIdOf(answer.value.id)
+    if id = invalid
+        return JfFail("NotJellyfin")
+    end if
+    ' The server that answers must be the one the sign-in saw. A session kept before the id was stored cannot be checked: it is treated as
+    ' an expired one (the scene signs out), never trusted on the probe's word. Nothing token-bearing has been sent at this point.
+    if not JfIsText(session.serverId)
+        return JfFail("SessionExpired")
+    end if
+    if not JfSame(session.serverId, id)
+        return JfFail("ServerMismatch")
+    end if
+    name = ""
+    if JfIsText(answer.value.name)
+        name = answer.value.name
+    end if
+    return JfOk({ id: id, name: name })
+end function
+
+' The server's canonical id from its public info, or a typed failure (see fetchServerInfo).
+function fetchServerId(session as object) as dynamic
+    info = fetchServerInfo(session)
+    if not info.ok
+        return info
+    end if
+    return JfOk(info.value.id)
+end function

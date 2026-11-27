@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Reads what the library router needs, off the render thread (LibraryRoute.bs decides what to do with it): the server's public info (its id and name: ONE call, no
+    token), the account's stored library choice (LibraryChoiceReadState: absent, chosen or unreadable) and the server's libraries (ONE token-bearing call, JfReqLibraries).
+    It walks nothing. It runs the calls with JfRunCall (TaskTransfer.bs, the same code as SnapshotTask) and shares the public-info probe with it (ServerProbe.bs) and reads the stored session with the read-only reader of the other scene tasks (TaskSession.bs).
+
+    START: make one node per load, observe `result`, then set control = "RUN". The only input is `cancel` (a boolean, never a secret): the task reads the stored session
+    (SessionStore) and the app identity itself, so the TOKEN IS NEVER ON AN INTERFACE FIELD (not in `result`, `cancel` or anywhere else) and is never printed or logged.
+    CANCEL: set cancel = true to stop. control = "STOP" does not interrupt a running Task, so cancel is checked before the probe, before the token-bearing call and after
+    it: once true, nothing more is sent and the result is SessionExpired. No session stored is SessionExpired. The stored session is read again before the token-bearing
+    call: if it is gone or is another sign-in the result is SessionExpired and nothing is sent.
+
+    OUTPUT
+      result  set ONCE:
+                { ok: true, value: { serverId, serverName, choice, listed } }   serverId the server's canonical id, serverName its cleaned display name, `choice` the stored
+                       choice { state: "absent" | "chosen" | "unreadable", ids } and `listed` the video libraries [{ id, name, kind }] in the server's order
+                { ok: false, reason: "<kind>", causes: [] }                      a typed failure (JfErrorKinds(): SessionExpired, ServerMismatch, ServerError, Timeout,
+                       NotJellyfin, Redirected, TransportUnsafe, ...); never a URL, header, body or server text
+    Nothing is printed.
+-->
+<component name="LibrariesTask" extends="Task">
+    <interface>
+        <field id="cancel" type="boolean" value="false" />
+        <field id="result" type="assocarray" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/LibrariesTask.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/StrictJson.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/StrictJsonBytes.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/CanonicalId.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/NameFold.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/RulesVocabulary.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfAddress.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfAuth.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfErrors.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfDebug.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfDevice.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfRequests.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfWire.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfItemsWire.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfReportWire.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfTransportPlan.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfDebugSignIn.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfTransportParse.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfSession.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfSignIn.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/SessionStore.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/RegistryBudget.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/AccountKey.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/LibraryChoiceStore.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/LibraryDefaults.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/TaskTransfer.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/ServerProbe.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/TaskSession.bs" />
+</component>

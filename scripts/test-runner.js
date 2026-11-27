@@ -2330,6 +2330,21 @@ jellyfinSection(
   60,
 );
 
+// 4u. The library router (Roku item 3, slice 5b): app/LibraryRoute.bs, pure, over the library rules. Every row of the route table, the failed-fetch routes and the
+// cancel-and-refetch decision.
+jellyfinSection(
+  "4u library router",
+  "library router",
+  [
+    "core/CanonicalId",
+    "core/RulesVocabulary",
+    "core/LibraryDefaults",
+    "app/LibraryRoute",
+  ],
+  "libraryroute.test.brs",
+  40,
+);
+
 jellyfinSection(
   "9r playback reporting watch ledger",
   "playback reporting watch ledger",
@@ -4614,6 +4629,64 @@ section("6q component script closure", () => {
     internal === null,
     `LibraryPicker.bs calls ${internal === null ? "" : internal.join(", ")}: expose what it needs from LibraryDefaults.bs instead`,
   );
+  // The router's wiring in the live scene (Textual: a convention check, the pure decisions are tested headless in 4u).
+  const strip = (file) =>
+    fs
+      .readFileSync(path.join(root, "src", "components", file), "utf-8")
+      .replace(/^\s*'.*$/gm, "");
+  const scene = strip("LiveScene.bs");
+  const subOf = (code, name) => {
+    const at = code.search(new RegExp(`^sub ${name}\\(`, "m"));
+    return at < 0 ? "" : code.slice(at, code.indexOf("\nend sub", at));
+  };
+  const sceneXml = fs.readFileSync(
+    path.join(root, "src", "components", "LiveScene.xml"),
+    "utf-8",
+  );
+  record(
+    "a library choice saved mid-load cancels and refetches: onLibraryChoiceChanged decides with LibraryLoadOnChoiceChanged and restarts through beginLibrary, which stops both tasks first",
+    /LibraryLoadOnChoiceChanged\(/.test(
+      subOf(scene, "onLibraryChoiceChanged"),
+    ) &&
+      /beginLibrary\(\)/.test(subOf(scene, "onLibraryChoiceChanged")) &&
+      /stopLibraryTask\(\)/.test(subOf(scene, "beginLibrary")) &&
+      /m\.routeTask\.cancel = true/.test(subOf(scene, "stopLibraryTask")) &&
+      /m\.loadTask\.cancel = true/.test(subOf(scene, "stopLibraryTask")) &&
+      /<field id="libraryChoiceChanged"[^>]*alwaysNotify="true"/.test(sceneXml),
+    "the scene no longer restarts the load from the top when the library choice changes",
+  );
+  record(
+    "the load routes before it reads: beginLibrary starts LibrariesTask (never SnapshotTask), and the snapshot starts only from onRouteResult's fetch route",
+    /"LibrariesTask"/.test(subOf(scene, "beginLibrary")) &&
+      !/"SnapshotTask"/.test(subOf(scene, "beginLibrary")) &&
+      /"SnapshotTask"/.test(subOf(scene, "beginSnapshot")) &&
+      (scene.match(/\bbeginSnapshot\(\)/g) || []).length === 2 &&
+      /beginSnapshot\(\)/.test(subOf(scene, "onRouteResult")) &&
+      /LibraryRouteFollowed\(/.test(subOf(scene, "onRouteResult")),
+    "the snapshot is started from somewhere other than the router's fetch route (or the router was bypassed)",
+  );
+  const libTask = strip("LibrariesTask.bs");
+  const libXml = fs.readFileSync(
+    path.join(root, "src", "components", "LibrariesTask.xml"),
+    "utf-8",
+  );
+  const setFields = (libTask.match(/m\.top\.\w+\s*=/g) || []).map((x) =>
+    x.replace(/\s*=$/, ""),
+  );
+  const libFields = [...libXml.matchAll(/<field id="(\w+)"/g)].map((x) => x[1]);
+  record(
+    "LibrariesTask keeps the token off every field and never prints: it sets only result (and its functionName), has only the cancel and result fields, and no print or token appears in it",
+    !/\bprint\b/i.test(libTask) &&
+      !/token/i.test(libTask) &&
+      !/session\s*=\s*m\.top/.test(libTask) &&
+      setFields.every(
+        (f) => f === "m.top.result" || f === "m.top.functionName",
+      ) &&
+      libFields.length === 2 &&
+      libFields.includes("cancel") &&
+      libFields.includes("result"),
+    `LibrariesTask sets [${setFields.join(", ")}], fields [${libFields.join(", ")}]`,
+  );
   record(
     "every component includes the scripts that the files it includes say they need, and every Needs header is readable",
     problems.length === 0,
@@ -4629,6 +4702,7 @@ const sectionWeights = {
   "4c rules vocabulary": 1,
   "4s library choice rules": 1,
   "4t library picker model": 1,
+  "4u library router": 1,
   "4d name fold": 3,
   "4d2 studio fold 2": 6,
   "4e rules fields": 1,

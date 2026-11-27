@@ -1,0 +1,52 @@
+' Reads what the library router needs, off the render thread: the server's name and id, the account's stored library choice and the server's list of libraries. See
+' LibrariesTask.xml. It sends the public-info probe (no token) and ONE token-bearing call (the user's libraries), and never walks a library. It reads the stored session
+' with the READ-ONLY reader the other scene tasks use (TaskSession.bs: it never writes the store). NOTHING in this file prints.
+
+sub init()
+    m.top.functionName = "route"
+end sub
+
+' Runs on the task's own thread.
+sub route()
+    if m.top.cancel
+        m.top.result = JfFail("SessionExpired")
+        return
+    end if
+    session = taskStoredSession()
+    if session = invalid
+        m.top.result = JfFail("SessionExpired")
+        return
+    end if
+    info = fetchServerInfo(session)
+    if m.top.cancel
+        m.top.result = JfFail("SessionExpired")
+        return
+    end if
+    if not info.ok
+        m.top.result = info
+        return
+    end if
+    ' What is stored for this account: absent, chosen or unreadable (never "all libraries"); the router decides what each means.
+    choice = LibraryChoiceReadState(AccountValuesOpen(), info.value.id, session.userId)
+    ' The session is checked again before the one token-bearing call: taskSessionStill needs the scene to still be signed in with this token AND the stored session to be the
+    ' same one (a sign-out, or a sign-in as another user, ends it), else nothing is sent. A cancel from the scene stops it as well.
+    if m.top.cancel or not taskSessionStill(session)
+        m.top.result = JfFail("SessionExpired")
+        return
+    end if
+    asked = JfReqLibraries()
+    if not asked.ok
+        m.top.result = JfFail("ServerError")
+        return
+    end if
+    answer = JfRunCall(asked.value, session, "libraries", {})
+    if m.top.cancel
+        m.top.result = JfFail("SessionExpired")
+        return
+    end if
+    if not answer.ok
+        m.top.result = answer
+        return
+    end if
+    m.top.result = JfOk({ serverId: info.value.id, serverName: info.value.name, choice: choice, listed: answer.value })
+end sub

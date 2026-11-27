@@ -67,6 +67,7 @@ sub init()
     m.mode = ""
     m.loadState = ""
     m.loadTask = invalid
+    m.routeTask = invalid
     m.attemptFingerprint = ""
     m.revision = 0
     m.offsetMinutes = clockOffsetMinutes()
@@ -268,7 +269,8 @@ end sub
 
 ' ---------------------------------------------------------------------------------------------------------------- the library (session)
 
-' A session is set: read the server's library, then choose the channels from it. One SnapshotTask node per attempt.
+' A session is set: route first (LibrariesTask: the server's libraries and the account's stored library choice, LibraryRoute.bs), then read the chosen libraries and choose
+' the channels from them. One LibrariesTask node and one SnapshotTask node per attempt.
 sub beginLibrary()
     stopLibraryTask()
     dropLineup()
@@ -277,6 +279,45 @@ sub beginLibrary()
     m.attemptFingerprint = ResultGateFingerprint(m.global.session)
     newAttempt()
     showCard("Loading your library", "Starting")
+    task = CreateObject("roSGNode", "LibrariesTask")
+    task.observeField("result", "onRouteResult")
+    m.routeTask = task
+    task.control = "RUN"
+end sub
+
+' The libraries were listed (or the listing failed): follow the route. A result is used only for the scene's current LibrariesTask and the sign-in it began for.
+sub onRouteResult(event as object)
+    result = event.getData()
+    current = false
+    if m.routeTask <> invalid
+        current = event.getRoSGNode().isSameNode(m.routeTask)
+    end if
+    if not ResultGateSnapshot(gateView(current), result)
+        return
+    end if
+    stopLibraryTask()
+    if result.ok <> true
+        loadFailed(result)
+        return
+    end if
+    value = result.value
+    if type(value) <> "roAssociativeArray"
+        loadFailed(JfFail("Unknown"))
+        return
+    end if
+    plan = LibraryRoute(value.choice, value.listed)
+    followed = LibraryRouteFollowed(plan.route)
+    if followed = LibraryRouteFetch()
+        beginSnapshot()
+    else
+        ' The "no libraries" panel and the error card are the generic card until the picker's copy is approved (slice 5c).
+        m.loadState = "failed"
+        showRestCard("StationBreak", "Your library could not be loaded. Press OK to try again")
+    end if
+end sub
+
+' Reads the chosen libraries and builds the lineup from them. One SnapshotTask node per read.
+sub beginSnapshot()
     task = CreateObject("roSGNode", "SnapshotTask")
     task.observeField("progress", "onSnapshotProgress")
     task.observeField("result", "onSnapshotResult")
@@ -284,7 +325,31 @@ sub beginLibrary()
     task.control = "RUN"
 end sub
 
+' A failed load: a refused session signs out, anything else is the generic card (OK tries again).
+sub loadFailed(result as object)
+    m.loadState = "failed"
+    if result.reason = "SessionExpired"
+        m.top.sessionExpired = true
+        return
+    end if
+    showRestCard("StationBreak", "Your library could not be loaded. Press OK to try again")
+end sub
+
+' The library choice was saved while the scene is loading or showing the lineup (the picker's save, later the Libraries screen): cancel the running tasks and load again
+' from the top (LibraryRoute.bs: LibraryLoadOnChoiceChanged), so a snapshot never reflects an old choice.
+sub onLibraryChoiceChanged()
+    if LibraryLoadOnChoiceChanged(m.mode, m.loadState) = "restart"
+        beginLibrary()
+    end if
+end sub
+
 sub stopLibraryTask()
+    if m.routeTask <> invalid
+        m.routeTask.unobserveField("result")
+        m.routeTask.cancel = true
+        m.routeTask.control = "STOP"
+        m.routeTask = invalid
+    end if
     if m.loadTask <> invalid
         m.loadTask.unobserveField("progress")
         m.loadTask.unobserveField("result")
@@ -350,12 +415,9 @@ sub onSnapshotResult(event as object)
         startLineupTask()
         return
     end if
-    m.loadState = "failed"
-    if result.reason = "SessionExpired"
-        m.top.sessionExpired = true
-        return
-    end if
-    showRestCard("StationBreak", "Your library could not be loaded. Press OK to try again")
+    ' A NoLibraries failure carries a fixed `why` (LibraryRouteAfterFetchFailure sends it to the picker or the panel); until the picker exists (slice 5c) every failure is
+    ' the generic card, and OK runs the whole load again.
+    loadFailed(result)
 end sub
 
 ' ---------------------------------------------------------------------------------------------------------------- tuning
