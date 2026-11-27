@@ -468,8 +468,8 @@ function sameIds(actual as dynamic, expected as object) as boolean
     return true
 end function
 
-function libSave(section as object, serverId as dynamic, userId as dynamic, ids as dynamic, registry as dynamic, reserve as integer) as boolean
-    return LibraryChoiceWrite(section, serverId, userId, ids, registry, reserve) = LibraryChoiceSaved()
+function libSave(section as object, serverId as dynamic, userId as dynamic, ids as dynamic, registry as dynamic) as boolean
+    return LibraryChoiceWrite(section, serverId, userId, ids, registry) = LibraryChoiceSaved()
 end function
 
 function libClear(section as object, serverId as dynamic, userId as dynamic) as boolean
@@ -483,24 +483,24 @@ sub testLibraryChoice()
     check("the key is libraries.<server>.<user>", libKey(1) = "libraries." + serverId() + "." + userId(1))
     check("a key needs two canonical ids", LibraryChoiceKey("nope", userId(1)) = invalid and LibraryChoiceKey(serverId(), invalid) = invalid and LibraryChoiceKey(serverId(), ucase(userId(1)) + "A") = invalid)
     ' Exactly what is stored: the format line and one id a line, nothing else.
-    check("a write is saved", libSave(lineup, serverId(), userId(1), ids, reg, 400))
+    check("a write is saved", libSave(lineup, serverId(), userId(1), ids, reg))
     check("the stored text is the format and the ids", lineup.Read(libKey(1)) = "libraries 1" + chr(10) + libId(1) + chr(10) + libId(2) + chr(10))
     check("it reads back, in order", sameIds(LibraryChoiceRead(lineup, serverId(), userId(1)), ids))
     check("the only key is that value", reg.section("stationbreak.lineup").GetKeyList().count() = 1)
     check("no token, host or address is in the section", lineup.Read("token") = "" and lineup.Read("host") = "")
     ' Written whole: a second write replaces it; repeats are dropped.
-    libSave(lineup, serverId(), userId(1), [libId(3), libId(3), libId(1)], reg, 400)
+    libSave(lineup, serverId(), userId(1), [libId(3), libId(3), libId(1)], reg)
     check("a second write replaces the whole value", sameIds(LibraryChoiceRead(lineup, serverId(), userId(1)), [libId(3), libId(1)]))
     ' What cannot be stored is refused and changes nothing.
     for each odd in [invalid, 7, "x", {}, [], [7], ["nope"], [ucase(libId(10))]]
-        check("a choice that cannot be stored is refused " + FormatJson(odd), not libSave(lineup, serverId(), userId(1), odd, reg, 0))
+        check("a choice that cannot be stored is refused " + FormatJson(odd), not libSave(lineup, serverId(), userId(1), odd, reg))
     end for
     tooMany = []
     for n = 1 to LibraryChoiceMaxLibraries() + 1
         tooMany.push(manyId(n))
     end for
-    check("more than the cap is refused, not cut", not libSave(lineup, serverId(), userId(1), tooMany, reg, 0))
-    check("an account that is not canonical is refused", not libSave(lineup, "nope", userId(1), ids, reg, 0))
+    check("more than the cap is refused, not cut", not libSave(lineup, serverId(), userId(1), tooMany, reg))
+    check("an account that is not canonical is refused", not libSave(lineup, "nope", userId(1), ids, reg))
     check("a refused write left the value as it was", sameIds(LibraryChoiceRead(lineup, serverId(), userId(1)), [libId(3), libId(1)]))
     ' No choice: absent, empty and every unreadable shape read as invalid, never as a list.
     check("absent is no choice", LibraryChoiceRead(lineup, serverId(), userId(2)) = invalid)
@@ -520,7 +520,7 @@ sub testLibraryChoice()
     lineup.Delete(libKey(2))
     ' A corrupt value is recoverable: the first pick writes over it.
     lineup.Write(libKey(2), "junk")
-    check("a first pick recovers a corrupt value", libSave(lineup, serverId(), userId(2), ids, reg, 0) and sameIds(LibraryChoiceRead(lineup, serverId(), userId(2)), ids))
+    check("a first pick recovers a corrupt value", libSave(lineup, serverId(), userId(2), ids, reg) and sameIds(LibraryChoiceRead(lineup, serverId(), userId(2)), ids))
     ' Clear: only this account's value; the order list and the channel choices are untouched.
     choices = [{ id: "starter:a", state: "on", numberOverride: invalid }]
     ViewerChoicesWrite(lineup, serverId(), userId(1), choices, budgetFor(reg, 1, 0))
@@ -540,7 +540,7 @@ sub testLibraryChoice()
     lineup.Write(choicesKey(2), choicesText(5000))
     lineup.Write("order", choicesKey(2))
     reg.limit = reg.used() + 3800
-    check("a write that cannot keep the reserve without a channel choice is refused", not libSave(lineup, serverId(), userId(1), ids, reg, 400))
+    check("a write that cannot keep the reserve without a channel choice is refused", not libSave(lineup, serverId(), userId(1), ids, reg))
     check("another account's channel choices are never evicted for it", lineup.Exists(choicesKey(2)) and not lineup.Exists(libKey(1)))
     full = []
     for n = 1 to LibraryChoiceMaxLibraries()
@@ -548,32 +548,32 @@ sub testLibraryChoice()
     end for
     lineup.Write(libKey(2), LibraryChoiceEncode(full))
     reg.limit = reg.used() + 3800
-    check("a write that keeps the reserve evicts another account's library choice", libSave(lineup, serverId(), userId(1), ids, reg, 400))
+    check("a write that keeps the reserve evicts another account's library choice", libSave(lineup, serverId(), userId(1), ids, reg))
     check("the library choice went, the channel choices stayed, the new one is saved", not lineup.Exists(libKey(2)) and lineup.Exists(choicesKey(2)) and LibraryChoiceRead(lineup, serverId(), userId(1)) <> invalid)
     check("the real reserve is kept, whatever the budget says", reg.GetSpaceAvailable() >= RegistryBudgetReserve())
     reg = fakeRegistry(200)
     before = reg.used()
-    check("a write that cannot keep the reserve is refused", not libSave(reg.section("stationbreak.lineup"), serverId(), userId(1), ids, reg, 480))
+    check("a write that cannot keep the reserve is refused", not libSave(reg.section("stationbreak.lineup"), serverId(), userId(1), ids, reg))
     check("and nothing changed", reg.used() = before)
     ' The shared account key: the same ids under another store's prefix.
     check("an account key is prefix.server.user and needs canonical ids", AccountKey("x", serverId(), userId(1)) = "x." + serverId() + "." + userId(1) and AccountKey("x", "nope", userId(1)) = invalid and AccountKey("x", serverId(), 7) = invalid)
     check("an account key is checked against its prefix", AccountKeyOk(libKey(1), "libraries") and not AccountKeyOk(libKey(1), "choices") and not AccountKeyOk("libraries.a.b", "libraries") and not AccountKeyOk(7, "libraries"))
     check("a key moves to another store's prefix", AccountKeyRekey(choicesKey(1), "choices", "libraries") = libKey(1) and AccountKeyRekey(libKey(1), "choices", "libraries") = invalid)
-    ' The registry must be measurable, and a reserve of 0 asks for the real one.
+    ' The registry must be measurable, and the real reserve is kept free.
     reg = fakeRegistry(100000)
     lineup = reg.section("stationbreak.lineup")
-    check("no registry is refused with no room", LibraryChoiceWrite(lineup, serverId(), userId(1), ids, invalid, 0) = LibraryChoiceNoRoom() and not lineup.Exists(libKey(1)))
-    check("a registry that is not one is refused with no room", LibraryChoiceWrite(lineup, serverId(), userId(1), ids, 7, 0) = LibraryChoiceNoRoom())
+    check("no registry is refused with no room", LibraryChoiceWrite(lineup, serverId(), userId(1), ids, invalid) = LibraryChoiceNoRoom() and not lineup.Exists(libKey(1)))
+    check("a registry that is not one is refused with no room", LibraryChoiceWrite(lineup, serverId(), userId(1), ids, 7) = LibraryChoiceNoRoom())
     reg.unknownSpace = true
-    check("space that cannot be measured is refused with no room", LibraryChoiceWrite(lineup, serverId(), userId(1), ids, reg, 0) = LibraryChoiceNoRoom())
+    check("space that cannot be measured is refused with no room", LibraryChoiceWrite(lineup, serverId(), userId(1), ids, reg) = LibraryChoiceNoRoom())
     reg.unknownSpace = false
     reg.limit = reg.used() + RegistryBudgetReserve() - 1
-    check("a reserve of 0 still keeps the real reserve", LibraryChoiceWrite(lineup, serverId(), userId(1), ids, reg, 0) = LibraryChoiceNoRoom())
+    check("a write keeps the real reserve free", LibraryChoiceWrite(lineup, serverId(), userId(1), ids, reg) = LibraryChoiceNoRoom())
     reg.limit = 100000
     ' This account's own value is never evictable for its own write, and a channel choice never is: with nothing else to give up the write is refused.
-    check("an own value exists", libSave(lineup, serverId(), userId(1), ids, reg, 0))
+    check("an own value exists", libSave(lineup, serverId(), userId(1), ids, reg))
     reg.limit = reg.used() + 100
-    check("a write that needs room it cannot make is refused and the own value stays", LibraryChoiceWrite(lineup, serverId(), userId(1), [libId(4), libId(5)], reg, 0) = LibraryChoiceNoRoom() and sameIds(LibraryChoiceRead(lineup, serverId(), userId(1)), ids))
+    check("a write that needs room it cannot make is refused and the own value stays", LibraryChoiceWrite(lineup, serverId(), userId(1), [libId(4), libId(5)], reg) = LibraryChoiceNoRoom() and sameIds(LibraryChoiceRead(lineup, serverId(), userId(1)), ids))
     reg.limit = 100000
     ' The own value is big and a rewrite is a little short of room: evicting it would make the room, so it is exactly what must not happen.
     reg = fakeRegistry(100000)
@@ -584,16 +584,16 @@ sub testLibraryChoice()
         firstFull.push(manyId(n))
         secondFull.push(manyId(n + 40))
     end for
-    libSave(lineup, serverId(), userId(1), firstFull, reg, 0)
+    libSave(lineup, serverId(), userId(1), firstFull, reg)
     reg.limit = reg.used() + 4000
-    check("a rewrite short of room does not evict its own value", LibraryChoiceWrite(lineup, serverId(), userId(1), secondFull, reg, 0) = LibraryChoiceNoRoom() and sameIds(LibraryChoiceRead(lineup, serverId(), userId(1)), firstFull))
+    check("a rewrite short of room does not evict its own value", LibraryChoiceWrite(lineup, serverId(), userId(1), secondFull, reg) = LibraryChoiceNoRoom() and sameIds(LibraryChoiceRead(lineup, serverId(), userId(1)), firstFull))
     reg = fakeRegistry(100000)
     lineup = reg.section("stationbreak.lineup")
     reg.limit = 100000
-    libSave(lineup, serverId(), userId(1), ids, reg, 0)
+    libSave(lineup, serverId(), userId(1), ids, reg)
     ' The reason words.
     check("the reason words", LibraryChoiceSaved() = "saved" and LibraryChoiceCleared() = "cleared" and LibraryChoiceInvalid() = "invalid" and LibraryChoiceNoRoom() = "noRoom" and LibraryChoiceFailed() = "failed")
-    check("a choice that cannot be stored is invalid", LibraryChoiceWrite(lineup, serverId(), userId(1), [], reg, 0) = LibraryChoiceInvalid() and LibraryChoiceWrite(lineup, "nope", userId(1), ids, reg, 0) = LibraryChoiceInvalid())
+    check("a choice that cannot be stored is invalid", LibraryChoiceWrite(lineup, serverId(), userId(1), [], reg) = LibraryChoiceInvalid() and LibraryChoiceWrite(lineup, "nope", userId(1), ids, reg) = LibraryChoiceInvalid())
     check("clear says invalid for a bad account", LibraryChoiceClear(lineup, "nope", userId(1)) = LibraryChoiceInvalid())
     ' The one list of other accounts' library values: junk keys and the kept account never appear.
     lineup.Write("libraries.junk", "x")
@@ -607,7 +607,13 @@ sub testLibraryChoice()
     lineup.Delete("libraries.junk")
     lineup.Delete("other")
     lineup.Delete(libKey(2))
-    ' A session write that is short of room gives up another account's library choice FIRST (the cheapest data, the composition in SessionBudget.bs), never its own
+    ' The budget evicts from the section it is given (the caller's own handle), for the account's choices key, with the real reserve.
+    probeReg = fakeRegistry(100000)
+    probe = probeReg.section("stationbreak.lineup")
+    probe.Write("sectionProbe", "same")
+    probeBudget = AccountValuesBudgetNew(probeReg, probe, serverId(), userId(1))
+    check("the budget names the section it was given, the account's choices key and the real reserve", probeBudget.choices.Read("sectionProbe") = "same" and probeBudget.keepKey = choicesKey(1) and probeBudget.reserve = RegistryBudgetReserve() and probeBudget.registry.limit = probeReg.limit)
+    ' A session write that is short of room gives up another account's library choice FIRST (the cheapest data, the composition in AccountValuesBudget.bs), never its own
     ' account's, and the channel choices stay while that is enough.
     reg = fakeRegistry(100000)
     lineup = reg.section("stationbreak.lineup")
@@ -615,14 +621,14 @@ sub testLibraryChoice()
     for n = 1 to 20
         many.push(manyId(n))
     end for
-    libSave(lineup, serverId(), userId(2), many, reg, 0)
-    libSave(lineup, serverId(), userId(1), ids, reg, 0)
+    libSave(lineup, serverId(), userId(2), many, reg)
+    libSave(lineup, serverId(), userId(1), ids, reg)
     lineup.Write(choicesKey(3), choicesText(300))
     lineup.Write("order", choicesKey(3))
     sessionKeys = reg.section("stationbreak.session")
     reg.limit = reg.used() + 20
-    sessionBudget = RegistryBudgetNew(reg, lineup, choicesKey(1), SessionBudgetEvict, SessionBudgetEvictable, RegistryBudgetReserve())
-    check("the evictable bytes are the library value and the channel choices", SessionBudgetEvictable(lineup, choicesKey(1)) = len(libKey(2)) + len(lineup.Read(libKey(2))) + len(choicesKey(3)) + len(lineup.Read(choicesKey(3))))
+    sessionBudget = AccountValuesBudgetNew(reg, lineup, serverId(), userId(1))
+    check("the evictable bytes are the library value and the channel choices", AccountValuesBudgetEvictable(lineup, choicesKey(1)) = len(libKey(2)) + len(lineup.Read(libKey(2))) + len(choicesKey(3)) + len(lineup.Read(choicesKey(3))))
     check("a session write that is short of room succeeds", SessionStoreWrite(sessionKeys, session(1, "tok"), sessionBudget))
     check("another account's library choice went first", not lineup.Exists(libKey(2)))
     check("the signing-in account's library choice and the channel choices stayed", lineup.Exists(libKey(1)) and lineup.Exists(choicesKey(3)))
@@ -630,24 +636,24 @@ sub testLibraryChoice()
     ' With no other library value the oldest other account's channel choices go.
     lineup.Write(choicesKey(4), choicesText(300))
     lineup.Write("order", choicesKey(3) + " " + choicesKey(4))
-    check("with no library value the chain evicts the oldest channel choices", SessionBudgetEvict(lineup, choicesKey(1)) and not lineup.Exists(choicesKey(3)) and lineup.Exists(choicesKey(4)))
+    check("with no library value the chain evicts the oldest channel choices", AccountValuesBudgetEvict(lineup, choicesKey(1)) and not lineup.Exists(choicesKey(3)) and lineup.Exists(choicesKey(4)))
     quiet = fakeRegistry(100000).section("stationbreak.lineup")
     quiet.Write(choicesKey(1), choicesText(10))
     quiet.Write(libKey(1), LibraryChoiceEncode(ids))
-    check("an evict with only the own account's values says nothing was given up", not SessionBudgetEvict(quiet, choicesKey(1)) and quiet.Exists(choicesKey(1)) and quiet.Exists(libKey(1)))
-    check("the keep key of a key that is no account's keeps nothing back", SessionBudgetLibraryKeep("junk") = "" and SessionBudgetLibraryKeep(choicesKey(1)) = libKey(1))
+    check("an evict with only the own account's values says nothing was given up", not AccountValuesBudgetEvict(quiet, choicesKey(1)) and quiet.Exists(choicesKey(1)) and quiet.Exists(libKey(1)))
+    check("the keep key of a key that is no account's keeps nothing back", AccountValuesBudgetLibraryKeep("junk") = "" and AccountValuesBudgetLibraryKeep(choicesKey(1)) = libKey(1))
     ' A refused registry write, and a refused flush, leave the account as it was.
     reg = fakeRegistry(100000)
     lineup = reg.section("stationbreak.lineup")
-    libSave(lineup, serverId(), userId(1), ids, reg, 0)
+    libSave(lineup, serverId(), userId(1), ids, reg)
     reg.stuck = true
-    check("a refused write is failed", LibraryChoiceWrite(lineup, serverId(), userId(1), [libId(5)], reg, 0) = LibraryChoiceFailed())
+    check("a refused write is failed", LibraryChoiceWrite(lineup, serverId(), userId(1), [libId(5)], reg) = LibraryChoiceFailed())
     reg.stuck = false
     check("the value is as it was", sameIds(LibraryChoiceRead(lineup, serverId(), userId(1)), ids))
     reg.flushFails = true
-    check("a refused flush is failed", LibraryChoiceWrite(lineup, serverId(), userId(1), [libId(5)], reg, 0) = LibraryChoiceFailed())
+    check("a refused flush is failed", LibraryChoiceWrite(lineup, serverId(), userId(1), [libId(5)], reg) = LibraryChoiceFailed())
     check("the previous value is put back", sameIds(LibraryChoiceRead(lineup, serverId(), userId(1)), ids))
-    check("a refused flush of a new account leaves no value", LibraryChoiceWrite(lineup, serverId(), userId(2), ids, reg, 0) = LibraryChoiceFailed() and not lineup.Exists(libKey(2)))
+    check("a refused flush of a new account leaves no value", LibraryChoiceWrite(lineup, serverId(), userId(2), ids, reg) = LibraryChoiceFailed() and not lineup.Exists(libKey(2)))
     check("a refused flush on clear is failed", LibraryChoiceClear(lineup, serverId(), userId(1)) = LibraryChoiceFailed())
     reg.flushFails = false
 end sub
