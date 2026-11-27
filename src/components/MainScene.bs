@@ -121,7 +121,11 @@ sub onLibraryRoute(event as object)
     if not m.live.visible
         return
     end if
-    m.picker.mode = "first"
+    ' The mode comes with the route (a published route is the first pick; the Libraries screen is a change); anything else is the first pick.
+    m.picker.mode = LibraryRouteModeFirst()
+    if route.mode = LibraryRouteModeChange()
+        m.picker.mode = LibraryRouteModeChange()
+    end if
     m.picker.route = route
     m.picker.callFunc("show")
 end sub
@@ -132,7 +136,7 @@ sub onPickerExit(event as object)
         return
     end if
     ' Back by mode: on the first pick it asks the Sign out question (setup is never skipped); on the later Libraries screen (change) it dismisses without saving.
-    if outcome.kind = "back" and m.picker.mode = "first"
+    if outcome.kind = "back" and m.picker.mode = LibraryRouteModeFirst()
         askSignOut()
         return
     end if

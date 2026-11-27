@@ -120,7 +120,7 @@ sub main()
     ' ---- the libraryRoute event: a fixed payload, only for a picker or panel plan ----
     value = { serverId: idOf(1), userId: idOf(2), serverName: "Home", choice: absentChoice(), listed: listing() }
     event = LibraryRouteEvent({ route: "picker", why: "noChoice", afterFetch: true }, value)
-    check("the event has exactly the seven fields of the contract (afterFetch is not one)", event.count() = 7 and event.userId = idOf(2) and event.route = "picker" and event.why = "noChoice" and event.serverId = idOf(1) and event.serverName = "Home" and event.choice.state = "absent" and event.listed.count() = 3)
+    check("the event has exactly the eight fields of the contract (afterFetch is not one), the mode defaulting to the first pick", event.count() = 8 and event.mode = "first" and event.userId = idOf(2) and event.route = "picker" and event.why = "noChoice" and event.serverId = idOf(1) and event.serverName = "Home" and event.choice.state = "absent" and event.listed.count() = 3)
     check("a made-up why in a plan is dropped from the event", LibraryRouteEvent({ route: "noLibraries", why: "made up" }, value).why = "")
     check("the panel's plan is published too", LibraryRouteEvent({ route: "noLibraries", why: "noVideoLibraries" }, value).route = "noLibraries")
     for each route in ["fetch", "error", "weird", 7, invalid]
@@ -134,7 +134,7 @@ sub main()
     ev = LibraryRouteEvent({ route: "picker", why: "noChoice" }, { serverId: idOf(1), userId: idOf(2), serverName: hostile, choice: absentChoice(), listed: [{ id: idOf(10), name: hostile, kind: "movies", extra: "leak", token: "secret" }], token: "secret", address: "http://leak.example" })
     check("a hostile server name is cleaned: no control characters, capped at 128", ev.serverName = left(ev.serverName, 128) and len(ev.serverName) = 128 and instr(1, ev.serverName, chr(7)) = 0 and instr(1, ev.serverName, chr(10)) = 0 and instr(1, ev.serverName, chr(127)) = 0 and left(ev.serverName, 4) = "Home")
     check("a library's name is cleaned the same way and an entry carries exactly id, name and kind", ev.listed.count() = 1 and ev.listed[0].count() = 3 and len(ev.listed[0].name) = 128 and ev.listed[0].id = idOf(10) and ev.listed[0].kind = "movies")
-    check("an extra field of the router's value, or of a library, never reaches the event", ev.count() = 7 and not ev.doesExist("token") and not ev.doesExist("address") and not ev.listed[0].doesExist("extra") and not ev.listed[0].doesExist("token"))
+    check("an extra field of the router's value, or of a library, never reaches the event", ev.count() = 8 and not ev.doesExist("token") and not ev.doesExist("address") and not ev.listed[0].doesExist("extra") and not ev.listed[0].doesExist("token"))
     check("the userId is copied from the router's snapshot when canonical", LibraryRouteEvent({ route: "picker", why: "" }, value).userId = idOf(2))
     for each badId in [invalid, 7, "nope", "", ucase(idOf(171))]
         check("a value whose userId is not canonical publishes nothing: " + FormatJson(badId), LibraryRouteEvent({ route: "picker", why: "" }, { serverId: idOf(1), userId: badId, serverName: "n", choice: absentChoice(), listed: listing() }) = invalid)
@@ -161,6 +161,9 @@ sub main()
     second = LibraryRoute(absentChoice(), listing())
     check("cycle 2, step 2: the fresh listing routes to the picker (afterFetch is false), which is shown with a fixed event", second.route = "picker" and LibraryRouteEvent(second, value).why = "noChoice")
 
+    check("the mode words are the picker model's", LibraryRouteModeFirst() = LibraryPickerModeFirst() and LibraryRouteModeChange() = LibraryPickerModeChange())
+    check("a change mode is carried, anything else is the first pick", LibraryRouteEvent({ route: "picker", why: "" }, value, "change").mode = "change" and LibraryRouteEvent({ route: "picker", why: "" }, value, "first").mode = "first" and LibraryRouteEvent({ route: "picker", why: "" }, value, "CHANGE").mode = "first" and LibraryRouteEvent({ route: "picker", why: "" }, value, 7).mode = "first" and LibraryRouteEvent({ route: "picker", why: "" }, value, invalid).mode = "first")
+    check("the mode does not change the other fields or the why filtering", LibraryRouteEvent({ route: "picker", why: "made up" }, value, "change").why = "" and LibraryRouteEvent({ route: "picker", why: "chosenGone" }, value, "change").why = "chosenGone" and LibraryRouteEvent({ route: "picker", why: "" }, value, "change").count() = 8)
     ' ---- the dialog beacon pair over the screens asking (the sign-in, the picker): balanced across every path ----
     askers = {}
     sent = []

@@ -370,7 +370,7 @@ end sub
 ' for the host (MainScene) to show the screen. The host reports a saved choice or a Retry back as libraryChoiceChanged, which restarts the load from the top (the store is read
 ' again, so the scene carries no choice). Only a plan that is actually shown gets here: a restart and the generic card never publish.
 sub showPicker()
-    event = LibraryRouteEvent(m.library.plan, m.library.value)
+    event = LibraryRouteEvent(m.library.plan, m.library.value, LibraryRouteModeFirst())
     if event = invalid
         showLoadFailedCard()
         return

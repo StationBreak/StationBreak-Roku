@@ -124,6 +124,15 @@ function LibraryRouteWhyOf(word as dynamic) as string
 end function
 
 ' The longest display name an event carries (the listing parser caps names at the same 128 characters, JfCleanName).
+' The mode of a published route: the first pick (the picker after a sign-in) or a change (the Libraries screen, opened from the guide). The words are the picker model's (a test pins them).
+function LibraryRouteModeFirst() as string
+    return "first"
+end function
+
+function LibraryRouteModeChange() as string
+    return "change"
+end function
+
 function LibraryRouteMaxNameChars() as integer
     return 128
 end function
@@ -150,11 +159,11 @@ function LibraryRouteCleanName(text as dynamic) as string
 end function
 
 ' The event LiveScene publishes on its `libraryRoute` field when the picker or the no-libraries panel is SHOWN (and only then: never for a restart, the generic card or a fetch): a
-' fixed payload { route, why, serverId, userId, serverName, choice, listed }, exactly those seven fields, all COPIED (nothing of the router's value is passed through): `route` the constant
-' (LibraryRoutePicker or LibraryRouteNoLibraries), `why` one of the five fixed words or "", `serverId` and `userId` canonical ids (a value without both gives invalid: the picker never stores under an empty id; the userId is the one of the session the router used, so the picker never pairs a server id with the user of a later session), `serverName` a cleaned string, `choice` { state, ids }
+' fixed payload { route, why, mode, serverId, userId, serverName, choice, listed }, exactly those eight fields, all COPIED (nothing of the router's value is passed through): `route` the constant
+' (LibraryRoutePicker or LibraryRouteNoLibraries), `why` one of the five fixed words or "", `mode` LibraryRouteModeFirst or LibraryRouteModeChange (anything else is the first pick), `serverId` and `userId` canonical ids (a value without both gives invalid: the picker never stores under an empty id; the userId is the one of the session the router used, so the picker never pairs a server id with the user of a later session), `serverName` a cleaned string, `choice` { state, ids }
 ' (state one of the three words, ids the canonical ids of a chosen one), `listed` [{ id, name, kind }] of the video libraries only, with cleaned names. `value` is the router's values
 ' (LibrariesTask.result.value) and `plan` the plan { route, why }. A route that is not a picker or panel route, a value that is not the router's, or one without canonical ids, gives invalid (nothing to publish).
-function LibraryRouteEvent(plan as dynamic, value as dynamic) as dynamic
+function LibraryRouteEvent(plan as dynamic, value as dynamic, mode = "first" as dynamic) as dynamic
     if type(plan) <> "roAssociativeArray" or type(value) <> "roAssociativeArray"
         return invalid
     end if
@@ -191,5 +200,11 @@ function LibraryRouteEvent(plan as dynamic, value as dynamic) as dynamic
     for each library in LibraryVideoEntries(value.listed)
         listed.push({ id: library.id, name: LibraryRouteCleanName(library.name), kind: library.kind })
     end for
-    return { route: route, why: LibraryRouteWhyOf(plan.why), serverId: serverId, userId: userId, serverName: LibraryRouteCleanName(value.serverName), choice: { state: state, ids: ids }, listed: listed }
+    modeWord = LibraryRouteModeFirst()
+    if LibraryIsText(mode)
+        if RulesStrEq(mode, LibraryRouteModeChange())
+            modeWord = LibraryRouteModeChange()
+        end if
+    end if
+    return { route: route, why: LibraryRouteWhyOf(plan.why), mode: modeWord, serverId: serverId, userId: userId, serverName: LibraryRouteCleanName(value.serverName), choice: { state: state, ids: ids }, listed: listed }
 end function

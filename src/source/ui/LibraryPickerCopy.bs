@@ -13,6 +13,11 @@ function LibraryPickerHeadline() as string
     return "Choose your libraries"
 end function
 
+' The headline of the Libraries screen (the later change mode, opened from the guide). Fire: settings_libraries_title.
+function LibraryPickerLibrariesTitle() as string
+    return "Libraries"
+end function
+
 ' Under the headline. Fire: libraries_subtitle.
 function LibraryPickerSubtitle() as string
     return "StationBreak will only use the libraries you choose."

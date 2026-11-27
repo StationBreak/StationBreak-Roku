@@ -216,6 +216,7 @@ sub main()
         check("a save failure line for " + word, len(LibraryPickerSaveFailedText(word)) > 0)
     end for
     check("an out-of-room save says so and the rest read as Fire's failed line", LibraryPickerSaveFailedText("noRoom") = "This device is out of room. Try again." and LibraryPickerSaveFailedText("failed") = "Couldn’t save your choice on this TV. Choose Continue to try again." and LibraryPickerSaveFailedText("invalid") = LibraryPickerSaveFailedText("failed"))
+    check("the Libraries screen's title is Fire's", LibraryPickerLibrariesTitle() = "Libraries")
     check("the retry button is Fire's", LibraryPickerRetryText() = "Retry")
     check("the notices", LibraryPickerNoticeText("lastLibrary") = "Keep at least one library." and LibraryPickerNoticeText("notListed") = "The server isn't showing that library right now." and LibraryPickerNoticeText("failed") = "Couldn't change your libraries. Try again." and LibraryPickerNoticeText("") = "")
 
