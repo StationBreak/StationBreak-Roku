@@ -2306,6 +2306,7 @@ jellyfinSection(
     "app/ViewerChoicesOrder",
     "app/ViewerChoices",
     "app/AccountValuesBudget",
+    "app/LibrarySetup",
   ],
   "registrybudget.test.brs",
   120,
@@ -4517,7 +4518,12 @@ section("6q component script closure", () => {
     }
     const text = head.join(" ");
     const said = /(^|[.!?]\s+)needs\s/i.exec(text);
-    if (said === null) return { said: false, names: [], partial: false };
+    // The loose detector: "needs" within 30 characters of a .bs file name anywhere in the block. A file where it hits but the strict reader does not has a header this check cannot see ("Needs" after a
+    // colon, a semicolon or a dash, in a second paragraph, or a first line that is not the licence line): it would read as "no dependencies".
+    // Plain English "needs" is everywhere (13 files use it), so the detector is "needs" followed within 30 characters by a .bs file name. KNOWN LIMIT: a prose
+    // sentence with "needs" shortly before a .bs name would be flagged (reword it); a dependency declared further than 30 characters away would not be.
+    const loose = /\bneeds\b[^.]{0,30}?[\w/]+\.bs\b/i.test(text);
+    if (said === null) return { said: false, names: [], partial: false, loose };
     let rest = text.slice(said.index + said[0].length);
     const names = [];
     for (;;) {
@@ -4529,7 +4535,12 @@ section("6q component script closure", () => {
       names.push(hit[1].split("/").pop());
       rest = rest.slice(hit[0].length);
     }
-    return { said: true, names, partial: !/^\.(\s|$)/.test(rest.trim()) };
+    return {
+      said: true,
+      names,
+      partial: !/^\.(\s|$)/.test(rest.trim()),
+      loose,
+    };
   };
   const problems = [];
   const read = {};
@@ -4537,7 +4548,13 @@ section("6q component script closure", () => {
   for (const file of all) read[file] = needsOf(file);
   for (const file of all) {
     if (read[file].said && read[file].names.length === 0)
-      problems.push(`${file} says "Needs" but this check cannot read the list`);
+      problems.push(
+        `${file}: a sentence starts with "Needs" but no .bs file names follow (reword it, or list the files it needs)`,
+      );
+    else if (read[file].loose && !read[file].said)
+      problems.push(
+        `${file}: the first comment block says "needs" but not as "Needs <files>." at the start of a sentence, so this check cannot read it`,
+      );
     else if (read[file].partial)
       problems.push(
         `${file}: the "Needs" list is only partly read (it must end at a full stop)`,
@@ -4566,6 +4583,41 @@ section("6q component script closure", () => {
       }
     }
   }
+  // The library write is internal to the app seam: only LibrarySetup.bs calls LibraryChoiceWrite, and LibrarySetupSaveIn (the injectable one) is for the headless tests.
+  // A caller anywhere else could point the write at another section or build its own budget. TEXTUAL, so a convention check and not a guarantee: it strips full-line
+  // comments and looks for the name (a call or a function reference); the store's own checks (the budget must be this account's) are what guard the write.
+  const callers = { write: [], saveIn: [] };
+  const scan = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) scan(full);
+      else if (entry.name.endsWith(".bs")) {
+        const rel = path
+          .relative(path.join(root, "src"), full)
+          .split(path.sep)
+          .join("/");
+        const code = fs.readFileSync(full, "utf-8").replace(/^\s*'.*$/gm, "");
+        if (
+          /\bLibraryChoiceWrite\b/.test(code) &&
+          !/^source\/(app\/LibrarySetup|platform\/LibraryChoiceStore)\.bs$/.test(
+            rel,
+          )
+        )
+          callers.write.push(rel);
+        if (
+          /\bLibrarySetupSaveIn\b/.test(code) &&
+          rel !== "source/app/LibrarySetup.bs"
+        )
+          callers.saveIn.push(rel);
+      }
+    }
+  };
+  scan(path.join(root, "src"));
+  record(
+    "LibraryChoiceWrite is called only by LibrarySetup.bs and LibrarySetupSaveIn only inside it (the seam opens its own section and registry)",
+    callers.write.length === 0 && callers.saveIn.length === 0,
+    `outside callers: LibraryChoiceWrite in [${callers.write.join(", ")}], LibrarySetupSaveIn in [${callers.saveIn.join(", ")}]`,
+  );
   const picker = fs
     .readFileSync(path.join(sourceRoot, "ui", "LibraryPicker.bs"), "utf-8")
     .replace(/^\s*'.*$/gm, "");

@@ -30,6 +30,11 @@ function RegistryBudgetEntryOverhead() as integer
     return 32
 end function
 
+' The most a budget's reserve may ask for (about half of the registry): a larger one is read as this, so a bad value cannot make every write refuse for ever.
+function RegistryBudgetReserveCap() as integer
+    return 8192
+end function
+
 function RegistryBudgetNew(registry as dynamic, choices as dynamic, keepKey as dynamic, evict as dynamic, evictable as dynamic, reserve as integer) as object
     key = ""
     if type(keepKey) = "String" or type(keepKey) = "roString"
@@ -71,4 +76,39 @@ function RegistryBudgetMakeRoom(budget as object, need as integer, keepKey as st
         end if
     end for
     return false
+end function
+
+' `budget` bound to `section` (the section a write goes to, whatever section the budget names), its reserve raised to RegistryBudgetReserve() when smaller and
+' held to RegistryBudgetReserveCap() when larger; the registry, the key never evicted and the two callbacks are taken as they are (opaque here). Invalid when
+' `budget` is not a budget: an associative array with a registry, a key (text), an evict and an evictable function and a whole-number reserve. A plain associative array
+' as the registry is a test seam (the headless stand-in); on a device it is the roRegistry.
+function RegistryBudgetRebind(budget as dynamic, section as object) as dynamic
+    if type(budget) <> "roAssociativeArray"
+        return invalid
+    end if
+    if not budget.doesExist("registry") or not budget.doesExist("keepKey") or not budget.doesExist("evict") or not budget.doesExist("evictable") or not budget.doesExist("reserve")
+        return invalid
+    end if
+    kind = type(budget.keepKey)
+    if kind <> "String" and kind <> "roString"
+        return invalid
+    end if
+    for each callback in [budget.evict, budget.evictable]
+        kind = type(callback)
+        if kind <> "Function" and kind <> "roFunction"
+            return invalid
+        end if
+    end for
+    kind = type(budget.reserve)
+    if kind <> "Integer" and kind <> "roInt" and kind <> "roInteger"
+        return invalid
+    end if
+    reserve = budget.reserve
+    if reserve < RegistryBudgetReserve()
+        reserve = RegistryBudgetReserve()
+    end if
+    if reserve > RegistryBudgetReserveCap()
+        reserve = RegistryBudgetReserveCap()
+    end if
+    return { registry: budget.registry, choices: section, keepKey: budget.keepKey, evict: budget.evict, evictable: budget.evictable, reserve: reserve }
 end function

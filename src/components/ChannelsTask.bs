@@ -20,7 +20,7 @@ sub runChannels()
         return
     end if
     ctx = channelsContext(catalog.value)
-    section = ViewerChoicesOpen()
+    section = AccountValuesOpen()
     choices = ViewerChoicesRead(section, ctx.serverId, ctx.userId)
     if choices = invalid
         choices = []

@@ -1,11 +1,27 @@
 ' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
 
 ' The app-lane seam for the library choice (Fire's LibrarySetup): what the screens and the sign-in do to the stored choice. The rules are core/LibraryDefaults.bs,
-' the registry shell platform/LibraryChoiceStore.bs. Needs LibraryChoiceStore.bs and ViewerChoicesOrder.bs.
+' the registry shell platform/LibraryChoiceStore.bs. Needs AccountKey.bs, AccountValuesBudget.bs and LibraryChoiceStore.bs.
 
 ' What a NEW sign-in does to the library choice: starts the account's over, so the picker asks again (the Fire rule, LibrarySetup.clear). The one place the
 ' scene reaches the clear; SignInScene.onAuthenticated calls it once. Answers LibraryChoiceCleared(), LibraryChoiceInvalid() or LibraryChoiceFailed(); a caller
 ' may ignore it (a value that cannot be cleared is still a valid choice, never "all libraries").
 function LibrarySetupOnNewSignIn(serverId as dynamic, userId as dynamic) as string
-    return LibraryChoiceClear(ViewerChoicesOpen(), serverId, userId)
+    return LibraryChoiceClear(AccountValuesOpen(), serverId, userId)
+end function
+
+' Saves the account's library choice (the picker's Done): LibraryChoiceSaved(), LibraryChoiceInvalid(), LibraryChoiceNoRoom() or LibraryChoiceFailed(). The seam
+' opens the section and the registry ITSELF, so no caller can point the write at another section; the budget is built here for this account, so what gives way when
+' the registry is full is the one policy of app/AccountValuesBudget.bs (other accounts' library values, then the oldest channel choices) and never a store's rule.
+function LibrarySetupSave(serverId as dynamic, userId as dynamic, ids as dynamic) as string
+    return LibrarySetupSaveIn(AccountValuesOpen(), serverId, userId, ids, CreateObject("roRegistry"))
+end function
+
+' LibrarySetupSave over a given section and registry: for the headless tests (a stand-in registry). Production code calls LibrarySetupSave.
+function LibrarySetupSaveIn(section as object, serverId as dynamic, userId as dynamic, ids as dynamic, registry as dynamic) as string
+    budget = AccountValuesBudgetNew(registry, section, serverId, userId)
+    if budget = invalid
+        return LibraryChoiceInvalid()
+    end if
+    return LibraryChoiceWrite(section, serverId, userId, ids, budget)
 end function

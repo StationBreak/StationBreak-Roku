@@ -490,8 +490,12 @@ sub onAuthenticated(result as object, origin as object)
     if made.ok
         ' The registry is small and shared with the viewer's stored channel choices: the write checks the space first and gives up the oldest OTHER accounts'
         ' choices before it would fail (#135); a failed write leaves a previous valid session as it was.
-        budget = AccountValuesBudgetNew(CreateObject("roRegistry"), ViewerChoicesOpen(), made.value.serverId, made.value.userId)
-        stored = SessionStoreWrite(m.store, made.value, budget)
+        budget = AccountValuesBudgetNew(CreateObject("roRegistry"), AccountValuesOpen(), made.value.serverId, made.value.userId)
+        ' No budget (an id that is not canonical) means no write: the sign-in is not kept, and the token is revoked below. UNREACHABLE after JfSessionFromAuth (its ids are
+        ' canonical or refused earlier): defence in depth. Do not "fix" it by writing the session without a budget.
+        if budget <> invalid
+            stored = SessionStoreWrite(m.store, made.value, budget)
+        end if
     end if
     if JfRevokeNeeded(made, stored)
         ' The server issued a token the app did not keep (whatever the reason): revoke it at the address that issued it, best effort.
