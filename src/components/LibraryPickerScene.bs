@@ -28,12 +28,14 @@ sub show()
     end if
     m.pk = LibraryPickerListed(LibraryPickerNew(), 1, route.listed, { state: LibraryChoiceStateAbsent(), ids: [] }).state
     m.top.visible = true
+    m.top.asking = true
     render()
     focusFirst()
 end sub
 
 sub hide()
     m.top.visible = false
+    m.top.asking = false
     m.pk = invalid
 end sub
 

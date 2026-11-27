@@ -3256,14 +3256,15 @@ section("6k deep link", () => {
       linkGate,
     ) &&
       /observeFieldScoped\("wasClosed", "onSignOutClosed"\)/.test(
-        mainBody("onSignOutRequested"),
+        mainBody("askSignOut"),
       ) &&
+      /askSignOut\(\)/.test(mainBody("onSignOutRequested")) &&
       /unobserveFieldScoped\("wasClosed"\)/.test(
         mainBody("releaseSignOutDialog"),
       ) &&
       /m\.signOutDialog = invalid/.test(mainBody("releaseSignOutDialog")) &&
       /releaseSignOutDialog\(\)[\s\S]*m\.signOutDialog = dialog[\s\S]*m\.top\.dialog = dialog/.test(
-        mainBody("onSignOutRequested"),
+        mainBody("askSignOut"),
       ) &&
       /releaseSignOutDialog\(\)[\s\S]*dialog\.close = true/.test(
         mainBody("showSignIn"),

@@ -7,11 +7,13 @@
     outcome, alwaysNotify): { kind: "finished", ids } (the choice is stored: the host restarts the load), { kind: "retry" } (the no-libraries panel's Retry: the host restarts
     the load) or { kind: "back" } (the host asks the Sign out question; Back never skips setup). The picker stores the choice itself through LibrarySetupSave (the registry
     write on the render thread, as the session's is); no token is ever here, only ids and names.
+    `asking` is true while the picker is up (the host brackets the wait with Roku's dialog beacons through the same handler as the sign-in's `asking`).
 -->
 <component name="LibraryPickerScene" extends="Group">
     <interface>
         <field id="route" type="assocarray" />
         <field id="exit" type="assocarray" alwaysNotify="true" />
+        <field id="asking" type="boolean" value="false" />
         <function name="show" />
         <function name="hide" />
     </interface>

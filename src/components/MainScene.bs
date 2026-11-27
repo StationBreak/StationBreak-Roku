@@ -15,6 +15,7 @@ sub init()
     m.picker = m.top.findNode("picker")
     m.live.observeField("libraryRoute", "onLibraryRoute")
     m.picker.observeField("exit", "onPickerExit")
+    m.picker.observeField("asking", "onSigninAsking")
     m.launchSignalled = false
     m.signOutDialog = invalid
     m.dialogOpen = false
@@ -100,15 +101,11 @@ sub onLiveRendered()
 end sub
 
 ' The library picker (slice 5c): LiveScene asks for it with the router's values (libraryRoute); it reports a saved choice or a Retry (the load restarts from the top, the store
-' is read again) or Back (the Sign out question: Back never skips setup). Roku's dialog beacons bracket its wait like the sign-in's.
+' is read again) or Back (the Sign out question: Back never skips setup). The picker's `asking` field goes through onSigninAsking, so Roku's dialog beacons bracket its wait like the sign-in's.
 sub onLibraryRoute(event as object)
     route = event.getData()
     if type(route) <> "roAssociativeArray"
         return
-    end if
-    if not m.launchSignalled and not m.dialogOpen
-        m.dialogOpen = true
-        m.top.signalBeacon("AppDialogInitiate")
     end if
     m.picker.route = route
     m.picker.callFunc("show")
@@ -133,7 +130,6 @@ sub hidePicker()
     if m.picker.visible
         m.picker.callFunc("hide")
     end if
-    endDialogBeacon()
 end sub
 
 sub showSignIn()
