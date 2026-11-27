@@ -31,6 +31,7 @@
         <field id="exitRequested" type="boolean" value="false" />
         <field id="rendered" type="boolean" value="false" />
         <field id="signOutRequested" type="boolean" value="false" alwaysNotify="true" />
+        <field id="libraryRoute" type="assocarray" alwaysNotify="true" />
         <field id="libraryChoiceChanged" type="boolean" value="false" alwaysNotify="true" onChange="onLibraryChoiceChanged" />
         <field id="sessionExpired" type="boolean" value="false" />
         <field id="syntheticLibrary" type="boolean" value="false" onChange="onSyntheticLibraryChanged" />

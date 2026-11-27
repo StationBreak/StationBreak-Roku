@@ -104,3 +104,37 @@ function LibraryAfterFetchAction(plan as dynamic, restarted as boolean) as strin
     end if
     return "card"
 end function
+
+' The five fixed `why` words a plan can carry (the sixth case, a plan with nothing to explain, has ""): the host maps them to copy and pre-ticks.
+function LibraryRouteWhyWords() as object
+    return [LibraryRouteWhyNoChoice(), LibraryWhyChoiceUnreadable(), LibraryWhyChosenGone(), LibraryWhyNoVideoLibraries(), LibraryWhyOnlyHomeVideos()]
+end function
+
+' `word` when it is one of the five fixed why words, else "" (whatever a failure contained).
+function LibraryRouteWhyOf(word as dynamic) as string
+    if not LibraryIsText(word)
+        return ""
+    end if
+    for each known in LibraryRouteWhyWords()
+        if RulesStrEq(known, word)
+            return known
+        end if
+    end for
+    return ""
+end function
+
+' The event LiveScene publishes on its `libraryRoute` field when the picker or the no-libraries panel is SHOWN (and only then: never for a restart, the generic card or a fetch): a
+' fixed payload { route, why, serverId, serverName, choice, listed }, exactly those six fields. `value` is the router's values (LibrariesTask.result.value) and `plan` the plan
+' { route, why }. A route that is not a picker or panel route, or a value that is not the router's, gives invalid (nothing to publish). `afterFetch` is not part of the contract.
+function LibraryRouteEvent(plan as dynamic, value as dynamic) as dynamic
+    if type(plan) <> "roAssociativeArray" or type(value) <> "roAssociativeArray"
+        return invalid
+    end if
+    if not LibraryIsText(plan.route)
+        return invalid
+    end if
+    if not RulesStrEq(plan.route, LibraryRoutePicker()) and not RulesStrEq(plan.route, LibraryRouteNoLibraries())
+        return invalid
+    end if
+    return { route: plan.route, why: LibraryRouteWhyOf(plan.why), serverId: value.serverId, serverName: value.serverName, choice: value.choice, listed: value.listed }
+end function
