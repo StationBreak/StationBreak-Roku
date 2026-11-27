@@ -1,0 +1,35 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The registry budget of a write of an account's values (the session's and the channel choices'; #135, docs/session-storage.md): where the room comes from when the registry is short. The policy lives here, not in
+' the stores: other accounts' library choices go first (the cheapest data: a lost one only means the picker asks again), then the oldest other account's
+' channel choices. The current account's own values are never given up. Needs AccountKey.bs, RegistryBudget.bs, LibraryChoiceStore.bs and ViewerChoicesOrder.bs.
+
+' The budget for writing the session, or the channel choices, of the account `serverId` / `userId`, over the registry `registry` and the channel-choices section
+' `section` the caller writes into (the SAME handle its own writes use: the budget evicts from it).
+function AccountValuesBudgetNew(registry as dynamic, section as dynamic, serverId as dynamic, userId as dynamic) as object
+    return RegistryBudgetNew(registry, section, ViewerChoicesKey(serverId, userId), AccountValuesBudgetEvict, AccountValuesBudgetEvictable, RegistryBudgetReserve())
+end function
+
+' The library key that goes with `choicesKey` (the same account's), or "" when it is not an account's choices key (then nothing is kept back).
+function AccountValuesBudgetLibraryKeep(choicesKey as string) as string
+    kept = AccountKeyRekey(choicesKey, "choices", LibraryChoiceKeyPrefix())
+    if kept = invalid
+        return ""
+    end if
+    return kept
+end function
+
+' RegistryBudget's evict: one other account's library value if there is one, else the oldest other account's channel choices. True when something was deleted
+' and flushed.
+function AccountValuesBudgetEvict(section as object, keepKey as string) as boolean
+    keepLibrary = AccountValuesBudgetLibraryKeep(keepKey)
+    if LibraryChoiceOtherKeys(section, keepLibrary).count() > 0
+        return LibraryChoiceEvictOther(section, keepLibrary)
+    end if
+    return ViewerChoicesEvictOldest(section, keepKey)
+end function
+
+' RegistryBudget's evictable: the bytes AccountValuesBudgetEvict could give up.
+function AccountValuesBudgetEvictable(section as object, keepKey as string) as integer
+    return LibraryChoiceEvictable(section, AccountValuesBudgetLibraryKeep(keepKey)) + ViewerChoicesEvictable(section, keepKey)
+end function

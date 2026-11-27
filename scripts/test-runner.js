@@ -2305,7 +2305,7 @@ jellyfinSection(
     "core/LibraryDefaults",
     "app/ViewerChoicesOrder",
     "app/ViewerChoices",
-    "app/SessionBudget",
+    "app/AccountValuesBudget",
   ],
   "registrybudget.test.brs",
   120,
@@ -4420,18 +4420,39 @@ section("6l sign-out notify", () => {
       !/LibraryChoiceClear\(/.test(code),
     "LibrarySetupOnNewSignIn moved: it must run once, in onAuthenticated, and never in signOut; the scene never calls LibraryChoiceClear itself",
   );
-  // onAuthenticated is the one place that clears, so every route into it must be an interactive sign-in. The two callers today are the password route (the
-  // debug preset goes through it too) and Quick Connect; a new caller fails here so that someone decides whether it may clear the choice.
-  const callers = code.match(/^\s+onAuthenticated\(.*$/gm) || [];
+  // onAuthenticated is the one place that clears, so every route into it must be an interactive sign-in. The routes today are the password result (the
+  // debug preset goes through it too) and Quick Connect; a new caller, in any form, fails here so that someone decides whether it may clear the choice.
+  const callerSubs = [];
+  let inSub = "";
+  for (const line of code.split("\n")) {
+    const head = /^\s*(?:sub|function)\s+(\w+)\b/i.exec(line);
+    if (head !== null) {
+      inSub = head[1];
+      if (head[1] === "onAuthenticated") continue;
+    }
+    if (/\bonAuthenticated\(/.test(line)) callerSubs.push(inSub);
+  }
   record(
-    "onAuthenticated has exactly two callers: the password result and Quick Connect",
-    callers.length === 2 &&
-      /onAuthenticated\(result, node\.origin\)/.test(callers[0]) &&
-      /onAuthenticated\(JfOk\(act\.auth\)/.test(callers[1]),
-    "a new caller of SignInScene.onAuthenticated: it clears the library choice, so it must be an interactive sign-in (see LibrarySetupOnNewSignIn); update this check with it",
+    "onAuthenticated is called from exactly the password result and Quick Connect",
+    callerSubs.length === 2 &&
+      callerSubs.includes("onTaskResult") &&
+      callerSubs.includes("finishQuickConnect"),
+    `onAuthenticated is called from [${callerSubs.join(", ")}]: it clears the library choice, so a new caller must be an interactive sign-in (see LibrarySetupOnNewSignIn); update this check with it`,
   );
-  // Every component lists the scripts it uses by hand, and a missing one only fails on a device ("function not found"). A source file's header says what it needs
-  // ("Needs A.bs, core/B.bs and C.bs."): each component that includes the file must include those too. A textual check on purpose: the headers are the contract.
+});
+
+// 6q. The scripts each component includes cover what the files it includes say they need. Every component lists its scripts by hand, and a missing one only
+// fails on a device ("function not found") or in the compiler where a call site exists. A source file's header says what it needs ("Needs A.bs, core/B.bs and
+// C.bs."): each component that includes the file must include those too. A header that says "Needs" but that this check cannot read FAILS (a reworded one
+// would otherwise read as "no dependencies"), and the files in `mustNeed` must carry a readable one. Textual on purpose: the headers are the contract.
+section("6q component script closure", () => {
+  const mustNeed = [
+    "source/app/AccountValuesBudget.bs",
+    "source/app/LibrarySetup.bs",
+    "source/app/ViewerChoicesOrder.bs",
+    "source/platform/AccountKey.bs",
+    "source/platform/LibraryChoiceStore.bs",
+  ];
   const sourceRoot = path.join(root, "src", "source");
   const byName = {};
   const walk = (dir) => {
@@ -4445,6 +4466,7 @@ section("6l sign-out notify", () => {
     }
   };
   walk(sourceRoot);
+  // { said, names }: whether the header says "Needs", and the file names it lists (the sentence's list, read until it stops matching).
   const needsOf = (file) => {
     const head = [];
     for (const line of fs
@@ -4454,9 +4476,10 @@ section("6l sign-out notify", () => {
       else if (head.length > 0 && line.trim() === "") continue;
       else if (head.length > 0) break;
     }
-    const at = head.join(" ").indexOf("Needs ");
-    if (at < 0) return [];
-    let rest = head.join(" ").slice(at + "Needs ".length);
+    const text = head.join(" ");
+    const at = text.indexOf("Needs ");
+    if (at < 0) return { said: false, names: [] };
+    let rest = text.slice(at + "Needs ".length);
     const names = [];
     for (;;) {
       const hit =
@@ -4467,9 +4490,20 @@ section("6l sign-out notify", () => {
       names.push(hit[1].split("/").pop());
       rest = rest.slice(hit[0].length);
     }
-    return names;
+    return { said: true, names };
   };
-  const gaps = [];
+  const problems = [];
+  const read = {};
+  const all = Object.values(byName).flat();
+  for (const file of all) read[file] = needsOf(file);
+  for (const file of all) {
+    if (read[file].said && read[file].names.length === 0)
+      problems.push(`${file} says "Needs" but this check cannot read the list`);
+  }
+  for (const file of mustNeed) {
+    if (!(file in read) || read[file].names.length === 0)
+      problems.push(`${file} must carry a readable "Needs ..." header`);
+  }
   const componentsDir = path.join(root, "src", "components");
   for (const xmlName of fs
     .readdirSync(componentsDir)
@@ -4479,20 +4513,20 @@ section("6l sign-out notify", () => {
         .readFileSync(path.join(componentsDir, xmlName), "utf-8")
         .matchAll(/uri="pkg:\/([^"]+\.bs)"/g),
     ].map((hit) => hit[1]);
-    for (const file of included.filter((f) => f.startsWith("source/"))) {
-      for (const need of needsOf(file)) {
+    for (const file of included.filter((f) => f in read)) {
+      for (const need of read[file].names) {
         const found = byName[need] || [];
         if (found.length !== 1)
-          gaps.push(`${file} needs ${need}, which is not exactly one file`);
+          problems.push(`${file} needs ${need}, which is not exactly one file`);
         else if (!included.includes(found[0]))
-          gaps.push(`${xmlName} includes ${file} but not ${found[0]}`);
+          problems.push(`${xmlName} includes ${file} but not ${found[0]}`);
       }
     }
   }
   record(
-    "every component includes the scripts that the files it includes say they need",
-    gaps.length === 0,
-    gaps.join("; "),
+    "every component includes the scripts that the files it includes say they need, and every Needs header is readable",
+    problems.length === 0,
+    problems.join("; "),
   );
 });
 
@@ -4570,6 +4604,7 @@ const sectionWeights = {
   "6i manifest art": 1,
   "6j launch beacons": 1,
   "6l sign-out notify": 1,
+  "6q component script closure": 1,
 };
 const defaultShardTotal = 4;
 

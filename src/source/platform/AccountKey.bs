@@ -2,7 +2,7 @@
 
 ' The registry key of one account's value in a per-account store, "<prefix>.<serverId>.<userId>" (the two ids canonical: 32 lower-case hex). The one helper
 ' the stores share (the channel choices, "choices", and the library choice, "libraries"), so neither depends on the other. Needs CanonicalId.bs (StrictId).
-' Eviction policy is not here or in the stores: it is composed in app/SessionBudget.bs.
+' Eviction policy is not here or in the stores: it is composed in app/AccountValuesBudget.bs.
 
 ' The key of the account in the store `prefix`, or invalid when either ID is not a canonical ID.
 function AccountKey(prefix as string, serverId as dynamic, userId as dynamic) as dynamic

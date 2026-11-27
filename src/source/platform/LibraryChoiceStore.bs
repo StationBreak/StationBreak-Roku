@@ -23,7 +23,7 @@
 ' choice and never this account's own value. (It cannot take the app lane's room from channel choices: platform does not import app, so a library write answers
 ' noRoom even when other accounts' channel choices could have been evicted; a library value is cheap to rewrite, the picker asks again.) There is no cap on how many accounts keep a value: a value is at most about 1.1 KB, a full registry is
 ' relieved by those evictions, and a session write that is short of room gives these values up FIRST, then the oldest channel choices (the order is composed
-' in app/SessionBudget.bs, not here). Sign-out and an account switch never delete a value here; a NEW sign-in does (LibraryChoiceClear, the Fire rule:
+' in app/AccountValuesBudget.bs, not here). Sign-out and an account switch never delete a value here; a NEW sign-in does (LibraryChoiceClear, the Fire rule:
 ' LibrarySetup.clear), and Switch user will, when that flow exists. The channel-choices store never reads or evicts these values (its keys start "choices.").
 '
 ' Every function takes the registry section as an argument and uses only Read, Write, Delete, Flush, Exists and GetKeyList, so a stand-in stands for it in

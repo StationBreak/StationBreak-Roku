@@ -49,7 +49,8 @@
     <script type="text/brightscript" uri="pkg:/source/core/RulesVocabulary.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/LibraryDefaults.bs" />
     <script type="text/brightscript" uri="pkg:/source/platform/LibraryChoiceStore.bs" />
-    <script type="text/brightscript" uri="pkg:/source/app/SessionBudget.bs" />
+    <script type="text/brightscript" uri="pkg:/source/app/AccountValuesBudget.bs" />
+    <script type="text/brightscript" uri="pkg:/source/app/LibrarySetup.bs" />
     <children>
         <Rectangle id="background" translation="[0, 0]" width="1920" height="1080" color="0x101018FF" />
         <Label id="title" translation="[0, 400]" width="1920" height="96" font="font:LargeBoldSystemFont" color="0xFFFFFFFF" horizAlign="center" vertAlign="center" text="StationBreak" />
