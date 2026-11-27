@@ -95,5 +95,5 @@ Which libraries of the server the viewer chose to build channels from is kept pe
 
 Nothing else is in it: no token, URL, address, name or credential. An absent, empty or unreadable value is one state, "no choice", which goes to the
 first pick on the picker and never reads as "all libraries". A write replaces the whole value and leaves the account as it was when it fails. It
-shares the registry budget (a write keeps the reserve, evicting older accounts' channel choices first, and is refused when it cannot), and only three
-accounts keep a value. A new sign-in and Switch user clear it; sign-out and an account switch never do.
+shares the registry budget (a write requires a budget, keeps at least the reserve and is refused when it cannot, or when the free space cannot be measured), and only three
+accounts keep a value. A new sign-in clears it (Switch user will call `LibraryChoiceClear` when that flow exists); sign-out and an account switch never do. A session write that is short of room evicts other accounts' library values first, then the oldest channel choices.

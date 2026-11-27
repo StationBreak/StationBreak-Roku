@@ -45,6 +45,11 @@ end function
 
 ' Whether `key` is an account's choices key: "choices." and two canonical IDs.
 function ViewerChoicesKeyOk(key as dynamic) as boolean
+    return ViewerChoicesAccountKeyOk(key, "choices")
+end function
+
+' Whether `key` is "<prefix>." and two canonical IDs (ViewerChoicesAccountKey's shape).
+function ViewerChoicesAccountKeyOk(key as dynamic, prefix as string) as boolean
     if type(key) <> "String" and type(key) <> "roString"
         return false
     end if
@@ -52,7 +57,7 @@ function ViewerChoicesKeyOk(key as dynamic) as boolean
     if parts.count() <> 3
         return false
     end if
-    if parts[0] <> "choices"
+    if parts[0] <> prefix
         return false
     end if
     if StrictId(parts[1]) = invalid
@@ -112,8 +117,30 @@ function ViewerChoicesSetOrder(section as object, keys as object) as boolean
     return section.Write(ViewerChoicesOrderKey(), keys.join(" "))
 end function
 
-' Deletes the oldest stored account's choices other than `keepKey` and says whether there was one to delete (RegistryBudget's evict).
+' Other accounts' library choice values (platform/LibraryChoiceStore.bs, keys "libraries.<serverId>.<userId>"), which a full registry may give up too: the
+' cheapest data in it (a lost one only means the picker asks again), so they go BEFORE any account's channel choices. `keepKey` is the current account's
+' CHANNEL choices key; the same account's library value is kept with it. A junk key that starts "libraries." is not one and is ignored here.
+function ViewerChoicesLibraryKeys(section as object, keepKey as string) as object
+    keep = ""
+    if left(keepKey, 8) = "choices."
+        keep = "libraries." + mid(keepKey, 9)
+    end if
+    out = []
+    for each key in section.GetKeyList()
+        if ViewerChoicesAccountKeyOk(key, "libraries") and key <> keep and not ViewerChoicesHas(out, key)
+            out.push(key)
+        end if
+    end for
+    return out
+end function
+
+' Deletes one evictable value other than the current account's and says whether there was one: another account's library choice first, else the oldest
+' other account's channel choices (RegistryBudget's evict).
 function ViewerChoicesEvictOldest(section as object, keepKey as string) as boolean
+    for each key in ViewerChoicesLibraryKeys(section, keepKey)
+        section.Delete(key)
+        return section.Flush()
+    end for
     order = ViewerChoicesOrder(section)
     for each key in order
         if key <> keepKey
@@ -125,9 +152,12 @@ function ViewerChoicesEvictOldest(section as object, keepKey as string) as boole
     return false
 end function
 
-' The bytes the stored accounts' choices other than `keepKey` take (key and value), which a full registry can get back by evicting them.
+' The bytes the evictable values take (key and value): other accounts' library choices and channel choices, other than `keepKey`'s account.
 function ViewerChoicesEvictable(section as object, keepKey as string) as integer
     total = 0
+    for each key in ViewerChoicesLibraryKeys(section, keepKey)
+        total = total + len(key) + len(section.Read(key))
+    end for
     for each key in ViewerChoicesOrder(section)
         if key <> keepKey
             total = total + len(key) + len(section.Read(key))

@@ -17,10 +17,12 @@
 ' it was (a flush that fails puts the previous value back) and says false. Clearing deletes the value.
 '
 ' THE BUDGET. The registry is small and shared with the session (docs/session-storage.md, "The registry budget"). A write must leave the budget's reserve
-' free, evicting the oldest OTHER accounts' channel choices to do it, and is refused when it cannot; so it never takes the room a session needs.
+' free (never less than RegistryBudgetReserve(), and a budget is required), evicting other accounts' values to do it, and is refused when it cannot or
+' when the space cannot be measured; so it never takes the room a session needs. The other way round, a session write that is short of room evicts other
+' accounts' library values FIRST (they are the cheapest data here), then the oldest channel choices (ViewerChoicesEvictOldest).
 ' Only LibraryChoiceMaxAccounts() accounts' values are kept: a write that leaves more deletes the others beyond the cap (which ones is not specified:
 ' a deleted value only means that account sees the picker again). Sign-out and an account switch never delete a value here; a NEW sign-in and
-' Switch user do (LibraryChoiceClear, the Fire rule: LibrarySetup.clear). The channel-choices store never reads or evicts these values (its keys
+' Switch user will do, when that flow exists (LibraryChoiceClear, the Fire rule: LibrarySetup.clear; wired at a new sign-in today). The channel-choices store never reads or evicts these values (its keys
 ' start "choices.").
 '
 ' Every function takes the registry section as an argument and uses only Read, Write, Delete, Flush, Exists and GetKeyList, so a stand-in stands for it in
@@ -51,17 +53,7 @@ end function
 
 ' Whether `key` is an account's library choice key: "libraries." and two canonical IDs.
 function LibraryChoiceKeyOk(key as dynamic) as boolean
-    if not LibraryIsText(key)
-        return false
-    end if
-    parts = key.split(".")
-    if parts.count() <> 3
-        return false
-    end if
-    if parts[0] <> LibraryChoiceKeyPrefix()
-        return false
-    end if
-    return LibraryChoiceKey(parts[1], parts[2]) <> invalid
+    return ViewerChoicesAccountKeyOk(key, LibraryChoiceKeyPrefix())
 end function
 
 ' The stored text of `ids`, or invalid when they are not a choice that can be stored: a non-empty list of canonical ids, at most LibraryChoiceMaxLibraries()
@@ -89,15 +81,20 @@ function LibraryChoiceDecode(text as dynamic) as dynamic
     if len(text) > len(LibraryChoiceFormat()) + 1 + 33 * LibraryChoiceMaxLibraries()
         return invalid
     end if
-    rows = text.split(Chr(10))
-    if rows.count() < 3 or rows.count() > LibraryChoiceMaxLibraries() + 2
+    ' Every line ends with a line feed: the last character is one, cut off, and the rest is split (so nothing relies on how a split treats a trailing
+    ' delimiter). A blank line between ids is an empty element, which is not an id.
+    if len(text) < 2 or Asc(Right(text, 1)) <> 10
         return invalid
     end if
-    if rows[0] <> LibraryChoiceFormat() or rows[rows.count() - 1] <> ""
+    rows = Left(text, len(text) - 1).split(Chr(10))
+    if rows.count() < 2 or rows.count() > LibraryChoiceMaxLibraries() + 1
+        return invalid
+    end if
+    if rows[0] <> LibraryChoiceFormat()
         return invalid
     end if
     ids = []
-    for index = 1 to rows.count() - 2
+    for index = 1 to rows.count() - 1
         ids.push(rows[index])
     end for
     if not LibraryIdListUsable(ids)
@@ -122,8 +119,9 @@ function LibraryChoiceRead(section as object, serverId as dynamic, userId as dyn
 end function
 
 ' Saves the account's library choice whole. False, with the account as it was, when `ids` cannot be stored (LibraryChoiceEncode), the account is not
-' canonical, the registry has no room (the budget: see above; `budget` is a RegistryBudgetNew value or invalid for no space check), or the registry refuses
-' the write or the flush.
+' canonical, there is no `budget` (a RegistryBudgetNew value is REQUIRED: the session's room does not depend on a caller remembering it), the free space cannot be
+' measured, the registry has no room (the budget: see above), or the registry refuses the write or the flush. The reserve kept is never less than
+' RegistryBudgetReserve(), whatever the budget says, and the slack and the per-entry overhead are asked for too.
 function LibraryChoiceWrite(section as object, serverId as dynamic, userId as dynamic, ids as dynamic, budget as dynamic) as boolean
     key = LibraryChoiceKey(serverId, userId)
     if key = invalid
@@ -133,15 +131,23 @@ function LibraryChoiceWrite(section as object, serverId as dynamic, userId as dy
     if text = invalid
         return false
     end if
+    if type(budget) <> "roAssociativeArray"
+        return false
+    end if
+    if RegistrySpace(budget.registry) < 0
+        return false
+    end if
     before = section.Read(key)
-    if budget <> invalid
-        need = len(text) - len(before) + budget.reserve
-        if before = ""
-            need = need + len(key)
-        end if
-        if not RegistryBudgetMakeRoom(budget, need, budget.keepKey)
-            return false
-        end if
+    reserve = RegistryBudgetReserve()
+    if budget.reserve > reserve
+        reserve = budget.reserve
+    end if
+    need = len(text) - len(before) + reserve + RegistryBudgetSlack()
+    if before = ""
+        need = need + len(key) + RegistryBudgetEntryOverhead()
+    end if
+    if not RegistryBudgetMakeRoom(budget, need, budget.keepKey)
+        return false
     end if
     if not section.Write(key, text)
         return false
@@ -158,22 +164,28 @@ function LibraryChoiceWrite(section as object, serverId as dynamic, userId as dy
     return true
 end function
 
-' Deletes the other accounts' values beyond the cap, so `keepKey` and at most LibraryChoiceMaxAccounts() - 1 others stay. Best effort: a refused delete or
-' flush only leaves a value that the next write removes.
+' Deletes the other accounts' values beyond the cap, so `keepKey` and at most LibraryChoiceMaxAccounts() - 1 others stay, and any junk key that starts
+' "libraries." (it is no account's value). Best effort: a refused delete or flush only leaves a value that the next write removes.
 sub LibraryChoiceKeepWithinCap(section as object, keepKey as string)
     others = []
+    changed = false
     for each key in section.GetKeyList()
-        if LibraryChoiceKeyOk(key) and key <> keepKey
-            others.push(key)
+        if LibraryChoiceKeyOk(key)
+            if key <> keepKey
+                others.push(key)
+            end if
+        else if Left(key, 10) = LibraryChoiceKeyPrefix() + "."
+            section.Delete(key)
+            changed = true
         end if
     end for
-    if others.count() < LibraryChoiceMaxAccounts()
-        return
-    end if
     while others.count() > LibraryChoiceMaxAccounts() - 1
         section.Delete(others.pop())
+        changed = true
     end while
-    section.Flush()
+    if changed
+        section.Flush()
+    end if
 end sub
 
 ' Forgets the account's library choice (a NEW sign-in, Switch user). True when the value is gone and the registry is flushed. Sign-out never calls it.
