@@ -13,8 +13,8 @@
 
 ' Room a session write may always use: the largest session is the token (JfMaxSecretChars = 1024), the server's base path (up to JfMaxAddressInputChars =
 ' 2048), the host (up to 253), the two ids (64), the other values and the key names (about 200), and the device id (32): about 3.6 KB, so 4,096. The
-' registry is about 16 KB. The reserve is enforced LIVE against GetSpaceAvailable; the three-account cap is hygiene (#93), not a guarantee that three full
-' accounts plus the reserve fit.
+' registry is about 16 KB. The reserve is enforced LIVE against GetSpaceAvailable; the three-account cap (channel choices only, #93) is hygiene, not a guarantee that
+' three full accounts plus the reserve fit. The library choices have no cap: they are small and are given up first (app/SessionBudget.bs).
 function RegistryBudgetReserve() as integer
     return 4096
 end function

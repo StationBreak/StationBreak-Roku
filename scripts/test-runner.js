@@ -4411,11 +4411,88 @@ section("6l sign-out notify", () => {
   // A source check, deliberately textual: it pins WHERE the clear is called (a runtime test would need the scene's registry and node tree); a rename of
   // LibraryChoiceClear has to move this check with it.
   record(
-    "the library choice is cleared on a new sign-in only (once, in onAuthenticated), never on sign-out",
-    (code.match(/LibraryChoiceClear\(/g) || []).length === 1 &&
-      /LibraryChoiceClear\(/.test(authenticated) &&
-      !/LibraryChoiceClear|LibraryChoiceWrite/.test(signOut),
-    "LibraryChoiceClear moved: it must run once, in onAuthenticated, and never in signOut",
+    "the library choice is cleared on a new sign-in only (LibrarySetupOnNewSignIn, once, in onAuthenticated), never on sign-out",
+    (code.match(/LibrarySetupOnNewSignIn\(/g) || []).length === 1 &&
+      /LibrarySetupOnNewSignIn\(/.test(authenticated) &&
+      !/LibrarySetupOnNewSignIn|LibraryChoiceClear|LibraryChoiceWrite/.test(
+        signOut,
+      ) &&
+      !/LibraryChoiceClear\(/.test(code),
+    "LibrarySetupOnNewSignIn moved: it must run once, in onAuthenticated, and never in signOut; the scene never calls LibraryChoiceClear itself",
+  );
+  // onAuthenticated is the one place that clears, so every route into it must be an interactive sign-in. The two callers today are the password route (the
+  // debug preset goes through it too) and Quick Connect; a new caller fails here so that someone decides whether it may clear the choice.
+  const callers = code.match(/^\s+onAuthenticated\(.*$/gm) || [];
+  record(
+    "onAuthenticated has exactly two callers: the password result and Quick Connect",
+    callers.length === 2 &&
+      /onAuthenticated\(result, node\.origin\)/.test(callers[0]) &&
+      /onAuthenticated\(JfOk\(act\.auth\)/.test(callers[1]),
+    "a new caller of SignInScene.onAuthenticated: it clears the library choice, so it must be an interactive sign-in (see LibrarySetupOnNewSignIn); update this check with it",
+  );
+  // Every component lists the scripts it uses by hand, and a missing one only fails on a device ("function not found"). A source file's header says what it needs
+  // ("Needs A.bs, core/B.bs and C.bs."): each component that includes the file must include those too. A textual check on purpose: the headers are the contract.
+  const sourceRoot = path.join(root, "src", "source");
+  const byName = {};
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.name.endsWith(".bs"))
+        (byName[entry.name] = byName[entry.name] || []).push(
+          path.relative(path.join(root, "src"), full).split(path.sep).join("/"),
+        );
+    }
+  };
+  walk(sourceRoot);
+  const needsOf = (file) => {
+    const head = [];
+    for (const line of fs
+      .readFileSync(path.join(root, "src", file), "utf-8")
+      .split("\n")) {
+      if (line.startsWith("'")) head.push(line.slice(1).trim());
+      else if (head.length > 0 && line.trim() === "") continue;
+      else if (head.length > 0) break;
+    }
+    const at = head.join(" ").indexOf("Needs ");
+    if (at < 0) return [];
+    let rest = head.join(" ").slice(at + "Needs ".length);
+    const names = [];
+    for (;;) {
+      const hit =
+        /^\s*([\w/]+\.bs)(\s*\([^)]*\))?\s*(,\s*and\s+|,|\s+and\s+)?/.exec(
+          rest,
+        );
+      if (hit === null) break;
+      names.push(hit[1].split("/").pop());
+      rest = rest.slice(hit[0].length);
+    }
+    return names;
+  };
+  const gaps = [];
+  const componentsDir = path.join(root, "src", "components");
+  for (const xmlName of fs
+    .readdirSync(componentsDir)
+    .filter((name) => name.endsWith(".xml"))) {
+    const included = [
+      ...fs
+        .readFileSync(path.join(componentsDir, xmlName), "utf-8")
+        .matchAll(/uri="pkg:\/([^"]+\.bs)"/g),
+    ].map((hit) => hit[1]);
+    for (const file of included.filter((f) => f.startsWith("source/"))) {
+      for (const need of needsOf(file)) {
+        const found = byName[need] || [];
+        if (found.length !== 1)
+          gaps.push(`${file} needs ${need}, which is not exactly one file`);
+        else if (!included.includes(found[0]))
+          gaps.push(`${xmlName} includes ${file} but not ${found[0]}`);
+      }
+    }
+  }
+  record(
+    "every component includes the scripts that the files it includes say they need",
+    gaps.length === 0,
+    gaps.join("; "),
   );
 });
 

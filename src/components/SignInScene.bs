@@ -504,9 +504,9 @@ sub onAuthenticated(result as object, origin as object)
         return
     end if
     ' A NEW sign-in starts the account's library choice over (the Fire rule, LibrarySetup.clear): the picker asks again. Every route here is an interactive
-    ' sign-in (the password or Quick Connect, after a sign-out: an expired session signs out first, MainScene.onSessionExpired); the app keeps no password, so
+    ' sign-in (the password, the debug preset's included, or Quick Connect, after a sign-out: an expired session signs out first, MainScene.onSessionExpired); the app keeps no password, so
     ' there is no silent re-auth to protect. Best effort: a value that cannot be cleared is still a valid choice, never "all libraries". Sign-out never clears it.
-    LibraryChoiceClear(ViewerChoicesOpen(), made.value.serverId, made.value.userId)
+    LibrarySetupOnNewSignIn(made.value.serverId, made.value.userId)
     m.step = "idle"
     m.username = ""
     showStatus("")

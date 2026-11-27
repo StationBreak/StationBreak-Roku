@@ -98,6 +98,6 @@ first pick on the picker and never reads as "all libraries". A write replaces th
 `failed`) and leaves the account as it was when it fails. It takes only the registry and a reserve from its caller, keeps at least the reserve free and makes
 room only by deleting other accounts' library values, never a channel choice. There is no cap on accounts (a value is at most about 1.1 KB and a full
 registry is relieved by those evictions). A session write that is short of room gives other accounts' library values up first, then the oldest channel
-choices (`SessionBudget.bs` composes that order; neither store holds the policy). Every interactive sign-in clears the account's value (`LibraryChoiceClear`,
+choices (`SessionBudget.bs` composes that order, and the channel-choice writes use the same chain; neither store holds the policy). The library write itself keeps its own, narrower evict rule (other accounts' library values only: the platform lane cannot import the app lane), so it answers `noRoom` even when other accounts' channel choices could have been evicted; a library value is cheap to rewrite. Every interactive sign-in clears the account's value (`LibraryChoiceClear`,
 called once in `SignInScene.onAuthenticated`; an expired session signs out first and the app keeps no password, so there is no silent re-auth); Switch user
 will call it when that flow exists; sign-out and an account switch never do.

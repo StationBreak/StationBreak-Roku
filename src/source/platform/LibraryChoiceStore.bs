@@ -17,10 +17,11 @@
 ' WRITTEN WHOLE. A write replaces the whole value: the new text is checked first, written, and flushed; a write or flush that fails leaves the account as
 ' it was (a flush that fails puts the previous value back). Write and Clear answer with a reason word (below), never a bare boolean.
 '
-' THE BUDGET. The registry is small and shared with the session (docs/session-storage.md, "The registry budget"). A write takes the REGISTRY and a RESERVE and
-' nothing else from its caller: it must leave at least RegistryBudgetReserve() free (a smaller reserve asked for is raised to it), and is refused ("noRoom") when
+' THE BUDGET. The registry is small and shared with the session (docs/session-storage.md, "The registry budget"). A write takes the REGISTRY and nothing
+' else from its caller: it must leave RegistryBudgetReserve() free, and is refused ("noRoom") when
 ' the space cannot be measured or cannot be made. It makes room only by deleting other accounts' library values (LibraryChoiceEvictOther), never a channel
-' choice and never this account's own value. There is no cap on how many accounts keep a value: a value is at most about 1.1 KB, a full registry is
+' choice and never this account's own value. (It cannot take the app lane's room from channel choices: platform does not import app, so a library write answers
+' noRoom even when other accounts' channel choices could have been evicted; a library value is cheap to rewrite, the picker asks again.) There is no cap on how many accounts keep a value: a value is at most about 1.1 KB, a full registry is
 ' relieved by those evictions, and a session write that is short of room gives these values up FIRST, then the oldest channel choices (the order is composed
 ' in app/SessionBudget.bs, not here). Sign-out and an account switch never delete a value here; a NEW sign-in does (LibraryChoiceClear, the Fire rule:
 ' LibrarySetup.clear), and Switch user will, when that flow exists. The channel-choices store never reads or evicts these values (its keys start "choices.").
@@ -147,8 +148,8 @@ end function
 
 ' Saves the account's library choice whole, and says why not when it does not: LibraryChoiceSaved(), LibraryChoiceInvalid() (nothing was written),
 ' LibraryChoiceNoRoom() (the budget above) or LibraryChoiceFailed() (the registry refused the write or the flush; the account is as it was). `registry` is the
-' roRegistry (only GetSpaceAvailable is used) and `reserve` the bytes a non-session write must leave free (raised to RegistryBudgetReserve() when smaller).
-function LibraryChoiceWrite(section as object, serverId as dynamic, userId as dynamic, ids as dynamic, registry as dynamic, reserve as integer) as string
+' roRegistry (only GetSpaceAvailable is used); the reserve kept free is always RegistryBudgetReserve().
+function LibraryChoiceWrite(section as object, serverId as dynamic, userId as dynamic, ids as dynamic, registry as dynamic) as string
     key = LibraryChoiceKey(serverId, userId)
     text = LibraryChoiceEncode(ids)
     if key = invalid or text = invalid
@@ -162,9 +163,6 @@ function LibraryChoiceWrite(section as object, serverId as dynamic, userId as dy
     end if
     before = section.Read(key)
     floor = RegistryBudgetReserve()
-    if reserve > floor
-        floor = reserve
-    end if
     need = len(text) - len(before) + floor + RegistryBudgetSlack()
     if before = ""
         need = need + len(key) + RegistryBudgetEntryOverhead()
@@ -199,7 +197,8 @@ function LibraryChoiceOtherKeys(section as object, keepKey as string) as object
     return out
 end function
 
-' RegistryBudget's evict for a library choice: deletes one other account's value (not `keepKey`'s) and says whether it did and flushed.
+' RegistryBudget's evict for a library choice: deletes ONE other account's value (not `keepKey`'s), the FIRST key the section lists, which is arbitrary (no
+' recency is kept: a lost value only means that account sees the picker again), and says whether it did and flushed.
 function LibraryChoiceEvictOther(section as object, keepKey as string) as boolean
     for each key in LibraryChoiceOtherKeys(section, keepKey)
         section.Delete(key)
