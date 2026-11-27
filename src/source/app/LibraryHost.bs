@@ -1,0 +1,61 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' What the host of the library picker (MainScene) decides, pure so it is tested headless: the vocabulary of the picker's MODE (the first pick after a sign-in, or a change from the
+' Libraries screen), what each way out of the picker does in each mode, and whether a published route is still the signed-in user's. The ONE owner of the mode words: LibraryRoute.bs
+' (the event is the contract) and MainScene use them from here; the picker model keeps its own spellings, pinned equal by a test. It depends on no other file.
+
+function LibraryModeFirst() as string
+    return "first"
+end function
+
+function LibraryModeChange() as string
+    return "change"
+end function
+
+' `word` as a mode: "change" is a change, anything else (a made-up word, a different case, not text, invalid) is the first pick.
+function LibraryModeOf(word as dynamic) as string
+    kind = type(word)
+    if kind = "String" or kind = "roString"
+        if word = LibraryModeChange()
+            return LibraryModeChange()
+        end if
+    end if
+    return LibraryModeFirst()
+end function
+
+' What a way out of the picker does, as a word: "signOut" (ask the Sign out question: Back on the first pick never skips setup), "dismiss" (hide it, nothing changes: Back on the Libraries
+' screen) or "reload" (hide it and load again from the top with the stored choice: a saved choice, or Retry, in either mode). `kind` is the exit's kind (back, finished, retry); anything
+' else is "dismiss".
+function LibraryExitAction(mode as dynamic, kind as dynamic) as string
+    kindType = type(kind)
+    if kindType <> "String" and kindType <> "roString"
+        return "dismiss"
+    end if
+    if kind = "finished" or kind = "retry"
+        return "reload"
+    end if
+    if kind = "back" and LibraryModeOf(mode) = LibraryModeFirst()
+        return "signOut"
+    end if
+    return "dismiss"
+end function
+
+' Whether a published route belongs to the user signed in NOW: `route` is the event ({ userId, ... }) and `session` the live session object (only its `userId` is read: a public id, never
+' the token). A route for another user (a sign-out and a new sign-in happened since it was published) is stale. False for anything that is not both.
+function LibraryRouteIsCurrent(route as dynamic, session as dynamic) as boolean
+    if type(route) <> "roAssociativeArray" or type(session) <> "roAssociativeArray"
+        return false
+    end if
+    routeUser = route.lookup("userId")
+    sessionUser = session.lookup("userId")
+    kinds = [type(routeUser), type(sessionUser)]
+    for each kind in kinds
+        if kind <> "String" and kind <> "roString"
+            return false
+        end if
+    end for
+    if routeUser = "" or sessionUser = ""
+        return false
+    end if
+    return routeUser = sessionUser
+end function

@@ -12,10 +12,7 @@
     </interface>
     <script type="text/brightscript" uri="pkg:/components/MainScene.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/DialogBeacon.bs" />
-    <script type="text/brightscript" uri="pkg:/source/app/LibraryRoute.bs" />
-    <script type="text/brightscript" uri="pkg:/source/core/LibraryDefaults.bs" />
-    <script type="text/brightscript" uri="pkg:/source/core/RulesVocabulary.bs" />
-    <script type="text/brightscript" uri="pkg:/source/core/CanonicalId.bs" />
+    <script type="text/brightscript" uri="pkg:/source/app/LibraryHost.bs" />
     <children>
         <LiveScene id="live" visible="false" />
         <SignInScene id="signin" />

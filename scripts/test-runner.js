@@ -2344,6 +2344,7 @@ jellyfinSection(
     "app/LoadState",
     "app/DialogBeacon",
     "ui/LibraryPicker",
+    "app/LibraryHost",
     "app/LibraryRoute",
   ],
   "libraryroute.test.brs",
@@ -4846,6 +4847,88 @@ section("6q component script closure", () => {
       /restorePickerFocus\(\)/.test(subOf(mainBs, "onSignOutClosed")) &&
       /hidePicker\(\)/.test(subOf(mainBs, "showSignIn")),
     "the picker screen does more than draw and press, or Back no longer goes through the existing Sign out question",
+  );
+  // The host's wiring of the two ways the picker is opened (convention checks; the decisions are pure and tested in 4u): the mode is snapshotted when the screen is shown, a way out is decided by
+  // LibraryExitAction over THAT snapshot, the Libraries screen's route is dropped for another user or while a picker is up, and MainScene assigns the event's mode without a second normalisation.
+  record(
+    "MainScene snapshots the mode at show and decides every way out with LibraryExitAction; a Libraries screen route is checked against the signed-in user and never replaces a picker that is up",
+    /m\.pickerMode = route\.mode/.test(subOf(mainBs, "showPickerFor")) &&
+      /m\.picker\.mode = route\.mode/.test(subOf(mainBs, "showPickerFor")) &&
+      /LibraryExitAction\(m\.pickerMode, outcome\.kind\)/.test(
+        subOf(mainBs, "onPickerExit"),
+      ) &&
+      !/m\.picker\.mode/.test(subOf(mainBs, "onPickerExit")) &&
+      /LibraryRouteIsCurrent\(route, m\.global\.session\)/.test(
+        subOf(mainBs, "onLibrariesScreen"),
+      ) &&
+      /m\.picker\.visible/.test(subOf(mainBs, "onLibrariesScreen")) &&
+      /m\.live\.libraryChoiceChanged = true/.test(
+        subOf(mainBs, "onPickerExit"),
+      ) &&
+      (mainBs.match(/m\.live\.libraryChoiceChanged = true/g) || []).length ===
+        1 &&
+      !/LibraryRoute\.bs|LibraryDefaults\.bs/.test(
+        fs.readFileSync(
+          path.join(root, "src", "components", "MainScene.xml"),
+          "utf-8",
+        ),
+      ),
+    "MainScene no longer snapshots the picker's mode, decides a way out another way, skips the user check on the Libraries screen route, or includes more of the library files than LibraryHost.bs",
+  );
+  // The Libraries screen's PEEK in the live scene (convention checks: the outcomes are pure and tested in 4u, the gate in 6d): it never writes libraryRoute or the load state, it ends on the current
+  // node's answer whatever the gate says, and it is stopped (unobserve first) when a load starts, the session ends or the guide or Channels open.
+  const peekSubs = [
+    "openLibraries",
+    "onPeekResult",
+    "publishLibrariesScreen",
+    "clearLibrariesScreen",
+    "stopPeekTask",
+  ];
+  const peekCode = peekSubs.map((name) => subOf(scene, name)).join("\n");
+  record(
+    "the Libraries screen's peek never touches libraryRoute or the load state, decides with LibraryPeekOutcome, always ends on the current answer, and is stopped with every load, sign-out, guide and Channels",
+    !/m\.top\.libraryRoute = /.test(peekCode) &&
+      !/m\.loadState = /.test(peekCode) &&
+      /LibraryPeekOutcome\(/.test(subOf(scene, "onPeekResult")) &&
+      /ResultGatePeek\([\s\S]*stopPeekTask\(\)[\s\S]*if not gated/.test(
+        subOf(scene, "onPeekResult"),
+      ) &&
+      /m\.peekTask\.unobserveField\("result"\)[\s\S]*m\.peekTask\.cancel = true/.test(
+        subOf(scene, "stopPeekTask"),
+      ) &&
+      /stopPeekTask\(\)/.test(subOf(scene, "stopLibraryTask")) &&
+      /stopPeekTask\(\)/.test(subOf(scene, "openChannels")) &&
+      /stopPeekTask\(\)/.test(
+        scene.slice(
+          scene.search(/^function openGuide\(/m),
+          scene.search(/^sub closeGuide\(/m),
+        ),
+      ) &&
+      /clearLibrariesScreen\(\)/.test(subOf(scene, "startLibraryLoad")) &&
+      /clearLibrariesScreen\(\)/.test(subOf(scene, "endSession")),
+    "the Libraries screen's peek touches the first pick's field or the load state, skips LibraryPeekOutcome, can stay set after a dropped answer, or is not stopped with a load, a sign-out, the guide or Channels",
+  );
+  const pickerRender = subOf(pickerScene, "render");
+  record(
+    "the picker's render resets the button (visible and focusable) before any phase turns it off",
+    /m\.button\.visible = true\s*\n\s*m\.button\.focusable = true[\s\S]*LibraryPickerPhaseLoadFailed\(\)/.test(
+      pickerRender,
+    ),
+    "render no longer resets the button's visible and focusable first, so the load-failed phase could leave Retry unfocusable for the next show",
+  );
+  const guideOverlayXml = fs.readFileSync(
+    path.join(root, "src", "components", "GuideOverlay.xml"),
+    "utf-8",
+  );
+  record(
+    "the guide's Libraries row is drawn (a chip for the model's menu item) and opens the screen through the scene's action handler",
+    /id="librariesChip"/.test(guideOverlayXml) &&
+      /id="librariesLabel"[^>]*text="Libraries"/.test(guideOverlayXml) &&
+      /m\.librariesChip/.test(strip("GuideOverlay.bs")) &&
+      /action\.kind = "libraries"[\s\S]*openLibraries\(\)/.test(
+        subOf(scene, "onGuideAction"),
+      ),
+    "the Libraries chip is not drawn or the guide's action does not open the screen",
   );
   record(
     "every component includes the scripts that the files it includes say they need, and every Needs header is readable",

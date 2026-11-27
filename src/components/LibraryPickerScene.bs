@@ -29,7 +29,12 @@ sub show()
     if m.top.mode = LibraryPickerModeChange()
         choice = route.choice
     end if
-    m.pk = LibraryPickerListed(LibraryPickerNew(), 1, route.listed, choice).state
+    if route.route = LibraryPickerRouteUnavailable()
+        ' The server could not be asked (the Libraries screen's peek failed): the load-failed phase, its line and Back.
+        m.pk = LibraryPickerLoadFailed(LibraryPickerNew(), 1, "Unavailable").state
+    else
+        m.pk = LibraryPickerListed(LibraryPickerNew(), 1, route.listed, choice).state
+    end if
     m.top.visible = true
     m.top.asking = true
     render()
@@ -76,6 +81,21 @@ sub render()
     end if
     state = m.pk
     checking = state.phase = LibraryPickerPhaseChoosing() or state.phase = LibraryPickerPhaseSaving() or state.phase = LibraryPickerPhaseSaveFailed()
+    ' Every render starts with the button drawn and focusable: only the load-failed phase turns it off, and nothing leaves it off for the next show.
+    m.button.visible = true
+    m.button.focusable = true
+    if state.phase = LibraryPickerPhaseLoadFailed()
+        m.list.visible = false
+        m.headline.visible = false
+        m.subtitle.visible = false
+        m.next.visible = false
+        m.panel.visible = true
+        m.panel.text = LibraryPickerLoadFailedText()
+        m.notice.text = ""
+        m.button.visible = false
+        m.button.focusable = false
+        return
+    end if
     m.list.visible = checking
     m.headline.visible = checking
     m.subtitle.visible = checking
@@ -94,9 +114,10 @@ sub render()
         m.notice.text = ""
         return
     end if
-    m.headline.text = LibraryPickerHeadline()
     if m.top.mode = LibraryPickerModeChange()
         m.headline.text = LibraryPickerLibrariesTitle()
+    else
+        m.headline.text = LibraryPickerHeadline()
     end if
     m.button.text = LibraryPickerButton()
     syncRows()
@@ -129,7 +150,9 @@ sub syncRows()
 end sub
 
 sub focusFirst()
-    if m.pk.phase = LibraryPickerPhaseNoLibraries()
+    if m.pk.phase = LibraryPickerPhaseLoadFailed()
+        m.top.setFocus(true)
+    else if m.pk.phase = LibraryPickerPhaseNoLibraries()
         m.button.setFocus(true)
     else
         m.list.setFocus(true)

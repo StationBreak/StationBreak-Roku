@@ -68,6 +68,8 @@ sub init()
     m.loadState = ""
     m.loadTask = invalid
     m.routeTask = invalid
+    m.peekTask = invalid
+    m.librariesShown = false
     resetLibraryState()
     m.attemptFingerprint = ""
     m.revision = 0
@@ -287,6 +289,7 @@ end sub
 ' Starts a load from the top WITHOUT touching the restart guard: beginLibrary (a fresh load: it clears the guard first) and restartRouterOnce (which has just set it) share this.
 sub startLibraryLoad()
     clearLibraryRoute()
+    clearLibrariesScreen()
     stopLibraryTask()
     m.library.value = invalid
     m.library.plan = invalid
@@ -370,7 +373,7 @@ end sub
 ' for the host (MainScene) to show the screen. The host reports a saved choice or a Retry back as libraryChoiceChanged, which restarts the load from the top (the store is read
 ' again, so the scene carries no choice). Only a plan that is actually shown gets here: a restart and the generic card never publish.
 sub showPicker()
-    event = LibraryRouteEvent(m.library.plan, m.library.value, LibraryRouteModeFirst())
+    event = LibraryRouteEvent(m.library.plan, m.library.value, LibraryModeFirst())
     if event = invalid
         showLoadFailedCard()
         return
@@ -419,6 +422,7 @@ sub onLibraryChoiceChanged()
 end sub
 
 sub stopLibraryTask()
+    stopPeekTask()
     if m.routeTask <> invalid
         m.routeTask.unobserveField("result")
         m.routeTask.cancel = true
@@ -431,6 +435,72 @@ sub stopLibraryTask()
         m.loadTask.cancel = true
         m.loadTask.control = "STOP"
         m.loadTask = invalid
+    end if
+end sub
+
+' ---------------------------------------------------------------------------------------------------------------- the Libraries screen
+
+' The guide's Libraries row: the lineup is on air, so the screen is a PEEK, not a load: a LibrariesTask reads the server's libraries and the stored choice, and its result opens the screen
+' (the host, MainScene) in change mode over the picture. The scene's load state does not change (it stays "ready"), so cancelling leaves everything as it was. One peek at a time: a second press
+' while one runs does nothing. A peek is stopped whenever a load starts or the session ends (stopLibraryTask), and its result is used only for this node and this sign-in (ResultGatePeek).
+sub openLibraries()
+    if m.mode <> "session" or m.loadState <> "ready" or activeSession() = invalid or m.peekTask <> invalid or m.channelsOpen
+        return
+    end if
+    closeGuide()
+    task = CreateObject("roSGNode", "LibrariesTask")
+    task.observeField("result", "onPeekResult")
+    m.peekTask = task
+    task.control = "RUN"
+end sub
+
+sub onPeekResult(event as object)
+    result = event.getData()
+    if m.peekTask = invalid
+        return
+    end if
+    if not event.getRoSGNode().isSameNode(m.peekTask)
+        return
+    end if
+    ' The current peek's answer ends the peek whatever the gate says (otherwise a result dropped after the state left "ready" would leave the peek set and the row dead until the next load).
+    gated = ResultGatePeek(gateView(true), result)
+    stopPeekTask()
+    if not gated or m.channelsOpen
+        return
+    end if
+    outcome = LibraryPeekOutcome(result, sessionUserId())
+    if outcome.kind = "screen"
+        publishLibrariesScreen(outcome.event)
+    else if outcome.kind = "expired"
+        loadFailed(result, false)
+    else if outcome.kind = "error"
+        showLoadFailedCard()
+    end if
+end sub
+
+' Publishes the Libraries screen's event on its own field (never libraryRoute: a change must not enter the first pick's path), and remembers that a screen may be up. An invalid event is nothing.
+sub publishLibrariesScreen(event as dynamic)
+    if event = invalid
+        return
+    end if
+    m.librariesShown = true
+    m.top.librariesScreen = event
+end sub
+
+' Takes a Libraries screen the host may still be showing back (an empty event: the host hides it): when a load starts or the session ends.
+sub clearLibrariesScreen()
+    if m.librariesShown
+        m.librariesShown = false
+        m.top.librariesScreen = {}
+    end if
+end sub
+
+sub stopPeekTask()
+    if m.peekTask <> invalid
+        m.peekTask.unobserveField("result")
+        m.peekTask.cancel = true
+        m.peekTask.control = "STOP"
+        m.peekTask = invalid
     end if
 end sub
 
@@ -832,6 +902,7 @@ sub endSession()
         ' Signed out: the library, the lineup and the picture all go; the next session starts over.
         m.sessionLive = false
         clearLibraryRoute()
+        clearLibrariesScreen()
         stopLibraryTask()
         newAttempt()
         dropLineup()
@@ -979,6 +1050,8 @@ function openGuide() as boolean
     if m.model = invalid or m.channel = invalid
         return false
     end if
+    ' The viewer chose the guide: a Libraries peek still running is dropped (its screen would open over the guide).
+    stopPeekTask()
     m.guideOpen = true
     m.banner.visible = false
     setPicture(false)
@@ -1055,6 +1128,8 @@ sub onGuideAction(event as object)
         closeGuide()
     else if action.kind = "channels"
         openChannels()
+    else if action.kind = "libraries"
+        openLibraries()
     else if action.kind = "signOut"
         ' The scene above asks first (MainScene's Sign out dialog); the guide stays open behind it.
         m.top.signOutRequested = true
@@ -1073,6 +1148,7 @@ sub openChannels()
         return
     end if
     closeGuide()
+    stopPeekTask()
     built = { channels: [], thin: [] }
     for each channel in m.lineup.channels
         built.channels.push({ id: channel.id, number: channel.number, name: channel.name, hidden: channel.hidden })

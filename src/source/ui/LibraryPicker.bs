@@ -333,3 +333,8 @@ function LibraryPickerSubmit(state as object, save as function) as object
     end if
     return LibraryPickerSaveFailed(done.state, word)
 end function
+
+' The route word of a Libraries screen that could not ask the server (LibraryRouteUnavailable in app/LibraryRoute.bs; a test pins them equal): the screen starts in its load-failed phase.
+function LibraryPickerRouteUnavailable() as string
+    return "unavailable"
+end function

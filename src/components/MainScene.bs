@@ -15,6 +15,8 @@ sub init()
     m.picker = m.top.findNode("picker")
     m.live.observeField("libraryRoute", "onLibraryRoute")
     m.picker.observeField("exit", "onPickerExit")
+    m.live.observeField("librariesScreen", "onLibrariesScreen")
+    m.pickerMode = LibraryModeFirst()
     m.picker.observeField("asking", "onAsking")
     m.launchSignalled = false
     m.signOutDialog = invalid
@@ -121,11 +123,37 @@ sub onLibraryRoute(event as object)
     if not m.live.visible
         return
     end if
-    ' The mode comes with the route (a published route is the first pick; the Libraries screen is a change); anything else is the first pick.
-    m.picker.mode = LibraryRouteModeFirst()
-    if route.mode = LibraryRouteModeChange()
-        m.picker.mode = LibraryRouteModeChange()
+    showPickerFor(route)
+end sub
+
+' The Libraries screen (a change) asked for by the guide: the same screen, in change mode. A route for another user (a sign-out and a new sign-in since it was published) is dropped, and
+' it never replaces a picker that is already up (a pending first pick stays: there is no queue, the guide cannot be open while the first pick is).
+sub onLibrariesScreen(event as object)
+    route = event.getData()
+    if type(route) <> "roAssociativeArray" or route.count() = 0
+        if m.pickerMode = LibraryModeChange()
+            hidePicker()
+        end if
+        return
     end if
+    if not m.live.visible or m.picker.visible or modalUp()
+        return
+    end if
+    if not LibraryRouteIsCurrent(route, m.global.session)
+        return
+    end if
+    showPickerFor(route)
+end sub
+
+' Whether a question of this scene is up (the Sign out question): a Libraries screen is not opened over it.
+function modalUp() as boolean
+    return m.signOutDialog <> invalid
+end function
+
+' Shows the picker for `route` (an event, whose mode the router already normalised). The mode is snapshotted here: what Back and Done do at exit follow THIS show, not a field that could change.
+sub showPickerFor(route as object)
+    m.pickerMode = route.mode
+    m.picker.mode = route.mode
     m.picker.route = route
     m.picker.callFunc("show")
 end sub
@@ -135,14 +163,14 @@ sub onPickerExit(event as object)
     if type(outcome) <> "roAssociativeArray"
         return
     end if
-    ' Back by mode: on the first pick it asks the Sign out question (setup is never skipped); on the later Libraries screen (change) it dismisses without saving.
-    if outcome.kind = "back" and m.picker.mode = LibraryRouteModeFirst()
+    action = LibraryExitAction(m.pickerMode, outcome.kind)
+    if action = "signOut"
         askSignOut()
         return
     end if
     hidePicker()
     m.live.setFocus(true)
-    if outcome.kind <> "back"
+    if action = "reload"
         m.live.libraryChoiceChanged = true
     end if
 end sub

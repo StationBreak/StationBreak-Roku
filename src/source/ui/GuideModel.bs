@@ -757,12 +757,12 @@ function GuideStateOf(focus as dynamic, viewportStartMs as double, firstVisibleR
 end function
 
 ' The entries of the menu row, left to right: Channels (channel management, spec 21: the first entry of the menu area, the reference's
-' owner answer 4), Sign out, then Exit.
+' owner answer 4), Libraries (the library choice, Roku item 3 slice 6: Fire's Settings > Libraries), Sign out, then Exit.
 function GuideMenuItems() as object
-    return ["channels", "signOut", "exit"]
+    return ["channels", "libraries", "signOut", "exit"]
 end function
 
-' The focused entry of the menu row: "channels", "signOut" or "exit" (a state without the field, as every state reaching the row by Back,
+' The focused entry of the menu row: "channels", "libraries", "signOut" or "exit" (a state without the field, as every state reaching the row by Back,
 ' is on Exit).
 function GuideMenuItem(state as object) as string
     item = state.lookup("menuItem")
@@ -874,7 +874,7 @@ function GuideStateKey(model as object, state as object, key as string, playingC
         return { state: state, action: { kind: "close", channelId: invalid } }
     end if
     if state.onMenu
-        ' The menu row holds Channels, Sign out, then Exit (where Back lands). Left and Right move one entry, stopping at the ends; OK
+        ' The menu row holds Channels, Libraries, Sign out, then Exit (where Back lands). Left and Right move one entry, stopping at the ends; OK
         ' does the focused one; Back exits from any.
         if key = "left" or key = "right"
             items = GuideMenuItems()
@@ -898,6 +898,9 @@ function GuideStateKey(model as object, state as object, key as string, playingC
         end if
         if key = "OK" and GuideMenuItem(state) = "channels"
             return { state: state, action: { kind: "channels", channelId: invalid } }
+        end if
+        if key = "OK" and GuideMenuItem(state) = "libraries"
+            return { state: state, action: { kind: "libraries", channelId: invalid } }
         end if
         if key = "OK" or key = "back"
             return { state: state, action: { kind: "exit", channelId: invalid } }
@@ -1010,6 +1013,11 @@ function GuideHints(model as object, state as object, playingChannelId as dynami
     hints = { ok: "", back: "Back  To the menu", close: "*  Hide guide" }
     if state.onMenu and GuideMenuItem(state) = "channels"
         hints.ok = "OK  Channels"
+        hints.back = "Back  Exit live TV"
+        return hints
+    end if
+    if state.onMenu and GuideMenuItem(state) = "libraries"
+        hints.ok = "OK  Libraries"
         hints.back = "Back  Exit live TV"
         return hints
     end if

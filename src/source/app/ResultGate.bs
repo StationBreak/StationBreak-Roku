@@ -148,6 +148,35 @@ function ResultGateSnapshot(view as object, result as dynamic) as boolean
     return true
 end function
 
+' Whether a LibrariesTask result for the Libraries screen's PEEK (the guide's row: the lineup is on air, so the load state is "ready") is to be used: the same node, session and sign-in
+' checks as a snapshot's, in the "ready" state; a cancelled result never is.
+function ResultGatePeek(view as object, result as dynamic) as boolean
+    if not ResultGateIsObject(view) or not ResultGateIsObject(result)
+        return false
+    end if
+    if view.senderCurrent <> true or view.sessionActive <> true
+        return false
+    end if
+    if not ResultGateIsText(view.mode) or not ResultGateIsText(view.loadState)
+        return false
+    end if
+    if view.mode <> "session" or view.loadState <> "ready"
+        return false
+    end if
+    if not ResultGateSameSignIn(view)
+        return false
+    end if
+    if not ResultGateIsBool(result.ok)
+        return false
+    end if
+    if result.ok = false and ResultGateIsText(result.reason)
+        if result.reason = ResultGateCancelledReason()
+            return false
+        end if
+    end if
+    return true
+end function
+
 ' The reason of a task that was cancelled (JfCancelled in jellyfin/JfErrors.bs, which owns it; tests/resultgate.test.brs and tests/jferrors.test.brs pin both spellings): its
 ' result is never acted on.
 function ResultGateCancelledReason() as string

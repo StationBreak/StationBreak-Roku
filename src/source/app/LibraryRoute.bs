@@ -2,7 +2,7 @@
 
 ' Where a signed-in session goes next, with respect to the library choice (Roku item 3, slice 5b; the Fire TV app's launch routing, spec 05): to the lineup (fetch the
 ' chosen libraries), to the library picker, or to the "no libraries" panel. Pure: a decision over plain values (what LibrariesTask read), so every case is tested
-' headless (tests/libraryroute.test.brs). The scene follows it (LiveScene.followRoute). Nothing here reads a registry or asks a server. Needs LibraryDefaults.bs.
+' headless (tests/libraryroute.test.brs). The scene follows it (LiveScene.followRoute). Nothing here reads a registry or asks a server. Needs LibraryDefaults.bs and LibraryHost.bs.
 '
 ' THE TABLE. `choice` is the stored choice { state, ids } (LibraryChoiceReadState) and `listed` the server's listing (JfParseLibraries):
 '
@@ -124,15 +124,6 @@ function LibraryRouteWhyOf(word as dynamic) as string
 end function
 
 ' The longest display name an event carries (the listing parser caps names at the same 128 characters, JfCleanName).
-' The mode of a published route: the first pick (the picker after a sign-in) or a change (the Libraries screen, opened from the guide). The words are the picker model's (a test pins them).
-function LibraryRouteModeFirst() as string
-    return "first"
-end function
-
-function LibraryRouteModeChange() as string
-    return "change"
-end function
-
 function LibraryRouteMaxNameChars() as integer
     return 128
 end function
@@ -160,10 +151,10 @@ end function
 
 ' The event LiveScene publishes on its `libraryRoute` field when the picker or the no-libraries panel is SHOWN (and only then: never for a restart, the generic card or a fetch): a
 ' fixed payload { route, why, mode, serverId, userId, serverName, choice, listed }, exactly those eight fields, all COPIED (nothing of the router's value is passed through): `route` the constant
-' (LibraryRoutePicker or LibraryRouteNoLibraries), `why` one of the five fixed words or "", `mode` LibraryRouteModeFirst or LibraryRouteModeChange (anything else is the first pick), `serverId` and `userId` canonical ids (a value without both gives invalid: the picker never stores under an empty id; the userId is the one of the session the router used, so the picker never pairs a server id with the user of a later session), `serverName` a cleaned string, `choice` { state, ids }
+' (LibraryRoutePicker or LibraryRouteNoLibraries), `why` one of the five fixed words or "", `mode` the mode word the caller passes, normalised by LibraryModeOf (REQUIRED: the caller says which screen it is publishing for; anything but "change" is the first pick), `serverId` and `userId` canonical ids (a value without both gives invalid: the picker never stores under an empty id; the userId is the one of the session the router used, so the picker never pairs a server id with the user of a later session), `serverName` a cleaned string, `choice` { state, ids }
 ' (state one of the three words, ids the canonical ids of a chosen one), `listed` [{ id, name, kind }] of the video libraries only, with cleaned names. `value` is the router's values
 ' (LibrariesTask.result.value) and `plan` the plan { route, why }. A route that is not a picker or panel route, a value that is not the router's, or one without canonical ids, gives invalid (nothing to publish).
-function LibraryRouteEvent(plan as dynamic, value as dynamic, mode = "first" as dynamic) as dynamic
+function LibraryRouteEvent(plan as dynamic, value as dynamic, mode as dynamic) as dynamic
     if type(plan) <> "roAssociativeArray" or type(value) <> "roAssociativeArray"
         return invalid
     end if
@@ -200,11 +191,53 @@ function LibraryRouteEvent(plan as dynamic, value as dynamic, mode = "first" as 
     for each library in LibraryVideoEntries(value.listed)
         listed.push({ id: library.id, name: LibraryRouteCleanName(library.name), kind: library.kind })
     end for
-    modeWord = LibraryRouteModeFirst()
-    if LibraryIsText(mode)
-        if RulesStrEq(mode, LibraryRouteModeChange())
-            modeWord = LibraryRouteModeChange()
+    return { route: route, why: LibraryRouteWhyOf(plan.why), mode: LibraryModeOf(mode), serverId: serverId, userId: userId, serverName: LibraryRouteCleanName(value.serverName), choice: { state: state, ids: ids }, listed: listed }
+end function
+
+' The route word of the Libraries screen when the server could not be asked (the peek failed): the screen shows its load-failed line and Back, nothing else.
+function LibraryRouteUnavailable() as string
+    return "unavailable"
+end function
+
+' The event for that: { route, mode, userId } (the userId of the signed-in user the peek began for, a public id; the host drops it for another user), or invalid when `userId` is not canonical.
+function LibraryUnavailableEvent(userId as dynamic) as dynamic
+    if not LibraryIdUsable(userId)
+        return invalid
+    end if
+    return { route: LibraryRouteUnavailable(), mode: LibraryModeChange(), userId: userId }
+end function
+
+' What a finished peek (the Libraries screen's LibrariesTask result) comes to, decided here so every case ends in something visible: { kind, event }. `result` is the task's result (already
+' gated by the scene) and `userId` the signed-in user's public id. "screen": publish `event` (the change screen for the listing, or the unavailable screen when the server could not be asked or
+' answered something that is not a listing); "expired": the session was refused (the scene signs out); "error": nothing can be shown for a good reason (a result whose ids are not canonical AND no
+' user id to say unavailable for): the scene shows its generic card; "none": not a result at all (ignored). A listing with no video library is a "screen" (the picker's no-libraries panel).
+function LibraryPeekOutcome(result as dynamic, userId as dynamic) as object
+    if type(result) <> "roAssociativeArray"
+        return { kind: "none", event: invalid }
+    end if
+    ok = result.lookup("ok")
+    if type(ok) <> "Boolean" and type(ok) <> "roBoolean"
+        return { kind: "none", event: invalid }
+    end if
+    if ok
+        value = result.lookup("value")
+        if type(value) = "roAssociativeArray"
+            event = LibraryRouteEvent({ route: LibraryRoutePicker(), why: "" }, value, LibraryModeChange())
+            if event <> invalid
+                return { kind: "screen", event: event }
+            end if
+        end if
+    else
+        reason = result.lookup("reason")
+        if LibraryIsText(reason)
+            if RulesStrEq(reason, "SessionExpired")
+                return { kind: "expired", event: invalid }
+            end if
         end if
     end if
-    return { route: route, why: LibraryRouteWhyOf(plan.why), mode: modeWord, serverId: serverId, userId: userId, serverName: LibraryRouteCleanName(value.serverName), choice: { state: state, ids: ids }, listed: listed }
+    unavailable = LibraryUnavailableEvent(userId)
+    if unavailable <> invalid
+        return { kind: "screen", event: unavailable }
+    end if
+    return { kind: "error", event: invalid }
 end function
