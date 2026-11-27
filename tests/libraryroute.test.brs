@@ -55,7 +55,7 @@ sub main()
     ' ---- the table: every case ----
     check("a listing with no video library is noLibraries, whatever the choice", is(LibraryRoute(chosenChoice(ids([10])), []), "noLibraries", "noVideoLibraries") and is(LibraryRoute(absentChoice(), []), "noLibraries", "noVideoLibraries") and is(LibraryRoute({ state: "unreadable", ids: [] }, [library(10, "podcasts")]), "noLibraries", "noVideoLibraries"))
     for each odd in [invalid, 7, "x", {}]
-        check("a listing that is not a list is noLibraries: " + FormatJson(odd), is(LibraryRoute(chosenChoice(ids([10])), odd), "noLibraries", "noVideoLibraries"))
+        check("a listing that is not a list is an error, not noLibraries: " + FormatJson(odd), is(LibraryRoute(chosenChoice(ids([10])), odd), "error", "") and is(LibraryRoute(absentChoice(), odd), "error", ""))
     end for
     check("nothing stored is the picker (the first pick)", is(LibraryRoute(absentChoice(), listing()), "picker", "noChoice"))
     check("an unreadable stored choice is the picker, why choiceUnreadable (the picker overwrites it)", is(LibraryRoute({ state: "unreadable", ids: [] }, listing()), "picker", "choiceUnreadable"))
@@ -79,17 +79,30 @@ sub main()
         check("a value that is not a failure is an error: " + FormatJson(odd), is(LibraryRouteAfterFetchFailure(odd), "error", ""))
     end for
 
-    ' ---- until the picker exists, its route is followed as a fetch (never a stranded viewer) ----
-    check("the picker is not ready in this slice", not LibraryRoutePickerReady())
-    check("the picker route is followed as a fetch while it is not ready", LibraryRouteFollowed("picker") = "fetch")
-    check("the other routes are followed as they are", LibraryRouteFollowed("fetch") = "fetch" and LibraryRouteFollowed("noLibraries") = "noLibraries" and LibraryRouteFollowed("error") = "error")
-    for each odd in [invalid, 7, {}]
-        check("a route that is not text is an error: " + FormatJson(odd), LibraryRouteFollowed(odd) = "error")
+    ' ---- a cancelled task is its own reason, owned by JfErrors and agreed with the gate ----
+    check("the cancelled result is typed and agrees with the gate's word", JfCancelledReason() = "Cancelled" and ResultGateCancelledReason() = JfCancelledReason() and not JfCancelled().ok and JfCancelled().reason = "Cancelled" and JfCancelled().causes.count() = 0 and JfCancelled().count() = 3)
+    kinds = JfErrorKinds()
+    inKinds = false
+    for each kind in kinds
+        if kind = "Cancelled"
+            inKinds = true
+        end if
     end for
+    check("Cancelled is not one of the server's error kinds (no message is written for it)", not inKinds)
 
     ' ---- cancel and refetch: a choice saved mid-load restarts the load ----
     for each state in ["loading", "choosing", "ready", "failed", "refused"]
         check("a choice saved while the session scene is " + state + " restarts the load", LibraryLoadOnChoiceChanged("session", state) = "restart")
+    end for
+    check("a choice saved after the session expired is ignored (the scene is signing out)", LibraryLoadOnChoiceChanged("session", "expired") = "ignore")
+    states = LiveLoadStates()
+    check("the load states are one list, and every one but expired restarts", states.count() = 6 and LibraryLoadOnChoiceChanged("session", states[0]) = "restart")
+    for each state in states
+        wanted = "restart"
+        if state = "expired"
+            wanted = "ignore"
+        end if
+        check("the list's " + state + " is " + wanted, LibraryLoadOnChoiceChanged("session", state) = wanted)
     end for
     check("a choice saved with no load to restart is ignored", LibraryLoadOnChoiceChanged("session", "") = "ignore" and LibraryLoadOnChoiceChanged("synthetic", "loading") = "ignore" and LibraryLoadOnChoiceChanged("standin", "ready") = "ignore" and LibraryLoadOnChoiceChanged("", "") = "ignore")
     for each odd in [invalid, 7, {}]

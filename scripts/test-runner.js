@@ -2339,6 +2339,8 @@ jellyfinSection(
     "core/CanonicalId",
     "core/RulesVocabulary",
     "core/LibraryDefaults",
+    "jellyfin/JfErrors",
+    "app/ResultGate",
     "app/LibraryRoute",
   ],
   "libraryroute.test.brs",
@@ -4656,15 +4658,48 @@ section("6q component script closure", () => {
     "the scene no longer restarts the load from the top when the library choice changes",
   );
   record(
-    "the load routes before it reads: beginLibrary starts LibrariesTask (never SnapshotTask), and the snapshot starts only from onRouteResult's fetch route",
+    "the load routes before it reads: beginLibrary starts LibrariesTask (never SnapshotTask), and the snapshot starts only from followRoute's fetch route",
     /"LibrariesTask"/.test(subOf(scene, "beginLibrary")) &&
       !/"SnapshotTask"/.test(subOf(scene, "beginLibrary")) &&
       /"SnapshotTask"/.test(subOf(scene, "beginSnapshot")) &&
-      (scene.match(/\bbeginSnapshot\(\)/g) || []).length === 2 &&
-      /beginSnapshot\(\)/.test(subOf(scene, "onRouteResult")) &&
-      /LibraryRouteFollowed\(/.test(subOf(scene, "onRouteResult")),
+      (scene.match(/\bbeginSnapshot\(\)/g) || []).length === 3 &&
+      /beginSnapshot\(\)/.test(subOf(scene, "followRoute")) &&
+      /beginSnapshot\(\)/.test(subOf(scene, "showPickerStub")) &&
+      /followRoute\(/.test(subOf(scene, "onRouteResult")),
     "the snapshot is started from somewhere other than the router's fetch route (or the router was bypassed)",
   );
+  // The routes: ONE followRoute for the router's result and a failed fetch; the stub is replaced when a picker is wired; every load state the scene sets is in the one list.
+  const onSnap = subOf(scene, "onSnapshotResult");
+  const stateList =
+    (/function LiveLoadStates\(\)[^\n]*\n\s*return \[([^\]]*)\]/.exec(
+      fs.readFileSync(path.join(sourceRoot, "app", "ResultGate.bs"), "utf-8"),
+    ) || [null, ""])[1]
+      .split(",")
+      .map((x) => x.trim().replace(/"/g, ""))
+      .filter((x) => x !== "");
+  const setStates = [...scene.matchAll(/m\.loadState = "([^"]*)"/g)].map(
+    (x) => x[1],
+  );
+  const pickerWired = fs
+    .readdirSync(path.join(root, "src", "components"))
+    .filter((f) => f.endsWith(".bs") && f !== "LiveScene.bs")
+    .some((f) => /\bLibraryPicker\w*\(/.test(strip(f)));
+  record(
+    "one followRoute takes the router's result and a failed fetch, and the picker stub goes when a picker is wired into a component",
+    /followRoute\(/.test(subOf(scene, "onRouteResult")) &&
+      /followRoute\(.*,\s*true\)/.test(onSnap) &&
+      /LibraryRouteAfterFetchFailure\(/.test(onSnap) &&
+      (scene.match(/\bfollowRoute\(/g) || []).length === 3 &&
+      !(pickerWired && /showPickerStub/.test(scene)),
+    "the routes no longer go through followRoute, or a picker is wired while showPickerStub is still in LiveScene.bs (5c replaces the stub)",
+  );
+  record(
+    "every load state LiveScene sets is in the one list (LiveLoadStates, ResultGate.bs)",
+    stateList.length > 0 &&
+      setStates.every((x) => x === "" || stateList.includes(x)),
+    `LiveScene sets [${[...new Set(setStates)].join(", ")}], the list is [${stateList.join(", ")}]`,
+  );
+  // CONVENTION CHECKS (textual): these read source text, so they catch the usual slips and not a determined one; the store and task code are what guard the token.
   const libTask = strip("LibrariesTask.bs");
   const libXml = fs.readFileSync(
     path.join(root, "src", "components", "LibrariesTask.xml"),
@@ -4674,9 +4709,21 @@ section("6q component script closure", () => {
     x.replace(/\s*=$/, ""),
   );
   const libFields = [...libXml.matchAll(/<field id="(\w+)"/g)].map((x) => x[1]);
+  const printy = (code) => /\bprint\b/i.test(code) || /^\s*\?/m.test(code);
+  const fieldy = (code) =>
+    /\bsetField\(|\baddFields?\(|\.update\(|\bm\.top\[/.test(code);
+  const probeSrc = fs
+    .readFileSync(path.join(sourceRoot, "platform", "ServerProbe.bs"), "utf-8")
+    .replace(/^\s*'.*$/gm, "");
+  const sessionSrc = fs
+    .readFileSync(path.join(sourceRoot, "platform", "TaskSession.bs"), "utf-8")
+    .replace(/^\s*'.*$/gm, "");
   record(
-    "LibrariesTask keeps the token off every field and never prints: it sets only result (and its functionName), has only the cancel and result fields, and no print or token appears in it",
-    !/\bprint\b/i.test(libTask) &&
+    "LibrariesTask keeps the token off every field and never prints: it sets only result (and its functionName), has only the cancel and result fields, uses no setField, addFields, update or m.top[...], and no print (or ?) or token appears in it; the shared ServerProbe.bs and TaskSession.bs never print",
+    !printy(libTask) &&
+      !printy(probeSrc) &&
+      !printy(sessionSrc) &&
+      !fieldy(libTask) &&
       !/token/i.test(libTask) &&
       !/session\s*=\s*m\.top/.test(libTask) &&
       setFields.every(

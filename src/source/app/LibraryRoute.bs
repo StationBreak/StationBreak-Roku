@@ -2,10 +2,11 @@
 
 ' Where a signed-in session goes next, with respect to the library choice (Roku item 3, slice 5b; the Fire TV app's launch routing, spec 05): to the lineup (fetch the
 ' chosen libraries), to the library picker, or to the "no libraries" panel. Pure: a decision over plain values (what LibrariesTask read), so every case is tested
-' headless (tests/libraryroute.test.brs). The scene only follows it. Nothing here reads a registry or asks a server. Needs LibraryDefaults.bs.
+' headless (tests/libraryroute.test.brs). The scene follows it (LiveScene.followRoute). Nothing here reads a registry or asks a server. Needs LibraryDefaults.bs and ResultGate.bs.
 '
 ' THE TABLE. `choice` is the stored choice { state, ids } (LibraryChoiceReadState) and `listed` the server's listing (JfParseLibraries):
 '
+'   listed is not a list .................... error,        why ""                       (a garbled answer: the generic card, Retry runs the load again)
 '   listed has no video library at all ...... noLibraries, why noVideoLibraries        (whatever the choice is)
 '   choice absent (nothing stored) .......... picker,      why noChoice                 (the first pick: the defaults are ticked there)
 '   choice unreadable (or not a choice) ..... picker,      why choiceUnreadable         (the picker overwrites it)
@@ -36,14 +37,12 @@ function LibraryRouteWhyNoChoice() as string
     return "noChoice"
 end function
 
-' Whether the picker screen exists yet (slice 5c flips this). Until then a picker route is followed as a fetch with what is stored, as before slice 5, so a build with
-' the router but no picker never strands a viewer. The slices ship together (docs/library-selection.md): no release goes out while this is false.
-function LibraryRoutePickerReady() as boolean
-    return false
-end function
-
 ' Where to go after the libraries were listed: { route, why } (the table above).
 function LibraryRoute(choice as dynamic, listed as dynamic) as object
+    ' A listing that is not a list is a garbled answer, not "the server has no libraries": an error (the panel's words must not claim a thing the server did not say).
+    if type(listed) <> "roArray"
+        return { route: LibraryRouteError(), why: "" }
+    end if
     if LibraryVideoEntries(listed).count() = 0
         return { route: LibraryRouteNoLibraries(), why: LibraryWhyNoVideoLibraries() }
     end if
@@ -87,17 +86,6 @@ function LibraryRouteAfterFetchFailure(failure as dynamic) as object
     return other
 end function
 
-' What a library route comes to for a scene that has the picker or not: the picker route is followed as a fetch until the picker is ready (LibraryRoutePickerReady).
-function LibraryRouteFollowed(route as dynamic) as string
-    if not LibraryIsText(route)
-        return LibraryRouteError()
-    end if
-    if RulesStrEq(route, LibraryRoutePicker()) and not LibraryRoutePickerReady()
-        return LibraryRouteFetch()
-    end if
-    return route
-end function
-
 ' What the scene does when the choice is saved while it is loading or showing the lineup (the picker's save, later the Libraries screen): "restart" cancels the
 ' running tasks and loads again from the top (cancel and refetch: a snapshot never outlives its fetch, so none can reflect an old choice), "ignore" when there is
 ' no session load to restart. `mode` is the scene's mode and `loadState` its load state (LiveScene.bs, ResultGate.bs).
@@ -108,8 +96,9 @@ function LibraryLoadOnChoiceChanged(mode as dynamic, loadState as dynamic) as st
     if not RulesStrEq(mode, "session")
         return "ignore"
     end if
-    for each state in ["loading", "choosing", "ready", "failed", "refused"]
-        if RulesStrEq(loadState, state)
+    ' Every load state of the scene (LiveLoadStates, ResultGate.bs: the one list) but "expired" (the load ended in SessionExpired and the scene is signing out) restarts.
+    for each state in LiveLoadStates()
+        if RulesStrEq(loadState, state) and not RulesStrEq(state, "expired")
             return "restart"
         end if
     end for
