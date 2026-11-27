@@ -14,7 +14,6 @@ sub init()
     m.syncing = false
     m.list.observeField("checkedState", "onChecked")
     m.button.observeField("buttonSelected", "onButton")
-    m.headline.text = LibraryPickerHeadline()
     m.subtitle.text = LibraryPickerSubtitle()
     m.next.text = LibraryPickerNextText()
 end sub
@@ -94,6 +93,10 @@ sub render()
         m.button.text = LibraryPickerRetryText()
         m.notice.text = ""
         return
+    end if
+    m.headline.text = LibraryPickerHeadline()
+    if m.top.mode = LibraryPickerModeChange()
+        m.headline.text = LibraryPickerLibrariesTitle()
     end if
     m.button.text = LibraryPickerButton()
     syncRows()

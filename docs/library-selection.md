@@ -94,3 +94,10 @@ the stored choice). LiveScene takes the picker back with an empty `libraryRoute`
 `finished.ids` is not used by the host yet (slice 6 uses it). The dialog beacons are one pair over the set of screens asking (`DialogBeaconStep`).
 
 For slice 6: `MainScene.onPickerExit` reads `m.picker.mode` at exit time, so the mode must not change between `show` and the exit. The picker refuses a press unless its route still carries canonical ids (`hide` empties the route, so a press queued before a hide stores nothing), and the router publishes no route without canonical ids.
+
+## The Libraries screen (slice 6)
+
+6a (this slice's pure part): the `libraryRoute` event has an eighth field, `mode` (`first` or `change`, default `first`: nothing changes today), the host sets the picker's mode from it, and the
+copy has the screen's title ("Libraries", Fire's settings_libraries_title). 6b opens the screen from a "Libraries" row in the guide menu (the guide model's menu item and its drawn chip move
+together in that PR, because the menu is drawn by hand), runs a read-only `LibrariesTask` for the listing and the stored choice, publishes the route with mode `change` without changing the scene's
+load state, and handles Done through the change rules (`LibraryChoicesChange`) and a reload (`libraryChoiceChanged`). Back in change mode dismisses without saving.

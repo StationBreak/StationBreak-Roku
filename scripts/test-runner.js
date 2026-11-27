@@ -2343,6 +2343,7 @@ jellyfinSection(
     "app/ResultGate",
     "app/LoadState",
     "app/DialogBeacon",
+    "ui/LibraryPicker",
     "app/LibraryRoute",
   ],
   "libraryroute.test.brs",
