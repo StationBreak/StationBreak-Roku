@@ -123,9 +123,40 @@ function LibraryRouteWhyOf(word as dynamic) as string
     return ""
 end function
 
+' The route words, in one place: what a plan's `route` can be. The host compares a published route against the constants (LibraryRoutePicker, LibraryRouteNoLibraries), never a literal.
+function LibraryRouteWords() as object
+    return [LibraryRouteFetch(), LibraryRoutePicker(), LibraryRouteNoLibraries(), LibraryRouteError()]
+end function
+
+' The longest display name an event carries (the listing parser caps names at the same 128 characters, JfCleanName).
+function LibraryRouteMaxNameChars() as integer
+    return 128
+end function
+
+' `text` as a display name for the host: text only (anything else is ""), without control characters (below 32 and DEL), at most LibraryRouteMaxNameChars() characters. The listing
+' parser (JfParseLibraries, JfParsePublicInfo) already cleans names with JfCleanName; the event copies defensively so the host never relies on a lane it does not import.
+function LibraryRouteCleanName(text as dynamic) as string
+    if not LibraryIsText(text)
+        return ""
+    end if
+    out = ""
+    for i = 1 to len(text)
+        code = Asc(Mid(text, i, 1))
+        if code >= 32 and code <> 127
+            out = out + Mid(text, i, 1)
+            if len(out) >= LibraryRouteMaxNameChars()
+                exit for
+            end if
+        end if
+    end for
+    return out
+end function
+
 ' The event LiveScene publishes on its `libraryRoute` field when the picker or the no-libraries panel is SHOWN (and only then: never for a restart, the generic card or a fetch): a
-' fixed payload { route, why, serverId, serverName, choice, listed }, exactly those six fields. `value` is the router's values (LibrariesTask.result.value) and `plan` the plan
-' { route, why }. A route that is not a picker or panel route, or a value that is not the router's, gives invalid (nothing to publish). `afterFetch` is not part of the contract.
+' fixed payload { route, why, serverId, serverName, choice, listed }, exactly those six fields, all COPIED (nothing of the router's value is passed through): `route` the constant
+' (LibraryRoutePicker or LibraryRouteNoLibraries), `why` one of the five fixed words or "", `serverId` a canonical id (else ""), `serverName` a cleaned string, `choice` { state, ids }
+' (state one of the three words, ids the canonical ids of a chosen one), `listed` [{ id, name, kind }] of the video libraries only, with cleaned names. `value` is the router's values
+' (LibrariesTask.result.value) and `plan` the plan { route, why }. A route that is not a picker or panel route, or a value that is not the router's, gives invalid (nothing to publish).
 function LibraryRouteEvent(plan as dynamic, value as dynamic) as dynamic
     if type(plan) <> "roAssociativeArray" or type(value) <> "roAssociativeArray"
         return invalid
@@ -133,8 +164,33 @@ function LibraryRouteEvent(plan as dynamic, value as dynamic) as dynamic
     if not LibraryIsText(plan.route)
         return invalid
     end if
-    if not RulesStrEq(plan.route, LibraryRoutePicker()) and not RulesStrEq(plan.route, LibraryRouteNoLibraries())
+    route = ""
+    if RulesStrEq(plan.route, LibraryRoutePicker())
+        route = LibraryRoutePicker()
+    else if RulesStrEq(plan.route, LibraryRouteNoLibraries())
+        route = LibraryRouteNoLibraries()
+    else
         return invalid
     end if
-    return { route: plan.route, why: LibraryRouteWhyOf(plan.why), serverId: value.serverId, serverName: value.serverName, choice: value.choice, listed: value.listed }
+    serverId = ""
+    if LibraryIdUsable(value.serverId)
+        serverId = value.serverId
+    end if
+    state = LibraryChoiceStateUnreadable()
+    ids = []
+    if type(value.choice) = "roAssociativeArray"
+        if LibraryChoiceIsUsable(value.choice)
+            state = LibraryChoiceStateChosen()
+            ids = LibraryChoiceIdsOf(value.choice)
+        else if LibraryIsText(value.choice.state)
+            if RulesStrEq(value.choice.state, LibraryChoiceStateAbsent())
+                state = LibraryChoiceStateAbsent()
+            end if
+        end if
+    end if
+    listed = []
+    for each library in LibraryVideoEntries(value.listed)
+        listed.push({ id: library.id, name: LibraryRouteCleanName(library.name), kind: library.kind })
+    end for
+    return { route: route, why: LibraryRouteWhyOf(plan.why), serverId: serverId, serverName: LibraryRouteCleanName(value.serverName), choice: { state: state, ids: ids }, listed: listed }
 end function

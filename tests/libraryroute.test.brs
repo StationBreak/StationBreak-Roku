@@ -128,6 +128,20 @@ sub main()
     end for
     check("a plan or a value that is not one publishes nothing", LibraryRouteEvent(invalid, value) = invalid and LibraryRouteEvent({ route: "picker", why: "" }, invalid) = invalid and LibraryRouteEvent(7, 7) = invalid)
 
+    ' ---- the event is a COPY: hostile or extra input never reaches the host ----
+    check("the route words are one list, and the event carries the constant", LibraryRouteWords().count() = 4 and LibraryRouteWords()[1] = "picker" and LibraryRouteEvent({ route: "picker", why: "" }, value).route = LibraryRoutePicker() and LibraryRouteEvent({ route: "PICKER", why: "" }, value) = invalid)
+    hostile = chr(7) + "Ho" + chr(10) + "me" + chr(127) + string(300, "x")
+    ev = LibraryRouteEvent({ route: "picker", why: "noChoice" }, { serverId: idOf(1), serverName: hostile, choice: absentChoice(), listed: [{ id: idOf(10), name: hostile, kind: "movies", extra: "leak", token: "secret" }], token: "secret", address: "http://leak.example" })
+    check("a hostile server name is cleaned: no control characters, capped at 128", ev.serverName = left(ev.serverName, 128) and len(ev.serverName) = 128 and instr(1, ev.serverName, chr(7)) = 0 and instr(1, ev.serverName, chr(10)) = 0 and instr(1, ev.serverName, chr(127)) = 0 and left(ev.serverName, 4) = "Home")
+    check("a library's name is cleaned the same way and an entry carries exactly id, name and kind", ev.listed.count() = 1 and ev.listed[0].count() = 3 and len(ev.listed[0].name) = 128 and ev.listed[0].id = idOf(10) and ev.listed[0].kind = "movies")
+    check("an extra field of the router's value, or of a library, never reaches the event", ev.count() = 6 and not ev.doesExist("token") and not ev.doesExist("address") and not ev.listed[0].doesExist("extra") and not ev.listed[0].doesExist("token"))
+    for each odd in [invalid, 7, {}, [], ["a"]]
+        check("a name that is not text is empty: " + FormatJson(odd), LibraryRouteEvent({ route: "picker", why: "" }, { serverId: idOf(1), serverName: odd, choice: absentChoice(), listed: listing() }).serverName = "")
+    end for
+    check("the listing keeps the video libraries only, and an id that is not canonical is dropped", LibraryRouteEvent({ route: "picker", why: "" }, { serverId: "nope", serverName: "n", choice: absentChoice(), listed: [library(10, "movies"), library(11, "podcasts"), { id: "bad", name: "n", kind: "movies" }, 7] }).listed.count() = 1 and LibraryRouteEvent({ route: "picker", why: "" }, { serverId: "nope", serverName: "n", choice: absentChoice(), listed: listing() }).serverId = "")
+    check("the choice is a copy of { state, ids }: a chosen one keeps its ids, anything else is absent or unreadable", LibraryRouteEvent({ route: "picker", why: "" }, { serverId: idOf(1), serverName: "n", choice: chosenChoice(ids([10, 11])), listed: listing() }).choice.ids.count() = 2 and LibraryRouteEvent({ route: "picker", why: "" }, { serverId: idOf(1), serverName: "n", choice: { state: "chosen", ids: ids([10]), extra: 1 }, listed: listing() }).choice.count() = 2 and LibraryRouteEvent({ route: "picker", why: "" }, { serverId: idOf(1), serverName: "n", choice: 7, listed: listing() }).choice.state = "unreadable" and LibraryRouteEvent({ route: "picker", why: "" }, { serverId: idOf(1), serverName: "n", choice: { state: "weird", ids: [] }, listed: listing() }).choice.state = "unreadable")
+    check("the state words are case-folded keys on a device: the table is for fixed lower-case words only (a header note), so a mixed-case word is not a state the scene sets", LoadStateChoiceAction("loading") = "restart")
+
     ' ---- the full cycles, pure (the scene follows these steps) ----
     gonePlan = LibraryRouteAfterFetchFailure({ ok: false, reason: "NoLibraries", causes: [], why: "chosenGone" })
     restarted = false
