@@ -2344,6 +2344,7 @@ jellyfinSection(
     "app/LoadState",
     "app/DialogBeacon",
     "ui/LibraryPicker",
+    "app/LibraryHost",
     "app/LibraryRoute",
   ],
   "libraryroute.test.brs",
@@ -4846,6 +4847,33 @@ section("6q component script closure", () => {
       /restorePickerFocus\(\)/.test(subOf(mainBs, "onSignOutClosed")) &&
       /hidePicker\(\)/.test(subOf(mainBs, "showSignIn")),
     "the picker screen does more than draw and press, or Back no longer goes through the existing Sign out question",
+  );
+  // The host's wiring of the two ways the picker is opened (convention checks; the decisions are pure and tested in 4u): the mode is snapshotted when the screen is shown, a way out is decided by
+  // LibraryExitAction over THAT snapshot, the Libraries screen's route is dropped for another user or while a picker is up, and MainScene assigns the event's mode without a second normalisation.
+  record(
+    "MainScene snapshots the mode at show and decides every way out with LibraryExitAction; a Libraries screen route is checked against the signed-in user and never replaces a picker that is up",
+    /m\.pickerMode = route\.mode/.test(subOf(mainBs, "showPickerFor")) &&
+      /m\.picker\.mode = route\.mode/.test(subOf(mainBs, "showPickerFor")) &&
+      /LibraryExitAction\(m\.pickerMode, outcome\.kind\)/.test(
+        subOf(mainBs, "onPickerExit"),
+      ) &&
+      !/m\.picker\.mode/.test(subOf(mainBs, "onPickerExit")) &&
+      /LibraryRouteIsCurrent\(route, m\.global\.session\)/.test(
+        subOf(mainBs, "onLibrariesScreen"),
+      ) &&
+      /m\.picker\.visible/.test(subOf(mainBs, "onLibrariesScreen")) &&
+      /m\.live\.libraryChoiceChanged = true/.test(
+        subOf(mainBs, "onPickerExit"),
+      ) &&
+      (mainBs.match(/m\.live\.libraryChoiceChanged = true/g) || []).length ===
+        1 &&
+      !/LibraryRoute\.bs|LibraryDefaults\.bs/.test(
+        fs.readFileSync(
+          path.join(root, "src", "components", "MainScene.xml"),
+          "utf-8",
+        ),
+      ),
+    "MainScene no longer snapshots the picker's mode, decides a way out another way, skips the user check on the Libraries screen route, or includes more of the library files than LibraryHost.bs",
   );
   record(
     "every component includes the scripts that the files it includes say they need, and every Needs header is readable",

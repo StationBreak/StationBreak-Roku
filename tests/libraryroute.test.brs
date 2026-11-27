@@ -48,6 +48,11 @@ function is(plan as object, route as string, why as string) as boolean
     return plan.route = route and plan.why = why
 end function
 
+' The event with the mode the production code must pass explicitly: the tests default it to the first pick.
+function evt(plan as dynamic, value as dynamic, mode = "first" as dynamic) as dynamic
+    return LibraryRouteEvent(plan, value, mode)
+end function
+
 sub main()
     m.total = 0
     m.failed = 0
@@ -119,35 +124,35 @@ sub main()
 
     ' ---- the libraryRoute event: a fixed payload, only for a picker or panel plan ----
     value = { serverId: idOf(1), userId: idOf(2), serverName: "Home", choice: absentChoice(), listed: listing() }
-    event = LibraryRouteEvent({ route: "picker", why: "noChoice", afterFetch: true }, value)
+    event = evt({ route: "picker", why: "noChoice", afterFetch: true }, value)
     check("the event has exactly the eight fields of the contract (afterFetch is not one), the mode defaulting to the first pick", event.count() = 8 and event.mode = "first" and event.userId = idOf(2) and event.route = "picker" and event.why = "noChoice" and event.serverId = idOf(1) and event.serverName = "Home" and event.choice.state = "absent" and event.listed.count() = 3)
-    check("a made-up why in a plan is dropped from the event", LibraryRouteEvent({ route: "noLibraries", why: "made up" }, value).why = "")
-    check("the panel's plan is published too", LibraryRouteEvent({ route: "noLibraries", why: "noVideoLibraries" }, value).route = "noLibraries")
+    check("a made-up why in a plan is dropped from the event", evt({ route: "noLibraries", why: "made up" }, value).why = "")
+    check("the panel's plan is published too", evt({ route: "noLibraries", why: "noVideoLibraries" }, value).route = "noLibraries")
     for each route in ["fetch", "error", "weird", 7, invalid]
-        check("a plan that is not shown (" + FormatJson(route) + ") publishes nothing", LibraryRouteEvent({ route: route, why: "" }, value) = invalid)
+        check("a plan that is not shown (" + FormatJson(route) + ") publishes nothing", evt({ route: route, why: "" }, value) = invalid)
     end for
-    check("a plan or a value that is not one publishes nothing", LibraryRouteEvent(invalid, value) = invalid and LibraryRouteEvent({ route: "picker", why: "" }, invalid) = invalid and LibraryRouteEvent(7, 7) = invalid)
+    check("a plan or a value that is not one publishes nothing", evt(invalid, value) = invalid and evt({ route: "picker", why: "" }, invalid) = invalid and evt(7, 7) = invalid)
 
     ' ---- the event is a COPY: hostile or extra input never reaches the host ----
-    check("the event carries the canonical route constant", LibraryRoutePicker() = "picker" and LibraryRouteNoLibraries() = "noLibraries" and LibraryRouteEvent({ route: "picker", why: "" }, value).route = LibraryRoutePicker() and LibraryRouteEvent({ route: "PICKER", why: "" }, value) = invalid)
+    check("the event carries the canonical route constant", LibraryRoutePicker() = "picker" and LibraryRouteNoLibraries() = "noLibraries" and evt({ route: "picker", why: "" }, value).route = LibraryRoutePicker() and evt({ route: "PICKER", why: "" }, value) = invalid)
     hostile = chr(7) + "Ho" + chr(10) + "me" + chr(127) + string(300, "x")
-    ev = LibraryRouteEvent({ route: "picker", why: "noChoice" }, { serverId: idOf(1), userId: idOf(2), serverName: hostile, choice: absentChoice(), listed: [{ id: idOf(10), name: hostile, kind: "movies", extra: "leak", token: "secret" }], token: "secret", address: "http://leak.example" })
+    ev = evt({ route: "picker", why: "noChoice" }, { serverId: idOf(1), userId: idOf(2), serverName: hostile, choice: absentChoice(), listed: [{ id: idOf(10), name: hostile, kind: "movies", extra: "leak", token: "secret" }], token: "secret", address: "http://leak.example" })
     check("a hostile server name is cleaned: no control characters, capped at 128", ev.serverName = left(ev.serverName, 128) and len(ev.serverName) = 128 and instr(1, ev.serverName, chr(7)) = 0 and instr(1, ev.serverName, chr(10)) = 0 and instr(1, ev.serverName, chr(127)) = 0 and left(ev.serverName, 4) = "Home")
     check("a library's name is cleaned the same way and an entry carries exactly id, name and kind", ev.listed.count() = 1 and ev.listed[0].count() = 3 and len(ev.listed[0].name) = 128 and ev.listed[0].id = idOf(10) and ev.listed[0].kind = "movies")
     check("an extra field of the router's value, or of a library, never reaches the event", ev.count() = 8 and not ev.doesExist("token") and not ev.doesExist("address") and not ev.listed[0].doesExist("extra") and not ev.listed[0].doesExist("token"))
-    check("the userId is copied from the router's snapshot when canonical", LibraryRouteEvent({ route: "picker", why: "" }, value).userId = idOf(2))
+    check("the userId is copied from the router's snapshot when canonical", evt({ route: "picker", why: "" }, value).userId = idOf(2))
     for each badId in [invalid, 7, "nope", "", ucase(idOf(171))]
-        check("a value whose userId is not canonical publishes nothing: " + FormatJson(badId), LibraryRouteEvent({ route: "picker", why: "" }, { serverId: idOf(1), userId: badId, serverName: "n", choice: absentChoice(), listed: listing() }) = invalid)
-        check("a value whose serverId is not canonical publishes nothing: " + FormatJson(badId), LibraryRouteEvent({ route: "picker", why: "" }, { serverId: badId, userId: idOf(2), serverName: "n", choice: absentChoice(), listed: listing() }) = invalid)
+        check("a value whose userId is not canonical publishes nothing: " + FormatJson(badId), evt({ route: "picker", why: "" }, { serverId: idOf(1), userId: badId, serverName: "n", choice: absentChoice(), listed: listing() }) = invalid)
+        check("a value whose serverId is not canonical publishes nothing: " + FormatJson(badId), evt({ route: "picker", why: "" }, { serverId: badId, userId: idOf(2), serverName: "n", choice: absentChoice(), listed: listing() }) = invalid)
     end for
-    check("a value with no ids at all publishes nothing", LibraryRouteEvent({ route: "picker", why: "" }, { serverName: "n", choice: absentChoice(), listed: listing() }) = invalid)
+    check("a value with no ids at all publishes nothing", evt({ route: "picker", why: "" }, { serverName: "n", choice: absentChoice(), listed: listing() }) = invalid)
     bidi = "A" + chr(8238) + "B" + chr(8234) + chr(8294) + chr(8297) + chr(8232) + chr(8233) + "C"
     check("bidi overrides and isolates and the line and paragraph separators are dropped from a name", LibraryRouteCleanName(bidi) = "ABC")
     for each odd in [invalid, 7, {}, [], ["a"]]
-        check("a name that is not text is empty: " + FormatJson(odd), LibraryRouteEvent({ route: "picker", why: "" }, { serverId: idOf(1), userId: idOf(2), serverName: odd, choice: absentChoice(), listed: listing() }).serverName = "")
+        check("a name that is not text is empty: " + FormatJson(odd), evt({ route: "picker", why: "" }, { serverId: idOf(1), userId: idOf(2), serverName: odd, choice: absentChoice(), listed: listing() }).serverName = "")
     end for
-    check("the listing keeps the video libraries only, and an id that is not canonical is dropped", LibraryRouteEvent({ route: "picker", why: "" }, { serverId: idOf(1), userId: idOf(2), serverName: "n", choice: absentChoice(), listed: [library(10, "movies"), library(11, "podcasts"), { id: "bad", name: "n", kind: "movies" }, 7] }).listed.count() = 1)
-    check("the choice is a copy of { state, ids }: a chosen one keeps its ids, anything else is absent or unreadable", LibraryRouteEvent({ route: "picker", why: "" }, { serverId: idOf(1), userId: idOf(2), serverName: "n", choice: chosenChoice(ids([10, 11])), listed: listing() }).choice.ids.count() = 2 and LibraryRouteEvent({ route: "picker", why: "" }, { serverId: idOf(1), userId: idOf(2), serverName: "n", choice: { state: "chosen", ids: ids([10]), extra: 1 }, listed: listing() }).choice.count() = 2 and LibraryRouteEvent({ route: "picker", why: "" }, { serverId: idOf(1), userId: idOf(2), serverName: "n", choice: 7, listed: listing() }).choice.state = "unreadable" and LibraryRouteEvent({ route: "picker", why: "" }, { serverId: idOf(1), userId: idOf(2), serverName: "n", choice: { state: "weird", ids: [] }, listed: listing() }).choice.state = "unreadable")
+    check("the listing keeps the video libraries only, and an id that is not canonical is dropped", evt({ route: "picker", why: "" }, { serverId: idOf(1), userId: idOf(2), serverName: "n", choice: absentChoice(), listed: [library(10, "movies"), library(11, "podcasts"), { id: "bad", name: "n", kind: "movies" }, 7] }).listed.count() = 1)
+    check("the choice is a copy of { state, ids }: a chosen one keeps its ids, anything else is absent or unreadable", evt({ route: "picker", why: "" }, { serverId: idOf(1), userId: idOf(2), serverName: "n", choice: chosenChoice(ids([10, 11])), listed: listing() }).choice.ids.count() = 2 and evt({ route: "picker", why: "" }, { serverId: idOf(1), userId: idOf(2), serverName: "n", choice: { state: "chosen", ids: ids([10]), extra: 1 }, listed: listing() }).choice.count() = 2 and evt({ route: "picker", why: "" }, { serverId: idOf(1), userId: idOf(2), serverName: "n", choice: 7, listed: listing() }).choice.state = "unreadable" and evt({ route: "picker", why: "" }, { serverId: idOf(1), userId: idOf(2), serverName: "n", choice: { state: "weird", ids: [] }, listed: listing() }).choice.state = "unreadable")
 
     ' ---- the full cycles, pure (the scene follows these steps) ----
     gonePlan = LibraryRouteAfterFetchFailure({ ok: false, reason: "NoLibraries", causes: [], why: "chosenGone" })
@@ -159,11 +164,25 @@ sub main()
     restarted = false
     check("cycle 2, step 1: a fetch fails, the router restarts", LibraryAfterFetchAction(gonePlan, restarted) = "restart")
     second = LibraryRoute(absentChoice(), listing())
-    check("cycle 2, step 2: the fresh listing routes to the picker (afterFetch is false), which is shown with a fixed event", second.route = "picker" and LibraryRouteEvent(second, value).why = "noChoice")
+    check("cycle 2, step 2: the fresh listing routes to the picker (afterFetch is false), which is shown with a fixed event", second.route = "picker" and evt(second, value).why = "noChoice")
 
-    check("the mode words are the picker model's", LibraryRouteModeFirst() = LibraryPickerModeFirst() and LibraryRouteModeChange() = LibraryPickerModeChange())
-    check("a change mode is carried, anything else is the first pick", LibraryRouteEvent({ route: "picker", why: "" }, value, "change").mode = "change" and LibraryRouteEvent({ route: "picker", why: "" }, value, "first").mode = "first" and LibraryRouteEvent({ route: "picker", why: "" }, value, "CHANGE").mode = "first" and LibraryRouteEvent({ route: "picker", why: "" }, value, 7).mode = "first" and LibraryRouteEvent({ route: "picker", why: "" }, value, invalid).mode = "first")
-    check("the mode does not change the other fields or the why filtering", LibraryRouteEvent({ route: "picker", why: "made up" }, value, "change").why = "" and LibraryRouteEvent({ route: "picker", why: "chosenGone" }, value, "change").why = "chosenGone" and LibraryRouteEvent({ route: "picker", why: "" }, value, "change").count() = 8)
+    check("the mode words are the picker model's", LibraryModeFirst() = LibraryPickerModeFirst() and LibraryModeChange() = LibraryPickerModeChange())
+    check("a change mode is carried, anything else is the first pick", evt({ route: "picker", why: "" }, value, "change").mode = "change" and evt({ route: "picker", why: "" }, value, "first").mode = "first" and evt({ route: "picker", why: "" }, value, "CHANGE").mode = "first" and evt({ route: "picker", why: "" }, value, 7).mode = "first" and evt({ route: "picker", why: "" }, value, invalid).mode = "first")
+    check("the mode does not change the other fields or the why filtering", evt({ route: "picker", why: "made up" }, value, "change").why = "" and evt({ route: "picker", why: "chosenGone" }, value, "change").why = "chosenGone" and evt({ route: "picker", why: "" }, value, "change").count() = 8)
+    ' ---- the host's decisions (LibraryHost.bs): the mode, what each way out does, whether a route is still the signed-in user's ----
+    check("a mode is change only for the exact word", LibraryModeOf("change") = "change" and LibraryModeOf("first") = "first" and LibraryModeOf("CHANGE") = "first" and LibraryModeOf("") = "first" and LibraryModeOf(7) = "first" and LibraryModeOf(invalid) = "first" and LibraryModeOf({}) = "first")
+    check("the first pick: Back asks the Sign out question, a saved choice and Retry reload", LibraryExitAction("first", "back") = "signOut" and LibraryExitAction("first", "finished") = "reload" and LibraryExitAction("first", "retry") = "reload")
+    check("the Libraries screen: Back dismisses without a reload, a saved choice and Retry reload", LibraryExitAction("change", "back") = "dismiss" and LibraryExitAction("change", "finished") = "reload" and LibraryExitAction("change", "retry") = "reload")
+    check("a made-up mode is the first pick, and a kind that is not one dismisses", LibraryExitAction("weird", "back") = "signOut" and LibraryExitAction(invalid, "back") = "signOut" and LibraryExitAction("first", "weird") = "dismiss" and LibraryExitAction("change", 7) = "dismiss" and LibraryExitAction("first", invalid) = "dismiss")
+    session = { baseUrl: "https://x", token: "secret", userId: idOf(2) }
+    check("a route is current for the signed-in user only", LibraryRouteIsCurrent({ userId: idOf(2) }, session) and not LibraryRouteIsCurrent({ userId: idOf(3) }, session))
+    for each odd in [invalid, 7, "x", {}, { userId: 7 }, { userId: "" }]
+        check("a route that is not a route of this user is stale: " + FormatJson(odd), not LibraryRouteIsCurrent(odd, session))
+    end for
+    for each odd in [invalid, 7, "x", {}, { userId: "" }, { userId: 7 }]
+        check("a session that is not a session of a user makes a route stale: " + FormatJson(odd), not LibraryRouteIsCurrent({ userId: idOf(2) }, odd))
+    end for
+
     ' ---- the dialog beacon pair over the screens asking (the sign-in, the picker): balanced across every path ----
     askers = {}
     sent = []

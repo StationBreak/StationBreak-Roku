@@ -101,3 +101,15 @@ For slice 6: `MainScene.onPickerExit` reads `m.picker.mode` at exit time, so the
 copy has the screen's title ("Libraries", Fire's settings_libraries_title). 6b opens the screen from a "Libraries" row in the guide menu (the guide model's menu item and its drawn chip move
 together in that PR, because the menu is drawn by hand), runs a read-only `LibrariesTask` for the listing and the stored choice, publishes the route with mode `change` without changing the scene's
 load state, and handles Done through the change rules (`LibraryChoicesChange`) and a reload (`libraryChoiceChanged`). Back in change mode dismisses without saving.
+
+### The publish contract of the two ways the picker is opened (6b)
+
+- `LiveScene.libraryRoute` is the FIRST PICK's field (a picker or no-libraries route from the router, mode `first`, state `picking`). `LiveScene.librariesScreen` is the Libraries screen's own field
+  (mode `change`, published by the guide's "Libraries" row after a read-only peek). They are separate observables, so a change event can never enter `showPicker`'s load-state path.
+- A change event never replaces a pending first pick: MainScene drops a `librariesScreen` route while a picker is up (there is no queue; the guide cannot be open while the first pick is).
+- A stale change event is dropped twice: LiveScene publishes only the result of its CURRENT peek task for the sign-in it began for (the same sender and fingerprint gate as the router's), and
+  takes it back with an empty `librariesScreen` when a load starts or the session ends; MainScene also compares the payload's `userId` with the live session's `userId` (a public id: `LibraryRouteIsCurrent`
+  reads nothing else, never the token) and the picker never reads the session.
+- A saved choice or Retry reloads through `libraryChoiceChanged` in either mode; Back reloads nothing (`LibraryExitAction`: first asks the Sign out question, change dismisses). MainScene snapshots the mode when it
+  shows the screen and decides every exit from that snapshot, so the mode cannot change between show and exit.
+- The mode vocabulary is owned by `LibraryHost.bs` (the event normalises it, `LibraryRouteEvent` requires it, MainScene assigns it unchanged).

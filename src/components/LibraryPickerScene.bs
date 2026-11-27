@@ -94,9 +94,10 @@ sub render()
         m.notice.text = ""
         return
     end if
-    m.headline.text = LibraryPickerHeadline()
     if m.top.mode = LibraryPickerModeChange()
         m.headline.text = LibraryPickerLibrariesTitle()
+    else
+        m.headline.text = LibraryPickerHeadline()
     end if
     m.button.text = LibraryPickerButton()
     syncRows()
