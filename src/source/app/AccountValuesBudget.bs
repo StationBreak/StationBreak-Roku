@@ -8,7 +8,22 @@
 ' The budget for writing the session, or the channel choices, of the account `serverId` / `userId`, over the registry `registry` and the channel-choices section
 ' `section` the caller writes into (the SAME handle its own writes use: the budget evicts from it).
 function AccountValuesBudgetNew(registry as dynamic, section as dynamic, serverId as dynamic, userId as dynamic) as object
-    return RegistryBudgetNew(registry, section, ViewerChoicesKey(serverId, userId), AccountValuesBudgetEvict, AccountValuesBudgetEvictable, RegistryBudgetReserve())
+    key = ViewerChoicesKey(serverId, userId)
+    if key = invalid
+        ' No account to protect: a budget that gives up NOTHING (rejected here, at construction, so a "" keep key never reaches an evict).
+        return RegistryBudgetNew(registry, section, "", AccountValuesBudgetNever, AccountValuesBudgetNone, RegistryBudgetReserve())
+    end if
+    return RegistryBudgetNew(registry, section, key, AccountValuesBudgetEvict, AccountValuesBudgetEvictable, RegistryBudgetReserve())
+end function
+
+' The evict of a budget for no account: nothing is given up.
+function AccountValuesBudgetNever(section as object, keepKey as string) as boolean
+    return false
+end function
+
+' The evictable of a budget for no account: no bytes.
+function AccountValuesBudgetNone(section as object, keepKey as string) as integer
+    return 0
 end function
 
 ' The library key that goes with `choicesKey` (the same account's), or "" when it is not an account's choices key (the evict and evictable then give up nothing at all).

@@ -490,7 +490,7 @@ sub onAuthenticated(result as object, origin as object)
     if made.ok
         ' The registry is small and shared with the viewer's stored channel choices: the write checks the space first and gives up the oldest OTHER accounts'
         ' choices before it would fail (#135); a failed write leaves a previous valid session as it was.
-        budget = AccountValuesBudgetNew(CreateObject("roRegistry"), ViewerChoicesOpen(), made.value.serverId, made.value.userId)
+        budget = AccountValuesBudgetNew(CreateObject("roRegistry"), AccountValuesOpen(), made.value.serverId, made.value.userId)
         stored = SessionStoreWrite(m.store, made.value, budget)
     end if
     if JfRevokeNeeded(made, stored)

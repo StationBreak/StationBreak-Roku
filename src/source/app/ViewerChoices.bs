@@ -11,7 +11,7 @@
 ' the engine switches an opt-in channel on only with the confirmation (LineupFromSnapshot.bs). A list of choices has each ID once and each
 ' override once.
 '
-' STORAGE. One registry value per account (server and user), in the section ViewerChoicesSectionName(), as plain text: the first line is
+' STORAGE. One registry value per account (server and user), in the section AccountValuesSectionName() (platform/AccountKey.bs), as plain text: the first line is
 ' the format ("choices 1"), then one line per choice, "<id> <state> <number or -> <optIn or ->". Nothing secret is in it; it holds catalog
 ' channel IDs and numbers only. A value that is not exactly this shape is read as no choices (never as part of them), and the size is
 ' capped well under the channel's whole registry (16 KB on a Roku), which the session needs too. Reading as no choices fails OPEN for a
