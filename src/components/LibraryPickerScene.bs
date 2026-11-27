@@ -11,8 +11,10 @@ sub init()
     m.headline = m.top.findNode("headline")
     m.subtitle = m.top.findNode("subtitle")
     m.pk = invalid
-    m.syncing = false
-    m.list.observeField("checkedState", "onChecked")
+    m.list.observeField("itemSelected", "onSelected")
+    m.list.observeField("itemFocused", "onFocused")
+    m.rowIds = []
+    m.focused = 0
     m.button.observeField("buttonSelected", "onButton")
     m.subtitle.text = LibraryPickerSubtitle()
     m.next.text = LibraryPickerNextText()
@@ -52,6 +54,7 @@ sub hide()
     m.top.visible = false
     m.top.asking = false
     m.pk = invalid
+    m.rowIds = []
     ' The route goes with the screen: a press queued before the hide finds neither a model nor ids to store under.
     m.top.route = {}
 end sub
@@ -134,19 +137,46 @@ sub render()
     m.button.focusable = done.enabled
 end sub
 
-' Puts the rows and their ticks on the list.
+' Whether a press edits the rows' titles in place (true) or the content is assigned again and the focus put back (false). In place is the default because assigning a list's content resets its focus to
+' its first row. THE ONE SWITCH: if a device (an older Roku OS) does not redraw a title edited in place, flip this to false: the content is assigned again and `m.list.jumpToItem` puts the focus back on the
+' row that was focused (m.focused, kept by onFocused for exactly this fallback), with no other change.
+function rowsInPlace() as boolean
+    return true
+end function
+
+' Puts the rows and their ticks on the list; the plan (pure: LibraryPickerRowsPlan) says whether that is a title edit, a content assignment with the focus put back, or a fresh list.
 sub syncRows()
-    m.syncing = true
+    rows = LibraryPickerRows(m.pk)
+    plan = LibraryPickerRowsPlan(rows, m.rowIds, rowsInPlace())
+    if plan = "retitle"
+        content = m.list.content
+        for i = 0 to rows.count() - 1
+            content.getChild(i).title = LibraryPickerRowTitle(rows[i], LibraryPickerKindText(rows[i].kind))
+        end for
+        return
+    end if
     content = CreateObject("roSGNode", "ContentNode")
-    checked = []
-    for each row in LibraryPickerRows(m.pk)
+    ids = []
+    for each row in rows
         item = content.createChild("ContentNode")
-        item.title = row.name + "  (" + LibraryPickerKindText(row.kind) + ")"
-        checked.push(row.ticked)
+        item.title = LibraryPickerRowTitle(row, LibraryPickerKindText(row.kind))
+        ids.push(row.id)
     end for
     m.list.content = content
-    m.list.checkedState = checked
-    m.syncing = false
+    m.rowIds = ids
+    if plan = "reassign"
+        m.list.jumpToItem = m.focused
+    else
+        m.focused = 0
+    end if
+end sub
+
+' Remembers the focused row (to put the focus back on it, and on the last row when it comes back from the button).
+sub onFocused(event as object)
+    index = event.getData()
+    if type(index) = "Integer" or type(index) = "roInt" or type(index) = "roInteger"
+        m.focused = index
+    end if
 end sub
 
 sub focusFirst()
@@ -159,12 +189,25 @@ sub focusFirst()
     end if
 end sub
 
-' A press on a row: the list says which ticks it now has; the model decides what that comes to.
-sub onChecked(event as object)
-    if m.syncing or m.pk = invalid
+' OK on a row: the model decides what the press comes to (LibraryPickerApplyTicks over the ticks with that row flipped), and only the titles are redrawn: the focus stays on the row.
+sub onSelected(event as object)
+    if m.pk = invalid
         return
     end if
-    m.pk = LibraryPickerApplyTicks(m.pk, event.getData()).state
+    index = event.getData()
+    rows = LibraryPickerRows(m.pk)
+    if type(index) <> "Integer" and type(index) <> "roInt" and type(index) <> "roInteger"
+        return
+    end if
+    if index < 0 or index >= rows.count()
+        return
+    end if
+    now = []
+    for i = 0 to rows.count() - 1
+        now.push(rows[i].ticked)
+    end for
+    now[index] = not now[index]
+    m.pk = LibraryPickerApplyTicks(m.pk, now).state
     render()
 end sub
 
@@ -196,7 +239,8 @@ function saveChoice(ids as object) as string
     return LibrarySetupSave(m.top.route.serverId, m.top.route.userId, ids)
 end function
 
-' Back never skips setup: the host asks the Sign out question (and nothing happens while the choice is being stored). Down from the list goes to the button, Up goes back.
+' Back never skips setup: the host asks the Sign out question (and nothing happens while the choice is being stored). A Down the list does not use (a LabelList does not wrap: at the last row it is
+' passed here) goes to the button, Up goes back to the last row.
 function onKeyEvent(key as string, press as boolean) as boolean
     if not press or m.pk = invalid
         return false
@@ -207,12 +251,17 @@ function onKeyEvent(key as string, press as boolean) as boolean
         end if
         return true
     end if
+    ' Down from the list (only when the LIST has the focus) goes to Continue; a disabled Continue (nothing ticked) is not focusable, so Down then stays on the last row.
     if key = "down" and m.list.hasFocus() and m.button.focusable
         m.button.setFocus(true)
         return true
     end if
     if key = "up" and m.button.hasFocus() and m.list.visible
         m.list.setFocus(true)
+        ' Back on the last row (the row Down left from).
+        if m.rowIds.count() > 0
+            m.list.jumpToItem = m.rowIds.count() - 1
+        end if
         return true
     end if
     return false

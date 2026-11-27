@@ -81,7 +81,7 @@ What the screen and its host (MainScene) can rely on, fixed before any scene cod
 
 ## The picker screen (slice 5c)
 
-`LibraryPickerScene` (a `CheckList`, a `Button` and `Label`s; standard components only) draws the model and presses; `MainScene` hosts it. `LiveScene.followRoute` calls
+`LibraryPickerScene` (a `LabelList`, a `Button` and `Label`s; standard components only) draws the model and presses; `MainScene` hosts it. `LiveScene.followRoute` calls
 `showPicker` for a picker or no-libraries route: the scene enters `picking` and publishes `libraryRoute` once (`LibraryRouteEvent`). MainScene shows the screen, brackets its wait
 with the dialog beacons like the sign-in, and on `finished` or `retry` sets `libraryChoiceChanged` so the load restarts from the top (the store is read again). The screen is always the
 first pick in this slice: whatever was stored is not shown, so a corrupt value is overwritten and a choice whose libraries are all gone is chosen again from the defaults. Back asks the
@@ -125,3 +125,19 @@ one failure place. MainScene shows the screen over the picture; Done goes throug
 canonical still ends in the unavailable screen and nothing is a silent no-op after the guide closed; a listing with no video library opens the picker's no-libraries panel (Retry reloads). The peek ends on the current node's
 answer whatever the gate says, is stopped when the guide or Channels open (and a peek is not started while Channels is open), and MainScene does not open the screen over the Sign out question (`modalUp`) or a picker that is up.
 The load-failed phase is reached only by the Libraries screen's unavailable route (the first pick's failures are handled before it is shown, so its Retry is unaffected); the picker's render resets the button every time.
+
+### The picker's focus (device batch finding)
+
+A device batch found two blockers in the first version: a `CheckList` wraps from its last row to its first (a thin divider marks the wrap), so Down never left the list and Continue could not be reached; and
+re-assigning the list's content on every press reset the focus to the first row. Root cause and fix: the list is now a `LabelList` (`vertFocusAnimationStyle="floatingFocus"`: no wrap, so a Down at the last row is
+passed to the scene, which moves the focus to the button; Up returns to the last row with `jumpToItem`), each row's title carries its tick (`[x]` or `[ ]`), the content is assigned only when the set of rows
+changes, and a press (`itemSelected`) updates the titles in place so the focus stays on the pressed row. The bullet dot seen beside the button is the standard `Button`'s default icon slot: the button now sets
+`iconUri` and `focusedIconUri` to empty (UNVERIFIED on a device: the fields are documented, but the dot was not seen here). Device check: Down from the last row reaches Continue, Up returns to the last row, OK keeps the
+focus on the row, no wrap divider, no dot.
+
+**In-place title edit and its fallback.** The title edit is the one thing not proven on a device (a `LabelList` should redraw a changed `ContentNode` title). If an older Roku OS does not redraw it, flip the one
+constant `rowsInPlace()` in `LibraryPickerScene.bs` to `false`: the content is then assigned again and `jumpToItem` puts the focus back on the row that was focused (`m.focused`, kept by `onFocused` for this
+only). The decision (in place, assign again, or a fresh list) is the pure `LibraryPickerRowsPlan`, tested headless. A disabled Continue (nothing ticked) is not focusable, so Down then stays on the last row.
+
+**Calls made.** The `[x]` / `[ ]` mark is a visual departure from Fire's checkbox. The proper upgrade, if the owner wants the look, is a `MarkupList` with a custom item and a check icon; not done here (a larger
+change with its own focus rules).

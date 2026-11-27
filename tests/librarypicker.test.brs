@@ -236,5 +236,13 @@ sub main()
     nothing = LibraryPickerSubmit(noneTicked, fakeSaved)
     check("Submit with nothing ticked never calls the save", nothing.effect = invalid and m.savedIds.count() = 0)
 
+    ' ---- the rows on the list: titles, and in place vs assigned again ----
+    check("a ticked row's title is [x], name and kind", LibraryPickerRowTitle({ ticked: true, name: "Films" }, "Movies") = "[x] Films  (Movies)")
+    check("an unticked row's title is [ ]", LibraryPickerRowTitle({ ticked: false, name: "Shows" }, "TV") = "[ ] Shows  (TV)")
+    planRows = [{ id: "a" }, { id: "b" }]
+    check("the same ids are updated in place", LibraryPickerRowsPlan(planRows, ["a", "b"], true) = "retitle")
+    check("the same ids with the fallback switch off are assigned again", LibraryPickerRowsPlan(planRows, ["a", "b"], false) = "reassign")
+    check("changed ids, a changed count, or nothing shown yet rebuild", LibraryPickerRowsPlan(planRows, ["a", "c"], true) = "rebuild" and LibraryPickerRowsPlan(planRows, ["a"], true) = "rebuild" and LibraryPickerRowsPlan(planRows, [], true) = "rebuild" and LibraryPickerRowsPlan([], [], true) = "rebuild")
+
     print "DONE " + str(m.total).trim() + " checks, " + str(m.failed).trim() + " failed"
 end sub
