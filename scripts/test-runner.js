@@ -4734,6 +4734,54 @@ section("6q component script closure", () => {
       setStates.every((x) => x === "" || stateList.includes(x)),
     `LiveScene sets [${[...new Set(setStates)].join(", ")}], the list is [${stateList.join(", ")}]`,
   );
+  // Every way out of "picking" goes through startLibraryLoad or endSession (both take the picker back with clearLibraryRoute), or is gated away while it is up: the load state is set only
+  // at the sites below (the task results that set it are gated on the "loading", "choosing" and "ready" states by ResultGate.bs), the mode only where noted, and the synthetic switch
+  // returns while a session is active. A NEW site fails this check so that someone decides how it leaves "picking".
+  const siteSubs = (re) => {
+    const names = new Set();
+    let inSub = "";
+    for (const line of scene.split("\n")) {
+      const head = /^\s*(?:sub|function)\s+(\w+)\b/i.exec(line);
+      if (head !== null) inSub = head[1];
+      if (re.test(line)) names.add(inSub);
+    }
+    return [...names].sort();
+  };
+  const loadStateSites = siteSubs(/^\s*m\.loadState = "/);
+  const modeSites = siteSubs(/^\s*m\.mode = "/);
+  record(
+    "every way out of the picking state is accounted for: the load state and the mode are set only at the known sites, and the synthetic switch yields to a session",
+    JSON.stringify(loadStateSites) ===
+      JSON.stringify(
+        [
+          "endSession",
+          "init",
+          "loadFailed",
+          "onLineup",
+          "onSnapshotResult",
+          "showLoadFailedCard",
+          "showPicker",
+          "startLibraryLoad",
+        ].sort(),
+      ) &&
+      JSON.stringify(modeSites) ===
+        JSON.stringify(
+          [
+            "endSession",
+            "init",
+            "onStreamChanged",
+            "onSyntheticLibraryChanged",
+            "startLibraryLoad",
+          ].sort(),
+        ) &&
+      /activeSession\(\) <> invalid[\s\S]*return/.test(
+        subOf(scene, "onSyntheticLibraryChanged"),
+      ) &&
+      /m\.mode = ""[\s\S]*m\.mode = "standin"/.test(
+        subOf(scene, "onStreamChanged"),
+      ),
+    `load state set in [${loadStateSites.join(", ")}], mode set in [${modeSites.join(", ")}]: a new site must leave "picking" through startLibraryLoad or endSession`,
+  );
   // CONVENTION CHECKS (textual): these read source text, so they catch the usual slips and not a determined one; the store and task code are what guard the token.
   const libTask = strip("LibrariesTask.bs");
   const libXml = fs.readFileSync(
@@ -4790,6 +4838,7 @@ section("6q component script closure", () => {
       !/m\.picker\.setFocus/.test(mainBs) &&
       /callFunc\("focus"\)/.test(subOf(mainBs, "restorePickerFocus")) &&
       /hidePicker\(\)/.test(subOf(mainBs, "onLibraryRoute")) &&
+      /routeUsable\(\)/.test(subOf(pickerScene, "onButton")) &&
       /LibraryPickerSubmit\(/.test(pickerScene) &&
       /LibraryPickerApplyTicks\(/.test(pickerScene) &&
       (mainBs.match(/Sign out of this server\?/g) || []).length === 1 &&

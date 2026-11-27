@@ -151,9 +151,9 @@ end function
 
 ' The event LiveScene publishes on its `libraryRoute` field when the picker or the no-libraries panel is SHOWN (and only then: never for a restart, the generic card or a fetch): a
 ' fixed payload { route, why, serverId, userId, serverName, choice, listed }, exactly those seven fields, all COPIED (nothing of the router's value is passed through): `route` the constant
-' (LibraryRoutePicker or LibraryRouteNoLibraries), `why` one of the five fixed words or "", `serverId` and `userId` canonical ids (else ""; the userId is the one of the session the router used, so the picker never pairs a server id with the user of a later session), `serverName` a cleaned string, `choice` { state, ids }
+' (LibraryRoutePicker or LibraryRouteNoLibraries), `why` one of the five fixed words or "", `serverId` and `userId` canonical ids (a value without both gives invalid: the picker never stores under an empty id; the userId is the one of the session the router used, so the picker never pairs a server id with the user of a later session), `serverName` a cleaned string, `choice` { state, ids }
 ' (state one of the three words, ids the canonical ids of a chosen one), `listed` [{ id, name, kind }] of the video libraries only, with cleaned names. `value` is the router's values
-' (LibrariesTask.result.value) and `plan` the plan { route, why }. A route that is not a picker or panel route, or a value that is not the router's, gives invalid (nothing to publish).
+' (LibrariesTask.result.value) and `plan` the plan { route, why }. A route that is not a picker or panel route, a value that is not the router's, or one without canonical ids, gives invalid (nothing to publish).
 function LibraryRouteEvent(plan as dynamic, value as dynamic) as dynamic
     if type(plan) <> "roAssociativeArray" or type(value) <> "roAssociativeArray"
         return invalid
@@ -169,14 +169,12 @@ function LibraryRouteEvent(plan as dynamic, value as dynamic) as dynamic
     else
         return invalid
     end if
-    serverId = ""
-    if LibraryIdUsable(value.serverId)
-        serverId = value.serverId
+    ' The picker stores under the route's own ids: a route without both is not shown (nothing to publish: the scene shows the generic card).
+    if not LibraryIdUsable(value.serverId) or not LibraryIdUsable(value.userId)
+        return invalid
     end if
-    userId = ""
-    if LibraryIdUsable(value.userId)
-        userId = value.userId
-    end if
+    serverId = value.serverId
+    userId = value.userId
     state = LibraryChoiceStateUnreadable()
     ids = []
     if type(value.choice) = "roAssociativeArray"

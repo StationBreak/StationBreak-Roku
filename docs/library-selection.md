@@ -92,3 +92,5 @@ The host never sets focus on the picker group itself (`setFocus` on a group focu
 button), and the host calls `focus` after the Sign out question is cancelled. The host sets `mode` ("first" now; "change" is slice 6, where Back dismisses without saving and `show` shows
 the stored choice). LiveScene takes the picker back with an empty `libraryRoute` whenever a load starts or the session ends, so a second sign-in never leaves it up on the old route.
 `finished.ids` is not used by the host yet (slice 6 uses it). The dialog beacons are one pair over the set of screens asking (`DialogBeaconStep`).
+
+For slice 6: `MainScene.onPickerExit` reads `m.picker.mode` at exit time, so the mode must not change between `show` and the exit. The picker refuses a press unless its route still carries canonical ids (`hide` empties the route, so a press queued before a hide stores nothing), and the router publishes no route without canonical ids.

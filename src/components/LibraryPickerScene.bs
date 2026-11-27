@@ -48,7 +48,27 @@ sub hide()
     m.top.visible = false
     m.top.asking = false
     m.pk = invalid
+    ' The route goes with the screen: a press queued before the hide finds neither a model nor ids to store under.
+    m.top.route = {}
 end sub
+
+' Whether the route still carries the canonical server id and user id this picker stores under (false after hide, or for anything but a published route).
+function routeUsable() as boolean
+    route = m.top.route
+    if type(route) <> "roAssociativeArray"
+        return false
+    end if
+    for each key in ["serverId", "userId"]
+        id = route.lookup(key)
+        if type(id) <> "String" and type(id) <> "roString"
+            return false
+        end if
+        if StrictId(id) = invalid
+            return false
+        end if
+    end for
+    return true
+end function
 
 ' Draws the model's state.
 sub render()
@@ -124,7 +144,7 @@ end sub
 
 ' The button: Retry on the no-libraries panel, else Done (the model decides, and stores through saveChoice).
 sub onButton()
-    if m.pk = invalid
+    if m.pk = invalid or not routeUsable()
         return
     end if
     if m.pk.phase = LibraryPickerPhaseNoLibraries()
