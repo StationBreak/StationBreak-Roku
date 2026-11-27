@@ -4909,6 +4909,36 @@ section("6q component script closure", () => {
     "the Libraries screen's peek touches the first pick's field or the load state, skips LibraryPeekOutcome, can stay set after a dropped answer, or is not stopped with a load, a sign-out, the guide or Channels",
   );
   const pickerRender = subOf(pickerScene, "render");
+  // The picker's key wiring (a device batch found a CheckList that wrapped past its last row, so Continue could not be reached, and a focus that jumped to the first row after every OK): the list is a
+  // LabelList (it does not wrap: a Down at its last row reaches the scene), a press only updates the rows' titles in place (the content is assigned only when the set of rows changes, because assigning it
+  // resets the focus), Down reaches the button and Up goes back to the last row. Convention checks: the device is the proof (docs/library-selection.md).
+  const pickerXml = fs.readFileSync(
+    path.join(root, "src", "components", "LibraryPickerScene.xml"),
+    "utf-8",
+  );
+  record(
+    "the picker's list does not wrap and keeps its focus: a LabelList, content assigned only when the rows change, presses redraw titles in place, Down goes to the button and Up to the last row",
+    /<LabelList id="list"[^>]*vertFocusAnimationStyle="floatingFocus"/.test(
+      pickerXml,
+    ) &&
+      !/<CheckList/.test(pickerXml) &&
+      /<Button id="button"[^>]*iconUri=""/.test(pickerXml) &&
+      (pickerScene.match(/m\.list\.content = /g) || []).length === 1 &&
+      /if not sameIds\([^)]*\)[\s\S]*m\.list\.content = [\s\S]*else/.test(
+        subOf(pickerScene, "syncRows"),
+      ) &&
+      !/checkedState/.test(pickerScene) &&
+      /observeField\("itemSelected", "onSelected"\)/.test(pickerScene) &&
+      /LibraryPickerApplyTicks\(/.test(subOf(pickerScene, "onSelected")) &&
+      !/m\.list\.content = /.test(subOf(pickerScene, "onSelected")) &&
+      /key = "down"[\s\S]*m\.button\.setFocus\(true\)/.test(
+        pickerScene.slice(pickerScene.search(/^function onKeyEvent\(/m)),
+      ) &&
+      /key = "up"[\s\S]*m\.list\.setFocus\(true\)[\s\S]*jumpToItem/.test(
+        pickerScene.slice(pickerScene.search(/^function onKeyEvent\(/m)),
+      ),
+    "the picker's list wraps again (a CheckList or a floating-focus change), reassigns its content on a press, or Down no longer reaches the button",
+  );
   record(
     "the picker's render resets the button (visible and focusable) before any phase turns it off",
     /m\.button\.visible = true\s*\n\s*m\.button\.focusable = true[\s\S]*LibraryPickerPhaseLoadFailed\(\)/.test(
