@@ -58,6 +58,7 @@ sub main()
     check("a snapshot result while loading, from the current node, with a session, is taken", ResultGateSnapshot(viewOf("session", "loading"), { ok: true, value: {} }))
     check("a cancelled task's result is never acted on, whatever node sent it", not ResultGateSnapshot(viewOf("session", "loading"), { ok: false, reason: "Cancelled", causes: [] }) and ResultGateCancelledReason() = "Cancelled")
     check("a peek result is taken in the ready state, from the current node, for this sign-in", ResultGatePeek(viewOf("session", "ready"), { ok: true, value: {} }) and ResultGatePeek(viewOf("session", "ready"), { ok: false, reason: "Timeout" }))
+    check("a peek result is also taken after a refusal (the empty guide's Libraries row), not after a failure", ResultGatePeek(viewOf("session", "refused"), { ok: true, value: {} }) and not ResultGatePeek(viewOf("session", "failed"), { ok: true }))
     check("a peek result is dropped in any other state, mode or sender, and when cancelled", not ResultGatePeek(viewOf("session", "loading"), { ok: true }) and not ResultGatePeek(viewOf("session", "picking"), { ok: true }) and not ResultGatePeek(viewOf("synthetic", "ready"), { ok: true }) and not ResultGatePeek(viewOf("session", "ready"), { ok: false, reason: "Cancelled" }) and not ResultGatePeek(viewOf("session", "ready"), invalid) and not ResultGatePeek(viewOf("session", "ready"), { ok: "yes" }))
     stalePeek = viewOf("session", "ready")
     stalePeek.senderCurrent = false

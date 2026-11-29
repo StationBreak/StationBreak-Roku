@@ -551,5 +551,17 @@ sub main()
     check("details: a later programme says when it starts", left(futureDetails.timeLine, 6) = "Starts")
     check("details: starts in N minutes when soon", instr(1, futureDetails.timeLine, "in ") > 0)
     check("details: no focus is an empty panel", GuideDetailsFor(demoModel, invalid, demoNow, -300).title = "")
+    ' ---- the guide over an empty lineup (a refused load): no cell to focus, and the menu row still reaches Libraries and Sign out ----
+    emptyModel = GuideBuildModel({ channels: [], items: {} }, demoNow, GuideWindowSpanMs())
+    emptyOpen = GuideStateOpen(emptyModel, "", demoNow)
+    check("an empty lineup builds a model with no rows and opens with nothing focused", emptyModel.rows.count() = 0 and emptyOpen.focus = invalid and emptyOpen.onMenu = false)
+    emptyMenu = GuideStateKey(emptyModel, emptyOpen, "back", "", demoNow)
+    check("empty: the first Back goes to the menu, exits nothing", emptyMenu.state.onMenu = true and emptyMenu.action.kind = "none")
+    toSignOut = GuideStateKey(emptyModel, emptyMenu.state, "left", "", demoNow)
+    toLibraries = GuideStateKey(emptyModel, toSignOut.state, "left", "", demoNow)
+    check("empty: Left from Exit reaches Sign out, then Libraries", GuideMenuItem(toSignOut.state) = "signOut" and GuideMenuItem(toLibraries.state) = "libraries")
+    check("empty: OK on Libraries and on Sign out do those", GuideStateKey(emptyModel, toLibraries.state, "OK", "", demoNow).action.kind = "libraries" and GuideStateKey(emptyModel, toSignOut.state, "OK", "", demoNow).action.kind = "signOut")
+    check("empty: Back on the menu exits, and the hints are readable", GuideStateKey(emptyModel, emptyMenu.state, "back", "", demoNow).action.kind = "exit" and GuideHints(emptyModel, toLibraries.state, "", demoNow).ok = "OK  Libraries")
+
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

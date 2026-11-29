@@ -141,3 +141,17 @@ only). The decision (in place, assign again, or a fresh list) is the pure `Libra
 
 **Calls made.** The `[x]` / `[ ]` mark is a visual departure from Fire's checkbox. The proper upgrade, if the owner wants the look, is a `MarkupList` with a custom item and a check icon; not done here (a larger
 change with its own focus rules).
+
+### The refused card is not a dead end (device batch finding)
+
+**Finding.** With a lineup that was refused (too few titles to fill the channels) the card said "Press OK to try again" and only OK (retry) and Back (exit) did anything: no way to the Libraries screen or Sign
+out, and a relaunch showed the same card.
+
+**Fire's reading (pinned reference 94c4c413, read only).** Fire has no "refused" panel. A signed-in lineup with no channel is the slate `NoChannels` ("NOTHING ON THE AIR", detail "BACK, THEN MENU › CHANNELS"),
+a lost library choice is `NoLibraries` ("NOTHING ON THE SHELF", detail "BACK, THEN MENU › SETTINGS › LIBRARIES"); both are in the `OFF_SCREEN` set (no flipping) and both leave Back to the guide, which with no
+grid says "Nothing on the guide yet" and still has its menu row (Channels, Libraries, Sign out). So on Fire the viewer is never stuck: Back opens the guide, Back again the menu.
+
+**Fix.** After a refusal Back (and the options key) opens the guide over the card with an empty model (`openEmptyGuide`): no cell is focused, the first Back goes to the menu row, Left reaches Sign out and
+Libraries. Libraries opens the same peek and picker as on air (the result gate and `openLibraries` now accept the "refused" load state as well as "ready"); a saved choice reloads (`LoadStateActions` already
+said refused restarts). The keys are the pure `LoadStateRestKey` (OK retries after a failure or a refusal; Back and options open the menu after a refusal only). A failed load keeps OK and Back as before:
+the peek needs the server. Calls made: no copy change (the card line is the widest card text, docs/certification.md); a hint such as "Back for the menu" is draft copy for the owner.
