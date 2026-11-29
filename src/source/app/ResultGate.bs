@@ -148,8 +148,8 @@ function ResultGateSnapshot(view as object, result as dynamic) as boolean
     return true
 end function
 
-' Whether a LibrariesTask result for the Libraries screen's PEEK (the guide's row: the lineup is on air, so the load state is "ready") is to be used: the same node, session and sign-in
-' checks as a snapshot's, in the "ready" state; a cancelled result never is.
+' Whether a LibrariesTask result for the Libraries screen's PEEK (the guide's row: the lineup is on air, so the load state is "ready", or the empty guide's after a refusal, "refused") is to be used: the same node, session and sign-in
+' checks as a snapshot's, in those states; a cancelled result never is.
 function ResultGatePeek(view as object, result as dynamic) as boolean
     if not ResultGateIsObject(view) or not ResultGateIsObject(result)
         return false
@@ -160,7 +160,7 @@ function ResultGatePeek(view as object, result as dynamic) as boolean
     if not ResultGateIsText(view.mode) or not ResultGateIsText(view.loadState)
         return false
     end if
-    if view.mode <> "session" or view.loadState <> "ready"
+    if view.mode <> "session" or not ResultGateIsOneOf(view.loadState, ["ready", "refused"])
         return false
     end if
     if not ResultGateSameSignIn(view)

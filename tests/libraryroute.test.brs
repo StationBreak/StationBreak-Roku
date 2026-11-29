@@ -275,6 +275,9 @@ sub main()
     for each state in states
         check("the table classifies " + state + " as restart or ignore", actions[state] = "restart" or actions[state] = "ignore")
     end for
+    check("OK retries after a failure or a refusal", LoadStateRestKey("session", "failed", "OK") = "retry" and LoadStateRestKey("session", "refused", "OK") = "retry")
+    check("Back and the options key open the menu only after a refusal", LoadStateRestKey("session", "refused", "back") = "menu" and LoadStateRestKey("session", "refused", "options") = "menu" and LoadStateRestKey("session", "failed", "back") = "" and LoadStateRestKey("session", "ready", "back") = "" and LoadStateRestKey("session", "loading", "OK") = "")
+    check("the rest keys are for the session mode only, and other keys are not taken", LoadStateRestKey("synthetic", "refused", "OK") = "" and LoadStateRestKey("", "refused", "back") = "" and LoadStateRestKey("session", "refused", "up") = "" and LoadStateRestKey(invalid, invalid, invalid) = "")
     check("picking is a state of the table and restarts", LoadStateChoiceAction("picking") = "restart" and LibraryLoadOnChoiceChanged("session", "picking") = "restart")
     check("a choice saved after the scene was torn down (mode reset) is ignored, whatever state is left", LibraryLoadOnChoiceChanged("", "picking") = "ignore" and LibraryLoadOnChoiceChanged("", "ready") = "ignore")
     check("a word that is not in the table is ignored", LoadStateChoiceAction("weird") = "ignore" and LoadStateChoiceAction("") = "ignore" and LoadStateChoiceAction(7) = "ignore")

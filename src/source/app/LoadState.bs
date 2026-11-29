@@ -54,3 +54,23 @@ function LibraryLoadOnChoiceChanged(mode as dynamic, loadState as dynamic) as st
     end if
     return LoadStateChoiceAction(loadState)
 end function
+
+' What a key does on the card the scene rests on after a load that ended, from the scene's mode and load state: "retry" (OK, after a failure or a refusal: load again), "menu" (Back or the options key
+' after a refusal: the guide opens with no channels, so the menu row's Libraries and Sign out are reachable; Fire's empty slate sends Back to the guide and its menu the same way) or "" (nothing here: the
+' key goes on to the rest of the scene). A failed load has no menu entry: the Libraries peek needs the server, and the card says to try again.
+function LoadStateRestKey(mode as dynamic, loadState as dynamic, key as dynamic) as string
+    if mode <> "session"
+        return ""
+    end if
+    if loadState = "failed" or loadState = "refused"
+        if key = "OK"
+            return "retry"
+        end if
+    end if
+    if loadState = "refused"
+        if key = "back" or key = "options"
+            return "menu"
+        end if
+    end if
+    return ""
+end function
