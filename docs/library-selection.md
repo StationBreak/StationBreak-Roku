@@ -64,7 +64,7 @@ What the screen and its host (MainScene) can rely on, fixed before any scene cod
 - The load states are one table (`LoadState.bs`, `LoadStateActions`): every state is classified as restart or ignore for a saved choice, so a new state must be classified.
   `LibraryRoute.bs` does not depend on `ResultGate.bs` any more.
 - BACK on the first-run picker (reference: Fire's Back goes to its "Signed in as ... Continue / Switch user" screen, so Back never skips setup and never leaves the viewer on a
-  dead screen): Back opens the existing Sign out question (`Sign out of this server?`, the same dialog and words as the live scene's, no new copy); cancelling it returns to the
+  dead screen): Back opens the Sign out question (the same dialog as the guide's Sign out row, in Fire's words since #183, with "Stay signed in" focused, so Back then OK never signs out); cancelling it returns to the
   picker; confirming signs out through `SignInScene.signOut`, as everywhere else. It never saves, never fetches and never leaves the picker without a stored choice or a
   sign-out. On the later Libraries screen (`change` mode) Back leaves without saving. While a save is running Back does nothing (`LibraryPickerBack`).
 
@@ -85,7 +85,7 @@ What the screen and its host (MainScene) can rely on, fixed before any scene cod
 `showPicker` for a picker or no-libraries route: the scene enters `picking` and publishes `libraryRoute` once (`LibraryRouteEvent`). MainScene shows the screen, brackets its wait
 with the dialog beacons like the sign-in, and on `finished` or `retry` sets `libraryChoiceChanged` so the load restarts from the top (the store is read again). The screen is always the
 first pick in this slice: whatever was stored is not shown, so a corrupt value is overwritten and a choice whose libraries are all gone is chosen again from the defaults. Back asks the
-existing Sign out question (no new copy); cancelling returns the focus to the picker. The words are `src/source/ui/LibraryPickerCopy.bs` (Fire's strings verbatim where they exist, the
+Sign out question (Fire's words, "Stay signed in" focused); cancelling returns the focus to the picker. The words are `src/source/ui/LibraryPickerCopy.bs` (Fire's strings verbatim where they exist, the
 gaps marked); the copy table is in the slice 5c PR for Phil's approval, which gates the merge.
 
 The host never sets focus on the picker group itself (`setFocus` on a group focuses the group, not its children): `show()` and a `focus` function take the focus to the list (or the Retry
@@ -142,6 +142,16 @@ only). The decision (in place, assign again, or a fresh list) is the pure `Libra
 **Calls made.** The `[x]` / `[ ]` mark is a visual departure from Fire's checkbox. The proper upgrade, if the owner wants the look, is a `MarkupList` with a custom item and a check icon; not done here (a larger
 change with its own focus rules).
 
+### The Sign out question and Back on the picker (device batch finding)
+
+**Copy.** The dialog read "Sign out of this server? You will need your user name and password to sign in again.", which is not Fire's text (and wrong after Quick Connect). Fire's question
+(`settings_sign_out_question`, `settings_sign_out_note`, `settings_sign_out_stay`, `settings_sign_out`, pinned reference 94c4c413) is now used verbatim: "Sign out?", "You'll need to sign in again on this TV.",
+the buttons "Stay signed in" (first, so the focused one) and "Sign out". Fire also names the server ("Signed in to <name>"); not added here.
+
+**Back on the picker or the no-libraries panel.** Fire's picker hands Back to its caller, which goes to "Signed in as" (a screen with Switch user); the viewer is never signed out silently
+(`LibrariesScreen.kt`, `SignedInViewModel.kt`). Here Back asks the Sign out question, and the old dialog had "Sign out" focused, so Back then OK landed on the empty Server address screen. With "Stay signed in" focused
+Back then OK returns to the picker, as Fire's Back never signs out. A "Signed in as" screen is not built; the question is the stand-in (a Call made).
+
 ### The refused card is not a dead end (device batch finding)
 
 **Finding.** With a lineup that was refused (too few titles to fill the channels) the card said "Press OK to try again" and only OK (retry) and Back (exit) did anything: no way to the Libraries screen or Sign
@@ -167,4 +177,3 @@ and the answer (the list, the unavailable line or the no-libraries panel) replac
 over the picture. Any answer that shows nothing (a sign-out, a dropped result) clears the loading line first. The wait is bounded: each of the peek's two calls waits at most `LibraryPeekWaitMs()` (8 s), so an unreachable
 server reads "Can't connect to your server" after about 8 s, 16 s at the very most; the first load keeps the 20 s probe. 8 s is this port's choice, not a reference value (a device measurement could settle it).
 Also here (crew:security NITs on the refused menu): `openEmptyGuide` returns when there is no session, and `dropLineup` clears `m.lineupAccount`.
-

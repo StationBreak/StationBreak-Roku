@@ -297,8 +297,9 @@ library, and put no address, key or title into a commit, an issue or a log.
 - [ ] **Sign-in dialogs.** `StandardKeyboardDialog` for the address, the user name and the password: the password is masked
       (`textEditBox.secure`), OK and Cancel work, Back on a dialog is the same as Cancel (the screen then reads "Press OK to start again").
       Dialogs opened from a child of the scene (`m.top.getScene().dialog`) take focus and give it back to the sign-in screen.
-- [ ] **Sign-out key.** Rewind on the live screen opens "Sign out?"; the live scene's own keys still work otherwise. Check no remote
-      sends another meaning for it, and whether the picture stops and the sign-in starts.
+- [ ] **Sign-out row.** The guide's menu has a Sign out row (open the guide with Back, Back again for the menu, then Left or Right to Sign out, OK): it asks "Sign out?" with "Stay signed in" focused; the
+      live scene's own keys still work otherwise. Check that Back, or OK on the default "Stay signed in", keeps the session (the picture goes on; a tester pressing OK on the default stays signed in, which is not a failure),
+      and that moving to "Sign out" and pressing OK stops the picture and starts the sign-in.
 - [ ] **A stored session skips the sign-in**, and a `streamUrl=` launch argument still goes straight to the live scene without one.
 - [ ] **Nothing is printed.** With the debug console open through a whole sign-in, a failure and a sign-out: no URL, header, body, key or
       server text appears.
@@ -329,7 +330,7 @@ user name, a title or a token in the notes: write what the screen and the player
       revoking: the app returns to sign-in (the stored session is cleared) rather than retrying forever.
 - [ ] **Playback of an engine item.** Tune a channel: the item on air plays at the offset the clock gives, and a 401 from the stream (an
       expired token mid-programme) shows "Playback problem" (the player's error does not say why; a 401 on playback does not sign out yet).
-- [ ] **Sign-out.** Rewind, Sign out: the picture stops, the lineup and the library are gone, sign-in shows; signing in as another user
+- [ ] **Sign-out.** Guide menu, Sign out row, then Right or Down to the "Sign out" button, OK: the picture stops, the lineup and the library are gone, sign-in shows; signing in as another user
       starts a fresh load (no channel of the earlier user).
 - [ ] **No fallback.** With a session, the synthetic and stand-in lineups never show, even with the launch argument `syntheticLibrary=1`.
 
