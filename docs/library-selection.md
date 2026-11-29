@@ -155,3 +155,16 @@ grid says "Nothing on the guide yet" and still has its menu row (Channels, Libra
 Libraries. Libraries opens the same peek and picker as on air (the result gate and `openLibraries` now accept the "refused" load state as well as "ready"); a saved choice reloads (`LoadStateActions` already
 said refused restarts). The keys are the pure `LoadStateRestKey` (OK retries after a failure or a refusal; Back and options open the menu after a refusal only). A failed load keeps OK and Back as before:
 the peek needs the server. Calls made: no copy change (the card line is the widest card text, docs/certification.md); a hint such as "Back for the menu" is draft copy for the owner.
+
+### The Libraries screen while the peek runs (device batch finding)
+
+**Finding.** With the server unreachable, OK on Libraries showed a black screen with no text for about 22 s, then "Can't connect to your server".
+
+**Cause.** The peek's first call is the public-info probe, whose transport wait is 20 s (the reference's call timeout, `JfTimeoutMs`), plus the connect and the paint: about 22 s. Nothing was drawn until the answer.
+
+**Fix.** The screen opens at once in a loading phase with Fire's `libraries_loading` line ("Loading your libraries…", `LibraryPickerLoadingText`): LiveScene publishes a loading event (`LibraryLoadingEvent`, the same shape as the unavailable one, route word `loading`) as the peek starts,
+and the answer (the list, the unavailable line or the no-libraries panel) replaces it (`LibraryScreenMayShow`). Back on the loading line dismisses the screen and MainScene sets `librariesDismissed`, which stops the peek, so its answer never opens a screen
+over the picture. Any answer that shows nothing (a sign-out, a dropped result) clears the loading line first. The wait is bounded: each of the peek's two calls waits at most `LibraryPeekWaitMs()` (8 s), so an unreachable
+server reads "Can't connect to your server" after about 8 s, 16 s at the very most; the first load keeps the 20 s probe. 8 s is this port's choice, not a reference value (a device measurement could settle it).
+Also here (crew:security NITs on the refused menu): `openEmptyGuide` returns when there is no session, and `dropLineup` clears `m.lineupAccount`.
+

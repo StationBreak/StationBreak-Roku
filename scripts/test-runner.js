@@ -4804,7 +4804,7 @@ section("6q component script closure", () => {
     .readFileSync(path.join(sourceRoot, "platform", "TaskSession.bs"), "utf-8")
     .replace(/^\s*'.*$/gm, "");
   record(
-    "LibrariesTask keeps the token off every field and never prints: it sets only result (and its functionName), has only the cancel and result fields, uses no setField, addFields, update or m.top[...], and no print (or ?) or token appears in it; the shared ServerProbe.bs and TaskSession.bs never print",
+    "LibrariesTask keeps the token off every field and never prints: it sets only result (and its functionName), has only the cancel, waitMs (a wait in ms, never a secret) and result fields, uses no setField, addFields, update or m.top[...], and no print (or ?) or token appears in it; the shared ServerProbe.bs and TaskSession.bs never print",
     !printy(libTask) &&
       !printy(probeSrc) &&
       !printy(sessionSrc) &&
@@ -4816,8 +4816,9 @@ section("6q component script closure", () => {
       setFields.every(
         (f) => f === "m.top.result" || f === "m.top.functionName",
       ) &&
-      libFields.length === 2 &&
+      libFields.length === 3 &&
       libFields.includes("cancel") &&
+      libFields.includes("waitMs") &&
       libFields.includes("result"),
     `LibrariesTask sets [${setFields.join(", ")}], fields [${libFields.join(", ")}]`,
   );
@@ -4932,6 +4933,24 @@ section("6q component script closure", () => {
       /m\.button\.setFocus\(true\)/.test(pickerScene) &&
       /m\.list\.jumpToItem = m\.rowIds\.count\(\) - 1/.test(pickerScene),
     "the picker's list wraps again (a CheckList or a floating-focus change), no longer asks the plan, or Down/Up no longer move between the list and the button",
+  );
+  record(
+    "the Libraries screen opens with its loading line and Back ends the peek: the scene publishes the loading event and bounds the task's wait, the host lets a screen replace only a loading one, and a dismissal stops the peek",
+    /LibraryLoadingEvent\(/.test(subOf(scene, "openLibraries")) &&
+      /task\.waitMs = LibraryPeekWaitMs\(\)/.test(
+        subOf(scene, "openLibraries"),
+      ) &&
+      /stopPeekTask\(\)/.test(subOf(scene, "onLibrariesDismissed")) &&
+      /LibraryScreenMayShow\(/.test(subOf(mainBs, "onLibrariesScreen")) &&
+      /librariesDismissed = true/.test(subOf(mainBs, "onPickerExit")) &&
+      /LibraryPickerRouteLoading\(\)/.test(pickerScene) &&
+      /m\.lineupAccount = invalid/.test(subOf(scene, "dropLineup")) &&
+      /activeSession\(\) = invalid/.test(
+        scene
+          .slice(scene.search(/^function openEmptyGuide\(/m))
+          .split(/^end function/m)[0],
+      ),
+    "the Libraries screen's loading line, the peek's bounded wait, its cancel on Back, or the empty guide's session guard is no longer wired",
   );
   record(
     "the picker's render resets the button (visible and focusable) before any phase turns it off",

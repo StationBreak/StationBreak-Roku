@@ -262,6 +262,7 @@ sub dropLineup()
     closeChannels()
     m.lineup = invalid
     m.model = invalid
+    m.lineupAccount = invalid
     m.order = []
     m.channel = invalid
     m.blockTimer.control = "stop"
@@ -1079,6 +1080,9 @@ end function
 
 ' The guide over a refused (empty) lineup: no channel to tune, but its menu row reaches Libraries (a changed choice reloads) and Sign out, which the card alone cannot (Fire's empty slate sends Back to the same menu).
 function openEmptyGuide() as boolean
+    if activeSession() = invalid
+        return false
+    end if
     stopPeekTask()
     nowMs = clockNowMs()
     m.guide.utcOffsetMinutes = m.offsetMinutes
