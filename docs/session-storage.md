@@ -47,7 +47,7 @@ Never stored: the password, the user name, the Quick Connect secret, any server 
 
 ## Sign-out
 
-On the live screen, Rewind (the remote's `<<`) asks "Sign out?". Confirming clears the registry at once, asks the server
+On the live screen the guide's Sign out row asks "Sign out?" with "Stay signed in" (focused) and "Sign out". Choosing Sign out confirms: clears the registry at once, asks the server
 to revoke the token without waiting for the answer (`POST Sessions/Logout`, best effort), stops the picture and starts the sign-in again.
 The key is this port's own choice (there is no settings screen yet; the reference does not specify one for this device).
 

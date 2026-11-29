@@ -31,7 +31,10 @@ sub show()
     if m.top.mode = LibraryPickerModeChange()
         choice = route.choice
     end if
-    if route.route = LibraryPickerRouteUnavailable()
+    if route.route = LibraryPickerRouteLoading()
+        ' The peek is still asking the server: the loading line and Back (which cancels the peek); the answer replaces this screen.
+        m.pk = LibraryPickerLoading(1)
+    else if route.route = LibraryPickerRouteUnavailable()
         ' The server could not be asked (the Libraries screen's peek failed): the load-failed phase, its line and Back.
         m.pk = LibraryPickerLoadFailed(LibraryPickerNew(), 1, "Unavailable").state
     else
@@ -87,13 +90,16 @@ sub render()
     ' Every render starts with the button drawn and focusable: only the load-failed phase turns it off, and nothing leaves it off for the next show.
     m.button.visible = true
     m.button.focusable = true
-    if state.phase = LibraryPickerPhaseLoadFailed()
+    if state.phase = LibraryPickerPhaseLoadFailed() or state.phase = LibraryPickerPhaseLoading()
         m.list.visible = false
         m.headline.visible = false
         m.subtitle.visible = false
         m.next.visible = false
         m.panel.visible = true
         m.panel.text = LibraryPickerLoadFailedText()
+        if state.phase = LibraryPickerPhaseLoading()
+            m.panel.text = LibraryPickerLoadingText()
+        end if
         m.notice.text = ""
         m.button.visible = false
         m.button.focusable = false
@@ -180,7 +186,7 @@ sub onFocused(event as object)
 end sub
 
 sub focusFirst()
-    if m.pk.phase = LibraryPickerPhaseLoadFailed()
+    if m.pk.phase = LibraryPickerPhaseLoadFailed() or m.pk.phase = LibraryPickerPhaseLoading()
         m.top.setFocus(true)
     else if m.pk.phase = LibraryPickerPhaseNoLibraries()
         m.button.setFocus(true)

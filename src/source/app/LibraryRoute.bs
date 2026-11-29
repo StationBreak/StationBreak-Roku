@@ -207,6 +207,19 @@ function LibraryUnavailableEvent(userId as dynamic) as dynamic
     return { route: LibraryRouteUnavailable(), mode: LibraryModeChange(), userId: userId }
 end function
 
+' The event for that: { route, mode, userId }, the same shape as the unavailable one, or invalid when `userId` is not canonical.
+function LibraryLoadingEvent(userId as dynamic) as dynamic
+    if not LibraryIdUsable(userId)
+        return invalid
+    end if
+    return { route: LibraryRouteLoading(), mode: LibraryModeChange(), userId: userId }
+end function
+
+' How long (ms) each call of the Libraries screen's peek may wait: the probe's own 20 s (ServerProbe.kt) is too long to stare at a screen for, and Back cancels sooner. A slow server then reads as "Can't connect to your server" after about this long, twice at most (the probe, then the libraries call).
+function LibraryPeekWaitMs() as integer
+    return 8000
+end function
+
 ' What a finished peek (the Libraries screen's LibrariesTask result) comes to, decided here so every case ends in something visible: { kind, event }. `result` is the task's result (already
 ' gated by the scene) and `userId` the signed-in user's public id. "screen": publish `event` (the change screen for the listing, or the unavailable screen when the server could not be asked or
 ' answered something that is not a listing); "expired": the session was refused (the scene signs out); "error": nothing can be shown for a good reason (a result whose ids are not canonical AND no

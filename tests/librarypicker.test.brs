@@ -183,6 +183,7 @@ sub main()
     check("Retry works from noLibraries too", LibraryPickerRetry(LibraryPickerListed(LibraryPickerNew(), 1, [], absentChoice()).state).effect.kind = "load")
     check("Retry is ignored in the checklist", LibraryPickerRetry(first.state).effect = invalid and LibraryPickerRetry(first.state).state.phase = "choosing")
     check("a listing or failure that arrives when not loading is ignored", LibraryPickerListed(first.state, 1, [], absentChoice()).state.phase = "choosing" and LibraryPickerLoadFailed(first.state, 1, "Timeout").state.phase = "choosing")
+    check("Back on the loading phase (the peek still asking) leaves, unlike a save in progress, which stays", LibraryPickerBack(LibraryPickerLoading(1)).effect.kind = "leave" and LibraryPickerBack(LibraryPickerLoading(1)).state.phase = LibraryPickerPhaseLoading() and LibraryPickerBack(done.state).effect = invalid)
     check("Back leaves in every phase but saving", LibraryPickerBack(lf.state).effect.kind = "leave" and LibraryPickerBack(fresh).effect.kind = "leave" and LibraryPickerBack(failed).effect.kind = "leave")
 
     ' ---- a stale answer is ignored: the attempt id ----

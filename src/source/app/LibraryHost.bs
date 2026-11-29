@@ -59,3 +59,42 @@ function LibraryRouteIsCurrent(route as dynamic, session as dynamic) as boolean
     end if
     return routeUser = sessionUser
 end function
+
+' Whether a Libraries screen's route may be shown now: not over the Sign out question, and not over a picker that is up UNLESS that picker is only the peek's loading line (its answer replaces it). `pickerVisible`,
+' `loadingShown` and `modal` are the host's own flags.
+function LibraryScreenMayShow(pickerVisible as boolean, loadingShown as boolean, modal as boolean) as boolean
+    if modal
+        return false
+    end if
+    return not pickerVisible or loadingShown
+end function
+
+' The route word of the Libraries screen while its peek is still asking the server (the screen shows "Loading your libraries…" and Back cancels the peek). Owned here with the mode words, so the
+' host can tell a loading screen without the router; LibraryPickerRouteLoading in ui/LibraryPicker.bs is the same word (a test pins them equal).
+function LibraryRouteLoading() as string
+    return "loading"
+end function
+
+' What the scene does with a LibrariesTask result for the Libraries screen's peek: "ignore" (not the CURRENT peek's node: an older peek's late answer touches nothing, in particular never the loading line of the peek that replaced it),
+' "show" (the current peek's gated answer is a screen: it replaces the loading line) or "clear" (the current peek's answer ended it with nothing to show: the gate refused it, Channels is open, or the outcome is a sign-out, an error or not a result; the loading line goes).
+' `outcomeKind` is LibraryPeekOutcome's kind.
+function LibraryPeekResultStep(isCurrent as boolean, gated as boolean, channelsUp as boolean, outcomeKind as string) as string
+    if not isCurrent
+        return "ignore"
+    end if
+    if not gated or channelsUp
+        return "clear"
+    end if
+    if outcomeKind = "screen"
+        return "show"
+    end if
+    return "clear"
+end function
+
+' Whether the Libraries peek may start: a session scene that is on air ("ready") or at rest after a refusal ("refused": the empty guide's Libraries row), with a session, no peek already running and Channels not open.
+function LibraryPeekMayStart(mode as dynamic, loadState as dynamic, hasSession as boolean, peekRunning as boolean, channelsUp as boolean) as boolean
+    if mode <> "session" or not hasSession or peekRunning or channelsUp
+        return false
+    end if
+    return loadState = "ready" or loadState = "refused"
+end function

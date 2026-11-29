@@ -339,6 +339,11 @@ function LibraryPickerRouteUnavailable() as string
     return "unavailable"
 end function
 
+' The route word of a Libraries screen whose peek is still asking the server (LibraryRouteLoading in app/LibraryRoute.bs; a test pins them equal): the screen starts in its loading phase.
+function LibraryPickerRouteLoading() as string
+    return "loading"
+end function
+
 ' The title of a row on the list: its tick, its name and its kind line (`kindText`, from LibraryPickerCopy). The tick is ASCII ("[x]" or "[ ]"): a glyph would need font support on the device.
 function LibraryPickerRowTitle(row as object, kindText as string) as string
     mark = "[ ] "

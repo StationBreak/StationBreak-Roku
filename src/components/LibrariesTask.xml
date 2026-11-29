@@ -21,6 +21,7 @@
 <component name="LibrariesTask" extends="Task">
     <interface>
         <field id="cancel" type="boolean" value="false" />
+        <field id="waitMs" type="integer" value="0" />
         <field id="result" type="assocarray" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/LibrariesTask.bs" />

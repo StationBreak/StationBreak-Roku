@@ -262,6 +262,7 @@ sub dropLineup()
     closeChannels()
     m.lineup = invalid
     m.model = invalid
+    m.lineupAccount = invalid
     m.order = []
     m.channel = invalid
     m.blockTimer.control = "stop"
@@ -444,37 +445,55 @@ end sub
 ' (the host, MainScene) in change mode over the picture. The scene's load state does not change (it stays "ready"), so cancelling leaves everything as it was. One peek at a time: a second press
 ' while one runs does nothing. A peek is stopped whenever a load starts or the session ends (stopLibraryTask), and its result is used only for this node and this sign-in (ResultGatePeek).
 sub openLibraries()
-    if m.mode <> "session" or (m.loadState <> "ready" and m.loadState <> "refused") or activeSession() = invalid or m.peekTask <> invalid or m.channelsOpen
+    if not LibraryPeekMayStart(m.mode, m.loadState, activeSession() <> invalid, m.peekTask <> invalid, m.channelsOpen)
         return
     end if
     closeGuide()
     task = CreateObject("roSGNode", "LibrariesTask")
     task.observeField("result", "onPeekResult")
     m.peekTask = task
+    task.waitMs = LibraryPeekWaitMs()
     task.control = "RUN"
+    ' The screen opens at once with its loading line (Back cancels the peek: onLibrariesDismissed); the answer replaces it.
+    publishLibrariesScreen(LibraryLoadingEvent(sessionUserId()))
+end sub
+
+' The host dismissed the Libraries screen (Back, in particular on its loading line): the peek behind it stops, so its answer never opens a screen over the picture.
+sub onLibrariesDismissed()
+    m.librariesShown = false
+    stopPeekTask()
 end sub
 
 sub onPeekResult(event as object)
     result = event.getData()
-    if m.peekTask = invalid
+    current = m.peekTask <> invalid
+    if current
+        current = event.getRoSGNode().isSameNode(m.peekTask)
+    end if
+    gated = false
+    outcome = { kind: "none", event: invalid }
+    if current
+        ' The current peek's answer ends the peek whatever the gate says (otherwise a result dropped after the state left "ready" would leave the peek set and the row dead until the next load).
+        gated = ResultGatePeek(gateView(true), result)
+        stopPeekTask()
+        outcome = LibraryPeekOutcome(result, sessionUserId())
+    end if
+    answer = LibraryPeekResultStep(current, gated, m.channelsOpen, outcome.kind)
+    if answer = "ignore"
         return
     end if
-    if not event.getRoSGNode().isSameNode(m.peekTask)
-        return
-    end if
-    ' The current peek's answer ends the peek whatever the gate says (otherwise a result dropped after the state left "ready" would leave the peek set and the row dead until the next load).
-    gated = ResultGatePeek(gateView(true), result)
-    stopPeekTask()
-    if not gated or m.channelsOpen
-        return
-    end if
-    outcome = LibraryPeekOutcome(result, sessionUserId())
-    if outcome.kind = "screen"
+    if answer = "show"
         publishLibrariesScreen(outcome.event)
-    else if outcome.kind = "expired"
-        loadFailed(result, false)
-    else if outcome.kind = "error"
-        showLoadFailedCard()
+        return
+    end if
+    ' The current peek ended with nothing to show: its loading line goes first (then a sign-out or the generic card, only for a result the gate took).
+    clearLibrariesScreen()
+    if gated and not m.channelsOpen
+        if outcome.kind = "expired"
+            loadFailed(result, false)
+        else if outcome.kind = "error"
+            showLoadFailedCard()
+        end if
     end if
 end sub
 
@@ -1065,6 +1084,9 @@ end function
 
 ' The guide over a refused (empty) lineup: no channel to tune, but its menu row reaches Libraries (a changed choice reloads) and Sign out, which the card alone cannot (Fire's empty slate sends Back to the same menu).
 function openEmptyGuide() as boolean
+    if activeSession() = invalid
+        return false
+    end if
     stopPeekTask()
     nowMs = clockNowMs()
     m.guide.utcOffsetMinutes = m.offsetMinutes
