@@ -444,7 +444,7 @@ end sub
 ' (the host, MainScene) in change mode over the picture. The scene's load state does not change (it stays "ready"), so cancelling leaves everything as it was. One peek at a time: a second press
 ' while one runs does nothing. A peek is stopped whenever a load starts or the session ends (stopLibraryTask), and its result is used only for this node and this sign-in (ResultGatePeek).
 sub openLibraries()
-    if m.mode <> "session" or m.loadState <> "ready" or activeSession() = invalid or m.peekTask <> invalid or m.channelsOpen
+    if m.mode <> "session" or (m.loadState <> "ready" and m.loadState <> "refused") or activeSession() = invalid or m.peekTask <> invalid or m.channelsOpen
         return
     end if
     closeGuide()
@@ -1063,6 +1063,22 @@ function openGuide() as boolean
     return true
 end function
 
+' The guide over a refused (empty) lineup: no channel to tune, but its menu row reaches Libraries (a changed choice reloads) and Sign out, which the card alone cannot (Fire's empty slate sends Back to the same menu).
+function openEmptyGuide() as boolean
+    stopPeekTask()
+    nowMs = clockNowMs()
+    m.guide.utcOffsetMinutes = m.offsetMinutes
+    m.guide.nowSeconds = clockNowSeconds()
+    m.guide.playingChannelId = ""
+    m.guide.model = GuideBuildModel({ channels: [], items: {} }, nowMs, GuideWindowSpanMs())
+    m.guideOpen = true
+    m.banner.visible = false
+    setPicture(false)
+    m.guide.open = true
+    m.guide.setFocus(true)
+    return true
+end function
+
 sub closeGuide()
     m.guideOpen = false
     m.guide.open = false
@@ -1231,13 +1247,16 @@ function onKeyEvent(key as string, press as boolean) as boolean
         end if
         return false
     end if
-    if key = "OK" and m.mode = "session" and (m.loadState = "failed" or m.loadState = "refused")
-        beginLibrary()
-        return true
-    end if
     if m.guideOpen or m.channelsOpen
         ' The guide (or the Channels screen) has the focus and takes its own keys; one that bubbles up is not ours either.
         return false
+    end if
+    rest = LoadStateRestKey(m.mode, m.loadState, key)
+    if rest = "retry"
+        beginLibrary()
+        return true
+    else if rest = "menu"
+        return openEmptyGuide()
     end if
     if transportKey(key)
         return true
