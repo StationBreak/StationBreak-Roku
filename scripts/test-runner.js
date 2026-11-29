@@ -4843,7 +4843,12 @@ section("6q component script closure", () => {
       /routeUsable\(\)/.test(subOf(pickerScene, "onButton")) &&
       /LibraryPickerSubmit\(/.test(pickerScene) &&
       /LibraryPickerApplyTicks\(/.test(pickerScene) &&
-      (mainBs.match(/Sign out of this server\?/g) || []).length === 1 &&
+      (mainBs.match(/You'll need to sign in again on this TV\./g) || [])
+        .length === 1 &&
+      /buttons = \["Stay signed in", "Sign out"\]/.test(mainBs) &&
+      /index = 1[\s\S]*callFunc\("signOut"\)/.test(
+        subOf(mainBs, "onSignOutChoice"),
+      ) &&
       /restorePickerFocus\(\)/.test(subOf(mainBs, "onSignOutClosed")) &&
       /hidePicker\(\)/.test(subOf(mainBs, "showSignIn")),
     "the picker screen does more than draw and press, or Back no longer goes through the existing Sign out question",

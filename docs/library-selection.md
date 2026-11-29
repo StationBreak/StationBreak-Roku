@@ -64,7 +64,7 @@ What the screen and its host (MainScene) can rely on, fixed before any scene cod
 - The load states are one table (`LoadState.bs`, `LoadStateActions`): every state is classified as restart or ignore for a saved choice, so a new state must be classified.
   `LibraryRoute.bs` does not depend on `ResultGate.bs` any more.
 - BACK on the first-run picker (reference: Fire's Back goes to its "Signed in as ... Continue / Switch user" screen, so Back never skips setup and never leaves the viewer on a
-  dead screen): Back opens the existing Sign out question (`Sign out of this server?`, the same dialog and words as the live scene's, no new copy); cancelling it returns to the
+  dead screen): Back opens the existing Sign out question (`Sign out?`, the same dialog and words as the live scene's, no new copy); cancelling it returns to the
   picker; confirming signs out through `SignInScene.signOut`, as everywhere else. It never saves, never fetches and never leaves the picker without a stored choice or a
   sign-out. On the later Libraries screen (`change` mode) Back leaves without saving. While a save is running Back does nothing (`LibraryPickerBack`).
 
@@ -141,3 +141,13 @@ only). The decision (in place, assign again, or a fresh list) is the pure `Libra
 
 **Calls made.** The `[x]` / `[ ]` mark is a visual departure from Fire's checkbox. The proper upgrade, if the owner wants the look, is a `MarkupList` with a custom item and a check icon; not done here (a larger
 change with its own focus rules).
+
+### The Sign out question and Back on the picker (device batch finding)
+
+**Copy.** The dialog read "Sign out of this server? You will need your user name and password to sign in again.", which is not Fire's text (and wrong after Quick Connect). Fire's question
+(`settings_sign_out_question`, `settings_sign_out_note`, `settings_sign_out_stay`, `settings_sign_out`, pinned reference 94c4c413) is now used verbatim: "Sign out?", "You'll need to sign in again on this TV.",
+the buttons "Stay signed in" (first, so the focused one) and "Sign out". Fire also names the server ("Signed in to <name>"); not added here.
+
+**Back on the picker or the no-libraries panel.** Fire's picker hands Back to its caller, which goes to "Signed in as" (a screen with Switch user); the viewer is never signed out silently
+(`LibrariesScreen.kt`, `SignedInViewModel.kt`). Here Back asks the Sign out question, and the old dialog had "Sign out" focused, so Back then OK landed on the empty Server address screen. With "Stay signed in" focused
+Back then OK returns to the picker, as Fire's Back never signs out. A "Signed in as" screen is not built; the question is the stand-in (a Call made).
