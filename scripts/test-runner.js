@@ -4896,7 +4896,7 @@ section("6q component script closure", () => {
     !/m\.top\.libraryRoute = /.test(peekCode) &&
       !/m\.loadState = /.test(peekCode) &&
       /LibraryPeekOutcome\(/.test(subOf(scene, "onPeekResult")) &&
-      /ResultGatePeek\([\s\S]*stopPeekTask\(\)[\s\S]*if not gated/.test(
+      /ResultGatePeek\([\s\S]*stopPeekTask\(\)[\s\S]*LibraryPeekResultStep\(/.test(
         subOf(scene, "onPeekResult"),
       ) &&
       /m\.peekTask\.unobserveField\("result"\)[\s\S]*m\.peekTask\.cancel = true/.test(
@@ -4947,7 +4947,16 @@ section("6q component script closure", () => {
       ) &&
       /stopPeekTask\(\)/.test(subOf(scene, "onLibrariesDismissed")) &&
       /LibraryScreenMayShow\(/.test(subOf(mainBs, "onLibrariesScreen")) &&
-      /librariesDismissed = true/.test(subOf(mainBs, "onPickerExit")) &&
+      /else if m\.pickerMode = LibraryModeChange\(\)[\s\S]*librariesDismissed = true/.test(
+        subOf(mainBs, "onPickerExit"),
+      ) &&
+      /m\.pickerLoading = false/.test(subOf(mainBs, "hidePicker")) &&
+      /hidePicker\(\)/.test(subOf(mainBs, "showSignIn")) &&
+      /clearLibrariesScreen\(\)[\s\S]*stopLibraryTask\(\)/.test(
+        subOf(scene, "endSession"),
+      ) &&
+      /LibraryPeekResultStep\(/.test(subOf(scene, "onPeekResult")) &&
+      /LibraryPeekMayStart\(/.test(subOf(scene, "openLibraries")) &&
       /LibraryPickerRouteLoading\(\)/.test(pickerScene) &&
       /m\.lineupAccount = invalid/.test(subOf(scene, "dropLineup")) &&
       /activeSession\(\) = invalid/.test(

@@ -174,8 +174,8 @@ sub onPickerExit(event as object)
     m.live.setFocus(true)
     if action = "reload"
         m.live.libraryChoiceChanged = true
-    else
-        ' Back on the Libraries screen's loading line (or any dismissal) ends the peek behind it.
+    else if m.pickerMode = LibraryModeChange()
+        ' Back on the Libraries screen's loading line (or any dismissal of a Libraries screen) ends the peek behind it. Never for the first pick's exits. (stopPeekTask is idempotent and touches only the peek's own node.)
         m.live.librariesDismissed = true
     end if
 end sub
