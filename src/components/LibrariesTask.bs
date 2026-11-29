@@ -17,7 +17,7 @@ sub route()
         m.top.result = JfFail("SessionExpired")
         return
     end if
-    info = fetchServerInfo(session)
+    info = fetchServerInfo(session, m.top.waitMs)
     if m.top.cancel
         m.top.result = JfCancelled()
         return
@@ -43,7 +43,11 @@ sub route()
         m.top.result = JfFail("ServerError")
         return
     end if
-    answer = JfRunCall(asked.value, session, "libraries", {})
+    request = asked.value
+    if m.top.waitMs > 0
+        request.timeoutMs = m.top.waitMs
+    end if
+    answer = JfRunCall(request, session, "libraries", {})
     if m.top.cancel
         m.top.result = JfCancelled()
         return

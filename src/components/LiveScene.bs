@@ -451,7 +451,16 @@ sub openLibraries()
     task = CreateObject("roSGNode", "LibrariesTask")
     task.observeField("result", "onPeekResult")
     m.peekTask = task
+    task.waitMs = LibraryPeekWaitMs()
     task.control = "RUN"
+    ' The screen opens at once with its loading line (Back cancels the peek: onLibrariesDismissed); the answer replaces it.
+    publishLibrariesScreen(LibraryLoadingEvent(sessionUserId()))
+end sub
+
+' The host dismissed the Libraries screen (Back, in particular on its loading line): the peek behind it stops, so its answer never opens a screen over the picture.
+sub onLibrariesDismissed()
+    m.librariesShown = false
+    stopPeekTask()
 end sub
 
 sub onPeekResult(event as object)
@@ -466,12 +475,17 @@ sub onPeekResult(event as object)
     gated = ResultGatePeek(gateView(true), result)
     stopPeekTask()
     if not gated or m.channelsOpen
+        clearLibrariesScreen()
         return
     end if
     outcome = LibraryPeekOutcome(result, sessionUserId())
     if outcome.kind = "screen"
         publishLibrariesScreen(outcome.event)
-    else if outcome.kind = "expired"
+        return
+    end if
+    ' Anything else ends the loading line first (nothing to show, a sign-out, or the generic card).
+    clearLibrariesScreen()
+    if outcome.kind = "expired"
         loadFailed(result, false)
     else if outcome.kind = "error"
         showLoadFailedCard()

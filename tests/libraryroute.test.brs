@@ -185,6 +185,12 @@ sub main()
 
     ' ---- the Libraries screen when the server could not be asked ----
     check("the unavailable word is the picker model's", LibraryRouteUnavailable() = LibraryPickerRouteUnavailable() and LibraryRouteUnavailable() = "unavailable")
+    check("the loading word is the picker model's", LibraryRouteLoading() = LibraryPickerRouteLoading() and LibraryRouteLoading() = "loading" and LibraryRouteLoading() <> LibraryRouteUnavailable())
+    loading = LibraryLoadingEvent(idOf(2))
+    check("the loading event is the change mode for the signed-in user and is current for them only", loading <> invalid and loading.route = "loading" and loading.mode = LibraryModeChange() and loading.userId = idOf(2) and loading.count() = 3 and LibraryRouteIsCurrent(loading, { userId: idOf(2) }) and not LibraryRouteIsCurrent(loading, { userId: idOf(3) }))
+    check("a loading event without a canonical user id is nothing", LibraryLoadingEvent("nope") = invalid and LibraryLoadingEvent(invalid) = invalid)
+    check("the peek's wait is bounded below the probe's 20 s and is a wait the transport takes", LibraryPeekWaitMs() < 20000 and LibraryPeekWaitMs() >= 1000)
+    check("a Libraries screen may replace only its own loading line, and never the Sign out question", LibraryScreenMayShow(false, false, false) and LibraryScreenMayShow(true, true, false) and not LibraryScreenMayShow(true, false, false) and not LibraryScreenMayShow(false, false, true) and not LibraryScreenMayShow(true, true, true))
     unavailable = LibraryUnavailableEvent(idOf(2))
     check("the unavailable event is exactly { route, mode, userId }, in change mode", unavailable.count() = 3 and unavailable.route = "unavailable" and unavailable.mode = "change" and unavailable.userId = idOf(2))
     for each badId in [invalid, 7, "nope", "", ucase(idOf(171))]

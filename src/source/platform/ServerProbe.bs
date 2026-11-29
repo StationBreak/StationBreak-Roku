@@ -6,8 +6,11 @@
 ' The server's canonical id and name from its public info (the probe the sign-in made; the stored session does not keep the name), or a typed failure (the
 ' transport's own, else NotJellyfin): { ok: true, value: { id, name } }. The call carries no token: the session it runs with is the stored one's address and device,
 ' unbound, with no token. The name is the server's cleaned display text (JfParsePublicInfo).
-function fetchServerInfo(session as object) as dynamic
+function fetchServerInfo(session as object, waitMs = 0 as integer) as dynamic
     asked = JfReqPublicInfo()
+    if waitMs > 0
+        asked.value.timeoutMs = waitMs
+    end if
     probe = { address: session.address, acknowledgement: session.acknowledgement, bound: false, token: invalid, deviceId: session.deviceId, identity: session.identity }
     answer = JfRunCall(asked.value, probe, "publicInfo", {})
     if not answer.ok

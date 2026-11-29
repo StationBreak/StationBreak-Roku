@@ -59,3 +59,18 @@ function LibraryRouteIsCurrent(route as dynamic, session as dynamic) as boolean
     end if
     return routeUser = sessionUser
 end function
+
+' Whether a Libraries screen's route may be shown now: not over the Sign out question, and not over a picker that is up UNLESS that picker is only the peek's loading line (its answer replaces it). `pickerVisible`,
+' `loadingShown` and `modal` are the host's own flags.
+function LibraryScreenMayShow(pickerVisible as boolean, loadingShown as boolean, modal as boolean) as boolean
+    if modal
+        return false
+    end if
+    return not pickerVisible or loadingShown
+end function
+
+' The route word of the Libraries screen while its peek is still asking the server (the screen shows "Loading your libraries…" and Back cancels the peek). Owned here with the mode words, so the
+' host can tell a loading screen without the router; LibraryPickerRouteLoading in ui/LibraryPicker.bs is the same word (a test pins them equal).
+function LibraryRouteLoading() as string
+    return "loading"
+end function

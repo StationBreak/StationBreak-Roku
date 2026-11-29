@@ -17,6 +17,7 @@ sub init()
     m.picker.observeField("exit", "onPickerExit")
     m.live.observeField("librariesScreen", "onLibrariesScreen")
     m.pickerMode = LibraryModeFirst()
+    m.pickerLoading = false
     m.picker.observeField("asking", "onAsking")
     m.launchSignalled = false
     m.signOutDialog = invalid
@@ -136,7 +137,7 @@ sub onLibrariesScreen(event as object)
         end if
         return
     end if
-    if not m.live.visible or m.picker.visible or modalUp()
+    if not m.live.visible or not LibraryScreenMayShow(m.picker.visible, m.pickerLoading, modalUp())
         return
     end if
     if not LibraryRouteIsCurrent(route, m.global.session)
@@ -153,6 +154,7 @@ end function
 ' Shows the picker for `route` (an event, whose mode the router already normalised). The mode is snapshotted here: what Back and Done do at exit follow THIS show, not a field that could change.
 sub showPickerFor(route as object)
     m.pickerMode = route.mode
+    m.pickerLoading = route.route = LibraryRouteLoading()
     m.picker.mode = route.mode
     m.picker.route = route
     m.picker.callFunc("show")
@@ -172,10 +174,14 @@ sub onPickerExit(event as object)
     m.live.setFocus(true)
     if action = "reload"
         m.live.libraryChoiceChanged = true
+    else
+        ' Back on the Libraries screen's loading line (or any dismissal) ends the peek behind it.
+        m.live.librariesDismissed = true
     end if
 end sub
 
 sub hidePicker()
+    m.pickerLoading = false
     if m.picker.visible
         m.picker.callFunc("hide")
     end if
