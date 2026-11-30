@@ -2351,6 +2351,15 @@ jellyfinSection(
   40,
 );
 
+// 4w. The loading screen of a library load (Roku item 4, PR 2): ui/SyncScreen.bs, pure: Fire's words for each phase, the count and the never-backward bar, and the old cards behind the switch.
+jellyfinSection(
+  "4w sync screen",
+  "sync screen",
+  ["ui/SyncScreen"],
+  "syncscreen.test.brs",
+  35,
+);
+
 // 4v. The catalog sync's policy (Roku item 4, PR 1): app/SyncPolicy.bs, pure. How a sync ends (retry, stop), when a refresh is due, what it runs and the Update library lines, ported from Fire.
 jellyfinSection(
   "4v sync policy",
@@ -4321,7 +4330,7 @@ section("6j launch beacons", () => {
     'showRestCard("StationBreak", "Your library could not be turned into channels',
     'showRestCard("StationBreak", "Your library does not have enough',
     'showRestCard("StationBreak", "Nothing is on right now")',
-    'showRestCard("StationBreak", "Your library could not be loaded',
+    "showRestCard(model.headline, model.line)",
     'showRestCard("Playback problem", "Error "',
     'showRestCard("Playback problem", "This programme',
   ];
@@ -4923,6 +4932,36 @@ section("6q component script closure", () => {
       /clearLibrariesScreen\(\)/.test(subOf(scene, "endSession")),
     "the Libraries screen's peek touches the first pick's field or the load state, skips LibraryPeekOutcome, can stay set after a dropped answer, or is not stopped with a load, a sign-out, the guide or Channels",
   );
+  // The loading screen (Roku item 4, PR 2): the words, the count and the bar are SyncScreen.bs (pure, tested in 4w); the scene only draws them. Convention checks.
+  const liveXml = fs.readFileSync(
+    path.join(root, "src", "components", "LiveScene.xml"),
+    "utf-8",
+  );
+  record(
+    "the loading screen is drawn from the SyncScreen model: no card text of its own for a load, the bar and count hidden by every other card, the Retry button the one focusable thing and its focus given back",
+    /SyncScreenModel\(/.test(subOf(scene, "showSyncScreen")) &&
+      /SyncScreenNextFloor\(/.test(subOf(scene, "showSyncScreen")) &&
+      /m\.cardLine\.translation/.test(subOf(scene, "showSyncScreen")) &&
+      !/Loading your library|Choosing your channels|could not be loaded/.test(
+        scene,
+      ) &&
+      /showSyncScreen\("starting"/.test(subOf(scene, "startLibraryLoad")) &&
+      /showSyncScreen\("walking"/.test(subOf(scene, "onSnapshotProgress")) &&
+      /showSyncScreen\("choosing"/.test(subOf(scene, "onSnapshotResult")) &&
+      /showSyncScreen\("failed"/.test(subOf(scene, "showLoadFailedCard")) &&
+      /hideSyncScreen\(\)/.test(subOf(scene, "showCard")) &&
+      /hideSyncScreen\(\)/.test(subOf(scene, "showVideo")) &&
+      /hasFocus\(\)[\s\S]*m\.top\.setFocus\(true\)/.test(
+        subOf(scene, "hideSyncScreen"),
+      ) &&
+      /beginLibrary\(\)/.test(subOf(scene, "onSyncRetry")) &&
+      /observeField\("buttonSelected", "onSyncRetry"\)/.test(scene) &&
+      /<Button id="syncRetry"[^>]*visible="false"/.test(liveXml) &&
+      !/focusable|setFocus/.test(
+        subOf(scene, "onSnapshotProgress") + subOf(scene, "startLibraryLoad"),
+      ),
+    "the loading screen has card text of its own again, a card leaves the bar or button up, the button keeps the focus after it is hidden, or something on a loading screen takes focus",
+  );
   const pickerRender = subOf(pickerScene, "render");
   // The picker's key wiring (a device batch found a CheckList that wrapped past its last row, so Continue could not be reached, and a focus that jumped to the first row after every OK): the list is a
   // LabelList (it does not wrap: a Down at its last row reaches the scene), a press only updates the rows' titles in place (the content is assigned only when the set of rows changes, because assigning it
@@ -5012,6 +5051,7 @@ const sectionWeights = {
   "4s library choice rules": 1,
   "4t library picker model": 1,
   "4u library router": 1,
+  "4w sync screen": 1,
   "4v sync policy": 1,
   "4d name fold": 3,
   "4d2 studio fold 2": 6,

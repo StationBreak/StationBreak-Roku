@@ -219,6 +219,7 @@ sub main()
         check("the machine used every parser it needs", m.kinds.doesExist("libraries") and m.kinds.doesExist("itemsPage") and m.kinds.doesExist("seriesPage") and m.kinds.doesExist("collectionsPage") and m.kinds.doesExist("collectionMembersPage") and m.kinds.doesExist("series"))
         ' 1 views + 2 libs * (series + items pages) + collections + members + 3 hidden lookups
         check("the request count is what the walk needs", m.calls = 1 + (1 + 2) + (1 + 1) + 1 + 1 + 2)
+        check("the summary carries the total the server declared on each first page, for the loading screen's bar", done.counts.declaredItems = 254)
         check("counts only in the summary", done.counts.items = 254 and done.counts.libraries = 2 and done.counts.requests = m.calls)
         check("details carry season, episode and premiere for the episode that has them, and nothing for one that has none", type(snap.details[numId("1", 900)]) = "roAssociativeArray" and snap.details[numId("1", 900)].season = 2 and snap.details[numId("1", 900)].episode = 7 and snap.details[numId("1", 900)].premiere <> invalid and not snap.details.doesExist(numId("1", 901)))
         named = snap.items.count() > 0
