@@ -41,6 +41,11 @@ sub init()
     m.task = invalid
     m.settleTimer = m.top.findNode("settleTimer")
     m.tickTimer = m.top.findNode("tickTimer")
+    m.refreshTimer = m.top.findNode("refreshTimer")
+    m.refreshTask = invalid
+    m.refreshRevision = -1
+    m.refreshItems = invalid
+    m.pendingSnapshot = invalid
     m.blockTimer = m.top.findNode("blockTimer")
     m.air = invalid
     m.lastStartMs = invalid
@@ -78,6 +83,7 @@ sub init()
     m.guide.observeField("action", "onGuideAction")
     m.settleTimer.observeField("fire", "onSettled")
     m.tickTimer.observeField("fire", "onTick")
+    m.refreshTimer.observeField("fire", "onRefreshTimer")
     m.blockTimer.observeField("fire", "onBlockTimer")
     m.piTimer.observeField("fire", "onPiTimer")
     m.transportTimer = m.top.findNode("transportTimer")
@@ -149,6 +155,11 @@ sub newAttempt()
 end sub
 
 sub startLineupTask()
+    ' A refreshed snapshot waits here until the lineup task is idle, so the task is never handed a new snapshot while it runs.
+    if m.pendingSnapshot <> invalid
+        m.task.snapshot = m.pendingSnapshot
+        m.pendingSnapshot = invalid
+    end if
     m.task.snapshotRevision = m.revision
     m.task.nowSeconds = clockNowSeconds()
     m.task.utcOffsetMinutes = m.offsetMinutes
@@ -424,6 +435,7 @@ end sub
 
 sub stopLibraryTask()
     stopPeekTask()
+    stopRefresh()
     if m.routeTask <> invalid
         m.routeTask.unobserveField("result")
         m.routeTask.cancel = true
@@ -555,7 +567,7 @@ function gateView(senderCurrent as boolean) as object
     if active
         now = ResultGateFingerprint(m.global.session)
     end if
-    return { mode: m.mode, loadState: m.loadState, revision: m.revision, sessionActive: active, senderCurrent: senderCurrent, fingerprint: now, attemptFingerprint: m.attemptFingerprint }
+    return { mode: m.mode, loadState: m.loadState, revision: m.revision, refreshRevision: m.refreshRevision, sessionActive: active, senderCurrent: senderCurrent, fingerprint: now, attemptFingerprint: m.attemptFingerprint }
 end function
 
 sub onSnapshotResult(event as object)
@@ -573,6 +585,8 @@ sub onSnapshotResult(event as object)
     if result.ok = true
         m.loadState = "choosing"
         showCard("Loading your library", "Choosing your channels")
+        m.refreshItems = result.value.items.count()
+        armRefresh()
         m.task.snapshot = result.value
         m.task.serverId = serverId
         m.task.userId = sessionUserId()
@@ -835,6 +849,77 @@ sub stopStream()
     m.video.content = invalid
     m.sessionContent = false
     m.hasStream = false
+end sub
+
+' ---------------------------------------------------------------------------------------------------------------- the stay-current refresh
+
+' The background refresh of a lineup that is on air (Roku item 4, PR 3; policy in SyncRefresh.bs and SyncPolicy.bs): every SyncRefreshIntervalNow() the chosen libraries are read again by a second SnapshotTask node
+' (it reads the stored session and the stored choice itself, so no token and no address is on a field), and the lineup is rebuilt from the new snapshot when it succeeds. It shows NOTHING: it never touches the cards or the
+' loading screen, never sets the load state, never observes progress. A failed walk leaves the old snapshot and the lineup as they are (the next tick is the retry); a refused session signs out as a foreground load does.
+sub armRefresh()
+    m.refreshTimer.control = "stop"
+    interval = SyncRefreshIntervalNow()
+    if interval > 0
+        m.refreshTimer.duration = interval / 1000#
+        m.refreshTimer.control = "start"
+    end if
+end sub
+
+' Stops the timer and any walk in flight (unobserve first, then cancel: its answer can no longer reach the scene). Safe to call at any time.
+sub stopRefresh()
+    m.refreshTimer.control = "stop"
+    m.pendingSnapshot = invalid
+    if m.refreshTask <> invalid
+        m.refreshTask.unobserveField("result")
+        m.refreshTask.cancel = true
+        m.refreshTask.control = "STOP"
+        m.refreshTask = invalid
+    end if
+end sub
+
+sub onRefreshTimer()
+    if SyncRefreshTick(SyncRefreshIntervalNow(), m.mode, m.loadState, activeSession() <> invalid, m.refreshTask <> invalid, m.refreshItems) <> "start"
+        return
+    end if
+    task = CreateObject("roSGNode", "SnapshotTask")
+    task.observeField("result", "onRefreshResult")
+    m.refreshTask = task
+    m.refreshRevision = m.revision
+    task.control = "RUN"
+end sub
+
+sub onRefreshResult(event as object)
+    current = false
+    if m.refreshTask <> invalid
+        current = event.getRoSGNode().isSameNode(m.refreshTask)
+    end if
+    result = event.getData()
+    if not ResultGateRefresh(gateView(current), result)
+        ' Not for this scene any more (an older node, a restarted load, another sign-in, a cancel): only the current node's own end frees the slot, and the timer goes on only while the lineup is ready.
+        if current
+            stopRefresh()
+            if m.mode = "session" and m.loadState = "ready"
+                armRefresh()
+            end if
+        end if
+        return
+    end if
+    serverId = m.refreshTask.serverId
+    stopRefresh()
+    outcome = SyncRefreshOutcome(result)
+    if outcome = "signOut"
+        ' Exactly the foreground path's sign-out (loadFailed: state "expired", then the scene's sessionExpired); the timer stays stopped, and endSession clears the rest.
+        loadFailed(result, false)
+        return
+    end if
+    armRefresh()
+    if outcome = "apply" and serverId = m.task.serverId
+        m.refreshItems = result.value.items.count()
+        m.pendingSnapshot = result.value
+        if m.task.state <> "run"
+            startLineupTask()
+        end if
+    end if
 end sub
 
 ' Asks the server once whether it still takes the stored session (SnapshotTask with checkOnly: it reads the stored session itself, so no

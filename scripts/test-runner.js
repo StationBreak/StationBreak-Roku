@@ -2360,6 +2360,15 @@ jellyfinSection(
   132,
 );
 
+// 4x. The stay-current refresh (Roku item 4, PR 3): app/SyncRefresh.bs, pure, over SyncPolicy.bs: when the background walk starts and what the scene does with its answer.
+jellyfinSection(
+  "4x sync refresh",
+  "sync refresh",
+  ["app/SyncPolicy", "app/SyncRefresh"],
+  "syncrefresh.test.brs",
+  45,
+);
+
 jellyfinSection(
   "9r playback reporting watch ledger",
   "playback reporting watch ledger",
@@ -5013,6 +5022,7 @@ const sectionWeights = {
   "4t library picker model": 1,
   "4u library router": 1,
   "4v sync policy": 1,
+  "4x sync refresh": 1,
   "4d name fold": 3,
   "4d2 studio fold 2": 6,
   "4e rules fields": 1,

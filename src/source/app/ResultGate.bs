@@ -182,3 +182,39 @@ end function
 function ResultGateCancelledReason() as string
     return "Cancelled"
 end function
+
+' Whether a result of the BACKGROUND REFRESH's SnapshotTask (the stay-current walk of a lineup that is already on air) is to be used. Stricter than a foreground snapshot: the scene must be in session mode with the
+' lineup READY (a load that restarted, failed or refused has no use for it), the node that sent it must be the scene's current refresh node, the sign-in must be the one the attempt began for, and the attempt
+' must be the one the refresh started in (`view.refreshRevision` equals `view.revision`: every new attempt bumps the revision, so a refresh of an older attempt is dropped). A cancelled result is never acted on.
+function ResultGateRefresh(view as object, result as dynamic) as boolean
+    if not ResultGateIsObject(view) or not ResultGateIsObject(result)
+        return false
+    end if
+    if view.senderCurrent <> true or view.sessionActive <> true
+        return false
+    end if
+    if not ResultGateIsText(view.mode) or not ResultGateIsText(view.loadState)
+        return false
+    end if
+    if view.mode <> "session" or view.loadState <> "ready"
+        return false
+    end if
+    if not ResultGateSameSignIn(view)
+        return false
+    end if
+    if not ResultGateIsWhole(view.revision) or not ResultGateIsWhole(view.refreshRevision)
+        return false
+    end if
+    if view.refreshRevision <> view.revision
+        return false
+    end if
+    if not ResultGateIsBool(result.ok)
+        return false
+    end if
+    if result.ok = false and ResultGateIsText(result.reason)
+        if result.reason = ResultGateCancelledReason()
+            return false
+        end if
+    end if
+    return true
+end function
