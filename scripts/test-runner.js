@@ -4321,7 +4321,7 @@ section("6j launch beacons", () => {
     'showRestCard("StationBreak", "Your library could not be turned into channels',
     'showRestCard("StationBreak", "Your library does not have enough',
     'showRestCard("StationBreak", "Nothing is on right now")',
-    'showRestCard("StationBreak", "Your library could not be loaded',
+    "showRestCard(model.headline, model.line)",
     'showRestCard("Playback problem", "Error "',
     'showRestCard("Playback problem", "This programme',
   ];
