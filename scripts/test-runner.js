@@ -2357,7 +2357,7 @@ jellyfinSection(
   "sync policy",
   ["app/SyncPolicy"],
   "syncpolicy.test.brs",
-  20,
+  132,
 );
 
 jellyfinSection(
