@@ -59,6 +59,13 @@ sub main()
     end for
     check("every network-looking reason maps to network and every kind has a sentence", SyncKindOfReason("DnsFailure") = "network" and SyncKindOfReason("NetworkUnreachable") = "network" and SyncKindOfReason("NotTls") = "network" and SyncFailureReason(SyncKindOfReason("Weird")) <> invalid)
 
+    ' ---- may a press start: rows of [name, mayRun, pendingWaiting, refreshOn, expected] ----
+    pressRows = [["all clear", true, false, true, true], ["the scene cannot run one", false, false, true, false], ["a committed snapshot is still waiting", true, true, true, false], ["the refresh is switched off", true, false, false, false]]
+    for each row in pressRows
+        check("may press: " + row[0], SyncNowMayPress(row[1], row[2], row[3]) = row[4])
+    end for
+    check("a forbidden answer is a server problem, not an expired sign-in", SyncKindOfReason("HttpForbidden") = "server" and SyncKindOfReason("HttpUnauthorized") = "sessionExpired")
+
     ' ---- finishing, cancelling, the bound ----
     running = pressed.state
     done = SyncNowFinish(running, { kind: "done", failure: "" }, now + 9000#)

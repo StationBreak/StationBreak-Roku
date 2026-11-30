@@ -328,6 +328,7 @@ sub startLibraryLoad()
     stopLibraryTask()
     m.library.value = invalid
     m.library.plan = invalid
+    resetSyncNow()
     dropLineup()
     m.mode = "session"
     m.loadState = "loading"
@@ -1021,13 +1022,22 @@ sub onRefreshResult(event as object)
     end if
     armRefresh()
     if outcome = "apply" and serverId = m.task.serverId
-        ' A big drop in the library (a rescan in progress) waits for a second refresh that agrees with it before it is tried; an Update library the viewer asked for is an explicit act and skips that wait.
+        ' A big drop in the library (a rescan in progress) waits for a second refresh that agrees with it before it is tried, for an Update library too: it ends as "suspect" (nothing changed), and a second press that
+        ' agrees within a tenth is accepted. An empty snapshot for a lineup that held items is suspect for an Update library whatever its size (SyncNowAnswer).
         newCount = result.value.items.count()
-        if SyncNowIsRunning(m.syncNow) or SyncRefreshDropVerdict(m.refreshItems, newCount, m.refreshDropSeen) = "accept"
+        if SyncNowIsRunning(m.syncNow)
+            answer = SyncNowAnswer(result, m.refreshItems)
+            if answer.kind = "failed"
+                finishSyncNow(answer)
+                return
+            end if
+        end if
+        if SyncRefreshDropVerdict(m.refreshItems, newCount, m.refreshDropSeen) = "accept"
             m.refreshDropSeen = invalid
             startTrial(result.value, serverId)
         else
             m.refreshDropSeen = newCount
+            finishSyncNow({ kind: "failed", failure: SyncKindSuspect() })
         end if
         return
     end if
@@ -1111,7 +1121,8 @@ end sub
 ' runs is ignored (the chip's line already says Updating…), and one the scene cannot run (the lineup not ready, no session, over the memory guard) does nothing. A background refresh already in flight is joined, not doubled.
 ' The line under the chip (Fire's words) is the guide's `syncLine`. Never the loading screen: this calls no card or loading-screen function.
 sub startSyncNow()
-    may = SyncRefreshMayRun(m.mode, m.loadState, activeSession() <> invalid, m.refreshItems)
+    ' Not now while a committed snapshot is still waiting for the lineup task (the copies in memory would pile up), and not at all with the refresh switched off (one switch stops every walk).
+    may = SyncNowMayPress(SyncRefreshMayRun(m.mode, m.loadState, activeSession() <> invalid, m.refreshItems), m.pendingSnapshot <> invalid, SyncRefreshOn())
     pressed = SyncNowPress(m.syncNow, may, clockNowMsFine())
     m.syncNow = pressed.state
     if not pressed.start
@@ -1138,6 +1149,13 @@ sub finishSyncNow(answer as object)
 end sub
 
 ' Cancel = Idle: a load that restarts, a sign-out or an answer that is dropped returns a running update to idle (a finished one stays on screen).
+' The chip's state and line go back to idle whatever they were (a finished update's line is a stale one for the next sign-in or the next load).
+sub resetSyncNow()
+    m.syncNowTimer.control = "stop"
+    m.syncNow = SyncNowIdle()
+    publishSyncNow()
+end sub
+
 sub cancelSyncNow()
     m.syncNowTimer.control = "stop"
     previous = m.syncNow
@@ -1154,7 +1172,7 @@ sub onSyncNowTimeout()
     end if
     m.syncNow = SyncNowTimeout(m.syncNow)
     dropRefreshNodes()
-    if m.mode = "session" and m.loadState = "ready"
+    if m.mode = "session" and m.loadState = "ready" and ResultGateSameSignIn(gateView(true))
         armRefresh()
     end if
     publishSyncNow()
@@ -1255,6 +1273,7 @@ sub endSession()
         clearLibraryRoute()
         clearLibrariesScreen()
         stopLibraryTask()
+        resetSyncNow()
         newAttempt()
         dropLineup()
         m.mode = ""

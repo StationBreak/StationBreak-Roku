@@ -2384,7 +2384,7 @@ jellyfinSection(
   "sync now",
   ["app/SyncPolicy", "app/SyncNow"],
   "syncnow.test.brs",
-  44,
+  49,
 );
 
 jellyfinSection(
@@ -5115,6 +5115,21 @@ section("6q component script closure", () => {
       /SyncNowTimeout\(/.test(subOf(scene, "onSyncNowTimeout")) &&
       /dropRefreshNodes\(\)/.test(subOf(scene, "onSyncNowTimeout")) &&
       /m\.guide\.syncLine = /.test(subOf(scene, "publishSyncNow")) &&
+      /SyncNowMayPress\(/.test(subOf(scene, "startSyncNow")) &&
+      /m\.pendingSnapshot <> invalid/.test(subOf(scene, "startSyncNow")) &&
+      /SyncRefreshOn\(\)/.test(subOf(scene, "startSyncNow")) &&
+      /resetSyncNow\(\)/.test(subOf(scene, "startLibraryLoad")) &&
+      /stopLibraryTask\(\)[\s\S]*resetSyncNow\(\)/.test(
+        scene.slice(scene.search(/^sub endSession\(/m)),
+      ) &&
+      /m\.syncNow = SyncNowIdle\(\)[\s\S]*publishSyncNow\(\)/.test(
+        subOf(scene, "resetSyncNow"),
+      ) &&
+      /SyncRefreshDropVerdict\(/.test(subOf(scene, "onRefreshResult")) &&
+      !/SyncNowIsRunning\(m\.syncNow\) or SyncRefreshDropVerdict/.test(scene) &&
+      /ResultGateSameSignIn\(gateView\(true\)\)/.test(
+        subOf(scene, "onSyncNowTimeout"),
+      ) &&
       /GuideUpdateChipOn\(\)/.test(strip("GuideOverlay.bs")),
     "the Update library chip starts its own request, shows a loading screen, has an address, token or print in it, or an answer, a load or a sign-out can leave it running",
   );

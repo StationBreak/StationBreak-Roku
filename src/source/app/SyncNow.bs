@@ -11,6 +11,12 @@ function SyncNowTimeoutMs() as double
     return 15# * 60# * 1000#
 end function
 
+' Whether a press may start an update: the scene can run a refresh (`mayRun`, SyncRefreshMayRun), no committed snapshot is still WAITING for the lineup task (`pendingWaiting`: the current snapshot, the waiting one, a new walk and the
+' trial's copy would all be in memory), and the refresh is switched on (`refreshOn`, SyncRefreshOn(): one switch stops every walk, this one included).
+function SyncNowMayPress(mayRun as boolean, pendingWaiting as boolean, refreshOn as boolean) as boolean
+    return mayRun and not pendingWaiting and refreshOn
+end function
+
 ' The state: { phase: "idle" | "running" | "done" | "failed", startedMs, doneAtMs, kind }.
 function SyncNowIdle() as object
     return { phase: "idle", startedMs: invalid, doneAtMs: invalid, kind: "" }
@@ -101,8 +107,7 @@ function SyncNowLine(state as dynamic, timeText as string) as string
     return ""
 end function
 
-' The sync failure kind (SyncPolicy.bs) of a fetch failure reason (JfErrors.bs): a connection that did not work (DNS, refused, unreachable, timeout, any TLS failure) is "network"; a refused session or token (SessionExpired, HttpUnauthorized,
-' HttpForbidden) is "sessionExpired"; no library left is "librariesGone"; everything else, and anything unknown, is "server".
+' The sync failure kind (SyncPolicy.bs) of a fetch failure reason (JfErrors.bs): a connection that did not work (DNS, refused, unreachable, timeout, any TLS failure) is "network"; a refused session or token (SessionExpired, HttpUnauthorized) is "sessionExpired"; no library left is "librariesGone"; everything else, and anything unknown, is "server".
 function SyncKindOfReason(reason as dynamic) as string
     if type(reason) <> "String" and type(reason) <> "roString"
         return SyncKindServer()
@@ -112,7 +117,8 @@ function SyncKindOfReason(reason as dynamic) as string
             return SyncKindNetwork()
         end if
     end for
-    for each name in ["SessionExpired", "HttpUnauthorized", "HttpForbidden"]
+    ' A 403 is not an expired session (a refused token is already SessionExpired in the walk, which signs out): it reads as a server problem.
+    for each name in ["SessionExpired", "HttpUnauthorized"]
         if reason = name
             return SyncKindSessionExpired()
         end if
