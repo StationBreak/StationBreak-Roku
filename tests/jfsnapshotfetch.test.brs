@@ -441,5 +441,9 @@ sub main()
     check("an answer cannot claim NoLibraries: it is rebuilt as Unknown, with no why", failedWith(forged, "Unknown") and not forged.failure.doesExist("why"))
     check("the state keeps ids only", instr(1, FormatJson(JfSnapshotStart(sessionOf(), chosenOf([LIB1()])).state.choice), "tok-secret") = 0)
 
+    ' ---- a stored session that changed under a walk: a foreground load signs out, a background refresh only cancels ----
+    check("a foreground load answers SessionExpired when the stored session is gone or changed", JfSnapSessionChangedFailure(false).reason = "SessionExpired" and JfSnapSessionChangedFailure(invalid).reason = "SessionExpired" and JfSnapSessionChangedFailure("yes").reason = "SessionExpired")
+    check("a background refresh answers Cancelled, which the scene drops and never signs out for", JfSnapSessionChangedFailure(true).reason = JfCancelled().reason and JfSnapSessionChangedFailure(true).reason <> "SessionExpired")
+
     print "DONE " + stri(m.total) + " checks, " + stri(m.failed) + " failed"
 end sub

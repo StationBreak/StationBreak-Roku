@@ -13,6 +13,8 @@
     Do not run it while signed out. The stored session is read again before EACH request (on this thread; the token is never on a field or
     in the state): if it is gone, or its address, user, token or device id differ from the ones the fetch began with, the fetch stops with
     SessionExpired and sends nothing more.
+    BACKGROUND: `background` (a boolean, never a secret) is set by the stay-current refresh. A stored session that is gone or changed is then a Cancelled result (the scene drops it) instead of SessionExpired
+    (which signs out): see JfSnapSessionChangedFailure. A refusal by the server is SessionExpired either way.
     BOUNDS: at most JfSnapshotMaxRequests() requests and JfMaxTotalItems() entries of each kind, and JfSnapshotMaxBytes() of answers in all
     (a guess, not a measurement: see docs/spikes/device-checklist.md); over any of them the result is ServerError.
 
@@ -40,6 +42,7 @@
         <field id="serverId" type="string" value="" />
         <field id="cancel" type="boolean" value="false" />
         <field id="checkOnly" type="boolean" value="false" />
+        <field id="background" type="boolean" value="false" />
         <field id="result" type="assocarray" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/SnapshotTask.bs" />

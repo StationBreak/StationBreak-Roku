@@ -353,3 +353,5 @@ Use a synthetic or a throwaway test server, never a real library.
       sign-out message about not forgetting the sign-in shows), sign out while a fetch runs: the server sees no further request from the old
       token. Also sign in twice without a sign-out between (a second sign-in has a new serial in `m.global.session`): the first library goes,
       the second loads, and the guide never shows the first's titles.
+- [ ] **Stay-current refresh memory (catalog sync PR 3).** With a lineup of a few thousand items on air, force one refresh tick (a scratch build with a short interval, never committed) and watch free memory (`roAppManager`'s memory or the channel's memory monitor) through the walk, the trial lineup build and the hand-off: the old snapshot, the walk's result, the render-thread copy and the trial's copy can coexist. Record the peak and whether anything is killed; the 20,000-item guard (`SyncRefreshMaxItems`) is a guess until this is measured. Also: a tick with the server paused changes nothing on screen; a tick after the library gained an item reaches the guide; a tick with a re-sign-in in between does not sign out.
+

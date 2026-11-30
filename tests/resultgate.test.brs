@@ -109,7 +109,8 @@ sub main()
     refreshView.refreshRevision = 7
     okResult = { ok: true, value: { items: [] } }
     check("refresh: the current node's answer in a ready session on the same attempt is taken", ResultGateRefresh(refreshView, okResult))
-    check("refresh: a refused session's answer is taken too (it signs out)", ResultGateRefresh(refreshView, { ok: false, reason: "SessionExpired" }) and ResultGateRefresh(refreshView, { ok: false, reason: "Timeout" }))
+    check("refresh: a refused session's answer is taken (it signs out)", ResultGateRefresh(refreshView, { ok: false, reason: "SessionExpired" }))
+    check("refresh: a timeout's answer is taken (it is kept)", ResultGateRefresh(refreshView, { ok: false, reason: "Timeout" }))
     for each loadState in ["loading", "picking", "choosing", "failed", "refused", "expired", ""]
         stateView = viewOf("session", loadState)
         stateView.refreshRevision = 7

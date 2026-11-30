@@ -44,7 +44,7 @@ function SyncRefreshTick(intervalMs as dynamic, mode as dynamic, loadState as dy
     return "start"
 end function
 
-' What to do with a refresh's gated answer: "apply" (a snapshot: swap it in), "signOut" (the server refused the session: sign out exactly as a foreground load does) or "keep" (anything else, a failed walk
+' What to do with a refresh's gated answer: "apply" (a snapshot within SyncRefreshMaxItems(): TRY it, see SyncRefreshTrialVerdict), "signOut" (the server refused the session: sign out exactly as a foreground load does) or "keep" (anything else, a failed walk
 ' included: the old snapshot and the lineup stay as they are, nothing is shown, and the next tick is the retry). A success whose value is not a snapshot (no items list) is "keep".
 function SyncRefreshOutcome(result as dynamic) as string
     if type(result) <> "roAssociativeArray"
@@ -57,8 +57,12 @@ function SyncRefreshOutcome(result as dynamic) as string
     if ok
         value = result.lookup("value")
         if type(value) = "roAssociativeArray"
-            if type(value.lookup("items")) = "roArray"
-                return "apply"
+            items = value.lookup("items")
+            if type(items) = "roArray"
+                ' Over the guard it is "keep": the walk may bring back far more than the lineup held, and the copies in memory at the hand-off would be too many.
+                if items.count() <= SyncRefreshMaxItems()
+                    return "apply"
+                end if
             end if
         end if
         return "keep"
@@ -70,4 +74,28 @@ function SyncRefreshOutcome(result as dynamic) as string
         end if
     end if
     return "keep"
+end function
+
+' Whether a refreshed snapshot may replace the lineup's, from the TRIAL lineup built from it by a second LineupTask node (the scene's own lineup is untouched until this says "commit"): "commit" only when the engine
+' built a lineup from the snapshot (`source` "snapshot") and it has something to flip through (`flipCount`, the scene's GuideFlipOrder count, above 0). A refused lineup, an empty one, a stand-in or anything that is not a result is
+' "discard": the old snapshot and lineup stay as they are, so a refresh can never take a working lineup off air.
+function SyncRefreshTrialVerdict(result as dynamic, flipCount as dynamic) as string
+    if type(result) <> "roAssociativeArray"
+        return "discard"
+    end if
+    source = result.lookup("source")
+    if type(source) <> "String" and type(source) <> "roString"
+        return "discard"
+    end if
+    if source <> "snapshot"
+        return "discard"
+    end if
+    kind = type(flipCount)
+    if kind <> "Integer" and kind <> "roInt" and kind <> "roInteger"
+        return "discard"
+    end if
+    if flipCount < 1
+        return "discard"
+    end if
+    return "commit"
 end function

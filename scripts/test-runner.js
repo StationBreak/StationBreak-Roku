@@ -4939,6 +4939,10 @@ section("6q component script closure", () => {
     "stopRefresh",
     "onRefreshTimer",
     "onRefreshResult",
+    "startTrial",
+    "onTrialResult",
+    "stopTrial",
+    "gateView",
   ]
     .map((name) => subOf(scene, name))
     .join("\n");
@@ -4965,6 +4969,20 @@ section("6q component script closure", () => {
       ) &&
       /stopRefresh\(\)/.test(subOf(scene, "stopLibraryTask")) &&
       /m\.pendingSnapshot/.test(subOf(scene, "startLineupTask")) &&
+      /m\.task\.snapshot = \{\}[\s\S]*m\.task\.cache = \{\}/.test(
+        subOf(scene, "startLineupTask"),
+      ) &&
+      /task\.background = true/.test(subOf(scene, "onRefreshTimer")) &&
+      /LineupTask/.test(subOf(scene, "startTrial")) &&
+      /ResultGateLineup\(gateView\(current\), result\)/.test(
+        subOf(scene, "onTrialResult"),
+      ) &&
+      /SyncRefreshTrialVerdict\(/.test(subOf(scene, "onTrialResult")) &&
+      /armRefresh\(\)/.test(subOf(scene, "onLineup")) &&
+      (scene.match(/m\.pendingSnapshot = (?!invalid)/g) || []).length === 1 &&
+      !/m\.task\.(snapshot|serverId|userId) = /.test(
+        subOf(scene, "onRefreshResult") + subOf(scene, "onTrialResult"),
+      ) &&
       !/m\.task\.snapshot = m\.pendingSnapshot/.test(
         subOf(scene, "onRefreshResult"),
       ),

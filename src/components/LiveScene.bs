@@ -46,6 +46,8 @@ sub init()
     m.refreshRevision = -1
     m.refreshItems = invalid
     m.pendingSnapshot = invalid
+    m.trialTask = invalid
+    m.trialSnapshot = invalid
     m.blockTimer = m.top.findNode("blockTimer")
     m.air = invalid
     m.lastStartMs = invalid
@@ -157,7 +159,10 @@ end sub
 sub startLineupTask()
     ' A refreshed snapshot waits here until the lineup task is idle, so the task is never handed a new snapshot while it runs.
     if m.pendingSnapshot <> invalid
+        ' The old snapshot is released before the new one is assigned (fewer copies at once), and the lineup cache goes: its key does not name the snapshot, so a cached lineup would be handed back for up to half an hour.
+        m.task.snapshot = {}
         m.task.snapshot = m.pendingSnapshot
+        m.task.cache = {}
         m.pendingSnapshot = invalid
     end if
     m.task.snapshotRevision = m.revision
@@ -222,6 +227,10 @@ sub onLineup(event as object)
         return
     end if
     if m.mode = "session"
+        if m.loadState <> "ready"
+            ' The lineup is on air: the stay-current refresh starts counting from here.
+            armRefresh()
+        end if
         m.loadState = "ready"
     end if
     ' Keep the channel the viewer is on across a rebuild; first time, the lowest number (recalling the last channel is the Jellyfin
@@ -586,7 +595,6 @@ sub onSnapshotResult(event as object)
         m.loadState = "choosing"
         showCard("Loading your library", "Choosing your channels")
         m.refreshItems = result.value.items.count()
-        armRefresh()
         m.task.snapshot = result.value
         m.task.serverId = serverId
         m.task.userId = sessionUserId()
@@ -869,19 +877,27 @@ end sub
 sub stopRefresh()
     m.refreshTimer.control = "stop"
     m.pendingSnapshot = invalid
+    m.trialSnapshot = invalid
     if m.refreshTask <> invalid
         m.refreshTask.unobserveField("result")
         m.refreshTask.cancel = true
         m.refreshTask.control = "STOP"
         m.refreshTask = invalid
     end if
+    if m.trialTask <> invalid
+        m.trialTask.unobserveField("result")
+        m.trialTask.control = "STOP"
+        m.trialTask = invalid
+    end if
 end sub
 
 sub onRefreshTimer()
-    if SyncRefreshTick(SyncRefreshIntervalNow(), m.mode, m.loadState, activeSession() <> invalid, m.refreshTask <> invalid, m.refreshItems) <> "start"
+    if SyncRefreshTick(SyncRefreshIntervalNow(), m.mode, m.loadState, activeSession() <> invalid, m.refreshTask <> invalid or m.trialTask <> invalid, m.refreshItems) <> "start"
         return
     end if
     task = CreateObject("roSGNode", "SnapshotTask")
+    ' A background walk: a stored session that changed under it is a cancel, never a sign-out (JfSnapSessionChangedFailure).
+    task.background = true
     task.observeField("result", "onRefreshResult")
     m.refreshTask = task
     m.refreshRevision = m.revision
@@ -895,10 +911,11 @@ sub onRefreshResult(event as object)
     end if
     result = event.getData()
     if not ResultGateRefresh(gateView(current), result)
-        ' Not for this scene any more (an older node, a restarted load, another sign-in, a cancel): only the current node's own end frees the slot, and the timer goes on only while the lineup is ready.
+        ' Not for this scene any more (an older node, a restarted load, another sign-in, a cancel): only the current node's own end frees the slot, and the timer goes on only while the lineup is ready AND this is still the
+        ' same sign-in (a walk whose answer would always be dropped is not started again).
         if current
             stopRefresh()
-            if m.mode = "session" and m.loadState = "ready"
+            if m.mode = "session" and m.loadState = "ready" and ResultGateSameSignIn(gateView(true))
                 armRefresh()
             end if
         end if
@@ -914,12 +931,61 @@ sub onRefreshResult(event as object)
     end if
     armRefresh()
     if outcome = "apply" and serverId = m.task.serverId
-        m.refreshItems = result.value.items.count()
-        m.pendingSnapshot = result.value
+        startTrial(result.value, serverId)
+    end if
+end sub
+
+' Tries a refreshed snapshot before it is used: a SECOND LineupTask node builds a lineup from it (the scene's own task, snapshot and lineup are untouched), and onTrialResult commits only a lineup that has something to flip through.
+sub startTrial(snapshot as object, serverId as string)
+    task = CreateObject("roSGNode", "LineupTask")
+    task.snapshotRevision = m.revision
+    task.snapshot = snapshot
+    task.serverId = serverId
+    task.userId = sessionUserId()
+    task.nowSeconds = clockNowSeconds()
+    task.utcOffsetMinutes = m.offsetMinutes
+    task.observeField("result", "onTrialResult")
+    m.trialTask = task
+    m.trialSnapshot = snapshot
+    task.control = "RUN"
+end sub
+
+sub onTrialResult(event as object)
+    current = false
+    if m.trialTask <> invalid
+        current = event.getRoSGNode().isSameNode(m.trialTask)
+    end if
+    result = event.getData()
+    if not ResultGateLineup(gateView(current), result)
+        if current
+            stopTrial()
+        end if
+        return
+    end if
+    flips = 0
+    if type(result.lineup) = "roAssociativeArray"
+        flips = GuideFlipOrder(result.lineup).count()
+    end if
+    verdict = SyncRefreshTrialVerdict(result, flips)
+    snapshot = m.trialSnapshot
+    stopTrial()
+    if verdict = "commit" and snapshot <> invalid
+        ' Committed: the scene's own task takes the snapshot when it is idle (startLineupTask), and the lineup is rebuilt from it by the existing path. A refused or empty trial is discarded: nothing changed.
+        m.refreshItems = snapshot.items.count()
+        m.pendingSnapshot = snapshot
         if m.task.state <> "run"
             startLineupTask()
         end if
     end if
+end sub
+
+sub stopTrial()
+    if m.trialTask <> invalid
+        m.trialTask.unobserveField("result")
+        m.trialTask.control = "STOP"
+        m.trialTask = invalid
+    end if
+    m.trialSnapshot = invalid
 end sub
 
 ' Asks the server once whether it still takes the stored session (SnapshotTask with checkOnly: it reads the stored session itself, so no
