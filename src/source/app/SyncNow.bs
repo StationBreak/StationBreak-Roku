@@ -1,0 +1,164 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The Update library chip's state (Roku item 4, PR 5), pure: Fire's manual "Update library" (RunnerSyncNow.kt, GuideSettings.kt syncNowLine at 94c4c413) over Roku's refresh. A press asks the scene to run the stay-current
+' refresh now (the SAME task and gate as the background one, SyncRefresh.bs: no second request path); this file holds the state the line under the chip shows (Idle, Running, Done at a time, Failed with a kind), what a press does,
+' how an answer maps to the state, and the 15-minute bound. Needs SyncPolicy.bs.
+'
+' THE SWITCH is GuideUpdateChipOn() in GuideModel.bs (true shows the chip; false hides it: the guide's menu then has no Update library entry and nothing here is ever reached).
+
+' Fire's bound: a manual update that has not ended after 15 minutes ends as a server failure.
+function SyncNowTimeoutMs() as double
+    return 15# * 60# * 1000#
+end function
+
+' The state: { phase: "idle" | "running" | "done" | "failed", startedMs, doneAtMs, kind }.
+function SyncNowIdle() as object
+    return { phase: "idle", startedMs: invalid, doneAtMs: invalid, kind: "" }
+end function
+
+function SyncNowIsRunning(state as dynamic) as boolean
+    if type(state) <> "roAssociativeArray"
+        return false
+    end if
+    return state.lookup("phase") = "running"
+end function
+
+' A press on the chip: { state, start }. Ignored while running (the state is unchanged and nothing starts) and when the scene cannot run one now (`mayStart` false: no lineup ready, no session, the memory guard); otherwise
+' it is running from `nowMs` and the scene starts (or joins) the refresh.
+function SyncNowPress(state as dynamic, mayStart as boolean, nowMs as dynamic) as object
+    if SyncNowIsRunning(state) or not mayStart
+        return { state: SyncNowKeep(state), start: false }
+    end if
+    return { state: { phase: "running", startedMs: nowMs, doneAtMs: invalid, kind: "" }, start: true }
+end function
+
+' The state as it is, or idle when it is not a state at all.
+function SyncNowKeep(state as dynamic) as object
+    if type(state) <> "roAssociativeArray"
+        return SyncNowIdle()
+    end if
+    if not state.doesExist("phase")
+        return SyncNowIdle()
+    end if
+    return state
+end function
+
+' What a finished answer does: only a RUNNING update ends (an answer with nothing waiting for it changes nothing). `answer` is SyncNowAnswer's.
+function SyncNowFinish(state as dynamic, answer as object, nowMs as dynamic) as object
+    if not SyncNowIsRunning(state)
+        return SyncNowKeep(state)
+    end if
+    if answer.kind = "done"
+        return { phase: "done", startedMs: state.startedMs, doneAtMs: nowMs, kind: "" }
+    end if
+    if answer.kind = "failed"
+        return { phase: "failed", startedMs: state.startedMs, doneAtMs: invalid, kind: answer.failure }
+    end if
+    ' "signOut": the scene is signing out, and nothing is shown for it.
+    return SyncNowIdle()
+end function
+
+' Cancel (a load that restarts, a sign-out): a running update returns to idle (Fire: Cancelled is Idle); any other state stays.
+function SyncNowCancel(state as dynamic) as object
+    if SyncNowIsRunning(state)
+        return SyncNowIdle()
+    end if
+    return SyncNowKeep(state)
+end function
+
+' Whether a running update has passed the bound at `nowMs`. False for anything that is not a running update with a usable start, and for a clock that is not a time (fail closed: the scene's own 15-minute Timer is the bound).
+function SyncNowExpired(state as dynamic, nowMs as dynamic) as boolean
+    if not SyncNowIsRunning(state)
+        return false
+    end if
+    if not SyncIsMs(state.startedMs) or not SyncIsMs(nowMs)
+        return false
+    end if
+    return nowMs - state.startedMs >= SyncNowTimeoutMs()
+end function
+
+' The bound's end: a running update becomes a server failure (Fire's), anything else is unchanged.
+function SyncNowTimeout(state as dynamic) as object
+    if not SyncNowIsRunning(state)
+        return SyncNowKeep(state)
+    end if
+    return { phase: "failed", startedMs: state.startedMs, doneAtMs: invalid, kind: SyncKindServer() }
+end function
+
+' The line under the chip: nothing when idle; "Updating…"; "Updated at <time>" (`timeText` formatted by the caller); or the failure sentence with " Nothing changed." (a refresh that failed kept the old snapshot, so it never wrote anything).
+function SyncNowLine(state as dynamic, timeText as string) as string
+    if type(state) <> "roAssociativeArray"
+        return ""
+    end if
+    phase = state.lookup("phase")
+    if phase = "running"
+        return SyncRunningLine()
+    else if phase = "done"
+        return SyncDoneLine(timeText)
+    else if phase = "failed"
+        return SyncFailureLine(state.lookup("kind"), true)
+    end if
+    return ""
+end function
+
+' The sync failure kind (SyncPolicy.bs) of a fetch failure reason (JfErrors.bs): a connection that did not work (DNS, refused, unreachable, timeout, any TLS failure) is "network"; a refused session or token (SessionExpired, HttpUnauthorized,
+' HttpForbidden) is "sessionExpired"; no library left is "librariesGone"; everything else, and anything unknown, is "server".
+function SyncKindOfReason(reason as dynamic) as string
+    if type(reason) <> "String" and type(reason) <> "roString"
+        return SyncKindServer()
+    end if
+    for each name in ["DnsFailure", "ConnectionRefused", "NetworkUnreachable", "Timeout", "TlsUntrusted", "TlsHostnameMismatch", "TlsCertificateExpired", "TlsCertificateNotYetValid", "TlsCertificateChanged", "TlsHandshakeFailed", "NotTls"]
+        if reason = name
+            return SyncKindNetwork()
+        end if
+    end for
+    for each name in ["SessionExpired", "HttpUnauthorized", "HttpForbidden"]
+        if reason = name
+            return SyncKindSessionExpired()
+        end if
+    end for
+    if reason = "NoLibraries"
+        return SyncKindLibrariesGone()
+    end if
+    return SyncKindServer()
+end function
+
+' What a refresh's gated answer means to the update: { kind: "done" | "failed" | "signOut", failure }. `itemsHeld` is the lineup's current item count. A snapshot is "done", EXCEPT an empty one for a lineup that held items: Fire rejects an
+' empty list for a library that had items as suspect, and so does this (failed, kind "suspect", nothing applied). A refused session signs out (the scene does it as a foreground load does). Any other failure maps by SyncKindOfReason;
+' a result that is not a snapshot or a failure is a server failure.
+function SyncNowAnswer(result as dynamic, itemsHeld as dynamic) as object
+    server = { kind: "failed", failure: SyncKindServer() }
+    if type(result) <> "roAssociativeArray"
+        return server
+    end if
+    ok = result.lookup("ok")
+    if type(ok) <> "Boolean" and type(ok) <> "roBoolean"
+        return server
+    end if
+    if ok
+        value = result.lookup("value")
+        if type(value) <> "roAssociativeArray"
+            return server
+        end if
+        items = value.lookup("items")
+        if type(items) <> "roArray"
+            return server
+        end if
+        if items.count() = 0
+            held = type(itemsHeld)
+            if held = "Integer" or held = "roInt" or held = "roInteger"
+                if itemsHeld > 0
+                    return { kind: "failed", failure: SyncKindSuspect() }
+                end if
+            end if
+        end if
+        return { kind: "done", failure: "" }
+    end if
+    reason = result.lookup("reason")
+    if type(reason) = "String" or type(reason) = "roString"
+        if reason = "SessionExpired"
+            return { kind: "signOut", failure: "" }
+        end if
+    end if
+    return { kind: "failed", failure: SyncKindOfReason(reason) }
+end function

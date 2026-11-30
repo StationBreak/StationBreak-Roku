@@ -27,10 +27,25 @@ sub init()
     m.librariesRing = m.top.findNode("librariesRing")
     m.librariesChip = m.top.findNode("librariesChip")
     m.librariesLabel = m.top.findNode("librariesLabel")
+    m.updateRing = m.top.findNode("updateRing")
+    m.updateChip = m.top.findNode("updateChip")
+    m.updateLabel = m.top.findNode("updateLabel")
     m.exitRing = m.top.findNode("exitRing")
     m.exitChip = m.top.findNode("exitChip")
     m.exitLabel = m.top.findNode("exitLabel")
     m.hints = m.top.findNode("hints")
+    if not GuideUpdateChipOn()
+        ' The Update library chip is off: it is not drawn and Sign out and Exit take their old places.
+        for each node in [m.updateRing, m.updateChip, m.updateLabel]
+            node.visible = false
+        end for
+        m.signOutRing.translation = [480, 368]
+        m.signOutChip.translation = [484, 372]
+        m.signOutLabel.translation = [484, 372]
+        m.exitRing.translation = [676, 368]
+        m.exitChip.translation = [680, 372]
+        m.exitLabel.translation = [680, 372]
+    end if
     m.state = invalid
     m.sequence = 0
     m.top.visible = false
@@ -74,6 +89,13 @@ function newLabel(x as float, y as float, w as float, h as float, text as string
 end function
 
 ' A new model (the clock ticked, or the first one arrived): keep the focus where it still resolves.
+' The Update library line changed (the scene sets it): redraw the open guide so the line shows at once.
+sub onSyncLine()
+    if m.top.open and m.state <> invalid and m.top.model <> invalid
+        render()
+    end if
+end sub
+
 sub onModel()
     if not m.top.open
         return
@@ -151,11 +173,18 @@ sub render()
     m.detailSubtitle.text = details.subtitle
     m.detailTime.text = details.timeLine
     m.detailOverview.text = details.overview
+    ' The line under the Update library chip (Updating…, Updated at, a failure) takes the overview's place while the menu row is focused: nothing else on this screen is free to hold it.
+    if m.top.syncLine <> "" and state.onMenu and GuideUpdateChipOn()
+        m.detailOverview.text = m.top.syncLine
+    end if
     item = GuideMenuItem(state)
     renderMenuEntry(m.exitRing, m.exitChip, m.exitLabel, state.onMenu and item = "exit")
     renderMenuEntry(m.signOutRing, m.signOutChip, m.signOutLabel, state.onMenu and item = "signOut")
     renderMenuEntry(m.channelsRing, m.channelsChip, m.channelsLabel, state.onMenu and item = "channels")
     renderMenuEntry(m.librariesRing, m.librariesChip, m.librariesLabel, state.onMenu and item = "libraries")
+    if GuideUpdateChipOn()
+        renderMenuEntry(m.updateRing, m.updateChip, m.updateLabel, state.onMenu and item = "update")
+    end if
 
     hints = GuideHints(model, state, m.top.playingChannelId, nowMs)
     m.hints.text = hints.ok + "          " + hints.back + "          " + hints.close

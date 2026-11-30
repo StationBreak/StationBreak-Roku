@@ -2375,7 +2375,16 @@ jellyfinSection(
   "sync refresh",
   ["app/SyncPolicy", "app/SyncRefresh"],
   "syncrefresh.test.brs",
-  45,
+  55,
+);
+
+// 4y. The Update library chip's state (Roku item 4, PR 5): app/SyncNow.bs, pure, over SyncPolicy.bs: what a press does, how a refresh's answer maps to the state, the 15-minute bound and the line under the chip.
+jellyfinSection(
+  "4y sync now",
+  "sync now",
+  ["app/SyncPolicy", "app/SyncNow"],
+  "syncnow.test.brs",
+  44,
 );
 
 jellyfinSection(
@@ -5071,6 +5080,44 @@ section("6q component script closure", () => {
       ),
     "the loading screen has card text of its own again, a card leaves the bar or button up, the button keeps the focus after it is hidden, or something on a loading screen takes focus",
   );
+  // The Update library chip (Roku item 4, PR 5): the state and the words are SyncNow.bs (pure, tested in 4y); the scene runs the refresh through the SAME launchRefresh and gates, shows nothing of the loading screen, and ends or cancels
+  // the update with every answer, load and sign-out. Convention checks.
+  const syncNowCode = [
+    "startSyncNow",
+    "finishSyncNow",
+    "cancelSyncNow",
+    "onSyncNowTimeout",
+    "publishSyncNow",
+  ]
+    .map((name) => subOf(scene, name))
+    .join("\n");
+  record(
+    "the Update library chip runs the refresh through launchRefresh (no second request path), shows no loading screen, and is ended or cancelled by every answer, load and sign-out",
+    syncNowCode.length > 400 &&
+      !/CreateObject|SnapshotTask|LineupTask|observeField/.test(syncNowCode) &&
+      !/showCard|showRestCard|showSyncScreen|SyncScreen|syncFloor|showLoadFailedCard/.test(
+        syncNowCode,
+      ) &&
+      !/\bprint\b|JfDebugTrace|token|baseUrl|address/i.test(syncNowCode) &&
+      /launchRefresh\(\)/.test(subOf(scene, "startSyncNow")) &&
+      /SyncNowPress\(/.test(subOf(scene, "startSyncNow")) &&
+      /SyncRefreshMayRun\(/.test(subOf(scene, "startSyncNow")) &&
+      (scene.match(/CreateObject\("roSGNode", "SnapshotTask"\)/g) || [])
+        .length === 3 &&
+      /CreateObject\("roSGNode", "SnapshotTask"\)/.test(
+        subOf(scene, "launchRefresh"),
+      ) &&
+      /startSyncNow\(\)/.test(subOf(scene, "onGuideAction")) &&
+      /cancelSyncNow\(\)/.test(subOf(scene, "stopLibraryTask")) &&
+      /finishSyncNow\(/.test(subOf(scene, "onTrialResult")) &&
+      /finishSyncNow\(/.test(subOf(scene, "onRefreshResult")) &&
+      /cancelSyncNow\(\)/.test(subOf(scene, "onRefreshResult")) &&
+      /SyncNowTimeout\(/.test(subOf(scene, "onSyncNowTimeout")) &&
+      /dropRefreshNodes\(\)/.test(subOf(scene, "onSyncNowTimeout")) &&
+      /m\.guide\.syncLine = /.test(subOf(scene, "publishSyncNow")) &&
+      /GuideUpdateChipOn\(\)/.test(strip("GuideOverlay.bs")),
+    "the Update library chip starts its own request, shows a loading screen, has an address, token or print in it, or an answer, a load or a sign-out can leave it running",
+  );
   const pickerRender = subOf(pickerScene, "render");
   // The picker's key wiring (a device batch found a CheckList that wrapped past its last row, so Continue could not be reached, and a focus that jumped to the first row after every OK): the list is a
   // LabelList (it does not wrap: a Down at its last row reaches the scene), a press only updates the rows' titles in place (the content is assigned only when the set of rows changes, because assigning it
@@ -5163,6 +5210,7 @@ const sectionWeights = {
   "4w sync screen": 1,
   "4v sync policy": 1,
   "4x sync refresh": 1,
+  "4y sync now": 1,
   "4d name fold": 3,
   "4d2 studio fold 2": 6,
   "4e rules fields": 1,

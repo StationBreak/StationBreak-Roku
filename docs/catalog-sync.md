@@ -111,3 +111,25 @@ refresh AGREES with it (within a tenth of the first one's count): a rescan in pr
 
 **Known costs (review round 3).** The walk's item limit is checked before each next request, so the last page can finish over it; `SyncRefreshOutcome`'s own guard then rejects the snapshot. A library that has grown past `SyncRefreshMaxItems()` is not refreshed at all (the tick skips it) and one whose refreshed walk lands just over costs a walk of about 20,000 items every 6 h that ends in "keep"; accepted until a device run says otherwise.
 
+## PR 5: the Update library chip (`src/source/app/SyncNow.bs`, `GuideModel`, `GuideOverlay`, `LiveScene`; sections 4y, 4x, 6b)
+Fire's settings sheet has an "Update library" row with a state line; Roku's equivalent of that sheet is the guide's menu row, so the chip sits there: Channels, Libraries, **Update library**, Sign out, Exit (`GuideMenuItems`). OK on it runs the stay-current refresh NOW and the line under it says what
+happened, in Fire's words: "Updating…", "Updated at <time>" (the guide's clock text, local), or the failure sentence with " Nothing changed." (a refresh that failed kept the old snapshot, so it never wrote anything): "Couldn't reach the server.", "Sign-in expired.",
+"The server had a problem.", "The server sent something StationBreak couldn't read.", "This TV's libraries are gone from the server. Choose them in Libraries."
+
+**No second request path (proof).** A press calls `startSyncNow`, which calls `launchRefresh`, the very function the timer's tick uses (the only place a refresh `SnapshotTask` is created, pinned): the same task (`background = true`: a changed store is a cancel, never a sign-out),
+the same `ResultGateRefresh`, the same trial lineup (`startTrial`, `ResultGateLineup`), the same `loadFailed` sign-out for a refused session. The chip adds no `CreateObject`, no observer, no field with a secret and no log line (a convention check reads its five subs: no card or loading-screen call, no token, address or print).
+A background refresh already in flight is joined (the chip says Updating… and the same answer ends it), not doubled.
+
+**State (pure, `SyncNow.bs`, 44 rows).** A press is ignored while running, and when the scene cannot run one: `SyncRefreshMayRun` (session mode, the lineup `ready`, a session, the item count within the memory guard) is the rule the tick shares. An answer ends only a RUNNING update: a snapshot that
+the trial commits is "Updated at"; a failure maps by `SyncKindOfReason` (a connection that did not work = network, a refused token = sign-in expired, no library left = libraries gone, the rest = server); an EMPTY snapshot for a lineup that held items, a snapshot over the guard, and a snapshot the
+engine could not build a lineup from are all "suspect" (Fire rejects an empty list for a library that had items the same way) and are not applied. A refused session signs out through the foreground's path and nothing is shown. Cancel = Idle: a load that restarts, a sign-out or a dropped answer returns a running
+update to idle (`cancelSyncNow`). The 15-minute bound is a one-shot Timer (`onSyncNowTimeout`): a running update ends as a server failure, the walk and trial in flight are dropped by `dropRefreshNodes` (the teardown the stuck-node recovery uses, which leaves the background timer running) and the timer is armed again; `SyncNowExpired` is the pure form.
+
+**The first-sync screen.** The chip never shows it: no card, loading-screen or `m.syncFloor` call in its subs (pinned), the guide stays open and only the line changes.
+
+THE SWITCH: `GuideUpdateChipOn()` in `GuideModel.bs` (true). False removes the entry from the menu (`GuideMenuItemsFor(false)`, tested) and the overlay draws Sign out and Exit in their old places; nothing in `SyncNow` is then reachable. It is independent of `SyncRefreshOn()` (the background refresh).
+
+**Calls made.** (1) The line takes the place of the focused programme's overview text while the menu row is focused: nothing else on the guide is free to hold it, and the grid starts at y 498. A device check should confirm it reads. (2) The chip is ignored unless the lineup is ready (a refused card is retried with OK, a
+failed one too); it is also ignored for a library over the memory guard, silently. (3) The time is the local clock in the guide's format ("8:12 PM"); Fire uses the device's own format. (4) The chip's width (212) widens the row; Sign out and Exit moved right by 224 px (the row ends at x 1024, inside the panel's 1184). (5) "Updated at" appears
+after the trial commit, and the lineup is rebuilt just after, so a change shows in the guide within a minute (the existing per-minute rebuild) or at once when the lineup task is idle. (6) New UI copy: only the chip's label "Update library" (Fire's `guide_settings_sync_now`); every line is Fire's. (7) Not device-verified: the layout, the line's readability, the Timer, the
+walk and trial on a real library; the wiring is source-pinned plus pure-tested, device-checked only.
