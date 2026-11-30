@@ -245,3 +245,16 @@ function SyncNowAnswer(result as dynamic, itemsHeld as dynamic) as object
     end if
     return { kind: "failed", failure: SyncKindOfReason(reason) }
 end function
+
+' A time of any number type (Integer, LongInteger, Float, Double, boxed or not) as a Double, or invalid for anything else (NaN and Infinity too). The Update library line asks for the clock text of the moment it finished; a device can hand that
+' moment back as a type SyncIsMs does not accept (a Float, an Integer), and the line must not lose its time for that.
+function SyncClockMs(value as dynamic) as dynamic
+    kind = type(value)
+    if kind = "Integer" or kind = "roInt" or kind = "roInteger" or kind = "LongInteger" or kind = "roLongInteger" or kind = "Float" or kind = "roFloat" or kind = "Double" or kind = "roDouble"
+        wide = 0# + value
+        if wide - wide = 0
+            return wide
+        end if
+    end if
+    return invalid
+end function

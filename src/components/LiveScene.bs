@@ -549,6 +549,12 @@ sub openLibraries()
         return
     end if
     closeGuide()
+    ' An Update library that is running ends here (back to idle: the screen over the picture is its own business, and a walk that finished behind it would leave a line nobody asked for).
+    if SyncNowIsRunning(m.syncNow)
+        cancelSyncNow()
+        dropRefreshNodes()
+        rearmRefreshIfReady()
+    end if
     task = CreateObject("roSGNode", "LibrariesTask")
     task.observeField("result", "onPeekResult")
     m.peekTask = task
@@ -1166,19 +1172,31 @@ sub onSyncNowTimeout()
     end if
     m.syncNow = SyncNowTimeout(m.syncNow)
     dropRefreshNodes()
+    ' A committed snapshot the update had joined is dropped with it, so "The server had a problem. Nothing changed." is true (the lineup keeps the snapshot it has).
+    m.pendingSnapshot = invalid
+    rearmRefreshIfReady()
+    publishSyncNow()
+end sub
+
+' The background timer goes on only while the lineup is ready and the sign-in is still the attempt's; otherwise it is stopped.
+sub rearmRefreshIfReady()
     if m.mode = "session" and m.loadState = "ready" and ResultGateSameSignIn(gateView(true))
         armRefresh()
     else
         m.refreshTimer.control = "stop"
     end if
-    publishSyncNow()
 end sub
 
 ' Hands the line under the chip to the guide.
 sub publishSyncNow()
     timeText = ""
-    if m.syncNow.phase = "done" and SyncIsMs(m.syncNow.doneAtMs)
-        timeText = GuideClockText(m.syncNow.doneAtMs, m.offsetMinutes)
+    if m.syncNow.phase = "done"
+        ' The moment it finished, as any number type (a device can hand it back as one SyncIsMs would refuse); if it is unusable the line says when it is NOW, which is the same moment to the second.
+        at = SyncClockMs(m.syncNow.doneAtMs)
+        if at = invalid
+            at = clockNowMsFine()
+        end if
+        timeText = GuideClockText(at, m.offsetMinutes)
     end if
     m.guide.syncLine = SyncNowLine(m.syncNow, timeText)
 end sub

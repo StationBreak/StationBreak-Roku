@@ -2384,7 +2384,7 @@ jellyfinSection(
   "sync now",
   ["app/SyncPolicy", "app/SyncRefresh", "app/SyncNow"],
   "syncnow.test.brs",
-  71,
+  80,
 );
 
 // 4z. The gap fill (Roku item 4, PR 6a): core/GapFill.bs, pure, against the reference's GapFillTest and its pinned order. Unwired.
@@ -5140,13 +5140,33 @@ section("6q component script closure", () => {
         scene.match(/m\.refreshDropSeen = (?!invalid|decision\.dropSeen)/g) ||
         []
       ).length === 0 &&
+      !/refreshDropSeen\.(addReplace|setEntry|append|push|delete|clear|\w+\()/.test(
+        scene,
+      ) &&
+      !/refreshDropSeen\[/.test(scene) &&
+      /cancelSyncNow\(\)[\s\S]*dropRefreshNodes\(\)/.test(
+        subOf(scene, "openLibraries"),
+      ) &&
+      /m\.pendingSnapshot = invalid/.test(subOf(scene, "onSyncNowTimeout")) &&
+      /SyncClockMs\(/.test(subOf(scene, "publishSyncNow")) &&
+      !/SyncIsMs\(/.test(subOf(scene, "publishSyncNow")) &&
+      /syncLineLabel/.test(strip("GuideOverlay.bs")) &&
+      /<Label id="syncLineLabel"[^>]*height="64"[^>]*maxLines="2"/.test(
+        fs.readFileSync(
+          path.join(root, "src", "components", "GuideOverlay.xml"),
+          "utf-8",
+        ),
+      ) &&
       (scene.match(/m\.refreshDropSeen = decision\.dropSeen/g) || []).length ===
         1 &&
       !/SyncRefreshDropVerdict|SyncNowAnswer\(result, m\.refreshItems\)[\s\S]*startTrial/.test(
         subOf(scene, "onRefreshResult"),
       ) &&
       /finishSyncNow\(/.test(subOf(scene, "startLineupTask")) &&
-      /refreshTimer\.control = "stop"/.test(subOf(scene, "onSyncNowTimeout")) &&
+      /rearmRefreshIfReady\(\)/.test(subOf(scene, "onSyncNowTimeout")) &&
+      /refreshTimer\.control = "stop"/.test(
+        subOf(scene, "rearmRefreshIfReady"),
+      ) &&
       /SyncRefreshOn\(\)/.test(subOf(scene, "startSyncNow")) &&
       /resetSyncNow\(\)/.test(subOf(scene, "startLibraryLoad")) &&
       /stopLibraryTask\(\)[\s\S]*resetSyncNow\(\)/.test(
@@ -5156,7 +5176,7 @@ section("6q component script closure", () => {
         subOf(scene, "resetSyncNow"),
       ) &&
       /ResultGateSameSignIn\(gateView\(true\)\)/.test(
-        subOf(scene, "onSyncNowTimeout"),
+        subOf(scene, "rearmRefreshIfReady"),
       ) &&
       /GuideUpdateChipOn\(\)/.test(strip("GuideOverlay.bs")),
     "the Update library chip starts its own request, shows a loading screen, has an address, token or print in it, or an answer, a load or a sign-out can leave it running",

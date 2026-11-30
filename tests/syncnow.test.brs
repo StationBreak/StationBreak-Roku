@@ -81,7 +81,7 @@ sub main()
     firstReading = { count: 100, atMs: clock }
     decisions = [
         ["a manual empty answer for a lineup that held items is suspect and leaves the stored reading alone", true, empty20, 1000, firstReading, clock + 20# * hour, "suspect", 100, clock],
-        ["a manual empty answer with nothing stored stores nothing", true, empty20, 1000, invalid, clock, "suspect", -1, 0#],
+        ["a manual empty answer with nothing stored leaves the stored reading unchanged (none)", true, empty20, 1000, invalid, clock, "suspect", -1, 0#],
         ["a first dip is suspect and stored with the time (background)", false, big, 1000, invalid, clock, "suspect", 100, clock],
         ["a first dip pressed by hand is suspect and stored", true, big, 1000, invalid, clock, "suspect", 100, clock],
         ["an agreeing reading too soon (seconds later) is suspect and the stored one is unchanged", true, similar, 1000, firstReading, clock + 5000#, "suspect", 100, clock],
@@ -94,7 +94,7 @@ sub main()
         ["a listing that is not a big drop goes to the trial and clears the reading", false, fine, 1000, firstReading, clock, "trial", -1, 0#],
         ["a small lineup (under 20 items) with an empty answer: background goes to the trial, which discards it", false, empty20, 10, invalid, clock, "trial", -1, 0#],
         ["a small lineup (under 20 items) with an empty answer: an Update library is not a usable listing only if the lineup held items", true, empty20, 10, invalid, clock, "suspect", -1, 0#],
-        ["a clock that is not a time never confirms and stores nothing", false, similar, 1000, firstReading, invalid, "suspect", 100, clock],
+        ["a clock that is not a time never confirms and leaves the stored reading unchanged", false, similar, 1000, firstReading, invalid, "suspect", 100, clock],
         ["a stored reading with no usable time is forgotten", false, similar, 1000, { count: 100, atMs: invalid }, clock, "suspect", 104, clock],
         ["a result that is not a snapshot is suspect", false, invalid, 1000, invalid, clock, "suspect", -1, 0#],
         ["a held count that is not known never confirms", false, big, invalid, firstReading, clock + hour, "suspect", 100, clock]
@@ -110,6 +110,17 @@ sub main()
         check("decision: " + row[0] + " (" + got.action + ")", got.action = row[6] and storedOk)
     end for
     check("two quick manual presses on the same partial listing never commit it", SyncNowApplyDecision(true, big, 1000, SyncNowApplyDecision(true, big, 1000, invalid, clock).dropSeen, clock + 3000#).action = "suspect")
+
+    ' ---- the clock of the moment it finished, in the shapes a device hands back ----
+    boxed = CreateObject("roDouble")
+    boxed.SetDouble(1760003723457#)
+    shapes = [["a Double", 1760003723457#], ["a boxed Double", boxed], ["a LongInteger", 1760003723457&], ["a Float", CSng(1760003723457#)], ["an Integer", CInt(1760003723)], ["a Float of seconds", CSng(1760003723)]]
+    for each row in shapes
+        check("SyncClockMs reads " + row[0] + " as a usable time", SyncClockMs(row[1]) <> invalid)
+    end for
+    check("SyncClockMs refuses what is not a time", SyncClockMs(invalid) = invalid and SyncClockMs("1760003723457") = invalid and SyncClockMs(true) = invalid and SyncClockMs(0# / 0#) = invalid and SyncClockMs(1# / 0#) = invalid and SyncClockMs([1]) = invalid)
+    check("SyncIsMs, the policy's gate, REFUSES a Float and an Integer: the device-shaped values the old line lost its time for", not SyncIsMs(CSng(1760003723457#)) and not SyncIsMs(CInt(1760003723)))
+    check("a finished update with a time of any shape reads Updated at <time>, and with none never reads a dangling Updated at", SyncDoneLine("8:12 PM") = "Updated at 8:12 PM" and SyncDoneLine("") = "Updated")
 
     ' ---- finishing, cancelling, the bound ----
     running = pressed.state

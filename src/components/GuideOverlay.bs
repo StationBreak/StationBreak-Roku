@@ -18,6 +18,7 @@ sub init()
     m.detailSubtitle = m.top.findNode("detailSubtitle")
     m.detailTime = m.top.findNode("detailTime")
     m.detailOverview = m.top.findNode("detailOverview")
+    m.syncLineLabel = m.top.findNode("syncLineLabel")
     m.channelsRing = m.top.findNode("channelsRing")
     m.channelsChip = m.top.findNode("channelsChip")
     m.channelsLabel = m.top.findNode("channelsLabel")
@@ -174,8 +175,11 @@ sub render()
     m.detailTime.text = details.timeLine
     m.detailOverview.text = details.overview
     ' The line under the Update library chip (Updating…, Updated at, a failure) takes the overview's place while the menu row is focused: nothing else on this screen is free to hold it.
+    m.syncLineLabel.visible = false
     if m.top.syncLine <> "" and state.onMenu and GuideUpdateChipOn()
-        m.detailOverview.text = m.top.syncLine
+        m.detailOverview.text = ""
+        m.syncLineLabel.text = m.top.syncLine
+        m.syncLineLabel.visible = true
     end if
     item = GuideMenuItem(state)
     renderMenuEntry(m.exitRing, m.exitChip, m.exitLabel, state.onMenu and item = "exit")

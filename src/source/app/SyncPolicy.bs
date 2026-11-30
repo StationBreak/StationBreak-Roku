@@ -157,6 +157,10 @@ end function
 
 ' "Updated at <time>": `timeText` is the clock text the caller formats (the device's own format on Fire).
 function SyncDoneLine(timeText as string) as string
+    ' With no time to show the line reads "Updated" (never "Updated at" with nothing after it, as the device showed).
+    if timeText = ""
+        return "Updated"
+    end if
     return "Updated at " + timeText
 end function
 

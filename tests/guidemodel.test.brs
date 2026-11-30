@@ -434,6 +434,17 @@ sub main()
     check("menu: OK on Update library asks for an update and the guide stays", GuideStateKey(demoModel, toUpdate.state, "OK", "synthetic-channel-3", demoNow).action.kind = "update" and GuideStateKey(demoModel, toUpdate.state, "OK", "synthetic-channel-3", demoNow).state.onMenu)
     check("menu: the hint says OK updates the library on Update library", GuideHints(demoModel, toUpdate.state, "synthetic-channel-3", demoNow).ok = "OK  Update library")
     check("menu: Back on Update library still exits, Right goes to Sign out", GuideStateKey(demoModel, toUpdate.state, "back", "synthetic-channel-3", demoNow).action.kind = "exit" and GuideMenuItem(GuideStateKey(demoModel, toUpdate.state, "right", "synthetic-channel-3", demoNow).state) = "signOut")
+    ' The model is refreshed every minute and by every lineup rebuild: the focused menu entry must survive it (the device showed the focus fall back to Exit when an update ended).
+    refreshedMenu = GuideStateRefresh(demoModel, toUpdate.state, "synthetic-channel-3", demoNow)
+    check("refresh: the focused menu entry (Update library) survives a model refresh", refreshedMenu.onMenu and GuideMenuItem(refreshedMenu) = "update")
+    check("refresh: every entry of the row survives it", GuideMenuItem(GuideStateRefresh(demoModel, toSignOut.state, "synthetic-channel-3", demoNow)) = "signOut" and GuideMenuItem(GuideStateRefresh(demoModel, menu, "synthetic-channel-3", demoNow)) = "exit")
+    brokenOnMenu = GuideStateOf({ channelId: "gone-channel", cellStartMs: 1# }, toUpdate.state.viewportStartMs, 0, true)
+    brokenOnMenu.menuItem = "libraries"
+    check("refresh: a menu entry survives a refresh whose cell has vanished too", GuideMenuItem(GuideStateRefresh(demoModel, brokenOnMenu, "synthetic-channel-3", demoNow)) = "libraries")
+    check("refresh: a state that is not on the menu gains no menu entry", not GuideStateRefresh(demoModel, state, "synthetic-channel-3", demoNow).doesExist("menuItem"))
+    staleItem = GuideStateWithChannel(state, false)
+    staleItem.menuItem = "update"
+    check("refresh: a leftover menu entry on a state that is off the menu is not carried", not GuideStateRefresh(demoModel, staleItem, "synthetic-channel-3", demoNow).doesExist("menuItem"))
     toLibraries = GuideStateKey(demoModel, toUpdate.state, "left", "synthetic-channel-3", demoNow)
     check("menu: Left from Update library moves to Libraries", GuideMenuItem(toLibraries.state) = "libraries" and toLibraries.action.kind = "none")
     check("menu: OK on Libraries opens the Libraries screen", GuideStateKey(demoModel, toLibraries.state, "OK", "synthetic-channel-3", demoNow).action.kind = "libraries")
