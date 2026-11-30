@@ -4932,6 +4932,44 @@ section("6q component script closure", () => {
       /clearLibrariesScreen\(\)/.test(subOf(scene, "endSession")),
     "the Libraries screen's peek touches the first pick's field or the load state, skips LibraryPeekOutcome, can stay set after a dropped answer, or is not stopped with a load, a sign-out, the guide or Channels",
   );
+  // The stay-current refresh (Roku item 4, PR 3). Convention checks (the decisions are pure and tested in 4x and 6d): it shows nothing (no card, no loading screen, no progress observer, no load state of its own), it is gated by
+  // ResultGateRefresh, a refused session goes through the foreground's loadFailed, it is stopped with every load and every sign-out, and no token, address or print is in it.
+  const refreshCode = [
+    "armRefresh",
+    "stopRefresh",
+    "onRefreshTimer",
+    "onRefreshResult",
+  ]
+    .map((name) => subOf(scene, name))
+    .join("\n");
+  record(
+    "the stay-current refresh shows nothing, is gated by ResultGateRefresh, signs out through loadFailed, and is stopped with every load and sign-out",
+    refreshCode.length > 400 &&
+      !/showCard|showRestCard|showSyncScreen|showLoadFailedCard|showChannelCard/.test(
+        refreshCode,
+      ) &&
+      !/observeField\("progress"/.test(refreshCode) &&
+      !/^\s*m\.loadState = /m.test(refreshCode) &&
+      !/\bprint\b|JfDebugTrace|token|baseUrl|address/i.test(refreshCode) &&
+      /observeField\("result", "onRefreshResult"\)/.test(
+        subOf(scene, "onRefreshTimer"),
+      ) &&
+      /ResultGateRefresh\(gateView\(current\), result\)/.test(
+        subOf(scene, "onRefreshResult"),
+      ) &&
+      /SyncRefreshTick\(/.test(subOf(scene, "onRefreshTimer")) &&
+      /SyncRefreshOutcome\(/.test(subOf(scene, "onRefreshResult")) &&
+      /loadFailed\(result, false\)/.test(subOf(scene, "onRefreshResult")) &&
+      /unobserveField\("result"\)[\s\S]*cancel = true/.test(
+        subOf(scene, "stopRefresh"),
+      ) &&
+      /stopRefresh\(\)/.test(subOf(scene, "stopLibraryTask")) &&
+      /m\.pendingSnapshot/.test(subOf(scene, "startLineupTask")) &&
+      !/m\.task\.snapshot = m\.pendingSnapshot/.test(
+        subOf(scene, "onRefreshResult"),
+      ),
+    "the refresh draws something, trusts a result without the refresh gate, signs out another way, is not stopped with a load or a sign-out, hands the lineup task a snapshot while it runs, or has an address, token or print in it",
+  );
   const pickerRender = subOf(pickerScene, "render");
   // The picker's key wiring (a device batch found a CheckList that wrapped past its last row, so Continue could not be reached, and a focus that jumped to the first row after every OK): the list is a
   // LabelList (it does not wrap: a Down at its last row reaches the scene), a press only updates the rows' titles in place (the content is assigned only when the set of rows changes, because assigning it
