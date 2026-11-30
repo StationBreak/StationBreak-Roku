@@ -97,7 +97,7 @@ function JfSnapRebuild(failure as dynamic) as object
 end function
 
 function JfSnapCounts(state as object) as object
-    return { phase: state.phase, libraries: state.libs.count(), librariesDone: state.libIndex, items: state.items.count(), series: state.series.count(), collections: state.boxes.count(), requests: state.requests }
+    return { phase: state.phase, libraries: state.libs.count(), librariesDone: state.libIndex, items: state.items.count(), declaredItems: state.declaredItems, series: state.series.count(), collections: state.boxes.count(), requests: state.requests }
 end function
 
 ' The step that runs `built` (a Jf request result) and reads its answer as `parser`; counts the request against the cap.

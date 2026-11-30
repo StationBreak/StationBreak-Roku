@@ -31,6 +31,12 @@ sub init()
     m.card = m.top.findNode("card")
     m.cardTitle = m.top.findNode("cardTitle")
     m.cardLine = m.top.findNode("cardLine")
+    m.syncTrack = m.top.findNode("syncTrack")
+    m.syncFill = m.top.findNode("syncFill")
+    m.syncCount = m.top.findNode("syncCount")
+    m.syncRetry = m.top.findNode("syncRetry")
+    m.syncFloor = 0.0
+    m.syncRetry.observeField("buttonSelected", "onSyncRetry")
     m.video = m.top.findNode("video")
     m.banner = m.top.findNode("banner")
     m.guide = m.top.findNode("guide")
@@ -299,7 +305,8 @@ sub startLibraryLoad()
     m.loadState = "loading"
     m.attemptFingerprint = ResultGateFingerprint(m.global.session)
     newAttempt()
-    showCard("Loading your library", "Starting")
+    m.syncFloor = 0.0
+    showSyncScreen("starting", invalid)
     task = CreateObject("roSGNode", "LibrariesTask")
     task.observeField("result", "onRouteResult")
     m.routeTask = task
@@ -395,7 +402,55 @@ end sub
 ' The generic card for a load that did not finish: OK tries again.
 sub showLoadFailedCard()
     m.loadState = "failed"
-    showRestCard("StationBreak", "Your library could not be loaded. Press OK to try again")
+    showSyncScreen("failed", invalid)
+end sub
+
+' The loading screen for `phase` over the fetch's progress `counts` (SyncScreen.bs decides the words, the count and the bar; this only draws them). The bar never goes back (m.syncFloor); only the failed
+' phase has something to press (Retry), and the scene's OK key retries too. The bar and count are drawn at the full picture's size: a load is never shown beside the guide.
+sub showSyncScreen(phase as string, counts as dynamic)
+    model = SyncScreenModel(phase, counts, m.syncFloor)
+    if phase <> "failed" and model.fraction > m.syncFloor
+        m.syncFloor = model.fraction
+    end if
+    if phase = "failed"
+        showRestCard(model.headline, model.line)
+    else
+        showCard(model.headline, model.line)
+    end if
+    if model.showBar
+        m.syncFill.width = 480.0 * model.fraction
+        m.syncTrack.visible = true
+        m.syncFill.visible = true
+    end if
+    if model.count <> ""
+        m.syncCount.text = model.count
+        m.syncCount.visible = true
+    end if
+    if model.button <> ""
+        m.syncRetry.text = model.button
+        m.syncRetry.visible = true
+        m.syncRetry.setFocus(true)
+    end if
+end sub
+
+' Takes the loading screen's bar, count and button away (any other card, or the picture). A focused button gives the focus back to the scene first.
+sub hideSyncScreen()
+    if m.syncRetry.visible
+        if m.syncRetry.hasFocus()
+            m.top.setFocus(true)
+        end if
+        m.syncRetry.visible = false
+    end if
+    m.syncTrack.visible = false
+    m.syncFill.visible = false
+    m.syncCount.visible = false
+end sub
+
+' OK on the Retry button: load again, as the scene's own OK key does for a failed load.
+sub onSyncRetry()
+    if m.mode = "session" and m.loadState = "failed"
+        beginLibrary()
+    end if
 end sub
 
 ' A failed load, from either task: the ONE place failures are decided. A refused session signs out (state "expired": a choice saved now restarts nothing; SignInScene.signOut
@@ -538,15 +593,8 @@ sub onSnapshotProgress(event as object)
     if type(p) <> "roAssociativeArray"
         return
     end if
-    showCard("Loading your library", countText(p.items) + " titles, " + countText(p.series) + " series, " + countText(p.collections) + " collections")
+    showSyncScreen("walking", p)
 end sub
-
-function countText(value as dynamic) as string
-    if type(value) = "Integer" or type(value) = "roInt" or type(value) = "roInteger"
-        return value.toStr()
-    end if
-    return "0"
-end function
 
 ' What ResultGate.bs decides over: the scene's state now, and who is signed in now against who this attempt began for.
 function gateView(senderCurrent as boolean) as object
@@ -572,7 +620,7 @@ sub onSnapshotResult(event as object)
     stopLibraryTask()
     if result.ok = true
         m.loadState = "choosing"
-        showCard("Loading your library", "Choosing your channels")
+        showSyncScreen("choosing", invalid)
         m.task.snapshot = result.value
         m.task.serverId = serverId
         m.task.userId = sessionUserId()
@@ -679,6 +727,7 @@ sub showRestCard(title as string, line as string)
 end sub
 
 sub showCard(title as string, line as string)
+    hideSyncScreen()
     m.cardTitle.text = title
     m.cardLine.text = line
     m.card.visible = true
@@ -706,6 +755,7 @@ sub showChannelCard()
 end sub
 
 sub showVideo()
+    hideSyncScreen()
     m.card.visible = false
     m.cardTitle.visible = false
     m.cardLine.visible = false
