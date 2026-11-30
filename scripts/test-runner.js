@@ -2378,6 +2378,24 @@ jellyfinSection(
   45,
 );
 
+// 4z. The gap fill (Roku item 4, PR 6a): core/GapFill.bs, pure, against the reference's GapFillTest and its pinned order. Unwired.
+jellyfinSection(
+  "4z gap fill",
+  "gap fill",
+  ["core/U64", "core/Primitives", "core/Orderings", "core/GapFill"],
+  "gapfill.test.brs",
+  13,
+);
+
+// 4za. The lost-block repair of a lineup (Roku item 4, PR 6a): app/LineupRepair.bs, pure and unwired, with the evidence that a plain swap of the pool re-lays the day out (over the real day builder).
+jellyfinSection(
+  "4za lineup repair",
+  "lineup repair",
+  [...dayCoreFiles.map((f) => `core/${f}`), "core/GapFill", "app/LineupRepair"],
+  "lineuprepair.test.brs",
+  27,
+);
+
 jellyfinSection(
   "9r playback reporting watch ledger",
   "playback reporting watch ledger",
@@ -5162,6 +5180,8 @@ const sectionWeights = {
   "4u library router": 1,
   "4w sync screen": 1,
   "4v sync policy": 1,
+  "4z gap fill": 1,
+  "4za lineup repair": 2,
   "4x sync refresh": 1,
   "4d name fold": 3,
   "4d2 studio fold 2": 6,

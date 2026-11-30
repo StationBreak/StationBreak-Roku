@@ -1,0 +1,168 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The lost-block repair of a lineup (Roku item 4, PR 6a), pure and UNWIRED: the blocks whose item has left the library are replaced, and nothing else changes. Fire's ADR-0025 and LostRepair.kt (the reference at 94c4c413): a gone block
+' is matched to its item's SUCCESSOR (the item came back under another id) when the channel admits it and it is live, and the match airs in the block's slot from the block's own media start; otherwise the block is filled (GapFill.bs)
+' from the channel's day pool: the longest live item that still fits what is left, never the gone item. The block ON AIR at `nowMs` is kept, and so is every block that has ended; time nothing fits stays a slate (itemId invalid),
+' so the day still covers exactly its window. Needs GapFill.bs.
+'
+' The shape is the guide's (DemoLineup.bs): lineup { nowMs, channels, items }, channel { id, days, ... }, day { n, startMs, endMs, blocks }, block { startMs, endMs, itemId, mediaStartOffsetMs }, items { <itemId>: { runtimeMs, ... } }.
+' The guide-shaped lineup carries no pool, so a day's pool is the items its own blocks name (the ones that air that day), read from `lineup.items`. That is narrower than the engine's day pool; it is why this stays a unit until a wiring PR decides.
+'
+' `liveIds` is a list of the item ids the library still has. `successors` is a list of { goneId, successorId }. `admitted` is a list of { channelId, itemId }: the successors a channel admits today (its rules, the holds, airable).
+' The input is never changed: a repaired lineup is a new value sharing what it did not touch. A second run on the result repairs nothing (idempotent).
+
+' { lineup, repaired }: `repaired` is the number of blocks replaced. A lineup that is not one, or with nothing gone, is returned as it is with 0.
+function LineupRepairGone(lineup as dynamic, liveIds as object, successors as object, admitted as object, nowMs as double) as object
+    if type(lineup) <> "roAssociativeArray"
+        return { lineup: lineup, repaired: 0 }
+    end if
+    channels = lineup.lookup("channels")
+    if type(channels) <> "roArray"
+        return { lineup: lineup, repaired: 0 }
+    end if
+    items = lineup.lookup("items")
+    if type(items) <> "roAssociativeArray"
+        items = {}
+    end if
+    repaired = 0
+    outChannels = []
+    for each channel in channels
+        days = channel.lookup("days")
+        if type(days) <> "roArray"
+            outChannels.push(channel)
+        else
+            outDays = []
+            changed = false
+            for each day in days
+                made = LineupRepairDay(channel.id, day, items, liveIds, successors, admitted, nowMs)
+                if made.repaired > 0
+                    changed = true
+                    repaired = repaired + made.repaired
+                end if
+                outDays.push(made.day)
+            end for
+            if changed
+                outChannel = LineupRepairCopy(channel)
+                outChannel.days = outDays
+                outChannels.push(outChannel)
+            else
+                outChannels.push(channel)
+            end if
+        end if
+    end for
+    if repaired = 0
+        return { lineup: lineup, repaired: 0 }
+    end if
+    out = LineupRepairCopy(lineup)
+    out.channels = outChannels
+    return { lineup: out, repaired: repaired }
+end function
+
+' One day of a channel: { day, repaired }.
+function LineupRepairDay(channelId as string, day as object, items as object, liveIds as object, successors as object, admitted as object, nowMs as double) as object
+    blocks = day.lookup("blocks")
+    if type(blocks) <> "roArray"
+        return { day: day, repaired: 0 }
+    end if
+    pool = LineupRepairPool(blocks, items, liveIds)
+    outBlocks = []
+    repaired = 0
+    for each block in blocks
+        if LineupRepairIsGone(block, liveIds, nowMs)
+            for each piece in LineupRepairPieces(channelId, block, pool, items, liveIds, successors, admitted)
+                outBlocks.push(piece)
+            end for
+            repaired = repaired + 1
+        else
+            outBlocks.push(block)
+        end if
+    end for
+    if repaired = 0
+        return { day: day, repaired: 0 }
+    end if
+    out = LineupRepairCopy(day)
+    out.blocks = outBlocks
+    return { day: out, repaired: repaired }
+end function
+
+' Whether `block` is one to repair: it names an item the library no longer has, it has not ended and it is not on air at `nowMs`.
+function LineupRepairIsGone(block as object, liveIds as object, nowMs as double) as boolean
+    itemId = block.lookup("itemId")
+    if type(itemId) <> "String" and type(itemId) <> "roString"
+        return false
+    end if
+    if GapFillHas(liveIds, itemId)
+        return false
+    end if
+    if block.endMs <= nowMs
+        return false
+    end if
+    return not (block.startMs <= nowMs and nowMs < block.endMs)
+end function
+
+' The pieces that replace `block`: the successor when it is live and admitted, else the gap fill, then a slate for the time nothing fits.
+function LineupRepairPieces(channelId as string, block as object, pool as object, items as object, liveIds as object, successors as object, admitted as object) as object
+    goneId = block.itemId
+    for each pair in successors
+        if pair.goneId = goneId
+            heir = pair.successorId
+            if heir <> goneId and GapFillHas(liveIds, heir) and LineupRepairAdmits(admitted, channelId, heir)
+                return [{ startMs: block.startMs, endMs: block.endMs, itemId: heir, mediaStartOffsetMs: block.mediaStartOffsetMs }]
+            end if
+        end if
+    end for
+    exclusions = GapFillExclusions(pool, liveIds, goneId, [])
+    picked = GapFillPick(channelId, pool, block.startMs, block.endMs, exclusions)
+    out = []
+    cursor = block.startMs
+    for each piece in picked
+        out.push({ startMs: piece.startMs, endMs: piece.endMs, itemId: piece.itemId, mediaStartOffsetMs: 0# })
+        cursor = piece.endMs
+    end for
+    if cursor < block.endMs
+        out.push({ startMs: cursor, endMs: block.endMs, itemId: invalid, mediaStartOffsetMs: 0# })
+    end if
+    return out
+end function
+
+function LineupRepairAdmits(admitted as object, channelId as string, itemId as string) as boolean
+    for each entry in admitted
+        if entry.channelId = channelId and entry.itemId = itemId
+            return true
+        end if
+    end for
+    return false
+end function
+
+' A day's pool: each live item its blocks name, once, with its runtime from `items` (an item with no runtime is left out).
+function LineupRepairPool(blocks as object, items as object, liveIds as object) as object
+    pool = []
+    seen = {}
+    for each block in blocks
+        itemId = block.lookup("itemId")
+        if type(itemId) = "String" or type(itemId) = "roString"
+            if not seen.doesExist(itemId) and GapFillHas(liveIds, itemId)
+                seen[itemId] = true
+                info = items.lookup(itemId)
+                if type(info) = "roAssociativeArray"
+                    runtime = info.lookup("runtimeMs")
+                    if type(runtime) = "Double" or type(runtime) = "roDouble"
+                        if runtime > 0
+                            pool.push({ id: itemId, runtimeMs: runtime })
+                        end if
+                    end if
+                end if
+            end if
+        end if
+    end for
+    return pool
+end function
+
+' A shallow copy of an associative array (its values are shared, never changed).
+function LineupRepairCopy(source as object) as object
+    out = {}
+    for each key in source
+        out[key] = source[key]
+    end for
+    return out
+end function

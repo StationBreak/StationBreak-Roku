@@ -1,0 +1,145 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The deterministic fill for a block whose item has left the library (spec 26), ported from GapFill.kt (the reference at 94c4c413): programmes from the same channel's day pool that fit the gap, the longest first. The same inputs
+' give the same pieces whatever the pool's order, so the guide and the live screen agree. Pure; nothing calls it yet (Roku item 4, PR 6a). Needs Primitives.bs, U64.bs and Orderings.bs.
+'
+' The pinned formula, one for one with the reference: base = splitmix64(fnv1a64(utf8 of the channel id) + slotStartMs, modulo 2^64); an item's tie key = splitmix64(base xor fnv1a64(its id's ASCII bytes)); the candidates are
+' the pool's items that are not excluded (the caller has already dropped the ones it cannot air), taken longest runtime first, ties by tie key ascending (unsigned), then by id; each pick is the first that still fits what is left of the
+' gap, laid end to end from the slot's start; each item once; it stops when nothing fits, and the time left over is the caller's.
+'
+' A pool entry is { id (32 lower-case hex), runtimeMs (a Double, whole milliseconds) }. A piece is { itemId, startMs, endMs } (Doubles).
+
+' The 8 bytes, least significant first, of a whole number of milliseconds (a non-negative Double below 2^52), as the U64 the hash functions take. Doubles of this size are exact, but Int() has 32 bits, so the number is split
+' in two parts of 24 bits and the rest: nothing here goes through a 32-bit conversion above 2^31.
+function GapFillMsToU64(ms as double) as object
+    bytes = []
+    if ms < 0
+        ms = 0#
+    end if
+    rest = ms
+    low = rest - 16777216# * Int(rest / 16777216#)
+    high = Int(rest / 16777216#)
+    lowInt = CInt(low)
+    for i = 0 to 2
+        bytes.push(lowInt mod 256)
+        lowInt = lowInt \ 256
+    end for
+    for i = 0 to 4
+        bytes.push(high mod 256)
+        high = high \ 256
+    end for
+    return bytes
+end function
+
+' The UTF-8 bytes of a channel id (its characters' code points; an id that is plain ASCII is its own bytes).
+function GapFillUtf8(text as string) as object
+    bytes = []
+    for i = 1 to len(text)
+        code = Asc(mid(text, i, 1))
+        if code < 128
+            bytes.push(code)
+        else if code < 2048
+            bytes.push(192 + code \ 64)
+            bytes.push(128 + code mod 64)
+        else
+            bytes.push(224 + code \ 4096)
+            bytes.push(128 + (code \ 64) mod 64)
+            bytes.push(128 + code mod 64)
+        end if
+    end for
+    return bytes
+end function
+
+' base = splitmix64(fnv1a64(channel) + slotStartMs).
+function GapFillBase(channelId as string, slotStartMs as double) as object
+    return Splitmix64(U64Add(Fnv1a64(GapFillUtf8(channelId)), GapFillMsToU64(slotStartMs)))
+end function
+
+' The tie key of an item: splitmix64(base xor fnv1a64(id)).
+function GapFillKey(base as object, itemId as string) as object
+    return Splitmix64(U64Xor(base, Fnv1a64(SchedIdBytes(itemId))))
+end function
+
+' Whether `id` is in the list `ids` (compared by code point, never as a key).
+function GapFillHas(ids as object, id as string) as boolean
+    for each entry in ids
+        if entry = id
+            return true
+        end if
+    end for
+    return false
+end function
+
+' The pieces for the gap [slotStartMs, slotEndMs) of `channelId`: repeatedly the not excluded, not yet used entry of `pool` with the largest runtime that still fits what is left (ties as in the header), laid end to end from the slot's start.
+' `exclude` is a list of ids. Entries with a runtime of 0 or less are never picked (they would not move the clock). A gap of 0 or less, or a pool that is not a list, gives no pieces.
+function GapFillPick(channelId as string, pool as object, slotStartMs as double, slotEndMs as double, exclude as object) as object
+    pieces = []
+    if type(pool) <> "roArray" or slotEndMs <= slotStartMs
+        return pieces
+    end if
+    base = GapFillBase(channelId, slotStartMs)
+    keys = {}
+    used = []
+    remaining = slotEndMs - slotStartMs
+    cursor = slotStartMs
+    while true
+        best = invalid
+        bestRuntime = 0#
+        tied = []
+        for each entry in pool
+            runtime = entry.runtimeMs
+            if runtime > 0 and runtime <= remaining and not GapFillHas(exclude, entry.id) and not GapFillHas(used, entry.id)
+                if runtime > bestRuntime
+                    bestRuntime = runtime
+                    tied = [entry]
+                else if runtime = bestRuntime
+                    tied.push(entry)
+                end if
+            end if
+        end for
+        if tied.count() = 0
+            exit while
+        end if
+        best = tied[0]
+        if tied.count() > 1
+            ' Only the entries tied on runtime need their key (a hash costs real time on a device): the smallest key wins, then the smallest id.
+            bestKey = GapFillKeyOf(keys, base, best.id)
+            for i = 1 to tied.count() - 1
+                key = GapFillKeyOf(keys, base, tied[i].id)
+                order = U64Compare(key, bestKey)
+                if order < 0 or (order = 0 and tied[i].id < best.id)
+                    best = tied[i]
+                    bestKey = key
+                end if
+            end for
+        end if
+        pieces.push({ itemId: best.id, startMs: cursor, endMs: cursor + bestRuntime })
+        used.push(best.id)
+        cursor = cursor + bestRuntime
+        remaining = remaining - bestRuntime
+    end while
+    return pieces
+end function
+
+' The key of `id`, hashed once per call of GapFillPick (`keys` is that call's memory; an id's text is its map key, kept as is: ids are lower-case hex, so no two differ only by case).
+function GapFillKeyOf(keys as object, base as object, id as string) as object
+    if not keys.doesExist(id)
+        keys[id] = GapFillKey(base, id)
+    end if
+    return keys[id]
+end function
+
+' What a fill never picks (spec 26): the gone id, every pool entry with no current row (its id is not in `liveIds`, a list), and the items of the fix being filled around (`fixPieceIds`). The one rule for the naming fill and the repair's fill.
+function GapFillExclusions(pool as object, liveIds as object, goneId as string, fixPieceIds as object) as object
+    out = []
+    for each id in fixPieceIds
+        out.push(id)
+    end for
+    out.push(goneId)
+    for each entry in pool
+        if not GapFillHas(liveIds, entry.id)
+            out.push(entry.id)
+        end if
+    end for
+    return out
+end function
