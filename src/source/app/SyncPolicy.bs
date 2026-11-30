@@ -140,10 +140,10 @@ end function
 
 function SyncIsNumber(value as dynamic) as boolean
     kind = type(value)
-    return kind = "Integer" or kind = "roInt" or kind = "roInteger" or kind = "Float" or kind = "roFloat" or kind = "Double" or kind = "roDouble" or kind = "LongInteger"
+    return kind = "Integer" or kind = "roInt" or kind = "roInteger" or kind = "Float" or kind = "roFloat" or kind = "Double" or kind = "roDouble" or kind = "LongInteger" or kind = "roLongInteger"
 end function
 
 function SyncIsWhole(value as dynamic) as boolean
     kind = type(value)
-    return kind = "Integer" or kind = "roInt" or kind = "roInteger" or kind = "LongInteger"
+    return kind = "Integer" or kind = "roInt" or kind = "roInteger" or kind = "LongInteger" or kind = "roLongInteger"
 end function
