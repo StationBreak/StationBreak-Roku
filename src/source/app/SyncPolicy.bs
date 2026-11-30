@@ -1,0 +1,149 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The catalog sync's policy (Roku item 4), pure: what to do with each way a sync ends, when a refresh is due, what a refresh runs, and the words under the Update library
+' row. Ported from Fire (the reference at 94c4c413): SyncRetryPolicy.kt, SyncTriggerPolicy.kt and the Update library lines of GuideSettings.kt / the guide's strings.xml. It
+' depends on no other file and nothing in the app calls it yet: later PRs wire it, so a PR that wires it owns its behaviour.
+'
+' KILL SWITCH: SyncRefreshIntervalMs() is how old the last good sync may be before a refresh is due, and 0 turns every refresh off (SyncPlanOnOpen and SyncPlanPeriodic then run nothing).
+' Roku keeps its catalog in memory only (the registry is about 16 KB), so a "last success" is the wall-clock time (ms since the epoch) the scene's last good walk finished; it is gone after a relaunch.
+
+' ---------------------------------------------------------------------------------------------------------------- how a sync ends
+
+' The ways a sync can fail (Fire's SyncFailure): "network" (no answer), "sessionExpired" (the server refused the session), "librariesGone" (every chosen library is gone), "server" (an answer the sync
+' cannot use), "suspect" (an answer that looks wrong, such as an empty list for a library that had items) and "cacheRace" (the stored copy changed under the run).
+function SyncFailureKinds() as object
+    return ["network", "sessionExpired", "librariesGone", "server", "suspect", "cacheRace"]
+end function
+
+' How many runs a server failure may be retried after (the first run is attempt 0): Fire's MAX_SERVER_ATTEMPTS.
+function SyncMaxServerAttempts() as integer
+    return 3
+end function
+
+' What to do when a run ends: "success", "retry" (try again later) or "failure" (stop; the viewer's Retry starts it again, never a loop). `outcome` is "completed", "cancelled" or a failure kind;
+' `attempt` is how many runs have already failed (0 for the first). A network failure retries for as long as it lasts; a rejected session and gone libraries stop at once (retrying cannot bring them back);
+' a server, suspect or race failure is tried up to SyncMaxServerAttempts() times and then stops. Anything not known stops (fail closed).
+function SyncVerdict(outcome as dynamic, attempt as dynamic) as string
+    if not SyncIsText(outcome)
+        return "failure"
+    end if
+    if outcome = "completed"
+        return "success"
+    end if
+    if outcome = "network"
+        return "retry"
+    end if
+    if outcome = "server" or outcome = "suspect" or outcome = "cacheRace"
+        if SyncIsWhole(attempt)
+            if attempt >= 0 and attempt < SyncMaxServerAttempts()
+                return "retry"
+            end if
+        end if
+        return "failure"
+    end if
+    ' "cancelled", "sessionExpired", "librariesGone" and anything unknown.
+    return "failure"
+end function
+
+' ---------------------------------------------------------------------------------------------------------------- when a refresh is due
+
+' How old (ms) the last good sync may be before a refresh is due: Fire's 6 hours. 0 is OFF (the kill switch).
+function SyncRefreshIntervalMs() as double
+    return 6# * 60# * 60# * 1000#
+end function
+
+' What a refresh runs: { incremental, reconcile } (Fire's SyncPlan). `none` runs nothing.
+function SyncPlanNone() as object
+    return { incremental: false, reconcile: false }
+end function
+
+function SyncPlanBoth() as object
+    return { incremental: true, reconcile: true }
+end function
+
+' Whether the last good sync (`lastSuccessMs`) is stale at `nowMs`: older than `intervalMs`, or AHEAD of now (the clock went back: it cannot be trusted, so it counts as stale). False for an interval of 0
+' or less (off), and for a time that is not a number.
+function SyncIsStale(lastSuccessMs as dynamic, nowMs as dynamic, intervalMs as dynamic) as boolean
+    if not SyncIsNumber(lastSuccessMs) or not SyncIsNumber(nowMs) or not SyncIsNumber(intervalMs)
+        return false
+    end if
+    if intervalMs <= 0
+        return false
+    end if
+    if lastSuccessMs > nowMs
+        return true
+    end if
+    return nowMs - lastSuccessMs > intervalMs
+end function
+
+' What an open starts (Fire's SyncTriggerPolicy.onOpen): nothing while a sync is running, before a first sync has ended (`lastSuccessMs` is not a number) or while the first sync is still running
+' (the progress screen owns it), or when the refresh is off; otherwise the id reconciliation ALWAYS, and the incremental pass only when the last good sync is stale.
+function SyncPlanOnOpen(lastSuccessMs as dynamic, firstSyncRunning as boolean, syncRunning as boolean, nowMs as dynamic, intervalMs as dynamic) as object
+    if syncRunning or firstSyncRunning or not SyncIsNumber(lastSuccessMs) or not SyncIsNumber(intervalMs)
+        return SyncPlanNone()
+    end if
+    if intervalMs <= 0
+        return SyncPlanNone()
+    end if
+    return { incremental: SyncIsStale(lastSuccessMs, nowMs, intervalMs), reconcile: true }
+end function
+
+' What the periodic refresh runs (Fire's periodic job): both passes whatever the age, unless the refresh is off.
+function SyncPlanPeriodic(intervalMs as dynamic) as object
+    if not SyncIsNumber(intervalMs)
+        return SyncPlanNone()
+    end if
+    if intervalMs <= 0
+        return SyncPlanNone()
+    end if
+    return SyncPlanBoth()
+end function
+
+' ---------------------------------------------------------------------------------------------------------------- the words under the Update library row
+
+' Fire's strings, verbatim (feature/guide strings.xml: guide_sync_running, guide_sync_done, guide_sync_failed_*, guide_sync_reason_*).
+function SyncRunningLine() as string
+    return "Updating…"
+end function
+
+' "Updated at <time>": `timeText` is the clock text the caller formats (the device's own format on Fire).
+function SyncDoneLine(timeText as string) as string
+    return "Updated at " + timeText
+end function
+
+' Why a sync failed: the kind's sentence, with " Nothing changed." only when it failed before writing anything (`changedNothing`). "server" and "cacheRace" share a line; a kind that is not known reads as "server".
+function SyncFailureLine(kind as dynamic, changedNothing as boolean) as string
+    reason = "The server had a problem."
+    if SyncIsText(kind)
+        if kind = "network"
+            reason = "Couldn't reach the server."
+        else if kind = "sessionExpired"
+            reason = "Sign-in expired."
+        else if kind = "suspect"
+            reason = "The server sent something StationBreak couldn't read."
+        else if kind = "librariesGone"
+            reason = "This TV's libraries are gone from the server. Choose them in Libraries."
+        end if
+    end if
+    if changedNothing
+        return reason + " Nothing changed."
+    end if
+    return reason
+end function
+
+' ---------------------------------------------------------------------------------------------------------------- helpers
+
+function SyncIsText(value as dynamic) as boolean
+    kind = type(value)
+    return kind = "String" or kind = "roString"
+end function
+
+function SyncIsNumber(value as dynamic) as boolean
+    kind = type(value)
+    return kind = "Integer" or kind = "roInt" or kind = "roInteger" or kind = "Float" or kind = "roFloat" or kind = "Double" or kind = "roDouble" or kind = "LongInteger"
+end function
+
+function SyncIsWhole(value as dynamic) as boolean
+    kind = type(value)
+    return kind = "Integer" or kind = "roInt" or kind = "roInteger" or kind = "LongInteger"
+end function
