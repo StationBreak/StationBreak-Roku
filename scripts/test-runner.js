@@ -4098,6 +4098,8 @@ const logNumberReviewed = {
   invalid: "nothing printed",
   0: "a constant",
   "len(details.title)": "a title's length, not the title",
+  "len(shown)":
+    "the length of the Update library line as shown (a count), never its text",
   "act.code":
     "the Quick Connect code: owner decision 2026-11-14, debug builds only, ephemeral (one-minute lifetime)",
   traceHidden: "a count of hidden channels",
