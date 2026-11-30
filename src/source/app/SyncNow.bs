@@ -278,10 +278,11 @@ function SyncNowDropsPending(joinedPending as boolean, pendingWaiting as boolean
     return joinedPending and pendingWaiting
 end function
 
-' The lineup's item count after a committed snapshot is dropped: the count from before the commit (`before`, a whole number) when there is one, else the current one. The commit had already counted the snapshot that never reached the lineup.
-function SyncRefreshCountAfterDrop(before as dynamic, current as dynamic) as dynamic
+' The lineup's item count after a committed snapshot is dropped: the count from before the commit (`before`, a whole number). If that count was not known it stays UNKNOWN (invalid: no refresh is judged against it, fail closed): the dropped snapshot's
+' count is never kept, because that snapshot never reached the lineup. (In practice the count is always known once a lineup is on air: the foreground load sets it.)
+function SyncRefreshCountAfterDrop(before as dynamic) as dynamic
     if SyncIsWholeCount(before)
         return before
     end if
-    return current
+    return invalid
 end function

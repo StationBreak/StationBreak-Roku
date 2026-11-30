@@ -1096,7 +1096,10 @@ sub onTrialResult(event as object)
     stopTrial()
     if verdict = "commit" and snapshot <> invalid
         ' Committed: the scene's own task takes the snapshot when it is idle (startLineupTask), and the lineup is rebuilt from it by the existing path. A refused or empty trial is discarded: nothing changed.
-        m.refreshItemsBefore = m.refreshItems
+        ' The count the lineup really holds is remembered only by the FIRST commit that is still waiting (a second commit over a waiting one must not overwrite it with the first snapshot's count).
+        if m.pendingSnapshot = invalid
+            m.refreshItemsBefore = m.refreshItems
+        end if
         m.refreshItems = snapshot.items.count()
         m.pendingSnapshot = snapshot
         if m.task.state <> "run"
@@ -1184,7 +1187,7 @@ sub onSyncNowTimeout()
     ' A committed snapshot the update had JOINED is dropped with it, so "The server had a problem. Nothing changed." is true (the lineup keeps the snapshot it has), and the item count goes back to what the lineup holds.
     if SyncNowDropsPending(m.syncJoinedPending, m.pendingSnapshot <> invalid)
         m.pendingSnapshot = invalid
-        m.refreshItems = SyncRefreshCountAfterDrop(m.refreshItemsBefore, m.refreshItems)
+        m.refreshItems = SyncRefreshCountAfterDrop(m.refreshItemsBefore)
         m.refreshItemsBefore = invalid
     end if
     m.syncJoinedPending = false

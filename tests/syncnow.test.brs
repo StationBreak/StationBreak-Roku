@@ -123,7 +123,7 @@ sub main()
         ["an Integer of seconds", CInt(1760003723), "Updated"],
         ["a Float of seconds", CSng(1760003723), "Updated"],
         ["a Double that is not an epoch (a small number)", 5000#, "Updated"],
-        ["a Double of 1970 (under 1e12 ms)", 999999999999#, "Updated"],
+        ["a Double just under 1e12 ms (September 2001, below the plausibility window)", 999999999999#, "Updated"],
         ["a string of digits", "1760003723457", "Updated"],
         ["invalid", invalid, "Updated"],
         ["NaN", 0# / 0#, "Updated"],
@@ -142,8 +142,9 @@ sub main()
 
     ' ---- dropping a joined snapshot on a timeout ----
     check("a timeout drops the waiting snapshot only if the update joined it", SyncNowDropsPending(true, true) and not SyncNowDropsPending(false, true) and not SyncNowDropsPending(true, false) and not SyncNowDropsPending(false, false))
-    check("after a drop the item count is the one from before the commit, else the current one", SyncRefreshCountAfterDrop(1000, 120) = 1000 and SyncRefreshCountAfterDrop(0, 120) = 0 and SyncRefreshCountAfterDrop(invalid, 120) = 120 and SyncRefreshCountAfterDrop("5", 120) = 120 and SyncRefreshCountAfterDrop(-1, 120) = 120)
-    check("a dropped small snapshot no longer skews the big-drop comparison: the decision uses the restored count", SyncNowApplyDecision(false, { ok: true, value: { items: bigItems(100), series: {}, collections: {} } }, SyncRefreshCountAfterDrop(1000, 100), invalid, 5000000#).action = "suspect")
+    check("after a drop the item count is the one from before the commit; an unknown count stays UNKNOWN (never the dropped snapshot's count)", SyncRefreshCountAfterDrop(1000) = 1000 and SyncRefreshCountAfterDrop(0) = 0 and SyncRefreshCountAfterDrop(invalid) = invalid and SyncRefreshCountAfterDrop("5") = invalid and SyncRefreshCountAfterDrop(-1) = invalid)
+    check("the update that causes a commit ends at the commit (finish), so a later timeout of it does nothing and drops nothing", SyncNowTimeout(SyncNowFinish(pressed.state, { kind: "done", failure: "" }, stamp)).phase = "done" and SyncNowIsRunning(SyncNowFinish(pressed.state, { kind: "done", failure: "" }, stamp)) = false)
+    check("a dropped small snapshot no longer skews the big-drop comparison: the decision uses the restored count", SyncNowApplyDecision(false, { ok: true, value: { items: bigItems(100), series: {}, collections: {} } }, SyncRefreshCountAfterDrop(1000), invalid, 5000000#).action = "suspect" and SyncNowApplyDecision(false, { ok: true, value: { items: bigItems(100), series: {}, collections: {} } }, SyncRefreshCountAfterDrop(invalid), invalid, 5000000#).action = "suspect")
 
     ' ---- finishing, cancelling, the bound ----
     running = pressed.state
