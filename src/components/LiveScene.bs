@@ -305,7 +305,6 @@ sub startLibraryLoad()
     m.loadState = "loading"
     m.attemptFingerprint = ResultGateFingerprint(m.global.session)
     newAttempt()
-    m.syncFloor = 0.0
     showSyncScreen("starting", invalid)
     task = CreateObject("roSGNode", "LibrariesTask")
     task.observeField("result", "onRouteResult")
@@ -409,24 +408,34 @@ end sub
 ' phase has something to press (Retry), and the scene's OK key retries too. The bar and count are drawn at the full picture's size: a load is never shown beside the guide.
 sub showSyncScreen(phase as string, counts as dynamic)
     model = SyncScreenModel(phase, counts, m.syncFloor)
-    if phase <> "failed" and model.fraction > m.syncFloor
-        m.syncFloor = model.fraction
-    end if
+    m.syncFloor = SyncScreenNextFloor(phase, model.fraction, m.syncFloor)
     if phase = "failed"
         showRestCard(model.headline, model.line)
     else
         showCard(model.headline, model.line)
     end if
+    ' The bar, count and button sit below the card's line, from the line's own position and width (the card moves with setPicture), centred on it. A load is never shown beside the guide: the guide cannot open
+    ' while there is no lineup (openGuide returns false with no model or channel), and a load that starts closes it (dropLineup). The Retry button is centred while it stays 320 wide (its minWidth); the count and
+    ' the button are never shown together (the failure has no count), so their boxes may overlap.
+    lineX = m.cardLine.translation[0]
+    lineY = m.cardLine.translation[1]
+    centre = lineX + m.cardLine.width / 2
+    belowY = lineY + 76
     if model.showBar
+        m.syncTrack.translation = [centre - 240, belowY]
+        m.syncFill.translation = [centre - 240, belowY]
         m.syncFill.width = 480.0 * model.fraction
         m.syncTrack.visible = true
-        m.syncFill.visible = true
+        m.syncFill.visible = model.fraction > 0
     end if
     if model.count <> ""
+        m.syncCount.translation = [lineX, belowY + 20]
+        m.syncCount.width = m.cardLine.width
         m.syncCount.text = model.count
         m.syncCount.visible = true
     end if
     if model.button <> ""
+        m.syncRetry.translation = [centre - 160, belowY]
         m.syncRetry.text = model.button
         m.syncRetry.visible = true
         m.syncRetry.setFocus(true)

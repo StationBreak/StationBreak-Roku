@@ -16,7 +16,7 @@ function SyncScreenPhases() as object
     return ["starting", "walking", "choosing", "failed"]
 end function
 
-' Fire's count line: "N of M programme(s)" when the total is known and not below the count, else "N programme(s) so far". The word is singular only for 1, by the number it is next to.
+' Fire's count line: "N of M programme(s)" when the total is known and not below the count, else "N programme(s) so far" (so the line flips from "N of M" to "N so far" if more is read than was declared). The word is singular only for 1, by the number it is next to.
 function SyncScreenCountText(items as dynamic, declared as dynamic) as string
     read = SyncScreenWhole(items)
     total = SyncScreenWhole(declared)
@@ -33,7 +33,13 @@ function SyncScreenProgramme(count as integer) as string
     return " programmes"
 end function
 
-' The bar's fill, 0 to 1: items read over the total declared so far, never below `floor` (what was already shown) and never above 1. No total yet (or none to show) keeps the floor.
+' The most the bar fills while the libraries are still being read: a deliberate choice (Roku declares each library's total when it starts, so a first library at 200 of 200 would otherwise hold the bar FULL while the second
+' reads 200 of 400 up to 399 of 400). The bar is never full before the channels are built; Fire's full bar is its "ready" screen, which Roku has no equivalent of.
+function SyncScreenWalkCap() as float
+    return 0.95
+end function
+
+' The bar's fill, 0 to SyncScreenWalkCap(): items read over the total declared so far, never below `floor` (what was already shown). No total yet (or none to show) keeps the floor.
 function SyncScreenFraction(items as dynamic, declared as dynamic, floor as dynamic) as float
     best = 0.0
     if type(floor) = "Float" or type(floor) = "roFloat" or type(floor) = "Double" or type(floor) = "roDouble"
@@ -49,8 +55,31 @@ function SyncScreenFraction(items as dynamic, declared as dynamic, floor as dyna
             best = got
         end if
     end if
-    if best > 1
-        best = 1.0
+    if best > SyncScreenWalkCap()
+        best = SyncScreenWalkCap()
+    end if
+    return best
+end function
+
+' The largest fill shown so far, after showing `phase` at `fraction`: a load that starts again ("starting") or ends in failure starts over from 0, so a Retry after a failure at 60% begins empty and a later load after "choosing"
+' does not start full; the walking phase keeps the larger of the two (the bar never goes back).
+function SyncScreenNextFloor(phase as dynamic, fraction as float, floor as dynamic) as float
+    if type(phase) = "String" or type(phase) = "roString"
+        if phase = "starting" or phase = "failed" or phase = "choosing"
+            return 0.0
+        end if
+    end if
+    best = 0.0
+    if type(floor) = "Float" or type(floor) = "roFloat" or type(floor) = "Double" or type(floor) = "roDouble"
+        if floor > 0
+            best = floor
+        end if
+    end if
+    if fraction > best
+        best = fraction
+    end if
+    if best > SyncScreenWalkCap()
+        best = SyncScreenWalkCap()
     end if
     return best
 end function
@@ -75,18 +104,18 @@ function SyncScreenModel(phase as dynamic, counts as dynamic, floor as dynamic) 
     if type(phase) = "String" or type(phase) = "roString"
         word = phase
     end if
-    model = { headline: "Getting your library ready", line: "This can take a few minutes.", count: "", fraction: SyncScreenFraction(items, declared, floor), showBar: false, button: "" }
+    ' Fire draws the bar track on every phase but the failure: empty while starting and while building (its unknown-length bar), filling while reading.
+    model = { headline: "Getting your library ready", line: "This can take a few minutes.", count: "", fraction: 0.0, showBar: true, button: "" }
     if word = "walking"
         model.count = SyncScreenCountText(items, declared)
-        model.showBar = SyncScreenWhole(declared) > 0
+        model.fraction = SyncScreenFraction(items, declared, floor)
     else if word = "choosing"
         model.headline = "Building your channels…"
         model.line = ""
-        model.fraction = 1.0
     else if word = "failed"
         model.headline = "Your library isn't ready yet"
         model.line = ""
-        model.fraction = 0.0
+        model.showBar = false
         model.button = "Retry"
     else
         model.line = "Asking your server for your library…"
@@ -110,7 +139,7 @@ function SyncScreenOldModel(phase as dynamic, items as dynamic, series as dynami
     return model
 end function
 
-' A count that is a whole number of 0 or more, else 0.
+' A count that is a whole number of 0 or more, else 0. Only Integer (and roInt, roInteger) counts: a LongInteger or Float total reads as no total, which is fine today because the fetch's declared total is an Integer capped at 50,000.
 function SyncScreenWhole(value as dynamic) as integer
     kind = type(value)
     if kind = "Integer" or kind = "roInt" or kind = "roInteger"

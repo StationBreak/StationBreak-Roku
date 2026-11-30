@@ -2357,7 +2357,7 @@ jellyfinSection(
   "sync screen",
   ["ui/SyncScreen"],
   "syncscreen.test.brs",
-  25,
+  35,
 );
 
 jellyfinSection(
@@ -4931,6 +4931,8 @@ section("6q component script closure", () => {
   record(
     "the loading screen is drawn from the SyncScreen model: no card text of its own for a load, the bar and count hidden by every other card, the Retry button the one focusable thing and its focus given back",
     /SyncScreenModel\(/.test(subOf(scene, "showSyncScreen")) &&
+      /SyncScreenNextFloor\(/.test(subOf(scene, "showSyncScreen")) &&
+      /m\.cardLine\.translation/.test(subOf(scene, "showSyncScreen")) &&
       !/Loading your library|Choosing your channels|could not be loaded/.test(
         scene,
       ) &&
