@@ -1,5 +1,6 @@
-' Headless tests of source/core/GapFill.bs, against the reference's GapFillTest (94c4c413): the longest programme that fits, never excluded or repeated, the same pieces whatever the pool's order, the tie broken by channel and
-' slot start, the exclusions, and the reference's pinned order for a fixed channel and slot. Synthetic ids only.
+' Headless tests of source/core/GapFill.bs. The Kotlin-sourced vector is the reference's pinned order (GapFillTest.kt lines 95 to 104 at 94c4c413). The base and key vectors, the UTF-8 bytes and the pre-1970 case were computed by an INDEPENDENT Python
+' implementation of the same formulas (FNV-1a 64, SplitMix64, UTF-8): there is no JVM here, so they check this arithmetic and are NOT Kotlin-sourced. The rest follows the reference's tests: the longest programme that fits, never excluded or repeated, the
+' same pieces whatever the pool's order, the tie broken by channel and slot start, the exclusions. Synthetic ids only.
 
 sub check(name as string, ok as boolean)
     m.total = m.total + 1
@@ -29,6 +30,15 @@ function ids(pieces as object) as object
     return out
 end function
 
+function allBytes(list as object) as boolean
+    for each b in list
+        if b < 0 or b > 255
+            return false
+        end if
+    end for
+    return true
+end function
+
 function sameList(a as object, b as object) as boolean
     if a.count() <> b.count()
         return false
@@ -42,7 +52,7 @@ function sameList(a as object, b as object) as boolean
 end function
 
 function pickFrom(pool as object, gapMinutes as integer, exclude as object, channel as string, at as double) as object
-    return GapFillPick(channel, pool, at, at + minutes(gapMinutes), exclude)
+    return GapFillPick(channel, pool, at, at + minutes(gapMinutes), GapFillSet(exclude))
 end function
 
 sub main()
@@ -59,7 +69,7 @@ sub main()
     check("nothing fits: no pieces", pickFrom([entry(1, 22), entry(2, 45)], 20, [], channel, start).count() = 0)
     four = [entry(1, 10), entry(2, 10), entry(3, 10), entry(4, 10)]
     excluded = pickFrom(four, 120, [hid(2), hid(3)], channel, start)
-    check("never an excluded item, never one twice, though more time is left", excluded.count() = 2 and GapFillHas(ids(excluded), hid(1)) and GapFillHas(ids(excluded), hid(4)))
+    check("never an excluded item, never one twice, though more time is left", excluded.count() = 2 and GapFillSet(ids(excluded)).doesExist(hid(1)) and GapFillSet(ids(excluded)).doesExist(hid(4)))
     nine = []
     for n = 1 to 9
         nine.push(entry(n, 20))
@@ -91,8 +101,8 @@ sub main()
     check("another channel breaks a tie another way", byChannel.count() > 1)
     check("another slot start breaks a tie another way", bySlot.count() > 1)
     five = [entry(1, 30), entry(2, 30), entry(3, 30), entry(4, 30), entry(5, 30)]
-    exclusions = GapFillExclusions(five, [hid(1), hid(2), hid(3), hid(4)], hid(9), [hid(2)])
-    check("the exclusions are the gone id, the items with no row and the fix's pieces", exclusions.count() = 3 and GapFillHas(exclusions, hid(9)) and GapFillHas(exclusions, hid(5)) and GapFillHas(exclusions, hid(2)))
+    exclusions = GapFillExclusions(five, GapFillSet([hid(1), hid(2), hid(3), hid(4)]), hid(9), GapFillSet([hid(2)]))
+    check("the exclusions are the gone id, the items with no row and the fix's pieces", exclusions.count() = 3 and exclusions.doesExist(hid(9)) and exclusions.doesExist(hid(5)) and exclusions.doesExist(hid(2)))
 
     ' ---- the reference's pinned order: channel "pinned-channel", slot 1760000000000, eight 30-minute items, a 90-minute gap ----
     eight = []
@@ -103,11 +113,42 @@ sub main()
     check("the pinned order is the reference's (4, 7, 1)", sameList(ids(pinned), [hid(4), hid(7), hid(1)]))
 
     ' ---- edges ----
-    check("a gap of 0 or less, a pool that is not a list, and runtimes of 0 give nothing", GapFillPick(channel, pool, start, start, []).count() = 0 and GapFillPick(channel, pool, start, start - 5#, []).count() = 0 and GapFillPick(channel, invalid, start, start + 60000#, []).count() = 0 and pickFrom([{ id: hid(1), runtimeMs: 0# }], 60, [], channel, start).count() = 0)
+    check("a gap of 0 or less, a pool that is not a list, and runtimes of 0 give nothing", GapFillPick(channel, pool, start, start, {}).count() = 0 and GapFillPick(channel, pool, start, start - 5#, {}).count() = 0 and GapFillPick(channel, invalid, start, start + 60000#, {}).count() = 0 and pickFrom([{ id: hid(1), runtimeMs: 0# }], 60, [], channel, start).count() = 0)
     exact = pickFrom([entry(1, 60)], 60, [], channel, start)
-    check("a programme that exactly fills the gap fits, and one a millisecond over does not", exact.count() = 1 and GapFillPick(channel, [{ id: hid(1), runtimeMs: minutes(60) + 1# }], start, start + minutes(60), []).count() = 0)
-    check("the ms of a slot start become the 8 bytes the hash takes, least significant first", GapFillMsToU64(0#)[0] = 0 and GapFillMsToU64(255#)[0] = 255 and GapFillMsToU64(256#)[1] = 1 and GapFillMsToU64(16777216#)[3] = 1 and GapFillMsToU64(4294967296#)[4] = 1 and GapFillMsToU64(1760000000000#)[0] = 0 and GapFillMsToU64(1760000000000#)[5] = 1)
-    check("a channel id that is ASCII is its own bytes and a non-ASCII one is UTF-8", GapFillUtf8("ab")[0] = 97 and GapFillUtf8("ab").count() = 2 and GapFillUtf8("é").count() = 2)
+    check("a programme that exactly fills the gap fits, and one a millisecond over does not", exact.count() = 1 and GapFillPick(channel, [{ id: hid(1), runtimeMs: minutes(60) + 1# }], start, start + minutes(60), {}).count() = 0)
+    ' ---- the arithmetic, against an independent Python computation (not Kotlin-sourced) ----
+    vectors = [
+        ["pinned-channel", 1760000000000#, "99f02d2fde07aeec", "4ab1d299df179a96", "c7b7e337f93c43c4"],
+        ["laughs", 1760003723457#, "a4ea725cfedb343e", "3ebca1aa1f2daa97", "c323524d1b768046"],
+        ["chaîne-é", 1760003723457#, "4467a305efe39bbf", "1d2488984c84c813", "67f0bdf15a6f9600"],
+        ["emoji-" + Chr(55357) + Chr(56832), 1760003723457#, "d84239d39366868f", "3d424809c82ec65c", "582df2f3158ff857"],
+        ["日本-ch", 1759999999999#, "ab360502f26800ed", "35a1a04a2fbbe355", "0b78176289bf183e"],
+        ["neg", -1#, "27529401728b3fca", "8a81e361e0b85510", "762d52ce038261cd"]
+    ]
+    for each row in vectors
+        vbase = GapFillBase(row[0], row[1])
+        check("base for " + row[0].len().toStr() + " chars at " + Str(row[1]).trim() + " is " + row[2], U64ToHex(vbase) = row[2])
+        check("key of the first id for the same base is " + row[3], U64ToHex(GapFillKey(vbase, hid(1))) = row[3])
+        check("key of id 12345 for the same base is " + row[4], U64ToHex(GapFillKey(vbase, hid(12345))) = row[4])
+    end for
+
+    ' ---- the slot start as 8 bytes, least significant first (the low 24 bits matter: 1760003723457 has non-zero low bytes) ----
+    check("small whole numbers", GapFillMsToU64(0#)[0] = 0 and GapFillMsToU64(255#)[0] = 255 and GapFillMsToU64(256#)[1] = 1 and GapFillMsToU64(16777216#)[3] = 1 and GapFillMsToU64(4294967296#)[4] = 1)
+    stamp = GapFillMsToU64(1760003723457#)
+    check("1760003723457 is the bytes 193, 144, 101, 200, 153, 1, 0, 0 (non-zero low 24 bits)", sameList(stamp, [193, 144, 101, 200, 153, 1, 0, 0]))
+    check("a fraction is floored: 5.9 is 5 and 1760003723457.75 is 1760003723457", GapFillFloor(5.9#) = 5# and GapFillFloor(1760003723457.75#) = 1760003723457# and GapFillFloor(0#) = 0# and GapFillFloor(-0.5#) = -1# and GapFillFloor(-3#) = -3#)
+    check("a fractional slot start gives the same base as its floor", U64ToHex(GapFillBase("laughs", 1760003723457.9#)) = U64ToHex(GapFillBase("laughs", 1760003723457#)))
+    check("a fractional runtime does not leave a sliver: 30.9 minutes in a gap of exactly its floor fits", GapFillPick("laughs", [{ id: hid(1), runtimeMs: minutes(30) + 0.9# }], start, start + minutes(30), {}).count() = 1 and GapFillPick("laughs", [{ id: hid(1), runtimeMs: minutes(30) + 0.9# }], start, start + minutes(30), {})[0].endMs = start + minutes(30))
+    check("a pre-1970 slot start wraps like Long.toULong: -1 is all ones", GapFillMsToU64(-1#)[0] = 255 and GapFillMsToU64(-1#)[7] = 255 and GapFillMsToU64(-256#)[0] = 0 and GapFillMsToU64(-256#)[1] = 255)
+
+    ' ---- the UTF-8 bytes of a channel id, as the reference's encodeToByteArray gives them (actual bytes, not a count) ----
+    check("ASCII is its own bytes", sameList(GapFillUtf8("ab"), [97, 98]))
+    check("two bytes: é is 195, 169", sameList(GapFillUtf8("é"), [195, 169]))
+    check("three bytes: the euro sign is 226, 130, 172", sameList(GapFillUtf8("€"), [226, 130, 172]))
+    check("four bytes: the code point U+1F600 is 240, 159, 152, 128 (the branch a device uses: one character)", sameList(GapFillUtf8OfCodes([128512]), [240, 159, 152, 128]))
+    check("four bytes: the same emoji spelled as a UTF-16 surrogate pair (the headless interpreter) is the same bytes", sameList(GapFillUtf8(Chr(55357) + Chr(56832)), [240, 159, 152, 128]))
+    check("every byte of a mixed id is 0 to 255", allBytes(GapFillUtf8("a" + Chr(233) + Chr(8364) + Chr(55357) + Chr(56832) + "z")) and allBytes(GapFillUtf8OfCodes([97, 233, 8364, 128512, 1114111])))
+    check("a lone surrogate is replaced by U+FFFD (239, 191, 189), as encodeToByteArray replaces it (stated from its documentation, not run)", sameList(GapFillUtf8(Chr(55357)), [239, 191, 189]))
 
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub
