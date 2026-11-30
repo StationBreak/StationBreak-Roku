@@ -41,6 +41,7 @@
     </interface>
     <script type="text/brightscript" uri="pkg:/components/LiveScene.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/GuideModel.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/SyncScreen.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/ResultGate.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/DeepLink.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/CanonicalId.bs" />
@@ -74,6 +75,11 @@
         <Rectangle id="card" translation="[0, 0]" width="1920" height="1080" color="0x101018FF" />
         <Label id="cardTitle" translation="[0, 400]" width="1920" height="96" font="font:LargeBoldSystemFont" color="0xFFFFFFFF" horizAlign="center" vertAlign="center" />
         <Label id="cardLine" translation="[0, 504]" width="1920" height="64" font="font:MediumSystemFont" color="0xC8C8D0FF" horizAlign="center" vertAlign="center" />
+        <!-- The loading screen's bar, count and Retry button (SyncScreen.bs says what each phase shows; nothing here takes focus while it loads). -->
+        <Rectangle id="syncTrack" translation="[720, 600]" width="480" height="12" color="0x303040FF" visible="false" />
+        <Rectangle id="syncFill" translation="[720, 600]" width="0" height="12" color="0xE8B84AFF" visible="false" />
+        <Label id="syncCount" translation="[0, 628]" width="1920" height="48" font="font:SmallSystemFont" color="0xC8C8D0FF" horizAlign="center" vertAlign="center" visible="false" />
+        <Button id="syncRetry" translation="[800, 640]" minWidth="320" iconUri="" focusedIconUri="" visible="false" />
         <Video id="video" translation="[0, 0]" width="1920" height="1080" enableUI="false" visible="false" />
         <!-- Pause and seek (spec 20): "Paused · 4 min behind" while the viewer is behind live, top left over the picture. -->
         <Rectangle id="transportBack" translation="[80, 60]" width="620" height="64" color="0x0B0B12CC" visible="false" />

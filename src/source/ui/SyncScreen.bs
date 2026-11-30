@@ -1,0 +1,151 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' What the loading screen of a library load says (Roku item 4, PR 2), pure: the words and the bar for each phase of a load, in Fire's words (the reference at 94c4c413: the first-sync screen's headline, its
+' line, its count "N of M programmes" and its failure) or, with the switch off, the old cards ("Loading your library"). It depends on no other file. It shows only the progress Roku really has: the items
+' read so far and the total the server declared on each library's first page (a total that grows as the next library starts, so the bar never goes back: SyncScreenFraction keeps the largest it has shown).
+'
+' THE SWITCH: SyncScreenFireCopy() is true for Fire's words and screen (a bar, a count, a Retry button on failure) and false for the old one-line cards. One constant, no setting.
+' Nothing on the screen takes focus while it loads; on failure the Retry button is the one focusable thing (the scene's OK key still retries too).
+
+function SyncScreenFireCopy() as boolean
+    return true
+end function
+
+' The phases of a load: "starting" (asking the server), "walking" (reading the libraries), "choosing" (building the channels) and "failed".
+function SyncScreenPhases() as object
+    return ["starting", "walking", "choosing", "failed"]
+end function
+
+' Fire's count line: "N of M programme(s)" when the total is known and not below the count, else "N programme(s) so far" (so the line flips from "N of M" to "N so far" if more is read than was declared). The word is singular only for 1, by the number it is next to.
+function SyncScreenCountText(items as dynamic, declared as dynamic) as string
+    read = SyncScreenWhole(items)
+    total = SyncScreenWhole(declared)
+    if total > 0 and read <= total
+        return read.toStr() + " of " + total.toStr() + SyncScreenProgramme(total)
+    end if
+    return read.toStr() + SyncScreenProgramme(read) + " so far"
+end function
+
+function SyncScreenProgramme(count as integer) as string
+    if count = 1
+        return " programme"
+    end if
+    return " programmes"
+end function
+
+' The most the bar fills while the libraries are still being read: a deliberate choice (Roku declares each library's total when it starts, so a first library at 200 of 200 would otherwise hold the bar FULL while the second
+' reads 200 of 400 up to 399 of 400). The bar is never full before the channels are built; Fire's full bar is its "ready" screen, which Roku has no equivalent of.
+function SyncScreenWalkCap() as float
+    return 0.95
+end function
+
+' The bar's fill, 0 to SyncScreenWalkCap(): items read over the total declared so far, never below `floor` (what was already shown). No total yet (or none to show) keeps the floor.
+function SyncScreenFraction(items as dynamic, declared as dynamic, floor as dynamic) as float
+    best = 0.0
+    if type(floor) = "Float" or type(floor) = "roFloat" or type(floor) = "Double" or type(floor) = "roDouble"
+        if floor > 0
+            best = floor
+        end if
+    end if
+    read = SyncScreenWhole(items)
+    total = SyncScreenWhole(declared)
+    if total > 0
+        got = read / total
+        if got > best
+            best = got
+        end if
+    end if
+    if best > SyncScreenWalkCap()
+        best = SyncScreenWalkCap()
+    end if
+    return best
+end function
+
+' The largest fill shown so far, after showing `phase` at `fraction`: a load that starts again ("starting") or ends in failure starts over from 0, so a Retry after a failure at 60% begins empty and a later load after "choosing"
+' does not start full; the walking phase keeps the larger of the two (the bar never goes back).
+function SyncScreenNextFloor(phase as dynamic, fraction as float, floor as dynamic) as float
+    if type(phase) = "String" or type(phase) = "roString"
+        if phase = "starting" or phase = "failed" or phase = "choosing"
+            return 0.0
+        end if
+    end if
+    best = 0.0
+    if type(floor) = "Float" or type(floor) = "roFloat" or type(floor) = "Double" or type(floor) = "roDouble"
+        if floor > 0
+            best = floor
+        end if
+    end if
+    if fraction > best
+        best = fraction
+    end if
+    if best > SyncScreenWalkCap()
+        best = SyncScreenWalkCap()
+    end if
+    return best
+end function
+
+' What the screen shows for `phase` over the progress `counts` ({ items, series, collections, declaredItems } as the fetch reports them; anything else reads as nothing yet) with the largest fill shown so far (`floor`):
+' { headline, line, count, fraction, showBar, button } where `button` is the Retry text or "". An unknown phase reads as "starting".
+function SyncScreenModel(phase as dynamic, counts as dynamic, floor as dynamic) as object
+    items = invalid
+    declared = invalid
+    series = invalid
+    collections = invalid
+    if type(counts) = "roAssociativeArray"
+        items = counts.lookup("items")
+        declared = counts.lookup("declaredItems")
+        series = counts.lookup("series")
+        collections = counts.lookup("collections")
+    end if
+    if not SyncScreenFireCopy()
+        return SyncScreenOldModel(phase, items, series, collections)
+    end if
+    word = "starting"
+    if type(phase) = "String" or type(phase) = "roString"
+        word = phase
+    end if
+    ' Fire draws the bar track on every phase but the failure: empty while starting and while building (its unknown-length bar), filling while reading.
+    model = { headline: "Getting your library ready", line: "This can take a few minutes.", count: "", fraction: 0.0, showBar: true, button: "" }
+    if word = "walking"
+        model.count = SyncScreenCountText(items, declared)
+        model.fraction = SyncScreenFraction(items, declared, floor)
+    else if word = "choosing"
+        model.headline = "Building your channels…"
+        model.line = ""
+    else if word = "failed"
+        model.headline = "Your library isn't ready yet"
+        model.line = ""
+        model.showBar = false
+        model.button = "Retry"
+    else
+        model.line = "Asking your server for your library…"
+    end if
+    return model
+end function
+
+' The switch off: the old cards, word for word ("Loading your library" with its line, and the failed card's OK to retry).
+function SyncScreenOldModel(phase as dynamic, items as dynamic, series as dynamic, collections as dynamic) as object
+    model = { headline: "Loading your library", line: "Starting", count: "", fraction: 0.0, showBar: false, button: "" }
+    if type(phase) = "String" or type(phase) = "roString"
+        if phase = "walking"
+            model.line = SyncScreenWhole(items).toStr() + " titles, " + SyncScreenWhole(series).toStr() + " series, " + SyncScreenWhole(collections).toStr() + " collections"
+        else if phase = "choosing"
+            model.line = "Choosing your channels"
+        else if phase = "failed"
+            model.headline = "StationBreak"
+            model.line = "Your library could not be loaded. Press OK to try again"
+        end if
+    end if
+    return model
+end function
+
+' A count that is a whole number of 0 or more, else 0. Only Integer (and roInt, roInteger) counts: a LongInteger or Float total reads as no total, which is fine today because the fetch's declared total is an Integer capped at 50,000.
+function SyncScreenWhole(value as dynamic) as integer
+    kind = type(value)
+    if kind = "Integer" or kind = "roInt" or kind = "roInteger"
+        if value > 0
+            return value
+        end if
+    end if
+    return 0
+end function
