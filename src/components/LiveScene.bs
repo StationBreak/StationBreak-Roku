@@ -165,7 +165,7 @@ end sub
 
 sub startLineupTask()
     ' A refreshed snapshot waits here until the lineup task is IDLE (the check is here, so no caller can swap it under a running build): it stays pending while the task runs, and the next idle start (the minute tick, or onLineup) takes it.
-    if m.pendingSnapshot <> invalid and m.task.state <> "run"
+    if m.pendingSnapshot <> invalid and m.task.state <> "run" and ResultGateSameSignIn(gateView(true))
         ' The old snapshot is released before the new one is assigned (fewer copies at once), and the lineup cache goes: its key does not name the snapshot, so a cached lineup would be handed back for up to half an hour.
         m.task.snapshot = {}
         m.task.snapshot = m.pendingSnapshot
@@ -943,6 +943,11 @@ end sub
 ' Stops the timer and any walk in flight (unobserve first, then cancel: its answer can no longer reach the scene). Safe to call at any time.
 sub stopRefresh()
     m.refreshTimer.control = "stop"
+    dropRefreshNodes()
+end sub
+
+' Tears down the walk and the trial in flight (unobserve first, then cancel and stop) and forgets when they started, WITHOUT touching the repeating timer: the stuck-node recovery uses this so the next tick still fires if the replacement also hangs.
+sub dropRefreshNodes()
     m.refreshStartedMs = invalid
     if m.refreshTask <> invalid
         m.refreshTask.unobserveField("result")
@@ -961,8 +966,7 @@ sub onRefreshTimer()
     busy = m.refreshTask <> invalid or m.trialTask <> invalid
     if busy and SyncRefreshIsStuck(m.refreshStartedMs, piNowMs(), SyncRefreshIntervalNow())
         ' A node that has been busy for two intervals is stuck: drop it so the next tick can run (otherwise the refresh would stop silently until the next load).
-        stopRefresh()
-        stopTrial()
+        dropRefreshNodes()
         busy = false
     end if
     if SyncRefreshTick(SyncRefreshIntervalNow(), m.mode, m.loadState, activeSession() <> invalid, busy, m.refreshItems) <> "start"

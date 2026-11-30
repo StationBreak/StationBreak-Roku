@@ -4994,7 +4994,16 @@ section("6q component script closure", () => {
       /SyncRefreshOutcome\(/.test(subOf(scene, "onRefreshResult")) &&
       /loadFailed\(result, false\)/.test(subOf(scene, "onRefreshResult")) &&
       /unobserveField\("result"\)[\s\S]*cancel = true/.test(
-        subOf(scene, "stopRefresh"),
+        subOf(scene, "dropRefreshNodes"),
+      ) &&
+      /dropRefreshNodes\(\)/.test(subOf(scene, "stopRefresh")) &&
+      !/refreshTimer/.test(subOf(scene, "dropRefreshNodes")) &&
+      /dropRefreshNodes\(\)/.test(subOf(scene, "onRefreshTimer")) &&
+      !/stopRefresh\(\)|refreshTimer\.control = "stop"/.test(
+        subOf(scene, "onRefreshTimer"),
+      ) &&
+      /ResultGateSameSignIn\(gateView\(true\)\)/.test(
+        subOf(scene, "startLineupTask"),
       ) &&
       /stopRefresh\(\)/.test(subOf(scene, "stopLibraryTask")) &&
       /m\.pendingSnapshot/.test(subOf(scene, "startLineupTask")) &&
