@@ -2351,6 +2351,15 @@ jellyfinSection(
   40,
 );
 
+// 4v. The catalog sync's policy (Roku item 4, PR 1): app/SyncPolicy.bs, pure. How a sync ends (retry, stop), when a refresh is due, what it runs and the Update library lines, ported from Fire.
+jellyfinSection(
+  "4v sync policy",
+  "sync policy",
+  ["app/SyncPolicy"],
+  "syncpolicy.test.brs",
+  132,
+);
+
 jellyfinSection(
   "9r playback reporting watch ledger",
   "playback reporting watch ledger",
@@ -5003,6 +5012,7 @@ const sectionWeights = {
   "4s library choice rules": 1,
   "4t library picker model": 1,
   "4u library router": 1,
+  "4v sync policy": 1,
   "4d name fold": 3,
   "4d2 studio fold 2": 6,
   "4e rules fields": 1,
