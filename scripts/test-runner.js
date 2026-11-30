@@ -2382,7 +2382,7 @@ jellyfinSection(
 jellyfinSection(
   "4y sync now",
   "sync now",
-  ["app/SyncPolicy", "app/SyncRefresh", "app/SyncNow"],
+  ["app/SyncPolicy", "app/SyncRefresh", "ui/GuideModel", "app/SyncNow"],
   "syncnow.test.brs",
   80,
 );
@@ -5144,12 +5144,29 @@ section("6q component script closure", () => {
         scene,
       ) &&
       !/refreshDropSeen\[/.test(scene) &&
-      /cancelSyncNow\(\)[\s\S]*dropRefreshNodes\(\)/.test(
+      /if SyncNowIsRunning\(m\.syncNow\)\s+cancelSyncNow\(\)\s+dropRefreshNodes\(\)\s+rearmRefreshIfReady\(\)\s+end if/.test(
         subOf(scene, "openLibraries"),
       ) &&
-      /m\.pendingSnapshot = invalid/.test(subOf(scene, "onSyncNowTimeout")) &&
-      /SyncClockMs\(/.test(subOf(scene, "publishSyncNow")) &&
-      !/SyncIsMs\(/.test(subOf(scene, "publishSyncNow")) &&
+      /if SyncNowDropsPending\(m\.syncJoinedPending, m\.pendingSnapshot <> invalid\)\s+m\.pendingSnapshot = invalid\s+m\.refreshItems = SyncRefreshCountAfterDrop\(m\.refreshItemsBefore, m\.refreshItems\)\s+m\.refreshItemsBefore = invalid\s+end if/.test(
+        subOf(scene, "onSyncNowTimeout"),
+      ) &&
+      (
+        subOf(scene, "onSyncNowTimeout").match(
+          /m\.pendingSnapshot = invalid/g,
+        ) || []
+      ).length === 1 &&
+      /SyncNowShownLine\(m\.syncNow, m\.offsetMinutes\)/.test(
+        subOf(scene, "publishSyncNow"),
+      ) &&
+      !/SyncIsMs\(|SyncClockMs\(|clockNowMsFine\(/.test(
+        subOf(scene, "publishSyncNow"),
+      ) &&
+      /JfDebugTrace\("update:doneat"/.test(subOf(scene, "traceUpdateLine")) &&
+      /SyncRefreshRearmWanted\(/.test(subOf(scene, "rearmRefreshIfReady")) &&
+      /m\.refreshItemsBefore = invalid/.test(subOf(scene, "startLineupTask")) &&
+      /m\.refreshItemsBefore = m\.refreshItems/.test(
+        subOf(scene, "onTrialResult"),
+      ) &&
       /syncLineLabel/.test(strip("GuideOverlay.bs")) &&
       /<Label id="syncLineLabel"[^>]*height="64"[^>]*maxLines="2"/.test(
         fs.readFileSync(

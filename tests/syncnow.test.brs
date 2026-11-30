@@ -111,16 +111,39 @@ sub main()
     end for
     check("two quick manual presses on the same partial listing never commit it", SyncNowApplyDecision(true, big, 1000, SyncNowApplyDecision(true, big, 1000, invalid, clock).dropSeen, clock + 3000#).action = "suspect")
 
-    ' ---- the clock of the moment it finished, in the shapes a device hands back ----
+    ' ---- the clock of the moment it finished: only a Double, a boxed Double or a LongInteger of a plausible epoch is a time; the SHOWN line is asserted end to end ----
     boxed = CreateObject("roDouble")
     boxed.SetDouble(1760003723457#)
-    shapes = [["a Double", 1760003723457#], ["a boxed Double", boxed], ["a LongInteger", 1760003723457&], ["a Float", CSng(1760003723457#)], ["an Integer", CInt(1760003723)], ["a Float of seconds", CSng(1760003723)]]
+    stamp = 1760003723457#
+    shapes = [
+        ["a Double", 1760003723457#, "Updated at 4:55 AM"],
+        ["a boxed Double", boxed, "Updated at 4:55 AM"],
+        ["a LongInteger", 1760003723457&, "Updated at 4:55 AM"],
+        ["a Float of epoch ms (about two minutes coarse)", CSng(1760003723457#), "Updated"],
+        ["an Integer of seconds", CInt(1760003723), "Updated"],
+        ["a Float of seconds", CSng(1760003723), "Updated"],
+        ["a Double that is not an epoch (a small number)", 5000#, "Updated"],
+        ["a Double of 1970 (under 1e12 ms)", 999999999999#, "Updated"],
+        ["a string of digits", "1760003723457", "Updated"],
+        ["invalid", invalid, "Updated"],
+        ["NaN", 0# / 0#, "Updated"],
+        ["Infinity", 1# / 0#, "Updated"]
+    ]
     for each row in shapes
-        check("SyncClockMs reads " + row[0] + " as a usable time", SyncClockMs(row[1]) <> invalid)
+        doneState = { phase: "done", startedMs: stamp - 1000#, doneAtMs: row[1], kind: "" }
+        check("the shown line for " + row[0] + " is exactly " + row[2], SyncNowShownLine(doneState, -300) = row[2])
     end for
-    check("SyncClockMs refuses what is not a time", SyncClockMs(invalid) = invalid and SyncClockMs("1760003723457") = invalid and SyncClockMs(true) = invalid and SyncClockMs(0# / 0#) = invalid and SyncClockMs(1# / 0#) = invalid and SyncClockMs([1]) = invalid)
-    check("SyncIsMs, the policy's gate, REFUSES a Float and an Integer: the device-shaped values the old line lost its time for", not SyncIsMs(CSng(1760003723457#)) and not SyncIsMs(CInt(1760003723)))
-    check("a finished update with a time of any shape reads Updated at <time>, and with none never reads a dangling Updated at", SyncDoneLine("8:12 PM") = "Updated at 8:12 PM" and SyncDoneLine("") = "Updated")
+    check("SyncClockMs returns the very number for a Double, a boxed Double and a LongInteger, and nothing for the rest", SyncClockMs(stamp) = stamp and SyncClockMs(boxed) = stamp and SyncClockMs(1760003723457&) = stamp and SyncClockMs(CSng(stamp)) = invalid and SyncClockMs(CInt(1760003723)) = invalid and SyncClockMs("x") = invalid and SyncClockMs(true) = invalid and SyncClockMs([1]) = invalid)
+    check("the local time follows the offset: UTC plus 5 hours and minus 5 hours", SyncNowShownLine({ phase: "done", doneAtMs: stamp }, 0) = "Updated at 9:55 AM" and SyncNowShownLine({ phase: "done", doneAtMs: stamp }, 300) = "Updated at 2:55 PM")
+    check("only a done state shows a time, and a running or failed one shows its own line", SyncNowShownLine({ phase: "running", doneAtMs: stamp }, -300) = "Updating…" and SyncNowShownLine({ phase: "failed", kind: "network" }, -300) = "Couldn't reach the server. Nothing changed." and SyncNowShownLine(invalid, -300) = "" and SyncNowShownLine({ phase: "idle" }, -300) = "")
+    check("a finished update shows the time of its finish end to end", SyncNowShownLine(SyncNowFinish(pressed.state, { kind: "done", failure: "" }, stamp), -300) = "Updated at 4:55 AM")
+    check("the policy's gate refuses a Float and an Integer too (they are not epoch milliseconds)", not SyncIsMs(CSng(stamp)) and not SyncIsMs(CInt(1760003723)))
+    check("a finished update with a time reads Updated at <time>, and with none never reads a dangling Updated at", SyncDoneLine("8:12 PM") = "Updated at 8:12 PM" and SyncDoneLine("") = "Updated")
+
+    ' ---- dropping a joined snapshot on a timeout ----
+    check("a timeout drops the waiting snapshot only if the update joined it", SyncNowDropsPending(true, true) and not SyncNowDropsPending(false, true) and not SyncNowDropsPending(true, false) and not SyncNowDropsPending(false, false))
+    check("after a drop the item count is the one from before the commit, else the current one", SyncRefreshCountAfterDrop(1000, 120) = 1000 and SyncRefreshCountAfterDrop(0, 120) = 0 and SyncRefreshCountAfterDrop(invalid, 120) = 120 and SyncRefreshCountAfterDrop("5", 120) = 120 and SyncRefreshCountAfterDrop(-1, 120) = 120)
+    check("a dropped small snapshot no longer skews the big-drop comparison: the decision uses the restored count", SyncNowApplyDecision(false, { ok: true, value: { items: bigItems(100), series: {}, collections: {} } }, SyncRefreshCountAfterDrop(1000, 100), invalid, 5000000#).action = "suspect")
 
     ' ---- finishing, cancelling, the bound ----
     running = pressed.state

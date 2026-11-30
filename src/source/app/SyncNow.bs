@@ -2,7 +2,7 @@
 
 ' The Update library chip's state (Roku item 4, PR 5), pure: Fire's manual "Update library" (RunnerSyncNow.kt, GuideSettings.kt syncNowLine at 94c4c413) over Roku's refresh. A press asks the scene to run the stay-current
 ' refresh now (the SAME task and gate as the background one, SyncRefresh.bs: no second request path); this file holds the state the line under the chip shows (Idle, Running, Done at a time, Failed with a kind), what a press does,
-' how an answer maps to the state, and the 15-minute bound. Needs SyncPolicy.bs and SyncRefresh.bs.
+' how an answer maps to the state, and the 15-minute bound. Needs SyncPolicy.bs, SyncRefresh.bs and GuideModel.bs.
 '
 ' THE SWITCH is GuideUpdateChipOn() in GuideModel.bs (true shows the chip; false hides it: the guide's menu then has no Update library entry and nothing here is ever reached).
 
@@ -246,15 +246,42 @@ function SyncNowAnswer(result as dynamic, itemsHeld as dynamic) as object
     return { kind: "failed", failure: SyncKindOfReason(reason) }
 end function
 
-' A time of any number type (Integer, LongInteger, Float, Double, boxed or not) as a Double, or invalid for anything else (NaN and Infinity too). The Update library line asks for the clock text of the moment it finished; a device can hand that
-' moment back as a type SyncIsMs does not accept (a Float, an Integer), and the line must not lose its time for that.
+' The moment a finished update ended, as epoch milliseconds, or invalid. Only a Double, a boxed Double or a LongInteger can hold epoch milliseconds (an Integer cannot: about 1.76e12 does not fit 32 bits; a Float of that size is about two minutes
+' coarse), so those are the only shapes read, and the value must be finite and plausible (after 2001, above 1e12 ms: a small number is not a clock). Anything else is not a time: the line says "Updated" with no time rather than a wrong one.
 function SyncClockMs(value as dynamic) as dynamic
     kind = type(value)
-    if kind = "Integer" or kind = "roInt" or kind = "roInteger" or kind = "LongInteger" or kind = "roLongInteger" or kind = "Float" or kind = "roFloat" or kind = "Double" or kind = "roDouble"
+    if kind = "Double" or kind = "roDouble" or kind = "LongInteger" or kind = "roLongInteger"
         wide = 0# + value
-        if wide - wide = 0
+        if wide - wide = 0 and wide > 1000000000000#
             return wide
         end if
     end if
     return invalid
+end function
+
+' The line under the chip as it is SHOWN: SyncNowLine with the clock text of the finish (`offsetMinutes` from UTC, GuideClockText's "8:12 PM") when the state is done and its moment is a usable time, else no time ("Updated"). Needs GuideModel.bs.
+function SyncNowShownLine(state as dynamic, offsetMinutes as integer) as string
+    timeText = ""
+    if type(state) = "roAssociativeArray"
+        if state.lookup("phase") = "done"
+            at = SyncClockMs(state.lookup("doneAtMs"))
+            if at <> invalid
+                timeText = GuideClockText(at, offsetMinutes)
+            end if
+        end if
+    end if
+    return SyncNowLine(state, timeText)
+end function
+
+' Whether a timeout drops the committed snapshot that is still waiting for the lineup task: only when the update JOINED that hand-off (a snapshot that a background refresh committed on its own is not the update's to drop).
+function SyncNowDropsPending(joinedPending as boolean, pendingWaiting as boolean) as boolean
+    return joinedPending and pendingWaiting
+end function
+
+' The lineup's item count after a committed snapshot is dropped: the count from before the commit (`before`, a whole number) when there is one, else the current one. The commit had already counted the snapshot that never reached the lineup.
+function SyncRefreshCountAfterDrop(before as dynamic, current as dynamic) as dynamic
+    if SyncIsWholeCount(before)
+        return before
+    end if
+    return current
 end function
