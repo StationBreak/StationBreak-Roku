@@ -2382,9 +2382,9 @@ jellyfinSection(
 jellyfinSection(
   "4y sync now",
   "sync now",
-  ["app/SyncPolicy", "app/SyncNow"],
+  ["app/SyncPolicy", "app/SyncRefresh", "app/SyncNow"],
   "syncnow.test.brs",
-  49,
+  71,
 );
 
 jellyfinSection(
@@ -5042,7 +5042,6 @@ section("6q component script closure", () => {
       (scene.match(/task\.maxItems = SyncRefreshMaxItems\(\)/g) || [])
         .length === 1 &&
       /SyncRefreshIsStuck\(/.test(subOf(scene, "onRefreshTimer")) &&
-      /SyncRefreshDropVerdict\(/.test(subOf(scene, "onRefreshResult")) &&
       !/trialSnapshot/.test(scene) &&
       trialFieldsMatch &&
       !/m\.task\.snapshot = m\.pendingSnapshot/.test(
@@ -5116,7 +5115,20 @@ section("6q component script closure", () => {
       /dropRefreshNodes\(\)/.test(subOf(scene, "onSyncNowTimeout")) &&
       /m\.guide\.syncLine = /.test(subOf(scene, "publishSyncNow")) &&
       /SyncNowMayPress\(/.test(subOf(scene, "startSyncNow")) &&
+      /SyncNowShouldLaunch\(/.test(subOf(scene, "startSyncNow")) &&
       /m\.pendingSnapshot <> invalid/.test(subOf(scene, "startSyncNow")) &&
+      /SyncNowApplyDecision\(/.test(subOf(scene, "onRefreshResult")) &&
+      (
+        scene.match(/m\.refreshDropSeen = (?!invalid|decision\.dropSeen)/g) ||
+        []
+      ).length === 0 &&
+      (scene.match(/m\.refreshDropSeen = decision\.dropSeen/g) || []).length ===
+        1 &&
+      !/SyncRefreshDropVerdict|SyncNowAnswer\(result, m\.refreshItems\)[\s\S]*startTrial/.test(
+        subOf(scene, "onRefreshResult"),
+      ) &&
+      /finishSyncNow\(/.test(subOf(scene, "startLineupTask")) &&
+      /refreshTimer\.control = "stop"/.test(subOf(scene, "onSyncNowTimeout")) &&
       /SyncRefreshOn\(\)/.test(subOf(scene, "startSyncNow")) &&
       /resetSyncNow\(\)/.test(subOf(scene, "startLibraryLoad")) &&
       /stopLibraryTask\(\)[\s\S]*resetSyncNow\(\)/.test(
@@ -5125,8 +5137,6 @@ section("6q component script closure", () => {
       /m\.syncNow = SyncNowIdle\(\)[\s\S]*publishSyncNow\(\)/.test(
         subOf(scene, "resetSyncNow"),
       ) &&
-      /SyncRefreshDropVerdict\(/.test(subOf(scene, "onRefreshResult")) &&
-      !/SyncNowIsRunning\(m\.syncNow\) or SyncRefreshDropVerdict/.test(scene) &&
       /ResultGateSameSignIn\(gateView\(true\)\)/.test(
         subOf(scene, "onSyncNowTimeout"),
       ) &&

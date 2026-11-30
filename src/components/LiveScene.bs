@@ -174,6 +174,8 @@ sub startLineupTask()
         m.task.snapshot = m.pendingSnapshot
         m.task.cache = {}
         m.pendingSnapshot = invalid
+        ' An Update library that joined this hand-off is done.
+        finishSyncNow({ kind: "done", failure: "" })
     end if
     m.task.snapshotRevision = m.revision
     m.task.nowSeconds = clockNowSeconds()
@@ -1022,21 +1024,13 @@ sub onRefreshResult(event as object)
     end if
     armRefresh()
     if outcome = "apply" and serverId = m.task.serverId
-        ' A big drop in the library (a rescan in progress) waits for a second refresh that agrees with it before it is tried, for an Update library too: it ends as "suspect" (nothing changed), and a second press that
-        ' agrees within a tenth is accepted. An empty snapshot for a lineup that held items is suspect for an Update library whatever its size (SyncNowAnswer).
-        newCount = result.value.items.count()
-        if SyncNowIsRunning(m.syncNow)
-            answer = SyncNowAnswer(result, m.refreshItems)
-            if answer.kind = "failed"
-                finishSyncNow(answer)
-                return
-            end if
-        end if
-        if SyncRefreshDropVerdict(m.refreshItems, newCount, m.refreshDropSeen) = "accept"
-            m.refreshDropSeen = invalid
+        ' ONE decision for the background refresh and the Update library alike (SyncNowApplyDecision): a big drop in the library (a rescan in progress) is held back until a second reading AGREES and is at least ten minutes after the first;
+        ' an Update library whose answer is empty for a lineup that held items is suspect. "suspect" shows nothing for a background refresh and " ... Nothing changed." for an Update library.
+        decision = SyncNowApplyDecision(SyncNowIsRunning(m.syncNow), result, m.refreshItems, m.refreshDropSeen, piNowMs())
+        m.refreshDropSeen = decision.dropSeen
+        if decision.action = "trial"
             startTrial(result.value, serverId)
         else
-            m.refreshDropSeen = newCount
             finishSyncNow({ kind: "failed", failure: SyncKindSuspect() })
         end if
         return
@@ -1121,8 +1115,8 @@ end sub
 ' runs is ignored (the chip's line already says Updating…), and one the scene cannot run (the lineup not ready, no session, over the memory guard) does nothing. A background refresh already in flight is joined, not doubled.
 ' The line under the chip (Fire's words) is the guide's `syncLine`. Never the loading screen: this calls no card or loading-screen function.
 sub startSyncNow()
-    ' Not now while a committed snapshot is still waiting for the lineup task (the copies in memory would pile up), and not at all with the refresh switched off (one switch stops every walk).
-    may = SyncNowMayPress(SyncRefreshMayRun(m.mode, m.loadState, activeSession() <> invalid, m.refreshItems), m.pendingSnapshot <> invalid, SyncRefreshOn())
+    ' Not at all with the refresh switched off (one switch stops every walk). While a committed snapshot still waits for the lineup task the press JOINS that hand-off (Updating… until it lands) instead of starting a new walk.
+    may = SyncNowMayPress(SyncRefreshMayRun(m.mode, m.loadState, activeSession() <> invalid, m.refreshItems), SyncRefreshOn())
     pressed = SyncNowPress(m.syncNow, may, clockNowMsFine())
     m.syncNow = pressed.state
     if not pressed.start
@@ -1131,7 +1125,7 @@ sub startSyncNow()
     m.syncNowTimer.control = "stop"
     m.syncNowTimer.duration = SyncNowTimeoutMs() / 1000#
     m.syncNowTimer.control = "start"
-    if m.refreshTask = invalid and m.trialTask = invalid
+    if SyncNowShouldLaunch(m.refreshTask <> invalid or m.trialTask <> invalid, m.pendingSnapshot <> invalid)
         m.refreshTimer.control = "stop"
         launchRefresh()
     end if
@@ -1174,6 +1168,8 @@ sub onSyncNowTimeout()
     dropRefreshNodes()
     if m.mode = "session" and m.loadState = "ready" and ResultGateSameSignIn(gateView(true))
         armRefresh()
+    else
+        m.refreshTimer.control = "stop"
     end if
     publishSyncNow()
 end sub

@@ -2,7 +2,7 @@
 
 ' The Update library chip's state (Roku item 4, PR 5), pure: Fire's manual "Update library" (RunnerSyncNow.kt, GuideSettings.kt syncNowLine at 94c4c413) over Roku's refresh. A press asks the scene to run the stay-current
 ' refresh now (the SAME task and gate as the background one, SyncRefresh.bs: no second request path); this file holds the state the line under the chip shows (Idle, Running, Done at a time, Failed with a kind), what a press does,
-' how an answer maps to the state, and the 15-minute bound. Needs SyncPolicy.bs.
+' how an answer maps to the state, and the 15-minute bound. Needs SyncPolicy.bs and SyncRefresh.bs.
 '
 ' THE SWITCH is GuideUpdateChipOn() in GuideModel.bs (true shows the chip; false hides it: the guide's menu then has no Update library entry and nothing here is ever reached).
 
@@ -11,10 +11,87 @@ function SyncNowTimeoutMs() as double
     return 15# * 60# * 1000#
 end function
 
-' Whether a press may start an update: the scene can run a refresh (`mayRun`, SyncRefreshMayRun), no committed snapshot is still WAITING for the lineup task (`pendingWaiting`: the current snapshot, the waiting one, a new walk and the
-' trial's copy would all be in memory), and the refresh is switched on (`refreshOn`, SyncRefreshOn(): one switch stops every walk, this one included).
-function SyncNowMayPress(mayRun as boolean, pendingWaiting as boolean, refreshOn as boolean) as boolean
-    return mayRun and not pendingWaiting and refreshOn
+' Whether a press may start (or join) an update: the scene can run a refresh (`mayRun`, SyncRefreshMayRun) and the refresh is switched on (`refreshOn`, SyncRefreshOn(): one switch stops every walk, this one included).
+function SyncNowMayPress(mayRun as boolean, refreshOn as boolean) as boolean
+    return mayRun and refreshOn
+end function
+
+' Whether a press that starts an update must also LAUNCH a walk: not when a walk or trial is already running (the press joins it) and not while a committed snapshot is still waiting for the lineup task (the press joins that hand-off, and
+' a new walk would pile a fourth copy into memory). The line says Updating… in both cases, so the chip is never silently dead.
+function SyncNowShouldLaunch(refreshBusy as boolean, pendingWaiting as boolean) as boolean
+    return not refreshBusy and not pendingWaiting
+end function
+
+' How long (ms) apart two readings of a big drop must be before the second can confirm the first: a server in the middle of a rescan often returns about the same partial count twice within seconds, so two quick presses (or a press just after
+' a tick) never confirm each other. 10 minutes.
+function SyncDropMinGapMs() as double
+    return 10# * 60# * 1000#
+end function
+
+' How old a held-back reading may get before it is forgotten: two refresh intervals (12 h). A dip stored hours ago says nothing about the library now.
+function SyncDropMaxAgeMs() as double
+    return 2# * SyncRefreshIntervalMs()
+end function
+
+' THE ONE DECISION for a refreshed snapshot that is within the guard, used by the background refresh and the Update library alike so they cannot drift: { action: "trial" | "suspect", dropSeen }. `running` is whether an Update library is waiting
+' for this answer; `held` the lineup's item count; `dropSeen` the held-back reading { count, atMs } or invalid; `nowMs` a MONOTONIC clock in ms.
+'  - An Update library whose answer is not a usable listing (SyncNowAnswer: an empty snapshot for a lineup that held items, not a snapshot) is "suspect" and leaves `dropSeen` alone.
+'  - A listing that is not a big drop (SyncRefreshDropVerdict, held of 20 or more items and under half) goes to the trial and clears `dropSeen`.
+'  - A big drop is "suspect" the first time and is STORED with the time. A second reading confirms it only if it agrees (within a tenth) AND is at least SyncDropMinGapMs() after the stored one: then it goes to the trial and clears the reading.
+'    A reading that agrees too soon is "suspect" and does NOT replace the stored one (so the clock keeps running); one that does not agree replaces it. A stored reading older than SyncDropMaxAgeMs(), or one with no usable time, is forgotten first.
+'  - A clock that is not a time, or a count that is not a whole number, never confirms anything (suspect, `dropSeen` unchanged).
+function SyncNowApplyDecision(running as boolean, result as dynamic, held as dynamic, dropSeen as dynamic, nowMs as dynamic) as object
+    suspect = { action: "suspect", dropSeen: dropSeen }
+    if running
+        answer = SyncNowAnswer(result, held)
+        if answer.kind <> "done"
+            return suspect
+        end if
+    end if
+    count = SyncNowItemCount(result)
+    if count < 0 or not SyncIsMs(nowMs) or not SyncIsWholeCount(held)
+        return suspect
+    end if
+    if SyncRefreshDropVerdict(held, count, invalid) = "accept"
+        return { action: "trial", dropSeen: invalid }
+    end if
+    stored = dropSeen
+    if type(stored) = "roAssociativeArray"
+        if not SyncIsMs(stored.lookup("atMs")) or not SyncIsWholeCount(stored.lookup("count"))
+            stored = invalid
+        else if nowMs - stored.atMs < 0 or nowMs - stored.atMs > SyncDropMaxAgeMs()
+            stored = invalid
+        end if
+    else
+        stored = invalid
+    end if
+    reading = { count: count, atMs: nowMs }
+    if stored = invalid
+        return { action: "suspect", dropSeen: reading }
+    end if
+    if SyncRefreshDropVerdict(held, count, stored.count) = "accept"
+        if nowMs - stored.atMs >= SyncDropMinGapMs()
+            return { action: "trial", dropSeen: invalid }
+        end if
+        return { action: "suspect", dropSeen: stored }
+    end if
+    return { action: "suspect", dropSeen: reading }
+end function
+
+' The number of items of a refresh result's snapshot, or -1 when it is not one.
+function SyncNowItemCount(result as dynamic) as integer
+    if type(result) <> "roAssociativeArray"
+        return -1
+    end if
+    value = result.lookup("value")
+    if type(value) <> "roAssociativeArray"
+        return -1
+    end if
+    items = value.lookup("items")
+    if type(items) <> "roArray"
+        return -1
+    end if
+    return items.count()
 end function
 
 ' The state: { phase: "idle" | "running" | "done" | "failed", startedMs, doneAtMs, kind }.

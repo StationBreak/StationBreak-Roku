@@ -60,11 +60,56 @@ sub main()
     check("every network-looking reason maps to network and every kind has a sentence", SyncKindOfReason("DnsFailure") = "network" and SyncKindOfReason("NetworkUnreachable") = "network" and SyncKindOfReason("NotTls") = "network" and SyncFailureReason(SyncKindOfReason("Weird")) <> invalid)
 
     ' ---- may a press start: rows of [name, mayRun, pendingWaiting, refreshOn, expected] ----
-    pressRows = [["all clear", true, false, true, true], ["the scene cannot run one", false, false, true, false], ["a committed snapshot is still waiting", true, true, true, false], ["the refresh is switched off", true, false, false, false]]
+    pressRows = [["all clear", true, true, true], ["the scene cannot run one", false, true, false], ["the refresh is switched off", true, false, false]]
     for each row in pressRows
-        check("may press: " + row[0], SyncNowMayPress(row[1], row[2], row[3]) = row[4])
+        check("may press: " + row[0], SyncNowMayPress(row[1], row[2]) = row[3])
+    end for
+    launchRows = [["idle: launch a walk", false, false, true], ["a walk or trial is running: join it", true, false, false], ["a committed snapshot is waiting: join the hand-off", false, true, false], ["both: join", true, true, false]]
+    for each row in launchRows
+        check("launch: " + row[0], SyncNowShouldLaunch(row[1], row[2]) = row[3])
     end for
     check("a forbidden answer is a server problem, not an expired sign-in", SyncKindOfReason("HttpForbidden") = "server" and SyncKindOfReason("HttpUnauthorized") = "sessionExpired")
+
+    ' ---- the one decision for a refreshed snapshot (background and Update library): rows of [name, running, result, held, dropSeen, nowMs, action, stored count or -1 (none), stored atMs] ----
+    hour = 3600000#
+    clock = 5000000#
+    big = { ok: true, value: { items: bigItems(100), series: {}, collections: {} } }
+    similar = { ok: true, value: { items: bigItems(104), series: {}, collections: {} } }
+    other = { ok: true, value: { items: bigItems(300), series: {}, collections: {} } }
+    fine = { ok: true, value: { items: bigItems(900), series: {}, collections: {} } }
+    empty20 = { ok: true, value: { items: [], series: {}, collections: {} } }
+    firstReading = { count: 100, atMs: clock }
+    decisions = [
+        ["a manual empty answer for a lineup that held items is suspect and leaves the stored reading alone", true, empty20, 1000, firstReading, clock + 20# * hour, "suspect", 100, clock],
+        ["a manual empty answer with nothing stored stores nothing", true, empty20, 1000, invalid, clock, "suspect", -1, 0#],
+        ["a first dip is suspect and stored with the time (background)", false, big, 1000, invalid, clock, "suspect", 100, clock],
+        ["a first dip pressed by hand is suspect and stored", true, big, 1000, invalid, clock, "suspect", 100, clock],
+        ["an agreeing reading too soon (seconds later) is suspect and the stored one is unchanged", true, similar, 1000, firstReading, clock + 5000#, "suspect", 100, clock],
+        ["an agreeing reading just under the gap is still too soon", false, similar, 1000, firstReading, clock + SyncDropMinGapMs() - 1#, "suspect", 100, clock],
+        ["an agreeing reading at the gap is accepted", false, similar, 1000, firstReading, clock + SyncDropMinGapMs(), "trial", -1, 0#],
+        ["an agreeing reading by hand after the gap is accepted", true, similar, 1000, firstReading, clock + 30# * 60000#, "trial", -1, 0#],
+        ["a stored reading older than the maximum age is forgotten: the new dip is stored afresh", false, similar, 1000, firstReading, clock + SyncDropMaxAgeMs() + 1#, "suspect", 104, clock + SyncDropMaxAgeMs() + 1#],
+        ["a reading that does not agree replaces the stored one", false, other, 1000, firstReading, clock + hour, "suspect", 300, clock + hour],
+        ["a background dip then a manual agreeing press the same minute is suspect", true, similar, 1000, firstReading, clock + 60000#, "suspect", 100, clock],
+        ["a listing that is not a big drop goes to the trial and clears the reading", false, fine, 1000, firstReading, clock, "trial", -1, 0#],
+        ["a small lineup (under 20 items) with an empty answer: background goes to the trial, which discards it", false, empty20, 10, invalid, clock, "trial", -1, 0#],
+        ["a small lineup (under 20 items) with an empty answer: an Update library is not a usable listing only if the lineup held items", true, empty20, 10, invalid, clock, "suspect", -1, 0#],
+        ["a clock that is not a time never confirms and stores nothing", false, similar, 1000, firstReading, invalid, "suspect", 100, clock],
+        ["a stored reading with no usable time is forgotten", false, similar, 1000, { count: 100, atMs: invalid }, clock, "suspect", 104, clock],
+        ["a result that is not a snapshot is suspect", false, invalid, 1000, invalid, clock, "suspect", -1, 0#],
+        ["a held count that is not known never confirms", false, big, invalid, firstReading, clock + hour, "suspect", 100, clock]
+    ]
+    for each row in decisions
+        got = SyncNowApplyDecision(row[1], row[2], row[3], row[4], row[5])
+        storedOk = false
+        if row[7] < 0
+            storedOk = got.dropSeen = invalid
+        else if type(got.dropSeen) = "roAssociativeArray"
+            storedOk = got.dropSeen.count = row[7] and got.dropSeen.atMs = row[8]
+        end if
+        check("decision: " + row[0] + " (" + got.action + ")", got.action = row[6] and storedOk)
+    end for
+    check("two quick manual presses on the same partial listing never commit it", SyncNowApplyDecision(true, big, 1000, SyncNowApplyDecision(true, big, 1000, invalid, clock).dropSeen, clock + 3000#).action = "suspect")
 
     ' ---- finishing, cancelling, the bound ----
     running = pressed.state
@@ -92,3 +137,11 @@ sub main()
 
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub
+
+function bigItems(count as integer) as object
+    items = []
+    for i = 1 to count
+        items.push(i)
+    end for
+    return items
+end function
