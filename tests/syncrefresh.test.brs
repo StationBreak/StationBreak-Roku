@@ -80,6 +80,44 @@ sub main()
     end for
     check("a refused session's answer carries nothing that could be shown or traced", SyncRefreshOutcome({ ok: false, reason: "SessionExpired", causes: [] }) = "signOut")
 
+    ' ---- a stuck node: rows of [name, startedMs, nowMs, interval, expected] ----
+    start = 1000000#
+    stuckRows = [
+        ["not busy long enough", start, start + interval, interval, false],
+        ["just under two intervals", start, start + 2# * interval - 1#, interval, false],
+        ["two intervals is stuck", start, start + 2# * interval, interval, true],
+        ["many intervals is stuck", start, start + 9# * interval, interval, true],
+        ["no start time is never stuck", invalid, start + 9# * interval, interval, false],
+        ["an Integer start is not a time", 5, start + 9# * interval, interval, false],
+        ["an invalid clock is never stuck", start, invalid, interval, false],
+        ["an interval of 0 never drops anything", start, start + 9# * interval, 0#, false],
+        ["a negative interval never drops anything", start, start + 9# * interval, -1#, false]
+    ]
+    for each row in stuckRows
+        check("stuck: " + row[0], SyncRefreshIsStuck(row[1], row[2], row[3]) = row[4])
+    end for
+
+    ' ---- a big drop waits for a second agreeing refresh: rows of [name, held, new, previous wait, expected] ----
+    drops = [
+        ["the same size is accepted", 1000, 1000, invalid, "accept"],
+        ["growth is accepted", 1000, 1500, invalid, "accept"],
+        ["a small drop is accepted", 1000, 600, invalid, "accept"],
+        ["exactly half is accepted", 1000, 500, invalid, "accept"],
+        ["one under half waits", 1000, 499, invalid, "wait"],
+        ["a rescan to nothing waits", 1000, 0, invalid, "wait"],
+        ["a second refresh that agrees (within a tenth) is accepted", 1000, 105, 100, "accept"],
+        ["a second refresh at exactly a tenth is accepted", 1000, 110, 100, "accept"],
+        ["a second refresh that is a bit more than a tenth off waits again", 1000, 112, 100, "wait"],
+        ["a second refresh that recovered is accepted as no drop", 1000, 900, 100, "accept"],
+        ["a small library is not judged (too noisy)", 10, 1, invalid, "accept"],
+        ["a count that is not a whole number waits", 1000, "5", invalid, "wait"],
+        ["an unknown held count waits", invalid, 5, invalid, "wait"],
+        ["a negative count waits", 1000, -1, invalid, "wait"]
+    ]
+    for each row in drops
+        check("drop: " + row[0], SyncRefreshDropVerdict(row[1], row[2], row[3]) = row[4])
+    end for
+
     ' ---- the trial: a refreshed snapshot may replace the lineup's only if the engine built a lineup from it with something to flip through ----
     built = { source: "snapshot", lineup: {}, model: {}, revision: 1 }
     trials = [

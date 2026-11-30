@@ -99,3 +99,50 @@ function SyncRefreshTrialVerdict(result as dynamic, flipCount as dynamic) as str
     end if
     return "commit"
 end function
+
+' Whether a refresh or trial node that has been busy since `startedMs` (a monotonic clock, ms) is STUCK at `nowMs`: busy for two intervals or more. A stuck node would otherwise block every later tick for ever (SyncRefreshTick skips while one runs),
+' so the scene drops it and starts again. False for a start or clock that is not a time, or an interval that is 0 or less (fail closed: nothing is dropped on a bad input).
+function SyncRefreshIsStuck(startedMs as dynamic, nowMs as dynamic, intervalMs as dynamic) as boolean
+    if not SyncIsMs(startedMs) or not SyncIsMs(nowMs) or not SyncIsMs(intervalMs)
+        return false
+    end if
+    if intervalMs <= 0
+        return false
+    end if
+    return nowMs - startedMs >= 2# * intervalMs
+end function
+
+' How much smaller than the lineup's own a refreshed library may be before a SECOND agreeing refresh is wanted (a rescan in progress must not make the viewer's channels disappear): below half, for a library of at least
+' SyncRefreshDropMinItems() items (a small library's counts are too noisy to judge).
+function SyncRefreshDropMinItems() as integer
+    return 20
+end function
+
+' "accept" or "wait" for a refreshed library of `newCount` items against the `held` the lineup was built from, and the count of the previous refresh that was held back (`previousWait`, invalid when none). A refresh that is not a big drop is accepted. A big drop
+' (new under half of held, held at least SyncRefreshDropMinItems()) waits for a second refresh that AGREES with it (within a tenth of the first one's count); one that does not agree waits again with its own count. Counts that are not whole numbers are "wait".
+function SyncRefreshDropVerdict(held as dynamic, newCount as dynamic, previousWait as dynamic) as string
+    if not SyncIsWholeCount(held) or not SyncIsWholeCount(newCount)
+        return "wait"
+    end if
+    if held < SyncRefreshDropMinItems() or newCount * 2 >= held
+        return "accept"
+    end if
+    if SyncIsWholeCount(previousWait)
+        spread = newCount - previousWait
+        if spread < 0
+            spread = -spread
+        end if
+        if spread * 10 <= previousWait
+            return "accept"
+        end if
+    end if
+    return "wait"
+end function
+
+function SyncIsWholeCount(value as dynamic) as boolean
+    kind = type(value)
+    if kind = "Integer" or kind = "roInt" or kind = "roInteger"
+        return value >= 0
+    end if
+    return false
+end function

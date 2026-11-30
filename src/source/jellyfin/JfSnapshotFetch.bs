@@ -442,3 +442,20 @@ function JfSnapSessionChangedFailure(background as dynamic) as object
     end if
     return JfFail("SessionExpired")
 end function
+
+' Whether a walk has read more items than `maxItems` (a whole number above 0; anything else is no limit). The stay-current refresh sets a limit so a walk that would bring back far more than the lineup may hold stops EARLY instead of building
+' the whole result before it is rejected. `state` is the machine's state (its `items` list).
+function JfSnapOverCap(state as dynamic, maxItems as dynamic) as boolean
+    kind = type(maxItems)
+    if kind <> "Integer" and kind <> "roInt" and kind <> "roInteger"
+        return false
+    end if
+    if maxItems <= 0 or type(state) <> "roAssociativeArray"
+        return false
+    end if
+    items = state.lookup("items")
+    if type(items) <> "roArray"
+        return false
+    end if
+    return items.count() > maxItems
+end function

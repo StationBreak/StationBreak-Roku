@@ -4943,6 +4943,25 @@ section("6q component script closure", () => {
   );
   // The stay-current refresh (Roku item 4, PR 3). Convention checks (the decisions are pure and tested in 4x and 6d): it shows nothing (no card, no loading screen, no progress observer, no load state of its own), it is gated by
   // ResultGateRefresh, a refused session goes through the foreground's loadFailed, it is stopped with every load and every sign-out, and no token, address or print is in it.
+  // The trial node must be given every input the scene gives its own lineup task (LineupTask.xml's interface), except the snapshot's cache (a trial computes fresh), the made-up-library switch (never on in session mode) and the
+  // result: so its verdict predicts the real rebuild. The fields the trial sets are read from startTrial and compared with the component's.
+  const lineupXml = fs.readFileSync(
+    path.join(root, "src", "components", "LineupTask.xml"),
+    "utf-8",
+  );
+  const lineupInputs = [...lineupXml.matchAll(/<field id="(\w+)"/g)]
+    .map((x) => x[1])
+    .filter((f) => !["result", "cache", "useSyntheticSnapshot"].includes(f))
+    .sort();
+  const trialSets = [
+    ...subOf(scene, "startTrial").matchAll(/^\s*task\.(\w+) = /gm),
+  ]
+    .map((x) => x[1])
+    .filter((f) => f !== "control")
+    .sort();
+  const trialFieldsMatch =
+    trialSets.length > 0 &&
+    JSON.stringify(trialSets) === JSON.stringify(lineupInputs);
   const refreshCode = [
     "armRefresh",
     "stopRefresh",
@@ -4965,8 +4984,9 @@ section("6q component script closure", () => {
       !/^\s*m\.loadState = /m.test(refreshCode) &&
       !/\bprint\b|JfDebugTrace|token|baseUrl|address/i.test(refreshCode) &&
       /observeField\("result", "onRefreshResult"\)/.test(
-        subOf(scene, "onRefreshTimer"),
+        subOf(scene, "launchRefresh"),
       ) &&
+      /launchRefresh\(\)/.test(subOf(scene, "onRefreshTimer")) &&
       /ResultGateRefresh\(gateView\(current\), result\)/.test(
         subOf(scene, "onRefreshResult"),
       ) &&
@@ -4981,7 +5001,7 @@ section("6q component script closure", () => {
       /m\.task\.snapshot = \{\}[\s\S]*m\.task\.cache = \{\}/.test(
         subOf(scene, "startLineupTask"),
       ) &&
-      /task\.background = true/.test(subOf(scene, "onRefreshTimer")) &&
+      /task\.background = true/.test(subOf(scene, "launchRefresh")) &&
       /LineupTask/.test(subOf(scene, "startTrial")) &&
       /ResultGateLineup\(gateView\(current\), result\)/.test(
         subOf(scene, "onTrialResult"),
@@ -4992,6 +5012,21 @@ section("6q component script closure", () => {
       !/m\.task\.(snapshot|serverId|userId) = /.test(
         subOf(scene, "onRefreshResult") + subOf(scene, "onTrialResult"),
       ) &&
+      /m\.pendingSnapshot <> invalid and m\.task\.state <> "run"/.test(
+        subOf(scene, "startLineupTask"),
+      ) &&
+      /m\.pendingSnapshot <> invalid and m\.task\.state <> "run"/.test(
+        subOf(scene, "onLineup"),
+      ) &&
+      /m\.pendingSnapshot = invalid/.test(subOf(scene, "stopLibraryTask")) &&
+      !/m\.pendingSnapshot/.test(subOf(scene, "stopRefresh")) &&
+      (scene.match(/task\.background = true/g) || []).length === 1 &&
+      (scene.match(/task\.maxItems = SyncRefreshMaxItems\(\)/g) || [])
+        .length === 1 &&
+      /SyncRefreshIsStuck\(/.test(subOf(scene, "onRefreshTimer")) &&
+      /SyncRefreshDropVerdict\(/.test(subOf(scene, "onRefreshResult")) &&
+      !/trialSnapshot/.test(scene) &&
+      trialFieldsMatch &&
       !/m\.task\.snapshot = m\.pendingSnapshot/.test(
         subOf(scene, "onRefreshResult"),
       ),

@@ -104,6 +104,20 @@ sub main()
     boxed = { v: 7, s: "snapshot" }
     check("values read back out of an AA are accepted", ResultGateLineup(viewOf("session", "choosing"), { source: boxed.s, revision: boxed.v }))
 
+    ' ---- the trial lineup goes through the foreground lineup gate: it must accept a ready session's snapshot lineup (else no trial would ever commit) ----
+    trialView = viewOf("session", "ready")
+    check("trial: a snapshot lineup of this attempt in a ready session is taken", ResultGateLineup(trialView, { source: "snapshot", revision: 7, lineup: invalid, model: invalid }))
+    check("trial: a refused lineup is taken by the gate too (the verdict discards it)", ResultGateLineup(trialView, { source: "refused", revision: 7, lineup: invalid, model: invalid }))
+    olderTrial = viewOf("session", "ready")
+    check("trial: a lineup of an older attempt is dropped", not ResultGateLineup(olderTrial, { source: "snapshot", revision: 6, lineup: invalid, model: invalid }))
+    otherTrial = viewOf("session", "ready")
+    otherTrial.fingerprint = "https://a|dev|srv|2"
+    check("trial: a lineup for another sign-in is dropped", not ResultGateLineup(otherTrial, { source: "snapshot", revision: 7, lineup: invalid, model: invalid }))
+    staleTrial = viewOf("session", "ready")
+    staleTrial.senderCurrent = false
+    check("trial: a lineup from an older trial node is dropped", not ResultGateLineup(staleTrial, { source: "snapshot", revision: 7, lineup: invalid, model: invalid }))
+    check("trial: a lineup is dropped while the load is not ready or choosing", not ResultGateLineup(viewOf("session", "failed"), { source: "snapshot", revision: 7 }) and not ResultGateLineup(viewOf("session", "refused"), { source: "snapshot", revision: 7 }) and not ResultGateLineup(viewOf("session", "loading"), { source: "snapshot", revision: 7 }))
+
     ' ---- the background refresh's gate (ResultGateRefresh): the lineup ready, the current refresh node, the same sign-in and attempt ----
     refreshView = viewOf("session", "ready")
     refreshView.refreshRevision = 7

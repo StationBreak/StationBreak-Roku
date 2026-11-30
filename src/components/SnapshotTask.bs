@@ -51,6 +51,10 @@ sub fetch()
         sent = JfRunCallSized(current.request, session, current.parser, current.args)
         current = JfSnapshotStep(current.state, sent.result, sent.bytes)
         if current.kind = "request"
+            if JfSnapOverCap(current.state, m.top.maxItems)
+                current = JfSnapFail(JfFail("ServerError"))
+                exit while
+            end if
             m.top.progress = JfSnapCounts(current.state)
         end if
     end while

@@ -15,6 +15,8 @@
     SessionExpired and sends nothing more.
     BACKGROUND: `background` (a boolean, never a secret) is set by the stay-current refresh. A stored session that is gone or changed is then a Cancelled result (the scene drops it) instead of SessionExpired
     (which signs out): see JfSnapSessionChangedFailure. A refusal by the server is SessionExpired either way.
+    LIMIT: `maxItems` (a whole number, never a secret; 0 = none, the default) is set by the stay-current refresh: once the walk has read more items than that it stops with ServerError (the scene keeps its old snapshot), so a result far
+    over what a lineup may hold is never built, copied to the node's result field and handed over before it is rejected.
     BOUNDS: at most JfSnapshotMaxRequests() requests and JfMaxTotalItems() entries of each kind, and JfSnapshotMaxBytes() of answers in all
     (a guess, not a measurement: see docs/spikes/device-checklist.md); over any of them the result is ServerError.
 
@@ -43,6 +45,7 @@
         <field id="cancel" type="boolean" value="false" />
         <field id="checkOnly" type="boolean" value="false" />
         <field id="background" type="boolean" value="false" />
+        <field id="maxItems" type="integer" value="0" />
         <field id="result" type="assocarray" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/SnapshotTask.bs" />
