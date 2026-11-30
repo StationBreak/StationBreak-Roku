@@ -6,7 +6,7 @@
     All decisions (focus, viewport, Back) are GuideModel.bs's; this draws them. 1920 x 1080, 96 px / 54 px safe margins.
 
     Fields: model (GuideBuildModel result), playingChannelId, nowSeconds, utcOffsetMinutes in; open (true opens it on the playing cell, false
-    closes it); action out: { kind: "tune" | "close" | "exit" | "signOut" | "channels" | "libraries", channelId, seq }.
+    closes it); action out: { kind: "tune" | "close" | "exit" | "signOut" | "channels" | "libraries" | "update", channelId, seq }.
 -->
 <component name="GuideOverlay" extends="Group">
     <interface>
@@ -16,6 +16,7 @@
         <field id="utcOffsetMinutes" type="integer" />
         <field id="open" type="boolean" value="false" onChange="onOpen" />
         <field id="action" type="assocarray" />
+        <field id="syncLine" type="string" value="" onChange="onSyncLine" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/GuideOverlay.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/GuideModel.bs" />
@@ -39,7 +40,7 @@
         <Label id="detailTime" translation="[96, 220]" width="1040" height="44" font="font:MediumBoldSystemFont" color="0xFFA040FF" />
         <Label id="detailOverview" translation="[96, 274]" width="1040" height="88" font="font:SmallSystemFont" color="0xC8C8D0FF" wrap="true" maxLines="2" />
 
-        <!-- The menu row (reached by Back from the playing cell, see GuideBackAction): Channels, Libraries, Sign out, then Exit, on its own line
+        <!-- The menu row (reached by Back from the playing cell, see GuideBackAction): Channels, Libraries, Update library, Sign out, then Exit, on its own line
              between the overview and the time row (the channel column alone, 96 to 340, cut the labels short on a device). -->
         <Rectangle id="channelsRing" translation="[92, 368]" width="188" height="56" color="0xFFFFFFFF" visible="false" />
         <Rectangle id="channelsChip" translation="[96, 372]" width="180" height="48" color="0x24242EFF" />
@@ -47,12 +48,15 @@
         <Rectangle id="librariesRing" translation="[288, 368]" width="188" height="56" color="0xFFFFFFFF" visible="false" />
         <Rectangle id="librariesChip" translation="[292, 372]" width="180" height="48" color="0x24242EFF" />
         <Label id="librariesLabel" translation="[292, 372]" width="180" height="48" font="font:SmallSystemFont" color="0xC8C8D0FF" horizAlign="center" vertAlign="center" text="Libraries" />
-        <Rectangle id="signOutRing" translation="[480, 368]" width="188" height="56" color="0xFFFFFFFF" visible="false" />
-        <Rectangle id="signOutChip" translation="[484, 372]" width="180" height="48" color="0x24242EFF" />
-        <Label id="signOutLabel" translation="[484, 372]" width="180" height="48" font="font:SmallSystemFont" color="0xC8C8D0FF" horizAlign="center" vertAlign="center" text="Sign out" />
-        <Rectangle id="exitRing" translation="[676, 368]" width="128" height="56" color="0xFFFFFFFF" visible="false" />
-        <Rectangle id="exitChip" translation="[680, 372]" width="120" height="48" color="0x24242EFF" />
-        <Label id="exitLabel" translation="[680, 372]" width="120" height="48" font="font:SmallSystemFont" color="0xC8C8D0FF" horizAlign="center" vertAlign="center" text="Exit" />
+        <Rectangle id="updateRing" translation="[480, 368]" width="220" height="56" color="0xFFFFFFFF" visible="false" />
+        <Rectangle id="updateChip" translation="[484, 372]" width="212" height="48" color="0x24242EFF" />
+        <Label id="updateLabel" translation="[484, 372]" width="212" height="48" font="font:SmallSystemFont" color="0xC8C8D0FF" horizAlign="center" vertAlign="center" text="Update library" />
+        <Rectangle id="signOutRing" translation="[704, 368]" width="188" height="56" color="0xFFFFFFFF" visible="false" />
+        <Rectangle id="signOutChip" translation="[708, 372]" width="180" height="48" color="0x24242EFF" />
+        <Label id="signOutLabel" translation="[708, 372]" width="180" height="48" font="font:SmallSystemFont" color="0xC8C8D0FF" horizAlign="center" vertAlign="center" text="Sign out" />
+        <Rectangle id="exitRing" translation="[900, 368]" width="128" height="56" color="0xFFFFFFFF" visible="false" />
+        <Rectangle id="exitChip" translation="[904, 372]" width="120" height="48" color="0x24242EFF" />
+        <Label id="exitLabel" translation="[904, 372]" width="120" height="48" font="font:SmallSystemFont" color="0xC8C8D0FF" horizAlign="center" vertAlign="center" text="Exit" />
         <Group id="gridLayer" />
 
         <Label id="hints" translation="[96, 972]" width="1728" height="54" font="font:SmallSystemFont" color="0xC8C8D0FF" vertAlign="center" />

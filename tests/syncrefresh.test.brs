@@ -118,6 +118,23 @@ sub main()
         check("drop: " + row[0], SyncRefreshDropVerdict(row[1], row[2], row[3]) = row[4])
     end for
 
+    ' ---- may a refresh run at all (the tick and the Update library chip share this): rows of [name, mode, loadState, hasSession, itemsHeld, expected] ----
+    mayRows = [
+        ["ready, signed in, a normal library", "session", "ready", true, 500, true],
+        ["an empty library", "session", "ready", true, 0, true],
+        ["at the guard", "session", "ready", true, cap, true],
+        ["over the guard", "session", "ready", true, cap + 1, false],
+        ["no session", "session", "ready", false, 500, false],
+        ["not ready (refused: the OK key retries)", "session", "refused", true, 500, false],
+        ["not ready (failed)", "session", "failed", true, 500, false],
+        ["not session mode", "standin", "ready", true, 500, false],
+        ["an unknown item count", "session", "ready", true, invalid, false],
+        ["a negative item count", "session", "ready", true, -1, false]
+    ]
+    for each row in mayRows
+        check("may run: " + row[0], SyncRefreshMayRun(row[1], row[2], row[3], row[4]) = row[5])
+    end for
+
     ' ---- the trial: a refreshed snapshot may replace the lineup's only if the engine built a lineup from it with something to flip through ----
     built = { source: "snapshot", lineup: {}, model: {}, revision: 1 }
     trials = [

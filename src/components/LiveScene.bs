@@ -48,6 +48,8 @@ sub init()
     m.settleTimer = m.top.findNode("settleTimer")
     m.tickTimer = m.top.findNode("tickTimer")
     m.refreshTimer = m.top.findNode("refreshTimer")
+    m.syncNowTimer = m.top.findNode("syncNowTimer")
+    m.syncNow = SyncNowIdle()
     m.refreshTask = invalid
     m.refreshRevision = -1
     m.refreshItems = invalid
@@ -93,6 +95,7 @@ sub init()
     m.settleTimer.observeField("fire", "onSettled")
     m.tickTimer.observeField("fire", "onTick")
     m.refreshTimer.observeField("fire", "onRefreshTimer")
+    m.syncNowTimer.observeField("fire", "onSyncNowTimeout")
     m.blockTimer.observeField("fire", "onBlockTimer")
     m.piTimer.observeField("fire", "onPiTimer")
     m.transportTimer = m.top.findNode("transportTimer")
@@ -171,6 +174,8 @@ sub startLineupTask()
         m.task.snapshot = m.pendingSnapshot
         m.task.cache = {}
         m.pendingSnapshot = invalid
+        ' An Update library that joined this hand-off is done.
+        finishSyncNow({ kind: "done", failure: "" })
     end if
     m.task.snapshotRevision = m.revision
     m.task.nowSeconds = clockNowSeconds()
@@ -325,6 +330,7 @@ sub startLibraryLoad()
     stopLibraryTask()
     m.library.value = invalid
     m.library.plan = invalid
+    resetSyncNow()
     dropLineup()
     m.mode = "session"
     m.loadState = "loading"
@@ -517,6 +523,7 @@ sub stopLibraryTask()
     ' A load that starts over discards a committed refresh that was still waiting, and what a held-back drop remembered.
     m.pendingSnapshot = invalid
     m.refreshDropSeen = invalid
+    cancelSyncNow()
     if m.routeTask <> invalid
         m.routeTask.unobserveField("result")
         m.routeTask.cancel = true
@@ -975,7 +982,7 @@ sub onRefreshTimer()
     launchRefresh()
 end sub
 
-' Starts one refresh walk: a background SnapshotTask with the item limit (it stops early past SyncRefreshMaxItems()).
+' Starts one refresh walk: a background SnapshotTask with the item limit (it stops early past SyncRefreshMaxItems()). The SAME task and gate as the timer's: the Update library chip uses this too, so there is no second request path.
 sub launchRefresh()
     task = CreateObject("roSGNode", "SnapshotTask")
     ' A background walk: a stored session that changed under it is a cancel, never a sign-out (JfSnapSessionChangedFailure).
@@ -996,9 +1003,10 @@ sub onRefreshResult(event as object)
     result = event.getData()
     if not ResultGateRefresh(gateView(current), result)
         ' Not for this scene any more (an older node, a restarted load, another sign-in, a cancel): only the current node's own end frees the slot, and the timer goes on only while the lineup is ready AND this is still the
-        ' same sign-in (a walk whose answer would always be dropped is not started again).
+        ' same sign-in (a walk whose answer would always be dropped is not started again). An Update library that was waiting on it is cancelled (back to idle).
         if current
             stopRefresh()
+            cancelSyncNow()
             if m.mode = "session" and m.loadState = "ready" and ResultGateSameSignIn(gateView(true))
                 armRefresh()
             end if
@@ -1010,19 +1018,30 @@ sub onRefreshResult(event as object)
     outcome = SyncRefreshOutcome(result)
     if outcome = "signOut"
         ' Exactly the foreground path's sign-out (loadFailed: state "expired", then the scene's sessionExpired); the timer stays stopped, and endSession clears the rest.
+        cancelSyncNow()
         loadFailed(result, false)
         return
     end if
     armRefresh()
     if outcome = "apply" and serverId = m.task.serverId
-        ' A big drop in the library (a rescan in progress) waits for a second refresh that agrees with it before it is tried.
-        newCount = result.value.items.count()
-        if SyncRefreshDropVerdict(m.refreshItems, newCount, m.refreshDropSeen) = "accept"
-            m.refreshDropSeen = invalid
+        ' ONE decision for the background refresh and the Update library alike (SyncNowApplyDecision): a big drop in the library (a rescan in progress) is held back until a second reading AGREES and is at least ten minutes after the first;
+        ' an Update library whose answer is empty for a lineup that held items is suspect. "suspect" shows nothing for a background refresh and " ... Nothing changed." for an Update library.
+        decision = SyncNowApplyDecision(SyncNowIsRunning(m.syncNow), result, m.refreshItems, m.refreshDropSeen, piNowMs())
+        m.refreshDropSeen = decision.dropSeen
+        if decision.action = "trial"
             startTrial(result.value, serverId)
         else
-            m.refreshDropSeen = newCount
+            finishSyncNow({ kind: "failed", failure: SyncKindSuspect() })
         end if
+        return
+    end if
+    ' Kept (a failure, a snapshot over the guard, another server's): an Update library that was waiting ends as a failure, nothing was applied.
+    if SyncNowIsRunning(m.syncNow)
+        answer = SyncNowAnswer(result, m.refreshItems)
+        if answer.kind = "done"
+            answer = { kind: "failed", failure: SyncKindSuspect() }
+        end if
+        finishSyncNow(answer)
     end if
 end sub
 
@@ -1050,6 +1069,7 @@ sub onTrialResult(event as object)
     if not ResultGateLineup(gateView(current), result)
         if current
             stopTrial()
+            cancelSyncNow()
         end if
         return
     end if
@@ -1071,6 +1091,10 @@ sub onTrialResult(event as object)
         if m.task.state <> "run"
             startLineupTask()
         end if
+        finishSyncNow({ kind: "done", failure: "" })
+    else
+        ' The engine could not build a lineup from the refreshed snapshot: discarded, nothing changed (the Update library says so, as Fire does for an answer it cannot use).
+        finishSyncNow({ kind: "failed", failure: SyncKindSuspect() })
     end if
 end sub
 
@@ -1083,6 +1107,80 @@ sub stopTrial()
     if m.refreshTask = invalid
         m.refreshStartedMs = invalid
     end if
+end sub
+
+' ---------------------------------------------------------------------------------------------------------------- the Update library chip
+
+' A press on the guide's Update library chip (Roku item 4, PR 5; the state is SyncNow.bs's): it runs the stay-current refresh NOW through the SAME task, gate and trial as the timer's (no second request path); a press while one
+' runs is ignored (the chip's line already says Updating…), and one the scene cannot run (the lineup not ready, no session, over the memory guard) does nothing. A background refresh already in flight is joined, not doubled.
+' The line under the chip (Fire's words) is the guide's `syncLine`. Never the loading screen: this calls no card or loading-screen function.
+sub startSyncNow()
+    ' Not at all with the refresh switched off (one switch stops every walk). While a committed snapshot still waits for the lineup task the press JOINS that hand-off (Updating… until it lands) instead of starting a new walk.
+    may = SyncNowMayPress(SyncRefreshMayRun(m.mode, m.loadState, activeSession() <> invalid, m.refreshItems), SyncRefreshOn())
+    pressed = SyncNowPress(m.syncNow, may, clockNowMsFine())
+    m.syncNow = pressed.state
+    if not pressed.start
+        return
+    end if
+    m.syncNowTimer.control = "stop"
+    m.syncNowTimer.duration = SyncNowTimeoutMs() / 1000#
+    m.syncNowTimer.control = "start"
+    if SyncNowShouldLaunch(m.refreshTask <> invalid or m.trialTask <> invalid, m.pendingSnapshot <> invalid)
+        m.refreshTimer.control = "stop"
+        launchRefresh()
+    end if
+    publishSyncNow()
+end sub
+
+' An answer ends the update: the state and the line follow, the bound stops, and the background timer goes on (a refresh that ran for the chip counts as the last one).
+sub finishSyncNow(answer as object)
+    if not SyncNowIsRunning(m.syncNow)
+        return
+    end if
+    m.syncNow = SyncNowFinish(m.syncNow, answer, clockNowMsFine())
+    m.syncNowTimer.control = "stop"
+    publishSyncNow()
+end sub
+
+' Cancel = Idle: a load that restarts, a sign-out or an answer that is dropped returns a running update to idle (a finished one stays on screen).
+' The chip's state and line go back to idle whatever they were (a finished update's line is a stale one for the next sign-in or the next load).
+sub resetSyncNow()
+    m.syncNowTimer.control = "stop"
+    m.syncNow = SyncNowIdle()
+    publishSyncNow()
+end sub
+
+sub cancelSyncNow()
+    m.syncNowTimer.control = "stop"
+    previous = m.syncNow
+    m.syncNow = SyncNowCancel(m.syncNow)
+    if SyncNowIsRunning(previous)
+        publishSyncNow()
+    end if
+end sub
+
+' The 15 minutes are up: a running update ends as a server failure, the walk and trial in flight are cancelled, and the background timer is armed again.
+sub onSyncNowTimeout()
+    if not SyncNowIsRunning(m.syncNow)
+        return
+    end if
+    m.syncNow = SyncNowTimeout(m.syncNow)
+    dropRefreshNodes()
+    if m.mode = "session" and m.loadState = "ready" and ResultGateSameSignIn(gateView(true))
+        armRefresh()
+    else
+        m.refreshTimer.control = "stop"
+    end if
+    publishSyncNow()
+end sub
+
+' Hands the line under the chip to the guide.
+sub publishSyncNow()
+    timeText = ""
+    if m.syncNow.phase = "done" and SyncIsMs(m.syncNow.doneAtMs)
+        timeText = GuideClockText(m.syncNow.doneAtMs, m.offsetMinutes)
+    end if
+    m.guide.syncLine = SyncNowLine(m.syncNow, timeText)
 end sub
 
 ' Asks the server once whether it still takes the stored session (SnapshotTask with checkOnly: it reads the stored session itself, so no
@@ -1171,6 +1269,7 @@ sub endSession()
         clearLibraryRoute()
         clearLibrariesScreen()
         stopLibraryTask()
+        resetSyncNow()
         newAttempt()
         dropLineup()
         m.mode = ""
@@ -1416,6 +1515,8 @@ sub onGuideAction(event as object)
         openChannels()
     else if action.kind = "libraries"
         openLibraries()
+    else if action.kind = "update"
+        startSyncNow()
     else if action.kind = "signOut"
         ' The scene above asks first (MainScene's Sign out dialog); the guide stays open behind it.
         m.top.signOutRequested = true
