@@ -48,6 +48,8 @@
     <script type="text/brightscript" uri="pkg:/source/core/RulesVocabulary.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/LibraryDefaults.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/LoadState.bs" />
+    <script type="text/brightscript" uri="pkg:/source/app/SyncPolicy.bs" />
+    <script type="text/brightscript" uri="pkg:/source/app/SyncRefresh.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/LibraryHost.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/LibraryRoute.bs" />
     <script type="text/brightscript" uri="pkg:/source/playback/PlaybackUrl.bs" />
@@ -90,5 +92,6 @@
         <Timer id="piTimer" repeat="false" duration="0.15" />
         <Timer id="transportTimer" repeat="true" duration="0.5" />
         <Timer id="tickTimer" repeat="true" duration="60" control="start" />
+        <Timer id="refreshTimer" repeat="true" duration="21600" />
     </children>
 </component>

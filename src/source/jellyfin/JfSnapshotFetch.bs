@@ -430,3 +430,32 @@ function JfSnapFinish(state as object) as object
     state.phase = "done"
     return { kind: "done", snapshot: built.value, counts: JfSnapCounts(state) }
 end function
+
+' The failure for a stored session that is gone or is no longer the one this fetch began with (a sign-out, or a sign-in as another user, while it ran). A FOREGROUND load answers SessionExpired (the scene signs out). A
+' BACKGROUND refresh (`background` true) answers Cancelled instead: the stored session changed under it, which says nothing about whether the server still takes the session the scene holds, and a re-sign-in written to the
+' store before the scene's session updates must never be signed out by a six-hourly walk. A real refusal from the server (a 401) is still SessionExpired in both.
+function JfSnapSessionChangedFailure(background as dynamic) as object
+    if type(background) = "Boolean" or type(background) = "roBoolean"
+        if background
+            return JfCancelled()
+        end if
+    end if
+    return JfFail("SessionExpired")
+end function
+
+' Whether a walk has read more items than `maxItems` (a whole number above 0; anything else is no limit). The stay-current refresh sets a limit so a walk that would bring back far more than the lineup may hold stops EARLY instead of building
+' the whole result before it is rejected. `state` is the machine's state (its `items` list).
+function JfSnapOverCap(state as dynamic, maxItems as dynamic) as boolean
+    kind = type(maxItems)
+    if kind <> "Integer" and kind <> "roInt" and kind <> "roInteger"
+        return false
+    end if
+    if maxItems <= 0 or type(state) <> "roAssociativeArray"
+        return false
+    end if
+    items = state.lookup("items")
+    if type(items) <> "roArray"
+        return false
+    end if
+    return items.count() > maxItems
+end function

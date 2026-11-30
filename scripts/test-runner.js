@@ -2369,6 +2369,15 @@ jellyfinSection(
   132,
 );
 
+// 4x. The stay-current refresh (Roku item 4, PR 3): app/SyncRefresh.bs, pure, over SyncPolicy.bs: when the background walk starts and what the scene does with its answer.
+jellyfinSection(
+  "4x sync refresh",
+  "sync refresh",
+  ["app/SyncPolicy", "app/SyncRefresh"],
+  "syncrefresh.test.brs",
+  45,
+);
+
 jellyfinSection(
   "9r playback reporting watch ledger",
   "playback reporting watch ledger",
@@ -4932,6 +4941,106 @@ section("6q component script closure", () => {
       /clearLibrariesScreen\(\)/.test(subOf(scene, "endSession")),
     "the Libraries screen's peek touches the first pick's field or the load state, skips LibraryPeekOutcome, can stay set after a dropped answer, or is not stopped with a load, a sign-out, the guide or Channels",
   );
+  // The stay-current refresh (Roku item 4, PR 3). Convention checks (the decisions are pure and tested in 4x and 6d): it shows nothing (no card, no loading screen, no progress observer, no load state of its own), it is gated by
+  // ResultGateRefresh, a refused session goes through the foreground's loadFailed, it is stopped with every load and every sign-out, and no token, address or print is in it.
+  // The trial node must be given every input the scene gives its own lineup task (LineupTask.xml's interface), except the snapshot's cache (a trial computes fresh), the made-up-library switch (never on in session mode) and the
+  // result: so its verdict predicts the real rebuild. The fields the trial sets are read from startTrial and compared with the component's.
+  const lineupXml = fs.readFileSync(
+    path.join(root, "src", "components", "LineupTask.xml"),
+    "utf-8",
+  );
+  const lineupInputs = [...lineupXml.matchAll(/<field id="(\w+)"/g)]
+    .map((x) => x[1])
+    .filter((f) => !["result", "cache", "useSyntheticSnapshot"].includes(f))
+    .sort();
+  const trialSets = [
+    ...subOf(scene, "startTrial").matchAll(/^\s*task\.(\w+) = /gm),
+  ]
+    .map((x) => x[1])
+    .filter((f) => f !== "control")
+    .sort();
+  const trialFieldsMatch =
+    trialSets.length > 0 &&
+    JSON.stringify(trialSets) === JSON.stringify(lineupInputs);
+  const refreshCode = [
+    "armRefresh",
+    "stopRefresh",
+    "onRefreshTimer",
+    "onRefreshResult",
+    "startTrial",
+    "onTrialResult",
+    "stopTrial",
+    "gateView",
+  ]
+    .map((name) => subOf(scene, name))
+    .join("\n");
+  record(
+    "the stay-current refresh shows nothing, is gated by ResultGateRefresh, signs out through loadFailed, and is stopped with every load and sign-out",
+    refreshCode.length > 400 &&
+      !/showCard|showRestCard|showSyncScreen|SyncScreen|syncFloor|hideSyncScreen|showLoadFailedCard|showChannelCard/.test(
+        refreshCode,
+      ) &&
+      !/observeField\("progress"/.test(refreshCode) &&
+      !/^\s*m\.loadState = /m.test(refreshCode) &&
+      !/\bprint\b|JfDebugTrace|token|baseUrl|address/i.test(refreshCode) &&
+      /observeField\("result", "onRefreshResult"\)/.test(
+        subOf(scene, "launchRefresh"),
+      ) &&
+      /launchRefresh\(\)/.test(subOf(scene, "onRefreshTimer")) &&
+      /ResultGateRefresh\(gateView\(current\), result\)/.test(
+        subOf(scene, "onRefreshResult"),
+      ) &&
+      /SyncRefreshTick\(/.test(subOf(scene, "onRefreshTimer")) &&
+      /SyncRefreshOutcome\(/.test(subOf(scene, "onRefreshResult")) &&
+      /loadFailed\(result, false\)/.test(subOf(scene, "onRefreshResult")) &&
+      /unobserveField\("result"\)[\s\S]*cancel = true/.test(
+        subOf(scene, "dropRefreshNodes"),
+      ) &&
+      /dropRefreshNodes\(\)/.test(subOf(scene, "stopRefresh")) &&
+      !/refreshTimer/.test(subOf(scene, "dropRefreshNodes")) &&
+      /dropRefreshNodes\(\)/.test(subOf(scene, "onRefreshTimer")) &&
+      !/stopRefresh\(\)|refreshTimer\.control = "stop"/.test(
+        subOf(scene, "onRefreshTimer"),
+      ) &&
+      /ResultGateSameSignIn\(gateView\(true\)\)/.test(
+        subOf(scene, "startLineupTask"),
+      ) &&
+      /stopRefresh\(\)/.test(subOf(scene, "stopLibraryTask")) &&
+      /m\.pendingSnapshot/.test(subOf(scene, "startLineupTask")) &&
+      /m\.task\.snapshot = \{\}[\s\S]*m\.task\.cache = \{\}/.test(
+        subOf(scene, "startLineupTask"),
+      ) &&
+      /task\.background = true/.test(subOf(scene, "launchRefresh")) &&
+      /LineupTask/.test(subOf(scene, "startTrial")) &&
+      /ResultGateLineup\(gateView\(current\), result\)/.test(
+        subOf(scene, "onTrialResult"),
+      ) &&
+      /SyncRefreshTrialVerdict\(/.test(subOf(scene, "onTrialResult")) &&
+      /armRefresh\(\)/.test(subOf(scene, "onLineup")) &&
+      (scene.match(/m\.pendingSnapshot = (?!invalid)/g) || []).length === 1 &&
+      !/m\.task\.(snapshot|serverId|userId) = /.test(
+        subOf(scene, "onRefreshResult") + subOf(scene, "onTrialResult"),
+      ) &&
+      /m\.pendingSnapshot <> invalid and m\.task\.state <> "run"/.test(
+        subOf(scene, "startLineupTask"),
+      ) &&
+      /m\.pendingSnapshot <> invalid and m\.task\.state <> "run"/.test(
+        subOf(scene, "onLineup"),
+      ) &&
+      /m\.pendingSnapshot = invalid/.test(subOf(scene, "stopLibraryTask")) &&
+      !/m\.pendingSnapshot/.test(subOf(scene, "stopRefresh")) &&
+      (scene.match(/task\.background = true/g) || []).length === 1 &&
+      (scene.match(/task\.maxItems = SyncRefreshMaxItems\(\)/g) || [])
+        .length === 1 &&
+      /SyncRefreshIsStuck\(/.test(subOf(scene, "onRefreshTimer")) &&
+      /SyncRefreshDropVerdict\(/.test(subOf(scene, "onRefreshResult")) &&
+      !/trialSnapshot/.test(scene) &&
+      trialFieldsMatch &&
+      !/m\.task\.snapshot = m\.pendingSnapshot/.test(
+        subOf(scene, "onRefreshResult"),
+      ),
+    "the refresh draws something, trusts a result without the refresh gate, signs out another way, is not stopped with a load or a sign-out, hands the lineup task a snapshot while it runs, or has an address, token or print in it",
+  );
   // The loading screen (Roku item 4, PR 2): the words, the count and the bar are SyncScreen.bs (pure, tested in 4w); the scene only draws them. Convention checks.
   const liveXml = fs.readFileSync(
     path.join(root, "src", "components", "LiveScene.xml"),
@@ -5053,6 +5162,7 @@ const sectionWeights = {
   "4u library router": 1,
   "4w sync screen": 1,
   "4v sync policy": 1,
+  "4x sync refresh": 1,
   "4d name fold": 3,
   "4d2 studio fold 2": 6,
   "4e rules fields": 1,

@@ -47,6 +47,14 @@ sub init()
     m.task = invalid
     m.settleTimer = m.top.findNode("settleTimer")
     m.tickTimer = m.top.findNode("tickTimer")
+    m.refreshTimer = m.top.findNode("refreshTimer")
+    m.refreshTask = invalid
+    m.refreshRevision = -1
+    m.refreshItems = invalid
+    m.pendingSnapshot = invalid
+    m.trialTask = invalid
+    m.refreshStartedMs = invalid
+    m.refreshDropSeen = invalid
     m.blockTimer = m.top.findNode("blockTimer")
     m.air = invalid
     m.lastStartMs = invalid
@@ -84,6 +92,7 @@ sub init()
     m.guide.observeField("action", "onGuideAction")
     m.settleTimer.observeField("fire", "onSettled")
     m.tickTimer.observeField("fire", "onTick")
+    m.refreshTimer.observeField("fire", "onRefreshTimer")
     m.blockTimer.observeField("fire", "onBlockTimer")
     m.piTimer.observeField("fire", "onPiTimer")
     m.transportTimer = m.top.findNode("transportTimer")
@@ -155,6 +164,14 @@ sub newAttempt()
 end sub
 
 sub startLineupTask()
+    ' A refreshed snapshot waits here until the lineup task is IDLE (the check is here, so no caller can swap it under a running build): it stays pending while the task runs, and the next idle start (the minute tick, or onLineup) takes it.
+    if m.pendingSnapshot <> invalid and m.task.state <> "run" and ResultGateSameSignIn(gateView(true))
+        ' The old snapshot is released before the new one is assigned (fewer copies at once), and the lineup cache goes: its key does not name the snapshot, so a cached lineup would be handed back for up to half an hour.
+        m.task.snapshot = {}
+        m.task.snapshot = m.pendingSnapshot
+        m.task.cache = {}
+        m.pendingSnapshot = invalid
+    end if
     m.task.snapshotRevision = m.revision
     m.task.nowSeconds = clockNowSeconds()
     m.task.utcOffsetMinutes = m.offsetMinutes
@@ -180,6 +197,10 @@ sub onLineup(event as object)
     if not ResultGateLineup(view, result)
         JfDebugTrace("scene:gatedropped", invalid, invalid)
         return
+    end if
+    ' A committed refresh that waited for this build to end is handed over now if the task is idle (else the minute tick does it).
+    if m.pendingSnapshot <> invalid and m.task.state <> "run" and m.loadState = "ready"
+        startLineupTask()
     end if
     if result.source = "refused"
         dropLineup()
@@ -217,6 +238,10 @@ sub onLineup(event as object)
         return
     end if
     if m.mode = "session"
+        if m.loadState <> "ready"
+            ' The lineup is on air: the stay-current refresh starts counting from here.
+            armRefresh()
+        end if
         m.loadState = "ready"
     end if
     ' Keep the channel the viewer is on across a rebuild; first time, the lowest number (recalling the last channel is the Jellyfin
@@ -488,6 +513,10 @@ end sub
 
 sub stopLibraryTask()
     stopPeekTask()
+    stopRefresh()
+    ' A load that starts over discards a committed refresh that was still waiting, and what a held-back drop remembered.
+    m.pendingSnapshot = invalid
+    m.refreshDropSeen = invalid
     if m.routeTask <> invalid
         m.routeTask.unobserveField("result")
         m.routeTask.cancel = true
@@ -612,7 +641,7 @@ function gateView(senderCurrent as boolean) as object
     if active
         now = ResultGateFingerprint(m.global.session)
     end if
-    return { mode: m.mode, loadState: m.loadState, revision: m.revision, sessionActive: active, senderCurrent: senderCurrent, fingerprint: now, attemptFingerprint: m.attemptFingerprint }
+    return { mode: m.mode, loadState: m.loadState, revision: m.revision, refreshRevision: m.refreshRevision, sessionActive: active, senderCurrent: senderCurrent, fingerprint: now, attemptFingerprint: m.attemptFingerprint }
 end function
 
 sub onSnapshotResult(event as object)
@@ -630,6 +659,7 @@ sub onSnapshotResult(event as object)
     if result.ok = true
         m.loadState = "choosing"
         showSyncScreen("choosing", invalid)
+        m.refreshItems = result.value.items.count()
         m.task.snapshot = result.value
         m.task.serverId = serverId
         m.task.userId = sessionUserId()
@@ -894,6 +924,165 @@ sub stopStream()
     m.video.content = invalid
     m.sessionContent = false
     m.hasStream = false
+end sub
+
+' ---------------------------------------------------------------------------------------------------------------- the stay-current refresh
+
+' The background refresh of a lineup that is on air (Roku item 4, PR 3; policy in SyncRefresh.bs and SyncPolicy.bs): every SyncRefreshIntervalNow() the chosen libraries are read again by a second SnapshotTask node
+' (it reads the stored session and the stored choice itself, so no token and no address is on a field), and the lineup is rebuilt from the new snapshot when it succeeds. It shows NOTHING: it never touches the cards or the
+' loading screen, never sets the load state, never observes progress. A failed walk leaves the old snapshot and the lineup as they are (the next tick is the retry); a refused session signs out as a foreground load does.
+sub armRefresh()
+    m.refreshTimer.control = "stop"
+    interval = SyncRefreshIntervalNow()
+    if interval > 0
+        m.refreshTimer.duration = interval / 1000#
+        m.refreshTimer.control = "start"
+    end if
+end sub
+
+' Stops the timer and any walk in flight (unobserve first, then cancel: its answer can no longer reach the scene). Safe to call at any time.
+sub stopRefresh()
+    m.refreshTimer.control = "stop"
+    dropRefreshNodes()
+end sub
+
+' Tears down the walk and the trial in flight (unobserve first, then cancel and stop) and forgets when they started, WITHOUT touching the repeating timer: the stuck-node recovery uses this so the next tick still fires if the replacement also hangs.
+sub dropRefreshNodes()
+    m.refreshStartedMs = invalid
+    if m.refreshTask <> invalid
+        m.refreshTask.unobserveField("result")
+        m.refreshTask.cancel = true
+        m.refreshTask.control = "STOP"
+        m.refreshTask = invalid
+    end if
+    if m.trialTask <> invalid
+        m.trialTask.unobserveField("result")
+        m.trialTask.control = "STOP"
+        m.trialTask = invalid
+    end if
+end sub
+
+sub onRefreshTimer()
+    busy = m.refreshTask <> invalid or m.trialTask <> invalid
+    if busy and SyncRefreshIsStuck(m.refreshStartedMs, piNowMs(), SyncRefreshIntervalNow())
+        ' A node that has been busy for two intervals is stuck: drop it so the next tick can run (otherwise the refresh would stop silently until the next load).
+        dropRefreshNodes()
+        busy = false
+    end if
+    if SyncRefreshTick(SyncRefreshIntervalNow(), m.mode, m.loadState, activeSession() <> invalid, busy, m.refreshItems) <> "start"
+        return
+    end if
+    launchRefresh()
+end sub
+
+' Starts one refresh walk: a background SnapshotTask with the item limit (it stops early past SyncRefreshMaxItems()).
+sub launchRefresh()
+    task = CreateObject("roSGNode", "SnapshotTask")
+    ' A background walk: a stored session that changed under it is a cancel, never a sign-out (JfSnapSessionChangedFailure).
+    task.background = true
+    task.maxItems = SyncRefreshMaxItems()
+    task.observeField("result", "onRefreshResult")
+    m.refreshTask = task
+    m.refreshRevision = m.revision
+    m.refreshStartedMs = piNowMs()
+    task.control = "RUN"
+end sub
+
+sub onRefreshResult(event as object)
+    current = false
+    if m.refreshTask <> invalid
+        current = event.getRoSGNode().isSameNode(m.refreshTask)
+    end if
+    result = event.getData()
+    if not ResultGateRefresh(gateView(current), result)
+        ' Not for this scene any more (an older node, a restarted load, another sign-in, a cancel): only the current node's own end frees the slot, and the timer goes on only while the lineup is ready AND this is still the
+        ' same sign-in (a walk whose answer would always be dropped is not started again).
+        if current
+            stopRefresh()
+            if m.mode = "session" and m.loadState = "ready" and ResultGateSameSignIn(gateView(true))
+                armRefresh()
+            end if
+        end if
+        return
+    end if
+    serverId = m.refreshTask.serverId
+    stopRefresh()
+    outcome = SyncRefreshOutcome(result)
+    if outcome = "signOut"
+        ' Exactly the foreground path's sign-out (loadFailed: state "expired", then the scene's sessionExpired); the timer stays stopped, and endSession clears the rest.
+        loadFailed(result, false)
+        return
+    end if
+    armRefresh()
+    if outcome = "apply" and serverId = m.task.serverId
+        ' A big drop in the library (a rescan in progress) waits for a second refresh that agrees with it before it is tried.
+        newCount = result.value.items.count()
+        if SyncRefreshDropVerdict(m.refreshItems, newCount, m.refreshDropSeen) = "accept"
+            m.refreshDropSeen = invalid
+            startTrial(result.value, serverId)
+        else
+            m.refreshDropSeen = newCount
+        end if
+    end if
+end sub
+
+' Tries a refreshed snapshot before it is used: a SECOND LineupTask node builds a lineup from it (the scene's own task, snapshot and lineup are untouched), and onTrialResult commits only a lineup that has something to flip through.
+sub startTrial(snapshot as object, serverId as string)
+    task = CreateObject("roSGNode", "LineupTask")
+    task.snapshotRevision = m.revision
+    task.snapshot = snapshot
+    task.serverId = serverId
+    task.userId = sessionUserId()
+    task.nowSeconds = clockNowSeconds()
+    task.utcOffsetMinutes = m.offsetMinutes
+    task.observeField("result", "onTrialResult")
+    m.trialTask = task
+    m.refreshStartedMs = piNowMs()
+    task.control = "RUN"
+end sub
+
+sub onTrialResult(event as object)
+    current = false
+    if m.trialTask <> invalid
+        current = event.getRoSGNode().isSameNode(m.trialTask)
+    end if
+    result = event.getData()
+    if not ResultGateLineup(gateView(current), result)
+        if current
+            stopTrial()
+        end if
+        return
+    end if
+    flips = 0
+    if type(result.lineup) = "roAssociativeArray"
+        flips = GuideFlipOrder(result.lineup).count()
+    end if
+    verdict = SyncRefreshTrialVerdict(result, flips)
+    ' The candidate is read back from the trial node (no copy of it is kept on the scene while the trial runs).
+    snapshot = invalid
+    if verdict = "commit"
+        snapshot = m.trialTask.snapshot
+    end if
+    stopTrial()
+    if verdict = "commit" and snapshot <> invalid
+        ' Committed: the scene's own task takes the snapshot when it is idle (startLineupTask), and the lineup is rebuilt from it by the existing path. A refused or empty trial is discarded: nothing changed.
+        m.refreshItems = snapshot.items.count()
+        m.pendingSnapshot = snapshot
+        if m.task.state <> "run"
+            startLineupTask()
+        end if
+    end if
+end sub
+
+sub stopTrial()
+    if m.trialTask <> invalid
+        m.trialTask.unobserveField("result")
+        m.trialTask.control = "STOP"
+        m.trialTask = invalid
+    end if
+    if m.refreshTask = invalid
+        m.refreshStartedMs = invalid
+    end if
 end sub
 
 ' Asks the server once whether it still takes the stored session (SnapshotTask with checkOnly: it reads the stored session itself, so no

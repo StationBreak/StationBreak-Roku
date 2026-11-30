@@ -63,3 +63,51 @@ so their boxes may overlap.
 - The fill is capped at 0.95 while reading (above).
 - Tests: the words, the count, the fill and the floor are behavioural (section 4w). The wiring (`showSyncScreen`, hiding the widgets on every other card, the focus handoff from a hidden Retry) is pinned by source checks only and is DEVICE-CHECKED ONLY.
 - New UI copy (draft table for the PR body): "Getting your library ready" / "Asking your server for your library…" / "This can take a few minutes." (Fire's, one clause dropped) / "N of M programme(s)" / "N programme(s) so far" / "Building your channels…" / "Your library isn't ready yet" / "Retry".
+
+## PR 3: the stay-current refresh (`src/source/app/SyncRefresh.bs`, `ResultGateRefresh`, `LiveScene`; sections 4x, 6d and 7l)
+A lineup that is on air is refreshed in the background every `SyncRefreshIntervalNow()` (6 h, the policy's default; 0 when `SyncRefreshOn()` is false: then no timer ever starts and nothing is read). Fire's stay-current never retries itself and neither does this:
+the next tick is the retry. Roku has no stored catalog and no change cursor yet, so a refresh is the SAME read as the foreground load (a second `SnapshotTask` node, no new request, no new input); the cheaper reconcile and incremental passes are PR 4.
+
+**How it runs.** The timer is armed when the lineup first comes on air (`onLineup`, the state becoming `ready`). `onRefreshTimer` asks the pure `SyncRefreshTick` (session mode, lineup `ready`, a session, no refresh or trial already running, the item count known and
+within `SyncRefreshMaxItems()`), then starts one `SnapshotTask` node (`background = true`) and observes only its `result`. The node reads the stored session and the stored library choice itself, as the foreground one does, so no token, address or choice is on a field.
+A snapshot over `SyncRefreshMaxItems()` is "keep" (rejected).
+
+**The trial (a refresh can never take a working lineup off air).** An accepted snapshot is not handed to the scene's own lineup task. A SECOND `LineupTask` node builds a lineup from it (`startTrial`), and `onTrialResult` commits only when the engine built a lineup from
+it (`source` "snapshot") with something to flip through (`GuideFlipOrder` count above 0): `SyncRefreshTrialVerdict`, rows for a refused, an empty, a stand-in and a bad result. A refused or empty trial is discarded: the old snapshot and lineup are untouched, nothing is
+shown, the load state is not touched (the scene's `onLineup`, which would drop the lineup on a refusal, never sees it). A commit waits in `m.pendingSnapshot` and is handed over by `startLineupTask` only when the lineup task is idle; the old snapshot field is released first,
+and the lineup cache is cleared, because its key does not name the snapshot (a cached lineup would otherwise be handed back for up to half an hour). The lineup is then rebuilt by the existing path (a channel that left is the existing "lost" handling).
+
+**Gating (proof).** The refresh answer is used only if `ResultGateRefresh` (6d, one row per case) takes it: the sender is the scene's CURRENT refresh node, session mode, load state exactly `ready`, a usable session, the SAME sign-in fingerprint as the attempt (an empty one is never
+the same), the attempt the refresh started in (`refreshRevision` = `revision`), and never a cancelled result. The trial answer goes through `ResultGateLineup` (the sender is the current trial node, the same revision, ready, the same sign-in). `stopRefresh` (called by
+`stopLibraryTask`, so by every load start, choice change and `endSession`) unobserves and cancels the walk, stops the trial, stops the timer and discards a waiting snapshot. The snapshot is applied only if its server id equals the lineup task's.
+
+**SessionExpired (proof).** A gated refused-session answer goes through `loadFailed(result, false)`, the foreground path's own function (state "expired", then `sessionExpired`, then the sign-out); the timer stays stopped and `endSession` clears the rest, so it cannot loop.
+A real refusal by the server (a 401) is SessionExpired for the walk; but a stored session that is GONE or CHANGED while a background walk runs is a Cancelled result (`JfSnapSessionChangedFailure(background)`, tested), which the gate drops: a re-sign-in written to the store before the
+scene's session updates is never signed out by a six-hourly walk. A foreground load keeps its SessionExpired.
+
+**A failed walk (proof).** Anything but an acceptable snapshot or a refused session is "keep": nothing is applied, the old snapshot and lineup are untouched, nothing is shown, and the timer goes on (the next tick is the retry), except that a dropped answer re-arms the timer only
+when it is still the same sign-in. A convention check pins that nothing in the refresh or the trial assigns to the scene's own task (`m.task.snapshot`, `serverId`, `userId`) and that `m.pendingSnapshot` is assigned once, from a committed trial.
+
+**No leak (proof).** The refresh code (the subs above and `gateView`) has no `print`, no `JfDebugTrace`, no token, base URL or address (a convention check reads them), shows no failure copy at all, and reads the answer's reason only as a fixed word. The node's result is
+`{ ok, reason, causes }` or the snapshot (no URL, header, body or server text, per SnapshotTask's contract).
+
+**The first-sync screen (#188).** A refresh NEVER shows it: no `showCard`, `showRestCard`, `showSyncScreen` or `showLoadFailedCard`, no `progress` observer, no assignment to `m.loadState`, and it never touches `m.syncFloor` or the loading widgets (`SyncScreenNextFloor`, `showSyncScreen` and `hideSyncScreen` are called only by the foreground load; pinned by the same check, which now also rejects any `SyncScreen` or `syncFloor` in the refresh code). After the merge with #188 the only shared hunk is `onSnapshotResult`: `showSyncScreen("choosing", invalid)` (the foreground's screen) followed by `m.refreshItems = ...` (the refresh's item count); the refresh timer is armed in `onLineup`, not there.
+
+**Memory (a device item).** While a refresh runs the old snapshot stays in memory, and during a trial there are several snapshot-sized copies at once, plus lineups: (1) the old snapshot in the lineup task's field; (2) a copy in that task's own thread if a rebuild is running; (3) the walk
+node's `result` field; (4) the render-thread copy `event.getData()` returns; (5) the trial task's `snapshot` field; (6) the copy the trial thread reads; and two lineups (the trial's built lineup and its `getData` copy) next to the scene's own. The scene keeps no copy of its own while the trial
+runs (the candidate is read back from the trial node when it commits), the old field is released before a commit assigns the new one, a lineup over `SyncRefreshMaxItems()` (20,000 items) is not refreshed, and the WALK stops early past that limit (`SnapshotTask.maxItems`, set only for background walks,
+`JfSnapOverCap`, tested: a result far over the guard is never built, copied or handed over). The walk's own cap is 50,000. The batch should measure free memory with the walk and the trial running (`docs/spikes/device-checklist.md`).
+
+**Verified from the code (review round 2).** (a) The hand-off has its own idle check: `startLineupTask` swaps the snapshot (and clears the cache) only when `m.task.state <> "run"` and the sign-in is still the attempt's (`ResultGateSameSignIn`); otherwise the snapshot stays pending, and the minute tick is the main path that hands it over (`onLineup` also tries, but its result can arrive while the task still reads as running)
+(`stopRefresh` no longer touches it; a load that starts over discards it). (b) `LineupTask.xml` has these inputs: `nowSeconds`, `utcOffsetMinutes`, `snapshot`, `serverId`, `userId`, `snapshotRevision`, `useSyntheticSnapshot` and `cache`; the scene sets `useSyntheticSnapshot` only outside session mode and `cache` only to clear it, so
+the trial (which sets the other six, and leaves the switch off and the cache empty so it computes fresh) runs on the same inputs as the real rebuild; the lineup task also reads the viewer's channel choices itself from the registry, the same in both. A convention check compares the fields the trial sets with the component's interface.
+(c) `ResultGateLineup` accepts a ready session's snapshot lineup of this attempt (tests: accept, refused taken for the verdict to discard, older revision, another sign-in, older node, not-ready states dropped), so a trial is not silently dropped.
+
+**Stuck nodes and a rescan (my choices).** A refresh or trial node that has been busy for two intervals is dropped by the tick (`SyncRefreshIsStuck`, a monotonic clock; `dropRefreshNodes`, which leaves the repeating timer running, so a replacement that also hangs is dropped at a later tick too, pinned) so a lost node cannot stop the refresh until the next load. A refreshed library under HALF the held one (for a held library of 20 or more items) is not tried until a second
+refresh AGREES with it (within a tenth of the first one's count): a rescan in progress must not make the viewer's channels disappear (`SyncRefreshDropVerdict`, 14 rows); a refresh that recovers is accepted at once. Both are constants in the pure file.
+
+**Calls made.** (1) Kill switch `SyncRefreshOn()` (true); the interval is the policy's 6 h. (2) The memory guard is a guess. (3) One full re-walk stands in for Fire's reconcile plus incremental until PR 4. (4) The trial builds the lineup twice on a commit (once to judge, once on the scene's own task); a cost, not a risk, and off the render thread.
+(5) Not device-verified: a 21,600 s Timer on a running channel, the memory of the copies above, the cost of a walk and a trial on a big library. (6) No new UI copy.
+
+**Known costs (review round 3).** The walk's item limit is checked before each next request, so the last page can finish over it; `SyncRefreshOutcome`'s own guard then rejects the snapshot. A library that has grown past `SyncRefreshMaxItems()` is not refreshed at all (the tick skips it) and one whose refreshed walk lands just over costs a walk of about 20,000 items every 6 h that ends in "keep"; accepted until a device run says otherwise.
+

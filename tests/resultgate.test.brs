@@ -104,5 +104,65 @@ sub main()
     boxed = { v: 7, s: "snapshot" }
     check("values read back out of an AA are accepted", ResultGateLineup(viewOf("session", "choosing"), { source: boxed.s, revision: boxed.v }))
 
+    ' ---- the trial lineup goes through the foreground lineup gate: it must accept a ready session's snapshot lineup (else no trial would ever commit) ----
+    trialView = viewOf("session", "ready")
+    check("trial: a snapshot lineup of this attempt in a ready session is taken", ResultGateLineup(trialView, { source: "snapshot", revision: 7, lineup: invalid, model: invalid }))
+    check("trial: a refused lineup is taken by the gate too (the verdict discards it)", ResultGateLineup(trialView, { source: "refused", revision: 7, lineup: invalid, model: invalid }))
+    olderTrial = viewOf("session", "ready")
+    check("trial: a lineup of an older attempt is dropped", not ResultGateLineup(olderTrial, { source: "snapshot", revision: 6, lineup: invalid, model: invalid }))
+    otherTrial = viewOf("session", "ready")
+    otherTrial.fingerprint = "https://a|dev|srv|2"
+    check("trial: a lineup for another sign-in is dropped", not ResultGateLineup(otherTrial, { source: "snapshot", revision: 7, lineup: invalid, model: invalid }))
+    staleTrial = viewOf("session", "ready")
+    staleTrial.senderCurrent = false
+    check("trial: a lineup from an older trial node is dropped", not ResultGateLineup(staleTrial, { source: "snapshot", revision: 7, lineup: invalid, model: invalid }))
+    check("trial: a lineup is dropped while the load is not ready or choosing", not ResultGateLineup(viewOf("session", "failed"), { source: "snapshot", revision: 7 }) and not ResultGateLineup(viewOf("session", "refused"), { source: "snapshot", revision: 7 }) and not ResultGateLineup(viewOf("session", "loading"), { source: "snapshot", revision: 7 }))
+
+    ' ---- the background refresh's gate (ResultGateRefresh): the lineup ready, the current refresh node, the same sign-in and attempt ----
+    refreshView = viewOf("session", "ready")
+    refreshView.refreshRevision = 7
+    okResult = { ok: true, value: { items: [] } }
+    check("refresh: the current node's answer in a ready session on the same attempt is taken", ResultGateRefresh(refreshView, okResult))
+    check("refresh: a refused session's answer is taken (it signs out)", ResultGateRefresh(refreshView, { ok: false, reason: "SessionExpired" }))
+    check("refresh: a timeout's answer is taken (it is kept)", ResultGateRefresh(refreshView, { ok: false, reason: "Timeout" }))
+    for each loadState in ["loading", "picking", "choosing", "failed", "refused", "expired", ""]
+        stateView = viewOf("session", loadState)
+        stateView.refreshRevision = 7
+        check("refresh: dropped while the load state is " + loadState, not ResultGateRefresh(stateView, okResult))
+    end for
+    for each mode in ["synthetic", "standin", ""]
+        modeView = viewOf(mode, "ready")
+        modeView.refreshRevision = 7
+        check("refresh: dropped in mode " + mode, not ResultGateRefresh(modeView, okResult))
+    end for
+    older = viewOf("session", "ready")
+    older.refreshRevision = 7
+    older.senderCurrent = false
+    check("refresh: an older node's answer is dropped", not ResultGateRefresh(older, okResult))
+    noSession = viewOf("session", "ready")
+    noSession.refreshRevision = 7
+    noSession.sessionActive = false
+    check("refresh: dropped with no session", not ResultGateRefresh(noSession, okResult))
+    otherSignIn = viewOf("session", "ready")
+    otherSignIn.refreshRevision = 7
+    otherSignIn.fingerprint = "https://a|dev|srv|2"
+    check("refresh: another sign-in's answer is dropped, even from the current node", not ResultGateRefresh(otherSignIn, okResult))
+    emptyPrint = viewOf("session", "ready")
+    emptyPrint.refreshRevision = 7
+    emptyPrint.fingerprint = ""
+    emptyPrint.attemptFingerprint = ""
+    check("refresh: an empty fingerprint is never the same sign-in", not ResultGateRefresh(emptyPrint, okResult))
+    restarted = viewOf("session", "ready")
+    restarted.refreshRevision = 6
+    check("refresh: an answer from an earlier attempt (the revision moved on) is dropped", not ResultGateRefresh(restarted, okResult))
+    unset = viewOf("session", "ready")
+    check("refresh: a view with no refresh revision, or a bad one, is dropped", not ResultGateRefresh(unset, okResult))
+    badRevision = viewOf("session", "ready")
+    badRevision.refreshRevision = "7"
+    check("refresh: a revision that is not a whole number is dropped", not ResultGateRefresh(badRevision, okResult))
+    check("refresh: a cancelled answer is never acted on", not ResultGateRefresh(refreshView, { ok: false, reason: ResultGateCancelledReason() }))
+    check("refresh: an answer that is not a record or has no ok is dropped", not ResultGateRefresh(refreshView, invalid) and not ResultGateRefresh(refreshView, "x") and not ResultGateRefresh(refreshView, { ok: "yes" }) and not ResultGateRefresh(refreshView, {}) and not ResultGateRefresh(invalid, okResult))
+    check("refresh: the foreground gate still wants the loading state (a refresh never passes it)", not ResultGateSnapshot(refreshView, okResult))
+
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

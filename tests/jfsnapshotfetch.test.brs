@@ -442,5 +442,20 @@ sub main()
     check("an answer cannot claim NoLibraries: it is rebuilt as Unknown, with no why", failedWith(forged, "Unknown") and not forged.failure.doesExist("why"))
     check("the state keeps ids only", instr(1, FormatJson(JfSnapshotStart(sessionOf(), chosenOf([LIB1()])).state.choice), "tok-secret") = 0)
 
+    ' ---- a stored session that changed under a walk: a foreground load signs out, a background refresh only cancels ----
+    check("a foreground load answers SessionExpired when the stored session is gone or changed", JfSnapSessionChangedFailure(false).reason = "SessionExpired" and JfSnapSessionChangedFailure(invalid).reason = "SessionExpired" and JfSnapSessionChangedFailure("yes").reason = "SessionExpired")
+    check("a background refresh answers Cancelled, which the scene drops and never signs out for", JfSnapSessionChangedFailure(true).reason = JfCancelled().reason and JfSnapSessionChangedFailure(true).reason <> "SessionExpired")
+
+    ' ---- the walk's item limit (a background refresh stops early instead of building a result far over the guard) ----
+    limitRows = [["under", 3, 5, false], ["at the limit", 5, 5, false], ["one over", 6, 5, true], ["no limit (0)", 99, 0, false], ["a negative limit is no limit", 99, -1, false], ["a limit that is not a whole number is none", 99, "5", false], ["an unset limit is none", 99, invalid, false]]
+    for each row in limitRows
+        fakeItems = []
+        for i = 1 to row[1]
+            fakeItems.push(i)
+        end for
+        check("item limit: " + row[0], JfSnapOverCap({ items: fakeItems }, row[2]) = row[3])
+    end for
+    check("item limit: a state that is not a state, or with no item list, is never over", not JfSnapOverCap(invalid, 5) and not JfSnapOverCap({}, 5) and not JfSnapOverCap({ items: "x" }, 5))
+
     print "DONE " + stri(m.total) + " checks, " + stri(m.failed) + " failed"
 end sub
