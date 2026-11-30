@@ -24,21 +24,26 @@ function SyncRefreshMaxItems() as integer
     return 20000
 end function
 
-' What the timer's tick does: "start" or "skip". It starts only when the refresh is on (SyncPlanPeriodic runs something for `intervalMs`), the scene is in session mode with its lineup ready and a session, no refresh is
-' already running, and the lineup's item count (`itemsHeld`, a whole number) is known and within SyncRefreshMaxItems(). Every other case skips (fail closed).
+' Whether a refresh may run at all now (a tick or the Update library chip): session mode with the lineup ready, a session, and the lineup's item count (`itemsHeld`, a whole number) known and within SyncRefreshMaxItems().
+' Every other case is no (fail closed).
+function SyncRefreshMayRun(mode as dynamic, loadState as dynamic, hasSession as boolean, itemsHeld as dynamic) as boolean
+    if mode <> "session" or loadState <> "ready" or not hasSession
+        return false
+    end if
+    kind = type(itemsHeld)
+    if kind <> "Integer" and kind <> "roInt" and kind <> "roInteger"
+        return false
+    end if
+    return itemsHeld >= 0 and itemsHeld <= SyncRefreshMaxItems()
+end function
+
+' What the timer's tick does: "start" or "skip". It starts only when the refresh is on (SyncPlanPeriodic runs something for `intervalMs`), SyncRefreshMayRun holds and no refresh is already running.
 function SyncRefreshTick(intervalMs as dynamic, mode as dynamic, loadState as dynamic, hasSession as boolean, running as boolean, itemsHeld as dynamic) as string
     plan = SyncPlanPeriodic(intervalMs)
     if not plan.reconcile and not plan.incremental
         return "skip"
     end if
-    if mode <> "session" or loadState <> "ready" or not hasSession or running
-        return "skip"
-    end if
-    kind = type(itemsHeld)
-    if kind <> "Integer" and kind <> "roInt" and kind <> "roInteger"
-        return "skip"
-    end if
-    if itemsHeld < 0 or itemsHeld > SyncRefreshMaxItems()
+    if running or not SyncRefreshMayRun(mode, loadState, hasSession, itemsHeld)
         return "skip"
     end if
     return "start"
