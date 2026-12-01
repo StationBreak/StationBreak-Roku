@@ -1154,7 +1154,8 @@ sub finishSyncNow(answer as object)
         return
     end if
     m.syncJoinedPending = false
-    m.syncNow = SyncNowFinish(m.syncNow, answer, clockNowMsFine())
+    stamp = clockStampNow()
+    m.syncNow = SyncNowFinish(m.syncNow, answer, stamp.ms, stamp.seconds)
     m.syncNowTimer.control = "stop"
     publishSyncNow()
 end sub
@@ -1216,6 +1217,10 @@ end sub
 sub traceUpdateLine(shown as string)
     if m.syncNow.phase = "done"
         JfDebugTrace("update:doneat", { reason: JfDebugWord(type(m.syncNow.doneAtMs)) }, len(shown))
+        JfDebugTrace("update:doneatsec", { reason: JfDebugWord(type(m.syncNow.doneAtSec)) }, 0)
+        ' What the device makes of the two clock expressions the scene still uses (the guide's and the transport's): the type words only.
+        JfDebugTrace("update:finetype", { reason: JfDebugWord(type(clockNowMsFine())) }, 0)
+        JfDebugTrace("update:guidetype", { reason: JfDebugWord(type(clockNowMs())) }, 0)
     end if
 end sub
 
@@ -2044,6 +2049,13 @@ function currentPlayerMs() as dynamic
 end function
 
 ' The clock with milliseconds (the step settle times presses 400 ms apart; clockNowMs has whole seconds).
+' The moment now as { ms, seconds } from ONE read of the clock: the whole seconds (an Integer straight from the clock) and the epoch milliseconds built in LongInteger arithmetic (SyncEpochMs). The Update library's finish time uses this.
+function clockStampNow() as object
+    dt = CreateObject("roDateTime")
+    seconds = dt.AsSeconds()
+    return { ms: SyncEpochMs(seconds, CInt(dt.GetMilliseconds())), seconds: seconds }
+end function
+
 function clockNowMsFine() as double
     dt = CreateObject("roDateTime")
     return (0# + dt.AsSeconds()) * 1000# + dt.GetMilliseconds()

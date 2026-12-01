@@ -5112,6 +5112,28 @@ section("6q component script closure", () => {
   );
   // The Update library chip (Roku item 4, PR 5): the state and the words are SyncNow.bs (pure, tested in 4y); the scene runs the refresh through the SAME launchRefresh and gates, shows nothing of the loading screen, and ends or cancels
   // the update with every answer, load and sign-out. Convention checks.
+  // The update line's label must be able to WRAP to two lines without clipping (the device clipped Fire's longest sentence to one line with an ellipsis when the label was only 64 high): wrap on, two lines, a height for two lines of the small font,
+  // a width inside the safe area, and its box ending above the chip row (y 372).
+  const overlayXml = fs.readFileSync(
+    path.join(root, "src", "components", "GuideOverlay.xml"),
+    "utf-8",
+  );
+  const lineLabel = /<Label id="syncLineLabel"[^>]*\/>/.exec(overlayXml);
+  const attrOf = (tag, name) =>
+    tag === null
+      ? null
+      : (new RegExp(`${name}="([^"]*)"`).exec(tag[0]) || [])[1];
+  const lineTranslation = (attrOf(lineLabel, "translation") || "")
+    .replace(/[\[\]\s]/g, "")
+    .split(",")
+    .map(Number);
+  const syncLineLabelOk =
+    lineLabel !== null &&
+    attrOf(lineLabel, "wrap") === "true" &&
+    attrOf(lineLabel, "maxLines") === "2" &&
+    Number(attrOf(lineLabel, "height")) >= 96 &&
+    Number(attrOf(lineLabel, "width")) + lineTranslation[0] <= 1824 &&
+    lineTranslation[1] + Number(attrOf(lineLabel, "height")) <= 372;
   const syncNowCode = [
     "startSyncNow",
     "finishSyncNow",
@@ -5168,6 +5190,20 @@ section("6q component script closure", () => {
           /m\.pendingSnapshot = invalid/g,
         ) || []
       ).length === 1 &&
+      /stamp = clockStampNow\(\)\s+m\.syncNow = SyncNowFinish\(m\.syncNow, answer, stamp\.ms, stamp\.seconds\)/.test(
+        subOf(scene, "finishSyncNow"),
+      ) &&
+      /return \{ ms: SyncEpochMs\(seconds, CInt\(dt\.GetMilliseconds\(\)\)\), seconds: seconds \}/.test(
+        scene,
+      ) &&
+      syncLineLabelOk &&
+      /JfDebugTrace\("update:doneatsec"/.test(
+        subOf(scene, "traceUpdateLine"),
+      ) &&
+      /JfDebugTrace\("update:finetype"/.test(subOf(scene, "traceUpdateLine")) &&
+      /JfDebugTrace\("update:guidetype"/.test(
+        subOf(scene, "traceUpdateLine"),
+      ) &&
       /SyncNowShownLine\(m\.syncNow, m\.offsetMinutes\)/.test(
         subOf(scene, "publishSyncNow"),
       ) &&
@@ -5181,12 +5217,7 @@ section("6q component script closure", () => {
         subOf(scene, "onTrialResult"),
       ) &&
       /syncLineLabel/.test(strip("GuideOverlay.bs")) &&
-      /<Label id="syncLineLabel"[^>]*height="64"[^>]*maxLines="2"/.test(
-        fs.readFileSync(
-          path.join(root, "src", "components", "GuideOverlay.xml"),
-          "utf-8",
-        ),
-      ) &&
+      syncLineLabelOk &&
       (scene.match(/m\.refreshDropSeen = decision\.dropSeen/g) || []).length ===
         1 &&
       !/SyncRefreshDropVerdict|SyncNowAnswer\(result, m\.refreshItems\)[\s\S]*startTrial/.test(

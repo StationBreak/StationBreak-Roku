@@ -137,6 +137,33 @@ sub main()
     check("the local time follows the offset: UTC plus 5 hours and minus 5 hours", SyncNowShownLine({ phase: "done", doneAtMs: stamp }, 0) = "Updated at 9:55 AM" and SyncNowShownLine({ phase: "done", doneAtMs: stamp }, 300) = "Updated at 2:55 PM")
     check("only a done state shows a time, and a running or failed one shows its own line", SyncNowShownLine({ phase: "running", doneAtMs: stamp }, -300) = "Updating…" and SyncNowShownLine({ phase: "failed", kind: "network" }, -300) = "Couldn't reach the server. Nothing changed." and SyncNowShownLine(invalid, -300) = "" and SyncNowShownLine({ phase: "idle" }, -300) = "")
     check("a finished update shows the time of its finish end to end", SyncNowShownLine(SyncNowFinish(pressed.state, { kind: "done", failure: "" }, stamp), -300) = "Updated at 4:55 AM")
+    ' ---- the finish time as WHOLE epoch SECONDS next to the ms value (the device handed the ms value back as a Float: the debug trace said roFloat) ----
+    secs = 1760003723
+    secRows = [
+        ["Integer seconds with a Float ms (the device's shape)", CSng(1760003723457#), CInt(secs), "Updated at 4:55 AM"],
+        ["Integer seconds with no ms", invalid, CInt(secs), "Updated at 4:55 AM"],
+        ["LongInteger seconds with no ms", invalid, 1760003723&, "Updated at 4:55 AM"],
+        ["Integer seconds agree with a Double ms", 1760003723457#, CInt(secs), "Updated at 4:55 AM"],
+        ["a Double ms alone still works", 1760003723457#, invalid, "Updated at 4:55 AM"],
+        ["Float seconds are rejected (a Float is minutes coarse at that size) and a Float ms too", CSng(1760003723457#), CSng(secs), "Updated"],
+        ["seconds below the window (1e9)", invalid, 999999999, "Updated"],
+        ["seconds above the window (4e9)", invalid, 4000000001&, "Updated"],
+        ["seconds that are milliseconds by mistake", invalid, 1760003723457&, "Updated"],
+        ["a string of seconds", invalid, "1760003723", "Updated"],
+        ["negative seconds", invalid, -5, "Updated"],
+        ["invalid seconds and invalid ms", invalid, invalid, "Updated"]
+    ]
+    for each row in secRows
+        secState = { phase: "done", startedMs: 0#, doneAtMs: row[1], doneAtSec: row[2], kind: "" }
+        check("the shown line for " + row[0] + " is exactly " + row[3], SyncNowShownLine(secState, -300) = row[3])
+    end for
+    check("the seconds clock text matches the guide's clock text for the same moment, at several offsets", SyncClockTextOfSeconds(CInt(secs), -300) = GuideClockText(1760003723457#, -300) and SyncClockTextOfSeconds(CInt(secs), 0) = GuideClockText(1760003723457#, 0) and SyncClockTextOfSeconds(CInt(secs), 330) = GuideClockText(1760003723457#, 330) and SyncClockTextOfSeconds(CInt(secs) + 43200, -300) = GuideClockText(1760003723457# + 43200000#, -300))
+    check("the seconds clock text handles midnight and noon: 12:00 AM, 12:00 PM, 11:59 PM", SyncClockTextOfSeconds(1760054400, 0) = "12:00 AM" and SyncClockTextOfSeconds(1760054400 + 43200, 0) = "12:00 PM" and SyncClockTextOfSeconds(1760054400 + 86399, 0) = "11:59 PM")
+    check("SyncClockSeconds reads Integer and LongInteger seconds in the window, and nothing else", SyncClockSeconds(CInt(secs)) = secs and SyncClockSeconds(1760003723&) = secs and SyncClockSeconds(CSng(secs)) = invalid and SyncClockSeconds(1760003723.5#) = invalid and SyncClockSeconds("1") = invalid and SyncClockSeconds(invalid) = invalid)
+    stampPressed = SyncNowPress(SyncNowIdle(), true, 1760003700000#)
+    check("a finish records the seconds next to the ms value (both on the state)", SyncNowFinish(stampPressed.state, { kind: "done", failure: "" }, 1760003723457&, CInt(secs)).doneAtSec = secs and SyncNowFinish(stampPressed.state, { kind: "done", failure: "" }, 1760003723457&, CInt(secs)).doneAtMs = 1760003723457&)
+    check("an old-shaped finish (no seconds) records none and still shows its Double time", SyncNowFinish(stampPressed.state, { kind: "done", failure: "" }, 1760003723457#).doneAtSec = invalid)
+    check("the epoch milliseconds are built from the two Integers of the clock in LongInteger arithmetic (exact, never a Float): the SOURCE fix", SyncEpochMs(CInt(secs), 457) = 1760003723457& and type(SyncEpochMs(CInt(secs), 457)) = "LongInteger" and SyncEpochMs(CInt(secs), 0) = 1760003723000& and type(SyncEpochMs(CInt(secs), 999)) = "LongInteger")
     check("the policy's gate refuses a Float and an Integer too (they are not epoch milliseconds)", not SyncIsMs(CSng(stamp)) and not SyncIsMs(CInt(1760003723)))
     check("a finished update with a time reads Updated at <time>, and with none never reads a dangling Updated at", SyncDoneLine("8:12 PM") = "Updated at 8:12 PM" and SyncDoneLine("") = "Updated")
 
