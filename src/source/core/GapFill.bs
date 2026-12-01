@@ -16,42 +16,57 @@
 ' hex, so the fold a device applies to keys cannot join two ids): a lookup costs one step however many ids there are. A piece is { itemId, startMs, endMs } (Doubles). Two gone blocks of one day are filled independently (each from its own slot start,
 ' so each has its own tie order), as in the reference: nothing here remembers what an earlier block picked.
 
-' The largest whole number of milliseconds not above `ms`, for a Double of up to 2^52 (Int() has 32 bits, so the number is split at 2^24: nothing here goes through a 32-bit conversion above 2^31). A negative number floors toward minus infinity.
+' The largest whole number of milliseconds not above `ms`, as a Double. Not Int(), Fix() or CInt() on a Double: on a device they take a Float (24 bits), so a number above 2^24 loses its low bits (JfWire.bs, device sweep 2026-11-13; brs keeps the Double and
+' cannot show it). Adding and taking away 2^52 rounds a Double to a whole number exactly, and the result is then corrected (the same construction as JfWire.bs's JfFloor; it assumes Double +, -, * and / are exact on a device, which is NOT yet device-proven: tests/deviceprobe3.test.brs measures it). A Double of 2^52 or more is already whole. A negative number floors toward minus infinity.
 function GapFillFloor(ms as double) as double
-    if ms >= 0
-        high = Int(ms / 16777216#)
-        rest = ms - 16777216# * high
-        return 16777216# * high + Int(rest)
+    shift = 4503599627370496#
+    if ms >= shift or ms <= -shift
+        return ms
     end if
-    return 0# - GapFillFloor(0# - ms) - GapFillFractionOf(0# - ms)
+    rounded = 0#
+    if ms >= 0#
+        rounded = (ms + shift) - shift
+    else
+        rounded = -((-ms + shift) - shift)
+    end if
+    if rounded > ms
+        rounded = rounded - 1#
+    end if
+    return rounded
 end function
 
-' 1 when `ms` (non-negative) has a fraction, else 0 (used to floor a negative number).
-function GapFillFractionOf(ms as double) as double
-    if ms = GapFillFloor(ms)
-        return 0#
+' floor(a / b) of whole numbers held as Doubles, b positive, exact (the estimate is corrected both ways; a non-finite estimate is returned as it is, the corrections would never end).
+function GapFillFloorDiv(a as double, b as double) as double
+    quotient = GapFillFloor(a / b)
+    if quotient - quotient <> 0#
+        return quotient
     end if
-    return 1#
+    while quotient * b > a
+        quotient = quotient - 1#
+    end while
+    while (quotient + 1#) * b <= a
+        quotient = quotient + 1#
+    end while
+    return quotient
 end function
 
-' The 8 bytes, least significant first, of a whole number of milliseconds as the U64 the hash functions take. A negative number wraps modulo 2^64 as the reference's Long.toULong() does (two's complement).
+' The 8 bytes, least significant first, of a whole number of milliseconds as the U64 the hash functions take. A negative number wraps modulo 2^64 as the reference's Long.toULong() does (two's complement). Each byte is taken with exact Double
+' maths and only then made an Integer (below 256, lossless even as a Float).
 function GapFillMsToU64(ms as double) as object
+    ' Not a time: NaN, infinity, or a magnitude from 2^53 (where the corrections below could stall) gives eight zero bytes, a defined value.
+    if ms - ms <> 0# or ms >= 9007199254740992# or ms <= -9007199254740992#
+        return [0, 0, 0, 0, 0, 0, 0, 0]
+    end if
     whole = GapFillFloor(ms)
     negative = whole < 0
     if negative
         whole = 0# - whole
     end if
-    low = whole - 16777216# * Int(whole / 16777216#)
-    high = Int(whole / 16777216#)
-    lowInt = CInt(low)
     bytes = []
-    for i = 0 to 2
-        bytes.push(lowInt mod 256)
-        lowInt = lowInt \ 256
-    end for
-    for i = 0 to 4
-        bytes.push(high mod 256)
-        high = high \ 256
+    for i = 0 to 7
+        quotient = GapFillFloorDiv(whole, 256#)
+        bytes.push(CInt(whole - 256# * quotient))
+        whole = quotient
     end for
     if negative
         carry = 1
