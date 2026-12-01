@@ -541,6 +541,28 @@ sub main()
     for each row in clockRows
         check("clock floors to the minute: " + row[0], GuideClockText(row[1], row[2]) = row[3])
     end for
+    ' ---- the minute-aligned tick of the open guide's clock (a timer fires at the next minute boundary; the delay is 1 to 60000 ms, never 0) ----
+    check("the guide clock tick is on", GuideClockTimerOn())
+    delayRows = [["exactly on a minute: a whole minute, never 0", 1760003700000#, 60000#], ["1 ms past a minute", 1760003700001#, 59999#], ["30 s in", 1760003730000#, 30000#], ["59.999 s in: 1 ms", 1760003759999#, 1#], ["the next whole minute", 1760003760000#, 60000#], ["23:59:59.999 local", 1760072399999#, 1#], ["a fraction is not floored away: 4:55:23.457", 1760003723457#, 36543#]]
+    for each row in delayRows
+        check("next minute delay: " + row[0], GuideNextMinuteDelayMs(row[1]) = row[2])
+    end for
+    sweepOk = true
+    sweepLands = true
+    for stepMs = 0 to 130000 step 997
+        probe = 1760003700000# + stepMs
+        delay = GuideNextMinuteDelayMs(probe)
+        if delay < 1# or delay > 60000#
+            sweepOk = false
+        end if
+        if GuideFloorMod(probe + delay, 60000#) <> 0#
+            sweepLands = false
+        end if
+    end for
+    check("next minute delay: always 1 to 60000 and always lands on a minute boundary (a sweep over 130 s in 997 ms steps)", sweepOk and sweepLands)
+    big = 1000000000000000000#
+    inf = big * big * big * big * big * big * big * big * big * big * big * big * big * big * big * big * big * big * big * big
+    check("next minute delay: a clock that is not a time (infinity, NaN, a finite 1e144, 2^53) gives a whole minute, never 0 and never a stall", GuideNextMinuteDelayMs(inf) = 60000# and GuideNextMinuteDelayMs(inf - inf) = 60000# and GuideNextMinuteDelayMs(0# - inf) = 60000# and GuideNextMinuteDelayMs(big * big * big * big * big * big * big * big) = 60000# and GuideNextMinuteDelayMs(9007199254740992#) = 60000# and GuideNextMinuteDelayMs(9007199254740991#) = 59009#)
     check("clock: 10:05 PM", GuideClockText(base + minutes(22 * 60 + 5), -300) = "10:05 PM")
     check("clock: midnight is 12:00 AM", GuideClockText(base + minutes(1440), -300) = "12:00 AM")
     check("clock: noon is 12:00 PM", GuideClockText(base + minutes(12 * 60), -300) = "12:00 PM")

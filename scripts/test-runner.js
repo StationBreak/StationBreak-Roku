@@ -3144,7 +3144,7 @@ section("6 demo lineup", () => {
 });
 
 section("6b guide model", () => {
-  runUiTest("guide model", "guidemodel.test.brs", 271);
+  runUiTest("guide model", "guidemodel.test.brs", 281);
 });
 
 // 6c. The Jellyfin playback content and the "what to play now" decisions (src/source/playback/). It uses StrictId from the core and
@@ -5255,6 +5255,34 @@ section("6q component script closure", () => {
       ) &&
       /GuideUpdateChipOn\(\)/.test(strip("GuideOverlay.bs")),
     "the Update library chip starts its own request, shows a loading screen, has an address, token or print in it, or an answer, a load or a sign-out can leave it running",
+  );
+  // The open guide's clock moves at the minute boundary (a one-shot guideClockTimer re-armed from the fine clock), and a model arrival never sets the guide's seconds from CInt of a Double (a Float on a device: about 128 s steps).
+  record(
+    "the open guide's clock: a minute-aligned timer armed on open and stopped on close, no CInt of the model's milliseconds, the overlay redraws on a new nowSeconds",
+    /GuideClockTimerOn\(\)[\s\S]*GuideNextMinuteDelayMs\(clockNowMsFine\(\)\)/.test(
+      subOf(scene, "armGuideClock"),
+    ) &&
+      /^\s*armGuideClock\(\)/m.test(subOf(scene, "onGuideClockTimer")) &&
+      /m\.guideOpen/.test(subOf(scene, "onGuideClockTimer")) &&
+      /nowSeconds = clockNowSeconds\(\)/.test(
+        subOf(scene, "onGuideClockTimer"),
+      ) &&
+      (scene.match(/^\s*armGuideClock\(\)/gm) || []).length >= 3 &&
+      /guideClockTimer\.control = "stop"/.test(subOf(scene, "closeGuide")) &&
+      !/CInt\(m\.model\.nowMs/.test(scene) &&
+      /nowSeconds" type="integer" onChange="onNowSeconds"/.test(
+        fs.readFileSync(
+          path.join(root, "src", "components", "GuideOverlay.xml"),
+          "utf-8",
+        ),
+      ) &&
+      /id="guideClockTimer" repeat="false"/.test(
+        fs.readFileSync(
+          path.join(root, "src", "components", "LiveScene.xml"),
+          "utf-8",
+        ),
+      ),
+    "the open guide's clock is not minute-aligned, is set from CInt of a Double, is not stopped on close, or the overlay does not redraw on a new nowSeconds",
   );
   // SyncNow.bs calls GuideClockText (GuideModel.bs), SyncPolicy.bs and SyncRefresh.bs, which are resolved at runtime: every component that includes it must include those too (the compiler also fails on a missing function, and its Needs header is read above).
   const syncNowHosts = fs

@@ -49,6 +49,8 @@ firmware.
       If any reads `NO` or roFloat, JfFloor, GuideFloorDiv and GapFill are unsound on the device and nothing more is built on them until the construction is redone (LongInteger is the candidate, with its own device check).
 - [ ] **Catalog sync clock types and the shown minute** (also under the Update library item above): `update:doneat` reads roLongInteger, `update:doneatsec` an Integer, `update:finetype` and `update:guidetype` must not read roFloat; the guide's top clock at :59.0 to :59.9 s and at 11:59 and 23:59 shows the ending minute, never the next one and never "12:00 PM" at 23:59.
 
+- [ ] **The open guide's top clock moves at the minute boundary (guide clock tick).** With the guide open for 5 minutes, compare the header (and the Now marker) with the wall clock at :00 to :02 s and :58 to :59 s of each minute: it must turn to the new minute within about a second of the boundary, never skip a minute, never lag. Close the guide for a minute and reopen it: the first frame must already be right. (Before this fix the header lagged by 1 to 2 minutes and once skipped one.) A DEBUG build prints nothing new; the switch is `GuideClockTimerOn()`.
+
 ## Kid hold and grown-up hold (#7, slice 1)
 
 - [ ] **Kotlin whitespace on a device.** `KotlinText.bs` makes Kotlin's blank and trim from `Replace(Chr(code), " ")` for each of

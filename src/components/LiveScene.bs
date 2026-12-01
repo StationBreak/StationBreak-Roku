@@ -96,6 +96,8 @@ sub init()
     m.guide.observeField("action", "onGuideAction")
     m.settleTimer.observeField("fire", "onSettled")
     m.tickTimer.observeField("fire", "onTick")
+    m.guideClockTimer = m.top.findNode("guideClockTimer")
+    m.guideClockTimer.observeField("fire", "onGuideClockTimer")
     m.refreshTimer.observeField("fire", "onRefreshTimer")
     m.syncNowTimer.observeField("fire", "onSyncNowTimeout")
     m.blockTimer.observeField("fire", "onBlockTimer")
@@ -282,7 +284,8 @@ sub onLineup(event as object)
         end if
     end if
     m.guide.utcOffsetMinutes = m.offsetMinutes
-    m.guide.nowSeconds = CInt(m.model.nowMs / 1000#)
+    ' The clock's own seconds, not CInt of the model's milliseconds: CInt of a Double takes a Float on a device (24 bits, so about 128 s steps at this size) and the top clock lagged and skipped minutes.
+    m.guide.nowSeconds = clockNowSeconds()
     m.guide.playingChannelId = m.channel.id
     m.guide.model = m.model
     if previous = invalid or lost
@@ -1466,6 +1469,7 @@ function openGuide() as boolean
     m.guide.nowSeconds = clockNowSeconds()
     m.guide.playingChannelId = m.channel.id
     m.guide.open = true
+    armGuideClock()
     m.guide.setFocus(true)
     return true
 end function
@@ -1485,12 +1489,31 @@ function openEmptyGuide() as boolean
     m.banner.visible = false
     setPicture(false)
     m.guide.open = true
+    armGuideClock()
     m.guide.setFocus(true)
     return true
 end function
 
+' The open guide's clock moves at the minute boundary (Fire's tickLoop ticks at the next minute): a one-shot timer set to the next boundary of the fine clock and re-armed each time, so an early wake shows the minute before once and re-aligns.
+sub armGuideClock()
+    m.guideClockTimer.control = "stop"
+    if GuideClockTimerOn() and m.guideOpen
+        m.guideClockTimer.duration = GuideNextMinuteDelayMs(clockNowMsFine()) / 1000#
+        m.guideClockTimer.control = "start"
+    end if
+end sub
+
+sub onGuideClockTimer()
+    if not m.guideOpen
+        return
+    end if
+    m.guide.nowSeconds = clockNowSeconds()
+    armGuideClock()
+end sub
+
 sub closeGuide()
     m.guideOpen = false
+    m.guideClockTimer.control = "stop"
     m.guide.open = false
     setPicture(true)
     m.top.setFocus(true)

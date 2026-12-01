@@ -12,7 +12,7 @@
     <interface>
         <field id="model" type="assocarray" onChange="onModel" />
         <field id="playingChannelId" type="string" />
-        <field id="nowSeconds" type="integer" />
+        <field id="nowSeconds" type="integer" onChange="onNowSeconds" />
         <field id="utcOffsetMinutes" type="integer" />
         <field id="open" type="boolean" value="false" onChange="onOpen" />
         <field id="action" type="assocarray" />

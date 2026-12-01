@@ -97,6 +97,13 @@ sub onSyncLine()
     end if
 end sub
 
+' The scene moved the clock (the minute turned): redraw the clock and the Now marker, keeping the state.
+sub onNowSeconds()
+    if m.top.open and m.state <> invalid and m.top.model <> invalid
+        render()
+    end if
+end sub
+
 sub onModel()
     if not m.top.open
         return
