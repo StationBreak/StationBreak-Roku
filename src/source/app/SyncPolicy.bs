@@ -207,7 +207,7 @@ end function
 ' (device probe 2/3, Roku #74: diff 0, and Double again once read into arithmetic). A plain unboxed `Float` (a computed single-precision variable) is a real loss (minutes coarse at this size) and Integer cannot hold it: both stay rejected. A genuine boxed Float cannot be told
 ' from the quirk by name; the numeric guards (finite, and above 1e12 where a clock is read) are the same for both.
 function SyncIsMsKind(kind as string) as boolean
-    return kind = "Double" or kind = "roDouble" or kind = "LongInteger" or kind = "roLongInteger" or kind = "roFloat"
+    return kind <> "Float" and (kind = "Double" or kind = "roDouble" or kind = "LongInteger" or kind = "roLongInteger" or kind = "roFloat")
 end function
 
 ' A time in milliseconds: a finite value whose type name SyncIsMsKind accepts, given (name, value) so a test can pass the device's name with an exact value.
