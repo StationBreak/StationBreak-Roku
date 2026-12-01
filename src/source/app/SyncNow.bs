@@ -265,23 +265,25 @@ function SyncEpochMs(seconds as integer, millis as integer) as longinteger
     return seconds * 1000& + millis
 end function
 
-' Whole epoch SECONDS as a time: an Integer or a LongInteger (boxed or not) between 1e9 and 4e9 (2001 to 2096). A Float is refused (it is minutes coarse at that size: 24 bits), and so is a Double, a string and anything outside the window (a value of
-' milliseconds by mistake is far above it). The result is the number as it came.
+' Whole epoch SECONDS as a time: a real Integer (what roDateTime.AsSeconds() gives: signed 32 bits) between 1e9 and 2147483647 (2001 to 2038-01-19). A LongInteger is NOT read (above 2^31 it is not what the clock gives, and the text path is Integer
+' only), nor is a Float (minutes coarse at that size), a Double, a string, or anything outside the window. The result is the number as it came.
 function SyncClockSeconds(value as dynamic) as dynamic
     kind = type(value)
-    if kind = "Integer" or kind = "roInt" or kind = "roInteger" or kind = "LongInteger" or kind = "roLongInteger"
-        wide = 0& + value
-        if wide > 1000000000& and wide < 4000000000&
+    if kind = "Integer" or kind = "roInt" or kind = "roInteger"
+        if value >= 1000000000 and value <= 2147483647
             return value
         end if
     end if
     return invalid
 end function
 
-' The clock text ("4:55 AM") of whole epoch seconds at `offsetMinutes` from UTC, in Integer/LongInteger arithmetic only (the same text as GuideClockText for the same moment: a test pins them equal at several offsets).
-function SyncClockTextOfSeconds(seconds as dynamic, offsetMinutes as integer) as string
-    local = (0& + seconds) + (0& + offsetMinutes) * 60&
-    minuteOfDay = (local mod 86400&) \ 60
+' The clock text ("4:55 AM") of whole epoch seconds (a real Integer: SyncClockSeconds' result) at `offsetMinutes` from UTC, in plain Integer arithmetic: whole minutes first (`seconds \ 60`, at most 35.8 million), then the offset in minutes, then the day:
+' nothing is ever added to the seconds themselves, so the largest Integer plus an offset cannot overflow, and no LongInteger is involved. The same text as GuideClockText for the same moment (a test pins them equal at several offsets).
+function SyncClockTextOfSeconds(seconds as integer, offsetMinutes as integer) as string
+    minuteOfDay = ((seconds \ 60) + offsetMinutes) mod 1440
+    if minuteOfDay < 0
+        minuteOfDay = minuteOfDay + 1440
+    end if
     hour24 = minuteOfDay \ 60
     minute = minuteOfDay - hour24 * 60
     suffix = "AM"

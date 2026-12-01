@@ -2384,7 +2384,7 @@ jellyfinSection(
   "sync now",
   ["app/SyncPolicy", "app/SyncRefresh", "ui/GuideModel", "app/SyncNow"],
   "syncnow.test.brs",
-  80,
+  123,
 );
 
 // 4z. The gap fill (Roku item 4, PR 6a): core/GapFill.bs, pure, against the reference's GapFillTest and its pinned order. Unwired.
@@ -5133,6 +5133,8 @@ section("6q component script closure", () => {
     attrOf(lineLabel, "maxLines") === "2" &&
     Number(attrOf(lineLabel, "height")) >= 96 &&
     Number(attrOf(lineLabel, "width")) + lineTranslation[0] <= 1824 &&
+    Number(attrOf(lineLabel, "height")) >= 96 &&
+    lineTranslation[1] >= 264 &&
     lineTranslation[1] + Number(attrOf(lineLabel, "height")) <= 372;
   const syncNowCode = [
     "startSyncNow",
