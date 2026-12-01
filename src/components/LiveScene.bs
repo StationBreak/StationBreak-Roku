@@ -1213,17 +1213,15 @@ sub publishSyncNow()
     m.guide.syncLine = shown
 end sub
 
-' DEBUG BUILDS ONLY (the whole body is inside #if SB_DEBUG_SIGNIN, so none of it, the clock reads included, is in a release build): the shape of the moment a finished update recorded and how long the line is (fixed words and numbers: no time text, no title, no token), so a device that shows "Updated" with no time can say why.
+' DEBUG BUILDS PRINT ONLY: JfDebugTrace prints under #if SB_DEBUG_SIGNIN in JfDebug.bs, the one file allowed to (a runner check keeps that switch out of the scenes), so a release build prints nothing; the two clock reads and the type() calls still run there, cheap and pure, and their results are thrown away. The shape of the moment a finished update recorded and how long the line is (fixed words and numbers: no time text, no title, no token), so a device that shows "Updated" with no time can say why.
 sub traceUpdateLine(shown as string)
-    #if SB_DEBUG_SIGNIN
-        if m.syncNow.phase = "done"
-            JfDebugTrace("update:doneat", { reason: JfDebugWord(type(m.syncNow.doneAtMs)) }, len(shown))
-            JfDebugTrace("update:doneatsec", { reason: JfDebugWord(type(m.syncNow.doneAtSec)) }, 0)
-            ' What the device makes of the two clock expressions the scene still uses (the guide's and the transport's): the type words only.
-            JfDebugTrace("update:finetype", { reason: JfDebugWord(type(clockNowMsFine())) }, 0)
-            JfDebugTrace("update:guidetype", { reason: JfDebugWord(type(clockNowMs())) }, 0)
-        end if
-    #end if
+    if m.syncNow.phase = "done"
+        JfDebugTrace("update:doneat", { reason: JfDebugWord(type(m.syncNow.doneAtMs)) }, len(shown))
+        JfDebugTrace("update:doneatsec", { reason: JfDebugWord(type(m.syncNow.doneAtSec)) }, 0)
+        ' What the device makes of the two clock expressions the scene still uses (the guide's and the transport's): the type words only.
+        JfDebugTrace("update:finetype", { reason: JfDebugWord(type(clockNowMsFine())) }, 0)
+        JfDebugTrace("update:guidetype", { reason: JfDebugWord(type(clockNowMs())) }, 0)
+    end if
 end sub
 
 ' Asks the server once whether it still takes the stored session (SnapshotTask with checkOnly: it reads the stored session itself, so no
