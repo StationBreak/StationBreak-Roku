@@ -5020,6 +5020,17 @@ section("6q component script closure", () => {
         subOf(scene, "onRefreshResult"),
       ) &&
       /SyncRefreshTick\(/.test(subOf(scene, "onRefreshTimer")) &&
+      /SyncRefreshBusy\(busy, m\.pendingSnapshot <> invalid\)/.test(
+        subOf(scene, "onRefreshTimer"),
+      ) &&
+      /m\.pendingSnapshot = snapshot[\s\S]*?if m\.task\.state <> "run"\s+startLineupTask\(\)\s+end if\s+finishSyncNow\(\{ kind: "done", failure: "" \}\)/.test(
+        subOf(scene, "onTrialResult"),
+      ) &&
+      (
+        subOf(scene, "onTrialResult").match(
+          /finishSyncNow\(\{ kind: "done"/g,
+        ) || []
+      ).length === 1 &&
       /SyncRefreshOutcome\(/.test(subOf(scene, "onRefreshResult")) &&
       /loadFailed\(result, false\)/.test(subOf(scene, "onRefreshResult")) &&
       /unobserveField\("result"\)[\s\S]*cancel = true/.test(

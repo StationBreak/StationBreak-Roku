@@ -986,7 +986,8 @@ sub onRefreshTimer()
         dropRefreshNodes()
         busy = false
     end if
-    if SyncRefreshTick(SyncRefreshIntervalNow(), m.mode, m.loadState, activeSession() <> invalid, busy, m.refreshItems) <> "start"
+    ' A committed snapshot still waiting for the lineup task blocks a new walk too (SyncRefreshBusy): nothing may start a walk behind a joined update's waiting snapshot.
+    if SyncRefreshTick(SyncRefreshIntervalNow(), m.mode, m.loadState, activeSession() <> invalid, SyncRefreshBusy(busy, m.pendingSnapshot <> invalid), m.refreshItems) <> "start"
         return
     end if
     launchRefresh()
