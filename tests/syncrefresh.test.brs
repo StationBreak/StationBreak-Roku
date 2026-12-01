@@ -80,6 +80,14 @@ sub main()
     end for
     check("a refused session's answer carries nothing that could be shown or traced", SyncRefreshOutcome({ ok: false, reason: "SessionExpired", causes: [] }) = "signOut")
 
+    ' ---- busy: a walk or trial running, or a committed snapshot still WAITING for the lineup task, blocks a new background walk ----
+    busyRows = [["nothing running, nothing waiting", false, false, false], ["a walk or trial running", true, false, true], ["a committed snapshot waiting (a joined update must not end through a background walk)", false, true, true], ["both", true, true, true]]
+    for each row in busyRows
+        check("busy: " + row[0], SyncRefreshBusy(row[1], row[2]) = row[3])
+    end for
+    check("a tick with a snapshot waiting skips, and starts once nothing waits", SyncRefreshTick(interval, "session", "ready", true, SyncRefreshBusy(false, true), 500) = "skip" and SyncRefreshTick(interval, "session", "ready", true, SyncRefreshBusy(false, false), 500) = "start")
+    check("an unknown item count (unreachable on air, but fail safe) blocks both a tick and a manual run", SyncRefreshTick(interval, "session", "ready", true, false, invalid) = "skip" and not SyncRefreshMayRun("session", "ready", true, invalid))
+
     ' ---- a stuck node: rows of [name, startedMs, nowMs, interval, expected] ----
     start = 1000000#
     stuckRows = [

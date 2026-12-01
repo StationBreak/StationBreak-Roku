@@ -37,6 +37,12 @@ function SyncRefreshMayRun(mode as dynamic, loadState as dynamic, hasSession as 
     return itemsHeld >= 0 and itemsHeld <= SyncRefreshMaxItems()
 end function
 
+' Whether a refresh may NOT start now because one is already in flight (a walk or a trial running: `nodesRunning`) or a committed snapshot is still WAITING for the lineup task (`pendingWaiting`): a joined Update library would otherwise end as
+' "Nothing changed" through a new background walk while its snapshot waits. The tick's `running` argument is this.
+function SyncRefreshBusy(nodesRunning as boolean, pendingWaiting as boolean) as boolean
+    return nodesRunning or pendingWaiting
+end function
+
 ' What the timer's tick does: "start" or "skip". It starts only when the refresh is on (SyncPlanPeriodic runs something for `intervalMs`), SyncRefreshMayRun holds and no refresh is already running.
 function SyncRefreshTick(intervalMs as dynamic, mode as dynamic, loadState as dynamic, hasSession as boolean, running as boolean, itemsHeld as dynamic) as string
     plan = SyncPlanPeriodic(intervalMs)
