@@ -140,6 +140,15 @@ sub main()
     check("a fractional slot start gives the same base as its floor", U64ToHex(GapFillBase("laughs", 1760003723457.9#)) = U64ToHex(GapFillBase("laughs", 1760003723457#)))
     check("a fractional runtime does not leave a sliver: 30.9 minutes in a gap of exactly its floor fits", GapFillPick("laughs", [{ id: hid(1), runtimeMs: minutes(30) + 0.9# }], start, start + minutes(30), {}).count() = 1 and GapFillPick("laughs", [{ id: hid(1), runtimeMs: minutes(30) + 0.9# }], start, start + minutes(30), {})[0].endMs = start + minutes(30))
     check("a pre-1970 slot start wraps like Long.toULong: -1 is all ones", GapFillMsToU64(-1#)[0] = 255 and GapFillMsToU64(-1#)[7] = 255 and GapFillMsToU64(-256#)[0] = 0 and GapFillMsToU64(-256#)[1] = 255)
+    ' ---- the 2^24 neighbourhood: a device takes a Float (24 bits) for Int()/CInt() of a Double, so 16777217 would read 16777216 (the exact floor and byte split never go through one) ----
+    u64Rows = [[16777215#, [255, 255, 255, 0, 0, 0, 0, 0]], [16777216#, [0, 0, 0, 1, 0, 0, 0, 0]], [16777217#, [1, 0, 0, 1, 0, 0, 0, 0]], [16777218#, [2, 0, 0, 1, 0, 0, 0, 0]], [33554431#, [255, 255, 255, 1, 0, 0, 0, 0]], [33554433#, [1, 0, 0, 2, 0, 0, 0, 0]], [4294967295#, [255, 255, 255, 255, 0, 0, 0, 0]], [4294967296#, [0, 0, 0, 0, 1, 0, 0, 0]], [4294967297#, [1, 0, 0, 0, 1, 0, 0, 0]], [1760003723457#, [193, 144, 101, 200, 153, 1, 0, 0]], [1760003723458#, [194, 144, 101, 200, 153, 1, 0, 0]], [4503599627370495#, [255, 255, 255, 255, 255, 255, 15, 0]], [-16777217#, [255, 255, 255, 254, 255, 255, 255, 255]], [-16777218#, [254, 255, 255, 254, 255, 255, 255, 255]]]
+    for each row in u64Rows
+        check("the bytes of " + Str(row[0]).trim() + " are exact", sameList(GapFillMsToU64(row[0]), row[1]))
+    end for
+    floorRows = [[16777215.9#, 16777215#], [16777216.5#, 16777216#], [16777217.5#, 16777217#], [33554431.99#, 33554431#], [4294967297.5#, 4294967297#], [1760003723457.99#, 1760003723457#], [-16777216.5#, -16777217#], [-16777217#, -16777217#], [-0.001#, -1#]]
+    for each row in floorRows
+        check("floor of " + Str(row[0]).trim() + " is " + Str(row[1]).trim(), GapFillFloor(row[0]) = row[1])
+    end for
 
     ' ---- the UTF-8 bytes of a channel id, as the reference's encodeToByteArray gives them (actual bytes, not a count) ----
     check("ASCII is its own bytes", sameList(GapFillUtf8("ab"), [97, 98]))
