@@ -2384,7 +2384,7 @@ jellyfinSection(
   "sync now",
   ["app/SyncPolicy", "app/SyncRefresh", "ui/GuideModel", "app/SyncNow"],
   "syncnow.test.brs",
-  123,
+  137,
 );
 
 // 4z. The gap fill (Roku item 4, PR 6a): core/GapFill.bs, pure, against the reference's GapFillTest and its pinned order. Unwired.
@@ -3144,7 +3144,7 @@ section("6 demo lineup", () => {
 });
 
 section("6b guide model", () => {
-  runUiTest("guide model", "guidemodel.test.brs", 235);
+  runUiTest("guide model", "guidemodel.test.brs", 271);
 });
 
 // 6c. The Jellyfin playback content and the "what to play now" decisions (src/source/playback/). It uses StrictId from the core and
@@ -5127,15 +5127,27 @@ section("6q component script closure", () => {
     .replace(/[\[\]\s]/g, "")
     .split(",")
     .map(Number);
+  // The bounds come from the neighbours' own boxes, not from numbers copied here: the label starts at or below the bottom of detailTime (its top plus its height) and ends at or above the top of the chip row's focus ring.
+  const boxOf = (id) => {
+    const tag = new RegExp(`<[A-Za-z]+ id="${id}"[^>]*/>`).exec(overlayXml);
+    const at = (attrOf(tag, "translation") || "")
+      .replace(/[\[\]\s]/g, "")
+      .split(",")
+      .map(Number);
+    return { top: at[1], height: Number(attrOf(tag, "height") || 0) };
+  };
+  const detailTimeBottom = boxOf("detailTime").top + boxOf("detailTime").height;
+  const chipRowTop = boxOf("channelsRing").top;
   const syncLineLabelOk =
     lineLabel !== null &&
     attrOf(lineLabel, "wrap") === "true" &&
     attrOf(lineLabel, "maxLines") === "2" &&
     Number(attrOf(lineLabel, "height")) >= 96 &&
     Number(attrOf(lineLabel, "width")) + lineTranslation[0] <= 1824 &&
-    Number(attrOf(lineLabel, "height")) >= 96 &&
-    lineTranslation[1] >= 264 &&
-    lineTranslation[1] + Number(attrOf(lineLabel, "height")) <= 372;
+    detailTimeBottom > 0 &&
+    chipRowTop > 0 &&
+    lineTranslation[1] >= detailTimeBottom &&
+    lineTranslation[1] + Number(attrOf(lineLabel, "height")) <= chipRowTop;
   const syncNowCode = [
     "startSyncNow",
     "finishSyncNow",
