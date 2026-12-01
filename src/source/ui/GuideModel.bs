@@ -1082,9 +1082,10 @@ end function
 
 function GuideClockText(ms as double, utcOffsetMinutes as integer) as string
     localMs = ms + (0# + utcOffsetMinutes) * 60000#
-    ' The minute of the day is FLOORED, as Fire's clocks are (ProgramText.slot's DateTimeFormatter "h:mm a" and StanScreen's DateFormat.getTimeFormat read the time's minute field, they never round): CInt rounds, so from :30 s into a minute
-    ' it showed the next minute and from 23:59:30 it made hour 24 and read "12:00 PM". Int() floors and the value is below 1440 (GuideFloorMod is below a day).
-    minuteOfDay = Int(GuideFloorMod(localMs, GuideDayMs()) / 60000#)
+    ' The minute of the day is FLOORED, as Fire's clocks are (ProgramText.slot's DateTimeFormatter "h:mm a" and StanScreen's DateFormat.getTimeFormat read the time's minute field, they never round). Not Int(), Fix() or CInt() of a Double
+    ' division: on a device those take a Float (24 bits, JfWire.bs "Whole-number maths on Doubles", device sweep 2026-11-13), so 23:59:59.999 could round up to 1440, hour 24, "12:00 PM" (the headless tests cannot show it).
+    ' GuideFloorDiv is exact on a Double; the result is a whole number below 1440 (GuideFloorMod is below a day), so CInt of it is lossless.
+    minuteOfDay = CInt(GuideFloorDiv(GuideFloorMod(localMs, GuideDayMs()), 60000#))
     hour24 = minuteOfDay \ 60
     minute = minuteOfDay - hour24 * 60
     suffix = "AM"
