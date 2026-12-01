@@ -40,7 +40,7 @@
         <Label id="detailTime" translation="[96, 220]" width="1040" height="44" font="font:MediumBoldSystemFont" color="0xFFA040FF" />
         <Label id="detailOverview" translation="[96, 274]" width="1040" height="88" font="font:SmallSystemFont" color="0xC8C8D0FF" wrap="true" maxLines="2" />
         <!-- The Update library line (Updating…, Updated at, a failure): its own label of FIXED height (two lines) above the chip row, so a long sentence never moves anything; the overview is blanked while it shows. -->
-        <Label id="syncLineLabel" translation="[96, 296]" width="1040" height="64" font="font:SmallSystemFont" color="0xFFA040FF" wrap="true" maxLines="2" visible="false" />
+        <Label id="syncLineLabel" translation="[96, 266]" width="1040" height="96" font="font:SmallSystemFont" color="0xFFA040FF" wrap="true" maxLines="2" visible="false" />
 
         <!-- The menu row (reached by Back from the playing cell, see GuideBackAction): Channels, Libraries, Update library, Sign out, then Exit, on its own line
              between the overview and the time row (the channel column alone, 96 to 340, cut the labels short on a device). -->

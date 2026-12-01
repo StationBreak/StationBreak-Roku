@@ -96,7 +96,7 @@ end function
 
 ' The state: { phase: "idle" | "running" | "done" | "failed", startedMs, doneAtMs, kind }.
 function SyncNowIdle() as object
-    return { phase: "idle", startedMs: invalid, doneAtMs: invalid, kind: "" }
+    return { phase: "idle", startedMs: invalid, doneAtMs: invalid, doneAtSec: invalid, kind: "" }
 end function
 
 function SyncNowIsRunning(state as dynamic) as boolean
@@ -112,7 +112,7 @@ function SyncNowPress(state as dynamic, mayStart as boolean, nowMs as dynamic) a
     if SyncNowIsRunning(state) or not mayStart
         return { state: SyncNowKeep(state), start: false }
     end if
-    return { state: { phase: "running", startedMs: nowMs, doneAtMs: invalid, kind: "" }, start: true }
+    return { state: { phase: "running", startedMs: nowMs, doneAtMs: invalid, doneAtSec: invalid, kind: "" }, start: true }
 end function
 
 ' The state as it is, or idle when it is not a state at all.
@@ -127,15 +127,15 @@ function SyncNowKeep(state as dynamic) as object
 end function
 
 ' What a finished answer does: only a RUNNING update ends (an answer with nothing waiting for it changes nothing). `answer` is SyncNowAnswer's.
-function SyncNowFinish(state as dynamic, answer as object, nowMs as dynamic) as object
+function SyncNowFinish(state as dynamic, answer as object, nowMs as dynamic, nowSeconds = invalid as dynamic) as object
     if not SyncNowIsRunning(state)
         return SyncNowKeep(state)
     end if
     if answer.kind = "done"
-        return { phase: "done", startedMs: state.startedMs, doneAtMs: nowMs, kind: "" }
+        return { phase: "done", startedMs: state.startedMs, doneAtMs: nowMs, doneAtSec: nowSeconds, kind: "" }
     end if
     if answer.kind = "failed"
-        return { phase: "failed", startedMs: state.startedMs, doneAtMs: invalid, kind: answer.failure }
+        return { phase: "failed", startedMs: state.startedMs, doneAtMs: invalid, doneAtSec: invalid, kind: answer.failure }
     end if
     ' "signOut": the scene is signing out, and nothing is shown for it.
     return SyncNowIdle()
@@ -165,7 +165,7 @@ function SyncNowTimeout(state as dynamic) as object
     if not SyncNowIsRunning(state)
         return SyncNowKeep(state)
     end if
-    return { phase: "failed", startedMs: state.startedMs, doneAtMs: invalid, kind: SyncKindServer() }
+    return { phase: "failed", startedMs: state.startedMs, doneAtMs: invalid, doneAtSec: invalid, kind: SyncKindServer() }
 end function
 
 ' The line under the chip: nothing when idle; "Updating…"; "Updated at <time>" (`timeText` formatted by the caller); or the failure sentence with " Nothing changed." (a refresh that failed kept the old snapshot, so it never wrote anything).
@@ -259,14 +259,62 @@ function SyncClockMs(value as dynamic) as dynamic
     return invalid
 end function
 
-' The line under the chip as it is SHOWN: SyncNowLine with the clock text of the finish (`offsetMinutes` from UTC, GuideClockText's "8:12 PM") when the state is done and its moment is a usable time, else no time ("Updated"). Needs GuideModel.bs.
+' The epoch milliseconds of a moment from the two Integers a device clock gives (whole seconds and the milliseconds within the second), in LongInteger arithmetic: exact, with no Double or Float anywhere in it. (The headless interpreter evaluates the old
+' Double expression `(0# + seconds) * 1000# + millis` exactly and cannot reproduce what a device did to it: the device's own debug trace read the recorded value back as a Float, so the source is changed to arithmetic whose type cannot drift.)
+function SyncEpochMs(seconds as integer, millis as integer) as longinteger
+    return seconds * 1000& + millis
+end function
+
+' Whole epoch SECONDS as a time: a real Integer (what roDateTime.AsSeconds() gives: signed 32 bits) between 1e9 and 2147483647 (2001 to 2038-01-19). A LongInteger is NOT read (above 2^31 it is not what the clock gives, and the text path is Integer
+' only), nor is a Float (minutes coarse at that size), a Double, a string, or anything outside the window. The result is the number as it came.
+function SyncClockSeconds(value as dynamic) as dynamic
+    kind = type(value)
+    if kind = "Integer" or kind = "roInt" or kind = "roInteger"
+        if value >= 1000000000 and value <= 2147483647
+            return value
+        end if
+    end if
+    return invalid
+end function
+
+' The clock text ("4:55 AM") of whole epoch seconds (a real Integer: SyncClockSeconds' result) at `offsetMinutes` from UTC, in plain Integer arithmetic: whole minutes first (`seconds \ 60`, at most 35.8 million), then the offset in minutes, then the day:
+' nothing is ever added to the seconds themselves, so the largest Integer plus an offset cannot overflow, and no LongInteger is involved. The same text as GuideClockText for the same moment (a test pins them equal at several offsets).
+function SyncClockTextOfSeconds(seconds as integer, offsetMinutes as integer) as string
+    minuteOfDay = ((seconds \ 60) + offsetMinutes) mod 1440
+    if minuteOfDay < 0
+        minuteOfDay = minuteOfDay + 1440
+    end if
+    hour24 = minuteOfDay \ 60
+    minute = minuteOfDay - hour24 * 60
+    suffix = "AM"
+    if hour24 >= 12
+        suffix = "PM"
+    end if
+    hour12 = hour24 mod 12
+    if hour12 = 0
+        hour12 = 12
+    end if
+    minuteText = minute.toStr()
+    if minute < 10
+        minuteText = "0" + minuteText
+    end if
+    return hour12.toStr() + ":" + minuteText + " " + suffix
+end function
+
+' The line under the chip as it is SHOWN: SyncNowLine with the clock text of the finish when the state is done and a usable moment was recorded, else no time ("Updated"). The WHOLE SECONDS come first (exact on a device: an Integer straight from
+' the clock, no arithmetic), then the epoch milliseconds (a Double or LongInteger of a plausible epoch). Needs GuideModel.bs.
 function SyncNowShownLine(state as dynamic, offsetMinutes as integer) as string
     timeText = ""
     if type(state) = "roAssociativeArray"
         if state.lookup("phase") = "done"
-            at = SyncClockMs(state.lookup("doneAtMs"))
-            if at <> invalid
-                timeText = GuideClockText(at, offsetMinutes)
+            seconds = SyncClockSeconds(state.lookup("doneAtSec"))
+            if seconds <> invalid
+                timeText = SyncClockTextOfSeconds(seconds, offsetMinutes)
+            else
+                at = SyncClockMs(state.lookup("doneAtMs"))
+                if at <> invalid
+                    timeText = GuideClockText(at, offsetMinutes)
+                end if
             end if
         end if
     end if
