@@ -2366,7 +2366,7 @@ jellyfinSection(
   "sync policy",
   ["app/SyncPolicy"],
   "syncpolicy.test.brs",
-  132,
+  149,
 );
 
 // 4x. The stay-current refresh (Roku item 4, PR 3): app/SyncRefresh.bs, pure, over SyncPolicy.bs: when the background walk starts and what the scene does with its answer.
@@ -2384,7 +2384,7 @@ jellyfinSection(
   "sync now",
   ["app/SyncPolicy", "app/SyncRefresh", "ui/GuideModel", "app/SyncNow"],
   "syncnow.test.brs",
-  137,
+  150,
 );
 
 // 4z. The gap fill (Roku item 4, PR 6a): core/GapFill.bs, pure, against the reference's GapFillTest and its pinned order. Unwired.

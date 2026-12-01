@@ -119,7 +119,6 @@ sub main()
         ["a Double", 1760003723457#, "Updated at 4:55 AM"],
         ["a boxed Double", boxed, "Updated at 4:55 AM"],
         ["a LongInteger", 1760003723457&, "Updated at 4:55 AM"],
-        ["a Float of epoch ms (about two minutes coarse)", CSng(1760003723457#), "Updated"],
         ["an Integer of seconds", CInt(1760003723), "Updated"],
         ["a Float of seconds", CSng(1760003723), "Updated"],
         ["a Double that is not an epoch (a small number)", 5000#, "Updated"],
@@ -134,6 +133,23 @@ sub main()
         check("the shown line for " + row[0] + " is exactly " + row[2], SyncNowShownLine(doneState, -300) = row[2])
     end for
     check("SyncClockMs returns the very number for a Double, a boxed Double and a LongInteger, and nothing for the rest", SyncClockMs(stamp) = stamp and SyncClockMs(boxed) = stamp and SyncClockMs(1760003723457&) = stamp and SyncClockMs(CSng(stamp)) = invalid and SyncClockMs(CInt(1760003723)) = invalid and SyncClockMs("x") = invalid and SyncClockMs(true) = invalid and SyncClockMs([1]) = invalid)
+    ' ---- the device shape: a Double read back from an AA is NAMED roFloat but exact (device probes, Roku #74); the name is isolated in SyncClockMsOf(name, value) ----
+    clockRows = [
+        ["Double", stamp, stamp], ["roDouble", stamp, stamp], ["LongInteger", 1760003723457&, stamp], ["roLongInteger", 1760003723457&, stamp],
+        ["roFloat", stamp, stamp],
+        ["Float", stamp, invalid], ["Integer", 1760003723, invalid], ["roInt", 1760003723, invalid], ["String", stamp, invalid],
+        ["roFloat", 5000#, invalid], ["roFloat", 999999999999#, invalid], ["roFloat", 0# / 0#, invalid], ["roFloat", 1# / 0#, invalid]
+    ]
+    for each row in clockRows
+        got = SyncClockMsOf(row[0], row[1])
+        want = row[2]
+        same = (got = invalid and want = invalid)
+        if got <> invalid and want <> invalid
+            same = (got = want)
+        end if
+        check("SyncClockMsOf(" + row[0] + ") reads exactly what it should", same)
+    end for
+    check("the shown line is the same for a roFloat-named time as for a Double: Updated at 4:55 AM (the name never reaches the line)", SyncNowShownLine({ phase: "done", startedMs: 0#, doneAtMs: stamp, kind: "" }, -300) = "Updated at 4:55 AM")
     check("the local time follows the offset: UTC plus 5 hours and minus 5 hours", SyncNowShownLine({ phase: "done", doneAtMs: stamp }, 0) = "Updated at 9:55 AM" and SyncNowShownLine({ phase: "done", doneAtMs: stamp }, 300) = "Updated at 2:55 PM")
     check("only a done state shows a time, and a running or failed one shows its own line", SyncNowShownLine({ phase: "running", doneAtMs: stamp }, -300) = "Updating…" and SyncNowShownLine({ phase: "failed", kind: "network" }, -300) = "Couldn't reach the server. Nothing changed." and SyncNowShownLine(invalid, -300) = "" and SyncNowShownLine({ phase: "idle" }, -300) = "")
     check("a finished update shows the time of its finish end to end", SyncNowShownLine(SyncNowFinish(pressed.state, { kind: "done", failure: "" }, stamp), -300) = "Updated at 4:55 AM")
@@ -145,7 +161,7 @@ sub main()
         ["LongInteger seconds are not read (only a real Integer is a seconds value)", invalid, 1760003723&, "Updated"],
         ["Integer seconds agree with a Double ms", 1760003723457#, CInt(secs), "Updated at 4:55 AM"],
         ["a Double ms alone still works", 1760003723457#, invalid, "Updated at 4:55 AM"],
-        ["Float seconds are rejected (a Float is minutes coarse at that size) and a Float ms too", CSng(1760003723457#), CSng(secs), "Updated"],
+        ["Float seconds are rejected (a Float is minutes coarse at that size)", invalid, CSng(secs), "Updated"],
         ["seconds below the window (1e9)", invalid, 999999999, "Updated"],
         ["seconds above the window (4e9)", invalid, 4000000001&, "Updated"],
         ["seconds that are milliseconds by mistake", invalid, 1760003723457&, "Updated"],
