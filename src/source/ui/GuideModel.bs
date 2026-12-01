@@ -1015,12 +1015,15 @@ function GuideStateRefresh(model as object, state as object, playingChannelId as
     found = GuideIndexOf(model, state.focus)
     if found = invalid
         reopened = GuideStateOpen(model, playingChannelId, nowMs)
-        return GuideStateOf(reopened.focus, reopened.viewportStartMs, reopened.firstVisibleRow, state.onMenu)
+        lost = GuideStateOf(reopened.focus, reopened.viewportStartMs, reopened.firstVisibleRow, state.onMenu)
+        GuideKeepMenuItem(lost, state)
+        return lost
     end if
     viewport = GuideViewportStart(model, state.focus, state.viewportStartMs, invalid, GuideViewportSpanMs())
     firstRow = GuideFirstVisibleRow(found.row, state.firstVisibleRow, GuideVisibleRows(), model.rows.count())
     out = GuideStateOf(state.focus, viewport, firstRow, state.onMenu)
     out.onChannel = GuideIsOnChannel(state)
+    GuideKeepMenuItem(out, state)
     return out
 end function
 
@@ -1404,3 +1407,10 @@ function GuideChannelBoxFor(model as object, focus as dynamic, nowMs as double, 
     details.overview = GuideOnNowText(GuideOnNowLine(row, nowMs, utcOffsetMinutes))
     return details
 end function
+
+' The menu row's focused entry survives a refresh of the model (the clock ticks the model every minute, and a lineup rebuild hands a new one): without this the focus fell back to Exit by itself. Only a state that is on the menu keeps it.
+sub GuideKeepMenuItem(into as object, from as object)
+    if from.onMenu and from.doesExist("menuItem")
+        into.menuItem = from.menuItem
+    end if
+end sub

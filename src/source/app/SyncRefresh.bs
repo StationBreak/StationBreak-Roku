@@ -151,3 +151,8 @@ function SyncIsWholeCount(value as dynamic) as boolean
     end if
     return false
 end function
+
+' Whether the background timer is armed again after an update ends or a walk is dropped: only in session mode with the lineup ready and the sign-in still the attempt's (`sameSignIn`); otherwise the timer stays stopped.
+function SyncRefreshRearmWanted(mode as dynamic, loadState as dynamic, sameSignIn as boolean) as boolean
+    return mode = "session" and loadState = "ready" and sameSignIn
+end function

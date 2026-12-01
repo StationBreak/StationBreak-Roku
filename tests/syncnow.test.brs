@@ -81,7 +81,7 @@ sub main()
     firstReading = { count: 100, atMs: clock }
     decisions = [
         ["a manual empty answer for a lineup that held items is suspect and leaves the stored reading alone", true, empty20, 1000, firstReading, clock + 20# * hour, "suspect", 100, clock],
-        ["a manual empty answer with nothing stored stores nothing", true, empty20, 1000, invalid, clock, "suspect", -1, 0#],
+        ["a manual empty answer with nothing stored leaves the stored reading unchanged (none)", true, empty20, 1000, invalid, clock, "suspect", -1, 0#],
         ["a first dip is suspect and stored with the time (background)", false, big, 1000, invalid, clock, "suspect", 100, clock],
         ["a first dip pressed by hand is suspect and stored", true, big, 1000, invalid, clock, "suspect", 100, clock],
         ["an agreeing reading too soon (seconds later) is suspect and the stored one is unchanged", true, similar, 1000, firstReading, clock + 5000#, "suspect", 100, clock],
@@ -94,7 +94,7 @@ sub main()
         ["a listing that is not a big drop goes to the trial and clears the reading", false, fine, 1000, firstReading, clock, "trial", -1, 0#],
         ["a small lineup (under 20 items) with an empty answer: background goes to the trial, which discards it", false, empty20, 10, invalid, clock, "trial", -1, 0#],
         ["a small lineup (under 20 items) with an empty answer: an Update library is not a usable listing only if the lineup held items", true, empty20, 10, invalid, clock, "suspect", -1, 0#],
-        ["a clock that is not a time never confirms and stores nothing", false, similar, 1000, firstReading, invalid, "suspect", 100, clock],
+        ["a clock that is not a time never confirms and leaves the stored reading unchanged", false, similar, 1000, firstReading, invalid, "suspect", 100, clock],
         ["a stored reading with no usable time is forgotten", false, similar, 1000, { count: 100, atMs: invalid }, clock, "suspect", 104, clock],
         ["a result that is not a snapshot is suspect", false, invalid, 1000, invalid, clock, "suspect", -1, 0#],
         ["a held count that is not known never confirms", false, big, invalid, firstReading, clock + hour, "suspect", 100, clock]
@@ -110,6 +110,41 @@ sub main()
         check("decision: " + row[0] + " (" + got.action + ")", got.action = row[6] and storedOk)
     end for
     check("two quick manual presses on the same partial listing never commit it", SyncNowApplyDecision(true, big, 1000, SyncNowApplyDecision(true, big, 1000, invalid, clock).dropSeen, clock + 3000#).action = "suspect")
+
+    ' ---- the clock of the moment it finished: only a Double, a boxed Double or a LongInteger of a plausible epoch is a time; the SHOWN line is asserted end to end ----
+    boxed = CreateObject("roDouble")
+    boxed.SetDouble(1760003723457#)
+    stamp = 1760003723457#
+    shapes = [
+        ["a Double", 1760003723457#, "Updated at 4:55 AM"],
+        ["a boxed Double", boxed, "Updated at 4:55 AM"],
+        ["a LongInteger", 1760003723457&, "Updated at 4:55 AM"],
+        ["a Float of epoch ms (about two minutes coarse)", CSng(1760003723457#), "Updated"],
+        ["an Integer of seconds", CInt(1760003723), "Updated"],
+        ["a Float of seconds", CSng(1760003723), "Updated"],
+        ["a Double that is not an epoch (a small number)", 5000#, "Updated"],
+        ["a Double just under 1e12 ms (September 2001, below the plausibility window)", 999999999999#, "Updated"],
+        ["a string of digits", "1760003723457", "Updated"],
+        ["invalid", invalid, "Updated"],
+        ["NaN", 0# / 0#, "Updated"],
+        ["Infinity", 1# / 0#, "Updated"]
+    ]
+    for each row in shapes
+        doneState = { phase: "done", startedMs: stamp - 1000#, doneAtMs: row[1], kind: "" }
+        check("the shown line for " + row[0] + " is exactly " + row[2], SyncNowShownLine(doneState, -300) = row[2])
+    end for
+    check("SyncClockMs returns the very number for a Double, a boxed Double and a LongInteger, and nothing for the rest", SyncClockMs(stamp) = stamp and SyncClockMs(boxed) = stamp and SyncClockMs(1760003723457&) = stamp and SyncClockMs(CSng(stamp)) = invalid and SyncClockMs(CInt(1760003723)) = invalid and SyncClockMs("x") = invalid and SyncClockMs(true) = invalid and SyncClockMs([1]) = invalid)
+    check("the local time follows the offset: UTC plus 5 hours and minus 5 hours", SyncNowShownLine({ phase: "done", doneAtMs: stamp }, 0) = "Updated at 9:55 AM" and SyncNowShownLine({ phase: "done", doneAtMs: stamp }, 300) = "Updated at 2:55 PM")
+    check("only a done state shows a time, and a running or failed one shows its own line", SyncNowShownLine({ phase: "running", doneAtMs: stamp }, -300) = "Updating…" and SyncNowShownLine({ phase: "failed", kind: "network" }, -300) = "Couldn't reach the server. Nothing changed." and SyncNowShownLine(invalid, -300) = "" and SyncNowShownLine({ phase: "idle" }, -300) = "")
+    check("a finished update shows the time of its finish end to end", SyncNowShownLine(SyncNowFinish(pressed.state, { kind: "done", failure: "" }, stamp), -300) = "Updated at 4:55 AM")
+    check("the policy's gate refuses a Float and an Integer too (they are not epoch milliseconds)", not SyncIsMs(CSng(stamp)) and not SyncIsMs(CInt(1760003723)))
+    check("a finished update with a time reads Updated at <time>, and with none never reads a dangling Updated at", SyncDoneLine("8:12 PM") = "Updated at 8:12 PM" and SyncDoneLine("") = "Updated")
+
+    ' ---- dropping a joined snapshot on a timeout ----
+    check("a timeout drops the waiting snapshot only if the update joined it", SyncNowDropsPending(true, true) and not SyncNowDropsPending(false, true) and not SyncNowDropsPending(true, false) and not SyncNowDropsPending(false, false))
+    check("after a drop the item count is the one from before the commit; an unknown count stays UNKNOWN (never the dropped snapshot's count)", SyncRefreshCountAfterDrop(1000) = 1000 and SyncRefreshCountAfterDrop(0) = 0 and SyncRefreshCountAfterDrop(invalid) = invalid and SyncRefreshCountAfterDrop("5") = invalid and SyncRefreshCountAfterDrop(-1) = invalid)
+    check("the update that causes a commit ends at the commit (finish), so a later timeout of it does nothing and drops nothing", SyncNowTimeout(SyncNowFinish(pressed.state, { kind: "done", failure: "" }, stamp)).phase = "done" and SyncNowIsRunning(SyncNowFinish(pressed.state, { kind: "done", failure: "" }, stamp)) = false)
+    check("a dropped small snapshot no longer skews the big-drop comparison: the decision uses the restored count", SyncNowApplyDecision(false, { ok: true, value: { items: bigItems(100), series: {}, collections: {} } }, SyncRefreshCountAfterDrop(1000), invalid, 5000000#).action = "suspect" and SyncNowApplyDecision(false, { ok: true, value: { items: bigItems(100), series: {}, collections: {} } }, SyncRefreshCountAfterDrop(invalid), invalid, 5000000#).action = "suspect")
 
     ' ---- finishing, cancelling, the bound ----
     running = pressed.state

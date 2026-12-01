@@ -2382,9 +2382,9 @@ jellyfinSection(
 jellyfinSection(
   "4y sync now",
   "sync now",
-  ["app/SyncPolicy", "app/SyncRefresh", "app/SyncNow"],
+  ["app/SyncPolicy", "app/SyncRefresh", "ui/GuideModel", "app/SyncNow"],
   "syncnow.test.brs",
-  71,
+  80,
 );
 
 // 4z. The gap fill (Roku item 4, PR 6a): core/GapFill.bs, pure, against the reference's GapFillTest and its pinned order. Unwired.
@@ -4098,6 +4098,8 @@ const logNumberReviewed = {
   invalid: "nothing printed",
   0: "a constant",
   "len(details.title)": "a title's length, not the title",
+  "len(shown)":
+    "the length of the Update library line as shown (a count), never its text",
   "act.code":
     "the Quick Connect code: owner decision 2026-11-14, debug builds only, ephemeral (one-minute lifetime)",
   traceHidden: "a count of hidden channels",
@@ -5140,13 +5142,50 @@ section("6q component script closure", () => {
         scene.match(/m\.refreshDropSeen = (?!invalid|decision\.dropSeen)/g) ||
         []
       ).length === 0 &&
+      !/refreshDropSeen\.(addReplace|setEntry|append|push|delete|clear|\w+\()/.test(
+        scene,
+      ) &&
+      !/refreshDropSeen\[/.test(scene) &&
+      /if SyncNowIsRunning\(m\.syncNow\)\s+cancelSyncNow\(\)\s+dropRefreshNodes\(\)\s+rearmRefreshIfReady\(\)\s+end if/.test(
+        subOf(scene, "openLibraries"),
+      ) &&
+      /if SyncNowDropsPending\(m\.syncJoinedPending, m\.pendingSnapshot <> invalid\)\s+m\.pendingSnapshot = invalid\s+m\.refreshItems = SyncRefreshCountAfterDrop\(m\.refreshItemsBefore\)\s+m\.refreshItemsBefore = invalid\s+end if/.test(
+        subOf(scene, "onSyncNowTimeout"),
+      ) &&
+      (
+        subOf(scene, "onSyncNowTimeout").match(
+          /m\.pendingSnapshot = invalid/g,
+        ) || []
+      ).length === 1 &&
+      /SyncNowShownLine\(m\.syncNow, m\.offsetMinutes\)/.test(
+        subOf(scene, "publishSyncNow"),
+      ) &&
+      !/SyncIsMs\(|SyncClockMs\(|clockNowMsFine\(/.test(
+        subOf(scene, "publishSyncNow"),
+      ) &&
+      /JfDebugTrace\("update:doneat"/.test(subOf(scene, "traceUpdateLine")) &&
+      /SyncRefreshRearmWanted\(/.test(subOf(scene, "rearmRefreshIfReady")) &&
+      /m\.refreshItemsBefore = invalid/.test(subOf(scene, "startLineupTask")) &&
+      /if m\.pendingSnapshot = invalid\s+m\.refreshItemsBefore = m\.refreshItems\s+end if\s+m\.refreshItems = snapshot\.items\.count\(\)\s+m\.pendingSnapshot = snapshot/.test(
+        subOf(scene, "onTrialResult"),
+      ) &&
+      /syncLineLabel/.test(strip("GuideOverlay.bs")) &&
+      /<Label id="syncLineLabel"[^>]*height="64"[^>]*maxLines="2"/.test(
+        fs.readFileSync(
+          path.join(root, "src", "components", "GuideOverlay.xml"),
+          "utf-8",
+        ),
+      ) &&
       (scene.match(/m\.refreshDropSeen = decision\.dropSeen/g) || []).length ===
         1 &&
       !/SyncRefreshDropVerdict|SyncNowAnswer\(result, m\.refreshItems\)[\s\S]*startTrial/.test(
         subOf(scene, "onRefreshResult"),
       ) &&
       /finishSyncNow\(/.test(subOf(scene, "startLineupTask")) &&
-      /refreshTimer\.control = "stop"/.test(subOf(scene, "onSyncNowTimeout")) &&
+      /rearmRefreshIfReady\(\)/.test(subOf(scene, "onSyncNowTimeout")) &&
+      /refreshTimer\.control = "stop"/.test(
+        subOf(scene, "rearmRefreshIfReady"),
+      ) &&
       /SyncRefreshOn\(\)/.test(subOf(scene, "startSyncNow")) &&
       /resetSyncNow\(\)/.test(subOf(scene, "startLibraryLoad")) &&
       /stopLibraryTask\(\)[\s\S]*resetSyncNow\(\)/.test(
@@ -5156,10 +5195,33 @@ section("6q component script closure", () => {
         subOf(scene, "resetSyncNow"),
       ) &&
       /ResultGateSameSignIn\(gateView\(true\)\)/.test(
-        subOf(scene, "onSyncNowTimeout"),
+        subOf(scene, "rearmRefreshIfReady"),
       ) &&
       /GuideUpdateChipOn\(\)/.test(strip("GuideOverlay.bs")),
     "the Update library chip starts its own request, shows a loading screen, has an address, token or print in it, or an answer, a load or a sign-out can leave it running",
+  );
+  // SyncNow.bs calls GuideClockText (GuideModel.bs), SyncPolicy.bs and SyncRefresh.bs, which are resolved at runtime: every component that includes it must include those too (the compiler also fails on a missing function, and its Needs header is read above).
+  const syncNowHosts = fs
+    .readdirSync(path.join(root, "src", "components"))
+    .filter((f) => f.endsWith(".xml"))
+    .filter((f) =>
+      /source\/app\/SyncNow\.bs/.test(
+        fs.readFileSync(path.join(root, "src", "components", f), "utf-8"),
+      ),
+    );
+  record(
+    "every component that includes SyncNow.bs also includes GuideModel.bs, SyncPolicy.bs and SyncRefresh.bs",
+    syncNowHosts.length > 0 &&
+      syncNowHosts.every((f) => {
+        const xml = fs.readFileSync(
+          path.join(root, "src", "components", f),
+          "utf-8",
+        );
+        return ["ui/GuideModel", "app/SyncPolicy", "app/SyncRefresh"].every(
+          (need) => xml.includes(`source/${need}.bs`),
+        );
+      }),
+    `SyncNow.bs is included without the files it calls in: ${syncNowHosts.join(", ")}`,
   );
   const pickerRender = subOf(pickerScene, "render");
   // The picker's key wiring (a device batch found a CheckList that wrapped past its last row, so Continue could not be reached, and a focus that jumped to the first row after every OK): the list is a

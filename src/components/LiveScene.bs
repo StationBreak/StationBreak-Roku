@@ -53,6 +53,8 @@ sub init()
     m.refreshTask = invalid
     m.refreshRevision = -1
     m.refreshItems = invalid
+    m.refreshItemsBefore = invalid
+    m.syncJoinedPending = false
     m.pendingSnapshot = invalid
     m.trialTask = invalid
     m.refreshStartedMs = invalid
@@ -174,6 +176,7 @@ sub startLineupTask()
         m.task.snapshot = m.pendingSnapshot
         m.task.cache = {}
         m.pendingSnapshot = invalid
+        m.refreshItemsBefore = invalid
         ' An Update library that joined this hand-off is done.
         finishSyncNow({ kind: "done", failure: "" })
     end if
@@ -549,6 +552,13 @@ sub openLibraries()
         return
     end if
     closeGuide()
+    ' An Update library that is running ends here (back to idle: the screen over the picture is its own business, and a walk that finished behind it would leave a line nobody asked for). A committed snapshot the update had joined is
+    ' still handed to the lineup later, with no line (the update is over); every open of Libraries re-arms the background timer, which is fine (the timer only restarts its count).
+    if SyncNowIsRunning(m.syncNow)
+        cancelSyncNow()
+        dropRefreshNodes()
+        rearmRefreshIfReady()
+    end if
     task = CreateObject("roSGNode", "LibrariesTask")
     task.observeField("result", "onPeekResult")
     m.peekTask = task
@@ -1086,6 +1096,10 @@ sub onTrialResult(event as object)
     stopTrial()
     if verdict = "commit" and snapshot <> invalid
         ' Committed: the scene's own task takes the snapshot when it is idle (startLineupTask), and the lineup is rebuilt from it by the existing path. A refused or empty trial is discarded: nothing changed.
+        ' The count the lineup really holds is remembered only by the FIRST commit that is still waiting (a second commit over a waiting one must not overwrite it with the first snapshot's count).
+        if m.pendingSnapshot = invalid
+            m.refreshItemsBefore = m.refreshItems
+        end if
         m.refreshItems = snapshot.items.count()
         m.pendingSnapshot = snapshot
         if m.task.state <> "run"
@@ -1125,6 +1139,7 @@ sub startSyncNow()
     m.syncNowTimer.control = "stop"
     m.syncNowTimer.duration = SyncNowTimeoutMs() / 1000#
     m.syncNowTimer.control = "start"
+    m.syncJoinedPending = m.pendingSnapshot <> invalid
     if SyncNowShouldLaunch(m.refreshTask <> invalid or m.trialTask <> invalid, m.pendingSnapshot <> invalid)
         m.refreshTimer.control = "stop"
         launchRefresh()
@@ -1137,6 +1152,7 @@ sub finishSyncNow(answer as object)
     if not SyncNowIsRunning(m.syncNow)
         return
     end if
+    m.syncJoinedPending = false
     m.syncNow = SyncNowFinish(m.syncNow, answer, clockNowMsFine())
     m.syncNowTimer.control = "stop"
     publishSyncNow()
@@ -1146,12 +1162,14 @@ end sub
 ' The chip's state and line go back to idle whatever they were (a finished update's line is a stale one for the next sign-in or the next load).
 sub resetSyncNow()
     m.syncNowTimer.control = "stop"
+    m.syncJoinedPending = false
     m.syncNow = SyncNowIdle()
     publishSyncNow()
 end sub
 
 sub cancelSyncNow()
     m.syncNowTimer.control = "stop"
+    m.syncJoinedPending = false
     previous = m.syncNow
     m.syncNow = SyncNowCancel(m.syncNow)
     if SyncNowIsRunning(previous)
@@ -1166,21 +1184,38 @@ sub onSyncNowTimeout()
     end if
     m.syncNow = SyncNowTimeout(m.syncNow)
     dropRefreshNodes()
-    if m.mode = "session" and m.loadState = "ready" and ResultGateSameSignIn(gateView(true))
+    ' A committed snapshot the update had JOINED is dropped with it, so "The server had a problem. Nothing changed." is true (the lineup keeps the snapshot it has), and the item count goes back to what the lineup holds.
+    if SyncNowDropsPending(m.syncJoinedPending, m.pendingSnapshot <> invalid)
+        m.pendingSnapshot = invalid
+        m.refreshItems = SyncRefreshCountAfterDrop(m.refreshItemsBefore)
+        m.refreshItemsBefore = invalid
+    end if
+    m.syncJoinedPending = false
+    rearmRefreshIfReady()
+    publishSyncNow()
+end sub
+
+' The background timer goes on only while the lineup is ready and the sign-in is still the attempt's; otherwise it is stopped.
+sub rearmRefreshIfReady()
+    if SyncRefreshRearmWanted(m.mode, m.loadState, ResultGateSameSignIn(gateView(true)))
         armRefresh()
     else
         m.refreshTimer.control = "stop"
     end if
-    publishSyncNow()
 end sub
 
 ' Hands the line under the chip to the guide.
 sub publishSyncNow()
-    timeText = ""
-    if m.syncNow.phase = "done" and SyncIsMs(m.syncNow.doneAtMs)
-        timeText = GuideClockText(m.syncNow.doneAtMs, m.offsetMinutes)
+    shown = SyncNowShownLine(m.syncNow, m.offsetMinutes)
+    traceUpdateLine(shown)
+    m.guide.syncLine = shown
+end sub
+
+' DEBUG BUILDS ONLY: the shape of the moment a finished update recorded and how long the line is (fixed words and numbers: no time text, no title, no token), so a device that shows "Updated" with no time can say why.
+sub traceUpdateLine(shown as string)
+    if m.syncNow.phase = "done"
+        JfDebugTrace("update:doneat", { reason: JfDebugWord(type(m.syncNow.doneAtMs)) }, len(shown))
     end if
-    m.guide.syncLine = SyncNowLine(m.syncNow, timeText)
 end sub
 
 ' Asks the server once whether it still takes the stored session (SnapshotTask with checkOnly: it reads the stored session itself, so no

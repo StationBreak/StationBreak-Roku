@@ -135,6 +135,12 @@ sub main()
         check("may run: " + row[0], SyncRefreshMayRun(row[1], row[2], row[3], row[4]) = row[5])
     end for
 
+    ' ---- the timer is armed again only for a ready session mode on the same sign-in ----
+    rearm = [["ready, session, same sign-in", "session", "ready", true, true], ["another sign-in", "session", "ready", false, false], ["not ready", "session", "loading", true, false], ["refused", "session", "refused", true, false], ["not session mode", "standin", "ready", true, false], ["no mode", invalid, invalid, true, false]]
+    for each row in rearm
+        check("rearm: " + row[0], SyncRefreshRearmWanted(row[1], row[2], row[3]) = row[4])
+    end for
+
     ' ---- the trial: a refreshed snapshot may replace the lineup's only if the engine built a lineup from it with something to flip through ----
     built = { source: "snapshot", lineup: {}, model: {}, revision: 1 }
     trials = [
