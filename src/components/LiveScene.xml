@@ -93,6 +93,7 @@
         <Timer id="piTimer" repeat="false" duration="0.15" />
         <Timer id="transportTimer" repeat="true" duration="0.5" />
         <Timer id="tickTimer" repeat="true" duration="60" control="start" />
+        <Timer id="guideClockTimer" repeat="false" duration="60" />
         <Timer id="refreshTimer" repeat="true" duration="21600" />
         <Timer id="syncNowTimer" repeat="false" duration="900" />
     </children>

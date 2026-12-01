@@ -205,3 +205,16 @@ Findings of the device batch and what was done (each with a headless test where 
 
 **Tests moved:** table rows that put a `CSng` into an array or associative array and expected rejection (`syncpolicy`, `syncnow`) are replaced by direct calls and (name, value) rows, because on a device those rows would read back as roFloat and be accepted (the device sweep runs these files).
 
+## The open guide's top clock was stale on the device (found in the bridge's JOB 6 run; fixed here)
+**Symptom** (104 shots, Roku #74): the header read the wall clock up to 1 to 2 minutes late, refreshed about every 1.5 minutes, and once jumped 3:21 to 3:23 (3:22 never shown). Never ahead.
+
+**Root cause (two, both in how the guide's `nowSeconds` was set).**
+1. Nothing refreshed the clock between model rebuilds. `LiveScene` handed the guide `nowSeconds` only when the guide opened and when a lineup result arrived (`onLineup`); the result's clock is the START of the build (`LineupTask.nowSeconds`, set by the 60 s `tickTimer`, whose phase is fixed when the scene is created, and a tick is skipped while a build runs). So the clock lagged by up to a minute plus the build time, about 90 s on the device.
+2. The `onLineup` path set it with `CInt(m.model.nowMs / 1000#)`: `CInt` of a Double takes a Float on a device (`JfWire.bs`, device sweep 2026-11-13), 24 bits, so a value of this size (about 1.76e9) lands on steps of 128 s. That is the skipped minute (3:21 to 3:23) and part of the lag; `openGuide`, which used `clockNowSeconds()` (a real Integer), was right on open.
+
+**Fix.** `onLineup` now sets `clockNowSeconds()`. While the guide is open a one-shot `guideClockTimer` fires at the next minute boundary of the fine clock (`GuideNextMinuteDelayMs(clockNowMsFine())`, 1 to 60000 ms, never 0; a clock that is not a finite time gives a whole minute) and is re-armed each time, so a wake a little early shows the minute before once and re-aligns, as Fire's `GuideViewModel.tickLoop` does (it ticks at the next minute, re-aligns from the clock and never ticks a moment twice). It sets `nowSeconds`; `GuideOverlay` redraws on a new `nowSeconds` without a model rebuild (the clock label and the Now marker share `currentNowMs`). Armed on open, stopped on close. THE SWITCH: `GuideClockTimerOn()` in `GuideModel.bs` (false restores the old behaviour apart from the `CInt` fix).
+
+**Not changed:** the guide's cells and "on now" marks still come from the model, rebuilt on the 60 s lineup tick as before; only the clock text and the Now marker move at the boundary.
+
+**Tests:** `GuideNextMinuteDelayMs` rows (exactly on a minute, 1 ms past, 59.999 s in, 23:59:59.999, a sweep over 130 s that every delay is 1 to 60000 and lands on a boundary, infinity, NaN, 1e144, 2^53), the runner pin `the open guide's clock ...` (fails on the old CInt line), and the device check below.
+
