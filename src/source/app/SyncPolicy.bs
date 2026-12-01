@@ -4,7 +4,7 @@
 ' reference at 94c4c413): SyncRetryPolicy.kt, SyncTriggerPolicy.kt and the Update library lines of GuideSettings.kt / the guide's strings.xml. It depends on no other file and nothing in the app calls it
 ' yet: later PRs wire it, so a PR that wires it owns its behaviour.
 '
-' TIMES. A time is wall-clock milliseconds since the epoch, about 1.8e12: only a Double or a LongInteger holds that. An Integer (32 bits) or a Float (about 24 bits of precision, so minutes of error at that
+' TIMES. A time is wall-clock milliseconds since the epoch, about 1.8e12: only a Double or a LongInteger holds that (a Double read back from a container may be NAMED roFloat on a device and is accepted, see SyncIsMsKind). An Integer (32 bits) or an unboxed Float (about 24 bits of precision, so minutes of error at that
 ' size) is REJECTED, never used: a caller that converts seconds must widen first, as in `(0# + dateTime.AsSeconds()) * 1000#` (roDateTime.AsSeconds() is an Integer; multiplying it by 1000 in Integer
 ' arithmetic overflows silently). A value that is not a finite Double or LongInteger is "not a time".
 '
@@ -203,13 +203,24 @@ function SyncIsText(value as dynamic) as boolean
     return kind = "String" or kind = "roString"
 end function
 
-' A time in milliseconds: a finite Double or LongInteger. Integer and Float are rejected (see the header); NaN and Infinity are not finite (their difference from themselves is not 0).
-function SyncIsMs(value as dynamic) as boolean
-    kind = type(value)
-    if kind <> "Double" and kind <> "roDouble" and kind <> "LongInteger" and kind <> "roLongInteger"
+' Whether a type NAME can be a time in milliseconds. A Double and a LongInteger can; so can the boxed Float name `roFloat`, because on a device a Double that has been stored in an associative array, an array or a node field reports `roFloat` yet keeps its exact value
+' (device probe 2/3, Roku #74: diff 0, and Double again once read into arithmetic). A plain unboxed `Float` (a computed single-precision variable) is a real loss (minutes coarse at this size) and Integer cannot hold it: both stay rejected. A genuine boxed Float cannot be told
+' from the quirk by name; the numeric guards (finite, and above 1e12 where a clock is read) are the same for both.
+function SyncIsMsKind(kind as string) as boolean
+    return kind = "Double" or kind = "roDouble" or kind = "LongInteger" or kind = "roLongInteger" or kind = "roFloat"
+end function
+
+' A time in milliseconds: a finite value whose type name SyncIsMsKind accepts, given (name, value) so a test can pass the device's name with an exact value.
+function SyncIsMsOf(kind as string, value as dynamic) as boolean
+    if not SyncIsMsKind(kind)
         return false
     end if
     return value - value = 0
+end function
+
+' A time in milliseconds: a finite Double, LongInteger or boxed Double (a roFloat name, see SyncIsMsKind). Integer and an unboxed Float are rejected (see the header); NaN and Infinity are not finite (their difference from themselves is not 0).
+function SyncIsMs(value as dynamic) as boolean
+    return SyncIsMsOf(type(value), value)
 end function
 
 function SyncIsWhole(value as dynamic) as boolean
