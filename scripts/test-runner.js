@@ -2393,7 +2393,7 @@ jellyfinSection(
   "gap fill",
   ["core/U64", "core/Primitives", "core/Orderings", "core/GapFill"],
   "gapfill.test.brs",
-  65,
+  67,
 );
 
 // 4za. The lost-block repair of a lineup (Roku item 4, PR 6a): app/LineupRepair.bs, pure and unwired, with the evidence that a plain swap of the pool re-lays the day out (over the real day builder).

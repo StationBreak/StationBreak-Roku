@@ -149,6 +149,12 @@ sub main()
     for each row in floorRows
         check("floor of " + Str(row[0]).trim() + " is " + Str(row[1]).trim(), GapFillFloor(row[0]) = row[1])
     end for
+    huge = 1000000000000000000# * 1000000000000000000# * 1000000000000000000#
+    inf = huge * huge * huge * huge * huge * huge * huge
+    nan = inf - inf
+    zeros = [0, 0, 0, 0, 0, 0, 0, 0]
+    check("a number that is not a time gives eight zero bytes, and never stalls: NaN, infinity, minus infinity, 1e54, 2^53, -2^53", sameList(GapFillMsToU64(nan), zeros) and sameList(GapFillMsToU64(inf), zeros) and sameList(GapFillMsToU64(0# - inf), zeros) and sameList(GapFillMsToU64(huge), zeros) and sameList(GapFillMsToU64(9007199254740992#), zeros) and sameList(GapFillMsToU64(-9007199254740992#), zeros))
+    check("the largest accepted slot start, 2^53 - 1, is its exact eight bytes", sameList(GapFillMsToU64(9007199254740991#), [255, 255, 255, 255, 255, 255, 31, 0]))
 
     ' ---- the UTF-8 bytes of a channel id, as the reference's encodeToByteArray gives them (actual bytes, not a count) ----
     check("ASCII is its own bytes", sameList(GapFillUtf8("ab"), [97, 98]))

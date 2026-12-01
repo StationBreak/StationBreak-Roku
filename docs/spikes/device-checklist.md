@@ -42,6 +42,13 @@ firmware.
 - [ ] **`roTimespan` and string building.** The day's `SchedWholeText` builds the epoch number text for the seed; confirm it
       gives `-1`, `0` and `20760` on a device (`Str()` writes a leading space, `toStr()` of a large Double may use an exponent).
 
+## Double arithmetic on a device (catalog sync, #195/#196 reviews)
+
+- [ ] **Is Double `+`, `-`, `*`, `/` exact on a device, and what type does it have?** `JfFloor`, `GuideFloorDiv`, `GapFillFloor` and every exact time construction assume it; the 2026-11-13 device sweep (4c41b30) measured only that `Int()`, `Fix()` and `CInt()` of a Double take a Float. Run
+      `node --env-file=.env scripts/device-test.js deviceprobe3.test.brs core/GapFill` on a device and record every `PROBE3` line: `(16777217# + 2^52) - 2^52` is 16777217, `256# * 6890496# + 193#` is 1763967169, `(1760003723# * 1000#) + 457#` is 1760003723457, `1760003723457# / 256#`, `GapFillFloor` at 16777217.5 and 1760003723457.75, the bytes of 1760003723457 (193, 144, 101, 200, 153, 1, 0, 0), and a Double stored in an associative array. Each line says `type=` (roDouble vs roFloat) and `exact=yes|NO`.
+      If any reads `NO` or roFloat, JfFloor, GuideFloorDiv and GapFill are unsound on the device and nothing more is built on them until the construction is redone (LongInteger is the candidate, with its own device check).
+- [ ] **Catalog sync clock types and the shown minute** (also under the Update library item above): `update:doneat` reads roLongInteger, `update:doneatsec` an Integer, `update:finetype` and `update:guidetype` must not read roFloat; the guide's top clock at :59.0 to :59.9 s and at 11:59 and 23:59 shows the ending minute, never the next one and never "12:00 PM" at 23:59.
+
 ## Kid hold and grown-up hold (#7, slice 1)
 
 - [ ] **Kotlin whitespace on a device.** `KotlinText.bs` makes Kotlin's blank and trim from `Replace(Chr(code), " ")` for each of
