@@ -762,6 +762,21 @@ function GuideMenuItems() as object
     return GuideMenuItemsFor(GuideUpdateChipOn())
 end function
 
+' THE SWITCH of the open guide's minute-aligned clock (the top clock and the Now marker): true re-reads the clock at each minute boundary while the guide is open (LiveScene's guideClockTimer); false leaves it to the lineup tick as before (it then
+' lagged the wall clock by up to a minute plus the build, the device showed 3:21 at 3:23).
+function GuideClockTimerOn() as boolean
+    return true
+end function
+
+' Milliseconds from `nowMs` to the next minute boundary, from 1 to 60000 (exactly on a boundary is a whole minute, never 0, so a timer never spins). A clock that is not a finite number, or of 2^53 and more (where the floor's corrections could stall), gives a whole minute. Fire's guide ticks at the next minute (GuideViewModel.tickLoop):
+' a timer that wakes a little early reads the minute before, and the next delay (1 ms or a few) re-aligns it.
+function GuideNextMinuteDelayMs(nowMs as double) as double
+    if nowMs - nowMs <> 0# or nowMs >= 9007199254740992# or nowMs <= -9007199254740992#
+        return 60000#
+    end if
+    return 60000# - GuideFloorMod(nowMs, 60000#)
+end function
+
 ' THE SWITCH of the Update library chip (Roku item 4, PR 5): true shows it in the menu row, false hides it (the menu is then Channels, Libraries, Sign out, Exit, as before).
 function GuideUpdateChipOn() as boolean
     return true
