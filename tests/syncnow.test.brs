@@ -164,15 +164,19 @@ sub main()
         ["1760054400 (2025-10-10 00:00 UTC) at -300 is 7:00 PM, the evening before", 1760054400, -300, "7:00 PM"],
         ["noon at +330: 06:30 UTC is 12:00 PM", 1760077800, 330, "12:00 PM"],
         ["11:59 PM at -300 across midnight", 1760158740, -300, "11:59 PM"],
-        ["the largest Integer at 0, +300 and -720", 2147483647, 0, "3:14 AM"],
+        ["the largest Integer at offset 0", 2147483647, 0, "3:14 AM"],
         ["the largest Integer at +300 (no overflow)", 2147483647, 300, "8:14 AM"],
         ["the largest Integer at -720", 2147483647, -720, "3:14 PM"],
-        ["a plain evening", 1760003723, -300, "4:55 AM"],
-        ["+840 (UTC+14) wraps the day forward", 1760054400, 840, "2:00 PM"],
-        ["-720 wraps the day backward", 1760054400, -720, "12:00 PM"]
+        ["a plain early morning (4:55 AM at -300)", 1760003723, -300, "4:55 AM"],
+        ["UTC+14 (+840): 00:00 UTC is 2:00 PM", 1760054400, 840, "2:00 PM"],
+        ["UTC-12 (-720): 00:00 UTC is 12:00 PM the day before", 1760054400, -720, "12:00 PM"]
     ]
     for each row in midnightRows
         check("clock text: " + row[0], SyncClockTextOfSeconds(CInt(row[1]), row[2]) = row[3])
+    end for
+    agreeRows = [[1760003723, -300], [1760003745, -300], [1760003759, -300], [1760003730, -300], [1760072385, -300], [1760072399, -300], [1760072370, -300], [1760072400, -300], [1760072445, -300], [1760115585, -300], [1760115570, -300], [1760115630, -300], [1760120985, 330], [1760133585, 840]]
+    for each row in agreeRows
+        check("the seconds clock text equals the guide's clock text (both floor) for " + row[0].toStr() + " at " + row[1].toStr(), SyncClockTextOfSeconds(CInt(row[0]), row[1]) = GuideClockText(0# + row[0] * 1000# + 457#, row[1]))
     end for
     check("the seconds clock text handles midnight and noon: 12:00 AM, 12:00 PM, 11:59 PM", SyncClockTextOfSeconds(1760054400, 0) = "12:00 AM" and SyncClockTextOfSeconds(1760054400 + 43200, 0) = "12:00 PM" and SyncClockTextOfSeconds(1760054400 + 86399, 0) = "11:59 PM")
     check("SyncClockSeconds reads only a real Integer in the window 1e9 to 2147483647, and nothing else (LongInteger included)", SyncClockSeconds(CInt(secs)) = secs and SyncClockSeconds(1760003723&) = invalid and SyncClockSeconds(CInt(2147483647)) = CInt(2147483647) and SyncClockSeconds(2147483648&) = invalid and SyncClockSeconds(CSng(secs)) = invalid and SyncClockSeconds(1760003723.5#) = invalid and SyncClockSeconds("1") = invalid and SyncClockSeconds(invalid) = invalid)
