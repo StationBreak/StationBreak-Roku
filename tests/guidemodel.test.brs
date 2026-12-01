@@ -520,6 +520,25 @@ sub main()
     check("box: a row with no identity has the name and what is on only", plainBox.subtitle = "" and plainBox.timeLine = "" and plainBox.overview <> "")
 
     ' ---------------------------------------------------------------- text
+    clockRows = [
+        ["4:55:23.457 (the old test moment)", 1760003723457#, -300, "4:55 AM"],
+        ["4:55:45.457: rounding would say 4:56", 1760003745457#, -300, "4:55 AM"],
+        ["4:55:59.999 is still 4:55", 1760003759999#, -300, "4:55 AM"],
+        ["4:55:30.000 exactly (the rounding edge)", 1760003730000#, -300, "4:55 AM"],
+        ["23:59:45 local: rounding made hour 24 and read 12:00 PM", 1760072385000#, -300, "11:59 PM"],
+        ["23:59:59", 1760072399000#, -300, "11:59 PM"],
+        ["23:59:30 exactly", 1760072370000#, -300, "11:59 PM"],
+        ["00:00:00 exactly", 1760072400000#, -300, "12:00 AM"],
+        ["00:00:45", 1760072445000#, -300, "12:00 AM"],
+        ["11:59:45 AM: rounding would say 12:00 PM", 1760115585000#, -300, "11:59 AM"],
+        ["11:59:30 AM exactly", 1760115570000#, -300, "11:59 AM"],
+        ["12:00:30 PM: rounding would say 12:01 PM", 1760115630000#, -300, "12:00 PM"],
+        ["23:59:45 at +330", 1760120985000#, 330, "11:59 PM"],
+        ["11:59:45 AM at +840", 1760133585000#, 840, "11:59 AM"]
+    ]
+    for each row in clockRows
+        check("clock floors to the minute: " + row[0], GuideClockText(row[1], row[2]) = row[3])
+    end for
     check("clock: 10:05 PM", GuideClockText(base + minutes(22 * 60 + 5), -300) = "10:05 PM")
     check("clock: midnight is 12:00 AM", GuideClockText(base + minutes(1440), -300) = "12:00 AM")
     check("clock: noon is 12:00 PM", GuideClockText(base + minutes(12 * 60), -300) = "12:00 PM")
