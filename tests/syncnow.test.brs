@@ -156,6 +156,7 @@ sub main()
     ' ---- the finish time as WHOLE epoch SECONDS next to the ms value (the device handed the ms value back as a Float: the debug trace said roFloat) ----
     secs = 1760003723
     secRows = [
+        ' This row passes whatever the Float ms is read as (rejected here, roFloat-named and accepted on a device): the Integer seconds take priority, so it pins the seconds path only; the Float ms rows are the (name, value) rows of SyncClockMsOf below.
         ["Integer seconds with a Float ms (the device's shape)", CSng(1760003723457#), CInt(secs), "Updated at 4:55 AM"],
         ["Integer seconds with no ms", invalid, CInt(secs), "Updated at 4:55 AM"],
         ["LongInteger seconds are not read (only a real Integer is a seconds value)", invalid, 1760003723&, "Updated"],

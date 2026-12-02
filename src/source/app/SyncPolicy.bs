@@ -6,7 +6,8 @@
 '
 ' TIMES. A time is wall-clock milliseconds since the epoch, about 1.8e12: only a Double or a LongInteger holds that (a Double read back from a container may be NAMED roFloat on a device and is accepted, see SyncIsMsKind). An Integer (32 bits) or an unboxed Float (about 24 bits of precision, so minutes of error at that
 ' size) is REJECTED, never used: a caller that converts seconds must widen first, as in `(0# + dateTime.AsSeconds()) * 1000#` (roDateTime.AsSeconds() is an Integer; multiplying it by 1000 in Integer
-' arithmetic overflows silently). A value that is not a finite Double or LongInteger is "not a time".
+' arithmetic overflows silently). A value that is not a finite Double, LongInteger or roFloat-named Double (see SyncIsMsKind) is "not a time".
+' PERSISTING a time: if `lastSuccessMs` is ever written to the registry, store it as a string or an integer-valued LongInteger, never as a JSON decimal or exponent number (ParseJson reads those as a single-precision Float, about 2.2 minute steps near 1.76e12, which the roFloat name would now let through), and re-check on load that it is above 1e12 on that field only. SyncIsMs itself has no magnitude floor: intervals and the monotonic clock are small times.
 '
 ' FAIL CLOSED, one rule: an input that is not what it says never starts the heavier pass. A time that is not a time (the last success or now) is never "stale"; an interval that is not a time, or is 0 or
 ' less, is OFF (nothing runs, from SyncPlanOnOpen and SyncPlanPeriodic). A last success that is a valid time AHEAD of a valid now is different: the clock went back, so Fire counts it stale and so does this.
