@@ -1158,6 +1158,7 @@ sub finishSyncNow(answer as object)
         return
     end if
     m.syncJoinedPending = false
+    JfDebugUpdateFinish(answer.kind, answer.failure)
     stamp = clockStampNow()
     m.syncNow = SyncNowFinish(m.syncNow, answer, stamp.ms, stamp.seconds)
     m.syncNowTimer.control = "stop"
@@ -1569,6 +1570,7 @@ sub onGuideAction(event as object)
     if action = invalid
         return
     end if
+    JfDebugGuideAction(action.kind)
     if action.kind = "tune"
         for each candidate in m.order
             if candidate.id = action.channelId
@@ -1681,6 +1683,14 @@ end sub
 ' ---------------------------------------------------------------------------------------------------------------- keys
 
 function onKeyEvent(key as string, press as boolean) as boolean
+    handled = handleKey(key, press)
+    if press
+        JfDebugKey(key, handled, m.guideOpen, m.channelsOpen)
+    end if
+    return handled
+end function
+
+function handleKey(key as string, press as boolean) as boolean
     if not press
         if (key = "rewind" or key = "fastforward" or key = "replay") and m.transport <> invalid and not m.guideOpen
             applyTransport(LiveTransportStepReleased(m.transport, clockNowMsFine()))

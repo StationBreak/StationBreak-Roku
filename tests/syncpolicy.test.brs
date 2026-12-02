@@ -63,10 +63,22 @@ sub main()
     now = 1800000000000#
     nowLong = 1800000000000&
     check("a Double and a LongInteger are times", SyncIsMs(now) and SyncIsMs(nowLong) and SyncIsMs(0#) and SyncIsMs(-5#))
-    badTimes = [["Integer", 7], ["Float", CSng(1800000000000#)], ["String", "7"], ["invalid", invalid], ["boolean", true], ["NaN", nan], ["Infinity", inf], ["minus Infinity", -inf], ["array", [1]]]
+    badTimes = [["Integer", 7], ["String", "7"], ["invalid", invalid], ["boolean", true], ["NaN", nan], ["Infinity", inf], ["minus Infinity", -inf], ["array", [1]]]
     for each row in badTimes
         check("a " + row[0] + " is not a time", not SyncIsMs(row[1]))
     end for
+    ' ---- the type NAME of a time, as a device gives it: a Double stored in an AA, array or node field reads roFloat and is exact (Roku #74), so the name is tested with the value, in rows (headless cannot produce the quirk) ----
+    kindRows = [
+        ["Double", now, true], ["roDouble", now, true], ["LongInteger", nowLong, true], ["roLongInteger", nowLong, true],
+        ["roFloat", now, true], ["roFloat", 0#, true],
+        ["Float", now, false], ["Integer", 7, false], ["roInt", 7, false], ["roInteger", 7, false], ["String", 7, false], ["roString", 7, false], ["Invalid", 7, false], ["roAssociativeArray", 7, false], ["Boolean", 7, false], ["", 7, false]
+    ]
+    for each row in kindRows
+        check("type name " + row[0] + " is " + row[2].toStr() + " as a time", SyncIsMsKind(row[0]) = row[2] and (SyncIsMsOf(row[0], row[1]) = row[2]))
+    end for
+    check("a roFloat-named value is still checked for being finite: NaN and Infinity are not times", not SyncIsMsOf("roFloat", nan) and not SyncIsMsOf("roFloat", inf) and not SyncIsMsOf("roFloat", -inf) and not SyncIsMsOf("Double", nan))
+    check("an unboxed Float variable is not a time, and a Float taken from a computed single is rejected too", not SyncIsMs(CSng(now)) and not SyncIsMsOf("Float", now))
+    check("the stale verdict decides the same for the device's roFloat-named times as for Doubles", SyncIsStale(now - 7# * hour, now, interval) and SyncIsMsOf(type(now), now))
     check("a LongInteger now is the same as a Double now", SyncIsStale(nowLong - 7# * hour, nowLong, interval) = SyncIsStale(now - 7# * hour, now, interval) and SyncIsStale(nowLong - 7# * hour, nowLong, interval))
 
     ' ---- when a refresh is due: rows of [last, now, interval, expected stale] ----
@@ -81,7 +93,6 @@ sub main()
         ["a last success ahead of now (the clock went back) is stale", now + 1#, now, interval, true],
         ["a LongInteger last success, over", now - 7# * hour, now, interval, true],
         ["an Integer last success is not a time: never stale", 12, now, interval, false],
-        ["a Float last success is not a time: never stale", CSng(1800000000000#), now, interval, false],
         ["an invalid last success: never stale", invalid, now, interval, false],
         ["an invalid now: never stale", now - 99# * hour, invalid, interval, false],
         ["a NaN now: never stale", now - 99# * hour, nan, interval, false],
