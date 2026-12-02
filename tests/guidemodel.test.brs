@@ -373,8 +373,16 @@ sub main()
     backThree = GuideStateKey(demoModel, backTwo.state, "back", "synthetic-channel-3", demoNow)
     check("back (3): exit is only asked for here", backThree.action.kind = "exit")
     check("the guide never exits on the first or second back", backOne.action.kind <> "exit" and backTwo.action.kind <> "exit")
-    check("menu: OK exits", GuideStateKey(demoModel, backTwo.state, "OK", "synthetic-channel-3", demoNow).action.kind = "exit")
-    check("menu: left, right and up do nothing", GuideStateKey(demoModel, backTwo.state, "left", "synthetic-channel-3", demoNow).state.onMenu and GuideStateKey(demoModel, backTwo.state, "right", "synthetic-channel-3", demoNow).state.onMenu and GuideStateKey(demoModel, backTwo.state, "up", "synthetic-channel-3", demoNow).state.onMenu)
+    ' Fire opens its menu on Channels (GuideViewModel.back), never on Exit: one OK there must not leave the app.
+    check("the menu Back opens is on Channels, and OK there opens Channels (it never exits)", GuideMenuItem(backTwo.state) = "channels" and GuideStateKey(demoModel, backTwo.state, "OK", "synthetic-channel-3", demoNow).action.kind = "channels")
+    check("a menu state with no menuItem field is on Channels, not Exit", GuideMenuItem(GuideStateOf(invalid, 0#, 0, true)) = "channels")
+    exitMenu = GuideStateOf(backTwo.state.focus, backTwo.state.viewportStartMs, backTwo.state.firstVisibleRow, true)
+    exitMenu.menuItem = "exit"
+    check("menu: OK on the Exit entry exits (Fire's Select on Exit)", GuideStateKey(demoModel, exitMenu, "OK", "synthetic-channel-3", demoNow).action.kind = "exit")
+    ' A freshly opened menu: the hint and a refresh agree with where it landed.
+    check("fresh menu: the hint says OK opens Channels and Back exits live TV", GuideHints(demoModel, backTwo.state, "synthetic-channel-3", demoNow).ok = "OK  Channels" and GuideHints(demoModel, backTwo.state, "synthetic-channel-3", demoNow).back = "Back  Exit live TV")
+    check("fresh menu: a model refresh keeps it on Channels (never Exit)", GuideMenuItem(GuideStateRefresh(demoModel, backTwo.state, "synthetic-channel-3", demoNow)) = "channels" and GuideStateRefresh(demoModel, backTwo.state, "synthetic-channel-3", demoNow).onMenu)
+    check("menu: left and up do nothing from Channels (no wrap), right moves on", GuideMenuItem(GuideStateKey(demoModel, backTwo.state, "left", "synthetic-channel-3", demoNow).state) = "channels" and GuideMenuItem(GuideStateKey(demoModel, backTwo.state, "right", "synthetic-channel-3", demoNow).state) = "libraries" and GuideStateKey(demoModel, backTwo.state, "up", "synthetic-channel-3", demoNow).state.onMenu)
     leave = GuideStateKey(demoModel, backTwo.state, "down", "synthetic-channel-3", demoNow)
     check("menu: down returns to the playing cell", leave.state.onMenu = false and sameFocus(leave.state.focus, state.focus))
     check("back with nothing playing and nothing focused goes to the menu", GuideBackAction(demoModel, state, invalid, demoNow) = "toMenu")
@@ -419,8 +427,8 @@ sub main()
     check("hint: on the menu", GuideHints(demoModel, backTwo.state, "synthetic-channel-3", demoNow).back = "Back  Exit live TV")
     check("hint: OK on the cell on air now watches", GuideHints(demoModel, state, "synthetic-channel-3", demoNow).ok = "OK  Watch")
     ' The menu row: Channels, Libraries, Sign out, then Exit (where Back lands).
-    menu = backTwo.state
-    check("menu: Back lands on Exit", GuideMenuItem(menu) = "exit")
+    menu = exitMenu
+    check("menu: Back lands on Channels (Fire), and the Exit entry is the last one", GuideMenuItem(backTwo.state) = "channels" and GuideMenuItem(menu) = "exit")
     toSignOut = GuideStateKey(demoModel, menu, "left", "synthetic-channel-3", demoNow)
     check("menu: Left moves to Sign out", toSignOut.state.onMenu and GuideMenuItem(toSignOut.state) = "signOut" and toSignOut.action.kind = "none")
     check("menu: OK on Sign out asks to sign out", GuideStateKey(demoModel, toSignOut.state, "OK", "synthetic-channel-3", demoNow).action.kind = "signOut")
@@ -617,7 +625,12 @@ sub main()
     check("an empty lineup builds a model with no rows and opens with nothing focused", emptyModel.rows.count() = 0 and emptyOpen.focus = invalid and emptyOpen.onMenu = false)
     emptyMenu = GuideStateKey(emptyModel, emptyOpen, "back", "", demoNow)
     check("empty: the first Back goes to the menu, exits nothing", emptyMenu.state.onMenu = true and emptyMenu.action.kind = "none")
-    toSignOut = GuideStateKey(emptyModel, emptyMenu.state, "left", "", demoNow)
+    ' With no grid Fire's Back opens its menu on Settings, where the libraries are chosen again: here Libraries, never Exit.
+    check("empty: the menu opens on Libraries (Fire: Settings), and OK there opens Libraries instead of leaving", GuideMenuItem(emptyMenu.state) = "libraries" and GuideStateKey(emptyModel, emptyMenu.state, "OK", "", demoNow).action.kind = "libraries")
+    check("fresh empty menu: the hint says OK opens Libraries, and a refresh keeps it on Libraries", GuideHints(emptyModel, emptyMenu.state, "", demoNow).ok = "OK  Libraries" and GuideMenuItem(GuideStateRefresh(emptyModel, emptyMenu.state, "", demoNow)) = "libraries")
+    emptyExit = GuideStateOf(invalid, emptyModel.originMs, 0, true)
+    emptyExit.menuItem = "exit"
+    toSignOut = GuideStateKey(emptyModel, emptyExit, "left", "", demoNow)
     toUpdateEmpty = GuideStateKey(emptyModel, toSignOut.state, "left", "", demoNow)
     toLibraries = GuideStateKey(emptyModel, toUpdateEmpty.state, "left", "", demoNow)
     check("empty: Left from Exit reaches Sign out, Update library, then Libraries", GuideMenuItem(toSignOut.state) = "signOut" and GuideMenuItem(toUpdateEmpty.state) = "update" and GuideMenuItem(toLibraries.state) = "libraries")
