@@ -1157,6 +1157,7 @@ sub finishSyncNow(answer as object)
         return
     end if
     m.syncJoinedPending = false
+    traceUpdateFinish(answer)
     stamp = clockStampNow()
     m.syncNow = SyncNowFinish(m.syncNow, answer, stamp.ms, stamp.seconds)
     m.syncNowTimer.control = "stop"
@@ -1165,6 +1166,11 @@ end sub
 
 ' Cancel = Idle: a load that restarts, a sign-out or an answer that is dropped returns a running update to idle (a finished one stays on screen).
 ' The chip's state and line go back to idle whatever they were (a finished update's line is a stale one for the next sign-in or the next load).
+' Debug builds only: how the update ended (the kind and the failure kind are fixed words). Not in finishSyncNow itself: the runner keeps the chip's own subs free of any trace call.
+sub traceUpdateFinish(answer as object)
+    JfDebugTrace("update:finish:" + JfDebugWord(answer.kind), { reason: JfDebugWord(answer.failure) }, 0)
+end sub
+
 sub resetSyncNow()
     m.syncNowTimer.control = "stop"
     m.syncJoinedPending = false
@@ -1563,6 +1569,7 @@ sub onGuideAction(event as object)
     if action = invalid
         return
     end if
+    JfDebugTrace("guide:action:" + JfDebugWord(action.kind), invalid, 0)
     if action.kind = "tune"
         for each candidate in m.order
             if candidate.id = action.channelId
@@ -1675,6 +1682,26 @@ end sub
 ' ---------------------------------------------------------------------------------------------------------------- keys
 
 function onKeyEvent(key as string, press as boolean) as boolean
+    handled = handleKey(key, press)
+    if press
+        ' Debug builds only (nothing prints in a release build): which key, and whether the scene took it; an unhandled one goes to Roku (Back then leaves the channel). Fixed words only.
+        screen = "Picture"
+        if m.guideOpen
+            screen = "Guide"
+        else if m.channelsOpen
+            screen = "Channels"
+        end if
+        outcome = "unhandled"
+        if handled
+            outcome = "handled"
+        end if
+        keyWord = GuideKeyTraceWord(key)
+        JfDebugTrace("scene:key:" + JfDebugWord(keyWord), { reason: JfDebugWord(outcome + screen) }, 0)
+    end if
+    return handled
+end function
+
+function handleKey(key as string, press as boolean) as boolean
     if not press
         if (key = "rewind" or key = "fastforward" or key = "replay") and m.transport <> invalid and not m.guideOpen
             applyTransport(LiveTransportStepReleased(m.transport, clockNowMsFine()))

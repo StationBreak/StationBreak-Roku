@@ -563,6 +563,11 @@ sub main()
     big = 1000000000000000000#
     inf = big * big * big * big * big * big * big * big * big * big * big * big * big * big * big * big * big * big * big * big
     check("next minute delay: a clock that is not a time (infinity, NaN, a finite 1e144, 2^53) gives a whole minute, never 0 and never a stall", GuideNextMinuteDelayMs(inf) = 60000# and GuideNextMinuteDelayMs(inf - inf) = 60000# and GuideNextMinuteDelayMs(0# - inf) = 60000# and GuideNextMinuteDelayMs(big * big * big * big * big * big * big * big) = 60000# and GuideNextMinuteDelayMs(9007199254740992#) = 60000# and GuideNextMinuteDelayMs(9007199254740991#) = 59009#)
+    ' ---- the key word of a debug trace line: a remote key from a fixed list, anything else (a typed character Lit_a, a long or odd string) is "other" ----
+    keyWords = [["up", "up"], ["down", "down"], ["left", "left"], ["right", "right"], ["OK", "OK"], ["back", "back"], ["options", "options"], ["play", "play"], ["rewind", "rewind"], ["fastforward", "fastforward"], ["replay", "replay"], ["Lit_a", "other"], ["", "other"], ["ok", "other"], ["Back", "other"], ["a very long key name that is not a remote key at all and could be anything", "other"], ["back ", "other"]]
+    for each row in keyWords
+        check("trace key word of " + chr(34) + row[0] + chr(34) + " is " + row[1], GuideKeyTraceWord(row[0]) = row[1])
+    end for
     check("clock: 10:05 PM", GuideClockText(base + minutes(22 * 60 + 5), -300) = "10:05 PM")
     check("clock: midnight is 12:00 AM", GuideClockText(base + minutes(1440), -300) = "12:00 AM")
     check("clock: noon is 12:00 PM", GuideClockText(base + minutes(12 * 60), -300) = "12:00 PM")

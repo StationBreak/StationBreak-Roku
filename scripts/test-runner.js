@@ -3144,7 +3144,7 @@ section("6 demo lineup", () => {
 });
 
 section("6b guide model", () => {
-  runUiTest("guide model", "guidemodel.test.brs", 281);
+  runUiTest("guide model", "guidemodel.test.brs", 298);
 });
 
 // 6c. The Jellyfin playback content and the "what to play now" decisions (src/source/playback/). It uses StrictId from the core and
@@ -5283,6 +5283,35 @@ section("6q component script closure", () => {
         ),
       ),
     "the open guide's clock is not minute-aligned, is set from CInt of a Double, is not stopped on close, or the overlay does not redraw on a new nowSeconds",
+  );
+  // The Update library exit evidence (debug-only trace lines): the scene logs each key with whether it was handled, each guide action, the end of an update, and why main leaves. Fixed words only; behaviour unchanged (handleKey is the old onKeyEvent body).
+  record(
+    "the exit trace lines: onKeyEvent wraps handleKey and traces key and outcome, onGuideAction traces its kind first, finishSyncNow calls traceUpdateFinish (kind and failure), main traces both ways out",
+    /handled = handleKey\(key, press\)/.test(subOf(scene, "onKeyEvent")) ||
+      /handled = handleKey\(key, press\)/.test(
+        scene.slice(scene.search(/^function onKeyEvent\(/m)),
+      ),
+    "onKeyEvent does not delegate to handleKey",
+  );
+  record(
+    "the exit trace lines are three-argument fixed-word traces in the scene and main",
+    /JfDebugTrace\("scene:key:" \+ JfDebugWord\(keyWord\), \{ reason: JfDebugWord\(outcome \+ screen\) \}, 0\)/.test(
+      scene,
+    ) &&
+      /JfDebugTrace\("guide:action:" \+ JfDebugWord\(action\.kind\), invalid, 0\)/.test(
+        subOf(scene, "onGuideAction"),
+      ) &&
+      /JfDebugTrace\("update:finish:" \+ JfDebugWord\(answer\.kind\), \{ reason: JfDebugWord\(answer\.failure\) \}, 0\)/.test(
+        subOf(scene, "traceUpdateFinish"),
+      ) &&
+      /traceUpdateFinish\(answer\)/.test(subOf(scene, "finishSyncNow")) &&
+      /main:exit:screenclosed/.test(
+        fs.readFileSync(path.join(root, "src", "source", "main.bs"), "utf-8"),
+      ) &&
+      /main:exit:requested/.test(
+        fs.readFileSync(path.join(root, "src", "source", "main.bs"), "utf-8"),
+      ),
+    "an exit trace line is missing or prints more than fixed words",
   );
   // SyncNow.bs calls GuideClockText (GuideModel.bs), SyncPolicy.bs and SyncRefresh.bs, which are resolved at runtime: every component that includes it must include those too (the compiler also fails on a missing function, and its Needs header is read above).
   const syncNowHosts = fs
