@@ -777,6 +777,15 @@ function GuideNextMinuteDelayMs(nowMs as double) as double
     return 60000# - GuideFloorMod(nowMs, 60000#)
 end function
 
+' The delay of the open guide's clock timer: the next minute boundary (GuideNextMinuteDelayMs, already at least 1 ms) with a 20 ms margin, so a fire never lands back to back with the one before. The margin is a safety, not what keeps the delay positive.
+function GuideClockDelayMs(nowMs as double) as double
+    delayMs = GuideNextMinuteDelayMs(nowMs)
+    if delayMs < 20#
+        return 20#
+    end if
+    return delayMs
+end function
+
 ' THE SWITCH of the Update library chip (Roku item 4, PR 5): true shows it in the menu row, false hides it (the menu is then Channels, Libraries, Sign out, Exit, as before).
 function GuideUpdateChipOn() as boolean
     return true

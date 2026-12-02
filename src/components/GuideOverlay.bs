@@ -48,7 +48,6 @@ sub init()
         m.exitLabel.translation = [680, 372]
     end if
     m.state = invalid
-    m.renderedNowSeconds = -1
     m.sequence = 0
     m.top.visible = false
 end sub
@@ -100,9 +99,6 @@ end sub
 
 ' The scene moved the clock (the minute turned): redraw the clock and the Now marker, keeping the state.
 sub onNowSeconds()
-    if m.top.nowSeconds = m.renderedNowSeconds
-        return
-    end if
     if m.top.open and m.state <> invalid and m.top.model <> invalid
         render()
     end if
@@ -168,7 +164,6 @@ sub render()
     state = m.state
     offset = m.top.utcOffsetMinutes
     nowMs = currentNowMs()
-    m.renderedNowSeconds = m.top.nowSeconds
     m.gridLayer.removeChildrenIndex(m.gridLayer.getChildCount(), 0)
 
     details = invalid
