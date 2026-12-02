@@ -5269,6 +5269,16 @@ section("6q component script closure", () => {
       ) &&
       (scene.match(/^\s*armGuideClock\(\)/gm) || []).length >= 3 &&
       /guideClockTimer\.control = "stop"/.test(subOf(scene, "closeGuide")) &&
+      /delayMs < 20#/.test(subOf(scene, "armGuideClock")) &&
+      /m\.guide\.model = m\.model\s+(?:'[^\n]*\s+)*m\.guide\.nowSeconds = clockNowSeconds\(\)/.test(
+        fs.readFileSync(
+          path.join(root, "src", "components", "LiveScene.bs"),
+          "utf-8",
+        ),
+      ) &&
+      /m\.top\.nowSeconds = m\.renderedNowSeconds/.test(
+        subOf(strip("GuideOverlay.bs"), "onNowSeconds"),
+      ) &&
       !/CInt\(m\.model\.nowMs/.test(scene) &&
       /nowSeconds" type="integer" onChange="onNowSeconds"/.test(
         fs.readFileSync(

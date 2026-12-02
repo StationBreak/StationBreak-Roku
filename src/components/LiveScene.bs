@@ -284,10 +284,11 @@ sub onLineup(event as object)
         end if
     end if
     m.guide.utcOffsetMinutes = m.offsetMinutes
-    ' The clock's own seconds, not CInt of the model's milliseconds: CInt of a Double takes a Float on a device (24 bits, so about 128 s steps at this size) and the top clock lagged and skipped minutes.
-    m.guide.nowSeconds = clockNowSeconds()
     m.guide.playingChannelId = m.channel.id
     m.guide.model = m.model
+    ' The clock's own seconds, not CInt of the model's milliseconds: CInt of a Double takes a Float on a device (24 bits, so about 128 s steps at this size) and the top clock lagged and skipped minutes. After the model, so the overlay's model
+    ' handler draws first with the new seconds and its seconds handler then finds them already drawn (one render for a lineup result).
+    m.guide.nowSeconds = clockNowSeconds()
     if previous = invalid or lost
         showChannelCard()
         emitTuned()
@@ -1498,7 +1499,12 @@ end function
 sub armGuideClock()
     m.guideClockTimer.control = "stop"
     if GuideClockTimerOn() and m.guideOpen
-        m.guideClockTimer.duration = GuideNextMinuteDelayMs(clockNowMsFine()) / 1000#
+        ' At least 20 ms: the bound is structural (a timer never fires back to back, whatever the delay computed), not argued.
+        delayMs = GuideNextMinuteDelayMs(clockNowMsFine())
+        if delayMs < 20#
+            delayMs = 20#
+        end if
+        m.guideClockTimer.duration = delayMs / 1000#
         m.guideClockTimer.control = "start"
     end if
 end sub
