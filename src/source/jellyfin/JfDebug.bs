@@ -45,20 +45,26 @@ end function
 ' One line per key press: the key (fixed list), whether the scene took it, and which screen had it. An unhandled key goes to Roku (Back then leaves the channel).
 sub JfDebugKey(key as string, handled as boolean, onGuide as boolean, onChannels as boolean)
     #if SB_DEBUG_SIGNIN
-        screen = "Picture"
-        if onGuide
-            screen = "Guide"
-        else if onChannels
-            screen = "Channels"
-        end if
-        outcome = "unhandled"
-        if handled
-            outcome = "handled"
-        end if
         keyWord = JfDebugKeyWord(key)
-        JfDebugTrace("scene:key:" + JfDebugWord(keyWord), { reason: JfDebugWord(outcome + screen) }, 0)
+        reason = JfDebugKeyReason(handled, onGuide, onChannels)
+        JfDebugTrace("scene:key:" + JfDebugWord(keyWord), { reason: JfDebugWord(reason) }, 0)
     #end if
 end sub
+
+' Whether the scene took a key and which screen had it, as one fixed word: handled or unhandled, then Picture, Guide or Channels. Pure, so the headless tests can see what the debug build prints.
+function JfDebugKeyReason(handled as boolean, onGuide as boolean, onChannels as boolean) as string
+    screen = "Picture"
+    if onGuide
+        screen = "Guide"
+    else if onChannels
+        screen = "Channels"
+    end if
+    outcome = "unhandled"
+    if handled
+        outcome = "handled"
+    end if
+    return outcome + screen
+end function
 
 ' The kind of an action the guide reports (tune, close, channels, libraries, update, signOut, exit).
 sub JfDebugGuideAction(kind as dynamic)

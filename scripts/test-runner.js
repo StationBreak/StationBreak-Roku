@@ -2397,13 +2397,38 @@ jellyfinSection(
 );
 
 // 4zb. The debug traces for the exit at an Update library press (JfDebug.bs): the key word list and the release-build no-ops.
-jellyfinSection(
-  "4zb exit trace",
-  "exit trace",
-  ["jellyfin/JfDebug"],
-  "jfdebugkey.test.brs",
-  18,
-);
+section("4zb exit trace", () => {
+  try {
+    const staging = path.join(root, "out", ".roku-deploy-staging", "source");
+    const out = execFileSync(
+      path.join(root, "node_modules", ".bin", "brs"),
+      [
+        path.join(staging, "jellyfin", "JfDebug.brs"),
+        path.join(root, "tests", "jfdebugkey.test.brs"),
+      ],
+      { cwd: root, encoding: "utf-8" },
+    );
+    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+    const lines = out.split("\n").filter((l) => l.trim() !== "");
+    // A release build prints nothing: the test's whole output is its DONE line and any FAIL lines, so a stray [sb-debug] line (a trace that printed) fails.
+    const quiet = lines.every((l) => /^(DONE|FAIL) /.test(l));
+    const ok =
+      done !== null &&
+      Number(done[2]) === 0 &&
+      Number(done[1]) >= 41 &&
+      !out.includes("FAIL") &&
+      quiet;
+    record(
+      "exit trace",
+      ok,
+      ok
+        ? ""
+        : `ran ${done !== null ? done[1] : 0}: ${out.trim().slice(0, 2000)}`,
+    );
+  } catch (e) {
+    record("exit trace", false, e.message);
+  }
+});
 
 // 4za. The lost-block repair of a lineup (Roku item 4, PR 6a): app/LineupRepair.bs, pure and unwired, with the evidence that a plain swap of the pool re-lays the day out (over the real day builder).
 jellyfinSection(
@@ -3070,20 +3095,52 @@ section("7k debug sign-in is off by default", () => {
   const debugBlocks = [
     ...debugText.matchAll(/#if SB_DEBUG_SIGNIN\s*\n([\s\S]*?)#end if/g),
   ].map((m) => m[1].trim());
+  // The three exit-evidence subs (JfDebugKey, JfDebugGuideAction, JfDebugUpdateFinish): their blocks are an ALLOWLIST of lines (a string literal or fixed-word assignment, a call of the pure JfDebugKeyWord or JfDebugKeyReason, a boolean branch, or one JfDebugTrace call
+  // whose stage is a literal plus JfDebugWord of a plain name and whose failure is invalid or { reason: JfDebugWord(<name>) }), with a second-layer deny list; no #else or #elseif anywhere in the file (code there would run in a release build).
+  const traceBlockLine = (line) =>
+    /^[a-z][A-Za-z]* = "[A-Za-z]*"$/.test(line) ||
+    /^[a-z][A-Za-z]* = JfDebugKeyWord\([a-z][A-Za-z]*\)$/.test(line) ||
+    /^[a-z][A-Za-z]* = JfDebugKeyReason\([a-z][A-Za-z]*, [a-z][A-Za-z]*, [a-z][A-Za-z]*\)$/.test(
+      line,
+    ) ||
+    /^(if|else if) [a-z][A-Za-z]*$/.test(line) ||
+    line === "else" ||
+    line === "end if" ||
+    /^JfDebugTrace\("[a-z]+:[a-z]+:" \+ JfDebugWord\([a-z][A-Za-z]*\), (invalid|\{ reason: JfDebugWord\([a-z][A-Za-z]*\) \}), 0\)$/.test(
+      line,
+    );
+  const traceBlockDeny =
+    /\bprint\b|session|token|password|baseUrl|address|url|host|global|lookup|\bm\.|JfDebugSignIn|ReadAsciiFile|CreateObject|username/i;
+  const debugCode = debugText.replace(/^\s*'.*$/gm, "");
+  const traceSubs = ["JfDebugKey", "JfDebugGuideAction", "JfDebugUpdateFinish"];
+  const traceSubBlocks = traceSubs.map((name) => {
+    const at = debugCode.search(new RegExp(`^sub ${name}\\(`, "m"));
+    const text = debugCode.slice(at, debugCode.indexOf("\nend sub", at));
+    return [...text.matchAll(/#if SB_DEBUG_SIGNIN\s*\n([\s\S]*?)#end if/g)].map(
+      (m) => m[1],
+    );
+  });
+  const traceBlockLines = traceSubBlocks.flat().flatMap((block) =>
+    block
+      .split("\n")
+      .map((l) => l.trim())
+      .filter((l) => l !== ""),
+  );
   record(
-    "JfDebug.bs uses SB_DEBUG_SIGNIN only around the one print of its trace line and the three exit-evidence subs, whose blocks only call JfDebugTrace on fixed words (no print, session, token, address, file or object)",
+    "JfDebug.bs uses SB_DEBUG_SIGNIN only around the one print of its trace line and the three exit-evidence subs, whose blocks are an allowlist of fixed-word lines (no print, session, token, address, url, host, global, lookup, m., file or object), with no #else or #elseif",
     debugBlocks.length === 4 &&
       debugBlocks[0] === "print line" &&
-      debugBlocks
-        .slice(1)
-        .every(
-          (block) =>
-            /JfDebugTrace\(/.test(block) &&
-            !/\bprint\b|session|token|password|baseUrl|JfDebugSignIn|ReadAsciiFile|CreateObject|username/i.test(
-              block,
-            ),
-        ),
-    JSON.stringify(debugBlocks),
+      traceSubBlocks.every((blocks) => blocks.length === 1) &&
+      traceBlockLines.length > 3 &&
+      traceBlockLines.every(
+        (l) => traceBlockLine(l) && !traceBlockDeny.test(l),
+      ) &&
+      !/#else|#elseif/i.test(debugCode),
+    JSON.stringify(
+      traceBlockLines.filter(
+        (l) => !traceBlockLine(l) || traceBlockDeny.test(l),
+      ),
+    ),
   );
   // The debug profile is built in one place only: the one call of JfDebugSignInProfile( outside its own file is inside the
   // `#if SB_DEBUG_SIGNIN` block of TaskTransfer.bs, so no other path can ask for it.
@@ -4273,6 +4330,59 @@ section("6h log lines", () => {
     `log line guard: ${files.length} files under src/, ${prints} print and ${traces} trace calls, nothing unreviewed`,
     files.length > 40 && prints === 1 && traces > 20 && found.length === 0,
     `${prints} prints; ${found.slice(0, 30).join("\n")}`,
+  );
+  // The three exit-evidence subs are trace SINKS: JfDebugWord lets 40 letters and digits through, so a call with a token or an id in it would print. Each has EXACTLY ONE call site in src/, with exact argument text, and no other mention of its name (a pointer, a second call).
+  const sinks = [
+    ["JfDebugKey", "JfDebugKey(key, handled, m.guideOpen, m.channelsOpen)"],
+    ["JfDebugGuideAction", "JfDebugGuideAction(action.kind)"],
+    ["JfDebugUpdateFinish", "JfDebugUpdateFinish(answer.kind, answer.failure)"],
+  ];
+  const sinkProblems = [];
+  const stripped = files.map((file) => [
+    path.relative(root, file).split(path.sep).join("/"),
+    fs
+      .readFileSync(file, "utf-8")
+      .split("\n")
+      .map((raw) => {
+        let code = "";
+        let inText = false;
+        for (const ch of raw) {
+          if (ch === '"') inText = !inText;
+          if (!inText && ch === "'") break;
+          code += ch;
+        }
+        return code;
+      })
+      .join("\n"),
+  ]);
+  for (const [name, exact] of sinks) {
+    let mentions = 0;
+    const calls = [];
+    for (const [rel, text] of stripped) {
+      mentions += (text.match(new RegExp(`\\b${name}\\b`, "gi")) || []).length;
+      for (const line of text.split("\n")) {
+        if (
+          new RegExp(`\\b${name}\\b`, "i").test(line) &&
+          !new RegExp(`^\\s*sub ${name}\\(`, "i").test(line)
+        )
+          calls.push(`${rel}: ${line.trim()}`);
+      }
+    }
+    // The definition is one mention, the one call another.
+    if (
+      mentions !== 2 ||
+      calls.length !== 1 ||
+      !calls[0].startsWith("src/components/LiveScene.bs: ") ||
+      calls[0].slice("src/components/LiveScene.bs: ".length) !== exact
+    )
+      sinkProblems.push(
+        `${name}: ${mentions} mentions, calls ${JSON.stringify(calls)}`,
+      );
+  }
+  record(
+    "the exit-evidence trace sinks each have exactly one call site in src/, in LiveScene.bs, with exact argument text",
+    sinkProblems.length === 0,
+    sinkProblems.join("\n"),
   );
 });
 
