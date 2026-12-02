@@ -3071,8 +3071,18 @@ section("7k debug sign-in is off by default", () => {
     ...debugText.matchAll(/#if SB_DEBUG_SIGNIN\s*\n([\s\S]*?)#end if/g),
   ].map((m) => m[1].trim());
   record(
-    "JfDebug.bs uses SB_DEBUG_SIGNIN only around one print of its trace line",
-    debugBlocks.length === 1 && debugBlocks[0] === "print line",
+    "JfDebug.bs uses SB_DEBUG_SIGNIN only around the one print of its trace line and the three exit-evidence subs, whose blocks only call JfDebugTrace on fixed words (no print, session, token, address, file or object)",
+    debugBlocks.length === 4 &&
+      debugBlocks[0] === "print line" &&
+      debugBlocks
+        .slice(1)
+        .every(
+          (block) =>
+            /JfDebugTrace\(/.test(block) &&
+            !/\bprint\b|session|token|password|baseUrl|JfDebugSignIn|ReadAsciiFile|CreateObject|username/i.test(
+              block,
+            ),
+        ),
     JSON.stringify(debugBlocks),
   );
   // The debug profile is built in one place only: the one call of JfDebugSignInProfile( outside its own file is inside the
