@@ -39,6 +39,7 @@ sub Main(args as dynamic)
         kind = type(msg)
         if kind = "roSGScreenEvent"
             if msg.isScreenClosed()
+                JfDebugTrace("main:exit:screenclosed", invalid, 0)
                 exit while
             end if
         else if kind = "roInputEvent"
@@ -51,6 +52,7 @@ sub Main(args as dynamic)
         else if kind = "roSGNodeEvent"
             if msg.getField() = "exitRequested"
                 if msg.getData() = true
+                    JfDebugTrace("main:exit:requested", invalid, 0)
                     exit while
                 end if
             end if

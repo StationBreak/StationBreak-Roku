@@ -30,3 +30,53 @@ function JfDebugWord(value as dynamic) as string
     end if
     return value
 end function
+
+' The word a debug trace prints for a remote key: one of the fixed remote key names the scene reads, else "other" (a typed character such as Lit_a, or any other text, is never printed).
+function JfDebugKeyWord(key as string) as string
+    for each listed in ["up", "down", "left", "right", "OK", "back", "options", "play", "rewind", "fastforward", "replay"]
+        if key = listed
+            return listed
+        end if
+    end for
+    return "other"
+end function
+
+' The exit-evidence traces. Each body is wholly inside #if SB_DEBUG_SIGNIN, so a release build does one empty call and none of the word cleaning, comparing or string building runs on the render thread (JfDebugTrace builds its line even where it does not print).
+' One line per key press: the key (fixed list), whether the scene took it, and which screen had it. An unhandled key goes to Roku (Back then leaves the channel).
+sub JfDebugKey(key as string, handled as boolean, onGuide as boolean, onChannels as boolean)
+    #if SB_DEBUG_SIGNIN
+        keyWord = JfDebugKeyWord(key)
+        reason = JfDebugKeyReason(handled, onGuide, onChannels)
+        JfDebugTrace("scene:key:" + JfDebugWord(keyWord), { reason: JfDebugWord(reason) }, 0)
+    #end if
+end sub
+
+' Whether the scene took a key and which screen had it, as one fixed word: handled or unhandled, then Picture, Guide or Channels. Pure, so the headless tests can see what the debug build prints.
+function JfDebugKeyReason(handled as boolean, onGuide as boolean, onChannels as boolean) as string
+    screen = "Picture"
+    if onGuide
+        screen = "Guide"
+    else if onChannels
+        screen = "Channels"
+    end if
+    outcome = "unhandled"
+    if handled
+        outcome = "handled"
+    end if
+    return outcome + screen
+end function
+
+' The kind of an action the guide reports (tune, close, channels, libraries, update, signOut, exit).
+sub JfDebugGuideAction(kind as dynamic)
+    #if SB_DEBUG_SIGNIN
+        JfDebugTrace("guide:action:" + JfDebugWord(kind), invalid, 0)
+    #end if
+end sub
+
+' How an Update library ended: its kind (done, failed, signOut) and the failure kind.
+sub JfDebugUpdateFinish(kind as dynamic, failure as dynamic)
+    #if SB_DEBUG_SIGNIN
+        JfDebugTrace("update:finish:" + JfDebugWord(kind), { reason: JfDebugWord(failure) }, 0)
+    #end if
+end sub
+
