@@ -790,8 +790,8 @@ function GuideMenuItemsFor(withUpdate as boolean) as object
     return ["channels", "libraries", "signOut", "exit"]
 end function
 
-' The focused entry of the menu row: "channels", "libraries", "signOut" or "exit" (a state without the field, as every state reaching the row by Back,
-' is on Exit).
+' The focused entry of the menu row: "channels", "libraries", "update", "signOut" or "exit". A state without the field is on Channels, where Fire's menu opens (GuideViewModel.back opens its sheet on Channels, and with no grid on Settings, where the
+' libraries are chosen: here Libraries): never on Exit, so a stray OK on a fresh menu cannot leave the app.
 function GuideMenuItem(state as object) as string
     item = state.lookup("menuItem")
     for each name in GuideMenuItems()
@@ -799,7 +799,7 @@ function GuideMenuItem(state as object) as string
             return name
         end if
     end for
-    return "exit"
+    return "channels"
 end function
 
 ' Whether the focus is on the channel column of its row rather than its cell (the reference's channel column, #631). A state without
@@ -863,7 +863,7 @@ end function
 
 ' What Back does in the guide, one step outwards (the reference's GuideViewModel.back, without the info overlay or the channel column):
 '   "toPlaying"  from a cell that is not the playing channel's cell on air now: to that cell, the grid back at now
-'   "toMenu"     from that cell (or when there is none to go to): to the menu row, on Exit
+'   "toMenu"     from that cell (or when there is none to go to): to the menu row, on Channels (Libraries with no grid), as Fire opens its menu
 '   "exit"       from the menu row: leave live TV
 ' So the exit is the third Back at the earliest, and the hint row names it.
 function GuideBackAction(model as object, state as object, playingChannelId as dynamic, nowMs as double) as string
@@ -894,15 +894,14 @@ end function
 ' or "exit" (leave live TV).
 '  - On the grid: arrows move (see GuideMove, GuideViewportStart); OK on a programme that is on air now tunes its channel; OK on a later
 '    cell, a slate or an unavailable cell does nothing (the reference opens an info overlay for a later programme; not built yet).
-'  - On the menu row (Channels, Sign out, then Exit, where Back lands): Left and Right move one entry, OK does the focused one ("channels", "signOut" or
-'    "exit"), Back exits, Down returns to the playing cell, Up does nothing.
+'  - On the menu row (Channels, Libraries, Update library, Sign out, Exit; Back opens it on Channels): Left and Right move one entry, OK does the focused one, Back exits (Fire: Back again leaves a menu Back opened), Down returns to the playing cell, Up does nothing.
 function GuideStateKey(model as object, state as object, key as string, playingChannelId as dynamic, nowMs as double) as object
     none = GuideNoAction()
     if key = "options"
         return { state: state, action: { kind: "close", channelId: invalid } }
     end if
     if state.onMenu
-        ' The menu row holds Channels, Libraries, Update library, Sign out, then Exit (where Back lands). Left and Right move one entry, stopping at the ends; OK
+        ' The menu row holds Channels, Libraries, Update library, Sign out, then Exit (Back opens the row on Channels, Libraries with no grid). Left and Right move one entry, stopping at the ends; OK
         ' does the focused one; Back exits from any.
         if key = "left" or key = "right"
             items = GuideMenuItems()
@@ -957,7 +956,13 @@ function GuideStateKey(model as object, state as object, key as string, playingC
         if whichBack = "toPlaying"
             return { state: GuideStateShowing(model, GuidePlayingFocus(model, playingChannelId, nowMs)), action: none }
         end if
-        return { state: GuideStateOf(state.focus, state.viewportStartMs, state.firstVisibleRow, true), action: none }
+        ' Back opens the menu row on Channels; with no grid on Libraries, where the libraries are chosen again (Fire's Settings): the entry is set, never left to default to Exit.
+        opened = GuideStateOf(state.focus, state.viewportStartMs, state.firstVisibleRow, true)
+        opened.menuItem = "channels"
+        if state.focus = invalid
+            opened.menuItem = "libraries"
+        end if
+        return { state: opened, action: none }
     end if
     if state.focus = invalid
         return { state: state, action: none }
