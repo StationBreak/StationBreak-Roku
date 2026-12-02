@@ -2396,6 +2396,15 @@ jellyfinSection(
   67,
 );
 
+// 4zb. The debug traces for the exit at an Update library press (JfDebug.bs): the key word list and the release-build no-ops.
+jellyfinSection(
+  "4zb exit trace",
+  "exit trace",
+  ["jellyfin/JfDebug"],
+  "jfdebugkey.test.brs",
+  18,
+);
+
 // 4za. The lost-block repair of a lineup (Roku item 4, PR 6a): app/LineupRepair.bs, pure and unwired, with the evidence that a plain swap of the pool re-lays the day out (over the real day builder).
 jellyfinSection(
   "4za lineup repair",
@@ -3144,7 +3153,7 @@ section("6 demo lineup", () => {
 });
 
 section("6b guide model", () => {
-  runUiTest("guide model", "guidemodel.test.brs", 298);
+  runUiTest("guide model", "guidemodel.test.brs", 281);
 });
 
 // 6c. The Jellyfin playback content and the "what to play now" decisions (src/source/playback/). It uses StrictId from the core and
@@ -3400,7 +3409,7 @@ section("6p subtitle chip", () => {
     const end = src.indexOf("\nend ", at);
     return src.slice(at, end < 0 ? src.length : end);
   };
-  const keys = body(live, "onKeyEvent");
+  const keys = body(live, "handleKey");
   const row = body(live, "showBannerRow");
   record(
     "only an explicit OK shows the actions row; the other banner shows do not",
@@ -5285,33 +5294,60 @@ section("6q component script closure", () => {
     "the open guide's clock is not minute-aligned, is set from CInt of a Double, is not stopped on close, or the overlay does not redraw on a new nowSeconds",
   );
   // The Update library exit evidence (debug-only trace lines): the scene logs each key with whether it was handled, each guide action, the end of an update, and why main leaves. Fixed words only; behaviour unchanged (handleKey is the old onKeyEvent body).
-  record(
-    "the exit trace lines: onKeyEvent wraps handleKey and traces key and outcome, onGuideAction traces its kind first, finishSyncNow calls traceUpdateFinish (kind and failure), main traces both ways out",
-    /handled = handleKey\(key, press\)/.test(subOf(scene, "onKeyEvent")) ||
-      /handled = handleKey\(key, press\)/.test(
-        scene.slice(scene.search(/^function onKeyEvent\(/m)),
-      ),
-    "onKeyEvent does not delegate to handleKey",
+  const body2 = (code, name) => {
+    const at = code.search(new RegExp(`^function ${name}\\(`, "m"));
+    return at < 0
+      ? ""
+      : code
+          .slice(at, code.indexOf("\nend function", at))
+          .split("\n")
+          .slice(1)
+          .join("\n");
+  };
+  const mainSource = fs.readFileSync(
+    path.join(root, "src", "source", "main.bs"),
+    "utf-8",
   );
+  const debugSource = fs
+    .readFileSync(
+      path.join(root, "src", "source", "jellyfin", "JfDebug.bs"),
+      "utf-8",
+    )
+    .replace(/^\s*'.*$/gm, "");
   record(
-    "the exit trace lines are three-argument fixed-word traces in the scene and main",
-    /JfDebugTrace\("scene:key:" \+ JfDebugWord\(keyWord\), \{ reason: JfDebugWord\(outcome \+ screen\) \}, 0\)/.test(
-      scene,
+    "the exit trace lines: onKeyEvent is handleKey plus one JfDebugKey call and ends in a bare return handled, onGuideAction and finishSyncNow call the JfDebug subs, main traces both ways out, and the JfDebug subs are wholly inside the debug switch",
+    /handled = handleKey\(key, press\)\s+if press\s+JfDebugKey\(key, handled, m\.guideOpen, m\.channelsOpen\)\s+end if\s+return handled$/.test(
+      body2(scene, "onKeyEvent").trim(),
     ) &&
-      /JfDebugTrace\("guide:action:" \+ JfDebugWord\(action\.kind\), invalid, 0\)/.test(
+      (body2(scene, "onKeyEvent").match(/\breturn\b/g) || []).length === 1 &&
+      /JfDebugGuideAction\(action\.kind\)/.test(
         subOf(scene, "onGuideAction"),
       ) &&
-      /JfDebugTrace\("update:finish:" \+ JfDebugWord\(answer\.kind\), \{ reason: JfDebugWord\(answer\.failure\) \}, 0\)/.test(
-        subOf(scene, "traceUpdateFinish"),
+      /JfDebugUpdateFinish\(answer\.kind, answer\.failure\)/.test(
+        subOf(scene, "finishSyncNow"),
       ) &&
-      /traceUpdateFinish\(answer\)/.test(subOf(scene, "finishSyncNow")) &&
-      /main:exit:screenclosed/.test(
-        fs.readFileSync(path.join(root, "src", "source", "main.bs"), "utf-8"),
-      ) &&
-      /main:exit:requested/.test(
-        fs.readFileSync(path.join(root, "src", "source", "main.bs"), "utf-8"),
+      /main:exit:screenclosed/.test(mainSource) &&
+      /main:exit:requested/.test(mainSource) &&
+      ["JfDebugKey", "JfDebugGuideAction", "JfDebugUpdateFinish"].every(
+        (name) => {
+          const at = debugSource.search(new RegExp(`^sub ${name}\\(`, "m"));
+          const text = debugSource.slice(
+            at,
+            debugSource.indexOf("\nend sub", at),
+          );
+          const lines = text
+            .split("\n")
+            .map((l) => l.trim())
+            .filter((l) => l !== "");
+          return (
+            lines.length > 2 &&
+            lines[1] === "#if SB_DEBUG_SIGNIN" &&
+            lines[lines.length - 1] === "#end if" &&
+            lines.filter((l) => l === "#if SB_DEBUG_SIGNIN").length === 1
+          );
+        },
       ),
-    "an exit trace line is missing or prints more than fixed words",
+    "an exit trace line is missing, a trace sub does work outside the debug switch, or onKeyEvent does more than wrap handleKey",
   );
   // SyncNow.bs calls GuideClockText (GuideModel.bs), SyncPolicy.bs and SyncRefresh.bs, which are resolved at runtime: every component that includes it must include those too (the compiler also fails on a missing function, and its Needs header is read above).
   const syncNowHosts = fs
@@ -5429,6 +5465,7 @@ const sectionWeights = {
   "4v sync policy": 1,
   "4z gap fill": 1,
   "4za lineup repair": 2,
+  "4zb exit trace": 1,
   "4x sync refresh": 1,
   "4y sync now": 1,
   "4d name fold": 3,

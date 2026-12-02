@@ -762,16 +762,6 @@ function GuideMenuItems() as object
     return GuideMenuItemsFor(GuideUpdateChipOn())
 end function
 
-' The word a debug trace prints for a remote key: one of the fixed remote key names the scene reads, else "other" (a typed character such as Lit_a, or any other text, is never printed).
-function GuideKeyTraceWord(key as string) as string
-    for each name in ["up", "down", "left", "right", "OK", "back", "options", "play", "rewind", "fastforward", "replay"]
-        if key = name
-            return name
-        end if
-    end for
-    return "other"
-end function
-
 ' THE SWITCH of the open guide's minute-aligned clock (the top clock and the Now marker): true re-reads the clock at each minute boundary while the guide is open (LiveScene's guideClockTimer); false leaves it to the lineup tick as before (it then
 ' lagged the wall clock by up to a minute plus the build, the device showed 3:21 at 3:23).
 function GuideClockTimerOn() as boolean
