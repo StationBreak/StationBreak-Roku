@@ -790,8 +790,8 @@ function GuideMenuItemsFor(withUpdate as boolean) as object
     return ["channels", "libraries", "signOut", "exit"]
 end function
 
-' The focused entry of the menu row: "channels", "libraries", "update", "signOut" or "exit". A state without the field is on Channels, where Fire's menu opens (GuideViewModel.back opens its sheet on Channels, and with no grid on Settings, where the
-' libraries are chosen: here Libraries): never on Exit, so a stray OK on a fresh menu cannot leave the app.
+' The focused entry of the menu row: "channels", "libraries", "update", "signOut" or "exit". A state without the field is on Channels, where Fire's menu opens (GuideViewModel.back opens its sheet on Channels): never on Exit, so a stray OK on a fresh
+' menu cannot leave the app. Libraries (Fire's Settings, which it opens with no grid) is never a default: the Back path sets it explicitly when there is no grid.
 function GuideMenuItem(state as object) as string
     item = state.lookup("menuItem")
     for each name in GuideMenuItems()
