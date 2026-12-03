@@ -388,10 +388,19 @@ sub main()
     check("back with nothing playing and nothing focused goes to the menu", GuideBackAction(demoModel, state, invalid, demoNow) = "toMenu")
     check("back when the playing channel is not in the model goes to the menu", GuideBackAction(demoModel, moved.state, "gone-channel", demoNow) = "toMenu")
 
-    ' OK tunes the cell on air now; on a later cell, on a slate and on an unavailable cell it does nothing (no info overlay yet).
+    ' OK, as in Fire (GuideViewModel.select / selectCell): tunes the channel of a programme (on air now, later, or ended but still on the grid: it plays what is on now), and of any cell on air now (a slate too); a later slate, break or unavailable cell has nothing to watch, so it does nothing.
     tune = GuideStateKey(demoModel, state, "OK", "synthetic-channel-3", demoNow)
     check("OK on the cell on air now tunes that channel", tune.action.kind = "tune" and tune.action.channelId = "synthetic-channel-3")
-    check("OK on a later cell does nothing", GuideStateKey(demoModel, moved.state, "OK", "synthetic-channel-3", demoNow).action.kind = "none")
+    movedAt = GuideIndexOf(demoModel, moved.state.focus)
+    movedCell = demoModel.rows[movedAt.row].cells[movedAt.cell]
+    laterTune = GuideStateKey(demoModel, moved.state, "OK", "synthetic-channel-3", demoNow)
+    check("OK on a later programme tunes its channel (Fire: Watch channel)", movedCell.kind = "program" and movedCell.startMs > demoNow and laterTune.action.kind = "tune" and laterTune.action.channelId = "synthetic-channel-3")
+    playingAt = GuideIndexOf(demoModel, state.focus)
+    playingCell = demoModel.rows[playingAt.row].cells[playingAt.cell]
+    endedNow = playingCell.endMs + 1000#
+    endedTune = GuideStateKey(demoModel, state, "OK", "synthetic-channel-3", endedNow)
+    check("OK on a programme that ended but is still on the grid tunes its channel", endedTune.action.kind = "tune" and endedTune.action.channelId = "synthetic-channel-3")
+    check("the hint on an ended programme says Watch channel", GuideHints(demoModel, state, "synthetic-channel-3", endedNow).ok = "OK  Watch channel")
     slateRow = demoModel.rows[2]
     slateFocus = invalid
     for each cell in slateRow.cells
@@ -404,7 +413,10 @@ sub main()
     slateNow = slateAt.startMs + 1000#
     slateModel = GuideBuildModel(demo, slateNow, span)
     slateState = { focus: { channelId: slateFocus.channelId, cellStartMs: slateFocus.cellStartMs, anchorMs: slateNow }, viewportStartMs: slateModel.originMs, firstVisibleRow: 0, onMenu: false }
-    check("OK on a slate cell does nothing, even when it is on air", GuideStateKey(slateModel, slateState, "OK", "synthetic-channel-3", slateNow).action.kind = "none")
+    check("OK on a slate cell on air tunes its channel (Fire: a slate too)", GuideStateKey(slateModel, slateState, "OK", "synthetic-channel-3", slateNow).action.kind = "tune")
+    check("the hint on a slate on air says Watch", GuideHints(slateModel, slateState, "synthetic-channel-3", slateNow).ok = "OK  Watch")
+    laterSlateNow = slateAt.startMs - 5000#
+    check("OK on a later slate does nothing, and its hint says nothing", GuideStateKey(slateModel, slateState, "OK", "synthetic-channel-3", laterSlateNow).action.kind = "none" and GuideHints(slateModel, slateState, "synthetic-channel-3", laterSlateNow).ok = "")
     check("options closes the guide", GuideStateKey(demoModel, state, "options", "synthetic-channel-3", demoNow).action.kind = "close")
     check("an unknown key changes nothing", GuideStateKey(demoModel, state, "play", "synthetic-channel-3", demoNow).action.kind = "none")
 
@@ -467,7 +479,7 @@ sub main()
     check("menu: the hint says OK opens Channels", GuideHints(demoModel, toChannels.state, "synthetic-channel-3", demoNow).ok = "OK  Channels")
     check("menu: Back on Channels still exits", GuideStateKey(demoModel, toChannels.state, "back", "synthetic-channel-3", demoNow).action.kind = "exit")
     check("menu: Right on Exit stays (no wrap)", GuideMenuItem(GuideStateKey(demoModel, menu, "right", "synthetic-channel-3", demoNow).state) = "exit")
-    check("hint: OK on a later cell says nothing", GuideHints(demoModel, moved.state, "synthetic-channel-3", demoNow).ok = "")
+    check("hint: OK on a later programme says Watch channel", GuideHints(demoModel, moved.state, "synthetic-channel-3", demoNow).ok = "OK  Watch channel")
 
     ' ---------------------------------------------------------------- the channel column and the channel box (reference ea9c698b, #777)
     boxNow = base + minutes(610)
