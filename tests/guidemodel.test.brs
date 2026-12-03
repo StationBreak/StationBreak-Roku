@@ -414,6 +414,22 @@ sub main()
     slateModel = GuideBuildModel(demo, slateNow, span)
     slateState = { focus: { channelId: slateFocus.channelId, cellStartMs: slateFocus.cellStartMs, anchorMs: slateNow }, viewportStartMs: slateModel.originMs, firstVisibleRow: 0, onMenu: false }
     check("OK on a slate cell on air tunes its channel (Fire: a slate too)", GuideStateKey(slateModel, slateState, "OK", "synthetic-channel-3", slateNow).action.kind = "tune")
+    ' GuideOkKind straight, on hand-built cells (Fire's selectCell: a cell on air now always tunes; otherwise only a programme does). The moment is 1000; a cell is on air when start <= now < end.
+    okRows = [
+        ["a later break", "break", 2000#, 3000#, "none"],
+        ["a later unavailable cell", "unavailable", 2000#, 3000#, "none"],
+        ["a break on air", "break", 500#, 1500#, "watch"],
+        ["an unavailable cell on air", "unavailable", 500#, 1500#, "watch"],
+        ["a programme whose end is exactly now (ended, still on the grid)", "program", 100#, 1000#, "watchChannel"],
+        ["a slate whose end is exactly now", "slate", 100#, 1000#, "none"],
+        ["a cell whose start is exactly now", "slate", 1000#, 2000#, "watch"],
+        ["an ended slate", "slate", 100#, 900#, "none"],
+        ["an ended break", "break", 100#, 900#, "none"],
+        ["a later programme", "program", 2000#, 3000#, "watchChannel"]
+    ]
+    for each row in okRows
+        check("OK kind: " + row[0], GuideOkKind({ kind: row[1], startMs: row[2], endMs: row[3] }, 1000#) = row[4])
+    end for
     check("the hint on a slate on air says Watch", GuideHints(slateModel, slateState, "synthetic-channel-3", slateNow).ok = "OK  Watch")
     laterSlateNow = slateAt.startMs - 5000#
     check("OK on a later slate does nothing, and its hint says nothing", GuideStateKey(slateModel, slateState, "OK", "synthetic-channel-3", laterSlateNow).action.kind = "none" and GuideHints(slateModel, slateState, "synthetic-channel-3", laterSlateNow).ok = "")
