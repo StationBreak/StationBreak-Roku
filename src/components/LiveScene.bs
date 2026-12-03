@@ -191,11 +191,16 @@ end sub
 
 ' The lineup is rebuilt every minute, off the render thread, so the guide's "now" and the banner's slot move on.
 sub onTick()
-    ' The 60 s timer: a rebuild unless the open guide's own tick rebuilt within the last 50 s (the guide's ticks are minute-aligned, so with the guide open they do the work).
+    ' The 60 s timer, which is stopped while the guide is open (its own tick rebuilds) and restarted on close for the time left of the 60 s: back to the whole 60 s from here.
+    if m.tickTimer.duration <> 60
+        m.tickTimer.control = "stop"
+        m.tickTimer.duration = 60
+        m.tickTimer.control = "start"
+    end if
     rebuildModel(50000#)
 end sub
 
-' Rebuilds the lineup and the guide's model (the lineup task) when the scene can and `gapMs` has passed since the last rebuild (GuideRebuildDue: the open guide's tick 5 s, the 60 s timer 50 s, so they never rebuild twice together).
+' Rebuilds the lineup and the guide's model (the lineup task) when the scene can and `gapMs` has passed since the last rebuild (GuideRebuildDue: the guide's tick 5 s, or none when its model missed a block end; the 60 s timer 50 s). With the guide open the 60 s timer is stopped, so only the guide's tick rebuilds.
 sub rebuildModel(gapMs as double)
     if m.mode = ""
         return
@@ -301,6 +306,10 @@ sub onLineup(event as object)
     ' refreshes its state with the seconds it holds, so a state whose cell is gone must re-open on the cell on air NOW, not on the one that just ended (a lineup result draws the guide twice, once for each field; that is the cost of the correct order).
     m.guide.nowSeconds = clockNowSeconds()
     m.guide.model = m.model
+    ' The new model decides the next tick (a block end that only it holds, a window origin that moved at a half hour: the viewport slot is relative to the origin).
+    if m.guideOpen
+        armGuideClock()
+    end if
     if previous = invalid or lost
         showChannelCard()
         emitTuned()
@@ -1484,6 +1493,7 @@ function openGuide() as boolean
     m.guide.playingChannelId = m.channel.id
     m.guide.viewportSlot = 0
     m.guide.open = true
+    stopTickTimerForGuide()
     armGuideClock()
     m.guide.setFocus(true)
     return true
@@ -1503,7 +1513,9 @@ function openEmptyGuide() as boolean
     m.guideOpen = true
     m.banner.visible = false
     setPicture(false)
+    m.guide.viewportSlot = 0
     m.guide.open = true
+    stopTickTimerForGuide()
     armGuideClock()
     m.guide.setFocus(true)
     return true
@@ -1515,6 +1527,10 @@ sub armGuideClock()
     if GuideClockTimerOn() and m.guideOpen
         ' The next minute boundary, or the end of the nearest block in the viewport if that comes first (Fire's tick), with a 20 ms margin (GuideNextTickDelayMs).
         delayMs = GuideNextTickDelayMs(m.model, guideViewportStartMs(), clockNowMsFine())
+        ' A model that missed a block end (the tick woke early, or the lineup task was busy) is retried each second until a rebuild lands.
+        if GuideModelStale(m.model, clockNowSeconds())
+            delayMs = 1000#
+        end if
         m.guideClockTimer.duration = delayMs / 1000#
         m.guideClockTimer.control = "start"
     end if
@@ -1533,14 +1549,28 @@ sub onGuideClockTimer()
         return
     end if
     m.guide.nowSeconds = clockNowSeconds()
-    ' The grid rebuilds at the tick too (cells, "on now", the Now marker's row), not only when the 60 s timer's phase comes round; onLineup then refreshes the guide's state with the new seconds.
-    rebuildModel(5000#)
+    ' The grid rebuilds at the tick too (cells, "on now", the Now marker's row), not only when the 60 s timer's phase comes round; onLineup then refreshes the guide's state with the new seconds and re-arms from the new model. The seconds come BEFORE the rebuild, which reads them.
+    gapMs = 5000#
+    if GuideModelStale(m.model, clockNowSeconds())
+        gapMs = 0#
+    end if
+    rebuildModel(gapMs)
     armGuideClock()
+end sub
+
+' With the guide open its own tick rebuilds the model, so the 60 s timer stops (it would rebuild a second time at its own phase); closeGuide restarts it for the time left of the 60 s since the last rebuild. With the guide's clock switched off the timer goes on.
+sub stopTickTimerForGuide()
+    if GuideClockTimerOn()
+        m.tickTimer.control = "stop"
+    end if
 end sub
 
 sub closeGuide()
     m.guideOpen = false
     m.guideClockTimer.control = "stop"
+    m.tickTimer.control = "stop"
+    m.tickTimer.duration = GuideTickRestartMs(m.lastRebuildMs, piNowMs()) / 1000#
+    m.tickTimer.control = "start"
     m.guide.open = false
     setPicture(true)
     m.top.setFocus(true)

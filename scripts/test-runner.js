@@ -3220,7 +3220,7 @@ section("6 demo lineup", () => {
 });
 
 section("6b guide model", () => {
-  runUiTest("guide model", "guidemodel.test.brs", 359);
+  runUiTest("guide model", "guidemodel.test.brs", 374);
 });
 
 // 6c. The Jellyfin playback content and the "what to play now" decisions (src/source/playback/). It uses StrictId from the core and
@@ -5485,23 +5485,35 @@ section("6q component script closure", () => {
       !/Nothing is on right now/.test(strip("GuideOverlay.bs")),
     "GuideOverlay.bs draws its own empty-guide text instead of GuideEmptyText()",
   );
-  // The grid rebuilds at the guide's own minute-aligned tick (item B2): the 60 s timer and the guide's tick share one rebuild with a gap (50 s and 5 s), and the overlay tells the scene where its viewport is.
+  // The grid rebuilds at the guide's own minute-aligned tick (item B2): the guide's tick rebuilds through one gated rebuildModel (the 60 s timer is stopped while the guide is open and restarts on close for the time left), a model that missed a block end is retried
+  // each second with no gap, the seconds are set BEFORE the rebuild that reads them, the new model re-arms the tick, and the overlay tells the scene where its viewport is.
+  const guideTickBody = subOf(scene, "onGuideClockTimer");
   record(
-    "the minute rebuild: onTick and the guide's tick rebuild through rebuildModel with their gaps, which guards on GuideRebuildDue; the overlay publishes its viewport slot and the scene resets it on open",
+    "the minute rebuild: onTick and the guide's tick rebuild through the gated rebuildModel (stale: no gap, seconds before the rebuild), onLineup re-arms, the 60 s timer stops while the guide is open and restarts on close, both openers reset the viewport slot",
     /rebuildModel\(50000#\)/.test(subOf(scene, "onTick")) &&
-      /rebuildModel\(5000#\)/.test(subOf(scene, "onGuideClockTimer")) &&
+      /nowSeconds = clockNowSeconds\(\)[\s\S]*GuideModelStale\(m\.model, clockNowSeconds\(\)\)[\s\S]*rebuildModel\(gapMs\)[\s\S]*armGuideClock\(\)/.test(
+        guideTickBody,
+      ) &&
+      /GuideModelStale\(m\.model, clockNowSeconds\(\)\)/.test(
+        subOf(scene, "armGuideClock"),
+      ) &&
       /GuideRebuildDue\(m\.lastRebuildMs, nowMs, gapMs\)/.test(
         subOf(scene, "rebuildModel"),
       ) &&
       /m\.lastRebuildMs = nowMs\s+startLineupTask\(\)/.test(
         subOf(scene, "rebuildModel"),
       ) &&
-      /m\.guide\.viewportSlot = 0/.test(
-        scene.slice(
-          scene.search(/^function openGuide\(/m),
-          scene.search(/^function openEmptyGuide\(/m),
-        ),
+      /m\.guide\.model = m\.model[\s\S]{0,400}?if m\.guideOpen\s+armGuideClock\(\)/.test(
+        scene,
       ) &&
+      /GuideTickRestartMs\(m\.lastRebuildMs, piNowMs\(\)\)/.test(
+        subOf(scene, "closeGuide"),
+      ) &&
+      /GuideClockTimerOn\(\)\s+m\.tickTimer\.control = "stop"/.test(
+        subOf(scene, "stopTickTimerForGuide"),
+      ) &&
+      (scene.match(/m\.guide\.viewportSlot = 0/g) || []).length === 2 &&
+      (scene.match(/^\s*stopTickTimerForGuide\(\)/gm) || []).length === 2 &&
       /viewportSlot" type="integer"/.test(
         fs.readFileSync(
           path.join(root, "src", "components", "GuideOverlay.xml"),
@@ -5511,7 +5523,7 @@ section("6q component script closure", () => {
       /m\.top\.viewportSlot = CInt\(GuideFloorDiv\(/.test(
         strip("GuideOverlay.bs"),
       ),
-    "the guide's tick does not rebuild the model through rebuildModel, the two timers do not share its gap, or the viewport slot is not published and reset",
+    "the guide's tick does not rebuild through the gated rebuildModel, the stale retry or the seconds-before-rebuild order is missing, onLineup does not re-arm, the 60 s timer is not stopped on open and restarted on close, or the viewport slot is not published and reset by both openers",
   );
   // SyncNow.bs calls GuideClockText (GuideModel.bs), SyncPolicy.bs and SyncRefresh.bs, which are resolved at runtime: every component that includes it must include those too (the compiler also fails on a missing function, and its Needs header is read above).
   const syncNowHosts = fs
