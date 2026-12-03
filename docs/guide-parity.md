@@ -7,6 +7,11 @@ Fire (`stationbreaktv` at `REFERENCE_COMMIT`) is the source of truth; this file 
 **Roku before:** a menu state with no `menuItem` field (every fresh menu: Back from the playing cell, the empty guide) was on EXIT, so one OK there left the app (found from the Update library exit: `GuideMenuItem`, `GuideBackAction` -> toMenu, `openEmptyGuide`).
 **Roku now** (`src/source/ui/GuideModel.bs`): Back opens the row on Channels, on Libraries with no grid (Fire's Settings); a state without the field reads as Channels; Back on the row and OK on the Exit entry still leave, as Fire does. Tests: `tests/guidemodel.test.brs` (the landing entry, OK there never exits, the empty guide opens on Libraries, OK on Exit exits).
 
+## Select on a programme tunes its channel (item 5, A2)
+**Fire** (`feature/guide/.../GuideViewModel.kt` `select()` 462, `selectCell` 488; hint kinds `ui/GuideScreen.kt` `hintKindOf` 400): OK on a cell on air now tunes its channel (a slate too); on a programme that has not begun, or has ended but is still on the grid, it also tunes (the channel plays what is on now; the hint says "Watch channel"); a later slate, break or unavailable cell has nothing to watch and OK does nothing (no hint).
+**Roku before:** OK tuned only a programme on air now; nothing on a later programme or a slate on air (`GuideStateKey` OK branch, `GuideHints`).
+**Roku now** (`src/source/ui/GuideModel.bs`): one pure rule, `GuideOkKind(cell, nowMs)` ("watch" / "watchChannel" / "none"), drives both the key and the hint ("OK  Watch", "OK  Watch channel", none). Reverses the earlier test "OK on a slate cell does nothing, even when it is on air". OK on the channel column still tunes (Fire opens "About this channel": held for Phil, item A3).
+
 ## "Starts in N min" counts the clock's minutes (item 5, B5)
 **Fire** (`core/ui/.../ProgramText.kt` `minutesUntil` 133, used by the panel's `startsIn` and `minutesLeft`): both times are cut to the minute, at least 1 until the moment, 0 from then on, so a programme 30 min 30 s away, read at 10 s past the minute, says "Starts in 30 min" (rounding the seconds up would say 31).
 **Roku before:** the panel's "Starts in N min" rounded the seconds up (`ceil((start - now) / 60 s)`, `GuideDetailsFor`), while the channel box already used the exact helper.
