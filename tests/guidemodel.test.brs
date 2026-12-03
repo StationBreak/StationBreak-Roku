@@ -105,7 +105,7 @@ sub main()
     check("a cell inside the window is not clipped", cells[2].clippedStart = false and cells[2].clippedEnd = false and cells[2].shownStartMs = cells[2].startMs)
     check("cell titles: movie", cells[2].title = "Synthetic Movie")
     check("cell titles: episode shows the series", cells[3].title = "Synthetic Show")
-    check("cell subtitle: episode line", cells[3].subtitle = "S2 E5 - Synthetic Episode Title")
+    check("cell subtitle: episode line (Fire: S2 E5 middle dot title)", cells[3].subtitle = "S2 E5 " + Chr(183) + " Synthetic Episode Title")
     check("cell subtitle: movie is empty", cells[2].subtitle = "")
 
     ' A block that ends exactly on the origin is out; one that starts exactly on the end is out.
@@ -618,7 +618,22 @@ sub main()
     check("clock: 12:59 AM", GuideClockText(base + minutes(59), -300) = "12:59 AM")
     check("clock: 1:00 AM has no leading zero", GuideClockText(base + minutes(60), -300) = "1:00 AM")
     check("clock: follows the offset", GuideClockText(base + minutes(22 * 60), 60) = "4:00 AM")
-    check("range: start - end", GuideRangeText(base + minutes(22 * 60), base + minutes(23 * 60), -300) = "10:00 PM - 11:00 PM")
+    ' Fire's ProgramText.slot: an en dash with spaces, the meridiem on the first time only when the two halves of the day differ (hour < 12 against not), always on the second.
+    dash = " " + Chr(8211) + " "
+    slotRows = [["both PM", 22 * 60, 23 * 60, "10:00" + dash + "11:00 PM"], ["both AM", 9 * 60, 9 * 60 + 30, "9:00" + dash + "9:30 AM"], ["AM into PM", 11 * 60 + 30, 12 * 60, "11:30 AM" + dash + "12:00 PM"], ["PM into the next AM", 23 * 60 + 30, 24 * 60, "11:30 PM" + dash + "12:00 AM"], ["midnight hour", 0, 30, "12:00" + dash + "12:30 AM"], ["noon hour", 12 * 60, 12 * 60 + 30, "12:00" + dash + "12:30 PM"], ["11:30 PM to 12:30 AM", 23 * 60 + 30, 24 * 60 + 30, "11:30 PM" + dash + "12:30 AM"]]
+    for each row in slotRows
+        check("range: " + row[0], GuideRangeText(base + minutes(row[1]), base + minutes(row[2]), -300) = row[3])
+    end for
+    ' Fire's slotOn: the weekday in front when the programme starts on another local day than now ("Tue 1:00 – 1:30 AM").
+    check("range on: the same day has no weekday", GuideSlotOn(base + minutes(22 * 60), base + minutes(23 * 60), base + minutes(21 * 60), -300) = "10:00" + dash + "11:00 PM")
+    check("range on: the next day names the weekday", GuideSlotOn(base + minutes(25 * 60), base + minutes(25 * 60 + 30), base + minutes(21 * 60), -300) = "Sun 1:00" + dash + "1:30 AM")
+    check("range on: an earlier day names its weekday too", GuideSlotOn(base + minutes(-23 * 60), base + minutes(-23 * 60 + 30), base + minutes(21 * 60), -300) = "Fri 1:00" + dash + "1:30 AM")
+    ' The episode line, as Fire's ProgramText.episodeLine: "S2 E5 · Title", "S2 · Title", "E5 · Title", the title alone with neither; none for a movie and for an episode with no series name.
+    midDot = " " + Chr(183) + " "
+    episodeRows = [["season and episode", { kind: "episode", seriesName: "Show", season: 2, episode: 5, title: "Title" }, "S2 E5" + midDot + "Title"], ["season only", { kind: "episode", seriesName: "Show", season: 2, episode: invalid, title: "Title" }, "S2" + midDot + "Title"], ["episode only", { kind: "episode", seriesName: "Show", season: invalid, episode: 5, title: "Title" }, "E5" + midDot + "Title"], ["neither number", { kind: "episode", seriesName: "Show", season: invalid, episode: invalid, title: "Title" }, "Title"], ["a movie", { kind: "movie", seriesName: invalid, season: invalid, episode: invalid, title: "Title" }, ""], ["an episode with no series name", { kind: "episode", seriesName: invalid, season: 1, episode: 1, title: "Title" }, ""], ["a double-digit season and episode", { kind: "episode", seriesName: "Show", season: 12, episode: 103, title: "Title" }, "S12 E103" + midDot + "Title"]]
+    for each row in episodeRows
+        check("episode line: " + row[0], GuideEpisodeLine(row[1]) = row[2])
+    end for
     check("weekday: 2025-11-08 is a Saturday", GuideWeekdayText(base + minutes(60), -300) = "Sat")
     check("weekday: a day later is Sunday", GuideWeekdayText(base + minutes(1500), -300) = "Sun")
     check("weekday: epoch day 0 is Thursday", GuideWeekdayText(0#, 0) = "Thu")
@@ -634,7 +649,7 @@ sub main()
     banner = GuideBannerFor(demo, demo.channels[2], demoNow, -300)
     check("banner: number and name", banner.numberText = "3" and banner.name = "Synthetic Three")
     check("banner: what is on", banner.title <> "" and instr(1, banner.title, "Synthetic") > 0)
-    check("banner: a time range", instr(1, banner.rangeText, " - ") > 0)
+    check("banner: a time range with Fire's en dash", instr(1, banner.rangeText, " " + Chr(8211) + " ") > 0)
     check("banner: progress is a fraction", banner.progress >= 0# and banner.progress < 1#)
     check("banner: says what is next", left(banner.nextText, 6) = "Next: ")
     ' A programme exactly halfway: progress 0.5.
@@ -657,16 +672,20 @@ sub main()
     check("details: channel line", instr(1, details.channelLine, "Synthetic Three") > 0 and left(details.channelLine, 1) = "3")
     futureFocus = moved.state.focus
     futureDetails = GuideDetailsFor(demoModel, futureFocus, demoNow, -300)
-    check("details: a later programme says when it starts", left(futureDetails.timeLine, 6) = "Starts")
-    check("details: starts in N minutes when soon", instr(1, futureDetails.timeLine, "in ") > 0)
+    check("details: a later programme shows its slot, then Starts in N min (Fire's LaterTimes)", instr(1, futureDetails.timeLine, " " + Chr(8211) + " ") > 0 and instr(1, futureDetails.timeLine, "Starts in ") > 0 and instr(1, futureDetails.timeLine, "Starts in ") > instr(1, futureDetails.timeLine, Chr(8211)))
+    gap = "  "
+    check("details: a later programme today: the slot, then Starts in 60 min", detailsTimeLine("program", base + minutes(22 * 60), base + minutes(22 * 60 + 30), base + minutes(21 * 60)) = "10:00" + dash + "10:30 PM" + gap + "Starts in 60 min")
+    check("details: tomorrow's programme leads with the weekday and counts past an hour", detailsTimeLine("program", base + minutes(25 * 60), base + minutes(25 * 60 + 30), base + minutes(21 * 60)) = "Sun 1:00" + dash + "1:30 AM" + gap + "Starts in 240 min")
+    check("details: a programme on now keeps its Now: slot until the time row is rebuilt", detailsTimeLine("program", base + minutes(21 * 60), base + minutes(22 * 60), base + minutes(21 * 60 + 30)) = "Now: 9:00" + dash + "10:00 PM")
+    check("details: an ended programme still on the grid shows its slot alone", detailsTimeLine("program", base + minutes(20 * 60), base + minutes(20 * 60 + 30), base + minutes(21 * 60)) = "8:00" + dash + "8:30 PM")
     ' "Starts in N min" counts as Fire's ProgramText.minutesUntil does: both times cut to the minute, at least 1 (not the seconds rounded up).
     startAt = 1760000000000# - GuideFloorMod(1760000000000#, 60000#) + 30# * 60000# + 40000#
     startCell = { channelId: "starts", startMs: startAt, endMs: startAt + 1800000#, shownStartMs: startAt, shownEndMs: startAt + 1800000#, clippedStart: false, clippedEnd: false, kind: "program", itemId: "i", title: "T", subtitle: "", overview: "" }
     startModel = { originMs: startAt, endMs: startAt + 7# * 3600000#, rows: [{ channelId: "starts", number: 1, name: "S", cells: [startCell] }] }
     startFocus = { channelId: "starts", cellStartMs: startAt, anchorMs: startAt }
-    startRows = [["10 s past the minute, 30 min 30 s away: the clock minute difference is 30 (ceil would say 31)", startAt - 30# * 60000# - 30000#, "Starts in 30 min: "], ["same minute, 5 s away: at least 1", startAt - 5000#, "Starts in 1 min: "], ["next minute, 50 s away: 1", startAt - 50000#, "Starts in 1 min: "], ["exactly 10 minutes before a slot that starts 40 s into its minute: 10", startAt - 10# * 60000#, "Starts in 10 min: "], ["50 min 40 s away: the clock minute difference is 50 (ceil would say 51)", startAt - 50# * 60000# - 40000#, "Starts in 50 min: "]]
+    startRows = [["10 s past the minute, 30 min 30 s away: the clock minute difference is 30 (ceil would say 31)", startAt - 30# * 60000# - 30000#, "Starts in 30 min"], ["same minute, 5 s away: at least 1", startAt - 5000#, "Starts in 1 min"], ["next minute, 50 s away: 1", startAt - 50000#, "Starts in 1 min"], ["exactly 10 minutes before a slot that starts 40 s into its minute: 10", startAt - 10# * 60000#, "Starts in 10 min"], ["50 min 40 s away: the clock minute difference is 50 (ceil would say 51)", startAt - 50# * 60000# - 40000#, "Starts in 50 min"]]
     for each row in startRows
-        check("starts in: " + row[0], left(GuideDetailsFor(startModel, startFocus, row[1], -300).timeLine, len(row[2])) = row[2])
+        check("starts in: " + row[0], GuideTimeLineEnd(GuideDetailsFor(startModel, startFocus, row[1], -300).timeLine, len(row[2])) = row[2])
     end for
     check("details: no focus is an empty panel", GuideDetailsFor(demoModel, invalid, demoNow, -300).title = "")
     ' ---- the guide over an empty lineup (a refused load): no cell to focus, and the menu row still reaches Libraries and Sign out ----
@@ -689,3 +708,15 @@ sub main()
 
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub
+
+' The details panel's time line of a one-cell model (a hand-built cell of `kind`) at `nowMs`, local offset -300.
+function detailsTimeLine(kind as string, startMs as double, endMs as double, nowMs as double) as string
+    cell = { channelId: "one", startMs: startMs, endMs: endMs, shownStartMs: startMs, shownEndMs: endMs, clippedStart: false, clippedEnd: false, kind: kind, itemId: "i", title: "T", subtitle: "", overview: "" }
+    model = { originMs: startMs, endMs: endMs + 3600000#, rows: [{ channelId: "one", number: 1, name: "One", cells: [cell] }] }
+    return GuideDetailsFor(model, { channelId: "one", cellStartMs: startMs, anchorMs: startMs }, nowMs, -300).timeLine
+end function
+
+' The last `count` characters of `text`.
+function GuideTimeLineEnd(text as string, count as integer) as string
+    return text.mid(len(text) - count)
+end function

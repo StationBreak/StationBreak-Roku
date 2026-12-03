@@ -238,17 +238,26 @@ function GuideStationBreak() as string
     return "Station break"
 end function
 
-' "S2 E5 - Title" for an episode that has a season and an episode number, else its title.
+' The episode line, as Fire's ProgramText.episodeLine: "S2 E5 · Title" (a middle dot), "S2 · Title" or "E5 · Title" with only one of the numbers, the title alone with neither; nothing for a movie and for an episode with no
+' series name (then the title is already the cell's title).
 function GuideEpisodeLine(info as object) as string
-    if info.kind = "episode"
-        if info.season <> invalid
-            if info.episode <> invalid
-                return "S" + info.season.toStr() + " E" + info.episode.toStr() + " - " + info.title
-            end if
-        end if
-        return info.title
+    if info.kind <> "episode"
+        return ""
     end if
-    return ""
+    if not GuideIsString(info.seriesName)
+        return ""
+    end if
+    dot = " " + Chr(183) + " "
+    hasSeason = info.season <> invalid
+    hasEpisode = info.episode <> invalid
+    if hasSeason and hasEpisode
+        return "S" + info.season.toStr() + " E" + info.episode.toStr() + dot + info.title
+    else if hasSeason
+        return "S" + info.season.toStr() + dot + info.title
+    else if hasEpisode
+        return "E" + info.episode.toStr() + dot + info.title
+    end if
+    return info.title
 end function
 
 ' The display title: the series name for an episode of a known series, else the item's own title.
@@ -1116,18 +1125,25 @@ end function
 ' ------------------------------------------------------------------------------------------------------------------------------
 ' Text. A clock is utcOffsetMinutes from UTC (minus five hours is -300); the times read as 12-hour, as in the reference ("8:12 PM").
 
-function GuideClockText(ms as double, utcOffsetMinutes as integer) as string
+function GuideMinuteOfDay(ms as double, utcOffsetMinutes as integer) as integer
     localMs = ms + (0# + utcOffsetMinutes) * 60000#
     ' The minute of the day is FLOORED, as Fire's clocks are (ProgramText.slot's DateTimeFormatter "h:mm a" and StanScreen's DateFormat.getTimeFormat read the time's minute field, they never round). Not Int(), Fix() or CInt() of a Double
     ' division: on a device those take a Float (24 bits, JfWire.bs "Whole-number maths on Doubles", device sweep 2026-11-13), so 23:59:59.999 could round up to 1440, hour 24, "12:00 PM" (the headless tests cannot show it).
     ' GuideFloorDiv is exact on a Double; the result is a whole number below 1440 (GuideFloorMod is below a day), so CInt of it is lossless.
     minuteOfDay = CInt(GuideFloorDiv(GuideFloorMod(localMs, GuideDayMs()), 60000#))
+    return minuteOfDay
+end function
+
+' The hour (0 to 23) of the local time of ms.
+function GuideHour24(ms as double, utcOffsetMinutes as integer) as integer
+    return GuideMinuteOfDay(ms, utcOffsetMinutes) \ 60
+end function
+
+' "8:30" (12-hour, no leading zero on the hour, no meridiem).
+function GuideClockPlain(ms as double, utcOffsetMinutes as integer) as string
+    minuteOfDay = GuideMinuteOfDay(ms, utcOffsetMinutes)
     hour24 = minuteOfDay \ 60
     minute = minuteOfDay - hour24 * 60
-    suffix = "AM"
-    if hour24 >= 12
-        suffix = "PM"
-    end if
     hour12 = hour24 mod 12
     if hour12 = 0
         hour12 = 12
@@ -1136,11 +1152,35 @@ function GuideClockText(ms as double, utcOffsetMinutes as integer) as string
     if minute < 10
         minuteText = "0" + minuteText
     end if
-    return hour12.toStr() + ":" + minuteText + " " + suffix
+    return hour12.toStr() + ":" + minuteText
 end function
 
+function GuideClockText(ms as double, utcOffsetMinutes as integer) as string
+    suffix = "AM"
+    if GuideHour24(ms, utcOffsetMinutes) >= 12
+        suffix = "PM"
+    end if
+    return GuideClockPlain(ms, utcOffsetMinutes) + " " + suffix
+end function
+
+' Fire's ProgramText.slot: "8:00 – 8:30 PM" with an en dash between spaces; the first time carries its meridiem only when the two halves of the day differ (hour below 12 against not): "11:30 AM – 12:00 PM", "11:30 PM – 12:00 AM".
 function GuideRangeText(startMs as double, endMs as double, utcOffsetMinutes as integer) as string
-    return GuideClockText(startMs, utcOffsetMinutes) + " - " + GuideClockText(endMs, utcOffsetMinutes)
+    dash = " " + Chr(8211) + " "
+    sameHalf = (GuideHour24(startMs, utcOffsetMinutes) < 12) = (GuideHour24(endMs, utcOffsetMinutes) < 12)
+    first = GuideClockText(startMs, utcOffsetMinutes)
+    if sameHalf
+        first = GuideClockPlain(startMs, utcOffsetMinutes)
+    end if
+    return first + dash + GuideClockText(endMs, utcOffsetMinutes)
+end function
+
+' Fire's ProgramText.slotOn: the slot with the weekday in front when the programme starts on another local day than `todayMs` ("Tue 1:00 – 1:30 AM"): a guide cell can be tomorrow's, and a bare time would read as today's.
+function GuideSlotOn(startMs as double, endMs as double, todayMs as double, utcOffsetMinutes as integer) as string
+    range = GuideRangeText(startMs, endMs, utcOffsetMinutes)
+    if GuideDayDelta(startMs, todayMs, utcOffsetMinutes) = 0
+        return range
+    end if
+    return GuideWeekdayText(startMs, utcOffsetMinutes) + " " + range
 end function
 
 function GuideLocalDay(ms as double, utcOffsetMinutes as integer) as double
@@ -1177,7 +1217,7 @@ function GuideTicks(viewportStartMs as double, spanMs as double, utcOffsetMinute
 end function
 
 ' The banner for a channel at nowMs (the reference's Banners.kt, spec 17 P6): { numberText, name, title, subtitle, rangeText,
-' progress, nextText }. title is what is on (the series name for an episode), subtitle the "S2 E5 - Title" line, rangeText the
+' progress, nextText }. title is what is on (the series name for an episode), subtitle the "S2 E5 · Title" line, rangeText the
 ' programme's whole slot, progress how far through it now is (0 to 1), nextText "Next: Title at 9:00 PM" for the next programme (a
 ' slate is skipped), or "" when none follows. A slate reads "Off air" and "Until <end>". With nothing on, title is "".
 function GuideBannerFor(lineup as object, channel as object, nowMs as double, utcOffsetMinutes as integer) as object
@@ -1229,8 +1269,7 @@ function GuideBannerFor(lineup as object, channel as object, nowMs as double, ut
 end function
 
 ' The details panel for the focused cell (spec 17, decision 6): { title, subtitle, channelLine, timeLine, overview }; all "" with no
-' focus. timeLine says "Now: 8:00 PM - 9:00 PM", "Starts in 25 min: ..." for a programme under an hour away, or "Starts ..."
-' (with "Tomorrow" where it is on another day) otherwise; a slate says "Off air until ...". A station break's title is "Station break"
+' focus. timeLine says "Now: 8:00 – 9:00 PM" for a programme on now, "8:30 – 9:00 PM  Starts in 25 min" for a later one (with the weekday in front on another day), the slot alone for one that ended; a slate says "Off air until ...". A station break's title is "Station break"
 ' and its subtitle the meta line of what is up next (GuideUpNextLine).
 function GuideDetailsFor(model as object, focus as dynamic, nowMs as double, utcOffsetMinutes as integer) as object
     details = { title: "", subtitle: "", channelLine: "", timeLine: "", overview: "" }
@@ -1251,23 +1290,17 @@ function GuideDetailsFor(model as object, focus as dynamic, nowMs as double, utc
     end if
     details.overview = cell.overview
     details.channelLine = row.number.toStr() + "  " + row.name
-    range = GuideRangeText(cell.startMs, cell.endMs, utcOffsetMinutes)
     if cell.kind = "slate"
         details.timeLine = "Off air until " + GuideClockText(cell.endMs, utcOffsetMinutes)
     else if cell.startMs <= nowMs and nowMs < cell.endMs
-        details.timeLine = "Now: " + range
+        ' Until the time row is rebuilt (item D3) a programme on now keeps its "Now:" slot.
+        details.timeLine = "Now: " + GuideSlotOn(cell.startMs, cell.endMs, nowMs, utcOffsetMinutes)
     else if cell.startMs > nowMs
-        untilStart = cell.startMs - nowMs
-        if untilStart < 3600000#
-            minutesAway = GuideMinutesUntil(cell.startMs, nowMs)
-            details.timeLine = "Starts in " + minutesAway.toStr() + " min: " + range
-        else if GuideDayDelta(cell.startMs, nowMs, utcOffsetMinutes) > 0
-            details.timeLine = "Starts tomorrow: " + range
-        else
-            details.timeLine = "Starts: " + range
-        end if
+        ' Fire's LaterTimes: the slot (with the weekday on another day), then how soon it starts, at any distance.
+        details.timeLine = GuideSlotOn(cell.startMs, cell.endMs, nowMs, utcOffsetMinutes) + "  Starts in " + GuideMinutesUntil(cell.startMs, nowMs).toStr() + " min"
     else
-        details.timeLine = "Ended: " + range
+        ' Ended but still on the grid: the slot alone.
+        details.timeLine = GuideSlotOn(cell.startMs, cell.endMs, nowMs, utcOffsetMinutes)
     end if
     return details
 end function
