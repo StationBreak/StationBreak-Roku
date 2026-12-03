@@ -3220,7 +3220,7 @@ section("6 demo lineup", () => {
 });
 
 section("6b guide model", () => {
-  runUiTest("guide model", "guidemodel.test.brs", 287);
+  runUiTest("guide model", "guidemodel.test.brs", 296);
 });
 
 // 6c. The Jellyfin playback content and the "what to play now" decisions (src/source/playback/). It uses StrictId from the core and
@@ -5388,7 +5388,7 @@ section("6q component script closure", () => {
   // The open guide's clock moves at the minute boundary (a one-shot guideClockTimer re-armed from the fine clock), and a model arrival never sets the guide's seconds from CInt of a Double (a Float on a device: about 128 s steps).
   record(
     "the open guide's clock: a minute-aligned timer armed on open and stopped on close, no CInt of the model's milliseconds, the overlay redraws on a new nowSeconds",
-    /GuideClockTimerOn\(\)[\s\S]*GuideNextMinuteDelayMs\(clockNowMsFine\(\)\)/.test(
+    /GuideClockTimerOn\(\)[\s\S]*GuideClockDelayMs\(clockNowMsFine\(\)\)/.test(
       subOf(scene, "armGuideClock"),
     ) &&
       /^\s*armGuideClock\(\)/m.test(subOf(scene, "onGuideClockTimer")) &&
@@ -5398,6 +5398,15 @@ section("6q component script closure", () => {
       ) &&
       (scene.match(/^\s*armGuideClock\(\)/gm) || []).length >= 3 &&
       /guideClockTimer\.control = "stop"/.test(subOf(scene, "closeGuide")) &&
+      /GuideClockDelayMs\(clockNowMsFine\(\)\)/.test(
+        subOf(scene, "armGuideClock"),
+      ) &&
+      /m\.guide\.nowSeconds = clockNowSeconds\(\)\s+m\.guide\.model = m\.model/.test(
+        fs.readFileSync(
+          path.join(root, "src", "components", "LiveScene.bs"),
+          "utf-8",
+        ),
+      ) &&
       !/CInt\(m\.model\.nowMs/.test(scene) &&
       /nowSeconds" type="integer" onChange="onNowSeconds"/.test(
         fs.readFileSync(

@@ -567,6 +567,19 @@ sub main()
             sweepLands = false
         end if
     end for
+    ' The timer's delay: the delay to the next minute with a 20 ms margin (GuideNextMinuteDelayMs is already at least 1 ms; the margin keeps a fire from landing back to back).
+    clockDelayRows = [["on a boundary: a whole minute", 1760003700000#, 60000#], ["1 ms to go becomes the margin", 1760003759999#, 20#], ["19 ms to go becomes the margin", 1760003759981#, 20#], ["20 ms to go is 20", 1760003759980#, 20#], ["21 ms to go is 21", 1760003759979#, 21#], ["30 s in", 1760003730000#, 30000#]]
+    for each row in clockDelayRows
+        check("timer delay: " + row[0], GuideClockDelayMs(row[1]) = row[2])
+    end for
+    check("timer delay: a clock that is not a time is a whole minute", GuideClockDelayMs(0# / 0#) = 60000#)
+    ' The scene sets the clock's seconds BEFORE the model: a state whose cell is gone re-opens on the cell on air at the NEW now (a stale now would land on the cell that just ended).
+    rolloverAt = GuideIndexOf(demoModel, GuidePlayingFocus(demoModel, "synthetic-channel-3", demoNow))
+    rolloverCell = demoModel.rows[rolloverAt.row].cells[rolloverAt.cell]
+    vanished = GuideStateOf({ channelId: "synthetic-channel-3", cellStartMs: 5#, anchorMs: 5# }, demoModel.originMs, 0, false)
+    afterEnd = rolloverCell.endMs + 1000#
+    check("refresh with the new now re-opens on the cell on air then (the order onLineup sets seconds first)", GuideStateRefresh(demoModel, vanished, "synthetic-channel-3", afterEnd).focus.cellStartMs = rolloverCell.endMs)
+    check("refresh with a stale now would stay on the cell that ended (why the seconds must come first)", GuideStateRefresh(demoModel, vanished, "synthetic-channel-3", demoNow).focus.cellStartMs = rolloverCell.startMs)
     check("next minute delay: always 1 to 60000 and always lands on a minute boundary (a sweep over 130 s in 997 ms steps)", sweepOk and sweepLands)
     big = 1000000000000000000#
     inf = big * big * big * big * big * big * big * big * big * big * big * big * big * big * big * big * big * big * big * big

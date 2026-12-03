@@ -762,8 +762,8 @@ function GuideMenuItems() as object
     return GuideMenuItemsFor(GuideUpdateChipOn())
 end function
 
-' THE SWITCH of the open guide's minute-aligned clock (the top clock and the Now marker): true re-reads the clock at each minute boundary while the guide is open (LiveScene's guideClockTimer); false leaves it to the lineup tick as before (it then
-' lagged the wall clock by up to a minute plus the build, the device showed 3:21 at 3:23).
+' THE SWITCH of the open guide's minute-aligned clock (the top clock and the Now marker): true re-reads the clock at each minute boundary while the guide is open (LiveScene's guideClockTimer); false leaves it to the lineup tick (it then lagged the wall clock by up to a minute plus the build, the device showed 3:21 at 3:23). False is NOT a byte-identical revert: the CInt fix in LiveScene's onLineup (the clock's own seconds)
+' and the overlay's redraw on a new nowSeconds stay on.
 function GuideClockTimerOn() as boolean
     return true
 end function
@@ -775,6 +775,15 @@ function GuideNextMinuteDelayMs(nowMs as double) as double
         return 60000#
     end if
     return 60000# - GuideFloorMod(nowMs, 60000#)
+end function
+
+' The delay of the open guide's clock timer: the next minute boundary (GuideNextMinuteDelayMs, already at least 1 ms) with a 20 ms margin, so a fire never lands back to back with the one before. The margin is a safety, not what keeps the delay positive.
+function GuideClockDelayMs(nowMs as double) as double
+    delayMs = GuideNextMinuteDelayMs(nowMs)
+    if delayMs < 20#
+        return 20#
+    end if
+    return delayMs
 end function
 
 ' THE SWITCH of the Update library chip (Roku item 4, PR 5): true shows it in the menu row, false hides it (the menu is then Channels, Libraries, Sign out, Exit, as before).
