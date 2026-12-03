@@ -808,6 +808,49 @@ function GuideClockDelayMs(nowMs as double) as double
     return delayMs
 end function
 
+' How long until the open guide's clock next needs to move (Fire's GuideRebuild.kt nextTickDelayMs): the next whole minute, or the end of the nearest block in the viewport if that comes first, so a programme ending is seen when it ends; never under the 20 ms
+' margin of GuideClockDelayMs. A model that is not there, or a clock that is not a time, gives the minute.
+function GuideNextTickDelayMs(model as dynamic, viewportStartMs as double, nowMs as double) as double
+    best = GuideClockDelayMs(nowMs)
+    if type(model) <> "roAssociativeArray"
+        return best
+    end if
+    if not model.doesExist("rows")
+        return best
+    end if
+    viewportEndMs = viewportStartMs + GuideViewportSpanMs()
+    for each row in model.rows
+        for each cell in row.cells
+            if cell.endMs > nowMs and cell.startMs < viewportEndMs
+                untilEnd = cell.endMs - nowMs
+                if untilEnd < best
+                    best = untilEnd
+                end if
+            end if
+        end for
+    end for
+    if best < 20#
+        return 20#
+    end if
+    return best
+end function
+
+' Whether a type NAME can be a time in milliseconds held in the scene: a Double or LongInteger, or the boxed Float name `roFloat` that a device gives a Double read back from a container (exact: device probes, Roku #74); an unboxed Float and an Integer are not.
+function GuideIsTimeKind(kind as string) as boolean
+    return kind <> "Float" and (kind = "Double" or kind = "roDouble" or kind = "LongInteger" or kind = "roLongInteger" or kind = "roFloat")
+end function
+
+' Whether the model is rebuilt now: when it never was (or the last time is not a time, or the monotonic clock went back), or at least `gapMs` after the last rebuild. The open guide's tick uses 5 s and the 60 s timer's tick 50 s, so the two never rebuild twice together.
+function GuideRebuildDue(lastMs as dynamic, nowMs as double, gapMs as double) as boolean
+    if not GuideIsTimeKind(type(lastMs))
+        return true
+    end if
+    if lastMs - lastMs <> 0# or nowMs < lastMs
+        return true
+    end if
+    return nowMs - lastMs >= gapMs
+end function
+
 ' THE SWITCH of the Update library chip (Roku item 4, PR 5): true shows it in the menu row, false hides it (the menu is then Channels, Libraries, Sign out, Exit, as before).
 function GuideUpdateChipOn() as boolean
     return true

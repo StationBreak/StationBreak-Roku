@@ -3220,7 +3220,7 @@ section("6 demo lineup", () => {
 });
 
 section("6b guide model", () => {
-  runUiTest("guide model", "guidemodel.test.brs", 343);
+  runUiTest("guide model", "guidemodel.test.brs", 359);
 });
 
 // 6c. The Jellyfin playback content and the "what to play now" decisions (src/source/playback/). It uses StrictId from the core and
@@ -5388,7 +5388,7 @@ section("6q component script closure", () => {
   // The open guide's clock moves at the minute boundary (a one-shot guideClockTimer re-armed from the fine clock), and a model arrival never sets the guide's seconds from CInt of a Double (a Float on a device: about 128 s steps).
   record(
     "the open guide's clock: a minute-aligned timer armed on open and stopped on close, no CInt of the model's milliseconds, the overlay redraws on a new nowSeconds",
-    /GuideClockTimerOn\(\)[\s\S]*GuideClockDelayMs\(clockNowMsFine\(\)\)/.test(
+    /GuideClockTimerOn\(\)[\s\S]*GuideNextTickDelayMs\(m\.model, guideViewportStartMs\(\), clockNowMsFine\(\)\)/.test(
       subOf(scene, "armGuideClock"),
     ) &&
       /^\s*armGuideClock\(\)/m.test(subOf(scene, "onGuideClockTimer")) &&
@@ -5398,7 +5398,7 @@ section("6q component script closure", () => {
       ) &&
       (scene.match(/^\s*armGuideClock\(\)/gm) || []).length >= 3 &&
       /guideClockTimer\.control = "stop"/.test(subOf(scene, "closeGuide")) &&
-      /GuideClockDelayMs\(clockNowMsFine\(\)\)/.test(
+      /GuideNextTickDelayMs\(m\.model, guideViewportStartMs\(\), clockNowMsFine\(\)\)/.test(
         subOf(scene, "armGuideClock"),
       ) &&
       /m\.guide\.nowSeconds = clockNowSeconds\(\)\s+m\.guide\.model = m\.model/.test(
@@ -5484,6 +5484,34 @@ section("6q component script closure", () => {
     /GuideEmptyText\(\)/.test(strip("GuideOverlay.bs")) &&
       !/Nothing is on right now/.test(strip("GuideOverlay.bs")),
     "GuideOverlay.bs draws its own empty-guide text instead of GuideEmptyText()",
+  );
+  // The grid rebuilds at the guide's own minute-aligned tick (item B2): the 60 s timer and the guide's tick share one rebuild with a gap (50 s and 5 s), and the overlay tells the scene where its viewport is.
+  record(
+    "the minute rebuild: onTick and the guide's tick rebuild through rebuildModel with their gaps, which guards on GuideRebuildDue; the overlay publishes its viewport slot and the scene resets it on open",
+    /rebuildModel\(50000#\)/.test(subOf(scene, "onTick")) &&
+      /rebuildModel\(5000#\)/.test(subOf(scene, "onGuideClockTimer")) &&
+      /GuideRebuildDue\(m\.lastRebuildMs, nowMs, gapMs\)/.test(
+        subOf(scene, "rebuildModel"),
+      ) &&
+      /m\.lastRebuildMs = nowMs\s+startLineupTask\(\)/.test(
+        subOf(scene, "rebuildModel"),
+      ) &&
+      /m\.guide\.viewportSlot = 0/.test(
+        scene.slice(
+          scene.search(/^function openGuide\(/m),
+          scene.search(/^function openEmptyGuide\(/m),
+        ),
+      ) &&
+      /viewportSlot" type="integer"/.test(
+        fs.readFileSync(
+          path.join(root, "src", "components", "GuideOverlay.xml"),
+          "utf-8",
+        ),
+      ) &&
+      /m\.top\.viewportSlot = CInt\(GuideFloorDiv\(/.test(
+        strip("GuideOverlay.bs"),
+      ),
+    "the guide's tick does not rebuild the model through rebuildModel, the two timers do not share its gap, or the viewport slot is not published and reset",
   );
   // SyncNow.bs calls GuideClockText (GuideModel.bs), SyncPolicy.bs and SyncRefresh.bs, which are resolved at runtime: every component that includes it must include those too (the compiler also fails on a missing function, and its Needs header is read above).
   const syncNowHosts = fs

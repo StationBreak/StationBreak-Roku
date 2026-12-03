@@ -600,6 +600,22 @@ sub main()
     for each row in clockDelayRows
         check("timer delay: " + row[0], GuideClockDelayMs(row[1]) = row[2])
     end for
+    ' The tick of the open guide (Fire's nextTickDelayMs): the next minute, or the end of the nearest block in the viewport if that comes first, so a programme ending is seen when it ends; never under the 20 ms margin.
+    tickNow = 1760000000000# - GuideFloorMod(1760000000000#, 60000#) + 10000#
+    tickCell = { channelId: "t", startMs: tickNow - 600000#, endMs: tickNow + 30000#, kind: "program" }
+    tickLater = { channelId: "t", startMs: tickNow + 30000#, endMs: tickNow + 2400000#, kind: "program" }
+    tickModel = { originMs: tickNow - 600000#, endMs: tickNow + 7# * 3600000#, rows: [{ channelId: "t", number: 1, name: "T", cells: [tickCell, tickLater] }] }
+    tickRows = [["a block ends 30 s ahead, before the minute (50 s): the block end", tickModel, tickNow - 600000#, tickNow, 30000#], ["the block ends after the minute: the minute", { originMs: tickNow, endMs: tickNow + 3600000#, rows: [{ channelId: "t", number: 1, name: "T", cells: [{ channelId: "t", startMs: tickNow - 1000#, endMs: tickNow + 600000#, kind: "program" }] }] }, tickNow, tickNow, 50000#], ["a block ending beyond the viewport does not count (viewport 90 min)", { originMs: tickNow, endMs: tickNow + 8# * 3600000#, rows: [{ channelId: "t", number: 1, name: "T", cells: [{ channelId: "t", startMs: tickNow + 2# * 3600000#, endMs: tickNow + 2# * 3600000# + 1000#, kind: "program" }] }] }, tickNow, tickNow, 50000#], ["a block that ended already does not count", tickModel, tickNow - 600000#, tickNow + 40000#, 10000#], ["a block ending in 5 ms gets the 20 ms margin", tickModel, tickNow - 600000#, tickNow + 29995#, 20#], ["no model: the minute", invalid, 0#, tickNow, 50000#], ["a model with no rows: the minute", { originMs: tickNow, endMs: tickNow + 3600000#, rows: [] }, tickNow, tickNow, 50000#]]
+    for each row in tickRows
+        check("tick delay: " + row[0], GuideNextTickDelayMs(row[1], row[2], row[3]) = row[4])
+    end for
+    check("tick delay: a clock that is not a time is a whole minute", GuideNextTickDelayMs(tickModel, 0#, 0# / 0#) = 60000#)
+    ' Whether the model is rebuilt now: nothing before, a clock gone back, or at least the gap since the last rebuild (a guide tick 5 s, the 60 s timer's tick 50 s, so the two never rebuild twice together).
+    rebuildRows = [["never rebuilt", invalid, 100000#, 5000#, true], ["4.999 s ago, gap 5 s", 95001#, 100000#, 5000#, false], ["exactly the gap ago", 95000#, 100000#, 5000#, true], ["10 s ago, gap 50 s", 90000#, 100000#, 50000#, false], ["60 s ago, gap 50 s", 40000#, 100000#, 50000#, true], ["the monotonic clock is behind the last rebuild", 200000#, 100000#, 5000#, true], ["a last rebuild that is not a time", "x", 100000#, 5000#, true]]
+    for each row in rebuildRows
+        check("rebuild due: " + row[0], GuideRebuildDue(row[1], row[2], row[3]) = row[4])
+    end for
+    check("rebuild due: the type name of a time may be roFloat (a Double read back from the scene) and is read by value, an unboxed Float is not a time", GuideIsTimeKind("roFloat") and GuideIsTimeKind("Double") and not GuideIsTimeKind("Float") and not GuideIsTimeKind("Integer") and not GuideIsTimeKind("String"))
     check("timer delay: a clock that is not a time is a whole minute", GuideClockDelayMs(0# / 0#) = 60000#)
     ' The scene sets the clock's seconds BEFORE the model: a state whose cell is gone re-opens on the cell on air at the NEW now (a stale now would land on the cell that just ended).
     rolloverAt = GuideIndexOf(demoModel, GuidePlayingFocus(demoModel, "synthetic-channel-3", demoNow))

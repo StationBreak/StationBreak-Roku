@@ -164,6 +164,8 @@ sub render()
     state = m.state
     offset = m.top.utcOffsetMinutes
     nowMs = currentNowMs()
+    ' The scene's tick reads where the viewport is (a block ending beyond it needs no tick): in whole half-hour slots from the window's origin (a small whole number; no field type holds epoch milliseconds, and CInt of a Double that size is a Float on a device).
+    m.top.viewportSlot = CInt(GuideFloorDiv(state.viewportStartMs - model.originMs, GuideSlotMs()))
     m.gridLayer.removeChildrenIndex(m.gridLayer.getChildCount(), 0)
 
     details = invalid
