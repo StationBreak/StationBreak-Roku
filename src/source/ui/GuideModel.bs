@@ -857,6 +857,15 @@ function GuideModelStale(model as dynamic, clockSeconds as integer) as boolean
     return false
 end function
 
+' The delay of the next retry of a stale model, or 0 to stop retrying: a second each, at most 5 in a row, then the normal tick (a task that never lands, or a result the scene's gate drops, must not make the open guide build the whole lineup every second).
+' The scene counts the tries and resets the count when the model is replaced or the guide opens.
+function GuideStaleRetryDelayMs(isStale as boolean, retriesSoFar as integer) as double
+    if not isStale or retriesSoFar >= 5
+        return 0#
+    end if
+    return 1000#
+end function
+
 ' Whether a type NAME can be a time in milliseconds held in the scene: a Double or LongInteger, or the boxed Float name `roFloat` that a device gives a Double read back from a container (exact: device probes, Roku #74); an unboxed Float and an Integer are not.
 function GuideIsTimeKind(kind as string) as boolean
     return kind <> "Float" and (kind = "Double" or kind = "roDouble" or kind = "LongInteger" or kind = "roLongInteger" or kind = "roFloat")

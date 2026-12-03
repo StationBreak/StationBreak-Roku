@@ -609,19 +609,21 @@ sub main()
     for each row in tickRows
         check("tick delay: " + row[0], GuideNextTickDelayMs(row[1], row[2], row[3]) = row[4])
     end for
-    ' A model that missed a block end (the tick woke early, or the task was busy): stale when a cell ended after the model's own moment and a build that reads whole seconds can already see it. The scene retries each second until a rebuild lands.
-    staleModel = { originMs: tickNow, endMs: tickNow + 3600000#, nowMs: tickNow, rows: [{ channelId: "t", number: 1, name: "T", cells: [{ channelId: "t", startMs: tickNow - 1000#, endMs: tickNow + 5000#, kind: "program" }, { channelId: "t", startMs: tickNow + 5000#, endMs: tickNow + 7500#, kind: "program" }] }] }
-    secondsOf = tickNow \ 1000#
-    staleRows = [["a block end not yet reached by the clock", staleModel, 0#, false], ["the clock second equals the block end second", staleModel, 5#, true], ["the next block ends at 7.5 s: seen only from second 8", staleModel, 7#, true], ["a model with no nowMs is never stale", { rows: [] }, 100#, false], ["no model", invalid, 100#, false]]
+    ' A model that missed a block end (the tick woke early, or the task was busy): stale when a cell ended after the model's own moment and a build that reads whole seconds, at the clock's second, can already see it (the end rounded UP to a whole second). Seconds are built by Integer arithmetic.
+    tickSeconds = 1759999990
+    check("tick moment: the literal seconds are the moment's", tickNow = 1759999990000# and tickSeconds = 1759999990)
+    staleOf = function(endOffsetMs as double) as object
+        return { originMs: 1759999990000#, endMs: 1759999990000# + 3600000#, nowMs: 1759999990000#, rows: [{ channelId: "t", number: 1, name: "T", cells: [{ channelId: "t", startMs: 1759999990000# - 1000#, endMs: 1759999990000# + endOffsetMs, kind: "program" }] }] }
+    end function
+    staleRows = [["an end at 5 s: not stale at second 4", staleOf(5000#), 4, false], ["an end at 5 s: stale at second 5", staleOf(5000#), 5, true], ["only a 7.5 s end: not stale at second 7 (the end rounds up to 8)", staleOf(7500#), 7, false], ["only a 7.5 s end: stale at second 8", staleOf(7500#), 8, true], ["only an end at exactly 8000 ms: not stale at second 7", staleOf(8000#), 7, false], ["only an end at exactly 8000 ms: stale at second 8", staleOf(8000#), 8, true], ["an end at 7.001 s: stale only from second 8", staleOf(7001#), 7, false], ["a block that ended before the model's own moment is never stale", staleOf(-1000#), 20, false], ["a model with no nowMs is never stale", { rows: [] }, 20, false], ["no model", invalid, 20, false]]
     for each row in staleRows
-        modelNowSeconds = 0#
-        if type(row[1]) = "roAssociativeArray" and row[1].doesExist("nowMs")
-            modelNowSeconds = row[1].nowMs / 1000#
-        end if
-        check("model stale: " + row[0], GuideModelStale(row[1], CInt(modelNowSeconds + row[2])) = row[3])
+        check("model stale: " + row[0], GuideModelStale(row[1], tickSeconds + row[2]) = row[3])
     end for
-    check("model stale: a block that ended before the model's own moment is not stale", GuideModelStale({ originMs: tickNow, endMs: tickNow + 3600000#, nowMs: tickNow, rows: [{ channelId: "t", number: 1, name: "T", cells: [{ channelId: "t", startMs: tickNow - 9000#, endMs: tickNow - 1000#, kind: "program" }] }] }, CInt(tickNow / 1000# + 10#)) = false)
-    check("model stale: the second after the 7.5 s end (8) is stale, 7 is only stale for the 5 s end", GuideModelStale(staleModel, CInt(tickNow / 1000# + 4#)) = false and GuideModelStale(staleModel, CInt(tickNow / 1000# + 8#)) = true)
+    ' The stale retry is capped (Fire has no retry; a task that never lands, or a result the gate drops, must not build the whole lineup every second): a second each, 5 tries, then the normal minute tick.
+    retryRows = [["not stale: no retry", false, 0, 0#], ["stale, first try", true, 0, 1000#], ["stale, fourth try", true, 3, 1000#], ["stale, fifth try", true, 4, 1000#], ["stale, after 5 tries: stop", true, 5, 0#], ["stale, far past the cap: stop", true, 50, 0#], ["not stale after 5: no retry", false, 5, 0#]]
+    for each row in retryRows
+        check("stale retry: " + row[0], GuideStaleRetryDelayMs(row[1], row[2]) = row[3])
+    end for
     ' The gate refuses a retry 20 ms after a rebuild (why the early-wake retry must come from the staleness check with no gap), and lets a gap of 0 through.
     check("rebuild due: a retry 20 ms after a rebuild is refused with the 5 s gap and let through with none", GuideRebuildDue(100000#, 100020#, 5000#) = false and GuideRebuildDue(100000#, 100020#, 0#) = true)
     check("tick delay: a clock that is not a time is a whole minute", GuideNextTickDelayMs(tickModel, 0#, 0# / 0#) = 60000#)

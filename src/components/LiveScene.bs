@@ -63,6 +63,7 @@ sub init()
     m.air = invalid
     m.lastStartMs = invalid
     m.lastRebuildMs = invalid
+    m.staleRetries = 0
     m.sessionLive = false
     m.lineup = invalid
     m.model = invalid
@@ -306,7 +307,8 @@ sub onLineup(event as object)
     ' refreshes its state with the seconds it holds, so a state whose cell is gone must re-open on the cell on air NOW, not on the one that just ended (a lineup result draws the guide twice, once for each field; that is the cost of the correct order).
     m.guide.nowSeconds = clockNowSeconds()
     m.guide.model = m.model
-    ' The new model decides the next tick (a block end that only it holds, a window origin that moved at a half hour: the viewport slot is relative to the origin).
+    ' The new model decides the next tick (a block end that only it holds, a window origin that moved at a half hour: the viewport slot is relative to the origin); the stale retries start over.
+    m.staleRetries = 0
     if m.guideOpen
         armGuideClock()
     end if
@@ -1492,6 +1494,7 @@ function openGuide() as boolean
     m.guide.nowSeconds = clockNowSeconds()
     m.guide.playingChannelId = m.channel.id
     m.guide.viewportSlot = 0
+    m.staleRetries = 0
     m.guide.open = true
     stopTickTimerForGuide()
     armGuideClock()
@@ -1514,6 +1517,7 @@ function openEmptyGuide() as boolean
     m.banner.visible = false
     setPicture(false)
     m.guide.viewportSlot = 0
+    m.staleRetries = 0
     m.guide.open = true
     stopTickTimerForGuide()
     armGuideClock()
@@ -1527,9 +1531,11 @@ sub armGuideClock()
     if GuideClockTimerOn() and m.guideOpen
         ' The next minute boundary, or the end of the nearest block in the viewport if that comes first (Fire's tick), with a 20 ms margin (GuideNextTickDelayMs).
         delayMs = GuideNextTickDelayMs(m.model, guideViewportStartMs(), clockNowMsFine())
-        ' A model that missed a block end (the tick woke early, or the lineup task was busy) is retried each second until a rebuild lands.
-        if GuideModelStale(m.model, clockNowSeconds())
-            delayMs = 1000#
+        ' A model that missed a block end (the tick woke early, or the lineup task was busy) is retried each second, at most 5 in a row (GuideStaleRetryDelayMs), then the normal tick.
+        retryMs = GuideStaleRetryDelayMs(GuideModelStale(m.model, clockNowSeconds()), m.staleRetries)
+        if retryMs > 0#
+            m.staleRetries = m.staleRetries + 1
+            delayMs = retryMs
         end if
         m.guideClockTimer.duration = delayMs / 1000#
         m.guideClockTimer.control = "start"
@@ -1551,7 +1557,7 @@ sub onGuideClockTimer()
     m.guide.nowSeconds = clockNowSeconds()
     ' The grid rebuilds at the tick too (cells, "on now", the Now marker's row), not only when the 60 s timer's phase comes round; onLineup then refreshes the guide's state with the new seconds and re-arms from the new model. The seconds come BEFORE the rebuild, which reads them.
     gapMs = 5000#
-    if GuideModelStale(m.model, clockNowSeconds())
+    if GuideStaleRetryDelayMs(GuideModelStale(m.model, clockNowSeconds()), m.staleRetries) > 0#
         gapMs = 0#
     end if
     rebuildModel(gapMs)
@@ -1566,11 +1572,15 @@ sub stopTickTimerForGuide()
 end sub
 
 sub closeGuide()
+    wasOpen = m.guideOpen
     m.guideOpen = false
     m.guideClockTimer.control = "stop"
-    m.tickTimer.control = "stop"
-    m.tickTimer.duration = GuideTickRestartMs(m.lastRebuildMs, piNowMs()) / 1000#
-    m.tickTimer.control = "start"
+    ' Only a guide that was open stopped the 60 s timer: closing one that is not open (callers do) leaves the timer alone.
+    if wasOpen
+        m.tickTimer.control = "stop"
+        m.tickTimer.duration = GuideTickRestartMs(m.lastRebuildMs, piNowMs()) / 1000#
+        m.tickTimer.control = "start"
+    end if
     m.guide.open = false
     setPicture(true)
     m.top.setFocus(true)
