@@ -659,6 +659,15 @@ sub main()
     futureDetails = GuideDetailsFor(demoModel, futureFocus, demoNow, -300)
     check("details: a later programme says when it starts", left(futureDetails.timeLine, 6) = "Starts")
     check("details: starts in N minutes when soon", instr(1, futureDetails.timeLine, "in ") > 0)
+    ' "Starts in N min" counts as Fire's ProgramText.minutesUntil does: both times cut to the minute, at least 1 (not the seconds rounded up).
+    startAt = 1760000000000# - GuideFloorMod(1760000000000#, 60000#) + 30# * 60000# + 40000#
+    startCell = { channelId: "starts", startMs: startAt, endMs: startAt + 1800000#, shownStartMs: startAt, shownEndMs: startAt + 1800000#, clippedStart: false, clippedEnd: false, kind: "program", itemId: "i", title: "T", subtitle: "", overview: "" }
+    startModel = { originMs: startAt, endMs: startAt + 7# * 3600000#, rows: [{ channelId: "starts", number: 1, name: "S", cells: [startCell] }] }
+    startFocus = { channelId: "starts", cellStartMs: startAt, anchorMs: startAt }
+    startRows = [["10 s past the minute, 30 min 30 s away: the clock minute difference is 30 (ceil would say 31)", startAt - 30# * 60000# - 30000#, "Starts in 30 min: "], ["same minute, 5 s away: at least 1", startAt - 5000#, "Starts in 1 min: "], ["next minute, 50 s away: 1", startAt - 50000#, "Starts in 1 min: "], ["exactly 10 minutes before a slot that starts 40 s into its minute: 10", startAt - 10# * 60000#, "Starts in 10 min: "], ["50 min 40 s away: the clock minute difference is 50 (ceil would say 51)", startAt - 50# * 60000# - 40000#, "Starts in 50 min: "]]
+    for each row in startRows
+        check("starts in: " + row[0], left(GuideDetailsFor(startModel, startFocus, row[1], -300).timeLine, len(row[2])) = row[2])
+    end for
     check("details: no focus is an empty panel", GuideDetailsFor(demoModel, invalid, demoNow, -300).title = "")
     ' ---- the guide over an empty lineup (a refused load): no cell to focus, and the menu row still reaches Libraries and Sign out ----
     emptyModel = GuideBuildModel({ channels: [], items: {} }, demoNow, GuideWindowSpanMs())
