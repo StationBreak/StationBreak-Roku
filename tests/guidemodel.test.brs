@@ -101,7 +101,7 @@ sub main()
     check("left clip: shown start is the origin", cells[0].shownStartMs = origin)
     check("left clip: flagged", cells[0].clippedStart = true and cells[0].clippedEnd = false)
     check("left clip: real start kept", cells[0].startMs = base + minutes(1230))
-    check("second cell is a slate", cells[1].kind = "slate" and cells[1].title = "Off air" and cells[1].itemId = invalid)
+    check("second cell is a slate", cells[1].kind = "slate" and cells[1].title = "OFF THE AIR" and cells[1].itemId = invalid)
     check("a cell inside the window is not clipped", cells[2].clippedStart = false and cells[2].clippedEnd = false and cells[2].shownStartMs = cells[2].startMs)
     check("cell titles: movie", cells[2].title = "Synthetic Movie")
     check("cell titles: episode shows the series", cells[3].title = "Synthetic Show")
@@ -205,7 +205,7 @@ sub main()
     ' Unavailable: the item left the library.
     missing = channelOf("m", 10, base, [[1320, 1380, 99]])
     missingCell = cellsOf(GuideBuildModel(lineupOf(base, now, [missing]), now, span), 0)[0]
-    check("an item not in the table is an unavailable cell, labelled", missingCell.kind = "unavailable" and missingCell.title = "Unavailable" and missingCell.itemId = hid(99))
+    check("an item not in the table is an unavailable cell, labelled", missingCell.kind = "unavailable" and missingCell.title = "Removed" and missingCell.itemId = hid(99))
     orphan = channelOf("o", 11, base, [[1320, 1380, 3]])
     check("an episode with no series shows its own title", cellsOf(GuideBuildModel(lineupOf(base, now, [orphan]), now, span), 0)[0].title = "Synthetic Orphan Episode")
 
@@ -509,7 +509,7 @@ sub main()
     sep = " " + Chr(183) + " "
     lineA = GuideOnNowLine(boxModel.rows[0], boxNow, -300)
     check("on now: the cell on air, the minutes left and what is next", GuideOnNowText(lineA) = "On now: Synthetic Movie" + sep + "20 min left" + sep + "Next: Synthetic Show at " + GuideClockText(base + minutes(630), -300))
-    check("on now: a slate next reads Off air", GuideOnNowLine(boxModel.rows[0], base + minutes(640), -300).next = "Next: Off air at " + GuideClockText(base + minutes(660), -300))
+    check("on now: a slate next reads Off air", GuideOnNowLine(boxModel.rows[0], base + minutes(640), -300).next = "Next: Off the air at " + GuideClockText(base + minutes(660), -300))
     check("on now: nothing follows, no Next", GuideOnNowLine(boxModel.rows[1], boxNow, -300).next = "")
     check("on now: nothing airs, no line", GuideOnNowLine(boxModel.rows[0], base + minutes(800), -300) = invalid and GuideOnNowText(invalid) = "")
     longLine = { onNow: "On now: " + String(70, "x"), minutesLeft: "5 min left", next: "Next: y at 1:00 PM" }
@@ -615,7 +615,7 @@ sub main()
     check("banner: progress at the halfway point", halfBanner.progress = 0.5)
     check("banner: the next programme and its start", halfBanner.nextText = "Next: Synthetic Show at 11:00 PM")
     slateBanner = GuideBannerFor(lineupOf(base, now, [slates]), slates, base + minutes(1450), -300)
-    check("banner: a slate is off air until the slate ends", slateBanner.title = "Off air" and slateBanner.rangeText = "Until " + GuideClockText(base + minutes(1470), -300))
+    check("banner: a slate is off air until the slate ends", slateBanner.title = "Off the air" and slateBanner.rangeText = "Until " + GuideClockText(base + minutes(1470), -300))
     check("banner: nothing next when nothing follows", GuideBannerFor(lineupOf(base, now, [halfway]), halfway, base + minutes(1400), -300).nextText = "")
     nothing = GuideBannerFor(lineupOf(base, now, [halfway]), halfway, base + minutes(100), -300)
     check("banner: no block now is a blank card", nothing.title = "" and nothing.numberText = "1")
@@ -631,6 +631,19 @@ sub main()
     futureDetails = GuideDetailsFor(demoModel, futureFocus, demoNow, -300)
     check("details: a later programme says when it starts", left(futureDetails.timeLine, 6) = "Starts")
     check("details: starts in N minutes when soon", instr(1, futureDetails.timeLine, "in ") > 0)
+    ' Fire's words for a slate, a break and a removed programme (strings guide_off_air, guide_station_break, guide_unavailable, program_off_air_until, guide_empty).
+    check("words: off the air, station break, removed, and the empty guide", GuideOffAirText() = "Off the air" and GuideStationBreak() = "Station break" and GuideRemovedText() = "Removed" and GuideEmptyText() = "Nothing on the guide yet")
+    slateCell = { channelId: "one", startMs: base + minutes(22 * 60), endMs: base + minutes(23 * 60), shownStartMs: base + minutes(22 * 60), shownEndMs: base + minutes(23 * 60), clippedStart: false, clippedEnd: false, kind: "slate", itemId: invalid, title: "OFF THE AIR", subtitle: "", overview: "" }
+    slateModel2 = { originMs: slateCell.startMs, endMs: slateCell.endMs + 3600000#, rows: [{ channelId: "one", number: 1, name: "One", cells: [slateCell] }] }
+    slateFocus2 = { channelId: "one", cellStartMs: slateCell.startMs, anchorMs: slateCell.startMs }
+    slateOn = GuideDetailsFor(slateModel2, slateFocus2, base + minutes(22 * 60 + 20), -300)
+    check("details: a slate's title is Off the air until its end (Fire's cellTitle)", slateOn.title = "Off the air until 11:00 PM")
+    check("details: a slate on now shows its slot then the minutes left", slateOn.timeLine = GuideRangeText(slateCell.startMs, slateCell.endMs, -300) + "  40 min left")
+    slateLater = GuideDetailsFor(slateModel2, slateFocus2, base + minutes(21 * 60), -300)
+    check("details: a later slate shows its slot then Starts in N min", slateLater.timeLine = GuideRangeText(slateCell.startMs, slateCell.endMs, -300) + "  Starts in 60 min")
+    removedCell = { channelId: "two", startMs: slateCell.startMs, endMs: slateCell.endMs, shownStartMs: slateCell.startMs, shownEndMs: slateCell.endMs, clippedStart: false, clippedEnd: false, kind: "unavailable", itemId: "gone", title: "Removed", subtitle: "", overview: "" }
+    removedModel = { originMs: slateCell.startMs, endMs: slateCell.endMs + 3600000#, rows: [{ channelId: "two", number: 2, name: "Two", cells: [removedCell] }] }
+    check("details: a removed programme's title is Removed", GuideDetailsFor(removedModel, { channelId: "two", cellStartMs: removedCell.startMs, anchorMs: removedCell.startMs }, base + minutes(22 * 60 + 20), -300).title = "Removed")
     check("details: no focus is an empty panel", GuideDetailsFor(demoModel, invalid, demoNow, -300).title = "")
     ' ---- the guide over an empty lineup (a refused load): no cell to focus, and the menu row still reaches Libraries and Sign out ----
     emptyModel = GuideBuildModel({ channels: [], items: {} }, demoNow, GuideWindowSpanMs())

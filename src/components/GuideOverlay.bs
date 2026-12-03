@@ -200,7 +200,7 @@ sub render()
     hints = GuideHints(model, state, m.top.playingChannelId, nowMs)
     m.hints.text = hints.ok + "          " + hints.back + "          " + hints.close
     if model.rows.count() = 0
-        m.gridLayer.appendChild(newLabel(gridLeft(), rowTop(0), gridWidth(), 84, "Nothing is on right now.", "font:MediumSystemFont", "0xC8C8D0FF"))
+        m.gridLayer.appendChild(newLabel(gridLeft(), rowTop(0), gridWidth(), 84, GuideEmptyText(), "font:MediumSystemFont", "0xC8C8D0FF"))
         return
     end if
 

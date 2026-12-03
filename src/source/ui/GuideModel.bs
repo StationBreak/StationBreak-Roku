@@ -238,6 +238,19 @@ function GuideStationBreak() as string
     return "Station break"
 end function
 
+' Fire's words (feature/guide strings.xml): a slate is "Off the air" (its plate is the capitals), a programme whose item left the library is "Removed", and an empty guide says "Nothing on the guide yet".
+function GuideOffAirText() as string
+    return "Off the air"
+end function
+
+function GuideRemovedText() as string
+    return "Removed"
+end function
+
+function GuideEmptyText() as string
+    return "Nothing on the guide yet"
+end function
+
 ' "S2 E5 - Title" for an episode that has a season and an episode number, else its title.
 function GuideEpisodeLine(info as object) as string
     if info.kind = "episode"
@@ -271,7 +284,7 @@ function GuideCellOf(segment as object, channelId as string, items as object, fr
         shownEnd = toMs
     end if
     kind = "slate"
-    title = "Off air"
+    title = UCase(GuideOffAirText())
     subtitle = ""
     overview = ""
     if segment.isBreak
@@ -289,7 +302,7 @@ function GuideCellOf(segment as object, channelId as string, items as object, fr
             end if
         else
             kind = "unavailable"
-            title = "Unavailable"
+            title = GuideRemovedText()
         end if
     end if
     return {
@@ -1172,7 +1185,7 @@ end function
 ' The banner for a channel at nowMs (the reference's Banners.kt, spec 17 P6): { numberText, name, title, subtitle, rangeText,
 ' progress, nextText }. title is what is on (the series name for an episode), subtitle the "S2 E5 - Title" line, rangeText the
 ' programme's whole slot, progress how far through it now is (0 to 1), nextText "Next: Title at 9:00 PM" for the next programme (a
-' slate is skipped), or "" when none follows. A slate reads "Off air" and "Until <end>". With nothing on, title is "".
+' slate is skipped), or "" when none follows. A slate reads "Off the air" and "Until <end>". With nothing on, title is "".
 function GuideBannerFor(lineup as object, channel as object, nowMs as double, utcOffsetMinutes as integer) as object
     banner = {
         numberText: channel.number.toStr(),
@@ -1202,6 +1215,9 @@ function GuideBannerFor(lineup as object, channel as object, nowMs as double, ut
         return banner
     end if
     banner.title = onAir.title
+    if onAir.kind = "slate"
+        banner.title = GuideOffAirText()
+    end if
     banner.subtitle = onAir.subtitle
     if onAir.kind = "slate" or onAir.kind = "break"
         banner.rangeText = "Until " + GuideClockText(onAir.endMs, utcOffsetMinutes)
@@ -1223,7 +1239,7 @@ end function
 
 ' The details panel for the focused cell (spec 17, decision 6): { title, subtitle, channelLine, timeLine, overview }; all "" with no
 ' focus. timeLine says "Now: 8:00 PM - 9:00 PM", "Starts in 25 min: ..." for a programme under an hour away, or "Starts ..."
-' (with "Tomorrow" where it is on another day) otherwise; a slate says "Off air until ...". A station break's title is "Station break"
+' (with "Tomorrow" where it is on another day) otherwise; a slate says "Off the air until ..." and its slot with the minutes left. A station break's title is "Station break"
 ' and its subtitle the meta line of what is up next (GuideUpNextLine).
 function GuideDetailsFor(model as object, focus as dynamic, nowMs as double, utcOffsetMinutes as integer) as object
     details = { title: "", subtitle: "", channelLine: "", timeLine: "", overview: "" }
@@ -1237,6 +1253,10 @@ function GuideDetailsFor(model as object, focus as dynamic, nowMs as double, utc
     if cell.kind = "break"
         details.title = GuideStationBreak()
     end if
+    if cell.kind = "slate"
+        ' Fire's cellTitle: "Off the air until 8:30 PM" (the plate on the grid is the capitals).
+        details.title = GuideOffAirText() + " until " + GuideClockText(cell.endMs, utcOffsetMinutes)
+    end if
     details.subtitle = cell.subtitle
     if cell.kind = "break"
         ' The reference's panel: the title "Station break", the meta line what is up next.
@@ -1246,7 +1266,13 @@ function GuideDetailsFor(model as object, focus as dynamic, nowMs as double, utc
     details.channelLine = row.number.toStr() + "  " + row.name
     range = GuideRangeText(cell.startMs, cell.endMs, utcOffsetMinutes)
     if cell.kind = "slate"
-        details.timeLine = "Off air until " + GuideClockText(cell.endMs, utcOffsetMinutes)
+        ' Fire's LaterTimes for a slate: its slot, then the minutes left (on now) or how soon it starts (later); an ended slate shows the slot alone.
+        details.timeLine = range
+        if cell.startMs <= nowMs and nowMs < cell.endMs
+            details.timeLine = range + "  " + GuideMinutesUntil(cell.endMs, nowMs).toStr() + " min left"
+        else if cell.startMs > nowMs
+            details.timeLine = range + "  Starts in " + GuideMinutesUntil(cell.startMs, nowMs).toStr() + " min"
+        end if
     else if cell.startMs <= nowMs and nowMs < cell.endMs
         details.timeLine = "Now: " + range
     else if cell.startMs > nowMs
@@ -1361,7 +1387,7 @@ end function
 ' A cell as the grid labels it, for the On now / Next line.
 function GuideGridLabel(cell as object) as string
     if cell.kind = "slate"
-        return "Off air"
+        return GuideOffAirText()
     end if
     if cell.kind = "break"
         return GuideStationBreak()
@@ -1371,7 +1397,7 @@ function GuideGridLabel(cell as object) as string
             return cell.title
         end if
     end if
-    return "Unavailable"
+    return GuideRemovedText()
 end function
 
 ' The On now / Next line in its parts: { onNow ("On now: <title>"), minutesLeft ("<N> min left"), next ("Next: <title> at <time>", or
