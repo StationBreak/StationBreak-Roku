@@ -3220,7 +3220,7 @@ section("6 demo lineup", () => {
 });
 
 section("6b guide model", () => {
-  runUiTest("guide model", "guidemodel.test.brs", 334);
+  runUiTest("guide model", "guidemodel.test.brs", 343);
 });
 
 // 6c. The Jellyfin playback content and the "what to play now" decisions (src/source/playback/). It uses StrictId from the core and
@@ -5477,6 +5477,13 @@ section("6q component script closure", () => {
         },
       ),
     "an exit trace line is missing, a trace sub does work outside the debug switch, or onKeyEvent does more than wrap handleKey",
+  );
+  // The empty guide says Fire's words (GuideEmptyText), not a literal of its own.
+  record(
+    "the guide overlay's empty-grid text is GuideEmptyText(), not a literal",
+    /GuideEmptyText\(\)/.test(strip("GuideOverlay.bs")) &&
+      !/Nothing is on right now/.test(strip("GuideOverlay.bs")),
+    "GuideOverlay.bs draws its own empty-guide text instead of GuideEmptyText()",
   );
   // SyncNow.bs calls GuideClockText (GuideModel.bs), SyncPolicy.bs and SyncRefresh.bs, which are resolved at runtime: every component that includes it must include those too (the compiler also fails on a missing function, and its Needs header is read above).
   const syncNowHosts = fs
