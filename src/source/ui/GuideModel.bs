@@ -1232,7 +1232,7 @@ end function
 ' The banner for a channel at nowMs (the reference's Banners.kt, spec 17 P6): { numberText, name, title, subtitle, rangeText,
 ' progress, nextText }. title is what is on (the series name for an episode), subtitle the "S2 E5 · Title" line, rangeText the
 ' programme's whole slot, progress how far through it now is (0 to 1), nextText "Next: Title at 9:00 PM" for the next programme (a
-' slate is skipped), or "" when none follows. A slate reads "Off the air" and "Until <end>". With nothing on, title is "".
+' slate is skipped), or "" when none follows. A slate and a station break have no title and read "Until <end>" (as Fire's banner, which titles only a programme with its info). With nothing on, title is "".
 function GuideBannerFor(lineup as object, channel as object, nowMs as double, utcOffsetMinutes as integer) as object
     banner = {
         numberText: channel.number.toStr(),
@@ -1261,9 +1261,10 @@ function GuideBannerFor(lineup as object, channel as object, nowMs as double, ut
     if onAir = invalid
         return banner
     end if
-    banner.title = onAir.title
-    if onAir.kind = "slate"
-        banner.title = GuideOffAirText()
+    ' Fire's bannerFor titles only a programme that has its info (titleOf(null) is null): a slate, a station break and a programme that left the library have no banner title; the range line says until when.
+    banner.title = ""
+    if onAir.kind = "program"
+        banner.title = onAir.title
     end if
     banner.subtitle = onAir.subtitle
     if onAir.kind = "slate" or onAir.kind = "break"
@@ -1284,10 +1285,9 @@ function GuideBannerFor(lineup as object, channel as object, nowMs as double, ut
     return banner
 end function
 
-' The details panel for the focused cell (spec 17, decision 6): { title, subtitle, channelLine, timeLine, overview }; all "" with no
-' focus. timeLine says "Now: 8:00 – 9:00 PM" for a programme on now, "8:30 – 9:00 PM  Starts in 25 min" for a later one (with the weekday in front on another day), the slot alone for one that ended; a slate says "Off air until ...". A station break's title is "Station break"
-' a slate says "Off the air until ..." and its slot with the minutes left. A station break's title is "Station break"
-' and its subtitle the meta line of what is up next (GuideUpNextLine).
+' The details panel for the focused cell (spec 17, decision 6): { title, subtitle, channelLine, timeLine, overview }; all "" with no focus. timeLine says "Now: 8:00 – 9:00 PM" for a programme on now, "8:30 – 9:00 PM  Starts in 25 min" for a later
+' one (with the weekday in front on another day), and the slot alone for one that ended. A slate's title is "Off the air until <end>" and its timeLine the slot with the minutes left, or how soon it starts, or the slot alone once it ended. A station break's title
+' is "Station break" and its subtitle the meta line of what is up next (GuideUpNextLine).
 function GuideDetailsFor(model as object, focus as dynamic, nowMs as double, utcOffsetMinutes as integer) as object
     details = { title: "", subtitle: "", channelLine: "", timeLine: "", overview: "" }
     found = GuideIndexOf(model, focus)

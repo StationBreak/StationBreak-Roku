@@ -3,7 +3,7 @@
 ' Why not TimeGrid. The built-in TimeGrid scrolls and draws well on a low-end device, but it cannot meet the reference's behaviour here:
 ' it has no wrap at the top and bottom row (the reference wraps, ADR-0008 addendum / GuideFocus.kt), keeps its own focus so the
 ' reference's rules (Up and Down by a time anchor never earlier than now, skipping rows with no cells, Back to the playing cell, the
-' menu row) cannot be applied or tested headless, and takes one flat title per programme, so a slate, an "Unavailable" programme and a
+' menu row) cannot be applied or tested headless, and takes one flat title per programme, so a slate, a "Removed" programme and a
 ' cell cut at the window edge cannot be told apart or labelled. So, like the built guide in the reference (which also left standard
 ' lists for a model-driven grid), the grid is a few rows of plain nodes laid out by time from one origin. Rebuilding about 5 rows of
 ' 3 to 6 cells on each key press is cheap in nodes; its cost on a low-end Roku is a device check (docs/spikes/device-checklist.md).
