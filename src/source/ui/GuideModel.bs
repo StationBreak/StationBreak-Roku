@@ -1232,7 +1232,7 @@ end function
 ' The banner for a channel at nowMs (the reference's Banners.kt, spec 17 P6): { numberText, name, title, subtitle, rangeText,
 ' progress, nextText }. title is what is on (the series name for an episode), subtitle the "S2 E5 · Title" line, rangeText the
 ' programme's whole slot, progress how far through it now is (0 to 1), nextText "Next: Title at 9:00 PM" for the next programme (a
-' slate is skipped), or "" when none follows. A slate and a station break have no title and read "Until <end>" (as Fire's banner, which titles only a programme with its info). With nothing on, title is "".
+' slate is skipped), or "" when none follows. Only a programme has a title (as Fire's bannerFor, which titles only a programme with its info: a slate, a station break and a removed programme have none); every airing shows its slot and progress. With nothing on, title is "".
 function GuideBannerFor(lineup as object, channel as object, nowMs as double, utcOffsetMinutes as integer) as object
     banner = {
         numberText: channel.number.toStr(),
@@ -1261,18 +1261,15 @@ function GuideBannerFor(lineup as object, channel as object, nowMs as double, ut
     if onAir = invalid
         return banner
     end if
-    ' Fire's bannerFor titles only a programme that has its info (titleOf(null) is null): a slate, a station break and a programme that left the library have no banner title; the range line says until when.
+    ' Fire's bannerFor titles only a programme that has its info (titleOf(null) is null): a slate, a station break and a programme that left the library have no banner title.
     banner.title = ""
     if onAir.kind = "program"
         banner.title = onAir.title
     end if
     banner.subtitle = onAir.subtitle
-    if onAir.kind = "slate" or onAir.kind = "break"
-        banner.rangeText = "Until " + GuideClockText(onAir.endMs, utcOffsetMinutes)
-    else
-        banner.rangeText = GuideRangeText(onAir.startMs, onAir.endMs, utcOffsetMinutes)
-        banner.progress = (nowMs - onAir.startMs) / (onAir.endMs - onAir.startMs)
-    end if
+    ' Every airing's slot and progress, as Fire's banner draws them (bannerFor passes the block's times unchanged; BannerStrip, MetaLine and ProgressLine have no slate or break case).
+    banner.rangeText = GuideRangeText(onAir.startMs, onAir.endMs, utcOffsetMinutes)
+    banner.progress = (nowMs - onAir.startMs) / (onAir.endMs - onAir.startMs)
     for each cell in cells
         if banner.nextText = ""
             if cell.startMs >= onAir.endMs

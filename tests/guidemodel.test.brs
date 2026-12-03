@@ -657,13 +657,14 @@ sub main()
     halfBanner = GuideBannerFor(lineupOf(base, now, [halfway]), halfway, base + minutes(1350), -300)
     check("banner: progress at the halfway point", halfBanner.progress = 0.5)
     check("banner: the next programme and its start", halfBanner.nextText = "Next: Synthetic Show at 11:00 PM")
+    ' Fire's bannerFor passes every airing's slot unchanged and the banner always draws the slot, the minutes and the progress bar (BannerStrip / MetaLine / ProgressLine have no slate or break case); it titles only a programme with its info
+    ' (titleOf(null) is null), so a slate, a station break and a removed programme have no banner title.
     slateBanner = GuideBannerFor(lineupOf(base, now, [slates]), slates, base + minutes(1450), -300)
-    check("banner: a slate is off air until the slate ends", slateBanner.title = "" and slateBanner.rangeText = "Until " + GuideClockText(base + minutes(1470), -300))
-    ' Fire's bannerFor titles only what has a programme with its info (titleOf(null) is null): a slate, a station break and a removed programme have no banner title (the range line still says until when for a slate and a break).
+    check("banner: a slate has no title, shows its slot and progress like any cell", slateBanner.title = "" and slateBanner.rangeText = GuideRangeText(base + minutes(1400), base + minutes(1470), -300) and Abs(slateBanner.progress - (minutes(1450) - minutes(1400)) / (minutes(1470) - minutes(1400))) < 0.000001)
     breakBanner = GuideBannerFor(lineupOf(base, now, [breaking]), breaking, base + minutes(1405), -300)
-    check("banner: a station break on air has no title (Fire: no info), and says until when", breakBanner.title = "" and breakBanner.subtitle = "" and breakBanner.rangeText = "Until " + GuideClockText(base + minutes(1410), -300))
+    check("banner: a station break has no title, shows its slot, and is halfway", breakBanner.title = "" and breakBanner.subtitle = "" and breakBanner.rangeText = GuideRangeText(base + minutes(1400), base + minutes(1410), -300) and Abs(breakBanner.progress - 0.5) < 0.000001)
     removedBanner = GuideBannerFor(lineupOf(base, now, [missing]), missing, base + minutes(1340), -300)
-    check("banner: a removed programme on air has no title (Fire: no info)", removedBanner.title = "" and removedBanner.subtitle = "")
+    check("banner: a removed programme has no title, shows its slot and progress", removedBanner.title = "" and removedBanner.subtitle = "" and removedBanner.rangeText = GuideRangeText(base + minutes(1320), base + minutes(1380), -300) and Abs(removedBanner.progress - 1# / 3#) < 0.000001)
     check("banner: nothing next when nothing follows", GuideBannerFor(lineupOf(base, now, [halfway]), halfway, base + minutes(1400), -300).nextText = "")
     nothing = GuideBannerFor(lineupOf(base, now, [halfway]), halfway, base + minutes(100), -300)
     check("banner: no block now is a blank card", nothing.title = "" and nothing.numberText = "1")
