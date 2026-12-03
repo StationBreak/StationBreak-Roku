@@ -1252,7 +1252,7 @@ function GuideDetailsFor(model as object, focus as dynamic, nowMs as double, utc
     else if cell.startMs > nowMs
         untilStart = cell.startMs - nowMs
         if untilStart < 3600000#
-            minutesAway = CInt(GuideFloorDiv(untilStart + 59999#, 60000#))
+            minutesAway = GuideMinutesUntil(cell.startMs, nowMs)
             details.timeLine = "Starts in " + minutesAway.toStr() + " min: " + range
         else if GuideDayDelta(cell.startMs, nowMs, utcOffsetMinutes) > 0
             details.timeLine = "Starts tomorrow: " + range
