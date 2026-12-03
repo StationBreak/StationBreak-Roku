@@ -879,6 +879,18 @@ function GuideIsAway(model as object, state as object, playingChannelId as dynam
     return not (state.focus.channelId = playing.channelId and state.focus.cellStartMs = playing.cellStartMs)
 end function
 
+' What OK does on a cell, as Fire's select does (GuideViewModel.selectCell, the hint kinds of GuideScreen.hintKindOf): "watch" on a cell on air now (a slate or a break too: OK changes to its channel), "watchChannel" on a programme that has not begun or has
+' ended but is still on the grid (the channel plays what is on now), and "none" on a later slate, break or unavailable cell, which has nothing to watch.
+function GuideOkKind(cell as object, nowMs as double) as string
+    if cell.startMs <= nowMs and nowMs < cell.endMs
+        return "watch"
+    end if
+    if cell.kind = "program"
+        return "watchChannel"
+    end if
+    return "none"
+end function
+
 ' What Back does in the guide, one step outwards (the reference's GuideViewModel.back, without the info overlay or the channel column):
 '   "toPlaying"  from a cell that is not the playing channel's cell on air now: to that cell, the grid back at now
 '   "toMenu"     from that cell (or when there is none to go to): to the menu row, on Channels (Libraries with no grid), as Fire opens its menu
@@ -910,8 +922,8 @@ end function
 ' One key press in the open guide: { state, action }. key is a Roku key name ("up", "down", "left", "right", "OK", "back",
 ' "options"). action.kind is "none", "tune" (with channelId: OK on the cell on air now), "close" (hide the guide, back to the picture)
 ' or "exit" (leave live TV).
-'  - On the grid: arrows move (see GuideMove, GuideViewportStart); OK on a programme that is on air now tunes its channel; OK on a later
-'    cell, a slate or an unavailable cell does nothing (the reference opens an info overlay for a later programme; not built yet).
+'  - On the grid: arrows move (see GuideMove, GuideViewportStart); OK tunes the cell's channel as Fire's select does (GuideOkKind): a cell on air now (a slate too), or a programme that
+'    has not begun or has ended but is still on the grid (the channel plays what is on now); a later slate, break or unavailable cell does nothing.
 '  - On the menu row (Channels, Libraries, Update library, Sign out, Exit; Back opens it on Channels): Left and Right move one entry, OK does the focused one, Back exits (Fire: Back again leaves a menu Back opened), Down returns to the playing cell, Up does nothing.
 function GuideStateKey(model as object, state as object, key as string, playingChannelId as dynamic, nowMs as double) as object
     none = GuideNoAction()
@@ -993,12 +1005,8 @@ function GuideStateKey(model as object, state as object, key as string, playingC
         end if
         if found <> invalid
             cell = model.rows[found.row].cells[found.cell]
-            if cell.kind = "program"
-                if cell.startMs <= nowMs
-                    if nowMs < cell.endMs
-                        return { state: state, action: { kind: "tune", channelId: cell.channelId } }
-                    end if
-                end if
+            if GuideOkKind(cell, nowMs) <> "none"
+                return { state: state, action: { kind: "tune", channelId: cell.channelId } }
             end if
         end if
         return { state: state, action: none }
@@ -1104,12 +1112,11 @@ function GuideHints(model as object, state as object, playingChannelId as dynami
     found = GuideIndexOf(model, state.focus)
     if found <> invalid
         cell = model.rows[found.row].cells[found.cell]
-        if cell.kind = "program"
-            if cell.startMs <= nowMs
-                if nowMs < cell.endMs
-                    hints.ok = "OK  Watch"
-                end if
-            end if
+        okKind = GuideOkKind(cell, nowMs)
+        if okKind = "watch"
+            hints.ok = "OK  Watch"
+        else if okKind = "watchChannel"
+            hints.ok = "OK  Watch channel"
         end if
     end if
     return hints

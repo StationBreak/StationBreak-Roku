@@ -388,10 +388,19 @@ sub main()
     check("back with nothing playing and nothing focused goes to the menu", GuideBackAction(demoModel, state, invalid, demoNow) = "toMenu")
     check("back when the playing channel is not in the model goes to the menu", GuideBackAction(demoModel, moved.state, "gone-channel", demoNow) = "toMenu")
 
-    ' OK tunes the cell on air now; on a later cell, on a slate and on an unavailable cell it does nothing (no info overlay yet).
+    ' OK, as in Fire (GuideViewModel.select / selectCell): tunes the channel of a programme (on air now, later, or ended but still on the grid: it plays what is on now), and of any cell on air now (a slate too); a later slate, break or unavailable cell has nothing to watch, so it does nothing.
     tune = GuideStateKey(demoModel, state, "OK", "synthetic-channel-3", demoNow)
     check("OK on the cell on air now tunes that channel", tune.action.kind = "tune" and tune.action.channelId = "synthetic-channel-3")
-    check("OK on a later cell does nothing", GuideStateKey(demoModel, moved.state, "OK", "synthetic-channel-3", demoNow).action.kind = "none")
+    movedAt = GuideIndexOf(demoModel, moved.state.focus)
+    movedCell = demoModel.rows[movedAt.row].cells[movedAt.cell]
+    laterTune = GuideStateKey(demoModel, moved.state, "OK", "synthetic-channel-3", demoNow)
+    check("OK on a later programme tunes its channel (Fire: Watch channel)", movedCell.kind = "program" and movedCell.startMs > demoNow and laterTune.action.kind = "tune" and laterTune.action.channelId = "synthetic-channel-3")
+    playingAt = GuideIndexOf(demoModel, state.focus)
+    playingCell = demoModel.rows[playingAt.row].cells[playingAt.cell]
+    endedNow = playingCell.endMs + 1000#
+    endedTune = GuideStateKey(demoModel, state, "OK", "synthetic-channel-3", endedNow)
+    check("OK on a programme that ended but is still on the grid tunes its channel", endedTune.action.kind = "tune" and endedTune.action.channelId = "synthetic-channel-3")
+    check("the hint on an ended programme says Watch channel", GuideHints(demoModel, state, "synthetic-channel-3", endedNow).ok = "OK  Watch channel")
     slateRow = demoModel.rows[2]
     slateFocus = invalid
     for each cell in slateRow.cells
@@ -404,7 +413,26 @@ sub main()
     slateNow = slateAt.startMs + 1000#
     slateModel = GuideBuildModel(demo, slateNow, span)
     slateState = { focus: { channelId: slateFocus.channelId, cellStartMs: slateFocus.cellStartMs, anchorMs: slateNow }, viewportStartMs: slateModel.originMs, firstVisibleRow: 0, onMenu: false }
-    check("OK on a slate cell does nothing, even when it is on air", GuideStateKey(slateModel, slateState, "OK", "synthetic-channel-3", slateNow).action.kind = "none")
+    check("OK on a slate cell on air tunes its channel (Fire: a slate too)", GuideStateKey(slateModel, slateState, "OK", "synthetic-channel-3", slateNow).action.kind = "tune")
+    ' GuideOkKind straight, on hand-built cells (Fire's selectCell: a cell on air now always tunes; otherwise only a programme does). The moment is 1000; a cell is on air when start <= now < end.
+    okRows = [
+        ["a later break", "break", 2000#, 3000#, "none"],
+        ["a later unavailable cell", "unavailable", 2000#, 3000#, "none"],
+        ["a break on air", "break", 500#, 1500#, "watch"],
+        ["an unavailable cell on air", "unavailable", 500#, 1500#, "watch"],
+        ["a programme whose end is exactly now (ended, still on the grid)", "program", 100#, 1000#, "watchChannel"],
+        ["a slate whose end is exactly now", "slate", 100#, 1000#, "none"],
+        ["a cell whose start is exactly now", "slate", 1000#, 2000#, "watch"],
+        ["an ended slate", "slate", 100#, 900#, "none"],
+        ["an ended break", "break", 100#, 900#, "none"],
+        ["a later programme", "program", 2000#, 3000#, "watchChannel"]
+    ]
+    for each row in okRows
+        check("OK kind: " + row[0], GuideOkKind({ kind: row[1], startMs: row[2], endMs: row[3] }, 1000#) = row[4])
+    end for
+    check("the hint on a slate on air says Watch", GuideHints(slateModel, slateState, "synthetic-channel-3", slateNow).ok = "OK  Watch")
+    laterSlateNow = slateAt.startMs - 5000#
+    check("OK on a later slate does nothing, and its hint says nothing", GuideStateKey(slateModel, slateState, "OK", "synthetic-channel-3", laterSlateNow).action.kind = "none" and GuideHints(slateModel, slateState, "synthetic-channel-3", laterSlateNow).ok = "")
     check("options closes the guide", GuideStateKey(demoModel, state, "options", "synthetic-channel-3", demoNow).action.kind = "close")
     check("an unknown key changes nothing", GuideStateKey(demoModel, state, "play", "synthetic-channel-3", demoNow).action.kind = "none")
 
@@ -467,7 +495,7 @@ sub main()
     check("menu: the hint says OK opens Channels", GuideHints(demoModel, toChannels.state, "synthetic-channel-3", demoNow).ok = "OK  Channels")
     check("menu: Back on Channels still exits", GuideStateKey(demoModel, toChannels.state, "back", "synthetic-channel-3", demoNow).action.kind = "exit")
     check("menu: Right on Exit stays (no wrap)", GuideMenuItem(GuideStateKey(demoModel, menu, "right", "synthetic-channel-3", demoNow).state) = "exit")
-    check("hint: OK on a later cell says nothing", GuideHints(demoModel, moved.state, "synthetic-channel-3", demoNow).ok = "")
+    check("hint: OK on a later programme says Watch channel", GuideHints(demoModel, moved.state, "synthetic-channel-3", demoNow).ok = "OK  Watch channel")
 
     ' ---------------------------------------------------------------- the channel column and the channel box (reference ea9c698b, #777)
     boxNow = base + minutes(610)
@@ -650,6 +678,15 @@ sub main()
     check("details: tomorrow's programme leads with the weekday and counts past an hour", detailsTimeLine("program", base + minutes(25 * 60), base + minutes(25 * 60 + 30), base + minutes(21 * 60)) = "Sun 1:00" + dash + "1:30 AM" + gap + "Starts in 240 min")
     check("details: a programme on now keeps its Now: slot until the time row is rebuilt", detailsTimeLine("program", base + minutes(21 * 60), base + minutes(22 * 60), base + minutes(21 * 60 + 30)) = "Now: 9:00" + dash + "10:00 PM")
     check("details: an ended programme still on the grid shows its slot alone", detailsTimeLine("program", base + minutes(20 * 60), base + minutes(20 * 60 + 30), base + minutes(21 * 60)) = "8:00" + dash + "8:30 PM")
+    ' "Starts in N min" counts as Fire's ProgramText.minutesUntil does: both times cut to the minute, at least 1 (not the seconds rounded up).
+    startAt = 1760000000000# - GuideFloorMod(1760000000000#, 60000#) + 30# * 60000# + 40000#
+    startCell = { channelId: "starts", startMs: startAt, endMs: startAt + 1800000#, shownStartMs: startAt, shownEndMs: startAt + 1800000#, clippedStart: false, clippedEnd: false, kind: "program", itemId: "i", title: "T", subtitle: "", overview: "" }
+    startModel = { originMs: startAt, endMs: startAt + 7# * 3600000#, rows: [{ channelId: "starts", number: 1, name: "S", cells: [startCell] }] }
+    startFocus = { channelId: "starts", cellStartMs: startAt, anchorMs: startAt }
+    startRows = [["10 s past the minute, 30 min 30 s away: the clock minute difference is 30 (ceil would say 31)", startAt - 30# * 60000# - 30000#, "Starts in 30 min"], ["same minute, 5 s away: at least 1", startAt - 5000#, "Starts in 1 min"], ["next minute, 50 s away: 1", startAt - 50000#, "Starts in 1 min"], ["exactly 10 minutes before a slot that starts 40 s into its minute: 10", startAt - 10# * 60000#, "Starts in 10 min"], ["50 min 40 s away: the clock minute difference is 50 (ceil would say 51)", startAt - 50# * 60000# - 40000#, "Starts in 50 min"]]
+    for each row in startRows
+        check("starts in: " + row[0], GuideTimeLineEnd(GuideDetailsFor(startModel, startFocus, row[1], -300).timeLine, len(row[2])) = row[2])
+    end for
     check("details: no focus is an empty panel", GuideDetailsFor(demoModel, invalid, demoNow, -300).title = "")
     ' ---- the guide over an empty lineup (a refused load): no cell to focus, and the menu row still reaches Libraries and Sign out ----
     emptyModel = GuideBuildModel({ channels: [], items: {} }, demoNow, GuideWindowSpanMs())
@@ -677,4 +714,9 @@ function detailsTimeLine(kind as string, startMs as double, endMs as double, now
     cell = { channelId: "one", startMs: startMs, endMs: endMs, shownStartMs: startMs, shownEndMs: endMs, clippedStart: false, clippedEnd: false, kind: kind, itemId: "i", title: "T", subtitle: "", overview: "" }
     model = { originMs: startMs, endMs: endMs + 3600000#, rows: [{ channelId: "one", number: 1, name: "One", cells: [cell] }] }
     return GuideDetailsFor(model, { channelId: "one", cellStartMs: startMs, anchorMs: startMs }, nowMs, -300).timeLine
+end function
+
+' The last `count` characters of `text`.
+function GuideTimeLineEnd(text as string, count as integer) as string
+    return text.mid(len(text) - count)
 end function
