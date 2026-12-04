@@ -11,22 +11,21 @@ sub init()
     m.hideTimer = m.top.findNode("hideTimer")
     m.hideTimer.duration = GuideBannerLingerMs() / 1000#
     m.hideTimer.observeField("fire", "onHide")
+    m.measureTimer = m.top.findNode("measureTimer")
+    m.measureTimer.observeField("fire", "onMeasure")
     m.top.visible = false
 end sub
 
 ' Show the banner for a new `info` and (re)start the hide timer, so a flip while it is up keeps it up for another linger.
 sub onInfo()
     info = m.top.info
+    ' An invalid info leaves the old text, the old placement and the hide timer as they were.
     if info = invalid
         return
     end if
     ' Every read of `info` is a lookup with a type guard (a missing or wrong-typed field is empty text or no fill, never an error).
     m.number.text = bannerText(info, "numberText")
     m.name.text = bannerText(info, "name")
-    ' The number is as wide as its text, so the name starts after the measured width and a gap, and takes the room up to the range label (never overlapping either).
-    nameX = GuideBannerNameX(m.number.boundingRect().width)
-    m.name.translation = [nameX, 806]
-    m.name.width = GuideBannerNameWidth(nameX)
     ' Fire's MetaLine: the slot, then the minutes left (a banner with no airing has neither).
     rangeText = bannerText(info, "rangeText")
     minutesLeft = bannerText(info, "minutesLeft")
@@ -51,8 +50,26 @@ sub onInfo()
     m.chip.visible = actions <> ""
     m.actionsBack.visible = m.chip.visible
     m.top.visible = true
+    ' The number is as wide as its text, so the name starts after the measured width and a gap and takes the room up to the range label. A label that has never rendered, or whose text just changed, may not report its new width in this handler
+    ' (a stale width, or 0 on the first show): the name is placed now with whatever it reports and again after a short delay, once the text is laid out (onMeasure).
+    placeName()
+    m.measureTimer.control = "stop"
+    m.measureTimer.control = "start"
     m.hideTimer.control = "stop"
     m.hideTimer.control = "start"
+end sub
+
+' Places the name after the number's measured width (GuideBannerNameX) and sizes it up to the range label (GuideBannerNameWidth).
+sub placeName()
+    nameX = GuideBannerNameX(m.number.boundingRect().width)
+    m.name.translation = [nameX, 806]
+    m.name.width = GuideBannerNameWidth(nameX)
+end sub
+
+sub onMeasure()
+    if m.top.visible
+        placeName()
+    end if
 end sub
 
 sub onHide()

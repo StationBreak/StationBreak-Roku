@@ -3221,7 +3221,7 @@ section("6 demo lineup", () => {
 });
 
 section("6b guide model", () => {
-  runUiTest("guide model", "guidemodel.test.brs", 438);
+  runUiTest("guide model", "guidemodel.test.brs", 439);
 });
 
 // 6c. The Jellyfin playback content and the "what to play now" decisions (src/source/playback/). It uses StrictId from the core and
@@ -5679,8 +5679,29 @@ section("6q component script closure", () => {
   const numberTag = /<Label id="number"[^>]*\/>/.exec(bannerNodes)?.[0] ?? "";
   const nameTag = /<Label id="name"[^>]*\/>/.exec(bannerNodes)?.[0] ?? "";
   const rangeTag = /<Label id="range"[^>]*\/>/.exec(bannerNodes)?.[0] ?? "";
+  const onInfoBody = (() => {
+    const at = bannerCode.search(/^sub onInfo\(/m);
+    return at < 0
+      ? ""
+      : bannerCode.slice(at, bannerCode.indexOf("\nend sub", at));
+  })();
+  const subBody = (name) => {
+    const at = bannerCode.search(new RegExp(`^sub ${name}\\(`, "m"));
+    return at < 0
+      ? ""
+      : bannerCode.slice(at, bannerCode.indexOf("\nend sub", at));
+  };
+  const inOrderIn = (text, parts) => {
+    let at = -1;
+    return parts.every((part) => {
+      const found = text.indexOf(part, at + 1);
+      if (found < 0) return false;
+      at = found;
+      return true;
+    });
+  };
   record(
-    "the banner's number label has no fixed width, the name is placed by GuideBannerNameX over the measured width and sized by GuideBannerNameWidth, and the default places and the range label are where the pure rows expect them",
+    "the banner's number label has no fixed width; the name is placed (GuideBannerNameX over the measured width, GuideBannerNameWidth) after the banner is visible and again by a one-shot timer once the text is laid out, so no placement depends on a same-handler measurement alone",
     numberTag !== "" &&
       !/\bwidth=/.test(numberTag) &&
       /translation="\[128, 796\]"/.test(numberTag) &&
@@ -5689,12 +5710,25 @@ section("6q component script closure", () => {
       /\bwidth="758"/.test(nameTag) &&
       /translation="\[1060, 806\]"/.test(rangeTag) &&
       /\bwidth="732"/.test(rangeTag) &&
+      /<Timer id="measureTimer" repeat="false"/.test(bannerNodes) &&
+      /m\.measureTimer\.observeField\("fire", "onMeasure"\)/.test(bannerCode) &&
+      // onInfo: text, then visible, then the placement, then the one-shot measure (restarted on every info)
+      inOrderIn(onInfoBody, [
+        'm.number.text = bannerText(info, "numberText")',
+        "m.top.visible = true",
+        "placeName()",
+        'm.measureTimer.control = "stop"',
+        'm.measureTimer.control = "start"',
+      ]) &&
       /nameX = GuideBannerNameX\(m\.number\.boundingRect\(\)\.width\)/.test(
-        bannerCode,
+        subBody("placeName"),
       ) &&
-      /m\.name\.translation = \[nameX, 806\]/.test(bannerCode) &&
-      /m\.name\.width = GuideBannerNameWidth\(nameX\)/.test(bannerCode),
-    "the banner's number label has a fixed width again (a 3-digit number is cut), or the name is not placed by GuideBannerNameX over the measured number width and sized by GuideBannerNameWidth, or a label moved from where the pure rows expect it",
+      /m\.name\.translation = \[nameX, 806\]/.test(subBody("placeName")) &&
+      /m\.name\.width = GuideBannerNameWidth\(nameX\)/.test(
+        subBody("placeName"),
+      ) &&
+      /if m\.top\.visible\s+placeName\(\)/.test(subBody("onMeasure")),
+    "the banner's number label has a fixed width again (a 3-digit number is cut), or the name is not placed after the banner is visible and again by the one-shot measure timer, or the placement is not GuideBannerNameX over the measured number width, or a label moved from where the pure rows expect it",
   );
   // SyncNow.bs calls GuideClockText (GuideModel.bs), SyncPolicy.bs and SyncRefresh.bs, which are resolved at runtime: every component that includes it must include those too (the compiler also fails on a missing function, and its Needs header is read above).
   const syncNowHosts = fs
