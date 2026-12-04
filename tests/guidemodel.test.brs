@@ -729,6 +729,22 @@ sub main()
     blankItems[hid(4)] = { title: "An Episode", kind: "episode", seriesName: "", season: 1, episode: 2, runtimeMs: 0#, overview: "" }
     blankBanner = GuideBannerFor({ channels: [blankSeries], items: blankItems }, blankSeries, base + minutes(1340), -300)
     check("banner: a blank title with an episode line has no title row and a subtitle", blankBanner.title = "" and blankBanner.subtitle = "S1 E2 " + Chr(183) + " An Episode" and not GuideBannerHasTitle(blankBanner.title) and GuideBannerSubtitleY(blankBanner.title) = 868)
+    ' The banner's number label is as wide as its text (Fire: the number is a Text with no fixed width, then a gap, then the name; CableBanner.kt BannerRow 330-350), so a 3-digit number such as 110, 130 or 999 is never cut at 150 px; the name starts after the measured
+    ' width plus the gap and takes the room up to the range label (x 1060, with a 12 px gap), never overlapping either.
+    nameXRows = [["2 digits at the old 150 px: where the name always was", 150, 290], ["a narrower number never pulls the name left of 240", 100, 240], ["3 digits at 190 px", 190, 330], ["3 digits at 240 px", 240, 380], ["4 digits at 300 px", 300, 440], ["a huge width is clamped (the name keeps 488 px at the least)", 900, 560], ["a width of 0 (not laid out yet) is the old default", 0, 290], ["a negative width", -5, 290]]
+    for each row in nameXRows
+        check("banner name x: " + row[0], GuideBannerNameX(row[1]) = row[2])
+    end for
+    check("banner name x: a width that is not a number is the old default", GuideBannerNameX(invalid) = 290 and GuideBannerNameX("150") = 290)
+    check("banner name width: from its x up to 12 px before the range label (x 1060), at least 200", GuideBannerNameWidth(290) = 758 and GuideBannerNameWidth(380) = 668 and GuideBannerNameWidth(560) = 488 and GuideBannerNameWidth(900) = 200)
+    overlapOk = true
+    for each w in [60, 100, 150, 190, 240, 300, 420, 900]
+        x = GuideBannerNameX(w)
+        if x + GuideBannerNameWidth(x) > 1048 or x < 128 + w and w <= 420
+            overlapOk = false
+        end if
+    end for
+    check("banner: for every number width up to 420 px the name starts after the number and ends before the range label", overlapOk)
     check("banner title rule: only a non-empty text is a title (invalid and other types are not); Fire does not trim, so a whitespace-only title is a title", GuideBannerHasTitle("T") and not GuideBannerHasTitle("") and not GuideBannerHasTitle(invalid) and not GuideBannerHasTitle(5) and GuideBannerHasTitle(" ") and GuideBannerSubtitleY(" ") = 914)
     ' The banner's bar fill is read defensively: a number from 0 to 1 is a fraction of the track, anything else (missing, a string, out of range, NaN) is no fill.
     fillRows = [["half", 0.5#, 832], ["empty", 0#, 0], ["full", 1#, 1664], ["a Float fraction", 0.25!, 416], ["above 1 is none", 1.5#, 0], ["below 0 is none", -0.5#, 0], ["invalid is none", invalid, 0], ["a string is none", "0.5", 0], ["NaN is none", 0# / 0#, 0]]

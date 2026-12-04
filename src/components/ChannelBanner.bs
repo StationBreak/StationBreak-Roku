@@ -23,6 +23,10 @@ sub onInfo()
     ' Every read of `info` is a lookup with a type guard (a missing or wrong-typed field is empty text or no fill, never an error).
     m.number.text = bannerText(info, "numberText")
     m.name.text = bannerText(info, "name")
+    ' The number is as wide as its text, so the name starts after the measured width and a gap, and takes the room up to the range label (never overlapping either).
+    nameX = GuideBannerNameX(m.number.boundingRect().width)
+    m.name.translation = [nameX, 806]
+    m.name.width = GuideBannerNameWidth(nameX)
     ' Fire's MetaLine: the slot, then the minutes left (a banner with no airing has neither).
     rangeText = bannerText(info, "rangeText")
     minutesLeft = bannerText(info, "minutesLeft")
