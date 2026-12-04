@@ -1379,6 +1379,28 @@ function GuidePanelBlank() as object
     return { title: "", subtitle: "", channelLine: "", timeLine: "", overview: "", onNow: false, progress: GuideNoProgress(), timeStart: "", timeLeft: "", timeEnd: "" }
 end function
 
+' The first visit's note (Fire's strings first_visit_title and first_visit_body; the guide shows it in the info panel's place until the first key press, #94).
+function GuideFirstVisitTitle() as string
+    return "Here are your channels"
+end function
+
+function GuideFirstVisitBody() as string
+    return "Choose one to watch, or press OK to keep watching this one."
+end function
+
+' Whether a key event dismisses the note: a press, not a release (Fire also ignores a held key's repeats; a Roku remote sends no repeat flag, so the first press dismisses).
+function GuideFirstVisitDismisses(press as boolean) as boolean
+    return press
+end function
+
+' The panel while the note stands in its place: the note's title and body (in the overview), everything else empty.
+function GuideFirstVisitPanel() as object
+    panel = GuidePanelBlank()
+    panel.title = GuideFirstVisitTitle()
+    panel.overview = GuideFirstVisitBody()
+    return panel
+end function
+
 ' The progress of a cell with no bar (a later programme, a slate, a break, a removed programme, an ended one, the channel box).
 function GuideNoProgress() as double
     return -1#

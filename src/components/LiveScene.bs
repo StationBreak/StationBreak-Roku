@@ -317,6 +317,24 @@ sub onLineup(event as object)
         emitTuned()
         showBanner()
     end if
+    if previous = invalid
+        openFirstVisitGuide()
+    end if
+end sub
+
+' Fire opens the guide over the first channel an account ever tunes, with its welcome note in the panel's place until the first key (GuideOpening.firstVisit, #94): the flag is the account's stamp in
+' the registry (FirstVisitStore.bs), taken once; no account (the made-up library), a flag that cannot be saved or one already taken means no note and no guide.
+sub openFirstVisitGuide()
+    if m.mode <> "session" or m.lineupAccount = invalid
+        return
+    end if
+    if not FirstVisitTake(m.lineupAccount.serverId, m.lineupAccount.userId)
+        return
+    end if
+    m.guide.firstVisit = true
+    if not openGuide()
+        m.guide.firstVisit = false
+    end if
 end sub
 
 ' The lineup is gone (a refusal, a sign-out): nothing to flip, tune or show, and what was playing stops.
