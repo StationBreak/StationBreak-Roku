@@ -752,11 +752,31 @@ sub testFirstVisit()
     check("the second take is false (seen)", not FirstVisitTakeIn(section, reg, serverId(), userId(1)) and not FirstVisitUnseen(section, serverId(), userId(1)))
     check("another account is unseen: it takes the note and the slot (one value, bounded)", FirstVisitTakeIn(section, reg, serverId(), userId(2)) and section.Read("seen") = "firstvisit." + serverId() + "." + userId(2) and section.GetKeyList().count() = 1)
     check("the first account is unseen again once another took the slot (the known deviation: one value)", FirstVisitUnseen(section, serverId(), userId(1)))
-    ' Fail quiet: no note when the flag cannot be saved.
+    ' Fail quiet: no note when the flag cannot be saved. The write needs EXACTLY the stamp, the reserve, the slack and (for a new key) the key and its entry overhead free: that much succeeds, one byte less is refused,
+    ' for a new key and for an overwrite, so dropping the slack or the overhead from the store's need fails here.
+    seenKey = FirstVisitKey()
+    needNew = len(stamp) + RegistryBudgetReserve() + RegistryBudgetSlack() + len(seenKey) + RegistryBudgetEntryOverhead()
+    exactNew = fakeRegistry(100000)
+    exactNew.limit = exactNew.used() + needNew
+    check("a new key with exactly the room it needs is taken, and the reserve is still free after it", FirstVisitTakeIn(exactNew.section(FirstVisitSectionName()), exactNew, serverId(), userId(1)) and exactNew.limit - exactNew.used() >= RegistryBudgetReserve())
+    oneShortNew = fakeRegistry(100000)
+    oneShortNew.limit = oneShortNew.used() + needNew - 1
+    check("a new key one byte short of its room is refused and nothing is stored", not FirstVisitTakeIn(oneShortNew.section(FirstVisitSectionName()), oneShortNew, serverId(), userId(1)) and not oneShortNew.section(FirstVisitSectionName()).Exists(seenKey))
+    needOver = RegistryBudgetReserve() + RegistryBudgetSlack()
+    exactOver = fakeRegistry(100000)
+    exactOverSection = exactOver.section(FirstVisitSectionName())
+    exactOverSection.Write(seenKey, FirstVisitStamp(serverId(), userId(5)))
+    exactOver.limit = exactOver.used() + needOver
+    check("an overwrite with exactly the room it needs is taken, and the reserve is still free after it", FirstVisitTakeIn(exactOverSection, exactOver, serverId(), userId(1)) and exactOverSection.Read(seenKey) = stamp and exactOver.limit - exactOver.used() >= RegistryBudgetReserve())
+    oneShortOver = fakeRegistry(100000)
+    oneShortOverSection = oneShortOver.section(FirstVisitSectionName())
+    oneShortOverSection.Write(seenKey, FirstVisitStamp(serverId(), userId(5)))
+    oneShortOver.limit = oneShortOver.used() + needOver - 1
+    check("an overwrite one byte short of its room is refused and the previous stamp stays", not FirstVisitTakeIn(oneShortOverSection, oneShortOver, serverId(), userId(1)) and oneShortOverSection.Read(seenKey) = FirstVisitStamp(serverId(), userId(5)))
     tight = fakeRegistry(100000)
     tightSection = tight.section(FirstVisitSectionName())
     tight.limit = tight.used() + RegistryBudgetReserve() + 10
-    check("a registry that cannot keep the reserve takes nothing and stores nothing", not FirstVisitTakeIn(tightSection, tight, serverId(), userId(1)) and not tightSection.Exists("seen"))
+    check("a registry far short of the reserve takes nothing and stores nothing", not FirstVisitTakeIn(tightSection, tight, serverId(), userId(1)) and not tightSection.Exists("seen"))
     unmeasured = fakeRegistry(100000)
     unmeasured.unknownSpace = true
     check("space that cannot be measured is refused", not FirstVisitTakeIn(unmeasured.section(FirstVisitSectionName()), unmeasured, serverId(), userId(1)))
@@ -772,7 +792,6 @@ sub testFirstVisit()
     freshFlush = fakeRegistry(100000)
     freshFlush.flushFails = true
     check("a refused flush with nothing before leaves nothing", not FirstVisitTakeIn(freshFlush.section(FirstVisitSectionName()), freshFlush, serverId(), userId(1)) and not freshFlush.section(FirstVisitSectionName()).Exists("seen"))
-    check("the reserve is still free after a take", reg.limit - reg.used() >= RegistryBudgetReserve())
     ' What is stored never holds a secret: the stamp is two canonical ids behind a word.
     check("no token, host or address is in the stamp", instr(1, section.Read("seen"), "token") = 0 and instr(1, section.Read("seen"), "http") = 0)
 end sub

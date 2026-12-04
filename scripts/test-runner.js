@@ -2310,7 +2310,7 @@ jellyfinSection(
     "platform/FirstVisitStore",
   ],
   "registrybudget.test.brs",
-  200,
+  203,
 );
 
 // 4t. The library picker model (Roku item 3, slice 4): ui/LibraryPicker.bs, pure, over the library rules and the store's reason words.
@@ -5625,6 +5625,7 @@ section("6q component script closure", () => {
       /FirstVisitTake\(m\.lineupAccount\.serverId, m\.lineupAccount\.userId\)/.test(
         subOf(scene, "openFirstVisitGuide"),
       ) &&
+      (scene.match(/\bFirstVisitTake\(/gi) || []).length === 1 &&
       /if previous = invalid\s+openFirstVisitGuide\(\)/.test(
         subOf(scene, "onLineup"),
       ) &&
