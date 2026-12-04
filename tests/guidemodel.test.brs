@@ -451,7 +451,9 @@ sub main()
 
     ' Hints say what the keys do, so the exit is never a surprise.
     check("hint: away from the playing cell", GuideHints(demoModel, moved.state, "synthetic-channel-3", demoNow).back = "Back  To what's playing")
-    check("hint: on the playing cell", GuideHints(demoModel, state, "synthetic-channel-3", demoNow).back = "Back  To the menu")
+    check("hint: on the playing cell Back opens the menu (Fire: guide_hint_open_menu)", GuideHints(demoModel, state, "synthetic-channel-3", demoNow).back = "Back  Open the menu")
+    ' Fire's back hints (GuideHints.kt backHintOf, strings guide_hint_*): "To what's playing" away from the playing cell, "Open the menu" on it, "Exit live TV" from the menu, "Back to programmes" from the channel column (Fire's key cap is the right arrow: Right or Back).
+    check("hint words: Fire's", GuideHintBackPlaying() = "Back  To what's playing" and GuideHintBackOpenMenu() = "Back  Open the menu" and GuideHintBackExit() = "Back  Exit live TV" and GuideHintBackPrograms() = "Right  Back to programmes")
     check("hint: on the menu", GuideHints(demoModel, backTwo.state, "synthetic-channel-3", demoNow).back = "Back  Exit live TV")
     check("hint: OK on the cell on air now watches", GuideHints(demoModel, state, "synthetic-channel-3", demoNow).ok = "OK  Watch")
     ' The menu row: Channels, Libraries, Sign out, then Exit (where Back lands).
@@ -520,7 +522,7 @@ sub main()
     onSecond = GuideStateKey(boxModel, onA, "right", "ca", boxNow)
     check("column: Left from a later cell moves to the cell before", not GuideIsOnChannel(GuideStateKey(boxModel, onSecond.state, "left", "ca", boxNow).state))
     columnHints = GuideHints(boxModel, toColumn.state, "cb", boxNow)
-    check("column: the hints say OK watches and Back returns", columnHints.ok = "OK  Watch" and columnHints.back = "Back  To the programmes")
+    check("column: the hints say OK watches and Back returns", columnHints.ok = "OK  Watch" and columnHints.back = "Right  Back to programmes")
 
     check("tag line: a personality without its quotation marks", GuideTagLine(boxA.identity) = "Synthetic cartoons, all morning.")
     check("tag line: a leftovers channel in the sheet's words", GuideTagLine({ kind: "leftovers", kid: false, ceiling: invalid, personality: invalid }) = "Plays whatever nothing else does")
@@ -721,6 +723,13 @@ sub main()
     midBanner = GuideBannerFor(lineupOf(base, now, [halfway]), halfway, base + minutes(1320 + 10) + 40000#, -300)
     check("banner: a mid-minute now counts the clock's minutes (22:10:40 to 23:00 is 50 min left)", midBanner.minutesLeft = "50 min left")
     ' Fire collapses the title row when there is no title (the banner of a slate, a break or a removed programme): the subtitle moves up into it.
+    ' A programme with a blank title and an episode line (a blank series name): the one case where the subtitle taking the title's place shows (a slate, a break and a removed cell have an empty subtitle).
+    blankSeries = channelOf("blank", 12, base, [[1320, 1380, 4]])
+    blankItems = testItems()
+    blankItems[hid(4)] = { title: "An Episode", kind: "episode", seriesName: "", season: 1, episode: 2, runtimeMs: 0#, overview: "" }
+    blankBanner = GuideBannerFor({ channels: [blankSeries], items: blankItems }, blankSeries, base + minutes(1340), -300)
+    check("banner: a blank title with an episode line has no title row and a subtitle", blankBanner.title = "" and blankBanner.subtitle = "S1 E2 " + Chr(183) + " An Episode" and not GuideBannerHasTitle(blankBanner.title) and GuideBannerSubtitleY(blankBanner.title) = 868)
+    check("banner title rule: only a non-empty text is a title (invalid and other types are not)", GuideBannerHasTitle("T") and not GuideBannerHasTitle("") and not GuideBannerHasTitle(invalid) and not GuideBannerHasTitle(5))
     check("banner rows: with a title the subtitle sits under it, with none it takes the title's place", GuideBannerSubtitleY("Title") = 914 and GuideBannerSubtitleY("") = 868 and GuideBannerSubtitleY(invalid) = 868)
     check("banner: nothing next when nothing follows", GuideBannerFor(lineupOf(base, now, [halfway]), halfway, base + minutes(1400), -300).nextText = "")
     nothing = GuideBannerFor(lineupOf(base, now, [halfway]), halfway, base + minutes(100), -300)
@@ -804,6 +813,8 @@ sub main()
     check("an empty lineup builds a model with no rows and opens with nothing focused", emptyModel.rows.count() = 0 and emptyOpen.focus = invalid and emptyOpen.onMenu = false)
     emptyMenu = GuideStateKey(emptyModel, emptyOpen, "back", "", demoNow)
     check("empty: the first Back goes to the menu, exits nothing", emptyMenu.state.onMenu = true and emptyMenu.action.kind = "none")
+    emptyHints = GuideHints(emptyModel, GuideStateOpen(emptyModel, "", demoNow), "", demoNow)
+    check("hint: the empty guide (nothing focused) says Back opens the menu", emptyHints.back = "Back  Open the menu" and emptyHints.ok = "")
     ' With no grid Fire's Back opens its menu on Settings, where the libraries are chosen again: here Libraries, never Exit.
     check("empty: the menu opens on Libraries (Fire: Settings), and OK there opens Libraries instead of leaving", GuideMenuItem(emptyMenu.state) = "libraries" and GuideStateKey(emptyModel, emptyMenu.state, "OK", "", demoNow).action.kind = "libraries")
     check("fresh empty menu: the hint says OK opens Libraries, and a refresh keeps it on Libraries", GuideHints(emptyModel, emptyMenu.state, "", demoNow).ok = "OK  Libraries" and GuideMenuItem(GuideStateRefresh(emptyModel, emptyMenu.state, "", demoNow)) = "libraries")

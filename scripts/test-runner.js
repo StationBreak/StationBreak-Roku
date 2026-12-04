@@ -3221,7 +3221,7 @@ section("6 demo lineup", () => {
 });
 
 section("6b guide model", () => {
-  runUiTest("guide model", "guidemodel.test.brs", 413);
+  runUiTest("guide model", "guidemodel.test.brs", 417);
 });
 
 // 6c. The Jellyfin playback content and the "what to play now" decisions (src/source/playback/). It uses StrictId from the core and
@@ -5647,13 +5647,12 @@ section("6q component script closure", () => {
     "utf-8",
   );
   record(
-    "the banner shows the minutes left after the slot, hides the title label of an empty title and moves the subtitle by GuideBannerSubtitleY (868 under no title, 914 under one)",
+    "the banner shows the minutes left after the slot, hides the title label of an empty or missing title by the same rule (GuideBannerHasTitle) that places the subtitle (868 under no title, 914 under one)",
     /info\.lookup\("minutesLeft"\)/.test(bannerCode) &&
       /m\.range\.text = info\.rangeText \+ " " \+ Chr\(183\) \+ " " \+ minutesLeft/.test(
         bannerCode,
       ) &&
-      /m\.title\.visible = info\.title <> ""/.test(bannerCode) &&
-      /m\.subtitle\.translation = \[128, GuideBannerSubtitleY\(info\.title\)\]/.test(
+      /title = info\.lookup\("title"\)\s+m\.title\.visible = GuideBannerHasTitle\(title\)\s+m\.subtitle\.translation = \[128, GuideBannerSubtitleY\(title\)\]/.test(
         bannerCode,
       ) &&
       /<Label id="title" translation="\[128, 868\]"/.test(bannerNodes) &&

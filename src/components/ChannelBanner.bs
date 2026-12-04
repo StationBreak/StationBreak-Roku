@@ -33,8 +33,9 @@ sub onInfo()
     m.title.text = info.title
     m.subtitle.text = info.subtitle
     ' Fire collapses the title row when there is no title (a slate, a station break, a removed programme): no blank line, and the subtitle moves up into it.
-    m.title.visible = info.title <> ""
-    m.subtitle.translation = [128, GuideBannerSubtitleY(info.title)]
+    title = info.lookup("title")
+    m.title.visible = GuideBannerHasTitle(title)
+    m.subtitle.translation = [128, GuideBannerSubtitleY(title)]
     m.nextLine.text = info.nextText
     m.barFill.width = info.progress * 1664
     ' The actions row (the Subtitles chip) is part of `info`; empty text hides it.
