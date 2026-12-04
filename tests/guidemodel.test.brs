@@ -690,16 +690,16 @@ sub main()
     check("first visit: a press dismisses the note, a release does not", GuideFirstVisitDismisses(true) and not GuideFirstVisitDismisses(false))
     notePanel = GuideFirstVisitPanel()
     check("first visit: the note replaces the panel: its title, the body in the overview, and nothing else", notePanel.title = GuideFirstVisitTitle() and notePanel.overview = GuideFirstVisitBody() and notePanel.channelLine = "" and notePanel.subtitle = "" and notePanel.timeLine = "" and not notePanel.onNow and not GuideHasProgress(notePanel.progress) and notePanel.timeStart = "" and notePanel.timeLeft = "" and notePanel.timeEnd = "")
-    check("banner: number and name", banner.numberText = "3" and banner.name = "Synthetic Three")
+    check("banner: number and name", banner.numberText = "03" and banner.name = "Synthetic Three")
     check("banner: what is on", banner.title <> "" and instr(1, banner.title, "Synthetic") > 0)
     check("banner: a time range with Fire's en dash", instr(1, banner.rangeText, " " + Chr(8211) + " ") > 0)
     check("banner: progress is a fraction", banner.progress >= 0# and banner.progress < 1#)
-    check("banner: says what is next", left(banner.nextText, 6) = "Next: ")
+    check("banner: says what is next, as Fire (Up next: title at time)", left(banner.nextText, 9) = "Up next: ")
     ' A programme exactly halfway: progress 0.5.
     halfway = channelOf("half", 1, base, [[1320, 1380, 1], [1380, 1440, 2]])
     halfBanner = GuideBannerFor(lineupOf(base, now, [halfway]), halfway, base + minutes(1350), -300)
     check("banner: progress at the halfway point", halfBanner.progress = 0.5)
-    check("banner: the next programme and its start", halfBanner.nextText = "Next: Synthetic Show at 11:00 PM")
+    check("banner: the next programme and its start", halfBanner.nextText = "Up next: Synthetic Show at 11:00 PM")
     ' Fire's bannerFor passes every airing's slot unchanged and the banner always draws the slot, the minutes and the progress bar (BannerStrip / MetaLine / ProgressLine have no slate or break case); it titles only a programme with its info
     ' (titleOf(null) is null), so a slate, a station break and a removed programme have no banner title.
     slateBanner = GuideBannerFor(lineupOf(base, now, [slates]), slates, base + minutes(1450), -300)
@@ -708,9 +708,23 @@ sub main()
     check("banner: a station break has no title, shows its slot, and is halfway", breakBanner.title = "" and breakBanner.subtitle = "" and breakBanner.rangeText = GuideRangeText(base + minutes(1400), base + minutes(1410), -300) and Abs(breakBanner.progress - 0.5) < 0.000001)
     removedBanner = GuideBannerFor(lineupOf(base, now, [missing]), missing, base + minutes(1340), -300)
     check("banner: a removed programme has no title, shows its slot and progress", removedBanner.title = "" and removedBanner.subtitle = "" and removedBanner.rangeText = GuideRangeText(base + minutes(1320), base + minutes(1380), -300) and Abs(removedBanner.progress - 1# / 3#) < 0.000001)
+    ' Fire's banner (BannerText.kt, CableBanner.kt): the channel number is two digits (channelNumber: %02d), the slot is followed by the minutes left counted by the clock's minutes (BannerText.minutesLeft: minutesUntil(end, max(now, start)), 1 min at the least), and
+    ' the next line is "Up next: <title> at <time>" (program_next). Every airing has the minutes, a slate and a break too.
+    numberRows = [[1, "01"], [3, "03"], [10, "10"], [99, "99"], [123, "123"]]
+    for each row in numberRows
+        check("banner number " + row[0].toStr() + " reads " + row[1], GuideBannerNumberText(row[0]) = row[1])
+    end for
+    check("banner: the halfway programme has 30 min left", halfBanner.minutesLeft = "30 min left")
+    check("banner: a slate and a station break on air have their minutes left too", slateBanner.minutesLeft = "20 min left" and breakBanner.minutesLeft = "5 min left")
+    endingBanner = GuideBannerFor(lineupOf(base, now, [halfway]), halfway, base + minutes(1380) - 30000#, -300)
+    check("banner: 30 s before the end still says 1 min left (the at-least-1 rule)", endingBanner.minutesLeft = "1 min left")
+    midBanner = GuideBannerFor(lineupOf(base, now, [halfway]), halfway, base + minutes(1320 + 10) + 40000#, -300)
+    check("banner: a mid-minute now counts the clock's minutes (22:10:40 to 23:00 is 50 min left)", midBanner.minutesLeft = "50 min left")
+    ' Fire collapses the title row when there is no title (the banner of a slate, a break or a removed programme): the subtitle moves up into it.
+    check("banner rows: with a title the subtitle sits under it, with none it takes the title's place", GuideBannerSubtitleY("Title") = 914 and GuideBannerSubtitleY("") = 868 and GuideBannerSubtitleY(invalid) = 868)
     check("banner: nothing next when nothing follows", GuideBannerFor(lineupOf(base, now, [halfway]), halfway, base + minutes(1400), -300).nextText = "")
     nothing = GuideBannerFor(lineupOf(base, now, [halfway]), halfway, base + minutes(100), -300)
-    check("banner: no block now is a blank card", nothing.title = "" and nothing.numberText = "1")
+    check("banner: no block now is a blank card", nothing.title = "" and nothing.numberText = "01" and nothing.minutesLeft = "")
     check("banner linger is 4 seconds (the reference's LiveTimings.bannerLinger)", GuideBannerLingerMs() = 4000)
     check("flip settle is 400 ms (the reference's LiveTimings.flipSettle)", GuideFlipSettleMs() = 400)
 

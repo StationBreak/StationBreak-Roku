@@ -59,6 +59,8 @@ firmware.
 
 - [ ] **The first visit's note (guide parity D4).** On a freshly installed channel (or after clearing its registry) with a synthetic server, sign in and finish library setup: when the first channel plays the guide opens by itself with "Here are your channels / Choose one to watch, or press OK to keep watching this one." in the panel's place; the first key press clears the note and does its job (an arrow moves, OK tunes, Back walks the ladder). Close the guide and relaunch: no note and no automatic guide. Sign in as a second account: the note shows once for it (the one-slot deviation: the first account sees it once more on its next first tune). Fill the registry nearly full (many accounts' choices): the note and the automatic guide simply do not appear, and the session is not lost.
 
+- [ ] **The channel banner's text (guide parity E1).** Flip to a channel with a programme: the number reads two digits ("03"), the line to the right of the name reads "8:00 – 8:30 PM · N min left" and the minutes move at the minute, the next line reads "Up next: <title> at <time>". Flip to a channel on a slate or a station break, and to one whose programme was removed from the synthetic server: no blank line under the name, and the episode line (if any) sits where the title would be. Check at 1080p and 720p that the right-hand text does not run into the channel name.
+
 ## Kid hold and grown-up hold (#7, slice 1)
 
 - [ ] **Kotlin whitespace on a device.** `KotlinText.bs` makes Kotlin's blank and trim from `Replace(Chr(code), " ")` for each of

@@ -3221,7 +3221,7 @@ section("6 demo lineup", () => {
 });
 
 section("6b guide model", () => {
-  runUiTest("guide model", "guidemodel.test.brs", 403);
+  runUiTest("guide model", "guidemodel.test.brs", 413);
 });
 
 // 6c. The Jellyfin playback content and the "what to play now" decisions (src/source/playback/). It uses StrictId from the core and
@@ -5639,6 +5639,26 @@ section("6q component script closure", () => {
         strip("GuideOverlay.bs"),
       ),
     `the first visit's flag has another caller (${firstVisitCallers.join(", ")}), is not taken on the first tune only, or the overlay's note is not dismissed by a press, not consumed on open or not drawn in the panel's place`,
+  );
+  // The banner (item E1): the slot is followed by the minutes left, the title row collapses when there is no title (the subtitle takes its place), and the layout nodes are where the pure rows expect them.
+  const bannerCode = strip("ChannelBanner.bs");
+  const bannerNodes = fs.readFileSync(
+    path.join(root, "src", "components", "ChannelBanner.xml"),
+    "utf-8",
+  );
+  record(
+    "the banner shows the minutes left after the slot, hides the title label of an empty title and moves the subtitle by GuideBannerSubtitleY (868 under no title, 914 under one)",
+    /info\.lookup\("minutesLeft"\)/.test(bannerCode) &&
+      /m\.range\.text = info\.rangeText \+ " " \+ Chr\(183\) \+ " " \+ minutesLeft/.test(
+        bannerCode,
+      ) &&
+      /m\.title\.visible = info\.title <> ""/.test(bannerCode) &&
+      /m\.subtitle\.translation = \[128, GuideBannerSubtitleY\(info\.title\)\]/.test(
+        bannerCode,
+      ) &&
+      /<Label id="title" translation="\[128, 868\]"/.test(bannerNodes) &&
+      /<Label id="subtitle" translation="\[128, 914\]"/.test(bannerNodes),
+    "the banner does not append the minutes left, keeps the blank title row, or the subtitle is not placed by GuideBannerSubtitleY at the node's own positions",
   );
   // SyncNow.bs calls GuideClockText (GuideModel.bs), SyncPolicy.bs and SyncRefresh.bs, which are resolved at runtime: every component that includes it must include those too (the compiler also fails on a missing function, and its Needs header is read above).
   const syncNowHosts = fs
