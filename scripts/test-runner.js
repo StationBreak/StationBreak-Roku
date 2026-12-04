@@ -3220,7 +3220,7 @@ section("6 demo lineup", () => {
 });
 
 section("6b guide model", () => {
-  runUiTest("guide model", "guidemodel.test.brs", 385);
+  runUiTest("guide model", "guidemodel.test.brs", 393);
 });
 
 // 6c. The Jellyfin playback content and the "what to play now" decisions (src/source/playback/). It uses StrictId from the core and
@@ -5557,6 +5557,34 @@ section("6q component script closure", () => {
         strip("GuideOverlay.bs"),
       ),
     "the guide's tick does not rebuild through the gated rebuildModel, the capped stale retry or an order (seconds before the rebuild; stale decision after the next-tick delay) is missing, onLineup does not re-arm after replacing the model, the 60 s timer is not stopped on open or restarted (stop, duration, start) on close of an open guide, onTick does not restore the whole 60 s, or the viewport slot and retries are not reset by both openers",
+  );
+  // The details panel draws what GuideDetailsFor decides (item D2/D3): the tuned channel is passed in for the Playing word, and the NOW word, the progress bar and the three-part time row are drawn from its fields, with the nodes declared.
+  record(
+    "the guide panel draws NOW, the progress bar and the start / minutes left / end row from GuideDetailsFor, which is given the playing channel",
+    /GuideDetailsFor\(model, state\.focus, nowMs, offset, m\.top\.playingChannelId\)/.test(
+      strip("GuideOverlay.bs"),
+    ) &&
+      /details\.onNow/.test(strip("GuideOverlay.bs")) &&
+      /details\.progress/.test(strip("GuideOverlay.bs")) &&
+      /m\.timeStart\.text = details\.timeStart[\s\S]*m\.timeLeft\.text = details\.timeLeft[\s\S]*m\.timeEnd\.text = details\.timeEnd/.test(
+        strip("GuideOverlay.bs"),
+      ) &&
+      [
+        "nowLabel",
+        "progressTrack",
+        "progressFill",
+        "timeStart",
+        "timeLeft",
+        "timeEnd",
+      ].every((id) =>
+        new RegExp(`id="${id}"`).test(
+          fs.readFileSync(
+            path.join(root, "src", "components", "GuideOverlay.xml"),
+            "utf-8",
+          ),
+        ),
+      ),
+    "the guide panel does not draw NOW, the progress bar or the time row from GuideDetailsFor, or is not told the playing channel",
   );
   // SyncNow.bs calls GuideClockText (GuideModel.bs), SyncPolicy.bs and SyncRefresh.bs, which are resolved at runtime: every component that includes it must include those too (the compiler also fails on a missing function, and its Needs header is read above).
   const syncNowHosts = fs

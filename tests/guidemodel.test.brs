@@ -712,15 +712,30 @@ sub main()
     ' Details of the focused cell.
     details = GuideDetailsFor(demoModel, state.focus, demoNow, -300)
     check("details: the overview of the item", GuideDetailsFor(demoModel, state.focus, demoNow, -300).overview = "A synthetic episode for the stand-in lineup.")
-    check("details: now", left(details.timeLine, 3) = "Now")
-    check("details: channel line", instr(1, details.channelLine, "Synthetic Three") > 0 and left(details.channelLine, 1) = "3")
+    check("details: a programme on now has its three-part time row, not a time line", details.onNow and details.timeLine = "" and details.timeStart <> "" and details.timeEnd <> "" and instr(1, details.timeLeft, " min left") > 0)
+    check("details: channel line", instr(1, details.channelLine, "Synthetic Three") > 0 and left(details.channelLine, 1) = "3" and not details.channelLine.endsWith("Playing"))
+    playingDetails = GuideDetailsFor(demoModel, state.focus, demoNow, -300, "synthetic-channel-3")
+    check("details: the playing channel's line ends with Playing", playingDetails.channelLine.endsWith(Chr(183) + " Playing"))
     futureFocus = moved.state.focus
     futureDetails = GuideDetailsFor(demoModel, futureFocus, demoNow, -300)
     check("details: a later programme shows its slot, then Starts in N min (Fire's LaterTimes)", instr(1, futureDetails.timeLine, " " + Chr(8211) + " ") > 0 and instr(1, futureDetails.timeLine, "Starts in ") > 0 and instr(1, futureDetails.timeLine, "Starts in ") > instr(1, futureDetails.timeLine, Chr(8211)))
     gap = "  "
     check("details: a later programme today: the slot, then Starts in 60 min", detailsTimeLine("program", base + minutes(22 * 60), base + minutes(22 * 60 + 30), base + minutes(21 * 60)) = "10:00" + dash + "10:30 PM" + gap + "Starts in 60 min")
     check("details: tomorrow's programme leads with the weekday and counts past an hour", detailsTimeLine("program", base + minutes(25 * 60), base + minutes(25 * 60 + 30), base + minutes(21 * 60)) = "Sun 1:00" + dash + "1:30 AM" + gap + "Starts in 240 min")
-    check("details: a programme on now keeps its Now: slot until the time row is rebuilt", detailsTimeLine("program", base + minutes(21 * 60), base + minutes(22 * 60), base + minutes(21 * 60 + 30)) = "Now: 9:00" + dash + "10:00 PM")
+    onNowDetails = detailsOf("program", base + minutes(21 * 60), base + minutes(22 * 60), base + minutes(21 * 60 + 30), "one", "one")
+    check("panel: a programme on now has NOW, a progress fraction and the start, the minutes left and the end", onNowDetails.onNow and Abs(onNowDetails.progress - 0.5) < 0.000001 and onNowDetails.timeStart = "9:00 PM" and onNowDetails.timeLeft = "30 min left" and onNowDetails.timeEnd = "10:00 PM" and onNowDetails.timeLine = "")
+    check("panel: a programme on now is not 'Now:' text any more", instr(1, onNowDetails.timeLine, "Now") = 0)
+    laterDetails = detailsOf("program", base + minutes(22 * 60), base + minutes(23 * 60), base + minutes(21 * 60), "one", "one")
+    check("panel: a later programme is not on now, has no progress and no three-part row", not laterDetails.onNow and laterDetails.progress < 0# and laterDetails.timeStart = "" and laterDetails.timeLeft = "" and laterDetails.timeEnd = "")
+    slateNowDetails = detailsOf("slate", base + minutes(21 * 60), base + minutes(22 * 60), base + minutes(21 * 60 + 30), "one", "one")
+    check("panel: a slate on now says NOW but has no progress bar and no three-part row (Fire: progress and times only for a programme)", slateNowDetails.onNow and slateNowDetails.progress < 0# and slateNowDetails.timeStart = "" and instr(1, slateNowDetails.timeLine, "30 min left") > 0)
+    endedDetails = detailsOf("program", base + minutes(20 * 60), base + minutes(20 * 60 + 30), base + minutes(21 * 60), "one", "one")
+    check("panel: an ended programme is not on now", not endedDetails.onNow and endedDetails.progress < 0#)
+    atEndDetails = detailsOf("program", base + minutes(20 * 60), base + minutes(21 * 60), base + minutes(21 * 60), "one", "one")
+    check("panel: a programme whose end is exactly now is not on now", not atEndDetails.onNow)
+    ' Fire's channelLine: "3 · Name", and " · Playing" for the channel live TV is on.
+    check("panel: the channel line is number, middle dot, name; Playing when it is the tuned channel", onNowDetails.channelLine = "1 " + Chr(183) + " One " + Chr(183) + " Playing" and detailsOf("program", base + minutes(21 * 60), base + minutes(22 * 60), base + minutes(21 * 60 + 30), "one", "other").channelLine = "1 " + Chr(183) + " One" and detailsOf("program", base + minutes(21 * 60), base + minutes(22 * 60), base + minutes(21 * 60 + 30), "one", invalid).channelLine = "1 " + Chr(183) + " One")
+    check("panel: the channel box carries the same fields, all empty", GuideChannelBoxFor(demoModel, { channelId: "synthetic-channel-3", cellStartMs: 1#, anchorMs: 1# }, demoNow, -300).doesExist("onNow") = true and GuideChannelBoxFor(demoModel, invalid, demoNow, -300).progress < 0#)
     check("details: an ended programme still on the grid shows its slot alone", detailsTimeLine("program", base + minutes(20 * 60), base + minutes(20 * 60 + 30), base + minutes(21 * 60)) = "8:00" + dash + "8:30 PM")
     ' "Starts in N min" counts as Fire's ProgramText.minutesUntil does: both times cut to the minute, at least 1 (not the seconds rounded up).
     startAt = 1760000000000# - GuideFloorMod(1760000000000#, 60000#) + 30# * 60000# + 40000#
@@ -780,4 +795,11 @@ end function
 ' The last `count` characters of `text`.
 function GuideTimeLineEnd(text as string, count as integer) as string
     return text.mid(len(text) - count)
+end function
+
+' The details of a one-cell model (a hand-built cell of `kind`) at `nowMs`, local offset -300, with `playingId` the tuned channel (or invalid).
+function detailsOf(kind as string, startMs as double, endMs as double, nowMs as double, channelId as string, playingId as dynamic) as object
+    cell = { channelId: channelId, startMs: startMs, endMs: endMs, shownStartMs: startMs, shownEndMs: endMs, clippedStart: false, clippedEnd: false, kind: kind, itemId: "i", title: "T", subtitle: "", overview: "" }
+    model = { originMs: startMs, endMs: endMs + 3600000#, rows: [{ channelId: channelId, number: 1, name: "One", cells: [cell] }] }
+    return GuideDetailsFor(model, { channelId: channelId, cellStartMs: startMs, anchorMs: startMs }, nowMs, -300, playingId)
 end function

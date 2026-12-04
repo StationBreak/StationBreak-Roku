@@ -38,7 +38,14 @@
         <Label id="clock" translation="[800, 54]" width="336" height="44" font="font:MediumSystemFont" color="0xC8C8D0FF" horizAlign="right" />
         <Label id="detailTitle" translation="[96, 104]" width="1040" font="font:LargeBoldSystemFont" color="0xFFFFFFFF" />
         <Label id="detailSubtitle" translation="[96, 172]" width="1040" height="44" font="font:MediumSystemFont" color="0xFFFFFFFF" />
+        <!-- Fire's panel (GuidePanel.kt): the NOW word in accent, a progress bar for a programme on now between the episode line and the time row, and that row's three parts (start, minutes left, end); a slate or a later programme keeps the one detailTime line, moved right of the NOW word when there is one. -->
+        <Rectangle id="progressTrack" translation="[96, 216]" width="1040" height="4" color="0x3A3A46FF" visible="false" />
+        <Rectangle id="progressFill" translation="[96, 216]" width="0" height="4" color="0xFFA040FF" visible="false" />
+        <Label id="nowLabel" translation="[96, 220]" width="100" height="44" font="font:SmallBoldSystemFont" color="0xFFA040FF" />
         <Label id="detailTime" translation="[96, 220]" width="1040" height="44" font="font:MediumBoldSystemFont" color="0xFFA040FF" />
+        <Label id="timeStart" translation="[200, 220]" width="260" height="44" font="font:SmallSystemFont" color="0xC8C8D0FF" />
+        <Label id="timeLeft" translation="[460, 220]" width="380" height="44" font="font:SmallSystemFont" color="0xC8C8D0FF" horizAlign="center" />
+        <Label id="timeEnd" translation="[840, 220]" width="296" height="44" font="font:SmallSystemFont" color="0xC8C8D0FF" horizAlign="right" />
         <Label id="detailOverview" translation="[96, 274]" width="1040" height="88" font="font:SmallSystemFont" color="0xC8C8D0FF" wrap="true" maxLines="2" />
         <!-- The Update library line (Updating…, Updated at, a failure): its own label of FIXED height (two lines) above the chip row, so a long sentence never moves anything; the overview is blanked while it shows. -->
         <Label id="syncLineLabel" translation="[96, 266]" width="1040" height="96" font="font:SmallSystemFont" color="0xFFA040FF" wrap="true" maxLines="2" visible="false" />
