@@ -729,7 +729,12 @@ sub main()
     blankItems[hid(4)] = { title: "An Episode", kind: "episode", seriesName: "", season: 1, episode: 2, runtimeMs: 0#, overview: "" }
     blankBanner = GuideBannerFor({ channels: [blankSeries], items: blankItems }, blankSeries, base + minutes(1340), -300)
     check("banner: a blank title with an episode line has no title row and a subtitle", blankBanner.title = "" and blankBanner.subtitle = "S1 E2 " + Chr(183) + " An Episode" and not GuideBannerHasTitle(blankBanner.title) and GuideBannerSubtitleY(blankBanner.title) = 868)
-    check("banner title rule: only a non-empty text is a title (invalid and other types are not)", GuideBannerHasTitle("T") and not GuideBannerHasTitle("") and not GuideBannerHasTitle(invalid) and not GuideBannerHasTitle(5))
+    check("banner title rule: only a non-empty text is a title (invalid and other types are not); Fire does not trim, so a whitespace-only title is a title", GuideBannerHasTitle("T") and not GuideBannerHasTitle("") and not GuideBannerHasTitle(invalid) and not GuideBannerHasTitle(5) and GuideBannerHasTitle(" ") and GuideBannerSubtitleY(" ") = 914)
+    ' The banner's bar fill is read defensively: a number from 0 to 1 is a fraction of the track, anything else (missing, a string, out of range, NaN) is no fill.
+    fillRows = [["half", 0.5#, 832], ["empty", 0#, 0], ["full", 1#, 1664], ["a Float fraction", 0.25!, 416], ["above 1 is none", 1.5#, 0], ["below 0 is none", -0.5#, 0], ["invalid is none", invalid, 0], ["a string is none", "0.5", 0], ["NaN is none", 0# / 0#, 0]]
+    for each row in fillRows
+        check("banner fill: " + row[0], GuideBannerFill(row[1], 1664) = row[2])
+    end for
     check("banner rows: with a title the subtitle sits under it, with none it takes the title's place", GuideBannerSubtitleY("Title") = 914 and GuideBannerSubtitleY("") = 868 and GuideBannerSubtitleY(invalid) = 868)
     check("banner: nothing next when nothing follows", GuideBannerFor(lineupOf(base, now, [halfway]), halfway, base + minutes(1400), -300).nextText = "")
     nothing = GuideBannerFor(lineupOf(base, now, [halfway]), halfway, base + minutes(100), -300)
@@ -814,6 +819,9 @@ sub main()
     emptyMenu = GuideStateKey(emptyModel, emptyOpen, "back", "", demoNow)
     check("empty: the first Back goes to the menu, exits nothing", emptyMenu.state.onMenu = true and emptyMenu.action.kind = "none")
     emptyHints = GuideHints(emptyModel, GuideStateOpen(emptyModel, "", demoNow), "", demoNow)
+    goneColumn = GuideStateOf({ channelId: "gone-channel", cellStartMs: 1#, anchorMs: 1# }, demoModel.originMs, 0, false)
+    goneColumn.onChannel = true
+    check("hint: on the channel column whose focus is not on the grid, Back still goes to the programmes (Fire's backHintOf keys on the column alone) and OK says nothing", GuideHints(demoModel, goneColumn, "synthetic-channel-3", demoNow).back = "Right  Back to programmes" and GuideHints(demoModel, goneColumn, "synthetic-channel-3", demoNow).ok = "")
     check("hint: the empty guide (nothing focused) says Back opens the menu", emptyHints.back = "Back  Open the menu" and emptyHints.ok = "")
     ' With no grid Fire's Back opens its menu on Settings, where the libraries are chosen again: here Libraries, never Exit.
     check("empty: the menu opens on Libraries (Fire: Settings), and OK there opens Libraries instead of leaving", GuideMenuItem(emptyMenu.state) = "libraries" and GuideStateKey(emptyModel, emptyMenu.state, "OK", "", demoNow).action.kind = "libraries")

@@ -1220,9 +1220,12 @@ function GuideHints(model as object, state as object, playingChannelId as dynami
         hints.back = GuideHintBackExit()
         return hints
     end if
-    if GuideIsOnChannel(state) and GuideIndexOf(model, state.focus) <> invalid
-        hints.ok = "OK  Watch"
+    if GuideIsOnChannel(state)
+        ' Fire's backHintOf keys the "Back to programmes" words on the channel column alone; OK needs a cell to act on.
         hints.back = GuideHintBackPrograms()
+        if GuideIndexOf(model, state.focus) <> invalid
+            hints.ok = "OK  Watch"
+        end if
         return hints
     end if
     if GuideIsAway(model, state, playingChannelId, nowMs)
@@ -1346,6 +1349,19 @@ function GuideBannerNumberText(number as integer) as string
         return "0" + text
     end if
     return text
+end function
+
+' The width of the banner's bar fill over a track `fullPx` wide, read defensively from the banner info: a number from 0 to 1 is a fraction of the track, anything else (missing, a string, out of range, NaN) is no fill.
+function GuideBannerFill(progress as dynamic, fullPx as integer) as integer
+    kind = type(progress)
+    if kind <> "Double" and kind <> "roDouble" and kind <> "Float" and kind <> "roFloat" and kind <> "Integer" and kind <> "roInt" and kind <> "roInteger"
+        return 0
+    end if
+    value = 0# + progress
+    if value >= 0# and value <= 1#
+        return GuideProgressWidth(value, fullPx)
+    end if
+    return 0
 end function
 
 ' Whether a banner title is shown: a non-empty text (an invalid or other-typed title is none). The ONE rule for the title label's visibility and for where the subtitle sits.
