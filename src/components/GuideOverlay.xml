@@ -14,6 +14,7 @@
         <field id="playingChannelId" type="string" />
         <field id="nowSeconds" type="integer" onChange="onNowSeconds" />
         <field id="utcOffsetMinutes" type="integer" />
+        <field id="viewportSlot" type="integer" />
         <field id="open" type="boolean" value="false" onChange="onOpen" />
         <field id="action" type="assocarray" />
         <field id="syncLine" type="string" value="" onChange="onSyncLine" />

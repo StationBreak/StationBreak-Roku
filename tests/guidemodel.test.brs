@@ -600,6 +600,44 @@ sub main()
     for each row in clockDelayRows
         check("timer delay: " + row[0], GuideClockDelayMs(row[1]) = row[2])
     end for
+    ' The tick of the open guide (Fire's nextTickDelayMs): the next minute, or the end of the nearest block in the viewport if that comes first, so a programme ending is seen when it ends; never under the 20 ms margin.
+    tickNow = 1760000000000# - GuideFloorMod(1760000000000#, 60000#) + 10000#
+    tickCell = { channelId: "t", startMs: tickNow - 600000#, endMs: tickNow + 30000#, kind: "program" }
+    tickLater = { channelId: "t", startMs: tickNow + 30000#, endMs: tickNow + 2400000#, kind: "program" }
+    tickModel = { originMs: tickNow - 600000#, endMs: tickNow + 7# * 3600000#, rows: [{ channelId: "t", number: 1, name: "T", cells: [tickCell, tickLater] }] }
+    tickRows = [["a block ends 30 s ahead, before the minute (50 s): the block end", tickModel, tickNow - 600000#, tickNow, 30020#], ["the block ends after the minute: the minute", { originMs: tickNow, endMs: tickNow + 3600000#, rows: [{ channelId: "t", number: 1, name: "T", cells: [{ channelId: "t", startMs: tickNow - 1000#, endMs: tickNow + 600000#, kind: "program" }] }] }, tickNow, tickNow, 50000#], ["a block ending beyond the viewport does not count (viewport 90 min)", { originMs: tickNow, endMs: tickNow + 8# * 3600000#, rows: [{ channelId: "t", number: 1, name: "T", cells: [{ channelId: "t", startMs: tickNow + 2# * 3600000#, endMs: tickNow + 2# * 3600000# + 1000#, kind: "program" }] }] }, tickNow, tickNow, 50000#], ["a block that ended already does not count", tickModel, tickNow - 600000#, tickNow + 40000#, 10000#], ["a block ending in 5 ms is ticked 20 ms after its end (the margin is added, not only a floor)", tickModel, tickNow - 600000#, tickNow + 29995#, 25#], ["a block ending 700 ms into a second is ticked at the next whole second (the build reads whole seconds) and 20 ms after", { originMs: tickNow, endMs: tickNow + 3600000#, rows: [{ channelId: "t", number: 1, name: "T", cells: [{ channelId: "t", startMs: tickNow - 1000#, endMs: tickNow + 20700#, kind: "program" }] }] }, tickNow, tickNow, 21020#], ["no model: the minute", invalid, 0#, tickNow, 50000#], ["a model with no rows: the minute", { originMs: tickNow, endMs: tickNow + 3600000#, rows: [] }, tickNow, tickNow, 50000#]]
+    for each row in tickRows
+        check("tick delay: " + row[0], GuideNextTickDelayMs(row[1], row[2], row[3]) = row[4])
+    end for
+    ' A model that missed a block end (the tick woke early, or the task was busy): stale when a cell ended after the model's own moment and a build that reads whole seconds, at the clock's second, can already see it (the end rounded UP to a whole second). Seconds are built by Integer arithmetic.
+    tickSeconds = 1759999990
+    check("tick moment: the literal seconds are the moment's", tickNow = 1759999990000# and tickSeconds = 1759999990)
+    staleOf = function(endOffsetMs as double) as object
+        return { originMs: 1759999990000#, endMs: 1759999990000# + 3600000#, nowMs: 1759999990000#, rows: [{ channelId: "t", number: 1, name: "T", cells: [{ channelId: "t", startMs: 1759999990000# - 1000#, endMs: 1759999990000# + endOffsetMs, kind: "program" }] }] }
+    end function
+    staleRows = [["an end at 5 s: not stale at second 4", staleOf(5000#), 4, false], ["an end at 5 s: stale at second 5", staleOf(5000#), 5, true], ["only a 7.5 s end: not stale at second 7 (the end rounds up to 8)", staleOf(7500#), 7, false], ["only a 7.5 s end: stale at second 8", staleOf(7500#), 8, true], ["only an end at exactly 8000 ms: not stale at second 7", staleOf(8000#), 7, false], ["only an end at exactly 8000 ms: stale at second 8", staleOf(8000#), 8, true], ["an end at 7.001 s: stale only from second 8", staleOf(7001#), 7, false], ["a block that ended before the model's own moment is never stale", staleOf(-1000#), 20, false], ["a model with no nowMs is never stale", { rows: [] }, 20, false], ["no model", invalid, 20, false]]
+    for each row in staleRows
+        check("model stale: " + row[0], GuideModelStale(row[1], tickSeconds + row[2]) = row[3])
+    end for
+    ' The stale retry is capped (Fire has no retry; a task that never lands, or a result the gate drops, must not build the whole lineup every second): a second each, 5 tries, then the normal minute tick.
+    retryRows = [["not stale: no retry", false, 0, 0#], ["stale, first try", true, 0, 1000#], ["stale, fourth try", true, 3, 1000#], ["stale, fifth try", true, 4, 1000#], ["stale, after 5 tries: stop", true, 5, 0#], ["stale, far past the cap: stop", true, 50, 0#], ["not stale after 5: no retry", false, 5, 0#]]
+    for each row in retryRows
+        check("stale retry: " + row[0], GuideStaleRetryDelayMs(row[1], row[2]) = row[3])
+    end for
+    ' The gate refuses a retry 20 ms after a rebuild (why the early-wake retry must come from the staleness check with no gap), and lets a gap of 0 through.
+    check("rebuild due: a retry 20 ms after a rebuild is refused with the 5 s gap and let through with none", GuideRebuildDue(100000#, 100020#, 5000#) = false and GuideRebuildDue(100000#, 100020#, 0#) = true)
+    check("tick delay: a clock that is not a time is a whole minute", GuideNextTickDelayMs(tickModel, 0#, 0# / 0#) = 60000#)
+    ' Whether the model is rebuilt now: nothing before, a clock gone back, or at least the gap since the last rebuild (a guide tick 5 s, the 60 s timer's tick 50 s, so the two never rebuild twice together).
+    rebuildRows = [["never rebuilt", invalid, 100000#, 5000#, true], ["4.999 s ago, gap 5 s", 95001#, 100000#, 5000#, false], ["exactly the gap ago", 95000#, 100000#, 5000#, true], ["10 s ago, gap 50 s", 90000#, 100000#, 50000#, false], ["60 s ago, gap 50 s", 40000#, 100000#, 50000#, true], ["the monotonic clock is behind the last rebuild", 200000#, 100000#, 5000#, true], ["a last rebuild that is not a time", "x", 100000#, 5000#, true]]
+    for each row in rebuildRows
+        check("rebuild due: " + row[0], GuideRebuildDue(row[1], row[2], row[3]) = row[4])
+    end for
+    ' The 60 s timer stops while the guide is open (the guide's tick rebuilds) and restarts when it closes so the next rebuild comes 60 s after the last one, never later: the time left of the 60 s, between 1 s and the whole 60 s.
+    restartRows = [["never rebuilt", invalid, 100000#, 60000#], ["a rebuild 10 s ago", 90000#, 100000#, 50000#], ["a rebuild 59.5 s ago is not asked to fire at once", 40500#, 100000#, 1000#], ["a rebuild over 60 s ago", 30000#, 100000#, 1000#], ["the monotonic clock is behind the last rebuild", 200000#, 100000#, 60000#], ["not a time", "x", 100000#, 60000#]]
+    for each row in restartRows
+        check("tick restart: " + row[0], GuideTickRestartMs(row[1], row[2]) = row[3])
+    end for
+    check("rebuild due: the type name of a time may be roFloat (a Double read back from the scene) and is read by value, an unboxed Float is not a time", GuideIsTimeKind("roFloat") and GuideIsTimeKind("Double") and not GuideIsTimeKind("Float") and not GuideIsTimeKind("Integer") and not GuideIsTimeKind("String"))
     check("timer delay: a clock that is not a time is a whole minute", GuideClockDelayMs(0# / 0#) = 60000#)
     ' The scene sets the clock's seconds BEFORE the model: a state whose cell is gone re-opens on the cell on air at the NEW now (a stale now would land on the cell that just ended).
     rolloverAt = GuideIndexOf(demoModel, GuidePlayingFocus(demoModel, "synthetic-channel-3", demoNow))

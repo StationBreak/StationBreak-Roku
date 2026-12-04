@@ -808,6 +808,95 @@ function GuideClockDelayMs(nowMs as double) as double
     return delayMs
 end function
 
+' How long until the open guide's grid next needs to move (Fire's GuideRebuild.kt nextTickDelayMs, with a 20 ms margin Fire's 1 ms floor does not have, on purpose): the next whole minute, or the end of the nearest block in the viewport if that comes first, so a
+' programme ending is seen when it ends. A block's tick is at its end rounded up to a whole second plus the margin: the build reads whole seconds. The clock text re-aligns itself at each fire; the grid does not, so a tick that still misses an end is caught by
+' GuideModelStale. A model that is not there, or a clock that is not a time, gives the minute.
+function GuideNextTickDelayMs(model as dynamic, viewportStartMs as double, nowMs as double) as double
+    best = GuideClockDelayMs(nowMs)
+    if type(model) <> "roAssociativeArray"
+        return best
+    end if
+    if not model.doesExist("rows")
+        return best
+    end if
+    viewportEndMs = viewportStartMs + GuideViewportSpanMs()
+    for each row in model.rows
+        for each cell in row.cells
+            if cell.endMs > nowMs and cell.startMs < viewportEndMs
+                ' The tick comes at the end rounded UP to a whole second (the lineup build reads whole seconds, so an earlier one would still see the block on air) and 20 ms after (a timer that wakes slightly early is not asked to retry).
+                untilEnd = GuideFloorDiv(cell.endMs + 999#, 1000#) * 1000# - nowMs + 20#
+                if untilEnd < best
+                    best = untilEnd
+                end if
+            end if
+        end for
+    end for
+    if best < 20#
+        return 20#
+    end if
+    return best
+end function
+
+' Whether the model missed a block end: a cell ended after the model's own moment (its nowMs) and a build that reads whole seconds, at `clockSeconds`, can already see it. The scene retries each second, with no rebuild gap, until a rebuild lands (the tick woke early, the
+' lineup task was busy, or the model was built before the end).
+function GuideModelStale(model as dynamic, clockSeconds as integer) as boolean
+    if type(model) <> "roAssociativeArray"
+        return false
+    end if
+    if not model.doesExist("rows") or not model.doesExist("nowMs")
+        return false
+    end if
+    seenMs = (0# + clockSeconds) * 1000#
+    for each row in model.rows
+        for each cell in row.cells
+            if cell.endMs > model.nowMs and GuideFloorDiv(cell.endMs + 999#, 1000#) * 1000# <= seenMs
+                return true
+            end if
+        end for
+    end for
+    return false
+end function
+
+' The delay of the next retry of a stale model, or 0 to stop retrying: a second each, at most 5 in a row, then the normal tick (a task that never lands, or a result the scene's gate drops, must not make the open guide build the whole lineup every second).
+' The scene counts the tries and resets the count when the model is replaced or the guide opens.
+function GuideStaleRetryDelayMs(isStale as boolean, retriesSoFar as integer) as double
+    if not isStale or retriesSoFar >= 5
+        return 0#
+    end if
+    return 1000#
+end function
+
+' Whether a type NAME can be a time in milliseconds held in the scene: a Double or LongInteger, or the boxed Float name `roFloat` that a device gives a Double read back from a container (exact: device probes, Roku #74); an unboxed Float and an Integer are not.
+function GuideIsTimeKind(kind as string) as boolean
+    return kind <> "Float" and (kind = "Double" or kind = "roDouble" or kind = "LongInteger" or kind = "roLongInteger" or kind = "roFloat")
+end function
+
+' When the 60 s timer should next fire after the guide closes (it is stopped while the guide is open, the guide's tick doing the rebuilds): the time left of the 60 s since the last rebuild, from 1 s to the whole 60 s, so the lineup and the banner are never more than a minute old.
+function GuideTickRestartMs(lastMs as dynamic, nowMs as double) as double
+    if not GuideIsTimeKind(type(lastMs))
+        return 60000#
+    end if
+    if lastMs - lastMs <> 0# or nowMs < lastMs
+        return 60000#
+    end if
+    left = 60000# - (nowMs - lastMs)
+    if left < 1000#
+        return 1000#
+    end if
+    return left
+end function
+
+' Whether the model is rebuilt now: when it never was (or the last time is not a time, or the monotonic clock went back), or at least `gapMs` after the last rebuild. The open guide's tick uses 5 s and the 60 s timer's tick 50 s, so the two never rebuild twice together.
+function GuideRebuildDue(lastMs as dynamic, nowMs as double, gapMs as double) as boolean
+    if not GuideIsTimeKind(type(lastMs))
+        return true
+    end if
+    if lastMs - lastMs <> 0# or nowMs < lastMs
+        return true
+    end if
+    return nowMs - lastMs >= gapMs
+end function
+
 ' THE SWITCH of the Update library chip (Roku item 4, PR 5): true shows it in the menu row, false hides it (the menu is then Channels, Libraries, Sign out, Exit, as before).
 function GuideUpdateChipOn() as boolean
     return true
