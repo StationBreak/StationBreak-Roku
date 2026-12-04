@@ -1371,11 +1371,37 @@ function GuideBannerFor(lineup as object, channel as object, nowMs as double, ut
     return banner
 end function
 
-' The details panel for the focused cell (spec 17, decision 6): { title, subtitle, channelLine, timeLine, overview }; all "" with no focus. timeLine says "Now: 8:00 – 9:00 PM" for a programme on now, "8:30 – 9:00 PM  Starts in 25 min" for a later
+' The details panel for the focused cell (spec 17, decision 6): { title, subtitle, channelLine, timeLine, overview }; all "" with no focus. timeLine says nothing for a programme on now (its start, minutes left and end are `timeStart`, `timeLeft`, `timeEnd`, with `progress` and `onNow`), "8:30 – 9:00 PM  Starts in 25 min" for a later
 ' one (with the weekday in front on another day), and the slot alone for one that ended. A slate's title is "Off the air until <end>" and its timeLine the slot with the minutes left, or how soon it starts, or the slot alone once it ended. A station break's title
 ' is "Station break" and its subtitle the meta line of what is up next (GuideUpNextLine).
-function GuideDetailsFor(model as object, focus as dynamic, nowMs as double, utcOffsetMinutes as integer) as object
-    details = { title: "", subtitle: "", channelLine: "", timeLine: "", overview: "" }
+' The panel's fields, empty: the text lines, `onNow` (the cell is on air now: Fire shows the NOW word), `progress` (0 to 1 for a programme on now, -1 for none: no bar) and the three-part time row of a programme on now (`timeStart`, `timeLeft`, `timeEnd`).
+function GuidePanelBlank() as object
+    return { title: "", subtitle: "", channelLine: "", timeLine: "", overview: "", onNow: false, progress: GuideNoProgress(), timeStart: "", timeLeft: "", timeEnd: "" }
+end function
+
+' The progress of a cell with no bar (a later programme, a slate, a break, a removed programme, an ended one, the channel box).
+function GuideNoProgress() as double
+    return -1#
+end function
+
+' Whether `progress` is a bar to draw: a fraction from 0 to 1.
+function GuideHasProgress(progress as double) as boolean
+    return progress >= 0# and progress <= 1#
+end function
+
+' The width of the bar's fill over a track `fullPx` wide: the fraction, clamped to the track (a whole pixel count, rounded down).
+function GuideProgressWidth(progress as double, fullPx as integer) as integer
+    if progress <= 0#
+        return 0
+    end if
+    if progress >= 1#
+        return fullPx
+    end if
+    return Int(progress * fullPx)
+end function
+
+function GuideDetailsFor(model as object, focus as dynamic, nowMs as double, utcOffsetMinutes as integer, playingChannelId = invalid as dynamic) as object
+    details = GuidePanelBlank()
     found = GuideIndexOf(model, focus)
     if found = invalid
         return details
@@ -1396,25 +1422,29 @@ function GuideDetailsFor(model as object, focus as dynamic, nowMs as double, utc
         details.subtitle = GuideUpNextLine(cell, utcOffsetMinutes)
     end if
     details.overview = cell.overview
-    details.channelLine = row.number.toStr() + "  " + row.name
-    if cell.kind = "slate"
-        ' Fire's LaterTimes for a slate: its slot, then the minutes left (on now) or how soon it starts (later); an ended slate shows the slot alone.
-        slot = GuideSlotOn(cell.startMs, cell.endMs, nowMs, utcOffsetMinutes)
-        details.timeLine = slot
-        if cell.startMs <= nowMs and nowMs < cell.endMs
-            details.timeLine = slot + "  " + GuideMinutesUntil(cell.endMs, nowMs).toStr() + " min left"
-        else if cell.startMs > nowMs
-            details.timeLine = slot + "  Starts in " + GuideMinutesUntil(cell.startMs, nowMs).toStr() + " min"
+    ' Fire's channelLine: "3 · Name", with " · Playing" for the channel live TV is on.
+    details.channelLine = row.number.toStr() + " " + Chr(183) + " " + row.name
+    if GuideIsString(playingChannelId)
+        if row.channelId = playingChannelId
+            details.channelLine = details.channelLine + " " + Chr(183) + " Playing"
         end if
-    else if cell.startMs <= nowMs and nowMs < cell.endMs
-        ' Until the time row is rebuilt (item D3) a programme on now keeps its "Now:" slot.
-        details.timeLine = "Now: " + GuideSlotOn(cell.startMs, cell.endMs, nowMs, utcOffsetMinutes)
-    else if cell.startMs > nowMs
-        ' Fire's LaterTimes: the slot (with the weekday on another day), then how soon it starts, at any distance.
-        details.timeLine = GuideSlotOn(cell.startMs, cell.endMs, nowMs, utcOffsetMinutes) + "  Starts in " + GuideMinutesUntil(cell.startMs, nowMs).toStr() + " min"
+    end if
+    onAir = cell.startMs <= nowMs and nowMs < cell.endMs
+    details.onNow = onAir
+    if cell.kind = "program" and onAir
+        ' Fire's NowTimes (GuidePanel.kt 315, the bar at 239: `onNow && cell.kind == CellKind.Program`): a programme on now has its start, the minutes left and its end across one row, and a progress bar above it.
+        details.timeStart = GuideClockText(cell.startMs, utcOffsetMinutes)
+        details.timeLeft = GuideMinutesUntil(cell.endMs, nowMs).toStr() + " min left"
+        details.timeEnd = GuideClockText(cell.endMs, utcOffsetMinutes)
+        details.progress = (nowMs - cell.startMs) / (cell.endMs - cell.startMs)
     else
-        ' Ended but still on the grid: the slot alone.
+        ' Fire's LaterTimes, for any other cell (a slate, a break, a removed programme, a later or an ended programme): the slot (with the weekday on another day), then the minutes left (on now) or how soon it starts (later); an ended one shows the slot alone.
         details.timeLine = GuideSlotOn(cell.startMs, cell.endMs, nowMs, utcOffsetMinutes)
+        if onAir
+            details.timeLine = details.timeLine + "  " + GuideMinutesUntil(cell.endMs, nowMs).toStr() + " min left"
+        else if cell.startMs > nowMs
+            details.timeLine = details.timeLine + "  Starts in " + GuideMinutesUntil(cell.startMs, nowMs).toStr() + " min"
+        end if
     end if
     return details
 end function
@@ -1571,7 +1601,7 @@ end function
 ' The details panel for the channel column: { title (the name), subtitle (the tag line), channelLine ("CHANNEL n"), timeLine (the
 ' tags), overview (On now / Next) }, the fields GuideDetailsFor fills for a cell.
 function GuideChannelBoxFor(model as object, focus as dynamic, nowMs as double, utcOffsetMinutes as integer) as object
-    details = { title: "", subtitle: "", channelLine: "", timeLine: "", overview: "" }
+    details = GuidePanelBlank()
     found = GuideIndexOf(model, focus)
     if found = invalid
         return details

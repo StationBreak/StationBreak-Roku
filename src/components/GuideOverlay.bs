@@ -17,6 +17,12 @@ sub init()
     m.detailTitle = m.top.findNode("detailTitle")
     m.detailSubtitle = m.top.findNode("detailSubtitle")
     m.detailTime = m.top.findNode("detailTime")
+    m.nowLabel = m.top.findNode("nowLabel")
+    m.progressTrack = m.top.findNode("progressTrack")
+    m.progressFill = m.top.findNode("progressFill")
+    m.timeStart = m.top.findNode("timeStart")
+    m.timeLeft = m.top.findNode("timeLeft")
+    m.timeEnd = m.top.findNode("timeEnd")
     m.detailOverview = m.top.findNode("detailOverview")
     m.syncLineLabel = m.top.findNode("syncLineLabel")
     m.channelsRing = m.top.findNode("channelsRing")
@@ -173,7 +179,7 @@ sub render()
         ' The channel box (#777): who the channel is, its tags and what is on now and next.
         details = GuideChannelBoxFor(model, state.focus, nowMs, offset)
     else
-        details = GuideDetailsFor(model, state.focus, nowMs, offset)
+        details = GuideDetailsFor(model, state.focus, nowMs, offset, m.top.playingChannelId)
     end if
     m.channelLine.text = details.channelLine
     m.clock.text = GuideWeekdayText(nowMs, offset) + " " + GuideClockText(nowMs, offset)
@@ -182,6 +188,21 @@ sub render()
     JfDebugTrace("guide:titlelength", invalid, len(details.title))
     m.detailSubtitle.text = details.subtitle
     m.detailTime.text = details.timeLine
+    ' Fire's panel: NOW for a cell on air, the progress bar and the start / minutes left / end row for a programme on now (GuideDetailsFor decides; nothing here).
+    m.nowLabel.text = ""
+    m.detailTime.translation = [96, 220]
+    m.detailTime.width = 1040
+    if details.onNow
+        m.nowLabel.text = "NOW"
+        m.detailTime.translation = [200, 220]
+        m.detailTime.width = 936
+    end if
+    m.progressTrack.visible = GuideHasProgress(details.progress)
+    m.progressFill.visible = GuideHasProgress(details.progress)
+    m.progressFill.width = GuideProgressWidth(details.progress, 1040)
+    m.timeStart.text = details.timeStart
+    m.timeLeft.text = details.timeLeft
+    m.timeEnd.text = details.timeEnd
     m.detailOverview.text = details.overview
     ' The line under the Update library chip (Updating…, Updated at, a failure) takes the overview's place while the menu row is focused: nothing else on this screen is free to hold it.
     m.syncLineLabel.visible = false

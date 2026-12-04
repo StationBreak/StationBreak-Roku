@@ -3220,7 +3220,7 @@ section("6 demo lineup", () => {
 });
 
 section("6b guide model", () => {
-  runUiTest("guide model", "guidemodel.test.brs", 385);
+  runUiTest("guide model", "guidemodel.test.brs", 400);
 });
 
 // 6c. The Jellyfin playback content and the "what to play now" decisions (src/source/playback/). It uses StrictId from the core and
@@ -5557,6 +5557,47 @@ section("6q component script closure", () => {
         strip("GuideOverlay.bs"),
       ),
     "the guide's tick does not rebuild through the gated rebuildModel, the capped stale retry or an order (seconds before the rebuild; stale decision after the next-tick delay) is missing, onLineup does not re-arm after replacing the model, the 60 s timer is not stopped on open or restarted (stop, duration, start) on close of an open guide, onTick does not restore the whole 60 s, or the viewport slot and retries are not reset by both openers",
+  );
+  // The details panel draws what GuideDetailsFor decides (item D2/D3): the tuned channel is passed in for the Playing word; the NOW word sits at x 200 with the single time line narrowed to 936 only when the cell is on air (and is back at 96 / 1040 otherwise); the
+  // bar and its fill show only when the fields say so and the fill is clamped; the three times are drawn from the fields; the nodes are declared at the places the layout expects.
+  const panelCode = strip("GuideOverlay.bs");
+  const panelXml = fs.readFileSync(
+    path.join(root, "src", "components", "GuideOverlay.xml"),
+    "utf-8",
+  );
+  const panelNode = (id) =>
+    new RegExp(`<[A-Za-z]+ id="${id}"[^>]*>`).exec(panelXml);
+  record(
+    "the guide panel draws NOW at x 200 with the time line narrowed only on air, the bar only when the fields say so (clamped), and the three times from GuideDetailsFor, which is given the playing channel",
+    /GuideDetailsFor\(model, state\.focus, nowMs, offset, m\.top\.playingChannelId\)/.test(
+      panelCode,
+    ) &&
+      /m\.nowLabel\.text = ""\s+m\.detailTime\.translation = \[96, 220\]\s+m\.detailTime\.width = 1040\s+if details\.onNow\s+m\.nowLabel\.text = "NOW"\s+m\.detailTime\.translation = \[200, 220\]\s+m\.detailTime\.width = 936\s+end if/.test(
+        panelCode,
+      ) &&
+      /m\.progressTrack\.visible = GuideHasProgress\(details\.progress\)\s+m\.progressFill\.visible = GuideHasProgress\(details\.progress\)\s+m\.progressFill\.width = GuideProgressWidth\(details\.progress, 1040\)/.test(
+        panelCode,
+      ) &&
+      /m\.timeStart\.text = details\.timeStart\s+m\.timeLeft\.text = details\.timeLeft\s+m\.timeEnd\.text = details\.timeEnd/.test(
+        panelCode,
+      ) &&
+      /translation="\[96, 220\]"[^>]*width="100"/.test(
+        panelNode("nowLabel")?.[0] ?? "",
+      ) &&
+      /translation="\[200, 220\]"[^>]*width="260"/.test(
+        panelNode("timeStart")?.[0] ?? "",
+      ) &&
+      /translation="\[96, 216\]"[^>]*width="1040" height="4"/.test(
+        panelNode("progressTrack")?.[0] ?? "",
+      ) &&
+      /translation="\[96, 216\]"[^>]*height="4"/.test(
+        panelNode("progressFill")?.[0] ?? "",
+      ) &&
+      /translation="\[96, 220\]" width="1040" height="44"/.test(
+        panelNode("detailTime")?.[0] ?? "",
+      ) &&
+      ["timeLeft", "timeEnd"].every((id) => panelNode(id) !== null),
+    "the guide panel does not draw NOW (x 200, time line narrowed to 936 only on air), the clamped bar only when the fields say so, or the three times from GuideDetailsFor, or is not told the playing channel, or a node is not at its place",
   );
   // SyncNow.bs calls GuideClockText (GuideModel.bs), SyncPolicy.bs and SyncRefresh.bs, which are resolved at runtime: every component that includes it must include those too (the compiler also fails on a missing function, and its Needs header is read above).
   const syncNowHosts = fs
