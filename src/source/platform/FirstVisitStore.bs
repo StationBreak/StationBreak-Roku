@@ -1,0 +1,84 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The first visit's flag (Roku item 5, guide parity D4; Fire: the guide shows its welcome note on an account's first sitting with channels, which Fire reads from "no saved last channel for
+' the account", GuideOpening.firstVisit, LiveChannel.choose). Roku keeps no last channel, so the flag is its own: whether this account has been given the note. Needs AccountKey.bs and
+' RegistryBudget.bs.
+'
+' STORAGE. ONE registry value in its own section (FirstVisitSectionName()), under the key "seen": the stamp "firstvisit.<serverId>.<userId>" (AccountKey.bs) of the account that was last
+' given the note. Nothing else is in it: no token, no URL, no address, no name. It is BOUNDED (one value of about 80 characters, whatever the number of accounts), so it needs no
+' eviction and does not join the account budget. The price is a known deviation from Fire's per-account flag: when another account is given the note it takes the slot, and the
+' first account sees the note once more on its next first sitting (a TV with several accounts).
+'
+' FAIL QUIET. A note is never a nag: an account that is not canonical, a registry that cannot be measured or cannot keep RegistryBudgetReserve() free after the write, a refused write
+' or a refused flush (the previous value is put back) all answer "no note". The reserve is the session's: this flag never takes the room the session needs to stay signed in.
+'
+' Every function takes the registry section (and the registry) as arguments and uses only Read, Write, Delete, Flush and Exists, so a stand-in stands for it in the headless test. Nothing
+' here prints or logs.
+
+function FirstVisitSectionName() as string
+    return "stationbreak.firstvisit"
+end function
+
+function FirstVisitKey() as string
+    return "seen"
+end function
+
+function FirstVisitPrefix() as string
+    return "firstvisit"
+end function
+
+' The stamp of an account, or invalid when either ID is not a canonical ID.
+function FirstVisitStamp(serverId as dynamic, userId as dynamic) as dynamic
+    return AccountKey(FirstVisitPrefix(), serverId, userId)
+end function
+
+' Whether the account has not been given the note: true only for a canonical account whose stamp is not the stored one. Anything else (no account) is false: no note.
+function FirstVisitUnseen(section as object, serverId as dynamic, userId as dynamic) as boolean
+    stamp = FirstVisitStamp(serverId, userId)
+    if stamp = invalid
+        return false
+    end if
+    return section.Read(FirstVisitKey()) <> stamp
+end function
+
+' Takes the note for the account over a given section and registry (the headless tests' stand-in): true when the account was unseen AND its stamp is now stored, false in every other case.
+function FirstVisitTakeIn(section as object, registry as dynamic, serverId as dynamic, userId as dynamic) as boolean
+    if not FirstVisitUnseen(section, serverId, userId)
+        return false
+    end if
+    stamp = FirstVisitStamp(serverId, userId)
+    if type(registry) <> "roRegistry" and type(registry) <> "roAssociativeArray"
+        return false
+    end if
+    space = RegistrySpace(registry)
+    if space < 0
+        return false
+    end if
+    key = FirstVisitKey()
+    before = section.Read(key)
+    need = len(stamp) - len(before) + RegistryBudgetReserve() + RegistryBudgetSlack()
+    if before = ""
+        need = need + len(key) + RegistryBudgetEntryOverhead()
+    end if
+    if space < need
+        return false
+    end if
+    if not section.Write(key, stamp)
+        return false
+    end if
+    if not section.Flush()
+        ' After a refused flush the put-back value stays in memory only and is deliberately not retried: the worst case is no note (the flag is never worth a second attempt).
+        if before = ""
+            section.Delete(key)
+        else
+            section.Write(key, before)
+        end if
+        return false
+    end if
+    return true
+end function
+
+' Takes the note for the account (the scene's one call): opens its own section and registry, so no caller can point the write at another section.
+function FirstVisitTake(serverId as dynamic, userId as dynamic) as boolean
+    return FirstVisitTakeIn(CreateObject("roRegistrySection", FirstVisitSectionName()), CreateObject("roRegistry"), serverId, userId)
+end function

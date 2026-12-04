@@ -685,6 +685,11 @@ sub main()
 
     ' Banner for the playing channel.
     banner = GuideBannerFor(demo, demo.channels[2], demoNow, -300)
+    ' The first visit's note (Fire's first_visit_title and first_visit_body, shown in the panel's place until the first key press; GuideFirstVisit.kt dismissesFirstVisitNote).
+    check("first visit: the note's words are Fire's", GuideFirstVisitTitle() = "Here are your channels" and GuideFirstVisitBody() = "Choose one to watch, or press OK to keep watching this one.")
+    check("first visit: a press dismisses the note, a release does not", GuideFirstVisitDismisses(true) and not GuideFirstVisitDismisses(false))
+    notePanel = GuideFirstVisitPanel()
+    check("first visit: the note replaces the panel: its title, the body in the overview, and nothing else", notePanel.title = GuideFirstVisitTitle() and notePanel.overview = GuideFirstVisitBody() and notePanel.channelLine = "" and notePanel.subtitle = "" and notePanel.timeLine = "" and not notePanel.onNow and not GuideHasProgress(notePanel.progress) and notePanel.timeStart = "" and notePanel.timeLeft = "" and notePanel.timeEnd = "")
     check("banner: number and name", banner.numberText = "3" and banner.name = "Synthetic Three")
     check("banner: what is on", banner.title <> "" and instr(1, banner.title, "Synthetic") > 0)
     check("banner: a time range with Fire's en dash", instr(1, banner.rangeText, " " + Chr(8211) + " ") > 0)

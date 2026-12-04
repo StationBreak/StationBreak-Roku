@@ -2307,9 +2307,10 @@ jellyfinSection(
     "app/ViewerChoices",
     "app/AccountValuesBudget",
     "app/LibrarySetup",
+    "platform/FirstVisitStore",
   ],
   "registrybudget.test.brs",
-  120,
+  203,
 );
 
 // 4t. The library picker model (Roku item 3, slice 4): ui/LibraryPicker.bs, pure, over the library rules and the store's reason words.
@@ -3220,7 +3221,7 @@ section("6 demo lineup", () => {
 });
 
 section("6b guide model", () => {
-  runUiTest("guide model", "guidemodel.test.brs", 400);
+  runUiTest("guide model", "guidemodel.test.brs", 403);
 });
 
 // 6c. The Jellyfin playback content and the "what to play now" decisions (src/source/playback/). It uses StrictId from the core and
@@ -5598,6 +5599,46 @@ section("6q component script closure", () => {
       ) &&
       ["timeLeft", "timeEnd"].every((id) => panelNode(id) !== null),
     "the guide panel does not draw NOW (x 200, time line narrowed to 936 only on air), the clamped bar only when the fields say so, or the three times from GuideDetailsFor, or is not told the playing channel, or a node is not at its place",
+  );
+  // The first visit's note (item D4): the flag is taken once, by the scene's openFirstVisitGuide on the FIRST tune of a lineup (previous = invalid); nothing else calls FirstVisitTake; the overlay shows the note
+  // in the panel's place and a press dismisses it, then does its job; the field is consumed on open.
+  const firstVisitCallers = [];
+  const firstVisitScan = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) firstVisitScan(full);
+      else if (/\.(bs|brs)$/.test(entry.name)) {
+        const text = fs.readFileSync(full, "utf-8").replace(/^\s*'.*$/gm, "");
+        if (/\bFirstVisitTake(In)?\(/i.test(text))
+          firstVisitCallers.push(path.relative(path.join(root, "src"), full));
+      }
+    }
+  };
+  firstVisitScan(path.join(root, "src"));
+  record(
+    "the first visit's flag is taken only by LiveScene's openFirstVisitGuide (the store defines it), on the first tune of a lineup, and the overlay's note is dismissed by a press and consumed on open",
+    JSON.stringify(firstVisitCallers.sort()) ===
+      JSON.stringify([
+        "components/LiveScene.bs",
+        "source/platform/FirstVisitStore.bs",
+      ]) &&
+      /FirstVisitTake\(m\.lineupAccount\.serverId, m\.lineupAccount\.userId\)/.test(
+        subOf(scene, "openFirstVisitGuide"),
+      ) &&
+      (scene.match(/\bFirstVisitTake\(/gi) || []).length === 1 &&
+      /if previous = invalid\s+openFirstVisitGuide\(\)/.test(
+        subOf(scene, "onLineup"),
+      ) &&
+      /m\.firstVisitNote = m\.top\.firstVisit\s+m\.top\.firstVisit = false/.test(
+        strip("GuideOverlay.bs"),
+      ) &&
+      /if m\.firstVisitNote and GuideFirstVisitDismisses\(press\)\s+m\.firstVisitNote = false/.test(
+        strip("GuideOverlay.bs"),
+      ) &&
+      /if m\.firstVisitNote\s+details = GuideFirstVisitPanel\(\)/.test(
+        strip("GuideOverlay.bs"),
+      ),
+    `the first visit's flag has another caller (${firstVisitCallers.join(", ")}), is not taken on the first tune only, or the overlay's note is not dismissed by a press, not consumed on open or not drawn in the panel's place`,
   );
   // SyncNow.bs calls GuideClockText (GuideModel.bs), SyncPolicy.bs and SyncRefresh.bs, which are resolved at runtime: every component that includes it must include those too (the compiler also fails on a missing function, and its Needs header is read above).
   const syncNowHosts = fs

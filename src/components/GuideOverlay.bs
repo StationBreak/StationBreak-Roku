@@ -11,6 +11,7 @@
 ' Layout (FHD): channel column x 96 to 338, time columns x 348 to 1824 (90 minutes), five rows of 84 px from y 498 with 8 px between.
 
 sub init()
+    m.firstVisitNote = false
     m.gridLayer = m.top.findNode("gridLayer")
     m.channelLine = m.top.findNode("channelLine")
     m.clock = m.top.findNode("clock")
@@ -132,11 +133,15 @@ sub onOpen()
             return
         end if
         m.state = GuideStateOpen(m.top.model, m.top.playingChannelId, currentNowMs())
+        ' The first visit's note (the scene sets the field before it opens the guide): it stands in the panel's place until the first key press.
+        m.firstVisitNote = m.top.firstVisit
+        m.top.firstVisit = false
         m.top.visible = true
         render()
     else
         m.top.visible = false
         m.state = invalid
+        m.firstVisitNote = false
     end if
 end sub
 
@@ -151,6 +156,11 @@ function onKeyEvent(key as string, press as boolean) as boolean
     end if
     if m.state = invalid or m.top.model = invalid
         return false
+    end if
+    ' A press dismisses the first visit's note and then does its job (Fire: GuideFirstVisit.kt dismissesFirstVisitNote).
+    if m.firstVisitNote and GuideFirstVisitDismisses(press)
+        m.firstVisitNote = false
+        render()
     end if
     known = key = "up" or key = "down" or key = "left" or key = "right" or key = "OK" or key = "back" or key = "options"
     if not known
@@ -180,6 +190,9 @@ sub render()
         details = GuideChannelBoxFor(model, state.focus, nowMs, offset)
     else
         details = GuideDetailsFor(model, state.focus, nowMs, offset, m.top.playingChannelId)
+    end if
+    if m.firstVisitNote
+        details = GuideFirstVisitPanel()
     end if
     m.channelLine.text = details.channelLine
     m.clock.text = GuideWeekdayText(nowMs, offset) + " " + GuideClockText(nowMs, offset)

@@ -71,6 +71,9 @@
     <script type="text/brightscript" uri="pkg:/source/playback/ReportVisit.bs" />
     <script type="text/brightscript" uri="pkg:/source/playback/TransportMath.bs" />
     <script type="text/brightscript" uri="pkg:/source/playback/LiveTransport.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/AccountKey.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/RegistryBudget.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/FirstVisitStore.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfDebug.bs" />
     <children>
         <Rectangle id="card" translation="[0, 0]" width="1920" height="1080" color="0x101018FF" />
