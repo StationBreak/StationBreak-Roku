@@ -1376,7 +1376,28 @@ end function
 ' is "Station break" and its subtitle the meta line of what is up next (GuideUpNextLine).
 ' The panel's fields, empty: the text lines, `onNow` (the cell is on air now: Fire shows the NOW word), `progress` (0 to 1 for a programme on now, -1 for none: no bar) and the three-part time row of a programme on now (`timeStart`, `timeLeft`, `timeEnd`).
 function GuidePanelBlank() as object
-    return { title: "", subtitle: "", channelLine: "", timeLine: "", overview: "", onNow: false, progress: -1#, timeStart: "", timeLeft: "", timeEnd: "" }
+    return { title: "", subtitle: "", channelLine: "", timeLine: "", overview: "", onNow: false, progress: GuideNoProgress(), timeStart: "", timeLeft: "", timeEnd: "" }
+end function
+
+' The progress of a cell with no bar (a later programme, a slate, a break, a removed programme, an ended one, the channel box).
+function GuideNoProgress() as double
+    return -1#
+end function
+
+' Whether `progress` is a bar to draw: a fraction from 0 to 1.
+function GuideHasProgress(progress as double) as boolean
+    return progress >= 0# and progress <= 1#
+end function
+
+' The width of the bar's fill over a track `fullPx` wide: the fraction, clamped to the track (a whole pixel count, rounded down).
+function GuideProgressWidth(progress as double, fullPx as integer) as integer
+    if progress <= 0#
+        return 0
+    end if
+    if progress >= 1#
+        return fullPx
+    end if
+    return Int(progress * fullPx)
 end function
 
 function GuideDetailsFor(model as object, focus as dynamic, nowMs as double, utcOffsetMinutes as integer, playingChannelId = invalid as dynamic) as object
@@ -1410,27 +1431,20 @@ function GuideDetailsFor(model as object, focus as dynamic, nowMs as double, utc
     end if
     onAir = cell.startMs <= nowMs and nowMs < cell.endMs
     details.onNow = onAir
-    if cell.kind = "slate"
-        ' Fire's LaterTimes for a slate: its slot, then the minutes left (on now) or how soon it starts (later); an ended slate shows the slot alone.
-        slot = GuideSlotOn(cell.startMs, cell.endMs, nowMs, utcOffsetMinutes)
-        details.timeLine = slot
-        if cell.startMs <= nowMs and nowMs < cell.endMs
-            details.timeLine = slot + "  " + GuideMinutesUntil(cell.endMs, nowMs).toStr() + " min left"
-        else if cell.startMs > nowMs
-            details.timeLine = slot + "  Starts in " + GuideMinutesUntil(cell.startMs, nowMs).toStr() + " min"
-        end if
-    else if onAir
-        ' Fire's NowTimes (GuidePanel.kt): a programme on now has its start, the minutes left and its end across one row, and a progress bar above it.
+    if cell.kind = "program" and onAir
+        ' Fire's NowTimes (GuidePanel.kt 315, the bar at 239: `onNow && cell.kind == CellKind.Program`): a programme on now has its start, the minutes left and its end across one row, and a progress bar above it.
         details.timeStart = GuideClockText(cell.startMs, utcOffsetMinutes)
         details.timeLeft = GuideMinutesUntil(cell.endMs, nowMs).toStr() + " min left"
         details.timeEnd = GuideClockText(cell.endMs, utcOffsetMinutes)
         details.progress = (nowMs - cell.startMs) / (cell.endMs - cell.startMs)
-    else if cell.startMs > nowMs
-        ' Fire's LaterTimes: the slot (with the weekday on another day), then how soon it starts, at any distance.
-        details.timeLine = GuideSlotOn(cell.startMs, cell.endMs, nowMs, utcOffsetMinutes) + "  Starts in " + GuideMinutesUntil(cell.startMs, nowMs).toStr() + " min"
     else
-        ' Ended but still on the grid: the slot alone.
+        ' Fire's LaterTimes, for any other cell (a slate, a break, a removed programme, a later or an ended programme): the slot (with the weekday on another day), then the minutes left (on now) or how soon it starts (later); an ended one shows the slot alone.
         details.timeLine = GuideSlotOn(cell.startMs, cell.endMs, nowMs, utcOffsetMinutes)
+        if onAir
+            details.timeLine = details.timeLine + "  " + GuideMinutesUntil(cell.endMs, nowMs).toStr() + " min left"
+        else if cell.startMs > nowMs
+            details.timeLine = details.timeLine + "  Starts in " + GuideMinutesUntil(cell.startMs, nowMs).toStr() + " min"
+        end if
     end if
     return details
 end function

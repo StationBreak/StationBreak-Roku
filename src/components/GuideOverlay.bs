@@ -197,11 +197,9 @@ sub render()
         m.detailTime.translation = [200, 220]
         m.detailTime.width = 936
     end if
-    m.progressTrack.visible = details.progress >= 0
-    m.progressFill.visible = details.progress >= 0
-    if details.progress >= 0
-        m.progressFill.width = CInt(details.progress * 1040)
-    end if
+    m.progressTrack.visible = GuideHasProgress(details.progress)
+    m.progressFill.visible = GuideHasProgress(details.progress)
+    m.progressFill.width = GuideProgressWidth(details.progress, 1040)
     m.timeStart.text = details.timeStart
     m.timeLeft.text = details.timeLeft
     m.timeEnd.text = details.timeEnd
