@@ -1176,40 +1176,60 @@ function GuideStateRefresh(model as object, state as object, playingChannelId as
 end function
 
 ' The hint row: what OK and Back do from here, so leaving live TV is never a surprise (the reference's GuideScreen hints).
+' Fire's back hints (GuideHints.kt backHintOf, strings guide_hint_playing / guide_hint_open_menu / guide_hint_exit / guide_hint_programs): the key, then what it does. Fire's key cap for the channel column is the right arrow (Right or Back).
+function GuideHintBackPlaying() as string
+    return "Back  To what's playing"
+end function
+
+function GuideHintBackOpenMenu() as string
+    return "Back  Open the menu"
+end function
+
+function GuideHintBackExit() as string
+    return "Back  Exit live TV"
+end function
+
+function GuideHintBackPrograms() as string
+    return "Right  Back to programmes"
+end function
+
 function GuideHints(model as object, state as object, playingChannelId as dynamic, nowMs as double) as object
-    hints = { ok: "", back: "Back  To the menu", close: "*  Hide guide" }
+    hints = { ok: "", back: GuideHintBackOpenMenu(), close: "*  Hide guide" }
     if state.onMenu and GuideMenuItem(state) = "channels"
         hints.ok = "OK  Channels"
-        hints.back = "Back  Exit live TV"
+        hints.back = GuideHintBackExit()
         return hints
     end if
     if state.onMenu and GuideMenuItem(state) = "libraries"
         hints.ok = "OK  Libraries"
-        hints.back = "Back  Exit live TV"
+        hints.back = GuideHintBackExit()
         return hints
     end if
     if state.onMenu and GuideMenuItem(state) = "update"
         hints.ok = "OK  Update library"
-        hints.back = "Back  Exit live TV"
+        hints.back = GuideHintBackExit()
         return hints
     end if
     if state.onMenu and GuideMenuItem(state) = "signOut"
         hints.ok = "OK  Sign out"
-        hints.back = "Back  Exit live TV"
+        hints.back = GuideHintBackExit()
         return hints
     end if
     if state.onMenu
         hints.ok = "OK  Exit live TV"
-        hints.back = "Back  Exit live TV"
+        hints.back = GuideHintBackExit()
         return hints
     end if
-    if GuideIsOnChannel(state) and GuideIndexOf(model, state.focus) <> invalid
-        hints.ok = "OK  Watch"
-        hints.back = "Back  To the programmes"
+    if GuideIsOnChannel(state)
+        ' Fire's backHintOf keys the "Back to programmes" words on the channel column alone; OK needs a cell to act on.
+        hints.back = GuideHintBackPrograms()
+        if GuideIndexOf(model, state.focus) <> invalid
+            hints.ok = "OK  Watch"
+        end if
         return hints
     end if
     if GuideIsAway(model, state, playingChannelId, nowMs)
-        hints.back = "Back  To what's playing"
+        hints.back = GuideHintBackPlaying()
     end if
     found = GuideIndexOf(model, state.focus)
     if found <> invalid
@@ -1331,12 +1351,31 @@ function GuideBannerNumberText(number as integer) as string
     return text
 end function
 
+' The width of the banner's bar fill over a track `fullPx` wide, read defensively from the banner info: a number from 0 to 1 is a fraction of the track, anything else (missing, a string, out of range, NaN) is no fill.
+function GuideBannerFill(progress as dynamic, fullPx as integer) as integer
+    kind = type(progress)
+    if kind <> "Double" and kind <> "roDouble" and kind <> "Float" and kind <> "roFloat" and kind <> "Integer" and kind <> "roInt" and kind <> "roInteger"
+        return 0
+    end if
+    value = 0# + progress
+    if value >= 0# and value <= 1#
+        return GuideProgressWidth(value, fullPx)
+    end if
+    return 0
+end function
+
+' Whether a banner title is shown: a non-empty text (an invalid or other-typed title is none). The ONE rule for the title label's visibility and for where the subtitle sits.
+function GuideBannerHasTitle(title as dynamic) as boolean
+    if GuideIsString(title)
+        return title <> ""
+    end if
+    return false
+end function
+
 ' Where the banner's subtitle sits: under the title, or in the title's own place when there is no title (Fire collapses that row: the banner of a slate, a station break or a removed programme has none).
 function GuideBannerSubtitleY(title as dynamic) as integer
-    if GuideIsString(title)
-        if title <> ""
-            return 914
-        end if
+    if GuideBannerHasTitle(title)
+        return 914
     end if
     return 868
 end function
@@ -1378,7 +1417,7 @@ function GuideBannerFor(lineup as object, channel as object, nowMs as double, ut
     banner.subtitle = onAir.subtitle
     ' Every airing's slot and progress, as Fire's banner draws them (bannerFor passes the block's times unchanged; BannerStrip, MetaLine and ProgressLine have no slate or break case).
     banner.rangeText = GuideRangeText(onAir.startMs, onAir.endMs, utcOffsetMinutes)
-    ' Fire's BannerText.minutesLeft: the clock's minutes to the end counted from the later of now and the start, 1 min at the least.
+    ' Fire's BannerText.minutesLeft: the clock's minutes to the end counted from now (an airing on air has start <= now, so Fire's maxOf(now, start) is now), 1 min at the least.
     banner.minutesLeft = GuideMinutesUntil(onAir.endMs, nowMs).toStr() + " min left"
     banner.progress = (nowMs - onAir.startMs) / (onAir.endMs - onAir.startMs)
     for each cell in cells

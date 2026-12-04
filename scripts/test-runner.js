@@ -3221,7 +3221,7 @@ section("6 demo lineup", () => {
 });
 
 section("6b guide model", () => {
-  runUiTest("guide model", "guidemodel.test.brs", 413);
+  runUiTest("guide model", "guidemodel.test.brs", 427);
 });
 
 // 6c. The Jellyfin playback content and the "what to play now" decisions (src/source/playback/). It uses StrictId from the core and
@@ -5647,18 +5647,33 @@ section("6q component script closure", () => {
     "utf-8",
   );
   record(
-    "the banner shows the minutes left after the slot, hides the title label of an empty title and moves the subtitle by GuideBannerSubtitleY (868 under no title, 914 under one)",
-    /info\.lookup\("minutesLeft"\)/.test(bannerCode) &&
-      /m\.range\.text = info\.rangeText \+ " " \+ Chr\(183\) \+ " " \+ minutesLeft/.test(
+    "the banner reads every field of its info by lookup with a type guard, shows the minutes left after the slot, and decides the title label and the subtitle's place by the one title rule",
+    // no dot read of the info record: a missing or wrong-typed field is empty text or no fill, never an error
+    !/\binfo\.(title|subtitle|rangeText|progress|numberText|name|nextText|minutesLeft)\b/.test(
+      bannerCode,
+    ) &&
+      [
+        "numberText",
+        "name",
+        "rangeText",
+        "minutesLeft",
+        "title",
+        "subtitle",
+        "nextText",
+      ].every((key) =>
+        new RegExp(`bannerText\\(info, "${key}"\\)`).test(bannerCode),
+      ) &&
+      /GuideBannerFill\(info\.lookup\("progress"\), 1664\)/.test(bannerCode) &&
+      /\bbannerText\b[\s\S]*info\.lookup\(key\)/.test(bannerCode) &&
+      // one rule decides the title label and the subtitle's place, from the same variable (read by lookup)
+      /(\w+) = info\.lookup\("title"\)/.test(bannerCode) &&
+      /m\.title\.visible = GuideBannerHasTitle\((\w+)\)[\s\S]*GuideBannerSubtitleY\(\1\)/.test(
         bannerCode,
       ) &&
-      /m\.title\.visible = info\.title <> ""/.test(bannerCode) &&
-      /m\.subtitle\.translation = \[128, GuideBannerSubtitleY\(info\.title\)\]/.test(
-        bannerCode,
-      ) &&
+      /rangeText \+ " " \+ Chr\(183\) \+ " " \+ minutesLeft/.test(bannerCode) &&
       /<Label id="title" translation="\[128, 868\]"/.test(bannerNodes) &&
       /<Label id="subtitle" translation="\[128, 914\]"/.test(bannerNodes),
-    "the banner does not append the minutes left, keeps the blank title row, or the subtitle is not placed by GuideBannerSubtitleY at the node's own positions",
+    "the banner reads a field of its info with a dot, not a type-guarded lookup, drops the minutes left or its middle dot, or the title label and the subtitle's place are not decided by one rule over one lookup, or a node moved",
   );
   // SyncNow.bs calls GuideClockText (GuideModel.bs), SyncPolicy.bs and SyncRefresh.bs, which are resolved at runtime: every component that includes it must include those too (the compiler also fails on a missing function, and its Needs header is read above).
   const syncNowHosts = fs

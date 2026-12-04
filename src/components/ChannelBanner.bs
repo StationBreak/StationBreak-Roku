@@ -20,23 +20,24 @@ sub onInfo()
     if info = invalid
         return
     end if
-    m.number.text = info.numberText
-    m.name.text = info.name
+    ' Every read of `info` is a lookup with a type guard (a missing or wrong-typed field is empty text or no fill, never an error).
+    m.number.text = bannerText(info, "numberText")
+    m.name.text = bannerText(info, "name")
     ' Fire's MetaLine: the slot, then the minutes left (a banner with no airing has neither).
-    m.range.text = info.rangeText
-    minutesLeft = info.lookup("minutesLeft")
-    if type(minutesLeft) = "roString" or type(minutesLeft) = "String"
-        if minutesLeft <> ""
-            m.range.text = info.rangeText + " " + Chr(183) + " " + minutesLeft
-        end if
+    rangeText = bannerText(info, "rangeText")
+    minutesLeft = bannerText(info, "minutesLeft")
+    m.range.text = rangeText
+    if minutesLeft <> ""
+        m.range.text = rangeText + " " + Chr(183) + " " + minutesLeft
     end if
-    m.title.text = info.title
-    m.subtitle.text = info.subtitle
+    title = info.lookup("title")
+    m.title.text = bannerText(info, "title")
+    m.subtitle.text = bannerText(info, "subtitle")
     ' Fire collapses the title row when there is no title (a slate, a station break, a removed programme): no blank line, and the subtitle moves up into it.
-    m.title.visible = info.title <> ""
-    m.subtitle.translation = [128, GuideBannerSubtitleY(info.title)]
-    m.nextLine.text = info.nextText
-    m.barFill.width = info.progress * 1664
+    m.title.visible = GuideBannerHasTitle(title)
+    m.subtitle.translation = [128, GuideBannerSubtitleY(title)]
+    m.nextLine.text = bannerText(info, "nextText")
+    m.barFill.width = GuideBannerFill(info.lookup("progress"), 1664)
     ' The actions row (the Subtitles chip) is part of `info`; empty text hides it.
     actions = info.lookup("actionsText")
     if type(actions) <> "roString" and type(actions) <> "String"
@@ -53,3 +54,12 @@ end sub
 sub onHide()
     m.top.visible = false
 end sub
+
+' The text of `info`'s field `key`, or "" when it is missing or not text.
+function bannerText(info as object, key as string) as string
+    value = info.lookup(key)
+    if type(value) = "String" or type(value) = "roString"
+        return value
+    end if
+    return ""
+end function
