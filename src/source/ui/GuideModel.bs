@@ -1364,6 +1364,32 @@ function GuideBannerFill(progress as dynamic, fullPx as integer) as integer
     return 0
 end function
 
+' The banner's number label is as wide as its text (Fire's number is a Text with no fixed width: CableBanner.kt BannerRow); the name starts after the measured width and a 12 px gap (from the number's x, 128), but never left of 290, where it always was
+' (so a 2-digit number leaves the layout as it was) and never right of 560. A width that is not a number, or not laid out yet (0), gives 290. The scene measures after the text is laid out (see ChannelBanner.bs) and measures again after a short delay.
+function GuideBannerNameX(numberWidth as dynamic) as integer
+    kind = type(numberWidth)
+    if kind <> "Integer" and kind <> "roInt" and kind <> "roInteger" and kind <> "Float" and kind <> "roFloat" and kind <> "Double" and kind <> "roDouble"
+        return 290
+    end if
+    width = 0# + numberWidth
+    if width <= 0# or width - width <> 0#
+        return 290
+    end if
+    x = 128 + Int(width + 0.999#) + 12
+    if x < 290
+        return 290
+    end if
+    if x > 560
+        return 560
+    end if
+    return x
+end function
+
+' The name label's width: from its x up to 12 px before the range label (x 1060). The x is at most 560 (GuideBannerNameX), so this is at least 488.
+function GuideBannerNameWidth(nameX as integer) as integer
+    return 1048 - nameX
+end function
+
 ' Whether a banner title is shown: a non-empty text (an invalid or other-typed title is none). The ONE rule for the title label's visibility and for where the subtitle sits.
 function GuideBannerHasTitle(title as dynamic) as boolean
     if GuideIsString(title)
