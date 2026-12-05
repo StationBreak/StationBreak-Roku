@@ -1,0 +1,280 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The kept paused place (Roku item 6, 6e-1; Fire's Kept and Place in Transport.kt and ADR-0021: a paused place is kept for 60 minutes after the screen stops): its record, a versioned bounded text for the registry,
+' and the validation of that text. Pure: `nowMs` is passed in; nothing here touches the registry (6e-2) or the scene (6e-3). Needs U64.bs, Primitives.bs, Orderings.bs, Timeline.bs, Day.bs and TransportMath.bs.
+'
+' THE TEXT IS PERSISTED DATA, so reading it is a hard boundary that fails closed: any wrong version, field count, character, number, range or age gives { ok: false, reason } (a plain word, never the text) and NO place,
+' never a partial one. What is kept: the channel id, the block's schedule bounds and media offset, the media position, when it was saved, and a short fingerprint of the item id (FNV-1a 64, 16 hex digits): no raw item id,
+' no title, no address, no credential. The fingerprint is how a restore notices that the block now at that time is not the one that was paused (Fire's sameAs). The text is
+'   1|channelId|startMs|endMs|offsetMs|mediaMs|savedAtMs|itemKey
+' with every number as exact seconds, a dot and three digits of milliseconds (a Double's own text, and Val(), lose digits).
+'
+' The hold is measured on the WALL clock: the monotonic clock does not survive the relaunch the place is kept for (device finding for 6e-2: Home gives the channel no event, and a relaunch is a cold start). A saved-at in the
+' future (the clock went backwards) is refused, as is one more than 60 minutes old.
+
+' The most a kept place is held for after it was saved (ADR-0021: 60 minutes).
+function PausedPlaceHoldMs() as double
+    return 3600000#
+end function
+
+' The longest text that is read, in characters: the widest valid text (version, seven bars, an 80 character channel, five numbers of up to 17, 10, 10, 17 and 17 characters and a 16 digit fingerprint) is exactly this long.
+' Longer is refused before anything is split.
+function PausedPlaceMaxLength() as integer
+    return 175
+end function
+
+' The longest block, media offset and media position read: 48 hours.
+function PausedPlaceMaxSpanMs() as double
+    return 172800000#
+end function
+
+' The largest time read: 2^52 ms, the most a Double holds exactly.
+function PausedPlaceMaxMs() as double
+    return 4503599627370496#
+end function
+
+' 16 lower-case hex digits: the FNV-1a 64 of the item id, never the id.
+function PausedPlaceItemKey(itemId as string) as string
+    return U64ToHex(Fnv1a64(SchedIdBytes(itemId)))
+end function
+
+' ---------------------------------------------------------------------------------------------------------------- encode
+
+' The text of a place { channelId, block, mediaMs, savedAtMs }, or invalid when it could not be read back (a slate, a channel id the reader would refuse, a number out of range). The text is checked by
+' reading it back at its own saved-at time before it is returned, so the writer can never store what the reader would refuse.
+function PausedPlaceEncode(place as dynamic) as dynamic
+    if type(place) <> "roAssociativeArray"
+        return invalid
+    end if
+    block = place.block
+    if type(block) <> "roAssociativeArray" or not PausedPlaceIsText(block.lookup("itemId")) or not PausedPlaceIsText(place.channelId)
+        return invalid
+    end if
+    if len(block.itemId) = 0 or len(place.channelId) = 0
+        return invalid
+    end if
+    startText = PausedPlaceMsText(block.startMs)
+    endText = PausedPlaceMsText(block.endMs)
+    offsetText = PausedPlaceMsText(block.mediaStartOffsetMs)
+    mediaText = PausedPlaceMsText(place.mediaMs)
+    savedText = PausedPlaceMsText(place.savedAtMs)
+    if startText = invalid or endText = invalid or offsetText = invalid or mediaText = invalid or savedText = invalid
+        return invalid
+    end if
+    text = "1|" + place.channelId + "|" + startText + "|" + endText + "|" + offsetText + "|" + mediaText + "|" + savedText + "|" + PausedPlaceItemKey(block.itemId)
+    if not PausedPlaceDecode(text, place.savedAtMs).ok
+        return invalid
+    end if
+    return text
+end function
+
+function PausedPlaceIsText(value as dynamic) as boolean
+    kind = type(value)
+    return kind = "String" or kind = "roString"
+end function
+
+' Any number type the clock or a block may hold (a Double, a Float, an Integer or a LongInteger, boxed or not).
+function PausedPlaceIsNumber(value as dynamic) as boolean
+    kind = type(value)
+    if kind = "Double" or kind = "roDouble" or kind = "Float" or kind = "roFloat"
+        return true
+    end if
+    return kind = "Integer" or kind = "roInt" or kind = "roInteger" or kind = "LongInteger" or kind = "roLongInteger"
+end function
+
+' A whole number of milliseconds 0 to 2^52 as exact "seconds.mmm" text, or invalid.
+function PausedPlaceMsText(ms as dynamic) as dynamic
+    if not PausedPlaceIsNumber(ms)
+        return invalid
+    end if
+    value = 0# + ms
+    if value < 0# or value > PausedPlaceMaxMs()
+        return invalid
+    end if
+    seconds = SchedFloorDiv(value, 1000#)
+    millis = value - seconds * 1000#
+    if millis <> SchedFloorDiv(millis, 1#)
+        return invalid
+    end if
+    digits = CInt(millis).toStr()
+    while len(digits) < 3
+        digits = "0" + digits
+    end while
+    return SchedWholeText(seconds) + "." + digits
+end function
+
+' ---------------------------------------------------------------------------------------------------------------- decode
+
+' Reads `text` at the clock time `nowMs`: { ok: true, value: { channelId, startMs, endMs, offsetMs, mediaMs, savedAtMs, itemKey } } or { ok: false, reason } where reason is one of "text", "length", "version", "fields",
+' "channel", "number", "range", "item", "clock", "expired". Nothing of `text` is in a reason.
+function PausedPlaceDecode(text as dynamic, nowMs as double) as object
+    if not PausedPlaceIsText(text)
+        return PausedPlaceRefused("text")
+    end if
+    if len(text) > PausedPlaceMaxLength()
+        return PausedPlaceRefused("length")
+    end if
+    fields = PausedPlaceSplit(text)
+    if fields[0] <> "1"
+        return PausedPlaceRefused("version")
+    end if
+    if fields.count() <> 8
+        return PausedPlaceRefused("fields")
+    end if
+    channelId = fields[1]
+    if not PausedPlaceChannelOk(channelId)
+        return PausedPlaceRefused("channel")
+    end if
+    startMs = PausedPlaceParseMs(fields[2])
+    endMs = PausedPlaceParseMs(fields[3])
+    offsetMs = PausedPlaceParseMs(fields[4])
+    mediaMs = PausedPlaceParseMs(fields[5])
+    savedAtMs = PausedPlaceParseMs(fields[6])
+    if startMs = invalid or endMs = invalid or offsetMs = invalid or mediaMs = invalid or savedAtMs = invalid
+        return PausedPlaceRefused("number")
+    end if
+    span = endMs - startMs
+    if span <= 0# or span > PausedPlaceMaxSpanMs() or offsetMs > PausedPlaceMaxSpanMs()
+        return PausedPlaceRefused("range")
+    end if
+    if mediaMs < offsetMs or mediaMs > offsetMs + span
+        return PausedPlaceRefused("range")
+    end if
+    if not PausedPlaceKeyOk(fields[7])
+        return PausedPlaceRefused("item")
+    end if
+    if savedAtMs > nowMs
+        return PausedPlaceRefused("clock")
+    end if
+    if nowMs - savedAtMs > PausedPlaceHoldMs()
+        return PausedPlaceRefused("expired")
+    end if
+    return {
+        ok: true,
+        value: { channelId: channelId, startMs: startMs, endMs: endMs, offsetMs: offsetMs, mediaMs: mediaMs, savedAtMs: savedAtMs, itemKey: fields[7] }
+    }
+end function
+
+function PausedPlaceRefused(reason as string) as object
+    return { ok: false, reason: reason }
+end function
+
+' The fields of `text` between bars: always at least one (an empty text has one empty field), never fewer than the bars say.
+function PausedPlaceSplit(text as string) as object
+    fields = []
+    from = 1
+    total = len(text)
+    for at = 1 to total
+        if mid(text, at, 1) = "|"
+            fields.push(mid(text, from, at - from))
+            from = at + 1
+        end if
+    end for
+    fields.push(mid(text, from))
+    return fields
+end function
+
+' 1 to 80 characters of letters, digits, dot, colon, underscore and hyphen.
+function PausedPlaceChannelOk(id as string) as boolean
+    size = len(id)
+    if size < 1 or size > 80
+        return false
+    end if
+    for at = 1 to size
+        code = Asc(mid(id, at, 1))
+        isDigit = code >= 48 and code <= 57
+        isUpper = code >= 65 and code <= 90
+        isLower = code >= 97 and code <= 122
+        isMark = code = 46 or code = 58 or code = 95 or code = 45
+        if not (isDigit or isUpper or isLower or isMark)
+            return false
+        end if
+    end for
+    return true
+end function
+
+' Exactly 16 lower-case hex digits.
+function PausedPlaceKeyOk(key as string) as boolean
+    if len(key) <> 16
+        return false
+    end if
+    for at = 1 to 16
+        code = Asc(mid(key, at, 1))
+        if not ((code >= 48 and code <= 57) or (code >= 97 and code <= 102))
+            return false
+        end if
+    end for
+    return true
+end function
+
+' The milliseconds of exact "seconds.mmm" text (digits only, no leading zero unless the seconds are 0, exactly three digits of milliseconds, at most 2^52 ms), or invalid. Built digit by digit as a Double: every
+' step is exact below 2^53, and no Val() or Int() (a Float) is in the way.
+function PausedPlaceParseMs(text as string) as dynamic
+    size = len(text)
+    dot = Instr(1, text, ".")
+    if dot < 2 or size - dot <> 3
+        return invalid
+    end if
+    secondsText = Left(text, dot - 1)
+    if len(secondsText) > 13 or (len(secondsText) > 1 and Left(secondsText, 1) = "0")
+        return invalid
+    end if
+    seconds = PausedPlaceDigits(secondsText)
+    millis = PausedPlaceDigits(Mid(text, dot + 1))
+    if seconds = invalid or millis = invalid
+        return invalid
+    end if
+    total = seconds * 1000# + millis
+    if total > PausedPlaceMaxMs()
+        return invalid
+    end if
+    return total
+end function
+
+' The value of `text` if it is only the digits 0 to 9 (and not empty), else invalid.
+function PausedPlaceDigits(text as string) as dynamic
+    size = len(text)
+    if size = 0
+        return invalid
+    end if
+    value = 0#
+    for at = 1 to size
+        code = Asc(mid(text, at, 1))
+        if code < 48 or code > 57
+            return invalid
+        end if
+        value = value * 10# + (0# + code - 48)
+    end for
+    return value
+end function
+
+' ---------------------------------------------------------------------------------------------------------------- restore
+
+' The place to return to, from the stored `text` and `block`, the lineup's block for that channel at the stored start, at the clock time `nowMs`. The text is decoded HERE, at the same `nowMs`, so the 60 minute hold, the clock and every
+' field are checked again whatever ran before; and the block's fields are checked as numbers before anything is compared (a wrong type must not raise at a cold launch). Invalid unless it is the block that was paused (the same
+' start, end, media offset and item fingerprint: Fire's sameAs) and TransportReturnTo keeps it (a block that has not started, or a place at the cut, is dropped; a place ahead of live is clamped; an ended block keeps it).
+' Returns { channelId, block, mediaMs } or invalid.
+function PausedPlaceRestore(text as dynamic, block as dynamic, nowMs as double) as dynamic
+    decoded = PausedPlaceDecode(text, nowMs)
+    if not decoded.ok or type(block) <> "roAssociativeArray"
+        return invalid
+    end if
+    itemId = block.lookup("itemId")
+    startMs = block.lookup("startMs")
+    endMs = block.lookup("endMs")
+    offsetMs = block.lookup("mediaStartOffsetMs")
+    if not PausedPlaceIsText(itemId) or not PausedPlaceIsNumber(startMs) or not PausedPlaceIsNumber(endMs) or not PausedPlaceIsNumber(offsetMs)
+        return invalid
+    end if
+    if len(itemId) = 0
+        return invalid
+    end if
+    stored = decoded.value
+    if 0# + startMs <> stored.startMs or 0# + endMs <> stored.endMs or 0# + offsetMs <> stored.offsetMs
+        return invalid
+    end if
+    if PausedPlaceItemKey(itemId) <> stored.itemKey
+        return invalid
+    end if
+    return TransportReturnTo({ channelId: stored.channelId, block: block, mediaMs: stored.mediaMs }, nowMs)
+end function
