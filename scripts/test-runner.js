@@ -3245,7 +3245,7 @@ section("6c playback", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 242 &&
+      ran >= 260 &&
       !out.includes("FAIL");
     record(
       "playback",
@@ -5544,6 +5544,29 @@ section("6q component script closure", () => {
         "playDead(clockNowMs() + m.driftMs)",
       ]),
     "the dead program's hold is not cancelled by a flip, a deep link, stopStream or the guide's exit, onDeadTimer does not check the channel, or the run is not counted or reset",
+  );
+  // A program that left the library (item 6b): airNow and the captions' wanted item both ask PlaybackWhatNowIn (the one place a play of a missing item becomes "gone"), before any
+  // start gap or fetch, and the gone card starts no stream.
+  record(
+    "airNow and piWantOnAir turn a play of an item the lineup has not got into gone through PlaybackWhatNowIn, and the gone card starts nothing",
+    (() => {
+      const body = subOf(scene, "airNow");
+      const at = (t) => body.indexOf(t);
+      return (
+        at("PlaybackWhatNowIn(m.channel, nowMs, playing, m.lineup)") > -1 &&
+        at("PlaybackWhatNowIn") < at("PlaybackStartDelayMs") &&
+        at("PlaybackStartDelayMs") < at("playItem(session, what, nowMs)") &&
+        /else if what\.action = "gone"\s+m\.air = invalid\s+showChannelLine\(PlaybackGoneLine\(GuideOffAirText\(\)\)\)/.test(
+          body,
+        ) &&
+        /PlaybackWhatNowIn\(m\.channel, sittingNowMs\(\), invalid, m\.lineup\)/.test(
+          subOf(scene, "piWantOnAir"),
+        ) &&
+        !/PlaybackWhatNow\(/.test(subOf(scene, "piWantOnAir")) &&
+        !/PlaybackWhatNow\(/.test(body)
+      );
+    })(),
+    "airNow or piWantOnAir does not go through PlaybackWhatNowIn, or the gone branch starts a stream",
   );
   // The empty guide says Fire's words (GuideEmptyText), not a literal of its own.
   record(
