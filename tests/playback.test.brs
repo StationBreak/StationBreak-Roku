@@ -383,6 +383,7 @@ sub main()
     check("dead: the air of the channel on the screen is owned", PlaybackDeadOwnsAir({ channelId: "synthetic-channel-1" }, "synthetic-channel-1"))
     check("dead: the air of another channel is not owned", not PlaybackDeadOwnsAir({ channelId: "synthetic-channel-1" }, "synthetic-channel-2"))
     check("dead: no air is not owned", not PlaybackDeadOwnsAir(invalid, "synthetic-channel-1"))
+    check("dead: an air whose channel is invalid is not owned, even by an invalid channel", not PlaybackDeadOwnsAir({ channelId: invalid }, invalid))
     check("dead: an air without a channel is not owned", not PlaybackDeadOwnsAir({ itemId: "x" }, "synthetic-channel-1"))
     ' The simulated outage: each start plays 10 s and errors; the run never resets, so the sitting stops after three moves on.
     drift = 0#

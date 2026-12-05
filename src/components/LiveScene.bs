@@ -1475,7 +1475,12 @@ sub playItem(session as object, what as object, nowMs as double)
     input = { baseUrl: session.baseUrl, itemId: what.itemId, mediaSourceId: what.itemId, deviceId: session.deviceId, token: session.token }
     result = PlaybackContent(input, what.offsetMs)
     stopStream()
-    m.air = { channelId: m.channel.id, blockStartMs: what.blockStartMs, blockEndMs: what.blockEndMs, itemId: what.itemId }
+    ' A scene with no channel has no owner for the air: PlaybackDeadOwnsAir is false for it.
+    airChannelId = invalid
+    if m.channel <> invalid
+        airChannelId = m.channel.id
+    end if
+    m.air = { channelId: airChannelId, blockStartMs: what.blockStartMs, blockEndMs: what.blockEndMs, itemId: what.itemId }
     if result.ok and m.channel <> invalid
         m.reportVisit = ReportVisitNew(m.channel.id, what.blockStartMs, what.itemId, what.offsetMs, m.lastStartMs, itemRuntimeMs(what.itemId))
     end if

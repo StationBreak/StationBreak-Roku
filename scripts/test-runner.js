@@ -2198,7 +2198,7 @@ section("4n9 channels model", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 241 &&
+      ran >= 242 &&
       !out.includes("FAIL");
     record(
       "channels model",
@@ -3245,7 +3245,7 @@ section("6c playback", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 241 &&
+      ran >= 242 &&
       !out.includes("FAIL");
     record(
       "playback",
@@ -5520,6 +5520,12 @@ section("6q component script closure", () => {
         'm.blockTimer.control = "stop"',
         "stopStream()",
         "m.top.exitRequested = true",
+      ]) &&
+      ordered(subOf(scene, "playItem"), [
+        "airChannelId = invalid",
+        "if m.channel <> invalid",
+        "airChannelId = m.channel.id",
+        "m.air = { channelId: airChannelId,",
       ]) &&
       ordered(subOf(scene, "playDead"), [
         "PlaybackDeadOwnsAir(m.air, m.channel.id)",
