@@ -1,0 +1,38 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The deterministic stand-in for a block that cannot play (spec 14, ADR-0017), ported from StandIn.kt (the reference at 9bac16f66aa764778542c390c5fb87a025e0f07b, core/domain/.../lineup/StandIn.kt). It is client-local
+' player behaviour, not part of the rules format: the same channel settings, day, scheduled block start, pool and excluded set give the same pick; TVs whose libraries or failures differ (so whose pool or excluded set
+' differs) can differ for that block. Pure; nothing calls it yet (Roku item 6, 6c-1). Needs U64.bs, Primitives.bs, Orderings.bs, Seeds.bs, Epochs.bs, Day.bs, SchedSettings.bs and GapFill.bs (GapFillMsToU64).
+
+' Items to fill `lengthMs` from `pool` for the block starting at `blockStartMs` (day `n`), never any id in `exclude` (an id set: id -> true). `settings` is SchedSettingsOf's value; the pool is a list of
+' { id, runtimeMs, isEpisode }. Airable items only (SchedIsAirable). Each item is keyed by splitmix64(base xor fnv1a64(id)) where base = splitmix64(seedN(seed, n) + blockStartMs), and taken in (key, id) order until their
+' runtimes sum to at least `lengthMs`. A pool that runs out first gives what it has. Returns the picked pool entries, in order.
+function StandInPick(settings as object, n as double, pool as object, blockStartMs as double, lengthMs as double, exclude as object) as object
+    base = Splitmix64(U64Add(SchedSeedN(settings.seed, n), GapFillMsToU64(blockStartMs)))
+    keyed = []
+    for each item in pool
+        if not exclude.doesExist(item.id) and SchedIsAirable(settings, item.runtimeMs, item.isEpisode)
+            keyed.push({ key: Splitmix64(U64Xor(base, Fnv1a64(SchedIdBytes(item.id)))), item: item })
+        end if
+    end for
+    ordered = SchedSort(keyed, StandInCompare)
+    picked = []
+    covered = 0#
+    for each entry in ordered
+        if covered >= lengthMs
+            exit for
+        end if
+        picked.push(entry.item)
+        covered = covered + entry.item.runtimeMs
+    end for
+    return picked
+end function
+
+' (key, id) order: the 64-bit key first, then the id as text (the reference's thenBy id.value).
+function StandInCompare(a as object, b as object) as integer
+    byKey = U64Compare(a.key, b.key)
+    if byKey <> 0
+        return byKey
+    end if
+    return SchedCompareIds(a.item.id, b.item.id)
+end function
