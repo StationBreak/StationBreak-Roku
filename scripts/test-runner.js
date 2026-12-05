@@ -2440,6 +2440,15 @@ jellyfinSection(
   39,
 );
 
+// 4zc. The stand-in pick (Roku item 6, 6c-1): core/StandIn.bs, pure, against the reference's StandInTest and its golden order. Unwired.
+jellyfinSection(
+  "4zc stand-in pick",
+  "stand-in pick",
+  [...dayCoreFiles.map((f) => `core/${f}`), "core/GapFill", "core/StandIn"],
+  "standin.test.brs",
+  16,
+);
+
 jellyfinSection(
   "9r playback reporting watch ledger",
   "playback reporting watch ledger",
@@ -6032,6 +6041,7 @@ const sectionWeights = {
   "4v sync policy": 1,
   "4z gap fill": 1,
   "4za lineup repair": 2,
+  "4zc stand-in pick": 1,
   "4zb exit trace": 1,
   "4x sync refresh": 1,
   "4y sync now": 1,
