@@ -3245,7 +3245,7 @@ section("6c playback", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 260 &&
+      ran >= 279 &&
       !out.includes("FAIL");
     record(
       "playback",
@@ -5544,6 +5544,40 @@ section("6q component script closure", () => {
         "playDead(clockNowMs() + m.driftMs)",
       ]),
     "the dead program's hold is not cancelled by a flip, a deep link, stopStream or the guide's exit, onDeadTimer does not check the channel, or the run is not counted or reset",
+  );
+  // The player's states (item 6a device fix): the scene asks PlaybackVideoStep once; its "dead" answer is the error branch, which clears hasStream before playDead, and its "airNow" answer is the only
+  // thing that asks the schedule on finished.
+  record(
+    "onVideoState: the player's state goes through PlaybackVideoStep; error clears hasStream before playDead; only its airNow asks the schedule",
+    (() => {
+      const body = subOf(scene, "onVideoState");
+      const at = (t) => body.indexOf(t);
+      return (
+        at(
+          "act = PlaybackVideoStep(state, m.hasStream, m.playStartMs, sinceStartMs, activeSession() <> invalid, m.air <> invalid)",
+        ) > -1 &&
+        at('if act = "dead"') > -1 &&
+        at("m.hasStream = false") > at('if act = "dead"') &&
+        at("m.hasStream = false") < at("playDead(") &&
+        /else if act = "airNow"\s+(?:'[^\n]*\n\s+)?airNow\(m\.air, false\)/.test(
+          body,
+        ) &&
+        !/state = "finished"/.test(body) &&
+        /else if act = "hold"\s+(?:'[^\n]*\n\s+)*stopStream\(\)\s+showChannelRest\("Next programme soon"\)/.test(
+          body,
+        ) &&
+        /PlaybackBlockTimerHeld\(LiveTransportIsBehind\(m\.transport\), m\.playStartMs\)/.test(
+          subOf(scene, "onBlockTimer"),
+        ) &&
+        /m\.playStartMs = invalid\s+m\.startedFineMs = clockNowMsFine\(\)/.test(
+          subOf(scene, "onStreamChanged"),
+        ) &&
+        /m\.hasStream = true\s+m\.startedFineMs = clockNowMsFine\(\)/.test(
+          subOf(scene, "playItem"),
+        )
+      );
+    })(),
+    "onVideoState does not go through PlaybackVideoStep, the error branch does not clear hasStream before the dead plan, or finished still asks the schedule on its own",
   );
   // A program that left the library (item 6b): airNow and the captions' wanted item both ask PlaybackWhatNowIn (the one place a play of a missing item becomes "gone"), before any
   // start gap or fetch, and the gone card starts no stream.

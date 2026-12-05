@@ -110,6 +110,7 @@ sub init()
     m.deadPlan = invalid
     m.deadRun = 0
     m.playStartMs = invalid
+    m.startedFineMs = invalid
     m.piTimer.observeField("fire", "onPiTimer")
     m.transportTimer = m.top.findNode("transportTimer")
     m.transportTimer.observeField("fire", "onTransportTimer")
@@ -921,12 +922,19 @@ sub onStreamChanged()
     m.sessionContent = false
     m.video.control = "play"
     m.hasStream = true
+    m.playStartMs = invalid
+    m.startedFineMs = clockNowMsFine()
     showVideo()
 end sub
 
 ' Never print the content, the URL or the error message: a playback URL can carry a key.
 sub onVideoState()
     state = m.video.state
+    sinceStartMs = invalid
+    if m.startedFineMs <> invalid
+        sinceStartMs = clockNowMsFine() - m.startedFineMs
+    end if
+    act = PlaybackVideoStep(state, m.hasStream, m.playStartMs, sinceStartMs, activeSession() <> invalid, m.air <> invalid)
     ' Debug builds: the state word and the player's error code only (never its message, which can hold a URL).
     JfDebugTrace("video:" + JfDebugWord(state), invalid, m.video.errorCode)
     if state = "error"
@@ -939,7 +947,7 @@ sub onVideoState()
             JfDebugTrace("video:noerrorinfo", invalid, invalid)
         end if
     end if
-    if state = "error"
+    if act = "dead"
         m.hasStream = false
         if activeSession() <> invalid and m.sessionContent = true
             ' An error on the stream this scene built from the session. The reference signs out on a 401 or 403 here (no fallback), but the
@@ -968,10 +976,13 @@ sub onVideoState()
         m.top.rendered = true
     else if state = "buffering"
         reportStall()
-    else if state = "finished"
-        if activeSession() <> invalid and m.air <> invalid
-            airNow(m.air, false)
-        end if
+    else if act = "airNow"
+        ' The end of a stream that played; the `finished` that follows an error, or comes before the next stream has played, is not one (PlaybackVideoStep).
+        airNow(m.air, false)
+    else if act = "hold"
+        ' A stream that finished without ever playing (and without an error): the picture area would stay black. The card holds; the block timer, armed before the start, moves on at the block's end.
+        stopStream()
+        showChannelRest("Next programme soon")
     end if
 end sub
 
@@ -1515,6 +1526,7 @@ sub playItem(session as object, what as object, nowMs as double)
     m.sessionContent = true
     m.video.control = "play"
     m.hasStream = true
+    m.startedFineMs = clockNowMsFine()
     ' Pause and seek act on this block (spec 20): its media start is where the block's start is in the media.
     m.transport = LiveTransportNew({ startMs: what.blockStartMs, endMs: what.blockEndMs, itemId: what.itemId, mediaStartOffsetMs: what.offsetMs - (nowMs - what.blockStartMs) })
     showVideo()
@@ -1531,7 +1543,7 @@ end sub
 ' The boundary of the block, or a retry of an early finish: ask the clock again whatever the player is doing.
 sub onBlockTimer()
     ' Behind live, the item plays on past its slot: the transport catches up at the item's end (spec 20).
-    if LiveTransportIsBehind(m.transport)
+    if PlaybackBlockTimerHeld(LiveTransportIsBehind(m.transport), m.playStartMs)
         return
     end if
     airNow(m.air, false)
@@ -1612,6 +1624,15 @@ sub showChannelLineAs(title as string)
     line = ""
     if m.channel <> invalid
         line = m.channel.number.toStr() + "  " + m.channel.name
+    end if
+    showRestCard(title, line)
+end sub
+
+' The channel's card as a card at rest (the scene counts as rendered): its number and name over `line`.
+sub showChannelRest(line as string)
+    title = "StationBreak"
+    if m.channel <> invalid
+        title = m.channel.number.toStr() + "  " + m.channel.name
     end if
     showRestCard(title, line)
 end sub
