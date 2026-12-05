@@ -327,20 +327,52 @@ sub main()
     check("dead: slate hold is 3 s", PlaybackSlateHoldMs() = 3000#)
     check("dead: move-on threshold is 30 min", PlaybackMoveOnThresholdMs() = minutes(30))
     blockEnd = 5000000000#
-    plan = PlaybackDeadPlan(blockEnd, blockEnd - minutes(10), 0#)
+    plan = PlaybackDeadPlan(blockEnd, blockEnd - minutes(10), 0#, 1)
     check("dead: 10 min left moves on", plan.action = "moveOn")
     check("dead: move-on drift is the rest of the block", plan.driftMs = minutes(10))
-    plan = PlaybackDeadPlan(blockEnd, blockEnd - minutes(30), 0#)
+    plan = PlaybackDeadPlan(blockEnd, blockEnd - minutes(30), 0#, 1)
     check("dead: exactly 30 min left moves on", plan.action = "moveOn" and plan.driftMs = minutes(30))
-    plan = PlaybackDeadPlan(blockEnd, blockEnd - minutes(30) - 1#, 0#)
+    plan = PlaybackDeadPlan(blockEnd, blockEnd - minutes(30) - 1#, 0#, 1)
     check("dead: over 30 min left holds the card", plan.action = "card" and plan.driftMs = 0#)
-    plan = PlaybackDeadPlan(blockEnd, blockEnd, 0#)
+    plan = PlaybackDeadPlan(blockEnd, blockEnd, 0#, 1)
     check("dead: block already over asks the schedule again", plan.action = "ask")
-    plan = PlaybackDeadPlan(blockEnd, blockEnd + 1000#, 0#)
+    plan = PlaybackDeadPlan(blockEnd, blockEnd + 1000#, 0#, 1)
     check("dead: past the block asks the schedule again", plan.action = "ask" and plan.driftMs = 0#)
     ' `nowMs` is the sitting's own time (clock + drift), so moving on adds the rest of the block to the drift: the next show starts at its start.
-    plan = PlaybackDeadPlan(blockEnd, blockEnd - minutes(5), minutes(20))
+    plan = PlaybackDeadPlan(blockEnd, blockEnd - minutes(5), minutes(20), 1)
     check("dead: a sitting already ahead adds the rest of the block", plan.action = "moveOn" and plan.driftMs = minutes(25))
+    ' A run of dead programs is capped: the third still moves on, the fourth gives up (the card holds to the real block end, the drift goes back to 0).
+    check("dead: three moves on in a run", PlaybackMoveOnMax() = 3)
+    plan = PlaybackDeadPlan(blockEnd, blockEnd - minutes(5), minutes(20), 3)
+    check("dead: the third in a run still moves on", plan.action = "moveOn")
+    plan = PlaybackDeadPlan(blockEnd, blockEnd - minutes(5), minutes(20), 4)
+    check("dead: the fourth in a run gives up and drops the drift", plan.action = "giveUp" and plan.driftMs = 0#)
+    plan = PlaybackDeadPlan(blockEnd, blockEnd + 1000#, minutes(20), 4)
+    check("dead: giving up wins over an ended block", plan.action = "giveUp" and plan.driftMs = 0#)
+    ' An all-dead channel of ten-minute items: the sitting moves on three times, then stops moving on (never an unbounded drift).
+    drift = 0#
+    streak = 0
+    moves = 0
+    endK = blockEnd
+    sittingMs = blockEnd - minutes(10)
+    for tries = 1 to 20
+        streak = streak + 1
+        plan = PlaybackDeadPlan(endK, sittingMs, drift, streak)
+        if plan.action <> "moveOn"
+            exit for
+        end if
+        drift = plan.driftMs
+        sittingMs = endK
+        endK = endK + minutes(10)
+        moves = moves + 1
+    end for
+    check("dead: an all-dead channel moves on exactly three times", moves = 3 and plan.action = "giveUp" and plan.driftMs = 0#)
+    ' The 3 s hold belongs to the channel it began on: a flip or a deep link that changed the channel makes it stale.
+    held = PlaybackDeadPlan(blockEnd, blockEnd - minutes(5), 0#, 1)
+    held.channelId = "synthetic-channel-1"
+    check("dead: the hold fires for the channel it began on", PlaybackDeadHoldDue(held, "synthetic-channel-1"))
+    check("dead: the hold is stale on another channel", not PlaybackDeadHoldDue(held, "synthetic-channel-2"))
+    check("dead: no hold is never due", not PlaybackDeadHoldDue(invalid, "synthetic-channel-1"))
 
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

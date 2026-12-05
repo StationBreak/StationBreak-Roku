@@ -106,7 +106,9 @@ sub init()
     m.deadTimer = m.top.findNode("deadTimer")
     m.deadTimer.observeField("fire", "onDeadTimer")
     m.driftMs = 0#
+    m.driftChannelId = invalid
     m.deadPlan = invalid
+    m.deadRun = 0
     m.piTimer.observeField("fire", "onPiTimer")
     m.transportTimer = m.top.findNode("transportTimer")
     m.transportTimer.observeField("fire", "onTransportTimer")
@@ -123,6 +125,19 @@ end sub
 
 function clockNowSeconds() as integer
     return CreateObject("roDateTime").AsSeconds()
+end function
+
+' The sitting's own time: the clock plus how far a dead program's move-on put the sitting ahead of it. The banner and the captions' wanted item read it only on the
+' channel the drift belongs to (a flip is already on another channel); the transport reads sittingNowMsFine, since its block bounds are in sitting time.
+function sittingNowMs() as double
+    if m.channel <> invalid and m.channel.id = m.driftChannelId
+        return clockNowMs() + m.driftMs
+    end if
+    return clockNowMs()
+end function
+
+function sittingNowMsFine() as double
+    return clockNowMsFine() + m.driftMs
 end function
 
 function clockNowMs() as double
@@ -357,6 +372,7 @@ sub dropLineup()
     m.air = invalid
     m.lastStartMs = invalid
     m.driftMs = 0#
+    m.driftChannelId = invalid
     stopStream()
 end sub
 
@@ -754,6 +770,8 @@ sub emitTuned()
     m.top.tuned = tuned
     ' A tune starts a fresh sitting: it runs with the clock, not ahead of it (a dead program's move-on, below, is the only thing that sets a drift).
     m.driftMs = 0#
+    m.driftChannelId = invalid
+    m.deadRun = 0
     airNow(invalid, true)
 end sub
 
@@ -767,7 +785,7 @@ sub showBannerRow(withRow as boolean)
     if m.channel = invalid
         return
     end if
-    info = GuideBannerFor(m.lineup, m.channel, clockNowMs(), m.offsetMinutes)
+    info = GuideBannerFor(m.lineup, m.channel, sittingNowMs(), m.offsetMinutes)
     info.actionsText = ""
     if withRow
         info.actionsText = SubtitleChipText(m.offeredSubtitle)
@@ -784,6 +802,7 @@ sub flip(direction as string)
         return
     end if
     m.channel = target
+    cancelDead()
     ' The picture is still the old channel until the settle: the chip (what that picture offered) must not sit under the new channel's banner.
     m.offeredSubtitle = invalid
     m.guide.playingChannelId = m.channel.id
@@ -927,8 +946,8 @@ sub onVideoState()
             ' request failed (a proxy, another host or one item can refuse too). So the stored session is asked with one token-bearing
             ' library call (crew:security review of #62): only a refusal there signs out. Meanwhile the problem card, as for any error.
             stopStream()
-            playDead(clockNowMs() + m.driftMs)
             startSessionCheck()
+            playDead(clockNowMs() + m.driftMs)
             return
         end if
         if activeSession() <> invalid and m.air <> invalid
@@ -939,6 +958,7 @@ sub onVideoState()
             showRestCard("Playback problem", "Error " + m.video.errorCode.toStr())
         end if
     else if state = "playing"
+        m.deadRun = 0
         reportPlaying()
         showVideo()
         m.top.rendered = true
@@ -1383,6 +1403,7 @@ sub endSession()
     m.air = invalid
     m.lastStartMs = invalid
     m.driftMs = 0#
+    m.driftChannelId = invalid
     stopStream()
     showChannelCard()
 end sub
@@ -1513,25 +1534,55 @@ sub playDead(nowMs as double)
         showProblemCard()
         return
     end if
-    plan = PlaybackDeadPlan(m.air.blockEndMs, nowMs, m.driftMs)
+    m.deadRun = m.deadRun + 1
+    plan = PlaybackDeadPlan(m.air.blockEndMs, nowMs, m.driftMs, m.deadRun)
+    if plan.action = "giveUp"
+        giveUpDead()
+        return
+    end if
     if plan.action = "ask"
         airNow(m.air, false)
         return
     end if
+    plan.channelId = m.channel.id
     m.deadPlan = plan
     showChannelLineAs("Technical difficulties")
     m.deadTimer.duration = PlaybackSlateHoldMs() / 1000#
     m.deadTimer.control = "start"
 end sub
 
+' Too many dead programs in a row (PlaybackMoveOnMax): the sitting stops moving on. The drift goes back to 0 and the card holds to the real end of the block, then
+' the schedule is asked again (a fresh run).
+sub giveUpDead()
+    m.driftMs = 0#
+    m.driftChannelId = invalid
+    m.deadRun = 0
+    showProblemCard()
+    realMs = clockNowMs()
+    what = PlaybackWhatNow(m.channel, realMs, invalid)
+    m.air = invalid
+    if what.action = "play"
+        m.air = { blockStartMs: what.blockStartMs, blockEndMs: what.blockEndMs, itemId: what.itemId }
+    end if
+    m.blockTimer.control = "stop"
+    armBlockTimer(realMs, what.nextChangeMs)
+end sub
+
+' A hold that has not fired is over: a flip, a deep link or a guide exit changes what the 3 s were for.
+sub cancelDead()
+    m.deadTimer.control = "stop"
+    m.deadPlan = invalid
+end sub
+
 sub onDeadTimer()
     plan = m.deadPlan
     m.deadPlan = invalid
-    if plan = invalid
+    if m.channel = invalid or not PlaybackDeadHoldDue(plan, m.channel.id)
         return
     end if
     if plan.action = "moveOn"
         m.driftMs = plan.driftMs
+        m.driftChannelId = m.channel.id
         airNow(m.air, false)
     else
         showProblemCard()
@@ -1689,6 +1740,7 @@ sub onDeepLink()
         return
     end if
     m.channel = found
+    cancelDead()
     m.offeredSubtitle = invalid
     m.guide.playingChannelId = m.channel.id
     showChannelCard()
@@ -1726,6 +1778,8 @@ sub onGuideAction(event as object)
         m.top.signOutRequested = true
     else if action.kind = "exit"
         stopReporting()
+        cancelDead()
+        m.blockTimer.control = "stop"
         m.top.exitRequested = true
     end if
 end sub
@@ -1825,7 +1879,7 @@ end function
 function handleKey(key as string, press as boolean) as boolean
     if not press
         if (key = "rewind" or key = "fastforward" or key = "replay") and m.transport <> invalid and not m.guideOpen
-            applyTransport(LiveTransportStepReleased(m.transport, clockNowMsFine()))
+            applyTransport(LiveTransportStepReleased(m.transport, sittingNowMsFine()))
             return true
         end if
         return false
@@ -1913,7 +1967,7 @@ sub piWantOnAir(immediate as boolean)
     if m.channel = invalid
         return
     end if
-    what = PlaybackWhatNow(m.channel, clockNowMs(), invalid)
+    what = PlaybackWhatNow(m.channel, sittingNowMs(), invalid)
     if what.action = "play"
         piWant(what.itemId, immediate)
     end if
@@ -2136,7 +2190,7 @@ function transportKey(key as string) as boolean
     if m.transport = invalid or not m.hasStream
         return false
     end if
-    nowMs = clockNowMsFine()
+    nowMs = sittingNowMsFine()
     if key = "play"
         applyTransport(LiveTransportToggle(m.transport, nowMs, currentPlayerMs()))
         return true
@@ -2183,11 +2237,11 @@ sub onTransportTimer()
         showTransport()
         return
     end if
-    applyTransport(LiveTransportTick(m.transport, clockNowMsFine(), currentPlayerMs()))
+    applyTransport(LiveTransportTick(m.transport, sittingNowMsFine(), currentPlayerMs()))
 end sub
 
 sub showTransport()
-    line = LiveTransportLine(m.transport, clockNowMsFine(), currentPlayerMs())
+    line = LiveTransportLine(m.transport, sittingNowMsFine(), currentPlayerMs())
     m.transportLine.text = line
     m.transportLine.visible = line <> ""
     m.transportBack.visible = line <> ""
