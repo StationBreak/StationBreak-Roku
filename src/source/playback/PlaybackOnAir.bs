@@ -180,8 +180,17 @@ function PlaybackDeadOwnsAir(air as dynamic, channelId as dynamic) as boolean
     return type(air) = "roAssociativeArray" and air.channelId <> invalid and air.channelId = channelId
 end function
 
-' Whether the player's `finished` state should ask the schedule again. Only the end of a stream that is live: after an error the scene has stopped the stream (hasStream is false), and the
-' player still sends `finished` a moment later (55-66 ms on a device). That one belongs to the dead stream, and asking again would show the hold card over the slate and cancel the dead plan.
-function PlaybackFinishedDue(hasStream as boolean, hasSession as boolean, hasAir as boolean) as boolean
-    return hasStream and hasSession and hasAir
+' What the scene does for a player state: "dead" for an error, "airNow" (ask the schedule again) for the end of a stream that really played, else "none". `playStartMs` is set when the stream
+' first plays and cleared when the scene stops it, so it is invalid for a stream that never played. After an error the scene stops the stream and the player still sends `finished` a moment
+' later (55-66 ms on a device): that one belongs to the dead stream, and so does one that arrives after the dead plan's "ask" started the next block (that stream has not played yet). Asking
+' again then would show the hold card over the slate, or for a whole block. A stream that finishes without ever playing and without an error is left to the block timer (airNow arms it to the
+' block's end before every start).
+function PlaybackVideoStep(state as string, hasStream as boolean, playStartMs as dynamic, hasSession as boolean, hasAir as boolean) as string
+    if state = "error"
+        return "dead"
+    end if
+    if state = "finished" and hasStream and playStartMs <> invalid and hasSession and hasAir
+        return "airNow"
+    end if
+    return "none"
 end function

@@ -927,6 +927,7 @@ end sub
 ' Never print the content, the URL or the error message: a playback URL can carry a key.
 sub onVideoState()
     state = m.video.state
+    act = PlaybackVideoStep(state, m.hasStream, m.playStartMs, activeSession() <> invalid, m.air <> invalid)
     ' Debug builds: the state word and the player's error code only (never its message, which can hold a URL).
     JfDebugTrace("video:" + JfDebugWord(state), invalid, m.video.errorCode)
     if state = "error"
@@ -939,7 +940,7 @@ sub onVideoState()
             JfDebugTrace("video:noerrorinfo", invalid, invalid)
         end if
     end if
-    if state = "error"
+    if act = "dead"
         m.hasStream = false
         if activeSession() <> invalid and m.sessionContent = true
             ' An error on the stream this scene built from the session. The reference signs out on a 401 or 403 here (no fallback), but the
@@ -968,11 +969,9 @@ sub onVideoState()
         m.top.rendered = true
     else if state = "buffering"
         reportStall()
-    else if state = "finished"
-        ' The end of a live stream only: the `finished` that follows an error belongs to the dead stream (PlaybackFinishedDue).
-        if PlaybackFinishedDue(m.hasStream, activeSession() <> invalid, m.air <> invalid)
-            airNow(m.air, false)
-        end if
+    else if act = "airNow"
+        ' The end of a stream that played; the `finished` that follows an error, or comes before the next stream has played, is not one (PlaybackVideoStep).
+        airNow(m.air, false)
     end if
 end sub
 

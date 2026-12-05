@@ -10,6 +10,27 @@ sub check(name as string, ok as boolean)
     end if
 end sub
 
+' The scene's field changes for a stream start: hasStream true, no play yet.
+function sceneStart(scene as object) as object
+    scene.hasStream = true
+    scene.playStartMs = invalid
+    return scene
+end function
+
+' One player state: the reducer's answer, then the scene's own field changes for it (playing sets playStartMs; an error stops the stream).
+function sceneEvent(scene as object, state as string, hasSession as boolean, hasAir as boolean) as string
+    act = PlaybackVideoStep(state, scene.hasStream, scene.playStartMs, hasSession, hasAir)
+    if state = "playing"
+        if scene.playStartMs = invalid
+            scene.playStartMs = 1#
+        end if
+    else if state = "error"
+        scene.hasStream = false
+        scene.playStartMs = invalid
+    end if
+    return act
+end function
+
 function minutes(n as integer) as double
     return (0# + n) * 60000#
 end function
@@ -414,18 +435,34 @@ sub main()
     check("dead: the hold is stale on another channel", not PlaybackDeadHoldDue(held, "synthetic-channel-2"))
     check("dead: no hold is never due", not PlaybackDeadHoldDue(invalid, "synthetic-channel-1"))
 
-    ' An error is followed by a `finished` a moment later (device job R: 55 ms, 66 ms). That finished belongs to the stream that just died: it must not ask the schedule again
-    ' (the hold card would replace the slate and cancel the dead plan). A finished of a stream that is playing still does.
-    check("finished: a playing stream's end asks the schedule", PlaybackFinishedDue(true, true, true))
-    check("finished: after an error (no stream) it does not", not PlaybackFinishedDue(false, true, true))
-    check("finished: with no session it does not", not PlaybackFinishedDue(true, false, true))
-    check("finished: with no air it does not", not PlaybackFinishedDue(true, true, false))
-    ' The scene's sequence: a stream starts, errors (the scene stops it), finishes at once.
-    hasStream = true
-    hasStream = false
-    check("finished: start, error, finished at once is ignored", not PlaybackFinishedDue(hasStream, true, true))
-    hasStream = true
-    check("finished: a second stream started after the error ends as usual", PlaybackFinishedDue(hasStream, true, true))
+    ' The player's states, as the scene reacts to them (item 6a device fix, #216). An error is followed by a `finished` a moment later (device job R: 55 ms, 66 ms); that finished belongs to
+    ' the stream that died. Only a stream that reached "playing" can finish: a stale finished must neither replace the slate nor undo the "ask" plan's new stream. The harness below drives the
+    ' reducer with the scene's own field changes: `playing` sets playStartMs; an error stops the stream (hasStream false, playStartMs invalid); a start sets hasStream true, playStartMs invalid.
+    sceneState = { hasStream: true, playStartMs: invalid, steps: [] }
+    sceneState = sceneStart(sceneState)
+    check("video: a fresh stream has not played", sceneState.hasStream and sceneState.playStartMs = invalid)
+    check("video: playing alone does nothing", sceneEvent(sceneState, "playing", true, true) = "none" and sceneState.playStartMs <> invalid)
+    check("video: playing, then finished asks the schedule", sceneEvent(sceneState, "finished", true, true) = "airNow")
+    check("video: buffering does nothing", sceneEvent(sceneState, "buffering", true, true) = "none")
+    sceneState = sceneStart({ hasStream: false, playStartMs: invalid })
+    check("video: error is a dead program", sceneEvent(sceneState, "error", true, true) = "dead" and not sceneState.hasStream and sceneState.playStartMs = invalid)
+    check("video: error, then finished at once, is ignored", sceneEvent(sceneState, "finished", true, true) = "none")
+    ' The "ask" plan: the error at or after the block end starts the next block inside the error handler, then the stale finished arrives.
+    sceneState = sceneStart({ hasStream: false, playStartMs: invalid })
+    sceneEvent(sceneState, "error", true, true)
+    sceneState = sceneStart(sceneState)
+    check("video: error, ask (new stream), stale finished: ignored, the new stream has not played", sceneEvent(sceneState, "finished", true, true) = "none")
+    check("video: the new stream plays and then finishes as usual", sceneEvent(sceneState, "playing", true, true) = "none" and sceneEvent(sceneState, "finished", true, true) = "airNow")
+    ' Finished before error (documented): the finished of a played stream asks the schedule, which may start a stream; an error that then arrives is a dead program of whatever stream is current.
+    sceneState = sceneStart({ hasStream: false, playStartMs: invalid })
+    sceneEvent(sceneState, "playing", true, true)
+    check("video: finished then error: the finished asks the schedule", sceneEvent(sceneState, "finished", true, true) = "airNow")
+    sceneState = sceneStart(sceneState)
+    check("video: finished then error: the late error is a dead program of the new stream (device checklist: watch)", sceneEvent(sceneState, "error", true, true) = "dead")
+    ' A stream that finishes without ever playing and without an error is ignored here: the block timer, armed to the block's end before the start, still moves the channel on.
+    sceneState = sceneStart({ hasStream: false, playStartMs: invalid })
+    check("video: finished without ever playing is ignored", sceneEvent(sceneState, "finished", true, true) = "none")
+    check("video: no session, no air: finished is ignored", sceneEvent({ hasStream: true, playStartMs: 1# }, "finished", false, true) = "none" and sceneEvent({ hasStream: true, playStartMs: 1# }, "finished", true, false) = "none")
 
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub
