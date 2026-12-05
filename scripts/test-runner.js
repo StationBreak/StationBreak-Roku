@@ -2198,7 +2198,7 @@ section("4n9 channels model", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 241 &&
+      ran >= 242 &&
       !out.includes("FAIL");
     record(
       "channels model",
@@ -3245,7 +3245,7 @@ section("6c playback", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 211 &&
+      ran >= 242 &&
       !out.includes("FAIL");
     record(
       "playback",
@@ -5478,6 +5478,72 @@ section("6q component script closure", () => {
         },
       ),
     "an exit trace line is missing, a trace sub does work outside the debug switch, or onKeyEvent does more than wrap handleKey",
+  );
+  // A dead program's 3 s hold (item 6a): a flip and a deep link cancel it (after the channel changes), the timer's handler returns unless the hold still belongs to the
+  // channel on the screen, stopStream stops it, the guide's exit stops it and the block timer, the run of dead programs is counted before the plan and reset when a picture plays.
+  const ordered = (text, parts) => {
+    let at = -1;
+    return parts.every((part) => {
+      const found = text.indexOf(part, at + 1);
+      if (found < 0) return false;
+      at = found;
+      return true;
+    });
+  };
+  record(
+    "a dead program's hold is cancelled by a flip, a deep link, stopStream and the guide's exit, checked against the channel when it fires, and the run is counted and reset on playing",
+    ordered(subOf(scene, "flip"), ["m.channel = target", "cancelDead()"]) &&
+      ordered(subOf(scene, "onDeepLink"), [
+        "m.channel = found",
+        "cancelDead()",
+      ]) &&
+      ordered(subOf(scene, "onDeadTimer"), [
+        "PlaybackDeadHoldDue(plan, m.channel.id)",
+        "return",
+        "m.driftMs = plan.driftMs",
+        "airNow(m.air, false)",
+      ]) &&
+      ordered(subOf(scene, "stopStream"), [
+        "PlaybackRealPlay(m.playStartMs, clockNowMs())",
+        "m.deadRun = 0",
+        "m.playStartMs = invalid",
+        'm.deadTimer.control = "stop"',
+        "m.deadPlan = invalid",
+      ]) &&
+      ordered(subOf(scene, "cancelDead"), [
+        'm.deadTimer.control = "stop"',
+        "m.deadPlan = invalid",
+      ]) &&
+      ordered(subOf(scene, "onGuideAction"), [
+        'action.kind = "exit"',
+        "cancelDead()",
+        'm.blockTimer.control = "stop"',
+        "stopStream()",
+        "m.top.exitRequested = true",
+      ]) &&
+      ordered(subOf(scene, "playItem"), [
+        "airChannelId = invalid",
+        "if m.channel <> invalid",
+        "airChannelId = m.channel.id",
+        "m.air = { channelId: airChannelId,",
+      ]) &&
+      ordered(subOf(scene, "playDead"), [
+        "PlaybackDeadOwnsAir(m.air, m.channel.id)",
+        "m.deadRun = m.deadRun + 1",
+        "PlaybackDeadPlan(m.air.blockEndMs, nowMs, m.driftMs, m.deadRun)",
+        'plan.action = "giveUp"',
+        "plan.channelId = m.channel.id",
+      ]) &&
+      ordered(subOf(scene, "onVideoState"), [
+        'state = "playing"',
+        "m.playStartMs = clockNowMs()",
+        "reportPlaying()",
+      ]) &&
+      ordered(subOf(scene, "onVideoState"), [
+        "startSessionCheck()",
+        "playDead(clockNowMs() + m.driftMs)",
+      ]),
+    "the dead program's hold is not cancelled by a flip, a deep link, stopStream or the guide's exit, onDeadTimer does not check the channel, or the run is not counted or reset",
   );
   // The empty guide says Fire's words (GuideEmptyText), not a literal of its own.
   record(
