@@ -114,7 +114,7 @@ end function
 ' Ported from Sitting.kt `playProgram` (`program.info == null`) and GoneItems.kt: a scheduled program the lineup's item map has no entry for has left the library, and nothing fills its slot. The
 ' guide marks the same cell "Removed" (GuideCellOf). With no map at all the lineup is unknown and the item is played, as before.
 function PlaybackItemGone(lineup as dynamic, itemId as dynamic) as boolean
-    if type(lineup) <> "roAssociativeArray" or type(itemId) <> "String"
+    if type(lineup) <> "roAssociativeArray" or (type(itemId) <> "String" and type(itemId) <> "roString")
         return false
     end if
     items = lineup.items
