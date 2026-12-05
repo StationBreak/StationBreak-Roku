@@ -367,6 +367,45 @@ sub main()
         moves = moves + 1
     end for
     check("dead: an all-dead channel moves on exactly three times", moves = 3 and plan.action = "giveUp" and plan.driftMs = 0#)
+    ' The drift never passes two hours: the move-on that would take it past gives up, whatever the run.
+    check("dead: the drift cap is two hours", PlaybackDriftMaxMs() = minutes(120))
+    plan = PlaybackDeadPlan(blockEnd, blockEnd - minutes(10), minutes(110), 1)
+    check("dead: a drift reaching exactly two hours still moves on", plan.action = "moveOn" and plan.driftMs = minutes(120))
+    plan = PlaybackDeadPlan(blockEnd, blockEnd - minutes(10) - 1#, minutes(110), 1)
+    check("dead: a drift past two hours gives up", plan.action = "giveUp" and plan.driftMs = 0#)
+    ' A short play does not reset the run (a transcode that plays a segment, then errors, is still dead); a real play does.
+    check("dead: a real play is 30 s", PlaybackRealPlayMs() = 30000#)
+    check("dead: no play start is no real play", not PlaybackRealPlay(invalid, blockEnd))
+    check("dead: 10 s of picture is not a real play", not PlaybackRealPlay(blockEnd - 10000#, blockEnd))
+    check("dead: 30 s of picture is a real play", PlaybackRealPlay(blockEnd - 30000#, blockEnd))
+    check("dead: a clock that went backwards is not a real play", not PlaybackRealPlay(blockEnd + 1000#, blockEnd))
+    ' A dead program belongs to the channel on the screen: an error from another channel's stream (a flip's settle) only shows the card.
+    check("dead: the air of the channel on the screen is owned", PlaybackDeadOwnsAir({ channelId: "synthetic-channel-1" }, "synthetic-channel-1"))
+    check("dead: the air of another channel is not owned", not PlaybackDeadOwnsAir({ channelId: "synthetic-channel-1" }, "synthetic-channel-2"))
+    check("dead: no air is not owned", not PlaybackDeadOwnsAir(invalid, "synthetic-channel-1"))
+    check("dead: an air without a channel is not owned", not PlaybackDeadOwnsAir({ itemId: "x" }, "synthetic-channel-1"))
+    ' The simulated outage: each start plays 10 s and errors; the run never resets, so the sitting stops after three moves on.
+    drift = 0#
+    streak = 0
+    moves = 0
+    endK = blockEnd
+    sittingMs = blockEnd - minutes(10)
+    for tries = 1 to 20
+        if PlaybackRealPlay(0#, 10000#)
+            streak = 0
+        end if
+        streak = streak + 1
+        plan = PlaybackDeadPlan(endK, sittingMs, drift, streak)
+        if plan.action <> "moveOn"
+            exit for
+        end if
+        drift = plan.driftMs
+        sittingMs = endK
+        endK = endK + minutes(10)
+        moves = moves + 1
+    end for
+    check("dead: start, play 10 s, error stops moving on after three", moves = 3 and plan.action = "giveUp")
+
     ' The 3 s hold belongs to the channel it began on: a flip or a deep link that changed the channel makes it stale.
     held = PlaybackDeadPlan(blockEnd, blockEnd - minutes(5), 0#, 1)
     held.channelId = "synthetic-channel-1"

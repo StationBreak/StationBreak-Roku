@@ -3245,7 +3245,7 @@ section("6c playback", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 228 &&
+      ran >= 241 &&
       !out.includes("FAIL");
     record(
       "playback",
@@ -5504,6 +5504,9 @@ section("6q component script closure", () => {
         "airNow(m.air, false)",
       ]) &&
       ordered(subOf(scene, "stopStream"), [
+        "PlaybackRealPlay(m.playStartMs, clockNowMs())",
+        "m.deadRun = 0",
+        "m.playStartMs = invalid",
         'm.deadTimer.control = "stop"',
         "m.deadPlan = invalid",
       ]) &&
@@ -5515,9 +5518,11 @@ section("6q component script closure", () => {
         'action.kind = "exit"',
         "cancelDead()",
         'm.blockTimer.control = "stop"',
+        "stopStream()",
         "m.top.exitRequested = true",
       ]) &&
       ordered(subOf(scene, "playDead"), [
+        "PlaybackDeadOwnsAir(m.air, m.channel.id)",
         "m.deadRun = m.deadRun + 1",
         "PlaybackDeadPlan(m.air.blockEndMs, nowMs, m.driftMs, m.deadRun)",
         'plan.action = "giveUp"',
@@ -5525,7 +5530,7 @@ section("6q component script closure", () => {
       ]) &&
       ordered(subOf(scene, "onVideoState"), [
         'state = "playing"',
-        "m.deadRun = 0",
+        "m.playStartMs = clockNowMs()",
         "reportPlaying()",
       ]) &&
       ordered(subOf(scene, "onVideoState"), [

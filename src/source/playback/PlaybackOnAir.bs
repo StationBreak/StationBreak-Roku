@@ -129,7 +129,7 @@ end function
 
 ' What to do once a program is found dead. `nowMs` is the sitting's own time (the clock plus `driftMs`, how far the sitting already runs ahead of the clock);
 ' `deadRun` counts the dead programs in a row, this one included.
-'   "giveUp" more than PlaybackMoveOnMax() in a row: the card holds to the real end of the block, the drift goes back to 0 (driftMs is 0)
+'   "giveUp" more than PlaybackMoveOnMax() in a row, or a drift that would pass PlaybackDriftMaxMs(): the card holds to the real end of the block, the drift goes back to 0 (driftMs is 0)
 '   "ask"    the block is over: ask the schedule again
 '   "moveOn" 30 minutes or less remain: the next show plays from its start, so the drift grows by the rest of the block (driftMs is the new drift)
 '   "card"   more remains: the card holds until the block ends (Fire fills the time with stand-ins; Roku has none yet), the drift is unchanged
@@ -143,6 +143,9 @@ function PlaybackDeadPlan(blockEndMs as double, nowMs as double, driftMs as doub
         return { action: "ask", driftMs: driftMs }
     end if
     if remainingMs <= PlaybackMoveOnThresholdMs()
+        if driftMs + remainingMs > PlaybackDriftMaxMs()
+            return { action: "giveUp", driftMs: 0# }
+        end if
         return { action: "moveOn", driftMs: driftMs + remainingMs }
     end if
     return { action: "card", driftMs: driftMs }
@@ -152,4 +155,27 @@ end function
 ' that changed the channel makes it stale.
 function PlaybackDeadHoldDue(hold as dynamic, channelId as dynamic) as boolean
     return type(hold) = "roAssociativeArray" and hold.channelId = channelId
+end function
+
+' The most the sitting may run ahead of the clock (two hours): no path, a reset of the run included, can grow the drift past it.
+function PlaybackDriftMaxMs() as double
+    return 7200000#
+end function
+
+' How long a picture must have played before the run of dead programs starts over: a transcode that plays a segment and then errors is still dead.
+function PlaybackRealPlayMs() as double
+    return 30000#
+end function
+
+' Whether a stream that first played at `startMs` (invalid: it never played) and stopped at `nowMs` really played. A clock that went backwards did not.
+function PlaybackRealPlay(startMs as dynamic, nowMs as double) as boolean
+    if startMs = invalid
+        return false
+    end if
+    return nowMs - startMs >= PlaybackRealPlayMs()
+end function
+
+' Whether `air` (what the scene last started, with the `channelId` it was started for) belongs to `channelId`, the channel on the screen.
+function PlaybackDeadOwnsAir(air as dynamic, channelId as dynamic) as boolean
+    return type(air) = "roAssociativeArray" and air.channelId <> invalid and air.channelId = channelId
 end function

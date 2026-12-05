@@ -109,6 +109,7 @@ sub init()
     m.driftChannelId = invalid
     m.deadPlan = invalid
     m.deadRun = 0
+    m.playStartMs = invalid
     m.piTimer.observeField("fire", "onPiTimer")
     m.transportTimer = m.top.findNode("transportTimer")
     m.transportTimer.observeField("fire", "onTransportTimer")
@@ -958,7 +959,10 @@ sub onVideoState()
             showRestCard("Playback problem", "Error " + m.video.errorCode.toStr())
         end if
     else if state = "playing"
-        m.deadRun = 0
+        ' A first play starts the clock of a real play; the run of dead programs starts over only once the picture has played long enough (stopStream).
+        if m.playStartMs = invalid
+            m.playStartMs = clockNowMs()
+        end if
         reportPlaying()
         showVideo()
         m.top.rendered = true
@@ -1006,6 +1010,10 @@ end function
 
 ' Stops the picture and drops the content node, which holds the Authorization header, so it does not stay in the node tree.
 sub stopStream()
+    if PlaybackRealPlay(m.playStartMs, clockNowMs())
+        m.deadRun = 0
+    end if
+    m.playStartMs = invalid
     m.deadTimer.control = "stop"
     m.deadPlan = invalid
     m.offeredSubtitle = invalid
@@ -1467,7 +1475,7 @@ sub playItem(session as object, what as object, nowMs as double)
     input = { baseUrl: session.baseUrl, itemId: what.itemId, mediaSourceId: what.itemId, deviceId: session.deviceId, token: session.token }
     result = PlaybackContent(input, what.offsetMs)
     stopStream()
-    m.air = { blockStartMs: what.blockStartMs, blockEndMs: what.blockEndMs, itemId: what.itemId }
+    m.air = { channelId: m.channel.id, blockStartMs: what.blockStartMs, blockEndMs: what.blockEndMs, itemId: what.itemId }
     if result.ok and m.channel <> invalid
         m.reportVisit = ReportVisitNew(m.channel.id, what.blockStartMs, what.itemId, what.offsetMs, m.lastStartMs, itemRuntimeMs(what.itemId))
     end if
@@ -1530,7 +1538,8 @@ end sub
 ' channel moves on to the next show, which starts from its start (the sitting then runs ahead of the clock), or the card holds until the block ends. `nowMs` is the
 ' sitting's own time. The stream is already stopped. Nothing the player or the server said is shown or kept.
 sub playDead(nowMs as double)
-    if m.air = invalid or m.air.blockEndMs = invalid
+    ' An error from a stream that was started for another channel (a flip's settle) is only a card; so is one with no block to plan on.
+    if m.channel = invalid or not PlaybackDeadOwnsAir(m.air, m.channel.id) or m.air.blockEndMs = invalid
         showProblemCard()
         return
     end if
@@ -1562,7 +1571,7 @@ sub giveUpDead()
     what = PlaybackWhatNow(m.channel, realMs, invalid)
     m.air = invalid
     if what.action = "play"
-        m.air = { blockStartMs: what.blockStartMs, blockEndMs: what.blockEndMs, itemId: what.itemId }
+        m.air = { channelId: m.channel.id, blockStartMs: what.blockStartMs, blockEndMs: what.blockEndMs, itemId: what.itemId }
     end if
     m.blockTimer.control = "stop"
     armBlockTimer(realMs, what.nextChangeMs)
@@ -1780,6 +1789,7 @@ sub onGuideAction(event as object)
         stopReporting()
         cancelDead()
         m.blockTimer.control = "stop"
+        stopStream()
         m.top.exitRequested = true
     end if
 end sub
