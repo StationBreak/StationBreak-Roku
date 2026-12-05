@@ -982,8 +982,7 @@ sub onVideoState()
     else if act = "hold"
         ' A stream that finished without ever playing (and without an error): the picture area would stay black. The card holds; the block timer, armed before the start, moves on at the block's end.
         stopStream()
-        showChannelLine("Next programme soon")
-        m.top.rendered = true
+        showChannelRest("Next programme soon")
     end if
 end sub
 
@@ -1621,6 +1620,15 @@ sub showChannelLineAs(title as string)
     line = ""
     if m.channel <> invalid
         line = m.channel.number.toStr() + "  " + m.channel.name
+    end if
+    showRestCard(title, line)
+end sub
+
+' The channel's card as a card at rest (the scene counts as rendered): its number and name over `line`.
+sub showChannelRest(line as string)
+    title = "StationBreak"
+    if m.channel <> invalid
+        title = m.channel.number.toStr() + "  " + m.channel.name
     end if
     showRestCard(title, line)
 end sub

@@ -5563,7 +5563,7 @@ section("6q component script closure", () => {
           body,
         ) &&
         !/state = "finished"/.test(body) &&
-        /else if act = "hold"\s+(?:'[^\n]*\n\s+)*stopStream\(\)\s+showChannelLine\("Next programme soon"\)\s+m\.top\.rendered = true/.test(
+        /else if act = "hold"\s+(?:'[^\n]*\n\s+)*stopStream\(\)\s+showChannelRest\("Next programme soon"\)/.test(
           body,
         ) &&
         /PlaybackBlockTimerHeld\(LiveTransportIsBehind\(m\.transport\), m\.playStartMs\)/.test(
