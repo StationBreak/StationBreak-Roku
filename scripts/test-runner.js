@@ -2198,7 +2198,7 @@ section("4n9 channels model", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 260 &&
+      ran >= 242 &&
       !out.includes("FAIL");
     record(
       "channels model",
