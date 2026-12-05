@@ -108,3 +108,31 @@ function PlaybackSessionCheckDue(lastCheckedMs as dynamic, nowMs as double) as b
     end if
     return sinceMs >= PlaybackSessionCheckGapMs()
 end function
+
+' ---------------------------------------------------------------------------------------------------------------- a program that cannot be played
+
+' Ported from DeadItems.kt (`deadItem`, LiveTimings.slateHold and standInThreshold): the slate ("Technical difficulties") holds this long.
+function PlaybackSlateHoldMs() as double
+    return 3000#
+end function
+
+' With this much of the block left, or less, the channel moves straight on to the next show after the slate.
+function PlaybackMoveOnThresholdMs() as double
+    return 1800000#
+end function
+
+' What to do once a program is found dead. `nowMs` is the sitting's own time (the clock plus `driftMs`, how far the sitting already runs ahead of the clock).
+'   "ask"    the block is over: ask the schedule again
+'   "moveOn" 30 minutes or less remain: the next show plays from its start, so the drift grows by the rest of the block (driftMs is the new drift)
+'   "card"   more remains: the card holds until the block ends (Fire fills the time with stand-ins; Roku has none yet), the drift is unchanged
+' Returns { action, driftMs }.
+function PlaybackDeadPlan(blockEndMs as double, nowMs as double, driftMs as double) as object
+    remainingMs = blockEndMs - nowMs
+    if remainingMs <= 0#
+        return { action: "ask", driftMs: driftMs }
+    end if
+    if remainingMs <= PlaybackMoveOnThresholdMs()
+        return { action: "moveOn", driftMs: driftMs + remainingMs }
+    end if
+    return { action: "card", driftMs: driftMs }
+end function

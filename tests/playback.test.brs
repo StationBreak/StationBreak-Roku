@@ -322,5 +322,25 @@ sub main()
     end for
     check("throttle: 600 one-second blocks start at most 120 streams in 10 minutes", starts <= 120 and starts >= 100)
 
+    ' A dead program (spec 14 goal 6; Fire DeadItems.kt deadItem): the slate holds 3 s, then the channel moves on when 30 minutes or less remain
+    ' in the block (the sitting runs ahead of the clock by the rest of the block), else the card holds until the block ends.
+    check("dead: slate hold is 3 s", PlaybackSlateHoldMs() = 3000#)
+    check("dead: move-on threshold is 30 min", PlaybackMoveOnThresholdMs() = minutes(30))
+    blockEnd = 5000000000#
+    plan = PlaybackDeadPlan(blockEnd, blockEnd - minutes(10), 0#)
+    check("dead: 10 min left moves on", plan.action = "moveOn")
+    check("dead: move-on drift is the rest of the block", plan.driftMs = minutes(10))
+    plan = PlaybackDeadPlan(blockEnd, blockEnd - minutes(30), 0#)
+    check("dead: exactly 30 min left moves on", plan.action = "moveOn" and plan.driftMs = minutes(30))
+    plan = PlaybackDeadPlan(blockEnd, blockEnd - minutes(30) - 1#, 0#)
+    check("dead: over 30 min left holds the card", plan.action = "card" and plan.driftMs = 0#)
+    plan = PlaybackDeadPlan(blockEnd, blockEnd, 0#)
+    check("dead: block already over asks the schedule again", plan.action = "ask")
+    plan = PlaybackDeadPlan(blockEnd, blockEnd + 1000#, 0#)
+    check("dead: past the block asks the schedule again", plan.action = "ask" and plan.driftMs = 0#)
+    ' `nowMs` is the sitting's own time (clock + drift), so moving on adds the rest of the block to the drift: the next show starts at its start.
+    plan = PlaybackDeadPlan(blockEnd, blockEnd - minutes(5), minutes(20))
+    check("dead: a sitting already ahead adds the rest of the block", plan.action = "moveOn" and plan.driftMs = minutes(25))
+
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

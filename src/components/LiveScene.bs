@@ -103,6 +103,10 @@ sub init()
     m.refreshTimer.observeField("fire", "onRefreshTimer")
     m.syncNowTimer.observeField("fire", "onSyncNowTimeout")
     m.blockTimer.observeField("fire", "onBlockTimer")
+    m.deadTimer = m.top.findNode("deadTimer")
+    m.deadTimer.observeField("fire", "onDeadTimer")
+    m.driftMs = 0#
+    m.deadPlan = invalid
     m.piTimer.observeField("fire", "onPiTimer")
     m.transportTimer = m.top.findNode("transportTimer")
     m.transportTimer.observeField("fire", "onTransportTimer")
@@ -352,6 +356,7 @@ sub dropLineup()
     m.blockTimer.control = "stop"
     m.air = invalid
     m.lastStartMs = invalid
+    m.driftMs = 0#
     stopStream()
 end sub
 
@@ -747,6 +752,8 @@ sub emitTuned()
         end if
     end if
     m.top.tuned = tuned
+    ' A tune starts a fresh sitting: it runs with the clock, not ahead of it (a dead program's move-on, below, is the only thing that sets a drift).
+    m.driftMs = 0#
     airNow(invalid, true)
 end sub
 
@@ -920,14 +927,14 @@ sub onVideoState()
             ' request failed (a proxy, another host or one item can refuse too). So the stored session is asked with one token-bearing
             ' library call (crew:security review of #62): only a refusal there signs out. Meanwhile the problem card, as for any error.
             stopStream()
-            showProblemCard()
+            playDead(clockNowMs() + m.driftMs)
             startSessionCheck()
             return
         end if
         if activeSession() <> invalid and m.air <> invalid
             ' A fixed line: nothing the player or the server said. The block timer is still armed and moves on at the boundary.
             stopStream()
-            showProblemCard()
+            playDead(clockNowMs() + m.driftMs)
         else
             showRestCard("Playback problem", "Error " + m.video.errorCode.toStr())
         end if
@@ -979,6 +986,8 @@ end function
 
 ' Stops the picture and drops the content node, which holds the Authorization header, so it does not stay in the node tree.
 sub stopStream()
+    m.deadTimer.control = "stop"
+    m.deadPlan = invalid
     m.offeredSubtitle = invalid
     reportLeave()
     dropTransport()
@@ -1373,6 +1382,7 @@ sub endSession()
     m.blockTimer.control = "stop"
     m.air = invalid
     m.lastStartMs = invalid
+    m.driftMs = 0#
     stopStream()
     showChannelCard()
 end sub
@@ -1390,13 +1400,15 @@ sub airNow(playing as dynamic, tuning as boolean)
     end if
     m.sessionLive = true
     startReporting()
-    nowMs = clockNowMs()
+    ' The sitting's own time: the clock plus how far a dead program's move-on put it ahead. The start gap and the visit use the real clock.
+    realMs = clockNowMs()
+    nowMs = realMs + m.driftMs
     what = PlaybackWhatNow(m.channel, nowMs, playing)
     m.blockTimer.control = "stop"
     if what.action = "play" and not tuning
         ' Not the viewer's tune but a block change, an item's end or a timer: never start streams faster than the minimum gap, whatever the
         ' schedule holds. Show the card and ask again when the gap is over.
-        delayMs = PlaybackStartDelayMs(m.lastStartMs, nowMs)
+        delayMs = PlaybackStartDelayMs(m.lastStartMs, realMs)
         if delayMs > 0#
             stopStream()
             showChannelLine("One moment")
@@ -1434,13 +1446,13 @@ sub playItem(session as object, what as object, nowMs as double)
     input = { baseUrl: session.baseUrl, itemId: what.itemId, mediaSourceId: what.itemId, deviceId: session.deviceId, token: session.token }
     result = PlaybackContent(input, what.offsetMs)
     stopStream()
-    m.air = { blockStartMs: what.blockStartMs, itemId: what.itemId }
+    m.air = { blockStartMs: what.blockStartMs, blockEndMs: what.blockEndMs, itemId: what.itemId }
     if result.ok and m.channel <> invalid
         m.reportVisit = ReportVisitNew(m.channel.id, what.blockStartMs, what.itemId, what.offsetMs, m.lastStartMs, itemRuntimeMs(what.itemId))
     end if
     if not result.ok
         JfDebugTrace("play:content", result, invalid)
-        showProblemCard()
+        playDead(nowMs)
         return
     end if
     content = CreateObject("roSGNode", "ContentNode")
@@ -1491,6 +1503,48 @@ sub showChannelLine(line as string)
     if m.channel <> invalid
         showCard(m.channel.number.toStr() + "  " + m.channel.name, line)
     end if
+end sub
+
+' A program that cannot be played (Fire DeadItems.kt `deadItem`): the "Technical difficulties" slate, then, by the time left in the block (PlaybackDeadPlan), the
+' channel moves on to the next show, which starts from its start (the sitting then runs ahead of the clock), or the card holds until the block ends. `nowMs` is the
+' sitting's own time. The stream is already stopped. Nothing the player or the server said is shown or kept.
+sub playDead(nowMs as double)
+    if m.air = invalid or m.air.blockEndMs = invalid
+        showProblemCard()
+        return
+    end if
+    plan = PlaybackDeadPlan(m.air.blockEndMs, nowMs, m.driftMs)
+    if plan.action = "ask"
+        airNow(m.air, false)
+        return
+    end if
+    m.deadPlan = plan
+    showChannelLineAs("Technical difficulties")
+    m.deadTimer.duration = PlaybackSlateHoldMs() / 1000#
+    m.deadTimer.control = "start"
+end sub
+
+sub onDeadTimer()
+    plan = m.deadPlan
+    m.deadPlan = invalid
+    if plan = invalid
+        return
+    end if
+    if plan.action = "moveOn"
+        m.driftMs = plan.driftMs
+        airNow(m.air, false)
+    else
+        showProblemCard()
+    end if
+end sub
+
+' The channel's own number and name under a title, as a card at rest.
+sub showChannelLineAs(title as string)
+    line = ""
+    if m.channel <> invalid
+        line = m.channel.number.toStr() + "  " + m.channel.name
+    end if
+    showRestCard(title, line)
 end sub
 
 sub showProblemCard()
