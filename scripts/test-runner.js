@@ -3245,7 +3245,7 @@ section("6c playback", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 242 &&
+      ran >= 248 &&
       !out.includes("FAIL");
     record(
       "playback",
@@ -5544,6 +5544,23 @@ section("6q component script closure", () => {
         "playDead(clockNowMs() + m.driftMs)",
       ]),
     "the dead program's hold is not cancelled by a flip, a deep link, stopStream or the guide's exit, onDeadTimer does not check the channel, or the run is not counted or reset",
+  );
+  // The player's finished state (item 6a device fix): the `finished` that follows an error must not ask the schedule again; the error branch clears hasStream before, and finished asks PlaybackFinishedDue.
+  record(
+    "onVideoState: an error clears hasStream before playDead, and finished goes through PlaybackFinishedDue(m.hasStream, ...)",
+    (() => {
+      const body = subOf(scene, "onVideoState");
+      const at = (t) => body.indexOf(t);
+      return (
+        at('state = "error"') > -1 &&
+        at("m.hasStream = false") > at('if state = "error"') &&
+        at("m.hasStream = false") < at("playDead(") &&
+        /state = "finished"\s+(?:'[^\n]*\n\s+)?if PlaybackFinishedDue\(m\.hasStream, activeSession\(\) <> invalid, m\.air <> invalid\)\s+airNow\(m\.air, false\)/.test(
+          body,
+        )
+      );
+    })(),
+    "onVideoState lets the finished that follows an error ask the schedule again, or the error branch does not clear hasStream before the dead plan",
   );
   // The empty guide says Fire's words (GuideEmptyText), not a literal of its own.
   record(

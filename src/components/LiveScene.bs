@@ -969,7 +969,8 @@ sub onVideoState()
     else if state = "buffering"
         reportStall()
     else if state = "finished"
-        if activeSession() <> invalid and m.air <> invalid
+        ' The end of a live stream only: the `finished` that follows an error belongs to the dead stream (PlaybackFinishedDue).
+        if PlaybackFinishedDue(m.hasStream, activeSession() <> invalid, m.air <> invalid)
             airNow(m.air, false)
         end if
     end if

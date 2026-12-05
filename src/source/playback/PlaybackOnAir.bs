@@ -179,3 +179,9 @@ end function
 function PlaybackDeadOwnsAir(air as dynamic, channelId as dynamic) as boolean
     return type(air) = "roAssociativeArray" and air.channelId <> invalid and air.channelId = channelId
 end function
+
+' Whether the player's `finished` state should ask the schedule again. Only the end of a stream that is live: after an error the scene has stopped the stream (hasStream is false), and the
+' player still sends `finished` a moment later (55-66 ms on a device). That one belongs to the dead stream, and asking again would show the hold card over the slate and cancel the dead plan.
+function PlaybackFinishedDue(hasStream as boolean, hasSession as boolean, hasAir as boolean) as boolean
+    return hasStream and hasSession and hasAir
+end function

@@ -414,5 +414,18 @@ sub main()
     check("dead: the hold is stale on another channel", not PlaybackDeadHoldDue(held, "synthetic-channel-2"))
     check("dead: no hold is never due", not PlaybackDeadHoldDue(invalid, "synthetic-channel-1"))
 
+    ' An error is followed by a `finished` a moment later (device job R: 55 ms, 66 ms). That finished belongs to the stream that just died: it must not ask the schedule again
+    ' (the hold card would replace the slate and cancel the dead plan). A finished of a stream that is playing still does.
+    check("finished: a playing stream's end asks the schedule", PlaybackFinishedDue(true, true, true))
+    check("finished: after an error (no stream) it does not", not PlaybackFinishedDue(false, true, true))
+    check("finished: with no session it does not", not PlaybackFinishedDue(true, false, true))
+    check("finished: with no air it does not", not PlaybackFinishedDue(true, true, false))
+    ' The scene's sequence: a stream starts, errors (the scene stops it), finishes at once.
+    hasStream = true
+    hasStream = false
+    check("finished: start, error, finished at once is ignored", not PlaybackFinishedDue(hasStream, true, true))
+    hasStream = true
+    check("finished: a second stream started after the error ends as usual", PlaybackFinishedDue(hasStream, true, true))
+
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub
