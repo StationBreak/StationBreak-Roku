@@ -3245,7 +3245,7 @@ section("6c playback", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 219 &&
+      ran >= 229 &&
       !out.includes("FAIL");
     record(
       "playback",
@@ -5479,25 +5479,28 @@ section("6q component script closure", () => {
       ),
     "an exit trace line is missing, a trace sub does work outside the debug switch, or onKeyEvent does more than wrap handleKey",
   );
-  // A program that left the library (item 6b): airNow turns a "play" of a missing item into "gone" BEFORE the start gap and playItem, and the gone card starts no stream.
+  // A program that left the library (item 6b): airNow and the captions' wanted item both ask PlaybackWhatNowIn (the one place a play of a missing item becomes "gone"), before any
+  // start gap or fetch, and the gone card starts no stream.
   record(
-    "airNow turns a play of an item the lineup has not got into a gone card before any start",
+    "airNow and piWantOnAir turn a play of an item the lineup has not got into gone through PlaybackWhatNowIn, and the gone card starts nothing",
     (() => {
       const body = subOf(scene, "airNow");
       const at = (t) => body.indexOf(t);
       return (
-        at('what.action = "play" and PlaybackItemGone(m.lineup, what.itemId)') >
-          -1 &&
-        at('what.action = "gone"') >
-          at('what.action = "play" and PlaybackItemGone') &&
-        at('what.action = "gone"') < at("PlaybackStartDelayMs") &&
+        at("PlaybackWhatNowIn(m.channel, nowMs, playing, m.lineup)") > -1 &&
+        at("PlaybackWhatNowIn") < at("PlaybackStartDelayMs") &&
         at("PlaybackStartDelayMs") < at("playItem(session, what, nowMs)") &&
         /else if what\.action = "gone"\s+m\.air = invalid\s+showChannelLine\(PlaybackGoneLine\(GuideOffAirText\(\)\)\)/.test(
           body,
-        )
+        ) &&
+        /PlaybackWhatNowIn\(m\.channel, clockNowMs\(\), invalid, m\.lineup\)/.test(
+          subOf(scene, "piWantOnAir"),
+        ) &&
+        !/PlaybackWhatNow\(/.test(subOf(scene, "piWantOnAir")) &&
+        !/PlaybackWhatNow\(/.test(body)
       );
     })(),
-    "airNow does not turn a play of a missing item into a gone card before the start gap, or the gone branch starts a stream",
+    "airNow or piWantOnAir does not go through PlaybackWhatNowIn, or the gone branch starts a stream",
   );
   // The empty guide says Fire's words (GuideEmptyText), not a literal of its own.
   record(

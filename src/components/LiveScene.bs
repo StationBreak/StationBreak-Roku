@@ -1391,11 +1391,8 @@ sub airNow(playing as dynamic, tuning as boolean)
     m.sessionLive = true
     startReporting()
     nowMs = clockNowMs()
-    what = PlaybackWhatNow(m.channel, nowMs, playing)
-    ' A program that left the library, with nothing to fill its slot: the card to the end of the block, no start, no slate, no move on (Fire's goneItem).
-    if what.action = "play" and PlaybackItemGone(m.lineup, what.itemId)
-        what.action = "gone"
-    end if
+    ' A program that left the library, with nothing to fill its slot, comes back as "gone": the card to the end of the block, no start, no slate, no move on (Fire's goneItem).
+    what = PlaybackWhatNowIn(m.channel, nowMs, playing, m.lineup)
     m.blockTimer.control = "stop"
     if what.action = "play" and not tuning
         ' Not the viewer's tune but a block change, an item's end or a timer: never start streams faster than the minimum gap, whatever the
@@ -1866,7 +1863,7 @@ sub piWantOnAir(immediate as boolean)
     if m.channel = invalid
         return
     end if
-    what = PlaybackWhatNow(m.channel, clockNowMs(), invalid)
+    what = PlaybackWhatNowIn(m.channel, clockNowMs(), invalid, m.lineup)
     if what.action = "play"
         piWant(what.itemId, immediate)
     end if
