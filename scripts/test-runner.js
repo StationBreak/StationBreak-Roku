@@ -3245,7 +3245,7 @@ section("6c playback", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 279 &&
+      ran >= 290 &&
       !out.includes("FAIL");
     record(
       "playback",
@@ -5563,16 +5563,27 @@ section("6q component script closure", () => {
           body,
         ) &&
         !/state = "finished"/.test(body) &&
-        /else if act = "hold"\s+(?:'[^\n]*\n\s+)*stopStream\(\)\s+showChannelRest\("Next programme soon"\)/.test(
+        /else if act = "hold"\s+holdFinished\(\)\s+else if act = "recheck"\s+(?:'[^\n]*\n\s+)*m\.finishTimer\.control = "stop"\s+m\.finishTimer\.duration = PlaybackRecheckMs\(sinceStartMs\) \/ 1000#\s+m\.finishTimer\.control = "start"/.test(
           body,
         ) &&
+        /stopStream\(\)\s+showChannelRest\("Next programme soon"\)/.test(
+          subOf(scene, "holdFinished"),
+        ) &&
+        /PlaybackFinishHoldDue\(m\.video\.state, m\.hasStream, m\.playStartMs\)\s+holdFinished\(\)/.test(
+          subOf(scene, "onFinishTimer"),
+        ) &&
+        /m\.finishTimer\.control = "stop"\s+m\.startedSteadyMs = invalid/.test(
+          subOf(scene, "stopStream"),
+        ) &&
+        /sinceStartMs = piNowMs\(\) - m\.startedSteadyMs/.test(body) &&
+        !/clockNowMsFine/.test(body) &&
         /PlaybackBlockTimerHeld\(LiveTransportIsBehind\(m\.transport\), m\.playStartMs\)/.test(
           subOf(scene, "onBlockTimer"),
         ) &&
-        /m\.playStartMs = invalid\s+m\.startedFineMs = clockNowMsFine\(\)/.test(
+        /m\.playStartMs = invalid\s+m\.startedSteadyMs = piNowMs\(\)/.test(
           subOf(scene, "onStreamChanged"),
         ) &&
-        /m\.hasStream = true\s+m\.startedFineMs = clockNowMsFine\(\)/.test(
+        /m\.hasStream = true\s+m\.startedSteadyMs = piNowMs\(\)/.test(
           subOf(scene, "playItem"),
         )
       );

@@ -103,6 +103,8 @@ sub init()
     m.refreshTimer.observeField("fire", "onRefreshTimer")
     m.syncNowTimer.observeField("fire", "onSyncNowTimeout")
     m.blockTimer.observeField("fire", "onBlockTimer")
+    m.finishTimer = m.top.findNode("finishTimer")
+    m.finishTimer.observeField("fire", "onFinishTimer")
     m.deadTimer = m.top.findNode("deadTimer")
     m.deadTimer.observeField("fire", "onDeadTimer")
     m.driftMs = 0#
@@ -110,7 +112,7 @@ sub init()
     m.deadPlan = invalid
     m.deadRun = 0
     m.playStartMs = invalid
-    m.startedFineMs = invalid
+    m.startedSteadyMs = invalid
     m.piTimer.observeField("fire", "onPiTimer")
     m.transportTimer = m.top.findNode("transportTimer")
     m.transportTimer.observeField("fire", "onTransportTimer")
@@ -923,7 +925,7 @@ sub onStreamChanged()
     m.video.control = "play"
     m.hasStream = true
     m.playStartMs = invalid
-    m.startedFineMs = clockNowMsFine()
+    m.startedSteadyMs = piNowMs()
     showVideo()
 end sub
 
@@ -931,8 +933,8 @@ end sub
 sub onVideoState()
     state = m.video.state
     sinceStartMs = invalid
-    if m.startedFineMs <> invalid
-        sinceStartMs = clockNowMsFine() - m.startedFineMs
+    if m.startedSteadyMs <> invalid
+        sinceStartMs = piNowMs() - m.startedSteadyMs
     end if
     act = PlaybackVideoStep(state, m.hasStream, m.playStartMs, sinceStartMs, activeSession() <> invalid, m.air <> invalid)
     ' Debug builds: the state word and the player's error code only (never its message, which can hold a URL).
@@ -980,9 +982,12 @@ sub onVideoState()
         ' The end of a stream that played; the `finished` that follows an error, or comes before the next stream has played, is not one (PlaybackVideoStep).
         airNow(m.air, false)
     else if act = "hold"
-        ' A stream that finished without ever playing (and without an error): the picture area would stay black. The card holds; the block timer, armed before the start, moves on at the block's end.
-        stopStream()
-        showChannelRest("Next programme soon")
+        holdFinished()
+    else if act = "recheck"
+        ' Inside the stale window: a stale finished after an error is followed by the new stream's buffering or playing; a stream still finished when the window ends is held (onFinishTimer).
+        m.finishTimer.control = "stop"
+        m.finishTimer.duration = PlaybackRecheckMs(sinceStartMs) / 1000#
+        m.finishTimer.control = "start"
     end if
 end sub
 
@@ -1021,6 +1026,8 @@ end function
 
 ' Stops the picture and drops the content node, which holds the Authorization header, so it does not stay in the node tree.
 sub stopStream()
+    m.finishTimer.control = "stop"
+    m.startedSteadyMs = invalid
     if PlaybackRealPlay(m.playStartMs, clockNowMs())
         m.deadRun = 0
     end if
@@ -1526,7 +1533,7 @@ sub playItem(session as object, what as object, nowMs as double)
     m.sessionContent = true
     m.video.control = "play"
     m.hasStream = true
-    m.startedFineMs = clockNowMsFine()
+    m.startedSteadyMs = piNowMs()
     ' Pause and seek act on this block (spec 20): its media start is where the block's start is in the media.
     m.transport = LiveTransportNew({ startMs: what.blockStartMs, endMs: what.blockEndMs, itemId: what.itemId, mediaStartOffsetMs: what.offsetMs - (nowMs - what.blockStartMs) })
     showVideo()
@@ -1602,6 +1609,19 @@ end sub
 sub cancelDead()
     m.deadTimer.control = "stop"
     m.deadPlan = invalid
+end sub
+
+' A stream that finished without ever playing (and without an error): the picture area would stay black. The card holds; the block timer, armed before the start, moves on at the block's end.
+sub holdFinished()
+    stopStream()
+    showChannelRest("Next programme soon")
+end sub
+
+' The end of the stale window after a finished that had no play behind it: hold only if the player is still finished (PlaybackFinishHoldDue).
+sub onFinishTimer()
+    if PlaybackFinishHoldDue(m.video.state, m.hasStream, m.playStartMs)
+        holdFinished()
+    end if
 end sub
 
 sub onDeadTimer()
