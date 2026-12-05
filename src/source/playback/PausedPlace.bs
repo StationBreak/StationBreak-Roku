@@ -17,9 +17,10 @@ function PausedPlaceHoldMs() as double
     return 3600000#
 end function
 
-' The longest text that is read, in characters (a real text is about 100). Longer is refused before anything is split.
+' The longest text that is read, in characters: the widest valid text (version, seven bars, an 80 character channel, five numbers of up to 17, 10, 10, 17 and 17 characters and a 16 digit fingerprint) is exactly this long.
+' Longer is refused before anything is split.
 function PausedPlaceMaxLength() as integer
-    return 200
+    return 175
 end function
 
 ' The longest block, media offset and media position read: 48 hours.
@@ -46,7 +47,10 @@ function PausedPlaceEncode(place as dynamic) as dynamic
         return invalid
     end if
     block = place.block
-    if type(block) <> "roAssociativeArray" or not PausedPlaceIsText(block.itemId) or not PausedPlaceIsText(place.channelId)
+    if type(block) <> "roAssociativeArray" or not PausedPlaceIsText(block.lookup("itemId")) or not PausedPlaceIsText(place.channelId)
+        return invalid
+    end if
+    if len(block.itemId) = 0 or len(place.channelId) = 0
         return invalid
     end if
     startText = PausedPlaceMsText(block.startMs)
@@ -69,10 +73,18 @@ function PausedPlaceIsText(value as dynamic) as boolean
     return kind = "String" or kind = "roString"
 end function
 
+' Any number type the clock or a block may hold (a Double, a Float, an Integer or a LongInteger, boxed or not).
+function PausedPlaceIsNumber(value as dynamic) as boolean
+    kind = type(value)
+    if kind = "Double" or kind = "roDouble" or kind = "Float" or kind = "roFloat"
+        return true
+    end if
+    return kind = "Integer" or kind = "roInt" or kind = "roInteger" or kind = "LongInteger" or kind = "roLongInteger"
+end function
+
 ' A whole number of milliseconds 0 to 2^52 as exact "seconds.mmm" text, or invalid.
 function PausedPlaceMsText(ms as dynamic) as dynamic
-    kind = type(ms)
-    if kind <> "Double" and kind <> "roDouble" and kind <> "Float" and kind <> "roFloat" and kind <> "Integer" and kind <> "roInt" and kind <> "roInteger"
+    if not PausedPlaceIsNumber(ms)
         return invalid
     end if
     value = 0# + ms
@@ -238,20 +250,30 @@ end function
 
 ' ---------------------------------------------------------------------------------------------------------------- restore
 
-' The place to return to, from a decoded `stored` (PausedPlaceDecode's value) and `block`, the lineup's block for that channel at the stored start, at the clock time `nowMs`: invalid unless it is the block that was paused
-' (the same start, end, media offset and item fingerprint: Fire's sameAs) and TransportReturnTo keeps it (a block that has not started, or a place at the cut, is dropped; a place ahead of live is clamped; an ended block keeps it).
+' The place to return to, from the stored `text` and `block`, the lineup's block for that channel at the stored start, at the clock time `nowMs`. The text is decoded HERE, at the same `nowMs`, so the 60 minute hold, the clock and every
+' field are checked again whatever ran before; and the block's fields are checked as numbers before anything is compared (a wrong type must not raise at a cold launch). Invalid unless it is the block that was paused (the same
+' start, end, media offset and item fingerprint: Fire's sameAs) and TransportReturnTo keeps it (a block that has not started, or a place at the cut, is dropped; a place ahead of live is clamped; an ended block keeps it).
 ' Returns { channelId, block, mediaMs } or invalid.
-function PausedPlaceRestore(stored as dynamic, block as dynamic, nowMs as double) as dynamic
-    if type(stored) <> "roAssociativeArray" or type(block) <> "roAssociativeArray"
+function PausedPlaceRestore(text as dynamic, block as dynamic, nowMs as double) as dynamic
+    decoded = PausedPlaceDecode(text, nowMs)
+    if not decoded.ok or type(block) <> "roAssociativeArray"
         return invalid
     end if
-    if not PausedPlaceIsText(block.itemId)
+    itemId = block.lookup("itemId")
+    startMs = block.lookup("startMs")
+    endMs = block.lookup("endMs")
+    offsetMs = block.lookup("mediaStartOffsetMs")
+    if not PausedPlaceIsText(itemId) or not PausedPlaceIsNumber(startMs) or not PausedPlaceIsNumber(endMs) or not PausedPlaceIsNumber(offsetMs)
         return invalid
     end if
-    if block.startMs <> stored.startMs or block.endMs <> stored.endMs or block.mediaStartOffsetMs <> stored.offsetMs
+    if len(itemId) = 0
         return invalid
     end if
-    if PausedPlaceItemKey(block.itemId) <> stored.itemKey
+    stored = decoded.value
+    if 0# + startMs <> stored.startMs or 0# + endMs <> stored.endMs or 0# + offsetMs <> stored.offsetMs
+        return invalid
+    end if
+    if PausedPlaceItemKey(itemId) <> stored.itemKey
         return invalid
     end if
     return TransportReturnTo({ channelId: stored.channelId, block: block, mediaMs: stored.mediaMs }, nowMs)

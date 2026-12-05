@@ -161,32 +161,80 @@ sub Main()
     check("hold: a clock far in the past is refused", rejected(text, 0#))
     check("hold: a saved-at beyond 2^52 is refused", rejected(withField(6, "4503599627371.000"), now))
 
-    ' ---- restore: the stored place against the lineup's block now (Fire's sameAs, then returnTo)
-    stored = PausedPlaceDecode(text, now).value
+    ' ---- restore: the stored TEXT against the lineup's block now (it decodes the text itself at the same clock, so the hold, the clock and every field are checked again; then Fire's sameAs, then returnTo)
     same = blockOf(0#, 60#, 0#)
-    kept = PausedPlaceRestore(stored, same, now)
+    kept = PausedPlaceRestore(text, same, now)
     check("restore: the same block keeps the place", kept <> invalid and kept.mediaMs = minutes(10#) and kept.channelId = "synthetic-channel-1" and kept.block.startMs = same.startMs)
     other = blockOf(0#, 60#, 0#)
     other.itemId = "synthetic-item-0002"
-    check("restore: another item at the same time drops the place", PausedPlaceRestore(stored, other, now) = invalid)
-    check("restore: another end drops the place", PausedPlaceRestore(stored, blockOf(0#, 90#, 0#), now) = invalid)
-    check("restore: another start drops the place", PausedPlaceRestore(stored, blockOf(5#, 60#, 0#), now) = invalid)
-    check("restore: another media offset drops the place", PausedPlaceRestore(stored, blockOf(0#, 60#, 5#), now) = invalid)
+    check("restore: another item at the same time drops the place", PausedPlaceRestore(text, other, now) = invalid)
+    check("restore: another end drops the place", PausedPlaceRestore(text, blockOf(0#, 90#, 0#), now) = invalid)
+    check("restore: another start drops the place", PausedPlaceRestore(text, blockOf(5#, 60#, 0#), now) = invalid)
+    check("restore: another media offset drops the place", PausedPlaceRestore(text, blockOf(0#, 60#, 5#), now) = invalid)
     slate = { startMs: same.startMs, endMs: same.endMs, itemId: invalid, mediaStartOffsetMs: 0# }
-    check("restore: a block that is a slate now drops the place", PausedPlaceRestore(stored, slate, now) = invalid)
-    check("restore: not an object drops the place", PausedPlaceRestore(stored, invalid, now) = invalid and PausedPlaceRestore(invalid, same, now) = invalid)
-    check("restore: a block that has not started by the clock drops the place", PausedPlaceRestore(stored, same, t0() - 1#) = invalid)
-    aheadStored = PausedPlaceDecode(PausedPlaceEncode(placeOf(same, minutes(50#), t0() + minutes(10#))), now).value
-    ahead = PausedPlaceRestore(aheadStored, same, t0() + minutes(20#))
+    check("restore: a block that is a slate now drops the place", PausedPlaceRestore(text, slate, now) = invalid)
+    check("restore: no block drops the place", PausedPlaceRestore(text, invalid, now) = invalid)
+    check("restore: no text drops the place", PausedPlaceRestore(invalid, same, now) = invalid and PausedPlaceRestore("", same, now) = invalid)
+    check("restore: a block that has not started by the clock drops the place", PausedPlaceRestore(text, same, t0() - 1#) = invalid)
+    ' The hold and the clock are checked at restore time too, whatever ran before.
+    savedAtMs = t0() + minutes(10#)
+    check("restore: a place older than 60 minutes is dropped", PausedPlaceRestore(text, same, savedAtMs + minutes(60#) + 1#) = invalid)
+    check("restore: a place of exactly 60 minutes is kept", PausedPlaceRestore(text, same, savedAtMs + minutes(60#)) <> invalid)
+    check("restore: a clock that went backwards drops the place", PausedPlaceRestore(text, same, savedAtMs - 1#) = invalid)
+    ' The block's fields are checked as numbers before anything is compared (a wrong type must not raise at a cold launch).
+    badStart = { startMs: "0", endMs: same.endMs, itemId: "synthetic-item-0001", mediaStartOffsetMs: 0# }
+    check("restore: a text start drops the place", PausedPlaceRestore(text, badStart, now) = invalid)
+    badEnd = { startMs: same.startMs, endMs: invalid, itemId: "synthetic-item-0001", mediaStartOffsetMs: 0# }
+    check("restore: an invalid end drops the place", PausedPlaceRestore(text, badEnd, now) = invalid)
+    noOffset = { startMs: same.startMs, endMs: same.endMs, itemId: "synthetic-item-0001" }
+    check("restore: a block with no media offset drops the place", PausedPlaceRestore(text, noOffset, now) = invalid)
+    check("restore: an AA that is not a block drops the place", PausedPlaceRestore(text, {}, now) = invalid)
+    check("restore: a number for the text drops the place", PausedPlaceRestore(7, same, now) = invalid)
+    emptyItem = blockOf(0#, 60#, 0#)
+    emptyItem.itemId = ""
+    check("restore: an empty item id drops the place", PausedPlaceRestore(text, emptyItem, now) = invalid)
+    check("encode: an empty item id is refused", PausedPlaceEncode(placeOf(emptyItem, minutes(10#), t0() + minutes(10#))) = invalid)
+    aheadText = PausedPlaceEncode(placeOf(same, minutes(50#), t0() + minutes(10#)))
+    ahead = PausedPlaceRestore(aheadText, same, t0() + minutes(20#))
     check("restore: a place ahead of live is clamped to live", ahead <> invalid and ahead.mediaMs = minutes(20#))
-    atCut = PausedPlaceDecode(withField(5, "3600.000"), now).value
-    check("restore: a place at the cut is dropped", PausedPlaceRestore(atCut, same, now) = invalid)
-    ended = PausedPlaceRestore(stored, same, t0() + minutes(70#))
-    check("restore: an ended block keeps the place (behind, caught up at the item's end)", ended <> invalid and ended.mediaMs = minutes(10#))
+    atCutText = withField(5, "3600.000")
+    check("restore: a place at the cut is dropped", PausedPlaceRestore(atCutText, same, now) = invalid)
+    ended = PausedPlaceRestore(text, same, t0() + minutes(70#))
+    check("restore: an ended block's place (70 minutes in, saved at 10) keeps the place (behind, caught up at the item's end)", ended <> invalid and ended.mediaMs = minutes(10#))
+    check("restore: an ended block's place older than the hold is dropped", PausedPlaceRestore(text, same, t0() + minutes(71#)) = invalid)
     split = blockOf(0#, 30#, 40#)
-    splitStored = PausedPlaceDecode(PausedPlaceEncode(placeOf(split, minutes(45#), t0() + minutes(10#))), now).value
-    keptSplit = PausedPlaceRestore(splitStored, split, now)
+    splitText = PausedPlaceEncode(placeOf(split, minutes(45#), t0() + minutes(10#)))
+    keptSplit = PausedPlaceRestore(splitText, split, now)
     check("restore: a split item keeps its media place", keptSplit <> invalid and keptSplit.mediaMs = minutes(45#))
+
+    ' ---- the limits are exact: a text at the longest width is read, one character more is not
+    widest = "1|" + String(80, "a") + "|4503599000000.000|4503599172800.000|172800.000|345600.000|4503599000000.000|0123456789abcdef"
+    check("limit: the widest valid text is the longest read (" + PausedPlaceMaxLength().toStr() + ")", len(widest) = PausedPlaceMaxLength())
+    widestNow = 4503599000000000# + minutes(60#)
+    check("limit: the widest valid text is read", PausedPlaceDecode(widest, widestNow).ok)
+    check("limit: one character more is refused as too long", PausedPlaceDecode(widest + "0", widestNow).reason = "length")
+    check("limit: 2^52 ms exactly is parsed and written back", PausedPlaceParseMs("4503599627370.496") = 4503599627370496# and PausedPlaceMsText(4503599627370496#) = "4503599627370.496")
+    check("limit: one millisecond more than 2^52 is refused", PausedPlaceParseMs("4503599627370.497") = invalid and PausedPlaceMsText(4503599627370497#) = invalid)
+    check("limit: a 48 hour span exactly is read", PausedPlaceDecode(joined([parts(text)[0], parts(text)[1], "1760000000.000", "1760172800.000", "0.000", "600.000", "1760000600.000", parts(text)[7]]), 1760000600000# + 60000#).ok)
+    check("limit: a 48 hour span plus a millisecond is refused", PausedPlaceDecode(joined([parts(text)[0], parts(text)[1], "1760000000.000", "1760172800.001", "0.000", "600.000", "1760000600.000", parts(text)[7]]), 1760000600000# + 60000#).reason = "range")
+    check("limit: a media offset of 48 hours exactly is read", PausedPlaceDecode(joined([parts(text)[0], parts(text)[1], "1760000000.000", "1760003600.000", "172800.000", "172800.000", "1760000600.000", parts(text)[7]]), 1760000600000# + 60000#).ok)
+
+    ' ---- the number types the clock may be built from, and boxed values (roDouble, roString, as tests/boxed.test.brs)
+    check("types: a LongInteger ms is accepted", PausedPlaceMsText(1760000000123&) = "1760000000.123")
+    check("types: an Integer ms is accepted", PausedPlaceMsText(5000) = "5.000")
+    check("types: a Float ms is accepted only when whole", PausedPlaceMsText(1500!) = "1.500")
+    check("types: text is not a number", PausedPlaceMsText("1000") = invalid and PausedPlaceMsText(invalid) = invalid)
+    boxedPlace = {
+        channelId: box("synthetic-channel-1"),
+        block: { startMs: box(t0()), endMs: box(t0() + minutes(60#)), itemId: box("synthetic-item-0001"), mediaStartOffsetMs: box(0#) },
+        mediaMs: box(minutes(10#)),
+        savedAtMs: box(t0() + minutes(10#))
+    }
+    boxedText = PausedPlaceEncode(boxedPlace)
+    check("boxed: a place of boxed values encodes to the same text", boxedText = text)
+    boxedBlock = { startMs: box(t0()), endMs: box(t0() + minutes(60#)), itemId: box("synthetic-item-0001"), mediaStartOffsetMs: box(0#) }
+    boxedRestore = PausedPlaceRestore(box(text), boxedBlock, box(now))
+    check("boxed: a boxed text and block restore the same place", boxedRestore <> invalid and boxedRestore.mediaMs = minutes(10#))
 
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub
