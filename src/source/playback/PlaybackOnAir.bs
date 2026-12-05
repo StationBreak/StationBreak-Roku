@@ -180,6 +180,36 @@ function PlaybackDeadOwnsAir(air as dynamic, channelId as dynamic) as boolean
     return type(air) = "roAssociativeArray" and air.channelId <> invalid and air.channelId = channelId
 end function
 
+' ---------------------------------------------------------------------------------------------------------------- a program that left the library
+
+' Ported from Sitting.kt `playProgram` (`program.info == null`) and GoneItems.kt: a scheduled program the lineup's item map has no entry for has left the library, and nothing fills its slot. The
+' guide marks the same cell "Removed" (GuideCellOf). With no map at all the lineup is unknown and the item is played, as before.
+function PlaybackItemGone(lineup as dynamic, itemId as dynamic) as boolean
+    if type(lineup) <> "roAssociativeArray" or (type(itemId) <> "String" and type(itemId) <> "roString")
+        return false
+    end if
+    items = lineup.items
+    if type(items) <> "roAssociativeArray"
+        return false
+    end if
+    return not items.doesExist(itemId)
+end function
+
+' The card's line for a gone program, after `offAir` (the guide's words for a slate): Fire's "BACK WITH THE NEXT PROGRAMME" (live_stan_offair_next) in sentence case.
+function PlaybackGoneLine(offAir as string) as string
+    return offAir + " · Back with the next programme"
+end function
+
+' PlaybackWhatNow, and a "play" of an item the lineup has not got turned into "gone": the block, its end and the next change are the same, so the card holds to the block's end.
+' The ONE place that decision is made: airNow starts from it, and the captions' wanted item (piWantOnAir) asks it too, so no request is made for a missing item.
+function PlaybackWhatNowIn(channel as dynamic, nowMs as double, playing as dynamic, lineup as dynamic) as object
+    what = PlaybackWhatNow(channel, nowMs, playing)
+    if what.action = "play" and PlaybackItemGone(lineup, what.itemId)
+        what.action = "gone"
+    end if
+    return what
+end function
+
 ' How long after a stream starts a `finished` that has no play behind it is taken for the dead stream's own (device job R: 55-66 ms after an error, which can come inside the "ask" plan's new stream).
 function PlaybackStaleFinishMs() as double
     return 2000#

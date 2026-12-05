@@ -440,6 +440,37 @@ sub main()
     check("dead: the hold fires for the channel it began on", PlaybackDeadHoldDue(held, "synthetic-channel-1"))
     check("dead: the hold is stale on another channel", not PlaybackDeadHoldDue(held, "synthetic-channel-2"))
     check("dead: no hold is never due", not PlaybackDeadHoldDue(invalid, "synthetic-channel-1"))
+    ' A program the library no longer has (Fire GoneItems.kt, Sitting.playProgram: `program.info == null`): the lineup's item map has no entry for it.
+    lineup = { items: { "synthetic-item-1": { title: "A" } } }
+    check("gone: an item in the lineup's map is not gone", not PlaybackItemGone(lineup, "synthetic-item-1"))
+    check("gone: an item missing from the map is gone", PlaybackItemGone(lineup, "synthetic-item-2"))
+    check("gone: an empty map has every item gone", PlaybackItemGone({ items: {} }, "synthetic-item-1"))
+    check("gone: no map at all is not gone (the lineup is unknown, play it)", not PlaybackItemGone({}, "synthetic-item-1"))
+    check("gone: no lineup at all is not gone", not PlaybackItemGone(invalid, "synthetic-item-1"))
+    check("gone: a map of the wrong type is not gone", not PlaybackItemGone({ items: "x" }, "synthetic-item-1"))
+    check("gone: no item id is not gone", not PlaybackItemGone(lineup, invalid))
+    check("gone: the words are Fire's", PlaybackGoneLine("Off the air") = "Off the air · Back with the next programme")
+
+    ' The gone conversion on a real channel (the one above: items 1, 2, 3 and slates), as airNow and the captions' wanted item both ask it.
+    all3 = { items: { }, }
+    all3.items[hid(1)] = { title: "A" }
+    all3.items[hid(2)] = { title: "B" }
+    all3.items[hid(3)] = { title: "C" }
+    whole = PlaybackWhatNowIn(channel, base + minutes(10), invalid, all3)
+    check("gone: with every item in the map the block plays", whole.action = "play" and whole.itemId = hid(1))
+    partial = { items: { } }
+    partial.items[hid(2)] = { title: "B" }
+    partial.items[hid(3)] = { title: "C" }
+    lost = PlaybackWhatNowIn(channel, base + minutes(10), invalid, partial)
+    check("gone: a missing item turns the play into gone", lost.action = "gone")
+    check("gone: the card holds to the block's end", lost.nextChangeMs = base + minutes(30) and lost.blockEndMs = base + minutes(30) and lost.blockStartMs = base)
+    check("gone: only the missing ids read as gone (item 2 still plays)", PlaybackWhatNowIn(channel, base + minutes(70), invalid, partial).action = "play")
+    check("gone: only the missing ids read as gone (item 3 still plays)", PlaybackWhatNowIn(channel, base + minutes(200), invalid, partial).action = "play")
+    check("gone: a slate stays a slate", PlaybackWhatNowIn(channel, base + minutes(45), invalid, partial).action = "slate")
+    check("gone: the next block after a gone one plays at its edge", PlaybackWhatNowIn(channel, base + minutes(30) - 1#, invalid, partial).action = "gone" and PlaybackWhatNowIn(channel, base + minutes(60), invalid, partial).action = "play")
+    check("gone: no lineup plays the block as before", PlaybackWhatNowIn(channel, base + minutes(10), invalid, invalid).action = "play")
+    check("gone: an item id that is not a string is not gone", not PlaybackItemGone(partial, 7))
+    check("gone: a held block stays a hold, not gone", PlaybackWhatNowIn(channel, base + minutes(10), { blockStartMs: base, itemId: hid(1) }, partial).action = "hold")
 
     ' The player's states, as the scene reacts to them (item 6a device fix, #216). An error is followed by a `finished` a moment later (device job R: 55 ms, 66 ms); that finished belongs to
     ' the stream that died. Only a stream that reached "playing" can finish: a stale finished must neither replace the slate nor undo the "ask" plan's new stream. The harness below drives the

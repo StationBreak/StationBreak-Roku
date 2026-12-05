@@ -1443,7 +1443,8 @@ sub airNow(playing as dynamic, tuning as boolean)
     ' The sitting's own time: the clock plus how far a dead program's move-on put it ahead. The start gap and the visit use the real clock.
     realMs = clockNowMs()
     nowMs = realMs + m.driftMs
-    what = PlaybackWhatNow(m.channel, nowMs, playing)
+    ' A program that left the library, with nothing to fill its slot, comes back as "gone": the card to the end of the block, no start, no slate, no move on (Fire's goneItem).
+    what = PlaybackWhatNowIn(m.channel, nowMs, playing, m.lineup)
     m.blockTimer.control = "stop"
     if what.action = "play" and not tuning
         ' Not the viewer's tune but a block change, an item's end or a timer: never start streams faster than the minimum gap, whatever the
@@ -1465,6 +1466,9 @@ sub airNow(playing as dynamic, tuning as boolean)
     if what.action = "hold"
         m.air = playing
         showChannelLine("Next programme soon")
+    else if what.action = "gone"
+        m.air = invalid
+        showChannelLine(PlaybackGoneLine(GuideOffAirText()))
     else if what.action = "break"
         m.air = invalid
         showChannelLine(GuideStationBreak() + " · Up next at " + GuideClockText(what.blockEndMs, m.offsetMinutes))
@@ -2003,7 +2007,7 @@ sub piWantOnAir(immediate as boolean)
     if m.channel = invalid
         return
     end if
-    what = PlaybackWhatNow(m.channel, sittingNowMs(), invalid)
+    what = PlaybackWhatNowIn(m.channel, sittingNowMs(), invalid, m.lineup)
     if what.action = "play"
         piWant(what.itemId, immediate)
     end if
