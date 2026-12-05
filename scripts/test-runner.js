@@ -3245,7 +3245,7 @@ section("6c playback", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 290 &&
+      ran >= 309 &&
       !out.includes("FAIL");
     record(
       "playback",
@@ -5612,6 +5612,46 @@ section("6q component script closure", () => {
       );
     })(),
     "airNow or piWantOnAir does not go through PlaybackWhatNowIn, or the gone branch starts a stream",
+  );
+  // The retry at the place (item 6d): the error branch reads what the play was doing BEFORE the stream is dropped, both dead branches try the retry before the dead plan, and the retry goes through
+  // PlaybackRetryPlan with the block's key, taking the key before it starts anything; a behind retry restores the transport after playItem, a live one asks airNow as a tune (no start gap).
+  record(
+    "a failed play is retried once per block before the dead plan: captured before stopStream, planned by PlaybackRetryPlan, keyed per block, behind state restored",
+    (() => {
+      const vs = subOf(scene, "onVideoState");
+      const fnAt = scene.search(/^function tryRetry\(/m);
+      const retry =
+        fnAt < 0
+          ? ""
+          : scene.slice(fnAt, scene.indexOf("\nend function", fnAt));
+      const capture = subOf(scene, "captureRetry");
+      const at = (t, b) => b.indexOf(t);
+      return (
+        at("captureRetry()", vs) > at('if act = "dead"', vs) &&
+        at("captureRetry()", vs) < at("m.hasStream = false", vs) &&
+        (
+          vs.match(
+            /if not tryRetry\(\)\s+playDead\(clockNowMs\(\) \+ m\.driftMs\)/g,
+          ) || []
+        ).length === 2 &&
+        /PlaybackRetryPlace\(currentPlayerMs\(\), estimateMs, TransportInPointMs\(block\)\)/.test(
+          capture,
+        ) &&
+        at("PlaybackDeadOwnsAir(m.air, m.channel.id)", retry) > -1 &&
+        at("PlaybackRetryKey(m.channel.id, m.air.blockStartMs)", retry) <
+          at("PlaybackRetryPlan(m.retryKey = key", retry) &&
+        at("PlaybackRetryPlan(m.retryKey = key", retry) <
+          at("m.retryKey = key", retry) &&
+        at("m.retryKey = key", retry) <
+          retry.lastIndexOf("airNow(invalid, true)") &&
+        /plan\.action = "end"\s+airNow\(invalid, true\)/.test(retry) &&
+        /playItem\(session, what, clockNowMs\(\) \+ m\.driftMs\)\s+if m\.hasStream[\s\S]*m\.transport = t/.test(
+          retry,
+        ) &&
+        !/token|baseUrl|PlaybackContent/.test(retry)
+      );
+    })(),
+    "a failed play is not captured before stopStream, not tried again through PlaybackRetryPlan and the block's key before the dead plan, or the retry builds a request of its own",
   );
   // The empty guide says Fire's words (GuideEmptyText), not a literal of its own.
   record(

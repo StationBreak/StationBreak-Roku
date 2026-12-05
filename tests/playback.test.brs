@@ -529,5 +529,31 @@ sub main()
     check("block timer: behind live and never played asks the schedule", not PlaybackBlockTimerHeld(true, invalid))
     check("block timer: live asks the schedule", not PlaybackBlockTimerHeld(false, 1#) and not PlaybackBlockTimerHeld(false, invalid))
 
+    ' The retry at the place (item 6d; Fire BehindPlay.kt tuneAgain, Sitting.kt retries): one retry per block, live or behind; a paused play is not retried here; a place at the cut is the item's end.
+    check("retry: a live play with the retry free retries", PlaybackRetryPlan(false, false, false, 0#, minutes(20)).action = "retry")
+    check("retry: a behind play with the retry free retries", PlaybackRetryPlan(false, false, true, minutes(5), minutes(20)).action = "retry")
+    check("retry: the retry taken goes dead", PlaybackRetryPlan(true, false, false, 0#, minutes(20)).action = "dead")
+    check("retry: the retry taken behind goes dead", PlaybackRetryPlan(true, false, true, minutes(5), minutes(20)).action = "dead")
+    check("retry: a paused play is not retried (held for a later PR)", PlaybackRetryPlan(false, true, true, minutes(5), minutes(20)).action = "dead")
+    check("retry: a place at the cut is the item's end", PlaybackRetryPlan(false, false, true, minutes(20), minutes(20)).action = "end")
+    check("retry: a place past the cut is the item's end, even with the retry taken", PlaybackRetryPlan(true, false, true, minutes(21), minutes(20)).action = "end")
+    check("retry: one millisecond before the cut retries", PlaybackRetryPlan(false, false, true, minutes(20) - 1#, minutes(20)).action = "retry")
+    check("retry: a live play is not an end by place", PlaybackRetryPlan(false, false, false, minutes(30), minutes(20)).action = "retry")
+    check("retry: the key names the channel and the block", PlaybackRetryKey("synthetic-channel-1", 5000000000#) = PlaybackRetryKey("synthetic-channel-1", 5000000000#))
+    check("retry: another block has another key", PlaybackRetryKey("synthetic-channel-1", 5000000000#) <> PlaybackRetryKey("synthetic-channel-1", 5001800000#))
+    check("retry: another channel has another key", PlaybackRetryKey("synthetic-channel-1", 5000000000#) <> PlaybackRetryKey("synthetic-channel-2", 5000000000#))
+    check("retry: the place is the player's position when it says", PlaybackRetryPlace(90000#, minutes(5), 0#) = 90000#)
+    check("retry: the place is the estimate when the player cannot say", PlaybackRetryPlace(invalid, minutes(5), 0#) = minutes(5))
+    check("retry: a player position of 0 (after an error) is not trusted", PlaybackRetryPlace(0#, minutes(5), 0#) = minutes(5))
+    check("retry: the place is never before the in-point", PlaybackRetryPlace(1000#, minutes(5), minutes(2)) = minutes(2) and PlaybackRetryPlace(invalid, 1000#, minutes(2)) = minutes(2))
+    ' The sequence: error, retry (taken), error again: dead; a new block has its retry again.
+    taken = ""
+    key = PlaybackRetryKey("synthetic-channel-1", 5000000000#)
+    check("retry: sequence: the first error retries", PlaybackRetryPlan(taken = key, false, false, 0#, minutes(20)).action = "retry")
+    taken = key
+    check("retry: sequence: the second error in the block is dead", PlaybackRetryPlan(taken = key, false, false, 0#, minutes(20)).action = "dead")
+    key = PlaybackRetryKey("synthetic-channel-1", 5001800000#)
+    check("retry: sequence: the next block has its retry", PlaybackRetryPlan(taken = key, false, false, 0#, minutes(20)).action = "retry")
+
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

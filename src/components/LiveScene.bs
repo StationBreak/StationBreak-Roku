@@ -111,6 +111,8 @@ sub init()
     m.driftChannelId = invalid
     m.deadPlan = invalid
     m.deadRun = 0
+    m.retryKey = ""
+    m.retryCtx = invalid
     m.playStartMs = invalid
     m.startedSteadyMs = invalid
     m.piTimer.observeField("fire", "onPiTimer")
@@ -950,6 +952,8 @@ sub onVideoState()
         end if
     end if
     if act = "dead"
+        ' What the retry needs is read before the stream is dropped: the transport and where the picture was.
+        captureRetry()
         m.hasStream = false
         if activeSession() <> invalid and m.sessionContent = true
             ' An error on the stream this scene built from the session. The reference signs out on a 401 or 403 here (no fallback), but the
@@ -958,13 +962,17 @@ sub onVideoState()
             ' library call (crew:security review of #62): only a refusal there signs out. Meanwhile the problem card, as for any error.
             stopStream()
             startSessionCheck()
-            playDead(clockNowMs() + m.driftMs)
+            if not tryRetry()
+                playDead(clockNowMs() + m.driftMs)
+            end if
             return
         end if
         if activeSession() <> invalid and m.air <> invalid
             ' A fixed line: nothing the player or the server said. The block timer is still armed and moves on at the boundary.
             stopStream()
-            playDead(clockNowMs() + m.driftMs)
+            if not tryRetry()
+                playDead(clockNowMs() + m.driftMs)
+            end if
         else
             showRestCard("Playback problem", "Error " + m.video.errorCode.toStr())
         end if
@@ -1623,6 +1631,61 @@ sub onFinishTimer()
         holdFinished()
     end if
 end sub
+
+' The retry at the place (Fire's Sitting.kt retries, BehindPlay.kt tuneAgain): what a failed play was doing, read before stopStream drops its transport. Nothing for a play with no transport.
+sub captureRetry()
+    m.retryCtx = invalid
+    if m.transport = invalid
+        return
+    end if
+    block = m.transport.block
+    estimateMs = LiveTransportMediaMs(m.transport, sittingNowMsFine(), invalid)
+    m.retryCtx = {
+        transport: m.transport,
+        behind: LiveTransportIsBehind(m.transport),
+        paused: m.transport.paused,
+        place: PlaybackRetryPlace(currentPlayerMs(), estimateMs, TransportInPointMs(block)),
+        cutMs: TransportCutMs(block)
+    }
+end sub
+
+' A failed play is tuned once more for its block (PlaybackRetryPlan): from the clock when it was live, at the place when it was behind (the transport's behind state carries on). The request is built by playItem exactly as for
+' any start (the header only there); at most one extra per block. Returns whether the failure was handled (a retry started, or the item's end asked for); false goes the dead plan's way.
+function tryRetry() as boolean
+    ctx = m.retryCtx
+    m.retryCtx = invalid
+    session = activeSession()
+    if ctx = invalid or session = invalid or m.channel = invalid or not PlaybackDeadOwnsAir(m.air, m.channel.id)
+        return false
+    end if
+    key = PlaybackRetryKey(m.channel.id, m.air.blockStartMs)
+    plan = PlaybackRetryPlan(m.retryKey = key, ctx.paused, ctx.behind, ctx.place, ctx.cutMs)
+    if plan.action = "end"
+        airNow(invalid, true)
+        return true
+    end if
+    if plan.action <> "retry"
+        return false
+    end if
+    m.retryKey = key
+    showChannelLine("One moment")
+    if not ctx.behind
+        airNow(invalid, true)
+        return true
+    end if
+    what = PlaybackWhat("play", m.air.itemId, ctx.place, m.air.blockStartMs, m.air.blockEndMs, m.air.blockEndMs)
+    playItem(session, what, clockNowMs() + m.driftMs)
+    if m.hasStream
+        ' The picture is back at the place: the viewer is still behind live, playing from there.
+        t = ctx.transport
+        LiveTransportAt(t, ctx.place, sittingNowMsFine())
+        t.paused = false
+        t.settle = StepSettleNew(400#, LiveTransportReleaseFallbackMs())
+        m.transport = t
+        showTransport()
+    end if
+    return true
+end function
 
 sub onDeadTimer()
     plan = m.deadPlan
