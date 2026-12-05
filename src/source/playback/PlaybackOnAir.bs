@@ -215,11 +215,12 @@ function PlaybackStaleFinishMs() as double
     return 2000#
 end function
 
-' What the scene does for a player state: "dead" for an error; "airNow" (ask the schedule again) for the end of a stream that really played; "hold" for the end of one that never played and
-' that is not the dead stream's stale `finished`; else "none". `playStartMs` is set when the stream first plays and cleared when the scene stops it, so it is invalid for a stream that never
-' played; `sinceStartMs` is how long ago the stream was started (invalid: unknown). After an error the scene stops the stream and the player still sends `finished` a moment later (55-66 ms on a
-' device): that one belongs to the dead stream, and so does one that arrives after the dead plan's "ask" started the next block (that stream has not played yet): both are inside the stale window
-' and ignored. A finished with no play behind it and past the window would leave a black picture, so the scene holds the card (the block timer, armed before every start, moves the channel on).
+' What the scene does for a player state: "dead" for an error; "airNow" (ask the schedule again) for the end of a stream that really played; "hold" for the end of one that never played, past the stale
+' window; "recheck" for one that never played inside the window (see below); else "none". `playStartMs` is set when the stream first plays and cleared when the scene stops it, so it is invalid for a
+' stream that never played; `sinceStartMs` is how long ago the stream was started on a STEADY clock (invalid or negative: unknown, so "none"). After an error the scene stops the stream and the player still
+' sends `finished` a moment later (55-66 ms on a device): that one belongs to the dead stream, and so does one that arrives after the dead plan's "ask" started the next block (that stream has not
+' played yet). Inside the window the scene cannot tell it from a real never-played finish (a runtime longer than the file), so it rechecks when the window ends (PlaybackFinishHoldDue): a stale finished
+' is followed by the new stream's buffering or playing, and a stream that is still finished then is held (the picture area would be black; the block timer moves the channel on at the block's end).
 function PlaybackVideoStep(state as string, hasStream as boolean, playStartMs as dynamic, sinceStartMs as dynamic, hasSession as boolean, hasAir as boolean) as string
     if state = "error"
         return "dead"
@@ -228,11 +229,29 @@ function PlaybackVideoStep(state as string, hasStream as boolean, playStartMs as
         if playStartMs <> invalid
             return "airNow"
         end if
-        if sinceStartMs <> invalid and sinceStartMs >= PlaybackStaleFinishMs()
-            return "hold"
+        if sinceStartMs <> invalid and sinceStartMs >= 0#
+            if sinceStartMs >= PlaybackStaleFinishMs()
+                return "hold"
+            end if
+            return "recheck"
         end if
     end if
     return "none"
+end function
+
+' How long until the stale window ends, `sinceStartMs` after the start (0 when it is over).
+function PlaybackRecheckMs(sinceStartMs as double) as double
+    leftMs = PlaybackStaleFinishMs() - sinceStartMs
+    if leftMs < 0#
+        return 0#
+    end if
+    return leftMs
+end function
+
+' Whether the recheck at the end of the stale window holds the card: the player is still `finished`, the scene still has the stream, and it never played. A stale finished (after an error) has been
+' followed by the new stream's buffering or playing by then, so a healthy stream is never stopped.
+function PlaybackFinishHoldDue(videoState as string, hasStream as boolean, playStartMs as dynamic) as boolean
+    return videoState = "finished" and hasStream and playStartMs = invalid
 end function
 
 ' Whether the block timer leaves the end of the block to the transport: behind live, the item plays on past its slot and the transport catches up at its end, but only for a stream that has played
