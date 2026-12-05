@@ -108,3 +108,23 @@ function PlaybackSessionCheckDue(lastCheckedMs as dynamic, nowMs as double) as b
     end if
     return sinceMs >= PlaybackSessionCheckGapMs()
 end function
+
+' ---------------------------------------------------------------------------------------------------------------- a program that left the library
+
+' Ported from Sitting.kt `playProgram` (`program.info == null`) and GoneItems.kt: a scheduled program the lineup's item map has no entry for has left the library, and nothing fills its slot. The
+' guide marks the same cell "Removed" (GuideCellOf). With no map at all the lineup is unknown and the item is played, as before.
+function PlaybackItemGone(lineup as dynamic, itemId as dynamic) as boolean
+    if type(lineup) <> "roAssociativeArray" or itemId = invalid
+        return false
+    end if
+    items = lineup.items
+    if type(items) <> "roAssociativeArray"
+        return false
+    end if
+    return not items.doesExist(itemId)
+end function
+
+' The card's line for a gone program, after `offAir` (the guide's words for a slate): Fire's "BACK WITH THE NEXT PROGRAMME" (live_stan_offair_next) in sentence case.
+function PlaybackGoneLine(offAir as string) as string
+    return offAir + " · Back with the next programme"
+end function

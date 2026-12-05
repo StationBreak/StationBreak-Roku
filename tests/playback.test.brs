@@ -322,5 +322,16 @@ sub main()
     end for
     check("throttle: 600 one-second blocks start at most 120 streams in 10 minutes", starts <= 120 and starts >= 100)
 
+    ' A program the library no longer has (Fire GoneItems.kt, Sitting.playProgram: `program.info == null`): the lineup's item map has no entry for it.
+    lineup = { items: { "synthetic-item-1": { title: "A" } } }
+    check("gone: an item in the lineup's map is not gone", not PlaybackItemGone(lineup, "synthetic-item-1"))
+    check("gone: an item missing from the map is gone", PlaybackItemGone(lineup, "synthetic-item-2"))
+    check("gone: an empty map has every item gone", PlaybackItemGone({ items: {} }, "synthetic-item-1"))
+    check("gone: no map at all is not gone (the lineup is unknown, play it)", not PlaybackItemGone({}, "synthetic-item-1"))
+    check("gone: no lineup at all is not gone", not PlaybackItemGone(invalid, "synthetic-item-1"))
+    check("gone: a map of the wrong type is not gone", not PlaybackItemGone({ items: "x" }, "synthetic-item-1"))
+    check("gone: no item id is not gone", not PlaybackItemGone(lineup, invalid))
+    check("gone: the words are Fire's", PlaybackGoneLine("Off the air") = "Off the air · Back with the next programme")
+
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

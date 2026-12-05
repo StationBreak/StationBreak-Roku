@@ -1392,6 +1392,10 @@ sub airNow(playing as dynamic, tuning as boolean)
     startReporting()
     nowMs = clockNowMs()
     what = PlaybackWhatNow(m.channel, nowMs, playing)
+    ' A program that left the library, with nothing to fill its slot: the card to the end of the block, no start, no slate, no move on (Fire's goneItem).
+    if what.action = "play" and PlaybackItemGone(m.lineup, what.itemId)
+        what.action = "gone"
+    end if
     m.blockTimer.control = "stop"
     if what.action = "play" and not tuning
         ' Not the viewer's tune but a block change, an item's end or a timer: never start streams faster than the minimum gap, whatever the
@@ -1413,6 +1417,9 @@ sub airNow(playing as dynamic, tuning as boolean)
     if what.action = "hold"
         m.air = playing
         showChannelLine("Next programme soon")
+    else if what.action = "gone"
+        m.air = invalid
+        showChannelLine(PlaybackGoneLine(GuideOffAirText()))
     else if what.action = "break"
         m.air = invalid
         showChannelLine(GuideStationBreak() + " · Up next at " + GuideClockText(what.blockEndMs, m.offsetMinutes))
