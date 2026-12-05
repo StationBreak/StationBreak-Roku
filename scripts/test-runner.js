@@ -3245,7 +3245,7 @@ section("6c playback", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 254 &&
+      ran >= 261 &&
       !out.includes("FAIL");
     record(
       "playback",
@@ -5554,7 +5554,7 @@ section("6q component script closure", () => {
       const at = (t) => body.indexOf(t);
       return (
         at(
-          "act = PlaybackVideoStep(state, m.hasStream, m.playStartMs, activeSession() <> invalid, m.air <> invalid)",
+          "act = PlaybackVideoStep(state, m.hasStream, m.playStartMs, sinceStartMs, activeSession() <> invalid, m.air <> invalid)",
         ) > -1 &&
         at('if act = "dead"') > -1 &&
         at("m.hasStream = false") > at('if act = "dead"') &&
@@ -5562,7 +5562,19 @@ section("6q component script closure", () => {
         /else if act = "airNow"\s+(?:'[^\n]*\n\s+)?airNow\(m\.air, false\)/.test(
           body,
         ) &&
-        !/state = "finished"/.test(body)
+        !/state = "finished"/.test(body) &&
+        /else if act = "hold"\s+(?:'[^\n]*\n\s+)*stopStream\(\)\s+showChannelLine\("Next programme soon"\)\s+m\.top\.rendered = true/.test(
+          body,
+        ) &&
+        /PlaybackBlockTimerHeld\(LiveTransportIsBehind\(m\.transport\), m\.playStartMs\)/.test(
+          subOf(scene, "onBlockTimer"),
+        ) &&
+        /m\.playStartMs = invalid\s+m\.startedFineMs = clockNowMsFine\(\)/.test(
+          subOf(scene, "onStreamChanged"),
+        ) &&
+        /m\.hasStream = true\s+m\.startedFineMs = clockNowMsFine\(\)/.test(
+          subOf(scene, "playItem"),
+        )
       );
     })(),
     "onVideoState does not go through PlaybackVideoStep, the error branch does not clear hasStream before the dead plan, or finished still asks the schedule on its own",
