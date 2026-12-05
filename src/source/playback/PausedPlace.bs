@@ -72,7 +72,7 @@ end function
 ' A whole number of milliseconds 0 to 2^52 as exact "seconds.mmm" text, or invalid.
 function PausedPlaceMsText(ms as dynamic) as dynamic
     kind = type(ms)
-    if kind <> "Double" and kind <> "roDouble" and kind <> "Float" and kind <> "roFloat" and kind <> "Integer" and kind <> "roInt"
+    if kind <> "Double" and kind <> "roDouble" and kind <> "Float" and kind <> "roFloat" and kind <> "Integer" and kind <> "roInt" and kind <> "roInteger"
         return invalid
     end if
     value = 0# + ms
