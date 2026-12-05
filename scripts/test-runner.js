@@ -3245,7 +3245,7 @@ section("6c playback", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 309 &&
+      ran >= 315 &&
       !out.includes("FAIL");
     record(
       "playback",
@@ -5618,13 +5618,22 @@ section("6q component script closure", () => {
   record(
     "a failed play is retried once per block before the dead plan: captured before stopStream, planned by PlaybackRetryPlan, keyed per block, behind state restored",
     (() => {
-      const vs = subOf(scene, "onVideoState");
+      // Whole-line comments are dropped first: a name in a comment must not satisfy, or break, an order check.
+      const bare = (text) =>
+        text
+          .split("\n")
+          .filter((line) => !line.trim().startsWith("'"))
+          .join("\n");
+      const vs = bare(subOf(scene, "onVideoState"));
       const fnAt = scene.search(/^function tryRetry\(/m);
       const retry =
         fnAt < 0
           ? ""
-          : scene.slice(fnAt, scene.indexOf("\nend function", fnAt));
-      const capture = subOf(scene, "captureRetry");
+          : bare(scene.slice(fnAt, scene.indexOf("\nend function", fnAt)));
+      // The request, and the only place the Authorization header is set, are playItem's: nowhere else in the scene.
+      const playItemBody = subOf(scene, "playItem");
+      const elsewhere = bare(scene.replace(playItemBody, ""));
+      const capture = bare(subOf(scene, "captureRetry"));
       const at = (t, b) => b.indexOf(t);
       return (
         at("captureRetry()", vs) > at('if act = "dead"', vs) &&
@@ -5648,7 +5657,10 @@ section("6q component script closure", () => {
         /playItem\(session, what, clockNowMs\(\) \+ m\.driftMs\)\s+if m\.hasStream[\s\S]*m\.transport = t/.test(
           retry,
         ) &&
-        !/token|baseUrl|PlaybackContent/.test(retry)
+        !/token|baseUrl|PlaybackContent/.test(retry) &&
+        playItemBody.includes("PlaybackContent(") &&
+        playItemBody.includes("HttpHeaders") &&
+        !/PlaybackContent\(|HttpHeaders/.test(elsewhere)
       );
     })(),
     "a failed play is not captured before stopStream, not tried again through PlaybackRetryPlan and the block's key before the dead plan, or the retry builds a request of its own",

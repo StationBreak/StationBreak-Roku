@@ -264,14 +264,18 @@ end function
 
 ' Ported from Fire's Sitting.kt (`BlockRetries`, one retry for the block whichever play takes it) and BehindPlay.kt (`tuneAgain`, `playAfterBreak`). What to do with a play that failed:
 '   "end"   a behind play whose place is at or past the cut: the item's end, not a retry (the schedule is asked again)
-'   "dead"  the block's retry is used, or the play is paused (Fire holds a paused failure until Play; not ported here, so it takes the dead plan as before)
+'   "dead"  the play is paused (Fire holds a paused failure until Play; not ported here, so it takes the dead plan as before), or the block's retry is used
 '   "retry" tune the item again, once for the block: from the clock when live, at the place when behind
 ' `behind` and `paused` are the transport's; `placeMs` and `cutMs` are media positions in ms. Returns { action }.
 function PlaybackRetryPlan(retryTaken as boolean, paused as boolean, behind as boolean, placeMs as double, cutMs as double) as object
+    ' A paused play holds whatever its place is: it starts nothing by itself (Fire's heldBroken), so it takes the dead plan, which counts the run.
+    if paused
+        return { action: "dead" }
+    end if
     if behind and placeMs >= cutMs
         return { action: "end" }
     end if
-    if paused or retryTaken
+    if retryTaken
         return { action: "dead" }
     end if
     return { action: "retry" }
@@ -279,7 +283,10 @@ end function
 
 ' The key of a block's one retry: the channel and the block's start (in the sitting's time, which is the same for the whole block).
 function PlaybackRetryKey(channelId as string, blockStartMs as double) as string
-    return channelId + "@" + blockStartMs.toStr()
+    ' Whole seconds and three digits of milliseconds, each exact (a Double's own text may drop digits, and Int() of a Double goes through a Float).
+    seconds = GuideFloorDiv(blockStartMs, 1000#)
+    millis = blockStartMs - seconds * 1000#
+    return channelId + "@" + seconds.toStr() + "." + Right("00" + millis.toStr(), 3)
 end function
 
 ' Where the failed behind play is tuned again: the player's position when it says (0 is what a stopped player reports after an error, so it is not trusted), else the transport's best
