@@ -2489,6 +2489,15 @@ jellyfinSection(
   7,
 );
 
+// 4zg. The program info on the live screen (Roku item 6, 6f-2b part 1): ui/InfoPanel.bs, pure, over the guide model's own details. The panel and the scene wiring are part 2.
+jellyfinSection(
+  "4zg info panel",
+  "info panel",
+  ["ui/GuideModel", "ui/InfoPanel"],
+  "infopanel.test.brs",
+  29,
+);
+
 jellyfinSection(
   "9r playback reporting watch ledger",
   "playback reporting watch ledger",
@@ -6428,6 +6437,7 @@ const sectionWeights = {
   "4ze paused place": 1,
   "4zd last channel": 1,
   "4zf exit request": 1,
+  "4zg info panel": 1,
   "9t playback reporting pause and lifecycle": 1,
   "9u playback reporting visit": 1,
   "7d2 jellyfin playback reporting calls": 1,
