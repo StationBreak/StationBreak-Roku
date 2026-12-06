@@ -123,5 +123,14 @@ sub Main()
     ' The result is items of the pool (their runtimes are the layout's input), never a copy with other fields.
     check("a picked item is the pool's own entry", StandInPick(settings, 20000#, poolOf(5), blockStart, hourMs(), none)[0].runtimeMs = hourMs())
 
+    ' The pool may be the snapshot's own entries (more fields than the pick reads): the same pick, and the entry handed back is the one given.
+    rich = []
+    for each entry in poolOf(5)
+        rich.push({ id: entry.id, runtimeMs: entry.runtimeMs, isEpisode: entry.isEpisode, name: "x" + entry.id, seriesId: invalid, libraryId: "lib" })
+    end for
+    richPick = StandInPick(settings, 20000#, rich, blockStart, 5# * hourMs(), none)
+    check("extra fields on pool entries change nothing", sameList(idsOf(richPick), golden))
+    check("the entry handed back is the one given", richPick[0].name = "x" + sid(5))
+
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub
