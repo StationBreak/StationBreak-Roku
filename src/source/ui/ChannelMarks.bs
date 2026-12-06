@@ -5,8 +5,8 @@
 '
 ' SHORTCUTS against Fire's Unicode (each is a limit of this port, not of the rules; the catalog's own channel names are ASCII, so only a viewer's own channel name can reach them):
 '   - Fire asks the JVM whether a code point is a letter, a digit or a symbol and maps its case with Locale.ROOT. BrightScript has neither table. A code point is a word part unless it is ASCII punctuation, a control, a
-'     separator, a format mark, a Latin-1 or general punctuation mark, a CJK or fullwidth punctuation mark, or a Latin-1 or superscript number (No); everything else (every letter of any script, symbols, marks, emoji) is a word part.
-'   - Upper and lower case are mapped for ASCII, Latin-1, Latin Extended-A, Greek and Cyrillic; a letter of another cased script (Armenian, Georgian, Latin Extended-B and Additional) keeps its own case, so its initial can
+'     separator, a format mark, a Latin-1 or general punctuation mark, a CJK or fullwidth punctuation mark, or a Latin-1 number (the superscripts and fractions, No; superscripts and number forms elsewhere count as word parts); everything else (every letter of any script, symbols, marks, emoji) is a word part.
+'   - Upper and lower case are mapped for ASCII, Latin-1, Latin Extended-A, the basic Greek letters (alpha to omega, final sigma; accented Greek vowels are NOT mapped) and Cyrillic (the basic, extended and historic letters, the palochka included); a letter of another cased script (Armenian, Georgian, Latin Extended-B and Additional) keeps its own case, so its initial can
 '     differ in case from Fire's. A case mapping that makes more than one code point (a German sharp s) keeps the original, as Fire does.
 '   - A string holds whole code points on a device (UTF-8) and UTF-16 units in the headless interpreter: a surrogate pair is read as one character here, so both give the same answer.
 
@@ -54,18 +54,12 @@ function MarkFileParts(fileName as dynamic) as dynamic
         return invalid
     end if
     digits = Left(sizeText, Len(sizeText) - 2)
-    bucket = invalid
-    if digits = "32"
-        bucket = 32
-    else if digits = "48"
-        bucket = 48
-    else if digits = "64"
-        bucket = 64
-    end if
-    if bucket = invalid
-        return invalid
-    end if
-    return { key: key, variant: variant, bucket: bucket }
+    for each bucket in MarkBuckets()
+        if digits = bucket.toStr()
+            return { key: key, variant: variant, bucket: bucket }
+        end if
+    end for
+    return invalid
 end function
 
 ' True when every character of `text` is one of `allowed` (a case-sensitive test: Instr is, with a character this short).
@@ -141,7 +135,7 @@ function MarkKeyOfChannel(channel as dynamic) as dynamic
     source = channel.lookup("source")
     if type(source) = "roAssociativeArray"
         kind = source.lookup("kind")
-        if kind = "starter" or kind = "leftovers"
+        if MarkKindIs(kind, "starter") or MarkKindIs(kind, "leftovers")
             return MarkTextOrInvalid(source.lookup("recipeKey"))
         end if
         return invalid
@@ -152,15 +146,27 @@ function MarkKeyOfChannel(channel as dynamic) as dynamic
         return invalid
     end if
     kind = identity.lookup("kind")
-    if kind = "starter" and Left(id, 8) = "starter:"
-        return MarkTextOrInvalid(Mid(id, 9))
+    starterPrefix = "starter:"
+    leftoversPrefix = "leftovers:"
+    if MarkKindIs(kind, "starter") and Left(id, Len(starterPrefix)) = starterPrefix
+        return MarkTextOrInvalid(Mid(id, Len(starterPrefix) + 1))
     end if
-    if kind = "leftovers" and Left(id, 10) = "leftovers:"
-        return MarkTextOrInvalid(Mid(id, 11))
+    if MarkKindIs(kind, "leftovers") and Left(id, Len(leftoversPrefix)) = leftoversPrefix
+        return MarkTextOrInvalid(Mid(id, Len(leftoversPrefix) + 1))
     end if
     return invalid
 end function
 
+' Whether a source or identity `kind` (anything, or invalid when the member is missing) is the text `want`.
+function MarkKindIs(kind as dynamic, want as string) as boolean
+    if type(kind) <> "String" and type(kind) <> "roString"
+        return false
+    end if
+    return kind = want
+end function
+
+' The key as text, or invalid for anything that is not non-empty text. It does NOT check the file-name charset (a key is Fire's catalog key, taken as it is): a caller that builds a path or a file name from it must go
+' through MarkKeyOfFileName / MarkFileParts (or MarkAllIn) and never use the key itself as a path.
 function MarkTextOrInvalid(value as dynamic) as dynamic
     if (type(value) = "String" or type(value) = "roString") and Len(value) > 0
         return value
@@ -239,14 +245,14 @@ function MarkCodeOf(c as string) as integer
     return code
 end function
 
-' The words of `name` without stop words, punctuation or apostrophes; hyphens and other punctuation split words. Only the first 400 characters are read (a longer name is cut by the lineup at 80).
+' The words of `name` without stop words, punctuation or apostrophes; hyphens and other punctuation split words. Only the first 400 characters are read (the lineup cuts a name at 80 already), cut at a code point boundary.
 function MarkSignificantWords(name as dynamic) as object
     words = []
     if type(name) <> "String" and type(name) <> "roString"
         return words
     end if
     current = ""
-    for each c in MarkChars(Left(name, 400))
+    for each c in MarkChars(MarkCut(name, 400))
         code = MarkCodeOf(c)
         if code = 39 or code = 8217
             ' an apostrophe is dropped and does not split
@@ -267,6 +273,19 @@ function MarkSignificantWords(name as dynamic) as object
         end if
     end for
     return kept
+end function
+
+' The first `limit` characters of `text`, never ending inside a surrogate pair (a lone high surrogate is no character): the headless interpreter holds UTF-16 units, a device whole code points.
+function MarkCut(text as string, limit as integer) as string
+    if Len(text) <= limit
+        return text
+    end if
+    cut = Left(text, limit)
+    code = Asc(Right(cut, 1))
+    if code >= 55296 and code <= 56319
+        return Left(text, limit - 1)
+    end if
+    return cut
 end function
 
 function MarkIsStopWord(word as string) as boolean
@@ -416,6 +435,9 @@ function MarkUpperCode(code as integer) as integer
     if code >= 1104 and code <= 1119
         return code - 80
     end if
+    if code = 1231
+        return 1216
+    end if
     if (code >= 1120 and code <= 1153) or (code >= 1162 and code <= 1215) or (code >= 1217 and code <= 1327)
         if code >= 1217 and code <= 1230
             if code mod 2 = 0
@@ -477,6 +499,9 @@ function MarkLowerCode(code as integer) as integer
     if code >= 1024 and code <= 1039
         return code + 80
     end if
+    if code = 1216
+        return 1231
+    end if
     if (code >= 1120 and code <= 1153) or (code >= 1162 and code <= 1215) or (code >= 1217 and code <= 1327)
         if code >= 1217 and code <= 1230
             if code mod 2 = 1
@@ -494,9 +519,24 @@ end function
 
 ' ---- the bands and the guide's clash rule (feature/guide MarkInitials.kt) ----
 
+' The whole number of a channel number (any number type, cut to a whole one), 0 for anything else (a row with no number is in the first band and sorts first): a number that is not an integer cannot abort the guide.
+function MarkNumberOf(value as dynamic) as integer
+    kind = type(value)
+    if kind = "Integer" or kind = "roInt" or kind = "roInteger"
+        return value
+    end if
+    if kind = "Float" or kind = "roFloat" or kind = "Double" or kind = "roDouble" or kind = "LongInteger"
+        if value > -1000000 and value < 1000000
+            return Int(value)
+        end if
+    end if
+    return 0
+end function
+
 ' The band a channel number falls in: a band per hundred from "kids" (1 to 99) to "premium" (500 to 599), then "beyond" (Fire's Custom, 600 and up; not named "custom" because the repo keeps that word to the one place that
 ' draws a custom channel).
-function MarkBandOf(number as integer) as string
+function MarkBandOf(value as dynamic) as string
+    number = MarkNumberOf(value)
     if number < 1
         return "kids"
     end if
@@ -508,8 +548,9 @@ function MarkBandOf(number as integer) as string
     return "beyond"
 end function
 
-' The initials of each channel in `channels` ({ id, number, name }), as { <id>: initials }. Each band is processed in number order (then name). A channel whose initials are already taken in its band falls back to its
-' first word alone; if that is taken too it keeps what it has. Never more than two code points; an empty name gives "?".
+' The initials of each channel in `channels` ({ id, number, name }), as { <id>: initials }. Each band is processed in number order (then name). A channel whose initials are already taken in its band takes its first word
+' alone INSTEAD, whether or not that is taken too (Fire's assignInitials does exactly this: its tests give two channels the same fallback, "Si" and "Si"); a name with fewer than two significant words has no
+' fallback and keeps the initials it has. Never more than two code points; an empty name gives "?".
 function MarkAssignInitials(channels as object) as object
     result = {}
     result.SetModeCaseSensitive()
@@ -559,8 +600,8 @@ function MarkSortedByNumber(channels as object) as object
 end function
 
 function MarkBefore(a as object, b as object) as boolean
-    if a.number <> b.number
-        return a.number < b.number
+    if MarkNumberOf(a.number) <> MarkNumberOf(b.number)
+        return MarkNumberOf(a.number) < MarkNumberOf(b.number)
     end if
     return MarkNameText(a.name) < MarkNameText(b.name)
 end function

@@ -2200,7 +2200,7 @@ section("4n9 channels model", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 244 &&
+      ran >= 246 &&
       !out.includes("FAIL");
     record(
       "channels model",
@@ -2471,7 +2471,7 @@ jellyfinSection(
   "channel marks",
   ["ui/ChannelMarks"],
   "channelmarks.test.brs",
-  67,
+  80,
 );
 
 // 6f-1. The last channel (Roku item 6): app/LastChannel.bs, pure: the previous channel's memory, its target in the lineup and the key. Wired by LiveScene.

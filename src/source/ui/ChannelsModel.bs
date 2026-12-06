@@ -2,7 +2,7 @@
 ' The Channels screen (spec 21, channel management) with no SceneGraph and no clock: the managed lineup the screen lists, its rows and
 ' groups, the actions a row offers, the copy of every panel, the number picker, and one key press at a time. It is the port of the
 ' reference's feature/channels (the screen and its view model, and ChannelsChoices.kt's Choice list and PickerState) and is tested
-' headless (tests/channelsmodel.test.brs). The components in src/components only draw what this decides.
+' headless (tests/channelsmodel.test.brs). The components in src/components only draw what this decides. Needs ChannelMarks.bs.
 '
 ' The input is the catalog the engine builds (StarterCatalog().value), the lineup the engine built ({ channels, thin }: `hidden` is why
 ' a switched-on channel has nothing to air), the viewer's stored choices (ViewerChoices.bs) and ctx

@@ -83,7 +83,9 @@ sub Main()
     b = MarkAssignInitials([ch(8, "Spooky Sleepover"), ch(76, "Sing-Along Station")])
     check("clash: whichever is lower keeps the two-word form", at(b, 8) = "SS" and at(b, 76) = "Si")
     c = MarkAssignInitials([ch(4, "Sing Song"), ch(8, "Sing-Along Station"), ch(12, "Sing Sleep"), ch(16, "Sad Song")])
-    check("clash: a third the fallback cannot fix is kept", at(c, 4) = "SS" and at(c, 8) = "Si" and at(c, 12) = "Si" and at(c, 16) = "Sa")
+    check("clash: the fallback is taken whether or not it is free (Fire gives two channels the same fallback)", at(c, 4) = "SS" and at(c, 8) = "Si" and at(c, 12) = "Si" and at(c, 16) = "Sa")
+    g = MarkAssignInitials([ch(4, "Snow"), ch(8, "Snow")])
+    check("clash: a name with one word has no fallback and keeps what it has", at(g, 4) = "Sn" and at(g, 8) = "Sn")
     d = MarkAssignInitials([ch(8, "Sing-Along Station"), ch(108, "Sunday Showcase"), ch(299, "Slow Stories")])
     check("clash: across bands is not a clash", at(d, 8) = "SS" and at(d, 108) = "SS" and at(d, 299) = "SS")
     e = MarkAssignInitials([ch(4, "Sing Song"), ch(8, "SING SONG")])
@@ -103,19 +105,19 @@ sub Main()
 
     party = Chr(55356) + Chr(57225)
     ' on a device Chr(codePoint) of an astral code point is one character; in the headless interpreter a surrogate pair is two units: MarkChars reads both as one
-    ne = MarkAssignInitials([ch(1, party + " Party Night"), ch(2, party), ch(3, MarkRus("Привет Мир")), ch(4, MarkRus("東京 夜")), ch(5, MarkRus("Привет")), ch(6, party + "Fun")])
+    ne = MarkAssignInitials([ch(1, party + " Party Night"), ch(2, party), ch(3, ("Привет Мир")), ch(4, ("東京 夜")), ch(5, ("Привет")), ch(6, party + "Fun")])
     check("scripts: an emoji then a word", at(ne, 1) = party + "N")
     check("scripts: an emoji alone", at(ne, 2) = party)
-    check("scripts: Cyrillic two words", at(ne, 3) = MarkRus("ПМ"))
-    check("scripts: CJK two words", at(ne, 4) = MarkRus("東夜"))
-    check("scripts: Cyrillic one word", at(ne, 5) = MarkRus("Пр"))
+    check("scripts: Cyrillic two words", at(ne, 3) = ("ПМ"))
+    check("scripts: CJK two words", at(ne, 4) = ("東夜"))
+    check("scripts: Cyrillic one word", at(ne, 5) = ("Пр"))
     check("scripts: every result is one or two code points", points(at(ne, 1)) = 2 and points(at(ne, 2)) = 1 and points(at(ne, 3)) = 2 and points(at(ne, 4)) = 2 and points(at(ne, 5)) = 2 and points(at(ne, 6)) = 2)
-    check("scripts: lower case mapping of a Cyrillic second letter", MarkInitialsOf(MarkRus("ПРИВЕТ")) = MarkRus("Пр") and MarkInitialsOf(MarkRus("привет")) = MarkRus("Пр"))
-    check("scripts: Greek", MarkInitialsOf(MarkRus("ΑΒΓ Δ")) = MarkRus("ΑΔ") and MarkInitialsOf(MarkRus("αβγ")) = MarkRus("Αβ"))
-    check("scripts: Latin-1 and Latin Extended-A", MarkInitialsOf(MarkRus("élan vital")) = MarkRus("ÉV") and MarkInitialsOf(MarkRus("łódź")) = MarkRus("Łó"))
-    check("scripts: a sharp s stays (its upper case is two letters)", MarkInitialsOf(MarkRus("ß")) = MarkRus("ß"))
+    check("scripts: lower case mapping of a Cyrillic second letter", MarkInitialsOf(("ПРИВЕТ")) = ("Пр") and MarkInitialsOf(("привет")) = ("Пр"))
+    check("scripts: Greek", MarkInitialsOf(("ΑΒΓ Δ")) = ("ΑΔ") and MarkInitialsOf(("αβγ")) = ("Αβ"))
+    check("scripts: Latin-1 and Latin Extended-A", MarkInitialsOf(("élan vital")) = ("ÉV") and MarkInitialsOf(("łódź")) = ("Łó"))
+    check("scripts: a sharp s stays (its upper case is two letters)", MarkInitialsOf(("ß")) = ("ß"))
 
-    names = ["", " ", "     ", "!", "?!?!", "---", "...", "The", "A", "A & B", "&", "a", "ab", "1", "24", "24 Hours", String(200, "x"), "word word word word word word word word", party + party + party, "Latin " + MarkRus("Кириллица 日本語"), MarkRus("العربية قناة"), Chr(0) + Chr(1), MarkRus("ß"), MarkRus("ǆ ǅ"), MarkRus("İstanbul"), "O'Neil's Place", "Kids' Odds & Ends", "-a-b-c-", party + " x", MarkRus("á b́"), MarkRus("ΑΒΓ Δ")]
+    names = ["", " ", "     ", "!", "?!?!", "---", "...", "The", "A", "A & B", "&", "a", "ab", "1", "24", "24 Hours", String(200, "x"), "word word word word word word word word", party + party + party, "Latin " + ("Кириллица 日本語"), ("العربية قناة"), Chr(0) + Chr(1), ("ß"), ("ǆ ǅ"), ("İstanbul"), "O'Neil's Place", "Kids' Odds & Ends", "-a-b-c-", party + " x", ("á b́"), ("ΑΒΓ Δ")]
     boundedOk = true
     for each n in names
         got = MarkInitialsOf(n)
@@ -125,8 +127,10 @@ sub Main()
         end if
     end for
     check("bound: every name gives one or two code points, never throws", boundedOk)
+    check("bound: and the content for the plain ones", MarkInitialsOf("") = "?" and MarkInitialsOf("A & B") = "B" and MarkInitialsOf("24 Hours") = "2H" and MarkInitialsOf("O'Neil's Place") = "OP" and MarkInitialsOf("-a-b-c-") = "BC" and MarkInitialsOf("1") = "1" and MarkInitialsOf("ab") = "Ab" and MarkInitialsOf(String(200, "x")) = "Xx")
     check("bound: not text gives ?", MarkInitialsOf(invalid) = "?" and MarkInitialsOf(5) = "?")
-    check("bound: a whole band of duplicates still gives one or two", MarkAssignInitials([ch(100, "Sing Song"), ch(101, "Sing Song"), ch(102, "Sing Song")]).count() = 3)
+    dups = MarkAssignInitials([ch(100, "Sing Song"), ch(101, "Sing Song"), ch(102, "Sing Song")])
+    check("bound: a whole band of duplicates: the first keeps SS, the rest take the fallback Si", dups.count() = 3 and at(dups, 100) = "SS" and at(dups, 101) = "Si" and at(dups, 102) = "Si")
 
     ' ---- punctuation, hyphens and stop words
     p = MarkAssignInitials([ch(1, "Hey, Science!"), ch(2, "Sing-Along Station"), ch(3, "Kids' Odds & Ends"), ch(4, "tea time")])
@@ -135,6 +139,28 @@ sub Main()
     check("words: the fallback is the first word alone, or none for one word", MarkFallbackInitialsOf("Spooky Sleepover") = "Sp" and MarkFallbackInitialsOf("Snowglobe") = invalid and MarkFallbackInitialsOf(invalid) = invalid)
     check("words: a symbol is part of a word, a no-break space splits", MarkInitialsOf("C++ Lab") = "CL" and MarkInitialsOf("Tea" + Chr(160) + "Time") = "TT" and MarkInitialsOf("$ Cash") = "$C")
 
+    ' ---- a name over the 400 character cut never ends inside a surrogate pair
+    pair = Chr(55356) + Chr(57225)
+    boundary = String(399, " ") + pair
+    check("cut: a name over 400 characters is cut at a code point boundary, so no lone surrogate is a word", MarkInitialsOf(boundary) = "?" and points(MarkCut(boundary, 400)) = 399)
+    check("cut: a name that fits is whole", MarkCut("abc", 400) = "abc" and MarkCut(String(400, "x"), 400) = String(400, "x"))
+    check("cut: a longer name is cut to the limit when the cut is on a character", Len(MarkCut(String(500, "x"), 400)) = 400)
+    check("cut: words before the cut still count", MarkInitialsOf("Tea Time" + String(392, " ") + "Late Word") = "TT")
+
+    ' ---- the Cyrillic palochka and its lower case
+    check("case: U+04C0 and U+04CF map to each other", MarkUpper(Chr(1231)) = Chr(1216) and MarkLower(Chr(1216)) = Chr(1231) and MarkUpper(Chr(1216)) = Chr(1216) and MarkLower(Chr(1231)) = Chr(1231))
+    check("case: U+04C1 and U+04C2 are an upper and lower pair", MarkLower(Chr(1217)) = Chr(1218) and MarkUpper(Chr(1218)) = Chr(1217))
+
+    ' ---- a number that is not an integer cannot abort the guide's initials
+    check("number: whole numbers of any type, and nonsense as zero", MarkNumberOf(8) = 8 and MarkNumberOf(8.7) = 8 and MarkNumberOf(150.0#) = 150 and MarkNumberOf(invalid) = 0 and MarkNumberOf("x") = 0 and MarkNumberOf(1000000000000#) = 0)
+    check("number: the band of a number that is not an integer", MarkBandOf(250.5) = "drama" and MarkBandOf(invalid) = "kids" and MarkBandOf("x") = "kids" and MarkBandOf(invalid) = "kids")
+    odd = MarkAssignInitials([{ id: "a", number: invalid, name: "Sing Song" }, { id: "b", number: "x", name: "Sing Song" }, { id: "c", number: 8.5, name: "Sing Song" }])
+    check("number: the initials are worked out for rows with no usable number", odd.count() = 3 and odd.lookup("a") <> invalid)
+
+    ' ---- a source or an identity with no kind (or one that is not text) has no key
+    check("kind: a source or identity with no kind, or a kind that is not text, gives none", MarkKeyOfChannel({ id: "starter:x", source: {} }) = invalid and MarkKeyOfChannel({ id: "starter:x", source: { kind: 3, recipeKey: "x" } }) = invalid and MarkKeyOfChannel({ id: "starter:x", identity: {} }) = invalid and MarkKeyOfChannel({ id: "starter:x", identity: { kind: 3 } }) = invalid and MarkKeyOfChannel({ id: 5, identity: { kind: "starter" } }) = invalid)
+    check("kind: the bucket check follows the table", MarkBucketOfFileName("sl_004_x_32dp.png") = 32 and MarkBucketOfFileName("sl_004_x_48dp.png") = 48 and MarkBucketOfFileName("sl_004_x_64dp.png") = 64 and MarkBucketOfFileName("sl_004_x_16dp.png") = invalid and MarkBucketOfFileName("sl_004_x_032dp.png") = invalid)
+
     ' ---- the bands
     check("band: the edges", MarkBandOf(0) = "kids" and MarkBandOf(-5) = "kids" and MarkBandOf(1) = "kids" and MarkBandOf(99) = "kids" and MarkBandOf(100) = "general" and MarkBandOf(199) = "general" and MarkBandOf(200) = "drama")
     check("band: the later bands", MarkBandOf(399) = "genre" and MarkBandOf(400) = "world" and MarkBandOf(500) = "premium" and MarkBandOf(599) = "premium" and MarkBandOf(600) = "beyond" and MarkBandOf(1000) = "beyond")
@@ -142,7 +168,3 @@ sub Main()
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub
 
-' The text as the interpreter holds it. Test sources are read as UTF-8, so a literal is already right; the function is the one place to change if a literal ever has to be built from code points.
-function MarkRus(text as string) as string
-    return text
-end function

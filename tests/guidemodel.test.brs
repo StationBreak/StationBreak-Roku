@@ -870,7 +870,8 @@ sub main()
     check("marks: a row with no identity has no key (it shows initials)", markModel.rows[3].markKey = invalid)
     check("marks: the initials are worked out over the whole model (the clash goes to the higher number)", markModel.rows[0].initials = "SS" and markModel.rows[1].initials = "Sp")
     check("marks: every row has initials", markModel.rows[2].initials = "OE" and markModel.rows[3].initials = "MM")
-    check("marks: a hidden channel is no row and takes no initials", GuideBuildModel(lineupOf(base, base, [starterCh, { id: "x", number: 9, name: "Sing Song", hidden: "EmptyToday", days: [] }]), base, span).rows.count() = 1)
+    hiddenModel = GuideBuildModel(lineupOf(base, base, [starterCh, { id: "x", number: 4, name: "Sing Song", hidden: "EmptyToday", days: [] }]), base, span)
+    check("marks: a hidden channel with a LOWER number is no row and takes no initials (the visible one keeps SS)", hiddenModel.rows.count() = 1 and hiddenModel.rows[0].initials = "SS")
 
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub
