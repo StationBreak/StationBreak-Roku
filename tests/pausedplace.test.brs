@@ -294,6 +294,14 @@ sub Main()
     end for
     check("whole text: a pause at 99,999,999 ms of media is exact", PausedPlaceMsText(99999999#) = "99999.999" and PausedPlaceMsText(16777217#) = "16777.217" and PausedPlaceMsText(33554433#) = "33554.433")
 
+    check("media: a fractional in-point and cut are floored too", PausedPlaceMedia(minutes(20#), { startMs: t0(), endMs: t0() + 3600000.7, itemId: "x", mediaStartOffsetMs: 1000.5 }) = minutes(20#) and PausedPlaceMedia(0#, { startMs: t0(), endMs: t0() + 3600000.7, itemId: "x", mediaStartOffsetMs: 1000.5 }) = 1000# and PausedPlaceMedia(minutes(90#), { startMs: t0(), endMs: t0() + 3600000.7, itemId: "x", mediaStartOffsetMs: 1000.5 }) = 3601001#)
+    check("whole text: a negative reads as 0 and cannot loop for ever", PausedPlaceWholeText(-5#) = "0")
+
+    ' ---- when stopping the stream clears the kept place
+    check("stop: a place this process holds is cleared with the stream", PausedPlaceStopClears(true, false))
+    check("stop: no place of this process (a cold launch's library load stops the stream first) clears nothing", not PausedPlaceStopClears(false, false))
+    check("stop: leaving the app keeps the place", not PausedPlaceStopClears(true, true) and not PausedPlaceStopClears(false, true))
+
     ' ---- the lineup's block for a stored start
     chan = channelOfBlock("synthetic-channel-1", blockOf(0#, 60#, 0#))
     check("blockAt: the block that starts at the stored start", PausedPlaceBlockAt(chan, t0()).itemId = "synthetic-item-0001")

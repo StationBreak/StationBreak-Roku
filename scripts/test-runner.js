@@ -2318,7 +2318,7 @@ jellyfinSection(
     "platform/PausedPlaceStore",
   ],
   "registrybudget.test.brs",
-  254,
+  259,
 );
 
 // 4t. The library picker model (Roku item 3, slice 4): ui/LibraryPicker.bs, pure, over the library rules and the store's reason words.
@@ -2477,7 +2477,7 @@ jellyfinSection(
     "playback/PausedPlace",
   ],
   "pausedplace.test.brs",
-  169,
+  174,
 );
 
 jellyfinSection(
@@ -5762,14 +5762,16 @@ section("6q component script closure", () => {
         /channelId: m\.air\.channelId, block: m\.transport\.block, mediaMs: PausedPlaceMedia\(m\.transport\.mediaMs, m\.transport\.block\), savedAtMs: clockNowMs\(\)/.test(
           save,
         ) &&
-        /m\.placeLastSaveMs = piNowMs\(\)/.test(save) &&
+        /m\.placeLastSaveMs = piNowMs\(\)\s+if text <> invalid\s+m\.placeKept = true\s+PausedPlaceStoreSave\(/.test(
+          save,
+        ) &&
         /PausedPlaceStoreSave\(account\.lookup\("serverId"\), account\.lookup\("userId"\), text, clockNowMs\(\)\)/.test(
           save,
         ) &&
         count(/PausedPlaceStoreSave\(/g) === 1 &&
         count(/PausedPlaceStoreLoad\(/g) === 1 &&
         count(/PausedPlaceStoreClear\(/g) === 1 &&
-        /sub clearPlace\(\)\s+m\.placeTimer\.control = "stop"\s+PausedPlaceStoreClear\(\)\s*$/.test(
+        /sub clearPlace\(\)\s+m\.placeTimer\.control = "stop"\s+m\.placeKept = false\s+PausedPlaceStoreClear\(\)\s*$/.test(
           clear,
         ) &&
         !/placeClearPending/.test(code) &&
@@ -5785,8 +5787,10 @@ section("6q component script closure", () => {
         /if m\.restorePlace = invalid\s+clearPlace\(\)/.test(
           fnBody("emitTuned"),
         ) &&
-        /if not m\.restoring\s+clearPlace\(\)/.test(stop) &&
-        /m\.restoring = true\s+playItem\(session, what, nowMs\)\s+m\.restoring = false/.test(
+        /if PausedPlaceStopClears\(m\.placeKept, m\.leaving\)\s+clearPlace\(\)/.test(
+          stop,
+        ) &&
+        /playItem\(session, what, nowMs\)\s+if not m\.hasStream or m\.air = invalid or m\.air\.itemId <> block\.itemId or m\.air\.blockStartMs <> block\.startMs\s+clearPlace\(\)\s+return\s+end if\s+m\.placeKept = true/.test(
           restore,
         ) &&
         at("clearPlace()", fnBody("endSession")) >
@@ -5796,8 +5800,8 @@ section("6q component script closure", () => {
         /m\.restorePlace = invalid\s+m\.channel = found/.test(
           fnBody("onDeepLink"),
         ) &&
-        at("hadLink = m.pendingLink <> invalid", lineup) > -1 &&
-        at("hadLink = m.pendingLink <> invalid", lineup) <
+        at("hadLink = m.pendingLink <> invalid or m.linkSeen", lineup) > -1 &&
+        at("hadLink = m.pendingLink <> invalid or m.linkSeen", lineup) <
           at("m.pendingLink = invalid", lineup) &&
         /if previous = invalid\s+if not m\.launchPlaceDone and not hadLink\s+launchPlace\(\)\s+end if\s+m\.launchPlaceDone = true\s+end if\s+if previous = invalid or lost\s+showChannelCard\(\)\s+emitTuned\(\)/.test(
           lineup,
@@ -5807,13 +5811,21 @@ section("6q component script closure", () => {
         /if place\.channelId = m\.channel\.id\s+restoreAt\(session, place\)\s+return/.test(
           air,
         ) &&
-        /playItem\(session, what, nowMs\)\s+m\.restoring = false\s+if m\.hasStream[\s\S]*t\.mode = "behind"\s+t\.paused = true[\s\S]*m\.pauseOnPlay = true/.test(
+        /m\.placeKept = true\s+if m\.hasStream[\s\S]*t\.mode = "behind"\s+t\.paused = true[\s\S]*m\.pauseOnPlay = true/.test(
           restore,
         ) &&
         /if m\.pauseOnPlay\s+m\.pauseOnPlay = false\s+m\.video\.control = "pause"/.test(
           fnBody("onVideoState"),
         ) &&
         /m\.pauseOnPlay = false/.test(stop) &&
+        /action\.kind = "exit"\s+(?:stopReporting\(\)\s+)?cancelDead\(\)\s+m\.blockTimer\.control = "stop"\s+m\.leaving = true\s+stopStream\(\)\s+m\.top\.exitRequested = true/.test(
+          fnBody("onGuideAction"),
+        ) &&
+        /m\.launchPlaceDone = false/.test(fnBody("endSession")) &&
+        /sub onDeepLink\(\)\s+link = m\.top\.deepLink\s+if type\(link\) = "roAssociativeArray"\s+m\.linkSeen = true\s+end if/.test(
+          fnBody("onDeepLink"),
+        ) &&
+        !/m\.restoring/.test(code) &&
         !/token|baseUrl|PlaybackContent|HttpHeaders/.test(
           save + request + clear + launch + restore,
         )
@@ -5874,6 +5886,34 @@ section("6q component script closure", () => {
       );
     })(),
     "Left while live is taken before the overlay guard or the transport keys, does not go through flipTo, or the last channel is not recorded at the settle or forgotten with the lineup",
+  );
+  // PausedPlaceWholeText (item 6, 6e-3 review): a Double through CInt is a 24 bit Float on a device, and the headless interpreter has an exact CInt, so no test here can show the failure. Only the SHAPE can be pinned: the pieces
+  // are below 10000 (a divisor of 10000#, four digits of padding) and nothing hands CInt a big value. The stored text read back on the stick is the device job.
+  record(
+    "PausedPlaceWholeText builds the text from pieces below 10000 and never hands CInt a large Double",
+    (() => {
+      const text = fs.readFileSync(
+        path.join(root, "src", "source", "playback", "PausedPlace.bs"),
+        "utf-8",
+      );
+      const at = text.search(/^function PausedPlaceWholeText\(/m);
+      if (at < 0) return false;
+      const body = text.slice(at, text.indexOf("\nend function", at));
+      const code = text
+        .split("\n")
+        .filter((line) => !line.trim().startsWith("'"))
+        .join("\n");
+      return (
+        /high = PausedPlaceFloorDiv\(rest, 10000#\)/.test(body) &&
+        /piece = CInt\(rest - high \* 10000#\)\.toStr\(\)/.test(body) &&
+        /while len\(piece\) < 4/.test(body) &&
+        /if value < 0#\s+return "0"/.test(body) &&
+        (code.match(/CInt\(/g) || []).length === 2 &&
+        !/CInt\(value/.test(code) &&
+        !/100000000#/.test(code)
+      );
+    })(),
+    "PausedPlaceWholeText no longer builds the text from pieces below 10000, or a CInt of a large Double is back in PausedPlace.bs",
   );
   // The empty guide says Fire's words (GuideEmptyText), not a literal of its own.
   record(

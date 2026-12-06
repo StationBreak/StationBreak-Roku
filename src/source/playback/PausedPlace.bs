@@ -129,6 +129,10 @@ end function
 ' A whole number 0 to 2^52 held as a Double, as decimal text with no exponent (Str() adds a space and a Double's own text may use an exponent). Built from pieces below 10000: CInt() of a Double goes through a 24 bit Float on a device
 ' (JfWholeInt, LiveScene.bs), so only a value below 2^24 may be handed to it, and every piece is.
 function PausedPlaceWholeText(value as double) as string
+    ' Whole and not negative (PausedPlaceMsText refuses anything else before it gets here): a negative would never end the loop below, so it reads as 0.
+    if value < 0#
+        return "0"
+    end if
     text = ""
     rest = value
     while true
@@ -329,8 +333,8 @@ end function
 ' The media position to save for a paused place: the transport's SETTLED target `mediaMs` (the player's own position is fractional and stale after a seek), floored to a whole millisecond and clamped inside the block's media bounds
 ' (the in-point to the cut). Anything that is not a number is the in-point.
 function PausedPlaceMedia(mediaMs as dynamic, block as object) as double
-    inPointMs = TransportInPointMs(block)
-    cutMs = TransportCutMs(block)
+    inPointMs = PausedPlaceFloorDiv(TransportInPointMs(block), 1#)
+    cutMs = PausedPlaceFloorDiv(TransportCutMs(block), 1#)
     if not PausedPlaceIsNumber(mediaMs)
         return inPointMs
     end if
@@ -342,6 +346,12 @@ function PausedPlaceMedia(mediaMs as dynamic, block as object) as double
         return cutMs
     end if
     return PausedPlaceFloorDiv(value, 1#)
+end function
+
+' Whether stopping the stream clears the kept place: only when THIS process has a place in the slot (`kept`: it saved one, or restored one) and the viewer is not leaving the app (`leaving`: the guide's Exit keeps the place for the 60
+' minutes, as Fire keeps it after the screen stops). A cold launch has no place of its own yet, and the library load stops the stream (dropLineup) before the launch plan reads the slot: it must find the slot as it was left.
+function PausedPlaceStopClears(kept as boolean, leaving as boolean) as boolean
+    return kept and not leaving
 end function
 
 ' The least time between two saves of the paused place (a registry write plus Flush is about 10 ms on a device; a held step key and a run of settled steps must not become a write each). A save that falls inside the

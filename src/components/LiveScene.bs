@@ -111,7 +111,9 @@ sub init()
     m.placeTimer.observeField("fire", "onPlaceTimer")
     m.placeLastSaveMs = invalid
     m.restorePlace = invalid
-    m.restoring = false
+    m.placeKept = false
+    m.leaving = false
+    m.linkSeen = false
     m.launchPlaceDone = false
     m.pauseOnPlay = false
     m.lastChannel = LastChannelNew()
@@ -310,7 +312,7 @@ sub onLineup(event as object)
     previous = m.channel
     m.channel = m.order[0]
     ' A deep link that came before the lineup was ready picks the first channel (the lowest number otherwise); once only.
-    hadLink = m.pendingLink <> invalid
+    hadLink = m.pendingLink <> invalid or m.linkSeen
     linked = DeepLinkFind(m.order, m.pendingLink)
     m.pendingLink = invalid
     if previous = invalid and linked <> invalid
@@ -1069,8 +1071,9 @@ end function
 ' Stops the picture and drops the content node, which holds the Authorization header, so it does not stay in the node tree.
 sub stopStream()
     m.pauseOnPlay = false
-    ' Every route off a paused place goes through here (a block change, a dead program's move-on, a hold or gone card, a retry, a flip's tune, sign-out): the kept place goes with the stream, except for the restore's own start.
-    if not m.restoring
+    ' Every route off a paused place goes through here (a block change, a dead program's move-on, a hold or gone card, a retry, a flip's tune, sign-out): a place THIS process saved or restored goes with the stream. A cold launch has none yet
+    ' (the library load stops the stream before the launch plan reads the slot), and leaving the app keeps it (PausedPlaceStopClears).
+    if PausedPlaceStopClears(m.placeKept, m.leaving)
         clearPlace()
     end if
     m.finishTimer.control = "stop"
@@ -1451,6 +1454,7 @@ sub endSession()
     ' Reporting ends first, in every mode: its task holds the session, and a sign-out must stop all use of the token.
     stopReporting()
     m.restorePlace = invalid
+    m.launchPlaceDone = false
     ' The kept paused place goes with the session (the slot is the TV's, one for all accounts): another viewer never resumes it.
     clearPlace()
     stopSessionCheck()
@@ -1888,6 +1892,10 @@ end sub
 ' of input events from outside costs one stream start, not one each.
 sub onDeepLink()
     link = m.top.deepLink
+    ' A launch deep link arrives before the stored session is back and is dropped below, but it is still the viewer's intent at launch: no kept place is restored over it (launchPlace).
+    if type(link) = "roAssociativeArray"
+        m.linkSeen = true
+    end if
     if activeSession() = invalid or type(link) <> "roAssociativeArray"
         return
     end if
@@ -1954,6 +1962,8 @@ sub onGuideAction(event as object)
         stopReporting()
         cancelDead()
         m.blockTimer.control = "stop"
+        ' Leaving the app keeps a paused place for its 60 minutes (Fire keeps it after the screen stops): stopStream must not clear it.
+        m.leaving = true
         stopStream()
         m.top.exitRequested = true
     end if
@@ -2478,6 +2488,7 @@ sub savePlaceNow()
     text = PausedPlaceEncode({ channelId: m.air.channelId, block: m.transport.block, mediaMs: PausedPlaceMedia(m.transport.mediaMs, m.transport.block), savedAtMs: clockNowMs() })
     m.placeLastSaveMs = piNowMs()
     if text <> invalid
+        m.placeKept = true
         PausedPlaceStoreSave(account.lookup("serverId"), account.lookup("userId"), text, clockNowMs())
     end if
 end sub
@@ -2486,6 +2497,7 @@ end sub
 ' set on it, the next clear (every play, tune and sign-out) tries again, and a launch only ever resumes what the validator accepts for the signed-in account at the clock (an expired or another account's slot is cleared then).
 sub clearPlace()
     m.placeTimer.control = "stop"
+    m.placeKept = false
     PausedPlaceStoreClear()
 end sub
 
@@ -2516,10 +2528,13 @@ sub restoreAt(session as object, place as object)
     if block.endMs > nowMs
         armBlockTimer(nowMs, block.endMs)
     end if
-    ' The restore's own start must not clear the slot it came from (stopStream clears every other route off a paused place).
-    m.restoring = true
     playItem(session, what, nowMs)
-    m.restoring = false
+    ' The stream that is up must be the restore's own: a start that failed at once (the dead plan may even have started another item) leaves nothing to resume, so the slot is cleared and not tried again at the next launch.
+    if not m.hasStream or m.air = invalid or m.air.itemId <> block.itemId or m.air.blockStartMs <> block.startMs
+        clearPlace()
+        return
+    end if
+    m.placeKept = true
     if m.hasStream
         t = LiveTransportNew({ startMs: block.startMs, endMs: block.endMs, itemId: block.itemId, mediaStartOffsetMs: block.mediaStartOffsetMs })
         t.mode = "behind"
