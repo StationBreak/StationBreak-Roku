@@ -5,7 +5,7 @@
 function JfParserNames() as object
     return [
         "publicInfo", "authResult", "userMe", "quickConnectEnabled", "quickConnectInitiate", "quickConnectPoll", "libraries",
-        "itemsPage", "seriesPage", "series", "collectionsPage", "collectionMembersPage", "playbackInfo", "logout", "stopEncoding", "reported", "userData"
+        "itemsPage", "seriesPage", "series", "collectionsPage", "collectionMembersPage", "itemDetails", "playbackInfo", "logout", "stopEncoding", "reported", "userData"
     ]
 end function
 
@@ -55,6 +55,8 @@ function JfParseAnswer(kind as dynamic, response as dynamic, args as dynamic) as
             return JfFail("Unknown")
         end if
         return JfParseCollectionMembersPage(response, args.startIndex, args.limit)
+    else if JfSame(kind, "itemDetails")
+        return JfParseItemDetails(response, args.lookup("asked"))
     else if JfSame(kind, "playbackInfo")
         return JfParsePlaybackInfo(response)
     else if JfSame(kind, "logout")

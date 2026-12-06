@@ -2592,7 +2592,7 @@ jellyfinSection(
     "jellyfin/JfItemsWire",
   ],
   "jfrequests.test.brs",
-  250,
+  314,
 );
 
 jellyfinSection(
@@ -2658,7 +2658,7 @@ jellyfinSection(
     "jellyfin/JfItemsWire",
   ],
   "jfitems.test.brs",
-  200,
+  307,
 );
 
 jellyfinSection(
@@ -5993,6 +5993,46 @@ section("6q component script closure", () => {
       );
     })(),
     "the guide's Exit no longer sets exitRequested last in its branch, the field lost alwaysNotify, main.bs stopped observing the live scene's own field or the scene's alias, or main.bs decides the exit event without ExitRequestIs",
+  );
+  // Item details for the info panel (a new authenticated request path): the request carries the token in the header only (authHeader), asks for nothing but the overview and genres, and the parser and its text cleaners
+  // log nothing (no print and no JfDebug call), so no id or text from the server can reach a log.
+  record(
+    "the item details request is token-bearing with only the overview and genres, and its parser and cleaners log nothing",
+    (() => {
+      const strip = (text) =>
+        text
+          .split("\n")
+          .filter((line) => !line.trim().startsWith("'"))
+          .join("\n");
+      const wire = strip(
+        fs.readFileSync(
+          path.join(root, "src", "source", "jellyfin", "JfItemsWire.bs"),
+          "utf-8",
+        ),
+      );
+      const requests = strip(
+        fs.readFileSync(
+          path.join(root, "src", "source", "jellyfin", "JfRequests.bs"),
+          "utf-8",
+        ),
+      );
+      const part = wire.slice(wire.indexOf("function JfMaxOverviewChars"));
+      const req = requests.slice(
+        requests.indexOf("function JfReqItemDetails"),
+        requests.indexOf(
+          "end function",
+          requests.indexOf("function JfReqItemDetails"),
+        ),
+      );
+      return (
+        part.length > 1000 &&
+        !/\bprint\b|JfDebug|\.log\b/i.test(part) &&
+        /\[\["userId", user\], \["fields", "Overview,Genres"\]\], invalid, "authHeader", invalid/.test(
+          req,
+        )
+      );
+    })(),
+    "the item details request is not token-bearing in the header only, asks for more than the overview and genres, or the details parser or its cleaners print or trace",
   );
   // The program info (item 6, 6f-2b part 2): modal while up (before the transport keys), opened by Right while live (after them, before the last channel, with a paused transport counting as behind), closed by every route that changes
   // what is on or what owns the keys, content from InfoPanelFor (the guide panel's own details); the component takes no focus and its scroll action notifies on every set.
