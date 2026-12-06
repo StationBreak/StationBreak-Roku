@@ -6033,6 +6033,7 @@ section("6q component script closure", () => {
       );
     })(),
     "the item details request is not token-bearing in the header only, asks for more than the overview and genres, or the details parser or its cleaners print or trace",
+  );
   // Device finding (Streaming Stick, firmware 15.3.4, main 44390fb): a scene.findNode before screen.show() in Main() blocks forever (the exit log says "roSGNode.FindNode: Rendezvous aborted for Scene") and the channel hangs on the
   // splash. So in Main() no findNode of the scene may come before screen.show(), and the only scene call before it is the observer of the scene's own exitRequested alias (which e2367f2 ran fine on the stick).
   record(
