@@ -64,3 +64,32 @@ function InfoPanelScroll(offset as integer, totalLines as integer, visibleLines 
     end if
     return result
 end function
+
+' Whether the viewer is behind live for the keys' sake: the transport's mode is behind OR it is paused (a pause always sets both, but a paused transport is never live for Right: there Right is the step ahead).
+function InfoPanelBehind(t as dynamic) as boolean
+    if type(t) <> "roAssociativeArray"
+        return false
+    end if
+    return t.lookup("mode") = "behind" or t.lookup("paused") = true
+end function
+
+' The lines of the overview from the heights the label reports (`textHeight` of the whole laid-out text, `lineHeight` of one line, both in pixels): rounded UP, 0 for no text or a line height that makes no sense.
+function InfoPanelTotalLines(textHeight as integer, lineHeight as integer) as integer
+    if lineHeight <= 0 or textHeight <= 0
+        return 0
+    end if
+    return (textHeight + lineHeight - 1) \ lineHeight
+end function
+
+' The whole lines that fit in a view `viewHeight` pixels high.
+function InfoPanelVisibleLines(viewHeight as integer, lineHeight as integer) as integer
+    if lineHeight <= 0 or viewHeight <= 0
+        return 0
+    end if
+    return viewHeight \ lineHeight
+end function
+
+' The y of the overview label when `offsetLines` lines are scrolled off the top of a view whose top is `topY`.
+function InfoPanelLabelY(topY as integer, offsetLines as integer, lineHeight as integer) as integer
+    return topY - offsetLines * lineHeight
+end function

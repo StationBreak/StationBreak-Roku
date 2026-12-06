@@ -1,0 +1,96 @@
+sub init()
+    m.channelLine = m.top.findNode("channelLine")
+    m.title = m.top.findNode("title")
+    m.subtitle = m.top.findNode("subtitle")
+    m.timeStart = m.top.findNode("timeStart")
+    m.timeLeft = m.top.findNode("timeLeft")
+    m.timeEnd = m.top.findNode("timeEnd")
+    m.timeLine = m.top.findNode("timeLine")
+    m.barBack = m.top.findNode("barBack")
+    m.barFill = m.top.findNode("barFill")
+    m.overview = m.top.findNode("overview")
+    m.lineProbe = m.top.findNode("lineProbe")
+    m.measureTimer = m.top.findNode("measureTimer")
+    m.measureTimer.observeField("fire", "onMeasure")
+    m.offset = 0
+    m.lines = 0
+    m.visibleLines = 0
+    m.top.visible = false
+end sub
+
+' Shows the panel for a new `details` (InfoPanelFor's): every read is a lookup with a type guard (a missing or wrong-typed field is empty text or no fill, never an error), the overview goes back to its first line and is measured.
+sub onDetails()
+    details = m.top.details
+    if details = invalid
+        m.top.visible = false
+        return
+    end if
+    m.channelLine.text = infoText(details, "channelLine")
+    m.title.text = infoText(details, "title")
+    m.subtitle.text = infoText(details, "subtitle")
+    ' A programme on now has its start, the minutes left and its end across one row with a progress bar (Fire's NowTimes); anything else has the slot line (Fire's LaterTimes).
+    onNow = details.lookup("onNow") = true
+    m.timeStart.visible = onNow
+    m.timeLeft.visible = onNow
+    m.timeEnd.visible = onNow
+    m.barBack.visible = onNow
+    m.barFill.visible = onNow
+    m.timeLine.visible = not onNow
+    m.timeStart.text = infoText(details, "timeStart")
+    m.timeLeft.text = infoText(details, "timeLeft")
+    m.timeEnd.text = infoText(details, "timeEnd")
+    m.timeLine.text = infoText(details, "timeLine")
+    progress = details.lookup("progress")
+    fill = 0
+    if type(progress) = "Double" or type(progress) = "roDouble" or type(progress) = "Float" or type(progress) = "roFloat"
+        fill = GuideBannerFill(progress, 1664)
+    end if
+    m.barFill.width = fill
+    m.overview.text = infoText(details, "overview")
+    m.offset = 0
+    m.top.scrollable = false
+    m.top.visible = true
+    place()
+    m.measureTimer.control = "stop"
+    m.measureTimer.control = "start"
+end sub
+
+' One line up or down (InfoPanelScroll keeps it inside the text); only when the overview overflows.
+sub onScroll()
+    if not m.top.scrollable
+        return
+    end if
+    m.offset = InfoPanelScroll(m.offset, m.lines, m.visibleLines, m.top.scrollAction)
+    place()
+end sub
+
+sub onMeasure()
+    if m.top.visible
+        measure()
+    end if
+end sub
+
+' Reads the laid-out heights (the whole text, one line) and the window's, and says whether the overview overflows. A line is the height of the probe label, which has one line of the same font.
+sub measure()
+    lineHeight = Int(m.lineProbe.boundingRect().height)
+    m.lines = InfoPanelTotalLines(Int(m.overview.boundingRect().height), lineHeight)
+    m.visibleLines = InfoPanelVisibleLines(540, lineHeight)
+    m.top.scrollable = InfoPanelOverflows(m.lines, m.visibleLines)
+    m.offset = InfoPanelScroll(m.offset, m.lines, m.visibleLines, "none")
+    place()
+end sub
+
+' Puts the overview label at its scrolled place: whole lines off the top of the window.
+sub place()
+    lineHeight = Int(m.lineProbe.boundingRect().height)
+    m.overview.translation = [0, InfoPanelLabelY(0, m.offset, lineHeight)]
+end sub
+
+' The text of `details`'s field `key`, or "" when it is missing or not text.
+function infoText(details as object, key as string) as string
+    value = details.lookup(key)
+    if type(value) = "String" or type(value) = "roString"
+        return value
+    end if
+    return ""
+end function

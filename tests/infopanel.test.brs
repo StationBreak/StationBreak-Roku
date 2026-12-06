@@ -88,5 +88,21 @@ sub main()
     check("scroll: nonsense sizes keep it at 0", InfoPanelScroll(2, -1, 4, "scrollDown") = 0 and InfoPanelScroll(2, 10, 0, "scrollDown") = 0)
     check("scroll: overflow means there is more text than fits", InfoPanelOverflows(10, 4) and not InfoPanelOverflows(4, 4) and not InfoPanelOverflows(3, 4) and not InfoPanelOverflows(0, 0))
 
+    ' ---- Right while paused or behind is NOT the info key: a transport counts as behind when its mode is behind OR it is paused (a fresh pause at the live edge too)
+    check("behind: a live transport is not behind", not InfoPanelBehind({ mode: "live", paused: false }))
+    check("behind: a behind transport is", InfoPanelBehind({ mode: "behind", paused: false }))
+    check("behind: a paused transport is, whatever its mode says", InfoPanelBehind({ mode: "live", paused: true }) and InfoPanelBehind({ mode: "behind", paused: true }))
+    check("behind: no transport is live", not InfoPanelBehind(invalid) and not InfoPanelBehind({}) and not InfoPanelBehind("x"))
+    check("behind: with that, Right opens the info only for a live transport", InfoPanelOpensOn("right", InfoPanelBehind({ mode: "live", paused: false })) and not InfoPanelOpensOn("right", InfoPanelBehind({ mode: "live", paused: true })))
+
+    ' ---- the lines of the overview: whole lines from the measured heights
+    check("lines: a text a bit taller than three lines is four", InfoPanelTotalLines(100, 30) = 4)
+    check("lines: an exact multiple is not rounded up", InfoPanelTotalLines(90, 30) = 3)
+    check("lines: no text is no lines", InfoPanelTotalLines(0, 30) = 0)
+    check("lines: a line height that makes no sense is no lines", InfoPanelTotalLines(100, 0) = 0 and InfoPanelTotalLines(100, -3) = 0 and InfoPanelTotalLines(-5, 30) = 0)
+    check("view: the whole lines that fit", InfoPanelVisibleLines(440, 30) = 14 and InfoPanelVisibleLines(30, 30) = 1 and InfoPanelVisibleLines(29, 30) = 0)
+    check("view: nonsense is none", InfoPanelVisibleLines(440, 0) = 0 and InfoPanelVisibleLines(-1, 30) = 0)
+    check("place: the text moves up by whole lines", InfoPanelLabelY(520, 0, 30) = 520 and InfoPanelLabelY(520, 3, 30) = 430)
+
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub
