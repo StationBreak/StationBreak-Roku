@@ -93,3 +93,41 @@ end function
 function InfoPanelLabelY(topY as integer, offsetLines as integer, lineHeight as integer) as integer
     return topY - offsetLines * lineHeight
 end function
+
+' The overview window's width and height in pixels (one place: the clip, the progress bar and the line count all read it).
+function InfoPanelViewWidth() as integer
+    return 1664
+end function
+
+function InfoPanelViewHeight() as integer
+    return 540
+end function
+
+' The height of the clip over the overview: whole lines only (a sliver of the next line would show under a taller clip); the full view when no line height is known yet.
+function InfoPanelClipHeight(viewHeight as integer, lineHeight as integer) as integer
+    lines = InfoPanelVisibleLines(viewHeight, lineHeight)
+    if lines <= 0
+        return viewHeight
+    end if
+    return lines * lineHeight
+end function
+
+' Whether to measure again: the overview has text but the label reports no height yet (it has not laid out), and fewer than `maxTries` measures have been made since the text was set.
+function InfoPanelMeasureAgain(textLength as integer, textHeight as integer, tries as integer, maxTries as integer) as boolean
+    return textLength > 0 and textHeight <= 0 and tries < maxTries
+end function
+
+' What a key does at the live screen as far as the info is concerned: "modal" while the panel is up (the panel takes every key; InfoPanelKey says what it does), "open" for Right while LIVE with a stream and a transport (nothing playing is nothing to
+' show info of), otherwise "pass" (not the info's key: the scene goes on to the transport keys and the rest). The guide and the Channels screen own their keys: always "pass". Right while paused or behind is "pass", and LiveTransportKeyRoute makes it the scrub.
+function InfoPanelKeyRoute(infoUp as boolean, guideUp as boolean, channelsUp as boolean, hasStream as boolean, transport as dynamic, key as string) as string
+    if guideUp or channelsUp
+        return "pass"
+    end if
+    if infoUp
+        return "modal"
+    end if
+    if hasStream and type(transport) = "roAssociativeArray" and InfoPanelOpensOn(key, InfoPanelBehind(transport))
+        return "open"
+    end if
+    return "pass"
+end function

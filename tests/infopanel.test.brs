@@ -104,5 +104,28 @@ sub main()
     check("view: nonsense is none", InfoPanelVisibleLines(440, 0) = 0 and InfoPanelVisibleLines(-1, 30) = 0)
     check("place: the text moves up by whole lines", InfoPanelLabelY(520, 0, 30) = 520 and InfoPanelLabelY(520, 3, 30) = 430)
 
+    ' ---- the route of a key: the scene asks it once, before the transport keys (the real transport here, so Right while paused is shown to be the scrub and not the info)
+    block = { startMs: 0#, endMs: 1800000#, itemId: hid(1), mediaStartOffsetMs: 0# }
+    live = LiveTransportNew(block)
+    paused = LiveTransportNew(block)
+    paused.paused = true
+    behind = LiveTransportNew(block)
+    behind.mode = "behind"
+    check("route: Right while live with a stream opens", InfoPanelKeyRoute(false, false, false, true, live, "right") = "open")
+    check("route: Right while paused does NOT open and is the scrub step ahead", InfoPanelKeyRoute(false, false, false, true, paused, "right") = "pass" and LiveTransportKeyRoute(paused, "right").kind = "step" and LiveTransportKeyRoute(paused, "right").direction = "ahead")
+    check("route: Right while behind does not open", InfoPanelKeyRoute(false, false, false, true, behind, "right") = "pass")
+    check("route: Left while paused is the scrub back, not the info's", InfoPanelKeyRoute(false, false, false, true, paused, "left") = "pass" and LiveTransportKeyRoute(paused, "left").direction = "back")
+    check("route: no stream or no transport opens nothing", InfoPanelKeyRoute(false, false, false, false, live, "right") = "pass" and InfoPanelKeyRoute(false, false, false, true, invalid, "right") = "pass")
+    check("route: the guide and the Channels screen own their keys", InfoPanelKeyRoute(false, true, false, true, live, "right") = "pass" and InfoPanelKeyRoute(false, false, true, true, live, "right") = "pass" and InfoPanelKeyRoute(true, true, false, true, live, "back") = "pass")
+    check("route: other keys while live are not the info's", InfoPanelKeyRoute(false, false, false, true, live, "left") = "pass" and InfoPanelKeyRoute(false, false, false, true, live, "up") = "pass" and InfoPanelKeyRoute(false, false, false, true, live, "OK") = "pass")
+    check("route: while the panel is up every key is the panel's, whatever the transport", InfoPanelKeyRoute(true, false, false, true, live, "back") = "modal" and InfoPanelKeyRoute(true, false, false, true, paused, "play") = "modal" and InfoPanelKeyRoute(true, false, false, false, invalid, "left") = "modal")
+
+    ' ---- the clip over the overview is whole lines; the retry of a measure
+    check("clip: whole lines only", InfoPanelClipHeight(540, 40) = 520 and InfoPanelClipHeight(540, 36) = 540 and InfoPanelClipHeight(540, 35) = 525)
+    check("clip: no line height yet keeps the full view", InfoPanelClipHeight(540, 0) = 540 and InfoPanelClipHeight(540, -1) = 540)
+    check("clip: the view is the one set of numbers", InfoPanelViewWidth() = 1664 and InfoPanelViewHeight() = 540)
+    check("measure: text with no height yet is measured again, up to the tries", InfoPanelMeasureAgain(200, 0, 0, 5) and InfoPanelMeasureAgain(200, 0, 4, 5) and not InfoPanelMeasureAgain(200, 0, 5, 5))
+    check("measure: a height, or no text, is not measured again", not InfoPanelMeasureAgain(200, 90, 0, 5) and not InfoPanelMeasureAgain(0, 0, 0, 5))
+
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

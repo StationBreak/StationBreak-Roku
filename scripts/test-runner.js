@@ -2493,9 +2493,14 @@ jellyfinSection(
 jellyfinSection(
   "4zg info panel",
   "info panel",
-  ["ui/GuideModel", "ui/InfoPanel"],
+  [
+    "ui/GuideModel",
+    "ui/InfoPanel",
+    "playback/TransportMath",
+    "playback/LiveTransport",
+  ],
   "infopanel.test.brs",
-  41,
+  54,
 );
 
 jellyfinSection(
@@ -6017,17 +6022,22 @@ section("6q component script closure", () => {
       );
       return (
         at("if m.guideOpen or m.channelsOpen", hk) > -1 &&
-        at("if m.guideOpen or m.channelsOpen", hk) < at("if m.infoOpen", hk) &&
-        at("if m.infoOpen", hk) < at("if transportKey(key)", hk) &&
-        at("if transportKey(key)", hk) <
-          at("InfoPanelOpensOn(key, InfoPanelBehind(m.transport))", hk) &&
-        at("InfoPanelOpensOn(key, InfoPanelBehind(m.transport))", hk) <
-          at("LastChannelKeyIs(", hk) &&
-        /if m\.infoOpen\s+act = InfoPanelKey\(key, m\.infoPanel\.scrollable\)\s+if act = "close"\s+closeInfo\(\)\s+else if act <> "none"\s+m\.infoPanel\.scrollAction = act\s+end if\s+return true\s+end if/.test(
+        at("if m.guideOpen or m.channelsOpen", hk) <
+          at(
+            "InfoPanelKeyRoute(m.infoOpen, m.guideOpen, m.channelsOpen, m.hasStream, m.transport, key)",
+            hk,
+          ) &&
+        at("InfoPanelKeyRoute(", hk) < at('if route = "modal"', hk) &&
+        at('if route = "modal"', hk) < at('if route = "open"', hk) &&
+        at('if route = "open"', hk) < at("if transportKey(key)", hk) &&
+        at("if transportKey(key)", hk) < at("LastChannelKeyIs(", hk) &&
+        /if route = "modal"\s+act = InfoPanelKey\(key, m\.infoPanel\.scrollable\)\s+if act = "close"\s+closeInfo\(\)\s+else if act <> "none"\s+m\.infoPanel\.scrollAction = act\s+end if\s+return true\s+end if/.test(
           hk,
         ) &&
-        /if InfoPanelOpensOn\(key, InfoPanelBehind\(m\.transport\)\)\s+return openInfo\(\)\s+end if/.test(
-          hk,
+        /if route = "open"\s+return openInfo\(\)\s+end if/.test(hk) &&
+        !/InfoPanelOpensOn|InfoPanelBehind/.test(hk) &&
+        /function openInfo\(\) as boolean\s+if not m\.hasStream or m\.transport = invalid\s+return false\s+end if\s+channelId = invalid/.test(
+          fnBody("openInfo"),
         ) &&
         /info = InfoPanelFor\(m\.model, channelId, sittingNowMs\(\), m\.offsetMinutes\)\s+if not info\.ok\s+return false\s+end if\s+m\.infoOpen = true\s+m\.infoPanel\.details = info\.details/.test(
           fnBody("openInfo"),
@@ -6041,8 +6051,31 @@ section("6q component script closure", () => {
           "dropLineup",
           "openGuide",
           "openChannels",
+          "openEmptyGuide",
+          "onStreamChanged",
+          "onVideoState",
           "stopStream",
         ].every((name) => /closeInfo\(\)/.test(fnBody(name))) &&
+        // Every place the stream is dropped without stopStream closes the info beside it, and a programme boundary (airNow, playItem) goes through stopStream.
+        /m\.hasStream = false\s+closeInfo\(\)/.test(
+          fnBody("onStreamChanged"),
+        ) &&
+        /m\.hasStream = false\s+closeInfo\(\)/.test(fnBody("onVideoState")) &&
+        /stopStream\(\)\s+showChannelLine\("One moment"\)/.test(
+          fnBody("airNow"),
+        ) &&
+        /\n    stopStream\(\)\n    if what\.action = "hold"/.test(
+          fnBody("airNow"),
+        ) &&
+        /result = PlaybackContent\(input, what\.offsetMs\)\s+stopStream\(\)/.test(
+          fnBody("playItem"),
+        ) &&
+        /m\.measureTimer\.control = "stop"/.test(
+          fs.readFileSync(
+            path.join(root, "src", "components", "InfoPanel.bs"),
+            "utf-8",
+          ),
+        ) &&
         !/setFocus|focusable|observeField\("focusedChild"/.test(
           panelXml +
             fs.readFileSync(

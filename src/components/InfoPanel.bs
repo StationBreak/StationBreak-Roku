@@ -12,6 +12,10 @@ sub init()
     m.lineProbe = m.top.findNode("lineProbe")
     m.measureTimer = m.top.findNode("measureTimer")
     m.measureTimer.observeField("fire", "onMeasure")
+    m.window = m.top.findNode("window")
+    m.window.clippingRect = [0, 0, InfoPanelViewWidth(), InfoPanelViewHeight()]
+    m.top.observeField("visible", "onVisible")
+    m.tries = 0
     m.offset = 0
     m.lines = 0
     m.visibleLines = 0
@@ -41,18 +45,22 @@ sub onDetails()
     m.timeEnd.text = infoText(details, "timeEnd")
     m.timeLine.text = infoText(details, "timeLine")
     progress = details.lookup("progress")
-    fill = 0
-    if type(progress) = "Double" or type(progress) = "roDouble" or type(progress) = "Float" or type(progress) = "roFloat"
-        fill = GuideBannerFill(progress, 1664)
-    end if
-    m.barFill.width = fill
+    m.barFill.width = GuideBannerFill(progress, InfoPanelViewWidth())
     m.overview.text = infoText(details, "overview")
     m.offset = 0
     m.top.scrollable = false
     m.top.visible = true
     place()
+    m.tries = 0
     m.measureTimer.control = "stop"
     m.measureTimer.control = "start"
+end sub
+
+' A hidden panel measures nothing: the scene hides it on every close, so the timer goes with it.
+sub onVisible()
+    if not m.top.visible
+        m.measureTimer.control = "stop"
+    end if
 end sub
 
 ' One line up or down (InfoPanelScroll keeps it inside the text); only when the overview overflows.
@@ -65,8 +73,15 @@ sub onScroll()
 end sub
 
 sub onMeasure()
-    if m.top.visible
-        measure()
+    if not m.top.visible
+        return
+    end if
+    measure()
+    ' A label whose text was just set may not report its height yet: measure again a few times so a long overview still scrolls.
+    m.tries = m.tries + 1
+    if InfoPanelMeasureAgain(Len(m.overview.text), Int(m.overview.boundingRect().height), m.tries, 5)
+        m.measureTimer.control = "stop"
+        m.measureTimer.control = "start"
     end if
 end sub
 
@@ -74,7 +89,9 @@ end sub
 sub measure()
     lineHeight = Int(m.lineProbe.boundingRect().height)
     m.lines = InfoPanelTotalLines(Int(m.overview.boundingRect().height), lineHeight)
-    m.visibleLines = InfoPanelVisibleLines(540, lineHeight)
+    m.visibleLines = InfoPanelVisibleLines(InfoPanelViewHeight(), lineHeight)
+    ' Whole lines only under the clip, so no sliver of the next line shows.
+    m.window.clippingRect = [0, 0, InfoPanelViewWidth(), InfoPanelClipHeight(InfoPanelViewHeight(), lineHeight)]
     m.top.scrollable = InfoPanelOverflows(m.lines, m.visibleLines)
     m.offset = InfoPanelScroll(m.offset, m.lines, m.visibleLines, "none")
     place()

@@ -936,6 +936,7 @@ sub onStreamChanged()
     if url = ""
         m.video.control = "stop"
         m.hasStream = false
+        closeInfo()
         showChannelCard()
         return
     end if
@@ -990,6 +991,7 @@ sub onVideoState()
         ' What the retry needs is read before the stream is dropped: the transport and where the picture was.
         captureRetry()
         m.hasStream = false
+        closeInfo()
         if activeSession() <> invalid and m.sessionContent = true
             ' An error on the stream this scene built from the session. The reference signs out on a 401 or 403 here (no fallback), but the
             ' Roku player does not give the HTTP status (on a device, a revoked token showed category "http" with errcode 2), nor which
@@ -1820,6 +1822,7 @@ function openEmptyGuide() as boolean
     nowMs = clockNowMs()
     m.guide.utcOffsetMinutes = m.offsetMinutes
     m.guide.nowSeconds = clockNowSeconds()
+    closeInfo()
     m.guide.playingChannelId = ""
     m.guide.model = GuideBuildModel({ channels: [], items: {} }, nowMs, GuideWindowSpanMs())
     m.guideOpen = true
@@ -2096,7 +2099,8 @@ function handleKey(key as string, press as boolean) as boolean
         return openEmptyGuide()
     end if
     ' The program info is modal while it is up (nothing acts on a picture the viewer is reading over): Back, OK, Right and Options close it, Up and Down scroll a long overview, every other key is taken and does nothing.
-    if m.infoOpen
+    route = InfoPanelKeyRoute(m.infoOpen, m.guideOpen, m.channelsOpen, m.hasStream, m.transport, key)
+    if route = "modal"
         act = InfoPanelKey(key, m.infoPanel.scrollable)
         if act = "close"
             closeInfo()
@@ -2105,12 +2109,12 @@ function handleKey(key as string, press as boolean) as boolean
         end if
         return true
     end if
+    ' Right while LIVE with a stream (a paused or behind transport is not live: there Right is the scrub, which transportKey takes) shows the playing programme's info.
+    if route = "open"
+        return openInfo()
+    end if
     if transportKey(key)
         return true
-    end if
-    ' Right while LIVE (a paused or behind transport is not live: there Right is the step ahead and transportKey took it above) shows the playing programme's info.
-    if InfoPanelOpensOn(key, InfoPanelBehind(m.transport))
-        return openInfo()
     end if
     if LastChannelKeyIs(key, LiveTransportIsBehind(m.transport))
         ' Left while live: the channel before this one (Fire's Menu and Last Channel keys). Nothing to go to leaves the key unhandled.
@@ -2574,6 +2578,9 @@ end sub
 
 ' Shows the playing programme's info (the guide panel's own details); false (the key is left unhandled) when there is nothing to show.
 function openInfo() as boolean
+    if not m.hasStream or m.transport = invalid
+        return false
+    end if
     channelId = invalid
     if m.air <> invalid
         channelId = m.air.channelId
