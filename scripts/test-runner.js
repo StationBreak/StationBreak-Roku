@@ -2500,7 +2500,7 @@ jellyfinSection(
     "playback/LiveTransport",
   ],
   "infopanel.test.brs",
-  54,
+  63,
 );
 
 jellyfinSection(
@@ -6031,15 +6031,30 @@ section("6q component script closure", () => {
         at('if route = "modal"', hk) < at('if route = "show"', hk) &&
         at('if route = "show"', hk) < at("if transportKey(key)", hk) &&
         at("if transportKey(key)", hk) < at("LastChannelKeyIs(", hk) &&
-        /if route = "modal"\s+act = InfoPanelKey\(key, m\.infoPanel\.scrollable\)\s+if act = "close"\s+closeInfo\(\)\s+else if act <> "none"\s+m\.infoPanel\.scrollAction = act\s+end if\s+return true\s+end if/.test(
+        /if route = "modal"\s+if InfoPanelSwallowsKey\(key, m\.infoRightHeld\)\s+return true\s+end if\s+act = InfoPanelKey\(key, m\.infoPanel\.scrollable\)\s+if act = "close"\s+closeInfo\(\)\s+else if act <> "none"\s+m\.infoPanel\.scrollAction = act\s+end if\s+return true\s+end if/.test(
           hk,
         ) &&
         /if route = "show"\s+return openInfo\(\)\s+end if/.test(hk) &&
+        /if route = "modal"\s+if InfoPanelSwallowsKey\(key, m\.infoRightHeld\)\s+return true\s+end if\s+act = InfoPanelKey/.test(
+          hk,
+        ) &&
+        /m\.infoRightHeld = InfoPanelHeldAfter\(m\.infoRightHeld, key, press\)/.test(
+          hk,
+        ) &&
+        /m\.infoRightHeld = true\s+m\.infoPanel\.visible = true\s+m\.infoPanel\.details = info\.details/.test(
+          fnBody("openInfo"),
+        ) &&
+        !/m\.top\.visible = true/.test(
+          fs.readFileSync(
+            path.join(root, "src", "components", "InfoPanel.bs"),
+            "utf-8",
+          ),
+        ) &&
         !/InfoPanelOpensOn|InfoPanelBehind/.test(hk) &&
         /function openInfo\(\) as boolean\s+if not m\.hasStream or m\.transport = invalid\s+return false\s+end if\s+channelId = invalid/.test(
           fnBody("openInfo"),
         ) &&
-        /info = InfoPanelFor\(m\.model, channelId, sittingNowMs\(\), m\.offsetMinutes\)\s+if not info\.ok\s+return false\s+end if\s+m\.infoOpen = true\s+m\.infoPanel\.details = info\.details/.test(
+        /info = InfoPanelFor\(m\.model, channelId, sittingNowMs\(\), m\.offsetMinutes\)\s+if not info\.ok\s+return false\s+end if\s+m\.infoOpen = true\s+m\.infoRightHeld = true\s+m\.infoPanel\.visible = true\s+m\.infoPanel\.details = info\.details/.test(
           fnBody("openInfo"),
         ) &&
         /m\.infoOpen = false\s+m\.infoPanel\.visible = false/.test(

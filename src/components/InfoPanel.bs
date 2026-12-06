@@ -22,7 +22,7 @@ sub init()
     m.top.visible = false
 end sub
 
-' Shows the panel for a new `details` (InfoPanelFor's): every read is a lookup with a type guard (a missing or wrong-typed field is empty text or no fill, never an error), the overview goes back to its first line and is measured.
+' Fills the panel for a new `details` (InfoPanelFor's): every read is a lookup with a type guard (a missing or wrong-typed field is empty text or no fill, never an error), the overview goes back to its first line and is measured.
 sub onDetails()
     details = m.top.details
     if details = invalid
@@ -49,7 +49,7 @@ sub onDetails()
     m.overview.text = infoText(details, "overview")
     m.offset = 0
     m.top.scrollable = false
-    m.top.visible = true
+    ' The scene owns whether the panel is shown (it sets `visible` itself): a details change that arrives after a close fills the text of a hidden panel and cannot show it again.
     place()
     m.tries = 0
     m.measureTimer.control = "stop"
@@ -79,7 +79,7 @@ sub onMeasure()
     measure()
     ' A label whose text was just set may not report its height yet: measure again a few times so a long overview still scrolls.
     m.tries = m.tries + 1
-    if InfoPanelMeasureAgain(Len(m.overview.text), Int(m.overview.boundingRect().height), m.tries, 5)
+    if InfoPanelMeasureAgain(Len(m.overview.text), Int(m.overview.boundingRect().height), Int(m.lineProbe.boundingRect().height), m.tries, 5)
         m.measureTimer.control = "stop"
         m.measureTimer.control = "start"
     end if

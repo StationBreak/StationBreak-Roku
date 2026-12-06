@@ -112,9 +112,26 @@ function InfoPanelClipHeight(viewHeight as integer, lineHeight as integer) as in
     return lines * lineHeight
 end function
 
-' Whether to measure again: the overview has text but the label reports no height yet (it has not laid out), and fewer than `maxTries` measures have been made since the text was set.
-function InfoPanelMeasureAgain(textLength as integer, textHeight as integer, tries as integer, maxTries as integer) as boolean
-    return textLength > 0 and textHeight <= 0 and tries < maxTries
+' Whether to measure again: the overview has text but the overview label or the one-line probe reports no height yet (it has not laid out), and fewer than `maxTries` measures have been made since the text was set.
+function InfoPanelMeasureAgain(textLength as integer, textHeight as integer, lineHeight as integer, tries as integer, maxTries as integer) as boolean
+    return textLength > 0 and (textHeight <= 0 or lineHeight <= 0) and tries < maxTries
+end function
+
+' A held Right repeats its press: the press that opened the panel must not be followed by a repeat that closes it. `held` is true from the opening press until Right is released (or another key is pressed, so a lost release cannot
+' leave Right dead); while it is, a Right press is swallowed (the panel stays up). Roku's key event carries no repeat flag, so the release is the signal.
+function InfoPanelSwallowsKey(key as string, held as boolean) as boolean
+    return held and key = "right"
+end function
+
+' `held` after a key event: Right released clears it, any other key pressed clears it, anything else leaves it.
+function InfoPanelHeldAfter(held as boolean, key as string, press as boolean) as boolean
+    if key = "right" and not press
+        return false
+    end if
+    if press and key <> "right"
+        return false
+    end if
+    return held
 end function
 
 ' What a key does at the live screen as far as the info is concerned: "modal" while the panel is up (the panel takes every key; InfoPanelKey says what it does), "show" for Right while LIVE with a stream and a transport (nothing playing is nothing to

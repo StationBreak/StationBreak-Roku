@@ -41,6 +41,7 @@ sub init()
     m.banner = m.top.findNode("banner")
     m.infoPanel = m.top.findNode("info")
     m.infoOpen = false
+    m.infoRightHeld = false
     m.guide = m.top.findNode("guide")
     m.channelsOverlay = m.top.findNode("channels")
     m.channelsTask = invalid
@@ -2079,6 +2080,7 @@ function onKeyEvent(key as string, press as boolean) as boolean
 end function
 
 function handleKey(key as string, press as boolean) as boolean
+    m.infoRightHeld = InfoPanelHeldAfter(m.infoRightHeld, key, press)
     if not press
         ' The release of a step key settles its steps whatever the transport's state is by now (the press decided what the key did), under the same guards as the press.
         if LiveTransportKeyIsStep(key) and m.transport <> invalid and m.hasStream and not m.guideOpen and not m.channelsOpen
@@ -2101,6 +2103,9 @@ function handleKey(key as string, press as boolean) as boolean
     ' The program info is modal while it is up (nothing acts on a picture the viewer is reading over): Back, OK, Right and Options close it, Up and Down scroll a long overview, every other key is taken and does nothing.
     route = InfoPanelKeyRoute(m.infoOpen, m.guideOpen, m.channelsOpen, m.hasStream, m.transport, key)
     if route = "modal"
+        if InfoPanelSwallowsKey(key, m.infoRightHeld)
+            return true
+        end if
         act = InfoPanelKey(key, m.infoPanel.scrollable)
         if act = "close"
             closeInfo()
@@ -2592,6 +2597,9 @@ function openInfo() as boolean
         return false
     end if
     m.infoOpen = true
+    ' The opening press may repeat while Right is held: it is swallowed until the release (InfoPanelSwallowsKey).
+    m.infoRightHeld = true
+    m.infoPanel.visible = true
     m.infoPanel.details = info.details
     return true
 end function

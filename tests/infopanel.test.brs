@@ -124,8 +124,29 @@ sub main()
     check("clip: whole lines only", InfoPanelClipHeight(540, 40) = 520 and InfoPanelClipHeight(540, 36) = 540 and InfoPanelClipHeight(540, 35) = 525)
     check("clip: no line height yet keeps the full view", InfoPanelClipHeight(540, 0) = 540 and InfoPanelClipHeight(540, -1) = 540)
     check("clip: the view is the one set of numbers", InfoPanelViewWidth() = 1664 and InfoPanelViewHeight() = 540)
-    check("measure: text with no height yet is measured again, up to the tries", InfoPanelMeasureAgain(200, 0, 0, 5) and InfoPanelMeasureAgain(200, 0, 4, 5) and not InfoPanelMeasureAgain(200, 0, 5, 5))
-    check("measure: a height, or no text, is not measured again", not InfoPanelMeasureAgain(200, 90, 0, 5) and not InfoPanelMeasureAgain(0, 0, 0, 5))
+    check("measure: text with no height yet is measured again, up to the tries", InfoPanelMeasureAgain(200, 0, 30, 0, 5) and InfoPanelMeasureAgain(200, 0, 30, 4, 5) and not InfoPanelMeasureAgain(200, 0, 30, 5, 5))
+    check("measure: a probe with no height is measured again too", InfoPanelMeasureAgain(200, 90, 0, 0, 5) and not InfoPanelMeasureAgain(200, 90, 0, 5, 5))
+    check("measure: heights on both, or no text, is not measured again", not InfoPanelMeasureAgain(200, 90, 30, 0, 5) and not InfoPanelMeasureAgain(0, 0, 0, 0, 5))
+
+    ' ---- a held Right repeats its press: the press that opened the panel is not closed by its own repeat
+    check("held: while Right is held a Right press is swallowed", InfoPanelSwallowsKey("right", true))
+    check("held: a Right press after the release closes (not swallowed)", not InfoPanelSwallowsKey("right", false))
+    check("held: other keys are never swallowed by it", not InfoPanelSwallowsKey("back", true) and not InfoPanelSwallowsKey("OK", true) and not InfoPanelSwallowsKey("up", true))
+    check("held: the release of Right clears it", not InfoPanelHeldAfter(true, "right", false))
+    check("held: repeats of the Right press keep it", InfoPanelHeldAfter(true, "right", true))
+    check("held: any other key pressed clears it (a lost release cannot leave Right dead)", not InfoPanelHeldAfter(true, "back", true) and not InfoPanelHeldAfter(true, "up", true))
+    check("held: another key's release leaves it", InfoPanelHeldAfter(true, "back", false))
+    ' the whole hold, as the scene runs it: open, repeats, release, then a press closes
+    held = true
+    swallowed = 0
+    for repeat = 1 to 3
+        held = InfoPanelHeldAfter(held, "right", true)
+        if InfoPanelSwallowsKey("right", held)
+            swallowed = swallowed + 1
+        end if
+    end for
+    held = InfoPanelHeldAfter(held, "right", false)
+    check("held: a hold of three repeats is swallowed whole, and the next press after the release closes", swallowed = 3 and not InfoPanelSwallowsKey("right", held) and InfoPanelKey("right", false) = "close")
 
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub
