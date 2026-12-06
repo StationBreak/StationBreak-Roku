@@ -888,6 +888,35 @@ sub testPausedPlaceStore()
     flushesBefore = clearing.flushLog.count()
     check("pp: clearing an empty slot writes and flushes nothing", PausedPlaceStoreClearIn(clearSection, clearing) and clearing.flushLog.count() = flushesBefore)
     check("pp: after a clear nothing loads", PausedPlaceStoreLoadIn(clearSection, serverId(), userId(1), now) = invalid)
+    ' Clear is only "cleared" when that is on disk: a refused flush, or no registry, means the old place may still be there, so it says no.
+    refusing = fakeRegistry(100000)
+    refusingSection = refusing.section(PausedPlaceStoreSectionName())
+    PausedPlaceStoreSaveIn(refusingSection, refusing, serverId(), userId(1), text, now)
+    refusing.flushFails = true
+    check("pp: a refused flush on clear says not cleared", not PausedPlaceStoreClearIn(refusingSection, refusing))
+    noRegistry = fakeRegistry(100000)
+    noRegistrySection = noRegistry.section(PausedPlaceStoreSectionName())
+    PausedPlaceStoreSaveIn(noRegistrySection, noRegistry, serverId(), userId(1), text, now)
+    check("pp: clear with no registry says not cleared and leaves the slot", not PausedPlaceStoreClearIn(noRegistrySection, invalid) and noRegistrySection.Exists("place"))
+    check("pp: clear with a thing that is not a registry says not cleared", not PausedPlaceStoreClearIn(noRegistrySection, 7) and noRegistrySection.Exists("place"))
+    check("pp: clear of an empty slot is true whatever the registry", PausedPlaceStoreClearIn(fakeRegistry(1000).section(PausedPlaceStoreSectionName()), invalid))
+    ' Space that cannot be measured is refused even when the slot holds a long value (the room needed is then negative, so only the explicit check refuses it).
+    junked = fakeRegistry(100000)
+    junkSection = junked.section(PausedPlaceStoreSectionName())
+    junkSection.Write("place", String(5000, "a"))
+    junked.unknownSpace = true
+    check("pp: unmeasurable space is refused with a 5000 character value in the slot", not PausedPlaceStoreSaveIn(junkSection, junked, serverId(), userId(1), text, now) and junkSection.Read("place") = String(5000, "a"))
+    ' A refused flush whose put-back is also refused must not leave the new value in the slot: it is deleted.
+    stuck = fakeRegistry(100000)
+    stuckSection = stuck.section(PausedPlaceStoreSectionName())
+    stuckSection.Write("place", owner1 + ":" + text)
+    stuck.flushFails = true
+    stuck.failAfter = 1
+    check("pp: a refused flush then a refused put-back leaves no new value", not PausedPlaceStoreSaveIn(stuckSection, stuck, serverId(), userId(1), other, now) and stuckSection.Read("place") <> owner1 + ":" + other)
+    ' The clock must be a number: invalid or text is refused, never a crash at a cold start.
+    check("pp: a save with no clock is refused", not PausedPlaceStoreSaveIn(section, reg, serverId(), userId(1), text, invalid) and not PausedPlaceStoreSaveIn(section, reg, serverId(), userId(1), text, "now"))
+    check("pp: a load with no clock loads nothing", PausedPlaceStoreLoadIn(section, serverId(), userId(2), invalid) = invalid and PausedPlaceStoreLoadIn(section, serverId(), userId(2), "now") = invalid)
+    check("pp: a clock of any number type is read (Integer, LongInteger, Float, boxed)", PausedPlaceStoreLoadIn(section, serverId(), userId(2), now) = text and PausedPlaceStoreLoadIn(section, serverId(), userId(2), 1760000660000&) = text and PausedPlaceStoreLoadIn(section, serverId(), userId(2), box(now)) = text)
     ' What is stored never holds a secret, a title or an address.
     stored = section.Read("place")
     check("pp: no token, host, address or item id is in the value", instr(1, stored, "token") = 0 and instr(1, stored, "http") = 0 and instr(1, stored, "synthetic-item") = 0 and instr(1, stored, serverId()) = 0 and instr(1, stored, userId(2)) = 0)
