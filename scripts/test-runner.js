@@ -2308,9 +2308,17 @@ jellyfinSection(
     "app/AccountValuesBudget",
     "app/LibrarySetup",
     "platform/FirstVisitStore",
+    "core/U64",
+    "core/Primitives",
+    "core/Orderings",
+    "core/Timeline",
+    "core/Day",
+    "playback/TransportMath",
+    "playback/PausedPlace",
+    "platform/PausedPlaceStore",
   ],
   "registrybudget.test.brs",
-  203,
+  244,
 );
 
 // 4t. The library picker model (Roku item 3, slice 4): ui/LibraryPicker.bs, pure, over the library rules and the store's reason words.
