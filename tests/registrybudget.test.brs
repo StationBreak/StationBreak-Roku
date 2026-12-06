@@ -908,7 +908,7 @@ sub testPausedPlaceStore()
     check("pp: unmeasurable space is refused with a 5000 character value in the slot", not PausedPlaceStoreSaveIn(junkSection, junked, serverId(), userId(1), text, now) and junkSection.Read("place") = String(5000, "a"))
     emptySlot = fakeRegistry(100000)
     check("pp: an empty slot is empty, one with a place is not", PausedPlaceStoreEmptyIn(emptySlot.section(PausedPlaceStoreSectionName())) and not PausedPlaceStoreEmptyIn(section))
-    ' THE COLD LAUNCH, in the scene's own order over the real code (SceneGraph nodes cannot run headless, so the scene's glue is the two lines that ask PausedPlaceStopClears and call the store; a runner pin holds them):
+    ' THE COLD LAUNCH as a MODEL of the scene's order over the real policy, store and launch plan (SceneGraph nodes cannot run headless, so the stop condition below is written out here; what ties the scene to it is the runner's pin of the glue and its count of the places that set the kept and leaving flags):
     ' a viewer paused in an earlier run and the slot was saved; this run starts with no place of its own; the session is set, the library load stops the stream (dropLineup -> stopStream), the lineup lands, launchPlace loads.
     launchRegistry = fakeRegistry(100000)
     launchSection = launchRegistry.section(PausedPlaceStoreSectionName())
@@ -924,6 +924,21 @@ sub testPausedPlaceStore()
     launchLineup = [{ id: "synthetic-channel-1", number: 1, name: "Synthetic", days: [{ startMs: ppT0(), endMs: ppT0() + 86400000#, blocks: [{ startMs: ppT0(), endMs: ppT0() + 3600000#, itemId: "synthetic-item-0001", mediaStartOffsetMs: 0# }] }] }]
     launchPlan = PausedPlaceLaunch(launchText, PausedPlaceStoreEmptyIn(launchSection), launchLineup, now, { items: { "synthetic-item-0001": { title: "Synthetic" } } })
     check("cold launch: the seeded slot restores on its channel at its place", launchPlan.action = "restore" and launchPlan.channel.id = "synthetic-channel-1" and launchPlan.place.mediaMs = 600000#)
+    ' A clear that is not on disk keeps the place "kept": the scene sets kept = not PausedPlaceStoreClear(), so a later stop tries again and clears it.
+    refusing = fakeRegistry(100000)
+    refusingSection = refusing.section(PausedPlaceStoreSectionName())
+    PausedPlaceStoreSaveIn(refusingSection, refusing, serverId(), userId(1), text, now)
+    refusing.flushFails = true
+    kept = true
+    if PausedPlaceStopClears(kept, false)
+        kept = not PausedPlaceStoreClearIn(refusingSection, refusing)
+    end if
+    check("kept: a clear whose flush is refused leaves the place kept", kept)
+    refusing.flushFails = false
+    if PausedPlaceStopClears(kept, false)
+        kept = not PausedPlaceStoreClearIn(refusingSection, refusing)
+    end if
+    check("kept: the next stop clears it for real and the place is no longer kept", not kept and PausedPlaceStoreEmptyIn(refusingSection))
     ' a run that restored (or saved) a place holds it, and stopping its stream clears it; leaving the app does not
     runKept = true
     if PausedPlaceStopClears(runKept, runLeaving)

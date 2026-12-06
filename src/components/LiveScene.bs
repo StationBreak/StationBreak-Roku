@@ -1455,6 +1455,7 @@ sub endSession()
     stopReporting()
     m.restorePlace = invalid
     m.launchPlaceDone = false
+    m.linkSeen = false
     ' The kept paused place goes with the session (the slot is the TV's, one for all accounts): another viewer never resumes it.
     clearPlace()
     stopSessionCheck()
@@ -1964,6 +1965,9 @@ sub onGuideAction(event as object)
         m.blockTimer.control = "stop"
         ' Leaving the app keeps a paused place for its 60 minutes (Fire keeps it after the screen stops): stopStream must not clear it.
         m.leaving = true
+        ' A step still inside the save throttle is saved now, so leaving does not lose it (savePlaceNow only saves a paused transport).
+        m.placeTimer.control = "stop"
+        savePlaceNow()
         stopStream()
         m.top.exitRequested = true
     end if
@@ -2497,8 +2501,8 @@ end sub
 ' set on it, the next clear (every play, tune and sign-out) tries again, and a launch only ever resumes what the validator accepts for the signed-in account at the clock (an expired or another account's slot is cleared then).
 sub clearPlace()
     m.placeTimer.control = "stop"
-    m.placeKept = false
-    PausedPlaceStoreClear()
+    ' The place stays "kept" until a clear is on disk (PausedPlaceStoreClear answers false for a refused flush), so the next stop tries again.
+    m.placeKept = not PausedPlaceStoreClear()
 end sub
 
 ' The first tune of a launch (no deep link): the slot's text is loaded for this account at the wall clock and PausedPlaceLaunch decides: restore the paused place on its channel, clear a slot that cannot be resumed, or nothing.
@@ -2535,15 +2539,13 @@ sub restoreAt(session as object, place as object)
         return
     end if
     m.placeKept = true
-    if m.hasStream
-        t = LiveTransportNew({ startMs: block.startMs, endMs: block.endMs, itemId: block.itemId, mediaStartOffsetMs: block.mediaStartOffsetMs })
-        t.mode = "behind"
-        t.paused = true
-        LiveTransportAt(t, place.mediaMs, sittingNowMsFine())
-        m.transport = t
-        m.pauseOnPlay = true
-        showTransport()
-    end if
+    t = LiveTransportNew({ startMs: block.startMs, endMs: block.endMs, itemId: block.itemId, mediaStartOffsetMs: block.mediaStartOffsetMs })
+    t.mode = "behind"
+    t.paused = true
+    LiveTransportAt(t, place.mediaMs, sittingNowMsFine())
+    m.transport = t
+    m.pauseOnPlay = true
+    showTransport()
 end sub
 
 sub showTransport()

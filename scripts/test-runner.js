@@ -2318,7 +2318,7 @@ jellyfinSection(
     "platform/PausedPlaceStore",
   ],
   "registrybudget.test.brs",
-  259,
+  261,
 );
 
 // 4t. The library picker model (Roku item 3, slice 4): ui/LibraryPicker.bs, pure, over the library rules and the store's reason words.
@@ -5771,7 +5771,7 @@ section("6q component script closure", () => {
         count(/PausedPlaceStoreSave\(/g) === 1 &&
         count(/PausedPlaceStoreLoad\(/g) === 1 &&
         count(/PausedPlaceStoreClear\(/g) === 1 &&
-        /sub clearPlace\(\)\s+m\.placeTimer\.control = "stop"\s+m\.placeKept = false\s+PausedPlaceStoreClear\(\)\s*$/.test(
+        /sub clearPlace\(\)\s+m\.placeTimer\.control = "stop"\s+m\.placeKept = not PausedPlaceStoreClear\(\)\s*$/.test(
           clear,
         ) &&
         !/placeClearPending/.test(code) &&
@@ -5811,21 +5811,32 @@ section("6q component script closure", () => {
         /if place\.channelId = m\.channel\.id\s+restoreAt\(session, place\)\s+return/.test(
           air,
         ) &&
-        /m\.placeKept = true\s+if m\.hasStream[\s\S]*t\.mode = "behind"\s+t\.paused = true[\s\S]*m\.pauseOnPlay = true/.test(
+        /m\.placeKept = true\s+t = LiveTransportNew\([^\n]*\)\s+t\.mode = "behind"\s+t\.paused = true[\s\S]*m\.pauseOnPlay = true/.test(
           restore,
         ) &&
         /if m\.pauseOnPlay\s+m\.pauseOnPlay = false\s+m\.video\.control = "pause"/.test(
           fnBody("onVideoState"),
         ) &&
         /m\.pauseOnPlay = false/.test(stop) &&
-        /action\.kind = "exit"\s+(?:stopReporting\(\)\s+)?cancelDead\(\)\s+m\.blockTimer\.control = "stop"\s+m\.leaving = true\s+stopStream\(\)\s+m\.top\.exitRequested = true/.test(
+        /action\.kind = "exit"\s+(?:stopReporting\(\)\s+)?cancelDead\(\)\s+m\.blockTimer\.control = "stop"\s+m\.leaving = true\s+m\.placeTimer\.control = "stop"\s+savePlaceNow\(\)\s+stopStream\(\)\s+m\.top\.exitRequested = true/.test(
           fnBody("onGuideAction"),
         ) &&
-        /m\.launchPlaceDone = false/.test(fnBody("endSession")) &&
+        /m\.launchPlaceDone = false\s+m\.linkSeen = false/.test(
+          fnBody("endSession"),
+        ) &&
         /sub onDeepLink\(\)\s+link = m\.top\.deepLink\s+if type\(link\) = "roAssociativeArray"\s+m\.linkSeen = true\s+end if/.test(
           fnBody("onDeepLink"),
         ) &&
         !/m\.restoring/.test(code) &&
+        // The places that set the kept flag and the leaving flag are exactly these: a revert of stopStream to an unconditional clear, or another writer of either flag, fails here (the cold-launch test in
+        // registrybudget.test.brs is a MODEL of the order over the real policy, store and launch plan; these counts are what tie the scene to it).
+        count(/m\.placeKept = true/g) === 2 &&
+        count(/m\.placeKept = not PausedPlaceStoreClear\(\)/g) === 1 &&
+        count(/m\.placeKept = false/g) === 1 &&
+        count(/m\.leaving = true/g) === 1 &&
+        count(/m\.leaving = false/g) === 1 &&
+        count(/PausedPlaceStopClears\(/g) === 1 &&
+        count(/clearPlace\(\)/g) >= 6 &&
         !/token|baseUrl|PlaybackContent|HttpHeaders/.test(
           save + request + clear + launch + restore,
         )
