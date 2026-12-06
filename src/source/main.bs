@@ -14,12 +14,13 @@ sub Main(args as dynamic)
     screen.getGlobalNode().addFields({ session: {} })
     scene = screen.CreateScene("MainScene")
     scene.observeField("exitRequested", port)
+    screen.show()
     ' The live scene's own field too: the scene's alias of it is observed above, and the guide's Exit must end the channel whichever of the two a firmware delivers (the debug trace names the node that did).
+    ' AFTER show(): on a Streaming Stick (firmware 15.3.4) a findNode on the scene before show() blocks forever (a rendezvous that never completes), and the channel hangs on the splash.
     live = scene.findNode("live")
     if live <> invalid
         live.observeField("exitRequested", port)
     end if
-    screen.show()
     if type(args) = "roAssociativeArray"
         if type(args.syntheticLibrary) = "roString" or type(args.syntheticLibrary) = "String"
             scene.syntheticLibrary = args.syntheticLibrary = "1"

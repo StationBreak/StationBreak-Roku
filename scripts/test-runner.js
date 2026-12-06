@@ -5994,6 +5994,37 @@ section("6q component script closure", () => {
     })(),
     "the guide's Exit no longer sets exitRequested last in its branch, the field lost alwaysNotify, main.bs stopped observing the live scene's own field or the scene's alias, or main.bs decides the exit event without ExitRequestIs",
   );
+  // Device finding (Streaming Stick, firmware 15.3.4, main 44390fb): a scene.findNode before screen.show() in Main() blocks forever (the exit log says "roSGNode.FindNode: Rendezvous aborted for Scene") and the channel hangs on the
+  // splash. So in Main() no findNode of the scene may come before screen.show(), and the only scene call before it is the observer of the scene's own exitRequested alias (which e2367f2 ran fine on the stick).
+  record(
+    "main.bs calls screen.show() before any findNode, and the only scene call before it is the exitRequested observer",
+    (() => {
+      const code = fs
+        .readFileSync(path.join(root, "src", "source", "main.bs"), "utf-8")
+        .split("\n")
+        .filter((line) => !line.trim().startsWith("'"))
+        .join("\n");
+      const show = code.indexOf("screen.show()");
+      const firstFind = code.indexOf("findNode(");
+      if (
+        show < 0 ||
+        firstFind < 0 ||
+        code.indexOf("screen.show()", show + 1) >= 0
+      )
+        return false;
+      const before = code.slice(0, show);
+      const sceneCalls = before.match(/\bscene\.\w+/g) || [];
+      return (
+        show < firstFind &&
+        sceneCalls.length === 1 &&
+        /scene\.observeField\("exitRequested", port\)/.test(before) &&
+        /screen\.show\(\)\s+(.*\n)*\s*live = scene\.findNode\("live"\)\s+if live <> invalid\s+live\.observeField\("exitRequested", port\)\s+end if/.test(
+          code,
+        )
+      );
+    })(),
+    "main.bs looks a node up on the scene before screen.show() (it hangs the channel on the splash on a Streaming Stick), has another scene call before show(), or lost the live scene's exit observer after it",
+  );
   // The program info (item 6, 6f-2b part 2): modal while up (before the transport keys), opened by Right while live (after them, before the last channel, with a paused transport counting as behind), closed by every route that changes
   // what is on or what owns the keys, content from InfoPanelFor (the guide panel's own details); the component takes no focus and its scroll action notifies on every set.
   record(
