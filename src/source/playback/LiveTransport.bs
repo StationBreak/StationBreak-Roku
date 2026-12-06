@@ -29,6 +29,10 @@ end function
 
 ' Where the media is at `nowMs`: the player's position when it says, else the last known position moved on while playing.
 function LiveTransportMediaMs(t as object, nowMs as double, playerMs as dynamic) as double
+    ' While paused the media is HELD at the transport's own place (the paused place, or the target of the last settled seek): the player's position is stale after a seek (it answers asynchronously), so a step must start from the transport's.
+    if t.paused
+        return t.mediaMs
+    end if
     if playerMs <> invalid
         return 0# + playerMs
     end if
@@ -56,12 +60,23 @@ end sub
 
 ' Play/Pause: pause holds the picture (the viewer is now behind); play carries on from the paused place.
 function LiveTransportToggle(t as object, nowMs as double, playerMs as dynamic) as object
-    media = LiveTransportMediaMs(t, nowMs, playerMs)
     if t.paused
+        ' Play after a release whose aim has not settled yet: the aim is settled FIRST (one seek, or the goLive), then the picture resumes, so it is never played from the old place and then jumped by the tick.
+        settled = LiveTransportSettle(t, nowMs)
+        if settled.count() > 0
+            if settled[0].kind = "goLive"
+                return settled
+            end if
+            settled.push({ kind: "resume" })
+            t.paused = false
+            LiveTransportAt(t, t.mediaMs, nowMs)
+            return settled
+        end if
         t.paused = false
-        LiveTransportAt(t, media, nowMs)
+        LiveTransportAt(t, t.mediaMs, nowMs)
         return [{ kind: "resume" }]
     end if
+    media = LiveTransportMediaMs(t, nowMs, playerMs)
     t.mode = "behind"
     t.paused = true
     LiveTransportAt(t, media, nowMs)
@@ -156,4 +171,34 @@ end function
 ' Whether Select (OK) plays: while the picture is paused it does (Fire: `select = if (scrubbing) LiveCommand.Play`), else it shows the banner.
 function LiveTransportOkPlays(t as dynamic) as boolean
     return type(t) = "roAssociativeArray" and t.lookup("paused") = true
+end function
+
+' The one route a key takes through the transport, for the scene's transportKey (and tested directly): { kind: "toggle" } for Play, and for OK while paused; { kind: "step", direction } for Rewind and Replay (back), Fast-forward
+' (ahead) and, while paused, Left (back) and Right (ahead); invalid for any other key or state (it is not the transport's).
+function LiveTransportKeyRoute(t as dynamic, key as string) as dynamic
+    if type(t) <> "roAssociativeArray"
+        return invalid
+    end if
+    if key = "play"
+        return { kind: "toggle" }
+    end if
+    if key = "rewind" or key = "replay"
+        return { kind: "step", direction: "back" }
+    end if
+    if key = "fastforward"
+        return { kind: "step", direction: "ahead" }
+    end if
+    scrub = LiveTransportScrubDirection(t, key)
+    if scrub <> invalid
+        return { kind: "step", direction: scrub }
+    end if
+    if key = "OK" and LiveTransportOkPlays(t)
+        return { kind: "toggle" }
+    end if
+    return invalid
+end function
+
+' The keys whose RELEASE settles the steps, whatever the transport's state is now (the press decided what the key did; the release must not guess from the state after it): the five step keys.
+function LiveTransportKeyIsStep(key as string) as boolean
+    return key = "left" or key = "right" or key = "rewind" or key = "replay" or key = "fastforward"
 end function

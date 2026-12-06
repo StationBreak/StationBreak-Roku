@@ -2534,7 +2534,7 @@ jellyfinSection(
   "pause and seek on a live channel",
   ["playback/TransportMath", "playback/LiveTransport"],
   "livetransport.test.brs",
-  31,
+  47,
 );
 
 jellyfinSection(
@@ -5980,10 +5980,10 @@ section("6q component script closure", () => {
     })(),
     "the guide's Exit no longer sets exitRequested last in its branch, the field lost alwaysNotify, main.bs stopped observing the live scene's own field or the scene's alias, or main.bs decides the exit event without ExitRequestIs",
   );
-  // Left and Right scrub while paused, and OK plays (item 6, 6f-2a; Fire: OverlayKeys.kt `scrubbing`): transportKey (which handleKey asks before the last channel and the flips) takes the scrub keys from
-  // LiveTransportScrubDirection and OK from LiveTransportOkPlays, after the media keys; the release of a scrub key settles the steps like the media keys'.
+  // Left and Right scrub while paused and OK plays (item 6, 6f-2a): the scene asks the ONE pure route (LiveTransportKeyRoute, tested directly) in transportKey and the key-up path asks LiveTransportKeyIsStep under the press's guards.
+  // Only a loose guard is pinned here: the route is asked, nothing else decides the transport keys, and the release is guarded like the press.
   record(
-    "Left and Right scrub while paused and OK plays: in transportKey after the media keys, released like them",
+    "the transport keys go through LiveTransportKeyRoute and their release through LiveTransportKeyIsStep with the press's guards",
     (() => {
       const bare = (text) =>
         text
@@ -6000,20 +6000,21 @@ section("6q component script closure", () => {
         hkAt < 0
           ? ""
           : bare(scene.slice(hkAt, scene.indexOf("\nend function", hkAt)));
-      const at = (t, b) => b.indexOf(t);
       return (
-        at('key = "fastforward"', tk) > -1 &&
-        at('key = "fastforward"', tk) <
-          at("LiveTransportScrubDirection(m.transport, key)", tk) &&
-        /scrub = LiveTransportScrubDirection\(m\.transport, key\)\s+if scrub <> invalid\s+applyTransport\(LiveTransportStepKey\(m\.transport, scrub, nowMs, currentPlayerMs\(\)\)\)\s+m\.transportTimer\.control = "start"\s+return true\s+end if\s+if key = "OK" and LiveTransportOkPlays\(m\.transport\)\s+applyTransport\(LiveTransportToggle\(m\.transport, nowMs, currentPlayerMs\(\)\)\)\s+return true/.test(
+        /route = LiveTransportKeyRoute\(m\.transport, key\)/.test(tk) &&
+        /if m\.transport = invalid or not m\.hasStream\s+return false/.test(
           tk,
         ) &&
-        /or LiveTransportScrubDirection\(m\.transport, key\) <> invalid\) and m\.transport <> invalid and not m\.guideOpen\s+applyTransport\(LiveTransportStepReleased\(m\.transport, sittingNowMsFine\(\)\)\)/.test(
+        !/key = "(play|rewind|replay|fastforward|OK|left|right)"/.test(tk) &&
+        /LiveTransportKeyIsStep\(key\) and m\.transport <> invalid and m\.hasStream and not m\.guideOpen and not m\.channelsOpen/.test(
+          hk,
+        ) &&
+        /applyTransport\(LiveTransportStepReleased\(m\.transport, sittingNowMsFine\(\)\)\)/.test(
           hk,
         )
       );
     })(),
-    "Left and Right are not the step keys while paused, OK does not play while paused, or the release of a scrub key does not settle the steps",
+    "a transport key is decided somewhere other than LiveTransportKeyRoute, or the release of a step key is decided from the transport's state or lacks the press's guards",
   );
   // The empty guide says Fire's words (GuideEmptyText), not a literal of its own.
   record(
