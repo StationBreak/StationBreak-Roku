@@ -2471,7 +2471,7 @@ jellyfinSection(
     "playback/PausedPlace",
   ],
   "pausedplace.test.brs",
-  121,
+  149,
 );
 
 jellyfinSection(

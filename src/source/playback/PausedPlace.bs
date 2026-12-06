@@ -278,3 +278,90 @@ function PausedPlaceRestore(text as dynamic, block as dynamic, nowMs as double) 
     end if
     return TransportReturnTo({ channelId: stored.channelId, block: block, mediaMs: stored.mediaMs }, nowMs)
 end function
+
+' ---------------------------------------------------------------------------------------------------------------- the save rate and the launch plan (6e-3)
+
+' The least time between two saves of the paused place (a registry write plus Flush is about 10 ms on a device; a held step key and a run of settled steps must not become a write each). A save that falls inside the
+' interval is made when the interval ends (the scene arms a one-shot timer for PausedPlaceSaveDelayMs), so the last place is what is stored.
+function PausedPlaceMinSaveMs() as double
+    return 2000#
+end function
+
+' How long to wait before saving at the STEADY clock time `nowMs`, given when the last save was made: 0 saves now. Nothing saved yet (or a last time that is not a number) saves now; a clock that went backwards waits the whole interval, so
+' it can never make a burst.
+function PausedPlaceSaveDelayMs(lastSaveMs as dynamic, nowMs as double) as double
+    if not PausedPlaceIsNumber(lastSaveMs)
+        return 0#
+    end if
+    elapsedMs = nowMs - lastSaveMs
+    if elapsedMs < 0#
+        return PausedPlaceMinSaveMs()
+    end if
+    if elapsedMs >= PausedPlaceMinSaveMs()
+        return 0#
+    end if
+    return PausedPlaceMinSaveMs() - elapsedMs
+end function
+
+' The block of `channel` (a lineup channel: { days: [{ blocks: [...] }] }) that starts exactly at `startMs` and has an item, or invalid: a place is only ever resumed on the block it was paused on.
+function PausedPlaceBlockAt(channel as dynamic, startMs as double) as dynamic
+    if type(channel) <> "roAssociativeArray"
+        return invalid
+    end if
+    days = channel.lookup("days")
+    if type(days) <> "roArray"
+        return invalid
+    end if
+    for each day in days
+        if type(day) = "roAssociativeArray"
+            blocks = day.lookup("blocks")
+            if type(blocks) = "roArray"
+                for each block in blocks
+                    if type(block) = "roAssociativeArray"
+                        blockStart = block.lookup("startMs")
+                        if PausedPlaceIsNumber(blockStart) and 0# + blockStart = startMs and PausedPlaceIsText(block.lookup("itemId"))
+                            return block
+                        end if
+                    end if
+                end for
+            end if
+        end if
+    end for
+    return invalid
+end function
+
+' What the scene does at a cold launch with the slot's loaded `text` (PausedPlaceStoreLoad's answer: invalid when nothing valid is stored for this account), whether the slot is empty, the lineup's channels in `order` and the wall
+' clock `nowMs`:
+'   { action: "restore", channel, place }  the stored place is on a channel of the lineup, on the block that was paused, and TransportReturnTo keeps it: tune the channel paused at place.mediaMs
+'   { action: "clear" }                    something is stored and it cannot be resumed (another account's, damaged, expired, a channel or block that is gone, a place at the cut): clear the slot
+'   { action: "none" }                     nothing is stored
+' Everything is decided here, in one place, over PausedPlaceDecode and PausedPlaceRestore (so the hold, the clock and every field are checked again); a clock that is not a number cannot decide, so it clears a slot that is not empty.
+function PausedPlaceLaunch(text as dynamic, slotEmpty as boolean, order as dynamic, nowMs as dynamic) as object
+    gone = { action: "clear" }
+    if slotEmpty
+        gone = { action: "none" }
+    end if
+    if not PausedPlaceIsText(text) or not PausedPlaceIsNumber(nowMs) or type(order) <> "roArray"
+        return gone
+    end if
+    decoded = PausedPlaceDecode(text, 0# + nowMs)
+    if not decoded.ok
+        return { action: "clear" }
+    end if
+    for each channel in order
+        if type(channel) = "roAssociativeArray"
+            if channel.lookup("id") = decoded.value.channelId
+                block = PausedPlaceBlockAt(channel, decoded.value.startMs)
+                if block = invalid
+                    return { action: "clear" }
+                end if
+                place = PausedPlaceRestore(text, block, 0# + nowMs)
+                if place = invalid
+                    return { action: "clear" }
+                end if
+                return { action: "restore", channel: channel, place: place }
+            end if
+        end if
+    end for
+    return { action: "clear" }
+end function
