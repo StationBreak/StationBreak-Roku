@@ -50,5 +50,31 @@ sub Main()
     check("key: Left while behind or paused is not", not LastChannelKeyIs("left", true))
     check("key: no other key is", not LastChannelKeyIs("right", false) and not LastChannelKeyIs("up", false) and not LastChannelKeyIs("OK", false) and not LastChannelKeyIs("", false))
 
+    ' Fire's Menu is a COMMIT, not a pending flip (Flipping.kt `recall`/`previous`: it cancels a settle in flight and lands on `tuned.previous` now, and a second Menu waits for the first, so it sees the channel the first went to).
+    ' The scene does the same: Left tunes at once and records the channel (emitTuned), so each press is relative to the channel the last one landed on. A flip's number still moving (Down, not yet settled) is never recorded.
+    state = LastChannelNew()
+    state = LastChannelTuned(state, "synthetic-a")
+    state = LastChannelTuned(state, "synthetic-b")
+    first = LastChannelTarget(state, order)
+    check("sequence: the first Left goes to the channel before this one", first.id = "synthetic-a")
+    state = LastChannelTuned(state, first.id)
+    second = LastChannelTarget(state, order)
+    check("sequence: a second Left at once goes back (it swaps)", second.id = "synthetic-b")
+    state = LastChannelTuned(state, second.id)
+    check("sequence: a third Left goes to the first again", LastChannelTarget(state, order).id = "synthetic-a")
+    state = LastChannelNew()
+    state = LastChannelTuned(state, "synthetic-a")
+    state = LastChannelTuned(state, "synthetic-b")
+    pendingDown = state
+    check("sequence: Down then Left before the settle goes to the channel before the PLAYING one (Fire: tuned.previous)", LastChannelTarget(pendingDown, order).id = "synthetic-a" and pendingDown.current = "synthetic-b")
+    ' The target is the order's own entry (the scene tunes it as it is), and the first of two entries with one id.
+    entryOrder = [chan("synthetic-a", 1), chan("synthetic-b", 2)]
+    state = LastChannelTuned(LastChannelTuned(LastChannelNew(), "synthetic-a"), "synthetic-b")
+    ownTarget = LastChannelTarget(state, entryOrder)
+    ownTarget.touched = true
+    check("target: it is the order's own entry, not a copy (a change through it is seen in the order)", entryOrder[0].touched = true)
+    dup = [chan("synthetic-a", 1), chan("synthetic-b", 2), chan("synthetic-a", 9)]
+    check("target: two entries with one id give the first", LastChannelTarget(state, dup).number = 1)
+
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

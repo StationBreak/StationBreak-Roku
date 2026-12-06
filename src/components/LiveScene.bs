@@ -2033,7 +2033,10 @@ function handleKey(key as string, press as boolean) as boolean
         ' Left while live: the channel before this one (Fire's Menu and Last Channel keys). Nothing to go to leaves the key unhandled.
         target = LastChannelTarget(m.lastChannel, m.order)
         if target <> invalid
+            ' A commit, as Fire's Menu (Flipping.kt `recall`: it cancels a settle in flight and lands on the previous channel now): the tune is at once and the channel is recorded, so a second Left comes back.
             flipTo(target)
+            m.settleTimer.control = "stop"
+            onSettled()
             return true
         end if
         return false

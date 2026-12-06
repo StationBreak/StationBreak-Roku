@@ -2459,11 +2459,11 @@ jellyfinSection(
 
 // 6f-1. The last channel (Roku item 6): app/LastChannel.bs, pure: the previous channel's memory, its target in the lineup and the key. Wired by LiveScene.
 jellyfinSection(
-  "9u last channel",
+  "4zd last channel",
   "last channel",
   ["app/LastChannel"],
   "lastchannel.test.brs",
-  18,
+  24,
 );
 
 // 6e-1. The kept paused place (Roku item 6): playback/PausedPlace.bs, pure: the record, its versioned bounded text and its fail-closed validation. Unwired.
@@ -5736,8 +5736,17 @@ section("6q component script closure", () => {
           "LastChannelKeyIs(key, LiveTransportIsBehind(m.transport))",
           keyBody,
         ) < at('if key = "up"', keyBody) &&
-        /target = LastChannelTarget\(m\.lastChannel, m\.order\)\s+if target <> invalid\s+flipTo\(target\)\s+return true\s+end if\s+return false/.test(
+        /target = LastChannelTarget\(m\.lastChannel, m\.order\)\s+if target <> invalid\s+(?:'[^\n]*\n\s+)?flipTo\(target\)\s+m\.settleTimer\.control = "stop"\s+onSettled\(\)\s+return true\s+end if\s+return false/.test(
           keyBody,
+        ) &&
+        at("LoadStateRestKey(m.mode, m.loadState, key)", keyBody) > -1 &&
+        at("LoadStateRestKey(m.mode, m.loadState, key)", keyBody) <
+          at(
+            "LastChannelKeyIs(key, LiveTransportIsBehind(m.transport))",
+            keyBody,
+          ) &&
+        /if m\.channel = invalid or target = invalid\s+return/.test(
+          subOf(scene, "flipTo"),
         ) &&
         /flipTo\(GuideFlipStep\(m\.order, m\.channel\.number, direction\)\)/.test(
           subOf(scene, "flip"),
@@ -6162,7 +6171,7 @@ const sectionWeights = {
   "4n9 channels model": 225,
   "9r playback reporting watch ledger": 1,
   "9s playback reporting worker": 1,
-  "9u last channel": 1,
+  "4zd last channel": 1,
   "9t paused place": 1,
   "9t playback reporting pause and lifecycle": 1,
   "9u playback reporting visit": 1,
