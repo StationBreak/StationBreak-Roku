@@ -149,6 +149,7 @@ sub main()
     testOddRegistries()
     testLibraryChoice()
     testFirstVisit()
+    testPausedPlaceStore()
     print "DONE " + str(m.total).trim() + " checks, " + str(m.failed).trim() + " failed"
 end sub
 
@@ -796,3 +797,98 @@ sub testFirstVisit()
     check("no token, host or address is in the stamp", instr(1, section.Read("seen"), "token") = 0 and instr(1, section.Read("seen"), "http") = 0)
 end sub
 
+
+' ---- the kept paused place's registry slot (item 6, 6e-2). One value, in its own section, "<owner>:<text>": the owner is the 16 hex digits of the account stamp's fingerprint (so another account never reads it), the text is PausedPlace's.
+function ppT0() as double
+    return 1760000000000#
+end function
+
+function ppText(savedAtMs as double) as dynamic
+    block = { startMs: ppT0(), endMs: ppT0() + 3600000#, itemId: "synthetic-item-0001", mediaStartOffsetMs: 0# }
+    return PausedPlaceEncode({ channelId: "synthetic-channel-1", block: block, mediaMs: 600000#, savedAtMs: savedAtMs })
+end function
+
+sub testPausedPlaceStore()
+    savedAt = ppT0() + 600000#
+    now = savedAt + 60000#
+    text = ppText(savedAt)
+    reg = fakeRegistry(100000)
+    section = reg.section(PausedPlaceStoreSectionName())
+    owner1 = PausedPlaceStoreOwner(serverId(), userId(1))
+    check("pp: the section is its own and the key is place", PausedPlaceStoreSectionName() = "stationbreak.pausedplace" and PausedPlaceStoreKey() = "place")
+    check("pp: the owner is 16 hex digits, one per account", owner1 <> invalid and len(owner1) = 16 and owner1 <> PausedPlaceStoreOwner(serverId(), userId(2)) and owner1 = PausedPlaceStoreOwner(serverId(), userId(1)))
+    check("pp: a non-canonical account has no owner", PausedPlaceStoreOwner("nope", userId(1)) = invalid and PausedPlaceStoreOwner(serverId(), invalid) = invalid)
+    check("pp: nothing stored loads nothing", PausedPlaceStoreLoadIn(section, serverId(), userId(1), now) = invalid)
+    check("pp: a save stores owner, a colon and the text, in one key", PausedPlaceStoreSaveIn(section, reg, serverId(), userId(1), text, now) and section.Read("place") = owner1 + ":" + text and section.GetKeyList().count() = 1)
+    check("pp: the session and choices sections are untouched", not reg.section("stationbreak.session").Exists("token") and reg.section("stationbreak.lineup").GetKeyList().count() = 0)
+    check("pp: it loads the text for its own account", PausedPlaceStoreLoadIn(section, serverId(), userId(1), now) = text)
+    check("pp: another account loads nothing", PausedPlaceStoreLoadIn(section, serverId(), userId(2), now) = invalid and PausedPlaceStoreLoadIn(section, "nope", userId(1), now) = invalid)
+    check("pp: a place older than the hold loads nothing", PausedPlaceStoreLoadIn(section, serverId(), userId(1), savedAt + 3600000# + 1#) = invalid)
+    check("pp: a clock behind the save loads nothing", PausedPlaceStoreLoadIn(section, serverId(), userId(1), savedAt - 1#) = invalid)
+    ' The same text again costs no write and no flush (a registry write is about 10 ms; debounced writes rely on this).
+    flushesBefore = reg.flushLog.count()
+    writesBefore = reg.writeLog.count()
+    check("pp: the same text again is true and writes nothing", PausedPlaceStoreSaveIn(section, reg, serverId(), userId(1), text, now) and reg.flushLog.count() = flushesBefore and reg.writeLog.count() = writesBefore)
+    other = ppText(savedAt + 1000#)
+    check("pp: a changed text overwrites the one slot and flushes once", PausedPlaceStoreSaveIn(section, reg, serverId(), userId(1), other, now) and section.Read("place") = owner1 + ":" + other and section.GetKeyList().count() = 1 and reg.flushLog.count() = flushesBefore + 1)
+    check("pp: another account takes the slot (one value, bounded)", PausedPlaceStoreSaveIn(section, reg, serverId(), userId(2), text, now) and PausedPlaceStoreLoadIn(section, serverId(), userId(1), now) = invalid and PausedPlaceStoreLoadIn(section, serverId(), userId(2), now) = text)
+    ' What is stored is read back through the validator: nothing malformed is ever written.
+    check("pp: text that is not a place is refused and nothing is stored", not PausedPlaceStoreSaveIn(reg.section(PausedPlaceStoreSectionName() + "x"), reg, serverId(), userId(1), "not a place", now) and not reg.section(PausedPlaceStoreSectionName() + "x").Exists("place"))
+    check("pp: invalid and a number are refused", not PausedPlaceStoreSaveIn(section, reg, serverId(), userId(1), invalid, now) and not PausedPlaceStoreSaveIn(section, reg, serverId(), userId(1), 7, now))
+    check("pp: a text from the future is refused", not PausedPlaceStoreSaveIn(section, reg, serverId(), userId(1), text, savedAt - 1#))
+    check("pp: a non-canonical account saves nothing", not PausedPlaceStoreSaveIn(section, reg, "nope", userId(1), text, now) and not PausedPlaceStoreSaveIn(section, reg, serverId(), invalid, text, now))
+    ' A damaged slot loads nothing, never a partial place.
+    damaged = fakeRegistry(100000)
+    damagedSection = damaged.section(PausedPlaceStoreSectionName())
+    for each bad in ["", "x", owner1, owner1 + ":", owner1 + ":" + "2" + Mid(text, 2), owner1 + "." + text, Left(owner1, 15) + ":" + text, ucase(owner1) + ":" + text, owner1 + ":" + text + "|x", String(400, "a"), chr(0) + text]
+        damagedSection.Write("place", bad)
+        check("pp: a damaged slot loads nothing (" + str(len(bad)).trim() + " chars)", PausedPlaceStoreLoadIn(damagedSection, serverId(), userId(1), now) = invalid)
+    end for
+    ' Fail quiet, with the exact room: the reserve, the slack and (for a new key) the key and its entry overhead.
+    value = owner1 + ":" + text
+    needNew = len(value) + RegistryBudgetReserve() + RegistryBudgetSlack() + len(PausedPlaceStoreKey()) + RegistryBudgetEntryOverhead()
+    exactNew = fakeRegistry(100000)
+    exactNew.limit = exactNew.used() + needNew
+    check("pp: a new key with exactly the room it needs is saved, and the reserve is still free", PausedPlaceStoreSaveIn(exactNew.section(PausedPlaceStoreSectionName()), exactNew, serverId(), userId(1), text, now) and exactNew.limit - exactNew.used() >= RegistryBudgetReserve())
+    oneShort = fakeRegistry(100000)
+    oneShort.limit = oneShort.used() + needNew - 1
+    check("pp: one byte short is refused and nothing is stored", not PausedPlaceStoreSaveIn(oneShort.section(PausedPlaceStoreSectionName()), oneShort, serverId(), userId(1), text, now) and not oneShort.section(PausedPlaceStoreSectionName()).Exists("place"))
+    needOver = RegistryBudgetReserve() + RegistryBudgetSlack() + len(owner1 + ":" + other) - len(owner1 + ":" + text)
+    overSpace = fakeRegistry(100000)
+    overSection = overSpace.section(PausedPlaceStoreSectionName())
+    overSection.Write("place", owner1 + ":" + text)
+    overSpace.limit = overSpace.used() + needOver
+    check("pp: an overwrite with exactly the room it needs is saved", PausedPlaceStoreSaveIn(overSection, overSpace, serverId(), userId(1), other, now) and overSection.Read("place") = owner1 + ":" + other)
+    shortSpace = fakeRegistry(100000)
+    shortSection = shortSpace.section(PausedPlaceStoreSectionName())
+    shortSection.Write("place", owner1 + ":" + text)
+    shortSpace.limit = shortSpace.used() + needOver - 1
+    check("pp: an overwrite one byte short is refused and the previous place stays", not PausedPlaceStoreSaveIn(shortSection, shortSpace, serverId(), userId(1), other, now) and shortSection.Read("place") = owner1 + ":" + text)
+    unmeasured = fakeRegistry(100000)
+    unmeasured.unknownSpace = true
+    check("pp: space that cannot be measured is refused", not PausedPlaceStoreSaveIn(unmeasured.section(PausedPlaceStoreSectionName()), unmeasured, serverId(), userId(1), text, now))
+    check("pp: no registry, or a thing that is not one, is refused", not PausedPlaceStoreSaveIn(section, invalid, serverId(), userId(3), text, now) and not PausedPlaceStoreSaveIn(section, 7, serverId(), userId(3), text, now))
+    broken = fakeRegistry(100000)
+    broken.failAfter = 0
+    check("pp: a refused write stores nothing and says no", not PausedPlaceStoreSaveIn(broken.section(PausedPlaceStoreSectionName()), broken, serverId(), userId(1), text, now) and not broken.section(PausedPlaceStoreSectionName()).Exists("place"))
+    flushing = fakeRegistry(100000)
+    flushing.flushFails = true
+    flushSection = flushing.section(PausedPlaceStoreSectionName())
+    flushSection.Write("place", owner1 + ":" + text)
+    check("pp: a refused flush puts the previous value back and says no", not PausedPlaceStoreSaveIn(flushSection, flushing, serverId(), userId(1), other, now) and flushSection.Read("place") = owner1 + ":" + text)
+    freshFlush = fakeRegistry(100000)
+    freshFlush.flushFails = true
+    check("pp: a refused flush with nothing before leaves nothing", not PausedPlaceStoreSaveIn(freshFlush.section(PausedPlaceStoreSectionName()), freshFlush, serverId(), userId(1), text, now) and not freshFlush.section(PausedPlaceStoreSectionName()).Exists("place"))
+    ' Clear: the slot is deleted and flushed (play, sign-out); clearing nothing is fine and writes nothing.
+    clearing = fakeRegistry(100000)
+    clearSection = clearing.section(PausedPlaceStoreSectionName())
+    PausedPlaceStoreSaveIn(clearSection, clearing, serverId(), userId(1), text, now)
+    flushesBefore = clearing.flushLog.count()
+    check("pp: clear deletes the slot and flushes", PausedPlaceStoreClearIn(clearSection, clearing) and not clearSection.Exists("place") and clearing.flushLog.count() = flushesBefore + 1)
+    flushesBefore = clearing.flushLog.count()
+    check("pp: clearing an empty slot writes and flushes nothing", PausedPlaceStoreClearIn(clearSection, clearing) and clearing.flushLog.count() = flushesBefore)
+    check("pp: after a clear nothing loads", PausedPlaceStoreLoadIn(clearSection, serverId(), userId(1), now) = invalid)
+    ' What is stored never holds a secret, a title or an address.
+    stored = section.Read("place")
+    check("pp: no token, host, address or item id is in the value", instr(1, stored, "token") = 0 and instr(1, stored, "http") = 0 and instr(1, stored, "synthetic-item") = 0 and instr(1, stored, serverId()) = 0 and instr(1, stored, userId(2)) = 0)
+end sub
