@@ -2510,9 +2510,15 @@ jellyfinSection(
 jellyfinSection(
   "4zg info panel",
   "info panel",
-  ["ui/ChannelMarks", "ui/GuideModel", "ui/InfoPanel"],
+  [
+    "ui/ChannelMarks",
+    "ui/GuideModel",
+    "ui/InfoPanel",
+    "playback/TransportMath",
+    "playback/LiveTransport",
+  ],
   "infopanel.test.brs",
-  29,
+  63,
 );
 
 jellyfinSection(
@@ -6008,6 +6014,119 @@ section("6q component script closure", () => {
       );
     })(),
     "the guide's Exit no longer sets exitRequested last in its branch, the field lost alwaysNotify, main.bs stopped observing the live scene's own field or the scene's alias, or main.bs decides the exit event without ExitRequestIs",
+  );
+  // The program info (item 6, 6f-2b part 2): modal while up (before the transport keys), opened by Right while live (after them, before the last channel, with a paused transport counting as behind), closed by every route that changes
+  // what is on or what owns the keys, content from InfoPanelFor (the guide panel's own details); the component takes no focus and its scroll action notifies on every set.
+  record(
+    "the program info is modal, opens on Right while live through InfoPanelBehind, closes on every route off the picture and shows InfoPanelFor's details",
+    (() => {
+      const bare = (text) =>
+        text
+          .split("\n")
+          .filter((line) => !line.trim().startsWith("'"))
+          .join("\n");
+      const fnBody = (name) => {
+        const at = scene.search(new RegExp(`^(sub|function) ${name}\\(`, "m"));
+        if (at < 0) return "";
+        const rest = scene.slice(at);
+        return bare(rest.slice(0, rest.search(/^end (sub|function)/m)));
+      };
+      const hk = fnBody("handleKey");
+      const at = (t, b) => b.indexOf(t);
+      const panelXml = fs.readFileSync(
+        path.join(root, "src", "components", "InfoPanel.xml"),
+        "utf-8",
+      );
+      const liveXml = fs.readFileSync(
+        path.join(root, "src", "components", "LiveScene.xml"),
+        "utf-8",
+      );
+      return (
+        at("if m.guideOpen or m.channelsOpen", hk) > -1 &&
+        at("if m.guideOpen or m.channelsOpen", hk) <
+          at(
+            "InfoPanelKeyRoute(m.infoOpen, m.guideOpen, m.channelsOpen, m.hasStream, m.transport, key)",
+            hk,
+          ) &&
+        at("InfoPanelKeyRoute(", hk) < at('if route = "modal"', hk) &&
+        at('if route = "modal"', hk) < at('if route = "show"', hk) &&
+        at('if route = "show"', hk) < at("if transportKey(key)", hk) &&
+        at("if transportKey(key)", hk) < at("LastChannelKeyIs(", hk) &&
+        /if route = "modal"\s+if InfoPanelSwallowsKey\(key, m\.infoRightHeld\)\s+return true\s+end if\s+act = InfoPanelKey\(key, m\.infoPanel\.scrollable\)\s+if act = "close"\s+closeInfo\(\)\s+else if act <> "none"\s+m\.infoPanel\.scrollAction = act\s+end if\s+return true\s+end if/.test(
+          hk,
+        ) &&
+        /if route = "show"\s+return openInfo\(\)\s+end if/.test(hk) &&
+        /if route = "modal"\s+if InfoPanelSwallowsKey\(key, m\.infoRightHeld\)\s+return true\s+end if\s+act = InfoPanelKey/.test(
+          hk,
+        ) &&
+        /m\.infoRightHeld = InfoPanelHeldAfter\(m\.infoRightHeld, key, press\)/.test(
+          hk,
+        ) &&
+        /m\.infoRightHeld = true\s+m\.infoPanel\.visible = true\s+m\.infoPanel\.details = info\.details/.test(
+          fnBody("openInfo"),
+        ) &&
+        !/m\.top\.visible = true/.test(
+          fs.readFileSync(
+            path.join(root, "src", "components", "InfoPanel.bs"),
+            "utf-8",
+          ),
+        ) &&
+        !/InfoPanelOpensOn|InfoPanelBehind/.test(hk) &&
+        /function openInfo\(\) as boolean\s+if not m\.hasStream or m\.transport = invalid\s+return false\s+end if\s+channelId = invalid/.test(
+          fnBody("openInfo"),
+        ) &&
+        /info = InfoPanelFor\(m\.model, channelId, sittingNowMs\(\), m\.offsetMinutes\)\s+if not info\.ok\s+return false\s+end if\s+m\.infoOpen = true\s+m\.infoRightHeld = true\s+m\.infoPanel\.visible = true\s+m\.infoPanel\.details = info\.details/.test(
+          fnBody("openInfo"),
+        ) &&
+        /m\.infoOpen = false\s+m\.infoPanel\.visible = false/.test(
+          fnBody("closeInfo"),
+        ) &&
+        [
+          "flipTo",
+          "emitTuned",
+          "dropLineup",
+          "openGuide",
+          "openChannels",
+          "openEmptyGuide",
+          "onStreamChanged",
+          "onVideoState",
+          "stopStream",
+        ].every((name) => /closeInfo\(\)/.test(fnBody(name))) &&
+        // Every place the stream is dropped without stopStream closes the info beside it, and a programme boundary (airNow, playItem) goes through stopStream.
+        /m\.hasStream = false\s+closeInfo\(\)/.test(
+          fnBody("onStreamChanged"),
+        ) &&
+        /m\.hasStream = false\s+closeInfo\(\)/.test(fnBody("onVideoState")) &&
+        /stopStream\(\)\s+showChannelLine\("One moment"\)/.test(
+          fnBody("airNow"),
+        ) &&
+        /\n    stopStream\(\)\n    if what\.action = "hold"/.test(
+          fnBody("airNow"),
+        ) &&
+        /result = PlaybackContent\(input, what\.offsetMs\)\s+stopStream\(\)/.test(
+          fnBody("playItem"),
+        ) &&
+        /m\.measureTimer\.control = "stop"/.test(
+          fs.readFileSync(
+            path.join(root, "src", "components", "InfoPanel.bs"),
+            "utf-8",
+          ),
+        ) &&
+        !/setFocus|focusable|observeField\("focusedChild"/.test(
+          panelXml +
+            fs.readFileSync(
+              path.join(root, "src", "components", "InfoPanel.bs"),
+              "utf-8",
+            ),
+        ) &&
+        /<field id="scrollAction" type="string" alwaysNotify="true" onChange="onScroll" \/>/.test(
+          panelXml,
+        ) &&
+        /<InfoPanel id="info" \/>/.test(liveXml) &&
+        /pkg:\/source\/ui\/InfoPanel\.bs/.test(liveXml)
+      );
+    })(),
+    "the program info is not modal before the transport keys, opens on another key or without InfoPanelBehind, is not closed on a flip, a tune, a dropped lineup, the guide, Channels or a stopped stream, or the panel takes focus",
   );
   // Left and Right scrub while paused and OK plays (item 6, 6f-2a): the scene asks the ONE pure route (LiveTransportKeyRoute, tested directly) in transportKey and the key-up path asks LiveTransportKeyIsStep under the press's guards.
   // Only a loose guard is pinned here: the route is asked, nothing else decides the transport keys, and the release is guarded like the press.

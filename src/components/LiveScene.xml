@@ -46,6 +46,7 @@
     <script type="text/brightscript" uri="pkg:/source/app/ResultGate.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/DeepLink.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/LastChannel.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/InfoPanel.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/CanonicalId.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/RulesVocabulary.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/LibraryDefaults.bs" />
@@ -95,6 +96,7 @@
         <Rectangle id="transportBack" translation="[80, 60]" width="620" height="64" color="0x0B0B12CC" visible="false" />
         <Label id="transportLine" translation="[100, 60]" width="580" height="64" font="font:MediumSystemFont" color="0xFFFFFFFF" vertAlign="center" visible="false" />
         <ChannelBanner id="banner" />
+        <InfoPanel id="info" />
         <GuideOverlay id="guide" />
         <ChannelsOverlay id="channels" visible="false" />
         <Timer id="settleTimer" repeat="false" duration="0.4" />

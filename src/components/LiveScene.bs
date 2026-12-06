@@ -39,6 +39,9 @@ sub init()
     m.syncRetry.observeField("buttonSelected", "onSyncRetry")
     m.video = m.top.findNode("video")
     m.banner = m.top.findNode("banner")
+    m.infoPanel = m.top.findNode("info")
+    m.infoOpen = false
+    m.infoRightHeld = false
     m.guide = m.top.findNode("guide")
     m.channelsOverlay = m.top.findNode("channels")
     m.channelsTask = invalid
@@ -387,6 +390,7 @@ sub dropLineup()
         closeGuide()
     end if
     closeChannels()
+    closeInfo()
     m.lineup = invalid
     m.model = invalid
     m.lineupAccount = invalid
@@ -794,6 +798,7 @@ sub emitTuned()
         end if
     end if
     m.top.tuned = tuned
+    closeInfo()
     ' A new tune leaves the kept place behind (the viewer chose elsewhere), except the tune that IS the restore of it (launchPlace sets m.restorePlace first).
     if m.restorePlace = invalid
         clearPlace()
@@ -837,6 +842,7 @@ sub flipTo(target as dynamic)
     if m.channel = invalid or target = invalid
         return
     end if
+    closeInfo()
     m.channel = target
     cancelDead()
     ' The picture is still the old channel until the settle: the chip (what that picture offered) must not sit under the new channel's banner.
@@ -931,6 +937,7 @@ sub onStreamChanged()
     if url = ""
         m.video.control = "stop"
         m.hasStream = false
+        closeInfo()
         showChannelCard()
         return
     end if
@@ -985,6 +992,7 @@ sub onVideoState()
         ' What the retry needs is read before the stream is dropped: the transport and where the picture was.
         captureRetry()
         m.hasStream = false
+        closeInfo()
         if activeSession() <> invalid and m.sessionContent = true
             ' An error on the stream this scene built from the session. The reference signs out on a 401 or 403 here (no fallback), but the
             ' Roku player does not give the HTTP status (on a device, a revoked token showed category "http" with errcode 2), nor which
@@ -1070,6 +1078,8 @@ end function
 
 ' Stops the picture and drops the content node, which holds the Authorization header, so it does not stay in the node tree.
 sub stopStream()
+    ' The info is of the programme that was playing: it goes with the stream (a block change, a tune, a dead program, sign-out).
+    closeInfo()
     m.pauseOnPlay = false
     ' Every route off a paused place goes through here (a block change, a dead program's move-on, a hold or gone card, a retry, a flip's tune, sign-out): a place THIS process saved or restored goes with the stream. A cold launch has none yet
     ' (the library load stops the stream before the launch plan reads the slot), and leaving the app keeps it (PausedPlaceStopClears).
@@ -1788,6 +1798,7 @@ function openGuide() as boolean
     end if
     ' The viewer chose the guide: a Libraries peek still running is dropped (its screen would open over the guide).
     stopPeekTask()
+    closeInfo()
     m.guideOpen = true
     m.banner.visible = false
     setPicture(false)
@@ -1812,6 +1823,7 @@ function openEmptyGuide() as boolean
     nowMs = clockNowMs()
     m.guide.utcOffsetMinutes = m.offsetMinutes
     m.guide.nowSeconds = clockNowSeconds()
+    closeInfo()
     m.guide.playingChannelId = ""
     m.guide.model = GuideBuildModel({ channels: [], items: {} }, nowMs, GuideWindowSpanMs())
     m.guideOpen = true
@@ -1982,6 +1994,7 @@ sub openChannels()
     if m.lineupAccount = invalid or type(m.lineup) <> "roAssociativeArray"
         return
     end if
+    closeInfo()
     closeGuide()
     stopPeekTask()
     built = { channels: [], thin: [] }
@@ -2067,6 +2080,7 @@ function onKeyEvent(key as string, press as boolean) as boolean
 end function
 
 function handleKey(key as string, press as boolean) as boolean
+    m.infoRightHeld = InfoPanelHeldAfter(m.infoRightHeld, key, press)
     if not press
         ' The release of a step key settles its steps whatever the transport's state is by now (the press decided what the key did), under the same guards as the press.
         if LiveTransportKeyIsStep(key) and m.transport <> invalid and m.hasStream and not m.guideOpen and not m.channelsOpen
@@ -2085,6 +2099,24 @@ function handleKey(key as string, press as boolean) as boolean
         return true
     else if rest = "menu"
         return openEmptyGuide()
+    end if
+    ' The program info is modal while it is up (nothing acts on a picture the viewer is reading over): Back, OK, Right and Options close it, Up and Down scroll a long overview, every other key is taken and does nothing.
+    route = InfoPanelKeyRoute(m.infoOpen, m.guideOpen, m.channelsOpen, m.hasStream, m.transport, key)
+    if route = "modal"
+        if InfoPanelSwallowsKey(key, m.infoRightHeld)
+            return true
+        end if
+        act = InfoPanelKey(key, m.infoPanel.scrollable)
+        if act = "close"
+            closeInfo()
+        else if act <> "none"
+            m.infoPanel.scrollAction = act
+        end if
+        return true
+    end if
+    ' Right while LIVE with a stream (a paused or behind transport is not live: there Right is the scrub, which transportKey takes) shows the playing programme's info.
+    if route = "show"
+        return openInfo()
     end if
     if transportKey(key)
         return true
@@ -2545,6 +2577,36 @@ sub restoreAt(session as object, place as object)
     m.transport = t
     m.pauseOnPlay = true
     showTransport()
+end sub
+
+' ---------------------------------------------------------------------------------------------------------------- the program info (item 6, 6f-2b)
+
+' Shows the playing programme's info (the guide panel's own details); false (the key is left unhandled) when there is nothing to show.
+function openInfo() as boolean
+    if not m.hasStream or m.transport = invalid
+        return false
+    end if
+    channelId = invalid
+    if m.air <> invalid
+        channelId = m.air.channelId
+    else if m.channel <> invalid
+        channelId = m.channel.id
+    end if
+    info = InfoPanelFor(m.model, channelId, sittingNowMs(), m.offsetMinutes)
+    if not info.ok
+        return false
+    end if
+    m.infoOpen = true
+    ' The opening press may repeat while Right is held: it is swallowed until the release (InfoPanelSwallowsKey).
+    m.infoRightHeld = true
+    m.infoPanel.visible = true
+    m.infoPanel.details = info.details
+    return true
+end function
+
+sub closeInfo()
+    m.infoOpen = false
+    m.infoPanel.visible = false
 end sub
 
 sub showTransport()

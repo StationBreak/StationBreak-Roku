@@ -88,5 +88,65 @@ sub main()
     check("scroll: nonsense sizes keep it at 0", InfoPanelScroll(2, -1, 4, "scrollDown") = 0 and InfoPanelScroll(2, 10, 0, "scrollDown") = 0)
     check("scroll: overflow means there is more text than fits", InfoPanelOverflows(10, 4) and not InfoPanelOverflows(4, 4) and not InfoPanelOverflows(3, 4) and not InfoPanelOverflows(0, 0))
 
+    ' ---- Right while paused or behind is NOT the info key: a transport counts as behind when its mode is behind OR it is paused (a fresh pause at the live edge too)
+    check("behind: a live transport is not behind", not InfoPanelBehind({ mode: "live", paused: false }))
+    check("behind: a behind transport is", InfoPanelBehind({ mode: "behind", paused: false }))
+    check("behind: a paused transport is, whatever its mode says", InfoPanelBehind({ mode: "live", paused: true }) and InfoPanelBehind({ mode: "behind", paused: true }))
+    check("behind: no transport is live", not InfoPanelBehind(invalid) and not InfoPanelBehind({}) and not InfoPanelBehind("x"))
+    check("behind: with that, Right opens the info only for a live transport", InfoPanelOpensOn("right", InfoPanelBehind({ mode: "live", paused: false })) and not InfoPanelOpensOn("right", InfoPanelBehind({ mode: "live", paused: true })))
+
+    ' ---- the lines of the overview: whole lines from the measured heights
+    check("lines: a text a bit taller than three lines is four", InfoPanelTotalLines(100, 30) = 4)
+    check("lines: an exact multiple is not rounded up", InfoPanelTotalLines(90, 30) = 3)
+    check("lines: no text is no lines", InfoPanelTotalLines(0, 30) = 0)
+    check("lines: a line height that makes no sense is no lines", InfoPanelTotalLines(100, 0) = 0 and InfoPanelTotalLines(100, -3) = 0 and InfoPanelTotalLines(-5, 30) = 0)
+    check("view: the whole lines that fit", InfoPanelVisibleLines(440, 30) = 14 and InfoPanelVisibleLines(30, 30) = 1 and InfoPanelVisibleLines(29, 30) = 0)
+    check("view: nonsense is none", InfoPanelVisibleLines(440, 0) = 0 and InfoPanelVisibleLines(-1, 30) = 0)
+    check("place: the text moves up by whole lines", InfoPanelLabelY(520, 0, 30) = 520 and InfoPanelLabelY(520, 3, 30) = 430)
+
+    ' ---- the route of a key: the scene asks it once, before the transport keys (the real transport here, so Right while paused is shown to be the scrub and not the info)
+    block = { startMs: 0#, endMs: 1800000#, itemId: hid(1), mediaStartOffsetMs: 0# }
+    live = LiveTransportNew(block)
+    paused = LiveTransportNew(block)
+    paused.paused = true
+    behind = LiveTransportNew(block)
+    behind.mode = "behind"
+    check("route: Right while live with a stream opens", InfoPanelKeyRoute(false, false, false, true, live, "right") = "show")
+    check("route: Right while paused does NOT open and is the scrub step ahead", InfoPanelKeyRoute(false, false, false, true, paused, "right") = "pass" and LiveTransportKeyRoute(paused, "right").kind = "step" and LiveTransportKeyRoute(paused, "right").direction = "ahead")
+    check("route: Right while behind does not open", InfoPanelKeyRoute(false, false, false, true, behind, "right") = "pass")
+    check("route: Left while paused is the scrub back, not the info's", InfoPanelKeyRoute(false, false, false, true, paused, "left") = "pass" and LiveTransportKeyRoute(paused, "left").direction = "back")
+    check("route: no stream or no transport opens nothing", InfoPanelKeyRoute(false, false, false, false, live, "right") = "pass" and InfoPanelKeyRoute(false, false, false, true, invalid, "right") = "pass")
+    check("route: the guide and the Channels screen own their keys", InfoPanelKeyRoute(false, true, false, true, live, "right") = "pass" and InfoPanelKeyRoute(false, false, true, true, live, "right") = "pass" and InfoPanelKeyRoute(true, true, false, true, live, "back") = "pass")
+    check("route: other keys while live are not the info's", InfoPanelKeyRoute(false, false, false, true, live, "left") = "pass" and InfoPanelKeyRoute(false, false, false, true, live, "up") = "pass" and InfoPanelKeyRoute(false, false, false, true, live, "OK") = "pass")
+    check("route: while the panel is up every key is the panel's, whatever the transport", InfoPanelKeyRoute(true, false, false, true, live, "back") = "modal" and InfoPanelKeyRoute(true, false, false, true, paused, "play") = "modal" and InfoPanelKeyRoute(true, false, false, false, invalid, "left") = "modal")
+
+    ' ---- the clip over the overview is whole lines; the retry of a measure
+    check("clip: whole lines only", InfoPanelClipHeight(540, 40) = 520 and InfoPanelClipHeight(540, 36) = 540 and InfoPanelClipHeight(540, 35) = 525)
+    check("clip: no line height yet keeps the full view", InfoPanelClipHeight(540, 0) = 540 and InfoPanelClipHeight(540, -1) = 540)
+    check("clip: the view is the one set of numbers", InfoPanelViewWidth() = 1664 and InfoPanelViewHeight() = 540)
+    check("measure: text with no height yet is measured again, up to the tries", InfoPanelMeasureAgain(200, 0, 30, 0, 5) and InfoPanelMeasureAgain(200, 0, 30, 4, 5) and not InfoPanelMeasureAgain(200, 0, 30, 5, 5))
+    check("measure: a probe with no height is measured again too", InfoPanelMeasureAgain(200, 90, 0, 0, 5) and not InfoPanelMeasureAgain(200, 90, 0, 5, 5))
+    check("measure: heights on both, or no text, is not measured again", not InfoPanelMeasureAgain(200, 90, 30, 0, 5) and not InfoPanelMeasureAgain(0, 0, 0, 0, 5))
+
+    ' ---- a held Right repeats its press: the press that opened the panel is not closed by its own repeat
+    check("held: while Right is held a Right press is swallowed", InfoPanelSwallowsKey("right", true))
+    check("held: a Right press after the release closes (not swallowed)", not InfoPanelSwallowsKey("right", false))
+    check("held: other keys are never swallowed by it", not InfoPanelSwallowsKey("back", true) and not InfoPanelSwallowsKey("OK", true) and not InfoPanelSwallowsKey("up", true))
+    check("held: the release of Right clears it", not InfoPanelHeldAfter(true, "right", false))
+    check("held: repeats of the Right press keep it", InfoPanelHeldAfter(true, "right", true))
+    check("held: any other key pressed clears it (a lost release cannot leave Right dead)", not InfoPanelHeldAfter(true, "back", true) and not InfoPanelHeldAfter(true, "up", true))
+    check("held: another key's release leaves it", InfoPanelHeldAfter(true, "back", false))
+    ' the whole hold, as the scene runs it: open, repeats, release, then a press closes
+    held = true
+    swallowed = 0
+    for repeat = 1 to 3
+        held = InfoPanelHeldAfter(held, "right", true)
+        if InfoPanelSwallowsKey("right", held)
+            swallowed = swallowed + 1
+        end if
+    end for
+    held = InfoPanelHeldAfter(held, "right", false)
+    check("held: a hold of three repeats is swallowed whole, and the next press after the release closes", swallowed = 3 and not InfoPanelSwallowsKey("right", held) and InfoPanelKey("right", false) = "close")
+
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub
