@@ -64,3 +64,87 @@ function InfoPanelScroll(offset as integer, totalLines as integer, visibleLines 
     end if
     return result
 end function
+
+' Whether the viewer is behind live for the keys' sake: the transport's mode is behind OR it is paused (a pause always sets both, but a paused transport is never live for Right: there Right is the step ahead).
+function InfoPanelBehind(t as dynamic) as boolean
+    if type(t) <> "roAssociativeArray"
+        return false
+    end if
+    return t.lookup("mode") = "behind" or t.lookup("paused") = true
+end function
+
+' The lines of the overview from the heights the label reports (`textHeight` of the whole laid-out text, `lineHeight` of one line, both in pixels): rounded UP, 0 for no text or a line height that makes no sense.
+function InfoPanelTotalLines(textHeight as integer, lineHeight as integer) as integer
+    if lineHeight <= 0 or textHeight <= 0
+        return 0
+    end if
+    return (textHeight + lineHeight - 1) \ lineHeight
+end function
+
+' The whole lines that fit in a view `viewHeight` pixels high.
+function InfoPanelVisibleLines(viewHeight as integer, lineHeight as integer) as integer
+    if lineHeight <= 0 or viewHeight <= 0
+        return 0
+    end if
+    return viewHeight \ lineHeight
+end function
+
+' The y of the overview label when `offsetLines` lines are scrolled off the top of a view whose top is `topY`.
+function InfoPanelLabelY(topY as integer, offsetLines as integer, lineHeight as integer) as integer
+    return topY - offsetLines * lineHeight
+end function
+
+' The overview window's width and height in pixels (one place: the clip, the progress bar and the line count all read it).
+function InfoPanelViewWidth() as integer
+    return 1664
+end function
+
+function InfoPanelViewHeight() as integer
+    return 540
+end function
+
+' The height of the clip over the overview: whole lines only (a sliver of the next line would show under a taller clip); the full view when no line height is known yet.
+function InfoPanelClipHeight(viewHeight as integer, lineHeight as integer) as integer
+    lines = InfoPanelVisibleLines(viewHeight, lineHeight)
+    if lines <= 0
+        return viewHeight
+    end if
+    return lines * lineHeight
+end function
+
+' Whether to measure again: the overview has text but the overview label or the one-line probe reports no height yet (it has not laid out), and fewer than `maxTries` measures have been made since the text was set.
+function InfoPanelMeasureAgain(textLength as integer, textHeight as integer, lineHeight as integer, tries as integer, maxTries as integer) as boolean
+    return textLength > 0 and (textHeight <= 0 or lineHeight <= 0) and tries < maxTries
+end function
+
+' A held Right repeats its press: the press that opened the panel must not be followed by a repeat that closes it. `held` is true from the opening press until Right is released (or another key is pressed, so a lost release cannot
+' leave Right dead); while it is, a Right press is swallowed (the panel stays up). Roku's key event carries no repeat flag, so the release is the signal.
+function InfoPanelSwallowsKey(key as string, held as boolean) as boolean
+    return held and key = "right"
+end function
+
+' `held` after a key event: Right released clears it, any other key pressed clears it, anything else leaves it.
+function InfoPanelHeldAfter(held as boolean, key as string, press as boolean) as boolean
+    if key = "right" and not press
+        return false
+    end if
+    if press and key <> "right"
+        return false
+    end if
+    return held
+end function
+
+' What a key does at the live screen as far as the info is concerned: "modal" while the panel is up (the panel takes every key; InfoPanelKey says what it does), "show" for Right while LIVE with a stream and a transport (nothing playing is nothing to
+' show info of), otherwise "pass" (not the info's key: the scene goes on to the transport keys and the rest). The guide and the Channels screen own their keys: always "pass". Right while paused or behind is "pass", and LiveTransportKeyRoute makes it the scrub.
+function InfoPanelKeyRoute(infoUp as boolean, guideUp as boolean, channelsUp as boolean, hasStream as boolean, transport as dynamic, key as string) as string
+    if guideUp or channelsUp
+        return "pass"
+    end if
+    if infoUp
+        return "modal"
+    end if
+    if hasStream and type(transport) = "roAssociativeArray" and InfoPanelOpensOn(key, InfoPanelBehind(transport))
+        return "show"
+    end if
+    return "pass"
+end function

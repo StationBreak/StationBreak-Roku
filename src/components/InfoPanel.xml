@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The program info over the live picture (Roku item 6, 6f-2b part 2; Fire: the Info key shows the playing program's info, the overview scrolls with Up and Down, Back dismisses). The content is the guide panel's own details
+    (InfoPanelFor -> GuideDetailsFor): the channel line, the title, the episode line, the times with a progress bar for a programme on now (or the slot line), and the overview. Setting `details` shows it and puts the overview at its
+    first line; `scrollAction` ("scrollUp" or "scrollDown") moves it one line (InfoPanelScroll). `scrollable` says whether the overview has more lines than fit, once its text has been laid out. Nothing here takes focus: the scene
+    owns the keys and the panel is modal. Laid out for 1920 x 1080 inside the safe zone.
+-->
+<component name="InfoPanel" extends="Group">
+    <interface>
+        <field id="details" type="assocarray" onChange="onDetails" />
+        <field id="scrollAction" type="string" alwaysNotify="true" onChange="onScroll" />
+        <field id="scrollable" type="boolean" value="false" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/InfoPanel.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/GuideModel.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/InfoPanel.bs" />
+    <children>
+        <Rectangle id="back" translation="[96, 190]" width="1728" height="836" color="0x000000E8" />
+        <Label id="channelLine" translation="[128, 214]" width="1664" height="40" font="font:SmallSystemFont" color="0xFFA040FF" />
+        <Label id="title" translation="[128, 262]" width="1664" height="56" font="font:LargeBoldSystemFont" color="0xFFFFFFFF" />
+        <Label id="subtitle" translation="[128, 322]" width="1664" height="40" font="font:SmallSystemFont" color="0xC8C8D0FF" />
+        <Label id="timeStart" translation="[128, 378]" width="400" height="40" font="font:SmallSystemFont" color="0xC8C8D0FF" />
+        <Label id="timeLeft" translation="[528, 378]" width="864" height="40" font="font:SmallSystemFont" color="0xC8C8D0FF" horizAlign="center" />
+        <Label id="timeEnd" translation="[1392, 378]" width="400" height="40" font="font:SmallSystemFont" color="0xC8C8D0FF" horizAlign="right" />
+        <Rectangle id="barBack" translation="[128, 422]" width="1664" height="8" color="0x40404CFF" />
+        <Rectangle id="barFill" translation="[128, 422]" width="0" height="8" color="0xFFA040FF" />
+        <Label id="timeLine" translation="[128, 378]" width="1664" height="40" font="font:SmallSystemFont" color="0xC8C8D0FF" />
+        <!-- The overview shows through a window: the label is laid out in full (wrap on) and moved up whole lines under the window's clipping rect. -->
+        <Group id="window" translation="[128, 454]">
+            <Label id="overview" translation="[0, 0]" width="1664" font="font:SmallSystemFont" color="0xFFFFFFFF" wrap="true" lineSpacing="0" />
+            <Label id="lineProbe" translation="[0, 0]" width="1664" text="A" font="font:SmallSystemFont" opacity="0.0" />
+        </Group>
+        <!-- Measures the laid-out overview again after the text is set (a label whose text just changed may not report its new height in the same handler), as the channel banner does. -->
+        <Timer id="measureTimer" repeat="false" duration="0.06" />
+    </children>
+</component>
