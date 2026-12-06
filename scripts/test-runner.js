@@ -5249,7 +5249,7 @@ section("6q component script closure", () => {
   );
   // The stay-current refresh (Roku item 4, PR 3). Convention checks (the decisions are pure and tested in 4x and 6d): it shows nothing (no card, no loading screen, no progress observer, no load state of its own), it is gated by
   // ResultGateRefresh, a refused session goes through the foreground's loadFailed, it is stopped with every load and every sign-out, and no token, address or print is in it.
-  // The trial node must be given every input the scene gives its own lineup task (LineupTask.xml's interface), except the snapshot's cache (a trial computes fresh), the made-up-library switch (never on in session mode) and the
+  // The trial node must be given every input the scene gives its own lineup task (LineupTask.xml's interface), except the snapshot's cache (a trial computes fresh), the made-up-library switch (never on in session mode), the stand-in request and answer (6c-3: asked of a finished build, not an input of one) and the
   // result: so its verdict predicts the real rebuild. The fields the trial sets are read from startTrial and compared with the component's.
   const lineupXml = fs.readFileSync(
     path.join(root, "src", "components", "LineupTask.xml"),
@@ -5257,7 +5257,16 @@ section("6q component script closure", () => {
   );
   const lineupInputs = [...lineupXml.matchAll(/<field id="(\w+)"/g)]
     .map((x) => x[1])
-    .filter((f) => !["result", "cache", "useSyntheticSnapshot"].includes(f))
+    .filter(
+      (f) =>
+        ![
+          "result",
+          "cache",
+          "useSyntheticSnapshot",
+          "standInRequest",
+          "standInResult",
+        ].includes(f),
+    )
     .sort();
   const trialSets = [
     ...subOf(scene, "startTrial").matchAll(/^\s*task\.(\w+) = /gm),
