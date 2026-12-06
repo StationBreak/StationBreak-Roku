@@ -8,7 +8,8 @@
 '   serverId            the server's canonical ID (the seed of every channel comes from it and the recipe key)
 '   nowMs               milliseconds since the Unix epoch, a Double
 '   utcOffsetMinutes    the clock's offset from UTC, a multiple of 15 (the timing every starter is resolved with)
-'   options             { maxChannels, maxCandidates, maxBlocksPerDay, budgetMs, timer, choices } or invalid for the defaults. `choices` is
+'   options             { maxChannels, maxCandidates, maxBlocksPerDay, budgetMs, timer, choices, keep } or invalid for the defaults. `keep` is an associative array
+'                       (StandInPoolStoreOf's `channels`) that is filled, per channel, with what a later stand-in pick needs; it is never part of the lineup. `choices` is
 '                       the viewer's channel choices (ViewerChoices.bs; a list that fails its checks counts as none). `timer` is anything with
 '                       totalMilliseconds() (an roTimespan); with it, no more work starts once budgetMs has passed. Without it there is no
 '                       time bound (the headless tests).
@@ -179,8 +180,9 @@ function LineupFromSnapshotDays(settings as object, dayItems as object, epochFir
 end function
 
 ' The scheduler items of a pool: each pool entry with its season and episode from the snapshot's `details`. An entry the scheduler refuses
-' is left out (it cannot air).
-function LineupFromSnapshotDayItems(poolItems as object, details as dynamic) as object
+' is left out (it cannot air). With `kept` (an array) each entry that was made an item is also pushed there, as the snapshot's own entry
+' (a reference, not a copy): the pool a stand-in is picked from (StandInPool.bs, which reads this shape).
+function LineupFromSnapshotDayItems(poolItems as object, details as dynamic, kept = invalid as dynamic) as object
     out = []
     for each entry in poolItems
         season = invalid
@@ -197,6 +199,9 @@ function LineupFromSnapshotDayItems(poolItems as object, details as dynamic) as 
         made = SchedDayItemFromPool(entry, premiere, season, episode)
         if made.ok
             out.push(made.value)
+            if kept <> invalid
+                kept.push(entry)
+            end if
         end if
     end for
     return out
@@ -277,9 +282,9 @@ end function
 ' The lineup
 
 function LineupFromSnapshotOptions(options as dynamic) as object
-    out = { maxChannels: LineupFromSnapshotMaxChannels(), maxCandidates: LineupFromSnapshotMaxCandidates(), maxBlocksPerDay: LineupFromSnapshotMaxBlocksPerDay(), budgetMs: LineupFromSnapshotBudgetMs(), timer: invalid, choices: [] }
+    out = { maxChannels: LineupFromSnapshotMaxChannels(), maxCandidates: LineupFromSnapshotMaxCandidates(), maxBlocksPerDay: LineupFromSnapshotMaxBlocksPerDay(), budgetMs: LineupFromSnapshotBudgetMs(), timer: invalid, choices: [], keep: invalid }
     if type(options) = "roAssociativeArray"
-        for each key in ["maxChannels", "maxCandidates", "maxBlocksPerDay", "budgetMs", "timer", "choices"]
+        for each key in ["maxChannels", "maxCandidates", "maxBlocksPerDay", "budgetMs", "timer", "choices", "keep"]
             if options.doesExist(key)
                 out[key] = options[key]
             end if
@@ -331,7 +336,9 @@ function LineupFromSnapshotQualifyOr(recipe as object, serverId as string, utcOf
     if not chosen and SchedAirableRuntimeMs(pool.value.items, made.value) < LineupMinAirableRuntimeMsOf(LineupFromSnapshotBarOf(recipe))
         return invalid
     end if
-    return { recipe: recipe, rules: rules, settings: made.value, dayItems: LineupFromSnapshotDayItems(pool.value.items, details) }
+    entries = []
+    dayItems = LineupFromSnapshotDayItems(pool.value.items, details, entries)
+    return { recipe: recipe, rules: rules, settings: made.value, dayItems: dayItems, entries: entries }
 end function
 
 ' The lineup at nowMs (see the top of the file). `snapshot` is trusted only as far as PoolSnapshotOf makes it; a snapshot that is not an
@@ -469,6 +476,10 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
             hidden = invalid
             if not LineupFromSnapshotHasProgramme(built.value)
                 hidden = "EmptyToday"
+            end if
+            if opts.keep <> invalid
+                ' What the stand-in is picked from later: the channel's settings and the entries of its pool, by reference (StandInPool.bs, which reads this shape).
+                opts.keep[LineupStarterId(starter.recipe.key)] = { settings: settings, entries: starter.entries }
             end if
             channels.push({
                 id: LineupStarterId(starter.recipe.key),

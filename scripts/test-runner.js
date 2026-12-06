@@ -2065,8 +2065,11 @@ section("4r lineup from snapshot", () => {
     const files = [
       ...lineupCoreFiles.map((name) => staged("core", name)),
       ...schedulerFiles.map((name) => staged("core", name)),
+      staged("core", "GapFill"),
+      staged("core", "StandIn"),
       staged("app", "SyntheticSnapshot"),
       staged("app", "ViewerChoices"),
+      staged("app", "StandInPool"),
       staged("app", "LineupFromSnapshot"),
       staged("ui", "GuideModel"),
       staged("playback", "PlaybackUrl"),
@@ -2083,7 +2086,7 @@ section("4r lineup from snapshot", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 80 &&
+      ran >= 92 &&
       !out.includes("FAIL");
     record(
       "lineup from snapshot",
@@ -2456,6 +2459,84 @@ jellyfinSection(
   "standin.test.brs",
   18,
 );
+
+// 6c-3. The stand-in's pool and the answer to the scene's request (Roku item 6): app/StandInPool.bs, pure, over StandIn.bs; asked from LineupTask.
+jellyfinSection(
+  "4zc2 stand-in pool",
+  "stand-in pool",
+  [
+    ...dayCoreFiles.map((f) => `core/${f}`),
+    "core/GapFill",
+    "core/StandIn",
+    "app/StandInPool",
+  ],
+  "standinpool.test.brs",
+  34,
+);
+
+// 6c-3. The wiring of the stand-in pick into LineupTask, pinned in the source: the task is a SceneGraph node and cannot run headless here, so what keeps the pick
+// off the render thread and the pool out of every field is read from its source. The pick and the store themselves run in "4zc2 stand-in pool".
+section("4zc3 stand-in task wiring", () => {
+  try {
+    const dir = path.join(root, "src", "components");
+    const xml = fs.readFileSync(path.join(dir, "LineupTask.xml"), "utf-8");
+    const bs = fs.readFileSync(path.join(dir, "LineupTask.bs"), "utf-8");
+    const answer = /sub answerStandIn\(\)([\s\S]*?)\nend sub/.exec(bs);
+    const build = /sub build\(\)\n([\s\S]*?)\nend sub/.exec(bs);
+    const checks = [
+      [
+        "the request and the answer are fields of the task",
+        /<field id="standInRequest" type="assocarray" \/>/.test(xml) &&
+          /<field id="standInResult" type="assocarray" \/>/.test(xml),
+      ],
+      [
+        "the task loads the pick, its gap-fill helper and the pool",
+        ["core/StandIn", "core/GapFill", "app/StandInPool"].every((f) =>
+          xml.includes(`pkg:/source/${f}.bs`),
+        ),
+      ],
+      [
+        "a run answers a waiting request before it builds the lineup",
+        build !== null && /^\s*answerStandIn\(\)\n/.test(build[1]),
+      ],
+      [
+        "a request is taken (cleared) before its answer is written",
+        answer !== null &&
+          /m\.top\.standInRequest = \{\}[\s\S]*m\.top\.standInResult = StandInPoolAnswer\(m\.standIn, request\)/.test(
+            answer[1],
+          ),
+      ],
+      [
+        "the pools and hashes live in the task's own m, never in a field",
+        !/m\.top\.standIn\b/.test(bs) &&
+          !/id="standIn"/.test(xml) &&
+          /m\.standIn = invalid/.test(
+            /sub init\(\)([\s\S]*?)\nend sub/.exec(bs)?.[1] ?? "",
+          ),
+      ],
+      [
+        "the lineup run keeps each channel's pool through the keep option, in a store for the snapshot",
+        /StandInPoolStoreOf\(m\.standIn, StandInPoolKeyOf\(source, serverId, revision\)\)/.test(
+          bs,
+        ) && /keep: store\.channels/.test(bs),
+      ],
+      [
+        "a refused lineup keeps no pools",
+        /m\.standIn = invalid\n\s*if made\.ok\n\s*m\.standIn = store/.test(bs),
+      ],
+      [
+        "nothing on the render thread asks for a pick yet (the scene is not wired)",
+        !/StandInPick|StandInPool/.test(
+          fs.readFileSync(path.join(dir, "LiveScene.bs"), "utf-8"),
+        ),
+      ],
+    ];
+    for (const [name, ok] of checks)
+      record(name, ok === true, ok ? "" : "not found");
+  } catch (e) {
+    record("stand-in task wiring", false, e.message);
+  }
+});
 
 // 6f-1. The last channel (Roku item 6): app/LastChannel.bs, pure: the previous channel's memory, its target in the lineup and the key. Wired by LiveScene.
 jellyfinSection(
@@ -6511,6 +6592,8 @@ const sectionWeights = {
   "4z gap fill": 1,
   "4za lineup repair": 2,
   "4zc stand-in pick": 1,
+  "4zc2 stand-in pool": 10,
+  "4zc3 stand-in task wiring": 1,
   "4zb exit trace": 1,
   "4x sync refresh": 1,
   "4y sync now": 1,

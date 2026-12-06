@@ -57,3 +57,19 @@ What is block-independent: `Fnv1a64(id)` (two thirds of the cost) does not depen
    after it; a slow pick shows the ident card first and the stand-in starts when the answer arrives.
 
 This slice changes no behaviour: it adds this note, the two checks of the point above, and the device item.
+
+## What 6c-3 built (Phil's call: Fire's whole-pool pick, no bounded set)
+
+- `LineupTask` answers the pick (`standInRequest` in, `standInResult` out), so the render thread never hashes. The request is
+  `{ requestId, channelId, blockStartMs, lengthMs, exclude }`; the answer `{ requestId, ok, items: [{ id, runtimeMs }] }`. The scene is not wired
+  to it yet (the next slice: ask on a dead block, wait out the ident card, lay the items from the block's start as Fire's `standInsOf` does).
+- The lineup run keeps, per channel, its settings and an ARRAY OF REFERENCES to the snapshot's own entries (`LineupFromSnapshot`'s `keep` option);
+  nothing is copied and nothing goes through a field. The pool of the pick is the channel's epoch pool for the day the block starts in
+  (`EpochPoolBuildSorted`, as the reference's `ChannelDay.dayPool`).
+- The hash of each id is kept per snapshot (`StandInPickCached`): the first pick over a pool hashes it, later picks read it. A new snapshot (another
+  revision, server or source) starts a new store and drops the hashes; a rebuild of the same snapshot keeps them.
+- Measured headless, 60 items on a loaded machine: a cold pick about 56 ms an item, a warm one about 20 ms (about a third, as the split above says).
+  A 5,000 item pool is still about a minute for one warm pick on this machine, and the device is slower. The pick holds the task while it runs, so the
+  lineup does not rebuild meanwhile; the scene asks only when no build is running. The device number is the open item in `docs/spikes/device-checklist.md`.
+- Revert: stop asking (nothing asks yet); the keep option and the fields can stay, they cost one array of pointers per channel.
+

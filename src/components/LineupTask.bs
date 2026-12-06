@@ -2,9 +2,12 @@
 ' The inputs and the output are documented in LineupTask.xml.
 sub init()
     m.top.functionName = "build"
+    ' The pools the stand-in is picked from and the hashes of their ids (StandInPool.bs); the task's own, never a field.
+    m.standIn = invalid
 end sub
 
 sub build()
+    answerStandIn()
     clock = CreateObject("roTimespan")
     nowMs = (0# + m.top.nowSeconds) * 1000#
     offset = m.top.utcOffsetMinutes
@@ -54,7 +57,15 @@ sub build()
                 end if
             end if
             JfDebugTrace("lineup:snapshotitems", invalid, traceItems)
-            made = LineupFromSnapshot(snapshot, serverId, nowMs, offset, { timer: clock, choices: choices })
+            ' The pool of each channel is kept, by reference, for a stand-in pick (StandInPool.bs). The hashes of an earlier build of the same snapshot are kept; a new
+            ' snapshot (another revision, server or source) starts with none. Kept in `m` (the task's own), never in a field: a field read copies.
+            store = StandInPoolStoreOf(m.standIn, StandInPoolKeyOf(source, serverId, revision))
+            made = LineupFromSnapshot(snapshot, serverId, nowMs, offset, { timer: clock, choices: choices, keep: store.channels })
+            ' A refused lineup keeps no pools: over a real library a refusal has no stand-in at all.
+            m.standIn = invalid
+            if made.ok
+                m.standIn = store
+            end if
             if not made.ok
                 JfDebugTrace("lineup:refused", made, invalid)
             else if type(made.value) = "roAssociativeArray"
@@ -142,3 +153,14 @@ function cacheHolds(cached as dynamic, key as string, origin as double) as boole
     end if
     return cached.origin = origin
 end function
+
+' The scene's stand-in request, if one is waiting: picked from the pool the last lineup run kept, and handed back in one field. A request is taken (the field
+' is cleared) so it is answered once; a request with no store yet is answered { ok: false } (StandInPoolAnswer).
+sub answerStandIn()
+    request = m.top.standInRequest
+    if type(request) <> "roAssociativeArray" or request.count() = 0
+        return
+    end if
+    m.top.standInRequest = {}
+    m.top.standInResult = StandInPoolAnswer(m.standIn, request)
+end sub
