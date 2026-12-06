@@ -2318,7 +2318,7 @@ jellyfinSection(
     "platform/PausedPlaceStore",
   ],
   "registrybudget.test.brs",
-  253,
+  254,
 );
 
 // 4t. The library picker model (Roku item 3, slice 4): ui/LibraryPicker.bs, pure, over the library rules and the store's reason words.
@@ -2464,9 +2464,6 @@ jellyfinSection(
   [
     "core/U64",
     "core/Primitives",
-    "core/Orderings",
-    "core/Timeline",
-    "core/Day",
     "playback/TransportMath",
     "playback/PausedPlace",
   ],
@@ -5698,6 +5695,93 @@ section("6q component script closure", () => {
       );
     })(),
     "a failed play is not captured before stopStream, not tried again through PlaybackRetryPlan and the block's key before the dead plan, or the retry builds a request of its own",
+  );
+  // The kept paused place (item 6, 6e-3): written only through requestPlaceSave (the rate) from a pause and a settled step, cleared on play, go-live, catch-up, a new tune and sign-out, read only at the first tune of a launch (no deep link)
+  // and restored by the first airNow before any start; the player is held at its first frame. The store is called from these functions and nowhere else in the scene.
+  record(
+    "the kept paused place: saved through the rate limit from a pause and a settled step, cleared on play, go-live, catch-up, a new tune and sign-out, loaded once at launch and restored before any start, held at its first frame",
+    (() => {
+      const bare = (text) =>
+        text
+          .split("\n")
+          .filter((line) => !line.trim().startsWith("'"))
+          .join("\n");
+      const fnBody = (name) => {
+        const at = scene.search(new RegExp(`^(sub|function) ${name}\\(`, "m"));
+        if (at < 0) return "";
+        const rest = scene.slice(at);
+        return bare(rest.slice(0, rest.search(/^end (sub|function)/m)));
+      };
+      const apply = fnBody("applyTransport");
+      const request = fnBody("requestPlaceSave");
+      const save = fnBody("savePlaceNow");
+      const clear = fnBody("clearPlace");
+      const launch = fnBody("launchPlace");
+      const restore = fnBody("restoreAt");
+      const air = fnBody("airNow");
+      const code = bare(scene);
+      const count = (re) => (code.match(re) || []).length;
+      const at = (t, b) => b.indexOf(t);
+      return (
+        /sendReport\(\{ type: "Paused", positionMs: currentPlayerMs\(\) \}\)\s+requestPlaceSave\(\)/.test(
+          apply,
+        ) &&
+        /sendReport\(\{ type: "Unpaused" \}\)\s+clearPlace\(\)/.test(apply) &&
+        /sendReport\(\{ type: "Seeked", toMs: action\.toMs \}\)\s+requestPlaceSave\(\)/.test(
+          apply,
+        ) &&
+        /action\.kind = "goLive" or action\.kind = "catchUp"\s+clearPlace\(\)\s+m\.transport = invalid\s+airNow\(invalid, true\)/.test(
+          apply,
+        ) &&
+        at("PausedPlaceSaveDelayMs(m.placeLastSaveMs, piNowMs())", request) >
+          -1 &&
+        at("PausedPlaceSaveDelayMs(m.placeLastSaveMs, piNowMs())", request) <
+          at("savePlaceNow()", request) &&
+        at("savePlaceNow()", request) <
+          at('m.placeTimer.control = "start"', request) &&
+        /m\.transport\.paused/.test(request) &&
+        /m\.placeLastSaveMs = piNowMs\(\)/.test(save) &&
+        /PausedPlaceStoreSave\(account\.lookup\("serverId"\), account\.lookup\("userId"\), text, clockNowMs\(\)\)/.test(
+          save,
+        ) &&
+        count(/PausedPlaceStoreSave\(/g) === 1 &&
+        count(/PausedPlaceStoreLoad\(/g) === 1 &&
+        count(/PausedPlaceStoreClear\(/g) === 1 &&
+        /PausedPlaceStoreClear\(\)/.test(clear) &&
+        !/placeClearPending/.test(code) &&
+        /PausedPlaceStoreLoad\(account\.lookup\("serverId"\), account\.lookup\("userId"\), nowMs\)/.test(
+          launch,
+        ) &&
+        /PausedPlaceLaunch\(text, PausedPlaceStoreEmpty\(\), m\.order, nowMs\)/.test(
+          launch,
+        ) &&
+        /plan\.action = "restore"[\s\S]*m\.restorePlace = plan\.place[\s\S]*plan\.action = "clear"\s+clearPlace\(\)/.test(
+          launch,
+        ) &&
+        /if m\.restorePlace = invalid\s+clearPlace\(\)/.test(
+          fnBody("emitTuned"),
+        ) &&
+        at("clearPlace()", fnBody("endSession")) >
+          at("stopReporting()", fnBody("endSession")) &&
+        /if previous = invalid and linked = invalid\s+launchPlace\(\)\s+end if\s+if previous = invalid or lost\s+showChannelCard\(\)\s+emitTuned\(\)/.test(
+          fnBody("onLineup"),
+        ) &&
+        at("startReporting()", air) < at("m.restorePlace <> invalid", air) &&
+        at("m.restorePlace <> invalid", air) < at("PlaybackWhatNowIn(", air) &&
+        /restoreAt\(session, place\)\s+return/.test(air) &&
+        /playItem\(session, what, nowMs\)\s+if m\.hasStream[\s\S]*t\.mode = "behind"\s+t\.paused = true[\s\S]*m\.pauseOnPlay = true/.test(
+          restore,
+        ) &&
+        /if m\.pauseOnPlay\s+m\.pauseOnPlay = false\s+m\.video\.control = "pause"/.test(
+          fnBody("onVideoState"),
+        ) &&
+        /m\.pauseOnPlay = false/.test(fnBody("stopStream")) &&
+        !/token|baseUrl|PlaybackContent|HttpHeaders/.test(
+          save + request + clear + launch + restore,
+        )
+      );
+    })(),
+    "the kept paused place is saved outside the rate limit or from a place other than a pause or a settled step, not cleared on play, go-live, catch-up, a new tune or sign-out, loaded or cleared from another place, not restored before a start, or not held at its first frame",
   );
   // The empty guide says Fire's words (GuideEmptyText), not a literal of its own.
   record(

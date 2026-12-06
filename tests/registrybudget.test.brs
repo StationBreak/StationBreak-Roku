@@ -906,6 +906,8 @@ sub testPausedPlaceStore()
     junkSection.Write("place", String(5000, "a"))
     junked.unknownSpace = true
     check("pp: unmeasurable space is refused with a 5000 character value in the slot", not PausedPlaceStoreSaveIn(junkSection, junked, serverId(), userId(1), text, now) and junkSection.Read("place") = String(5000, "a"))
+    emptySlot = fakeRegistry(100000)
+    check("pp: an empty slot is empty, one with a place is not", PausedPlaceStoreEmptyIn(emptySlot.section(PausedPlaceStoreSectionName())) and not PausedPlaceStoreEmptyIn(section))
     ' A refused flush whose put-back is also refused must not leave the new value in the slot: it is deleted.
     stuck = fakeRegistry(100000)
     stuckSection = stuck.section(PausedPlaceStoreSectionName())

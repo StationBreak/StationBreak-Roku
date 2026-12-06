@@ -1,7 +1,7 @@
 ' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
 
 ' The kept paused place (Roku item 6, 6e-1; Fire's Kept and Place in Transport.kt and ADR-0021: a paused place is kept for 60 minutes after the screen stops): its record, a versioned bounded text for the registry,
-' and the validation of that text. Pure: `nowMs` is passed in; nothing here touches the registry (6e-2) or the scene (6e-3). Needs U64.bs, Primitives.bs, Orderings.bs, Timeline.bs, Day.bs and TransportMath.bs.
+' and the validation of that text. Pure: `nowMs` is passed in; nothing here touches the registry (6e-2) or the scene (6e-3). Needs U64.bs, Primitives.bs and TransportMath.bs.
 '
 ' THE TEXT IS PERSISTED DATA, so reading it is a hard boundary that fails closed: any wrong version, field count, character, number, range or age gives { ok: false, reason } (a plain word, never the text) and NO place,
 ' never a partial one. What is kept: the channel id, the block's schedule bounds and media offset, the media position, when it was saved, and a short fingerprint of the item id (FNV-1a 64, 16 hex digits): no raw item id,
@@ -35,7 +35,7 @@ end function
 
 ' 16 lower-case hex digits: the FNV-1a 64 of the item id, never the id.
 function PausedPlaceItemKey(itemId as string) as string
-    return U64ToHex(Fnv1a64(SchedIdBytes(itemId)))
+    return U64ToHex(Fnv1a64(PausedPlaceBytes(itemId)))
 end function
 
 ' ---------------------------------------------------------------------------------------------------------------- encode
@@ -91,16 +91,52 @@ function PausedPlaceMsText(ms as dynamic) as dynamic
     if value < 0# or value > PausedPlaceMaxMs()
         return invalid
     end if
-    seconds = SchedFloorDiv(value, 1000#)
+    seconds = PausedPlaceFloorDiv(value, 1000#)
     millis = value - seconds * 1000#
-    if millis <> SchedFloorDiv(millis, 1#)
+    if millis <> PausedPlaceFloorDiv(millis, 1#)
         return invalid
     end if
     digits = CInt(millis).toStr()
     while len(digits) < 3
         digits = "0" + digits
     end while
-    return SchedWholeText(seconds) + "." + digits
+    return PausedPlaceWholeText(seconds) + "." + digits
+end function
+
+' The ASCII bytes of an id (its characters are its bytes), for the fingerprint.
+function PausedPlaceBytes(id as string) as object
+    bytes = []
+    for at = 1 to len(id)
+        bytes.push(Asc(mid(id, at, 1)))
+    end for
+    return bytes
+end function
+
+' floor(a / b) of whole non-negative numbers held as Doubles, b positive: the quotient is estimated, then corrected, so the answer is exact for every value up to 2^52 and never goes through a 32-bit Int() (a Float on a
+' device). The same method as GuideFloorDiv, kept here so this file needs nothing of the UI.
+function PausedPlaceFloorDiv(a as double, b as double) as double
+    shift = 4503599627370496#
+    rounded = ((a / b) + shift) - shift
+    while rounded * b > a
+        rounded = rounded - 1#
+    end while
+    while (rounded + 1#) * b <= a
+        rounded = rounded + 1#
+    end while
+    return rounded
+end function
+
+' A whole number 0 to 2^52 held as a Double, as decimal text with no exponent (Str() adds a space and a Double's own text may use an exponent).
+function PausedPlaceWholeText(value as double) as string
+    high = PausedPlaceFloorDiv(value, 100000000#)
+    text = CInt(value - high * 100000000#).toStr()
+    if high > 0#
+        while len(text) < 8
+            text = "0" + text
+        end while
+        text = PausedPlaceWholeText(high) + text
+    end if
+    return text
 end function
 
 ' ---------------------------------------------------------------------------------------------------------------- decode
