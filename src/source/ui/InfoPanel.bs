@@ -1,0 +1,66 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The program info on the live screen (Roku item 6, 6f-2b part 1). Fire: the Info key shows the playing program's info over the picture (OverlayKeys.kt `Key.Info -> LiveCommand.ShowInfo`, LiveInfo: the banner and the item's details), Back
+' dismisses it and Up and Down scroll a long overview (LiveKeys.kt `handleOverviewKey`). The Roku remote has no Info key, so Right while live opens it (Left is the last channel; paused or behind, Right is the scrub). Pure: the guide model, the
+' clock and the key are passed in; the panel itself and the wiring are part 2. Needs GuideModel.bs.
+
+' The panel's content for the programme playing on `playingChannelId` at `nowMs`: { ok: true, details } where details is the guide panel's own (GuideDetailsFor: title, episode line, channel line with "Playing", the times and progress
+' of a programme on now, the overview), or { ok: false } when there is nothing to show (no model, an unknown or off-grid channel). The same words as the guide's panel, so the two never differ.
+function InfoPanelFor(model as dynamic, playingChannelId as dynamic, nowMs as double, utcOffsetMinutes as integer) as object
+    if type(model) <> "roAssociativeArray" or type(model.lookup("rows")) <> "roArray"
+        return { ok: false }
+    end if
+    focus = GuidePlayingFocus(model, playingChannelId, nowMs)
+    if focus = invalid
+        return { ok: false }
+    end if
+    return { ok: true, details: GuideDetailsFor(model, focus, nowMs, utcOffsetMinutes, playingChannelId) }
+end function
+
+' Whether `key` opens the panel: Right while the viewer is LIVE (not behind or paused: there Right is the step ahead).
+function InfoPanelOpensOn(key as string, behind as boolean) as boolean
+    return key = "right" and not behind
+end function
+
+' What a key does while the panel is up (it is modal): "close" for Back, OK, Right (it opens the panel, so it toggles it) and Options; "scrollUp" and "scrollDown" for Up and Down when the overview overflows (`scrollable`); "none"
+' for every other key, which the panel takes and ignores (Left, the media keys, flips: nothing acts on a picture the viewer is reading over).
+function InfoPanelKey(key as string, scrollable as boolean) as string
+    if key = "back" or key = "OK" or key = "right" or key = "options"
+        return "close"
+    end if
+    if scrollable
+        if key = "up"
+            return "scrollUp"
+        end if
+        if key = "down"
+            return "scrollDown"
+        end if
+    end if
+    return "none"
+end function
+
+' Whether the overview has more lines than fit (`totalLines` laid out, `visibleLines` shown).
+function InfoPanelOverflows(totalLines as integer, visibleLines as integer) as boolean
+    return visibleLines > 0 and totalLines > visibleLines
+end function
+
+' The first shown line after `action` (InfoPanelKey's answer): one line up or down, always inside the text (0 to total minus visible); any other action, an offset out of range and sizes that make no sense are put back in range.
+function InfoPanelScroll(offset as integer, totalLines as integer, visibleLines as integer, action as string) as integer
+    maxOffset = totalLines - visibleLines
+    if visibleLines <= 0 or maxOffset <= 0
+        return 0
+    end if
+    result = offset
+    if result < 0
+        result = 0
+    end if
+    if result > maxOffset
+        result = maxOffset
+    end if
+    if action = "scrollDown" and result < maxOffset
+        result = result + 1
+    else if action = "scrollUp" and result > 0
+        result = result - 1
+    end if
+    return result
+end function
