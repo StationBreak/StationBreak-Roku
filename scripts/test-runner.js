@@ -2318,7 +2318,7 @@ jellyfinSection(
     "platform/PausedPlaceStore",
   ],
   "registrybudget.test.brs",
-  253,
+  261,
 );
 
 // 4t. The library picker model (Roku item 3, slice 4): ui/LibraryPicker.bs, pure, over the library rules and the store's reason words.
@@ -2468,19 +2468,16 @@ jellyfinSection(
 
 // 6e-1. The kept paused place (Roku item 6): playback/PausedPlace.bs, pure: the record, its versioned bounded text and its fail-closed validation. Unwired.
 jellyfinSection(
-  "9t paused place",
+  "4ze paused place",
   "paused place",
   [
     "core/U64",
     "core/Primitives",
-    "core/Orderings",
-    "core/Timeline",
-    "core/Day",
     "playback/TransportMath",
     "playback/PausedPlace",
   ],
   "pausedplace.test.brs",
-  121,
+  174,
 );
 
 jellyfinSection(
@@ -5708,6 +5705,145 @@ section("6q component script closure", () => {
     })(),
     "a failed play is not captured before stopStream, not tried again through PlaybackRetryPlan and the block's key before the dead plan, or the retry builds a request of its own",
   );
+  // The kept paused place (item 6, 6e-3): written only through requestPlaceSave (the rate) from a pause and a settled step while paused, with the stream's channel and the settled media position; cleared on play, go-live, catch-up
+  // and by stopStream (every route off a paused place) except the restore's own start; loaded once, at the first tune of a launch with no deep link, with the lineup (an item that left the library is not tuned again); restored by
+  // the first airNow before any start; the player is held at its first frame unless Play came first. The store is called from these functions and nowhere else in the scene.
+  record(
+    "the kept paused place: saved through the rate limit from a pause and a settled step, cleared on play, go-live, catch-up and by stopStream except the restore, loaded once at launch and restored before any start, held at its first frame",
+    (() => {
+      const bare = (text) =>
+        text
+          .split("\n")
+          .filter((line) => !line.trim().startsWith("'"))
+          .join("\n");
+      const fnBody = (name) => {
+        const at = scene.search(new RegExp(`^(sub|function) ${name}\\(`, "m"));
+        if (at < 0) return "";
+        const rest = scene.slice(at);
+        return bare(rest.slice(0, rest.search(/^end (sub|function)/m)));
+      };
+      const apply = fnBody("applyTransport");
+      const request = fnBody("requestPlaceSave");
+      const save = fnBody("savePlaceNow");
+      const clear = fnBody("clearPlace");
+      const launch = fnBody("launchPlace");
+      const restore = fnBody("restoreAt");
+      const air = fnBody("airNow");
+      const stop = fnBody("stopStream");
+      const lineup = fnBody("onLineup");
+      const code = bare(scene);
+      const count = (re) => (code.match(re) || []).length;
+      const at = (t, b) => b.indexOf(t);
+      return (
+        /sendReport\(\{ type: "Paused", positionMs: currentPlayerMs\(\) \}\)\s+requestPlaceSave\(\)/.test(
+          apply,
+        ) &&
+        /else if action\.kind = "resume"\s+m\.pauseOnPlay = false\s+m\.video\.control = "resume"\s+sendReport\(\{ type: "Unpaused" \}\)\s+clearPlace\(\)/.test(
+          apply,
+        ) &&
+        /sendReport\(\{ type: "Seeked", toMs: action\.toMs \}\)\s+requestPlaceSave\(\)/.test(
+          apply,
+        ) &&
+        /action\.kind = "goLive" or action\.kind = "catchUp"\s+m\.pauseOnPlay = false\s+clearPlace\(\)\s+m\.transport = invalid\s+airNow\(invalid, true\)/.test(
+          apply,
+        ) &&
+        at("PausedPlaceSaveDelayMs(m.placeLastSaveMs, piNowMs())", request) >
+          -1 &&
+        at("PausedPlaceSaveDelayMs(m.placeLastSaveMs, piNowMs())", request) <
+          at("savePlaceNow()", request) &&
+        at("savePlaceNow()", request) <
+          at('m.placeTimer.control = "start"', request) &&
+        /if m\.transport = invalid or not m\.transport\.paused or m\.channel = invalid or placeAccount\(\) = invalid/.test(
+          request,
+        ) &&
+        /if m\.transport = invalid or not m\.transport\.paused or m\.air = invalid or account = invalid\s+return/.test(
+          save,
+        ) &&
+        /channelId: m\.air\.channelId, block: m\.transport\.block, mediaMs: PausedPlaceMedia\(m\.transport\.mediaMs, m\.transport\.block\), savedAtMs: clockNowMs\(\)/.test(
+          save,
+        ) &&
+        /m\.placeLastSaveMs = piNowMs\(\)\s+if text <> invalid\s+m\.placeKept = true\s+PausedPlaceStoreSave\(/.test(
+          save,
+        ) &&
+        /PausedPlaceStoreSave\(account\.lookup\("serverId"\), account\.lookup\("userId"\), text, clockNowMs\(\)\)/.test(
+          save,
+        ) &&
+        count(/PausedPlaceStoreSave\(/g) === 1 &&
+        count(/PausedPlaceStoreLoad\(/g) === 1 &&
+        count(/PausedPlaceStoreClear\(/g) === 1 &&
+        /sub clearPlace\(\)\s+m\.placeTimer\.control = "stop"\s+m\.placeKept = not PausedPlaceStoreClear\(\)\s*$/.test(
+          clear,
+        ) &&
+        !/placeClearPending/.test(code) &&
+        /PausedPlaceStoreLoad\(account\.lookup\("serverId"\), account\.lookup\("userId"\), nowMs\)/.test(
+          launch,
+        ) &&
+        /PausedPlaceLaunch\(text, PausedPlaceStoreEmpty\(\), m\.order, nowMs, m\.lineup\)/.test(
+          launch,
+        ) &&
+        /plan\.action = "restore"[\s\S]*m\.restorePlace = plan\.place[\s\S]*plan\.action = "clear"\s+clearPlace\(\)/.test(
+          launch,
+        ) &&
+        /if m\.restorePlace = invalid\s+clearPlace\(\)/.test(
+          fnBody("emitTuned"),
+        ) &&
+        /if PausedPlaceStopClears\(m\.placeKept, m\.leaving\)\s+clearPlace\(\)/.test(
+          stop,
+        ) &&
+        /playItem\(session, what, nowMs\)\s+if not m\.hasStream or m\.air = invalid or m\.air\.itemId <> block\.itemId or m\.air\.blockStartMs <> block\.startMs\s+clearPlace\(\)\s+return\s+end if\s+m\.placeKept = true/.test(
+          restore,
+        ) &&
+        at("clearPlace()", fnBody("endSession")) >
+          at("stopReporting()", fnBody("endSession")) &&
+        /m\.restorePlace = invalid/.test(fnBody("endSession")) &&
+        /m\.restorePlace = invalid/.test(fnBody("dropLineup")) &&
+        /m\.restorePlace = invalid\s+m\.channel = found/.test(
+          fnBody("onDeepLink"),
+        ) &&
+        at("hadLink = m.pendingLink <> invalid or m.linkSeen", lineup) > -1 &&
+        at("hadLink = m.pendingLink <> invalid or m.linkSeen", lineup) <
+          at("m.pendingLink = invalid", lineup) &&
+        /if previous = invalid\s+if not m\.launchPlaceDone and not hadLink\s+launchPlace\(\)\s+end if\s+m\.launchPlaceDone = true\s+end if\s+if previous = invalid or lost\s+showChannelCard\(\)\s+emitTuned\(\)/.test(
+          lineup,
+        ) &&
+        at("startReporting()", air) < at("m.restorePlace <> invalid", air) &&
+        at("m.restorePlace <> invalid", air) < at("PlaybackWhatNowIn(", air) &&
+        /if place\.channelId = m\.channel\.id\s+restoreAt\(session, place\)\s+return/.test(
+          air,
+        ) &&
+        /m\.placeKept = true\s+t = LiveTransportNew\([^\n]*\)\s+t\.mode = "behind"\s+t\.paused = true[\s\S]*m\.pauseOnPlay = true/.test(
+          restore,
+        ) &&
+        /if m\.pauseOnPlay\s+m\.pauseOnPlay = false\s+m\.video\.control = "pause"/.test(
+          fnBody("onVideoState"),
+        ) &&
+        /m\.pauseOnPlay = false/.test(stop) &&
+        /action\.kind = "exit"\s+(?:stopReporting\(\)\s+)?cancelDead\(\)\s+m\.blockTimer\.control = "stop"\s+m\.leaving = true\s+m\.placeTimer\.control = "stop"\s+savePlaceNow\(\)\s+stopStream\(\)\s+m\.top\.exitRequested = true/.test(
+          fnBody("onGuideAction"),
+        ) &&
+        /m\.launchPlaceDone = false\s+m\.linkSeen = false/.test(
+          fnBody("endSession"),
+        ) &&
+        /sub onDeepLink\(\)\s+link = m\.top\.deepLink\s+if type\(link\) = "roAssociativeArray"\s+m\.linkSeen = true\s+end if/.test(
+          fnBody("onDeepLink"),
+        ) &&
+        !/m\.restoring/.test(code) &&
+        // The places that set the kept flag and the leaving flag are exactly these: a revert of stopStream to an unconditional clear, or another writer of either flag, fails here (the cold-launch test in
+        // registrybudget.test.brs is a MODEL of the order over the real policy, store and launch plan; these counts are what tie the scene to it).
+        count(/m\.placeKept = true/g) === 2 &&
+        count(/m\.placeKept = not PausedPlaceStoreClear\(\)/g) === 1 &&
+        count(/m\.placeKept = false/g) === 1 &&
+        count(/m\.leaving = true/g) === 1 &&
+        count(/m\.leaving = false/g) === 1 &&
+        count(/PausedPlaceStopClears\(/g) === 1 &&
+        count(/clearPlace\(\)/g) >= 6 &&
+        !/token|baseUrl|PlaybackContent|HttpHeaders/.test(
+          save + request + clear + launch + restore,
+        )
+      );
+    })(),
+    "the kept paused place is saved outside the rate limit, from a place other than a pause or a settled step, or with a channel or position other than the stream's settled one; not cleared on play, go-live, catch-up or by stopStream (except the restore); loaded or cleared from another place, loaded at more than the first launch or with a deep link, not given the lineup, not restored before a start or for another channel, not forgotten at sign-out, a dropped lineup or a deep link, or not held at its first frame (or held after Play)",
+  );
   // The last channel (item 6f-1): Left while live goes to LastChannelTarget through flipTo (the card and banner now, the tune at the settle), flip is flipTo over GuideFlipStep, the settled channel is
   // recorded in emitTuned, the memory is reset with the lineup, and Left is only taken after the guide and Channels guard, the rest-card keys and the transport keys (it never steals Left from them).
   record(
@@ -5761,6 +5897,34 @@ section("6q component script closure", () => {
       );
     })(),
     "Left while live is taken before the overlay guard or the transport keys, does not go through flipTo, or the last channel is not recorded at the settle or forgotten with the lineup",
+  );
+  // PausedPlaceWholeText (item 6, 6e-3 review): a Double through CInt is a 24 bit Float on a device, and the headless interpreter has an exact CInt, so no test here can show the failure. Only the SHAPE can be pinned: the pieces
+  // are below 10000 (a divisor of 10000#, four digits of padding) and nothing hands CInt a big value. The stored text read back on the stick is the device job.
+  record(
+    "PausedPlaceWholeText builds the text from pieces below 10000 and never hands CInt a large Double",
+    (() => {
+      const text = fs.readFileSync(
+        path.join(root, "src", "source", "playback", "PausedPlace.bs"),
+        "utf-8",
+      );
+      const at = text.search(/^function PausedPlaceWholeText\(/m);
+      if (at < 0) return false;
+      const body = text.slice(at, text.indexOf("\nend function", at));
+      const code = text
+        .split("\n")
+        .filter((line) => !line.trim().startsWith("'"))
+        .join("\n");
+      return (
+        /high = PausedPlaceFloorDiv\(rest, 10000#\)/.test(body) &&
+        /piece = CInt\(rest - high \* 10000#\)\.toStr\(\)/.test(body) &&
+        /while len\(piece\) < 4/.test(body) &&
+        /if value < 0#\s+return "0"/.test(body) &&
+        (code.match(/CInt\(/g) || []).length === 2 &&
+        !/CInt\(value/.test(code) &&
+        !/100000000#/.test(code)
+      );
+    })(),
+    "PausedPlaceWholeText no longer builds the text from pieces below 10000, or a CInt of a large Double is back in PausedPlace.bs",
   );
   // The empty guide says Fire's words (GuideEmptyText), not a literal of its own.
   record(
@@ -6171,8 +6335,8 @@ const sectionWeights = {
   "4n9 channels model": 225,
   "9r playback reporting watch ledger": 1,
   "9s playback reporting worker": 1,
+  "4ze paused place": 1,
   "4zd last channel": 1,
-  "9t paused place": 1,
   "9t playback reporting pause and lifecycle": 1,
   "9u playback reporting visit": 1,
   "7d2 jellyfin playback reporting calls": 1,

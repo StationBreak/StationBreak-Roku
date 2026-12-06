@@ -71,6 +71,19 @@ function withField(index as integer, value as string) as string
     return joined(fields)
 end function
 
+' A lineup whose item map holds the test item (present) or nothing (the item has left the library).
+function lineupOf(present as boolean) as object
+    items = {}
+    if present
+        items["synthetic-item-0001"] = { title: "Synthetic" }
+    end if
+    return { items: items }
+end function
+
+function channelOfBlock(id as string, block as object) as object
+    return { id: id, number: 1, name: "Synthetic", days: [{ startMs: block.startMs, endMs: block.startMs + 86400000#, blocks: [block] }] }
+end function
+
 sub Main()
     m.total = 0
     m.failed = 0
@@ -175,7 +188,9 @@ sub Main()
     check("restore: a block that is a slate now drops the place", PausedPlaceRestore(text, slate, now) = invalid)
     check("restore: no block drops the place", PausedPlaceRestore(text, invalid, now) = invalid)
     check("restore: no text drops the place", PausedPlaceRestore(invalid, same, now) = invalid and PausedPlaceRestore("", same, now) = invalid)
-    check("restore: a block that has not started by the clock drops the place", PausedPlaceRestore(text, same, t0() - 1#) = invalid)
+    ' A place saved BEFORE its block's start (so the clock check passes) with the clock still before the block: only the block-not-started rule drops it.
+    early = withField(6, "1759999700.000")
+    check("restore: a block that has not started by the clock drops the place (saved before the start, so the clock refusal is not what drops it)", PausedPlaceDecode(early, t0() - minutes(1#)).ok and PausedPlaceRestore(early, same, t0() - minutes(1#)) = invalid)
     ' The hold and the clock are checked at restore time too, whatever ran before.
     savedAtMs = t0() + minutes(10#)
     check("restore: a place older than 60 minutes is dropped", PausedPlaceRestore(text, same, savedAtMs + minutes(60#) + 1#) = invalid)
@@ -235,6 +250,89 @@ sub Main()
     boxedBlock = { startMs: box(t0()), endMs: box(t0() + minutes(60#)), itemId: box("synthetic-item-0001"), mediaStartOffsetMs: box(0#) }
     boxedRestore = PausedPlaceRestore(box(text), boxedBlock, box(now))
     check("boxed: a boxed text and block restore the same place", boxedRestore <> invalid and boxedRestore.mediaMs = minutes(10#))
+
+    ' ---- the save rate (6e-3): at most one save per interval, a trailing save for what came in between
+    check("rate: the interval is two seconds", PausedPlaceMinSaveMs() = 2000#)
+    check("rate: nothing saved yet saves now", PausedPlaceSaveDelayMs(invalid, 5000#) = 0#)
+    check("rate: just saved waits the whole interval", PausedPlaceSaveDelayMs(5000#, 5000#) = 2000#)
+    check("rate: 500 ms after a save waits 1500 ms", PausedPlaceSaveDelayMs(5000#, 5500#) = 1500#)
+    check("rate: exactly the interval after a save saves now", PausedPlaceSaveDelayMs(5000#, 7000#) = 0#)
+    check("rate: long after a save saves now", PausedPlaceSaveDelayMs(5000#, 99000#) = 0#)
+    check("rate: a clock that went backwards waits the whole interval (never a burst)", PausedPlaceSaveDelayMs(5000#, 4000#) = 2000#)
+    check("rate: a last save that is not a number saves now", PausedPlaceSaveDelayMs("x", 5000#) = 0#)
+    last = invalid
+    saves = 0
+    for at = 0 to 1900 step 100
+        if PausedPlaceSaveDelayMs(last, 0# + at) = 0#
+            saves = saves + 1
+            last = 0# + at
+        end if
+    end for
+    check("rate: twenty settled steps 100 ms apart make one save in two seconds", saves = 1)
+    last = invalid
+    saves = 0
+    for at = 0 to 9900 step 100
+        if PausedPlaceSaveDelayMs(last, 0# + at) = 0#
+            saves = saves + 1
+            last = 0# + at
+        end if
+    end for
+    check("rate: a hundred steps over ten seconds make at most five saves", saves <= 5 and saves >= 4)
+
+    ' ---- the media position that is saved: the transport's settled target, a whole millisecond, inside the block
+    mediaBlock = blockOf(0#, 60#, 5#)
+    check("media: a whole millisecond inside the block is kept", PausedPlaceMedia(minutes(20#), mediaBlock) = minutes(20#))
+    check("media: a fraction is floored (the player's position is fractional)", PausedPlaceMedia(minutes(20#) + 0.9, mediaBlock) = minutes(20#))
+    check("media: before the in-point is the in-point", PausedPlaceMedia(minutes(1#), mediaBlock) = minutes(5#))
+    check("media: past the cut is the cut", PausedPlaceMedia(minutes(90#), mediaBlock) = minutes(65#))
+    check("media: a number type that is not a Double is read", PausedPlaceMedia(1200000, mediaBlock) = 1200000#)
+    check("media: not a number is the in-point", PausedPlaceMedia(invalid, mediaBlock) = minutes(5#) and PausedPlaceMedia("x", mediaBlock) = minutes(5#))
+
+    ' ---- exact numbers (a Double through CInt is a 24 bit Float on a device: the text is built from pieces below 10000)
+    for each pair in [[0#, "0"], [7#, "7"], [9999#, "9999"], [10000#, "10000"], [12345678#, "12345678"], [99999999#, "99999999"], [100000000#, "100000000"], [123456789012#, "123456789012"], [1760000000123#, "1760000000123"], [4503599627370496#, "4503599627370496"]]
+        check("whole text: " + pair[1], PausedPlaceWholeText(pair[0]) = pair[1])
+    end for
+    check("whole text: a pause at 99,999,999 ms of media is exact", PausedPlaceMsText(99999999#) = "99999.999" and PausedPlaceMsText(16777217#) = "16777.217" and PausedPlaceMsText(33554433#) = "33554.433")
+
+    check("media: a fractional in-point and cut are floored too", PausedPlaceMedia(minutes(20#), { startMs: t0(), endMs: t0() + 3600000.7, itemId: "x", mediaStartOffsetMs: 1000.5 }) = minutes(20#) and PausedPlaceMedia(0#, { startMs: t0(), endMs: t0() + 3600000.7, itemId: "x", mediaStartOffsetMs: 1000.5 }) = 1000# and PausedPlaceMedia(minutes(90#), { startMs: t0(), endMs: t0() + 3600000.7, itemId: "x", mediaStartOffsetMs: 1000.5 }) = 3601001#)
+    check("whole text: a negative reads as 0 and cannot loop for ever", PausedPlaceWholeText(-5#) = "0")
+
+    ' ---- when stopping the stream clears the kept place
+    check("stop: a place this process holds is cleared with the stream", PausedPlaceStopClears(true, false))
+    check("stop: no place of this process (a cold launch's library load stops the stream first) clears nothing", not PausedPlaceStopClears(false, false))
+    check("stop: leaving the app keeps the place", not PausedPlaceStopClears(true, true) and not PausedPlaceStopClears(false, true))
+
+    ' ---- the lineup's block for a stored start
+    chan = channelOfBlock("synthetic-channel-1", blockOf(0#, 60#, 0#))
+    check("blockAt: the block that starts at the stored start", PausedPlaceBlockAt(chan, t0()).itemId = "synthetic-item-0001")
+    check("blockAt: no block starts there", PausedPlaceBlockAt(chan, t0() + 1#) = invalid)
+    slateChan = { id: "c", days: [{ startMs: t0(), endMs: t0() + minutes(1440#), blocks: [{ startMs: t0(), endMs: t0() + minutes(30#), itemId: invalid, mediaStartOffsetMs: 0# }] }] }
+    check("blockAt: a slate is not a block to resume", PausedPlaceBlockAt(slateChan, t0()) = invalid)
+    check("blockAt: not a channel", PausedPlaceBlockAt(invalid, t0()) = invalid and PausedPlaceBlockAt({}, t0()) = invalid and PausedPlaceBlockAt({ days: "x" }, t0()) = invalid)
+    check("blockAt: a day with no blocks", PausedPlaceBlockAt({ days: [{ startMs: t0(), endMs: t0() + 1000#, blocks: invalid }] }, t0()) = invalid)
+
+    ' ---- the launch plan: what the scene does with the slot's text at a cold start
+    now = t0() + minutes(20#)
+    order = [channelOfBlock("synthetic-channel-0", blockOf(0#, 60#, 0#)), chan]
+    plan = PausedPlaceLaunch(text, false, order, now, lineupOf(true))
+    check("launch: a good place in the lineup restores on its channel", plan.action = "restore" and plan.channel.id = "synthetic-channel-1" and plan.place.mediaMs = minutes(10#) and plan.place.block.startMs = t0())
+    check("launch: nothing loaded and an empty slot does nothing", PausedPlaceLaunch(invalid, true, order, now).action = "none")
+    check("launch: nothing loaded from a slot that is not empty clears it", PausedPlaceLaunch(invalid, false, order, now).action = "clear")
+    check("launch: a channel that is no longer in the lineup clears", PausedPlaceLaunch(text, false, [channelOfBlock("synthetic-channel-0", blockOf(0#, 60#, 0#))], now).action = "clear")
+    check("launch: a block that is no longer at that start clears", PausedPlaceLaunch(text, false, [channelOfBlock("synthetic-channel-1", blockOf(5#, 60#, 0#))], now).action = "clear")
+    otherItem = blockOf(0#, 60#, 0#)
+    otherItem.itemId = "synthetic-item-0002"
+    check("launch: another item at that time clears", PausedPlaceLaunch(text, false, [channelOfBlock("synthetic-channel-1", otherItem)], now).action = "clear")
+    check("launch: a block that has not started by the clock clears (saved before the start, so the clock refusal is not what clears it)", PausedPlaceDecode(early, t0() - minutes(1#)).ok and PausedPlaceLaunch(early, false, order, t0() - minutes(1#)).action = "clear")
+    check("launch: an item that has left the library clears (the same gate every other start has)", PausedPlaceLaunch(text, false, order, now, lineupOf(false)).action = "clear")
+    check("launch: an item the lineup still has restores", PausedPlaceLaunch(text, false, order, now, lineupOf(true)).action = "restore")
+    check("launch: a lineup with no item map is unknown, so the place restores as before", PausedPlaceLaunch(text, false, order, now, {}).action = "restore" and PausedPlaceLaunch(text, false, order, now, invalid).action = "restore")
+    check("launch: a place at the cut clears", PausedPlaceLaunch(withField(5, "3600.000"), false, order, now).action = "clear")
+    check("launch: a place older than the hold clears", PausedPlaceLaunch(text, false, order, t0() + minutes(10#) + minutes(61#)).action = "clear")
+    check("launch: a lineup that is not a list clears", PausedPlaceLaunch(text, false, invalid, now).action = "clear" and PausedPlaceLaunch(text, false, "x", now).action = "clear")
+    check("launch: a clock that is not a number cannot decide (clear when the slot is not empty, none when it is)", PausedPlaceLaunch(text, false, order, invalid).action = "clear" and PausedPlaceLaunch(invalid, true, order, "now").action = "none")
+    check("launch: a channel entry that is not a channel is skipped", PausedPlaceLaunch(text, false, [7, "x", invalid, chan], now).action = "restore")
+    check("launch: an ended block keeps the place inside the hold", PausedPlaceLaunch(text, false, order, t0() + minutes(70#)).action = "restore")
 
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

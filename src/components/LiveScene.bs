@@ -107,6 +107,15 @@ sub init()
     m.finishTimer.observeField("fire", "onFinishTimer")
     m.deadTimer = m.top.findNode("deadTimer")
     m.deadTimer.observeField("fire", "onDeadTimer")
+    m.placeTimer = m.top.findNode("placeTimer")
+    m.placeTimer.observeField("fire", "onPlaceTimer")
+    m.placeLastSaveMs = invalid
+    m.restorePlace = invalid
+    m.placeKept = false
+    m.leaving = false
+    m.linkSeen = false
+    m.launchPlaceDone = false
+    m.pauseOnPlay = false
     m.lastChannel = LastChannelNew()
     m.driftMs = 0#
     m.driftChannelId = invalid
@@ -303,6 +312,7 @@ sub onLineup(event as object)
     previous = m.channel
     m.channel = m.order[0]
     ' A deep link that came before the lineup was ready picks the first channel (the lowest number otherwise); once only.
+    hadLink = m.pendingLink <> invalid or m.linkSeen
     linked = DeepLinkFind(m.order, m.pendingLink)
     m.pendingLink = invalid
     if previous = invalid and linked <> invalid
@@ -337,6 +347,13 @@ sub onLineup(event as object)
     m.staleRetries = 0
     if m.guideOpen
         armGuideClock()
+    end if
+    if previous = invalid
+        ' The kept place is for the first tune of a launch only, and a deep link at launch (even one that names no channel of the lineup) is the viewer's explicit intent: no restore then.
+        if not m.launchPlaceDone and not hadLink
+            launchPlace()
+        end if
+        m.launchPlaceDone = true
     end if
     if previous = invalid or lost
         showChannelCard()
@@ -374,6 +391,7 @@ sub dropLineup()
     m.model = invalid
     m.lineupAccount = invalid
     m.order = []
+    m.restorePlace = invalid
     m.lastChannel = LastChannelNew()
     m.channel = invalid
     m.blockTimer.control = "stop"
@@ -776,6 +794,10 @@ sub emitTuned()
         end if
     end if
     m.top.tuned = tuned
+    ' A new tune leaves the kept place behind (the viewer chose elsewhere), except the tune that IS the restore of it (launchPlace sets m.restorePlace first).
+    if m.restorePlace = invalid
+        clearPlace()
+    end if
     ' The channel the viewer settled on is the "last channel" of the next one (Left while live).
     m.lastChannel = LastChannelTuned(m.lastChannel, m.channel.id)
     ' A tune starts a fresh sitting: it runs with the clock, not ahead of it (a dead program's move-on, below, is the only thing that sets a drift).
@@ -992,6 +1014,12 @@ sub onVideoState()
         reportPlaying()
         showVideo()
         m.top.rendered = true
+        if m.pauseOnPlay
+            ' A restored place plays only to its first frame: the viewer's pause was kept, so it is held there until Play (Fire's untended pause).
+            m.pauseOnPlay = false
+            m.video.control = "pause"
+            sendReport({ type: "Paused", positionMs: currentPlayerMs() })
+        end if
     else if state = "buffering"
         reportStall()
     else if act = "airNow"
@@ -1042,6 +1070,12 @@ end function
 
 ' Stops the picture and drops the content node, which holds the Authorization header, so it does not stay in the node tree.
 sub stopStream()
+    m.pauseOnPlay = false
+    ' Every route off a paused place goes through here (a block change, a dead program's move-on, a hold or gone card, a retry, a flip's tune, sign-out): a place THIS process saved or restored goes with the stream. A cold launch has none yet
+    ' (the library load stops the stream before the launch plan reads the slot), and leaving the app keeps it (PausedPlaceStopClears).
+    if PausedPlaceStopClears(m.placeKept, m.leaving)
+        clearPlace()
+    end if
     m.finishTimer.control = "stop"
     m.startedSteadyMs = invalid
     if PlaybackRealPlay(m.playStartMs, clockNowMs())
@@ -1419,6 +1453,11 @@ sub endSession()
     stopPlaybackInfo()
     ' Reporting ends first, in every mode: its task holds the session, and a sign-out must stop all use of the token.
     stopReporting()
+    m.restorePlace = invalid
+    m.launchPlaceDone = false
+    m.linkSeen = false
+    ' The kept paused place goes with the session (the slot is the TV's, one for all accounts): another viewer never resumes it.
+    clearPlace()
     stopSessionCheck()
     m.sessionCheckedMs = invalid
     if m.mode = "session"
@@ -1463,6 +1502,15 @@ sub airNow(playing as dynamic, tuning as boolean)
     end if
     m.sessionLive = true
     startReporting()
+    if m.restorePlace <> invalid
+        ' The first tune of a launch with a kept place (launchPlace): the paused place, not what is on now.
+        place = m.restorePlace
+        m.restorePlace = invalid
+        if place.channelId = m.channel.id
+            restoreAt(session, place)
+            return
+        end if
+    end if
     ' The sitting's own time: the clock plus how far a dead program's move-on put it ahead. The start gap and the visit use the real clock.
     realMs = clockNowMs()
     nowMs = realMs + m.driftMs
@@ -1845,6 +1893,10 @@ end sub
 ' of input events from outside costs one stream start, not one each.
 sub onDeepLink()
     link = m.top.deepLink
+    ' A launch deep link arrives before the stored session is back and is dropped below, but it is still the viewer's intent at launch: no kept place is restored over it (launchPlace).
+    if type(link) = "roAssociativeArray"
+        m.linkSeen = true
+    end if
     if activeSession() = invalid or type(link) <> "roAssociativeArray"
         return
     end if
@@ -1869,6 +1921,7 @@ sub onDeepLink()
     if found.id = m.channel.id
         return
     end if
+    m.restorePlace = invalid
     m.channel = found
     cancelDead()
     m.offeredSubtitle = invalid
@@ -1910,6 +1963,11 @@ sub onGuideAction(event as object)
         stopReporting()
         cancelDead()
         m.blockTimer.control = "stop"
+        ' Leaving the app keeps a paused place for its 60 minutes (Fire keeps it after the screen stops): stopStream must not clear it.
+        m.leaving = true
+        ' A step still inside the save throttle is saved now, so leaving does not lose it (savePlaceNow only saves a paused transport).
+        m.placeTimer.control = "stop"
+        savePlaceNow()
         stopStream()
         m.top.exitRequested = true
     end if
@@ -2357,15 +2415,23 @@ sub applyTransport(actions as object)
         if action.kind = "pause"
             m.video.control = "pause"
             sendReport({ type: "Paused", positionMs: currentPlayerMs() })
+            requestPlaceSave()
         else if action.kind = "resume"
+            ' A Play pressed before the restored first frame must not be followed by the held pause.
+            m.pauseOnPlay = false
             m.video.control = "resume"
             sendReport({ type: "Unpaused" })
+            clearPlace()
         else if action.kind = "seek"
             sendReport({ type: "Seeking", positionMs: currentPlayerMs() })
             m.video.seek = action.toMs / 1000#
             sendReport({ type: "Seeked", toMs: action.toMs })
+            ' A step that settles while paused moves the kept place (saved at most once per PausedPlaceMinSaveMs()).
+            requestPlaceSave()
         else if action.kind = "goLive" or action.kind = "catchUp"
             ' Back to the schedule: what is on now at its position (a catch-up is the item's end, a goLive the ahead clamp at live).
+            m.pauseOnPlay = false
+            clearPlace()
             m.transport = invalid
             airNow(invalid, true)
         end if
@@ -2381,6 +2447,105 @@ sub onTransportTimer()
         return
     end if
     applyTransport(LiveTransportTick(m.transport, sittingNowMsFine(), currentPlayerMs()))
+end sub
+
+' ---------------------------------------------------------------------------------------------------------------- the kept paused place (item 6, 6e-3)
+
+' The account whose place is kept: the session's lineup account (canonical ids), or invalid (the made-up library and the stand-in keep none).
+function placeAccount() as dynamic
+    account = m.lineupAccount
+    if m.mode <> "session" or type(account) <> "roAssociativeArray"
+        return invalid
+    end if
+    if PausedPlaceStoreOwner(account.lookup("serverId"), account.lookup("userId")) = invalid
+        return invalid
+    end if
+    return account
+end function
+
+' A pause, or a step that settled while paused, moves the kept place: saved now, or when PausedPlaceMinSaveMs() since the last save is over (one timer, the last place is what is stored).
+sub requestPlaceSave()
+    if m.transport = invalid or not m.transport.paused or m.channel = invalid or placeAccount() = invalid
+        return
+    end if
+    delayMs = PausedPlaceSaveDelayMs(m.placeLastSaveMs, piNowMs())
+    m.placeTimer.control = "stop"
+    if delayMs <= 0#
+        savePlaceNow()
+        return
+    end if
+    m.placeTimer.duration = delayMs / 1000#
+    m.placeTimer.control = "start"
+end sub
+
+sub onPlaceTimer()
+    savePlaceNow()
+end sub
+
+' Writes the paused place (the ONLY caller of PausedPlaceStoreSave): only while still paused on the channel, never more often than requestPlaceSave allows. A refused save keeps nothing and tells nobody (a kept place is never worth a nag).
+sub savePlaceNow()
+    account = placeAccount()
+    if m.transport = invalid or not m.transport.paused or m.air = invalid or account = invalid
+        return
+    end if
+    ' The channel the STREAM is on (a pending flip has already moved m.channel), and the transport's settled target as a whole millisecond inside the block (the player's own position is fractional and stale after a seek).
+    text = PausedPlaceEncode({ channelId: m.air.channelId, block: m.transport.block, mediaMs: PausedPlaceMedia(m.transport.mediaMs, m.transport.block), savedAtMs: clockNowMs() })
+    m.placeLastSaveMs = piNowMs()
+    if text <> invalid
+        m.placeKept = true
+        PausedPlaceStoreSave(account.lookup("serverId"), account.lookup("userId"), text, clockNowMs())
+    end if
+end sub
+
+' Forgets the kept place: the slot is cleared (play, a new tune, sign-out, or a stale slot at launch). A false from PausedPlaceStoreClear means the old place may still be on disk, so NOTHING here treats the place as gone: no state is
+' set on it, the next clear (every play, tune and sign-out) tries again, and a launch only ever resumes what the validator accepts for the signed-in account at the clock (an expired or another account's slot is cleared then).
+sub clearPlace()
+    m.placeTimer.control = "stop"
+    ' The place stays "kept" until a clear is on disk (PausedPlaceStoreClear answers false for a refused flush), so the next stop tries again.
+    m.placeKept = not PausedPlaceStoreClear()
+end sub
+
+' The first tune of a launch (no deep link): the slot's text is loaded for this account at the wall clock and PausedPlaceLaunch decides: restore the paused place on its channel, clear a slot that cannot be resumed, or nothing.
+sub launchPlace()
+    account = placeAccount()
+    if account = invalid
+        return
+    end if
+    nowMs = clockNowMs()
+    text = PausedPlaceStoreLoad(account.lookup("serverId"), account.lookup("userId"), nowMs)
+    plan = PausedPlaceLaunch(text, PausedPlaceStoreEmpty(), m.order, nowMs, m.lineup)
+    if plan.action = "restore"
+        m.channel = plan.channel
+        m.guide.playingChannelId = m.channel.id
+        m.restorePlace = plan.place
+    else if plan.action = "clear"
+        clearPlace()
+    end if
+end sub
+
+' Tunes the kept place's item at its media position and holds it paused there: the transport is behind, paused, at the place, and the first frame pauses the player (onVideoState). The request is playItem's, as every start.
+sub restoreAt(session as object, place as object)
+    block = place.block
+    nowMs = clockNowMs() + m.driftMs
+    what = PlaybackWhat("play", block.itemId, place.mediaMs, block.startMs, block.endMs, block.endMs)
+    ' A block already over has nothing to ask the schedule for: the transport catches up at the item's end.
+    if block.endMs > nowMs
+        armBlockTimer(nowMs, block.endMs)
+    end if
+    playItem(session, what, nowMs)
+    ' The stream that is up must be the restore's own: a start that failed at once (the dead plan may even have started another item) leaves nothing to resume, so the slot is cleared and not tried again at the next launch.
+    if not m.hasStream or m.air = invalid or m.air.itemId <> block.itemId or m.air.blockStartMs <> block.startMs
+        clearPlace()
+        return
+    end if
+    m.placeKept = true
+    t = LiveTransportNew({ startMs: block.startMs, endMs: block.endMs, itemId: block.itemId, mediaStartOffsetMs: block.mediaStartOffsetMs })
+    t.mode = "behind"
+    t.paused = true
+    LiveTransportAt(t, place.mediaMs, sittingNowMsFine())
+    m.transport = t
+    m.pauseOnPlay = true
+    showTransport()
 end sub
 
 sub showTransport()

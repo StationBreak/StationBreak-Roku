@@ -116,6 +116,11 @@ function PausedPlaceStoreClearIn(section as object, registry as dynamic) as bool
     return section.Flush()
 end function
 
+' Whether the slot holds nothing (the launch plan clears a slot that is not empty and cannot be resumed).
+function PausedPlaceStoreEmptyIn(section as object) as boolean
+    return not section.Exists(PausedPlaceStoreKey())
+end function
+
 ' The scene's calls: each opens its own section and registry, so no caller can point a write at another section.
 function PausedPlaceStoreSave(serverId as dynamic, userId as dynamic, text as dynamic, nowMs as dynamic) as boolean
     return PausedPlaceStoreSaveIn(CreateObject("roRegistrySection", PausedPlaceStoreSectionName()), CreateObject("roRegistry"), serverId, userId, text, nowMs)
@@ -127,4 +132,8 @@ end function
 
 function PausedPlaceStoreClear() as boolean
     return PausedPlaceStoreClearIn(CreateObject("roRegistrySection", PausedPlaceStoreSectionName()), CreateObject("roRegistry"))
+end function
+
+function PausedPlaceStoreEmpty() as boolean
+    return PausedPlaceStoreEmptyIn(CreateObject("roRegistrySection", PausedPlaceStoreSectionName()))
 end function

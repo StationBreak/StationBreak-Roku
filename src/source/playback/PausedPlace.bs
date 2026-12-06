@@ -1,7 +1,7 @@
 ' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
 
 ' The kept paused place (Roku item 6, 6e-1; Fire's Kept and Place in Transport.kt and ADR-0021: a paused place is kept for 60 minutes after the screen stops): its record, a versioned bounded text for the registry,
-' and the validation of that text. Pure: `nowMs` is passed in; nothing here touches the registry (6e-2) or the scene (6e-3). Needs U64.bs, Primitives.bs, Orderings.bs, Timeline.bs, Day.bs and TransportMath.bs.
+' and the validation of that text. Pure: `nowMs` is passed in; nothing here touches the registry (6e-2) or the scene (6e-3). Needs U64.bs, Primitives.bs and TransportMath.bs.
 '
 ' THE TEXT IS PERSISTED DATA, so reading it is a hard boundary that fails closed: any wrong version, field count, character, number, range or age gives { ok: false, reason } (a plain word, never the text) and NO place,
 ' never a partial one. What is kept: the channel id, the block's schedule bounds and media offset, the media position, when it was saved, and a short fingerprint of the item id (FNV-1a 64, 16 hex digits): no raw item id,
@@ -35,7 +35,7 @@ end function
 
 ' 16 lower-case hex digits: the FNV-1a 64 of the item id, never the id.
 function PausedPlaceItemKey(itemId as string) as string
-    return U64ToHex(Fnv1a64(SchedIdBytes(itemId)))
+    return U64ToHex(Fnv1a64(PausedPlaceBytes(itemId)))
 end function
 
 ' ---------------------------------------------------------------------------------------------------------------- encode
@@ -91,16 +91,65 @@ function PausedPlaceMsText(ms as dynamic) as dynamic
     if value < 0# or value > PausedPlaceMaxMs()
         return invalid
     end if
-    seconds = SchedFloorDiv(value, 1000#)
+    seconds = PausedPlaceFloorDiv(value, 1000#)
     millis = value - seconds * 1000#
-    if millis <> SchedFloorDiv(millis, 1#)
+    if millis <> PausedPlaceFloorDiv(millis, 1#)
         return invalid
     end if
     digits = CInt(millis).toStr()
     while len(digits) < 3
         digits = "0" + digits
     end while
-    return SchedWholeText(seconds) + "." + digits
+    return PausedPlaceWholeText(seconds) + "." + digits
+end function
+
+' The ASCII bytes of an id (its characters are its bytes), for the fingerprint.
+function PausedPlaceBytes(id as string) as object
+    bytes = []
+    for at = 1 to len(id)
+        bytes.push(Asc(mid(id, at, 1)))
+    end for
+    return bytes
+end function
+
+' floor(a / b) of whole non-negative numbers held as Doubles, b positive: the quotient is estimated, then corrected, so the answer is exact for every value up to 2^52 and never goes through a 32-bit Int() (a Float on a
+' device). The same method as GuideFloorDiv, kept here so this file needs nothing of the UI.
+function PausedPlaceFloorDiv(a as double, b as double) as double
+    shift = 4503599627370496#
+    rounded = ((a / b) + shift) - shift
+    while rounded * b > a
+        rounded = rounded - 1#
+    end while
+    while (rounded + 1#) * b <= a
+        rounded = rounded + 1#
+    end while
+    return rounded
+end function
+
+' A whole number 0 to 2^52 held as a Double, as decimal text with no exponent (Str() adds a space and a Double's own text may use an exponent). Built from pieces below 10000: CInt() of a Double goes through a 24 bit Float on a device
+' (JfWholeInt, LiveScene.bs), so only a value below 2^24 may be handed to it, and every piece is.
+function PausedPlaceWholeText(value as double) as string
+    ' Whole and not negative (PausedPlaceMsText refuses anything else before it gets here): a negative would never end the loop below, so it reads as 0.
+    if value < 0#
+        return "0"
+    end if
+    text = ""
+    rest = value
+    while true
+        high = PausedPlaceFloorDiv(rest, 10000#)
+        piece = CInt(rest - high * 10000#).toStr()
+        if high > 0#
+            while len(piece) < 4
+                piece = "0" + piece
+            end while
+        end if
+        text = piece + text
+        if high <= 0#
+            exit while
+        end if
+        rest = high
+    end while
+    return text
 end function
 
 ' ---------------------------------------------------------------------------------------------------------------- decode
@@ -277,4 +326,131 @@ function PausedPlaceRestore(text as dynamic, block as dynamic, nowMs as double) 
         return invalid
     end if
     return TransportReturnTo({ channelId: stored.channelId, block: block, mediaMs: stored.mediaMs }, nowMs)
+end function
+
+' ---------------------------------------------------------------------------------------------------------------- the save rate and the launch plan (6e-3)
+
+' The media position to save for a paused place: the transport's SETTLED target `mediaMs` (the player's own position is fractional and stale after a seek), floored to a whole millisecond and clamped inside the block's media bounds
+' (the in-point to the cut). Anything that is not a number is the in-point.
+function PausedPlaceMedia(mediaMs as dynamic, block as object) as double
+    inPointMs = PausedPlaceFloorDiv(TransportInPointMs(block), 1#)
+    cutMs = PausedPlaceFloorDiv(TransportCutMs(block), 1#)
+    if not PausedPlaceIsNumber(mediaMs)
+        return inPointMs
+    end if
+    value = 0# + mediaMs
+    if value < inPointMs
+        return inPointMs
+    end if
+    if value > cutMs
+        return cutMs
+    end if
+    return PausedPlaceFloorDiv(value, 1#)
+end function
+
+' Whether stopping the stream clears the kept place: only when THIS process has a place in the slot (`kept`: it saved one, or restored one) and the viewer is not leaving the app (`leaving`: the guide's Exit keeps the place for the 60
+' minutes, as Fire keeps it after the screen stops). A cold launch has no place of its own yet, and the library load stops the stream (dropLineup) before the launch plan reads the slot: it must find the slot as it was left.
+function PausedPlaceStopClears(kept as boolean, leaving as boolean) as boolean
+    return kept and not leaving
+end function
+
+' The least time between two saves of the paused place (a registry write plus Flush is about 10 ms on a device; a held step key and a run of settled steps must not become a write each). A save that falls inside the
+' interval is made when the interval ends (the scene arms a one-shot timer for PausedPlaceSaveDelayMs), so the last place is what is stored.
+function PausedPlaceMinSaveMs() as double
+    return 2000#
+end function
+
+' How long to wait before saving at the STEADY clock time `nowMs`, given when the last save was made: 0 saves now. Nothing saved yet (or a last time that is not a number) saves now; a clock that went backwards waits the whole interval, so
+' it can never make a burst.
+function PausedPlaceSaveDelayMs(lastSaveMs as dynamic, nowMs as double) as double
+    if not PausedPlaceIsNumber(lastSaveMs)
+        return 0#
+    end if
+    elapsedMs = nowMs - lastSaveMs
+    if elapsedMs < 0#
+        return PausedPlaceMinSaveMs()
+    end if
+    if elapsedMs >= PausedPlaceMinSaveMs()
+        return 0#
+    end if
+    return PausedPlaceMinSaveMs() - elapsedMs
+end function
+
+' The block of `channel` (a lineup channel: { days: [{ blocks: [...] }] }) that starts exactly at `startMs` and has an item, or invalid: a place is only ever resumed on the block it was paused on.
+function PausedPlaceBlockAt(channel as dynamic, startMs as double) as dynamic
+    if type(channel) <> "roAssociativeArray"
+        return invalid
+    end if
+    days = channel.lookup("days")
+    if type(days) <> "roArray"
+        return invalid
+    end if
+    for each day in days
+        if type(day) = "roAssociativeArray"
+            blocks = day.lookup("blocks")
+            if type(blocks) = "roArray"
+                for each block in blocks
+                    if type(block) = "roAssociativeArray"
+                        blockStart = block.lookup("startMs")
+                        if PausedPlaceIsNumber(blockStart) and 0# + blockStart = startMs and PausedPlaceIsText(block.lookup("itemId"))
+                            return block
+                        end if
+                    end if
+                end for
+            end if
+        end if
+    end for
+    return invalid
+end function
+
+' The rule of PlaybackItemGone (PlaybackOnAir.bs), kept here so this file needs nothing else: a lineup with an item map that has no entry for the item says it has left the library; no map is unknown, so the item is played.
+function PausedPlaceItemGone(lineup as dynamic, itemId as dynamic) as boolean
+    if type(lineup) <> "roAssociativeArray" or not PausedPlaceIsText(itemId)
+        return false
+    end if
+    items = lineup.lookup("items")
+    if type(items) <> "roAssociativeArray"
+        return false
+    end if
+    return not items.doesExist(itemId)
+end function
+
+' What the scene does at a cold launch with the slot's loaded `text` (PausedPlaceStoreLoad's answer: invalid when nothing valid is stored for this account), whether the slot is empty, the lineup's channels in `order` and the wall
+' clock `nowMs`:
+'   { action: "restore", channel, place }  the stored place is on a channel of the lineup, on the block that was paused, and TransportReturnTo keeps it: tune the channel paused at place.mediaMs
+'   { action: "clear" }                    something is stored and it cannot be resumed (another account's, damaged, expired, a channel or block that is gone, a place at the cut): clear the slot
+'   { action: "none" }                     nothing is stored
+' Everything is decided here, in one place, over PausedPlaceDecode and PausedPlaceRestore (so the hold, the clock and every field are checked again); a clock that is not a number cannot decide, so it clears a slot that is not empty.
+function PausedPlaceLaunch(text as dynamic, slotEmpty as boolean, order as dynamic, nowMs as dynamic, lineup = invalid as dynamic) as object
+    gone = { action: "clear" }
+    if slotEmpty
+        gone = { action: "none" }
+    end if
+    if not PausedPlaceIsText(text) or not PausedPlaceIsNumber(nowMs) or type(order) <> "roArray"
+        return gone
+    end if
+    decoded = PausedPlaceDecode(text, 0# + nowMs)
+    if not decoded.ok
+        return { action: "clear" }
+    end if
+    for each channel in order
+        if type(channel) = "roAssociativeArray"
+            if channel.lookup("id") = decoded.value.channelId
+                block = PausedPlaceBlockAt(channel, decoded.value.startMs)
+                if block = invalid
+                    return { action: "clear" }
+                end if
+                place = PausedPlaceRestore(text, block, 0# + nowMs)
+                if place = invalid
+                    return { action: "clear" }
+                end if
+                ' An item that has left the library is not tuned again (every other start asks the lineup first, PlaybackItemGone): the slot is cleared, so it is not requested at every launch for an hour.
+                if PausedPlaceItemGone(lineup, block.itemId)
+                    return { action: "clear" }
+                end if
+                return { action: "restore", channel: channel, place: place }
+            end if
+        end if
+    end for
+    return { action: "clear" }
 end function

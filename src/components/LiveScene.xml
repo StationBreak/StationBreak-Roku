@@ -75,6 +75,10 @@
     <script type="text/brightscript" uri="pkg:/source/platform/AccountKey.bs" />
     <script type="text/brightscript" uri="pkg:/source/platform/RegistryBudget.bs" />
     <script type="text/brightscript" uri="pkg:/source/platform/FirstVisitStore.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/U64.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/Primitives.bs" />
+    <script type="text/brightscript" uri="pkg:/source/playback/PausedPlace.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/PausedPlaceStore.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfDebug.bs" />
     <children>
         <Rectangle id="card" translation="[0, 0]" width="1920" height="1080" color="0x101018FF" />
@@ -95,6 +99,7 @@
         <Timer id="settleTimer" repeat="false" duration="0.4" />
         <Timer id="blockTimer" repeat="false" duration="1" />
         <Timer id="deadTimer" repeat="false" duration="3" />
+        <Timer id="placeTimer" repeat="false" duration="2" />
         <Timer id="finishTimer" repeat="false" duration="1" />
         <Timer id="piTimer" repeat="false" duration="0.15" />
         <Timer id="transportTimer" repeat="true" duration="0.5" />
