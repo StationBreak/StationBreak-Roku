@@ -111,7 +111,7 @@ sub main()
     paused.paused = true
     behind = LiveTransportNew(block)
     behind.mode = "behind"
-    check("route: Right while live with a stream opens", InfoPanelKeyRoute(false, false, false, true, live, "right") = "open")
+    check("route: Right while live with a stream opens", InfoPanelKeyRoute(false, false, false, true, live, "right") = "show")
     check("route: Right while paused does NOT open and is the scrub step ahead", InfoPanelKeyRoute(false, false, false, true, paused, "right") = "pass" and LiveTransportKeyRoute(paused, "right").kind = "step" and LiveTransportKeyRoute(paused, "right").direction = "ahead")
     check("route: Right while behind does not open", InfoPanelKeyRoute(false, false, false, true, behind, "right") = "pass")
     check("route: Left while paused is the scrub back, not the info's", InfoPanelKeyRoute(false, false, false, true, paused, "left") = "pass" and LiveTransportKeyRoute(paused, "left").direction = "back")

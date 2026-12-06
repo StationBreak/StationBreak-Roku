@@ -6028,13 +6028,13 @@ section("6q component script closure", () => {
             hk,
           ) &&
         at("InfoPanelKeyRoute(", hk) < at('if route = "modal"', hk) &&
-        at('if route = "modal"', hk) < at('if route = "open"', hk) &&
-        at('if route = "open"', hk) < at("if transportKey(key)", hk) &&
+        at('if route = "modal"', hk) < at('if route = "show"', hk) &&
+        at('if route = "show"', hk) < at("if transportKey(key)", hk) &&
         at("if transportKey(key)", hk) < at("LastChannelKeyIs(", hk) &&
         /if route = "modal"\s+act = InfoPanelKey\(key, m\.infoPanel\.scrollable\)\s+if act = "close"\s+closeInfo\(\)\s+else if act <> "none"\s+m\.infoPanel\.scrollAction = act\s+end if\s+return true\s+end if/.test(
           hk,
         ) &&
-        /if route = "open"\s+return openInfo\(\)\s+end if/.test(hk) &&
+        /if route = "show"\s+return openInfo\(\)\s+end if/.test(hk) &&
         !/InfoPanelOpensOn|InfoPanelBehind/.test(hk) &&
         /function openInfo\(\) as boolean\s+if not m\.hasStream or m\.transport = invalid\s+return false\s+end if\s+channelId = invalid/.test(
           fnBody("openInfo"),

@@ -117,7 +117,7 @@ function InfoPanelMeasureAgain(textLength as integer, textHeight as integer, tri
     return textLength > 0 and textHeight <= 0 and tries < maxTries
 end function
 
-' What a key does at the live screen as far as the info is concerned: "modal" while the panel is up (the panel takes every key; InfoPanelKey says what it does), "open" for Right while LIVE with a stream and a transport (nothing playing is nothing to
+' What a key does at the live screen as far as the info is concerned: "modal" while the panel is up (the panel takes every key; InfoPanelKey says what it does), "show" for Right while LIVE with a stream and a transport (nothing playing is nothing to
 ' show info of), otherwise "pass" (not the info's key: the scene goes on to the transport keys and the rest). The guide and the Channels screen own their keys: always "pass". Right while paused or behind is "pass", and LiveTransportKeyRoute makes it the scrub.
 function InfoPanelKeyRoute(infoUp as boolean, guideUp as boolean, channelsUp as boolean, hasStream as boolean, transport as dynamic, key as string) as string
     if guideUp or channelsUp
@@ -127,7 +127,7 @@ function InfoPanelKeyRoute(infoUp as boolean, guideUp as boolean, channelsUp as 
         return "modal"
     end if
     if hasStream and type(transport) = "roAssociativeArray" and InfoPanelOpensOn(key, InfoPanelBehind(transport))
-        return "open"
+        return "show"
     end if
     return "pass"
 end function

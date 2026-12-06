@@ -2110,7 +2110,7 @@ function handleKey(key as string, press as boolean) as boolean
         return true
     end if
     ' Right while LIVE with a stream (a paused or behind transport is not live: there Right is the scrub, which transportKey takes) shows the playing programme's info.
-    if route = "open"
+    if route = "show"
         return openInfo()
     end if
     if transportKey(key)
