@@ -3310,7 +3310,6 @@ section("6c playback", () => {
       [
         path.join(staging, "core", "CanonicalId.brs"),
         path.join(staging, "ui", "ChannelMarks.brs"),
-        path.join(staging, "ui", "ChannelMarks.brs"),
         path.join(staging, "ui", "GuideModel.brs"),
         path.join(staging, "playback", "PlaybackUrl.brs"),
         path.join(staging, "playback", "PlaybackOnAir.brs"),
@@ -3910,6 +3909,7 @@ section("6e boxed values", () => {
         "StudioFold2",
         ...holdCoreFiles,
       ].map((name) => path.join(staging, "core", `${name}.brs`)),
+      path.join(staging, "ui", "ChannelMarks.brs"),
       path.join(staging, "ui", "GuideModel.brs"),
       path.join(staging, "ui", "DemoLineup.brs"),
     ];
