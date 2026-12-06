@@ -2068,7 +2068,8 @@ end function
 
 function handleKey(key as string, press as boolean) as boolean
     if not press
-        if (key = "rewind" or key = "fastforward" or key = "replay") and m.transport <> invalid and not m.guideOpen
+        ' The release of a step key settles its steps whatever the transport's state is by now (the press decided what the key did), under the same guards as the press.
+        if LiveTransportKeyIsStep(key) and m.transport <> invalid and m.hasStream and not m.guideOpen and not m.channelsOpen
             applyTransport(LiveTransportStepReleased(m.transport, sittingNowMsFine()))
             return true
         end if
@@ -2392,22 +2393,19 @@ function transportKey(key as string) as boolean
     if m.transport = invalid or not m.hasStream
         return false
     end if
+    ' What the key does is decided in one pure place (LiveTransportKeyRoute): Play and, while paused, OK toggle; the media keys and, while paused, Left and Right step.
+    route = LiveTransportKeyRoute(m.transport, key)
+    if route = invalid
+        return false
+    end if
     nowMs = sittingNowMsFine()
-    if key = "play"
+    if route.kind = "toggle"
         applyTransport(LiveTransportToggle(m.transport, nowMs, currentPlayerMs()))
         return true
     end if
-    if key = "rewind" or key = "replay"
-        applyTransport(LiveTransportStepKey(m.transport, "back", nowMs, currentPlayerMs()))
-        m.transportTimer.control = "start"
-        return true
-    end if
-    if key = "fastforward"
-        applyTransport(LiveTransportStepKey(m.transport, "ahead", nowMs, currentPlayerMs()))
-        m.transportTimer.control = "start"
-        return true
-    end if
-    return false
+    applyTransport(LiveTransportStepKey(m.transport, route.direction, nowMs, currentPlayerMs()))
+    m.transportTimer.control = "start"
+    return true
 end function
 
 ' Carries out the transport's actions on the player, the reporter and the screen.
