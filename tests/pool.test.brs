@@ -467,10 +467,10 @@ function rulesOver(sourcesJson as string, more as string) as dynamic
     return readRules("series cache", jq("{`formatVersion`:1,`seed`:`0`,`sources`:" + sourcesJson + "," + more + "`timing`:{`broadcastDay`:{`utcOffsetMinutes`:0}}}"))
 end function
 
-' Milliseconds of one evaluation, the best of two.
+' Milliseconds of one evaluation, the best of five (a shared or loaded machine only ever makes a pass slower, so more passes find the quiet one).
 function evaluationTime(rules as object, snapshot as object) as integer
     best = 2147483647
-    for pass = 1 to 2
+    for pass = 1 to 5
         timer = CreateObject("roTimespan")
         result = PoolEvaluate(rules, snapshot)
         elapsed = timer.TotalMilliseconds()
@@ -508,13 +508,15 @@ sub runSeriesCache()
     end if
 
     ' The cost does not grow with episodes x series names: 8 times the episodes, a series of 100 genres against 40 rules. Uncached,
-    ' the series scan repeats for each episode (8 times the work); cached, it is paid once, so the time stays near the same.
+    ' the series scan repeats for each episode (about 7 times the time); cached, it is paid once, so the time stays near the same.
     big = numberedGenres(100, "s")
     rules = rulesOver(genreSources(numberedGenres(40, "r")), "")
     if type(rules) = "roAssociativeArray"
         small = evaluationTime(rules, manyEpisodes(5, big))
         large = evaluationTime(rules, manyEpisodes(40, big))
-        check("8 times the episodes costs under 3 times the time (" + small.toStr() + " ms, " + large.toStr() + " ms)", large < 3 * small + 50)
+        ' The ratio is the intent: cached the time stays near the same (about 1 to 2 times on a quiet machine, and the pass that failed CI under load read 3.6), uncached it is about 7.4 times (measured by switching the
+        ' cache off: 1671 ms and 12360 ms). Under 5 times separates the two with room on both sides; the old bound of 3 sat inside the noise of a loaded runner.
+        check("8 times the episodes costs under 5 times the time (" + small.toStr() + " ms, " + large.toStr() + " ms)", large < 5 * small + 50)
     end if
 end sub
 
