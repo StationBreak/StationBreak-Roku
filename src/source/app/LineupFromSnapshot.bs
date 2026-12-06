@@ -9,7 +9,7 @@
 '   nowMs               milliseconds since the Unix epoch, a Double
 '   utcOffsetMinutes    the clock's offset from UTC, a multiple of 15 (the timing every starter is resolved with)
 '   options             { maxChannels, maxCandidates, maxBlocksPerDay, budgetMs, timer, choices, keep } or invalid for the defaults. `keep` is an associative array
-'                       (StandInPoolStoreOf's `channels`) that is filled, per channel, with what a later stand-in pick needs; it is never part of the lineup. `choices` is
+'                       (StandInPoolStoreNew's `channels`) that is filled, per channel, with what a later stand-in pick needs; it is never part of the lineup. `choices` is
 '                       the viewer's channel choices (ViewerChoices.bs; a list that fails its checks counts as none). `timer` is anything with
 '                       totalMilliseconds() (an roTimespan); with it, no more work starts once budgetMs has passed. Without it there is no
 '                       time bound (the headless tests).

@@ -28,6 +28,8 @@ sub build()
     stats = invalid
     reason = ""
     account = invalid
+    reused = false
+    fresh = invalid
     if source <> "demo"
         origin = GuideOriginMs(nowMs)
         ' The viewer's channel choices for this account (spec 21), read on this thread; they are part of the cache key, so a change rebuilds.
@@ -36,6 +38,7 @@ sub build()
         key = source + "|" + serverId + "|" + offset.toStr() + "|" + m.top.snapshotRevision.toStr() + "|" + m.top.userId + "|" + ViewerChoicesEncode(choices)
         cached = m.top.cache
         if cacheHolds(cached, key, origin)
+            reused = true
             ' Same half hour, same inputs: the engine's answer (or refusal) is the same, so only the model is rebuilt (once a minute).
             lineup = cached.lineup
             stats = cached.stats
@@ -57,15 +60,11 @@ sub build()
                 end if
             end if
             JfDebugTrace("lineup:snapshotitems", invalid, traceItems)
-            ' The pool of each channel is kept, by reference, for a stand-in pick (StandInPool.bs). The hashes of an earlier build of the same snapshot are kept; a new
-            ' snapshot (another revision, server or source) starts with none. Kept in `m` (the task's own), never in a field: a field read copies.
-            store = StandInPoolStoreOf(m.standIn, StandInPoolKeyOf(source, serverId, revision))
-            made = LineupFromSnapshot(snapshot, serverId, nowMs, offset, { timer: clock, choices: choices, keep: store.channels })
-            ' A refused lineup keeps no pools: over a real library a refusal has no stand-in at all.
-            m.standIn = invalid
-            if made.ok
-                m.standIn = store
-            end if
+            ' The pool of each channel is kept, by reference, for a stand-in pick (StandInPool.bs), in a store made fresh by this build: the pools and the hashes of
+            ' an earlier build are dropped with the old store (the scene swaps the snapshot without a new revision, so nothing here can tell it is the same one).
+            ' Kept in `m` (the task's own), never in a field: a field read copies.
+            fresh = StandInPoolStoreNew()
+            made = LineupFromSnapshot(snapshot, serverId, nowMs, offset, { timer: clock, choices: choices, keep: fresh.channels })
             if not made.ok
                 JfDebugTrace("lineup:refused", made, invalid)
             else if type(made.value) = "roAssociativeArray"
@@ -103,6 +102,8 @@ sub build()
             end if
         end if
     end if
+    ' What the stand-in is picked from after this run (StandInPool.bs decides): a fresh store, the same one for a cached lineup, none for a refusal or the demo lineup.
+    m.standIn = StandInPoolOnBuild(m.standIn, { source: source, cached: reused, ok: lineup <> invalid, fresh: fresh })
     if lineup = invalid and source = "snapshot"
         ' A real library the engine refused: NO stand-in (its item ids are made up and must never reach a server). The scene shows a fixed line.
         m.top.result = { lineup: invalid, model: invalid, source: "refused", stats: invalid, reason: reason, revision: revision }

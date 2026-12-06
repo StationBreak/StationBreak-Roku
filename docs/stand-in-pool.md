@@ -66,10 +66,42 @@ This slice changes no behaviour: it adds this note, the two checks of the point 
 - The lineup run keeps, per channel, its settings and an ARRAY OF REFERENCES to the snapshot's own entries (`LineupFromSnapshot`'s `keep` option);
   nothing is copied and nothing goes through a field. The pool of the pick is the channel's epoch pool for the day the block starts in
   (`EpochPoolBuildSorted`, as the reference's `ChannelDay.dayPool`).
-- The hash of each id is kept per snapshot (`StandInPickCached`): the first pick over a pool hashes it, later picks read it. A new snapshot (another
-  revision, server or source) starts a new store and drops the hashes; a rebuild of the same snapshot keeps them.
-- Measured headless, 60 items on a loaded machine: a cold pick about 56 ms an item, a warm one about 20 ms (about a third, as the split above says).
-  A 5,000 item pool is still about a minute for one warm pick on this machine, and the device is slower. The pick holds the task while it runs, so the
-  lineup does not rebuild meanwhile; the scene asks only when no build is running. The device number is the open item in `docs/spikes/device-checklist.md`.
-- Revert: stop asking (nothing asks yet); the keep option and the fields can stay, they cost one array of pointers per channel.
+- The pools and the id hashes live in one store, made fresh by every engine build and held in the task's own `m` (`StandInPoolOnBuild` decides what is
+  held: a fresh build holds its new store; a cached lineup keeps the one held; a refusal, or the demo lineup, holds none). The scene swaps the snapshot
+  without bumping `snapshotRevision` (it only clears the lineup cache), so nothing in the task can tell that a rebuild is the same snapshot; the store is
+  therefore replaced at each engine build rather than keyed. The cost: after a rebuild (a new snapshot, or the half hour turning over) the first pick hashes
+  again. The hash of an id is a pure function of the id, so a stale map could never change a pick, but replacing the store also stops it growing.
+- The hash of each id is cached in the store (`StandInPickCached`; its `hashes` map is store-private, only `StandInPoolAnswer` writes it): the first pick
+  over a pool hashes it, later picks read it.
+- A request is refused (`ok: false`, its `requestId` still echoed) when it is malformed, names a channel the store does not hold, has a block start that is
+  not a finite number in 0 to `StandInPoolMaxBlockStartMs()` (4e12 ms, about the year 2096) or a length that is not over 0 and at most the channel's day. The
+  range matters: `SchedFloorDiv` loops for a time near 2^53 or beyond, or infinity, and a task `STOP` does not interrupt a running loop, so the lineup would
+  never rebuild.
 
+### Cost
+
+Measured headless on a loaded machine (60 items; the test prints it): a cold pick about 56 ms an item, a warm one about 20 ms. On the 6c-2 machine that is
+about 32 ms cold and about 10 ms warm (the split above: the hash is two thirds). So a warm pick is about a third of a cold one.
+A 5,000 item pool is still about a minute for one warm pick on the 6c-2 machine, and the device is slower. The pick holds the task while it runs, so no lineup
+rebuild starts meanwhile.
+
+### Memory
+
+The store holds references into the task's OWN copy of the snapshot (the `snapshot` field is copied when the task reads it), so that copy, the whole of
+it, lives as long as the store does, that is until the next engine build replaces it or a refusal or the demo lineup drops it; the scene's work to
+release its own copies does not free this one. What the store adds on top is one pointer per pooled item per channel (24 channels at most) and one 8-number
+array per hashed id (the ids of the pool that picks have touched). Not measurable headless (the interpreter reports no memory); from the caps, 50,000 items of
+each kind and 24 channels, the pointers are at most about 1.2 million per kind in the worst case and about 24 per item in the typical one. The entries are
+not slimmed: copying them would cost more than keeping them. If the device shows the held snapshot to be too much, the next step is to keep only `id`,
+`runtimeMs`, `isEpisode`, `createdAtMs` and `deletedAtMs` per pooled item (the five fields the day pool and the pick read), at the price of a copy per item.
+
+### Decisions for the wiring slice (the scene asks)
+
+- A deadline and a fallback: the answer can be slow (a minute or more over a big pool). The scene waits only as long as the dead block's slate plus a bound it
+  chooses, then shows the ident card or the slate again, never a black picture.
+- `requestId` 0, or an id that is not the one just asked, is a failure: the scene ignores it. The id is echoed on every answer, refusals included.
+- A stale `standInResult` must not be mistaken for a new one: the scene keys on `requestId` (a new one for every ask), and clears the field's
+  observer before it drops the node.
+- A fresh node answers `ok: false` until its first lineup build has finished (no store yet): the scene asks only after a real lineup is on screen, and treats
+  `ok: false` as "no stand-in", not as an error.
+- Ask only when the task is not running a build (a request set during a build is answered by the next run, because every run answers a waiting request first).

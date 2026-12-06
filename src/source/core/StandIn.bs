@@ -13,7 +13,7 @@ end function
 
 ' As StandInPick, with `hashes` (id -> Fnv1a64 of the id, an associative array the caller keeps): the hash of an id does not depend on the block, so it is
 ' worked out once and read from `hashes` after (two thirds of a pick's cost, see docs/stand-in-pool.md). A hash already in `hashes` is trusted: the caller
-' keeps one set of hashes for one library snapshot. The pick is the same with or without it.
+' keeps one set of hashes for one set of kept entries (StandInPool.bs makes it with the store and nothing else writes it). The pick is the same with or without it.
 function StandInPickCached(settings as object, n as double, pool as object, blockStartMs as double, lengthMs as double, exclude as object, hashes as object) as object
     base = Splitmix64(U64Add(SchedSeedN(settings.seed, n), GapFillMsToU64(blockStartMs)))
     keyed = []
