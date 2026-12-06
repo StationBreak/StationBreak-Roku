@@ -2543,7 +2543,7 @@ jellyfinSection(
   "pause and seek on a live channel",
   ["playback/TransportMath", "playback/LiveTransport"],
   "livetransport.test.brs",
-  22,
+  47,
 );
 
 jellyfinSection(
@@ -6058,6 +6058,42 @@ section("6q component script closure", () => {
       );
     })(),
     "the program info is not modal before the transport keys, opens on another key or without InfoPanelBehind, is not closed on a flip, a tune, a dropped lineup, the guide, Channels or a stopped stream, or the panel takes focus",
+  );
+  // Left and Right scrub while paused and OK plays (item 6, 6f-2a): the scene asks the ONE pure route (LiveTransportKeyRoute, tested directly) in transportKey and the key-up path asks LiveTransportKeyIsStep under the press's guards.
+  // Only a loose guard is pinned here: the route is asked, nothing else decides the transport keys, and the release is guarded like the press.
+  record(
+    "the transport keys go through LiveTransportKeyRoute and their release through LiveTransportKeyIsStep with the press's guards",
+    (() => {
+      const bare = (text) =>
+        text
+          .split("\n")
+          .filter((line) => !line.trim().startsWith("'"))
+          .join("\n");
+      const tkAt = scene.search(/^function transportKey\(/m);
+      const tk =
+        tkAt < 0
+          ? ""
+          : bare(scene.slice(tkAt, scene.indexOf("\nend function", tkAt)));
+      const hkAt = scene.search(/^function handleKey\(/m);
+      const hk =
+        hkAt < 0
+          ? ""
+          : bare(scene.slice(hkAt, scene.indexOf("\nend function", hkAt)));
+      return (
+        /route = LiveTransportKeyRoute\(m\.transport, key\)/.test(tk) &&
+        /if m\.transport = invalid or not m\.hasStream\s+return false/.test(
+          tk,
+        ) &&
+        !/key = "(play|rewind|replay|fastforward|OK|left|right)"/.test(tk) &&
+        /LiveTransportKeyIsStep\(key\) and m\.transport <> invalid and m\.hasStream and not m\.guideOpen and not m\.channelsOpen/.test(
+          hk,
+        ) &&
+        /applyTransport\(LiveTransportStepReleased\(m\.transport, sittingNowMsFine\(\)\)\)/.test(
+          hk,
+        )
+      );
+    })(),
+    "a transport key is decided somewhere other than LiveTransportKeyRoute, or the release of a step key is decided from the transport's state or lacks the press's guards",
   );
   // The empty guide says Fire's words (GuideEmptyText), not a literal of its own.
   record(
