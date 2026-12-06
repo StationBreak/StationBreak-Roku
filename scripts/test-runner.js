@@ -2068,6 +2068,7 @@ section("4r lineup from snapshot", () => {
       staged("app", "SyntheticSnapshot"),
       staged("app", "ViewerChoices"),
       staged("app", "LineupFromSnapshot"),
+      staged("ui", "ChannelMarks"),
       staged("ui", "GuideModel"),
       staged("playback", "PlaybackUrl"),
       staged("playback", "PlaybackOnAir"),
@@ -2392,7 +2393,13 @@ jellyfinSection(
 jellyfinSection(
   "4y sync now",
   "sync now",
-  ["app/SyncPolicy", "app/SyncRefresh", "ui/GuideModel", "app/SyncNow"],
+  [
+    "app/SyncPolicy",
+    "app/SyncRefresh",
+    "ui/ChannelMarks",
+    "ui/GuideModel",
+    "app/SyncNow",
+  ],
   "syncnow.test.brs",
   150,
 );
@@ -2503,7 +2510,7 @@ jellyfinSection(
 jellyfinSection(
   "4zg info panel",
   "info panel",
-  ["ui/GuideModel", "ui/InfoPanel"],
+  ["ui/ChannelMarks", "ui/GuideModel", "ui/InfoPanel"],
   "infopanel.test.brs",
   29,
 );
@@ -3302,6 +3309,8 @@ section("6c playback", () => {
       path.join(root, "node_modules", ".bin", "brs"),
       [
         path.join(staging, "core", "CanonicalId.brs"),
+        path.join(staging, "ui", "ChannelMarks.brs"),
+        path.join(staging, "ui", "ChannelMarks.brs"),
         path.join(staging, "ui", "GuideModel.brs"),
         path.join(staging, "playback", "PlaybackUrl.brs"),
         path.join(staging, "playback", "PlaybackOnAir.brs"),
