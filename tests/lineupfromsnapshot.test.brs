@@ -572,8 +572,8 @@ sub testStandInKept(snapshot as object, kept as object, lineup as object)
     byId[first.id].standInMark = 7
     check("a pool entry is the snapshot's own entry, not a copy", first.standInMark = 7)
 
-    ' The answer over the real pool: the whole pool, never a title outside it, never an excluded one, the same twice, with the hashes reused the second time.
-    store = StandInPoolStoreOf(invalid, "test")
+    ' The answer over the real pool: the whole pool, never a title outside it, never an excluded one, the same twice, with the hashes reused the second time (the store is the one a lineup run holds).
+    store = StandInPoolStoreNew()
     store.channels = kept
     channel = lineup.channels[0]
     blockStart = lineup.nowMs

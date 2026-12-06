@@ -144,14 +144,22 @@ sub Main()
     check("an id that is not an integer is not echoed", StandInPoolAnswer(store, { requestId: "7", channelId: "starter:test", blockStartMs: blockStart, lengthMs: 3600000#, exclude: [] }).requestId = 0)
 
     ' Range: a time outside 0 to the cap, NaN or infinity would send the day arithmetic (SchedFloorDiv) into a loop that a task stop does not interrupt: refused.
-    inf = 1# / 0#
+    ' Infinity and NaN by overflow (no division by zero, which a device would stop on): 10^400 does not fit a Double.
+    inf = 1#
+    for tens = 1 to 400
+        inf = inf * 10#
+    end for
+    ' NOTE: that these are infinity and NaN, and that `value - value = 0#` (StandInPoolIsFinite) tells them apart, is headless evidence only (the interpreter's Double);
+    ' it has not been run on a device.
     for each edge in [["infinity", inf], ["minus infinity", -inf], ["NaN", inf - inf], ["past the cap", StandInPoolMaxBlockStartMs() + 1#], ["a huge time", 9007199254740992#], ["negative", -1#]]
-        check("a block start " + edge[0] + " is refused", not StandInPoolAnswer(store, { requestId: 3, channelId: "starter:test", blockStartMs: edge[1], lengthMs: 3600000#, exclude: [] }).ok)
+        refusal = StandInPoolAnswer(store, { requestId: 3, channelId: "starter:test", blockStartMs: edge[1], lengthMs: 3600000#, exclude: [] })
+        check("a block start " + edge[0] + " is refused, with its id echoed and no items", not refusal.ok and refusal.requestId = 3 and refusal.items.count() = 0)
     end for
     check("a block start of 0 is allowed", StandInPoolAnswer(store, { requestId: 3, channelId: "starter:test", blockStartMs: 0#, lengthMs: 3600000#, exclude: [] }).ok)
     check("the cap itself is allowed", StandInPoolAnswer(store, { requestId: 3, channelId: "starter:test", blockStartMs: StandInPoolMaxBlockStartMs(), lengthMs: 3600000#, exclude: [] }).ok)
-    for each edge in [["zero", 0#], ["negative", -1#], ["infinity", inf], ["NaN", inf - inf], ["longer than the channel's day", 86400001#]]
-        check("a length " + edge[0] + " is refused", not StandInPoolAnswer(store, { requestId: 3, channelId: "starter:test", blockStartMs: blockStart, lengthMs: edge[1], exclude: [] }).ok)
+    for each edge in [["zero", 0#], ["negative", -1#], ["infinity", inf], ["NaN", inf - inf], ["longer than the channel's day", 86400001#], ["a Float", CSng(3600000#)]]
+        refusal = StandInPoolAnswer(store, { requestId: 3, channelId: "starter:test", blockStartMs: blockStart, lengthMs: edge[1], exclude: [] })
+        check("a length " + edge[0] + " is refused, with its id echoed and no items", not refusal.ok and refusal.requestId = 3 and refusal.items.count() = 0)
     end for
     check("a length of 1 ms and of the whole day are allowed", StandInPoolAnswer(store, requestOf(blockStart, 1#, [])).ok and StandInPoolAnswer(store, requestOf(blockStart, 86400000#, [])).ok)
 
@@ -181,7 +189,6 @@ sub Main()
     fresh = storeOf(poolOf(4))
     check("a fresh build of a real snapshot holds its fresh store, the old one dropped", StandInPoolOnBuild(held, { source: "snapshot", cached: false, ok: true, fresh: fresh }).channels["starter:test"].entries.count() = 4)
     check("a fresh build over the made-up library does too", StandInPoolOnBuild(held, { source: "synthetic", cached: false, ok: true, fresh: fresh }).channels["starter:test"].entries.count() = 4)
-    check("a fresh build starts with no hashes, whatever the old store had", StandInPoolOnBuild(cached, { source: "snapshot", cached: false, ok: true, fresh: StandInPoolStoreNew() }).hashes.count() = 0)
     check("a cached lineup keeps the store the task holds, with its hashes", StandInPoolOnBuild(cached, { source: "snapshot", cached: true, ok: true, fresh: invalid }).hashes.count() = 12)
     check("a refusal drops the store", StandInPoolOnBuild(held, { source: "snapshot", cached: false, ok: false, fresh: fresh }) = invalid)
     check("a cached refusal drops it too", StandInPoolOnBuild(held, { source: "snapshot", cached: true, ok: false, fresh: invalid }) = invalid)

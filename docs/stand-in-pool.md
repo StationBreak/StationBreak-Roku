@@ -88,7 +88,8 @@ rebuild starts meanwhile.
 ### Memory
 
 The store holds references into the task's OWN copy of the snapshot (the `snapshot` field is copied when the task reads it), so that copy, the whole of
-it, lives as long as the store does, that is until the next engine build replaces it or a refusal or the demo lineup drops it; the scene's work to
+it, lives as long as the store does: the store is dropped when the next engine build STARTS (before that build reads its own copy of the snapshot, so the old and the new
+copy are never held together by the task), and also by a refusal or the demo lineup; the scene's work to
 release its own copies does not free this one. What the store adds on top is one pointer per pooled item per channel (24 channels at most) and one 8-number
 array per hashed id (the ids of the pool that picks have touched). Not measurable headless (the interpreter reports no memory); from the caps, 50,000 items of
 each kind and 24 channels, the pointers are at most about 1.2 million per kind in the worst case and about 24 per item in the typical one. The entries are

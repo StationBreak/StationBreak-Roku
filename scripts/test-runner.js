@@ -2475,11 +2475,15 @@ jellyfinSection(
 );
 
 // 6c-3. The declarations of the stand-in pick on LineupTask, pinned in the source: the node cannot run headless here. What the task holds between runs is decided by
-// StandInPoolOnBuild and tested behaviourally in "4zc2 stand-in pool"; only the fields and the includes are read from source.
+// StandInPoolOnBuild and tested behaviourally in "4zc2 stand-in pool"; read from source are the fields, the includes and the few lines of the call site that
+// decide it (the lifecycle call, where it is reached, when the old store goes, when the request is cleared), which only a running node could otherwise show.
 section("4zc3 stand-in task declarations", () => {
   try {
     const dir = path.join(root, "src", "components");
     const xml = fs.readFileSync(path.join(dir, "LineupTask.xml"), "utf-8");
+    const bs = fs.readFileSync(path.join(dir, "LineupTask.bs"), "utf-8");
+    const build = /sub build\(\)\n([\s\S]*?)\nend sub/.exec(bs);
+    const answer = /sub answerStandIn\(\)([\s\S]*?)\nend sub/.exec(bs);
     const checks = [
       [
         "the request and the answer are fields of the task",
@@ -2489,6 +2493,39 @@ section("4zc3 stand-in task declarations", () => {
       [
         "the pools and hashes are not a field (a field read copies)",
         !/id="standIn"/.test(xml),
+      ],
+      [
+        "the lifecycle call: the cached, ok and fresh arguments, and no return between the answer and it",
+        build !== null &&
+          /m\.standIn = StandInPoolOnBuild\(m\.standIn, \{ source: source, cached: reused, ok: lineup <> invalid, fresh: fresh \}\)/.test(
+            build[1],
+          ) &&
+          !/\breturn\b/.test(
+            build[1]
+              .slice(0, build[1].indexOf("m.standIn = StandInPoolOnBuild"))
+              .split("\n")
+              .filter((l) => !/^\s*'/.test(l))
+              .join("\n"),
+          ),
+      ],
+      [
+        "a cached lineup is marked reused, and an afresh build drops the old store before it reads the snapshot",
+        build !== null &&
+          /if cacheHolds\(cached, key, origin\)\n\s*reused = true/.test(
+            build[1],
+          ) &&
+          /m\.standIn = invalid\n(\s*'[^\n]*\n)*\s*snapshot = m\.top\.snapshot/.test(
+            build[1],
+          ),
+      ],
+      [
+        "a request is taken (cleared) before its answer is written, and a run answers it first",
+        answer !== null &&
+          build !== null &&
+          /^\s*answerStandIn\(\)\n/.test(build[1]) &&
+          /m\.top\.standInRequest = \{\}[\s\S]*m\.top\.standInResult = StandInPoolAnswer\(m\.standIn, request\)/.test(
+            answer[1],
+          ),
       ],
       [
         "the task loads the pick, its gap-fill helper and the pool",

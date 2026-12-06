@@ -44,6 +44,9 @@ sub build()
             stats = cached.stats
             reason = cached.reason
         else
+            ' The store of the last build (its pools, and with them its whole copy of the snapshot) is dropped BEFORE this build reads its own copy, so the two are never
+            ' held together (StandInPoolOnBuild then needs the old store only for a cached lineup).
+            m.standIn = invalid
             ' The made-up library is built only here (it takes seconds on the interpreter), never for a cached lineup.
             snapshot = m.top.snapshot
             if source = "synthetic"
