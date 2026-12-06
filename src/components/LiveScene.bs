@@ -1022,8 +1022,9 @@ sub onVideoState()
         reportPlaying()
         showVideo()
         m.top.rendered = true
-        if m.pauseOnPlay
-            ' A restored place plays only to its first frame: the viewer's pause was kept, so it is held there until Play (Fire's untended pause).
+        if m.pauseOnPlay or LiveTransportRepause(m.transport, state)
+            ' A restored place plays only to its first frame: the viewer's pause was kept, so it is held there until Play (Fire's untended pause). The same for a step while paused: the seek of its aim makes the player play on, and the
+            ' transport still says paused, so the player is paused again at its first frame (LiveTransportRepause).
             m.pauseOnPlay = false
             m.video.control = "pause"
             sendReport({ type: "Paused", positionMs: currentPlayerMs() })
