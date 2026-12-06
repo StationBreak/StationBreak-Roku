@@ -2459,7 +2459,7 @@ jellyfinSection(
 
 // 6e-1. The kept paused place (Roku item 6): playback/PausedPlace.bs, pure: the record, its versioned bounded text and its fail-closed validation. Unwired.
 jellyfinSection(
-  "9t paused place",
+  "4ze paused place",
   "paused place",
   [
     "core/U64",
@@ -6192,7 +6192,7 @@ const sectionWeights = {
   "4n9 channels model": 225,
   "9r playback reporting watch ledger": 1,
   "9s playback reporting worker": 1,
-  "9t paused place": 1,
+  "4ze paused place": 1,
   "9t playback reporting pause and lifecycle": 1,
   "9u playback reporting visit": 1,
   "7d2 jellyfin playback reporting calls": 1,
