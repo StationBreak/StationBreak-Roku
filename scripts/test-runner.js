@@ -2480,6 +2480,15 @@ jellyfinSection(
   174,
 );
 
+// 4zf. The event that ends the channel (main.bs): app/ExitRequest.bs, pure.
+jellyfinSection(
+  "4zf exit request",
+  "exit request",
+  ["app/ExitRequest"],
+  "exitrequest.test.brs",
+  7,
+);
+
 jellyfinSection(
   "9r playback reporting watch ledger",
   "playback reporting watch ledger",
@@ -5926,6 +5935,51 @@ section("6q component script closure", () => {
     })(),
     "PausedPlaceWholeText no longer builds the text from pieces below 10000, or a CInt of a large Double is back in PausedPlace.bs",
   );
+  // The guide's Exit ends the channel (device finding on the stick: Select on Exit stopped the stream and left the channel on the guide). The cause could not be shown from the source alone, so the path is made robust at both ends
+  // and traced: LiveScene's exitRequested notifies on EVERY set (alwaysNotify, so an already-true field cannot hide a second press), main.bs observes the live scene's own field AS WELL AS the scene's alias of it and leaves its loop
+  // on ExitRequestIs (the debug trace names the node that delivered it), and the scene's exit branch sets the field last, after the stream is stopped.
+  record(
+    "the guide's Exit sets exitRequested (alwaysNotify) and main.bs observes it on the live scene and on the scene's alias",
+    (() => {
+      const mainSource = fs.readFileSync(
+        path.join(root, "src", "source", "main.bs"),
+        "utf-8",
+      );
+      const sceneXml2 = fs.readFileSync(
+        path.join(root, "src", "components", "LiveScene.xml"),
+        "utf-8",
+      );
+      const mainScene = fs.readFileSync(
+        path.join(root, "src", "components", "MainScene.xml"),
+        "utf-8",
+      );
+      const exitBranch = scene.slice(
+        scene.indexOf('action.kind = "exit"'),
+        scene.indexOf("\n    end if", scene.indexOf('action.kind = "exit"')),
+      );
+      return (
+        /<field id="exitRequested" type="boolean" value="false" alwaysNotify="true" \/>/.test(
+          sceneXml2,
+        ) &&
+        /<field id="exitRequested" type="boolean" alias="live\.exitRequested" \/>/.test(
+          mainScene,
+        ) &&
+        /scene\.observeField\("exitRequested", port\)/.test(mainSource) &&
+        /live = scene\.findNode\("live"\)\s+if live <> invalid\s+live\.observeField\("exitRequested", port\)\s+end if/.test(
+          mainSource,
+        ) &&
+        /if ExitRequestIs\(msg\.getField\(\), msg\.getData\(\)\)\s+JfDebugTrace\("main:exit:requested", \{ reason: JfDebugWord\(msg\.getNode\(\)\) \}, 0\)\s+exit while/.test(
+          mainSource,
+        ) &&
+        !/msg\.getData\(\) = true/.test(mainSource) &&
+        /stopStream\(\)\s+m\.top\.exitRequested = true\s+JfDebugTrace\("scene:exit:set", invalid, 0\)\s*$/.test(
+          exitBranch,
+        ) &&
+        (scene.match(/m\.top\.exitRequested = true/g) || []).length === 1
+      );
+    })(),
+    "the guide's Exit no longer sets exitRequested last in its branch, the field lost alwaysNotify, main.bs stopped observing the live scene's own field or the scene's alias, or main.bs decides the exit event without ExitRequestIs",
+  );
   // The empty guide says Fire's words (GuideEmptyText), not a literal of its own.
   record(
     "the guide overlay's empty-grid text is GuideEmptyText(), not a literal",
@@ -6337,6 +6391,7 @@ const sectionWeights = {
   "9s playback reporting worker": 1,
   "4ze paused place": 1,
   "4zd last channel": 1,
+  "4zf exit request": 1,
   "9t playback reporting pause and lifecycle": 1,
   "9u playback reporting visit": 1,
   "7d2 jellyfin playback reporting calls": 1,

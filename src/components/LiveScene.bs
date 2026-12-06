@@ -1970,6 +1970,7 @@ sub onGuideAction(event as object)
         savePlaceNow()
         stopStream()
         m.top.exitRequested = true
+        JfDebugTrace("scene:exit:set", invalid, 0)
     end if
 end sub
 

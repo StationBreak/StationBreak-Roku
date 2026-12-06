@@ -28,7 +28,7 @@
         <field id="streamFormat" type="string" value="" />
         <field id="startOffsetMs" type="integer" value="0" />
         <field id="tuned" type="assocarray" />
-        <field id="exitRequested" type="boolean" value="false" />
+        <field id="exitRequested" type="boolean" value="false" alwaysNotify="true" />
         <field id="rendered" type="boolean" value="false" />
         <field id="signOutRequested" type="boolean" value="false" alwaysNotify="true" />
         <field id="libraryRoute" type="assocarray" alwaysNotify="true" />
