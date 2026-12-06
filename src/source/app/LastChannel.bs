@@ -1,0 +1,53 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The last channel (Roku item 6, 6f-1). Fire: Menu and the remote's own Last Channel key return to the channel before this one (OverlayKeys.kt 55-56, LiveCommand.Previous). The Roku remote has neither key, so the closest free key is
+' LEFT while the viewer is live (Right is the program info, 6f-2); while behind or paused Left is the step back, as on Fire (Left and Right scrub while paused). Pure: the scene keeps the state and passes it in.
+'
+' A state is { current, previous }: the channel the viewer has settled on and the one settled on before it (channel ids, or invalid). Going to the last channel swaps them, so pressing it again comes back.
+
+function LastChannelNew() as object
+    return { current: invalid, previous: invalid }
+end function
+
+' The state after the viewer settles on `channelId` (a new state; the argument is not changed). The same channel again, or an id that is not text, changes nothing.
+function LastChannelTuned(state as dynamic, channelId as dynamic) as object
+    kind = type(channelId)
+    if (kind <> "String" and kind <> "roString") or len(channelId) = 0
+        if type(state) = "roAssociativeArray"
+            return { current: state.lookup("current"), previous: state.lookup("previous") }
+        end if
+        return LastChannelNew()
+    end if
+    if type(state) <> "roAssociativeArray"
+        return { current: channelId, previous: invalid }
+    end if
+    current = state.lookup("current")
+    if current = channelId
+        return { current: current, previous: state.lookup("previous") }
+    end if
+    return { current: channelId, previous: current }
+end function
+
+' The channel of `order` (the lineup's channels in number order) to go to, or invalid: there is a last channel, it differs from the current one and it is still in the lineup (it may have been switched off in Channels).
+function LastChannelTarget(state as dynamic, order as dynamic) as dynamic
+    if type(state) <> "roAssociativeArray" or type(order) <> "roArray"
+        return invalid
+    end if
+    previous = state.lookup("previous")
+    if previous = invalid or previous = state.lookup("current")
+        return invalid
+    end if
+    for each channel in order
+        if type(channel) = "roAssociativeArray"
+            if channel.lookup("id") = previous
+                return channel
+            end if
+        end if
+    end for
+    return invalid
+end function
+
+' Whether `key` is the last channel key: Left, while the viewer is live (not behind or paused).
+function LastChannelKeyIs(key as string, behind as boolean) as boolean
+    return key = "left" and not behind
+end function
