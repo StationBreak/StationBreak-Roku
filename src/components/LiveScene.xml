@@ -44,6 +44,7 @@
     <script type="text/brightscript" uri="pkg:/source/ui/SyncScreen.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/ResultGate.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/DeepLink.bs" />
+    <script type="text/brightscript" uri="pkg:/source/app/LastChannel.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/CanonicalId.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/RulesVocabulary.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/LibraryDefaults.bs" />
