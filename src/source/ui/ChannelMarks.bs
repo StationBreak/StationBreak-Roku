@@ -525,7 +525,7 @@ function MarkNumberOf(value as dynamic) as integer
     if kind = "Integer" or kind = "roInt" or kind = "roInteger"
         return value
     end if
-    if kind = "Float" or kind = "roFloat" or kind = "Double" or kind = "roDouble" or kind = "LongInteger"
+    if kind = "Float" or kind = "roFloat" or kind = "Double" or kind = "roDouble" or kind = "LongInteger" or kind = "roLongInteger"
         if value > -1000000 and value < 1000000
             return Int(value)
         end if
