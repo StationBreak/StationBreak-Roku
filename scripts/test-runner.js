@@ -2457,6 +2457,15 @@ jellyfinSection(
   16,
 );
 
+// 6f-1. The last channel (Roku item 6): app/LastChannel.bs, pure: the previous channel's memory, its target in the lineup and the key. Wired by LiveScene.
+jellyfinSection(
+  "4zd last channel",
+  "last channel",
+  ["app/LastChannel"],
+  "lastchannel.test.brs",
+  24,
+);
+
 // 6e-1. The kept paused place (Roku item 6): playback/PausedPlace.bs, pure: the record, its versioned bounded text and its fail-closed validation. Unwired.
 jellyfinSection(
   "4ze paused place",
@@ -3529,7 +3538,7 @@ section("6p subtitle chip", () => {
       /m\.offeredSubtitle = SubtitleChipUnknown\(\)/.test(tracks) &&
       /m\.offeredSubtitle = SubtitleChipTrack\(all\[0\]\)/.test(tracks) &&
       /m\.offeredSubtitle = invalid/.test(body(live, "stopStream")) &&
-      /m\.offeredSubtitle = invalid/.test(body(live, "flip")) &&
+      /m\.offeredSubtitle = invalid/.test(body(live, "flipTo")) &&
       /m\.offeredSubtitle = invalid/.test(body(live, "onStreamChanged")) &&
       /m\.offeredSubtitle = invalid/.test(body(live, "onDeepLink")),
     "piTracksFor does not record what it offered, or stopStream, a flip or a handed-in stream leaves the chip's value",
@@ -3755,7 +3764,7 @@ section("6o playback info wiring", () => {
   record(
     "the fetch starts only in session mode with a ready lineup, and a flip's landing wants the item on air after the quiet period",
     /m\.mode <> "session" or m\.lineup = invalid/.test(body(live, "piWant")) &&
-      /piWantOnAir\(false\)/.test(body(live, "flip")) &&
+      /piWantOnAir\(false\)/.test(body(live, "flipTo")) &&
       /piWant\(itemId, true\)/.test(body(live, "piTracksFor")),
     "piWant is not limited to session mode with a lineup, flip does not want the item on air, or a miss does not queue the fetch",
   );
@@ -5523,7 +5532,7 @@ section("6q component script closure", () => {
   };
   record(
     "a dead program's hold is cancelled by a flip, a deep link, stopStream and the guide's exit, checked against the channel when it fires, and the run is counted and reset on playing",
-    ordered(subOf(scene, "flip"), ["m.channel = target", "cancelDead()"]) &&
+    ordered(subOf(scene, "flipTo"), ["m.channel = target", "cancelDead()"]) &&
       ordered(subOf(scene, "onDeepLink"), [
         "m.channel = found",
         "cancelDead()",
@@ -5811,6 +5820,60 @@ section("6q component script closure", () => {
       );
     })(),
     "the kept paused place is saved outside the rate limit, from a place other than a pause or a settled step, or with a channel or position other than the stream's settled one; not cleared on play, go-live, catch-up or by stopStream (except the restore); loaded or cleared from another place, loaded at more than the first launch or with a deep link, not given the lineup, not restored before a start or for another channel, not forgotten at sign-out, a dropped lineup or a deep link, or not held at its first frame (or held after Play)",
+  );
+  // The last channel (item 6f-1): Left while live goes to LastChannelTarget through flipTo (the card and banner now, the tune at the settle), flip is flipTo over GuideFlipStep, the settled channel is
+  // recorded in emitTuned, the memory is reset with the lineup, and Left is only taken after the guide and Channels guard, the rest-card keys and the transport keys (it never steals Left from them).
+  record(
+    "Left while live is the last channel: after the overlay guard and the transport keys, through flipTo; the settled channel is recorded; a dropped lineup forgets it",
+    (() => {
+      const keyAt = scene.search(/^function handleKey\(/m);
+      const keyBody =
+        keyAt < 0
+          ? ""
+          : scene.slice(keyAt, scene.indexOf("\nend function", keyAt));
+      const at = (t, b) => b.indexOf(t);
+      return (
+        keyBody !== "" &&
+        at("if m.guideOpen or m.channelsOpen", keyBody) > -1 &&
+        at("if m.guideOpen or m.channelsOpen", keyBody) <
+          at(
+            "LastChannelKeyIs(key, LiveTransportIsBehind(m.transport))",
+            keyBody,
+          ) &&
+        at("if transportKey(key)", keyBody) <
+          at(
+            "LastChannelKeyIs(key, LiveTransportIsBehind(m.transport))",
+            keyBody,
+          ) &&
+        at(
+          "LastChannelKeyIs(key, LiveTransportIsBehind(m.transport))",
+          keyBody,
+        ) < at('if key = "up"', keyBody) &&
+        /target = LastChannelTarget\(m\.lastChannel, m\.order\)\s+if target <> invalid\s+(?:'[^\n]*\n\s+)?flipTo\(target\)\s+m\.settleTimer\.control = "stop"\s+onSettled\(\)\s+return true\s+end if\s+return false/.test(
+          keyBody,
+        ) &&
+        at("LoadStateRestKey(m.mode, m.loadState, key)", keyBody) > -1 &&
+        at("LoadStateRestKey(m.mode, m.loadState, key)", keyBody) <
+          at(
+            "LastChannelKeyIs(key, LiveTransportIsBehind(m.transport))",
+            keyBody,
+          ) &&
+        /if m\.channel = invalid or target = invalid\s+return/.test(
+          subOf(scene, "flipTo"),
+        ) &&
+        /flipTo\(GuideFlipStep\(m\.order, m\.channel\.number, direction\)\)/.test(
+          subOf(scene, "flip"),
+        ) &&
+        /m\.lastChannel = LastChannelTuned\(m\.lastChannel, m\.channel\.id\)/.test(
+          subOf(scene, "emitTuned"),
+        ) &&
+        /m\.lastChannel = LastChannelNew\(\)/.test(
+          subOf(scene, "dropLineup"),
+        ) &&
+        /m\.lastChannel = LastChannelNew\(\)/.test(subOf(scene, "init"))
+      );
+    })(),
+    "Left while live is taken before the overlay guard or the transport keys, does not go through flipTo, or the last channel is not recorded at the settle or forgotten with the lineup",
   );
   // The empty guide says Fire's words (GuideEmptyText), not a literal of its own.
   record(
@@ -6222,6 +6285,7 @@ const sectionWeights = {
   "9r playback reporting watch ledger": 1,
   "9s playback reporting worker": 1,
   "4ze paused place": 1,
+  "4zd last channel": 1,
   "9t playback reporting pause and lifecycle": 1,
   "9u playback reporting visit": 1,
   "7d2 jellyfin playback reporting calls": 1,

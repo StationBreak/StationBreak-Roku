@@ -114,6 +114,7 @@ sub init()
     m.restoring = false
     m.launchPlaceDone = false
     m.pauseOnPlay = false
+    m.lastChannel = LastChannelNew()
     m.driftMs = 0#
     m.driftChannelId = invalid
     m.deadPlan = invalid
@@ -389,6 +390,7 @@ sub dropLineup()
     m.lineupAccount = invalid
     m.order = []
     m.restorePlace = invalid
+    m.lastChannel = LastChannelNew()
     m.channel = invalid
     m.blockTimer.control = "stop"
     m.air = invalid
@@ -794,6 +796,8 @@ sub emitTuned()
     if m.restorePlace = invalid
         clearPlace()
     end if
+    ' The channel the viewer settled on is the "last channel" of the next one (Left while live).
+    m.lastChannel = LastChannelTuned(m.lastChannel, m.channel.id)
     ' A tune starts a fresh sitting: it runs with the clock, not ahead of it (a dead program's move-on, below, is the only thing that sets a drift).
     m.driftMs = 0#
     m.driftChannelId = invalid
@@ -823,8 +827,12 @@ sub flip(direction as string)
     if m.channel = invalid
         return
     end if
-    target = GuideFlipStep(m.order, m.channel.number, direction)
-    if target = invalid
+    flipTo(GuideFlipStep(m.order, m.channel.number, direction))
+end sub
+
+' Moves to `target` (a channel of the order, or invalid for nothing) the way a flip does: the card and banner now, the tune once the viewer has settled.
+sub flipTo(target as dynamic)
+    if m.channel = invalid or target = invalid
         return
     end if
     m.channel = target
@@ -2064,6 +2072,18 @@ function handleKey(key as string, press as boolean) as boolean
     end if
     if transportKey(key)
         return true
+    end if
+    if LastChannelKeyIs(key, LiveTransportIsBehind(m.transport))
+        ' Left while live: the channel before this one (Fire's Menu and Last Channel keys). Nothing to go to leaves the key unhandled.
+        target = LastChannelTarget(m.lastChannel, m.order)
+        if target <> invalid
+            ' A commit, as Fire's Menu (Flipping.kt `recall`: it cancels a settle in flight and lands on the previous channel now): the tune is at once and the channel is recorded, so a second Left comes back.
+            flipTo(target)
+            m.settleTimer.control = "stop"
+            onSettled()
+            return true
+        end if
+        return false
     end if
     if key = "up"
         flip("up")
