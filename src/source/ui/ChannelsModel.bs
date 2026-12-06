@@ -378,7 +378,8 @@ function ChannelsRowOf(channel as object, ctx as object) as object
         optIn: optIn,
         reason: reason,
         shelfReason: shelfReason,
-        hasOverride: hasOverride
+        hasOverride: hasOverride,
+        markKey: MarkKeyOfChannel(channel)
     }
 end function
 

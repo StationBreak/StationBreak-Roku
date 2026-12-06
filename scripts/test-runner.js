@@ -2187,6 +2187,7 @@ section("4n9 channels model", () => {
         ...core,
         path.join(staging, "core", "LineupEdits.brs"),
         path.join(staging, "app", "ViewerChoices.brs"),
+        path.join(staging, "ui", "ChannelMarks.brs"),
         path.join(staging, "ui", "ChannelsModel.brs"),
         path.join(staging, "ui", "ChannelsWindow.brs"),
         path.join(root, "tests", "channelsmodel.test.brs"),
@@ -2198,7 +2199,7 @@ section("4n9 channels model", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 242 &&
+      ran >= 244 &&
       !out.includes("FAIL");
     record(
       "channels model",
@@ -2455,6 +2456,15 @@ jellyfinSection(
   [...dayCoreFiles.map((f) => `core/${f}`), "core/GapFill", "core/StandIn"],
   "standin.test.brs",
   18,
+);
+
+// Channel marks, slice A (Roku channel-marks track): ui/ChannelMarks.bs, pure: the bundled files' names, the bucket pick, the mark key of a channel, the initials and the guide's clash rule, against Fire's own tests. The row models carry the key (guide model, channels model).
+jellyfinSection(
+  "4zh channel marks",
+  "channel marks",
+  ["ui/ChannelMarks"],
+  "channelmarks.test.brs",
+  67,
 );
 
 // 6f-1. The last channel (Roku item 6): app/LastChannel.bs, pure: the previous channel's memory, its target in the lineup and the key. Wired by LiveScene.
@@ -3256,6 +3266,7 @@ function runUiTest(label, testFile, minimumChecks) {
       path.join(root, "node_modules", ".bin", "brs"),
       [
         path.join(staging, "GuideModel.brs"),
+        path.join(staging, "ChannelMarks.brs"),
         path.join(staging, "DemoLineup.brs"),
         path.join(root, "tests", testFile),
       ],
@@ -3279,7 +3290,7 @@ section("6 demo lineup", () => {
 });
 
 section("6b guide model", () => {
-  runUiTest("guide model", "guidemodel.test.brs", 439);
+  runUiTest("guide model", "guidemodel.test.brs", 445);
 });
 
 // 6c. The Jellyfin playback content and the "what to play now" decisions (src/source/playback/). It uses StrictId from the core and
@@ -6438,6 +6449,7 @@ const sectionWeights = {
   "4zd last channel": 1,
   "4zf exit request": 1,
   "4zg info panel": 1,
+  "4zh channel marks": 1,
   "9t playback reporting pause and lifecycle": 1,
   "9u playback reporting visit": 1,
   "7d2 jellyfin playback reporting calls": 1,

@@ -360,6 +360,8 @@ function GuideBuildModel(lineup as object, nowMs as double, spanMs as double) as
                 number: channel.number,
                 name: channel.name,
                 identity: channel.lookup("identity"),
+                markKey: MarkKeyOfChannel(channel),
+                initials: "",
                 cells: GuideCellsOf(channel, items, origin, windowEnd)
             }
             position = rows.count()
@@ -375,6 +377,19 @@ function GuideBuildModel(lineup as object, nowMs as double, spanMs as double) as
                     position = 0
                 end if
             end while
+        end if
+    end for
+    ' The marks' initials are worked out once over every row, so two channels in a band never share a pair they could be told apart by (MarkAssignInitials, Fire's assignInitials).
+    marked = []
+    for each row in rows
+        marked.push({ id: row.channelId, number: row.number, name: row.name })
+    end for
+    initials = MarkAssignInitials(marked)
+    for each row in rows
+        row.initials = "?"
+        found = initials.lookup(row.channelId)
+        if found <> invalid
+            row.initials = found
         end if
     end for
     return { originMs: origin, endMs: windowEnd, nowMs: nowMs, rows: rows, narrowBreakBelowMs: GuideNarrowBreakBelowMs() }

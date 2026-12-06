@@ -852,6 +852,26 @@ sub main()
     check("empty: OK on Libraries and on Sign out do those", GuideStateKey(emptyModel, toLibraries.state, "OK", "", demoNow).action.kind = "libraries" and GuideStateKey(emptyModel, toSignOut.state, "OK", "", demoNow).action.kind = "signOut")
     check("empty: Back on the menu exits, and the hints are readable", GuideStateKey(emptyModel, emptyMenu.state, "back", "", demoNow).action.kind = "exit" and GuideHints(emptyModel, toLibraries.state, "", demoNow).ok = "OK  Libraries")
 
+    ' ---------------------------------------------------------------- the marks on the rows (Fire GuideRow.markKey and initials)
+    starterCh = channelOf("starter:sing-along", 8, base, [[0, 60, 1]])
+    starterCh.name = "Sing-Along Station"
+    starterCh.identity = { kind: "starter", kid: false, ceiling: invalid, personality: invalid }
+    twinCh = channelOf("starter:spooky", 76, base, [[0, 60, 1]])
+    twinCh.name = "Spooky Sleepover"
+    twinCh.identity = { kind: "starter", kid: false, ceiling: invalid, personality: invalid }
+    leftCh = channelOf("leftovers:odds-and-ends", 199, base, [[0, 60, 1]])
+    leftCh.name = "Odds & Ends"
+    leftCh.identity = { kind: "leftovers", kid: false, ceiling: invalid, personality: invalid }
+    plainCh = channelOf("custom-1", 650, base, [[0, 60, 1]])
+    plainCh.name = "My Mix"
+    markModel = GuideBuildModel(lineupOf(base, base, [twinCh, plainCh, leftCh, starterCh]), base, span)
+    check("marks: a starter row's key is its recipe key", markModel.rows[0].markKey = "sing-along" and markModel.rows[1].markKey = "spooky")
+    check("marks: a leftovers row's key is its recipe key", markModel.rows[2].markKey = "odds-and-ends")
+    check("marks: a row with no identity has no key (it shows initials)", markModel.rows[3].markKey = invalid)
+    check("marks: the initials are worked out over the whole model (the clash goes to the higher number)", markModel.rows[0].initials = "SS" and markModel.rows[1].initials = "Sp")
+    check("marks: every row has initials", markModel.rows[2].initials = "OE" and markModel.rows[3].initials = "MM")
+    check("marks: a hidden channel is no row and takes no initials", GuideBuildModel(lineupOf(base, base, [starterCh, { id: "x", number: 9, name: "Sing Song", hidden: "EmptyToday", days: [] }]), base, span).rows.count() = 1)
+
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub
 
