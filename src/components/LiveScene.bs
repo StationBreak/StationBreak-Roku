@@ -111,6 +111,8 @@ sub init()
     m.placeTimer.observeField("fire", "onPlaceTimer")
     m.placeLastSaveMs = invalid
     m.restorePlace = invalid
+    m.restoring = false
+    m.launchPlaceDone = false
     m.pauseOnPlay = false
     m.driftMs = 0#
     m.driftChannelId = invalid
@@ -307,6 +309,7 @@ sub onLineup(event as object)
     previous = m.channel
     m.channel = m.order[0]
     ' A deep link that came before the lineup was ready picks the first channel (the lowest number otherwise); once only.
+    hadLink = m.pendingLink <> invalid
     linked = DeepLinkFind(m.order, m.pendingLink)
     m.pendingLink = invalid
     if previous = invalid and linked <> invalid
@@ -342,8 +345,12 @@ sub onLineup(event as object)
     if m.guideOpen
         armGuideClock()
     end if
-    if previous = invalid and linked = invalid
-        launchPlace()
+    if previous = invalid
+        ' The kept place is for the first tune of a launch only, and a deep link at launch (even one that names no channel of the lineup) is the viewer's explicit intent: no restore then.
+        if not m.launchPlaceDone and not hadLink
+            launchPlace()
+        end if
+        m.launchPlaceDone = true
     end if
     if previous = invalid or lost
         showChannelCard()
@@ -381,6 +388,7 @@ sub dropLineup()
     m.model = invalid
     m.lineupAccount = invalid
     m.order = []
+    m.restorePlace = invalid
     m.channel = invalid
     m.blockTimer.control = "stop"
     m.air = invalid
@@ -1053,6 +1061,10 @@ end function
 ' Stops the picture and drops the content node, which holds the Authorization header, so it does not stay in the node tree.
 sub stopStream()
     m.pauseOnPlay = false
+    ' Every route off a paused place goes through here (a block change, a dead program's move-on, a hold or gone card, a retry, a flip's tune, sign-out): the kept place goes with the stream, except for the restore's own start.
+    if not m.restoring
+        clearPlace()
+    end if
     m.finishTimer.control = "stop"
     m.startedSteadyMs = invalid
     if PlaybackRealPlay(m.playStartMs, clockNowMs())
@@ -1430,6 +1442,7 @@ sub endSession()
     stopPlaybackInfo()
     ' Reporting ends first, in every mode: its task holds the session, and a sign-out must stop all use of the token.
     stopReporting()
+    m.restorePlace = invalid
     ' The kept paused place goes with the session (the slot is the TV's, one for all accounts): another viewer never resumes it.
     clearPlace()
     stopSessionCheck()
@@ -1891,6 +1904,7 @@ sub onDeepLink()
     if found.id = m.channel.id
         return
     end if
+    m.restorePlace = invalid
     m.channel = found
     cancelDead()
     m.offeredSubtitle = invalid
@@ -2369,6 +2383,8 @@ sub applyTransport(actions as object)
             sendReport({ type: "Paused", positionMs: currentPlayerMs() })
             requestPlaceSave()
         else if action.kind = "resume"
+            ' A Play pressed before the restored first frame must not be followed by the held pause.
+            m.pauseOnPlay = false
             m.video.control = "resume"
             sendReport({ type: "Unpaused" })
             clearPlace()
@@ -2380,6 +2396,7 @@ sub applyTransport(actions as object)
             requestPlaceSave()
         else if action.kind = "goLive" or action.kind = "catchUp"
             ' Back to the schedule: what is on now at its position (a catch-up is the item's end, a goLive the ahead clamp at live).
+            m.pauseOnPlay = false
             clearPlace()
             m.transport = invalid
             airNow(invalid, true)
@@ -2434,11 +2451,11 @@ end sub
 ' Writes the paused place (the ONLY caller of PausedPlaceStoreSave): only while still paused on the channel, never more often than requestPlaceSave allows. A refused save keeps nothing and tells nobody (a kept place is never worth a nag).
 sub savePlaceNow()
     account = placeAccount()
-    if m.transport = invalid or not m.transport.paused or m.channel = invalid or account = invalid
+    if m.transport = invalid or not m.transport.paused or m.air = invalid or account = invalid
         return
     end if
-    mediaMs = LiveTransportMediaMs(m.transport, sittingNowMsFine(), currentPlayerMs())
-    text = PausedPlaceEncode({ channelId: m.channel.id, block: m.transport.block, mediaMs: mediaMs, savedAtMs: clockNowMs() })
+    ' The channel the STREAM is on (a pending flip has already moved m.channel), and the transport's settled target as a whole millisecond inside the block (the player's own position is fractional and stale after a seek).
+    text = PausedPlaceEncode({ channelId: m.air.channelId, block: m.transport.block, mediaMs: PausedPlaceMedia(m.transport.mediaMs, m.transport.block), savedAtMs: clockNowMs() })
     m.placeLastSaveMs = piNowMs()
     if text <> invalid
         PausedPlaceStoreSave(account.lookup("serverId"), account.lookup("userId"), text, clockNowMs())
@@ -2460,7 +2477,7 @@ sub launchPlace()
     end if
     nowMs = clockNowMs()
     text = PausedPlaceStoreLoad(account.lookup("serverId"), account.lookup("userId"), nowMs)
-    plan = PausedPlaceLaunch(text, PausedPlaceStoreEmpty(), m.order, nowMs)
+    plan = PausedPlaceLaunch(text, PausedPlaceStoreEmpty(), m.order, nowMs, m.lineup)
     if plan.action = "restore"
         m.channel = plan.channel
         m.guide.playingChannelId = m.channel.id
@@ -2479,7 +2496,10 @@ sub restoreAt(session as object, place as object)
     if block.endMs > nowMs
         armBlockTimer(nowMs, block.endMs)
     end if
+    ' The restore's own start must not clear the slot it came from (stopStream clears every other route off a paused place).
+    m.restoring = true
     playItem(session, what, nowMs)
+    m.restoring = false
     if m.hasStream
         t = LiveTransportNew({ startMs: block.startMs, endMs: block.endMs, itemId: block.itemId, mediaStartOffsetMs: block.mediaStartOffsetMs })
         t.mode = "behind"

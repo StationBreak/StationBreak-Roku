@@ -126,16 +126,25 @@ function PausedPlaceFloorDiv(a as double, b as double) as double
     return rounded
 end function
 
-' A whole number 0 to 2^52 held as a Double, as decimal text with no exponent (Str() adds a space and a Double's own text may use an exponent).
+' A whole number 0 to 2^52 held as a Double, as decimal text with no exponent (Str() adds a space and a Double's own text may use an exponent). Built from pieces below 10000: CInt() of a Double goes through a 24 bit Float on a device
+' (JfWholeInt, LiveScene.bs), so only a value below 2^24 may be handed to it, and every piece is.
 function PausedPlaceWholeText(value as double) as string
-    high = PausedPlaceFloorDiv(value, 100000000#)
-    text = CInt(value - high * 100000000#).toStr()
-    if high > 0#
-        while len(text) < 8
-            text = "0" + text
-        end while
-        text = PausedPlaceWholeText(high) + text
-    end if
+    text = ""
+    rest = value
+    while true
+        high = PausedPlaceFloorDiv(rest, 10000#)
+        piece = CInt(rest - high * 10000#).toStr()
+        if high > 0#
+            while len(piece) < 4
+                piece = "0" + piece
+            end while
+        end if
+        text = piece + text
+        if high <= 0#
+            exit while
+        end if
+        rest = high
+    end while
     return text
 end function
 
@@ -317,6 +326,24 @@ end function
 
 ' ---------------------------------------------------------------------------------------------------------------- the save rate and the launch plan (6e-3)
 
+' The media position to save for a paused place: the transport's SETTLED target `mediaMs` (the player's own position is fractional and stale after a seek), floored to a whole millisecond and clamped inside the block's media bounds
+' (the in-point to the cut). Anything that is not a number is the in-point.
+function PausedPlaceMedia(mediaMs as dynamic, block as object) as double
+    inPointMs = TransportInPointMs(block)
+    cutMs = TransportCutMs(block)
+    if not PausedPlaceIsNumber(mediaMs)
+        return inPointMs
+    end if
+    value = 0# + mediaMs
+    if value < inPointMs
+        return inPointMs
+    end if
+    if value > cutMs
+        return cutMs
+    end if
+    return PausedPlaceFloorDiv(value, 1#)
+end function
+
 ' The least time between two saves of the paused place (a registry write plus Flush is about 10 ms on a device; a held step key and a run of settled steps must not become a write each). A save that falls inside the
 ' interval is made when the interval ends (the scene arms a one-shot timer for PausedPlaceSaveDelayMs), so the last place is what is stored.
 function PausedPlaceMinSaveMs() as double
@@ -366,13 +393,25 @@ function PausedPlaceBlockAt(channel as dynamic, startMs as double) as dynamic
     return invalid
 end function
 
+' The rule of PlaybackItemGone (PlaybackOnAir.bs), kept here so this file needs nothing else: a lineup with an item map that has no entry for the item says it has left the library; no map is unknown, so the item is played.
+function PausedPlaceItemGone(lineup as dynamic, itemId as dynamic) as boolean
+    if type(lineup) <> "roAssociativeArray" or not PausedPlaceIsText(itemId)
+        return false
+    end if
+    items = lineup.lookup("items")
+    if type(items) <> "roAssociativeArray"
+        return false
+    end if
+    return not items.doesExist(itemId)
+end function
+
 ' What the scene does at a cold launch with the slot's loaded `text` (PausedPlaceStoreLoad's answer: invalid when nothing valid is stored for this account), whether the slot is empty, the lineup's channels in `order` and the wall
 ' clock `nowMs`:
 '   { action: "restore", channel, place }  the stored place is on a channel of the lineup, on the block that was paused, and TransportReturnTo keeps it: tune the channel paused at place.mediaMs
 '   { action: "clear" }                    something is stored and it cannot be resumed (another account's, damaged, expired, a channel or block that is gone, a place at the cut): clear the slot
 '   { action: "none" }                     nothing is stored
 ' Everything is decided here, in one place, over PausedPlaceDecode and PausedPlaceRestore (so the hold, the clock and every field are checked again); a clock that is not a number cannot decide, so it clears a slot that is not empty.
-function PausedPlaceLaunch(text as dynamic, slotEmpty as boolean, order as dynamic, nowMs as dynamic) as object
+function PausedPlaceLaunch(text as dynamic, slotEmpty as boolean, order as dynamic, nowMs as dynamic, lineup = invalid as dynamic) as object
     gone = { action: "clear" }
     if slotEmpty
         gone = { action: "none" }
@@ -393,6 +432,10 @@ function PausedPlaceLaunch(text as dynamic, slotEmpty as boolean, order as dynam
                 end if
                 place = PausedPlaceRestore(text, block, 0# + nowMs)
                 if place = invalid
+                    return { action: "clear" }
+                end if
+                ' An item that has left the library is not tuned again (every other start asks the lineup first, PlaybackItemGone): the slot is cleared, so it is not requested at every launch for an hour.
+                if PausedPlaceItemGone(lineup, block.itemId)
                     return { action: "clear" }
                 end if
                 return { action: "restore", channel: channel, place: place }
