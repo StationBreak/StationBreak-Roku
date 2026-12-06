@@ -2068,7 +2068,7 @@ end function
 
 function handleKey(key as string, press as boolean) as boolean
     if not press
-        if (key = "rewind" or key = "fastforward" or key = "replay") and m.transport <> invalid and not m.guideOpen
+        if (key = "rewind" or key = "fastforward" or key = "replay" or LiveTransportScrubDirection(m.transport, key) <> invalid) and m.transport <> invalid and not m.guideOpen
             applyTransport(LiveTransportStepReleased(m.transport, sittingNowMsFine()))
             return true
         end if
@@ -2405,6 +2405,17 @@ function transportKey(key as string) as boolean
     if key = "fastforward"
         applyTransport(LiveTransportStepKey(m.transport, "ahead", nowMs, currentPlayerMs()))
         m.transportTimer.control = "start"
+        return true
+    end if
+    ' Paused (Fire: "paused with none [overlay up], Left and Right are the transport's, and Select plays"): Left and Right are the step back and ahead, OK plays.
+    scrub = LiveTransportScrubDirection(m.transport, key)
+    if scrub <> invalid
+        applyTransport(LiveTransportStepKey(m.transport, scrub, nowMs, currentPlayerMs()))
+        m.transportTimer.control = "start"
+        return true
+    end if
+    if key = "OK" and LiveTransportOkPlays(m.transport)
+        applyTransport(LiveTransportToggle(m.transport, nowMs, currentPlayerMs()))
         return true
     end if
     return false

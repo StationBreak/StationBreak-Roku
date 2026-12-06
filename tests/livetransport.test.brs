@@ -95,5 +95,28 @@ sub main()
     check("a slate block has in-point and cut 0", TransportInPointMs(slate) = 0# and TransportCutMs(slate) = 0#)
     check("not behind is no line", LiveTransportLine(invalid, now, invalid) = "")
 
+    ' Left and Right scrub while PAUSED, as Fire (OverlayKeys.kt: "paused with none [overlay up], they are the transport's"; Select plays). While live or behind and playing they are not the transport's.
+    scrubNow = t0() + minutes(30)
+    scrubLive = LiveTransportNew(block())
+    check("scrub: live, Left is not a scrub (it is the last channel)", LiveTransportScrubDirection(scrubLive, "left") = invalid and LiveTransportScrubDirection(scrubLive, "right") = invalid)
+    LiveTransportToggle(scrubLive, scrubNow, minutes(30))
+    check("scrub: paused, Left steps back and Right steps ahead", LiveTransportScrubDirection(scrubLive, "left") = "back" and LiveTransportScrubDirection(scrubLive, "right") = "ahead")
+    check("scrub: paused, no other key is a scrub", LiveTransportScrubDirection(scrubLive, "up") = invalid and LiveTransportScrubDirection(scrubLive, "OK") = invalid and LiveTransportScrubDirection(scrubLive, "rewind") = invalid and LiveTransportScrubDirection(scrubLive, "") = invalid)
+    check("scrub: paused, Select plays", LiveTransportOkPlays(scrubLive))
+    LiveTransportToggle(scrubLive, scrubNow + 1000#, minutes(30))
+    check("scrub: playing behind live, Left and Right are not the transport's and Select is not play", LiveTransportScrubDirection(scrubLive, "left") = invalid and LiveTransportScrubDirection(scrubLive, "right") = invalid and not LiveTransportOkPlays(scrubLive))
+    check("scrub: no transport is no scrub", LiveTransportScrubDirection(invalid, "left") = invalid and not LiveTransportOkPlays(invalid) and LiveTransportScrubDirection({}, "left") = invalid)
+    ' The steps the keys ask for are the same steps the media keys take: ten seconds back, thirty ahead, settled on the release.
+    steps = LiveTransportNew(block())
+    LiveTransportToggle(steps, scrubNow, minutes(30))
+    LiveTransportStepKey(steps, LiveTransportScrubDirection(steps, "left"), scrubNow + 100#, minutes(30))
+    check("scrub: Left from a pause aims ten seconds back", steps.settle.target <> invalid and steps.settle.target.toMs = minutes(30) - 10000#)
+    LiveTransportStepKey(steps, LiveTransportScrubDirection(steps, "right"), scrubNow + 200#, minutes(30))
+    check("scrub: Right then steps ahead from the same aim, clamped at live (ten seconds back and thirty ahead is past live)", steps.settle.target.toMs = minutes(30) + 200#)
+    steps2 = LiveTransportNew(block())
+    LiveTransportToggle(steps2, scrubNow, minutes(10))
+    LiveTransportStepKey(steps2, LiveTransportScrubDirection(steps2, "right"), scrubNow + 100#, minutes(10))
+    check("scrub: Right far behind live steps thirty seconds ahead", steps2.settle.target.toMs = minutes(10) + 30000#)
+
     print "DONE " + stri(m.total) + " checks, " + stri(m.failed) + " failed"
 end sub

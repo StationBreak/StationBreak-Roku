@@ -137,3 +137,23 @@ function LiveTransportLine(t as dynamic, nowMs as double, playerMs as dynamic) a
     end if
     return text
 end function
+
+' Left and Right scrub while the picture is PAUSED, as Fire (OverlayKeys.kt: "paused with none [overlay up], they are the transport's"): Left is the step back and Right the step ahead, the same steps the media keys take. While live (Left is the last channel) or
+' behind and playing they are not the transport's. Returns "back", "ahead", or invalid.
+function LiveTransportScrubDirection(t as dynamic, key as string) as dynamic
+    if type(t) <> "roAssociativeArray" or t.lookup("paused") <> true
+        return invalid
+    end if
+    if key = "left"
+        return "back"
+    end if
+    if key = "right"
+        return "ahead"
+    end if
+    return invalid
+end function
+
+' Whether Select (OK) plays: while the picture is paused it does (Fire: `select = if (scrubbing) LiveCommand.Play`), else it shows the banner.
+function LiveTransportOkPlays(t as dynamic) as boolean
+    return type(t) = "roAssociativeArray" and t.lookup("paused") = true
+end function
