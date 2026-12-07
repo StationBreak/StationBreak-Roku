@@ -2669,12 +2669,6 @@ section("4zc5 stand-in scene hooks", () => {
         ),
       ],
       [
-        "a build that finished sends a parked request, before anything else in onLineup",
-        /^sub onLineup\(event as object\)\n\s*standInAfterBuild\(event\)/m.test(
-          scene,
-        ),
-      ],
-      [
         "a piece is played from the dead block's slot, its visit is dropped at once (never reported) and it has no transport",
         /what = PlaybackWhat\("play", piece\.id, positionMs, cover\.blockStartMs, cover\.blockEndMs, cover\.blockEndMs\)\n\s*playItem\(session, what, sittingNowMs\(\)\)\n(\s*'[^\n]*\n)*\s*m\.reportVisit = invalid\n\s*dropTransport\(\)/.test(
           subOf(glue, "standInPlay"),
@@ -2686,14 +2680,51 @@ section("4zc5 stand-in scene hooks", () => {
           !/m\.task\.standInResult/.test(glue),
       ],
       [
-        "a request is built by StandInRunRequest and sent only when StandInAskNow says so; the wait is Roku's one constant",
-        /StandInAskNow\(m\.task\.state\) = "park"/.test(
-          subOf(glue, "standInAsk"),
+        "the tick sends the request only when StandInRunSendStep says so, from the task's state, and marks it sent; the wait is Roku's one constant and the timer is armed with every ask",
+        /StandInRunSendStep\(cover, m\.task\.state, nowMs\) = "send"\n\s*StandInRunMarkSent\(cover, nowMs\)\n\s*m\.task\.standInRequest = StandInRunRequest\(cover\)\n\s*m\.task\.control = "RUN"/.test(
+          subOf(glue, "standInOnTick"),
         ) &&
-          /m\.task\.standInRequest = StandInRunRequest\(cover\)/.test(
-            subOf(glue, "standInAsk"),
-          ) &&
-          /StandInGiveUpMs\(\) \/ 1000#/.test(subOf(glue, "standInAsk")),
+          /StandInGiveUpMs\(\) \/ 1000#/.test(subOf(glue, "standInArm")) &&
+          /standInArm\(\)\n\s*standInOnTick\(\)/.test(
+            subOf(glue, "standInBegin"),
+          ),
+      ],
+      [
+        "an answer is held only when it fits the run's own request (a stale one never overwrites a held one)",
+        /answer = event\.getData\(\)\n\s*if not StandInRunAnswerFits\(cover, answer\)\n\s*return\n\s*end if\n\s*if m\.deadPlan <> invalid\n\s*cover\.held = answer/.test(
+          subOf(glue, "onStandInResult"),
+        ),
+      ],
+      [
+        "the tick applies a held answer once the slate is over or was cancelled, and sends no request while one is held",
+        /if cover\.held <> invalid and m\.deadPlan = invalid\n\s*standInAfterSlate\(\)\n\s*return/.test(
+          subOf(glue, "standInOnTick"),
+        ),
+      ],
+      [
+        "no lineup run is started over a stand-in request with the task: startLineupTask returns first and rebuildModel skips it",
+        /^sub startLineupTask\(\)\n(\s*'[^\n]*\n)*\s*if standInBusy\(\)\n\s*return\n\s*end if/m.test(
+          scene,
+        ) &&
+          /if m\.task\.state <> "run" and not standInBusy\(\)/.test(
+            subOf(scene, "rebuildModel"),
+          ),
+      ],
+      [
+        "a stand-in piece that finished without ever playing is a failed piece, from holdFinished",
+        /sub holdFinished\(\)\n\s*stopStream\(\)\n(\s*'[^\n]*\n)*\s*if standInOnDead\(sittingNowMs\(\)\)\n\s*return\n\s*end if/.test(
+          scene,
+        ),
+      ],
+      [
+        "the end of a run with no picture shows a card, not a black screen",
+        /else if action\.kind = "done"\n\s*standInStopTimers\(\)\n(\s*'[^\n]*\n)*\s*if not m\.hasStream\n\s*showChannelRest\("Next programme soon"\)/.test(
+          subOf(glue, "standInCarryOut"),
+        ),
+      ],
+      [
+        "the scene has the one-second tick",
+        /<Timer id="standInTick" repeat="true" duration="1" \/>/.test(xml),
       ],
       [
         "only a session's own lineup asks, through StandInRunWanted",
@@ -5943,7 +5974,7 @@ section("6q component script closure", () => {
         /else if act = "hold"\s+holdFinished\(\)\s+else if act = "recheck"\s+(?:'[^\n]*\n\s+)*m\.finishTimer\.control = "stop"\s+m\.finishTimer\.duration = PlaybackRecheckMs\(sinceStartMs\) \/ 1000#\s+m\.finishTimer\.control = "start"/.test(
           body,
         ) &&
-        /stopStream\(\)\s+showChannelRest\("Next programme soon"\)/.test(
+        /stopStream\(\)\s+(?:'[^\n]*\n\s+)*if standInOnDead\(sittingNowMs\(\)\)\s+return\s+end if\s+showChannelRest\("Next programme soon"\)/.test(
           subOf(scene, "holdFinished"),
         ) &&
         /PlaybackFinishHoldDue\(m\.video\.state, m\.hasStream, m\.playStartMs\)\s+holdFinished\(\)/.test(

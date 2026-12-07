@@ -110,8 +110,8 @@ not slimmed: copying them would cost more than keeping them. If the device shows
 ### Request-only runs (6c-4)
 
 A request with `only: true` (a real true) makes the run answer and return before it builds the lineup (`StandInPoolRunStep`): no lineup `result` is emitted, the held store is left as it
-is, and the scene's model is not rebuilt for an ask. Without it the run answers and then builds, as before. The scene sends a request when the task is not running a build and parks it
-while one runs (`StandInAskNow`); it sends the parked request when the build finishes (`StandInAskAfterBuild`).
+is, and the scene's model is not rebuilt for an ask. Without it the run answers and then builds, as before. A request-only run emits no result, so the scene does not wait for one: its one-second tick sends a request when the task is idle (`StandInRunSendStep`), waits while the task is busy, and sends again if the task
+idled without answering after a three second grace. While a request is with the task no lineup run is started over it (`standInBusy`).
 
 ### The scene's side (6c-4)
 

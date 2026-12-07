@@ -138,10 +138,9 @@ sub Main()
     StandInRunOnAnswer(cover, { requestId: 1, ok: true, items: [itemOf(1, hourMs())] }, start + 600000#)
     check("a piece that ends where the pick ran out holds the ident card", StandInRunOnPieceOver(cover, start + hourMs(), false, 2).kind = "ident")
 
-    ' ---- the deadline: five minutes, then the ident card, and the block is not asked again ----
+    ' ---- the deadline: the timer is authoritative (StandInRunOnDeadline is its firing), then the ident card, and the block is not asked again ----
     cover = runOf()
-    check("within the wait nothing happens", StandInRunOnDeadline(cover, start + 299999#).kind = "ignore" and cover.status = "asking")
-    check("at five minutes the ident card holds", StandInRunOnDeadline(cover, start + 300000#).kind = "ident" and cover.status = "ident")
+    check("the wait running out holds the ident card, whatever the sitting clock says", StandInRunOnDeadline(cover, start + 1000#).kind = "ident" and cover.status = "ident")
     check("a late answer after the give-up is ignored", StandInRunOnAnswer(cover, answerOf(1), start + 301000#).kind = "ignore" and cover.status = "ident")
     cover = runOf()
     check("the block's end ends the wait as done", StandInRunOnDeadline(cover, finish).kind = "done")
@@ -150,8 +149,50 @@ sub Main()
     check("a deadline while playing is ignored", StandInRunOnDeadline(cover, start + 900000#).kind = "ignore" and cover.status = "playing")
     cover = runOf()
     StandInRunOnAnswer(cover, answerOf(1), start + 100000#)
-    StandInRunOnPieceOver(cover, start + 400000#, true, 2)
-    check("the wait runs from the latest ask", StandInRunOnDeadline(cover, start + 400000# + 299999#).kind = "ignore" and StandInRunOnDeadline(cover, start + 400000# + 300000#).kind = "ident")
+    reasked = StandInRunOnPieceOver(cover, start + 400000#, true, 2)
+    check("a re-ask is asking again, so a later firing of the (re-armed) timer gives up", reasked.kind = "ask" and StandInRunOnDeadline(cover, start + 400001#).kind = "ident")
+
+    ' ---- an answer fits only the request the run waits on (a stale one is never held) ----
+    cover = runOf()
+    check("the answer of the current request fits", StandInRunAnswerFits(cover, answerOf(1)))
+    check("another request's, id 0, a missing or a text id, and not an object do not fit", not StandInRunAnswerFits(cover, answerOf(2)) and not StandInRunAnswerFits(cover, answerOf(0)) and not StandInRunAnswerFits(cover, { ok: true, items: [] }) and not StandInRunAnswerFits(cover, { requestId: "1", ok: true, items: [] }) and not StandInRunAnswerFits(cover, invalid) and not StandInRunAnswerFits(cover, "x"))
+    StandInRunOnAnswer(cover, answerOf(1), start)
+    check("nothing fits once the run is playing", not StandInRunAnswerFits(cover, answerOf(1)))
+    cover = runOf()
+    check("a re-asked run takes only the new id", StandInRunOnAnswer(cover, answerOf(1), start).kind = "play" and StandInRunOnPieceOver(cover, start + 600000#, true, 4).kind = "ask" and not StandInRunAnswerFits(cover, answerOf(1)) and StandInRunAnswerFits(cover, answerOf(4)))
+
+    ' ---- a piece that ends inside the early margin is not replayed (the join is at its end or later) ----
+    cover = runOf()
+    StandInRunOnAnswer(cover, answerOf(1), start + 600000#)
+    gone = StandInRunOnPieceOver(cover, start + hourMs() - 500#, false, 2)
+    check("a finish 500 ms before the slot's end goes on to the next piece, from its start", gone.kind = "play" and gone.piece.id = "item2" and gone.positionMs = 0#)
+    cover = StandInRunNew("c", start, start + 90000#, "dead", start, 1)
+    StandInRunOnAnswer(cover, { requestId: 1, ok: true, items: [itemOf(1, 60000#), itemOf(2, 30000#)] }, start + 1000#)
+    shortOne = StandInRunOnPieceOver(cover, start + 59000#, false, 2)
+    check("a piece shorter than the margin's neighbour is never picked twice", shortOne.kind = "play" and shortOne.piece.id = "item2" and shortOne.positionMs = 0#)
+    cover = StandInRunNew("c", start, start + 90000#, "dead", start, 1)
+    StandInRunOnAnswer(cover, { requestId: 1, ok: true, items: [itemOf(1, 90000#)] }, start + 1000#)
+    check("the last piece finishing a moment early is the block's end, not a replay", StandInRunOnPieceOver(cover, start + 89000#, false, 2).kind = "done")
+
+    ' ---- the send step: the scene's tick sends when the task can take it, waits otherwise, sends again when it was lost; no lineup result is needed ----
+    cover = runOf()
+    check("a fresh request is sent to an idle task", StandInRunSendStep(cover, "stop", start) = "send" and StandInRunSendStep(cover, "init", start) = "send")
+    check("a fresh request waits while the task runs (another block's pick, or a build)", StandInRunSendStep(cover, "run", start) = "wait")
+    StandInRunMarkSent(cover, start)
+    check("a sent request is in flight", StandInRunInFlight(cover))
+    check("a sent request waits while the task runs, and for the grace after it was sent", StandInRunSendStep(cover, "run", start + 60000#) = "wait" and StandInRunSendStep(cover, "stop", start + 2999#) = "wait")
+    check("a sent request the idle task has not answered after the grace is sent again", StandInRunSendStep(cover, "stop", start + 3000#) = "send")
+    check("the grace is three seconds", StandInSentGraceMs() = 3000#)
+    check("only a run that is asking sends", StandInRunSendStep(StandInRunNew("c", start, finish, "d", start, 1), "stop", start) = "send")
+    StandInRunOnAnswer(cover, answerOf(1), start + 5000#)
+    check("a run that is playing sends nothing and is not in flight", StandInRunSendStep(cover, "stop", start + 9000#) = "none" and not StandInRunInFlight(cover))
+    check("no run is not in flight", not StandInRunInFlight(invalid))
+    cover = runOf()
+    StandInRunMarkSent(cover, start)
+    StandInRunOnAnswer(cover, answerOf(1), start)
+    StandInRunOnPieceOver(cover, start + 600000#, true, 2)
+    check("a re-ask is a fresh request: not sent yet, so it is sent to an idle task", not cover.sent and StandInRunSendStep(cover, "stop", start + 700000#) = "send")
+    check("a request is sent to the task at once after another block's answer left it idle (case A: B waits for A's pick)", StandInRunSendStep(runOf(), "run", start) = "wait" and StandInRunSendStep(runOf(), "stop", start) = "send")
 
     ' ---- a piece that ends early is a failed piece (Fire's Held.Ended); one that ends at its slot's end is not ----
     check("the early-end margin is two seconds, in one place", StandInEarlyEndMs() = 2000#)
@@ -167,11 +208,9 @@ sub Main()
     check("the made-up library, the demo and no mode never ask", not StandInRunWanted("synthetic", true, finish, start) and not StandInRunWanted("standin", true, finish, start) and not StandInRunWanted("", true, finish, start))
     check("no session, no block end, or a block that is over never ask", not StandInRunWanted("session", false, finish, start) and not StandInRunWanted("session", true, invalid, start) and not StandInRunWanted("session", true, finish, finish) and not StandInRunWanted("session", true, finish, finish + 1#))
 
-    ' ---- ask now or park ----
+    ' ---- ask now or wait ----
     check("a request is sent when the task is idle", StandInAskNow("stop") = "send" and StandInAskNow("init") = "send")
-    check("a request is parked while the task runs a build", StandInAskNow("run") = "park")
-    check("a parked request is sent when the build finishes", StandInAskAfterBuild(true) = "send")
-    check("nothing parked sends nothing when the build finishes", StandInAskAfterBuild(false) = "none")
+    check("a request waits while the task runs a build", StandInAskNow("run") = "park")
 
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

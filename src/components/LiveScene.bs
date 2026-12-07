@@ -215,6 +215,10 @@ sub newAttempt()
 end sub
 
 sub startLineupTask()
+    ' A stand-in request with the task goes first: nothing here (the snapshot hand-off included) is consumed until it is answered; the next tick or onLineup asks again.
+    if standInBusy()
+        return
+    end if
     ' A refreshed snapshot waits here until the lineup task is IDLE (the check is here, so no caller can swap it under a running build): it stays pending while the task runs, and the next idle start (the minute tick, or onLineup) takes it.
     if m.pendingSnapshot <> invalid and m.task.state <> "run" and ResultGateSameSignIn(gateView(true))
         ' The old snapshot is released before the new one is assigned (fewer copies at once), and the lineup cache goes: its key does not name the snapshot, so a cached lineup would be handed back for up to half an hour.
@@ -255,14 +259,14 @@ sub rebuildModel(gapMs as double)
     if not GuideRebuildDue(m.lastRebuildMs, nowMs, gapMs)
         return
     end if
-    if m.task.state <> "run"
+    ' Not over a stand-in request that is with the task (it answers that first; a RUN raised meanwhile would be lost).
+    if m.task.state <> "run" and not standInBusy()
         m.lastRebuildMs = nowMs
         startLineupTask()
     end if
 end sub
 
 sub onLineup(event as object)
-    standInAfterBuild(event)
     result = event.getData()
     view = gateView(event.getRoSGNode().isSameNode(m.task))
     if not ResultGateLineup(view, result)
@@ -1708,6 +1712,10 @@ end sub
 ' A stream that finished without ever playing (and without an error): the picture area would stay black. The card holds; the block timer, armed before the start, moves on at the block's end.
 sub holdFinished()
     stopStream()
+    ' A stand-in piece that finished without ever playing is a failed piece: excluded, the pick asked again (the dead program's hold is for a scheduled program).
+    if standInOnDead(sittingNowMs())
+        return
+    end if
     showChannelRest("Next programme soon")
 end sub
 

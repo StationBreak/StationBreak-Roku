@@ -7,7 +7,7 @@
 ' LIVE ONLY (6c-4): a piece plays live; pause and step on a piece are 6c-5, so the transport is dropped when a piece starts. A stand-in is NEVER reported to the server (Fire's Sitting: "A stand-in is never reported"):
 ' the visit playItem opens is dropped at once.
 '
-' The run is `m.standIn` (StandInRun.bs, plus `parked`: a request waiting for the lineup task to be idle, and `held`: an answer that came while the slate still showed). It is cleared by cancelDead (a flip, a deep
+' The run is `m.standIn` (StandInRun.bs, plus `held`: an answer for the run's own request that came while the slate still showed). It is cleared by cancelDead (a flip, a deep
 ' link, a guide exit), dropLineup, endSession and newAttempt; every handler also checks that the scene is still on the run's channel. Needs StandInLay.bs and StandInRun.bs (the scene's script list).
 
 ' Once, from init: the run, the id counter and the wait's timer.
@@ -16,6 +16,8 @@ sub standInInit()
     m.standInNextId = 1
     m.standInTimer = m.top.findNode("standInTimer")
     m.standInTimer.observeField("fire", "onStandInTimer")
+    m.standInTick = m.top.findNode("standInTick")
+    m.standInTick.observeField("fire", "standInOnTick")
 end sub
 
 ' A new request id: 1, 2, 3, ... (0 is never one, so an answer with id 0 is always a failure).
@@ -37,10 +39,32 @@ end sub
 ' The run is over, or never was: no wait, no parked request, nothing held.
 sub standInClear()
     m.standIn = invalid
+    standInStopTimers()
+end sub
+
+sub standInStopTimers()
     if m.standInTimer <> invalid
         m.standInTimer.control = "stop"
     end if
+    if m.standInTick <> invalid
+        m.standInTick.control = "stop"
+    end if
 end sub
+
+' A request is made (the run begins, or a failed piece is asked again): the wait for its answer starts, and the one-second tick that sends it and applies a held answer. The timer is authoritative: when it
+' fires the wait has run out (StandInRunOnDeadline).
+sub standInArm()
+    standInStopTimers()
+    m.standInTimer.duration = StandInGiveUpMs() / 1000#
+    m.standInTimer.control = "start"
+    m.standInTick.control = "start"
+end sub
+
+' Whether a stand-in request is with the lineup task (sent and not answered): no lineup run may be started over it (the task answers a request first and, for a request-only run, returns without building, so a RUN raised
+' meanwhile would be lost).
+function standInBusy() as boolean
+    return StandInRunInFlight(m.standIn)
+end function
 
 ' A program that cannot play has more than 30 minutes left (playDead's "card" plan): ask for the stand-ins of its block. `nowMs` is the sitting's own time. Only a session's own lineup asks (StandInRunWanted).
 sub standInBegin(nowMs as double)
@@ -52,51 +76,47 @@ sub standInBegin(nowMs as double)
         return
     end if
     m.standIn = StandInRunNew(m.channel.id, m.air.blockStartMs, m.air.blockEndMs, m.air.itemId, nowMs, standInNewId())
-    m.standIn.parked = false
     m.standIn.held = invalid
-    standInAsk()
+    standInArm()
+    standInOnTick()
 end sub
 
-' Sends the run's request when the lineup task is idle, parks it while it runs a build (it reads its request field only when a run starts); the wait for the answer starts with every ask.
-sub standInAsk()
+' Every second while the run is asking: an answer held through the slate is applied once the slate is over (or was cancelled by a stop), and the request is sent when the lineup task can take it (StandInRunSendStep): it
+' waits while the task runs a build or another block's pick, is sent again when it was lost, and never depends on a lineup result, which a request-only run does not emit.
+sub standInOnTick()
     cover = m.standIn
     if cover = invalid or cover.status <> "asking"
+        m.standInTick.control = "stop"
         return
     end if
-    m.standInTimer.control = "stop"
-    m.standInTimer.duration = StandInGiveUpMs() / 1000#
-    m.standInTimer.control = "start"
-    if StandInAskNow(m.task.state) = "park"
-        cover.parked = true
+    if cover.held <> invalid and m.deadPlan = invalid
+        standInAfterSlate()
         return
     end if
-    cover.parked = false
-    m.task.standInRequest = StandInRunRequest(cover)
-    m.task.control = "RUN"
-end sub
-
-' The lineup task finished a build (onLineup): a request parked behind it is sent now.
-sub standInAfterBuild(event as object)
-    cover = m.standIn
-    if cover = invalid or not event.getRoSGNode().isSameNode(m.task)
-        return
-    end if
-    if StandInAskAfterBuild(cover.parked) = "send"
-        standInAsk()
+    nowMs = sittingNowMs()
+    if StandInRunSendStep(cover, m.task.state, nowMs) = "send"
+        StandInRunMarkSent(cover, nowMs)
+        m.task.standInRequest = StandInRunRequest(cover)
+        m.task.control = "RUN"
     end if
 end sub
 
-' The task's answer. While the slate still holds (the 3 s of the dead plan) it is kept until the slate is over; otherwise it is applied now. An answer from another node is none.
+' The task's answer. Only an answer for the run's own current request is taken (StandInRunAnswerFits): a stale one (another block's, an earlier request's) is dropped and never overwrites a held one. While the slate
+' still holds (the 3 s of the dead plan) the answer is kept until the slate is over; otherwise it is applied now. An answer from another node is none.
 sub onStandInResult(event as object)
     cover = m.standIn
     if cover = invalid or not event.getRoSGNode().isSameNode(m.task)
         return
     end if
-    if m.deadPlan <> invalid
-        cover.held = event.getData()
+    answer = event.getData()
+    if not StandInRunAnswerFits(cover, answer)
         return
     end if
-    standInApply(event.getData())
+    if m.deadPlan <> invalid
+        cover.held = answer
+        return
+    end if
+    standInApply(answer)
 end sub
 
 sub standInApply(answer as dynamic)
@@ -131,12 +151,17 @@ sub standInCarryOut(action as object)
         standInPlay(action.piece, action.positionMs)
     else if action.kind = "ask"
         showProblemCard()
-        standInAsk()
+        standInArm()
+        standInOnTick()
     else if action.kind = "ident"
-        m.standInTimer.control = "stop"
+        standInStopTimers()
         showProblemCard()
     else if action.kind = "done"
-        m.standInTimer.control = "stop"
+        standInStopTimers()
+        ' The block is over: the block timer moves the channel on. A picture that just stopped is not left black meanwhile.
+        if not m.hasStream
+            showChannelRest("Next programme soon")
+        end if
     end if
 end sub
 
@@ -147,7 +172,7 @@ sub standInPlay(piece as object, positionMs as double)
     if session = invalid or cover = invalid
         return
     end if
-    m.standInTimer.control = "stop"
+    standInStopTimers()
     what = PlaybackWhat("play", piece.id, positionMs, cover.blockStartMs, cover.blockEndMs, cover.blockEndMs)
     playItem(session, what, sittingNowMs())
     ' Never reported (Fire: a stand-in is never reported): the visit playItem opened is dropped before it can send anything. No pause or step on a piece yet (6c-5).
