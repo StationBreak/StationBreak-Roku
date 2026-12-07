@@ -2457,6 +2457,28 @@ jellyfinSection(
   18,
 );
 
+// Info panel details, c1: playback/ItemDetailsReduce.bs, pure: what the fetch task hands back (the cleaned details, or a failure that holds no server text).
+jellyfinSection(
+  "4zi item details reduce",
+  "item details reduce",
+  [
+    "core/StrictJson",
+    "core/CanonicalId",
+    "core/NameFold",
+    "core/StudioFold2",
+    "jellyfin/JfAddress",
+    "jellyfin/JfAuth",
+    "jellyfin/JfErrors",
+    "jellyfin/JfDevice",
+    "jellyfin/JfRequests",
+    "jellyfin/JfWire",
+    "jellyfin/JfItemsWire",
+    "playback/ItemDetailsReduce",
+  ],
+  "itemdetailsreduce.test.brs",
+  13,
+);
+
 // 6f-1. The last channel (Roku item 6): app/LastChannel.bs, pure: the previous channel's memory, its target in the lineup and the key. Wired by LiveScene.
 jellyfinSection(
   "4zd last channel",
@@ -3852,6 +3874,49 @@ section("6o playback info wiring", () => {
       (live.match(/httpheaders/gi) || []).length === 2 &&
       /HttpHeaders: result\.value\.httpHeaders/.test(play),
     "PlaybackContent's httpHeaders is not exactly one Authorization entry, or the scene puts anything else on the content's HttpHeaders (it must copy result.value.httpHeaders and name HttpHeaders only in that one assignment)",
+  );
+  // The info panel's details task (a new authenticated path), modelled on PlaybackInfoTask: reads the stored session read-only, checks the session and cancel just before it sends, a 3 s wait, only the reduced answer on its result, no token on a field, no print.
+  record(
+    "ItemDetailsTask reads the stored session read-only, checks it and cancel just before it sends, asks with a 3 s wait, puts only the reduced answer on its result and holds no token",
+    (() => {
+      const strip2 = (text) =>
+        text
+          .split("\n")
+          .filter((line) => !line.trim().startsWith("'"))
+          .join("\n");
+      const t = strip2(
+        fs.readFileSync(
+          path.join(root, "src", "components", "ItemDetailsTask.bs"),
+          "utf-8",
+        ),
+      );
+      const x = fs
+        .readFileSync(
+          path.join(root, "src", "components", "ItemDetailsTask.xml"),
+          "utf-8",
+        )
+        .replace(/<!--[\s\S]*?-->/g, "");
+      return (
+        /taskStoredSession\(\)/.test(t) &&
+        /m\.top\.cancel or session = invalid/.test(t) &&
+        t.indexOf("taskSessionStill(session)") < t.indexOf("JfRunCall(") &&
+        /m\.top\.cancel or not taskSessionStill\(session\)/.test(t) &&
+        /request\.timeoutMs = 3000/.test(t) &&
+        /ItemDetailsReduce\(itemId, JfRunCall\(request, session, "itemDetails", \{ asked: itemId \}\)\)/.test(
+          t,
+        ) &&
+        (t.match(/m\.top\.\w+ =/g) || []).every((u) =>
+          /m\.top\.(result|functionName) =/.test(u),
+        ) &&
+        !/print |JfDebug|setField|addFields|update\(/.test(t) &&
+        !/token/i.test(x) &&
+        /<field id="itemId" type="string" \/>/.test(x) &&
+        /<field id="cancel" type="boolean" value="false" \/>/.test(x) &&
+        /<field id="result" type="assocarray" \/>/.test(x) &&
+        (x.match(/<field /g) || []).length === 3
+      );
+    })(),
+    "ItemDetailsTask does not read the store read-only, check the session and cancel before sending, bound its wait, return only the reduced answer, or it puts a token, a print or a trace on a field",
   );
   record(
     "the task reads the stored session itself (read-only), checks it and cancel just before it sends, asks with a 3 s wait and puts only the reduced answer on its result",
@@ -6627,6 +6692,7 @@ const sectionWeights = {
   "4zd last channel": 1,
   "4zf exit request": 1,
   "4zg info panel": 1,
+  "4zi item details reduce": 1,
   "9t playback reporting pause and lifecycle": 1,
   "9u playback reporting visit": 1,
   "7d2 jellyfin playback reporting calls": 1,
