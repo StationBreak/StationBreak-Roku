@@ -175,9 +175,9 @@ end function
 
 ' Whether the player coming back to "playing" must be paused again: the transport says paused and the player says playing. A seek (the aim of a step) makes the Roku player play on from the new place whatever it was doing, so the
 ' paused transport and the player part ways after every step; this is the one rule that puts them back together (device finding on the stick: the Paused label stayed while the picture ran). A resume sets paused false BEFORE the
-' player is told, so a Play the viewer pressed is never undone by it.
-function LiveTransportRepause(t as dynamic, playerState as dynamic) as boolean
-    if type(t) <> "roAssociativeArray"
+' player is told, so a Play the viewer pressed is never undone by it. `hasStream` is the scene's: a paused transport kept with no stream (a card showing) repauses nothing.
+function LiveTransportRepause(t as dynamic, playerState as dynamic, hasStream as boolean) as boolean
+    if not hasStream or type(t) <> "roAssociativeArray"
         return false
     end if
     if t.lookup("paused") <> true

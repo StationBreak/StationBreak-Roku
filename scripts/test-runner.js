@@ -2065,8 +2065,11 @@ section("4r lineup from snapshot", () => {
     const files = [
       ...lineupCoreFiles.map((name) => staged("core", name)),
       ...schedulerFiles.map((name) => staged("core", name)),
+      staged("core", "GapFill"),
+      staged("core", "StandIn"),
       staged("app", "SyntheticSnapshot"),
       staged("app", "ViewerChoices"),
+      staged("app", "StandInPool"),
       staged("app", "LineupFromSnapshot"),
       staged("ui", "GuideModel"),
       staged("playback", "PlaybackUrl"),
@@ -2083,7 +2086,7 @@ section("4r lineup from snapshot", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 80 &&
+      ran >= 92 &&
       !out.includes("FAIL");
     record(
       "lineup from snapshot",
@@ -2457,6 +2460,87 @@ jellyfinSection(
   18,
 );
 
+// 6c-3. The stand-in's pool and the answer to the scene's request (Roku item 6): app/StandInPool.bs, pure, over StandIn.bs; asked from LineupTask.
+jellyfinSection(
+  "4zc2 stand-in pool",
+  "stand-in pool",
+  [
+    ...dayCoreFiles.map((f) => `core/${f}`),
+    "core/GapFill",
+    "core/StandIn",
+    "app/StandInPool",
+  ],
+  "standinpool.test.brs",
+  34,
+);
+
+// 6c-3. The declarations of the stand-in pick on LineupTask, pinned in the source: the node cannot run headless here. What the task holds between runs is decided by
+// StandInPoolOnBuild and tested behaviourally in "4zc2 stand-in pool"; read from source are the fields, the includes and the few lines of the call site that
+// decide it (the lifecycle call, where it is reached, when the old store goes, when the request is cleared), which only a running node could otherwise show.
+section("4zc3 stand-in task declarations", () => {
+  try {
+    const dir = path.join(root, "src", "components");
+    const xml = fs.readFileSync(path.join(dir, "LineupTask.xml"), "utf-8");
+    const bs = fs.readFileSync(path.join(dir, "LineupTask.bs"), "utf-8");
+    const build = /sub build\(\)\n([\s\S]*?)\nend sub/.exec(bs);
+    const answer = /sub answerStandIn\(\)([\s\S]*?)\nend sub/.exec(bs);
+    const checks = [
+      [
+        "the request and the answer are fields of the task",
+        /<field id="standInRequest" type="assocarray" \/>/.test(xml) &&
+          /<field id="standInResult" type="assocarray" \/>/.test(xml),
+      ],
+      [
+        "the pools and hashes are not a field (a field read copies)",
+        !/id="standIn"/.test(xml),
+      ],
+      [
+        "the lifecycle call: the cached, ok and fresh arguments, and no return between the answer and it",
+        build !== null &&
+          /m\.standIn = StandInPoolOnBuild\(m\.standIn, \{ source: source, cached: reused, ok: lineup <> invalid, fresh: fresh \}\)/.test(
+            build[1],
+          ) &&
+          !/\breturn\b/.test(
+            build[1]
+              .slice(0, build[1].indexOf("m.standIn = StandInPoolOnBuild"))
+              .split("\n")
+              .filter((l) => !/^\s*'/.test(l))
+              .join("\n"),
+          ),
+      ],
+      [
+        "a cached lineup is marked reused, and an afresh build drops the old store before it reads the snapshot",
+        build !== null &&
+          /if cacheHolds\(cached, key, origin\)\n\s*reused = true/.test(
+            build[1],
+          ) &&
+          /m\.standIn = invalid\n(\s*'[^\n]*\n)*\s*snapshot = m\.top\.snapshot/.test(
+            build[1],
+          ),
+      ],
+      [
+        "a request is taken (cleared) before its answer is written, and a run answers it first",
+        answer !== null &&
+          build !== null &&
+          /^\s*answerStandIn\(\)\n/.test(build[1]) &&
+          /m\.top\.standInRequest = \{\}[\s\S]*m\.top\.standInResult = StandInPoolAnswer\(m\.standIn, request\)/.test(
+            answer[1],
+          ),
+      ],
+      [
+        "the task loads the pick, its gap-fill helper and the pool",
+        ["core/StandIn", "core/GapFill", "app/StandInPool"].every((f) =>
+          xml.includes(`pkg:/source/${f}.bs`),
+        ),
+      ],
+    ];
+    for (const [name, ok] of checks)
+      record(name, ok === true, ok ? "" : "not found");
+  } catch (e) {
+    record("stand-in task declarations", false, e.message);
+  }
+});
+
 // 6f-1. The last channel (Roku item 6): app/LastChannel.bs, pure: the previous channel's memory, its target in the lineup and the key. Wired by LiveScene.
 jellyfinSection(
   "4zd last channel",
@@ -2548,7 +2632,7 @@ jellyfinSection(
   "pause and seek on a live channel",
   ["playback/TransportMath", "playback/LiveTransport"],
   "livetransport.test.brs",
-  53,
+  55,
 );
 
 jellyfinSection(
@@ -5165,7 +5249,7 @@ section("6q component script closure", () => {
   );
   // The stay-current refresh (Roku item 4, PR 3). Convention checks (the decisions are pure and tested in 4x and 6d): it shows nothing (no card, no loading screen, no progress observer, no load state of its own), it is gated by
   // ResultGateRefresh, a refused session goes through the foreground's loadFailed, it is stopped with every load and every sign-out, and no token, address or print is in it.
-  // The trial node must be given every input the scene gives its own lineup task (LineupTask.xml's interface), except the snapshot's cache (a trial computes fresh), the made-up-library switch (never on in session mode) and the
+  // The trial node must be given every input the scene gives its own lineup task (LineupTask.xml's interface), except the snapshot's cache (a trial computes fresh), the made-up-library switch (never on in session mode), the stand-in request and answer (6c-3: asked of a finished build, not an input of one) and the
   // result: so its verdict predicts the real rebuild. The fields the trial sets are read from startTrial and compared with the component's.
   const lineupXml = fs.readFileSync(
     path.join(root, "src", "components", "LineupTask.xml"),
@@ -5173,7 +5257,16 @@ section("6q component script closure", () => {
   );
   const lineupInputs = [...lineupXml.matchAll(/<field id="(\w+)"/g)]
     .map((x) => x[1])
-    .filter((f) => !["result", "cache", "useSyntheticSnapshot"].includes(f))
+    .filter(
+      (f) =>
+        ![
+          "result",
+          "cache",
+          "useSyntheticSnapshot",
+          "standInRequest",
+          "standInResult",
+        ].includes(f),
+    )
     .sort();
   const trialSets = [
     ...subOf(scene, "startTrial").matchAll(/^\s*task\.(\w+) = /gm),
@@ -5837,7 +5930,7 @@ section("6q component script closure", () => {
         /m\.placeKept = true\s+t = LiveTransportNew\([^\n]*\)\s+t\.mode = "behind"\s+t\.paused = true[\s\S]*m\.pauseOnPlay = true/.test(
           restore,
         ) &&
-        /if m\.pauseOnPlay or LiveTransportRepause\(m\.transport, state\)\s+m\.pauseOnPlay = false\s+m\.video\.control = "pause"/.test(
+        /if m\.pauseOnPlay or LiveTransportRepause\(m\.transport, state, m\.hasStream\)\s+m\.pauseOnPlay = false\s+m\.video\.control = "pause"/.test(
           fnBody("onVideoState"),
         ) &&
         /m\.pauseOnPlay = false/.test(stop) &&
@@ -5997,18 +6090,49 @@ section("6q component script closure", () => {
   // Device finding (stick, main b056829): a step while paused seeks, and the seek made the player play on while the transport still said paused. The rule that reconciles them is LiveTransportRepause (tested directly); here only
   // that the player's "playing" asks it, in the same branch that pauses a restored place again.
   record(
-    "the player's playing state asks LiveTransportRepause and pauses again",
+    "the player's playing state asks LiveTransportRepause and pauses again (source-pinned)",
     (() => {
       const at = scene.indexOf('else if state = "playing"');
       const body = scene.slice(
         at,
         scene.indexOf('else if state = "buffering"', at),
       );
-      return /if m\.pauseOnPlay or LiveTransportRepause\(m\.transport, state\)\s+(?:'.*\n\s*)*m\.pauseOnPlay = false\s+m\.video\.control = "pause"\s+sendReport\(\{ type: "Paused", positionMs: currentPlayerMs\(\) \}\)/.test(
+      return /if m\.pauseOnPlay or LiveTransportRepause\(m\.transport, state, m\.hasStream\)\s+(?:'.*\n\s*)*m\.pauseOnPlay = false\s+m\.video\.control = "pause"\s+sendReport\(\{ type: "Paused", positionMs: currentPlayerMs\(\) \}\)/.test(
         body,
       );
     })(),
-    "the player's playing state no longer pauses again while the transport is paused (a step's seek makes the picture run on under a Paused label)",
+    "(source-pinned) the player's playing state no longer pauses again while the transport is paused (a step's seek makes the picture run on under a Paused label); the stick is the only real behavioural check of it",
+  );
+  // Device finding (Streaming Stick, firmware 15.3.4, main 44390fb): a scene.findNode before screen.show() in Main() blocks forever (the exit log says "roSGNode.FindNode: Rendezvous aborted for Scene") and the channel hangs on the
+  // splash. So in Main() no findNode of the scene may come before screen.show(), and the only scene call before it is the observer of the scene's own exitRequested alias (which e2367f2 ran fine on the stick).
+  record(
+    "main.bs calls screen.show() before any findNode, and the only scene call before it is the exitRequested observer",
+    (() => {
+      const code = fs
+        .readFileSync(path.join(root, "src", "source", "main.bs"), "utf-8")
+        .split("\n")
+        .filter((line) => !line.trim().startsWith("'"))
+        .join("\n");
+      const show = code.indexOf("screen.show()");
+      const firstFind = code.indexOf("findNode(");
+      if (
+        show < 0 ||
+        firstFind < 0 ||
+        code.indexOf("screen.show()", show + 1) >= 0
+      )
+        return false;
+      const before = code.slice(0, show);
+      const sceneCalls = before.match(/\bscene\.\w+/g) || [];
+      return (
+        show < firstFind &&
+        sceneCalls.length === 1 &&
+        /scene\.observeField\("exitRequested", port\)/.test(before) &&
+        /screen\.show\(\)\s+(.*\n)*\s*live = scene\.findNode\("live"\)\s+if live <> invalid\s+live\.observeField\("exitRequested", port\)\s+end if/.test(
+          code,
+        )
+      );
+    })(),
+    "main.bs looks a node up on the scene before screen.show() (it hangs the channel on the splash on a Streaming Stick), has another scene call before show(), or lost the live scene's exit observer after it",
   );
   // The program info (item 6, 6f-2b part 2): modal while up (before the transport keys), opened by Right while live (after them, before the last channel, with a paused transport counting as behind), closed by every route that changes
   // what is on or what owns the keys, content from InfoPanelFor (the guide panel's own details); the component takes no focus and its scroll action notifies on every set.
@@ -6527,6 +6651,8 @@ const sectionWeights = {
   "4z gap fill": 1,
   "4za lineup repair": 2,
   "4zc stand-in pick": 1,
+  "4zc2 stand-in pool": 10,
+  "4zc3 stand-in task declarations": 1,
   "4zb exit trace": 1,
   "4x sync refresh": 1,
   "4y sync now": 1,
