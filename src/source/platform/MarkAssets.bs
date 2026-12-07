@@ -6,13 +6,27 @@
 
 ' { <key>: <file name> } of the marks in pkg:/images/channelmarks/, listed now (never cached here).
 function MarkAssetBuildIndex() as object
+    return MarkAssetIndexFrom(invalid)
+end function
+
+' The index from a file system object: `files` (anything with GetDirectoryListing(path), as the Roku's roFileSystem has: it is the listing method that exists on a Streaming Stick, firmware 15.3.4, where ListDir does NOT, and it
+' returns an roList of names) or invalid for the real roFileSystem. A missing component, a missing method or a listing that fails or is not a list gives an EMPTY index, never an error: Main() calls this before the splash ends, so it must not take the channel down (the marks then show their initials).
+function MarkAssetIndexFrom(files as dynamic) as object
     names = []
-    listing = CreateObject("roFileSystem").ListDir(MarkAssetsFolder())
-    if type(listing) = "roList" or type(listing) = "roArray"
-        for each name in listing
-            names.push(name)
-        end for
-    end if
+    try
+        source = files
+        if source = invalid
+            source = CreateObject("roFileSystem")
+        end if
+        listing = source.GetDirectoryListing(MarkAssetsFolder())
+        if type(listing) = "roList" or type(listing) = "roArray"
+            for each name in listing
+                names.push(name)
+            end for
+        end if
+    catch error
+        names = []
+    end try
     return MarkIndexOfNames(names)
 end function
 

@@ -2998,6 +2998,15 @@ section("4zc5 stand-in scene hooks", () => {
   }
 });
 
+// Channel marks, the package listing (hotfix): platform/MarkAssets.bs, headless over file system doubles that have only GetDirectoryListing (the method a Streaming Stick has; ListDir does not exist there).
+jellyfinSection(
+  "4zj mark assets",
+  "mark assets",
+  ["ui/ChannelMarks", "platform/MarkAssets"],
+  "markassets.test.brs",
+  10,
+);
+
 // 6f-1. The last channel (Roku item 6): app/LastChannel.bs, pure: the previous channel's memory, its target in the lineup and the key. Wired by LiveScene.
 jellyfinSection(
   "4zd last channel",
@@ -6933,8 +6942,15 @@ section("6q component script closure", () => {
         noPath(banner) &&
         noPath(channels) &&
         noPath(assets) &&
-        (assets.match(/ListDir\(/g) || []).length === 1 &&
-        allSrc.filter((f) => /ListDir\(/.test(f.text)).length === 1 &&
+        (assets.match(/GetDirectoryListing\(/g) || []).length === 1 &&
+        allSrc.filter((f) => /GetDirectoryListing\(/.test(f.text)).length ===
+          1 &&
+        !allSrc.some((f) => /\bListDir\b/.test(f.text)) &&
+        /try\s+source = files[\s\S]*catch error\s+names = \[\]\s+end try/.test(
+          assets,
+        ) &&
+        /source\.GetDirectoryListing\(MarkAssetsFolder\(\)\)/.test(assets) &&
+        /return "pkg:\/images\/channelmarks\/"/.test(marks) &&
         allSrc
           .filter((f) => /addFields\(/.test(f.text))
           .map((f) => f.name)
@@ -7573,6 +7589,7 @@ const sectionWeights = {
   "4zg info panel": 1,
   "4zh channel marks": 1,
   "4zi item details reduce": 1,
+  "4zj mark assets": 1,
   "9t playback reporting pause and lifecycle": 1,
   "9u playback reporting visit": 1,
   "7d2 jellyfin playback reporting calls": 1,
