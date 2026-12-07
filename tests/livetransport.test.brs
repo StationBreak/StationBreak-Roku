@@ -161,5 +161,22 @@ sub main()
     check("route: no transport, or another key, has no route", LiveTransportKeyRoute(invalid, "play") = invalid and LiveTransportKeyRoute(pausedT, "up") = invalid and LiveTransportKeyRoute(pausedT, "") = invalid and LiveTransportKeyRoute({}, "left") = invalid)
     check("step keys: the five keys whose release settles the steps, whatever the state now", LiveTransportKeyIsStep("left") and LiveTransportKeyIsStep("right") and LiveTransportKeyIsStep("rewind") and LiveTransportKeyIsStep("replay") and LiveTransportKeyIsStep("fastforward") and not LiveTransportKeyIsStep("play") and not LiveTransportKeyIsStep("OK") and not LiveTransportKeyIsStep("up"))
 
+    ' ---- the player coming back to playing while the transport is paused (device finding: a step's seek made the paused picture run on)
+    check("repause: paused transport, player playing: pause it again", LiveTransportRepause(pausedT, "playing", true))
+    check("repause: not for the other player states", not LiveTransportRepause(pausedT, "paused", true) and not LiveTransportRepause(pausedT, "buffering", true) and not LiveTransportRepause(pausedT, "finished", true) and not LiveTransportRepause(pausedT, "error", true) and not LiveTransportRepause(pausedT, invalid, true))
+    check("repause: a live or behind transport that is playing is left playing", not LiveTransportRepause(liveT, "playing", true) and not LiveTransportRepause(behindT, "playing", true))
+    check("repause: no transport, or one that is not a transport, repauses nothing", not LiveTransportRepause(invalid, "playing", true) and not LiveTransportRepause({}, "playing", true) and not LiveTransportRepause("x", "playing", true))
+    pausedAgain = LiveTransportNew(block())
+    LiveTransportToggle(pausedAgain, tN, minutes(20))
+    check("repause: Play (the transport unpaused first) is never undone", LiveTransportToggle(pausedAgain, tN + 1000#, minutes(20)).count() > 0 and not LiveTransportRepause(pausedAgain, "playing", true))
+    ' a step while paused leaves the transport paused (the step is a seek of the aim), so the player's playing that follows it is repaused
+    stepped = LiveTransportNew(block())
+    LiveTransportToggle(stepped, tN, minutes(20))
+    LiveTransportStepKey(stepped, "back", tN + 500#, minutes(20))
+    stepActions = LiveTransportStepReleased(stepped, tN + 1000#)
+    check("repause: the step while paused settles into one seek (the very thing that makes the player play on)", kinds(stepActions) = "seek;")
+    check("repause: after that seek the transport still says paused, so the playing that follows is repaused", stepped.paused and LiveTransportRepause(stepped, "playing", true))
+    check("repause: with no stream a paused transport repauses nothing", not LiveTransportRepause(stepped, "playing", false) and not LiveTransportRepause(pausedT, "playing", false))
+
     print "DONE " + stri(m.total) + " checks, " + stri(m.failed) + " failed"
 end sub

@@ -2071,6 +2071,7 @@ section("4r lineup from snapshot", () => {
       staged("app", "ViewerChoices"),
       staged("app", "StandInPool"),
       staged("app", "LineupFromSnapshot"),
+      staged("ui", "ChannelMarks"),
       staged("ui", "GuideModel"),
       staged("playback", "PlaybackUrl"),
       staged("playback", "PlaybackOnAir"),
@@ -2190,6 +2191,7 @@ section("4n9 channels model", () => {
         ...core,
         path.join(staging, "core", "LineupEdits.brs"),
         path.join(staging, "app", "ViewerChoices.brs"),
+        path.join(staging, "ui", "ChannelMarks.brs"),
         path.join(staging, "ui", "ChannelsModel.brs"),
         path.join(staging, "ui", "ChannelsWindow.brs"),
         path.join(root, "tests", "channelsmodel.test.brs"),
@@ -2201,7 +2203,7 @@ section("4n9 channels model", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 242 &&
+      ran >= 246 &&
       !out.includes("FAIL");
     record(
       "channels model",
@@ -2394,7 +2396,13 @@ jellyfinSection(
 jellyfinSection(
   "4y sync now",
   "sync now",
-  ["app/SyncPolicy", "app/SyncRefresh", "ui/GuideModel", "app/SyncNow"],
+  [
+    "app/SyncPolicy",
+    "app/SyncRefresh",
+    "ui/ChannelMarks",
+    "ui/GuideModel",
+    "app/SyncNow",
+  ],
   "syncnow.test.brs",
   150,
 );
@@ -2458,6 +2466,37 @@ jellyfinSection(
   [...dayCoreFiles.map((f) => `core/${f}`), "core/GapFill", "core/StandIn"],
   "standin.test.brs",
   18,
+);
+
+// Channel marks, slice A (Roku channel-marks track): ui/ChannelMarks.bs, pure: the bundled files' names, the bucket pick, the mark key of a channel, the initials and the guide's clash rule, against Fire's own tests. The row models carry the key (guide model, channels model).
+jellyfinSection(
+  "4zh channel marks",
+  "channel marks",
+  ["ui/ChannelMarks"],
+  "channelmarks.test.brs",
+  80,
+);
+
+// Info panel details, c1: playback/ItemDetailsReduce.bs, pure: what the fetch task hands back (the cleaned details, or a failure that holds no server text).
+jellyfinSection(
+  "4zi item details reduce",
+  "item details reduce",
+  [
+    "core/StrictJson",
+    "core/CanonicalId",
+    "core/NameFold",
+    "core/StudioFold2",
+    "jellyfin/JfAddress",
+    "jellyfin/JfAuth",
+    "jellyfin/JfErrors",
+    "jellyfin/JfDevice",
+    "jellyfin/JfRequests",
+    "jellyfin/JfWire",
+    "jellyfin/JfItemsWire",
+    "playback/ItemDetailsReduce",
+  ],
+  "itemdetailsreduce.test.brs",
+  13,
 );
 
 // 6c-3. The stand-in's pool and the answer to the scene's request (Roku item 6): app/StandInPool.bs, pure, over StandIn.bs; asked from LineupTask.
@@ -2598,6 +2637,7 @@ jellyfinSection(
   "4zg info panel",
   "info panel",
   [
+    "ui/ChannelMarks",
     "ui/GuideModel",
     "ui/InfoPanel",
     "playback/TransportMath",
@@ -2652,7 +2692,7 @@ jellyfinSection(
   "pause and seek on a live channel",
   ["playback/TransportMath", "playback/LiveTransport"],
   "livetransport.test.brs",
-  47,
+  55,
 );
 
 jellyfinSection(
@@ -2696,7 +2736,7 @@ jellyfinSection(
     "jellyfin/JfItemsWire",
   ],
   "jfrequests.test.brs",
-  250,
+  314,
 );
 
 jellyfinSection(
@@ -2762,7 +2802,7 @@ jellyfinSection(
     "jellyfin/JfItemsWire",
   ],
   "jfitems.test.brs",
-  200,
+  327,
 );
 
 jellyfinSection(
@@ -3365,6 +3405,7 @@ function runUiTest(label, testFile, minimumChecks) {
       path.join(root, "node_modules", ".bin", "brs"),
       [
         path.join(staging, "GuideModel.brs"),
+        path.join(staging, "ChannelMarks.brs"),
         path.join(staging, "DemoLineup.brs"),
         path.join(root, "tests", testFile),
       ],
@@ -3388,7 +3429,7 @@ section("6 demo lineup", () => {
 });
 
 section("6b guide model", () => {
-  runUiTest("guide model", "guidemodel.test.brs", 439);
+  runUiTest("guide model", "guidemodel.test.brs", 445);
 });
 
 // 6c. The Jellyfin playback content and the "what to play now" decisions (src/source/playback/). It uses StrictId from the core and
@@ -3400,6 +3441,7 @@ section("6c playback", () => {
       path.join(root, "node_modules", ".bin", "brs"),
       [
         path.join(staging, "core", "CanonicalId.brs"),
+        path.join(staging, "ui", "ChannelMarks.brs"),
         path.join(staging, "ui", "GuideModel.brs"),
         path.join(staging, "playback", "PlaybackUrl.brs"),
         path.join(staging, "playback", "PlaybackOnAir.brs"),
@@ -3957,6 +3999,49 @@ section("6o playback info wiring", () => {
       /HttpHeaders: result\.value\.httpHeaders/.test(play),
     "PlaybackContent's httpHeaders is not exactly one Authorization entry, or the scene puts anything else on the content's HttpHeaders (it must copy result.value.httpHeaders and name HttpHeaders only in that one assignment)",
   );
+  // The info panel's details task (a new authenticated path), modelled on PlaybackInfoTask: reads the stored session read-only, checks the session and cancel just before it sends, a 3 s wait, only the reduced answer on its result, no token on a field, no print.
+  record(
+    "ItemDetailsTask reads the stored session read-only, checks it and cancel just before it sends, asks with a 3 s wait, puts only the reduced answer on its result and holds no token",
+    (() => {
+      const strip2 = (text) =>
+        text
+          .split("\n")
+          .filter((line) => !line.trim().startsWith("'"))
+          .join("\n");
+      const t = strip2(
+        fs.readFileSync(
+          path.join(root, "src", "components", "ItemDetailsTask.bs"),
+          "utf-8",
+        ),
+      );
+      const x = fs
+        .readFileSync(
+          path.join(root, "src", "components", "ItemDetailsTask.xml"),
+          "utf-8",
+        )
+        .replace(/<!--[\s\S]*?-->/g, "");
+      return (
+        /taskStoredSession\(\)/.test(t) &&
+        /m\.top\.cancel or session = invalid/.test(t) &&
+        t.indexOf("taskSessionStill(session)") < t.indexOf("JfRunCall(") &&
+        /m\.top\.cancel or not taskSessionStill\(session\)/.test(t) &&
+        /request\.timeoutMs = 3000/.test(t) &&
+        /ItemDetailsReduce\(itemId, JfRunCall\(request, session, "itemDetails", \{ asked: itemId \}\)\)/.test(
+          t,
+        ) &&
+        (t.match(/m\.top\.\w+ =/g) || []).every((u) =>
+          /m\.top\.(result|functionName) =/.test(u),
+        ) &&
+        !/print |JfDebug|setField|addFields|update\(/.test(t) &&
+        !/token/i.test(x) &&
+        /<field id="itemId" type="string" \/>/.test(x) &&
+        /<field id="cancel" type="boolean" value="false" \/>/.test(x) &&
+        /<field id="result" type="assocarray" \/>/.test(x) &&
+        (x.match(/<field /g) || []).length === 3
+      );
+    })(),
+    "ItemDetailsTask does not read the store read-only, check the session and cancel before sending, bound its wait, return only the reduced answer, or it puts a token, a print or a trace on a field",
+  );
   record(
     "the task reads the stored session itself (read-only), checks it and cancel just before it sends, asks with a 3 s wait and puts only the reduced answer on its result",
     /taskStoredSession\(\)/.test(task) &&
@@ -3999,6 +4084,7 @@ section("6e boxed values", () => {
         "StudioFold2",
         ...holdCoreFiles,
       ].map((name) => path.join(staging, "core", `${name}.brs`)),
+      path.join(staging, "ui", "ChannelMarks.brs"),
       path.join(staging, "ui", "GuideModel.brs"),
       path.join(staging, "ui", "DemoLineup.brs"),
     ];
@@ -5950,7 +6036,7 @@ section("6q component script closure", () => {
         /m\.placeKept = true\s+t = LiveTransportNew\([^\n]*\)\s+t\.mode = "behind"\s+t\.paused = true[\s\S]*m\.pauseOnPlay = true/.test(
           restore,
         ) &&
-        /if m\.pauseOnPlay\s+m\.pauseOnPlay = false\s+m\.video\.control = "pause"/.test(
+        /if m\.pauseOnPlay or LiveTransportRepause\(m\.transport, state, m\.hasStream\)\s+m\.pauseOnPlay = false\s+m\.video\.control = "pause"/.test(
           fnBody("onVideoState"),
         ) &&
         /m\.pauseOnPlay = false/.test(stop) &&
@@ -6106,6 +6192,62 @@ section("6q component script closure", () => {
       );
     })(),
     "the guide's Exit no longer sets exitRequested last in its branch, the field lost alwaysNotify, main.bs stopped observing the live scene's own field or the scene's alias, or main.bs decides the exit event without ExitRequestIs",
+  );
+  // Device finding (stick, main b056829): a step while paused seeks, and the seek made the player play on while the transport still said paused. The rule that reconciles them is LiveTransportRepause (tested directly); here only
+  // that the player's "playing" asks it, in the same branch that pauses a restored place again.
+  record(
+    "the player's playing state asks LiveTransportRepause and pauses again (source-pinned)",
+    (() => {
+      const at = scene.indexOf('else if state = "playing"');
+      const body = scene.slice(
+        at,
+        scene.indexOf('else if state = "buffering"', at),
+      );
+      return /if m\.pauseOnPlay or LiveTransportRepause\(m\.transport, state, m\.hasStream\)\s+(?:'.*\n\s*)*m\.pauseOnPlay = false\s+m\.video\.control = "pause"\s+sendReport\(\{ type: "Paused", positionMs: currentPlayerMs\(\) \}\)/.test(
+        body,
+      );
+    })(),
+    "(source-pinned) the player's playing state no longer pauses again while the transport is paused (a step's seek makes the picture run on under a Paused label); the stick is the only real behavioural check of it",
+  );
+  // Item details for the info panel (a new authenticated request path): the request carries the token in the header only (authHeader), asks for nothing but the overview and genres, and the parser and its text cleaners
+  // log nothing (no print and no JfDebug call), so no id or text from the server can reach a log.
+  record(
+    "the item details request is token-bearing with only the overview and genres, and its parser and cleaners log nothing",
+    (() => {
+      const strip = (text) =>
+        text
+          .split("\n")
+          .filter((line) => !line.trim().startsWith("'"))
+          .join("\n");
+      const wire = strip(
+        fs.readFileSync(
+          path.join(root, "src", "source", "jellyfin", "JfItemsWire.bs"),
+          "utf-8",
+        ),
+      );
+      const requests = strip(
+        fs.readFileSync(
+          path.join(root, "src", "source", "jellyfin", "JfRequests.bs"),
+          "utf-8",
+        ),
+      );
+      const part = wire.slice(wire.indexOf("function JfMaxOverviewChars"));
+      const req = requests.slice(
+        requests.indexOf("function JfReqItemDetails"),
+        requests.indexOf(
+          "end function",
+          requests.indexOf("function JfReqItemDetails"),
+        ),
+      );
+      return (
+        part.length > 1000 &&
+        !/\bprint\b|JfDebug|\.log\b/i.test(part) &&
+        /\[\["userId", user\], \["fields", "Overview,Genres"\]\], invalid, "authHeader", invalid/.test(
+          req,
+        )
+      );
+    })(),
+    "the item details request is not token-bearing in the header only, asks for more than the overview and genres, or the details parser or its cleaners print or trace",
   );
   // Device finding (Streaming Stick, firmware 15.3.4, main 44390fb): a scene.findNode before screen.show() in Main() blocks forever (the exit log says "roSGNode.FindNode: Rendezvous aborted for Scene") and the channel hangs on the
   // splash. So in Main() no findNode of the scene may come before screen.show(), and the only scene call before it is the observer of the scene's own exitRequested alias (which e2367f2 ran fine on the stick).
@@ -6703,6 +6845,8 @@ const sectionWeights = {
   "4zd last channel": 1,
   "4zf exit request": 1,
   "4zg info panel": 1,
+  "4zh channel marks": 1,
+  "4zi item details reduce": 1,
   "9t playback reporting pause and lifecycle": 1,
   "9u playback reporting visit": 1,
   "7d2 jellyfin playback reporting calls": 1,
