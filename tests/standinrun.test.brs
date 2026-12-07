@@ -208,6 +208,24 @@ sub Main()
     check("the made-up library, the demo and no mode never ask", not StandInRunWanted("synthetic", true, finish, start) and not StandInRunWanted("standin", true, finish, start) and not StandInRunWanted("", true, finish, start))
     check("no session, no block end, or a block that is over never ask", not StandInRunWanted("session", false, finish, start) and not StandInRunWanted("session", true, invalid, start) and not StandInRunWanted("session", true, finish, finish) and not StandInRunWanted("session", true, finish, finish + 1#))
 
+    ' ---- a block that is over settles the run at once: no request outlives it, nothing stays in flight ----
+    cover = runOf()
+    StandInRunMarkSent(cover, start)
+    check("before the block's end the run goes on", StandInRunBlockOver(cover, finish - 1#).kind = "ignore" and StandInRunInFlight(cover))
+    check("at the block's end an asking run is done, and no longer in flight or sending", StandInRunBlockOver(cover, finish).kind = "done" and cover.status = "done" and not StandInRunInFlight(cover) and StandInRunSendStep(cover, "stop", start + 99999#) = "none")
+    cover = runOf()
+    StandInRunOnAnswer(cover, answerOf(1), start)
+    check("a run that is playing is not settled by the block-over check (the piece and the block timer end it)", StandInRunBlockOver(cover, finish + 1#).kind = "ignore" and cover.status = "playing")
+    check("a done or ident run ignores it", StandInRunBlockOver(StandInRunWithIdent(), finish + 1#).kind = "ignore")
+
+    ' ---- a duplicate or a second answer: the same id twice is the same answer, a held one is only replaced by a fitting one ----
+    cover = runOf()
+    check("a second answer of the same id still fits while the run is asking (the scene holds the later equal one)", StandInRunAnswerFits(cover, answerOf(1)) and StandInRunAnswerFits(cover, answerOf(1)))
+    StandInRunOnAnswer(cover, answerOf(1), start)
+    check("once applied, a duplicate of it is ignored and changes nothing", StandInRunOnAnswer(cover, answerOf(1), start + 1000#).kind = "ignore" and cover.status = "playing" and cover.piece.id = "item1")
+    cover = runOf()
+    check("an answer of another id never replaces the one the run waits on", not StandInRunAnswerFits(cover, answerOf(7)) and StandInRunAnswerFits(cover, answerOf(1)))
+
     ' ---- ask now or wait ----
     check("a request is sent when the task is idle", StandInAskNow("stop") = "send" and StandInAskNow("init") = "send")
     check("a request waits while the task runs a build", StandInAskNow("run") = "park")
@@ -219,5 +237,11 @@ end sub
 function StandInRunWithPlaying() as object
     cover = runOf()
     StandInRunOnAnswer(cover, answerOf(1), blockStart())
+    return cover
+end function
+
+function StandInRunWithIdent() as object
+    cover = runOf()
+    StandInRunOnDeadline(cover, blockStart() + 1000#)
     return cover
 end function

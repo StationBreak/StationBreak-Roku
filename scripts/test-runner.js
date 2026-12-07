@@ -2636,7 +2636,7 @@ section("4zc5 stand-in scene hooks", () => {
           /m\.task\.observeField\("result", "onLineup"\)\n\s*standInWatch\(m\.task\)/.test(
             subOf(scene, "newAttempt"),
           ) &&
-          /^\s*standInClear\(\)/m.test(subOf(scene, "newAttempt")),
+          /^\s*standInDrop\(\)/m.test(subOf(scene, "newAttempt")),
       ],
       [
         "a stand-in piece's failure is the run's: playDead hands it over before it plans a dead program",
@@ -2680,13 +2680,45 @@ section("4zc5 stand-in scene hooks", () => {
           !/m\.task\.standInResult/.test(glue),
       ],
       [
-        "the tick sends the request only when StandInRunSendStep says so, from the task's state, and marks it sent; the wait is Roku's one constant and the timer is armed with every ask",
-        /StandInRunSendStep\(cover, m\.task\.state, nowMs\) = "send"\n\s*StandInRunMarkSent\(cover, nowMs\)\n\s*m\.task\.standInRequest = StandInRunRequest\(cover\)\n\s*m\.task\.control = "RUN"/.test(
+        "the tick settles a run whose block is over, reads the task state with the grace after the scene's own lineup start on the steady clock, and sends only when StandInRunSendStep says so; the wait is Roku's one constant and the timer is armed with every ask",
+        /StandInRunBlockOver\(cover, nowMs\)\.kind = "done"\n\s*standInCarryOut\(\{ kind: "done" \}\)\n\s*return/.test(
           subOf(glue, "standInOnTick"),
         ) &&
+          /steadyMs = piNowMs\(\)\n\s*taskState = m\.task\.state\n\s*if m\.lineupRunAtMs <> invalid\n\s*if steadyMs - m\.lineupRunAtMs < StandInSentGraceMs\(\)\n\s*taskState = "run"/.test(
+            subOf(glue, "standInOnTick"),
+          ) &&
+          /StandInRunSendStep\(cover, taskState, steadyMs\) = "send"\n\s*StandInRunMarkSent\(cover, steadyMs\)\n\s*m\.task\.standInRequest = StandInRunRequest\(cover\)\n\s*m\.task\.control = "RUN"/.test(
+            subOf(glue, "standInOnTick"),
+          ) &&
           /StandInGiveUpMs\(\) \/ 1000#/.test(subOf(glue, "standInArm")) &&
           /standInArm\(\)\n\s*standInOnTick\(\)/.test(
             subOf(glue, "standInBegin"),
+          ),
+      ],
+      [
+        "a lineup start skipped behind a stand-in request is owed: startLineupTask sets the flag, records its own start, and the run leaving asking (answer, ident, done, clear) rebuilds at once",
+        /if standInBusy\(\)\n\s*m\.rebuildWanted = true\n\s*return/.test(
+          subOf(scene, "startLineupTask"),
+        ) &&
+          /m\.lineupRunAtMs = piNowMs\(\)\n\s*m\.task\.control = "RUN"/.test(
+            subOf(scene, "startLineupTask"),
+          ) &&
+          /if m\.rebuildWanted <> true or standInBusy\(\)\n\s*return\n\s*end if\n\s*m\.rebuildWanted = false\n\s*rebuildModel\(0#\)/.test(
+            subOf(glue, "standInRelease"),
+          ) &&
+          /standInRelease\(\)/.test(subOf(glue, "standInClear")) &&
+          ["ident", "done", "play"].every((k) =>
+            new RegExp(
+              `action\\.kind = "${k}"[\\s\\S]*?standInRelease\\(\\)`,
+            ).test(subOf(glue, "standInCarryOut")),
+          ) &&
+          /^\s*standInDrop\(\)/m.test(subOf(scene, "newAttempt")),
+      ],
+      [
+        "an answer for another channel clears the run, and a piece with no session to play on ends it",
+        /standInClear\(\)\n\s*return/.test(subOf(glue, "standInApply")) &&
+          /if session = invalid\n(\s*'[^\n]*\n)*\s*standInClear\(\)\n\s*return/.test(
+            subOf(glue, "standInPlay"),
           ),
       ],
       [
@@ -2703,7 +2735,7 @@ section("4zc5 stand-in scene hooks", () => {
       ],
       [
         "no lineup run is started over a stand-in request with the task: startLineupTask returns first and rebuildModel skips it",
-        /^sub startLineupTask\(\)\n(\s*'[^\n]*\n)*\s*if standInBusy\(\)\n\s*return\n\s*end if/m.test(
+        /^sub startLineupTask\(\)\n(\s*'[^\n]*\n)*\s*if standInBusy\(\)\n\s*m\.rebuildWanted = true\n\s*return\n\s*end if/m.test(
           scene,
         ) &&
           /if m\.task\.state <> "run" and not standInBusy\(\)/.test(
