@@ -1,16 +1,16 @@
 # Channel marks
 
-The 113 channel marks the guide and the Channels screen draw, copied from the Fire TV app (the reference): one colour PNG per channel at 64 dp (128 x 72 px, the size a 50 x 28 dp mark box needs at 2x, which is a 1080p Roku). `docs/channelmarks.sha256` lists their sha256 (`sha256sum` format, paths from the repo root); the test runner section "6r channel marks assets" fails when a file stops matching, a file is missing or extra, or one is not a 128 x 72 RGBA PNG under 16 KB with only the chunks IHDR, PLTE, tRNS, IDAT and IEND.
+The 113 channel marks the guide and the Channels screen draw, copied from the Fire TV app (the reference): one colour PNG per channel at 64 dp (128 x 72 px, the size a 50 x 28 dp mark box needs at 2x, which is a 1080p Roku). `docs/channelmarks.sha256` lists their sha256 (`sha256sum` format, paths from the repo root); the test runner section "6r channel marks assets" fails when a file stops matching, is missing or extra (also in the STAGED package, by name and by hash), is not a plain file, or is not a well-formed 128 x 72 8-bit RGBA PNG under 16 KB: IHDR first, every chunk walked and its CRC read, only the chunks IHDR, PLTE, tRNS, IDAT and IEND (tRNS is allowed, as in the reference; an RGBA PNG carries its alpha in the pixels), IEND last and empty, no trailing data, compression, filter and interlace 0. The checker itself is tested on short, cut, extended and corrupt files and never throws.
 
 ## What they are
 
 - 113 fictional in-app channels, one mark each: the catalog's recipes and its catch-all channels. Not the StationBreak company brand. Eleven are temporary placeholders (initials on a colour plate) until the real marks are drawn; see the reference's `core/ui/CHANNELMARKS.md`.
-- Made for this project and owned by the project's owner. Licence: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore, the licence of this repository's sources and of the reference. A PNG cannot carry the header, so this file and the manifest do.
-- REFERENCE: the Fire app's `core/ui/src/main/assets/channelmarks/` (`sl_<NNN>_<key>_64dp.png`) and `core/ui/channelmarks.sha256`. The hashes here are the reference's own for the same files.
+- Made for this project and owned by the project's owner. Licence: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore, the licence of this repository's sources and of the reference. A PNG cannot carry the header, so this file states it. This repository has no LICENSE file; the licence of its sources is the SPDX header each of them carries.
+- REFERENCE: the Fire app's `core/ui/src/main/assets/channelmarks/` (`sl_<NNN>_<key>_64dp.png`) and `core/ui/channelmarks.sha256`. The hashes here are the reference's own for the same files (checked once, when the files were copied; the manifest here is what the test enforces).
 
 ## What is not copied, and why
 
-- The 48 dp renders (96 x 54 px): `pickMarkBucket` (ui/ChannelMarks.bs) picks the smallest bucket whose pixels cover the box, so at 2x it is always 64 dp.
+- The 48 dp renders (96 x 54 px): `MarkPickBucket` (ui/ChannelMarks.bs) picks the smallest bucket whose pixels cover the box, so at 2x it is always 64 dp.
 - The mono renders (every fill white): Fire tints them in its Light theme. Roku has no Light theme (no Appearance yet); they are a later addition with it.
 
 ## Rule
