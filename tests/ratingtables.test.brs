@@ -163,21 +163,27 @@ sub Main()
     xmlOnly = CountryRatingTablesBuildFrom(systems, [])
     boardNotLower = true
     boardWins = 0
+    boardChecked = 0
     for each board in BoardRatingsBySystem()
         pairs = board[1]
+        held = xmlOnly[board[0]]
         for i = 0 to pairs.count() - 1 step 2
-            held = xmlOnly[board[0]]
-            if held <> invalid and held[pairs[i]] <> invalid
-                if pairs[i + 1] < held[pairs[i]]
-                    boardNotLower = false
-                    print "FAIL board " + board[0] + "-" + pairs[i] + " is " + pairs[i + 1].toStr() + ", the XML's is " + held[pairs[i]].toStr()
+            ' Every spelling the board is held under (itself, without spaces, an age with a plus), as the table holds it.
+            for each key in CountryRatingSpellings(pairs[i])
+                if held <> invalid and held[key] <> invalid
+                    boardChecked = boardChecked + 1
+                    if pairs[i + 1] < held[key]
+                        boardNotLower = false
+                        print "FAIL board " + board[0] + "-" + key + " is " + pairs[i + 1].toStr() + ", the XML's is " + held[key].toStr()
+                    end if
+                    if pairs[i + 1] <> held[key]
+                        boardWins = boardWins + 1
+                    end if
                 end if
-                if pairs[i + 1] <> held[pairs[i]]
-                    boardWins = boardWins + 1
-                end if
-            end if
+            end for
         end for
     end for
+    print "     board spellings that meet an XML entry: " + boardChecked.toStr()
     check("no board entry is below the XML entry it replaces", boardNotLower)
     print "     board entries that differ from the XML's: " + boardWins.toStr()
     ' Today no board entry differs from the XML's where both have one (0 above): the boards ADD spellings. Where one did differ it would win, as on tables of their own here:

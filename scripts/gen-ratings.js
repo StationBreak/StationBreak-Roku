@@ -12,7 +12,7 @@
 const fs = require("fs");
 const path = require("path");
 const { bs, whole } = require("./gen-vectors");
-const { nextCommit, showNext } = require("./reference-next");
+const { nextCommit, showNext, blobIdNext } = require("./reference-next");
 
 const root = path.resolve(__dirname, "..");
 const source =
@@ -83,7 +83,42 @@ function parseCall(t, at) {
   return { call, next: i + 1 };
 }
 
-function readSystems(text) {
+// The text with its comments and strings taken out, for counting calls.
+function withoutCommentsAndStrings(text) {
+  return text
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/\/\/[^\n]*/g, "")
+    .replace(/"[^"\n]*"/g, '""');
+}
+
+// Every `system(` and `rating(` of the WHOLE file must be one the SYSTEMS list read, plus the definition of each helper: a second list elsewhere in the file (a `val MORE = listOf(system(...))` joined
+// into the tables) would otherwise be dropped silently with the counts still passing.
+function requireWholeFile(text, systems) {
+  const bare = withoutCommentsAndStrings(text);
+  const callsOf = (name) =>
+    (bare.match(new RegExp(`\\b${name}\\(`, "g")) ?? []).length;
+  const ratings = systems.reduce((n, s) => n + s.ratings.length, 0);
+  if (callsOf("system") !== systems.length + 1)
+    fail(
+      `the file has ${callsOf("system")} system( where ${systems.length + 1} were read (the list and the definition)`,
+    );
+  if (callsOf("rating") !== ratings + 1)
+    fail(
+      `the file has ${callsOf("rating")} rating( where ${ratings + 1} were read (the list and the definition)`,
+    );
+}
+
+// The blob of AndroidTvRatingSystems.kt this generator was written against. A different blob means the file changed: read the change, port it, then update this pin.
+const EXPECTED_BLOB = "1a9956defcfb9152040c50b7cae1a892488143f9";
+
+function requireBlob(actual) {
+  if (actual !== EXPECTED_BLOB)
+    fail(
+      `${source} is blob ${actual}, not ${EXPECTED_BLOB}: read the change, port it, then update the pin`,
+    );
+}
+
+function readSystems(text, wholeFile = false) {
   const from = text.indexOf("val SYSTEMS");
   const to = text.indexOf("private fun system(", from);
   if (from < 0 || to < 0) fail("SYSTEMS not found");
@@ -126,6 +161,7 @@ function readSystems(text) {
     if (rows.length === 0) fail("a system with no ratings");
     systems.push({ countries: countries.args, ratings: rows });
   }
+  if (wholeFile) requireWholeFile(text, systems);
   return systems;
 }
 
@@ -152,7 +188,8 @@ function requireExpected(systems) {
 }
 
 function generate() {
-  const systems = readSystems(showNext(source));
+  requireBlob(blobIdNext(source));
+  const systems = readSystems(showNext(source), true);
   requireExpected(systems);
   const lines = [];
   lines.push("' SPDX-License-Identifier: Apache-2.0");
@@ -233,4 +270,5 @@ module.exports = {
   checkRatingTablesData,
   entryCount,
   requireExpected,
+  requireBlob,
 };
