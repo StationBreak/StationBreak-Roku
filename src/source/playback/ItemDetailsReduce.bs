@@ -1,0 +1,40 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+' Reduces the parsed answer of GET Items/{id} (JfParseItemDetails) to what the info panel keeps, in the fetch task, so a failure never carries anything the server said.
+' Pure: no clock, no network, no node, nothing printed or logged. Needs JfAddress.bs and JfErrors.bs.
+'
+' ItemDetailsReduce(askedItemId, parsed) returns { kind, itemId, details, reason }:
+'   kind "details"  details = { overview, year, genres, runtimeMinutes } as JfParseItemDetails cleaned it (the text is already safe to draw); itemId is the id that was asked
+'   kind "failed"   the call failed; reason is "SessionExpired" or "Failed" and nothing else of the failure is kept (no cause, no URL, no server text)
+'   kind "notsent"  the task did not send (the store changed, or it was cancelled): the panel simply stays without details
+' The scene keys an answer by `itemId`: one for another item than the panel shows is dropped.
+
+function ItemDetailsReduce(askedItemId as dynamic, parsed as dynamic) as object
+    asked = ""
+    if JfIsText(askedItemId)
+        asked = askedItemId
+    end if
+    if type(parsed) <> "roAssociativeArray"
+        return ItemDetailsFailed(asked, "Failed")
+    end if
+    if not JfIsTrue(parsed.lookup("ok"))
+        why = parsed.lookup("reason")
+        if JfIsText(why)
+            if JfSame(why, "NotSent")
+                return { kind: "notsent", itemId: asked, details: invalid, reason: "NotSent" }
+            end if
+            if JfSame(why, "SessionExpired")
+                return ItemDetailsFailed(asked, "SessionExpired")
+            end if
+        end if
+        return ItemDetailsFailed(asked, "Failed")
+    end if
+    value = parsed.lookup("value")
+    if type(value) <> "roAssociativeArray"
+        return ItemDetailsFailed(asked, "Failed")
+    end if
+    return { kind: "details", itemId: asked, details: value, reason: "" }
+end function
+
+function ItemDetailsFailed(asked as string, reason as string) as object
+    return { kind: "failed", itemId: asked, details: invalid, reason: reason }
+end function
