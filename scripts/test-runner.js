@@ -2534,7 +2534,7 @@ section("4zc3 stand-in task declarations", () => {
         !/id="standIn"/.test(xml),
       ],
       [
-        "the lifecycle call: the cached, ok and fresh arguments, and no return between the answer and it",
+        "the lifecycle call: the cached, ok and fresh arguments, and no return between the request-only return and it",
         build !== null &&
           /m\.standIn = StandInPoolOnBuild\(m\.standIn, \{ source: source, cached: reused, ok: lineup <> invalid, fresh: fresh \}\)/.test(
             build[1],
@@ -2542,10 +2542,22 @@ section("4zc3 stand-in task declarations", () => {
           !/\breturn\b/.test(
             build[1]
               .slice(0, build[1].indexOf("m.standIn = StandInPoolOnBuild"))
+              // the request-only run's own return, pinned by the next check, is the one allowed
+              .replace(/if pending\.only\n\s*return\n/, "")
               .split("\n")
               .filter((l) => !/^\s*'/.test(l))
               .join("\n"),
           ),
+      ],
+      [
+        "a request-only run ends right after its answer, before any lineup result or store change",
+        build !== null &&
+          /pending = StandInPoolRunStep\(m\.top\.standInRequest\)\n\s*if pending\.answer\n\s*answerStandIn\(\)\n\s*if pending\.only\n\s*return\n/.test(
+            build[1],
+          ) &&
+          build[1].indexOf("if pending.only") <
+            build[1].indexOf("m.top.result") &&
+          build[1].indexOf("if pending.only") < build[1].indexOf("m.standIn ="),
       ],
       [
         "a cached lineup is marked reused, and an afresh build drops the old store before it reads the snapshot",
@@ -2558,10 +2570,9 @@ section("4zc3 stand-in task declarations", () => {
           ),
       ],
       [
-        "a request is taken (cleared) before its answer is written, and a run answers it first",
+        "a request is taken (cleared) before its answer is written",
         answer !== null &&
           build !== null &&
-          /^\s*answerStandIn\(\)\n/.test(build[1]) &&
           /m\.top\.standInRequest = \{\}[\s\S]*m\.top\.standInResult = StandInPoolAnswer\(m\.standIn, request\)/.test(
             answer[1],
           ),
@@ -2577,6 +2588,161 @@ section("4zc3 stand-in task declarations", () => {
       record(name, ok === true, ok ? "" : "not found");
   } catch (e) {
     record("stand-in task declarations", false, e.message);
+  }
+});
+
+// 6c-4. The stand-in's lay-out over its dead block and the run of stand-ins for it (Roku item 6): playback/StandInLay.bs and StandInRun.bs, pure, from Fire's standInsOf and DeadItems.fillIn.
+jellyfinSection(
+  "4zc4 stand-in run",
+  "stand-in run",
+  ["playback/StandInLay", "playback/StandInRun"],
+  "standinrun.test.brs",
+  55,
+);
+
+// 6c-4. The stand-in's scene hooks, pinned in the source (the scene cannot run headless; the decisions it carries out are tested in "4zc4 stand-in run"): where LiveScene.bs calls LiveStandIn.bs, and the rules that
+// the carrying out keeps: a stand-in is never reported and has no transport, an answer is read only from the scene's own task, a piece's failure is the run's and not a dead program's.
+section("4zc5 stand-in scene hooks", () => {
+  try {
+    const dir = path.join(root, "src", "components");
+    const scene = fs.readFileSync(path.join(dir, "LiveScene.bs"), "utf-8");
+    const xml = fs.readFileSync(path.join(dir, "LiveScene.xml"), "utf-8");
+    const glue = fs.readFileSync(path.join(dir, "LiveStandIn.bs"), "utf-8");
+    const subOf = (code, name) => {
+      const at = code.search(new RegExp(`^(sub|function) ${name}\\(`, "m"));
+      return at < 0 ? "" : code.slice(at, code.indexOf("\nend ", at));
+    };
+    const code = (text) =>
+      text
+        .split("\n")
+        .filter((l) => !/^\s*'/.test(l))
+        .join("\n");
+    const checks = [
+      [
+        "the scene has the wait's timer and loads the glue, the lay-out and the run",
+        /<Timer id="standInTimer" repeat="false" duration="300" \/>/.test(
+          xml,
+        ) &&
+          [
+            "components/LiveStandIn",
+            "source/playback/StandInLay",
+            "source/playback/StandInRun",
+          ].every((f) => xml.includes(`pkg:/${f}.bs`)),
+      ],
+      [
+        "init sets the run up before the first task is made, and a new task is watched and the old one unwatched",
+        /standInInit\(\)\n\s*newAttempt\(\)/.test(scene) &&
+          /standInUnwatch\(m\.task\)/.test(subOf(scene, "newAttempt")) &&
+          /m\.task\.observeField\("result", "onLineup"\)\n\s*standInWatch\(m\.task\)/.test(
+            subOf(scene, "newAttempt"),
+          ) &&
+          /^\s*standInClear\(\)/m.test(subOf(scene, "newAttempt")),
+      ],
+      [
+        "a stand-in piece's failure is the run's: playDead hands it over before it plans a dead program",
+        /^sub playDead\(nowMs as double\)\n(\s*'[^\n]*\n)*\s*if standInOnDead\(nowMs\)\n\s*return\n\s*end if/m.test(
+          scene,
+        ),
+      ],
+      [
+        "the pick is asked only with the card plan, after the slate starts",
+        /m\.deadTimer\.control = "start"\n(\s*'[^\n]*\n)*\s*if plan\.action = "card"\n\s*standInBegin\(nowMs\)\n\s*end if/.test(
+          subOf(scene, "playDead"),
+        ),
+      ],
+      [
+        "an answer that came during the slate is applied after the card is shown",
+        /showProblemCard\(\)\n\s*standInAfterSlate\(\)/.test(
+          subOf(scene, "onDeadTimer"),
+        ),
+      ],
+      [
+        "the end of a stream that played asks the schedule only when it was not a stand-in piece",
+        /else if act = "airNow"\n(\s*'[^\n]*\n)*\s*if not standInOnPieceEnd\(\)\n\s*airNow\(m\.air, false\)\n\s*end if/.test(
+          subOf(scene, "onVideoState"),
+        ),
+      ],
+      [
+        "the run is cleared by a cancelled dead hold, a dropped lineup and a session's end",
+        ["cancelDead", "dropLineup", "endSession"].every((n) =>
+          /standInClear\(\)/.test(subOf(scene, n)),
+        ),
+      ],
+      [
+        "a piece is played from the dead block's slot, its visit is dropped at once (never reported) and it has no transport",
+        /what = PlaybackWhat\("play", piece\.id, positionMs, cover\.blockStartMs, cover\.blockEndMs, cover\.blockEndMs\)\n\s*playItem\(session, what, sittingNowMs\(\)\)\n(\s*'[^\n]*\n)*\s*m\.reportVisit = invalid\n\s*dropTransport\(\)/.test(
+          subOf(glue, "standInPlay"),
+        ),
+      ],
+      [
+        "an answer is read only from the event of the scene's own task, never from the field",
+        /isSameNode\(m\.task\)/.test(subOf(glue, "onStandInResult")) &&
+          !/m\.task\.standInResult/.test(glue),
+      ],
+      [
+        "the tick sends the request only when StandInRunSendStep says so, from the task's state, and marks it sent; the wait is Roku's one constant and the timer is armed with every ask",
+        /StandInRunSendStep\(cover, m\.task\.state, nowMs\) = "send"\n\s*StandInRunMarkSent\(cover, nowMs\)\n\s*m\.task\.standInRequest = StandInRunRequest\(cover\)\n\s*m\.task\.control = "RUN"/.test(
+          subOf(glue, "standInOnTick"),
+        ) &&
+          /StandInGiveUpMs\(\) \/ 1000#/.test(subOf(glue, "standInArm")) &&
+          /standInArm\(\)\n\s*standInOnTick\(\)/.test(
+            subOf(glue, "standInBegin"),
+          ),
+      ],
+      [
+        "an answer is held only when it fits the run's own request (a stale one never overwrites a held one)",
+        /answer = event\.getData\(\)\n\s*if not StandInRunAnswerFits\(cover, answer\)\n\s*return\n\s*end if\n\s*if m\.deadPlan <> invalid\n\s*cover\.held = answer/.test(
+          subOf(glue, "onStandInResult"),
+        ),
+      ],
+      [
+        "the tick applies a held answer once the slate is over or was cancelled, and sends no request while one is held",
+        /if cover\.held <> invalid and m\.deadPlan = invalid\n\s*standInAfterSlate\(\)\n\s*return/.test(
+          subOf(glue, "standInOnTick"),
+        ),
+      ],
+      [
+        "no lineup run is started over a stand-in request with the task: startLineupTask returns first and rebuildModel skips it",
+        /^sub startLineupTask\(\)\n(\s*'[^\n]*\n)*\s*if standInBusy\(\)\n\s*return\n\s*end if/m.test(
+          scene,
+        ) &&
+          /if m\.task\.state <> "run" and not standInBusy\(\)/.test(
+            subOf(scene, "rebuildModel"),
+          ),
+      ],
+      [
+        "a stand-in piece that finished without ever playing is a failed piece, from holdFinished",
+        /sub holdFinished\(\)\n\s*stopStream\(\)\n(\s*'[^\n]*\n)*\s*if standInOnDead\(sittingNowMs\(\)\)\n\s*return\n\s*end if/.test(
+          scene,
+        ),
+      ],
+      [
+        "the end of a run with no picture shows a card, not a black screen",
+        /else if action\.kind = "done"\n\s*standInStopTimers\(\)\n(\s*'[^\n]*\n)*\s*if not m\.hasStream\n\s*showChannelRest\("Next programme soon"\)/.test(
+          subOf(glue, "standInCarryOut"),
+        ),
+      ],
+      [
+        "the scene has the one-second tick",
+        /<Timer id="standInTick" repeat="true" duration="1" \/>/.test(xml),
+      ],
+      [
+        "only a session's own lineup asks, through StandInRunWanted",
+        /StandInRunWanted\(m\.mode, activeSession\(\) <> invalid, m\.air\.blockEndMs, nowMs\)/.test(
+          subOf(glue, "standInBegin"),
+        ),
+      ],
+      [
+        "the glue prints nothing, holds no token or address and reads no global",
+        !/\bprint\b|JfDebugTrace|token|baseUrl|address|m\.global/i.test(
+          code(glue),
+        ),
+      ],
+    ];
+    for (const [name, ok] of checks)
+      record(name, ok === true, ok ? "" : "not found");
+  } catch (e) {
+    record("stand-in scene hooks", false, e.message);
   }
 });
 
@@ -5990,14 +6156,14 @@ section("6q component script closure", () => {
         at('if act = "dead"') > -1 &&
         at("m.hasStream = false") > at('if act = "dead"') &&
         at("m.hasStream = false") < at("playDead(") &&
-        /else if act = "airNow"\s+(?:'[^\n]*\n\s+)?airNow\(m\.air, false\)/.test(
+        /else if act = "airNow"\s+(?:'[^\n]*\n\s+)?if not standInOnPieceEnd\(\)\s+airNow\(m\.air, false\)\s+end if/.test(
           body,
         ) &&
         !/state = "finished"/.test(body) &&
         /else if act = "hold"\s+holdFinished\(\)\s+else if act = "recheck"\s+(?:'[^\n]*\n\s+)*m\.finishTimer\.control = "stop"\s+m\.finishTimer\.duration = PlaybackRecheckMs\(sinceStartMs\) \/ 1000#\s+m\.finishTimer\.control = "start"/.test(
           body,
         ) &&
-        /stopStream\(\)\s+showChannelRest\("Next programme soon"\)/.test(
+        /stopStream\(\)\s+(?:'[^\n]*\n\s+)*if standInOnDead\(sittingNowMs\(\)\)\s+return\s+end if\s+showChannelRest\("Next programme soon"\)/.test(
           subOf(scene, "holdFinished"),
         ) &&
         /PlaybackFinishHoldDue\(m\.video\.state, m\.hasStream, m\.playStartMs\)\s+holdFinished\(\)/.test(
@@ -6967,6 +7133,8 @@ const sectionWeights = {
   "4za lineup repair": 2,
   "4zc stand-in pick": 1,
   "4zc2 stand-in pool": 10,
+  "4zc4 stand-in run": 1,
+  "4zc5 stand-in scene hooks": 1,
   "4zc3 stand-in task declarations": 1,
   "4zb exit trace": 1,
   "4x sync refresh": 1,

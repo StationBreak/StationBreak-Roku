@@ -210,5 +210,13 @@ sub Main()
     check("the second pick over them worked out none", timed.hashes.count() = 60)
     print "     stand-in pick, 60 items: cold " + coldMs.toStr() + " ms, warm " + warmMs.toStr() + " ms"
 
+    ' What a run does with the request field (StandInPoolRunStep): answer a waiting request, and with `only: true` (a real true) end there.
+    check("no request is nothing to answer", not StandInPoolRunStep(invalid).answer and not StandInPoolRunStep({}).answer and not StandInPoolRunStep("x").answer)
+    check("an empty request never makes a request-only run", not StandInPoolRunStep({}).only and not StandInPoolRunStep(invalid).only)
+    check("a request without only is answered and the lineup is built after", StandInPoolRunStep({ requestId: 1 }).answer and not StandInPoolRunStep({ requestId: 1 }).only)
+    check("a request with only true is answered and ends the run", StandInPoolRunStep({ requestId: 1, only: true }).answer and StandInPoolRunStep({ requestId: 1, only: true }).only)
+    check("only is a real true: false, 1 and text do not end the run", not StandInPoolRunStep({ requestId: 1, only: false }).only and not StandInPoolRunStep({ requestId: 1, only: 1 }).only and not StandInPoolRunStep({ requestId: 1, only: "true" }).only)
+    check("the only flag is no part of the pick: the answer is the same with it", FormatJson(StandInPoolAnswer(store, { requestId: 5, channelId: "starter:test", blockStartMs: blockStart, lengthMs: 3600000#, exclude: [], only: true })) = FormatJson(StandInPoolAnswer(store, requestOf(blockStart, 3600000#, []))))
+
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

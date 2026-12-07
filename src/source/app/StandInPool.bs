@@ -16,7 +16,7 @@
 ' candidate set. Every item of a snapshot is live (the reference reads a current row for each pool item and bars the ones with none; the snapshot is the current
 ' library), so no liveness step is needed here.
 '
-' Needs StandIn.bs, EpochPool.bs, TrimWindow.bs and Timeline.bs (SchedFloorDiv).
+' Needs StandIn.bs, EpochPool.bs, TrimWindow.bs, Timeline.bs (SchedFloorDiv) and Day.bs (SchedEpochStart).
 
 ' A new, empty store: what a lineup run fills through the `keep` option (`channels`) and the picks fill (`hashes`).
 function StandInPoolStoreNew() as object
@@ -39,6 +39,23 @@ function StandInPoolOnBuild(previous as dynamic, outcome as object) as dynamic
         return previous
     end if
     return outcome.fresh
+end function
+
+' What a run of the lineup task does with its request field when it starts: { answer, only }. `answer` is true when a request is waiting. `only` is true when the request says so
+' (`only: true`, and only a real true): the run then answers and returns without building the lineup, so no lineup `result` is emitted and the held store is left as it is.
+' Without it the run answers first and then builds, as 6c-3 did, so a request parked behind a build is never lost.
+function StandInPoolRunStep(request as dynamic) as object
+    if type(request) <> "roAssociativeArray"
+        return { answer: false, only: false }
+    end if
+    if request.count() = 0
+        return { answer: false, only: false }
+    end if
+    only = false
+    if type(request.only) = "Boolean" or type(request.only) = "roBoolean"
+        only = request.only
+    end if
+    return { answer: true, only: only }
 end function
 
 ' The most a block's start can be (about the year 2096) and the longest a stand-in is asked for is the channel's own day: a request outside them is refused, so
