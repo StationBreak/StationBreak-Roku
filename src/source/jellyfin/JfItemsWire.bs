@@ -1021,32 +1021,24 @@ end function
 ' Entities decoded once: &#N; (1 to 7 digits), &#xH; (1 to 6 hex digits) and the names amp, lt, gt, quot, apos, nbsp (2 to 8 letters, any case); any other entity stays as written.
 ' A code point of 0, a surrogate, one above 0x10FFFF or one above U+FFFF decodes to nothing.
 function JfDetailsDecode(text as string) as string
-    out = []
-    cursor = 1
-    while true
-        amp = instr(cursor, text, "&")
-        if amp = 0
-            out.push(mid(text, cursor))
-            exit while
-        end if
-        out.push(mid(text, cursor, amp - cursor))
-        ' Only the next 10 characters are searched for the closing semicolon: the scan never runs to the end of the text.
-        ahead = mid(text, amp + 1, 10)
-        rel = instr(1, ahead, ";")
-        semi = 0
+    pieces = text.split("&")
+    out = [pieces[0]]
+    for k = 1 to pieces.count() - 1
+        ' Each piece starts right after an ampersand. Only its first 10 characters are searched for the closing semicolon, and the rest is copied whole: one pass over the text, however many ampersands it holds.
+        piece = pieces[k]
+        rel = instr(1, left(piece, 10), ";")
         decoded = invalid
         if rel > 0
-            semi = amp + rel
-            decoded = JfDetailsEntity(mid(text, amp + 1, rel - 1))
+            decoded = JfDetailsEntity(left(piece, rel - 1))
         end if
         if decoded <> invalid
             out.push(decoded)
-            cursor = semi + 1
+            out.push(mid(piece, rel + 1))
         else
             out.push("&")
-            cursor = amp + 1
+            out.push(piece)
         end if
-    end while
+    end for
     return StrictJsonJoin(out)
 end function
 

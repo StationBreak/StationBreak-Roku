@@ -2764,7 +2764,7 @@ jellyfinSection(
     "jellyfin/JfItemsWire",
   ],
   "jfitems.test.brs",
-  327,
+  332,
 );
 
 jellyfinSection(

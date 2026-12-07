@@ -413,6 +413,17 @@ sub main()
     check("text: the work is bounded before any step: the input is cut to 8 times the cap", Len(JfDetailsBound(String(100000, "x"), 1500)) = 12000 and Len(JfDetailsBound("abc", 1500)) = 3 and Len(JfDetailsBound(String(1000, "g"), 40)) = 320)
     check("text: a long run of spaces at the ends is trimmed (chunked)", JfDetailsOverview(String(5000, " ") + "a" + String(5000, " ")) = "a" and JfDetailsOverview(String(300, " ") + "a") = "a" and JfDetailsOverview("a" + String(300, Chr(10))) = "a")
     check("text: trimming keeps what is inside", JfDetailsOverview("  a  b  ") = "a  b")
+    ' the decode is one pass: a long run of ampersands is as cheap as any text, and decodes the same
+    amps = String(12000, "&")
+    check("decode: a 12000 character run of ampersands is itself", JfDetailsDecode(amps) = amps)
+    check("decode: the last ampersand of a run starts a real entity", JfDetailsDecode(String(6000, "&") + "amp;") = String(6000, "&"))
+    many = ""
+    for i = 1 to 2000
+        many = many + "&amp;"
+    end for
+    check("decode: two thousand entities decode to two thousand ampersands", JfDetailsDecode(many) = String(2000, "&"))
+    check("decode: an overview of 12000 ampersands is cut to the cap and is text", Len(JfDetailsOverview(amps)) = 1500)
+    check("decode: mixed text keeps its order and decodes once", JfDetailsDecode("a&lt;b&amp;lt;c&#65;&nope;d&") = "a<b&lt;cA&nope;d&" and JfDetailsDecode("&") = "&" and JfDetailsDecode("") = "" and JfDetailsDecode("&;&x;&amp") = "&;&x;&amp")
     check("text: the entity name search never leaves the next 10 characters", JfDetailsOverview("&" + String(5000, "x") + ";") = "&" + String(1499, "x"))
 
     check("genres: a genre is capped at 40 characters", Len(JfDetailsGenres([String(60, "g")])[0]) = 40 and JfMaxGenreChars() = 40 and JfMaxGenres() = 5)
