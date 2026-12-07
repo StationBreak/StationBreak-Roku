@@ -1021,7 +1021,8 @@ end function
 ' Entities decoded once: &#N; (1 to 7 digits), &#xH; (1 to 6 hex digits) and the names amp, lt, gt, quot, apos, nbsp (2 to 8 letters, any case); any other entity stays as written.
 ' A code point of 0, a surrogate, one above 0x10FFFF or one above U+FFFF decodes to nothing.
 function JfDetailsDecode(text as string) as string
-    pieces = text.split("&")
+    ' JfSplitOn, not the native split: it keeps every empty piece (a leading, a trailing and a doubled ampersand) and always gives at least one element, on every device.
+    pieces = JfSplitOn(text, "&")
     out = [pieces[0]]
     for k = 1 to pieces.count() - 1
         ' Each piece starts right after an ampersand. Only its first 10 characters are searched for the closing semicolon, and the rest is copied whole: one pass over the text, however many ampersands it holds.

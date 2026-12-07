@@ -7,7 +7,7 @@
     Input:  itemId   the item asked about (set it, then control = "RUN"; the scene records which item it asked for, and the answer is keyed by that)
             cancel   set by the scene when the panel closes or at sign-out: the task sends nothing once it is true
     Output: result = { kind, itemId, details, reason } from ItemDetailsReduce: "details" with the cleaned details, "failed" (reason "SessionExpired" or "Failed") or
-            "notsent" (the store changed or the task was cancelled before it sent). The server's text outside the cleaned fields never reaches a field.
+            "notsent" (the store changed or the task was cancelled before it sent, or the session or panel changed while the call ran: checked again after the answer is reduced). The server's text outside the cleaned fields never reaches a field.
     The task reads the stored session itself (TaskSession.bs, read-only) and checks it, the scene's session in memory and `cancel` just before it sends; the token is never on a field.
 -->
 <component name="ItemDetailsTask" extends="Task">
