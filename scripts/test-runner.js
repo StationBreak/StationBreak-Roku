@@ -2541,6 +2541,15 @@ section("4zc3 stand-in task declarations", () => {
   }
 });
 
+// 6c-4. The stand-in's lay-out over its dead block and the run of stand-ins for it (Roku item 6): playback/StandInLay.bs and StandInRun.bs, pure, from Fire's standInsOf and DeadItems.fillIn.
+jellyfinSection(
+  "4zc4 stand-in run",
+  "stand-in run",
+  ["playback/StandInLay", "playback/StandInRun"],
+  "standinrun.test.brs",
+  55,
+);
+
 // 6f-1. The last channel (Roku item 6): app/LastChannel.bs, pure: the previous channel's memory, its target in the lineup and the key. Wired by LiveScene.
 jellyfinSection(
   "4zd last channel",
@@ -6636,6 +6645,7 @@ const sectionWeights = {
   "4za lineup repair": 2,
   "4zc stand-in pick": 1,
   "4zc2 stand-in pool": 10,
+  "4zc4 stand-in run": 1,
   "4zc3 stand-in task declarations": 1,
   "4zb exit trace": 1,
   "4x sync refresh": 1,
