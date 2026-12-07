@@ -396,7 +396,8 @@ sub main()
     huge = JfParseItemDetails(resp("{`Id`:`" + did + "`,`RunTimeTicks`:9223372036854775807}"), did)
     check("details: a tick count at the 64-bit limit is no runtime and no crash", huge.ok and huge.value.runtimeMinutes = invalid)
     check("details: a runtime over 100000 minutes is none, 100000 is kept", JfParseItemDetails(resp("{`Id`:`" + did + "`,`RunTimeTicks`:60600000000000}"), did).value.runtimeMinutes = invalid and JfParseItemDetails(resp("{`Id`:`" + did + "`,`RunTimeTicks`:60000000000000}"), did).value.runtimeMinutes = 100000)
-    check("details: a float tick count past any runtime is none", JfParseItemDetails(resp("{`Id`:`" + did + "`,`RunTimeTicks`:1.0e300}"), did).ok)
+    floatTicks = JfParseItemDetails(resp("{`Id`:`" + did + "`,`RunTimeTicks`:1.0e300}"), did)
+    check("details: a float tick count past any runtime is none", floatTicks.ok and floatTicks.value.runtimeMinutes = invalid)
     blankGenres = []
     for i = 1 to 300
         blankGenres.push("  ")
@@ -413,6 +414,19 @@ sub main()
     check("text: the work is bounded before any step: the input is cut to 8 times the cap", Len(JfDetailsBound(String(100000, "x"), 1500)) = 12000 and Len(JfDetailsBound("abc", 1500)) = 3 and Len(JfDetailsBound(String(1000, "g"), 40)) = 320)
     check("text: a long run of spaces at the ends is trimmed (chunked)", JfDetailsOverview(String(5000, " ") + "a" + String(5000, " ")) = "a" and JfDetailsOverview(String(300, " ") + "a") = "a" and JfDetailsOverview("a" + String(300, Chr(10))) = "a")
     check("text: trimming keeps what is inside", JfDetailsOverview("  a  b  ") = "a  b")
+    ' the decode is one pass: a long run of ampersands is as cheap as any text, and decodes the same
+    amps = String(12000, "&")
+    check("decode: a 12000 character run of ampersands decodes correctly (itself)", JfDetailsDecode(amps) = amps)
+    check("decode: the last ampersand of a run starts a real entity", JfDetailsDecode(String(6000, "&") + "amp;") = String(6000, "&"))
+    many = ""
+    for i = 1 to 2000
+        many = many + "&amp;"
+    end for
+    check("decode: two thousand entities decode to two thousand ampersands", JfDetailsDecode(many) = String(2000, "&"))
+    check("decode: an overview of 12000 ampersands is cut to the cap and is text", Len(JfDetailsOverview(amps)) = 1500)
+    check("decode: empty input, a leading, a trailing and a doubled ampersand (every empty piece kept)", JfDetailsDecode("") = "" and JfDetailsDecode("&amp;") = "&" and JfDetailsDecode("a&") = "a&" and JfDetailsDecode("&&amp;") = "&&" and JfDetailsDecode("&&&") = "&&&" and JfDetailsDecode("x&&y") = "x&&y")
+    check("decode: an empty overview is no overview, not an error", JfDetailsOverview("") = invalid and JfParseItemDetails(resp("{`Id`:`" + did + "`,`Overview`:``}"), did).value.overview = invalid)
+    check("decode: mixed text keeps its order and decodes once", JfDetailsDecode("a&lt;b&amp;lt;c&#65;&nope;d&") = "a<b&lt;cA&nope;d&" and JfDetailsDecode("&") = "&" and JfDetailsDecode("") = "" and JfDetailsDecode("&;&x;&amp") = "&;&x;&amp")
     check("text: the entity name search never leaves the next 10 characters", JfDetailsOverview("&" + String(5000, "x") + ";") = "&" + String(1499, "x"))
 
     check("genres: a genre is capped at 40 characters", Len(JfDetailsGenres([String(60, "g")])[0]) = 40 and JfMaxGenreChars() = 40 and JfMaxGenres() = 5)

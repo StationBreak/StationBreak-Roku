@@ -2782,7 +2782,7 @@ jellyfinSection(
     "jellyfin/JfItemsWire",
   ],
   "jfitems.test.brs",
-  327,
+  334,
 );
 
 jellyfinSection(
@@ -4006,7 +4006,7 @@ section("6o playback info wiring", () => {
         t.indexOf("taskSessionStill(session)") < t.indexOf("JfRunCall(") &&
         /m\.top\.cancel or not taskSessionStill\(session\)/.test(t) &&
         /request\.timeoutMs = 3000/.test(t) &&
-        /ItemDetailsReduce\(itemId, JfRunCall\(request, session, "itemDetails", \{ asked: itemId \}\)\)/.test(
+        /answer = JfRunCall\(request, session, "itemDetails", \{ asked: itemId \}\)\s+reduced = ItemDetailsReduce\(itemId, answer\)\s+if m\.top\.cancel or not taskSessionStill\(session\)\s+m\.top\.result = itemDetailsNotSent\(itemId\)\s+return\s+end if\s+m\.top\.result = reduced/.test(
           t,
         ) &&
         (t.match(/m\.top\.\w+ =/g) || []).every((u) =>
@@ -4618,6 +4618,195 @@ section("6h log lines", () => {
     sinkProblems.length === 0,
     sinkProblems.join("\n"),
   );
+});
+
+// Channel marks, slice B1: the bundled PNGs and their manifest (docs/channelmarks.md). Count, names, hashes, PNG structure (every chunk walked and its CRC read, no trailing data), the files listed as plain files, the staged package.
+const MARKS_EXPECTED = 113;
+const crcTable = (() => {
+  const table = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    table[n] = c >>> 0;
+  }
+  return table;
+})();
+function crc32(buffer) {
+  let c = 0xffffffff;
+  for (const byte of buffer) c = crcTable[(c ^ byte) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+// What is wrong with one mark's bytes; [] when nothing. Never throws: a short or hostile file is a problem to report, not a crash of the run.
+function markPngProblems(png) {
+  const problems = [];
+  const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  const allowed = new Set(["IHDR", "PLTE", "tRNS", "IDAT", "IEND"]);
+  if (png.length >= 16384) problems.push("16 KB or more");
+  if (png.length < 33 || !png.subarray(0, 8).equals(signature)) {
+    problems.push("not a PNG (too short or no signature)");
+    return problems;
+  }
+  if (
+    png.readUInt32BE(8) !== 13 ||
+    png.subarray(12, 16).toString("latin1") !== "IHDR"
+  ) {
+    problems.push("the first chunk is not an IHDR of 13 bytes");
+    return problems;
+  }
+  if (png.readUInt32BE(16) !== 128 || png.readUInt32BE(20) !== 72)
+    problems.push("not 128x72");
+  if (png[24] !== 8 || png[25] !== 6) problems.push("not 8-bit RGBA");
+  if (png[26] !== 0 || png[27] !== 0 || png[28] !== 0)
+    problems.push("compression, filter or interlace byte is not 0");
+  let at = 8;
+  let last = "";
+  let lastLength = -1;
+  while (at < png.length) {
+    if (at + 12 > png.length) {
+      problems.push("a chunk header is cut off");
+      return problems;
+    }
+    const length = png.readUInt32BE(at);
+    if (at + 12 + length > png.length) {
+      problems.push("a chunk runs past the end of the file");
+      return problems;
+    }
+    const type = png.subarray(at + 4, at + 8).toString("latin1");
+    if (!allowed.has(type)) problems.push(`chunk ${type}`);
+    const crc = png.readUInt32BE(at + 8 + length);
+    if (crc32(png.subarray(at + 4, at + 8 + length)) !== crc)
+      problems.push(`chunk ${type} has a bad CRC`);
+    last = type;
+    lastLength = length;
+    at += 12 + length;
+  }
+  if (last !== "IEND" || lastLength !== 0)
+    problems.push("the last chunk is not an empty IEND");
+  return problems;
+}
+// The plain files of a folder (a directory or a symlink named like a file is a problem, not something to read).
+function listPlainFiles(dir) {
+  const files = [];
+  const problems = [];
+  if (!fs.existsSync(dir)) return { files, problems: ["folder missing"] };
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isFile() && !entry.isSymbolicLink()) files.push(entry.name);
+    else problems.push(`${entry.name}: not a plain file`);
+  }
+  return { files: files.sort(), problems };
+}
+section("6r channel marks assets", () => {
+  const crypto = require("crypto");
+  const dir = path.join(root, "src", "images", "channelmarks");
+  const listed = listPlainFiles(dir);
+  const names = listed.files;
+  const manifest = new Map();
+  for (const line of fs
+    .readFileSync(path.join(root, "docs", "channelmarks.sha256"), "utf-8")
+    .split("\n")) {
+    const hit = /^([0-9a-f]{64}) {2}src\/images\/channelmarks\/(.+)$/.exec(
+      line,
+    );
+    if (hit) manifest.set(hit[2], hit[1]);
+    else if (line !== "") record("manifest line is well formed", false, line);
+  }
+  const pattern = /^sl_(\d{3})_([a-z0-9-]+)_64dp\.png$/;
+  const parts = names.map((n) => pattern.exec(n) || []);
+  record(
+    `there are ${MARKS_EXPECTED} marks, every name is sl_<NNN>_<key>_64dp.png, no key and no number repeats and the folder holds plain files only`,
+    names.length === MARKS_EXPECTED &&
+      listed.problems.length === 0 &&
+      parts.every((p) => p[2] !== undefined) &&
+      new Set(parts.map((p) => p[2])).size === MARKS_EXPECTED &&
+      new Set(parts.map((p) => p[1])).size === MARKS_EXPECTED,
+    `${names.length} files; ${listed.problems.join("; ")}`,
+  );
+  record(
+    "the manifest lists exactly the files in the folder",
+    manifest.size === names.length && names.every((n) => manifest.has(n)),
+    `${manifest.size} listed`,
+  );
+  const problems = [];
+  for (const name of names) {
+    const png = fs.readFileSync(path.join(dir, name));
+    if (
+      crypto.createHash("sha256").update(png).digest("hex") !==
+      manifest.get(name)
+    )
+      problems.push(`${name}: hash`);
+    for (const problem of markPngProblems(png))
+      problems.push(`${name}: ${problem}`);
+  }
+  record(
+    "every mark matches its hash and is a well-formed 128x72 8-bit RGBA PNG under 16 KB: chunks walked, CRCs read, IHDR first, IEND last, no trailing data",
+    problems.length === 0,
+    problems.slice(0, 5).join("; "),
+  );
+  const staged = path.join(
+    root,
+    "out",
+    ".roku-deploy-staging",
+    "images",
+    "channelmarks",
+  );
+  const stagedList = listPlainFiles(staged);
+  const stagedProblems = [...stagedList.problems];
+  if (stagedList.files.join("\n") !== names.join("\n"))
+    stagedProblems.push("the staged names differ from the folder's");
+  else
+    for (const name of stagedList.files)
+      if (
+        crypto
+          .createHash("sha256")
+          .update(fs.readFileSync(path.join(staged, name)))
+          .digest("hex") !== manifest.get(name)
+      )
+        stagedProblems.push(`${name}: staged hash`);
+  record(
+    "the staged package carries exactly the marks, byte for byte as the manifest says",
+    stagedProblems.length === 0,
+    stagedProblems.slice(0, 5).join("; ") + " (run npm run build first)",
+  );
+  // The checker itself, on hostile input: it reports, never throws.
+  const good = fs.readFileSync(path.join(dir, names[0]));
+  const crcBad = Buffer.from(good);
+  crcBad[40] ^= 1;
+  const cases = [
+    ["a signature and nothing else", good.subarray(0, 8)],
+    ["a short file with the signature", good.subarray(0, 20)],
+    ["a file cut inside a chunk", good.subarray(0, good.length - 7)],
+    ["trailing data after IEND", Buffer.concat([good, Buffer.from([1, 2, 3])])],
+    ["a flipped byte (CRC)", crcBad],
+    ["a file with no IEND", good.subarray(0, good.length - 12)],
+  ];
+  const missed = cases
+    .filter(([, bytes]) => {
+      try {
+        return markPngProblems(bytes).length === 0;
+      } catch {
+        return true;
+      }
+    })
+    .map(([label]) => label);
+  record(
+    "the PNG checker reports a short, cut, extended, corrupt or IEND-less file and never throws",
+    missed.length === 0 && markPngProblems(good).length === 0,
+    missed.join("; "),
+  );
+  const tmp = fs.mkdtempSync(path.join(require("os").tmpdir(), "marks-"));
+  try {
+    fs.mkdirSync(path.join(tmp, "dir.png"));
+    fs.writeFileSync(path.join(tmp, "plain.png"), good);
+    fs.symlinkSync(path.join(tmp, "plain.png"), path.join(tmp, "link.png"));
+    const found = listPlainFiles(tmp);
+    record(
+      "a directory or a symlink named like a mark is reported, not read",
+      found.files.join() === "plain.png" && found.problems.length === 2,
+      JSON.stringify(found),
+    );
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 });
 
 // The manifest's icons and splash screens (the manifest reference; the issue cites certification 6.4 for the splash art and opaque,
