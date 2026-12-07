@@ -929,7 +929,7 @@ end function
 ' line-break tags (br, the end of p, div and li, the start of li) become a new line (a space in a genre), every other tag is dropped, entities are decoded ONCE
 ' (after the tags, so an entity cannot smuggle a tag in); control, bidi and other format characters (except ZWJ and ZWNJ) and any half of a surrogate pair are removed;
 ' tab and a lone carriage return become a space; three or more new lines become two; the ends are trimmed and the text is capped. SHORTCUTS: a run of combining marks is
-' not capped (the reference caps it at 4); a numeric entity above U+FFFF is dropped, not decoded. An odd value drops its own detail and never the whole answer.
+' not capped (the reference caps it at 4); a numeric entity above U+FFFF is dropped, not decoded; a raw line break inside a genre is a space (the reference drops it). The result is DISPLAY TEXT for a plain Label only: never a URL, a markup node, a path or a log line. An odd value drops its own detail and never the whole answer.
 
 function JfMaxOverviewChars() as integer
     return 1500
@@ -950,7 +950,21 @@ end function
 
 ' The overview as safe text, or invalid when nothing readable is left (or the value is not text).
 function JfDetailsOverview(raw as dynamic) as dynamic
-    return JfDetailsClean(raw, true, JfMaxOverviewChars())
+    return JfDetailsClean(raw, true, JfMaxOverviewChars(), JfDetailsRegexes())
+end function
+
+' The three regular expressions of the cleaning, made once per parse: { lineBreaks, tags, blankRuns }.
+function JfDetailsRegexes() as object
+    return {
+        lineBreaks: CreateObject("roRegex", "<br\s*/?>|</(?:p|div|li)\s*>|<li\b[^<>]*>", "i"),
+        tags: CreateObject("roRegex", "<[^<>]*>", ""),
+        blankRuns: CreateObject("roRegex", Chr(10) + "{3,}", "")
+    }
+end function
+
+' The raw text cut to room for markup and entities around `maxChars` characters, before any other step: the one bound on the work.
+function JfDetailsBound(raw as string, maxChars as integer) as string
+    return left(raw, maxChars * JfDetailsInputFactor())
 end function
 
 ' At most JfMaxGenres() genres, each safe, on one line and at most JfMaxGenreChars() characters; entries that are not text, or are blank once cleaned, are dropped.
@@ -959,11 +973,15 @@ function JfDetailsGenres(raw as dynamic) as object
     if type(raw) <> "roArray"
         return out
     end if
+    res = JfDetailsRegexes()
+    examined = 0
     for each entry in raw
-        if out.count() >= JfMaxGenres()
+        ' A fixed number of entries is looked at whatever they clean to (blanks do not count as kept, but they are not free either).
+        if out.count() >= JfMaxGenres() or examined >= JfMaxGenres() * 4
             exit for
         end if
-        cleaned = JfDetailsClean(entry, false, JfMaxGenreChars())
+        examined = examined + 1
+        cleaned = JfDetailsClean(entry, false, JfMaxGenreChars(), res)
         if cleaned <> invalid
             out.push(cleaned)
         end if
@@ -971,22 +989,19 @@ function JfDetailsGenres(raw as dynamic) as object
     return out
 end function
 
-function JfDetailsClean(raw as dynamic, multiline as boolean, maxChars as integer) as dynamic
+function JfDetailsClean(raw as dynamic, multiline as boolean, maxChars as integer, res as object) as dynamic
     if not JfIsText(raw)
         return invalid
     end if
-    bounded = left(raw, maxChars * JfDetailsInputFactor())
+    bounded = JfDetailsBound(raw, maxChars)
     breakTo = " "
     if multiline
         breakTo = Chr(10)
     end if
-    lineBreaks = CreateObject("roRegex", "<br\s*/?>|</(?:p|div|li)\s*>|<li\b[^<>]*>", "i")
-    tags = CreateObject("roRegex", "<[^<>]*>", "")
-    unmarked = tags.ReplaceAll(lineBreaks.ReplaceAll(bounded, breakTo), "")
+    unmarked = res.tags.ReplaceAll(res.lineBreaks.ReplaceAll(bounded, breakTo), "")
     text = JfDetailsDecode(unmarked).Replace(Chr(13) + Chr(10), Chr(10))
     scrubbed = JfDetailsScrub(text, multiline)
-    blankRuns = CreateObject("roRegex", Chr(10) + "{3,}", "")
-    kept = JfDetailsTrim(blankRuns.ReplaceAll(scrubbed, Chr(10) + Chr(10)))
+    kept = JfDetailsTrim(res.blankRuns.ReplaceAll(scrubbed, Chr(10) + Chr(10)))
     capped = JfDetailsCut(kept, maxChars)
     result = JfDetailsTrim(capped)
     if len(result) = 0
@@ -995,17 +1010,12 @@ function JfDetailsClean(raw as dynamic, multiline as boolean, maxChars as intege
     return result
 end function
 
-' `text` cut to `limit` characters, never ending inside a surrogate pair (the headless interpreter holds UTF-16 units, a device whole code points).
+' `text` cut to `limit` characters. The scrub has already dropped every surrogate half (the headless interpreter, which holds UTF-16 units, therefore drops astral characters; a device holds whole code points and keeps them), so a cut cannot split a pair.
 function JfDetailsCut(text as string, limit as integer) as string
     if len(text) <= limit
         return text
     end if
-    cut = left(text, limit)
-    code = asc(right(cut, 1))
-    if code >= 55296 and code <= 56319
-        return left(text, limit - 1)
-    end if
-    return cut
+    return left(text, limit)
 end function
 
 ' Entities decoded once: &#N; (1 to 7 digits), &#xH; (1 to 6 hex digits) and the names amp, lt, gt, quot, apos, nbsp (2 to 8 letters, any case); any other entity stays as written.
@@ -1020,10 +1030,14 @@ function JfDetailsDecode(text as string) as string
             exit while
         end if
         out.push(mid(text, cursor, amp - cursor))
-        semi = instr(amp + 1, text, ";")
+        ' Only the next 10 characters are searched for the closing semicolon: the scan never runs to the end of the text.
+        ahead = mid(text, amp + 1, 10)
+        rel = instr(1, ahead, ";")
+        semi = 0
         decoded = invalid
-        if semi > 0 and semi - amp <= 10
-            decoded = JfDetailsEntity(mid(text, amp + 1, semi - amp - 1))
+        if rel > 0
+            semi = amp + rel
+            decoded = JfDetailsEntity(mid(text, amp + 1, rel - 1))
         end if
         if decoded <> invalid
             out.push(decoded)
@@ -1131,7 +1145,7 @@ function JfDetailsScrub(text as string, multiline as boolean) as string
                 if multiline
                     c = Chr(10)
                 else
-                    keep = false
+                    c = " "
                 end if
             else if code = 9 or code = 13
                 c = " "
@@ -1147,26 +1161,51 @@ function JfDetailsScrub(text as string, multiline as boolean) as string
     return StrictJsonJoin(parts)
 end function
 
-' `text` without the new lines, spaces and Unicode space separators at its ends.
+' `text` without the new lines, spaces and Unicode space separators at its ends. Read in chunks (a character at a time with mid() is O(i) on a device, so a long run of spaces would be quadratic).
 function JfDetailsTrim(text as string) as string
     ranges = NameFoldTrimmedRanges()
+    piece = NameFoldPiece()
+    n = len(text)
     first = 1
-    last = len(text)
-    while first <= last
-        code = asc(mid(text, first, 1))
-        if code = 10 or code = 32 or NameFoldIsTrimmed(code, ranges)
-            first = first + 1
-        else
+    while first <= n
+        chunk = mid(text, first, piece)
+        found = 0
+        for j = 1 to len(chunk)
+            code = asc(mid(chunk, j, 1))
+            if not (code = 10 or code = 32 or NameFoldIsTrimmed(code, ranges))
+                found = j
+                exit for
+            end if
+        end for
+        if found > 0
+            first = first + found - 1
             exit while
         end if
+        first = first + len(chunk)
     end while
+    if first > n
+        return ""
+    end if
+    last = n
     while last >= first
-        code = asc(mid(text, last, 1))
-        if code = 10 or code = 32 or NameFoldIsTrimmed(code, ranges)
-            last = last - 1
-        else
+        start = last - piece + 1
+        if start < first
+            start = first
+        end if
+        chunk = mid(text, start, last - start + 1)
+        found = 0
+        for j = len(chunk) to 1 step -1
+            code = asc(mid(chunk, j, 1))
+            if not (code = 10 or code = 32 or NameFoldIsTrimmed(code, ranges))
+                found = j
+                exit for
+            end if
+        end for
+        if found > 0
+            last = start + found - 1
             exit while
         end if
+        last = start - 1
     end while
     return mid(text, first, last - first + 1)
 end function
@@ -1191,17 +1230,19 @@ function JfParseItemDetails(response as dynamic, asked as dynamic) as object
     if answered = invalid or JfIsWrong(answered)
         return JfBadAnswer()
     end if
-    if not JfSame(JfIdOf(answered), id)
+    canon = JfIdOf(answered)
+    if canon = invalid
+        return JfBadAnswer()
+    end if
+    if not JfSame(canon, id)
         return JfBadAnswer()
     end if
     year = JfAsWhole(JfMember(root, "ProductionYear"), 1, 9999)
     minutes = invalid
     ms = JfFTicksAsMs(root, "RunTimeTicks")
     if ms <> invalid and not JfIsWrong(ms)
-        whole = JfWholeInt(JfFloorDivD(ms, 60000#))
-        if whole >= 1
-            minutes = whole
-        end if
+        ' Checked as a Double before it is an Integer: a tick count near the 64-bit limit must not overflow (more than 100000 minutes is no runtime).
+        minutes = JfAsWhole(JfFloorDivD(ms, 60000#), 1, 100000)
     end if
     return JfOk({ overview: JfDetailsOverview(JfMember(root, "Overview")), year: year, genres: JfDetailsGenres(JfMember(root, "Genres")), runtimeMinutes: minutes })
 end function
