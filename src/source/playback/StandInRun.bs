@@ -147,7 +147,7 @@ function StandInSentGraceMs() as double
     return 3000#
 end function
 
-' What the scene's one-second tick does about a run that is asking: "send" the request (never sent, or sent and lost: the task is idle, past the grace, and has not answered), "wait" (the task is busy, or the
+' What the scene's one-second tick does about a run that is asking (`atMs` is a STEADY clock, the same one StandInRunMarkSent was given: it only measures the grace; a block that is over is StandInRunBlockOver's, on the sitting's clock): "send" the request (never sent, or sent and lost: the task is idle, past the grace, and has not answered), "wait" (the task is busy, or the
 ' request has just been sent), or "none" (the run is not asking). It does not depend on a lineup result: a request-only run emits none.
 function StandInRunSendStep(cover as object, taskState as string, atMs as double) as string
     if cover.status <> "asking"
@@ -166,6 +166,16 @@ function StandInRunSendStep(cover as object, taskState as string, atMs as double
         return "send"
     end if
     return "wait"
+end function
+
+' The dead block is over at `atMs` (the sitting's own time) and the run is still asking: it is done at once ({ kind: "done" }), so it no longer holds a request with the task, is no longer in flight and the tick stops;
+' { kind: "ignore" } otherwise (also for a run that is not asking).
+function StandInRunBlockOver(cover as object, atMs as double) as object
+    if cover.status = "asking" and atMs >= cover.blockEndMs
+        cover.status = "done"
+        return { kind: "done" }
+    end if
+    return { kind: "ignore" }
 end function
 
 ' The request has been given to the task.
