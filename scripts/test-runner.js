@@ -2573,7 +2573,7 @@ section("4zc3 stand-in task declarations", () => {
         "a request is taken (cleared) before its answer is written",
         answer !== null &&
           build !== null &&
-          /m\.top\.standInRequest = \{\}[\s\S]*m\.top\.standInResult = StandInPoolAnswer\(m\.standIn, request\)/.test(
+          /m\.top\.standInRequest = \{\}[\s\S]*answer = StandInPoolAnswer\(m\.standIn, request\)[\s\S]*m\.top\.standInResult = answer/.test(
             answer[1],
           ),
       ],
@@ -2687,7 +2687,7 @@ section("4zc5 stand-in scene hooks", () => {
           /steadyMs = piNowMs\(\)\n\s*taskState = m\.task\.state\n\s*if m\.lineupRunAtMs <> invalid\n\s*if steadyMs - m\.lineupRunAtMs < StandInSentGraceMs\(\)\n\s*taskState = "run"/.test(
             subOf(glue, "standInOnTick"),
           ) &&
-          /StandInRunSendStep\(cover, taskState, steadyMs\) = "send"\n\s*StandInRunMarkSent\(cover, steadyMs\)\n\s*m\.task\.standInRequest = StandInRunRequest\(cover\)\n\s*m\.task\.control = "RUN"/.test(
+          /sendStep = StandInRunSendStep\(cover, taskState, steadyMs\)\n\s*if sendStep = "send"\n\s*StandInRunMarkSent\(cover, steadyMs\)\n\s*m\.task\.standInRequest = StandInRunRequest\(cover\)\n\s*m\.task\.control = "RUN"/.test(
             subOf(glue, "standInOnTick"),
           ) &&
           /StandInGiveUpMs\(\) \/ 1000#/.test(subOf(glue, "standInArm")) &&
@@ -2723,7 +2723,7 @@ section("4zc5 stand-in scene hooks", () => {
       ],
       [
         "an answer is held only when it fits the run's own request (a stale one never overwrites a held one)",
-        /answer = event\.getData\(\)\n\s*if not StandInRunAnswerFits\(cover, answer\)\n\s*return\n\s*end if\n\s*if m\.deadPlan <> invalid\n\s*cover\.held = answer/.test(
+        /answer = event\.getData\(\)\n\s*if not StandInRunAnswerFits\(cover, answer\)\n\s*JfDebugTrace\("standin:stale", invalid, answerIdOf\(answer\)\)\n\s*return\n\s*end if[\s\S]*?if m\.deadPlan <> invalid\n\s*cover\.held = answer/.test(
           subOf(glue, "onStandInResult"),
         ),
       ],
@@ -2766,9 +2766,7 @@ section("4zc5 stand-in scene hooks", () => {
       ],
       [
         "the glue prints nothing, holds no token or address and reads no global",
-        !/\bprint\b|JfDebugTrace|token|baseUrl|address|m\.global/i.test(
-          code(glue),
-        ),
+        !/\bprint\b|token|baseUrl|address|m\.global/i.test(code(glue)),
       ],
     ];
     for (const [name, ok] of checks)
@@ -4627,6 +4625,23 @@ const logNumberReviewed = {
   code: "roUrlTransfer's numeric response or failure code",
   "clock.TotalMilliseconds()":
     "the milliseconds a step took (roTimespan), a duration only",
+  "m.standIn.requestId": "the stand-in request's own counter (1, 2, 3, ...)",
+  "Int((m.air.blockEndMs - nowMs) / 60000#)":
+    "whole minutes left in the dead block (a duration, not a time of day)",
+  "Int((steadyMs - m.standInBeganMs) / 1000#)":
+    "whole seconds since the stand-in run began (steady clock, a duration)",
+  waited: "whole seconds a stand-in wait has lasted (a duration)",
+  "Int((piNowMs() - m.standInBeganMs) / 1000#)":
+    "whole seconds a stand-in run waited (a duration)",
+  "answerIdOf(answer)": "a stand-in answer's request counter, or -1",
+  answerCount: "how many items a stand-in answer holds",
+  laid: "the whole second into a stand-in piece the viewer joins (an offset), or invalid",
+  "m.standIn.pieces.count()": "how many stand-in pieces the lay holds",
+  "m.standIn.failures": "how many stand-in pieces failed (0 to 2)",
+  storeChannels:
+    "how many channels the task's stand-in store holds, or invalid for none",
+  heldChannels:
+    "how many channels the task's stand-in store holds after a run, or invalid",
 };
 const logStageOk = (arg) =>
   /^"[a-z0-9:]+"( \+ (JfDebugWord\([A-Za-z0-9_.]+\)|kind))?$/.test(arg);
