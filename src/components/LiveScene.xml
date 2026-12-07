@@ -41,6 +41,7 @@
     </interface>
     <script type="text/brightscript" uri="pkg:/components/LiveScene.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/GuideModel.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/ChannelMarks.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/SyncScreen.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/ResultGate.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/DeepLink.bs" />

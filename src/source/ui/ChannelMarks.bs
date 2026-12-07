@@ -1,0 +1,617 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The channel marks' logic (Roku channel-marks track, slice A), ported from Fire (REFERENCE: core/ui/.../mark/AssetMarkLoader.kt, MarkInitials.kt and MarkVisual.kt; feature/guide/.../MarkInitials.kt; core/domain/.../LineupViews.kt
+' `ChannelSource.recipeKey()`; spec 27). Pure: no asset, no drawing, no clock. A mark is the channel's logo when its recipe key has a bundled file, else its initials.
+'
+' SHORTCUTS against Fire's Unicode (each is a limit of this port, not of the rules; the catalog's own channel names are ASCII, so only a viewer's own channel name can reach them):
+'   - Fire asks the JVM whether a code point is a letter, a digit or a symbol and maps its case with Locale.ROOT. BrightScript has neither table. A code point is a word part unless it is ASCII punctuation, a control, a
+'     separator, a format mark, a Latin-1 or general punctuation mark, a CJK or fullwidth punctuation mark, or a Latin-1 number (the superscripts and fractions, No; superscripts and number forms elsewhere count as word parts); everything else (every letter of any script, symbols, marks, emoji) is a word part.
+'   - Upper and lower case are mapped for ASCII, Latin-1, Latin Extended-A, the basic Greek letters (alpha to omega, final sigma; accented Greek vowels are NOT mapped) and Cyrillic (the basic, extended and historic letters, the palochka included); a letter of another cased script (Armenian, Georgian, Latin Extended-B and Additional) keeps its own case, so its initial can
+'     differ in case from Fire's. A case mapping that makes more than one code point (a German sharp s) keeps the original, as Fire does.
+'   - A string holds whole code points on a device (UTF-8) and UTF-16 units in the headless interpreter: a surrogate pair is read as one character here, so both give the same answer.
+
+' ---- the bundled files' names (AssetMarkLoader.kt) ----
+
+' The sizes a bundled logo comes in (dp at 2x), and the width in dp of the box a mark is drawn in.
+function MarkBuckets() as object
+    return [32, 48, 64]
+end function
+
+function MarkBoxDp() as float
+    return 50.0
+end function
+
+' The parts of a bundled logo's file name, `sl_<NNN>_<key>_<N>dp.png` or `sl_<NNN>_<key>_mono_<N>dp.png` (NNN three digits, key lower case letters, digits and hyphens, N in MarkBuckets), as
+' { key, variant ("colour" or "mono"), bucket }; invalid for any other name. This is the only way an asset name is ever accepted: nothing else is turned into an asset path (spec 27).
+function MarkFileParts(fileName as dynamic) as dynamic
+    if type(fileName) <> "String" and type(fileName) <> "roString"
+        return invalid
+    end if
+    if Right(fileName, 4) <> ".png" or Left(fileName, 3) <> "sl_"
+        return invalid
+    end if
+    parts = Left(fileName, Len(fileName) - 4).split("_")
+    count = parts.count()
+    if count <> 4 and count <> 5
+        return invalid
+    end if
+    variant = "colour"
+    if count = 5
+        if parts[3] <> "mono"
+            return invalid
+        end if
+        variant = "mono"
+    end if
+    if parts[0] <> "sl" or Len(parts[1]) <> 3 or not MarkAllIn(parts[1], "0123456789")
+        return invalid
+    end if
+    key = parts[2]
+    if Len(key) = 0 or not MarkAllIn(key, "abcdefghijklmnopqrstuvwxyz0123456789-")
+        return invalid
+    end if
+    sizeText = parts[count - 1]
+    if Right(sizeText, 2) <> "dp"
+        return invalid
+    end if
+    digits = Left(sizeText, Len(sizeText) - 2)
+    for each bucket in MarkBuckets()
+        if digits = bucket.toStr()
+            return { key: key, variant: variant, bucket: bucket }
+        end if
+    end for
+    return invalid
+end function
+
+' True when every character of `text` is one of `allowed` (a case-sensitive test: Instr is, with a character this short).
+function MarkAllIn(text as string, allowed as string) as boolean
+    for i = 1 to Len(text)
+        if Instr(1, allowed, Mid(text, i, 1)) = 0
+            return false
+        end if
+    end for
+    return true
+end function
+
+' The recipe key in a bundled logo's file name, or invalid.
+function MarkKeyOfFileName(fileName as dynamic) as dynamic
+    parts = MarkFileParts(fileName)
+    if parts = invalid
+        return invalid
+    end if
+    return parts.key
+end function
+
+' Which render a bundled logo's file name is ("colour" or "mono"), or invalid.
+function MarkVariantOfFileName(fileName as dynamic) as dynamic
+    parts = MarkFileParts(fileName)
+    if parts = invalid
+        return invalid
+    end if
+    return parts.variant
+end function
+
+' The bucket in a bundled logo's file name, or invalid.
+function MarkBucketOfFileName(fileName as dynamic) as dynamic
+    parts = MarkFileParts(fileName)
+    if parts = invalid
+        return invalid
+    end if
+    return parts.bucket
+end function
+
+' The bucket to decode for a box `boxDp` wide at `density` pixels per dp: the smallest of `available` (a list of buckets) whose pixels (twice its N) cover the box, else the largest there is, and invalid when there is none.
+function MarkPickBucket(available as object, boxDp as float, density as float) as dynamic
+    needed = boxDp * density
+    best = invalid
+    largest = invalid
+    for each bucket in available
+        if largest = invalid
+            largest = bucket
+        else if bucket > largest
+            largest = bucket
+        end if
+        if bucket * 2 >= needed
+            if best = invalid
+                best = bucket
+            else if bucket < best
+                best = bucket
+            end if
+        end if
+    end for
+    if best <> invalid
+        return best
+    end if
+    return largest
+end function
+
+' ---- the mark key of a channel (LineupViews.kt ChannelSource.recipeKey()) ----
+
+' The recipe key of a starter or leftovers channel (its logo's name), invalid for any other (a custom channel, one the app cannot read, no channel). A lineup channel has its `source`; a channel the lineup
+' engine builds from a snapshot (LineupFromSnapshot) carries only its id (`starter:<key>` or `leftovers:<key>`) and its identity kind, and the key is read from those two together.
+function MarkKeyOfChannel(channel as dynamic) as dynamic
+    if type(channel) <> "roAssociativeArray"
+        return invalid
+    end if
+    source = channel.lookup("source")
+    if type(source) = "roAssociativeArray"
+        kind = source.lookup("kind")
+        if MarkKindIs(kind, "starter") or MarkKindIs(kind, "leftovers")
+            return MarkTextOrInvalid(source.lookup("recipeKey"))
+        end if
+        return invalid
+    end if
+    identity = channel.lookup("identity")
+    id = channel.lookup("id")
+    if type(identity) <> "roAssociativeArray" or (type(id) <> "String" and type(id) <> "roString")
+        return invalid
+    end if
+    kind = identity.lookup("kind")
+    starterPrefix = "starter:"
+    leftoversPrefix = "leftovers:"
+    if MarkKindIs(kind, "starter") and Left(id, Len(starterPrefix)) = starterPrefix
+        return MarkTextOrInvalid(Mid(id, Len(starterPrefix) + 1))
+    end if
+    if MarkKindIs(kind, "leftovers") and Left(id, Len(leftoversPrefix)) = leftoversPrefix
+        return MarkTextOrInvalid(Mid(id, Len(leftoversPrefix) + 1))
+    end if
+    return invalid
+end function
+
+' Whether a source or identity `kind` (anything, or invalid when the member is missing) is the text `want`.
+function MarkKindIs(kind as dynamic, want as string) as boolean
+    if type(kind) <> "String" and type(kind) <> "roString"
+        return false
+    end if
+    return kind = want
+end function
+
+' The key as text, or invalid for anything that is not non-empty text. It does NOT check the file-name charset (a key is Fire's catalog key, taken as it is): a caller that builds a path or a file name from it must go
+' through MarkKeyOfFileName / MarkFileParts (or MarkAllIn) and never use the key itself as a path.
+function MarkTextOrInvalid(value as dynamic) as dynamic
+    if (type(value) = "String" or type(value) = "roString") and Len(value) > 0
+        return value
+    end if
+    return invalid
+end function
+
+' ---- the initials (MarkInitials.kt) ----
+
+' Two-character initials for a channel called `name` (ChannelMarks "Initials rules"): two or more significant words give the first letters of the first and the last, one word its first two letters, none "?". Never
+' more than two code points.
+function MarkInitialsOf(name as dynamic) as string
+    return MarkByRules(MarkSignificantWords(name))
+end function
+
+' The first word's initials alone, for a channel whose MarkInitialsOf another channel in its band already has; invalid when `name` has fewer than two significant words.
+function MarkFallbackInitialsOf(name as dynamic) as dynamic
+    words = MarkSignificantWords(name)
+    if words.count() > 1
+        return MarkSingleWord(words[0])
+    end if
+    return invalid
+end function
+
+function MarkByRules(words as object) as string
+    if words.count() = 0
+        return "?"
+    end if
+    if words.count() = 1
+        return MarkSingleWord(words[0])
+    end if
+    return MarkUpper(MarkFirstChar(words[0])) + MarkUpper(MarkFirstChar(words[words.count() - 1]))
+end function
+
+' Rule 3: a capital and the next letter in lower case. A one-character word gives one character.
+function MarkSingleWord(word as string) as string
+    chars = MarkChars(word)
+    first = MarkUpper(chars[0])
+    if chars.count() < 2
+        return first
+    end if
+    return first + MarkLower(chars[1])
+end function
+
+function MarkFirstChar(word as string) as string
+    return MarkChars(word)[0]
+end function
+
+' The characters of `text` as strings of one code point each (a surrogate pair is one).
+function MarkChars(text as string) as object
+    out = []
+    count = Len(text)
+    i = 1
+    while i <= count
+        c = Mid(text, i, 1)
+        code = Asc(c)
+        if code >= 55296 and code <= 56319 and i < count
+            low = Asc(Mid(text, i + 1, 1))
+            if low >= 56320 and low <= 57343
+                c = Mid(text, i, 2)
+                i = i + 1
+            end if
+        end if
+        out.push(c)
+        i = i + 1
+    end while
+    return out
+end function
+
+' The code point of a one-character string (a surrogate pair gives its astral code point).
+function MarkCodeOf(c as string) as integer
+    code = Asc(c)
+    if Len(c) = 2 and code >= 55296 and code <= 56319
+        return 65536 + (code - 55296) * 1024 + (Asc(Mid(c, 2, 1)) - 56320)
+    end if
+    return code
+end function
+
+' The words of `name` without stop words, punctuation or apostrophes; hyphens and other punctuation split words. Only the first 400 characters are read (the lineup cuts a name at 80 already), cut at a code point boundary.
+function MarkSignificantWords(name as dynamic) as object
+    words = []
+    if type(name) <> "String" and type(name) <> "roString"
+        return words
+    end if
+    current = ""
+    for each c in MarkChars(MarkCut(name, 400))
+        code = MarkCodeOf(c)
+        if code = 39 or code = 8217
+            ' an apostrophe is dropped and does not split
+        else if MarkIsWordPart(code)
+            current = current + c
+        else if current <> ""
+            words.push(current)
+            current = ""
+        end if
+    end for
+    if current <> ""
+        words.push(current)
+    end if
+    kept = []
+    for each word in words
+        if not MarkIsStopWord(word)
+            kept.push(word)
+        end if
+    end for
+    return kept
+end function
+
+' The first `limit` characters of `text`, never ending inside a surrogate pair (a lone high surrogate is no character): the headless interpreter holds UTF-16 units, a device whole code points.
+function MarkCut(text as string, limit as integer) as string
+    if Len(text) <= limit
+        return text
+    end if
+    cut = Left(text, limit)
+    code = Asc(Right(cut, 1))
+    if code >= 55296 and code <= 56319
+        return Left(text, limit - 1)
+    end if
+    return cut
+end function
+
+function MarkIsStopWord(word as string) as boolean
+    low = MarkLowerAll(word)
+    return low = "the" or low = "a" or low = "an" or low = "of" or low = "in" or low = "and"
+end function
+
+' Lower case of a whole word, for the stop-word test: ASCII only is enough (every stop word is ASCII, and a word with another character in it cannot be one).
+function MarkLowerAll(word as string) as string
+    return LCase(word)
+end function
+
+' Whether a code point is part of a word: a letter, a digit, a mark or a symbol (see the shortcuts at the top).
+function MarkIsWordPart(code as integer) as boolean
+    if code < 128
+        if (code >= 48 and code <= 57) or (code >= 65 and code <= 90) or (code >= 97 and code <= 122)
+            return true
+        end if
+        ' ASCII symbols are word parts, as Fire's (Sm, Sc, Sk): $ + < = > ^ ` | ~
+        return code = 36 or code = 43 or code = 60 or code = 61 or code = 62 or code = 94 or code = 96 or code = 124 or code = 126
+    end if
+    ranges = MarkNonWordRanges()
+    for i = 0 to ranges.count() - 2 step 2
+        if code >= ranges[i] and code <= ranges[i + 1]
+            return false
+        end if
+    end for
+    return true
+end function
+
+' Inclusive pairs of the code points at or above 128 that are not word parts: controls, Latin-1 punctuation and numbers, general punctuation and format marks, CJK and fullwidth punctuation, the byte order mark.
+function MarkNonWordRanges() as object
+    return [
+        128, 161,
+        5760, 5760,
+        167, 167,
+        171, 171,
+        173, 173,
+        178, 179,
+        182, 183,
+        185, 185,
+        187, 191,
+        8192, 8259,
+        8261, 8273,
+        8275, 8303,
+        12288, 12291,
+        12296, 12305,
+        12308, 12319,
+        12336, 12336,
+        12349, 12349,
+        65279, 65279,
+        65281, 65283,
+        65285, 65290,
+        65292, 65295,
+        65306, 65307,
+        65311, 65312,
+        65339, 65341,
+        65343, 65343,
+        65371, 65371,
+        65373, 65381
+    ]
+end function
+
+' ---- case (Locale.ROOT, for the scripts listed at the top) ----
+
+' `c` (one code point) in upper case, or `c` itself when the mapping is not one code point or the script is not covered.
+function MarkUpper(c as string) as string
+    code = MarkCodeOf(c)
+    mapped = MarkUpperCode(code)
+    if mapped = code
+        return c
+    end if
+    return MarkFromCode(mapped)
+end function
+
+function MarkLower(c as string) as string
+    code = MarkCodeOf(c)
+    mapped = MarkLowerCode(code)
+    if mapped = code
+        return c
+    end if
+    return MarkFromCode(mapped)
+end function
+
+function MarkFromCode(code as integer) as string
+    return Chr(code)
+end function
+
+function MarkUpperCode(code as integer) as integer
+    if code >= 97 and code <= 122
+        return code - 32
+    end if
+    if code < 181
+        return code
+    end if
+    if code = 181
+        return 924
+    end if
+    if code >= 224 and code <= 254 and code <> 247
+        return code - 32
+    end if
+    if code = 255
+        return 376
+    end if
+    ' Latin Extended-A: pairs (even upper, odd lower) except the ones in the middle and the multi-code-point ones, which stay.
+    if code >= 256 and code <= 311
+        if code = 304 or code = 305
+            if code = 305
+                return 73
+            end if
+            return code
+        end if
+        if code mod 2 = 1
+            return code - 1
+        end if
+        return code
+    end if
+    if code >= 314 and code <= 328
+        if code mod 2 = 0
+            return code - 1
+        end if
+        return code
+    end if
+    if code >= 330 and code <= 375
+        if code mod 2 = 1
+            return code - 1
+        end if
+        return code
+    end if
+    if code = 378 or code = 380 or code = 382
+        return code - 1
+    end if
+    if code = 383
+        return 83
+    end if
+    ' Greek: lower case alpha to omega (final sigma too); accented vowels are left.
+    if code >= 945 and code <= 969
+        if code = 962
+            return 931
+        end if
+        return code - 32
+    end if
+    ' Cyrillic
+    if code >= 1072 and code <= 1103
+        return code - 32
+    end if
+    if code >= 1104 and code <= 1119
+        return code - 80
+    end if
+    if code = 1231
+        return 1216
+    end if
+    if (code >= 1120 and code <= 1153) or (code >= 1162 and code <= 1215) or (code >= 1217 and code <= 1327)
+        if code >= 1217 and code <= 1230
+            if code mod 2 = 0
+                return code - 1
+            end if
+            return code
+        end if
+        if code mod 2 = 1
+            return code - 1
+        end if
+        return code
+    end if
+    return code
+end function
+
+function MarkLowerCode(code as integer) as integer
+    if code >= 65 and code <= 90
+        return code + 32
+    end if
+    if code < 192
+        return code
+    end if
+    if code >= 192 and code <= 222 and code <> 215
+        return code + 32
+    end if
+    if code >= 256 and code <= 311
+        if code = 304 or code = 305
+            return code
+        end if
+        if code mod 2 = 0
+            return code + 1
+        end if
+        return code
+    end if
+    if code >= 313 and code <= 327
+        if code mod 2 = 1
+            return code + 1
+        end if
+        return code
+    end if
+    if code >= 330 and code <= 375
+        if code mod 2 = 0
+            return code + 1
+        end if
+        return code
+    end if
+    if code = 376
+        return 255
+    end if
+    if code = 377 or code = 379 or code = 381
+        return code + 1
+    end if
+    if code >= 913 and code <= 937 and code <> 930
+        return code + 32
+    end if
+    if code >= 1040 and code <= 1071
+        return code + 32
+    end if
+    if code >= 1024 and code <= 1039
+        return code + 80
+    end if
+    if code = 1216
+        return 1231
+    end if
+    if (code >= 1120 and code <= 1153) or (code >= 1162 and code <= 1215) or (code >= 1217 and code <= 1327)
+        if code >= 1217 and code <= 1230
+            if code mod 2 = 1
+                return code + 1
+            end if
+            return code
+        end if
+        if code mod 2 = 0
+            return code + 1
+        end if
+        return code
+    end if
+    return code
+end function
+
+' ---- the bands and the guide's clash rule (feature/guide MarkInitials.kt) ----
+
+' The whole number of a channel number (any number type, cut to a whole one), 1000000 (the last band, "beyond") for a number of a million or more, and 0 for anything else, a numeric STRING included, deliberately (a row with no usable number is in the first band and sorts first): a number that is not an integer cannot abort the guide.
+function MarkNumberOf(value as dynamic) as integer
+    kind = type(value)
+    if kind = "Integer" or kind = "roInt" or kind = "roInteger"
+        return value
+    end if
+    if kind = "Float" or kind = "roFloat" or kind = "Double" or kind = "roDouble" or kind = "LongInteger" or kind = "roLongInteger"
+        if value >= 1000000
+            return 1000000
+        end if
+        if value > -1000000
+            return Int(value)
+        end if
+    end if
+    return 0
+end function
+
+' The band a channel number falls in: a band per hundred from "kids" (1 to 99) to "premium" (500 to 599), then "beyond" (Fire's Custom, 600 and up; not named "custom" because the repo keeps that word to the one place that
+' draws a custom channel).
+function MarkBandOf(value as dynamic) as string
+    number = MarkNumberOf(value)
+    if number < 1
+        return "kids"
+    end if
+    bands = ["kids", "general", "drama", "genre", "world", "premium"]
+    index = number \ 100
+    if index < bands.count()
+        return bands[index]
+    end if
+    return "beyond"
+end function
+
+' The initials of each channel in `channels` ({ id, number, name }), as { <id>: initials }. Each band is processed in number order (then name). A channel whose initials are already taken in its band takes its first word
+' alone INSTEAD, whether or not that is taken too (Fire's assignInitials does exactly this: its tests give two channels the same fallback, "Si" and "Si"); a name with fewer than two significant words has no
+' fallback and keeps the initials it has. Never more than two code points; an empty name gives "?".
+function MarkAssignInitials(channels as object) as object
+    result = {}
+    result.SetModeCaseSensitive()
+    bands = {}
+    for each channel in channels
+        band = MarkBandOf(channel.number)
+        if not bands.doesExist(band)
+            bands[band] = []
+        end if
+        bands[band].push(channel)
+    end for
+    for each band in bands.keys()
+        taken = {}
+        taken.SetModeCaseSensitive()
+        for each channel in MarkSortedByNumber(bands[band])
+            initials = MarkInitialsOf(channel.name)
+            if taken.doesExist(initials)
+                fallback = MarkFallbackInitialsOf(channel.name)
+                if fallback <> invalid
+                    initials = fallback
+                end if
+            end if
+            taken[initials] = true
+            result[channel.id] = initials
+        end for
+    end for
+    return result
+end function
+
+' `channels` by number, then name (code unit by code unit, Kotlin's String.compareTo), stable. An insertion sort: a band holds a few dozen channels at most.
+function MarkSortedByNumber(channels as object) as object
+    out = []
+    for each channel in channels
+        position = out.count()
+        out.push(channel)
+        while position > 0
+            if MarkBefore(channel, out[position - 1])
+                out[position] = out[position - 1]
+                out[position - 1] = channel
+                position = position - 1
+            else
+                position = 0
+            end if
+        end while
+    end for
+    return out
+end function
+
+function MarkBefore(a as object, b as object) as boolean
+    if MarkNumberOf(a.number) <> MarkNumberOf(b.number)
+        return MarkNumberOf(a.number) < MarkNumberOf(b.number)
+    end if
+    return MarkNameText(a.name) < MarkNameText(b.name)
+end function
+
+function MarkNameText(name as dynamic) as string
+    if type(name) = "String" or type(name) = "roString"
+        return name
+    end if
+    return ""
+end function

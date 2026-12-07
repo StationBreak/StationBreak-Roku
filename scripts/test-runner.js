@@ -2071,6 +2071,7 @@ section("4r lineup from snapshot", () => {
       staged("app", "ViewerChoices"),
       staged("app", "StandInPool"),
       staged("app", "LineupFromSnapshot"),
+      staged("ui", "ChannelMarks"),
       staged("ui", "GuideModel"),
       staged("playback", "PlaybackUrl"),
       staged("playback", "PlaybackOnAir"),
@@ -2190,6 +2191,7 @@ section("4n9 channels model", () => {
         ...core,
         path.join(staging, "core", "LineupEdits.brs"),
         path.join(staging, "app", "ViewerChoices.brs"),
+        path.join(staging, "ui", "ChannelMarks.brs"),
         path.join(staging, "ui", "ChannelsModel.brs"),
         path.join(staging, "ui", "ChannelsWindow.brs"),
         path.join(root, "tests", "channelsmodel.test.brs"),
@@ -2201,7 +2203,7 @@ section("4n9 channels model", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 242 &&
+      ran >= 246 &&
       !out.includes("FAIL");
     record(
       "channels model",
@@ -2394,7 +2396,13 @@ jellyfinSection(
 jellyfinSection(
   "4y sync now",
   "sync now",
-  ["app/SyncPolicy", "app/SyncRefresh", "ui/GuideModel", "app/SyncNow"],
+  [
+    "app/SyncPolicy",
+    "app/SyncRefresh",
+    "ui/ChannelMarks",
+    "ui/GuideModel",
+    "app/SyncNow",
+  ],
   "syncnow.test.brs",
   150,
 );
@@ -2458,6 +2466,15 @@ jellyfinSection(
   [...dayCoreFiles.map((f) => `core/${f}`), "core/GapFill", "core/StandIn"],
   "standin.test.brs",
   18,
+);
+
+// Channel marks, slice A (Roku channel-marks track): ui/ChannelMarks.bs, pure: the bundled files' names, the bucket pick, the mark key of a channel, the initials and the guide's clash rule, against Fire's own tests. The row models carry the key (guide model, channels model).
+jellyfinSection(
+  "4zh channel marks",
+  "channel marks",
+  ["ui/ChannelMarks"],
+  "channelmarks.test.brs",
+  80,
 );
 
 // Info panel details, c1: playback/ItemDetailsReduce.bs, pure: what the fetch task hands back (the cleaned details, or a failure that holds no server text).
@@ -2820,6 +2837,7 @@ jellyfinSection(
   "4zg info panel",
   "info panel",
   [
+    "ui/ChannelMarks",
     "ui/GuideModel",
     "ui/InfoPanel",
     "playback/TransportMath",
@@ -2874,7 +2892,7 @@ jellyfinSection(
   "pause and seek on a live channel",
   ["playback/TransportMath", "playback/LiveTransport"],
   "livetransport.test.brs",
-  47,
+  55,
 );
 
 jellyfinSection(
@@ -3587,6 +3605,7 @@ function runUiTest(label, testFile, minimumChecks) {
       path.join(root, "node_modules", ".bin", "brs"),
       [
         path.join(staging, "GuideModel.brs"),
+        path.join(staging, "ChannelMarks.brs"),
         path.join(staging, "DemoLineup.brs"),
         path.join(root, "tests", testFile),
       ],
@@ -3610,7 +3629,7 @@ section("6 demo lineup", () => {
 });
 
 section("6b guide model", () => {
-  runUiTest("guide model", "guidemodel.test.brs", 439);
+  runUiTest("guide model", "guidemodel.test.brs", 445);
 });
 
 // 6c. The Jellyfin playback content and the "what to play now" decisions (src/source/playback/). It uses StrictId from the core and
@@ -3622,6 +3641,7 @@ section("6c playback", () => {
       path.join(root, "node_modules", ".bin", "brs"),
       [
         path.join(staging, "core", "CanonicalId.brs"),
+        path.join(staging, "ui", "ChannelMarks.brs"),
         path.join(staging, "ui", "GuideModel.brs"),
         path.join(staging, "playback", "PlaybackUrl.brs"),
         path.join(staging, "playback", "PlaybackOnAir.brs"),
@@ -4264,6 +4284,7 @@ section("6e boxed values", () => {
         "StudioFold2",
         ...holdCoreFiles,
       ].map((name) => path.join(staging, "core", `${name}.brs`)),
+      path.join(staging, "ui", "ChannelMarks.brs"),
       path.join(staging, "ui", "GuideModel.brs"),
       path.join(staging, "ui", "DemoLineup.brs"),
     ];
@@ -6215,7 +6236,7 @@ section("6q component script closure", () => {
         /m\.placeKept = true\s+t = LiveTransportNew\([^\n]*\)\s+t\.mode = "behind"\s+t\.paused = true[\s\S]*m\.pauseOnPlay = true/.test(
           restore,
         ) &&
-        /if m\.pauseOnPlay\s+m\.pauseOnPlay = false\s+m\.video\.control = "pause"/.test(
+        /if m\.pauseOnPlay or LiveTransportRepause\(m\.transport, state, m\.hasStream\)\s+m\.pauseOnPlay = false\s+m\.video\.control = "pause"/.test(
           fnBody("onVideoState"),
         ) &&
         /m\.pauseOnPlay = false/.test(stop) &&
@@ -6371,6 +6392,22 @@ section("6q component script closure", () => {
       );
     })(),
     "the guide's Exit no longer sets exitRequested last in its branch, the field lost alwaysNotify, main.bs stopped observing the live scene's own field or the scene's alias, or main.bs decides the exit event without ExitRequestIs",
+  );
+  // Device finding (stick, main b056829): a step while paused seeks, and the seek made the player play on while the transport still said paused. The rule that reconciles them is LiveTransportRepause (tested directly); here only
+  // that the player's "playing" asks it, in the same branch that pauses a restored place again.
+  record(
+    "the player's playing state asks LiveTransportRepause and pauses again (source-pinned)",
+    (() => {
+      const at = scene.indexOf('else if state = "playing"');
+      const body = scene.slice(
+        at,
+        scene.indexOf('else if state = "buffering"', at),
+      );
+      return /if m\.pauseOnPlay or LiveTransportRepause\(m\.transport, state, m\.hasStream\)\s+(?:'.*\n\s*)*m\.pauseOnPlay = false\s+m\.video\.control = "pause"\s+sendReport\(\{ type: "Paused", positionMs: currentPlayerMs\(\) \}\)/.test(
+        body,
+      );
+    })(),
+    "(source-pinned) the player's playing state no longer pauses again while the transport is paused (a step's seek makes the picture run on under a Paused label); the stick is the only real behavioural check of it",
   );
   // Item details for the info panel (a new authenticated request path): the request carries the token in the header only (authHeader), asks for nothing but the overview and genres, and the parser and its text cleaners
   // log nothing (no print and no JfDebug call), so no id or text from the server can reach a log.
@@ -7009,6 +7046,7 @@ const sectionWeights = {
   "4zd last channel": 1,
   "4zf exit request": 1,
   "4zg info panel": 1,
+  "4zh channel marks": 1,
   "4zi item details reduce": 1,
   "9t playback reporting pause and lifecycle": 1,
   "9u playback reporting visit": 1,
