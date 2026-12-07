@@ -921,3 +921,329 @@ function JfParsePlaybackInfo(response as dynamic) as object
     end for
     return JfOk({ sources: sources, playSessionId: playSession, errorCode: errorCode })
 end function
+
+' ---------------------------------------------------------------------------------------------------------------
+' Item details for the info panel (the reference's ItemDetailsMapper.kt and ServerText.kt, `overview` and `genres`)
+' ---------------------------------------------------------------------------------------------------------------
+' The overview and genres are free text from the server: untrusted. Like the reference's ServerText: the input is cut first so no step does unbounded work;
+' line-break tags (br, the end of p, div and li, the start of li) become a new line (a space in a genre), every other tag is dropped, entities are decoded ONCE
+' (after the tags, so an entity cannot smuggle a tag in); control, bidi and other format characters (except ZWJ and ZWNJ) and any half of a surrogate pair are removed;
+' tab and a lone carriage return become a space; three or more new lines become two; the ends are trimmed and the text is capped. SHORTCUTS: a run of combining marks is
+' not capped (the reference caps it at 4); a numeric entity above U+FFFF is dropped, not decoded; a raw line break inside a genre is a space (the reference drops it). The result is DISPLAY TEXT for a plain Label only: never a URL, a markup node, a path or a log line. An odd value drops its own detail and never the whole answer.
+
+function JfMaxOverviewChars() as integer
+    return 1500
+end function
+
+function JfMaxGenres() as integer
+    return 5
+end function
+
+function JfMaxGenreChars() as integer
+    return 40
+end function
+
+' How much raw text is looked at before the cap: room for markup and entities, but bounded.
+function JfDetailsInputFactor() as integer
+    return 8
+end function
+
+' The overview as safe text, or invalid when nothing readable is left (or the value is not text).
+function JfDetailsOverview(raw as dynamic) as dynamic
+    return JfDetailsClean(raw, true, JfMaxOverviewChars(), JfDetailsRegexes())
+end function
+
+' The three regular expressions of the cleaning, made once per parse: { lineBreaks, tags, blankRuns }.
+function JfDetailsRegexes() as object
+    return {
+        lineBreaks: CreateObject("roRegex", "<br\s*/?>|</(?:p|div|li)\s*>|<li\b[^<>]*>", "i"),
+        tags: CreateObject("roRegex", "<[^<>]*>", ""),
+        blankRuns: CreateObject("roRegex", Chr(10) + "{3,}", "")
+    }
+end function
+
+' The raw text cut to room for markup and entities around `maxChars` characters, before any other step: the one bound on the work.
+function JfDetailsBound(raw as string, maxChars as integer) as string
+    return left(raw, maxChars * JfDetailsInputFactor())
+end function
+
+' At most JfMaxGenres() genres, each safe, on one line and at most JfMaxGenreChars() characters; entries that are not text, or are blank once cleaned, are dropped.
+function JfDetailsGenres(raw as dynamic) as object
+    out = []
+    if type(raw) <> "roArray"
+        return out
+    end if
+    res = JfDetailsRegexes()
+    examined = 0
+    for each entry in raw
+        ' A fixed number of entries is looked at whatever they clean to (blanks do not count as kept, but they are not free either).
+        if out.count() >= JfMaxGenres() or examined >= JfMaxGenres() * 4
+            exit for
+        end if
+        examined = examined + 1
+        cleaned = JfDetailsClean(entry, false, JfMaxGenreChars(), res)
+        if cleaned <> invalid
+            out.push(cleaned)
+        end if
+    end for
+    return out
+end function
+
+function JfDetailsClean(raw as dynamic, multiline as boolean, maxChars as integer, res as object) as dynamic
+    if not JfIsText(raw)
+        return invalid
+    end if
+    bounded = JfDetailsBound(raw, maxChars)
+    breakTo = " "
+    if multiline
+        breakTo = Chr(10)
+    end if
+    unmarked = res.tags.ReplaceAll(res.lineBreaks.ReplaceAll(bounded, breakTo), "")
+    text = JfDetailsDecode(unmarked).Replace(Chr(13) + Chr(10), Chr(10))
+    scrubbed = JfDetailsScrub(text, multiline)
+    kept = JfDetailsTrim(res.blankRuns.ReplaceAll(scrubbed, Chr(10) + Chr(10)))
+    capped = JfDetailsCut(kept, maxChars)
+    result = JfDetailsTrim(capped)
+    if len(result) = 0
+        return invalid
+    end if
+    return result
+end function
+
+' `text` cut to `limit` characters. The scrub has already dropped every surrogate half (the headless interpreter, which holds UTF-16 units, therefore drops astral characters; a device holds whole code points and keeps them), so a cut cannot split a pair.
+function JfDetailsCut(text as string, limit as integer) as string
+    if len(text) <= limit
+        return text
+    end if
+    return left(text, limit)
+end function
+
+' Entities decoded once: &#N; (1 to 7 digits), &#xH; (1 to 6 hex digits) and the names amp, lt, gt, quot, apos, nbsp (2 to 8 letters, any case); any other entity stays as written.
+' A code point of 0, a surrogate, one above 0x10FFFF or one above U+FFFF decodes to nothing.
+function JfDetailsDecode(text as string) as string
+    out = []
+    cursor = 1
+    while true
+        amp = instr(cursor, text, "&")
+        if amp = 0
+            out.push(mid(text, cursor))
+            exit while
+        end if
+        out.push(mid(text, cursor, amp - cursor))
+        ' Only the next 10 characters are searched for the closing semicolon: the scan never runs to the end of the text.
+        ahead = mid(text, amp + 1, 10)
+        rel = instr(1, ahead, ";")
+        semi = 0
+        decoded = invalid
+        if rel > 0
+            semi = amp + rel
+            decoded = JfDetailsEntity(mid(text, amp + 1, rel - 1))
+        end if
+        if decoded <> invalid
+            out.push(decoded)
+            cursor = semi + 1
+        else
+            out.push("&")
+            cursor = amp + 1
+        end if
+    end while
+    return StrictJsonJoin(out)
+end function
+
+' The text an entity body ("amp", "#38", "#x26") stands for, or invalid when it is not an entity of the forms above.
+function JfDetailsEntity(body as string) as dynamic
+    n = len(body)
+    if n < 2
+        return invalid
+    end if
+    if left(body, 1) = "#"
+        isHex = lcase(mid(body, 2, 1)) = "x"
+        digits = mid(body, 2)
+        limit = 7
+        base = 10
+        if isHex
+            digits = mid(body, 3)
+            limit = 6
+            base = 16
+        end if
+        if len(digits) < 1 or len(digits) > limit
+            return invalid
+        end if
+        value = 0
+        for i = 1 to len(digits)
+            d = JfDetailsDigit(mid(digits, i, 1), base)
+            if d < 0
+                return invalid
+            end if
+            value = value * base + d
+        end for
+        if value < 1 or value > 65535 or (value >= 55296 and value <= 57343)
+            return ""
+        end if
+        return Chr(value)
+    end if
+    if n > 8
+        return invalid
+    end if
+    for i = 1 to n
+        code = asc(mid(body, i, 1))
+        if not ((code >= 65 and code <= 90) or (code >= 97 and code <= 122))
+            return invalid
+        end if
+    end for
+    name = lcase(body)
+    if name = "amp"
+        return "&"
+    else if name = "lt"
+        return "<"
+    else if name = "gt"
+        return ">"
+    else if name = "quot"
+        return Chr(34)
+    else if name = "apos"
+        return "'"
+    else if name = "nbsp"
+        return " "
+    end if
+    return invalid
+end function
+
+' The value of one digit character in `base` (10 or 16), -1 when it is not one.
+function JfDetailsDigit(c as string, base as integer) as integer
+    code = asc(c)
+    if code >= 48 and code <= 57
+        return code - 48
+    end if
+    if base = 16
+        if code >= 97 and code <= 102
+            return code - 87
+        end if
+        if code >= 65 and code <= 70
+            return code - 55
+        end if
+    end if
+    return -1
+end function
+
+' Controls, format characters (not ZWJ or ZWNJ) and any half of a surrogate pair removed; tab and a lone carriage return become a space; a new line stays in a
+' multiline text and goes from a one-line one; the line and paragraph separators are a new line, or nothing in a one-line text.
+function JfDetailsScrub(text as string, multiline as boolean) as string
+    stripped = NameFoldStrippedRanges()
+    piece = NameFoldPiece()
+    parts = []
+    n = len(text)
+    start = 1
+    while start <= n
+        chunk = mid(text, start, piece)
+        for j = 1 to len(chunk)
+            c = mid(chunk, j, 1)
+            code = asc(c)
+            keep = true
+            if code >= 55296 and code <= 57343
+                keep = false
+            else if code = 10 or code = 8232 or code = 8233
+                if multiline
+                    c = Chr(10)
+                else
+                    c = " "
+                end if
+            else if code = 9 or code = 13
+                c = " "
+            else if NameFoldIsStripped(code, stripped)
+                keep = false
+            end if
+            if keep
+                parts.push(c)
+            end if
+        end for
+        start = start + piece
+    end while
+    return StrictJsonJoin(parts)
+end function
+
+' `text` without the new lines, spaces and Unicode space separators at its ends. Read in chunks (a character at a time with mid() is O(i) on a device, so a long run of spaces would be quadratic).
+function JfDetailsTrim(text as string) as string
+    ranges = NameFoldTrimmedRanges()
+    piece = NameFoldPiece()
+    n = len(text)
+    first = 1
+    while first <= n
+        chunk = mid(text, first, piece)
+        found = 0
+        for j = 1 to len(chunk)
+            code = asc(mid(chunk, j, 1))
+            if not (code = 10 or code = 32 or NameFoldIsTrimmed(code, ranges))
+                found = j
+                exit for
+            end if
+        end for
+        if found > 0
+            first = first + found - 1
+            exit while
+        end if
+        first = first + len(chunk)
+    end while
+    if first > n
+        return ""
+    end if
+    last = n
+    while last >= first
+        start = last - piece + 1
+        if start < first
+            start = first
+        end if
+        chunk = mid(text, start, last - start + 1)
+        found = 0
+        for j = len(chunk) to 1 step -1
+            code = asc(mid(chunk, j, 1))
+            if not (code = 10 or code = 32 or NameFoldIsTrimmed(code, ranges))
+                found = j
+                exit for
+            end if
+        end for
+        if found > 0
+            last = start + found - 1
+            exit while
+        end if
+        last = start - 1
+    end while
+    return mid(text, first, last - first + 1)
+end function
+
+' The answer to GET Items/{id} (JfReqItemDetails): { ok: true, value: { overview (text or invalid), year (a whole number 1 to 9999 or invalid), genres (a list of text, maybe
+' empty), runtimeMinutes (a whole number of minutes, 1 or more, or invalid) } }. `asked` is the id that was asked for: an answer about another id is NotJellyfin (the panel
+' would show another item's text). A 401 is SessionExpired (the call is token-bearing). The text is untrusted and cleaned (see above); an odd field drops only itself.
+function JfParseItemDetails(response as dynamic, asked as dynamic) as object
+    id = JfIdOf(asked)
+    if id = invalid
+        return JfFail("Unknown")
+    end if
+    body = JfBodyOf(response, true, JfMaxBodyBytes())
+    if not body.ok
+        return body
+    end if
+    root = JfJsonRoot(body.value)
+    if root = invalid
+        return JfBadAnswer()
+    end if
+    answered = JfFText(root, "Id")
+    if answered = invalid or JfIsWrong(answered)
+        return JfBadAnswer()
+    end if
+    canon = JfIdOf(answered)
+    if canon = invalid
+        return JfBadAnswer()
+    end if
+    if not JfSame(canon, id)
+        return JfBadAnswer()
+    end if
+    year = JfAsWhole(JfMember(root, "ProductionYear"), 1, 9999)
+    minutes = invalid
+    ms = JfFTicksAsMs(root, "RunTimeTicks")
+    if ms <> invalid and not JfIsWrong(ms)
+        ' Checked as a Double before it is an Integer: a tick count near the 64-bit limit must not overflow (more than 100000 minutes is no runtime).
+        minutes = JfAsWhole(JfFloorDivD(ms, 60000#), 1, 100000)
+    end if
+    return JfOk({ overview: JfDetailsOverview(JfMember(root, "Overview")), year: year, genres: JfDetailsGenres(JfMember(root, "Genres")), runtimeMinutes: minutes })
+end function
+

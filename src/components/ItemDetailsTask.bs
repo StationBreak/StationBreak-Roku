@@ -1,0 +1,34 @@
+' Asks the server about one item for the info panel and hands back only the reduced answer. See ItemDetailsTask.xml. Unverified on a device. NOTHING in this file prints.
+
+sub init()
+    m.top.functionName = "fetch"
+end sub
+
+' Runs on the task's own thread.
+sub fetch()
+    itemId = m.top.itemId
+    session = taskStoredSession()
+    if m.top.cancel or session = invalid
+        m.top.result = itemDetailsNotSent(itemId)
+        return
+    end if
+    asked = JfReqItemDetails(session.userId, itemId)
+    if not asked.ok
+        m.top.result = ItemDetailsReduce(itemId, asked)
+        return
+    end if
+    request = asked.value
+    ' A hung server must not hold the panel's loading placeholder for the transport's 30 s: the plan's 3 s.
+    request.timeoutMs = 3000
+    ' Just before the send, and not after the request was built from the first read: the stored session and the scene's own must still be this one.
+    if m.top.cancel or not taskSessionStill(session)
+        m.top.result = itemDetailsNotSent(itemId)
+        return
+    end if
+    m.top.result = ItemDetailsReduce(itemId, JfRunCall(request, session, "itemDetails", { asked: itemId }))
+end sub
+
+' The outcome "nothing was sent": its own kind, never a failure of the call.
+function itemDetailsNotSent(itemId as string) as object
+    return ItemDetailsReduce(itemId, { ok: false, reason: "NotSent", causes: [] })
+end function
