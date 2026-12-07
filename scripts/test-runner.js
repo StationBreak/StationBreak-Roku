@@ -2567,12 +2567,120 @@ section("4zc3 stand-in task declarations", () => {
 // BoardRatings.bs, from the reference's AndroidTvRatingsTest and BoardRatingsTest at the table level. Unwired: the rating map reads them in slice 1b.
 section("4n9b rating tables data", () => {
   try {
-    const { checkRatingTablesData } = require("./gen-ratings");
+    const {
+      checkRatingTablesData,
+      readSystems,
+      requireExpected,
+    } = require("./gen-ratings");
     const { ok } = checkRatingTablesData();
     record(
       "rating tables data is what node scripts/gen-ratings.js gives",
       ok,
       "src/source/core/RatingTablesData.bs differs from node scripts/gen-ratings.js (run it and commit the result)",
+    );
+    // The generator reads a small subset of Kotlin and must refuse everything else: the check above only compares the generator with itself, so these fixtures
+    // show that a reference it cannot read fails with "reference changed" and is never silently read as less.
+    const wrap = (decl, body, rest = "") =>
+      `${decl}\n        listOf(\n${body}\n        )${rest}\n    private fun system(`;
+    const good = `            system(listOf("AR"), rating(0, "ATP"), rating(13, "SAM 13")),`;
+    const plain = (body) => wrap("val SYSTEMS: List<System> =", body);
+    const fixtures = [
+      [
+        "a stray token between two arguments",
+        plain(`            system(listOf("AR"), rating(0 "ATP")),`),
+      ],
+      [
+        "an argument that is not followed by , or )",
+        plain(`            system(listOf("AR") rating(0, "ATP")),`),
+      ],
+      [
+        "a lower-case country",
+        plain(`            system(listOf("ar"), rating(0, "ATP")),`),
+      ],
+      [
+        "a country of three letters",
+        plain(`            system(listOf("ARG"), rating(0, "ATP")),`),
+      ],
+      [
+        "an age hint that is a string",
+        plain(`            system(listOf("AR"), rating("0", "ATP")),`),
+      ],
+      [
+        "a rating with no spelling",
+        plain(`            system(listOf("AR"), rating(0)),`),
+      ],
+      ["a system with no ratings", plain(`            system(listOf("AR")),`)],
+      [
+        "a string with a backslash",
+        plain(`            system(listOf("AR"), rating(0, "A\\B")),`),
+      ],
+      [
+        "a call that is not a system",
+        plain(`            other(listOf("AR"), rating(0, "ATP")),`),
+      ],
+      [
+        "text that ends inside a call",
+        'val SYSTEMS: List<System> =\n listOf(\n system(listOf("AR"), rating(0, "ATP")\nprivate fun system(',
+      ],
+      [
+        "a missing private fun system(",
+        `val SYSTEMS: List<System> =\n        listOf(\n${good}\n        )\n`,
+      ],
+      ["a missing SYSTEMS", "private fun system("],
+      [
+        "something before listOf (EXTRA + listOf)",
+        wrap("val SYSTEMS: List<System> = EXTRA +", good),
+      ],
+      [
+        "a second list after the first (plus listOf)",
+        wrap(
+          "val SYSTEMS: List<System> =",
+          good,
+          ` plus listOf(system(listOf("DE"), rating(0, "X")))`,
+        ),
+      ],
+      [
+        "text after the list",
+        wrap("val SYSTEMS: List<System> =", good, " + extra"),
+      ],
+    ];
+    const refused = fixtures.filter(([, text]) => {
+      try {
+        readSystems(text);
+        return true;
+      } catch (e) {
+        return !/^reference changed: /.test(e.message);
+      }
+    });
+    record(
+      "the rating tables generator refuses every Kotlin it cannot read with 'reference changed'",
+      refused.length === 0,
+      `read or failed another way: ${refused.map(([n]) => n).join("; ")}`,
+    );
+    let sized = false;
+    try {
+      requireExpected(readSystems(plain(good)));
+    } catch (e) {
+      sized = /^reference changed: /.test(e.message);
+    }
+    record(
+      "the generator refuses a table of another size than 14 systems and 508 entries",
+      sized,
+      "a table of one system was accepted",
+    );
+    let control = null;
+    try {
+      control = readSystems(plain(good));
+    } catch (e) {
+      control = null;
+    }
+    record(
+      "the generator reads a plain minimal table (the fixtures fail for their fault only)",
+      control !== null &&
+        control.length === 1 &&
+        control[0].ratings.length === 2 &&
+        control[0].ratings[1].names[0] === "SAM 13",
+      "not read",
     );
   } catch (e) {
     record(

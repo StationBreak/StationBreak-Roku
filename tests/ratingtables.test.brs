@@ -148,11 +148,49 @@ sub Main()
     ' ---- two systems of one country that share a spelling take the higher level, whatever the order (CountryRatingTables.TABLES) ----
     low = { countries: ["XX"], ratings: [[7, ["A", "B 9"]]] }
     high = { countries: ["XX", "YY"], ratings: [[13, ["A"]], [0, ["B 9"]]] }
-    forward = CountryRatingTablesBuildFrom([low, high])
-    backward = CountryRatingTablesBuildFrom([high, low])
+    forward = CountryRatingTablesBuildFrom([low, high], [])
+    backward = CountryRatingTablesBuildFrom([high, low], [])
     check("a shared spelling takes the higher level, in either order", forward["XX"]["A"] = 3 and backward["XX"]["A"] = 3 and forward["XX"]["B 9"] = 1 and backward["XX"]["B 9"] = 1 and forward["XX"]["B9"] = 1)
     check("a country with only the higher system reads it", forward["YY"]["A"] = 3 and forward["YY"]["B 9"] = 0)
-    check("the exempt names are left out of a table of its own", CountryRatingTablesBuildFrom([{ countries: ["XX"], ratings: [[0, ["E", "EXEMPT", "G"]]] }])["XX"]["E"] = invalid)
+    check("the exempt names are left out of a table of its own", CountryRatingTablesBuildFrom([{ countries: ["XX"], ratings: [[0, ["E", "EXEMPT", "G"]]] }], [])["XX"]["E"] = invalid)
+
+    ' ---- the kid-end levels, pinned from the reference itself, not from the data file: a wrongly LOW level here would admit a title to a kid channel ----
+    ' Each row is a `ratingMap` row of the reference's docs/rules-format/vectors/kid-hold-10.json (an independent reader's computation from the XML), which the reference repeats in
+    ' core/engine/src/commonTest/.../KidHold10VectorFile.kt at the line named: BR-L 102, ES-ALL 276, ES-CHILDREN 278, KR-ALL 565, AU-P 58, SG-M18 810, SG-NC16 811, TH-13 851.
+    check("the kid-end levels read as the reference reads them", levelsOf(["BR-L", "ES-ALL", "KR-ALL", "AU-P", "ES-CHILDREN", "SG-M18", "SG-NC16", "TH-13"]) = "[0,0,0,1,3,6,5,3]")
+
+    ' ---- a board's table wins over the XML's (BoardRatings.kt: "CountryRatingTables reads this over the XML, so these win") and is never lower ----
+    xmlOnly = CountryRatingTablesBuildFrom(systems, [])
+    boardNotLower = true
+    boardWins = 0
+    for each board in BoardRatingsBySystem()
+        pairs = board[1]
+        for i = 0 to pairs.count() - 1 step 2
+            held = xmlOnly[board[0]]
+            if held <> invalid and held[pairs[i]] <> invalid
+                if pairs[i + 1] < held[pairs[i]]
+                    boardNotLower = false
+                    print "FAIL board " + board[0] + "-" + pairs[i] + " is " + pairs[i + 1].toStr() + ", the XML's is " + held[pairs[i]].toStr()
+                end if
+                if pairs[i + 1] <> held[pairs[i]]
+                    boardWins = boardWins + 1
+                end if
+            end if
+        end for
+    end for
+    check("no board entry is below the XML entry it replaces", boardNotLower)
+    print "     board entries that differ from the XML's: " + boardWins.toStr()
+    ' Today no board entry differs from the XML's where both have one (0 above): the boards ADD spellings. Where one did differ it would win, as on tables of their own here:
+    over = CountryRatingTablesBuildFrom([{ countries: ["XX"], ratings: [[0, ["A"]], [13, ["B"]]] }], [["XX", ["A", 3, "B", 1]]])
+    check("a board's level replaces the XML's, higher or lower (the reference overwrites)", over["XX"]["A"] = 3 and over["XX"]["B"] = 1)
+    check("a board adds a system the XML does not have", CountryRatingTablesBuildFrom([], [["ZZ", ["U", 0]]])["ZZ"]["U"] = 0)
+
+    ' ---- the built tables are one shared object (read-only to every caller) ----
+    first = CountryRatingTables()
+    first["__same__"] = 1
+    check("the tables are built once: the second call is the same object", CountryRatingTables()["__same__"] = 1)
+    first.delete("__same__")
+    check("the marker is gone again", CountryRatingTables()["__same__"] = invalid)
 
     ' ---- the age rungs ----
     rungs = []
