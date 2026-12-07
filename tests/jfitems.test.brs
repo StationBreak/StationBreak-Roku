@@ -396,7 +396,7 @@ sub main()
     huge = JfParseItemDetails(resp("{`Id`:`" + did + "`,`RunTimeTicks`:9223372036854775807}"), did)
     check("details: a tick count at the 64-bit limit is no runtime and no crash", huge.ok and huge.value.runtimeMinutes = invalid)
     check("details: a runtime over 100000 minutes is none, 100000 is kept", JfParseItemDetails(resp("{`Id`:`" + did + "`,`RunTimeTicks`:60600000000000}"), did).value.runtimeMinutes = invalid and JfParseItemDetails(resp("{`Id`:`" + did + "`,`RunTimeTicks`:60000000000000}"), did).value.runtimeMinutes = 100000)
-    check("details: a float tick count past any runtime is none", JfParseItemDetails(resp("{`Id`:`" + did + "`,`RunTimeTicks`:1.0e300}"), did).ok)
+    check("details: a float tick count past any runtime is none", JfParseItemDetails(resp("{`Id`:`" + did + "`,`RunTimeTicks`:1.0e300}"), did).ok and JfParseItemDetails(resp("{`Id`:`" + did + "`,`RunTimeTicks`:1.0e300}"), did).value.runtimeMinutes = invalid)
     blankGenres = []
     for i = 1 to 300
         blankGenres.push("  ")
