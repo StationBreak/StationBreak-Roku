@@ -11,6 +11,7 @@
     </interface>
     <script type="text/brightscript" uri="pkg:/components/ChannelBanner.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/GuideModel.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/ChannelMarks.bs" />
     <children>
         <Rectangle id="actionsBack" translation="[96, 722]" width="1728" height="56" color="0x000000E0" visible="false" />
         <Label id="chip" translation="[128, 730]" width="1664" height="40" font="font:SmallSystemFont" color="0xFFFFFFFF" visible="false" />
