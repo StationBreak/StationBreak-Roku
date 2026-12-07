@@ -128,12 +128,7 @@ end function
 
 ' The folder the marks load from. Marks load only from the package, never from a server, the network or the viewer's content.
 function MarkAssetsFolder() as string
-    return MarkAssetsDir() + "/"
-end function
-
-' The folder without its trailing slash, as a directory listing is asked for it.
-function MarkAssetsDir() as string
-    return "pkg:/images/channelmarks"
+    return "pkg:/images/channelmarks/"
 end function
 
 ' The index of the bundled marks from a listing of the folder: { <key>: <file name> } for the colour 64 dp files only (the one render a 1080p Roku draws). A name goes in only through MarkFileParts (the strict accept

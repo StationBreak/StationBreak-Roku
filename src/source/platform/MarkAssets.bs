@@ -18,7 +18,7 @@ function MarkAssetIndexFrom(files as dynamic) as object
         if source = invalid
             source = CreateObject("roFileSystem")
         end if
-        listing = source.GetDirectoryListing(MarkAssetsDir())
+        listing = source.GetDirectoryListing(MarkAssetsFolder())
         if type(listing) = "roList" or type(listing) = "roArray"
             for each name in listing
                 names.push(name)

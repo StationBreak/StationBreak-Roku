@@ -6729,6 +6729,8 @@ section("6q component script closure", () => {
         /try\s+source = files[\s\S]*catch error\s+names = \[\]\s+end try/.test(
           assets,
         ) &&
+        /source\.GetDirectoryListing\(MarkAssetsFolder\(\)\)/.test(assets) &&
+        /return "pkg:\/images\/channelmarks\/"/.test(marks) &&
         allSrc
           .filter((f) => /addFields\(/.test(f.text))
           .map((f) => f.name)

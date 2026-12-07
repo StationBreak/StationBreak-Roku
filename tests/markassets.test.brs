@@ -34,7 +34,7 @@ sub Main()
 
     fs = fsWith(good)
     index = MarkAssetIndexFrom(fs)
-    check("the index is built through GetDirectoryListing, once, on the folder without its trailing slash", fs.asked.count() = 1 and fs.asked[0] = "pkg:/images/channelmarks" and MarkAssetsDir() = "pkg:/images/channelmarks" and MarkAssetsFolder() = "pkg:/images/channelmarks/")
+    check("the index is built through GetDirectoryListing, once, on the exact folder string the stick listed (with its trailing slash)", fs.asked.count() = 1 and fs.asked[0] = "pkg:/images/channelmarks/" and MarkAssetsFolder() = "pkg:/images/channelmarks/")
     check("the index holds the colour 64 dp marks by key", index.count() = 2 and index["little-farm"] = "sl_002_little-farm_64dp.png" and index["sing-along-station"] = "sl_004_sing-along-station_64dp.png")
 
     ' the method that does not exist on the device: a file system that only has ListDir gives an empty index and no error
