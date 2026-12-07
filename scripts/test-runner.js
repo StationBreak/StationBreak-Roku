@@ -6783,6 +6783,57 @@ section("6q component script closure", () => {
     })(),
     "(source-pinned) a mark surface lost its ChannelMark or pool, a component other than ChannelMark.bs assigns a uri or names the package folder, the guide tile draws the name again, the guide's lines widths changed (the channel line must stay 700 - shift, ending before the clock), the banner hides the name without a logo or lists the folder itself, Main() stopped warming the index (or a Task could add fields), a panel about no channel draws a mark, or the 112 px shift of the banner, the guide lines and the Channels panel are no longer one number",
   );
+  // The stand-in's debug trace words (source-pinned; debug builds only, compiled to nothing in a release): the testers read them to see the run. Every one is a fixed word and a number, never an id, a title, an address or a time of day.
+  record(
+    "the stand-in run and its task trace every step in fixed words and numbers only (source-pinned)",
+    (() => {
+      const code = (f) =>
+        fs
+          .readFileSync(path.join(root, "src", "components", f), "utf-8")
+          .split("\n")
+          .filter((line) => !line.trim().startsWith("'"))
+          .join("\n");
+      const scene = code("LiveStandIn.bs");
+      const task = code("LineupTask.bs");
+      const lines = [
+        ...(scene + task).matchAll(
+          /JfDebugTrace\("(?:standin|lineup:build)[^\n]*\)/g,
+        ),
+      ].map((m) => m[0]);
+      const words = [
+        "standin:begin",
+        "standin:minutesleft",
+        "standin:sent",
+        "standin:waiting",
+        "standin:answer",
+        "standin:stale",
+        "standin:held",
+        "standin:pieces",
+        "standin:piecefailed",
+        "standin:pieceend",
+        "standin:giveup",
+        "standin:notwanted",
+        "standin:task:store",
+        "standin:task:answer",
+        "standin:task:held",
+        "lineup:buildstart",
+        "lineup:buildms",
+      ];
+      const text = scene + task;
+      return (
+        words.every((w) => text.includes(`JfDebugTrace("${w}"`)) &&
+        /JfDebugTrace\("standin:" \+ JfDebugWord\(action\.kind\)/.test(scene) &&
+        lines.length >= 18 &&
+        lines.every(
+          (l) =>
+            !/\b(channelId|itemId|exclude|title|name|url|token|piece\.id|\.id\b)/.test(
+              l.replace(/JfDebugTrace\("[a-z:]+"/, ""),
+            ),
+        )
+      );
+    })(),
+    "a stand-in trace word is missing (begin, sent, waiting, answer, stale, held, the run's action, pieces, piece failed or ended, give up, the task's store, answer time and held store, the lineup build time), or a trace line names an id, a title, a time of day or an address",
+  );
   // The program info (item 6, 6f-2b part 2): modal while up (before the transport keys), opened by Right while live (after them, before the last channel, with a paused transport counting as behind), closed by every route that changes
   // what is on or what owns the keys, content from InfoPanelFor (the guide panel's own details); the component takes no focus and its scroll action notifies on every set.
   record(

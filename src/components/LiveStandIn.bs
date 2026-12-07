@@ -93,10 +93,16 @@ sub standInBegin(nowMs as double)
         return
     end if
     if not StandInRunWanted(m.mode, activeSession() <> invalid, m.air.blockEndMs, nowMs)
+        ' Debug builds: why no stand-in was asked for (the mode word only).
+        JfDebugTrace("standin:notwanted", { reason: JfDebugWord(m.mode) }, invalid)
         return
     end if
     m.standIn = StandInRunNew(m.channel.id, m.air.blockStartMs, m.air.blockEndMs, m.air.itemId, nowMs, standInNewId())
     m.standIn.held = invalid
+    m.standInBeganMs = piNowMs()
+    ' Debug builds (all the standin: lines): fixed words and numbers only, never an id, a title, an address or a time of day. begin: the request number, and the minutes left in the block.
+    JfDebugTrace("standin:begin", invalid, m.standIn.requestId)
+    JfDebugTrace("standin:minutesleft", invalid, Int((m.air.blockEndMs - nowMs) / 60000#))
     standInArm()
     standInOnTick()
 end sub
@@ -127,10 +133,18 @@ sub standInOnTick()
             taskState = "run"
         end if
     end if
-    if StandInRunSendStep(cover, taskState, steadyMs) = "send"
+    sendStep = StandInRunSendStep(cover, taskState, steadyMs)
+    if sendStep = "send"
         StandInRunMarkSent(cover, steadyMs)
         m.task.standInRequest = StandInRunRequest(cover)
         m.task.control = "RUN"
+        JfDebugTrace("standin:sent", { reason: JfDebugWord(taskState) }, Int((steadyMs - m.standInBeganMs) / 1000#))
+    else if sendStep = "wait"
+        ' Every 15 s of a wait: the task state it waits on and how long (seconds since the run began).
+        waited = Int((steadyMs - m.standInBeganMs) / 1000#)
+        if waited mod 15 = 0
+            JfDebugTrace("standin:waiting", { reason: JfDebugWord(taskState) }, waited)
+        end if
     end if
 end sub
 
@@ -143,14 +157,36 @@ sub onStandInResult(event as object)
     end if
     answer = event.getData()
     if not StandInRunAnswerFits(cover, answer)
+        JfDebugTrace("standin:stale", invalid, answerIdOf(answer))
         return
     end if
+    answerWord = "none"
+    answerCount = 0
+    if answer.ok = true
+        answerWord = "ok"
+        if type(answer.items) = "roArray"
+            answerCount = answer.items.count()
+        end if
+    end if
+    JfDebugTrace("standin:answer", { reason: answerWord }, answerCount)
     if m.deadPlan <> invalid
         cover.held = answer
+        JfDebugTrace("standin:held", invalid, answerCount)
         return
     end if
     standInApply(answer)
 end sub
+
+' The request number of an answer, or -1 (a trace number only).
+function answerIdOf(answer as dynamic) as integer
+    if type(answer) = "roAssociativeArray"
+        id = answer.lookup("requestId")
+        if type(id) = "Integer" or type(id) = "roInt" or type(id) = "roInteger"
+            return id
+        end if
+    end if
+    return -1
+end function
 
 sub standInApply(answer as dynamic)
     if m.standIn = invalid
@@ -179,11 +215,19 @@ sub onStandInTimer()
     if m.standIn = invalid or m.channel = invalid or m.channel.id <> m.standIn.channelId
         return
     end if
+    JfDebugTrace("standin:giveup", invalid, Int((piNowMs() - m.standInBeganMs) / 1000#))
     standInCarryOut(StandInRunOnDeadline(m.standIn, sittingNowMs()))
 end sub
 
 ' What a step of the run asks the scene to do (StandInRun.bs).
 sub standInCarryOut(action as object)
+    ' Debug builds: what the run decided (play, ask, ident, done, ignore) and, for a play, the second into the piece and how many pieces the lay holds.
+    laid = invalid
+    if action.kind = "play"
+        laid = Int(action.positionMs / 1000#)
+        JfDebugTrace("standin:pieces", invalid, m.standIn.pieces.count())
+    end if
+    JfDebugTrace("standin:" + JfDebugWord(action.kind), invalid, laid)
     if action.kind = "play"
         standInPlay(action.piece, action.positionMs)
     else if action.kind = "ask"
@@ -245,6 +289,7 @@ function standInOnDead(nowMs as double) as boolean
     if not standInPlaying()
         return false
     end if
+    JfDebugTrace("standin:piecefailed", invalid, m.standIn.failures)
     standInCarryOut(StandInRunOnPieceOver(m.standIn, nowMs, true, standInNewId()))
     return true
 end function
@@ -256,7 +301,16 @@ function standInOnPieceEnd() as boolean
     end if
     nowMs = sittingNowMs()
     failed = StandInRunPieceEndedEarly(m.standIn, nowMs)
+    JfDebugTrace("standin:pieceend", { reason: JfDebugWord(StandInTraceBool(failed)) }, m.standIn.failures)
     stopStream()
     standInCarryOut(StandInRunOnPieceOver(m.standIn, nowMs, failed, standInNewId()))
     return true
+end function
+
+' The word of a boolean for a trace.
+function StandInTraceBool(value as boolean) as string
+    if value
+        return "failed"
+    end if
+    return "ok"
 end function
