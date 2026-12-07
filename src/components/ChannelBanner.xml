@@ -19,7 +19,7 @@
         <!-- The number is as wide as its text (no width: Fire's number is a Text with no fixed width, so 110, 130 or 999 is never cut at a fixed 150 px); the scene places the name after the measured width, and again after a short delay once the text is laid out. -->
         <ChannelMark id="mark" translation="[128, 800]" />
         <Label id="number" translation="[240, 796]" height="64" font="font:LargestSystemFont" color="0xFFA040FF" />
-        <Label id="name" translation="[402, 806]" width="758" height="48" font="font:MediumSystemFont" color="0xC8C8D0FF" />
+        <Label id="name" translation="[402, 806]" width="646" height="48" font="font:MediumSystemFont" color="0xC8C8D0FF" />
         <Label id="range" translation="[1060, 806]" width="732" height="48" font="font:MediumSystemFont" color="0xC8C8D0FF" horizAlign="right" />
         <Label id="title" translation="[128, 868]" width="1664" height="48" font="font:LargeBoldSystemFont" color="0xFFFFFFFF" />
         <Label id="subtitle" translation="[128, 914]" width="1664" height="40" font="font:SmallSystemFont" color="0xC8C8D0FF" />

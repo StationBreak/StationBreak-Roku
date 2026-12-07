@@ -1402,6 +1402,16 @@ function GuideBannerNameX(numberWidth as dynamic) as integer
     return x
 end function
 
+' Where the guide's three detail lines (the channel line, the title, the subtitle) start and how wide they are when the channel box's mark is `shift` px wide (0 without it): they move right by the shift and keep their right edges, the channel
+' line's at 796 (the clock label starts at 800), the title's and the subtitle's at 1136. { channelLine, title, subtitle }, each { x, width }.
+function GuideDetailLines(shift as integer) as object
+    return {
+        channelLine: { x: 96 + shift, width: 700 - shift },
+        title: { x: 96 + shift, width: 1040 - shift },
+        subtitle: { x: 96 + shift, width: 1040 - shift }
+    }
+end function
+
 ' The banner's mark (Fire's ChannelMarkBox, 100 x 56 px) sits before the number: the number and the name start this much further right.
 function GuideBannerMarkShift() as integer
     return 112
@@ -1412,7 +1422,7 @@ function GuideBannerNameXWithMark(numberWidth as dynamic) as integer
     return GuideBannerNameX(numberWidth) + GuideBannerMarkShift()
 end function
 
-' The name label's width: from its x up to 12 px before the range label (x 1060). The x is at most 560 (GuideBannerNameX), so this is at least 488.
+' The name label's width: from its x up to 12 px before the range label (x 1060). The x is at most 672 with the mark (560 plus its 112 px shift, GuideBannerNameXWithMark), so this is at least 376.
 function GuideBannerNameWidth(nameX as integer) as integer
     return 1048 - nameX
 end function

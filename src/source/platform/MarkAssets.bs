@@ -27,7 +27,7 @@ sub MarkAssetWarm(globalNode as object)
     end if
 end sub
 
-' The index: the warmed one, else a fresh listing (not cached: the fallback when Main() found nothing).
+' The index: the warmed one, else a fresh listing (not cached here: the fallback when Main() found nothing; a ChannelMark keeps what it gets and retries once).
 function MarkAssetIndex() as object
     if m.global.hasField("markIndex")
         held = m.global.markIndex

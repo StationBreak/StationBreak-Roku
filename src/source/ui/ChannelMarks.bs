@@ -158,6 +158,17 @@ function MarkIndexOfNames(names as dynamic) as object
     return index
 end function
 
+' Whether a mark that found no logo should list the package folder once more: its key is a non-empty text (a custom channel's "" never lists), the index it holds is empty (a failed listing: with marks bundled it is never empty otherwise) and it has not retried yet.
+function MarkShouldRetry(index as dynamic, key as dynamic, retried as boolean) as boolean
+    if retried or type(index) <> "roAssociativeArray"
+        return false
+    end if
+    if (type(key) <> "String" and type(key) <> "roString") or Len(key) = 0
+        return false
+    end if
+    return index.count() = 0
+end function
+
 ' The package URI of the logo of `key`, or invalid when there is none (no key, a key that is not text, or one the index does not hold). The file name comes from the INDEX, never from the key: a key is not turned into a path.
 function MarkUriOf(index as dynamic, key as dynamic) as dynamic
     if type(index) <> "roAssociativeArray" or (type(key) <> "String" and type(key) <> "roString")

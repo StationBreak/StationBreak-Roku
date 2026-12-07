@@ -399,10 +399,11 @@ sub placeChannelMark(model as object, state as object, details as object)
         m.channelMark.initials = markText(boxRow.lookup("initials"))
     end if
     m.channelMark.visible = boxRow <> invalid
-    m.channelLine.translation = [96 + shift, m.channelLine.translation[1]]
-    m.channelLine.width = 700 - shift
-    m.detailTitle.translation = [96 + shift, m.detailTitle.translation[1]]
-    m.detailTitle.width = 1040 - shift
-    m.detailSubtitle.translation = [96 + shift, m.detailSubtitle.translation[1]]
-    m.detailSubtitle.width = 1040 - shift
+    lines = GuideDetailLines(shift)
+    m.channelLine.translation = [lines.channelLine.x, m.channelLine.translation[1]]
+    m.channelLine.width = lines.channelLine.width
+    m.detailTitle.translation = [lines.title.x, m.detailTitle.translation[1]]
+    m.detailTitle.width = lines.title.width
+    m.detailSubtitle.translation = [lines.subtitle.x, m.detailSubtitle.translation[1]]
+    m.detailSubtitle.width = lines.subtitle.width
 end sub

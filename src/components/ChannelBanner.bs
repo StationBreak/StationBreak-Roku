@@ -1,5 +1,7 @@
 sub init()
     m.mark = m.top.findNode("mark")
+    ' Whether a logo shows decides whether the name does: observed, so it does not depend on the mark having run its handler before the next line.
+    m.mark.observeField("hasLogo", "onHasLogo")
     m.number = m.top.findNode("number")
     m.name = m.top.findNode("name")
     m.range = m.top.findNode("range")
@@ -30,7 +32,6 @@ sub onInfo()
     ' Fire's banner: the mark, then the number; the name follows only when there is no logo to say which channel this is (the logo has the name in it). The 6 catalog keys with no mark show their name.
     m.mark.markKey = bannerText(info, "markKey")
     m.mark.initials = bannerText(info, "initials")
-    m.name.visible = not m.mark.hasLogo
     ' Fire's MetaLine: the slot, then the minutes left (a banner with no airing has neither).
     rangeText = bannerText(info, "rangeText")
     minutesLeft = bannerText(info, "minutesLeft")
@@ -89,3 +90,8 @@ function bannerText(info as object, key as string) as string
     end if
     return ""
 end function
+
+' The mark gained or lost its logo: the name shows only when there is none (the logo has the name in it).
+sub onHasLogo()
+    m.name.visible = not m.mark.hasLogo
+end sub

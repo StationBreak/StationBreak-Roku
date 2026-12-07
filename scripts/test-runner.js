@@ -2474,7 +2474,7 @@ jellyfinSection(
   "channel marks",
   ["ui/ChannelMarks"],
   "channelmarks.test.brs",
-  92,
+  93,
 );
 
 // Info panel details, c1: playback/ItemDetailsReduce.bs, pure: what the fetch task hands back (the cleaned details, or a failure that holds no server text).
@@ -3409,7 +3409,7 @@ section("6 demo lineup", () => {
 });
 
 section("6b guide model", () => {
-  runUiTest("guide model", "guidemodel.test.brs", 450);
+  runUiTest("guide model", "guidemodel.test.brs", 452);
 });
 
 // 6c. The Jellyfin playback content and the "what to play now" decisions (src/source/playback/). It uses StrictId from the core and
@@ -6476,6 +6476,19 @@ section("6q component script closure", () => {
           );
         });
       const noPath = (t) => !/pkg:\/images|channelmarks/i.test(t);
+      const allSrc = [];
+      const walk = (dir, rel) => {
+        for (const e of fs.readdirSync(path.join(root, "src", dir), {
+          withFileTypes: true,
+        })) {
+          const next = path.join(dir, e.name);
+          if (e.isDirectory()) walk(next, `${rel}${e.name}/`);
+          else if (/\.(bs|brs)$/.test(e.name))
+            allSrc.push({ name: `${rel}${e.name}`, text: code(read(next)) });
+        }
+      };
+      walk("components", "components/");
+      walk("source", "source/");
       const mark = code(read("components", "ChannelMark.bs"));
       const assets = code(read("source", "platform", "MarkAssets.bs"));
       const marks = code(read("source", "ui", "ChannelMarks.bs"));
@@ -6503,6 +6516,12 @@ section("6q component script closure", () => {
         noPath(channels) &&
         noPath(assets) &&
         (assets.match(/ListDir\(/g) || []).length === 1 &&
+        allSrc.filter((f) => /ListDir\(/.test(f.text)).length === 1 &&
+        allSrc
+          .filter((f) => /addFields\(/.test(f.text))
+          .map((f) => f.name)
+          .sort()
+          .join() === "source/main.bs,source/platform/MarkAssets.bs" &&
         (marks.match(/MarkAssetsFolder\(\) \+ index\[key\]/g) || []).length ===
           1 &&
         /if index\.count\(\) > 0\s+globalNode\.addFields/.test(assets) &&
@@ -6527,12 +6546,20 @@ section("6q component script closure", () => {
         /m\.channelMark\.markKey = markText\(boxRow\.lookup\("markKey"\)\)/.test(
           guide,
         ) &&
-        /m\.channelLine\.width = 700 - shift/.test(guide) &&
-        /m\.detailTitle\.width = 1040 - shift/.test(guide) &&
-        /m\.detailSubtitle\.width = 1040 - shift/.test(guide) &&
-        /m\.mark\.markKey = bannerText\(info, "markKey"\)\s+m\.mark\.initials = bannerText\(info, "initials"\)\s+m\.name\.visible = not m\.mark\.hasLogo/.test(
+        /lines = GuideDetailLines\(shift\)/.test(guide) &&
+        /m\.channelLine\.width = lines\.channelLine\.width/.test(guide) &&
+        /m\.detailTitle\.width = lines\.title\.width/.test(guide) &&
+        /m\.detailSubtitle\.width = lines\.subtitle\.width/.test(guide) &&
+        /m\.mark\.markKey = bannerText\(info, "markKey"\)\s+m\.mark\.initials = bannerText\(info, "initials"\)/.test(
           banner,
         ) &&
+        /m\.mark\.observeField\("hasLogo", "onHasLogo"\)/.test(banner) &&
+        /sub onHasLogo\(\)\s+m\.name\.visible = not m\.mark\.hasLogo/.test(
+          banner,
+        ) &&
+        (banner.match(/m\.name\.visible =/g) || []).length === 1 &&
+        /m\.retried = true\s+m\.index = MarkAssetBuildIndex\(\)/.test(mark) &&
+        /MarkShouldRetry\(m\.index, m\.top\.markKey, m\.retried\)/.test(mark) &&
         !/MarkAssets/.test(bannerXml) &&
         /slot\.mark\.markKey = entry\.markKey/.test(channels) &&
         /mark: MarkNodeNew\(216, 4\)/.test(channels) &&
@@ -6935,7 +6962,7 @@ section("6q component script closure", () => {
       /translation="\[240, 796\]"/.test(numberTag) &&
       /font="font:LargestSystemFont"/.test(numberTag) &&
       /translation="\[402, 806\]"/.test(nameTag) &&
-      /\bwidth="758"/.test(nameTag) &&
+      /\bwidth="646"/.test(nameTag) &&
       /translation="\[1060, 806\]"/.test(rangeTag) &&
       /\bwidth="732"/.test(rangeTag) &&
       /<Timer id="measureTimer" repeat="false"/.test(bannerNodes) &&
