@@ -16,7 +16,7 @@
 ' candidate set. Every item of a snapshot is live (the reference reads a current row for each pool item and bars the ones with none; the snapshot is the current
 ' library), so no liveness step is needed here.
 '
-' Needs StandIn.bs, EpochPool.bs, TrimWindow.bs and Timeline.bs (SchedFloorDiv).
+' Needs StandIn.bs, EpochPool.bs, TrimWindow.bs, Timeline.bs (SchedFloorDiv) and Day.bs (SchedEpochStart).
 
 ' A new, empty store: what a lineup run fills through the `keep` option (`channels`) and the picks fill (`hashes`).
 function StandInPoolStoreNew() as object
