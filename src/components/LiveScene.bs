@@ -197,7 +197,7 @@ end sub
 ' a Task's function: the old run goes on, and sets its result (and writes its cache) later. With a new node and a new revision nothing of
 ' the old run is reachable from the scene, and ResultGate.bs drops whatever it still delivers.
 sub newAttempt()
-    standInClear()
+    standInDrop()
     if m.task <> invalid
         m.task.unobserveField("result")
         standInUnwatch(m.task)
@@ -217,6 +217,7 @@ end sub
 sub startLineupTask()
     ' A stand-in request with the task goes first: nothing here (the snapshot hand-off included) is consumed until it is answered; the next tick or onLineup asks again.
     if standInBusy()
+        m.rebuildWanted = true
         return
     end if
     ' A refreshed snapshot waits here until the lineup task is IDLE (the check is here, so no caller can swap it under a running build): it stays pending while the task runs, and the next idle start (the minute tick, or onLineup) takes it.
@@ -233,6 +234,8 @@ sub startLineupTask()
     m.task.snapshotRevision = m.revision
     m.task.nowSeconds = clockNowSeconds()
     m.task.utcOffsetMinutes = m.offsetMinutes
+    ' The task's state changes a moment after RUN: a stand-in request is not sent into a build that has just been started (the steady clock, standInOnTick).
+    m.lineupRunAtMs = piNowMs()
     m.task.control = "RUN"
 end sub
 

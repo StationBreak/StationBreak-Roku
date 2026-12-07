@@ -13,6 +13,8 @@
 ' Once, from init: the run, the id counter and the wait's timer.
 sub standInInit()
     m.standIn = invalid
+    m.rebuildWanted = false
+    m.lineupRunAtMs = invalid
     m.standInNextId = 1
     m.standInTimer = m.top.findNode("standInTimer")
     m.standInTimer.observeField("fire", "onStandInTimer")
@@ -40,6 +42,24 @@ end sub
 sub standInClear()
     m.standIn = invalid
     standInStopTimers()
+    standInRelease()
+end sub
+
+' The run is dropped with its task (newAttempt makes a new one and starts it): nothing is released, nothing is owed.
+sub standInDrop()
+    m.standIn = invalid
+    m.rebuildWanted = false
+    standInStopTimers()
+end sub
+
+' A lineup start that was skipped while a request was with the task (startLineupTask) is made now that the run has left "asking": the lineup is rebuilt at once, not at the next minute tick. Every start goes through
+' startLineupTask, so the Channels-change effect, the snapshot hand-off and the tick are all covered by the one flag.
+sub standInRelease()
+    if m.rebuildWanted <> true or standInBusy()
+        return
+    end if
+    m.rebuildWanted = false
+    rebuildModel(0#)
 end sub
 
 sub standInStopTimers()
@@ -94,8 +114,21 @@ sub standInOnTick()
         return
     end if
     nowMs = sittingNowMs()
-    if StandInRunSendStep(cover, m.task.state, nowMs) = "send"
-        StandInRunMarkSent(cover, nowMs)
+    ' A block that is over settles the run (done) whatever the task is doing, so no request outlives its block and no lineup run waits behind it.
+    if StandInRunBlockOver(cover, nowMs).kind = "done"
+        standInCarryOut({ kind: "done" })
+        return
+    end if
+    ' The task state is read with a grace after the scene's own lineup start (its state changes a moment after RUN), on the steady clock, which a step of the wall clock cannot hold back.
+    steadyMs = piNowMs()
+    taskState = m.task.state
+    if m.lineupRunAtMs <> invalid
+        if steadyMs - m.lineupRunAtMs < StandInSentGraceMs()
+            taskState = "run"
+        end if
+    end if
+    if StandInRunSendStep(cover, taskState, steadyMs) = "send"
+        StandInRunMarkSent(cover, steadyMs)
         m.task.standInRequest = StandInRunRequest(cover)
         m.task.control = "RUN"
     end if
@@ -120,7 +153,11 @@ sub onStandInResult(event as object)
 end sub
 
 sub standInApply(answer as dynamic)
-    if m.standIn = invalid or m.channel = invalid or m.channel.id <> m.standIn.channelId
+    if m.standIn = invalid
+        return
+    end if
+    if m.channel = invalid or m.channel.id <> m.standIn.channelId
+        standInClear()
         return
     end if
     standInCarryOut(StandInRunOnAnswer(m.standIn, answer, sittingNowMs()))
@@ -156,12 +193,18 @@ sub standInCarryOut(action as object)
     else if action.kind = "ident"
         standInStopTimers()
         showProblemCard()
+        standInRelease()
     else if action.kind = "done"
         standInStopTimers()
         ' The block is over: the block timer moves the channel on. A picture that just stopped is not left black meanwhile.
         if not m.hasStream
             showChannelRest("Next programme soon")
         end if
+        standInRelease()
+    end if
+    ' A piece that plays leaves "asking" too: a lineup start that waited behind the request is made now.
+    if action.kind = "play"
+        standInRelease()
     end if
 end sub
 
@@ -169,7 +212,12 @@ end sub
 sub standInPlay(piece as object, positionMs as double)
     session = activeSession()
     cover = m.standIn
-    if session = invalid or cover = invalid
+    if cover = invalid
+        return
+    end if
+    if session = invalid
+        ' Nothing can be played: the run is over (it was "playing" a piece no stream shows), not left holding the block.
+        standInClear()
         return
     end if
     standInStopTimers()
