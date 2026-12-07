@@ -12,6 +12,8 @@ sub Main(args as dynamic)
     input.setMessagePort(port)
     ' The signed-in session for the screens that play: { baseUrl, token, deviceId }, or {} when signed out (set by MainScene on sign-in). A SECRET: never printed.
     screen.getGlobalNode().addFields({ session: {} })
+    ' The channel marks' index, listed once here on the main thread (a Task must never add fields to the global node), so no scene lists the package folder when the guide first opens.
+    MarkAssetWarm(screen.getGlobalNode())
     scene = screen.CreateScene("MainScene")
     scene.observeField("exitRequested", port)
     screen.show()

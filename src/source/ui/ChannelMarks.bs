@@ -124,6 +124,66 @@ function MarkPickBucket(available as object, boxDp as float, density as float) a
     return largest
 end function
 
+' ---- the bundled files, found by key ----
+
+' The folder the marks load from. Marks load only from the package, never from a server, the network or the viewer's content.
+function MarkAssetsFolder() as string
+    return "pkg:/images/channelmarks/"
+end function
+
+' The index of the bundled marks from a listing of the folder: { <key>: <file name> } for the colour 64 dp files only (the one render a 1080p Roku draws). A name goes in only through MarkFileParts (the strict accept
+' path: nothing else is ever turned into an asset path), so a stray file, a mono or 48 dp render, or a name with a path in it is left out. The first file of a key (in sorted order) wins; the list may be an roList or an array.
+function MarkIndexOfNames(names as dynamic) as object
+    index = {}
+    index.SetModeCaseSensitive()
+    if type(names) <> "roArray" and type(names) <> "roList"
+        return index
+    end if
+    ' Sorted first, so "the first file of a key wins" does not depend on the order the listing came in.
+    sorted = []
+    for each name in names
+        if type(name) = "String" or type(name) = "roString"
+            sorted.push(name)
+        end if
+    end for
+    sorted.sort()
+    for each name in sorted
+        parts = MarkFileParts(name)
+        if parts <> invalid
+            if parts.variant = "colour" and parts.bucket = 64 and not index.doesExist(parts.key)
+                index[parts.key] = name
+            end if
+        end if
+    end for
+    return index
+end function
+
+' Whether a mark that found no logo should list the package folder once more: its key is a non-empty text (a custom channel's "" never lists), the index it holds is empty (a failed listing: with marks bundled it is never empty otherwise) and it has not retried yet.
+function MarkShouldRetry(index as dynamic, key as dynamic, retried as boolean) as boolean
+    if retried or type(index) <> "roAssociativeArray"
+        return false
+    end if
+    if (type(key) <> "String" and type(key) <> "roString") or Len(key) = 0
+        return false
+    end if
+    return index.count() = 0
+end function
+
+' The package URI of the logo of `key`, or invalid when there is none (no key, a key that is not text, or one the index does not hold). The file name comes from the INDEX, never from the key: a key is not turned into a path.
+function MarkUriOf(index as dynamic, key as dynamic) as dynamic
+    if type(index) <> "roAssociativeArray" or (type(key) <> "String" and type(key) <> "roString")
+        return invalid
+    end if
+    ' A key is lower case letters, digits and hyphens, as a file's key is: an AA read through m.global is a COPY that may have lost its case sensitivity, so this keeps "Little-Farm" from finding "little-farm", and keeps any path-like key out.
+    if Len(key) = 0 or not MarkAllIn(key, "abcdefghijklmnopqrstuvwxyz0123456789-")
+        return invalid
+    end if
+    if not index.doesExist(key)
+        return invalid
+    end if
+    return MarkAssetsFolder() + index[key]
+end function
+
 ' ---- the mark key of a channel (LineupViews.kt ChannelSource.recipeKey()) ----
 
 ' The recipe key of a starter or leftovers channel (its logo's name), invalid for any other (a custom channel, one the app cannot read, no channel). A lineup channel has its `source`; a channel the lineup
