@@ -22,13 +22,20 @@ function nextCommit() {
 function showNext(file) {
   const sha = nextCommit();
   try {
-    return execFileSync("git", ["-C", referenceDir, "show", `${sha}:${file}`], {
-      encoding: "utf-8",
-      maxBuffer: 64 * 1024 * 1024,
-    });
+    // `cat-file blob`, not `show`: the raw bytes of the blob, with no textconv or other filter of the checkout's configuration.
+    return execFileSync(
+      "git",
+      ["-C", referenceDir, "cat-file", "blob", `${sha}:${file}`],
+      {
+        encoding: "utf-8",
+        maxBuffer: 64 * 1024 * 1024,
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    );
   } catch (e) {
+    const why = String(e.stderr ?? e.message).trim();
     throw new Error(
-      `reference changed: ${file} is not readable at REFERENCE_COMMIT_NEXT ${sha} (is the checkout a full clone? run scripts/reference.sh)`,
+      `reference changed: ${file} is not readable at REFERENCE_COMMIT_NEXT ${sha} (is the checkout a full clone? run scripts/reference.sh): ${why}`,
     );
   }
 }

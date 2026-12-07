@@ -2,7 +2,7 @@
 
 ' The country tables of the rating map (kid-hold-10, #987), ported from CountryRatingTables.kt (the reference at REFERENCE_COMMIT_NEXT): the Android TV XML's systems
 ' (RatingTablesData.bs) by country code, then spelling, to a ladder level, with StationBreak's overrides, the boards the XML lacks (BoardRatings.bs) over them, and the age rounding the
-' bare ages of the rating map share. Pure. Levels run 0 to 7 (RatingMap.bs); a level that is not in a table is -1. Needs Rating.bs (RatingStrEq), RatingTablesData.bs and BoardRatings.bs.
+' bare ages of the rating map share. Pure. Levels run 0 to 7 (RatingMap.bs). -1 means UNKNOWN, which the holds treat as adult (the strict side): a consumer must check `level >= 0` before it compares a level with anything, never `level <= kidLimit` on a -1. Needs Rating.bs (RatingStrEq), RatingTablesData.bs and BoardRatings.bs.
 ' The spellings that need no country prefix (the reference's UNPREFIXED) read RatingMap.EXPLICIT and come with the rating map's own slice.
 '
 ' A table is a case-SENSITIVE associative array (setModeCaseSensitive): a spelling is compared exactly, never folded, as the rating map compares names by code point.
@@ -19,7 +19,8 @@ function CountryRatingExempt() as object
     return ["E", "EXEMPT"]
 end function
 
-' The highest age of each level up to 16 (kid-hold-14, #1006); an age above the last is 18 (level 6), so 17 is level 6.
+' The highest age of each level up to 16 (kid-hold-14, #1006); an age above the last is 18 (level 6), so 17 is level 6. NOTE: RatingMap.bs's RatingMapAgeCeilings() still ends at 17 (kid-hold-7: 17 is level 5); the
+' rating map of slice 1b reads CountryRatingAgeRung, not that list, so there is one rung table.
 function CountryRatingAgeCeilings() as object
     return [0, 7, 10, 13, 14, 16]
 end function
@@ -95,11 +96,11 @@ end function
 ' of one country that share a spelling take the higher level. Then the boards (BoardRatings.bs) over the XML's table of that system, which win. Built from the data, so it is built
 ' once: CountryRatingTables() holds it.
 function CountryRatingTablesBuild() as object
-    return CountryRatingTablesBuildFrom(RatingTablesSystems())
+    return CountryRatingTablesBuildFrom(RatingTablesSystems(), BoardRatingsBySystem())
 end function
 
-' As CountryRatingTablesBuild over `systems` (the shape of RatingTablesSystems), so the merge rules can be tested on systems of their own.
-function CountryRatingTablesBuildFrom(systems as object) as object
+' As CountryRatingTablesBuild over `systems` (the shape of RatingTablesSystems) and `boards` (the shape of BoardRatingsBySystem), so the merge rules can be tested on tables of their own.
+function CountryRatingTablesBuildFrom(systems as object, boards as object) as object
     tables = {}
     tables.setModeCaseSensitive()
     exempt = CountryRatingExempt()
@@ -131,7 +132,7 @@ function CountryRatingTablesBuildFrom(systems as object) as object
             end for
         end for
     end for
-    for each board in BoardRatingsBySystem()
+    for each board in boards
         table = tables[board[0]]
         if table = invalid
             table = {}
@@ -148,7 +149,8 @@ function CountryRatingTablesBuildFrom(systems as object) as object
     return tables
 end function
 
-' The tables, built on first use and kept for the thread (GetGlobalAA): about a thousand entries, never changed.
+' The tables, built on first use and kept for the thread (GetGlobalAA): about a thousand entries, never changed. READ-ONLY and shared: a caller reads a level only through CountryRatingLevel
+' (or CountryRatingUnprefixedLevel) and never writes into what this returns, which every later caller on the thread would then see.
 function CountryRatingTables() as object
     holder = GetGlobalAA()
     if holder.countryRatingTables = invalid
@@ -208,7 +210,8 @@ function CountryRatingTrimSpaces(text as string) as string
     return mid(text, first, last - first + 1)
 end function
 
-' The level of a cleaned `key` with a country prefix: a code, then `-`, `:` or `/`, then a spelling of that country's table (`DE-12`, `KR: 15`, `NL/16`); -1 when there is none.
+' The level of a cleaned `key` with a country prefix: a code, then `-`, `:` or `/`, then a spelling of that country's table (`DE-12`, `KR: 15`, `NL/16`); -1 when there is none: UNKNOWN, which the holds
+' treat as adult, so a consumer checks `level >= 0` before it compares.
 function CountryRatingLevel(key as string) as integer
     split = CountryRatingPrefix(key)
     if split = invalid
