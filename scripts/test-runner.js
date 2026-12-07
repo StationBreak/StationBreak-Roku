@@ -2600,6 +2600,121 @@ jellyfinSection(
   55,
 );
 
+// 6c-4. The stand-in's scene hooks, pinned in the source (the scene cannot run headless; the decisions it carries out are tested in "4zc4 stand-in run"): where LiveScene.bs calls LiveStandIn.bs, and the rules that
+// the carrying out keeps: a stand-in is never reported and has no transport, an answer is read only from the scene's own task, a piece's failure is the run's and not a dead program's.
+section("4zc5 stand-in scene hooks", () => {
+  try {
+    const dir = path.join(root, "src", "components");
+    const scene = fs.readFileSync(path.join(dir, "LiveScene.bs"), "utf-8");
+    const xml = fs.readFileSync(path.join(dir, "LiveScene.xml"), "utf-8");
+    const glue = fs.readFileSync(path.join(dir, "LiveStandIn.bs"), "utf-8");
+    const subOf = (code, name) => {
+      const at = code.search(new RegExp(`^(sub|function) ${name}\\(`, "m"));
+      return at < 0 ? "" : code.slice(at, code.indexOf("\nend ", at));
+    };
+    const code = (text) =>
+      text
+        .split("\n")
+        .filter((l) => !/^\s*'/.test(l))
+        .join("\n");
+    const checks = [
+      [
+        "the scene has the wait's timer and loads the glue, the lay-out and the run",
+        /<Timer id="standInTimer" repeat="false" duration="300" \/>/.test(
+          xml,
+        ) &&
+          [
+            "components/LiveStandIn",
+            "source/playback/StandInLay",
+            "source/playback/StandInRun",
+          ].every((f) => xml.includes(`pkg:/${f}.bs`)),
+      ],
+      [
+        "init sets the run up before the first task is made, and a new task is watched and the old one unwatched",
+        /standInInit\(\)\n\s*newAttempt\(\)/.test(scene) &&
+          /standInUnwatch\(m\.task\)/.test(subOf(scene, "newAttempt")) &&
+          /m\.task\.observeField\("result", "onLineup"\)\n\s*standInWatch\(m\.task\)/.test(
+            subOf(scene, "newAttempt"),
+          ) &&
+          /^\s*standInClear\(\)/m.test(subOf(scene, "newAttempt")),
+      ],
+      [
+        "a stand-in piece's failure is the run's: playDead hands it over before it plans a dead program",
+        /^sub playDead\(nowMs as double\)\n(\s*'[^\n]*\n)*\s*if standInOnDead\(nowMs\)\n\s*return\n\s*end if/m.test(
+          scene,
+        ),
+      ],
+      [
+        "the pick is asked only with the card plan, after the slate starts",
+        /m\.deadTimer\.control = "start"\n(\s*'[^\n]*\n)*\s*if plan\.action = "card"\n\s*standInBegin\(nowMs\)\n\s*end if/.test(
+          subOf(scene, "playDead"),
+        ),
+      ],
+      [
+        "an answer that came during the slate is applied after the card is shown",
+        /showProblemCard\(\)\n\s*standInAfterSlate\(\)/.test(
+          subOf(scene, "onDeadTimer"),
+        ),
+      ],
+      [
+        "the end of a stream that played asks the schedule only when it was not a stand-in piece",
+        /else if act = "airNow"\n(\s*'[^\n]*\n)*\s*if not standInOnPieceEnd\(\)\n\s*airNow\(m\.air, false\)\n\s*end if/.test(
+          subOf(scene, "onVideoState"),
+        ),
+      ],
+      [
+        "the run is cleared by a cancelled dead hold, a dropped lineup and a session's end",
+        ["cancelDead", "dropLineup", "endSession"].every((n) =>
+          /standInClear\(\)/.test(subOf(scene, n)),
+        ),
+      ],
+      [
+        "a build that finished sends a parked request, before anything else in onLineup",
+        /^sub onLineup\(event as object\)\n\s*standInAfterBuild\(event\)/m.test(
+          scene,
+        ),
+      ],
+      [
+        "a piece is played from the dead block's slot, its visit is dropped at once (never reported) and it has no transport",
+        /what = PlaybackWhat\("play", piece\.id, positionMs, cover\.blockStartMs, cover\.blockEndMs, cover\.blockEndMs\)\n\s*playItem\(session, what, sittingNowMs\(\)\)\n(\s*'[^\n]*\n)*\s*m\.reportVisit = invalid\n\s*dropTransport\(\)/.test(
+          subOf(glue, "standInPlay"),
+        ),
+      ],
+      [
+        "an answer is read only from the event of the scene's own task, never from the field",
+        /isSameNode\(m\.task\)/.test(subOf(glue, "onStandInResult")) &&
+          !/m\.task\.standInResult/.test(glue),
+      ],
+      [
+        "a request is built by StandInRunRequest and sent only when StandInAskNow says so; the wait is Roku's one constant",
+        /StandInAskNow\(m\.task\.state\) = "park"/.test(
+          subOf(glue, "standInAsk"),
+        ) &&
+          /m\.task\.standInRequest = StandInRunRequest\(cover\)/.test(
+            subOf(glue, "standInAsk"),
+          ) &&
+          /StandInGiveUpMs\(\) \/ 1000#/.test(subOf(glue, "standInAsk")),
+      ],
+      [
+        "only a session's own lineup asks, through StandInRunWanted",
+        /StandInRunWanted\(m\.mode, activeSession\(\) <> invalid, m\.air\.blockEndMs, nowMs\)/.test(
+          subOf(glue, "standInBegin"),
+        ),
+      ],
+      [
+        "the glue prints nothing, holds no token or address and reads no global",
+        !/\bprint\b|JfDebugTrace|token|baseUrl|address|m\.global/i.test(
+          code(glue),
+        ),
+      ],
+    ];
+    for (const [name, ok] of checks)
+      record(name, ok === true, ok ? "" : "not found");
+  } catch (e) {
+    record("stand-in scene hooks", false, e.message);
+  }
+});
+
 // 6f-1. The last channel (Roku item 6): app/LastChannel.bs, pure: the previous channel's memory, its target in the lineup and the key. Wired by LiveScene.
 jellyfinSection(
   "4zd last channel",
@@ -5821,7 +5936,7 @@ section("6q component script closure", () => {
         at('if act = "dead"') > -1 &&
         at("m.hasStream = false") > at('if act = "dead"') &&
         at("m.hasStream = false") < at("playDead(") &&
-        /else if act = "airNow"\s+(?:'[^\n]*\n\s+)?airNow\(m\.air, false\)/.test(
+        /else if act = "airNow"\s+(?:'[^\n]*\n\s+)?if not standInOnPieceEnd\(\)\s+airNow\(m\.air, false\)\s+end if/.test(
           body,
         ) &&
         !/state = "finished"/.test(body) &&
@@ -6799,6 +6914,7 @@ const sectionWeights = {
   "4zc stand-in pick": 1,
   "4zc2 stand-in pool": 10,
   "4zc4 stand-in run": 1,
+  "4zc5 stand-in scene hooks": 1,
   "4zc3 stand-in task declarations": 1,
   "4zb exit trace": 1,
   "4x sync refresh": 1,

@@ -153,6 +153,20 @@ sub Main()
     StandInRunOnPieceOver(cover, start + 400000#, true, 2)
     check("the wait runs from the latest ask", StandInRunOnDeadline(cover, start + 400000# + 299999#).kind = "ignore" and StandInRunOnDeadline(cover, start + 400000# + 300000#).kind = "ident")
 
+    ' ---- a piece that ends early is a failed piece (Fire's Held.Ended); one that ends at its slot's end is not ----
+    check("the early-end margin is two seconds, in one place", StandInEarlyEndMs() = 2000#)
+    cover = runOf()
+    StandInRunOnAnswer(cover, answerOf(1), start + 600000#)
+    pieceEnd = start + hourMs()
+    check("a finish well before the slot's end is early", StandInRunPieceEndedEarly(cover, pieceEnd - 2001#) and StandInRunPieceEndedEarly(cover, start + 700000#))
+    check("a finish within two seconds of the slot's end, at it or after it is not early", not StandInRunPieceEndedEarly(cover, pieceEnd - 2000#) and not StandInRunPieceEndedEarly(cover, pieceEnd) and not StandInRunPieceEndedEarly(cover, pieceEnd + 5000#))
+    check("a run that is not playing a piece ends none early", not StandInRunPieceEndedEarly(runOf(), start) and not StandInRunPieceEndedEarly(StandInRunNew("c", start, finish, "d", start, 1), 0#))
+
+    ' ---- only a session's own lineup asks for stand-ins ----
+    check("a session with a session and time left asks", StandInRunWanted("session", true, finish, start))
+    check("the made-up library, the demo and no mode never ask", not StandInRunWanted("synthetic", true, finish, start) and not StandInRunWanted("standin", true, finish, start) and not StandInRunWanted("", true, finish, start))
+    check("no session, no block end, or a block that is over never ask", not StandInRunWanted("session", false, finish, start) and not StandInRunWanted("session", true, invalid, start) and not StandInRunWanted("session", true, finish, finish) and not StandInRunWanted("session", true, finish, finish + 1#))
+
     ' ---- ask now or park ----
     check("a request is sent when the task is idle", StandInAskNow("stop") = "send" and StandInAskNow("init") = "send")
     check("a request is parked while the task runs a build", StandInAskNow("run") = "park")

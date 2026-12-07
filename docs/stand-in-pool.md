@@ -113,3 +113,10 @@ A request with `only: true` (a real true) makes the run answer and return before
 is, and the scene's model is not rebuilt for an ask. Without it the run answers and then builds, as before. The scene sends a request when the task is not running a build and parks it
 while one runs (`StandInAskNow`); it sends the parked request when the build finishes (`StandInAskAfterBuild`).
 
+### The scene's side (6c-4)
+
+`LiveStandIn.bs` carries out the run of `StandInRun.bs` for a dead block with more than 30 minutes left (`PlaybackDeadPlan` "card"): it asks the pick while the slate and the ident card show, applies the answer after the slate, joins the
+piece on at the clock and plays it live (`playItem`, the dead block's slot as its block, so the block timer still moves the channel on at the block's end), plays the next piece when one ends, and on a failure (or a piece that ends
+early) excludes it and asks again, up to Fire's two. A stand-in is never reported (Fire: "A stand-in is never reported"), and has no transport (pause and step are 6c-5). Roku's own numbers, each in one place and reversible: the five minute
+wait (`StandInGiveUpMs`) and the margin that tells an early end from the slot's end (`StandInEarlyEndMs`, two seconds).
+

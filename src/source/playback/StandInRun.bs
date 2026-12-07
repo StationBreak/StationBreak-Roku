@@ -133,3 +133,21 @@ function StandInAskAfterBuild(parked as boolean) as string
     end if
     return "none"
 end function
+
+' Whether the piece that is playing ended EARLY at `atMs` (its video finished more than StandInEarlyEndMs() before its slot's end): the reference's Held.Ended, a failed piece. A run that is not playing a piece has
+' none to have ended early.
+function StandInRunPieceEndedEarly(cover as object, atMs as double) as boolean
+    if cover.status <> "playing" or cover.piece = invalid
+        return false
+    end if
+    return atMs < cover.piece.endMs - StandInEarlyEndMs()
+end function
+
+' Whether a dead program asks for stand-ins at all: only in a session's own lineup (the stand-ins' item ids are the server's: the made-up library's and the demo's never reach a server), with a session to play on
+' and a block that is not over.
+function StandInRunWanted(mode as string, hasSession as boolean, blockEndMs as dynamic, atMs as double) as boolean
+    if mode <> "session" or not hasSession or blockEndMs = invalid
+        return false
+    end if
+    return atMs < blockEndMs
+end function

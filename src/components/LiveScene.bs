@@ -97,6 +97,7 @@ sub init()
     m.attemptFingerprint = ""
     m.revision = 0
     m.offsetMinutes = clockOffsetMinutes()
+    standInInit()
     newAttempt()
     m.guide.observeField("action", "onGuideAction")
     m.settleTimer.observeField("fire", "onSettled")
@@ -196,8 +197,10 @@ end sub
 ' a Task's function: the old run goes on, and sets its result (and writes its cache) later. With a new node and a new revision nothing of
 ' the old run is reachable from the scene, and ResultGate.bs drops whatever it still delivers.
 sub newAttempt()
+    standInClear()
     if m.task <> invalid
         m.task.unobserveField("result")
+        standInUnwatch(m.task)
         m.task.control = "STOP"
         ' Best effort: the old run still holds its own copies until it ends; this only drops what the old node exposes.
         m.task.snapshot = {}
@@ -208,6 +211,7 @@ sub newAttempt()
     m.task = CreateObject("roSGNode", "LineupTask")
     m.task.snapshotRevision = m.revision
     m.task.observeField("result", "onLineup")
+    standInWatch(m.task)
 end sub
 
 sub startLineupTask()
@@ -258,6 +262,7 @@ sub rebuildModel(gapMs as double)
 end sub
 
 sub onLineup(event as object)
+    standInAfterBuild(event)
     result = event.getData()
     view = gateView(event.getRoSGNode().isSameNode(m.task))
     if not ResultGateLineup(view, result)
@@ -385,6 +390,7 @@ end sub
 
 ' The lineup is gone (a refusal, a sign-out): nothing to flip, tune or show, and what was playing stops.
 sub dropLineup()
+    standInClear()
     stopPlaybackInfo()
     if m.guideOpen
         closeGuide()
@@ -1034,7 +1040,9 @@ sub onVideoState()
         reportStall()
     else if act = "airNow"
         ' The end of a stream that played; the `finished` that follows an error, or comes before the next stream has played, is not one (PlaybackVideoStep).
-        airNow(m.air, false)
+        if not standInOnPieceEnd()
+            airNow(m.air, false)
+        end if
     else if act = "hold"
         holdFinished()
     else if act = "recheck"
@@ -1458,6 +1466,7 @@ sub onSessionChanged()
 end sub
 
 sub endSession()
+    standInClear()
     ' A deep link waiting for a lineup belongs to the session that ended: the next account starts without it.
     m.pendingLink = invalid
     ' What the captions slice knows is the session's: the cache goes, and the fetch is cancelled and unobserved (its node is kept as the slot holder until it ends).
@@ -1642,6 +1651,10 @@ end sub
 ' channel moves on to the next show, which starts from its start (the sitting then runs ahead of the clock), or the card holds until the block ends. `nowMs` is the
 ' sitting's own time. The stream is already stopped. Nothing the player or the server said is shown or kept.
 sub playDead(nowMs as double)
+    ' A stand-in piece that failed is the stand-in run's to handle (excluded, the pick asked again), not a dead program's.
+    if standInOnDead(nowMs)
+        return
+    end if
     ' An error from a stream that was started for another channel (a flip's settle) is only a card; so is one with no block to plan on.
     if m.channel = invalid or not PlaybackDeadOwnsAir(m.air, m.channel.id) or m.air.blockEndMs = invalid
         showProblemCard()
@@ -1662,6 +1675,10 @@ sub playDead(nowMs as double)
     showChannelLineAs("Technical difficulties")
     m.deadTimer.duration = PlaybackSlateHoldMs() / 1000#
     m.deadTimer.control = "start"
+    ' More than 30 minutes left: Fire fills the block with stand-ins. The pick is asked now, while the slate and the card show.
+    if plan.action = "card"
+        standInBegin(nowMs)
+    end if
 end sub
 
 ' Too many dead programs in a row (PlaybackMoveOnMax): the sitting stops moving on. The drift goes back to 0 and the card holds to the real end of the block, then
@@ -1685,6 +1702,7 @@ end sub
 sub cancelDead()
     m.deadTimer.control = "stop"
     m.deadPlan = invalid
+    standInClear()
 end sub
 
 ' A stream that finished without ever playing (and without an error): the picture area would stay black. The card holds; the block timer, armed before the start, moves on at the block's end.
@@ -1767,6 +1785,7 @@ sub onDeadTimer()
         airNow(m.air, false)
     else
         showProblemCard()
+        standInAfterSlate()
     end if
 end sub
 
