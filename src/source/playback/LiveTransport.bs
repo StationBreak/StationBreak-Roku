@@ -62,7 +62,7 @@ end sub
 function LiveTransportToggle(t as object, nowMs as double, playerMs as dynamic) as object
     if t.paused
         ' Play after a release whose aim has not settled yet: the aim is settled FIRST (one seek, or the goLive), then the picture resumes, so it is never played from the old place and then jumped by the tick.
-        settled = LiveTransportSettle(t, nowMs)
+        settled = LiveTransportSettle(t, nowMs, true)
         if settled.count() > 0
             if settled[0].kind = "goLive"
                 return settled
@@ -103,7 +103,7 @@ end function
 ' The step key came up: the steps settle into one seek (or, at live, a goLive) when due.
 function LiveTransportStepReleased(t as object, nowMs as double) as object
     if StepSettleReleased(t.settle, nowMs)
-        return LiveTransportSettle(t, nowMs)
+        return LiveTransportSettle(t, nowMs, false)
     end if
     return []
 end function
@@ -111,7 +111,7 @@ end function
 ' A clock tick (the scene's transport timer): a settle that fell due, and the catch-up when a behind play reaches the block's cut.
 function LiveTransportTick(t as object, nowMs as double, playerMs as dynamic) as object
     if StepSettleIsDue(t.settle, nowMs)
-        return LiveTransportSettle(t, nowMs)
+        return LiveTransportSettle(t, nowMs, false)
     end if
     if t.mode = "behind" and not t.paused
         if LiveTransportMediaMs(t, nowMs, playerMs) >= TransportCutMs(t.block)
@@ -121,12 +121,14 @@ function LiveTransportTick(t as object, nowMs as double, playerMs as dynamic) as
     return []
 end function
 
-function LiveTransportSettle(t as object, nowMs as double) as object
+' The pending steps settle into one seek, or back to live when the target is the live position AND the picture plays (`resuming`: Play was pressed, which is how a paused picture plays; else the transport is not paused).
+' A paused step that reaches live stays paused at the clamped place: the transport is then behind and paused with mediaMs at the live place, Play sends only the resume, and "Behind live" shows until a later ahead step or the catch-up. As Fire (BehindPlay.kt settle: `wentLive = !paused && toLive && goLive()`; a paused settle is a seek to the target and "Paused stays paused").
+function LiveTransportSettle(t as object, nowMs as double, resuming as boolean) as object
     target = StepSettleTake(t.settle)
     if target = invalid
         return []
     end if
-    if target.live
+    if target.live and (resuming or not t.paused)
         t.mode = "live"
         t.paused = false
         return [{ kind: "goLive" }]
