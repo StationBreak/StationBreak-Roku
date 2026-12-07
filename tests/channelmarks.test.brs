@@ -105,19 +105,19 @@ sub Main()
 
     party = Chr(55356) + Chr(57225)
     ' on a device Chr(codePoint) of an astral code point is one character; in the headless interpreter a surrogate pair is two units: MarkChars reads both as one
-    ne = MarkAssignInitials([ch(1, party + " Party Night"), ch(2, party), ch(3, ("Привет Мир")), ch(4, ("東京 夜")), ch(5, ("Привет")), ch(6, party + "Fun")])
+    ne = MarkAssignInitials([ch(1, party + " Party Night"), ch(2, party), ch(3, "Привет Мир"), ch(4, "東京 夜"), ch(5, "Привет"), ch(6, party + "Fun")])
     check("scripts: an emoji then a word", at(ne, 1) = party + "N")
     check("scripts: an emoji alone", at(ne, 2) = party)
-    check("scripts: Cyrillic two words", at(ne, 3) = ("ПМ"))
-    check("scripts: CJK two words", at(ne, 4) = ("東夜"))
-    check("scripts: Cyrillic one word", at(ne, 5) = ("Пр"))
+    check("scripts: Cyrillic two words", at(ne, 3) = "ПМ")
+    check("scripts: CJK two words", at(ne, 4) = "東夜")
+    check("scripts: Cyrillic one word", at(ne, 5) = "Пр")
     check("scripts: every result is one or two code points", points(at(ne, 1)) = 2 and points(at(ne, 2)) = 1 and points(at(ne, 3)) = 2 and points(at(ne, 4)) = 2 and points(at(ne, 5)) = 2 and points(at(ne, 6)) = 2)
-    check("scripts: lower case mapping of a Cyrillic second letter", MarkInitialsOf(("ПРИВЕТ")) = ("Пр") and MarkInitialsOf(("привет")) = ("Пр"))
-    check("scripts: Greek", MarkInitialsOf(("ΑΒΓ Δ")) = ("ΑΔ") and MarkInitialsOf(("αβγ")) = ("Αβ"))
-    check("scripts: Latin-1 and Latin Extended-A", MarkInitialsOf(("élan vital")) = ("ÉV") and MarkInitialsOf(("łódź")) = ("Łó"))
-    check("scripts: a sharp s stays (its upper case is two letters)", MarkInitialsOf(("ß")) = ("ß"))
+    check("scripts: lower case mapping of a Cyrillic second letter", MarkInitialsOf("ПРИВЕТ") = "Пр" and MarkInitialsOf("привет") = "Пр")
+    check("scripts: Greek", MarkInitialsOf("ΑΒΓ Δ") = "ΑΔ" and MarkInitialsOf("αβγ") = "Αβ")
+    check("scripts: Latin-1 and Latin Extended-A", MarkInitialsOf("élan vital") = "ÉV" and MarkInitialsOf("łódź") = "Łó")
+    check("scripts: a sharp s stays (its upper case is two letters)", MarkInitialsOf("ß") = "ß")
 
-    names = ["", " ", "     ", "!", "?!?!", "---", "...", "The", "A", "A & B", "&", "a", "ab", "1", "24", "24 Hours", String(200, "x"), "word word word word word word word word", party + party + party, "Latin " + ("Кириллица 日本語"), ("العربية قناة"), Chr(0) + Chr(1), ("ß"), ("ǆ ǅ"), ("İstanbul"), "O'Neil's Place", "Kids' Odds & Ends", "-a-b-c-", party + " x", ("á b́"), ("ΑΒΓ Δ")]
+    names = ["", " ", "     ", "!", "?!?!", "---", "...", "The", "A", "A & B", "&", "a", "ab", "1", "24", "24 Hours", String(200, "x"), "word word word word word word word word", party + party + party, "Latin " + "Кириллица 日本語", "العربية قناة", Chr(0) + Chr(1), "ß", "ǆ ǅ", "İstanbul", "O'Neil's Place", "Kids' Odds & Ends", "-a-b-c-", party + " x", "á b́", "ΑΒΓ Δ"]
     boundedOk = true
     for each n in names
         got = MarkInitialsOf(n)
@@ -152,7 +152,7 @@ sub Main()
     check("case: U+04C1 and U+04C2 are an upper and lower pair", MarkLower(Chr(1217)) = Chr(1218) and MarkUpper(Chr(1218)) = Chr(1217))
 
     ' ---- a number that is not an integer cannot abort the guide's initials
-    check("number: whole numbers of any type, and nonsense as zero", MarkNumberOf(8) = 8 and MarkNumberOf(8.7) = 8 and MarkNumberOf(150.0#) = 150 and MarkNumberOf(invalid) = 0 and MarkNumberOf("x") = 0 and MarkNumberOf(1000000000000#) = 0)
+    check("number: whole numbers of any type, and nonsense as zero", MarkNumberOf(8) = 8 and MarkNumberOf(8.7) = 8 and MarkNumberOf(150.0#) = 150 and MarkNumberOf(invalid) = 0 and MarkNumberOf("x") = 0 and MarkNumberOf(1000000000000#) = 1000000 and MarkBandOf(1000000000000#) = "beyond" and MarkNumberOf("8") = 0)
     check("number: the band of a number that is not an integer", MarkBandOf(250.5) = "drama" and MarkBandOf(invalid) = "kids" and MarkBandOf("x") = "kids" and MarkBandOf(invalid) = "kids")
     odd = MarkAssignInitials([{ id: "a", number: invalid, name: "Sing Song" }, { id: "b", number: "x", name: "Sing Song" }, { id: "c", number: 8.5, name: "Sing Song" }])
     check("number: the initials are worked out for rows with no usable number", odd.count() = 3 and odd.lookup("a") <> invalid)

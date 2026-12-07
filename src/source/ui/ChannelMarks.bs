@@ -519,14 +519,17 @@ end function
 
 ' ---- the bands and the guide's clash rule (feature/guide MarkInitials.kt) ----
 
-' The whole number of a channel number (any number type, cut to a whole one), 0 for anything else (a row with no number is in the first band and sorts first): a number that is not an integer cannot abort the guide.
+' The whole number of a channel number (any number type, cut to a whole one), 1000000 (the last band, "beyond") for a number of a million or more, and 0 for anything else, a numeric STRING included, deliberately (a row with no usable number is in the first band and sorts first): a number that is not an integer cannot abort the guide.
 function MarkNumberOf(value as dynamic) as integer
     kind = type(value)
     if kind = "Integer" or kind = "roInt" or kind = "roInteger"
         return value
     end if
     if kind = "Float" or kind = "roFloat" or kind = "Double" or kind = "roDouble" or kind = "LongInteger" or kind = "roLongInteger"
-        if value > -1000000 and value < 1000000
+        if value >= 1000000
+            return 1000000
+        end if
+        if value > -1000000
             return Int(value)
         end if
     end if

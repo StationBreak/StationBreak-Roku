@@ -1,0 +1,214 @@
+' Headless tests of source/app/StandInPool.bs (Roku item 6, 6c-3): the store the stand-in is picked from, and the answer to the scene's request. Synthetic ids only.
+'
+' The oracle is StandIn.bs's StandInPick, which tests/standin.test.brs pins to the reference's own golden order: the answer must be that pick over the channel's day
+' pool (the epoch pool of the day the block starts in), whatever the cache holds. What this file adds is the shape around it: the day pool, the exclusions, the
+' hash cache (reused, invalidated by a new snapshot) and the cost of a pick after the cache is warm.
+
+sub check(name as string, ok as boolean)
+    m.total = m.total + 1
+    if not ok
+        m.failed = m.failed + 1
+        print "FAIL " + name
+    end if
+end sub
+
+function sid(n as integer) as string
+    return Right(String(32, "0") + StrI(n, 16), 32)
+end function
+
+function hourMs() as double
+    return 3600000#
+end function
+
+' A snapshot entry, with more fields than the pick reads (as the real ones have). Created long before every block below.
+function entryOf(n as integer, runtimeMs as double) as object
+    return { id: sid(n), runtimeMs: runtimeMs, isEpisode: false, createdAtMs: 1000#, deletedAtMs: invalid, name: "x" + sid(n) }
+end function
+
+function poolOf(count as integer) as object
+    pool = []
+    for n = 1 to count
+        pool.push(entryOf(n, hourMs()))
+    end for
+    return pool
+end function
+
+function settingsOf() as object
+    return SchedSettingsOf({
+        mode: "shuffle", seedText: "42", blockLength: 1, alignToGrid: true, gridMinutes: 30, epochHours: 24, utcOffsetMinutes: 0,
+        startMinuteOfDay: 360, graceHours: 6, minRuntimeSeconds: 60, caps: invalid, runtimeFilter: invalid, repeatGapMs: invalid, pairUpToMs: invalid
+    }).value
+end function
+
+function storeOf(entries as object) as object
+    store = StandInPoolStoreNew()
+    store.channels["starter:test"] = { settings: settingsOf(), entries: entries }
+    return store
+end function
+
+function requestOf(blockStartMs as double, lengthMs as double, exclude as object) as object
+    return { requestId: 5, channelId: "starter:test", blockStartMs: blockStartMs, lengthMs: lengthMs, exclude: exclude }
+end function
+
+function idsOf(items as object) as object
+    out = []
+    for each item in items
+        out.push(item.id)
+    end for
+    return out
+end function
+
+function sameList(a as object, b as object) as boolean
+    return FormatJson(a) = FormatJson(b)
+end function
+
+' The day the block starts in, as the channel's own epoch counts it (the settings' offset 0, broadcast day from 06:00, 24 hours).
+function dayOf(settings as object, blockStartMs as double) as double
+    return SchedFloorDiv(blockStartMs + settings.offsetMs - settings.startMs, settings.epochMs)
+end function
+
+sub Main()
+    m.total = 0
+    m.failed = 0
+    settings = settingsOf()
+    blockStart = 1760000000000#
+    n = dayOf(settings, blockStart)
+    pool = poolOf(12)
+    store = storeOf(pool)
+
+    ' The answer is the reference's pick over the whole pool, for the day the block starts in.
+    answer = StandInPoolAnswer(store, requestOf(blockStart, 3# * hourMs(), []))
+    oracle = StandInPick(settings, n, pool, blockStart, 3# * hourMs(), {})
+    check("the answer is ok and echoes the request id", answer.ok and answer.requestId = 5)
+    check("the answer is the reference's pick over the whole pool", sameList(idsOf(answer.items), idsOf(oracle)) and answer.items.count() = 3)
+    check("an item is { id, runtimeMs } and nothing else", FormatJson(answer.items[0]) = FormatJson({ id: answer.items[0].id, runtimeMs: hourMs() }))
+    check("the block of this test is in day 20370 of the channel's epoch", n = 20370#)
+    ' Pinned from a run (the formula is StandInPick's, which standin.test.brs pins to the reference): this pool, seed and block make this order, day number included.
+    check("the pick over this pool, seed and block is pinned", sameList(idsOf(answer.items), [sid(12), sid(9), sid(2)]))
+    check("another block start gives another pick", not sameList(idsOf(StandInPoolAnswer(store, requestOf(blockStart + 1800000#, 3# * hourMs(), [])).items), idsOf(answer.items)))
+    check("another day gives another pick", not sameList(idsOf(StandInPoolAnswer(store, requestOf(blockStart + 86400000#, 3# * hourMs(), [])).items), idsOf(answer.items)))
+
+    ' The whole pool, not a part of it: asking for more than a block's worth walks every airable item, in the reference's order.
+    everything = StandInPoolAnswer(store, requestOf(blockStart, 24# * hourMs(), []))
+    check("a long block takes the whole pool, in the reference's order", everything.items.count() = 12 and sameList(idsOf(everything.items), idsOf(StandInPick(settings, n, pool, blockStart, 24# * hourMs(), {}))))
+
+    ' Exclusions: never an excluded id, and the rest keep their order.
+    banned = [answer.items[0].id, answer.items[1].id]
+    rest = StandInPoolAnswer(store, requestOf(blockStart, 24# * hourMs(), banned))
+    check("an excluded id is never picked", rest.items.count() = 10 and not sameList(idsOf(rest.items), idsOf(everything.items)))
+    kept = []
+    for each id in idsOf(everything.items)
+        if id <> banned[0] and id <> banned[1]
+            kept.push(id)
+        end if
+    end for
+    check("the others keep the reference's order", sameList(idsOf(rest.items), kept))
+    check("an id that is not text in the exclude list is ignored", StandInPoolAnswer(store, requestOf(blockStart, 3# * hourMs(), [7, invalid, {}])).items.count() = 3)
+
+    ' The day pool (EpochPool): an item created after the day's cutoff, or deleted before it, is not in that day's pool, as in the reference's ChannelDay.dayPool.
+    cutoff = EpochPoolCutoff(SchedEpochStart(settings, n), settings.graceHours)
+    late = entryOf(13, hourMs())
+    late.createdAtMs = cutoff + 1#
+    gone = entryOf(14, hourMs())
+    gone.deletedAtMs = cutoff - 1#
+    short = entryOf(15, 59999#)
+    dayStore = storeOf([pool[0], pool[1], late, gone, short])
+    dayAnswer = StandInPoolAnswer(dayStore, requestOf(blockStart, 24# * hourMs(), []))
+    got = idsOf(dayAnswer.items)
+    check("the day pool leaves out a late, a deleted and an unairable item", got.count() = 2 and (got[0] = sid(1) or got[0] = sid(2)) and (got[1] = sid(1) or got[1] = sid(2)) and got[0] <> got[1])
+
+    ' The channel's entries are used as they are held (a reference), never a copy made by the pick: a change to an entry is seen.
+    pool[0].runtimeMs = 25# * hourMs()
+    check("the pick reads the held entries (an entry made unairable drops out)", StandInPoolAnswer(store, requestOf(blockStart, 24# * hourMs(), [])).items.count() = 11)
+    pool[0].runtimeMs = hourMs()
+
+    ' A request that is not one, or a channel the store does not hold: no stand-in (ok false), never a made-up one.
+    check("a channel the store does not hold has no stand-in", not StandInPoolAnswer(store, { requestId: 2, channelId: "starter:other", blockStartMs: blockStart, lengthMs: 3600000#, exclude: [] }).ok)
+    check("no store has no stand-in", not StandInPoolAnswer(invalid, requestOf(blockStart, 3600000#, [])).ok)
+    check("a request that is not an object has none", not StandInPoolAnswer(store, "x").ok and not StandInPoolAnswer(store, invalid).ok)
+    check("a request with no channel id has none", not StandInPoolAnswer(store, { requestId: 2, blockStartMs: blockStart, lengthMs: 3600000#, exclude: [] }).ok)
+    check("a block start that is a Float or text has none", not StandInPoolAnswer(store, { requestId: 2, channelId: "starter:test", blockStartMs: CSng(1760000000000#), lengthMs: 3600000#, exclude: [] }).ok)
+    check("a block start that is not a number has none", not StandInPoolAnswer(store, { requestId: 2, channelId: "starter:test", blockStartMs: "1", lengthMs: 3600000#, exclude: [] }).ok)
+    check("a length that is not a number has none", not StandInPoolAnswer(store, { requestId: 2, channelId: "starter:test", blockStartMs: blockStart, lengthMs: invalid, exclude: [] }).ok)
+    check("an exclude list that is not a list has none", not StandInPoolAnswer(store, { requestId: 2, channelId: "starter:test", blockStartMs: blockStart, lengthMs: 3600000#, exclude: "a" }).ok)
+    check("a refused answer carries no items and the id it could read", StandInPoolAnswer(store, { requestId: 2, channelId: "x" }).items.count() = 0 and StandInPoolAnswer(store, { requestId: 2, channelId: "x" }).requestId = 2)
+    ' The request's id is echoed on EVERY answer, a refusal included, so the asker can tell its answer from a stale one (0 only when the request has none).
+    echo = { requestId: 77, channelId: "starter:test", blockStartMs: blockStart, lengthMs: 3600000#, exclude: [] }
+    check("the id is echoed on a good answer", StandInPoolAnswer(store, echo).requestId = 77)
+    check("the id is echoed when there is no store", StandInPoolAnswer(invalid, echo).requestId = 77 and not StandInPoolAnswer(invalid, echo).ok)
+    other = { requestId: 77, channelId: "starter:other", blockStartMs: blockStart, lengthMs: 3600000#, exclude: [] }
+    check("the id is echoed for a channel the store does not hold", StandInPoolAnswer(store, other).requestId = 77 and not StandInPoolAnswer(store, other).ok)
+    bad = { requestId: 77, channelId: "starter:test", blockStartMs: "1", lengthMs: 3600000#, exclude: [] }
+    check("the id is echoed on a malformed request", StandInPoolAnswer(store, bad).requestId = 77 and not StandInPoolAnswer(store, bad).ok)
+    check("a request with no id is answered with id 0", StandInPoolAnswer(store, { channelId: "starter:test", blockStartMs: blockStart, lengthMs: 3600000#, exclude: [] }).requestId = 0)
+    check("an id that is not an integer is not echoed", StandInPoolAnswer(store, { requestId: "7", channelId: "starter:test", blockStartMs: blockStart, lengthMs: 3600000#, exclude: [] }).requestId = 0)
+
+    ' Range: a time outside 0 to the cap, NaN or infinity would send the day arithmetic (SchedFloorDiv) into a loop that a task stop does not interrupt: refused.
+    ' Infinity and NaN by overflow (no division by zero, which a device would stop on): 10^400 does not fit a Double.
+    inf = 1#
+    for tens = 1 to 400
+        inf = inf * 10#
+    end for
+    ' NOTE: that these are infinity and NaN, and that `value - value = 0#` (StandInPoolIsFinite) tells them apart, is headless evidence only (the interpreter's Double);
+    ' it has not been run on a device.
+    for each edge in [["infinity", inf], ["minus infinity", -inf], ["NaN", inf - inf], ["past the cap", StandInPoolMaxBlockStartMs() + 1#], ["a huge time", 9007199254740992#], ["negative", -1#]]
+        refusal = StandInPoolAnswer(store, { requestId: 3, channelId: "starter:test", blockStartMs: edge[1], lengthMs: 3600000#, exclude: [] })
+        check("a block start " + edge[0] + " is refused, with its id echoed and no items", not refusal.ok and refusal.requestId = 3 and refusal.items.count() = 0)
+    end for
+    check("a block start of 0 is allowed", StandInPoolAnswer(store, { requestId: 3, channelId: "starter:test", blockStartMs: 0#, lengthMs: 3600000#, exclude: [] }).ok)
+    check("the cap itself is allowed", StandInPoolAnswer(store, { requestId: 3, channelId: "starter:test", blockStartMs: StandInPoolMaxBlockStartMs(), lengthMs: 3600000#, exclude: [] }).ok)
+    for each edge in [["zero", 0#], ["negative", -1#], ["infinity", inf], ["NaN", inf - inf], ["longer than the channel's day", 86400001#], ["a Float", CSng(3600000#)]]
+        refusal = StandInPoolAnswer(store, { requestId: 3, channelId: "starter:test", blockStartMs: blockStart, lengthMs: edge[1], exclude: [] })
+        check("a length " + edge[0] + " is refused, with its id echoed and no items", not refusal.ok and refusal.requestId = 3 and refusal.items.count() = 0)
+    end for
+    check("a length of 1 ms and of the whole day are allowed", StandInPoolAnswer(store, requestOf(blockStart, 1#, [])).ok and StandInPoolAnswer(store, requestOf(blockStart, 86400000#, [])).ok)
+
+    empty = StandInPoolAnswer(storeOf([]), requestOf(blockStart, 3600000#, []))
+    check("an empty pool is ok with nothing to air", empty.ok and empty.items.count() = 0)
+
+    ' The hash cache: filled by the first pick, reused by the next, kept for the same snapshot and dropped for a new one.
+    cached = storeOf(poolOf(12))
+    check("a new store has no hashes", cached.hashes.count() = 0)
+    StandInPoolAnswer(cached, requestOf(blockStart, 3# * hourMs(), []))
+    check("a pick hashes each airable item once", cached.hashes.count() = 12)
+    StandInPoolAnswer(cached, requestOf(blockStart + 1800000#, 5# * hourMs(), [sid(3)]))
+    check("another block over the same pool hashes nothing more", cached.hashes.count() = 12)
+    ' Proof that a cached hash is the one used: plant a forged hash and the order follows it, as the same pool with that hash would.
+    forged = storeOf(poolOf(12))
+    plain = StandInPoolAnswer(forged, requestOf(blockStart, 24# * hourMs(), []))
+    forged.hashes[sid(1)] = Fnv1a64(SchedIdBytes(sid(9999)))
+    moved = StandInPoolAnswer(forged, requestOf(blockStart, 24# * hourMs(), []))
+    check("a hash held in the cache is the one the pick uses", not sameList(idsOf(moved.items), idsOf(plain.items)))
+    forged.hashes.delete(sid(1))
+    check("without the forged hash the pick is as before", sameList(idsOf(StandInPoolAnswer(forged, requestOf(blockStart, 24# * hourMs(), [])).items), idsOf(plain.items)))
+    ' The cache never changes what is picked.
+    check("a warm cache and a cold one give the same pick", sameList(idsOf(StandInPoolAnswer(cached, requestOf(blockStart, 3# * hourMs(), [])).items), idsOf(answer.items)))
+
+    ' The store lifecycle (StandInPoolOnBuild): what the task holds after a lineup run.
+    held = storeOf(poolOf(3))
+    fresh = storeOf(poolOf(4))
+    check("a fresh build of a real snapshot holds its fresh store, the old one dropped", StandInPoolOnBuild(held, { source: "snapshot", cached: false, ok: true, fresh: fresh }).channels["starter:test"].entries.count() = 4)
+    check("a fresh build over the made-up library does too", StandInPoolOnBuild(held, { source: "synthetic", cached: false, ok: true, fresh: fresh }).channels["starter:test"].entries.count() = 4)
+    check("a cached lineup keeps the store the task holds, with its hashes", StandInPoolOnBuild(cached, { source: "snapshot", cached: true, ok: true, fresh: invalid }).hashes.count() = 12)
+    check("a refusal drops the store", StandInPoolOnBuild(held, { source: "snapshot", cached: false, ok: false, fresh: fresh }) = invalid)
+    check("a cached refusal drops it too", StandInPoolOnBuild(held, { source: "snapshot", cached: true, ok: false, fresh: invalid }) = invalid)
+    check("the demo lineup holds no store (its ids are made up), cached or not", StandInPoolOnBuild(held, { source: "demo", cached: false, ok: true, fresh: invalid }) = invalid and StandInPoolOnBuild(held, { source: "demo", cached: true, ok: true, fresh: invalid }) = invalid)
+    check("a source that is not one of the three holds none", StandInPoolOnBuild(held, { source: "", cached: false, ok: true, fresh: fresh }) = invalid)
+    check("nothing held and a cached lineup holds nothing", StandInPoolOnBuild(invalid, { source: "snapshot", cached: true, ok: true, fresh: invalid }) = invalid)
+    check("no store answers nothing, whatever was held before (a demo lineup cannot be answered from a stale store)", not StandInPoolAnswer(StandInPoolOnBuild(held, { source: "demo", cached: false, ok: true, fresh: invalid }), requestOf(blockStart, 3600000#, [])).ok)
+
+    ' Cost, logged only (a wall-clock assertion would flake on a loaded machine; the count of hashes worked out is asserted above instead): the first pick over a pool hashes
+    ' every id (about 32 ms an item headless, docs/stand-in-pool.md); a pick after that does not.
+    timed = storeOf(poolOf(60))
+    clock = CreateObject("roTimespan")
+    StandInPoolAnswer(timed, requestOf(blockStart, 24# * hourMs(), []))
+    coldMs = clock.totalMilliseconds()
+    check("the first pick over 60 items worked out 60 hashes", timed.hashes.count() = 60)
+    clock.mark()
+    StandInPoolAnswer(timed, requestOf(blockStart + 1800000#, 24# * hourMs(), []))
+    warmMs = clock.totalMilliseconds()
+    check("the second pick over them worked out none", timed.hashes.count() = 60)
+    print "     stand-in pick, 60 items: cold " + coldMs.toStr() + " ms, warm " + warmMs.toStr() + " ms"
+
+    print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
+end sub
