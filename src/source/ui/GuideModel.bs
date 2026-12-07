@@ -359,7 +359,7 @@ function GuideBuildModel(lineup as object, nowMs as double, spanMs as double) as
         if channel.hidden = invalid
             row = {
                 channelId: channel.id,
-                number: channel.number,
+                number: MarkNumberOf(channel.number),
                 name: channel.name,
                 identity: channel.lookup("identity"),
                 markKey: MarkKeyOfChannel(channel),
@@ -1403,6 +1403,16 @@ function GuideBannerNameX(numberWidth as dynamic) as integer
 end function
 
 ' The name label's width: from its x up to 12 px before the range label (x 1060). The x is at most 560 (GuideBannerNameX), so this is at least 488.
+' The banner's mark (Fire's ChannelMarkBox, 100 x 56 px) sits before the number: the number and the name start this much further right.
+function GuideBannerMarkShift() as integer
+    return 112
+end function
+
+' Where the banner's name starts with the mark before the number: GuideBannerNameX plus the mark's shift, never right of 672 (560 plus the shift: the range label starts at 1060).
+function GuideBannerNameXWithMark(numberWidth as dynamic) as integer
+    return GuideBannerNameX(numberWidth) + GuideBannerMarkShift()
+end function
+
 function GuideBannerNameWidth(nameX as integer) as integer
     return 1048 - nameX
 end function
@@ -1427,6 +1437,8 @@ function GuideBannerFor(lineup as object, channel as object, nowMs as double, ut
     banner = {
         numberText: GuideBannerNumberText(channel.number),
         name: channel.name,
+        markKey: MarkKeyOfChannel(channel),
+        initials: MarkInitialsOf(channel.name),
         title: "",
         subtitle: "",
         rangeText: "",

@@ -14,6 +14,7 @@ sub init()
     m.firstVisitNote = false
     m.gridLayer = m.top.findNode("gridLayer")
     m.channelLine = m.top.findNode("channelLine")
+    m.channelMark = m.top.findNode("channelMark")
     m.clock = m.top.findNode("clock")
     m.detailTitle = m.top.findNode("detailTitle")
     m.detailSubtitle = m.top.findNode("detailSubtitle")
@@ -195,6 +196,7 @@ sub render()
         details = GuideFirstVisitPanel()
     end if
     m.channelLine.text = details.channelLine
+    placeChannelMark(model, state, details)
     m.clock.text = GuideWeekdayText(nowMs, offset) + " " + GuideClockText(nowMs, offset)
     m.detailTitle.text = details.title
     ' Debug builds: the length of the title handed to the label (never the text), to tell an empty title from one that does not draw.
@@ -283,7 +285,6 @@ sub renderRow(row as object, slot as integer, state as object, pxPerMs as float)
     end if
     focus = state.focus
     numberColor = "0xFFFFFFFF"
-    nameColor = "0xC8C8D0FF"
     onChannel = GuideIsOnChannel(state) and not state.onMenu
     channelFocused = false
     if onChannel and focus <> invalid
@@ -294,11 +295,13 @@ sub renderRow(row as object, slot as integer, state as object, pxPerMs as float)
         m.gridLayer.appendChild(newRect(101, top - 3, 240, 90, "0xFFFFFFFF"))
         channelColor = "0xFFA040FF"
         numberColor = "0x101010FF"
-        nameColor = "0x303030FF"
     end if
     m.gridLayer.appendChild(newRect(104, top, 234, 84, channelColor))
-    m.gridLayer.appendChild(newLabel(116, top + 2, 214, 40, row.number.toStr(), "font:MediumBoldSystemFont", numberColor))
-    m.gridLayer.appendChild(newLabel(116, top + 42, 214, 38, row.name, "font:SmallerSystemFont", nameColor))
+    ' Fire's channel tile: the number, then the channel's mark (its logo, else its initials). The name is not in the tile (the logo says it; the details panel has it).
+    number = newLabel(112, top, 96, 84, row.number.toStr(), "font:MediumBoldSystemFont", numberColor)
+    number.horizAlign = "right"
+    m.gridLayer.appendChild(number)
+    m.gridLayer.appendChild(newMark(216, top + 14, row, numberColor))
 
     for each cell in row.cells
         visible = GuideCellVisible(cell, state.viewportStartMs, GuideViewportSpanMs())
@@ -349,4 +352,46 @@ sub renderCell(cell as object, visible as object, x as float, top as float, w as
             m.gridLayer.appendChild(newLabel(x + 14, top + 46, w - 32, 34, cell.subtitle, "font:SmallerSystemFont", subColor))
         end if
     end if
+end sub
+
+' One channel mark (a ChannelMark node, the logo or the initials) for `row` at its place in the tile, the initials in `color`.
+function newMark(x as float, y as float, row as object, color as string) as object
+    node = CreateObject("roSGNode", "ChannelMark")
+    node.translation = [x, y]
+    node.initialsColor = color
+    node.markKey = markText(row.lookup("markKey"))
+    node.initials = markText(row.lookup("initials"))
+    return node
+end function
+
+' `value` when it is text, else "" (a row with no mark key, or a model built before the marks).
+function markText(value as dynamic) as string
+    if type(value) = "String" or type(value) = "roString"
+        return value
+    end if
+    return ""
+end function
+
+' Fire's channel panel: when the focus is on a channel's tile (the channel box), its mark, large (100 x 56 px), before the number, the name and the tag line, which move right of it; on any other focus the lines are where they were and the mark is hidden.
+sub placeChannelMark(model as object, state as object, details as object)
+    boxRow = invalid
+    if GuideIsOnChannel(state) and not m.firstVisitNote
+        found = GuideIndexOf(model, state.focus)
+        if found <> invalid
+            boxRow = model.rows[found.row]
+        end if
+    end if
+    left = 96
+    width = 1040
+    if boxRow <> invalid
+        left = 96 + GuideBannerMarkShift()
+        width = 1040 - GuideBannerMarkShift()
+        m.channelMark.markKey = markText(boxRow.lookup("markKey"))
+        m.channelMark.initials = markText(boxRow.lookup("initials"))
+    end if
+    m.channelMark.visible = boxRow <> invalid
+    for each node in [m.channelLine, m.detailTitle, m.detailSubtitle]
+        node.translation = [left, node.translation[1]]
+        node.width = width
+    end for
 end sub

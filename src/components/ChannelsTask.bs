@@ -136,7 +136,7 @@ function channelsList(screen as object) as object
             label = "Kids"
         end if
         at[row.id] = entries.count()
-        entries.push({ kind: "row", number: number, name: row.name, label: label, status: ChannelsRowStatus(row), dim: row.reason <> invalid })
+        entries.push({ kind: "row", number: number, name: row.name, markKey: MarkKeyText(row.markKey), initials: MarkInitialsOf(row.name), label: label, status: ChannelsRowStatus(row), dim: row.reason <> invalid })
     end for
     resetAt = entries.count()
     entries.push({ kind: "reset", text: "Reset channels" })
@@ -173,14 +173,17 @@ end function
 function channelsPanelView(screen as object) as object
     panel = screen.panel
     name = ""
+    markKey = ""
     if type(panel.id) = "String" or type(panel.id) = "roString"
         at = screen.rowIndex.lookup(panel.id)
         if at <> invalid
             name = screen.rows[at].name
+            markKey = MarkKeyText(screen.rows[at].markKey)
         end if
     end if
+    initials = MarkInitialsOf(name)
     if panel.kind = "number"
-        return { title: "Change number: " + name, digits: screen.picker.digits, at: screen.picker.at, choices: [], choice: 0 }
+        return { title: "Change number: " + name, markKey: markKey, initials: initials, digits: screen.picker.digits, at: screen.picker.at, choices: [], choice: 0 }
     end if
     labels = []
     confirm = "Switch on"
@@ -198,6 +201,13 @@ function channelsPanelView(screen as object) as object
             labels.push(ChannelsChoiceText(choice))
         end if
     end for
-    return { title: title, choices: labels, choice: screen.choice }
+    return { title: title, markKey: markKey, initials: initials, choices: labels, choice: screen.choice }
 end function
 
+' The mark key of a row as text: the key, or "" for a channel with no logo (a custom one) or a row with none.
+function MarkKeyText(value as dynamic) as string
+    if type(value) = "String" or type(value) = "roString"
+        return value
+    end if
+    return ""
+end function

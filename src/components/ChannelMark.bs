@@ -1,0 +1,25 @@
+sub init()
+    m.logo = m.top.findNode("logo")
+    m.label = m.top.findNode("label")
+end sub
+
+' Any field changed: draw again. The logo when the key has one in the package, else the initials; both fit the box.
+sub onMarkChange()
+    width = m.top.boxWidth
+    height = m.top.boxHeight
+    m.logo.width = width
+    m.logo.height = height
+    m.label.width = width
+    m.label.height = height
+    uri = MarkAssetUri(m.top.markKey)
+    if uri <> invalid
+        m.logo.uri = uri
+        m.logo.visible = true
+        m.label.visible = false
+    else
+        m.logo.visible = false
+        m.label.text = m.top.initials
+        m.label.color = m.top.initialsColor
+        m.label.visible = true
+    end if
+end sub

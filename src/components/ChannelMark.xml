@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    One channel mark (Fire's core/ui ChannelMark): the channel's logo from the package when its key has one, else its initials, centred, in the same box (no tile, border or shadow); the logo is scaled to fit the box and centred. Fields:
+    markKey (the recipe key, or "" for none) and initials in; boxWidth and boxHeight (the 100 x 56 px of Fire's 50 x 28 dp box at 1080p); initialsColor (the initials' colour, for a focused row). The logo is found through MarkAssetUri (the strict index of the package folder), never built from the key. Decorative: nothing takes focus.
+-->
+<component name="ChannelMark" extends="Group">
+    <interface>
+        <field id="markKey" type="string" value="" onChange="onMarkChange" />
+        <field id="initials" type="string" value="" onChange="onMarkChange" />
+        <field id="boxWidth" type="integer" value="100" onChange="onMarkChange" />
+        <field id="boxHeight" type="integer" value="56" onChange="onMarkChange" />
+        <field id="initialsColor" type="string" value="0xFFFFFFFF" onChange="onMarkChange" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/ChannelMark.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/ChannelMarks.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/MarkAssets.bs" />
+    <children>
+        <Poster id="logo" translation="[0, 0]" width="100" height="56" loadDisplayMode="scaleToFit" visible="false" />
+        <Label id="label" translation="[0, 0]" width="100" height="56" font="font:SmallBoldSystemFont" color="0xFFFFFFFF" horizAlign="center" vertAlign="center" />
+    </children>
+</component>

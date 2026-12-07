@@ -1,4 +1,5 @@
 sub init()
+    m.mark = m.top.findNode("mark")
     m.number = m.top.findNode("number")
     m.name = m.top.findNode("name")
     m.range = m.top.findNode("range")
@@ -26,6 +27,10 @@ sub onInfo()
     ' Every read of `info` is a lookup with a type guard (a missing or wrong-typed field is empty text or no fill, never an error).
     m.number.text = bannerText(info, "numberText")
     m.name.text = bannerText(info, "name")
+    ' Fire's banner: the mark, then the number; the name follows only when there is no logo to say which channel this is (the logo has the name in it). The 6 catalog keys with no mark show their name.
+    m.mark.markKey = bannerText(info, "markKey")
+    m.mark.initials = bannerText(info, "initials")
+    m.name.visible = MarkAssetUri(m.mark.markKey) = invalid
     ' Fire's MetaLine: the slot, then the minutes left (a banner with no airing has neither).
     rangeText = bannerText(info, "rangeText")
     minutesLeft = bannerText(info, "minutesLeft")
@@ -61,7 +66,7 @@ end sub
 
 ' Places the name after the number's measured width (GuideBannerNameX) and sizes it up to the range label (GuideBannerNameWidth).
 sub placeName()
-    nameX = GuideBannerNameX(m.number.boundingRect().width)
+    nameX = GuideBannerNameXWithMark(m.number.boundingRect().width)
     m.name.translation = [nameX, 806]
     m.name.width = GuideBannerNameWidth(nameX)
 end sub

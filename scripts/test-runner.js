@@ -2474,7 +2474,7 @@ jellyfinSection(
   "channel marks",
   ["ui/ChannelMarks"],
   "channelmarks.test.brs",
-  80,
+  89,
 );
 
 // Info panel details, c1: playback/ItemDetailsReduce.bs, pure: what the fetch task hands back (the cleaned details, or a failure that holds no server text).
@@ -3409,7 +3409,7 @@ section("6 demo lineup", () => {
 });
 
 section("6b guide model", () => {
-  runUiTest("guide model", "guidemodel.test.brs", 445);
+  runUiTest("guide model", "guidemodel.test.brs", 450);
 });
 
 // 6c. The Jellyfin playback content and the "what to play now" decisions (src/source/playback/). It uses StrictId from the core and
@@ -6335,6 +6335,62 @@ section("6q component script closure", () => {
     })(),
     "main.bs looks a node up on the scene before screen.show() (it hangs the channel on the splash on a Streaming Stick), has another scene call before show(), or lost the live scene's exit observer after it",
   );
+  // Channel marks, slice B2 (the drawing, source-pinned: the nodes cannot run headless): the logo comes only through MarkAssetUri (the package index), no component builds a path from a key, nothing is printed; the guide tile, the banner, the
+  // guide's channel box, the Channels list rows and its panels each draw a ChannelMark; the banner drops the name only when a logo shows; the Channels view carries the key and the initials.
+  record(
+    "the marks are drawn on the guide tile and box, the banner, the Channels list and its panels, through MarkAssetUri only (source-pinned)",
+    (() => {
+      const read = (...p) =>
+        fs.readFileSync(path.join(root, "src", ...p), "utf-8");
+      const code = (t) =>
+        t
+          .split("\n")
+          .filter((line) => !line.trim().startsWith("'"))
+          .join("\n");
+      const mark = code(read("components", "ChannelMark.bs"));
+      const assets = code(read("source", "platform", "MarkAssets.bs"));
+      const guide = code(read("components", "GuideOverlay.bs"));
+      const banner = code(read("components", "ChannelBanner.bs"));
+      const channels = code(read("components", "ChannelsOverlay.bs"));
+      const task = code(read("components", "ChannelsTask.bs"));
+      const markXml = read("components", "ChannelMark.xml");
+      const noPath = (t) => !/pkg:\/images|channelmarks/i.test(t);
+      return (
+        /uri = MarkAssetUri\(m\.top\.markKey\)\s+if uri <> invalid\s+m\.logo\.uri = uri/.test(
+          mark,
+        ) &&
+        noPath(mark) &&
+        noPath(guide) &&
+        noPath(banner) &&
+        noPath(channels) &&
+        (assets.match(/ListDir\(/g) || []).length === 1 &&
+        /return MarkUriOf\(MarkAssetIndex\(\), key\)/.test(assets) &&
+        !/print |JfDebug/.test(mark + assets) &&
+        /<Poster id="logo"[^>]*visible="false"/.test(markXml) &&
+        /newMark\(216, top \+ 14, row, numberColor\)/.test(guide) &&
+        !/row\.name/.test(
+          guide.slice(
+            guide.indexOf("sub renderRow"),
+            guide.indexOf("sub renderCell"),
+          ),
+        ) &&
+        /m\.channelMark\.markKey = markText\(boxRow\.lookup\("markKey"\)\)/.test(
+          guide,
+        ) &&
+        /m\.mark\.markKey = bannerText\(info, "markKey"\)/.test(banner) &&
+        /m\.name\.visible = MarkAssetUri\(m\.mark\.markKey\) = invalid/.test(
+          banner,
+        ) &&
+        /slot\.mark\.markKey = entry\.markKey/.test(channels) &&
+        /CreateObject\("roSGNode", "ChannelMark"\)/.test(channels) &&
+        /markKey: MarkKeyText\(row\.markKey\), initials: MarkInitialsOf\(row\.name\)/.test(
+          task,
+        ) &&
+        (task.match(/markKey: markKey, initials: initials/g) || []).length === 2
+      );
+    })(),
+    "a mark surface lost its ChannelMark (or the guide tile draws the name again), a component builds an asset path itself, the banner hides the name without a logo, the Channels view stopped carrying the key and initials, or the marks code prints",
+  );
   // The program info (item 6, 6f-2b part 2): modal while up (before the transport keys), opened by Right while live (after them, before the last channel, with a paused transport counting as behind), closed by every route that changes
   // what is on or what owns the keys, content from InfoPanelFor (the guide panel's own details); the component takes no focus and its scroll action notifies on every set.
   record(
@@ -6706,10 +6762,10 @@ section("6q component script closure", () => {
     });
   };
   record(
-    "the banner's number label has no fixed width; the name is placed (GuideBannerNameX over the measured width, GuideBannerNameWidth) after the banner is visible and again by a one-shot timer once the text is laid out, so no placement depends on a same-handler measurement alone",
+    "the banner's number label has no fixed width; the name is placed (GuideBannerNameXWithMark over the measured width, GuideBannerNameWidth) after the banner is visible and again by a one-shot timer once the text is laid out, so no placement depends on a same-handler measurement alone",
     numberTag !== "" &&
       !/\bwidth=/.test(numberTag) &&
-      /translation="\[128, 796\]"/.test(numberTag) &&
+      /translation="\[240, 796\]"/.test(numberTag) &&
       /font="font:LargestSystemFont"/.test(numberTag) &&
       /translation="\[290, 806\]"/.test(nameTag) &&
       /\bwidth="758"/.test(nameTag) &&
@@ -6725,7 +6781,7 @@ section("6q component script closure", () => {
         'm.measureTimer.control = "stop"',
         'm.measureTimer.control = "start"',
       ]) &&
-      /nameX = GuideBannerNameX\(m\.number\.boundingRect\(\)\.width\)/.test(
+      /nameX = GuideBannerNameXWithMark\(m\.number\.boundingRect\(\)\.width\)/.test(
         subBody("placeName"),
       ) &&
       /m\.name\.translation = \[nameX, 806\]/.test(subBody("placeName")) &&
@@ -6733,7 +6789,7 @@ section("6q component script closure", () => {
         subBody("placeName"),
       ) &&
       /if m\.top\.visible\s+placeName\(\)/.test(subBody("onMeasure")),
-    "the banner's number label has a fixed width again (a 3-digit number is cut), or the name is not placed after the banner is visible and again by the one-shot measure timer, or the placement is not GuideBannerNameX over the measured number width, or a label moved from where the pure rows expect it",
+    "the banner's number label has a fixed width again (a 3-digit number is cut), or the name is not placed after the banner is visible and again by the one-shot measure timer, or the placement is not GuideBannerNameXWithMark over the measured number width, or a label moved from where the pure rows expect it",
   );
   // SyncNow.bs calls GuideClockText (GuideModel.bs), SyncPolicy.bs and SyncRefresh.bs, which are resolved at runtime: every component that includes it must include those too (the compiler also fails on a missing function, and its Needs header is read above).
   const syncNowHosts = fs
