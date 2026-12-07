@@ -2474,7 +2474,7 @@ jellyfinSection(
   "channel marks",
   ["ui/ChannelMarks"],
   "channelmarks.test.brs",
-  80,
+  93,
 );
 
 // Info panel details, c1: playback/ItemDetailsReduce.bs, pure: what the fetch task hands back (the cleaned details, or a failure that holds no server text).
@@ -2534,7 +2534,7 @@ section("4zc3 stand-in task declarations", () => {
         !/id="standIn"/.test(xml),
       ],
       [
-        "the lifecycle call: the cached, ok and fresh arguments, and no return between the answer and it",
+        "the lifecycle call: the cached, ok and fresh arguments, and no return between the request-only return and it",
         build !== null &&
           /m\.standIn = StandInPoolOnBuild\(m\.standIn, \{ source: source, cached: reused, ok: lineup <> invalid, fresh: fresh \}\)/.test(
             build[1],
@@ -2542,10 +2542,22 @@ section("4zc3 stand-in task declarations", () => {
           !/\breturn\b/.test(
             build[1]
               .slice(0, build[1].indexOf("m.standIn = StandInPoolOnBuild"))
+              // the request-only run's own return, pinned by the next check, is the one allowed
+              .replace(/if pending\.only\n\s*return\n/, "")
               .split("\n")
               .filter((l) => !/^\s*'/.test(l))
               .join("\n"),
           ),
+      ],
+      [
+        "a request-only run ends right after its answer, before any lineup result or store change",
+        build !== null &&
+          /pending = StandInPoolRunStep\(m\.top\.standInRequest\)\n\s*if pending\.answer\n\s*answerStandIn\(\)\n\s*if pending\.only\n\s*return\n/.test(
+            build[1],
+          ) &&
+          build[1].indexOf("if pending.only") <
+            build[1].indexOf("m.top.result") &&
+          build[1].indexOf("if pending.only") < build[1].indexOf("m.standIn ="),
       ],
       [
         "a cached lineup is marked reused, and an afresh build drops the old store before it reads the snapshot",
@@ -2558,10 +2570,9 @@ section("4zc3 stand-in task declarations", () => {
           ),
       ],
       [
-        "a request is taken (cleared) before its answer is written, and a run answers it first",
+        "a request is taken (cleared) before its answer is written",
         answer !== null &&
           build !== null &&
-          /^\s*answerStandIn\(\)\n/.test(build[1]) &&
           /m\.top\.standInRequest = \{\}[\s\S]*m\.top\.standInResult = StandInPoolAnswer\(m\.standIn, request\)/.test(
             answer[1],
           ),
@@ -2800,6 +2811,161 @@ jellyfinSection(
   30,
 );
 
+// 6c-4. The stand-in's lay-out over its dead block and the run of stand-ins for it (Roku item 6): playback/StandInLay.bs and StandInRun.bs, pure, from Fire's standInsOf and DeadItems.fillIn.
+jellyfinSection(
+  "4zc4 stand-in run",
+  "stand-in run",
+  ["playback/StandInLay", "playback/StandInRun"],
+  "standinrun.test.brs",
+  55,
+);
+
+// 6c-4. The stand-in's scene hooks, pinned in the source (the scene cannot run headless; the decisions it carries out are tested in "4zc4 stand-in run"): where LiveScene.bs calls LiveStandIn.bs, and the rules that
+// the carrying out keeps: a stand-in is never reported and has no transport, an answer is read only from the scene's own task, a piece's failure is the run's and not a dead program's.
+section("4zc5 stand-in scene hooks", () => {
+  try {
+    const dir = path.join(root, "src", "components");
+    const scene = fs.readFileSync(path.join(dir, "LiveScene.bs"), "utf-8");
+    const xml = fs.readFileSync(path.join(dir, "LiveScene.xml"), "utf-8");
+    const glue = fs.readFileSync(path.join(dir, "LiveStandIn.bs"), "utf-8");
+    const subOf = (code, name) => {
+      const at = code.search(new RegExp(`^(sub|function) ${name}\\(`, "m"));
+      return at < 0 ? "" : code.slice(at, code.indexOf("\nend ", at));
+    };
+    const code = (text) =>
+      text
+        .split("\n")
+        .filter((l) => !/^\s*'/.test(l))
+        .join("\n");
+    const checks = [
+      [
+        "the scene has the wait's timer and loads the glue, the lay-out and the run",
+        /<Timer id="standInTimer" repeat="false" duration="300" \/>/.test(
+          xml,
+        ) &&
+          [
+            "components/LiveStandIn",
+            "source/playback/StandInLay",
+            "source/playback/StandInRun",
+          ].every((f) => xml.includes(`pkg:/${f}.bs`)),
+      ],
+      [
+        "init sets the run up before the first task is made, and a new task is watched and the old one unwatched",
+        /standInInit\(\)\n\s*newAttempt\(\)/.test(scene) &&
+          /standInUnwatch\(m\.task\)/.test(subOf(scene, "newAttempt")) &&
+          /m\.task\.observeField\("result", "onLineup"\)\n\s*standInWatch\(m\.task\)/.test(
+            subOf(scene, "newAttempt"),
+          ) &&
+          /^\s*standInClear\(\)/m.test(subOf(scene, "newAttempt")),
+      ],
+      [
+        "a stand-in piece's failure is the run's: playDead hands it over before it plans a dead program",
+        /^sub playDead\(nowMs as double\)\n(\s*'[^\n]*\n)*\s*if standInOnDead\(nowMs\)\n\s*return\n\s*end if/m.test(
+          scene,
+        ),
+      ],
+      [
+        "the pick is asked only with the card plan, after the slate starts",
+        /m\.deadTimer\.control = "start"\n(\s*'[^\n]*\n)*\s*if plan\.action = "card"\n\s*standInBegin\(nowMs\)\n\s*end if/.test(
+          subOf(scene, "playDead"),
+        ),
+      ],
+      [
+        "an answer that came during the slate is applied after the card is shown",
+        /showProblemCard\(\)\n\s*standInAfterSlate\(\)/.test(
+          subOf(scene, "onDeadTimer"),
+        ),
+      ],
+      [
+        "the end of a stream that played asks the schedule only when it was not a stand-in piece",
+        /else if act = "airNow"\n(\s*'[^\n]*\n)*\s*if not standInOnPieceEnd\(\)\n\s*airNow\(m\.air, false\)\n\s*end if/.test(
+          subOf(scene, "onVideoState"),
+        ),
+      ],
+      [
+        "the run is cleared by a cancelled dead hold, a dropped lineup and a session's end",
+        ["cancelDead", "dropLineup", "endSession"].every((n) =>
+          /standInClear\(\)/.test(subOf(scene, n)),
+        ),
+      ],
+      [
+        "a piece is played from the dead block's slot, its visit is dropped at once (never reported) and it has no transport",
+        /what = PlaybackWhat\("play", piece\.id, positionMs, cover\.blockStartMs, cover\.blockEndMs, cover\.blockEndMs\)\n\s*playItem\(session, what, sittingNowMs\(\)\)\n(\s*'[^\n]*\n)*\s*m\.reportVisit = invalid\n\s*dropTransport\(\)/.test(
+          subOf(glue, "standInPlay"),
+        ),
+      ],
+      [
+        "an answer is read only from the event of the scene's own task, never from the field",
+        /isSameNode\(m\.task\)/.test(subOf(glue, "onStandInResult")) &&
+          !/m\.task\.standInResult/.test(glue),
+      ],
+      [
+        "the tick sends the request only when StandInRunSendStep says so, from the task's state, and marks it sent; the wait is Roku's one constant and the timer is armed with every ask",
+        /StandInRunSendStep\(cover, m\.task\.state, nowMs\) = "send"\n\s*StandInRunMarkSent\(cover, nowMs\)\n\s*m\.task\.standInRequest = StandInRunRequest\(cover\)\n\s*m\.task\.control = "RUN"/.test(
+          subOf(glue, "standInOnTick"),
+        ) &&
+          /StandInGiveUpMs\(\) \/ 1000#/.test(subOf(glue, "standInArm")) &&
+          /standInArm\(\)\n\s*standInOnTick\(\)/.test(
+            subOf(glue, "standInBegin"),
+          ),
+      ],
+      [
+        "an answer is held only when it fits the run's own request (a stale one never overwrites a held one)",
+        /answer = event\.getData\(\)\n\s*if not StandInRunAnswerFits\(cover, answer\)\n\s*return\n\s*end if\n\s*if m\.deadPlan <> invalid\n\s*cover\.held = answer/.test(
+          subOf(glue, "onStandInResult"),
+        ),
+      ],
+      [
+        "the tick applies a held answer once the slate is over or was cancelled, and sends no request while one is held",
+        /if cover\.held <> invalid and m\.deadPlan = invalid\n\s*standInAfterSlate\(\)\n\s*return/.test(
+          subOf(glue, "standInOnTick"),
+        ),
+      ],
+      [
+        "no lineup run is started over a stand-in request with the task: startLineupTask returns first and rebuildModel skips it",
+        /^sub startLineupTask\(\)\n(\s*'[^\n]*\n)*\s*if standInBusy\(\)\n\s*return\n\s*end if/m.test(
+          scene,
+        ) &&
+          /if m\.task\.state <> "run" and not standInBusy\(\)/.test(
+            subOf(scene, "rebuildModel"),
+          ),
+      ],
+      [
+        "a stand-in piece that finished without ever playing is a failed piece, from holdFinished",
+        /sub holdFinished\(\)\n\s*stopStream\(\)\n(\s*'[^\n]*\n)*\s*if standInOnDead\(sittingNowMs\(\)\)\n\s*return\n\s*end if/.test(
+          scene,
+        ),
+      ],
+      [
+        "the end of a run with no picture shows a card, not a black screen",
+        /else if action\.kind = "done"\n\s*standInStopTimers\(\)\n(\s*'[^\n]*\n)*\s*if not m\.hasStream\n\s*showChannelRest\("Next programme soon"\)/.test(
+          subOf(glue, "standInCarryOut"),
+        ),
+      ],
+      [
+        "the scene has the one-second tick",
+        /<Timer id="standInTick" repeat="true" duration="1" \/>/.test(xml),
+      ],
+      [
+        "only a session's own lineup asks, through StandInRunWanted",
+        /StandInRunWanted\(m\.mode, activeSession\(\) <> invalid, m\.air\.blockEndMs, nowMs\)/.test(
+          subOf(glue, "standInBegin"),
+        ),
+      ],
+      [
+        "the glue prints nothing, holds no token or address and reads no global",
+        !/\bprint\b|JfDebugTrace|token|baseUrl|address|m\.global/i.test(
+          code(glue),
+        ),
+      ],
+    ];
+    for (const [name, ok] of checks)
+      record(name, ok === true, ok ? "" : "not found");
+  } catch (e) {
+    record("stand-in scene hooks", false, e.message);
+  }
+});
+
 // 6f-1. The last channel (Roku item 6): app/LastChannel.bs, pure: the previous channel's memory, its target in the lineup and the key. Wired by LiveScene.
 jellyfinSection(
   "4zd last channel",
@@ -2892,7 +3058,7 @@ jellyfinSection(
   "pause and seek on a live channel",
   ["playback/TransportMath", "playback/LiveTransport"],
   "livetransport.test.brs",
-  55,
+  60,
 );
 
 jellyfinSection(
@@ -3002,7 +3168,7 @@ jellyfinSection(
     "jellyfin/JfItemsWire",
   ],
   "jfitems.test.brs",
-  327,
+  334,
 );
 
 jellyfinSection(
@@ -3629,7 +3795,7 @@ section("6 demo lineup", () => {
 });
 
 section("6b guide model", () => {
-  runUiTest("guide model", "guidemodel.test.brs", 445);
+  runUiTest("guide model", "guidemodel.test.brs", 452);
 });
 
 // 6c. The Jellyfin playback content and the "what to play now" decisions (src/source/playback/). It uses StrictId from the core and
@@ -4226,7 +4392,7 @@ section("6o playback info wiring", () => {
         t.indexOf("taskSessionStill(session)") < t.indexOf("JfRunCall(") &&
         /m\.top\.cancel or not taskSessionStill\(session\)/.test(t) &&
         /request\.timeoutMs = 3000/.test(t) &&
-        /ItemDetailsReduce\(itemId, JfRunCall\(request, session, "itemDetails", \{ asked: itemId \}\)\)/.test(
+        /answer = JfRunCall\(request, session, "itemDetails", \{ asked: itemId \}\)\s+reduced = ItemDetailsReduce\(itemId, answer\)\s+if m\.top\.cancel or not taskSessionStill\(session\)\s+m\.top\.result = itemDetailsNotSent\(itemId\)\s+return\s+end if\s+m\.top\.result = reduced/.test(
           t,
         ) &&
         (t.match(/m\.top\.\w+ =/g) || []).every((u) =>
@@ -4838,6 +5004,195 @@ section("6h log lines", () => {
     sinkProblems.length === 0,
     sinkProblems.join("\n"),
   );
+});
+
+// Channel marks, slice B1: the bundled PNGs and their manifest (docs/channelmarks.md). Count, names, hashes, PNG structure (every chunk walked and its CRC read, no trailing data), the files listed as plain files, the staged package.
+const MARKS_EXPECTED = 113;
+const crcTable = (() => {
+  const table = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    table[n] = c >>> 0;
+  }
+  return table;
+})();
+function crc32(buffer) {
+  let c = 0xffffffff;
+  for (const byte of buffer) c = crcTable[(c ^ byte) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+// What is wrong with one mark's bytes; [] when nothing. Never throws: a short or hostile file is a problem to report, not a crash of the run.
+function markPngProblems(png) {
+  const problems = [];
+  const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  const allowed = new Set(["IHDR", "PLTE", "tRNS", "IDAT", "IEND"]);
+  if (png.length >= 16384) problems.push("16 KB or more");
+  if (png.length < 33 || !png.subarray(0, 8).equals(signature)) {
+    problems.push("not a PNG (too short or no signature)");
+    return problems;
+  }
+  if (
+    png.readUInt32BE(8) !== 13 ||
+    png.subarray(12, 16).toString("latin1") !== "IHDR"
+  ) {
+    problems.push("the first chunk is not an IHDR of 13 bytes");
+    return problems;
+  }
+  if (png.readUInt32BE(16) !== 128 || png.readUInt32BE(20) !== 72)
+    problems.push("not 128x72");
+  if (png[24] !== 8 || png[25] !== 6) problems.push("not 8-bit RGBA");
+  if (png[26] !== 0 || png[27] !== 0 || png[28] !== 0)
+    problems.push("compression, filter or interlace byte is not 0");
+  let at = 8;
+  let last = "";
+  let lastLength = -1;
+  while (at < png.length) {
+    if (at + 12 > png.length) {
+      problems.push("a chunk header is cut off");
+      return problems;
+    }
+    const length = png.readUInt32BE(at);
+    if (at + 12 + length > png.length) {
+      problems.push("a chunk runs past the end of the file");
+      return problems;
+    }
+    const type = png.subarray(at + 4, at + 8).toString("latin1");
+    if (!allowed.has(type)) problems.push(`chunk ${type}`);
+    const crc = png.readUInt32BE(at + 8 + length);
+    if (crc32(png.subarray(at + 4, at + 8 + length)) !== crc)
+      problems.push(`chunk ${type} has a bad CRC`);
+    last = type;
+    lastLength = length;
+    at += 12 + length;
+  }
+  if (last !== "IEND" || lastLength !== 0)
+    problems.push("the last chunk is not an empty IEND");
+  return problems;
+}
+// The plain files of a folder (a directory or a symlink named like a file is a problem, not something to read).
+function listPlainFiles(dir) {
+  const files = [];
+  const problems = [];
+  if (!fs.existsSync(dir)) return { files, problems: ["folder missing"] };
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isFile() && !entry.isSymbolicLink()) files.push(entry.name);
+    else problems.push(`${entry.name}: not a plain file`);
+  }
+  return { files: files.sort(), problems };
+}
+section("6r channel marks assets", () => {
+  const crypto = require("crypto");
+  const dir = path.join(root, "src", "images", "channelmarks");
+  const listed = listPlainFiles(dir);
+  const names = listed.files;
+  const manifest = new Map();
+  for (const line of fs
+    .readFileSync(path.join(root, "docs", "channelmarks.sha256"), "utf-8")
+    .split("\n")) {
+    const hit = /^([0-9a-f]{64}) {2}src\/images\/channelmarks\/(.+)$/.exec(
+      line,
+    );
+    if (hit) manifest.set(hit[2], hit[1]);
+    else if (line !== "") record("manifest line is well formed", false, line);
+  }
+  const pattern = /^sl_(\d{3})_([a-z0-9-]+)_64dp\.png$/;
+  const parts = names.map((n) => pattern.exec(n) || []);
+  record(
+    `there are ${MARKS_EXPECTED} marks, every name is sl_<NNN>_<key>_64dp.png, no key and no number repeats and the folder holds plain files only`,
+    names.length === MARKS_EXPECTED &&
+      listed.problems.length === 0 &&
+      parts.every((p) => p[2] !== undefined) &&
+      new Set(parts.map((p) => p[2])).size === MARKS_EXPECTED &&
+      new Set(parts.map((p) => p[1])).size === MARKS_EXPECTED,
+    `${names.length} files; ${listed.problems.join("; ")}`,
+  );
+  record(
+    "the manifest lists exactly the files in the folder",
+    manifest.size === names.length && names.every((n) => manifest.has(n)),
+    `${manifest.size} listed`,
+  );
+  const problems = [];
+  for (const name of names) {
+    const png = fs.readFileSync(path.join(dir, name));
+    if (
+      crypto.createHash("sha256").update(png).digest("hex") !==
+      manifest.get(name)
+    )
+      problems.push(`${name}: hash`);
+    for (const problem of markPngProblems(png))
+      problems.push(`${name}: ${problem}`);
+  }
+  record(
+    "every mark matches its hash and is a well-formed 128x72 8-bit RGBA PNG under 16 KB: chunks walked, CRCs read, IHDR first, IEND last, no trailing data",
+    problems.length === 0,
+    problems.slice(0, 5).join("; "),
+  );
+  const staged = path.join(
+    root,
+    "out",
+    ".roku-deploy-staging",
+    "images",
+    "channelmarks",
+  );
+  const stagedList = listPlainFiles(staged);
+  const stagedProblems = [...stagedList.problems];
+  if (stagedList.files.join("\n") !== names.join("\n"))
+    stagedProblems.push("the staged names differ from the folder's");
+  else
+    for (const name of stagedList.files)
+      if (
+        crypto
+          .createHash("sha256")
+          .update(fs.readFileSync(path.join(staged, name)))
+          .digest("hex") !== manifest.get(name)
+      )
+        stagedProblems.push(`${name}: staged hash`);
+  record(
+    "the staged package carries exactly the marks, byte for byte as the manifest says",
+    stagedProblems.length === 0,
+    stagedProblems.slice(0, 5).join("; ") + " (run npm run build first)",
+  );
+  // The checker itself, on hostile input: it reports, never throws.
+  const good = fs.readFileSync(path.join(dir, names[0]));
+  const crcBad = Buffer.from(good);
+  crcBad[40] ^= 1;
+  const cases = [
+    ["a signature and nothing else", good.subarray(0, 8)],
+    ["a short file with the signature", good.subarray(0, 20)],
+    ["a file cut inside a chunk", good.subarray(0, good.length - 7)],
+    ["trailing data after IEND", Buffer.concat([good, Buffer.from([1, 2, 3])])],
+    ["a flipped byte (CRC)", crcBad],
+    ["a file with no IEND", good.subarray(0, good.length - 12)],
+  ];
+  const missed = cases
+    .filter(([, bytes]) => {
+      try {
+        return markPngProblems(bytes).length === 0;
+      } catch {
+        return true;
+      }
+    })
+    .map(([label]) => label);
+  record(
+    "the PNG checker reports a short, cut, extended, corrupt or IEND-less file and never throws",
+    missed.length === 0 && markPngProblems(good).length === 0,
+    missed.join("; "),
+  );
+  const tmp = fs.mkdtempSync(path.join(require("os").tmpdir(), "marks-"));
+  try {
+    fs.mkdirSync(path.join(tmp, "dir.png"));
+    fs.writeFileSync(path.join(tmp, "plain.png"), good);
+    fs.symlinkSync(path.join(tmp, "plain.png"), path.join(tmp, "link.png"));
+    const found = listPlainFiles(tmp);
+    record(
+      "a directory or a symlink named like a mark is reported, not read",
+      found.files.join() === "plain.png" && found.problems.length === 2,
+      JSON.stringify(found),
+    );
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 });
 
 // The manifest's icons and splash screens (the manifest reference; the issue cites certification 6.4 for the splash art and opaque,
@@ -6021,14 +6376,14 @@ section("6q component script closure", () => {
         at('if act = "dead"') > -1 &&
         at("m.hasStream = false") > at('if act = "dead"') &&
         at("m.hasStream = false") < at("playDead(") &&
-        /else if act = "airNow"\s+(?:'[^\n]*\n\s+)?airNow\(m\.air, false\)/.test(
+        /else if act = "airNow"\s+(?:'[^\n]*\n\s+)?if not standInOnPieceEnd\(\)\s+airNow\(m\.air, false\)\s+end if/.test(
           body,
         ) &&
         !/state = "finished"/.test(body) &&
         /else if act = "hold"\s+holdFinished\(\)\s+else if act = "recheck"\s+(?:'[^\n]*\n\s+)*m\.finishTimer\.control = "stop"\s+m\.finishTimer\.duration = PlaybackRecheckMs\(sinceStartMs\) \/ 1000#\s+m\.finishTimer\.control = "start"/.test(
           body,
         ) &&
-        /stopStream\(\)\s+showChannelRest\("Next programme soon"\)/.test(
+        /stopStream\(\)\s+(?:'[^\n]*\n\s+)*if standInOnDead\(sittingNowMs\(\)\)\s+return\s+end if\s+showChannelRest\("Next programme soon"\)/.test(
           subOf(scene, "holdFinished"),
         ) &&
         /PlaybackFinishHoldDue\(m\.video\.state, m\.hasStream, m\.playStartMs\)\s+holdFinished\(\)/.test(
@@ -6480,6 +6835,142 @@ section("6q component script closure", () => {
     })(),
     "main.bs looks a node up on the scene before screen.show() (it hangs the channel on the splash on a Streaming Stick), has another scene call before show(), or lost the live scene's exit observer after it",
   );
+  // Channel marks, slice B2 (the drawing, SOURCE-PINNED: the nodes cannot run headless; these pins catch a deletion or a rewiring, not wrong pixels, which the stick checks): the logo comes only through the strict index (MarkUriOf), and ONLY ChannelMark.bs
+  // assigns a uri; the guide draws its row marks from one pool of nodes that is only SET; the banner reads hasLogo; the panel's mark exists only for a panel about a channel; Main() warms the index; and the 112 px shift is the number the layouts use.
+  record(
+    "the marks are drawn on the guide tile and box, the banner, the Channels list and its panels, only through the strict index, from nodes that are made once (source-pinned)",
+    (() => {
+      const read = (...p) =>
+        fs.readFileSync(path.join(root, "src", ...p), "utf-8");
+      const code = (t) =>
+        t
+          .split("\n")
+          .filter((line) => !line.trim().startsWith("'"))
+          .join("\n");
+      const comps = fs
+        .readdirSync(path.join(root, "src", "components"))
+        .filter((f) => /\.(bs|xml)$/.test(f));
+      const noUriElsewhere = comps
+        .filter((f) => f !== "ChannelMark.bs")
+        .every((f) => {
+          const text = code(read("components", f)).replace(
+            /<!--[\s\S]*?-->/g,
+            "",
+          );
+          return !/\.uri\s*=|\buri\s*:|<(Poster|MaskGroup)\b[^>]*\buri=/i.test(
+            text.replace(/<script[^>]*>/g, ""),
+          );
+        });
+      const noPath = (t) => !/pkg:\/images|channelmarks/i.test(t);
+      const allSrc = [];
+      const walk = (dir, rel) => {
+        for (const e of fs.readdirSync(path.join(root, "src", dir), {
+          withFileTypes: true,
+        })) {
+          const next = path.join(dir, e.name);
+          if (e.isDirectory()) walk(next, `${rel}${e.name}/`);
+          else if (/\.(bs|brs)$/.test(e.name))
+            allSrc.push({ name: `${rel}${e.name}`, text: code(read(next)) });
+        }
+      };
+      walk("components", "components/");
+      walk("source", "source/");
+      const mark = code(read("components", "ChannelMark.bs"));
+      const assets = code(read("source", "platform", "MarkAssets.bs"));
+      const marks = code(read("source", "ui", "ChannelMarks.bs"));
+      const guide = code(read("components", "GuideOverlay.bs"));
+      const banner = code(read("components", "ChannelBanner.bs"));
+      const channels = code(read("components", "ChannelsOverlay.bs"));
+      const task = code(read("components", "ChannelsTask.bs"));
+      const main = code(read("source", "main.bs"));
+      const markXml = read("components", "ChannelMark.xml");
+      const bannerXml = read("components", "ChannelBanner.xml");
+      const guideModel = read("source", "ui", "GuideModel.bs");
+      const shift = Number(
+        /function GuideBannerMarkShift\(\) as integer\s+return (\d+)/.exec(
+          guideModel,
+        )?.[1],
+      );
+      return (
+        noUriElsewhere &&
+        /m\.logo\.uri = uri/.test(mark) &&
+        /else\s+m\.logo\.uri = ""/.test(mark) &&
+        /uri = MarkUriOf\(m\.index, m\.top\.markKey\)/.test(mark) &&
+        noPath(mark) &&
+        noPath(guide) &&
+        noPath(banner) &&
+        noPath(channels) &&
+        noPath(assets) &&
+        (assets.match(/ListDir\(/g) || []).length === 1 &&
+        allSrc.filter((f) => /ListDir\(/.test(f.text)).length === 1 &&
+        allSrc
+          .filter((f) => /addFields\(/.test(f.text))
+          .map((f) => f.name)
+          .sort()
+          .join() === "source/main.bs,source/platform/MarkAssets.bs" &&
+        (marks.match(/MarkAssetsFolder\(\) \+ index\[key\]/g) || []).length ===
+          1 &&
+        /if index\.count\(\) > 0\s+globalNode\.addFields/.test(assets) &&
+        !/addFields/.test(mark + guide + banner + channels + task) &&
+        /MarkAssetWarm\(screen\.getGlobalNode\(\)\)/.test(main) &&
+        !/print |JfDebug/.test(mark + assets) &&
+        /<Poster id="logo"[^>]*visible="false"/.test(markXml) &&
+        /<field id="hasLogo" type="boolean" value="false" \/>/.test(markXml) &&
+        /placeRowMark\(slot, top \+ 14, row, numberColor\)/.test(guide) &&
+        /while m\.markPool\.count\(\) <= slot\s+node = MarkNodeNew\(216, 0\)/.test(
+          guide,
+        ) &&
+        !/CreateObject\("roSGNode", "ChannelMark"\)/.test(
+          guide + channels + banner,
+        ) &&
+        !/row\.name/.test(
+          guide.slice(
+            guide.indexOf("sub renderRow"),
+            guide.indexOf("sub renderCell"),
+          ),
+        ) &&
+        /m\.channelMark\.markKey = markText\(boxRow\.lookup\("markKey"\)\)/.test(
+          guide,
+        ) &&
+        /lines = GuideDetailLines\(shift\)/.test(guide) &&
+        /m\.channelLine\.width = lines\.channelLine\.width/.test(guide) &&
+        /m\.detailTitle\.width = lines\.title\.width/.test(guide) &&
+        /m\.detailSubtitle\.width = lines\.subtitle\.width/.test(guide) &&
+        /m\.mark\.markKey = bannerText\(info, "markKey"\)\s+m\.mark\.initials = bannerText\(info, "initials"\)/.test(
+          banner,
+        ) &&
+        /m\.mark\.observeField\("hasLogo", "onHasLogo"\)/.test(banner) &&
+        /sub onHasLogo\(\)\s+m\.name\.visible = not m\.mark\.hasLogo/.test(
+          banner,
+        ) &&
+        (banner.match(/m\.name\.visible =/g) || []).length === 1 &&
+        /m\.retried = true\s+m\.index = MarkAssetBuildIndex\(\)/.test(mark) &&
+        /MarkShouldRetry\(m\.index, m\.top\.markKey, m\.retried\)/.test(mark) &&
+        !/MarkAssets/.test(bannerXml) &&
+        /slot\.mark\.markKey = entry\.markKey/.test(channels) &&
+        /mark: MarkNodeNew\(216, 4\)/.test(channels) &&
+        /m\.panelMark = MarkNodeNew\(0, 0\)/.test(channels) &&
+        /markKey = invalid\s+if type\(panel\.id\)/.test(task) &&
+        /markKey: MarkKeyText\(row\.markKey\), initials: MarkInitialsOf\(row\.name\)/.test(
+          task,
+        ) &&
+        (task.match(/markKey: markKey, initials: initials/g) || []).length ===
+          2 &&
+        // the one shift every layout uses: the banner's number sits at 128 + it, its name label starts at 290 + it, the guide's detail lines at 96 + it, the Channels panel's title at 24 + it inside the panel
+        shift === 112 &&
+        new RegExp(
+          `<Label id="number" translation="\\[${128 + shift}, 796\\]"`,
+        ).test(bannerXml) &&
+        new RegExp(
+          `<Label id="name" translation="\\[${290 + shift}, 806\\]"`,
+        ).test(bannerXml) &&
+        new RegExp(
+          `titleX = x \\+ 24 \\+ ${shift}\\s+titleWidth = 596 - ${shift}`,
+        ).test(channels)
+      );
+    })(),
+    "(source-pinned) a mark surface lost its ChannelMark or pool, a component other than ChannelMark.bs assigns a uri or names the package folder, the guide tile draws the name again, the guide's lines widths changed (the channel line must stay 700 - shift, ending before the clock), the banner hides the name without a logo or lists the folder itself, Main() stopped warming the index (or a Task could add fields), a panel about no channel draws a mark, or the 112 px shift of the banner, the guide lines and the Channels panel are no longer one number",
+  );
   // The program info (item 6, 6f-2b part 2): modal while up (before the transport keys), opened by Right while live (after them, before the last channel, with a paused transport counting as behind), closed by every route that changes
   // what is on or what owns the keys, content from InfoPanelFor (the guide panel's own details); the component takes no focus and its scroll action notifies on every set.
   record(
@@ -6851,13 +7342,13 @@ section("6q component script closure", () => {
     });
   };
   record(
-    "the banner's number label has no fixed width; the name is placed (GuideBannerNameX over the measured width, GuideBannerNameWidth) after the banner is visible and again by a one-shot timer once the text is laid out, so no placement depends on a same-handler measurement alone",
+    "the banner's number label has no fixed width; the name is placed (GuideBannerNameXWithMark over the measured width, GuideBannerNameWidth) after the banner is visible and again by a one-shot timer once the text is laid out, so no placement depends on a same-handler measurement alone",
     numberTag !== "" &&
       !/\bwidth=/.test(numberTag) &&
-      /translation="\[128, 796\]"/.test(numberTag) &&
+      /translation="\[240, 796\]"/.test(numberTag) &&
       /font="font:LargestSystemFont"/.test(numberTag) &&
-      /translation="\[290, 806\]"/.test(nameTag) &&
-      /\bwidth="758"/.test(nameTag) &&
+      /translation="\[402, 806\]"/.test(nameTag) &&
+      /\bwidth="646"/.test(nameTag) &&
       /translation="\[1060, 806\]"/.test(rangeTag) &&
       /\bwidth="732"/.test(rangeTag) &&
       /<Timer id="measureTimer" repeat="false"/.test(bannerNodes) &&
@@ -6870,7 +7361,7 @@ section("6q component script closure", () => {
         'm.measureTimer.control = "stop"',
         'm.measureTimer.control = "start"',
       ]) &&
-      /nameX = GuideBannerNameX\(m\.number\.boundingRect\(\)\.width\)/.test(
+      /nameX = GuideBannerNameXWithMark\(m\.number\.boundingRect\(\)\.width\)/.test(
         subBody("placeName"),
       ) &&
       /m\.name\.translation = \[nameX, 806\]/.test(subBody("placeName")) &&
@@ -6878,7 +7369,7 @@ section("6q component script closure", () => {
         subBody("placeName"),
       ) &&
       /if m\.top\.visible\s+placeName\(\)/.test(subBody("onMeasure")),
-    "the banner's number label has a fixed width again (a 3-digit number is cut), or the name is not placed after the banner is visible and again by the one-shot measure timer, or the placement is not GuideBannerNameX over the measured number width, or a label moved from where the pure rows expect it",
+    "the banner's number label has a fixed width again (a 3-digit number is cut), or the name is not placed after the banner is visible and again by the one-shot measure timer, or the placement is not GuideBannerNameXWithMark over the measured number width, or a label moved from where the pure rows expect it",
   );
   // SyncNow.bs calls GuideClockText (GuideModel.bs), SyncPolicy.bs and SyncRefresh.bs, which are resolved at runtime: every component that includes it must include those too (the compiler also fails on a missing function, and its Needs header is read above).
   const syncNowHosts = fs
@@ -7000,6 +7491,8 @@ const sectionWeights = {
   "4zc2 stand-in pool": 10,
   "4n9b rating tables data": 1,
   "4n9c rating tables": 2,
+  "4zc4 stand-in run": 1,
+  "4zc5 stand-in scene hooks": 1,
   "4zc3 stand-in task declarations": 1,
   "4zb exit trace": 1,
   "4x sync refresh": 1,
@@ -7075,6 +7568,7 @@ const sectionWeights = {
   "6g reserved names": 1,
   "6h log lines": 1,
   "6i manifest art": 1,
+  "6r channel marks assets": 1,
   "6j launch beacons": 1,
   "6l sign-out notify": 1,
   "6q component script closure": 1,

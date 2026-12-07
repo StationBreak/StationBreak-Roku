@@ -1,0 +1,51 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The bundled channel marks, found on the device: the one place that lists the package folder. The index (key to file name, MarkIndexOfNames) is built ONCE by Main() (MarkAssetWarm, on the main thread, before any scene needs a mark) and kept
+' on the global node, so a mark costs a lookup, not a listing. addFields on the global node must stay on the main thread: nothing in a Task may call MarkAssetWarm. The package is the only source of a mark (never a server, the
+' network or the viewer's content), and a file name comes only from the index. Needs ChannelMarks.bs. Unverified on a device.
+
+' { <key>: <file name> } of the marks in pkg:/images/channelmarks/, listed now (never cached here).
+function MarkAssetBuildIndex() as object
+    names = []
+    listing = CreateObject("roFileSystem").ListDir(MarkAssetsFolder())
+    if type(listing) = "roList" or type(listing) = "roArray"
+        for each name in listing
+            names.push(name)
+        end for
+    end if
+    return MarkIndexOfNames(names)
+end function
+
+' Puts the index on `globalNode`, once. A listing that came back empty (a transient failure) is NOT kept, so the next reader lists again instead of every mark showing its initials for the whole run. Main thread only.
+sub MarkAssetWarm(globalNode as object)
+    if globalNode.hasField("markIndex")
+        return
+    end if
+    index = MarkAssetBuildIndex()
+    if index.count() > 0
+        globalNode.addFields({ markIndex: index })
+    end if
+end sub
+
+' The index: the warmed one, else a fresh listing (not cached here: the fallback when Main() found nothing; a ChannelMark keeps what it gets and retries once).
+function MarkAssetIndex() as object
+    if m.global.hasField("markIndex")
+        held = m.global.markIndex
+        if type(held) = "roAssociativeArray"
+            return held
+        end if
+    end if
+    return MarkAssetBuildIndex()
+end function
+
+' The package URI of the logo of `key`, or invalid when there is none (the mark then shows its initials).
+function MarkAssetUri(key as dynamic) as dynamic
+    return MarkUriOf(MarkAssetIndex(), key)
+end function
+
+' A ChannelMark node at (x, y): the one way every surface makes one (the guide's pool, the Channels rows and panel).
+function MarkNodeNew(x as float, y as float) as object
+    node = CreateObject("roSGNode", "ChannelMark")
+    node.translation = [x, y]
+    return node
+end function
