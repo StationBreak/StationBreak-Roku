@@ -10,6 +10,12 @@ Rules format 6, `CuratedPasses` and Fire's Kids Mode lock, hours of operation an
 moves up. A slice that needs the newer reference reads it with `git show <REFERENCE_COMMIT_NEXT>:<path>` from the same read-only checkout (`scripts/reference-next.js`; `reference.sh` clones the full
 history). The last slice moves `REFERENCE_COMMIT` to that commit, regenerates the catalog, flips the version names together and deletes `REFERENCE_COMMIT_NEXT`.
 
+## Transitional names
+
+The new engine pieces that replace a working one are added beside it under a `Next` name and wired in the slice that moves the holds, so that no slice changes what a hold, a pool or a channel decides until
+the old tests that describe the old behaviour can be replaced with it: slice 1b adds `RatingMapNext.bs` (the rating map of kid-hold-15) beside `RatingMap.bs` (kid-hold-7); slice 2b renames `RatingMapNext*` to
+`RatingMap*`, deletes the old file and the tests of its interim behaviour (the country tables were empty, AU PG was unknown), and flips the version names.
+
 ## Slices
 
 1a rating tables data (`gen-ratings.js`, `CountryRatingTables.bs`, `BoardRatings.bs`) · 1b rating map rules (`NoiseTidy`, `ExplicitLabels`, prefix rule, bare ages, `isExplicit`, the kid-hold-8 to 15 rating rows) ·

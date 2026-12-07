@@ -2595,6 +2595,55 @@ jellyfinSection(
   30,
 );
 
+// 1b (engine catch-up). The rating map of kid-hold-15: core/RatingMap.bs, NoiseTidy.bs and ExplicitLabels.bs over the tables of 1a, run against every `ratingMap` and `explicitRating` row of the reference's
+// kid-hold-6 to 15 vector files at REFERENCE_COMMIT_NEXT (gen-ratings.js, generateRatingRows: a later file's answer wins), then this port's own cases.
+section("4n9d rating map next", () => {
+  try {
+    const { generateRatingRows } = require("./gen-ratings");
+    const staging = path.join(root, "out", ".roku-deploy-staging", "source");
+    const rows = generateRatingRows();
+    const generated = path.join(
+      root,
+      "out",
+      "tests",
+      "ratingrows.generated.brs",
+    );
+    fs.mkdirSync(path.dirname(generated), { recursive: true });
+    fs.writeFileSync(generated, rows.text);
+    const files = [
+      "Rating",
+      "RulesVocabulary",
+      "RatingTablesData",
+      "BoardRatings",
+      "CountryRatingTables",
+      "NoiseTidy",
+      "ExplicitLabels",
+      "RatingMapNext",
+    ].map((f) => path.join(staging, "core", `${f}.brs`));
+    const out = execFileSync(
+      path.join(root, "node_modules", ".bin", "brs"),
+      [...files, generated, path.join(root, "tests", "ratingmapnext.test.brs")],
+      { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
+    );
+    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+    const ran = done !== null ? Number(done[1]) : 0;
+    const ok =
+      done !== null &&
+      Number(done[2]) === 0 &&
+      ran >= 30 &&
+      !out.includes("FAIL") &&
+      rows.maps > 1200 &&
+      rows.explicits > 150;
+    record(
+      "rating map",
+      ok,
+      ok ? "" : `ran ${ran}: ${out.trim().slice(0, 2000)}`,
+    );
+  } catch (e) {
+    record("rating map", false, `${e.stdout ?? ""}${e.message}`.slice(0, 2000));
+  }
+});
+
 // 6f-1. The last channel (Roku item 6): app/LastChannel.bs, pure: the previous channel's memory, its target in the lineup and the key. Wired by LiveScene.
 jellyfinSection(
   "4zd last channel",
@@ -6775,6 +6824,7 @@ const sectionWeights = {
   "4zc2 stand-in pool": 10,
   "4n9b rating tables data": 1,
   "4n9c rating tables": 2,
+  "4n9d rating map next": 2,
   "4zc3 stand-in task declarations": 1,
   "4zb exit trace": 1,
   "4x sync refresh": 1,

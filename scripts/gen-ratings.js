@@ -170,6 +170,49 @@ function generate() {
   return lines.join("\n");
 }
 
+// The rating rows of the reference's vector files kid-hold-6 to 15 at REFERENCE_COMMIT_NEXT, as BrightScript for the tests (written under out/, never committed). Each file is a delta on the one
+// before: where two files give a row for the same rating, the LATER file's answer is the reference's (the earlier row is "superseded", as the files' descriptions say). `ratingMap` rows are
+// { rating, level } (level -1 for null), `explicitRating` rows { rating, explicit }; a null rating is invalid.
+function generateRatingRows() {
+  const maps = new Map();
+  const explicits = new Map();
+  for (let n = 6; n <= 15; n++) {
+    const file = JSON.parse(
+      showNext(`docs/rules-format/vectors/kid-hold-${n}.json`),
+    );
+    for (const row of file.ratingMap ?? []) maps.set(row.rating, row);
+    for (const row of file.explicitRating ?? []) explicits.set(row.rating, row);
+  }
+  const text = (v) => (v === null ? "invalid" : bs(v));
+  const out = [];
+  out.push(
+    "' GENERATED at test time by scripts/gen-ratings.js (generateRatingRows) from the reference's kid-hold-6 to 15 vector files at REFERENCE_COMMIT_NEXT. Never committed.",
+  );
+  out.push("function RefRatingMapRows() as object");
+  out.push("    return [");
+  const m = [...maps.values()];
+  m.forEach((row, i) => {
+    const level = row.level === null ? -1 : whole(row.level);
+    out.push(
+      `        { rating: ${text(row.rating)}, level: ${level} }${i < m.length - 1 ? "," : ""}`,
+    );
+  });
+  out.push("    ]");
+  out.push("end function");
+  out.push("function RefRatingExplicitRows() as object");
+  out.push("    return [");
+  const e = [...explicits.values()];
+  e.forEach((row, i) => {
+    out.push(
+      `        { rating: ${text(row.rating)}, explicit: ${row.explicit ? "true" : "false"} }${i < e.length - 1 ? "," : ""}`,
+    );
+  });
+  out.push("    ]");
+  out.push("end function");
+  out.push("");
+  return { text: out.join("\n"), maps: m.length, explicits: e.length };
+}
+
 function checkRatingTablesData() {
   const fresh = generate();
   const have = fs.existsSync(output) ? fs.readFileSync(output, "utf-8") : "";
@@ -190,4 +233,9 @@ if (require.main === module) {
   }
 }
 
-module.exports = { generate, readSystems, checkRatingTablesData };
+module.exports = {
+  generate,
+  readSystems,
+  checkRatingTablesData,
+  generateRatingRows,
+};
