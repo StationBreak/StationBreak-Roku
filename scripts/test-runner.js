@@ -2522,7 +2522,7 @@ jellyfinSection(
     "playback/LiveTransport",
   ],
   "infopanel.test.brs",
-  63,
+  78,
 );
 
 jellyfinSection(
@@ -6129,6 +6129,60 @@ section("6q component script closure", () => {
       );
     })(),
     "main.bs looks a node up on the scene before screen.show() (it hangs the channel on the splash on a Streaming Stick), has another scene call before show(), or lost the live scene's exit observer after it",
+  );
+  // The info panel's details (the scene side of the fetch): one ItemDetailsTask per open, asked only for the playing item's id with a session, dropped by every close, an answer read only from that task while the panel is open on the
+  // same item, the cache bounded and cleared with the lineup, and nothing but the item id and cancel ever set on the task.
+  record(
+    "the scene fetches the info panel's details with one ItemDetailsTask per open, drops it on every close and reads an answer only while the panel is open on the same item",
+    (() => {
+      const bare2 = (text) =>
+        text
+          .split("\n")
+          .filter((line) => !line.trim().startsWith("'"))
+          .join("\n");
+      const fn2 = (name) => {
+        const at = scene.search(new RegExp(`^(sub|function) ${name}\\(`, "m"));
+        if (at < 0) return "";
+        const rest = scene.slice(at);
+        return bare2(rest.slice(0, rest.search(/^end (sub|function)/m)));
+      };
+      const start = fn2("startDetails");
+      const result = fn2("onDetailsResult");
+      return (
+        (scene.match(/CreateObject\("roSGNode", "ItemDetailsTask"\)/g) || [])
+          .length === 1 &&
+        /stopDetails\(\)\s+m\.infoItemId = invalid/.test(start) &&
+        /activeSession\(\) = invalid\s+m\.infoPanel\.more = \{ loading: false \}\s+return/.test(
+          start,
+        ) &&
+        /task\.itemId = id\s+task\.observeField\("result", "onDetailsResult"\)/.test(
+          start,
+        ) &&
+        /task\.control = "RUN"/.test(start) &&
+        (start.match(/task\.\w+ =/g) || []).every((u) =>
+          /task\.(itemId|control) =/.test(u),
+        ) &&
+        /<Label id="hint"[^>]*text="Back to close"/.test(
+          fs.readFileSync(
+            path.join(root, "src", "components", "InfoPanel.xml"),
+            "utf-8",
+          ),
+        ) &&
+        /m\.infoOpen = false\s+m\.infoPanel\.visible = false\s+stopDetails\(\)/.test(
+          fn2("closeInfo"),
+        ) &&
+        /unobserveField\("result"\)\s+m\.detailsTask\.cancel = true\s+m\.detailsTask\.control = "STOP"/.test(
+          fn2("stopDetails"),
+        ) &&
+        /isSameNode\(m\.detailsTask\)/.test(result) &&
+        /not m\.infoOpen/.test(result) &&
+        /result\.lookup\("itemId"\) <> m\.infoItemId/.test(result) &&
+        /m\.detailsCache\.count\(\) >= 16/.test(result) &&
+        /m\.detailsCache = \{\}/.test(fn2("dropLineup")) &&
+        /m\.detailsTask\.observeField|print /.test(start + result) === false
+      );
+    })(),
+    "the scene starts the details fetch other than once per open for the playing item with a session, keeps the task after a close, reads an answer when the panel is closed or open on another item, sets anything but the item id on the task, or never bounds or clears the cache",
   );
   // The program info (item 6, 6f-2b part 2): modal while up (before the transport keys), opened by Right while live (after them, before the last channel, with a paused transport counting as behind), closed by every route that changes
   // what is on or what owns the keys, content from InfoPanelFor (the guide panel's own details); the component takes no focus and its scroll action notifies on every set.
