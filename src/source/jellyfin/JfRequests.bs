@@ -221,6 +221,19 @@ function JfReqSeriesById(userId as dynamic, seriesId as dynamic) as object
     return JfOk(JfRequest("GET", "Items/" + id, [["userId", user], ["fields", JfSeriesFields()]], invalid, "authHeader", invalid))
 end function
 
+' GET Items/{id}: what the live screen's info panel shows beyond the schedule, for ONE item the viewer asked about: the overview and genres
+' (the year and the runtime come with every item). As the signed-in user, token in the Authorization header only. The reference asks the same
+' call on demand when the panel opens (`itemDetails`: Overview, Genres, and MediaSources, which this port does not read). Nothing but the item's
+' id and the user's go in the URL.
+function JfReqItemDetails(userId as dynamic, itemId as dynamic) as object
+    user = JfIdOf(userId)
+    id = JfIdOf(itemId)
+    if user = invalid or id = invalid
+        return JfFail("Unknown")
+    end if
+    return JfOk(JfRequest("GET", "Items/" + id, [["userId", user], ["fields", "Overview,Genres"]], invalid, "authHeader", invalid))
+end function
+
 ' GET Items: one page of the BoxSets the account can see, anywhere (a collection is under no library). Only the id and name are read.
 function JfReqCollections(startIndex as dynamic, limit as dynamic) as object
     if not JfPagingOk(startIndex, limit)
