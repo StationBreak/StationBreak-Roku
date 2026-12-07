@@ -173,7 +173,8 @@ end function
 function channelsPanelView(screen as object) as object
     panel = screen.panel
     name = ""
-    markKey = ""
+    ' invalid until a row is found: a panel about no channel (an id-less question, a row that is gone) has no mark; a custom channel's row has "" (initials).
+    markKey = invalid
     if type(panel.id) = "String" or type(panel.id) = "roString"
         at = screen.rowIndex.lookup(panel.id)
         if at <> invalid

@@ -66,6 +66,11 @@ sub Main()
     asList = CreateObject("roList")
     asList.addTail("sl_010_critter-channel_64dp.png")
     check("index: an roList works as an array", MarkIndexOfNames(asList)["critter-channel"] = "sl_010_critter-channel_64dp.png")
+    dupes = ["sl_006_little-farm_64dp.png", "sl_002_little-farm_64dp.png", "sl_004_sing-along-station_64dp.png"]
+    dupesReversed = [dupes[2], dupes[1], dupes[0]]
+    check("index: the first file of a key is the first in SORTED order, whatever the listing's order", MarkIndexOfNames(dupes)["little-farm"] = "sl_002_little-farm_64dp.png" and MarkIndexOfNames(dupesReversed)["little-farm"] = "sl_002_little-farm_64dp.png")
+    check("index: names that are not text are skipped", MarkIndexOfNames([5, invalid, "sl_002_little-farm_64dp.png"]).count() = 1)
+    check("uri: a key with an upper case letter or a path character never finds a file, even in an index that lost its case sensitivity", MarkUriOf({ "little-farm": "sl_002_little-farm_64dp.png" }, "Little-Farm") = invalid and MarkUriOf({ "little-farm": "sl_002_little-farm_64dp.png" }, "LITTLE-FARM") = invalid and MarkUriOf({ "little-farm": "sl_002_little-farm_64dp.png" }, "little-farm") <> invalid)
     check("uri: the package folder and the file from the index", MarkUriOf(idx, "little-farm") = "pkg:/images/channelmarks/sl_002_little-farm_64dp.png")
     check("uri: no key, a key not in the index, or not text, is none", MarkUriOf(idx, invalid) = invalid and MarkUriOf(idx, "nope") = invalid and MarkUriOf(idx, 5) = invalid and MarkUriOf(idx, "") = invalid)
     check("uri: a key that looks like a path is never built into one", MarkUriOf(idx, "../x") = invalid and MarkUriOf(idx, "little-farm/../../manifest") = invalid and MarkUriOf(idx, "little-farm_64dp.png") = invalid)

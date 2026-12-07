@@ -23,6 +23,7 @@
     <script type="text/brightscript" uri="pkg:/components/GuideOverlay.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/GuideModel.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/ChannelMarks.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/MarkAssets.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfDebug.bs" />
     <children>
         <!-- The scrim: four panels around the picture window (1184, 54, 640 x 360), so the picture shows through. -->
@@ -71,6 +72,7 @@
         <Rectangle id="exitChip" translation="[904, 372]" width="120" height="48" color="0x24242EFF" />
         <Label id="exitLabel" translation="[904, 372]" width="120" height="48" font="font:SmallSystemFont" color="0xC8C8D0FF" horizAlign="center" vertAlign="center" text="Exit" />
         <Group id="gridLayer" />
+        <Group id="markLayer" />
 
         <Label id="hints" translation="[96, 972]" width="1728" height="54" font="font:SmallSystemFont" color="0xC8C8D0FF" vertAlign="center" />
     </children>

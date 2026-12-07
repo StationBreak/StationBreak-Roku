@@ -1,15 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
     One channel mark (Fire's core/ui ChannelMark): the channel's logo from the package when its key has one, else its initials, centred, in the same box (no tile, border or shadow); the logo is scaled to fit the box and centred. Fields:
-    markKey (the recipe key, or "" for none) and initials in; boxWidth and boxHeight (the 100 x 56 px of Fire's 50 x 28 dp box at 1080p); initialsColor (the initials' colour, for a focused row). The logo is found through MarkAssetUri (the strict index of the package folder), never built from the key. Decorative: nothing takes focus.
+    markKey (the recipe key, or "" for none) and initials in; boxWidth and boxHeight (the 100 x 56 px of Fire's 50 x 28 dp box at 1080p); initialsColor (the initials' colour, for a focused row); hasLogo out (set when markKey changes: whether a logo shows, which the banner reads to drop the channel name). A key sets the logo and hasLogo, the other fields touch only the label and the sizes. The logo is found through MarkAssetUri (the strict index of the package folder), never built from the key. Decorative: nothing takes focus.
 -->
 <component name="ChannelMark" extends="Group">
     <interface>
-        <field id="markKey" type="string" value="" onChange="onMarkChange" />
-        <field id="initials" type="string" value="" onChange="onMarkChange" />
-        <field id="boxWidth" type="integer" value="100" onChange="onMarkChange" />
-        <field id="boxHeight" type="integer" value="56" onChange="onMarkChange" />
-        <field id="initialsColor" type="string" value="0xFFFFFFFF" onChange="onMarkChange" />
+        <field id="markKey" type="string" value="" onChange="onKey" />
+        <field id="initials" type="string" value="" onChange="onInitials" />
+        <field id="boxWidth" type="integer" value="100" onChange="onBox" />
+        <field id="boxHeight" type="integer" value="56" onChange="onBox" />
+        <field id="initialsColor" type="string" value="0xFFFFFFFF" onChange="onColor" />
+        <field id="hasLogo" type="boolean" value="false" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/ChannelMark.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/ChannelMarks.bs" />

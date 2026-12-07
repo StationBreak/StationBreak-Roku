@@ -2474,7 +2474,7 @@ jellyfinSection(
   "channel marks",
   ["ui/ChannelMarks"],
   "channelmarks.test.brs",
-  89,
+  92,
 );
 
 // Info panel details, c1: playback/ItemDetailsReduce.bs, pure: what the fetch task hands back (the cleaned details, or a failure that holds no server text).
@@ -6449,10 +6449,10 @@ section("6q component script closure", () => {
     })(),
     "main.bs looks a node up on the scene before screen.show() (it hangs the channel on the splash on a Streaming Stick), has another scene call before show(), or lost the live scene's exit observer after it",
   );
-  // Channel marks, slice B2 (the drawing, source-pinned: the nodes cannot run headless): the logo comes only through MarkAssetUri (the package index), no component builds a path from a key, nothing is printed; the guide tile, the banner, the
-  // guide's channel box, the Channels list rows and its panels each draw a ChannelMark; the banner drops the name only when a logo shows; the Channels view carries the key and the initials.
+  // Channel marks, slice B2 (the drawing, SOURCE-PINNED: the nodes cannot run headless; these pins catch a deletion or a rewiring, not wrong pixels, which the stick checks): the logo comes only through the strict index (MarkUriOf), and ONLY ChannelMark.bs
+  // assigns a uri; the guide draws its row marks from one pool of nodes that is only SET; the banner reads hasLogo; the panel's mark exists only for a panel about a channel; Main() warms the index; and the 112 px shift is the number the layouts use.
   record(
-    "the marks are drawn on the guide tile and box, the banner, the Channels list and its panels, through MarkAssetUri only (source-pinned)",
+    "the marks are drawn on the guide tile and box, the banner, the Channels list and its panels, only through the strict index, from nodes that are made once (source-pinned)",
     (() => {
       const read = (...p) =>
         fs.readFileSync(path.join(root, "src", ...p), "utf-8");
@@ -6461,27 +6461,63 @@ section("6q component script closure", () => {
           .split("\n")
           .filter((line) => !line.trim().startsWith("'"))
           .join("\n");
+      const comps = fs
+        .readdirSync(path.join(root, "src", "components"))
+        .filter((f) => /\.(bs|xml)$/.test(f));
+      const noUriElsewhere = comps
+        .filter((f) => f !== "ChannelMark.bs")
+        .every((f) => {
+          const text = code(read("components", f)).replace(
+            /<!--[\s\S]*?-->/g,
+            "",
+          );
+          return !/\.uri\s*=|\buri\s*:|<(Poster|MaskGroup)\b[^>]*\buri=/i.test(
+            text.replace(/<script[^>]*>/g, ""),
+          );
+        });
+      const noPath = (t) => !/pkg:\/images|channelmarks/i.test(t);
       const mark = code(read("components", "ChannelMark.bs"));
       const assets = code(read("source", "platform", "MarkAssets.bs"));
+      const marks = code(read("source", "ui", "ChannelMarks.bs"));
       const guide = code(read("components", "GuideOverlay.bs"));
       const banner = code(read("components", "ChannelBanner.bs"));
       const channels = code(read("components", "ChannelsOverlay.bs"));
       const task = code(read("components", "ChannelsTask.bs"));
+      const main = code(read("source", "main.bs"));
       const markXml = read("components", "ChannelMark.xml");
-      const noPath = (t) => !/pkg:\/images|channelmarks/i.test(t);
+      const bannerXml = read("components", "ChannelBanner.xml");
+      const guideModel = read("source", "ui", "GuideModel.bs");
+      const shift = Number(
+        /function GuideBannerMarkShift\(\) as integer\s+return (\d+)/.exec(
+          guideModel,
+        )?.[1],
+      );
       return (
-        /uri = MarkAssetUri\(m\.top\.markKey\)\s+if uri <> invalid\s+m\.logo\.uri = uri/.test(
-          mark,
-        ) &&
+        noUriElsewhere &&
+        /m\.logo\.uri = uri/.test(mark) &&
+        /else\s+m\.logo\.uri = ""/.test(mark) &&
+        /uri = MarkUriOf\(m\.index, m\.top\.markKey\)/.test(mark) &&
         noPath(mark) &&
         noPath(guide) &&
         noPath(banner) &&
         noPath(channels) &&
+        noPath(assets) &&
         (assets.match(/ListDir\(/g) || []).length === 1 &&
-        /return MarkUriOf\(MarkAssetIndex\(\), key\)/.test(assets) &&
+        (marks.match(/MarkAssetsFolder\(\) \+ index\[key\]/g) || []).length ===
+          1 &&
+        /if index\.count\(\) > 0\s+globalNode\.addFields/.test(assets) &&
+        !/addFields/.test(mark + guide + banner + channels + task) &&
+        /MarkAssetWarm\(screen\.getGlobalNode\(\)\)/.test(main) &&
         !/print |JfDebug/.test(mark + assets) &&
         /<Poster id="logo"[^>]*visible="false"/.test(markXml) &&
-        /newMark\(216, top \+ 14, row, numberColor\)/.test(guide) &&
+        /<field id="hasLogo" type="boolean" value="false" \/>/.test(markXml) &&
+        /placeRowMark\(slot, top \+ 14, row, numberColor\)/.test(guide) &&
+        /while m\.markPool\.count\(\) <= slot\s+node = MarkNodeNew\(216, 0\)/.test(
+          guide,
+        ) &&
+        !/CreateObject\("roSGNode", "ChannelMark"\)/.test(
+          guide + channels + banner,
+        ) &&
         !/row\.name/.test(
           guide.slice(
             guide.indexOf("sub renderRow"),
@@ -6491,19 +6527,36 @@ section("6q component script closure", () => {
         /m\.channelMark\.markKey = markText\(boxRow\.lookup\("markKey"\)\)/.test(
           guide,
         ) &&
-        /m\.mark\.markKey = bannerText\(info, "markKey"\)/.test(banner) &&
-        /m\.name\.visible = MarkAssetUri\(m\.mark\.markKey\) = invalid/.test(
+        /m\.channelLine\.width = 700 - shift/.test(guide) &&
+        /m\.detailTitle\.width = 1040 - shift/.test(guide) &&
+        /m\.detailSubtitle\.width = 1040 - shift/.test(guide) &&
+        /m\.mark\.markKey = bannerText\(info, "markKey"\)\s+m\.mark\.initials = bannerText\(info, "initials"\)\s+m\.name\.visible = not m\.mark\.hasLogo/.test(
           banner,
         ) &&
+        !/MarkAssets/.test(bannerXml) &&
         /slot\.mark\.markKey = entry\.markKey/.test(channels) &&
-        /CreateObject\("roSGNode", "ChannelMark"\)/.test(channels) &&
+        /mark: MarkNodeNew\(216, 4\)/.test(channels) &&
+        /m\.panelMark = MarkNodeNew\(0, 0\)/.test(channels) &&
+        /markKey = invalid\s+if type\(panel\.id\)/.test(task) &&
         /markKey: MarkKeyText\(row\.markKey\), initials: MarkInitialsOf\(row\.name\)/.test(
           task,
         ) &&
-        (task.match(/markKey: markKey, initials: initials/g) || []).length === 2
+        (task.match(/markKey: markKey, initials: initials/g) || []).length ===
+          2 &&
+        // the one shift every layout uses: the banner's number sits at 128 + it, its name label starts at 290 + it, the guide's detail lines at 96 + it, the Channels panel's title at 24 + it inside the panel
+        shift === 112 &&
+        new RegExp(
+          `<Label id="number" translation="\\[${128 + shift}, 796\\]"`,
+        ).test(bannerXml) &&
+        new RegExp(
+          `<Label id="name" translation="\\[${290 + shift}, 806\\]"`,
+        ).test(bannerXml) &&
+        new RegExp(
+          `titleX = x \\+ 24 \\+ ${shift}\\s+titleWidth = 596 - ${shift}`,
+        ).test(channels)
       );
     })(),
-    "a mark surface lost its ChannelMark (or the guide tile draws the name again), a component builds an asset path itself, the banner hides the name without a logo, the Channels view stopped carrying the key and initials, or the marks code prints",
+    "(source-pinned) a mark surface lost its ChannelMark or pool, a component other than ChannelMark.bs assigns a uri or names the package folder, the guide tile draws the name again, the guide's lines widths changed (the channel line must stay 700 - shift, ending before the clock), the banner hides the name without a logo or lists the folder itself, Main() stopped warming the index (or a Task could add fields), a panel about no channel draws a mark, or the 112 px shift of the banner, the guide lines and the Channels panel are no longer one number",
   );
   // The program info (item 6, 6f-2b part 2): modal while up (before the transport keys), opened by Right while live (after them, before the last channel, with a paused transport counting as behind), closed by every route that changes
   // what is on or what owns the keys, content from InfoPanelFor (the guide panel's own details); the component takes no focus and its scroll action notifies on every set.
@@ -6881,7 +6934,7 @@ section("6q component script closure", () => {
       !/\bwidth=/.test(numberTag) &&
       /translation="\[240, 796\]"/.test(numberTag) &&
       /font="font:LargestSystemFont"/.test(numberTag) &&
-      /translation="\[290, 806\]"/.test(nameTag) &&
+      /translation="\[402, 806\]"/.test(nameTag) &&
       /\bwidth="758"/.test(nameTag) &&
       /translation="\[1060, 806\]"/.test(rangeTag) &&
       /\bwidth="732"/.test(rangeTag) &&
