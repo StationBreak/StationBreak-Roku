@@ -106,3 +106,10 @@ not slimmed: copying them would cost more than keeping them. If the device shows
 - A fresh node answers `ok: false` until its first lineup build has finished (no store yet): the scene asks only after a real lineup is on screen, and treats
   `ok: false` as "no stand-in", not as an error.
 - Ask only when the task is not running a build (a request set during a build is answered by the next run, because every run answers a waiting request first).
+
+### Request-only runs (6c-4)
+
+A request with `only: true` (a real true) makes the run answer and return before it builds the lineup (`StandInPoolRunStep`): no lineup `result` is emitted, the held store is left as it
+is, and the scene's model is not rebuilt for an ask. Without it the run answers and then builds, as before. The scene sends a request when the task is not running a build and parks it
+while one runs (`StandInAskNow`); it sends the parked request when the build finishes (`StandInAskAfterBuild`).
+

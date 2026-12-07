@@ -2495,7 +2495,7 @@ section("4zc3 stand-in task declarations", () => {
         !/id="standIn"/.test(xml),
       ],
       [
-        "the lifecycle call: the cached, ok and fresh arguments, and no return between the answer and it",
+        "the lifecycle call: the cached, ok and fresh arguments, and no return between the request-only return and it",
         build !== null &&
           /m\.standIn = StandInPoolOnBuild\(m\.standIn, \{ source: source, cached: reused, ok: lineup <> invalid, fresh: fresh \}\)/.test(
             build[1],
@@ -2503,10 +2503,22 @@ section("4zc3 stand-in task declarations", () => {
           !/\breturn\b/.test(
             build[1]
               .slice(0, build[1].indexOf("m.standIn = StandInPoolOnBuild"))
+              // the request-only run's own return, pinned by the next check, is the one allowed
+              .replace(/if pending\.only\n\s*return\n/, "")
               .split("\n")
               .filter((l) => !/^\s*'/.test(l))
               .join("\n"),
           ),
+      ],
+      [
+        "a request-only run ends right after its answer, before any lineup result or store change",
+        build !== null &&
+          /pending = StandInPoolRunStep\(m\.top\.standInRequest\)\n\s*if pending\.answer\n\s*answerStandIn\(\)\n\s*if pending\.only\n\s*return\n/.test(
+            build[1],
+          ) &&
+          build[1].indexOf("if pending.only") <
+            build[1].indexOf("m.top.result") &&
+          build[1].indexOf("if pending.only") < build[1].indexOf("m.standIn ="),
       ],
       [
         "a cached lineup is marked reused, and an afresh build drops the old store before it reads the snapshot",
@@ -2519,10 +2531,9 @@ section("4zc3 stand-in task declarations", () => {
           ),
       ],
       [
-        "a request is taken (cleared) before its answer is written, and a run answers it first",
+        "a request is taken (cleared) before its answer is written",
         answer !== null &&
           build !== null &&
-          /^\s*answerStandIn\(\)\n/.test(build[1]) &&
           /m\.top\.standInRequest = \{\}[\s\S]*m\.top\.standInResult = StandInPoolAnswer\(m\.standIn, request\)/.test(
             answer[1],
           ),

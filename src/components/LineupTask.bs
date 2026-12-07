@@ -7,7 +7,14 @@ sub init()
 end sub
 
 sub build()
-    answerStandIn()
+    ' A stand-in request waiting is answered first (StandInPool.bs). A request-only run ends here: it emits no lineup result and leaves the held store as it is.
+    pending = StandInPoolRunStep(m.top.standInRequest)
+    if pending.answer
+        answerStandIn()
+        if pending.only
+            return
+        end if
+    end if
     clock = CreateObject("roTimespan")
     nowMs = (0# + m.top.nowSeconds) * 1000#
     offset = m.top.utcOffsetMinutes
