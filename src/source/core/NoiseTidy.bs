@@ -1,0 +1,49 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' Input noise removed before a rating is matched (#1088), ported from NoiseTidy.kt (the reference at REFERENCE_COMMIT_NEXT). Runs of spaces are one, the ends lose spaces, and the dash variants (U+2010 to
+' U+2015, U+2212, U+FE58, U+FE63, U+FF0D) are "-". With `anySpace` every Unicode space separator, tab, CR and LF counts as a space too; a rating is tidied without it, because the frozen kid-hold-5
+' vectors pin a tab or a no-break space in a rating as present and off the ladder. Case is untouched. Fixed code point lists, so every TV reads the same. Pure; it depends on no other file.
+' (The reference's isTidy shortcut is not ported: it only returns the same text sooner.)
+
+' Whether `code` is a white space of genres, tags and ratings read with `anySpace`: tab, LF, CR, no-break space, Ogham space mark, en quad to hair space, narrow no-break space, medium mathematical space,
+' ideographic space.
+function NoiseTidyIsSpace(code as integer) as boolean
+    if code = 9 or code = 10 or code = 13 or code = 160 or code = 5760 or code = 8239 or code = 8287 or code = 12288
+        return true
+    end if
+    return code >= 8192 and code <= 8202
+end function
+
+' Whether `code` is a dash variant that reads as "-".
+function NoiseTidyIsDash(code as integer) as boolean
+    if code = 8722 or code = 65112 or code = 65123 or code = 65293
+        return true
+    end if
+    return code >= 8208 and code <= 8213
+end function
+
+' `text` tidied: dash variants as "-", runs of spaces as one, no space at either end. With `anySpace` the other white space counts as a space.
+function NoiseTidyTidy(text as string, anySpace as boolean) as string
+    out = ""
+    lastWasSpace = true
+    for i = 1 to len(text)
+        c = mid(text, i, 1)
+        code = asc(c)
+        if code = 32 or (anySpace and NoiseTidyIsSpace(code))
+            if not lastWasSpace
+                out = out + " "
+                lastWasSpace = true
+            end if
+        else
+            if NoiseTidyIsDash(code)
+                c = "-"
+            end if
+            out = out + c
+            lastWasSpace = false
+        end if
+    end for
+    if lastWasSpace and len(out) > 0
+        out = left(out, len(out) - 1)
+    end if
+    return out
+end function

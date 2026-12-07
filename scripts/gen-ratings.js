@@ -244,6 +244,92 @@ function generate() {
   return lines.join("\n");
 }
 
+// The rating rows of the reference's vector files kid-hold-6 to 15 at REFERENCE_COMMIT_NEXT, as BrightScript for the tests (written under out/, never committed). Each file is a delta on the one
+// before: where two files give a row for the same rating, the LATER file's answer is the reference's (the earlier row is "superseded", as the files' descriptions say). `ratingMap` rows are
+// { rating, level } (level -1 for null), `explicitRating` rows { rating, explicit }; a null rating is invalid.
+// The hand-ported Kotlin files the rating map is read from, pinned by blob id like the data file: a change to one needs a human look, then the port, then the pin.
+const HAND_PORTED = {
+  "RatingMap.kt": "2e3f355c07b47a73c9dd698947de1606d4424504",
+  "ExplicitLabels.kt": "a60e1a95a7e2a5850643224d6749ea8de1835d11",
+  "NoiseTidy.kt": "418c3ed072192f653faff26c5ec402f8af710aea",
+  "CountryRatingTables.kt": "3572beac890b9f808793929407f5a7f4fea4a5e4",
+  "BoardRatings.kt": "d5cf50cd7cad72c4fa362ddfad6a15c2563408c1",
+};
+function requireHandPorted() {
+  const dir = "core/engine/src/commonMain/kotlin/tv/stationbreak/core/engine/";
+  for (const [name, expected] of Object.entries(HAND_PORTED)) {
+    const actual = blobIdNext(dir + name);
+    if (actual !== expected)
+      fail(
+        `${dir + name} is blob ${actual}, not ${expected}: read the change, port it, then update the pin`,
+      );
+  }
+}
+
+// A vector row must be what the tests assume: a rating that is text or null, a level that is null or a whole 0 to 7, an explicit flag that is a boolean.
+function requireRow(row, kind, file) {
+  const where = `kid-hold-${file} ${kind} row ${JSON.stringify(row)}`;
+  if (row === null || typeof row !== "object")
+    fail(`${where} is not an object`);
+  if (row.rating !== null && typeof row.rating !== "string")
+    fail(`${where}: rating is not a string or null`);
+  if (kind === "ratingMap") {
+    const l = row.level;
+    if (l !== null && !(Number.isInteger(l) && l >= 0 && l <= 7))
+      fail(`${where}: level is not null or an integer 0 to 7`);
+  } else if (typeof row.explicit !== "boolean") {
+    fail(`${where}: explicit is not a boolean`);
+  }
+}
+
+function generateRatingRows() {
+  requireHandPorted();
+  const maps = new Map();
+  const explicits = new Map();
+  for (let n = 6; n <= 15; n++) {
+    const file = JSON.parse(
+      showNext(`docs/rules-format/vectors/kid-hold-${n}.json`),
+    );
+    // `from` is the file whose row won, so a test can tell an earlier file's row from a later one's.
+    for (const row of file.ratingMap ?? []) {
+      requireRow(row, "ratingMap", n);
+      maps.set(row.rating, { ...row, from: n });
+    }
+    for (const row of file.explicitRating ?? []) {
+      requireRow(row, "explicitRating", n);
+      explicits.set(row.rating, row);
+    }
+  }
+  const text = (v) => (v === null ? "invalid" : bs(v));
+  const out = [];
+  out.push(
+    "' GENERATED at test time by scripts/gen-ratings.js (generateRatingRows) from the reference's kid-hold-6 to 15 vector files at REFERENCE_COMMIT_NEXT. Never committed.",
+  );
+  out.push("function RefRatingMapRows() as object");
+  out.push("    return [");
+  const m = [...maps.values()];
+  m.forEach((row, i) => {
+    const level = row.level === null ? -1 : whole(row.level);
+    out.push(
+      `        { rating: ${text(row.rating)}, level: ${level}, from: ${row.from} }${i < m.length - 1 ? "," : ""}`,
+    );
+  });
+  out.push("    ]");
+  out.push("end function");
+  out.push("function RefRatingExplicitRows() as object");
+  out.push("    return [");
+  const e = [...explicits.values()];
+  e.forEach((row, i) => {
+    out.push(
+      `        { rating: ${text(row.rating)}, explicit: ${row.explicit ? "true" : "false"} }${i < e.length - 1 ? "," : ""}`,
+    );
+  });
+  out.push("    ]");
+  out.push("end function");
+  out.push("");
+  return { text: out.join("\n"), maps: m.length, explicits: e.length };
+}
+
 function checkRatingTablesData() {
   const fresh = generate();
   const have = fs.existsSync(output) ? fs.readFileSync(output, "utf-8") : "";
@@ -268,6 +354,7 @@ module.exports = {
   generate,
   readSystems,
   checkRatingTablesData,
+  generateRatingRows,
   entryCount,
   requireExpected,
   requireBlob,
