@@ -55,6 +55,9 @@ CI (`.github/workflows/ci.yml`) on a non-draft PR into `main`: `npm ci`, `npx pr
 - Small, focused PRs. One behavior at a time.
 - Risky logic (parsers, windowing, auth, playback URLs, anything that must match the reference) gets a headless test with the same inputs and expected values. Do not loosen a vector.
 - Never log a playback URL, token, server address, username, title, or item id. Tokens stay in `roRegistrySection`, not in a log.
+- Platform APIs: before you use or change any Roku SDK component, method or field, open the current official Roku developer reference (developer.roku.com) and confirm it exists on that object, is not deprecated, and is called as documented. Memory, the headless interpreter and a source-text test do not count. Examples: #242 pinned `roFileSystem.ListDir`, which does not exist on the device, and main crashed at launch; #228 used nodes before `screen.show()`.
+- Prefer an SDK API. Write a new helper only for Fire-parity logic or as a thin wrapper around an SDK call, and say which in the PR.
+- Every PR body has two lines: "Platform APIs used: <official doc URLs, or none>" and "Fire source: <stationbreaktv path, or none>".
 
 ## Ponytail
 
