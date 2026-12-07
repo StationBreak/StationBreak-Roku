@@ -134,8 +134,18 @@ function LiveTransportSettle(t as object, nowMs as double, resuming as boolean) 
         return [{ kind: "goLive" }]
     end if
     t.mode = "behind"
+    ' A paused step that moves the place by less than a second (Right again at the live edge, where the clamp leaves almost nothing to move) is no seek: on the Roku a seek makes the player play on, and there is nothing to gain from one.
+    ' Stick finding on #241: such a step left the player playing under a paused transport.
+    if t.paused and Abs(target.toMs - t.mediaMs) < LiveTransportMinSeekMs()
+        return []
+    end if
     LiveTransportAt(t, target.toMs, nowMs)
     return [{ kind: "seek", toMs: target.toMs }]
+end function
+
+' The least a PAUSED step must move the place to be a seek (one second).
+function LiveTransportMinSeekMs() as double
+    return 1000#
 end function
 
 ' The line the live scene shows while behind or paused, "" while live: "Paused" or "Behind live", with the minutes.

@@ -2870,7 +2870,7 @@ jellyfinSection(
   "pause and seek on a live channel",
   ["playback/TransportMath", "playback/LiveTransport"],
   "livetransport.test.brs",
-  60,
+  64,
 );
 
 jellyfinSection(
@@ -6782,6 +6782,18 @@ section("6q component script closure", () => {
       );
     })(),
     "(source-pinned) a mark surface lost its ChannelMark or pool, a component other than ChannelMark.bs assigns a uri or names the package folder, the guide tile draws the name again, the guide's lines widths changed (the channel line must stay 700 - shift, ending before the clock), the banner hides the name without a logo or lists the folder itself, Main() stopped warming the index (or a Task could add fields), a panel about no channel draws a mark, or the 112 px shift of the banner, the guide lines and the Channels panel are no longer one number",
+  );
+  // Stick finding on #241 (source-pinned): the transport timer also reconciles a paused transport with a playing player, not only the player's own "playing" event.
+  record(
+    "the transport timer repauses a player that plays under a paused transport (source-pinned)",
+    (() => {
+      const at = scene.indexOf("sub onTransportTimer()");
+      const body = scene.slice(at, scene.indexOf("end sub", at));
+      return /LiveTransportRepause\(m\.transport, m\.video\.state, m\.hasStream\)\s+m\.video\.control = "pause"\s+sendReport\(\{ type: "Paused", positionMs: currentPlayerMs\(\) \}\)/.test(
+        body.replace(/\n\s*'[^\n]*/g, ""),
+      );
+    })(),
+    "(source-pinned) onTransportTimer no longer pauses a player that plays under a paused transport",
   );
   // The program info (item 6, 6f-2b part 2): modal while up (before the transport keys), opened by Right while live (after them, before the last channel, with a paused transport counting as behind), closed by every route that changes
   // what is on or what owns the keys, content from InfoPanelFor (the guide panel's own details); the component takes no focus and its scroll action notifies on every set.
