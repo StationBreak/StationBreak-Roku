@@ -106,3 +106,17 @@ not slimmed: copying them would cost more than keeping them. If the device shows
 - A fresh node answers `ok: false` until its first lineup build has finished (no store yet): the scene asks only after a real lineup is on screen, and treats
   `ok: false` as "no stand-in", not as an error.
 - Ask only when the task is not running a build (a request set during a build is answered by the next run, because every run answers a waiting request first).
+
+### Request-only runs (6c-4)
+
+A request with `only: true` (a real true) makes the run answer and return before it builds the lineup (`StandInPoolRunStep`): no lineup `result` is emitted, the held store is left as it
+is, and the scene's model is not rebuilt for an ask. Without it the run answers and then builds, as before. A request-only run emits no result, so the scene does not wait for one: its one-second tick sends a request when the task is idle (`StandInRunSendStep`), waits while the task is busy, and sends again if the task
+idled without answering after a three second grace. While a request is with the task no lineup run is started over it (`standInBusy`).
+
+### The scene's side (6c-4)
+
+`LiveStandIn.bs` carries out the run of `StandInRun.bs` for a dead block with more than 30 minutes left (`PlaybackDeadPlan` "card"): it asks the pick while the slate and the ident card show, applies the answer after the slate, joins the
+piece on at the clock and plays it live (`playItem`, the dead block's slot as its block, so the block timer still moves the channel on at the block's end), plays the next piece when one ends, and on a failure (or a piece that ends
+early) excludes it and asks again, up to Fire's two. A stand-in is never reported (Fire: "A stand-in is never reported"), and has no transport (pause and step are 6c-5). Roku's own numbers, each in one place and reversible: the five minute
+wait (`StandInGiveUpMs`) and the margin that tells an early end from the slot's end (`StandInEarlyEndMs`, two seconds).
+

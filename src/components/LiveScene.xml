@@ -40,6 +40,9 @@
         <field id="deepLink" type="assocarray" alwaysNotify="true" onChange="onDeepLink" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/LiveScene.bs" />
+    <script type="text/brightscript" uri="pkg:/components/LiveStandIn.bs" />
+    <script type="text/brightscript" uri="pkg:/source/playback/StandInLay.bs" />
+    <script type="text/brightscript" uri="pkg:/source/playback/StandInRun.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/GuideModel.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/ChannelMarks.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/SyncScreen.bs" />
@@ -102,6 +105,8 @@
         <Timer id="settleTimer" repeat="false" duration="0.4" />
         <Timer id="blockTimer" repeat="false" duration="1" />
         <Timer id="deadTimer" repeat="false" duration="3" />
+        <Timer id="standInTimer" repeat="false" duration="300" />
+        <Timer id="standInTick" repeat="true" duration="1" />
         <Timer id="placeTimer" repeat="false" duration="2" />
         <Timer id="finishTimer" repeat="false" duration="1" />
         <Timer id="piTimer" repeat="false" duration="0.15" />

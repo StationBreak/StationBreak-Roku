@@ -1,0 +1,53 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' How a stand-in's pick is laid over its dead block, and where a viewer joins it (Roku item 6, 6c-4). Pure: no clock, no scene. Ported from Fire's
+' BuiltInScheduleSource.standInsOf (the cursor from the block's start, each piece clipped to the block) and DeadItems.fillIn (`pieces.firstOrNull { at >= it.startMs &&
+' at < it.endMs }`, the position `at - startMs`), at REFERENCE_COMMIT.
+
+' How many stand-ins fail for one dead block before the ident card holds to its end (Fire's LiveTimings.standInAttempts = 2).
+function StandInAttempts() as integer
+    return 2
+end function
+
+' How long the scene waits for the pick's answer before it lets the ident card hold (ROKU'S OWN default: Fire reads its pool from a database and has no wait). The one place the
+' number lives; it is a reversible default, not a Fire value. The answer is never lost by it: a late answer is dropped and the block is not asked again.
+function StandInGiveUpMs() as double
+    return 300000#
+end function
+
+' How early before its slot's end a stand-in's video may finish and still count as the piece having run its course (ROKU'S OWN default, one place): the player's `finished` lands a moment either side of the
+' slot's end. Earlier than that is "the item ended early while live", which Fire counts as a failed piece (Held.Ended), so the pick is asked again without it.
+function StandInEarlyEndMs() as double
+    return 2000#
+end function
+
+' The pieces of a pick over the dead block [blockStartMs, blockEndMs): `items` are the pick's { id, runtimeMs } in order. Each starts where the one before ended, from the block's
+' start, and ends at its runtime or the block's end, whichever is first; the pick stops covering at the block's end (the reference breaks at `cursor >= blockEnd`). A piece is
+' { id, startMs, endMs, forBlockStartMs }. The pieces are contiguous, never pass the block, and an item is never in two (the pick holds it once).
+function StandInLay(items as object, blockStartMs as double, blockEndMs as double) as object
+    pieces = []
+    cursor = blockStartMs
+    for each item in items
+        if cursor >= blockEndMs
+            exit for
+        end if
+        endMs = cursor + item.runtimeMs
+        if endMs > blockEndMs
+            endMs = blockEndMs
+        end if
+        pieces.push({ id: item.id, startMs: cursor, endMs: endMs, forBlockStartMs: blockStartMs })
+        cursor = endMs
+    end for
+    return pieces
+end function
+
+' The piece on at `atMs` (the sitting's own time) and how far into it the viewer joins: { piece, positionMs }, or invalid when none holds the time (the reference then lets the ident
+' card hold). A piece holds its start and not its end.
+function StandInPieceAt(pieces as object, atMs as double) as dynamic
+    for each piece in pieces
+        if atMs >= piece.startMs and atMs < piece.endMs
+            return { piece: piece, positionMs: atMs - piece.startMs }
+        end if
+    end for
+    return invalid
+end function
