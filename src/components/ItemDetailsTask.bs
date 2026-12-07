@@ -25,7 +25,13 @@ sub fetch()
         m.top.result = itemDetailsNotSent(itemId)
         return
     end if
-    m.top.result = ItemDetailsReduce(itemId, JfRunCall(request, session, "itemDetails", { asked: itemId }))
+    answer = JfRunCall(request, session, "itemDetails", { asked: itemId })
+    ' After the send too: a session that ended, or a panel that closed, while the call ran must never publish its answer (a late SessionExpired of a superseded session, or the overview a previous user asked for).
+    if m.top.cancel or not taskSessionStill(session)
+        m.top.result = itemDetailsNotSent(itemId)
+        return
+    end if
+    m.top.result = ItemDetailsReduce(itemId, answer)
 end sub
 
 ' The outcome "nothing was sent": its own kind, never a failure of the call.

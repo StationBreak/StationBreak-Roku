@@ -3986,7 +3986,7 @@ section("6o playback info wiring", () => {
         t.indexOf("taskSessionStill(session)") < t.indexOf("JfRunCall(") &&
         /m\.top\.cancel or not taskSessionStill\(session\)/.test(t) &&
         /request\.timeoutMs = 3000/.test(t) &&
-        /ItemDetailsReduce\(itemId, JfRunCall\(request, session, "itemDetails", \{ asked: itemId \}\)\)/.test(
+        /answer = JfRunCall\(request, session, "itemDetails", \{ asked: itemId \}\)\s+if m\.top\.cancel or not taskSessionStill\(session\)\s+m\.top\.result = itemDetailsNotSent\(itemId\)\s+return\s+end if\s+m\.top\.result = ItemDetailsReduce\(itemId, answer\)/.test(
           t,
         ) &&
         (t.match(/m\.top\.\w+ =/g) || []).every((u) =>
