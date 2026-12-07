@@ -13,8 +13,8 @@ history). The last slice moves `REFERENCE_COMMIT` to that commit, regenerates th
 ## Transitional names
 
 The new engine pieces that replace a working one are added beside it under a `Next` name and wired in the slice that moves the holds, so that no slice changes what a hold, a pool or a channel decides until
-the old tests that describe the old behaviour can be replaced with it: slice 1b adds `RatingMapNext.bs` (the rating map of kid-hold-15) beside `RatingMap.bs` (kid-hold-7); slice 2b renames `RatingMapNext*` to
-`RatingMap*`, deletes the old file and the tests of its interim behaviour (the country tables were empty, AU PG was unknown), and flips the version names.
+the old tests that describe the old behaviour can be replaced with it: slice 1b adds `RatingMapNext.bs` (the rating map of kid-hold-15) beside `RatingMap.bs` (kid-hold-7); slice 1c renames `RatingMapNext*` to
+`RatingMap*`, deletes the old file and the tests of its interim behaviour (the country tables were empty, AU PG was unknown); the version names flip in slice 2b.
 
 ## Slices
 

@@ -3,7 +3,7 @@
 ' The wider reading of the Explicit tier (kid-hold-15, #1143), on top of the one prefix rule of the rating map, ported from ExplicitLabels.kt (the reference at REFERENCE_COMMIT_NEXT): an adult-only label of
 ' RatingMapNextExplicit() is Explicit after any words and a "-", ":", "/" or space (`Japan R18+`, `USA:NC-17`, `England:R18`), and with a trailing parenthesis dropped (`R18 (sex)`, `Japan R18+ (sex)`). Only
 ' the Explicit check reads this: no level changes, and nothing that was Explicit stops being so. Fail up: a prefix is anything before a separator, so a board this code has not heard of is still caught.
-' A rating over ExplicitLabelsMaxChars() is not read here (it was not Explicit before either). Pure. Needs Rating.bs, RatingMap.bs and BoardRatings.bs.
+' A rating over ExplicitLabelsMaxChars() is not read here (it was not Explicit before either). Pure. Needs Rating.bs, RatingMapNext.bs and BoardRatings.bs.
 
 function ExplicitLabelsMaxChars() as integer
     return 64

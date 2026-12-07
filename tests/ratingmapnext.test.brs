@@ -1,4 +1,4 @@
-' Headless tests of source/core/RatingMap.bs, NoiseTidy.bs and ExplicitLabels.bs (engine catch-up, slice 1b): the rating map of kid-hold-15. The rows are the reference's own: every `ratingMap` and `explicitRating`
+' Headless tests of source/core/RatingMapNext.bs, NoiseTidy.bs and ExplicitLabels.bs (engine catch-up, slice 1b): the rating map of kid-hold-15. The rows are the reference's own: every `ratingMap` and `explicitRating`
 ' row of its vector files kid-hold-6 to 15 at REFERENCE_COMMIT_NEXT (generated at test time by scripts/gen-ratings.js, never committed), with a later file's answer winning over an earlier file's (the earlier row is
 ' superseded, as the files' descriptions say); then this port's own cases (the noise tidy, the length bound, the exact table keys). Synthetic data only.
 
@@ -43,8 +43,16 @@ function supersededLevel(rating as dynamic) as integer
     else if RatingStrEq(rating, "US:PG-13")
         return 3
     end if
-    if len(rating) > 3 and (RatingStrEq(right(rating, 3), "-17") or RatingStrEq(right(rating, 4), "-17+"))
-        return 6
+    return -2
+end function
+
+' The kid-hold-14 rule (a minimum age of 17 or 17+ is level 6) moves only the `XX-17` and `XX-17+` rows that came from kid-hold-6 or kid-hold-10 (the files that gave them a lower level); a row of any other file already has its answer.
+function supersededByAge17(row as object) as integer
+    rating = row.rating
+    if rating <> invalid and (row.from = 6 or row.from = 10) and len(rating) > 3
+        if RatingStrEq(right(rating, 3), "-17") or RatingStrEq(right(rating, 4), "-17+")
+            return 6
+        end if
     end if
     return -2
 end function
@@ -66,6 +74,9 @@ sub Main()
         got = RatingMapNextLevelOf(row.rating)
         want = row.level
         newer = supersededLevel(row.rating)
+        if newer = -2
+            newer = supersededByAge17(row)
+        end if
         if newer <> -2
             ' An earlier file's row that a LATER file's rule moves, held to the new answer written below (the files name them in their descriptions).
             if want <> newer
@@ -118,8 +129,14 @@ sub Main()
 
     ' ---- the length bound (a deliberate difference from the reference: a server's rating may be any length) ----
     bound = RatingMapNextMaxChars()
-    check("a rating at the bound is read, one past it is unknown", RatingMapNextLevelOf(repeatText(bound - 1, "G") + "") = -1 and RatingMapNextLevelOf(repeatText(63, "G/") + "G") = 0 and RatingMapNextLevelOf(repeatText(64, "G/") + "G") = -1)
+    atBound = repeatText(63, "G/") + "PG"
+    pastBound = repeatText(64, "G/") + "G"
+    check("the test strings are exactly 128 and 129 characters", bound = 128 and len(atBound) = 128 and len(pastBound) = 129)
+    check("level: 128 characters are read (the highest part, PG, is 2), 129 are unknown (read, they would be 0)", RatingMapNextLevelOf(atBound) = 2 and RatingMapNextLevelOf(pastBound) = -1)
+    check("explicit: 128 characters are read (not Explicit), 129 are Explicit though no part is", not RatingMapNextIsExplicit(atBound) and RatingMapNextIsExplicit(pastBound))
+    check("explicit: a label inside 128 characters is read", RatingMapNextIsExplicit(repeatText(62, "G/") + "R18+") and len(repeatText(62, "G/") + "R18+") = 128)
     check("a rating past the bound is Explicit (fail up), one at it is read normally", RatingMapNextIsExplicit(repeatText(bound + 1, "A")) and not RatingMapNextIsExplicit(repeatText(bound - 1, "A")))
+    check("a list with an empty end part is unknown, not level 0", RatingMapNextLevelOf("G/") = -1 and RatingMapNextLevelOf("/G") = -1 and RatingMapNextLevelOf("/") = -1)
     check("a rating of only spaces past the bound is not Explicit (the ends trim first)", not RatingMapNextIsExplicit(repeatText(bound + 40, " ")))
 
     ' ---- the explicit check ----
