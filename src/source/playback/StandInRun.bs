@@ -28,7 +28,10 @@ function StandInRunRequest(cover as object) as object
     for each id in cover.exclude
         exclude.push(id)
     end for
-    return { requestId: cover.requestId, channelId: cover.channelId, blockStartMs: cover.blockStartMs, lengthMs: cover.blockEndMs - cover.blockStartMs, exclude: exclude, only: true }
+    ' The times go as whole-number parts (MsPartsOf): a Double in this field reaches the task as a Float, which cannot hold a time in ms.
+    start = MsPartsOf(cover.blockStartMs)
+    length = MsPartsOf(cover.blockEndMs - cover.blockStartMs)
+    return { requestId: cover.requestId, channelId: cover.channelId, blockStartHi: start.hi, blockStartLo: start.lo, lengthHi: length.hi, lengthLo: length.lo, exclude: exclude, only: true }
 end function
 
 ' Whether `answer` is for the request this run is waiting on: the run is asking, and the answer's requestId is an integer, not 0, and the run's current one. Anything else (a stale answer of an earlier request or

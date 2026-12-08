@@ -2507,10 +2507,13 @@ jellyfinSection(
     ...dayCoreFiles.map((f) => `core/${f}`),
     "core/GapFill",
     "core/StandIn",
+    "core/MsParts",
     "app/StandInPool",
+    "playback/StandInLay",
+    "playback/StandInRun",
   ],
   "standinpool.test.brs",
-  70,
+  102,
 );
 
 // 6c-3. The declarations of the stand-in pick on LineupTask, pinned in the source: the node cannot run headless here. What the task holds between runs is decided by
@@ -2888,7 +2891,7 @@ section("4n9d rating map next", () => {
 jellyfinSection(
   "4zc4 stand-in run",
   "stand-in run",
-  ["playback/StandInLay", "playback/StandInRun"],
+  ["core/MsParts", "playback/StandInLay", "playback/StandInRun"],
   "standinrun.test.brs",
   55,
 );

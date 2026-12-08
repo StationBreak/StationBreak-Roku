@@ -61,7 +61,7 @@ This slice changes no behaviour: it adds this note, the two checks of the point 
 ## What 6c-3 built (Phil's call: Fire's whole-pool pick, no bounded set)
 
 - `LineupTask` answers the pick (`standInRequest` in, `standInResult` out), so the render thread never hashes. The request is
-  `{ requestId, channelId, blockStartMs, lengthMs, exclude }`; the answer `{ requestId, ok, items: [{ id, runtimeMs }] }`. The scene is not wired
+  `{ requestId, channelId, blockStartHi, blockStartLo, lengthHi, lengthLo, exclude }` (see "Times across the field" below); the answer `{ requestId, ok, items: [{ id, runtimeMs }] }`. The scene is not wired
   to it yet (the next slice: ask on a dead block, wait out the ident card, lay the items from the block's start as Fire's `standInsOf` does).
 - The lineup run keeps, per channel, its settings and an ARRAY OF REFERENCES to the snapshot's own entries (`LineupFromSnapshot`'s `keep` option);
   nothing is copied and nothing goes through a field. The pool of the pick is the channel's epoch pool for the day the block starts in
@@ -80,7 +80,7 @@ This slice changes no behaviour: it adds this note, the two checks of the point 
   `standInHashes` (id to 16 hex digits, a field holds scalars) after a request, so the first pick over a pool hashes it and later picks, in later runs, read it. The hash is a pure function of the id, so a stale
   map could never change a pick; emptying it at each build also stops it growing.
 - A request is refused (`ok: false`, its `requestId` still echoed) when it is malformed, names a channel the store does not hold, has a block start that is
-  not a finite number in 0 to `StandInPoolMaxBlockStartMs()` (4e12 ms, about the year 2096) or a length that is not over 0 and at most the channel's day. The
+  not whole-number parts of a time in 0 to `StandInPoolMaxBlockStartMs()` (4e12 ms, about the year 2096) or a length that is not over 0 and at most the channel's day, or a part that is not an Integer (a Float, text, NaN and infinity are never Integers). The
   range matters: `SchedFloorDiv` loops for a time near 2^53 or beyond, or infinity, and a task `STOP` does not interrupt a running loop, so the lineup would
   never rebuild.
 
@@ -140,3 +140,10 @@ piece on at the clock and plays it live (`playItem`, the dead block's slot as it
 early) excludes it and asks again, up to Fire's two. A stand-in is never reported (Fire: "A stand-in is never reported"), and has no transport (pause and step are 6c-5). Roku's own numbers, each in one place and reversible: the five minute
 wait (`StandInGiveUpMs`) and the margin that tells an early end from the slot's end (`StandInEarlyEndMs`, two seconds).
 
+### Times across the field
+
+A Double put in a node field (`assocarray`) arrives in the task as a single-precision Float (found on firmware 15.3.4: `type()` reads `roFloat`, and the pick was refused, so a dead block never got a
+stand-in). A Float has 24 bits, so an epoch time in ms (about 1.7e12) is minutes off and "join at the clock" would land in the wrong place. The request therefore carries each time as two Integers,
+`ms = hi * 1000000 + lo` (`MsPartsOf` / `MsPartsJoin`, `source/core/MsParts.bs`); an Integer crosses exactly. The other fields are safe: `requestId` is an Integer, `channelId` and the ids are strings.
+The answer's `runtimeMs` does arrive as a Float: exact for a whole ms up to 16777216 (about 4.66 hours), at most a few ms off above that. The debug line `standin:task:parttype` prints the type the first
+part arrived as (`Integer` expected). `tests/standinpool.test.brs` models the crossing (every Double becomes a Float) and asserts the pick runs and the join offset is exact.

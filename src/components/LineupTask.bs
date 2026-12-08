@@ -220,6 +220,8 @@ sub answerStandIn()
         storeChannels = store.channels.count()
         hashed = store.hashes.count()
     end if
+    ' Debug builds: the type of the request's time part as it arrived (a plain word), so a Float on a device shows.
+    JfDebugTrace("standin:task:parttype", { reason: JfDebugWord(type(request.blockStartHi)) }, invalid)
     answer = StandInPoolAnswer(store, request)
     ' The hashes the pick worked out are written back, so the next request (a new run) does not hash the pool again.
     if store <> invalid

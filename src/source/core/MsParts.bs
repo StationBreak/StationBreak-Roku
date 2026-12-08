@@ -1,0 +1,32 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' A time in ms across a field to a task. A Double in a node field arrives as a single-precision Float (24 bits: an epoch time in ms is minutes off), an Integer arrives exactly, so a time
+' goes as two Integers, ms = hi * 1000000 + lo (lo 0 to 999999). Whole ms from 0 up to 4e12 (hi then fits an Integer, and both parts are exact even as a Float). Self-contained: the scene
+' and the task both include it, and it needs no other file.
+
+' { hi, lo } of `ms`, a whole number of ms from 0.
+function MsPartsOf(ms as double) as object
+    ' Floor of ms / 1e6 by the magic-number rounding (adding 2^52 rounds to a whole number), then corrected, as SchedFloorDiv does: Int() of a Double takes a Float.
+    hi = ((ms / 1000000#) + 4503599627370496#) - 4503599627370496#
+    while hi * 1000000# > ms
+        hi = hi - 1#
+    end while
+    while (hi + 1#) * 1000000# <= ms
+        hi = hi + 1#
+    end while
+    return { hi: CInt(hi), lo: CInt(ms - hi * 1000000#) }
+end function
+
+' The ms of MsPartsOf's hi and lo, as a Double; invalid when either is not an Integer (a Float, text, nothing) or lo is outside 0 to 999999.
+function MsPartsJoin(hi as dynamic, lo as dynamic) as dynamic
+    for each part in [hi, lo]
+        kind = type(part)
+        if kind <> "Integer" and kind <> "roInt" and kind <> "roInteger"
+            return invalid
+        end if
+    end for
+    if lo < 0 or lo > 999999
+        return invalid
+    end if
+    return hi * 1000000# + lo
+end function
