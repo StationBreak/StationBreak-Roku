@@ -2510,11 +2510,11 @@ jellyfinSection(
     "app/StandInPool",
   ],
   "standinpool.test.brs",
-  34,
+  70,
 );
 
 // 6c-3. The declarations of the stand-in pick on LineupTask, pinned in the source: the node cannot run headless here. What the task holds between runs is decided by
-// StandInPoolOnBuild and tested behaviourally in "4zc2 stand-in pool"; read from source are the fields, the includes and the few lines of the call site that
+// StandInPoolHold and tested behaviourally in "4zc2 stand-in pool"; read from source are the fields, the includes and the few lines of the call site that
 // decide it (the lifecycle call, where it is reached, when the old store goes, when the request is cleared), which only a running node could otherwise show.
 section("4zc3 stand-in task declarations", () => {
   try {
@@ -2530,18 +2530,32 @@ section("4zc3 stand-in task declarations", () => {
           /<field id="standInResult" type="assocarray" \/>/.test(xml),
       ],
       [
-        "the pools and hashes are not a field (a field read copies)",
-        !/id="standIn"/.test(xml),
+        "the pools, their hashes and the held count are fields (the task's `m` does not outlive a run on a device, so a store held there was lost at the next run)",
+        /<field id="standInPools" type="assocarray" \/>/.test(xml) &&
+          /<field id="standInTable" type="assocarray" \/>/.test(xml) &&
+          /<field id="standInHashes" type="assocarray" \/>/.test(xml) &&
+          /<field id="standInHeldChannels" type="integer" value="0" \/>/.test(
+            xml,
+          ),
+      ],
+      [
+        "the task keeps nothing for a stand-in in `m` (the field is the only store)",
+        !/\bm\.standIn\b/.test(
+          bs
+            .split("\n")
+            .filter((l) => !/^\s*'/.test(l))
+            .join("\n"),
+        ),
       ],
       [
         "the lifecycle call: the cached, ok and fresh arguments, and no return between the request-only return and it",
         build !== null &&
-          /m\.standIn = StandInPoolOnBuild\(m\.standIn, \{ source: source, cached: reused, ok: lineup <> invalid, fresh: fresh \}\)/.test(
+          /hold = StandInPoolHold\(\{ source: source, cached: reused, ok: lineup <> invalid \}\)\n\s*if hold = "clear"\n\s*clearStandInPools\(\)\n\s*end if\n\s*if hold <> "replace"\n\s*traceStandInHeld\(source, reused\)\n\s*end if/.test(
             build[1],
           ) &&
           !/\breturn\b/.test(
             build[1]
-              .slice(0, build[1].indexOf("m.standIn = StandInPoolOnBuild"))
+              .slice(0, build[1].indexOf("hold = StandInPoolHold"))
               // the request-only run's own return, pinned by the next check, is the one allowed
               .replace(/if pending\.only\n\s*return\n/, "")
               .split("\n")
@@ -2557,15 +2571,25 @@ section("4zc3 stand-in task declarations", () => {
           ) &&
           build[1].indexOf("if pending.only") <
             build[1].indexOf("m.top.result") &&
-          build[1].indexOf("if pending.only") < build[1].indexOf("m.standIn ="),
+          build[1].indexOf("if pending.only") <
+            build[1].indexOf("hold = StandInPoolHold"),
       ],
       [
-        "a cached lineup is marked reused, and an afresh build drops the old store before it reads the snapshot",
+        "a cached lineup is marked reused, only a replace or a clear writes the pools (a cached run leaves the fields as they are), the pack comes after the result and the old pools go before the snapshot is read",
         build !== null &&
           /if cacheHolds\(cached, key, origin\)\n\s*reused = true/.test(
             build[1],
           ) &&
-          /m\.standIn = invalid\n(\s*'[^\n]*\n)*\s*snapshot = m\.top\.snapshot/.test(
+          (build[1].match(/m\.top\.standInPools = /g) || []).length === 1 &&
+          /sub clearStandInPools\(\)\n\s*m\.top\.standInHashes = \{\}\n\s*m\.top\.standInTable = \{\}\n\s*m\.top\.standInPools = \{\}/.test(
+            bs,
+          ) &&
+          // the pools are packed AFTER the result is handed over, and the old ones go BEFORE the snapshot is read
+          build[1].indexOf("packed = StandInPoolPack(fresh)") >
+            build[1].lastIndexOf(
+              "m.top.result = { lineup: lineup, model: model",
+            ) &&
+          /clearStandInPools\(\)\n(\s*'[^\n]*\n)*\s*snapshot = m\.top\.snapshot/.test(
             build[1],
           ),
       ],
@@ -2573,7 +2597,7 @@ section("4zc3 stand-in task declarations", () => {
         "a request is taken (cleared) before its answer is written",
         answer !== null &&
           build !== null &&
-          /m\.top\.standInRequest = \{\}[\s\S]*answer = StandInPoolAnswer\(m\.standIn, request\)[\s\S]*m\.top\.standInResult = answer/.test(
+          /m\.top\.standInRequest = \{\}[\s\S]*store = StandInPoolStoreOfHeld\(m\.top\.standInPools, m\.top\.standInTable, m\.top\.standInHashes\)[\s\S]*answer = StandInPoolAnswer\(store, request\)[\s\S]*m\.top\.standInHashes = store\.hashes[\s\S]*m\.top\.standInResult = answer/.test(
             answer[1],
           ),
       ],
@@ -6015,7 +6039,7 @@ section("6q component script closure", () => {
   );
   // The stay-current refresh (Roku item 4, PR 3). Convention checks (the decisions are pure and tested in 4x and 6d): it shows nothing (no card, no loading screen, no progress observer, no load state of its own), it is gated by
   // ResultGateRefresh, a refused session goes through the foreground's loadFailed, it is stopped with every load and every sign-out, and no token, address or print is in it.
-  // The trial node must be given every input the scene gives its own lineup task (LineupTask.xml's interface), except the snapshot's cache (a trial computes fresh), the made-up-library switch (never on in session mode), the stand-in request and answer (6c-3: asked of a finished build, not an input of one) and the
+  // The trial node must be given every input the scene gives its own lineup task (LineupTask.xml's interface), except the snapshot's cache (a trial computes fresh), the made-up-library switch (never on in session mode), the stand-in request, answer and held pools (6c-3: asked of a finished build, not an input of one) and the
   // result: so its verdict predicts the real rebuild. The fields the trial sets are read from startTrial and compared with the component's.
   const lineupXml = fs.readFileSync(
     path.join(root, "src", "components", "LineupTask.xml"),
@@ -6031,6 +6055,10 @@ section("6q component script closure", () => {
           "useSyntheticSnapshot",
           "standInRequest",
           "standInResult",
+          "standInPools",
+          "standInTable",
+          "standInHashes",
+          "standInHeldChannels",
         ].includes(f),
     )
     .sort();

@@ -66,13 +66,19 @@ This slice changes no behaviour: it adds this note, the two checks of the point 
 - The lineup run keeps, per channel, its settings and an ARRAY OF REFERENCES to the snapshot's own entries (`LineupFromSnapshot`'s `keep` option);
   nothing is copied and nothing goes through a field. The pool of the pick is the channel's epoch pool for the day the block starts in
   (`EpochPoolBuildSorted`, as the reference's `ChannelDay.dayPool`).
-- The pools and the id hashes live in one store, made fresh by every engine build and held in the task's own `m` (`StandInPoolOnBuild` decides what is
-  held: a fresh build holds its new store; a cached lineup keeps the one held; a refusal, or the demo lineup, holds none). The scene swaps the snapshot
-  without bumping `snapshotRevision` (it only clears the lineup cache), so nothing in the task can tell that a rebuild is the same snapshot; the store is
-  therefore replaced at each engine build rather than keyed. The cost: after a rebuild (a new snapshot, or the half hour turning over) the first pick hashes
-  again. The hash of an id is a pure function of the id, so a stale map could never change a pick, but replacing the store also stops it growing.
-- The hash of each id is cached in the store (`StandInPickCached`; its `hashes` map is store-private, only `StandInPoolAnswer` writes it): the first pick
-  over a pool hashes it, later picks read it.
+- The pools are held in the task's FIELDS, not in its `m`. Stick, main 9c04bd3: the store a first run built (5 channels) was gone on every later run (`standin:task:held`
+  `snapshotcached` with none), so a request-only run answered none at once. On a device the task's `m` does not outlive a run; a field does. The lineup run keeps
+  the pools by reference as before (`keep`), and when the run ends packs them (`StandInPoolPack`) into the fields `standInPools` and `standInTable`: each DISTINCT entry
+  once, in a table of parallel arrays of id, runtime, kind and created and deleted times (what the pick reads, in id order), and per channel its settings and a bitmap of which
+  entries of the table are its own; no entry objects, no reference to the snapshot. `StandInPoolHold` decides what the
+  field holds: a fresh build replaces it (and empties `standInHashes`); a cached lineup keeps it; a refusal, or the demo lineup, clears it. The count of channels held
+  is the field `standInHeldChannels` (read by the trace, so a cached run reports the real count without copying the pools). A request reads the fields once
+  (a field read copies), and only the asked channel's entries are made from the table and its bitmap (`StandInPoolEntriesOf`). The scene swaps the snapshot without bumping `snapshotRevision`
+  (it only clears the lineup cache), so nothing in the task can tell that a rebuild is the same snapshot; the pools are therefore replaced at each engine build
+  rather than keyed. Memory: five scalars an entry of the library, once, plus a bitmap a channel (see the size paragraph below).
+- The hash of each id is cached (`StandInPickCached`; the `hashes` map is store-private, only `StandInPoolAnswer` writes it) and written back to the field
+  `standInHashes` (id to 16 hex digits, a field holds scalars) after a request, so the first pick over a pool hashes it and later picks, in later runs, read it. The hash is a pure function of the id, so a stale
+  map could never change a pick; emptying it at each build also stops it growing.
 - A request is refused (`ok: false`, its `requestId` still echoed) when it is malformed, names a channel the store does not hold, has a block start that is
   not a finite number in 0 to `StandInPoolMaxBlockStartMs()` (4e12 ms, about the year 2096) or a length that is not over 0 and at most the channel's day. The
   range matters: `SchedFloorDiv` loops for a time near 2^53 or beyond, or infinity, and a task `STOP` does not interrupt a running loop, so the lineup would
@@ -87,14 +93,28 @@ rebuild starts meanwhile.
 
 ### Memory
 
-The store holds references into the task's OWN copy of the snapshot (the `snapshot` field is copied when the task reads it), so that copy, the whole of
-it, lives as long as the store does: the store is dropped when the next engine build STARTS (before that build reads its own copy of the snapshot, so the old and the new
-copy are never held together by the task), and also by a refusal or the demo lineup; the scene's work to
-release its own copies does not free this one. What the store adds on top is one pointer per pooled item per channel (24 channels at most) and one 8-number
-array per hashed id (the ids of the pool that picks have touched). Not measurable headless (the interpreter reports no memory); from the caps, 50,000 items of
-each kind and 24 channels, the pointers are at most about 1.2 million per kind in the worst case and about 24 per item in the typical one. The entries are
-not slimmed: copying them would cost more than keeping them. If the device shows the held snapshot to be too much, the next step is to keep only `id`,
-`runtimeMs`, `isEpisode`, `createdAtMs` and `deletedAtMs` per pooled item (the five fields the day pool and the pick read), at the price of a copy per item.
+While a lineup run builds, the store it fills holds references into the task's OWN copy of the snapshot (the `snapshot` field is copied when the task reads it), so that copy lives
+until the run ends and the store is dropped. What the task holds BETWEEN runs is the packed copy in its fields, which holds no reference into the snapshot (see the fields
+paragraph above), so the snapshot copy is not kept alive by it. The peak: the pools of the last build are cleared when an engine build STARTS (before it reads its own copy of the
+snapshot, so the fields never hold a copy beside the new build's); during the build the task holds its snapshot copy and the by-reference store; after the result is handed over
+the store is packed (one more copy: the table and the bitmaps) and then dropped, so the peak at the pack is the snapshot copy, the store and the pack together, for as long as the
+pack takes. A request holds, besides the fields, one copy of them (a field read copies) and the entries of the one channel it is asked about.
+
+Size, measured headless (`brs`; the interpreter reports no memory, so scalars are counted and times are the interpreter's, which the device's is slower than; one-off runs of
+`tests/standinpool.test.brs` with the library raised to 10,000, whose size print stays at 200 entries): 24 channels over one library of 10,000 entries. The table holds 50,000 scalars
+(5 arrays of 10,000). A channel that airs the whole table holds just `all`; a channel with part of it holds a bitmap of about 1.7 KB, and 23 such channels (the 24th airs the whole table: each 10,000 / n of the library,
+37,775 memberships in all) hold 38,364 characters in all. A per-channel copy of the entries would be 1,200,000 scalars in the worst case (24 x 10,000 x 5), about 24 times more.
+The hashes are one 16-character text an id, at most one for each distinct entry of the table, and are replaced at each engine build.
+
+Time to pack, headless: 7.2 s for the 24 channels above (23 partial) and 7.0 s for the worst case (24 channels each airing all 10,000, so `all` and no bit set). The first version took 63 s for the worst case:
+it sorted the distinct entries with a comparator written in BrightScript (about 12 s for 3,000 entries, and growing faster than the count) and set a bit per entry per channel. Now the ids are
+sorted by the array's native sort (the ids are canonical lower-case hex, so the native order is the canonical one; a test pins it), the channels that air the whole table set no bit, and the rest is the union of the ids and one pass over the
+members. A request makes the entries of its one channel from the table: 2.0 s headless for 10,000.
+
+THE TASK IS BUSY WHILE IT PACKS. The pack runs after the lineup result is handed over, so the guide model is not delayed by it, but the task stays in state "run" until it returns, and the scene
+holds three things while the task runs: the minute tick that rebuilds the model, the hand-off of a refreshed snapshot (it waits, then the tick hands it over), and the stand-in send (a
+request is parked in the field and answered by the next run, as it is for any build). So for the length of the pack, 7 s headless in the worst case and longer on a device, those three wait.
+NOT measured on a device: the pack time and the field's memory there, and the cost of a field read (a task thread reading its own node's field is a rendezvous); that is for a bridge run on the stick.
 
 ### Decisions for the wiring slice (the scene asks)
 

@@ -58,6 +58,26 @@ function idsOf(items as object) as object
     return out
 end function
 
+' A copy of a value as a task field makes it: arrays and associative arrays are rebuilt, every scalar keeps its type.
+function copyOf(value as dynamic) as dynamic
+    kind = type(value)
+    if kind = "roArray"
+        out = []
+        for each item in value
+            out.push(copyOf(item))
+        end for
+        return out
+    end if
+    if kind = "roAssociativeArray"
+        out = {}
+        for each key in value
+            out[key] = copyOf(value[key])
+        end for
+        return out
+    end if
+    return value
+end function
+
 function sameList(a as object, b as object) as boolean
     return FormatJson(a) = FormatJson(b)
 end function
@@ -184,18 +204,176 @@ sub Main()
     ' The cache never changes what is picked.
     check("a warm cache and a cold one give the same pick", sameList(idsOf(StandInPoolAnswer(cached, requestOf(blockStart, 3# * hourMs(), [])).items), idsOf(answer.items)))
 
-    ' The store lifecycle (StandInPoolOnBuild): what the task holds after a lineup run.
-    held = storeOf(poolOf(3))
-    fresh = storeOf(poolOf(4))
-    check("a fresh build of a real snapshot holds its fresh store, the old one dropped", StandInPoolOnBuild(held, { source: "snapshot", cached: false, ok: true, fresh: fresh }).channels["starter:test"].entries.count() = 4)
-    check("a fresh build over the made-up library does too", StandInPoolOnBuild(held, { source: "synthetic", cached: false, ok: true, fresh: fresh }).channels["starter:test"].entries.count() = 4)
-    check("a cached lineup keeps the store the task holds, with its hashes", StandInPoolOnBuild(cached, { source: "snapshot", cached: true, ok: true, fresh: invalid }).hashes.count() = 12)
-    check("a refusal drops the store", StandInPoolOnBuild(held, { source: "snapshot", cached: false, ok: false, fresh: fresh }) = invalid)
-    check("a cached refusal drops it too", StandInPoolOnBuild(held, { source: "snapshot", cached: true, ok: false, fresh: invalid }) = invalid)
-    check("the demo lineup holds no store (its ids are made up), cached or not", StandInPoolOnBuild(held, { source: "demo", cached: false, ok: true, fresh: invalid }) = invalid and StandInPoolOnBuild(held, { source: "demo", cached: true, ok: true, fresh: invalid }) = invalid)
-    check("a source that is not one of the three holds none", StandInPoolOnBuild(held, { source: "", cached: false, ok: true, fresh: fresh }) = invalid)
-    check("nothing held and a cached lineup holds nothing", StandInPoolOnBuild(invalid, { source: "snapshot", cached: true, ok: true, fresh: invalid }) = invalid)
-    check("no store answers nothing, whatever was held before (a demo lineup cannot be answered from a stale store)", not StandInPoolAnswer(StandInPoolOnBuild(held, { source: "demo", cached: false, ok: true, fresh: invalid }), requestOf(blockStart, 3600000#, [])).ok)
+    ' What the task does with the held pools after a lineup run (StandInPoolHold).
+    check("a fresh build of a real snapshot replaces the pools", StandInPoolHold({ source: "snapshot", cached: false, ok: true }) = "replace")
+    check("a fresh build over the made-up library does too", StandInPoolHold({ source: "synthetic", cached: false, ok: true }) = "replace")
+    check("a cached lineup keeps what the task holds", StandInPoolHold({ source: "snapshot", cached: true, ok: true }) = "keep")
+    check("a refusal clears the pools", StandInPoolHold({ source: "snapshot", cached: false, ok: false }) = "clear")
+    check("a cached refusal clears them too", StandInPoolHold({ source: "snapshot", cached: true, ok: false }) = "clear")
+    check("the demo lineup holds no pools (its ids are made up), cached or not", StandInPoolHold({ source: "demo", cached: false, ok: true }) = "clear" and StandInPoolHold({ source: "demo", cached: true, ok: true }) = "clear")
+    check("a source that is not one of the three clears them", StandInPoolHold({ source: "", cached: false, ok: true }) = "clear")
+
+    ' The pools survive the task's runs: they are held packed, in fields, and a run's store is made from the fields alone (on a device the task's `m` does not outlive a run: stick, main 9c04bd3).
+    ' A field copies what it holds and keeps every value's type, so each field is simulated by copyOf (a deep copy that keeps types); the JSON round trip would turn a whole Double into an Integer.
+    ' Realistic times: created at about 1.7e12 ms, one entry deleted before the day (out of the pool), one deleted after it (still in).
+    source = storeOf(poolOf(12))
+    for each entry in source.channels["starter:test"].entries
+        entry.createdAtMs = 1700000000000#
+    end for
+    source.channels["starter:test"].entries[4].deletedAtMs = 1750000000000#
+    source.channels["starter:test"].entries[5].deletedAtMs = 1770000000000#
+    packed = StandInPoolPack(source)
+    pools = copyOf(packed.pools)
+    table = copyOf(packed.table)
+    check("the table holds each distinct entry once, in id order, as parallel arrays", table.ids.count() = 12 and table.runtimes.count() = 12 and table.deleted.count() = 12 and table.ids[0] = sid(1) and table.ids[11] = sid(12))
+    check("a channel that airs the whole table holds just that, and no entries", pools.channels["starter:test"].all = true and pools.channels["starter:test"].bits = "" and pools.channels["starter:test"].entries = invalid and pools.channels["starter:test"].ids = invalid)
+    runOne = StandInPoolStoreOfHeld(pools, table, {})
+    firstAnswer = StandInPoolAnswer(runOne, requestOf(blockStart, 3# * hourMs(), []))
+    check("a run made from the fields answers", firstAnswer.ok and firstAnswer.items.count() = 3)
+    check("the packed pools answer as the store they were packed from, whole numbers kept", sameList(firstAnswer, StandInPoolAnswer(source, requestOf(blockStart, 3# * hourMs(), []))) and sameList(StandInPoolAnswer(runOne, requestOf(blockStart, 24# * hourMs(), [])), StandInPoolAnswer(source, requestOf(blockStart, 24# * hourMs(), []))))
+    check("an entry deleted before the day stays out of the pick and one deleted after it stays in", StandInPoolAnswer(runOne, requestOf(blockStart, 24# * hourMs(), [])).items.count() = 11)
+    hashesField = copyOf(runOne.hashes)
+    check("the first run's hashes are written back as text, one for each hashed entry", hashesField.count() = 11 and type(hashesField[sid(1)]) = "String" and Len(hashesField[sid(1)]) = 16)
+    runTwo = StandInPoolStoreOfHeld(copyOf(pools), copyOf(table), hashesField)
+    secondAnswer = StandInPoolAnswer(runTwo, requestOf(blockStart, 3# * hourMs(), []))
+    check("a second run, from the fields alone, gives the same answer", sameList(secondAnswer, firstAnswer))
+    check("a second run hashes nothing the first did", runTwo.hashes.count() = 11)
+    ' A hash held as text is the one used (the forged-hash proof of the memory store, over the packed one).
+    forgedField = copyOf(hashesField)
+    forgedField[sid(1)] = U64ToHex(Fnv1a64(SchedIdBytes(sid(9999))))
+    check("a held hash is the one the pick uses", not sameList(idsOf(StandInPoolAnswer(StandInPoolStoreOfHeld(copyOf(pools), copyOf(table), forgedField), requestOf(blockStart, 24# * hourMs(), [])).items), idsOf(StandInPoolAnswer(runTwo, requestOf(blockStart, 24# * hourMs(), [])).items)))
+    brokenField = copyOf(hashesField)
+    brokenField[sid(1)] = "zz"
+    check("a held hash that is not 16 hex digits is not used (the entry is hashed again)", sameList(StandInPoolAnswer(StandInPoolStoreOfHeld(copyOf(pools), copyOf(table), brokenField), requestOf(blockStart, 24# * hourMs(), [])), StandInPoolAnswer(runTwo, requestOf(blockStart, 24# * hourMs(), []))))
+    ' A cached run with nothing in the fields keeps nothing and answers none.
+    check("a cached lineup over empty fields keeps them (hold keep) and the fields make no store", StandInPoolHold({ source: "snapshot", cached: true, ok: true }) = "keep" and StandInPoolStoreOfHeld({}, {}, {}) = invalid and StandInPoolStoreOfHeld(invalid, invalid, invalid) = invalid and StandInPoolStoreOfHeld({ channels: {} }, {}, {}) = invalid)
+    check("no store answers nothing (a cleared field cannot answer from a stale store)", not StandInPoolAnswer(StandInPoolStoreOfHeld({}, {}, {}), requestOf(blockStart, 3600000#, [])).ok)
+    bent = copyOf(packed.table)
+    bent.runtimes.pop()
+    check("a table whose arrays differ in length answers nothing", not StandInPoolAnswer(StandInPoolStoreOfHeld(copyOf(pools), bent, {}), requestOf(blockStart, 3600000#, [])).ok)
+    check("a bitmap that is not text answers nothing", not StandInPoolAnswer(StandInPoolStoreOfHeld({ channels: { "starter:test": { settings: settingsOf(), bits: 5 } } }, copyOf(table), {}), requestOf(blockStart, 3600000#, [])).ok)
+    check("the request's checks still hold on a packed store", not StandInPoolAnswer(runTwo, { requestId: 4, channelId: "starter:test", blockStartMs: -1#, lengthMs: 3600000#, exclude: [] }).ok and StandInPoolAnswer(runTwo, requestOf(blockStart, 3600000#, [])).requestId = 5)
+
+    ' Several channels over one library: each distinct entry once, each channel its own pool, and one channel's pick is not another's.
+    many = StandInPoolStoreNew()
+    for channelNumber = 1 to 5
+        members = []
+        for n = 1 to 40
+            if n mod channelNumber = 0 or channelNumber = 1
+                members.push(entryOf(n, hourMs()))
+            end if
+        end for
+        many.channels["starter:c" + StrI(channelNumber).trim()] = { settings: settingsOf(), entries: members }
+    end for
+    manyPacked = StandInPoolPack(many)
+    check("five channels over one library keep each distinct entry once", manyPacked.table.ids.count() = 40)
+    manyStore = StandInPoolStoreOfHeld(copyOf(manyPacked.pools), copyOf(manyPacked.table), {})
+    sameAsMemory = true
+    for each channelId in many.channels
+        asked = { requestId: 8, channelId: channelId, blockStartMs: blockStart, lengthMs: 5# * hourMs(), exclude: [] }
+        if not sameList(StandInPoolAnswer(manyStore, asked), StandInPoolAnswer(many, asked))
+            sameAsMemory = false
+        end if
+    end for
+    check("every channel of a packed library answers as the store it was packed from", sameAsMemory)
+    onlyFives = StandInPoolAnswer(manyStore, { requestId: 8, channelId: "starter:c5", blockStartMs: blockStart, lengthMs: 24# * hourMs(), exclude: [] })
+    fivesOk = onlyFives.ok and onlyFives.items.count() = 8
+    for each item in onlyFives.items
+        if (Val(Right(item.id, 2), 16)) mod 5 <> 0
+            fivesOk = false
+        end if
+    end for
+    check("a channel's pick comes from its own members only", fivesOk)
+    check("a channel that airs part of the table holds a bitmap and the one that airs it all holds `all`", manyPacked.pools.channels["starter:c5"].all = false and Len(manyPacked.pools.channels["starter:c5"].bits) > 0 and manyPacked.pools.channels["starter:c1"].all = true)
+    ' Ids in any order: the table is in ascending id order whatever order the pools came in, and the pick is the same as over the store itself.
+    shuffled = StandInPoolStoreNew()
+    ordered = poolOf(30)
+    mixedUp = []
+    for n = 0 to 29
+        mixedUp.push(ordered[(n * 7) mod 30])
+    end for
+    shuffled.channels["starter:test"] = { settings: settingsOf(), entries: mixedUp }
+    shuffled.channels["starter:half"] = { settings: settingsOf(), entries: [mixedUp[3], mixedUp[1], mixedUp[20], mixedUp[9]] }
+    shuffledPacked = StandInPoolPack(shuffled)
+    ascending = true
+    for n = 1 to shuffledPacked.table.ids.count() - 1
+        if not (shuffledPacked.table.ids[n - 1] < shuffledPacked.table.ids[n])
+            ascending = false
+        end if
+    end for
+    check("the table is in ascending id order whatever order the pools came in", ascending and shuffledPacked.table.ids.count() = 30)
+    shuffledStore = StandInPoolStoreOfHeld(copyOf(shuffledPacked.pools), copyOf(shuffledPacked.table), {})
+    shuffledOk = true
+    for each channelId in shuffled.channels
+        asked = { requestId: 8, channelId: channelId, blockStartMs: blockStart, lengthMs: 5# * hourMs(), exclude: [] }
+        if not sameList(StandInPoolAnswer(shuffledStore, asked), StandInPoolAnswer(shuffled, asked))
+            shuffledOk = false
+        end if
+    end for
+    check("pools packed from ids in any order answer as the store they were packed from", shuffledOk)
+    ' The edges of the bitmap: a channel with no entry (beside others, and alone with no table), and a channel with one entry at index 0 (the lowest bit of the first byte).
+    edges = StandInPoolStoreNew()
+    edges.channels["starter:empty"] = { settings: settingsOf(), entries: [] }
+    edges.channels["starter:one"] = { settings: settingsOf(), entries: [entryOf(1, hourMs())] }
+    edges.channels["starter:most"] = { settings: settingsOf(), entries: poolOf(9) }
+    ' A tenth id in the table makes "most" a partial channel whose bits span bytes 0 and 1 (index 8 is the lowest bit of byte 1).
+    edges.channels["starter:tenth"] = { settings: settingsOf(), entries: [entryOf(10, hourMs())] }
+    edgesPacked = StandInPoolPack(edges)
+    edgesStore = StandInPoolStoreOfHeld(copyOf(edgesPacked.pools), copyOf(edgesPacked.table), {})
+    askedEdge = function(channelId as string) as object
+        return { requestId: 8, channelId: channelId, blockStartMs: 1760000000000#, lengthMs: 5# * 3600000#, exclude: [] }
+    end function
+    check("an empty channel beside others holds a bitmap of nothing and picks nothing, ok", edgesPacked.pools.channels["starter:empty"].all = false and edgesPacked.table.ids.count() = 10 and StandInPoolAnswer(edgesStore, askedEdge("starter:empty")).ok and StandInPoolAnswer(edgesStore, askedEdge("starter:empty")).items.count() = 0)
+    check("a one-entry channel at index 0 picks that entry alone", idsOf(StandInPoolAnswer(edgesStore, askedEdge("starter:one")).items)[0] = sid(1) and StandInPoolAnswer(edgesStore, askedEdge("starter:one")).items.count() = 1)
+    check("a partial channel whose bits span two bytes picks from its nine entries (not the tenth)", StandInPoolAnswer(edgesStore, askedEdge("starter:most")).items.count() = 5)
+    nineIds = idsOf(StandInPoolAnswer(edgesStore, { requestId: 8, channelId: "starter:most", blockStartMs: 1760000000000#, lengthMs: 24# * 3600000#, exclude: [] }).items)
+    nineSeen = {}
+    for each nineId in nineIds
+        nineSeen[nineId] = true
+    end for
+    check("the nine entries of that channel are the ones picked over a whole day, the tenth is not", nineIds.count() = 9 and not nineSeen.doesExist(sid(10)) and nineSeen.doesExist(sid(9)) and nineSeen.doesExist(sid(1)) and edgesPacked.pools.channels["starter:most"].all = false)
+    alone = StandInPoolStoreNew()
+    alone.channels["starter:empty"] = { settings: settingsOf(), entries: [] }
+    alonePacked = StandInPoolPack(alone)
+    aloneStore = StandInPoolStoreOfHeld(copyOf(alonePacked.pools), copyOf(alonePacked.table), {})
+    check("an empty channel with no table at all answers ok with nothing", alonePacked.table.ids.count() = 0 and StandInPoolAnswer(aloneStore, askedEdge("starter:empty")).ok and StandInPoolAnswer(aloneStore, askedEdge("starter:empty")).items.count() = 0)
+    ' The order is the canonical one for lower-case hex ids written by hand (digits before a to f), whatever StrI(n, 16) gives: pinned with literals, not generated ids.
+    literalIds = ["000000000000000000000000000001c0", "00000000000000000000000000000a1f", "000000000000000000000000000000ff", "0000000000000000000000000000009f", "00000000000000000000000000000b02"]
+    literalPool = []
+    for each literalId in literalIds
+        literalPool.push({ id: literalId, runtimeMs: hourMs(), isEpisode: false, createdAtMs: 1000#, deletedAtMs: invalid })
+    end for
+    literalStore = StandInPoolStoreNew()
+    literalStore.channels["starter:test"] = { settings: settingsOf(), entries: literalPool }
+    check("hand-written lower-case ids come out in canonical order", FormatJson(StandInPoolPack(literalStore).table.ids) = FormatJson(["0000000000000000000000000000009f", "000000000000000000000000000000ff", "000000000000000000000000000001c0", "00000000000000000000000000000a1f", "00000000000000000000000000000b02"]))
+    ' The table keeps no seriesId: the pick passes no repeat-gap map to the trim window, so an entry's series makes no difference (StandInPool.bs).
+    withSeries = StandInPoolStoreNew()
+    seriesEntries = poolOf(12)
+    for each entry in seriesEntries
+        entry.seriesId = sid(500)
+    end for
+    withSeries.channels["starter:test"] = { settings: settingsOf(), entries: seriesEntries }
+    seriesPacked = StandInPoolPack(withSeries)
+    check("an entry's series id makes no difference to the pick, so the table need not keep it", sameList(StandInPoolAnswer(StandInPoolStoreOfHeld(copyOf(seriesPacked.pools), copyOf(seriesPacked.table), {}), requestOf(blockStart, 24# * hourMs(), [])), StandInPoolAnswer(withSeries, requestOf(blockStart, 24# * hourMs(), []))))
+    ' Size, logged only: the field's scalars for a library, against what a copy of every channel's pool would hold.
+    bigStore = StandInPoolStoreNew()
+    bigPool = poolOf(200)
+    for channelNumber = 1 to 24
+        part = []
+        for each entry in bigPool
+            if (Val(Right(entry.id, 3), 16)) mod channelNumber = 0
+                part.push(entry)
+            end if
+        end for
+        bigStore.channels["starter:b" + StrI(channelNumber).trim()] = { settings: settingsOf(), entries: part }
+    end for
+    bigPacked = StandInPoolPack(bigStore)
+    bitsChars = 0
+    for each channelId in bigPacked.pools.channels
+        bitsChars = bitsChars + Len(bigPacked.pools.channels[channelId].bits)
+    end for
+    print "STANDIN-SIZE 24 channels x 200 items: table scalars " + StrI(bigPacked.table.ids.count() * 5).trim() + ", bitmap characters " + StrI(bitsChars).trim() + ", scalars a per-channel copy would hold " + StrI(24 * 200 * 5).trim()
+    check("24 channels over one library hold each entry once", bigPacked.table.ids.count() = 200 and bitsChars <= 23 * 36)
 
     ' Cost, logged only (a wall-clock assertion would flake on a loaded machine; the count of hashes worked out is asserted above instead): the first pick over a pool hashes
     ' every id (about 32 ms an item headless, docs/stand-in-pool.md); a pick after that does not.
