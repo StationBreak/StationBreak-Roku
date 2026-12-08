@@ -109,10 +109,10 @@ function JfDebugPartTypeWord(request as object) as string
     return word
 end function
 
-' One fixed word for the type of `value` (never the text of type() itself, so nothing else can be printed): Integer, Float, Double, LongInteger, String, Boolean, Invalid or Other.
+' One fixed word for the type of `value` (never the text of type() itself, so nothing else can be printed): Integer, Float, Double, LongInteger, String, Boolean, Nothing (invalid) or Other.
 function JfDebugTypeName(value as dynamic) as string
     if value = invalid
-        return "Invalid"
+        return "Nothing"
     end if
     kind = type(value)
     if kind = "Integer" or kind = "roInt" or kind = "roInteger"
