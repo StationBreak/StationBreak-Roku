@@ -3845,6 +3845,52 @@ section("7k debug sign-in is off by default", () => {
       .map((l) => l.trim())
       .filter((l) => l !== ""),
   );
+  // The BODIES of the three stand-in type-word functions (they sit outside any #if and build the printed text): every code line is one of a fixed allowlist (fixed-word assignments, type(...) of the
+  // request key or table field, count(), the for each over the literal key list, a call of JfDebugTypeName, a return of a fixed word or of the built word), under the same deny list.
+  const wordLine = (line) =>
+    [
+      /^function JfDebug(PartTypeWord\(request as object\)|TypeName\(value as dynamic\)|TableTypeWord\(table as dynamic\)) as string$/,
+      /^end (function|if|for)$/,
+      /^word = ""$/,
+      /^word = word \+ "[IFDX]"$/,
+      /^for each key in \["blockStartHi", "blockStartLo", "lengthHi", "lengthLo"\]$/,
+      /^kind = type\((request\[key\]|value)\)$/,
+      /^(if|else if) kind = "[A-Za-z]+"( or kind = "[A-Za-z]+")*$/,
+      /^else$/,
+      /^return "[A-Za-z]+"$/,
+      /^return word$/,
+      /^(created|deleted) = "none"$/,
+      /^if type\(table\) = "roAssociativeArray"$/,
+      /^if type\(table\.(created|deleted)\) = "roArray"$/,
+      /^if table\.(created|deleted)\.count\(\) > 0$/,
+      /^(created|deleted) = JfDebugTypeName\(table\.(created|deleted)\[0\]\)$/,
+      /^return "created" \+ created \+ "deleted" \+ deleted$/,
+    ].some((re) => re.test(line));
+  const wordBodies = ["PartTypeWord", "TypeName", "TableTypeWord"].map(
+    (name) => {
+      const at = debugCode.search(
+        new RegExp(`^function JfDebug${name}\\(`, "m"),
+      );
+      return at < 0
+        ? ""
+        : debugCode.slice(at, debugCode.indexOf("\nend function", at) + 13);
+    },
+  );
+  const wordLines = wordBodies.flatMap((b) =>
+    b
+      .split("\n")
+      .map((l) => l.trim())
+      .filter((l) => l !== ""),
+  );
+  record(
+    "JfDebug.bs stand-in type-word functions hold only allowlisted lines (fixed words, type(), count(), no print, session, token, address, url, host, global, lookup, m., file or object)",
+    wordBodies.every((b) => b !== "") &&
+      wordLines.length > 20 &&
+      wordLines.every((l) => wordLine(l) && !traceBlockDeny.test(l)),
+    JSON.stringify(
+      wordLines.filter((l) => !wordLine(l) || traceBlockDeny.test(l)),
+    ),
+  );
   record(
     "JfDebug.bs uses SB_DEBUG_SIGNIN only around the one print of its trace line, the three exit-evidence subs and the stand-in type traces (JfDebugStandInTypes, pinned to exact lines), whose blocks are an allowlist of fixed-word lines (no print, session, token, address, url, host, global, lookup, m., file or object), with no #else or #elseif",
     debugBlocks.length === 5 &&

@@ -109,19 +109,40 @@ function JfDebugPartTypeWord(request as object) as string
     return word
 end function
 
-' "created" and "deleted" then the types of table.created[0] and table.deleted[0] as plain words (invalid for a missing or empty one).
+' One fixed word for the type of `value` (never the text of type() itself, so nothing else can be printed): Integer, Float, Double, LongInteger, String, Boolean, Invalid or Other.
+function JfDebugTypeName(value as dynamic) as string
+    kind = type(value)
+    if kind = "Integer" or kind = "roInt" or kind = "roInteger"
+        return "Integer"
+    else if kind = "Float" or kind = "roFloat"
+        return "Float"
+    else if kind = "Double" or kind = "roDouble"
+        return "Double"
+    else if kind = "LongInteger" or kind = "roLongInteger"
+        return "LongInteger"
+    else if kind = "String" or kind = "roString"
+        return "String"
+    else if kind = "Boolean" or kind = "roBoolean"
+        return "Boolean"
+    else if kind = "Invalid" or kind = "roInvalid"
+        return "Invalid"
+    end if
+    return "Other"
+end function
+
+' "created" and "deleted" then the fixed type word of table.created[0] and table.deleted[0] ("none" for a missing or empty one): at most 36 characters, inside JfDebugWord's 40.
 function JfDebugTableTypeWord(table as dynamic) as string
     created = "none"
     deleted = "none"
     if type(table) = "roAssociativeArray"
         if type(table.created) = "roArray"
             if table.created.count() > 0
-                created = type(table.created[0])
+                created = JfDebugTypeName(table.created[0])
             end if
         end if
         if type(table.deleted) = "roArray"
             if table.deleted.count() > 0
-                deleted = type(table.deleted[0])
+                deleted = JfDebugTypeName(table.deleted[0])
             end if
         end if
     end if
