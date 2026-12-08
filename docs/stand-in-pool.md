@@ -102,11 +102,11 @@ pack takes. A request holds, besides the fields, one copy of them (a field read 
 
 Size, measured headless (`brs`; the interpreter reports no memory, so scalars are counted and times are the interpreter's, which the device's is slower than; one-off runs of
 `tests/standinpool.test.brs` with the library raised to 10,000, whose size print stays at 200 entries): 24 channels over one library of 10,000 entries. The table holds 50,000 scalars
-(5 arrays of 10,000). A channel that airs the whole table holds just `all`; a channel with part of it holds a bitmap of about 1.7 KB, and 24 such channels (each 10,000 / n of the library,
+(5 arrays of 10,000). A channel that airs the whole table holds just `all`; a channel with part of it holds a bitmap of about 1.7 KB, and 23 such channels (the 24th airs the whole table: each 10,000 / n of the library,
 37,775 memberships in all) hold 38,364 characters in all. A per-channel copy of the entries would be 1,200,000 scalars in the worst case (24 x 10,000 x 5), about 24 times more.
 The hashes are one 16-character text an id, at most one for each distinct entry of the table, and are replaced at each engine build.
 
-Time to pack, headless: 7.2 s for the 24 partial channels above and 7.0 s for the worst case (24 channels each airing all 10,000, so `all` and no bit set). The first version took 63 s for the worst case:
+Time to pack, headless: 7.2 s for the 24 channels above (23 partial) and 7.0 s for the worst case (24 channels each airing all 10,000, so `all` and no bit set). The first version took 63 s for the worst case:
 it sorted the distinct entries with a comparator written in BrightScript (about 12 s for 3,000 entries, and growing faster than the count) and set a bit per entry per channel. Now the ids are
 sorted by the array's native sort (checked ascending, else the slow sort), the channels that air the whole table set no bit, and the rest is the union of the ids and one pass over the
 members. A request makes the entries of its one channel from the table: 2.0 s headless for 10,000.

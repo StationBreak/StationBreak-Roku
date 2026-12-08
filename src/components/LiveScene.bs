@@ -202,7 +202,7 @@ sub newAttempt()
         m.task.unobserveField("result")
         standInUnwatch(m.task)
         m.task.control = "STOP"
-        ' Best effort: the old run still holds its own copies until it ends; this only drops what the old node exposes.
+        ' Best effort: the old run still holds its own copies until it ends, and a pack still in progress can fill the stand-in fields again after this; this only drops what the old node exposes at this moment.
         m.task.snapshot = {}
         m.task.cache = {}
         m.task.result = {}

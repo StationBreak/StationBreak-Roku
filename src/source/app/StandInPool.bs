@@ -18,7 +18,7 @@
 ' candidate set. Every item of a snapshot is live (the reference reads a current row for each pool item and bars the ones with none; the snapshot is the current
 ' library), so no liveness step is needed here.
 '
-' Needs StandIn.bs, EpochPool.bs, TrimWindow.bs, Timeline.bs (SchedFloorDiv), Day.bs (SchedEpochStart), U64.bs (U64FromHex, U64ToHex) and Orderings.bs (SchedSort, SchedCompareIds).
+' Needs StandIn.bs, EpochPool.bs, TrimWindow.bs, Timeline.bs (SchedFloorDiv), Day.bs (SchedEpochStart), U64.bs (U64FromHex, U64ToHex).
 
 ' A new, empty store: what a lineup run fills through the `keep` option (`channels`) and the picks fill (`hashes`).
 function StandInPoolStoreNew() as object
@@ -60,24 +60,10 @@ function StandInPoolPack(store as object) as object
             unique[entry.id] = entry
         end for
     end for
-    ' The ids in ascending order, by the array's own sort (native: a comparator written in BrightScript costs milliseconds an entry); an order that is not ascending after it (the
-    ' ids of a snapshot are canonical lower-case hex, so it is) is put right by the slow sort rather than trusted.
+    ' The ids in ascending order, by the array's own sort (native: a comparator written in BrightScript costs milliseconds an entry). The ids of a snapshot are canonical lower-case hex,
+    ' so the native order is the canonical one (a test pins it); were it not, a pick would still be right, as EpochPoolBuildSorted sorts a pool that is not ascending, only slower.
     sortedIds = unique.keys()
     sortedIds.sort()
-    for index = 1 to sortedIds.count() - 1
-        if not (sortedIds[index - 1] < sortedIds[index])
-            ordered = []
-            for each id in unique
-                ordered.push(unique[id])
-            end for
-            ordered = SchedSort(ordered, StandInPoolCompareEntries)
-            sortedIds = []
-            for each entry in ordered
-                sortedIds.push(entry.id)
-            end for
-            exit for
-        end if
-    end for
     ids = []
     runtimes = []
     episodes = []
@@ -99,14 +85,17 @@ function StandInPoolPack(store as object) as object
     channels = {}
     for each channelId in store.channels
         held = store.channels[channelId]
-        ' A channel that airs the whole table (its pool has as many entries as the table, and a pool has no id twice: EpochPoolBuildSorted refuses one) needs no bit set.
+        ' A channel that airs the whole table (its pool has as many entries as the table) needs no bit set. This rests on an invariant that lives outside this file: a pool has no id twice
+        ' (LineupFromSnapshot keeps each channel's `starter.entries`, the evaluated pool, by reference through `keep`, and EpochPoolBuildSorted refuses a duplicate id). Were one repeated,
+        ' the count could match a table it does not cover, and the channel would be read as airing it all.
         if held.entries.count() = count
             channels[channelId] = { settings: held.settings, all: true, bits: "" }
         else
+            ' Sized with push (the documented way to grow an roByteArray), not by writing past its end.
             bytes = CreateObject("roByteArray")
-            if byteCount > 0
-                bytes[byteCount - 1] = 0
-            end if
+            for fill = 1 to byteCount
+                bytes.push(0)
+            end for
             for each entry in held.entries
                 index = at[entry.id]
                 byteAt = index \ 8
@@ -120,10 +109,6 @@ end function
 
 function StandInPoolMasks() as object
     return [1, 2, 4, 8, 16, 32, 64, 128]
-end function
-
-function StandInPoolCompareEntries(a as object, b as object) as integer
-    return SchedCompareIds(a.id, b.id)
 end function
 
 ' The store a request is answered from, made from what the task's fields hold (`held`: the pools, `table`, `hashes`: id -> 16 hex digits of the id's Fnv1a64 hash), or invalid

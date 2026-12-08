@@ -311,6 +311,24 @@ sub Main()
         end if
     end for
     check("pools packed from ids in any order answer as the store they were packed from", shuffledOk)
+    ' The edges of the bitmap: a channel with no entry (beside others, and alone with no table), and a channel with one entry at index 0 (the lowest bit of the first byte).
+    edges = StandInPoolStoreNew()
+    edges.channels["starter:empty"] = { settings: settingsOf(), entries: [] }
+    edges.channels["starter:one"] = { settings: settingsOf(), entries: [entryOf(1, hourMs())] }
+    edges.channels["starter:most"] = { settings: settingsOf(), entries: poolOf(9) }
+    edgesPacked = StandInPoolPack(edges)
+    edgesStore = StandInPoolStoreOfHeld(copyOf(edgesPacked.pools), copyOf(edgesPacked.table), {})
+    askedEdge = function(channelId as string) as object
+        return { requestId: 8, channelId: channelId, blockStartMs: 1760000000000#, lengthMs: 5# * 3600000#, exclude: [] }
+    end function
+    check("an empty channel beside others holds a bitmap of nothing and picks nothing, ok", edgesPacked.pools.channels["starter:empty"].all = false and edgesPacked.table.ids.count() = 9 and StandInPoolAnswer(edgesStore, askedEdge("starter:empty")).ok and StandInPoolAnswer(edgesStore, askedEdge("starter:empty")).items.count() = 0)
+    check("a one-entry channel at index 0 picks that entry alone", idsOf(StandInPoolAnswer(edgesStore, askedEdge("starter:one")).items)[0] = sid(1) and StandInPoolAnswer(edgesStore, askedEdge("starter:one")).items.count() = 1)
+    check("the channel of nine entries still picks from all nine", StandInPoolAnswer(edgesStore, askedEdge("starter:most")).items.count() = 5)
+    alone = StandInPoolStoreNew()
+    alone.channels["starter:empty"] = { settings: settingsOf(), entries: [] }
+    alonePacked = StandInPoolPack(alone)
+    aloneStore = StandInPoolStoreOfHeld(copyOf(alonePacked.pools), copyOf(alonePacked.table), {})
+    check("an empty channel with no table at all answers ok with nothing", alonePacked.table.ids.count() = 0 and StandInPoolAnswer(aloneStore, askedEdge("starter:empty")).ok and StandInPoolAnswer(aloneStore, askedEdge("starter:empty")).items.count() = 0)
     ' The table keeps no seriesId: the pick passes no repeat-gap map to the trim window, so an entry's series makes no difference (StandInPool.bs).
     withSeries = StandInPoolStoreNew()
     seriesEntries = poolOf(12)
