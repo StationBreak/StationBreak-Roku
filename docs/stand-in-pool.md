@@ -108,7 +108,7 @@ The hashes are one 16-character text an id, at most one for each distinct entry 
 
 Time to pack, headless: 7.2 s for the 24 channels above (23 partial) and 7.0 s for the worst case (24 channels each airing all 10,000, so `all` and no bit set). The first version took 63 s for the worst case:
 it sorted the distinct entries with a comparator written in BrightScript (about 12 s for 3,000 entries, and growing faster than the count) and set a bit per entry per channel. Now the ids are
-sorted by the array's native sort (checked ascending, else the slow sort), the channels that air the whole table set no bit, and the rest is the union of the ids and one pass over the
+sorted by the array's native sort (the ids are canonical lower-case hex, so the native order is the canonical one; a test pins it), the channels that air the whole table set no bit, and the rest is the union of the ids and one pass over the
 members. A request makes the entries of its one channel from the table: 2.0 s headless for 10,000.
 
 THE TASK IS BUSY WHILE IT PACKS. The pack runs after the lineup result is handed over, so the guide model is not delayed by it, but the task stays in state "run" until it returns, and the scene

@@ -316,19 +316,36 @@ sub Main()
     edges.channels["starter:empty"] = { settings: settingsOf(), entries: [] }
     edges.channels["starter:one"] = { settings: settingsOf(), entries: [entryOf(1, hourMs())] }
     edges.channels["starter:most"] = { settings: settingsOf(), entries: poolOf(9) }
+    ' A tenth id in the table makes "most" a partial channel whose bits span bytes 0 and 1 (index 8 is the lowest bit of byte 1).
+    edges.channels["starter:tenth"] = { settings: settingsOf(), entries: [entryOf(10, hourMs())] }
     edgesPacked = StandInPoolPack(edges)
     edgesStore = StandInPoolStoreOfHeld(copyOf(edgesPacked.pools), copyOf(edgesPacked.table), {})
     askedEdge = function(channelId as string) as object
         return { requestId: 8, channelId: channelId, blockStartMs: 1760000000000#, lengthMs: 5# * 3600000#, exclude: [] }
     end function
-    check("an empty channel beside others holds a bitmap of nothing and picks nothing, ok", edgesPacked.pools.channels["starter:empty"].all = false and edgesPacked.table.ids.count() = 9 and StandInPoolAnswer(edgesStore, askedEdge("starter:empty")).ok and StandInPoolAnswer(edgesStore, askedEdge("starter:empty")).items.count() = 0)
+    check("an empty channel beside others holds a bitmap of nothing and picks nothing, ok", edgesPacked.pools.channels["starter:empty"].all = false and edgesPacked.table.ids.count() = 10 and StandInPoolAnswer(edgesStore, askedEdge("starter:empty")).ok and StandInPoolAnswer(edgesStore, askedEdge("starter:empty")).items.count() = 0)
     check("a one-entry channel at index 0 picks that entry alone", idsOf(StandInPoolAnswer(edgesStore, askedEdge("starter:one")).items)[0] = sid(1) and StandInPoolAnswer(edgesStore, askedEdge("starter:one")).items.count() = 1)
-    check("the channel of nine entries still picks from all nine", StandInPoolAnswer(edgesStore, askedEdge("starter:most")).items.count() = 5)
+    check("a partial channel whose bits span two bytes picks from its nine entries (not the tenth)", StandInPoolAnswer(edgesStore, askedEdge("starter:most")).items.count() = 5)
+    nineIds = idsOf(StandInPoolAnswer(edgesStore, { requestId: 8, channelId: "starter:most", blockStartMs: 1760000000000#, lengthMs: 24# * 3600000#, exclude: [] }).items)
+    nineSeen = {}
+    for each nineId in nineIds
+        nineSeen[nineId] = true
+    end for
+    check("the nine entries of that channel are the ones picked over a whole day, the tenth is not", nineIds.count() = 9 and not nineSeen.doesExist(sid(10)) and nineSeen.doesExist(sid(9)) and nineSeen.doesExist(sid(1)) and edgesPacked.pools.channels["starter:most"].all = false)
     alone = StandInPoolStoreNew()
     alone.channels["starter:empty"] = { settings: settingsOf(), entries: [] }
     alonePacked = StandInPoolPack(alone)
     aloneStore = StandInPoolStoreOfHeld(copyOf(alonePacked.pools), copyOf(alonePacked.table), {})
     check("an empty channel with no table at all answers ok with nothing", alonePacked.table.ids.count() = 0 and StandInPoolAnswer(aloneStore, askedEdge("starter:empty")).ok and StandInPoolAnswer(aloneStore, askedEdge("starter:empty")).items.count() = 0)
+    ' The order is the canonical one for lower-case hex ids written by hand (digits before a to f), whatever StrI(n, 16) gives: pinned with literals, not generated ids.
+    literalIds = ["000000000000000000000000000001c0", "00000000000000000000000000000a1f", "000000000000000000000000000000ff", "0000000000000000000000000000009f", "00000000000000000000000000000b02"]
+    literalPool = []
+    for each literalId in literalIds
+        literalPool.push({ id: literalId, runtimeMs: hourMs(), isEpisode: false, createdAtMs: 1000#, deletedAtMs: invalid })
+    end for
+    literalStore = StandInPoolStoreNew()
+    literalStore.channels["starter:test"] = { settings: settingsOf(), entries: literalPool }
+    check("hand-written lower-case ids come out in canonical order", FormatJson(StandInPoolPack(literalStore).table.ids) = FormatJson(["0000000000000000000000000000009f", "000000000000000000000000000000ff", "000000000000000000000000000001c0", "00000000000000000000000000000a1f", "00000000000000000000000000000b02"]))
     ' The table keeps no seriesId: the pick passes no repeat-gap map to the trim window, so an entry's series makes no difference (StandInPool.bs).
     withSeries = StandInPoolStoreNew()
     seriesEntries = poolOf(12)
