@@ -3857,6 +3857,7 @@ section("7k debug sign-in is off by default", () => {
       /^kind = type\((request\[key\]|value)\)$/,
       /^(if|else if) kind = "[A-Za-z]+"( or kind = "[A-Za-z]+")*$/,
       /^else$/,
+      /^if value = invalid$/,
       /^return "[A-Za-z]+"$/,
       /^return word$/,
       /^(created|deleted) = "none"$/,

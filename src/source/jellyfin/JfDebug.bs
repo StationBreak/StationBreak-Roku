@@ -111,6 +111,9 @@ end function
 
 ' One fixed word for the type of `value` (never the text of type() itself, so nothing else can be printed): Integer, Float, Double, LongInteger, String, Boolean, Invalid or Other.
 function JfDebugTypeName(value as dynamic) as string
+    if value = invalid
+        return "Invalid"
+    end if
     kind = type(value)
     if kind = "Integer" or kind = "roInt" or kind = "roInteger"
         return "Integer"
@@ -124,8 +127,6 @@ function JfDebugTypeName(value as dynamic) as string
         return "String"
     else if kind = "Boolean" or kind = "roBoolean"
         return "Boolean"
-    else if kind = "Invalid" or kind = "roInvalid"
-        return "Invalid"
     end if
     return "Other"
 end function
