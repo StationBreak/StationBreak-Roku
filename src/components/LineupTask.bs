@@ -2,10 +2,22 @@
 ' The inputs and the output are documented in LineupTask.xml.
 sub init()
     m.top.functionName = "build"
+    ' The pools the stand-in is picked from and the hashes of their ids (StandInPool.bs); the task's own, never a field.
+    m.standIn = invalid
 end sub
 
 sub build()
+    ' A stand-in request waiting is answered first (StandInPool.bs). A request-only run ends here: it emits no lineup result and leaves the held store as it is.
+    pending = StandInPoolRunStep(m.top.standInRequest)
+    if pending.answer
+        answerStandIn()
+        if pending.only
+            return
+        end if
+    end if
     clock = CreateObject("roTimespan")
+    ' Debug builds: a lineup build starts (with a stand-in request waiting first, or not); the ms it took is traced when it ends (lineup:buildms).
+    JfDebugTrace("lineup:buildstart", invalid, invalid)
     nowMs = (0# + m.top.nowSeconds) * 1000#
     offset = m.top.utcOffsetMinutes
     serverId = m.top.serverId
@@ -25,6 +37,8 @@ sub build()
     stats = invalid
     reason = ""
     account = invalid
+    reused = false
+    fresh = invalid
     if source <> "demo"
         origin = GuideOriginMs(nowMs)
         ' The viewer's channel choices for this account (spec 21), read on this thread; they are part of the cache key, so a change rebuilds.
@@ -33,11 +47,16 @@ sub build()
         key = source + "|" + serverId + "|" + offset.toStr() + "|" + m.top.snapshotRevision.toStr() + "|" + m.top.userId + "|" + ViewerChoicesEncode(choices)
         cached = m.top.cache
         if cacheHolds(cached, key, origin)
+            reused = true
             ' Same half hour, same inputs: the engine's answer (or refusal) is the same, so only the model is rebuilt (once a minute).
             lineup = cached.lineup
             stats = cached.stats
             reason = cached.reason
         else
+            ' The store of the last build (its pools, and with them its whole copy of the snapshot) is dropped BEFORE this build reads its own copy, so the task never
+            ' holds a third copy at the read. It does NOT remove the peak at the scene's hand-off: the scene assigns the new snapshot to the node while the old store still
+            ' holds the old copy (StandInPoolOnBuild then needs the old store only for a cached lineup).
+            m.standIn = invalid
             ' The made-up library is built only here (it takes seconds on the interpreter), never for a cached lineup.
             snapshot = m.top.snapshot
             if source = "synthetic"
@@ -54,7 +73,11 @@ sub build()
                 end if
             end if
             JfDebugTrace("lineup:snapshotitems", invalid, traceItems)
-            made = LineupFromSnapshot(snapshot, serverId, nowMs, offset, { timer: clock, choices: choices })
+            ' The pool of each channel is kept, by reference, for a stand-in pick (StandInPool.bs), in a store made fresh by this build: the pools and the hashes of
+            ' an earlier build are dropped with the old store (the scene swaps the snapshot without a new revision, so nothing here can tell it is the same one).
+            ' Kept in `m` (the task's own), never in a field: a field read copies.
+            fresh = StandInPoolStoreNew()
+            made = LineupFromSnapshot(snapshot, serverId, nowMs, offset, { timer: clock, choices: choices, keep: fresh.channels })
             if not made.ok
                 JfDebugTrace("lineup:refused", made, invalid)
             else if type(made.value) = "roAssociativeArray"
@@ -92,8 +115,21 @@ sub build()
             end if
         end if
     end if
+    ' What the stand-in is picked from after this run (StandInPool.bs decides): a fresh store, the same one for a cached lineup, none for a refusal or the demo lineup.
+    m.standIn = StandInPoolOnBuild(m.standIn, { source: source, cached: reused, ok: lineup <> invalid, fresh: fresh })
+    ' Debug builds: what the task holds for a stand-in pick after this run: the source word, whether the lineup was reused from the cache, and the channels in the store (none when there is no store).
+    heldChannels = invalid
+    if type(m.standIn) = "roAssociativeArray"
+        heldChannels = m.standIn.channels.count()
+    end if
+    cachedWord = "built"
+    if reused
+        cachedWord = "cached"
+    end if
+    JfDebugTrace("standin:task:held", { reason: JfDebugWord(source + cachedWord) }, heldChannels)
     if lineup = invalid and source = "snapshot"
         ' A real library the engine refused: NO stand-in (its item ids are made up and must never reach a server). The scene shows a fixed line.
+        JfDebugTrace("lineup:buildms", invalid, clock.TotalMilliseconds())
         m.top.result = { lineup: invalid, model: invalid, source: "refused", stats: invalid, reason: reason, revision: revision }
         return
     end if
@@ -103,6 +139,7 @@ sub build()
         lineup = DemoLineup(nowMs, offset)
     end if
     model = GuideBuildModel(lineup, nowMs, GuideWindowSpanMs())
+    JfDebugTrace("lineup:buildms", invalid, clock.TotalMilliseconds())
     m.top.result = { lineup: lineup, model: model, source: source, stats: stats, reason: reason, revision: revision, account: account }
 end sub
 
@@ -142,3 +179,27 @@ function cacheHolds(cached as dynamic, key as string, origin as double) as boole
     end if
     return cached.origin = origin
 end function
+
+' The scene's stand-in request, if one is waiting: picked from the pool the last lineup run kept, and handed back in one field. A request is taken (the field
+' is cleared) so it is answered once; a request with no store yet is answered { ok: false } (StandInPoolAnswer).
+sub answerStandIn()
+    request = m.top.standInRequest
+    if type(request) <> "roAssociativeArray" or request.count() = 0
+        return
+    end if
+    m.top.standInRequest = {}
+    clock = CreateObject("roTimespan")
+    answer = StandInPoolAnswer(m.standIn, request)
+    ' Debug builds: the store (none, or how many channels it holds), what the answer was and how long the pick took on THIS device, in ms.
+    storeChannels = invalid
+    if type(m.standIn) = "roAssociativeArray"
+        storeChannels = m.standIn.channels.count()
+    end if
+    JfDebugTrace("standin:task:store", invalid, storeChannels)
+    answerWord = "none"
+    if answer.ok = true
+        answerWord = "ok"
+    end if
+    JfDebugTrace("standin:task:answer", { reason: answerWord }, clock.TotalMilliseconds())
+    m.top.standInResult = answer
+end sub

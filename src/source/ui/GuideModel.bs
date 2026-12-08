@@ -3,6 +3,8 @@
 ' feature/guide (GuideModel.kt, GuideFocus.kt, GuideViewModel.kt `back()`), feature/live (FlipOrder.kt, LiveTimings.kt, Banners.kt) and
 ' spec 17, so it is tested headless (tests/guidemodel.test.brs). The components in src/components only draw what this decides.
 '
+' Needs ChannelMarks.bs.
+'
 ' The input is the lineup DemoLineup.bs describes (the shape the engine will hand over). Times are milliseconds since the Unix epoch
 ' held as Doubles (whole numbers, exact to 2^53; a real timestamp is about 1.76e12, past 32 bits). Nothing here goes through Int() or
 ' CDbl; use 0# + value to widen. Do not rely on short-circuit and/or: every guard is a nested if.
@@ -357,9 +359,11 @@ function GuideBuildModel(lineup as object, nowMs as double, spanMs as double) as
         if channel.hidden = invalid
             row = {
                 channelId: channel.id,
-                number: channel.number,
+                number: MarkNumberOf(channel.number),
                 name: channel.name,
                 identity: channel.lookup("identity"),
+                markKey: MarkKeyOfChannel(channel),
+                initials: "",
                 cells: GuideCellsOf(channel, items, origin, windowEnd)
             }
             position = rows.count()
@@ -375,6 +379,19 @@ function GuideBuildModel(lineup as object, nowMs as double, spanMs as double) as
                     position = 0
                 end if
             end while
+        end if
+    end for
+    ' The marks' initials are worked out once over every row, so two channels in a band never share a pair they could be told apart by (MarkAssignInitials, Fire's assignInitials).
+    marked = []
+    for each row in rows
+        marked.push({ id: row.channelId, number: row.number, name: row.name })
+    end for
+    initials = MarkAssignInitials(marked)
+    for each row in rows
+        row.initials = "?"
+        found = initials.lookup(row.channelId)
+        if found <> invalid
+            row.initials = found
         end if
     end for
     return { originMs: origin, endMs: windowEnd, nowMs: nowMs, rows: rows, narrowBreakBelowMs: GuideNarrowBreakBelowMs() }
@@ -1385,7 +1402,27 @@ function GuideBannerNameX(numberWidth as dynamic) as integer
     return x
 end function
 
-' The name label's width: from its x up to 12 px before the range label (x 1060). The x is at most 560 (GuideBannerNameX), so this is at least 488.
+' Where the guide's three detail lines (the channel line, the title, the subtitle) start and how wide they are when the channel box's mark is `shift` px wide (0 without it): they move right by the shift and keep their right edges, the channel
+' line's at 796 (the clock label starts at 800), the title's and the subtitle's at 1136. { channelLine, title, subtitle }, each { x, width }.
+function GuideDetailLines(shift as integer) as object
+    return {
+        channelLine: { x: 96 + shift, width: 700 - shift },
+        title: { x: 96 + shift, width: 1040 - shift },
+        subtitle: { x: 96 + shift, width: 1040 - shift }
+    }
+end function
+
+' The banner's mark (Fire's ChannelMarkBox, 100 x 56 px) sits before the number: the number and the name start this much further right.
+function GuideBannerMarkShift() as integer
+    return 112
+end function
+
+' Where the banner's name starts with the mark before the number: GuideBannerNameX plus the mark's shift, never right of 672 (560 plus the shift: the range label starts at 1060).
+function GuideBannerNameXWithMark(numberWidth as dynamic) as integer
+    return GuideBannerNameX(numberWidth) + GuideBannerMarkShift()
+end function
+
+' The name label's width: from its x up to 12 px before the range label (x 1060). The x is at most 672 with the mark (560 plus its 112 px shift, GuideBannerNameXWithMark), so this is at least 376.
 function GuideBannerNameWidth(nameX as integer) as integer
     return 1048 - nameX
 end function
@@ -1410,6 +1447,8 @@ function GuideBannerFor(lineup as object, channel as object, nowMs as double, ut
     banner = {
         numberText: GuideBannerNumberText(channel.number),
         name: channel.name,
+        markKey: MarkKeyOfChannel(channel),
+        initials: MarkInitialsOf(channel.name),
         title: "",
         subtitle: "",
         rangeText: "",

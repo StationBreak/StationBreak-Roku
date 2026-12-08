@@ -1,0 +1,127 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' What a stand-in is picked from, and the pick (Roku item 6, 6c-3). Pure: LineupTask holds the store in its own `m` and answers the scene's request here, so
+' the pool never crosses a node boundary and the render thread never hashes (docs/stand-in-pool.md).
+'
+' The store is { hashes, channels }, made fresh by every engine build (StandInPoolStoreNew), so it belongs to exactly the entries that build kept:
+'   hashes    id -> Fnv1a64 of the id, filled by the picks (StandInPickCached). STORE-PRIVATE: only StandInPoolAnswer writes it, and it is trusted as it stands, so it
+'             is never shared between stores or built by hand outside the tests. Worked out once per store, not once per pick. The hash is a pure function of the
+'             id, so a stale map could never change a pick; the store is replaced at each build so that it cannot grow past the ids of one build.
+'   channels  channel id -> { settings, entries }: the channel's settings and ARRAY OF REFERENCES to the snapshot's own entries (its whole pool, as
+'             LineupFromSnapshot keeps it through its `keep` option). One pointer an item, no copy of an entry.
+' What the task holds between builds is decided by StandInPoolOnBuild alone.
+'
+' The pick is the reference's, over the whole pool (BuiltInScheduleSource.standInsOf): the channel's pool for the day the block starts in (the epoch pool,
+' ChannelDay.dayPool), every airable item of it that is not excluded, in (key, id) order until the block's length is covered (StandIn.bs). Not bounded to a
+' candidate set. Every item of a snapshot is live (the reference reads a current row for each pool item and bars the ones with none; the snapshot is the current
+' library), so no liveness step is needed here.
+'
+' Needs StandIn.bs, EpochPool.bs, TrimWindow.bs, Timeline.bs (SchedFloorDiv) and Day.bs (SchedEpochStart).
+
+' A new, empty store: what a lineup run fills through the `keep` option (`channels`) and the picks fill (`hashes`).
+function StandInPoolStoreNew() as object
+    return { hashes: {}, channels: {} }
+end function
+
+' The store the task holds after a lineup run: `outcome` is { source ("snapshot", "synthetic" or "demo"), cached (the engine's answer was reused, nothing was kept
+' afresh), ok (a lineup was chosen), fresh (the new store the run filled, or invalid) }.
+'   - a run that built afresh and chose a lineup: its fresh store (the old one, its pools and its hashes, is dropped);
+'   - a run that reused a cached lineup: the store the task already holds (the cache is dropped by the scene whenever it swaps the snapshot, so it still fits);
+'   - a refusal, or no real snapshot (the demo lineup, whose ids are made up): no store, so nothing a stale store knows can answer for it.
+function StandInPoolOnBuild(previous as dynamic, outcome as object) as dynamic
+    if outcome.source <> "snapshot" and outcome.source <> "synthetic"
+        return invalid
+    end if
+    if not outcome.ok
+        return invalid
+    end if
+    if outcome.cached
+        return previous
+    end if
+    return outcome.fresh
+end function
+
+' What a run of the lineup task does with its request field when it starts: { answer, only }. `answer` is true when a request is waiting. `only` is true when the request says so
+' (`only: true`, and only a real true): the run then answers and returns without building the lineup, so no lineup `result` is emitted and the held store is left as it is.
+' Without it the run answers first and then builds, as 6c-3 did, so a request parked behind a build is never lost.
+function StandInPoolRunStep(request as dynamic) as object
+    if type(request) <> "roAssociativeArray"
+        return { answer: false, only: false }
+    end if
+    if request.count() = 0
+        return { answer: false, only: false }
+    end if
+    only = false
+    if type(request.only) = "Boolean" or type(request.only) = "roBoolean"
+        only = request.only
+    end if
+    return { answer: true, only: only }
+end function
+
+' The most a block's start can be (about the year 2096) and the longest a stand-in is asked for is the channel's own day: a request outside them is refused, so
+' the day arithmetic below (SchedFloorDiv) is never handed a time it would loop on.
+function StandInPoolMaxBlockStartMs() as double
+    return 4000000000000#
+end function
+
+' The answer to a request { requestId, channelId, blockStartMs (0 to StandInPoolMaxBlockStartMs), lengthMs (over 0, at most the channel's day), exclude (an array of
+' item IDs) }: { requestId, ok, items } with items the stand-in's { id, runtimeMs } in order. The request's own `requestId` is echoed on EVERY answer, a refusal
+' included (0 only when the request has none), so the asker can tell an answer for its request from a stale one. { ok: false, items: [] } for a request that is not
+' one or is out of range, no store (a task that has not finished a build, or whose lineup is not a real one), or a channel the store does not hold (the scene then
+' shows no stand-in, as the reference gives none for a channel it cannot find). `ok` true with no items is a pool with nothing airable.
+function StandInPoolAnswer(store as dynamic, request as dynamic) as object
+    none = { requestId: 0, ok: false, items: [] }
+    if type(request) = "roAssociativeArray"
+        if type(request.requestId) = "roInt" or type(request.requestId) = "roInteger" or type(request.requestId) = "Integer"
+            none.requestId = request.requestId
+        end if
+    end if
+    if type(request) <> "roAssociativeArray" or type(store) <> "roAssociativeArray"
+        return none
+    end if
+    channel = invalid
+    if type(request.channelId) = "roString" or type(request.channelId) = "String"
+        channel = store.channels[request.channelId]
+    end if
+    if type(channel) <> "roAssociativeArray" or type(request.exclude) <> "roArray"
+        return none
+    end if
+    settings = channel.settings
+    ' Not CDbl: a time in milliseconds is a Double already, and the interpreter's CDbl of one past 32 bits loses it.
+    blockStartMs = request.blockStartMs
+    lengthMs = request.lengthMs
+    if not StandInPoolIsFinite(blockStartMs) or not StandInPoolIsFinite(lengthMs)
+        return none
+    end if
+    if blockStartMs < 0# or blockStartMs > StandInPoolMaxBlockStartMs() or lengthMs <= 0# or lengthMs > settings.epochMs
+        return none
+    end if
+    ' The day the block starts in, in the channel's own epoch (the reference's channelDays(at)); the same arithmetic as the lineup's days.
+    n = SchedFloorDiv(blockStartMs + settings.offsetMs - settings.startMs, settings.epochMs)
+    built = EpochPoolBuildSorted(EpochPoolInputsOfSettings(settings), channel.entries, SchedEpochStart(settings, n))
+    if not built.ok
+        return none
+    end if
+    exclude = {}
+    for each id in request.exclude
+        if type(id) = "roString" or type(id) = "String"
+            exclude[id] = true
+        end if
+    end for
+    picked = StandInPickCached(settings, n, SchedTrimWindow(built.value, n, {}), blockStartMs, lengthMs, exclude, store.hashes)
+    items = []
+    for each entry in picked
+        items.push({ id: entry.id, runtimeMs: entry.runtimeMs })
+    end for
+    return { requestId: none.requestId, ok: true, items: items }
+end function
+
+' A Double (a time in milliseconds) or an Integer that is a number: not NaN or infinity, not a Float (it cannot hold a time in milliseconds exactly), not text.
+function StandInPoolIsFinite(value as dynamic) as boolean
+    kind = type(value)
+    if kind <> "Double" and kind <> "roDouble" and kind <> "Integer" and kind <> "roInt" and kind <> "roInteger"
+        return false
+    end if
+    ' NaN and infinity: either minus itself is not 0.
+    return value - value = 0#
+end function

@@ -16,6 +16,7 @@
     </interface>
     <script type="text/brightscript" uri="pkg:/components/InfoPanel.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/GuideModel.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/ChannelMarks.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/InfoPanel.bs" />
     <children>
         <Rectangle id="cardLine" translation="[96, 400]" width="1123" height="626" color="0x40404CFF" />

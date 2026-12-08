@@ -1,0 +1,211 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The run of stand-ins for one dead block, as a state the scene holds and these pure functions step (Roku item 6, 6c-4). Ported from Fire's DeadItems.fillIn loop: the pieces
+' of one pick are joined at the clock and kept until the block ends; a piece that fails (or ends early while live) is excluded and the pick asked again, up to StandInAttempts()
+' failures, then the ident card holds to the block's end. Needs StandInLay.bs. The scene does the playing and the asking; nothing here reads a clock, a node or a field.
+'
+' A run is { channelId, blockStartMs, blockEndMs, requestId, askedAtMs, status ("asking", "playing", "ident" or "done"), exclude (an array of item IDs), failures, pieces, piece, sent (the request is with the task), sentAtMs }.
+' Every step takes `atMs`, the sitting's own time, and returns an ACTION the scene carries out:
+'   { kind: "play", piece, positionMs }   tune the piece's item at positionMs (live only: 6c-5 will add pause and step)
+'   { kind: "ask", request }              send the request (StandInAskNow says whether now or parked)
+'   { kind: "ident" }                     the ident card holds to the block's end; the block is not asked again
+'   { kind: "done" }                      the dead block is over: the schedule follows
+'   { kind: "ignore" }                    nothing to do (a stale or unexpected answer, or a step in the wrong status)
+
+' A new run for the dead block of `channelId`, its dead item excluded, asking with `requestId` at `atMs`.
+function StandInRunNew(channelId as string, blockStartMs as double, blockEndMs as double, deadItemId as dynamic, atMs as double, requestId as integer) as object
+    exclude = []
+    if type(deadItemId) = "String" or type(deadItemId) = "roString"
+        exclude.push(deadItemId)
+    end if
+    return { channelId: channelId, blockStartMs: blockStartMs, blockEndMs: blockEndMs, requestId: requestId, askedAtMs: atMs, status: "asking", exclude: exclude, failures: 0, pieces: [], piece: invalid, sent: false, sentAtMs: 0# }
+end function
+
+' The request of the run, for LineupTask (StandInPool.bs): the whole dead block, never the part that is left (the reference picks for the block, then joins at the clock).
+' `only` makes the task answer and return without rebuilding the lineup.
+function StandInRunRequest(cover as object) as object
+    exclude = []
+    for each id in cover.exclude
+        exclude.push(id)
+    end for
+    return { requestId: cover.requestId, channelId: cover.channelId, blockStartMs: cover.blockStartMs, lengthMs: cover.blockEndMs - cover.blockStartMs, exclude: exclude, only: true }
+end function
+
+' Whether `answer` is for the request this run is waiting on: the run is asking, and the answer's requestId is an integer, not 0, and the run's current one. Anything else (a stale answer of an earlier request or
+' another block, a made-up one) is not, and is never held, stored or applied.
+function StandInRunAnswerFits(cover as object, answer as dynamic) as boolean
+    if cover.status <> "asking" or type(answer) <> "roAssociativeArray"
+        return false
+    end if
+    id = answer.requestId
+    if type(id) <> "Integer" and type(id) <> "roInt" and type(id) <> "roInteger"
+        return false
+    end if
+    return id <> 0 and id = cover.requestId
+end function
+
+' The task's answer. An answer that is not for this run's current request (a requestId of 0 or any other, or one that arrives when the run is not asking) is ignored and changes nothing.
+' ok false is no stand-in: the ident card holds. Otherwise the pick is laid over the block and the viewer joins the piece on at `atMs` (none: ident; the block over: done).
+function StandInRunOnAnswer(cover as object, answer as dynamic, atMs as double) as object
+    if not StandInRunAnswerFits(cover, answer)
+        return { kind: "ignore" }
+    end if
+    if answer.ok <> true or type(answer.items) <> "roArray"
+        cover.status = "ident"
+        return { kind: "ident" }
+    end if
+    if atMs >= cover.blockEndMs
+        cover.status = "done"
+        return { kind: "done" }
+    end if
+    cover.pieces = StandInLay(answer.items, cover.blockStartMs, cover.blockEndMs)
+    return StandInRunJoin(cover, atMs)
+end function
+
+' The piece on at `atMs` joined, or the ident card when none holds the time.
+function StandInRunJoin(cover as object, atMs as double) as object
+    found = StandInPieceAt(cover.pieces, atMs)
+    if found = invalid
+        cover.status = "ident"
+        cover.piece = invalid
+        return { kind: "ident" }
+    end if
+    cover.status = "playing"
+    cover.piece = found.piece
+    return { kind: "play", piece: found.piece, positionMs: found.positionMs }
+end function
+
+' The piece that was playing is over at `atMs`. `failed` is a piece that broke or ended early while live (the reference's Held.Ended, Failed or Dead), `false` one that reached its
+' own end or was left behind. A failed piece is excluded and the pick asked again with `nextRequestId` (the pieces of the old pick are dropped), until StandInAttempts() have failed: then
+' the ident card holds. Once the block is over the run is done, failure or not. A piece that did not fail goes on to the piece on at `atMs` (none: ident).
+function StandInRunOnPieceOver(cover as object, atMs as double, failed as boolean, nextRequestId as integer) as object
+    if cover.status <> "playing"
+        return { kind: "ignore" }
+    end if
+    if failed
+        if cover.piece <> invalid
+            cover.exclude.push(cover.piece.id)
+        end if
+        cover.failures = cover.failures + 1
+        cover.pieces = []
+        cover.piece = invalid
+        if cover.failures >= StandInAttempts()
+            cover.status = "ident"
+            return { kind: "ident" }
+        end if
+        if atMs >= cover.blockEndMs
+            cover.status = "done"
+            return { kind: "done" }
+        end if
+        cover.status = "asking"
+        cover.requestId = nextRequestId
+        cover.askedAtMs = atMs
+        cover.sent = false
+        return { kind: "ask", request: StandInRunRequest(cover) }
+    end if
+    ' Joins at the piece's end or later, never inside the piece that just ended: a video that finishes a moment before its slot's end (within StandInEarlyEndMs) would otherwise be picked again at its tail and
+    ' replayed, a burst of stream starts.
+    at = atMs
+    if cover.piece <> invalid
+        if at < cover.piece.endMs
+            at = cover.piece.endMs
+        end if
+    end if
+    if at >= cover.blockEndMs
+        cover.status = "done"
+        return { kind: "done" }
+    end if
+    return StandInRunJoin(cover, at)
+end function
+
+' The wait's timer fired (it is armed for StandInGiveUpMs() when a request is made, and re-armed by every re-ask, so its firing IS the wait running out: no age is compared here, a drifting sitting clock cannot
+' postpone it). A run that is still asking gives up: the ident card holds and the block is not asked again, and a later answer is ignored (the run is no longer asking); { kind: "done" } when the block is already
+' over. Anything but asking is { kind: "ignore" }.
+function StandInRunOnDeadline(cover as object, atMs as double) as object
+    if cover.status <> "asking"
+        return { kind: "ignore" }
+    end if
+    if atMs >= cover.blockEndMs
+        cover.status = "done"
+        return { kind: "done" }
+    end if
+    cover.status = "ident"
+    return { kind: "ident" }
+end function
+
+' Whether to send a request now: while the lineup task runs a build (it reads its request field only when a run starts) the request waits, otherwise it is sent. `taskState` is the node's `state`
+' ("init", "run" or "stop").
+function StandInAskNow(taskState as string) as string
+    if taskState = "run"
+        return "park"
+    end if
+    return "send"
+end function
+
+' How long after a request is sent the task is given to show itself as running (its state changes a moment after `control = "RUN"`) before a task that is idle and has not answered is taken to have lost it.
+function StandInSentGraceMs() as double
+    return 3000#
+end function
+
+' What the scene's one-second tick does about a run that is asking (`atMs` is a STEADY clock, the same one StandInRunMarkSent was given: it only measures the grace; a block that is over is StandInRunBlockOver's, on the sitting's clock): "send" the request (never sent, or sent and lost: the task is idle, past the grace, and has not answered), "wait" (the task is busy, or the
+' request has just been sent), or "none" (the run is not asking). It does not depend on a lineup result: a request-only run emits none.
+function StandInRunSendStep(cover as object, taskState as string, atMs as double) as string
+    if cover.status <> "asking"
+        return "none"
+    end if
+    if cover.sent
+        if taskState = "run"
+            return "wait"
+        end if
+        if atMs - cover.sentAtMs < StandInSentGraceMs()
+            return "wait"
+        end if
+        return "send"
+    end if
+    if StandInAskNow(taskState) = "send"
+        return "send"
+    end if
+    return "wait"
+end function
+
+' The dead block is over at `atMs` (the sitting's own time) and the run is still asking: it is done at once ({ kind: "done" }), so it no longer holds a request with the task, is no longer in flight and the tick stops;
+' { kind: "ignore" } otherwise (also for a run that is not asking).
+function StandInRunBlockOver(cover as object, atMs as double) as object
+    if cover.status = "asking" and atMs >= cover.blockEndMs
+        cover.status = "done"
+        return { kind: "done" }
+    end if
+    return { kind: "ignore" }
+end function
+
+' The request has been given to the task.
+sub StandInRunMarkSent(cover as object, atMs as double)
+    cover.sent = true
+    cover.sentAtMs = atMs
+end sub
+
+' Whether this run has a request with the task that has not been answered: the lineup task is (or is about to be) busy with it, so no lineup run may be started over it.
+function StandInRunInFlight(cover as dynamic) as boolean
+    if type(cover) <> "roAssociativeArray"
+        return false
+    end if
+    return cover.status = "asking" and cover.sent = true
+end function
+
+' Whether the piece that is playing ended EARLY at `atMs` (its video finished more than StandInEarlyEndMs() before its slot's end): the reference's Held.Ended, a failed piece. A run that is not playing a piece has
+' none to have ended early.
+function StandInRunPieceEndedEarly(cover as object, atMs as double) as boolean
+    if cover.status <> "playing" or cover.piece = invalid
+        return false
+    end if
+    return atMs < cover.piece.endMs - StandInEarlyEndMs()
+end function
+
+' Whether a dead program asks for stand-ins at all: only in a session's own lineup (the stand-ins' item ids are the server's: the made-up library's and the demo's never reach a server), with a session to play on
+' and a block that is not over.
+function StandInRunWanted(mode as string, hasSession as boolean, blockEndMs as dynamic, atMs as double) as boolean
+    if mode <> "session" or not hasSession or blockEndMs = invalid
+        return false
+    end if
+    return atMs < blockEndMs
+end function

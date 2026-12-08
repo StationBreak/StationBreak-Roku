@@ -693,6 +693,27 @@ sub main()
     notePanel = GuideFirstVisitPanel()
     check("first visit: the note replaces the panel: its title, the body in the overview, and nothing else", notePanel.title = GuideFirstVisitTitle() and notePanel.overview = GuideFirstVisitBody() and notePanel.channelLine = "" and notePanel.subtitle = "" and notePanel.timeLine = "" and not notePanel.onNow and not GuideHasProgress(notePanel.progress) and notePanel.timeStart = "" and notePanel.timeLeft = "" and notePanel.timeEnd = "")
     check("banner: number and name", banner.numberText = "03" and banner.name = "Synthetic Three")
+    ' the banner's mark (Fire's ChannelMarkBox): the recipe key of a starter, the initials of the name alone; the number and name start 112 px further right
+    markedChannel = channelOf("starter:sing-along", 8, base, [[0, 60, 1]])
+    markedChannel.name = "Sing-Along Station"
+    markedChannel.identity = { kind: "starter", kid: false, ceiling: invalid, personality: invalid }
+    markedBanner = GuideBannerFor(lineupOf(base, now, [markedChannel]), markedChannel, base + minutes(10), -300)
+    oddA = channelOf("odd-a", 8, base, [[0, 60, 1]])
+    oddA.number = invalid
+    oddB = channelOf("odd-b", 9, base, [[0, 60, 1]])
+    oddB.number = "x"
+    oddC = channelOf("odd-c", 10, base, [[0, 60, 1]])
+    oddC.number = 8.5
+    oddModel = GuideBuildModel(lineupOf(base, now, [oddC, oddB, oddA]), now, span)
+    check("rows: a number that is not an integer is a whole number at the guide's boundary, so the model builds and sorts", oddModel.rows.count() = 3 and oddModel.rows[0].number = 0 and oddModel.rows[1].number = 0 and oddModel.rows[2].number = 8)
+    check("banner: a starter's mark key and the initials of its name", markedBanner.markKey = "sing-along" and markedBanner.initials = "SS")
+    check("banner: a channel with no identity has no mark key and still has initials", banner.markKey = invalid and banner.initials <> "")
+    check("banner: the mark's shift moves the name right, in the same limits", GuideBannerMarkShift() = 112 and GuideBannerNameXWithMark(invalid) = 290 + 112 and GuideBannerNameXWithMark(500) = GuideBannerNameX(500) + 112 and GuideBannerNameXWithMark(5000) = 560 + 112)
+    plainLines = GuideDetailLines(0)
+    shiftedLines = GuideDetailLines(GuideBannerMarkShift())
+    check("detail lines: without the mark they are where they always were, ending at 796, 1136 and 1136", plainLines.channelLine.x = 96 and plainLines.channelLine.x + plainLines.channelLine.width = 796 and plainLines.title.x + plainLines.title.width = 1136 and plainLines.subtitle.x + plainLines.subtitle.width = 1136)
+    check("detail lines: with the mark they start 112 px right and keep the same right edges (the channel line stays clear of the clock at 800)", shiftedLines.channelLine.x = 208 and shiftedLines.channelLine.x + shiftedLines.channelLine.width = 796 and shiftedLines.title.x + shiftedLines.title.width = 1136 and shiftedLines.subtitle.x + shiftedLines.subtitle.width = 1136 and shiftedLines.channelLine.x + shiftedLines.channelLine.width < 800)
+    check("banner: the name still has room before the range label", GuideBannerNameWidth(GuideBannerNameXWithMark(5000)) >= 360)
     check("banner: what is on", banner.title <> "" and instr(1, banner.title, "Synthetic") > 0)
     check("banner: a time range with Fire's en dash", instr(1, banner.rangeText, " " + Chr(8211) + " ") > 0)
     check("banner: progress is a fraction", banner.progress >= 0# and banner.progress < 1#)
@@ -851,6 +872,27 @@ sub main()
     check("empty: Left from Exit reaches Sign out, Update library, then Libraries", GuideMenuItem(toSignOut.state) = "signOut" and GuideMenuItem(toUpdateEmpty.state) = "update" and GuideMenuItem(toLibraries.state) = "libraries")
     check("empty: OK on Libraries and on Sign out do those", GuideStateKey(emptyModel, toLibraries.state, "OK", "", demoNow).action.kind = "libraries" and GuideStateKey(emptyModel, toSignOut.state, "OK", "", demoNow).action.kind = "signOut")
     check("empty: Back on the menu exits, and the hints are readable", GuideStateKey(emptyModel, emptyMenu.state, "back", "", demoNow).action.kind = "exit" and GuideHints(emptyModel, toLibraries.state, "", demoNow).ok = "OK  Libraries")
+
+    ' ---------------------------------------------------------------- the marks on the rows (Fire GuideRow.markKey and initials)
+    starterCh = channelOf("starter:sing-along", 8, base, [[0, 60, 1]])
+    starterCh.name = "Sing-Along Station"
+    starterCh.identity = { kind: "starter", kid: false, ceiling: invalid, personality: invalid }
+    twinCh = channelOf("starter:spooky", 76, base, [[0, 60, 1]])
+    twinCh.name = "Spooky Sleepover"
+    twinCh.identity = { kind: "starter", kid: false, ceiling: invalid, personality: invalid }
+    leftCh = channelOf("leftovers:odds-and-ends", 199, base, [[0, 60, 1]])
+    leftCh.name = "Odds & Ends"
+    leftCh.identity = { kind: "leftovers", kid: false, ceiling: invalid, personality: invalid }
+    plainCh = channelOf("custom-1", 650, base, [[0, 60, 1]])
+    plainCh.name = "My Mix"
+    markModel = GuideBuildModel(lineupOf(base, base, [twinCh, plainCh, leftCh, starterCh]), base, span)
+    check("marks: a starter row's key is its recipe key", markModel.rows[0].markKey = "sing-along" and markModel.rows[1].markKey = "spooky")
+    check("marks: a leftovers row's key is its recipe key", markModel.rows[2].markKey = "odds-and-ends")
+    check("marks: a row with no identity has no key (it shows initials)", markModel.rows[3].markKey = invalid)
+    check("marks: the initials are worked out over the whole model (the clash goes to the higher number)", markModel.rows[0].initials = "SS" and markModel.rows[1].initials = "Sp")
+    check("marks: every row has initials", markModel.rows[2].initials = "OE" and markModel.rows[3].initials = "MM")
+    hiddenModel = GuideBuildModel(lineupOf(base, base, [starterCh, { id: "x", number: 4, name: "Sing Song", hidden: "EmptyToday", days: [] }]), base, span)
+    check("marks: a hidden channel with a LOWER number is no row and takes no initials (the visible one keeps SS)", hiddenModel.rows.count() = 1 and hiddenModel.rows[0].initials = "SS")
 
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

@@ -22,6 +22,8 @@
     </interface>
     <script type="text/brightscript" uri="pkg:/components/GuideOverlay.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/GuideModel.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/ChannelMarks.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/MarkAssets.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfDebug.bs" />
     <children>
         <!-- The scrim: four panels around the picture window (1184, 54, 640 x 360), so the picture shows through. -->
@@ -35,6 +37,7 @@
         <Rectangle translation="[1824, 54]" width="6" height="360" color="0xFFFFFF80" />
 
         <!-- Details of the focused programme. -->
+        <ChannelMark id="channelMark" translation="[96, 62]" visible="false" />
         <Label id="channelLine" translation="[96, 54]" width="700" height="44" font="font:MediumSystemFont" color="0xC8C8D0FF" />
         <Label id="clock" translation="[800, 54]" width="336" height="44" font="font:MediumSystemFont" color="0xC8C8D0FF" horizAlign="right" />
         <Label id="detailTitle" translation="[96, 104]" width="1040" font="font:LargeBoldSystemFont" color="0xFFFFFFFF" />
@@ -69,6 +72,7 @@
         <Rectangle id="exitChip" translation="[904, 372]" width="120" height="48" color="0x24242EFF" />
         <Label id="exitLabel" translation="[904, 372]" width="120" height="48" font="font:SmallSystemFont" color="0xC8C8D0FF" horizAlign="center" vertAlign="center" text="Exit" />
         <Group id="gridLayer" />
+        <Group id="markLayer" />
 
         <Label id="hints" translation="[96, 972]" width="1728" height="54" font="font:SmallSystemFont" color="0xC8C8D0FF" vertAlign="center" />
     </children>

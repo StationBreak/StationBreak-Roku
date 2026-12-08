@@ -13,7 +13,10 @@
 sub init()
     m.firstVisitNote = false
     m.gridLayer = m.top.findNode("gridLayer")
+    m.markLayer = m.top.findNode("markLayer")
+    m.markPool = []
     m.channelLine = m.top.findNode("channelLine")
+    m.channelMark = m.top.findNode("channelMark")
     m.clock = m.top.findNode("clock")
     m.detailTitle = m.top.findNode("detailTitle")
     m.detailSubtitle = m.top.findNode("detailSubtitle")
@@ -183,6 +186,9 @@ sub render()
     ' The scene's tick reads where the viewport is (a block ending beyond it needs no tick): in whole half-hour slots from the window's origin (a small whole number; no field type holds epoch milliseconds, and CInt of a Double that size is a Float on a device).
     m.top.viewportSlot = CInt(GuideFloorDiv(state.viewportStartMs - model.originMs, GuideSlotMs()))
     m.gridLayer.removeChildrenIndex(m.gridLayer.getChildCount(), 0)
+    for each markNode in m.markPool
+        markNode.visible = false
+    end for
 
     details = invalid
     if GuideIsOnChannel(state)
@@ -195,6 +201,7 @@ sub render()
         details = GuideFirstVisitPanel()
     end if
     m.channelLine.text = details.channelLine
+    placeChannelMark(model, state, details)
     m.clock.text = GuideWeekdayText(nowMs, offset) + " " + GuideClockText(nowMs, offset)
     m.detailTitle.text = details.title
     ' Debug builds: the length of the title handed to the label (never the text), to tell an empty title from one that does not draw.
@@ -283,7 +290,6 @@ sub renderRow(row as object, slot as integer, state as object, pxPerMs as float)
     end if
     focus = state.focus
     numberColor = "0xFFFFFFFF"
-    nameColor = "0xC8C8D0FF"
     onChannel = GuideIsOnChannel(state) and not state.onMenu
     channelFocused = false
     if onChannel and focus <> invalid
@@ -294,11 +300,13 @@ sub renderRow(row as object, slot as integer, state as object, pxPerMs as float)
         m.gridLayer.appendChild(newRect(101, top - 3, 240, 90, "0xFFFFFFFF"))
         channelColor = "0xFFA040FF"
         numberColor = "0x101010FF"
-        nameColor = "0x303030FF"
     end if
     m.gridLayer.appendChild(newRect(104, top, 234, 84, channelColor))
-    m.gridLayer.appendChild(newLabel(116, top + 2, 214, 40, row.number.toStr(), "font:MediumBoldSystemFont", numberColor))
-    m.gridLayer.appendChild(newLabel(116, top + 42, 214, 38, row.name, "font:SmallerSystemFont", nameColor))
+    ' Fire's channel tile: the number, then the channel's mark (its logo, else its initials). The name is not in the tile (the logo says it; the details panel has it).
+    number = newLabel(112, top, 96, 84, row.number.toStr(), "font:MediumBoldSystemFont", numberColor)
+    number.horizAlign = "right"
+    m.gridLayer.appendChild(number)
+    placeRowMark(slot, top + 14, row, numberColor)
 
     for each cell in row.cells
         visible = GuideCellVisible(cell, state.viewportStartMs, GuideViewportSpanMs())
@@ -349,4 +357,53 @@ sub renderCell(cell as object, visible as object, x as float, top as float, w as
             m.gridLayer.appendChild(newLabel(x + 14, top + 46, w - 32, 34, cell.subtitle, "font:SmallerSystemFont", subColor))
         end if
     end if
+end sub
+
+' The mark of the row in `slot`: one ChannelMark node per visible row slot, made once and only SET afterwards (a render used to make and drop one per row, and each fired its handlers): the key, the initials and the colour (dark on a focused tile) change, the node stays.
+sub placeRowMark(slot as integer, y as float, row as object, color as string)
+    while m.markPool.count() <= slot
+        node = MarkNodeNew(216, 0)
+        m.markLayer.appendChild(node)
+        m.markPool.push(node)
+    end while
+    node = m.markPool[slot]
+    node.translation = [216, y]
+    node.initialsColor = color
+    node.markKey = markText(row.lookup("markKey"))
+    node.initials = markText(row.lookup("initials"))
+    node.visible = true
+end sub
+
+' `value` when it is text, else "" (a row with no mark key, or a model built before the marks).
+function markText(value as dynamic) as string
+    if type(value) = "String" or type(value) = "roString"
+        return value
+    end if
+    return ""
+end function
+
+' Fire's channel panel: when the focus is on a channel's tile (the channel box), its mark, large (100 x 56 px), before the number, the name and the tag line, which move right of it; on any other focus the lines are where they were and the mark is hidden.
+sub placeChannelMark(model as object, state as object, details as object)
+    boxRow = invalid
+    if GuideIsOnChannel(state) and not m.firstVisitNote
+        found = GuideIndexOf(model, state.focus)
+        if found <> invalid
+            boxRow = model.rows[found.row]
+        end if
+    end if
+    ' With the mark shown the three lines start 112 px right and keep their right edges: the channel line ends at 796 (the clock label starts at 800), the title and the subtitle at 1136. Without it they are where they always were (x 96; 700, 1040 and 1040 wide).
+    shift = 0
+    if boxRow <> invalid
+        shift = GuideBannerMarkShift()
+        m.channelMark.markKey = markText(boxRow.lookup("markKey"))
+        m.channelMark.initials = markText(boxRow.lookup("initials"))
+    end if
+    m.channelMark.visible = boxRow <> invalid
+    lines = GuideDetailLines(shift)
+    m.channelLine.translation = [lines.channelLine.x, m.channelLine.translation[1]]
+    m.channelLine.width = lines.channelLine.width
+    m.detailTitle.translation = [lines.title.x, m.detailTitle.translation[1]]
+    m.detailTitle.width = lines.title.width
+    m.detailSubtitle.translation = [lines.subtitle.x, m.detailSubtitle.translation[1]]
+    m.detailSubtitle.width = lines.subtitle.width
 end sub
