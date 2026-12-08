@@ -2067,6 +2067,7 @@ section("4r lineup from snapshot", () => {
       ...schedulerFiles.map((name) => staged("core", name)),
       staged("core", "GapFill"),
       staged("core", "StandIn"),
+      staged("core", "MsParts"),
       staged("app", "SyntheticSnapshot"),
       staged("app", "ViewerChoices"),
       staged("app", "StandInPool"),
