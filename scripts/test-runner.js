@@ -2510,7 +2510,7 @@ jellyfinSection(
     "app/StandInPool",
   ],
   "standinpool.test.brs",
-  43,
+  50,
 );
 
 // 6c-3. The declarations of the stand-in pick on LineupTask, pinned in the source: the node cannot run headless here. What the task holds between runs is decided by
@@ -2532,6 +2532,7 @@ section("4zc3 stand-in task declarations", () => {
       [
         "the pools, their hashes and the held count are fields (the task's `m` does not outlive a run on a device, so a store held there was lost at the next run)",
         /<field id="standInPools" type="assocarray" \/>/.test(xml) &&
+          /<field id="standInTable" type="assocarray" \/>/.test(xml) &&
           /<field id="standInHashes" type="assocarray" \/>/.test(xml) &&
           /<field id="standInHeldChannels" type="integer" value="0" \/>/.test(
             xml,
@@ -2549,7 +2550,7 @@ section("4zc3 stand-in task declarations", () => {
       [
         "the lifecycle call: the cached, ok and fresh arguments, and no return between the request-only return and it",
         build !== null &&
-          /hold = StandInPoolHold\(\{ source: source, cached: reused, ok: lineup <> invalid \}\)\n\s*if hold = "replace"\n\s*packed = StandInPoolPack\(fresh\)\n\s*m\.top\.standInHashes = \{\}\n\s*m\.top\.standInPools = packed\n[\s\S]*else if hold = "clear"\n\s*m\.top\.standInHashes = \{\}\n\s*m\.top\.standInPools = \{\}/.test(
+          /hold = StandInPoolHold\(\{ source: source, cached: reused, ok: lineup <> invalid \}\)\n\s*if hold = "clear"\n\s*clearStandInPools\(\)\n\s*end if\n\s*if hold <> "replace"\n\s*traceStandInHeld\(source, reused\)\n\s*end if/.test(
             build[1],
           ) &&
           !/\breturn\b/.test(
@@ -2574,18 +2575,29 @@ section("4zc3 stand-in task declarations", () => {
             build[1].indexOf("hold = StandInPoolHold"),
       ],
       [
-        "a cached lineup is marked reused, and only a replace or a clear writes the pools (a cached run leaves the field as it is)",
+        "a cached lineup is marked reused, only a replace or a clear writes the pools (a cached run leaves the fields as they are), the pack comes after the result and the old pools go before the snapshot is read",
         build !== null &&
           /if cacheHolds\(cached, key, origin\)\n\s*reused = true/.test(
             build[1],
           ) &&
-          (build[1].match(/m\.top\.standInPools = /g) || []).length === 2,
+          (build[1].match(/m\.top\.standInPools = /g) || []).length === 1 &&
+          /sub clearStandInPools\(\)\n\s*m\.top\.standInHashes = \{\}\n\s*m\.top\.standInTable = \{\}\n\s*m\.top\.standInPools = \{\}/.test(
+            bs,
+          ) &&
+          // the pools are packed AFTER the result is handed over, and the old ones go BEFORE the snapshot is read
+          build[1].indexOf("packed = StandInPoolPack(fresh)") >
+            build[1].lastIndexOf(
+              "m.top.result = { lineup: lineup, model: model",
+            ) &&
+          /clearStandInPools\(\)\n(\s*'[^\n]*\n)*\s*snapshot = m\.top\.snapshot/.test(
+            build[1],
+          ),
       ],
       [
         "a request is taken (cleared) before its answer is written",
         answer !== null &&
           build !== null &&
-          /m\.top\.standInRequest = \{\}[\s\S]*store = StandInPoolStoreOfHeld\(m\.top\.standInPools, m\.top\.standInHashes\)[\s\S]*answer = StandInPoolAnswer\(store, request\)[\s\S]*m\.top\.standInHashes = store\.hashes[\s\S]*m\.top\.standInResult = answer/.test(
+          /m\.top\.standInRequest = \{\}[\s\S]*store = StandInPoolStoreOfHeld\(m\.top\.standInPools, m\.top\.standInTable, m\.top\.standInHashes\)[\s\S]*answer = StandInPoolAnswer\(store, request\)[\s\S]*m\.top\.standInHashes = store\.hashes[\s\S]*m\.top\.standInResult = answer/.test(
             answer[1],
           ),
       ],
@@ -6044,6 +6056,7 @@ section("6q component script closure", () => {
           "standInRequest",
           "standInResult",
           "standInPools",
+          "standInTable",
           "standInHashes",
           "standInHeldChannels",
         ].includes(f),

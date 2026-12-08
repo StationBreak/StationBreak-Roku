@@ -1,22 +1,24 @@
 ' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
 
-' What a stand-in is picked from, and the pick (Roku item 6, 6c-3). Pure: LineupTask holds the store in its own `m` and answers the scene's request here, so
-' the pool never crosses a node boundary and the render thread never hashes (docs/stand-in-pool.md).
+' What a stand-in is picked from, and the pick (Roku item 6, 6c-3). Pure: LineupTask holds the pools in its own FIELDS (packed, StandInPoolPack; not in `m`, which does not outlive
+' a run on a device) and answers the scene's request here, so the pool never crosses to the scene and the render thread never hashes (docs/stand-in-pool.md).
 '
-' The store is { hashes, channels }, made fresh by every engine build (StandInPoolStoreNew), so it belongs to exactly the entries that build kept:
+' The store a lineup run fills is { hashes, channels }, made fresh by every engine build (StandInPoolStoreNew), so it belongs to exactly the entries that build kept (what the task
+' holds between runs is the packed copy of it, below):
 '   hashes    id -> Fnv1a64 of the id, filled by the picks (StandInPickCached). STORE-PRIVATE: only StandInPoolAnswer writes it, and it is trusted as it stands, so it
 '             is never shared between stores or built by hand outside the tests. Worked out once per store, not once per pick. The hash is a pure function of the
 '             id, so a stale map could never change a pick; the store is replaced at each build so that it cannot grow past the ids of one build.
 '   channels  channel id -> { settings, entries }: the channel's settings and ARRAY OF REFERENCES to the snapshot's own entries (its whole pool, as
 '             LineupFromSnapshot keeps it through its `keep` option). One pointer an item, no copy of an entry.
-' What the task holds between builds is decided by StandInPoolHold alone, and it is held packed in a task field (StandInPoolPack).
+' What the task holds between builds is decided by StandInPoolHold alone, and it is held packed in task FIELDS (StandInPoolPack), not in the task's `m`: on a device `m` does not
+' outlive a run (stick, main 9c04bd3), a field does.
 '
 ' The pick is the reference's, over the whole pool (BuiltInScheduleSource.standInsOf): the channel's pool for the day the block starts in (the epoch pool,
 ' ChannelDay.dayPool), every airable item of it that is not excluded, in (key, id) order until the block's length is covered (StandIn.bs). Not bounded to a
 ' candidate set. Every item of a snapshot is live (the reference reads a current row for each pool item and bars the ones with none; the snapshot is the current
 ' library), so no liveness step is needed here.
 '
-' Needs StandIn.bs, EpochPool.bs, TrimWindow.bs, Timeline.bs (SchedFloorDiv) and Day.bs (SchedEpochStart).
+' Needs StandIn.bs, EpochPool.bs, TrimWindow.bs, Timeline.bs (SchedFloorDiv), Day.bs (SchedEpochStart), U64.bs (U64FromHex, U64ToHex) and Orderings.bs (SchedSort, SchedCompareIds).
 
 ' A new, empty store: what a lineup run fills through the `keep` option (`channels`) and the picks fill (`hashes`).
 function StandInPoolStoreNew() as object
@@ -43,30 +45,65 @@ function StandInPoolHold(outcome as object) as string
     return "replace"
 end function
 
-' The compact copy of a store's pools for a task field: per channel its settings and the pool's entries as parallel arrays of exactly what a pick reads (id,
-' runtimeMs, isEpisode, createdAtMs, deletedAtMs), one scalar an item and no entry object: { channels: { id: { settings, ids, runtimes, episodes, created, deleted } } }.
-' The hashes are not in it (they are held in their own field and written back after a pick). Bounded by the pools the lineup run kept (24 channels at most).
+' The compact copy of a store's pools for the task's fields. Every channel airs from (nearly) the same library, so each DISTINCT entry is kept once, in one table, and a
+' channel keeps only which entries are its own, as a bitmap (base64 text, one bit an entry of the table: about 1.3 KB a channel at 10,000 entries):
+'   pools  { channels: { id: { settings, bits } } }
+'   table  { ids, runtimes, episodes, created, deleted }: parallel arrays of exactly what a pick reads (id, runtimeMs, isEpisode, createdAtMs, deletedAtMs), in ascending id
+'          order (the canonical order of a pool, so a pick never has to sort it), one scalar an item an array, no entry object.
+' So a library of N distinct entries costs 5 N scalars plus N / 8 bytes a channel, not 5 N a channel (24 channels at most: about 24 times less). The hashes are not in it (see
+' StandInPoolStoreOfHeld). Called AFTER the lineup run has handed its result over, never before it.
 function StandInPoolPack(store as object) as object
+    unique = {}
+    for each channelId in store.channels
+        for each entry in store.channels[channelId].entries
+            unique[entry.id] = entry
+        end for
+    end for
+    ordered = []
+    for each id in unique
+        ordered.push(unique[id])
+    end for
+    ordered = SchedSort(ordered, StandInPoolCompareEntries)
+    table = { ids: [], runtimes: [], episodes: [], created: [], deleted: [] }
+    at = {}
+    for each entry in ordered
+        at[entry.id] = table.ids.count()
+        table.ids.push(entry.id)
+        table.runtimes.push(entry.runtimeMs)
+        table.episodes.push(entry.isEpisode)
+        table.created.push(entry.createdAtMs)
+        table.deleted.push(entry.deletedAtMs)
+    end for
+    masks = StandInPoolMasks()
     channels = {}
     for each channelId in store.channels
         held = store.channels[channelId]
-        packed = { settings: held.settings, ids: [], runtimes: [], episodes: [], created: [], deleted: [] }
+        bytes = CreateObject("roByteArray")
         for each entry in held.entries
-            packed.ids.push(entry.id)
-            packed.runtimes.push(entry.runtimeMs)
-            packed.episodes.push(entry.isEpisode)
-            packed.created.push(entry.createdAtMs)
-            packed.deleted.push(entry.deletedAtMs)
+            index = at[entry.id]
+            byteAt = index \ 8
+            while bytes.count() <= byteAt
+                bytes.push(0)
+            end while
+            bytes[byteAt] = bytes[byteAt] or masks[index mod 8]
         end for
-        channels[channelId] = packed
+        channels[channelId] = { settings: held.settings, bits: bytes.ToBase64String() }
     end for
-    return { channels: channels }
+    return { pools: { channels: channels }, table: table }
 end function
 
-' The store a request is answered from, made from what the task's fields hold (`held`: the packed pools, `hashes`: the field's id -> hash map), or invalid when they
-' hold no channel. The channels stay packed: StandInPoolAnswer unpacks the one it is asked about, so a pick never makes entries for the other channels.
-function StandInPoolStoreOfHeld(held as dynamic, hashes as dynamic) as dynamic
-    if type(held) <> "roAssociativeArray"
+function StandInPoolMasks() as object
+    return [1, 2, 4, 8, 16, 32, 64, 128]
+end function
+
+function StandInPoolCompareEntries(a as object, b as object) as integer
+    return SchedCompareIds(a.id, b.id)
+end function
+
+' The store a request is answered from, made from what the task's fields hold (`held`: the pools, `table`, `hashes`: id -> 16 hex digits of the id's Fnv1a64 hash), or invalid
+' when they hold no channel. Nothing is unpacked here: StandInPoolAnswer makes the entries of the ONE channel it is asked about.
+function StandInPoolStoreOfHeld(held as dynamic, table as dynamic, hashes as dynamic) as dynamic
+    if type(held) <> "roAssociativeArray" or type(table) <> "roAssociativeArray"
         return invalid
     end if
     if type(held.channels) <> "roAssociativeArray"
@@ -75,30 +112,58 @@ function StandInPoolStoreOfHeld(held as dynamic, hashes as dynamic) as dynamic
     if held.channels.count() = 0
         return invalid
     end if
-    store = { hashes: {}, channels: held.channels }
+    store = { hashes: {}, channels: held.channels, table: table }
     if type(hashes) = "roAssociativeArray"
         store.hashes = hashes
     end if
     return store
 end function
 
-' The entries of one channel of the store: as kept by a lineup run (`entries`), or unpacked from the compact copy (StandInPoolPack). invalid for a channel that is neither.
-function StandInPoolEntriesOf(channel as object) as dynamic
+' The entries of one channel of the store: as kept by a lineup run (`entries`), or made from the table by the channel's bitmap. invalid for a channel that is neither, or whose
+' table or bitmap is not well formed (a request is then answered none).
+function StandInPoolEntriesOf(store as object, channel as object) as dynamic
     if type(channel.entries) = "roArray"
         return channel.entries
     end if
-    if type(channel.ids) <> "roArray" or type(channel.runtimes) <> "roArray" or type(channel.episodes) <> "roArray" or type(channel.created) <> "roArray" or type(channel.deleted) <> "roArray"
+    table = store.table
+    if type(table) <> "roAssociativeArray" or type(channel.bits) <> "String" and type(channel.bits) <> "roString"
         return invalid
     end if
-    count = channel.ids.count()
-    if channel.runtimes.count() <> count or channel.episodes.count() <> count or channel.created.count() <> count or channel.deleted.count() <> count
+    if type(table.ids) <> "roArray" or type(table.runtimes) <> "roArray" or type(table.episodes) <> "roArray" or type(table.created) <> "roArray" or type(table.deleted) <> "roArray"
         return invalid
     end if
+    count = table.ids.count()
+    if table.runtimes.count() <> count or table.episodes.count() <> count or table.created.count() <> count or table.deleted.count() <> count
+        return invalid
+    end if
+    bytes = CreateObject("roByteArray")
+    bytes.FromBase64String(channel.bits)
+    masks = StandInPoolMasks()
     entries = []
     for index = 0 to count - 1
-        entries.push({ id: channel.ids[index], runtimeMs: channel.runtimes[index], isEpisode: channel.episodes[index], createdAtMs: channel.created[index], deletedAtMs: channel.deleted[index] })
+        byteAt = index \ 8
+        if byteAt >= bytes.count()
+            exit for
+        end if
+        if (bytes[byteAt] and masks[index mod 8]) <> 0
+            entries.push({ id: table.ids[index], runtimeMs: table.runtimes[index], isEpisode: table.episodes[index], createdAtMs: table.created[index], deletedAtMs: table.deleted[index] })
+        end if
     end for
     return entries
+end function
+
+' The hashes a pick needs, from the held ones (id -> 16 hex digits): { id: U64 } for the entries that have one. A held value that is not 16 hex digits is not used.
+function StandInPoolHashesOf(held as object, entries as object) as object
+    out = {}
+    for each entry in entries
+        text = held[entry.id]
+        if type(text) = "String" or type(text) = "roString"
+            if Len(text) = 16
+                out[entry.id] = U64FromHex(text)
+            end if
+        end if
+    end for
+    return out
 end function
 
 ' What a run of the lineup task does with its request field when it starts: { answer, only }. `answer` is true when a request is waiting. `only` is true when the request says so
@@ -158,7 +223,7 @@ function StandInPoolAnswer(store as dynamic, request as dynamic) as object
     end if
     ' The day the block starts in, in the channel's own epoch (the reference's channelDays(at)); the same arithmetic as the lineup's days.
     n = SchedFloorDiv(blockStartMs + settings.offsetMs - settings.startMs, settings.epochMs)
-    entries = StandInPoolEntriesOf(channel)
+    entries = StandInPoolEntriesOf(store, channel)
     if entries = invalid
         return none
     end if
@@ -172,7 +237,20 @@ function StandInPoolAnswer(store as dynamic, request as dynamic) as object
             exclude[id] = true
         end if
     end for
-    picked = StandInPickCached(settings, n, SchedTrimWindow(built.value, n, {}), blockStartMs, lengthMs, exclude, store.hashes)
+    ' A packed store holds its hashes as text (a field holds scalars): the ones this channel's entries have are read as numbers for the pick, and the new ones are written back as text.
+    hashes = store.hashes
+    packed = store.table <> invalid
+    if packed
+        hashes = StandInPoolHashesOf(store.hashes, entries)
+    end if
+    picked = StandInPickCached(settings, n, SchedTrimWindow(built.value, n, {}), blockStartMs, lengthMs, exclude, hashes)
+    if packed
+        for each id in hashes
+            if not store.hashes.doesExist(id)
+                store.hashes[id] = U64ToHex(hashes[id])
+            end if
+        end for
+    end if
     items = []
     for each entry in picked
         items.push({ id: entry.id, runtimeMs: entry.runtimeMs })

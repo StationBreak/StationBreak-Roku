@@ -52,7 +52,9 @@ sub build()
             stats = cached.stats
             reason = cached.reason
         else
-            ' The held pools are a compact copy (StandInPoolPack: no reference to the snapshot), so nothing here keeps an old copy of the snapshot alive.
+            ' The pools of the last build go BEFORE this build reads its own copy of the snapshot, so the fields never hold a copy beside the new build's. (They are a compact copy,
+            ' StandInPoolPack, with no reference to the snapshot; a stand-in request that comes during the build is answered none, as before a first build.)
+            clearStandInPools()
             ' The made-up library is built only here (it takes seconds on the interpreter), never for a cached lineup.
             snapshot = m.top.snapshot
             if source = "synthetic"
@@ -111,25 +113,15 @@ sub build()
             end if
         end if
     end if
-    ' What the stand-in is picked from after this run (StandInPool.bs decides): a fresh pack in the field, the one it holds for a cached lineup, none for a refusal or the demo lineup.
+    ' What the stand-in is picked from after this run (StandInPool.bs decides): the pools of this build (packed AFTER the result is handed over, below), the ones the fields hold
+    ' for a cached lineup, none for a refusal or the demo lineup.
     hold = StandInPoolHold({ source: source, cached: reused, ok: lineup <> invalid })
-    if hold = "replace"
-        packed = StandInPoolPack(fresh)
-        m.top.standInHashes = {}
-        m.top.standInPools = packed
-        m.top.standInHeldChannels = packed.channels.count()
-    else if hold = "clear"
-        m.top.standInHashes = {}
-        m.top.standInPools = {}
-        m.top.standInHeldChannels = 0
+    if hold = "clear"
+        clearStandInPools()
     end if
-    ' Debug builds: what the task holds for a stand-in pick after this run: the source word, whether the lineup was reused from the cache, and the channels held (0 when none).
-    heldChannels = m.top.standInHeldChannels
-    cachedWord = "built"
-    if reused
-        cachedWord = "cached"
+    if hold <> "replace"
+        traceStandInHeld(source, reused)
     end if
-    JfDebugTrace("standin:task:held", { reason: JfDebugWord(source + cachedWord) }, heldChannels)
     if lineup = invalid and source = "snapshot"
         ' A real library the engine refused: NO stand-in (its item ids are made up and must never reach a server). The scene shows a fixed line.
         JfDebugTrace("lineup:buildms", invalid, clock.TotalMilliseconds())
@@ -144,6 +136,33 @@ sub build()
     model = GuideBuildModel(lineup, nowMs, GuideWindowSpanMs())
     JfDebugTrace("lineup:buildms", invalid, clock.TotalMilliseconds())
     m.top.result = { lineup: lineup, model: model, source: source, stats: stats, reason: reason, revision: revision, account: account }
+    ' Packing the pools takes time on a device and the guide does not wait for it: it runs after the result is out, and the next request reads what it left.
+    if hold = "replace"
+        packed = StandInPoolPack(fresh)
+        m.top.standInHashes = {}
+        m.top.standInTable = packed.table
+        m.top.standInPools = packed.pools
+        m.top.standInHeldChannels = packed.pools.channels.count()
+        traceStandInHeld(source, reused)
+    end if
+end sub
+
+' The fields hold no stand-in pools (a refusal, the demo lineup, or the start of a build).
+sub clearStandInPools()
+    m.top.standInHashes = {}
+    m.top.standInTable = {}
+    m.top.standInPools = {}
+    m.top.standInHeldChannels = 0
+end sub
+
+' Debug builds: what the task holds for a stand-in pick after this run: the source word, whether the lineup was reused from the cache, and the channels held (0 when none).
+sub traceStandInHeld(source as string, reused as boolean)
+    heldChannels = m.top.standInHeldChannels
+    cachedWord = "built"
+    if reused
+        cachedWord = "cached"
+    end if
+    JfDebugTrace("standin:task:held", { reason: JfDebugWord(source + cachedWord) }, heldChannels)
 end sub
 
 ' The stored choices of the signed-in account (the made-up library's own account for "synthetic"); [] when there are none or no account.
@@ -192,8 +211,9 @@ sub answerStandIn()
     end if
     m.top.standInRequest = {}
     clock = CreateObject("roTimespan")
-    ' The pools come from the fields (a field read copies, so the pack is read once a request, never once a minute).
-    store = StandInPoolStoreOfHeld(m.top.standInPools, m.top.standInHashes)
+    ' The pools come from the fields (a field read copies, so they are read once a request, never once a minute; the table is the one big read: one scalar an item an array, once, not
+    ' once a channel).
+    store = StandInPoolStoreOfHeld(m.top.standInPools, m.top.standInTable, m.top.standInHashes)
     storeChannels = invalid
     hashed = 0
     if store <> invalid
