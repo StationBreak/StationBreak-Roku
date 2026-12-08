@@ -220,8 +220,10 @@ sub answerStandIn()
         storeChannels = store.channels.count()
         hashed = store.hashes.count()
     end if
-    ' Debug builds: the type of the request's time part as it arrived (a plain word), so a Float on a device shows.
-    JfDebugTrace("standin:task:parttype", { reason: JfDebugWord(type(request.blockStartHi)) }, invalid)
+    ' Debug builds: the type of each of the request's four time parts as it arrived, one letter each (I Integer, F Float, D Double, X other), so a Float on a device shows.
+    JfDebugTrace("standin:task:parttype", { reason: partTypeWord(request) }, invalid)
+    ' The packed table is read back from the task's own field: the type of one created and one deleted time (a Double is expected; roFloat would mean the field cut it to 24 bits, unverified on a device).
+    JfDebugTrace("standin:task:tabletype", { reason: tableTypeWord(m.top.standInTable) }, invalid)
     answer = StandInPoolAnswer(store, request)
     ' The hashes the pick worked out are written back, so the next request (a new run) does not hash the pool again.
     if store <> invalid
@@ -238,3 +240,39 @@ sub answerStandIn()
     JfDebugTrace("standin:task:answer", { reason: answerWord }, clock.TotalMilliseconds())
     m.top.standInResult = answer
 end sub
+
+function partTypeWord(request as object) as string
+    word = ""
+    for each key in ["blockStartHi", "blockStartLo", "lengthHi", "lengthLo"]
+        kind = type(request[key])
+        if kind = "Integer" or kind = "roInt" or kind = "roInteger"
+            word = word + "I"
+        else if kind = "Float" or kind = "roFloat"
+            word = word + "F"
+        else if kind = "Double" or kind = "roDouble"
+            word = word + "D"
+        else
+            word = word + "X"
+        end if
+    end for
+    return word
+end function
+
+' "created" and "deleted" then the types of table.created[0] and table.deleted[0] as plain words (invalid for a missing or empty one).
+function tableTypeWord(table as dynamic) as string
+    created = "none"
+    deleted = "none"
+    if type(table) = "roAssociativeArray"
+        if type(table.created) = "roArray"
+            if table.created.count() > 0
+                created = type(table.created[0])
+            end if
+        end if
+        if type(table.deleted) = "roArray"
+            if table.deleted.count() > 0
+                deleted = type(table.deleted[0])
+            end if
+        end if
+    end if
+    return "created" + created + "deleted" + deleted
+end function

@@ -395,6 +395,8 @@ sub Main()
     ' What a run does with the request field (StandInPoolRunStep): answer a waiting request, and with `only: true` (a real true) end there.
     check("no request is nothing to answer", not StandInPoolRunStep(invalid).answer and not StandInPoolRunStep({}).answer and not StandInPoolRunStep("x").answer)
     check("an empty request never makes a request-only run", not StandInPoolRunStep({}).only and not StandInPoolRunStep(invalid).only)
+    partsChecks()
+    packedTableChecks()
     crossingChecks(storeOf(poolOf(12)))
     check("a request without only is answered and the lineup is built after", StandInPoolRunStep({ requestId: 1 }).answer and not StandInPoolRunStep({ requestId: 1 }).only)
     check("a request with only true is answered and ends the run", StandInPoolRunStep({ requestId: 1, only: true }).answer and StandInPoolRunStep({ requestId: 1, only: true }).only)
@@ -433,6 +435,70 @@ function crossed(value as dynamic) as dynamic
     return value
 end function
 
+' MsPartsOf and MsPartsJoin: the round trip, and every refusal (a bad time is a refusal, never a hang or an overflow).
+sub partsChecks()
+    for each ms in [0#, 1#, 999999#, 1000000#, 1999999#, 1760003723457#, 4000000000000#]
+        parts = MsPartsOf(ms)
+        check("parts round trip " + ms.toStr(), MsPartsJoin(parts.hi, parts.lo) = ms and type(parts.hi) = "Integer" and type(parts.lo) = "Integer" and parts.lo >= 0 and parts.lo <= 999999)
+    end for
+    inf = 1#
+    for tens = 1 to 400
+        inf = inf * 10#
+    end for
+    for each bad in [["past the cap", 4000000000001#], ["negative", -1#], ["a huge time", 9007199254740992#], ["infinity", inf], ["minus infinity", -inf], ["NaN", inf - inf]]
+        parts = MsPartsOf(bad[1])
+        check("MsPartsOf of " + bad[0] + " returns at once, a pair the join refuses", MsPartsJoin(parts.hi, parts.lo) = invalid)
+    end for
+    for each bad in [["a Float hi", CSng(5), 0], ["a Float lo", 5, CSng(7)], ["a LongInteger hi", 5&, 0], ["a LongInteger lo", 5, 7&], ["a Boolean hi", true, 0], ["a Boolean lo", 5, true], ["a Double hi", 5#, 0], ["a Double lo", 5, 7#], ["text hi", "5", 0], ["no hi", invalid, 0], ["lo 1000000", 5, 1000000], ["lo -1", 5, -1], ["hi -1", -1, 0]]
+        check("the join refuses " + bad[0], MsPartsJoin(bad[1], bad[2]) = invalid)
+    end for
+    check("the join takes Integers", MsPartsJoin(5, 7) = 5000007#)
+end sub
+
+' A Double rounded to what a single-precision Float holds (24 bits), as a Double. The headless interpreter's CSng clamps past 32 bits (CSng(1760003723457#) reads 2147484000), so it cannot show the
+' size of the loss; this does, by rounding to a multiple of 2^(e-23) where 2^e <= x < 2^(e+1).
+function floatRound(x as double) as double
+    if x <= 0# or x < 16777216#
+        return x
+    end if
+    unit = 1#
+    while unit * 16777216# <= x
+        unit = unit * 2#
+    end while
+    shift = 4503599627370496#
+    return ((x / unit + shift) - shift) * unit
+end function
+
+' What a field would do to the packed table if it cut a Double to a Float (the model of crossed(), applied to the table the task keeps in its own field). UNVERIFIED on a stick: this shows what
+' would differ, it is no proof that it does. Created and deleted times are epoch ms (about 1.7e12); a Float holds them to about 2 minutes (131072 ms).
+sub packedTableChecks()
+    source = StandInPoolStoreNew()
+    entries = poolOf(12)
+    entries[2].createdAtMs = 1760003723457#
+    entries[3].deletedAtMs = 1760003723457#
+    source.channels["starter:test"] = { settings: settingsOf(), entries: entries }
+    table = StandInPoolPack(source).table
+    cut = crossed(table)
+    check("model: a created time held as a Double reads back as a Float", type(table.created[2]) = "Double" and type(cut.created[2]) = "Float")
+    check("model: a runtime of an hour is exact as a Float", cut.runtimes[0] = table.runtimes[0] and floatRound(3600000#) = 3600000#)
+    check("model: an epoch ms time rounded to 24 bits is minutes-scale off, not the time", floatRound(1760003723457#) <> 1760003723457# and abs(floatRound(1760003723457#) - 1760003723457#) <= 65536#)
+    print "     epoch ms through a Float: " + Str(floatRound(1760003723457#) - 1760003723457#) + " ms off"
+    ' Would the pick change? The same store with created and deleted rounded to 24 bits, for a day whose edge is near an entry's time.
+    rounded = StandInPoolPack(source).table
+    for index = 0 to rounded.ids.count() - 1
+        if rounded.created[index] <> invalid
+            rounded.created[index] = floatRound(rounded.created[index])
+        end if
+        if rounded.deleted[index] <> invalid
+            rounded.deleted[index] = floatRound(rounded.deleted[index])
+        end if
+    end for
+    pools = StandInPoolPack(source).pools
+    exact = StandInPoolAnswer(StandInPoolStoreOfHeld(pools, StandInPoolPack(source).table, {}), requestOf(1760003723457#, 3# * hourMs(), []))
+    lossy = StandInPoolAnswer(StandInPoolStoreOfHeld(pools, rounded, {}), requestOf(1760003723457#, 3# * hourMs(), []))
+    print "     pick with the table's times rounded to Floats is the same as exact: " + sameList(idsOf(exact.items), idsOf(lossy.items)).toStr()
+end sub
+
 sub crossingChecks(store as object)
     ' A block start that is not a whole minute, as an epoch time in ms (a Float of it is minutes off).
     start = 1760003723457#
@@ -441,7 +507,7 @@ sub crossingChecks(store as object)
     cover = StandInRunNew("starter:test", start, finish, "dead", start, 1)
     asked = StandInRunRequest(cover)
     check("the request has no Double in it (a Double does not cross exactly)", type(asked.blockStartHi) = "Integer" and type(asked.blockStartLo) = "Integer" and type(asked.lengthHi) = "Integer" and type(asked.lengthLo) = "Integer" and type(asked.requestId) = "Integer")
-    check("a Float is not the time (the premise: it is minutes off)", CDbl(CSng(start)) <> start and abs(CDbl(CSng(start)) - start) > 60000#)
+    check("a Float is not the time (the premise: it holds an epoch ms to about 2 minutes)", floatRound(start) <> start)
     arrived = crossed(asked)
     check("the parts arrive as they were sent", arrived.blockStartHi = asked.blockStartHi and arrived.blockStartLo = asked.blockStartLo and arrived.lengthHi = asked.lengthHi and arrived.lengthLo = asked.lengthLo)
     check("the parts make the exact block start and length", MsPartsJoin(arrived.blockStartHi, arrived.blockStartLo) = start and MsPartsJoin(arrived.lengthHi, arrived.lengthLo) = 9000000#)

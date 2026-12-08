@@ -207,7 +207,7 @@ end function
 ' The most a block's start can be (about the year 2096) and the longest a stand-in is asked for is the channel's own day: a request outside them is refused, so
 ' the day arithmetic below (SchedFloorDiv) is never handed a time it would loop on.
 function StandInPoolMaxBlockStartMs() as double
-    return 4000000000000#
+    return MsPartsMaxMs()
 end function
 
 ' The answer to a request { requestId, channelId, blockStartHi, blockStartLo and lengthHi, lengthLo (Integers, MsPartsOf: the block start, 0 to StandInPoolMaxBlockStartMs, and the length, over 0, at most the channel's day), exclude (an array of
