@@ -3170,7 +3170,7 @@ jellyfinSection(
   "jellyfin errors",
   ["jellyfin/JfAddress", "jellyfin/JfErrors"],
   "jferrors.test.brs",
-  85,
+  90,
 );
 
 jellyfinSection(
