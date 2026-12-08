@@ -577,7 +577,7 @@ sub testStandInKept(snapshot as object, kept as object, lineup as object)
     store.channels = kept
     channel = lineup.channels[0]
     blockStart = lineup.nowMs
-    request = { requestId: 9, channelId: channel.id, blockStartMs: blockStart, lengthMs: 7200000#, exclude: [] }
+    request = { requestId: 9, channelId: channel.id, blockStartHi: MsPartsOf(blockStart).hi, blockStartLo: MsPartsOf(blockStart).lo, lengthHi: 7, lengthLo: 200000, exclude: [] }
     answer = StandInPoolAnswer(store, request)
     check("the answer over the real pool is ok and fills the block", answer.ok and answer.requestId = 9 and answer.items.count() >= 1)
     coveredMs = 0#
