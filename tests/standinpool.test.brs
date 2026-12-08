@@ -184,18 +184,39 @@ sub Main()
     ' The cache never changes what is picked.
     check("a warm cache and a cold one give the same pick", sameList(idsOf(StandInPoolAnswer(cached, requestOf(blockStart, 3# * hourMs(), [])).items), idsOf(answer.items)))
 
-    ' The store lifecycle (StandInPoolOnBuild): what the task holds after a lineup run.
-    held = storeOf(poolOf(3))
-    fresh = storeOf(poolOf(4))
-    check("a fresh build of a real snapshot holds its fresh store, the old one dropped", StandInPoolOnBuild(held, { source: "snapshot", cached: false, ok: true, fresh: fresh }).channels["starter:test"].entries.count() = 4)
-    check("a fresh build over the made-up library does too", StandInPoolOnBuild(held, { source: "synthetic", cached: false, ok: true, fresh: fresh }).channels["starter:test"].entries.count() = 4)
-    check("a cached lineup keeps the store the task holds, with its hashes", StandInPoolOnBuild(cached, { source: "snapshot", cached: true, ok: true, fresh: invalid }).hashes.count() = 12)
-    check("a refusal drops the store", StandInPoolOnBuild(held, { source: "snapshot", cached: false, ok: false, fresh: fresh }) = invalid)
-    check("a cached refusal drops it too", StandInPoolOnBuild(held, { source: "snapshot", cached: true, ok: false, fresh: invalid }) = invalid)
-    check("the demo lineup holds no store (its ids are made up), cached or not", StandInPoolOnBuild(held, { source: "demo", cached: false, ok: true, fresh: invalid }) = invalid and StandInPoolOnBuild(held, { source: "demo", cached: true, ok: true, fresh: invalid }) = invalid)
-    check("a source that is not one of the three holds none", StandInPoolOnBuild(held, { source: "", cached: false, ok: true, fresh: fresh }) = invalid)
-    check("nothing held and a cached lineup holds nothing", StandInPoolOnBuild(invalid, { source: "snapshot", cached: true, ok: true, fresh: invalid }) = invalid)
-    check("no store answers nothing, whatever was held before (a demo lineup cannot be answered from a stale store)", not StandInPoolAnswer(StandInPoolOnBuild(held, { source: "demo", cached: false, ok: true, fresh: invalid }), requestOf(blockStart, 3600000#, [])).ok)
+    ' What the task does with the held pools after a lineup run (StandInPoolHold).
+    check("a fresh build of a real snapshot replaces the pools", StandInPoolHold({ source: "snapshot", cached: false, ok: true }) = "replace")
+    check("a fresh build over the made-up library does too", StandInPoolHold({ source: "synthetic", cached: false, ok: true }) = "replace")
+    check("a cached lineup keeps what the task holds", StandInPoolHold({ source: "snapshot", cached: true, ok: true }) = "keep")
+    check("a refusal clears the pools", StandInPoolHold({ source: "snapshot", cached: false, ok: false }) = "clear")
+    check("a cached refusal clears them too", StandInPoolHold({ source: "snapshot", cached: true, ok: false }) = "clear")
+    check("the demo lineup holds no pools (its ids are made up), cached or not", StandInPoolHold({ source: "demo", cached: false, ok: true }) = "clear" and StandInPoolHold({ source: "demo", cached: true, ok: true }) = "clear")
+    check("a source that is not one of the three clears them", StandInPoolHold({ source: "", cached: false, ok: true }) = "clear")
+
+    ' The pools survive the task's runs: they are held packed, in a field, and a run's store is made from the field alone (on a device the task's `m` does not outlive a run: stick, main 9c04bd3).
+    ' A field copies what it holds, so the field is simulated by a round trip through JSON (nothing but values survive it) and each "run" starts with nothing else in hand.
+    source = storeOf(poolOf(12))
+    source.channels["starter:test"].entries[4].deletedAtMs = 5000#
+    field = ParseJson(FormatJson(StandInPoolPack(source)))
+    check("the packed pools hold one array of each kind a channel, not entry objects", field.channels["starter:test"].ids.count() = 12 and field.channels["starter:test"].entries = invalid)
+    fieldHashes = {}
+    runOne = StandInPoolStoreOfHeld(field, fieldHashes)
+    firstAnswer = StandInPoolAnswer(runOne, requestOf(blockStart, 3# * hourMs(), []))
+    check("a run made from the field answers", firstAnswer.ok and firstAnswer.items.count() = 3)
+    check("the packed pools answer as the store they were packed from", sameList(idsOf(firstAnswer.items), idsOf(StandInPoolAnswer(source, requestOf(blockStart, 3# * hourMs(), [])).items)))
+    fieldHashes = runOne.hashes
+    check("the first run's hashes are written back", fieldHashes.count() = 11)
+    runTwo = StandInPoolStoreOfHeld(field, fieldHashes)
+    secondAnswer = StandInPoolAnswer(runTwo, requestOf(blockStart, 3# * hourMs(), []))
+    check("a second run, from the field alone, gives the same answer", sameList(idsOf(secondAnswer.items), idsOf(firstAnswer.items)))
+    check("a second run hashes nothing the first did", runTwo.hashes.count() = 11)
+    check("a deleted entry stays out of the pick after packing", StandInPoolAnswer(runTwo, requestOf(blockStart, 24# * hourMs(), [])).items.count() = 11)
+    check("no pools in the field is no store", StandInPoolStoreOfHeld({}, {}) = invalid and StandInPoolStoreOfHeld(invalid, invalid) = invalid and StandInPoolStoreOfHeld({ channels: {} }, {}) = invalid)
+    check("no store answers nothing (a cleared field cannot answer from a stale store)", not StandInPoolAnswer(StandInPoolStoreOfHeld({}, {}), requestOf(blockStart, 3600000#, [])).ok)
+    bent = ParseJson(FormatJson(StandInPoolPack(source)))
+    bent.channels["starter:test"].runtimes.pop()
+    check("pools whose arrays differ in length answer nothing", not StandInPoolAnswer(StandInPoolStoreOfHeld(bent, {}), requestOf(blockStart, 3600000#, [])).ok)
+    check("the request's checks still hold on a packed store", not StandInPoolAnswer(runTwo, { requestId: 4, channelId: "starter:test", blockStartMs: -1#, lengthMs: 3600000#, exclude: [] }).ok and StandInPoolAnswer(runTwo, requestOf(blockStart, 3600000#, [])).requestId = 5)
 
     ' Cost, logged only (a wall-clock assertion would flake on a loaded machine; the count of hashes worked out is asserted above instead): the first pick over a pool hashes
     ' every id (about 32 ms an item headless, docs/stand-in-pool.md); a pick after that does not.

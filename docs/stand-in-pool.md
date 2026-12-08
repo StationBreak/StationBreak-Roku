@@ -66,13 +66,18 @@ This slice changes no behaviour: it adds this note, the two checks of the point 
 - The lineup run keeps, per channel, its settings and an ARRAY OF REFERENCES to the snapshot's own entries (`LineupFromSnapshot`'s `keep` option);
   nothing is copied and nothing goes through a field. The pool of the pick is the channel's epoch pool for the day the block starts in
   (`EpochPoolBuildSorted`, as the reference's `ChannelDay.dayPool`).
-- The pools and the id hashes live in one store, made fresh by every engine build and held in the task's own `m` (`StandInPoolOnBuild` decides what is
-  held: a fresh build holds its new store; a cached lineup keeps the one held; a refusal, or the demo lineup, holds none). The scene swaps the snapshot
-  without bumping `snapshotRevision` (it only clears the lineup cache), so nothing in the task can tell that a rebuild is the same snapshot; the store is
-  therefore replaced at each engine build rather than keyed. The cost: after a rebuild (a new snapshot, or the half hour turning over) the first pick hashes
-  again. The hash of an id is a pure function of the id, so a stale map could never change a pick, but replacing the store also stops it growing.
-- The hash of each id is cached in the store (`StandInPickCached`; its `hashes` map is store-private, only `StandInPoolAnswer` writes it): the first pick
-  over a pool hashes it, later picks read it.
+- The pools are held in the task's FIELDS, not in its `m`. Stick, main 9c04bd3: the store a first run built (5 channels) was gone on every later run (`standin:task:held`
+  `snapshotcached` with none), so a request-only run answered none at once. On a device the task's `m` does not outlive a run; a field does. The lineup run keeps
+  the pools by reference as before (`keep`), and when the run ends packs them (`StandInPoolPack`) into the field `standInPools`: per channel the settings and parallel
+  arrays of id, runtime, kind and created and deleted times (what the pick reads), no entry objects, no reference to the snapshot. `StandInPoolHold` decides what the
+  field holds: a fresh build replaces it (and empties `standInHashes`); a cached lineup keeps it; a refusal, or the demo lineup, clears it. The count of channels held
+  is the field `standInHeldChannels` (read by the trace, so a cached run reports the real count without copying the pools). A request reads the pack once
+  (a field read copies), and only the asked channel's entries are made (`StandInPoolEntriesOf`). The scene swaps the snapshot without bumping `snapshotRevision`
+  (it only clears the lineup cache), so nothing in the task can tell that a rebuild is the same snapshot; the pools are therefore replaced at each engine build
+  rather than keyed. Memory: one scalar an item a channel in each of five arrays, held once in the field plus one copy while a request reads it.
+- The hash of each id is cached (`StandInPickCached`; the `hashes` map is store-private, only `StandInPoolAnswer` writes it) and written back to the field
+  `standInHashes` after a request, so the first pick over a pool hashes it and later picks, in later runs, read it. The hash is a pure function of the id, so a stale
+  map could never change a pick; emptying it at each build also stops it growing.
 - A request is refused (`ok: false`, its `requestId` still echoed) when it is malformed, names a channel the store does not hold, has a block start that is
   not a finite number in 0 to `StandInPoolMaxBlockStartMs()` (4e12 ms, about the year 2096) or a length that is not over 0 and at most the channel's day. The
   range matters: `SchedFloorDiv` loops for a time near 2^53 or beyond, or infinity, and a task `STOP` does not interrupt a running loop, so the lineup would

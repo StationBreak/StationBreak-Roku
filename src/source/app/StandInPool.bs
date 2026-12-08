@@ -9,7 +9,7 @@
 '             id, so a stale map could never change a pick; the store is replaced at each build so that it cannot grow past the ids of one build.
 '   channels  channel id -> { settings, entries }: the channel's settings and ARRAY OF REFERENCES to the snapshot's own entries (its whole pool, as
 '             LineupFromSnapshot keeps it through its `keep` option). One pointer an item, no copy of an entry.
-' What the task holds between builds is decided by StandInPoolOnBuild alone.
+' What the task holds between builds is decided by StandInPoolHold alone, and it is held packed in a task field (StandInPoolPack).
 '
 ' The pick is the reference's, over the whole pool (BuiltInScheduleSource.standInsOf): the channel's pool for the day the block starts in (the epoch pool,
 ' ChannelDay.dayPool), every airable item of it that is not excluded, in (key, id) order until the block's length is covered (StandIn.bs). Not bounded to a
@@ -23,22 +23,82 @@ function StandInPoolStoreNew() as object
     return { hashes: {}, channels: {} }
 end function
 
-' The store the task holds after a lineup run: `outcome` is { source ("snapshot", "synthetic" or "demo"), cached (the engine's answer was reused, nothing was kept
-' afresh), ok (a lineup was chosen), fresh (the new store the run filled, or invalid) }.
-'   - a run that built afresh and chose a lineup: its fresh store (the old one, its pools and its hashes, is dropped);
-'   - a run that reused a cached lineup: the store the task already holds (the cache is dropped by the scene whenever it swaps the snapshot, so it still fits);
-'   - a refusal, or no real snapshot (the demo lineup, whose ids are made up): no store, so nothing a stale store knows can answer for it.
-function StandInPoolOnBuild(previous as dynamic, outcome as object) as dynamic
+' What the task does with the held pools after a lineup run: "replace" them with this run's fresh store (packed), "keep" what the field holds, or "clear" it. `outcome` is
+' { source ("snapshot", "synthetic" or "demo"), cached (the engine's answer was reused, nothing was kept afresh), ok (a lineup was chosen) }.
+'   - a run that built afresh and chose a lineup: replace (the old pools and hashes are dropped);
+'   - a run that reused a cached lineup: keep (the cache is dropped by the scene whenever it swaps the snapshot, so the held pools still fit);
+'   - a refusal, or no real snapshot (the demo lineup, whose ids are made up): clear, so nothing a stale store knows can answer for it.
+' The pools are held in a task FIELD, not in the task's `m`: on a device `m` does not survive from one run of the task to the next (stick, main 9c04bd3: the store built
+' by the first run was gone on every later run), a field does.
+function StandInPoolHold(outcome as object) as string
     if outcome.source <> "snapshot" and outcome.source <> "synthetic"
-        return invalid
+        return "clear"
     end if
     if not outcome.ok
-        return invalid
+        return "clear"
     end if
     if outcome.cached
-        return previous
+        return "keep"
     end if
-    return outcome.fresh
+    return "replace"
+end function
+
+' The compact copy of a store's pools for a task field: per channel its settings and the pool's entries as parallel arrays of exactly what a pick reads (id,
+' runtimeMs, isEpisode, createdAtMs, deletedAtMs), one scalar an item and no entry object: { channels: { id: { settings, ids, runtimes, episodes, created, deleted } } }.
+' The hashes are not in it (they are held in their own field and written back after a pick). Bounded by the pools the lineup run kept (24 channels at most).
+function StandInPoolPack(store as object) as object
+    channels = {}
+    for each channelId in store.channels
+        held = store.channels[channelId]
+        packed = { settings: held.settings, ids: [], runtimes: [], episodes: [], created: [], deleted: [] }
+        for each entry in held.entries
+            packed.ids.push(entry.id)
+            packed.runtimes.push(entry.runtimeMs)
+            packed.episodes.push(entry.isEpisode)
+            packed.created.push(entry.createdAtMs)
+            packed.deleted.push(entry.deletedAtMs)
+        end for
+        channels[channelId] = packed
+    end for
+    return { channels: channels }
+end function
+
+' The store a request is answered from, made from what the task's fields hold (`held`: the packed pools, `hashes`: the field's id -> hash map), or invalid when they
+' hold no channel. The channels stay packed: StandInPoolAnswer unpacks the one it is asked about, so a pick never makes entries for the other channels.
+function StandInPoolStoreOfHeld(held as dynamic, hashes as dynamic) as dynamic
+    if type(held) <> "roAssociativeArray"
+        return invalid
+    end if
+    if type(held.channels) <> "roAssociativeArray"
+        return invalid
+    end if
+    if held.channels.count() = 0
+        return invalid
+    end if
+    store = { hashes: {}, channels: held.channels }
+    if type(hashes) = "roAssociativeArray"
+        store.hashes = hashes
+    end if
+    return store
+end function
+
+' The entries of one channel of the store: as kept by a lineup run (`entries`), or unpacked from the compact copy (StandInPoolPack). invalid for a channel that is neither.
+function StandInPoolEntriesOf(channel as object) as dynamic
+    if type(channel.entries) = "roArray"
+        return channel.entries
+    end if
+    if type(channel.ids) <> "roArray" or type(channel.runtimes) <> "roArray" or type(channel.episodes) <> "roArray" or type(channel.created) <> "roArray" or type(channel.deleted) <> "roArray"
+        return invalid
+    end if
+    count = channel.ids.count()
+    if channel.runtimes.count() <> count or channel.episodes.count() <> count or channel.created.count() <> count or channel.deleted.count() <> count
+        return invalid
+    end if
+    entries = []
+    for index = 0 to count - 1
+        entries.push({ id: channel.ids[index], runtimeMs: channel.runtimes[index], isEpisode: channel.episodes[index], createdAtMs: channel.created[index], deletedAtMs: channel.deleted[index] })
+    end for
+    return entries
 end function
 
 ' What a run of the lineup task does with its request field when it starts: { answer, only }. `answer` is true when a request is waiting. `only` is true when the request says so
@@ -98,7 +158,11 @@ function StandInPoolAnswer(store as dynamic, request as dynamic) as object
     end if
     ' The day the block starts in, in the channel's own epoch (the reference's channelDays(at)); the same arithmetic as the lineup's days.
     n = SchedFloorDiv(blockStartMs + settings.offsetMs - settings.startMs, settings.epochMs)
-    built = EpochPoolBuildSorted(EpochPoolInputsOfSettings(settings), channel.entries, SchedEpochStart(settings, n))
+    entries = StandInPoolEntriesOf(channel)
+    if entries = invalid
+        return none
+    end if
+    built = EpochPoolBuildSorted(EpochPoolInputsOfSettings(settings), entries, SchedEpochStart(settings, n))
     if not built.ok
         return none
     end if
