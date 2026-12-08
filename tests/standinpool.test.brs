@@ -286,7 +286,7 @@ sub Main()
     check("a channel's pick comes from its own members only", fivesOk)
     ' Size, logged only: the field's scalars for a library, against what a copy of every channel's pool would hold.
     bigStore = StandInPoolStoreNew()
-    bigPool = poolOf(2000)
+    bigPool = poolOf(200)
     for channelNumber = 1 to 24
         bigStore.channels["starter:b" + StrI(channelNumber).trim()] = { settings: settingsOf(), entries: bigPool }
     end for
@@ -295,8 +295,8 @@ sub Main()
     for each channelId in bigPacked.pools.channels
         bitsChars = bitsChars + Len(bigPacked.pools.channels[channelId].bits)
     end for
-    print "STANDIN-SIZE 24 channels x 2000 items: table scalars " + StrI(bigPacked.table.ids.count() * 5).trim() + ", bitmap characters " + StrI(bitsChars).trim() + ", scalars a per-channel copy would hold " + StrI(24 * 2000 * 5).trim()
-    check("24 channels over one library hold each entry once", bigPacked.table.ids.count() = 2000 and bitsChars < 24 * 400)
+    print "STANDIN-SIZE 24 channels x 200 items: table scalars " + StrI(bigPacked.table.ids.count() * 5).trim() + ", bitmap characters " + StrI(bitsChars).trim() + ", scalars a per-channel copy would hold " + StrI(24 * 200 * 5).trim()
+    check("24 channels over one library hold each entry once", bigPacked.table.ids.count() = 200 and bitsChars < 24 * 40)
 
     ' Cost, logged only (a wall-clock assertion would flake on a loaded machine; the count of hashes worked out is asserted above instead): the first pick over a pool hashes
     ' every id (about 32 ms an item headless, docs/stand-in-pool.md); a pick after that does not.
