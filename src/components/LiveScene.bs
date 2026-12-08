@@ -2510,6 +2510,13 @@ sub onTransportTimer()
         return
     end if
     applyTransport(LiveTransportTick(m.transport, sittingNowMsFine(), currentPlayerMs()))
+    ' The invariant, checked on every tick as well as on the player's own "playing" event: a paused transport never leaves the player playing (a seek, or a pause the player ignored while it was still buffering, can).
+    if m.transport <> invalid
+        if LiveTransportRepause(m.transport, m.video.state, m.hasStream)
+            m.video.control = "pause"
+            sendReport({ type: "Paused", positionMs: currentPlayerMs() })
+        end if
+    end if
 end sub
 
 ' ---------------------------------------------------------------------------------------------------------------- the kept paused place (item 6, 6e-3)
