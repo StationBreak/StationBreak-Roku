@@ -2510,7 +2510,7 @@ jellyfinSection(
     "app/StandInPool",
   ],
   "standinpool.test.brs",
-  50,
+  70,
 );
 
 // 6c-3. The declarations of the stand-in pick on LineupTask, pinned in the source: the node cannot run headless here. What the task holds between runs is decided by

@@ -206,6 +206,9 @@ sub newAttempt()
         m.task.snapshot = {}
         m.task.cache = {}
         m.task.result = {}
+        m.task.standInPools = {}
+        m.task.standInTable = {}
+        m.task.standInHashes = {}
     end if
     m.revision = m.revision + 1
     m.task = CreateObject("roSGNode", "LineupTask")
@@ -276,7 +279,7 @@ sub onLineup(event as object)
         JfDebugTrace("scene:gatedropped", invalid, invalid)
         return
     end if
-    ' A committed refresh that waited for this build to end is handed over now if the task is idle (else the minute tick does it).
+    ' A committed refresh that waited for this build to end is handed over now if the task is idle (else the minute tick does it). The task is NOT idle while it packs the stand-in pools (it packs after handing over its result and stays in state "run" until it is done), so a refresh waits for the pack and the minute tick hands it over.
     if m.pendingSnapshot <> invalid and m.task.state <> "run" and m.loadState = "ready"
         startLineupTask()
     end if

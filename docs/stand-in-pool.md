@@ -100,13 +100,21 @@ snapshot, so the fields never hold a copy beside the new build's); during the bu
 the store is packed (one more copy: the table and the bitmaps) and then dropped, so the peak at the pack is the snapshot copy, the store and the pack together, for as long as the
 pack takes. A request holds, besides the fields, one copy of them (a field read copies) and the entries of the one channel it is asked about.
 
-Size, measured headless (`brs`; the interpreter reports no memory, so scalars are counted and times are the interpreter's, which the device's is slower than; a one-off run of
-`tests/standinpool.test.brs` with the library raised to 10,000, whose size print stays at 2,000 entries): 24 channels over one library of 10,000 entries (the worst case, every channel airing all of it): the table holds
-50,000 scalars (5 arrays of 10,000) and the 24 bitmaps hold 40,032 characters in all (about 1.7 KB each), against 1,200,000 scalars for a per-channel copy of the entries
-(24 x 10,000 x 5), about 24 times fewer. Packing that took 63 s headless (about 260 microseconds an entry-in-a-channel: a pass to find the distinct entries, a sort of them, and a pass to set the
-bits); a library of five channels takes about a fifth of that. It runs after the result is out, so the guide does not wait for it, but the task does: a request that comes during it is answered by the next run.
-The hashes are one 16-character text an id, at most one for each distinct entry of the table, and are replaced at each engine build. NOT measured on a device: the pack time and
-the field's memory there, and the cost of a field read (a task thread reading its own node's field is a rendezvous), are for a bridge run on the stick.
+Size, measured headless (`brs`; the interpreter reports no memory, so scalars are counted and times are the interpreter's, which the device's is slower than; one-off runs of
+`tests/standinpool.test.brs` with the library raised to 10,000, whose size print stays at 200 entries): 24 channels over one library of 10,000 entries. The table holds 50,000 scalars
+(5 arrays of 10,000). A channel that airs the whole table holds just `all`; a channel with part of it holds a bitmap of about 1.7 KB, and 24 such channels (each 10,000 / n of the library,
+37,775 memberships in all) hold 38,364 characters in all. A per-channel copy of the entries would be 1,200,000 scalars in the worst case (24 x 10,000 x 5), about 24 times more.
+The hashes are one 16-character text an id, at most one for each distinct entry of the table, and are replaced at each engine build.
+
+Time to pack, headless: 7.2 s for the 24 partial channels above and 7.0 s for the worst case (24 channels each airing all 10,000, so `all` and no bit set). The first version took 63 s for the worst case:
+it sorted the distinct entries with a comparator written in BrightScript (about 12 s for 3,000 entries, and growing faster than the count) and set a bit per entry per channel. Now the ids are
+sorted by the array's native sort (checked ascending, else the slow sort), the channels that air the whole table set no bit, and the rest is the union of the ids and one pass over the
+members. A request makes the entries of its one channel from the table: 2.0 s headless for 10,000.
+
+THE TASK IS BUSY WHILE IT PACKS. The pack runs after the lineup result is handed over, so the guide model is not delayed by it, but the task stays in state "run" until it returns, and the scene
+holds three things while the task runs: the minute tick that rebuilds the model, the hand-off of a refreshed snapshot (it waits, then the tick hands it over), and the stand-in send (a
+request is parked in the field and answered by the next run, as it is for any build). So for the length of the pack, 7 s headless in the worst case and longer on a device, those three wait.
+NOT measured on a device: the pack time and the field's memory there, and the cost of a field read (a task thread reading its own node's field is a rendezvous); that is for a bridge run on the stick.
 
 ### Decisions for the wiring slice (the scene asks)
 

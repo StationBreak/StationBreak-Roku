@@ -226,7 +226,7 @@ sub Main()
     pools = copyOf(packed.pools)
     table = copyOf(packed.table)
     check("the table holds each distinct entry once, in id order, as parallel arrays", table.ids.count() = 12 and table.runtimes.count() = 12 and table.deleted.count() = 12 and table.ids[0] = sid(1) and table.ids[11] = sid(12))
-    check("a channel holds its settings and a bitmap, not entries", pools.channels["starter:test"].bits <> invalid and pools.channels["starter:test"].entries = invalid and pools.channels["starter:test"].ids = invalid)
+    check("a channel that airs the whole table holds just that, and no entries", pools.channels["starter:test"].all = true and pools.channels["starter:test"].bits = "" and pools.channels["starter:test"].entries = invalid and pools.channels["starter:test"].ids = invalid)
     runOne = StandInPoolStoreOfHeld(pools, table, {})
     firstAnswer = StandInPoolAnswer(runOne, requestOf(blockStart, 3# * hourMs(), []))
     check("a run made from the fields answers", firstAnswer.ok and firstAnswer.items.count() = 3)
@@ -284,11 +284,53 @@ sub Main()
         end if
     end for
     check("a channel's pick comes from its own members only", fivesOk)
+    check("a channel that airs part of the table holds a bitmap and the one that airs it all holds `all`", manyPacked.pools.channels["starter:c5"].all = false and Len(manyPacked.pools.channels["starter:c5"].bits) > 0 and manyPacked.pools.channels["starter:c1"].all = true)
+    ' Ids in any order: the table is in ascending id order whatever order the pools came in, and the pick is the same as over the store itself.
+    shuffled = StandInPoolStoreNew()
+    ordered = poolOf(30)
+    mixedUp = []
+    for n = 0 to 29
+        mixedUp.push(ordered[(n * 7) mod 30])
+    end for
+    shuffled.channels["starter:test"] = { settings: settingsOf(), entries: mixedUp }
+    shuffled.channels["starter:half"] = { settings: settingsOf(), entries: [mixedUp[3], mixedUp[1], mixedUp[20], mixedUp[9]] }
+    shuffledPacked = StandInPoolPack(shuffled)
+    ascending = true
+    for n = 1 to shuffledPacked.table.ids.count() - 1
+        if not (shuffledPacked.table.ids[n - 1] < shuffledPacked.table.ids[n])
+            ascending = false
+        end if
+    end for
+    check("the table is in ascending id order whatever order the pools came in", ascending and shuffledPacked.table.ids.count() = 30)
+    shuffledStore = StandInPoolStoreOfHeld(copyOf(shuffledPacked.pools), copyOf(shuffledPacked.table), {})
+    shuffledOk = true
+    for each channelId in shuffled.channels
+        asked = { requestId: 8, channelId: channelId, blockStartMs: blockStart, lengthMs: 5# * hourMs(), exclude: [] }
+        if not sameList(StandInPoolAnswer(shuffledStore, asked), StandInPoolAnswer(shuffled, asked))
+            shuffledOk = false
+        end if
+    end for
+    check("pools packed from ids in any order answer as the store they were packed from", shuffledOk)
+    ' The table keeps no seriesId: the pick passes no repeat-gap map to the trim window, so an entry's series makes no difference (StandInPool.bs).
+    withSeries = StandInPoolStoreNew()
+    seriesEntries = poolOf(12)
+    for each entry in seriesEntries
+        entry.seriesId = sid(500)
+    end for
+    withSeries.channels["starter:test"] = { settings: settingsOf(), entries: seriesEntries }
+    seriesPacked = StandInPoolPack(withSeries)
+    check("an entry's series id makes no difference to the pick, so the table need not keep it", sameList(StandInPoolAnswer(StandInPoolStoreOfHeld(copyOf(seriesPacked.pools), copyOf(seriesPacked.table), {}), requestOf(blockStart, 24# * hourMs(), [])), StandInPoolAnswer(withSeries, requestOf(blockStart, 24# * hourMs(), []))))
     ' Size, logged only: the field's scalars for a library, against what a copy of every channel's pool would hold.
     bigStore = StandInPoolStoreNew()
     bigPool = poolOf(200)
     for channelNumber = 1 to 24
-        bigStore.channels["starter:b" + StrI(channelNumber).trim()] = { settings: settingsOf(), entries: bigPool }
+        part = []
+        for each entry in bigPool
+            if (Val(Right(entry.id, 3), 16)) mod channelNumber = 0
+                part.push(entry)
+            end if
+        end for
+        bigStore.channels["starter:b" + StrI(channelNumber).trim()] = { settings: settingsOf(), entries: part }
     end for
     bigPacked = StandInPoolPack(bigStore)
     bitsChars = 0
@@ -296,7 +338,7 @@ sub Main()
         bitsChars = bitsChars + Len(bigPacked.pools.channels[channelId].bits)
     end for
     print "STANDIN-SIZE 24 channels x 200 items: table scalars " + StrI(bigPacked.table.ids.count() * 5).trim() + ", bitmap characters " + StrI(bitsChars).trim() + ", scalars a per-channel copy would hold " + StrI(24 * 200 * 5).trim()
-    check("24 channels over one library hold each entry once", bigPacked.table.ids.count() = 200 and bitsChars < 24 * 40)
+    check("24 channels over one library hold each entry once", bigPacked.table.ids.count() = 200 and bitsChars <= 23 * 36)
 
     ' Cost, logged only (a wall-clock assertion would flake on a loaded machine; the count of hashes worked out is asserted above instead): the first pick over a pool hashes
     ' every id (about 32 ms an item headless, docs/stand-in-pool.md); a pick after that does not.
