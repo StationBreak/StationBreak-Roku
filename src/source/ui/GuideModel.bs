@@ -1502,7 +1502,7 @@ end function
 ' is "Station break" and its subtitle the meta line of what is up next (GuideUpNextLine).
 ' The panel's fields, empty: the text lines, `onNow` (the cell is on air now: Fire shows the NOW word), `progress` (0 to 1 for a programme on now, -1 for none: no bar) and the three-part time row of a programme on now (`timeStart`, `timeLeft`, `timeEnd`).
 function GuidePanelBlank() as object
-    return { title: "", subtitle: "", channelLine: "", timeLine: "", overview: "", onNow: false, progress: GuideNoProgress(), timeStart: "", timeLeft: "", timeEnd: "" }
+    return { title: "", subtitle: "", channelLine: "", timeLine: "", overview: "", onNow: false, progress: GuideNoProgress(), timeStart: "", timeLeft: "", timeEnd: "", itemId: "" }
 end function
 
 ' The first visit's note (Fire's strings first_visit_title and first_visit_body; the guide shows it in the info panel's place until the first key press, #94).
@@ -1570,6 +1570,10 @@ function GuideDetailsFor(model as object, focus as dynamic, nowMs as double, utc
         details.subtitle = GuideUpNextLine(cell, utcOffsetMinutes)
     end if
     details.overview = cell.overview
+    ' The item the card describes: a programme's own, so the info panel asks the server about the item whose title it shows (never a break's, a slate's or a removed programme's).
+    if cell.kind = "program" and GuideIsString(cell.itemId)
+        details.itemId = cell.itemId
+    end if
     ' Fire's channelLine: "3 · Name", with " · Playing" for the channel live TV is on.
     details.channelLine = row.number.toStr() + " " + Chr(183) + " " + row.name
     if GuideIsString(playingChannelId)

@@ -42,6 +42,9 @@ sub init()
     m.infoPanel = m.top.findNode("info")
     m.infoOpen = false
     m.infoRightHeld = false
+    m.detailsTask = invalid
+    m.detailsCache = {}
+    m.infoItemId = invalid
     m.guide = m.top.findNode("guide")
     m.channelsOverlay = m.top.findNode("channels")
     m.channelsTask = invalid
@@ -402,6 +405,7 @@ end sub
 sub dropLineup()
     standInClear()
     stopPlaybackInfo()
+    m.detailsCache = {}
     if m.guideOpen
         closeGuide()
     end if
@@ -2643,12 +2647,71 @@ function openInfo() as boolean
     m.infoRightHeld = true
     m.infoPanel.visible = true
     m.infoPanel.details = info.details
+    startDetails(info.details.lookup("itemId"))
     return true
 end function
 
 sub closeInfo()
     m.infoOpen = false
     m.infoPanel.visible = false
+    stopDetails()
+end sub
+
+' What the server adds for the playing item (the overview, year, genres, runtime), fetched on demand as Fire does when the panel opens: from the small cache of the last items opened, else ONE ItemDetailsTask (the stored session read
+' on its own thread, the token never on a field). The panel shows placeholder bars until the answer; no session or no item shows none. An answer that fails leaves the panel as the schedule made it.
+sub startDetails(id as dynamic)
+    stopDetails()
+    ' The item the card's own title belongs to (the details the schedule made, GuideDetailsFor): never m.air, which at a block edge, after a move-on, in a hold or with a stand-in piece can be another item.
+    m.infoItemId = invalid
+    if (type(id) <> "String" and type(id) <> "roString") or m.mode <> "session"
+        m.infoPanel.more = { loading: false }
+        return
+    end if
+    if id = ""
+        m.infoPanel.more = { loading: false }
+        return
+    end if
+    m.infoItemId = id
+    cached = m.detailsCache.lookup(id)
+    if type(cached) = "roAssociativeArray"
+        m.infoPanel.more = cached
+        return
+    end if
+    if activeSession() = invalid
+        m.infoPanel.more = { loading: false }
+        return
+    end if
+    m.infoPanel.more = { loading: true }
+    task = CreateObject("roSGNode", "ItemDetailsTask")
+    task.itemId = id
+    task.observeField("result", "onDetailsResult")
+    m.detailsTask = task
+    task.control = "RUN"
+end sub
+
+' Drops the fetch (the panel closed, a new one opened, sign-out): its answer is never read.
+sub stopDetails()
+    if m.detailsTask <> invalid
+        m.detailsTask.unobserveField("result")
+        m.detailsTask.cancel = true
+        m.detailsTask.control = "STOP"
+        m.detailsTask = invalid
+    end if
+end sub
+
+' The answer: shown only if the panel is still open on the same item; kept for the next open (at most 16 items, then it starts over). Anything but the details leaves the panel without them.
+sub onDetailsResult(event as object)
+    if m.detailsTask = invalid or not event.getRoSGNode().isSameNode(m.detailsTask)
+        return
+    end if
+    result = event.getData()
+    stopDetails()
+    outcome = InfoPanelDetailsOutcome(m.infoOpen, m.infoItemId, result, m.detailsCache)
+    if not outcome.apply
+        return
+    end if
+    m.detailsCache = outcome.cache
+    m.infoPanel.more = outcome.more
 end sub
 
 sub showTransport()

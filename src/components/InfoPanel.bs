@@ -1,4 +1,6 @@
 sub init()
+    m.cardLine = m.top.findNode("cardLine")
+    m.cardFill = m.top.findNode("cardFill")
     m.channelLine = m.top.findNode("channelLine")
     m.title = m.top.findNode("title")
     m.subtitle = m.top.findNode("subtitle")
@@ -8,21 +10,29 @@ sub init()
     m.timeLine = m.top.findNode("timeLine")
     m.barBack = m.top.findNode("barBack")
     m.barFill = m.top.findNode("barFill")
+    m.detailsLine = m.top.findNode("detailsLine")
     m.overview = m.top.findNode("overview")
     m.lineProbe = m.top.findNode("lineProbe")
+    m.fadeTop = m.top.findNode("fadeTop")
+    m.fadeBottom = m.top.findNode("fadeBottom")
+    m.skeleton = m.top.findNode("skeleton")
+    m.hint = m.top.findNode("hint")
     m.measureTimer = m.top.findNode("measureTimer")
     m.measureTimer.observeField("fire", "onMeasure")
     m.window = m.top.findNode("window")
-    m.window.clippingRect = [0, 0, InfoPanelViewWidth(), InfoPanelViewHeight()]
     m.top.observeField("visible", "onVisible")
     m.tries = 0
     m.offset = 0
     m.lines = 0
     m.visibleLines = 0
+    m.onNow = false
+    m.loading = false
+    m.measured = false
+    m.detailText = ""
     m.top.visible = false
 end sub
 
-' Fills the panel for a new `details` (InfoPanelFor's): every read is a lookup with a type guard (a missing or wrong-typed field is empty text or no fill, never an error), the overview goes back to its first line and is measured.
+' Fills the panel for a new `details` (InfoPanelFor's): every read is a lookup with a type guard (a missing or wrong-typed field is empty text or no fill, never an error). What the server adds (`more`) starts empty: it follows.
 sub onDetails()
     details = m.top.details
     if details = invalid
@@ -33,27 +43,51 @@ sub onDetails()
     m.title.text = infoText(details, "title")
     m.subtitle.text = infoText(details, "subtitle")
     ' A programme on now has its start, the minutes left and its end across one row with a progress bar (Fire's NowTimes); anything else has the slot line (Fire's LaterTimes).
-    onNow = details.lookup("onNow") = true
-    m.timeStart.visible = onNow
-    m.timeLeft.visible = onNow
-    m.timeEnd.visible = onNow
-    m.barBack.visible = onNow
-    m.barFill.visible = onNow
-    m.timeLine.visible = not onNow
+    m.onNow = details.lookup("onNow") = true
+    m.timeStart.visible = m.onNow
+    m.timeLeft.visible = m.onNow
+    m.timeEnd.visible = m.onNow
+    m.barBack.visible = m.onNow
+    m.barFill.visible = m.onNow
+    m.timeLine.visible = not m.onNow
     m.timeStart.text = infoText(details, "timeStart")
     m.timeLeft.text = infoText(details, "timeLeft")
     m.timeEnd.text = infoText(details, "timeEnd")
     m.timeLine.text = infoText(details, "timeLine")
-    progress = details.lookup("progress")
-    m.barFill.width = GuideBannerFill(progress, InfoPanelViewWidth())
-    m.overview.text = infoText(details, "overview")
+    m.barBack.width = InfoPanelViewWidth()
+    m.barFill.width = GuideBannerFill(details.lookup("progress"), InfoPanelViewWidth())
+    m.overview.text = ""
+    m.detailText = ""
+    m.loading = false
+    m.measured = false
     m.offset = 0
+    m.lines = 0
+    m.visibleLines = 0
     m.top.scrollable = false
-    ' The scene owns whether the panel is shown (it sets `visible` itself): a details change that arrives after a close fills the text of a hidden panel and cannot show it again.
-    place()
+    m.measureTimer.control = "stop"
+    relayout()
+end sub
+
+' What the server added for the item (the year, genres and runtime, and the overview): { loading, overview, year, genres, runtimeMinutes }. Every read is type-guarded. The overview goes back to its first line and is measured.
+sub onMore()
+    more = m.top.more
+    if type(more) <> "roAssociativeArray"
+        return
+    end if
+    m.loading = more.lookup("loading") = true
+    m.detailText = InfoPanelDetailLine(more.lookup("year"), more.lookup("genres"), more.lookup("runtimeMinutes"))
+    m.overview.text = infoText(more, "overview")
+    m.measured = false
+    m.offset = 0
+    m.lines = 0
+    m.visibleLines = 0
+    m.top.scrollable = false
     m.tries = 0
     m.measureTimer.control = "stop"
-    m.measureTimer.control = "start"
+    if m.overview.text <> ""
+        m.measureTimer.control = "start"
+    end if
+    relayout()
 end sub
 
 ' A hidden panel measures nothing: the scene hides it on every close, so the timer goes with it.
@@ -63,13 +97,13 @@ sub onVisible()
     end if
 end sub
 
-' One line up or down (InfoPanelScroll keeps it inside the text); only when the overview overflows.
+' InfoPanelScrollStep() lines up or down (InfoPanelScroll keeps it inside the text); only when the overview overflows.
 sub onScroll()
     if not m.top.scrollable
         return
     end if
     m.offset = InfoPanelScroll(m.offset, m.lines, m.visibleLines, m.top.scrollAction)
-    place()
+    relayout()
 end sub
 
 sub onMeasure()
@@ -85,22 +119,83 @@ sub onMeasure()
     end if
 end sub
 
-' Reads the laid-out heights (the whole text, one line) and the window's, and says whether the overview overflows. A line is the height of the probe label, which has one line of the same font.
+' Reads the laid-out heights (the whole text, one line), says how many lines the window shows (at most 6) and whether the overview overflows it, and lays the card out again.
 sub measure()
     lineHeight = Int(m.lineProbe.boundingRect().height)
     m.lines = InfoPanelTotalLines(Int(m.overview.boundingRect().height), lineHeight)
-    m.visibleLines = InfoPanelVisibleLines(InfoPanelViewHeight(), lineHeight)
-    ' Whole lines only under the clip, so no sliver of the next line shows.
-    m.window.clippingRect = [0, 0, InfoPanelViewWidth(), InfoPanelClipHeight(InfoPanelViewHeight(), lineHeight)]
+    m.visibleLines = InfoPanelWindowLines(m.lines)
+    ' A measure that read a height (a hidden or not yet laid-out label reads none) ends the placeholder's stand-in for the overview's height.
+    if m.lines > 0
+        m.measured = true
+    end if
     m.top.scrollable = InfoPanelOverflows(m.lines, m.visibleLines)
     m.offset = InfoPanelScroll(m.offset, m.lines, m.visibleLines, "none")
-    place()
+    relayout()
 end sub
 
-' Puts the overview label at its scrolled place: whole lines off the top of the window.
-sub place()
+' Puts every row where InfoPanelLayout says (the card is anchored at the safe area's bottom-left and as tall as its rows), the overview at its scrolled place under a clip of whole lines, and the cue at an edge that has more behind it.
+sub relayout()
     lineHeight = Int(m.lineProbe.boundingRect().height)
-    m.overview.translation = [0, InfoPanelLabelY(0, m.offset, lineHeight)]
+    window = 0
+    if m.overview.text <> "" and lineHeight > 0
+        window = m.visibleLines
+    end if
+    spec = { episode: m.subtitle.text <> "", onNow: m.onNow, details: m.detailText <> "", overviewLines: window, loading: InfoPanelSkeletonShown(m.loading, m.overview.text, m.measured) }
+    layout = InfoPanelLayout(spec, lineHeight)
+    x = layout.x
+    y = layout.y
+    inner = layout.innerX
+    wide = layout.innerWidth
+    m.cardLine.translation = [x, y]
+    m.cardLine.width = layout.width
+    m.cardLine.height = layout.height
+    m.cardFill.translation = [x + 2, y + 2]
+    m.cardFill.width = layout.width - 4
+    m.cardFill.height = layout.height - 4
+    place(m.channelLine, layout.rows.channel, x + inner, y)
+    place(m.title, layout.rows.title, x + inner, y)
+    place(m.subtitle, layout.rows.episode, x + inner, y)
+    place(m.timeStart, layout.rows.time, x + inner, y)
+    place(m.timeLeft, layout.rows.time, x + inner + 300, y)
+    place(m.timeEnd, layout.rows.time, x + inner + wide - 300, y)
+    place(m.timeLine, layout.rows.time, x + inner, y)
+    timeRow = layout.rows.time
+    m.barBack.translation = [x + inner, y + timeRow.y + 44]
+    m.barFill.translation = [x + inner, y + timeRow.y + 44]
+    m.timeLeft.width = wide - 600
+    m.detailsLine.text = m.detailText
+    m.detailsLine.visible = layout.rows.doesExist("details")
+    place(m.detailsLine, layout.rows.details, x + inner, y)
+    shown = layout.rows.doesExist("overview")
+    m.window.visible = shown
+    if shown
+        row = layout.rows.overview
+        m.window.translation = [x + inner, y + row.y]
+        m.window.clippingRect = [0, 0, wide, row.height]
+        m.overview.translation = [0, InfoPanelLabelY(0, m.offset, lineHeight)]
+        m.fadeTop.translation = [x + inner, y + row.y]
+        m.fadeTop.height = lineHeight
+        m.fadeTop.visible = InfoPanelMoreAbove(m.offset)
+        m.fadeBottom.translation = [x + inner, y + row.y + row.height - lineHeight]
+        m.fadeBottom.height = lineHeight
+        m.fadeBottom.visible = InfoPanelMoreBelow(m.offset, m.lines, m.visibleLines)
+    else
+        m.fadeTop.visible = false
+        m.fadeBottom.visible = false
+    end if
+    m.skeleton.visible = layout.rows.doesExist("skeleton")
+    if m.skeleton.visible
+        m.skeleton.translation = [x + inner, y + layout.rows.skeleton.y]
+    end if
+    place(m.hint, layout.rows.hint, x + inner, y)
+end sub
+
+' A label at its row (the row is absent when the spec left it out: the label is hidden, which a caller that already hides it for another reason keeps).
+sub place(node as object, row as dynamic, left as integer, top as integer)
+    if type(row) <> "roAssociativeArray"
+        return
+    end if
+    node.translation = [left, top + row.y]
 end sub
 
 ' The text of `details`'s field `key`, or "" when it is missing or not text.
