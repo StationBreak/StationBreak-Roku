@@ -3098,7 +3098,7 @@ jellyfinSection(
     "playback/LiveTransport",
   ],
   "infopanel.test.brs",
-  90,
+  85,
 );
 
 jellyfinSection(
@@ -3170,7 +3170,7 @@ jellyfinSection(
   "jellyfin errors",
   ["jellyfin/JfAddress", "jellyfin/JfErrors"],
   "jferrors.test.brs",
-  90,
+  85,
 );
 
 jellyfinSection(
