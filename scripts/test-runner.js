@@ -2606,10 +2606,38 @@ section("4zc3 stand-in task declarations", () => {
           ),
       ],
       [
-        "the task loads the pick, its gap-fill helper and the pool",
-        ["core/StandIn", "core/GapFill", "app/StandInPool"].every((f) =>
-          xml.includes(`pkg:/source/${f}.bs`),
-        ),
+        "the time parts: the request is built with MsPartsOf, joined with MsPartsJoin, and the debug types come from JfDebugStandInTypes, which keeps its work inside #if SB_DEBUG_SIGNIN and reads no field",
+        (() => {
+          const src = (f) =>
+            fs.readFileSync(path.join(root, "src", f), "utf-8");
+          const dbg =
+            /sub JfDebugStandInTypes[\s\S]*?\n {4}#if SB_DEBUG_SIGNIN[\s\S]*?#end if\nend sub/.exec(
+              src("source/jellyfin/JfDebug.bs"),
+            );
+          return (
+            /MsPartsOf\(cover\.blockStartMs\)/.test(
+              src("source/playback/StandInRun.bs"),
+            ) &&
+            /MsPartsJoin\(request\.blockStartHi, request\.blockStartLo\)/.test(
+              src("source/app/StandInPool.bs"),
+            ) &&
+            dbg !== null &&
+            !/standIn(Table|Pools|Hashes)/.test(dbg[0]) &&
+            /JfDebugStandInTypes\(request, tableHeld\)/.test(
+              src("components/LineupTask.bs"),
+            ) &&
+            !/tableTypeWord|partTypeWord/.test(src("components/LineupTask.bs"))
+          );
+        })(),
+      ],
+      [
+        "the task loads the pick, its gap-fill helper, the time parts and the pool",
+        [
+          "core/StandIn",
+          "core/GapFill",
+          "core/MsParts",
+          "app/StandInPool",
+        ].every((f) => xml.includes(`pkg:/source/${f}.bs`)),
       ],
     ];
     for (const [name, ok] of checks)
@@ -2916,12 +2944,13 @@ section("4zc5 stand-in scene hooks", () => {
         .join("\n");
     const checks = [
       [
-        "the scene has the wait's timer and loads the glue, the lay-out and the run",
+        "the scene has the wait's timer and loads the glue, the time parts, the lay-out and the run",
         /<Timer id="standInTimer" repeat="false" duration="300" \/>/.test(
           xml,
         ) &&
           [
             "components/LiveStandIn",
+            "source/core/MsParts",
             "source/playback/StandInLay",
             "source/playback/StandInRun",
           ].every((f) => xml.includes(`pkg:/${f}.bs`)),
