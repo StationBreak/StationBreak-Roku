@@ -27,6 +27,7 @@ sub init()
     m.visibleLines = 0
     m.onNow = false
     m.loading = false
+    m.measured = false
     m.detailText = ""
     m.top.visible = false
 end sub
@@ -53,10 +54,12 @@ sub onDetails()
     m.timeLeft.text = infoText(details, "timeLeft")
     m.timeEnd.text = infoText(details, "timeEnd")
     m.timeLine.text = infoText(details, "timeLine")
+    m.barBack.width = InfoPanelViewWidth()
     m.barFill.width = GuideBannerFill(details.lookup("progress"), InfoPanelViewWidth())
     m.overview.text = ""
     m.detailText = ""
     m.loading = false
+    m.measured = false
     m.offset = 0
     m.lines = 0
     m.visibleLines = 0
@@ -74,6 +77,7 @@ sub onMore()
     m.loading = more.lookup("loading") = true
     m.detailText = InfoPanelDetailLine(more.lookup("year"), more.lookup("genres"), more.lookup("runtimeMinutes"))
     m.overview.text = infoText(more, "overview")
+    m.measured = false
     m.offset = 0
     m.lines = 0
     m.visibleLines = 0
@@ -120,6 +124,10 @@ sub measure()
     lineHeight = Int(m.lineProbe.boundingRect().height)
     m.lines = InfoPanelTotalLines(Int(m.overview.boundingRect().height), lineHeight)
     m.visibleLines = InfoPanelWindowLines(m.lines)
+    ' A measure that read a height (a hidden or not yet laid-out label reads none) ends the placeholder's stand-in for the overview's height.
+    if m.lines > 0
+        m.measured = true
+    end if
     m.top.scrollable = InfoPanelOverflows(m.lines, m.visibleLines)
     m.offset = InfoPanelScroll(m.offset, m.lines, m.visibleLines, "none")
     relayout()
@@ -132,7 +140,7 @@ sub relayout()
     if m.overview.text <> "" and lineHeight > 0
         window = m.visibleLines
     end if
-    spec = { episode: m.subtitle.text <> "", onNow: m.onNow, details: m.detailText <> "", overviewLines: window, loading: m.loading and m.overview.text = "" }
+    spec = { episode: m.subtitle.text <> "", onNow: m.onNow, details: m.detailText <> "", overviewLines: window, loading: InfoPanelSkeletonShown(m.loading, m.overview.text, m.measured) }
     layout = InfoPanelLayout(spec, lineHeight)
     x = layout.x
     y = layout.y

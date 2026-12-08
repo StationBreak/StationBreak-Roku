@@ -3098,7 +3098,7 @@ jellyfinSection(
     "playback/LiveTransport",
   ],
   "infopanel.test.brs",
-  78,
+  90,
 );
 
 jellyfinSection(
@@ -7191,9 +7191,16 @@ section("6q component script closure", () => {
           fn2("stopDetails"),
         ) &&
         /isSameNode\(m\.detailsTask\)/.test(result) &&
-        /not m\.infoOpen/.test(result) &&
-        /result\.lookup\("itemId"\) <> m\.infoItemId/.test(result) &&
-        /m\.detailsCache\.count\(\) >= 16/.test(result) &&
+        /outcome = InfoPanelDetailsOutcome\(m\.infoOpen, m\.infoItemId, result, m\.detailsCache\)\s+if not outcome\.apply\s+return\s+end if\s+m\.detailsCache = outcome\.cache\s+m\.infoPanel\.more = outcome\.more/.test(
+          result,
+        ) &&
+        // the fetch is for the item the card's own title belongs to (GuideDetailsFor's itemId), never m.air
+        /sub startDetails\(id as dynamic\)/.test(scene) &&
+        /m\.infoItemId = id\n/.test(start) &&
+        !/m\.air/.test(start) &&
+        /startDetails\(info\.details\.lookup\("itemId"\)\)/.test(
+          fn2("openInfo"),
+        ) &&
         /m\.detailsCache = \{\}/.test(fn2("dropLineup")) &&
         /m\.detailsTask\.observeField|print /.test(start + result) === false
       );

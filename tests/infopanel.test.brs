@@ -63,6 +63,9 @@ sub main()
     check("info: no model has none", not InfoPanelFor(invalid, "a", now, -300).ok and not InfoPanelFor({}, "a", now, -300).ok)
     slate = InfoPanelFor(model, "a", base + minutes(1380 + 5), -300)
     check("info: a slate on air still gives the guide's slate panel", slate.ok and slate.details.title <> "")
+    ' The item the card describes is the programme's own (the one whose title it shows); a slate has none, so nothing is asked of the server for it.
+    check("info: the details carry the programme's own item id", info.details.itemId = hid(2) and movie.details.itemId = hid(1))
+    check("info: a slate has no item id", slate.details.itemId = "")
 
     ' ---- the key that opens it: Right while live (Left is the last channel; paused or behind Right is the scrub)
     check("open: Right while live opens it", InfoPanelOpensOn("right", false))
@@ -123,6 +126,22 @@ sub main()
 
     ' ---- the clip over the overview is whole lines; the retry of a measure
     check("card: 65 percent of the safe width, inside Fire's 480 to 600 dp", InfoPanelCardWidth() = 1123 and InfoPanelCardWidth() >= 960 and InfoPanelCardWidth() <= 1200 and InfoPanelViewWidth() = 1123 - 96)
+    check("card: a safe width of 0 or a small one is kept to the narrowest, a large one to the widest", InfoPanelCardWidthOf(0) = 960 and InfoPanelCardWidthOf(1000) = 960 and InfoPanelCardWidthOf(1728) = 1123 and InfoPanelCardWidthOf(3000) = 1200 and InfoPanelCardWidthOf(1480) = 962)
+    ' The placeholder bars hold the overview's height until the overview has been measured once (no collapse and regrow).
+    check("skeleton: loading, no text: shown; not loading, no text: not shown", InfoPanelSkeletonShown(true, "", false) and not InfoPanelSkeletonShown(false, "", false) and not InfoPanelSkeletonShown(false, "", true))
+    check("skeleton: text not yet measured: shown whether or not loading; measured: not shown", InfoPanelSkeletonShown(false, "x", false) and InfoPanelSkeletonShown(true, "x", false) and not InfoPanelSkeletonShown(false, "x", true) and not InfoPanelSkeletonShown(true, "x", true))
+    ' What the scene does with an answer.
+    answerA = { itemId: "aaa", kind: "details", details: { overview: "Text", year: 1999, genres: ["Drama"], runtimeMinutes: 90, extra: "x" } }
+    done = InfoPanelDetailsOutcome(true, "aaa", answerA, {})
+    check("answer: the details for the asked item are shown and cached by that id", done.apply and done.more.overview = "Text" and done.more.loading = false and done.more.extra = invalid and done.cache["aaa"].overview = "Text")
+    check("answer: a closed panel, another item, no id or not an answer applies nothing", not InfoPanelDetailsOutcome(false, "aaa", answerA, {}).apply and not InfoPanelDetailsOutcome(true, "bbb", answerA, {}).apply and not InfoPanelDetailsOutcome(true, invalid, answerA, {}).apply and not InfoPanelDetailsOutcome(true, "aaa", "x", {}).apply and not InfoPanelDetailsOutcome(true, "aaa", invalid, {}).apply)
+    failedAnswer = InfoPanelDetailsOutcome(true, "aaa", { itemId: "aaa", kind: "failed" }, { old: { overview: "o" } })
+    check("answer: any other answer leaves the card without details and caches nothing", failedAnswer.apply and failedAnswer.more.loading = false and failedAnswer.more.overview = invalid and failedAnswer.cache.count() = 1 and failedAnswer.cache.doesExist("aaa") = false)
+    fullCache = {}
+    for n = 1 to 16
+        fullCache["k" + StrI(n).trim()] = { loading: false }
+    end for
+    check("answer: the cache holds 16 items, then starts over with the new one", InfoPanelDetailsOutcome(true, "aaa", answerA, fullCache).cache.count() = 1 and InfoPanelDetailsOutcome(true, "aaa", answerA, { one: { loading: false } }).cache.count() = 2)
     check("card: the safe area is 5 percent of the screen", InfoPanelSafeLeft() = 96 and InfoPanelSafeBottom() = 54)
     check("measure: text with no height yet is measured again, up to the tries", InfoPanelMeasureAgain(200, 0, 30, 0, 5) and InfoPanelMeasureAgain(200, 0, 30, 4, 5) and not InfoPanelMeasureAgain(200, 0, 30, 5, 5))
     check("measure: a probe with no height is measured again too", InfoPanelMeasureAgain(200, 90, 0, 0, 5) and not InfoPanelMeasureAgain(200, 90, 0, 5, 5))

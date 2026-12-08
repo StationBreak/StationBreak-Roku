@@ -158,7 +158,12 @@ end function
 
 ' The card's width: 65% of the safe width (1920 less 5% each side), kept to 480..600 dp (960..1200 px).
 function InfoPanelCardWidth() as integer
-    wide = ((1920 - 2 * InfoPanelSafeLeft()) * 65) \ 100
+    return InfoPanelCardWidthOf(1920 - 2 * InfoPanelSafeLeft())
+end function
+
+' The card's width for a safe width (65% of it, kept to 960..1200 px): at the 5% safe area of a 1920 wide screen it is 1123, inside the range; the clamp is for any other safe width.
+function InfoPanelCardWidthOf(safeWidth as integer) as integer
+    wide = (safeWidth * 65) \ 100
     if wide < 960
         return 960
     end if
@@ -266,4 +271,38 @@ end function
 function InfoPanelAddRow(rows as object, name as string, y as integer, height as integer) as integer
     rows[name] = { y: y, height: height }
     return y + height
+end function
+
+' Whether the card shows the placeholder bars: while the server's answer is on its way, and from the answer until the overview has been measured once (before that the window has no
+' height, and the card would collapse by the bars' height and grow back a moment later, a jump on every answer and cache hit).
+function InfoPanelSkeletonShown(loading as boolean, overviewText as string, measured as boolean) as boolean
+    if overviewText = ""
+        return loading
+    end if
+    return not measured
+end function
+
+' What the scene does with a details answer (pure, so it can be tested without the scene): `open` is whether the panel is still open, `askedId` the item the fetch was for, `result` the task's answer
+' ({ itemId, kind, details }), `cache` the scene's cache (item id -> what the panel shows, at most 16 items, then it starts over). { apply: false } when the answer is for nothing the viewer
+' is looking at (the panel closed, not an answer, another item); else { apply: true, more, cache }: what the panel shows (the details, or only { loading: false } for any other answer) and the cache after it.
+function InfoPanelDetailsOutcome(open as boolean, askedId as dynamic, result as dynamic, cache as object) as object
+    if not open or type(result) <> "roAssociativeArray"
+        return { apply: false }
+    end if
+    if type(askedId) <> "String" and type(askedId) <> "roString"
+        return { apply: false }
+    end if
+    if result.lookup("itemId") <> askedId
+        return { apply: false }
+    end if
+    more = { loading: false }
+    details = result.lookup("details")
+    if result.lookup("kind") = "details" and type(details) = "roAssociativeArray"
+        more = { loading: false, overview: details.lookup("overview"), year: details.lookup("year"), genres: details.lookup("genres"), runtimeMinutes: details.lookup("runtimeMinutes") }
+        if cache.count() >= 16
+            cache = {}
+        end if
+        cache[askedId] = more
+    end if
+    return { apply: true, more: more, cache: cache }
 end function

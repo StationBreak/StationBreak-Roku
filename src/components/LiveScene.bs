@@ -2644,7 +2644,7 @@ function openInfo() as boolean
     m.infoRightHeld = true
     m.infoPanel.visible = true
     m.infoPanel.details = info.details
-    startDetails()
+    startDetails(info.details.lookup("itemId"))
     return true
 end function
 
@@ -2656,17 +2656,19 @@ end sub
 
 ' What the server adds for the playing item (the overview, year, genres, runtime), fetched on demand as Fire does when the panel opens: from the small cache of the last items opened, else ONE ItemDetailsTask (the stored session read
 ' on its own thread, the token never on a field). The panel shows placeholder bars until the answer; no session or no item shows none. An answer that fails leaves the panel as the schedule made it.
-sub startDetails()
+sub startDetails(id as dynamic)
     stopDetails()
+    ' The item the card's own title belongs to (the details the schedule made, GuideDetailsFor): never m.air, which at a block edge, after a move-on, in a hold or with a stand-in piece can be another item.
     m.infoItemId = invalid
-    if m.air <> invalid
-        m.infoItemId = m.air.itemId
-    end if
-    id = m.infoItemId
-    if type(id) <> "String" and type(id) <> "roString"
+    if (type(id) <> "String" and type(id) <> "roString") or m.mode <> "session"
         m.infoPanel.more = { loading: false }
         return
     end if
+    if id = ""
+        m.infoPanel.more = { loading: false }
+        return
+    end if
+    m.infoItemId = id
     cached = m.detailsCache.lookup(id)
     if type(cached) = "roAssociativeArray"
         m.infoPanel.more = cached
@@ -2701,22 +2703,12 @@ sub onDetailsResult(event as object)
     end if
     result = event.getData()
     stopDetails()
-    if not m.infoOpen or type(result) <> "roAssociativeArray"
+    outcome = InfoPanelDetailsOutcome(m.infoOpen, m.infoItemId, result, m.detailsCache)
+    if not outcome.apply
         return
     end if
-    if result.lookup("itemId") <> m.infoItemId
-        return
-    end if
-    more = { loading: false }
-    details = result.lookup("details")
-    if result.lookup("kind") = "details" and type(details) = "roAssociativeArray"
-        more = { loading: false, overview: details.lookup("overview"), year: details.lookup("year"), genres: details.lookup("genres"), runtimeMinutes: details.lookup("runtimeMinutes") }
-        if m.detailsCache.count() >= 16
-            m.detailsCache = {}
-        end if
-        m.detailsCache[m.infoItemId] = more
-    end if
-    m.infoPanel.more = more
+    m.detailsCache = outcome.cache
+    m.infoPanel.more = outcome.more
 end sub
 
 sub showTransport()
