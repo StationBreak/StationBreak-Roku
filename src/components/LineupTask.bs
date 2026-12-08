@@ -16,6 +16,8 @@ sub build()
         end if
     end if
     clock = CreateObject("roTimespan")
+    ' Debug builds: a lineup build starts (with a stand-in request waiting first, or not); the ms it took is traced when it ends (lineup:buildms).
+    JfDebugTrace("lineup:buildstart", invalid, invalid)
     nowMs = (0# + m.top.nowSeconds) * 1000#
     offset = m.top.utcOffsetMinutes
     serverId = m.top.serverId
@@ -115,8 +117,19 @@ sub build()
     end if
     ' What the stand-in is picked from after this run (StandInPool.bs decides): a fresh store, the same one for a cached lineup, none for a refusal or the demo lineup.
     m.standIn = StandInPoolOnBuild(m.standIn, { source: source, cached: reused, ok: lineup <> invalid, fresh: fresh })
+    ' Debug builds: what the task holds for a stand-in pick after this run: the source word, whether the lineup was reused from the cache, and the channels in the store (none when there is no store).
+    heldChannels = invalid
+    if type(m.standIn) = "roAssociativeArray"
+        heldChannels = m.standIn.channels.count()
+    end if
+    cachedWord = "built"
+    if reused
+        cachedWord = "cached"
+    end if
+    JfDebugTrace("standin:task:held", { reason: JfDebugWord(source + cachedWord) }, heldChannels)
     if lineup = invalid and source = "snapshot"
         ' A real library the engine refused: NO stand-in (its item ids are made up and must never reach a server). The scene shows a fixed line.
+        JfDebugTrace("lineup:buildms", invalid, clock.TotalMilliseconds())
         m.top.result = { lineup: invalid, model: invalid, source: "refused", stats: invalid, reason: reason, revision: revision }
         return
     end if
@@ -126,6 +139,7 @@ sub build()
         lineup = DemoLineup(nowMs, offset)
     end if
     model = GuideBuildModel(lineup, nowMs, GuideWindowSpanMs())
+    JfDebugTrace("lineup:buildms", invalid, clock.TotalMilliseconds())
     m.top.result = { lineup: lineup, model: model, source: source, stats: stats, reason: reason, revision: revision, account: account }
 end sub
 
@@ -174,5 +188,18 @@ sub answerStandIn()
         return
     end if
     m.top.standInRequest = {}
-    m.top.standInResult = StandInPoolAnswer(m.standIn, request)
+    clock = CreateObject("roTimespan")
+    answer = StandInPoolAnswer(m.standIn, request)
+    ' Debug builds: the store (none, or how many channels it holds), what the answer was and how long the pick took on THIS device, in ms.
+    storeChannels = invalid
+    if type(m.standIn) = "roAssociativeArray"
+        storeChannels = m.standIn.channels.count()
+    end if
+    JfDebugTrace("standin:task:store", invalid, storeChannels)
+    answerWord = "none"
+    if answer.ok = true
+        answerWord = "ok"
+    end if
+    JfDebugTrace("standin:task:answer", { reason: answerWord }, clock.TotalMilliseconds())
+    m.top.standInResult = answer
 end sub

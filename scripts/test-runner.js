@@ -2573,7 +2573,7 @@ section("4zc3 stand-in task declarations", () => {
         "a request is taken (cleared) before its answer is written",
         answer !== null &&
           build !== null &&
-          /m\.top\.standInRequest = \{\}[\s\S]*m\.top\.standInResult = StandInPoolAnswer\(m\.standIn, request\)/.test(
+          /m\.top\.standInRequest = \{\}[\s\S]*answer = StandInPoolAnswer\(m\.standIn, request\)[\s\S]*m\.top\.standInResult = answer/.test(
             answer[1],
           ),
       ],
@@ -2956,7 +2956,7 @@ section("4zc5 stand-in scene hooks", () => {
           /steadyMs = piNowMs\(\)\n\s*taskState = m\.task\.state\n\s*if m\.lineupRunAtMs <> invalid\n\s*if steadyMs - m\.lineupRunAtMs < StandInSentGraceMs\(\)\n\s*taskState = "run"/.test(
             subOf(glue, "standInOnTick"),
           ) &&
-          /StandInRunSendStep\(cover, taskState, steadyMs\) = "send"\n\s*StandInRunMarkSent\(cover, steadyMs\)\n\s*m\.task\.standInRequest = StandInRunRequest\(cover\)\n\s*m\.task\.control = "RUN"/.test(
+          /sendStep = StandInRunSendStep\(cover, taskState, steadyMs\)\n\s*if sendStep = "send"\n\s*StandInRunMarkSent\(cover, steadyMs\)\n\s*m\.task\.standInRequest = StandInRunRequest\(cover\)\n\s*m\.task\.control = "RUN"/.test(
             subOf(glue, "standInOnTick"),
           ) &&
           /StandInGiveUpMs\(\) \/ 1000#/.test(subOf(glue, "standInArm")) &&
@@ -2992,7 +2992,7 @@ section("4zc5 stand-in scene hooks", () => {
       ],
       [
         "an answer is held only when it fits the run's own request (a stale one never overwrites a held one)",
-        /answer = event\.getData\(\)\n\s*if not StandInRunAnswerFits\(cover, answer\)\n\s*return\n\s*end if\n\s*if m\.deadPlan <> invalid\n\s*cover\.held = answer/.test(
+        /answer = event\.getData\(\)\n\s*if not StandInRunAnswerFits\(cover, answer\)\n\s*JfDebugTrace\("standin:stale", invalid, answerIdOf\(answer\)\)\n\s*return\n\s*end if[\s\S]*?if m\.deadPlan <> invalid\n\s*cover\.held = answer/.test(
           subOf(glue, "onStandInResult"),
         ),
       ],
@@ -3035,9 +3035,7 @@ section("4zc5 stand-in scene hooks", () => {
       ],
       [
         "the glue prints nothing, holds no token or address and reads no global",
-        !/\bprint\b|JfDebugTrace|token|baseUrl|address|m\.global/i.test(
-          code(glue),
-        ),
+        !/\bprint\b|token|baseUrl|address|m\.global/i.test(code(glue)),
       ],
     ];
     for (const [name, ok] of checks)
@@ -4905,6 +4903,23 @@ const logNumberReviewed = {
   code: "roUrlTransfer's numeric response or failure code",
   "clock.TotalMilliseconds()":
     "the milliseconds a step took (roTimespan), a duration only",
+  "m.standIn.requestId": "the stand-in request's own counter (1, 2, 3, ...)",
+  "Int((m.air.blockEndMs - nowMs) / 60000#)":
+    "whole minutes left in the dead block (a duration, not a time of day)",
+  "Int((steadyMs - m.standInBeganMs) / 1000#)":
+    "whole seconds since the stand-in run began (steady clock, a duration)",
+  waited: "whole seconds a stand-in wait has lasted (a duration)",
+  "Int((piNowMs() - m.standInBeganMs) / 1000#)":
+    "whole seconds a stand-in run waited (a duration)",
+  "answerIdOf(answer)": "a stand-in answer's request counter, or -1",
+  answerCount: "how many items a stand-in answer holds",
+  laid: "the whole second into a stand-in piece the viewer joins (an offset), or invalid",
+  "m.standIn.pieces.count()": "how many stand-in pieces the lay holds",
+  "m.standIn.failures": "how many stand-in pieces failed (0 to 2)",
+  storeChannels:
+    "how many channels the task's stand-in store holds, or invalid for none",
+  heldChannels:
+    "how many channels the task's stand-in store holds after a run, or invalid",
 };
 const logStageOk = (arg) =>
   /^"[a-z0-9:]+"( \+ (JfDebugWord\([A-Za-z0-9_.]+\)|kind))?$/.test(arg);
@@ -7079,6 +7094,57 @@ section("6q component script closure", () => {
       );
     })(),
     "(source-pinned) onTransportTimer no longer pauses a player that plays under a paused transport",
+  );
+  // The stand-in's debug trace words (source-pinned; debug builds only, compiled to nothing in a release): the testers read them to see the run. Every one is a fixed word and a number, never an id, a title, an address or a time of day.
+  record(
+    "the stand-in run and its task trace every step in fixed words and numbers only (source-pinned)",
+    (() => {
+      const code = (f) =>
+        fs
+          .readFileSync(path.join(root, "src", "components", f), "utf-8")
+          .split("\n")
+          .filter((line) => !line.trim().startsWith("'"))
+          .join("\n");
+      const scene = code("LiveStandIn.bs");
+      const task = code("LineupTask.bs");
+      const lines = [
+        ...(scene + task).matchAll(
+          /JfDebugTrace\("(?:standin|lineup:build)[^\n]*\)/g,
+        ),
+      ].map((m) => m[0]);
+      const words = [
+        "standin:begin",
+        "standin:minutesleft",
+        "standin:sent",
+        "standin:waiting",
+        "standin:answer",
+        "standin:stale",
+        "standin:held",
+        "standin:pieces",
+        "standin:piecefailed",
+        "standin:pieceend",
+        "standin:giveup",
+        "standin:notwanted",
+        "standin:task:store",
+        "standin:task:answer",
+        "standin:task:held",
+        "lineup:buildstart",
+        "lineup:buildms",
+      ];
+      const text = scene + task;
+      return (
+        words.every((w) => text.includes(`JfDebugTrace("${w}"`)) &&
+        /JfDebugTrace\("standin:" \+ JfDebugWord\(action\.kind\)/.test(scene) &&
+        lines.length >= 18 &&
+        lines.every(
+          (l) =>
+            !/\b(channelId|itemId|exclude|title|name|url|token|piece\.id|\.id\b)/.test(
+              l.replace(/JfDebugTrace\("[a-z:]+"/, ""),
+            ),
+        )
+      );
+    })(),
+    "a stand-in trace word is missing (begin, sent, waiting, answer, stale, held, the run's action, pieces, piece failed or ended, give up, the task's store, answer time and held store, the lineup build time), or a trace line names an id, a title, a time of day or an address",
   );
   // The program info (item 6, 6f-2b part 2): modal while up (before the transport keys), opened by Right while live (after them, before the last channel, with a paused transport counting as behind), closed by every route that changes
   // what is on or what owns the keys, content from InfoPanelFor (the guide panel's own details); the component takes no focus and its scroll action notifies on every set.
