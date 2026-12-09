@@ -2067,6 +2067,7 @@ section("4r lineup from snapshot", () => {
       ...schedulerFiles.map((name) => staged("core", name)),
       staged("core", "GapFill"),
       staged("core", "StandIn"),
+      staged("core", "MsParts"),
       staged("app", "SyntheticSnapshot"),
       staged("app", "ViewerChoices"),
       staged("app", "StandInPool"),
@@ -2507,10 +2508,13 @@ jellyfinSection(
     ...dayCoreFiles.map((f) => `core/${f}`),
     "core/GapFill",
     "core/StandIn",
+    "core/MsParts",
     "app/StandInPool",
+    "playback/StandInLay",
+    "playback/StandInRun",
   ],
   "standinpool.test.brs",
-  70,
+  132,
 );
 
 // 6c-3. The declarations of the stand-in pick on LineupTask, pinned in the source: the node cannot run headless here. What the task holds between runs is decided by
@@ -2602,10 +2606,38 @@ section("4zc3 stand-in task declarations", () => {
           ),
       ],
       [
-        "the task loads the pick, its gap-fill helper and the pool",
-        ["core/StandIn", "core/GapFill", "app/StandInPool"].every((f) =>
-          xml.includes(`pkg:/source/${f}.bs`),
-        ),
+        "the time parts: the request is built with MsPartsOf, joined with MsPartsJoin, and the debug types come from JfDebugStandInTypes, which keeps its work inside #if SB_DEBUG_SIGNIN and reads no field",
+        (() => {
+          const src = (f) =>
+            fs.readFileSync(path.join(root, "src", f), "utf-8");
+          const dbg =
+            /sub JfDebugStandInTypes[\s\S]*?\n {4}#if SB_DEBUG_SIGNIN[\s\S]*?#end if\nend sub/.exec(
+              src("source/jellyfin/JfDebug.bs"),
+            );
+          return (
+            /MsPartsOf\(cover\.blockStartMs\)/.test(
+              src("source/playback/StandInRun.bs"),
+            ) &&
+            /MsPartsJoin\(request\.blockStartHi, request\.blockStartLo\)/.test(
+              src("source/app/StandInPool.bs"),
+            ) &&
+            dbg !== null &&
+            !/standIn(Table|Pools|Hashes)/.test(dbg[0]) &&
+            /JfDebugStandInTypes\(request, tableHeld\)/.test(
+              src("components/LineupTask.bs"),
+            ) &&
+            !/tableTypeWord|partTypeWord/.test(src("components/LineupTask.bs"))
+          );
+        })(),
+      ],
+      [
+        "the task loads the pick, its gap-fill helper, the time parts and the pool",
+        [
+          "core/StandIn",
+          "core/GapFill",
+          "core/MsParts",
+          "app/StandInPool",
+        ].every((f) => xml.includes(`pkg:/source/${f}.bs`)),
       ],
     ];
     for (const [name, ok] of checks)
@@ -2888,7 +2920,7 @@ section("4n9d rating map next", () => {
 jellyfinSection(
   "4zc4 stand-in run",
   "stand-in run",
-  ["playback/StandInLay", "playback/StandInRun"],
+  ["core/MsParts", "playback/StandInLay", "playback/StandInRun"],
   "standinrun.test.brs",
   55,
 );
@@ -2912,12 +2944,13 @@ section("4zc5 stand-in scene hooks", () => {
         .join("\n");
     const checks = [
       [
-        "the scene has the wait's timer and loads the glue, the lay-out and the run",
+        "the scene has the wait's timer and loads the glue, the time parts, the lay-out and the run",
         /<Timer id="standInTimer" repeat="false" duration="300" \/>/.test(
           xml,
         ) &&
           [
             "components/LiveStandIn",
+            "source/core/MsParts",
             "source/playback/StandInLay",
             "source/playback/StandInRun",
           ].every((f) => xml.includes(`pkg:/${f}.bs`)),
@@ -3812,10 +3845,68 @@ section("7k debug sign-in is off by default", () => {
       .map((l) => l.trim())
       .filter((l) => l !== ""),
   );
+  // The BODIES of the three stand-in type-word functions (they sit outside any #if and build the printed text): every code line is one of a fixed allowlist (fixed-word assignments, type(...) of the
+  // request key or table field, count(), the for each over the literal key list, a call of JfDebugTypeName, a return of a fixed word or of the built word), under the same deny list.
+  const wordLine = (line) =>
+    [
+      /^function JfDebug(PartTypeWord\(request as object\)|TypeName\(value as dynamic\)|TableTypeWord\(table as dynamic\)) as string$/,
+      /^end (function|if|for)$/,
+      /^word = ""$/,
+      /^word = word \+ "[IFDX]"$/,
+      /^for each key in \["blockStartHi", "blockStartLo", "lengthHi", "lengthLo"\]$/,
+      /^kind = type\((request\[key\]|value)\)$/,
+      /^(if|else if) kind = "[A-Za-z]+"( or kind = "[A-Za-z]+")*$/,
+      /^else$/,
+      /^if value = invalid$/,
+      /^return "[A-Za-z]+"$/,
+      /^return word$/,
+      /^(created|deleted) = "none"$/,
+      /^if type\(table\) = "roAssociativeArray"$/,
+      /^if type\(table\.(created|deleted)\) = "roArray"$/,
+      /^if table\.(created|deleted)\.count\(\) > 0$/,
+      /^(created|deleted) = JfDebugTypeName\(table\.(created|deleted)\[0\]\)$/,
+      /^return "created" \+ created \+ "deleted" \+ deleted$/,
+    ].some((re) => re.test(line));
+  const wordBodies = ["PartTypeWord", "TypeName", "TableTypeWord"].map(
+    (name) => {
+      const at = debugCode.search(
+        new RegExp(`^function JfDebug${name}\\(`, "m"),
+      );
+      return at < 0
+        ? ""
+        : debugCode.slice(at, debugCode.indexOf("\nend function", at) + 13);
+    },
+  );
+  const wordLines = wordBodies.flatMap((b) =>
+    b
+      .split("\n")
+      .map((l) => l.trim())
+      .filter((l) => l !== ""),
+  );
   record(
-    "JfDebug.bs uses SB_DEBUG_SIGNIN only around the one print of its trace line and the three exit-evidence subs, whose blocks are an allowlist of fixed-word lines (no print, session, token, address, url, host, global, lookup, m., file or object), with no #else or #elseif",
-    debugBlocks.length === 4 &&
+    "JfDebug.bs stand-in type-word functions hold only allowlisted lines (fixed words, type(), count(), no print, session, token, address, url, host, global, lookup, m., file or object)",
+    wordBodies.every((b) => b !== "") &&
+      wordLines.length > 20 &&
+      wordLines.every((l) => wordLine(l) && !traceBlockDeny.test(l)),
+    JSON.stringify(
+      wordLines.filter((l) => !wordLine(l) || traceBlockDeny.test(l)),
+    ),
+  );
+  record(
+    "JfDebug.bs uses SB_DEBUG_SIGNIN only around the one print of its trace line, the three exit-evidence subs and the stand-in type traces (JfDebugStandInTypes, pinned to exact lines), whose blocks are an allowlist of fixed-word lines (no print, session, token, address, url, host, global, lookup, m., file or object), with no #else or #elseif",
+    debugBlocks.length === 5 &&
       debugBlocks[0] === "print line" &&
+      // The fifth block is JfDebugStandInTypes (stand-in debug types), pinned to exactly these lines: two traces of fixed-word type letters and type names, no request or table contents.
+      debugBlocks[4]
+        .split("\n")
+        .map((l) => l.trim())
+        .join("\n") ===
+        [
+          'JfDebugTrace("standin:task:parttype", { reason: JfDebugPartTypeWord(request) }, invalid)',
+          "if table <> invalid",
+          'JfDebugTrace("standin:task:tabletype", { reason: JfDebugTableTypeWord(table) }, invalid)',
+          "end if",
+        ].join("\n") &&
       traceSubBlocks.every((blocks) => blocks.length === 1) &&
       traceBlockLines.length > 3 &&
       traceBlockLines.every(

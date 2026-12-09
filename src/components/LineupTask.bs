@@ -220,6 +220,13 @@ sub answerStandIn()
         storeChannels = store.channels.count()
         hashed = store.hashes.count()
     end if
+    ' Debug builds: the types the request's time parts and the packed table's times arrived as (JfDebugStandInTypes; compiled out of a release build, which reads no field for it: the table is the
+    ' one the store already holds).
+    tableHeld = invalid
+    if store <> invalid
+        tableHeld = store.table
+    end if
+    JfDebugStandInTypes(request, tableHeld)
     answer = StandInPoolAnswer(store, request)
     ' The hashes the pick worked out are written back, so the next request (a new run) does not hash the pool again.
     if store <> invalid

@@ -207,10 +207,10 @@ end function
 ' The most a block's start can be (about the year 2096) and the longest a stand-in is asked for is the channel's own day: a request outside them is refused, so
 ' the day arithmetic below (SchedFloorDiv) is never handed a time it would loop on.
 function StandInPoolMaxBlockStartMs() as double
-    return 4000000000000#
+    return MsPartsMaxMs()
 end function
 
-' The answer to a request { requestId, channelId, blockStartMs (0 to StandInPoolMaxBlockStartMs), lengthMs (over 0, at most the channel's day), exclude (an array of
+' The answer to a request { requestId, channelId, blockStartHi, blockStartLo and lengthHi, lengthLo (Integers, MsPartsOf: the block start, 0 to StandInPoolMaxBlockStartMs, and the length, over 0, at most the channel's day), exclude (an array of
 ' item IDs) }: { requestId, ok, items } with items the stand-in's { id, runtimeMs } in order. The request's own `requestId` is echoed on EVERY answer, a refusal
 ' included (0 only when the request has none), so the asker can tell an answer for its request from a stale one. { ok: false, items: [] } for a request that is not
 ' one or is out of range, no store (a task that has not finished a build, or whose lineup is not a real one), or a channel the store does not hold (the scene then
@@ -233,10 +233,10 @@ function StandInPoolAnswer(store as dynamic, request as dynamic) as object
         return none
     end if
     settings = channel.settings
-    ' Not CDbl: a time in milliseconds is a Double already, and the interpreter's CDbl of one past 32 bits loses it.
-    blockStartMs = request.blockStartMs
-    lengthMs = request.lengthMs
-    if not StandInPoolIsFinite(blockStartMs) or not StandInPoolIsFinite(lengthMs)
+    ' The times arrive as Integer parts (MsPartsOf), the only form that crosses to the task exactly; an Integer cannot be NaN or infinity.
+    blockStartMs = MsPartsJoin(request.blockStartHi, request.blockStartLo)
+    lengthMs = MsPartsJoin(request.lengthHi, request.lengthLo)
+    if blockStartMs = invalid or lengthMs = invalid
         return none
     end if
     if blockStartMs < 0# or blockStartMs > StandInPoolMaxBlockStartMs() or lengthMs <= 0# or lengthMs > settings.epochMs
@@ -277,14 +277,4 @@ function StandInPoolAnswer(store as dynamic, request as dynamic) as object
         items.push({ id: entry.id, runtimeMs: entry.runtimeMs })
     end for
     return { requestId: none.requestId, ok: true, items: items }
-end function
-
-' A Double (a time in milliseconds) or an Integer that is a number: not NaN or infinity, not a Float (it cannot hold a time in milliseconds exactly), not text.
-function StandInPoolIsFinite(value as dynamic) as boolean
-    kind = type(value)
-    if kind <> "Double" and kind <> "roDouble" and kind <> "Integer" and kind <> "roInt" and kind <> "roInteger"
-        return false
-    end if
-    ' NaN and infinity: either minus itself is not 0.
-    return value - value = 0#
 end function

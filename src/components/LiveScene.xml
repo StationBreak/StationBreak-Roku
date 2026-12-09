@@ -41,6 +41,7 @@
     </interface>
     <script type="text/brightscript" uri="pkg:/components/LiveScene.bs" />
     <script type="text/brightscript" uri="pkg:/components/LiveStandIn.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/MsParts.bs" />
     <script type="text/brightscript" uri="pkg:/source/playback/StandInLay.bs" />
     <script type="text/brightscript" uri="pkg:/source/playback/StandInRun.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/GuideModel.bs" />

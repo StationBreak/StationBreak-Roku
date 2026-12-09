@@ -47,7 +47,12 @@ function storeOf(entries as object) as object
 end function
 
 function requestOf(blockStartMs as double, lengthMs as double, exclude as object) as object
-    return { requestId: 5, channelId: "starter:test", blockStartMs: blockStartMs, lengthMs: lengthMs, exclude: exclude }
+    return rawOf(5, "starter:test", MsPartsOf(blockStartMs), MsPartsOf(lengthMs), exclude)
+end function
+
+' A request as the scene sends it (StandInRunRequest): the times as Integer parts.
+function rawOf(id as integer, channelId as string, start as object, length as object, exclude as object) as object
+    return { requestId: id, channelId: channelId, blockStartHi: start.hi, blockStartLo: start.lo, lengthHi: length.hi, lengthLo: length.lo, exclude: exclude }
 end function
 
 function idsOf(items as object) as object
@@ -143,25 +148,25 @@ sub Main()
     pool[0].runtimeMs = hourMs()
 
     ' A request that is not one, or a channel the store does not hold: no stand-in (ok false), never a made-up one.
-    check("a channel the store does not hold has no stand-in", not StandInPoolAnswer(store, { requestId: 2, channelId: "starter:other", blockStartMs: blockStart, lengthMs: 3600000#, exclude: [] }).ok)
+    check("a channel the store does not hold has no stand-in", not StandInPoolAnswer(store, rawOf(2, "starter:other", MsPartsOf(blockStart), MsPartsOf(3600000#), [])).ok)
     check("no store has no stand-in", not StandInPoolAnswer(invalid, requestOf(blockStart, 3600000#, [])).ok)
     check("a request that is not an object has none", not StandInPoolAnswer(store, "x").ok and not StandInPoolAnswer(store, invalid).ok)
-    check("a request with no channel id has none", not StandInPoolAnswer(store, { requestId: 2, blockStartMs: blockStart, lengthMs: 3600000#, exclude: [] }).ok)
-    check("a block start that is a Float or text has none", not StandInPoolAnswer(store, { requestId: 2, channelId: "starter:test", blockStartMs: CSng(1760000000000#), lengthMs: 3600000#, exclude: [] }).ok)
-    check("a block start that is not a number has none", not StandInPoolAnswer(store, { requestId: 2, channelId: "starter:test", blockStartMs: "1", lengthMs: 3600000#, exclude: [] }).ok)
-    check("a length that is not a number has none", not StandInPoolAnswer(store, { requestId: 2, channelId: "starter:test", blockStartMs: blockStart, lengthMs: invalid, exclude: [] }).ok)
-    check("an exclude list that is not a list has none", not StandInPoolAnswer(store, { requestId: 2, channelId: "starter:test", blockStartMs: blockStart, lengthMs: 3600000#, exclude: "a" }).ok)
+    check("a request with no channel id has none", not StandInPoolAnswer(store, { requestId: 2, blockStartHi: MsPartsOf(blockStart).hi, blockStartLo: MsPartsOf(blockStart).lo, lengthHi: 3, lengthLo: 600000, exclude: [] }).ok)
+    check("a time part that is a Float, text or nothing has none", not StandInPoolAnswer(store, rawOf(2, "starter:test", { hi: CSng(1760000), lo: 0 }, MsPartsOf(3600000#), [])).ok and not StandInPoolAnswer(store, rawOf(2, "starter:test", { hi: "1760000", lo: 0 }, MsPartsOf(3600000#), [])).ok and not StandInPoolAnswer(store, rawOf(2, "starter:test", MsPartsOf(blockStart), { hi: invalid, lo: 0 }, [])).ok)
+    check("a time part of ms outside 0 to 999999 has none", not StandInPoolAnswer(store, rawOf(2, "starter:test", { hi: 1760000, lo: 1000000 }, MsPartsOf(3600000#), [])).ok and not StandInPoolAnswer(store, rawOf(2, "starter:test", { hi: 1760000, lo: -1 }, MsPartsOf(3600000#), [])).ok)
+    check("the old Double fields are no request", not StandInPoolAnswer(store, { requestId: 2, channelId: "starter:test", blockStartMs: blockStart, lengthMs: 3600000#, exclude: [] }).ok)
+    check("an exclude list that is not a list has none", not StandInPoolAnswer(store, rawOf(2, "starter:test", MsPartsOf(blockStart), MsPartsOf(3600000#), "a")).ok)
     check("a refused answer carries no items and the id it could read", StandInPoolAnswer(store, { requestId: 2, channelId: "x" }).items.count() = 0 and StandInPoolAnswer(store, { requestId: 2, channelId: "x" }).requestId = 2)
     ' The request's id is echoed on EVERY answer, a refusal included, so the asker can tell its answer from a stale one (0 only when the request has none).
-    echo = { requestId: 77, channelId: "starter:test", blockStartMs: blockStart, lengthMs: 3600000#, exclude: [] }
+    echo = rawOf(77, "starter:test", MsPartsOf(blockStart), MsPartsOf(3600000#), [])
     check("the id is echoed on a good answer", StandInPoolAnswer(store, echo).requestId = 77)
     check("the id is echoed when there is no store", StandInPoolAnswer(invalid, echo).requestId = 77 and not StandInPoolAnswer(invalid, echo).ok)
-    other = { requestId: 77, channelId: "starter:other", blockStartMs: blockStart, lengthMs: 3600000#, exclude: [] }
+    other = rawOf(77, "starter:other", MsPartsOf(blockStart), MsPartsOf(3600000#), [])
     check("the id is echoed for a channel the store does not hold", StandInPoolAnswer(store, other).requestId = 77 and not StandInPoolAnswer(store, other).ok)
-    bad = { requestId: 77, channelId: "starter:test", blockStartMs: "1", lengthMs: 3600000#, exclude: [] }
+    bad = rawOf(77, "starter:test", { hi: "1", lo: 0 }, MsPartsOf(3600000#), [])
     check("the id is echoed on a malformed request", StandInPoolAnswer(store, bad).requestId = 77 and not StandInPoolAnswer(store, bad).ok)
-    check("a request with no id is answered with id 0", StandInPoolAnswer(store, { channelId: "starter:test", blockStartMs: blockStart, lengthMs: 3600000#, exclude: [] }).requestId = 0)
-    check("an id that is not an integer is not echoed", StandInPoolAnswer(store, { requestId: "7", channelId: "starter:test", blockStartMs: blockStart, lengthMs: 3600000#, exclude: [] }).requestId = 0)
+    check("a request with no id is answered with id 0", StandInPoolAnswer(store, noId(blockStart)).requestId = 0)
+    check("an id that is not an integer is not echoed", StandInPoolAnswer(store, { requestId: "7", channelId: "starter:test", blockStartHi: MsPartsOf(blockStart).hi, blockStartLo: MsPartsOf(blockStart).lo, lengthHi: 3, lengthLo: 600000, exclude: [] }).requestId = 0)
 
     ' Range: a time outside 0 to the cap, NaN or infinity would send the day arithmetic (SchedFloorDiv) into a loop that a task stop does not interrupt: refused.
     ' Infinity and NaN by overflow (no division by zero, which a device would stop on): 10^400 does not fit a Double.
@@ -169,16 +174,15 @@ sub Main()
     for tens = 1 to 400
         inf = inf * 10#
     end for
-    ' NOTE: that these are infinity and NaN, and that `value - value = 0#` (StandInPoolIsFinite) tells them apart, is headless evidence only (the interpreter's Double);
-    ' it has not been run on a device.
-    for each edge in [["infinity", inf], ["minus infinity", -inf], ["NaN", inf - inf], ["past the cap", StandInPoolMaxBlockStartMs() + 1#], ["a huge time", 9007199254740992#], ["negative", -1#]]
-        refusal = StandInPoolAnswer(store, { requestId: 3, channelId: "starter:test", blockStartMs: edge[1], lengthMs: 3600000#, exclude: [] })
+    ' Infinity and NaN cannot be an Integer part, so they are refused by type (they are never split: SchedFloorDiv would loop on them).
+    for each edge in [["infinity", { hi: inf, lo: 0 }], ["minus infinity", { hi: -inf, lo: 0 }], ["NaN", { hi: inf - inf, lo: 0 }], ["past the cap", MsPartsOf(StandInPoolMaxBlockStartMs() + 1#)], ["a huge time", MsPartsOf(9007199254740992#)], ["negative", MsPartsOf(-1#)]]
+        refusal = StandInPoolAnswer(store, rawOf(3, "starter:test", edge[1], MsPartsOf(3600000#), []))
         check("a block start " + edge[0] + " is refused, with its id echoed and no items", not refusal.ok and refusal.requestId = 3 and refusal.items.count() = 0)
     end for
-    check("a block start of 0 is allowed", StandInPoolAnswer(store, { requestId: 3, channelId: "starter:test", blockStartMs: 0#, lengthMs: 3600000#, exclude: [] }).ok)
-    check("the cap itself is allowed", StandInPoolAnswer(store, { requestId: 3, channelId: "starter:test", blockStartMs: StandInPoolMaxBlockStartMs(), lengthMs: 3600000#, exclude: [] }).ok)
-    for each edge in [["zero", 0#], ["negative", -1#], ["infinity", inf], ["NaN", inf - inf], ["longer than the channel's day", 86400001#], ["a Float", CSng(3600000#)]]
-        refusal = StandInPoolAnswer(store, { requestId: 3, channelId: "starter:test", blockStartMs: blockStart, lengthMs: edge[1], exclude: [] })
+    check("a block start of 0 is allowed", StandInPoolAnswer(store, rawOf(3, "starter:test", MsPartsOf(0#), MsPartsOf(3600000#), [])).ok)
+    check("the cap itself is allowed", StandInPoolAnswer(store, rawOf(3, "starter:test", MsPartsOf(StandInPoolMaxBlockStartMs()), MsPartsOf(3600000#), [])).ok)
+    for each edge in [["zero", MsPartsOf(0#)], ["negative", MsPartsOf(-1#)], ["infinity", { hi: inf, lo: 0 }], ["NaN", { hi: inf - inf, lo: 0 }], ["longer than the channel's day", MsPartsOf(86400001#)], ["a Float", { hi: 0, lo: CSng(3600000#) }]]
+        refusal = StandInPoolAnswer(store, rawOf(3, "starter:test", MsPartsOf(blockStart), edge[1], []))
         check("a length " + edge[0] + " is refused, with its id echoed and no items", not refusal.ok and refusal.requestId = 3 and refusal.items.count() = 0)
     end for
     check("a length of 1 ms and of the whole day are allowed", StandInPoolAnswer(store, requestOf(blockStart, 1#, [])).ok and StandInPoolAnswer(store, requestOf(blockStart, 86400000#, [])).ok)
@@ -252,7 +256,7 @@ sub Main()
     bent.runtimes.pop()
     check("a table whose arrays differ in length answers nothing", not StandInPoolAnswer(StandInPoolStoreOfHeld(copyOf(pools), bent, {}), requestOf(blockStart, 3600000#, [])).ok)
     check("a bitmap that is not text answers nothing", not StandInPoolAnswer(StandInPoolStoreOfHeld({ channels: { "starter:test": { settings: settingsOf(), bits: 5 } } }, copyOf(table), {}), requestOf(blockStart, 3600000#, [])).ok)
-    check("the request's checks still hold on a packed store", not StandInPoolAnswer(runTwo, { requestId: 4, channelId: "starter:test", blockStartMs: -1#, lengthMs: 3600000#, exclude: [] }).ok and StandInPoolAnswer(runTwo, requestOf(blockStart, 3600000#, [])).requestId = 5)
+    check("the request's checks still hold on a packed store", not StandInPoolAnswer(runTwo, rawOf(4, "starter:test", MsPartsOf(-1#), MsPartsOf(3600000#), [])).ok and StandInPoolAnswer(runTwo, requestOf(blockStart, 3600000#, [])).requestId = 5)
 
     ' Several channels over one library: each distinct entry once, each channel its own pool, and one channel's pick is not another's.
     many = StandInPoolStoreNew()
@@ -270,13 +274,13 @@ sub Main()
     manyStore = StandInPoolStoreOfHeld(copyOf(manyPacked.pools), copyOf(manyPacked.table), {})
     sameAsMemory = true
     for each channelId in many.channels
-        asked = { requestId: 8, channelId: channelId, blockStartMs: blockStart, lengthMs: 5# * hourMs(), exclude: [] }
+        asked = rawOf(8, channelId, MsPartsOf(blockStart), MsPartsOf(5# * hourMs()), [])
         if not sameList(StandInPoolAnswer(manyStore, asked), StandInPoolAnswer(many, asked))
             sameAsMemory = false
         end if
     end for
     check("every channel of a packed library answers as the store it was packed from", sameAsMemory)
-    onlyFives = StandInPoolAnswer(manyStore, { requestId: 8, channelId: "starter:c5", blockStartMs: blockStart, lengthMs: 24# * hourMs(), exclude: [] })
+    onlyFives = StandInPoolAnswer(manyStore, rawOf(8, "starter:c5", MsPartsOf(blockStart), MsPartsOf(24# * hourMs()), []))
     fivesOk = onlyFives.ok and onlyFives.items.count() = 8
     for each item in onlyFives.items
         if (Val(Right(item.id, 2), 16)) mod 5 <> 0
@@ -305,7 +309,7 @@ sub Main()
     shuffledStore = StandInPoolStoreOfHeld(copyOf(shuffledPacked.pools), copyOf(shuffledPacked.table), {})
     shuffledOk = true
     for each channelId in shuffled.channels
-        asked = { requestId: 8, channelId: channelId, blockStartMs: blockStart, lengthMs: 5# * hourMs(), exclude: [] }
+        asked = rawOf(8, channelId, MsPartsOf(blockStart), MsPartsOf(5# * hourMs()), [])
         if not sameList(StandInPoolAnswer(shuffledStore, asked), StandInPoolAnswer(shuffled, asked))
             shuffledOk = false
         end if
@@ -321,12 +325,12 @@ sub Main()
     edgesPacked = StandInPoolPack(edges)
     edgesStore = StandInPoolStoreOfHeld(copyOf(edgesPacked.pools), copyOf(edgesPacked.table), {})
     askedEdge = function(channelId as string) as object
-        return { requestId: 8, channelId: channelId, blockStartMs: 1760000000000#, lengthMs: 5# * 3600000#, exclude: [] }
+        return rawOf(8, channelId, MsPartsOf(1760000000000#), MsPartsOf(5# * 3600000#), [])
     end function
     check("an empty channel beside others holds a bitmap of nothing and picks nothing, ok", edgesPacked.pools.channels["starter:empty"].all = false and edgesPacked.table.ids.count() = 10 and StandInPoolAnswer(edgesStore, askedEdge("starter:empty")).ok and StandInPoolAnswer(edgesStore, askedEdge("starter:empty")).items.count() = 0)
     check("a one-entry channel at index 0 picks that entry alone", idsOf(StandInPoolAnswer(edgesStore, askedEdge("starter:one")).items)[0] = sid(1) and StandInPoolAnswer(edgesStore, askedEdge("starter:one")).items.count() = 1)
     check("a partial channel whose bits span two bytes picks from its nine entries (not the tenth)", StandInPoolAnswer(edgesStore, askedEdge("starter:most")).items.count() = 5)
-    nineIds = idsOf(StandInPoolAnswer(edgesStore, { requestId: 8, channelId: "starter:most", blockStartMs: 1760000000000#, lengthMs: 24# * 3600000#, exclude: [] }).items)
+    nineIds = idsOf(StandInPoolAnswer(edgesStore, rawOf(8, "starter:most", MsPartsOf(1760000000000#), MsPartsOf(24# * 3600000#), [])).items)
     nineSeen = {}
     for each nineId in nineIds
         nineSeen[nineId] = true
@@ -391,10 +395,137 @@ sub Main()
     ' What a run does with the request field (StandInPoolRunStep): answer a waiting request, and with `only: true` (a real true) end there.
     check("no request is nothing to answer", not StandInPoolRunStep(invalid).answer and not StandInPoolRunStep({}).answer and not StandInPoolRunStep("x").answer)
     check("an empty request never makes a request-only run", not StandInPoolRunStep({}).only and not StandInPoolRunStep(invalid).only)
+    partsChecks()
+    packedTableChecks()
+    crossingChecks(storeOf(poolOf(12)))
     check("a request without only is answered and the lineup is built after", StandInPoolRunStep({ requestId: 1 }).answer and not StandInPoolRunStep({ requestId: 1 }).only)
     check("a request with only true is answered and ends the run", StandInPoolRunStep({ requestId: 1, only: true }).answer and StandInPoolRunStep({ requestId: 1, only: true }).only)
     check("only is a real true: false, 1 and text do not end the run", not StandInPoolRunStep({ requestId: 1, only: false }).only and not StandInPoolRunStep({ requestId: 1, only: 1 }).only and not StandInPoolRunStep({ requestId: 1, only: "true" }).only)
-    check("the only flag is no part of the pick: the answer is the same with it", FormatJson(StandInPoolAnswer(store, { requestId: 5, channelId: "starter:test", blockStartMs: blockStart, lengthMs: 3600000#, exclude: [], only: true })) = FormatJson(StandInPoolAnswer(store, requestOf(blockStart, 3600000#, []))))
+    check("the only flag is no part of the pick: the answer is the same with it", FormatJson(StandInPoolAnswer(store, requestWithOnly(blockStart))) = FormatJson(StandInPoolAnswer(store, requestOf(blockStart, 3600000#, []))))
 
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub
+
+function noId(blockStart as double) as object
+    request = requestOf(blockStart, 3600000#, [])
+    request.delete("requestId")
+    return request
+end function
+
+' What a field crossing does on a device: a Double arrives as a single-precision Float (an Integer, text and the rest arrive as they were). Applied to every value of a request or an answer.
+function crossed(value as dynamic) as dynamic
+    kind = type(value)
+    if kind = "Double" or kind = "roDouble"
+        return CSng(value)
+    end if
+    if kind = "roAssociativeArray"
+        out = {}
+        for each key in value
+            out[key] = crossed(value[key])
+        end for
+        return out
+    end if
+    if kind = "roArray"
+        out = []
+        for each item in value
+            out.push(crossed(item))
+        end for
+        return out
+    end if
+    return value
+end function
+
+' MsPartsOf and MsPartsJoin: the round trip, and every refusal (a bad time is a refusal, never a hang or an overflow).
+sub partsChecks()
+    for each ms in [0#, 1#, 999999#, 1000000#, 1999999#, 1760003723457#, 4000000000000#]
+        parts = MsPartsOf(ms)
+        check("parts round trip " + ms.toStr(), MsPartsJoin(parts.hi, parts.lo) = ms and type(parts.hi) = "Integer" and type(parts.lo) = "Integer" and parts.lo >= 0 and parts.lo <= 999999)
+    end for
+    inf = 1#
+    for tens = 1 to 400
+        inf = inf * 10#
+    end for
+    for each bad in [["past the cap", 4000000000001#], ["negative", -1#], ["a huge time", 9007199254740992#], ["infinity", inf], ["minus infinity", -inf], ["NaN", inf - inf]]
+        parts = MsPartsOf(bad[1])
+        check("MsPartsOf of " + bad[0] + " returns at once, a pair the join refuses", MsPartsJoin(parts.hi, parts.lo) = invalid)
+    end for
+    for each bad in [["a Float hi", CSng(5), 0], ["a Float lo", 5, CSng(7)], ["a LongInteger hi", 5&, 0], ["a LongInteger lo", 5, 7&], ["a Boolean hi", true, 0], ["a Boolean lo", 5, true], ["a Double hi", 5#, 0], ["a Double lo", 5, 7#], ["text hi", "5", 0], ["no hi", invalid, 0], ["lo 1000000", 5, 1000000], ["lo -1", 5, -1], ["hi -1", -1, 0]]
+        check("the join refuses " + bad[0], MsPartsJoin(bad[1], bad[2]) = invalid)
+    end for
+    check("the join takes Integers", MsPartsJoin(5, 7) = 5000007#)
+end sub
+
+' A Double rounded to what a single-precision Float holds (24 bits), as a Double. The headless interpreter's CSng clamps past 32 bits (CSng(1760003723457#) reads 2147484000), so it cannot show the
+' size of the loss; this does, by rounding to a multiple of 2^(e-23) where 2^e <= x < 2^(e+1).
+function floatRound(x as double) as double
+    if x <= 0# or x < 16777216#
+        return x
+    end if
+    unit = 1#
+    while unit * 16777216# <= x
+        unit = unit * 2#
+    end while
+    shift = 4503599627370496#
+    return ((x / unit + shift) - shift) * unit
+end function
+
+' What a field would do to the packed table if it cut a Double to a Float (the model of crossed(), applied to the table the task keeps in its own field). UNVERIFIED on a stick: this shows what
+' would differ, it is no proof that it does. Created and deleted times are epoch ms (about 1.7e12); a Float holds them to about 2 minutes (131072 ms).
+sub packedTableChecks()
+    source = StandInPoolStoreNew()
+    entries = poolOf(12)
+    entries[2].createdAtMs = 1760003723457#
+    entries[3].deletedAtMs = 1760003723457#
+    source.channels["starter:test"] = { settings: settingsOf(), entries: entries }
+    table = StandInPoolPack(source).table
+    cut = crossed(table)
+    check("model: a created time held as a Double reads back as a Float", type(table.created[2]) = "Double" and type(cut.created[2]) = "Float")
+    check("model: a runtime of an hour is exact as a Float", cut.runtimes[0] = table.runtimes[0] and floatRound(3600000#) = 3600000#)
+    check("model: an epoch ms time rounded to 24 bits is minutes-scale off, not the time", floatRound(1760003723457#) <> 1760003723457# and abs(floatRound(1760003723457#) - 1760003723457#) <= 65536#)
+    print "     epoch ms through a Float: " + Str(floatRound(1760003723457#) - 1760003723457#) + " ms off"
+    ' Would the pick change? The same store with created and deleted rounded to 24 bits, for a day whose edge is near an entry's time.
+    rounded = StandInPoolPack(source).table
+    for index = 0 to rounded.ids.count() - 1
+        if rounded.created[index] <> invalid
+            rounded.created[index] = floatRound(rounded.created[index])
+        end if
+        if rounded.deleted[index] <> invalid
+            rounded.deleted[index] = floatRound(rounded.deleted[index])
+        end if
+    end for
+    pools = StandInPoolPack(source).pools
+    exact = StandInPoolAnswer(StandInPoolStoreOfHeld(pools, StandInPoolPack(source).table, {}), requestOf(1760003723457#, 3# * hourMs(), []))
+    lossy = StandInPoolAnswer(StandInPoolStoreOfHeld(pools, rounded, {}), requestOf(1760003723457#, 3# * hourMs(), []))
+    print "     pick with the table's times rounded to Floats is the same as exact: " + sameList(idsOf(exact.items), idsOf(lossy.items)).toStr()
+end sub
+
+sub crossingChecks(store as object)
+    ' A block start that is not a whole minute, as an epoch time in ms (a Float of it is minutes off).
+    start = 1760003723457#
+    ' The block is 2.5 hours; the viewer tunes in 10 min 7.123 s into it. The stand-in's pick is the same through the crossing as straight.
+    finish = start + 9000000#
+    cover = StandInRunNew("starter:test", start, finish, "dead", start, 1)
+    asked = StandInRunRequest(cover)
+    check("the request has no Double in it (a Double does not cross exactly)", type(asked.blockStartHi) = "Integer" and type(asked.blockStartLo) = "Integer" and type(asked.lengthHi) = "Integer" and type(asked.lengthLo) = "Integer" and type(asked.requestId) = "Integer")
+    check("a Float is not the time (the premise: it holds an epoch ms to about 2 minutes)", floatRound(start) <> start)
+    arrived = crossed(asked)
+    check("the parts arrive as they were sent", arrived.blockStartHi = asked.blockStartHi and arrived.blockStartLo = asked.blockStartLo and arrived.lengthHi = asked.lengthHi and arrived.lengthLo = asked.lengthLo)
+    check("the parts make the exact block start and length", MsPartsJoin(arrived.blockStartHi, arrived.blockStartLo) = start and MsPartsJoin(arrived.lengthHi, arrived.lengthLo) = 9000000#)
+    straight = StandInPoolAnswer(store, asked)
+    answer = StandInPoolAnswer(store, arrived)
+    check("a request that crossed is picked for, as one that did not", answer.ok and answer.items.count() > 0 and answer.requestId = 1 and sameList(idsOf(answer.items), idsOf(straight.items)))
+    ' The old shape, for the record: Doubles in the request arrive as Floats and the pick refused them (the stick's standin:answer none).
+    old = crossed({ requestId: 1, channelId: "starter:test", blockStartMs: start, lengthMs: 9000000#, exclude: [] })
+    check("Doubles that crossed are refused, not guessed at", not StandInPoolAnswer(store, old).ok)
+    ' The answer crosses too: its runtimes arrive as Floats (exact for a whole ms below 2^24, about 4.6 hours), and the viewer joins the exact offset.
+    at = start + 607123#
+    played = StandInRunOnAnswer(cover, crossed(answer), at)
+    check("the viewer joins a piece after the answer crossed", played.kind = "play" and cover.pieces.count() > 0)
+    check("the join offset is exact to the ms (not the Float's)", played.positionMs = at - cover.pieces[0].startMs and cover.pieces[0].startMs = start and played.positionMs = 607123#)
+end sub
+
+function requestWithOnly(blockStart as double) as object
+    request = requestOf(blockStart, 3600000#, [])
+    request.only = true
+    return request
+end function
