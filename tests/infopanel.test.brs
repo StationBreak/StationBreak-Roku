@@ -137,6 +137,9 @@ sub main()
     check("answer: a closed panel, another item, no id or not an answer applies nothing", not InfoPanelDetailsOutcome(false, "aaa", answerA, {}).apply and not InfoPanelDetailsOutcome(true, "bbb", answerA, {}).apply and not InfoPanelDetailsOutcome(true, invalid, answerA, {}).apply and not InfoPanelDetailsOutcome(true, "aaa", "x", {}).apply and not InfoPanelDetailsOutcome(true, "aaa", invalid, {}).apply)
     failedAnswer = InfoPanelDetailsOutcome(true, "aaa", { itemId: "aaa", kind: "failed" }, { old: { overview: "o" } })
     check("answer: any other answer leaves the card without details and caches nothing", failedAnswer.apply and failedAnswer.more.loading = false and failedAnswer.more.overview = invalid and failedAnswer.cache.count() = 1 and failedAnswer.cache.doesExist("aaa") = false)
+    ' A timed-out details call (ItemDetailsReduce: kind "failed", reason "Failed") is that same answer: the bars go (no longer loading, no text), the card keeps the schedule's own lines (nothing of the details is set), and nothing is cached, so opening the panel again asks again.
+    timedOut = InfoPanelDetailsOutcome(true, "aaa", { itemId: "aaa", kind: "failed", reason: "Failed", details: invalid }, {})
+    check("answer: a timed-out call drops the bars, keeps the schedule's lines and is not cached", timedOut.apply and not InfoPanelSkeletonShown(timedOut.more.loading, "", false) and timedOut.more.overview = invalid and timedOut.cache.count() = 0)
     fullCache = {}
     for n = 1 to 16
         fullCache["k" + StrI(n).trim()] = { loading: false }

@@ -18,8 +18,8 @@ sub fetch()
         return
     end if
     request = asked.value
-    ' A hung server must not hold the panel's loading placeholder for the transport's 30 s: the plan's 3 s.
-    request.timeoutMs = 3000
+    ' The reference's call timeout for this request, 20 s (ItemDetailsTimeoutMs), not the transport's 30 s.
+    request.timeoutMs = ItemDetailsTimeoutMs()
     ' Just before the send, and not after the request was built from the first read: the stored session and the scene's own must still be this one.
     if m.top.cancel or not taskSessionStill(session)
         m.top.result = itemDetailsNotSent(itemId)

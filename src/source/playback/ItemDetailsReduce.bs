@@ -8,6 +8,12 @@
 '   kind "notsent"  the task did not send (the store changed, or it was cancelled): the panel simply stays without details
 ' The scene keys an answer by `itemId`: one for another item than the panel shows is dropped.
 
+' How long the fetch waits for the whole answer: the reference's call timeout for this request (ClientFactory.kt: connect 10 s, read 10 s, call 20 s on the credentialed client). roUrlTransfer has no read timeout of
+' its own, so only the call's 20 s is ported. A timeout is a failed answer, and the panel then shows what the schedule made, with no overview (Fire's Overlays.quietly). Inside JfTimeoutMs's 1000 to 30000.
+function ItemDetailsTimeoutMs() as integer
+    return 20000
+end function
+
 function ItemDetailsReduce(askedItemId as dynamic, parsed as dynamic) as object
     asked = ""
     if JfIsText(askedItemId)
