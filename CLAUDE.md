@@ -57,7 +57,7 @@ CI (`.github/workflows/ci.yml`) on a non-draft PR into `main`: `npm ci`, `npx pr
 - Never log a playback URL, token, server address, username, title, or item id. Tokens stay in `roRegistrySection`, not in a log.
 - Platform APIs: before you use or change any Roku SDK component, method or field, open the current official Roku developer reference (developer.roku.com) and confirm it exists on that object, is not deprecated, and is called as documented. Memory, the headless interpreter and a source-text test do not count. Examples: #242 pinned `roFileSystem.ListDir`, which does not exist on the device, and main crashed at launch; #228 used nodes before `screen.show()`.
 - Prefer an SDK API. Write a new helper only for Fire-parity logic or as a thin wrapper around an SDK call, and say which in the PR.
-- Every PR body has two lines: "Platform APIs used: <official doc URLs, or none>" and "Fire source: <stationbreaktv path, or none>".
+- PR bodies are short (Phil's hard rule): under about 1,000 characters, using `.github/pull_request_template.md`. What changed (2 to 5 bullets), Proof (CI link, tests, logs or screenshots; no claim without proof), and Needs Phil only when something needs him. No background, review transcripts or future-work lists. Reread and cut before opening or editing a PR. Under Proof, add two lines: "Platform APIs used: <official doc URLs, or none>" and "Fire source: <stationbreaktv path, or none>".
 
 ## Ponytail
 
