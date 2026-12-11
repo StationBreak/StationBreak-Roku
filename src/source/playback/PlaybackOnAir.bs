@@ -245,10 +245,10 @@ function PlaybackStallLimitMs() as double
     return 20000#
 end function
 
-' What the stall timer does when it fires: "dead" when the player is still buffering a stream the scene holds and the transport is not paused (Fire does not time a paused stall), "wait" when it is paused (the timer runs
+' What the stall timer does when it fires: "dead" when the player is still buffering the stream the timer was armed for (`sameStream`), the scene holds it and the transport is not paused (Fire does not time a paused stall), "wait" when it is paused (the timer runs
 ' again), else "none" (the player has moved on; a late fire does nothing).
-function PlaybackStallStep(videoState as string, hasStream as boolean, paused as boolean) as string
-    if videoState <> "buffering" or not hasStream
+function PlaybackStallStep(videoState as string, hasStream as boolean, paused as boolean, sameStream as boolean) as string
+    if videoState <> "buffering" or not hasStream or not sameStream
         return "none"
     end if
     if paused

@@ -116,6 +116,7 @@ sub init()
     m.stallTimer.observeField("fire", "onStallTimer")
     m.stallArmed = false
     m.stallDead = false
+    m.stallStreamAt = invalid
     m.deadTimer = m.top.findNode("deadTimer")
     m.deadTimer.observeField("fire", "onDeadTimer")
     m.placeTimer = m.top.findNode("placeTimer")
@@ -869,6 +870,8 @@ sub flipTo(target as dynamic)
     closeInfo()
     m.channel = target
     cancelDead()
+    ' The picture is still the old channel until the settle: its stall timer must not move the new channel on (the tune stops the stream, and the next stream arms its own).
+    disarmStall()
     ' The picture is still the old channel until the settle: the chip (what that picture offered) must not sit under the new channel's banner.
     m.offeredSubtitle = invalid
     m.guide.playingChannelId = m.channel.id
@@ -1756,6 +1759,8 @@ sub armStall()
         return
     end if
     m.stallArmed = true
+    ' The stream the timer was armed for (the steady start time of the stream): a fire for any other stream is ignored.
+    m.stallStreamAt = m.startedSteadyMs
     m.stallTimer.control = "stop"
     m.stallTimer.duration = PlaybackStallLimitMs() / 1000#
     m.stallTimer.control = "start"
@@ -1766,15 +1771,23 @@ sub disarmStall()
     m.stallTimer.control = "stop"
 end sub
 
+' A seek and a resume give the wait its own fresh 20 s, as Fire's Seeking and Resumed timers do: the timer is stopped, and armed again when the player is buffering now (else the next buffering state arms it).
+sub restartStall()
+    disarmStall()
+    if m.video.state = "buffering" and m.hasStream
+        armStall()
+    end if
+end sub
+
 ' The player has been buffering for the whole limit. Fire times out a play that does not reach playing (a failing segment gives no error) and a stall that does not end, at 20 s, and treats it as a failed play.
 ' A paused transport is waited on (Fire does not time a paused stall); anything else still buffering is dead: onVideoState runs its error path (the one retry, the slate, the stand-in).
 sub onStallTimer()
     m.stallArmed = false
-    stallAct = PlaybackStallStep(m.video.state, m.hasStream, m.transport <> invalid and m.transport.paused = true)
-    JfDebugTrace("video:stall", { reason: JfDebugWord(stallAct) }, invalid)
+    stallAct = PlaybackStallStep(m.video.state, m.hasStream, m.transport <> invalid and m.transport.paused = true, m.stallStreamAt = m.startedSteadyMs)
     if stallAct = "wait"
         armStall()
     else if stallAct = "dead"
+        JfDebugTrace("stall:timeout", invalid, invalid)
         m.stallDead = true
         onVideoState()
         m.stallDead = false
@@ -2535,11 +2548,13 @@ sub applyTransport(actions as object)
             ' A Play pressed before the restored first frame must not be followed by the held pause.
             m.pauseOnPlay = false
             m.video.control = "resume"
+            restartStall()
             sendReport({ type: "Unpaused" })
             clearPlace()
         else if action.kind = "seek"
             sendReport({ type: "Seeking", positionMs: currentPlayerMs() })
             m.video.seek = action.toMs / 1000#
+            restartStall()
             sendReport({ type: "Seeked", toMs: action.toMs })
             ' A step that settles while paused moves the kept place (saved at most once per PausedPlaceMinSaveMs()).
             requestPlaceSave()

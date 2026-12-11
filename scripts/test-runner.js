@@ -4023,7 +4023,7 @@ section("6c playback", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 326 &&
+      ran >= 334 &&
       !out.includes("FAIL");
     record(
       "playback",
@@ -6634,7 +6634,7 @@ section("6q component script closure", () => {
   // The stall watchdog (Fire's 20 s PLAYING_TIMEOUT): the scene's stallTimer is 20 s, buffering arms it and every other state and stopStream disarm it, and its fire asks PlaybackStallStep and
   // runs the same error path (onVideoState with stallDead), so the retry, the slate and the stand-in are not a second copy.
   record(
-    "the stall watchdog: stallTimer is 20 s, buffering arms it, other states and stopStream disarm it, and a dead step runs the error path of onVideoState",
+    "the stall watchdog: stallTimer is 20 s, buffering arms it, other states, stopStream and a flip disarm it, a seek and a resume restart it, and a dead step runs the error path of onVideoState",
     (() => {
       const xml = fs.readFileSync(
         path.join(root, "src", "components", "LiveScene.xml"),
@@ -6659,7 +6659,18 @@ section("6q component script closure", () => {
         ) &&
         /m\.stallDead = true\s+onVideoState\(\)\s+m\.stallDead = false/.test(
           subOf(scene, "onStallTimer"),
-        )
+        ) &&
+        /disarmStall\(\)/.test(subOf(scene, "flipTo")) &&
+        /m\.video\.control = "resume"\s+restartStall\(\)/.test(
+          subOf(scene, "applyTransport"),
+        ) &&
+        /m\.video\.seek = action\.toMs \/ 1000#\s+restartStall\(\)/.test(
+          subOf(scene, "applyTransport"),
+        ) &&
+        /JfDebugTrace\("stall:timeout", invalid, invalid\)/.test(
+          subOf(scene, "onStallTimer"),
+        ) &&
+        /m\.stallStreamAt = m\.startedSteadyMs/.test(subOf(scene, "armStall"))
       );
     })(),
     "the stall watchdog is not wired (the timer, the arming on buffering, the disarming, or the error path)",
