@@ -239,6 +239,24 @@ function PlaybackVideoStep(state as string, hasStream as boolean, playStartMs as
     return "none"
 end function
 
+' How long the player may stay in `buffering` before the play is taken for dead: Fire's PLAYING_TIMEOUT (TuneController.kt), 20 s, which it uses for a play that does not reach playing, a stall that does not end,
+' a resume and a seek alike. The platform's own error for a failing HLS segment came 3 min 32 s late on a stick.
+function PlaybackStallLimitMs() as double
+    return 20000#
+end function
+
+' What the stall timer does when it fires: "dead" when the player is still buffering a stream the scene holds and the transport is not paused (Fire does not time a paused stall), "wait" when it is paused (the timer runs
+' again), else "none" (the player has moved on; a late fire does nothing).
+function PlaybackStallStep(videoState as string, hasStream as boolean, paused as boolean) as string
+    if videoState <> "buffering" or not hasStream
+        return "none"
+    end if
+    if paused
+        return "wait"
+    end if
+    return "dead"
+end function
+
 ' How long until the stale window ends, `sinceStartMs` after the start (0 when it is over).
 function PlaybackRecheckMs(sinceStartMs as double) as double
     leftMs = PlaybackStaleFinishMs() - sinceStartMs

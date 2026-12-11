@@ -513,6 +513,19 @@ sub main()
     check("video: at the window's end a buffering stream is left alone", not PlaybackFinishHoldDue("buffering", true, invalid))
     check("video: at the window's end a playing stream is left alone", not PlaybackFinishHoldDue("playing", true, 1#))
     check("video: at the window's end a stream that played is left alone even if finished", not PlaybackFinishHoldDue("finished", true, 1#))
+    ' ---- The stall watchdog (Fire's 20 s PLAYING_TIMEOUT): the limit, what the timer does when it fires, and a simulated run of the scene's arm/disarm wiring over the player's states ----
+    check("stall: the limit is Fire's 20 s", PlaybackStallLimitMs() = 20000#)
+    check("stall: still buffering a held stream is dead", PlaybackStallStep("buffering", true, false) = "dead")
+    check("stall: a paused transport is waited on", PlaybackStallStep("buffering", true, true) = "wait")
+    check("stall: the player moved on, or no stream is held: nothing", PlaybackStallStep("playing", true, false) = "none" and PlaybackStallStep("error", true, false) = "none" and PlaybackStallStep("buffering", false, false) = "none" and PlaybackStallStep("none", true, false) = "none")
+    ' A segment that never loads: buffering from the start, no error ever arrives (the stick waited 3 min 32 s). The scene arms at buffering, so the play is dead at 20 s.
+    check("stall sim: buffering from t=0 with no further state is dead at 20 s", stallSim([{ atMs: 0#, state: "buffering" }], false, 300000#) = 20000#)
+    check("stall sim: buffering that reaches playing at 19.9 s is never dead", stallSim([{ atMs: 0#, state: "buffering" }, { atMs: 19900#, state: "playing" }], false, 300000#) = -1#)
+    check("stall sim: playing, then a stall at 5 s is dead at 25 s", stallSim([{ atMs: 0#, state: "buffering" }, { atMs: 1000#, state: "playing" }, { atMs: 5000#, state: "buffering" }], false, 300000#) = 25000#)
+    check("stall sim: a stall that ends and starts again is timed from its own start", stallSim([{ atMs: 0#, state: "buffering" }, { atMs: 15000#, state: "playing" }, { atMs: 30000#, state: "buffering" }], false, 300000#) = 50000#)
+    check("stall sim: an error before the limit is the error, the timer never fires", stallSim([{ atMs: 0#, state: "buffering" }, { atMs: 3000#, state: "error" }], false, 300000#) = -1#)
+    check("stall sim: a paused transport is waited on, and is dead 20 s after it resumes at the next fire", stallSim([{ atMs: 0#, state: "buffering" }], true, 100000#) = -1# and stallSimResume([{ atMs: 0#, state: "buffering" }], 30000#, 300000#, false) = 40000#)
+    check("stall sim: a second buffering state while armed does not push the limit out", stallSim([{ atMs: 0#, state: "buffering" }, { atMs: 5000#, state: "buffering" }], false, 300000#) = 20000#)
     check("video: at the window's end a stopped stream is left alone", not PlaybackFinishHoldDue("finished", false, invalid))
     sceneState = sceneStart({ hasStream: false, playStartMs: invalid })
     check("video: finished at 60 ms is rechecked", sceneEvent(sceneState, "finished", 60#, true, true) = "recheck")
@@ -564,3 +577,45 @@ sub main()
 
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub
+
+' The scene's wiring, as a model: the timer is armed when the player enters buffering (and not re-armed while armed), stopped on any other state, and when it fires PlaybackStallStep decides: "dead" ends the run, "wait" arms it again.
+' `events` are { atMs, state } in order; `paused` is the transport for the whole run. Returns the time the play was taken for dead, or -1 if never within `endMs`.
+function stallSim(events as object, paused as boolean, endMs as double) as double
+    return stallSimResume(events, 0#, endMs, paused)
+end function
+
+' The same with the transport paused until `resumeAtMs` (0: never paused unless `paused` is given).
+function stallSimResume(events as object, resumeAtMs as double, endMs as double, pausedAlways as boolean) as double
+    armedAt = -1#
+    armed = false
+    state = "none"
+    index = 0
+    now = 0#
+    while now <= endMs
+        while index < events.count() and events[index].atMs <= now
+            state = events[index].state
+            if state = "buffering"
+                if not armed
+                    armed = true
+                    armedAt = events[index].atMs
+                end if
+            else
+                armed = false
+            end if
+            index = index + 1
+        end while
+        if armed and now - armedAt >= PlaybackStallLimitMs()
+            isPaused = pausedAlways or now < resumeAtMs
+            act = PlaybackStallStep(state, true, isPaused)
+            armed = false
+            if act = "dead"
+                return now
+            else if act = "wait"
+                armed = true
+                armedAt = now
+            end if
+        end if
+        now = now + 100#
+    end while
+    return -1#
+end function

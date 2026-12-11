@@ -4023,7 +4023,7 @@ section("6c playback", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 315 &&
+      ran >= 326 &&
       !out.includes("FAIL");
     record(
       "playback",
@@ -6630,6 +6630,39 @@ section("6q component script closure", () => {
       );
     })(),
     "onVideoState does not go through PlaybackVideoStep, the error branch does not clear hasStream before the dead plan, or finished still asks the schedule on its own",
+  );
+  // The stall watchdog (Fire's 20 s PLAYING_TIMEOUT): the scene's stallTimer is 20 s, buffering arms it and every other state and stopStream disarm it, and its fire asks PlaybackStallStep and
+  // runs the same error path (onVideoState with stallDead), so the retry, the slate and the stand-in are not a second copy.
+  record(
+    "the stall watchdog: stallTimer is 20 s, buffering arms it, other states and stopStream disarm it, and a dead step runs the error path of onVideoState",
+    (() => {
+      const xml = fs.readFileSync(
+        path.join(root, "src", "components", "LiveScene.xml"),
+        "utf-8",
+      );
+      const body = subOf(scene, "onVideoState");
+      return (
+        /<Timer id="stallTimer" repeat="false" duration="20" \/>/.test(xml) &&
+        /m\.stallTimer\.observeField\("fire", "onStallTimer"\)/.test(scene) &&
+        /state = m\.video\.state\s+(?:'[^\n]*\n\s+)*if m\.stallDead\s+state = "error"\s+end if/.test(
+          body,
+        ) &&
+        /if state = "buffering"\s+armStall\(\)\s+else\s+disarmStall\(\)\s+end if/.test(
+          body,
+        ) &&
+        /disarmStall\(\)/.test(subOf(scene, "stopStream")) &&
+        /m\.stallTimer\.duration = PlaybackStallLimitMs\(\) \/ 1000#/.test(
+          subOf(scene, "armStall"),
+        ) &&
+        /PlaybackStallStep\(m\.video\.state, m\.hasStream, /.test(
+          subOf(scene, "onStallTimer"),
+        ) &&
+        /m\.stallDead = true\s+onVideoState\(\)\s+m\.stallDead = false/.test(
+          subOf(scene, "onStallTimer"),
+        )
+      );
+    })(),
+    "the stall watchdog is not wired (the timer, the arming on buffering, the disarming, or the error path)",
   );
   // A program that left the library (item 6b): airNow and the captions' wanted item both ask PlaybackWhatNowIn (the one place a play of a missing item becomes "gone"), before any
   // start gap or fetch, and the gone card starts no stream.
