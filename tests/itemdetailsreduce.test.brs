@@ -30,5 +30,9 @@ sub Main()
     check("an asked id that is not text is an empty id, still reduced", ItemDetailsReduce(invalid, good).itemId = "" and ItemDetailsReduce(5, good).kind = "details")
     check("the parser's own answer goes through whole", ItemDetailsReduce(id, JfParseItemDetails({ status: 200, headers: {}, body: FormatJson({ Id: id, Overview: "<b>Hi</b>", Genres: ["Drama"] }) }, id)).details.overview = "Hi")
     check("a parser failure goes through as failed", ItemDetailsReduce(id, JfParseItemDetails({ status: 401, headers: {}, body: "" }, id)).reason = "SessionExpired")
+    ' The wait for the answer is Fire's 20 s call timeout (ClientFactory.kt), inside what the transport accepts (JfTimeoutMs: 1000 to 30000), and a timed-out call is a failed answer (no overview, nothing else).
+    check("the details wait is the reference's 20 s call timeout", ItemDetailsTimeoutMs() = 20000 and ItemDetailsTimeoutMs() >= 1000 and ItemDetailsTimeoutMs() <= 30000)
+    timedOut = ItemDetailsReduce(id, { ok: false, reason: "Timeout", causes: [] })
+    check("a timed-out call is a failed answer that keeps nothing", timedOut.kind = "failed" and timedOut.details = invalid and timedOut.reason = "Failed")
     print "DONE " + stri(m.total) + " checks, " + stri(m.failed) + " failed"
 end sub

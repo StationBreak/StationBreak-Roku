@@ -2497,7 +2497,7 @@ jellyfinSection(
     "playback/ItemDetailsReduce",
   ],
   "itemdetailsreduce.test.brs",
-  13,
+  15,
 );
 
 // 6c-3. The stand-in's pool and the answer to the scene's request (Roku item 6): app/StandInPool.bs, pure, over StandIn.bs; asked from LineupTask.
@@ -4570,7 +4570,7 @@ section("6o playback info wiring", () => {
   );
   // The info panel's details task (a new authenticated path), modelled on PlaybackInfoTask: reads the stored session read-only, checks the session and cancel just before it sends, a 3 s wait, only the reduced answer on its result, no token on a field, no print.
   record(
-    "ItemDetailsTask reads the stored session read-only, checks it and cancel just before it sends, asks with a 3 s wait, puts only the reduced answer on its result and holds no token",
+    "ItemDetailsTask reads the stored session read-only, checks it and cancel just before it sends, asks with the 20 s wait of ItemDetailsTimeoutMs, puts only the reduced answer on its result and holds no token",
     (() => {
       const strip2 = (text) =>
         text
@@ -4594,7 +4594,7 @@ section("6o playback info wiring", () => {
         /m\.top\.cancel or session = invalid/.test(t) &&
         t.indexOf("taskSessionStill(session)") < t.indexOf("JfRunCall(") &&
         /m\.top\.cancel or not taskSessionStill\(session\)/.test(t) &&
-        /request\.timeoutMs = 3000/.test(t) &&
+        /request\.timeoutMs = ItemDetailsTimeoutMs\(\)/.test(t) &&
         /answer = JfRunCall\(request, session, "itemDetails", \{ asked: itemId \}\)\s+reduced = ItemDetailsReduce\(itemId, answer\)\s+if m\.top\.cancel or not taskSessionStill\(session\)\s+m\.top\.result = itemDetailsNotSent\(itemId\)\s+return\s+end if\s+m\.top\.result = reduced/.test(
           t,
         ) &&
