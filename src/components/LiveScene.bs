@@ -2548,9 +2548,9 @@ sub applyTransport(actions as object)
             ' A Play pressed before the restored first frame must not be followed by the held pause.
             m.pauseOnPlay = false
             m.video.control = "resume"
-            restartStall()
             sendReport({ type: "Unpaused" })
             clearPlace()
+            restartStall()
         else if action.kind = "seek"
             sendReport({ type: "Seeking", positionMs: currentPlayerMs() })
             m.video.seek = action.toMs / 1000#

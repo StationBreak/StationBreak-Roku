@@ -6661,7 +6661,7 @@ section("6q component script closure", () => {
           subOf(scene, "onStallTimer"),
         ) &&
         /disarmStall\(\)/.test(subOf(scene, "flipTo")) &&
-        /m\.video\.control = "resume"\s+restartStall\(\)/.test(
+        /m\.video\.control = "resume"\s+sendReport\(\{ type: "Unpaused" \}\)\s+clearPlace\(\)\s+restartStall\(\)/.test(
           subOf(scene, "applyTransport"),
         ) &&
         /m\.video\.seek = action\.toMs \/ 1000#\s+restartStall\(\)/.test(
