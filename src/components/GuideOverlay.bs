@@ -87,12 +87,12 @@ function newRect(x as float, y as float, w as float, h as float, color as string
     return node
 end function
 
-function newLabel(x as float, y as float, w as float, h as float, text as string, font as string, color as string) as object
+function newLabel(x as float, y as float, w as float, h as float, text as string, fontRole as string, color as string) as object
     node = CreateObject("roSGNode", "Label")
     node.translation = [x, y]
     node.width = w
     node.height = h
-    node.font = font
+    node.font = BrandFontNode(fontRole)
     node.color = color
     node.vertAlign = "center"
     node.text = text
@@ -243,7 +243,7 @@ sub render()
     hints = GuideHints(model, state, m.top.playingChannelId, nowMs)
     m.hints.text = hints.ok + "          " + hints.back + "          " + hints.close
     if model.rows.count() = 0
-        m.gridLayer.appendChild(newLabel(gridLeft(), rowTop(0), gridWidth(), 84, GuideEmptyText(), "font:MediumSystemFont", BrandMuted()))
+        m.gridLayer.appendChild(newLabel(gridLeft(), rowTop(0), gridWidth(), 84, GuideEmptyText(), "body", BrandMuted()))
         return
     end if
 
@@ -252,7 +252,7 @@ sub render()
     ticks = GuideTicks(state.viewportStartMs, span, offset)
     for each tick in ticks
         x = gridLeft() + (tick.atMs - state.viewportStartMs) * pxPerMs
-        m.gridLayer.appendChild(newLabel(x + 8, 438, gridWidth() / 3 - 8, 48, tick.text, "font:SmallSystemFont", BrandMuted()))
+        m.gridLayer.appendChild(newLabel(x + 8, 438, gridWidth() / 3 - 8, 48, tick.text, "detail", BrandMuted()))
     end for
 
     for slot = 0 to GuideVisibleRows() - 1
@@ -303,7 +303,7 @@ sub renderRow(row as object, slot as integer, state as object, pxPerMs as float)
     end if
     m.gridLayer.appendChild(newRect(104, top, 234, 84, channelColor))
     ' Fire's channel tile: the number, then the channel's mark (its logo, else its initials). The name is not in the tile (the logo says it; the details panel has it).
-    number = newLabel(112, top, 96, 84, row.number.toStr(), "font:MediumBoldSystemFont", numberColor)
+    number = newLabel(112, top, 96, 84, row.number.toStr(), "label", numberColor)
     number.horizAlign = "right"
     m.gridLayer.appendChild(number)
     placeRowMark(slot, top + 14, row, numberColor)
@@ -352,9 +352,9 @@ sub renderCell(cell as object, visible as object, x as float, top as float, w as
         if visible.toMs < cell.endMs
             title = title + " >"
         end if
-        m.gridLayer.appendChild(newLabel(x + 14, top + 4, w - 32, 44, title, "font:MediumSystemFont", textColor))
+        m.gridLayer.appendChild(newLabel(x + 14, top + 4, w - 32, 44, title, "itemTitle", textColor))
         if w >= 280 and cell.subtitle <> ""
-            m.gridLayer.appendChild(newLabel(x + 14, top + 46, w - 32, 34, cell.subtitle, "font:SmallerSystemFont", subColor))
+            m.gridLayer.appendChild(newLabel(x + 14, top + 46, w - 32, 34, cell.subtitle, "detail", subColor))
         end if
     end if
 end sub

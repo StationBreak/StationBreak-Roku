@@ -893,12 +893,12 @@ end sub
 ' The picture rectangle: full screen, or the guide's corner window (spec 17 P2). x, y, width, height at 1920 x 1080.
 sub setPicture(full as boolean)
     rect = [0, 0, 1920, 1080]
-    titleFont = "font:LargeBoldSystemFont"
-    lineFont = "font:MediumSystemFont"
+    titleFont = "title"
+    lineFont = "body"
     if not full
         rect = [1184, 54, 640, 360]
-        titleFont = "font:MediumBoldSystemFont"
-        lineFont = "font:SmallSystemFont"
+        titleFont = "heading"
+        lineFont = "caption"
     end if
     m.video.translation = [rect[0], rect[1]]
     m.video.width = rect[2]
@@ -909,10 +909,10 @@ sub setPicture(full as boolean)
     middle = rect[1] + rect[3] * 0.5
     m.cardTitle.translation = [rect[0], middle - 70]
     m.cardTitle.width = rect[2]
-    m.cardTitle.font = titleFont
+    m.cardTitle.font = BrandFontNode(titleFont)
     m.cardLine.translation = [rect[0], middle + 30]
     m.cardLine.width = rect[2]
-    m.cardLine.font = lineFont
+    m.cardLine.font = BrandFontNode(lineFont)
 end sub
 
 ' A card that is where the screen comes to rest (a failure, an empty lineup), not a "Loading" step: the scene counts as rendered. With a

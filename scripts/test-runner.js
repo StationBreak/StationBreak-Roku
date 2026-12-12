@@ -4439,12 +4439,12 @@ section("6o playback info wiring", () => {
         reportSend.indexOf("JfRunCall("),
     "taskSessionStill or ReportServerSend lost the in-memory signed-in check before reading the store or sending",
   );
-  const uris = taskXml.match(/uri="[^"]+"/g) || [];
+  const uris = taskXml.match(/<script [^>]*uri="[^"]+"/g) || [];
   record(
     "neither component lists a script twice (a duplicate may not compile on a device)",
     new Set(uris).size === uris.length &&
       (() => {
-        const l = liveXml.match(/uri="[^"]+"/g) || [];
+        const l = liveXml.match(/<script [^>]*uri="[^"]+"/g) || [];
         return new Set(l).size === l.length;
       })(),
     "PlaybackInfoTask.xml or LiveScene.xml includes a script more than once",
@@ -6289,7 +6289,7 @@ section("6q component script closure", () => {
     path.join(root, "src", "components", "GuideOverlay.xml"),
     "utf-8",
   );
-  const lineLabel = /<Label id="syncLineLabel"[^>]*\/>/.exec(overlayXml);
+  const lineLabel = /<Label id="syncLineLabel"[^>]*>/.exec(overlayXml);
   const attrOf = (tag, name) =>
     tag === null
       ? null
@@ -6300,7 +6300,7 @@ section("6q component script closure", () => {
     .map(Number);
   // The bounds come from the neighbours' own boxes, not from numbers copied here: the label starts at or below the bottom of detailTime (its top plus its height) and ends at or above the top of the chip row's focus ring.
   const boxOf = (id) => {
-    const tag = new RegExp(`<[A-Za-z]+ id="${id}"[^>]*/>`).exec(overlayXml);
+    const tag = new RegExp(`<[A-Za-z]+ id="${id}"[^>]*>`).exec(overlayXml);
     const at = (attrOf(tag, "translation") || "")
       .replace(/[\[\]\s]/g, "")
       .split(",")
@@ -7716,9 +7716,12 @@ section("6q component script closure", () => {
     "the banner reads a field of its info with a dot, not a type-guarded lookup, drops the minutes left or its middle dot, or the title label and the subtitle's place are not decided by one rule over one lookup, or a node moved",
   );
   // The banner's number label is as wide as its text (no fixed width: a 3-digit number such as 110, 130 or 999 was cut at 150 px, Fire's number is a Text with no fixed width), and the name is placed after the measured width and takes the room up to the range label.
-  const numberTag = /<Label id="number"[^>]*\/>/.exec(bannerNodes)?.[0] ?? "";
-  const nameTag = /<Label id="name"[^>]*\/>/.exec(bannerNodes)?.[0] ?? "";
-  const rangeTag = /<Label id="range"[^>]*\/>/.exec(bannerNodes)?.[0] ?? "";
+  const numberTag =
+    /<Label id="number"[^>]*>[\s\S]*?<\/Label>/.exec(bannerNodes)?.[0] ?? "";
+  const nameTag =
+    /<Label id="name"[^>]*>[\s\S]*?<\/Label>/.exec(bannerNodes)?.[0] ?? "";
+  const rangeTag =
+    /<Label id="range"[^>]*>[\s\S]*?<\/Label>/.exec(bannerNodes)?.[0] ?? "";
   const onInfoBody = (() => {
     const at = bannerCode.search(/^sub onInfo\(/m);
     return at < 0
@@ -7745,7 +7748,9 @@ section("6q component script closure", () => {
     numberTag !== "" &&
       !/\bwidth=/.test(numberTag) &&
       /translation="\[240, 796\]"/.test(numberTag) &&
-      /font="font:LargestSystemFont"/.test(numberTag) &&
+      /<Font role="font" uri="pkg:\/fonts\/Manrope-SemiBold\.ttf" size="40" \/>/.test(
+        numberTag,
+      ) &&
       /translation="\[402, 806\]"/.test(nameTag) &&
       /\bwidth="646"/.test(nameTag) &&
       /translation="\[1060, 806\]"/.test(rangeTag) &&
@@ -7952,6 +7957,202 @@ section("6s brand colours", () => {
   );
 });
 
+// Brand fonts (issue #260, docs/fonts.md): the six TrueType files in src/fonts/ are Fire's own, byte for byte (core/ui/src/main/res/font/, read from the reference at test
+// time) with their OFL texts; docs/fonts.sha256 lists them; src/source/ui/BrandFonts.bs holds the type scale (Fire's sp at 2x, DESIGN.md); and every <Font> in
+// src/components, and every role a component asks for in code, is one of its roles. No component uses a system font.
+section("6t brand fonts", () => {
+  const crypto = require("crypto");
+  const sha = (bytes) =>
+    crypto.createHash("sha256").update(bytes).digest("hex");
+  const dir = path.join(root, "src", "fonts");
+  const listed = listPlainFiles(dir);
+  const manifest = new Map();
+  for (const line of fs
+    .readFileSync(path.join(root, "docs", "fonts.sha256"), "utf-8")
+    .split("\n")) {
+    const hit = /^([0-9a-f]{64}) {2}src\/fonts\/(.+)$/.exec(line);
+    if (hit) manifest.set(hit[2], hit[1]);
+    else if (line !== "")
+      record("fonts manifest line is well formed", false, line);
+  }
+  record(
+    "src/fonts holds plain files only, exactly the ones docs/fonts.sha256 lists: Manrope Regular, Medium, SemiBold and Bold, Space Mono Bold and Ranchers, and the three OFL texts",
+    listed.problems.length === 0 &&
+      listed.files.join("\n") === [...manifest.keys()].sort().join("\n") &&
+      listed.files.length === 9,
+    `${listed.files.length} files; ${listed.problems.join("; ")}`,
+  );
+  const mismatched = listed.files.filter(
+    (n) => sha(fs.readFileSync(path.join(dir, n))) !== manifest.get(n),
+  );
+  record(
+    "every bundled font and licence file matches its hash in docs/fonts.sha256",
+    mismatched.length === 0,
+    mismatched.join("; "),
+  );
+  // Fire's files: the same bytes. The OFL texts are stored LF in both repositories.
+  const fire = path.join(root, "..", "stationbreaktv", "core", "ui");
+  const pairs = {
+    "Manrope-Regular.ttf": "src/main/res/font/manrope_regular.ttf",
+    "Manrope-Medium.ttf": "src/main/res/font/manrope_medium.ttf",
+    "Manrope-SemiBold.ttf": "src/main/res/font/manrope_semibold.ttf",
+    "Manrope-Bold.ttf": "src/main/res/font/manrope_bold.ttf",
+    "SpaceMono-Bold.ttf": "src/main/res/font/space_mono_bold.ttf",
+    "Ranchers-Regular.ttf": "src/main/res/font/ranchers_regular.ttf",
+    "OFL-Manrope.txt": "src/main/assets/licenses/OFL-Manrope.txt",
+    "OFL-SpaceMono.txt": "src/main/assets/licenses/OFL-SpaceMono.txt",
+    "OFL-Ranchers.txt": "src/main/assets/licenses/OFL-Ranchers.txt",
+  };
+  const fireManifest = fs.readFileSync(
+    path.join(fire, "fonts.sha256"),
+    "utf-8",
+  );
+  const notFire = Object.entries(pairs)
+    .filter(([mine, theirs]) => {
+      const bytes = fs.readFileSync(path.join(fire, theirs));
+      return (
+        sha(bytes) !== manifest.get(mine) ||
+        !fireManifest.includes(`${manifest.get(mine)}  ${theirs}`) ||
+        !fs.readFileSync(path.join(dir, mine)).equals(bytes)
+      );
+    })
+    .map(([mine]) => mine);
+  record(
+    "every font and OFL text is byte for byte Fire's (core/ui/src/main/res/font, assets/licenses) and Fire's own manifest lists the same hash",
+    notFire.length === 0,
+    notFire.join("; "),
+  );
+  const staged = path.join(root, "out", ".roku-deploy-staging", "fonts");
+  const stagedList = listPlainFiles(staged);
+  const stagedProblems = [...stagedList.problems];
+  if (stagedList.files.join("\n") !== listed.files.join("\n"))
+    stagedProblems.push("the staged names differ from the folder's");
+  else
+    for (const n of stagedList.files)
+      if (sha(fs.readFileSync(path.join(staged, n))) !== manifest.get(n))
+        stagedProblems.push(`${n}: staged hash`);
+  record(
+    "the staged package carries exactly the fonts and licences, byte for byte as the manifest says",
+    stagedProblems.length === 0,
+    stagedProblems.slice(0, 5).join("; ") + " (run npm run build first)",
+  );
+  // The type scale.
+  const bs = fs.readFileSync(
+    path.join(root, "src", "source", "ui", "BrandFonts.bs"),
+    "utf-8",
+  );
+  const roles = {};
+  for (const m of bs.matchAll(
+    /^ {8}(\w+): \{ uri: "pkg:\/fonts\/([\w.-]+)", size: (\d+) \},?$/gm,
+  ))
+    roles[m[1]] = { file: m[2], size: Number(m[3]) };
+  const names = Object.keys(roles);
+  record(
+    "BrandFonts.bs names 13 roles, each a bundled .ttf at 20 points or more (Fire's ten-foot floor: nothing under 10 sp)",
+    names.length === 13 &&
+      names.every(
+        (n) =>
+          /\.ttf$/.test(roles[n].file) &&
+          manifest.has(roles[n].file) &&
+          roles[n].size >= 20,
+      ),
+    JSON.stringify(roles),
+  );
+  // Fire's DESIGN.md typography: the Roku size is the sp at 2x, the face is the family and weight.
+  const design = fs.readFileSync(
+    path.join(root, "..", "stationbreaktv", "DESIGN.md"),
+    "utf-8",
+  );
+  const fireType = {};
+  for (const m of design.matchAll(
+    /^ {2}([\w-]+):\n {4}fontFamily: "([^"]+)"\n(?: {4}fontSize: "(\d+)sp"\n)? {4}fontWeight: (\d+)/gm,
+  ))
+    fireType[m[1]] = {
+      family: m[2],
+      sp: m[3] ? Number(m[3]) : 0,
+      weight: m[4],
+    };
+  const weightName = {
+    400: "Regular",
+    500: "Medium",
+    600: "SemiBold",
+    700: "Bold",
+  };
+  const faceOf = (family, weight) =>
+    family === "Space Mono"
+      ? "SpaceMono-Bold.ttf"
+      : family === "Ranchers"
+        ? "Ranchers-Regular.ttf"
+        : `Manrope-${weightName[weight]}.ttf`;
+  const scale = {
+    title: "headline",
+    body: "sheet-body",
+    caption: "sheet-caption",
+    itemTitle: "title",
+    detail: "body",
+    label: "label",
+    flag: "flag",
+    wordmark: "name",
+  };
+  const off = [];
+  for (const [role, key] of Object.entries(scale)) {
+    const f = fireType[key];
+    if (!f || !roles[role]) {
+      off.push(`${role}: missing`);
+      continue;
+    }
+    if (roles[role].file !== faceOf(f.family, f.weight))
+      off.push(`${role}: face ${roles[role].file}`);
+    if (f.sp > 0 && roles[role].size !== f.sp * 2)
+      off.push(`${role}: size ${roles[role].size} vs ${f.sp * 2}`);
+  }
+  record(
+    "the roles that DESIGN.md's typography names have its face and its size at 2x (headline, sheet body and caption, title, body, label, flag, name)",
+    off.length === 0 && Object.keys(fireType).length >= 8,
+    off.join("; "),
+  );
+  // Components: only these fonts, only these sizes.
+  const componentDir = path.join(root, "src", "components");
+  const allowed = new Set(
+    names.map((n) => `${roles[n].file}|${roles[n].size}`),
+  );
+  const stray = [];
+  const asked = [];
+  let fontNodes = 0;
+  for (const name of fs.readdirSync(componentDir).sort()) {
+    const text = fs.readFileSync(path.join(componentDir, name), "utf-8");
+    if (/SystemFont/.test(text)) stray.push(`${name}: a system font`);
+    for (const m of text.matchAll(/<Font\b([^>]*)\/>/g)) {
+      fontNodes++;
+      const uri = /\buri="pkg:\/fonts\/([^"]+)"/.exec(m[1]);
+      const size = /\bsize="(\d+)"/.exec(m[1]);
+      if (
+        !/\brole="font"/.test(m[1]) ||
+        !uri ||
+        !size ||
+        !allowed.has(`${uri[1]}|${size[1]}`)
+      )
+        stray.push(`${name}: ${m[0]}`);
+    }
+    if (name.endsWith(".bs")) {
+      for (const line of text.split("\n")) {
+        if (/newLabel\(/.test(line) && !/^\s*function /.test(line))
+          for (const m of line.matchAll(/, "(\w+)", (?:Brand\w+\(\)|\w+)\)/g))
+            asked.push([name, m[1]]);
+        const set = /^\s*(?:title|line)Font = "(\w+)"/.exec(line);
+        if (set) asked.push([name, set[1]]);
+      }
+    }
+  }
+  for (const [name, role] of asked)
+    if (!roles[role]) stray.push(`${name}: role ${role}`);
+  record(
+    'every component font is a <Font role="font"> child or a BrandFontNode of a role of BrandFonts.bs: no system font, no file or size outside the table',
+    stray.length === 0 && fontNodes >= 40 && asked.length >= 12,
+    `${fontNodes} Font nodes, ${asked.length} role requests; ${stray.slice(0, 6).join("; ")}`,
+  );
+});
+
 const sectionWeights = {
   "2 CoreVersion": 1,
   "3 primitives vectors": 5,
@@ -8053,6 +8254,7 @@ const sectionWeights = {
   "6l sign-out notify": 1,
   "6q component script closure": 1,
   "6s brand colours": 1,
+  "6t brand fonts": 1,
 };
 const defaultShardTotal = 4;
 
