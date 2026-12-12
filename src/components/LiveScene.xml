@@ -87,18 +87,18 @@
     <script type="text/brightscript" uri="pkg:/source/platform/PausedPlaceStore.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfDebug.bs" />
     <children>
-        <Rectangle id="card" translation="[0, 0]" width="1920" height="1080" color="0x101018FF" />
-        <Label id="cardTitle" translation="[0, 400]" width="1920" height="96" font="font:LargeBoldSystemFont" color="0xFFFFFFFF" horizAlign="center" vertAlign="center" />
-        <Label id="cardLine" translation="[0, 504]" width="1920" height="64" font="font:MediumSystemFont" color="0xC8C8D0FF" horizAlign="center" vertAlign="center" />
+        <Rectangle id="card" translation="[0, 0]" width="1920" height="1080" color="0x1C1B19FF" />
+        <Label id="cardTitle" translation="[0, 400]" width="1920" height="96" font="font:LargeBoldSystemFont" color="0xF3EEE3FF" horizAlign="center" vertAlign="center" />
+        <Label id="cardLine" translation="[0, 504]" width="1920" height="64" font="font:MediumSystemFont" color="0xB3AB9DFF" horizAlign="center" vertAlign="center" />
         <!-- The loading screen's bar, count and Retry button (SyncScreen.bs says what each phase shows; nothing here takes focus while it loads). -->
-        <Rectangle id="syncTrack" translation="[720, 600]" width="480" height="12" color="0x303040FF" visible="false" />
-        <Rectangle id="syncFill" translation="[720, 600]" width="0" height="12" color="0xE8B84AFF" visible="false" />
-        <Label id="syncCount" translation="[0, 628]" width="1920" height="48" font="font:SmallSystemFont" color="0xC8C8D0FF" horizAlign="center" vertAlign="center" visible="false" />
+        <Rectangle id="syncTrack" translation="[720, 600]" width="480" height="12" color="0x3D3832FF" visible="false" />
+        <Rectangle id="syncFill" translation="[720, 600]" width="0" height="12" color="0xE8642CFF" visible="false" />
+        <Label id="syncCount" translation="[0, 628]" width="1920" height="48" font="font:SmallSystemFont" color="0xB3AB9DFF" horizAlign="center" vertAlign="center" visible="false" />
         <Button id="syncRetry" translation="[800, 640]" minWidth="320" iconUri="" focusedIconUri="" visible="false" />
         <Video id="video" translation="[0, 0]" width="1920" height="1080" enableUI="false" visible="false" />
         <!-- Pause and seek (spec 20): "Paused · 4 min behind" while the viewer is behind live, top left over the picture. -->
-        <Rectangle id="transportBack" translation="[80, 60]" width="620" height="64" color="0x0B0B12CC" visible="false" />
-        <Label id="transportLine" translation="[100, 60]" width="580" height="64" font="font:MediumSystemFont" color="0xFFFFFFFF" vertAlign="center" visible="false" />
+        <Rectangle id="transportBack" translation="[80, 60]" width="620" height="64" color="0x1C1B19CC" visible="false" />
+        <Label id="transportLine" translation="[100, 60]" width="580" height="64" font="font:MediumSystemFont" color="0xF3EEE3FF" vertAlign="center" visible="false" />
         <ChannelBanner id="banner" />
         <InfoPanel id="info" />
         <GuideOverlay id="guide" />

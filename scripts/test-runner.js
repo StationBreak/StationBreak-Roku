@@ -7873,6 +7873,85 @@ section("6q component script closure", () => {
   );
 });
 
+// Brand colours (issue #260): src/source/ui/BrandColors.bs holds Fire's tokens (core/ui BrandColors.kt, read from the reference at test time; the same file at
+// REFERENCE_COMMIT and at Fire's main), and no colour in src/components is anything else. XML cannot call a function, so its literals are held to the set here.
+section("6s brand colours", () => {
+  const ui = path.join(
+    root,
+    "..",
+    "stationbreaktv",
+    "core",
+    "ui",
+    "src",
+    "main",
+    "kotlin",
+    "tv",
+    "stationbreak",
+    "core",
+    "ui",
+  );
+  const kotlin = fs.readFileSync(path.join(ui, "BrandColors.kt"), "utf-8");
+  const fire = {};
+  for (const m of kotlin.matchAll(/val (\w+) = Color\(0xFF([0-9A-F]{6})\)/g))
+    fire[m[1]] = m[2];
+  const guide = fs.readFileSync(path.join(ui, "GuideColors.kt"), "utf-8");
+  const alpha = /FOCUS_SECONDARY_ALPHA = ([0-9.]+)f/.exec(guide);
+  const bs = fs.readFileSync(
+    path.join(root, "src", "source", "ui", "BrandColors.bs"),
+    "utf-8",
+  );
+  const mine = {};
+  for (const m of bs.matchAll(
+    /^' BrandColors\.(\w+):[^\n]*\nfunction (\w+)\(\) as string\n {4}return "0x([0-9A-F]{6})FF"/gm,
+  ))
+    mine[m[1]] = m[3];
+  const tokens = Object.keys(mine);
+  record(
+    "the Roku colour file names Ink, Panel, Line, Cream, Muted, Orange and ScreenLiftBottom, each with the value of Fire's BrandColors.kt",
+    [
+      "Ink",
+      "Panel",
+      "Line",
+      "Cream",
+      "Muted",
+      "Orange",
+      "ScreenLiftBottom",
+    ].every((t) => tokens.includes(t)) &&
+      tokens.every((t) => fire[t] === mine[t]),
+    tokens.map((t) => `${t} ${mine[t]} vs ${fire[t]}`).join("; "),
+  );
+  const secondary =
+    /function BrandFocusSecondary\(\) as string\n {4}return "0x([0-9A-F]{6})([0-9A-F]{2})"/.exec(
+      bs,
+    );
+  record(
+    "the focus secondary colour is Ink at Fire's FOCUS_SECONDARY_ALPHA (GuideColors.kt)",
+    secondary !== null &&
+      alpha !== null &&
+      secondary[1] === fire.Ink &&
+      parseInt(secondary[2], 16) === Math.round(Number(alpha[1]) * 255),
+    `${secondary && secondary[0]} vs alpha ${alpha && alpha[1]}`,
+  );
+  const allowed = new Set([...tokens.map((t) => mine[t])]);
+  const stray = [];
+  const dir = path.join(root, "src", "components");
+  for (const name of fs.readdirSync(dir).sort()) {
+    if (!/\.(xml|bs)$/.test(name)) continue;
+    // MainScene's black is the letterbox behind the video, not a brand colour: the one exception.
+    const text = fs.readFileSync(path.join(dir, name), "utf-8");
+    for (const m of text.matchAll(/0x([0-9A-Fa-f]{6})([0-9A-Fa-f]{2})\b/g)) {
+      if (name === "MainScene.bs" && m[1] === "000000") continue;
+      if (name.endsWith(".bs") || !allowed.has(m[1].toUpperCase()))
+        stray.push(`${name}: ${m[0]}`);
+    }
+  }
+  record(
+    "no component draws a colour that is not a brand colour (XML literals from the set, .bs through BrandColors.bs, MainScene's black excepted)",
+    stray.length === 0,
+    stray.slice(0, 8).join("; "),
+  );
+});
+
 const sectionWeights = {
   "2 CoreVersion": 1,
   "3 primitives vectors": 5,
@@ -7973,6 +8052,7 @@ const sectionWeights = {
   "6j launch beacons": 1,
   "6l sign-out notify": 1,
   "6q component script closure": 1,
+  "6s brand colours": 1,
 };
 const defaultShardTotal = 4;
 

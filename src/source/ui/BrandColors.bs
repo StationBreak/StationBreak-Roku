@@ -1,0 +1,46 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The brand's colours, as Fire TV has them (issue #260). One function per token of Fire's BrandColors.kt (core/ui), returning the Roku "0xRRGGBBAA" string a
+' node's color field takes, opaque. The roles are Fire's dark guide palette (GuideColors.Dark, PanelColors.Dark): Ink is the page, Panel a card or sheet, Line
+' a rule or a track, Cream the text, Muted the quieter text, Orange the accent and the focus fill. Pure. XML cannot call these, so the components' XML writes
+' the same values as literals; tests (6s brand colours) hold every literal in src/components to this set and these values to Fire's.
+
+' BrandColors.Ink: the page ground, and the text on a focus fill.
+function BrandInk() as string
+    return "0x1C1B19FF"
+end function
+
+' BrandColors.Panel: a card or a sheet, and a resting chip.
+function BrandPanel() as string
+    return "0x262320FF"
+end function
+
+' BrandColors.Line: a rule, a track, and a selected or played row.
+function BrandLine() as string
+    return "0x3D3832FF"
+end function
+
+' BrandColors.Cream: primary text, and the ring round a focused cell.
+function BrandCream() as string
+    return "0xF3EEE3FF"
+end function
+
+' BrandColors.Muted: secondary text (GuideColors.textSecondary).
+function BrandMuted() as string
+    return "0xB3AB9DFF"
+end function
+
+' BrandColors.Orange: the accent, the now line, progress and the focus fill.
+function BrandOrange() as string
+    return "0xE8642CFF"
+end function
+
+' BrandColors.ScreenLiftBottom: the ink ground's far end, a step below Ink, for a cell with nothing to show (a slate, a break).
+function BrandScreenLiftBottom() as string
+    return "0x151412FF"
+end function
+
+' GuideColors.focusTextSecondary: Ink at 90% (FOCUS_SECONDARY_ALPHA), the subtitle on a focus fill.
+function BrandFocusSecondary() as string
+    return "0x1C1B19E6"
+end function

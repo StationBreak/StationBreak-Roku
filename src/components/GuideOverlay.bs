@@ -243,7 +243,7 @@ sub render()
     hints = GuideHints(model, state, m.top.playingChannelId, nowMs)
     m.hints.text = hints.ok + "          " + hints.back + "          " + hints.close
     if model.rows.count() = 0
-        m.gridLayer.appendChild(newLabel(gridLeft(), rowTop(0), gridWidth(), 84, GuideEmptyText(), "font:MediumSystemFont", "0xC8C8D0FF"))
+        m.gridLayer.appendChild(newLabel(gridLeft(), rowTop(0), gridWidth(), 84, GuideEmptyText(), "font:MediumSystemFont", BrandMuted()))
         return
     end if
 
@@ -252,7 +252,7 @@ sub render()
     ticks = GuideTicks(state.viewportStartMs, span, offset)
     for each tick in ticks
         x = gridLeft() + (tick.atMs - state.viewportStartMs) * pxPerMs
-        m.gridLayer.appendChild(newLabel(x + 8, 438, gridWidth() / 3 - 8, 48, tick.text, "font:SmallSystemFont", "0xC8C8D0FF"))
+        m.gridLayer.appendChild(newLabel(x + 8, 438, gridWidth() / 3 - 8, 48, tick.text, "font:SmallSystemFont", BrandMuted()))
     end for
 
     for slot = 0 to GuideVisibleRows() - 1
@@ -265,31 +265,31 @@ sub render()
     ' The now line over the grid, when now is in view.
     if nowMs >= state.viewportStartMs and nowMs < state.viewportStartMs + span
         nowX = gridLeft() + (nowMs - state.viewportStartMs) * pxPerMs
-        m.gridLayer.appendChild(newRect(nowX - 2, 438, 4, rowTop(GuideVisibleRows() - 1) + 84 - 438, "0xFF5050FF"))
+        m.gridLayer.appendChild(newRect(nowX - 2, 438, 4, rowTop(GuideVisibleRows() - 1) + 84 - 438, BrandOrange()))
     end if
 end sub
 
 sub renderMenuEntry(ring as object, chip as object, label as object, focused as boolean)
     ring.visible = focused
     if focused
-        chip.color = "0xFFA040FF"
-        label.color = "0x101010FF"
+        chip.color = BrandOrange()
+        label.color = BrandInk()
     else
-        chip.color = "0x24242EFF"
-        label.color = "0xC8C8D0FF"
+        chip.color = BrandPanel()
+        label.color = BrandMuted()
     end if
 end sub
 
 sub renderRow(row as object, slot as integer, state as object, pxPerMs as float)
     top = rowTop(slot)
     playing = row.channelId = m.top.playingChannelId
-    channelColor = "0x24242EFF"
+    channelColor = BrandPanel()
     if playing
-        channelColor = "0x3A3550FF"
-        m.gridLayer.appendChild(newRect(96, top, 8, 84, "0xFFA040FF"))
+        channelColor = BrandLine()
+        m.gridLayer.appendChild(newRect(96, top, 8, 84, BrandOrange()))
     end if
     focus = state.focus
-    numberColor = "0xFFFFFFFF"
+    numberColor = BrandCream()
     onChannel = GuideIsOnChannel(state) and not state.onMenu
     channelFocused = false
     if onChannel and focus <> invalid
@@ -297,9 +297,9 @@ sub renderRow(row as object, slot as integer, state as object, pxPerMs as float)
     end if
     if channelFocused
         ' The channel column has the focus: the cell's white ring and orange fill, on the channel's box.
-        m.gridLayer.appendChild(newRect(101, top - 3, 240, 90, "0xFFFFFFFF"))
-        channelColor = "0xFFA040FF"
-        numberColor = "0x101010FF"
+        m.gridLayer.appendChild(newRect(101, top - 3, 240, 90, BrandCream()))
+        channelColor = BrandOrange()
+        numberColor = BrandInk()
     end if
     m.gridLayer.appendChild(newRect(104, top, 234, 84, channelColor))
     ' Fire's channel tile: the number, then the channel's mark (its logo, else its initials). The name is not in the tile (the logo says it; the details panel has it).
@@ -325,21 +325,21 @@ sub renderRow(row as object, slot as integer, state as object, pxPerMs as float)
 end sub
 
 sub renderCell(cell as object, visible as object, x as float, top as float, w as float, focused as boolean)
-    fill = "0x2A2F45FF"
-    textColor = "0xFFFFFFFF"
-    subColor = "0xC8C8D0FF"
+    fill = BrandPanel()
+    textColor = BrandCream()
+    subColor = BrandMuted()
     if cell.kind = "slate" or cell.kind = "break"
-        fill = "0x181820FF"
-        textColor = "0x9A9AA6FF"
+        fill = BrandScreenLiftBottom()
+        textColor = BrandMuted()
     else if cell.kind = "unavailable"
-        fill = "0x3A2A2AFF"
+        fill = BrandLine()
     end if
     if focused
         ' A strong indicator: a white ring around an orange cell with dark text.
-        m.gridLayer.appendChild(newRect(x - 3, top - 3, w + 6, 90, "0xFFFFFFFF"))
-        fill = "0xFFA040FF"
-        textColor = "0x101010FF"
-        subColor = "0x303030FF"
+        m.gridLayer.appendChild(newRect(x - 3, top - 3, w + 6, 90, BrandCream()))
+        fill = BrandOrange()
+        textColor = BrandInk()
+        subColor = BrandFocusSecondary()
     end if
     ' A 4 px gap shows the edge between two cells.
     m.gridLayer.appendChild(newRect(x, top, w - 4, 84, fill))
