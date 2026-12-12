@@ -107,14 +107,14 @@ sub ensureSlots()
         group.translation = [0, 130 + index * rowHeight()]
         slot = {
             group: group,
-            chip: newRect(96, 4, 1000, rowHeight() - 8, "0x24242EFF"),
-            heading: newLabel(96, 14, 1000, 48, "", "font:SmallBoldSystemFont", "0xFFA040FF"),
-            wide: newLabel(116, 4, 960, rowHeight() - 8, "", "font:MediumSystemFont", "0xFFFFFFFF"),
-            number: newLabel(116, 4, 90, rowHeight() - 8, "", "font:MediumBoldSystemFont", "0xFFFFFFFF"),
+            chip: newRect(96, 4, 1000, rowHeight() - 8, BrandPanel()),
+            heading: newLabel(96, 14, 1000, 48, "", "font:SmallBoldSystemFont", BrandOrange()),
+            wide: newLabel(116, 4, 960, rowHeight() - 8, "", "font:MediumSystemFont", BrandCream()),
+            number: newLabel(116, 4, 90, rowHeight() - 8, "", "font:MediumBoldSystemFont", BrandCream()),
             mark: MarkNodeNew(216, 4),
-            name: newLabel(326, 4, 270, rowHeight() - 8, "", "font:MediumSystemFont", "0xFFFFFFFF"),
-            tag: newLabel(606, 4, 90, rowHeight() - 8, "", "font:SmallerSystemFont", "0xC8C8D0FF"),
-            status: newLabel(706, 4, 380, rowHeight() - 8, "", "font:SmallerSystemFont", "0xC8C8D0FF")
+            name: newLabel(326, 4, 270, rowHeight() - 8, "", "font:MediumSystemFont", BrandCream()),
+            tag: newLabel(606, 4, 90, rowHeight() - 8, "", "font:SmallerSystemFont", BrandMuted()),
+            status: newLabel(706, 4, 380, rowHeight() - 8, "", "font:SmallerSystemFont", BrandMuted())
         }
         for each part in ["chip", "heading", "wide", "number", "mark", "name", "tag", "status"]
             group.appendChild(slot[part])
@@ -138,15 +138,15 @@ sub drawEntry(entry as object, slot as object, focused as boolean, selected as b
         slot.heading.text = entry.text
         return
     end if
-    chip = "0x24242EFF"
-    text = "0xFFFFFFFF"
-    subColor = "0xC8C8D0FF"
+    chip = BrandPanel()
+    text = BrandCream()
+    subColor = BrandMuted()
     if focused
-        chip = "0xFFA040FF"
-        text = "0x101010FF"
-        subColor = "0x101010FF"
+        chip = BrandOrange()
+        text = BrandInk()
+        subColor = BrandFocusSecondary()
     else if selected
-        chip = "0x3A3A48FF"
+        chip = BrandLine()
     end if
     slot.chip.color = chip
     if isReset
@@ -155,7 +155,7 @@ sub drawEntry(entry as object, slot as object, focused as boolean, selected as b
         return
     end if
     if entry.dim = true and not focused
-        text = "0x8C8C96FF"
+        text = BrandMuted()
     end if
     slot.number.text = entry.number
     slot.number.color = text
@@ -174,7 +174,7 @@ end sub
 sub drawPanel(panel as object)
     x = 1180
     y = 200
-    m.panelLayer.appendChild(newRect(x, y, 644, 560, "0x1A1A24FF"))
+    m.panelLayer.appendChild(newRect(x, y, 644, 560, BrandPanel()))
     ' Fire's panel header: the channel's mark before its name, when the panel is about a channel (a reset question, or a row that is gone, has none: its markKey is invalid). One node, kept, shown or hidden.
     titleX = x + 24
     titleWidth = 596
@@ -186,7 +186,7 @@ sub drawPanel(panel as object)
         titleX = x + 24 + 112
         titleWidth = 596 - 112
     end if
-    title = newLabel(titleX, y + 20, titleWidth, 140, panel.title, "font:MediumSystemFont", "0xFFFFFFFF")
+    title = newLabel(titleX, y + 20, titleWidth, 140, panel.title, "font:MediumSystemFont", BrandCream())
     title.wrap = true
     title.maxLines = 3
     title.vertAlign = "top"
@@ -194,11 +194,11 @@ sub drawPanel(panel as object)
     if panel.digits <> invalid
         for index = 0 to panel.digits.count() - 1
             dx = x + 160 + index * 110
-            color = "0x24242EFF"
-            textColor = "0xFFFFFFFF"
+            color = BrandLine()
+            textColor = BrandCream()
             if index = panel.at
-                color = "0xFFA040FF"
-                textColor = "0x101010FF"
+                color = BrandOrange()
+                textColor = BrandInk()
             end if
             m.panelLayer.appendChild(newRect(dx, y + 220, 96, 128, color))
             digit = newLabel(dx, y + 220, 96, 128, panel.digits[index].toStr(), "font:LargeBoldSystemFont", textColor)
@@ -209,11 +209,11 @@ sub drawPanel(panel as object)
     end if
     for index = 0 to panel.choices.count() - 1
         cy = y + 180 + index * 72
-        color = "0x24242EFF"
-        textColor = "0xFFFFFFFF"
+        color = BrandLine()
+        textColor = BrandCream()
         if index = panel.choice
-            color = "0xFFA040FF"
-            textColor = "0x101010FF"
+            color = BrandOrange()
+            textColor = BrandInk()
         end if
         m.panelLayer.appendChild(newRect(x + 24, cy, 596, 60, color))
         m.panelLayer.appendChild(newLabel(x + 44, cy, 556, 60, panel.choices[index], "font:MediumSystemFont", textColor))

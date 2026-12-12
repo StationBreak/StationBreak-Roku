@@ -13,19 +13,19 @@
     <script type="text/brightscript" uri="pkg:/source/ui/GuideModel.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/ChannelMarks.bs" />
     <children>
-        <Rectangle id="actionsBack" translation="[96, 722]" width="1728" height="56" color="0x000000E0" visible="false" />
-        <Label id="chip" translation="[128, 730]" width="1664" height="40" font="font:SmallSystemFont" color="0xFFFFFFFF" visible="false" />
-        <Rectangle id="back" translation="[96, 782]" width="1728" height="244" color="0x000000E0" />
+        <Rectangle id="actionsBack" translation="[96, 722]" width="1728" height="56" color="0x1C1B19E0" visible="false" />
+        <Label id="chip" translation="[128, 730]" width="1664" height="40" font="font:SmallSystemFont" color="0xF3EEE3FF" visible="false" />
+        <Rectangle id="back" translation="[96, 782]" width="1728" height="244" color="0x1C1B19E0" />
         <!-- The number is as wide as its text (no width: Fire's number is a Text with no fixed width, so 110, 130 or 999 is never cut at a fixed 150 px); the scene places the name after the measured width, and again after a short delay once the text is laid out. -->
         <ChannelMark id="mark" translation="[128, 800]" />
-        <Label id="number" translation="[240, 796]" height="64" font="font:LargestSystemFont" color="0xFFA040FF" />
-        <Label id="name" translation="[402, 806]" width="646" height="48" font="font:MediumSystemFont" color="0xC8C8D0FF" />
-        <Label id="range" translation="[1060, 806]" width="732" height="48" font="font:MediumSystemFont" color="0xC8C8D0FF" horizAlign="right" />
-        <Label id="title" translation="[128, 868]" width="1664" height="48" font="font:LargeBoldSystemFont" color="0xFFFFFFFF" />
-        <Label id="subtitle" translation="[128, 914]" width="1664" height="40" font="font:SmallSystemFont" color="0xC8C8D0FF" />
-        <Rectangle id="barBack" translation="[128, 962]" width="1664" height="8" color="0x40404CFF" />
-        <Rectangle id="barFill" translation="[128, 962]" width="0" height="8" color="0xFFA040FF" />
-        <Label id="nextLine" translation="[128, 978]" width="1664" height="40" font="font:SmallSystemFont" color="0xFFFFFFFF" />
+        <Label id="number" translation="[240, 796]" height="64" font="font:LargestSystemFont" color="0xE8642CFF" />
+        <Label id="name" translation="[402, 806]" width="646" height="48" font="font:MediumSystemFont" color="0xB3AB9DFF" />
+        <Label id="range" translation="[1060, 806]" width="732" height="48" font="font:MediumSystemFont" color="0xB3AB9DFF" horizAlign="right" />
+        <Label id="title" translation="[128, 868]" width="1664" height="48" font="font:LargeBoldSystemFont" color="0xF3EEE3FF" />
+        <Label id="subtitle" translation="[128, 914]" width="1664" height="40" font="font:SmallSystemFont" color="0xB3AB9DFF" />
+        <Rectangle id="barBack" translation="[128, 962]" width="1664" height="8" color="0x3D3832FF" />
+        <Rectangle id="barFill" translation="[128, 962]" width="0" height="8" color="0xE8642CFF" />
+        <Label id="nextLine" translation="[128, 978]" width="1664" height="40" font="font:SmallSystemFont" color="0xF3EEE3FF" />
         <Timer id="hideTimer" repeat="false" />
         <!-- Measures the number again once the new text has been laid out (a label that has never rendered, or one whose text just changed, may not report its new width in the same handler). -->
         <Timer id="measureTimer" repeat="false" duration="0.06" />

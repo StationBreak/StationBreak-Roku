@@ -19,31 +19,31 @@
     <script type="text/brightscript" uri="pkg:/source/ui/ChannelMarks.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/InfoPanel.bs" />
     <children>
-        <Rectangle id="cardLine" translation="[96, 400]" width="1123" height="626" color="0x40404CFF" />
-        <Rectangle id="cardFill" translation="[98, 402]" width="1119" height="622" color="0x0B0B12F5" />
-        <Label id="channelLine" translation="[144, 440]" width="1027" height="40" font="font:SmallSystemFont" color="0xFFA040FF" />
-        <Label id="title" translation="[144, 480]" width="1027" height="56" font="font:LargeBoldSystemFont" color="0xFFFFFFFF" />
-        <Label id="subtitle" translation="[144, 536]" width="1027" height="40" font="font:SmallSystemFont" color="0xC8C8D0FF" />
-        <Label id="timeStart" translation="[144, 576]" width="300" height="40" font="font:SmallSystemFont" color="0xC8C8D0FF" />
-        <Label id="timeLeft" translation="[444, 576]" width="427" height="40" font="font:SmallSystemFont" color="0xC8C8D0FF" horizAlign="center" />
-        <Label id="timeEnd" translation="[871, 576]" width="300" height="40" font="font:SmallSystemFont" color="0xC8C8D0FF" horizAlign="right" />
-        <Rectangle id="barBack" translation="[144, 620]" width="1027" height="8" color="0x40404CFF" />
-        <Rectangle id="barFill" translation="[144, 620]" width="0" height="8" color="0xFFA040FF" />
-        <Label id="timeLine" translation="[144, 576]" width="1027" height="40" font="font:SmallSystemFont" color="0xC8C8D0FF" />
-        <Label id="detailsLine" translation="[144, 628]" width="1027" height="40" font="font:SmallSystemFont" color="0xC8C8D0FF" visible="false" />
+        <Rectangle id="cardLine" translation="[96, 400]" width="1123" height="626" color="0x3D3832FF" />
+        <Rectangle id="cardFill" translation="[98, 402]" width="1119" height="622" color="0x262320F5" />
+        <Label id="channelLine" translation="[144, 440]" width="1027" height="40" font="font:SmallSystemFont" color="0xE8642CFF" />
+        <Label id="title" translation="[144, 480]" width="1027" height="56" font="font:LargeBoldSystemFont" color="0xF3EEE3FF" />
+        <Label id="subtitle" translation="[144, 536]" width="1027" height="40" font="font:SmallSystemFont" color="0xB3AB9DFF" />
+        <Label id="timeStart" translation="[144, 576]" width="300" height="40" font="font:SmallSystemFont" color="0xB3AB9DFF" />
+        <Label id="timeLeft" translation="[444, 576]" width="427" height="40" font="font:SmallSystemFont" color="0xB3AB9DFF" horizAlign="center" />
+        <Label id="timeEnd" translation="[871, 576]" width="300" height="40" font="font:SmallSystemFont" color="0xB3AB9DFF" horizAlign="right" />
+        <Rectangle id="barBack" translation="[144, 620]" width="1027" height="8" color="0x3D3832FF" />
+        <Rectangle id="barFill" translation="[144, 620]" width="0" height="8" color="0xE8642CFF" />
+        <Label id="timeLine" translation="[144, 576]" width="1027" height="40" font="font:SmallSystemFont" color="0xB3AB9DFF" />
+        <Label id="detailsLine" translation="[144, 628]" width="1027" height="40" font="font:SmallSystemFont" color="0xB3AB9DFF" visible="false" />
         <!-- The overview shows through a window of at most 6 lines: the label is laid out in full (wrap on) and moved up whole lines under the window's clipping rect. -->
         <Group id="window" translation="[144, 676]" clippingRect="[0, 0, 1027, 216]">
-            <Label id="overview" translation="[0, 0]" width="1027" font="font:SmallSystemFont" color="0xFFFFFFFF" wrap="true" lineSpacing="0" />
+            <Label id="overview" translation="[0, 0]" width="1027" font="font:SmallSystemFont" color="0xF3EEE3FF" wrap="true" lineSpacing="0" />
             <Label id="lineProbe" translation="[0, 0]" width="1027" text="A" font="font:SmallSystemFont" opacity="0.0" />
         </Group>
-        <Rectangle id="fadeTop" translation="[144, 676]" width="1027" height="36" color="0x0B0B12C0" visible="false" />
-        <Rectangle id="fadeBottom" translation="[144, 856]" width="1027" height="36" color="0x0B0B12C0" visible="false" />
+        <Rectangle id="fadeTop" translation="[144, 676]" width="1027" height="36" color="0x262320C0" visible="false" />
+        <Rectangle id="fadeBottom" translation="[144, 856]" width="1027" height="36" color="0x262320C0" visible="false" />
         <Group id="skeleton" translation="[144, 676]" visible="false">
-            <Rectangle id="bar1" translation="[0, 0]" width="1027" height="24" color="0xFFFFFF1F" />
-            <Rectangle id="bar2" translation="[0, 40]" width="945" height="24" color="0xFFFFFF1F" />
-            <Rectangle id="bar3" translation="[0, 80]" width="616" height="24" color="0xFFFFFF1F" />
+            <Rectangle id="bar1" translation="[0, 0]" width="1027" height="24" color="0xF3EEE31F" />
+            <Rectangle id="bar2" translation="[0, 40]" width="945" height="24" color="0xF3EEE31F" />
+            <Rectangle id="bar3" translation="[0, 80]" width="616" height="24" color="0xF3EEE31F" />
         </Group>
-        <Label id="hint" translation="[144, 984]" width="1027" height="40" font="font:SmallSystemFont" color="0xC8C8D0FF" text="Back to close" />
+        <Label id="hint" translation="[144, 984]" width="1027" height="40" font="font:SmallSystemFont" color="0xB3AB9DFF" text="Back to close" />
         <!-- Measures the laid-out overview again after the text is set (a label whose text just changed may not report its new height in the same handler), as the channel banner does. -->
         <Timer id="measureTimer" repeat="false" duration="0.06" />
     </children>

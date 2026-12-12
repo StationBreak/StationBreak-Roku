@@ -9,7 +9,7 @@
         <field id="initials" type="string" value="" onChange="onInitials" />
         <field id="boxWidth" type="integer" value="100" onChange="onBox" />
         <field id="boxHeight" type="integer" value="56" onChange="onBox" />
-        <field id="initialsColor" type="string" value="0xFFFFFFFF" onChange="onColor" />
+        <field id="initialsColor" type="string" value="0xF3EEE3FF" onChange="onColor" />
         <field id="hasLogo" type="boolean" value="false" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/ChannelMark.bs" />
@@ -17,6 +17,6 @@
     <script type="text/brightscript" uri="pkg:/source/platform/MarkAssets.bs" />
     <children>
         <Poster id="logo" translation="[0, 0]" width="100" height="56" loadDisplayMode="scaleToFit" visible="false" />
-        <Label id="label" translation="[0, 0]" width="100" height="56" font="font:SmallBoldSystemFont" color="0xFFFFFFFF" horizAlign="center" vertAlign="center" />
+        <Label id="label" translation="[0, 0]" width="100" height="56" font="font:SmallBoldSystemFont" color="0xF3EEE3FF" horizAlign="center" vertAlign="center" />
     </children>
 </component>

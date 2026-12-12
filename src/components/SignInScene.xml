@@ -52,8 +52,8 @@
     <script type="text/brightscript" uri="pkg:/source/app/AccountValuesBudget.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/LibrarySetup.bs" />
     <children>
-        <Rectangle id="background" translation="[0, 0]" width="1920" height="1080" color="0x101018FF" />
-        <Label id="title" translation="[0, 400]" width="1920" height="96" font="font:LargeBoldSystemFont" color="0xFFFFFFFF" horizAlign="center" vertAlign="center" text="StationBreak" />
-        <Label id="status" translation="[96, 504]" width="1728" height="64" font="font:MediumSystemFont" color="0xC8C8D0FF" horizAlign="center" vertAlign="center" />
+        <Rectangle id="background" translation="[0, 0]" width="1920" height="1080" color="0x1C1B19FF" />
+        <Label id="title" translation="[0, 400]" width="1920" height="96" font="font:LargeBoldSystemFont" color="0xF3EEE3FF" horizAlign="center" vertAlign="center" text="StationBreak" />
+        <Label id="status" translation="[96, 504]" width="1728" height="64" font="font:MediumSystemFont" color="0xB3AB9DFF" horizAlign="center" vertAlign="center" />
     </children>
 </component>

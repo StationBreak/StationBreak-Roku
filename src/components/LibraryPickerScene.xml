@@ -33,13 +33,13 @@
     <script type="text/brightscript" uri="pkg:/source/ui/LibraryPicker.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/LibraryPickerCopy.bs" />
     <children>
-        <Rectangle id="background" translation="[0, 0]" width="1920" height="1080" color="0x101018FF" />
-        <Label id="headline" translation="[96, 72]" width="1728" height="96" font="font:LargeBoldSystemFont" color="0xFFFFFFFF" vertAlign="center" />
-        <Label id="subtitle" translation="[96, 172]" width="1728" height="56" font="font:MediumSystemFont" color="0xC8C8D0FF" vertAlign="center" />
+        <Rectangle id="background" translation="[0, 0]" width="1920" height="1080" color="0x1C1B19FF" />
+        <Label id="headline" translation="[96, 72]" width="1728" height="96" font="font:LargeBoldSystemFont" color="0xF3EEE3FF" vertAlign="center" />
+        <Label id="subtitle" translation="[96, 172]" width="1728" height="56" font="font:MediumSystemFont" color="0xB3AB9DFF" vertAlign="center" />
         <LabelList id="list" translation="[96, 252]" itemSize="[1200, 72]" itemSpacing="[0, 8]" numRows="7" vertFocusAnimationStyle="floatingFocus" />
-        <Label id="panel" translation="[96, 300]" width="1728" height="320" font="font:MediumSystemFont" color="0xFFFFFFFF" wrap="true" horizAlign="center" vertAlign="center" />
-        <Label id="notice" translation="[96, 820]" width="1728" height="48" font="font:SmallSystemFont" color="0xFFD27FFF" vertAlign="center" />
+        <Label id="panel" translation="[96, 300]" width="1728" height="320" font="font:MediumSystemFont" color="0xF3EEE3FF" wrap="true" horizAlign="center" vertAlign="center" />
+        <Label id="notice" translation="[96, 820]" width="1728" height="48" font="font:SmallSystemFont" color="0xE8642CFF" vertAlign="center" />
         <Button id="button" translation="[96, 880]" minWidth="320" iconUri="" focusedIconUri="" />
-        <Label id="next" translation="[96, 980]" width="1728" height="48" font="font:SmallSystemFont" color="0xC8C8D0FF" vertAlign="center" />
+        <Label id="next" translation="[96, 980]" width="1728" height="48" font="font:SmallSystemFont" color="0xB3AB9DFF" vertAlign="center" />
     </children>
 </component>

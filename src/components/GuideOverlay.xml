@@ -23,57 +23,58 @@
     <script type="text/brightscript" uri="pkg:/components/GuideOverlay.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/GuideModel.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/ChannelMarks.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/BrandColors.bs" />
     <script type="text/brightscript" uri="pkg:/source/platform/MarkAssets.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfDebug.bs" />
     <children>
         <!-- The scrim: four panels around the picture window (1184, 54, 640 x 360), so the picture shows through. -->
-        <Rectangle translation="[0, 0]" width="1184" height="1080" color="0x0B0B12F4" />
-        <Rectangle translation="[1184, 0]" width="736" height="54" color="0x0B0B12F4" />
-        <Rectangle translation="[1824, 54]" width="96" height="360" color="0x0B0B12F4" />
-        <Rectangle translation="[1184, 414]" width="736" height="666" color="0x0B0B12F4" />
-        <Rectangle translation="[1178, 48]" width="652" height="6" color="0xFFFFFF80" />
-        <Rectangle translation="[1178, 414]" width="652" height="6" color="0xFFFFFF80" />
-        <Rectangle translation="[1178, 54]" width="6" height="360" color="0xFFFFFF80" />
-        <Rectangle translation="[1824, 54]" width="6" height="360" color="0xFFFFFF80" />
+        <Rectangle translation="[0, 0]" width="1184" height="1080" color="0x1C1B19F4" />
+        <Rectangle translation="[1184, 0]" width="736" height="54" color="0x1C1B19F4" />
+        <Rectangle translation="[1824, 54]" width="96" height="360" color="0x1C1B19F4" />
+        <Rectangle translation="[1184, 414]" width="736" height="666" color="0x1C1B19F4" />
+        <Rectangle translation="[1178, 48]" width="652" height="6" color="0xF3EEE380" />
+        <Rectangle translation="[1178, 414]" width="652" height="6" color="0xF3EEE380" />
+        <Rectangle translation="[1178, 54]" width="6" height="360" color="0xF3EEE380" />
+        <Rectangle translation="[1824, 54]" width="6" height="360" color="0xF3EEE380" />
 
         <!-- Details of the focused programme. -->
         <ChannelMark id="channelMark" translation="[96, 62]" visible="false" />
-        <Label id="channelLine" translation="[96, 54]" width="700" height="44" font="font:MediumSystemFont" color="0xC8C8D0FF" />
-        <Label id="clock" translation="[800, 54]" width="336" height="44" font="font:MediumSystemFont" color="0xC8C8D0FF" horizAlign="right" />
-        <Label id="detailTitle" translation="[96, 104]" width="1040" font="font:LargeBoldSystemFont" color="0xFFFFFFFF" />
-        <Label id="detailSubtitle" translation="[96, 172]" width="1040" height="44" font="font:MediumSystemFont" color="0xFFFFFFFF" />
+        <Label id="channelLine" translation="[96, 54]" width="700" height="44" font="font:MediumSystemFont" color="0xB3AB9DFF" />
+        <Label id="clock" translation="[800, 54]" width="336" height="44" font="font:MediumSystemFont" color="0xB3AB9DFF" horizAlign="right" />
+        <Label id="detailTitle" translation="[96, 104]" width="1040" font="font:LargeBoldSystemFont" color="0xF3EEE3FF" />
+        <Label id="detailSubtitle" translation="[96, 172]" width="1040" height="44" font="font:MediumSystemFont" color="0xF3EEE3FF" />
         <!-- Fire's panel (GuidePanel.kt): the NOW word in accent, a progress bar for a programme on now between the episode line and the time row, and that row's three parts (start, minutes left, end); a slate or a later programme keeps the one detailTime line, moved right of the NOW word when there is one. -->
-        <Rectangle id="progressTrack" translation="[96, 216]" width="1040" height="4" color="0x3A3A46FF" visible="false" />
-        <Rectangle id="progressFill" translation="[96, 216]" width="0" height="4" color="0xFFA040FF" visible="false" />
-        <Label id="nowLabel" translation="[96, 220]" width="100" height="44" font="font:SmallBoldSystemFont" color="0xFFA040FF" />
-        <Label id="detailTime" translation="[96, 220]" width="1040" height="44" font="font:MediumBoldSystemFont" color="0xFFA040FF" />
-        <Label id="timeStart" translation="[200, 220]" width="260" height="44" font="font:SmallSystemFont" color="0xC8C8D0FF" />
-        <Label id="timeLeft" translation="[460, 220]" width="380" height="44" font="font:SmallSystemFont" color="0xC8C8D0FF" horizAlign="center" />
-        <Label id="timeEnd" translation="[840, 220]" width="296" height="44" font="font:SmallSystemFont" color="0xC8C8D0FF" horizAlign="right" />
-        <Label id="detailOverview" translation="[96, 274]" width="1040" height="88" font="font:SmallSystemFont" color="0xC8C8D0FF" wrap="true" maxLines="2" />
+        <Rectangle id="progressTrack" translation="[96, 216]" width="1040" height="4" color="0x3D3832FF" visible="false" />
+        <Rectangle id="progressFill" translation="[96, 216]" width="0" height="4" color="0xE8642CFF" visible="false" />
+        <Label id="nowLabel" translation="[96, 220]" width="100" height="44" font="font:SmallBoldSystemFont" color="0xE8642CFF" />
+        <Label id="detailTime" translation="[96, 220]" width="1040" height="44" font="font:MediumBoldSystemFont" color="0xE8642CFF" />
+        <Label id="timeStart" translation="[200, 220]" width="260" height="44" font="font:SmallSystemFont" color="0xB3AB9DFF" />
+        <Label id="timeLeft" translation="[460, 220]" width="380" height="44" font="font:SmallSystemFont" color="0xB3AB9DFF" horizAlign="center" />
+        <Label id="timeEnd" translation="[840, 220]" width="296" height="44" font="font:SmallSystemFont" color="0xB3AB9DFF" horizAlign="right" />
+        <Label id="detailOverview" translation="[96, 274]" width="1040" height="88" font="font:SmallSystemFont" color="0xB3AB9DFF" wrap="true" maxLines="2" />
         <!-- The Update library line (Updating…, Updated at, a failure): its own label of FIXED height (two lines) above the chip row, so a long sentence never moves anything; the overview is blanked while it shows. -->
-        <Label id="syncLineLabel" translation="[96, 266]" width="1040" height="96" font="font:SmallSystemFont" color="0xFFA040FF" wrap="true" maxLines="2" visible="false" />
+        <Label id="syncLineLabel" translation="[96, 266]" width="1040" height="96" font="font:SmallSystemFont" color="0xE8642CFF" wrap="true" maxLines="2" visible="false" />
 
         <!-- The menu row (reached by Back from the playing cell, see GuideBackAction): Channels, Libraries, Update library, Sign out, then Exit, on its own line
              between the overview and the time row (the channel column alone, 96 to 340, cut the labels short on a device). -->
-        <Rectangle id="channelsRing" translation="[92, 368]" width="188" height="56" color="0xFFFFFFFF" visible="false" />
-        <Rectangle id="channelsChip" translation="[96, 372]" width="180" height="48" color="0x24242EFF" />
-        <Label id="channelsLabel" translation="[96, 372]" width="180" height="48" font="font:SmallSystemFont" color="0xC8C8D0FF" horizAlign="center" vertAlign="center" text="Channels" />
-        <Rectangle id="librariesRing" translation="[288, 368]" width="188" height="56" color="0xFFFFFFFF" visible="false" />
-        <Rectangle id="librariesChip" translation="[292, 372]" width="180" height="48" color="0x24242EFF" />
-        <Label id="librariesLabel" translation="[292, 372]" width="180" height="48" font="font:SmallSystemFont" color="0xC8C8D0FF" horizAlign="center" vertAlign="center" text="Libraries" />
-        <Rectangle id="updateRing" translation="[480, 368]" width="220" height="56" color="0xFFFFFFFF" visible="false" />
-        <Rectangle id="updateChip" translation="[484, 372]" width="212" height="48" color="0x24242EFF" />
-        <Label id="updateLabel" translation="[484, 372]" width="212" height="48" font="font:SmallSystemFont" color="0xC8C8D0FF" horizAlign="center" vertAlign="center" text="Update library" />
-        <Rectangle id="signOutRing" translation="[704, 368]" width="188" height="56" color="0xFFFFFFFF" visible="false" />
-        <Rectangle id="signOutChip" translation="[708, 372]" width="180" height="48" color="0x24242EFF" />
-        <Label id="signOutLabel" translation="[708, 372]" width="180" height="48" font="font:SmallSystemFont" color="0xC8C8D0FF" horizAlign="center" vertAlign="center" text="Sign out" />
-        <Rectangle id="exitRing" translation="[900, 368]" width="128" height="56" color="0xFFFFFFFF" visible="false" />
-        <Rectangle id="exitChip" translation="[904, 372]" width="120" height="48" color="0x24242EFF" />
-        <Label id="exitLabel" translation="[904, 372]" width="120" height="48" font="font:SmallSystemFont" color="0xC8C8D0FF" horizAlign="center" vertAlign="center" text="Exit" />
+        <Rectangle id="channelsRing" translation="[92, 368]" width="188" height="56" color="0xF3EEE3FF" visible="false" />
+        <Rectangle id="channelsChip" translation="[96, 372]" width="180" height="48" color="0x262320FF" />
+        <Label id="channelsLabel" translation="[96, 372]" width="180" height="48" font="font:SmallSystemFont" color="0xB3AB9DFF" horizAlign="center" vertAlign="center" text="Channels" />
+        <Rectangle id="librariesRing" translation="[288, 368]" width="188" height="56" color="0xF3EEE3FF" visible="false" />
+        <Rectangle id="librariesChip" translation="[292, 372]" width="180" height="48" color="0x262320FF" />
+        <Label id="librariesLabel" translation="[292, 372]" width="180" height="48" font="font:SmallSystemFont" color="0xB3AB9DFF" horizAlign="center" vertAlign="center" text="Libraries" />
+        <Rectangle id="updateRing" translation="[480, 368]" width="220" height="56" color="0xF3EEE3FF" visible="false" />
+        <Rectangle id="updateChip" translation="[484, 372]" width="212" height="48" color="0x262320FF" />
+        <Label id="updateLabel" translation="[484, 372]" width="212" height="48" font="font:SmallSystemFont" color="0xB3AB9DFF" horizAlign="center" vertAlign="center" text="Update library" />
+        <Rectangle id="signOutRing" translation="[704, 368]" width="188" height="56" color="0xF3EEE3FF" visible="false" />
+        <Rectangle id="signOutChip" translation="[708, 372]" width="180" height="48" color="0x262320FF" />
+        <Label id="signOutLabel" translation="[708, 372]" width="180" height="48" font="font:SmallSystemFont" color="0xB3AB9DFF" horizAlign="center" vertAlign="center" text="Sign out" />
+        <Rectangle id="exitRing" translation="[900, 368]" width="128" height="56" color="0xF3EEE3FF" visible="false" />
+        <Rectangle id="exitChip" translation="[904, 372]" width="120" height="48" color="0x262320FF" />
+        <Label id="exitLabel" translation="[904, 372]" width="120" height="48" font="font:SmallSystemFont" color="0xB3AB9DFF" horizAlign="center" vertAlign="center" text="Exit" />
         <Group id="gridLayer" />
         <Group id="markLayer" />
 
-        <Label id="hints" translation="[96, 972]" width="1728" height="54" font="font:SmallSystemFont" color="0xC8C8D0FF" vertAlign="center" />
+        <Label id="hints" translation="[96, 972]" width="1728" height="54" font="font:SmallSystemFont" color="0xB3AB9DFF" vertAlign="center" />
     </children>
 </component>
