@@ -110,6 +110,7 @@
         <Timer id="standInTick" repeat="true" duration="1" />
         <Timer id="placeTimer" repeat="false" duration="2" />
         <Timer id="finishTimer" repeat="false" duration="1" />
+        <Timer id="stallTimer" repeat="false" duration="20" />
         <Timer id="piTimer" repeat="false" duration="0.15" />
         <Timer id="transportTimer" repeat="true" duration="0.5" />
         <Timer id="tickTimer" repeat="true" duration="60" control="start" />

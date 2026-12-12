@@ -513,6 +513,29 @@ sub main()
     check("video: at the window's end a buffering stream is left alone", not PlaybackFinishHoldDue("buffering", true, invalid))
     check("video: at the window's end a playing stream is left alone", not PlaybackFinishHoldDue("playing", true, 1#))
     check("video: at the window's end a stream that played is left alone even if finished", not PlaybackFinishHoldDue("finished", true, 1#))
+    ' ---- The stall watchdog (Fire's 20 s PLAYING_TIMEOUT): the limit, what the timer does when it fires, and a simulated run of the scene's arm/disarm wiring over the player's states and the scene's own moves ----
+    check("stall: the limit is Fire's 20 s", PlaybackStallLimitMs() = 20000#)
+    check("stall: still buffering the same held stream is dead", PlaybackStallStep("buffering", true, false, true) = "dead")
+    check("stall: a paused transport is waited on", PlaybackStallStep("buffering", true, true, true) = "wait")
+    check("stall: the player moved on, no stream is held or it is another stream: nothing", PlaybackStallStep("playing", true, false, true) = "none" and PlaybackStallStep("error", true, false, true) = "none" and PlaybackStallStep("buffering", false, false, true) = "none" and PlaybackStallStep("none", true, false, true) = "none" and PlaybackStallStep("buffering", true, false, false) = "none")
+    buf = { atMs: 0#, state: "buffering" }
+    check("stall sim: buffering from t=0 with no further state is dead at 20 s (a failing segment gives no error)", stallSim([buf], 300000#) = 20000#)
+    check("stall sim: buffering that reaches playing at 19.9 s is never dead", stallSim([buf, { atMs: 19900#, state: "playing" }], 300000#) = -1#)
+    check("stall sim: playing, then a stall at 5 s is dead at 25 s", stallSim([buf, { atMs: 1000#, state: "playing" }, { atMs: 5000#, state: "buffering" }], 300000#) = 25000#)
+    check("stall sim: a stall that ends and starts again is timed from its own start", stallSim([buf, { atMs: 15000#, state: "playing" }, { atMs: 30000#, state: "buffering" }], 300000#) = 50000#)
+    check("stall sim: an error before the limit is the error, the timer never fires", stallSim([buf, { atMs: 3000#, state: "error" }], 300000#) = -1#)
+    check("stall sim: a second buffering state while armed does not push the limit out", stallSim([buf, { atMs: 5000#, state: "buffering" }], 300000#) = 20000#)
+    ' A seek and a resume give the wait its own fresh 20 s (Fire's Seeking and Resumed timers); a paused stall is not timed.
+    check("stall sim: a seek while buffering restarts the wait: dead 20 s after the seek", stallSim([buf, { atMs: 15000#, op: "seek" }], 300000#) = 35000#)
+    check("stall sim: a seek while playing, then buffering at 6 s, is dead at 26 s", stallSim([buf, { atMs: 1000#, state: "playing" }, { atMs: 5000#, op: "seek" }, { atMs: 6000#, state: "buffering" }], 300000#) = 26000#)
+    check("stall sim: a paused transport is never killed", stallSimPaused([buf], 0#, 100000#, true) = -1#)
+    check("stall sim: paused until 30 s then resumed (a fresh 20 s from the resume) is dead at 50 s", stallSimPaused([buf, { atMs: 30000#, op: "resume" }], 30000#, 300000#, false) = 50000#)
+    ' Nothing leaves the timer running when the stream is gone, and a fire for another stream does nothing: stopStream (a block change, a retry, a hold, sign-out, the guide's exit all go through it), a flip during the wait, a new stream that plays, and a disarm that was missed.
+    check("stall sim: stopStream during the wait: never dead", stallSim([buf, { atMs: 10000#, op: "stopStream" }], 300000#) = -1#)
+    check("stall sim: a channel flip during the wait: the old channel is never moved on", stallSim([buf, { atMs: 10000#, op: "flip" }], 300000#) = -1#)
+    check("stall sim: a block change (stopStream, then the next block's stream playing): never dead", stallSim([buf, { atMs: 10000#, op: "stopStream" }, { atMs: 10100#, op: "newStream" }, { atMs: 10200#, state: "buffering" }, { atMs: 12000#, state: "playing" }], 300000#) = -1#)
+    check("stall sim: the new stream that buffers gets its own full 20 s", stallSim([buf, { atMs: 10000#, op: "stopStream" }, { atMs: 10100#, op: "newStream" }, { atMs: 10200#, state: "buffering" }], 300000#) = 30200#)
+    check("stall sim: a fire for another stream than the armed one does nothing even if the disarm was missed", stallSim([buf, { atMs: 10000#, op: "swap" }], 300000#) = -1#)
     check("video: at the window's end a stopped stream is left alone", not PlaybackFinishHoldDue("finished", false, invalid))
     sceneState = sceneStart({ hasStream: false, playStartMs: invalid })
     check("video: finished at 60 ms is rechecked", sceneEvent(sceneState, "finished", 60#, true, true) = "recheck")
@@ -564,3 +587,74 @@ sub main()
 
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub
+
+' The scene's wiring, as a model: the timer is armed when the player enters buffering (and not re-armed while armed), stopped on any other state, on stopStream, on a flip, and restarted by a seek or a resume; when it fires
+' PlaybackStallStep decides: "dead" ends the run, "wait" arms it again. `events` are { atMs, state } or { atMs, op } with op "seek", "resume", "stopStream", "flip", "newStream" (a new stream is held) or "swap" (the stream changes with
+' no disarm). Returns the time the play was taken for dead, or -1 if never within `endMs`.
+function stallSim(events as object, endMs as double) as double
+    return stallSimPaused(events, 0#, endMs, false)
+end function
+
+' The same with the transport paused until `pausedUntilMs` (or the whole run when `always`).
+function stallSimPaused(events as object, pausedUntilMs as double, endMs as double, always as boolean) as double
+    armed = false
+    armedAt = 0#
+    armedStream = 1
+    stream = 1
+    hasStream = true
+    state = "none"
+    index = 0
+    now = 0#
+    while now <= endMs
+        while index < events.count() and events[index].atMs <= now
+            event = events[index]
+            index = index + 1
+            op = event.lookup("op")
+            if op = invalid
+                state = event.state
+                if state = "buffering"
+                    if not armed
+                        armed = true
+                        armedAt = event.atMs
+                        armedStream = stream
+                    end if
+                else
+                    armed = false
+                end if
+            else if op = "stopStream"
+                armed = false
+                hasStream = false
+                state = "none"
+            else if op = "newStream"
+                stream = stream + 1
+                hasStream = true
+                state = "none"
+            else if op = "flip"
+                armed = false
+            else if op = "swap"
+                stream = stream + 1
+            else if op = "seek" or op = "resume"
+                armed = false
+                if state = "buffering" and hasStream
+                    armed = true
+                    armedAt = event.atMs
+                    armedStream = stream
+                end if
+            end if
+        end while
+        if armed and now - armedAt >= PlaybackStallLimitMs()
+            isPaused = always or now < pausedUntilMs
+            act = PlaybackStallStep(state, hasStream, isPaused, armedStream = stream)
+            armed = false
+            if act = "dead"
+                return now
+            else if act = "wait"
+                armed = true
+                armedAt = now
+                armedStream = stream
+            end if
+        end if
+        now = now + 100#
+    end while
+    return -1#
+end function

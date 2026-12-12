@@ -112,6 +112,11 @@ sub init()
     m.blockTimer.observeField("fire", "onBlockTimer")
     m.finishTimer = m.top.findNode("finishTimer")
     m.finishTimer.observeField("fire", "onFinishTimer")
+    m.stallTimer = m.top.findNode("stallTimer")
+    m.stallTimer.observeField("fire", "onStallTimer")
+    m.stallArmed = false
+    m.stallDead = false
+    m.stallStreamAt = invalid
     m.deadTimer = m.top.findNode("deadTimer")
     m.deadTimer.observeField("fire", "onDeadTimer")
     m.placeTimer = m.top.findNode("placeTimer")
@@ -865,6 +870,8 @@ sub flipTo(target as dynamic)
     closeInfo()
     m.channel = target
     cancelDead()
+    ' The picture is still the old channel until the settle: its stall timer must not move the new channel on (the tune stops the stream, and the next stream arms its own).
+    disarmStall()
     ' The picture is still the old channel until the settle: the chip (what that picture offered) must not sit under the new channel's banner.
     m.offeredSubtitle = invalid
     m.guide.playingChannelId = m.channel.id
@@ -991,11 +998,21 @@ end sub
 ' Never print the content, the URL or the error message: a playback URL can carry a key.
 sub onVideoState()
     state = m.video.state
+    ' A buffering that outlasted the stall limit (onStallTimer) is handled as the player's error: the same retry, slate and stand-in path.
+    if m.stallDead
+        state = "error"
+    end if
     sinceStartMs = invalid
     if m.startedSteadyMs <> invalid
         sinceStartMs = piNowMs() - m.startedSteadyMs
     end if
     act = PlaybackVideoStep(state, m.hasStream, m.playStartMs, sinceStartMs, activeSession() <> invalid, m.air <> invalid)
+    ' The stall watchdog (Fire's 20 s PLAYING_TIMEOUT, TuneController.kt): armed when the player starts buffering, off in every other state.
+    if state = "buffering"
+        armStall()
+    else
+        disarmStall()
+    end if
     ' Debug builds: the state word and the player's error code only (never its message, which can hold a URL).
     JfDebugTrace("video:" + JfDebugWord(state), invalid, m.video.errorCode)
     if state = "error"
@@ -1112,6 +1129,7 @@ sub stopStream()
     end if
     m.finishTimer.control = "stop"
     m.startedSteadyMs = invalid
+    disarmStall()
     if PlaybackRealPlay(m.playStartMs, clockNowMs())
         m.deadRun = 0
     end if
@@ -1733,6 +1751,46 @@ end sub
 sub onFinishTimer()
     if PlaybackFinishHoldDue(m.video.state, m.hasStream, m.playStartMs)
         holdFinished()
+    end if
+end sub
+
+sub armStall()
+    if m.stallArmed
+        return
+    end if
+    m.stallArmed = true
+    ' The stream the timer was armed for (the steady start time of the stream): a fire for any other stream is ignored.
+    m.stallStreamAt = m.startedSteadyMs
+    m.stallTimer.control = "stop"
+    m.stallTimer.duration = PlaybackStallLimitMs() / 1000#
+    m.stallTimer.control = "start"
+end sub
+
+sub disarmStall()
+    m.stallArmed = false
+    m.stallTimer.control = "stop"
+end sub
+
+' A seek and a resume give the wait its own fresh 20 s, as Fire's Seeking and Resumed timers do: the timer is stopped, and armed again when the player is buffering now (else the next buffering state arms it).
+sub restartStall()
+    disarmStall()
+    if m.video.state = "buffering" and m.hasStream
+        armStall()
+    end if
+end sub
+
+' The player has been buffering for the whole limit. Fire times out a play that does not reach playing (a failing segment gives no error) and a stall that does not end, at 20 s, and treats it as a failed play.
+' A paused transport is waited on (Fire does not time a paused stall); anything else still buffering is dead: onVideoState runs its error path (the one retry, the slate, the stand-in).
+sub onStallTimer()
+    m.stallArmed = false
+    stallAct = PlaybackStallStep(m.video.state, m.hasStream, m.transport <> invalid and m.transport.paused = true, m.stallStreamAt = m.startedSteadyMs)
+    if stallAct = "wait"
+        armStall()
+    else if stallAct = "dead"
+        JfDebugTrace("stall:timeout", invalid, invalid)
+        m.stallDead = true
+        onVideoState()
+        m.stallDead = false
     end if
 end sub
 
@@ -2492,9 +2550,11 @@ sub applyTransport(actions as object)
             m.video.control = "resume"
             sendReport({ type: "Unpaused" })
             clearPlace()
+            restartStall()
         else if action.kind = "seek"
             sendReport({ type: "Seeking", positionMs: currentPlayerMs() })
             m.video.seek = action.toMs / 1000#
+            restartStall()
             sendReport({ type: "Seeked", toMs: action.toMs })
             ' A step that settles while paused moves the kept place (saved at most once per PausedPlaceMinSaveMs()).
             requestPlaceSave()
