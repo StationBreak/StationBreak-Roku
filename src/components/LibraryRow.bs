@@ -1,0 +1,77 @@
+' One row of the library picker's list (see LibraryRow.xml). It only draws what the row's ContentNode says: title (the name), description (the kind line; "" hides it) and the boolean field
+' `ticked` (LibraryRowContent), which the picker edits in place on a press (so the row observes it). Rows are reused by the list: the observer is dropped before the node is let go. NOTHING here prints.
+
+sub init()
+    m.card = m.top.findNode("card")
+    m.box = m.top.findNode("box")
+    m.holeOn = m.top.findNode("holeOn")
+    m.tick = m.top.findNode("tick")
+    m.name = m.top.findNode("name")
+    m.kind = m.top.findNode("kind")
+    m.content = invalid
+end sub
+
+' The list sets width and height (itemSize): the card fills them, the box is centred and the text takes the rest.
+sub layoutItem()
+    w = m.top.width
+    h = m.top.height
+    if w <= 0 or h <= 0
+        return
+    end if
+    m.card.width = w
+    m.card.height = h
+    m.box.translation = [24, (h - 28) / 2]
+    m.name.width = w - 72 - 24
+    m.kind.width = w - 72 - 24
+    m.name.height = h
+    m.kind.translation = [72, h - 34]
+    m.kind.height = 28
+    drawText()
+end sub
+
+sub showContent()
+    if m.content <> invalid
+        m.content.unobserveFieldScoped("ticked")
+        m.content = invalid
+    end if
+    content = m.top.itemContent
+    if content = invalid
+        return
+    end if
+    m.content = content
+    content.observeFieldScoped("ticked", "drawTick")
+    drawText()
+    drawTick()
+end sub
+
+' The name (centred in the row when alone, in the upper part with the kind line under it).
+sub drawText()
+    if m.content = invalid
+        return
+    end if
+    m.name.text = m.content.title
+    kind = m.content.description
+    m.kind.text = kind
+    m.kind.visible = kind <> ""
+    h = m.top.height
+    if h <= 0
+        h = 80
+    end if
+    if kind = ""
+        m.name.translation = [72, 0]
+        m.name.height = h
+    else
+        m.name.translation = [72, 6]
+        m.name.height = h - 6 - 34
+    end if
+end sub
+
+' The Orange hole and the Ink tick when ticked, the Panel hole alone when not (the colours are in the XML: a component's .bs holds none).
+sub drawTick()
+    on = false
+    if m.content <> invalid
+        on = m.content.ticked = true
+    end if
+    m.holeOn.visible = on
+    m.tick.visible = on
+end sub

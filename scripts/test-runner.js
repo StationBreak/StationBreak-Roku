@@ -7800,18 +7800,20 @@ section("6q component script closure", () => {
   );
   const pickerRender = subOf(pickerScene, "render");
   // The picker's key wiring (a device batch found a CheckList that wrapped past its last row, so Continue could not be reached, and a focus that jumped to the first row after every OK): the list is a
-  // LabelList (it does not wrap: a Down at its last row reaches the scene), a press only updates the rows' titles in place (the content is assigned only when the set of rows changes, because assigning it
+  // MarkupList of LibraryRow items (floating focus; that it does not wrap is UNVERIFIED, #258, so a wrap is caught in onFocused), a press only updates the rows in place (the content is assigned only when the set of rows changes, because assigning it
   // resets the focus), Down reaches the button and Up goes back to the last row. Convention checks: the device is the proof (docs/library-selection.md).
   const pickerXml = fs.readFileSync(
     path.join(root, "src", "components", "LibraryPickerScene.xml"),
     "utf-8",
   );
   record(
-    "the picker's list is wired thin: a LabelList with floating focus (no wrap), the plan decides content vs title edits, a press goes through the model, Down reaches the button and Up the last row",
-    /<LabelList id="list"[^>]*vertFocusAnimationStyle="floatingFocus"/.test(
+    "the picker's list is wired thin: a MarkupList of LibraryRow items with floating focus, the plan decides content vs row edits, a wrap onto the first row is caught, a press goes through the model, Down reaches the button and Up the last row",
+    /<MarkupList id="list"[^>]*itemComponentName="LibraryRow"[^>]*vertFocusAnimationStyle="floatingFocus"/.test(
       pickerXml,
     ) &&
-      !/<CheckList/.test(pickerXml) &&
+      !/<CheckList|<LabelList/.test(pickerXml) &&
+      /LibraryPickerWrapped\(/.test(subOf(pickerScene, "onFocused")) &&
+      /LibraryPickerRowKindLine\(/.test(subOf(pickerScene, "fillRow")) &&
       /<Button id="button"[^>]*iconUri=""/.test(pickerXml) &&
       /LibraryPickerRowsPlan\(/.test(subOf(pickerScene, "syncRows")) &&
       !/checkedState/.test(pickerScene) &&
@@ -7821,7 +7823,7 @@ section("6q component script closure", () => {
       /key = "down" and m\.list\.hasFocus\(\)/.test(pickerScene) &&
       /m\.button\.setFocus\(true\)/.test(pickerScene) &&
       /m\.list\.jumpToItem = m\.rowIds\.count\(\) - 1/.test(pickerScene),
-    "the picker's list wraps again (a CheckList or a floating-focus change), no longer asks the plan, or Down/Up no longer move between the list and the button",
+    "the picker's list is no longer a floating-focus MarkupList of LibraryRow (a CheckList, a LabelList or a floating-focus change), no longer catches a wrap, no longer asks the plan, or Down/Up no longer move between the list and the button",
   );
   record(
     "the Libraries screen opens with its loading line and Back ends the peek: the scene publishes the loading event and bounds the task's wait, the host lets a screen replace only a loading one, and a dismissal stops the peek",

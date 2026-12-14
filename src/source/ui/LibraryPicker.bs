@@ -344,13 +344,17 @@ function LibraryPickerRouteLoading() as string
     return "loading"
 end function
 
-' The title of a row on the list: its tick, its name and its kind line (`kindText`, from LibraryPickerCopy). The tick is ASCII ("[x]" or "[ ]"): a glyph would need font support on the device.
-function LibraryPickerRowTitle(row as object, kindText as string) as string
-    mark = "[ ] "
-    if row.ticked
-        mark = "[x] "
+' A row's kind line (`kindText`, from LibraryPickerCopy), or "" when it only repeats the name ("Movies" named after its kind, ignoring case): it would be read twice. Fire: LibrariesScreen LibraryRow.
+function LibraryPickerRowKindLine(row as object, kindText as string) as string
+    if LCase(kindText) = LCase(row.name)
+        return ""
     end if
-    return mark + row.name + "  (" + kindText + ")"
+    return kindText
+end function
+
+' Whether the list wrapped: the focused row went from the last row (`previous`) to the first (`now`) of `count` rows, which only a Down can do. A one-row list cannot tell.
+function LibraryPickerWrapped(previous as integer, now as integer, count as integer) as boolean
+    return count > 1 and previous = count - 1 and now = 0
 end function
 
 ' What the list must do for the rows now shown (`rows`, LibraryPickerRows) against the ids it already shows (`shownIds`): "retitle" (the same rows: only the titles change IN PLACE, so the focus stays on the

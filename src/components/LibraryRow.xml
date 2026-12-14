@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    One row of the library picker's MarkupList (Roku item 3; Fire's LibrariesScreen LibraryRow and TickBox): a Panel card, a 28 px tick box and the library's name with its kind line under it.
+    The box is drawn from Rectangles (no picture, no font glyph): a Line border round a Panel hole, covered by an Orange one when ticked, with an Ink tick of eight small squares on it, so the state is
+    shape as well as colour. The row takes its data from the ContentNode in itemContent: title is the name, description the kind line ("" hides it), and the boolean field `ticked` (a LibraryRowContent).
+    Platform fields used (developer.roku.com/dev/docs/markuplist): width, height, itemContent (ItemComponent interface). The focus ring is the list's own focus feedback.
+-->
+<component name="LibraryRow" extends="Group">
+    <interface>
+        <field id="width" type="float" onChange="layoutItem" />
+        <field id="height" type="float" onChange="layoutItem" />
+        <field id="itemContent" type="node" onChange="showContent" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/LibraryRow.bs" />
+    <children>
+        <Rectangle id="card" translation="[0, 0]" width="1200" height="80" color="0x262320FF" />
+        <Group id="box" translation="[24, 26]">
+            <Rectangle id="border" translation="[0, 0]" width="28" height="28" color="0x3D3832FF" />
+            <Rectangle id="hole" translation="[3, 3]" width="22" height="22" color="0x262320FF" />
+            <Rectangle id="holeOn" translation="[3, 3]" width="22" height="22" color="0xE8642CFF" visible="false" />
+            <Group id="tick" visible="false">
+                <Rectangle translation="[6, 13]" width="4" height="4" color="0x1C1B19FF" />
+                <Rectangle translation="[8, 15]" width="4" height="4" color="0x1C1B19FF" />
+                <Rectangle translation="[10, 17]" width="4" height="4" color="0x1C1B19FF" />
+                <Rectangle translation="[12, 16]" width="4" height="4" color="0x1C1B19FF" />
+                <Rectangle translation="[14, 13]" width="4" height="4" color="0x1C1B19FF" />
+                <Rectangle translation="[16, 10]" width="4" height="4" color="0x1C1B19FF" />
+                <Rectangle translation="[18, 8]" width="4" height="4" color="0x1C1B19FF" />
+                <Rectangle translation="[19, 6]" width="4" height="4" color="0x1C1B19FF" />
+            </Group>
+        </Group>
+        <Label id="name" translation="[72, 0]" width="1104" height="80" color="0xF3EEE3FF" vertAlign="center">
+            <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="32" />
+        </Label>
+        <Label id="kind" translation="[72, 46]" width="1104" height="28" color="0xB3AB9DFF" vertAlign="center" visible="false">
+            <Font role="font" uri="pkg:/fonts/Manrope-Regular.ttf" size="22" />
+        </Label>
+    </children>
+</component>

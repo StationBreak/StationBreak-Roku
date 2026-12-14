@@ -81,7 +81,7 @@ What the screen and its host (MainScene) can rely on, fixed before any scene cod
 
 ## The picker screen (slice 5c)
 
-`LibraryPickerScene` (a `LabelList`, a `Button` and `Label`s; standard components only) draws the model and presses; `MainScene` hosts it. `LiveScene.followRoute` calls
+`LibraryPickerScene` (a `MarkupList` of `LibraryRow` items, a `Button` and `Label`s) draws the model and presses; `MainScene` hosts it. `LiveScene.followRoute` calls
 `showPicker` for a picker or no-libraries route: the scene enters `picking` and publishes `libraryRoute` once (`LibraryRouteEvent`). MainScene shows the screen, brackets its wait
 with the dialog beacons like the sign-in, and on `finished` or `retry` sets `libraryChoiceChanged` so the load restarts from the top (the store is read again). The screen is always the
 first pick in this slice: whatever was stored is not shown, so a corrupt value is overwritten and a choice whose libraries are all gone is chosen again from the defaults. Back asks the
@@ -135,12 +135,11 @@ changes, and a press (`itemSelected`) updates the titles in place so the focus s
 `iconUri` and `focusedIconUri` to empty (UNVERIFIED on a device: the fields are documented, but the dot was not seen here). Device check: Down from the last row reaches Continue, Up returns to the last row, OK keeps the
 focus on the row, no wrap divider, no dot.
 
-**In-place title edit and its fallback.** The title edit is the one thing not proven on a device (a `LabelList` should redraw a changed `ContentNode` title). If an older Roku OS does not redraw it, flip the one
+**In-place row edit and its fallback.** The edit is the one thing not proven on a device (a row observes its `ContentNode`'s `ticked` field and redraws). If an older Roku OS does not redraw it, flip the one
 constant `rowsInPlace()` in `LibraryPickerScene.bs` to `false`: the content is then assigned again and `jumpToItem` puts the focus back on the row that was focused (`m.focused`, kept by `onFocused` for this
 only). The decision (in place, assign again, or a fresh list) is the pure `LibraryPickerRowsPlan`, tested headless. A disabled Continue (nothing ticked) is not focusable, so Down then stays on the last row.
 
-**Calls made.** The `[x]` / `[ ]` mark is a visual departure from Fire's checkbox. The proper upgrade, if the owner wants the look, is a `MarkupList` with a custom item and a check icon; not done here (a larger
-change with its own focus rules).
+**The rows are Fire's** (`LibrariesScreen.kt` LibraryRow and TickBox): `LibraryRow` is the `MarkupList`'s item component, a Panel card with a 28 px box drawn from `Rectangle`s (Line border; Orange fill and an Ink tick when ticked), the name in Manrope Medium 32 and the kind line in Manrope Regular 22, hidden when it repeats the name (`LibraryPickerRowKindLine`). The list keeps `floatingFocus`; that a `MarkupList` does not wrap with it is UNVERIFIED until a device run (#258), so `onFocused` also catches a wrap (last row to first, `LibraryPickerWrapped`), puts the list back on the last row and moves on to Continue. The focus ring is the list's default feedback, not Fire's Cream ring (UNVERIFIED how it looks). A one-row list that wraps onto itself cannot be told from no key.
 
 ### The Sign out question and Back on the picker (device batch finding)
 

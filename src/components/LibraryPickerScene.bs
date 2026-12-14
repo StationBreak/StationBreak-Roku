@@ -150,6 +150,13 @@ function rowsInPlace() as boolean
     return true
 end function
 
+' What a row of the list shows (LibraryRow reads it): the name as title, the kind line as description (hidden when it repeats the name) and the tick.
+sub fillRow(item as object, row as object)
+    item.title = row.name
+    item.description = LibraryPickerRowKindLine(row, LibraryPickerKindText(row.kind))
+    item.ticked = row.ticked
+end sub
+
 ' Puts the rows and their ticks on the list; the plan (pure: LibraryPickerRowsPlan) says whether that is a title edit, a content assignment with the focus put back, or a fresh list.
 sub syncRows()
     rows = LibraryPickerRows(m.pk)
@@ -157,15 +164,15 @@ sub syncRows()
     if plan = "retitle"
         content = m.list.content
         for i = 0 to rows.count() - 1
-            content.getChild(i).title = LibraryPickerRowTitle(rows[i], LibraryPickerKindText(rows[i].kind))
+            fillRow(content.getChild(i), rows[i])
         end for
         return
     end if
     content = CreateObject("roSGNode", "ContentNode")
     ids = []
     for each row in rows
-        item = content.createChild("ContentNode")
-        item.title = LibraryPickerRowTitle(row, LibraryPickerKindText(row.kind))
+        item = content.createChild("LibraryRowContent")
+        fillRow(item, row)
         ids.push(row.id)
     end for
     m.list.content = content
@@ -181,6 +188,13 @@ end sub
 sub onFocused(event as object)
     index = event.getData()
     if type(index) = "Integer" or type(index) = "roInt" or type(index) = "roInteger"
+        ' A list that wrapped (Down on the last row came round to the first) is put back on the last row and the focus goes on to Continue, as it does when the list does not wrap.
+        ' A scene's onKeyEvent cannot catch that Down: the list is the focused node and takes it first. Whether a MarkupList wraps is UNVERIFIED (#258).
+        if LibraryPickerWrapped(m.focused, index, m.rowIds.count()) and m.button.focusable
+            m.list.jumpToItem = m.focused
+            m.button.setFocus(true)
+            return
+        end if
         m.focused = index
     end if
 end sub
@@ -245,8 +259,7 @@ function saveChoice(ids as object) as string
     return LibrarySetupSave(m.top.route.serverId, m.top.route.userId, ids)
 end function
 
-' Back never skips setup: the host asks the Sign out question (and nothing happens while the choice is being stored). A Down the list does not use (a LabelList does not wrap: at the last row it is
-' passed here) goes to the button, Up goes back to the last row.
+' Back never skips setup: the host asks the Sign out question (and nothing happens while the choice is being stored). A Down the list does not use (a list that does not wrap passes it here from the last row) goes to the button, Up goes back to the last row.
 function onKeyEvent(key as string, press as boolean) as boolean
     if not press or m.pk = invalid
         return false
