@@ -53,6 +53,7 @@ deploy({
     "source/**/*.*",
     "components/**/*.*",
     "images/**/*",
+    "fonts/**/*",
     "debug-preset.json",
   ],
   outDir: path.join(root, "out", "deploy"),
