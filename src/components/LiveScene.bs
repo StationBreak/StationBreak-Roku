@@ -249,8 +249,8 @@ sub startLineupTask()
     m.task.nowSeconds = clockNowSeconds()
     m.task.utcOffsetMinutes = m.offsetMinutes
     ' The task's state changes a moment after RUN: a stand-in request is not sent into a build that has just been started (the steady clock, standInOnTick).
-    m.lineupRunAtMs = piNowMs()
     m.lineupClock = CreateObject("roTimespan")
+    m.lineupRunAtMs = piNowMs()
     m.task.control = "RUN"
 end sub
 
