@@ -4980,6 +4980,23 @@ section("6g reserved names", () => {
 // Sharding. Set SB_SHARD_INDEX (0-based) and SB_SHARD_TOTAL to run only the sections assigned to that shard; with neither set,
 // every section runs in the order above. SB_SHARD_PLAN=1 prints the assignment and checks it without compiling or running.
 //
+// The sideload's file list (scripts/deploy.js) names every top-level folder that bsconfig.json packages. It once left out fonts/, so a sideloaded channel had
+// every custom-font label blank (issue #275): a Font node with a missing file draws nothing and logs nothing.
+section("6u deploy file list", () => {
+  const bsconfig = fs.readFileSync(path.join(root, "bsconfig.json"), "utf-8");
+  const deploy = fs.readFileSync(
+    path.join(root, "scripts", "deploy.js"),
+    "utf-8",
+  );
+  const folders = [...bsconfig.matchAll(/"([a-z]+)\/\*\*\//g)].map((m) => m[1]);
+  const missing = folders.filter((f) => !deploy.includes(`"${f}/**/`));
+  record(
+    "every folder bsconfig.json packages (source, components, images, fonts) is in the sideload's file list",
+    folders.length >= 4 && missing.length === 0,
+    `missing from scripts/deploy.js: ${missing.join(", ")}`,
+  );
+});
+
 // sectionWeights is the fixed table the assignment is made from: the seconds each section took on a local run
 // (node scripts/test-runner.js prints "section <name>: N s"; section 4q is the longest of its seven processes, which run side
 // by side). It must name every section above exactly once; a section missing from it, or in it but not above, fails the plan.
@@ -8256,6 +8273,7 @@ const sectionWeights = {
   "6l sign-out notify": 1,
   "6q component script closure": 1,
   "6s brand colours": 1,
+  "6u deploy file list": 1,
   "6t brand fonts": 1,
 };
 const defaultShardTotal = 4;
