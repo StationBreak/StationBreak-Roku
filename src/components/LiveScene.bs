@@ -94,6 +94,9 @@ sub init()
     m.loadState = ""
     m.loadTask = invalid
     m.routeTask = invalid
+    ' Debug-build phase timings (ms:scene:*, JfDebugTrace): roTimespans started where a phase begins, never read by anything else.
+    m.phaseClock = invalid
+    m.lineupClock = invalid
     m.peekTask = invalid
     m.librariesShown = false
     resetLibraryState()
@@ -247,6 +250,7 @@ sub startLineupTask()
     m.task.utcOffsetMinutes = m.offsetMinutes
     ' The task's state changes a moment after RUN: a stand-in request is not sent into a build that has just been started (the steady clock, standInOnTick).
     m.lineupRunAtMs = piNowMs()
+    m.lineupClock = CreateObject("roTimespan")
     m.task.control = "RUN"
 end sub
 
@@ -287,6 +291,9 @@ sub onLineup(event as object)
         JfDebugTrace("scene:gatedropped", invalid, invalid)
         return
     end if
+    ' Debug builds: the ms from the last lineup request (startLineupTask's RUN) to this result.
+    lineupMs = JfDebugClockMs(m.lineupClock)
+    JfDebugTrace("ms:scene:lineup", invalid, lineupMs)
     ' A committed refresh that waited for this build to end is handed over now if the task is idle (else the minute tick does it). The task is NOT idle while it packs the stand-in pools (it packs after handing over its result and stays in state "run" until it is done), so a refresh waits for the pack and the minute tick hands it over.
     if m.pendingSnapshot <> invalid and m.task.state <> "run" and m.loadState = "ready"
         startLineupTask()
@@ -464,6 +471,7 @@ sub startLibraryLoad()
     task = CreateObject("roSGNode", "LibrariesTask")
     task.observeField("result", "onRouteResult")
     m.routeTask = task
+    m.phaseClock = CreateObject("roTimespan")
     task.control = "RUN"
 end sub
 
@@ -480,6 +488,8 @@ sub onRouteResult(event as object)
     if not ResultGateSnapshot(gateView(current), result)
         return
     end if
+    phaseMs = JfDebugClockMs(m.phaseClock)
+    JfDebugTrace("ms:scene:route", invalid, phaseMs)
     stopLibraryTask()
     if result.ok <> true
         loadFailed(result, false)
@@ -550,6 +560,7 @@ sub beginSnapshot()
     task.observeField("progress", "onSnapshotProgress")
     task.observeField("result", "onSnapshotResult")
     m.loadTask = task
+    m.phaseClock = CreateObject("roTimespan")
     task.control = "RUN"
 end sub
 
@@ -793,8 +804,11 @@ sub onSnapshotResult(event as object)
         return
     end if
     serverId = m.loadTask.serverId
+    phaseMs = JfDebugClockMs(m.phaseClock)
+    JfDebugTrace("ms:scene:snapshot", invalid, phaseMs)
     stopLibraryTask()
     if result.ok = true
+        handoffClock = CreateObject("roTimespan")
         m.loadState = "choosing"
         showSyncScreen("choosing", invalid)
         m.refreshItems = result.value.items.count()
@@ -802,6 +816,8 @@ sub onSnapshotResult(event as object)
         m.task.serverId = serverId
         m.task.userId = sessionUserId()
         startLineupTask()
+        handoffMs = JfDebugClockMs(handoffClock)
+        JfDebugTrace("ms:scene:handoff", invalid, handoffMs)
         return
     end if
     loadFailed(result, true)

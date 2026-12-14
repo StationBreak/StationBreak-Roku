@@ -75,7 +75,11 @@ sub build()
             ' an earlier build are dropped with the old store (the scene swaps the snapshot without a new revision, so nothing here can tell it is the same one).
             ' Filled by reference here, packed into a field below (the store itself is dropped when the run ends).
             fresh = StandInPoolStoreNew()
+            ' Debug builds: ms:task:engine is the whole LineupFromSnapshot call (its phases are ms:lineup:* from inside it, read off this task's clock).
+            engineClock = CreateObject("roTimespan")
             made = LineupFromSnapshot(snapshot, serverId, nowMs, offset, { timer: clock, choices: choices, keep: fresh.channels })
+            engineMs = JfDebugClockMs(engineClock)
+            JfDebugTrace("ms:task:engine", invalid, engineMs)
             if not made.ok
                 JfDebugTrace("lineup:refused", made, invalid)
             else if type(made.value) = "roAssociativeArray"
@@ -133,12 +137,18 @@ sub build()
         source = "demo"
         lineup = DemoLineup(nowMs, offset)
     end if
+    modelClock = CreateObject("roTimespan")
     model = GuideBuildModel(lineup, nowMs, GuideWindowSpanMs())
+    modelMs = JfDebugClockMs(modelClock)
+    JfDebugTrace("ms:task:model", invalid, modelMs)
     JfDebugTrace("lineup:buildms", invalid, clock.TotalMilliseconds())
     m.top.result = { lineup: lineup, model: model, source: source, stats: stats, reason: reason, revision: revision, account: account }
     ' Packing the pools takes time on a device and the guide does not wait for it: it runs after the result is out, and the next request reads what it left.
     if hold = "replace"
+        packClock = CreateObject("roTimespan")
         packed = StandInPoolPack(fresh)
+        packMs = JfDebugClockMs(packClock)
+        JfDebugTrace("ms:task:pack", invalid, packMs)
         m.top.standInHashes = {}
         m.top.standInTable = packed.table
         m.top.standInPools = packed.pools

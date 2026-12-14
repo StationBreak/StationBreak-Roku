@@ -1,5 +1,5 @@
 ' Runs the snapshot fetch. See SnapshotTask.xml. A thin loop around JfSnapshotFetch.bs (pure, tested headless); each request is run by
-' JfRunCall (TaskTransfer.bs). Unverified on a device. NOTHING in this file prints.
+' JfRunCall (TaskTransfer.bs). Unverified on a device. NOTHING in this file prints (the phase timings go through JfDebugTrace: debug builds only).
 
 sub init()
     m.top.functionName = "fetch"
@@ -34,6 +34,10 @@ sub fetch()
     ' NoLibraries with why choiceUnreadable) and never every library.
     choice = LibraryChoiceReadState(AccountValuesOpen(), serverId, session.userId)
     current = JfSnapshotStart(session, choice)
+    ' Debug builds: ms:snap:* and n:snap:* (fixed words and numbers; per request, never per item).
+    walkClock = CreateObject("roTimespan")
+    requestCount = 0
+    stepTotalMs = 0
     while current.kind = "request"
         ' The stored session is read again before EVERY request: if it is gone, or its address, user, token or device id are no longer the
         ' ones this fetch began with (a sign-out, or a sign-in as another user, while it ran), nothing more is sent. The comparison is
@@ -49,7 +53,15 @@ sub fetch()
             exit while
         end if
         sent = JfRunCallSized(current.request, session, current.parser, current.args)
+        requestCount = requestCount + 1
+        stepClock = CreateObject("roTimespan")
         current = JfSnapshotStep(current.state, sent.result, sent.bytes)
+        stepMs = JfDebugClockMs(stepClock)
+        stepTotalMs = stepTotalMs + stepMs
+        if current.kind = "done"
+            ' The last step: the final page's folding and JfSnapFinish (PoolSnapshotOf and the details table).
+            JfDebugTrace("ms:snap:finish", invalid, stepMs)
+        end if
         if current.kind = "request"
             if JfSnapOverCap(current.state, m.top.maxItems)
                 current = JfSnapFail(JfFail("ServerError"))
@@ -58,6 +70,10 @@ sub fetch()
             m.top.progress = JfSnapCounts(current.state)
         end if
     end while
+    walkMs = JfDebugClockMs(walkClock)
+    JfDebugTrace("ms:snap:walk", invalid, walkMs)
+    JfDebugTrace("n:snap:requests", invalid, requestCount)
+    JfDebugTrace("ms:snap:steps", invalid, stepTotalMs)
     if current.kind = "done"
         m.top.progress = current.counts
         m.top.serverId = serverId

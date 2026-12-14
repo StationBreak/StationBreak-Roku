@@ -20,6 +20,31 @@ function JfDebugTrace(stage as string, failure as dynamic, code as dynamic) as s
     return line
 end function
 
+' Whole milliseconds on `clock` (an roTimespan, or anything with totalMilliseconds()), 0 when there is none. A duration, never a time of day. The phase timings (ms:*, n:*) are read with this.
+function JfDebugClockMs(clock as dynamic) as integer
+    if clock = invalid
+        return 0
+    end if
+    return Int(clock.totalMilliseconds())
+end function
+
+' How many records a parsed page holds (its items, series, collections or members array), or -1 when it is not a page. A count only, never a record.
+function JfDebugPageCount(parsed as dynamic) as integer
+    if type(parsed) <> "roAssociativeArray"
+        return -1
+    end if
+    value = parsed.value
+    if type(value) <> "roAssociativeArray"
+        return -1
+    end if
+    for each key in ["items", "series", "collections", "members"]
+        if type(value[key]) = "roArray"
+            return value[key].count()
+        end if
+    end for
+    return -1
+end function
+
 ' Only a plain word (letters, digits) is printed; anything else is replaced, so no text from a server can reach the console.
 function JfDebugWord(value as dynamic) as string
     if type(value) <> "String" and type(value) <> "roString"
