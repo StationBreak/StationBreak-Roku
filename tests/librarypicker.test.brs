@@ -238,8 +238,10 @@ sub main()
     check("Submit with nothing ticked never calls the save", nothing.effect = invalid and m.savedIds.count() = 0)
 
     ' ---- the rows on the list: titles, and in place vs assigned again ----
-    check("a ticked row's title is [x], name and kind", LibraryPickerRowTitle({ ticked: true, name: "Films" }, "Movies") = "[x] Films  (Movies)")
-    check("an unticked row's title is [ ]", LibraryPickerRowTitle({ ticked: false, name: "Shows" }, "TV") = "[ ] Shows  (TV)")
+    check("a row's kind line is the kind text", LibraryPickerRowKindLine({ name: "Films" }, "Movies") = "Movies")
+    check("a kind line that repeats the name is hidden, whatever the case", LibraryPickerRowKindLine({ name: "Movies" }, "Movies") = "" and LibraryPickerRowKindLine({ name: "tv SHOWS" }, "TV shows") = "" and LibraryPickerRowKindLine({ name: "Movies 4K" }, "Movies") = "Movies")
+    check("a list that came round from the last row to the first has wrapped", LibraryPickerWrapped(2, 0, 3) and LibraryPickerWrapped(1, 0, 2))
+    check("any other move has not wrapped (down, up, up from the first, one row, no rows)", not LibraryPickerWrapped(0, 1, 3) and not LibraryPickerWrapped(1, 0, 3) and not LibraryPickerWrapped(0, 2, 3) and not LibraryPickerWrapped(0, 0, 1) and not LibraryPickerWrapped(2, 2, 3) and not LibraryPickerWrapped(0, 0, 0))
     planRows = [{ id: "a" }, { id: "b" }]
     check("the same ids are updated in place", LibraryPickerRowsPlan(planRows, ["a", "b"], true) = "retitle")
     check("the same ids with the fallback switch off are assigned again", LibraryPickerRowsPlan(planRows, ["a", "b"], false) = "reassign")

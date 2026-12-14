@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A ContentNode for one row of the library picker's list (LibraryRow reads it): the title is the name, the description the kind line, and `ticked` the box. A field of its own so a press edits the row in place. -->
+<component name="LibraryRowContent" extends="ContentNode">
+    <interface>
+        <field id="ticked" type="boolean" value="false" />
+    </interface>
+</component>
