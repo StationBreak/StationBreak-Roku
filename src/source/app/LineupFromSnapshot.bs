@@ -360,7 +360,12 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
         return RulesFieldBad("The UTC offset is out of range")
     end if
     opts = LineupFromSnapshotOptions(options)
+    ' Debug builds: ms:lineup:* and n:lineup:* (JfDebugTrace; fixed words and numbers, one line a phase, none inside a per-item loop). Each lap is read off the caller's timer (none: 0).
+    lapAt = JfDebugClockMs(opts.timer)
     catalog = StarterCatalog()
+    lapMs = JfDebugClockMs(opts.timer) - lapAt
+    JfDebugTrace("ms:lineup:catalog", invalid, lapMs)
+    lapAt = JfDebugClockMs(opts.timer)
     if not catalog.ok
         return RulesFieldBad("The starter catalog did not build")
     end if
@@ -375,6 +380,8 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
         end if
     end if
     names = LibraryNamesNew(snapshot, collections)
+    lapMs = JfDebugClockMs(opts.timer) - lapAt
+    JfDebugTrace("ms:lineup:names", invalid, lapMs)
 
     ' 1 and 2: the starters, by number, that qualify. The viewer's choices come first (spec 21): a channel the viewer switched off is never
     ' looked at, one they switched on is always there (even when thin, and an opt-in one only this way), and a number they gave holds,
@@ -403,6 +410,7 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
     chosenOn.sortBy("number")
     recipes.sortBy("number")
     stats = { considered: 0, qualifying: 0, channels: 0, truncated: false, reasons: [] }
+    candidatesAt = JfDebugClockMs(opts.timer)
     qualified = []
     thin = []
     for each recipe in chosenOn
@@ -447,6 +455,10 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
         end if
     end for
     stats.qualifying = qualified.count()
+    lapMs = JfDebugClockMs(opts.timer) - candidatesAt
+    lapCount = stats.considered
+    JfDebugTrace("ms:lineup:candidates", invalid, lapMs)
+    JfDebugTrace("n:lineup:candidates", invalid, lapCount)
     items = {}
     if qualified.count() < LineupFinaliseThreshold()
         if stats.truncated
@@ -462,6 +474,7 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
     fromMs = nowMs - SchedFloorMod(nowMs, 1800000#)
     toMs = fromMs + 25200000#
     channels = []
+    daysAt = JfDebugClockMs(opts.timer)
     for each starter in qualified
         if LineupFromSnapshotIsEarly(opts)
             stats.truncated = true
@@ -492,9 +505,17 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
         end if
     end for
     stats.channels = channels.count()
+    lapMs = JfDebugClockMs(opts.timer) - daysAt
+    lapCount = channels.count()
+    JfDebugTrace("ms:lineup:days", invalid, lapMs)
+    JfDebugTrace("n:lineup:days", invalid, lapCount)
     ' Flipping and the guide go by number, and a viewer's number can put a channel anywhere.
     channels.sortBy("number")
-    return RulesFieldOk({ nowMs: nowMs, channels: channels, items: LineupFromSnapshotItems(channels, snapshot, details), stats: stats, thin: thin })
+    lapAt = JfDebugClockMs(opts.timer)
+    lineupItems = LineupFromSnapshotItems(channels, snapshot, details)
+    lapMs = JfDebugClockMs(opts.timer) - lapAt
+    JfDebugTrace("ms:lineup:items", invalid, lapMs)
+    return RulesFieldOk({ nowMs: nowMs, channels: channels, items: lineupItems, stats: stats, thin: thin })
 end function
 
 ' The number channel `recipe` shows at: the viewer's override, else the recipe's own. A stored override the edits would refuse (the

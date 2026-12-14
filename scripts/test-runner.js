@@ -2071,6 +2071,7 @@ section("4r lineup from snapshot", () => {
       staged("app", "SyntheticSnapshot"),
       staged("app", "ViewerChoices"),
       staged("app", "StandInPool"),
+      staged("jellyfin", "JfDebug"),
       staged("app", "LineupFromSnapshot"),
       staged("ui", "ChannelMarks"),
       staged("ui", "GuideModel"),
@@ -5052,6 +5053,22 @@ const logNumberReviewed = {
     "how many channels the task's stand-in store holds, or invalid for none",
   heldChannels:
     "how many channels the task's stand-in store holds after a run, or invalid",
+  xferMs: "the milliseconds one transfer took (roTimespan), a duration only",
+  parseMs: "the milliseconds one JfParseAnswer took, a duration only",
+  bytes: "the byte count of one answer body, a size only",
+  itemCount: "how many records one parsed page holds (JfDebugPageCount)",
+  walkMs: "the milliseconds the snapshot walk took, a duration only",
+  stepMs: "the milliseconds one snapshot step took, a duration only",
+  stepTotalMs: "the milliseconds the snapshot steps took in all, a duration",
+  requestCount: "how many requests the snapshot walk sent",
+  engineMs: "the milliseconds the lineup engine call took, a duration only",
+  modelMs: "the milliseconds the guide model build took, a duration only",
+  packMs: "the milliseconds packing the stand-in pools took, a duration",
+  lapMs: "the milliseconds one lineup engine phase took, a duration only",
+  lapCount: "how many candidates or channels a lineup engine phase handled",
+  phaseMs: "the milliseconds one scene load phase took, a duration only",
+  handoffMs: "the milliseconds the snapshot hand-off took, a duration only",
+  lineupMs: "the milliseconds from a lineup request to its result, a duration",
 };
 const logStageOk = (arg) =>
   /^"[a-z0-9:]+"( \+ (JfDebugWord\([A-Za-z0-9_.]+\)|kind))?$/.test(arg);
@@ -5187,6 +5204,53 @@ section("6h log lines", () => {
     `log line guard: ${files.length} files under src/, ${prints} print and ${traces} trace calls, nothing unreviewed`,
     files.length > 40 && prints === 1 && traces > 20 && found.length === 0,
     `${prints} prints; ${found.slice(0, 30).join("\n")}`,
+  );
+  // The phase timings (ms:*, n:*, bytes:*): each named site is a JfDebugTrace call (the guard above already holds the stage to lowercase letters, digits and colons, plus JfDebugWord(kind) or kind, and the number to a reviewed duration or count), so a debug build prints only these fixed words and numbers. A site that goes missing, or moves to a print, fails here.
+  const phaseSites = {
+    "src/source/platform/TaskTransfer.bs": [
+      '"ms:xfer:" + JfDebugWord(kind)',
+      '"bytes:" + JfDebugWord(kind)',
+      '"ms:parse:" + JfDebugWord(kind)',
+      '"n:items:" + JfDebugWord(kind)',
+    ],
+    "src/components/SnapshotTask.bs": [
+      '"ms:snap:finish"',
+      '"ms:snap:walk"',
+      '"n:snap:requests"',
+      '"ms:snap:steps"',
+    ],
+    "src/components/LiveScene.bs": [
+      '"ms:scene:route"',
+      '"ms:scene:snapshot"',
+      '"ms:scene:handoff"',
+      '"ms:scene:lineup"',
+    ],
+    "src/components/LineupTask.bs": [
+      '"ms:task:engine"',
+      '"ms:task:model"',
+      '"ms:task:pack"',
+    ],
+    "src/source/app/LineupFromSnapshot.bs": [
+      '"ms:lineup:catalog"',
+      '"ms:lineup:names"',
+      '"ms:lineup:candidates"',
+      '"n:lineup:candidates"',
+      '"ms:lineup:days"',
+      '"n:lineup:days"',
+      '"ms:lineup:items"',
+    ],
+  };
+  const phaseMissing = [];
+  for (const [rel, stages] of Object.entries(phaseSites)) {
+    const text = fs.readFileSync(path.join(root, rel), "utf-8");
+    for (const stage of stages)
+      if (!text.includes(`JfDebugTrace(${stage}, invalid, `))
+        phaseMissing.push(`${rel}: ${stage}`);
+  }
+  record(
+    "phase timings: every ms:/n:/bytes: site calls JfDebugTrace (fixed words and numbers; no print, no text)",
+    phaseMissing.length === 0,
+    phaseMissing.join("; "),
   );
   // The three exit-evidence subs are trace SINKS: JfDebugWord lets 40 letters and digits through, so a call with a token or an id in it would print. Each has EXACTLY ONE call site in src/, with exact argument text, and no other mention of its name (a pointer, a second call).
   const sinks = [
