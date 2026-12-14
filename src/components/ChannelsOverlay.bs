@@ -108,13 +108,13 @@ sub ensureSlots()
         slot = {
             group: group,
             chip: newRect(96, 4, 1000, rowHeight() - 8, BrandPanel()),
-            heading: newLabel(96, 14, 1000, 48, "", "font:SmallBoldSystemFont", BrandOrange()),
-            wide: newLabel(116, 4, 960, rowHeight() - 8, "", "font:MediumSystemFont", BrandCream()),
-            number: newLabel(116, 4, 90, rowHeight() - 8, "", "font:MediumBoldSystemFont", BrandCream()),
+            heading: newLabel(96, 14, 1000, 48, "", "flag", BrandOrange()),
+            wide: newLabel(116, 4, 960, rowHeight() - 8, "", "body", BrandCream()),
+            number: newLabel(116, 4, 90, rowHeight() - 8, "", "body", BrandCream()),
             mark: MarkNodeNew(216, 4),
-            name: newLabel(326, 4, 270, rowHeight() - 8, "", "font:MediumSystemFont", BrandCream()),
-            tag: newLabel(606, 4, 90, rowHeight() - 8, "", "font:SmallerSystemFont", BrandMuted()),
-            status: newLabel(706, 4, 380, rowHeight() - 8, "", "font:SmallerSystemFont", BrandMuted())
+            name: newLabel(326, 4, 270, rowHeight() - 8, "", "body", BrandCream()),
+            tag: newLabel(606, 4, 90, rowHeight() - 8, "", "detail", BrandMuted()),
+            status: newLabel(706, 4, 380, rowHeight() - 8, "", "detail", BrandMuted())
         }
         for each part in ["chip", "heading", "wide", "number", "mark", "name", "tag", "status"]
             group.appendChild(slot[part])
@@ -186,7 +186,7 @@ sub drawPanel(panel as object)
         titleX = x + 24 + 112
         titleWidth = 596 - 112
     end if
-    title = newLabel(titleX, y + 20, titleWidth, 140, panel.title, "font:MediumSystemFont", BrandCream())
+    title = newLabel(titleX, y + 20, titleWidth, 140, panel.title, "body", BrandCream())
     title.wrap = true
     title.maxLines = 3
     title.vertAlign = "top"
@@ -201,7 +201,7 @@ sub drawPanel(panel as object)
                 textColor = BrandInk()
             end if
             m.panelLayer.appendChild(newRect(dx, y + 220, 96, 128, color))
-            digit = newLabel(dx, y + 220, 96, 128, panel.digits[index].toStr(), "font:LargeBoldSystemFont", textColor)
+            digit = newLabel(dx, y + 220, 96, 128, panel.digits[index].toStr(), "title", textColor)
             digit.horizAlign = "center"
             m.panelLayer.appendChild(digit)
         end for
@@ -216,7 +216,7 @@ sub drawPanel(panel as object)
             textColor = BrandInk()
         end if
         m.panelLayer.appendChild(newRect(x + 24, cy, 596, 60, color))
-        m.panelLayer.appendChild(newLabel(x + 44, cy, 556, 60, panel.choices[index], "font:MediumSystemFont", textColor))
+        m.panelLayer.appendChild(newLabel(x + 44, cy, 556, 60, panel.choices[index], "body", textColor))
     end for
 end sub
 
@@ -229,7 +229,7 @@ function newRect(x as float, y as float, w as float, h as float, color as string
     return node
 end function
 
-function newLabel(x as float, y as float, w as float, h as float, text as dynamic, font as string, color as string) as object
+function newLabel(x as float, y as float, w as float, h as float, text as dynamic, fontRole as string, color as string) as object
     node = CreateObject("roSGNode", "Label")
     node.translation = [x, y]
     node.width = w
@@ -237,7 +237,7 @@ function newLabel(x as float, y as float, w as float, h as float, text as dynami
     if type(text) = "String" or type(text) = "roString"
         node.text = text
     end if
-    node.font = font
+    node.font = BrandFontNode(fontRole)
     node.color = color
     node.vertAlign = "center"
     return node

@@ -17,6 +17,8 @@
     <script type="text/brightscript" uri="pkg:/source/platform/MarkAssets.bs" />
     <children>
         <Poster id="logo" translation="[0, 0]" width="100" height="56" loadDisplayMode="scaleToFit" visible="false" />
-        <Label id="label" translation="[0, 0]" width="100" height="56" font="font:SmallBoldSystemFont" color="0xF3EEE3FF" horizAlign="center" vertAlign="center" />
+        <Label id="label" translation="[0, 0]" width="100" height="56" color="0xF3EEE3FF" horizAlign="center" vertAlign="center">
+            <Font role="font" uri="pkg:/fonts/Manrope-Bold.ttf" size="24" />
+        </Label>
     </children>
 </component>

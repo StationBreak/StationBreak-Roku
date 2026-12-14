@@ -1,0 +1,32 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The brand's three faces and the type scale, as Fire TV has them (issue #260; docs/fonts.md). One entry per role: the TrueType file in pkg:/fonts/ and the size in
+' points at 1920 x 1080, which is Fire's sp at 2x (a 1080p TV is 2x its 960 x 540 dp). The files are Fire's own, byte for byte (core/ui/src/main/res/font/). Manrope reads
+' (Regular, Medium, SemiBold, Bold: GuideType.kt), Space Mono Bold is the teletype flag (BroadcastType.Mono), Ranchers the wordmark (BroadcastType.Voice). Pure. XML cannot call
+' this, so the components' XML writes the same uri and size as a <Font role="font"> child; tests (6t brand fonts) hold every one of them to this table.
+
+' The table: { <role>: { uri, size } }. The Fire constant each role mirrors is in docs/fonts.md.
+function BrandFontRoles() as object
+    return {
+        wordmark: { uri: "pkg:/fonts/Ranchers-Regular.ttf", size: 72 },
+        title: { uri: "pkg:/fonts/Manrope-SemiBold.ttf", size: 48 },
+        heading: { uri: "pkg:/fonts/Manrope-Bold.ttf", size: 36 },
+        body: { uri: "pkg:/fonts/Manrope-Medium.ttf", size: 32 },
+        caption: { uri: "pkg:/fonts/Manrope-Regular.ttf", size: 28 },
+        itemTitle: { uri: "pkg:/fonts/Manrope-Medium.ttf", size: 26 },
+        overview: { uri: "pkg:/fonts/Manrope-Regular.ttf", size: 26 },
+        detail: { uri: "pkg:/fonts/Manrope-Regular.ttf", size: 22 },
+        label: { uri: "pkg:/fonts/Manrope-Medium.ttf", size: 22 },
+        bannerNumber: { uri: "pkg:/fonts/Manrope-SemiBold.ttf", size: 40 },
+        strip: { uri: "pkg:/fonts/Manrope-Medium.ttf", size: 24 },
+        initials: { uri: "pkg:/fonts/Manrope-Bold.ttf", size: 24 },
+        flag: { uri: "pkg:/fonts/SpaceMono-Bold.ttf", size: 20 }
+    }
+end function
+
+' The { uri, size } of a role, or invalid for a name that is not one.
+function BrandFontSpec(role as string) as dynamic
+    roles = BrandFontRoles()
+    if roles.doesExist(role) then return roles[role]
+    return invalid
+end function

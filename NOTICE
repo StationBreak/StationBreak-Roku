@@ -14,3 +14,10 @@ This product includes material derived from the Android Open Source Project:
   generated into src/source/core/RatingTablesData.bs (#987 in the Fire repository) by scripts/gen-ratings.js from the
   Fire repository's AndroidTvRatingSystems.kt, and the generated file carries this notice in its header. The upstream
   repository has no NOTICE file of its own.
+
+This product includes these fonts, unmodified, under the SIL Open Font License, Version 1.1 (the texts are in src/fonts/ and
+ship in the package; docs/fonts.md has the provenance):
+
+  Manrope. Copyright 2018 The Manrope Project Authors (https://github.com/googlefonts/manrope). src/fonts/OFL-Manrope.txt
+  Space Mono. Copyright 2016 The Space Mono Project Authors (https://github.com/googlefonts/spacemono). src/fonts/OFL-SpaceMono.txt
+  Ranchers. Copyright 2012 Pablo Impallari and Brenda Gallo, Reserved Font Name "Ranchers". src/fonts/OFL-Ranchers.txt
