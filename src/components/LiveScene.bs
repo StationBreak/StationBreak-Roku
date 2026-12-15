@@ -120,6 +120,9 @@ sub init()
     m.stallArmed = false
     m.stallDead = false
     m.stallStreamAt = invalid
+    ' The first stream of this launch (Fire's coldPlay, claimed at the first play): its wait for the first picture is the cold limit.
+    m.coldClaimed = false
+    m.coldStreamAt = invalid
     m.deadTimer = m.top.findNode("deadTimer")
     m.deadTimer.observeField("fire", "onDeadTimer")
     m.placeTimer = m.top.findNode("placeTimer")
@@ -1018,6 +1021,10 @@ sub onVideoState()
     if m.stallDead
         state = "error"
     end if
+    if not m.coldClaimed
+        m.coldClaimed = true
+        m.coldStreamAt = m.startedSteadyMs
+    end if
     sinceStartMs = invalid
     if m.startedSteadyMs <> invalid
         sinceStartMs = piNowMs() - m.startedSteadyMs
@@ -1025,7 +1032,7 @@ sub onVideoState()
     act = PlaybackVideoStep(state, m.hasStream, m.playStartMs, sinceStartMs, activeSession() <> invalid, m.air <> invalid)
     ' The stall watchdog (Fire's 20 s PLAYING_TIMEOUT, TuneController.kt): armed when the player starts buffering, off in every other state.
     if state = "buffering"
-        armStall()
+        armStall(false)
     else
         disarmStall()
     end if
@@ -1770,7 +1777,8 @@ sub onFinishTimer()
     end if
 end sub
 
-sub armStall()
+' `moved` is a restart by a seek or a resume: those are 20 s in Fire whatever the play was (Seeking and Resumed timers), never the cold wait.
+sub armStall(moved as boolean)
     if m.stallArmed
         return
     end if
@@ -1778,7 +1786,8 @@ sub armStall()
     ' The stream the timer was armed for (the steady start time of the stream): a fire for any other stream is ignored.
     m.stallStreamAt = m.startedSteadyMs
     m.stallTimer.control = "stop"
-    m.stallTimer.duration = PlaybackStallLimitMs() / 1000#
+    coldStream = m.coldStreamAt <> invalid and m.startedSteadyMs <> invalid and m.startedSteadyMs = m.coldStreamAt
+    m.stallTimer.duration = PlaybackStallLimitFor(coldStream, m.playStartMs <> invalid or moved) / 1000#
     m.stallTimer.control = "start"
 end sub
 
@@ -1791,7 +1800,7 @@ end sub
 sub restartStall()
     disarmStall()
     if m.video.state = "buffering" and m.hasStream
-        armStall()
+        armStall(true)
     end if
 end sub
 
@@ -1801,7 +1810,7 @@ sub onStallTimer()
     m.stallArmed = false
     stallAct = PlaybackStallStep(m.video.state, m.hasStream, m.transport <> invalid and m.transport.paused = true, m.stallStreamAt = m.startedSteadyMs)
     if stallAct = "wait"
-        armStall()
+        armStall(false)
     else if stallAct = "dead"
         JfDebugTrace("stall:timeout", invalid, invalid)
         m.stallDead = true

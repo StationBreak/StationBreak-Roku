@@ -4024,7 +4024,7 @@ section("6c playback", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 334 &&
+      ran >= 343 &&
       !out.includes("FAIL");
     record(
       "playback",
@@ -6728,11 +6728,11 @@ section("6q component script closure", () => {
         /state = m\.video\.state\s+(?:'[^\n]*\n\s+)*if m\.stallDead\s+state = "error"\s+end if/.test(
           body,
         ) &&
-        /if state = "buffering"\s+armStall\(\)\s+else\s+disarmStall\(\)\s+end if/.test(
+        /if state = "buffering"\s+armStall\(false\)\s+else\s+disarmStall\(\)\s+end if/.test(
           body,
         ) &&
         /disarmStall\(\)/.test(subOf(scene, "stopStream")) &&
-        /m\.stallTimer\.duration = PlaybackStallLimitMs\(\) \/ 1000#/.test(
+        /m\.stallTimer\.duration = PlaybackStallLimitFor\(coldStream, m\.playStartMs <> invalid or moved\) \/ 1000#/.test(
           subOf(scene, "armStall"),
         ) &&
         /PlaybackStallStep\(m\.video\.state, m\.hasStream, /.test(
@@ -6751,7 +6751,13 @@ section("6q component script closure", () => {
         /JfDebugTrace\("stall:timeout", invalid, invalid\)/.test(
           subOf(scene, "onStallTimer"),
         ) &&
-        /m\.stallStreamAt = m\.startedSteadyMs/.test(subOf(scene, "armStall"))
+        /m\.stallStreamAt = m\.startedSteadyMs/.test(
+          subOf(scene, "armStall"),
+        ) &&
+        /if not m\.coldClaimed\s+m\.coldClaimed = true\s+m\.coldStreamAt = m\.startedSteadyMs/.test(
+          body,
+        ) &&
+        /armStall\(true\)/.test(subOf(scene, "restartStall"))
       );
     })(),
     "the stall watchdog is not wired (the timer, the arming on buffering, the disarming, or the error path)",
