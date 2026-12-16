@@ -515,6 +515,17 @@ sub main()
     check("video: at the window's end a stream that played is left alone even if finished", not PlaybackFinishHoldDue("finished", true, 1#))
     ' ---- The stall watchdog (Fire's 20 s PLAYING_TIMEOUT): the limit, what the timer does when it fires, and a simulated run of the scene's arm/disarm wiring over the player's states and the scene's own moves ----
     check("stall: the limit is Fire's 20 s", PlaybackStallLimitMs() = 20000#)
+    ' Fire's COLD_PLAYING_TIMEOUT (v1.0.0, #1215): the first play of a cold process waits 45 s to START; every later play, a stall after the picture, a resume and a seek wait 20 s.
+    check("cold: the cold limit is Fire's 45 s", PlaybackColdStallLimitMs() = 45000#)
+    check("cold: the first stream before it plays gets 45 s", PlaybackStallLimitFor(true, false) = 45000#)
+    check("cold: the first stream after it played (a stall) gets 20 s", PlaybackStallLimitFor(true, true) = 20000#)
+    check("cold: any later stream gets 20 s, played or not", PlaybackStallLimitFor(false, false) = 20000# and PlaybackStallLimitFor(false, true) = 20000#)
+    coldBuf = { atMs: 0#, state: "buffering" }
+    check("cold sim: the first stream buffering from t=0 is dead at 45 s", stallSimCold([coldBuf], 300000#) = 45000#)
+    check("cold sim: the first stream that plays at 30 s (the 8 to 12 s parse, under load) is not killed", stallSimCold([coldBuf, { atMs: 30000#, state: "playing" }], 300000#) = -1#)
+    check("cold sim: the first stream, once playing, then stalls at 50 s: dead at 70 s (20 s)", stallSimCold([coldBuf, { atMs: 30000#, state: "playing" }, { atMs: 50000#, state: "buffering" }], 300000#) = 70000#)
+    check("cold sim: the retry (a new stream) after a cold timeout waits 20 s", stallSimCold([coldBuf, { atMs: 45000#, op: "stopStream" }, { atMs: 45100#, op: "newStream" }, { atMs: 45200#, state: "buffering" }], 300000#) = 65200#)
+    check("cold sim: the first stream's first buffering is the only cold wait: a seek on it before it played restarts at 20 s", stallSimCold([coldBuf, { atMs: 10000#, op: "seek" }], 300000#) = 30000#)
     check("stall: still buffering the same held stream is dead", PlaybackStallStep("buffering", true, false, true) = "dead")
     check("stall: a paused transport is waited on", PlaybackStallStep("buffering", true, true, true) = "wait")
     check("stall: the player moved on, no stream is held or it is another stream: nothing", PlaybackStallStep("playing", true, false, true) = "none" and PlaybackStallStep("error", true, false, true) = "none" and PlaybackStallStep("buffering", false, false, true) = "none" and PlaybackStallStep("none", true, false, true) = "none" and PlaybackStallStep("buffering", true, false, false) = "none")
@@ -592,11 +603,22 @@ end sub
 ' PlaybackStallStep decides: "dead" ends the run, "wait" arms it again. `events` are { atMs, state } or { atMs, op } with op "seek", "resume", "stopStream", "flip", "newStream" (a new stream is held) or "swap" (the stream changes with
 ' no disarm). Returns the time the play was taken for dead, or -1 if never within `endMs`.
 function stallSim(events as object, endMs as double) as double
-    return stallSimPaused(events, 0#, endMs, false)
+    return stallSimRun(events, 0#, endMs, false, false)
+end function
+
+' The same where the first stream is the launch's cold one (Fire's coldPlay): its wait for the first picture is PlaybackColdStallLimitMs.
+function stallSimCold(events as object, endMs as double) as double
+    return stallSimRun(events, 0#, endMs, false, true)
 end function
 
 ' The same with the transport paused until `pausedUntilMs` (or the whole run when `always`).
 function stallSimPaused(events as object, pausedUntilMs as double, endMs as double, always as boolean) as double
+    return stallSimRun(events, pausedUntilMs, endMs, always, false)
+end function
+
+function stallSimRun(events as object, pausedUntilMs as double, endMs as double, always as boolean, coldFirst as boolean) as double
+    limitMs = PlaybackStallLimitMs()
+    played = false
     armed = false
     armedAt = 0#
     armedStream = 1
@@ -612,11 +634,15 @@ function stallSimPaused(events as object, pausedUntilMs as double, endMs as doub
             op = event.lookup("op")
             if op = invalid
                 state = event.state
+                if state = "playing"
+                    played = true
+                end if
                 if state = "buffering"
                     if not armed
                         armed = true
                         armedAt = event.atMs
                         armedStream = stream
+                        limitMs = PlaybackStallLimitFor(coldFirst and stream = 1, played)
                     end if
                 else
                     armed = false
@@ -628,6 +654,7 @@ function stallSimPaused(events as object, pausedUntilMs as double, endMs as doub
             else if op = "newStream"
                 stream = stream + 1
                 hasStream = true
+                played = false
                 state = "none"
             else if op = "flip"
                 armed = false
@@ -639,10 +666,11 @@ function stallSimPaused(events as object, pausedUntilMs as double, endMs as doub
                     armed = true
                     armedAt = event.atMs
                     armedStream = stream
+                    limitMs = PlaybackStallLimitMs()
                 end if
             end if
         end while
-        if armed and now - armedAt >= PlaybackStallLimitMs()
+        if armed and now - armedAt >= limitMs
             isPaused = always or now < pausedUntilMs
             act = PlaybackStallStep(state, hasStream, isPaused, armedStream = stream)
             armed = false

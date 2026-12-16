@@ -245,6 +245,20 @@ function PlaybackStallLimitMs() as double
     return 20000#
 end function
 
+' The first play of a cold process waits longer for its first picture: Fire's COLD_PLAYING_TIMEOUT, 45 s (#1215; v1.0.0 TuneController.kt), because the first play's index parse is JIT-cold and takes 8 to 12 s and more under load. Only
+' the wait for a play to START uses it: a stall after the picture played, a resume and a seek are 20 s in Fire as well (its stall, resume and seek timers use PLAYING_TIMEOUT), and so is a retry or any later play.
+function PlaybackColdStallLimitMs() as double
+    return 45000#
+end function
+
+' The limit for the timer armed now: the cold one for the very first stream of this launch while it has not played yet, else PlaybackStallLimitMs.
+function PlaybackStallLimitFor(coldStream as boolean, played as boolean) as double
+    if coldStream and not played
+        return PlaybackColdStallLimitMs()
+    end if
+    return PlaybackStallLimitMs()
+end function
+
 ' What the stall timer does when it fires: "dead" when the player is still buffering the stream the timer was armed for (`sameStream`), the scene holds it and the transport is not paused (Fire does not time a paused stall), "wait" when it is paused (the timer runs
 ' again), else "none" (the player has moved on; a late fire does nothing).
 function PlaybackStallStep(videoState as string, hasStream as boolean, paused as boolean, sameStream as boolean) as string
