@@ -104,7 +104,7 @@
         </Label>
         <Button id="syncRetry" translation="[800, 640]" minWidth="320" iconUri="" focusedIconUri="" visible="false" />
         <Video id="video" translation="[0, 0]" width="1920" height="1080" enableUI="false" visible="false" />
-        <!-- Pause and seek (spec 20): "Paused · 4 min behind" while the viewer is behind live, top left over the picture. -->
+        <!-- Pause and seek (spec 20): "Paused, 4 minutes behind" or "1 minute 10 seconds behind" (Fire's words) while the viewer is behind live, top left over the picture. -->
         <Rectangle id="transportBack" translation="[80, 60]" width="620" height="64" color="0x1C1B19CC" visible="false" />
         <Label id="transportLine" translation="[100, 60]" width="580" height="64" color="0xF3EEE3FF" vertAlign="center" visible="false">
             <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="24" />
