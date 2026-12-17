@@ -5696,6 +5696,21 @@ section("6j launch beacons", () => {
     "showChannelCard's no-session card does not set rendered",
   );
   const signIn = code("SignInScene.bs");
+  const snapTask = code("SnapshotTask.bs");
+  record(
+    "#259 device run: the kept library is written BEFORE the result is set, and sign-out clears it on a Task (roFileSystem is not made on the render thread)",
+    snapTask.indexOf("SnapshotCacheFileWrite(") > 0 &&
+      snapTask.indexOf("SnapshotCacheFileWrite(") <
+        snapTask.indexOf("m.top.result = JfOk(current.snapshot)") &&
+      !/SnapshotCacheDeviceIo\(/.test(signIn) &&
+      /CreateObject\("roSGNode", "KeptClearTask"\)/.test(
+        body(signIn, "signOut"),
+      ) &&
+      /SnapshotCacheFileClear\(SnapshotCacheDeviceIo\(\)\)/.test(
+        code("KeptClearTask.bs"),
+      ),
+    "the write comes after the result, or SignInScene touches the file system on the render thread",
+  );
   record(
     "MainScene brackets the sign-in with one dialog pair, only before AppLaunchComplete",
     (main.match(/signalBeacon\("AppDialogInitiate"\)/g) || []).length === 1 &&

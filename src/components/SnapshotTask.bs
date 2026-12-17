@@ -86,8 +86,8 @@ sub fetch()
     if current.kind = "done"
         m.top.progress = current.counts
         m.top.serverId = serverId
-        m.top.result = JfOk(current.snapshot)
-        ' After the answer is out, so the scene does not wait for the write. A failed write only means the next launch walks.
+        ' The write comes BEFORE the result: the scene stops this task as soon as it has the result (stopLibraryTask), so a write after it never ran (device run, PR 284).
+        ' A failed write only means the next launch walks.
         if cacheKey <> invalid
             keepClock = CreateObject("roTimespan")
             kept = SnapshotCacheFileWrite(io, cacheKey, nowMs(), current.raw)
@@ -99,6 +99,7 @@ sub fetch()
             end if
             JfDebugTrace("snap:keep", { reason: keptWord }, invalid)
         end if
+        m.top.result = JfOk(current.snapshot)
     else
         m.top.result = current.failure
     end if

@@ -34,7 +34,7 @@
                 starts (the stored session does not hold it). It is the seed of the lineup (LineupFromSnapshot.bs). Public data, not a secret.
                 Empty until then, and on a failure. If the public info cannot be read or its id is not canonical the result is a failure.
     KEPT LIBRARY (#259): with a stored library choice, a foreground load first looks for the library kept at the last launch (cachefs:/, app/SnapshotCache.bs). Found for this account and choice, it is the
-    result at once (servedFromKept = true) and nothing is walked; the scene then runs the background refresh. Every completed walk (foreground or background) keeps what it read, after the result is out.
+    result at once (servedFromKept = true) and nothing is walked; the scene then runs the background refresh. Every completed walk (foreground or background) keeps what it read, just before the result is set (the scene stops the task once it has the result).
     CHECK ONLY: set checkOnly = true before RUN to ask only whether the server still takes the stored session: the same probe, then ONE
     token-bearing call (the user's libraries, JfReqLibraries). The result is { ok: true, value: invalid } when it answered, otherwise that
     call's typed failure (SessionExpired on a 401). Nothing is fetched beyond it. LiveScene runs it after a player error on the session's stream.
