@@ -3112,6 +3112,68 @@ jellyfinSection(
   10,
 );
 
+// 259. The library kept between launches: app/SnapshotCache.bs (the text), app/SnapshotCacheKept.bs and platform/SnapshotCacheFile.bs (the file, over a stand-in io), and JfSnapBuild.
+jellyfinSection(
+  "4zk kept library",
+  "kept library",
+  [
+    "core/StrictJson",
+    "core/StrictJsonBytes",
+    "core/CanonicalId",
+    "core/U64",
+    "core/Primitives",
+    "core/U64Decimal",
+    "core/Seeds",
+    "core/Epochs",
+    "core/NameFold",
+    "core/StudioFold2",
+    "core/Rating",
+    "core/RulesVocabulary",
+    "core/RulesFields",
+    "core/RulesSources",
+    "core/RulesFilters",
+    "core/RulesTiming",
+    "core/RulesOrdering",
+    "core/StudioFold2Gate",
+    "core/RulesDecode",
+    "core/RulesReader",
+    "core/RuleSnapshot",
+    "core/NameMatch",
+    "core/SourceMatcher",
+    "core/ItemFilters",
+    "core/CeilingCheck",
+    "core/KotlinText",
+    "core/RatingFacts",
+    "core/RatingMap",
+    "core/AnimatedFamilySignal",
+    "core/KidHold",
+    "core/KidBumpList",
+    "core/GrownUpHold",
+    "core/PoolPolicy",
+    "core/PoolEvaluator",
+    "core/GroupCollections",
+    "core/EpochPool",
+    "core/LibraryDefaults",
+    "jellyfin/JfAddress",
+    "jellyfin/JfAuth",
+    "jellyfin/JfErrors",
+    "jellyfin/JfDevice",
+    "jellyfin/JfRequests",
+    "jellyfin/JfWire",
+    "jellyfin/JfItemsWire",
+    "jellyfin/JfTransportParse",
+    "jellyfin/JfTransportPlan",
+    "jellyfin/JfDebugSignIn",
+    "jellyfin/JfSession",
+    "jellyfin/JfSnapshotFetch",
+    "app/SnapshotCache",
+    "app/SnapshotCacheKept",
+    "platform/SnapshotCacheFile",
+  ],
+  "snapshotcache.test.brs",
+  60,
+);
+
 // 6f-1. The last channel (Roku item 6): app/LastChannel.bs, pure: the previous channel's memory, its target in the lineup and the key. Wired by LiveScene.
 jellyfinSection(
   "4zd last channel",
@@ -5059,6 +5121,10 @@ const logNumberReviewed = {
   itemCount: "how many records one parsed page holds (JfDebugPageCount)",
   walkMs: "the milliseconds the snapshot walk took, a duration only",
   stepMs: "the milliseconds one snapshot step took, a duration only",
+  readMs: "the milliseconds reading the kept library took, a duration only",
+  buildMs:
+    "the milliseconds building a snapshot from the kept library took, a duration only",
+  keptMs: "the milliseconds keeping the library took, a duration only",
   stepTotalMs: "the milliseconds the snapshot steps took in all, a duration",
   requestCount: "how many requests the snapshot walk sent",
   engineMs: "the milliseconds the lineup engine call took, a duration only",
@@ -5630,6 +5696,21 @@ section("6j launch beacons", () => {
     "showChannelCard's no-session card does not set rendered",
   );
   const signIn = code("SignInScene.bs");
+  const snapTask = code("SnapshotTask.bs");
+  record(
+    "#259 device run: the kept library is written BEFORE the result is set, and sign-out clears it on a Task (roFileSystem is not made on the render thread)",
+    snapTask.indexOf("SnapshotCacheFileWrite(") > 0 &&
+      snapTask.indexOf("SnapshotCacheFileWrite(") <
+        snapTask.indexOf("m.top.result = JfOk(current.snapshot)") &&
+      !/SnapshotCacheDeviceIo\(/.test(signIn) &&
+      /CreateObject\("roSGNode", "KeptClearTask"\)/.test(
+        body(signIn, "signOut"),
+      ) &&
+      /SnapshotCacheFileClear\(SnapshotCacheDeviceIo\(\)\)/.test(
+        code("KeptClearTask.bs"),
+      ),
+    "the write comes after the result, or SignInScene touches the file system on the render thread",
+  );
   record(
     "MainScene brackets the sign-in with one dialog pair, only before AppLaunchComplete",
     (main.match(/signalBeacon\("AppDialogInitiate"\)/g) || []).length === 1 &&
@@ -8352,6 +8433,7 @@ const sectionWeights = {
   "9s playback reporting worker": 1,
   "4ze paused place": 1,
   "4zd last channel": 1,
+  "4zk kept library": 1,
   "4zf exit request": 1,
   "4zg info panel": 1,
   "4zh channel marks": 1,

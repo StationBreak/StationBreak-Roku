@@ -1,0 +1,9 @@
+' Deletes the kept library file. See KeptClearTask.xml. Unverified under brs (SceneGraph does not run there); the clear itself is tested in tests/snapshotcache.test.brs.
+
+sub init()
+    m.top.functionName = "clearKept"
+end sub
+
+sub clearKept()
+    SnapshotCacheFileClear(SnapshotCacheDeviceIo())
+end sub

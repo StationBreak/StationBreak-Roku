@@ -413,22 +413,33 @@ function JfSnapOnHidden(state as object, value as dynamic) as object
 end function
 
 function JfSnapFinish(state as object) as object
-    built = PoolSnapshotOf(state.items, state.series, state.collections)
+    built = JfSnapBuild(state.items, state.series, state.collections)
+    if not built.ok
+        return JfSnapFail(built)
+    end if
+    state.phase = "done"
+    ' `raw` is what the snapshot was built from (by reference, no copy): the task keeps it for the next launch (app/SnapshotCache.bs).
+    return { kind: "done", snapshot: built.value, counts: JfSnapCounts(state), raw: { items: state.items, series: state.series, collections: state.collections } }
+end function
+
+' The snapshot from raw items, series and collections: { ok: true, value: snapshot } or the NotJellyfin failure. The one builder for a fresh walk and for a kept copy
+' (SnapshotCache.bs), so a kept copy is checked exactly as a walk is.
+function JfSnapBuild(rawItems as object, rawSeries as object, rawCollections as object) as object
+    built = PoolSnapshotOf(rawItems, rawSeries, rawCollections)
     if not built.ok
         ' Server data the pool refuses (an id that is not one, two series with one id): no server text is carried.
-        return JfSnapFail(JfFail("NotJellyfin"))
+        return JfFail("NotJellyfin")
     end if
     ' The scheduler's items take a season, an episode and a premiere date the snapshot does not carry (LineupFromSnapshot.bs reads them
     ' from `details`, keyed by item id): taken from the same raw items, for those that have any of the three.
     details = {}
-    for each raw in state.items
+    for each raw in rawItems
         if raw.season <> invalid or raw.episode <> invalid or raw.premiere <> invalid
             details[raw.id] = { season: raw.season, episode: raw.episode, premiere: raw.premiere }
         end if
     end for
     built.value.details = details
-    state.phase = "done"
-    return { kind: "done", snapshot: built.value, counts: JfSnapCounts(state) }
+    return JfOk(built.value)
 end function
 
 ' The failure for a stored session that is gone or is no longer the one this fetch began with (a sign-out, or a sign-in as another user, while it ran). A FOREGROUND load answers SessionExpired (the scene signs out). A

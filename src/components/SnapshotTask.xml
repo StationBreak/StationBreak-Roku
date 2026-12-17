@@ -33,6 +33,8 @@
       serverId  string, set BEFORE a successful result: the server's canonical id (32 lower-case hex), read from its public info once the task
                 starts (the stored session does not hold it). It is the seed of the lineup (LineupFromSnapshot.bs). Public data, not a secret.
                 Empty until then, and on a failure. If the public info cannot be read or its id is not canonical the result is a failure.
+    KEPT LIBRARY (#259): with a stored library choice, a foreground load first looks for the library kept at the last launch (cachefs:/, app/SnapshotCache.bs). Found for this account and choice, it is the
+    result at once (servedFromKept = true) and nothing is walked; the scene then runs the background refresh. Every completed walk (foreground or background) keeps what it read, just before the result is set (the scene stops the task once it has the result).
     CHECK ONLY: set checkOnly = true before RUN to ask only whether the server still takes the stored session: the same probe, then ONE
     token-bearing call (the user's libraries, JfReqLibraries). The result is { ok: true, value: invalid } when it answered, otherwise that
     call's typed failure (SessionExpired on a 401). Nothing is fetched beyond it. LiveScene runs it after a player error on the session's stream.
@@ -42,6 +44,7 @@
     <interface>
         <field id="progress" type="assocarray" />
         <field id="serverId" type="string" value="" />
+        <field id="servedFromKept" type="boolean" value="false" />
         <field id="cancel" type="boolean" value="false" />
         <field id="checkOnly" type="boolean" value="false" />
         <field id="background" type="boolean" value="false" />
@@ -95,6 +98,9 @@
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfSession.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfSignIn.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfSnapshotFetch.bs" />
+    <script type="text/brightscript" uri="pkg:/source/app/SnapshotCache.bs" />
+    <script type="text/brightscript" uri="pkg:/source/app/SnapshotCacheKept.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/SnapshotCacheFile.bs" />
     <script type="text/brightscript" uri="pkg:/source/platform/SessionStore.bs" />
     <script type="text/brightscript" uri="pkg:/source/platform/RegistryBudget.bs" />
     <script type="text/brightscript" uri="pkg:/source/platform/AccountKey.bs" />

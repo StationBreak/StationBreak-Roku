@@ -1,0 +1,181 @@
+' Headless tests of app/SnapshotCache.bs, app/SnapshotCacheKept.bs and platform/SnapshotCacheFile.bs: the library kept between launches (#259). Synthetic ids and titles only.
+' The real file system is not here: `io` is a stand-in with the six calls the store uses (a device check covers roFileSystem, ReadAsciiFile and WriteAsciiFile).
+
+sub check(name as string, ok as boolean)
+    m.total = m.total + 1
+    if not ok
+        m.failed = m.failed + 1
+        print "FAIL " + name
+    end if
+end sub
+
+function fakeIo() as object
+    return {
+        files: {},
+        failWrite: false,
+        failRename: false,
+        exists: function(path as string) as boolean
+            return m.files.doesExist(path)
+        end function,
+        size: function(path as string) as integer
+            if not m.files.doesExist(path)
+                return -1
+            end if
+            return len(m.files[path])
+        end function,
+        read: function(path as string) as string
+            if not m.files.doesExist(path)
+                return ""
+            end if
+            return m.files[path]
+        end function,
+        write: function(path as string, text as string) as boolean
+            if m.failWrite
+                return false
+            end if
+            m.files[path] = text
+            return true
+        end function,
+        remove: function(path as string) as boolean
+            m.files.delete(path)
+            return true
+        end function,
+        rename: function(fromPath as string, toPath as string) as boolean
+            if m.failRename or m.files.doesExist(toPath) or not m.files.doesExist(fromPath)
+                return false
+            end if
+            m.files[toPath] = m.files[fromPath]
+            m.files.delete(fromPath)
+            return true
+        end function
+    }
+end function
+
+function hex(n as integer) as string
+    s = n.toStr()
+    return String(32 - len(s), "0") + s
+end function
+
+function rawLibrary() as object
+    items = []
+    items.push({ id: hex(1), name: "Synthetic Movie", kind: "movie", libraryId: hex(900), seriesId: invalid, seasonId: invalid, productionYear: 1999, officialRating: "PG", genres: ["Comedy", "Family"], tags: [], studios: ["Synthetic Studio"], runtimeMs: 5400000#, createdAtMs: 1700000000123#, premiere: "1999-05-01", season: invalid, episode: invalid })
+    items.push({ id: hex(2), name: "Épisode ünï 日本語", kind: "episode", libraryId: hex(900), seriesId: hex(500), seasonId: hex(501), productionYear: invalid, officialRating: "", genres: [], tags: ["t"], studios: [], runtimeMs: 1500000#, createdAtMs: 1779999999999#, premiere: invalid, season: 2, episode: 7 })
+    items.push({ id: hex(3), name: invalid, kind: "movie", libraryId: hex(900), seriesId: invalid, seasonId: invalid, productionYear: invalid, officialRating: " ", genres: [], tags: [], studios: [], runtimeMs: 1000#, createdAtMs: -86400000#, premiere: invalid, season: invalid, episode: invalid })
+    series = [{ id: hex(500), name: "Synthetic Show", officialRating: "TV-PG", genres: ["Drama"], tags: [], studios: ["Synthetic Studio"], providerIds: ["imdb", "tt0000001"] }]
+    collections = [{ id: hex(700), name: "Synthetic Box", movies: [hex(1)], episodes: [hex(2)], series: [hex(500)], seasons: [hex(501)] }]
+    return { items: items, series: series, collections: collections }
+end function
+
+function chosen(ids as object) as object
+    return { state: LibraryChoiceStateChosen(), ids: ids }
+end function
+
+function sameText(a as dynamic, b as dynamic) as boolean
+    return FormatJson(a, 1) = FormatJson(b, 1)
+end function
+
+sub Main()
+    m.total = 0
+    m.failed = 0
+
+    ' ---- the key
+    key = SnapshotCacheKeyOf(hex(10), hex(11), chosen([hex(900)]))
+    check("key: an explicit choice has a key", key <> invalid)
+    check("key: another server is another key", SnapshotCacheKeyOf(hex(12), hex(11), chosen([hex(900)])) <> key)
+    check("key: another user is another key", SnapshotCacheKeyOf(hex(10), hex(13), chosen([hex(900)])) <> key)
+    check("key: another ticked set is another key", SnapshotCacheKeyOf(hex(10), hex(11), chosen([hex(900), hex(901)])) <> key)
+    check("key: no stored choice has no key (the libraries read depend on the server's listing)", SnapshotCacheKeyOf(hex(10), hex(11), { state: LibraryChoiceStateAbsent(), ids: [] }) = invalid)
+    check("key: an unreadable choice has no key", SnapshotCacheKeyOf(hex(10), hex(11), { state: LibraryChoiceStateUnreadable(), ids: [] }) = invalid)
+    check("key: an empty chosen list has no key", SnapshotCacheKeyOf(hex(10), hex(11), chosen([])) = invalid)
+    check("key: bad inputs have no key", SnapshotCacheKeyOf(invalid, hex(11), chosen([hex(900)])) = invalid and SnapshotCacheKeyOf(hex(10), "", chosen([hex(900)])) = invalid and SnapshotCacheKeyOf(hex(10), hex(11), invalid) = invalid and SnapshotCacheKeyOf(hex(10), hex(11), chosen([7])) = invalid)
+
+    ' ---- times
+    for each ms in [0#, 1#, 999999#, 1000000#, 1700000000123#, 1779999999999#, 1999999999999999#, -1#, -86400000#, -1000000#, -1000001#]
+        pair = SnapshotCacheSplit(ms)
+        check("split: " + Str(ms) + " is two parts", pair <> invalid)
+        if pair <> invalid
+            check("split: " + Str(ms) + " joins back exactly", SnapshotCacheJoin(pair) = ms and pair[1] >= 0 and pair[1] < 1000000)
+        end if
+    end for
+    check("split: a fraction is refused", SnapshotCacheSplit(1.5#) = invalid)
+    check("split: past 2e15 is refused", SnapshotCacheSplit(2000000000000001#) = invalid and SnapshotCacheSplit(-2000000000000001#) = invalid)
+    check("split: text is refused", SnapshotCacheSplit("1") = invalid and SnapshotCacheSplit(invalid) = invalid)
+    check("join: wrong shapes are refused", SnapshotCacheJoin([1]) = invalid and SnapshotCacheJoin([1, 2, 3]) = invalid and SnapshotCacheJoin(["1", 2]) = invalid and SnapshotCacheJoin([1, 1000000]) = invalid and SnapshotCacheJoin([1, -1]) = invalid and SnapshotCacheJoin(5) = invalid)
+
+    ' ---- the round trip
+    raw = rawLibrary()
+    text = SnapshotCacheEncode(key, 1780000000000#, raw)
+    check("encode: text for a library", text <> invalid)
+    back = SnapshotCacheDecode(text, key)
+    check("decode: the same key reads it back", back.ok = true)
+    check("decode: the saved time comes back exactly", back.ok = true and back.savedAtMs = 1780000000000#)
+    check("decode: the raw lists come back unchanged (non-ASCII, empty and blank ratings, negative times, absent fields)", back.ok = true and sameText(back.items, raw.items) and sameText(back.series, raw.series) and sameText(back.collections, raw.collections))
+    check("decode: times are exact Doubles", back.ok = true and back.items[1].createdAtMs = 1779999999999# and back.items[2].createdAtMs = -86400000# and back.items[0].runtimeMs = 5400000#)
+    check("decode: an absent field is invalid, not a default", back.ok = true and back.items[2].name = invalid and back.items[0].seriesId = invalid and back.items[1].productionYear = invalid)
+    check("decode: blank and empty ratings stay values of their own", back.ok = true and back.items[1].officialRating = "" and back.items[2].officialRating = " ")
+    if back.ok
+        before = PoolSnapshotOf(raw.items, raw.series, raw.collections)
+        after = PoolSnapshotOf(back.items, back.series, back.collections)
+        check("rebuild: the pool builds from both", before.ok = true and after.ok = true)
+        check("rebuild: the same snapshot comes out of the kept lists", before.ok = true and after.ok = true and sameText(before.value, after.value))
+        built = JfSnapBuild(back.items, back.series, back.collections)
+        check("rebuild: JfSnapBuild adds the scheduler's details for items that have any", built.ok = true and built.value.details[hex(2)].season = 2 and built.value.details[hex(2)].episode = 7 and built.value.details[hex(1)].premiere = "1999-05-01" and not built.value.details.doesExist(hex(3)))
+    end if
+
+    ' ---- a text that is not exactly ours is a miss
+    check("decode: another key is a miss", SnapshotCacheDecode(text, key + "x").ok = false)
+    check("decode: text that is not JSON is a miss", SnapshotCacheDecode("not json", key).ok = false and SnapshotCacheDecode("", key).ok = false and SnapshotCacheDecode(invalid, key).ok = false)
+    check("decode: a cut-short text is a miss", SnapshotCacheDecode(left(text, len(text) - 20), key).ok = false and SnapshotCacheDecode(left(text, 10), key).ok = false)
+    check("decode: another format version is a miss", SnapshotCacheDecode(text.replace("""v"":1", """v"":2"), key).ok = false)
+    check("decode: a key with another key is a miss", SnapshotCacheDecode("[]", key).ok = false and SnapshotCacheDecode("5", key).ok = false)
+    bad = rawLibrary()
+    bad.items[0].genres = [5]
+    check("encode: a part that cannot be kept (a genre that is not text) still encodes, and decode refuses it", SnapshotCacheDecode(SnapshotCacheEncode(key, 1#, bad), key).ok = false)
+    bad = rawLibrary()
+    bad.items[0].runtimeMs = 1.5#
+    check("encode: a time that is not whole ms keeps nothing", SnapshotCacheEncode(key, 1#, bad) = invalid)
+    check("encode: no key keeps nothing", SnapshotCacheEncode(invalid, 1#, raw) = invalid)
+    check("encode: a bad saved time keeps nothing", SnapshotCacheEncode(key, "x", raw) = invalid)
+    check("encode: lists that are not lists keep nothing", SnapshotCacheEncode(key, 1#, { items: 1, series: [], collections: [] }) = invalid)
+    unknown = text.replace("""i"":""", """zz"":""")
+    check("decode: a record with a key we do not write is a miss", SnapshotCacheDecode(unknown, key).ok = false)
+    noId = rawLibrary()
+    noId.items[0].id = invalid
+    check("decode: an item with no id is a miss", SnapshotCacheDecode(SnapshotCacheEncode(key, 1#, noId), key).ok = false)
+
+    ' ---- the file
+    io = fakeIo()
+    check("file: nothing there is a miss", SnapshotCacheFileRead(io, key).ok = false)
+    check("file: write keeps it", SnapshotCacheFileWrite(io, key, 1780000000000#, raw) = true)
+    check("file: only the real name is left", io.files.count() = 1 and io.files.doesExist(SnapshotCachePath()))
+    read = SnapshotCacheFileRead(io, key)
+    check("file: read gives the lists back", read.ok = true and sameText(read.items, raw.items))
+    check("file: a read for another account or choice is a miss and drops the file (the next walk writes its own)", SnapshotCacheFileRead(io, key + "x").ok = false and io.files.count() = 0)
+    SnapshotCacheFileWrite(io, key, 1780000000000#, raw)
+    check("file: write again replaces it", SnapshotCacheFileWrite(io, key, 1780000001000#, raw) = true and io.files.count() = 1 and SnapshotCacheFileRead(io, key).savedAtMs = 1780000001000#)
+    io.files[SnapshotCachePath()] = "{ corrupt"
+    check("file: a corrupt file is a miss and is deleted", SnapshotCacheFileRead(io, key).ok = false and not io.files.doesExist(SnapshotCachePath()))
+    io.files[SnapshotCachePath()] = String(SnapshotCacheMaxChars() * 4 + 1, "a")
+    check("file: an oversized file is a miss and is deleted unread", SnapshotCacheFileRead(io, key).ok = false and not io.files.doesExist(SnapshotCachePath()))
+    check("file: a nil key reads nothing", SnapshotCacheFileRead(io, invalid).ok = false)
+
+    io = fakeIo()
+    io.failWrite = true
+    check("file: a failed write keeps nothing and leaves nothing", SnapshotCacheFileWrite(io, key, 1#, raw) = false and io.files.count() = 0)
+    io = fakeIo()
+    io.failRename = true
+    check("file: a failed rename leaves no half file", SnapshotCacheFileWrite(io, key, 1#, raw) = false and io.files.count() = 0)
+    io = fakeIo()
+    io.files[SnapshotCacheNewPath()] = "left over"
+    check("file: a left-over staged file does not get in the way", SnapshotCacheFileWrite(io, key, 1#, raw) = true and io.files.count() = 1)
+    check("file: no key keeps nothing", SnapshotCacheFileWrite(io, invalid, 1#, raw) = false)
+
+    SnapshotCacheFileClear(io)
+    check("clear: both files go", io.files.count() = 0)
+    io.files[SnapshotCacheNewPath()] = "x"
+    io.files[SnapshotCachePath()] = "y"
+    SnapshotCacheFileClear(io)
+    check("clear: a staged file goes too", io.files.count() = 0)
+
+    print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
+end sub

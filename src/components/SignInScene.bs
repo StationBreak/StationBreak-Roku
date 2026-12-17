@@ -68,6 +68,10 @@ sub signOut()
     m.session = invalid
     cleared = SessionStoreClear(m.store)
     m.clearPending = not cleared
+    ' The library kept for the next launch (cachefs:/, app/SnapshotCache.bs) is the signed-out account's: gone with the session.
+    ' roFileSystem cannot be made on the render thread (device run on PR 284: runtime error), so a Task deletes the file.
+    m.keptClear = CreateObject("roSGNode", "KeptClearTask")
+    m.keptClear.control = "RUN"
     clearGlobalSession()
     m.top.signedIn = false
     if type(session) = "roAssociativeArray"
