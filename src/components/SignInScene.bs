@@ -217,6 +217,7 @@ end sub
 
 sub askAddress()
     m.step = "address"
+    m.cancelledAt = invalid
     showStatus("")
     m.preset = debugPreset()
     if m.preset <> invalid
@@ -394,7 +395,7 @@ sub onChoiceDialogClosed()
         return
     end if
     closeDialog()
-    waitForOk("Sign-in was cancelled. Press OK to start again.")
+    stepCancelled()
 end sub
 
 sub onQcDialogClosed()
@@ -408,6 +409,12 @@ end sub
 sub cancelQuickConnect()
     stopQuickConnect()
     dropTask()
+    stepCancelled()
+end sub
+
+' A cancel of any sign-in step (Cancel, or Back on a dialog): idle, waiting for OK, and remembering which step it left so that Back on the idle screen can go up to the server screen as Fire does.
+sub stepCancelled()
+    m.cancelledAt = m.step
     waitForOk("Sign-in was cancelled. Press OK to start again.")
 end sub
 
@@ -596,13 +603,13 @@ sub onDialogButton(event as object)
             m.acknowledgement = m.address
             chooseSignIn()
         else
-            waitForOk("Sign-in was cancelled. Press OK to start again.")
+            stepCancelled()
         end if
     else if m.step = "passwordFallback"
         if index = 0
             askUsername()
         else
-            waitForOk("Sign-in was cancelled. Press OK to start again.")
+            stepCancelled()
         end if
     else if m.step = "method"
         if index = 0
@@ -615,7 +622,7 @@ sub onDialogButton(event as object)
         cancelQuickConnect()
     else if index <> 0
         ' Cancel on a text dialog.
-        waitForOk("Sign-in was cancelled. Press OK to start again.")
+        stepCancelled()
     else if m.step = "address"
         onAddress(text)
     else if m.step = "username"
@@ -652,6 +659,12 @@ function onKeyEvent(key as string, press as boolean) as boolean
     if press and key = "back" and m.step = "qc"
         closeDialog()
         cancelQuickConnect()
+        return true
+    end if
+    ' Back on the idle screen after a cancel goes up one step to the server screen (Fire: Back from the sign-in steps shows the server screen). After the server screen's own cancel there is
+    ' nothing above it, so Back is left unclaimed and leaves the channel, as Fire's Back on its first screen does.
+    if press and key = "back" and m.step = "idle" and not m.top.signedIn and m.cancelledAt <> invalid and m.cancelledAt <> "address"
+        askAddress()
         return true
     end if
     if press and key = "OK" and m.step = "idle" and not m.top.signedIn
