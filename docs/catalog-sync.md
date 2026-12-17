@@ -24,8 +24,7 @@ Pure and unwired: `SyncVerdict` (Fire's `SyncRetryPolicy`), `SyncIsStale` / `Syn
   first, so even the uncapped network retry stops on a count it cannot trust.
 
 ## Calls made
-- **In memory only.** There is no persisted catalog this item: the registry is about 16 KB and cache-file storage (`cachefs:/`, `tmp:/`) is unverified on a device. This is the main gap against Fire (no resumable first sync,
-  no "only happens once"); a later PR could persist after a device probe on the synthetic server.
+- **Kept between launches (#259).** See "Kept between launches" below: the catalog is kept in `cachefs:/`, which can be evicted, so it is a speed-up and never the only copy. There is still no resumable first sync.
 - "Last success" is a wall-clock time kept in memory; it is gone after a relaunch, so an open is always a fresh walk.
 - Fail closed: an outcome the policy does not know stops (no retry), as does a bad attempt count.
 - Fire's mapping of `cacheRace` to the "server had a problem" line is kept; a Roku walk has no stored copy to race, so the kind is carried for parity only.
@@ -223,3 +222,13 @@ On a debug build the console shows `[sb-debug] call stage=... kind=... http=0` l
 
 **Fire parity of the guide menu's Exit (read at the pinned reference, `GuideViewModel.kt` selectOnMenu/back, `GuideDestination.kt` handleGuideEvent).** Select on the menu's Exit entry leaves live TV (`GuideEvent.Exit` -> `leave()`); Back in a sheet that Back opened leaves too ("A sheet Back opened is left by Back again"); Back in a sheet the Menu key opened only closes it. With no libraries the sheet is all there is, so Back leaves. So Back and OK leaving from the menu on Roku are parity with Fire's Back-opened sheet. Not parity: where the menu opens. Fire opens its sheet on Channels, and with no grid shown on Settings, where the libraries are chosen again; Roku's menu state with no `menuItem` field (every fresh state, `openEmptyGuide`) lands on EXIT, so one OK there leaves the app. That default is the likely difference to fix, in its own change.
 
+
+## Kept between launches (#259)
+Roku's storage (file system reference): `tmp:/` is cleared when the channel exits; `cachefs:/` is RAM, cleared on reboot and evictable at any time; only the registry (about 16 KB) is durable. So the catalog cannot be durable here. The viewer's marks, channel choices and library choice are already in the registry; this adds the catalog as a best-effort speed-up.
+
+- **What.** The fetch's raw items, series and collections (`app/SnapshotCache.bs`, one JSON file `cachefs:/stationbreak-snapshot.json`, `platform/SnapshotCacheFile.bs`). On a hit they go through the same `JfSnapBuild` (`PoolSnapshotOf`) as a fresh walk, so the file is never trusted: a bad, cut-short, other-account or other-choice file is deleted and read as a miss (the full walk).
+- **Key.** Server, user and the ticked libraries. Only for a stored library choice: with none, the libraries read depend on the server's listing, so nothing is kept or used.
+- **Launch.** A foreground load that hits skips the walk (about 96 s on the stick, measured 12-14) and builds the lineup from it. The scene then runs the stay-current refresh at once (the same gated walk as the 6 h timer), so a stale copy is replaced within a walk. Every finished walk, background ones too, rewrites the file after its result is out.
+- **Limits.** A text over 8 million characters is not kept. Write goes to a second file renamed over the first (delete old, rename). Sign-out deletes the file.
+- **Not in this change.** The lineup build (about 98 s, candidates about 88 s) still runs on every launch. A background refresh that the scene then rejects (a big drop) is kept anyway; the at-once refresh on the next launch corrects it.
+- **Device check still to do** (#258): that `cachefs:/` survives an app relaunch, the file's size for a large library, and read/parse time. The headless tests use a stand-in file system.

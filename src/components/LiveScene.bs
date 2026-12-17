@@ -61,6 +61,7 @@ sub init()
     m.refreshRevision = -1
     m.refreshItems = invalid
     m.refreshItemsBefore = invalid
+    m.refreshAtOnce = false
     m.syncJoinedPending = false
     m.pendingSnapshot = invalid
     m.trialTask = invalid
@@ -341,6 +342,12 @@ sub onLineup(event as object)
         if m.loadState <> "ready"
             ' The lineup is on air: the stay-current refresh starts counting from here.
             armRefresh()
+            if m.refreshAtOnce
+                m.refreshAtOnce = false
+                ' The same gate as the timer's tick (session, ready, nothing running, the item count known).
+                m.loadState = "ready"
+                onRefreshTimer()
+            end if
         end if
         m.loadState = "ready"
     end if
@@ -808,6 +815,7 @@ sub onSnapshotResult(event as object)
         return
     end if
     serverId = m.loadTask.serverId
+    served = m.loadTask.servedFromKept
     phaseMs = JfDebugClockMs(m.phaseClock)
     JfDebugTrace("ms:scene:snapshot", invalid, phaseMs)
     stopLibraryTask()
@@ -816,6 +824,8 @@ sub onSnapshotResult(event as object)
         m.loadState = "choosing"
         showSyncScreen("choosing", invalid)
         m.refreshItems = result.value.items.count()
+        ' A library kept at the last launch (SnapshotTask: servedFromKept) may be old: once the lineup is on air the stay-current refresh runs at once instead of in six hours.
+        m.refreshAtOnce = served = true
         m.task.snapshot = result.value
         m.task.serverId = serverId
         m.task.userId = sessionUserId()

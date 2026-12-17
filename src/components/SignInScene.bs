@@ -68,6 +68,8 @@ sub signOut()
     m.session = invalid
     cleared = SessionStoreClear(m.store)
     m.clearPending = not cleared
+    ' The library kept for the next launch (cachefs:/, app/SnapshotCache.bs) is the signed-out account's: gone with the session.
+    SnapshotCacheFileClear(SnapshotCacheDeviceIo())
     clearGlobalSession()
     m.top.signedIn = false
     if type(session) = "roAssociativeArray"
