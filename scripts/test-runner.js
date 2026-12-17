@@ -3204,7 +3204,7 @@ jellyfinSection(
   "pause and seek on a live channel",
   ["playback/TransportMath", "playback/LiveTransport"],
   "livetransport.test.brs",
-  64,
+  73,
 );
 
 jellyfinSection(

@@ -148,21 +148,57 @@ function LiveTransportMinSeekMs() as double
     return 1000#
 end function
 
-' The line the live scene shows while behind or paused, "" while live: "Paused" or "Behind live", with the minutes.
+' How far off live, in words, as Fire's offsetText (OffsetParts.kt, v1.0.0): `offsetMs` rounded to the nearest second, then the hours, minutes and seconds that are not zero, in order, each singular or plural and joined with a
+' space: "1 hour 2 minutes 10 seconds", "20 seconds". "" for under half a second (nothing to say).
+function LiveTransportOffsetText(offsetMs as double) as string
+    if offsetMs < 0#
+        offsetMs = 0#
+    end if
+    total = Int((offsetMs + 500#) / 1000#)
+    hours = total \ 3600
+    minutes = (total mod 3600) \ 60
+    seconds = total mod 60
+    parts = []
+    if hours > 0
+        parts.push(LiveTransportUnit(hours, "hour"))
+    end if
+    if minutes > 0
+        parts.push(LiveTransportUnit(minutes, "minute"))
+    end if
+    if seconds > 0
+        parts.push(LiveTransportUnit(seconds, "second"))
+    end if
+    return parts.join(" ")
+end function
+
+function LiveTransportUnit(count as integer, name as string) as string
+    if count = 1
+        return "1 " + name
+    end if
+    return count.toStr() + " " + name + "s"
+end function
+
+' The line the live scene shows while behind or paused, "" while live, as Fire's transport strip (TransportStrip.kt, v1.0.0): "Paused" while paused and caught up, "Paused, 20 seconds behind", "1 minute 10 seconds behind".
+' Under a second behind is caught up (a skip that reached live must not flash "1 second behind"), so a playing stream that is that close shows nothing.
 function LiveTransportLine(t as dynamic, nowMs as double, playerMs as dynamic) as string
     if not LiveTransportIsBehind(t)
         return ""
     end if
     behind = LiveTransportBehindMs(t, nowMs, playerMs)
-    minutesBehind = Int(behind / 60000#)
-    text = "Behind live"
+    offset = ""
+    if behind >= 1000#
+        offset = LiveTransportOffsetText(behind)
+    end if
+    if offset = ""
+        if t.paused
+            return "Paused"
+        end if
+        return ""
+    end if
     if t.paused
-        text = "Paused"
+        return "Paused, " + offset + " behind"
     end if
-    if minutesBehind >= 1
-        return text + " " + Chr(183) + " " + minutesBehind.toStr() + " min behind"
-    end if
-    return text
+    return offset + " behind"
 end function
 
 ' Left and Right scrub while the picture is PAUSED, as Fire (OverlayKeys.kt: "paused with none [overlay up], they are the transport's"): Left is the step back and Right the step ahead, the same steps the media keys take. While live (Left is the last channel) or
