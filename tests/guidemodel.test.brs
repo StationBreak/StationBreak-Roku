@@ -448,6 +448,21 @@ sub main()
     ' The Back ladder at the scene level.
     check("scene back: the picture opens the guide", GuideSceneBack(false) = "openGuide")
     check("scene back: the guide takes its own ladder", GuideSceneBack(true) = "guideLadder")
+    ' A Back this screen took acts once (Fire BackKey.kt v1.0.0): repeats and the release are consumed, nothing else is touched.
+    check("live back: a first press acts", LiveBackStep(false, "back", true) = "act")
+    check("live back: a repeat of a held press is swallowed", LiveBackStep(true, "back", true) = "swallow")
+    check("live back: the release of a held press is consumed", LiveBackStep(true, "back", false) = "release")
+    check("live back: a release with no press taken here is left alone (the guide closed on the press)", LiveBackStep(false, "back", false) = "act")
+    check("live back: other keys are never swallowed", LiveBackStep(true, "up", true) = "act" and LiveBackStep(true, "OK", false) = "act" and LiveBackStep(true, "right", true) = "act")
+    ' A held Back over info, banner, guide: press, repeat, repeat, release; then a fresh press acts again.
+    held = false
+    log = ""
+    for each ev in [true, true, true, false, true]
+        backAct = LiveBackStep(held, "back", ev)
+        log = log + Left(backAct, 1)
+        held = (backAct = "swallow") or (backAct = "act" and ev)
+    end for
+    check("live back: press, repeats, release, then a new press", log = "assra")
 
     ' Hints say what the keys do, so the exit is never a surprise.
     check("hint: away from the playing cell", GuideHints(demoModel, moved.state, "synthetic-channel-3", demoNow).back = "Back  To what's playing")

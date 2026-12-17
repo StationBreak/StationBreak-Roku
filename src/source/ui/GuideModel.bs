@@ -1034,6 +1034,18 @@ function GuideSceneBack(guideOpen as boolean) as string
     return "openGuide"
 end function
 
+' One Back key event at the live screen, given whether its press was already taken here and is still held: "release" (the release of a press this screen took: consumed, nothing acts), "swallow" (a repeat of that press: consumed, nothing acts) or "act" (anything else: the scene's own ladder). As Fire's BackKey.kt (v1.0.0): "a held Back acts once, so a held Back never runs on from the info to the banner to the guide and out of live TV".
+' Roku's key event carries no repeat flag, so (as InfoPanelSwallowsKey for Right) a press while `held` is a repeat and the release is the signal. Fire acts on the release itself; Roku cannot: a Back that opens the guide moves the focus there, so its release never reaches the scene, and a release alone is a leftover of a press an overlay took, which must not act. So Roku acts on the press and consumes the rest of it.
+function LiveBackStep(held as boolean, key as string, press as boolean) as string
+    if key <> "back" or not held
+        return "act"
+    end if
+    if press
+        return "swallow"
+    end if
+    return "release"
+end function
+
 function GuideNoAction() as object
     return { kind: "none", channelId: invalid }
 end function

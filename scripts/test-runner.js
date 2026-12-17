@@ -3999,7 +3999,7 @@ section("6 demo lineup", () => {
 });
 
 section("6b guide model", () => {
-  runUiTest("guide model", "guidemodel.test.brs", 452);
+  runUiTest("guide model", "guidemodel.test.brs", 458);
 });
 
 // 6c. The Jellyfin playback content and the "what to play now" decisions (src/source/playback/). It uses StrictId from the core and
@@ -6978,6 +6978,28 @@ section("6q component script closure", () => {
   );
   // The last channel (item 6f-1): Left while live goes to LastChannelTarget through flipTo (the card and banner now, the tune at the settle), flip is flipTo over GuideFlipStep, the settled channel is
   // recorded in emitTuned, the memory is reset with the lineup, and Left is only taken after the guide and Channels guard, the rest-card keys and the transport keys (it never steals Left from them).
+  record(
+    "a Back the live screen took acts once: handleKey consumes its repeats and release first, holds it after the guard, and the Back that opens the guide does not hold",
+    (() => {
+      const keyAt = scene.search(/^function handleKey\(/m);
+      const k =
+        keyAt < 0
+          ? ""
+          : scene.slice(keyAt, scene.indexOf("\nend function", keyAt));
+      return (
+        /backStep = LiveBackStep\(m\.backHeld, key, press\)\s+if backStep <> "act"\s+m\.backHeld = backStep = "swallow"\s+return true\s+end if\s+if not press/.test(
+          k,
+        ) &&
+        /if m\.guideOpen or m\.channelsOpen\s+[^]*?return false\s+end if\s+m\.backHeld = key = "back"/.test(
+          k,
+        ) &&
+        /else if key = "back"\s+m\.backHeld = false\s+if GuideSceneBack\(false\) = "openGuide"/.test(
+          k,
+        )
+      );
+    })(),
+    "handleKey does not consume a held Back's repeats and release, or a Back that opens the guide leaves the hold set (its release never comes back here)",
+  );
   record(
     "Left while live is the last channel: after the overlay guard and the transport keys, through flipTo; the settled channel is recorded; a dropped lineup forgets it",
     (() => {
