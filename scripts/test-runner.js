@@ -6763,7 +6763,7 @@ section("6q component script closure", () => {
         /m\.startedSteadyMs = piNowMs\(\)\s+claimCold\(\)\s+showVideo\(\)/.test(
           scene,
         ) &&
-        /m\.startedSteadyMs = piNowMs\(\)\s+claimCold\(\)\s+' Pause and seek act on this block/.test(
+        /m\.startedSteadyMs = piNowMs\(\)\s+claimCold\(\)\s+m\.transport = LiveTransportNew/.test(
           scene,
         ) &&
         /coldStream = PlaybackIsColdStream\(m\.coldStreamAt, m\.startedSteadyMs\)/.test(
