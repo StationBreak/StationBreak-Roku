@@ -517,9 +517,18 @@ sub main()
     check("stall: the limit is Fire's 20 s", PlaybackStallLimitMs() = 20000#)
     ' Fire's COLD_PLAYING_TIMEOUT (v1.0.0, #1215): the first play of a cold process waits 45 s to START; every later play, a stall after the picture, a resume and a seek wait 20 s.
     check("cold: the cold limit is Fire's 45 s", PlaybackColdStallLimitMs() = 45000#)
+    ' The claim (Fire's coldPlay.getAndSet(false)): the first stream STARTED, once; the launch's stopped state, before any stream, claims nothing.
+    launchClaim = PlaybackColdClaim(false, invalid, invalid)
+    check("claim: before any stream starts nothing is claimed (the stick's first state is stopped)", not launchClaim.claimed and launchClaim.at = invalid)
+    firstClaim = PlaybackColdClaim(launchClaim.claimed, launchClaim.at, 1000#)
+    check("claim: the first stream started is the cold one", firstClaim.claimed and firstClaim.at = 1000# and PlaybackIsColdStream(firstClaim.at, 1000#))
+    laterClaim = PlaybackColdClaim(firstClaim.claimed, firstClaim.at, 5000#)
+    check("claim: claimed once, a later stream is not cold", laterClaim.at = 1000# and not PlaybackIsColdStream(laterClaim.at, 5000#))
+    check("claim: no cold stream and no stream started is never cold", not PlaybackIsColdStream(invalid, 1000#) and not PlaybackIsColdStream(1000#, invalid))
     check("cold: the first stream before it plays gets 45 s", PlaybackStallLimitFor(true, false) = 45000#)
     check("cold: the first stream after it played (a stall) gets 20 s", PlaybackStallLimitFor(true, true) = 20000#)
     check("cold: any later stream gets 20 s, played or not", PlaybackStallLimitFor(false, false) = 20000# and PlaybackStallLimitFor(false, true) = 20000#)
+    ' The stick's order (stallSimCold adds it): the player's "stopped" state arrives first with no stream, then the stream starts, then it buffers. #280 claimed at that first state and never got 45 s.
     coldBuf = { atMs: 0#, state: "buffering" }
     check("cold sim: the first stream buffering from t=0 is dead at 45 s", stallSimCold([coldBuf], 300000#) = 45000#)
     check("cold sim: the first stream that plays at 30 s (the 8 to 12 s parse, under load) is not killed", stallSimCold([coldBuf, { atMs: 30000#, state: "playing" }], 300000#) = -1#)
@@ -608,7 +617,11 @@ end function
 
 ' The same where the first stream is the launch's cold one (Fire's coldPlay): its wait for the first picture is PlaybackColdStallLimitMs.
 function stallSimCold(events as object, endMs as double) as double
-    return stallSimRun(events, 0#, endMs, false, true)
+    launch = [{ atMs: 0#, state: "stopped" }, { atMs: 0#, op: "newStream" }]
+    for each event in events
+        launch.push(event)
+    end for
+    return stallSimRun(launch, 0#, endMs, false, true)
 end function
 
 ' The same with the transport paused until `pausedUntilMs` (or the whole run when `always`).
@@ -625,6 +638,14 @@ function stallSimRun(events as object, pausedUntilMs as double, endMs as double,
     stream = 1
     hasStream = true
     state = "none"
+    ' As the scene does (LiveScene claimCold): the cold stream is the first one STARTED. A cold run begins with no stream (the launch's "stopped" state comes first, as on the stick) and an event op "newStream" starts it; any other run begins with its first stream already started and claimed.
+    claimed = not coldFirst
+    coldAt = invalid
+    startedAt = stream
+    if coldFirst
+        hasStream = false
+        startedAt = invalid
+    end if
     index = 0
     now = 0#
     while now <= endMs
@@ -642,7 +663,7 @@ function stallSimRun(events as object, pausedUntilMs as double, endMs as double,
                         armed = true
                         armedAt = event.atMs
                         armedStream = stream
-                        limitMs = PlaybackStallLimitFor(coldFirst and stream = 1, played)
+                        limitMs = PlaybackStallLimitFor(PlaybackIsColdStream(coldAt, startedAt), played)
                     end if
                 else
                     armed = false
@@ -653,6 +674,10 @@ function stallSimRun(events as object, pausedUntilMs as double, endMs as double,
                 state = "none"
             else if op = "newStream"
                 stream = stream + 1
+                startedAt = stream
+                claim = PlaybackColdClaim(claimed, coldAt, startedAt)
+                claimed = claim.claimed
+                coldAt = claim.at
                 hasStream = true
                 played = false
                 state = "none"

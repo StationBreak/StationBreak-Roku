@@ -1012,6 +1012,7 @@ sub onStreamChanged()
     m.hasStream = true
     m.playStartMs = invalid
     m.startedSteadyMs = piNowMs()
+    claimCold()
     showVideo()
 end sub
 
@@ -1021,10 +1022,6 @@ sub onVideoState()
     ' A buffering that outlasted the stall limit (onStallTimer) is handled as the player's error: the same retry, slate and stand-in path.
     if m.stallDead
         state = "error"
-    end if
-    if not m.coldClaimed
-        m.coldClaimed = true
-        m.coldStreamAt = m.startedSteadyMs
     end if
     sinceStartMs = invalid
     if m.startedSteadyMs <> invalid
@@ -1675,6 +1672,7 @@ sub playItem(session as object, what as object, nowMs as double)
     m.video.control = "play"
     m.hasStream = true
     m.startedSteadyMs = piNowMs()
+    claimCold()
     ' Pause and seek act on this block (spec 20): its media start is where the block's start is in the media.
     m.transport = LiveTransportNew({ startMs: what.blockStartMs, endMs: what.blockEndMs, itemId: what.itemId, mediaStartOffsetMs: what.offsetMs - (nowMs - what.blockStartMs) })
     showVideo()
@@ -1778,6 +1776,13 @@ sub onFinishTimer()
     end if
 end sub
 
+' The first stream this launch starts is its cold one (Fire's coldPlay.getAndSet(false)): claimed here, where a stream starts, never at a player state (the first one is the launch's "stopped", with no stream).
+sub claimCold()
+    claim = PlaybackColdClaim(m.coldClaimed, m.coldStreamAt, m.startedSteadyMs)
+    m.coldClaimed = claim.claimed
+    m.coldStreamAt = claim.at
+end sub
+
 ' `moved` is a restart by a seek or a resume: those are 20 s in Fire whatever the play was (Seeking and Resumed timers), never the cold wait.
 sub armStall(moved as boolean)
     if m.stallArmed
@@ -1787,7 +1792,7 @@ sub armStall(moved as boolean)
     ' The stream the timer was armed for (the steady start time of the stream): a fire for any other stream is ignored.
     m.stallStreamAt = m.startedSteadyMs
     m.stallTimer.control = "stop"
-    coldStream = m.coldStreamAt <> invalid and m.startedSteadyMs <> invalid and m.startedSteadyMs = m.coldStreamAt
+    coldStream = PlaybackIsColdStream(m.coldStreamAt, m.startedSteadyMs)
     m.stallTimer.duration = PlaybackStallLimitFor(coldStream, m.playStartMs <> invalid or moved) / 1000#
     m.stallTimer.control = "start"
 end sub
