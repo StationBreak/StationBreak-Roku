@@ -4024,7 +4024,7 @@ section("6c playback", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 343 &&
+      ran >= 347 &&
       !out.includes("FAIL");
     record(
       "playback",
@@ -6754,8 +6754,20 @@ section("6q component script closure", () => {
         /m\.stallStreamAt = m\.startedSteadyMs/.test(
           subOf(scene, "armStall"),
         ) &&
-        /if not m\.coldClaimed\s+m\.coldClaimed = true\s+m\.coldStreamAt = m\.startedSteadyMs/.test(
-          body,
+        /claim = PlaybackColdClaim\(m\.coldClaimed, m\.coldStreamAt, m\.startedSteadyMs\)/.test(
+          subOf(scene, "claimCold"),
+        ) &&
+        !/coldClaimed|coldStreamAt|claimCold/.test(
+          subOf(scene, "onVideoState"),
+        ) &&
+        /m\.startedSteadyMs = piNowMs\(\)\s+claimCold\(\)\s+showVideo\(\)/.test(
+          scene,
+        ) &&
+        /m\.startedSteadyMs = piNowMs\(\)\s+claimCold\(\)\s+' Pause and seek act on this block/.test(
+          scene,
+        ) &&
+        /coldStream = PlaybackIsColdStream\(m\.coldStreamAt, m\.startedSteadyMs\)/.test(
+          subOf(scene, "armStall"),
         ) &&
         /armStall\(true\)/.test(subOf(scene, "restartStall"))
       );

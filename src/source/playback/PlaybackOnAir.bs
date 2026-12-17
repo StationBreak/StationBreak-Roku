@@ -259,6 +259,19 @@ function PlaybackStallLimitFor(coldStream as boolean, played as boolean) as doub
     return PlaybackStallLimitMs()
 end function
 
+' Fire's `coldPlay.getAndSet(false)` at the first playAndWait (TuneController.kt, v1.0.0): the first stream a launch STARTS is its cold one, claimed once. The state before any stream (the player's "stopped" at launch, when `startedAt` is still invalid) claims nothing, so a claim made there would never match a stream (device finding on #280). Returns { claimed, at }: `at` is the cold stream's start time, invalid until one starts.
+function PlaybackColdClaim(claimed as boolean, at as dynamic, startedAt as dynamic) as object
+    if claimed or startedAt = invalid
+        return { claimed: claimed, at: at }
+    end if
+    return { claimed: true, at: startedAt }
+end function
+
+' True when the stream started at `startedAt` is the one the launch claimed as its cold one.
+function PlaybackIsColdStream(coldAt as dynamic, startedAt as dynamic) as boolean
+    return coldAt <> invalid and startedAt <> invalid and startedAt = coldAt
+end function
+
 ' What the stall timer does when it fires: "dead" when the player is still buffering the stream the timer was armed for (`sameStream`), the scene holds it and the transport is not paused (Fire does not time a paused stall), "wait" when it is paused (the timer runs
 ' again), else "none" (the player has moved on; a late fire does nothing).
 function PlaybackStallStep(videoState as string, hasStream as boolean, paused as boolean, sameStream as boolean) as string
