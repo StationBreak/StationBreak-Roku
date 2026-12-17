@@ -42,6 +42,7 @@ sub init()
     m.infoPanel = m.top.findNode("info")
     m.infoOpen = false
     m.infoRightHeld = false
+    m.backHeld = false
     m.detailsTask = invalid
     m.detailsCache = {}
     m.infoItemId = invalid
@@ -2203,6 +2204,12 @@ end function
 
 function handleKey(key as string, press as boolean) as boolean
     m.infoRightHeld = InfoPanelHeldAfter(m.infoRightHeld, key, press)
+    ' A Back this screen took acts once: its repeats and its release are consumed (Fire's BackKey.kt).
+    backStep = LiveBackStep(m.backHeld, key, press)
+    if backStep <> "act"
+        m.backHeld = backStep = "swallow"
+        return true
+    end if
     if not press
         ' The release of a step key settles its steps whatever the transport's state is by now (the press decided what the key did), under the same guards as the press.
         if LiveTransportKeyIsStep(key) and m.transport <> invalid and m.hasStream and not m.guideOpen and not m.channelsOpen
@@ -2215,6 +2222,7 @@ function handleKey(key as string, press as boolean) as boolean
         ' The guide (or the Channels screen) has the focus and takes its own keys; one that bubbles up is not ours either.
         return false
     end if
+    m.backHeld = key = "back"
     rest = LoadStateRestKey(m.mode, m.loadState, key)
     if rest = "retry"
         beginLibrary()
@@ -2267,6 +2275,7 @@ function handleKey(key as string, press as boolean) as boolean
     else if key = "options"
         return openGuide()
     else if key = "back"
+        m.backHeld = false
         if GuideSceneBack(false) = "openGuide"
             return openGuide()
         end if
