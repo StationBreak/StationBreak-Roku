@@ -159,6 +159,32 @@ sub testRefusals()
     check("a spent time budget before the lineup is chosen is a refusal, not an empty lineup", not late.ok)
 end sub
 
+' "Use my collections" (#263): the `household` option, default on; off drops a starter's household-only collection sources, and a starter with none left airs nothing.
+sub testHousehold()
+    check("household: on by default", LineupFromSnapshotOptions(invalid).household = true)
+    check("household: the option can switch it off", LineupFromSnapshotOptions({ household: false }).household = false)
+    snapshot = SyntheticSnapshotOf().value
+    catalog = StarterCatalog().value
+    collections = CollectionNamesOfSnapshot(snapshot).value
+    names = LibraryNamesNew(snapshot, collections)
+    base = StarterCatalogRecipe(catalog, "saturday-morning")
+    ' A copy: the catalog may hand out the same recipe to every test, and this one changes its sources.
+    recipe = {}
+    recipe.append(base)
+    mine = String(32, "a")
+    served = String(32, "b")
+    snapshot.collections[mine] = { id: mine, name: "Family Movie Night", movies: [], episodes: [], series: [], seasons: [] }
+    snapshot.collections[served] = { id: served, name: "Box Set Collection", movies: [], episodes: [], series: [], seasons: [] }
+    recipe.sources = [{ kind: "collection", id: mine, extras: [] }]
+    kept = LineupFromSnapshotQualifyOr(recipe, SyntheticServerId(), -300, collections, names, snapshot, snapshot.details, true, true)
+    check("household on: a household collection source stays", type(kept) = "roAssociativeArray" and kept.rules.sources.count() = 1)
+    gone = LineupFromSnapshotQualifyOr(recipe, SyntheticServerId(), -300, collections, names, snapshot, snapshot.details, true, false)
+    check("household off: a starter whose only source is a household collection airs nothing", gone = invalid)
+    recipe.sources = [{ kind: "collection", id: served, extras: [] }]
+    stays = LineupFromSnapshotQualifyOr(recipe, SyntheticServerId(), -300, collections, names, snapshot, snapshot.details, true, false)
+    check("household off: a server's own collection source stays", type(stays) = "roAssociativeArray" and stays.rules.sources.count() = 1)
+end sub
+
 sub testCandidateCap()
     snapshot = SyntheticSnapshotOf().value
     nowMs = 1762578000000# + 80220000#
@@ -515,6 +541,7 @@ sub main()
     testQualifyingBar()
     testNarrowedKidsRecipes()
     testCandidateCap()
+    testHousehold()
     testKidHoldMemo()
     testLineup()
     testChoices()
