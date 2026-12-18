@@ -8180,6 +8180,13 @@ section("6s brand colours", () => {
     const text = fs.readFileSync(path.join(dir, name), "utf-8");
     for (const m of text.matchAll(/0x([0-9A-Fa-f]{6})([0-9A-Fa-f]{2})\b/g)) {
       if (name === "MainScene.bs" && m[1] === "000000") continue;
+      // The menu sheet's scrim: black at 55% (Fire's Sheet.kt SHEET_SCRIM_ALPHA, 0x8C), the other exception.
+      if (
+        name === "GuideOverlay.xml" &&
+        m[1] === "000000" &&
+        m[2].toUpperCase() === "8C"
+      )
+        continue;
       if (name.endsWith(".bs") || !allowed.has(m[1].toUpperCase()))
         stray.push(`${name}: ${m[0]}`);
     }

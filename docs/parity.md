@@ -12,7 +12,7 @@ Status: `matched`, `partial`, `missing` (Fire has it, Roku does not), `not-on-ro
 | `feature/guide/src/main/kotlin/tv/stationbreak/feature/guide/ui/GuideChannelPanel.kt` | `src/components/GuideOverlay.bs` | partial | `0f993432` | #269 |
 | `feature/guide/src/main/kotlin/tv/stationbreak/feature/guide/ui/GuidePanel.kt` | `src/components/InfoPanel.bs`, `src/source/ui/InfoPanel.bs` | partial | `0f993432` | #269 |
 | `feature/guide/src/main/kotlin/tv/stationbreak/feature/guide/ui/GuideScreen.kt` | `src/components/GuideOverlay.bs`, `src/source/ui/GuideModel.bs` | partial | `0f993432` | #269 |
-| `feature/guide/src/main/kotlin/tv/stationbreak/feature/guide/ui/GuideSettingsSheet.kt` | - | missing | `0f993432` | #264 |
+| `feature/guide/src/main/kotlin/tv/stationbreak/feature/guide/ui/GuideSettingsSheet.kt` | `src/components/GuideOverlay.bs` (the menu sheet only) | partial | `0f993432` | #264 |
 | `feature/guide/src/main/kotlin/tv/stationbreak/feature/guide/ui/GuideTopPanel.kt` | `src/components/GuideOverlay.bs` | partial | `0f993432` | #269 |
 | `feature/guide/src/main/kotlin/tv/stationbreak/feature/guide/ui/HoursScreen.kt` | - | missing | `0f993432` | #264 |
 | `feature/live/src/main/kotlin/tv/stationbreak/feature/live/Screen.kt` | `src/components/LiveScene.bs` | not-on-roku | `0f993432` | state holder, not a view; Roku keeps it in LiveScene |
