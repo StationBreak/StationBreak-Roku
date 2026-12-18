@@ -1,0 +1,32 @@
+# Guide menu and Settings: Fire against Roku (#264)
+
+Fire (`GuideMenu.kt`, `GuideSettingsSheet.kt`, strings at the pinned Fire commit): a left sheet over the dimmed guide. The menu has About (this channel), Channels, Settings and Exit. Settings holds rows under flags: Picture, Playback, Library, Account, Family Mode, Privacy, Help. Roku: one row of chips (Channels, Libraries, Update library, Sign out, Exit), no sheet, no About.
+
+## Row by row
+
+| Fire row | Roku today | Status | Note |
+| --- | --- | --- | --- |
+| Menu: About (this channel) | - | missing | Same screen as #270 (channel properties); build once, open from both |
+| Menu: Channels | Channels chip | done | |
+| Menu: Settings (sheet) | - | missing | The sheet itself: a left sheet with sections, a help line and key hints. Roku's chip row would have to become a sheet (look: #269) |
+| Appearance (Dark / Light) | dark only | not on Roku yet | Needs a light palette; Fire's light art exists (`-light` SVGs, not rendered). Decision for Phil |
+| Screen fit (Safe / Edge) | - | to confirm | Roku scales the UI to the TV; check the developer reference on overscan and title-safe before deciding it is not needed |
+| When changing channel (Stand-by card / Static) | stand-by card (#288) | partial | The card is there; Static needs the old static art and a stored choice |
+| Even out volume | - | to confirm | Needs an audio API on the `Video` node; confirm in the developer reference first |
+| Libraries | Libraries chip | done | Collections row is #263 (an engine port) |
+| Update library | Update library chip | done | |
+| Hours of operation | - | missing | `HoursScreen.kt`; hours feed the scheduler, so engine drift applies (#256) |
+| Family Mode, cap, PIN | - | missing | Needs the kids-lock store and the engine's family cap (#256); PIN entry fits `StandardPinPadDialog` (confirm) |
+| Sign out | Sign out chip | done | |
+| Send crash reports | - | not on Roku | No crash upload target in the Roku channel |
+| User guide (QR) | - | missing | A Poster with a QR image and the guide URL; small |
+| StationBreak Pro, Support | - | not yet | Pro tier is post-v1 (#36); Roku billing is its own work |
+
+## Suggested order (one PR each)
+
+1. The Settings sheet shell with the rows that already exist (Libraries, Update library, Sign out) plus User guide; the menu opens it.
+2. About this channel, together with #270.
+3. When changing channel (Static), after a look at what Fire's static is.
+4. Hours, Family Mode and Appearance wait on the engine catch-up (#256) or a decision.
+
+Nothing here is built yet; this file is the answer to the issue's "mark any row Roku cannot support".
