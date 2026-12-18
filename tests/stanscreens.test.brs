@@ -1,0 +1,46 @@
+' Headless tests of source/ui/StanScreens.bs: Fire's words and layout for each stand-by screen. Synthetic values only.
+
+sub check(name as string, ok as boolean)
+    m.total = m.total + 1
+    if not ok
+        m.failed = m.failed + 1
+        print "FAIL " + name
+    end if
+end sub
+
+sub main()
+    m.total = 0
+    m.failed = 0
+
+    check("seven kinds", StanKinds().count() = 7)
+    for each kind in StanKinds()
+        model = StanScreenModel(kind, 5, invalid)
+        check(kind + " has a model", model <> invalid)
+        if model <> invalid
+            check(kind + " names an image under images/stan", Left(StanArtFile(model.art), 17) = "pkg:/images/stan/" and Right(StanArtFile(model.art), 8) = "_fhd.png")
+            check(kind + " has one or two headline lines", model.headline.count() = 1 or model.headline.count() = 2)
+            check(kind + " copy is upper case", model.status = UCase(model.status))
+        end if
+    end for
+    check("an unknown art name is no file", StanArtFile("x") = "")
+    check("an unknown kind is nothing", StanScreenModel("x", invalid, invalid) = invalid)
+
+    tuning = StanScreenModel("tuning", 212, invalid)
+    check("tuning is Please stand by over the channel", tuning.headline[0] = "PLEASE" and tuning.headline[1] = "STAND BY" and tuning.status = "TUNING CHANNEL 212")
+    check("tuning with no number has no number", StanScreenModel("tuning", invalid, invalid).status = "TUNING CHANNEL")
+    check("tuning layout: two lines at 470 and 620, status 744, detail 788", tuning.baseY = 470 and tuning.statusY = 744 and tuning.detailY = 788)
+    check("building and starting words", StanScreenModel("building", invalid, invalid).status = "BUILDING YOUR CHANNELS" and StanScreenModel("starting", invalid, invalid).status = "WARMING UP")
+
+    off = StanScreenModel("offAir", invalid, "Order in the Court")
+    check("off air is one line on the off-air art", off.headline[0] = "GONE TO BED" and off.headline.count() = 1 and StanArtFile(off.art) = "pkg:/images/stan/off-air_fhd.png")
+    check("off air layout: headline 545, status 669, detail 713", off.baseY = 545 and off.statusY = 669 and off.detailY = 713)
+    check("off air status and an upper-cased detail", off.status = "OFF THE AIR" and off.detail = "ORDER IN THE COURT")
+
+    trouble = StanScreenModel("trouble", invalid, "")
+    check("trouble words", trouble.headline[0] = "WELL, THAT'S" and trouble.headline[1] = "NOT RIGHT" and trouble.status = "TECHNICAL DIFFICULTIES" and trouble.detail = "")
+    check("trouble is on the difficulties art", StanArtFile(trouble.art) = "pkg:/images/stan/difficulties_fhd.png")
+    check("no channels and no libraries words", StanScreenModel("noChannels", invalid, invalid).status = "NO CHANNELS YET" and StanScreenModel("noLibraries", invalid, invalid).headline[1] = "THE SHELF")
+    check("a non-string detail is ignored", StanScreenModel("noChannels", invalid, 5).detail = "")
+
+    print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
+end sub

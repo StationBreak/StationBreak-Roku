@@ -1,0 +1,14 @@
+' The stand-by art. See StanArt.xml. loadDisplayMode is set before the uri, as the Poster reference asks.
+
+sub init()
+    m.top.loadDisplayMode = "scaleToFit"
+end sub
+
+sub onArt()
+    file = StanArtFile(m.top.art)
+    if file = ""
+        m.top.uri = ""
+    else
+        m.top.uri = file
+    end if
+end sub

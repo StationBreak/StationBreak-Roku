@@ -3174,6 +3174,15 @@ jellyfinSection(
   60,
 );
 
+// 261. The stand-by screens in Fire's words: ui/StanScreens.bs, pure.
+jellyfinSection(
+  "4zl stan screens",
+  "stan screens",
+  ["ui/StanScreens"],
+  "stanscreens.test.brs",
+  40,
+);
+
 // 6f-1. The last channel (Roku item 6): app/LastChannel.bs, pure: the previous channel's memory, its target in the lineup and the key. Wired by LiveScene.
 jellyfinSection(
   "4zd last channel",
@@ -5670,12 +5679,12 @@ section("6j launch beacons", () => {
     "airNow does not set rendered after its branches, or sets it in the start-gap wait",
   );
   const restSites = [
-    'showRestCard("StationBreak", "Your library could not be turned into channels',
-    'showRestCard("StationBreak", "Your library does not have enough',
+    'showRestStan("noChannels", invalid, "OK to try again", "StationBreak", "Your library could not be turned into channels',
+    'showRestStan("noChannels", invalid, "OK to try again", "StationBreak", "Your library does not have enough',
     'showRestCard("StationBreak", "Nothing is on right now")',
     "showRestCard(model.headline, model.line)",
     'showRestCard("Playback problem", "Error "',
-    'showRestCard("Playback problem", "This programme',
+    'showRestStan("trouble", invalid, "", "Playback problem", "This programme',
   ];
   record(
     "LiveScene shows its resting cards with showRestCard",
@@ -5683,9 +5692,11 @@ section("6j launch beacons", () => {
     `a resting card is not shown with showRestCard: ${restSites.filter((site) => !live.includes(site)).join(" | ")}`,
   );
   record(
-    "LiveScene sets rendered nowhere else: not in showCard, and exactly four places",
+    "LiveScene sets rendered nowhere else: not in showCard, and exactly five places (showRestCard and showRestStan are two of them)",
     !rendered.test(body(live, "showCard")) &&
-      (live.match(/m\.top\.rendered = true/g) || []).length === 4,
+      rendered.test(body(live, "showRestStan")) &&
+      !rendered.test(body(live, "showStan")) &&
+      (live.match(/m\.top\.rendered = true/g) || []).length === 5,
     "rendered is set in showCard (the Loading cards) or the number of places changed",
   );
   record(
@@ -7333,7 +7344,7 @@ section("6q component script closure", () => {
         .readdirSync(path.join(root, "src", "components"))
         .filter((f) => /\.(bs|xml)$/.test(f));
       const noUriElsewhere = comps
-        .filter((f) => f !== "ChannelMark.bs")
+        .filter((f) => f !== "ChannelMark.bs" && f !== "StanArt.bs")
         .every((f) => {
           const text = code(read("components", f)).replace(
             /<!--[\s\S]*?-->/g,
@@ -7666,9 +7677,7 @@ section("6q component script closure", () => {
           fnBody("onStreamChanged"),
         ) &&
         /m\.hasStream = false\s+closeInfo\(\)/.test(fnBody("onVideoState")) &&
-        /stopStream\(\)\s+showChannelLine\("One moment"\)/.test(
-          fnBody("airNow"),
-        ) &&
+        /stopStream\(\)\s+showChannelTuning\(\)/.test(fnBody("airNow")) &&
         /\n    stopStream\(\)\n    if what\.action = "hold"/.test(
           fnBody("airNow"),
         ) &&
@@ -8264,8 +8273,8 @@ section("6t brand fonts", () => {
     roles[m[1]] = { file: m[2], size: Number(m[3]) };
   const names = Object.keys(roles);
   record(
-    "BrandFonts.bs names 13 roles, each a bundled .ttf at 20 points or more (Fire's ten-foot floor: nothing under 10 sp)",
-    names.length === 13 &&
+    "BrandFonts.bs names 16 roles, each a bundled .ttf at 20 points or more (Fire's ten-foot floor: nothing under 10 sp)",
+    names.length === 16 &&
       names.every(
         (n) =>
           /\.ttf$/.test(roles[n].file) &&
@@ -8434,6 +8443,7 @@ const sectionWeights = {
   "4ze paused place": 1,
   "4zd last channel": 1,
   "4zk kept library": 1,
+  "4zl stan screens": 1,
   "4zf exit request": 1,
   "4zg info panel": 1,
   "4zh channel marks": 1,

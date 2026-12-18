@@ -10,4 +10,5 @@ Fire draws Stan and four station screens (tuning, off-air, no-signal, difficulti
 - Dark ground only; Roku has no light mode. The `-light` SVGs and the six standalone Stan moods are not rendered: no Roku screen uses them yet.
 - Reduced to 64 colours with ImageMagick: true colour is about 1.8 MB a screen (the dotted ground does not compress), reduced about 0.17 MB (FHD) and 0.08 MB (HD). Eight files, about 1 MB.
 - Fire animates Stan; these are still frames.
-- Nothing shows them yet: wiring the slates is the next change on #261.
+- Shown by the live screen (`StanArt` Poster + Labels, words and layout in `ui/StanScreens.bs`): the tuning wait ("One moment"), off air, technical difficulties and the playback problem card, and the two "no channels" rest cards. The FHD picture is used at every size. Copy is Fire's `live_stan_*` strings; the Label has no letter spacing and the detail is Muted (Fire's grey is not a brand token here); Fire's sign-off, clock and animation are not drawn. In the guide's corner window the art shows without words.
+- Not wired yet: the loading screen ("BUILDING YOUR CHANNELS", its bar and count sit on the card), the no-libraries screen, the station-break and hold lines, and the setup screens (#262).
