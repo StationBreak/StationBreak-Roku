@@ -31,6 +31,13 @@ sub init()
     m.card = m.top.findNode("card")
     m.cardTitle = m.top.findNode("cardTitle")
     m.cardLine = m.top.findNode("cardLine")
+    m.stanArt = m.top.findNode("stanArt")
+    m.stanHead1 = m.top.findNode("stanHead1")
+    m.stanHead2 = m.top.findNode("stanHead2")
+    m.stanStatus = m.top.findNode("stanStatus")
+    m.stanDetail = m.top.findNode("stanDetail")
+    m.stan = invalid
+    m.pictureRect = [0, 0, 1920, 1080]
     m.syncTrack = m.top.findNode("syncTrack")
     m.syncFill = m.top.findNode("syncFill")
     m.syncCount = m.top.findNode("syncCount")
@@ -306,7 +313,7 @@ sub onLineup(event as object)
     if result.source = "refused"
         dropLineup()
         m.loadState = "refused"
-        showRestCard("StationBreak", "Your library could not be turned into channels. Press OK to try again")
+        showRestStan("noChannels", invalid, "OK to try again", "StationBreak", "Your library could not be turned into channels. Press OK to try again")
         return
     end if
     m.lineup = result.lineup
@@ -332,7 +339,7 @@ sub onLineup(event as object)
         dropLineup()
         if m.mode = "session"
             m.loadState = "refused"
-            showRestCard("StationBreak", "Your library does not have enough to fill the channels yet. Press OK to try again")
+            showRestStan("noChannels", invalid, "OK to try again", "StationBreak", "Your library does not have enough to fill the channels yet. Press OK to try again")
         else
             showRestCard("StationBreak", "Nothing is on right now")
         end if
@@ -930,6 +937,7 @@ sub setPicture(full as boolean)
         titleFont = "heading"
         lineFont = "caption"
     end if
+    m.pictureRect = rect
     m.video.translation = [rect[0], rect[1]]
     m.video.width = rect[2]
     m.video.height = rect[3]
@@ -943,6 +951,74 @@ sub setPicture(full as boolean)
     m.cardLine.translation = [rect[0], middle + 30]
     m.cardLine.width = rect[2]
     m.cardLine.font = BrandFontNode(lineFont)
+    drawStan()
+end sub
+
+' A stand-by screen (#261, ui/StanScreens.bs) instead of the card: Fire's art and words for `kind`. `channelNumber` is for tuning only (a whole number or invalid); `detail` a line for under the status
+' ("" for the kind's own). A kind with no model falls back to the card, so a slate is never blank. Like a card, a stand-by screen is a rest only where its caller says so (showRestStan).
+sub showStan(kind as string, channelNumber as dynamic, detail as string, fallbackTitle as string, fallbackLine as string)
+    model = StanScreenModel(kind, channelNumber, detail)
+    if model = invalid
+        showCard(fallbackTitle, fallbackLine)
+        return
+    end if
+    hideSyncScreen()
+    m.cardTitle.visible = false
+    m.cardLine.visible = false
+    m.card.visible = false
+    m.video.visible = false
+    m.stan = model
+    drawStan()
+end sub
+
+sub showRestStan(kind as string, channelNumber as dynamic, detail as string, fallbackTitle as string, fallbackLine as string)
+    showStan(kind, channelNumber, detail, fallbackTitle, fallbackLine)
+    m.top.rendered = true
+end sub
+
+' Draws m.stan in the picture rectangle: the art fills it; the copy is drawn only at the full picture (in the guide's corner window it would not be legible).
+sub drawStan()
+    if m.stan = invalid
+        return
+    end if
+    rect = m.pictureRect
+    m.stanArt.art = m.stan.art
+    m.stanArt.translation = [rect[0], rect[1]]
+    m.stanArt.width = rect[2]
+    m.stanArt.height = rect[3]
+    m.stanArt.visible = true
+    full = rect[2] >= 1920
+    layout = StanLayout()
+    m.stanHead1.visible = false
+    m.stanHead2.visible = false
+    m.stanStatus.visible = false
+    m.stanDetail.visible = false
+    if not full
+        return
+    end if
+    m.stanHead1.text = m.stan.headline[0]
+    m.stanHead1.translation = [layout.headX, m.stan.baseY - 155]
+    m.stanHead1.visible = true
+    if m.stan.headline.count() > 1
+        m.stanHead2.text = m.stan.headline[1]
+        m.stanHead2.translation = [layout.headX, m.stan.baseY + layout.lineStep - 155]
+        m.stanHead2.visible = true
+    end if
+    m.stanStatus.text = m.stan.status
+    m.stanStatus.translation = [layout.statusX, m.stan.statusY - 40]
+    m.stanStatus.visible = true
+    m.stanDetail.text = m.stan.detail
+    m.stanDetail.translation = [layout.statusX, m.stan.detailY - 36]
+    m.stanDetail.visible = m.stan.detail <> ""
+end sub
+
+sub hideStan()
+    m.stan = invalid
+    m.stanArt.visible = false
+    m.stanHead1.visible = false
+    m.stanHead2.visible = false
+    m.stanStatus.visible = false
+    m.stanDetail.visible = false
 end sub
 
 ' A card that is where the screen comes to rest (a failure, an empty lineup), not a "Loading" step: the scene counts as rendered. With a
@@ -954,6 +1030,7 @@ end sub
 
 sub showCard(title as string, line as string)
     hideSyncScreen()
+    hideStan()
     m.cardTitle.text = title
     m.cardLine.text = line
     m.card.visible = true
@@ -982,6 +1059,7 @@ end sub
 
 sub showVideo()
     hideSyncScreen()
+    hideStan()
     m.card.visible = false
     m.cardTitle.visible = false
     m.cardLine.visible = false
@@ -1607,7 +1685,7 @@ sub airNow(playing as dynamic, tuning as boolean)
         delayMs = PlaybackStartDelayMs(m.lastStartMs, realMs)
         if delayMs > 0#
             stopStream()
-            showChannelLine("One moment")
+            showChannelTuning()
             armBlockTimer(nowMs, nowMs + delayMs)
             return
         end if
@@ -1629,7 +1707,7 @@ sub airNow(playing as dynamic, tuning as boolean)
         showChannelLine(GuideStationBreak() + " · Up next at " + GuideClockText(what.blockEndMs, m.offsetMinutes))
     else
         m.air = invalid
-        showChannelLine("Off air")
+        showChannelOffAir()
     end if
     ' A hold, a station break or off air is where the home screen rests when the viewer tunes into one: the scene is rendered (the
     ' beacon must not wait for the block to end, and "off air" may never reach a picture).
@@ -1705,6 +1783,29 @@ sub onBlockTimer()
     airNow(m.air, false)
 end sub
 
+' The stand-by screens of a tuned channel (#261): the tuning wait, off air and technical difficulties, in Fire's art and words. The channel's name is the detail line.
+sub showChannelTuning()
+    if m.channel <> invalid
+        showStan("tuning", m.channel.number, m.channel.name, m.channel.number.toStr() + "  " + m.channel.name, "One moment")
+    end if
+end sub
+
+sub showChannelOffAir()
+    if m.channel <> invalid
+        showStan("offAir", invalid, m.channel.name, m.channel.number.toStr() + "  " + m.channel.name, "Off air")
+    end if
+end sub
+
+sub showChannelTrouble()
+    name = ""
+    title = "StationBreak"
+    if m.channel <> invalid
+        name = m.channel.name
+        title = m.channel.number.toStr() + "  " + m.channel.name
+    end if
+    showRestStan("trouble", invalid, name, "Technical difficulties", title)
+end sub
+
 sub showChannelLine(line as string)
     if m.channel <> invalid
         showCard(m.channel.number.toStr() + "  " + m.channel.name, line)
@@ -1736,7 +1837,7 @@ sub playDead(nowMs as double)
     end if
     plan.channelId = m.channel.id
     m.deadPlan = plan
-    showChannelLineAs("Technical difficulties")
+    showChannelTrouble()
     m.deadTimer.duration = PlaybackSlateHoldMs() / 1000#
     m.deadTimer.control = "start"
     ' More than 30 minutes left: Fire fills the block with stand-ins. The pick is asked now, while the slate and the card show.
@@ -1871,7 +1972,7 @@ function tryRetry() as boolean
         return false
     end if
     m.retryKey = key
-    showChannelLine("One moment")
+    showChannelTuning()
     if not ctx.behind
         airNow(invalid, true)
         return true
@@ -1906,15 +2007,6 @@ sub onDeadTimer()
     end if
 end sub
 
-' The channel's own number and name under a title, as a card at rest.
-sub showChannelLineAs(title as string)
-    line = ""
-    if m.channel <> invalid
-        line = m.channel.number.toStr() + "  " + m.channel.name
-    end if
-    showRestCard(title, line)
-end sub
-
 ' The channel's card as a card at rest (the scene counts as rendered): its number and name over `line`.
 sub showChannelRest(line as string)
     title = "StationBreak"
@@ -1925,7 +2017,7 @@ sub showChannelRest(line as string)
 end sub
 
 sub showProblemCard()
-    showRestCard("Playback problem", "This programme can't be played right now")
+    showRestStan("trouble", invalid, "", "Playback problem", "This programme can't be played right now")
 end sub
 
 ' ---------------------------------------------------------------------------------------------------------------- guide

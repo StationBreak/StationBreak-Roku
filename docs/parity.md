@@ -18,7 +18,7 @@ Status: `matched`, `partial`, `missing` (Fire has it, Roku does not), `not-on-ro
 | `feature/live/src/main/kotlin/tv/stationbreak/feature/live/Screen.kt` | `src/components/LiveScene.bs` | not-on-roku | `0f993432` | state holder, not a view; Roku keeps it in LiveScene |
 | `feature/live/src/main/kotlin/tv/stationbreak/feature/live/ui/CableBanner.kt` | `src/components/ChannelBanner.bs` | partial | `0f993432` | #269 |
 | `feature/live/src/main/kotlin/tv/stationbreak/feature/live/ui/LiveScreen.kt` | `src/components/LiveScene.bs`, `src/components/LiveScene.xml` | partial | `0f993432` | #261 |
-| `feature/live/src/main/kotlin/tv/stationbreak/feature/live/ui/StanScreen.kt` | - | missing | `0f993432` | #261 |
+| `feature/live/src/main/kotlin/tv/stationbreak/feature/live/ui/StanScreen.kt` | `src/source/ui/StanScreens.bs`, `src/components/StanArt.bs` | partial | `0f993432` | #261 |
 | `feature/live/src/main/kotlin/tv/stationbreak/feature/live/ui/Slates.kt` | `src/components/LiveStandIn.bs` | partial | `0f993432` | #261 |
 | `feature/live/src/main/kotlin/tv/stationbreak/feature/live/ui/TransportStrip.kt` | `src/components/LiveScene.bs` | partial | `0f993432` | #269 |
 | `feature/onboarding/src/main/kotlin/tv/stationbreak/feature/onboarding/firstsync/FirstSyncScreen.kt` | `src/source/ui/SyncScreen.bs`, `src/components/LiveScene.bs` | partial | `0f993432` | #261 |

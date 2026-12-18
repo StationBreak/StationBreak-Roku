@@ -35,6 +35,9 @@ All three are SIL Open Font License 1.1, as in Fire (`core/ui/FONTS.md` there ha
 | strip | Manrope Medium | 24 | `TransportStrip` 12 sp | the transport line |
 | initials | Manrope Bold | 24 | `ChannelMark` 12 sp Bold | a mark's initials |
 | flag | Space Mono Bold | 20 | flag 10 sp | NOW, the Channels screen's group headings |
+| stanHeadline | Ranchers | 156 | stand-by screen headline (`art/brand/screen-*.svg`) | the stand-by screens' headline (#261) |
+| stanStatus | Space Mono Bold | 32 | the same SVGs | the stand-by screens' status line |
+| stanDetail | Space Mono Bold | 28 | the same SVGs | the stand-by screens' detail line |
 
 ## What differs from Fire, and why
 

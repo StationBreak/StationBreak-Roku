@@ -20,7 +20,10 @@ function BrandFontRoles() as object
         bannerNumber: { uri: "pkg:/fonts/Manrope-SemiBold.ttf", size: 40 },
         strip: { uri: "pkg:/fonts/Manrope-Medium.ttf", size: 24 },
         initials: { uri: "pkg:/fonts/Manrope-Bold.ttf", size: 24 },
-        flag: { uri: "pkg:/fonts/SpaceMono-Bold.ttf", size: 20 }
+        flag: { uri: "pkg:/fonts/SpaceMono-Bold.ttf", size: 20 },
+        stanHeadline: { uri: "pkg:/fonts/Ranchers-Regular.ttf", size: 156 },
+        stanStatus: { uri: "pkg:/fonts/SpaceMono-Bold.ttf", size: 32 },
+        stanDetail: { uri: "pkg:/fonts/SpaceMono-Bold.ttf", size: 28 }
     }
 end function
 
