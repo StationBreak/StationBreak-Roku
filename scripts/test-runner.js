@@ -8454,6 +8454,7 @@ const sectionWeights = {
   "4zk kept library": 1,
   "4zl stan screens": 1,
   "4zf exit request": 1,
+  "4zf2 welcome copy": 1,
   "4zg info panel": 1,
   "4zh channel marks": 1,
   "4zi item details reduce": 1,
