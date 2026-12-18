@@ -8,6 +8,9 @@
 
 sub init()
     m.status = m.top.findNode("status")
+    m.welcome = m.top.findNode("welcome")
+    m.welcomeButton = m.top.findNode("welcomeButton")
+    m.welcomeButton.observeField("buttonSelected", "onWelcomeButton")
     m.store = SessionStoreOpen()
     m.deviceId = ""
     m.step = "idle"
@@ -47,11 +50,43 @@ sub beginSignIn()
         becomeSignedIn(kept)
         return
     end if
-    askAddress()
+    showWelcome()
+end sub
+
+' The welcome screen (#262; Fire's WelcomeScreen, shown when nothing is stored, before the server address): what the viewer needs and one button that has focus. A debug build with a
+' sign-in preset skips it. The screen waits on the viewer, so `asking` is true while it shows (the dialog beacons, as for the dialogs). Back is not claimed: nothing is beneath it, and
+' Fire's Back there leaves the app too. Only the first sign-in of a launch shows it; a sign-out, or an OK after a cancel, goes straight to the server address.
+sub showWelcome()
+    if debugPreset() <> invalid
+        askAddress()
+        return
+    end if
+    m.step = "welcome"
+    m.top.findNode("title").visible = false
+    m.top.findNode("welcomeTitle").text = WelcomeTitle()
+    m.top.findNode("welcomeTagline").text = WelcomeTagline()
+    m.top.findNode("welcomeBody").text = WelcomeBody()
+    m.welcomeButton.text = WelcomeGetStarted()
+    m.welcome.visible = true
+    m.top.asking = true
+    m.welcomeButton.setFocus(true)
+end sub
+
+sub hideWelcome()
+    m.welcome.visible = false
+    m.top.findNode("title").visible = true
+end sub
+
+sub onWelcomeButton()
+    if m.step = "welcome"
+        hideWelcome()
+        askAddress()
+    end if
 end sub
 
 sub cancelSignIn()
     m.top.asking = false
+    hideWelcome()
     stopQuickConnect()
     closeDialog()
     dropTask()

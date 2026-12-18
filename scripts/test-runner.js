@@ -3215,6 +3215,15 @@ jellyfinSection(
   7,
 );
 
+// 4zf2. The welcome screen's words (#262): ui/WelcomeCopy.bs, pure.
+jellyfinSection(
+  "4zf2 welcome copy",
+  "welcome copy",
+  ["ui/WelcomeCopy"],
+  "welcomecopy.test.brs",
+  9,
+);
+
 // 4zg. The program info on the live screen (Roku item 6, 6f-2b part 1): ui/InfoPanel.bs, pure, over the guide model's own details. The panel and the scene wiring are part 2.
 jellyfinSection(
   "4zg info panel",
