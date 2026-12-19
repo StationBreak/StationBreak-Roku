@@ -98,6 +98,7 @@
     <script type="text/brightscript" uri="pkg:/source/core/LineupEdits.bs" />
     <script type="text/brightscript" uri="pkg:/source/platform/AccountKey.bs" />
     <script type="text/brightscript" uri="pkg:/source/platform/LibraryChoiceStore.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/HouseholdFlagStore.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/LibraryDefaults.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/AccountValuesBudget.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/ViewerChoicesOrder.bs" />

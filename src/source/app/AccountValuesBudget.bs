@@ -1,9 +1,9 @@
 ' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
 
 ' The registry budget of a write of an account's values (the session's and the channel choices'; #135, docs/session-storage.md): where the room comes from when the registry is short. The policy lives here, not in
-' the stores: other accounts' library choices go first (the cheapest data: a lost one only means the picker asks again), then the oldest other account's
+' the stores: other accounts' collections flags go first, then their library choices (the cheapest data: a lost one only means the picker asks again), then the oldest other account's
 ' channel choices. The current account's own values are never given up, and a keep key that is not a valid account choices key gives up NOTHING (it fails closed:
-' there is no account to protect, so nothing is evicted for it). Needs AccountKey.bs, RegistryBudget.bs, LibraryChoiceStore.bs and ViewerChoicesOrder.bs.
+' there is no account to protect, so nothing is evicted for it). Needs AccountKey.bs, RegistryBudget.bs, HouseholdFlagStore.bs, LibraryChoiceStore.bs and ViewerChoicesOrder.bs.
 
 ' The budget for writing the session, the channel choices or the library choice of the account `serverId` / `userId`, over the registry `registry` and the
 ' channel-choices section `section` the caller writes into (the SAME handle its own writes use: the budget evicts from it). Invalid when either id is not a canonical id
@@ -18,6 +18,14 @@ function AccountValuesBudgetNew(registry as dynamic, section as dynamic, serverI
 end function
 
 ' The library key that goes with `choicesKey` (the same account's), or "" when it is not an account's choices key (the evict and evictable then give up nothing at all).
+function AccountValuesBudgetHouseholdKeep(choicesKey as string) as string
+    kept = AccountKeyRekey(choicesKey, "choices", HouseholdFlagKeyPrefix())
+    if kept = invalid
+        return ""
+    end if
+    return kept
+end function
+
 function AccountValuesBudgetLibraryKeep(choicesKey as string) as string
     kept = AccountKeyRekey(choicesKey, "choices", LibraryChoiceKeyPrefix())
     if kept = invalid
@@ -32,6 +40,11 @@ function AccountValuesBudgetEvict(section as object, keepKey as string) as boole
     if not ViewerChoicesKeyOk(keepKey)
         return false
     end if
+    ' Other accounts' collections flags go first: a few bytes each, and a lost one only turns the collections back on.
+    keepHousehold = AccountValuesBudgetHouseholdKeep(keepKey)
+    if HouseholdFlagOtherKeys(section, keepHousehold).count() > 0
+        return HouseholdFlagEvictOther(section, keepHousehold)
+    end if
     keepLibrary = AccountValuesBudgetLibraryKeep(keepKey)
     if LibraryChoiceOtherKeys(section, keepLibrary).count() > 0
         return LibraryChoiceEvictOther(section, keepLibrary)
@@ -44,5 +57,5 @@ function AccountValuesBudgetEvictable(section as object, keepKey as string) as i
     if not ViewerChoicesKeyOk(keepKey)
         return 0
     end if
-    return LibraryChoiceEvictable(section, AccountValuesBudgetLibraryKeep(keepKey)) + ViewerChoicesEvictable(section, keepKey)
+    return HouseholdFlagEvictable(section, AccountValuesBudgetHouseholdKeep(keepKey)) + LibraryChoiceEvictable(section, AccountValuesBudgetLibraryKeep(keepKey)) + ViewerChoicesEvictable(section, keepKey)
 end function

@@ -150,6 +150,7 @@ sub main()
     testLibraryChoice()
     testFirstVisit()
     testPausedPlaceStore()
+    testHouseholdFlag()
     print "DONE " + str(m.total).trim() + " checks, " + str(m.failed).trim() + " failed"
 end sub
 
@@ -740,6 +741,60 @@ end sub
 
 ' The first-visit note's flag (guide parity D4): ONE small value in its own section, "stationbreak.firstvisit", under the key "seen": the account that last saw the note. Bounded
 ' (no eviction needed), written only when the registry keeps its reserve; no room, no account, or any refusal means NO note (never a nag).
+' ---- the "Use my collections" flag (#263): ON is nothing stored, OFF one small value per account, junk reads as ON, other accounts' flags go first ----
+
+function hhKey(n as integer) as string
+    return HouseholdFlagKey(serverId(), userId(n))
+end function
+
+sub testHouseholdFlag()
+    reg = fakeRegistry(100000)
+    lineup = reg.section("stationbreak.lineup")
+    check("household: the key is household.<server>.<user>", hhKey(1) = "household." + serverId() + "." + userId(1))
+    check("household: a key needs two canonical ids", HouseholdFlagKey("nope", userId(1)) = invalid and HouseholdFlagKey(serverId(), invalid) = invalid)
+    check("household: nothing stored reads as ON", HouseholdFlagRead(lineup, serverId(), userId(1)))
+    check("household: switching OFF is saved", LibrarySetupSaveHouseholdIn(lineup, serverId(), userId(1), false, reg) = HouseholdFlagSaved())
+    check("household: the stored text is the format and off", lineup.Read(hhKey(1)) = "household 1" + chr(10) + "off" + chr(10))
+    check("household: it reads back OFF", not HouseholdFlagRead(lineup, serverId(), userId(1)))
+    check("household: another account is still ON", HouseholdFlagRead(lineup, serverId(), userId(2)))
+    check("household: OFF again changes nothing", LibrarySetupSaveHouseholdIn(lineup, serverId(), userId(1), false, reg) = HouseholdFlagSaved() and lineup.GetKeyList().count() = 1)
+    check("household: switching ON deletes the value", LibrarySetupSaveHouseholdIn(lineup, serverId(), userId(1), true, reg) = HouseholdFlagSaved() and not lineup.Exists(hhKey(1)) and HouseholdFlagRead(lineup, serverId(), userId(1)))
+    check("household: ON with nothing stored writes nothing", LibrarySetupSaveHouseholdIn(lineup, serverId(), userId(1), true, reg) = HouseholdFlagSaved() and lineup.GetKeyList().count() = 0)
+    ' Junk is ON, never OFF.
+    for each junk in ["", "junk", "household 1", "household 1" + chr(10), "household 1" + chr(10) + "on" + chr(10), "household 1" + chr(10) + "off", "household 2" + chr(10) + "off" + chr(10), "household 1" + chr(10) + "off" + chr(10) + chr(10), "OFF"]
+        lineup.Write(hhKey(1), junk)
+        check("household: a value that is not exactly the off text reads as ON: '" + junk + "'", HouseholdFlagRead(lineup, serverId(), userId(1)))
+    end for
+    lineup.Delete(hhKey(1))
+    check("household: an account that is not canonical reads as ON and cannot be saved", HouseholdFlagRead(lineup, "nope", userId(1)) and LibrarySetupSaveHouseholdIn(lineup, "nope", userId(1), false, reg) = HouseholdFlagInvalid())
+    ' A budget for another account is refused, nothing written.
+    other = AccountValuesBudgetNew(reg, lineup, serverId(), userId(2))
+    check("household: a budget for another account is invalid", HouseholdFlagWrite(lineup, serverId(), userId(1), false, other) = HouseholdFlagInvalid() and not lineup.Exists(hhKey(1)))
+    check("household: a thing that is not a budget is invalid", HouseholdFlagWrite(lineup, serverId(), userId(1), false, 7) = HouseholdFlagInvalid())
+    ' A full registry: refused, nothing changed; then room is made from OTHER accounts' flags first.
+    tight = fakeRegistry(200)
+    check("household: a write that cannot keep the reserve is refused", LibrarySetupSaveHouseholdIn(tight.section("stationbreak.lineup"), serverId(), userId(1), false, tight) = HouseholdFlagNoRoom())
+    check("household: and nothing was written", tight.used() = 0)
+    ' A write that fails leaves the account as it was.
+    flaky = fakeRegistry(100000)
+    flaky.flushFails = true
+    quiet = flaky.section("stationbreak.lineup")
+    check("household: a flush that fails is a failure and the value is gone again", LibrarySetupSaveHouseholdIn(quiet, serverId(), userId(1), false, flaky) = HouseholdFlagFailed() and not quiet.Exists(hhKey(1)))
+    ' Eviction: other accounts' flags are given up before anything else, this account's is never.
+    crowd = fakeRegistry(100000)
+    room = crowd.section("stationbreak.lineup")
+    room.Write(hhKey(2), HouseholdFlagOffText())
+    room.Write(hhKey(1), HouseholdFlagOffText())
+    keep = ViewerChoicesKey(serverId(), userId(1))
+    check("household: the other accounts' flags are evictable, this one's is not", HouseholdFlagEvictable(room, HouseholdFlagKey(serverId(), userId(1))) = len(hhKey(2)) + len(HouseholdFlagOffText()))
+    check("household: the budget's evictable counts them", AccountValuesBudgetEvictable(room, keep) >= len(hhKey(2)))
+    check("household: the budget evicts another account's flag first", AccountValuesBudgetEvict(room, keep) and not room.Exists(hhKey(2)) and room.Exists(hhKey(1)))
+    check("household: an empty keep key gives up nothing", HouseholdFlagOtherKeys(room, "").count() = 0 and not HouseholdFlagEvictOther(room, ""))
+    ' A new sign-in clears it.
+    check("household: clearing an account's flag leaves the default", HouseholdFlagClear(room, serverId(), userId(1)) and not room.Exists(hhKey(1)) and HouseholdFlagClear(room, serverId(), userId(1)))
+    check("household: a key that cannot be made cannot be cleared", not HouseholdFlagClear(room, "nope", userId(1)))
+end sub
+
 sub testFirstVisit()
     reg = fakeRegistry(100000)
     section = reg.section(FirstVisitSectionName())

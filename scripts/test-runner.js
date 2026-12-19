@@ -2309,6 +2309,7 @@ jellyfinSection(
     "platform/SessionStore",
     "platform/AccountKey",
     "platform/LibraryChoiceStore",
+    "platform/HouseholdFlagStore",
     "core/LibraryDefaults",
     "app/ViewerChoicesOrder",
     "app/ViewerChoices",
@@ -2325,7 +2326,7 @@ jellyfinSection(
     "platform/PausedPlaceStore",
   ],
   "registrybudget.test.brs",
-  261,
+  290,
 );
 
 // 4t. The library picker model (Roku item 3, slice 4): ui/LibraryPicker.bs, pure, over the library rules and the store's reason words.
@@ -5920,6 +5921,7 @@ section("6q component script closure", () => {
     "source/app/ViewerChoicesOrder.bs",
     "source/platform/AccountKey.bs",
     "source/platform/LibraryChoiceStore.bs",
+    "source/platform/HouseholdFlagStore.bs",
   ];
   const sourceRoot = path.join(root, "src", "source");
   const byName = {};
