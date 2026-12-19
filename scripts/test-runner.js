@@ -3192,6 +3192,15 @@ jellyfinSection(
   4,
 );
 
+// 262. The server-found screen's words (Fire's server_connected_*): ui/ServerFoundCopy.bs, pure.
+jellyfinSection(
+  "4zn server found copy",
+  "server found copy",
+  ["ui/ServerFoundCopy"],
+  "serverfoundcopy.test.brs",
+  7,
+);
+
 // 6f-1. The last channel (Roku item 6): app/LastChannel.bs, pure: the previous channel's memory, its target in the lineup and the key. Wired by LiveScene.
 jellyfinSection(
   "4zd last channel",
@@ -8470,6 +8479,7 @@ const sectionWeights = {
   "4zk kept library": 1,
   "4zl stan screens": 1,
   "4zm signed in copy": 1,
+  "4zn server found copy": 1,
   "4zf exit request": 1,
   "4zf2 welcome copy": 1,
   "4zg info panel": 1,
