@@ -24,8 +24,9 @@ sub layoutItem()
     m.name.width = w - 72 - 24
     m.kind.width = w - 72 - 24
     m.name.height = h
-    m.kind.translation = [72, h - 34]
-    m.kind.height = 28
+    ' Two lines for the kind line (the collections row's text is two lines long): from where the one line sat in an 80 high row, down.
+    m.kind.translation = [72, h - 58]
+    m.kind.height = 52
     drawText()
 end sub
 
@@ -62,7 +63,7 @@ sub drawText()
         m.name.height = h
     else
         m.name.translation = [72, 6]
-        m.name.height = h - 6 - 34
+        m.name.height = h - 6 - 58
     end if
 end sub
 

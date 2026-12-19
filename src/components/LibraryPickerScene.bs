@@ -39,6 +39,10 @@ sub show()
         m.pk = LibraryPickerLoadFailed(LibraryPickerNew(), 1, "Unavailable").state
     else
         m.pk = LibraryPickerListed(LibraryPickerNew(), 1, route.listed, choice).state
+        ' The account's "Use my collections" flag (on unless the viewer switched it off).
+        if routeUsable()
+            m.pk = LibraryPickerWith(m.pk, { household: LibrarySetupHousehold(route.serverId, route.userId) })
+        end if
     end if
     m.top.visible = true
     m.top.asking = true
@@ -154,12 +158,16 @@ end function
 sub fillRow(item as object, row as object)
     item.title = row.name
     item.description = LibraryPickerRowKindLine(row, LibraryPickerKindText(row.kind))
+    if row.id = LibraryPickerHouseholdId()
+        item.title = LibraryPickerCollectionsLabel()
+        item.description = LibraryPickerCollectionsBody()
+    end if
     item.ticked = row.ticked
 end sub
 
 ' Puts the rows and their ticks on the list; the plan (pure: LibraryPickerRowsPlan) says whether that is a title edit, a content assignment with the focus put back, or a fresh list.
 sub syncRows()
-    rows = LibraryPickerRows(m.pk)
+    rows = LibraryPickerListRows(m.pk)
     plan = LibraryPickerRowsPlan(rows, m.rowIds, rowsInPlace())
     if plan = "retitle"
         content = m.list.content
@@ -214,20 +222,7 @@ sub onSelected(event as object)
     if m.pk = invalid
         return
     end if
-    index = event.getData()
-    rows = LibraryPickerRows(m.pk)
-    if type(index) <> "Integer" and type(index) <> "roInt" and type(index) <> "roInteger"
-        return
-    end if
-    if index < 0 or index >= rows.count()
-        return
-    end if
-    now = []
-    for i = 0 to rows.count() - 1
-        now.push(rows[i].ticked)
-    end for
-    now[index] = not now[index]
-    m.pk = LibraryPickerApplyTicks(m.pk, now).state
+    m.pk = LibraryPickerPress(m.pk, event.getData()).state
     render()
 end sub
 
@@ -256,7 +251,12 @@ end sub
 
 ' Stores the choice through the seam, under the server id and the user id of the route (both copied by the router from the SAME session snapshot): the word the store answers.
 function saveChoice(ids as object) as string
-    return LibrarySetupSave(m.top.route.serverId, m.top.route.userId, ids)
+    word = LibrarySetupSave(m.top.route.serverId, m.top.route.userId, ids)
+    if word <> LibraryPickerSavedWord()
+        return word
+    end if
+    ' The "Use my collections" flag goes with it; a failure here is the save's failure (the ticks stay and Done is the retry, which writes both again).
+    return LibrarySetupSaveHousehold(m.top.route.serverId, m.top.route.userId, LibraryPickerHouseholdOn(m.pk))
 end function
 
 ' Back never skips setup: the host asks the Sign out question (and nothing happens while the choice is being stored). A Down the list does not use (a list that does not wrap passes it here from the last row) goes to the button, Up goes back to the last row.

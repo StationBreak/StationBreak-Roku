@@ -23,7 +23,7 @@ Status: `matched`, `partial`, `missing` (Fire has it, Roku does not), `not-on-ro
 | `feature/live/src/main/kotlin/tv/stationbreak/feature/live/ui/TransportStrip.kt` | `src/components/LiveScene.bs` | partial | `0f993432` | #269 |
 | `feature/onboarding/src/main/kotlin/tv/stationbreak/feature/onboarding/firstsync/FirstSyncScreen.kt` | `src/source/ui/SyncScreen.bs`, `src/components/LiveScene.bs` | partial | `0f993432` | #261 |
 | `feature/onboarding/src/main/kotlin/tv/stationbreak/feature/onboarding/launch/LaunchScreen.kt` | `src/source/main.bs` | partial | `0f993432` | #262 |
-| `feature/onboarding/src/main/kotlin/tv/stationbreak/feature/onboarding/libraries/CollectionsRow.kt` | - | missing | `0f993432` | #263 |
+| `feature/onboarding/src/main/kotlin/tv/stationbreak/feature/onboarding/libraries/CollectionsRow.kt` | `src/components/LibraryPickerScene.bs`, `src/source/ui/LibraryPicker.bs` | partial | `0f993432` | #263 |
 | `feature/onboarding/src/main/kotlin/tv/stationbreak/feature/onboarding/libraries/LibrariesScreen.kt` | `src/components/LibraryPickerScene.bs`, `src/source/ui/LibraryPicker.bs` | partial | `0f993432` | #263 |
 | `feature/onboarding/src/main/kotlin/tv/stationbreak/feature/onboarding/libraries/SignedInScreen.kt` | `src/components/SignedInScene.bs`, `src/source/ui/SignedInCopy.bs` | partial | `0f993432` | #262 |
 | `feature/onboarding/src/main/kotlin/tv/stationbreak/feature/onboarding/server/CleartextDialog.kt` | `src/components/SignInScene.bs` | partial | `0f993432` | #262 |
