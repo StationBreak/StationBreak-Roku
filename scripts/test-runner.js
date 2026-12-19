@@ -3183,6 +3183,15 @@ jellyfinSection(
   40,
 );
 
+// 262. The Signed-in screen's words (Fire's signed_in_*): ui/SignedInCopy.bs, pure.
+jellyfinSection(
+  "4zm signed in copy",
+  "signed in copy",
+  ["ui/SignedInCopy"],
+  "signedincopy.test.brs",
+  4,
+);
+
 // 6f-1. The last channel (Roku item 6): app/LastChannel.bs, pure: the previous channel's memory, its target in the lineup and the key. Wired by LiveScene.
 jellyfinSection(
   "4zd last channel",
@@ -6245,7 +6254,7 @@ section("6q component script closure", () => {
         pickerScene,
       ) &&
       /kind: "back"/.test(pickerScene) &&
-      /askSignOut\(\)/.test(subOf(mainBs, "onPickerExit")) &&
+      /showSignedIn\(\)/.test(subOf(mainBs, "onPickerExit")) &&
       !/m\.picker\.setFocus/.test(mainBs) &&
       /callFunc\("focus"\)/.test(subOf(mainBs, "restorePickerFocus")) &&
       /hidePicker\(\)/.test(subOf(mainBs, "onLibraryRoute")) &&
@@ -8460,6 +8469,7 @@ const sectionWeights = {
   "4zd last channel": 1,
   "4zk kept library": 1,
   "4zl stan screens": 1,
+  "4zm signed in copy": 1,
   "4zf exit request": 1,
   "4zf2 welcome copy": 1,
   "4zg info panel": 1,

@@ -1,0 +1,36 @@
+' The Signed-in screen. See SignedInScene.xml. Unverified on a device (SceneGraph does not run headless); the words are tested in tests/signedincopy.test.brs.
+
+sub init()
+    m.title = m.top.findNode("title")
+    m.continueButton = m.top.findNode("continueButton")
+    m.switchButton = m.top.findNode("switchButton")
+    m.title.text = SignedInTitle()
+    m.continueButton.text = SignedInContinue()
+    m.switchButton.text = SignedInSwitchUser()
+    m.continueButton.observeField("buttonSelected", "onContinue")
+    m.switchButton.observeField("buttonSelected", "onSwitch")
+end sub
+
+sub show()
+    m.top.visible = true
+    m.top.asking = true
+    m.continueButton.setFocus(true)
+end sub
+
+sub hide()
+    m.top.visible = false
+    m.top.asking = false
+end sub
+
+' Takes the focus back to Continue (a closed dialog does not return it).
+sub focus()
+    m.continueButton.setFocus(true)
+end sub
+
+sub onContinue()
+    m.top.exit = "continue"
+end sub
+
+sub onSwitch()
+    m.top.exit = "switch"
+end sub
