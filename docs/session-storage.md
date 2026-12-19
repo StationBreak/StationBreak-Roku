@@ -92,8 +92,9 @@ Which libraries of the server the viewer chose to build channels from is kept pe
 | section               | key                             | value                                                                                                                          |
 | --------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | `stationbreak.lineup` | `libraries.<serverId>.<userId>` | the line `libraries 1`, then one library id (32 lower-case hex) per line, each once, at most 32, each line ended by a line feed |
+| `stationbreak.lineup` | `household.<serverId>.<userId>` | the lines `household 1` and `off`, each ended by a line feed; stored only when "Use my collections" is off (on is nothing stored) |
 
-Nothing else is in it: no token, URL, address, name or credential. An absent, empty or unreadable value is one state, "no choice", which goes to the
+The `household` value is the same kind of thing: anything but exactly that text reads as on, never as off, a new sign-in deletes it, and other accounts' flags are given up first when the registry is full. For the `libraries` value: nothing else is in it: no token, URL, address, name or credential. An absent, empty or unreadable value is one state, "no choice", which goes to the
 first pick on the picker and never reads as "all libraries". A write replaces the whole value, answers with a reason word (`saved`, `invalid`,
 `noRoom`, `failed`) and leaves the account as it was when it fails.
 
