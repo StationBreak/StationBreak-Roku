@@ -128,6 +128,7 @@
     <script type="text/brightscript" uri="pkg:/source/platform/AccountKey.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/ViewerChoicesOrder.bs" />
     <script type="text/brightscript" uri="pkg:/source/platform/RegistryBudget.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/HouseholdFlagStore.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/ViewerChoices.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/StandInPool.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/LineupFromSnapshot.bs" />

@@ -2344,7 +2344,7 @@ jellyfinSection(
     "ui/LibraryPickerCopy",
   ],
   "librarypicker.test.brs",
-  60,
+  75,
 );
 
 // 4u. The library router (Roku item 3, slice 5b): app/LibraryRoute.bs, pure, over the library rules. Every row of the route table, the failed-fetch routes and the
@@ -6271,7 +6271,7 @@ section("6q component script closure", () => {
       /hidePicker\(\)/.test(subOf(mainBs, "onLibraryRoute")) &&
       /routeUsable\(\)/.test(subOf(pickerScene, "onButton")) &&
       /LibraryPickerSubmit\(/.test(pickerScene) &&
-      /LibraryPickerApplyTicks\(/.test(pickerScene) &&
+      /LibraryPickerPress\(/.test(pickerScene) &&
       (mainBs.match(/You'll need to sign in again on this TV\./g) || [])
         .length === 1 &&
       /buttons = \["Stay signed in", "Sign out"\]/.test(mainBs) &&
@@ -8070,7 +8070,7 @@ section("6q component script closure", () => {
       /LibraryPickerRowsPlan\(/.test(subOf(pickerScene, "syncRows")) &&
       !/checkedState/.test(pickerScene) &&
       /observeField\("itemSelected", "onSelected"\)/.test(pickerScene) &&
-      /LibraryPickerApplyTicks\(/.test(subOf(pickerScene, "onSelected")) &&
+      /LibraryPickerPress\(/.test(subOf(pickerScene, "onSelected")) &&
       !/m\.list\.content = /.test(subOf(pickerScene, "onSelected")) &&
       /key = "down" and m\.list\.hasFocus\(\)/.test(pickerScene) &&
       /m\.button\.setFocus\(true\)/.test(pickerScene) &&

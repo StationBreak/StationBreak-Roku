@@ -43,7 +43,13 @@ sub build()
         ' The viewer's channel choices for this account (spec 21), read on this thread; they are part of the cache key, so a change rebuilds.
         choices = readChoices(source, serverId)
         account = { serverId: serverId, userId: choicesUserId(source) }
-        key = source + "|" + serverId + "|" + offset.toStr() + "|" + m.top.snapshotRevision.toStr() + "|" + m.top.userId + "|" + ViewerChoicesEncode(choices)
+        ' "Use my collections" (#263), read on this thread too, and part of the cache key so a change rebuilds.
+        household = HouseholdFlagRead(AccountValuesOpen(), serverId, choicesUserId(source))
+        householdKey = "on"
+        if not household
+            householdKey = "off"
+        end if
+        key = source + "|" + serverId + "|" + offset.toStr() + "|" + m.top.snapshotRevision.toStr() + "|" + m.top.userId + "|" + ViewerChoicesEncode(choices) + "|" + householdKey
         cached = m.top.cache
         if cacheHolds(cached, key, origin)
             reused = true
@@ -77,7 +83,7 @@ sub build()
             fresh = StandInPoolStoreNew()
             ' Debug builds: ms:task:engine is the whole LineupFromSnapshot call (its phases are ms:lineup:* from inside it, read off this task's clock).
             engineClock = CreateObject("roTimespan")
-            made = LineupFromSnapshot(snapshot, serverId, nowMs, offset, { timer: clock, choices: choices, keep: fresh.channels })
+            made = LineupFromSnapshot(snapshot, serverId, nowMs, offset, { timer: clock, choices: choices, keep: fresh.channels, household: household })
             engineMs = JfDebugClockMs(engineClock)
             JfDebugTrace("ms:task:engine", invalid, engineMs)
             if not made.ok

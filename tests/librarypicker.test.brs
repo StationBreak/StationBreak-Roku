@@ -221,6 +221,22 @@ sub main()
     check("the retry button is Fire's", LibraryPickerRetryText() = "Retry")
     check("the notices", LibraryPickerNoticeText("lastLibrary") = "Keep at least one library." and LibraryPickerNoticeText("notListed") = "The server isn't showing that library right now." and LibraryPickerNoticeText("failed") = "Couldn't change your libraries. Try again." and LibraryPickerNoticeText("") = "")
 
+    ' ---- "Use my collections" (#263): one more row after the libraries, on by default, a press flips it and nothing else ----
+    check("collections: a new picker has the flag on and a state without the field reads as on", LibraryPickerHouseholdOn(first.state) and LibraryPickerHouseholdOn({ phase: "choosing" }))
+    listRows = LibraryPickerListRows(first.state)
+    check("collections: the list has the libraries, then the collections row", listRows.count() = LibraryPickerRows(first.state).count() + 1 and listRows[listRows.count() - 1].id = LibraryPickerHouseholdId() and listRows[listRows.count() - 1].ticked and LibraryPickerRows(first.state).count() = 4)
+    flipped = LibraryPickerPress(first.state, 4)
+    check("collections: a press on that row flips the flag and leaves the ticks", not LibraryPickerHouseholdOn(flipped.state) and same(flipped.state.ticked, ids([10, 12, 13])) and flipped.effect = invalid and not LibraryPickerListRows(flipped.state)[4].ticked)
+    check("collections: a second press flips it back", LibraryPickerHouseholdOn(LibraryPickerPress(flipped.state, 4).state))
+    check("collections: a press on a library row still ticks it", same(LibraryPickerPress(first.state, 1).state.ticked, ids([10, 11, 12, 13])) and LibraryPickerHouseholdOn(LibraryPickerPress(first.state, 1).state))
+    for each odd in [-1, 5, 99, invalid, "4", 1.5]
+        check("collections: a press on an index that is no row does nothing: " + FormatJson(odd), same(LibraryPickerPress(first.state, odd).state.ticked, ids([10, 12, 13])) and LibraryPickerHouseholdOn(LibraryPickerPress(first.state, odd).state))
+    end for
+    check("collections: not while loading or saving", LibraryPickerHouseholdOn(LibraryPickerPress(LibraryPickerNew(), 0).state) and LibraryPickerHouseholdOn(LibraryPickerToggleHousehold(LibraryPickerLoading(1)).state) and LibraryPickerHouseholdOn(LibraryPickerToggleHousehold(LibraryPickerDone(first.state).state).state))
+    check("collections: a press clears an old notice", LibraryPickerToggleHousehold({ phase: "choosing", mode: "first", attempt: 1, libraries: listing(), ticked: [], stored: [], pending: [], word: "lastLibrary" }).state.word = "")
+    check("collections: the words are Fire's", LibraryPickerCollectionsLabel() = "Use my collections" and LibraryPickerCollectionsBody() = "Collections are groups of movies or shows you've made on your server. StationBreak can turn them into channels. Not sure? Leave this on.")
+    check("collections: Done's decision does not depend on the flag", LibraryPickerDone(flipped.state).effect.kind = "save" and same(LibraryPickerDone(flipped.state).effect.ids, ids([10, 12, 13])))
+
     ' ---- the tick diff and the Done -> save -> answer sequence live in the model ----
     check("the saved word is the store's", LibraryPickerSavedWord() = LibraryChoiceSaved())
     ticksNow = [false, false, true, true]

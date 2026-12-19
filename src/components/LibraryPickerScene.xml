@@ -42,7 +42,7 @@
         <Label id="subtitle" translation="[96, 172]" width="1728" height="56" color="0xB3AB9DFF" vertAlign="center">
             <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="32" />
         </Label>
-        <MarkupList id="list" translation="[96, 252]" itemComponentName="LibraryRow" itemSize="[1200, 80]" itemSpacing="[0, 8]" numRows="7" vertFocusAnimationStyle="floatingFocus" />
+        <MarkupList id="list" translation="[96, 252]" itemComponentName="LibraryRow" itemSize="[1200, 104]" itemSpacing="[0, 8]" numRows="5" vertFocusAnimationStyle="floatingFocus" />
         <Label id="panel" translation="[96, 300]" width="1728" height="320" color="0xF3EEE3FF" wrap="true" horizAlign="center" vertAlign="center">
             <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="32" />
         </Label>
