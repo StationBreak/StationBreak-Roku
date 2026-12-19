@@ -45,18 +45,9 @@ sub init()
     m.exitChip = m.top.findNode("exitChip")
     m.exitLabel = m.top.findNode("exitLabel")
     m.hints = m.top.findNode("hints")
-    if not GuideUpdateChipOn()
-        ' The Update library chip is off: it is not drawn and Sign out and Exit take their old places.
-        for each node in [m.updateRing, m.updateChip, m.updateLabel]
-            node.visible = false
-        end for
-        m.signOutRing.translation = [480, 368]
-        m.signOutChip.translation = [484, 372]
-        m.signOutLabel.translation = [484, 372]
-        m.exitRing.translation = [676, 368]
-        m.exitChip.translation = [680, 372]
-        m.exitLabel.translation = [680, 372]
-    end if
+    m.menuScrim = m.top.findNode("menuScrim")
+    m.menuSheet = m.top.findNode("menuSheet")
+    placeMenuEntries()
     m.state = invalid
     m.sequence = 0
     m.top.visible = false
@@ -231,13 +222,15 @@ sub render()
         m.syncLineLabel.text = m.top.syncLine
         m.syncLineLabel.visible = true
     end if
+    m.menuScrim.visible = state.onMenu
+    m.menuSheet.visible = state.onMenu
     item = GuideMenuItem(state)
-    renderMenuEntry(m.exitRing, m.exitChip, m.exitLabel, state.onMenu and item = "exit")
-    renderMenuEntry(m.signOutRing, m.signOutChip, m.signOutLabel, state.onMenu and item = "signOut")
-    renderMenuEntry(m.channelsRing, m.channelsChip, m.channelsLabel, state.onMenu and item = "channels")
-    renderMenuEntry(m.librariesRing, m.librariesChip, m.librariesLabel, state.onMenu and item = "libraries")
+    renderMenuEntry(m.exitRing, m.exitChip, m.exitLabel, state.onMenu, state.onMenu and item = "exit")
+    renderMenuEntry(m.signOutRing, m.signOutChip, m.signOutLabel, state.onMenu, state.onMenu and item = "signOut")
+    renderMenuEntry(m.channelsRing, m.channelsChip, m.channelsLabel, state.onMenu, state.onMenu and item = "channels")
+    renderMenuEntry(m.librariesRing, m.librariesChip, m.librariesLabel, state.onMenu, state.onMenu and item = "libraries")
     if GuideUpdateChipOn()
-        renderMenuEntry(m.updateRing, m.updateChip, m.updateLabel, state.onMenu and item = "update")
+        renderMenuEntry(m.updateRing, m.updateChip, m.updateLabel, state.onMenu, state.onMenu and item = "update")
     end if
 
     hints = GuideHints(model, state, m.top.playingChannelId, nowMs)
@@ -269,7 +262,37 @@ sub render()
     end if
 end sub
 
-sub renderMenuEntry(ring as object, chip as object, label as object, focused as boolean)
+' The sheet's entries in a column, in GuideMenuItems() order (Fire's LeftSheet: 520 wide at the left, the rows 424 wide, 72 apart). With the Update library chip off its nodes are not drawn and the rest close up.
+sub placeMenuEntries()
+    nodes = {
+        channels: { ring: m.channelsRing, chip: m.channelsChip, label: m.channelsLabel },
+        libraries: { ring: m.librariesRing, chip: m.librariesChip, label: m.librariesLabel },
+        update: { ring: m.updateRing, chip: m.updateChip, label: m.updateLabel },
+        signOut: { ring: m.signOutRing, chip: m.signOutChip, label: m.signOutLabel },
+        exit: { ring: m.exitRing, chip: m.exitChip, label: m.exitLabel }
+    }
+    items = GuideMenuItems()
+    for index = 0 to items.count() - 1
+        entry = nodes[items[index]]
+        y = 220 + 72 * index
+        entry.ring.translation = [44, y - 4]
+        entry.ring.width = 432
+        entry.ring.height = 64
+        entry.chip.translation = [48, y]
+        entry.chip.width = 424
+        entry.chip.height = 56
+        entry.label.translation = [72, y]
+        entry.label.width = 376
+        entry.label.height = 56
+        entry.label.horizAlign = "left"
+    end for
+    m.syncLineLabel.translation = [48, 220 + 72 * items.count() + 16]
+    m.syncLineLabel.width = 424
+end sub
+
+sub renderMenuEntry(ring as object, chip as object, label as object, shown as boolean, focused as boolean)
+    chip.visible = shown
+    label.visible = shown
     ring.visible = focused
     if focused
         chip.color = BrandOrange()

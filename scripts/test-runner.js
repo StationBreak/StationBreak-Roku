@@ -2089,7 +2089,7 @@ section("4r lineup from snapshot", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 92 &&
+      ran >= 97 &&
       !out.includes("FAIL");
     record(
       "lineup from snapshot",
@@ -3183,6 +3183,24 @@ jellyfinSection(
   40,
 );
 
+// 262. The Signed-in screen's words (Fire's signed_in_*): ui/SignedInCopy.bs, pure.
+jellyfinSection(
+  "4zm signed in copy",
+  "signed in copy",
+  ["ui/SignedInCopy"],
+  "signedincopy.test.brs",
+  4,
+);
+
+// 262. The server-found screen's words (Fire's server_connected_*): ui/ServerFoundCopy.bs, pure.
+jellyfinSection(
+  "4zn server found copy",
+  "server found copy",
+  ["ui/ServerFoundCopy"],
+  "serverfoundcopy.test.brs",
+  7,
+);
+
 // 6f-1. The last channel (Roku item 6): app/LastChannel.bs, pure: the previous channel's memory, its target in the lineup and the key. Wired by LiveScene.
 jellyfinSection(
   "4zd last channel",
@@ -3213,6 +3231,15 @@ jellyfinSection(
   ["app/ExitRequest"],
   "exitrequest.test.brs",
   7,
+);
+
+// 4zf2. The welcome screen's words (#262): ui/WelcomeCopy.bs, pure.
+jellyfinSection(
+  "4zf2 welcome copy",
+  "welcome copy",
+  ["ui/WelcomeCopy"],
+  "welcomecopy.test.brs",
+  9,
 );
 
 // 4zg. The program info on the live screen (Roku item 6, 6f-2b part 1): ui/InfoPanel.bs, pure, over the guide model's own details. The panel and the scene wiring are part 2.
@@ -6236,7 +6263,7 @@ section("6q component script closure", () => {
         pickerScene,
       ) &&
       /kind: "back"/.test(pickerScene) &&
-      /askSignOut\(\)/.test(subOf(mainBs, "onPickerExit")) &&
+      /showSignedIn\(\)/.test(subOf(mainBs, "onPickerExit")) &&
       !/m\.picker\.setFocus/.test(mainBs) &&
       /callFunc\("focus"\)/.test(subOf(mainBs, "restorePickerFocus")) &&
       /hidePicker\(\)/.test(subOf(mainBs, "onLibraryRoute")) &&
@@ -8171,6 +8198,13 @@ section("6s brand colours", () => {
     const text = fs.readFileSync(path.join(dir, name), "utf-8");
     for (const m of text.matchAll(/0x([0-9A-Fa-f]{6})([0-9A-Fa-f]{2})\b/g)) {
       if (name === "MainScene.bs" && m[1] === "000000") continue;
+      // The menu sheet's scrim: black at 55% (Fire's Sheet.kt SHEET_SCRIM_ALPHA, 0x8C), the other exception.
+      if (
+        name === "GuideOverlay.xml" &&
+        m[1] === "000000" &&
+        m[2].toUpperCase() === "8C"
+      )
+        continue;
       if (name.endsWith(".bs") || !allowed.has(m[1].toUpperCase()))
         stray.push(`${name}: ${m[0]}`);
     }
@@ -8444,7 +8478,10 @@ const sectionWeights = {
   "4zd last channel": 1,
   "4zk kept library": 1,
   "4zl stan screens": 1,
+  "4zm signed in copy": 1,
+  "4zn server found copy": 1,
   "4zf exit request": 1,
+  "4zf2 welcome copy": 1,
   "4zg info panel": 1,
   "4zh channel marks": 1,
   "4zi item details reduce": 1,

@@ -1,0 +1,34 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The words of the welcome screen (#262), pure. Fire: feature/onboarding/.../welcome/WelcomeScreen.kt and WelcomeCue.kt, strings welcome_* and stan_welcome*. Every line is Fire's own, VERBATIM,
+' except that the body names Jellyfin (Fire's `serverProductName()`; this channel only talks to Jellyfin). Shown when nothing is stored, before the server address.
+
+' Fire: welcome_title.
+function WelcomeTitle() as string
+    return "Welcome to StationBreak"
+end function
+
+' Fire: welcome_tagline.
+function WelcomeTagline() as string
+    return "Your library, on the air."
+end function
+
+' Fire: welcome_body, with the product name filled in.
+function WelcomeBody() as string
+    return "You" + chr(8217) + "ll need your Jellyfin server" + chr(8217) + "s address and an account on it. Not sure? Ask whoever runs your server."
+end function
+
+' Fire: welcome_get_started.
+function WelcomeGetStarted() as string
+    return "Get started"
+end function
+
+' Stan's line for the TV's local hour, 0 to 23 (Fire: welcomeCueFor). 5 to 11 morning, 12 to 16 afternoon, any other hour evening. Not drawn until Stan's character art is rendered.
+function WelcomeStanLine(hourOfDay as integer) as string
+    if hourOfDay >= 5 and hourOfDay < 12
+        return "MORNING! LET'S TUNE IN"
+    else if hourOfDay >= 12 and hourOfDay < 17
+        return "AFTERNOON! LET'S TUNE IN"
+    end if
+    return "EVENING! LET'S TUNE IN"
+end function

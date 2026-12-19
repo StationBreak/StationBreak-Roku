@@ -42,6 +42,8 @@
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfSignIn.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfQuickConnectFlow.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfDebugSignIn.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/WelcomeCopy.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/ServerFoundCopy.bs" />
     <script type="text/brightscript" uri="pkg:/source/platform/SessionStore.bs" />
     <script type="text/brightscript" uri="pkg:/source/platform/RegistryBudget.bs" />
     <script type="text/brightscript" uri="pkg:/source/platform/AccountKey.bs" />
@@ -59,5 +61,30 @@
         <Label id="status" translation="[96, 504]" width="1728" height="64" color="0xB3AB9DFF" horizAlign="center" vertAlign="center">
             <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="32" />
         </Label>
+        <Group id="welcome" visible="false">
+            <Label id="welcomeTitle" translation="[96, 300]" width="1728" height="96" color="0xF3EEE3FF" horizAlign="center" vertAlign="center">
+                <Font role="font" uri="pkg:/fonts/Ranchers-Regular.ttf" size="72" />
+            </Label>
+            <Label id="welcomeTagline" translation="[96, 408]" width="1728" height="64" color="0xE8642CFF" horizAlign="center" vertAlign="center">
+                <Font role="font" uri="pkg:/fonts/Manrope-SemiBold.ttf" size="40" />
+            </Label>
+            <Label id="welcomeBody" translation="[360, 500]" width="1200" height="160" color="0xB3AB9DFF" wrap="true" horizAlign="center" vertAlign="top">
+                <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="32" />
+            </Label>
+            <Button id="welcomeButton" translation="[800, 700]" minWidth="320" iconUri="" focusedIconUri="" />
+        </Group>
+        <Group id="found" visible="false">
+            <Label id="foundTitle" translation="[96, 300]" width="1728" height="96" color="0xF3EEE3FF" horizAlign="center" vertAlign="center">
+                <Font role="font" uri="pkg:/fonts/Manrope-SemiBold.ttf" size="48" />
+            </Label>
+            <Label id="foundVersion" translation="[96, 408]" width="1728" height="64" color="0xB3AB9DFF" horizAlign="center" vertAlign="center">
+                <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="32" />
+            </Label>
+            <Label id="foundCleartext" translation="[96, 472]" width="1728" height="64" color="0xE8642CFF" horizAlign="center" vertAlign="center">
+                <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="32" />
+            </Label>
+            <Button id="foundContinue" translation="[620, 600]" minWidth="320" iconUri="" focusedIconUri="" />
+            <Button id="foundEdit" translation="[980, 600]" minWidth="320" iconUri="" focusedIconUri="" />
+        </Group>
     </children>
 </component>

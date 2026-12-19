@@ -12,7 +12,7 @@ Status: `matched`, `partial`, `missing` (Fire has it, Roku does not), `not-on-ro
 | `feature/guide/src/main/kotlin/tv/stationbreak/feature/guide/ui/GuideChannelPanel.kt` | `src/components/GuideOverlay.bs` | partial | `0f993432` | #269 |
 | `feature/guide/src/main/kotlin/tv/stationbreak/feature/guide/ui/GuidePanel.kt` | `src/components/InfoPanel.bs`, `src/source/ui/InfoPanel.bs` | partial | `0f993432` | #269 |
 | `feature/guide/src/main/kotlin/tv/stationbreak/feature/guide/ui/GuideScreen.kt` | `src/components/GuideOverlay.bs`, `src/source/ui/GuideModel.bs` | partial | `0f993432` | #269 |
-| `feature/guide/src/main/kotlin/tv/stationbreak/feature/guide/ui/GuideSettingsSheet.kt` | - | missing | `0f993432` | #264 |
+| `feature/guide/src/main/kotlin/tv/stationbreak/feature/guide/ui/GuideSettingsSheet.kt` | `src/components/GuideOverlay.bs` (the menu sheet only) | partial | `0f993432` | #264 |
 | `feature/guide/src/main/kotlin/tv/stationbreak/feature/guide/ui/GuideTopPanel.kt` | `src/components/GuideOverlay.bs` | partial | `0f993432` | #269 |
 | `feature/guide/src/main/kotlin/tv/stationbreak/feature/guide/ui/HoursScreen.kt` | - | missing | `0f993432` | #264 |
 | `feature/live/src/main/kotlin/tv/stationbreak/feature/live/Screen.kt` | `src/components/LiveScene.bs` | not-on-roku | `0f993432` | state holder, not a view; Roku keeps it in LiveScene |
@@ -25,9 +25,9 @@ Status: `matched`, `partial`, `missing` (Fire has it, Roku does not), `not-on-ro
 | `feature/onboarding/src/main/kotlin/tv/stationbreak/feature/onboarding/launch/LaunchScreen.kt` | `src/source/main.bs` | partial | `0f993432` | #262 |
 | `feature/onboarding/src/main/kotlin/tv/stationbreak/feature/onboarding/libraries/CollectionsRow.kt` | - | missing | `0f993432` | #263 |
 | `feature/onboarding/src/main/kotlin/tv/stationbreak/feature/onboarding/libraries/LibrariesScreen.kt` | `src/components/LibraryPickerScene.bs`, `src/source/ui/LibraryPicker.bs` | partial | `0f993432` | #263 |
-| `feature/onboarding/src/main/kotlin/tv/stationbreak/feature/onboarding/libraries/SignedInScreen.kt` | - | missing | `0f993432` | #262 |
+| `feature/onboarding/src/main/kotlin/tv/stationbreak/feature/onboarding/libraries/SignedInScreen.kt` | `src/components/SignedInScene.bs`, `src/source/ui/SignedInCopy.bs` | partial | `0f993432` | #262 |
 | `feature/onboarding/src/main/kotlin/tv/stationbreak/feature/onboarding/server/CleartextDialog.kt` | `src/components/SignInScene.bs` | partial | `0f993432` | #262 |
-| `feature/onboarding/src/main/kotlin/tv/stationbreak/feature/onboarding/server/ServerScreen.kt` | `src/components/SignInScene.bs` | partial | `0f993432` | #262 |
+| `feature/onboarding/src/main/kotlin/tv/stationbreak/feature/onboarding/server/ServerScreen.kt` | `src/components/SignInScene.bs`, `src/source/ui/ServerFoundCopy.bs` | partial | `0f993432` | #262 |
 | `feature/onboarding/src/main/kotlin/tv/stationbreak/feature/onboarding/signin/SignInScreen.kt` | `src/components/SignInScene.bs` | partial | `0f993432` | #262 |
 | `feature/onboarding/src/main/kotlin/tv/stationbreak/feature/onboarding/trust/TrustPrompt.kt` | - | missing | `0f993432` | #262 |
 | `feature/onboarding/src/main/kotlin/tv/stationbreak/feature/onboarding/trust/TrustScreen.kt` | - | missing | `0f993432` | #262 |

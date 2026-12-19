@@ -1,0 +1,22 @@
+' Headless tests of source/ui/ServerFoundCopy.bs: the server-found screen's words, Fire's own.
+
+sub check(name as string, ok as boolean)
+    m.total = m.total + 1
+    if not ok
+        m.failed = m.failed + 1
+        print "FAIL " + name
+    end if
+end sub
+
+sub main()
+    m.total = 0
+    m.failed = 0
+    check("title names the server", ServerFoundTitle("Synthetic Server") = "Found Synthetic Server")
+    check("version line", ServerFoundVersion({ major: 12, minor: 0, patch: 1 }) = "Jellyfin version 12.0.1")
+    check("version with zeros", ServerFoundVersion({ major: 12, minor: 0, patch: 0 }) = "Jellyfin version 12.0.0")
+    check("a missing part gives no line", ServerFoundVersion({ major: 12, minor: 0 }) = "")
+    check("a non-number part gives no line", ServerFoundVersion({ major: "12", minor: 0, patch: 0 }) = "")
+    check("no version gives no line", ServerFoundVersion(invalid) = "")
+    check("cleartext, continue and edit words", ServerFoundCleartext() = "Not encrypted (http)" and ServerFoundContinue() = "Continue" and ServerFoundEditAddress() = "Edit address")
+    print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
+end sub
