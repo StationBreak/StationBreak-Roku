@@ -11,6 +11,11 @@ sub init()
     m.welcome = m.top.findNode("welcome")
     m.welcomeButton = m.top.findNode("welcomeButton")
     m.welcomeButton.observeField("buttonSelected", "onWelcomeButton")
+    m.found = m.top.findNode("found")
+    m.foundContinue = m.top.findNode("foundContinue")
+    m.foundEdit = m.top.findNode("foundEdit")
+    m.foundContinue.observeField("buttonSelected", "onFoundContinue")
+    m.foundEdit.observeField("buttonSelected", "onFoundEdit")
     m.store = SessionStoreOpen()
     m.deviceId = ""
     m.step = "idle"
@@ -87,6 +92,7 @@ end sub
 sub cancelSignIn()
     m.top.asking = false
     hideWelcome()
+    hideFound()
     stopQuickConnect()
     closeDialog()
     dropTask()
@@ -311,6 +317,53 @@ sub onProbed(result as object)
         return
     end if
     m.info = result.value
+    if m.preset = invalid
+        showFound()
+        return
+    end if
+    continueAfterFound()
+end sub
+
+' The server answered (Fire's Test): its name, version and whether the address is plain http, with Continue and Edit address (#262, Fire's ServerScreen). A debug preset goes straight on. The screen
+' waits on the viewer, so `asking` is true while it shows. Back edits the address, as Fire's Back from the next step comes back to this one. The name is the server's own text: shown, never logged.
+sub showFound()
+    m.step = "found"
+    showStatus("")
+    m.top.findNode("title").visible = false
+    m.top.findNode("foundTitle").text = ServerFoundTitle(m.info.name)
+    m.top.findNode("foundVersion").text = ServerFoundVersion(m.info.version)
+    m.top.findNode("foundCleartext").text = ""
+    if JfCleartextNeedsConfirmation(m.address)
+        m.top.findNode("foundCleartext").text = ServerFoundCleartext()
+    end if
+    m.foundContinue.text = ServerFoundContinue()
+    m.foundEdit.text = ServerFoundEditAddress()
+    m.found.visible = true
+    m.top.asking = true
+    m.foundContinue.setFocus(true)
+end sub
+
+sub hideFound()
+    m.found.visible = false
+    m.top.findNode("title").visible = true
+end sub
+
+sub onFoundContinue()
+    if m.step = "found"
+        hideFound()
+        continueAfterFound()
+    end if
+end sub
+
+sub onFoundEdit()
+    if m.step = "found"
+        hideFound()
+        askAddress()
+    end if
+end sub
+
+' After the server is known: the cleartext question for a plain http address, else the sign-in.
+sub continueAfterFound()
     if JfCleartextNeedsConfirmation(m.address)
         m.step = "confirm"
         showStatus("")
@@ -695,6 +748,11 @@ end sub
 ' OK on the idle screen (after a cancel) starts again.
 function onKeyEvent(key as string, press as boolean) as boolean
     ' Back during Quick Connect cancels it: an unclaimed Back would close the channel instead (normal on the idle screen, not mid-sign-in).
+    if press and key = "back" and m.step = "found"
+        hideFound()
+        askAddress()
+        return true
+    end if
     if press and key = "back" and m.step = "qc"
         closeDialog()
         cancelQuickConnect()

@@ -27,7 +27,7 @@ Status: `matched`, `partial`, `missing` (Fire has it, Roku does not), `not-on-ro
 | `feature/onboarding/src/main/kotlin/tv/stationbreak/feature/onboarding/libraries/LibrariesScreen.kt` | `src/components/LibraryPickerScene.bs`, `src/source/ui/LibraryPicker.bs` | partial | `0f993432` | #263 |
 | `feature/onboarding/src/main/kotlin/tv/stationbreak/feature/onboarding/libraries/SignedInScreen.kt` | `src/components/SignedInScene.bs`, `src/source/ui/SignedInCopy.bs` | partial | `0f993432` | #262 |
 | `feature/onboarding/src/main/kotlin/tv/stationbreak/feature/onboarding/server/CleartextDialog.kt` | `src/components/SignInScene.bs` | partial | `0f993432` | #262 |
-| `feature/onboarding/src/main/kotlin/tv/stationbreak/feature/onboarding/server/ServerScreen.kt` | `src/components/SignInScene.bs` | partial | `0f993432` | #262 |
+| `feature/onboarding/src/main/kotlin/tv/stationbreak/feature/onboarding/server/ServerScreen.kt` | `src/components/SignInScene.bs`, `src/source/ui/ServerFoundCopy.bs` | partial | `0f993432` | #262 |
 | `feature/onboarding/src/main/kotlin/tv/stationbreak/feature/onboarding/signin/SignInScreen.kt` | `src/components/SignInScene.bs` | partial | `0f993432` | #262 |
 | `feature/onboarding/src/main/kotlin/tv/stationbreak/feature/onboarding/trust/TrustPrompt.kt` | - | missing | `0f993432` | #262 |
 | `feature/onboarding/src/main/kotlin/tv/stationbreak/feature/onboarding/trust/TrustScreen.kt` | - | missing | `0f993432` | #262 |
