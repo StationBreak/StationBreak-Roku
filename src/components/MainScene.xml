@@ -17,5 +17,6 @@
         <LiveScene id="live" visible="false" />
         <SignInScene id="signin" />
         <LibraryPickerScene id="picker" visible="false" />
+        <SignedInScene id="signedIn" visible="false" />
     </children>
 </component>
