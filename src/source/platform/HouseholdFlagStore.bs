@@ -133,11 +133,17 @@ function HouseholdFlagOtherKeys(section as object, keepKey as string) as object
     return out
 end function
 
-' RegistryBudget's evict: deletes ONE other account's flag (a lost one only means that account sees the collections on again), and says whether it did and flushed.
+' RegistryBudget's evict: deletes ONE other account's flag (a lost one only means that account sees the collections on again), and says whether it did and flushed. A refused flush puts the value back.
 function HouseholdFlagEvictOther(section as object, keepKey as string) as boolean
     for each key in HouseholdFlagOtherKeys(section, keepKey)
+        before = section.Read(key)
         section.Delete(key)
-        return section.Flush()
+        if not section.Flush()
+            ' The flush was refused: the value is put back, so nothing is half gone (#301).
+            section.Write(key, before)
+            return false
+        end if
+        return true
     end for
     return false
 end function
@@ -159,6 +165,12 @@ function HouseholdFlagClear(section as object, serverId as dynamic, userId as dy
     if not section.Exists(key)
         return true
     end if
+    before = section.Read(key)
     section.Delete(key)
-    return section.Flush()
+    if not section.Flush()
+        ' The flush was refused: the value is put back (#301).
+        section.Write(key, before)
+        return false
+    end if
+    return true
 end function
