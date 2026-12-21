@@ -7,7 +7,7 @@ Status: `matched`, `partial`, `missing` (Fire has it, Roku does not), `not-on-ro
 | Fire file | Roku file | Status | Checked at | Issue |
 | --- | --- | --- | --- | --- |
 | `feature/channels/src/main/kotlin/tv/stationbreak/feature/channels/builder/ui/EditSheet.kt` | - | missing | `0f993432` | #67 |
-| `feature/channels/src/main/kotlin/tv/stationbreak/feature/channels/ui/ChannelPropertiesSheet.kt` | - | missing | `0f993432` | #270 |
+| `feature/channels/src/main/kotlin/tv/stationbreak/feature/channels/ui/ChannelPropertiesSheet.kt` | `src/source/ui/ChannelsModel.bs` | partial | `0f993432` | #270 |
 | `feature/channels/src/main/kotlin/tv/stationbreak/feature/channels/ui/ChannelsScreen.kt` | `src/components/ChannelsOverlay.bs`, `src/source/ui/ChannelsModel.bs` | partial | `0f993432` | #67 |
 | `feature/guide/src/main/kotlin/tv/stationbreak/feature/guide/ui/GuideChannelPanel.kt` | `src/components/GuideOverlay.bs` | partial | `0f993432` | #269 |
 | `feature/guide/src/main/kotlin/tv/stationbreak/feature/guide/ui/GuidePanel.kt` | `src/components/InfoPanel.bs`, `src/source/ui/InfoPanel.bs` | partial | `0f993432` | #269 |
