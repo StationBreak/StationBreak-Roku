@@ -790,6 +790,16 @@ sub testHouseholdFlag()
     check("household: the budget's evictable counts them", AccountValuesBudgetEvictable(room, keep) >= len(hhKey(2)))
     check("household: the budget evicts another account's flag first", AccountValuesBudgetEvict(room, keep) and not room.Exists(hhKey(2)) and room.Exists(hhKey(1)))
     check("household: an empty keep key gives up nothing", HouseholdFlagOtherKeys(room, "").count() = 0 and not HouseholdFlagEvictOther(room, ""))
+    ' A flush the registry refuses leaves the stored flag as it was, for an eviction and for a clear (#301).
+    stuck = fakeRegistry(100000)
+    held = stuck.section("stationbreak.lineup")
+    held.Write(hhKey(2), HouseholdFlagOffText())
+    held.Write(hhKey(1), HouseholdFlagOffText())
+    stuck.flushFails = true
+    check("household: an eviction whose flush is refused gives nothing up", not HouseholdFlagEvictOther(held, HouseholdFlagKey(serverId(), userId(1))) and held.Read(hhKey(2)) = HouseholdFlagOffText())
+    check("household: a clear whose flush is refused leaves the flag off", not HouseholdFlagClear(held, serverId(), userId(1)) and not HouseholdFlagRead(held, serverId(), userId(1)))
+    stuck.flushFails = false
+    check("household: the same eviction and clear work once the flush does", HouseholdFlagEvictOther(held, HouseholdFlagKey(serverId(), userId(1))) and not held.Exists(hhKey(2)) and HouseholdFlagClear(held, serverId(), userId(1)) and HouseholdFlagRead(held, serverId(), userId(1)))
     ' A new sign-in clears it.
     check("household: clearing an account's flag leaves the default", HouseholdFlagClear(room, serverId(), userId(1)) and not room.Exists(hhKey(1)) and HouseholdFlagClear(room, serverId(), userId(1)))
     check("household: a key that cannot be made cannot be cleared", not HouseholdFlagClear(room, "nope", userId(1)))
