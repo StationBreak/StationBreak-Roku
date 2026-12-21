@@ -798,7 +798,12 @@ end function
 ' The entries of the menu sheet, top to bottom: Channels (channel management, spec 21: the first entry of the menu area, the reference's
 ' owner answer 4), Libraries (the library choice, Roku item 3 slice 6: Fire's Settings > Libraries), Sign out, then Exit.
 function GuideMenuItems() as object
-    return GuideMenuItemsFor(GuideUpdateChipOn())
+    return ["channels", "settings", "exit"]
+end function
+
+' The rows of the Settings sheet (Fire's GuideSettingsSheet.kt), top to bottom, with or without the Update library row: Libraries and Update library (Library), the User guide (Help), Sign out (Account).
+function GuideSettingsItems() as object
+    return GuideSettingsItemsFor(GuideUpdateChipOn())
 end function
 
 ' THE SWITCH of the open guide's minute-aligned clock (the top clock and the Now marker): true re-reads the clock at each minute boundary while the guide is open (LiveScene's guideClockTimer); false leaves it to the lineup tick (it then lagged the wall clock by up to a minute plus the build, the device showed 3:21 at 3:23). False is NOT a byte-identical revert: the CInt fix in LiveScene's onLineup (the clock's own seconds)
@@ -920,22 +925,55 @@ function GuideUpdateChipOn() as boolean
 end function
 
 ' The menu row's entries with or without the Update library chip, in order.
-function GuideMenuItemsFor(withUpdate as boolean) as object
+function GuideSettingsItemsFor(withUpdate as boolean) as object
     if withUpdate
-        return ["channels", "libraries", "update", "userGuide", "signOut", "exit"]
+        return ["libraries", "update", "userGuide", "signOut"]
     end if
-    return ["channels", "libraries", "userGuide", "signOut", "exit"]
+    return ["libraries", "userGuide", "signOut"]
+end function
+
+' Whether the Settings sheet is open over the guide (the menu's Settings entry, OK). A state without the field is not.
+function GuideSettingsOpen(state as object) as boolean
+    if not state.onMenu
+        return false
+    end if
+    open = state.lookup("settings")
+    if Type(open) = "Boolean" or Type(open) = "roBoolean"
+        return open
+    end if
+    return false
+end function
+
+' The entries of the sheet that is showing: the Settings rows while it is open, else the menu's.
+function GuideItems(state as object) as object
+    if GuideSettingsOpen(state)
+        return GuideSettingsItems()
+    end if
+    return GuideMenuItems()
+end function
+
+' A state on the menu (or its Settings sheet) at one entry, over the same grid position.
+function GuideMenuStateAt(state as object, item as string, settings as boolean) as object
+    out = GuideStateOf(state.focus, state.viewportStartMs, state.firstVisibleRow, true)
+    out.menuItem = item
+    if settings
+        out.settings = true
+    end if
+    return out
 end function
 
 ' The focused entry of the menu row: "channels", "libraries", "update", "userGuide", "signOut" or "exit". A state without the field is on Channels, where Fire's menu opens (GuideViewModel.back opens its sheet on Channels): never on Exit, so a stray OK on a fresh
 ' menu cannot leave the app. Libraries (Fire's Settings, which it opens with no grid) is never a default: the Back path sets it explicitly when there is no grid.
 function GuideMenuItem(state as object) as string
     item = state.lookup("menuItem")
-    for each name in GuideMenuItems()
+    for each name in GuideItems(state)
         if GuideStrEq(item, name)
             return name
         end if
     end for
+    if GuideSettingsOpen(state)
+        return "libraries"
+    end if
     return "channels"
 end function
 
@@ -1076,9 +1114,7 @@ function GuideStateKey(model as object, state as object, key as string, playingC
     if GuideUserGuideShown(state)
         ' Fire's user guide screen (GuideUserGuide.kt guideKey): OK and Back return to the sheet on its row; every other key is kept and does nothing.
         if key = "OK" or key = "back"
-            closed = GuideStateOf(state.focus, state.viewportStartMs, state.firstVisibleRow, true)
-            closed.menuItem = "userGuide"
-            return { state: closed, action: none }
+            return { state: GuideMenuStateAt(state, "userGuide", true), action: none }
         end if
         return { state: state, action: none }
     end if
@@ -1086,7 +1122,7 @@ function GuideStateKey(model as object, state as object, key as string, playingC
         ' The menu row holds Channels, Libraries, Update library, User guide, Sign out, then Exit (Back opens the row on Channels, Libraries with no grid). Up and Down move one entry, stopping at the ends; Right goes back to the grid; OK
         ' does the focused one; Back exits from any.
         if key = "up" or key = "down"
-            items = GuideMenuItems()
+            items = GuideItems(state)
             at = 0
             for index = 0 to items.count() - 1
                 if items[index] = GuideMenuItem(state)
@@ -1098,18 +1134,22 @@ function GuideStateKey(model as object, state as object, key as string, playingC
             else if key = "down" and at < items.count() - 1
                 at = at + 1
             end if
-            moved = GuideStateOf(state.focus, state.viewportStartMs, state.firstVisibleRow, true)
-            moved.menuItem = items[at]
-            return { state: moved, action: none }
+            return { state: GuideMenuStateAt(state, items[at], GuideSettingsOpen(state)), action: none }
         end if
         if key = "OK" and GuideMenuItem(state) = "userGuide"
-            shown = GuideStateOf(state.focus, state.viewportStartMs, state.firstVisibleRow, true)
-            shown.menuItem = "userGuide"
+            shown = GuideMenuStateAt(state, "userGuide", true)
             shown.userGuide = true
             return { state: shown, action: none }
         end if
         if key = "OK" and GuideMenuItem(state) = "signOut"
             return { state: state, action: { kind: "signOut", channelId: invalid } }
+        end if
+        if key = "OK" and GuideMenuItem(state) = "settings"
+            return { state: GuideMenuStateAt(state, "libraries", true), action: none }
+        end if
+        if key = "back" and GuideSettingsOpen(state)
+            ' Fire's Back on its Settings sheet: back to the menu, on Settings.
+            return { state: GuideMenuStateAt(state, "settings", false), action: none }
         end if
         if key = "OK" and GuideMenuItem(state) = "channels"
             return { state: state, action: { kind: "channels", channelId: invalid } }
@@ -1146,10 +1186,9 @@ function GuideStateKey(model as object, state as object, key as string, playingC
             return { state: GuideStateShowing(model, GuidePlayingFocus(model, playingChannelId, nowMs)), action: none }
         end if
         ' Back opens the menu row on Channels; with no grid on Libraries, where the libraries are chosen again (Fire's Settings): the entry is set, never left to default to Exit.
-        opened = GuideStateOf(state.focus, state.viewportStartMs, state.firstVisibleRow, true)
-        opened.menuItem = "channels"
+        opened = GuideMenuStateAt(state, "channels", false)
         if state.focus = invalid
-            opened.menuItem = "libraries"
+            opened.menuItem = "settings"
         end if
         return { state: opened, action: none }
     end if
@@ -1250,21 +1289,34 @@ function GuideHintBackPrograms() as string
     return "Right  Back to programmes"
 end function
 
+' Back's words on the sheet: the menu's Back exits, the Settings sheet's goes back to the menu.
+function GuideHintBackOfSheet(state as object) as string
+    if GuideSettingsOpen(state)
+        return "Back  Back to the menu"
+    end if
+    return GuideHintBackExit()
+end function
+
 function GuideHints(model as object, state as object, playingChannelId as dynamic, nowMs as double) as object
     hints = { ok: "", back: GuideHintBackOpenMenu(), close: "*  Hide guide" }
     if state.onMenu and GuideMenuItem(state) = "channels"
         hints.ok = "OK  Channels"
-        hints.back = GuideHintBackExit()
+        hints.back = GuideHintBackOfSheet(state)
+        return hints
+    end if
+    if state.onMenu and GuideMenuItem(state) = "settings"
+        hints.ok = "OK  Settings"
+        hints.back = GuideHintBackOfSheet(state)
         return hints
     end if
     if state.onMenu and GuideMenuItem(state) = "libraries"
         hints.ok = "OK  Libraries"
-        hints.back = GuideHintBackExit()
+        hints.back = GuideHintBackOfSheet(state)
         return hints
     end if
     if state.onMenu and GuideMenuItem(state) = "update"
         hints.ok = "OK  Update library"
-        hints.back = GuideHintBackExit()
+        hints.back = GuideHintBackOfSheet(state)
         return hints
     end if
     if GuideUserGuideShown(state)
@@ -1274,17 +1326,17 @@ function GuideHints(model as object, state as object, playingChannelId as dynami
     end if
     if state.onMenu and GuideMenuItem(state) = "userGuide"
         hints.ok = "OK  User guide"
-        hints.back = GuideHintBackExit()
+        hints.back = GuideHintBackOfSheet(state)
         return hints
     end if
     if state.onMenu and GuideMenuItem(state) = "signOut"
         hints.ok = "OK  Sign out"
-        hints.back = GuideHintBackExit()
+        hints.back = GuideHintBackOfSheet(state)
         return hints
     end if
     if state.onMenu
         hints.ok = "OK  Exit live TV"
-        hints.back = GuideHintBackExit()
+        hints.back = GuideHintBackOfSheet(state)
         return hints
     end if
     if GuideIsOnChannel(state)
@@ -1830,6 +1882,9 @@ end function
 sub GuideKeepMenuItem(into as object, from as object)
     if from.onMenu and from.doesExist("menuItem")
         into.menuItem = from.menuItem
+        if GuideSettingsOpen(from)
+            into.settings = true
+        end if
         if GuideUserGuideShown(from)
             into.userGuide = true
         end if

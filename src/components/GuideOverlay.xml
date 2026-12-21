@@ -78,7 +78,7 @@
         <Group id="gridLayer" />
         <Group id="markLayer" />
         <!-- The menu sheet (reached by Back from the playing cell, see GuideBackAction): Fire's left sheet over a 55% black scrim (Sheet.kt SHEET_SCRIM_ALPHA), its entries in a column, top to bottom:
-             Channels, Libraries, Update library, Sign out, then Exit. Drawn only while the menu is open, above the grid and its marks; GuideOverlay.bs places the entries from GuideMenuItems(). -->
+             Channels, Settings, then Exit; Settings opens the same sheet with its rows (Libraries, Update library, User guide, Sign out). Drawn only while the menu is open, above the grid and its marks; GuideOverlay.bs places the entries from GuideMenuItems() and GuideSettingsItems(). -->
         <Rectangle id="menuScrim" translation="[0, 0]" width="1920" height="1080" color="0x0000008C" visible="false" />
         <Rectangle id="menuSheet" translation="[0, 0]" width="520" height="1080" color="0x1C1B19FF" visible="false" />
         <Rectangle id="channelsRing" translation="[92, 368]" width="188" height="56" color="0xF3EEE3FF" visible="false" />
@@ -89,6 +89,11 @@
         <Rectangle id="librariesRing" translation="[288, 368]" width="188" height="56" color="0xF3EEE3FF" visible="false" />
         <Rectangle id="librariesChip" translation="[292, 372]" width="180" height="48" color="0x262320FF" visible="false" />
         <Label id="librariesLabel" translation="[292, 372]" width="180" height="48" color="0xB3AB9DFF" horizAlign="center" vertAlign="center" text="Libraries" visible="false">
+            <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="22" />
+        </Label>
+        <Rectangle id="settingsRing" translation="[480, 368]" width="220" height="56" color="0xF3EEE3FF" visible="false" />
+        <Rectangle id="settingsChip" translation="[484, 372]" width="212" height="48" color="0x262320FF" visible="false" />
+        <Label id="settingsLabel" translation="[484, 372]" width="212" height="48" color="0xB3AB9DFF" horizAlign="center" vertAlign="center" text="Settings" visible="false">
             <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="22" />
         </Label>
         <Rectangle id="updateRing" translation="[480, 368]" width="220" height="56" color="0xF3EEE3FF" visible="false" />
