@@ -6,7 +6,7 @@ Fire (`GuideMenu.kt`, `GuideSettingsSheet.kt`, strings at the pinned Fire commit
 
 | Fire row | Roku today | Status | Note |
 | --- | --- | --- | --- |
-| Menu: About (this channel) | - | missing | Same screen as #270 (channel properties); build once, open from both |
+| Menu: About (this channel) | - | partial | Same screen as #270 (channel properties); build once, open from both. The sheet's identity and status lines are in the Channels model (#270); the sheet itself is not drawn yet |
 | Menu: Channels | Channels chip | done | |
 | Menu: Settings (sheet) | menu sheet (#291) | partial | The sheet and its scrim are built; the Settings sections, help line and key hints are not |
 | Appearance (Dark / Light) | dark only | not on Roku yet | Needs a light palette; Fire's light art exists (`-light` SVGs, not rendered). Decision for Phil |
