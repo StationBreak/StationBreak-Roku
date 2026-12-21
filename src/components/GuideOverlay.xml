@@ -96,6 +96,11 @@
         <Label id="updateLabel" translation="[484, 372]" width="212" height="48" color="0xB3AB9DFF" horizAlign="center" vertAlign="center" text="Update library" visible="false">
             <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="22" />
         </Label>
+        <Rectangle id="userGuideRing" translation="[480, 368]" width="220" height="56" color="0xF3EEE3FF" visible="false" />
+        <Rectangle id="userGuideChip" translation="[484, 372]" width="212" height="48" color="0x262320FF" visible="false" />
+        <Label id="userGuideLabel" translation="[484, 372]" width="212" height="48" color="0xB3AB9DFF" horizAlign="center" vertAlign="center" text="User guide" visible="false">
+            <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="22" />
+        </Label>
         <Rectangle id="signOutRing" translation="[704, 368]" width="188" height="56" color="0xF3EEE3FF" visible="false" />
         <Rectangle id="signOutChip" translation="[708, 372]" width="180" height="48" color="0x262320FF" visible="false" />
         <Label id="signOutLabel" translation="[708, 372]" width="180" height="48" color="0xB3AB9DFF" horizAlign="center" vertAlign="center" text="Sign out" visible="false">
@@ -111,6 +116,20 @@
         <Label id="syncLineLabel" translation="[96, 266]" width="1040" height="96" color="0xE8642CFF" wrap="true" maxLines="2" visible="false">
             <Font role="font" uri="pkg:/fonts/Manrope-Regular.ttf" size="28" />
         </Label>
+        <!-- The user guide screen (Fire's GuideUserGuide.kt, #264): over the sheet in its place, the title, the QR code of the public guide on its own cream tile (drawn the same in every theme, never inverted), the line that says to scan it, and the address as text. Not a button: OK and Back close it. -->
+        <Group id="userGuideScreen" visible="false">
+            <Rectangle translation="[0, 0]" width="520" height="1080" color="0x1C1B19FF" />
+            <Label id="userGuideTitle" translation="[48, 120]" width="424" height="64" color="0xF3EEE3FF" text="User guide">
+                <Font role="font" uri="pkg:/fonts/Manrope-SemiBold.ttf" size="48" />
+            </Label>
+            <UserGuideQr id="userGuideQr" translation="[112, 232]" width="296" height="296" />
+            <Label id="userGuidePrompt" translation="[48, 556]" width="424" height="40" color="0xB3AB9DFF" horizAlign="center" text="Scan this with your phone's camera.">
+                <Font role="font" uri="pkg:/fonts/Manrope-Regular.ttf" size="22" />
+            </Label>
+            <Label id="userGuideUrl" translation="[48, 604]" width="424" height="40" color="0xF3EEE3FF" horizAlign="center" text="stationbreak.tv/guide">
+                <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="26" />
+            </Label>
+        </Group>
         <Label id="hints" translation="[96, 972]" width="1728" height="54" color="0xB3AB9DFF" vertAlign="center">
             <Font role="font" uri="pkg:/fonts/Manrope-Regular.ttf" size="22" />
         </Label>

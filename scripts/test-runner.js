@@ -7373,7 +7373,12 @@ section("6q component script closure", () => {
         .readdirSync(path.join(root, "src", "components"))
         .filter((f) => /\.(bs|xml)$/.test(f));
       const noUriElsewhere = comps
-        .filter((f) => f !== "ChannelMark.bs" && f !== "StanArt.bs")
+        .filter(
+          (f) =>
+            f !== "ChannelMark.bs" &&
+            f !== "StanArt.bs" &&
+            f !== "UserGuideQr.bs",
+        )
         .every((f) => {
           const text = code(read("components", f)).replace(
             /<!--[\s\S]*?-->/g,

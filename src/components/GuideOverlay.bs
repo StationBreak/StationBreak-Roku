@@ -41,6 +41,10 @@ sub init()
     m.updateRing = m.top.findNode("updateRing")
     m.updateChip = m.top.findNode("updateChip")
     m.updateLabel = m.top.findNode("updateLabel")
+    m.userGuideRing = m.top.findNode("userGuideRing")
+    m.userGuideChip = m.top.findNode("userGuideChip")
+    m.userGuideLabel = m.top.findNode("userGuideLabel")
+    m.userGuideScreen = m.top.findNode("userGuideScreen")
     m.exitRing = m.top.findNode("exitRing")
     m.exitChip = m.top.findNode("exitChip")
     m.exitLabel = m.top.findNode("exitLabel")
@@ -229,6 +233,8 @@ sub render()
     renderMenuEntry(m.signOutRing, m.signOutChip, m.signOutLabel, state.onMenu, state.onMenu and item = "signOut")
     renderMenuEntry(m.channelsRing, m.channelsChip, m.channelsLabel, state.onMenu, state.onMenu and item = "channels")
     renderMenuEntry(m.librariesRing, m.librariesChip, m.librariesLabel, state.onMenu, state.onMenu and item = "libraries")
+    renderMenuEntry(m.userGuideRing, m.userGuideChip, m.userGuideLabel, state.onMenu, state.onMenu and item = "userGuide")
+    m.userGuideScreen.visible = GuideUserGuideShown(state)
     if GuideUpdateChipOn()
         renderMenuEntry(m.updateRing, m.updateChip, m.updateLabel, state.onMenu, state.onMenu and item = "update")
     end if
@@ -268,6 +274,7 @@ sub placeMenuEntries()
         channels: { ring: m.channelsRing, chip: m.channelsChip, label: m.channelsLabel },
         libraries: { ring: m.librariesRing, chip: m.librariesChip, label: m.librariesLabel },
         update: { ring: m.updateRing, chip: m.updateChip, label: m.updateLabel },
+        userGuide: { ring: m.userGuideRing, chip: m.userGuideChip, label: m.userGuideLabel },
         signOut: { ring: m.signOutRing, chip: m.signOutChip, label: m.signOutLabel },
         exit: { ring: m.exitRing, chip: m.exitChip, label: m.exitLabel }
     }
