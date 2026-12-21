@@ -1,6 +1,6 @@
 # Guide menu and Settings: Fire against Roku (#264)
 
-Fire (`GuideMenu.kt`, `GuideSettingsSheet.kt`, strings at the pinned Fire commit): a left sheet over the dimmed guide. The menu has About (this channel), Channels, Settings and Exit. Settings holds rows under flags: Picture, Playback, Library, Account, Family Mode, Privacy, Help. Roku: the same menu as a left sheet since #291 (Channels, Libraries, Update library, Sign out, Exit), no Settings rows, no About.
+Fire (`GuideMenu.kt`, `GuideSettingsSheet.kt`, strings at the pinned Fire commit): a left sheet over the dimmed guide. The menu has About (this channel), Channels, Settings and Exit. Settings holds rows under flags: Picture, Playback, Library, Account, Family Mode, Privacy, Help. Roku: the same menu as a left sheet since #291, now Channels, Settings, Exit; Settings opens a second sheet with Libraries, Update library, User guide and Sign out (no Appearance, Picture or Family rows yet), no About.
 
 ## Row by row
 
@@ -8,18 +8,18 @@ Fire (`GuideMenu.kt`, `GuideSettingsSheet.kt`, strings at the pinned Fire commit
 | --- | --- | --- | --- |
 | Menu: About (this channel) | - | partial | Same screen as #270 (channel properties); build once, open from both. The sheet's identity and status lines are in the Channels model (#270); the sheet itself is not drawn yet |
 | Menu: Channels | Channels chip | done | |
-| Menu: Settings (sheet) | menu sheet (#291) | partial | The sheet and its scrim are built; the Settings sections, help line and key hints are not |
+| Menu: Settings (sheet) | menu sheet (#291) and Settings sheet | partial | Both sheets and the scrim are built; Back on the Settings sheet returns to the menu. The section flags (Library, Help, Account), the help line and the rest of the rows are not |
 | Appearance (Dark / Light) | dark only | not on Roku yet | Needs a light palette; Fire's light art exists (`-light` SVGs, not rendered). Decision for Phil |
 | Screen fit (Safe / Edge) | - | to confirm | Roku scales the UI to the TV; check the developer reference on overscan and title-safe before deciding it is not needed |
 | When changing channel (Stand-by card / Static) | stand-by card (#288) | partial | The card is there; Static needs the old static art and a stored choice |
 | Even out volume | - | to confirm | Needs an audio API on the `Video` node; confirm in the developer reference first |
-| Libraries | Libraries chip | done | Collections row is #263 (an engine port) |
-| Update library | Update library chip | done | |
+| Libraries | Libraries row (Settings sheet) | done | Collections row is #263 (an engine port) |
+| Update library | Update library row (Settings sheet) | done | |
 | Hours of operation | - | missing | `HoursScreen.kt`; hours feed the scheduler, so engine drift applies (#256) |
 | Family Mode, cap, PIN | - | missing | Needs the kids-lock store and the engine's family cap (#256); PIN entry fits `StandardPinPadDialog` (confirm) |
-| Sign out | Sign out chip | done | |
+| Sign out | Sign out row (Settings sheet) | done | |
 | Send crash reports | - | not on Roku | No crash upload target in the Roku channel |
-| User guide (QR) | User guide entry in the menu sheet (#264) | partial | The screen is Fire's (title, QR tile, scan line, address; OK or Back return). It sits in the menu sheet until the Settings sections exist, then moves under Help |
+| User guide (QR) | User guide entry in the menu sheet (#264) | partial | The screen is Fire's (title, QR tile, scan line, address; OK or Back return). A row of the Settings sheet; its Help flag is not drawn yet |
 | StationBreak Pro, Support | - | not yet | Pro tier is post-v1 (#36); Roku billing is its own work |
 
 ## Suggested order (one PR each)
@@ -29,4 +29,4 @@ Fire (`GuideMenu.kt`, `GuideSettingsSheet.kt`, strings at the pinned Fire commit
 3. When changing channel (Static), after a look at what Fire's static is.
 4. Hours, Family Mode and Appearance wait on the engine catch-up (#256) or a decision.
 
-Only the sheet (#291) and the User guide screen are built so far; this file is the answer to the issue's "mark any row Roku cannot support".
+The menu sheet (#291), the Settings sheet and the User guide screen are built so far; this file is the answer to the issue's "mark any row Roku cannot support".

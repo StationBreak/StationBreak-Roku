@@ -41,6 +41,9 @@ sub init()
     m.updateRing = m.top.findNode("updateRing")
     m.updateChip = m.top.findNode("updateChip")
     m.updateLabel = m.top.findNode("updateLabel")
+    m.settingsRing = m.top.findNode("settingsRing")
+    m.settingsChip = m.top.findNode("settingsChip")
+    m.settingsLabel = m.top.findNode("settingsLabel")
     m.userGuideRing = m.top.findNode("userGuideRing")
     m.userGuideChip = m.top.findNode("userGuideChip")
     m.userGuideLabel = m.top.findNode("userGuideLabel")
@@ -221,7 +224,7 @@ sub render()
     m.detailOverview.text = details.overview
     ' The line under the Update library chip (Updating…, Updated at, a failure) takes the overview's place while the menu row is focused: nothing else on this screen is free to hold it.
     m.syncLineLabel.visible = false
-    if m.top.syncLine <> "" and state.onMenu and GuideUpdateChipOn()
+    if m.top.syncLine <> "" and GuideSettingsOpen(state) and GuideUpdateChipOn()
         m.detailOverview.text = ""
         m.syncLineLabel.text = m.top.syncLine
         m.syncLineLabel.visible = true
@@ -229,14 +232,18 @@ sub render()
     m.menuScrim.visible = state.onMenu
     m.menuSheet.visible = state.onMenu
     item = GuideMenuItem(state)
-    renderMenuEntry(m.exitRing, m.exitChip, m.exitLabel, state.onMenu, state.onMenu and item = "exit")
-    renderMenuEntry(m.signOutRing, m.signOutChip, m.signOutLabel, state.onMenu, state.onMenu and item = "signOut")
-    renderMenuEntry(m.channelsRing, m.channelsChip, m.channelsLabel, state.onMenu, state.onMenu and item = "channels")
-    renderMenuEntry(m.librariesRing, m.librariesChip, m.librariesLabel, state.onMenu, state.onMenu and item = "libraries")
-    renderMenuEntry(m.userGuideRing, m.userGuideChip, m.userGuideLabel, state.onMenu, state.onMenu and item = "userGuide")
+    settingsOpen = GuideSettingsOpen(state)
+    showMenu = state.onMenu and not settingsOpen
+    showRows = state.onMenu and settingsOpen
+    renderMenuEntry(m.exitRing, m.exitChip, m.exitLabel, showMenu, showMenu and item = "exit")
+    renderMenuEntry(m.channelsRing, m.channelsChip, m.channelsLabel, showMenu, showMenu and item = "channels")
+    renderMenuEntry(m.settingsRing, m.settingsChip, m.settingsLabel, showMenu, showMenu and item = "settings")
+    renderMenuEntry(m.librariesRing, m.librariesChip, m.librariesLabel, showRows, showRows and item = "libraries")
+    renderMenuEntry(m.userGuideRing, m.userGuideChip, m.userGuideLabel, showRows, showRows and item = "userGuide")
+    renderMenuEntry(m.signOutRing, m.signOutChip, m.signOutLabel, showRows, showRows and item = "signOut")
     m.userGuideScreen.visible = GuideUserGuideShown(state)
     if GuideUpdateChipOn()
-        renderMenuEntry(m.updateRing, m.updateChip, m.updateLabel, state.onMenu, state.onMenu and item = "update")
+        renderMenuEntry(m.updateRing, m.updateChip, m.updateLabel, showRows, showRows and item = "update")
     end if
 
     hints = GuideHints(model, state, m.top.playingChannelId, nowMs)
@@ -272,28 +279,31 @@ end sub
 sub placeMenuEntries()
     nodes = {
         channels: { ring: m.channelsRing, chip: m.channelsChip, label: m.channelsLabel },
+        settings: { ring: m.settingsRing, chip: m.settingsChip, label: m.settingsLabel },
         libraries: { ring: m.librariesRing, chip: m.librariesChip, label: m.librariesLabel },
         update: { ring: m.updateRing, chip: m.updateChip, label: m.updateLabel },
         userGuide: { ring: m.userGuideRing, chip: m.userGuideChip, label: m.userGuideLabel },
         signOut: { ring: m.signOutRing, chip: m.signOutChip, label: m.signOutLabel },
         exit: { ring: m.exitRing, chip: m.exitChip, label: m.exitLabel }
     }
-    items = GuideMenuItems()
-    for index = 0 to items.count() - 1
-        entry = nodes[items[index]]
-        y = 220 + 72 * index
-        entry.ring.translation = [44, y - 4]
-        entry.ring.width = 432
-        entry.ring.height = 64
-        entry.chip.translation = [48, y]
-        entry.chip.width = 424
-        entry.chip.height = 56
-        entry.label.translation = [72, y]
-        entry.label.width = 376
-        entry.label.height = 56
-        entry.label.horizAlign = "left"
+    ' The menu and the Settings sheet share the column; only one is drawn at a time.
+    for each items in [GuideMenuItems(), GuideSettingsItems()]
+        for index = 0 to items.count() - 1
+            entry = nodes[items[index]]
+            y = 220 + 72 * index
+            entry.ring.translation = [44, y - 4]
+            entry.ring.width = 432
+            entry.ring.height = 64
+            entry.chip.translation = [48, y]
+            entry.chip.width = 424
+            entry.chip.height = 56
+            entry.label.translation = [72, y]
+            entry.label.width = 376
+            entry.label.height = 56
+            entry.label.horizAlign = "left"
+        end for
     end for
-    m.syncLineLabel.translation = [48, 220 + 72 * items.count() + 16]
+    m.syncLineLabel.translation = [48, 220 + 72 * GuideSettingsItems().count() + 16]
     m.syncLineLabel.width = 424
 end sub
 
