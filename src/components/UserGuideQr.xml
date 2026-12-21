@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The user guide's QR code (Fire's guide_user_guide_qr, #264): a Poster of src/images/guide/user-guide-qr.png, 296 px square, rendered by scripts/render-user-guide-qr.js. It has no input and no focus.
+-->
+<component name="UserGuideQr" extends="Poster">
+    <script type="text/brightscript" uri="pkg:/components/UserGuideQr.bs" />
+</component>

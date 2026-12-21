@@ -1,0 +1,6 @@
+' The user guide's QR code. See UserGuideQr.xml. loadDisplayMode is set before the uri, as the Poster reference asks.
+
+sub init()
+    m.top.loadDisplayMode = "scaleToFit"
+    m.top.uri = "pkg:/images/guide/user-guide-qr.png"
+end sub

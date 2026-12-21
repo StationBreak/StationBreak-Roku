@@ -19,7 +19,7 @@ Fire (`GuideMenu.kt`, `GuideSettingsSheet.kt`, strings at the pinned Fire commit
 | Family Mode, cap, PIN | - | missing | Needs the kids-lock store and the engine's family cap (#256); PIN entry fits `StandardPinPadDialog` (confirm) |
 | Sign out | Sign out chip | done | |
 | Send crash reports | - | not on Roku | No crash upload target in the Roku channel |
-| User guide (QR) | - | missing | A Poster with a QR image and the guide URL; small |
+| User guide (QR) | User guide entry in the menu sheet (#264) | partial | The screen is Fire's (title, QR tile, scan line, address; OK or Back return). It sits in the menu sheet until the Settings sections exist, then moves under Help |
 | StationBreak Pro, Support | - | not yet | Pro tier is post-v1 (#36); Roku billing is its own work |
 
 ## Suggested order (one PR each)
@@ -29,4 +29,4 @@ Fire (`GuideMenu.kt`, `GuideSettingsSheet.kt`, strings at the pinned Fire commit
 3. When changing channel (Static), after a look at what Fire's static is.
 4. Hours, Family Mode and Appearance wait on the engine catch-up (#256) or a decision.
 
-Only the sheet (#291) is built so far; this file is the answer to the issue's "mark any row Roku cannot support".
+Only the sheet (#291) and the User guide screen are built so far; this file is the answer to the issue's "mark any row Roku cannot support".
