@@ -90,7 +90,7 @@ end function
 
 ' A loading picker for load number `attempt`.
 function LibraryPickerLoading(attempt as integer) as object
-    return { phase: LibraryPickerPhaseLoading(), mode: LibraryPickerModeFirst(), attempt: attempt, libraries: [], ticked: [], stored: [], pending: [], word: "" }
+    return { phase: LibraryPickerPhaseLoading(), mode: LibraryPickerModeFirst(), attempt: attempt, libraries: [], ticked: [], stored: [], pending: [], word: "", household: true }
 end function
 
 ' A new picker: loading, and the first load is attempt 1.
@@ -295,6 +295,51 @@ function LibraryPickerRows(state as object) as object
     return rows
 end function
 
+' "Use my collections" (#263; Fire's CollectionsRow under the libraries): one more row at the END of the list, after the libraries. `household` (default true; a state without the field is on) is
+' the flag the viewer is setting; it is saved with Done (by the scene, next to the choice) and read by the lineup build. The row is drawn as a tick box, as the library rows are (Fire draws a
+' switch): a difference written in docs/parity.md.
+function LibraryPickerHouseholdId() as string
+    return "household"
+end function
+
+function LibraryPickerHouseholdOn(state as object) as boolean
+    value = state.lookup("household")
+    if type(value) = "Boolean" or type(value) = "roBoolean"
+        return value
+    end if
+    return true
+end function
+
+' A press on the collections row: flips the flag while the checklist is showing (a failed save goes back to choosing). Anything else is ignored.
+function LibraryPickerToggleHousehold(state as object) as object
+    if not LibraryPickerEditable(state)
+        return LibraryPickerStay(state)
+    end if
+    return LibraryPickerStay(LibraryPickerWith(state, { phase: LibraryPickerPhaseChoosing(), household: not LibraryPickerHouseholdOn(state), pending: [], word: "" }))
+end function
+
+' The rows the LIST shows: the libraries (LibraryPickerRows), then the collections row { id: LibraryPickerHouseholdId(), name: "", kind: "collections", ticked }.
+function LibraryPickerListRows(state as object) as object
+    rows = LibraryPickerRows(state)
+    rows.push({ id: LibraryPickerHouseholdId(), name: "", kind: "collections", ticked: LibraryPickerHouseholdOn(state) })
+    return rows
+end function
+
+' A press on row `index` of the list (LibraryPickerListRows): the collections row (the one after the libraries) flips the flag, a library row ticks or unticks it (LibraryPickerApplyTicks).
+function LibraryPickerPress(state as object, index as dynamic) as object
+    if type(index) <> "Integer" and type(index) <> "roInt" and type(index) <> "roInteger"
+        return LibraryPickerStay(state)
+    end if
+    rows = LibraryPickerRows(state)
+    if index = rows.count()
+        return LibraryPickerToggleHousehold(state)
+    end if
+    if index < 0 or index > rows.count()
+        return LibraryPickerStay(state)
+    end if
+    return LibraryPickerToggle(state, rows[index].id)
+end function
+
 ' The word the library store answers with when the choice was stored (LibraryChoiceSaved; a test pins them equal).
 function LibraryPickerSavedWord() as string
     return "saved"
@@ -344,13 +389,17 @@ function LibraryPickerRouteLoading() as string
     return "loading"
 end function
 
-' The title of a row on the list: its tick, its name and its kind line (`kindText`, from LibraryPickerCopy). The tick is ASCII ("[x]" or "[ ]"): a glyph would need font support on the device.
-function LibraryPickerRowTitle(row as object, kindText as string) as string
-    mark = "[ ] "
-    if row.ticked
-        mark = "[x] "
+' A row's kind line (`kindText`, from LibraryPickerCopy), or "" when it only repeats the name ("Movies" named after its kind, ignoring case): it would be read twice. Fire: LibrariesScreen LibraryRow.
+function LibraryPickerRowKindLine(row as object, kindText as string) as string
+    if LCase(kindText) = LCase(row.name)
+        return ""
     end if
-    return mark + row.name + "  (" + kindText + ")"
+    return kindText
+end function
+
+' Whether the list wrapped: the focused row went from the last row (`previous`) to the first (`now`) of `count` rows, which only a Down can do. A one-row list cannot tell.
+function LibraryPickerWrapped(previous as integer, now as integer, count as integer) as boolean
+    return count > 1 and previous = count - 1 and now = 0
 end function
 
 ' What the list must do for the rows now shown (`rows`, LibraryPickerRows) against the ids it already shows (`shownIds`): "retitle" (the same rows: only the titles change IN PLACE, so the focus stays on the

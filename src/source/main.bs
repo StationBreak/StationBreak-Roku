@@ -12,9 +12,17 @@ sub Main(args as dynamic)
     input.setMessagePort(port)
     ' The signed-in session for the screens that play: { baseUrl, token, deviceId }, or {} when signed out (set by MainScene on sign-in). A SECRET: never printed.
     screen.getGlobalNode().addFields({ session: {} })
+    ' The channel marks' index, listed once here on the main thread (a Task must never add fields to the global node), so no scene lists the package folder when the guide first opens.
+    MarkAssetWarm(screen.getGlobalNode())
     scene = screen.CreateScene("MainScene")
     scene.observeField("exitRequested", port)
     screen.show()
+    ' The live scene's own field too: the scene's alias of it is observed above, and the guide's Exit must end the channel whichever of the two a firmware delivers (the debug trace names the node that did).
+    ' AFTER show(): on a Streaming Stick (firmware 15.3.4) a findNode on the scene before show() blocks forever (a rendezvous that never completes), and the channel hangs on the splash.
+    live = scene.findNode("live")
+    if live <> invalid
+        live.observeField("exitRequested", port)
+    end if
     if type(args) = "roAssociativeArray"
         if type(args.syntheticLibrary) = "roString" or type(args.syntheticLibrary) = "String"
             scene.syntheticLibrary = args.syntheticLibrary = "1"
@@ -50,11 +58,9 @@ sub Main(args as dynamic)
                 end if
             end if
         else if kind = "roSGNodeEvent"
-            if msg.getField() = "exitRequested"
-                if msg.getData() = true
-                    JfDebugTrace("main:exit:requested", invalid, 0)
-                    exit while
-                end if
+            if ExitRequestIs(msg.getField(), msg.getData())
+                JfDebugTrace("main:exit:requested", { reason: JfDebugWord(msg.getNode()) }, 0)
+                exit while
             end if
         end if
     end while

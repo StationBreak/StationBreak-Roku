@@ -2065,9 +2065,15 @@ section("4r lineup from snapshot", () => {
     const files = [
       ...lineupCoreFiles.map((name) => staged("core", name)),
       ...schedulerFiles.map((name) => staged("core", name)),
+      staged("core", "GapFill"),
+      staged("core", "StandIn"),
+      staged("core", "MsParts"),
       staged("app", "SyntheticSnapshot"),
       staged("app", "ViewerChoices"),
+      staged("app", "StandInPool"),
+      staged("jellyfin", "JfDebug"),
       staged("app", "LineupFromSnapshot"),
+      staged("ui", "ChannelMarks"),
       staged("ui", "GuideModel"),
       staged("playback", "PlaybackUrl"),
       staged("playback", "PlaybackOnAir"),
@@ -2083,7 +2089,7 @@ section("4r lineup from snapshot", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 80 &&
+      ran >= 97 &&
       !out.includes("FAIL");
     record(
       "lineup from snapshot",
@@ -2187,6 +2193,7 @@ section("4n9 channels model", () => {
         ...core,
         path.join(staging, "core", "LineupEdits.brs"),
         path.join(staging, "app", "ViewerChoices.brs"),
+        path.join(staging, "ui", "ChannelMarks.brs"),
         path.join(staging, "ui", "ChannelsModel.brs"),
         path.join(staging, "ui", "ChannelsWindow.brs"),
         path.join(root, "tests", "channelsmodel.test.brs"),
@@ -2198,7 +2205,7 @@ section("4n9 channels model", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 241 &&
+      ran >= 265 &&
       !out.includes("FAIL");
     record(
       "channels model",
@@ -2302,14 +2309,24 @@ jellyfinSection(
     "platform/SessionStore",
     "platform/AccountKey",
     "platform/LibraryChoiceStore",
+    "platform/HouseholdFlagStore",
     "core/LibraryDefaults",
     "app/ViewerChoicesOrder",
     "app/ViewerChoices",
     "app/AccountValuesBudget",
     "app/LibrarySetup",
+    "platform/FirstVisitStore",
+    "core/U64",
+    "core/Primitives",
+    "core/Orderings",
+    "core/Timeline",
+    "core/Day",
+    "playback/TransportMath",
+    "playback/PausedPlace",
+    "platform/PausedPlaceStore",
   ],
   "registrybudget.test.brs",
-  120,
+  290,
 );
 
 // 4t. The library picker model (Roku item 3, slice 4): ui/LibraryPicker.bs, pure, over the library rules and the store's reason words.
@@ -2327,7 +2344,7 @@ jellyfinSection(
     "ui/LibraryPickerCopy",
   ],
   "librarypicker.test.brs",
-  60,
+  75,
 );
 
 // 4u. The library router (Roku item 3, slice 5b): app/LibraryRoute.bs, pure, over the library rules. Every row of the route table, the failed-fetch routes and the
@@ -2382,7 +2399,13 @@ jellyfinSection(
 jellyfinSection(
   "4y sync now",
   "sync now",
-  ["app/SyncPolicy", "app/SyncRefresh", "ui/GuideModel", "app/SyncNow"],
+  [
+    "app/SyncPolicy",
+    "app/SyncRefresh",
+    "ui/ChannelMarks",
+    "ui/GuideModel",
+    "app/SyncNow",
+  ],
   "syncnow.test.brs",
   150,
 );
@@ -2439,6 +2462,802 @@ jellyfinSection(
   39,
 );
 
+// 4zc. The stand-in pick (Roku item 6, 6c-1): core/StandIn.bs, pure, against the reference's StandInTest and its golden order. Unwired.
+jellyfinSection(
+  "4zc stand-in pick",
+  "stand-in pick",
+  [...dayCoreFiles.map((f) => `core/${f}`), "core/GapFill", "core/StandIn"],
+  "standin.test.brs",
+  18,
+);
+
+// Channel marks, slice A (Roku channel-marks track): ui/ChannelMarks.bs, pure: the bundled files' names, the bucket pick, the mark key of a channel, the initials and the guide's clash rule, against Fire's own tests. The row models carry the key (guide model, channels model).
+jellyfinSection(
+  "4zh channel marks",
+  "channel marks",
+  ["ui/ChannelMarks"],
+  "channelmarks.test.brs",
+  93,
+);
+
+// Info panel details, c1: playback/ItemDetailsReduce.bs, pure: what the fetch task hands back (the cleaned details, or a failure that holds no server text).
+jellyfinSection(
+  "4zi item details reduce",
+  "item details reduce",
+  [
+    "core/StrictJson",
+    "core/CanonicalId",
+    "core/NameFold",
+    "core/StudioFold2",
+    "jellyfin/JfAddress",
+    "jellyfin/JfAuth",
+    "jellyfin/JfErrors",
+    "jellyfin/JfDevice",
+    "jellyfin/JfRequests",
+    "jellyfin/JfWire",
+    "jellyfin/JfItemsWire",
+    "playback/ItemDetailsReduce",
+  ],
+  "itemdetailsreduce.test.brs",
+  15,
+);
+
+// 6c-3. The stand-in's pool and the answer to the scene's request (Roku item 6): app/StandInPool.bs, pure, over StandIn.bs; asked from LineupTask.
+jellyfinSection(
+  "4zc2 stand-in pool",
+  "stand-in pool",
+  [
+    ...dayCoreFiles.map((f) => `core/${f}`),
+    "core/GapFill",
+    "core/StandIn",
+    "core/MsParts",
+    "app/StandInPool",
+    "playback/StandInLay",
+    "playback/StandInRun",
+  ],
+  "standinpool.test.brs",
+  132,
+);
+
+// 6c-3. The declarations of the stand-in pick on LineupTask, pinned in the source: the node cannot run headless here. What the task holds between runs is decided by
+// StandInPoolHold and tested behaviourally in "4zc2 stand-in pool"; read from source are the fields, the includes and the few lines of the call site that
+// decide it (the lifecycle call, where it is reached, when the old store goes, when the request is cleared), which only a running node could otherwise show.
+section("4zc3 stand-in task declarations", () => {
+  try {
+    const dir = path.join(root, "src", "components");
+    const xml = fs.readFileSync(path.join(dir, "LineupTask.xml"), "utf-8");
+    const bs = fs.readFileSync(path.join(dir, "LineupTask.bs"), "utf-8");
+    const build = /sub build\(\)\n([\s\S]*?)\nend sub/.exec(bs);
+    const answer = /sub answerStandIn\(\)([\s\S]*?)\nend sub/.exec(bs);
+    const checks = [
+      [
+        "the request and the answer are fields of the task",
+        /<field id="standInRequest" type="assocarray" \/>/.test(xml) &&
+          /<field id="standInResult" type="assocarray" \/>/.test(xml),
+      ],
+      [
+        "the pools, their hashes and the held count are fields (the task's `m` does not outlive a run on a device, so a store held there was lost at the next run)",
+        /<field id="standInPools" type="assocarray" \/>/.test(xml) &&
+          /<field id="standInTable" type="assocarray" \/>/.test(xml) &&
+          /<field id="standInHashes" type="assocarray" \/>/.test(xml) &&
+          /<field id="standInHeldChannels" type="integer" value="0" \/>/.test(
+            xml,
+          ),
+      ],
+      [
+        "the task keeps nothing for a stand-in in `m` (the field is the only store)",
+        !/\bm\.standIn\b/.test(
+          bs
+            .split("\n")
+            .filter((l) => !/^\s*'/.test(l))
+            .join("\n"),
+        ),
+      ],
+      [
+        "the lifecycle call: the cached, ok and fresh arguments, and no return between the request-only return and it",
+        build !== null &&
+          /hold = StandInPoolHold\(\{ source: source, cached: reused, ok: lineup <> invalid \}\)\n\s*if hold = "clear"\n\s*clearStandInPools\(\)\n\s*end if\n\s*if hold <> "replace"\n\s*traceStandInHeld\(source, reused\)\n\s*end if/.test(
+            build[1],
+          ) &&
+          !/\breturn\b/.test(
+            build[1]
+              .slice(0, build[1].indexOf("hold = StandInPoolHold"))
+              // the request-only run's own return, pinned by the next check, is the one allowed
+              .replace(/if pending\.only\n\s*return\n/, "")
+              .split("\n")
+              .filter((l) => !/^\s*'/.test(l))
+              .join("\n"),
+          ),
+      ],
+      [
+        "a request-only run ends right after its answer, before any lineup result or store change",
+        build !== null &&
+          /pending = StandInPoolRunStep\(m\.top\.standInRequest\)\n\s*if pending\.answer\n\s*answerStandIn\(\)\n\s*if pending\.only\n\s*return\n/.test(
+            build[1],
+          ) &&
+          build[1].indexOf("if pending.only") <
+            build[1].indexOf("m.top.result") &&
+          build[1].indexOf("if pending.only") <
+            build[1].indexOf("hold = StandInPoolHold"),
+      ],
+      [
+        "a cached lineup is marked reused, only a replace or a clear writes the pools (a cached run leaves the fields as they are), the pack comes after the result and the old pools go before the snapshot is read",
+        build !== null &&
+          /if cacheHolds\(cached, key, origin\)\n\s*reused = true/.test(
+            build[1],
+          ) &&
+          (build[1].match(/m\.top\.standInPools = /g) || []).length === 1 &&
+          /sub clearStandInPools\(\)\n\s*m\.top\.standInHashes = \{\}\n\s*m\.top\.standInTable = \{\}\n\s*m\.top\.standInPools = \{\}/.test(
+            bs,
+          ) &&
+          // the pools are packed AFTER the result is handed over, and the old ones go BEFORE the snapshot is read
+          build[1].indexOf("packed = StandInPoolPack(fresh)") >
+            build[1].lastIndexOf(
+              "m.top.result = { lineup: lineup, model: model",
+            ) &&
+          /clearStandInPools\(\)\n(\s*'[^\n]*\n)*\s*snapshot = m\.top\.snapshot/.test(
+            build[1],
+          ),
+      ],
+      [
+        "a request is taken (cleared) before its answer is written",
+        answer !== null &&
+          build !== null &&
+          /m\.top\.standInRequest = \{\}[\s\S]*store = StandInPoolStoreOfHeld\(m\.top\.standInPools, m\.top\.standInTable, m\.top\.standInHashes\)[\s\S]*answer = StandInPoolAnswer\(store, request\)[\s\S]*m\.top\.standInHashes = store\.hashes[\s\S]*m\.top\.standInResult = answer/.test(
+            answer[1],
+          ),
+      ],
+      [
+        "the time parts: the request is built with MsPartsOf, joined with MsPartsJoin, and the debug types come from JfDebugStandInTypes, which keeps its work inside #if SB_DEBUG_SIGNIN and reads no field",
+        (() => {
+          const src = (f) =>
+            fs.readFileSync(path.join(root, "src", f), "utf-8");
+          const dbg =
+            /sub JfDebugStandInTypes[\s\S]*?\n {4}#if SB_DEBUG_SIGNIN[\s\S]*?#end if\nend sub/.exec(
+              src("source/jellyfin/JfDebug.bs"),
+            );
+          return (
+            /MsPartsOf\(cover\.blockStartMs\)/.test(
+              src("source/playback/StandInRun.bs"),
+            ) &&
+            /MsPartsJoin\(request\.blockStartHi, request\.blockStartLo\)/.test(
+              src("source/app/StandInPool.bs"),
+            ) &&
+            dbg !== null &&
+            !/standIn(Table|Pools|Hashes)/.test(dbg[0]) &&
+            /JfDebugStandInTypes\(request, tableHeld\)/.test(
+              src("components/LineupTask.bs"),
+            ) &&
+            !/tableTypeWord|partTypeWord/.test(src("components/LineupTask.bs"))
+          );
+        })(),
+      ],
+      [
+        "the task loads the pick, its gap-fill helper, the time parts and the pool",
+        [
+          "core/StandIn",
+          "core/GapFill",
+          "core/MsParts",
+          "app/StandInPool",
+        ].every((f) => xml.includes(`pkg:/source/${f}.bs`)),
+      ],
+    ];
+    for (const [name, ok] of checks)
+      record(name, ok === true, ok ? "" : "not found");
+  } catch (e) {
+    record("stand-in task declarations", false, e.message);
+  }
+});
+
+// 1a (engine catch-up). The non-US rating tables: core/RatingTablesData.bs (generated by gen-ratings.js from the reference at REFERENCE_COMMIT_NEXT), CountryRatingTables.bs and
+// BoardRatings.bs, from the reference's AndroidTvRatingsTest and BoardRatingsTest at the table level. Unwired: the rating map reads them in slice 1b.
+section("4n9b rating tables data", () => {
+  // The data is what the generator gives from the reference (needs the sibling checkout).
+  try {
+    const { checkRatingTablesData } = require("./gen-ratings");
+    const { ok } = checkRatingTablesData();
+    record(
+      "rating tables data is what node scripts/gen-ratings.js gives",
+      ok,
+      "src/source/core/RatingTablesData.bs differs from node scripts/gen-ratings.js (run it and commit the result)",
+    );
+  } catch (e) {
+    record(
+      "rating tables data is what node scripts/gen-ratings.js gives",
+      false,
+      e.message,
+    );
+  }
+  // The generator reads a small subset of Kotlin and must refuse everything else, each time for the reason meant: the check above only compares the generator with itself, so these fixtures show that a
+  // reference it cannot read fails with "reference changed: <the specific reason>" and is never silently read as less. They need no checkout, so they run on their own.
+  try {
+    const {
+      readSystems,
+      requireExpected,
+      requireBlob,
+    } = require("./gen-ratings");
+    const wrap = (decl, body, rest = "", defs = "") =>
+      `${decl}\n        listOf(\n${body}\n        )${rest}\n    private fun system(\n    private fun rating(\n${defs}`;
+    const good = `            system(listOf("AR"), rating(0, "ATP"), rating(13, "SAM 13")),`;
+    const plain = (body) => wrap("val SYSTEMS: List<System> =", body);
+    // [what, text, wholeFile, the reason it must give]
+    const fixtures = [
+      [
+        "a stray token between two arguments",
+        plain(`            system(listOf("AR"), rating(0 "ATP")),`),
+        false,
+        /not followed by , or \)/,
+      ],
+      [
+        "a missing comma between two calls",
+        plain(`            system(listOf("AR") rating(0, "ATP")),`),
+        false,
+        /not followed by , or \)/,
+      ],
+      [
+        "a lower-case country",
+        plain(`            system(listOf("ar"), rating(0, "ATP")),`),
+        false,
+        /a system's countries/,
+      ],
+      [
+        "a country of three letters",
+        plain(`            system(listOf("ARG"), rating(0, "ATP")),`),
+        false,
+        /a system's countries/,
+      ],
+      [
+        "an age hint that is a string",
+        plain(`            system(listOf("AR"), rating("0", "ATP")),`),
+        false,
+        /a rating's hint or names/,
+      ],
+      [
+        "a rating with no spelling",
+        plain(`            system(listOf("AR"), rating(0)),`),
+        false,
+        /a rating's hint or names/,
+      ],
+      [
+        "a system with no ratings",
+        plain(`            system(listOf("AR")),`),
+        false,
+        /a system with no ratings/,
+      ],
+      [
+        "a string with a backslash",
+        plain(`            system(listOf("AR"), rating(0, "A\\B")),`),
+        false,
+        /an unreadable string/,
+      ],
+      [
+        "a call that is not a system",
+        plain(`            other(listOf("AR"), rating(0, "ATP")),`),
+        false,
+        /not a system/,
+      ],
+      [
+        "text that ends inside a call",
+        'val SYSTEMS: List<System> =\n listOf(\n system(listOf("AR"), rating(0, "ATP")\nprivate fun system(',
+        false,
+        /the text ended inside a call/,
+      ],
+      [
+        "a missing private fun system(",
+        `val SYSTEMS: List<System> =\n        listOf(\n${good}\n        )\n`,
+        false,
+        /SYSTEMS not found/,
+      ],
+      ["a missing SYSTEMS", "private fun system(", false, /SYSTEMS not found/],
+      [
+        "something before listOf (EXTRA + listOf)",
+        wrap("val SYSTEMS: List<System> = EXTRA +", good),
+        false,
+        /SYSTEMS is not a plain listOf/,
+      ],
+      [
+        "a second list after the first (plus listOf)",
+        wrap(
+          "val SYSTEMS: List<System> =",
+          good,
+          ` plus listOf(system(listOf("DE"), rating(0, "X")))`,
+        ),
+        false,
+        /text after the SYSTEMS list/,
+      ],
+      [
+        "a word after the list",
+        wrap("val SYSTEMS: List<System> =", good, " extra"),
+        false,
+        /text after the SYSTEMS list/,
+      ],
+      [
+        "a second list elsewhere in the file (val MORE = listOf(system(...)))",
+        wrap(
+          "val SYSTEMS: List<System> =",
+          good,
+          "",
+          `    val MORE = listOf(system(listOf("DE"), rating(0, "X")))\n`,
+        ),
+        true,
+        /the file has 3 system\( where 2 were read/,
+      ],
+      [
+        "a rating call elsewhere in the file",
+        wrap(
+          "val SYSTEMS: List<System> =",
+          good,
+          "",
+          `    val ODD = rating(5, "Y")\n`,
+        ),
+        true,
+        /the file has 4 rating\( where 3 were read/,
+      ],
+    ];
+    const wrong = [];
+    for (const [what, text, whole, reason] of fixtures) {
+      try {
+        readSystems(text, whole);
+        wrong.push(`${what}: read`);
+      } catch (e) {
+        const m = /^reference changed: (.*)$/s.exec(e.message);
+        if (m === null || !reason.test(m[1]))
+          wrong.push(`${what}: failed as "${e.message.slice(0, 120)}"`);
+      }
+    }
+    record(
+      "the rating tables generator refuses every Kotlin it cannot read, each time for the reason meant",
+      wrong.length === 0,
+      wrong.join("; "),
+    );
+    let control = null;
+    try {
+      control = readSystems(wrap("val SYSTEMS: List<System> =", good), true);
+    } catch (e) {
+      control = null;
+    }
+    record(
+      "the generator reads a plain minimal table, whole-file counts included (the fixtures fail for their fault only)",
+      control !== null &&
+        control.length === 1 &&
+        control[0].ratings.length === 2 &&
+        control[0].ratings[1].names[0] === "SAM 13",
+      "not read",
+    );
+    let sized = false;
+    try {
+      requireExpected(control);
+    } catch (e) {
+      sized =
+        /^reference changed: 1 systems and 2 entries, not 14 and 508$/.test(
+          e.message,
+        );
+    }
+    record(
+      "the generator refuses a table of another size than 14 systems and 508 entries",
+      sized,
+      "a table of one system was accepted",
+    );
+    let pinned = false;
+    try {
+      requireBlob("0123456789abcdef0123456789abcdef01234567");
+    } catch (e) {
+      pinned =
+        /^reference changed: .* is blob 0123456789abcdef0123456789abcdef01234567, not [0-9a-f]{40}: read the change/.test(
+          e.message,
+        );
+    }
+    record(
+      "the generator refuses a different blob of AndroidTvRatingSystems.kt than the one it was written against",
+      pinned,
+      "another blob was accepted",
+    );
+  } catch (e) {
+    record("the rating tables generator fixtures ran", false, e.message);
+  }
+});
+jellyfinSection(
+  "4n9c rating tables",
+  "rating tables",
+  [
+    "core/Rating",
+    "core/RatingTablesData",
+    "core/BoardRatings",
+    "core/CountryRatingTables",
+  ],
+  "ratingtables.test.brs",
+  30,
+);
+
+// 1b (engine catch-up). The rating map of kid-hold-15: core/RatingMap.bs, NoiseTidy.bs and ExplicitLabels.bs over the tables of 1a, run against every `ratingMap` and `explicitRating` row of the reference's
+// kid-hold-6 to 15 vector files at REFERENCE_COMMIT_NEXT (gen-ratings.js, generateRatingRows: a later file's answer wins), then this port's own cases.
+section("4n9d rating map next", () => {
+  try {
+    const { generateRatingRows } = require("./gen-ratings");
+    const staging = path.join(root, "out", ".roku-deploy-staging", "source");
+    const rows = generateRatingRows();
+    const generated = path.join(
+      root,
+      "out",
+      "tests",
+      "ratingrows.generated.brs",
+    );
+    fs.mkdirSync(path.dirname(generated), { recursive: true });
+    fs.writeFileSync(generated, rows.text);
+    const files = [
+      "Rating",
+      "RulesVocabulary",
+      "RatingTablesData",
+      "BoardRatings",
+      "CountryRatingTables",
+      "NoiseTidy",
+      "ExplicitLabels",
+      "RatingMapNext",
+    ].map((f) => path.join(staging, "core", `${f}.brs`));
+    const out = execFileSync(
+      path.join(root, "node_modules", ".bin", "brs"),
+      [...files, generated, path.join(root, "tests", "ratingmapnext.test.brs")],
+      { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
+    );
+    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+    const ran = done !== null ? Number(done[1]) : 0;
+    const ok =
+      done !== null &&
+      Number(done[2]) === 0 &&
+      ran >= 30 &&
+      !out.includes("FAIL") &&
+      rows.maps > 1200 &&
+      rows.explicits > 150;
+    record(
+      "rating map",
+      ok,
+      ok ? "" : `ran ${ran}: ${out.trim().slice(0, 2000)}`,
+    );
+  } catch (e) {
+    record("rating map", false, `${e.stdout ?? ""}${e.message}`.slice(0, 2000));
+  }
+});
+
+// 6c-4. The stand-in's lay-out over its dead block and the run of stand-ins for it (Roku item 6): playback/StandInLay.bs and StandInRun.bs, pure, from Fire's standInsOf and DeadItems.fillIn.
+jellyfinSection(
+  "4zc4 stand-in run",
+  "stand-in run",
+  ["core/MsParts", "playback/StandInLay", "playback/StandInRun"],
+  "standinrun.test.brs",
+  55,
+);
+
+// 6c-4. The stand-in's scene hooks, pinned in the source (the scene cannot run headless; the decisions it carries out are tested in "4zc4 stand-in run"): where LiveScene.bs calls LiveStandIn.bs, and the rules that
+// the carrying out keeps: a stand-in is never reported and has no transport, an answer is read only from the scene's own task, a piece's failure is the run's and not a dead program's.
+section("4zc5 stand-in scene hooks", () => {
+  try {
+    const dir = path.join(root, "src", "components");
+    const scene = fs.readFileSync(path.join(dir, "LiveScene.bs"), "utf-8");
+    const xml = fs.readFileSync(path.join(dir, "LiveScene.xml"), "utf-8");
+    const glue = fs.readFileSync(path.join(dir, "LiveStandIn.bs"), "utf-8");
+    const subOf = (code, name) => {
+      const at = code.search(new RegExp(`^(sub|function) ${name}\\(`, "m"));
+      return at < 0 ? "" : code.slice(at, code.indexOf("\nend ", at));
+    };
+    const code = (text) =>
+      text
+        .split("\n")
+        .filter((l) => !/^\s*'/.test(l))
+        .join("\n");
+    const checks = [
+      [
+        "the scene has the wait's timer and loads the glue, the time parts, the lay-out and the run",
+        /<Timer id="standInTimer" repeat="false" duration="300" \/>/.test(
+          xml,
+        ) &&
+          [
+            "components/LiveStandIn",
+            "source/core/MsParts",
+            "source/playback/StandInLay",
+            "source/playback/StandInRun",
+          ].every((f) => xml.includes(`pkg:/${f}.bs`)),
+      ],
+      [
+        "init sets the run up before the first task is made, and a new task is watched and the old one unwatched",
+        /standInInit\(\)\n\s*newAttempt\(\)/.test(scene) &&
+          /standInUnwatch\(m\.task\)/.test(subOf(scene, "newAttempt")) &&
+          /m\.task\.observeField\("result", "onLineup"\)\n\s*standInWatch\(m\.task\)/.test(
+            subOf(scene, "newAttempt"),
+          ) &&
+          /^\s*standInDrop\(\)/m.test(subOf(scene, "newAttempt")),
+      ],
+      [
+        "a stand-in piece's failure is the run's: playDead hands it over before it plans a dead program",
+        /^sub playDead\(nowMs as double\)\n(\s*'[^\n]*\n)*\s*if standInOnDead\(nowMs\)\n\s*return\n\s*end if/m.test(
+          scene,
+        ),
+      ],
+      [
+        "the pick is asked only with the card plan, after the slate starts",
+        /m\.deadTimer\.control = "start"\n(\s*'[^\n]*\n)*\s*if plan\.action = "card"\n\s*standInBegin\(nowMs\)\n\s*end if/.test(
+          subOf(scene, "playDead"),
+        ),
+      ],
+      [
+        "an answer that came during the slate is applied after the card is shown",
+        /showProblemCard\(\)\n\s*standInAfterSlate\(\)/.test(
+          subOf(scene, "onDeadTimer"),
+        ),
+      ],
+      [
+        "the end of a stream that played asks the schedule only when it was not a stand-in piece",
+        /else if act = "airNow"\n(\s*'[^\n]*\n)*\s*if not standInOnPieceEnd\(\)\n\s*airNow\(m\.air, false\)\n\s*end if/.test(
+          subOf(scene, "onVideoState"),
+        ),
+      ],
+      [
+        "the run is cleared by a cancelled dead hold, a dropped lineup and a session's end",
+        ["cancelDead", "dropLineup", "endSession"].every((n) =>
+          /standInClear\(\)/.test(subOf(scene, n)),
+        ),
+      ],
+      [
+        "a piece is played from the dead block's slot, its visit is dropped at once (never reported) and it has no transport",
+        /what = PlaybackWhat\("play", piece\.id, positionMs, cover\.blockStartMs, cover\.blockEndMs, cover\.blockEndMs\)\n\s*playItem\(session, what, sittingNowMs\(\)\)\n(\s*'[^\n]*\n)*\s*m\.reportVisit = invalid\n\s*dropTransport\(\)/.test(
+          subOf(glue, "standInPlay"),
+        ),
+      ],
+      [
+        "an answer is read only from the event of the scene's own task, never from the field",
+        /isSameNode\(m\.task\)/.test(subOf(glue, "onStandInResult")) &&
+          !/m\.task\.standInResult/.test(glue),
+      ],
+      [
+        "the tick settles a run whose block is over, reads the task state with the grace after the scene's own lineup start on the steady clock, and sends only when StandInRunSendStep says so; the wait is Roku's one constant and the timer is armed with every ask",
+        /StandInRunBlockOver\(cover, nowMs\)\.kind = "done"\n\s*standInCarryOut\(\{ kind: "done" \}\)\n\s*return/.test(
+          subOf(glue, "standInOnTick"),
+        ) &&
+          /steadyMs = piNowMs\(\)\n\s*taskState = m\.task\.state\n\s*if m\.lineupRunAtMs <> invalid\n\s*if steadyMs - m\.lineupRunAtMs < StandInSentGraceMs\(\)\n\s*taskState = "run"/.test(
+            subOf(glue, "standInOnTick"),
+          ) &&
+          /sendStep = StandInRunSendStep\(cover, taskState, steadyMs\)\n\s*if sendStep = "send"\n\s*StandInRunMarkSent\(cover, steadyMs\)\n\s*m\.task\.standInRequest = StandInRunRequest\(cover\)\n\s*m\.task\.control = "RUN"/.test(
+            subOf(glue, "standInOnTick"),
+          ) &&
+          /StandInGiveUpMs\(\) \/ 1000#/.test(subOf(glue, "standInArm")) &&
+          /standInArm\(\)\n\s*standInOnTick\(\)/.test(
+            subOf(glue, "standInBegin"),
+          ),
+      ],
+      [
+        "a lineup start skipped behind a stand-in request is owed: startLineupTask sets the flag, records its own start, and the run leaving asking (answer, ident, done, clear) rebuilds at once",
+        /if standInBusy\(\)\n\s*m\.rebuildWanted = true\n\s*return/.test(
+          subOf(scene, "startLineupTask"),
+        ) &&
+          /m\.lineupRunAtMs = piNowMs\(\)\n\s*m\.task\.control = "RUN"/.test(
+            subOf(scene, "startLineupTask"),
+          ) &&
+          /if m\.rebuildWanted <> true or standInBusy\(\)\n\s*return\n\s*end if\n\s*m\.rebuildWanted = false\n\s*rebuildModel\(0#\)/.test(
+            subOf(glue, "standInRelease"),
+          ) &&
+          /standInRelease\(\)/.test(subOf(glue, "standInClear")) &&
+          ["ident", "done", "play"].every((k) =>
+            new RegExp(
+              `action\\.kind = "${k}"[\\s\\S]*?standInRelease\\(\\)`,
+            ).test(subOf(glue, "standInCarryOut")),
+          ) &&
+          /^\s*standInDrop\(\)/m.test(subOf(scene, "newAttempt")),
+      ],
+      [
+        "an answer for another channel clears the run, and a piece with no session to play on ends it",
+        /standInClear\(\)\n\s*return/.test(subOf(glue, "standInApply")) &&
+          /if session = invalid\n(\s*'[^\n]*\n)*\s*standInClear\(\)\n\s*return/.test(
+            subOf(glue, "standInPlay"),
+          ),
+      ],
+      [
+        "an answer is held only when it fits the run's own request (a stale one never overwrites a held one)",
+        /answer = event\.getData\(\)\n\s*if not StandInRunAnswerFits\(cover, answer\)\n\s*JfDebugTrace\("standin:stale", invalid, answerIdOf\(answer\)\)\n\s*return\n\s*end if[\s\S]*?if m\.deadPlan <> invalid\n\s*cover\.held = answer/.test(
+          subOf(glue, "onStandInResult"),
+        ),
+      ],
+      [
+        "the tick applies a held answer once the slate is over or was cancelled, and sends no request while one is held",
+        /if cover\.held <> invalid and m\.deadPlan = invalid\n\s*standInAfterSlate\(\)\n\s*return/.test(
+          subOf(glue, "standInOnTick"),
+        ),
+      ],
+      [
+        "no lineup run is started over a stand-in request with the task: startLineupTask returns first and rebuildModel skips it",
+        /^sub startLineupTask\(\)\n(\s*'[^\n]*\n)*\s*if standInBusy\(\)\n\s*m\.rebuildWanted = true\n\s*return\n\s*end if/m.test(
+          scene,
+        ) &&
+          /if m\.task\.state <> "run" and not standInBusy\(\)/.test(
+            subOf(scene, "rebuildModel"),
+          ),
+      ],
+      [
+        "a stand-in piece that finished without ever playing is a failed piece, from holdFinished",
+        /sub holdFinished\(\)\n\s*stopStream\(\)\n(\s*'[^\n]*\n)*\s*if standInOnDead\(sittingNowMs\(\)\)\n\s*return\n\s*end if/.test(
+          scene,
+        ),
+      ],
+      [
+        "the end of a run with no picture shows a card, not a black screen",
+        /else if action\.kind = "done"\n\s*standInStopTimers\(\)\n(\s*'[^\n]*\n)*\s*if not m\.hasStream\n\s*showChannelRest\("Next programme soon"\)/.test(
+          subOf(glue, "standInCarryOut"),
+        ),
+      ],
+      [
+        "the scene has the one-second tick",
+        /<Timer id="standInTick" repeat="true" duration="1" \/>/.test(xml),
+      ],
+      [
+        "only a session's own lineup asks, through StandInRunWanted",
+        /StandInRunWanted\(m\.mode, activeSession\(\) <> invalid, m\.air\.blockEndMs, nowMs\)/.test(
+          subOf(glue, "standInBegin"),
+        ),
+      ],
+      [
+        "the glue prints nothing, holds no token or address and reads no global",
+        !/\bprint\b|token|baseUrl|address|m\.global/i.test(code(glue)),
+      ],
+    ];
+    for (const [name, ok] of checks)
+      record(name, ok === true, ok ? "" : "not found");
+  } catch (e) {
+    record("stand-in scene hooks", false, e.message);
+  }
+});
+
+// Channel marks, the package listing (hotfix): platform/MarkAssets.bs, headless over file system doubles that have only GetDirectoryListing (the method a Streaming Stick has; ListDir does not exist there).
+jellyfinSection(
+  "4zj mark assets",
+  "mark assets",
+  ["ui/ChannelMarks", "platform/MarkAssets"],
+  "markassets.test.brs",
+  10,
+);
+
+// 259. The library kept between launches: app/SnapshotCache.bs (the text), app/SnapshotCacheKept.bs and platform/SnapshotCacheFile.bs (the file, over a stand-in io), and JfSnapBuild.
+jellyfinSection(
+  "4zk kept library",
+  "kept library",
+  [
+    "core/StrictJson",
+    "core/StrictJsonBytes",
+    "core/CanonicalId",
+    "core/U64",
+    "core/Primitives",
+    "core/U64Decimal",
+    "core/Seeds",
+    "core/Epochs",
+    "core/NameFold",
+    "core/StudioFold2",
+    "core/Rating",
+    "core/RulesVocabulary",
+    "core/RulesFields",
+    "core/RulesSources",
+    "core/RulesFilters",
+    "core/RulesTiming",
+    "core/RulesOrdering",
+    "core/StudioFold2Gate",
+    "core/RulesDecode",
+    "core/RulesReader",
+    "core/RuleSnapshot",
+    "core/NameMatch",
+    "core/SourceMatcher",
+    "core/ItemFilters",
+    "core/CeilingCheck",
+    "core/KotlinText",
+    "core/RatingFacts",
+    "core/RatingMap",
+    "core/AnimatedFamilySignal",
+    "core/KidHold",
+    "core/KidBumpList",
+    "core/GrownUpHold",
+    "core/PoolPolicy",
+    "core/PoolEvaluator",
+    "core/GroupCollections",
+    "core/EpochPool",
+    "core/LibraryDefaults",
+    "jellyfin/JfAddress",
+    "jellyfin/JfAuth",
+    "jellyfin/JfErrors",
+    "jellyfin/JfDevice",
+    "jellyfin/JfRequests",
+    "jellyfin/JfWire",
+    "jellyfin/JfItemsWire",
+    "jellyfin/JfTransportParse",
+    "jellyfin/JfTransportPlan",
+    "jellyfin/JfDebugSignIn",
+    "jellyfin/JfSession",
+    "jellyfin/JfSnapshotFetch",
+    "app/SnapshotCache",
+    "app/SnapshotCacheKept",
+    "platform/SnapshotCacheFile",
+  ],
+  "snapshotcache.test.brs",
+  60,
+);
+
+// 261. The stand-by screens in Fire's words: ui/StanScreens.bs, pure.
+jellyfinSection(
+  "4zl stan screens",
+  "stan screens",
+  ["ui/StanScreens"],
+  "stanscreens.test.brs",
+  40,
+);
+
+// 262. The Signed-in screen's words (Fire's signed_in_*): ui/SignedInCopy.bs, pure.
+jellyfinSection(
+  "4zm signed in copy",
+  "signed in copy",
+  ["ui/SignedInCopy"],
+  "signedincopy.test.brs",
+  4,
+);
+
+// 262. The server-found screen's words (Fire's server_connected_*): ui/ServerFoundCopy.bs, pure.
+jellyfinSection(
+  "4zn server found copy",
+  "server found copy",
+  ["ui/ServerFoundCopy"],
+  "serverfoundcopy.test.brs",
+  7,
+);
+
+// 6f-1. The last channel (Roku item 6): app/LastChannel.bs, pure: the previous channel's memory, its target in the lineup and the key. Wired by LiveScene.
+jellyfinSection(
+  "4zd last channel",
+  "last channel",
+  ["app/LastChannel"],
+  "lastchannel.test.brs",
+  24,
+);
+
+// 6e-1. The kept paused place (Roku item 6): playback/PausedPlace.bs, pure: the record, its versioned bounded text and its fail-closed validation. Unwired.
+jellyfinSection(
+  "4ze paused place",
+  "paused place",
+  [
+    "core/U64",
+    "core/Primitives",
+    "playback/TransportMath",
+    "playback/PausedPlace",
+  ],
+  "pausedplace.test.brs",
+  174,
+);
+
+// 4zf. The event that ends the channel (main.bs): app/ExitRequest.bs, pure.
+jellyfinSection(
+  "4zf exit request",
+  "exit request",
+  ["app/ExitRequest"],
+  "exitrequest.test.brs",
+  7,
+);
+
+// 4zf2. The welcome screen's words (#262): ui/WelcomeCopy.bs, pure.
+jellyfinSection(
+  "4zf2 welcome copy",
+  "welcome copy",
+  ["ui/WelcomeCopy"],
+  "welcomecopy.test.brs",
+  9,
+);
+
+// 4zg. The program info on the live screen (Roku item 6, 6f-2b part 1): ui/InfoPanel.bs, pure, over the guide model's own details. The panel and the scene wiring are part 2.
+jellyfinSection(
+  "4zg info panel",
+  "info panel",
+  [
+    "ui/ChannelMarks",
+    "ui/GuideModel",
+    "ui/InfoPanel",
+    "playback/TransportMath",
+    "playback/LiveTransport",
+  ],
+  "infopanel.test.brs",
+  88,
+);
+
 jellyfinSection(
   "9r playback reporting watch ledger",
   "playback reporting watch ledger",
@@ -2484,7 +3303,7 @@ jellyfinSection(
   "pause and seek on a live channel",
   ["playback/TransportMath", "playback/LiveTransport"],
   "livetransport.test.brs",
-  22,
+  73,
 );
 
 jellyfinSection(
@@ -2528,7 +3347,7 @@ jellyfinSection(
     "jellyfin/JfItemsWire",
   ],
   "jfrequests.test.brs",
-  250,
+  314,
 );
 
 jellyfinSection(
@@ -2594,7 +3413,7 @@ jellyfinSection(
     "jellyfin/JfItemsWire",
   ],
   "jfitems.test.brs",
-  200,
+  334,
 );
 
 jellyfinSection(
@@ -3126,10 +3945,68 @@ section("7k debug sign-in is off by default", () => {
       .map((l) => l.trim())
       .filter((l) => l !== ""),
   );
+  // The BODIES of the three stand-in type-word functions (they sit outside any #if and build the printed text): every code line is one of a fixed allowlist (fixed-word assignments, type(...) of the
+  // request key or table field, count(), the for each over the literal key list, a call of JfDebugTypeName, a return of a fixed word or of the built word), under the same deny list.
+  const wordLine = (line) =>
+    [
+      /^function JfDebug(PartTypeWord\(request as object\)|TypeName\(value as dynamic\)|TableTypeWord\(table as dynamic\)) as string$/,
+      /^end (function|if|for)$/,
+      /^word = ""$/,
+      /^word = word \+ "[IFDX]"$/,
+      /^for each key in \["blockStartHi", "blockStartLo", "lengthHi", "lengthLo"\]$/,
+      /^kind = type\((request\[key\]|value)\)$/,
+      /^(if|else if) kind = "[A-Za-z]+"( or kind = "[A-Za-z]+")*$/,
+      /^else$/,
+      /^if value = invalid$/,
+      /^return "[A-Za-z]+"$/,
+      /^return word$/,
+      /^(created|deleted) = "none"$/,
+      /^if type\(table\) = "roAssociativeArray"$/,
+      /^if type\(table\.(created|deleted)\) = "roArray"$/,
+      /^if table\.(created|deleted)\.count\(\) > 0$/,
+      /^(created|deleted) = JfDebugTypeName\(table\.(created|deleted)\[0\]\)$/,
+      /^return "created" \+ created \+ "deleted" \+ deleted$/,
+    ].some((re) => re.test(line));
+  const wordBodies = ["PartTypeWord", "TypeName", "TableTypeWord"].map(
+    (name) => {
+      const at = debugCode.search(
+        new RegExp(`^function JfDebug${name}\\(`, "m"),
+      );
+      return at < 0
+        ? ""
+        : debugCode.slice(at, debugCode.indexOf("\nend function", at) + 13);
+    },
+  );
+  const wordLines = wordBodies.flatMap((b) =>
+    b
+      .split("\n")
+      .map((l) => l.trim())
+      .filter((l) => l !== ""),
+  );
   record(
-    "JfDebug.bs uses SB_DEBUG_SIGNIN only around the one print of its trace line and the three exit-evidence subs, whose blocks are an allowlist of fixed-word lines (no print, session, token, address, url, host, global, lookup, m., file or object), with no #else or #elseif",
-    debugBlocks.length === 4 &&
+    "JfDebug.bs stand-in type-word functions hold only allowlisted lines (fixed words, type(), count(), no print, session, token, address, url, host, global, lookup, m., file or object)",
+    wordBodies.every((b) => b !== "") &&
+      wordLines.length > 20 &&
+      wordLines.every((l) => wordLine(l) && !traceBlockDeny.test(l)),
+    JSON.stringify(
+      wordLines.filter((l) => !wordLine(l) || traceBlockDeny.test(l)),
+    ),
+  );
+  record(
+    "JfDebug.bs uses SB_DEBUG_SIGNIN only around the one print of its trace line, the three exit-evidence subs and the stand-in type traces (JfDebugStandInTypes, pinned to exact lines), whose blocks are an allowlist of fixed-word lines (no print, session, token, address, url, host, global, lookup, m., file or object), with no #else or #elseif",
+    debugBlocks.length === 5 &&
       debugBlocks[0] === "print line" &&
+      // The fifth block is JfDebugStandInTypes (stand-in debug types), pinned to exactly these lines: two traces of fixed-word type letters and type names, no request or table contents.
+      debugBlocks[4]
+        .split("\n")
+        .map((l) => l.trim())
+        .join("\n") ===
+        [
+          'JfDebugTrace("standin:task:parttype", { reason: JfDebugPartTypeWord(request) }, invalid)',
+          "if table <> invalid",
+          'JfDebugTrace("standin:task:tabletype", { reason: JfDebugTableTypeWord(table) }, invalid)',
+          "end if",
+        ].join("\n") &&
       traceSubBlocks.every((blocks) => blocks.length === 1) &&
       traceBlockLines.length > 3 &&
       traceBlockLines.every(
@@ -3197,6 +4074,7 @@ function runUiTest(label, testFile, minimumChecks) {
       path.join(root, "node_modules", ".bin", "brs"),
       [
         path.join(staging, "GuideModel.brs"),
+        path.join(staging, "ChannelMarks.brs"),
         path.join(staging, "DemoLineup.brs"),
         path.join(root, "tests", testFile),
       ],
@@ -3220,7 +4098,7 @@ section("6 demo lineup", () => {
 });
 
 section("6b guide model", () => {
-  runUiTest("guide model", "guidemodel.test.brs", 287);
+  runUiTest("guide model", "guidemodel.test.brs", 458);
 });
 
 // 6c. The Jellyfin playback content and the "what to play now" decisions (src/source/playback/). It uses StrictId from the core and
@@ -3232,6 +4110,7 @@ section("6c playback", () => {
       path.join(root, "node_modules", ".bin", "brs"),
       [
         path.join(staging, "core", "CanonicalId.brs"),
+        path.join(staging, "ui", "ChannelMarks.brs"),
         path.join(staging, "ui", "GuideModel.brs"),
         path.join(staging, "playback", "PlaybackUrl.brs"),
         path.join(staging, "playback", "PlaybackOnAir.brs"),
@@ -3244,7 +4123,7 @@ section("6c playback", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 211 &&
+      ran >= 347 &&
       !out.includes("FAIL");
     record(
       "playback",
@@ -3497,7 +4376,7 @@ section("6p subtitle chip", () => {
       /m\.offeredSubtitle = SubtitleChipUnknown\(\)/.test(tracks) &&
       /m\.offeredSubtitle = SubtitleChipTrack\(all\[0\]\)/.test(tracks) &&
       /m\.offeredSubtitle = invalid/.test(body(live, "stopStream")) &&
-      /m\.offeredSubtitle = invalid/.test(body(live, "flip")) &&
+      /m\.offeredSubtitle = invalid/.test(body(live, "flipTo")) &&
       /m\.offeredSubtitle = invalid/.test(body(live, "onStreamChanged")) &&
       /m\.offeredSubtitle = invalid/.test(body(live, "onDeepLink")),
     "piTracksFor does not record what it offered, or stopStream, a flip or a handed-in stream leaves the chip's value",
@@ -3660,12 +4539,12 @@ section("6o playback info wiring", () => {
         reportSend.indexOf("JfRunCall("),
     "taskSessionStill or ReportServerSend lost the in-memory signed-in check before reading the store or sending",
   );
-  const uris = taskXml.match(/uri="[^"]+"/g) || [];
+  const uris = taskXml.match(/<script [^>]*uri="[^"]+"/g) || [];
   record(
     "neither component lists a script twice (a duplicate may not compile on a device)",
     new Set(uris).size === uris.length &&
       (() => {
-        const l = liveXml.match(/uri="[^"]+"/g) || [];
+        const l = liveXml.match(/<script [^>]*uri="[^"]+"/g) || [];
         return new Set(l).size === l.length;
       })(),
     "PlaybackInfoTask.xml or LiveScene.xml includes a script more than once",
@@ -3723,7 +4602,7 @@ section("6o playback info wiring", () => {
   record(
     "the fetch starts only in session mode with a ready lineup, and a flip's landing wants the item on air after the quiet period",
     /m\.mode <> "session" or m\.lineup = invalid/.test(body(live, "piWant")) &&
-      /piWantOnAir\(false\)/.test(body(live, "flip")) &&
+      /piWantOnAir\(false\)/.test(body(live, "flipTo")) &&
       /piWant\(itemId, true\)/.test(body(live, "piTracksFor")),
     "piWant is not limited to session mode with a lineup, flip does not want the item on air, or a miss does not queue the fetch",
   );
@@ -3789,6 +4668,49 @@ section("6o playback info wiring", () => {
       /HttpHeaders: result\.value\.httpHeaders/.test(play),
     "PlaybackContent's httpHeaders is not exactly one Authorization entry, or the scene puts anything else on the content's HttpHeaders (it must copy result.value.httpHeaders and name HttpHeaders only in that one assignment)",
   );
+  // The info panel's details task (a new authenticated path), modelled on PlaybackInfoTask: reads the stored session read-only, checks the session and cancel just before it sends, a 3 s wait, only the reduced answer on its result, no token on a field, no print.
+  record(
+    "ItemDetailsTask reads the stored session read-only, checks it and cancel just before it sends, asks with the 20 s wait of ItemDetailsTimeoutMs, puts only the reduced answer on its result and holds no token",
+    (() => {
+      const strip2 = (text) =>
+        text
+          .split("\n")
+          .filter((line) => !line.trim().startsWith("'"))
+          .join("\n");
+      const t = strip2(
+        fs.readFileSync(
+          path.join(root, "src", "components", "ItemDetailsTask.bs"),
+          "utf-8",
+        ),
+      );
+      const x = fs
+        .readFileSync(
+          path.join(root, "src", "components", "ItemDetailsTask.xml"),
+          "utf-8",
+        )
+        .replace(/<!--[\s\S]*?-->/g, "");
+      return (
+        /taskStoredSession\(\)/.test(t) &&
+        /m\.top\.cancel or session = invalid/.test(t) &&
+        t.indexOf("taskSessionStill(session)") < t.indexOf("JfRunCall(") &&
+        /m\.top\.cancel or not taskSessionStill\(session\)/.test(t) &&
+        /request\.timeoutMs = ItemDetailsTimeoutMs\(\)/.test(t) &&
+        /answer = JfRunCall\(request, session, "itemDetails", \{ asked: itemId \}\)\s+reduced = ItemDetailsReduce\(itemId, answer\)\s+if m\.top\.cancel or not taskSessionStill\(session\)\s+m\.top\.result = itemDetailsNotSent\(itemId\)\s+return\s+end if\s+m\.top\.result = reduced/.test(
+          t,
+        ) &&
+        (t.match(/m\.top\.\w+ =/g) || []).every((u) =>
+          /m\.top\.(result|functionName) =/.test(u),
+        ) &&
+        !/print |JfDebug|setField|addFields|update\(/.test(t) &&
+        !/token/i.test(x) &&
+        /<field id="itemId" type="string" \/>/.test(x) &&
+        /<field id="cancel" type="boolean" value="false" \/>/.test(x) &&
+        /<field id="result" type="assocarray" \/>/.test(x) &&
+        (x.match(/<field /g) || []).length === 3
+      );
+    })(),
+    "ItemDetailsTask does not read the store read-only, check the session and cancel before sending, bound its wait, return only the reduced answer, or it puts a token, a print or a trace on a field",
+  );
   record(
     "the task reads the stored session itself (read-only), checks it and cancel just before it sends, asks with a 3 s wait and puts only the reduced answer on its result",
     /taskStoredSession\(\)/.test(task) &&
@@ -3831,6 +4753,7 @@ section("6e boxed values", () => {
         "StudioFold2",
         ...holdCoreFiles,
       ].map((name) => path.join(staging, "core", `${name}.brs`)),
+      path.join(staging, "ui", "ChannelMarks.brs"),
       path.join(staging, "ui", "GuideModel.brs"),
       path.join(staging, "ui", "DemoLineup.brs"),
     ];
@@ -4157,6 +5080,23 @@ section("6g reserved names", () => {
 // Sharding. Set SB_SHARD_INDEX (0-based) and SB_SHARD_TOTAL to run only the sections assigned to that shard; with neither set,
 // every section runs in the order above. SB_SHARD_PLAN=1 prints the assignment and checks it without compiling or running.
 //
+// The sideload's file list (scripts/deploy.js) names every top-level folder that bsconfig.json packages. It once left out fonts/, so a sideloaded channel had
+// every custom-font label blank (issue #275): a Font node with a missing file draws nothing and logs nothing.
+section("6u deploy file list", () => {
+  const bsconfig = fs.readFileSync(path.join(root, "bsconfig.json"), "utf-8");
+  const deploy = fs.readFileSync(
+    path.join(root, "scripts", "deploy.js"),
+    "utf-8",
+  );
+  const folders = [...bsconfig.matchAll(/"([a-z]+)\/\*\*\//g)].map((m) => m[1]);
+  const missing = folders.filter((f) => !deploy.includes(`"${f}/**/`));
+  record(
+    "every folder bsconfig.json packages (source, components, images, fonts) is in the sideload's file list",
+    folders.length >= 4 && missing.length === 0,
+    `missing from scripts/deploy.js: ${missing.join(", ")}`,
+  );
+});
+
 // sectionWeights is the fixed table the assignment is made from: the seconds each section took on a local run
 // (node scripts/test-runner.js prints "section <name>: N s"; section 4q is the longest of its seven processes, which run side
 // by side). It must name every section above exactly once; a section missing from it, or in it but not above, fails the plan.
@@ -4195,6 +5135,43 @@ const logNumberReviewed = {
   code: "roUrlTransfer's numeric response or failure code",
   "clock.TotalMilliseconds()":
     "the milliseconds a step took (roTimespan), a duration only",
+  "m.standIn.requestId": "the stand-in request's own counter (1, 2, 3, ...)",
+  "Int((m.air.blockEndMs - nowMs) / 60000#)":
+    "whole minutes left in the dead block (a duration, not a time of day)",
+  "Int((steadyMs - m.standInBeganMs) / 1000#)":
+    "whole seconds since the stand-in run began (steady clock, a duration)",
+  waited: "whole seconds a stand-in wait has lasted (a duration)",
+  "Int((piNowMs() - m.standInBeganMs) / 1000#)":
+    "whole seconds a stand-in run waited (a duration)",
+  "answerIdOf(answer)": "a stand-in answer's request counter, or -1",
+  answerCount: "how many items a stand-in answer holds",
+  laid: "the whole second into a stand-in piece the viewer joins (an offset), or invalid",
+  "m.standIn.pieces.count()": "how many stand-in pieces the lay holds",
+  "m.standIn.failures": "how many stand-in pieces failed (0 to 2)",
+  storeChannels:
+    "how many channels the task's stand-in store holds, or invalid for none",
+  heldChannels:
+    "how many channels the task's stand-in store holds after a run, or invalid",
+  xferMs: "the milliseconds one transfer took (roTimespan), a duration only",
+  parseMs: "the milliseconds one JfParseAnswer took, a duration only",
+  bytes: "the byte count of one answer body, a size only",
+  itemCount: "how many records one parsed page holds (JfDebugPageCount)",
+  walkMs: "the milliseconds the snapshot walk took, a duration only",
+  stepMs: "the milliseconds one snapshot step took, a duration only",
+  readMs: "the milliseconds reading the kept library took, a duration only",
+  buildMs:
+    "the milliseconds building a snapshot from the kept library took, a duration only",
+  keptMs: "the milliseconds keeping the library took, a duration only",
+  stepTotalMs: "the milliseconds the snapshot steps took in all, a duration",
+  requestCount: "how many requests the snapshot walk sent",
+  engineMs: "the milliseconds the lineup engine call took, a duration only",
+  modelMs: "the milliseconds the guide model build took, a duration only",
+  packMs: "the milliseconds packing the stand-in pools took, a duration",
+  lapMs: "the milliseconds one lineup engine phase took, a duration only",
+  lapCount: "how many candidates or channels a lineup engine phase handled",
+  phaseMs: "the milliseconds one scene load phase took, a duration only",
+  handoffMs: "the milliseconds the snapshot hand-off took, a duration only",
+  lineupMs: "the milliseconds from a lineup request to its result, a duration",
 };
 const logStageOk = (arg) =>
   /^"[a-z0-9:]+"( \+ (JfDebugWord\([A-Za-z0-9_.]+\)|kind))?$/.test(arg);
@@ -4331,6 +5308,53 @@ section("6h log lines", () => {
     files.length > 40 && prints === 1 && traces > 20 && found.length === 0,
     `${prints} prints; ${found.slice(0, 30).join("\n")}`,
   );
+  // The phase timings (ms:*, n:*, bytes:*): each named site is a JfDebugTrace call (the guard above already holds the stage to lowercase letters, digits and colons, plus JfDebugWord(kind) or kind, and the number to a reviewed duration or count), so a debug build prints only these fixed words and numbers. A site that goes missing, or moves to a print, fails here.
+  const phaseSites = {
+    "src/source/platform/TaskTransfer.bs": [
+      '"ms:xfer:" + JfDebugWord(kind)',
+      '"bytes:" + JfDebugWord(kind)',
+      '"ms:parse:" + JfDebugWord(kind)',
+      '"n:items:" + JfDebugWord(kind)',
+    ],
+    "src/components/SnapshotTask.bs": [
+      '"ms:snap:finish"',
+      '"ms:snap:walk"',
+      '"n:snap:requests"',
+      '"ms:snap:steps"',
+    ],
+    "src/components/LiveScene.bs": [
+      '"ms:scene:route"',
+      '"ms:scene:snapshot"',
+      '"ms:scene:handoff"',
+      '"ms:scene:lineup"',
+    ],
+    "src/components/LineupTask.bs": [
+      '"ms:task:engine"',
+      '"ms:task:model"',
+      '"ms:task:pack"',
+    ],
+    "src/source/app/LineupFromSnapshot.bs": [
+      '"ms:lineup:catalog"',
+      '"ms:lineup:names"',
+      '"ms:lineup:candidates"',
+      '"n:lineup:candidates"',
+      '"ms:lineup:days"',
+      '"n:lineup:days"',
+      '"ms:lineup:items"',
+    ],
+  };
+  const phaseMissing = [];
+  for (const [rel, stages] of Object.entries(phaseSites)) {
+    const text = fs.readFileSync(path.join(root, rel), "utf-8");
+    for (const stage of stages)
+      if (!text.includes(`JfDebugTrace(${stage}, invalid, `))
+        phaseMissing.push(`${rel}: ${stage}`);
+  }
+  record(
+    "phase timings: every ms:/n:/bytes: site calls JfDebugTrace (fixed words and numbers; no print, no text)",
+    phaseMissing.length === 0,
+    phaseMissing.join("; "),
+  );
   // The three exit-evidence subs are trace SINKS: JfDebugWord lets 40 letters and digits through, so a call with a token or an id in it would print. Each has EXACTLY ONE call site in src/, with exact argument text, and no other mention of its name (a pointer, a second call).
   const sinks = [
     ["JfDebugKey", "JfDebugKey(key, handled, m.guideOpen, m.channelsOpen)"],
@@ -4384,6 +5408,195 @@ section("6h log lines", () => {
     sinkProblems.length === 0,
     sinkProblems.join("\n"),
   );
+});
+
+// Channel marks, slice B1: the bundled PNGs and their manifest (docs/channelmarks.md). Count, names, hashes, PNG structure (every chunk walked and its CRC read, no trailing data), the files listed as plain files, the staged package.
+const MARKS_EXPECTED = 113;
+const crcTable = (() => {
+  const table = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    table[n] = c >>> 0;
+  }
+  return table;
+})();
+function crc32(buffer) {
+  let c = 0xffffffff;
+  for (const byte of buffer) c = crcTable[(c ^ byte) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+// What is wrong with one mark's bytes; [] when nothing. Never throws: a short or hostile file is a problem to report, not a crash of the run.
+function markPngProblems(png) {
+  const problems = [];
+  const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  const allowed = new Set(["IHDR", "PLTE", "tRNS", "IDAT", "IEND"]);
+  if (png.length >= 16384) problems.push("16 KB or more");
+  if (png.length < 33 || !png.subarray(0, 8).equals(signature)) {
+    problems.push("not a PNG (too short or no signature)");
+    return problems;
+  }
+  if (
+    png.readUInt32BE(8) !== 13 ||
+    png.subarray(12, 16).toString("latin1") !== "IHDR"
+  ) {
+    problems.push("the first chunk is not an IHDR of 13 bytes");
+    return problems;
+  }
+  if (png.readUInt32BE(16) !== 128 || png.readUInt32BE(20) !== 72)
+    problems.push("not 128x72");
+  if (png[24] !== 8 || png[25] !== 6) problems.push("not 8-bit RGBA");
+  if (png[26] !== 0 || png[27] !== 0 || png[28] !== 0)
+    problems.push("compression, filter or interlace byte is not 0");
+  let at = 8;
+  let last = "";
+  let lastLength = -1;
+  while (at < png.length) {
+    if (at + 12 > png.length) {
+      problems.push("a chunk header is cut off");
+      return problems;
+    }
+    const length = png.readUInt32BE(at);
+    if (at + 12 + length > png.length) {
+      problems.push("a chunk runs past the end of the file");
+      return problems;
+    }
+    const type = png.subarray(at + 4, at + 8).toString("latin1");
+    if (!allowed.has(type)) problems.push(`chunk ${type}`);
+    const crc = png.readUInt32BE(at + 8 + length);
+    if (crc32(png.subarray(at + 4, at + 8 + length)) !== crc)
+      problems.push(`chunk ${type} has a bad CRC`);
+    last = type;
+    lastLength = length;
+    at += 12 + length;
+  }
+  if (last !== "IEND" || lastLength !== 0)
+    problems.push("the last chunk is not an empty IEND");
+  return problems;
+}
+// The plain files of a folder (a directory or a symlink named like a file is a problem, not something to read).
+function listPlainFiles(dir) {
+  const files = [];
+  const problems = [];
+  if (!fs.existsSync(dir)) return { files, problems: ["folder missing"] };
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isFile() && !entry.isSymbolicLink()) files.push(entry.name);
+    else problems.push(`${entry.name}: not a plain file`);
+  }
+  return { files: files.sort(), problems };
+}
+section("6r channel marks assets", () => {
+  const crypto = require("crypto");
+  const dir = path.join(root, "src", "images", "channelmarks");
+  const listed = listPlainFiles(dir);
+  const names = listed.files;
+  const manifest = new Map();
+  for (const line of fs
+    .readFileSync(path.join(root, "docs", "channelmarks.sha256"), "utf-8")
+    .split("\n")) {
+    const hit = /^([0-9a-f]{64}) {2}src\/images\/channelmarks\/(.+)$/.exec(
+      line,
+    );
+    if (hit) manifest.set(hit[2], hit[1]);
+    else if (line !== "") record("manifest line is well formed", false, line);
+  }
+  const pattern = /^sl_(\d{3})_([a-z0-9-]+)_64dp\.png$/;
+  const parts = names.map((n) => pattern.exec(n) || []);
+  record(
+    `there are ${MARKS_EXPECTED} marks, every name is sl_<NNN>_<key>_64dp.png, no key and no number repeats and the folder holds plain files only`,
+    names.length === MARKS_EXPECTED &&
+      listed.problems.length === 0 &&
+      parts.every((p) => p[2] !== undefined) &&
+      new Set(parts.map((p) => p[2])).size === MARKS_EXPECTED &&
+      new Set(parts.map((p) => p[1])).size === MARKS_EXPECTED,
+    `${names.length} files; ${listed.problems.join("; ")}`,
+  );
+  record(
+    "the manifest lists exactly the files in the folder",
+    manifest.size === names.length && names.every((n) => manifest.has(n)),
+    `${manifest.size} listed`,
+  );
+  const problems = [];
+  for (const name of names) {
+    const png = fs.readFileSync(path.join(dir, name));
+    if (
+      crypto.createHash("sha256").update(png).digest("hex") !==
+      manifest.get(name)
+    )
+      problems.push(`${name}: hash`);
+    for (const problem of markPngProblems(png))
+      problems.push(`${name}: ${problem}`);
+  }
+  record(
+    "every mark matches its hash and is a well-formed 128x72 8-bit RGBA PNG under 16 KB: chunks walked, CRCs read, IHDR first, IEND last, no trailing data",
+    problems.length === 0,
+    problems.slice(0, 5).join("; "),
+  );
+  const staged = path.join(
+    root,
+    "out",
+    ".roku-deploy-staging",
+    "images",
+    "channelmarks",
+  );
+  const stagedList = listPlainFiles(staged);
+  const stagedProblems = [...stagedList.problems];
+  if (stagedList.files.join("\n") !== names.join("\n"))
+    stagedProblems.push("the staged names differ from the folder's");
+  else
+    for (const name of stagedList.files)
+      if (
+        crypto
+          .createHash("sha256")
+          .update(fs.readFileSync(path.join(staged, name)))
+          .digest("hex") !== manifest.get(name)
+      )
+        stagedProblems.push(`${name}: staged hash`);
+  record(
+    "the staged package carries exactly the marks, byte for byte as the manifest says",
+    stagedProblems.length === 0,
+    stagedProblems.slice(0, 5).join("; ") + " (run npm run build first)",
+  );
+  // The checker itself, on hostile input: it reports, never throws.
+  const good = fs.readFileSync(path.join(dir, names[0]));
+  const crcBad = Buffer.from(good);
+  crcBad[40] ^= 1;
+  const cases = [
+    ["a signature and nothing else", good.subarray(0, 8)],
+    ["a short file with the signature", good.subarray(0, 20)],
+    ["a file cut inside a chunk", good.subarray(0, good.length - 7)],
+    ["trailing data after IEND", Buffer.concat([good, Buffer.from([1, 2, 3])])],
+    ["a flipped byte (CRC)", crcBad],
+    ["a file with no IEND", good.subarray(0, good.length - 12)],
+  ];
+  const missed = cases
+    .filter(([, bytes]) => {
+      try {
+        return markPngProblems(bytes).length === 0;
+      } catch {
+        return true;
+      }
+    })
+    .map(([label]) => label);
+  record(
+    "the PNG checker reports a short, cut, extended, corrupt or IEND-less file and never throws",
+    missed.length === 0 && markPngProblems(good).length === 0,
+    missed.join("; "),
+  );
+  const tmp = fs.mkdtempSync(path.join(require("os").tmpdir(), "marks-"));
+  try {
+    fs.mkdirSync(path.join(tmp, "dir.png"));
+    fs.writeFileSync(path.join(tmp, "plain.png"), good);
+    fs.symlinkSync(path.join(tmp, "plain.png"), path.join(tmp, "link.png"));
+    const found = listPlainFiles(tmp);
+    record(
+      "a directory or a symlink named like a mark is reported, not read",
+      found.files.join() === "plain.png" && found.problems.length === 2,
+      JSON.stringify(found),
+    );
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 });
 
 // The manifest's icons and splash screens (the manifest reference; the issue cites certification 6.4 for the splash art and opaque,
@@ -4494,12 +5707,12 @@ section("6j launch beacons", () => {
     "airNow does not set rendered after its branches, or sets it in the start-gap wait",
   );
   const restSites = [
-    'showRestCard("StationBreak", "Your library could not be turned into channels',
-    'showRestCard("StationBreak", "Your library does not have enough',
+    'showRestStan("noChannels", invalid, "OK to try again", "StationBreak", "Your library could not be turned into channels',
+    'showRestStan("noChannels", invalid, "OK to try again", "StationBreak", "Your library does not have enough',
     'showRestCard("StationBreak", "Nothing is on right now")',
     "showRestCard(model.headline, model.line)",
     'showRestCard("Playback problem", "Error "',
-    'showRestCard("Playback problem", "This programme',
+    'showRestStan("trouble", invalid, "", "Playback problem", "This programme',
   ];
   record(
     "LiveScene shows its resting cards with showRestCard",
@@ -4507,9 +5720,11 @@ section("6j launch beacons", () => {
     `a resting card is not shown with showRestCard: ${restSites.filter((site) => !live.includes(site)).join(" | ")}`,
   );
   record(
-    "LiveScene sets rendered nowhere else: not in showCard, and exactly four places",
+    "LiveScene sets rendered nowhere else: not in showCard, and exactly five places (showRestCard and showRestStan are two of them)",
     !rendered.test(body(live, "showCard")) &&
-      (live.match(/m\.top\.rendered = true/g) || []).length === 4,
+      rendered.test(body(live, "showRestStan")) &&
+      !rendered.test(body(live, "showStan")) &&
+      (live.match(/m\.top\.rendered = true/g) || []).length === 5,
     "rendered is set in showCard (the Loading cards) or the number of places changed",
   );
   record(
@@ -4520,6 +5735,21 @@ section("6j launch beacons", () => {
     "showChannelCard's no-session card does not set rendered",
   );
   const signIn = code("SignInScene.bs");
+  const snapTask = code("SnapshotTask.bs");
+  record(
+    "#259 device run: the kept library is written BEFORE the result is set, and sign-out clears it on a Task (roFileSystem is not made on the render thread)",
+    snapTask.indexOf("SnapshotCacheFileWrite(") > 0 &&
+      snapTask.indexOf("SnapshotCacheFileWrite(") <
+        snapTask.indexOf("m.top.result = JfOk(current.snapshot)") &&
+      !/SnapshotCacheDeviceIo\(/.test(signIn) &&
+      /CreateObject\("roSGNode", "KeptClearTask"\)/.test(
+        body(signIn, "signOut"),
+      ) &&
+      /SnapshotCacheFileClear\(SnapshotCacheDeviceIo\(\)\)/.test(
+        code("KeptClearTask.bs"),
+      ),
+    "the write comes after the result, or SignInScene touches the file system on the render thread",
+  );
   record(
     "MainScene brackets the sign-in with one dialog pair, only before AppLaunchComplete",
     (main.match(/signalBeacon\("AppDialogInitiate"\)/g) || []).length === 1 &&
@@ -4547,11 +5777,23 @@ section("6j launch beacons", () => {
     "onAuthenticated does not revoke at the origin on every failure after a successful answer",
   );
   record(
+    "SignInScene: every cancel goes through stepCancelled, and Back on the idle screen goes up to the server screen unless the cancel was the server screen's own (#68 batch 1, item 7)",
+    (signIn.match(/waitForOk\("Sign-in was cancelled/g) || []).length === 1 &&
+      /m\.cancelledAt = m\.step\s+waitForOk\("Sign-in was cancelled/.test(
+        body(signIn, "stepCancelled"),
+      ) &&
+      /key = "back" and m\.step = "idle" and not m\.top\.signedIn and m\.cancelledAt <> invalid and m\.cancelledAt <> "address"\s+askAddress\(\)\s+return true/.test(
+        body(signIn, "onKeyEvent"),
+      ) &&
+      /m\.cancelledAt = invalid/.test(body(signIn, "askAddress")),
+    "a cancel bypasses stepCancelled, or Back on the idle screen no longer goes up to the server screen",
+  );
+  record(
     "SignInScene treats Back on the cleartext and password-fallback dialogs as Cancel",
     /observeFieldScoped\("wasClosed", "onChoiceDialogClosed"\)/.test(
       body(signIn, "chooseOrCancel"),
     ) &&
-      /"confirm"[\s\S]*"passwordFallback"[\s\S]*closeDialog\(\)[\s\S]*waitForOk\(/.test(
+      /"confirm"[\s\S]*"passwordFallback"[\s\S]*closeDialog\(\)[\s\S]*stepCancelled\(\)/.test(
         body(signIn, "onChoiceDialogClosed"),
       ) &&
       /chooseOrCancel\("Unencrypted connection"/.test(signIn) &&
@@ -4679,6 +5921,7 @@ section("6q component script closure", () => {
     "source/app/ViewerChoicesOrder.bs",
     "source/platform/AccountKey.bs",
     "source/platform/LibraryChoiceStore.bs",
+    "source/platform/HouseholdFlagStore.bs",
   ];
   const sourceRoot = path.join(root, "src", "source");
   const byName = {};
@@ -5022,13 +6265,13 @@ section("6q component script closure", () => {
         pickerScene,
       ) &&
       /kind: "back"/.test(pickerScene) &&
-      /askSignOut\(\)/.test(subOf(mainBs, "onPickerExit")) &&
+      /showSignedIn\(\)/.test(subOf(mainBs, "onPickerExit")) &&
       !/m\.picker\.setFocus/.test(mainBs) &&
       /callFunc\("focus"\)/.test(subOf(mainBs, "restorePickerFocus")) &&
       /hidePicker\(\)/.test(subOf(mainBs, "onLibraryRoute")) &&
       /routeUsable\(\)/.test(subOf(pickerScene, "onButton")) &&
       /LibraryPickerSubmit\(/.test(pickerScene) &&
-      /LibraryPickerApplyTicks\(/.test(pickerScene) &&
+      /LibraryPickerPress\(/.test(pickerScene) &&
       (mainBs.match(/You'll need to sign in again on this TV\./g) || [])
         .length === 1 &&
       /buttons = \["Stay signed in", "Sign out"\]/.test(mainBs) &&
@@ -5101,7 +6344,7 @@ section("6q component script closure", () => {
   );
   // The stay-current refresh (Roku item 4, PR 3). Convention checks (the decisions are pure and tested in 4x and 6d): it shows nothing (no card, no loading screen, no progress observer, no load state of its own), it is gated by
   // ResultGateRefresh, a refused session goes through the foreground's loadFailed, it is stopped with every load and every sign-out, and no token, address or print is in it.
-  // The trial node must be given every input the scene gives its own lineup task (LineupTask.xml's interface), except the snapshot's cache (a trial computes fresh), the made-up-library switch (never on in session mode) and the
+  // The trial node must be given every input the scene gives its own lineup task (LineupTask.xml's interface), except the snapshot's cache (a trial computes fresh), the made-up-library switch (never on in session mode), the stand-in request, answer and held pools (6c-3: asked of a finished build, not an input of one) and the
   // result: so its verdict predicts the real rebuild. The fields the trial sets are read from startTrial and compared with the component's.
   const lineupXml = fs.readFileSync(
     path.join(root, "src", "components", "LineupTask.xml"),
@@ -5109,7 +6352,20 @@ section("6q component script closure", () => {
   );
   const lineupInputs = [...lineupXml.matchAll(/<field id="(\w+)"/g)]
     .map((x) => x[1])
-    .filter((f) => !["result", "cache", "useSyntheticSnapshot"].includes(f))
+    .filter(
+      (f) =>
+        ![
+          "result",
+          "cache",
+          "useSyntheticSnapshot",
+          "standInRequest",
+          "standInResult",
+          "standInPools",
+          "standInTable",
+          "standInHashes",
+          "standInHeldChannels",
+        ].includes(f),
+    )
     .sort();
   const trialSets = [
     ...subOf(scene, "startTrial").matchAll(/^\s*task\.(\w+) = /gm),
@@ -5247,7 +6503,7 @@ section("6q component script closure", () => {
     path.join(root, "src", "components", "GuideOverlay.xml"),
     "utf-8",
   );
-  const lineLabel = /<Label id="syncLineLabel"[^>]*\/>/.exec(overlayXml);
+  const lineLabel = /<Label id="syncLineLabel"[^>]*>/.exec(overlayXml);
   const attrOf = (tag, name) =>
     tag === null
       ? null
@@ -5258,7 +6514,7 @@ section("6q component script closure", () => {
     .map(Number);
   // The bounds come from the neighbours' own boxes, not from numbers copied here: the label starts at or below the bottom of detailTime (its top plus its height) and ends at or above the top of the chip row's focus ring.
   const boxOf = (id) => {
-    const tag = new RegExp(`<[A-Za-z]+ id="${id}"[^>]*/>`).exec(overlayXml);
+    const tag = new RegExp(`<[A-Za-z]+ id="${id}"[^>]*>`).exec(overlayXml);
     const at = (attrOf(tag, "translation") || "")
       .replace(/[\[\]\s]/g, "")
       .split(",")
@@ -5388,7 +6644,7 @@ section("6q component script closure", () => {
   // The open guide's clock moves at the minute boundary (a one-shot guideClockTimer re-armed from the fine clock), and a model arrival never sets the guide's seconds from CInt of a Double (a Float on a device: about 128 s steps).
   record(
     "the open guide's clock: a minute-aligned timer armed on open and stopped on close, no CInt of the model's milliseconds, the overlay redraws on a new nowSeconds",
-    /GuideClockTimerOn\(\)[\s\S]*GuideNextMinuteDelayMs\(clockNowMsFine\(\)\)/.test(
+    /GuideClockTimerOn\(\)[\s\S]*GuideNextTickDelayMs\(m\.model, guideViewportStartMs\(\), clockNowMsFine\(\)\)/.test(
       subOf(scene, "armGuideClock"),
     ) &&
       /^\s*armGuideClock\(\)/m.test(subOf(scene, "onGuideClockTimer")) &&
@@ -5398,6 +6654,15 @@ section("6q component script closure", () => {
       ) &&
       (scene.match(/^\s*armGuideClock\(\)/gm) || []).length >= 3 &&
       /guideClockTimer\.control = "stop"/.test(subOf(scene, "closeGuide")) &&
+      /GuideNextTickDelayMs\(m\.model, guideViewportStartMs\(\), clockNowMsFine\(\)\)/.test(
+        subOf(scene, "armGuideClock"),
+      ) &&
+      /m\.guide\.nowSeconds = clockNowSeconds\(\)\s+m\.guide\.model = m\.model/.test(
+        fs.readFileSync(
+          path.join(root, "src", "components", "LiveScene.bs"),
+          "utf-8",
+        ),
+      ) &&
       !/CInt\(m\.model\.nowMs/.test(scene) &&
       /nowSeconds" type="integer" onChange="onNowSeconds"/.test(
         fs.readFileSync(
@@ -5469,6 +6734,1304 @@ section("6q component script closure", () => {
       ),
     "an exit trace line is missing, a trace sub does work outside the debug switch, or onKeyEvent does more than wrap handleKey",
   );
+  // A dead program's 3 s hold (item 6a): a flip and a deep link cancel it (after the channel changes), the timer's handler returns unless the hold still belongs to the
+  // channel on the screen, stopStream stops it, the guide's exit stops it and the block timer, the run of dead programs is counted before the plan and reset when a picture plays.
+  const ordered = (text, parts) => {
+    let at = -1;
+    return parts.every((part) => {
+      const found = text.indexOf(part, at + 1);
+      if (found < 0) return false;
+      at = found;
+      return true;
+    });
+  };
+  record(
+    "a dead program's hold is cancelled by a flip, a deep link, stopStream and the guide's exit, checked against the channel when it fires, and the run is counted and reset on playing",
+    ordered(subOf(scene, "flipTo"), ["m.channel = target", "cancelDead()"]) &&
+      ordered(subOf(scene, "onDeepLink"), [
+        "m.channel = found",
+        "cancelDead()",
+      ]) &&
+      ordered(subOf(scene, "onDeadTimer"), [
+        "PlaybackDeadHoldDue(plan, m.channel.id)",
+        "return",
+        "m.driftMs = plan.driftMs",
+        "airNow(m.air, false)",
+      ]) &&
+      ordered(subOf(scene, "stopStream"), [
+        "PlaybackRealPlay(m.playStartMs, clockNowMs())",
+        "m.deadRun = 0",
+        "m.playStartMs = invalid",
+        'm.deadTimer.control = "stop"',
+        "m.deadPlan = invalid",
+      ]) &&
+      ordered(subOf(scene, "cancelDead"), [
+        'm.deadTimer.control = "stop"',
+        "m.deadPlan = invalid",
+      ]) &&
+      ordered(subOf(scene, "onGuideAction"), [
+        'action.kind = "exit"',
+        "cancelDead()",
+        'm.blockTimer.control = "stop"',
+        "stopStream()",
+        "m.top.exitRequested = true",
+      ]) &&
+      ordered(subOf(scene, "playItem"), [
+        "airChannelId = invalid",
+        "if m.channel <> invalid",
+        "airChannelId = m.channel.id",
+        "m.air = { channelId: airChannelId,",
+      ]) &&
+      ordered(subOf(scene, "playDead"), [
+        "PlaybackDeadOwnsAir(m.air, m.channel.id)",
+        "m.deadRun = m.deadRun + 1",
+        "PlaybackDeadPlan(m.air.blockEndMs, nowMs, m.driftMs, m.deadRun)",
+        'plan.action = "giveUp"',
+        "plan.channelId = m.channel.id",
+      ]) &&
+      ordered(subOf(scene, "onVideoState"), [
+        'state = "playing"',
+        "m.playStartMs = clockNowMs()",
+        "reportPlaying()",
+      ]) &&
+      ordered(subOf(scene, "onVideoState"), [
+        "startSessionCheck()",
+        "playDead(clockNowMs() + m.driftMs)",
+      ]),
+    "the dead program's hold is not cancelled by a flip, a deep link, stopStream or the guide's exit, onDeadTimer does not check the channel, or the run is not counted or reset",
+  );
+  // The player's states (item 6a device fix): the scene asks PlaybackVideoStep once; its "dead" answer is the error branch, which clears hasStream before playDead, and its "airNow" answer is the only
+  // thing that asks the schedule on finished.
+  record(
+    "onVideoState: the player's state goes through PlaybackVideoStep; error clears hasStream before playDead; only its airNow asks the schedule",
+    (() => {
+      const body = subOf(scene, "onVideoState");
+      const at = (t) => body.indexOf(t);
+      return (
+        at(
+          "act = PlaybackVideoStep(state, m.hasStream, m.playStartMs, sinceStartMs, activeSession() <> invalid, m.air <> invalid)",
+        ) > -1 &&
+        at('if act = "dead"') > -1 &&
+        at("m.hasStream = false") > at('if act = "dead"') &&
+        at("m.hasStream = false") < at("playDead(") &&
+        /else if act = "airNow"\s+(?:'[^\n]*\n\s+)?if not standInOnPieceEnd\(\)\s+airNow\(m\.air, false\)\s+end if/.test(
+          body,
+        ) &&
+        !/state = "finished"/.test(body) &&
+        /else if act = "hold"\s+holdFinished\(\)\s+else if act = "recheck"\s+(?:'[^\n]*\n\s+)*m\.finishTimer\.control = "stop"\s+m\.finishTimer\.duration = PlaybackRecheckMs\(sinceStartMs\) \/ 1000#\s+m\.finishTimer\.control = "start"/.test(
+          body,
+        ) &&
+        /stopStream\(\)\s+(?:'[^\n]*\n\s+)*if standInOnDead\(sittingNowMs\(\)\)\s+return\s+end if\s+showChannelRest\("Next programme soon"\)/.test(
+          subOf(scene, "holdFinished"),
+        ) &&
+        /PlaybackFinishHoldDue\(m\.video\.state, m\.hasStream, m\.playStartMs\)\s+holdFinished\(\)/.test(
+          subOf(scene, "onFinishTimer"),
+        ) &&
+        /m\.finishTimer\.control = "stop"\s+m\.startedSteadyMs = invalid/.test(
+          subOf(scene, "stopStream"),
+        ) &&
+        /sinceStartMs = piNowMs\(\) - m\.startedSteadyMs/.test(body) &&
+        !/clockNowMsFine/.test(body) &&
+        /PlaybackBlockTimerHeld\(LiveTransportIsBehind\(m\.transport\), m\.playStartMs\)/.test(
+          subOf(scene, "onBlockTimer"),
+        ) &&
+        /m\.playStartMs = invalid\s+m\.startedSteadyMs = piNowMs\(\)/.test(
+          subOf(scene, "onStreamChanged"),
+        ) &&
+        /m\.hasStream = true\s+m\.startedSteadyMs = piNowMs\(\)/.test(
+          subOf(scene, "playItem"),
+        )
+      );
+    })(),
+    "onVideoState does not go through PlaybackVideoStep, the error branch does not clear hasStream before the dead plan, or finished still asks the schedule on its own",
+  );
+  // The stall watchdog (Fire's 20 s PLAYING_TIMEOUT): the scene's stallTimer is 20 s, buffering arms it and every other state and stopStream disarm it, and its fire asks PlaybackStallStep and
+  // runs the same error path (onVideoState with stallDead), so the retry, the slate and the stand-in are not a second copy.
+  record(
+    "the stall watchdog: stallTimer is 20 s, buffering arms it, other states, stopStream and a flip disarm it, a seek and a resume restart it, and a dead step runs the error path of onVideoState",
+    (() => {
+      const xml = fs.readFileSync(
+        path.join(root, "src", "components", "LiveScene.xml"),
+        "utf-8",
+      );
+      const body = subOf(scene, "onVideoState");
+      return (
+        /<Timer id="stallTimer" repeat="false" duration="20" \/>/.test(xml) &&
+        /m\.stallTimer\.observeField\("fire", "onStallTimer"\)/.test(scene) &&
+        /state = m\.video\.state\s+(?:'[^\n]*\n\s+)*if m\.stallDead\s+state = "error"\s+end if/.test(
+          body,
+        ) &&
+        /if state = "buffering"\s+armStall\(false\)\s+else\s+disarmStall\(\)\s+end if/.test(
+          body,
+        ) &&
+        /disarmStall\(\)/.test(subOf(scene, "stopStream")) &&
+        /m\.stallTimer\.duration = PlaybackStallLimitFor\(coldStream, m\.playStartMs <> invalid or moved\) \/ 1000#/.test(
+          subOf(scene, "armStall"),
+        ) &&
+        /PlaybackStallStep\(m\.video\.state, m\.hasStream, /.test(
+          subOf(scene, "onStallTimer"),
+        ) &&
+        /m\.stallDead = true\s+onVideoState\(\)\s+m\.stallDead = false/.test(
+          subOf(scene, "onStallTimer"),
+        ) &&
+        /disarmStall\(\)/.test(subOf(scene, "flipTo")) &&
+        /m\.video\.control = "resume"\s+sendReport\(\{ type: "Unpaused" \}\)\s+clearPlace\(\)\s+restartStall\(\)/.test(
+          subOf(scene, "applyTransport"),
+        ) &&
+        /m\.video\.seek = action\.toMs \/ 1000#\s+restartStall\(\)/.test(
+          subOf(scene, "applyTransport"),
+        ) &&
+        /JfDebugTrace\("stall:timeout", invalid, invalid\)/.test(
+          subOf(scene, "onStallTimer"),
+        ) &&
+        /m\.stallStreamAt = m\.startedSteadyMs/.test(
+          subOf(scene, "armStall"),
+        ) &&
+        /claim = PlaybackColdClaim\(m\.coldClaimed, m\.coldStreamAt, m\.startedSteadyMs\)/.test(
+          subOf(scene, "claimCold"),
+        ) &&
+        !/coldClaimed|coldStreamAt|claimCold/.test(
+          subOf(scene, "onVideoState"),
+        ) &&
+        /m\.startedSteadyMs = piNowMs\(\)\s+claimCold\(\)\s+showVideo\(\)/.test(
+          scene,
+        ) &&
+        /m\.startedSteadyMs = piNowMs\(\)\s+claimCold\(\)\s+m\.transport = LiveTransportNew/.test(
+          scene,
+        ) &&
+        /coldStream = PlaybackIsColdStream\(m\.coldStreamAt, m\.startedSteadyMs\)/.test(
+          subOf(scene, "armStall"),
+        ) &&
+        /armStall\(true\)/.test(subOf(scene, "restartStall"))
+      );
+    })(),
+    "the stall watchdog is not wired (the timer, the arming on buffering, the disarming, or the error path)",
+  );
+  // A program that left the library (item 6b): airNow and the captions' wanted item both ask PlaybackWhatNowIn (the one place a play of a missing item becomes "gone"), before any
+  // start gap or fetch, and the gone card starts no stream.
+  record(
+    "airNow and piWantOnAir turn a play of an item the lineup has not got into gone through PlaybackWhatNowIn, and the gone card starts nothing",
+    (() => {
+      const body = subOf(scene, "airNow");
+      const at = (t) => body.indexOf(t);
+      return (
+        at("PlaybackWhatNowIn(m.channel, nowMs, playing, m.lineup)") > -1 &&
+        at("PlaybackWhatNowIn") < at("PlaybackStartDelayMs") &&
+        at("PlaybackStartDelayMs") < at("playItem(session, what, nowMs)") &&
+        /else if what\.action = "gone"\s+m\.air = invalid\s+showChannelLine\(PlaybackGoneLine\(GuideOffAirText\(\)\)\)/.test(
+          body,
+        ) &&
+        /PlaybackWhatNowIn\(m\.channel, sittingNowMs\(\), invalid, m\.lineup\)/.test(
+          subOf(scene, "piWantOnAir"),
+        ) &&
+        !/PlaybackWhatNow\(/.test(subOf(scene, "piWantOnAir")) &&
+        !/PlaybackWhatNow\(/.test(body)
+      );
+    })(),
+    "airNow or piWantOnAir does not go through PlaybackWhatNowIn, or the gone branch starts a stream",
+  );
+  // The retry at the place (item 6d): the error branch reads what the play was doing BEFORE the stream is dropped, both dead branches try the retry before the dead plan, and the retry goes through
+  // PlaybackRetryPlan with the block's key, taking the key before it starts anything; a behind retry restores the transport after playItem, a live one asks airNow as a tune (no start gap).
+  record(
+    "a failed play is retried once per block before the dead plan: captured before stopStream, planned by PlaybackRetryPlan, keyed per block, behind state restored",
+    (() => {
+      // Whole-line comments are dropped first: a name in a comment must not satisfy, or break, an order check.
+      const bare = (text) =>
+        text
+          .split("\n")
+          .filter((line) => !line.trim().startsWith("'"))
+          .join("\n");
+      const vs = bare(subOf(scene, "onVideoState"));
+      const fnAt = scene.search(/^function tryRetry\(/m);
+      const retry =
+        fnAt < 0
+          ? ""
+          : bare(scene.slice(fnAt, scene.indexOf("\nend function", fnAt)));
+      // The request, and the only place the Authorization header is set, are playItem's: nowhere else in the scene.
+      const playItemBody = subOf(scene, "playItem");
+      const elsewhere = bare(scene.replace(playItemBody, ""));
+      const capture = bare(subOf(scene, "captureRetry"));
+      const at = (t, b) => b.indexOf(t);
+      return (
+        at("captureRetry()", vs) > at('if act = "dead"', vs) &&
+        at("captureRetry()", vs) < at("m.hasStream = false", vs) &&
+        (
+          vs.match(
+            /if not tryRetry\(\)\s+playDead\(clockNowMs\(\) \+ m\.driftMs\)/g,
+          ) || []
+        ).length === 2 &&
+        /PlaybackRetryPlace\(currentPlayerMs\(\), estimateMs, TransportInPointMs\(block\)\)/.test(
+          capture,
+        ) &&
+        at("PlaybackDeadOwnsAir(m.air, m.channel.id)", retry) > -1 &&
+        at("PlaybackRetryKey(m.channel.id, m.air.blockStartMs)", retry) <
+          at("PlaybackRetryPlan(m.retryKey = key", retry) &&
+        at("PlaybackRetryPlan(m.retryKey = key", retry) <
+          at("m.retryKey = key", retry) &&
+        at("m.retryKey = key", retry) <
+          retry.lastIndexOf("airNow(invalid, true)") &&
+        /plan\.action = "end"\s+airNow\(invalid, true\)/.test(retry) &&
+        /playItem\(session, what, clockNowMs\(\) \+ m\.driftMs\)\s+if m\.hasStream[\s\S]*m\.transport = t/.test(
+          retry,
+        ) &&
+        !/token|baseUrl|PlaybackContent/.test(retry) &&
+        playItemBody.includes("PlaybackContent(") &&
+        playItemBody.includes("HttpHeaders") &&
+        !/PlaybackContent\(|HttpHeaders/.test(elsewhere)
+      );
+    })(),
+    "a failed play is not captured before stopStream, not tried again through PlaybackRetryPlan and the block's key before the dead plan, or the retry builds a request of its own",
+  );
+  // The kept paused place (item 6, 6e-3): written only through requestPlaceSave (the rate) from a pause and a settled step while paused, with the stream's channel and the settled media position; cleared on play, go-live, catch-up
+  // and by stopStream (every route off a paused place) except the restore's own start; loaded once, at the first tune of a launch with no deep link, with the lineup (an item that left the library is not tuned again); restored by
+  // the first airNow before any start; the player is held at its first frame unless Play came first. The store is called from these functions and nowhere else in the scene.
+  record(
+    "the kept paused place: saved through the rate limit from a pause and a settled step, cleared on play, go-live, catch-up and by stopStream except the restore, loaded once at launch and restored before any start, held at its first frame",
+    (() => {
+      const bare = (text) =>
+        text
+          .split("\n")
+          .filter((line) => !line.trim().startsWith("'"))
+          .join("\n");
+      const fnBody = (name) => {
+        const at = scene.search(new RegExp(`^(sub|function) ${name}\\(`, "m"));
+        if (at < 0) return "";
+        const rest = scene.slice(at);
+        return bare(rest.slice(0, rest.search(/^end (sub|function)/m)));
+      };
+      const apply = fnBody("applyTransport");
+      const request = fnBody("requestPlaceSave");
+      const save = fnBody("savePlaceNow");
+      const clear = fnBody("clearPlace");
+      const launch = fnBody("launchPlace");
+      const restore = fnBody("restoreAt");
+      const air = fnBody("airNow");
+      const stop = fnBody("stopStream");
+      const lineup = fnBody("onLineup");
+      const code = bare(scene);
+      const count = (re) => (code.match(re) || []).length;
+      const at = (t, b) => b.indexOf(t);
+      return (
+        /sendReport\(\{ type: "Paused", positionMs: currentPlayerMs\(\) \}\)\s+requestPlaceSave\(\)/.test(
+          apply,
+        ) &&
+        /else if action\.kind = "resume"\s+m\.pauseOnPlay = false\s+m\.video\.control = "resume"\s+sendReport\(\{ type: "Unpaused" \}\)\s+clearPlace\(\)/.test(
+          apply,
+        ) &&
+        /sendReport\(\{ type: "Seeked", toMs: action\.toMs \}\)\s+requestPlaceSave\(\)/.test(
+          apply,
+        ) &&
+        /action\.kind = "goLive" or action\.kind = "catchUp"\s+m\.pauseOnPlay = false\s+clearPlace\(\)\s+m\.transport = invalid\s+airNow\(invalid, true\)/.test(
+          apply,
+        ) &&
+        at("PausedPlaceSaveDelayMs(m.placeLastSaveMs, piNowMs())", request) >
+          -1 &&
+        at("PausedPlaceSaveDelayMs(m.placeLastSaveMs, piNowMs())", request) <
+          at("savePlaceNow()", request) &&
+        at("savePlaceNow()", request) <
+          at('m.placeTimer.control = "start"', request) &&
+        /if m\.transport = invalid or not m\.transport\.paused or m\.channel = invalid or placeAccount\(\) = invalid/.test(
+          request,
+        ) &&
+        /if m\.transport = invalid or not m\.transport\.paused or m\.air = invalid or account = invalid\s+return/.test(
+          save,
+        ) &&
+        /channelId: m\.air\.channelId, block: m\.transport\.block, mediaMs: PausedPlaceMedia\(m\.transport\.mediaMs, m\.transport\.block\), savedAtMs: clockNowMs\(\)/.test(
+          save,
+        ) &&
+        /m\.placeLastSaveMs = piNowMs\(\)\s+if text <> invalid\s+m\.placeKept = true\s+PausedPlaceStoreSave\(/.test(
+          save,
+        ) &&
+        /PausedPlaceStoreSave\(account\.lookup\("serverId"\), account\.lookup\("userId"\), text, clockNowMs\(\)\)/.test(
+          save,
+        ) &&
+        count(/PausedPlaceStoreSave\(/g) === 1 &&
+        count(/PausedPlaceStoreLoad\(/g) === 1 &&
+        count(/PausedPlaceStoreClear\(/g) === 1 &&
+        /sub clearPlace\(\)\s+m\.placeTimer\.control = "stop"\s+m\.placeKept = not PausedPlaceStoreClear\(\)\s*$/.test(
+          clear,
+        ) &&
+        !/placeClearPending/.test(code) &&
+        /PausedPlaceStoreLoad\(account\.lookup\("serverId"\), account\.lookup\("userId"\), nowMs\)/.test(
+          launch,
+        ) &&
+        /PausedPlaceLaunch\(text, PausedPlaceStoreEmpty\(\), m\.order, nowMs, m\.lineup\)/.test(
+          launch,
+        ) &&
+        /plan\.action = "restore"[\s\S]*m\.restorePlace = plan\.place[\s\S]*plan\.action = "clear"\s+clearPlace\(\)/.test(
+          launch,
+        ) &&
+        /if m\.restorePlace = invalid\s+clearPlace\(\)/.test(
+          fnBody("emitTuned"),
+        ) &&
+        /if PausedPlaceStopClears\(m\.placeKept, m\.leaving\)\s+clearPlace\(\)/.test(
+          stop,
+        ) &&
+        /playItem\(session, what, nowMs\)\s+if not m\.hasStream or m\.air = invalid or m\.air\.itemId <> block\.itemId or m\.air\.blockStartMs <> block\.startMs\s+clearPlace\(\)\s+return\s+end if\s+m\.placeKept = true/.test(
+          restore,
+        ) &&
+        at("clearPlace()", fnBody("endSession")) >
+          at("stopReporting()", fnBody("endSession")) &&
+        /m\.restorePlace = invalid/.test(fnBody("endSession")) &&
+        /m\.restorePlace = invalid/.test(fnBody("dropLineup")) &&
+        /m\.restorePlace = invalid\s+m\.channel = found/.test(
+          fnBody("onDeepLink"),
+        ) &&
+        at("hadLink = m.pendingLink <> invalid or m.linkSeen", lineup) > -1 &&
+        at("hadLink = m.pendingLink <> invalid or m.linkSeen", lineup) <
+          at("m.pendingLink = invalid", lineup) &&
+        /if previous = invalid\s+if not m\.launchPlaceDone and not hadLink\s+launchPlace\(\)\s+end if\s+m\.launchPlaceDone = true\s+end if\s+if previous = invalid or lost\s+showChannelCard\(\)\s+emitTuned\(\)/.test(
+          lineup,
+        ) &&
+        at("startReporting()", air) < at("m.restorePlace <> invalid", air) &&
+        at("m.restorePlace <> invalid", air) < at("PlaybackWhatNowIn(", air) &&
+        /if place\.channelId = m\.channel\.id\s+restoreAt\(session, place\)\s+return/.test(
+          air,
+        ) &&
+        /m\.placeKept = true\s+t = LiveTransportNew\([^\n]*\)\s+t\.mode = "behind"\s+t\.paused = true[\s\S]*m\.pauseOnPlay = true/.test(
+          restore,
+        ) &&
+        /if m\.pauseOnPlay or LiveTransportRepause\(m\.transport, state, m\.hasStream\)\s+m\.pauseOnPlay = false\s+m\.video\.control = "pause"/.test(
+          fnBody("onVideoState"),
+        ) &&
+        /m\.pauseOnPlay = false/.test(stop) &&
+        /action\.kind = "exit"\s+(?:stopReporting\(\)\s+)?cancelDead\(\)\s+m\.blockTimer\.control = "stop"\s+m\.leaving = true\s+m\.placeTimer\.control = "stop"\s+savePlaceNow\(\)\s+stopStream\(\)\s+m\.top\.exitRequested = true/.test(
+          fnBody("onGuideAction"),
+        ) &&
+        /m\.launchPlaceDone = false\s+m\.linkSeen = false/.test(
+          fnBody("endSession"),
+        ) &&
+        /sub onDeepLink\(\)\s+link = m\.top\.deepLink\s+if type\(link\) = "roAssociativeArray"\s+m\.linkSeen = true\s+end if/.test(
+          fnBody("onDeepLink"),
+        ) &&
+        !/m\.restoring/.test(code) &&
+        // The places that set the kept flag and the leaving flag are exactly these: a revert of stopStream to an unconditional clear, or another writer of either flag, fails here (the cold-launch test in
+        // registrybudget.test.brs is a MODEL of the order over the real policy, store and launch plan; these counts are what tie the scene to it).
+        count(/m\.placeKept = true/g) === 2 &&
+        count(/m\.placeKept = not PausedPlaceStoreClear\(\)/g) === 1 &&
+        count(/m\.placeKept = false/g) === 1 &&
+        count(/m\.leaving = true/g) === 1 &&
+        count(/m\.leaving = false/g) === 1 &&
+        count(/PausedPlaceStopClears\(/g) === 1 &&
+        count(/clearPlace\(\)/g) >= 6 &&
+        !/token|baseUrl|PlaybackContent|HttpHeaders/.test(
+          save + request + clear + launch + restore,
+        )
+      );
+    })(),
+    "the kept paused place is saved outside the rate limit, from a place other than a pause or a settled step, or with a channel or position other than the stream's settled one; not cleared on play, go-live, catch-up or by stopStream (except the restore); loaded or cleared from another place, loaded at more than the first launch or with a deep link, not given the lineup, not restored before a start or for another channel, not forgotten at sign-out, a dropped lineup or a deep link, or not held at its first frame (or held after Play)",
+  );
+  // The last channel (item 6f-1): Left while live goes to LastChannelTarget through flipTo (the card and banner now, the tune at the settle), flip is flipTo over GuideFlipStep, the settled channel is
+  // recorded in emitTuned, the memory is reset with the lineup, and Left is only taken after the guide and Channels guard, the rest-card keys and the transport keys (it never steals Left from them).
+  record(
+    "a Back the live screen took acts once: handleKey consumes its repeats and release first, holds it after the guard, and the Back that opens the guide does not hold",
+    (() => {
+      const keyAt = scene.search(/^function handleKey\(/m);
+      const k =
+        keyAt < 0
+          ? ""
+          : scene.slice(keyAt, scene.indexOf("\nend function", keyAt));
+      return (
+        /backStep = LiveBackStep\(m\.backHeld, key, press\)\s+if backStep <> "act"\s+m\.backHeld = backStep = "swallow"\s+return true\s+end if\s+if not press/.test(
+          k,
+        ) &&
+        /if m\.guideOpen or m\.channelsOpen\s+[^]*?return false\s+end if\s+m\.backHeld = key = "back"/.test(
+          k,
+        ) &&
+        /else if key = "back"\s+m\.backHeld = false\s+if GuideSceneBack\(false\) = "openGuide"/.test(
+          k,
+        )
+      );
+    })(),
+    "handleKey does not consume a held Back's repeats and release, or a Back that opens the guide leaves the hold set (its release never comes back here)",
+  );
+  record(
+    "Left while live is the last channel: after the overlay guard and the transport keys, through flipTo; the settled channel is recorded; a dropped lineup forgets it",
+    (() => {
+      const keyAt = scene.search(/^function handleKey\(/m);
+      const keyBody =
+        keyAt < 0
+          ? ""
+          : scene.slice(keyAt, scene.indexOf("\nend function", keyAt));
+      const at = (t, b) => b.indexOf(t);
+      return (
+        keyBody !== "" &&
+        at("if m.guideOpen or m.channelsOpen", keyBody) > -1 &&
+        at("if m.guideOpen or m.channelsOpen", keyBody) <
+          at(
+            "LastChannelKeyIs(key, LiveTransportIsBehind(m.transport))",
+            keyBody,
+          ) &&
+        at("if transportKey(key)", keyBody) <
+          at(
+            "LastChannelKeyIs(key, LiveTransportIsBehind(m.transport))",
+            keyBody,
+          ) &&
+        at(
+          "LastChannelKeyIs(key, LiveTransportIsBehind(m.transport))",
+          keyBody,
+        ) < at('if key = "up"', keyBody) &&
+        /target = LastChannelTarget\(m\.lastChannel, m\.order\)\s+if target <> invalid\s+(?:'[^\n]*\n\s+)?flipTo\(target\)\s+m\.settleTimer\.control = "stop"\s+onSettled\(\)\s+return true\s+end if\s+return false/.test(
+          keyBody,
+        ) &&
+        at("LoadStateRestKey(m.mode, m.loadState, key)", keyBody) > -1 &&
+        at("LoadStateRestKey(m.mode, m.loadState, key)", keyBody) <
+          at(
+            "LastChannelKeyIs(key, LiveTransportIsBehind(m.transport))",
+            keyBody,
+          ) &&
+        /if m\.channel = invalid or target = invalid\s+return/.test(
+          subOf(scene, "flipTo"),
+        ) &&
+        /flipTo\(GuideFlipStep\(m\.order, m\.channel\.number, direction\)\)/.test(
+          subOf(scene, "flip"),
+        ) &&
+        /m\.lastChannel = LastChannelTuned\(m\.lastChannel, m\.channel\.id\)/.test(
+          subOf(scene, "emitTuned"),
+        ) &&
+        /m\.lastChannel = LastChannelNew\(\)/.test(
+          subOf(scene, "dropLineup"),
+        ) &&
+        /m\.lastChannel = LastChannelNew\(\)/.test(subOf(scene, "init"))
+      );
+    })(),
+    "Left while live is taken before the overlay guard or the transport keys, does not go through flipTo, or the last channel is not recorded at the settle or forgotten with the lineup",
+  );
+  // PausedPlaceWholeText (item 6, 6e-3 review): a Double through CInt is a 24 bit Float on a device, and the headless interpreter has an exact CInt, so no test here can show the failure. Only the SHAPE can be pinned: the pieces
+  // are below 10000 (a divisor of 10000#, four digits of padding) and nothing hands CInt a big value. The stored text read back on the stick is the device job.
+  record(
+    "PausedPlaceWholeText builds the text from pieces below 10000 and never hands CInt a large Double",
+    (() => {
+      const text = fs.readFileSync(
+        path.join(root, "src", "source", "playback", "PausedPlace.bs"),
+        "utf-8",
+      );
+      const at = text.search(/^function PausedPlaceWholeText\(/m);
+      if (at < 0) return false;
+      const body = text.slice(at, text.indexOf("\nend function", at));
+      const code = text
+        .split("\n")
+        .filter((line) => !line.trim().startsWith("'"))
+        .join("\n");
+      return (
+        /high = PausedPlaceFloorDiv\(rest, 10000#\)/.test(body) &&
+        /piece = CInt\(rest - high \* 10000#\)\.toStr\(\)/.test(body) &&
+        /while len\(piece\) < 4/.test(body) &&
+        /if value < 0#\s+return "0"/.test(body) &&
+        (code.match(/CInt\(/g) || []).length === 2 &&
+        !/CInt\(value/.test(code) &&
+        !/100000000#/.test(code)
+      );
+    })(),
+    "PausedPlaceWholeText no longer builds the text from pieces below 10000, or a CInt of a large Double is back in PausedPlace.bs",
+  );
+  // The guide's Exit ends the channel (device finding on the stick: Select on Exit stopped the stream and left the channel on the guide). The cause could not be shown from the source alone, so the path is made robust at both ends
+  // and traced: LiveScene's exitRequested notifies on EVERY set (alwaysNotify, so an already-true field cannot hide a second press), main.bs observes the live scene's own field AS WELL AS the scene's alias of it and leaves its loop
+  // on ExitRequestIs (the debug trace names the node that delivered it), and the scene's exit branch sets the field last, after the stream is stopped.
+  record(
+    "the guide's Exit sets exitRequested (alwaysNotify) and main.bs observes it on the live scene and on the scene's alias",
+    (() => {
+      const mainSource = fs.readFileSync(
+        path.join(root, "src", "source", "main.bs"),
+        "utf-8",
+      );
+      const sceneXml2 = fs.readFileSync(
+        path.join(root, "src", "components", "LiveScene.xml"),
+        "utf-8",
+      );
+      const mainScene = fs.readFileSync(
+        path.join(root, "src", "components", "MainScene.xml"),
+        "utf-8",
+      );
+      const exitBranch = scene.slice(
+        scene.indexOf('action.kind = "exit"'),
+        scene.indexOf("\n    end if", scene.indexOf('action.kind = "exit"')),
+      );
+      return (
+        /<field id="exitRequested" type="boolean" value="false" alwaysNotify="true" \/>/.test(
+          sceneXml2,
+        ) &&
+        /<field id="exitRequested" type="boolean" alias="live\.exitRequested" \/>/.test(
+          mainScene,
+        ) &&
+        /scene\.observeField\("exitRequested", port\)/.test(mainSource) &&
+        /live = scene\.findNode\("live"\)\s+if live <> invalid\s+live\.observeField\("exitRequested", port\)\s+end if/.test(
+          mainSource,
+        ) &&
+        /if ExitRequestIs\(msg\.getField\(\), msg\.getData\(\)\)\s+JfDebugTrace\("main:exit:requested", \{ reason: JfDebugWord\(msg\.getNode\(\)\) \}, 0\)\s+exit while/.test(
+          mainSource,
+        ) &&
+        !/msg\.getData\(\) = true/.test(mainSource) &&
+        /stopStream\(\)\s+m\.top\.exitRequested = true\s+JfDebugTrace\("scene:exit:set", invalid, 0\)\s*$/.test(
+          exitBranch,
+        ) &&
+        (scene.match(/m\.top\.exitRequested = true/g) || []).length === 1
+      );
+    })(),
+    "the guide's Exit no longer sets exitRequested last in its branch, the field lost alwaysNotify, main.bs stopped observing the live scene's own field or the scene's alias, or main.bs decides the exit event without ExitRequestIs",
+  );
+  // Device finding (stick, main b056829): a step while paused seeks, and the seek made the player play on while the transport still said paused. The rule that reconciles them is LiveTransportRepause (tested directly); here only
+  // that the player's "playing" asks it, in the same branch that pauses a restored place again.
+  record(
+    "the player's playing state asks LiveTransportRepause and pauses again (source-pinned)",
+    (() => {
+      const at = scene.indexOf('else if state = "playing"');
+      const body = scene.slice(
+        at,
+        scene.indexOf('else if state = "buffering"', at),
+      );
+      return /if m\.pauseOnPlay or LiveTransportRepause\(m\.transport, state, m\.hasStream\)\s+(?:'.*\n\s*)*m\.pauseOnPlay = false\s+m\.video\.control = "pause"\s+sendReport\(\{ type: "Paused", positionMs: currentPlayerMs\(\) \}\)/.test(
+        body,
+      );
+    })(),
+    "(source-pinned) the player's playing state no longer pauses again while the transport is paused (a step's seek makes the picture run on under a Paused label); the stick is the only real behavioural check of it",
+  );
+  // Item details for the info panel (a new authenticated request path): the request carries the token in the header only (authHeader), asks for nothing but the overview and genres, and the parser and its text cleaners
+  // log nothing (no print and no JfDebug call), so no id or text from the server can reach a log.
+  record(
+    "the item details request is token-bearing with only the overview and genres, and its parser and cleaners log nothing",
+    (() => {
+      const strip = (text) =>
+        text
+          .split("\n")
+          .filter((line) => !line.trim().startsWith("'"))
+          .join("\n");
+      const wire = strip(
+        fs.readFileSync(
+          path.join(root, "src", "source", "jellyfin", "JfItemsWire.bs"),
+          "utf-8",
+        ),
+      );
+      const requests = strip(
+        fs.readFileSync(
+          path.join(root, "src", "source", "jellyfin", "JfRequests.bs"),
+          "utf-8",
+        ),
+      );
+      const part = wire.slice(wire.indexOf("function JfMaxOverviewChars"));
+      const req = requests.slice(
+        requests.indexOf("function JfReqItemDetails"),
+        requests.indexOf(
+          "end function",
+          requests.indexOf("function JfReqItemDetails"),
+        ),
+      );
+      return (
+        part.length > 1000 &&
+        !/\bprint\b|JfDebug|\.log\b/i.test(part) &&
+        /\[\["userId", user\], \["fields", "Overview,Genres"\]\], invalid, "authHeader", invalid/.test(
+          req,
+        )
+      );
+    })(),
+    "the item details request is not token-bearing in the header only, asks for more than the overview and genres, or the details parser or its cleaners print or trace",
+  );
+  // Device finding (Streaming Stick, firmware 15.3.4, main 44390fb): a scene.findNode before screen.show() in Main() blocks forever (the exit log says "roSGNode.FindNode: Rendezvous aborted for Scene") and the channel hangs on the
+  // splash. So in Main() no findNode of the scene may come before screen.show(), and the only scene call before it is the observer of the scene's own exitRequested alias (which e2367f2 ran fine on the stick).
+  record(
+    "main.bs calls screen.show() before any findNode, and the only scene call before it is the exitRequested observer",
+    (() => {
+      const code = fs
+        .readFileSync(path.join(root, "src", "source", "main.bs"), "utf-8")
+        .split("\n")
+        .filter((line) => !line.trim().startsWith("'"))
+        .join("\n");
+      const show = code.indexOf("screen.show()");
+      const firstFind = code.indexOf("findNode(");
+      if (
+        show < 0 ||
+        firstFind < 0 ||
+        code.indexOf("screen.show()", show + 1) >= 0
+      )
+        return false;
+      const before = code.slice(0, show);
+      const sceneCalls = before.match(/\bscene\.\w+/g) || [];
+      return (
+        show < firstFind &&
+        sceneCalls.length === 1 &&
+        /scene\.observeField\("exitRequested", port\)/.test(before) &&
+        /screen\.show\(\)\s+(.*\n)*\s*live = scene\.findNode\("live"\)\s+if live <> invalid\s+live\.observeField\("exitRequested", port\)\s+end if/.test(
+          code,
+        )
+      );
+    })(),
+    "main.bs looks a node up on the scene before screen.show() (it hangs the channel on the splash on a Streaming Stick), has another scene call before show(), or lost the live scene's exit observer after it",
+  );
+  // Channel marks, slice B2 (the drawing, SOURCE-PINNED: the nodes cannot run headless; these pins catch a deletion or a rewiring, not wrong pixels, which the stick checks): the logo comes only through the strict index (MarkUriOf), and ONLY ChannelMark.bs
+  // assigns a uri; the guide draws its row marks from one pool of nodes that is only SET; the banner reads hasLogo; the panel's mark exists only for a panel about a channel; Main() warms the index; and the 112 px shift is the number the layouts use.
+  record(
+    "the marks are drawn on the guide tile and box, the banner, the Channels list and its panels, only through the strict index, from nodes that are made once (source-pinned)",
+    (() => {
+      const read = (...p) =>
+        fs.readFileSync(path.join(root, "src", ...p), "utf-8");
+      const code = (t) =>
+        t
+          .split("\n")
+          .filter((line) => !line.trim().startsWith("'"))
+          .join("\n");
+      const comps = fs
+        .readdirSync(path.join(root, "src", "components"))
+        .filter((f) => /\.(bs|xml)$/.test(f));
+      const noUriElsewhere = comps
+        .filter(
+          (f) =>
+            f !== "ChannelMark.bs" &&
+            f !== "StanArt.bs" &&
+            f !== "UserGuideQr.bs",
+        )
+        .every((f) => {
+          const text = code(read("components", f)).replace(
+            /<!--[\s\S]*?-->/g,
+            "",
+          );
+          return !/\.uri\s*=|\buri\s*:|<(Poster|MaskGroup)\b[^>]*\buri=/i.test(
+            text.replace(/<script[^>]*>/g, ""),
+          );
+        });
+      const noPath = (t) => !/pkg:\/images|channelmarks/i.test(t);
+      const allSrc = [];
+      const walk = (dir, rel) => {
+        for (const e of fs.readdirSync(path.join(root, "src", dir), {
+          withFileTypes: true,
+        })) {
+          const next = path.join(dir, e.name);
+          if (e.isDirectory()) walk(next, `${rel}${e.name}/`);
+          else if (/\.(bs|brs)$/.test(e.name))
+            allSrc.push({ name: `${rel}${e.name}`, text: code(read(next)) });
+        }
+      };
+      walk("components", "components/");
+      walk("source", "source/");
+      const mark = code(read("components", "ChannelMark.bs"));
+      const assets = code(read("source", "platform", "MarkAssets.bs"));
+      const marks = code(read("source", "ui", "ChannelMarks.bs"));
+      const guide = code(read("components", "GuideOverlay.bs"));
+      const banner = code(read("components", "ChannelBanner.bs"));
+      const channels = code(read("components", "ChannelsOverlay.bs"));
+      const task = code(read("components", "ChannelsTask.bs"));
+      const main = code(read("source", "main.bs"));
+      const markXml = read("components", "ChannelMark.xml");
+      const bannerXml = read("components", "ChannelBanner.xml");
+      const guideModel = read("source", "ui", "GuideModel.bs");
+      const shift = Number(
+        /function GuideBannerMarkShift\(\) as integer\s+return (\d+)/.exec(
+          guideModel,
+        )?.[1],
+      );
+      return (
+        noUriElsewhere &&
+        /m\.logo\.uri = uri/.test(mark) &&
+        /else\s+m\.logo\.uri = ""/.test(mark) &&
+        /uri = MarkUriOf\(m\.index, m\.top\.markKey\)/.test(mark) &&
+        noPath(mark) &&
+        noPath(guide) &&
+        noPath(banner) &&
+        noPath(channels) &&
+        noPath(assets) &&
+        (assets.match(/GetDirectoryListing\(/g) || []).length === 1 &&
+        allSrc.filter((f) => /GetDirectoryListing\(/.test(f.text)).length ===
+          1 &&
+        !allSrc.some((f) => /\bListDir\b/.test(f.text)) &&
+        /try\s+source = files[\s\S]*catch error\s+names = \[\]\s+end try/.test(
+          assets,
+        ) &&
+        /source\.GetDirectoryListing\(MarkAssetsFolder\(\)\)/.test(assets) &&
+        /return "pkg:\/images\/channelmarks\/"/.test(marks) &&
+        allSrc
+          .filter((f) => /addFields\(/.test(f.text))
+          .map((f) => f.name)
+          .sort()
+          .join() === "source/main.bs,source/platform/MarkAssets.bs" &&
+        (marks.match(/MarkAssetsFolder\(\) \+ index\[key\]/g) || []).length ===
+          1 &&
+        /if index\.count\(\) > 0\s+globalNode\.addFields/.test(assets) &&
+        !/addFields/.test(mark + guide + banner + channels + task) &&
+        /MarkAssetWarm\(screen\.getGlobalNode\(\)\)/.test(main) &&
+        !/print |JfDebug/.test(mark + assets) &&
+        /<Poster id="logo"[^>]*visible="false"/.test(markXml) &&
+        /<field id="hasLogo" type="boolean" value="false" \/>/.test(markXml) &&
+        /placeRowMark\(slot, top \+ 14, row, numberColor\)/.test(guide) &&
+        /while m\.markPool\.count\(\) <= slot\s+node = MarkNodeNew\(216, 0\)/.test(
+          guide,
+        ) &&
+        !/CreateObject\("roSGNode", "ChannelMark"\)/.test(
+          guide + channels + banner,
+        ) &&
+        !/row\.name/.test(
+          guide.slice(
+            guide.indexOf("sub renderRow"),
+            guide.indexOf("sub renderCell"),
+          ),
+        ) &&
+        /m\.channelMark\.markKey = markText\(boxRow\.lookup\("markKey"\)\)/.test(
+          guide,
+        ) &&
+        /lines = GuideDetailLines\(shift\)/.test(guide) &&
+        /m\.channelLine\.width = lines\.channelLine\.width/.test(guide) &&
+        /m\.detailTitle\.width = lines\.title\.width/.test(guide) &&
+        /m\.detailSubtitle\.width = lines\.subtitle\.width/.test(guide) &&
+        /m\.mark\.markKey = bannerText\(info, "markKey"\)\s+m\.mark\.initials = bannerText\(info, "initials"\)/.test(
+          banner,
+        ) &&
+        /m\.mark\.observeField\("hasLogo", "onHasLogo"\)/.test(banner) &&
+        /sub onHasLogo\(\)\s+m\.name\.visible = not m\.mark\.hasLogo/.test(
+          banner,
+        ) &&
+        (banner.match(/m\.name\.visible =/g) || []).length === 1 &&
+        /m\.retried = true\s+m\.index = MarkAssetBuildIndex\(\)/.test(mark) &&
+        /MarkShouldRetry\(m\.index, m\.top\.markKey, m\.retried\)/.test(mark) &&
+        !/MarkAssets/.test(bannerXml) &&
+        /slot\.mark\.markKey = entry\.markKey/.test(channels) &&
+        /mark: MarkNodeNew\(216, 4\)/.test(channels) &&
+        /m\.panelMark = MarkNodeNew\(0, 0\)/.test(channels) &&
+        /markKey = invalid\s+if type\(panel\.id\)/.test(task) &&
+        /markKey: MarkKeyText\(row\.markKey\), initials: MarkInitialsOf\(row\.name\)/.test(
+          task,
+        ) &&
+        (task.match(/markKey: markKey, initials: initials/g) || []).length ===
+          2 &&
+        // the one shift every layout uses: the banner's number sits at 128 + it, its name label starts at 290 + it, the guide's detail lines at 96 + it, the Channels panel's title at 24 + it inside the panel
+        shift === 112 &&
+        new RegExp(
+          `<Label id="number" translation="\\[${128 + shift}, 796\\]"`,
+        ).test(bannerXml) &&
+        new RegExp(
+          `<Label id="name" translation="\\[${290 + shift}, 806\\]"`,
+        ).test(bannerXml) &&
+        new RegExp(
+          `titleX = x \\+ 24 \\+ ${shift}\\s+titleWidth = 596 - ${shift}`,
+        ).test(channels)
+      );
+    })(),
+    "(source-pinned) a mark surface lost its ChannelMark or pool, a component other than ChannelMark.bs assigns a uri or names the package folder, the guide tile draws the name again, the guide's lines widths changed (the channel line must stay 700 - shift, ending before the clock), the banner hides the name without a logo or lists the folder itself, Main() stopped warming the index (or a Task could add fields), a panel about no channel draws a mark, or the 112 px shift of the banner, the guide lines and the Channels panel are no longer one number",
+  );
+  // Stick finding on #241 (source-pinned): the transport timer also reconciles a paused transport with a playing player, not only the player's own "playing" event.
+  record(
+    "the transport timer repauses a player that plays under a paused transport (source-pinned)",
+    (() => {
+      const at = scene.indexOf("sub onTransportTimer()");
+      const body = scene.slice(at, scene.indexOf("end sub", at));
+      return /LiveTransportRepause\(m\.transport, m\.video\.state, m\.hasStream\)\s+m\.video\.control = "pause"\s+sendReport\(\{ type: "Paused", positionMs: currentPlayerMs\(\) \}\)/.test(
+        body.replace(/\n\s*'[^\n]*/g, ""),
+      );
+    })(),
+    "(source-pinned) onTransportTimer no longer pauses a player that plays under a paused transport",
+  );
+  // The stand-in's debug trace words (source-pinned; debug builds only, compiled to nothing in a release): the testers read them to see the run. Every one is a fixed word and a number, never an id, a title, an address or a time of day.
+  record(
+    "the stand-in run and its task trace every step in fixed words and numbers only (source-pinned)",
+    (() => {
+      const code = (f) =>
+        fs
+          .readFileSync(path.join(root, "src", "components", f), "utf-8")
+          .split("\n")
+          .filter((line) => !line.trim().startsWith("'"))
+          .join("\n");
+      const scene = code("LiveStandIn.bs");
+      const task = code("LineupTask.bs");
+      const lines = [
+        ...(scene + task).matchAll(
+          /JfDebugTrace\("(?:standin|lineup:build)[^\n]*\)/g,
+        ),
+      ].map((m) => m[0]);
+      const words = [
+        "standin:begin",
+        "standin:minutesleft",
+        "standin:sent",
+        "standin:waiting",
+        "standin:answer",
+        "standin:stale",
+        "standin:held",
+        "standin:pieces",
+        "standin:piecefailed",
+        "standin:pieceend",
+        "standin:giveup",
+        "standin:notwanted",
+        "standin:task:store",
+        "standin:task:answer",
+        "standin:task:held",
+        "lineup:buildstart",
+        "lineup:buildms",
+      ];
+      const text = scene + task;
+      return (
+        words.every((w) => text.includes(`JfDebugTrace("${w}"`)) &&
+        /JfDebugTrace\("standin:" \+ JfDebugWord\(action\.kind\)/.test(scene) &&
+        lines.length >= 18 &&
+        lines.every(
+          (l) =>
+            !/\b(channelId|itemId|exclude|title|name|url|token|piece\.id|\.id\b)/.test(
+              l.replace(/JfDebugTrace\("[a-z:]+"/, ""),
+            ),
+        )
+      );
+    })(),
+    "a stand-in trace word is missing (begin, sent, waiting, answer, stale, held, the run's action, pieces, piece failed or ended, give up, the task's store, answer time and held store, the lineup build time), or a trace line names an id, a title, a time of day or an address",
+  );
+  // The info panel's details (the scene side of the fetch): one ItemDetailsTask per open, asked only for the playing item's id with a session, dropped by every close, an answer read only from that task while the panel is open on the
+  // same item, the cache bounded and cleared with the lineup, and nothing but the item id and cancel ever set on the task.
+  record(
+    "the scene fetches the info panel's details with one ItemDetailsTask per open, drops it on every close and reads an answer only while the panel is open on the same item",
+    (() => {
+      const bare2 = (text) =>
+        text
+          .split("\n")
+          .filter((line) => !line.trim().startsWith("'"))
+          .join("\n");
+      const fn2 = (name) => {
+        const at = scene.search(new RegExp(`^(sub|function) ${name}\\(`, "m"));
+        if (at < 0) return "";
+        const rest = scene.slice(at);
+        return bare2(rest.slice(0, rest.search(/^end (sub|function)/m)));
+      };
+      const start = fn2("startDetails");
+      const result = fn2("onDetailsResult");
+      return (
+        (scene.match(/CreateObject\("roSGNode", "ItemDetailsTask"\)/g) || [])
+          .length === 1 &&
+        /stopDetails\(\)\s+m\.infoItemId = invalid/.test(start) &&
+        /activeSession\(\) = invalid\s+m\.infoPanel\.more = \{ loading: false \}\s+return/.test(
+          start,
+        ) &&
+        /task\.itemId = id\s+task\.observeField\("result", "onDetailsResult"\)/.test(
+          start,
+        ) &&
+        /task\.control = "RUN"/.test(start) &&
+        (start.match(/task\.\w+ =/g) || []).every((u) =>
+          /task\.(itemId|control) =/.test(u),
+        ) &&
+        /<Label id="hint"[^>]*text="Back to close"/.test(
+          fs.readFileSync(
+            path.join(root, "src", "components", "InfoPanel.xml"),
+            "utf-8",
+          ),
+        ) &&
+        /m\.infoOpen = false\s+m\.infoPanel\.visible = false\s+stopDetails\(\)/.test(
+          fn2("closeInfo"),
+        ) &&
+        /unobserveField\("result"\)\s+m\.detailsTask\.cancel = true\s+m\.detailsTask\.control = "STOP"/.test(
+          fn2("stopDetails"),
+        ) &&
+        /isSameNode\(m\.detailsTask\)/.test(result) &&
+        /outcome = InfoPanelDetailsOutcome\(m\.infoOpen, m\.infoItemId, result, m\.detailsCache\)\s+if not outcome\.apply\s+return\s+end if\s+m\.detailsCache = outcome\.cache\s+m\.infoPanel\.more = outcome\.more/.test(
+          result,
+        ) &&
+        // the fetch is for the item the card's own title belongs to (GuideDetailsFor's itemId), never m.air
+        /sub startDetails\(id as dynamic\)/.test(scene) &&
+        /m\.infoItemId = id\n/.test(start) &&
+        !/m\.air/.test(start) &&
+        /startDetails\(info\.details\.lookup\("itemId"\)\)/.test(
+          fn2("openInfo"),
+        ) &&
+        /m\.detailsCache = \{\}/.test(fn2("dropLineup")) &&
+        /m\.detailsTask\.observeField|print /.test(start + result) === false
+      );
+    })(),
+    "the scene starts the details fetch other than once per open for the playing item with a session, keeps the task after a close, reads an answer when the panel is closed or open on another item, sets anything but the item id on the task, or never bounds or clears the cache",
+  );
+  // The program info (item 6, 6f-2b part 2): modal while up (before the transport keys), opened by Right while live (after them, before the last channel, with a paused transport counting as behind), closed by every route that changes
+  // what is on or what owns the keys, content from InfoPanelFor (the guide panel's own details); the component takes no focus and its scroll action notifies on every set.
+  record(
+    "the program info is modal, opens on Right while live through InfoPanelBehind, closes on every route off the picture and shows InfoPanelFor's details",
+    (() => {
+      const bare = (text) =>
+        text
+          .split("\n")
+          .filter((line) => !line.trim().startsWith("'"))
+          .join("\n");
+      const fnBody = (name) => {
+        const at = scene.search(new RegExp(`^(sub|function) ${name}\\(`, "m"));
+        if (at < 0) return "";
+        const rest = scene.slice(at);
+        return bare(rest.slice(0, rest.search(/^end (sub|function)/m)));
+      };
+      const hk = fnBody("handleKey");
+      const at = (t, b) => b.indexOf(t);
+      const panelXml = fs.readFileSync(
+        path.join(root, "src", "components", "InfoPanel.xml"),
+        "utf-8",
+      );
+      const liveXml = fs.readFileSync(
+        path.join(root, "src", "components", "LiveScene.xml"),
+        "utf-8",
+      );
+      return (
+        at("if m.guideOpen or m.channelsOpen", hk) > -1 &&
+        at("if m.guideOpen or m.channelsOpen", hk) <
+          at(
+            "InfoPanelKeyRoute(m.infoOpen, m.guideOpen, m.channelsOpen, m.hasStream, m.transport, key)",
+            hk,
+          ) &&
+        at("InfoPanelKeyRoute(", hk) < at('if route = "modal"', hk) &&
+        at('if route = "modal"', hk) < at('if route = "show"', hk) &&
+        at('if route = "show"', hk) < at("if transportKey(key)", hk) &&
+        at("if transportKey(key)", hk) < at("LastChannelKeyIs(", hk) &&
+        /if route = "modal"\s+if InfoPanelSwallowsKey\(key, m\.infoRightHeld\)\s+return true\s+end if\s+act = InfoPanelKey\(key, m\.infoPanel\.scrollable\)\s+if act = "close"\s+closeInfo\(\)\s+else if act <> "none"\s+m\.infoPanel\.scrollAction = act\s+end if\s+return true\s+end if/.test(
+          hk,
+        ) &&
+        /if route = "show"\s+return openInfo\(\)\s+end if/.test(hk) &&
+        /if route = "modal"\s+if InfoPanelSwallowsKey\(key, m\.infoRightHeld\)\s+return true\s+end if\s+act = InfoPanelKey/.test(
+          hk,
+        ) &&
+        /m\.infoRightHeld = InfoPanelHeldAfter\(m\.infoRightHeld, key, press\)/.test(
+          hk,
+        ) &&
+        /m\.infoRightHeld = true\s+m\.infoPanel\.visible = true\s+m\.infoPanel\.details = info\.details/.test(
+          fnBody("openInfo"),
+        ) &&
+        !/m\.top\.visible = true/.test(
+          fs.readFileSync(
+            path.join(root, "src", "components", "InfoPanel.bs"),
+            "utf-8",
+          ),
+        ) &&
+        !/InfoPanelOpensOn|InfoPanelBehind/.test(hk) &&
+        /function openInfo\(\) as boolean\s+if not m\.hasStream or m\.transport = invalid\s+return false\s+end if\s+channelId = invalid/.test(
+          fnBody("openInfo"),
+        ) &&
+        /info = InfoPanelFor\(m\.model, channelId, sittingNowMs\(\), m\.offsetMinutes\)\s+if not info\.ok\s+return false\s+end if\s+m\.infoOpen = true\s+m\.infoRightHeld = true\s+m\.infoPanel\.visible = true\s+m\.infoPanel\.details = info\.details/.test(
+          fnBody("openInfo"),
+        ) &&
+        /m\.infoOpen = false\s+m\.infoPanel\.visible = false/.test(
+          fnBody("closeInfo"),
+        ) &&
+        [
+          "flipTo",
+          "emitTuned",
+          "dropLineup",
+          "openGuide",
+          "openChannels",
+          "openEmptyGuide",
+          "onStreamChanged",
+          "onVideoState",
+          "stopStream",
+        ].every((name) => /closeInfo\(\)/.test(fnBody(name))) &&
+        // Every place the stream is dropped without stopStream closes the info beside it, and a programme boundary (airNow, playItem) goes through stopStream.
+        /m\.hasStream = false\s+closeInfo\(\)/.test(
+          fnBody("onStreamChanged"),
+        ) &&
+        /m\.hasStream = false\s+closeInfo\(\)/.test(fnBody("onVideoState")) &&
+        /stopStream\(\)\s+showChannelTuning\(\)/.test(fnBody("airNow")) &&
+        /\n    stopStream\(\)\n    if what\.action = "hold"/.test(
+          fnBody("airNow"),
+        ) &&
+        /result = PlaybackContent\(input, what\.offsetMs\)\s+stopStream\(\)/.test(
+          fnBody("playItem"),
+        ) &&
+        /m\.measureTimer\.control = "stop"/.test(
+          fs.readFileSync(
+            path.join(root, "src", "components", "InfoPanel.bs"),
+            "utf-8",
+          ),
+        ) &&
+        !/setFocus|focusable|observeField\("focusedChild"/.test(
+          panelXml +
+            fs.readFileSync(
+              path.join(root, "src", "components", "InfoPanel.bs"),
+              "utf-8",
+            ),
+        ) &&
+        /<field id="scrollAction" type="string" alwaysNotify="true" onChange="onScroll" \/>/.test(
+          panelXml,
+        ) &&
+        /<InfoPanel id="info" \/>/.test(liveXml) &&
+        /pkg:\/source\/ui\/InfoPanel\.bs/.test(liveXml)
+      );
+    })(),
+    "the program info is not modal before the transport keys, opens on another key or without InfoPanelBehind, is not closed on a flip, a tune, a dropped lineup, the guide, Channels or a stopped stream, or the panel takes focus",
+  );
+  // Left and Right scrub while paused and OK plays (item 6, 6f-2a): the scene asks the ONE pure route (LiveTransportKeyRoute, tested directly) in transportKey and the key-up path asks LiveTransportKeyIsStep under the press's guards.
+  // Only a loose guard is pinned here: the route is asked, nothing else decides the transport keys, and the release is guarded like the press.
+  record(
+    "the transport keys go through LiveTransportKeyRoute and their release through LiveTransportKeyIsStep with the press's guards",
+    (() => {
+      const bare = (text) =>
+        text
+          .split("\n")
+          .filter((line) => !line.trim().startsWith("'"))
+          .join("\n");
+      const tkAt = scene.search(/^function transportKey\(/m);
+      const tk =
+        tkAt < 0
+          ? ""
+          : bare(scene.slice(tkAt, scene.indexOf("\nend function", tkAt)));
+      const hkAt = scene.search(/^function handleKey\(/m);
+      const hk =
+        hkAt < 0
+          ? ""
+          : bare(scene.slice(hkAt, scene.indexOf("\nend function", hkAt)));
+      return (
+        /route = LiveTransportKeyRoute\(m\.transport, key\)/.test(tk) &&
+        /if m\.transport = invalid or not m\.hasStream\s+return false/.test(
+          tk,
+        ) &&
+        !/key = "(play|rewind|replay|fastforward|OK|left|right)"/.test(tk) &&
+        /LiveTransportKeyIsStep\(key\) and m\.transport <> invalid and m\.hasStream and not m\.guideOpen and not m\.channelsOpen/.test(
+          hk,
+        ) &&
+        /applyTransport\(LiveTransportStepReleased\(m\.transport, sittingNowMsFine\(\)\)\)/.test(
+          hk,
+        )
+      );
+    })(),
+    "a transport key is decided somewhere other than LiveTransportKeyRoute, or the release of a step key is decided from the transport's state or lacks the press's guards",
+  );
+  // The empty guide says Fire's words (GuideEmptyText), not a literal of its own.
+  record(
+    "the guide overlay's empty-grid text is GuideEmptyText(), not a literal",
+    /GuideEmptyText\(\)/.test(strip("GuideOverlay.bs")) &&
+      !/Nothing is on right now/.test(strip("GuideOverlay.bs")),
+    "GuideOverlay.bs draws its own empty-guide text instead of GuideEmptyText()",
+  );
+  // The grid rebuilds at the guide's own minute-aligned tick (item B2): the guide's tick rebuilds through one gated rebuildModel (the 60 s timer is stopped while the guide is open and restarts on close for the time left), a model that missed a block end is retried
+  // each second with no gap, the seconds are set BEFORE the rebuild that reads them, the new model re-arms the tick, and the overlay tells the scene where its viewport is.
+  const guideTickBody = subOf(scene, "onGuideClockTimer");
+  const lineupBody = subOf(scene, "onLineup");
+  const inOrder = (text, parts) => {
+    let at = -1;
+    return parts.every((part) => {
+      const found = text.indexOf(part, at + 1);
+      if (found < 0) return false;
+      at = found;
+      return true;
+    });
+  };
+  record(
+    "the minute rebuild: onTick and the guide's tick rebuild through the gated rebuildModel (stale retries capped, no gap; seconds before the rebuild), onLineup re-arms after replacing the model, the 60 s timer stops while the guide is open and restarts (stop, duration, start) on close only for a guide that was open, both openers reset the viewport slot and the retries",
+    /rebuildModel\(50000#\)/.test(subOf(scene, "onTick")) &&
+      inOrder(subOf(scene, "onTick"), [
+        "m.tickTimer.duration <> 60",
+        'm.tickTimer.control = "stop"',
+        "m.tickTimer.duration = 60",
+        'm.tickTimer.control = "start"',
+        "rebuildModel(50000#)",
+      ]) &&
+      inOrder(guideTickBody, [
+        "m.guide.nowSeconds = clockNowSeconds()",
+        "GuideStaleRetryDelayMs(GuideModelStale(m.model, clockNowSeconds()), m.staleRetries)",
+        "rebuildModel(gapMs)",
+        "armGuideClock()",
+      ]) &&
+      inOrder(subOf(scene, "armGuideClock"), [
+        "GuideNextTickDelayMs(m.model, guideViewportStartMs(), clockNowMsFine())",
+        "GuideStaleRetryDelayMs(GuideModelStale(m.model, clockNowSeconds()), m.staleRetries)",
+        "m.staleRetries = m.staleRetries + 1",
+        "delayMs = retryMs",
+        "m.guideClockTimer.duration = delayMs / 1000#",
+      ]) &&
+      /GuideRebuildDue\(m\.lastRebuildMs, nowMs, gapMs\)/.test(
+        subOf(scene, "rebuildModel"),
+      ) &&
+      /m\.lastRebuildMs = nowMs\s+startLineupTask\(\)/.test(
+        subOf(scene, "rebuildModel"),
+      ) &&
+      inOrder(lineupBody, [
+        "m.guide.model = m.model",
+        "m.staleRetries = 0",
+        "if m.guideOpen",
+        "armGuideClock()",
+      ]) &&
+      /if m\.guideOpen\s+armGuideClock\(\)/.test(lineupBody) &&
+      inOrder(subOf(scene, "closeGuide"), [
+        "wasOpen = m.guideOpen",
+        "if wasOpen",
+        'm.tickTimer.control = "stop"',
+        "m.tickTimer.duration = GuideTickRestartMs(m.lastRebuildMs, piNowMs()) / 1000#",
+        'm.tickTimer.control = "start"',
+      ]) &&
+      /GuideClockTimerOn\(\)\s+m\.tickTimer\.control = "stop"/.test(
+        subOf(scene, "stopTickTimerForGuide"),
+      ) &&
+      (scene.match(/m\.guide\.viewportSlot = 0\s+m\.staleRetries = 0/g) || [])
+        .length === 2 &&
+      (scene.match(/^\s*stopTickTimerForGuide\(\)/gm) || []).length === 2 &&
+      /viewportSlot" type="integer"/.test(
+        fs.readFileSync(
+          path.join(root, "src", "components", "GuideOverlay.xml"),
+          "utf-8",
+        ),
+      ) &&
+      /m\.top\.viewportSlot = CInt\(GuideFloorDiv\(/.test(
+        strip("GuideOverlay.bs"),
+      ),
+    "the guide's tick does not rebuild through the gated rebuildModel, the capped stale retry or an order (seconds before the rebuild; stale decision after the next-tick delay) is missing, onLineup does not re-arm after replacing the model, the 60 s timer is not stopped on open or restarted (stop, duration, start) on close of an open guide, onTick does not restore the whole 60 s, or the viewport slot and retries are not reset by both openers",
+  );
+  // The details panel draws what GuideDetailsFor decides (item D2/D3): the tuned channel is passed in for the Playing word; the NOW word sits at x 200 with the single time line narrowed to 936 only when the cell is on air (and is back at 96 / 1040 otherwise); the
+  // bar and its fill show only when the fields say so and the fill is clamped; the three times are drawn from the fields; the nodes are declared at the places the layout expects.
+  const panelCode = strip("GuideOverlay.bs");
+  const panelXml = fs.readFileSync(
+    path.join(root, "src", "components", "GuideOverlay.xml"),
+    "utf-8",
+  );
+  const panelNode = (id) =>
+    new RegExp(`<[A-Za-z]+ id="${id}"[^>]*>`).exec(panelXml);
+  record(
+    "the guide panel draws NOW at x 200 with the time line narrowed only on air, the bar only when the fields say so (clamped), and the three times from GuideDetailsFor, which is given the playing channel",
+    /GuideDetailsFor\(model, state\.focus, nowMs, offset, m\.top\.playingChannelId\)/.test(
+      panelCode,
+    ) &&
+      /m\.nowLabel\.text = ""\s+m\.detailTime\.translation = \[96, 220\]\s+m\.detailTime\.width = 1040\s+if details\.onNow\s+m\.nowLabel\.text = "NOW"\s+m\.detailTime\.translation = \[200, 220\]\s+m\.detailTime\.width = 936\s+end if/.test(
+        panelCode,
+      ) &&
+      /m\.progressTrack\.visible = GuideHasProgress\(details\.progress\)\s+m\.progressFill\.visible = GuideHasProgress\(details\.progress\)\s+m\.progressFill\.width = GuideProgressWidth\(details\.progress, 1040\)/.test(
+        panelCode,
+      ) &&
+      /m\.timeStart\.text = details\.timeStart\s+m\.timeLeft\.text = details\.timeLeft\s+m\.timeEnd\.text = details\.timeEnd/.test(
+        panelCode,
+      ) &&
+      /translation="\[96, 220\]"[^>]*width="100"/.test(
+        panelNode("nowLabel")?.[0] ?? "",
+      ) &&
+      /translation="\[200, 220\]"[^>]*width="260"/.test(
+        panelNode("timeStart")?.[0] ?? "",
+      ) &&
+      /translation="\[96, 216\]"[^>]*width="1040" height="4"/.test(
+        panelNode("progressTrack")?.[0] ?? "",
+      ) &&
+      /translation="\[96, 216\]"[^>]*height="4"/.test(
+        panelNode("progressFill")?.[0] ?? "",
+      ) &&
+      /translation="\[96, 220\]" width="1040" height="44"/.test(
+        panelNode("detailTime")?.[0] ?? "",
+      ) &&
+      ["timeLeft", "timeEnd"].every((id) => panelNode(id) !== null),
+    "the guide panel does not draw NOW (x 200, time line narrowed to 936 only on air), the clamped bar only when the fields say so, or the three times from GuideDetailsFor, or is not told the playing channel, or a node is not at its place",
+  );
+  // The first visit's note (item D4): the flag is taken once, by the scene's openFirstVisitGuide on the FIRST tune of a lineup (previous = invalid); nothing else calls FirstVisitTake; the overlay shows the note
+  // in the panel's place and a press dismisses it, then does its job; the field is consumed on open.
+  const firstVisitCallers = [];
+  const firstVisitScan = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) firstVisitScan(full);
+      else if (/\.(bs|brs)$/.test(entry.name)) {
+        const text = fs.readFileSync(full, "utf-8").replace(/^\s*'.*$/gm, "");
+        if (/\bFirstVisitTake(In)?\(/i.test(text))
+          firstVisitCallers.push(path.relative(path.join(root, "src"), full));
+      }
+    }
+  };
+  firstVisitScan(path.join(root, "src"));
+  record(
+    "the first visit's flag is taken only by LiveScene's openFirstVisitGuide (the store defines it), on the first tune of a lineup, and the overlay's note is dismissed by a press and consumed on open",
+    JSON.stringify(firstVisitCallers.sort()) ===
+      JSON.stringify([
+        "components/LiveScene.bs",
+        "source/platform/FirstVisitStore.bs",
+      ]) &&
+      /FirstVisitTake\(m\.lineupAccount\.serverId, m\.lineupAccount\.userId\)/.test(
+        subOf(scene, "openFirstVisitGuide"),
+      ) &&
+      (scene.match(/\bFirstVisitTake\(/gi) || []).length === 1 &&
+      /if previous = invalid\s+openFirstVisitGuide\(\)/.test(
+        subOf(scene, "onLineup"),
+      ) &&
+      /m\.firstVisitNote = m\.top\.firstVisit\s+m\.top\.firstVisit = false/.test(
+        strip("GuideOverlay.bs"),
+      ) &&
+      /if m\.firstVisitNote and GuideFirstVisitDismisses\(press\)\s+m\.firstVisitNote = false/.test(
+        strip("GuideOverlay.bs"),
+      ) &&
+      /if m\.firstVisitNote\s+details = GuideFirstVisitPanel\(\)/.test(
+        strip("GuideOverlay.bs"),
+      ),
+    `the first visit's flag has another caller (${firstVisitCallers.join(", ")}), is not taken on the first tune only, or the overlay's note is not dismissed by a press, not consumed on open or not drawn in the panel's place`,
+  );
+  // The banner (item E1): the slot is followed by the minutes left, the title row collapses when there is no title (the subtitle takes its place), and the layout nodes are where the pure rows expect them.
+  const bannerCode = strip("ChannelBanner.bs");
+  const bannerNodes = fs.readFileSync(
+    path.join(root, "src", "components", "ChannelBanner.xml"),
+    "utf-8",
+  );
+  record(
+    "the banner reads every field of its info by lookup with a type guard, shows the minutes left after the slot, and decides the title label and the subtitle's place by the one title rule",
+    // no dot read of the info record: a missing or wrong-typed field is empty text or no fill, never an error
+    !/\binfo\.(title|subtitle|rangeText|progress|numberText|name|nextText|minutesLeft)\b/.test(
+      bannerCode,
+    ) &&
+      [
+        "numberText",
+        "name",
+        "rangeText",
+        "minutesLeft",
+        "title",
+        "subtitle",
+        "nextText",
+      ].every((key) =>
+        new RegExp(`bannerText\\(info, "${key}"\\)`).test(bannerCode),
+      ) &&
+      /GuideBannerFill\(info\.lookup\("progress"\), 1664\)/.test(bannerCode) &&
+      /\bbannerText\b[\s\S]*info\.lookup\(key\)/.test(bannerCode) &&
+      // one rule decides the title label and the subtitle's place, from the same variable (read by lookup)
+      /(\w+) = info\.lookup\("title"\)/.test(bannerCode) &&
+      /m\.title\.visible = GuideBannerHasTitle\((\w+)\)[\s\S]*GuideBannerSubtitleY\(\1\)/.test(
+        bannerCode,
+      ) &&
+      /rangeText \+ " " \+ Chr\(183\) \+ " " \+ minutesLeft/.test(bannerCode) &&
+      /<Label id="title" translation="\[128, 868\]"/.test(bannerNodes) &&
+      /<Label id="subtitle" translation="\[128, 914\]"/.test(bannerNodes),
+    "the banner reads a field of its info with a dot, not a type-guarded lookup, drops the minutes left or its middle dot, or the title label and the subtitle's place are not decided by one rule over one lookup, or a node moved",
+  );
+  // The banner's number label is as wide as its text (no fixed width: a 3-digit number such as 110, 130 or 999 was cut at 150 px, Fire's number is a Text with no fixed width), and the name is placed after the measured width and takes the room up to the range label.
+  const numberTag =
+    /<Label id="number"[^>]*>[\s\S]*?<\/Label>/.exec(bannerNodes)?.[0] ?? "";
+  const nameTag =
+    /<Label id="name"[^>]*>[\s\S]*?<\/Label>/.exec(bannerNodes)?.[0] ?? "";
+  const rangeTag =
+    /<Label id="range"[^>]*>[\s\S]*?<\/Label>/.exec(bannerNodes)?.[0] ?? "";
+  const onInfoBody = (() => {
+    const at = bannerCode.search(/^sub onInfo\(/m);
+    return at < 0
+      ? ""
+      : bannerCode.slice(at, bannerCode.indexOf("\nend sub", at));
+  })();
+  const subBody = (name) => {
+    const at = bannerCode.search(new RegExp(`^sub ${name}\\(`, "m"));
+    return at < 0
+      ? ""
+      : bannerCode.slice(at, bannerCode.indexOf("\nend sub", at));
+  };
+  const inOrderIn = (text, parts) => {
+    let at = -1;
+    return parts.every((part) => {
+      const found = text.indexOf(part, at + 1);
+      if (found < 0) return false;
+      at = found;
+      return true;
+    });
+  };
+  record(
+    "the banner's number label has no fixed width; the name is placed (GuideBannerNameXWithMark over the measured width, GuideBannerNameWidth) after the banner is visible and again by a one-shot timer once the text is laid out, so no placement depends on a same-handler measurement alone",
+    numberTag !== "" &&
+      !/\bwidth=/.test(numberTag) &&
+      /translation="\[240, 796\]"/.test(numberTag) &&
+      /<Font role="font" uri="pkg:\/fonts\/Manrope-SemiBold\.ttf" size="40" \/>/.test(
+        numberTag,
+      ) &&
+      /translation="\[402, 806\]"/.test(nameTag) &&
+      /\bwidth="646"/.test(nameTag) &&
+      /translation="\[1060, 806\]"/.test(rangeTag) &&
+      /\bwidth="732"/.test(rangeTag) &&
+      /<Timer id="measureTimer" repeat="false"/.test(bannerNodes) &&
+      /m\.measureTimer\.observeField\("fire", "onMeasure"\)/.test(bannerCode) &&
+      // onInfo: text, then visible, then the placement, then the one-shot measure (restarted on every info)
+      inOrderIn(onInfoBody, [
+        'm.number.text = bannerText(info, "numberText")',
+        "m.top.visible = true",
+        "placeName()",
+        'm.measureTimer.control = "stop"',
+        'm.measureTimer.control = "start"',
+      ]) &&
+      /nameX = GuideBannerNameXWithMark\(m\.number\.boundingRect\(\)\.width\)/.test(
+        subBody("placeName"),
+      ) &&
+      /m\.name\.translation = \[nameX, 806\]/.test(subBody("placeName")) &&
+      /m\.name\.width = GuideBannerNameWidth\(nameX\)/.test(
+        subBody("placeName"),
+      ) &&
+      /if m\.top\.visible\s+placeName\(\)/.test(subBody("onMeasure")),
+    "the banner's number label has a fixed width again (a 3-digit number is cut), or the name is not placed after the banner is visible and again by the one-shot measure timer, or the placement is not GuideBannerNameXWithMark over the measured number width, or a label moved from where the pure rows expect it",
+  );
   // SyncNow.bs calls GuideClockText (GuideModel.bs), SyncPolicy.bs and SyncRefresh.bs, which are resolved at runtime: every component that includes it must include those too (the compiler also fails on a missing function, and its Needs header is read above).
   const syncNowHosts = fs
     .readdirSync(path.join(root, "src", "components"))
@@ -5494,28 +8057,30 @@ section("6q component script closure", () => {
   );
   const pickerRender = subOf(pickerScene, "render");
   // The picker's key wiring (a device batch found a CheckList that wrapped past its last row, so Continue could not be reached, and a focus that jumped to the first row after every OK): the list is a
-  // LabelList (it does not wrap: a Down at its last row reaches the scene), a press only updates the rows' titles in place (the content is assigned only when the set of rows changes, because assigning it
+  // MarkupList of LibraryRow items (floating focus; that it does not wrap is UNVERIFIED, #258, so a wrap is caught in onFocused), a press only updates the rows in place (the content is assigned only when the set of rows changes, because assigning it
   // resets the focus), Down reaches the button and Up goes back to the last row. Convention checks: the device is the proof (docs/library-selection.md).
   const pickerXml = fs.readFileSync(
     path.join(root, "src", "components", "LibraryPickerScene.xml"),
     "utf-8",
   );
   record(
-    "the picker's list is wired thin: a LabelList with floating focus (no wrap), the plan decides content vs title edits, a press goes through the model, Down reaches the button and Up the last row",
-    /<LabelList id="list"[^>]*vertFocusAnimationStyle="floatingFocus"/.test(
+    "the picker's list is wired thin: a MarkupList of LibraryRow items with floating focus, the plan decides content vs row edits, a wrap onto the first row is caught, a press goes through the model, Down reaches the button and Up the last row",
+    /<MarkupList id="list"[^>]*itemComponentName="LibraryRow"[^>]*vertFocusAnimationStyle="floatingFocus"/.test(
       pickerXml,
     ) &&
-      !/<CheckList/.test(pickerXml) &&
+      !/<CheckList|<LabelList/.test(pickerXml) &&
+      /LibraryPickerWrapped\(/.test(subOf(pickerScene, "onFocused")) &&
+      /LibraryPickerRowKindLine\(/.test(subOf(pickerScene, "fillRow")) &&
       /<Button id="button"[^>]*iconUri=""/.test(pickerXml) &&
       /LibraryPickerRowsPlan\(/.test(subOf(pickerScene, "syncRows")) &&
       !/checkedState/.test(pickerScene) &&
       /observeField\("itemSelected", "onSelected"\)/.test(pickerScene) &&
-      /LibraryPickerApplyTicks\(/.test(subOf(pickerScene, "onSelected")) &&
+      /LibraryPickerPress\(/.test(subOf(pickerScene, "onSelected")) &&
       !/m\.list\.content = /.test(subOf(pickerScene, "onSelected")) &&
       /key = "down" and m\.list\.hasFocus\(\)/.test(pickerScene) &&
       /m\.button\.setFocus\(true\)/.test(pickerScene) &&
       /m\.list\.jumpToItem = m\.rowIds\.count\(\) - 1/.test(pickerScene),
-    "the picker's list wraps again (a CheckList or a floating-focus change), no longer asks the plan, or Down/Up no longer move between the list and the button",
+    "the picker's list is no longer a floating-focus MarkupList of LibraryRow (a CheckList, a LabelList or a floating-focus change), no longer catches a wrap, no longer asks the plan, or Down/Up no longer move between the list and the button",
   );
   record(
     "the Libraries screen opens with its loading line and Back ends the peek: the scene publishes the loading event and bounds the task's wait, the host lets a screen replace only a loading one, and a dismissal stops the peek",
@@ -5572,6 +8137,288 @@ section("6q component script closure", () => {
   );
 });
 
+// Brand colours (issue #260): src/source/ui/BrandColors.bs holds Fire's tokens (core/ui BrandColors.kt, read from the reference at test time; the same file at
+// REFERENCE_COMMIT and at Fire's main), and no colour in src/components is anything else. XML cannot call a function, so its literals are held to the set here.
+section("6s brand colours", () => {
+  const ui = path.join(
+    root,
+    "..",
+    "stationbreaktv",
+    "core",
+    "ui",
+    "src",
+    "main",
+    "kotlin",
+    "tv",
+    "stationbreak",
+    "core",
+    "ui",
+  );
+  const kotlin = fs.readFileSync(path.join(ui, "BrandColors.kt"), "utf-8");
+  const fire = {};
+  for (const m of kotlin.matchAll(/val (\w+) = Color\(0xFF([0-9A-F]{6})\)/g))
+    fire[m[1]] = m[2];
+  const guide = fs.readFileSync(path.join(ui, "GuideColors.kt"), "utf-8");
+  const alpha = /FOCUS_SECONDARY_ALPHA = ([0-9.]+)f/.exec(guide);
+  const bs = fs.readFileSync(
+    path.join(root, "src", "source", "ui", "BrandColors.bs"),
+    "utf-8",
+  );
+  const mine = {};
+  for (const m of bs.matchAll(
+    /^' BrandColors\.(\w+):[^\n]*\nfunction (\w+)\(\) as string\n {4}return "0x([0-9A-F]{6})FF"/gm,
+  ))
+    mine[m[1]] = m[3];
+  const tokens = Object.keys(mine);
+  record(
+    "the Roku colour file names Ink, Panel, Line, Cream, Muted, Orange and ScreenLiftBottom, each with the value of Fire's BrandColors.kt",
+    [
+      "Ink",
+      "Panel",
+      "Line",
+      "Cream",
+      "Muted",
+      "Orange",
+      "ScreenLiftBottom",
+    ].every((t) => tokens.includes(t)) &&
+      tokens.every((t) => fire[t] === mine[t]),
+    tokens.map((t) => `${t} ${mine[t]} vs ${fire[t]}`).join("; "),
+  );
+  const secondary =
+    /function BrandFocusSecondary\(\) as string\n {4}return "0x([0-9A-F]{6})([0-9A-F]{2})"/.exec(
+      bs,
+    );
+  record(
+    "the focus secondary colour is Ink at Fire's FOCUS_SECONDARY_ALPHA (GuideColors.kt)",
+    secondary !== null &&
+      alpha !== null &&
+      secondary[1] === fire.Ink &&
+      parseInt(secondary[2], 16) === Math.round(Number(alpha[1]) * 255),
+    `${secondary && secondary[0]} vs alpha ${alpha && alpha[1]}`,
+  );
+  const allowed = new Set([...tokens.map((t) => mine[t])]);
+  const stray = [];
+  const dir = path.join(root, "src", "components");
+  for (const name of fs.readdirSync(dir).sort()) {
+    if (!/\.(xml|bs)$/.test(name)) continue;
+    // MainScene's black is the letterbox behind the video, not a brand colour: the one exception.
+    const text = fs.readFileSync(path.join(dir, name), "utf-8");
+    for (const m of text.matchAll(/0x([0-9A-Fa-f]{6})([0-9A-Fa-f]{2})\b/g)) {
+      if (name === "MainScene.bs" && m[1] === "000000") continue;
+      // The menu sheet's scrim: black at 55% (Fire's Sheet.kt SHEET_SCRIM_ALPHA, 0x8C), the other exception.
+      if (
+        name === "GuideOverlay.xml" &&
+        m[1] === "000000" &&
+        m[2].toUpperCase() === "8C"
+      )
+        continue;
+      if (name.endsWith(".bs") || !allowed.has(m[1].toUpperCase()))
+        stray.push(`${name}: ${m[0]}`);
+    }
+  }
+  record(
+    "no component draws a colour that is not a brand colour (XML literals from the set, .bs through BrandColors.bs, MainScene's black excepted)",
+    stray.length === 0,
+    stray.slice(0, 8).join("; "),
+  );
+});
+
+// Brand fonts (issue #260, docs/fonts.md): the six TrueType files in src/fonts/ are Fire's own, byte for byte (core/ui/src/main/res/font/, read from the reference at test
+// time) with their OFL texts; docs/fonts.sha256 lists them; src/source/ui/BrandFonts.bs holds the type scale (Fire's sp at 2x, DESIGN.md); and every <Font> in
+// src/components, and every role a component asks for in code, is one of its roles. No component uses a system font.
+section("6t brand fonts", () => {
+  const crypto = require("crypto");
+  const sha = (bytes) =>
+    crypto.createHash("sha256").update(bytes).digest("hex");
+  const dir = path.join(root, "src", "fonts");
+  const listed = listPlainFiles(dir);
+  const manifest = new Map();
+  for (const line of fs
+    .readFileSync(path.join(root, "docs", "fonts.sha256"), "utf-8")
+    .split("\n")) {
+    const hit = /^([0-9a-f]{64}) {2}src\/fonts\/(.+)$/.exec(line);
+    if (hit) manifest.set(hit[2], hit[1]);
+    else if (line !== "")
+      record("fonts manifest line is well formed", false, line);
+  }
+  record(
+    "src/fonts holds plain files only, exactly the ones docs/fonts.sha256 lists: Manrope Regular, Medium, SemiBold and Bold, Space Mono Bold and Ranchers, and the three OFL texts",
+    listed.problems.length === 0 &&
+      listed.files.join("\n") === [...manifest.keys()].sort().join("\n") &&
+      listed.files.length === 9,
+    `${listed.files.length} files; ${listed.problems.join("; ")}`,
+  );
+  const mismatched = listed.files.filter(
+    (n) => sha(fs.readFileSync(path.join(dir, n))) !== manifest.get(n),
+  );
+  record(
+    "every bundled font and licence file matches its hash in docs/fonts.sha256",
+    mismatched.length === 0,
+    mismatched.join("; "),
+  );
+  // Fire's files: the same bytes. The OFL texts are stored LF in both repositories.
+  const fire = path.join(root, "..", "stationbreaktv", "core", "ui");
+  const pairs = {
+    "Manrope-Regular.ttf": "src/main/res/font/manrope_regular.ttf",
+    "Manrope-Medium.ttf": "src/main/res/font/manrope_medium.ttf",
+    "Manrope-SemiBold.ttf": "src/main/res/font/manrope_semibold.ttf",
+    "Manrope-Bold.ttf": "src/main/res/font/manrope_bold.ttf",
+    "SpaceMono-Bold.ttf": "src/main/res/font/space_mono_bold.ttf",
+    "Ranchers-Regular.ttf": "src/main/res/font/ranchers_regular.ttf",
+    "OFL-Manrope.txt": "src/main/assets/licenses/OFL-Manrope.txt",
+    "OFL-SpaceMono.txt": "src/main/assets/licenses/OFL-SpaceMono.txt",
+    "OFL-Ranchers.txt": "src/main/assets/licenses/OFL-Ranchers.txt",
+  };
+  const fireManifest = fs.readFileSync(
+    path.join(fire, "fonts.sha256"),
+    "utf-8",
+  );
+  const notFire = Object.entries(pairs)
+    .filter(([mine, theirs]) => {
+      const bytes = fs.readFileSync(path.join(fire, theirs));
+      return (
+        sha(bytes) !== manifest.get(mine) ||
+        !fireManifest.includes(`${manifest.get(mine)}  ${theirs}`) ||
+        !fs.readFileSync(path.join(dir, mine)).equals(bytes)
+      );
+    })
+    .map(([mine]) => mine);
+  record(
+    "every font and OFL text is byte for byte Fire's (core/ui/src/main/res/font, assets/licenses) and Fire's own manifest lists the same hash",
+    notFire.length === 0,
+    notFire.join("; "),
+  );
+  const staged = path.join(root, "out", ".roku-deploy-staging", "fonts");
+  const stagedList = listPlainFiles(staged);
+  const stagedProblems = [...stagedList.problems];
+  if (stagedList.files.join("\n") !== listed.files.join("\n"))
+    stagedProblems.push("the staged names differ from the folder's");
+  else
+    for (const n of stagedList.files)
+      if (sha(fs.readFileSync(path.join(staged, n))) !== manifest.get(n))
+        stagedProblems.push(`${n}: staged hash`);
+  record(
+    "the staged package carries exactly the fonts and licences, byte for byte as the manifest says",
+    stagedProblems.length === 0,
+    stagedProblems.slice(0, 5).join("; ") + " (run npm run build first)",
+  );
+  // The type scale.
+  const bs = fs.readFileSync(
+    path.join(root, "src", "source", "ui", "BrandFonts.bs"),
+    "utf-8",
+  );
+  const roles = {};
+  for (const m of bs.matchAll(
+    /^ {8}(\w+): \{ uri: "pkg:\/fonts\/([\w.-]+)", size: (\d+) \},?$/gm,
+  ))
+    roles[m[1]] = { file: m[2], size: Number(m[3]) };
+  const names = Object.keys(roles);
+  record(
+    "BrandFonts.bs names 16 roles, each a bundled .ttf at 20 points or more (Fire's ten-foot floor: nothing under 10 sp)",
+    names.length === 16 &&
+      names.every(
+        (n) =>
+          /\.ttf$/.test(roles[n].file) &&
+          manifest.has(roles[n].file) &&
+          roles[n].size >= 20,
+      ),
+    JSON.stringify(roles),
+  );
+  // Fire's DESIGN.md typography: the Roku size is the sp at 2x, the face is the family and weight.
+  const design = fs.readFileSync(
+    path.join(root, "..", "stationbreaktv", "DESIGN.md"),
+    "utf-8",
+  );
+  const fireType = {};
+  for (const m of design.matchAll(
+    /^ {2}([\w-]+):\n {4}fontFamily: "([^"]+)"\n(?: {4}fontSize: "(\d+)sp"\n)? {4}fontWeight: (\d+)/gm,
+  ))
+    fireType[m[1]] = {
+      family: m[2],
+      sp: m[3] ? Number(m[3]) : 0,
+      weight: m[4],
+    };
+  const weightName = {
+    400: "Regular",
+    500: "Medium",
+    600: "SemiBold",
+    700: "Bold",
+  };
+  const faceOf = (family, weight) =>
+    family === "Space Mono"
+      ? "SpaceMono-Bold.ttf"
+      : family === "Ranchers"
+        ? "Ranchers-Regular.ttf"
+        : `Manrope-${weightName[weight]}.ttf`;
+  const scale = {
+    title: "headline",
+    body: "sheet-body",
+    caption: "sheet-caption",
+    itemTitle: "title",
+    detail: "body",
+    label: "label",
+    flag: "flag",
+    wordmark: "name",
+  };
+  const off = [];
+  for (const [role, key] of Object.entries(scale)) {
+    const f = fireType[key];
+    if (!f || !roles[role]) {
+      off.push(`${role}: missing`);
+      continue;
+    }
+    if (roles[role].file !== faceOf(f.family, f.weight))
+      off.push(`${role}: face ${roles[role].file}`);
+    if (f.sp > 0 && roles[role].size !== f.sp * 2)
+      off.push(`${role}: size ${roles[role].size} vs ${f.sp * 2}`);
+  }
+  record(
+    "the roles that DESIGN.md's typography names have its face and its size at 2x (headline, sheet body and caption, title, body, label, flag, name)",
+    off.length === 0 && Object.keys(fireType).length >= 8,
+    off.join("; "),
+  );
+  // Components: only these fonts, only these sizes.
+  const componentDir = path.join(root, "src", "components");
+  const allowed = new Set(
+    names.map((n) => `${roles[n].file}|${roles[n].size}`),
+  );
+  const stray = [];
+  const asked = [];
+  let fontNodes = 0;
+  for (const name of fs.readdirSync(componentDir).sort()) {
+    const text = fs.readFileSync(path.join(componentDir, name), "utf-8");
+    if (/SystemFont/.test(text)) stray.push(`${name}: a system font`);
+    for (const m of text.matchAll(/<Font\b([^>]*)\/>/g)) {
+      fontNodes++;
+      const uri = /\buri="pkg:\/fonts\/([^"]+)"/.exec(m[1]);
+      const size = /\bsize="(\d+)"/.exec(m[1]);
+      if (
+        !/\brole="font"/.test(m[1]) ||
+        !uri ||
+        !size ||
+        !allowed.has(`${uri[1]}|${size[1]}`)
+      )
+        stray.push(`${name}: ${m[0]}`);
+    }
+    if (name.endsWith(".bs")) {
+      for (const line of text.split("\n")) {
+        if (/newLabel\(/.test(line) && !/^\s*function /.test(line))
+          for (const m of line.matchAll(/, "(\w+)", (?:Brand\w+\(\)|\w+)\)/g))
+            asked.push([name, m[1]]);
+        const set = /^\s*(?:title|line)Font = "(\w+)"/.exec(line);
+        if (set) asked.push([name, set[1]]);
+      }
+    }
+  }
+  for (const [name, role] of asked)
+    if (!roles[role]) stray.push(`${name}: role ${role}`);
+  record(
+    'every component font is a <Font role="font"> child or a BrandFontNode of a role of BrandFonts.bs: no system font, no file or size outside the table',
+    stray.length === 0 && fontNodes >= 40 && asked.length >= 12,
+    `${fontNodes} Font nodes, ${asked.length} role requests; ${stray.slice(0, 6).join("; ")}`,
+  );
+});
+
 const sectionWeights = {
   "2 CoreVersion": 1,
   "3 primitives vectors": 5,
@@ -5585,6 +8432,14 @@ const sectionWeights = {
   "4v sync policy": 1,
   "4z gap fill": 1,
   "4za lineup repair": 2,
+  "4zc stand-in pick": 1,
+  "4zc2 stand-in pool": 10,
+  "4n9b rating tables data": 1,
+  "4n9c rating tables": 2,
+  "4n9d rating map next": 2,
+  "4zc4 stand-in run": 1,
+  "4zc5 stand-in scene hooks": 1,
+  "4zc3 stand-in task declarations": 1,
   "4zb exit trace": 1,
   "4x sync refresh": 1,
   "4y sync now": 1,
@@ -5626,6 +8481,18 @@ const sectionWeights = {
   "4n9 channels model": 225,
   "9r playback reporting watch ledger": 1,
   "9s playback reporting worker": 1,
+  "4ze paused place": 1,
+  "4zd last channel": 1,
+  "4zk kept library": 1,
+  "4zl stan screens": 1,
+  "4zm signed in copy": 1,
+  "4zn server found copy": 1,
+  "4zf exit request": 1,
+  "4zf2 welcome copy": 1,
+  "4zg info panel": 1,
+  "4zh channel marks": 1,
+  "4zi item details reduce": 1,
+  "4zj mark assets": 1,
   "9t playback reporting pause and lifecycle": 1,
   "9u playback reporting visit": 1,
   "7d2 jellyfin playback reporting calls": 1,
@@ -5653,9 +8520,13 @@ const sectionWeights = {
   "6g reserved names": 1,
   "6h log lines": 1,
   "6i manifest art": 1,
+  "6r channel marks assets": 1,
   "6j launch beacons": 1,
   "6l sign-out notify": 1,
   "6q component script closure": 1,
+  "6s brand colours": 1,
+  "6u deploy file list": 1,
+  "6t brand fonts": 1,
 };
 const defaultShardTotal = 4;
 

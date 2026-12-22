@@ -1,0 +1,43 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The words of the server-found screen (#262), pure. Fire: feature/onboarding/.../server/ServerScreen.kt, strings server_connected_name, server_connected_version, server_connected_cleartext, server_continue,
+' server_edit_address. Shown after the address answers the public-info check (Fire's Test), before the cleartext question and the sign-in. The server's name is the server's own text: it is shown, never logged.
+
+' Fire: server_connected_name.
+function ServerFoundTitle(name as string) as string
+    return "Found " + name
+end function
+
+' Fire: server_connected_version, with the product name filled in (this channel only talks to Jellyfin). `version` is { major, minor, patch } from the public info.
+function ServerFoundVersion(version as dynamic) as string
+    if type(version) <> "roAssociativeArray"
+        return ""
+    end if
+    text = ""
+    for each part in ["major", "minor", "patch"]
+        value = version.lookup(part)
+        if type(value) <> "Integer" and type(value) <> "roInt" and type(value) <> "roInteger"
+            return ""
+        end if
+        if text <> ""
+            text = text + "."
+        end if
+        text = text + value.toStr()
+    end for
+    return "Jellyfin version " + text
+end function
+
+' Fire: server_connected_cleartext (a plain http address).
+function ServerFoundCleartext() as string
+    return "Not encrypted (http)"
+end function
+
+' Fire: server_continue.
+function ServerFoundContinue() as string
+    return "Continue"
+end function
+
+' Fire: server_edit_address.
+function ServerFoundEditAddress() as string
+    return "Edit address"
+end function

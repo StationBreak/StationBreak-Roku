@@ -25,6 +25,16 @@
     { serverId, userId } the viewer's channel choices were read for, invalid for "demo"), handed over in one field so the lineup and the model always belong to the same
     moment. lineup and model are the shapes in source/ui/DemoLineup.bs and GuideModel.bs. source is "snapshot", "synthetic", "demo" or "refused"; stats
     (the engine's counts) is invalid for "demo"; reason is a fixed phrase (never server text) when the engine was asked and refused.
+    STAND-IN PICK (Roku item 6, 6c-3; source/app/StandInPool.bs, docs/stand-in-pool.md). For a block that cannot play, the scene sets `standInRequest`
+    { requestId (an integer), channelId, blockStartHi, blockStartLo, lengthHi, lengthLo (Integers: ms = hi * 1000000 + lo, MsPartsOf; a Double in a field reaches the task as a single-precision Float), exclude (an array of item IDs) } and runs the task; the answer comes in
+    `standInResult` { requestId, ok, items: [{ id, runtimeMs }] }, in order. The pick is Fire's, over the channel's WHOLE pool, and it runs here so the
+    render thread never hashes and no pool crosses a node boundary: the task keeps, in its FIELDS standInPools, standInTable and standInHashes (not in `m`: on a device `m` does not outlive a run, so a store held there was gone at the next run),
+    a compact copy of the lineup run's channels' settings and pools (standInPools: per channel its settings and a bitmap; standInTable: each distinct entry once, as parallel arrays of id, runtime, kind and created and deleted times; no entry objects) and the hash of each id (standInHashes: id -> 16 hex digits); every engine build replaces them, a cached
+    lineup keeps them, a refusal or the demo lineup clears them (source/app/StandInPool.bs). standInHeldChannels is how many channels are held (debug trace). The request's `requestId` is echoed on every answer, a refusal
+    included, and a request outside the ranges of StandInPool.bs (a block start of 0 to 4e12, a length over 0 and at most the channel's day) is refused. A run answers a pending
+    request before it builds the lineup, so a request set while the task was busy is answered by the next run, never lost. A pick is slow over a big pool
+    (about a third of a first pick's cost: about 10 ms an item against 32, on the machine of docs/stand-in-pool.md; the device is slower), and the task does nothing else
+    while it runs: ask only when the lineup build is not running.
     The engine's lineup (or its refusal) is kept in `cache` and reused while the guide's half hour, the source, the server, the offset and snapshotRevision are
     the same, so the once-a-minute rebuild costs only the model.
 -->
@@ -39,6 +49,12 @@
         <field id="useSyntheticSnapshot" type="boolean" value="false" />
         <field id="cache" type="assocarray" />
         <field id="result" type="assocarray" />
+        <field id="standInRequest" type="assocarray" />
+        <field id="standInResult" type="assocarray" />
+        <field id="standInPools" type="assocarray" />
+        <field id="standInTable" type="assocarray" />
+        <field id="standInHashes" type="assocarray" />
+        <field id="standInHeldChannels" type="integer" value="0" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/LineupTask.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/StrictJson.bs" />
@@ -101,17 +117,23 @@
     <script type="text/brightscript" uri="pkg:/source/core/CuratedWalk.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/TrimWindow.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/Timeline.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/MsParts.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/Breaks.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/Spread.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/GapFill.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/StandIn.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/Day.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/DayTail.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/SyntheticSnapshot.bs" />
     <script type="text/brightscript" uri="pkg:/source/platform/AccountKey.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/ViewerChoicesOrder.bs" />
     <script type="text/brightscript" uri="pkg:/source/platform/RegistryBudget.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/HouseholdFlagStore.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/ViewerChoices.bs" />
+    <script type="text/brightscript" uri="pkg:/source/app/StandInPool.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/LineupFromSnapshot.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/DemoLineup.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/GuideModel.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/ChannelMarks.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfDebug.bs" />
 </component>

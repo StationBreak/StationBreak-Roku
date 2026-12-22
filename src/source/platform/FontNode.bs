@@ -1,0 +1,13 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The one place a brand font becomes a SceneGraph Font node, for a label whose font is set in code (the XML writes a <Font role="font"> child instead). Needs BrandFonts.bs.
+
+' A Font node for a role of BrandFonts.bs (uri and size from the package; the role must exist: a name that is not one is a coding error and gives the system font, invalid).
+function BrandFontNode(role as string) as dynamic
+    spec = BrandFontSpec(role)
+    if spec = invalid then return invalid
+    font = CreateObject("roSGNode", "Font")
+    font.uri = spec.uri
+    font.size = spec.size
+    return font
+end function

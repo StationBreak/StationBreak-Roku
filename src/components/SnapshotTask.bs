@@ -1,5 +1,5 @@
 ' Runs the snapshot fetch. See SnapshotTask.xml. A thin loop around JfSnapshotFetch.bs (pure, tested headless); each request is run by
-' JfRunCall (TaskTransfer.bs). Unverified on a device. NOTHING in this file prints.
+' JfRunCall (TaskTransfer.bs). Unverified on a device. NOTHING in this file prints (the phase timings go through JfDebugTrace: debug builds only).
 
 sub init()
     m.top.functionName = "fetch"
@@ -33,7 +33,20 @@ sub fetch()
     ' The libraries to read are the account's stored choice, as { state, ids }: nothing stored is the defaults, something unreadable is NOT (the fetch fails
     ' NoLibraries with why choiceUnreadable) and never every library.
     choice = LibraryChoiceReadState(AccountValuesOpen(), serverId, session.userId)
+    ' What was kept at the last launch (app/SnapshotCache.bs): a foreground load that finds it for this account and choice takes it and walks nothing; the scene then refreshes at once.
+    ' A walk (a background refresh, a miss) keeps what it read for the next launch. No key (no stored choice) keeps and uses nothing.
+    cacheKey = SnapshotCacheKeyOf(serverId, session.userId, choice)
+    io = SnapshotCacheDeviceIo()
+    if cacheKey <> invalid and not m.top.background
+        if tryKept(io, cacheKey, serverId)
+            return
+        end if
+    end if
     current = JfSnapshotStart(session, choice)
+    ' Debug builds: ms:snap:* and n:snap:* (fixed words and numbers; per request, never per item).
+    walkClock = CreateObject("roTimespan")
+    requestCount = 0
+    stepTotalMs = 0
     while current.kind = "request"
         ' The stored session is read again before EVERY request: if it is gone, or its address, user, token or device id are no longer the
         ' ones this fetch began with (a sign-out, or a sign-in as another user, while it ran), nothing more is sent. The comparison is
@@ -49,7 +62,15 @@ sub fetch()
             exit while
         end if
         sent = JfRunCallSized(current.request, session, current.parser, current.args)
+        requestCount = requestCount + 1
+        stepClock = CreateObject("roTimespan")
         current = JfSnapshotStep(current.state, sent.result, sent.bytes)
+        stepMs = JfDebugClockMs(stepClock)
+        stepTotalMs = stepTotalMs + stepMs
+        if current.kind = "done"
+            ' The last step: the final page's folding and JfSnapFinish (PoolSnapshotOf and the details table).
+            JfDebugTrace("ms:snap:finish", invalid, stepMs)
+        end if
         if current.kind = "request"
             if JfSnapOverCap(current.state, m.top.maxItems)
                 current = JfSnapFail(JfFail("ServerError"))
@@ -58,14 +79,57 @@ sub fetch()
             m.top.progress = JfSnapCounts(current.state)
         end if
     end while
+    walkMs = JfDebugClockMs(walkClock)
+    JfDebugTrace("ms:snap:walk", invalid, walkMs)
+    JfDebugTrace("n:snap:requests", invalid, requestCount)
+    JfDebugTrace("ms:snap:steps", invalid, stepTotalMs)
     if current.kind = "done"
         m.top.progress = current.counts
         m.top.serverId = serverId
+        ' The write comes BEFORE the result: the scene stops this task as soon as it has the result (stopLibraryTask), so a write after it never ran (device run, PR 284).
+        ' A failed write only means the next launch walks.
+        if cacheKey <> invalid
+            keepClock = CreateObject("roTimespan")
+            kept = SnapshotCacheFileWrite(io, cacheKey, nowMs(), current.raw)
+            keptMs = JfDebugClockMs(keepClock)
+            JfDebugTrace("ms:snap:keep", invalid, keptMs)
+            keptWord = "failed"
+            if kept
+                keptWord = "kept"
+            end if
+            JfDebugTrace("snap:keep", { reason: keptWord }, invalid)
+        end if
         m.top.result = JfOk(current.snapshot)
     else
         m.top.result = current.failure
     end if
 end sub
+
+' The kept library for `cacheKey` as this task's result; false when there is none, or it does not build (then it is deleted and the caller walks).
+function tryKept(io as object, cacheKey as string, serverId as string) as boolean
+    readClock = CreateObject("roTimespan")
+    kept = SnapshotCacheFileRead(io, cacheKey)
+    readMs = JfDebugClockMs(readClock)
+    JfDebugTrace("ms:snap:keptread", invalid, readMs)
+    if not kept.ok
+        JfDebugTrace("snap:kept", { reason: "miss" }, invalid)
+        return false
+    end if
+    buildClock = CreateObject("roTimespan")
+    built = JfSnapBuild(kept.items, kept.series, kept.collections)
+    buildMs = JfDebugClockMs(buildClock)
+    JfDebugTrace("ms:snap:keptbuild", invalid, buildMs)
+    if not built.ok
+        SnapshotCacheFileClear(io)
+        JfDebugTrace("snap:kept", { reason: "refused" }, invalid)
+        return false
+    end if
+    JfDebugTrace("snap:kept", { reason: "hit" }, invalid)
+    m.top.serverId = serverId
+    m.top.servedFromKept = true
+    m.top.result = JfOk(built.value)
+    return true
+end function
 
 ' Whether the server still takes `session`: one token-bearing call (the user's libraries), sent only if the stored session is still this one
 ' and no cancel came. { ok: true, value: invalid } when it answered, else its typed failure (a 401 is SessionExpired, JfErrors.bs).
@@ -103,4 +167,9 @@ function storedSession() as dynamic
         return invalid
     end if
     return made.value
+end function
+
+' Now as wall-clock milliseconds (a Double; roDateTime.AsSeconds() is an Integer, so it is widened before the multiply, as SyncPolicy.bs says).
+function nowMs() as double
+    return (0# + CreateObject("roDateTime").AsSeconds()) * 1000#
 end function

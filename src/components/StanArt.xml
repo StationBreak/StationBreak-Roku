@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    One stand-by screen's art (#261, ui/StanScreens.bs): a Poster that shows Fire's picture without its copy, src/images/stan/<art>_fhd.png. The only input is `art`, one of the four names
+    StanArtFile accepts; any other name shows nothing. The 1080p picture is used at every size (the channel's UI is FHD; Roku scales a Poster). Nothing is ever printed.
+-->
+<component name="StanArt" extends="Poster">
+    <interface>
+        <field id="art" type="string" alwaysNotify="true" onChange="onArt" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/StanArt.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/StanScreens.bs" />
+</component>

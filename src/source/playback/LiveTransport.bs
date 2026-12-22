@@ -29,6 +29,10 @@ end function
 
 ' Where the media is at `nowMs`: the player's position when it says, else the last known position moved on while playing.
 function LiveTransportMediaMs(t as object, nowMs as double, playerMs as dynamic) as double
+    ' While paused the media is HELD at the transport's own place (the paused place, or the target of the last settled seek): the player's position is stale after a seek (it answers asynchronously), so a step must start from the transport's.
+    if t.paused
+        return t.mediaMs
+    end if
     if playerMs <> invalid
         return 0# + playerMs
     end if
@@ -56,12 +60,23 @@ end sub
 
 ' Play/Pause: pause holds the picture (the viewer is now behind); play carries on from the paused place.
 function LiveTransportToggle(t as object, nowMs as double, playerMs as dynamic) as object
-    media = LiveTransportMediaMs(t, nowMs, playerMs)
     if t.paused
+        ' Play after a release whose aim has not settled yet: the aim is settled FIRST (one seek, or the goLive), then the picture resumes, so it is never played from the old place and then jumped by the tick.
+        settled = LiveTransportSettle(t, nowMs, true)
+        if settled.count() > 0
+            if settled[0].kind = "goLive"
+                return settled
+            end if
+            settled.push({ kind: "resume" })
+            t.paused = false
+            LiveTransportAt(t, t.mediaMs, nowMs)
+            return settled
+        end if
         t.paused = false
-        LiveTransportAt(t, media, nowMs)
+        LiveTransportAt(t, t.mediaMs, nowMs)
         return [{ kind: "resume" }]
     end if
+    media = LiveTransportMediaMs(t, nowMs, playerMs)
     t.mode = "behind"
     t.paused = true
     LiveTransportAt(t, media, nowMs)
@@ -88,7 +103,7 @@ end function
 ' The step key came up: the steps settle into one seek (or, at live, a goLive) when due.
 function LiveTransportStepReleased(t as object, nowMs as double) as object
     if StepSettleReleased(t.settle, nowMs)
-        return LiveTransportSettle(t, nowMs)
+        return LiveTransportSettle(t, nowMs, false)
     end if
     return []
 end function
@@ -96,7 +111,7 @@ end function
 ' A clock tick (the scene's transport timer): a settle that fell due, and the catch-up when a behind play reaches the block's cut.
 function LiveTransportTick(t as object, nowMs as double, playerMs as dynamic) as object
     if StepSettleIsDue(t.settle, nowMs)
-        return LiveTransportSettle(t, nowMs)
+        return LiveTransportSettle(t, nowMs, false)
     end if
     if t.mode = "behind" and not t.paused
         if LiveTransportMediaMs(t, nowMs, playerMs) >= TransportCutMs(t.block)
@@ -106,34 +121,145 @@ function LiveTransportTick(t as object, nowMs as double, playerMs as dynamic) as
     return []
 end function
 
-function LiveTransportSettle(t as object, nowMs as double) as object
+' The pending steps settle into one seek, or back to live when the target is the live position AND the picture plays (`resuming`: Play was pressed, which is how a paused picture plays; else the transport is not paused).
+' A paused step that reaches live stays paused at the clamped place: the transport is then behind and paused with mediaMs at the live place, Play sends only the resume, and "Behind live" shows until a later ahead step or the catch-up. As Fire (BehindPlay.kt settle: `wentLive = !paused && toLive && goLive()`; a paused settle is a seek to the target and "Paused stays paused").
+function LiveTransportSettle(t as object, nowMs as double, resuming as boolean) as object
     target = StepSettleTake(t.settle)
     if target = invalid
         return []
     end if
-    if target.live
+    if target.live and (resuming or not t.paused)
         t.mode = "live"
         t.paused = false
         return [{ kind: "goLive" }]
     end if
     t.mode = "behind"
+    ' A paused step that moves the place by less than a second (Right again at the live edge, where the clamp leaves almost nothing to move) is no seek: on the Roku a seek makes the player play on, and there is nothing to gain from one.
+    ' Stick finding on #241: such a step left the player playing under a paused transport.
+    if t.paused and Abs(target.toMs - t.mediaMs) < LiveTransportMinSeekMs()
+        return []
+    end if
     LiveTransportAt(t, target.toMs, nowMs)
     return [{ kind: "seek", toMs: target.toMs }]
 end function
 
-' The line the live scene shows while behind or paused, "" while live: "Paused" or "Behind live", with the minutes.
+' The least a PAUSED step must move the place to be a seek (one second).
+function LiveTransportMinSeekMs() as double
+    return 1000#
+end function
+
+' How far off live, in words, as Fire's offsetText (OffsetParts.kt, v1.0.0): `offsetMs` rounded to the nearest second, then the hours, minutes and seconds that are not zero, in order, each singular or plural and joined with a
+' space: "1 hour 2 minutes 10 seconds", "20 seconds". "" for under half a second (nothing to say).
+function LiveTransportOffsetText(offsetMs as double) as string
+    if offsetMs < 0#
+        offsetMs = 0#
+    end if
+    total = Int((offsetMs + 500#) / 1000#)
+    hours = total \ 3600
+    minutes = (total mod 3600) \ 60
+    seconds = total mod 60
+    parts = []
+    if hours > 0
+        parts.push(LiveTransportUnit(hours, "hour"))
+    end if
+    if minutes > 0
+        parts.push(LiveTransportUnit(minutes, "minute"))
+    end if
+    if seconds > 0
+        parts.push(LiveTransportUnit(seconds, "second"))
+    end if
+    return parts.join(" ")
+end function
+
+function LiveTransportUnit(count as integer, name as string) as string
+    if count = 1
+        return "1 " + name
+    end if
+    return count.toStr() + " " + name + "s"
+end function
+
+' The line the live scene shows while behind or paused, "" while live, as Fire's transport strip (TransportStrip.kt, v1.0.0): "Paused" while paused and caught up, "Paused, 20 seconds behind", "1 minute 10 seconds behind".
+' Under a second behind is caught up (a skip that reached live must not flash "1 second behind"), so a playing stream that is that close shows nothing.
 function LiveTransportLine(t as dynamic, nowMs as double, playerMs as dynamic) as string
     if not LiveTransportIsBehind(t)
         return ""
     end if
     behind = LiveTransportBehindMs(t, nowMs, playerMs)
-    minutesBehind = Int(behind / 60000#)
-    text = "Behind live"
+    offset = ""
+    if behind >= 1000#
+        offset = LiveTransportOffsetText(behind)
+    end if
+    if offset = ""
+        if t.paused
+            return "Paused"
+        end if
+        return ""
+    end if
     if t.paused
-        text = "Paused"
+        return "Paused, " + offset + " behind"
     end if
-    if minutesBehind >= 1
-        return text + " " + Chr(183) + " " + minutesBehind.toStr() + " min behind"
+    return offset + " behind"
+end function
+
+' Left and Right scrub while the picture is PAUSED, as Fire (OverlayKeys.kt: "paused with none [overlay up], they are the transport's"): Left is the step back and Right the step ahead, the same steps the media keys take. While live (Left is the last channel) or
+' behind and playing they are not the transport's. Returns "back", "ahead", or invalid.
+function LiveTransportScrubDirection(t as dynamic, key as string) as dynamic
+    if type(t) <> "roAssociativeArray" or t.lookup("paused") <> true
+        return invalid
     end if
-    return text
+    if key = "left"
+        return "back"
+    end if
+    if key = "right"
+        return "ahead"
+    end if
+    return invalid
+end function
+
+' Whether Select (OK) plays: while the picture is paused it does (Fire: `select = if (scrubbing) LiveCommand.Play`), else it shows the banner.
+function LiveTransportOkPlays(t as dynamic) as boolean
+    return type(t) = "roAssociativeArray" and t.lookup("paused") = true
+end function
+
+' Whether the player coming back to "playing" must be paused again: the transport says paused and the player says playing. A seek (the aim of a step) makes the Roku player play on from the new place whatever it was doing, so the
+' paused transport and the player part ways after every step; this is the one rule that puts them back together (device finding on the stick: the Paused label stayed while the picture ran). A resume sets paused false BEFORE the
+' player is told, so a Play the viewer pressed is never undone by it. `hasStream` is the scene's: a paused transport kept with no stream (a card showing) repauses nothing.
+function LiveTransportRepause(t as dynamic, playerState as dynamic, hasStream as boolean) as boolean
+    if not hasStream or type(t) <> "roAssociativeArray"
+        return false
+    end if
+    if t.lookup("paused") <> true
+        return false
+    end if
+    return playerState = "playing"
+end function
+
+' The one route a key takes through the transport, for the scene's transportKey (and tested directly): { kind: "toggle" } for Play, and for OK while paused; { kind: "step", direction } for Rewind and Replay (back), Fast-forward
+' (ahead) and, while paused, Left (back) and Right (ahead); invalid for any other key or state (it is not the transport's).
+function LiveTransportKeyRoute(t as dynamic, key as string) as dynamic
+    if type(t) <> "roAssociativeArray"
+        return invalid
+    end if
+    if key = "play"
+        return { kind: "toggle" }
+    end if
+    if key = "rewind" or key = "replay"
+        return { kind: "step", direction: "back" }
+    end if
+    if key = "fastforward"
+        return { kind: "step", direction: "ahead" }
+    end if
+    scrub = LiveTransportScrubDirection(t, key)
+    if scrub <> invalid
+        return { kind: "step", direction: scrub }
+    end if
+    if key = "OK" and LiveTransportOkPlays(t)
+        return { kind: "toggle" }
+    end if
+    return invalid
+end function
+
+' The keys whose RELEASE settles the steps, whatever the transport's state is now (the press decided what the key did; the release must not guess from the state after it): the five step keys.
+function LiveTransportKeyIsStep(key as string) as boolean
+    return key = "left" or key = "right" or key = "rewind" or key = "replay" or key = "fastforward"
 end function

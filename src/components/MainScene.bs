@@ -19,6 +19,9 @@ sub init()
     m.pickerMode = LibraryModeFirst()
     m.pickerLoading = false
     m.picker.observeField("asking", "onAsking")
+    m.signedIn = m.top.findNode("signedIn")
+    m.signedIn.observeField("exit", "onSignedInExit")
+    m.signedIn.observeField("asking", "onAsking")
     m.launchSignalled = false
     m.signOutDialog = invalid
     m.dialogOpen = false
@@ -38,6 +41,8 @@ sub onAsking(event as object)
     source = "picker"
     if event.getRoSGNode().isSameNode(m.signin)
         source = "signin"
+    else if event.getRoSGNode().isSameNode(m.signedIn)
+        source = "signedIn"
     end if
     beacon = DialogBeaconStep(m.askers, source, event.getData() = true)
     m.askers = beacon.askers
@@ -167,7 +172,7 @@ sub onPickerExit(event as object)
     end if
     action = LibraryExitAction(m.pickerMode, outcome.kind)
     if action = "signOut"
-        askSignOut()
+        showSignedIn()
         return
     end if
     hidePicker()
@@ -180,6 +185,25 @@ sub onPickerExit(event as object)
     end if
 end sub
 
+' Back on the first library pick shows the Signed-in screen (Fire's SignedInScreen, #262), which asks Continue (back to the pick) or Switch user (sign out). The picker stays as it was, hidden, so Continue
+' brings it back without a reload; its `asking` stays true, so the beacon pair is not closed in between.
+sub showSignedIn()
+    m.picker.visible = false
+    m.signedIn.callFunc("show")
+end sub
+
+sub onSignedInExit(event as object)
+    choice = event.getData()
+    m.signedIn.callFunc("hide")
+    if choice = "switch"
+        hidePicker()
+        m.signin.callFunc("signOut")
+    else if m.picker.route <> invalid and m.picker.asking
+        m.picker.visible = true
+        m.picker.callFunc("focus")
+    end if
+end sub
+
 sub hidePicker()
     m.pickerLoading = false
     if m.picker.visible
@@ -189,6 +213,7 @@ end sub
 
 sub showSignIn()
     hidePicker()
+    m.signedIn.callFunc("hide")
     ' Leaving the live scene (a sign-out, an expired session) ends a Sign out question still up, so its state cannot go stale and hold back
     ' every later deep link; this does not depend on the firmware reporting a replaced dialog as closed.
     if m.signOutDialog <> invalid

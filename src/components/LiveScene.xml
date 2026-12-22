@@ -28,7 +28,7 @@
         <field id="streamFormat" type="string" value="" />
         <field id="startOffsetMs" type="integer" value="0" />
         <field id="tuned" type="assocarray" />
-        <field id="exitRequested" type="boolean" value="false" />
+        <field id="exitRequested" type="boolean" value="false" alwaysNotify="true" />
         <field id="rendered" type="boolean" value="false" />
         <field id="signOutRequested" type="boolean" value="false" alwaysNotify="true" />
         <field id="libraryRoute" type="assocarray" alwaysNotify="true" />
@@ -40,10 +40,19 @@
         <field id="deepLink" type="assocarray" alwaysNotify="true" onChange="onDeepLink" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/LiveScene.bs" />
+    <script type="text/brightscript" uri="pkg:/components/LiveStandIn.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/MsParts.bs" />
+    <script type="text/brightscript" uri="pkg:/source/playback/StandInLay.bs" />
+    <script type="text/brightscript" uri="pkg:/source/playback/StandInRun.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/GuideModel.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/ChannelMarks.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/BrandFonts.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/FontNode.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/SyncScreen.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/ResultGate.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/DeepLink.bs" />
+    <script type="text/brightscript" uri="pkg:/source/app/LastChannel.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/InfoPanel.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/CanonicalId.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/RulesVocabulary.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/LibraryDefaults.bs" />
@@ -71,25 +80,62 @@
     <script type="text/brightscript" uri="pkg:/source/playback/ReportVisit.bs" />
     <script type="text/brightscript" uri="pkg:/source/playback/TransportMath.bs" />
     <script type="text/brightscript" uri="pkg:/source/playback/LiveTransport.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/AccountKey.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/RegistryBudget.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/FirstVisitStore.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/U64.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/Primitives.bs" />
+    <script type="text/brightscript" uri="pkg:/source/playback/PausedPlace.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/PausedPlaceStore.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfDebug.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/StanScreens.bs" />
     <children>
-        <Rectangle id="card" translation="[0, 0]" width="1920" height="1080" color="0x101018FF" />
-        <Label id="cardTitle" translation="[0, 400]" width="1920" height="96" font="font:LargeBoldSystemFont" color="0xFFFFFFFF" horizAlign="center" vertAlign="center" />
-        <Label id="cardLine" translation="[0, 504]" width="1920" height="64" font="font:MediumSystemFont" color="0xC8C8D0FF" horizAlign="center" vertAlign="center" />
+        <Rectangle id="card" translation="[0, 0]" width="1920" height="1080" color="0x1C1B19FF" />
+        <Label id="cardTitle" translation="[0, 400]" width="1920" height="96" color="0xF3EEE3FF" horizAlign="center" vertAlign="center">
+            <Font role="font" uri="pkg:/fonts/Manrope-SemiBold.ttf" size="48" />
+        </Label>
+        <Label id="cardLine" translation="[0, 504]" width="1920" height="64" color="0xB3AB9DFF" horizAlign="center" vertAlign="center">
+            <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="32" />
+        </Label>
+        <!-- The stand-by screens (#261, ui/StanScreens.bs): Fire's art without its copy, then the copy as Labels. Shown instead of the card by showStan; the Labels are placed from the model (full picture only). -->
+        <StanArt id="stanArt" translation="[0, 0]" width="1920" height="1080" visible="false" />
+        <Label id="stanHead1" translation="[1000, 0]" width="860" height="190" color="0xF3EEE3FF" vertAlign="bottom" visible="false">
+            <Font role="font" uri="pkg:/fonts/Ranchers-Regular.ttf" size="156" />
+        </Label>
+        <Label id="stanHead2" translation="[1000, 0]" width="860" height="190" color="0xF3EEE3FF" vertAlign="bottom" visible="false">
+            <Font role="font" uri="pkg:/fonts/Ranchers-Regular.ttf" size="156" />
+        </Label>
+        <Label id="stanStatus" translation="[1004, 0]" width="860" height="48" color="0xE8642CFF" vertAlign="bottom" visible="false">
+            <Font role="font" uri="pkg:/fonts/SpaceMono-Bold.ttf" size="32" />
+        </Label>
+        <Label id="stanDetail" translation="[1004, 0]" width="860" height="44" color="0xB3AB9DFF" vertAlign="bottom" visible="false">
+            <Font role="font" uri="pkg:/fonts/SpaceMono-Bold.ttf" size="28" />
+        </Label>
         <!-- The loading screen's bar, count and Retry button (SyncScreen.bs says what each phase shows; nothing here takes focus while it loads). -->
-        <Rectangle id="syncTrack" translation="[720, 600]" width="480" height="12" color="0x303040FF" visible="false" />
-        <Rectangle id="syncFill" translation="[720, 600]" width="0" height="12" color="0xE8B84AFF" visible="false" />
-        <Label id="syncCount" translation="[0, 628]" width="1920" height="48" font="font:SmallSystemFont" color="0xC8C8D0FF" horizAlign="center" vertAlign="center" visible="false" />
+        <Rectangle id="syncTrack" translation="[720, 600]" width="480" height="12" color="0x3D3832FF" visible="false" />
+        <Rectangle id="syncFill" translation="[720, 600]" width="0" height="12" color="0xE8642CFF" visible="false" />
+        <Label id="syncCount" translation="[0, 628]" width="1920" height="48" color="0xB3AB9DFF" horizAlign="center" vertAlign="center" visible="false">
+            <Font role="font" uri="pkg:/fonts/Manrope-Regular.ttf" size="28" />
+        </Label>
         <Button id="syncRetry" translation="[800, 640]" minWidth="320" iconUri="" focusedIconUri="" visible="false" />
         <Video id="video" translation="[0, 0]" width="1920" height="1080" enableUI="false" visible="false" />
-        <!-- Pause and seek (spec 20): "Paused · 4 min behind" while the viewer is behind live, top left over the picture. -->
-        <Rectangle id="transportBack" translation="[80, 60]" width="620" height="64" color="0x0B0B12CC" visible="false" />
-        <Label id="transportLine" translation="[100, 60]" width="580" height="64" font="font:MediumSystemFont" color="0xFFFFFFFF" vertAlign="center" visible="false" />
+        <!-- Pause and seek (spec 20): "Paused, 4 minutes behind" or "1 minute 10 seconds behind" (Fire's words) while the viewer is behind live, top left over the picture. -->
+        <Rectangle id="transportBack" translation="[80, 60]" width="620" height="64" color="0x1C1B19CC" visible="false" />
+        <Label id="transportLine" translation="[100, 60]" width="580" height="64" color="0xF3EEE3FF" vertAlign="center" visible="false">
+            <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="24" />
+        </Label>
         <ChannelBanner id="banner" />
+        <InfoPanel id="info" />
         <GuideOverlay id="guide" />
         <ChannelsOverlay id="channels" visible="false" />
         <Timer id="settleTimer" repeat="false" duration="0.4" />
         <Timer id="blockTimer" repeat="false" duration="1" />
+        <Timer id="deadTimer" repeat="false" duration="3" />
+        <Timer id="standInTimer" repeat="false" duration="300" />
+        <Timer id="standInTick" repeat="true" duration="1" />
+        <Timer id="placeTimer" repeat="false" duration="2" />
+        <Timer id="finishTimer" repeat="false" duration="1" />
+        <Timer id="stallTimer" repeat="false" duration="20" />
         <Timer id="piTimer" repeat="false" duration="0.15" />
         <Timer id="transportTimer" repeat="true" duration="0.5" />
         <Timer id="tickTimer" repeat="true" duration="60" control="start" />

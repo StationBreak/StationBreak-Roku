@@ -1,0 +1,308 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The program info on the live screen (Roku item 6, 6f-2b part 1). Fire: the Info key shows the playing program's info over the picture (OverlayKeys.kt `Key.Info -> LiveCommand.ShowInfo`, LiveInfo: the banner and the item's details), Back
+' dismisses it and Up and Down scroll a long overview (LiveKeys.kt `handleOverviewKey`). The Roku remote has no Info key, so Right while live opens it (Left is the last channel; paused or behind, Right is the scrub). Pure: the guide model, the
+' clock and the key are passed in; the panel itself and the wiring are part 2. Needs GuideModel.bs.
+
+' The panel's content for the programme playing on `playingChannelId` at `nowMs`: { ok: true, details } where details is the guide panel's own (GuideDetailsFor: title, episode line, channel line with "Playing", the times and progress
+' of a programme on now, the overview), or { ok: false } when there is nothing to show (no model, an unknown or off-grid channel). The same words as the guide's panel, so the two never differ.
+function InfoPanelFor(model as dynamic, playingChannelId as dynamic, nowMs as double, utcOffsetMinutes as integer) as object
+    if type(model) <> "roAssociativeArray" or type(model.lookup("rows")) <> "roArray"
+        return { ok: false }
+    end if
+    focus = GuidePlayingFocus(model, playingChannelId, nowMs)
+    if focus = invalid
+        return { ok: false }
+    end if
+    return { ok: true, details: GuideDetailsFor(model, focus, nowMs, utcOffsetMinutes, playingChannelId) }
+end function
+
+' Whether `key` opens the panel: Right while the viewer is LIVE (not behind or paused: there Right is the step ahead).
+function InfoPanelOpensOn(key as string, behind as boolean) as boolean
+    return key = "right" and not behind
+end function
+
+' What a key does while the panel is up (it is modal): "close" for Back, OK, Right (it opens the panel, so it toggles it) and Options; "scrollUp" and "scrollDown" for Up and Down when the overview overflows (`scrollable`); "none"
+' for every other key, which the panel takes and ignores (Left, the media keys, flips: nothing acts on a picture the viewer is reading over).
+function InfoPanelKey(key as string, scrollable as boolean) as string
+    if key = "back" or key = "OK" or key = "right" or key = "options"
+        return "close"
+    end if
+    if scrollable
+        if key = "up"
+            return "scrollUp"
+        end if
+        if key = "down"
+            return "scrollDown"
+        end if
+    end if
+    return "none"
+end function
+
+' Whether the overview has more lines than fit (`totalLines` laid out, `visibleLines` shown).
+function InfoPanelOverflows(totalLines as integer, visibleLines as integer) as boolean
+    return visibleLines > 0 and totalLines > visibleLines
+end function
+
+' The first shown line after `action` (InfoPanelKey's answer): InfoPanelScrollStep() lines up or down (Fire's stepOverview), always inside the text (0 to total minus visible); any other action, an offset out of range and sizes that make no sense are put back in range.
+function InfoPanelScroll(offset as integer, totalLines as integer, visibleLines as integer, action as string) as integer
+    maxOffset = totalLines - visibleLines
+    if visibleLines <= 0 or maxOffset <= 0
+        return 0
+    end if
+    result = offset
+    if result < 0
+        result = 0
+    end if
+    if result > maxOffset
+        result = maxOffset
+    end if
+    if action = "scrollDown"
+        result = result + InfoPanelScrollStep()
+    else if action = "scrollUp"
+        result = result - InfoPanelScrollStep()
+    end if
+    if result > maxOffset
+        result = maxOffset
+    end if
+    if result < 0
+        result = 0
+    end if
+    return result
+end function
+
+' Whether the viewer is behind live for the keys' sake: the transport's mode is behind OR it is paused (a pause always sets both, but a paused transport is never live for Right: there Right is the step ahead).
+function InfoPanelBehind(t as dynamic) as boolean
+    if type(t) <> "roAssociativeArray"
+        return false
+    end if
+    return t.lookup("mode") = "behind" or t.lookup("paused") = true
+end function
+
+' The lines of the overview from the heights the label reports (`textHeight` of the whole laid-out text, `lineHeight` of one line, both in pixels): rounded UP, 0 for no text or a line height that makes no sense.
+function InfoPanelTotalLines(textHeight as integer, lineHeight as integer) as integer
+    if lineHeight <= 0 or textHeight <= 0
+        return 0
+    end if
+    return (textHeight + lineHeight - 1) \ lineHeight
+end function
+
+' The y of the overview label when `offsetLines` lines are scrolled off the top of a view whose top is `topY`.
+function InfoPanelLabelY(topY as integer, offsetLines as integer, lineHeight as integer) as integer
+    return topY - offsetLines * lineHeight
+end function
+
+' Whether to measure again: the overview has text but the overview label or the one-line probe reports no height yet (it has not laid out), and fewer than `maxTries` measures have been made since the text was set.
+function InfoPanelMeasureAgain(textLength as integer, textHeight as integer, lineHeight as integer, tries as integer, maxTries as integer) as boolean
+    return textLength > 0 and (textHeight <= 0 or lineHeight <= 0) and tries < maxTries
+end function
+
+' A held Right repeats its press: the press that opened the panel must not be followed by a repeat that closes it. `held` is true from the opening press until Right is released (or another key is pressed, so a lost release cannot
+' leave Right dead); while it is, a Right press is swallowed (the panel stays up). Roku's key event carries no repeat flag, so the release is the signal.
+function InfoPanelSwallowsKey(key as string, held as boolean) as boolean
+    return held and key = "right"
+end function
+
+' `held` after a key event: Right released clears it, any other key pressed clears it, anything else leaves it.
+function InfoPanelHeldAfter(held as boolean, key as string, press as boolean) as boolean
+    if key = "right" and not press
+        return false
+    end if
+    if press and key <> "right"
+        return false
+    end if
+    return held
+end function
+
+' What a key does at the live screen as far as the info is concerned: "modal" while the panel is up (the panel takes every key; InfoPanelKey says what it does), "show" for Right while LIVE with a stream and a transport (nothing playing is nothing to
+' show info of), otherwise "pass" (not the info's key: the scene goes on to the transport keys and the rest). The guide and the Channels screen own their keys: always "pass". Right while paused or behind is "pass", and LiveTransportKeyRoute makes it the scrub.
+function InfoPanelKeyRoute(infoUp as boolean, guideUp as boolean, channelsUp as boolean, hasStream as boolean, transport as dynamic, key as string) as string
+    if guideUp or channelsUp
+        return "pass"
+    end if
+    if infoUp
+        return "modal"
+    end if
+    if hasStream and type(transport) = "roAssociativeArray" and InfoPanelOpensOn(key, InfoPanelBehind(transport))
+        return "show"
+    end if
+    return "pass"
+end function
+
+' ---- the card (Fire's ProgramInfoOverlay: bottom-left in the 5% safe area, 65% of the safe width clamped to 480..600 dp, auto height, padding 24 x 20 dp, an overview of at most 6 lines that scrolls 3 lines at a time) ----
+' Pixels at 1920 x 1080 (1 dp is 2 px).
+
+function InfoPanelMaxLines() as integer
+    return 6
+end function
+
+function InfoPanelScrollStep() as integer
+    return 3
+end function
+
+function InfoPanelSafeLeft() as integer
+    return 96
+end function
+
+function InfoPanelSafeBottom() as integer
+    return 54
+end function
+
+function InfoPanelPadX() as integer
+    return 48
+end function
+
+function InfoPanelPadY() as integer
+    return 40
+end function
+
+' The card's width: 65% of the safe width (1920 less 5% each side), kept to 480..600 dp (960..1200 px).
+function InfoPanelCardWidth() as integer
+    return InfoPanelCardWidthOf(1920 - 2 * InfoPanelSafeLeft())
+end function
+
+' The card's width for a safe width (65% of it, kept to 960..1200 px): at the 5% safe area of a 1920 wide screen it is 1123, inside the range; the clamp is for any other safe width.
+function InfoPanelCardWidthOf(safeWidth as integer) as integer
+    wide = (safeWidth * 65) \ 100
+    if wide < 960
+        return 960
+    end if
+    if wide > 1200
+        return 1200
+    end if
+    return wide
+end function
+
+' The width of the text inside the card.
+function InfoPanelViewWidth() as integer
+    return InfoPanelCardWidth() - 2 * InfoPanelPadX()
+end function
+
+' The lines of the overview the window shows: all of them up to InfoPanelMaxLines().
+function InfoPanelWindowLines(totalLines as integer) as integer
+    if totalLines < 0
+        return 0
+    end if
+    if totalLines > InfoPanelMaxLines()
+        return InfoPanelMaxLines()
+    end if
+    return totalLines
+end function
+
+' The height of the clip over the overview: whole lines only, so no sliver of the next one shows; 0 for no text or a line height that makes no sense.
+function InfoPanelWindowHeight(totalLines as integer, lineHeight as integer) as integer
+    if lineHeight <= 0
+        return 0
+    end if
+    return InfoPanelWindowLines(totalLines) * lineHeight
+end function
+
+' Fire's detail line: the year, the genres joined by a comma and the runtime in minutes, separated by a middle dot; "" when there is none of them. A missing part is left out.
+function InfoPanelDetailLine(year as dynamic, genres as dynamic, runtimeMinutes as dynamic) as string
+    parts = []
+    if type(year) = "Integer" or type(year) = "roInt" or type(year) = "roInteger"
+        parts.push(year.toStr())
+    end if
+    if type(genres) = "roArray"
+        joined = ""
+        for each genre in genres
+            if type(genre) = "String" or type(genre) = "roString"
+                if joined <> ""
+                    joined = joined + ", "
+                end if
+                joined = joined + genre
+            end if
+        end for
+        if joined <> ""
+            parts.push(joined)
+        end if
+    end if
+    if type(runtimeMinutes) = "Integer" or type(runtimeMinutes) = "roInt" or type(runtimeMinutes) = "roInteger"
+        parts.push(runtimeMinutes.toStr() + " min")
+    end if
+    out = ""
+    for each part in parts
+        if out <> ""
+            out = out + " " + Chr(183) + " "
+        end if
+        out = out + part
+    end for
+    return out
+end function
+
+' Whether the overview has more behind it above and below the window: the cue to press on (Fire fades the clipped edge).
+function InfoPanelMoreAbove(offset as integer) as boolean
+    return offset > 0
+end function
+
+function InfoPanelMoreBelow(offset as integer, totalLines as integer, visibleLines as integer) as boolean
+    return offset + visibleLines < totalLines
+end function
+
+' Where every row of the card goes. `spec` is { episode, onNow, details, overviewLines, loading }: whether the episode line, the progress row (a programme on now, else the slot line), the detail line show, the lines of the overview window (0 for none),
+' and whether the details are still coming (three placeholder bars where the overview will go, only while there is no overview). Returns { x, y, width, height, innerX, innerWidth, rows }: the card's corner and size (anchored at
+' the safe area's bottom-left, auto height), and for each row present its { y, height } inside the card (padding included). Rows the spec leaves out are absent.
+function InfoPanelLayout(spec as object, lineHeight as integer) as object
+    rows = {}
+    cursor = InfoPanelPadY()
+    cursor = InfoPanelAddRow(rows, "channel", cursor, 40)
+    cursor = InfoPanelAddRow(rows, "title", cursor, 56)
+    if spec.episode = true
+        cursor = InfoPanelAddRow(rows, "episode", cursor, 40)
+    end if
+    if spec.onNow = true
+        cursor = InfoPanelAddRow(rows, "time", cursor, 52)
+    else
+        cursor = InfoPanelAddRow(rows, "time", cursor, 40)
+    end if
+    if spec.details = true
+        cursor = InfoPanelAddRow(rows, "details", cursor, 40)
+    end if
+    if spec.overviewLines > 0 and lineHeight > 0
+        cursor = InfoPanelAddRow(rows, "overview", cursor + 8, InfoPanelWindowHeight(spec.overviewLines, lineHeight))
+    else if spec.loading = true
+        cursor = InfoPanelAddRow(rows, "skeleton", cursor + 8, 104)
+    end if
+    cursor = InfoPanelAddRow(rows, "hint", cursor + 8, 40)
+    height = cursor + InfoPanelPadY()
+    return { x: InfoPanelSafeLeft(), y: 1080 - InfoPanelSafeBottom() - height, width: InfoPanelCardWidth(), height: height, innerX: InfoPanelPadX(), innerWidth: InfoPanelViewWidth(), rows: rows }
+end function
+
+function InfoPanelAddRow(rows as object, name as string, y as integer, height as integer) as integer
+    rows[name] = { y: y, height: height }
+    return y + height
+end function
+
+' Whether the card shows the placeholder bars: while the server's answer is on its way, and from the answer until the overview has been measured once (before that the window has no
+' height, and the card would collapse by the bars' height and grow back a moment later, a jump on every answer and cache hit).
+function InfoPanelSkeletonShown(loading as boolean, overviewText as string, measured as boolean) as boolean
+    if overviewText = ""
+        return loading
+    end if
+    return not measured
+end function
+
+' What the scene does with a details answer (pure, so it can be tested without the scene): `open` is whether the panel is still open, `askedId` the item the fetch was for, `result` the task's answer
+' ({ itemId, kind, details }), `cache` the scene's cache (item id -> what the panel shows, at most 16 items, then it starts over). { apply: false } when the answer is for nothing the viewer
+' is looking at (the panel closed, not an answer, another item); else { apply: true, more, cache }: what the panel shows (the details, or only { loading: false } for any other answer) and the cache after it.
+function InfoPanelDetailsOutcome(open as boolean, askedId as dynamic, result as dynamic, cache as object) as object
+    if not open or type(result) <> "roAssociativeArray"
+        return { apply: false }
+    end if
+    if type(askedId) <> "String" and type(askedId) <> "roString"
+        return { apply: false }
+    end if
+    if result.lookup("itemId") <> askedId
+        return { apply: false }
+    end if
+    more = { loading: false }
+    details = result.lookup("details")
+    if result.lookup("kind") = "details" and type(details) = "roAssociativeArray"
+        more = { loading: false, overview: details.lookup("overview"), year: details.lookup("year"), genres: details.lookup("genres"), runtimeMinutes: details.lookup("runtimeMinutes") }
+        if cache.count() >= 16
+            cache = {}
+        end if
+        cache[askedId] = more
+    end if
+    return { apply: true, more: more, cache: cache }
+end function

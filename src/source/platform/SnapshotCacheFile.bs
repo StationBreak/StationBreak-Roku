@@ -1,0 +1,56 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' Where the kept library text (app/SnapshotCache.bs) lives: one file in cachefs:/ (#259), and the real file system as an `io`. No dependencies (SignInScene clears it at sign-out). The read and write are app/SnapshotCacheKept.bs.
+'
+' WHY cachefs:/. Roku's file system reference (developer.roku.com, "File system"): tmp:/ is not kept when the channel exits, so it cannot carry anything to the next
+' launch; cachefs:/ is held in RAM, so a reboot evicts it, and the system may evict it at any time (another channel needing room), so the file is checked for before it is
+' trusted and a missing one is simply a miss (the full walk). The registry is the only durable store and is far too small for a catalog (docs/session-storage.md).
+'
+' Every function takes `io`, an object with exists(path), size(path), read(path), write(path, text), remove(path) and rename(from, to), so a stand-in stands for the file
+' system in the headless test; SnapshotCacheDeviceIo is the one place the real one is made. Nothing here prints or logs.
+
+function SnapshotCachePath() as string
+    return "cachefs:/stationbreak-snapshot.json"
+end function
+
+function SnapshotCacheNewPath() as string
+    return "cachefs:/stationbreak-snapshot.new"
+end function
+
+' The real file system as an `io`: roFileSystem (Exists, Stat, Delete, Rename) with ReadAsciiFile and WriteAsciiFile.
+function SnapshotCacheDeviceIo() as object
+    return {
+        fs: CreateObject("roFileSystem"),
+        exists: function(path as string) as boolean
+            return m.fs.Exists(path)
+        end function,
+        size: function(path as string) as integer
+            stat = m.fs.Stat(path)
+            if type(stat) <> "roAssociativeArray" or stat.size = invalid
+                return -1
+            end if
+            return stat.size
+        end function,
+        read: function(path as string) as string
+            return ReadAsciiFile(path)
+        end function,
+        write: function(path as string, text as string) as boolean
+            return WriteAsciiFile(path, text)
+        end function,
+        remove: function(path as string) as boolean
+            return m.fs.Delete(path)
+        end function,
+        rename: function(fromPath as string, toPath as string) as boolean
+            return m.fs.Rename(fromPath, toPath)
+        end function
+    }
+end function
+
+' Forgets what is kept (sign-out, a changed choice): both files.
+sub SnapshotCacheFileClear(io as object)
+    for each path in [SnapshotCachePath(), SnapshotCacheNewPath()]
+        if io.exists(path)
+            io.remove(path)
+        end if
+    end for
+end sub

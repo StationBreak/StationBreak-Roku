@@ -1,0 +1,23 @@
+StationBreak for Roku
+Copyright the StationBreak contributors. Licensed under GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore.
+
+This product includes material derived from the Android Open Source Project:
+
+  Android TV app, rating systems
+  Copyright (C) 2015 The Android Open Source Project
+  Licensed under the Apache License, Version 2.0 (the "License"). You may obtain a copy of the License at
+  https://www.apache.org/licenses/LICENSE-2.0 (the text is in LICENSES/Apache-2.0.txt)
+  Source: https://android.googlesource.com/platform/packages/apps/TV/+/4e256ebdeb1333af4f2b9832d61078965e4a672f/ratings/
+  (ratings/res/xml/tv_content_rating_systems.xml, blob 361393f5728921ff08c73b0e65224b70a478fba8, and
+  ratings/res/values/rating_system_strings.xml, blob 9922cb1cd6652de5205ec7eab4a4007891a6024e)
+  Derived: fixed rating table. The non-US rating systems (country codes, rating names and content age hints) are
+  generated into src/source/core/RatingTablesData.bs (#987 in the Fire repository) by scripts/gen-ratings.js from the
+  Fire repository's AndroidTvRatingSystems.kt, and the generated file carries this notice in its header. The upstream
+  repository has no NOTICE file of its own.
+
+This product includes these fonts, unmodified, under the SIL Open Font License, Version 1.1 (the texts are in src/fonts/ and
+ship in the package; docs/fonts.md has the provenance):
+
+  Manrope. Copyright 2018 The Manrope Project Authors (https://github.com/googlefonts/manrope). src/fonts/OFL-Manrope.txt
+  Space Mono. Copyright 2016 The Space Mono Project Authors (https://github.com/googlefonts/spacemono). src/fonts/OFL-SpaceMono.txt
+  Ranchers. Copyright 2012 Pablo Impallari and Brenda Gallo, Reserved Font Name "Ranchers". src/fonts/OFL-Ranchers.txt

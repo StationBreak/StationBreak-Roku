@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
     The library picker (Roku item 3, slice 5c; the Fire TV app's LibrariesScreen). It only DRAWS and presses: every decision is src/source/ui/LibraryPicker.bs (the model) and every
-    word is src/source/ui/LibraryPickerCopy.bs. Standard components only: a LabelList of the libraries (each row's title carries its tick, "[x]" or "[ ]", updated in place), a Button and Labels. A LabelList, not a CheckList: a CheckList wraps from the last row to the
-    first (so Down never reaches the button) and its checked state is a separate array that is easy to resync into a focus reset; a LabelList does not wrap (a Down at the last row goes to the scene's key handler).
+    word is src/source/ui/LibraryPickerCopy.bs. Standard components: a MarkupList of the libraries (each row is LibraryRow: a tick box, the name and the kind line, as Fire's LibrariesScreen draws it; a press edits the row's `ticked` field in place), a Button and Labels. A MarkupList,
+    not a CheckList: a CheckList wraps from the last row to the first (so Down never reaches the button) and keeps its checked state in a separate array that is easy to resync into a focus reset. The list keeps the LabelList's
+    vertFocusAnimationStyle="floatingFocus", which did not wrap on a device; that it also does not wrap on a MarkupList is UNVERIFIED until a device run (#258), so the scene does not rely on it (LibraryPickerScene.onFocused).
 
     HOST (MainScene): set `mode` ("first" now; "change" is slice 6) and `route` ({ route, why, serverId, userId, serverName, choice, listed }, from LiveScene.libraryRoute) and call show(); it reports through `exit` (set on every
     outcome, alwaysNotify): { kind: "finished", ids } (the choice is stored: the host restarts the load), { kind: "retry" } (the no-libraries panel's Retry: the host restarts
@@ -28,18 +29,29 @@
     <script type="text/brightscript" uri="pkg:/source/app/ViewerChoicesOrder.bs" />
     <script type="text/brightscript" uri="pkg:/source/platform/RegistryBudget.bs" />
     <script type="text/brightscript" uri="pkg:/source/platform/LibraryChoiceStore.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/HouseholdFlagStore.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/AccountValuesBudget.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/LibrarySetup.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/LibraryPicker.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/LibraryPickerCopy.bs" />
     <children>
-        <Rectangle id="background" translation="[0, 0]" width="1920" height="1080" color="0x101018FF" />
-        <Label id="headline" translation="[96, 72]" width="1728" height="96" font="font:LargeBoldSystemFont" color="0xFFFFFFFF" vertAlign="center" />
-        <Label id="subtitle" translation="[96, 172]" width="1728" height="56" font="font:MediumSystemFont" color="0xC8C8D0FF" vertAlign="center" />
-        <LabelList id="list" translation="[96, 252]" itemSize="[1200, 72]" itemSpacing="[0, 8]" numRows="7" vertFocusAnimationStyle="floatingFocus" />
-        <Label id="panel" translation="[96, 300]" width="1728" height="320" font="font:MediumSystemFont" color="0xFFFFFFFF" wrap="true" horizAlign="center" vertAlign="center" />
-        <Label id="notice" translation="[96, 820]" width="1728" height="48" font="font:SmallSystemFont" color="0xFFD27FFF" vertAlign="center" />
+        <Rectangle id="background" translation="[0, 0]" width="1920" height="1080" color="0x1C1B19FF" />
+        <Label id="headline" translation="[96, 72]" width="1728" height="96" color="0xF3EEE3FF" vertAlign="center">
+            <Font role="font" uri="pkg:/fonts/Manrope-SemiBold.ttf" size="48" />
+        </Label>
+        <Label id="subtitle" translation="[96, 172]" width="1728" height="56" color="0xB3AB9DFF" vertAlign="center">
+            <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="32" />
+        </Label>
+        <MarkupList id="list" translation="[96, 252]" itemComponentName="LibraryRow" itemSize="[1200, 104]" itemSpacing="[0, 8]" numRows="5" vertFocusAnimationStyle="floatingFocus" />
+        <Label id="panel" translation="[96, 300]" width="1728" height="320" color="0xF3EEE3FF" wrap="true" horizAlign="center" vertAlign="center">
+            <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="32" />
+        </Label>
+        <Label id="notice" translation="[96, 820]" width="1728" height="48" color="0xE8642CFF" vertAlign="center">
+            <Font role="font" uri="pkg:/fonts/Manrope-Regular.ttf" size="28" />
+        </Label>
         <Button id="button" translation="[96, 880]" minWidth="320" iconUri="" focusedIconUri="" />
-        <Label id="next" translation="[96, 980]" width="1728" height="48" font="font:SmallSystemFont" color="0xC8C8D0FF" vertAlign="center" />
+        <Label id="next" translation="[96, 980]" width="1728" height="48" color="0xB3AB9DFF" vertAlign="center">
+            <Font role="font" uri="pkg:/fonts/Manrope-Regular.ttf" size="28" />
+        </Label>
     </children>
 </component>

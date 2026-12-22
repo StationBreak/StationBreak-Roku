@@ -10,6 +10,33 @@ sub check(name as string, ok as boolean)
     end if
 end sub
 
+' The scene's field changes for a stream start: hasStream true, no play yet.
+function sceneStart(scene as object) as object
+    scene.hasStream = true
+    scene.playStartMs = invalid
+    return scene
+end function
+
+' One player state `sinceStartMs` after the stream began: the reducer's answer, then the scene's own field changes for it (playing sets playStartMs; an error stops the stream and, when a session
+' exists, stopStream clears playStartMs; the rest card for an error with no session does not).
+function sceneEvent(scene as object, state as string, sinceStartMs as dynamic, hasSession as boolean, hasAir as boolean) as string
+    answer = PlaybackVideoStep(state, scene.hasStream, scene.playStartMs, sinceStartMs, hasSession, hasAir)
+    if state = "playing"
+        if scene.playStartMs = invalid
+            scene.playStartMs = 1#
+        end if
+    else if state = "error"
+        scene.hasStream = false
+        if hasSession
+            scene.playStartMs = invalid
+        end if
+    else if answer = "hold"
+        scene.hasStream = false
+        scene.playStartMs = invalid
+    end if
+    return answer
+end function
+
 function minutes(n as integer) as double
     return (0# + n) * 60000#
 end function
@@ -322,5 +349,365 @@ sub main()
     end for
     check("throttle: 600 one-second blocks start at most 120 streams in 10 minutes", starts <= 120 and starts >= 100)
 
+    ' A dead program (spec 14 goal 6; Fire DeadItems.kt deadItem): the slate holds 3 s, then the channel moves on when 30 minutes or less remain
+    ' in the block (the sitting runs ahead of the clock by the rest of the block), else the card holds until the block ends.
+    check("dead: slate hold is 3 s", PlaybackSlateHoldMs() = 3000#)
+    check("dead: move-on threshold is 30 min", PlaybackMoveOnThresholdMs() = minutes(30))
+    blockEnd = 5000000000#
+    plan = PlaybackDeadPlan(blockEnd, blockEnd - minutes(10), 0#, 1)
+    check("dead: 10 min left moves on", plan.action = "moveOn")
+    check("dead: move-on drift is the rest of the block", plan.driftMs = minutes(10))
+    plan = PlaybackDeadPlan(blockEnd, blockEnd - minutes(30), 0#, 1)
+    check("dead: exactly 30 min left moves on", plan.action = "moveOn" and plan.driftMs = minutes(30))
+    plan = PlaybackDeadPlan(blockEnd, blockEnd - minutes(30) - 1#, 0#, 1)
+    check("dead: over 30 min left holds the card", plan.action = "card" and plan.driftMs = 0#)
+    plan = PlaybackDeadPlan(blockEnd, blockEnd, 0#, 1)
+    check("dead: block already over asks the schedule again", plan.action = "ask")
+    plan = PlaybackDeadPlan(blockEnd, blockEnd + 1000#, 0#, 1)
+    check("dead: past the block asks the schedule again", plan.action = "ask" and plan.driftMs = 0#)
+    ' `nowMs` is the sitting's own time (clock + drift), so moving on adds the rest of the block to the drift: the next show starts at its start.
+    plan = PlaybackDeadPlan(blockEnd, blockEnd - minutes(5), minutes(20), 1)
+    check("dead: a sitting already ahead adds the rest of the block", plan.action = "moveOn" and plan.driftMs = minutes(25))
+    ' A run of dead programs is capped: the third still moves on, the fourth gives up (the card holds to the real block end, the drift goes back to 0).
+    check("dead: three moves on in a run", PlaybackMoveOnMax() = 3)
+    plan = PlaybackDeadPlan(blockEnd, blockEnd - minutes(5), minutes(20), 3)
+    check("dead: the third in a run still moves on", plan.action = "moveOn")
+    plan = PlaybackDeadPlan(blockEnd, blockEnd - minutes(5), minutes(20), 4)
+    check("dead: the fourth in a run gives up and drops the drift", plan.action = "giveUp" and plan.driftMs = 0#)
+    plan = PlaybackDeadPlan(blockEnd, blockEnd + 1000#, minutes(20), 4)
+    check("dead: giving up wins over an ended block", plan.action = "giveUp" and plan.driftMs = 0#)
+    ' An all-dead channel of ten-minute items: the sitting moves on three times, then stops moving on (never an unbounded drift).
+    drift = 0#
+    streak = 0
+    moves = 0
+    endK = blockEnd
+    sittingMs = blockEnd - minutes(10)
+    for tries = 1 to 20
+        streak = streak + 1
+        plan = PlaybackDeadPlan(endK, sittingMs, drift, streak)
+        if plan.action <> "moveOn"
+            exit for
+        end if
+        drift = plan.driftMs
+        sittingMs = endK
+        endK = endK + minutes(10)
+        moves = moves + 1
+    end for
+    check("dead: an all-dead channel moves on exactly three times", moves = 3 and plan.action = "giveUp" and plan.driftMs = 0#)
+    ' The drift never passes two hours: the move-on that would take it past gives up, whatever the run.
+    check("dead: the drift cap is two hours", PlaybackDriftMaxMs() = minutes(120))
+    plan = PlaybackDeadPlan(blockEnd, blockEnd - minutes(10), minutes(110), 1)
+    check("dead: a drift reaching exactly two hours still moves on", plan.action = "moveOn" and plan.driftMs = minutes(120))
+    plan = PlaybackDeadPlan(blockEnd, blockEnd - minutes(10) - 1#, minutes(110), 1)
+    check("dead: a drift past two hours gives up", plan.action = "giveUp" and plan.driftMs = 0#)
+    ' A short play does not reset the run (a transcode that plays a segment, then errors, is still dead); a real play does.
+    check("dead: a real play is 30 s", PlaybackRealPlayMs() = 30000#)
+    check("dead: no play start is no real play", not PlaybackRealPlay(invalid, blockEnd))
+    check("dead: 10 s of picture is not a real play", not PlaybackRealPlay(blockEnd - 10000#, blockEnd))
+    check("dead: 30 s of picture is a real play", PlaybackRealPlay(blockEnd - 30000#, blockEnd))
+    check("dead: a clock that went backwards is not a real play", not PlaybackRealPlay(blockEnd + 1000#, blockEnd))
+    ' A dead program belongs to the channel on the screen: an error from another channel's stream (a flip's settle) only shows the card.
+    check("dead: the air of the channel on the screen is owned", PlaybackDeadOwnsAir({ channelId: "synthetic-channel-1" }, "synthetic-channel-1"))
+    check("dead: the air of another channel is not owned", not PlaybackDeadOwnsAir({ channelId: "synthetic-channel-1" }, "synthetic-channel-2"))
+    check("dead: no air is not owned", not PlaybackDeadOwnsAir(invalid, "synthetic-channel-1"))
+    check("dead: an air whose channel is invalid is not owned, even by an invalid channel", not PlaybackDeadOwnsAir({ channelId: invalid }, invalid))
+    check("dead: an air without a channel is not owned", not PlaybackDeadOwnsAir({ itemId: "x" }, "synthetic-channel-1"))
+    ' The simulated outage: each start plays 10 s and errors; the run never resets, so the sitting stops after three moves on.
+    drift = 0#
+    streak = 0
+    moves = 0
+    endK = blockEnd
+    sittingMs = blockEnd - minutes(10)
+    for tries = 1 to 20
+        if PlaybackRealPlay(0#, 10000#)
+            streak = 0
+        end if
+        streak = streak + 1
+        plan = PlaybackDeadPlan(endK, sittingMs, drift, streak)
+        if plan.action <> "moveOn"
+            exit for
+        end if
+        drift = plan.driftMs
+        sittingMs = endK
+        endK = endK + minutes(10)
+        moves = moves + 1
+    end for
+    check("dead: start, play 10 s, error stops moving on after three", moves = 3 and plan.action = "giveUp")
+
+    ' The 3 s hold belongs to the channel it began on: a flip or a deep link that changed the channel makes it stale.
+    held = PlaybackDeadPlan(blockEnd, blockEnd - minutes(5), 0#, 1)
+    held.channelId = "synthetic-channel-1"
+    check("dead: the hold fires for the channel it began on", PlaybackDeadHoldDue(held, "synthetic-channel-1"))
+    check("dead: the hold is stale on another channel", not PlaybackDeadHoldDue(held, "synthetic-channel-2"))
+    check("dead: no hold is never due", not PlaybackDeadHoldDue(invalid, "synthetic-channel-1"))
+    ' A program the library no longer has (Fire GoneItems.kt, Sitting.playProgram: `program.info == null`): the lineup's item map has no entry for it.
+    lineup = { items: { "synthetic-item-1": { title: "A" } } }
+    check("gone: an item in the lineup's map is not gone", not PlaybackItemGone(lineup, "synthetic-item-1"))
+    check("gone: an item missing from the map is gone", PlaybackItemGone(lineup, "synthetic-item-2"))
+    check("gone: an empty map has every item gone", PlaybackItemGone({ items: {} }, "synthetic-item-1"))
+    check("gone: no map at all is not gone (the lineup is unknown, play it)", not PlaybackItemGone({}, "synthetic-item-1"))
+    check("gone: no lineup at all is not gone", not PlaybackItemGone(invalid, "synthetic-item-1"))
+    check("gone: a map of the wrong type is not gone", not PlaybackItemGone({ items: "x" }, "synthetic-item-1"))
+    check("gone: no item id is not gone", not PlaybackItemGone(lineup, invalid))
+    check("gone: the words are Fire's", PlaybackGoneLine("Off the air") = "Off the air · Back with the next programme")
+
+    ' The gone conversion on a real channel (the one above: items 1, 2, 3 and slates), as airNow and the captions' wanted item both ask it.
+    all3 = { items: { }, }
+    all3.items[hid(1)] = { title: "A" }
+    all3.items[hid(2)] = { title: "B" }
+    all3.items[hid(3)] = { title: "C" }
+    whole = PlaybackWhatNowIn(channel, base + minutes(10), invalid, all3)
+    check("gone: with every item in the map the block plays", whole.action = "play" and whole.itemId = hid(1))
+    partial = { items: { } }
+    partial.items[hid(2)] = { title: "B" }
+    partial.items[hid(3)] = { title: "C" }
+    lost = PlaybackWhatNowIn(channel, base + minutes(10), invalid, partial)
+    check("gone: a missing item turns the play into gone", lost.action = "gone")
+    check("gone: the card holds to the block's end", lost.nextChangeMs = base + minutes(30) and lost.blockEndMs = base + minutes(30) and lost.blockStartMs = base)
+    check("gone: only the missing ids read as gone (item 2 still plays)", PlaybackWhatNowIn(channel, base + minutes(70), invalid, partial).action = "play")
+    check("gone: only the missing ids read as gone (item 3 still plays)", PlaybackWhatNowIn(channel, base + minutes(200), invalid, partial).action = "play")
+    check("gone: a slate stays a slate", PlaybackWhatNowIn(channel, base + minutes(45), invalid, partial).action = "slate")
+    check("gone: the next block after a gone one plays at its edge", PlaybackWhatNowIn(channel, base + minutes(30) - 1#, invalid, partial).action = "gone" and PlaybackWhatNowIn(channel, base + minutes(60), invalid, partial).action = "play")
+    check("gone: no lineup plays the block as before", PlaybackWhatNowIn(channel, base + minutes(10), invalid, invalid).action = "play")
+    check("gone: an item id that is not a string is not gone", not PlaybackItemGone(partial, 7))
+    check("gone: a held block stays a hold, not gone", PlaybackWhatNowIn(channel, base + minutes(10), { blockStartMs: base, itemId: hid(1) }, partial).action = "hold")
+
+    ' The player's states, as the scene reacts to them (item 6a device fix, #216). An error is followed by a `finished` a moment later (device job R: 55 ms, 66 ms); that finished belongs to
+    ' the stream that died. Only a stream that reached "playing" can finish: a stale finished must neither replace the slate nor undo the "ask" plan's new stream. The harness below drives the
+    ' reducer with the scene's own field changes: `playing` sets playStartMs; an error stops the stream (hasStream false, playStartMs invalid); a start sets hasStream true, playStartMs invalid.
+    sceneState = sceneStart({ hasStream: false, playStartMs: invalid })
+    check("video: a fresh stream has not played", sceneState.hasStream and sceneState.playStartMs = invalid)
+    check("video: playing alone does nothing", sceneEvent(sceneState, "playing", 500#, true, true) = "none" and sceneState.playStartMs <> invalid)
+    check("video: playing, then finished asks the schedule", sceneEvent(sceneState, "finished", 90000#, true, true) = "airNow")
+    check("video: buffering does nothing", sceneEvent(sceneState, "buffering", 900#, true, true) = "none")
+    sceneState = sceneStart({ hasStream: false, playStartMs: invalid })
+    check("video: error is a dead program", sceneEvent(sceneState, "error", 300#, true, true) = "dead" and not sceneState.hasStream and sceneState.playStartMs = invalid)
+    check("video: error, then finished at once, is ignored", sceneEvent(sceneState, "finished", 360#, true, true) = "none")
+    ' The "ask" plan: the error at or after the block end starts the next block inside the error handler, then the stale finished arrives ~60 ms after the error, a moment after the new stream began.
+    sceneState = sceneStart({ hasStream: false, playStartMs: invalid })
+    sceneEvent(sceneState, "error", 300#, true, true)
+    sceneState = sceneStart(sceneState)
+    check("video: error, ask (new stream), stale finished 60 ms in: rechecked, not held", sceneEvent(sceneState, "finished", 60#, true, true) = "recheck")
+    check("video: a finished just inside the stale window is rechecked", sceneEvent(sceneState, "finished", PlaybackStaleFinishMs() - 1#, true, true) = "recheck")
+    check("video: the new stream plays and then finishes as usual", sceneEvent(sceneState, "playing", 800#, true, true) = "none" and sceneEvent(sceneState, "finished", 90000#, true, true) = "airNow")
+    ' Finished before error (documented): the finished of a played stream asks the schedule, which may start a stream; an error that then arrives is a dead program of whatever stream is current.
+    sceneState = sceneStart({ hasStream: false, playStartMs: invalid })
+    sceneEvent(sceneState, "playing", 500#, true, true)
+    check("video: finished then error: the finished asks the schedule", sceneEvent(sceneState, "finished", 90000#, true, true) = "airNow")
+    sceneState = sceneStart(sceneState)
+    check("video: finished then error: the late error is a dead program of the new stream (device checklist: watch)", sceneEvent(sceneState, "error", 40#, true, true) = "dead")
+    ' A stream that finishes without ever playing and without an error: past the stale window it holds the card (the picture area would be black), earlier it is the stale finished.
+    sceneState = sceneStart({ hasStream: false, playStartMs: invalid })
+    check("video: finished never played, past the window: hold", sceneEvent(sceneState, "finished", PlaybackStaleFinishMs(), true, true) = "hold" and not sceneState.hasStream)
+    sceneState = sceneStart({ hasStream: false, playStartMs: invalid })
+    check("video: finished never played, with no start time: ignored", sceneEvent(sceneState, "finished", invalid, true, true) = "none")
+    sceneState = sceneStart({ hasStream: false, playStartMs: invalid })
+    check("video: after a hold the channel stays asked by the block timer, and a second finished is ignored", sceneEvent(sceneState, "finished", 9000#, true, true) = "hold" and sceneEvent(sceneState, "finished", 9100#, true, true) = "none")
+    check("video: no session, no air: finished is ignored", sceneEvent({ hasStream: true, playStartMs: 1# }, "finished", 9000#, false, true) = "none" and sceneEvent({ hasStream: true, playStartMs: invalid }, "finished", 9000#, true, false) = "none")
+    ' A finished inside the stale window is rechecked when the window ends (item 6a follow-up): a real never-played finish (a runtime longer than the file) is still "finished" then and holds; a stale
+    ' finished after an error is followed by the new stream's buffering or playing, so a healthy stream is never stopped.
+    sceneState = sceneStart({ hasStream: false, playStartMs: invalid })
+    check("video: a finish at 1.5 s of a never-played stream is rechecked, not held yet", sceneEvent(sceneState, "finished", 1500#, true, true) = "recheck")
+    check("video: the recheck waits for the rest of the window", PlaybackRecheckMs(1500#) = 500#)
+    check("video: at the window's end the still-finished never-played stream holds", PlaybackFinishHoldDue("finished", true, invalid))
+    check("video: at the window's end a buffering stream is left alone", not PlaybackFinishHoldDue("buffering", true, invalid))
+    check("video: at the window's end a playing stream is left alone", not PlaybackFinishHoldDue("playing", true, 1#))
+    check("video: at the window's end a stream that played is left alone even if finished", not PlaybackFinishHoldDue("finished", true, 1#))
+    ' ---- The stall watchdog (Fire's 20 s PLAYING_TIMEOUT): the limit, what the timer does when it fires, and a simulated run of the scene's arm/disarm wiring over the player's states and the scene's own moves ----
+    check("stall: the limit is Fire's 20 s", PlaybackStallLimitMs() = 20000#)
+    ' Fire's COLD_PLAYING_TIMEOUT (v1.0.0, #1215): the first play of a cold process waits 45 s to START; every later play, a stall after the picture, a resume and a seek wait 20 s.
+    check("cold: the cold limit is Fire's 45 s", PlaybackColdStallLimitMs() = 45000#)
+    ' The claim (Fire's coldPlay.getAndSet(false)): the first stream STARTED, once; the launch's stopped state, before any stream, claims nothing.
+    launchClaim = PlaybackColdClaim(false, invalid, invalid)
+    check("claim: before any stream starts nothing is claimed (the stick's first state is stopped)", not launchClaim.claimed and launchClaim.at = invalid)
+    firstClaim = PlaybackColdClaim(launchClaim.claimed, launchClaim.at, 1000#)
+    check("claim: the first stream started is the cold one", firstClaim.claimed and firstClaim.at = 1000# and PlaybackIsColdStream(firstClaim.at, 1000#))
+    laterClaim = PlaybackColdClaim(firstClaim.claimed, firstClaim.at, 5000#)
+    check("claim: claimed once, a later stream is not cold", laterClaim.at = 1000# and not PlaybackIsColdStream(laterClaim.at, 5000#))
+    check("claim: no cold stream and no stream started is never cold", not PlaybackIsColdStream(invalid, 1000#) and not PlaybackIsColdStream(1000#, invalid))
+    check("cold: the first stream before it plays gets 45 s", PlaybackStallLimitFor(true, false) = 45000#)
+    check("cold: the first stream after it played (a stall) gets 20 s", PlaybackStallLimitFor(true, true) = 20000#)
+    check("cold: any later stream gets 20 s, played or not", PlaybackStallLimitFor(false, false) = 20000# and PlaybackStallLimitFor(false, true) = 20000#)
+    ' The stick's order (stallSimCold adds it): the player's "stopped" state arrives first with no stream, then the stream starts, then it buffers. #280 claimed at that first state and never got 45 s.
+    coldBuf = { atMs: 0#, state: "buffering" }
+    check("cold sim: the first stream buffering from t=0 is dead at 45 s", stallSimCold([coldBuf], 300000#) = 45000#)
+    check("cold sim: the first stream that plays at 30 s (the 8 to 12 s parse, under load) is not killed", stallSimCold([coldBuf, { atMs: 30000#, state: "playing" }], 300000#) = -1#)
+    check("cold sim: the first stream, once playing, then stalls at 50 s: dead at 70 s (20 s)", stallSimCold([coldBuf, { atMs: 30000#, state: "playing" }, { atMs: 50000#, state: "buffering" }], 300000#) = 70000#)
+    check("cold sim: the retry (a new stream) after a cold timeout waits 20 s", stallSimCold([coldBuf, { atMs: 45000#, op: "stopStream" }, { atMs: 45100#, op: "newStream" }, { atMs: 45200#, state: "buffering" }], 300000#) = 65200#)
+    check("cold sim: the first stream's first buffering is the only cold wait: a seek on it before it played restarts at 20 s", stallSimCold([coldBuf, { atMs: 10000#, op: "seek" }], 300000#) = 30000#)
+    check("stall: still buffering the same held stream is dead", PlaybackStallStep("buffering", true, false, true) = "dead")
+    check("stall: a paused transport is waited on", PlaybackStallStep("buffering", true, true, true) = "wait")
+    check("stall: the player moved on, no stream is held or it is another stream: nothing", PlaybackStallStep("playing", true, false, true) = "none" and PlaybackStallStep("error", true, false, true) = "none" and PlaybackStallStep("buffering", false, false, true) = "none" and PlaybackStallStep("none", true, false, true) = "none" and PlaybackStallStep("buffering", true, false, false) = "none")
+    buf = { atMs: 0#, state: "buffering" }
+    check("stall sim: buffering from t=0 with no further state is dead at 20 s (a failing segment gives no error)", stallSim([buf], 300000#) = 20000#)
+    check("stall sim: buffering that reaches playing at 19.9 s is never dead", stallSim([buf, { atMs: 19900#, state: "playing" }], 300000#) = -1#)
+    check("stall sim: playing, then a stall at 5 s is dead at 25 s", stallSim([buf, { atMs: 1000#, state: "playing" }, { atMs: 5000#, state: "buffering" }], 300000#) = 25000#)
+    check("stall sim: a stall that ends and starts again is timed from its own start", stallSim([buf, { atMs: 15000#, state: "playing" }, { atMs: 30000#, state: "buffering" }], 300000#) = 50000#)
+    check("stall sim: an error before the limit is the error, the timer never fires", stallSim([buf, { atMs: 3000#, state: "error" }], 300000#) = -1#)
+    check("stall sim: a second buffering state while armed does not push the limit out", stallSim([buf, { atMs: 5000#, state: "buffering" }], 300000#) = 20000#)
+    ' A seek and a resume give the wait its own fresh 20 s (Fire's Seeking and Resumed timers); a paused stall is not timed.
+    check("stall sim: a seek while buffering restarts the wait: dead 20 s after the seek", stallSim([buf, { atMs: 15000#, op: "seek" }], 300000#) = 35000#)
+    check("stall sim: a seek while playing, then buffering at 6 s, is dead at 26 s", stallSim([buf, { atMs: 1000#, state: "playing" }, { atMs: 5000#, op: "seek" }, { atMs: 6000#, state: "buffering" }], 300000#) = 26000#)
+    check("stall sim: a paused transport is never killed", stallSimPaused([buf], 0#, 100000#, true) = -1#)
+    check("stall sim: paused until 30 s then resumed (a fresh 20 s from the resume) is dead at 50 s", stallSimPaused([buf, { atMs: 30000#, op: "resume" }], 30000#, 300000#, false) = 50000#)
+    ' Nothing leaves the timer running when the stream is gone, and a fire for another stream does nothing: stopStream (a block change, a retry, a hold, sign-out, the guide's exit all go through it), a flip during the wait, a new stream that plays, and a disarm that was missed.
+    check("stall sim: stopStream during the wait: never dead", stallSim([buf, { atMs: 10000#, op: "stopStream" }], 300000#) = -1#)
+    check("stall sim: a channel flip during the wait: the old channel is never moved on", stallSim([buf, { atMs: 10000#, op: "flip" }], 300000#) = -1#)
+    check("stall sim: a block change (stopStream, then the next block's stream playing): never dead", stallSim([buf, { atMs: 10000#, op: "stopStream" }, { atMs: 10100#, op: "newStream" }, { atMs: 10200#, state: "buffering" }, { atMs: 12000#, state: "playing" }], 300000#) = -1#)
+    check("stall sim: the new stream that buffers gets its own full 20 s", stallSim([buf, { atMs: 10000#, op: "stopStream" }, { atMs: 10100#, op: "newStream" }, { atMs: 10200#, state: "buffering" }], 300000#) = 30200#)
+    check("stall sim: a fire for another stream than the armed one does nothing even if the disarm was missed", stallSim([buf, { atMs: 10000#, op: "swap" }], 300000#) = -1#)
+    check("video: at the window's end a stopped stream is left alone", not PlaybackFinishHoldDue("finished", false, invalid))
+    sceneState = sceneStart({ hasStream: false, playStartMs: invalid })
+    check("video: finished at 60 ms is rechecked", sceneEvent(sceneState, "finished", 60#, true, true) = "recheck")
+    check("video: then buffering does nothing and the stream carries on", sceneEvent(sceneState, "buffering", 120#, true, true) = "none" and PlaybackFinishHoldDue("buffering", sceneState.hasStream, sceneState.playStartMs) = false)
+    ' A clock step makes the elapsed time unknown: negative is unknown, never a finish held or ignored by accident.
+    sceneState = sceneStart({ hasStream: false, playStartMs: invalid })
+    check("video: a negative time since the start is unknown (ignored)", sceneEvent(sceneState, "finished", -5000#, true, true) = "none")
+    check("video: the window itself is 2 s", PlaybackStaleFinishMs() = 2000#)
+    ' The error with no session shows the rest card and does not stop the stream by itself: the model keeps playStartMs, and the stream is gone either way.
+    sceneState = { hasStream: true, playStartMs: 1# }
+    check("video: error with no session: dead, stream gone, finished ignored", sceneEvent(sceneState, "error", 2000#, false, false) = "dead" and not sceneState.hasStream and sceneEvent(sceneState, "finished", 2060#, false, false) = "none")
+    ' The block timer while behind live (item 6a): a stream that has not played has nothing to catch up on, so the timer asks the schedule; one that has played leaves the catch-up to the transport.
+    check("block timer: behind live and played holds back", PlaybackBlockTimerHeld(true, 1#))
+    check("block timer: behind live and never played asks the schedule", not PlaybackBlockTimerHeld(true, invalid))
+    check("block timer: live asks the schedule", not PlaybackBlockTimerHeld(false, 1#) and not PlaybackBlockTimerHeld(false, invalid))
+
+    ' The retry at the place (item 6d; Fire BehindPlay.kt tuneAgain, Sitting.kt retries): one retry per block, live or behind; a paused play is not retried here; a place at the cut is the item's end.
+    check("retry: a live play with the retry free retries", PlaybackRetryPlan(false, false, false, 0#, minutes(20)).action = "retry")
+    check("retry: a behind play with the retry free retries", PlaybackRetryPlan(false, false, true, minutes(5), minutes(20)).action = "retry")
+    check("retry: the retry taken goes dead", PlaybackRetryPlan(true, false, false, 0#, minutes(20)).action = "dead")
+    check("retry: the retry taken behind goes dead", PlaybackRetryPlan(true, false, true, minutes(5), minutes(20)).action = "dead")
+    check("retry: a paused play is not retried (held for a later PR)", PlaybackRetryPlan(false, true, true, minutes(5), minutes(20)).action = "dead")
+    check("retry: a paused play at the cut starts nothing by itself (dead, so the run is counted)", PlaybackRetryPlan(false, true, true, minutes(20), minutes(20)).action = "dead")
+    check("retry: a paused play past the cut with the retry taken is dead too", PlaybackRetryPlan(true, true, true, minutes(21), minutes(20)).action = "dead")
+    check("retry: a place at the cut is the item's end", PlaybackRetryPlan(false, false, true, minutes(20), minutes(20)).action = "end")
+    check("retry: a place past the cut is the item's end, even with the retry taken", PlaybackRetryPlan(true, false, true, minutes(21), minutes(20)).action = "end")
+    check("retry: one millisecond before the cut retries", PlaybackRetryPlan(false, false, true, minutes(20) - 1#, minutes(20)).action = "retry")
+    check("retry: a live play is not an end by place", PlaybackRetryPlan(false, false, false, minutes(30), minutes(20)).action = "retry")
+    check("retry: the key names the channel and the block", PlaybackRetryKey("synthetic-channel-1", 5000000000#) = PlaybackRetryKey("synthetic-channel-1", 5000000000#))
+    ' Real epoch milliseconds: the key keeps every digit, so two blocks a millisecond apart (or a day apart) never share a retry.
+    check("retry: epoch-ms block starts a millisecond apart have other keys", PlaybackRetryKey("c", 1760000000123#) <> PlaybackRetryKey("c", 1760000000124#))
+    check("retry: the same epoch-ms block start has the same key", PlaybackRetryKey("c", 1760000000123#) = PlaybackRetryKey("c", 1760000000123#))
+    check("retry: epoch-ms starts a whole second apart have other keys", PlaybackRetryKey("c", 1760000000000#) <> PlaybackRetryKey("c", 1760000001000#))
+    check("retry: an epoch-ms start keeps its milliseconds in the key", PlaybackRetryKey("c", 1760000000007#) = "c@1760000000.007")
+    check("retry: another block has another key", PlaybackRetryKey("synthetic-channel-1", 5000000000#) <> PlaybackRetryKey("synthetic-channel-1", 5001800000#))
+    check("retry: another channel has another key", PlaybackRetryKey("synthetic-channel-1", 5000000000#) <> PlaybackRetryKey("synthetic-channel-2", 5000000000#))
+    check("retry: the place is the player's position when it says", PlaybackRetryPlace(90000#, minutes(5), 0#) = 90000#)
+    check("retry: the place is the estimate when the player cannot say", PlaybackRetryPlace(invalid, minutes(5), 0#) = minutes(5))
+    check("retry: a player position of 0 (after an error) is not trusted", PlaybackRetryPlace(0#, minutes(5), 0#) = minutes(5))
+    check("retry: the place is never before the in-point", PlaybackRetryPlace(1000#, minutes(5), minutes(2)) = minutes(2) and PlaybackRetryPlace(invalid, 1000#, minutes(2)) = minutes(2))
+    ' The sequence: error, retry (taken), error again: dead; a new block has its retry again.
+    taken = ""
+    key = PlaybackRetryKey("synthetic-channel-1", 5000000000#)
+    check("retry: sequence: the first error retries", PlaybackRetryPlan(taken = key, false, false, 0#, minutes(20)).action = "retry")
+    taken = key
+    check("retry: sequence: the second error in the block is dead", PlaybackRetryPlan(taken = key, false, false, 0#, minutes(20)).action = "dead")
+    key = PlaybackRetryKey("synthetic-channel-1", 5001800000#)
+    check("retry: sequence: the next block has its retry", PlaybackRetryPlan(taken = key, false, false, 0#, minutes(20)).action = "retry")
+
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub
+
+' The scene's wiring, as a model: the timer is armed when the player enters buffering (and not re-armed while armed), stopped on any other state, on stopStream, on a flip, and restarted by a seek or a resume; when it fires
+' PlaybackStallStep decides: "dead" ends the run, "wait" arms it again. `events` are { atMs, state } or { atMs, op } with op "seek", "resume", "stopStream", "flip", "newStream" (a new stream is held) or "swap" (the stream changes with
+' no disarm). Returns the time the play was taken for dead, or -1 if never within `endMs`.
+function stallSim(events as object, endMs as double) as double
+    return stallSimRun(events, 0#, endMs, false, false)
+end function
+
+' The same where the first stream is the launch's cold one (Fire's coldPlay): its wait for the first picture is PlaybackColdStallLimitMs.
+function stallSimCold(events as object, endMs as double) as double
+    launch = [{ atMs: 0#, state: "stopped" }, { atMs: 0#, op: "newStream" }]
+    for each event in events
+        launch.push(event)
+    end for
+    return stallSimRun(launch, 0#, endMs, false, true)
+end function
+
+' The same with the transport paused until `pausedUntilMs` (or the whole run when `always`).
+function stallSimPaused(events as object, pausedUntilMs as double, endMs as double, always as boolean) as double
+    return stallSimRun(events, pausedUntilMs, endMs, always, false)
+end function
+
+function stallSimRun(events as object, pausedUntilMs as double, endMs as double, always as boolean, coldFirst as boolean) as double
+    limitMs = PlaybackStallLimitMs()
+    played = false
+    armed = false
+    armedAt = 0#
+    armedStream = 1
+    stream = 1
+    hasStream = true
+    state = "none"
+    ' As the scene does (LiveScene claimCold): the cold stream is the first one STARTED. A cold run begins with no stream (the launch's "stopped" state comes first, as on the stick) and an event op "newStream" starts it; any other run begins with its first stream already started and claimed.
+    claimed = not coldFirst
+    coldAt = invalid
+    startedAt = stream
+    if coldFirst
+        hasStream = false
+        startedAt = invalid
+    end if
+    index = 0
+    now = 0#
+    while now <= endMs
+        while index < events.count() and events[index].atMs <= now
+            event = events[index]
+            index = index + 1
+            op = event.lookup("op")
+            if op = invalid
+                state = event.state
+                if state = "playing"
+                    played = true
+                end if
+                if state = "buffering"
+                    if not armed
+                        armed = true
+                        armedAt = event.atMs
+                        armedStream = stream
+                        limitMs = PlaybackStallLimitFor(PlaybackIsColdStream(coldAt, startedAt), played)
+                    end if
+                else
+                    armed = false
+                end if
+            else if op = "stopStream"
+                armed = false
+                hasStream = false
+                state = "none"
+            else if op = "newStream"
+                stream = stream + 1
+                startedAt = stream
+                claim = PlaybackColdClaim(claimed, coldAt, startedAt)
+                claimed = claim.claimed
+                coldAt = claim.at
+                hasStream = true
+                played = false
+                state = "none"
+            else if op = "flip"
+                armed = false
+            else if op = "swap"
+                stream = stream + 1
+            else if op = "seek" or op = "resume"
+                armed = false
+                if state = "buffering" and hasStream
+                    armed = true
+                    armedAt = event.atMs
+                    armedStream = stream
+                    limitMs = PlaybackStallLimitMs()
+                end if
+            end if
+        end while
+        if armed and now - armedAt >= limitMs
+            isPaused = always or now < pausedUntilMs
+            act = PlaybackStallStep(state, hasStream, isPaused, armedStream = stream)
+            armed = false
+            if act = "dead"
+                return now
+            else if act = "wait"
+                armed = true
+                armedAt = now
+                armedStream = stream
+            end if
+        end if
+        now = now + 100#
+    end while
+    return -1#
+end function

@@ -1,0 +1,46 @@
+sub init()
+    m.logo = m.top.findNode("logo")
+    m.label = m.top.findNode("label")
+    m.index = invalid
+    m.retried = false
+end sub
+
+' The key changed: the logo of that key when the package has one (the index is read once per component and kept), else the initials. The logo's uri is cleared when there is none, so a recycled node never shows the previous channel's.
+sub onKey()
+    if m.index = invalid
+        m.index = MarkAssetIndex()
+    end if
+    uri = MarkUriOf(m.index, m.top.markKey)
+    if uri = invalid and MarkShouldRetry(m.index, m.top.markKey, m.retried)
+        ' Nothing was listed when this node first asked (a failed listing): list again, ONCE for this node, and keep that index.
+        m.retried = true
+        m.index = MarkAssetBuildIndex()
+        uri = MarkUriOf(m.index, m.top.markKey)
+    end if
+    if uri <> invalid
+        m.logo.uri = uri
+        m.logo.visible = true
+        m.label.visible = false
+        m.top.hasLogo = true
+    else
+        m.logo.uri = ""
+        m.logo.visible = false
+        m.label.visible = true
+        m.top.hasLogo = false
+    end if
+end sub
+
+sub onInitials()
+    m.label.text = m.top.initials
+end sub
+
+sub onColor()
+    m.label.color = m.top.initialsColor
+end sub
+
+sub onBox()
+    m.logo.width = m.top.boxWidth
+    m.logo.height = m.top.boxHeight
+    m.label.width = m.top.boxWidth
+    m.label.height = m.top.boxHeight
+end sub

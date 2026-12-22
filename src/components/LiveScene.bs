@@ -31,6 +31,13 @@ sub init()
     m.card = m.top.findNode("card")
     m.cardTitle = m.top.findNode("cardTitle")
     m.cardLine = m.top.findNode("cardLine")
+    m.stanArt = m.top.findNode("stanArt")
+    m.stanHead1 = m.top.findNode("stanHead1")
+    m.stanHead2 = m.top.findNode("stanHead2")
+    m.stanStatus = m.top.findNode("stanStatus")
+    m.stanDetail = m.top.findNode("stanDetail")
+    m.stan = invalid
+    m.pictureRect = [0, 0, 1920, 1080]
     m.syncTrack = m.top.findNode("syncTrack")
     m.syncFill = m.top.findNode("syncFill")
     m.syncCount = m.top.findNode("syncCount")
@@ -39,6 +46,13 @@ sub init()
     m.syncRetry.observeField("buttonSelected", "onSyncRetry")
     m.video = m.top.findNode("video")
     m.banner = m.top.findNode("banner")
+    m.infoPanel = m.top.findNode("info")
+    m.infoOpen = false
+    m.infoRightHeld = false
+    m.backHeld = false
+    m.detailsTask = invalid
+    m.detailsCache = {}
+    m.infoItemId = invalid
     m.guide = m.top.findNode("guide")
     m.channelsOverlay = m.top.findNode("channels")
     m.channelsTask = invalid
@@ -54,6 +68,7 @@ sub init()
     m.refreshRevision = -1
     m.refreshItems = invalid
     m.refreshItemsBefore = invalid
+    m.refreshAtOnce = false
     m.syncJoinedPending = false
     m.pendingSnapshot = invalid
     m.trialTask = invalid
@@ -62,6 +77,8 @@ sub init()
     m.blockTimer = m.top.findNode("blockTimer")
     m.air = invalid
     m.lastStartMs = invalid
+    m.lastRebuildMs = invalid
+    m.staleRetries = 0
     m.sessionLive = false
     m.lineup = invalid
     m.model = invalid
@@ -86,12 +103,16 @@ sub init()
     m.loadState = ""
     m.loadTask = invalid
     m.routeTask = invalid
+    ' Debug-build phase timings (ms:scene:*, JfDebugTrace): roTimespans started where a phase begins, never read by anything else.
+    m.phaseClock = invalid
+    m.lineupClock = invalid
     m.peekTask = invalid
     m.librariesShown = false
     resetLibraryState()
     m.attemptFingerprint = ""
     m.revision = 0
     m.offsetMinutes = clockOffsetMinutes()
+    standInInit()
     newAttempt()
     m.guide.observeField("action", "onGuideAction")
     m.settleTimer.observeField("fire", "onSettled")
@@ -101,6 +122,36 @@ sub init()
     m.refreshTimer.observeField("fire", "onRefreshTimer")
     m.syncNowTimer.observeField("fire", "onSyncNowTimeout")
     m.blockTimer.observeField("fire", "onBlockTimer")
+    m.finishTimer = m.top.findNode("finishTimer")
+    m.finishTimer.observeField("fire", "onFinishTimer")
+    m.stallTimer = m.top.findNode("stallTimer")
+    m.stallTimer.observeField("fire", "onStallTimer")
+    m.stallArmed = false
+    m.stallDead = false
+    m.stallStreamAt = invalid
+    ' The first stream of this launch (Fire's coldPlay, claimed at the first play): its wait for the first picture is the cold limit.
+    m.coldClaimed = false
+    m.coldStreamAt = invalid
+    m.deadTimer = m.top.findNode("deadTimer")
+    m.deadTimer.observeField("fire", "onDeadTimer")
+    m.placeTimer = m.top.findNode("placeTimer")
+    m.placeTimer.observeField("fire", "onPlaceTimer")
+    m.placeLastSaveMs = invalid
+    m.restorePlace = invalid
+    m.placeKept = false
+    m.leaving = false
+    m.linkSeen = false
+    m.launchPlaceDone = false
+    m.pauseOnPlay = false
+    m.lastChannel = LastChannelNew()
+    m.driftMs = 0#
+    m.driftChannelId = invalid
+    m.deadPlan = invalid
+    m.deadRun = 0
+    m.retryKey = ""
+    m.retryCtx = invalid
+    m.playStartMs = invalid
+    m.startedSteadyMs = invalid
     m.piTimer.observeField("fire", "onPiTimer")
     m.transportTimer = m.top.findNode("transportTimer")
     m.transportTimer.observeField("fire", "onTransportTimer")
@@ -117,6 +168,19 @@ end sub
 
 function clockNowSeconds() as integer
     return CreateObject("roDateTime").AsSeconds()
+end function
+
+' The sitting's own time: the clock plus how far a dead program's move-on put the sitting ahead of it. The banner and the captions' wanted item read it only on the
+' channel the drift belongs to (a flip is already on another channel); the transport reads sittingNowMsFine, since its block bounds are in sitting time.
+function sittingNowMs() as double
+    if m.channel <> invalid and m.channel.id = m.driftChannelId
+        return clockNowMs() + m.driftMs
+    end if
+    return clockNowMs()
+end function
+
+function sittingNowMsFine() as double
+    return clockNowMsFine() + m.driftMs
 end function
 
 function clockNowMs() as double
@@ -156,21 +220,32 @@ end sub
 ' a Task's function: the old run goes on, and sets its result (and writes its cache) later. With a new node and a new revision nothing of
 ' the old run is reachable from the scene, and ResultGate.bs drops whatever it still delivers.
 sub newAttempt()
+    standInDrop()
     if m.task <> invalid
         m.task.unobserveField("result")
+        standInUnwatch(m.task)
         m.task.control = "STOP"
-        ' Best effort: the old run still holds its own copies until it ends; this only drops what the old node exposes.
+        ' Best effort: the old run still holds its own copies until it ends, and a pack still in progress can fill the stand-in fields again after this; this only drops what the old node exposes at this moment.
         m.task.snapshot = {}
         m.task.cache = {}
         m.task.result = {}
+        m.task.standInPools = {}
+        m.task.standInTable = {}
+        m.task.standInHashes = {}
     end if
     m.revision = m.revision + 1
     m.task = CreateObject("roSGNode", "LineupTask")
     m.task.snapshotRevision = m.revision
     m.task.observeField("result", "onLineup")
+    standInWatch(m.task)
 end sub
 
 sub startLineupTask()
+    ' A stand-in request with the task goes first: nothing here (the snapshot hand-off included) is consumed until it is answered; the next tick or onLineup asks again.
+    if standInBusy()
+        m.rebuildWanted = true
+        return
+    end if
     ' A refreshed snapshot waits here until the lineup task is IDLE (the check is here, so no caller can swap it under a running build): it stays pending while the task runs, and the next idle start (the minute tick, or onLineup) takes it.
     if m.pendingSnapshot <> invalid and m.task.state <> "run" and ResultGateSameSignIn(gateView(true))
         ' The old snapshot is released before the new one is assigned (fewer copies at once), and the lineup cache goes: its key does not name the snapshot, so a cached lineup would be handed back for up to half an hour.
@@ -185,18 +260,38 @@ sub startLineupTask()
     m.task.snapshotRevision = m.revision
     m.task.nowSeconds = clockNowSeconds()
     m.task.utcOffsetMinutes = m.offsetMinutes
+    ' The task's state changes a moment after RUN: a stand-in request is not sent into a build that has just been started (the steady clock, standInOnTick).
+    m.lineupClock = CreateObject("roTimespan")
+    m.lineupRunAtMs = piNowMs()
     m.task.control = "RUN"
 end sub
 
 ' The lineup is rebuilt every minute, off the render thread, so the guide's "now" and the banner's slot move on.
 sub onTick()
+    ' The 60 s timer, which is stopped while the guide is open (its own tick rebuilds) and restarted on close for the time left of the 60 s: back to the whole 60 s from here.
+    if m.tickTimer.duration <> 60
+        m.tickTimer.control = "stop"
+        m.tickTimer.duration = 60
+        m.tickTimer.control = "start"
+    end if
+    rebuildModel(50000#)
+end sub
+
+' Rebuilds the lineup and the guide's model (the lineup task) when the scene can and `gapMs` has passed since the last rebuild (GuideRebuildDue: the guide's tick 5 s, or none when its model missed a block end; the 60 s timer 50 s). With the guide open the 60 s timer is stopped, so only the guide's tick rebuilds.
+sub rebuildModel(gapMs as double)
     if m.mode = ""
         return
     end if
     if m.mode = "session" and m.loadState <> "ready"
         return
     end if
-    if m.task.state <> "run"
+    nowMs = piNowMs()
+    if not GuideRebuildDue(m.lastRebuildMs, nowMs, gapMs)
+        return
+    end if
+    ' Not over a stand-in request that is with the task (it answers that first; a RUN raised meanwhile would be lost).
+    if m.task.state <> "run" and not standInBusy()
+        m.lastRebuildMs = nowMs
         startLineupTask()
     end if
 end sub
@@ -208,14 +303,17 @@ sub onLineup(event as object)
         JfDebugTrace("scene:gatedropped", invalid, invalid)
         return
     end if
-    ' A committed refresh that waited for this build to end is handed over now if the task is idle (else the minute tick does it).
+    ' Debug builds: the ms from the last lineup request (startLineupTask's RUN) to this result.
+    lineupMs = JfDebugClockMs(m.lineupClock)
+    JfDebugTrace("ms:scene:lineup", invalid, lineupMs)
+    ' A committed refresh that waited for this build to end is handed over now if the task is idle (else the minute tick does it). The task is NOT idle while it packs the stand-in pools (it packs after handing over its result and stays in state "run" until it is done), so a refresh waits for the pack and the minute tick hands it over.
     if m.pendingSnapshot <> invalid and m.task.state <> "run" and m.loadState = "ready"
         startLineupTask()
     end if
     if result.source = "refused"
         dropLineup()
         m.loadState = "refused"
-        showRestCard("StationBreak", "Your library could not be turned into channels. Press OK to try again")
+        showRestStan("noChannels", invalid, "OK to try again", "StationBreak", "Your library could not be turned into channels. Press OK to try again")
         return
     end if
     m.lineup = result.lineup
@@ -241,7 +339,7 @@ sub onLineup(event as object)
         dropLineup()
         if m.mode = "session"
             m.loadState = "refused"
-            showRestCard("StationBreak", "Your library does not have enough to fill the channels yet. Press OK to try again")
+            showRestStan("noChannels", invalid, "OK to try again", "StationBreak", "Your library does not have enough to fill the channels yet. Press OK to try again")
         else
             showRestCard("StationBreak", "Nothing is on right now")
         end if
@@ -251,6 +349,12 @@ sub onLineup(event as object)
         if m.loadState <> "ready"
             ' The lineup is on air: the stay-current refresh starts counting from here.
             armRefresh()
+            if m.refreshAtOnce
+                m.refreshAtOnce = false
+                ' The same gate as the timer's tick (session, ready, nothing running, the item count known).
+                m.loadState = "ready"
+                onRefreshTimer()
+            end if
         end if
         m.loadState = "ready"
     end if
@@ -259,6 +363,7 @@ sub onLineup(event as object)
     previous = m.channel
     m.channel = m.order[0]
     ' A deep link that came before the lineup was ready picks the first channel (the lowest number otherwise); once only.
+    hadLink = m.pendingLink <> invalid or m.linkSeen
     linked = DeepLinkFind(m.order, m.pendingLink)
     m.pendingLink = invalid
     if previous = invalid and linked <> invalid
@@ -284,32 +389,70 @@ sub onLineup(event as object)
         end if
     end if
     m.guide.utcOffsetMinutes = m.offsetMinutes
-    ' The clock's own seconds, not CInt of the model's milliseconds: CInt of a Double takes a Float on a device (24 bits, so about 128 s steps at this size) and the top clock lagged and skipped minutes.
-    m.guide.nowSeconds = clockNowSeconds()
     m.guide.playingChannelId = m.channel.id
+    ' The clock's own seconds, not CInt of the model's milliseconds: CInt of a Double takes a Float on a device (24 bits, so about 128 s steps at this size) and the top clock lagged and skipped minutes. BEFORE the model: the overlay's model handler
+    ' refreshes its state with the seconds it holds, so a state whose cell is gone must re-open on the cell on air NOW, not on the one that just ended (a lineup result draws the guide twice, once for each field; that is the cost of the correct order).
+    m.guide.nowSeconds = clockNowSeconds()
     m.guide.model = m.model
+    ' The new model decides the next tick (a block end that only it holds, a window origin that moved at a half hour: the viewport slot is relative to the origin); the stale retries start over.
+    m.staleRetries = 0
+    if m.guideOpen
+        armGuideClock()
+    end if
+    if previous = invalid
+        ' The kept place is for the first tune of a launch only, and a deep link at launch (even one that names no channel of the lineup) is the viewer's explicit intent: no restore then.
+        if not m.launchPlaceDone and not hadLink
+            launchPlace()
+        end if
+        m.launchPlaceDone = true
+    end if
     if previous = invalid or lost
         showChannelCard()
         emitTuned()
         showBanner()
     end if
+    if previous = invalid
+        openFirstVisitGuide()
+    end if
+end sub
+
+' Fire opens the guide over the first channel an account ever tunes, with its welcome note in the panel's place until the first key (GuideOpening.firstVisit, #94): the flag is the account's stamp in
+' the registry (FirstVisitStore.bs), taken once; no account (the made-up library), a flag that cannot be saved or one already taken means no note and no guide.
+sub openFirstVisitGuide()
+    if m.mode <> "session" or m.lineupAccount = invalid
+        return
+    end if
+    if not FirstVisitTake(m.lineupAccount.serverId, m.lineupAccount.userId)
+        return
+    end if
+    m.guide.firstVisit = true
+    if not openGuide()
+        m.guide.firstVisit = false
+    end if
 end sub
 
 ' The lineup is gone (a refusal, a sign-out): nothing to flip, tune or show, and what was playing stops.
 sub dropLineup()
+    standInClear()
     stopPlaybackInfo()
+    m.detailsCache = {}
     if m.guideOpen
         closeGuide()
     end if
     closeChannels()
+    closeInfo()
     m.lineup = invalid
     m.model = invalid
     m.lineupAccount = invalid
     m.order = []
+    m.restorePlace = invalid
+    m.lastChannel = LastChannelNew()
     m.channel = invalid
     m.blockTimer.control = "stop"
     m.air = invalid
     m.lastStartMs = invalid
+    m.driftMs = 0#
+    m.driftChannelId = invalid
     stopStream()
 end sub
 
@@ -346,6 +489,7 @@ sub startLibraryLoad()
     task = CreateObject("roSGNode", "LibrariesTask")
     task.observeField("result", "onRouteResult")
     m.routeTask = task
+    m.phaseClock = CreateObject("roTimespan")
     task.control = "RUN"
 end sub
 
@@ -362,6 +506,8 @@ sub onRouteResult(event as object)
     if not ResultGateSnapshot(gateView(current), result)
         return
     end if
+    phaseMs = JfDebugClockMs(m.phaseClock)
+    JfDebugTrace("ms:scene:route", invalid, phaseMs)
     stopLibraryTask()
     if result.ok <> true
         loadFailed(result, false)
@@ -432,6 +578,7 @@ sub beginSnapshot()
     task.observeField("progress", "onSnapshotProgress")
     task.observeField("result", "onSnapshotResult")
     m.loadTask = task
+    m.phaseClock = CreateObject("roTimespan")
     task.control = "RUN"
 end sub
 
@@ -675,15 +822,23 @@ sub onSnapshotResult(event as object)
         return
     end if
     serverId = m.loadTask.serverId
+    served = m.loadTask.servedFromKept
+    phaseMs = JfDebugClockMs(m.phaseClock)
+    JfDebugTrace("ms:scene:snapshot", invalid, phaseMs)
     stopLibraryTask()
     if result.ok = true
+        handoffClock = CreateObject("roTimespan")
         m.loadState = "choosing"
         showSyncScreen("choosing", invalid)
         m.refreshItems = result.value.items.count()
+        ' A library kept at the last launch (SnapshotTask: servedFromKept) may be old: once the lineup is on air the stay-current refresh runs at once instead of in six hours.
+        m.refreshAtOnce = served = true
         m.task.snapshot = result.value
         m.task.serverId = serverId
         m.task.userId = sessionUserId()
         startLineupTask()
+        handoffMs = JfDebugClockMs(handoffClock)
+        JfDebugTrace("ms:scene:handoff", invalid, handoffMs)
         return
     end if
     loadFailed(result, true)
@@ -705,6 +860,17 @@ sub emitTuned()
         end if
     end if
     m.top.tuned = tuned
+    closeInfo()
+    ' A new tune leaves the kept place behind (the viewer chose elsewhere), except the tune that IS the restore of it (launchPlace sets m.restorePlace first).
+    if m.restorePlace = invalid
+        clearPlace()
+    end if
+    ' The channel the viewer settled on is the "last channel" of the next one (Left while live).
+    m.lastChannel = LastChannelTuned(m.lastChannel, m.channel.id)
+    ' A tune starts a fresh sitting: it runs with the clock, not ahead of it (a dead program's move-on, below, is the only thing that sets a drift).
+    m.driftMs = 0#
+    m.driftChannelId = invalid
+    m.deadRun = 0
     airNow(invalid, true)
 end sub
 
@@ -718,7 +884,7 @@ sub showBannerRow(withRow as boolean)
     if m.channel = invalid
         return
     end if
-    info = GuideBannerFor(m.lineup, m.channel, clockNowMs(), m.offsetMinutes)
+    info = GuideBannerFor(m.lineup, m.channel, sittingNowMs(), m.offsetMinutes)
     info.actionsText = ""
     if withRow
         info.actionsText = SubtitleChipText(m.offeredSubtitle)
@@ -730,11 +896,19 @@ sub flip(direction as string)
     if m.channel = invalid
         return
     end if
-    target = GuideFlipStep(m.order, m.channel.number, direction)
-    if target = invalid
+    flipTo(GuideFlipStep(m.order, m.channel.number, direction))
+end sub
+
+' Moves to `target` (a channel of the order, or invalid for nothing) the way a flip does: the card and banner now, the tune once the viewer has settled.
+sub flipTo(target as dynamic)
+    if m.channel = invalid or target = invalid
         return
     end if
+    closeInfo()
     m.channel = target
+    cancelDead()
+    ' The picture is still the old channel until the settle: its stall timer must not move the new channel on (the tune stops the stream, and the next stream arms its own).
+    disarmStall()
     ' The picture is still the old channel until the settle: the chip (what that picture offered) must not sit under the new channel's banner.
     m.offeredSubtitle = invalid
     m.guide.playingChannelId = m.channel.id
@@ -756,13 +930,14 @@ end sub
 ' The picture rectangle: full screen, or the guide's corner window (spec 17 P2). x, y, width, height at 1920 x 1080.
 sub setPicture(full as boolean)
     rect = [0, 0, 1920, 1080]
-    titleFont = "font:LargeBoldSystemFont"
-    lineFont = "font:MediumSystemFont"
+    titleFont = "title"
+    lineFont = "body"
     if not full
         rect = [1184, 54, 640, 360]
-        titleFont = "font:MediumBoldSystemFont"
-        lineFont = "font:SmallSystemFont"
+        titleFont = "heading"
+        lineFont = "caption"
     end if
+    m.pictureRect = rect
     m.video.translation = [rect[0], rect[1]]
     m.video.width = rect[2]
     m.video.height = rect[3]
@@ -772,10 +947,78 @@ sub setPicture(full as boolean)
     middle = rect[1] + rect[3] * 0.5
     m.cardTitle.translation = [rect[0], middle - 70]
     m.cardTitle.width = rect[2]
-    m.cardTitle.font = titleFont
+    m.cardTitle.font = BrandFontNode(titleFont)
     m.cardLine.translation = [rect[0], middle + 30]
     m.cardLine.width = rect[2]
-    m.cardLine.font = lineFont
+    m.cardLine.font = BrandFontNode(lineFont)
+    drawStan()
+end sub
+
+' A stand-by screen (#261, ui/StanScreens.bs) instead of the card: Fire's art and words for `kind`. `channelNumber` is for tuning only (a whole number or invalid); `detail` a line for under the status
+' ("" for the kind's own). A kind with no model falls back to the card, so a slate is never blank. Like a card, a stand-by screen is a rest only where its caller says so (showRestStan).
+sub showStan(kind as string, channelNumber as dynamic, detail as string, fallbackTitle as string, fallbackLine as string)
+    model = StanScreenModel(kind, channelNumber, detail)
+    if model = invalid
+        showCard(fallbackTitle, fallbackLine)
+        return
+    end if
+    hideSyncScreen()
+    m.cardTitle.visible = false
+    m.cardLine.visible = false
+    m.card.visible = false
+    m.video.visible = false
+    m.stan = model
+    drawStan()
+end sub
+
+sub showRestStan(kind as string, channelNumber as dynamic, detail as string, fallbackTitle as string, fallbackLine as string)
+    showStan(kind, channelNumber, detail, fallbackTitle, fallbackLine)
+    m.top.rendered = true
+end sub
+
+' Draws m.stan in the picture rectangle: the art fills it; the copy is drawn only at the full picture (in the guide's corner window it would not be legible).
+sub drawStan()
+    if m.stan = invalid
+        return
+    end if
+    rect = m.pictureRect
+    m.stanArt.art = m.stan.art
+    m.stanArt.translation = [rect[0], rect[1]]
+    m.stanArt.width = rect[2]
+    m.stanArt.height = rect[3]
+    m.stanArt.visible = true
+    full = rect[2] >= 1920
+    layout = StanLayout()
+    m.stanHead1.visible = false
+    m.stanHead2.visible = false
+    m.stanStatus.visible = false
+    m.stanDetail.visible = false
+    if not full
+        return
+    end if
+    m.stanHead1.text = m.stan.headline[0]
+    m.stanHead1.translation = [layout.headX, m.stan.baseY - 155]
+    m.stanHead1.visible = true
+    if m.stan.headline.count() > 1
+        m.stanHead2.text = m.stan.headline[1]
+        m.stanHead2.translation = [layout.headX, m.stan.baseY + layout.lineStep - 155]
+        m.stanHead2.visible = true
+    end if
+    m.stanStatus.text = m.stan.status
+    m.stanStatus.translation = [layout.statusX, m.stan.statusY - 40]
+    m.stanStatus.visible = true
+    m.stanDetail.text = m.stan.detail
+    m.stanDetail.translation = [layout.statusX, m.stan.detailY - 36]
+    m.stanDetail.visible = m.stan.detail <> ""
+end sub
+
+sub hideStan()
+    m.stan = invalid
+    m.stanArt.visible = false
+    m.stanHead1.visible = false
+    m.stanHead2.visible = false
+    m.stanStatus.visible = false
+    m.stanDetail.visible = false
 end sub
 
 ' A card that is where the screen comes to rest (a failure, an empty lineup), not a "Loading" step: the scene counts as rendered. With a
@@ -787,6 +1030,7 @@ end sub
 
 sub showCard(title as string, line as string)
     hideSyncScreen()
+    hideStan()
     m.cardTitle.text = title
     m.cardLine.text = line
     m.card.visible = true
@@ -815,6 +1059,7 @@ end sub
 
 sub showVideo()
     hideSyncScreen()
+    hideStan()
     m.card.visible = false
     m.cardTitle.visible = false
     m.cardLine.visible = false
@@ -827,6 +1072,7 @@ sub onStreamChanged()
     if url = ""
         m.video.control = "stop"
         m.hasStream = false
+        closeInfo()
         showChannelCard()
         return
     end if
@@ -852,12 +1098,30 @@ sub onStreamChanged()
     m.sessionContent = false
     m.video.control = "play"
     m.hasStream = true
+    m.playStartMs = invalid
+    m.startedSteadyMs = piNowMs()
+    claimCold()
     showVideo()
 end sub
 
 ' Never print the content, the URL or the error message: a playback URL can carry a key.
 sub onVideoState()
     state = m.video.state
+    ' A buffering that outlasted the stall limit (onStallTimer) is handled as the player's error: the same retry, slate and stand-in path.
+    if m.stallDead
+        state = "error"
+    end if
+    sinceStartMs = invalid
+    if m.startedSteadyMs <> invalid
+        sinceStartMs = piNowMs() - m.startedSteadyMs
+    end if
+    act = PlaybackVideoStep(state, m.hasStream, m.playStartMs, sinceStartMs, activeSession() <> invalid, m.air <> invalid)
+    ' The stall watchdog (Fire's 20 s PLAYING_TIMEOUT, TuneController.kt): armed when the player starts buffering, off in every other state.
+    if state = "buffering"
+        armStall(false)
+    else
+        disarmStall()
+    end if
     ' Debug builds: the state word and the player's error code only (never its message, which can hold a URL).
     JfDebugTrace("video:" + JfDebugWord(state), invalid, m.video.errorCode)
     if state = "error"
@@ -870,35 +1134,62 @@ sub onVideoState()
             JfDebugTrace("video:noerrorinfo", invalid, invalid)
         end if
     end if
-    if state = "error"
+    if act = "dead"
+        ' What the retry needs is read before the stream is dropped: the transport and where the picture was.
+        captureRetry()
         m.hasStream = false
+        closeInfo()
         if activeSession() <> invalid and m.sessionContent = true
             ' An error on the stream this scene built from the session. The reference signs out on a 401 or 403 here (no fallback), but the
             ' Roku player does not give the HTTP status (on a device, a revoked token showed category "http" with errcode 2), nor which
             ' request failed (a proxy, another host or one item can refuse too). So the stored session is asked with one token-bearing
             ' library call (crew:security review of #62): only a refusal there signs out. Meanwhile the problem card, as for any error.
             stopStream()
-            showProblemCard()
             startSessionCheck()
+            if not tryRetry()
+                playDead(clockNowMs() + m.driftMs)
+            end if
             return
         end if
         if activeSession() <> invalid and m.air <> invalid
             ' A fixed line: nothing the player or the server said. The block timer is still armed and moves on at the boundary.
             stopStream()
-            showProblemCard()
+            if not tryRetry()
+                playDead(clockNowMs() + m.driftMs)
+            end if
         else
             showRestCard("Playback problem", "Error " + m.video.errorCode.toStr())
         end if
     else if state = "playing"
+        ' A first play starts the clock of a real play; the run of dead programs starts over only once the picture has played long enough (stopStream).
+        if m.playStartMs = invalid
+            m.playStartMs = clockNowMs()
+        end if
         reportPlaying()
         showVideo()
         m.top.rendered = true
+        ' pauseOnPlay (the restore) and LiveTransportRepause overlap for a restored place, whose transport is paused too: either holds it; pauseOnPlay stays for now.
+        if m.pauseOnPlay or LiveTransportRepause(m.transport, state, m.hasStream)
+            ' A restored place plays only to its first frame: the viewer's pause was kept, so it is held there until Play (Fire's untended pause). The same for a step while paused: the seek of its aim makes the player play on, and the
+            ' transport still says paused, so the player is paused again at its first frame (LiveTransportRepause).
+            m.pauseOnPlay = false
+            m.video.control = "pause"
+            sendReport({ type: "Paused", positionMs: currentPlayerMs() })
+        end if
     else if state = "buffering"
         reportStall()
-    else if state = "finished"
-        if activeSession() <> invalid and m.air <> invalid
+    else if act = "airNow"
+        ' The end of a stream that played; the `finished` that follows an error, or comes before the next stream has played, is not one (PlaybackVideoStep).
+        if not standInOnPieceEnd()
             airNow(m.air, false)
         end if
+    else if act = "hold"
+        holdFinished()
+    else if act = "recheck"
+        ' Inside the stale window: a stale finished after an error is followed by the new stream's buffering or playing; a stream still finished when the window ends is held (onFinishTimer).
+        m.finishTimer.control = "stop"
+        m.finishTimer.duration = PlaybackRecheckMs(sinceStartMs) / 1000#
+        m.finishTimer.control = "start"
     end if
 end sub
 
@@ -937,6 +1228,23 @@ end function
 
 ' Stops the picture and drops the content node, which holds the Authorization header, so it does not stay in the node tree.
 sub stopStream()
+    ' The info is of the programme that was playing: it goes with the stream (a block change, a tune, a dead program, sign-out).
+    closeInfo()
+    m.pauseOnPlay = false
+    ' Every route off a paused place goes through here (a block change, a dead program's move-on, a hold or gone card, a retry, a flip's tune, sign-out): a place THIS process saved or restored goes with the stream. A cold launch has none yet
+    ' (the library load stops the stream before the launch plan reads the slot), and leaving the app keeps it (PausedPlaceStopClears).
+    if PausedPlaceStopClears(m.placeKept, m.leaving)
+        clearPlace()
+    end if
+    m.finishTimer.control = "stop"
+    m.startedSteadyMs = invalid
+    disarmStall()
+    if PlaybackRealPlay(m.playStartMs, clockNowMs())
+        m.deadRun = 0
+    end if
+    m.playStartMs = invalid
+    m.deadTimer.control = "stop"
+    m.deadPlan = invalid
     m.offeredSubtitle = invalid
     reportLeave()
     dropTransport()
@@ -1299,6 +1607,7 @@ sub onSessionChanged()
 end sub
 
 sub endSession()
+    standInClear()
     ' A deep link waiting for a lineup belongs to the session that ended: the next account starts without it.
     m.pendingLink = invalid
     ' What the captions slice knows is the session's: the cache goes, and the fetch is cancelled and unobserved (its node is kept as the slot holder until it ends).
@@ -1306,6 +1615,11 @@ sub endSession()
     stopPlaybackInfo()
     ' Reporting ends first, in every mode: its task holds the session, and a sign-out must stop all use of the token.
     stopReporting()
+    m.restorePlace = invalid
+    m.launchPlaceDone = false
+    m.linkSeen = false
+    ' The kept paused place goes with the session (the slot is the TV's, one for all accounts): another viewer never resumes it.
+    clearPlace()
     stopSessionCheck()
     m.sessionCheckedMs = invalid
     if m.mode = "session"
@@ -1331,6 +1645,8 @@ sub endSession()
     m.blockTimer.control = "stop"
     m.air = invalid
     m.lastStartMs = invalid
+    m.driftMs = 0#
+    m.driftChannelId = invalid
     stopStream()
     showChannelCard()
 end sub
@@ -1348,16 +1664,28 @@ sub airNow(playing as dynamic, tuning as boolean)
     end if
     m.sessionLive = true
     startReporting()
-    nowMs = clockNowMs()
-    what = PlaybackWhatNow(m.channel, nowMs, playing)
+    if m.restorePlace <> invalid
+        ' The first tune of a launch with a kept place (launchPlace): the paused place, not what is on now.
+        place = m.restorePlace
+        m.restorePlace = invalid
+        if place.channelId = m.channel.id
+            restoreAt(session, place)
+            return
+        end if
+    end if
+    ' The sitting's own time: the clock plus how far a dead program's move-on put it ahead. The start gap and the visit use the real clock.
+    realMs = clockNowMs()
+    nowMs = realMs + m.driftMs
+    ' A program that left the library, with nothing to fill its slot, comes back as "gone": the card to the end of the block, no start, no slate, no move on (Fire's goneItem).
+    what = PlaybackWhatNowIn(m.channel, nowMs, playing, m.lineup)
     m.blockTimer.control = "stop"
     if what.action = "play" and not tuning
         ' Not the viewer's tune but a block change, an item's end or a timer: never start streams faster than the minimum gap, whatever the
         ' schedule holds. Show the card and ask again when the gap is over.
-        delayMs = PlaybackStartDelayMs(m.lastStartMs, nowMs)
+        delayMs = PlaybackStartDelayMs(m.lastStartMs, realMs)
         if delayMs > 0#
             stopStream()
-            showChannelLine("One moment")
+            showChannelTuning()
             armBlockTimer(nowMs, nowMs + delayMs)
             return
         end if
@@ -1371,12 +1699,15 @@ sub airNow(playing as dynamic, tuning as boolean)
     if what.action = "hold"
         m.air = playing
         showChannelLine("Next programme soon")
+    else if what.action = "gone"
+        m.air = invalid
+        showChannelLine(PlaybackGoneLine(GuideOffAirText()))
     else if what.action = "break"
         m.air = invalid
         showChannelLine(GuideStationBreak() + " · Up next at " + GuideClockText(what.blockEndMs, m.offsetMinutes))
     else
         m.air = invalid
-        showChannelLine("Off air")
+        showChannelOffAir()
     end if
     ' A hold, a station break or off air is where the home screen rests when the viewer tunes into one: the scene is rendered (the
     ' beacon must not wait for the block to end, and "off air" may never reach a picture).
@@ -1392,13 +1723,18 @@ sub playItem(session as object, what as object, nowMs as double)
     input = { baseUrl: session.baseUrl, itemId: what.itemId, mediaSourceId: what.itemId, deviceId: session.deviceId, token: session.token }
     result = PlaybackContent(input, what.offsetMs)
     stopStream()
-    m.air = { blockStartMs: what.blockStartMs, itemId: what.itemId }
+    ' A scene with no channel has no owner for the air: PlaybackDeadOwnsAir is false for it.
+    airChannelId = invalid
+    if m.channel <> invalid
+        airChannelId = m.channel.id
+    end if
+    m.air = { channelId: airChannelId, blockStartMs: what.blockStartMs, blockEndMs: what.blockEndMs, itemId: what.itemId }
     if result.ok and m.channel <> invalid
         m.reportVisit = ReportVisitNew(m.channel.id, what.blockStartMs, what.itemId, what.offsetMs, m.lastStartMs, itemRuntimeMs(what.itemId))
     end if
     if not result.ok
         JfDebugTrace("play:content", result, invalid)
-        showProblemCard()
+        playDead(nowMs)
         return
     end if
     content = CreateObject("roSGNode", "ContentNode")
@@ -1423,6 +1759,8 @@ sub playItem(session as object, what as object, nowMs as double)
     m.sessionContent = true
     m.video.control = "play"
     m.hasStream = true
+    m.startedSteadyMs = piNowMs()
+    claimCold()
     ' Pause and seek act on this block (spec 20): its media start is where the block's start is in the media.
     m.transport = LiveTransportNew({ startMs: what.blockStartMs, endMs: what.blockEndMs, itemId: what.itemId, mediaStartOffsetMs: what.offsetMs - (nowMs - what.blockStartMs) })
     showVideo()
@@ -1439,10 +1777,33 @@ end sub
 ' The boundary of the block, or a retry of an early finish: ask the clock again whatever the player is doing.
 sub onBlockTimer()
     ' Behind live, the item plays on past its slot: the transport catches up at the item's end (spec 20).
-    if LiveTransportIsBehind(m.transport)
+    if PlaybackBlockTimerHeld(LiveTransportIsBehind(m.transport), m.playStartMs)
         return
     end if
     airNow(m.air, false)
+end sub
+
+' The stand-by screens of a tuned channel (#261): the tuning wait, off air and technical difficulties, in Fire's art and words. The channel's name is the detail line.
+sub showChannelTuning()
+    if m.channel <> invalid
+        showStan("tuning", m.channel.number, m.channel.name, m.channel.number.toStr() + "  " + m.channel.name, "One moment")
+    end if
+end sub
+
+sub showChannelOffAir()
+    if m.channel <> invalid
+        showStan("offAir", invalid, m.channel.name, m.channel.number.toStr() + "  " + m.channel.name, "Off air")
+    end if
+end sub
+
+sub showChannelTrouble()
+    name = ""
+    title = "StationBreak"
+    if m.channel <> invalid
+        name = m.channel.name
+        title = m.channel.number.toStr() + "  " + m.channel.name
+    end if
+    showRestStan("trouble", invalid, name, "Technical difficulties", title)
 end sub
 
 sub showChannelLine(line as string)
@@ -1451,8 +1812,212 @@ sub showChannelLine(line as string)
     end if
 end sub
 
+' A program that cannot be played (Fire DeadItems.kt `deadItem`): the "Technical difficulties" slate, then, by the time left in the block (PlaybackDeadPlan), the
+' channel moves on to the next show, which starts from its start (the sitting then runs ahead of the clock), or the card holds until the block ends. `nowMs` is the
+' sitting's own time. The stream is already stopped. Nothing the player or the server said is shown or kept.
+sub playDead(nowMs as double)
+    ' A stand-in piece that failed is the stand-in run's to handle (excluded, the pick asked again), not a dead program's.
+    if standInOnDead(nowMs)
+        return
+    end if
+    ' An error from a stream that was started for another channel (a flip's settle) is only a card; so is one with no block to plan on.
+    if m.channel = invalid or not PlaybackDeadOwnsAir(m.air, m.channel.id) or m.air.blockEndMs = invalid
+        showProblemCard()
+        return
+    end if
+    m.deadRun = m.deadRun + 1
+    plan = PlaybackDeadPlan(m.air.blockEndMs, nowMs, m.driftMs, m.deadRun)
+    if plan.action = "giveUp"
+        giveUpDead()
+        return
+    end if
+    if plan.action = "ask"
+        airNow(m.air, false)
+        return
+    end if
+    plan.channelId = m.channel.id
+    m.deadPlan = plan
+    showChannelTrouble()
+    m.deadTimer.duration = PlaybackSlateHoldMs() / 1000#
+    m.deadTimer.control = "start"
+    ' More than 30 minutes left: Fire fills the block with stand-ins. The pick is asked now, while the slate and the card show.
+    if plan.action = "card"
+        standInBegin(nowMs)
+    end if
+end sub
+
+' Too many dead programs in a row (PlaybackMoveOnMax): the sitting stops moving on. The drift goes back to 0 and the card holds to the real end of the block, then
+' the schedule is asked again (a fresh run).
+sub giveUpDead()
+    m.driftMs = 0#
+    m.driftChannelId = invalid
+    m.deadRun = 0
+    showProblemCard()
+    realMs = clockNowMs()
+    what = PlaybackWhatNow(m.channel, realMs, invalid)
+    m.air = invalid
+    if what.action = "play"
+        m.air = { channelId: m.channel.id, blockStartMs: what.blockStartMs, blockEndMs: what.blockEndMs, itemId: what.itemId }
+    end if
+    m.blockTimer.control = "stop"
+    armBlockTimer(realMs, what.nextChangeMs)
+end sub
+
+' A hold that has not fired is over: a flip, a deep link or a guide exit changes what the 3 s were for.
+sub cancelDead()
+    m.deadTimer.control = "stop"
+    m.deadPlan = invalid
+    standInClear()
+end sub
+
+' A stream that finished without ever playing (and without an error): the picture area would stay black. The card holds; the block timer, armed before the start, moves on at the block's end.
+sub holdFinished()
+    stopStream()
+    ' A stand-in piece that finished without ever playing is a failed piece: excluded, the pick asked again (the dead program's hold is for a scheduled program).
+    if standInOnDead(sittingNowMs())
+        return
+    end if
+    showChannelRest("Next programme soon")
+end sub
+
+' The end of the stale window after a finished that had no play behind it: hold only if the player is still finished (PlaybackFinishHoldDue).
+sub onFinishTimer()
+    if PlaybackFinishHoldDue(m.video.state, m.hasStream, m.playStartMs)
+        holdFinished()
+    end if
+end sub
+
+' The first stream this launch starts is its cold one (Fire's coldPlay.getAndSet(false)): claimed here, where a stream starts, never at a player state (the first one is the launch's "stopped", with no stream).
+sub claimCold()
+    claim = PlaybackColdClaim(m.coldClaimed, m.coldStreamAt, m.startedSteadyMs)
+    m.coldClaimed = claim.claimed
+    m.coldStreamAt = claim.at
+end sub
+
+' `moved` is a restart by a seek or a resume: those are 20 s in Fire whatever the play was (Seeking and Resumed timers), never the cold wait.
+sub armStall(moved as boolean)
+    if m.stallArmed
+        return
+    end if
+    m.stallArmed = true
+    ' The stream the timer was armed for (the steady start time of the stream): a fire for any other stream is ignored.
+    m.stallStreamAt = m.startedSteadyMs
+    m.stallTimer.control = "stop"
+    coldStream = PlaybackIsColdStream(m.coldStreamAt, m.startedSteadyMs)
+    m.stallTimer.duration = PlaybackStallLimitFor(coldStream, m.playStartMs <> invalid or moved) / 1000#
+    m.stallTimer.control = "start"
+end sub
+
+sub disarmStall()
+    m.stallArmed = false
+    m.stallTimer.control = "stop"
+end sub
+
+' A seek and a resume give the wait its own fresh 20 s, as Fire's Seeking and Resumed timers do: the timer is stopped, and armed again when the player is buffering now (else the next buffering state arms it).
+sub restartStall()
+    disarmStall()
+    if m.video.state = "buffering" and m.hasStream
+        armStall(true)
+    end if
+end sub
+
+' The player has been buffering for the whole limit. Fire times out a play that does not reach playing (a failing segment gives no error) and a stall that does not end, at 20 s, and treats it as a failed play.
+' A paused transport is waited on (Fire does not time a paused stall); anything else still buffering is dead: onVideoState runs its error path (the one retry, the slate, the stand-in).
+sub onStallTimer()
+    m.stallArmed = false
+    stallAct = PlaybackStallStep(m.video.state, m.hasStream, m.transport <> invalid and m.transport.paused = true, m.stallStreamAt = m.startedSteadyMs)
+    if stallAct = "wait"
+        armStall(false)
+    else if stallAct = "dead"
+        JfDebugTrace("stall:timeout", invalid, invalid)
+        m.stallDead = true
+        onVideoState()
+        m.stallDead = false
+    end if
+end sub
+
+' The retry at the place (Fire's Sitting.kt retries, BehindPlay.kt tuneAgain): what a failed play was doing, read before stopStream drops its transport. Nothing for a play with no transport.
+sub captureRetry()
+    m.retryCtx = invalid
+    if m.transport = invalid
+        return
+    end if
+    block = m.transport.block
+    estimateMs = LiveTransportMediaMs(m.transport, sittingNowMsFine(), invalid)
+    m.retryCtx = {
+        transport: m.transport,
+        behind: LiveTransportIsBehind(m.transport),
+        paused: m.transport.paused,
+        place: PlaybackRetryPlace(currentPlayerMs(), estimateMs, TransportInPointMs(block)),
+        cutMs: TransportCutMs(block)
+    }
+end sub
+
+' A failed play is tuned once more for its block (PlaybackRetryPlan): from the clock when it was live, at the place when it was behind (the transport's behind state carries on). The request is built by playItem exactly as for
+' any start (the header only there); at most one extra per block. Returns whether the failure was handled (a retry started, or the item's end asked for); false goes the dead plan's way.
+function tryRetry() as boolean
+    ctx = m.retryCtx
+    m.retryCtx = invalid
+    session = activeSession()
+    if ctx = invalid or session = invalid or m.channel = invalid or not PlaybackDeadOwnsAir(m.air, m.channel.id)
+        return false
+    end if
+    key = PlaybackRetryKey(m.channel.id, m.air.blockStartMs)
+    plan = PlaybackRetryPlan(m.retryKey = key, ctx.paused, ctx.behind, ctx.place, ctx.cutMs)
+    if plan.action = "end"
+        airNow(invalid, true)
+        return true
+    end if
+    if plan.action <> "retry"
+        return false
+    end if
+    m.retryKey = key
+    showChannelTuning()
+    if not ctx.behind
+        airNow(invalid, true)
+        return true
+    end if
+    what = PlaybackWhat("play", m.air.itemId, ctx.place, m.air.blockStartMs, m.air.blockEndMs, m.air.blockEndMs)
+    playItem(session, what, clockNowMs() + m.driftMs)
+    if m.hasStream
+        ' The picture is back at the place: the viewer is still behind live, playing from there.
+        t = ctx.transport
+        LiveTransportAt(t, ctx.place, sittingNowMsFine())
+        t.paused = false
+        t.settle = StepSettleNew(400#, LiveTransportReleaseFallbackMs())
+        m.transport = t
+        showTransport()
+    end if
+    return true
+end function
+
+sub onDeadTimer()
+    plan = m.deadPlan
+    m.deadPlan = invalid
+    if m.channel = invalid or not PlaybackDeadHoldDue(plan, m.channel.id)
+        return
+    end if
+    if plan.action = "moveOn"
+        m.driftMs = plan.driftMs
+        m.driftChannelId = m.channel.id
+        airNow(m.air, false)
+    else
+        showProblemCard()
+        standInAfterSlate()
+    end if
+end sub
+
+' The channel's card as a card at rest (the scene counts as rendered): its number and name over `line`.
+sub showChannelRest(line as string)
+    title = "StationBreak"
+    if m.channel <> invalid
+        title = m.channel.number.toStr() + "  " + m.channel.name
+    end if
+    showRestCard(title, line)
+end sub
+
 sub showProblemCard()
-    showRestCard("Playback problem", "This programme can't be played right now")
+    showRestStan("trouble", invalid, "", "Playback problem", "This programme can't be played right now")
 end sub
 
 ' ---------------------------------------------------------------------------------------------------------------- guide
@@ -1463,13 +2028,17 @@ function openGuide() as boolean
     end if
     ' The viewer chose the guide: a Libraries peek still running is dropped (its screen would open over the guide).
     stopPeekTask()
+    closeInfo()
     m.guideOpen = true
     m.banner.visible = false
     setPicture(false)
     m.guide.utcOffsetMinutes = m.offsetMinutes
     m.guide.nowSeconds = clockNowSeconds()
     m.guide.playingChannelId = m.channel.id
+    m.guide.viewportSlot = 0
+    m.staleRetries = 0
     m.guide.open = true
+    stopTickTimerForGuide()
     armGuideClock()
     m.guide.setFocus(true)
     return true
@@ -1484,12 +2053,16 @@ function openEmptyGuide() as boolean
     nowMs = clockNowMs()
     m.guide.utcOffsetMinutes = m.offsetMinutes
     m.guide.nowSeconds = clockNowSeconds()
+    closeInfo()
     m.guide.playingChannelId = ""
     m.guide.model = GuideBuildModel({ channels: [], items: {} }, nowMs, GuideWindowSpanMs())
     m.guideOpen = true
     m.banner.visible = false
     setPicture(false)
+    m.guide.viewportSlot = 0
+    m.staleRetries = 0
     m.guide.open = true
+    stopTickTimerForGuide()
     armGuideClock()
     m.guide.setFocus(true)
     return true
@@ -1499,22 +2072,58 @@ end function
 sub armGuideClock()
     m.guideClockTimer.control = "stop"
     if GuideClockTimerOn() and m.guideOpen
-        m.guideClockTimer.duration = GuideNextMinuteDelayMs(clockNowMsFine()) / 1000#
+        ' The next minute boundary, or the end of the nearest block in the viewport if that comes first (Fire's tick), with a 20 ms margin (GuideNextTickDelayMs).
+        delayMs = GuideNextTickDelayMs(m.model, guideViewportStartMs(), clockNowMsFine())
+        ' A model that missed a block end (the tick woke early, or the lineup task was busy) is retried each second, at most 5 in a row (GuideStaleRetryDelayMs), then the normal tick.
+        retryMs = GuideStaleRetryDelayMs(GuideModelStale(m.model, clockNowSeconds()), m.staleRetries)
+        if retryMs > 0#
+            m.staleRetries = m.staleRetries + 1
+            delayMs = retryMs
+        end if
+        m.guideClockTimer.duration = delayMs / 1000#
         m.guideClockTimer.control = "start"
     end if
 end sub
+
+' Where the guide's viewport starts, as the overlay last drew it: the window's origin plus its whole half-hour slots (0 until its first draw of an opening, which is where an opening guide begins). Invalid model: 0.
+function guideViewportStartMs() as double
+    if type(m.model) <> "roAssociativeArray"
+        return 0#
+    end if
+    return (0# + m.model.originMs) + (0# + m.guide.viewportSlot) * GuideSlotMs()
+end function
 
 sub onGuideClockTimer()
     if not m.guideOpen
         return
     end if
     m.guide.nowSeconds = clockNowSeconds()
+    ' The grid rebuilds at the tick too (cells, "on now", the Now marker's row), not only when the 60 s timer's phase comes round; onLineup then refreshes the guide's state with the new seconds and re-arms from the new model. The seconds come BEFORE the rebuild, which reads them.
+    gapMs = 5000#
+    if GuideStaleRetryDelayMs(GuideModelStale(m.model, clockNowSeconds()), m.staleRetries) > 0#
+        gapMs = 0#
+    end if
+    rebuildModel(gapMs)
     armGuideClock()
 end sub
 
+' With the guide open its own tick rebuilds the model, so the 60 s timer stops (it would rebuild a second time at its own phase); closeGuide restarts it for the time left of the 60 s since the last rebuild. With the guide's clock switched off the timer goes on.
+sub stopTickTimerForGuide()
+    if GuideClockTimerOn()
+        m.tickTimer.control = "stop"
+    end if
+end sub
+
 sub closeGuide()
+    wasOpen = m.guideOpen
     m.guideOpen = false
     m.guideClockTimer.control = "stop"
+    ' Only a guide that was open stopped the 60 s timer: closing one that is not open (callers do) leaves the timer alone.
+    if wasOpen
+        m.tickTimer.control = "stop"
+        m.tickTimer.duration = GuideTickRestartMs(m.lastRebuildMs, piNowMs()) / 1000#
+        m.tickTimer.control = "start"
+    end if
     m.guide.open = false
     setPicture(true)
     m.top.setFocus(true)
@@ -1526,6 +2135,10 @@ end sub
 ' of input events from outside costs one stream start, not one each.
 sub onDeepLink()
     link = m.top.deepLink
+    ' A launch deep link arrives before the stored session is back and is dropped below, but it is still the viewer's intent at launch: no kept place is restored over it (launchPlace).
+    if type(link) = "roAssociativeArray"
+        m.linkSeen = true
+    end if
     if activeSession() = invalid or type(link) <> "roAssociativeArray"
         return
     end if
@@ -1550,7 +2163,9 @@ sub onDeepLink()
     if found.id = m.channel.id
         return
     end if
+    m.restorePlace = invalid
     m.channel = found
+    cancelDead()
     m.offeredSubtitle = invalid
     m.guide.playingChannelId = m.channel.id
     showChannelCard()
@@ -1588,7 +2203,16 @@ sub onGuideAction(event as object)
         m.top.signOutRequested = true
     else if action.kind = "exit"
         stopReporting()
+        cancelDead()
+        m.blockTimer.control = "stop"
+        ' Leaving the app keeps a paused place for its 60 minutes (Fire keeps it after the screen stops): stopStream must not clear it.
+        m.leaving = true
+        ' A step still inside the save throttle is saved now, so leaving does not lose it (savePlaceNow only saves a paused transport).
+        m.placeTimer.control = "stop"
+        savePlaceNow()
+        stopStream()
         m.top.exitRequested = true
+        JfDebugTrace("scene:exit:set", invalid, 0)
     end if
 end sub
 
@@ -1600,6 +2224,7 @@ sub openChannels()
     if m.lineupAccount = invalid or type(m.lineup) <> "roAssociativeArray"
         return
     end if
+    closeInfo()
     closeGuide()
     stopPeekTask()
     built = { channels: [], thin: [] }
@@ -1685,9 +2310,17 @@ function onKeyEvent(key as string, press as boolean) as boolean
 end function
 
 function handleKey(key as string, press as boolean) as boolean
+    m.infoRightHeld = InfoPanelHeldAfter(m.infoRightHeld, key, press)
+    ' A Back this screen took acts once: its repeats and its release are consumed (Fire's BackKey.kt).
+    backStep = LiveBackStep(m.backHeld, key, press)
+    if backStep <> "act"
+        m.backHeld = backStep = "swallow"
+        return true
+    end if
     if not press
-        if (key = "rewind" or key = "fastforward" or key = "replay") and m.transport <> invalid and not m.guideOpen
-            applyTransport(LiveTransportStepReleased(m.transport, clockNowMsFine()))
+        ' The release of a step key settles its steps whatever the transport's state is by now (the press decided what the key did), under the same guards as the press.
+        if LiveTransportKeyIsStep(key) and m.transport <> invalid and m.hasStream and not m.guideOpen and not m.channelsOpen
+            applyTransport(LiveTransportStepReleased(m.transport, sittingNowMsFine()))
             return true
         end if
         return false
@@ -1696,6 +2329,7 @@ function handleKey(key as string, press as boolean) as boolean
         ' The guide (or the Channels screen) has the focus and takes its own keys; one that bubbles up is not ours either.
         return false
     end if
+    m.backHeld = key = "back"
     rest = LoadStateRestKey(m.mode, m.loadState, key)
     if rest = "retry"
         beginLibrary()
@@ -1703,8 +2337,38 @@ function handleKey(key as string, press as boolean) as boolean
     else if rest = "menu"
         return openEmptyGuide()
     end if
+    ' The program info is modal while it is up (nothing acts on a picture the viewer is reading over): Back, OK, Right and Options close it, Up and Down scroll a long overview, every other key is taken and does nothing.
+    route = InfoPanelKeyRoute(m.infoOpen, m.guideOpen, m.channelsOpen, m.hasStream, m.transport, key)
+    if route = "modal"
+        if InfoPanelSwallowsKey(key, m.infoRightHeld)
+            return true
+        end if
+        act = InfoPanelKey(key, m.infoPanel.scrollable)
+        if act = "close"
+            closeInfo()
+        else if act <> "none"
+            m.infoPanel.scrollAction = act
+        end if
+        return true
+    end if
+    ' Right while LIVE with a stream (a paused or behind transport is not live: there Right is the scrub, which transportKey takes) shows the playing programme's info.
+    if route = "show"
+        return openInfo()
+    end if
     if transportKey(key)
         return true
+    end if
+    if LastChannelKeyIs(key, LiveTransportIsBehind(m.transport))
+        ' Left while live: the channel before this one (Fire's Menu and Last Channel keys). Nothing to go to leaves the key unhandled.
+        target = LastChannelTarget(m.lastChannel, m.order)
+        if target <> invalid
+            ' A commit, as Fire's Menu (Flipping.kt `recall`: it cancels a settle in flight and lands on the previous channel now): the tune is at once and the channel is recorded, so a second Left comes back.
+            flipTo(target)
+            m.settleTimer.control = "stop"
+            onSettled()
+            return true
+        end if
+        return false
     end if
     if key = "up"
         flip("up")
@@ -1718,6 +2382,7 @@ function handleKey(key as string, press as boolean) as boolean
     else if key = "options"
         return openGuide()
     else if key = "back"
+        m.backHeld = false
         if GuideSceneBack(false) = "openGuide"
             return openGuide()
         end if
@@ -1775,7 +2440,7 @@ sub piWantOnAir(immediate as boolean)
     if m.channel = invalid
         return
     end if
-    what = PlaybackWhatNow(m.channel, clockNowMs(), invalid)
+    what = PlaybackWhatNowIn(m.channel, sittingNowMs(), invalid, m.lineup)
     if what.action = "play"
         piWant(what.itemId, immediate)
     end if
@@ -1998,22 +2663,19 @@ function transportKey(key as string) as boolean
     if m.transport = invalid or not m.hasStream
         return false
     end if
-    nowMs = clockNowMsFine()
-    if key = "play"
+    ' What the key does is decided in one pure place (LiveTransportKeyRoute): Play and, while paused, OK toggle; the media keys and, while paused, Left and Right step.
+    route = LiveTransportKeyRoute(m.transport, key)
+    if route = invalid
+        return false
+    end if
+    nowMs = sittingNowMsFine()
+    if route.kind = "toggle"
         applyTransport(LiveTransportToggle(m.transport, nowMs, currentPlayerMs()))
         return true
     end if
-    if key = "rewind" or key = "replay"
-        applyTransport(LiveTransportStepKey(m.transport, "back", nowMs, currentPlayerMs()))
-        m.transportTimer.control = "start"
-        return true
-    end if
-    if key = "fastforward"
-        applyTransport(LiveTransportStepKey(m.transport, "ahead", nowMs, currentPlayerMs()))
-        m.transportTimer.control = "start"
-        return true
-    end if
-    return false
+    applyTransport(LiveTransportStepKey(m.transport, route.direction, nowMs, currentPlayerMs()))
+    m.transportTimer.control = "start"
+    return true
 end function
 
 ' Carries out the transport's actions on the player, the reporter and the screen.
@@ -2022,15 +2684,25 @@ sub applyTransport(actions as object)
         if action.kind = "pause"
             m.video.control = "pause"
             sendReport({ type: "Paused", positionMs: currentPlayerMs() })
+            requestPlaceSave()
         else if action.kind = "resume"
+            ' A Play pressed before the restored first frame must not be followed by the held pause.
+            m.pauseOnPlay = false
             m.video.control = "resume"
             sendReport({ type: "Unpaused" })
+            clearPlace()
+            restartStall()
         else if action.kind = "seek"
             sendReport({ type: "Seeking", positionMs: currentPlayerMs() })
             m.video.seek = action.toMs / 1000#
+            restartStall()
             sendReport({ type: "Seeked", toMs: action.toMs })
+            ' A step that settles while paused moves the kept place (saved at most once per PausedPlaceMinSaveMs()).
+            requestPlaceSave()
         else if action.kind = "goLive" or action.kind = "catchUp"
             ' Back to the schedule: what is on now at its position (a catch-up is the item's end, a goLive the ahead clamp at live).
+            m.pauseOnPlay = false
+            clearPlace()
             m.transport = invalid
             airNow(invalid, true)
         end if
@@ -2045,11 +2717,206 @@ sub onTransportTimer()
         showTransport()
         return
     end if
-    applyTransport(LiveTransportTick(m.transport, clockNowMsFine(), currentPlayerMs()))
+    applyTransport(LiveTransportTick(m.transport, sittingNowMsFine(), currentPlayerMs()))
+    ' The invariant, checked on every tick as well as on the player's own "playing" event: a paused transport never leaves the player playing (a seek, or a pause the player ignored while it was still buffering, can).
+    if m.transport <> invalid
+        if LiveTransportRepause(m.transport, m.video.state, m.hasStream)
+            m.video.control = "pause"
+            sendReport({ type: "Paused", positionMs: currentPlayerMs() })
+        end if
+    end if
+end sub
+
+' ---------------------------------------------------------------------------------------------------------------- the kept paused place (item 6, 6e-3)
+
+' The account whose place is kept: the session's lineup account (canonical ids), or invalid (the made-up library and the stand-in keep none).
+function placeAccount() as dynamic
+    account = m.lineupAccount
+    if m.mode <> "session" or type(account) <> "roAssociativeArray"
+        return invalid
+    end if
+    if PausedPlaceStoreOwner(account.lookup("serverId"), account.lookup("userId")) = invalid
+        return invalid
+    end if
+    return account
+end function
+
+' A pause, or a step that settled while paused, moves the kept place: saved now, or when PausedPlaceMinSaveMs() since the last save is over (one timer, the last place is what is stored).
+sub requestPlaceSave()
+    if m.transport = invalid or not m.transport.paused or m.channel = invalid or placeAccount() = invalid
+        return
+    end if
+    delayMs = PausedPlaceSaveDelayMs(m.placeLastSaveMs, piNowMs())
+    m.placeTimer.control = "stop"
+    if delayMs <= 0#
+        savePlaceNow()
+        return
+    end if
+    m.placeTimer.duration = delayMs / 1000#
+    m.placeTimer.control = "start"
+end sub
+
+sub onPlaceTimer()
+    savePlaceNow()
+end sub
+
+' Writes the paused place (the ONLY caller of PausedPlaceStoreSave): only while still paused on the channel, never more often than requestPlaceSave allows. A refused save keeps nothing and tells nobody (a kept place is never worth a nag).
+sub savePlaceNow()
+    account = placeAccount()
+    if m.transport = invalid or not m.transport.paused or m.air = invalid or account = invalid
+        return
+    end if
+    ' The channel the STREAM is on (a pending flip has already moved m.channel), and the transport's settled target as a whole millisecond inside the block (the player's own position is fractional and stale after a seek).
+    text = PausedPlaceEncode({ channelId: m.air.channelId, block: m.transport.block, mediaMs: PausedPlaceMedia(m.transport.mediaMs, m.transport.block), savedAtMs: clockNowMs() })
+    m.placeLastSaveMs = piNowMs()
+    if text <> invalid
+        m.placeKept = true
+        PausedPlaceStoreSave(account.lookup("serverId"), account.lookup("userId"), text, clockNowMs())
+    end if
+end sub
+
+' Forgets the kept place: the slot is cleared (play, a new tune, sign-out, or a stale slot at launch). A false from PausedPlaceStoreClear means the old place may still be on disk, so NOTHING here treats the place as gone: no state is
+' set on it, the next clear (every play, tune and sign-out) tries again, and a launch only ever resumes what the validator accepts for the signed-in account at the clock (an expired or another account's slot is cleared then).
+sub clearPlace()
+    m.placeTimer.control = "stop"
+    ' The place stays "kept" until a clear is on disk (PausedPlaceStoreClear answers false for a refused flush), so the next stop tries again.
+    m.placeKept = not PausedPlaceStoreClear()
+end sub
+
+' The first tune of a launch (no deep link): the slot's text is loaded for this account at the wall clock and PausedPlaceLaunch decides: restore the paused place on its channel, clear a slot that cannot be resumed, or nothing.
+sub launchPlace()
+    account = placeAccount()
+    if account = invalid
+        return
+    end if
+    nowMs = clockNowMs()
+    text = PausedPlaceStoreLoad(account.lookup("serverId"), account.lookup("userId"), nowMs)
+    plan = PausedPlaceLaunch(text, PausedPlaceStoreEmpty(), m.order, nowMs, m.lineup)
+    if plan.action = "restore"
+        m.channel = plan.channel
+        m.guide.playingChannelId = m.channel.id
+        m.restorePlace = plan.place
+    else if plan.action = "clear"
+        clearPlace()
+    end if
+end sub
+
+' Tunes the kept place's item at its media position and holds it paused there: the transport is behind, paused, at the place, and the first frame pauses the player (onVideoState). The request is playItem's, as every start.
+sub restoreAt(session as object, place as object)
+    block = place.block
+    nowMs = clockNowMs() + m.driftMs
+    what = PlaybackWhat("play", block.itemId, place.mediaMs, block.startMs, block.endMs, block.endMs)
+    ' A block already over has nothing to ask the schedule for: the transport catches up at the item's end.
+    if block.endMs > nowMs
+        armBlockTimer(nowMs, block.endMs)
+    end if
+    playItem(session, what, nowMs)
+    ' The stream that is up must be the restore's own: a start that failed at once (the dead plan may even have started another item) leaves nothing to resume, so the slot is cleared and not tried again at the next launch.
+    if not m.hasStream or m.air = invalid or m.air.itemId <> block.itemId or m.air.blockStartMs <> block.startMs
+        clearPlace()
+        return
+    end if
+    m.placeKept = true
+    t = LiveTransportNew({ startMs: block.startMs, endMs: block.endMs, itemId: block.itemId, mediaStartOffsetMs: block.mediaStartOffsetMs })
+    t.mode = "behind"
+    t.paused = true
+    LiveTransportAt(t, place.mediaMs, sittingNowMsFine())
+    m.transport = t
+    m.pauseOnPlay = true
+    showTransport()
+end sub
+
+' ---------------------------------------------------------------------------------------------------------------- the program info (item 6, 6f-2b)
+
+' Shows the playing programme's info (the guide panel's own details); false (the key is left unhandled) when there is nothing to show.
+function openInfo() as boolean
+    if not m.hasStream or m.transport = invalid
+        return false
+    end if
+    channelId = invalid
+    if m.air <> invalid
+        channelId = m.air.channelId
+    else if m.channel <> invalid
+        channelId = m.channel.id
+    end if
+    info = InfoPanelFor(m.model, channelId, sittingNowMs(), m.offsetMinutes)
+    if not info.ok
+        return false
+    end if
+    m.infoOpen = true
+    ' The opening press may repeat while Right is held: it is swallowed until the release (InfoPanelSwallowsKey).
+    m.infoRightHeld = true
+    m.infoPanel.visible = true
+    m.infoPanel.details = info.details
+    startDetails(info.details.lookup("itemId"))
+    return true
+end function
+
+sub closeInfo()
+    m.infoOpen = false
+    m.infoPanel.visible = false
+    stopDetails()
+end sub
+
+' What the server adds for the playing item (the overview, year, genres, runtime), fetched on demand as Fire does when the panel opens: from the small cache of the last items opened, else ONE ItemDetailsTask (the stored session read
+' on its own thread, the token never on a field). The panel shows placeholder bars until the answer; no session or no item shows none. An answer that fails leaves the panel as the schedule made it.
+sub startDetails(id as dynamic)
+    stopDetails()
+    ' The item the card's own title belongs to (the details the schedule made, GuideDetailsFor): never m.air, which at a block edge, after a move-on, in a hold or with a stand-in piece can be another item.
+    m.infoItemId = invalid
+    if (type(id) <> "String" and type(id) <> "roString") or m.mode <> "session"
+        m.infoPanel.more = { loading: false }
+        return
+    end if
+    if id = ""
+        m.infoPanel.more = { loading: false }
+        return
+    end if
+    m.infoItemId = id
+    cached = m.detailsCache.lookup(id)
+    if type(cached) = "roAssociativeArray"
+        m.infoPanel.more = cached
+        return
+    end if
+    if activeSession() = invalid
+        m.infoPanel.more = { loading: false }
+        return
+    end if
+    m.infoPanel.more = { loading: true }
+    task = CreateObject("roSGNode", "ItemDetailsTask")
+    task.itemId = id
+    task.observeField("result", "onDetailsResult")
+    m.detailsTask = task
+    task.control = "RUN"
+end sub
+
+' Drops the fetch (the panel closed, a new one opened, sign-out): its answer is never read.
+sub stopDetails()
+    if m.detailsTask <> invalid
+        m.detailsTask.unobserveField("result")
+        m.detailsTask.cancel = true
+        m.detailsTask.control = "STOP"
+        m.detailsTask = invalid
+    end if
+end sub
+
+' The answer: shown only if the panel is still open on the same item; kept for the next open (at most 16 items, then it starts over). Anything but the details leaves the panel without them.
+sub onDetailsResult(event as object)
+    if m.detailsTask = invalid or not event.getRoSGNode().isSameNode(m.detailsTask)
+        return
+    end if
+    result = event.getData()
+    stopDetails()
+    outcome = InfoPanelDetailsOutcome(m.infoOpen, m.infoItemId, result, m.detailsCache)
+    if not outcome.apply
+        return
+    end if
+    m.detailsCache = outcome.cache
+    m.infoPanel.more = outcome.more
 end sub
 
 sub showTransport()
-    line = LiveTransportLine(m.transport, clockNowMsFine(), currentPlayerMs())
+    line = LiveTransportLine(m.transport, sittingNowMsFine(), currentPlayerMs())
     m.transportLine.text = line
     m.transportLine.visible = line <> ""
     m.transportBack.visible = line <> ""

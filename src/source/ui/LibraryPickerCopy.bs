@@ -51,6 +51,16 @@ function LibraryPickerReasonText(reason as dynamic) as string
     return ""
 end function
 
+' The "Use my collections" row (#263). Fire: libraries_collections_label and libraries_collections_body, verbatim ("Takes effect tomorrow" is not here: this channel builds the lineup afresh, so the
+' change applies the next time it is built, at once when Done is pressed).
+function LibraryPickerCollectionsLabel() as string
+    return "Use my collections"
+end function
+
+function LibraryPickerCollectionsBody() as string
+    return "Collections are groups of movies or shows you've made on your server. StationBreak can turn them into channels. Not sure? Leave this on."
+end function
+
 ' A row's kind line, for a LibraryKinds() word. Fire: libraries_kind_*. "" for a word that is not a kind.
 function LibraryPickerKindText(kind as dynamic) as string
     if kind = "movies"

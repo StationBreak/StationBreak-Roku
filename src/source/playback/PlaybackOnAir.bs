@@ -108,3 +108,241 @@ function PlaybackSessionCheckDue(lastCheckedMs as dynamic, nowMs as double) as b
     end if
     return sinceMs >= PlaybackSessionCheckGapMs()
 end function
+
+' ---------------------------------------------------------------------------------------------------------------- a program that cannot be played
+
+' Ported from DeadItems.kt (`deadItem`, LiveTimings.slateHold and standInThreshold): the slate ("Technical difficulties") holds this long.
+function PlaybackSlateHoldMs() as double
+    return 3000#
+end function
+
+' With this much of the block left, or less, the channel moves straight on to the next show after the slate.
+function PlaybackMoveOnThresholdMs() as double
+    return 1800000#
+end function
+
+' How many dead programs in a row a sitting moves on from: a server that is down, or a channel of short failing items, must not make a request every three
+' seconds with the drift growing for ever. The next one gives up (the card holds to the real end of the block).
+function PlaybackMoveOnMax() as integer
+    return 3
+end function
+
+' What to do once a program is found dead. `nowMs` is the sitting's own time (the clock plus `driftMs`, how far the sitting already runs ahead of the clock);
+' `deadRun` counts the dead programs in a row, this one included.
+'   "giveUp" more than PlaybackMoveOnMax() in a row, or a drift that would pass PlaybackDriftMaxMs(): the card holds to the real end of the block, the drift goes back to 0 (driftMs is 0)
+'   "ask"    the block is over: ask the schedule again
+'   "moveOn" 30 minutes or less remain: the next show plays from its start, so the drift grows by the rest of the block (driftMs is the new drift)
+'   "card"   more remains: the card holds until the block ends (Fire fills the time with stand-ins; Roku has none yet), the drift is unchanged
+' Returns { action, driftMs }.
+function PlaybackDeadPlan(blockEndMs as double, nowMs as double, driftMs as double, deadRun as integer) as object
+    if deadRun > PlaybackMoveOnMax()
+        return { action: "giveUp", driftMs: 0# }
+    end if
+    remainingMs = blockEndMs - nowMs
+    if remainingMs <= 0#
+        return { action: "ask", driftMs: driftMs }
+    end if
+    if remainingMs <= PlaybackMoveOnThresholdMs()
+        if driftMs + remainingMs > PlaybackDriftMaxMs()
+            return { action: "giveUp", driftMs: 0# }
+        end if
+        return { action: "moveOn", driftMs: driftMs + remainingMs }
+    end if
+    return { action: "card", driftMs: driftMs }
+end function
+
+' Whether a hold begun by PlaybackDeadPlan (given a `channelId` field by the scene) still belongs to `channelId`, the channel on the screen: a flip or a deep link
+' that changed the channel makes it stale.
+function PlaybackDeadHoldDue(hold as dynamic, channelId as dynamic) as boolean
+    return type(hold) = "roAssociativeArray" and hold.channelId = channelId
+end function
+
+' The most the sitting may run ahead of the clock (two hours): no path, a reset of the run included, can grow the drift past it.
+function PlaybackDriftMaxMs() as double
+    return 7200000#
+end function
+
+' How long a picture must have played before the run of dead programs starts over: a transcode that plays a segment and then errors is still dead.
+function PlaybackRealPlayMs() as double
+    return 30000#
+end function
+
+' Whether a stream that first played at `startMs` (invalid: it never played) and stopped at `nowMs` really played. A clock that went backwards did not.
+function PlaybackRealPlay(startMs as dynamic, nowMs as double) as boolean
+    if startMs = invalid
+        return false
+    end if
+    return nowMs - startMs >= PlaybackRealPlayMs()
+end function
+
+' Whether `air` (what the scene last started, with the `channelId` it was started for) belongs to `channelId`, the channel on the screen.
+function PlaybackDeadOwnsAir(air as dynamic, channelId as dynamic) as boolean
+    return type(air) = "roAssociativeArray" and air.channelId <> invalid and air.channelId = channelId
+end function
+
+' ---------------------------------------------------------------------------------------------------------------- a program that left the library
+
+' Ported from Sitting.kt `playProgram` (`program.info == null`) and GoneItems.kt: a scheduled program the lineup's item map has no entry for has left the library, and nothing fills its slot. The
+' guide marks the same cell "Removed" (GuideCellOf). With no map at all the lineup is unknown and the item is played, as before.
+function PlaybackItemGone(lineup as dynamic, itemId as dynamic) as boolean
+    if type(lineup) <> "roAssociativeArray" or (type(itemId) <> "String" and type(itemId) <> "roString")
+        return false
+    end if
+    items = lineup.items
+    if type(items) <> "roAssociativeArray"
+        return false
+    end if
+    return not items.doesExist(itemId)
+end function
+
+' The card's line for a gone program, after `offAir` (the guide's words for a slate): Fire's "BACK WITH THE NEXT PROGRAMME" (live_stan_offair_next) in sentence case.
+function PlaybackGoneLine(offAir as string) as string
+    return offAir + " · Back with the next programme"
+end function
+
+' PlaybackWhatNow, and a "play" of an item the lineup has not got turned into "gone": the block, its end and the next change are the same, so the card holds to the block's end.
+' The ONE place that decision is made: airNow starts from it, and the captions' wanted item (piWantOnAir) asks it too, so no request is made for a missing item.
+function PlaybackWhatNowIn(channel as dynamic, nowMs as double, playing as dynamic, lineup as dynamic) as object
+    what = PlaybackWhatNow(channel, nowMs, playing)
+    if what.action = "play" and PlaybackItemGone(lineup, what.itemId)
+        what.action = "gone"
+    end if
+    return what
+end function
+
+' How long after a stream starts a `finished` that has no play behind it is taken for the dead stream's own (device job R: 55-66 ms after an error, which can come inside the "ask" plan's new stream).
+function PlaybackStaleFinishMs() as double
+    return 2000#
+end function
+
+' What the scene does for a player state: "dead" for an error; "airNow" (ask the schedule again) for the end of a stream that really played; "hold" for the end of one that never played, past the stale
+' window; "recheck" for one that never played inside the window (see below); else "none". `playStartMs` is set when the stream first plays and cleared when the scene stops it, so it is invalid for a
+' stream that never played; `sinceStartMs` is how long ago the stream was started on a STEADY clock (invalid or negative: unknown, so "none"). After an error the scene stops the stream and the player still
+' sends `finished` a moment later (55-66 ms on a device): that one belongs to the dead stream, and so does one that arrives after the dead plan's "ask" started the next block (that stream has not
+' played yet). Inside the window the scene cannot tell it from a real never-played finish (a runtime longer than the file), so it rechecks when the window ends (PlaybackFinishHoldDue): a stale finished
+' is followed by the new stream's buffering or playing, and a stream that is still finished then is held (the picture area would be black; the block timer moves the channel on at the block's end).
+function PlaybackVideoStep(state as string, hasStream as boolean, playStartMs as dynamic, sinceStartMs as dynamic, hasSession as boolean, hasAir as boolean) as string
+    if state = "error"
+        return "dead"
+    end if
+    if state = "finished" and hasStream and hasSession and hasAir
+        if playStartMs <> invalid
+            return "airNow"
+        end if
+        if sinceStartMs <> invalid and sinceStartMs >= 0#
+            if sinceStartMs >= PlaybackStaleFinishMs()
+                return "hold"
+            end if
+            return "recheck"
+        end if
+    end if
+    return "none"
+end function
+
+' How long the player may stay in `buffering` before the play is taken for dead: Fire's PLAYING_TIMEOUT (TuneController.kt), 20 s, which it uses for a play that does not reach playing, a stall that does not end,
+' a resume and a seek alike. The platform's own error for a failing HLS segment came 3 min 32 s late on a stick.
+function PlaybackStallLimitMs() as double
+    return 20000#
+end function
+
+' The first play of a cold process waits longer for its first picture: Fire's COLD_PLAYING_TIMEOUT, 45 s (#1215; v1.0.0 TuneController.kt), because the first play's index parse is JIT-cold and takes 8 to 12 s and more under load. Only
+' the wait for a play to START uses it: a stall after the picture played, a resume and a seek are 20 s in Fire as well (its stall, resume and seek timers use PLAYING_TIMEOUT), and so is a retry or any later play.
+function PlaybackColdStallLimitMs() as double
+    return 45000#
+end function
+
+' The limit for the timer armed now: the cold one for the very first stream of this launch while it has not played yet, else PlaybackStallLimitMs.
+function PlaybackStallLimitFor(coldStream as boolean, played as boolean) as double
+    if coldStream and not played
+        return PlaybackColdStallLimitMs()
+    end if
+    return PlaybackStallLimitMs()
+end function
+
+' Fire's `coldPlay.getAndSet(false)` at the first playAndWait (TuneController.kt, v1.0.0): the first stream a launch STARTS is its cold one, claimed once. The state before any stream (the player's "stopped" at launch, when `startedAt` is still invalid) claims nothing, so a claim made there would never match a stream (device finding on #280). Returns { claimed, at }: `at` is the cold stream's start time, invalid until one starts.
+function PlaybackColdClaim(claimed as boolean, at as dynamic, startedAt as dynamic) as object
+    if claimed or startedAt = invalid
+        return { claimed: claimed, at: at }
+    end if
+    return { claimed: true, at: startedAt }
+end function
+
+' True when the stream started at `startedAt` is the one the launch claimed as its cold one.
+function PlaybackIsColdStream(coldAt as dynamic, startedAt as dynamic) as boolean
+    return coldAt <> invalid and startedAt <> invalid and startedAt = coldAt
+end function
+
+' What the stall timer does when it fires: "dead" when the player is still buffering the stream the timer was armed for (`sameStream`), the scene holds it and the transport is not paused (Fire does not time a paused stall), "wait" when it is paused (the timer runs
+' again), else "none" (the player has moved on; a late fire does nothing).
+function PlaybackStallStep(videoState as string, hasStream as boolean, paused as boolean, sameStream as boolean) as string
+    if videoState <> "buffering" or not hasStream or not sameStream
+        return "none"
+    end if
+    if paused
+        return "wait"
+    end if
+    return "dead"
+end function
+
+' How long until the stale window ends, `sinceStartMs` after the start (0 when it is over).
+function PlaybackRecheckMs(sinceStartMs as double) as double
+    leftMs = PlaybackStaleFinishMs() - sinceStartMs
+    if leftMs < 0#
+        return 0#
+    end if
+    return leftMs
+end function
+
+' Whether the recheck at the end of the stale window holds the card: the player is still `finished`, the scene still has the stream, and it never played. A stale finished (after an error) has been
+' followed by the new stream's buffering or playing by then, so a healthy stream is never stopped.
+function PlaybackFinishHoldDue(videoState as string, hasStream as boolean, playStartMs as dynamic) as boolean
+    return videoState = "finished" and hasStream and playStartMs = invalid
+end function
+
+' Whether the block timer leaves the end of the block to the transport: behind live, the item plays on past its slot and the transport catches up at its end, but only for a stream that has played
+' (`playStartMs`); one that never played has nothing to catch up on, and the timer must ask the schedule.
+function PlaybackBlockTimerHeld(behind as boolean, playStartMs as dynamic) as boolean
+    return behind and playStartMs <> invalid
+end function
+
+' ---------------------------------------------------------------------------------------------------------------- the retry at the place
+
+' Ported from Fire's Sitting.kt (`BlockRetries`, one retry for the block whichever play takes it) and BehindPlay.kt (`tuneAgain`, `playAfterBreak`). What to do with a play that failed:
+'   "end"   a behind play whose place is at or past the cut: the item's end, not a retry (the schedule is asked again)
+'   "dead"  the play is paused (Fire holds a paused failure until Play; not ported here, so it takes the dead plan as before), or the block's retry is used
+'   "retry" tune the item again, once for the block: from the clock when live, at the place when behind
+' `behind` and `paused` are the transport's; `placeMs` and `cutMs` are media positions in ms. Returns { action }.
+function PlaybackRetryPlan(retryTaken as boolean, paused as boolean, behind as boolean, placeMs as double, cutMs as double) as object
+    ' A paused play holds whatever its place is: it starts nothing by itself (Fire's heldBroken), so it takes the dead plan, which counts the run.
+    if paused
+        return { action: "dead" }
+    end if
+    if behind and placeMs >= cutMs
+        return { action: "end" }
+    end if
+    if retryTaken
+        return { action: "dead" }
+    end if
+    return { action: "retry" }
+end function
+
+' The key of a block's one retry: the channel and the block's start (in the sitting's time, which is the same for the whole block).
+function PlaybackRetryKey(channelId as string, blockStartMs as double) as string
+    ' Whole seconds and three digits of milliseconds, each exact (a Double's own text may drop digits, and Int() of a Double goes through a Float).
+    seconds = GuideFloorDiv(blockStartMs, 1000#)
+    millis = blockStartMs - seconds * 1000#
+    return channelId + "@" + seconds.toStr() + "." + Right("00" + millis.toStr(), 3)
+end function
+
+' Where the failed behind play is tuned again: the player's position when it says (0 is what a stopped player reports after an error, so it is not trusted), else the transport's best
+' estimate; never before the block's in-point (Fire's placeAfter).
+function PlaybackRetryPlace(playerMs as dynamic, estimateMs as double, inPointMs as double) as double
+    place = estimateMs
+    if playerMs <> invalid and playerMs > 0#
+        place = 0# + playerMs
+    end if
+    if place < inPointMs
+        return inPointMs
+    end if
+    return place
+end function

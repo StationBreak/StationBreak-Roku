@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Forgets the library kept between launches (cachefs:/, app/SnapshotCache.bs, #259), off the render thread: roFileSystem can only be made on the
+    Main or a Task thread (the device refuses it on the render thread). SignInScene runs one at sign-out. No fields; nothing is ever printed.
+-->
+<component name="KeptClearTask" extends="Task">
+    <script type="text/brightscript" uri="pkg:/components/KeptClearTask.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/SnapshotCacheFile.bs" />
+</component>

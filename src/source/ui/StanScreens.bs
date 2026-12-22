@@ -1,0 +1,68 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The live screen's stand-by screens in Fire's words (#261), pure. Fire draws Stan beside copy at x 1000: a headline in Ranchers (one or two lines), a wavy rule, a status in Space Mono Bold
+' orange and a detail in Space Mono Bold grey (Muted here: Fire's #CFCBC2 is not a brand token on Roku) (feature/live strings.xml `live_stan_*`, art/brand/screen-*.svg at the pinned Fire commit). Roku shows the same art without its copy (src/images/stan, docs/stan-art.md)
+' and draws the copy as Labels, so this says which image and which words and where. It depends on no other file. A Label has no letter spacing, so the status and detail are tighter than Fire's.
+'
+' The art: tuning, no-signal and difficulties carry the rule below a two-line headline (last baseline 620); off-air carries it below a one-line headline (last baseline 545). The status and detail follow the last
+' headline at the fixed drops of StanLayout, so the copy lands on the picture's own rule. Baselines are Fire's SVG y; the Labels are placed from them in LiveScene (unverified on a device).
+
+' The kinds, one per Fire screen: tuning, building and starting (the "please stand by" copy), offAir, trouble, noChannels, noLibraries.
+function StanKinds() as object
+    return ["tuning", "building", "starting", "offAir", "trouble", "noChannels", "noLibraries"]
+end function
+
+' Where the copy sits (1920 x 1080): the left edge of the headline and of the status, the headline step and the Y of the status and detail below the last headline baseline.
+function StanLayout() as object
+    return { headX: 1000, statusX: 1004, lineStep: 150, statusDrop: 124, detailDrop: 168 }
+end function
+
+' The model of one screen: { art (the picture's name, StanArtFile), headline (an array of one or two lines), baseY (the first headline's baseline), statusY and detailY (their baselines), status, detail }.
+' `channelNumber` (a whole number, or invalid) is only for tuning; `detail` overrides the kind's own detail line when it is a non-empty string (the channel's name, a return time).
+function StanScreenModel(kind as string, channelNumber as dynamic, detail as dynamic) as dynamic
+    model = invalid
+    if kind = "tuning"
+        status = "TUNING CHANNEL"
+        if type(channelNumber) = "Integer" or type(channelNumber) = "roInt" or type(channelNumber) = "roInteger"
+            status = status + " " + channelNumber.toStr()
+        end if
+        model = { art: "tuning", headline: ["PLEASE", "STAND BY"], status: status, detail: "" }
+    else if kind = "building"
+        model = { art: "tuning", headline: ["PLEASE", "STAND BY"], status: "BUILDING YOUR CHANNELS", detail: "" }
+    else if kind = "starting"
+        model = { art: "tuning", headline: ["PLEASE", "STAND BY"], status: "WARMING UP", detail: "" }
+    else if kind = "offAir"
+        model = { art: "off-air", headline: ["GONE TO BED"], status: "OFF THE AIR", detail: "" }
+    else if kind = "trouble"
+        model = { art: "difficulties", headline: ["WELL, THAT'S", "NOT RIGHT"], status: "TECHNICAL DIFFICULTIES", detail: "" }
+    else if kind = "noChannels"
+        model = { art: "no-signal", headline: ["NOTHING ON", "THE AIR"], status: "NO CHANNELS YET", detail: "" }
+    else if kind = "noLibraries"
+        model = { art: "no-signal", headline: ["NOTHING ON", "THE SHELF"], status: "NO LIBRARIES", detail: "" }
+    end if
+    if model = invalid
+        return invalid
+    end if
+    if type(detail) = "String" or type(detail) = "roString"
+        if detail <> ""
+            model.detail = UCase(detail)
+        end if
+    end if
+    ' The last headline's baseline is 620 under a two-line headline and 545 under the one line of off-air; the lines above it step up by lineStep.
+    last = 620
+    if model.headline.count() = 1
+        last = 545
+    end if
+    model.baseY = last - StanLayout().lineStep * (model.headline.count() - 1)
+    model.statusY = last + StanLayout().statusDrop
+    model.detailY = last + StanLayout().detailDrop
+    return model
+end function
+
+' The 1080p picture of a model's `art` ("tuning", "off-air", "no-signal", "difficulties"), or "" for any other name (src/images/stan, docs/stan-art.md).
+function StanArtFile(art as string) as string
+    if art = "tuning" or art = "off-air" or art = "no-signal" or art = "difficulties"
+        return "pkg:/images/stan/" + art + "_fhd.png"
+    end if
+    return ""
+end function

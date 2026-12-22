@@ -8,7 +8,8 @@
 '   serverId            the server's canonical ID (the seed of every channel comes from it and the recipe key)
 '   nowMs               milliseconds since the Unix epoch, a Double
 '   utcOffsetMinutes    the clock's offset from UTC, a multiple of 15 (the timing every starter is resolved with)
-'   options             { maxChannels, maxCandidates, maxBlocksPerDay, budgetMs, timer, choices } or invalid for the defaults. `choices` is
+'   options             { maxChannels, maxCandidates, maxBlocksPerDay, budgetMs, timer, choices, keep } or invalid for the defaults. `keep` is an associative array
+'                       (StandInPoolStoreNew's `channels`) that is filled, per channel, with what a later stand-in pick needs; it is never part of the lineup. `choices` is
 '                       the viewer's channel choices (ViewerChoices.bs; a list that fails its checks counts as none). `timer` is anything with
 '                       totalMilliseconds() (an roTimespan); with it, no more work starts once budgetMs has passed. Without it there is no
 '                       time bound (the headless tests).
@@ -33,7 +34,7 @@
 '     and what a channel airs, can differ from a Fire TV's until the planner and the curation are ported;
 '   - no curation homes: every channel airs its whole pool, so a title can air on several channels at once; the film-to-collection map,
 '     the title weights and the trim window are empty (the scheduler's defaults);
-'   - no leftovers channels, no "Use my collections" flag (it is on: collection sources stay), no previous rules or day boundaries: the
+'   - no leftovers channels, "Use my collections" is the `household` option (default on; off drops the household's collection sources, HouseholdSources.bs) and is not stored here, no previous rules or day boundaries: the
 '     lineup is worked out afresh at nowMs, and only the viewer's choices are stored (ViewerChoices.bs, the `choices` option);
 '   - the collection names are the snapshot's own (CollectionNamesOfSnapshot).
 
@@ -179,8 +180,9 @@ function LineupFromSnapshotDays(settings as object, dayItems as object, epochFir
 end function
 
 ' The scheduler items of a pool: each pool entry with its season and episode from the snapshot's `details`. An entry the scheduler refuses
-' is left out (it cannot air).
-function LineupFromSnapshotDayItems(poolItems as object, details as dynamic) as object
+' is left out (it cannot air). With `kept` (an array) each entry that was made an item is also pushed there, as the snapshot's own entry
+' (a reference, not a copy): the pool a stand-in is picked from (StandInPool.bs, which reads this shape).
+function LineupFromSnapshotDayItems(poolItems as object, details as dynamic, kept = invalid as dynamic) as object
     out = []
     for each entry in poolItems
         season = invalid
@@ -197,6 +199,9 @@ function LineupFromSnapshotDayItems(poolItems as object, details as dynamic) as 
         made = SchedDayItemFromPool(entry, premiere, season, episode)
         if made.ok
             out.push(made.value)
+            if kept <> invalid
+                kept.push(entry)
+            end if
         end if
     end for
     return out
@@ -277,9 +282,9 @@ end function
 ' The lineup
 
 function LineupFromSnapshotOptions(options as dynamic) as object
-    out = { maxChannels: LineupFromSnapshotMaxChannels(), maxCandidates: LineupFromSnapshotMaxCandidates(), maxBlocksPerDay: LineupFromSnapshotMaxBlocksPerDay(), budgetMs: LineupFromSnapshotBudgetMs(), timer: invalid, choices: [] }
+    out = { maxChannels: LineupFromSnapshotMaxChannels(), maxCandidates: LineupFromSnapshotMaxCandidates(), maxBlocksPerDay: LineupFromSnapshotMaxBlocksPerDay(), budgetMs: LineupFromSnapshotBudgetMs(), timer: invalid, choices: [], keep: invalid, household: true }
     if type(options) = "roAssociativeArray"
-        for each key in ["maxChannels", "maxCandidates", "maxBlocksPerDay", "budgetMs", "timer", "choices"]
+        for each key in ["maxChannels", "maxCandidates", "maxBlocksPerDay", "budgetMs", "timer", "choices", "keep", "household"]
             if options.doesExist(key)
                 out[key] = options[key]
             end if
@@ -309,16 +314,23 @@ function LineupFromSnapshotBarOf(recipe as object) as string
 end function
 
 function LineupFromSnapshotQualify(recipe as object, serverId as string, utcOffsetMinutes as integer, collections as object, names as object, snapshot as object, details as dynamic) as dynamic
-    return LineupFromSnapshotQualifyOr(recipe, serverId, utcOffsetMinutes, collections, names, snapshot, details, false)
+    return LineupFromSnapshotQualifyOr(recipe, serverId, utcOffsetMinutes, collections, names, snapshot, details, false, true)
 end function
 
-' As LineupFromSnapshotQualify; with `chosen` (the viewer switched it on) a starter whose pool is too thin is kept: it airs what it has.
-function LineupFromSnapshotQualifyOr(recipe as object, serverId as string, utcOffsetMinutes as integer, collections as object, names as object, snapshot as object, details as dynamic, chosen as boolean) as dynamic
+' As LineupFromSnapshotQualify (household on); with `household` false the household's collection sources are dropped; with `chosen` (the viewer switched it on) a starter whose pool is too thin is kept: it airs what it has.
+function LineupFromSnapshotQualifyOr(recipe as object, serverId as string, utcOffsetMinutes as integer, collections as object, names as object, snapshot as object, details as dynamic, chosen as boolean, household as boolean) as dynamic
     resolved = RecipeResolverResolve(recipe, serverId, utcOffsetMinutes, collections, names)
     if not resolved.ok
         return invalid
     end if
     rules = resolved.value
+    ' "Use my collections" off: the household's own collection sources are left out (HouseholdSources.bs); a starter with none left has nothing to air.
+    if not household
+        rules = HouseholdWithout(rules, snapshot)
+        if rules = invalid
+            return invalid
+        end if
+    end if
     pool = PoolEvaluateUnder(rules, snapshot, KidStatusPolicyOfRecipe(recipe))
     if not pool.ok
         ' A pool that cannot be worked out is empty; never a looser policy.
@@ -331,7 +343,9 @@ function LineupFromSnapshotQualifyOr(recipe as object, serverId as string, utcOf
     if not chosen and SchedAirableRuntimeMs(pool.value.items, made.value) < LineupMinAirableRuntimeMsOf(LineupFromSnapshotBarOf(recipe))
         return invalid
     end if
-    return { recipe: recipe, rules: rules, settings: made.value, dayItems: LineupFromSnapshotDayItems(pool.value.items, details) }
+    entries = []
+    dayItems = LineupFromSnapshotDayItems(pool.value.items, details, entries)
+    return { recipe: recipe, rules: rules, settings: made.value, dayItems: dayItems, entries: entries }
 end function
 
 ' The lineup at nowMs (see the top of the file). `snapshot` is trusted only as far as PoolSnapshotOf makes it; a snapshot that is not an
@@ -353,7 +367,12 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
         return RulesFieldBad("The UTC offset is out of range")
     end if
     opts = LineupFromSnapshotOptions(options)
+    ' Debug builds: ms:lineup:* and n:lineup:* (JfDebugTrace; fixed words and numbers, one line a phase, none inside a per-item loop). Each lap is read off the caller's timer (none: 0).
+    lapAt = JfDebugClockMs(opts.timer)
     catalog = StarterCatalog()
+    lapMs = JfDebugClockMs(opts.timer) - lapAt
+    JfDebugTrace("ms:lineup:catalog", invalid, lapMs)
+    lapAt = JfDebugClockMs(opts.timer)
     if not catalog.ok
         return RulesFieldBad("The starter catalog did not build")
     end if
@@ -368,6 +387,8 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
         end if
     end if
     names = LibraryNamesNew(snapshot, collections)
+    lapMs = JfDebugClockMs(opts.timer) - lapAt
+    JfDebugTrace("ms:lineup:names", invalid, lapMs)
 
     ' 1 and 2: the starters, by number, that qualify. The viewer's choices come first (spec 21): a channel the viewer switched off is never
     ' looked at, one they switched on is always there (even when thin, and an opt-in one only this way), and a number they gave holds,
@@ -396,6 +417,7 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
     chosenOn.sortBy("number")
     recipes.sortBy("number")
     stats = { considered: 0, qualifying: 0, channels: 0, truncated: false, reasons: [] }
+    candidatesAt = JfDebugClockMs(opts.timer)
     qualified = []
     thin = []
     for each recipe in chosenOn
@@ -405,7 +427,7 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
             exit for
         end if
         stats.considered = stats.considered + 1
-        found = LineupFromSnapshotQualifyOr(recipe, serverId, utcOffsetMinutes, collections, names, snapshot, details, true)
+        found = LineupFromSnapshotQualifyOr(recipe, serverId, utcOffsetMinutes, collections, names, snapshot, details, true, opts.household)
         if found <> invalid
             found.number = LineupFromSnapshotNumberOf(choices, recipe)
             qualified.push(found)
@@ -431,7 +453,7 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
         end if
         stats.considered = stats.considered + 1
         planned = planned + 1
-        found = LineupFromSnapshotQualify(recipe, serverId, utcOffsetMinutes, collections, names, snapshot, details)
+        found = LineupFromSnapshotQualifyOr(recipe, serverId, utcOffsetMinutes, collections, names, snapshot, details, false, opts.household)
         if found <> invalid
             found.number = LineupFromSnapshotNumberOf(choices, recipe)
             qualified.push(found)
@@ -440,6 +462,10 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
         end if
     end for
     stats.qualifying = qualified.count()
+    lapMs = JfDebugClockMs(opts.timer) - candidatesAt
+    lapCount = stats.considered
+    JfDebugTrace("ms:lineup:candidates", invalid, lapMs)
+    JfDebugTrace("n:lineup:candidates", invalid, lapCount)
     items = {}
     if qualified.count() < LineupFinaliseThreshold()
         if stats.truncated
@@ -455,6 +481,7 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
     fromMs = nowMs - SchedFloorMod(nowMs, 1800000#)
     toMs = fromMs + 25200000#
     channels = []
+    daysAt = JfDebugClockMs(opts.timer)
     for each starter in qualified
         if LineupFromSnapshotIsEarly(opts)
             stats.truncated = true
@@ -470,6 +497,10 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
             if not LineupFromSnapshotHasProgramme(built.value)
                 hidden = "EmptyToday"
             end if
+            if opts.keep <> invalid
+                ' What the stand-in is picked from later: the channel's settings and the entries of its pool, by reference (StandInPool.bs, which reads this shape).
+                opts.keep[LineupStarterId(starter.recipe.key)] = { settings: settings, entries: starter.entries }
+            end if
             channels.push({
                 id: LineupStarterId(starter.recipe.key),
                 number: starter.number,
@@ -481,9 +512,17 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
         end if
     end for
     stats.channels = channels.count()
+    lapMs = JfDebugClockMs(opts.timer) - daysAt
+    lapCount = channels.count()
+    JfDebugTrace("ms:lineup:days", invalid, lapMs)
+    JfDebugTrace("n:lineup:days", invalid, lapCount)
     ' Flipping and the guide go by number, and a viewer's number can put a channel anywhere.
     channels.sortBy("number")
-    return RulesFieldOk({ nowMs: nowMs, channels: channels, items: LineupFromSnapshotItems(channels, snapshot, details), stats: stats, thin: thin })
+    lapAt = JfDebugClockMs(opts.timer)
+    lineupItems = LineupFromSnapshotItems(channels, snapshot, details)
+    lapMs = JfDebugClockMs(opts.timer) - lapAt
+    JfDebugTrace("ms:lineup:items", invalid, lapMs)
+    return RulesFieldOk({ nowMs: nowMs, channels: channels, items: lineupItems, stats: stats, thin: thin })
 end function
 
 ' The number channel `recipe` shows at: the viewer's override, else the recipe's own. A stored override the edits would refuse (the

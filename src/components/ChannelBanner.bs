@@ -1,4 +1,7 @@
 sub init()
+    m.mark = m.top.findNode("mark")
+    ' Whether a logo shows decides whether the name does: observed, so it does not depend on the mark having run its handler before the next line.
+    m.mark.observeField("hasLogo", "onHasLogo")
     m.number = m.top.findNode("number")
     m.name = m.top.findNode("name")
     m.range = m.top.findNode("range")
@@ -11,22 +14,39 @@ sub init()
     m.hideTimer = m.top.findNode("hideTimer")
     m.hideTimer.duration = GuideBannerLingerMs() / 1000#
     m.hideTimer.observeField("fire", "onHide")
+    m.measureTimer = m.top.findNode("measureTimer")
+    m.measureTimer.observeField("fire", "onMeasure")
     m.top.visible = false
 end sub
 
 ' Show the banner for a new `info` and (re)start the hide timer, so a flip while it is up keeps it up for another linger.
 sub onInfo()
     info = m.top.info
+    ' An invalid info leaves the old text, the old placement and the hide timer as they were.
     if info = invalid
         return
     end if
-    m.number.text = info.numberText
-    m.name.text = info.name
-    m.range.text = info.rangeText
-    m.title.text = info.title
-    m.subtitle.text = info.subtitle
-    m.nextLine.text = info.nextText
-    m.barFill.width = info.progress * 1664
+    ' Every read of `info` is a lookup with a type guard (a missing or wrong-typed field is empty text or no fill, never an error).
+    m.number.text = bannerText(info, "numberText")
+    m.name.text = bannerText(info, "name")
+    ' Fire's banner: the mark, then the number; the name follows only when there is no logo to say which channel this is (the logo has the name in it). The 6 catalog keys with no mark show their name.
+    m.mark.markKey = bannerText(info, "markKey")
+    m.mark.initials = bannerText(info, "initials")
+    ' Fire's MetaLine: the slot, then the minutes left (a banner with no airing has neither).
+    rangeText = bannerText(info, "rangeText")
+    minutesLeft = bannerText(info, "minutesLeft")
+    m.range.text = rangeText
+    if minutesLeft <> ""
+        m.range.text = rangeText + " " + Chr(183) + " " + minutesLeft
+    end if
+    title = info.lookup("title")
+    m.title.text = bannerText(info, "title")
+    m.subtitle.text = bannerText(info, "subtitle")
+    ' Fire collapses the title row when there is no title (a slate, a station break, a removed programme): no blank line, and the subtitle moves up into it.
+    m.title.visible = GuideBannerHasTitle(title)
+    m.subtitle.translation = [128, GuideBannerSubtitleY(title)]
+    m.nextLine.text = bannerText(info, "nextText")
+    m.barFill.width = GuideBannerFill(info.lookup("progress"), 1664)
     ' The actions row (the Subtitles chip) is part of `info`; empty text hides it.
     actions = info.lookup("actionsText")
     if type(actions) <> "roString" and type(actions) <> "String"
@@ -36,10 +56,42 @@ sub onInfo()
     m.chip.visible = actions <> ""
     m.actionsBack.visible = m.chip.visible
     m.top.visible = true
+    ' The number is as wide as its text, so the name starts after the measured width and a gap and takes the room up to the range label. A label that has never rendered, or whose text just changed, may not report its new width in this handler
+    ' (a stale width, or 0 on the first show): the name is placed now with whatever it reports and again after a short delay, once the text is laid out (onMeasure).
+    placeName()
+    m.measureTimer.control = "stop"
+    m.measureTimer.control = "start"
     m.hideTimer.control = "stop"
     m.hideTimer.control = "start"
 end sub
 
+' Places the name after the number's measured width (GuideBannerNameX) and sizes it up to the range label (GuideBannerNameWidth).
+sub placeName()
+    nameX = GuideBannerNameXWithMark(m.number.boundingRect().width)
+    m.name.translation = [nameX, 806]
+    m.name.width = GuideBannerNameWidth(nameX)
+end sub
+
+sub onMeasure()
+    if m.top.visible
+        placeName()
+    end if
+end sub
+
 sub onHide()
     m.top.visible = false
+end sub
+
+' The text of `info`'s field `key`, or "" when it is missing or not text.
+function bannerText(info as object, key as string) as string
+    value = info.lookup(key)
+    if type(value) = "String" or type(value) = "roString"
+        return value
+    end if
+    return ""
+end function
+
+' The mark gained or lost its logo: the name shows only when there is none (the logo has the name in it).
+sub onHasLogo()
+    m.name.visible = not m.mark.hasLogo
 end sub

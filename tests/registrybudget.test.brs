@@ -148,6 +148,9 @@ sub main()
     testNoWastedEviction()
     testOddRegistries()
     testLibraryChoice()
+    testFirstVisit()
+    testPausedPlaceStore()
+    testHouseholdFlag()
     print "DONE " + str(m.total).trim() + " checks, " + str(m.failed).trim() + " failed"
 end sub
 
@@ -734,4 +737,297 @@ sub testLibraryChoice()
     check("a refused flush of a new account leaves no value", LibrarySetupSaveIn(lineup, serverId(), userId(2), ids, reg) = LibraryChoiceFailed() and not lineup.Exists(libKey(2)))
     check("a refused flush on clear is failed", LibraryChoiceClear(lineup, serverId(), userId(1)) = LibraryChoiceFailed())
     reg.flushFails = false
+end sub
+
+' The first-visit note's flag (guide parity D4): ONE small value in its own section, "stationbreak.firstvisit", under the key "seen": the account that last saw the note. Bounded
+' (no eviction needed), written only when the registry keeps its reserve; no room, no account, or any refusal means NO note (never a nag).
+' ---- the "Use my collections" flag (#263): ON is nothing stored, OFF one small value per account, junk reads as ON, other accounts' flags go first ----
+
+function hhKey(n as integer) as string
+    return HouseholdFlagKey(serverId(), userId(n))
+end function
+
+sub testHouseholdFlag()
+    reg = fakeRegistry(100000)
+    lineup = reg.section("stationbreak.lineup")
+    check("household: the key is household.<server>.<user>", hhKey(1) = "household." + serverId() + "." + userId(1))
+    check("household: a key needs two canonical ids", HouseholdFlagKey("nope", userId(1)) = invalid and HouseholdFlagKey(serverId(), invalid) = invalid)
+    check("household: nothing stored reads as ON", HouseholdFlagRead(lineup, serverId(), userId(1)))
+    check("household: switching OFF is saved", LibrarySetupSaveHouseholdIn(lineup, serverId(), userId(1), false, reg) = HouseholdFlagSaved())
+    check("household: the stored text is the format and off", lineup.Read(hhKey(1)) = "household 1" + chr(10) + "off" + chr(10))
+    check("household: it reads back OFF", not HouseholdFlagRead(lineup, serverId(), userId(1)))
+    check("household: another account is still ON", HouseholdFlagRead(lineup, serverId(), userId(2)))
+    check("household: OFF again changes nothing", LibrarySetupSaveHouseholdIn(lineup, serverId(), userId(1), false, reg) = HouseholdFlagSaved() and lineup.GetKeyList().count() = 1)
+    check("household: switching ON deletes the value", LibrarySetupSaveHouseholdIn(lineup, serverId(), userId(1), true, reg) = HouseholdFlagSaved() and not lineup.Exists(hhKey(1)) and HouseholdFlagRead(lineup, serverId(), userId(1)))
+    check("household: ON with nothing stored writes nothing", LibrarySetupSaveHouseholdIn(lineup, serverId(), userId(1), true, reg) = HouseholdFlagSaved() and lineup.GetKeyList().count() = 0)
+    ' Junk is ON, never OFF.
+    for each junk in ["", "junk", "household 1", "household 1" + chr(10), "household 1" + chr(10) + "on" + chr(10), "household 1" + chr(10) + "off", "household 2" + chr(10) + "off" + chr(10), "household 1" + chr(10) + "off" + chr(10) + chr(10), "OFF"]
+        lineup.Write(hhKey(1), junk)
+        check("household: a value that is not exactly the off text reads as ON: '" + junk + "'", HouseholdFlagRead(lineup, serverId(), userId(1)))
+    end for
+    lineup.Delete(hhKey(1))
+    check("household: an account that is not canonical reads as ON and cannot be saved", HouseholdFlagRead(lineup, "nope", userId(1)) and LibrarySetupSaveHouseholdIn(lineup, "nope", userId(1), false, reg) = HouseholdFlagInvalid())
+    ' A budget for another account is refused, nothing written.
+    other = AccountValuesBudgetNew(reg, lineup, serverId(), userId(2))
+    check("household: a budget for another account is invalid", HouseholdFlagWrite(lineup, serverId(), userId(1), false, other) = HouseholdFlagInvalid() and not lineup.Exists(hhKey(1)))
+    check("household: a thing that is not a budget is invalid", HouseholdFlagWrite(lineup, serverId(), userId(1), false, 7) = HouseholdFlagInvalid())
+    ' A full registry: refused, nothing changed; then room is made from OTHER accounts' flags first.
+    tight = fakeRegistry(200)
+    check("household: a write that cannot keep the reserve is refused", LibrarySetupSaveHouseholdIn(tight.section("stationbreak.lineup"), serverId(), userId(1), false, tight) = HouseholdFlagNoRoom())
+    check("household: and nothing was written", tight.used() = 0)
+    ' A write that fails leaves the account as it was.
+    flaky = fakeRegistry(100000)
+    flaky.flushFails = true
+    quiet = flaky.section("stationbreak.lineup")
+    check("household: a flush that fails is a failure and the value is gone again", LibrarySetupSaveHouseholdIn(quiet, serverId(), userId(1), false, flaky) = HouseholdFlagFailed() and not quiet.Exists(hhKey(1)))
+    ' Eviction: other accounts' flags are given up before anything else, this account's is never.
+    crowd = fakeRegistry(100000)
+    room = crowd.section("stationbreak.lineup")
+    room.Write(hhKey(2), HouseholdFlagOffText())
+    room.Write(hhKey(1), HouseholdFlagOffText())
+    keep = ViewerChoicesKey(serverId(), userId(1))
+    check("household: the other accounts' flags are evictable, this one's is not", HouseholdFlagEvictable(room, HouseholdFlagKey(serverId(), userId(1))) = len(hhKey(2)) + len(HouseholdFlagOffText()))
+    check("household: the budget's evictable counts them", AccountValuesBudgetEvictable(room, keep) >= len(hhKey(2)))
+    check("household: the budget evicts another account's flag first", AccountValuesBudgetEvict(room, keep) and not room.Exists(hhKey(2)) and room.Exists(hhKey(1)))
+    check("household: an empty keep key gives up nothing", HouseholdFlagOtherKeys(room, "").count() = 0 and not HouseholdFlagEvictOther(room, ""))
+    ' A flush the registry refuses leaves the stored flag as it was, for an eviction and for a clear (#301).
+    stuck = fakeRegistry(100000)
+    held = stuck.section("stationbreak.lineup")
+    held.Write(hhKey(2), HouseholdFlagOffText())
+    held.Write(hhKey(1), HouseholdFlagOffText())
+    stuck.flushFails = true
+    check("household: an eviction whose flush is refused gives nothing up", not HouseholdFlagEvictOther(held, HouseholdFlagKey(serverId(), userId(1))) and held.Read(hhKey(2)) = HouseholdFlagOffText())
+    check("household: a clear whose flush is refused leaves the flag off", not HouseholdFlagClear(held, serverId(), userId(1)) and not HouseholdFlagRead(held, serverId(), userId(1)))
+    stuck.flushFails = false
+    check("household: the same eviction and clear work once the flush does", HouseholdFlagEvictOther(held, HouseholdFlagKey(serverId(), userId(1))) and not held.Exists(hhKey(2)) and HouseholdFlagClear(held, serverId(), userId(1)) and HouseholdFlagRead(held, serverId(), userId(1)))
+    ' A new sign-in clears it.
+    check("household: clearing an account's flag leaves the default", HouseholdFlagClear(room, serverId(), userId(1)) and not room.Exists(hhKey(1)) and HouseholdFlagClear(room, serverId(), userId(1)))
+    check("household: a key that cannot be made cannot be cleared", not HouseholdFlagClear(room, "nope", userId(1)))
+end sub
+
+sub testFirstVisit()
+    reg = fakeRegistry(100000)
+    section = reg.section(FirstVisitSectionName())
+    stamp = "firstvisit." + serverId() + "." + userId(1)
+    check("the section is its own and the key is seen", FirstVisitSectionName() = "stationbreak.firstvisit" and FirstVisitKey() = "seen")
+    check("the stamp is firstvisit.<server>.<user>", FirstVisitStamp(serverId(), userId(1)) = stamp and FirstVisitStamp("nope", userId(1)) = invalid and FirstVisitStamp(serverId(), invalid) = invalid and FirstVisitStamp(serverId(), ucase(userId(1)) + "A") = invalid)
+    check("an account with nothing stored is unseen", FirstVisitUnseen(section, serverId(), userId(1)))
+    check("an account that is not canonical is never unseen (no note, no write)", not FirstVisitUnseen(section, "nope", userId(1)) and not FirstVisitUnseen(section, serverId(), invalid))
+    check("the first take answers true and stores the stamp", FirstVisitTakeIn(section, reg, serverId(), userId(1)) and section.Read("seen") = stamp)
+    check("it is the only key, and the session and choices sections are untouched", section.GetKeyList().count() = 1 and not reg.section("stationbreak.session").Exists("token") and reg.section("stationbreak.lineup").GetKeyList().count() = 0)
+    check("the second take is false (seen)", not FirstVisitTakeIn(section, reg, serverId(), userId(1)) and not FirstVisitUnseen(section, serverId(), userId(1)))
+    check("another account is unseen: it takes the note and the slot (one value, bounded)", FirstVisitTakeIn(section, reg, serverId(), userId(2)) and section.Read("seen") = "firstvisit." + serverId() + "." + userId(2) and section.GetKeyList().count() = 1)
+    check("the first account is unseen again once another took the slot (the known deviation: one value)", FirstVisitUnseen(section, serverId(), userId(1)))
+    ' Fail quiet: no note when the flag cannot be saved. The write needs EXACTLY the stamp, the reserve, the slack and (for a new key) the key and its entry overhead free: that much succeeds, one byte less is refused,
+    ' for a new key and for an overwrite, so dropping the slack or the overhead from the store's need fails here.
+    seenKey = FirstVisitKey()
+    needNew = len(stamp) + RegistryBudgetReserve() + RegistryBudgetSlack() + len(seenKey) + RegistryBudgetEntryOverhead()
+    exactNew = fakeRegistry(100000)
+    exactNew.limit = exactNew.used() + needNew
+    check("a new key with exactly the room it needs is taken, and the reserve is still free after it", FirstVisitTakeIn(exactNew.section(FirstVisitSectionName()), exactNew, serverId(), userId(1)) and exactNew.limit - exactNew.used() >= RegistryBudgetReserve())
+    oneShortNew = fakeRegistry(100000)
+    oneShortNew.limit = oneShortNew.used() + needNew - 1
+    check("a new key one byte short of its room is refused and nothing is stored", not FirstVisitTakeIn(oneShortNew.section(FirstVisitSectionName()), oneShortNew, serverId(), userId(1)) and not oneShortNew.section(FirstVisitSectionName()).Exists(seenKey))
+    needOver = RegistryBudgetReserve() + RegistryBudgetSlack()
+    exactOver = fakeRegistry(100000)
+    exactOverSection = exactOver.section(FirstVisitSectionName())
+    exactOverSection.Write(seenKey, FirstVisitStamp(serverId(), userId(5)))
+    exactOver.limit = exactOver.used() + needOver
+    check("an overwrite with exactly the room it needs is taken, and the reserve is still free after it", FirstVisitTakeIn(exactOverSection, exactOver, serverId(), userId(1)) and exactOverSection.Read(seenKey) = stamp and exactOver.limit - exactOver.used() >= RegistryBudgetReserve())
+    oneShortOver = fakeRegistry(100000)
+    oneShortOverSection = oneShortOver.section(FirstVisitSectionName())
+    oneShortOverSection.Write(seenKey, FirstVisitStamp(serverId(), userId(5)))
+    oneShortOver.limit = oneShortOver.used() + needOver - 1
+    check("an overwrite one byte short of its room is refused and the previous stamp stays", not FirstVisitTakeIn(oneShortOverSection, oneShortOver, serverId(), userId(1)) and oneShortOverSection.Read(seenKey) = FirstVisitStamp(serverId(), userId(5)))
+    tight = fakeRegistry(100000)
+    tightSection = tight.section(FirstVisitSectionName())
+    tight.limit = tight.used() + RegistryBudgetReserve() + 10
+    check("a registry far short of the reserve takes nothing and stores nothing", not FirstVisitTakeIn(tightSection, tight, serverId(), userId(1)) and not tightSection.Exists("seen"))
+    unmeasured = fakeRegistry(100000)
+    unmeasured.unknownSpace = true
+    check("space that cannot be measured is refused", not FirstVisitTakeIn(unmeasured.section(FirstVisitSectionName()), unmeasured, serverId(), userId(1)))
+    check("no registry, or a thing that is not one, is refused", not FirstVisitTakeIn(section, invalid, serverId(), userId(3)) and not FirstVisitTakeIn(section, 7, serverId(), userId(3)))
+    broken = fakeRegistry(100000)
+    broken.failAfter = 0
+    check("a refused write stores nothing and says no", not FirstVisitTakeIn(broken.section(FirstVisitSectionName()), broken, serverId(), userId(1)) and not broken.section(FirstVisitSectionName()).Exists("seen"))
+    flushing = fakeRegistry(100000)
+    flushing.flushFails = true
+    flushSection = flushing.section(FirstVisitSectionName())
+    flushSection.Write("seen", "firstvisit." + serverId() + "." + userId(5))
+    check("a refused flush puts the previous value back and says no", not FirstVisitTakeIn(flushSection, flushing, serverId(), userId(1)) and flushSection.Read("seen") = "firstvisit." + serverId() + "." + userId(5))
+    freshFlush = fakeRegistry(100000)
+    freshFlush.flushFails = true
+    check("a refused flush with nothing before leaves nothing", not FirstVisitTakeIn(freshFlush.section(FirstVisitSectionName()), freshFlush, serverId(), userId(1)) and not freshFlush.section(FirstVisitSectionName()).Exists("seen"))
+    ' What is stored never holds a secret: the stamp is two canonical ids behind a word.
+    check("no token, host or address is in the stamp", instr(1, section.Read("seen"), "token") = 0 and instr(1, section.Read("seen"), "http") = 0)
+end sub
+
+
+' ---- the kept paused place's registry slot (item 6, 6e-2). One value, in its own section, "<owner>:<text>": the owner is the 16 hex digits of the account stamp's fingerprint (so another account never reads it), the text is PausedPlace's.
+function ppT0() as double
+    return 1760000000000#
+end function
+
+function ppText(savedAtMs as double) as dynamic
+    block = { startMs: ppT0(), endMs: ppT0() + 3600000#, itemId: "synthetic-item-0001", mediaStartOffsetMs: 0# }
+    return PausedPlaceEncode({ channelId: "synthetic-channel-1", block: block, mediaMs: 600000#, savedAtMs: savedAtMs })
+end function
+
+sub testPausedPlaceStore()
+    savedAt = ppT0() + 600000#
+    now = savedAt + 60000#
+    text = ppText(savedAt)
+    reg = fakeRegistry(100000)
+    section = reg.section(PausedPlaceStoreSectionName())
+    owner1 = PausedPlaceStoreOwner(serverId(), userId(1))
+    check("pp: the section is its own and the key is place", PausedPlaceStoreSectionName() = "stationbreak.pausedplace" and PausedPlaceStoreKey() = "place")
+    check("pp: the owner is 16 hex digits, one per account", owner1 <> invalid and len(owner1) = 16 and owner1 <> PausedPlaceStoreOwner(serverId(), userId(2)) and owner1 = PausedPlaceStoreOwner(serverId(), userId(1)))
+    check("pp: a non-canonical account has no owner", PausedPlaceStoreOwner("nope", userId(1)) = invalid and PausedPlaceStoreOwner(serverId(), invalid) = invalid)
+    check("pp: nothing stored loads nothing", PausedPlaceStoreLoadIn(section, serverId(), userId(1), now) = invalid)
+    check("pp: a save stores owner, a colon and the text, in one key", PausedPlaceStoreSaveIn(section, reg, serverId(), userId(1), text, now) and section.Read("place") = owner1 + ":" + text and section.GetKeyList().count() = 1)
+    check("pp: the session and choices sections are untouched", not reg.section("stationbreak.session").Exists("token") and reg.section("stationbreak.lineup").GetKeyList().count() = 0)
+    check("pp: it loads the text for its own account", PausedPlaceStoreLoadIn(section, serverId(), userId(1), now) = text)
+    check("pp: another account loads nothing", PausedPlaceStoreLoadIn(section, serverId(), userId(2), now) = invalid and PausedPlaceStoreLoadIn(section, "nope", userId(1), now) = invalid)
+    check("pp: a place older than the hold loads nothing", PausedPlaceStoreLoadIn(section, serverId(), userId(1), savedAt + 3600000# + 1#) = invalid)
+    check("pp: a clock behind the save loads nothing", PausedPlaceStoreLoadIn(section, serverId(), userId(1), savedAt - 1#) = invalid)
+    ' The same text again costs no write and no flush (a registry write is about 10 ms; debounced writes rely on this).
+    flushesBefore = reg.flushLog.count()
+    writesBefore = reg.writeLog.count()
+    check("pp: the same text again is true and writes nothing", PausedPlaceStoreSaveIn(section, reg, serverId(), userId(1), text, now) and reg.flushLog.count() = flushesBefore and reg.writeLog.count() = writesBefore)
+    other = ppText(savedAt + 1000#)
+    check("pp: a changed text overwrites the one slot and flushes once", PausedPlaceStoreSaveIn(section, reg, serverId(), userId(1), other, now) and section.Read("place") = owner1 + ":" + other and section.GetKeyList().count() = 1 and reg.flushLog.count() = flushesBefore + 1)
+    check("pp: another account takes the slot (one value, bounded)", PausedPlaceStoreSaveIn(section, reg, serverId(), userId(2), text, now) and PausedPlaceStoreLoadIn(section, serverId(), userId(1), now) = invalid and PausedPlaceStoreLoadIn(section, serverId(), userId(2), now) = text)
+    ' What is stored is read back through the validator: nothing malformed is ever written.
+    check("pp: text that is not a place is refused and nothing is stored", not PausedPlaceStoreSaveIn(reg.section(PausedPlaceStoreSectionName() + "x"), reg, serverId(), userId(1), "not a place", now) and not reg.section(PausedPlaceStoreSectionName() + "x").Exists("place"))
+    check("pp: invalid and a number are refused", not PausedPlaceStoreSaveIn(section, reg, serverId(), userId(1), invalid, now) and not PausedPlaceStoreSaveIn(section, reg, serverId(), userId(1), 7, now))
+    check("pp: a text from the future is refused", not PausedPlaceStoreSaveIn(section, reg, serverId(), userId(1), text, savedAt - 1#))
+    check("pp: a non-canonical account saves nothing", not PausedPlaceStoreSaveIn(section, reg, "nope", userId(1), text, now) and not PausedPlaceStoreSaveIn(section, reg, serverId(), invalid, text, now))
+    ' A damaged slot loads nothing, never a partial place.
+    damaged = fakeRegistry(100000)
+    damagedSection = damaged.section(PausedPlaceStoreSectionName())
+    for each bad in ["", "x", owner1, owner1 + ":", owner1 + ":" + "2" + Mid(text, 2), owner1 + "." + text, Left(owner1, 15) + ":" + text, ucase(owner1) + ":" + text, owner1 + ":" + text + "|x", String(400, "a"), chr(0) + text]
+        damagedSection.Write("place", bad)
+        check("pp: a damaged slot loads nothing (" + str(len(bad)).trim() + " chars)", PausedPlaceStoreLoadIn(damagedSection, serverId(), userId(1), now) = invalid)
+    end for
+    ' Fail quiet, with the exact room: the reserve, the slack and (for a new key) the key and its entry overhead.
+    value = owner1 + ":" + text
+    needNew = len(value) + RegistryBudgetReserve() + RegistryBudgetSlack() + len(PausedPlaceStoreKey()) + RegistryBudgetEntryOverhead()
+    exactNew = fakeRegistry(100000)
+    exactNew.limit = exactNew.used() + needNew
+    check("pp: a new key with exactly the room it needs is saved, and the reserve is still free", PausedPlaceStoreSaveIn(exactNew.section(PausedPlaceStoreSectionName()), exactNew, serverId(), userId(1), text, now) and exactNew.limit - exactNew.used() >= RegistryBudgetReserve())
+    oneShort = fakeRegistry(100000)
+    oneShort.limit = oneShort.used() + needNew - 1
+    check("pp: one byte short is refused and nothing is stored", not PausedPlaceStoreSaveIn(oneShort.section(PausedPlaceStoreSectionName()), oneShort, serverId(), userId(1), text, now) and not oneShort.section(PausedPlaceStoreSectionName()).Exists("place"))
+    needOver = RegistryBudgetReserve() + RegistryBudgetSlack() + len(owner1 + ":" + other) - len(owner1 + ":" + text)
+    overSpace = fakeRegistry(100000)
+    overSection = overSpace.section(PausedPlaceStoreSectionName())
+    overSection.Write("place", owner1 + ":" + text)
+    overSpace.limit = overSpace.used() + needOver
+    check("pp: an overwrite with exactly the room it needs is saved", PausedPlaceStoreSaveIn(overSection, overSpace, serverId(), userId(1), other, now) and overSection.Read("place") = owner1 + ":" + other)
+    shortSpace = fakeRegistry(100000)
+    shortSection = shortSpace.section(PausedPlaceStoreSectionName())
+    shortSection.Write("place", owner1 + ":" + text)
+    shortSpace.limit = shortSpace.used() + needOver - 1
+    check("pp: an overwrite one byte short is refused and the previous place stays", not PausedPlaceStoreSaveIn(shortSection, shortSpace, serverId(), userId(1), other, now) and shortSection.Read("place") = owner1 + ":" + text)
+    unmeasured = fakeRegistry(100000)
+    unmeasured.unknownSpace = true
+    check("pp: space that cannot be measured is refused", not PausedPlaceStoreSaveIn(unmeasured.section(PausedPlaceStoreSectionName()), unmeasured, serverId(), userId(1), text, now))
+    check("pp: no registry, or a thing that is not one, is refused", not PausedPlaceStoreSaveIn(section, invalid, serverId(), userId(3), text, now) and not PausedPlaceStoreSaveIn(section, 7, serverId(), userId(3), text, now))
+    broken = fakeRegistry(100000)
+    broken.failAfter = 0
+    check("pp: a refused write stores nothing and says no", not PausedPlaceStoreSaveIn(broken.section(PausedPlaceStoreSectionName()), broken, serverId(), userId(1), text, now) and not broken.section(PausedPlaceStoreSectionName()).Exists("place"))
+    flushing = fakeRegistry(100000)
+    flushing.flushFails = true
+    flushSection = flushing.section(PausedPlaceStoreSectionName())
+    flushSection.Write("place", owner1 + ":" + text)
+    check("pp: a refused flush puts the previous value back and says no", not PausedPlaceStoreSaveIn(flushSection, flushing, serverId(), userId(1), other, now) and flushSection.Read("place") = owner1 + ":" + text)
+    freshFlush = fakeRegistry(100000)
+    freshFlush.flushFails = true
+    check("pp: a refused flush with nothing before leaves nothing", not PausedPlaceStoreSaveIn(freshFlush.section(PausedPlaceStoreSectionName()), freshFlush, serverId(), userId(1), text, now) and not freshFlush.section(PausedPlaceStoreSectionName()).Exists("place"))
+    ' Clear: the slot is deleted and flushed (play, sign-out); clearing nothing is fine and writes nothing.
+    clearing = fakeRegistry(100000)
+    clearSection = clearing.section(PausedPlaceStoreSectionName())
+    PausedPlaceStoreSaveIn(clearSection, clearing, serverId(), userId(1), text, now)
+    flushesBefore = clearing.flushLog.count()
+    check("pp: clear deletes the slot and flushes", PausedPlaceStoreClearIn(clearSection, clearing) and not clearSection.Exists("place") and clearing.flushLog.count() = flushesBefore + 1)
+    flushesBefore = clearing.flushLog.count()
+    check("pp: clearing an empty slot writes and flushes nothing", PausedPlaceStoreClearIn(clearSection, clearing) and clearing.flushLog.count() = flushesBefore)
+    check("pp: after a clear nothing loads", PausedPlaceStoreLoadIn(clearSection, serverId(), userId(1), now) = invalid)
+    ' Clear is only "cleared" when that is on disk: a refused flush, or no registry, means the old place may still be there, so it says no.
+    refusing = fakeRegistry(100000)
+    refusingSection = refusing.section(PausedPlaceStoreSectionName())
+    PausedPlaceStoreSaveIn(refusingSection, refusing, serverId(), userId(1), text, now)
+    refusing.flushFails = true
+    check("pp: a refused flush on clear says not cleared", not PausedPlaceStoreClearIn(refusingSection, refusing))
+    noRegistry = fakeRegistry(100000)
+    noRegistrySection = noRegistry.section(PausedPlaceStoreSectionName())
+    PausedPlaceStoreSaveIn(noRegistrySection, noRegistry, serverId(), userId(1), text, now)
+    check("pp: clear with no registry says not cleared and leaves the slot", not PausedPlaceStoreClearIn(noRegistrySection, invalid) and noRegistrySection.Exists("place"))
+    check("pp: clear with a thing that is not a registry says not cleared", not PausedPlaceStoreClearIn(noRegistrySection, 7) and noRegistrySection.Exists("place"))
+    check("pp: clear of an empty slot is true whatever the registry", PausedPlaceStoreClearIn(fakeRegistry(1000).section(PausedPlaceStoreSectionName()), invalid))
+    ' Space that cannot be measured is refused even when the slot holds a long value (the room needed is then negative, so only the explicit check refuses it).
+    junked = fakeRegistry(100000)
+    junkSection = junked.section(PausedPlaceStoreSectionName())
+    junkSection.Write("place", String(5000, "a"))
+    junked.unknownSpace = true
+    check("pp: unmeasurable space is refused with a 5000 character value in the slot", not PausedPlaceStoreSaveIn(junkSection, junked, serverId(), userId(1), text, now) and junkSection.Read("place") = String(5000, "a"))
+    emptySlot = fakeRegistry(100000)
+    check("pp: an empty slot is empty, one with a place is not", PausedPlaceStoreEmptyIn(emptySlot.section(PausedPlaceStoreSectionName())) and not PausedPlaceStoreEmptyIn(section))
+    ' THE COLD LAUNCH as a MODEL of the scene's order over the real policy, store and launch plan (SceneGraph nodes cannot run headless, so the stop condition below is written out here; what ties the scene to it is the runner's pin of the glue and its count of the places that set the kept and leaving flags):
+    ' a viewer paused in an earlier run and the slot was saved; this run starts with no place of its own; the session is set, the library load stops the stream (dropLineup -> stopStream), the lineup lands, launchPlace loads.
+    launchRegistry = fakeRegistry(100000)
+    launchSection = launchRegistry.section(PausedPlaceStoreSectionName())
+    check("cold launch: the earlier run's place is saved", PausedPlaceStoreSaveIn(launchSection, launchRegistry, serverId(), userId(1), text, now))
+    runKept = false
+    runLeaving = false
+    ' the stream is stopped by the library load before the lineup lands: nothing of this run is kept, so nothing is cleared
+    if PausedPlaceStopClears(runKept, runLeaving)
+        PausedPlaceStoreClearIn(launchSection, launchRegistry)
+    end if
+    check("cold launch: the library load's stop leaves the slot as it was", launchSection.Read("place") = owner1 + ":" + text)
+    launchText = PausedPlaceStoreLoadIn(launchSection, serverId(), userId(1), now)
+    launchLineup = [{ id: "synthetic-channel-1", number: 1, name: "Synthetic", days: [{ startMs: ppT0(), endMs: ppT0() + 86400000#, blocks: [{ startMs: ppT0(), endMs: ppT0() + 3600000#, itemId: "synthetic-item-0001", mediaStartOffsetMs: 0# }] }] }]
+    launchPlan = PausedPlaceLaunch(launchText, PausedPlaceStoreEmptyIn(launchSection), launchLineup, now, { items: { "synthetic-item-0001": { title: "Synthetic" } } })
+    check("cold launch: the seeded slot restores on its channel at its place", launchPlan.action = "restore" and launchPlan.channel.id = "synthetic-channel-1" and launchPlan.place.mediaMs = 600000#)
+    ' A clear that is not on disk keeps the place "kept": the scene sets kept = not PausedPlaceStoreClear(), so a later stop tries again and clears it.
+    refusing = fakeRegistry(100000)
+    refusingSection = refusing.section(PausedPlaceStoreSectionName())
+    PausedPlaceStoreSaveIn(refusingSection, refusing, serverId(), userId(1), text, now)
+    refusing.flushFails = true
+    kept = true
+    if PausedPlaceStopClears(kept, false)
+        kept = not PausedPlaceStoreClearIn(refusingSection, refusing)
+    end if
+    check("kept: a clear whose flush is refused leaves the place kept", kept)
+    refusing.flushFails = false
+    if PausedPlaceStopClears(kept, false)
+        kept = not PausedPlaceStoreClearIn(refusingSection, refusing)
+    end if
+    check("kept: the next stop clears it for real and the place is no longer kept", not kept and PausedPlaceStoreEmptyIn(refusingSection))
+    ' a run that restored (or saved) a place holds it, and stopping its stream clears it; leaving the app does not
+    runKept = true
+    if PausedPlaceStopClears(runKept, runLeaving)
+        PausedPlaceStoreClearIn(launchSection, launchRegistry)
+    end if
+    check("running: stopping the stream of a run that holds the place clears the slot", PausedPlaceStoreEmptyIn(launchSection))
+    PausedPlaceStoreSaveIn(launchSection, launchRegistry, serverId(), userId(1), text, now)
+    runLeaving = true
+    if PausedPlaceStopClears(runKept, runLeaving)
+        PausedPlaceStoreClearIn(launchSection, launchRegistry)
+    end if
+    check("leaving: the guide's Exit keeps the place for its hour", launchSection.Read("place") = owner1 + ":" + text)
+    ' A refused flush whose put-back is also refused must not leave the new value in the slot: it is deleted.
+    stuck = fakeRegistry(100000)
+    stuckSection = stuck.section(PausedPlaceStoreSectionName())
+    stuckSection.Write("place", owner1 + ":" + text)
+    stuck.flushFails = true
+    stuck.failAfter = 1
+    check("pp: a refused flush then a refused put-back leaves no new value", not PausedPlaceStoreSaveIn(stuckSection, stuck, serverId(), userId(1), other, now) and stuckSection.Read("place") <> owner1 + ":" + other)
+    ' The clock must be a number: invalid or text is refused, never a crash at a cold start.
+    check("pp: a save with no clock is refused", not PausedPlaceStoreSaveIn(section, reg, serverId(), userId(1), text, invalid) and not PausedPlaceStoreSaveIn(section, reg, serverId(), userId(1), text, "now"))
+    check("pp: a load with no clock loads nothing", PausedPlaceStoreLoadIn(section, serverId(), userId(2), invalid) = invalid and PausedPlaceStoreLoadIn(section, serverId(), userId(2), "now") = invalid)
+    check("pp: a clock of any number type is read (Integer, LongInteger, Float, boxed)", PausedPlaceStoreLoadIn(section, serverId(), userId(2), now) = text and PausedPlaceStoreLoadIn(section, serverId(), userId(2), 1760000660000&) = text and PausedPlaceStoreLoadIn(section, serverId(), userId(2), box(now)) = text)
+    ' What is stored never holds a secret, a title or an address.
+    stored = section.Read("place")
+    check("pp: no token, host, address or item id is in the value", instr(1, stored, "token") = 0 and instr(1, stored, "http") = 0 and instr(1, stored, "synthetic-item") = 0 and instr(1, stored, serverId()) = 0 and instr(1, stored, userId(2)) = 0)
 end sub

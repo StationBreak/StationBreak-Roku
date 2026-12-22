@@ -20,6 +20,31 @@ function JfDebugTrace(stage as string, failure as dynamic, code as dynamic) as s
     return line
 end function
 
+' Whole milliseconds on `clock` (an roTimespan, or anything with totalMilliseconds()), 0 when there is none. A duration, never a time of day. The phase timings (ms:*, n:*) are read with this.
+function JfDebugClockMs(clock as dynamic) as integer
+    if clock = invalid
+        return 0
+    end if
+    return Int(clock.totalMilliseconds())
+end function
+
+' How many records a parsed page holds (its items, series, collections or members array), or -1 when it is not a page. A count only, never a record.
+function JfDebugPageCount(parsed as dynamic) as integer
+    if type(parsed) <> "roAssociativeArray"
+        return -1
+    end if
+    value = parsed.value
+    if type(value) <> "roAssociativeArray"
+        return -1
+    end if
+    for each key in ["items", "series", "collections", "members"]
+        if type(value[key]) = "roArray"
+            return value[key].count()
+        end if
+    end for
+    return -1
+end function
+
 ' Only a plain word (letters, digits) is printed; anything else is replaced, so no text from a server can reach the console.
 function JfDebugWord(value as dynamic) as string
     if type(value) <> "String" and type(value) <> "roString"
@@ -80,3 +105,72 @@ sub JfDebugUpdateFinish(kind as dynamic, failure as dynamic)
     #end if
 end sub
 
+' DEBUG BUILDS ONLY (bs_const SB_DEBUG_SIGNIN; compiled out of a release build, where this does nothing and touches no field). The two stand-in lines of the lineup task, as fixed words:
+' parttype: the type of each of the request's four time parts as it arrived, one letter each (I Integer, F Float, D Double, X other), so a Float on a device shows. tabletype: the type of one
+' created and one deleted time of the packed table, as the task read it back from its own field (the single word createdDoubledeletedDouble is expected; Float would mean the field cut them).
+sub JfDebugStandInTypes(request as object, table as dynamic)
+    #if SB_DEBUG_SIGNIN
+        JfDebugTrace("standin:task:parttype", { reason: JfDebugPartTypeWord(request) }, invalid)
+        if table <> invalid
+            JfDebugTrace("standin:task:tabletype", { reason: JfDebugTableTypeWord(table) }, invalid)
+        end if
+    #end if
+end sub
+
+function JfDebugPartTypeWord(request as object) as string
+    word = ""
+    for each key in ["blockStartHi", "blockStartLo", "lengthHi", "lengthLo"]
+        kind = type(request[key])
+        if kind = "Integer" or kind = "roInt" or kind = "roInteger"
+            word = word + "I"
+        else if kind = "Float" or kind = "roFloat"
+            word = word + "F"
+        else if kind = "Double" or kind = "roDouble"
+            word = word + "D"
+        else
+            word = word + "X"
+        end if
+    end for
+    return word
+end function
+
+' One fixed word for the type of `value` (never the text of type() itself, so nothing else can be printed): Integer, Float, Double, LongInteger, String, Boolean, Nothing (invalid) or Other.
+function JfDebugTypeName(value as dynamic) as string
+    if value = invalid
+        return "Nothing"
+    end if
+    kind = type(value)
+    if kind = "Integer" or kind = "roInt" or kind = "roInteger"
+        return "Integer"
+    else if kind = "Float" or kind = "roFloat"
+        return "Float"
+    else if kind = "Double" or kind = "roDouble"
+        return "Double"
+    else if kind = "LongInteger" or kind = "roLongInteger"
+        return "LongInteger"
+    else if kind = "String" or kind = "roString"
+        return "String"
+    else if kind = "Boolean" or kind = "roBoolean"
+        return "Boolean"
+    end if
+    return "Other"
+end function
+
+' "created" and "deleted" then the fixed type word of table.created[0] and table.deleted[0] ("none" for a missing or empty one): at most 36 characters, inside JfDebugWord's 40.
+function JfDebugTableTypeWord(table as dynamic) as string
+    created = "none"
+    deleted = "none"
+    if type(table) = "roAssociativeArray"
+        if type(table.created) = "roArray"
+            if table.created.count() > 0
+                created = JfDebugTypeName(table.created[0])
+            end if
+        end if
+        if type(table.deleted) = "roArray"
+            if table.deleted.count() > 0
+                deleted = JfDebugTypeName(table.deleted[0])
+            end if
+        end if
+    end if
+    return "created" + created + "deleted" + deleted
+end function

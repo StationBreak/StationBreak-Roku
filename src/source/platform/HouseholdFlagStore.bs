@@ -1,0 +1,176 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The viewer's "Use my collections" flag, kept per account (#263; the Fire TV app's HouseholdSetting). ON is the default and is stored as NOTHING: only an account that switched
+' it OFF has a value. One registry value per account in the channel-choices section (AccountValuesSectionName()), under "household.<serverId>.<userId>" (AccountKey.bs). The
+' value is plain text: the line "household 1", a line feed, the word "off", a line feed. Anything else (a different word, a missing line, an extra one) reads as ON, the
+' default, so a corrupt value is never a dead end; it is also never "off", so a corrupt value can only show more channels, not hide any. No token, URL, address, name or
+' credential is in it. Its writes go through app/LibrarySetup.bs with a budget for THIS account, as the library choice's do. Needs AccountKey.bs and platform/RegistryBudget.bs.
+'
+' Roku has no stored lineup and no day boundary, so the flag applies to the next lineup built (LineupFromSnapshot's `household` option), not "from tomorrow" as on Fire.
+'
+' Every function takes the registry section as an argument and uses only Read, Write, Delete, Flush, Exists and GetKeyList, so a stand-in stands for it in the headless test.
+' Nothing here prints or logs.
+
+function HouseholdFlagKeyPrefix() as string
+    return "household"
+end function
+
+function HouseholdFlagFormat() as string
+    return "household 1"
+end function
+
+function HouseholdFlagOffText() as string
+    return HouseholdFlagFormat() + Chr(10) + "off" + Chr(10)
+end function
+
+' The reason words of a write, as the picker compares them.
+function HouseholdFlagSaved() as string
+    return "saved"
+end function
+
+function HouseholdFlagInvalid() as string
+    return "invalid"
+end function
+
+function HouseholdFlagNoRoom() as string
+    return "noRoom"
+end function
+
+function HouseholdFlagFailed() as string
+    return "failed"
+end function
+
+' The registry key of an account's flag, or invalid when either ID is not a canonical ID.
+function HouseholdFlagKey(serverId as dynamic, userId as dynamic) as dynamic
+    return AccountKey(HouseholdFlagKeyPrefix(), serverId, userId)
+end function
+
+function HouseholdFlagKeyOk(key as dynamic) as boolean
+    return AccountKeyOk(key, HouseholdFlagKeyPrefix())
+end function
+
+' The flag for the account: false only when exactly the stored "off" text is there; true for everything else (nothing stored, junk, a key that cannot be made).
+function HouseholdFlagRead(section as object, serverId as dynamic, userId as dynamic) as boolean
+    key = HouseholdFlagKey(serverId, userId)
+    if key = invalid
+        return true
+    end if
+    if not section.Exists(key)
+        return true
+    end if
+    return section.Read(key) <> HouseholdFlagOffText()
+end function
+
+' Saves the account's flag: ON deletes the value (the default is stored as nothing), OFF writes it whole. Answers HouseholdFlagSaved(), HouseholdFlagInvalid() (the account
+' cannot be keyed, or `budget` is not a budget for this account), HouseholdFlagNoRoom() or HouseholdFlagFailed() (the registry refused; the account is as it was).
+' INTERNAL to the app seam: only LibrarySetup.bs calls it, with the budget it builds for this account (AccountValuesBudgetNew), like LibraryChoiceWrite.
+function HouseholdFlagWrite(section as object, serverId as dynamic, userId as dynamic, on as boolean, budget as dynamic) as string
+    key = HouseholdFlagKey(serverId, userId)
+    if key = invalid
+        return HouseholdFlagInvalid()
+    end if
+    own = RegistryBudgetRebind(budget, section)
+    if own = invalid
+        return HouseholdFlagInvalid()
+    end if
+    if own.keepKey <> AccountKey(AccountChoicesPrefix(), serverId, userId)
+        return HouseholdFlagInvalid()
+    end if
+    before = section.Read(key)
+    if on
+        if not section.Exists(key)
+            return HouseholdFlagSaved()
+        end if
+        section.Delete(key)
+        if not section.Flush()
+            section.Write(key, before)
+            return HouseholdFlagFailed()
+        end if
+        return HouseholdFlagSaved()
+    end if
+    text = HouseholdFlagOffText()
+    if before = text
+        return HouseholdFlagSaved()
+    end if
+    if type(own.registry) <> "roRegistry" and type(own.registry) <> "roAssociativeArray"
+        return HouseholdFlagNoRoom()
+    end if
+    if RegistrySpace(own.registry) < 0
+        return HouseholdFlagNoRoom()
+    end if
+    need = len(text) - len(before) + own.reserve + RegistryBudgetSlack()
+    if before = ""
+        need = need + len(key) + RegistryBudgetEntryOverhead()
+    end if
+    if not RegistryBudgetMakeRoom(own, need, own.keepKey)
+        return HouseholdFlagNoRoom()
+    end if
+    if not section.Write(key, text)
+        return HouseholdFlagFailed()
+    end if
+    if not section.Flush()
+        if before = ""
+            section.Delete(key)
+        else
+            section.Write(key, before)
+        end if
+        return HouseholdFlagFailed()
+    end if
+    return HouseholdFlagSaved()
+end function
+
+' The keys of other accounts' flags (not `keepKey`'s); an empty or odd keepKey lists NOTHING, as LibraryChoiceOtherKeys does.
+function HouseholdFlagOtherKeys(section as object, keepKey as string) as object
+    out = []
+    if not HouseholdFlagKeyOk(keepKey)
+        return out
+    end if
+    for each key in section.GetKeyList()
+        if HouseholdFlagKeyOk(key) and key <> keepKey
+            out.push(key)
+        end if
+    end for
+    return out
+end function
+
+' RegistryBudget's evict: deletes ONE other account's flag (a lost one only means that account sees the collections on again), and says whether it did and flushed. A refused flush puts the value back.
+function HouseholdFlagEvictOther(section as object, keepKey as string) as boolean
+    for each key in HouseholdFlagOtherKeys(section, keepKey)
+        before = section.Read(key)
+        section.Delete(key)
+        if not section.Flush()
+            ' The flush was refused: the value is put back, so nothing is half gone (#301).
+            section.Write(key, before)
+            return false
+        end if
+        return true
+    end for
+    return false
+end function
+
+function HouseholdFlagEvictable(section as object, keepKey as string) as integer
+    total = 0
+    for each key in HouseholdFlagOtherKeys(section, keepKey)
+        total = total + len(key) + len(section.Read(key))
+    end for
+    return total
+end function
+
+' Forgets the account's flag (a NEW sign-in): the default again. False when the flush was refused.
+function HouseholdFlagClear(section as object, serverId as dynamic, userId as dynamic) as boolean
+    key = HouseholdFlagKey(serverId, userId)
+    if key = invalid
+        return false
+    end if
+    if not section.Exists(key)
+        return true
+    end if
+    before = section.Read(key)
+    section.Delete(key)
+    if not section.Flush()
+        ' The flush was refused: the value is put back (#301).
+        section.Write(key, before)
+        return false
+    end if
+    return true
+end function

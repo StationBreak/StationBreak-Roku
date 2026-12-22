@@ -1,0 +1,139 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The registry slot of the kept paused place (Roku item 6, 6e-2; Fire keeps the place in its ViewModel for 60 minutes after the screen stops, ADR-0021). Roku cannot: Home gives the channel no event, a relaunch is a cold start (device
+' finding for 6e-2), so the place is written when the viewer pauses and when a step settles, cleared on play and sign-out, and read at launch. Needs PausedPlace.bs (and its files), AccountKey.bs and RegistryBudget.bs.
+'
+' STORAGE. ONE registry value in its own section (PausedPlaceStoreSectionName()), under the key "place": "<owner>:<text>". The text is PausedPlace.bs's versioned bounded text (channel id, block bounds, media offset and position, saved-at,
+' and a fingerprint of the item id: no raw item id, no title, no address, no credential). The owner is 16 hex digits, the FNV-1a 64 of the account's stamp "pausedplace.<serverId>.<userId>" (AccountKey.bs), so another account never
+' reads it and no id is stored. It is BOUNDED (one value of at most 192 characters whatever the number of accounts), so it needs no eviction and does not join the account budget. One slot: when another account saves, it takes the slot.
+'
+' WRITE RATE. A registry write plus Flush of a changed value is about 10 ms on a device (device finding). SaveIn writes nothing and flushes nothing when the value is exactly the one already stored, but that shortcut seldom fires: the
+' saved-at is in the text, so a later pause or step is a different value. THE REAL LIMIT IS THE CALLER'S DEBOUNCE: the scene writes on a pause and on a SETTLED step, never on each key repeat, and keeps a minimum interval between
+' saves (6e-3, pinned there).
+'
+' FAIL QUIET AND CLOSED. A place is never worth the session's room: an account that is not canonical, a clock that is not a number, text that PausedPlaceDecode would refuse (checked before anything is written, at the caller's clock), a
+' registry that cannot be measured or cannot keep RegistryBudgetReserve() free after the write, a refused write or a refused flush (the previous value is put back, see SaveIn) all answer false. The length checks in LoadIn are
+' defence in depth: PausedPlaceDecode refuses an over-long text anyway. LoadIn answers invalid for anything that is not exactly this account's place, still inside the
+' 60 minute hold: a damaged slot, another owner, an expired or future-dated place.
+'
+' Every function takes the registry section (and the registry) as arguments and uses only Read, Write, Delete, Flush and Exists, so a stand-in stands for it in the headless test. Nothing here prints or logs.
+
+function PausedPlaceStoreSectionName() as string
+    return "stationbreak.pausedplace"
+end function
+
+function PausedPlaceStoreKey() as string
+    return "place"
+end function
+
+function PausedPlaceStorePrefix() as string
+    return "pausedplace"
+end function
+
+' The owner of an account's place: 16 lower-case hex digits, or invalid when either ID is not a canonical ID.
+function PausedPlaceStoreOwner(serverId as dynamic, userId as dynamic) as dynamic
+    stamp = AccountKey(PausedPlaceStorePrefix(), serverId, userId)
+    if stamp = invalid
+        return invalid
+    end if
+    return PausedPlaceItemKey(stamp)
+end function
+
+' The stored text of the account's place at the clock time `nowMs`, or invalid for anything that is not exactly this account's place, inside the hold (PausedPlaceDecode's own rules).
+function PausedPlaceStoreLoadIn(section as object, serverId as dynamic, userId as dynamic, nowMs as dynamic) as dynamic
+    owner = PausedPlaceStoreOwner(serverId, userId)
+    if owner = invalid or not PausedPlaceIsNumber(nowMs)
+        return invalid
+    end if
+    value = section.Read(PausedPlaceStoreKey())
+    if len(value) < 18 or len(value) > 16 + 1 + PausedPlaceMaxLength()
+        return invalid
+    end if
+    if Left(value, 16) <> owner or Mid(value, 17, 1) <> ":"
+        return invalid
+    end if
+    text = Mid(value, 18)
+    if not PausedPlaceDecode(text, 0# + nowMs).ok
+        return invalid
+    end if
+    return text
+end function
+
+' Saves `text` (PausedPlaceEncode's) for the account over a given section and registry (the headless tests' stand-in): true when the slot now holds it (written, or already holding exactly it), false in every other case.
+function PausedPlaceStoreSaveIn(section as object, registry as dynamic, serverId as dynamic, userId as dynamic, text as dynamic, nowMs as dynamic) as boolean
+    owner = PausedPlaceStoreOwner(serverId, userId)
+    if owner = invalid or not PausedPlaceIsText(text) or not PausedPlaceIsNumber(nowMs)
+        return false
+    end if
+    if not PausedPlaceDecode(text, 0# + nowMs).ok
+        return false
+    end if
+    key = PausedPlaceStoreKey()
+    value = owner + ":" + text
+    before = section.Read(key)
+    if before = value
+        return true
+    end if
+    if type(registry) <> "roRegistry" and type(registry) <> "roAssociativeArray"
+        return false
+    end if
+    space = RegistrySpace(registry)
+    if space < 0
+        return false
+    end if
+    need = len(value) - len(before) + RegistryBudgetReserve() + RegistryBudgetSlack()
+    if before = ""
+        need = need + len(key) + RegistryBudgetEntryOverhead()
+    end if
+    if space < need
+        return false
+    end if
+    if not section.Write(key, value)
+        return false
+    end if
+    if not section.Flush()
+        ' A refused flush puts the previous value back (in memory). If that put-back is itself refused the NEW valid value would stay in memory, so the slot is deleted instead (a later flush then persists the deletion, never a value the
+        ' caller was told was not saved). Not retried: the worst case is no kept place.
+        if before = "" or not section.Write(key, before)
+            section.Delete(key)
+        end if
+        return false
+    end if
+    return true
+end function
+
+' Clears the slot over a given section and registry: true only when the slot is empty AND that is on disk (an empty slot writes and flushes nothing). A registry that is not one, or a refused flush, answers false: the old place may still be on
+' disk, so the caller must treat it as NOT cleared (6e-3 retries or refuses to resume).
+function PausedPlaceStoreClearIn(section as object, registry as dynamic) as boolean
+    key = PausedPlaceStoreKey()
+    if not section.Exists(key)
+        return true
+    end if
+    if type(registry) <> "roRegistry" and type(registry) <> "roAssociativeArray"
+        return false
+    end if
+    section.Delete(key)
+    return section.Flush()
+end function
+
+' Whether the slot holds nothing (the launch plan clears a slot that is not empty and cannot be resumed).
+function PausedPlaceStoreEmptyIn(section as object) as boolean
+    return not section.Exists(PausedPlaceStoreKey())
+end function
+
+' The scene's calls: each opens its own section and registry, so no caller can point a write at another section.
+function PausedPlaceStoreSave(serverId as dynamic, userId as dynamic, text as dynamic, nowMs as dynamic) as boolean
+    return PausedPlaceStoreSaveIn(CreateObject("roRegistrySection", PausedPlaceStoreSectionName()), CreateObject("roRegistry"), serverId, userId, text, nowMs)
+end function
+
+function PausedPlaceStoreLoad(serverId as dynamic, userId as dynamic, nowMs as dynamic) as dynamic
+    return PausedPlaceStoreLoadIn(CreateObject("roRegistrySection", PausedPlaceStoreSectionName()), serverId, userId, nowMs)
+end function
+
+function PausedPlaceStoreClear() as boolean
+    return PausedPlaceStoreClearIn(CreateObject("roRegistrySection", PausedPlaceStoreSectionName()), CreateObject("roRegistry"))
+end function
+
+function PausedPlaceStoreEmpty() as boolean
+    return PausedPlaceStoreEmptyIn(CreateObject("roRegistrySection", PausedPlaceStoreSectionName()))
+end function

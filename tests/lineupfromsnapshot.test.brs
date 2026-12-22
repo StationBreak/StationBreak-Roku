@@ -159,6 +159,32 @@ sub testRefusals()
     check("a spent time budget before the lineup is chosen is a refusal, not an empty lineup", not late.ok)
 end sub
 
+' "Use my collections" (#263): the `household` option, default on; off drops a starter's household-only collection sources, and a starter with none left airs nothing.
+sub testHousehold()
+    check("household: on by default", LineupFromSnapshotOptions(invalid).household = true)
+    check("household: the option can switch it off", LineupFromSnapshotOptions({ household: false }).household = false)
+    snapshot = SyntheticSnapshotOf().value
+    catalog = StarterCatalog().value
+    collections = CollectionNamesOfSnapshot(snapshot).value
+    names = LibraryNamesNew(snapshot, collections)
+    base = StarterCatalogRecipe(catalog, "saturday-morning")
+    ' A copy: the catalog may hand out the same recipe to every test, and this one changes its sources.
+    recipe = {}
+    recipe.append(base)
+    mine = String(32, "a")
+    served = String(32, "b")
+    snapshot.collections[mine] = { id: mine, name: "Family Movie Night", movies: [], episodes: [], series: [], seasons: [] }
+    snapshot.collections[served] = { id: served, name: "Box Set Collection", movies: [], episodes: [], series: [], seasons: [] }
+    recipe.sources = [{ kind: "collection", id: mine, extras: [] }]
+    kept = LineupFromSnapshotQualifyOr(recipe, SyntheticServerId(), -300, collections, names, snapshot, snapshot.details, true, true)
+    check("household on: a household collection source stays", type(kept) = "roAssociativeArray" and kept.rules.sources.count() = 1)
+    gone = LineupFromSnapshotQualifyOr(recipe, SyntheticServerId(), -300, collections, names, snapshot, snapshot.details, true, false)
+    check("household off: a starter whose only source is a household collection airs nothing", gone = invalid)
+    recipe.sources = [{ kind: "collection", id: served, extras: [] }]
+    stays = LineupFromSnapshotQualifyOr(recipe, SyntheticServerId(), -300, collections, names, snapshot, snapshot.details, true, false)
+    check("household off: a server's own collection source stays", type(stays) = "roAssociativeArray" and stays.rules.sources.count() = 1)
+end sub
+
 sub testCandidateCap()
     snapshot = SyntheticSnapshotOf().value
     nowMs = 1762578000000# + 80220000#
@@ -297,7 +323,8 @@ sub testLineup()
     midnight = 1762578000000#
     nowMs = midnight + 80220000#
     clock = CreateObject("roTimespan")
-    made = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { maxChannels: 5, timer: clock, budgetMs: 600000 })
+    kept = {}
+    made = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { maxChannels: 5, timer: clock, budgetMs: 600000, keep: kept })
     print "     engine run: " + clock.totalMilliseconds().toStr() + " ms"
     check("the lineup builds", made.ok)
     if not made.ok
@@ -306,6 +333,7 @@ sub testLineup()
     end if
     lineup = made.value
     check("the lineup carries nowMs", lineup.nowMs = nowMs)
+    testStandInKept(snapshot, kept, lineup)
     check("five channels (the channel cap)", lineup.channels.count() = 5)
     check("the channel cap is the reason", hasReason(lineup.stats, "channel cap"))
     ' The numbers below are what the engine gives over this library, pinned as a regression guard; the properties that explain them are asserted on their own
@@ -513,8 +541,91 @@ sub main()
     testQualifyingBar()
     testNarrowedKidsRecipes()
     testCandidateCap()
+    testHousehold()
     testKidHoldMemo()
     testLineup()
     testChoices()
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
+end sub
+
+' 6c-3: what the stand-in is picked from (StandInPool.bs), kept by the engine run through its `keep` option: one entry per channel of the lineup, the channel's
+' settings and the entries of its pool BY REFERENCE (the snapshot's own objects, not copies), and never part of the lineup itself.
+sub testStandInKept(snapshot as object, kept as object, lineup as object)
+    byId = {}
+    for each entry in snapshot.items
+        byId[entry.id] = entry
+    end for
+    check("the lineup holds no pool of its own", lineup.channels[0].doesExist("entries") = false and lineup.channels[0].doesExist("pool") = false)
+    check("one kept pool per channel of the lineup", kept.count() = lineup.channels.count())
+    everyChannel = true
+    airedInPool = true
+    kidsOnly = true
+    hold = KidHoldNew()
+    for each channel in lineup.channels
+        pool = kept[channel.id]
+        if type(pool) <> "roAssociativeArray"
+            everyChannel = false
+        else
+            ids = {}
+            for each entry in pool.entries
+                ids[entry.id] = true
+                ' A kids-band channel's pool is the kids tier alone: the stand-in can never take a title the channel could not air.
+                if channel.number <= 99
+                    ofSeries = invalid
+                    if entry.seriesId <> invalid
+                        ofSeries = snapshot.series[entry.seriesId]
+                    end if
+                    if not KidHoldAdmits(hold, entry, ofSeries)
+                        kidsOnly = false
+                    end if
+                end if
+            end for
+            for each day in channel.days
+                for each block in day.blocks
+                    if block.itemId <> invalid and not ids.doesExist(block.itemId)
+                        airedInPool = false
+                    end if
+                end for
+            end for
+        end if
+    end for
+    check("every channel of the lineup has its kept pool", everyChannel)
+    check("everything a channel airs is in its kept pool", airedInPool)
+    check("a kids-band channel's kept pool is the kids tier alone", kidsOnly)
+
+    ' By reference: a change made to the snapshot's entry afterwards is seen through the pool (a copy would not see it).
+    pool = kept[lineup.channels[0].id]
+    first = pool.entries[0]
+    byId[first.id].standInMark = 7
+    check("a pool entry is the snapshot's own entry, not a copy", first.standInMark = 7)
+
+    ' The answer over the real pool: the whole pool, never a title outside it, never an excluded one, the same twice, with the hashes reused the second time (the store is the one a lineup run holds).
+    store = StandInPoolStoreNew()
+    store.channels = kept
+    channel = lineup.channels[0]
+    blockStart = lineup.nowMs
+    request = { requestId: 9, channelId: channel.id, blockStartHi: MsPartsOf(blockStart).hi, blockStartLo: MsPartsOf(blockStart).lo, lengthHi: 7, lengthLo: 200000, exclude: [] }
+    answer = StandInPoolAnswer(store, request)
+    check("the answer over the real pool is ok and fills the block", answer.ok and answer.requestId = 9 and answer.items.count() >= 1)
+    coveredMs = 0#
+    inPool = true
+    ids = {}
+    for each entry in pool.entries
+        ids[entry.id] = true
+    end for
+    for each item in answer.items
+        coveredMs = coveredMs + item.runtimeMs
+        if not ids.doesExist(item.id)
+            inPool = false
+        end if
+    end for
+    check("every stand-in item is in the channel's pool and the block is covered", inPool and coveredMs >= 7200000#)
+    hashed = store.hashes.count()
+    check("the first pick hashed the airable pool", hashed >= answer.items.count())
+    again = StandInPoolAnswer(store, request)
+    check("the same request gives the same answer", FormatJson(again) = FormatJson(answer))
+    check("the second pick hashed nothing new", store.hashes.count() = hashed)
+    request.exclude = [answer.items[0].id]
+    barred = StandInPoolAnswer(store, request)
+    check("an excluded id is never a stand-in", barred.ok and barred.items.count() >= 1 and barred.items[0].id <> answer.items[0].id)
 end sub

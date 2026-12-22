@@ -101,11 +101,11 @@ sub main()
     check("left clip: shown start is the origin", cells[0].shownStartMs = origin)
     check("left clip: flagged", cells[0].clippedStart = true and cells[0].clippedEnd = false)
     check("left clip: real start kept", cells[0].startMs = base + minutes(1230))
-    check("second cell is a slate", cells[1].kind = "slate" and cells[1].title = "Off air" and cells[1].itemId = invalid)
+    check("second cell is a slate", cells[1].kind = "slate" and cells[1].title = "OFF THE AIR" and cells[1].itemId = invalid)
     check("a cell inside the window is not clipped", cells[2].clippedStart = false and cells[2].clippedEnd = false and cells[2].shownStartMs = cells[2].startMs)
     check("cell titles: movie", cells[2].title = "Synthetic Movie")
     check("cell titles: episode shows the series", cells[3].title = "Synthetic Show")
-    check("cell subtitle: episode line", cells[3].subtitle = "S2 E5 - Synthetic Episode Title")
+    check("cell subtitle: episode line (Fire: S2 E5 middle dot title)", cells[3].subtitle = "S2 E5 " + Chr(183) + " Synthetic Episode Title")
     check("cell subtitle: movie is empty", cells[2].subtitle = "")
 
     ' A block that ends exactly on the origin is out; one that starts exactly on the end is out.
@@ -205,7 +205,7 @@ sub main()
     ' Unavailable: the item left the library.
     missing = channelOf("m", 10, base, [[1320, 1380, 99]])
     missingCell = cellsOf(GuideBuildModel(lineupOf(base, now, [missing]), now, span), 0)[0]
-    check("an item not in the table is an unavailable cell, labelled", missingCell.kind = "unavailable" and missingCell.title = "Unavailable" and missingCell.itemId = hid(99))
+    check("an item not in the table is an unavailable cell, labelled", missingCell.kind = "unavailable" and missingCell.title = "Removed" and missingCell.itemId = hid(99))
     orphan = channelOf("o", 11, base, [[1320, 1380, 3]])
     check("an episode with no series shows its own title", cellsOf(GuideBuildModel(lineupOf(base, now, [orphan]), now, span), 0)[0].title = "Synthetic Orphan Episode")
 
@@ -382,16 +382,25 @@ sub main()
     ' A freshly opened menu: the hint and a refresh agree with where it landed.
     check("fresh menu: the hint says OK opens Channels and Back exits live TV", GuideHints(demoModel, backTwo.state, "synthetic-channel-3", demoNow).ok = "OK  Channels" and GuideHints(demoModel, backTwo.state, "synthetic-channel-3", demoNow).back = "Back  Exit live TV")
     check("fresh menu: a model refresh keeps it on Channels (never Exit)", GuideMenuItem(GuideStateRefresh(demoModel, backTwo.state, "synthetic-channel-3", demoNow)) = "channels" and GuideStateRefresh(demoModel, backTwo.state, "synthetic-channel-3", demoNow).onMenu)
-    check("menu: left and up do nothing from Channels (no wrap), right moves on", GuideMenuItem(GuideStateKey(demoModel, backTwo.state, "left", "synthetic-channel-3", demoNow).state) = "channels" and GuideMenuItem(GuideStateKey(demoModel, backTwo.state, "right", "synthetic-channel-3", demoNow).state) = "libraries" and GuideStateKey(demoModel, backTwo.state, "up", "synthetic-channel-3", demoNow).state.onMenu)
-    leave = GuideStateKey(demoModel, backTwo.state, "down", "synthetic-channel-3", demoNow)
-    check("menu: down returns to the playing cell", leave.state.onMenu = false and sameFocus(leave.state.focus, state.focus))
+    check("menu: up does nothing from Channels (no wrap), left does nothing, down moves on", GuideMenuItem(GuideStateKey(demoModel, backTwo.state, "up", "synthetic-channel-3", demoNow).state) = "channels" and GuideMenuItem(GuideStateKey(demoModel, backTwo.state, "left", "synthetic-channel-3", demoNow).state) = "channels" and GuideMenuItem(GuideStateKey(demoModel, backTwo.state, "down", "synthetic-channel-3", demoNow).state) = "settings" and GuideStateKey(demoModel, backTwo.state, "up", "synthetic-channel-3", demoNow).state.onMenu)
+    leave = GuideStateKey(demoModel, backTwo.state, "right", "synthetic-channel-3", demoNow)
+    check("menu: right returns to the playing cell", leave.state.onMenu = false and sameFocus(leave.state.focus, state.focus))
     check("back with nothing playing and nothing focused goes to the menu", GuideBackAction(demoModel, state, invalid, demoNow) = "toMenu")
     check("back when the playing channel is not in the model goes to the menu", GuideBackAction(demoModel, moved.state, "gone-channel", demoNow) = "toMenu")
 
-    ' OK tunes the cell on air now; on a later cell, on a slate and on an unavailable cell it does nothing (no info overlay yet).
+    ' OK, as in Fire (GuideViewModel.select / selectCell): tunes the channel of a programme (on air now, later, or ended but still on the grid: it plays what is on now), and of any cell on air now (a slate too); a later slate, break or unavailable cell has nothing to watch, so it does nothing.
     tune = GuideStateKey(demoModel, state, "OK", "synthetic-channel-3", demoNow)
     check("OK on the cell on air now tunes that channel", tune.action.kind = "tune" and tune.action.channelId = "synthetic-channel-3")
-    check("OK on a later cell does nothing", GuideStateKey(demoModel, moved.state, "OK", "synthetic-channel-3", demoNow).action.kind = "none")
+    movedAt = GuideIndexOf(demoModel, moved.state.focus)
+    movedCell = demoModel.rows[movedAt.row].cells[movedAt.cell]
+    laterTune = GuideStateKey(demoModel, moved.state, "OK", "synthetic-channel-3", demoNow)
+    check("OK on a later programme tunes its channel (Fire: Watch channel)", movedCell.kind = "program" and movedCell.startMs > demoNow and laterTune.action.kind = "tune" and laterTune.action.channelId = "synthetic-channel-3")
+    playingAt = GuideIndexOf(demoModel, state.focus)
+    playingCell = demoModel.rows[playingAt.row].cells[playingAt.cell]
+    endedNow = playingCell.endMs + 1000#
+    endedTune = GuideStateKey(demoModel, state, "OK", "synthetic-channel-3", endedNow)
+    check("OK on a programme that ended but is still on the grid tunes its channel", endedTune.action.kind = "tune" and endedTune.action.channelId = "synthetic-channel-3")
+    check("the hint on an ended programme says Watch channel", GuideHints(demoModel, state, "synthetic-channel-3", endedNow).ok = "OK  Watch channel")
     slateRow = demoModel.rows[2]
     slateFocus = invalid
     for each cell in slateRow.cells
@@ -404,7 +413,26 @@ sub main()
     slateNow = slateAt.startMs + 1000#
     slateModel = GuideBuildModel(demo, slateNow, span)
     slateState = { focus: { channelId: slateFocus.channelId, cellStartMs: slateFocus.cellStartMs, anchorMs: slateNow }, viewportStartMs: slateModel.originMs, firstVisibleRow: 0, onMenu: false }
-    check("OK on a slate cell does nothing, even when it is on air", GuideStateKey(slateModel, slateState, "OK", "synthetic-channel-3", slateNow).action.kind = "none")
+    check("OK on a slate cell on air tunes its channel (Fire: a slate too)", GuideStateKey(slateModel, slateState, "OK", "synthetic-channel-3", slateNow).action.kind = "tune")
+    ' GuideOkKind straight, on hand-built cells (Fire's selectCell: a cell on air now always tunes; otherwise only a programme does). The moment is 1000; a cell is on air when start <= now < end.
+    okRows = [
+        ["a later break", "break", 2000#, 3000#, "none"],
+        ["a later unavailable cell", "unavailable", 2000#, 3000#, "none"],
+        ["a break on air", "break", 500#, 1500#, "watch"],
+        ["an unavailable cell on air", "unavailable", 500#, 1500#, "watch"],
+        ["a programme whose end is exactly now (ended, still on the grid)", "program", 100#, 1000#, "watchChannel"],
+        ["a slate whose end is exactly now", "slate", 100#, 1000#, "none"],
+        ["a cell whose start is exactly now", "slate", 1000#, 2000#, "watch"],
+        ["an ended slate", "slate", 100#, 900#, "none"],
+        ["an ended break", "break", 100#, 900#, "none"],
+        ["a later programme", "program", 2000#, 3000#, "watchChannel"]
+    ]
+    for each row in okRows
+        check("OK kind: " + row[0], GuideOkKind({ kind: row[1], startMs: row[2], endMs: row[3] }, 1000#) = row[4])
+    end for
+    check("the hint on a slate on air says Watch", GuideHints(slateModel, slateState, "synthetic-channel-3", slateNow).ok = "OK  Watch")
+    laterSlateNow = slateAt.startMs - 5000#
+    check("OK on a later slate does nothing, and its hint says nothing", GuideStateKey(slateModel, slateState, "OK", "synthetic-channel-3", laterSlateNow).action.kind = "none" and GuideHints(slateModel, slateState, "synthetic-channel-3", laterSlateNow).ok = "")
     check("options closes the guide", GuideStateKey(demoModel, state, "options", "synthetic-channel-3", demoNow).action.kind = "close")
     check("an unknown key changes nothing", GuideStateKey(demoModel, state, "play", "synthetic-channel-3", demoNow).action.kind = "none")
 
@@ -420,54 +448,85 @@ sub main()
     ' The Back ladder at the scene level.
     check("scene back: the picture opens the guide", GuideSceneBack(false) = "openGuide")
     check("scene back: the guide takes its own ladder", GuideSceneBack(true) = "guideLadder")
+    ' A Back this screen took acts once (Fire BackKey.kt v1.0.0): repeats and the release are consumed, nothing else is touched.
+    check("live back: a first press acts", LiveBackStep(false, "back", true) = "act")
+    check("live back: a repeat of a held press is swallowed", LiveBackStep(true, "back", true) = "swallow")
+    check("live back: the release of a held press is consumed", LiveBackStep(true, "back", false) = "release")
+    check("live back: a release with no press taken here is left alone (the guide closed on the press)", LiveBackStep(false, "back", false) = "act")
+    check("live back: other keys are never swallowed", LiveBackStep(true, "up", true) = "act" and LiveBackStep(true, "OK", false) = "act" and LiveBackStep(true, "right", true) = "act")
+    ' A held Back over info, banner, guide: press, repeat, repeat, release; then a fresh press acts again.
+    held = false
+    log = ""
+    for each ev in [true, true, true, false, true]
+        backAct = LiveBackStep(held, "back", ev)
+        log = log + Left(backAct, 1)
+        held = (backAct = "swallow") or (backAct = "act" and ev)
+    end for
+    check("live back: press, repeats, release, then a new press", log = "assra")
 
     ' Hints say what the keys do, so the exit is never a surprise.
     check("hint: away from the playing cell", GuideHints(demoModel, moved.state, "synthetic-channel-3", demoNow).back = "Back  To what's playing")
-    check("hint: on the playing cell", GuideHints(demoModel, state, "synthetic-channel-3", demoNow).back = "Back  To the menu")
+    check("hint: on the playing cell Back opens the menu (Fire: guide_hint_open_menu)", GuideHints(demoModel, state, "synthetic-channel-3", demoNow).back = "Back  Open the menu")
+    ' Fire's back hints (GuideHints.kt backHintOf, strings guide_hint_*): "To what's playing" away from the playing cell, "Open the menu" on it, "Exit live TV" from the menu, "Back to programmes" from the channel column (Fire's key cap is the right arrow: Right or Back).
+    check("hint words: Fire's", GuideHintBackPlaying() = "Back  To what's playing" and GuideHintBackOpenMenu() = "Back  Open the menu" and GuideHintBackExit() = "Back  Exit live TV" and GuideHintBackPrograms() = "Right  Back to programmes")
     check("hint: on the menu", GuideHints(demoModel, backTwo.state, "synthetic-channel-3", demoNow).back = "Back  Exit live TV")
     check("hint: OK on the cell on air now watches", GuideHints(demoModel, state, "synthetic-channel-3", demoNow).ok = "OK  Watch")
-    ' The menu row: Channels, Libraries, Sign out, then Exit (where Back lands).
+    ' The menu: Channels, Settings, then Exit (where Back lands); Settings opens the sheet of its rows (Fire's GuideMenu.kt and GuideSettingsSheet.kt).
     menu = exitMenu
     check("menu: Back lands on Channels (Fire), and the Exit entry is the last one", GuideMenuItem(backTwo.state) = "channels" and GuideMenuItem(menu) = "exit")
-    toSignOut = GuideStateKey(demoModel, menu, "left", "synthetic-channel-3", demoNow)
-    check("menu: Left moves to Sign out", toSignOut.state.onMenu and GuideMenuItem(toSignOut.state) = "signOut" and toSignOut.action.kind = "none")
-    check("menu: OK on Sign out asks to sign out", GuideStateKey(demoModel, toSignOut.state, "OK", "synthetic-channel-3", demoNow).action.kind = "signOut")
-    check("menu: Back on Sign out still exits", GuideStateKey(demoModel, toSignOut.state, "back", "synthetic-channel-3", demoNow).action.kind = "exit")
-    backToExit = GuideStateKey(demoModel, toSignOut.state, "right", "synthetic-channel-3", demoNow)
-    check("menu: Right moves back to Exit, and OK exits", GuideMenuItem(backToExit.state) = "exit" and GuideStateKey(demoModel, backToExit.state, "OK", "synthetic-channel-3", demoNow).action.kind = "exit")
-    check("menu: the hint says OK signs out on Sign out", GuideHints(demoModel, toSignOut.state, "synthetic-channel-3", demoNow).ok = "OK  Sign out")
-    check("menu: Down from Sign out returns to the grid", not GuideStateKey(demoModel, toSignOut.state, "down", "synthetic-channel-3", demoNow).state.onMenu)
-    toUpdate = GuideStateKey(demoModel, toSignOut.state, "left", "synthetic-channel-3", demoNow)
-    check("menu: Left from Sign out moves to Update library", GuideMenuItem(toUpdate.state) = "update" and toUpdate.action.kind = "none")
-    check("menu: OK on Update library asks for an update and the guide stays", GuideStateKey(demoModel, toUpdate.state, "OK", "synthetic-channel-3", demoNow).action.kind = "update" and GuideStateKey(demoModel, toUpdate.state, "OK", "synthetic-channel-3", demoNow).state.onMenu)
-    check("menu: the hint says OK updates the library on Update library", GuideHints(demoModel, toUpdate.state, "synthetic-channel-3", demoNow).ok = "OK  Update library")
-    check("menu: Back on Update library still exits, Right goes to Sign out", GuideStateKey(demoModel, toUpdate.state, "back", "synthetic-channel-3", demoNow).action.kind = "exit" and GuideMenuItem(GuideStateKey(demoModel, toUpdate.state, "right", "synthetic-channel-3", demoNow).state) = "signOut")
-    ' The model is refreshed every minute and by every lineup rebuild: the focused menu entry must survive it (the device showed the focus fall back to Exit when an update ended).
+    toSettings = GuideStateKey(demoModel, menu, "up", "synthetic-channel-3", demoNow)
+    check("menu: Up moves to Settings", toSettings.state.onMenu and GuideMenuItem(toSettings.state) = "settings" and toSettings.action.kind = "none" and not GuideSettingsOpen(toSettings.state))
+    check("menu: the hint says OK opens Settings", GuideHints(demoModel, toSettings.state, "synthetic-channel-3", demoNow).ok = "OK  Settings")
+    check("menu: Back on Settings still exits", GuideStateKey(demoModel, toSettings.state, "back", "synthetic-channel-3", demoNow).action.kind = "exit")
+    backToExit = GuideStateKey(demoModel, toSettings.state, "down", "synthetic-channel-3", demoNow)
+    check("menu: Down moves on to Exit, and OK exits", GuideMenuItem(backToExit.state) = "exit" and GuideStateKey(demoModel, backToExit.state, "OK", "synthetic-channel-3", demoNow).action.kind = "exit")
+    check("menu: Right on Settings returns to the grid", not GuideStateKey(demoModel, toSettings.state, "right", "synthetic-channel-3", demoNow).state.onMenu)
+    ' The Settings sheet: Libraries, Update library, User guide, Sign out.
+    sheet = GuideStateKey(demoModel, toSettings.state, "OK", "synthetic-channel-3", demoNow)
+    check("settings: OK on Settings opens the sheet on Libraries, and the guide stays", GuideSettingsOpen(sheet.state) and GuideMenuItem(sheet.state) = "libraries" and sheet.action.kind = "none")
+    check("settings: OK on Libraries opens the Libraries screen", GuideStateKey(demoModel, sheet.state, "OK", "synthetic-channel-3", demoNow).action.kind = "libraries")
+    check("settings: the hints say OK opens Libraries and Back goes back to the menu", GuideHints(demoModel, sheet.state, "synthetic-channel-3", demoNow).ok = "OK  Libraries" and GuideHints(demoModel, sheet.state, "synthetic-channel-3", demoNow).back = "Back  Back to the menu")
+    sheetBack = GuideStateKey(demoModel, sheet.state, "back", "synthetic-channel-3", demoNow)
+    check("settings: Back returns to the menu on Settings, with no action", sheetBack.state.onMenu and not GuideSettingsOpen(sheetBack.state) and GuideMenuItem(sheetBack.state) = "settings" and sheetBack.action.kind = "none")
+    check("settings: Up on Libraries stays (no wrap), Right returns to the grid", GuideMenuItem(GuideStateKey(demoModel, sheet.state, "up", "synthetic-channel-3", demoNow).state) = "libraries" and not GuideStateKey(demoModel, sheet.state, "right", "synthetic-channel-3", demoNow).state.onMenu)
+    toUpdate = GuideStateKey(demoModel, sheet.state, "down", "synthetic-channel-3", demoNow)
+    check("settings: Down from Libraries moves to Update library", GuideMenuItem(toUpdate.state) = "update" and GuideSettingsOpen(toUpdate.state) and toUpdate.action.kind = "none")
+    check("settings: OK on Update library asks for an update and the sheet stays", GuideStateKey(demoModel, toUpdate.state, "OK", "synthetic-channel-3", demoNow).action.kind = "update" and GuideStateKey(demoModel, toUpdate.state, "OK", "synthetic-channel-3", demoNow).state.onMenu)
+    check("settings: the hint says OK updates the library on Update library", GuideHints(demoModel, toUpdate.state, "synthetic-channel-3", demoNow).ok = "OK  Update library")
+    toGuide = GuideStateKey(demoModel, toUpdate.state, "down", "synthetic-channel-3", demoNow)
+    check("settings: Down from Update library moves to User guide", GuideMenuItem(toGuide.state) = "userGuide" and toGuide.action.kind = "none")
+    check("settings: the hint says OK opens the user guide on User guide", GuideHints(demoModel, toGuide.state, "synthetic-channel-3", demoNow).ok = "OK  User guide")
+    check("settings: Back on User guide goes back to the menu", GuideMenuItem(GuideStateKey(demoModel, toGuide.state, "back", "synthetic-channel-3", demoNow).state) = "settings")
+    guideOpen = GuideStateKey(demoModel, toGuide.state, "OK", "synthetic-channel-3", demoNow)
+    check("settings: OK on User guide shows the QR screen and no action leaves the guide", GuideUserGuideShown(guideOpen.state) and guideOpen.action.kind = "none" and not GuideUserGuideShown(toGuide.state))
+    check("user guide: every key but OK and Back is kept and does nothing", GuideUserGuideShown(GuideStateKey(demoModel, guideOpen.state, "down", "synthetic-channel-3", demoNow).state) and GuideUserGuideShown(GuideStateKey(demoModel, guideOpen.state, "right", "synthetic-channel-3", demoNow).state) and GuideStateKey(demoModel, guideOpen.state, "up", "synthetic-channel-3", demoNow).action.kind = "none")
+    guideBack = GuideStateKey(demoModel, guideOpen.state, "back", "synthetic-channel-3", demoNow)
+    guideOk = GuideStateKey(demoModel, guideOpen.state, "OK", "synthetic-channel-3", demoNow)
+    check("user guide: Back and OK return to the sheet on its row, with no action", not GuideUserGuideShown(guideBack.state) and GuideSettingsOpen(guideBack.state) and GuideMenuItem(guideBack.state) = "userGuide" and guideBack.action.kind = "none" and GuideMenuItem(guideOk.state) = "userGuide" and not GuideUserGuideShown(guideOk.state))
+    check("user guide: the screen survives a model refresh, and the hints say how to leave", GuideUserGuideShown(GuideStateRefresh(demoModel, guideOpen.state, "synthetic-channel-3", demoNow)) and GuideHints(demoModel, guideOpen.state, "synthetic-channel-3", demoNow).back = "Back  Back to the menu")
+    toSignOut = GuideStateKey(demoModel, toGuide.state, "down", "synthetic-channel-3", demoNow)
+    check("settings: Down from User guide moves to Sign out", GuideMenuItem(toSignOut.state) = "signOut" and toSignOut.action.kind = "none")
+    check("settings: OK on Sign out asks to sign out", GuideStateKey(demoModel, toSignOut.state, "OK", "synthetic-channel-3", demoNow).action.kind = "signOut")
+    check("settings: the hint says OK signs out on Sign out", GuideHints(demoModel, toSignOut.state, "synthetic-channel-3", demoNow).ok = "OK  Sign out")
+    check("settings: Down on Sign out stays (no wrap)", GuideMenuItem(GuideStateKey(demoModel, toSignOut.state, "down", "synthetic-channel-3", demoNow).state) = "signOut")
+    ' The model is refreshed every minute and by every lineup rebuild: the focused entry (and an open sheet) must survive it (the device showed the focus fall back to Exit when an update ended).
     refreshedMenu = GuideStateRefresh(demoModel, toUpdate.state, "synthetic-channel-3", demoNow)
-    check("refresh: the focused menu entry (Update library) survives a model refresh", refreshedMenu.onMenu and GuideMenuItem(refreshedMenu) = "update")
-    check("refresh: every entry of the row survives it", GuideMenuItem(GuideStateRefresh(demoModel, toSignOut.state, "synthetic-channel-3", demoNow)) = "signOut" and GuideMenuItem(GuideStateRefresh(demoModel, menu, "synthetic-channel-3", demoNow)) = "exit")
+    check("refresh: the focused Settings row (Update library) survives a model refresh, with the sheet open", refreshedMenu.onMenu and GuideSettingsOpen(refreshedMenu) and GuideMenuItem(refreshedMenu) = "update")
+    check("refresh: every entry of the menu survives it", GuideMenuItem(GuideStateRefresh(demoModel, toSettings.state, "synthetic-channel-3", demoNow)) = "settings" and GuideMenuItem(GuideStateRefresh(demoModel, menu, "synthetic-channel-3", demoNow)) = "exit" and not GuideSettingsOpen(GuideStateRefresh(demoModel, toSettings.state, "synthetic-channel-3", demoNow)))
     brokenOnMenu = GuideStateOf({ channelId: "gone-channel", cellStartMs: 1# }, toUpdate.state.viewportStartMs, 0, true)
-    brokenOnMenu.menuItem = "libraries"
-    check("refresh: a menu entry survives a refresh whose cell has vanished too", GuideMenuItem(GuideStateRefresh(demoModel, brokenOnMenu, "synthetic-channel-3", demoNow)) = "libraries")
+    brokenOnMenu.menuItem = "settings"
+    check("refresh: a menu entry survives a refresh whose cell has vanished too", GuideMenuItem(GuideStateRefresh(demoModel, brokenOnMenu, "synthetic-channel-3", demoNow)) = "settings")
     check("refresh: a state that is not on the menu gains no menu entry", not GuideStateRefresh(demoModel, state, "synthetic-channel-3", demoNow).doesExist("menuItem"))
     staleItem = GuideStateWithChannel(state, false)
     staleItem.menuItem = "update"
-    check("refresh: a leftover menu entry on a state that is off the menu is not carried", not GuideStateRefresh(demoModel, staleItem, "synthetic-channel-3", demoNow).doesExist("menuItem"))
-    toLibraries = GuideStateKey(demoModel, toUpdate.state, "left", "synthetic-channel-3", demoNow)
-    check("menu: Left from Update library moves to Libraries", GuideMenuItem(toLibraries.state) = "libraries" and toLibraries.action.kind = "none")
-    check("menu: OK on Libraries opens the Libraries screen", GuideStateKey(demoModel, toLibraries.state, "OK", "synthetic-channel-3", demoNow).action.kind = "libraries")
-    check("menu: the hint says OK opens Libraries", GuideHints(demoModel, toLibraries.state, "synthetic-channel-3", demoNow).ok = "OK  Libraries")
-    check("menu: Back on Libraries still exits, Right goes to Update library, Down returns to the grid", GuideStateKey(demoModel, toLibraries.state, "back", "synthetic-channel-3", demoNow).action.kind = "exit" and GuideMenuItem(GuideStateKey(demoModel, toLibraries.state, "right", "synthetic-channel-3", demoNow).state) = "update" and not GuideStateKey(demoModel, toLibraries.state, "down", "synthetic-channel-3", demoNow).state.onMenu)
-    check("menu: the row is Channels, Libraries, Update library, Sign out, Exit", GuideUpdateChipOn() and GuideMenuItems().count() = 5 and GuideMenuItems()[0] = "channels" and GuideMenuItems()[1] = "libraries" and GuideMenuItems()[2] = "update" and GuideMenuItems()[3] = "signOut" and GuideMenuItems()[4] = "exit")
-    check("menu: with the chip off the row is Channels, Libraries, Sign out, Exit, as before", GuideMenuItemsFor(false).count() = 4 and GuideMenuItemsFor(false)[2] = "signOut" and GuideMenuItemsFor(true).count() = 5)
-    toChannels = GuideStateKey(demoModel, toLibraries.state, "left", "synthetic-channel-3", demoNow)
-    check("menu: Left from Libraries moves to Channels", GuideMenuItem(toChannels.state) = "channels" and toChannels.action.kind = "none")
-    check("menu: Left on Channels stays (no wrap)", GuideMenuItem(GuideStateKey(demoModel, toChannels.state, "left", "synthetic-channel-3", demoNow).state) = "channels")
-    check("menu: OK on Channels opens channel management", GuideStateKey(demoModel, toChannels.state, "OK", "synthetic-channel-3", demoNow).action.kind = "channels")
-    check("menu: the hint says OK opens Channels", GuideHints(demoModel, toChannels.state, "synthetic-channel-3", demoNow).ok = "OK  Channels")
-    check("menu: Back on Channels still exits", GuideStateKey(demoModel, toChannels.state, "back", "synthetic-channel-3", demoNow).action.kind = "exit")
-    check("menu: Right on Exit stays (no wrap)", GuideMenuItem(GuideStateKey(demoModel, menu, "right", "synthetic-channel-3", demoNow).state) = "exit")
-    check("hint: OK on a later cell says nothing", GuideHints(demoModel, moved.state, "synthetic-channel-3", demoNow).ok = "")
+    staleItem.settings = true
+    check("refresh: a leftover menu entry on a state that is off the menu is not carried", not GuideStateRefresh(demoModel, staleItem, "synthetic-channel-3", demoNow).doesExist("menuItem") and not GuideStateRefresh(demoModel, staleItem, "synthetic-channel-3", demoNow).doesExist("settings"))
+    check("menu: the menu is Channels, Settings, Exit, and the sheet Libraries, Update library, User guide, Sign out", GuideUpdateChipOn() and GuideMenuItems().count() = 3 and GuideMenuItems()[1] = "settings" and GuideSettingsItems().count() = 4 and GuideSettingsItems()[0] = "libraries" and GuideSettingsItems()[1] = "update" and GuideSettingsItems()[2] = "userGuide" and GuideSettingsItems()[3] = "signOut")
+    check("menu: with the chip off the sheet is Libraries, User guide, Sign out", GuideSettingsItemsFor(false).count() = 3 and GuideSettingsItemsFor(false)[1] = "userGuide" and GuideSettingsItemsFor(true).count() = 4)
+    toChannels = GuideStateKey(demoModel, toSettings.state, "up", "synthetic-channel-3", demoNow)
+    check("menu: Up from Settings moves to Channels", GuideMenuItem(toChannels.state) = "channels" and toChannels.action.kind = "none")
+    check("menu: Down on Exit stays (no wrap)", GuideMenuItem(GuideStateKey(demoModel, menu, "down", "synthetic-channel-3", demoNow).state) = "exit")
+    check("hint: OK on a later programme says Watch channel", GuideHints(demoModel, moved.state, "synthetic-channel-3", demoNow).ok = "OK  Watch channel")
 
     ' ---------------------------------------------------------------- the channel column and the channel box (reference ea9c698b, #777)
     boxNow = base + minutes(610)
@@ -492,7 +551,7 @@ sub main()
     onSecond = GuideStateKey(boxModel, onA, "right", "ca", boxNow)
     check("column: Left from a later cell moves to the cell before", not GuideIsOnChannel(GuideStateKey(boxModel, onSecond.state, "left", "ca", boxNow).state))
     columnHints = GuideHints(boxModel, toColumn.state, "cb", boxNow)
-    check("column: the hints say OK watches and Back returns", columnHints.ok = "OK  Watch" and columnHints.back = "Back  To the programmes")
+    check("column: the hints say OK watches and Back returns", columnHints.ok = "OK  Watch" and columnHints.back = "Right  Back to programmes")
 
     check("tag line: a personality without its quotation marks", GuideTagLine(boxA.identity) = "Synthetic cartoons, all morning.")
     check("tag line: a leftovers channel in the sheet's words", GuideTagLine({ kind: "leftovers", kid: false, ceiling: invalid, personality: invalid }) = "Plays whatever nothing else does")
@@ -509,7 +568,7 @@ sub main()
     sep = " " + Chr(183) + " "
     lineA = GuideOnNowLine(boxModel.rows[0], boxNow, -300)
     check("on now: the cell on air, the minutes left and what is next", GuideOnNowText(lineA) = "On now: Synthetic Movie" + sep + "20 min left" + sep + "Next: Synthetic Show at " + GuideClockText(base + minutes(630), -300))
-    check("on now: a slate next reads Off air", GuideOnNowLine(boxModel.rows[0], base + minutes(640), -300).next = "Next: Off air at " + GuideClockText(base + minutes(660), -300))
+    check("on now: a slate next reads Off air", GuideOnNowLine(boxModel.rows[0], base + minutes(640), -300).next = "Next: Off the air at " + GuideClockText(base + minutes(660), -300))
     check("on now: nothing follows, no Next", GuideOnNowLine(boxModel.rows[1], boxNow, -300).next = "")
     check("on now: nothing airs, no line", GuideOnNowLine(boxModel.rows[0], base + minutes(800), -300) = invalid and GuideOnNowText(invalid) = "")
     longLine = { onNow: "On now: " + String(70, "x"), minutesLeft: "5 min left", next: "Next: y at 1:00 PM" }
@@ -567,6 +626,57 @@ sub main()
             sweepLands = false
         end if
     end for
+    ' The timer's delay: the delay to the next minute with a 20 ms margin (GuideNextMinuteDelayMs is already at least 1 ms; the margin keeps a fire from landing back to back).
+    clockDelayRows = [["on a boundary: a whole minute", 1760003700000#, 60000#], ["1 ms to go becomes the margin", 1760003759999#, 20#], ["19 ms to go becomes the margin", 1760003759981#, 20#], ["20 ms to go is 20", 1760003759980#, 20#], ["21 ms to go is 21", 1760003759979#, 21#], ["30 s in", 1760003730000#, 30000#]]
+    for each row in clockDelayRows
+        check("timer delay: " + row[0], GuideClockDelayMs(row[1]) = row[2])
+    end for
+    ' The tick of the open guide (Fire's nextTickDelayMs): the next minute, or the end of the nearest block in the viewport if that comes first, so a programme ending is seen when it ends; never under the 20 ms margin.
+    tickNow = 1760000000000# - GuideFloorMod(1760000000000#, 60000#) + 10000#
+    tickCell = { channelId: "t", startMs: tickNow - 600000#, endMs: tickNow + 30000#, kind: "program" }
+    tickLater = { channelId: "t", startMs: tickNow + 30000#, endMs: tickNow + 2400000#, kind: "program" }
+    tickModel = { originMs: tickNow - 600000#, endMs: tickNow + 7# * 3600000#, rows: [{ channelId: "t", number: 1, name: "T", cells: [tickCell, tickLater] }] }
+    tickRows = [["a block ends 30 s ahead, before the minute (50 s): the block end", tickModel, tickNow - 600000#, tickNow, 30020#], ["the block ends after the minute: the minute", { originMs: tickNow, endMs: tickNow + 3600000#, rows: [{ channelId: "t", number: 1, name: "T", cells: [{ channelId: "t", startMs: tickNow - 1000#, endMs: tickNow + 600000#, kind: "program" }] }] }, tickNow, tickNow, 50000#], ["a block ending beyond the viewport does not count (viewport 90 min)", { originMs: tickNow, endMs: tickNow + 8# * 3600000#, rows: [{ channelId: "t", number: 1, name: "T", cells: [{ channelId: "t", startMs: tickNow + 2# * 3600000#, endMs: tickNow + 2# * 3600000# + 1000#, kind: "program" }] }] }, tickNow, tickNow, 50000#], ["a block that ended already does not count", tickModel, tickNow - 600000#, tickNow + 40000#, 10000#], ["a block ending in 5 ms is ticked 20 ms after its end (the margin is added, not only a floor)", tickModel, tickNow - 600000#, tickNow + 29995#, 25#], ["a block ending 700 ms into a second is ticked at the next whole second (the build reads whole seconds) and 20 ms after", { originMs: tickNow, endMs: tickNow + 3600000#, rows: [{ channelId: "t", number: 1, name: "T", cells: [{ channelId: "t", startMs: tickNow - 1000#, endMs: tickNow + 20700#, kind: "program" }] }] }, tickNow, tickNow, 21020#], ["no model: the minute", invalid, 0#, tickNow, 50000#], ["a model with no rows: the minute", { originMs: tickNow, endMs: tickNow + 3600000#, rows: [] }, tickNow, tickNow, 50000#]]
+    for each row in tickRows
+        check("tick delay: " + row[0], GuideNextTickDelayMs(row[1], row[2], row[3]) = row[4])
+    end for
+    ' A model that missed a block end (the tick woke early, or the task was busy): stale when a cell ended after the model's own moment and a build that reads whole seconds, at the clock's second, can already see it (the end rounded UP to a whole second). Seconds are built by Integer arithmetic.
+    tickSeconds = 1759999990
+    check("tick moment: the literal seconds are the moment's", tickNow = 1759999990000# and tickSeconds = 1759999990)
+    staleOf = function(endOffsetMs as double) as object
+        return { originMs: 1759999990000#, endMs: 1759999990000# + 3600000#, nowMs: 1759999990000#, rows: [{ channelId: "t", number: 1, name: "T", cells: [{ channelId: "t", startMs: 1759999990000# - 1000#, endMs: 1759999990000# + endOffsetMs, kind: "program" }] }] }
+    end function
+    staleRows = [["an end at 5 s: not stale at second 4", staleOf(5000#), 4, false], ["an end at 5 s: stale at second 5", staleOf(5000#), 5, true], ["only a 7.5 s end: not stale at second 7 (the end rounds up to 8)", staleOf(7500#), 7, false], ["only a 7.5 s end: stale at second 8", staleOf(7500#), 8, true], ["only an end at exactly 8000 ms: not stale at second 7", staleOf(8000#), 7, false], ["only an end at exactly 8000 ms: stale at second 8", staleOf(8000#), 8, true], ["an end at 7.001 s: stale only from second 8", staleOf(7001#), 7, false], ["a block that ended before the model's own moment is never stale", staleOf(-1000#), 20, false], ["a model with no nowMs is never stale", { rows: [] }, 20, false], ["no model", invalid, 20, false]]
+    for each row in staleRows
+        check("model stale: " + row[0], GuideModelStale(row[1], tickSeconds + row[2]) = row[3])
+    end for
+    ' The stale retry is capped (Fire has no retry; a task that never lands, or a result the gate drops, must not build the whole lineup every second): a second each, 5 tries, then the normal minute tick.
+    retryRows = [["not stale: no retry", false, 0, 0#], ["stale, first try", true, 0, 1000#], ["stale, fourth try", true, 3, 1000#], ["stale, fifth try", true, 4, 1000#], ["stale, after 5 tries: stop", true, 5, 0#], ["stale, far past the cap: stop", true, 50, 0#], ["not stale after 5: no retry", false, 5, 0#]]
+    for each row in retryRows
+        check("stale retry: " + row[0], GuideStaleRetryDelayMs(row[1], row[2]) = row[3])
+    end for
+    ' The gate refuses a retry 20 ms after a rebuild (why the early-wake retry must come from the staleness check with no gap), and lets a gap of 0 through.
+    check("rebuild due: a retry 20 ms after a rebuild is refused with the 5 s gap and let through with none", GuideRebuildDue(100000#, 100020#, 5000#) = false and GuideRebuildDue(100000#, 100020#, 0#) = true)
+    check("tick delay: a clock that is not a time is a whole minute", GuideNextTickDelayMs(tickModel, 0#, 0# / 0#) = 60000#)
+    ' Whether the model is rebuilt now: nothing before, a clock gone back, or at least the gap since the last rebuild (a guide tick 5 s, the 60 s timer's tick 50 s, so the two never rebuild twice together).
+    rebuildRows = [["never rebuilt", invalid, 100000#, 5000#, true], ["4.999 s ago, gap 5 s", 95001#, 100000#, 5000#, false], ["exactly the gap ago", 95000#, 100000#, 5000#, true], ["10 s ago, gap 50 s", 90000#, 100000#, 50000#, false], ["60 s ago, gap 50 s", 40000#, 100000#, 50000#, true], ["the monotonic clock is behind the last rebuild", 200000#, 100000#, 5000#, true], ["a last rebuild that is not a time", "x", 100000#, 5000#, true]]
+    for each row in rebuildRows
+        check("rebuild due: " + row[0], GuideRebuildDue(row[1], row[2], row[3]) = row[4])
+    end for
+    ' The 60 s timer stops while the guide is open (the guide's tick rebuilds) and restarts when it closes so the next rebuild comes 60 s after the last one, never later: the time left of the 60 s, between 1 s and the whole 60 s.
+    restartRows = [["never rebuilt", invalid, 100000#, 60000#], ["a rebuild 10 s ago", 90000#, 100000#, 50000#], ["a rebuild 59.5 s ago is not asked to fire at once", 40500#, 100000#, 1000#], ["a rebuild over 60 s ago", 30000#, 100000#, 1000#], ["the monotonic clock is behind the last rebuild", 200000#, 100000#, 60000#], ["not a time", "x", 100000#, 60000#]]
+    for each row in restartRows
+        check("tick restart: " + row[0], GuideTickRestartMs(row[1], row[2]) = row[3])
+    end for
+    check("rebuild due: the type name of a time may be roFloat (a Double read back from the scene) and is read by value, an unboxed Float is not a time", GuideIsTimeKind("roFloat") and GuideIsTimeKind("Double") and not GuideIsTimeKind("Float") and not GuideIsTimeKind("Integer") and not GuideIsTimeKind("String"))
+    check("timer delay: a clock that is not a time is a whole minute", GuideClockDelayMs(0# / 0#) = 60000#)
+    ' The scene sets the clock's seconds BEFORE the model: a state whose cell is gone re-opens on the cell on air at the NEW now (a stale now would land on the cell that just ended).
+    rolloverAt = GuideIndexOf(demoModel, GuidePlayingFocus(demoModel, "synthetic-channel-3", demoNow))
+    rolloverCell = demoModel.rows[rolloverAt.row].cells[rolloverAt.cell]
+    vanished = GuideStateOf({ channelId: "synthetic-channel-3", cellStartMs: 5#, anchorMs: 5# }, demoModel.originMs, 0, false)
+    afterEnd = rolloverCell.endMs + 1000#
+    check("refresh with the new now re-opens on the cell on air then (the order onLineup sets seconds first)", GuideStateRefresh(demoModel, vanished, "synthetic-channel-3", afterEnd).focus.cellStartMs = rolloverCell.endMs)
+    check("refresh with a stale now would stay on the cell that ended (why the seconds must come first)", GuideStateRefresh(demoModel, vanished, "synthetic-channel-3", demoNow).focus.cellStartMs = rolloverCell.startMs)
     check("next minute delay: always 1 to 60000 and always lands on a minute boundary (a sweep over 130 s in 997 ms steps)", sweepOk and sweepLands)
     big = 1000000000000000000#
     inf = big * big * big * big * big * big * big * big * big * big * big * big * big * big * big * big * big * big * big * big
@@ -577,7 +687,22 @@ sub main()
     check("clock: 12:59 AM", GuideClockText(base + minutes(59), -300) = "12:59 AM")
     check("clock: 1:00 AM has no leading zero", GuideClockText(base + minutes(60), -300) = "1:00 AM")
     check("clock: follows the offset", GuideClockText(base + minutes(22 * 60), 60) = "4:00 AM")
-    check("range: start - end", GuideRangeText(base + minutes(22 * 60), base + minutes(23 * 60), -300) = "10:00 PM - 11:00 PM")
+    ' Fire's ProgramText.slot: an en dash with spaces, the meridiem on the first time only when the two halves of the day differ (hour < 12 against not), always on the second.
+    dash = " " + Chr(8211) + " "
+    slotRows = [["both PM", 22 * 60, 23 * 60, "10:00" + dash + "11:00 PM"], ["both AM", 9 * 60, 9 * 60 + 30, "9:00" + dash + "9:30 AM"], ["AM into PM", 11 * 60 + 30, 12 * 60, "11:30 AM" + dash + "12:00 PM"], ["PM into the next AM", 23 * 60 + 30, 24 * 60, "11:30 PM" + dash + "12:00 AM"], ["midnight hour", 0, 30, "12:00" + dash + "12:30 AM"], ["noon hour", 12 * 60, 12 * 60 + 30, "12:00" + dash + "12:30 PM"], ["11:30 PM to 12:30 AM", 23 * 60 + 30, 24 * 60 + 30, "11:30 PM" + dash + "12:30 AM"]]
+    for each row in slotRows
+        check("range: " + row[0], GuideRangeText(base + minutes(row[1]), base + minutes(row[2]), -300) = row[3])
+    end for
+    ' Fire's slotOn: the weekday in front when the programme starts on another local day than now ("Tue 1:00 – 1:30 AM").
+    check("range on: the same day has no weekday", GuideSlotOn(base + minutes(22 * 60), base + minutes(23 * 60), base + minutes(21 * 60), -300) = "10:00" + dash + "11:00 PM")
+    check("range on: the next day names the weekday", GuideSlotOn(base + minutes(25 * 60), base + minutes(25 * 60 + 30), base + minutes(21 * 60), -300) = "Sun 1:00" + dash + "1:30 AM")
+    check("range on: an earlier day names its weekday too", GuideSlotOn(base + minutes(-23 * 60), base + minutes(-23 * 60 + 30), base + minutes(21 * 60), -300) = "Fri 1:00" + dash + "1:30 AM")
+    ' The episode line, as Fire's ProgramText.episodeLine: "S2 E5 · Title", "S2 · Title", "E5 · Title", the title alone with neither; none for a movie and for an episode with no series name.
+    midDot = " " + Chr(183) + " "
+    episodeRows = [["season and episode", { kind: "episode", seriesName: "Show", season: 2, episode: 5, title: "Title" }, "S2 E5" + midDot + "Title"], ["season only", { kind: "episode", seriesName: "Show", season: 2, episode: invalid, title: "Title" }, "S2" + midDot + "Title"], ["episode only", { kind: "episode", seriesName: "Show", season: invalid, episode: 5, title: "Title" }, "E5" + midDot + "Title"], ["neither number", { kind: "episode", seriesName: "Show", season: invalid, episode: invalid, title: "Title" }, "Title"], ["a movie", { kind: "movie", seriesName: invalid, season: invalid, episode: invalid, title: "Title" }, ""], ["an episode with no series name", { kind: "episode", seriesName: invalid, season: 1, episode: 1, title: "Title" }, ""], ["a double-digit season and episode", { kind: "episode", seriesName: "Show", season: 12, episode: 103, title: "Title" }, "S12 E103" + midDot + "Title"]]
+    for each row in episodeRows
+        check("episode line: " + row[0], GuideEpisodeLine(row[1]) = row[2])
+    end for
     check("weekday: 2025-11-08 is a Saturday", GuideWeekdayText(base + minutes(60), -300) = "Sat")
     check("weekday: a day later is Sunday", GuideWeekdayText(base + minutes(1500), -300) = "Sun")
     check("weekday: epoch day 0 is Thursday", GuideWeekdayText(0#, 0) = "Thu")
@@ -591,33 +716,168 @@ sub main()
 
     ' Banner for the playing channel.
     banner = GuideBannerFor(demo, demo.channels[2], demoNow, -300)
-    check("banner: number and name", banner.numberText = "3" and banner.name = "Synthetic Three")
+    ' The first visit's note (Fire's first_visit_title and first_visit_body, shown in the panel's place until the first key press; GuideFirstVisit.kt dismissesFirstVisitNote).
+    check("first visit: the note's words are Fire's", GuideFirstVisitTitle() = "Here are your channels" and GuideFirstVisitBody() = "Choose one to watch, or press OK to keep watching this one.")
+    check("first visit: a press dismisses the note, a release does not", GuideFirstVisitDismisses(true) and not GuideFirstVisitDismisses(false))
+    notePanel = GuideFirstVisitPanel()
+    check("first visit: the note replaces the panel: its title, the body in the overview, and nothing else", notePanel.title = GuideFirstVisitTitle() and notePanel.overview = GuideFirstVisitBody() and notePanel.channelLine = "" and notePanel.subtitle = "" and notePanel.timeLine = "" and not notePanel.onNow and not GuideHasProgress(notePanel.progress) and notePanel.timeStart = "" and notePanel.timeLeft = "" and notePanel.timeEnd = "")
+    check("banner: number and name", banner.numberText = "03" and banner.name = "Synthetic Three")
+    ' the banner's mark (Fire's ChannelMarkBox): the recipe key of a starter, the initials of the name alone; the number and name start 112 px further right
+    markedChannel = channelOf("starter:sing-along", 8, base, [[0, 60, 1]])
+    markedChannel.name = "Sing-Along Station"
+    markedChannel.identity = { kind: "starter", kid: false, ceiling: invalid, personality: invalid }
+    markedBanner = GuideBannerFor(lineupOf(base, now, [markedChannel]), markedChannel, base + minutes(10), -300)
+    oddA = channelOf("odd-a", 8, base, [[0, 60, 1]])
+    oddA.number = invalid
+    oddB = channelOf("odd-b", 9, base, [[0, 60, 1]])
+    oddB.number = "x"
+    oddC = channelOf("odd-c", 10, base, [[0, 60, 1]])
+    oddC.number = 8.5
+    oddModel = GuideBuildModel(lineupOf(base, now, [oddC, oddB, oddA]), now, span)
+    check("rows: a number that is not an integer is a whole number at the guide's boundary, so the model builds and sorts", oddModel.rows.count() = 3 and oddModel.rows[0].number = 0 and oddModel.rows[1].number = 0 and oddModel.rows[2].number = 8)
+    check("banner: a starter's mark key and the initials of its name", markedBanner.markKey = "sing-along" and markedBanner.initials = "SS")
+    check("banner: a channel with no identity has no mark key and still has initials", banner.markKey = invalid and banner.initials <> "")
+    check("banner: the mark's shift moves the name right, in the same limits", GuideBannerMarkShift() = 112 and GuideBannerNameXWithMark(invalid) = 290 + 112 and GuideBannerNameXWithMark(500) = GuideBannerNameX(500) + 112 and GuideBannerNameXWithMark(5000) = 560 + 112)
+    plainLines = GuideDetailLines(0)
+    shiftedLines = GuideDetailLines(GuideBannerMarkShift())
+    check("detail lines: without the mark they are where they always were, ending at 796, 1136 and 1136", plainLines.channelLine.x = 96 and plainLines.channelLine.x + plainLines.channelLine.width = 796 and plainLines.title.x + plainLines.title.width = 1136 and plainLines.subtitle.x + plainLines.subtitle.width = 1136)
+    check("detail lines: with the mark they start 112 px right and keep the same right edges (the channel line stays clear of the clock at 800)", shiftedLines.channelLine.x = 208 and shiftedLines.channelLine.x + shiftedLines.channelLine.width = 796 and shiftedLines.title.x + shiftedLines.title.width = 1136 and shiftedLines.subtitle.x + shiftedLines.subtitle.width = 1136 and shiftedLines.channelLine.x + shiftedLines.channelLine.width < 800)
+    check("banner: the name still has room before the range label", GuideBannerNameWidth(GuideBannerNameXWithMark(5000)) >= 360)
     check("banner: what is on", banner.title <> "" and instr(1, banner.title, "Synthetic") > 0)
-    check("banner: a time range", instr(1, banner.rangeText, " - ") > 0)
+    check("banner: a time range with Fire's en dash", instr(1, banner.rangeText, " " + Chr(8211) + " ") > 0)
     check("banner: progress is a fraction", banner.progress >= 0# and banner.progress < 1#)
-    check("banner: says what is next", left(banner.nextText, 6) = "Next: ")
+    check("banner: says what is next, as Fire (Up next: title at time)", left(banner.nextText, 9) = "Up next: ")
     ' A programme exactly halfway: progress 0.5.
     halfway = channelOf("half", 1, base, [[1320, 1380, 1], [1380, 1440, 2]])
     halfBanner = GuideBannerFor(lineupOf(base, now, [halfway]), halfway, base + minutes(1350), -300)
     check("banner: progress at the halfway point", halfBanner.progress = 0.5)
-    check("banner: the next programme and its start", halfBanner.nextText = "Next: Synthetic Show at 11:00 PM")
+    check("banner: the next programme and its start", halfBanner.nextText = "Up next: Synthetic Show at 11:00 PM")
+    ' Fire's bannerFor passes every airing's slot unchanged and the banner always draws the slot, the minutes and the progress bar (BannerStrip / MetaLine / ProgressLine have no slate or break case); it titles only a programme with its info
+    ' (titleOf(null) is null), so a slate, a station break and a removed programme have no banner title.
     slateBanner = GuideBannerFor(lineupOf(base, now, [slates]), slates, base + minutes(1450), -300)
-    check("banner: a slate is off air until the slate ends", slateBanner.title = "Off air" and slateBanner.rangeText = "Until " + GuideClockText(base + minutes(1470), -300))
+    check("banner: a slate has no title, shows its slot and progress like any cell", slateBanner.title = "" and slateBanner.rangeText = GuideRangeText(base + minutes(1400), base + minutes(1470), -300) and Abs(slateBanner.progress - (minutes(1450) - minutes(1400)) / (minutes(1470) - minutes(1400))) < 0.000001)
+    breakBanner = GuideBannerFor(lineupOf(base, now, [breaking]), breaking, base + minutes(1405), -300)
+    check("banner: a station break has no title, shows its slot, and is halfway", breakBanner.title = "" and breakBanner.subtitle = "" and breakBanner.rangeText = GuideRangeText(base + minutes(1400), base + minutes(1410), -300) and Abs(breakBanner.progress - 0.5) < 0.000001)
+    removedBanner = GuideBannerFor(lineupOf(base, now, [missing]), missing, base + minutes(1340), -300)
+    check("banner: a removed programme has no title, shows its slot and progress", removedBanner.title = "" and removedBanner.subtitle = "" and removedBanner.rangeText = GuideRangeText(base + minutes(1320), base + minutes(1380), -300) and Abs(removedBanner.progress - 1# / 3#) < 0.000001)
+    ' Fire's banner (BannerText.kt, CableBanner.kt): the channel number is two digits (channelNumber: %02d), the slot is followed by the minutes left counted by the clock's minutes (BannerText.minutesLeft: minutesUntil(end, max(now, start)), 1 min at the least), and
+    ' the next line is "Up next: <title> at <time>" (program_next). Every airing has the minutes, a slate and a break too.
+    numberRows = [[1, "01"], [3, "03"], [10, "10"], [99, "99"], [123, "123"]]
+    for each row in numberRows
+        check("banner number " + row[0].toStr() + " reads " + row[1], GuideBannerNumberText(row[0]) = row[1])
+    end for
+    check("banner: the halfway programme has 30 min left", halfBanner.minutesLeft = "30 min left")
+    check("banner: a slate and a station break on air have their minutes left too", slateBanner.minutesLeft = "20 min left" and breakBanner.minutesLeft = "5 min left")
+    endingBanner = GuideBannerFor(lineupOf(base, now, [halfway]), halfway, base + minutes(1380) - 30000#, -300)
+    check("banner: 30 s before the end still says 1 min left (the at-least-1 rule)", endingBanner.minutesLeft = "1 min left")
+    midBanner = GuideBannerFor(lineupOf(base, now, [halfway]), halfway, base + minutes(1320 + 10) + 40000#, -300)
+    check("banner: a mid-minute now counts the clock's minutes (22:10:40 to 23:00 is 50 min left)", midBanner.minutesLeft = "50 min left")
+    ' Fire collapses the title row when there is no title (the banner of a slate, a break or a removed programme): the subtitle moves up into it.
+    ' A programme with a blank title and an episode line (a blank series name): the one case where the subtitle taking the title's place shows (a slate, a break and a removed cell have an empty subtitle).
+    blankSeries = channelOf("blank", 12, base, [[1320, 1380, 4]])
+    blankItems = testItems()
+    blankItems[hid(4)] = { title: "An Episode", kind: "episode", seriesName: "", season: 1, episode: 2, runtimeMs: 0#, overview: "" }
+    blankBanner = GuideBannerFor({ channels: [blankSeries], items: blankItems }, blankSeries, base + minutes(1340), -300)
+    check("banner: a blank title with an episode line has no title row and a subtitle", blankBanner.title = "" and blankBanner.subtitle = "S1 E2 " + Chr(183) + " An Episode" and not GuideBannerHasTitle(blankBanner.title) and GuideBannerSubtitleY(blankBanner.title) = 868)
+    ' The banner's number label is as wide as its text (Fire: the number is a Text with no fixed width, then a gap, then the name; CableBanner.kt BannerRow 330-350), so a 3-digit number such as 110, 130 or 999 is never cut at 150 px; the name starts after the measured
+    ' width plus the gap and takes the room up to the range label (x 1060, with a 12 px gap), never overlapping either.
+    nameXRows = [["2 digits (a measured 100 px): the name never moves left of where it always was", 100, 290], ["a number as wide as the old 150 px slot", 150, 290], ["3 digits at 190 px", 190, 330], ["3 digits at 240 px", 240, 380], ["4 digits at 300 px", 300, 440], ["a huge width is clamped (the name keeps 488 px at the least)", 900, 560], ["a width of 0 (not laid out yet) is the old default", 0, 290], ["a negative width", -5, 290], ["a fractional width rounds up", 150.2!, 291]]
+    for each row in nameXRows
+        check("banner name x: " + row[0], GuideBannerNameX(row[1]) = row[2])
+    end for
+    check("banner name x: a width that is not a number is the old default", GuideBannerNameX(invalid) = 290 and GuideBannerNameX("150") = 290)
+    check("banner name width: from its x up to 12 px before the range label (x 1060)", GuideBannerNameWidth(290) = 758 and GuideBannerNameWidth(380) = 668 and GuideBannerNameWidth(560) = 488)
+    ' Over every width from 0 to 420 px (the clamp above 420 only bounds the right-hand side: at 900 the name starts at 560 and ends at the range label, even though it no longer follows the number).
+    overlapOk = true
+    for each w in [0, 60, 100, 150, 190, 240, 300, 420]
+        x = GuideBannerNameX(w)
+        if (x + GuideBannerNameWidth(x) > 1048) or (w > 150 and x < 128 + w) or (x < 290)
+            overlapOk = false
+        end if
+    end for
+    check("banner: for every number width up to 420 px the name starts after the number (and never left of 290) and ends before the range label", overlapOk and GuideBannerNameX(900) + GuideBannerNameWidth(GuideBannerNameX(900)) = 1048)
+    check("banner title rule: only a non-empty text is a title (invalid and other types are not); Fire does not trim, so a whitespace-only title is a title", GuideBannerHasTitle("T") and not GuideBannerHasTitle("") and not GuideBannerHasTitle(invalid) and not GuideBannerHasTitle(5) and GuideBannerHasTitle(" ") and GuideBannerSubtitleY(" ") = 914)
+    ' The banner's bar fill is read defensively: a number from 0 to 1 is a fraction of the track, anything else (missing, a string, out of range, NaN) is no fill.
+    fillRows = [["half", 0.5#, 832], ["empty", 0#, 0], ["full", 1#, 1664], ["a Float fraction", 0.25!, 416], ["above 1 is none", 1.5#, 0], ["below 0 is none", -0.5#, 0], ["invalid is none", invalid, 0], ["a string is none", "0.5", 0], ["NaN is none", 0# / 0#, 0]]
+    for each row in fillRows
+        check("banner fill: " + row[0], GuideBannerFill(row[1], 1664) = row[2])
+    end for
+    check("banner rows: with a title the subtitle sits under it, with none it takes the title's place", GuideBannerSubtitleY("Title") = 914 and GuideBannerSubtitleY("") = 868 and GuideBannerSubtitleY(invalid) = 868)
     check("banner: nothing next when nothing follows", GuideBannerFor(lineupOf(base, now, [halfway]), halfway, base + minutes(1400), -300).nextText = "")
     nothing = GuideBannerFor(lineupOf(base, now, [halfway]), halfway, base + minutes(100), -300)
-    check("banner: no block now is a blank card", nothing.title = "" and nothing.numberText = "1")
+    check("banner: no block now is a blank card", nothing.title = "" and nothing.numberText = "01" and nothing.minutesLeft = "")
     check("banner linger is 4 seconds (the reference's LiveTimings.bannerLinger)", GuideBannerLingerMs() = 4000)
     check("flip settle is 400 ms (the reference's LiveTimings.flipSettle)", GuideFlipSettleMs() = 400)
 
     ' Details of the focused cell.
     details = GuideDetailsFor(demoModel, state.focus, demoNow, -300)
     check("details: the overview of the item", GuideDetailsFor(demoModel, state.focus, demoNow, -300).overview = "A synthetic episode for the stand-in lineup.")
-    check("details: now", left(details.timeLine, 3) = "Now")
-    check("details: channel line", instr(1, details.channelLine, "Synthetic Three") > 0 and left(details.channelLine, 1) = "3")
+    check("details: a programme on now has its three-part time row, not a time line", details.onNow and details.timeLine = "" and details.timeStart <> "" and details.timeEnd <> "" and instr(1, details.timeLeft, " min left") > 0)
+    check("details: channel line", instr(1, details.channelLine, "Synthetic Three") > 0 and left(details.channelLine, 1) = "3" and not details.channelLine.endsWith("Playing"))
+    playingDetails = GuideDetailsFor(demoModel, state.focus, demoNow, -300, "synthetic-channel-3")
+    check("details: the playing channel's line ends with Playing", playingDetails.channelLine.endsWith(Chr(183) + " Playing"))
     futureFocus = moved.state.focus
     futureDetails = GuideDetailsFor(demoModel, futureFocus, demoNow, -300)
-    check("details: a later programme says when it starts", left(futureDetails.timeLine, 6) = "Starts")
-    check("details: starts in N minutes when soon", instr(1, futureDetails.timeLine, "in ") > 0)
+    check("details: a later programme shows its slot, then Starts in N min (Fire's LaterTimes)", instr(1, futureDetails.timeLine, " " + Chr(8211) + " ") > 0 and instr(1, futureDetails.timeLine, "Starts in ") > 0 and instr(1, futureDetails.timeLine, "Starts in ") > instr(1, futureDetails.timeLine, Chr(8211)))
+    gap = "  "
+    check("details: a later programme today: the slot, then Starts in 60 min", detailsTimeLine("program", base + minutes(22 * 60), base + minutes(22 * 60 + 30), base + minutes(21 * 60)) = "10:00" + dash + "10:30 PM" + gap + "Starts in 60 min")
+    check("details: tomorrow's programme leads with the weekday and counts past an hour", detailsTimeLine("program", base + minutes(25 * 60), base + minutes(25 * 60 + 30), base + minutes(21 * 60)) = "Sun 1:00" + dash + "1:30 AM" + gap + "Starts in 240 min")
+    onNowDetails = detailsOf("program", base + minutes(21 * 60), base + minutes(22 * 60), base + minutes(21 * 60 + 30), "one", "one")
+    check("panel: a programme on now has NOW, a progress fraction and the start, the minutes left and the end", onNowDetails.onNow and Abs(onNowDetails.progress - 0.5) < 0.000001 and onNowDetails.timeStart = "9:00 PM" and onNowDetails.timeLeft = "30 min left" and onNowDetails.timeEnd = "10:00 PM" and onNowDetails.timeLine = "")
+    ' Fire gates the bar and the three-part row on a PROGRAMME on now (GuidePanel.kt 239 `onNow && cell.kind == CellKind.Program` for Progress, 315 for NowTimes); any other cell on air (a break, a removed programme) is LaterTimes: its slot, then "N min left".
+    breakNowDetails = detailsOf("break", base + minutes(21 * 60), base + minutes(22 * 60), base + minutes(21 * 60 + 30), "one", "one")
+    check("panel: a station break on now says NOW, has no bar and no three-part row, and shows its slot then the minutes left", breakNowDetails.onNow and not GuideHasProgress(breakNowDetails.progress) and breakNowDetails.timeStart = "" and breakNowDetails.timeLine = GuideRangeText(base + minutes(21 * 60), base + minutes(22 * 60), -300) + "  30 min left")
+    removedNowDetails = detailsOf("unavailable", base + minutes(21 * 60), base + minutes(22 * 60), base + minutes(21 * 60 + 30), "one", "one")
+    check("panel: a removed programme on now says NOW, has no bar and no three-part row, and shows its slot then the minutes left", removedNowDetails.onNow and not GuideHasProgress(removedNowDetails.progress) and removedNowDetails.timeStart = "" and removedNowDetails.timeLine = GuideRangeText(base + minutes(21 * 60), base + minutes(22 * 60), -300) + "  30 min left")
+    ' The progress and the minutes left across the hour of a 21:00 to 22:00 programme.
+    atStart = detailsOf("program", base + minutes(21 * 60), base + minutes(22 * 60), base + minutes(21 * 60), "one", "one")
+    check("panel: at the start (now == startMs) the progress is 0 and 60 min are left", atStart.onNow and atStart.progress = 0# and atStart.timeLeft = "60 min left")
+    nearEnd = detailsOf("program", base + minutes(21 * 60), base + minutes(22 * 60), base + minutes(22 * 60) - 30000#, "one", "one")
+    check("panel: 30 s before the end is still on now, almost full, and says 1 min left (the at-least-1 rule)", nearEnd.onNow and nearEnd.progress > 0.99# and nearEnd.progress < 1# and nearEnd.timeLeft = "1 min left")
+    midMinute = detailsOf("program", base + minutes(21 * 60), base + minutes(22 * 60), base + minutes(21 * 60 + 10) + 40000#, "one", "one")
+    check("panel: a mid-minute now counts the clock's minutes (21:10:40 to 22:00 is 50 min left) and its progress is the exact fraction", midMinute.timeLeft = "50 min left" and Abs(midMinute.progress - (minutes(10) + 40000#) / minutes(60)) < 0.000001)
+    ' The bar: the sentinel for "no bar" has a name, and the fill width is clamped to the track.
+    check("progress: -1 is no bar, 0 to 1 is a bar", GuideNoProgress() = -1# and not GuideHasProgress(GuideNoProgress()) and GuideHasProgress(0#) and GuideHasProgress(1#) and not GuideHasProgress(-0.5#) and not GuideHasProgress(1.5#))
+    check("progress: the fill width is the fraction of the track, clamped to 0 and the track", GuideProgressWidth(0.5#, 1040) = 520 and GuideProgressWidth(0#, 1040) = 0 and GuideProgressWidth(1#, 1040) = 1040 and GuideProgressWidth(-3#, 1040) = 0 and GuideProgressWidth(7#, 1040) = 1040 and GuideProgressWidth(0.999#, 1040) = 1038)
+    check("panel: a programme on now is not 'Now:' text any more", instr(1, onNowDetails.timeLine, "Now") = 0)
+    laterDetails = detailsOf("program", base + minutes(22 * 60), base + minutes(23 * 60), base + minutes(21 * 60), "one", "one")
+    check("panel: a later programme is not on now, has no progress and no three-part row", not laterDetails.onNow and laterDetails.progress < 0# and laterDetails.timeStart = "" and laterDetails.timeLeft = "" and laterDetails.timeEnd = "")
+    slateNowDetails = detailsOf("slate", base + minutes(21 * 60), base + minutes(22 * 60), base + minutes(21 * 60 + 30), "one", "one")
+    check("panel: a slate on now says NOW but has no progress bar and no three-part row (Fire: progress and times only for a programme)", slateNowDetails.onNow and slateNowDetails.progress < 0# and slateNowDetails.timeStart = "" and instr(1, slateNowDetails.timeLine, "30 min left") > 0)
+    endedDetails = detailsOf("program", base + minutes(20 * 60), base + minutes(20 * 60 + 30), base + minutes(21 * 60), "one", "one")
+    check("panel: an ended programme is not on now", not endedDetails.onNow and endedDetails.progress < 0#)
+    atEndDetails = detailsOf("program", base + minutes(20 * 60), base + minutes(21 * 60), base + minutes(21 * 60), "one", "one")
+    check("panel: a programme whose end is exactly now is not on now", not atEndDetails.onNow)
+    ' Fire's channelLine: "3 · Name", and " · Playing" for the channel live TV is on.
+    check("panel: the channel line is number, middle dot, name; Playing when it is the tuned channel", onNowDetails.channelLine = "1 " + Chr(183) + " One " + Chr(183) + " Playing" and detailsOf("program", base + minutes(21 * 60), base + minutes(22 * 60), base + minutes(21 * 60 + 30), "one", "other").channelLine = "1 " + Chr(183) + " One" and detailsOf("program", base + minutes(21 * 60), base + minutes(22 * 60), base + minutes(21 * 60 + 30), "one", invalid).channelLine = "1 " + Chr(183) + " One")
+    check("panel: the channel box carries the same fields, all empty", GuideChannelBoxFor(demoModel, { channelId: "synthetic-channel-3", cellStartMs: 1#, anchorMs: 1# }, demoNow, -300).doesExist("onNow") = true and GuideChannelBoxFor(demoModel, invalid, demoNow, -300).progress < 0#)
+    check("details: an ended programme still on the grid shows its slot alone", detailsTimeLine("program", base + minutes(20 * 60), base + minutes(20 * 60 + 30), base + minutes(21 * 60)) = "8:00" + dash + "8:30 PM")
+    ' "Starts in N min" counts as Fire's ProgramText.minutesUntil does: both times cut to the minute, at least 1 (not the seconds rounded up).
+    startAt = 1760000000000# - GuideFloorMod(1760000000000#, 60000#) + 30# * 60000# + 40000#
+    startCell = { channelId: "starts", startMs: startAt, endMs: startAt + 1800000#, shownStartMs: startAt, shownEndMs: startAt + 1800000#, clippedStart: false, clippedEnd: false, kind: "program", itemId: "i", title: "T", subtitle: "", overview: "" }
+    startModel = { originMs: startAt, endMs: startAt + 7# * 3600000#, rows: [{ channelId: "starts", number: 1, name: "S", cells: [startCell] }] }
+    startFocus = { channelId: "starts", cellStartMs: startAt, anchorMs: startAt }
+    startRows = [["10 s past the minute, 30 min 30 s away: the clock minute difference is 30 (ceil would say 31)", startAt - 30# * 60000# - 30000#, "Starts in 30 min"], ["same minute, 5 s away: at least 1", startAt - 5000#, "Starts in 1 min"], ["next minute, 50 s away: 1", startAt - 50000#, "Starts in 1 min"], ["exactly 10 minutes before a slot that starts 40 s into its minute: 10", startAt - 10# * 60000#, "Starts in 10 min"], ["50 min 40 s away: the clock minute difference is 50 (ceil would say 51)", startAt - 50# * 60000# - 40000#, "Starts in 50 min"]]
+    for each row in startRows
+        check("starts in: " + row[0], GuideTimeLineEnd(GuideDetailsFor(startModel, startFocus, row[1], -300).timeLine, len(row[2])) = row[2])
+    end for
+    ' Fire's words for a slate, a break and a removed programme (strings guide_off_air, guide_station_break, guide_unavailable, program_off_air_until, guide_empty).
+    check("words: off the air, station break, removed, and the empty guide", GuideOffAirText() = "Off the air" and GuideStationBreak() = "Station break" and GuideRemovedText() = "Removed" and GuideEmptyText() = "Nothing on the guide yet")
+    slateCell = { channelId: "one", startMs: base + minutes(22 * 60), endMs: base + minutes(23 * 60), shownStartMs: base + minutes(22 * 60), shownEndMs: base + minutes(23 * 60), clippedStart: false, clippedEnd: false, kind: "slate", itemId: invalid, title: "OFF THE AIR", subtitle: "", overview: "" }
+    slateModel2 = { originMs: slateCell.startMs, endMs: slateCell.endMs + 3600000#, rows: [{ channelId: "one", number: 1, name: "One", cells: [slateCell] }] }
+    slateFocus2 = { channelId: "one", cellStartMs: slateCell.startMs, anchorMs: slateCell.startMs }
+    slateOn = GuideDetailsFor(slateModel2, slateFocus2, base + minutes(22 * 60 + 20), -300)
+    check("details: a slate's title is Off the air until its end (Fire's cellTitle)", slateOn.title = "Off the air until 11:00 PM")
+    check("details: a slate on now shows its slot then the minutes left", slateOn.timeLine = GuideRangeText(slateCell.startMs, slateCell.endMs, -300) + "  40 min left")
+    slateLater = GuideDetailsFor(slateModel2, slateFocus2, base + minutes(21 * 60), -300)
+    check("details: a later slate shows its slot then Starts in N min", slateLater.timeLine = GuideRangeText(slateCell.startMs, slateCell.endMs, -300) + "  Starts in 60 min")
+    slateEnded = GuideDetailsFor(slateModel2, slateFocus2, base + minutes(23 * 60 + 5), -300)
+    check("details: a slate that ended shows its slot alone", slateEnded.timeLine = GuideRangeText(slateCell.startMs, slateCell.endMs, -300))
+    slateAtEnd = GuideDetailsFor(slateModel2, slateFocus2, slateCell.endMs, -300)
+    check("details: a slate whose end is exactly now has ended: its slot alone, no minutes left", slateAtEnd.timeLine = GuideRangeText(slateCell.startMs, slateCell.endMs, -300))
+    removedCell = { channelId: "two", startMs: slateCell.startMs, endMs: slateCell.endMs, shownStartMs: slateCell.startMs, shownEndMs: slateCell.endMs, clippedStart: false, clippedEnd: false, kind: "unavailable", itemId: "gone", title: "Removed", subtitle: "", overview: "" }
+    removedModel = { originMs: slateCell.startMs, endMs: slateCell.endMs + 3600000#, rows: [{ channelId: "two", number: 2, name: "Two", cells: [removedCell] }] }
+    check("details: a removed programme's title is Removed", GuideDetailsFor(removedModel, { channelId: "two", cellStartMs: removedCell.startMs, anchorMs: removedCell.startMs }, base + minutes(22 * 60 + 20), -300).title = "Removed")
     check("details: no focus is an empty panel", GuideDetailsFor(demoModel, invalid, demoNow, -300).title = "")
     ' ---- the guide over an empty lineup (a refused load): no cell to focus, and the menu row still reaches Libraries and Sign out ----
     emptyModel = GuideBuildModel({ channels: [], items: {} }, demoNow, GuideWindowSpanMs())
@@ -625,17 +885,59 @@ sub main()
     check("an empty lineup builds a model with no rows and opens with nothing focused", emptyModel.rows.count() = 0 and emptyOpen.focus = invalid and emptyOpen.onMenu = false)
     emptyMenu = GuideStateKey(emptyModel, emptyOpen, "back", "", demoNow)
     check("empty: the first Back goes to the menu, exits nothing", emptyMenu.state.onMenu = true and emptyMenu.action.kind = "none")
-    ' With no grid Fire's Back opens its menu on Settings, where the libraries are chosen again: here Libraries, never Exit.
-    check("empty: the menu opens on Libraries (Fire: Settings), and OK there opens Libraries instead of leaving", GuideMenuItem(emptyMenu.state) = "libraries" and GuideStateKey(emptyModel, emptyMenu.state, "OK", "", demoNow).action.kind = "libraries")
-    check("fresh empty menu: the hint says OK opens Libraries, and a refresh keeps it on Libraries", GuideHints(emptyModel, emptyMenu.state, "", demoNow).ok = "OK  Libraries" and GuideMenuItem(GuideStateRefresh(emptyModel, emptyMenu.state, "", demoNow)) = "libraries")
-    emptyExit = GuideStateOf(invalid, emptyModel.originMs, 0, true)
-    emptyExit.menuItem = "exit"
-    toSignOut = GuideStateKey(emptyModel, emptyExit, "left", "", demoNow)
-    toUpdateEmpty = GuideStateKey(emptyModel, toSignOut.state, "left", "", demoNow)
-    toLibraries = GuideStateKey(emptyModel, toUpdateEmpty.state, "left", "", demoNow)
-    check("empty: Left from Exit reaches Sign out, Update library, then Libraries", GuideMenuItem(toSignOut.state) = "signOut" and GuideMenuItem(toUpdateEmpty.state) = "update" and GuideMenuItem(toLibraries.state) = "libraries")
-    check("empty: OK on Libraries and on Sign out do those", GuideStateKey(emptyModel, toLibraries.state, "OK", "", demoNow).action.kind = "libraries" and GuideStateKey(emptyModel, toSignOut.state, "OK", "", demoNow).action.kind = "signOut")
-    check("empty: Back on the menu exits, and the hints are readable", GuideStateKey(emptyModel, emptyMenu.state, "back", "", demoNow).action.kind = "exit" and GuideHints(emptyModel, toLibraries.state, "", demoNow).ok = "OK  Libraries")
+    emptyHints = GuideHints(emptyModel, GuideStateOpen(emptyModel, "", demoNow), "", demoNow)
+    goneColumn = GuideStateOf({ channelId: "gone-channel", cellStartMs: 1#, anchorMs: 1# }, demoModel.originMs, 0, false)
+    goneColumn.onChannel = true
+    check("hint: on the channel column whose focus is not on the grid, Back still goes to the programmes (Fire's backHintOf keys on the column alone) and OK says nothing", GuideHints(demoModel, goneColumn, "synthetic-channel-3", demoNow).back = "Right  Back to programmes" and GuideHints(demoModel, goneColumn, "synthetic-channel-3", demoNow).ok = "")
+    check("hint: the empty guide (nothing focused) says Back opens the menu", emptyHints.back = "Back  Open the menu" and emptyHints.ok = "")
+    ' With no grid Fire's Back opens its menu on Settings, where the libraries are chosen again: here Settings, never Exit.
+    check("empty: the menu opens on Settings, and OK there opens the sheet instead of leaving", GuideMenuItem(emptyMenu.state) = "settings" and GuideSettingsOpen(GuideStateKey(emptyModel, emptyMenu.state, "OK", "", demoNow).state))
+    check("fresh empty menu: the hint says OK opens Settings, and a refresh keeps it on Settings", GuideHints(emptyModel, emptyMenu.state, "", demoNow).ok = "OK  Settings" and GuideMenuItem(GuideStateRefresh(emptyModel, emptyMenu.state, "", demoNow)) = "settings")
+    emptySheet = GuideStateKey(emptyModel, emptyMenu.state, "OK", "", demoNow)
+    emptySign = GuideStateKey(emptyModel, GuideStateKey(emptyModel, GuideStateKey(emptyModel, emptySheet.state, "down", "", demoNow).state, "down", "", demoNow).state, "down", "", demoNow)
+    check("empty: the sheet opens on Libraries, and Down reaches Sign out", GuideMenuItem(emptySheet.state) = "libraries" and GuideMenuItem(emptySign.state) = "signOut")
+    check("empty: OK on Libraries and on Sign out do those", GuideStateKey(emptyModel, emptySheet.state, "OK", "", demoNow).action.kind = "libraries" and GuideStateKey(emptyModel, emptySign.state, "OK", "", demoNow).action.kind = "signOut")
+    check("empty: Back on the menu exits, and Back on the sheet returns to the menu", GuideStateKey(emptyModel, emptyMenu.state, "back", "", demoNow).action.kind = "exit" and GuideMenuItem(GuideStateKey(emptyModel, emptySheet.state, "back", "", demoNow).state) = "settings")
+
+    ' ---------------------------------------------------------------- the marks on the rows (Fire GuideRow.markKey and initials)
+    starterCh = channelOf("starter:sing-along", 8, base, [[0, 60, 1]])
+    starterCh.name = "Sing-Along Station"
+    starterCh.identity = { kind: "starter", kid: false, ceiling: invalid, personality: invalid }
+    twinCh = channelOf("starter:spooky", 76, base, [[0, 60, 1]])
+    twinCh.name = "Spooky Sleepover"
+    twinCh.identity = { kind: "starter", kid: false, ceiling: invalid, personality: invalid }
+    leftCh = channelOf("leftovers:odds-and-ends", 199, base, [[0, 60, 1]])
+    leftCh.name = "Odds & Ends"
+    leftCh.identity = { kind: "leftovers", kid: false, ceiling: invalid, personality: invalid }
+    plainCh = channelOf("custom-1", 650, base, [[0, 60, 1]])
+    plainCh.name = "My Mix"
+    markModel = GuideBuildModel(lineupOf(base, base, [twinCh, plainCh, leftCh, starterCh]), base, span)
+    check("marks: a starter row's key is its recipe key", markModel.rows[0].markKey = "sing-along" and markModel.rows[1].markKey = "spooky")
+    check("marks: a leftovers row's key is its recipe key", markModel.rows[2].markKey = "odds-and-ends")
+    check("marks: a row with no identity has no key (it shows initials)", markModel.rows[3].markKey = invalid)
+    check("marks: the initials are worked out over the whole model (the clash goes to the higher number)", markModel.rows[0].initials = "SS" and markModel.rows[1].initials = "Sp")
+    check("marks: every row has initials", markModel.rows[2].initials = "OE" and markModel.rows[3].initials = "MM")
+    hiddenModel = GuideBuildModel(lineupOf(base, base, [starterCh, { id: "x", number: 4, name: "Sing Song", hidden: "EmptyToday", days: [] }]), base, span)
+    check("marks: a hidden channel with a LOWER number is no row and takes no initials (the visible one keeps SS)", hiddenModel.rows.count() = 1 and hiddenModel.rows[0].initials = "SS")
 
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub
+
+' The details panel's time line of a one-cell model (a hand-built cell of `kind`) at `nowMs`, local offset -300.
+function detailsTimeLine(kind as string, startMs as double, endMs as double, nowMs as double) as string
+    cell = { channelId: "one", startMs: startMs, endMs: endMs, shownStartMs: startMs, shownEndMs: endMs, clippedStart: false, clippedEnd: false, kind: kind, itemId: "i", title: "T", subtitle: "", overview: "" }
+    model = { originMs: startMs, endMs: endMs + 3600000#, rows: [{ channelId: "one", number: 1, name: "One", cells: [cell] }] }
+    return GuideDetailsFor(model, { channelId: "one", cellStartMs: startMs, anchorMs: startMs }, nowMs, -300).timeLine
+end function
+
+' The last `count` characters of `text`.
+function GuideTimeLineEnd(text as string, count as integer) as string
+    return text.mid(len(text) - count)
+end function
+
+' The details of a one-cell model (a hand-built cell of `kind`) at `nowMs`, local offset -300, with `playingId` the tuned channel (or invalid).
+function detailsOf(kind as string, startMs as double, endMs as double, nowMs as double, channelId as string, playingId as dynamic) as object
+    cell = { channelId: channelId, startMs: startMs, endMs: endMs, shownStartMs: startMs, shownEndMs: endMs, clippedStart: false, clippedEnd: false, kind: kind, itemId: "i", title: "T", subtitle: "", overview: "" }
+    model = { originMs: startMs, endMs: endMs + 3600000#, rows: [{ channelId: channelId, number: 1, name: "One", cells: [cell] }] }
+    return GuideDetailsFor(model, { channelId: channelId, cellStartMs: startMs, anchorMs: startMs }, nowMs, -300, playingId)
+end function

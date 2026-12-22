@@ -1,0 +1,16 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' Which node event ends the channel (main.bs). The guide's Exit entry sets LiveScene's `exitRequested` field to true; main.bs observes it (on the live scene itself and on MainScene's alias of it) and leaves its loop on this answer.
+' Pure: the field name and the data of the roSGNodeEvent are passed in.
+function ExitRequestIs(fieldName as dynamic, data as dynamic) as boolean
+    if type(fieldName) <> "String" and type(fieldName) <> "roString"
+        return false
+    end if
+    if fieldName <> "exitRequested"
+        return false
+    end if
+    if type(data) <> "Boolean" and type(data) <> "roBoolean"
+        return false
+    end if
+    return data = true
+end function

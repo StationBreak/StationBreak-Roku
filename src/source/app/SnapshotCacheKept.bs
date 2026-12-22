@@ -1,0 +1,60 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' Reading and writing the kept library text (app/SnapshotCache.bs) through an `io` (platform/SnapshotCacheFile.bs), #259. Needs app/SnapshotCache.bs, core/RuleSnapshot.bs and
+' platform/SnapshotCacheFile.bs.
+'
+' THE FILE IS NEVER TRUSTED. cachefs:/ is RAM and the system may evict it at any time (Roku file system reference), so a missing file is a miss (the full walk). A read is bounded by
+' size first, then decoded against the key (account and libraries); its lists then go through the same builder as a walk (JfSnapBuild, PoolSnapshotOf). A file that fails any of that
+' is deleted and read as a miss.
+'
+' WRITES. The text goes to a second file that is renamed over the first (ifFileSystem.Rename fails when the target exists, so the old file is deleted first): a write cut short never
+' leaves a half file under the real name; a failure after the delete leaves no file, which is a miss.
+
+' The kept lists for `key`, or { ok: false } (no file, evicted, too big, another account or choice, not exactly what was written). A file that is there and fails is deleted.
+function SnapshotCacheFileRead(io as object, key as dynamic) as object
+    miss = { ok: false }
+    if not PoolIsText(key)
+        return miss
+    end if
+    path = SnapshotCachePath()
+    if not io.exists(path)
+        return miss
+    end if
+    ' Bytes are at least characters, so a file over the character cap is over it either way (and is never read into memory).
+    size = io.size(path)
+    if size <= 0 or size > SnapshotCacheMaxChars() * 4
+        io.remove(path)
+        return miss
+    end if
+    kept = SnapshotCacheDecode(io.read(path), key)
+    if not kept.ok
+        io.remove(path)
+        return miss
+    end if
+    return kept
+end function
+
+' Keeps `raw` for `key`, saved at `savedAtMs`. True when the file is in place; false when nothing could be kept (the caller carries on: the next launch walks).
+function SnapshotCacheFileWrite(io as object, key as dynamic, savedAtMs as dynamic, raw as dynamic) as boolean
+    text = SnapshotCacheEncode(key, savedAtMs, raw)
+    if text = invalid
+        return false
+    end if
+    path = SnapshotCachePath()
+    staged = SnapshotCacheNewPath()
+    if io.exists(staged)
+        io.remove(staged)
+    end if
+    if not io.write(staged, text) or io.size(staged) <= 0
+        io.remove(staged)
+        return false
+    end if
+    if io.exists(path)
+        io.remove(path)
+    end if
+    if not io.rename(staged, path)
+        io.remove(staged)
+        return false
+    end if
+    return true
+end function

@@ -1,0 +1,146 @@
+name: Release
+
+# Tagged releases (#266), as Fire's release.yml but without a signing key: only a pushed `vX.Y.Z`, `vX.Y.Z-alpha.N`, `vX.Y.Z-beta.N` or `vX.Y.Z-rc.N` tag starts it (never a pull request or a manual run). `build`
+# runs the repository's code and holds no secret; `publish` has the write permission and no checkout. The result is a DRAFT GitHub release with the channel's package zip; the owner publishes it by hand and
+# nothing goes to Roku. The zip is unsigned: a Roku store package is signed on a device with the developer's key (docs/release.md).
+#
+# REQUIRED repository setting: a tag ruleset for `v*` that only the owner can create, update or delete. This workflow runs from the tagged commit, so its own checks are not a gate by themselves.
+on:
+  push:
+    tags: ["v*"]
+
+# Nothing by default: each job asks for what it needs.
+permissions: {}
+
+# One release run per tag; a second push of the same tag name waits rather than racing the first.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      zip-sha256: ${{ steps.zip.outputs.zip-sha256 }}
+    steps:
+      # Same pattern as scripts/release-common.sh's release_tag_re: change both together.
+      - name: Check the tag
+        id: tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          if ! [[ "$TAG" =~ ^v((0|[1-9][0-9]*)\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?))(-(alpha|beta|rc)\.(0|[1-9]|[12][0-9]))?$ ]]; then
+            echo "::error::tag '$TAG' is not vMAJOR.MINOR.PATCH, optionally with -alpha.N, -beta.N or -rc.N (MINOR and PATCH 0 to 99, N 0 to 29)"
+            exit 1
+          fi
+          echo "base=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+
+      # `publish` has write access, so a draft is seen there; this job only reads, and draft releases are not shown to it, so `gh release create` in `publish` is what refuses a second release for the tag.
+      - name: Check no release exists for the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          found="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" | jq -r --arg tag "$TAG" '.[] | select(.tag_name == $tag) | .html_url')"
+          if [ -n "$found" ]; then
+            echo "::error::a release already exists for tag $TAG: $found"
+            exit 1
+          fi
+
+      - name: Check out the tag
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      # A release comes only from main's history, whoever pushed the tag.
+      - name: Check the tag is on main
+        run: |
+          git fetch --no-tags origin main:refs/remotes/origin/main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::the tagged commit $GITHUB_SHA is not on main"
+            exit 1
+          fi
+
+      # SemVer from the Conventional Commits since the last final release (scripts/release-version.sh): a tag below what they call for fails before anything is built. The script prints only tag names and counts.
+      - name: Check the version matches the changes
+        env:
+          TAG: ${{ github.ref_name }}
+        run: bash scripts/release-version.sh "$TAG" "$GITHUB_SHA"
+
+      # The channel reports its own version from src/manifest (major.minor.build) and package.json: both must be the tag's MAJOR.MINOR.PATCH, so a build never ships under another version than its tag.
+      - name: Check the manifest and package.json carry the tag's version
+        env:
+          BASE: ${{ steps.tag.outputs.base }}
+        run: |
+          set -euo pipefail
+          manifest="$(sed -n 's/^major_version=//p;s/^minor_version=//p;s/^build_version=//p' src/manifest | paste -sd. -)"
+          package="$(node -p "require('./package.json').version")"
+          if [ "$manifest" != "$BASE" ] || [ "$package" != "$BASE" ]; then
+            echo "::error::src/manifest says $manifest and package.json says $package, but the tag is for $BASE; set both to $BASE on main first"
+            exit 1
+          fi
+
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: lts/*
+
+      - name: Install
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Package
+        id: zip
+        run: |
+          set -euo pipefail
+          npm run package
+          test -s out/StationBreak-Roku.zip
+          echo "zip-sha256=$(sha256sum out/StationBreak-Roku.zip | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: internal-release-package
+          path: out/StationBreak-Roku.zip
+          retention-days: 7
+          if-no-files-found: error
+
+  # Holds the write permission and no checkout: it only checks the zip against the hash `build` recorded, then makes the draft.
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download the package
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: internal-release-package
+          path: ${{ runner.temp }}/package
+
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          ZIP_SHA256: ${{ needs.build.outputs.zip-sha256 }}
+          PACKAGE_DIR: ${{ runner.temp }}/package
+        run: |
+          set -euo pipefail
+          zip="$PACKAGE_DIR/StationBreak-Roku.zip"
+          actual="$(sha256sum "$zip" | cut -d' ' -f1)"
+          if [ "$actual" != "$ZIP_SHA256" ]; then
+            echo "::error::the downloaded package does not match the hash the build recorded"
+            exit 1
+          fi
+          prerelease=()
+          if [[ "$TAG" == *-* ]]; then prerelease=(--prerelease); fi
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft "${prerelease[@]}" --verify-tag --title "$TAG" --generate-notes \
+            "$zip#StationBreak-Roku-$TAG.zip (unsigned package)"

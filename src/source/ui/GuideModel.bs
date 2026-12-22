@@ -3,6 +3,8 @@
 ' feature/guide (GuideModel.kt, GuideFocus.kt, GuideViewModel.kt `back()`), feature/live (FlipOrder.kt, LiveTimings.kt, Banners.kt) and
 ' spec 17, so it is tested headless (tests/guidemodel.test.brs). The components in src/components only draw what this decides.
 '
+' Needs ChannelMarks.bs.
+'
 ' The input is the lineup DemoLineup.bs describes (the shape the engine will hand over). Times are milliseconds since the Unix epoch
 ' held as Doubles (whole numbers, exact to 2^53; a real timestamp is about 1.76e12, past 32 bits). Nothing here goes through Int() or
 ' CDbl; use 0# + value to widen. Do not rely on short-circuit and/or: every guard is a nested if.
@@ -238,17 +240,39 @@ function GuideStationBreak() as string
     return "Station break"
 end function
 
-' "S2 E5 - Title" for an episode that has a season and an episode number, else its title.
+' Fire's words (feature/guide strings.xml): a slate is "Off the air" (its plate is the capitals), a programme whose item left the library is "Removed", and an empty guide says "Nothing on the guide yet".
+function GuideOffAirText() as string
+    return "Off the air"
+end function
+
+function GuideRemovedText() as string
+    return "Removed"
+end function
+
+function GuideEmptyText() as string
+    return "Nothing on the guide yet"
+end function
+
+' The episode line, as Fire's ProgramText.episodeLine: "S2 E5 · Title" (a middle dot), "S2 · Title" or "E5 · Title" with only one of the numbers, the title alone with neither; nothing for a movie and for an episode with no
+' series name (then the title is already the cell's title).
 function GuideEpisodeLine(info as object) as string
-    if info.kind = "episode"
-        if info.season <> invalid
-            if info.episode <> invalid
-                return "S" + info.season.toStr() + " E" + info.episode.toStr() + " - " + info.title
-            end if
-        end if
-        return info.title
+    if info.kind <> "episode"
+        return ""
     end if
-    return ""
+    if not GuideIsString(info.seriesName)
+        return ""
+    end if
+    dot = " " + Chr(183) + " "
+    hasSeason = info.season <> invalid
+    hasEpisode = info.episode <> invalid
+    if hasSeason and hasEpisode
+        return "S" + info.season.toStr() + " E" + info.episode.toStr() + dot + info.title
+    else if hasSeason
+        return "S" + info.season.toStr() + dot + info.title
+    else if hasEpisode
+        return "E" + info.episode.toStr() + dot + info.title
+    end if
+    return info.title
 end function
 
 ' The display title: the series name for an episode of a known series, else the item's own title.
@@ -271,7 +295,7 @@ function GuideCellOf(segment as object, channelId as string, items as object, fr
         shownEnd = toMs
     end if
     kind = "slate"
-    title = "Off air"
+    title = UCase(GuideOffAirText())
     subtitle = ""
     overview = ""
     if segment.isBreak
@@ -289,7 +313,7 @@ function GuideCellOf(segment as object, channelId as string, items as object, fr
             end if
         else
             kind = "unavailable"
-            title = "Unavailable"
+            title = GuideRemovedText()
         end if
     end if
     return {
@@ -335,9 +359,11 @@ function GuideBuildModel(lineup as object, nowMs as double, spanMs as double) as
         if channel.hidden = invalid
             row = {
                 channelId: channel.id,
-                number: channel.number,
+                number: MarkNumberOf(channel.number),
                 name: channel.name,
                 identity: channel.lookup("identity"),
+                markKey: MarkKeyOfChannel(channel),
+                initials: "",
                 cells: GuideCellsOf(channel, items, origin, windowEnd)
             }
             position = rows.count()
@@ -353,6 +379,19 @@ function GuideBuildModel(lineup as object, nowMs as double, spanMs as double) as
                     position = 0
                 end if
             end while
+        end if
+    end for
+    ' The marks' initials are worked out once over every row, so two channels in a band never share a pair they could be told apart by (MarkAssignInitials, Fire's assignInitials).
+    marked = []
+    for each row in rows
+        marked.push({ id: row.channelId, number: row.number, name: row.name })
+    end for
+    initials = MarkAssignInitials(marked)
+    for each row in rows
+        row.initials = "?"
+        found = initials.lookup(row.channelId)
+        if found <> invalid
+            row.initials = found
         end if
     end for
     return { originMs: origin, endMs: windowEnd, nowMs: nowMs, rows: rows, narrowBreakBelowMs: GuideNarrowBreakBelowMs() }
@@ -756,14 +795,19 @@ function GuideStateOf(focus as dynamic, viewportStartMs as double, firstVisibleR
     return { focus: focus, viewportStartMs: viewportStartMs, firstVisibleRow: firstVisibleRow, onMenu: onMenu, onChannel: false }
 end function
 
-' The entries of the menu row, left to right: Channels (channel management, spec 21: the first entry of the menu area, the reference's
+' The entries of the menu sheet, top to bottom: Channels (channel management, spec 21: the first entry of the menu area, the reference's
 ' owner answer 4), Libraries (the library choice, Roku item 3 slice 6: Fire's Settings > Libraries), Sign out, then Exit.
 function GuideMenuItems() as object
-    return GuideMenuItemsFor(GuideUpdateChipOn())
+    return ["channels", "settings", "exit"]
 end function
 
-' THE SWITCH of the open guide's minute-aligned clock (the top clock and the Now marker): true re-reads the clock at each minute boundary while the guide is open (LiveScene's guideClockTimer); false leaves it to the lineup tick as before (it then
-' lagged the wall clock by up to a minute plus the build, the device showed 3:21 at 3:23).
+' The rows of the Settings sheet (Fire's GuideSettingsSheet.kt), top to bottom, with or without the Update library row: Libraries and Update library (Library), the User guide (Help), Sign out (Account).
+function GuideSettingsItems() as object
+    return GuideSettingsItemsFor(GuideUpdateChipOn())
+end function
+
+' THE SWITCH of the open guide's minute-aligned clock (the top clock and the Now marker): true re-reads the clock at each minute boundary while the guide is open (LiveScene's guideClockTimer); false leaves it to the lineup tick (it then lagged the wall clock by up to a minute plus the build, the device showed 3:21 at 3:23). False is NOT a byte-identical revert: the CInt fix in LiveScene's onLineup (the clock's own seconds)
+' and the overlay's redraw on a new nowSeconds stay on.
 function GuideClockTimerOn() as boolean
     return true
 end function
@@ -777,29 +821,172 @@ function GuideNextMinuteDelayMs(nowMs as double) as double
     return 60000# - GuideFloorMod(nowMs, 60000#)
 end function
 
+' The delay of the open guide's clock timer: the next minute boundary (GuideNextMinuteDelayMs, already at least 1 ms) with a 20 ms margin, so a fire never lands back to back with the one before. The margin is a safety, not what keeps the delay positive.
+function GuideClockDelayMs(nowMs as double) as double
+    delayMs = GuideNextMinuteDelayMs(nowMs)
+    if delayMs < 20#
+        return 20#
+    end if
+    return delayMs
+end function
+
+' How long until the open guide's grid next needs to move (Fire's GuideRebuild.kt nextTickDelayMs, with a 20 ms margin Fire's 1 ms floor does not have, on purpose): the next whole minute, or the end of the nearest block in the viewport if that comes first, so a
+' programme ending is seen when it ends. A block's tick is at its end rounded up to a whole second plus the margin: the build reads whole seconds. The clock text re-aligns itself at each fire; the grid does not, so a tick that still misses an end is caught by
+' GuideModelStale. A model that is not there, or a clock that is not a time, gives the minute.
+function GuideNextTickDelayMs(model as dynamic, viewportStartMs as double, nowMs as double) as double
+    best = GuideClockDelayMs(nowMs)
+    if type(model) <> "roAssociativeArray"
+        return best
+    end if
+    if not model.doesExist("rows")
+        return best
+    end if
+    viewportEndMs = viewportStartMs + GuideViewportSpanMs()
+    for each row in model.rows
+        for each cell in row.cells
+            if cell.endMs > nowMs and cell.startMs < viewportEndMs
+                ' The tick comes at the end rounded UP to a whole second (the lineup build reads whole seconds, so an earlier one would still see the block on air) and 20 ms after (a timer that wakes slightly early is not asked to retry).
+                untilEnd = GuideFloorDiv(cell.endMs + 999#, 1000#) * 1000# - nowMs + 20#
+                if untilEnd < best
+                    best = untilEnd
+                end if
+            end if
+        end for
+    end for
+    if best < 20#
+        return 20#
+    end if
+    return best
+end function
+
+' Whether the model missed a block end: a cell ended after the model's own moment (its nowMs) and a build that reads whole seconds, at `clockSeconds`, can already see it. The scene retries each second, with no rebuild gap, until a rebuild lands (the tick woke early, the
+' lineup task was busy, or the model was built before the end).
+function GuideModelStale(model as dynamic, clockSeconds as integer) as boolean
+    if type(model) <> "roAssociativeArray"
+        return false
+    end if
+    if not model.doesExist("rows") or not model.doesExist("nowMs")
+        return false
+    end if
+    seenMs = (0# + clockSeconds) * 1000#
+    for each row in model.rows
+        for each cell in row.cells
+            if cell.endMs > model.nowMs and GuideFloorDiv(cell.endMs + 999#, 1000#) * 1000# <= seenMs
+                return true
+            end if
+        end for
+    end for
+    return false
+end function
+
+' The delay of the next retry of a stale model, or 0 to stop retrying: a second each, at most 5 in a row, then the normal tick (a task that never lands, or a result the scene's gate drops, must not make the open guide build the whole lineup every second).
+' The scene counts the tries and resets the count when the model is replaced or the guide opens.
+function GuideStaleRetryDelayMs(isStale as boolean, retriesSoFar as integer) as double
+    if not isStale or retriesSoFar >= 5
+        return 0#
+    end if
+    return 1000#
+end function
+
+' Whether a type NAME can be a time in milliseconds held in the scene: a Double or LongInteger, or the boxed Float name `roFloat` that a device gives a Double read back from a container (exact: device probes, Roku #74); an unboxed Float and an Integer are not.
+function GuideIsTimeKind(kind as string) as boolean
+    return kind <> "Float" and (kind = "Double" or kind = "roDouble" or kind = "LongInteger" or kind = "roLongInteger" or kind = "roFloat")
+end function
+
+' When the 60 s timer should next fire after the guide closes (it is stopped while the guide is open, the guide's tick doing the rebuilds): the time left of the 60 s since the last rebuild, from 1 s to the whole 60 s, so the lineup and the banner are never more than a minute old.
+function GuideTickRestartMs(lastMs as dynamic, nowMs as double) as double
+    if not GuideIsTimeKind(type(lastMs))
+        return 60000#
+    end if
+    if lastMs - lastMs <> 0# or nowMs < lastMs
+        return 60000#
+    end if
+    left = 60000# - (nowMs - lastMs)
+    if left < 1000#
+        return 1000#
+    end if
+    return left
+end function
+
+' Whether the model is rebuilt now: when it never was (or the last time is not a time, or the monotonic clock went back), or at least `gapMs` after the last rebuild. The open guide's tick uses 5 s and the 60 s timer's tick 50 s, so the two never rebuild twice together.
+function GuideRebuildDue(lastMs as dynamic, nowMs as double, gapMs as double) as boolean
+    if not GuideIsTimeKind(type(lastMs))
+        return true
+    end if
+    if lastMs - lastMs <> 0# or nowMs < lastMs
+        return true
+    end if
+    return nowMs - lastMs >= gapMs
+end function
+
 ' THE SWITCH of the Update library chip (Roku item 4, PR 5): true shows it in the menu row, false hides it (the menu is then Channels, Libraries, Sign out, Exit, as before).
 function GuideUpdateChipOn() as boolean
     return true
 end function
 
 ' The menu row's entries with or without the Update library chip, in order.
-function GuideMenuItemsFor(withUpdate as boolean) as object
+function GuideSettingsItemsFor(withUpdate as boolean) as object
     if withUpdate
-        return ["channels", "libraries", "update", "signOut", "exit"]
+        return ["libraries", "update", "userGuide", "signOut"]
     end if
-    return ["channels", "libraries", "signOut", "exit"]
+    return ["libraries", "userGuide", "signOut"]
 end function
 
-' The focused entry of the menu row: "channels", "libraries", "update", "signOut" or "exit". A state without the field is on Channels, where Fire's menu opens (GuideViewModel.back opens its sheet on Channels): never on Exit, so a stray OK on a fresh
+' Whether the Settings sheet is open over the guide (the menu's Settings entry, OK). A state without the field is not.
+function GuideSettingsOpen(state as object) as boolean
+    if not state.onMenu
+        return false
+    end if
+    open = state.lookup("settings")
+    if Type(open) = "Boolean" or Type(open) = "roBoolean"
+        return open
+    end if
+    return false
+end function
+
+' The entries of the sheet that is showing: the Settings rows while it is open, else the menu's.
+function GuideItems(state as object) as object
+    if GuideSettingsOpen(state)
+        return GuideSettingsItems()
+    end if
+    return GuideMenuItems()
+end function
+
+' A state on the menu (or its Settings sheet) at one entry, over the same grid position.
+function GuideMenuStateAt(state as object, item as string, settings as boolean) as object
+    out = GuideStateOf(state.focus, state.viewportStartMs, state.firstVisibleRow, true)
+    out.menuItem = item
+    if settings
+        out.settings = true
+    end if
+    return out
+end function
+
+' The focused entry of the menu row: "channels", "libraries", "update", "userGuide", "signOut" or "exit". A state without the field is on Channels, where Fire's menu opens (GuideViewModel.back opens its sheet on Channels): never on Exit, so a stray OK on a fresh
 ' menu cannot leave the app. Libraries (Fire's Settings, which it opens with no grid) is never a default: the Back path sets it explicitly when there is no grid.
 function GuideMenuItem(state as object) as string
     item = state.lookup("menuItem")
-    for each name in GuideMenuItems()
+    for each name in GuideItems(state)
         if GuideStrEq(item, name)
             return name
         end if
     end for
+    if GuideSettingsOpen(state)
+        return "libraries"
+    end if
     return "channels"
+end function
+
+' Whether the user guide screen (the QR code of the public guide, over the sheet) is showing. A state without the field is not.
+function GuideUserGuideShown(state as object) as boolean
+    if not state.onMenu
+        return false
+    end if
+    shown = state.lookup("userGuide")
+    if Type(shown) = "Boolean" or Type(shown) = "roBoolean"
+        return shown
+    end if
+    return false
 end function
 
 ' Whether the focus is on the channel column of its row rather than its cell (the reference's channel column, #631). A state without
@@ -861,6 +1048,18 @@ function GuideIsAway(model as object, state as object, playingChannelId as dynam
     return not (state.focus.channelId = playing.channelId and state.focus.cellStartMs = playing.cellStartMs)
 end function
 
+' What OK does on a cell, as Fire's select does (GuideViewModel.selectCell, the hint kinds of GuideScreen.hintKindOf): "watch" on a cell on air now (a slate or a break too: OK changes to its channel), "watchChannel" on a programme that has not begun or has
+' ended but is still on the grid (the channel plays what is on now), and "none" on a later slate, break or unavailable cell, which has nothing to watch.
+function GuideOkKind(cell as object, nowMs as double) as string
+    if cell.startMs <= nowMs and nowMs < cell.endMs
+        return "watch"
+    end if
+    if cell.kind = "program"
+        return "watchChannel"
+    end if
+    return "none"
+end function
+
 ' What Back does in the guide, one step outwards (the reference's GuideViewModel.back, without the info overlay or the channel column):
 '   "toPlaying"  from a cell that is not the playing channel's cell on air now: to that cell, the grid back at now
 '   "toMenu"     from that cell (or when there is none to go to): to the menu row, on Channels (Libraries with no grid), as Fire opens its menu
@@ -885,6 +1084,18 @@ function GuideSceneBack(guideOpen as boolean) as string
     return "openGuide"
 end function
 
+' One Back key event at the live screen, given whether its press was already taken here and is still held: "release" (the release of a press this screen took: consumed, nothing acts), "swallow" (a repeat of that press: consumed, nothing acts) or "act" (anything else: the scene's own ladder). As Fire's BackKey.kt (v1.0.0): "a held Back acts once, so a held Back never runs on from the info to the banner to the guide and out of live TV".
+' Roku's key event carries no repeat flag, so (as InfoPanelSwallowsKey for Right) a press while `held` is a repeat and the release is the signal. Fire acts on the release itself; Roku cannot: a Back that opens the guide moves the focus there, so its release never reaches the scene, and a release alone is a leftover of a press an overlay took, which must not act. So Roku acts on the press and consumes the rest of it.
+function LiveBackStep(held as boolean, key as string, press as boolean) as string
+    if key <> "back" or not held
+        return "act"
+    end if
+    if press
+        return "swallow"
+    end if
+    return "release"
+end function
+
 function GuideNoAction() as object
     return { kind: "none", channelId: invalid }
 end function
@@ -892,36 +1103,53 @@ end function
 ' One key press in the open guide: { state, action }. key is a Roku key name ("up", "down", "left", "right", "OK", "back",
 ' "options"). action.kind is "none", "tune" (with channelId: OK on the cell on air now), "close" (hide the guide, back to the picture)
 ' or "exit" (leave live TV).
-'  - On the grid: arrows move (see GuideMove, GuideViewportStart); OK on a programme that is on air now tunes its channel; OK on a later
-'    cell, a slate or an unavailable cell does nothing (the reference opens an info overlay for a later programme; not built yet).
-'  - On the menu row (Channels, Libraries, Update library, Sign out, Exit; Back opens it on Channels): Left and Right move one entry, OK does the focused one, Back exits (Fire: Back again leaves a menu Back opened), Down returns to the playing cell, Up does nothing.
+'  - On the grid: arrows move (see GuideMove, GuideViewportStart); OK tunes the cell's channel as Fire's select does (GuideOkKind): a cell on air now (a slate too), or a programme that
+'    has not begun or has ended but is still on the grid (the channel plays what is on now); a later slate, break or unavailable cell does nothing.
+'  - On the menu row (Channels, Libraries, Update library, Sign out, Exit; Back opens it on Channels): Up and Down move one entry, OK does the focused one, Back exits (Fire: Back again leaves a menu Back opened), Right returns to the playing cell, Left does nothing.
 function GuideStateKey(model as object, state as object, key as string, playingChannelId as dynamic, nowMs as double) as object
     none = GuideNoAction()
     if key = "options"
         return { state: state, action: { kind: "close", channelId: invalid } }
     end if
+    if GuideUserGuideShown(state)
+        ' Fire's user guide screen (GuideUserGuide.kt guideKey): OK and Back return to the sheet on its row; every other key is kept and does nothing.
+        if key = "OK" or key = "back"
+            return { state: GuideMenuStateAt(state, "userGuide", true), action: none }
+        end if
+        return { state: state, action: none }
+    end if
     if state.onMenu
-        ' The menu row holds Channels, Libraries, Update library, Sign out, then Exit (Back opens the row on Channels, Libraries with no grid). Left and Right move one entry, stopping at the ends; OK
+        ' The menu row holds Channels, Libraries, Update library, User guide, Sign out, then Exit (Back opens the row on Channels, Libraries with no grid). Up and Down move one entry, stopping at the ends; Right goes back to the grid; OK
         ' does the focused one; Back exits from any.
-        if key = "left" or key = "right"
-            items = GuideMenuItems()
+        if key = "up" or key = "down"
+            items = GuideItems(state)
             at = 0
             for index = 0 to items.count() - 1
                 if items[index] = GuideMenuItem(state)
                     at = index
                 end if
             end for
-            if key = "left" and at > 0
+            if key = "up" and at > 0
                 at = at - 1
-            else if key = "right" and at < items.count() - 1
+            else if key = "down" and at < items.count() - 1
                 at = at + 1
             end if
-            moved = GuideStateOf(state.focus, state.viewportStartMs, state.firstVisibleRow, true)
-            moved.menuItem = items[at]
-            return { state: moved, action: none }
+            return { state: GuideMenuStateAt(state, items[at], GuideSettingsOpen(state)), action: none }
+        end if
+        if key = "OK" and GuideMenuItem(state) = "userGuide"
+            shown = GuideMenuStateAt(state, "userGuide", true)
+            shown.userGuide = true
+            return { state: shown, action: none }
         end if
         if key = "OK" and GuideMenuItem(state) = "signOut"
             return { state: state, action: { kind: "signOut", channelId: invalid } }
+        end if
+        if key = "OK" and GuideMenuItem(state) = "settings"
+            return { state: GuideMenuStateAt(state, "libraries", true), action: none }
+        end if
+        if key = "back" and GuideSettingsOpen(state)
+            ' Fire's Back on its Settings sheet: back to the menu, on Settings.
+            return { state: GuideMenuStateAt(state, "settings", false), action: none }
         end if
         if key = "OK" and GuideMenuItem(state) = "channels"
             return { state: state, action: { kind: "channels", channelId: invalid } }
@@ -935,7 +1163,8 @@ function GuideStateKey(model as object, state as object, key as string, playingC
         if key = "OK" or key = "back"
             return { state: state, action: { kind: "exit", channelId: invalid } }
         end if
-        if key = "down"
+        if key = "right"
+            ' The sheet is a column at the left (Fire's LeftSheet): Right is toward the grid, so it goes back to it. Fire closes its sheet with Menu or Back; here Back is the exit and the guide's own key hides the guide.
             playing = GuidePlayingFocus(model, playingChannelId, nowMs)
             if playing <> invalid
                 return { state: GuideStateShowing(model, playing), action: none }
@@ -957,10 +1186,9 @@ function GuideStateKey(model as object, state as object, key as string, playingC
             return { state: GuideStateShowing(model, GuidePlayingFocus(model, playingChannelId, nowMs)), action: none }
         end if
         ' Back opens the menu row on Channels; with no grid on Libraries, where the libraries are chosen again (Fire's Settings): the entry is set, never left to default to Exit.
-        opened = GuideStateOf(state.focus, state.viewportStartMs, state.firstVisibleRow, true)
-        opened.menuItem = "channels"
+        opened = GuideMenuStateAt(state, "channels", false)
         if state.focus = invalid
-            opened.menuItem = "libraries"
+            opened.menuItem = "settings"
         end if
         return { state: opened, action: none }
     end if
@@ -975,12 +1203,8 @@ function GuideStateKey(model as object, state as object, key as string, playingC
         end if
         if found <> invalid
             cell = model.rows[found.row].cells[found.cell]
-            if cell.kind = "program"
-                if cell.startMs <= nowMs
-                    if nowMs < cell.endMs
-                        return { state: state, action: { kind: "tune", channelId: cell.channelId } }
-                    end if
-                end if
+            if GuideOkKind(cell, nowMs) <> "none"
+                return { state: state, action: { kind: "tune", channelId: cell.channelId } }
             end if
         end if
         return { state: state, action: none }
@@ -1048,50 +1272,92 @@ function GuideStateRefresh(model as object, state as object, playingChannelId as
 end function
 
 ' The hint row: what OK and Back do from here, so leaving live TV is never a surprise (the reference's GuideScreen hints).
+' Fire's back hints (GuideHints.kt backHintOf, strings guide_hint_playing / guide_hint_open_menu / guide_hint_exit / guide_hint_programs): the key, then what it does. Fire's key cap for the channel column is the right arrow (Right or Back).
+function GuideHintBackPlaying() as string
+    return "Back  To what's playing"
+end function
+
+function GuideHintBackOpenMenu() as string
+    return "Back  Open the menu"
+end function
+
+function GuideHintBackExit() as string
+    return "Back  Exit live TV"
+end function
+
+function GuideHintBackPrograms() as string
+    return "Right  Back to programmes"
+end function
+
+' Back's words on the sheet: the menu's Back exits, the Settings sheet's goes back to the menu.
+function GuideHintBackOfSheet(state as object) as string
+    if GuideSettingsOpen(state)
+        return "Back  Back to the menu"
+    end if
+    return GuideHintBackExit()
+end function
+
 function GuideHints(model as object, state as object, playingChannelId as dynamic, nowMs as double) as object
-    hints = { ok: "", back: "Back  To the menu", close: "*  Hide guide" }
+    hints = { ok: "", back: GuideHintBackOpenMenu(), close: "*  Hide guide" }
     if state.onMenu and GuideMenuItem(state) = "channels"
         hints.ok = "OK  Channels"
-        hints.back = "Back  Exit live TV"
+        hints.back = GuideHintBackOfSheet(state)
+        return hints
+    end if
+    if state.onMenu and GuideMenuItem(state) = "settings"
+        hints.ok = "OK  Settings"
+        hints.back = GuideHintBackOfSheet(state)
         return hints
     end if
     if state.onMenu and GuideMenuItem(state) = "libraries"
         hints.ok = "OK  Libraries"
-        hints.back = "Back  Exit live TV"
+        hints.back = GuideHintBackOfSheet(state)
         return hints
     end if
     if state.onMenu and GuideMenuItem(state) = "update"
         hints.ok = "OK  Update library"
-        hints.back = "Back  Exit live TV"
+        hints.back = GuideHintBackOfSheet(state)
+        return hints
+    end if
+    if GuideUserGuideShown(state)
+        hints.ok = "OK  Back to the menu"
+        hints.back = "Back  Back to the menu"
+        return hints
+    end if
+    if state.onMenu and GuideMenuItem(state) = "userGuide"
+        hints.ok = "OK  User guide"
+        hints.back = GuideHintBackOfSheet(state)
         return hints
     end if
     if state.onMenu and GuideMenuItem(state) = "signOut"
         hints.ok = "OK  Sign out"
-        hints.back = "Back  Exit live TV"
+        hints.back = GuideHintBackOfSheet(state)
         return hints
     end if
     if state.onMenu
         hints.ok = "OK  Exit live TV"
-        hints.back = "Back  Exit live TV"
+        hints.back = GuideHintBackOfSheet(state)
         return hints
     end if
-    if GuideIsOnChannel(state) and GuideIndexOf(model, state.focus) <> invalid
-        hints.ok = "OK  Watch"
-        hints.back = "Back  To the programmes"
+    if GuideIsOnChannel(state)
+        ' Fire's backHintOf keys the "Back to programmes" words on the channel column alone; OK needs a cell to act on.
+        hints.back = GuideHintBackPrograms()
+        if GuideIndexOf(model, state.focus) <> invalid
+            hints.ok = "OK  Watch"
+        end if
         return hints
     end if
     if GuideIsAway(model, state, playingChannelId, nowMs)
-        hints.back = "Back  To what's playing"
+        hints.back = GuideHintBackPlaying()
     end if
     found = GuideIndexOf(model, state.focus)
     if found <> invalid
         cell = model.rows[found.row].cells[found.cell]
-        if cell.kind = "program"
-            if cell.startMs <= nowMs
-                if nowMs < cell.endMs
-                    hints.ok = "OK  Watch"
-                end if
-            end if
+        okKind = GuideOkKind(cell, nowMs)
+        if okKind = "watch"
+            hints.ok = "OK  Watch"
+        else if okKind = "watchChannel"
+            hints.ok = "OK  Watch channel"
         end if
     end if
     return hints
@@ -1100,18 +1366,25 @@ end function
 ' ------------------------------------------------------------------------------------------------------------------------------
 ' Text. A clock is utcOffsetMinutes from UTC (minus five hours is -300); the times read as 12-hour, as in the reference ("8:12 PM").
 
-function GuideClockText(ms as double, utcOffsetMinutes as integer) as string
+function GuideMinuteOfDay(ms as double, utcOffsetMinutes as integer) as integer
     localMs = ms + (0# + utcOffsetMinutes) * 60000#
     ' The minute of the day is FLOORED, as Fire's clocks are (ProgramText.slot's DateTimeFormatter "h:mm a" and StanScreen's DateFormat.getTimeFormat read the time's minute field, they never round). Not Int(), Fix() or CInt() of a Double
     ' division: on a device those take a Float (24 bits, JfWire.bs "Whole-number maths on Doubles", device sweep 2026-11-13), so 23:59:59.999 could round up to 1440, hour 24, "12:00 PM" (the headless tests cannot show it).
     ' GuideFloorDiv is exact on a Double; the result is a whole number below 1440 (GuideFloorMod is below a day), so CInt of it is lossless.
     minuteOfDay = CInt(GuideFloorDiv(GuideFloorMod(localMs, GuideDayMs()), 60000#))
+    return minuteOfDay
+end function
+
+' The hour (0 to 23) of the local time of ms.
+function GuideHour24(ms as double, utcOffsetMinutes as integer) as integer
+    return GuideMinuteOfDay(ms, utcOffsetMinutes) \ 60
+end function
+
+' "8:30" (12-hour, no leading zero on the hour, no meridiem).
+function GuideClockPlain(ms as double, utcOffsetMinutes as integer) as string
+    minuteOfDay = GuideMinuteOfDay(ms, utcOffsetMinutes)
     hour24 = minuteOfDay \ 60
     minute = minuteOfDay - hour24 * 60
-    suffix = "AM"
-    if hour24 >= 12
-        suffix = "PM"
-    end if
     hour12 = hour24 mod 12
     if hour12 = 0
         hour12 = 12
@@ -1120,11 +1393,35 @@ function GuideClockText(ms as double, utcOffsetMinutes as integer) as string
     if minute < 10
         minuteText = "0" + minuteText
     end if
-    return hour12.toStr() + ":" + minuteText + " " + suffix
+    return hour12.toStr() + ":" + minuteText
 end function
 
+function GuideClockText(ms as double, utcOffsetMinutes as integer) as string
+    suffix = "AM"
+    if GuideHour24(ms, utcOffsetMinutes) >= 12
+        suffix = "PM"
+    end if
+    return GuideClockPlain(ms, utcOffsetMinutes) + " " + suffix
+end function
+
+' Fire's ProgramText.slot: "8:00 – 8:30 PM" with an en dash between spaces; the first time carries its meridiem only when the two halves of the day differ (hour below 12 against not): "11:30 AM – 12:00 PM", "11:30 PM – 12:00 AM".
 function GuideRangeText(startMs as double, endMs as double, utcOffsetMinutes as integer) as string
-    return GuideClockText(startMs, utcOffsetMinutes) + " - " + GuideClockText(endMs, utcOffsetMinutes)
+    dash = " " + Chr(8211) + " "
+    sameHalf = (GuideHour24(startMs, utcOffsetMinutes) < 12) = (GuideHour24(endMs, utcOffsetMinutes) < 12)
+    first = GuideClockText(startMs, utcOffsetMinutes)
+    if sameHalf
+        first = GuideClockPlain(startMs, utcOffsetMinutes)
+    end if
+    return first + dash + GuideClockText(endMs, utcOffsetMinutes)
+end function
+
+' Fire's ProgramText.slotOn: the slot with the weekday in front when the programme starts on another local day than `todayMs` ("Tue 1:00 – 1:30 AM"): a guide cell can be tomorrow's, and a bare time would read as today's.
+function GuideSlotOn(startMs as double, endMs as double, todayMs as double, utcOffsetMinutes as integer) as string
+    range = GuideRangeText(startMs, endMs, utcOffsetMinutes)
+    if GuideDayDelta(startMs, todayMs, utcOffsetMinutes) = 0
+        return range
+    end if
+    return GuideWeekdayText(startMs, utcOffsetMinutes) + " " + range
 end function
 
 function GuideLocalDay(ms as double, utcOffsetMinutes as integer) as double
@@ -1161,16 +1458,103 @@ function GuideTicks(viewportStartMs as double, spanMs as double, utcOffsetMinute
 end function
 
 ' The banner for a channel at nowMs (the reference's Banners.kt, spec 17 P6): { numberText, name, title, subtitle, rangeText,
-' progress, nextText }. title is what is on (the series name for an episode), subtitle the "S2 E5 - Title" line, rangeText the
-' programme's whole slot, progress how far through it now is (0 to 1), nextText "Next: Title at 9:00 PM" for the next programme (a
-' slate is skipped), or "" when none follows. A slate reads "Off air" and "Until <end>". With nothing on, title is "".
+' progress, nextText }. title is what is on (the series name for an episode), subtitle the "S2 E5 · Title" line, rangeText the
+' programme's whole slot, progress how far through it now is (0 to 1), nextText "Up next: Title at 9:00 PM" for the next programme (a
+' slate is skipped), or "" when none follows. Only a programme has a title (as Fire's bannerFor, which titles only a programme with its info: a slate, a station break and a removed programme have none); every airing shows its slot and progress. With nothing on, title is "".
+' The channel number as Fire's banner writes it (CableBanner.kt channelNumber: %02d): two digits at the least.
+function GuideBannerNumberText(number as integer) as string
+    text = number.toStr()
+    if number >= 0 and number < 10
+        return "0" + text
+    end if
+    return text
+end function
+
+' The width of the banner's bar fill over a track `fullPx` wide, read defensively from the banner info: a number from 0 to 1 is a fraction of the track, anything else (missing, a string, out of range, NaN) is no fill.
+function GuideBannerFill(progress as dynamic, fullPx as integer) as integer
+    kind = type(progress)
+    if kind <> "Double" and kind <> "roDouble" and kind <> "Float" and kind <> "roFloat" and kind <> "Integer" and kind <> "roInt" and kind <> "roInteger"
+        return 0
+    end if
+    value = 0# + progress
+    if value >= 0# and value <= 1#
+        return GuideProgressWidth(value, fullPx)
+    end if
+    return 0
+end function
+
+' The banner's number label is as wide as its text (Fire's number is a Text with no fixed width: CableBanner.kt BannerRow); the name starts after the measured width and a 12 px gap (from the number's x, 128), but never left of 290, where it always was
+' (so a 2-digit number leaves the layout as it was) and never right of 560. A width that is not a number, or not laid out yet (0), gives 290. The scene measures after the text is laid out (see ChannelBanner.bs) and measures again after a short delay.
+function GuideBannerNameX(numberWidth as dynamic) as integer
+    kind = type(numberWidth)
+    if kind <> "Integer" and kind <> "roInt" and kind <> "roInteger" and kind <> "Float" and kind <> "roFloat" and kind <> "Double" and kind <> "roDouble"
+        return 290
+    end if
+    width = 0# + numberWidth
+    if width <= 0# or width - width <> 0#
+        return 290
+    end if
+    x = 128 + Int(width + 0.999#) + 12
+    if x < 290
+        return 290
+    end if
+    if x > 560
+        return 560
+    end if
+    return x
+end function
+
+' Where the guide's three detail lines (the channel line, the title, the subtitle) start and how wide they are when the channel box's mark is `shift` px wide (0 without it): they move right by the shift and keep their right edges, the channel
+' line's at 796 (the clock label starts at 800), the title's and the subtitle's at 1136. { channelLine, title, subtitle }, each { x, width }.
+function GuideDetailLines(shift as integer) as object
+    return {
+        channelLine: { x: 96 + shift, width: 700 - shift },
+        title: { x: 96 + shift, width: 1040 - shift },
+        subtitle: { x: 96 + shift, width: 1040 - shift }
+    }
+end function
+
+' The banner's mark (Fire's ChannelMarkBox, 100 x 56 px) sits before the number: the number and the name start this much further right.
+function GuideBannerMarkShift() as integer
+    return 112
+end function
+
+' Where the banner's name starts with the mark before the number: GuideBannerNameX plus the mark's shift, never right of 672 (560 plus the shift: the range label starts at 1060).
+function GuideBannerNameXWithMark(numberWidth as dynamic) as integer
+    return GuideBannerNameX(numberWidth) + GuideBannerMarkShift()
+end function
+
+' The name label's width: from its x up to 12 px before the range label (x 1060). The x is at most 672 with the mark (560 plus its 112 px shift, GuideBannerNameXWithMark), so this is at least 376.
+function GuideBannerNameWidth(nameX as integer) as integer
+    return 1048 - nameX
+end function
+
+' Whether a banner title is shown: a non-empty text (an invalid or other-typed title is none). The ONE rule for the title label's visibility and for where the subtitle sits.
+function GuideBannerHasTitle(title as dynamic) as boolean
+    if GuideIsString(title)
+        return title <> ""
+    end if
+    return false
+end function
+
+' Where the banner's subtitle sits: under the title, or in the title's own place when there is no title (Fire collapses that row: the banner of a slate, a station break or a removed programme has none).
+function GuideBannerSubtitleY(title as dynamic) as integer
+    if GuideBannerHasTitle(title)
+        return 914
+    end if
+    return 868
+end function
+
 function GuideBannerFor(lineup as object, channel as object, nowMs as double, utcOffsetMinutes as integer) as object
     banner = {
-        numberText: channel.number.toStr(),
+        numberText: GuideBannerNumberText(channel.number),
         name: channel.name,
+        markKey: MarkKeyOfChannel(channel),
+        initials: MarkInitialsOf(channel.name),
         title: "",
         subtitle: "",
         rangeText: "",
+        minutesLeft: "",
         progress: 0#,
         nextText: ""
     }
@@ -1192,19 +1576,22 @@ function GuideBannerFor(lineup as object, channel as object, nowMs as double, ut
     if onAir = invalid
         return banner
     end if
-    banner.title = onAir.title
-    banner.subtitle = onAir.subtitle
-    if onAir.kind = "slate" or onAir.kind = "break"
-        banner.rangeText = "Until " + GuideClockText(onAir.endMs, utcOffsetMinutes)
-    else
-        banner.rangeText = GuideRangeText(onAir.startMs, onAir.endMs, utcOffsetMinutes)
-        banner.progress = (nowMs - onAir.startMs) / (onAir.endMs - onAir.startMs)
+    ' Fire's bannerFor titles only a programme that has its info (titleOf(null) is null): a slate, a station break and a programme that left the library have no banner title.
+    banner.title = ""
+    if onAir.kind = "program"
+        banner.title = onAir.title
     end if
+    banner.subtitle = onAir.subtitle
+    ' Every airing's slot and progress, as Fire's banner draws them (bannerFor passes the block's times unchanged; BannerStrip, MetaLine and ProgressLine have no slate or break case).
+    banner.rangeText = GuideRangeText(onAir.startMs, onAir.endMs, utcOffsetMinutes)
+    ' Fire's BannerText.minutesLeft: the clock's minutes to the end counted from now (an airing on air has start <= now, so Fire's maxOf(now, start) is now), 1 min at the least.
+    banner.minutesLeft = GuideMinutesUntil(onAir.endMs, nowMs).toStr() + " min left"
+    banner.progress = (nowMs - onAir.startMs) / (onAir.endMs - onAir.startMs)
     for each cell in cells
         if banner.nextText = ""
             if cell.startMs >= onAir.endMs
                 if cell.kind = "program"
-                    banner.nextText = "Next: " + cell.title + " at " + GuideClockText(cell.startMs, utcOffsetMinutes)
+                    banner.nextText = "Up next: " + cell.title + " at " + GuideClockText(cell.startMs, utcOffsetMinutes)
                 end if
             end if
         end if
@@ -1212,12 +1599,59 @@ function GuideBannerFor(lineup as object, channel as object, nowMs as double, ut
     return banner
 end function
 
-' The details panel for the focused cell (spec 17, decision 6): { title, subtitle, channelLine, timeLine, overview }; all "" with no
-' focus. timeLine says "Now: 8:00 PM - 9:00 PM", "Starts in 25 min: ..." for a programme under an hour away, or "Starts ..."
-' (with "Tomorrow" where it is on another day) otherwise; a slate says "Off air until ...". A station break's title is "Station break"
-' and its subtitle the meta line of what is up next (GuideUpNextLine).
-function GuideDetailsFor(model as object, focus as dynamic, nowMs as double, utcOffsetMinutes as integer) as object
-    details = { title: "", subtitle: "", channelLine: "", timeLine: "", overview: "" }
+' The details panel for the focused cell (spec 17, decision 6): { title, subtitle, channelLine, timeLine, overview }; all "" with no focus. timeLine says nothing for a programme on now (its start, minutes left and end are `timeStart`, `timeLeft`, `timeEnd`, with `progress` and `onNow`), "8:30 – 9:00 PM  Starts in 25 min" for a later
+' one (with the weekday in front on another day), and the slot alone for one that ended. A slate's title is "Off the air until <end>" and its timeLine the slot with the minutes left, or how soon it starts, or the slot alone once it ended. A station break's title
+' is "Station break" and its subtitle the meta line of what is up next (GuideUpNextLine).
+' The panel's fields, empty: the text lines, `onNow` (the cell is on air now: Fire shows the NOW word), `progress` (0 to 1 for a programme on now, -1 for none: no bar) and the three-part time row of a programme on now (`timeStart`, `timeLeft`, `timeEnd`).
+function GuidePanelBlank() as object
+    return { title: "", subtitle: "", channelLine: "", timeLine: "", overview: "", onNow: false, progress: GuideNoProgress(), timeStart: "", timeLeft: "", timeEnd: "", itemId: "" }
+end function
+
+' The first visit's note (Fire's strings first_visit_title and first_visit_body; the guide shows it in the info panel's place until the first key press, #94).
+function GuideFirstVisitTitle() as string
+    return "Here are your channels"
+end function
+
+function GuideFirstVisitBody() as string
+    return "Choose one to watch, or press OK to keep watching this one."
+end function
+
+' Whether a key event dismisses the note: a press, not a release (Fire also ignores a held key's repeats; a Roku remote sends no repeat flag, so the first press dismisses).
+function GuideFirstVisitDismisses(press as boolean) as boolean
+    return press
+end function
+
+' The panel while the note stands in its place: the note's title and body (in the overview), everything else empty.
+function GuideFirstVisitPanel() as object
+    panel = GuidePanelBlank()
+    panel.title = GuideFirstVisitTitle()
+    panel.overview = GuideFirstVisitBody()
+    return panel
+end function
+
+' The progress of a cell with no bar (a later programme, a slate, a break, a removed programme, an ended one, the channel box).
+function GuideNoProgress() as double
+    return -1#
+end function
+
+' Whether `progress` is a bar to draw: a fraction from 0 to 1.
+function GuideHasProgress(progress as double) as boolean
+    return progress >= 0# and progress <= 1#
+end function
+
+' The width of the bar's fill over a track `fullPx` wide: the fraction, clamped to the track (a whole pixel count, rounded down).
+function GuideProgressWidth(progress as double, fullPx as integer) as integer
+    if progress <= 0#
+        return 0
+    end if
+    if progress >= 1#
+        return fullPx
+    end if
+    return Int(progress * fullPx)
+end function
+
+function GuideDetailsFor(model as object, focus as dynamic, nowMs as double, utcOffsetMinutes as integer, playingChannelId = invalid as dynamic) as object
+    details = GuidePanelBlank()
     found = GuideIndexOf(model, focus)
     if found = invalid
         return details
@@ -1228,30 +1662,43 @@ function GuideDetailsFor(model as object, focus as dynamic, nowMs as double, utc
     if cell.kind = "break"
         details.title = GuideStationBreak()
     end if
+    if cell.kind = "slate"
+        ' Fire's cellTitle: "Off the air until 8:30 PM" (the plate on the grid is the capitals).
+        details.title = GuideOffAirText() + " until " + GuideClockText(cell.endMs, utcOffsetMinutes)
+    end if
     details.subtitle = cell.subtitle
     if cell.kind = "break"
         ' The reference's panel: the title "Station break", the meta line what is up next.
         details.subtitle = GuideUpNextLine(cell, utcOffsetMinutes)
     end if
     details.overview = cell.overview
-    details.channelLine = row.number.toStr() + "  " + row.name
-    range = GuideRangeText(cell.startMs, cell.endMs, utcOffsetMinutes)
-    if cell.kind = "slate"
-        details.timeLine = "Off air until " + GuideClockText(cell.endMs, utcOffsetMinutes)
-    else if cell.startMs <= nowMs and nowMs < cell.endMs
-        details.timeLine = "Now: " + range
-    else if cell.startMs > nowMs
-        untilStart = cell.startMs - nowMs
-        if untilStart < 3600000#
-            minutesAway = CInt(GuideFloorDiv(untilStart + 59999#, 60000#))
-            details.timeLine = "Starts in " + minutesAway.toStr() + " min: " + range
-        else if GuideDayDelta(cell.startMs, nowMs, utcOffsetMinutes) > 0
-            details.timeLine = "Starts tomorrow: " + range
-        else
-            details.timeLine = "Starts: " + range
+    ' The item the card describes: a programme's own, so the info panel asks the server about the item whose title it shows (never a break's, a slate's or a removed programme's).
+    if cell.kind = "program" and GuideIsString(cell.itemId)
+        details.itemId = cell.itemId
+    end if
+    ' Fire's channelLine: "3 · Name", with " · Playing" for the channel live TV is on.
+    details.channelLine = row.number.toStr() + " " + Chr(183) + " " + row.name
+    if GuideIsString(playingChannelId)
+        if row.channelId = playingChannelId
+            details.channelLine = details.channelLine + " " + Chr(183) + " Playing"
         end if
+    end if
+    onAir = cell.startMs <= nowMs and nowMs < cell.endMs
+    details.onNow = onAir
+    if cell.kind = "program" and onAir
+        ' Fire's NowTimes (GuidePanel.kt 315, the bar at 239: `onNow && cell.kind == CellKind.Program`): a programme on now has its start, the minutes left and its end across one row, and a progress bar above it.
+        details.timeStart = GuideClockText(cell.startMs, utcOffsetMinutes)
+        details.timeLeft = GuideMinutesUntil(cell.endMs, nowMs).toStr() + " min left"
+        details.timeEnd = GuideClockText(cell.endMs, utcOffsetMinutes)
+        details.progress = (nowMs - cell.startMs) / (cell.endMs - cell.startMs)
     else
-        details.timeLine = "Ended: " + range
+        ' Fire's LaterTimes, for any other cell (a slate, a break, a removed programme, a later or an ended programme): the slot (with the weekday on another day), then the minutes left (on now) or how soon it starts (later); an ended one shows the slot alone.
+        details.timeLine = GuideSlotOn(cell.startMs, cell.endMs, nowMs, utcOffsetMinutes)
+        if onAir
+            details.timeLine = details.timeLine + "  " + GuideMinutesUntil(cell.endMs, nowMs).toStr() + " min left"
+        else if cell.startMs > nowMs
+            details.timeLine = details.timeLine + "  Starts in " + GuideMinutesUntil(cell.startMs, nowMs).toStr() + " min"
+        end if
     end if
     return details
 end function
@@ -1352,7 +1799,7 @@ end function
 ' A cell as the grid labels it, for the On now / Next line.
 function GuideGridLabel(cell as object) as string
     if cell.kind = "slate"
-        return "Off air"
+        return GuideOffAirText()
     end if
     if cell.kind = "break"
         return GuideStationBreak()
@@ -1362,7 +1809,7 @@ function GuideGridLabel(cell as object) as string
             return cell.title
         end if
     end if
-    return "Unavailable"
+    return GuideRemovedText()
 end function
 
 ' The On now / Next line in its parts: { onNow ("On now: <title>"), minutesLeft ("<N> min left"), next ("Next: <title> at <time>", or
@@ -1408,7 +1855,7 @@ end function
 ' The details panel for the channel column: { title (the name), subtitle (the tag line), channelLine ("CHANNEL n"), timeLine (the
 ' tags), overview (On now / Next) }, the fields GuideDetailsFor fills for a cell.
 function GuideChannelBoxFor(model as object, focus as dynamic, nowMs as double, utcOffsetMinutes as integer) as object
-    details = { title: "", subtitle: "", channelLine: "", timeLine: "", overview: "" }
+    details = GuidePanelBlank()
     found = GuideIndexOf(model, focus)
     if found = invalid
         return details
@@ -1435,5 +1882,11 @@ end function
 sub GuideKeepMenuItem(into as object, from as object)
     if from.onMenu and from.doesExist("menuItem")
         into.menuItem = from.menuItem
+        if GuideSettingsOpen(from)
+            into.settings = true
+        end if
+        if GuideUserGuideShown(from)
+            into.userGuide = true
+        end if
     end if
 end sub

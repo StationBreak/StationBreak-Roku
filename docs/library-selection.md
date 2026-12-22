@@ -81,7 +81,7 @@ What the screen and its host (MainScene) can rely on, fixed before any scene cod
 
 ## The picker screen (slice 5c)
 
-`LibraryPickerScene` (a `LabelList`, a `Button` and `Label`s; standard components only) draws the model and presses; `MainScene` hosts it. `LiveScene.followRoute` calls
+`LibraryPickerScene` (a `MarkupList` of `LibraryRow` items, a `Button` and `Label`s) draws the model and presses; `MainScene` hosts it. `LiveScene.followRoute` calls
 `showPicker` for a picker or no-libraries route: the scene enters `picking` and publishes `libraryRoute` once (`LibraryRouteEvent`). MainScene shows the screen, brackets its wait
 with the dialog beacons like the sign-in, and on `finished` or `retry` sets `libraryChoiceChanged` so the load restarts from the top (the store is read again). The screen is always the
 first pick in this slice: whatever was stored is not shown, so a corrupt value is overwritten and a choice whose libraries are all gone is chosen again from the defaults. Back asks the
@@ -135,12 +135,11 @@ changes, and a press (`itemSelected`) updates the titles in place so the focus s
 `iconUri` and `focusedIconUri` to empty (UNVERIFIED on a device: the fields are documented, but the dot was not seen here). Device check: Down from the last row reaches Continue, Up returns to the last row, OK keeps the
 focus on the row, no wrap divider, no dot.
 
-**In-place title edit and its fallback.** The title edit is the one thing not proven on a device (a `LabelList` should redraw a changed `ContentNode` title). If an older Roku OS does not redraw it, flip the one
+**In-place row edit and its fallback.** The edit is the one thing not proven on a device (a row observes its `ContentNode`'s `ticked` field and redraws). If an older Roku OS does not redraw it, flip the one
 constant `rowsInPlace()` in `LibraryPickerScene.bs` to `false`: the content is then assigned again and `jumpToItem` puts the focus back on the row that was focused (`m.focused`, kept by `onFocused` for this
 only). The decision (in place, assign again, or a fresh list) is the pure `LibraryPickerRowsPlan`, tested headless. A disabled Continue (nothing ticked) is not focusable, so Down then stays on the last row.
 
-**Calls made.** The `[x]` / `[ ]` mark is a visual departure from Fire's checkbox. The proper upgrade, if the owner wants the look, is a `MarkupList` with a custom item and a check icon; not done here (a larger
-change with its own focus rules).
+**The rows are Fire's** (`LibrariesScreen.kt` LibraryRow and TickBox): `LibraryRow` is the `MarkupList`'s item component, a Panel card with a 28 px box drawn from `Rectangle`s (Line border; Orange fill and an Ink tick when ticked), the name in Manrope Medium 32 and the kind line in Manrope Regular 22, hidden when it repeats the name (`LibraryPickerRowKindLine`). The list keeps `floatingFocus`; that a `MarkupList` does not wrap with it is UNVERIFIED until a device run (#258), so `onFocused` also catches a wrap (last row to first, `LibraryPickerWrapped`), puts the list back on the last row and moves on to Continue. The focus ring is the list's default feedback, not Fire's Cream ring (UNVERIFIED how it looks). A one-row list that wraps onto itself cannot be told from no key.
 
 ### The Sign out question and Back on the picker (device batch finding)
 
@@ -180,3 +179,7 @@ Also here (crew:security NITs on the refused menu): `openEmptyGuide` returns whe
 
 Review notes (crew:security CONCERN, #185), each checked against the code: (1) an older peek's late answer never reaches `onPeekResult`'s decision: `LibraryPeekResultStep` says "ignore" for a node that is not the current peek's, so it cannot clear the next peek's loading line (headless test of that sequence); the current peek's answer that shows nothing clears its own line. (2) `librariesDismissed` is set only for a dismissal in change mode, never for the first pick's exits or the Sign out path; `stopPeekTask` is idempotent (it acts only while `m.peekTask` is set) and touches only the peek's node, no session state. (3) A loading line cannot outlive the session: a sign-out or expiry ends in `showSignIn` (`hidePicker` resets `pickerLoading`) and `endSession` clears the screen and stops the peek (convention checks pin both). (4) Back on the loading phase leaves (`LibraryPickerBack`, unit check), unlike a save in progress. (5) `dropLineup` clearing `m.lineupAccount` does not touch `gateView` or `ResultGatePeek` (neither reads it; only `openChannels` does), and `LibraryPeekMayStart` (tested) lets the peek start from the "refused" state; `openEmptyGuide` has one caller (the Back key) and returning false leaves the key unhandled with the card already on screen. (6) `JfReqLibraries` and `JfReqPublicInfo` build a fresh request per call (`JfRequest` returns a new associative array and headers each time), so setting `timeoutMs` on one never leaks into another call.
 
+
+## "Use my collections" (#263)
+
+The Libraries screen ends with one more row, "Use my collections" (Fire's `CollectionsRow`, its words), on by default. Differences from Fire, on purpose: it is a tick box like the library rows (Fire draws a switch), and there is no "Takes effect tomorrow" line, because this channel builds the lineup afresh: Done saves the flag with the choice, and the lineup built next reads it (`LineupTask`, the `household` option of `LineupFromSnapshot`). Off drops the household's own collection sources (the ones not named "... Collection") from every starter. The flag is stored by `platform/HouseholdFlagStore.bs` (`docs/session-storage.md`).

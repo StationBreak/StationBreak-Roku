@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Asks the server about ONE item (GET Items/{id}: overview, genres, year, runtime) for the live screen's info panel, off the render thread, and hands back only the REDUCED
+    answer (ItemDetailsReduce). A thin shell, modelled on PlaybackInfoTask: every decision (the request, the transport, the parse, the text cleaning, what is kept) is in
+    source/jellyfin and source/playback and tested headless. Unverified on a device (SceneGraph does not run under brs). NOTHING is ever printed.
+
+    Input:  itemId   the item asked about (set it, then control = "RUN"; the scene records which item it asked for, and the answer is keyed by that)
+            cancel   set by the scene when the panel closes or at sign-out: the task sends nothing once it is true
+    Output: result = { kind, itemId, details, reason } from ItemDetailsReduce: "details" with the cleaned details, "failed" (reason "SessionExpired" or "Failed") or
+            "notsent" (the store changed or the task was cancelled before it sent, or the session or panel changed while the call ran: checked again after the answer is reduced). The server's text outside the cleaned fields never reaches a field.
+    The task reads the stored session itself (TaskSession.bs, read-only) and checks it, the scene's session in memory and `cancel` just before it sends; the token is never on a field.
+-->
+<component name="ItemDetailsTask" extends="Task">
+    <interface>
+        <field id="itemId" type="string" />
+        <field id="cancel" type="boolean" value="false" />
+        <field id="result" type="assocarray" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/ItemDetailsTask.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/TaskSession.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/StrictJson.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/CanonicalId.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/NameFold.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/StudioFold2.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfAddress.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfAuth.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfErrors.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfDebug.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfDevice.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfRequests.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfWire.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfItemsWire.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfReportWire.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfTransportPlan.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfDebugSignIn.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfTransportParse.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/TaskTransfer.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfSession.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfSignIn.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/SessionStore.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/RegistryBudget.bs" />
+    <script type="text/brightscript" uri="pkg:/source/playback/ItemDetailsReduce.bs" />
+</component>

@@ -8,6 +8,14 @@
 
 sub init()
     m.status = m.top.findNode("status")
+    m.welcome = m.top.findNode("welcome")
+    m.welcomeButton = m.top.findNode("welcomeButton")
+    m.welcomeButton.observeField("buttonSelected", "onWelcomeButton")
+    m.found = m.top.findNode("found")
+    m.foundContinue = m.top.findNode("foundContinue")
+    m.foundEdit = m.top.findNode("foundEdit")
+    m.foundContinue.observeField("buttonSelected", "onFoundContinue")
+    m.foundEdit.observeField("buttonSelected", "onFoundEdit")
     m.store = SessionStoreOpen()
     m.deviceId = ""
     m.step = "idle"
@@ -47,11 +55,44 @@ sub beginSignIn()
         becomeSignedIn(kept)
         return
     end if
-    askAddress()
+    showWelcome()
+end sub
+
+' The welcome screen (#262; Fire's WelcomeScreen, shown when nothing is stored, before the server address): what the viewer needs and one button that has focus. A debug build with a
+' sign-in preset skips it. The screen waits on the viewer, so `asking` is true while it shows (the dialog beacons, as for the dialogs). Back is not claimed: nothing is beneath it, and
+' Fire's Back there leaves the app too. Only the first sign-in of a launch shows it; a sign-out, or an OK after a cancel, goes straight to the server address.
+sub showWelcome()
+    if debugPreset() <> invalid
+        askAddress()
+        return
+    end if
+    m.step = "welcome"
+    m.top.findNode("title").visible = false
+    m.top.findNode("welcomeTitle").text = WelcomeTitle()
+    m.top.findNode("welcomeTagline").text = WelcomeTagline()
+    m.top.findNode("welcomeBody").text = WelcomeBody()
+    m.welcomeButton.text = WelcomeGetStarted()
+    m.welcome.visible = true
+    m.top.asking = true
+    m.welcomeButton.setFocus(true)
+end sub
+
+sub hideWelcome()
+    m.welcome.visible = false
+    m.top.findNode("title").visible = true
+end sub
+
+sub onWelcomeButton()
+    if m.step = "welcome"
+        hideWelcome()
+        askAddress()
+    end if
 end sub
 
 sub cancelSignIn()
     m.top.asking = false
+    hideWelcome()
+    hideFound()
     stopQuickConnect()
     closeDialog()
     dropTask()
@@ -68,6 +109,10 @@ sub signOut()
     m.session = invalid
     cleared = SessionStoreClear(m.store)
     m.clearPending = not cleared
+    ' The library kept for the next launch (cachefs:/, app/SnapshotCache.bs) is the signed-out account's: gone with the session.
+    ' roFileSystem cannot be made on the render thread (device run on PR 284: runtime error), so a Task deletes the file.
+    m.keptClear = CreateObject("roSGNode", "KeptClearTask")
+    m.keptClear.control = "RUN"
     clearGlobalSession()
     m.top.signedIn = false
     if type(session) = "roAssociativeArray"
@@ -217,6 +262,7 @@ end sub
 
 sub askAddress()
     m.step = "address"
+    m.cancelledAt = invalid
     showStatus("")
     m.preset = debugPreset()
     if m.preset <> invalid
@@ -271,6 +317,53 @@ sub onProbed(result as object)
         return
     end if
     m.info = result.value
+    if m.preset = invalid
+        showFound()
+        return
+    end if
+    continueAfterFound()
+end sub
+
+' The server answered (Fire's Test): its name, version and whether the address is plain http, with Continue and Edit address (#262, Fire's ServerScreen). A debug preset goes straight on. The screen
+' waits on the viewer, so `asking` is true while it shows. Back edits the address, as Fire's Back from the next step comes back to this one. The name is the server's own text: shown, never logged.
+sub showFound()
+    m.step = "found"
+    showStatus("")
+    m.top.findNode("title").visible = false
+    m.top.findNode("foundTitle").text = ServerFoundTitle(m.info.name)
+    m.top.findNode("foundVersion").text = ServerFoundVersion(m.info.version)
+    m.top.findNode("foundCleartext").text = ""
+    if JfCleartextNeedsConfirmation(m.address)
+        m.top.findNode("foundCleartext").text = ServerFoundCleartext()
+    end if
+    m.foundContinue.text = ServerFoundContinue()
+    m.foundEdit.text = ServerFoundEditAddress()
+    m.found.visible = true
+    m.top.asking = true
+    m.foundContinue.setFocus(true)
+end sub
+
+sub hideFound()
+    m.found.visible = false
+    m.top.findNode("title").visible = true
+end sub
+
+sub onFoundContinue()
+    if m.step = "found"
+        hideFound()
+        continueAfterFound()
+    end if
+end sub
+
+sub onFoundEdit()
+    if m.step = "found"
+        hideFound()
+        askAddress()
+    end if
+end sub
+
+' After the server is known: the cleartext question for a plain http address, else the sign-in.
+sub continueAfterFound()
     if JfCleartextNeedsConfirmation(m.address)
         m.step = "confirm"
         showStatus("")
@@ -394,7 +487,7 @@ sub onChoiceDialogClosed()
         return
     end if
     closeDialog()
-    waitForOk("Sign-in was cancelled. Press OK to start again.")
+    stepCancelled()
 end sub
 
 sub onQcDialogClosed()
@@ -408,6 +501,12 @@ end sub
 sub cancelQuickConnect()
     stopQuickConnect()
     dropTask()
+    stepCancelled()
+end sub
+
+' A cancel of any sign-in step (Cancel, or Back on a dialog): idle, waiting for OK, and remembering which step it left so that Back on the idle screen can go up to the server screen as Fire does.
+sub stepCancelled()
+    m.cancelledAt = m.step
     waitForOk("Sign-in was cancelled. Press OK to start again.")
 end sub
 
@@ -596,13 +695,13 @@ sub onDialogButton(event as object)
             m.acknowledgement = m.address
             chooseSignIn()
         else
-            waitForOk("Sign-in was cancelled. Press OK to start again.")
+            stepCancelled()
         end if
     else if m.step = "passwordFallback"
         if index = 0
             askUsername()
         else
-            waitForOk("Sign-in was cancelled. Press OK to start again.")
+            stepCancelled()
         end if
     else if m.step = "method"
         if index = 0
@@ -615,7 +714,7 @@ sub onDialogButton(event as object)
         cancelQuickConnect()
     else if index <> 0
         ' Cancel on a text dialog.
-        waitForOk("Sign-in was cancelled. Press OK to start again.")
+        stepCancelled()
     else if m.step = "address"
         onAddress(text)
     else if m.step = "username"
@@ -649,9 +748,20 @@ end sub
 ' OK on the idle screen (after a cancel) starts again.
 function onKeyEvent(key as string, press as boolean) as boolean
     ' Back during Quick Connect cancels it: an unclaimed Back would close the channel instead (normal on the idle screen, not mid-sign-in).
+    if press and key = "back" and m.step = "found"
+        hideFound()
+        askAddress()
+        return true
+    end if
     if press and key = "back" and m.step = "qc"
         closeDialog()
         cancelQuickConnect()
+        return true
+    end if
+    ' Back on the idle screen after a cancel goes up one step to the server screen (Fire: Back from the sign-in steps shows the server screen). After the server screen's own cancel there is
+    ' nothing above it, so Back is left unclaimed and leaves the channel, as Fire's Back on its first screen does.
+    if press and key = "back" and m.step = "idle" and not m.top.signedIn and m.cancelledAt <> invalid and m.cancelledAt <> "address"
+        askAddress()
         return true
     end if
     if press and key = "OK" and m.step = "idle" and not m.top.signedIn

@@ -2,7 +2,7 @@
 ' The Channels screen (spec 21, channel management) with no SceneGraph and no clock: the managed lineup the screen lists, its rows and
 ' groups, the actions a row offers, the copy of every panel, the number picker, and one key press at a time. It is the port of the
 ' reference's feature/channels (the screen and its view model, and ChannelsChoices.kt's Choice list and PickerState) and is tested
-' headless (tests/channelsmodel.test.brs). The components in src/components only draw what this decides.
+' headless (tests/channelsmodel.test.brs). The components in src/components only draw what this decides. Needs ChannelMarks.bs.
 '
 ' The input is the catalog the engine builds (StarterCatalog().value), the lineup the engine built ({ channels, thin }: `hidden` is why
 ' a switched-on channel has nothing to air), the viewer's stored choices (ViewerChoices.bs) and ctx
@@ -369,17 +369,41 @@ function ChannelsRowOf(channel as object, ctx as object) as object
         name = recipe.name
         optIn = ChannelsIsTrue(recipe.lookup("optIn"))
     end if
+    ' What the channel is (the properties sheet's tag, #270): the source's kind, and the rating ceiling a starter's recipe or a leftovers channel has.
+    kind = ""
+    ceiling = invalid
+    source = channel.lookup("source")
+    if LineupIsObject(source)
+        kind = ChannelsTextOf(source.lookup("kind"))
+        if ChannelsSame(kind, "leftovers")
+            ceiling = source.lookup("maxRating")
+        end if
+    end if
+    if recipe <> invalid
+        ceiling = recipe.lookup("maxRating")
+    end if
     return {
         id: id,
         number: number,
         name: name,
         group: group,
+        kind: kind,
+        ceiling: ceiling,
         kid: ChannelsIsKid(channel, ctx),
         optIn: optIn,
         reason: reason,
         shelfReason: shelfReason,
-        hasOverride: hasOverride
+        hasOverride: hasOverride,
+        markKey: MarkKeyOfChannel(channel)
     }
+end function
+
+' `value` when it is text, else "".
+function ChannelsTextOf(value as dynamic) as string
+    if type(value) = "String" or type(value) = "roString"
+        return value
+    end if
+    return ""
 end function
 
 ' Whether `a` is listed before `b`: group first, then number, a channel with no number last (and a stable order behind that).
@@ -1175,4 +1199,74 @@ function ChannelsKey(screen as object, key as string, ctx as object) as object
         return ChannelsPanelKey(out, key, ctx)
     end if
     return ChannelsListKey(out, key)
+end function
+
+' --- the properties sheet's lines (ChannelPropertiesIdentity.kt, strings.xml; #270) -------------------------------------------------
+' What a channel is and whether it is on the air, in Fire's words: the lines at the top and the bottom of the sheet. "What it plays" and
+' "How it runs" come from the rules' description, which waits on the engine catch-up (#256).
+
+' "CHANNEL 7", or "NOT NUMBERED" for a channel with no number.
+function ChannelPropertiesNumberText(row as object) as string
+    number = row.lookup("number")
+    if number = invalid
+        return "NOT NUMBERED"
+    end if
+    return "CHANNEL " + number.toStr()
+end function
+
+' The channel's kind tag: Built-in, Custom, Everything else (the leftovers), or Can't be read.
+function ChannelPropertiesKindText(row as object) as string
+    kind = row.lookup("kind")
+    if ChannelsSame(kind, "custom")
+        return "Custom"
+    end if
+    if ChannelsSame(kind, "leftovers")
+        return "Everything else"
+    end if
+    if ChannelsSame(kind, "unusable")
+        return "Can't be read"
+    end if
+    return "Built-in"
+end function
+
+' "Tots" or "Tots " + a middle dot + " up to PG" for a kids channel, "" for any other.
+function ChannelPropertiesKidsText(row as object) as string
+    if not ChannelsIsTrue(row.lookup("kid"))
+        return ""
+    end if
+    ceiling = row.lookup("ceiling")
+    if type(ceiling) = "String" or type(ceiling) = "roString"
+        return "Tots " + Chr(183) + " up to " + ceiling
+    end if
+    return "Tots"
+end function
+
+' The status line at the bottom of the sheet: the state, then why, two spaces and a middle dot between.
+function ChannelPropertiesStatusText(row as object) as string
+    state = ""
+    why = ""
+    group = row.lookup("group")
+    if ChannelsSame(group, "on")
+        reason = ChannelsReasonText(row.lookup("reason"))
+        if row.lookup("reason") = invalid
+            why = "in today's guide"
+        else if reason = ""
+            why = "not in today's guide"
+        else
+            why = "not in today's guide: " + reason
+        end if
+    else if ChannelsSame(group, "off")
+        state = "Off"
+        why = "you switched it off"
+    else
+        state = "Not switched on"
+        why = ChannelsShelfText(row.lookup("shelfReason"))
+    end if
+    if state = ""
+        return why
+    end if
+    if why = ""
+        return state
+    end if
+    return state + "  " + Chr(183) + "  " + why
 end function

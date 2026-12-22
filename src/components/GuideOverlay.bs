@@ -3,7 +3,7 @@
 ' Why not TimeGrid. The built-in TimeGrid scrolls and draws well on a low-end device, but it cannot meet the reference's behaviour here:
 ' it has no wrap at the top and bottom row (the reference wraps, ADR-0008 addendum / GuideFocus.kt), keeps its own focus so the
 ' reference's rules (Up and Down by a time anchor never earlier than now, skipping rows with no cells, Back to the playing cell, the
-' menu row) cannot be applied or tested headless, and takes one flat title per programme, so a slate, an "Unavailable" programme and a
+' menu row) cannot be applied or tested headless, and takes one flat title per programme, so a slate, a "Removed" programme and a
 ' cell cut at the window edge cannot be told apart or labelled. So, like the built guide in the reference (which also left standard
 ' lists for a model-driven grid), the grid is a few rows of plain nodes laid out by time from one origin. Rebuilding about 5 rows of
 ' 3 to 6 cells on each key press is cheap in nodes; its cost on a low-end Roku is a device check (docs/spikes/device-checklist.md).
@@ -11,12 +11,22 @@
 ' Layout (FHD): channel column x 96 to 338, time columns x 348 to 1824 (90 minutes), five rows of 84 px from y 498 with 8 px between.
 
 sub init()
+    m.firstVisitNote = false
     m.gridLayer = m.top.findNode("gridLayer")
+    m.markLayer = m.top.findNode("markLayer")
+    m.markPool = []
     m.channelLine = m.top.findNode("channelLine")
+    m.channelMark = m.top.findNode("channelMark")
     m.clock = m.top.findNode("clock")
     m.detailTitle = m.top.findNode("detailTitle")
     m.detailSubtitle = m.top.findNode("detailSubtitle")
     m.detailTime = m.top.findNode("detailTime")
+    m.nowLabel = m.top.findNode("nowLabel")
+    m.progressTrack = m.top.findNode("progressTrack")
+    m.progressFill = m.top.findNode("progressFill")
+    m.timeStart = m.top.findNode("timeStart")
+    m.timeLeft = m.top.findNode("timeLeft")
+    m.timeEnd = m.top.findNode("timeEnd")
     m.detailOverview = m.top.findNode("detailOverview")
     m.syncLineLabel = m.top.findNode("syncLineLabel")
     m.channelsRing = m.top.findNode("channelsRing")
@@ -31,22 +41,20 @@ sub init()
     m.updateRing = m.top.findNode("updateRing")
     m.updateChip = m.top.findNode("updateChip")
     m.updateLabel = m.top.findNode("updateLabel")
+    m.settingsRing = m.top.findNode("settingsRing")
+    m.settingsChip = m.top.findNode("settingsChip")
+    m.settingsLabel = m.top.findNode("settingsLabel")
+    m.userGuideRing = m.top.findNode("userGuideRing")
+    m.userGuideChip = m.top.findNode("userGuideChip")
+    m.userGuideLabel = m.top.findNode("userGuideLabel")
+    m.userGuideScreen = m.top.findNode("userGuideScreen")
     m.exitRing = m.top.findNode("exitRing")
     m.exitChip = m.top.findNode("exitChip")
     m.exitLabel = m.top.findNode("exitLabel")
     m.hints = m.top.findNode("hints")
-    if not GuideUpdateChipOn()
-        ' The Update library chip is off: it is not drawn and Sign out and Exit take their old places.
-        for each node in [m.updateRing, m.updateChip, m.updateLabel]
-            node.visible = false
-        end for
-        m.signOutRing.translation = [480, 368]
-        m.signOutChip.translation = [484, 372]
-        m.signOutLabel.translation = [484, 372]
-        m.exitRing.translation = [676, 368]
-        m.exitChip.translation = [680, 372]
-        m.exitLabel.translation = [680, 372]
-    end if
+    m.menuScrim = m.top.findNode("menuScrim")
+    m.menuSheet = m.top.findNode("menuSheet")
+    placeMenuEntries()
     m.state = invalid
     m.sequence = 0
     m.top.visible = false
@@ -77,12 +85,12 @@ function newRect(x as float, y as float, w as float, h as float, color as string
     return node
 end function
 
-function newLabel(x as float, y as float, w as float, h as float, text as string, font as string, color as string) as object
+function newLabel(x as float, y as float, w as float, h as float, text as string, fontRole as string, color as string) as object
     node = CreateObject("roSGNode", "Label")
     node.translation = [x, y]
     node.width = w
     node.height = h
-    node.font = font
+    node.font = BrandFontNode(fontRole)
     node.color = color
     node.vertAlign = "center"
     node.text = text
@@ -126,11 +134,15 @@ sub onOpen()
             return
         end if
         m.state = GuideStateOpen(m.top.model, m.top.playingChannelId, currentNowMs())
+        ' The first visit's note (the scene sets the field before it opens the guide): it stands in the panel's place until the first key press.
+        m.firstVisitNote = m.top.firstVisit
+        m.top.firstVisit = false
         m.top.visible = true
         render()
     else
         m.top.visible = false
         m.state = invalid
+        m.firstVisitNote = false
     end if
 end sub
 
@@ -145,6 +157,11 @@ function onKeyEvent(key as string, press as boolean) as boolean
     end if
     if m.state = invalid or m.top.model = invalid
         return false
+    end if
+    ' A press dismisses the first visit's note and then does its job (Fire: GuideFirstVisit.kt dismissesFirstVisitNote).
+    if m.firstVisitNote and GuideFirstVisitDismisses(press)
+        m.firstVisitNote = false
+        render()
     end if
     known = key = "up" or key = "down" or key = "left" or key = "right" or key = "OK" or key = "back" or key = "options"
     if not known
@@ -164,43 +181,75 @@ sub render()
     state = m.state
     offset = m.top.utcOffsetMinutes
     nowMs = currentNowMs()
+    ' The scene's tick reads where the viewport is (a block ending beyond it needs no tick): in whole half-hour slots from the window's origin (a small whole number; no field type holds epoch milliseconds, and CInt of a Double that size is a Float on a device).
+    m.top.viewportSlot = CInt(GuideFloorDiv(state.viewportStartMs - model.originMs, GuideSlotMs()))
     m.gridLayer.removeChildrenIndex(m.gridLayer.getChildCount(), 0)
+    for each markNode in m.markPool
+        markNode.visible = false
+    end for
 
     details = invalid
     if GuideIsOnChannel(state)
         ' The channel box (#777): who the channel is, its tags and what is on now and next.
         details = GuideChannelBoxFor(model, state.focus, nowMs, offset)
     else
-        details = GuideDetailsFor(model, state.focus, nowMs, offset)
+        details = GuideDetailsFor(model, state.focus, nowMs, offset, m.top.playingChannelId)
+    end if
+    if m.firstVisitNote
+        details = GuideFirstVisitPanel()
     end if
     m.channelLine.text = details.channelLine
+    placeChannelMark(model, state, details)
     m.clock.text = GuideWeekdayText(nowMs, offset) + " " + GuideClockText(nowMs, offset)
     m.detailTitle.text = details.title
     ' Debug builds: the length of the title handed to the label (never the text), to tell an empty title from one that does not draw.
     JfDebugTrace("guide:titlelength", invalid, len(details.title))
     m.detailSubtitle.text = details.subtitle
     m.detailTime.text = details.timeLine
+    ' Fire's panel: NOW for a cell on air, the progress bar and the start / minutes left / end row for a programme on now (GuideDetailsFor decides; nothing here).
+    m.nowLabel.text = ""
+    m.detailTime.translation = [96, 220]
+    m.detailTime.width = 1040
+    if details.onNow
+        m.nowLabel.text = "NOW"
+        m.detailTime.translation = [200, 220]
+        m.detailTime.width = 936
+    end if
+    m.progressTrack.visible = GuideHasProgress(details.progress)
+    m.progressFill.visible = GuideHasProgress(details.progress)
+    m.progressFill.width = GuideProgressWidth(details.progress, 1040)
+    m.timeStart.text = details.timeStart
+    m.timeLeft.text = details.timeLeft
+    m.timeEnd.text = details.timeEnd
     m.detailOverview.text = details.overview
     ' The line under the Update library chip (Updating…, Updated at, a failure) takes the overview's place while the menu row is focused: nothing else on this screen is free to hold it.
     m.syncLineLabel.visible = false
-    if m.top.syncLine <> "" and state.onMenu and GuideUpdateChipOn()
+    if m.top.syncLine <> "" and GuideSettingsOpen(state) and GuideUpdateChipOn()
         m.detailOverview.text = ""
         m.syncLineLabel.text = m.top.syncLine
         m.syncLineLabel.visible = true
     end if
+    m.menuScrim.visible = state.onMenu
+    m.menuSheet.visible = state.onMenu
     item = GuideMenuItem(state)
-    renderMenuEntry(m.exitRing, m.exitChip, m.exitLabel, state.onMenu and item = "exit")
-    renderMenuEntry(m.signOutRing, m.signOutChip, m.signOutLabel, state.onMenu and item = "signOut")
-    renderMenuEntry(m.channelsRing, m.channelsChip, m.channelsLabel, state.onMenu and item = "channels")
-    renderMenuEntry(m.librariesRing, m.librariesChip, m.librariesLabel, state.onMenu and item = "libraries")
+    settingsOpen = GuideSettingsOpen(state)
+    showMenu = state.onMenu and not settingsOpen
+    showRows = state.onMenu and settingsOpen
+    renderMenuEntry(m.exitRing, m.exitChip, m.exitLabel, showMenu, showMenu and item = "exit")
+    renderMenuEntry(m.channelsRing, m.channelsChip, m.channelsLabel, showMenu, showMenu and item = "channels")
+    renderMenuEntry(m.settingsRing, m.settingsChip, m.settingsLabel, showMenu, showMenu and item = "settings")
+    renderMenuEntry(m.librariesRing, m.librariesChip, m.librariesLabel, showRows, showRows and item = "libraries")
+    renderMenuEntry(m.userGuideRing, m.userGuideChip, m.userGuideLabel, showRows, showRows and item = "userGuide")
+    renderMenuEntry(m.signOutRing, m.signOutChip, m.signOutLabel, showRows, showRows and item = "signOut")
+    m.userGuideScreen.visible = GuideUserGuideShown(state)
     if GuideUpdateChipOn()
-        renderMenuEntry(m.updateRing, m.updateChip, m.updateLabel, state.onMenu and item = "update")
+        renderMenuEntry(m.updateRing, m.updateChip, m.updateLabel, showRows, showRows and item = "update")
     end if
 
     hints = GuideHints(model, state, m.top.playingChannelId, nowMs)
     m.hints.text = hints.ok + "          " + hints.back + "          " + hints.close
     if model.rows.count() = 0
-        m.gridLayer.appendChild(newLabel(gridLeft(), rowTop(0), gridWidth(), 84, "Nothing is on right now.", "font:MediumSystemFont", "0xC8C8D0FF"))
+        m.gridLayer.appendChild(newLabel(gridLeft(), rowTop(0), gridWidth(), 84, GuideEmptyText(), "body", BrandMuted()))
         return
     end if
 
@@ -209,7 +258,7 @@ sub render()
     ticks = GuideTicks(state.viewportStartMs, span, offset)
     for each tick in ticks
         x = gridLeft() + (tick.atMs - state.viewportStartMs) * pxPerMs
-        m.gridLayer.appendChild(newLabel(x + 8, 438, gridWidth() / 3 - 8, 48, tick.text, "font:SmallSystemFont", "0xC8C8D0FF"))
+        m.gridLayer.appendChild(newLabel(x + 8, 438, gridWidth() / 3 - 8, 48, tick.text, "detail", BrandMuted()))
     end for
 
     for slot = 0 to GuideVisibleRows() - 1
@@ -222,32 +271,65 @@ sub render()
     ' The now line over the grid, when now is in view.
     if nowMs >= state.viewportStartMs and nowMs < state.viewportStartMs + span
         nowX = gridLeft() + (nowMs - state.viewportStartMs) * pxPerMs
-        m.gridLayer.appendChild(newRect(nowX - 2, 438, 4, rowTop(GuideVisibleRows() - 1) + 84 - 438, "0xFF5050FF"))
+        m.gridLayer.appendChild(newRect(nowX - 2, 438, 4, rowTop(GuideVisibleRows() - 1) + 84 - 438, BrandOrange()))
     end if
 end sub
 
-sub renderMenuEntry(ring as object, chip as object, label as object, focused as boolean)
+' The sheet's entries in a column, in GuideMenuItems() order (Fire's LeftSheet: 520 wide at the left, the rows 424 wide, 72 apart). With the Update library chip off its nodes are not drawn and the rest close up.
+sub placeMenuEntries()
+    nodes = {
+        channels: { ring: m.channelsRing, chip: m.channelsChip, label: m.channelsLabel },
+        settings: { ring: m.settingsRing, chip: m.settingsChip, label: m.settingsLabel },
+        libraries: { ring: m.librariesRing, chip: m.librariesChip, label: m.librariesLabel },
+        update: { ring: m.updateRing, chip: m.updateChip, label: m.updateLabel },
+        userGuide: { ring: m.userGuideRing, chip: m.userGuideChip, label: m.userGuideLabel },
+        signOut: { ring: m.signOutRing, chip: m.signOutChip, label: m.signOutLabel },
+        exit: { ring: m.exitRing, chip: m.exitChip, label: m.exitLabel }
+    }
+    ' The menu and the Settings sheet share the column; only one is drawn at a time.
+    for each items in [GuideMenuItems(), GuideSettingsItems()]
+        for index = 0 to items.count() - 1
+            entry = nodes[items[index]]
+            y = 220 + 72 * index
+            entry.ring.translation = [44, y - 4]
+            entry.ring.width = 432
+            entry.ring.height = 64
+            entry.chip.translation = [48, y]
+            entry.chip.width = 424
+            entry.chip.height = 56
+            entry.label.translation = [72, y]
+            entry.label.width = 376
+            entry.label.height = 56
+            entry.label.horizAlign = "left"
+        end for
+    end for
+    m.syncLineLabel.translation = [48, 220 + 72 * GuideSettingsItems().count() + 16]
+    m.syncLineLabel.width = 424
+end sub
+
+sub renderMenuEntry(ring as object, chip as object, label as object, shown as boolean, focused as boolean)
+    chip.visible = shown
+    label.visible = shown
     ring.visible = focused
     if focused
-        chip.color = "0xFFA040FF"
-        label.color = "0x101010FF"
+        chip.color = BrandOrange()
+        label.color = BrandInk()
     else
-        chip.color = "0x24242EFF"
-        label.color = "0xC8C8D0FF"
+        chip.color = BrandPanel()
+        label.color = BrandMuted()
     end if
 end sub
 
 sub renderRow(row as object, slot as integer, state as object, pxPerMs as float)
     top = rowTop(slot)
     playing = row.channelId = m.top.playingChannelId
-    channelColor = "0x24242EFF"
+    channelColor = BrandPanel()
     if playing
-        channelColor = "0x3A3550FF"
-        m.gridLayer.appendChild(newRect(96, top, 8, 84, "0xFFA040FF"))
+        channelColor = BrandLine()
+        m.gridLayer.appendChild(newRect(96, top, 8, 84, BrandOrange()))
     end if
     focus = state.focus
-    numberColor = "0xFFFFFFFF"
-    nameColor = "0xC8C8D0FF"
+    numberColor = BrandCream()
     onChannel = GuideIsOnChannel(state) and not state.onMenu
     channelFocused = false
     if onChannel and focus <> invalid
@@ -255,14 +337,16 @@ sub renderRow(row as object, slot as integer, state as object, pxPerMs as float)
     end if
     if channelFocused
         ' The channel column has the focus: the cell's white ring and orange fill, on the channel's box.
-        m.gridLayer.appendChild(newRect(101, top - 3, 240, 90, "0xFFFFFFFF"))
-        channelColor = "0xFFA040FF"
-        numberColor = "0x101010FF"
-        nameColor = "0x303030FF"
+        m.gridLayer.appendChild(newRect(101, top - 3, 240, 90, BrandCream()))
+        channelColor = BrandOrange()
+        numberColor = BrandInk()
     end if
     m.gridLayer.appendChild(newRect(104, top, 234, 84, channelColor))
-    m.gridLayer.appendChild(newLabel(116, top + 2, 214, 40, row.number.toStr(), "font:MediumBoldSystemFont", numberColor))
-    m.gridLayer.appendChild(newLabel(116, top + 42, 214, 38, row.name, "font:SmallerSystemFont", nameColor))
+    ' Fire's channel tile: the number, then the channel's mark (its logo, else its initials). The name is not in the tile (the logo says it; the details panel has it).
+    number = newLabel(112, top, 96, 84, row.number.toStr(), "label", numberColor)
+    number.horizAlign = "right"
+    m.gridLayer.appendChild(number)
+    placeRowMark(slot, top + 14, row, numberColor)
 
     for each cell in row.cells
         visible = GuideCellVisible(cell, state.viewportStartMs, GuideViewportSpanMs())
@@ -281,21 +365,21 @@ sub renderRow(row as object, slot as integer, state as object, pxPerMs as float)
 end sub
 
 sub renderCell(cell as object, visible as object, x as float, top as float, w as float, focused as boolean)
-    fill = "0x2A2F45FF"
-    textColor = "0xFFFFFFFF"
-    subColor = "0xC8C8D0FF"
+    fill = BrandPanel()
+    textColor = BrandCream()
+    subColor = BrandMuted()
     if cell.kind = "slate" or cell.kind = "break"
-        fill = "0x181820FF"
-        textColor = "0x9A9AA6FF"
+        fill = BrandScreenLiftBottom()
+        textColor = BrandMuted()
     else if cell.kind = "unavailable"
-        fill = "0x3A2A2AFF"
+        fill = BrandLine()
     end if
     if focused
         ' A strong indicator: a white ring around an orange cell with dark text.
-        m.gridLayer.appendChild(newRect(x - 3, top - 3, w + 6, 90, "0xFFFFFFFF"))
-        fill = "0xFFA040FF"
-        textColor = "0x101010FF"
-        subColor = "0x303030FF"
+        m.gridLayer.appendChild(newRect(x - 3, top - 3, w + 6, 90, BrandCream()))
+        fill = BrandOrange()
+        textColor = BrandInk()
+        subColor = BrandFocusSecondary()
     end if
     ' A 4 px gap shows the edge between two cells.
     m.gridLayer.appendChild(newRect(x, top, w - 4, 84, fill))
@@ -308,9 +392,58 @@ sub renderCell(cell as object, visible as object, x as float, top as float, w as
         if visible.toMs < cell.endMs
             title = title + " >"
         end if
-        m.gridLayer.appendChild(newLabel(x + 14, top + 4, w - 32, 44, title, "font:MediumSystemFont", textColor))
+        m.gridLayer.appendChild(newLabel(x + 14, top + 4, w - 32, 44, title, "itemTitle", textColor))
         if w >= 280 and cell.subtitle <> ""
-            m.gridLayer.appendChild(newLabel(x + 14, top + 46, w - 32, 34, cell.subtitle, "font:SmallerSystemFont", subColor))
+            m.gridLayer.appendChild(newLabel(x + 14, top + 46, w - 32, 34, cell.subtitle, "detail", subColor))
         end if
     end if
+end sub
+
+' The mark of the row in `slot`: one ChannelMark node per visible row slot, made once and only SET afterwards (a render used to make and drop one per row, and each fired its handlers): the key, the initials and the colour (dark on a focused tile) change, the node stays.
+sub placeRowMark(slot as integer, y as float, row as object, color as string)
+    while m.markPool.count() <= slot
+        node = MarkNodeNew(216, 0)
+        m.markLayer.appendChild(node)
+        m.markPool.push(node)
+    end while
+    node = m.markPool[slot]
+    node.translation = [216, y]
+    node.initialsColor = color
+    node.markKey = markText(row.lookup("markKey"))
+    node.initials = markText(row.lookup("initials"))
+    node.visible = true
+end sub
+
+' `value` when it is text, else "" (a row with no mark key, or a model built before the marks).
+function markText(value as dynamic) as string
+    if type(value) = "String" or type(value) = "roString"
+        return value
+    end if
+    return ""
+end function
+
+' Fire's channel panel: when the focus is on a channel's tile (the channel box), its mark, large (100 x 56 px), before the number, the name and the tag line, which move right of it; on any other focus the lines are where they were and the mark is hidden.
+sub placeChannelMark(model as object, state as object, details as object)
+    boxRow = invalid
+    if GuideIsOnChannel(state) and not m.firstVisitNote
+        found = GuideIndexOf(model, state.focus)
+        if found <> invalid
+            boxRow = model.rows[found.row]
+        end if
+    end if
+    ' With the mark shown the three lines start 112 px right and keep their right edges: the channel line ends at 796 (the clock label starts at 800), the title and the subtitle at 1136. Without it they are where they always were (x 96; 700, 1040 and 1040 wide).
+    shift = 0
+    if boxRow <> invalid
+        shift = GuideBannerMarkShift()
+        m.channelMark.markKey = markText(boxRow.lookup("markKey"))
+        m.channelMark.initials = markText(boxRow.lookup("initials"))
+    end if
+    m.channelMark.visible = boxRow <> invalid
+    lines = GuideDetailLines(shift)
+    m.channelLine.translation = [lines.channelLine.x, m.channelLine.translation[1]]
+    m.channelLine.width = lines.channelLine.width
+    m.detailTitle.translation = [lines.title.x, m.detailTitle.translation[1]]
+    m.detailTitle.width = lines.title.width
+    m.detailSubtitle.translation = [lines.subtitle.x, m.detailSubtitle.translation[1]]
+    m.detailSubtitle.width = lines.subtitle.width
 end sub

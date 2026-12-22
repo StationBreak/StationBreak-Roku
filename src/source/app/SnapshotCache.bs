@@ -1,0 +1,369 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The text kept between launches so a relaunch does not walk the whole library again (#259; docs/catalog-sync.md, "Kept between launches"). Pure: no file, no clock, no
+' SceneGraph. The file itself is platform/SnapshotCacheFile.bs. Needs core/RuleSnapshot.bs (PoolIsText, PoolIsWhole, PoolFloorSmall) and core/LibraryDefaults.bs (LibraryChoiceStateChosen).
+'
+' WHAT IS KEPT. The fetch's RAW items, series and collections (what JfSnapFinish hands to PoolSnapshotOf), not the finished snapshot. On the way back they go through
+' PoolSnapshotOf again, so everything the pool trusts is checked again exactly as for a fresh walk: a file that was cut short, edited or written by an older version can
+' only be refused or give a snapshot the pool itself accepts. Nothing here is a second reader of server data.
+'
+' THE KEY. `serverId|userId|<library ids>`, only for an explicit library choice (a stored choice). With no stored choice the libraries read depend on the server's own
+' listing, which a cache cannot know, so there is no key and nothing is kept or used. A different server, user or ticked set is a different key and reads as a miss.
+'
+' THE TEXT. JSON written with FormatJson (non-ASCII left as it is: WriteAsciiFile writes UTF-8). One object: { v, key, saved, items, series, collections }. Records use
+' short keys and leave out what is invalid. Times in milliseconds (about 1.8e12) are two whole numbers [hi, lo] with value = hi * 1,000,000 + lo and 0 <= lo < 1,000,000,
+' so no JSON number has to carry more than 32 bits: a device's ParseJson may read a large number as a Float. Anything that is not exactly this shape is a miss.
+
+function SnapshotCacheFormat() as integer
+    return 1
+end function
+
+' The most characters a kept text may have, written or read (about 8 MB: cachefs:/ is RAM, shared with other channels; a library past it is simply not kept).
+function SnapshotCacheMaxChars() as integer
+    return 8000000
+end function
+
+' The key of the kept text for this account and choice, or invalid when there is none to be had (see the header).
+function SnapshotCacheKeyOf(serverId as dynamic, userId as dynamic, choice as dynamic) as dynamic
+    if not PoolIsText(serverId) or not PoolIsText(userId)
+        return invalid
+    end if
+    if len(serverId) = 0 or len(userId) = 0
+        return invalid
+    end if
+    if type(choice) <> "roAssociativeArray"
+        return invalid
+    end if
+    if not PoolIsText(choice.state)
+        return invalid
+    end if
+    if choice.state <> LibraryChoiceStateChosen() or type(choice.ids) <> "roArray" or choice.ids.count() = 0
+        return invalid
+    end if
+    key = serverId + "|" + userId + "|"
+    for each id in choice.ids
+        if not PoolIsText(id)
+            return invalid
+        end if
+        key = key + id + ","
+    end for
+    return key
+end function
+
+' A time as [hi, lo], or invalid when it is not a whole number of milliseconds within +-2e15.
+function SnapshotCacheSplit(value as dynamic) as dynamic
+    kind = type(value)
+    if kind <> "Double" and kind <> "roDouble" and kind <> "LongInteger" and kind <> "roLongInteger" and kind <> "Integer" and kind <> "roInt" and kind <> "roInteger" and kind <> "Float" and kind <> "roFloat"
+        return invalid
+    end if
+    v = 0# + value
+    if v <> v or v > 2000000000000000# or v < -2000000000000000#
+        return invalid
+    end if
+    hi = PoolFloorSmall(v / 1000000#)
+    lo = v - hi * 1000000#
+    if lo <> PoolFloorSmall(lo) or lo < 0# or lo >= 1000000#
+        return invalid
+    end if
+    return [SnapshotCacheInt(hi), SnapshotCacheInt(lo)]
+end function
+
+' A whole Double within +-2^31 as an Integer, exact: Int() takes a Float on a device (24 bits), so the value goes in two 16-bit halves (as PoolYearOf does).
+function SnapshotCacheInt(whole as double) as integer
+    high = PoolFloorSmall(whole / 65536#)
+    return Int(high) * 65536 + Int(whole - high * 65536#)
+end function
+
+' The time of a [hi, lo] pair as a Double, or invalid when it is not one.
+function SnapshotCacheJoin(pair as dynamic) as dynamic
+    if type(pair) <> "roArray" or pair.count() <> 2
+        return invalid
+    end if
+    if not PoolIsWhole(pair[0]) or not PoolIsWhole(pair[1])
+        return invalid
+    end if
+    if pair[1] < 0 or pair[1] >= 1000000
+        return invalid
+    end if
+    return (0# + pair[0]) * 1000000# + pair[1]
+end function
+
+' Adds `value` to `out[key]` when it is not invalid.
+sub SnapshotCachePut(out as object, key as string, value as dynamic)
+    if value <> invalid
+        out[key] = value
+    end if
+end sub
+
+' The kept form of a raw item, or invalid when a part of it cannot be kept (then nothing is kept).
+function SnapshotCacheItemPack(raw as dynamic) as dynamic
+    if type(raw) <> "roAssociativeArray"
+        return invalid
+    end if
+    out = {}
+    SnapshotCachePut(out, "i", raw.id)
+    SnapshotCachePut(out, "n", raw.name)
+    SnapshotCachePut(out, "k", raw.kind)
+    SnapshotCachePut(out, "l", raw.libraryId)
+    SnapshotCachePut(out, "s", raw.seriesId)
+    SnapshotCachePut(out, "e", raw.seasonId)
+    SnapshotCachePut(out, "y", raw.productionYear)
+    SnapshotCachePut(out, "r", raw.officialRating)
+    SnapshotCachePut(out, "g", raw.genres)
+    SnapshotCachePut(out, "t", raw.tags)
+    SnapshotCachePut(out, "u", raw.studios)
+    SnapshotCachePut(out, "p", raw.premiere)
+    SnapshotCachePut(out, "se", raw.season)
+    SnapshotCachePut(out, "ep", raw.episode)
+    for each pair in [["rt", raw.runtimeMs], ["ca", raw.createdAtMs]]
+        if pair[1] <> invalid
+            split = SnapshotCacheSplit(pair[1])
+            if split = invalid
+                return invalid
+            end if
+            out[pair[0]] = split
+        end if
+    end for
+    return out
+end function
+
+' The raw item of a kept record, or invalid when it is not exactly what SnapshotCacheItemPack makes.
+function SnapshotCacheItemUnpack(packed as dynamic) as dynamic
+    if type(packed) <> "roAssociativeArray"
+        return invalid
+    end if
+    allowed = { i: 1, n: 1, k: 1, l: 1, s: 1, e: 1, y: 1, r: 1, g: 1, t: 1, u: 1, p: 1, se: 1, ep: 1, rt: 1, ca: 1 }
+    for each key in packed
+        if not allowed.doesExist(key)
+            return invalid
+        end if
+    end for
+    raw = { id: invalid, name: invalid, kind: invalid, libraryId: invalid, seriesId: invalid, seasonId: invalid, productionYear: invalid, officialRating: invalid, genres: [], tags: [], studios: [], runtimeMs: invalid, createdAtMs: invalid, premiere: invalid, season: invalid, episode: invalid }
+    for each pair in [["i", "id"], ["n", "name"], ["k", "kind"], ["l", "libraryId"], ["s", "seriesId"], ["e", "seasonId"], ["r", "officialRating"], ["p", "premiere"]]
+        if packed.doesExist(pair[0])
+            if not PoolIsText(packed[pair[0]])
+                return invalid
+            end if
+            raw[pair[1]] = packed[pair[0]]
+        end if
+    end for
+    for each pair in [["y", "productionYear"], ["se", "season"], ["ep", "episode"]]
+        if packed.doesExist(pair[0])
+            if not PoolIsWhole(packed[pair[0]])
+                return invalid
+            end if
+            raw[pair[1]] = packed[pair[0]]
+        end if
+    end for
+    for each pair in [["g", "genres"], ["t", "tags"], ["u", "studios"]]
+        if packed.doesExist(pair[0])
+            if not SnapshotCacheIsTextList(packed[pair[0]])
+                return invalid
+            end if
+            raw[pair[1]] = packed[pair[0]]
+        end if
+    end for
+    for each pair in [["rt", "runtimeMs"], ["ca", "createdAtMs"]]
+        if packed.doesExist(pair[0])
+            joined = SnapshotCacheJoin(packed[pair[0]])
+            if joined = invalid
+                return invalid
+            end if
+            raw[pair[1]] = joined
+        end if
+    end for
+    if raw.id = invalid or raw.kind = invalid or raw.libraryId = invalid
+        return invalid
+    end if
+    return raw
+end function
+
+function SnapshotCacheIsTextList(value as dynamic) as boolean
+    if type(value) <> "roArray"
+        return false
+    end if
+    for each entry in value
+        if not PoolIsText(entry)
+            return false
+        end if
+    end for
+    return true
+end function
+
+' The kept form of a raw series ({ id, name, officialRating, genres, tags, studios, providerIds }), or invalid.
+function SnapshotCacheSeriesPack(raw as dynamic) as dynamic
+    if type(raw) <> "roAssociativeArray"
+        return invalid
+    end if
+    out = {}
+    SnapshotCachePut(out, "i", raw.id)
+    SnapshotCachePut(out, "n", raw.name)
+    SnapshotCachePut(out, "r", raw.officialRating)
+    SnapshotCachePut(out, "g", raw.genres)
+    SnapshotCachePut(out, "t", raw.tags)
+    SnapshotCachePut(out, "u", raw.studios)
+    SnapshotCachePut(out, "x", raw.providerIds)
+    return out
+end function
+
+function SnapshotCacheSeriesUnpack(packed as dynamic) as dynamic
+    if type(packed) <> "roAssociativeArray"
+        return invalid
+    end if
+    allowed = { i: 1, n: 1, r: 1, g: 1, t: 1, u: 1, x: 1 }
+    for each key in packed
+        if not allowed.doesExist(key)
+            return invalid
+        end if
+    end for
+    raw = { id: invalid, name: invalid, officialRating: invalid, genres: [], tags: [], studios: [], providerIds: [] }
+    for each pair in [["i", "id"], ["n", "name"], ["r", "officialRating"]]
+        if packed.doesExist(pair[0])
+            if not PoolIsText(packed[pair[0]])
+                return invalid
+            end if
+            raw[pair[1]] = packed[pair[0]]
+        end if
+    end for
+    for each pair in [["g", "genres"], ["t", "tags"], ["u", "studios"], ["x", "providerIds"]]
+        if packed.doesExist(pair[0])
+            if not SnapshotCacheIsTextList(packed[pair[0]])
+                return invalid
+            end if
+            raw[pair[1]] = packed[pair[0]]
+        end if
+    end for
+    if raw.id = invalid
+        return invalid
+    end if
+    return raw
+end function
+
+' The kept form of a raw collection ({ id, name, movies, episodes, series, seasons }).
+function SnapshotCacheCollectionPack(raw as dynamic) as dynamic
+    if type(raw) <> "roAssociativeArray"
+        return invalid
+    end if
+    out = {}
+    SnapshotCachePut(out, "i", raw.id)
+    SnapshotCachePut(out, "n", raw.name)
+    SnapshotCachePut(out, "m", raw.movies)
+    SnapshotCachePut(out, "e", raw.episodes)
+    SnapshotCachePut(out, "s", raw.series)
+    SnapshotCachePut(out, "z", raw.seasons)
+    return out
+end function
+
+function SnapshotCacheCollectionUnpack(packed as dynamic) as dynamic
+    if type(packed) <> "roAssociativeArray"
+        return invalid
+    end if
+    allowed = { i: 1, n: 1, m: 1, e: 1, s: 1, z: 1 }
+    for each key in packed
+        if not allowed.doesExist(key)
+            return invalid
+        end if
+    end for
+    raw = { id: invalid, name: invalid, movies: [], episodes: [], series: [], seasons: [] }
+    for each pair in [["i", "id"], ["n", "name"]]
+        if packed.doesExist(pair[0])
+            if not PoolIsText(packed[pair[0]])
+                return invalid
+            end if
+            raw[pair[1]] = packed[pair[0]]
+        end if
+    end for
+    for each pair in [["m", "movies"], ["e", "episodes"], ["s", "series"], ["z", "seasons"]]
+        if packed.doesExist(pair[0])
+            if not SnapshotCacheIsTextList(packed[pair[0]])
+                return invalid
+            end if
+            raw[pair[1]] = packed[pair[0]]
+        end if
+    end for
+    if raw.id = invalid
+        return invalid
+    end if
+    return raw
+end function
+
+function SnapshotCachePackAll(list as dynamic, pack as function) as dynamic
+    if type(list) <> "roArray"
+        return invalid
+    end if
+    out = []
+    for each entry in list
+        packed = pack(entry)
+        if packed = invalid
+            return invalid
+        end if
+        out.push(packed)
+    end for
+    return out
+end function
+
+function SnapshotCacheUnpackAll(list as dynamic, unpack as function) as dynamic
+    if type(list) <> "roArray"
+        return invalid
+    end if
+    out = []
+    for each entry in list
+        raw = unpack(entry)
+        if raw = invalid
+            return invalid
+        end if
+        out.push(raw)
+    end for
+    return out
+end function
+
+' The text to keep for `raw` ({ items, series, collections }, the raw lists JfSnapFinish builds the snapshot from) saved at `savedAtMs`, under `key`; invalid when
+' there is no key, a part cannot be kept, or the text would pass SnapshotCacheMaxChars().
+function SnapshotCacheEncode(key as dynamic, savedAtMs as dynamic, raw as dynamic) as dynamic
+    if not PoolIsText(key) or type(raw) <> "roAssociativeArray"
+        return invalid
+    end if
+    saved = SnapshotCacheSplit(savedAtMs)
+    items = SnapshotCachePackAll(raw.items, SnapshotCacheItemPack)
+    series = SnapshotCachePackAll(raw.series, SnapshotCacheSeriesPack)
+    collections = SnapshotCachePackAll(raw.collections, SnapshotCacheCollectionPack)
+    if saved = invalid or items = invalid or series = invalid or collections = invalid
+        return invalid
+    end if
+    ' 1 = FormatJson's DontEscape: non-ASCII text stays as it is (WriteAsciiFile writes UTF-8), which is also smaller.
+    text = FormatJson({ v: SnapshotCacheFormat(), key: key, saved: saved, items: items, series: series, collections: collections }, 1)
+    if len(text) = 0 or len(text) > SnapshotCacheMaxChars()
+        return invalid
+    end if
+    return text
+end function
+
+' What a kept text holds: { ok: true, savedAtMs, items, series, collections } (the raw lists, for PoolSnapshotOf), or { ok: false } for anything that is not exactly a text
+' SnapshotCacheEncode made for this `key`.
+function SnapshotCacheDecode(text as dynamic, key as dynamic) as object
+    miss = { ok: false }
+    if not PoolIsText(text) or not PoolIsText(key)
+        return miss
+    end if
+    if len(text) = 0 or len(text) > SnapshotCacheMaxChars()
+        return miss
+    end if
+    root = ParseJson(text)
+    if type(root) <> "roAssociativeArray"
+        return miss
+    end if
+    if not PoolIsWhole(root.v) or root.v <> SnapshotCacheFormat()
+        return miss
+    end if
+    if not PoolIsText(root.key) or root.key <> key
+        return miss
+    end if
+    saved = SnapshotCacheJoin(root.saved)
+    items = SnapshotCacheUnpackAll(root.items, SnapshotCacheItemUnpack)
+    series = SnapshotCacheUnpackAll(root.series, SnapshotCacheSeriesUnpack)
+    collections = SnapshotCacheUnpackAll(root.collections, SnapshotCacheCollectionUnpack)
+    if saved = invalid or items = invalid or series = invalid or collections = invalid
+        return miss
+    end if
+    return { ok: true, savedAtMs: saved, items: items, series: series, collections: collections }
+end function
