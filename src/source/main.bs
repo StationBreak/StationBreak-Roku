@@ -1,7 +1,8 @@
-' The channel's entry point. A stream can be handed in at launch for a demo, through launch arguments (never committed, never logged):
+' The channel's entry point. In a DEBUG BUILD only (SB_DEBUG_SIGNIN; any LAN device can send launch arguments by ECP, so a release build
+' ignores them), a stream can be handed in at launch for a demo, through launch arguments (never committed, never logged):
 '   streamUrl=<url> [streamFormat=hls] [startOffsetMs=<ms>]
 ' The same fields can be set on the scene by whatever resolves a stream from the scene's `tuned` field.
-' A debug launch argument, syntheticLibrary=1, makes the guide and the live scene show the engine's lineup over a made-up library
+' A debug-build launch argument, syntheticLibrary=1, makes the guide and the live scene show the engine's lineup over a made-up library
 ' (source/app/SyntheticSnapshot.bs) until the Jellyfin client hands in a real snapshot (see components/LineupTask.xml).
 sub Main(args as dynamic)
     screen = CreateObject("roSGScreen")
@@ -24,18 +25,20 @@ sub Main(args as dynamic)
         live.observeField("exitRequested", port)
     end if
     if type(args) = "roAssociativeArray"
-        if type(args.syntheticLibrary) = "roString" or type(args.syntheticLibrary) = "String"
-            scene.syntheticLibrary = args.syntheticLibrary = "1"
-        end if
-        if type(args.streamFormat) = "roString" or type(args.streamFormat) = "String"
-            scene.streamFormat = args.streamFormat
-        end if
-        if type(args.startOffsetMs) = "roString" or type(args.startOffsetMs) = "String"
-            scene.startOffsetMs = CInt(Val(args.startOffsetMs))
-        end if
-        if type(args.streamUrl) = "roString" or type(args.streamUrl) = "String"
-            scene.streamUrl = args.streamUrl
-        end if
+        #if SB_DEBUG_SIGNIN
+            if type(args.syntheticLibrary) = "roString" or type(args.syntheticLibrary) = "String"
+                scene.syntheticLibrary = args.syntheticLibrary = "1"
+            end if
+            if type(args.streamFormat) = "roString" or type(args.streamFormat) = "String"
+                scene.streamFormat = args.streamFormat
+            end if
+            if type(args.startOffsetMs) = "roString" or type(args.startOffsetMs) = "String"
+                scene.startOffsetMs = CInt(Val(args.startOffsetMs))
+            end if
+            if type(args.streamUrl) = "roString" or type(args.streamUrl) = "String"
+                scene.streamUrl = args.streamUrl
+            end if
+        #end if
         ' A deep link at launch: mediaType and contentId (a live channel's id). Untrusted, so DeepLinkFrom checks it; nothing is logged.
         link = DeepLinkFrom(args)
         if link <> invalid

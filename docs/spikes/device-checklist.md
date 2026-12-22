@@ -158,7 +158,7 @@ firmware.
 Everything on screen here is unverified: SceneGraph cannot run under `brs`, so the build only proves the components compile. The
 decisions behind it (flip order, `whatsOn`, clipping, focus, viewport, the Back ladder, banner and details text) are tested headless
 (`tests/guidemodel.test.brs`, `tests/demolineup.test.brs`). Run on a real Roku, on the lowest-end device first, with the stand-in
-lineup (no server needed; add `streamUrl=...` to the launch arguments to put a real video under it, never into a commit or a log).
+lineup (no server needed; on a debug build, `npm run build:debug`, add `streamUrl=...` to the launch arguments to put a real video under it, never into a commit or a log).
 
 - [ ] **The channel loads and shows the neutral card.** With no `streamUrl`: the card reads "1  Synthetic One / No stream set", the
       banner appears for about 4 s and then goes. Nothing is printed to the debug console that looks like a URL.
@@ -195,7 +195,7 @@ lineup (no server needed; add `streamUrl=...` to the launch arguments to put a r
 ## Lineup from a snapshot (#10)
 
 Nothing here runs under the headless interpreter: the tests (`tests/lineupfromsnapshot.test.brs`) cover the engine over the synthetic
-library, not the Task node, the scene wiring or the speed on a device. Sideload with the launch argument `syntheticLibrary=1` (the
+library, not the Task node, the scene wiring or the speed on a device. Sideload a debug build (`npm run build:debug`) with the launch argument `syntheticLibrary=1` (the
 debug switch, `source/main.bs`); without it the stand-in lineup shows, as before. Use a synthetic library only; never a real one.
 
 - [ ] **The debug switch reaches the task.** Launched with `syntheticLibrary=1`, the card says "Loading the lineup", then the guide
@@ -321,7 +321,7 @@ library, and put no address, key or title into a commit, an issue or a log.
 - [ ] **Sign-out row.** The guide's menu has a Sign out row (open the guide with Back, Back again for the menu, then Left or Right to Sign out, OK): it asks "Sign out?" with "Stay signed in" focused; the
       live scene's own keys still work otherwise. Check that Back, or OK on the default "Stay signed in", keeps the session (the picture goes on; a tester pressing OK on the default stays signed in, which is not a failure),
       and that moving to "Sign out" and pressing OK stops the picture and starts the sign-in.
-- [ ] **A stored session skips the sign-in**, and a `streamUrl=` launch argument still goes straight to the live scene without one.
+- [ ] **A stored session skips the sign-in**, and on a debug build a `streamUrl=` launch argument still goes straight to the live scene without one.
 - [ ] **Nothing is printed.** With the debug console open through a whole sign-in, a failure and a sign-out: no URL, header, body, key or
       server text appears.
 - [ ] **`ParseJson` on hostile bodies.** Every answer goes through `ParseJson` (`JfJsonRoot`, `StrictJson`). Does a malformed body make `ParseJson`
@@ -353,7 +353,7 @@ user name, a title or a token in the notes: write what the screen and the player
       expired token mid-programme) shows "Playback problem" (the player's error does not say why; a 401 on playback does not sign out yet).
 - [ ] **Sign-out.** Guide menu, Sign out row, then Right or Down to the "Sign out" button, OK: the picture stops, the lineup and the library are gone, sign-in shows; signing in as another user
       starts a fresh load (no channel of the earlier user).
-- [ ] **No fallback.** With a session, the synthetic and stand-in lineups never show, even with the launch argument `syntheticLibrary=1`.
+- [ ] **No fallback.** With a session, the synthetic and stand-in lineups never show, even with the launch argument `syntheticLibrary=1` on a debug build.
 
 ## Snapshot fetch (#8)
 

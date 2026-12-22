@@ -3659,13 +3659,14 @@ section("7k debug sign-in is off by default", () => {
   const allowed = [
     "components/SignInScene.bs",
     "source/jellyfin/JfDebug.bs",
+    "source/main.bs",
     "source/platform/TaskTransfer.bs",
   ].sort();
   const found = users
     .filter((f) => f.endsWith(".bs") || f.endsWith(".brs"))
     .sort();
   record(
-    "only TaskTransfer.bs, SignInScene.bs and JfDebug.bs use SB_DEBUG_SIGNIN in a #if, #elseif or #const",
+    "only TaskTransfer.bs, SignInScene.bs, JfDebug.bs and main.bs use SB_DEBUG_SIGNIN in a #if, #elseif or #const",
     JSON.stringify(found) === JSON.stringify(allowed),
     found.join(", "),
   );
@@ -3692,6 +3693,47 @@ section("7k debug sign-in is off by default", () => {
     }
     return out.replace(/^\s*rem\b.*$/gim, "");
   };
+  // Any LAN device can send launch arguments by ECP (issue 144): only a debug build may read the demo ones. Launch arguments reach
+  // Main() alone, so main.bs names them nowhere outside its one #if, and no other file reads them off an `args`.
+  const names = "(streamUrl|streamFormat|startOffsetMs|syntheticLibrary)";
+  const mainCode = stripComments(
+    fs.readFileSync(path.join(root, "src", "source", "main.bs"), "utf-8"),
+  );
+  const blocks = [
+    ...mainCode.matchAll(
+      /^[ \t]*#if SB_DEBUG_SIGNIN[ \t]*$[\s\S]*?^[ \t]*#end if/gm,
+    ),
+  ].map((m) => m[0]);
+  const release = blocks.reduce(
+    (text, block) => text.replace(block, ""),
+    mainCode,
+  );
+  const otherReaders = [];
+  const argsScan = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) argsScan(full);
+      else if (/\.(bs|brs|xml)$/.test(entry.name) && entry.name !== "main.bs")
+        if (
+          new RegExp(`\\bargs\\s*(\\.|\\[\\s*")\\s*${names}\\b`, "i").test(
+            stripComments(fs.readFileSync(full, "utf-8")),
+          )
+        )
+          otherReaders.push(path.relative(path.join(root, "src"), full));
+    }
+  };
+  argsScan(path.join(root, "src", "source"));
+  argsScan(path.join(root, "src", "components"));
+  record(
+    "the demo launch arguments are read only inside main.bs's #if SB_DEBUG_SIGNIN, and DeepLinkFrom(args) is outside it",
+    blocks.length === 1 &&
+      !/#\s*(else|if\b[\s\S]*#\s*if\b)/i.test(blocks[0]) &&
+      new RegExp(`args\\.${names}`, "i").test(blocks[0]) &&
+      !new RegExp(names, "i").test(release) &&
+      /DeepLinkFrom\(args\)/.test(release) &&
+      otherReaders.length === 0,
+    `a demo launch argument is readable in a release build, or the deep link is not: ${otherReaders.join(", ")}`,
+  );
   const policyUsers = [];
   const policyScan = (dir) => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {

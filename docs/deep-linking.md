@@ -69,6 +69,6 @@ Question (`#123`, row 4): does Roku want `AppLaunchComplete` again when playback
   open, and the Sign out question cases. Not done: a launch into a station break or off air via a link.
 
 ## Other untrusted launch input (not deep links)
-Release builds also take `streamUrl`, `streamFormat`, `startOffsetMs` and `syntheticLibrary` from the launch arguments (`main.bs`), the same channel the deep link
-comes through (ECP, another app). With no session a `streamUrl` skips the sign-in and plays that URL with no credentials attached, so nothing leaks, but any
-device on the LAN can make the channel play arbitrary content under its name. Limiting these arguments to debug builds is worth considering; not decided here.
+Only debug builds (`SB_DEBUG_SIGNIN`, `docs/debug-signin.md`) take `streamUrl`, `streamFormat`, `startOffsetMs` and `syntheticLibrary` from the launch
+arguments (`main.bs`). Release builds ignore them (issue 144): any device on the LAN can send launch arguments by ECP, the same channel the deep link comes
+through, and could otherwise make the channel play arbitrary content under its name.

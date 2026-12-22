@@ -40,7 +40,8 @@ code, `JfDebugSignIn.bs`'s profile and the `bs_const`, or replace it with the me
 
 One compile-time switch: `bs_const` `SB_DEBUG_SIGNIN`, `false` in the committed `src/manifest`. The allowance code in `source/platform/TaskTransfer.bs` and
 `SignInScene.bs` is inside `#if SB_DEBUG_SIGNIN`, so a default build does not contain the call that asks for it (the pure functions in
-`JfDebugSignIn.bs` are compiled in and unused there).
+`JfDebugSignIn.bs` are compiled in and unused there). The same switch makes `source/main.bs` read the demo launch arguments
+`streamUrl`, `streamFormat`, `startOffsetMs` and `syntheticLibrary`; a default build ignores them.
 
 ```
 SB_DEBUG_SIGNIN=1 node scripts/build.js     # or: npm run build:debug
@@ -56,7 +57,7 @@ password. `npm run build` (and any default build) removes the marker.
 default again (`npm run build`) before anything else that is meant to be a default build.
 
 The test runner (`7k`) fails if the committed manifest does not say `bs_const=SB_DEBUG_SIGNIN=false`, or if any source other than
-`source/platform/TaskTransfer.bs` and `SignInScene.bs` uses `SB_DEBUG_SIGNIN` in an `#if`, `#elseif` or `#const`, or if `bsconfig.json` overrides the manifest.
+`source/platform/TaskTransfer.bs`, `SignInScene.bs`, `JfDebug.bs` and `main.bs` uses `SB_DEBUG_SIGNIN` in an `#if`, `#elseif` or `#const`, or if `bsconfig.json` overrides the manifest.
 
 ## Sign-in preset (no typing on the remote)
 
