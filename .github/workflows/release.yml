@@ -1,10 +1,10 @@
 name: Release
 
 # Tagged releases (#266), as Fire's release.yml but without a signing key: only a pushed `vX.Y.Z`, `vX.Y.Z-alpha.N`, `vX.Y.Z-beta.N` or `vX.Y.Z-rc.N` tag starts it (never a pull request or a manual run). `build`
-# runs the repository's code and holds no secret; `publish` has the write permission and no checkout. The result is a DRAFT GitHub release with the channel's package zip; the owner publishes it by hand and
-# nothing goes to Roku. The zip is unsigned: a Roku store package is signed on a device with the developer's key (docs/release.md).
+# runs the repository's code and holds no secret; `publish` has the write permission and no checkout. The channel's package zip goes on the tag's GitHub release (semantic-release.yml made it on the
+# merge); a tag without one gets a DRAFT release. Nothing goes to Roku. The zip is unsigned: a Roku store package is signed on a device with the developer's key (docs/release.md).
 #
-# REQUIRED repository setting: a tag ruleset for `v*` that only the owner can create, update or delete. This workflow runs from the tagged commit, so its own checks are not a gate by themselves.
+# REQUIRED repository setting: `v*` tag rulesets where only the owner and the release App create, and only the owner updates or deletes. This workflow runs from the tagged commit, so its own checks are not a gate by themselves.
 on:
   push:
     tags: ["v*"]
@@ -38,16 +38,16 @@ jobs:
           fi
           echo "base=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
 
-      # `publish` has write access, so a draft is seen there; this job only reads, and draft releases are not shown to it, so `gh release create` in `publish` is what refuses a second release for the tag.
-      - name: Check no release exists for the tag
+      # This job only reads, and draft releases are not shown to it: `publish` checks again with write access.
+      - name: Check the tag's release has no package yet
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          found="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" | jq -r --arg tag "$TAG" '.[] | select(.tag_name == $tag) | .html_url')"
+          found="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" | jq -r --arg tag "$TAG" '.[] | select(.tag_name == $tag and (.assets | length) > 0) | .html_url')"
           if [ -n "$found" ]; then
-            echo "::error::a release already exists for tag $TAG: $found"
+            echo "::error::the release for $TAG already has a package: $found"
             exit 1
           fi
 
@@ -72,19 +72,6 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: bash scripts/release-version.sh "$TAG" "$GITHUB_SHA"
 
-      # The channel reports its own version from src/manifest (major.minor.build) and package.json: both must be the tag's MAJOR.MINOR.PATCH, so a build never ships under another version than its tag.
-      - name: Check the manifest and package.json carry the tag's version
-        env:
-          BASE: ${{ steps.tag.outputs.base }}
-        run: |
-          set -euo pipefail
-          manifest="$(sed -n 's/^major_version=//p;s/^minor_version=//p;s/^build_version=//p' src/manifest | paste -sd. -)"
-          package="$(node -p "require('./package.json').version")"
-          if [ "$manifest" != "$BASE" ] || [ "$package" != "$BASE" ]; then
-            echo "::error::src/manifest says $manifest and package.json says $package, but the tag is for $BASE; set both to $BASE on main first"
-            exit 1
-          fi
-
       - name: Set up Node
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
@@ -95,6 +82,12 @@ jobs:
 
       - name: Lint
         run: npm run lint
+
+      # The channel's version is the tag's MAJOR.MINOR.PATCH, written into this checkout only.
+      - name: Set the channel's version from the tag
+        env:
+          BASE: ${{ steps.tag.outputs.base }}
+        run: bash scripts/set-version.sh "$BASE"
 
       - name: Package
         id: zip
@@ -126,7 +119,7 @@ jobs:
           name: internal-release-package
           path: ${{ runner.temp }}/package
 
-      - name: Create the draft release
+      - name: Add the package to the release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
@@ -139,6 +132,15 @@ jobs:
           if [ "$actual" != "$ZIP_SHA256" ]; then
             echo "::error::the downloaded package does not match the hash the build recorded"
             exit 1
+          fi
+          releases="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases")"
+          if [ -n "$(jq -r --arg tag "$TAG" '.[] | select(.tag_name == $tag and (.assets | length) > 0) | .id' <<<"$releases")" ]; then
+            echo "::error::the release for $TAG already has a package"
+            exit 1
+          fi
+          if [ -n "$(jq -r --arg tag "$TAG" '.[] | select(.tag_name == $tag) | .id' <<<"$releases")" ]; then
+            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" "$zip#StationBreak-Roku-$TAG.zip (unsigned package)"
+            exit 0
           fi
           prerelease=()
           if [[ "$TAG" == *-* ]]; then prerelease=(--prerelease); fi

@@ -26,3 +26,4 @@ npm-debug.log*
 
 # Debug-build sign-in preset for the throwaway test server (scripts/debug-preset.js)
 debug-preset.local.json
+.github/release/node_modules/

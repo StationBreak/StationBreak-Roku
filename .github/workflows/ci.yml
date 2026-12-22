@@ -54,14 +54,17 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Test the version bump script
-        run: bash scripts/version-bump.test.sh
+      # The release rules that semantic-release.yml runs on each merge to main.
+      - name: Test the release rules
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund --prefix .github/release
+          npm test --prefix .github/release
 
       - name: Test the release version check
         run: bash scripts/release-version.test.sh
 
       - name: Check the version copies agree
-        run: bash scripts/version-bump.sh --check
+        run: bash scripts/set-version.sh --check
 
       - name: Test the review verdict script
         run: bash .github/scripts/review-verdict.test.sh
