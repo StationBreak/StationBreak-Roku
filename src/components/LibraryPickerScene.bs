@@ -50,7 +50,7 @@ sub show()
     end if
     m.top.visible = true
     m.top.asking = true
-    ' Fire\'s cheer as the first pick arrives (2 s); the Libraries screen reached from the guide has no Stan.
+    ' Fire's cheer as the first pick arrives (2 s); the Libraries screen reached from the guide has no Stan.
     m.stan.visible = m.top.mode <> LibraryPickerModeChange()
     ' With Stan in the corner the column is narrower.
     width = 1728

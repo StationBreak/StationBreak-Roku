@@ -695,10 +695,12 @@ end sub
 
 ' A message with one button; `after` is the step to go back to: "address", "username" or "idle".
 sub showMessage(text as string, after as string)
-    ' Fire's Stan shrugs: at the server while the address is at fault, else at the sign-in.
-    m.stan.cue = "signInFailed"
-    if m.step = "address" or m.step = "probe"
+    ' Fire's Stan shrugs: at the server while the address is at fault, else at the sign-in. This device's own trouble, and Quick Connect being off, are neither.
+    m.stan.cue = "standingBy"
+    if m.step = "probe" or m.step = "address"
         m.stan.cue = "serverFailed"
+    else if m.step = "auth" or m.step = "username" or m.step = "password" or after = "quickConnect" or (m.step = "qc" and after = "address")
+        m.stan.cue = "signInFailed"
     end if
     m.step = "message"
     m.afterMessage = after

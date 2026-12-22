@@ -48,6 +48,10 @@ sub main()
         host = StanHostModel(cue, 9)
         check(cue + " shows its mood", host <> invalid and host.file = "pkg:/images/art/stan-" + moods[cue] + ".png")
     end for
+    lines = { serverIdle: "WHAT'S ON TONIGHT?", serverTesting: "FIDDLING WITH THE AERIAL", serverFound: "THERE IT IS!", serverFailed: "CAN'T PICK IT UP", quickConnect: "TAKE YOUR TIME", signInFailed: "DIDN'T TAKE. AGAIN?", signedIn: "STILL HERE", librariesIn: "YOU'RE IN!", librariesChoosing: "WHAT ARE WE SHOWING?", librariesBusy: "STAND BY" + chr(8230), librariesEmpty: "NOTHING ON THE SHELF", standingBy: "" }
+    for each cue in lines
+        check(cue + " says Fire's line", StanHostModel(cue, 9).line = lines[cue])
+    end for
     check("an unknown cue is nothing", StanHostModel("x", 9) = invalid and StanHostModel("", 9) = invalid)
 
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
