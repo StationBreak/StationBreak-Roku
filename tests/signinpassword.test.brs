@@ -34,8 +34,10 @@ function fakeButton() as object
         end function }
 end function
 
+' Keeps what is observed, so that pressBack only reaches a handler the scene wired.
 function fakeDialog() as object
-    return { observeFieldScoped: sub(field, handler)
+    return { observed: {}, observeFieldScoped: sub(field, handler)
+            m.observed[field] = handler
         end sub, unobserveFieldScoped: sub(field)
         end sub }
 end function
@@ -91,6 +93,22 @@ sub press(index as integer)
     onDialogButton({ index: index, getData: function()
             return m.index
         end function })
+end sub
+
+' Back closes a dialog without a button: all the scene hears is wasClosed, and only if it asked to.
+sub pressBack()
+    ' Some tests put their own dialog in m.dialog, with no record of what is observed.
+    if m.dialog = invalid
+        return
+    end if
+    if not m.dialog.doesExist("observed")
+        return
+    end if
+    if m.dialog.observed.doesExist("wasClosed")
+        if m.dialog.observed["wasClosed"] = "onChoiceDialogClosed"
+            onChoiceDialogClosed()
+        end if
+    end if
 end sub
 
 function blocked() as boolean
@@ -193,8 +211,9 @@ sub main()
     check("left goes back to Continue", onKeyEvent("left", true) and m.foundContinue.focused)
 
     reset(release, "https", "media.example.com")
-    showQuickConnectNeeded()
-    onChoiceDialogClosed()
+    startQuickConnect()
+    answer(false)
+    pressBack()
     check("Back on the message is a cancel", m.step = "idle" and m.cancelledAt = "quickConnectNeeded")
     check("and Back again goes up", onKeyEvent("back", true) and m.step = "server")
 
