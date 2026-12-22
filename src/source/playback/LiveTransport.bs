@@ -8,7 +8,7 @@
 '   - Back steps 10 s, never before the block's in-point (the start of the item as this block airs it, not where the viewer joined);
 '   - Ahead steps 30 s, never past the lesser of live and the block's cut; reaching live is a "goLive" action;
 '   - steps add up and settle into one seek (StepSettle) on the key's release.
-' A transport is { block, mode ("live" or "behind"), paused, mediaMs, asOfMs, settle }. Actions are AAs: { kind: "pause" },
+' A transport is { block, mode ("live" or "behind"), paused, mediaMs, asOfMs, shownAtMs, settle }. Actions are AAs: { kind: "pause" },
 ' { kind: "resume" }, { kind: "seek", toMs }, { kind: "goLive" }, { kind: "catchUp" }.
 
 function LiveTransportNew(block as object) as object
@@ -124,7 +124,7 @@ function LiveTransportTick(t as object, nowMs as double, playerMs as dynamic) as
 end function
 
 ' The pending steps settle into one seek, or back to live when the target is the live position AND the picture plays (`resuming`: Play was pressed, which is how a paused picture plays; else the transport is not paused).
-' A paused step that reaches live stays paused at the clamped place: the transport is then behind and paused with mediaMs at the live place, Play sends only the resume, and "Behind live" shows until a later ahead step or the catch-up. As Fire (BehindPlay.kt settle: `wentLive = !paused && toLive && goLive()`; a paused settle is a seek to the target and "Paused stays paused").
+' A paused step that reaches live stays paused at the clamped place: the transport is then behind and paused with mediaMs at the live place, Play sends only the resume, and "Behind live" holds until a later ahead step or the catch-up. As Fire (BehindPlay.kt settle: `wentLive = !paused && toLive && goLive()`; a paused settle is a seek to the target and "Paused stays paused").
 function LiveTransportSettle(t as object, nowMs as double, resuming as boolean) as object
     target = StepSettleTake(t.settle)
     if target = invalid
