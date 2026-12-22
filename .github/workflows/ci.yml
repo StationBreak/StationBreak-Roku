@@ -75,6 +75,12 @@ jobs:
       - name: Test the review verdict script
         run: bash .github/scripts/review-verdict.test.sh
 
+      - name: Test the pre-push hook and check
+        run: |
+          bash scripts/pre-push-hook.test.sh
+          bash scripts/pre-push-check.test.sh
+          bash .claude/hooks/block-no-verify.test.sh
+
       # Every section the runner knows must be in exactly one shard (no compile, no tests).
       - name: Check the shard plan
         run: SB_SHARD_PLAN=1 node scripts/test-runner.js
@@ -84,3 +90,101 @@ jobs:
 
       - name: Test
         run: bash scripts/parallel-test.sh
+
+  # Static analysis of the workflows themselves.
+  workflows:
+    name: workflows
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # Workflow syntax, expressions and job references, plus shellcheck (preinstalled on the runner) on `run:` scripts.
+      - name: Install actionlint
+        env:
+          # renovate: datasource=github-releases depName=rhysd/actionlint
+          ACTIONLINT_VERSION: 1.7.12
+          # From the release's checksums file for ACTIONLINT_VERSION. Pinned here rather than fetched with the
+          # tarball, so a replaced release asset fails the check. A version bump fails until this is updated by hand.
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          tarball="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$tarball" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/${tarball}"
+          echo "${ACTIONLINT_SHA256}  $RUNNER_TEMP/$tarball" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$tarball" -C "$RUNNER_TEMP" actionlint
+
+      - name: actionlint
+        run: '"$RUNNER_TEMP/actionlint" -color'
+
+      # Fails on high-severity findings. SARIF upload needs GitHub Advanced Security, so findings go to the log and to
+      # annotations instead. The action's pinned commit also pins the zizmor version it runs, by wheel hash.
+      - name: zizmor
+        uses: zizmorcore/zizmor-action@45d7276c9ca790aabd705e31ca99c6185c3e76dd # v0.8.1
+        with:
+          advanced-security: false
+          annotations: true
+          min-severity: high
+
+  # Secrets in the PR's commits (every commit, not just the final diff). The CLI is run directly: gitleaks-action needs a
+  # licence for organisations. It scans history (`gitleaks git`), not the working tree.
+  secrets:
+    name: secrets
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # Full history: the scan reads the commits between the PR's base and head.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install gitleaks
+        env:
+          # renovate: datasource=github-releases depName=gitleaks/gitleaks
+          GITLEAKS_VERSION: 8.30.1
+          # From the release's checksums file for GITLEAKS_VERSION. Pinned here rather than fetched with the tarball,
+          # so a replaced release asset fails the check. A version bump fails until this is updated by hand.
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          tarball="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$tarball" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${tarball}"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/$tarball" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$tarball" -C "$RUNNER_TEMP" gitleaks
+
+      - name: Scan the PR's commits for secrets
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # The base commit's config, so a PR can't loosen the scan of its own commits by adding or editing
+          # .gitleaks.toml.
+          config="$RUNNER_TEMP/gitleaks.toml"
+          if ! git show "${BASE_SHA}:.gitleaks.toml" >"$config" 2>/dev/null; then
+            # The base has no config: default rules, no allowlist.
+            printf '[extend]\nuseDefault = true\n' >"$config"
+          fi
+          # Nor can it silence a finding: inline gitleaks:allow comments are ignored, and so is any .gitleaksignore.
+          # gitleaks reads one from the repo root even with --gitleaks-ignore-path set, so remove it from the
+          # checkout (the scan reads commits, not the working tree).
+          rm -f .gitleaksignore
+          # --diff-merges: plain git log shows no diff for a merge. --text: a .gitattributes `-diff` or `binary` entry, or a
+          # NUL byte, would otherwise hide a file's content from the scan.
+          # --verbose prints each finding (rule, file, commit), with the secret redacted.
+          "$RUNNER_TEMP/gitleaks" git --config "$config" --log-opts="${BASE_SHA}..${HEAD_SHA} --diff-merges=first-parent --text" \
+            --ignore-gitleaks-allow --gitleaks-ignore-path "$RUNNER_TEMP" \
+            --redact --verbose --no-banner --exit-code 1
+
+      - name: Test the local secret scan
+        run: PATH="$RUNNER_TEMP:$PATH" bash scripts/gitleaks-range.test.sh
