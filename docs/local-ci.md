@@ -1,12 +1,12 @@
 # Local CI
 
-This repository is private, so GitHub Actions minutes are limited. To keep within them:
+To avoid wasted GitHub Actions runs:
 
 - GitHub CI (`.github/workflows/ci.yml`) runs on PRs whose base is `main` that are not drafts (marking a
   draft ready runs it), and by hand (`workflow_dispatch`). There is no run on the push to `main`: a PR is
   updated from `main` before it is merged, so its run already tested what `main` gets. A newer push to the
-  same PR cancels the older run. It is one job, because every job bills its own setup time and is rounded
-  up to a whole minute; inside it the test shards run in parallel, one per CPU (`scripts/parallel-test.sh`).
+  same PR cancels the older run. It is one job, because every job would repeat its own setup; inside it
+  the test shards run in parallel, one per CPU (`scripts/parallel-test.sh`).
 - Stacked PRs (base is another branch) get no GitHub CI. Before review or merge, run the same checks
   locally and post the result on the PR:
 

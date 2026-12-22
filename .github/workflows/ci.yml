@@ -1,19 +1,18 @@
 name: CI
 
-# Actions minutes are limited (private repo), so CI runs once per change that can reach main:
+# To avoid wasted runs, CI runs once per change that can reach main:
 # - PRs whose base is main, when not a draft (stacked PRs into other branches are checked locally, see
 #   docs/local-ci.md, and get CI when their stack reaches a PR into main). Marking a draft ready runs it.
 # - No run on the push to main: a PR is updated from main before it is merged, so its run already tested the tree
 #   main gets. Run it by hand (workflow_dispatch) to check main itself.
 # - A newer push to the same PR cancels the older run.
-# One job, not a job per shard: each job bills its own setup and is rounded up to a whole minute. Inside the job the
+# One job, not a job per shard: each job would repeat its own setup. Inside the job the
 # shards run in parallel, one per CPU (scripts/parallel-test.sh).
-# Changes only to docs, prompts or Markdown do not run CI (no test reads them).
+# Docs-only changes run too: main requires the `build` check, and a path-skipped workflow never reports it.
 on:
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review]
-    paths-ignore: ["docs/**", "prompts/**", "**/*.md"]
   workflow_dispatch:
 
 concurrency:
