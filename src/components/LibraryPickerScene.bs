@@ -117,14 +117,7 @@ sub drawStan()
     if m.pk = invalid
         return
     end if
-    cue = "librariesChoosing"
-    if m.pk.phase = LibraryPickerPhaseLoading() or m.pk.phase = LibraryPickerPhaseSaving()
-        cue = "librariesBusy"
-    else if m.pk.phase = LibraryPickerPhaseNoLibraries() or m.pk.phase = LibraryPickerPhaseLoadFailed()
-        cue = "librariesEmpty"
-    else if m.cheering
-        cue = "librariesIn"
-    end if
+    cue = StanLibrariesCue(m.pk.phase, m.cheering)
     if m.stan.cue <> cue
         m.stan.cue = cue
     end if

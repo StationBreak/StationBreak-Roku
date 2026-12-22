@@ -291,7 +291,7 @@ sub onAddress(text as string)
         else
             JfDebugTrace("address", parsed, invalid)
         end if
-        showMessage("That address is not valid.", "address")
+        showMessage("That address is not valid.", "address", "serverFailed")
         return
     end if
     m.attemptIndex = 0
@@ -316,7 +316,7 @@ sub onProbed(result as object)
             probe()
         else
             JfDebugTrace("probe", result, invalid)
-            showMessage(JfSignInMessage(result), "address")
+            showMessage(JfSignInMessage(result), "address", "serverFailed")
         end if
         return
     end if
@@ -371,6 +371,7 @@ end sub
 sub continueAfterFound()
     if JfCleartextNeedsConfirmation(m.address)
         m.step = "confirm"
+        m.stan.cue = ""
         showStatus("")
         chooseOrCancel("Unencrypted connection", "This server is reached without encryption. Your password and sign-in key would travel in the clear. Continue only on a network you trust.", ["Continue", "Cancel"])
     else
@@ -389,6 +390,7 @@ sub chooseSignIn()
     end if
     #if SB_DEBUG_SIGNIN
         m.step = "method"
+        m.stan.cue = "signInIdle"
         showStatus("")
         choose("Sign in", "How do you want to sign in to " + m.info.name + "?", ["Quick Connect", "Password"])
         return
@@ -425,7 +427,7 @@ sub runQuickConnect(given as object)
         end if
         if not act.request.ok
             stopQuickConnect()
-            showMessage(JfSignInMessage(act.request), "address")
+            showMessage(JfSignInMessage(act.request), "address", "signInFailed")
             return
         end if
         m.step = "qc"
@@ -466,21 +468,22 @@ sub finishQuickConnect(act as object)
         m.step = "auth"
         onAuthenticated(JfOk(act.auth), { address: m.address, acknowledgement: m.acknowledgement })
     else if act.state = "Expired"
-        showMessage("The Quick Connect code expired. Try again.", "quickConnect")
+        showMessage("The Quick Connect code expired. Try again.", "quickConnect", "signInFailed")
     else if act.state = "Denied"
-        showMessage("The Quick Connect request was refused.", "quickConnect")
+        showMessage("The Quick Connect request was refused.", "quickConnect", "signInFailed")
     else if act.reason = "QuickConnectDisabled" and not passwordSendable()
         showQuickConnectNeeded()
     else if act.reason = "QuickConnectDisabled" and JfIsCleartext(m.address)
         ' Anyone on an unencrypted path can fake this refusal to get a password typed, so the password needs its own yes here.
         m.step = "passwordFallback"
+        m.stan.cue = "shrug"
         showStatus("")
         chooseOrCancel("Quick Connect is off", "Quick Connect is turned off on this server. Signing in with your password instead sends it without encryption. Continue only on a network you trust.", ["Use password", "Cancel"])
     else if act.reason = "QuickConnectDisabled"
         ' The reference offers the password instead (S0.3.2): the message says so, and OK goes to the user name.
-        showMessage(JfSignInMessage(JfFail(act.reason)), "username")
+        showMessage(JfSignInMessage(JfFail(act.reason)), "username", "shrug")
     else
-        showMessage(JfSignInMessage(JfFail(act.reason)), "address")
+        showMessage(JfSignInMessage(JfFail(act.reason)), "address", "signInFailed")
     end if
 end sub
 
@@ -558,6 +561,7 @@ end function
 ' In place of the user name and password fields where the password would be refused: try Quick Connect again, or change the address.
 sub showQuickConnectNeeded()
     m.step = "quickConnectNeeded"
+    m.stan.cue = "shrug"
     showStatus("")
     chooseOrCancel("Quick Connect", "This device cannot send a password safely. Turn on Quick Connect on your server, then try again.", ["Try again", ServerFoundEditAddress()])
 end sub
@@ -568,6 +572,7 @@ sub askUsername()
         return
     end if
     m.step = "username"
+    m.stan.cue = "signInIdle"
     showStatus("")
     if m.preset <> invalid
         m.username = m.preset.username
@@ -579,6 +584,7 @@ end sub
 
 sub askPassword()
     m.step = "password"
+    m.stan.cue = "signInIdle"
     if m.preset <> invalid
         onCredentials(m.preset.password)
         return
@@ -589,11 +595,12 @@ end sub
 sub onCredentials(password as string)
     request = JfReqPasswordSignIn(m.username, password)
     if not request.ok
-        showMessage(JfSignInMessage(request), "username")
+        showMessage(JfSignInMessage(request), "username", "signInFailed")
         return
     end if
     m.step = "auth"
     showStatus("Signing in")
+    m.stan.cue = "signInBusy"
     m.task = startTask(request.value, "authResult", {}, plainSession(invalid))
 end sub
 
@@ -606,7 +613,7 @@ sub onAuthenticated(result as object, origin as object)
         end if
         ' A refused preset is not sent again: the next attempt is typed, so a test loop cannot lock the throwaway user out.
         m.preset = invalid
-        showMessage(JfSignInMessage(result), again)
+        showMessage(JfSignInMessage(result), again, "signInFailed")
         return
     end if
     made = JfSessionFromAuth(origin.address, origin.acknowledgement, m.deviceId, m.info, result.value)
@@ -627,7 +634,7 @@ sub onAuthenticated(result as object, origin as object)
         if made.ok
             showMessage("This device could not keep the sign-in.", "address")
         else
-            showMessage(JfSignInMessage(made), "address")
+            showMessage(JfSignInMessage(made), "address", "signInFailed")
         end if
         return
     end if
@@ -694,14 +701,10 @@ sub choose(title as string, message as string, buttons as object)
 end sub
 
 ' A message with one button; `after` is the step to go back to: "address", "username" or "idle".
-sub showMessage(text as string, after as string)
-    ' Fire's Stan shrugs: at the server while the address is at fault, else at the sign-in. This device's own trouble, and Quick Connect being off, are neither.
-    m.stan.cue = "standingBy"
-    if m.step = "probe" or m.step = "address"
-        m.stan.cue = "serverFailed"
-    else if m.step = "auth" or m.step = "username" or m.step = "password" or after = "quickConnect" or (m.step = "qc" and after = "address")
-        m.stan.cue = "signInFailed"
-    end if
+' `cue` is what Stan does beside the message (Fire: serverCue, signInCue): "serverFailed" or "signInFailed" for a failed check or sign-in, "shrug" for Quick Connect being off, and
+' "standingBy" for this device's own trouble, which is neither.
+sub showMessage(text as string, after as string, cue = "standingBy" as string)
+    m.stan.cue = cue
     m.step = "message"
     m.afterMessage = after
     showStatus("")
@@ -760,13 +763,13 @@ sub onDialogButton(event as object)
             m.username = text
             askPassword()
         else
-            showMessage("Type a user name.", "username")
+            showMessage("Type a user name.", "username", "signInFailed")
         end if
     else if m.step = "password"
         if JfPasswordOk(text)
             onCredentials(text)
         else
-            showMessage("That password is too long.", "username")
+            showMessage("That password is too long.", "username", "signInFailed")
         end if
     end if
 end sub

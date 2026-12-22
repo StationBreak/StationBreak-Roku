@@ -43,15 +43,19 @@ sub main()
     check("a non-string detail is ignored", StanScreenModel("noChannels", invalid, 5).detail = "")
 
     check("welcome greets by the hour", StanHostModel("welcome", 5).line = "MORNING! LET'S TUNE IN" and StanHostModel("welcome", 12).line = "AFTERNOON! LET'S TUNE IN" and StanHostModel("welcome", 17).line = "EVENING! LET'S TUNE IN" and StanHostModel("welcome", 4).line = "EVENING! LET'S TUNE IN")
-    moods = { welcome: "awake", serverIdle: "awake", serverTesting: "tuning", serverFound: "content", serverFailed: "lost", quickConnect: "awake", signInFailed: "lost", signedIn: "awake", librariesIn: "content", librariesChoosing: "awake", librariesBusy: "tuning", librariesEmpty: "lost", standingBy: "awake" }
+    moods = { signInIdle: "awake", signInBusy: "tuning", shrug: "lost", welcome: "awake", serverIdle: "awake", serverTesting: "tuning", serverFound: "content", serverFailed: "lost", quickConnect: "awake", signInFailed: "lost", signedIn: "awake", librariesIn: "content", librariesChoosing: "awake", librariesBusy: "tuning", librariesEmpty: "lost", standingBy: "awake" }
     for each cue in moods
         host = StanHostModel(cue, 9)
         check(cue + " shows its mood", host <> invalid and host.file = "pkg:/images/art/stan-" + moods[cue] + ".png")
     end for
-    lines = { serverIdle: "WHAT'S ON TONIGHT?", serverTesting: "FIDDLING WITH THE AERIAL", serverFound: "THERE IT IS!", serverFailed: "CAN'T PICK IT UP", quickConnect: "TAKE YOUR TIME", signInFailed: "DIDN'T TAKE. AGAIN?", signedIn: "STILL HERE", librariesIn: "YOU'RE IN!", librariesChoosing: "WHAT ARE WE SHOWING?", librariesBusy: "STAND BY" + chr(8230), librariesEmpty: "NOTHING ON THE SHELF", standingBy: "" }
+    lines = { signInIdle: "PUT YOUR FEET UP", signInBusy: "ONE SEC" + chr(8230), shrug: "", serverIdle: "WHAT'S ON TONIGHT?", serverTesting: "FIDDLING WITH THE AERIAL", serverFound: "THERE IT IS!", serverFailed: "CAN'T PICK IT UP", quickConnect: "TAKE YOUR TIME", signInFailed: "DIDN'T TAKE. AGAIN?", signedIn: "STILL HERE", librariesIn: "YOU'RE IN!", librariesChoosing: "WHAT ARE WE SHOWING?", librariesBusy: "STAND BY" + chr(8230), librariesEmpty: "NOTHING ON THE SHELF", standingBy: "" }
     for each cue in lines
         check(cue + " says Fire's line", StanHostModel(cue, 9).line = lines[cue])
     end for
+    for each pair in [["loading", "librariesBusy"], ["saving", "librariesBusy"], ["noLibraries", "librariesEmpty"], ["loadFailed", "librariesEmpty"], ["saveFailed", "shrug"], ["choosing", "librariesChoosing"]]
+        check("libraries " + pair[0], StanLibrariesCue(pair[0], false) = pair[1])
+    end for
+    check("the cheer is only over the list", StanLibrariesCue("choosing", true) = "librariesIn" and StanLibrariesCue("saveFailed", true) = "shrug" and StanLibrariesCue("loading", true) = "librariesBusy")
     check("an unknown cue is nothing", StanHostModel("x", 9) = invalid and StanHostModel("", 9) = invalid)
 
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
