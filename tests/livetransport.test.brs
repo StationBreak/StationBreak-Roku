@@ -234,7 +234,10 @@ sub main()
     LiveTransportHeldStep(broke, "back", tN + 500#)
     check("broken: a step back moves the place 10 s, still paused, nothing pending", LiveTransportIsBroken(broke) and broke.paused and broke.mediaMs = was - 10000# and broke.settle.target = invalid)
     LiveTransportHeldStep(broke, "ahead", tN + 600#)
-    check("broken: a step ahead is clamped at live and stays paused", broke.paused and broke.mediaMs = TransportLiveMs(broke.block, tN + 600#))
+    check("broken: a step ahead moves the place 30 s and stays paused", broke.paused and broke.mediaMs = was + 20000#)
+    broke.mediaMs = TransportLiveMs(broke.block, tN + 700#) - 1000#
+    LiveTransportHeldStep(broke, "ahead", tN + 700#)
+    check("broken: a step ahead is clamped at live", broke.paused and broke.mediaMs = TransportLiveMs(broke.block, tN + 700#))
 
     print "DONE " + stri(m.total) + " checks, " + stri(m.failed) + " failed"
 end sub

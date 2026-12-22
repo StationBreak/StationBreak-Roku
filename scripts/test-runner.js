@@ -7234,9 +7234,9 @@ section("6q component script closure", () => {
         !/m\.restoring/.test(code) &&
         // The places that set the kept flag and the leaving flag are exactly these: a revert of stopStream to an unconditional clear, or another writer of either flag, fails here (the cold-launch test in
         // registrybudget.test.brs is a MODEL of the order over the real policy, store and launch plan; these counts are what tie the scene to it).
-        count(/m\.placeKept = true/g) === 2 &&
+        count(/m\.placeKept = true/g) === 3 &&
         count(/m\.placeKept = not PausedPlaceStoreClear\(\)/g) === 1 &&
-        count(/m\.placeKept = false/g) === 1 &&
+        count(/m\.placeKept = false/g) === 2 &&
         count(/m\.leaving = true/g) === 1 &&
         count(/m\.leaving = false/g) === 1 &&
         count(/PausedPlaceStopClears\(/g) === 1 &&
@@ -7889,7 +7889,7 @@ section("6q component script closure", () => {
           : bare(scene.slice(hkAt, scene.indexOf("\nend function", hkAt)));
       return (
         /route = LiveTransportKeyRoute\(m\.transport, key\)/.test(tk) &&
-        /if m\.transport = invalid or not m\.hasStream\s+return false/.test(
+        /if m\.transport = invalid or not \(m\.hasStream or broken\)\s+return false/.test(
           tk,
         ) &&
         !/key = "(play|rewind|replay|fastforward|OK|left|right)"/.test(tk) &&
