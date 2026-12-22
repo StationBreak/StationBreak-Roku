@@ -13,4 +13,4 @@ Ponytail is declared for Claude Code in `.claude/settings.json`.
   - opus: only when the issue is labeled `needs-opus`, or after a sonnet attempt failed twice.
 - Mechanical edits (renames, string or format sweeps, boilerplate) go to aider/qwen when it is available.
 - One issue per session, in its own git worktree (`git worktree add ../<repo>-<issue> -b issue-<n>`). Start a fresh session for the next issue instead of continuing a long one.
-- Standing rules: merge on green CI, and always work in your own worktree. They live here, so prompts don't need to repeat them.
+- Standing rules: merge only on green CI and an independent review (see "Review, merge and owner-only actions" in `CLAUDE.md`), and always work in your own worktree. They live here, so prompts don't need to repeat them.
