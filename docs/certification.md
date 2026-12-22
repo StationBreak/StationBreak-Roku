@@ -71,8 +71,8 @@ x 96..1824 and y 54..1026**; against the quoted figures a few edges (the banner 
 Channels panel at 1824) would sit 2 to 3 px outside, which does not change the conclusions. A Roku forum says both areas are rules of thumb, not a hard certification threshold.
 Keeping the viewer informed during buffering and channel loading is described as a **best practice**; no stated certification test for a spinner was found (confirm in the criteria).
 - **Action-safe (a scan of every component XML and of the nodes the guide and Channels screens build in code, FHD):** everything is inside except full-screen backgrounds and the
-  Video (edge to edge, fine), the guide's focus rings, the now line and the corner picture window ring (a few pixels outside by design), and **the transport strip's background
-  (`LiveScene.xml`, `transportBack`, x=80: 16 px outside the left edge; its label at x=100 is inside)**. The banner and the captions actions row sit inside (x 96..1824, bottom 1026).
+  Video (edge to edge, fine), the guide's focus rings, the now line and the corner picture window ring (a few pixels outside by design). The transport strip
+  (`LiveScene.xml`, `transportStrip`) is at x=96, y=54. The banner and the captions actions row sit inside (x 96..1824, bottom 1026).
   The card and sign-in title labels are 1920 wide and centered. What they show is fixed strings and "number  name" (not programme titles; the 80-character cap is on programme
   titles), and the widest is a `cardLine` message of about 80 characters ("Your library does not have enough to fill the channels yet. Press OK to try again", `LiveScene.bs`):
   at the medium font that is inside the margins by estimate, **not measured**. A long channel name or message could in principle run past 96 or 1824; a held option is to give
@@ -86,7 +86,7 @@ Keeping the viewer informed during buffering and channel loading is described as
 - **Proposals, held by the owner (2026-11-19, via the orchestrator; the files are shared with the UI and branding work):** (1) a small buffering indicator: a `BusySpinner` shown from the
   tune until the first `playing` (or keeping the card until `playing`) and again when the Video's state is `buffering` for more than about a second, hidden on `playing`, `stopped`, `error`
   and teardown; no text from the server or the player (a test should confirm it never takes `errorMsg`, `errorStr`, `errorInfo.dbgmsg` or any content field), with a source check and a
-  state test; (2) move `transportBack` to x=96 and its label to x=116.
+  state test; (2) done: the transport strip is at x=96.
 
 ## Already covered elsewhere
 Launch beacons, deep linking and the manifest art: `#123` rows 2 to 4, 7, 8 and `docs/deep-linking.md`; `rsg_version=1.3` and the minimum firmware: the audit above.

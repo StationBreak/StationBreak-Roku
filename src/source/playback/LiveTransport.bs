@@ -8,11 +8,11 @@
 '   - Back steps 10 s, never before the block's in-point (the start of the item as this block airs it, not where the viewer joined);
 '   - Ahead steps 30 s, never past the lesser of live and the block's cut; reaching live is a "goLive" action;
 '   - steps add up and settle into one seek (StepSettle) on the key's release.
-' A transport is { block, mode ("live" or "behind"), paused, mediaMs, asOfMs, settle }. Actions are AAs: { kind: "pause" },
+' A transport is { block, mode ("live" or "behind"), paused, mediaMs, asOfMs, shownAtMs, settle }. Actions are AAs: { kind: "pause" },
 ' { kind: "resume" }, { kind: "seek", toMs }, { kind: "goLive" }, { kind: "catchUp" }.
 
 function LiveTransportNew(block as object) as object
-    return { block: block, mode: "live", paused: false, mediaMs: 0#, asOfMs: 0#, settle: StepSettleNew(400#, LiveTransportReleaseFallbackMs()) }
+    return { block: block, mode: "live", paused: false, mediaMs: 0#, asOfMs: 0#, shownAtMs: 0#, settle: StepSettleNew(400#, LiveTransportReleaseFallbackMs()) }
 end function
 
 ' How long a step waits for a release that never comes before it settles anyway (LiveTimings.flipReleaseFallback).
@@ -60,6 +60,7 @@ end sub
 
 ' Play/Pause: pause holds the picture (the viewer is now behind); play carries on from the paused place.
 function LiveTransportToggle(t as object, nowMs as double, playerMs as dynamic) as object
+    t.shownAtMs = nowMs
     if t.paused
         ' Play after a release whose aim has not settled yet: the aim is settled FIRST (one seek, or the goLive), then the picture resumes, so it is never played from the old place and then jumped by the tick.
         settled = LiveTransportSettle(t, nowMs, true)
@@ -89,6 +90,7 @@ function LiveTransportStepKey(t as object, direction as string, nowMs as double,
     if direction = "ahead" and t.mode = "live" and not t.paused
         return []
     end if
+    t.shownAtMs = nowMs
     StepSettleKey(t.settle, nowMs, nowMs)
     fromMs = LiveTransportMediaMs(t, nowMs, playerMs)
     if t.settle.target <> invalid
@@ -122,7 +124,7 @@ function LiveTransportTick(t as object, nowMs as double, playerMs as dynamic) as
 end function
 
 ' The pending steps settle into one seek, or back to live when the target is the live position AND the picture plays (`resuming`: Play was pressed, which is how a paused picture plays; else the transport is not paused).
-' A paused step that reaches live stays paused at the clamped place: the transport is then behind and paused with mediaMs at the live place, Play sends only the resume, and "Behind live" shows until a later ahead step or the catch-up. As Fire (BehindPlay.kt settle: `wentLive = !paused && toLive && goLive()`; a paused settle is a seek to the target and "Paused stays paused").
+' A paused step that reaches live stays paused at the clamped place: the transport is then behind and paused with mediaMs at the live place, Play sends only the resume, and "Behind live" holds until a later ahead step or the catch-up. As Fire (BehindPlay.kt settle: `wentLive = !paused && toLive && goLive()`; a paused settle is a seek to the target and "Paused stays paused").
 function LiveTransportSettle(t as object, nowMs as double, resuming as boolean) as object
     target = StepSettleTake(t.settle)
     if target = invalid
@@ -140,6 +142,8 @@ function LiveTransportSettle(t as object, nowMs as double, resuming as boolean) 
         return []
     end if
     LiveTransportAt(t, target.toMs, nowMs)
+    ' The linger starts again when the step's seek is sent (Fire's seekToTarget calls show).
+    t.shownAtMs = nowMs
     return [{ kind: "seek", toMs: target.toMs }]
 end function
 
@@ -178,10 +182,15 @@ function LiveTransportUnit(count as integer, name as string) as string
     return count.toStr() + " " + name + "s"
 end function
 
+' How long the strip stays over a picture playing behind after Play or a step (Fire's LiveTimings.bannerLinger, v1.0.0). Paused, it stays.
+function LiveTransportLingerMs() as double
+    return 4000#
+end function
+
 ' The line the live scene shows while behind or paused, "" while live, as Fire's transport strip (TransportStrip.kt, v1.0.0): "Paused" while paused and caught up, "Paused, 20 seconds behind", "1 minute 10 seconds behind".
-' Under a second behind is caught up (a skip that reached live must not flash "1 second behind"), so a playing stream that is that close shows nothing.
+' Playing behind, the line goes after LiveTransportLingerMs. Under a second behind is caught up (a skip that reached live must not flash "1 second behind"), so a playing stream that is that close shows nothing.
 function LiveTransportLine(t as dynamic, nowMs as double, playerMs as dynamic) as string
-    if not LiveTransportIsBehind(t)
+    if not LiveTransportIsBehind(t) or (not t.paused and nowMs - t.shownAtMs >= LiveTransportLingerMs())
         return ""
     end if
     behind = LiveTransportBehindMs(t, nowMs, playerMs)
