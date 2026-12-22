@@ -54,6 +54,15 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Test the version bump script
+        run: bash scripts/version-bump.test.sh
+
+      - name: Test the release version check
+        run: bash scripts/release-version.test.sh
+
+      - name: Check the version copies agree
+        run: bash scripts/version-bump.sh --check
+
       - name: Test the review verdict script
         run: bash .github/scripts/review-verdict.test.sh
 
