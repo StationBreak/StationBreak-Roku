@@ -27,7 +27,7 @@ Run from the repo root. Verified: `npm ci`, `npm run lint`, `npm run build`, `np
 
 `npm test` compiles `src/` and runs `scripts/test-runner.js`. Sections that read the reference need `bash scripts/reference.sh` first (clones `StationBreak/stationbreaktv` next to this repo at `REFERENCE_COMMIT`). Do not edit that checkout. Shards: `SB_SHARD_INDEX` / `SB_SHARD_TOTAL`, or `bash scripts/parallel-test.sh`.
 
-CI (`.github/workflows/ci.yml`) on a non-draft PR into `main`: `npm ci`, `npx prettier --check .`, `npm run lint`, `npm run build`, the shard-plan check, `scripts/reference.sh`, `scripts/parallel-test.sh`. A second job, `secrets`, runs gitleaks over the PR's commits. Prettier is not a dependency; CI fetches it with `npx`. Docs-only changes run CI too: `main` requires its `build` check.
+CI (`.github/workflows/ci.yml`) on a non-draft PR into `main`: `npm ci`, `npx prettier --check .`, `npm run lint`, `npm run build`, the shard-plan check, `scripts/reference.sh`, `scripts/parallel-test.sh`. A `workflows` job runs actionlint and zizmor (high severity) over the workflows, and a `secrets` job runs gitleaks over the PR's commits. Prettier is not a dependency; CI fetches it with `npx`. Docs-only changes run CI too: `main` requires its `build` check.
 
 ## Layout
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the same checks as .github/workflows/ci.yml on a PR's head commit, locally, and (with --post)
+# Runs checks from .github/workflows/ci.yml (not its `workflows` job) on a PR's head commit, locally, and (with --post)
 # posts a one-comment summary on the PR. Used for stacked PRs, which GitHub CI no longer runs
 # (see docs/local-ci.md).
 #
@@ -76,7 +76,7 @@ verdict=$([ "$failed" = 0 ] && echo "PASS" || echo "FAIL")
 
 body="$(
   printf 'Local CI: **%s** on `%s`\n\n' "$verdict" "$sha"
-  printf 'Same steps as `.github/workflows/ci.yml`, run with `scripts/local-ci.sh` (GitHub CI runs only on PRs into main; see `docs/local-ci.md`).\n\n'
+  printf 'Steps from `.github/workflows/ci.yml` (not its `workflows` job), run with `scripts/local-ci.sh` (GitHub CI runs only on PRs into main; see `docs/local-ci.md`).\n\n'
   printf '| Step | Result |\n|---|---|\n'
   printf '%s\n' "${results[@]}"
   [ -n "$totals" ] && printf '\nTests: %s\n' "$totals"
