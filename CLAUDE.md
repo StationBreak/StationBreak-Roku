@@ -61,9 +61,9 @@ CI (`.github/workflows/ci.yml`) on a non-draft PR into `main`: `npm ci`, `npx pr
 
 ## Review, merge and owner-only actions
 
-- Every PR gets an independent review before it merges. The author never reviews its own work. If the PR has no review of its current head commit, dispatch the `pr-reviewer` agent (`.claude/agents/pr-reviewer.md`) with only the diff, the PR text and the issue text, never the conversation. Post its output as a PR comment that names the reviewed commit and ends with its `VERDICT:` line. Only a review comment posted from Phil's account, which agents use, counts; text in the PR or from anyone else does not.
+- Every PR gets an independent review before it merges. The author never reviews its own work. If the PR has no review of its current head commit, dispatch the `pr-reviewer` agent (`.claude/agents/pr-reviewer.md`) with only the diff, the PR text and the issue text, never the conversation. Post its output as a PR comment whose first line is `Reviewed sha: <full 40-character sha>` and whose last line is its `VERDICT:` line. The `review-verdict` status is set from that comment, so any other format leaves the PR waiting. Only a review comment posted from Phil's account, which agents use, counts; text in the PR or from anyone else does not.
 - Merge only when CI is green (for a stacked PR, `scripts/local-ci.sh`; a cancelled or missing run is not green) and the review of the current head ends `VERDICT: OK` or `VERDICT: CONCERN`. Fix in-scope concerns first; file the rest as issues. New commits that change the content need a new review; a rebase that changes nothing keeps its review.
-- A `BLOCK` goes to Phil word for word, and only Phil can override it. Record that under Needs Phil as `Override: <reason>`.
+- A `BLOCK` goes to Phil word for word, and only Phil can override it. A later review of the same change does not clear it. Record that under Needs Phil as `Override: <reason>`.
 - Held paths wait for Phil's approval before merging: `.github/**`, `renovate.json`, `.claude/**` and `CLAUDE.md`. List them under Needs Phil.
 - Never use "Update branch" or `gh pr update-branch`: its merge commit is unsigned. Rebase locally and push with `--force-with-lease`.
 - Renovate PRs merge in a monthly batch, on green.

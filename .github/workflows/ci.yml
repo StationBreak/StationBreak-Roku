@@ -54,6 +54,9 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Test the review verdict script
+        run: bash .github/scripts/review-verdict.test.sh
+
       # Every section the runner knows must be in exactly one shard (no compile, no tests).
       - name: Check the shard plan
         run: SB_SHARD_PLAN=1 node scripts/test-runner.js
