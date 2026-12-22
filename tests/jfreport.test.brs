@@ -21,6 +21,15 @@ function src() as string
     return "11111111222222223333333344444444"
 end function
 
+function sec() as object
+    return JfServerAddress("https", "media.example.com", 8920, "/jf", false).value
+end function
+
+function session(address as object) as object
+    identity = { clientName: "StationBreak", deviceName: "Roku", appVersion: "0.1.0" }
+    return { address: address, acknowledgement: invalid, bound: true, token: "tok-secret-0001", deviceId: "0123456789abcdef0123456789abcdef", identity: identity }
+end function
+
 function report() as object
     return { itemId: item(), sourceId: src(), playSessionId: "ps1", positionMs: 90000#, isPaused: false, playMethod: "Transcode", canSeek: false }
 end function
@@ -75,7 +84,7 @@ sub main()
     r = JfReqUserData(item())
     check("user data: GET UserItems/{id}/UserData", r.ok and r.value.method = "GET" and r.value.path = "UserItems/" + item() + "/UserData" and r.value.body = invalid and r.value.tokenBearing)
     r = JfReqMarkPlayed(item())
-    check("mark played: POST UserPlayedItems/{id} with no body", r.ok and r.value.method = "POST" and r.value.path = "UserPlayedItems/" + item() and r.value.body = invalid)
+    check("mark played: POST UserPlayedItems/{id} with an empty body", r.ok and r.value.method = "POST" and r.value.path = "UserPlayedItems/" + item() and JfSame(r.value.body, ""))
     check("every reporting call waits at most 5 s", JfReqReportStart(report()).value.timeoutMs = 5000 and JfReqReportStopped(report(), false).value.timeoutMs = 5000 and JfReqUserData(item()).value.timeoutMs = 5000 and JfReqMarkPlayed(item()).value.timeoutMs = 5000)
     check("the plan takes the request's shorter wait", JfTimeoutMs(JfReqMarkPlayed(item()).value) = 5000 and JfTimeoutMs(JfReqUsersMe().value) = 30000)
     check("the probe takes a shorter wait than its 20 s when the request asks (the Libraries peek: 8 s)", JfTimeoutMs({ timeoutMs: 8000, identityHeader: false }) = 8000 and JfTimeoutMs({ identityHeader: false }) = 20000)
@@ -83,6 +92,23 @@ sub main()
     reason("user data: a bad id is refused", JfReqUserData(invalid), "Unknown")
     reason("mark played: a bad id is refused", JfReqMarkPlayed(123), "Unknown")
     check("no request puts the item in the query", JfReqMarkPlayed(item()).value.query.count() = 0 and JfReqReportStart(report()).value.query.count() = 0)
+
+    ' ---- Every request passes the transport's one entry point ----
+    built = [
+        ["start", JfReqReportStart(report())]
+        ["progress", JfReqReportProgress(report())]
+        ["stopped", JfReqReportStopped(report(), false)]
+        ["stopped after a failure", JfReqReportStopped(report(), true)]
+        ["user data", JfReqUserData(item())]
+        ["mark played", JfReqMarkPlayed(item())]
+    ]
+    for each entry in built
+        check(entry[0] + ": the transport accepts it", JfPrepareCall(entry[1].value, session(sec()), JfTransportProfile()).ok)
+    end for
+    marked = JfPrepareCall(JfReqMarkPlayed(item()).value, session(sec()), JfTransportProfile())
+    if marked.ok
+        check("mark played: sent as a POST to UserPlayedItems/{id} with an empty body", JfSame(marked.value.method, "POST") and JfSame(marked.value.url, "https://media.example.com:8920/jf/UserPlayedItems/" + item()) and JfSame(marked.value.body, ""))
+    end if
 
     ' ---- Answers ----
     check("reported: a 204 is success", JfParseAnswer("reported", resp(204, ""), {}).ok)

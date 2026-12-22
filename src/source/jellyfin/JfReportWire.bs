@@ -127,7 +127,7 @@ function JfReqMarkPlayed(item as dynamic) as object
     if id = invalid
         return JfFail("Unknown")
     end if
-    return JfOk(JfReportTimed(JfRequest("POST", "UserPlayedItems/" + id, [], invalid, "authHeader", invalid)))
+    return JfOk(JfReportTimed(JfRequest("POST", "UserPlayedItems/" + id, [], "", "authHeader", invalid)))
 end function
 
 ' The answer to UserItems/{id}/UserData: { ok: true, value: { positionMs, played } }. The answer fails as a whole (NotJellyfin) when it
