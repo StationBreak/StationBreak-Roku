@@ -189,6 +189,17 @@ function channelsPanelView(screen as object) as object
     labels = []
     confirm = "Switch on"
     title = name
+    lines = invalid
+    if panel.kind = "about"
+        ' The properties sheet's lines (#270): the number and kind, then the status.
+        row = screen.rows[screen.rowIndex.lookup(panel.id)]
+        top = ChannelPropertiesNumberText(row) + "  " + ChannelPropertiesKindText(row)
+        kids = ChannelPropertiesKidsText(row)
+        if kids <> ""
+            top = top + "  " + kids
+        end if
+        lines = [top, ChannelPropertiesStatusText(row)]
+    end if
     if panel.kind = "confirmOptIn"
         title = ChannelsOptInText(name)
     else if panel.kind = "swap"
@@ -202,7 +213,7 @@ function channelsPanelView(screen as object) as object
             labels.push(ChannelsChoiceText(choice))
         end if
     end for
-    return { title: title, markKey: markKey, initials: initials, choices: labels, choice: screen.choice }
+    return { title: title, markKey: markKey, initials: initials, lines: lines, choices: labels, choice: screen.choice }
 end function
 
 ' The mark key of a row as text: the key, or "" for a channel with no logo (a custom one) or a row with none.

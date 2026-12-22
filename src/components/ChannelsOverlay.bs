@@ -207,8 +207,18 @@ sub drawPanel(panel as object)
         end for
         return
     end if
+    firstChoice = y + 180
+    if panel.lines <> invalid
+        ' The properties sheet (#270): the lines under the name, the choices a little lower.
+        details = newLabel(x + 24, y + 96, 596, 100, panel.lines.join(chr(10)), "detail", BrandMuted())
+        details.wrap = true
+        details.maxLines = 4
+        details.vertAlign = "top"
+        m.panelLayer.appendChild(details)
+        firstChoice = y + 220
+    end if
     for index = 0 to panel.choices.count() - 1
-        cy = y + 180 + index * 72
+        cy = firstChoice + index * 72
         color = BrandLine()
         textColor = BrandCream()
         if index = panel.choice
