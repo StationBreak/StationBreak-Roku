@@ -309,13 +309,14 @@ end function
 
 ' Ported from Fire's Sitting.kt (`BlockRetries`, one retry for the block whichever play takes it) and BehindPlay.kt (`tuneAgain`, `playAfterBreak`). What to do with a play that failed:
 '   "end"   a behind play whose place is at or past the cut: the item's end, not a retry (the schedule is asked again)
-'   "dead"  the play is paused (Fire holds a paused failure until Play; not ported here, so it takes the dead plan as before), or the block's retry is used
+'   "hold"  the play is paused: nothing is tuned, stood in or played until Play (Fire's heldBroken, ADR-0021 "Fails while paused")
+'   "dead"  the block's retry is used
 '   "retry" tune the item again, once for the block: from the clock when live, at the place when behind
 ' `behind` and `paused` are the transport's; `placeMs` and `cutMs` are media positions in ms. Returns { action }.
 function PlaybackRetryPlan(retryTaken as boolean, paused as boolean, behind as boolean, placeMs as double, cutMs as double) as object
-    ' A paused play holds whatever its place is: it starts nothing by itself (Fire's heldBroken), so it takes the dead plan, which counts the run.
+    ' A paused play holds whatever its place is and whether or not its retry is left: the question is asked again when the viewer presses Play.
     if paused
-        return { action: "dead" }
+        return { action: "hold" }
     end if
     if behind and placeMs >= cutMs
         return { action: "end" }

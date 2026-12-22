@@ -7084,6 +7084,13 @@ section("6q component script closure", () => {
           retry,
         ) &&
         !/token|baseUrl|PlaybackContent/.test(retry) &&
+        // A paused failure is held, not played: the block timer waits, and Play asks the same retry.
+        /plan\.action = "hold"\s+holdBroken\(ctx\)\s+return true/.test(retry) &&
+        !/playItem|airNow|playDead/.test(bare(subOf(scene, "holdBroken"))) &&
+        /if LiveTransportIsBroken\(m\.transport\) or PlaybackBlockTimerHeld/.test(
+          subOf(scene, "onBlockTimer"),
+        ) &&
+        at("if tryRetry()", bare(subOf(scene, "playHeld"))) > -1 &&
         playItemBody.includes("PlaybackContent(") &&
         playItemBody.includes("HttpHeaders") &&
         !/PlaybackContent\(|HttpHeaders/.test(elsewhere)

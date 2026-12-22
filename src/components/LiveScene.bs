@@ -1776,8 +1776,8 @@ end sub
 
 ' The boundary of the block, or a retry of an early finish: ask the clock again whatever the player is doing.
 sub onBlockTimer()
-    ' Behind live, the item plays on past its slot: the transport catches up at the item's end (spec 20).
-    if PlaybackBlockTimerHeld(LiveTransportIsBehind(m.transport), m.playStartMs)
+    ' Behind live, the item plays on past its slot: the transport catches up at the item's end (spec 20). A broken paused play waits for Play.
+    if LiveTransportIsBroken(m.transport) or PlaybackBlockTimerHeld(LiveTransportIsBehind(m.transport), m.playStartMs)
         return
     end if
     airNow(m.air, false)
@@ -1964,6 +1964,10 @@ function tryRetry() as boolean
     end if
     key = PlaybackRetryKey(m.channel.id, m.air.blockStartMs)
     plan = PlaybackRetryPlan(m.retryKey = key, ctx.paused, ctx.behind, ctx.place, ctx.cutMs)
+    if plan.action = "hold"
+        holdBroken(ctx)
+        return true
+    end if
     if plan.action = "end"
         airNow(invalid, true)
         return true
@@ -1990,6 +1994,37 @@ function tryRetry() as boolean
     end if
     return true
 end function
+
+' A play that failed while paused (Fire's heldBroken): the place and the paused transport hold over the channel's card. Nothing is tuned until Play.
+sub holdBroken(ctx as object)
+    t = ctx.transport
+    LiveTransportAt(t, ctx.place, sittingNowMsFine())
+    t.paused = true
+    t.settle = StepSettleNew(400#, LiveTransportReleaseFallbackMs())
+    t.broken = true
+    m.transport = t
+    showChannelRest("")
+    showTransport()
+    ' stopStream cleared the kept place with the stream: it is still the viewer's.
+    requestPlaceSave()
+end sub
+
+' Play on a broken paused play (Fire's playAfterBreak): the block's one retry at the place; with none left, what is on now once the block has ended, else the dead plan.
+sub playHeld()
+    t = m.transport
+    t.broken = false
+    dropTransport()
+    clearPlace()
+    m.retryCtx = { transport: t, behind: true, paused: false, place: t.mediaMs, cutMs: TransportCutMs(t.block) }
+    if tryRetry()
+        return
+    end if
+    if TransportLiveMs(t.block, sittingNowMsFine()) >= TransportCutMs(t.block)
+        airNow(invalid, true)
+    else
+        playDead(clockNowMs() + m.driftMs)
+    end if
+end sub
 
 sub onDeadTimer()
     plan = m.deadPlan
@@ -2660,7 +2695,9 @@ end function
 ' Play/Pause pauses or plays; Rewind and Instant Replay step back 10 s, Fast-forward steps ahead 30 s (spec 20, ADR-0021). Only while a
 ' program plays from the server: on a card, a slate or the stand-in lineup the keys do nothing.
 function transportKey(key as string) as boolean
-    if m.transport = invalid or not m.hasStream
+    broken = LiveTransportIsBroken(m.transport)
+    ' A broken play is its own channel's: after a flip the keys are not for it.
+    if m.transport = invalid or not (m.hasStream or (broken and PlaybackDeadOwnsAir(m.air, m.channel.id)))
         return false
     end if
     ' What the key does is decided in one pure place (LiveTransportKeyRoute): Play and, while paused, OK toggle; the media keys and, while paused, Left and Right step.
@@ -2669,6 +2706,16 @@ function transportKey(key as string) as boolean
         return false
     end if
     nowMs = sittingNowMsFine()
+    if broken
+        if route.kind = "toggle"
+            playHeld()
+        else
+            LiveTransportHeldStep(m.transport, route.direction, nowMs)
+            showTransport()
+            requestPlaceSave()
+        end if
+        return true
+    end if
     if route.kind = "toggle"
         applyTransport(LiveTransportToggle(m.transport, nowMs, currentPlayerMs()))
         return true
