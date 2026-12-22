@@ -1,0 +1,156 @@
+' Headless tests of SignInScene's password gate: where the transport would refuse a password, no user name or password field is shown.
+' The runner compiles the scene's own script without startTask, askText, choose, appIdentity and JfBuildTransportProfile; they are
+' stood in for here. All names and addresses are made up.
+
+sub check(name as string, ok as boolean)
+    m.total = m.total + 1
+    if not ok
+        m.failed = m.failed + 1
+        print "FAIL " + name
+    end if
+end sub
+
+' ------------------------------------------------------------------------------------------------ stand-ins
+
+function JfBuildTransportProfile() as object
+    return m.profile
+end function
+
+function appIdentity() as object
+    return { clientName: "c", deviceName: "d", appVersion: "1" }
+end function
+
+function startTask(request as object, parser as string, args as object, session as object) as object
+    m.calls.push(parser)
+    return { parser: parser }
+end function
+
+function fakeDialog() as object
+    return { observeFieldScoped: sub(field, handler)
+        end sub, unobserveFieldScoped: sub(field)
+        end sub }
+end function
+
+sub askText(title as string, message as string, secure as boolean, initial as string)
+    m.fields.push(title)
+    m.dialog = fakeDialog()
+end sub
+
+sub choose(title as string, message as string, buttons as object)
+    m.shown = { title: title, message: message, buttons: buttons }
+    m.dialog = fakeDialog()
+end sub
+
+' ------------------------------------------------------------------------------------------------ driving the scene
+
+sub reset(profile as object, scheme as string, host as string)
+    m.profile = profile
+    m.address = JfServerAddress(scheme, host, 8096, "", false).value
+    m.acknowledgement = m.address
+    m.info = { name: "Synthetic" }
+    m.preset = invalid
+    m.username = ""
+    m.deviceId = "device"
+    m.dialog = invalid
+    m.task = invalid
+    m.qc = invalid
+    m.status = { text: "" }
+    m.qcTimer = { control: "" }
+    m.qcClock = { totalMilliseconds: function()
+            return 0
+        end function }
+    m.top = { asking: false, signedIn: false, setFocus: sub(on)
+        end sub }
+    m.calls = []
+    m.fields = []
+    m.shown = invalid
+end sub
+
+sub answer(value as dynamic)
+    runQuickConnect(JfQcOnAnswer(m.qc, JfOk(value), 0))
+end sub
+
+sub press(index as integer)
+    onDialogButton({ index: index, getData: function()
+            return m.index
+        end function })
+end sub
+
+function blocked() as boolean
+    if m.fields.count() <> 0 or m.step <> "quickConnectNeeded" or m.shown = invalid
+        return false
+    end if
+    return instr(1, m.shown.message, "Turn on Quick Connect") > 0 and m.shown.buttons.count() = 2 and m.shown.buttons[0] = "Try again" and m.shown.buttons[1] = "Edit address"
+end function
+
+function lastCall() as string
+    if m.calls.count() = 0
+        return ""
+    end if
+    return m.calls[m.calls.count() - 1]
+end function
+
+sub main()
+    m.total = 0
+    m.failed = 0
+    release = JfTransportProfile()
+    debug = JfDebugSignInProfile()
+
+    for each server in [["https", "media.example.com"], ["http", "192.168.1.10"]]
+        where = "release " + server[0] + ": "
+        reset(release, server[0], server[1])
+        startQuickConnect()
+        answer(false)
+        check(where + "Quick Connect off shows the message and no form", blocked())
+        press(0)
+        check(where + "Try again asks the server again", lastCall() = "quickConnectEnabled")
+        answer(true)
+        check(where + "with Quick Connect now on it continues", lastCall() = "quickConnectInitiate" and m.fields.count() = 0)
+    end for
+
+    reset(release, "https", "media.example.com")
+    startQuickConnect()
+    answer(true)
+    check("Quick Connect on asks for a code", lastCall() = "quickConnectInitiate" and m.fields.count() = 0)
+
+    reset(release, "https", "media.example.com")
+    startQuickConnect()
+    answer(true)
+    runQuickConnect(JfQcOnAnswer(m.qc, JfFail("HttpUnauthorized"), 0))
+    check("a refused code request is Quick Connect off too", blocked())
+
+    reset(release, "https", "media.example.com")
+    showQuickConnectNeeded()
+    press(1)
+    check("Edit address asks for the address", m.step = "address" and m.fields.count() = 1 and m.fields[0] = "Server address")
+
+    reset(release, "https", "media.example.com")
+    showQuickConnectNeeded()
+    onChoiceDialogClosed()
+    check("Back on the message is a cancel", m.step = "idle" and m.cancelledAt = "quickConnectNeeded")
+    check("and Back again goes up", onKeyEvent("back", true) and m.step = "address")
+
+    reset(debug, "http", "192.168.1.10")
+    startQuickConnect()
+    answer(false)
+    check("debug, allowed address: the password is still offered", m.step = "passwordFallback")
+    press(0)
+    check("debug, allowed address: the form shows", m.step = "username" and m.fields.count() = 1 and m.fields[0] = "User name")
+
+    reset(debug, "https", "192.168.1.10")
+    startQuickConnect()
+    answer(false)
+    press(0)
+    check("debug, allowed https address: the message leads to the form", m.fields.count() = 1 and m.fields[0] = "User name")
+
+    reset(debug, "https", "media.example.com")
+    startQuickConnect()
+    answer(false)
+    check("debug, public host: the message and no form", blocked())
+
+    reset(debug, "https", "media.example.com")
+    askUsername()
+    check("debug, Password chosen for a public host: no form", blocked())
+
+    print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
+end sub
