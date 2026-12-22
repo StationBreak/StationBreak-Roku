@@ -10,7 +10,7 @@ const preset = "conventionalcommits";
 // The footer as scripts/release-common.sh reads it: upper case, with a colon. The parser's default also takes prose
 // that starts "breaking change", which would publish a MAJOR release by accident.
 const parserOpts = {
-  notesPattern: (keywords) => new RegExp(`^(${keywords}):\\s+(.*)`),
+  notesPattern: (keywords) => new RegExp(`^(${keywords}):\\s*(.*)`),
 };
 
 module.exports = {

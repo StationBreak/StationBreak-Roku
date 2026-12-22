@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
 #
 # Writes a version into the channel's copies of the version (src/manifest's three lines, package.json and the
-# lockfile's two), which `set-version.sh --check` (CI) keeps equal. release.yml runs it with the tag's
+# lockfile's two, and PlaybackClientVersion), which `set-version.sh --check` (CI) keeps equal. release.yml runs it with the tag's
 # version before it builds, so the source never needs a bump.
 #
 # Usage: scripts/set-version.sh MAJOR.MINOR.PATCH | --check     (from the repository root)
@@ -13,8 +13,9 @@ if [ "${1:-}" = --check ]; then
   # CI: src/manifest, package.json and the lockfile say one version.
   manifest="$(sed -n 's/^major_version=//p;s/^minor_version=//p;s/^build_version=//p' src/manifest | paste -sd. -)"
   lock="$(node -p "require('./package-lock.json').version")"
-  if [ "$manifest" != "$current" ] || [ "$lock" != "$current" ]; then
-    echo "set-version.sh: package.json says $current, src/manifest $manifest, package-lock.json $lock" >&2
+  if [ "$manifest" != "$current" ] || [ "$lock" != "$current" ] \
+    || ! grep -q "return \"$current\"" src/source/playback/PlaybackUrl.bs; then
+    echo "set-version.sh: package.json says $current, src/manifest $manifest, package-lock.json $lock (PlaybackUrl.bs must match too)" >&2
     exit 1
   fi
   exit 0
