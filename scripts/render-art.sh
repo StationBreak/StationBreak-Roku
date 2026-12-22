@@ -7,6 +7,11 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 src="${1:-$root/../stationbreaktv}/art/brand"
 out="$root/src/images/art"
 mkdir -p "$out"
+# The shrug's question mark is text: render with the channel's own fonts, not whatever this machine falls back to.
+fonts="$(mktemp -d)"
+trap 'rm -rf "$fonts"' EXIT
+printf '<fontconfig><dir>%s</dir><cachedir>%s</cachedir></fontconfig>\n' "$root/src/fonts" "$fonts" >"$fonts/fonts.conf"
+export FONTCONFIG_FILE="$fonts/fonts.conf"
 for mood in awake tuning content lost; do
   rsvg-convert -w 440 -h 381 "$src/stan-$mood.svg" -o "$out/stan-$mood.png"
 done

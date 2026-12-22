@@ -1,7 +1,7 @@
 ' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
 
 ' Stan in the corner of the setup screens (Fire's StanHost and the *Cue.kt files of feature/onboarding, strings `stan_*`): for a cue name, his picture and his line. `hour` (0 to 23, local) is only
-' for the welcome greeting (WelcomeStanLine, ui/WelcomeCopy.bs). invalid for any other name. Fire's cheer is an animation; Roku shows the content picture.
+' for the welcome greeting. Needs WelcomeCopy.bs. invalid for any other name. Fire's cheer is an animation; Roku shows the content picture.
 function StanHostModel(cue as string, hour as integer) as dynamic
     if cue = "welcome"
         return StanHostLook("awake", WelcomeStanLine(hour))

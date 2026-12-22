@@ -9,9 +9,9 @@ sub init()
 end sub
 
 sub onCue()
-    hour = CreateObject("roDateTime")
-    hour.ToLocalTime()
-    model = StanHostModel(m.top.cue, hour.GetHours())
+    clock = CreateObject("roDateTime")
+    clock.ToLocalTime()
+    model = StanHostModel(m.top.cue, clock.GetHours())
     if model = invalid
         m.host.visible = false
         return
@@ -31,7 +31,7 @@ sub onCue()
     width = m.line.boundingRect().width + 64
     x = 1504 - width / 2
     m.line.width = width
-    m.line.translation = [x, 622]
+    m.line.translation = [x, 608]
     m.bubble.width = width
-    m.bubble.translation = [x, 622]
+    m.bubble.translation = [x, 608]
 end sub

@@ -15,7 +15,7 @@
         <Group id="host" visible="false">
             <Poster id="figure" translation="[1284, 645]" width="440" height="381" />
             <Poster id="bubble" uri="pkg:/images/art/bubble.9.png" height="84" />
-            <Poster id="tail" uri="pkg:/images/art/bubble-tail.png" translation="[1484, 705]" width="40" height="20" />
+            <Poster id="tail" uri="pkg:/images/art/bubble-tail.png" translation="[1484, 691]" width="40" height="20" />
             <Label id="line" height="84" color="0x1C1B19FF" horizAlign="center" vertAlign="center">
                 <Font role="font" uri="pkg:/fonts/Ranchers-Regular.ttf" size="44" />
             </Label>
