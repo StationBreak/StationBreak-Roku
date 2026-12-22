@@ -69,7 +69,7 @@ end function
 ' The tier of `entry`: "kids", "family", "teen", "adult" or "explicit". `series` is invalid when it has none or the snapshot
 ' lacks it. `hold` is RatingTierNextNew().
 function RatingTierNextOf(hold as object, entry as object, series as dynamic) as string
-    if not KidHoldListsReadable(hold, entry, series)
+    if not KidHoldListsReadable(hold, entry, series) or type(hold.explicitTierTags) <> "roArray" or type(hold.explicitTierGenres) <> "roArray"
         return KidHoldTierAdult()
     end if
     if RatingTierNextIsExplicitTier(hold, entry, series)
@@ -131,15 +131,7 @@ function RatingTierNextDecisiveLevel(entry as object, series as dynamic) as inte
     if type(series) <> "roAssociativeArray"
         return -1
     end if
-    return RatingMapNextLevelOf(RatingTierNextDecisiveRating(entry, series))
-end function
-
-' The series' rating when it has one (not only U+0020), else the episode's own (EpisodeRating.decisive).
-function RatingTierNextDecisiveRating(entry as object, series as object) as dynamic
-    if RatingFactsOfEntry(series).spaces = true
-        return entry.officialRating
-    end if
-    return series.officialRating
+    return RatingMapNextLevelOf(RatingTierNextDecisiveOwner(entry, series).officialRating)
 end function
 
 function RatingTierNextIsMadeForKids(hold as object, entry as object, series as dynamic) as boolean
@@ -153,18 +145,24 @@ function RatingTierNextIsMadeForKids(hold as object, entry as object, series as 
     return false
 end function
 
+' Whose rating decides for an episode of a known series (KidHoldDecisiveFacts): the series', else the episode's own.
+function RatingTierNextDecisiveOwner(entry as object, series as object) as object
+    if RatingFactsOfEntry(series).spaces = true
+        return entry
+    end if
+    return series
+end function
+
 ' AnimatedFamilyHolds with the ladder name read from the tidied rating (kid-hold-14: `TV–Y` is `TV-Y`).
 function RatingTierNextIsAnimatedFamily(entry as object, series as dynamic) as boolean
     seriesGenres = invalid
-    facts = RatingFactsOfEntry(entry)
-    rating = entry.officialRating
+    owner = entry
     if type(series) = "roAssociativeArray"
         seriesGenres = KidHoldNamesOf(series, "foldedGenres")
-        if RatingFactsOfEntry(series).spaces <> true
-            facts = RatingFactsOfEntry(series)
-            rating = series.officialRating
-        end if
+        owner = RatingTierNextDecisiveOwner(entry, series)
     end if
+    facts = RatingFactsOfEntry(owner)
+    rating = owner.officialRating
     if not AnimatedFamilyGenresHold(KidHoldNamesOf(entry, "foldedGenres"), seriesGenres)
         return false
     end if

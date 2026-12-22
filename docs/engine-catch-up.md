@@ -2,7 +2,7 @@
 
 The Roku engine is at parity with Fire at `REFERENCE_COMMIT` (kid-hold-7, grown-up-hold-6, catalog 7) and does not have the planner and curation stack at all (`LineupFromSnapshot.bs`, "SHORTCUTS").
 The catch-up ports Fire's engine at `REFERENCE_COMMIT_NEXT` (the commit just before rules format 6: catalog 32, kid-hold-15, grown-up-hold-16; the same one the Vega port moved to) in small slices.
-Fire's Kids Mode lock, hours of operation and Pro are not part of it. Rules formats 6 and 7 (Fire v1.0.0, `2bb2001c`) follow the last slice (#256). Tracker: #68.
+Fire's Kids Mode lock, hours of operation and Pro are not part of it. Rules formats 6 (`CuratedPasses`) and 7 (Fire v1.0.0, `2bb2001c`) follow the last slice (#256). Tracker: #68.
 
 ## How a slice reads the newer Fire
 

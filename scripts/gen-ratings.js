@@ -247,13 +247,16 @@ function generate() {
 // The rating rows of the reference's vector files kid-hold-6 to 15 at REFERENCE_COMMIT_NEXT, as BrightScript for the tests (written under out/, never committed). Each file is a delta on the one
 // before: where two files give a row for the same rating, the LATER file's answer is the reference's (the earlier row is "superseded", as the files' descriptions say). `ratingMap` rows are
 // { rating, level } (level -1 for null), `explicitRating` rows { rating, explicit }; a null rating is invalid.
-// The hand-ported Kotlin files the rating map is read from, pinned by blob id like the data file: a change to one needs a human look, then the port, then the pin.
+// The hand-ported Kotlin files the rating map and the tiers are read from, pinned by blob id like the data file: a change to one needs a human look, then the port, then the pin.
 const HAND_PORTED = {
   "RatingMap.kt": "2e3f355c07b47a73c9dd698947de1606d4424504",
   "ExplicitLabels.kt": "a60e1a95a7e2a5850643224d6749ea8de1835d11",
   "NoiseTidy.kt": "418c3ed072192f653faff26c5ec402f8af710aea",
   "CountryRatingTables.kt": "3572beac890b9f808793929407f5a7f4fea4a5e4",
   "BoardRatings.kt": "d5cf50cd7cad72c4fa362ddfad6a15c2563408c1",
+  "RatingTier.kt": "2c7e22771e4e31b9cbb4c5584b2b16376de70b8e",
+  "GrownUpHold.kt": "3e72bcf28e40fd1f8de90531d29fbb0a97f4c591",
+  "AnimatedFamilySignal.kt": "8bef148c21a710365d42a92f0c805dc06c175cc4",
 };
 function requireHandPorted() {
   const dir = "core/engine/src/commonMain/kotlin/tv/stationbreak/core/engine/";
