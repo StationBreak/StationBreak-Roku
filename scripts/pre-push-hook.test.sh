@@ -64,6 +64,11 @@ echo dirty >>scripts/pre-push-check
 refused dirty_tree_is_refused HEAD:refs/heads/dirty "checked-out state failed"
 git checkout -q scripts/pre-push-check
 
+cp .git/index "$work/index"
+echo garbage >.git/index
+refused failing_git_status_is_refused HEAD:refs/heads/broken "git status failed"
+cp "$work/index" .git/index
+
 git branch other main
 refused commit_that_is_not_head_is_refused other:refs/heads/other "checked-out state failed"
 

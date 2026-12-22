@@ -14,7 +14,7 @@ To avoid wasted GitHub Actions runs:
   scripts/local-ci.sh <pr-number> --post
   ```
 
-  The script checks out the PR's head commit in a temporary worktree, runs format, lint, build, the
+  The script checks out the PR's head commit in a temporary worktree, runs the secret scan, the hook tests, format, lint, build, the
   shard-plan check and the full test suite, prints the result, and with `--post` adds a comment
   with the commit, each step's result and the test totals. It posts no logs.
 
