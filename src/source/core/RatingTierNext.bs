@@ -6,7 +6,7 @@
 ' and flips the version names.
 '
 ' New since kid-hold-7: the "explicit" tier above adult (explicit ratings, genres and tags), three adult tags, genre and tag names
-' tidied before they are matched (NoiseTidy.bs), levels read from the rating map of RatingMapNext.bs, and a dash variant read as
+' tidied before the tier lists are matched (not the kids genres and studios, as in Fire) (NoiseTidy.bs), levels read from the rating map of RatingMapNext.bs, and a dash variant read as
 ' "-" by the animated-family signal. FAIL CLOSED as KidHold.bs: what cannot be read is held out of a kid pool.
 
 function RatingTierNextExplicit() as string

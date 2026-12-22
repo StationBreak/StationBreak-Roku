@@ -249,6 +249,7 @@ function generate() {
 // { rating, level } (level -1 for null), `explicitRating` rows { rating, explicit }; a null rating is invalid.
 // The hand-ported Kotlin files the rating map and the tiers are read from, pinned by blob id like the data file: a change to one needs a human look, then the port, then the pin.
 const HAND_PORTED = {
+  "KidHold.kt": "fb7baf6169bcb681ff8444142f0598316227a991",
   "RatingMap.kt": "2e3f355c07b47a73c9dd698947de1606d4424504",
   "ExplicitLabels.kt": "a60e1a95a7e2a5850643224d6749ea8de1835d11",
   "NoiseTidy.kt": "418c3ed072192f653faff26c5ec402f8af710aea",
