@@ -7085,7 +7085,9 @@ section("6q component script closure", () => {
         ) &&
         !/token|baseUrl|PlaybackContent/.test(retry) &&
         // The strip is shown again, which is also what starts the catch-up timer.
-        /t\.shownAtMs = sittingNowMsFine\(\)[\s\S]*showTransport\(\)/.test(retry) &&
+        /t\.shownAtMs = sittingNowMsFine\(\)[\s\S]*showTransport\(\)/.test(
+          retry,
+        ) &&
         playItemBody.includes("PlaybackContent(") &&
         playItemBody.includes("HttpHeaders") &&
         !/PlaybackContent\(|HttpHeaders/.test(elsewhere)
