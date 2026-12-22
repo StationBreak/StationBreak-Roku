@@ -7090,6 +7090,15 @@ section("6q component script closure", () => {
         /if LiveTransportIsBroken\(m\.transport\) or PlaybackBlockTimerHeld/.test(
           subOf(scene, "onBlockTimer"),
         ) &&
+        /estimateMs = m\.transport\.settle\.target\.toMs[\s\S]*m\.placeKept = false/.test(
+          capture,
+        ) &&
+        /m\.placeKept = true\s+requestPlaceSave\(\)/.test(
+          bare(subOf(scene, "holdBroken")),
+        ) &&
+        ["flipTo", "onDeepLink"].every((name) =>
+          bare(subOf(scene, name)).includes("dropBroken()"),
+        ) &&
         /armBlockTimer\(nowMs, changeMs\)[\s\S]*if tryRetry\(\)\s+return[\s\S]*TransportLiveMs\([^\n]*\) >= TransportCutMs\(t\.block\)\s+airNow\(invalid, true\)\s+else\s+playDead\(nowMs\)/.test(
           bare(subOf(scene, "playHeld")),
         ) &&

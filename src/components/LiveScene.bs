@@ -905,10 +905,7 @@ sub flipTo(target as dynamic)
         return
     end if
     closeInfo()
-    ' A held broken play's line and keys are the old channel's.
-    if LiveTransportIsBroken(m.transport)
-        dropTransport()
-    end if
+    dropBroken()
     m.channel = target
     cancelDead()
     ' The picture is still the old channel until the settle: its stall timer must not move the new channel on (the tune stops the stream, and the next stream arms its own).
@@ -1156,7 +1153,7 @@ sub onVideoState()
             return
         end if
         if activeSession() <> invalid and m.air <> invalid
-            ' A fixed line: nothing the player or the server said. The block timer is still armed and moves on at the boundary.
+            ' A fixed line: nothing the player or the server said. The block timer is still armed and moves on at the boundary, unless a paused play is held (tryRetry).
             stopStream()
             if not tryRetry()
                 playDead(clockNowMs() + m.driftMs)
@@ -2021,6 +2018,13 @@ sub holdBroken(ctx as object)
     requestPlaceSave()
 end sub
 
+' Leaving the channel of a held broken play: its line and keys are not the new one's.
+sub dropBroken()
+    if LiveTransportIsBroken(m.transport)
+        dropTransport()
+    end if
+end sub
+
 ' Play on a broken paused play (Fire's playAfterBreak): the block's one retry at the place; with none left, what is on now once the block has ended, else the dead plan.
 sub playHeld()
     t = m.transport
@@ -2220,6 +2224,7 @@ sub onDeepLink()
     end if
     m.restorePlace = invalid
     m.channel = found
+    dropBroken()
     cancelDead()
     m.offeredSubtitle = invalid
     m.guide.playingChannelId = m.channel.id
