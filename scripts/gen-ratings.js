@@ -330,6 +330,55 @@ function generateRatingRows() {
   return { text: out.join("\n"), maps: m.length, explicits: e.length };
 }
 
+// A vector row as a BrightScript literal. Keys are the vector files' own field names.
+function literal(v) {
+  if (v === null || v === undefined) return "invalid";
+  if (typeof v === "string") return bs(v);
+  if (typeof v === "boolean") return String(v);
+  if (Array.isArray(v)) return `[${v.map(literal).join(", ")}]`;
+  if (typeof v !== "object")
+    throw new Error("reference changed: a number in a tier row");
+  const pairs = Object.entries(v).map(([k, x]) => {
+    if (!/^[A-Za-z]+$/.test(k))
+      throw new Error("reference changed: a tier row key");
+    return `${k}: ${literal(x)}`;
+  });
+  return `{ ${pairs.join(", ")} }`;
+}
+
+// The `tier`, `noMetadata` and `tierLimit` rows of the kid-hold-6 to 15 vector files at REFERENCE_COMMIT_NEXT.
+function generateTierRows() {
+  requireHandPorted();
+  const rows = { tier: [], noMetadata: [], tierLimit: [] };
+  for (let n = 6; n <= 15; n++) {
+    const file = JSON.parse(
+      showNext(`docs/rules-format/vectors/kid-hold-${n}.json`),
+    );
+    for (const key of Object.keys(rows))
+      for (const row of file[key] ?? [])
+        rows[key].push({ ...row, from: String(n) });
+  }
+  const out = [
+    "' GENERATED at test time by scripts/gen-ratings.js (generateTierRows) from the reference's vector files. Never committed.",
+  ];
+  for (const [name, list] of [
+    ["RefTierRows", rows.tier],
+    ["RefNoMetadataRows", rows.noMetadata],
+    ["RefTierLimitRows", rows.tierLimit],
+  ]) {
+    out.push(`function ${name}() as object`, "    out = []");
+    for (const row of list) out.push(`    out.push(${literal(row)})`);
+    out.push("    return out", "end function");
+  }
+  out.push("");
+  return {
+    text: out.join("\n"),
+    tier: rows.tier.length,
+    noMetadata: rows.noMetadata.length,
+    tierLimit: rows.tierLimit.length,
+  };
+}
+
 function checkRatingTablesData() {
   const fresh = generate();
   const have = fs.existsSync(output) ? fs.readFileSync(output, "utf-8") : "";
@@ -355,6 +404,7 @@ module.exports = {
   readSystems,
   checkRatingTablesData,
   generateRatingRows,
+  generateTierRows,
   entryCount,
   requireExpected,
   requireBlob,

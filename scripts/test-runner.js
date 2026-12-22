@@ -2869,6 +2869,79 @@ jellyfinSection(
   30,
 );
 
+// 2a (engine catch-up). The five tiers of kid-hold-15 and the grown-up gate of grown-up-hold-16 (core/RatingTierNext.bs),
+// run against every `tier`, `noMetadata` and `tierLimit` row of the reference's kid-hold-6 to 15 vector files.
+section("4n9e rating tier next", () => {
+  try {
+    const { generateTierRows } = require("./gen-ratings");
+    const staging = path.join(root, "out", ".roku-deploy-staging", "source");
+    const rows = generateTierRows();
+    const generated = path.join(root, "out", "tests", "tierrows.generated.brs");
+    fs.mkdirSync(path.dirname(generated), { recursive: true });
+    fs.writeFileSync(generated, rows.text);
+    const files = [
+      "StrictJson",
+      "StrictJsonBytes",
+      "CanonicalId",
+      "U64",
+      "Primitives",
+      "U64Decimal",
+      "Seeds",
+      "Epochs",
+      "NameFold",
+      "StudioFold2",
+      "Rating",
+      "RulesVocabulary",
+      "RulesFields",
+      "RulesSources",
+      "RulesFilters",
+      "RulesTiming",
+      "RulesOrdering",
+      "StudioFold2Gate",
+      "RulesDecode",
+      "SpreadDayEnd",
+      "RulesReader",
+      "RuleSnapshot",
+      "NameMatch",
+      ...holdCoreFiles,
+      "RatingTablesData",
+      "BoardRatings",
+      "CountryRatingTables",
+      "NoiseTidy",
+      "ExplicitLabels",
+      "RatingMapNext",
+      "RatingTierNext",
+    ].map((f) => path.join(staging, "core", `${f}.brs`));
+    const out = execFileSync(
+      path.join(root, "node_modules", ".bin", "brs"),
+      [
+        ...files,
+        generated,
+        path.join(root, "tests", "pool.helpers.brs"),
+        path.join(root, "tests", "ratingtiernext.test.brs"),
+      ],
+      { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
+    );
+    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+    const ran = done !== null ? Number(done[1]) : 0;
+    const ok =
+      done !== null &&
+      Number(done[2]) === 0 &&
+      !out.includes("FAIL") &&
+      rows.tier > 200 &&
+      rows.noMetadata >= 18 &&
+      rows.tierLimit >= 10 &&
+      ran >= rows.tier + rows.noMetadata + rows.tierLimit;
+    record(
+      "rating tiers",
+      ok,
+      ok ? "" : `ran ${ran}: ${out.trim().slice(0, 4000)}`,
+    );
+  } catch (e) {
+    record("rating tiers", false, String(e.stdout || e.message).slice(0, 4000));
+  }
+});
+
 // 1b (engine catch-up). The rating map of kid-hold-15: core/RatingMap.bs, NoiseTidy.bs and ExplicitLabels.bs over the tables of 1a, run against every `ratingMap` and `explicitRating` row of the reference's
 // kid-hold-6 to 15 vector files at REFERENCE_COMMIT_NEXT (gen-ratings.js, generateRatingRows: a later file's answer wins), then this port's own cases.
 section("4n9d rating map next", () => {
