@@ -32,8 +32,8 @@ jobs:
         env:
           TAG: ${{ github.ref_name }}
         run: |
-          if ! [[ "$TAG" =~ ^v((0|[1-9][0-9]*)\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?))(-(alpha|beta|rc)\.(0|[1-9]|[12][0-9]))?$ ]]; then
-            echo "::error::tag '$TAG' is not vMAJOR.MINOR.PATCH, optionally with -alpha.N, -beta.N or -rc.N (MINOR and PATCH 0 to 99, N 0 to 29)"
+          if ! [[ "$TAG" =~ ^v((0|[1-9][0-9]*)\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2}))(-(alpha|beta|rc)\.(0|[1-9]|[12][0-9]))?$ ]]; then
+            echo "::error::tag '$TAG' is not vMAJOR.MINOR.PATCH, optionally with -alpha.N, -beta.N or -rc.N (MINOR and PATCH 0 to 999, N 0 to 29)"
             exit 1
           fi
           echo "base=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
