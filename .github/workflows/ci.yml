@@ -54,6 +54,10 @@ jobs:
       - name: Build
         run: npm run build
 
+      # What release.yml runs to stamp the tag's version on a build.
+      - name: Test setting the version
+        run: bash scripts/set-version.test.sh
+
       # The release rules that semantic-release.yml runs on each merge to main.
       - name: Test the release rules
         run: |

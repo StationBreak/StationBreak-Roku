@@ -39,3 +39,4 @@ replace package.json "\"version\": \"$current\"" "\"version\": \"$new\"" 1
 replace package-lock.json "\"version\": \"$current\"" "\"version\": \"$new\"" 2
 IFS=. read -r major minor patch <<<"$new"
 sed -i "s/^major_version=.*/major_version=$major/;s/^minor_version=.*/minor_version=$minor/;s/^build_version=.*/build_version=$patch/" src/manifest
+replace src/source/playback/PlaybackUrl.bs "return \"$current\"" "return \"$new\"" 1
