@@ -905,6 +905,10 @@ sub flipTo(target as dynamic)
         return
     end if
     closeInfo()
+    ' A held broken play's line and keys are the old channel's.
+    if LiveTransportIsBroken(m.transport)
+        dropTransport()
+    end if
     m.channel = target
     cancelDead()
     ' The picture is still the old channel until the settle: its stall timer must not move the new channel on (the tune stops the stream, and the next stream arms its own).
@@ -1944,11 +1948,19 @@ sub captureRetry()
     end if
     block = m.transport.block
     estimateMs = LiveTransportMediaMs(m.transport, sittingNowMsFine(), invalid)
+    paused = m.transport.paused
+    if paused
+        ' A step still settling is folded into the place (Fire's heldBroken), and the kept place outlives the stream.
+        if m.transport.settle.target <> invalid
+            estimateMs = m.transport.settle.target.toMs
+        end if
+        m.placeKept = false
+    end if
     m.retryCtx = {
         transport: m.transport,
         behind: LiveTransportIsBehind(m.transport),
-        paused: m.transport.paused,
-        place: PlaybackRetryPlace(currentPlayerMs(), estimateMs, TransportInPointMs(block)),
+        paused: paused,
+        place: PlaybackRetryPlace(currentPlayerMs(), estimateMs, TransportInPointMs(block), paused),
         cutMs: TransportCutMs(block)
     }
 end sub
@@ -2005,7 +2017,7 @@ sub holdBroken(ctx as object)
     m.transport = t
     showChannelRest("")
     showTransport()
-    ' stopStream cleared the kept place with the stream: it is still the viewer's.
+    m.placeKept = true
     requestPlaceSave()
 end sub
 
@@ -2015,6 +2027,14 @@ sub playHeld()
     t.broken = false
     dropTransport()
     clearPlace()
+    ' The block timer may have fired while held. A play that never starts must still move on: ask again at the block's end, or after the stall limit when that is later.
+    nowMs = clockNowMs() + m.driftMs
+    changeMs = nowMs + PlaybackStallLimitMs()
+    if m.air.blockEndMs > changeMs
+        changeMs = m.air.blockEndMs
+    end if
+    m.blockTimer.control = "stop"
+    armBlockTimer(nowMs, changeMs)
     m.retryCtx = { transport: t, behind: true, paused: false, place: t.mediaMs, cutMs: TransportCutMs(t.block) }
     if tryRetry()
         return
@@ -2022,7 +2042,7 @@ sub playHeld()
     if TransportLiveMs(t.block, sittingNowMsFine()) >= TransportCutMs(t.block)
         airNow(invalid, true)
     else
-        playDead(clockNowMs() + m.driftMs)
+        playDead(nowMs)
     end if
 end sub
 
@@ -2693,11 +2713,10 @@ end function
 ' ---------------------------------------------------------------------------------------------------------------- pause and seek
 
 ' Play/Pause pauses or plays; Rewind and Instant Replay step back 10 s, Fast-forward steps ahead 30 s (spec 20, ADR-0021). Only while a
-' program plays from the server: on a card, a slate or the stand-in lineup the keys do nothing.
+' program plays from the server or a failed paused one is held: on any other card, a slate or the stand-in lineup the keys do nothing.
 function transportKey(key as string) as boolean
     broken = LiveTransportIsBroken(m.transport)
-    ' A broken play is its own channel's: after a flip the keys are not for it.
-    if m.transport = invalid or not (m.hasStream or (broken and PlaybackDeadOwnsAir(m.air, m.channel.id)))
+    if m.transport = invalid or not (m.hasStream or broken)
         return false
     end if
     ' What the key does is decided in one pure place (LiveTransportKeyRoute): Play and, while paused, OK toggle; the media keys and, while paused, Left and Right step.

@@ -336,10 +336,10 @@ function PlaybackRetryKey(channelId as string, blockStartMs as double) as string
 end function
 
 ' Where the failed behind play is tuned again: the player's position when it says (0 is what a stopped player reports after an error, so it is not trusted), else the transport's best
-' estimate; never before the block's in-point (Fire's placeAfter).
-function PlaybackRetryPlace(playerMs as dynamic, estimateMs as double, inPointMs as double) as double
+' estimate; never before the block's in-point (Fire's placeAfter). A `paused` play's place is the transport's: the player's position is stale after a paused step's seek.
+function PlaybackRetryPlace(playerMs as dynamic, estimateMs as double, inPointMs as double, paused = false as boolean) as double
     place = estimateMs
-    if playerMs <> invalid and playerMs > 0#
+    if not paused and playerMs <> invalid and playerMs > 0#
         place = 0# + playerMs
     end if
     if place < inPointMs

@@ -7069,7 +7069,7 @@ section("6q component script closure", () => {
             /if not tryRetry\(\)\s+playDead\(clockNowMs\(\) \+ m\.driftMs\)/g,
           ) || []
         ).length === 2 &&
-        /PlaybackRetryPlace\(currentPlayerMs\(\), estimateMs, TransportInPointMs\(block\)\)/.test(
+        /PlaybackRetryPlace\(currentPlayerMs\(\), estimateMs, TransportInPointMs\(block\), paused\)/.test(
           capture,
         ) &&
         at("PlaybackDeadOwnsAir(m.air, m.channel.id)", retry) > -1 &&
@@ -7090,7 +7090,9 @@ section("6q component script closure", () => {
         /if LiveTransportIsBroken\(m\.transport\) or PlaybackBlockTimerHeld/.test(
           subOf(scene, "onBlockTimer"),
         ) &&
-        at("if tryRetry()", bare(subOf(scene, "playHeld"))) > -1 &&
+        /armBlockTimer\(nowMs, changeMs\)[\s\S]*if tryRetry\(\)\s+return[\s\S]*TransportLiveMs\([^\n]*\) >= TransportCutMs\(t\.block\)\s+airNow\(invalid, true\)\s+else\s+playDead\(nowMs\)/.test(
+          bare(subOf(scene, "playHeld")),
+        ) &&
         playItemBody.includes("PlaybackContent(") &&
         playItemBody.includes("HttpHeaders") &&
         !/PlaybackContent\(|HttpHeaders/.test(elsewhere)

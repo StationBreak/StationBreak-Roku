@@ -596,6 +596,7 @@ sub main()
     check("retry: the place is the estimate when the player cannot say", PlaybackRetryPlace(invalid, minutes(5), 0#) = minutes(5))
     check("retry: a player position of 0 (after an error) is not trusted", PlaybackRetryPlace(0#, minutes(5), 0#) = minutes(5))
     check("retry: the place is never before the in-point", PlaybackRetryPlace(1000#, minutes(5), minutes(2)) = minutes(2) and PlaybackRetryPlace(invalid, 1000#, minutes(2)) = minutes(2))
+    check("retry: a paused play's place is the transport's, not the player's stale position", PlaybackRetryPlace(90000#, minutes(5), 0#, true) = minutes(5))
     ' The sequence: error, retry (taken), error again: dead; a new block has its retry again.
     taken = ""
     key = PlaybackRetryKey("synthetic-channel-1", 5000000000#)
