@@ -1963,7 +1963,7 @@ sub captureRetry()
 end sub
 
 ' A failed play is tuned once more for its block (PlaybackRetryPlan): from the clock when it was live, at the place when it was behind (the transport's behind state carries on). The request is built by playItem exactly as for
-' any start (the header only there); at most one extra per block. Returns whether the failure was handled (a retry started, or the item's end asked for); false goes the dead plan's way.
+' any start (the header only there); at most one extra per block. Returns whether the failure was handled (a retry started, the item's end asked for, or a paused play held); false goes the dead plan's way.
 function tryRetry() as boolean
     ctx = m.retryCtx
     m.retryCtx = invalid
