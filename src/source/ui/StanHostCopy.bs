@@ -30,7 +30,7 @@ function StanHostModel(cue as string, hour as integer) as dynamic
     else if cue = "librariesChoosing"
         return StanHostLook("awake", "WHAT ARE WE SHOWING?")
     else if cue = "librariesBusy"
-        return StanHostLook("tuning", "STAND BY…")
+        return StanHostLook("tuning", "STAND BY" + chr(8230))
     else if cue = "librariesEmpty"
         return StanHostLook("lost", "NOTHING ON THE SHELF")
     else if cue = "standingBy"

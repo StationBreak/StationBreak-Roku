@@ -3179,7 +3179,7 @@ jellyfinSection(
 jellyfinSection(
   "4zl stan screens",
   "stan screens",
-  ["ui/WelcomeCopy", "ui/StanScreens", "ui/StanHostCopy"],
+  ["ui/WelcomeCopy", "ui/StanScreens", "ui/StanHostCopy", "ui/LibraryPicker"],
   "stanscreens.test.brs",
   40,
 );
@@ -3188,10 +3188,15 @@ jellyfinSection(
 section("4zl2 setup stan art", () => {
   record(
     "setup Stan art is in the package",
-    ["awake", "tuning", "content", "lost"].every((mood) =>
-      fs.existsSync(
-        path.join(root, "src", "images", "art", `stan-${mood}.png`),
-      ),
+    [
+      "stan-awake.png",
+      "stan-tuning.png",
+      "stan-content.png",
+      "stan-lost.png",
+      "bubble.9.png",
+      "bubble-tail.png",
+    ].every((file) =>
+      fs.existsSync(path.join(root, "src", "images", "art", file)),
     ),
   );
 });

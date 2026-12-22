@@ -52,7 +52,7 @@ sub main()
     for each cue in lines
         check(cue + " says Fire's line", StanHostModel(cue, 9).line = lines[cue])
     end for
-    for each pair in [["loading", "librariesBusy"], ["saving", "librariesBusy"], ["noLibraries", "librariesEmpty"], ["loadFailed", "librariesEmpty"], ["saveFailed", "shrug"], ["choosing", "librariesChoosing"]]
+    for each pair in [[LibraryPickerPhaseLoading(), "librariesBusy"], [LibraryPickerPhaseSaving(), "librariesBusy"], [LibraryPickerPhaseNoLibraries(), "librariesEmpty"], [LibraryPickerPhaseLoadFailed(), "librariesEmpty"], [LibraryPickerPhaseSaveFailed(), "shrug"], [LibraryPickerPhaseChoosing(), "librariesChoosing"]]
         check("libraries " + pair[0], StanLibrariesCue(pair[0], false) = pair[1])
     end for
     check("the cheer is only over the list", StanLibrariesCue("choosing", true) = "librariesIn" and StanLibrariesCue("saveFailed", true) = "shrug" and StanLibrariesCue("loading", true) = "librariesBusy")
