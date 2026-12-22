@@ -30,8 +30,8 @@ submission and check the points marked "unverified".
 ## Fall 2026 rules that touch this channel (search summaries; unverified against Roku's text)
 - **No use of Roku devices, connections or bandwidth for anything unrelated to the app's own function.** Every request the channel builds goes to the viewer's chosen
   Jellyfin server (the address typed at sign-in, then the signed-in server) (sign-in, library, playback, reports, the captions PlaybackInfo and sidecar): no analytics, no update check, no third-party host, no background work
-  for anyone else. Exceptions to state plainly: the **demo `streamUrl` launch argument** (`main.bs`), which plays a URL the launcher supplies in a release build
-  too (see `docs/deep-linking.md`, "Other untrusted launch input"); and what a server decides: redirects (`roUrlTransfer` follows them) and the segment URLs inside a
+  for anyone else. Exceptions to state plainly: the **demo `streamUrl` launch argument** (`main.bs`), which plays a URL the launcher supplies, in debug builds
+  only (see `docs/deep-linking.md`, "Other untrusted launch input"); and what a server decides: redirects (`roUrlTransfer` follows them) and the segment URLs inside a
   playlist. Keep it that way: any future telemetry or update check would need this rule read first.
 - **`roHttpAgent.InitClientCertificates()` is deprecated, and the channel calls it.** `src/source/platform/TaskTransfer.bs:66` calls `xfer.initClientCertificates()`
   on every HTTPS request made through `JfTransfer` (the one `roUrlTransfer` in `src/`, which implements `ifHttpAgent`, where the method lives; the Video node's own HTTP for

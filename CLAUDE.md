@@ -31,18 +31,18 @@ CI (`.github/workflows/ci.yml`) on a non-draft PR into `main`: `npm ci`, `npx pr
 
 ## Layout
 
-| Path                                  | Lane                                                                                                      |
-| ------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `src/source/core/`                    | Platform-free engine (rules, pool, scheduler, folds). No SceneGraph, `roUrlTransfer`, registry, or clock. |
-| `src/source/jellyfin/`                | Request building and response parsing. Pure, headless-tested.                                             |
-| `src/source/playback/`                | What to play, URLs, transport math, watch reporting. Pure.                                                |
-| `src/source/ui/`, `src/source/app/`   | Screen models (guide, channels, lineup). Pure, headless-tested.                                           |
-| `src/source/platform/`                | `roRegistrySection` (`SessionStore.bs`) and the only `roUrlTransfer` shell (`TaskTransfer.bs`).           |
-| `src/components/`                     | SceneGraph. `*Task.xml` nodes do network, lineup, catalog, and reporting.                                 |
-| `src/source/main.bs`                  | `roSGScreen` entry. Launch args: `streamUrl`, `streamFormat`, `startOffsetMs`, `syntheticLibrary`.        |
-| `tests/`                              | Headless `*.test.brs` plus small Node helpers.                                                            |
-| `scripts/`                            | Build, test runner, reference checkout, local CI.                                                         |
-| `docs/`, `prompts/`, `CONVENTIONS.md` | Existing plan and porting rules. Extend them; do not replace them.                                        |
+| Path                                  | Lane                                                                                                           |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `src/source/core/`                    | Platform-free engine (rules, pool, scheduler, folds). No SceneGraph, `roUrlTransfer`, registry, or clock.      |
+| `src/source/jellyfin/`                | Request building and response parsing. Pure, headless-tested.                                                  |
+| `src/source/playback/`                | What to play, URLs, transport math, watch reporting. Pure.                                                     |
+| `src/source/ui/`, `src/source/app/`   | Screen models (guide, channels, lineup). Pure, headless-tested.                                                |
+| `src/source/platform/`                | `roRegistrySection` (`SessionStore.bs`) and the only `roUrlTransfer` shell (`TaskTransfer.bs`).                |
+| `src/components/`                     | SceneGraph. `*Task.xml` nodes do network, lineup, catalog, and reporting.                                      |
+| `src/source/main.bs`                  | `roSGScreen` entry. Debug-build launch args: `streamUrl`, `streamFormat`, `startOffsetMs`, `syntheticLibrary`. |
+| `tests/`                              | Headless `*.test.brs` plus small Node helpers.                                                                 |
+| `scripts/`                            | Build, test runner, reference checkout, local CI.                                                              |
+| `docs/`, `prompts/`, `CONVENTIONS.md` | Existing plan and porting rules. Extend them; do not replace them.                                             |
 
 ## Rules
 
