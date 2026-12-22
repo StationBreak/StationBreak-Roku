@@ -55,6 +55,7 @@ sub reset(profile as object, scheme as string, host as string)
     m.task = invalid
     m.qc = invalid
     m.status = { text: "" }
+    m.stan = { cue: "" }
     m.qcTimer = { control: "" }
     m.qcClock = { totalMilliseconds: function()
             return 0

@@ -3179,10 +3179,22 @@ jellyfinSection(
 jellyfinSection(
   "4zl stan screens",
   "stan screens",
-  ["ui/StanScreens"],
+  ["ui/WelcomeCopy", "ui/StanScreens", "ui/StanHostCopy"],
   "stanscreens.test.brs",
   40,
 );
+
+// 261. Stan's pictures on the setup screens are in the package (the moods StanHostModel names are tested above).
+section("4zl2 setup stan art", () => {
+  record(
+    "setup Stan art is in the package",
+    ["awake", "tuning", "content", "lost"].every((mood) =>
+      fs.existsSync(
+        path.join(root, "src", "images", "art", `stan-${mood}.png`),
+      ),
+    ),
+  );
+});
 
 // 262. The Signed-in screen's words (Fire's signed_in_*): ui/SignedInCopy.bs, pure.
 jellyfinSection(
@@ -7486,6 +7498,8 @@ section("6q component script closure", () => {
           (f) =>
             f !== "ChannelMark.bs" &&
             f !== "StanArt.bs" &&
+            f !== "StanArtHost.bs" &&
+            f !== "StanArtHost.xml" &&
             f !== "UserGuideQr.bs",
         )
         .every((f) => {
@@ -8613,6 +8627,7 @@ const sectionWeights = {
   "7n registry budget": 1,
   "7j jellyfin debug sign-in": 2,
   "7s sign-in password gate": 2,
+  "4zl2 setup stan art": 1,
   "7m jellyfin quick connect flow": 2,
   "7k debug sign-in is off by default": 1,
   "7l jellyfin snapshot fetch": 37,

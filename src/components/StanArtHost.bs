@@ -1,4 +1,4 @@
-' Stan in the corner of a setup screen. See StanArtHost.xml. What he shows for a cue is ui/StanScreens.bs; this only draws it. Unverified on a device (SceneGraph does not run headless).
+' Stan in the corner of a setup screen. See StanArtHost.xml. What he shows for a cue is ui/StanHostCopy.bs; this only draws it. Unverified on a device (SceneGraph does not run headless).
 
 sub init()
     m.host = m.top.findNode("host")

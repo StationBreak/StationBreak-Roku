@@ -1,15 +1,14 @@
 #!/usr/bin/env bash
-# Render Fire's Stan character SVGs to Roku PNGs (src/images/art/{fhd,hd}).
-# Usage: scripts/render-art.sh <stationbreaktv checkout>   (needs rsvg-convert)
-# Size: 720x624 (FHD) / 480x416 (HD), viewBox 600x520.
-# Fonts: put src/fonts/Ranchers-Regular.ttf and SpaceMono-Bold.ttf on fontconfig first.
+# Renders the setup screens' Stan (StanArtHost) into src/images/art: the four moods he shows, at the size they are drawn (440x381, viewBox 600x520), and his speech bubble
+# (a 9-patch: the black marks give the stretch area) with its tail. Needs rsvg-convert and ImageMagick.
+# Usage: scripts/render-art.sh [stationbreaktv checkout]   (default: the one scripts/reference.sh makes, at REFERENCE_COMMIT)
 set -euo pipefail
-src="${1:?path to stationbreaktv checkout}/art/brand"
-out="$(dirname "$0")/../src/images/art"
-mkdir -p "$out/fhd" "$out/hd"
-for f in "$src"/stan-*.svg; do
-  n=$(basename "$f" .svg)
-  [ "$n" = stan-anatomy ] && continue
-  rsvg-convert -w 720 -h 624 "$f" -o "$out/fhd/$n.png"
-  rsvg-convert -w 480 -h 416 "$f" -o "$out/hd/$n.png"
+root="$(cd "$(dirname "$0")/.." && pwd)"
+src="${1:-$root/../stationbreaktv}/art/brand"
+out="$root/src/images/art"
+mkdir -p "$out"
+for mood in awake tuning content lost; do
+  rsvg-convert -w 440 -h 381 "$src/stan-$mood.svg" -o "$out/stan-$mood.png"
 done
+convert -size 66x66 xc:none -fill '#F3EEE3' -draw 'roundrectangle 1,1 64,64 24,24' -fill black -draw 'line 30,0 35,0' -draw 'line 0,30 0,35' -draw 'line 30,65 35,65' -draw 'line 65,30 65,35' "PNG32:$out/bubble.9.png"
+convert -size 40x20 xc:none -fill '#F3EEE3' -draw 'polygon 0,0 39,0 19.5,19' "PNG32:$out/bubble-tail.png"

@@ -695,6 +695,11 @@ end sub
 
 ' A message with one button; `after` is the step to go back to: "address", "username" or "idle".
 sub showMessage(text as string, after as string)
+    ' Fire's Stan shrugs: at the server while the address is at fault, else at the sign-in.
+    m.stan.cue = "signInFailed"
+    if m.step = "address" or m.step = "probe"
+        m.stan.cue = "serverFailed"
+    end if
     m.step = "message"
     m.afterMessage = after
     showStatus("")

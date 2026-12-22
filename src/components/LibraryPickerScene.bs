@@ -52,6 +52,17 @@ sub show()
     m.top.asking = true
     ' Fire\'s cheer as the first pick arrives (2 s); the Libraries screen reached from the guide has no Stan.
     m.stan.visible = m.top.mode <> LibraryPickerModeChange()
+    ' With Stan in the corner the column is narrower.
+    width = 1728
+    row = 1200
+    if m.stan.visible
+        width = 1040
+        row = 1040
+    end if
+    for each label in [m.headline, m.subtitle, m.panel, m.notice, m.next]
+        label.width = width
+    end for
+    m.list.itemSize = [row, 104]
     m.cheer.control = "stop"
     m.cheering = m.stan.visible and route.route <> LibraryPickerRouteLoading()
     if m.cheering

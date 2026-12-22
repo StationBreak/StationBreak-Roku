@@ -23,7 +23,7 @@ function WelcomeGetStarted() as string
     return "Get started"
 end function
 
-' Stan's line for the TV's local hour, 0 to 23 (Fire: welcomeCueFor). 5 to 11 morning, 12 to 16 afternoon, any other hour evening. Not drawn until Stan's character art is rendered.
+' Stan's line for the TV's local hour, 0 to 23 (Fire: welcomeCueFor). 5 to 11 morning, 12 to 16 afternoon, any other hour evening. Drawn by StanArtHost.
 function WelcomeStanLine(hourOfDay as integer) as string
     if hourOfDay >= 5 and hourOfDay < 12
         return "MORNING! LET'S TUNE IN"

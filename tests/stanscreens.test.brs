@@ -43,9 +43,10 @@ sub main()
     check("a non-string detail is ignored", StanScreenModel("noChannels", invalid, 5).detail = "")
 
     check("welcome greets by the hour", StanHostModel("welcome", 5).line = "MORNING! LET'S TUNE IN" and StanHostModel("welcome", 12).line = "AFTERNOON! LET'S TUNE IN" and StanHostModel("welcome", 17).line = "EVENING! LET'S TUNE IN" and StanHostModel("welcome", 4).line = "EVENING! LET'S TUNE IN")
-    for each cue in ["welcome", "serverIdle", "serverTesting", "serverFound", "quickConnect", "signInFailed", "signedIn", "librariesIn", "librariesChoosing", "librariesBusy", "librariesEmpty", "standingBy"]
+    moods = { welcome: "awake", serverIdle: "awake", serverTesting: "tuning", serverFound: "content", serverFailed: "lost", quickConnect: "awake", signInFailed: "lost", signedIn: "awake", librariesIn: "content", librariesChoosing: "awake", librariesBusy: "tuning", librariesEmpty: "lost", standingBy: "awake" }
+    for each cue in moods
         host = StanHostModel(cue, 9)
-        check(cue + " has a picture that ships", host <> invalid and Left(host.file, 24) = "pkg:/images/art/fhd/stan")
+        check(cue + " shows its mood", host <> invalid and host.file = "pkg:/images/art/stan-" + moods[cue] + ".png")
     end for
     check("an unknown cue is nothing", StanHostModel("x", 9) = invalid and StanHostModel("", 9) = invalid)
 
