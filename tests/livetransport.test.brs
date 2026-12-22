@@ -63,6 +63,14 @@ sub main()
     LiveTransportToggle(shortT, now + 400#, minutes(20))
     check("the line: playing and under a second behind says nothing (a skip that reached live must not flash)", LiveTransportLine(shortT, now + 500#, invalid) = "")
 
+    stepT = LiveTransportNew(block())
+    LiveTransportToggle(stepT, now, minutes(20))
+    LiveTransportToggle(stepT, now + 70000#, minutes(20))
+    LiveTransportStepKey(stepT, "back", now + 90000#, invalid)
+    check("a step brings the strip back", LiveTransportLine(stepT, now + 90001#, invalid) <> "")
+    LiveTransportStepReleased(stepT, now + 91000#)
+    check("the strip's 4 s start again at the step's seek", LiveTransportLine(stepT, now + 94999#, invalid) <> "" and LiveTransportLine(stepT, now + 95000#, invalid) = "")
+
     ' ---- Back ----
     t = LiveTransportNew(block())
     LiveTransportStepKey(t, "back", now, minutes(20))

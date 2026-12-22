@@ -142,6 +142,8 @@ function LiveTransportSettle(t as object, nowMs as double, resuming as boolean) 
         return []
     end if
     LiveTransportAt(t, target.toMs, nowMs)
+    ' The linger starts again when the step's seek is sent (Fire's seekToTarget calls show).
+    t.shownAtMs = nowMs
     return [{ kind: "seek", toMs: target.toMs }]
 end function
 
