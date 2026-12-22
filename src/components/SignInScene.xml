@@ -42,6 +42,7 @@
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfSignIn.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfQuickConnectFlow.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfDebugSignIn.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfTransportPlan.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/WelcomeCopy.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/ServerFoundCopy.bs" />
     <script type="text/brightscript" uri="pkg:/source/platform/SessionStore.bs" />

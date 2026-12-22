@@ -19,6 +19,8 @@ is open (`docs/spikes/device-checklist.md`, "Redirects"):
   build.) A followed redirect is seen only AFTER it was followed: `roUrlTransfer` reports the final status but exposes the first (3xx) response's headers, so
   its `Location` header is visible and fails the answer as `Redirected` (measured, per `TaskTransfer.bs` and `JfDebugSignIn.bs`). Nothing is stopped and no
   final URL is available: for a 307/308 (the case measured) the password body has already been sent to the redirect target by then, which is why this is for a throwaway server only.
+- Where a password would be refused (every release build, and a debug build to any other host), the sign-in screen does not ask for one: it
+  says to turn on Quick Connect (`JfCanSendPassword`).
 - The sign-in dialogs show a fixed line: "Debug build: password sign-in to a local test server only."
 
 - **The server-id binding gives no protection here.** After a sign-in the app compares the server id in the answer with the probe's, and on a
@@ -38,7 +40,7 @@ code, `JfDebugSignIn.bs`'s profile and the `bs_const`, or replace it with the me
 
 ## How a developer turns it on
 
-One compile-time switch: `bs_const` `SB_DEBUG_SIGNIN`, `false` in the committed `src/manifest`. The allowance code in `source/platform/TaskTransfer.bs` and
+One compile-time switch: `bs_const` `SB_DEBUG_SIGNIN`, `false` in the committed `src/manifest`. The allowance code in `source/jellyfin/JfTransportPlan.bs` and
 `SignInScene.bs` is inside `#if SB_DEBUG_SIGNIN`, so a default build does not contain the call that asks for it (the pure functions in
 `JfDebugSignIn.bs` are compiled in and unused there). The same switch makes `source/main.bs` read the demo launch arguments
 `streamUrl`, `streamFormat`, `startOffsetMs` and `syntheticLibrary`; a default build ignores them.
@@ -57,7 +59,7 @@ password. `npm run build` (and any default build) removes the marker.
 default again (`npm run build`) before anything else that is meant to be a default build.
 
 The test runner (`7k`) fails if the committed manifest does not say `bs_const=SB_DEBUG_SIGNIN=false`, or if any source other than
-`source/platform/TaskTransfer.bs`, `SignInScene.bs`, `JfDebug.bs` and `main.bs` uses `SB_DEBUG_SIGNIN` in an `#if`, `#elseif` or `#const`, or if `bsconfig.json` overrides the manifest.
+`source/jellyfin/JfTransportPlan.bs`, `SignInScene.bs`, `JfDebug.bs` and `main.bs` uses `SB_DEBUG_SIGNIN` in an `#if`, `#elseif` or `#const`, or if `bsconfig.json` overrides the manifest.
 
 ## Sign-in preset (no typing on the remote)
 

@@ -54,17 +54,6 @@ function JfRunCallSized(request as dynamic, session as dynamic, kind as string, 
     return { result: parsed, bytes: bytes }
 end function
 
-' The transport profile of this build. A default build has no allowance: JfTransportProfile() refuses a body secret. A build made with
-' bs_const SB_DEBUG_SIGNIN (docs/debug-signin.md) asks for the debug-only profile, which the pure plan limits to a password sign-in to a
-' private IP-literal host. Compiled out of a default build, so no path in it reaches the allowance.
-function JfBuildTransportProfile() as object
-    profile = JfTransportProfile()
-    #if SB_DEBUG_SIGNIN
-        profile = JfDebugSignInProfile()
-    #end if
-    return profile
-end function
-
 ' One transfer: { ok: true, code, body, contentLength } when an HTTP answer came, else a failure by the name of the transport's failure.
 ' roUrlTransfer follows redirects, and this cannot refuse one or see where it went (the plan holds a body-secret call to a transport shown
 ' to refuse them, which this is not: JfTransportProfile). It reads the whole body, so the size cap cannot stop the read, only the parse.

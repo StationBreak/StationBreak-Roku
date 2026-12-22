@@ -21,7 +21,7 @@
 ' (docs/spikes/device-checklist.md, "Jellyfin transport") shows otherwise. The flags are a Boolean true or they are not trusted.
 ' debugPasswordToPrivateIp is the DEBUG-ONLY allowance (docs/debug-signin.md, JfDebugSignIn.bs): a password sign-in, and nothing else with a
 ' body secret, may go to a private IP-literal host. The profile that carries it exists only in a build made with bs_const SB_DEBUG_SIGNIN
-' (JellyfinTask.bs); a default build never asks for it. It is NOT a finding that the transport is safe.
+' (JfBuildTransportProfile); a default build never asks for it. It is NOT a finding that the transport is safe.
 
 ' Quick Connect's sign-in call (POST Users/AuthenticateWithQuickConnect, its single-use secret in the body), in every build. OWNER
 ' DECISION 2026-11-14, after the device measurement (spike/redirects/README.md): roUrlTransfer follows a cross-origin 307/308 and re-sends
@@ -70,6 +70,27 @@ end function
 ' What the Roku transport has been shown to do. ONE place to change, and only after the device measurement: see the file header.
 function JfTransportProfile() as object
     return { refusesRedirects: false, debugPasswordToPrivateIp: false }
+end function
+
+' The transport profile of this build. A default build has no allowance: JfTransportProfile() refuses a body secret. A build made with
+' bs_const SB_DEBUG_SIGNIN (docs/debug-signin.md) asks for the debug-only profile, which the pure plan limits to a password sign-in to a
+' private IP-literal host. Compiled out of a default build, so no path in it reaches the allowance.
+function JfBuildTransportProfile() as object
+    profile = JfTransportProfile()
+    #if SB_DEBUG_SIGNIN
+        profile = JfDebugSignInProfile()
+    #end if
+    return profile
+end function
+
+' Whether a password sign-in to `address` would get past the redirect check under `profile`: JfPrepareCall itself answers, so the sign-in
+' screen never asks for a password that the transport would then refuse to send.
+function JfCanSendPassword(address as dynamic, profile as dynamic) as boolean
+    planned = JfPrepareCall(JfReqPasswordSignIn("user", "").value, { address: address }, profile)
+    if planned.ok
+        return true
+    end if
+    return planned.reason <> "TransportUnsafe"
 end function
 
 ' How long the Task waits for the whole answer (roUrlTransfer has no timeout of its own; the Task cancels at this). The probe is the

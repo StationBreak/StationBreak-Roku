@@ -375,7 +375,8 @@ end sub
 
 ' After the server is known (and any cleartext confirmed): Quick Connect, the reference's way to sign in on a TV. A debug build (bs_const
 ' SB_DEBUG_SIGNIN, docs/debug-signin.md) also offers the password, and its preset goes straight to it so a test run needs no typing. Every
-' build falls back to the password when the server reports Quick Connect off (finishQuickConnect), after its own confirmation on http.
+' build falls back to the password when the server reports Quick Connect off (finishQuickConnect), after its own confirmation on http,
+' but only where the transport would send it (passwordSendable); else it asks for Quick Connect to be turned on.
 sub chooseSignIn()
     if m.preset <> invalid
         askUsername()
@@ -462,6 +463,8 @@ sub finishQuickConnect(act as object)
         showMessage("The Quick Connect code expired. Try again.", "quickConnect")
     else if act.state = "Denied"
         showMessage("The Quick Connect request was refused.", "quickConnect")
+    else if act.reason = "QuickConnectDisabled" and not passwordSendable()
+        showQuickConnectNeeded()
     else if act.reason = "QuickConnectDisabled" and JfIsCleartext(m.address)
         ' Anyone on an unencrypted path can fake this refusal to get a password typed, so the password needs its own yes here.
         m.step = "passwordFallback"
@@ -475,7 +478,7 @@ sub finishQuickConnect(act as object)
     end if
 end sub
 
-' A choice whose last button is Cancel (the cleartext confirmation, and the password fallback after Quick Connect is off): Back closes the dialog
+' A choice where Back is a cancel (the cleartext confirmation, the password fallback after Quick Connect is off, and showQuickConnectNeeded): Back closes the dialog
 ' without a button, so it is a cancel too, or the step would stay with nothing on screen.
 sub chooseOrCancel(title as string, message as string, buttons as object)
     choose(title, message, buttons)
@@ -483,7 +486,7 @@ sub chooseOrCancel(title as string, message as string, buttons as object)
 end sub
 
 sub onChoiceDialogClosed()
-    if m.step <> "confirm" and m.step <> "passwordFallback"
+    if m.step <> "confirm" and m.step <> "passwordFallback" and m.step <> "quickConnectNeeded"
         return
     end if
     closeDialog()
@@ -541,7 +544,22 @@ sub stopQuickConnect()
     end if
 end sub
 
+function passwordSendable() as boolean
+    return JfCanSendPassword(m.address, JfBuildTransportProfile())
+end function
+
+' In place of the user name and password fields where the password would be refused: try Quick Connect again, or change the address.
+sub showQuickConnectNeeded()
+    m.step = "quickConnectNeeded"
+    showStatus("")
+    chooseOrCancel("Quick Connect", "This device cannot send a password safely. Turn on Quick Connect on your server, then try again.", ["Try again", ServerFoundEditAddress()])
+end sub
+
 sub askUsername()
+    if not passwordSendable()
+        showQuickConnectNeeded()
+        return
+    end if
     m.step = "username"
     showStatus("")
     if m.preset <> invalid
@@ -702,6 +720,12 @@ sub onDialogButton(event as object)
             askUsername()
         else
             stepCancelled()
+        end if
+    else if m.step = "quickConnectNeeded"
+        if index = 0
+            startQuickConnect()
+        else
+            askAddress()
         end if
     else if m.step = "method"
         if index = 0

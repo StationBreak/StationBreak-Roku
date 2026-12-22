@@ -3660,13 +3660,13 @@ section("7k debug sign-in is off by default", () => {
     "components/SignInScene.bs",
     "source/jellyfin/JfDebug.bs",
     "source/main.bs",
-    "source/platform/TaskTransfer.bs",
+    "source/jellyfin/JfTransportPlan.bs",
   ].sort();
   const found = users
     .filter((f) => f.endsWith(".bs") || f.endsWith(".brs"))
     .sort();
   record(
-    "only TaskTransfer.bs, SignInScene.bs, JfDebug.bs and main.bs use SB_DEBUG_SIGNIN in a #if, #elseif or #const",
+    "only JfTransportPlan.bs, SignInScene.bs, JfDebug.bs and main.bs use SB_DEBUG_SIGNIN in a #if, #elseif or #const",
     JSON.stringify(found) === JSON.stringify(allowed),
     found.join(", "),
   );
@@ -4062,7 +4062,7 @@ section("7k debug sign-in is off by default", () => {
     ),
   );
   // The debug profile is built in one place only: the one call of JfDebugSignInProfile( outside its own file is inside the
-  // `#if SB_DEBUG_SIGNIN` block of TaskTransfer.bs, so no other path can ask for it.
+  // `#if SB_DEBUG_SIGNIN` block of JfTransportPlan.bs, so no other path can ask for it.
   const callSites = [];
   const scan = (dir) => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -4092,14 +4092,81 @@ section("7k debug sign-in is off by default", () => {
   };
   scan(path.join(root, "src"));
   record(
-    "the only call site of JfDebugSignInProfile( is inside the #if SB_DEBUG_SIGNIN block in TaskTransfer.bs",
+    "the only call site of JfDebugSignInProfile( is inside the #if SB_DEBUG_SIGNIN block in JfTransportPlan.bs",
     callSites.length === 1 &&
       callSites[0].file ===
-        path.join("source", "platform", "TaskTransfer.bs") &&
+        path.join("source", "jellyfin", "JfTransportPlan.bs") &&
       callSites[0].inside === true,
     JSON.stringify(callSites),
   );
 });
+// 7s. SignInScene's password gate, run headlessly: the compiled scene script with its device edges (dialogs, tasks, app info, the build's
+// transport profile) taken out, so tests/signinpassword.test.brs can stand in for them and drive the steps in either profile.
+section("7s sign-in password gate", () => {
+  try {
+    const staging = path.join(root, "out", ".roku-deploy-staging");
+    const cut = (rel, names, as) => {
+      let text = fs.readFileSync(path.join(staging, rel), "utf-8");
+      for (const name of names) {
+        const found = new RegExp(
+          `^(sub|function) ${name}\\([\\s\\S]*?^end \\1$`,
+          "m",
+        );
+        if (!found.test(text)) throw new Error(`${rel} has no ${name}`);
+        text = text.replace(found, "");
+      }
+      const out = path.join(root, "out", "tests", as);
+      fs.mkdirSync(path.dirname(out), { recursive: true });
+      fs.writeFileSync(out, text);
+      return out;
+    };
+    const xml = fs.readFileSync(
+      path.join(root, "src", "components", "SignInScene.xml"),
+      "utf-8",
+    );
+    const files = [...xml.matchAll(/pkg:\/source\/([\w/]+)\.bs/g)].map((m) =>
+      m[1] === "jellyfin/JfTransportPlan"
+        ? cut(
+            `source/${m[1]}.brs`,
+            ["JfBuildTransportProfile"],
+            "signin.plan.brs",
+          )
+        : path.join(staging, "source", `${m[1]}.brs`),
+    );
+    files.push(
+      cut(
+        "components/SignInScene.brs",
+        ["startTask", "askText", "choose", "appIdentity"],
+        "signin.scene.brs",
+      ),
+      path.join(root, "tests", "signinpassword.test.brs"),
+    );
+    const out = execFileSync(
+      path.join(root, "node_modules", ".bin", "brs"),
+      files,
+      { cwd: root, encoding: "utf-8" },
+    );
+    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+    const ran = done !== null ? Number(done[1]) : 0;
+    const ok =
+      done !== null &&
+      Number(done[2]) === 0 &&
+      ran >= 16 &&
+      !out.includes("FAIL");
+    record(
+      "sign-in password gate",
+      ok,
+      ok ? "" : `ran ${ran}: ${out.trim().slice(0, 2000)}`,
+    );
+  } catch (e) {
+    record(
+      "sign-in password gate",
+      false,
+      `${e.stdout ?? ""}${e.message}`.slice(0, 2000),
+    );
+  }
+});
+
 // 6. The UI's pure logic (src/source/ui), run headlessly: the stand-in lineup, then the guide model. SceneGraph components cannot run
 // under brs, so only these pure files are tested here; the screens are checked on a device (docs/spikes/device-checklist.md).
 // Each test file prints one FAIL line per failed check and a DONE line; a minimum count guards against a test that stops early.
@@ -8545,6 +8612,7 @@ const sectionWeights = {
   "7i jellyfin session and sign-in": 3,
   "7n registry budget": 1,
   "7j jellyfin debug sign-in": 2,
+  "7s sign-in password gate": 2,
   "7m jellyfin quick connect flow": 2,
   "7k debug sign-in is off by default": 1,
   "7l jellyfin snapshot fetch": 37,
