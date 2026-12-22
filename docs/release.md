@@ -11,4 +11,4 @@ As Fire: the version follows SemVer, decided by the Conventional Commits since t
 ## Notes
 - The zip is unsigned. A Roku store package is signed on a device with the developer's key; CI holds no key.
 - `scripts/release-version.sh` and `scripts/release-common.sh` are Fire's, unchanged apart from comments; `scripts/release-version.test.sh` runs them against a throwaway repository (`bash scripts/release-version.test.sh`).
-- Typed pull request titles (Conventional Commits) are what make the check meaningful; adopting them on Roku is still open (#477 for the ports).
+- Typed pull request titles (Conventional Commits) are what make the check meaningful: `.github/workflows/pr-title.yml` checks the PR title, and the squash commit takes it.
