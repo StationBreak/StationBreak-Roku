@@ -54,14 +54,23 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Test the version bump script
-        run: bash scripts/version-bump.test.sh
+      # What release.yml runs to stamp the tag's version on a build.
+      - name: Test setting the version
+        run: bash scripts/set-version.test.sh
+
+      # The release rules that semantic-release.yml runs on each merge to main.
+      - name: Test the release rules
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund --prefix .github/release
+          npm test --prefix .github/release
+          # The guards read every file in the checkout, so the installed packages go again.
+          rm -rf .github/release/node_modules
 
       - name: Test the release version check
         run: bash scripts/release-version.test.sh
 
       - name: Check the version copies agree
-        run: bash scripts/version-bump.sh --check
+        run: bash scripts/set-version.sh --check
 
       - name: Test the review verdict script
         run: bash .github/scripts/review-verdict.test.sh
