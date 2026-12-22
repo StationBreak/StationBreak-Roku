@@ -42,5 +42,12 @@ sub main()
     check("no channels and no libraries words", StanScreenModel("noChannels", invalid, invalid).status = "NO CHANNELS YET" and StanScreenModel("noLibraries", invalid, invalid).headline[1] = "THE SHELF")
     check("a non-string detail is ignored", StanScreenModel("noChannels", invalid, 5).detail = "")
 
+    check("welcome greets by the hour", StanHostModel("welcome", 5).line = "MORNING! LET'S TUNE IN" and StanHostModel("welcome", 12).line = "AFTERNOON! LET'S TUNE IN" and StanHostModel("welcome", 17).line = "EVENING! LET'S TUNE IN" and StanHostModel("welcome", 4).line = "EVENING! LET'S TUNE IN")
+    for each cue in ["welcome", "serverIdle", "serverTesting", "serverFound", "quickConnect", "signInFailed", "signedIn", "librariesIn", "librariesChoosing", "librariesBusy", "librariesEmpty", "standingBy"]
+        host = StanHostModel(cue, 9)
+        check(cue + " has a picture that ships", host <> invalid and Left(host.file, 24) = "pkg:/images/art/fhd/stan")
+    end for
+    check("an unknown cue is nothing", StanHostModel("x", 9) = invalid and StanHostModel("", 9) = invalid)
+
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

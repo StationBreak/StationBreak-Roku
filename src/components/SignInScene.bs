@@ -8,6 +8,7 @@
 
 sub init()
     m.status = m.top.findNode("status")
+    m.stan = m.top.findNode("stan")
     m.welcome = m.top.findNode("welcome")
     m.welcomeButton = m.top.findNode("welcomeButton")
     m.welcomeButton.observeField("buttonSelected", "onWelcomeButton")
@@ -67,6 +68,7 @@ sub showWelcome()
         return
     end if
     m.step = "welcome"
+    m.stan.cue = "welcome"
     m.top.findNode("title").visible = false
     m.top.findNode("welcomeTitle").text = WelcomeTitle()
     m.top.findNode("welcomeTagline").text = WelcomeTagline()
@@ -262,6 +264,7 @@ end sub
 
 sub askAddress()
     m.step = "address"
+    m.stan.cue = "serverIdle"
     m.cancelledAt = invalid
     showStatus("")
     m.preset = debugPreset()
@@ -297,6 +300,7 @@ end sub
 
 sub probe()
     m.step = "probe"
+    m.stan.cue = "serverTesting"
     m.address = m.attempts[m.attemptIndex]
     m.acknowledgement = invalid
     showStatus("Checking the server")
@@ -328,6 +332,7 @@ end sub
 ' waits on the viewer, so `asking` is true while it shows. Back edits the address, as Fire's Back from the next step comes back to this one. The name is the server's own text: shown, never logged.
 sub showFound()
     m.step = "found"
+    m.stan.cue = "serverFound"
     showStatus("")
     m.top.findNode("title").visible = false
     m.top.findNode("foundTitle").text = ServerFoundTitle(m.info.name)
@@ -401,6 +406,7 @@ end function
 
 sub startQuickConnect()
     m.step = "qc"
+    m.stan.cue = "quickConnect"
     showStatus("Starting Quick Connect")
     runQuickConnect(JfQcStart(JfQcLimits(), qcNowMs()))
 end sub
@@ -517,6 +523,7 @@ end sub
 ' sees keys while this component holds the focus (on the device OK did nothing after a cancel).
 sub waitForOk(text as string)
     m.step = "idle"
+    m.stan.cue = "standingBy"
     showStatus(text)
     m.top.setFocus(true)
 end sub

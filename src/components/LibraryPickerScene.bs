@@ -11,6 +11,10 @@ sub init()
     m.headline = m.top.findNode("headline")
     m.subtitle = m.top.findNode("subtitle")
     m.pk = invalid
+    m.stan = m.top.findNode("stan")
+    m.cheer = m.top.findNode("cheer")
+    m.cheer.observeField("fire", "onCheerDone")
+    m.cheering = false
     m.list.observeField("itemSelected", "onSelected")
     m.list.observeField("itemFocused", "onFocused")
     m.rowIds = []
@@ -46,6 +50,13 @@ sub show()
     end if
     m.top.visible = true
     m.top.asking = true
+    ' Fire\'s cheer as the first pick arrives (2 s); the Libraries screen reached from the guide has no Stan.
+    m.stan.visible = m.top.mode <> LibraryPickerModeChange()
+    m.cheer.control = "stop"
+    m.cheering = m.stan.visible and route.route <> LibraryPickerRouteLoading()
+    if m.cheering
+        m.cheer.control = "start"
+    end if
     render()
     focusFirst()
 end sub
@@ -60,6 +71,7 @@ end sub
 sub hide()
     m.top.visible = false
     m.top.asking = false
+    m.cheer.control = "stop"
     m.pk = invalid
     m.rowIds = []
     ' The route goes with the screen: a press queued before the hide finds neither a model nor ids to store under.
@@ -84,12 +96,36 @@ function routeUsable() as boolean
     return true
 end function
 
+sub onCheerDone()
+    m.cheering = false
+    drawStan()
+end sub
+
+' Stan's cue for the model's phase (Fire's librariesCue).
+sub drawStan()
+    if m.pk = invalid
+        return
+    end if
+    cue = "librariesChoosing"
+    if m.pk.phase = LibraryPickerPhaseLoading() or m.pk.phase = LibraryPickerPhaseSaving()
+        cue = "librariesBusy"
+    else if m.pk.phase = LibraryPickerPhaseNoLibraries() or m.pk.phase = LibraryPickerPhaseLoadFailed()
+        cue = "librariesEmpty"
+    else if m.cheering
+        cue = "librariesIn"
+    end if
+    if m.stan.cue <> cue
+        m.stan.cue = cue
+    end if
+end sub
+
 ' Draws the model's state.
 sub render()
     if m.pk = invalid
         return
     end if
     state = m.pk
+    drawStan()
     checking = state.phase = LibraryPickerPhaseChoosing() or state.phase = LibraryPickerPhaseSaving() or state.phase = LibraryPickerPhaseSaveFailed()
     ' Every render starts with the button drawn and focusable: only the load-failed phase turns it off, and nothing leaves it off for the next show.
     m.button.visible = true

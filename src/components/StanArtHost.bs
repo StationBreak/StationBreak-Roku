@@ -1,0 +1,37 @@
+' Stan in the corner of a setup screen. See StanArtHost.xml. What he shows for a cue is ui/StanScreens.bs; this only draws it. Unverified on a device (SceneGraph does not run headless).
+
+sub init()
+    m.host = m.top.findNode("host")
+    m.figure = m.top.findNode("figure")
+    m.bubble = m.top.findNode("bubble")
+    m.tail = m.top.findNode("tail")
+    m.line = m.top.findNode("line")
+end sub
+
+sub onCue()
+    hour = CreateObject("roDateTime")
+    hour.ToLocalTime()
+    model = StanHostModel(m.top.cue, hour.GetHours())
+    if model = invalid
+        m.host.visible = false
+        return
+    end if
+    m.figure.uri = model.file
+    m.host.visible = true
+    says = model.line <> ""
+    m.bubble.visible = says
+    m.tail.visible = says
+    m.line.visible = says
+    if not says
+        return
+    end if
+    ' A Label with no width measures its own text; the bubble is that and Fire's 16 dp at each side, centred over him.
+    m.line.width = 0
+    m.line.text = model.line
+    width = m.line.boundingRect().width + 64
+    x = 1504 - width / 2
+    m.line.width = width
+    m.line.translation = [x, 622]
+    m.bubble.width = width
+    m.bubble.translation = [x, 622]
+end sub

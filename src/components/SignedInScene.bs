@@ -4,6 +4,7 @@ sub init()
     m.title = m.top.findNode("title")
     m.continueButton = m.top.findNode("continueButton")
     m.switchButton = m.top.findNode("switchButton")
+    m.top.findNode("stan").cue = "signedIn"
     m.title.text = SignedInTitle()
     m.continueButton.text = SignedInContinue()
     m.switchButton.text = SignedInSwitchUser()
