@@ -740,10 +740,17 @@ sub ChannelsTestKeys(catalog as object)
     ChannelsCheckText(ChannelsTestPanelKind(screen), "actions", "OK opens the actions panel")
     ChannelsCheckText(screen.panel.id, kidId, "the panel is for the focused row")
     ChannelsCheckWhole(screen.choice, 0, "the first action is focused")
-    ChannelsCheckList(ChannelsPanelChoices(screen), ["watch", "switchOff", "changeNumber"], "the actions of an On row")
+    ChannelsCheckList(ChannelsPanelChoices(screen), ["watch", "switchOff", "changeNumber", "about"], "the actions of an On row")
     ChannelsCheckWhole(ChannelsKey(screen, "down", ctx).screen.choice, 1, "down moves the choice")
     ChannelsCheckWhole(ChannelsKey(ChannelsKey(screen, "down", ctx).screen, "up", ctx).screen.choice, 0, "up moves it back")
     ChannelsCheckWhole(ChannelsKey(screen, "up", ctx).screen.choice, 0, "up at the first choice goes nowhere")
+    ' About this channel opens the sheet (#270): the same row's actions less About, Back returns to the list.
+    aboutScreen = ChannelsChoiceKey(screen, "about", ctx).screen
+    ChannelsCheckText(ChannelsTestPanelKind(aboutScreen), "about", "About this channel opens the properties sheet")
+    ChannelsCheckText(aboutScreen.panel.id, kidId, "for the same row")
+    ChannelsCheckList(ChannelsPanelChoices(aboutScreen), ["watch", "switchOff", "changeNumber"], "it offers the actions less About")
+    ChannelsCheckWhole(aboutScreen.choice, 0, "with the first focused")
+    ChannelsCheck(ChannelsKey(aboutScreen, "back", ctx).screen.panel = invalid, "Back closes the sheet")
     screen = ChannelsKey(screen, "back", ctx).screen
     ChannelsCheck(screen.panel = invalid, "back closes the panel")
     ChannelsCheckText(screen.focus, kidId, "and the focus stays on the row")
@@ -789,7 +796,7 @@ sub ChannelsTestKeys(catalog as object)
     screen = ChannelsOpen(emptyCtx, [])
     screen = ChannelsTestFocusRow(screen, optInId, emptyCtx)
     screen = ChannelsKey(screen, "OK", emptyCtx).screen
-    ChannelsCheckList(ChannelsPanelChoices(screen), ["switchOn", "changeNumber"], "the actions of a row on the shelf")
+    ChannelsCheckList(ChannelsPanelChoices(screen), ["switchOn", "changeNumber", "about"], "the actions of a row on the shelf")
     outcome = ChannelsKey(screen, "OK", emptyCtx)
     screen = outcome.screen
     ChannelsCheck(outcome.effects.count() = 0, "a switch on without consent changes nothing")
@@ -899,7 +906,7 @@ sub ChannelsTestKeys(catalog as object)
     end for
     screen = ChannelsKey(screen, "OK", ctx).screen
     ChannelsCheck(ChannelsTestRow(screen.rows, grownId).hasOverride, "the row has a number of the viewer's")
-    ChannelsCheckList(ChannelsPanelChoices(ChannelsKey(screen, "OK", ctx).screen), ["watch", "switchOff", "changeNumber", "defaultNumber"], "and offers the default number")
+    ChannelsCheckList(ChannelsPanelChoices(ChannelsKey(screen, "OK", ctx).screen), ["watch", "switchOff", "changeNumber", "defaultNumber", "about"], "and offers the default number")
     outcome = ChannelsTestChoose(screen, "defaultNumber", ctx)
     screen = outcome.screen
     ChannelsCheckList(ChannelsTestEffectKinds(outcome.effects), ["save"], "going back to the default is saved")

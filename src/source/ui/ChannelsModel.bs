@@ -566,6 +566,9 @@ function ChannelsChoiceText(name as dynamic) as string
     if ChannelsSame(name, "defaultNumber")
         return "Default number"
     end if
+    if ChannelsSame(name, "about")
+        return "About this channel"
+    end if
     if ChannelsSame(name, "cancel")
         return "Cancel"
     end if
@@ -793,11 +796,15 @@ function ChannelsPanelChoices(screen as object) as object
     if ChannelsSame(kind, "number")
         return []
     end if
-    if ChannelsSame(kind, "actions")
+    if ChannelsSame(kind, "actions") or ChannelsSame(kind, "about")
         row = ChannelsRowById(screen.lookup("rows"), panel.lookup("id"))
         actions = []
         if row <> invalid
             actions = ChannelsActionsOf(row)
+            ' The actions end with About this channel (#270); the sheet it opens offers the rest, minus the one that opened it.
+            if ChannelsSame(kind, "actions")
+                actions.push("about")
+            end if
         end if
         if actions.count() = 0
             return ["cancel"]
@@ -1015,6 +1022,11 @@ function ChannelsChoiceKey(screen as object, name as string, ctx as object) as o
     end if
     if ChannelsSame(name, "defaultNumber")
         return ChannelsApply(screen, { kind: "clearNumber", id: id, swapWith: invalid }, ctx, invalid, false)
+    end if
+    if ChannelsSame(name, "about")
+        screen.panel = { kind: "about", id: id }
+        screen.choice = 0
+        return ChannelsOutcome(screen, [])
     end if
     if ChannelsSame(name, "confirm")
         return ChannelsConfirmKey(screen, ctx)
