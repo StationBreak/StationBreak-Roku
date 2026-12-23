@@ -9,11 +9,6 @@ sub check(name as string, ok as boolean)
     end if
 end sub
 
-' The score of a title on a channel of two candidates, less the specificity.
-function plain(genres as integer, tags as integer, studio as boolean, guestOnly as boolean, anchor as boolean, kid as boolean, format as boolean, toneMs as double, candMs as double) as double
-    return FitPointsQ16(genres, tags, studio, guestOnly, anchor, kid, format, toneMs, candMs)
-end function
-
 sub main()
     m.total = 0
     m.failed = 0
@@ -33,7 +28,7 @@ sub main()
     check("log2 of 2^52 - 1", FitLog2Q16(4503599627370495#) = 3407871#)
     previous# = 0#
     rising = true
-    for x = 1 to 2000
+    for x = 1 to 5000
         now# = FitLog2Q16(x)
         rising = rising and now# >= previous#
         previous# = now#
@@ -47,19 +42,19 @@ sub main()
     check("specificity of 10000", FitSpecificityQ16(10000) = 493197#)
     check("specificity refuses a negative count", FitSpecificityQ16(-1) = -1#)
 
-    check("no terms", plain(0, 0, false, false, false, false, false, 0#, 0#) = 0#)
-    check("genres", plain(3, 0, false, false, false, false, false, 0#, 0#) = 120# * 65536#)
-    check("one tag", plain(0, 1, false, false, false, false, false, 0#, 0#) = 35# * 65536#)
-    check("tags stop at two", plain(0, 5, false, false, false, false, false, 0#, 0#) = 70# * 65536#)
-    check("theme studio", plain(0, 0, true, false, false, false, false, 0#, 0#) = 120# * 65536#)
-    check("guest only", plain(0, 0, false, true, false, false, false, 0#, 0#) = -150# * 65536#)
-    check("anchor", plain(0, 0, false, false, true, false, false, 0#, 0#) = 1000# * 65536#)
-    check("kid on kid", plain(0, 0, false, false, false, true, false, 0#, 0#) = 200# * 65536#)
-    check("format", plain(0, 0, false, false, false, false, true, 0#, 0#) = 80# * 65536#)
-    check("tone", plain(0, 0, false, false, false, false, false, 5#, 10#) = 30# * 65536#)
-    check("tone floors", plain(0, 0, false, false, false, false, false, 1#, 7#) = 8# * 65536#)
-    check("no candidate time, no tone", plain(0, 0, false, false, false, false, false, 1000#, 0#) = 0#)
-    check("tone of hours of film", plain(0, 0, false, false, false, false, false, 1000000000000#, 3000000000000#) = 20# * 65536#)
-    check("every term adds", plain(2, 1, false, true, true, false, false, 3#, 9#) = (80# + 35# - 150# + 1000# + 20#) * 65536#)
+    check("no terms", FitPointsQ16(0, 0, false, false, false, false, false, 0#, 0#) = 0#)
+    check("genres", FitPointsQ16(3, 0, false, false, false, false, false, 0#, 0#) = 120# * 65536#)
+    check("one tag", FitPointsQ16(0, 1, false, false, false, false, false, 0#, 0#) = 35# * 65536#)
+    check("tags stop at two", FitPointsQ16(0, 5, false, false, false, false, false, 0#, 0#) = 70# * 65536#)
+    check("theme studio", FitPointsQ16(0, 0, true, false, false, false, false, 0#, 0#) = 120# * 65536#)
+    check("guest only", FitPointsQ16(0, 0, false, true, false, false, false, 0#, 0#) = -150# * 65536#)
+    check("anchor", FitPointsQ16(0, 0, false, false, true, false, false, 0#, 0#) = 1000# * 65536#)
+    check("kid on kid", FitPointsQ16(0, 0, false, false, false, true, false, 0#, 0#) = 200# * 65536#)
+    check("format", FitPointsQ16(0, 0, false, false, false, false, true, 0#, 0#) = 80# * 65536#)
+    check("tone", FitPointsQ16(0, 0, false, false, false, false, false, 5#, 10#) = 30# * 65536#)
+    check("tone floors", FitPointsQ16(0, 0, false, false, false, false, false, 1#, 7#) = 8# * 65536#)
+    check("no candidate time, no tone", FitPointsQ16(0, 0, false, false, false, false, false, 1000#, 0#) = 0#)
+    check("tone of hours of film", FitPointsQ16(0, 0, false, false, false, false, false, 1000000000000#, 3000000000000#) = 20# * 65536#)
+    check("every term adds", FitPointsQ16(2, 1, false, true, true, false, false, 3#, 9#) = (80# + 35# - 150# + 1000# + 20#) * 65536#)
     print "DONE " + StrI(m.total).trim() + " checks, " + StrI(m.failed).trim() + " failed"
 end sub

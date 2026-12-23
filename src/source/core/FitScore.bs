@@ -17,19 +17,19 @@ function FitLog2Q16(x as double) as double
     end while
     ' x shifted so that its highest bit is bit 30.
     if whole <= 30
-        m# = x * SchedFloorDiv(1073741824#, power#)
+        mantissa# = x * SchedFloorDiv(1073741824#, power#)
     else
-        m# = SchedFloorDiv(x, SchedFloorDiv(power#, 1073741824#))
+        mantissa# = SchedFloorDiv(x, SchedFloorDiv(power#, 1073741824#))
     end if
     fraction = 0
     bitValue = 32768
     while bitValue > 0
         ' floor(m * m / 2^30) in two halves, because m * m passes 2^53: m < 2^31, so every part below is exact.
-        high# = SchedFloorDiv(m#, 32768#)
-        low# = m# - high# * 32768#
-        m# = high# * high# + SchedFloorDiv(high# * low# * 65536# + low# * low#, 1073741824#)
-        if m# >= 2147483648#
-            m# = SchedFloorDiv(m#, 2#)
+        high# = SchedFloorDiv(mantissa#, 32768#)
+        low# = mantissa# - high# * 32768#
+        mantissa# = high# * high# + SchedFloorDiv(high# * low# * 65536# + low# * low#, 1073741824#)
+        if mantissa# >= 2147483648#
+            mantissa# = SchedFloorDiv(mantissa#, 2#)
             fraction = fraction + bitValue
         end if
         bitValue = bitValue \ 2
