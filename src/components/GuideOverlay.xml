@@ -81,50 +81,52 @@
         <!-- The menu sheet (reached by Back from the playing cell, see GuideBackAction): Fire's left sheet over a 55% black scrim (Sheet.kt SHEET_SCRIM_ALPHA), its entries in a column, top to bottom:
              About the focused channel, Channels, Settings, then Exit; Settings opens the same sheet with its rows (Libraries, Update library, User guide, Sign out). Drawn only while the menu is open, above the grid and its marks; GuideOverlay.bs places the entries from GuideMenuItems() and GuideSettingsItems(). -->
         <Rectangle id="menuScrim" translation="[0, 0]" width="1920" height="1080" color="0x0000008C" visible="false" />
-        <Rectangle id="menuSheet" translation="[0, 0]" width="520" height="1080" color="0x1C1B19FF" visible="false" />
-        <Rectangle id="aboutRing" translation="[92, 216]" width="432" height="64" color="0xF3EEE3FF" visible="false" />
+        <Rectangle id="menuSheet" translation="[0, 0]" width="520" height="1080" color="0x262320FF" visible="false" />
+        <!-- Fire's sheet edge: a 1 dp rule on the side facing the guide. -->
+        <Rectangle id="menuEdge" translation="[520, 0]" width="2" height="1080" color="0x3D3832FF" visible="false" />
+        <Rectangle id="aboutRing" translation="[92, 216]" width="432" height="64" color="0xE8642CFF" visible="false" />
         <Rectangle id="aboutChip" translation="[48, 220]" width="424" height="56" color="0x262320FF" visible="false" />
-        <Label id="aboutLabel" translation="[72, 220]" width="376" height="56" color="0xB3AB9DFF" vertAlign="center" visible="false">
+        <Label id="aboutLabel" translation="[72, 220]" width="376" height="56" color="0xF3EEE3FF" vertAlign="center" visible="false">
             <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="22" />
         </Label>
-        <Rectangle id="channelsRing" translation="[92, 368]" width="188" height="56" color="0xF3EEE3FF" visible="false" />
+        <Rectangle id="channelsRing" translation="[92, 368]" width="188" height="56" color="0xE8642CFF" visible="false" />
         <Rectangle id="channelsChip" translation="[96, 372]" width="180" height="48" color="0x262320FF" visible="false" />
-        <Label id="channelsLabel" translation="[96, 372]" width="180" height="48" color="0xB3AB9DFF" horizAlign="center" vertAlign="center" text="Channels" visible="false">
+        <Label id="channelsLabel" translation="[96, 372]" width="180" height="48" color="0xF3EEE3FF" horizAlign="center" vertAlign="center" text="Channels" visible="false">
             <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="22" />
         </Label>
-        <Rectangle id="librariesRing" translation="[288, 368]" width="188" height="56" color="0xF3EEE3FF" visible="false" />
+        <Rectangle id="librariesRing" translation="[288, 368]" width="188" height="56" color="0xE8642CFF" visible="false" />
         <Rectangle id="librariesChip" translation="[292, 372]" width="180" height="48" color="0x262320FF" visible="false" />
-        <Label id="librariesLabel" translation="[292, 372]" width="180" height="48" color="0xB3AB9DFF" horizAlign="center" vertAlign="center" text="Libraries" visible="false">
+        <Label id="librariesLabel" translation="[292, 372]" width="180" height="48" color="0xF3EEE3FF" horizAlign="center" vertAlign="center" text="Libraries" visible="false">
             <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="22" />
         </Label>
-        <Rectangle id="settingsRing" translation="[480, 368]" width="220" height="56" color="0xF3EEE3FF" visible="false" />
+        <Rectangle id="settingsRing" translation="[480, 368]" width="220" height="56" color="0xE8642CFF" visible="false" />
         <Rectangle id="settingsChip" translation="[484, 372]" width="212" height="48" color="0x262320FF" visible="false" />
-        <Label id="settingsLabel" translation="[484, 372]" width="212" height="48" color="0xB3AB9DFF" horizAlign="center" vertAlign="center" text="Settings" visible="false">
+        <Label id="settingsLabel" translation="[484, 372]" width="212" height="48" color="0xF3EEE3FF" horizAlign="center" vertAlign="center" text="Settings" visible="false">
             <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="22" />
         </Label>
-        <Rectangle id="channelChangeRing" translation="[480, 368]" width="220" height="56" color="0xF3EEE3FF" visible="false" />
+        <Rectangle id="channelChangeRing" translation="[480, 368]" width="220" height="56" color="0xE8642CFF" visible="false" />
         <Rectangle id="channelChangeChip" translation="[484, 372]" width="212" height="48" color="0x262320FF" visible="false" />
-        <Label id="channelChangeLabel" translation="[484, 372]" width="212" height="48" color="0xB3AB9DFF" horizAlign="center" vertAlign="center" visible="false">
+        <Label id="channelChangeLabel" translation="[484, 372]" width="212" height="48" color="0xF3EEE3FF" horizAlign="center" vertAlign="center" visible="false">
             <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="22" />
         </Label>
-        <Rectangle id="updateRing" translation="[480, 368]" width="220" height="56" color="0xF3EEE3FF" visible="false" />
+        <Rectangle id="updateRing" translation="[480, 368]" width="220" height="56" color="0xE8642CFF" visible="false" />
         <Rectangle id="updateChip" translation="[484, 372]" width="212" height="48" color="0x262320FF" visible="false" />
-        <Label id="updateLabel" translation="[484, 372]" width="212" height="48" color="0xB3AB9DFF" horizAlign="center" vertAlign="center" text="Update library" visible="false">
+        <Label id="updateLabel" translation="[484, 372]" width="212" height="48" color="0xF3EEE3FF" horizAlign="center" vertAlign="center" text="Update library" visible="false">
             <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="22" />
         </Label>
-        <Rectangle id="userGuideRing" translation="[480, 368]" width="220" height="56" color="0xF3EEE3FF" visible="false" />
+        <Rectangle id="userGuideRing" translation="[480, 368]" width="220" height="56" color="0xE8642CFF" visible="false" />
         <Rectangle id="userGuideChip" translation="[484, 372]" width="212" height="48" color="0x262320FF" visible="false" />
-        <Label id="userGuideLabel" translation="[484, 372]" width="212" height="48" color="0xB3AB9DFF" horizAlign="center" vertAlign="center" text="User guide" visible="false">
+        <Label id="userGuideLabel" translation="[484, 372]" width="212" height="48" color="0xF3EEE3FF" horizAlign="center" vertAlign="center" text="User guide" visible="false">
             <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="22" />
         </Label>
-        <Rectangle id="signOutRing" translation="[704, 368]" width="188" height="56" color="0xF3EEE3FF" visible="false" />
+        <Rectangle id="signOutRing" translation="[704, 368]" width="188" height="56" color="0xE8642CFF" visible="false" />
         <Rectangle id="signOutChip" translation="[708, 372]" width="180" height="48" color="0x262320FF" visible="false" />
-        <Label id="signOutLabel" translation="[708, 372]" width="180" height="48" color="0xB3AB9DFF" horizAlign="center" vertAlign="center" text="Sign out" visible="false">
+        <Label id="signOutLabel" translation="[708, 372]" width="180" height="48" color="0xF3EEE3FF" horizAlign="center" vertAlign="center" text="Sign out" visible="false">
             <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="22" />
         </Label>
-        <Rectangle id="exitRing" translation="[900, 368]" width="128" height="56" color="0xF3EEE3FF" visible="false" />
+        <Rectangle id="exitRing" translation="[900, 368]" width="128" height="56" color="0xE8642CFF" visible="false" />
         <Rectangle id="exitChip" translation="[904, 372]" width="120" height="48" color="0x262320FF" visible="false" />
-        <Label id="exitLabel" translation="[904, 372]" width="120" height="48" color="0xB3AB9DFF" horizAlign="center" vertAlign="center" text="Exit" visible="false">
+        <Label id="exitLabel" translation="[904, 372]" width="120" height="48" color="0xF3EEE3FF" horizAlign="center" vertAlign="center" text="Exit" visible="false">
             <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="22" />
         </Label>
 
@@ -134,7 +136,7 @@
         </Label>
         <!-- The user guide screen (Fire's GuideUserGuide.kt, #264): over the sheet in its place, the title, the QR code of the public guide on its own cream tile (drawn the same in every theme, never inverted), the line that says to scan it, and the address as text. Not a button: OK and Back close it. -->
         <Group id="userGuideScreen" visible="false">
-            <Rectangle id="userGuideBack" translation="[0, 0]" width="520" height="1080" color="0x1C1B19FF" />
+            <Rectangle id="userGuideBack" translation="[0, 0]" width="520" height="1080" color="0x262320FF" />
             <Label id="userGuideTitle" translation="[48, 120]" width="424" height="64" color="0xF3EEE3FF" text="User guide">
                 <Font role="font" uri="pkg:/fonts/Manrope-SemiBold.ttf" size="48" />
             </Label>

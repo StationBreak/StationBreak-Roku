@@ -16,12 +16,12 @@ function GuideOverlayColours() as object
         scrimLeft: "page/F4", scrimTop: "page/F4", scrimRight: "page/F4", scrimBottom: "page/F4", frameTop: "text/80", frameBottom: "text/80",
         frameLeft: "text/80", frameRight: "text/80", channelLine: "secondary", clock: "secondary", detailTitle: "text", detailSubtitle: "text",
         progressTrack: "track", progressFill: "accent", nowLabel: "accent", detailTime: "accent", timeStart: "secondary", timeLeft: "secondary",
-        timeEnd: "secondary", detailOverview: "secondary", menuSheet: "page", aboutRing: "text", aboutChip: "card", aboutLabel: "secondary",
-        channelsRing: "text", channelsChip: "card", channelsLabel: "secondary", librariesRing: "text", librariesChip: "card", librariesLabel: "secondary",
-        settingsRing: "text", settingsChip: "card", settingsLabel: "secondary", channelChangeRing: "text", channelChangeChip: "card", channelChangeLabel: "secondary",
-        updateRing: "text", updateChip: "card", updateLabel: "secondary", userGuideRing: "text", userGuideChip: "card", userGuideLabel: "secondary",
-        signOutRing: "text", signOutChip: "card", signOutLabel: "secondary", exitRing: "text", exitChip: "card", exitLabel: "secondary",
-        syncLineLabel: "accent", userGuideBack: "page", userGuideTitle: "text", userGuidePrompt: "secondary", userGuideUrl: "text", hints: "secondary"
+        timeEnd: "secondary", detailOverview: "secondary", menuSheet: "sheet", menuEdge: "line", aboutRing: "accent", aboutChip: "sheet", aboutLabel: "text",
+        channelsRing: "accent", channelsChip: "sheet", channelsLabel: "text", librariesRing: "accent", librariesChip: "sheet", librariesLabel: "text",
+        settingsRing: "accent", settingsChip: "sheet", settingsLabel: "text", channelChangeRing: "accent", channelChangeChip: "sheet", channelChangeLabel: "text",
+        updateRing: "accent", updateChip: "sheet", updateLabel: "text", userGuideRing: "accent", userGuideChip: "sheet", userGuideLabel: "text",
+        signOutRing: "accent", signOutChip: "sheet", signOutLabel: "text", exitRing: "accent", exitChip: "sheet", exitLabel: "text",
+        syncLineLabel: "accent", userGuideBack: "sheet", userGuideTitle: "text", userGuidePrompt: "secondary", userGuideUrl: "text", hints: "secondary"
     }
 end function
 
@@ -84,6 +84,7 @@ sub init()
     m.hints = m.top.findNode("hints")
     m.menuScrim = m.top.findNode("menuScrim")
     m.menuSheet = m.top.findNode("menuSheet")
+    m.menuEdge = m.top.findNode("menuEdge")
     placeMenuEntries(true)
     m.state = invalid
     m.sequence = 0
@@ -268,6 +269,7 @@ sub render()
     end if
     m.menuScrim.visible = state.onMenu
     m.menuSheet.visible = state.onMenu
+    m.menuEdge.visible = state.onMenu
     item = GuideMenuItem(state)
     settingsOpen = GuideSettingsOpen(state)
     showMenu = state.onMenu and not settingsOpen
@@ -336,9 +338,9 @@ sub placeMenuEntries(hasChannel as boolean)
         for index = 0 to items.count() - 1
             entry = nodes[items[index]]
             y = 220 + 72 * index
-            entry.ring.translation = [44, y - 4]
-            entry.ring.width = 432
-            entry.ring.height = 64
+            entry.ring.translation = [42, y - 6]
+            entry.ring.width = 436
+            entry.ring.height = 68
             entry.chip.translation = [48, y]
             entry.chip.width = 424
             entry.chip.height = 56
@@ -352,17 +354,11 @@ sub placeMenuEntries(hasChannel as boolean)
     m.syncLineLabel.width = 424
 end sub
 
+' Fire's panel row: no fill at rest, an accent outline when focused (the ring behind a chip of the sheet's own colour).
 sub renderMenuEntry(ring as object, chip as object, label as object, shown as boolean, focused as boolean)
     chip.visible = shown
     label.visible = shown
     ring.visible = focused
-    if focused
-        chip.color = BrandColor("accent", m.theme)
-        label.color = BrandColor("focusText", m.theme)
-    else
-        chip.color = BrandColor("card", m.theme)
-        label.color = BrandColor("secondary", m.theme)
-    end if
 end sub
 
 sub renderRow(row as object, slot as integer, state as object, pxPerMs as float)
