@@ -3354,6 +3354,43 @@ section("4zl4 empty lineup screen", () => {
   }
 });
 
+// 337. The library pick's rows, run: the collections sentence gets two lines' height.
+section("4zl5 library row", () => {
+  try {
+    const out = execFileSync(
+      path.join(root, "node_modules", ".bin", "brs"),
+      [
+        path.join(
+          root,
+          "out",
+          ".roku-deploy-staging",
+          "components",
+          "LibraryRow.brs",
+        ),
+        path.join(
+          root,
+          "out",
+          ".roku-deploy-staging",
+          "source",
+          "ui",
+          "LibraryPickerCopy.brs",
+        ),
+        path.join(root, "tests", "libraryrow.test.brs"),
+      ],
+      { cwd: root, encoding: "utf-8" },
+    );
+    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+    const ok = done !== null && Number(done[1]) >= 3 && done[2] === "0";
+    record("library row", ok, ok ? "" : out.trim().slice(0, 2000));
+  } catch (e) {
+    record(
+      "library row",
+      false,
+      `${e.stdout ?? ""}${e.message}`.slice(0, 2000),
+    );
+  }
+});
+
 // 261. Stan's pictures on the setup screens are in the package (the moods StanHostModel names are tested above).
 section("4zl2 setup stan art", () => {
   record(
@@ -9313,6 +9350,7 @@ const sectionWeights = {
   "4zl2 setup stan art": 1,
   "4zl3 library pick stan": 1,
   "4zl4 empty lineup screen": 1,
+  "4zl5 library row": 1,
   "7m jellyfin quick connect flow": 2,
   "7k debug sign-in is off by default": 1,
   "7l jellyfin snapshot fetch": 37,
