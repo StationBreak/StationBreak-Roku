@@ -5100,7 +5100,7 @@ section("6p subtitle chip", () => {
       ) &&
       /bannerTuneOver\(\)/.test(body(live, "playDead")) &&
       /bannerTuneOver\(\)/.test(body(live, "showRestCard")) &&
-      /if kind <> "trouble" then bannerTuneOver\(\)/.test(
+      /if kind <> "trouble" then m\.banner\.visible = false/.test(
         body(live, "showRestStan"),
       ) &&
       /state = "paused"[^\n]*\s+showVideo\(\)\s+bannerPictureUp\(\)/.test(

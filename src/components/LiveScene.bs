@@ -912,7 +912,7 @@ sub showBannerRow(withRow as boolean, placeJoined as dynamic)
     ' A tune onto a programme (every show of the banner but OK's).
     if not withRow and info.joinedText <> ""
         info.label = GuideTuningInLabel()
-        ' As long as the player may take: the flip's settle, then a cold first play's limit (45 s). Every ending relabels sooner.
+        ' As long as the player may take: the flip's settle, then a cold first play's limit (45 s). A tune that ends without a picture relabels sooner.
         info.holdMs = GuideFlipSettleMs() + PlaybackColdStallLimitMs()
     end if
     info.actionsText = ""
@@ -1023,8 +1023,8 @@ sub showStan(kind as string, channelNumber as dynamic, detail as string, fallbac
 end sub
 
 sub showRestStan(kind as string, channelNumber as dynamic, detail as string, fallbackTitle as string, fallbackLine as string)
-    ' "trouble" can be an old stream's error during a flip: playDead decides that one.
-    if kind <> "trouble" then bannerTuneOver()
+    ' The other rest screens have no channel for a banner to name. "trouble" is a channel's own, and can be an old stream's error during a flip.
+    if kind <> "trouble" then m.banner.visible = false
     showStan(kind, channelNumber, detail, fallbackTitle, fallbackLine)
     m.top.rendered = true
 end sub
@@ -1907,10 +1907,6 @@ sub playDead(nowMs as double)
     end if
     ' An error from a stream that was started for another channel (a flip's settle) is only a card; so is one with no block to plan on.
     if m.channel = invalid or not PlaybackDeadOwnsAir(m.air, m.channel.id) or m.air.blockEndMs = invalid
-        ' This channel's own stream with no block to plan on ends the tune; another channel's does not.
-        if m.channel <> invalid
-            if PlaybackDeadOwnsAir(m.air, m.channel.id) then bannerTuneOver()
-        end if
         showProblemCard()
         return
     end if
