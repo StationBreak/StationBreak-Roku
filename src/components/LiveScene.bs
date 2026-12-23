@@ -155,8 +155,8 @@ sub init()
     m.piTimer.observeField("fire", "onPiTimer")
     m.transportTimer = m.top.findNode("transportTimer")
     m.transportTimer.observeField("fire", "onTransportTimer")
+    m.transportStrip = m.top.findNode("transportStrip")
     m.transportLine = m.top.findNode("transportLine")
-    m.transportBack = m.top.findNode("transportBack")
     m.transport = invalid
     m.global.observeField("session", "onSessionChanged")
     m.video.observeField("state", "onVideoState")
@@ -1997,6 +1997,7 @@ function tryRetry() as boolean
         t = ctx.transport
         LiveTransportAt(t, ctx.place, sittingNowMsFine())
         t.paused = false
+        t.shownAtMs = sittingNowMsFine()
         t.settle = StepSettleNew(400#, LiveTransportReleaseFallbackMs())
         m.transport = t
         showTransport()
@@ -2989,9 +2990,14 @@ end sub
 sub showTransport()
     line = LiveTransportLine(m.transport, sittingNowMsFine(), currentPlayerMs())
     m.transportLine.text = line
-    m.transportLine.visible = line <> ""
-    m.transportBack.visible = line <> ""
+    m.transportStrip.visible = line <> ""
     if line <> ""
+        ' The strip is as wide as its words (Fire's Row). A label not yet laid out can report a stale width; the next tick corrects it.
+        width = m.transportLine.boundingRect().width + 48
+        for each id in ["transportBack", "transportTop", "transportBottom"]
+            m.transportStrip.findNode(id).width = width
+        end for
+        m.transportStrip.findNode("transportRight").translation = [width - 2, 0]
         m.transportTimer.control = "start"
     end if
 end sub
@@ -3001,9 +3007,8 @@ sub dropTransport()
     if m.transportTimer <> invalid
         m.transportTimer.control = "stop"
     end if
-    if m.transportLine <> invalid
-        m.transportLine.visible = false
-        m.transportBack.visible = false
+    if m.transportStrip <> invalid
+        m.transportStrip.visible = false
     end if
 end sub
 

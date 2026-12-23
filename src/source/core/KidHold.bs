@@ -412,6 +412,17 @@ end function
 ' of its or the series' tags is a KidHoldGenres() spelling and its decisive rating is a kid one. No series (a movie, an episode with no series,
 ' or one whose series the snapshot lacks) contributes nothing, so such an episode matches on its own names only.
 function KidHoldIsMadeForKids(hold as object, entry as object, series as dynamic) as boolean
+    if KidHoldHasKidName(hold, entry, series) or KidHoldIsAnimatedFamily(entry, series)
+        return true
+    end if
+    if KidHoldHasKidTag(hold, entry, series)
+        return KidHoldIsKidRated(entry, series)
+    end if
+    return false
+end function
+
+' Whether a genre of `entry` or of its known series is in KidHoldGenres(), or a studio in KidHoldStudios().
+function KidHoldHasKidName(hold as object, entry as object, series as dynamic) as boolean
     if PoolNameSetHasAny(hold.genres, KidHoldNamesOf(entry, "foldedGenres"))
         return true
     end if
@@ -422,19 +433,18 @@ function KidHoldIsMadeForKids(hold as object, entry as object, series as dynamic
         if PoolNameSetHasAny(hold.genres, KidHoldNamesOf(series, "foldedGenres"))
             return true
         end if
-        if PoolNameSetHasAny(hold.studios, KidHoldNamesOf(series, "foldedStudios2"))
-            return true
-        end if
+        return PoolNameSetHasAny(hold.studios, KidHoldNamesOf(series, "foldedStudios2"))
     end if
-    if KidHoldIsAnimatedFamily(entry, series)
+    return false
+end function
+
+' Whether a tag of `entry` or of its known series is a KidHoldGenres() spelling. It counts only next to a kid rating.
+function KidHoldHasKidTag(hold as object, entry as object, series as dynamic) as boolean
+    if PoolNameSetHasAny(hold.genres, KidHoldNamesOf(entry, "foldedTags"))
         return true
     end if
-    tagged = PoolNameSetHasAny(hold.genres, KidHoldNamesOf(entry, "foldedTags"))
-    if not tagged and type(series) = "roAssociativeArray"
-        tagged = PoolNameSetHasAny(hold.genres, KidHoldNamesOf(series, "foldedTags"))
-    end if
-    if tagged
-        return KidHoldIsKidRated(entry, series)
+    if type(series) = "roAssociativeArray"
+        return PoolNameSetHasAny(hold.genres, KidHoldNamesOf(series, "foldedTags"))
     end if
     return false
 end function
