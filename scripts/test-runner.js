@@ -3537,7 +3537,7 @@ jellyfinSection(
   "brand colours",
   ["ui/BrandColors"],
   "brandcolors.test.brs",
-  3,
+  4,
 );
 
 // 4zf4. The seasons of catalog 12 (#256): core/Season.bs, pure; not wired until the catalog has seasonal recipes.
@@ -9137,6 +9137,16 @@ section("6s brand colours", () => {
         wrong.push(`${m[1]} ${m[2]}${m[3]} vs ${spec}`);
       delete specs[m[1]];
     }
+    if (name === "GuideOverlay")
+      record(
+        "the menu sheet's rule takes the sheet-line role and lies over the sheet, as Fire's does",
+        /menuEdge: "sheetLine"/.test(table) &&
+          /id="menuSheet" translation="\[0, 0\]" width="520"/.test(xml) &&
+          /id="menuEdge" translation="\[518, 0\]" width="2"/.test(xml) &&
+          // The User guide's ground is drawn later: it stops short of the rule.
+          /id="userGuideBack" translation="\[0, 0\]" width="518"/.test(xml),
+        "the rule is off the sheet or takes another role",
+      );
     record(
       `${name} paints every coloured node, and in Dark with the XML's own colours`,
       wrong.length === 0 && Object.keys(specs).length === 0,

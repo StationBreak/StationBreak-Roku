@@ -16,7 +16,7 @@ function GuideOverlayColours() as object
         scrimLeft: "page/F4", scrimTop: "page/F4", scrimRight: "page/F4", scrimBottom: "page/F4", frameTop: "text/80", frameBottom: "text/80",
         frameLeft: "text/80", frameRight: "text/80", channelLine: "secondary", clock: "secondary", detailTitle: "text", detailSubtitle: "text",
         progressTrack: "track", progressFill: "accent", nowLabel: "accent", detailTime: "accent", timeStart: "secondary", timeLeft: "secondary",
-        timeEnd: "secondary", detailOverview: "secondary", menuSheet: "sheet", menuEdge: "line", aboutRing: "accent", aboutChip: "sheet", aboutLabel: "text",
+        timeEnd: "secondary", detailOverview: "secondary", menuSheet: "sheet", menuEdge: "sheetLine", aboutRing: "accent", aboutChip: "sheet", aboutLabel: "text",
         channelsRing: "accent", channelsChip: "sheet", channelsLabel: "text", librariesRing: "accent", librariesChip: "sheet", librariesLabel: "text",
         settingsRing: "accent", settingsChip: "sheet", settingsLabel: "text", channelChangeRing: "accent", channelChangeChip: "sheet", channelChangeLabel: "text",
         updateRing: "accent", updateChip: "sheet", updateLabel: "text", userGuideRing: "accent", userGuideChip: "sheet", userGuideLabel: "text",
