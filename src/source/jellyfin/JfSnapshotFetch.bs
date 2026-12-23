@@ -179,7 +179,7 @@ function JfSnapshotStart(session as dynamic, choice as dynamic, kept = invalid a
         declaredCollections: 0, declaredMembers: 0, declaredChangedSeries: 0, declaredChangedItems: 0, bytes: 0, delta: invalid
     }
     if kept <> invalid and since <> invalid
-        state.delta = { kept: kept, since: since, itemIds: {}, seriesIds: [], items: [], series: [], absent: {} }
+        state.delta = { kept: kept, since: since, itemIds: {}, seriesIds: [], items: [], series: [], seen: {}, absent: {} }
     end if
     return JfSnapAsk(state, JfReqLibraries(), "libraries", {})
 end function
@@ -286,6 +286,9 @@ end function
 
 ' One of a refresh's four listings of the current library, from its first page.
 function JfSnapStartListing(state as object, phase as string) as object
+    if state.delta <> invalid
+        state.delta.seen = {}
+    end if
     state.phase = phase
     window = JfSnapBeginPaging(state)
     return JfSnapAskListing(state, window)
@@ -351,6 +354,9 @@ function JfSnapOnChangedSeries(state as object, value as dynamic) as object
         return JfSnapFail(JfFail("ServerError"))
     end if
     state.delta.series.append(value.series)
+    for each one in value.series
+        state.delta.seen[one.id] = true
+    end for
     if state.delta.series.count() > JfMaxTotalItems()
         return JfSnapFail(JfFail("ServerError"))
     end if
@@ -360,6 +366,10 @@ function JfSnapOnChangedSeries(state as object, value as dynamic) as object
     end if
     if advance.value <> invalid
         return JfSnapAskListing(state, advance.value)
+    end if
+    ' An entry read twice hides one that was never read, and the next `since` would be past its save.
+    if state.delta.seen.count() < state.declaredChangedSeries
+        return { kind: "rewalk" }
     end if
     return JfSnapStartListing(state, "changedItems")
 end function
@@ -372,6 +382,9 @@ function JfSnapOnChangedItems(state as object, value as dynamic) as object
         return JfSnapFail(JfFail("ServerError"))
     end if
     state.delta.items.append(value.items)
+    for each one in value.items
+        state.delta.seen[one.id] = true
+    end for
     if state.delta.items.count() > JfMaxTotalItems()
         return JfSnapFail(JfFail("ServerError"))
     end if
@@ -381,6 +394,10 @@ function JfSnapOnChangedItems(state as object, value as dynamic) as object
     end if
     if advance.value <> invalid
         return JfSnapAskListing(state, advance.value)
+    end if
+    ' An entry read twice hides one that was never read, and the next `since` would be past its save.
+    if state.delta.seen.count() < state.declaredChangedItems
+        return { kind: "rewalk" }
     end if
     state.libIndex = state.libIndex + 1
     return JfSnapStartLibrary(state)
