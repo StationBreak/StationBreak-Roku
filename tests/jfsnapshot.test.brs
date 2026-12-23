@@ -160,12 +160,17 @@ sub main()
     for each pair in [["1", "Drama"], ["2", "drama"], ["3", "Drama"], ["4", "DRAMA"]]
         shared.push({ id: id32(pair[0]), kind: "movie", libraryId: LIB(), genres: [pair[1], ""], tags: [pair[1], "Kids"], studios: ["  Acme ", pair[1], " "], runtimeMs: 1#, createdAtMs: 1# })
     end for
+    ' Names that are also an associative array's own members.
+    shared.push({ id: id32("5"), kind: "movie", libraryId: LIB(), genres: ["count", "items"], tags: ["keys", "append"], studios: ["delete", "count"], runtimeMs: 1#, createdAtMs: 1# })
     together = PoolSnapshotOf(shared, [], [])
     alone = []
     for each raw in shared
         alone.push(PoolItemOf(raw).value)
     end for
     check("shared names give the same records as one build per item", together.ok and FormatJson(together.value.items) = FormatJson(alone))
+    show = { id: id32("e"), genres: ["Drama", "count"], tags: ["keys"], studios: ["delete"] }
+    withSeries = PoolSnapshotOf(shared, [show], [])
+    check("a series reads the shared work as it would alone", withSeries.ok and FormatJson(withSeries.value.series[id32("e")]) = FormatJson(PoolSeriesOf(show).value))
     check("shared names keep what they are", FormatJson(together.value.items[1].tidyTags) = FormatJson(["drama", "kids"]) and FormatJson(together.value.items[3].foldedStudios) = FormatJson(["acme", "drama"]) and FormatJson(together.value.items[0].foldedStudios2) = FormatJson(["acme", "drama"]))
     ' Outside ASCII the fold keeps the case, so a memo that folded its keys would hand the second name the first one's record.
     memo = PoolNameMemoNew()

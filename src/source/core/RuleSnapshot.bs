@@ -174,7 +174,7 @@ function PoolTextList(o as object, key as string) as dynamic
 end function
 
 ' What one build has already worked out for a name, so that a genre, tag or studio that thousands of titles share is cleaned and folded once (#278). Keyed by the
-' name itself, case-sensitively: "Drama" and "drama" are two entries. One per PoolSnapshotOf, never shared between builds.
+' name itself (after an "n", as RatingFactsOf does: a name such as "count" or "" is then never an array's own member or an empty key), case-sensitively: "Drama" and "drama" are two entries. One per PoolSnapshotOf, never shared between builds.
 function PoolNameMemoNew() as object
     memo = { tags: {}, studios: {} }
     memo.tags.SetModeCaseSensitive()
@@ -184,21 +184,23 @@ end function
 
 ' A genre or tag as the pool matches it: { folded (the ASCII fold), tidy (folded, then NoiseTidyTidy) }.
 function PoolTagNameOf(name as string, memo as object) as object
-    found = memo.tags.lookup(name)
+    key = "n" + name
+    found = memo.tags.lookup(key)
     if found = invalid
         folded = NameFoldAscii(name)
         found = { folded: folded, tidy: NoiseTidyTidy(folded, true) }
-        memo.tags.addReplace(name, found)
+        memo.tags.addReplace(key, found)
     end if
     return found
 end function
 
 ' A studio as the pool matches it: { folded: a list of at most one cleaned and folded name, key2: a list of at most one studio fold 2 key }.
 function PoolStudioNameOf(name as string, memo as object) as object
-    found = memo.studios.lookup(name)
+    key = "n" + name
+    found = memo.studios.lookup(key)
     if found = invalid
         found = { folded: NameFoldStudioNames([name]), key2: StudioKeys2([name]) }
-        memo.studios.addReplace(name, found)
+        memo.studios.addReplace(key, found)
     end if
     return found
 end function
