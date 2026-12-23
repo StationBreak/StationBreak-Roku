@@ -6,7 +6,7 @@
 ' rules' sources (RulesSources.bs), `settings` SchedSettings.bs's, and `pool` entries of the snapshot.
 ' The theme fields keepOutTitles (matchers) and adultSignalOnGenreEntry come with catalog 32: absent means none.
 '
-' Needs FitScore.bs, Titles.bs, KidHold.bs, SourceMatcher.bs, SchedSettings.bs, Theme.bs, NameFold.bs and RulesVocabulary.bs.
+' Needs FitScore.bs, Titles.bs, KidHold.bs, SourceMatcher.bs, SchedSettings.bs, Theme.bs, Recipe.bs, NameFold.bs and RulesVocabulary.bs.
 
 function CurationWantsAdultSignal(recipe as object) as boolean
     theme = recipe.theme
@@ -28,14 +28,6 @@ function CurationIdSources(sources as object) as object
         if RulesStrEq(kind, "collection") or RulesStrEq(kind, "series") or RulesStrEq(kind, "item")
             out.push(source)
         end if
-    end for
-    return out
-end function
-
-function CurationFolded(names as object) as object
-    out = []
-    for each name in names
-        out.push(NameFoldAscii(name))
     end for
     return out
 end function
@@ -204,7 +196,7 @@ function CurationLanesOf(snapshot as object, channels as object) as object
             tone = tone + 3
         end if
         titleIndex[id] = titles.count()
-        titles.push({ title: title, genres: CurationFolded(title.genres), tags: CurationFolded(title.tags), studios: CurationFoldedStudios(title.studios), tone: tone })
+        titles.push({ title: title, genres: NameFoldNames(title.genres), tags: NameFoldNames(title.tags), studios: CurationFoldedStudios(title.studios), tone: tone })
         titleMs.push(0#)
     end for
     for each entry in distinct
@@ -326,8 +318,8 @@ end function
 ' score(n, t) for each candidate: the channel's specificity once, plus the title's points.
 function CurationScoresOf(titles as object, lane as object) as object
     recipe = lane.channel.recipe
-    genres = CurationDistinctFolded(recipe.themeGenres)
-    tags = CurationDistinctFolded(recipe.themeTags)
+    genres = RecipeDistinct(NameFoldNames(recipe.themeGenres))
+    tags = RecipeDistinct(NameFoldNames(recipe.themeTags))
     studios = []
     format = invalid
     if recipe.theme <> invalid
@@ -347,15 +339,4 @@ function CurationScoresOf(titles as object, lane as object) as object
         score.push(specificity# + points#)
     end for
     return score
-end function
-
-function CurationDistinctFolded(names as object) as object
-    out = []
-    for each name in names
-        folded = NameFoldAscii(name)
-        if not RulesNameIn(folded, out)
-            out.push(folded)
-        end if
-    end for
-    return out
 end function

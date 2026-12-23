@@ -3461,6 +3461,8 @@ section("4zf7 curation", () => {
       "EpochPool",
       "SchedSettings",
       "SourceMatcher",
+      "Orderings",
+      "Recipe",
       "FitScore",
       "CurationDefaults",
       "CurationLanes",
@@ -3483,7 +3485,7 @@ section("4zf7 curation", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 72 &&
+      ran >= 115 &&
       !out.includes("FAIL");
     record(
       "curation",

@@ -307,6 +307,23 @@ sub kidAndAnimeTests()
     check("an adult signal is asked for", sameTitles(CurationCurate(snap, [c]).pools["ch-a"].items, [rated]))
     c = channel(snap, "ch-a", 200, ["Drama"], all, { adultSignalOnGenreEntry: true, anchors: [src("item", held)] })
     check("and an anchor is one", sameTitles(CurationCurate(snap, [c]).pools["ch-a"].items, [rated, held]))
+
+    lib = library()
+    tagged = addFilm(lib, { genres: ["Drama"], tags: ["Noir"] })
+    themed = addFilm(lib, { genres: ["Drama"], studios: ["Studio T"] })
+    anchored = addFilm(lib, { genres: ["Drama"], studios: ["Studio N"] })
+    plainFilm = addFilm(lib, { genres: ["Drama"] })
+    snap = snapshotOf(lib)
+    all = itemsOf(lib, [tagged, themed, anchored, plainFilm])
+    c = channel(snap, "ch-a", 200, ["Drama"], all, { adultSignalOnGenreEntry: true, themeStudios: [MatcherExact("Studio T").value], studioAnchors: [MatcherExact("Studio N").value] })
+    c.recipe.sources.push({ kind: "tag", name: "noir" })
+    check("a tag source, a theme studio and a studio anchor are adult signals", sameTitles(CurationCurate(snap, [c]).pools["ch-a"].items, [tagged, themed, anchored]))
+
+    one = channel(snap, "ch-b", 201, ["Drama"], all)
+    curated = CurationCurate(snap, [one])
+    homes = CurationHomes(snap, [one])
+    check("one run gives the pools and the homes", FormatJson(curated.homes.homeOf) = FormatJson(homes.homeOf) and curated.pools["ch-b"].items.count() = 4)
+    check("candidates count the titles that fit", homes.candidates["ch-b"] = 4)
 end sub
 
 sub guestTests()
