@@ -178,7 +178,7 @@ function onKeyEvent(key as string, press as boolean) as boolean
     m.state = outcome.state
     if outcome.action.kind = "channelChange"
         ' The row is the guide's own: nothing for the scene to do, which reads the stored value at the next tune.
-        ViewerPrefWrite(m.prefs, "channelChange", GuideChannelChangeNext(ViewerPrefRead(m.prefs, "channelChange")))
+        ViewerPrefWrite(m.prefs, "channelChange", GuideChannelChangeNext(ViewerPrefRead(m.prefs, "channelChange"), outcome.action.key))
         render()
         return true
     end if

@@ -1031,7 +1031,6 @@ sub drawStan()
 end sub
 
 sub hideStan()
-    m.snow.visible = false
     m.stan = invalid
     m.stanArt.visible = false
     m.stanHead1.visible = false
@@ -1050,6 +1049,7 @@ end sub
 sub showCard(title as string, line as string)
     hideSyncScreen()
     hideStan()
+    m.snow.visible = false
     m.cardTitle.text = title
     m.cardLine.text = line
     m.card.visible = true
@@ -1079,6 +1079,8 @@ end sub
 sub showVideo()
     hideSyncScreen()
     hideStan()
+    ' The snow takes itself away once it has been up for Fire's least time.
+    m.snow.settle = true
     m.card.visible = false
     m.cardTitle.visible = false
     m.cardLine.visible = false
@@ -1797,6 +1799,8 @@ sub showTuneCard()
     if m.channel = invalid then return
     if ViewerPrefRead(m.prefs, "channelChange") = "snow"
         hideStan()
+        ' Off and on again, so a further tune starts the least time over.
+        m.snow.visible = false
         drawStan()
         m.snow.visible = true
         return

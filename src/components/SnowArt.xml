@@ -3,6 +3,10 @@
     Fire's snow (Snow.kt), when the viewer chose it for a channel change: four 480 x 270 frames drawn at 1920 x 1080, one shown at a time, 80 ms apart. It moves only while `visible`.
 -->
 <component name="SnowArt" extends="Group">
+    <interface>
+        <!-- The picture is ready: go away now, or as soon as the snow has shown for Fire's least time (LiveTimings.minSnow, 500 ms). -->
+        <field id="settle" type="boolean" alwaysNotify="true" />
+    </interface>
     <script type="text/brightscript" uri="pkg:/components/SnowArt.bs" />
     <children>
         <Poster uri="pkg:/images/snow/snow0.png" width="1920" height="1080" />
