@@ -1,0 +1,273 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The titles the curation homes, ported from curation/Titles.kt, and the adult rating signal of curation/AdultSignal.kt (catalog 17).
+' A title is a series (all its episodes together) or a film or series-less episode:
+' { id, isSeries, genres, tags, studios (as the server gave them, series first then episodes, distinct), rating (text or invalid),
+'   format ("live", "animation" or "anime"), madeForKids, adultAnimation, adultRated, names (folded) }.
+' Needs CurationTables.bs, Theme.bs, Rating.bs, RatingMap.bs, RatingTablesData.bs, CountryRatingTables.bs, KidHold.bs and RuleSnapshot.bs.
+
+' The ID of the title an item of a snapshot belongs to: its series', else its own.
+function TitleIdOf(entry as object) as string
+    if entry.seriesId = invalid
+        return entry.id
+    end if
+    return entry.seriesId
+end function
+
+' The titles whose ID is a key of `wanted`, in the order of their first item in `snapshot`. A title's facts come from the whole
+' snapshot, so which of its items a caller has changes no fact. `hold` is KidHoldNew().
+function TitlesOf(hold as object, snapshot as object, wanted as object) as object
+    order = []
+    groups = {}
+    for each entry in snapshot.items
+        id = TitleIdOf(entry)
+        if wanted.doesExist(id)
+            if not groups.doesExist(id)
+                groups[id] = []
+                order.push(id)
+            end if
+            groups[id].push(entry)
+        end if
+    end for
+    ' The tables are built once a call.
+    tables = { anime: CurationAnimeStudios(), networks: CurationAdultAnimationNetworks(), adult: {} }
+    ' Each rating text is judged once a call (a series repeats it per episode).
+    tables.adult.setModeCaseSensitive()
+    titles = []
+    for each id in order
+        entries = groups[id]
+        series = invalid
+        if entries[0].seriesId <> invalid
+            series = snapshot.series[id]
+        end if
+        titles.push(TitleBuild(hold, tables, id, entries, series))
+    end for
+    return titles
+end function
+
+function TitleBuild(hold as object, tables as object, id as string, entries as object, series as dynamic) as object
+    parts = []
+    if series <> invalid
+        parts.push(series)
+    end if
+    parts.append(entries)
+    foldedGenres = TitleDistinct(parts, "foldedGenres")
+    foldedStudios = TitleDistinct(parts, "foldedStudios")
+
+    rating = invalid
+    if series <> invalid
+        rating = series.officialRating
+    end if
+    if rating = invalid
+        rating = TitleHighestRating(entries)
+    end if
+
+    format = "live"
+    if RulesNameIn("anime", foldedGenres) or RulesNameIn("anime", TitleDistinct(parts, "foldedTags"))
+        format = "anime"
+    else if RulesNameIn("animation", foldedGenres)
+        format = "animation"
+        if TitleMatchesAny(tables.anime, foldedStudios)
+            format = "anime"
+        end if
+    end if
+    adultAnimation = false
+    if format = "animation"
+        ' TV-14 is rank 4 on the ladder.
+        adultAnimation = RatingRank(rating) >= 4 or TitleMatchesAny(tables.networks, foldedStudios)
+    end if
+
+    madeForKids = false
+    if series <> invalid
+        madeForKids = KidHoldIsSeriesMadeForKids(hold, series)
+    else
+        for each entry in entries
+            madeForKids = madeForKids or KidHoldIsMadeForKids(hold, entry, invalid)
+        end for
+    end if
+
+    ' The names a title anchor matches: a series' own, or each film's (an episode's own name is not the title's).
+    names = []
+    if series <> invalid
+        if series.name <> invalid
+            names.push(MatcherFold(series.name))
+        end if
+    else
+        for each entry in entries
+            if not entry.isEpisode and entry.name <> invalid
+                names.push(MatcherFold(entry.name))
+            end if
+        end for
+    end if
+
+    return {
+        id: id,
+        isSeries: entries[0].seriesId <> invalid,
+        genres: TitleDistinct(parts, "genres"),
+        tags: TitleDistinct(parts, "tags"),
+        studios: TitleDistinct(parts, "studios"),
+        rating: rating,
+        format: format,
+        madeForKids: madeForKids,
+        adultAnimation: adultAnimation,
+        adultRated: TitleAllAdultRated(tables.adult, series, entries),
+        names: names
+    }
+end function
+
+' The texts of the list `field` of every part, each once (compared exactly), in order of first appearance.
+function TitleDistinct(parts as object, field as string) as object
+    out = []
+    for each part in parts
+        for each text in part[field]
+            if not RulesNameIn(text, out)
+                out.push(text)
+            end if
+        end for
+    end for
+    return out
+end function
+
+function TitleMatchesAny(matchers as object, foldedNames as object) as boolean
+    for each name in foldedNames
+        for each matcher in matchers
+            if MatcherMatches(matcher, name)
+                return true
+            end if
+        end for
+    end for
+    return false
+end function
+
+' The highest-ranked episode rating, ties (and ratings off the ladder) by the smaller text, so neither the order nor the subset of
+' episodes decides it; invalid when no episode has one.
+function TitleHighestRating(entries as object) as dynamic
+    best = invalid
+    bestRank = -1
+    for each entry in entries
+        rating = entry.officialRating
+        if rating <> invalid
+            rank = RatingRank(rating)
+            better = best = invalid or rank > bestRank
+            if not better and rank = bestRank
+                better = TitleTextBefore(rating, best)
+            end if
+            if better
+                best = rating
+                bestRank = rank
+            end if
+        end if
+    end for
+    return best
+end function
+
+' Whether `a` sorts before `b`, code by code (Kotlin's String.compareTo): a relational operator on strings may fold case (RulesFields.bs).
+function TitleTextBefore(a as string, b as string) as boolean
+    shorter = len(a)
+    if len(b) < shorter
+        shorter = len(b)
+    end if
+    for i = 1 to shorter
+        ca = asc(mid(a, i, 1))
+        cb = asc(mid(b, i, 1))
+        if ca <> cb
+            return ca < cb
+        end if
+    end for
+    return len(a) < len(b)
+end function
+
+' Whether every rated part is an adult signal: the series (if rated) and every episode that has a rating of its own; an episode with
+' none leans on the series'. A film, or an episode with no rated series, must be rated itself (#1154).
+function TitleAllAdultRated(judged as object, series as dynamic, entries as object) as boolean
+    seriesRated = false
+    if series <> invalid
+        seriesRated = not TitleIsBlank(series.officialRating)
+        if seriesRated and not TitleJudged(judged, series.officialRating)
+            return false
+        end if
+    end if
+    for each entry in entries
+        if TitleIsBlank(entry.officialRating)
+            if not seriesRated
+                return false
+            end if
+        else if not TitleJudged(judged, entry.officialRating)
+            return false
+        end if
+    end for
+    return true
+end function
+
+' TitleIsAdultRating, remembered in `judged` for a rating of a usable length.
+function TitleJudged(judged as object, rating as string) as boolean
+    if len(rating) = 0 or len(rating) > RatingMapMaxChars()
+        return false
+    end if
+    if not judged.doesExist(rating)
+        judged[rating] = TitleIsAdultRating(rating)
+    end if
+    return judged[rating]
+end function
+
+function TitleIsBlank(text as dynamic) as boolean
+    if text = invalid
+        return true
+    end if
+    return len(text.trim()) = 0
+end function
+
+' Whether `raw` says PG-13 / TV-14 or higher, read at its YOUNGEST plausible age: an admission test, so a doubtful rating is no
+' signal (unlike the rating map, which reads at the oldest age to exclude). The US ladder names it, or it has a country prefix whose
+' lowest XML age hint is 13 or more AND whose rating map level is 3 or more (so AU PG, which is 10, still loses).
+function TitleIsAdultRating(raw as dynamic) as boolean
+    if raw = invalid
+        return false
+    end if
+    ' The length is bounded before any scan, as the rating map bounds it.
+    if len(raw) > RatingMapMaxChars()
+        return false
+    end if
+    key = RatingUpperAscii(RatingTrimSpaces(raw))
+    if len(key) = 0
+        return false
+    end if
+    rank = RatingRank(key)
+    if rank >= 0
+        ' PG-13 is rank 3.
+        return rank >= 3
+    end if
+    if key = "PG13"
+        return true
+    end if
+    return TitleCountryAge(key) >= 13 and RatingMapLevelOf(key) >= 3
+end function
+
+' The lowest XML age hint of a prefixed `key` (`SE-11`), or -1 when it has no known country prefix or spelling.
+function TitleCountryAge(key as string) as integer
+    prefixed = CountryRatingPrefix(key)
+    if prefixed = invalid
+        return -1
+    end if
+    code = prefixed[0]
+    spelling = prefixed[1].replace(" ", "")
+    youngest = -1
+    for each system in RatingTablesSystems()
+        if RulesNameIn(code, system.countries)
+            for each rating in system.ratings
+                for each name in rating[1]
+                    bare = name
+                    if Right(bare, 1) = "+"
+                        bare = Left(bare, len(bare) - 1)
+                    end if
+                    if name.replace(" ", "") = spelling or bare = spelling
+                        if youngest < 0 or rating[0] < youngest
+                            youngest = rating[0]
+                        end if
+                    end if
+                end for
+            end for
+        end if
+    end for
+    return youngest
+end function
