@@ -2,7 +2,7 @@
 <!--
     SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
 
-    The Channels screen (spec 21, channel management) over the live picture: one list of every channel in three groups (On, More channels,
+    The Channels screen (spec 21, channel management) on an opaque ground over live: one list of every channel in three groups (On, More channels,
     Off), then Reset channels; a panel to the right for a channel's actions, a question, or the number picker; a message line and a hint row.
     Every decision is ChannelsTask's (the model, source/ui/ChannelsModel.bs); this draws its view and hands it the keys. 1920 x 1080, 96 px
     / 54 px safe margins.
@@ -24,7 +24,7 @@
     <script type="text/brightscript" uri="pkg:/source/platform/MarkAssets.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfDebug.bs" />
     <children>
-        <Rectangle id="ground" translation="[0, 0]" width="1920" height="1080" color="0x1C1B19F8" />
+        <Rectangle id="ground" translation="[0, 0]" width="1920" height="1080" color="0x1C1B19FF" />
         <Label id="heading" translation="[96, 54]" width="1000" height="60" color="0xF3EEE3FF" text="Channels">
             <Font role="font" uri="pkg:/fonts/Manrope-SemiBold.ttf" size="48" />
         </Label>

@@ -4,7 +4,7 @@
 
 ' Which role each XML node's colour has (BrandColor, #300). The XML's literals are the Dark values.
 function ChannelsOverlayColours() as object
-    return { ground: "page/F8", heading: "text", line: "secondary", message: "accent", hints: "secondary" }
+    return { ground: "page", heading: "text", line: "secondary", message: "accent", hints: "secondary" }
 end function
 
 ' The stored theme, read when a task arrives (each opening of the screen), not on every key.
@@ -130,6 +130,12 @@ sub ensureSlots()
             tag: newLabel(606, 4, 90, rowHeight() - 8, "", "detail", BrandColor("secondary", m.theme)),
             status: newLabel(706, 4, 380, rowHeight() - 8, "", "detail", BrandColor("secondary", m.theme))
         }
+        ' A reason ("Too little fits here...") is longer than the column: two lines, in the whole row's height.
+        slot.status.wrap = true
+        slot.status.maxLines = 2
+        slot.status.lineSpacing = 0
+        slot.status.height = rowHeight()
+        slot.status.translation = [706, 0]
         for each part in ["chip", "heading", "wide", "number", "mark", "name", "tag", "status"]
             group.appendChild(slot[part])
         end for
