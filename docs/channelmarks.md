@@ -6,7 +6,7 @@ The 113 channel marks the guide and the Channels screen draw, copied from the Fi
 
 - 113 fictional in-app channels, one mark each: the catalog's recipes and its catch-all channels. Not the StationBreak company brand. Eleven are temporary placeholders (initials on a colour plate) until the real marks are drawn; see the reference's `core/ui/CHANNELMARKS.md`.
 - Made for this project and owned by the project's owner. Licence: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore, the licence of this repository's sources and of the reference. A PNG cannot carry the header, so this file states it. This repository has no LICENSE file; the licence of its sources is the SPDX header each of them carries.
-- REFERENCE: the Fire app's `core/ui/src/main/assets/channelmarks/` (`sl_<NNN>_<key>_64dp.png`) and `core/ui/channelmarks.sha256`. The hashes here are the reference's own for the same files (checked once, when the files were copied; the manifest here is what the test enforces).
+- REFERENCE: the Fire app's `core/ui/src/main/assets/channelmarks/` (`sl_<NNN>_<key>_64dp.png` and `sl_<NNN>_<key>_mono_64dp.png`) and `core/ui/channelmarks.sha256`. The hashes here are the reference's own for the same files (checked once, when the files were copied; the manifest here is what the test enforces).
 
 ## What is not copied, and why
 

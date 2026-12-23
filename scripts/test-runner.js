@@ -8217,6 +8217,15 @@ section("6q component script closure", () => {
         /m\.logo\.uri = uri/.test(mark) &&
         /else\s+m\.logo\.uri = ""/.test(mark) &&
         /uri = MarkUriOf\(m\.index, m\.top\.markKey\)/.test(mark) &&
+        // Light: the mono render, tinted, on every mark the guide and Channels own (the banner stays Dark).
+        /if m\.top\.tint <> "" then uri = MarkMonoUri\(uri\)/.test(mark) &&
+        /m\.logo\.blendColor = m\.top\.tint\s+if uri <> invalid then uri = MarkMonoUri\(uri\)/.test(
+          mark,
+        ) &&
+        (guide.match(/\.tint = BrandMarkTint\(m\.theme\)/g) || []).length ===
+          2 &&
+        (channels.match(/\.tint = BrandMarkTint\(m\.theme\)/g) || []).length ===
+          2 &&
         noPath(mark) &&
         noPath(guide) &&
         noPath(banner) &&
