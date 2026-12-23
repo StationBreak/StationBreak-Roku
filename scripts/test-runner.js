@@ -3357,6 +3357,63 @@ jellyfinSection(
   39,
 );
 
+// 4zf5. The curation's titles and adult rating signal (#256): core/Titles.bs; not wired until the planner is.
+section("4zf5 titles", () => {
+  try {
+    const staging = path.join(root, "out", ".roku-deploy-staging", "source");
+    const files = [
+      ...[
+        "StrictJson",
+        "StrictJsonBytes",
+        "CanonicalId",
+        "U64",
+        "Primitives",
+        "U64Decimal",
+        "Seeds",
+        "Epochs",
+        "NameFold",
+        "StudioFold2",
+        "Rating",
+        "RulesVocabulary",
+        "RulesFields",
+        "RulesSources",
+        "RulesFilters",
+        "RulesTiming",
+        "RulesOrdering",
+        "StudioFold2Gate",
+        "RulesDecode",
+        "SpreadDayEnd",
+        "RulesReader",
+        "RuleSnapshot",
+        "NameMatch",
+      ],
+      ...holdCoreFiles,
+      "Theme",
+      "CurationTables",
+      "Titles",
+    ].map((f) => path.join(staging, "core", `${f}.brs`));
+    const out = execFileSync(
+      path.join(root, "node_modules", ".bin", "brs"),
+      [
+        ...files,
+        path.join(root, "tests", "pool.helpers.brs"),
+        path.join(root, "tests", "titles.test.brs"),
+      ],
+      { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
+    );
+    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+    const ran = done !== null ? Number(done[1]) : 0;
+    const ok =
+      done !== null &&
+      Number(done[2]) === 0 &&
+      ran >= 59 &&
+      !out.includes("FAIL");
+    record("titles", ok, ok ? "" : `ran ${ran}: ${out.trim().slice(0, 4000)}`);
+  } catch (e) {
+    record("titles", false, `${e.stdout ?? ""}${e.message}`.slice(0, 2000));
+  }
+});
+
 // 4zg. The program info on the live screen (Roku item 6, 6f-2b part 1): ui/InfoPanel.bs, pure, over the guide model's own details. The panel and the scene wiring are part 2.
 jellyfinSection(
   "4zg info panel",
@@ -8667,6 +8724,7 @@ section("6t brand fonts", () => {
 });
 
 const sectionWeights = {
+  "4zf5 titles": 30,
   "4zf4 seasons": 1,
   "4zf3 viewer settings": 1,
   "2 CoreVersion": 1,
