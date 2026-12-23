@@ -600,8 +600,8 @@ end sub
 
 ' The generic card for a load that did not finish: OK tries again.
 sub showLoadFailedCard()
-    ' A failure after the load was done (a Libraries peek) is not the first sync: no Stan (#366).
-    if m.loadState = "ready" then m.syncWalked = false
+    ' A failure after the load was done (a Libraries peek, after a lineup, a refusal or an earlier failure) is not the first sync: no Stan (#366).
+    if m.loadState <> "loading" and m.loadState <> "choosing" then m.syncWalked = false
     m.loadState = "failed"
     showSyncScreen("failed", invalid)
 end sub

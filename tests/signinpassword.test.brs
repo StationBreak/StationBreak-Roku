@@ -290,6 +290,11 @@ sub main()
     end for
 
     reset(release, "https", "media.example.com")
+    startQuickConnect()
+    finishQuickConnect({ state: "SignedIn", auth: {} })
+    check("SignedIn hides the Quick Connect screen", not m.qcScreen.visible and m.title.visible)
+
+    reset(release, "https", "media.example.com")
     m.info = { name: "Synthetic", version: invalid }
     showWelcome()
     check("Stan greets on the welcome screen", m.stan.cue = "welcome")

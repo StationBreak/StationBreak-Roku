@@ -8485,7 +8485,7 @@ section("6q component script closure", () => {
       /m\.syncWalked = false\s+showSyncScreen\("starting", invalid\)/.test(
         subOf(scene, "startLibraryLoad"),
       ) &&
-        /if m\.loadState = "ready" then m\.syncWalked = false\s+m\.loadState = "failed"/.test(
+        /if m\.loadState <> "loading" and m\.loadState <> "choosing" then m\.syncWalked = false\s+m\.loadState = "failed"/.test(
           subOf(scene, "showLoadFailedCard"),
         ),
       "a later failure or a new load can show Stan from the finished one",
