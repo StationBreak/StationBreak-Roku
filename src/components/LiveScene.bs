@@ -349,7 +349,7 @@ sub onLineup(event as object)
             if result.lineup.doesExist("tooSmall") then tooSmall = result.lineup.tooSmall
             if tooSmall
                 ' No detail: the screen's own line says what a channel needs (#102).
-                showRestStan("tooSmall", invalid, "", "StationBreak", "Your library is too small for channels. It needs 5 channels, about 12 hours each. Press OK to try again")
+                showRestStan("tooSmall", invalid, "", "StationBreak", "Your library is too small for channels. It needs 5 channels of about 12 hours of video each. Press OK to try again")
             else
                 showRestStan("noChannels", invalid, "OK to try again", "StationBreak", "Your library does not have enough to fill the channels yet. Press OK to try again")
             end if
@@ -600,6 +600,8 @@ end sub
 
 ' The generic card for a load that did not finish: OK tries again.
 sub showLoadFailedCard()
+    ' A failure after the load was done (a Libraries peek) is not the first sync: no Stan (#366).
+    if m.loadState = "ready" then m.syncWalked = false
     m.loadState = "failed"
     showSyncScreen("failed", invalid)
 end sub

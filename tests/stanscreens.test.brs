@@ -41,7 +41,7 @@ sub main()
     check("trouble is on the difficulties art", StanArtFile(trouble.art) = "pkg:/images/stan/difficulties_fhd.png")
     check("no channels and no libraries words", StanScreenModel("noChannels", invalid, invalid).status = "NO CHANNELS YET" and StanScreenModel("noLibraries", invalid, invalid).headline[1] = "THE SHELF")
     small = StanScreenModel("tooSmall", invalid, "")
-    check("a too-small library says why", small.status = "LIBRARY TOO SMALL FOR CHANNELS" and small.detail = "NEEDS 5 CHANNELS, ABOUT 12 HOURS EACH")
+    check("a too-small library says why", small.status = "LIBRARY TOO SMALL. OK TO TRY AGAIN" and small.detail = "NEEDS 5 CHANNELS OF ABOUT 12 HOURS OF VIDEO")
     check("a non-string detail is ignored", StanScreenModel("noChannels", invalid, 5).detail = "")
 
     check("welcome greets by the hour", StanHostModel("welcome", 5).line = "MORNING! LET'S TUNE IN" and StanHostModel("welcome", 12).line = "AFTERNOON! LET'S TUNE IN" and StanHostModel("welcome", 17).line = "EVENING! LET'S TUNE IN" and StanHostModel("welcome", 4).line = "EVENING! LET'S TUNE IN")
