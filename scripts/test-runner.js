@@ -2360,6 +2360,7 @@ jellyfinSection(
     "app/AccountValuesBudget",
     "app/LibrarySetup",
     "platform/FirstVisitStore",
+    "platform/FirstSyncStore",
     "core/U64",
     "core/Primitives",
     "core/Orderings",

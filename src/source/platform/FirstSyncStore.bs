@@ -1,0 +1,54 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The "first sync done" flag (#366, #259): whether this account's library has been read in full at least once on this device, so the sync screen can tell a first sync from a later one
+' before the server answers. The kept library cannot say it: cachefs:/ does not survive a reboot. Needs CanonicalId.bs and RegistryBudget.bs.
+'
+' STORAGE. ONE registry value in its own section (FirstSyncSectionName()), under the key "done": the user ID of the last account whose sync finished. The user ID alone, because it is what the
+' signed-in session holds from the start (m.global.session.userId); the server ID is only known once the server answers. No token, address or name. One slot, like FirstVisitStore.bs: with several
+' accounts on one TV, an account another has synced after reads as not done until its next sync finishes.
+'
+' FAIL TO "NOT DONE". A missing, damaged or unsaved flag only means the sync screen treats the load as a first one. Sign-out keeps it. Nothing here prints or logs.
+
+function FirstSyncSectionName() as string
+    return "stationbreak.firstsync"
+end function
+
+function FirstSyncKey() as string
+    return "done"
+end function
+
+function FirstSyncUser(userId as dynamic) as boolean
+    if type(userId) <> "String" and type(userId) <> "roString"
+        return false
+    end if
+    return StrictId(userId) <> invalid
+end function
+
+' Whether the account's first sync has finished, over a given section (the headless tests' stand-in). An account that is not canonical is false.
+function FirstSyncDoneIn(section as object, userId as dynamic) as boolean
+    if not FirstSyncUser(userId)
+        return false
+    end if
+    return section.Read(FirstSyncKey()) = userId
+end function
+
+' Records that the account's sync finished: true when the flag is on disk. A flag already there writes nothing.
+function FirstSyncMarkIn(section as object, registry as dynamic, userId as dynamic) as boolean
+    if not FirstSyncUser(userId)
+        return false
+    end if
+    if FirstSyncDoneIn(section, userId)
+        return true
+    end if
+    return RegistrySlotWriteIn(section, registry, FirstSyncKey(), userId)
+end function
+
+' The sync screen's question (m.global.session.userId).
+function FirstSyncDone(userId as dynamic) as boolean
+    return FirstSyncDoneIn(CreateObject("roRegistrySection", FirstSyncSectionName()), userId)
+end function
+
+' SnapshotTask's call once a library has been read in full.
+function FirstSyncMark(userId as dynamic) as boolean
+    return FirstSyncMarkIn(CreateObject("roRegistrySection", FirstSyncSectionName()), CreateObject("roRegistry"), userId)
+end function
