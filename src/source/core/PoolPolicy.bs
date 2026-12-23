@@ -1,6 +1,6 @@
 ' What the app narrows a pool by, after the rules' own exclusions (ADR-0019, ADR-0020), ported from PoolPolicy.kt
 ' (poolPolicy.ts). It is the app's narrowing, not rules-format behaviour: rules format v1 knows nothing of it. A policy is one of
-' four fixed texts, compared by code point (RulesStrEq); PoolEvaluateUnder refuses any other value, so a mistyped or missing
+' four fixed texts (and ExplicitOnly, below, which only PoolEvaluateUnder takes), compared by code point (RulesStrEq); PoolEvaluateUnder refuses any other value, so a mistyped or missing
 ' policy can never fall through to a looser one.
 
 ' No narrowing: exactly the evaluation docs/rules-format.md describes (the reference the pool vectors hold, where Approved keeps rank 0). No

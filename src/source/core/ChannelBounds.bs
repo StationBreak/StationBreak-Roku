@@ -49,6 +49,15 @@ function ChannelRecipeIn(list as object, key as string) as dynamic
     return invalid
 end function
 
+' The stored rules' ceiling; rules that cannot be read are read as PG.
+function ChannelRulesCeiling(source as object) as dynamic
+    rules = source.lookup("rules")
+    if type(rules) <> "roAssociativeArray"
+        return "PG"
+    end if
+    return rules.maxRating
+end function
+
 ' The ceiling before the kids' cap: the catalog's wherever it governs, else the stored one. Text, or invalid for none.
 function ChannelStoredCeiling(source as object, catalog as object) as dynamic
     if LineupSourceIs(source, "leftovers")
@@ -66,10 +75,10 @@ function ChannelStoredCeiling(source as object, catalog as object) as dynamic
                 return recipe.maxRating
             end if
         end if
-        return source.rules.maxRating
+        return ChannelRulesCeiling(source)
     end if
     if LineupSourceIs(source, "custom")
-        return source.rules.maxRating
+        return ChannelRulesCeiling(source)
     end if
     return invalid
 end function

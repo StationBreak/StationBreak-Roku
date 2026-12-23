@@ -54,7 +54,7 @@ function RecipeBandOf(number as integer) as dynamic
     return invalid
 end function
 
-' Catalog 32's number bands, ported from Band in Recipe.kt. They replace RecipeBands (Recipe.bs) when the catalog moves to 32
+' Catalog 32's number bands, ported from Band in Recipe.kt. They replace RecipeBands and RecipeBandNumbers when the catalog moves to 32
 ' (docs/engine-catch-up.md); until then nothing on the air reads them.
 
 function BandNextNames() as object
@@ -284,7 +284,7 @@ function RecipeNew(input as object) as object
     return RecipeBuild(input, false)
 end function
 
-' A recipe on catalog 32's bands (BandsNext.bs): a young band has a ceiling within its limit, and a seasonal one a `season`
+' A recipe on catalog 32's bands (BandNext*, below): a young band has a ceiling within its limit, and a seasonal one a `season`
 ' ("christmas" or "halloween"), which the built recipe carries. Not used by the shipped catalog yet.
 function RecipeNextNew(input as object) as object
     season = input.lookup("season")
@@ -437,6 +437,16 @@ end function
 ' A channel that airs what no other switched-on channel does. `input` has key, name, personality, number and maxRating (text, or
 ' invalid). Its pool is computed by the engine, not by rules. The checks and messages are the Kotlin `init` block's.
 function LeftoversRecipeNew(input as object) as object
+    return LeftoversRecipeBuild(input, false)
+end function
+
+' A leftovers recipe on catalog 32's bands: it may sit in a young band (with a ceiling within the band's limit) or in General
+' (with none). Not used by the shipped catalog yet.
+function LeftoversRecipeNextNew(input as object) as object
+    return LeftoversRecipeBuild(input, true)
+end function
+
+function LeftoversRecipeBuild(input as object, nextBands as boolean) as object
     for each field in ["key", "name", "personality"]
         if not RecipeIsText(input.lookup(field))
             return RulesFieldBad("A recipe field is missing or of the wrong type: " + field)
@@ -454,22 +464,56 @@ function LeftoversRecipeNew(input as object) as object
     if not IsRecipeKey(input.key)
         return RulesFieldBad("The recipe key is not valid")
     end if
-    kids = LineupInRange(RecipeBandNumbers("kids"), number)
-    general = LineupInRange(RecipeBandNumbers("general"), number)
-    if not kids and not general
-        return RulesFieldBad("The number is outside the Kids and General bands")
+    if nextBands
+        problem = LeftoversNextProblem(number, maxRating)
+        if len(problem) > 0
+            return RulesFieldBad(problem)
+        end if
+    else
+        kids = LineupInRange(RecipeBandNumbers("kids"), number)
+        general = LineupInRange(RecipeBandNumbers("general"), number)
+        if not kids and not general
+            return RulesFieldBad("The number is outside the Kids and General bands")
+        end if
+        if maxRating <> invalid
+            if not RulesIsRating(maxRating)
+                return RulesFieldBad("The rating ceiling is not on the ladder")
+            end if
+        end if
+        if kids
+            if not RecipeAtMostPg(maxRating)
+                return RulesFieldBad("Kids' leftovers need a ceiling of PG or lower")
+            end if
+        else if maxRating <> invalid
+            return RulesFieldBad("Grown-up leftovers have no rating ceiling")
+        end if
+    end if
+    return RulesFieldOk({ key: input.key, name: input.name, personality: input.personality, number: number, maxRating: maxRating })
+end function
+
+' "" when a catalog 32 leftovers recipe's number and ceiling fit its band, else the Kotlin `init` block's message.
+function LeftoversNextProblem(number as integer, maxRating as dynamic) as string
+    band = BandNextOf(number)
+    limit = invalid
+    allowed = false
+    if band <> invalid
+        limit = BandNextCeilingLimit(band)
+        allowed = limit <> invalid or RulesStrEq(band, "general")
+    end if
+    if not allowed
+        return "The number is outside the Kids, Family, Teen and General bands"
     end if
     if maxRating <> invalid
         if not RulesIsRating(maxRating)
-            return RulesFieldBad("The rating ceiling is not on the ladder")
+            return "The rating ceiling is not on the ladder"
         end if
     end if
-    if kids
-        if not RecipeAtMostPg(maxRating)
-            return RulesFieldBad("Kids' leftovers need a ceiling of PG or lower")
+    if limit <> invalid
+        if not RecipeAtMost(maxRating, limit)
+            return "A young band's leftovers need a ceiling within the band's limit"
         end if
     else if maxRating <> invalid
-        return RulesFieldBad("Grown-up leftovers have no rating ceiling")
+        return "Grown-up leftovers have no rating ceiling"
     end if
-    return RulesFieldOk({ key: input.key, name: input.name, personality: input.personality, number: number, maxRating: maxRating })
+    return ""
 end function

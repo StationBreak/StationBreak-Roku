@@ -1,6 +1,7 @@
 ' Headless tests of catalog 32's bands, kid status, ceilings and floors (engine catch-up slice 3): Recipe.bs (RecipeNextNew and
-' BandNext*), KidStatusNext.bs, ChannelBounds.bs and the explicitOnly policy. The cases are KidStatusTest.kt's, the floor table of
-' BandFloorsTest.kt, and the port's own for the ceilings and the recipe checks.
+' BandNext*), KidStatusNext.bs, ChannelBounds.bs and the explicitOnly policy. The kid status cases follow KidStatusTest.kt and
+' the floor table BandFloorsTest.kt's, over this file's own small catalog; the rest are the port's own. The grown-up leftovers
+' fallback stays with KidStatus.bs's tests.
 
 sub check(name as string, ok as boolean)
     m.total = m.total + 1
@@ -146,6 +147,26 @@ sub ceilingTests(catalog as object)
     is("catalog leftovers", ChannelCeilingOf(leftovers("b", 99, "R"), catalog), "TV-14")
     is("retired leftovers keep the stored one", ChannelCeilingOf(leftovers("old", 199, "PG-13"), catalog), "PG-13")
     is("unreadable", ChannelCeilingOf({}, catalog), "PG")
+    is("a kid channel with no stored ceiling", ChannelCeilingOf(custom(20, invalid, false), catalog), "PG")
+    broken = custom(150, "R", false)
+    broken.source.delete("rules")
+    is("unreadable rules", ChannelCeilingOf(broken, catalog), "PG")
+    part = custom(20, "R", false)
+    part.defaultNumber = 20.5#
+    is("a number that is not whole is a kid one", KidStatusNextIsKidChannel(part, catalog), true)
+    marked = custom(600, "PG", false)
+    marked.source.rules.extras.push({ name: "stationbreakAdult", value: "true" })
+    is("only a boolean marks adult", ChannelFloorBand(marked, catalog), "family")
+    young = { key: "o", name: "N", personality: "P", number: 99, maxRating: "TV-14" }
+    is("teen leftovers", LeftoversRecipeNextNew(young).ok, true)
+    is("not on the shipped bands' rules", LeftoversRecipeNew(young).ok, false)
+    young.maxRating = invalid
+    is("a young one needs a ceiling", LeftoversRecipeNextNew(young).reason, "A young band's leftovers need a ceiling within the band's limit")
+    young.number = 340
+    is("not in a genre band", LeftoversRecipeNextNew(young).reason, "The number is outside the Kids, Family, Teen and General bands")
+    young.number = 199
+    young.maxRating = "PG"
+    is("general has none", LeftoversRecipeNextNew(young).reason, "Grown-up leftovers have no rating ceiling")
 end sub
 
 sub floorTests(catalog as object)
@@ -195,6 +216,9 @@ sub explicitOnlyTests()
     end for
     is("explicit-only takes the explicit title and its own sources", ids.join(","), id1 + "," + id2)
     is("and drops the kids tier", explicit.counts.madeForKidsOut, 1)
+    excluding = RulesReadText(("{'formatVersion':1,'seed':'0','sources':[{'type':'genre','name':'drama'}],'exclusions':[{'type':'genre','name':'romance'}],'timing':{'broadcastDay':{'utcOffsetMinutes':0}}}").replace("'", Chr(34))).rules
+    romance = TestSnapshotOf([{ id: id1, kind: "movie", libraryId: library, officialRating: "XXX", genres: ["Romance"], tags: [], studios: [] }], [], [])
+    is("an exclusion still drops an explicit title", PoolEvaluateUnder(excluding, romance, "explicitOnly").value.items.count(), 0)
     is("grown-up does not take the explicit one", PoolEvaluateUnder(rules, snapshot, "grownUp").value.items.count(), 1)
     is("leftovers refuses the policy", LeftoversPool(snapshot, {}, invalid, "explicitOnly").ok, false)
     is("a wrong case is still refused", PoolEvaluateUnder(rules, snapshot, "ExplicitOnly").ok, false)

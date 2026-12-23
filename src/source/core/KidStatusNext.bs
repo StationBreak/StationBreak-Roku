@@ -4,6 +4,9 @@
 ' channel keeps its key through its ID, and After Hours is explicit-only. Unwired: KidStatus.bs holds the shipped lineup until
 ' the catalog moves (docs/engine-catch-up.md).
 '
+' Only the parts that change. The lineup-level policies (the grown-up leftovers fallback, per day or across days) are
+' KidStatus.bs's, and will call these when the catalog moves.
+'
 ' THIS IS A PARENTAL CONTROL, and it fails closed as KidStatus.bs does: a recipe, channel or key list that cannot be read is a
 ' kid one. `catalog` is a catalog view with everKidSafeKeys and kidsKeysNowFamily.
 
