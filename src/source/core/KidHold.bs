@@ -377,11 +377,34 @@ function KidHoldListsReadable(hold as dynamic, entry as dynamic, series as dynam
     if type(hold) <> "roAssociativeArray" or type(entry) <> "roAssociativeArray"
         return false
     end if
-    for each key in ["genres", "studios", "explicitTags", "adultGenres", "goreTags", "familyVetoTags", "familyVetoGenres", "explicitTierTags", "explicitTierGenres"]
-        if type(hold[key]) <> "roArray"
-            return false
-        end if
-    end for
+    ' Spelled out, not looped over a literal array: this runs for every title, and the loop is a large part of the tier's cost.
+    if type(hold.genres) <> "roArray"
+        return false
+    end if
+    if type(hold.studios) <> "roArray"
+        return false
+    end if
+    if type(hold.explicitTags) <> "roArray"
+        return false
+    end if
+    if type(hold.adultGenres) <> "roArray"
+        return false
+    end if
+    if type(hold.goreTags) <> "roArray"
+        return false
+    end if
+    if type(hold.familyVetoTags) <> "roArray"
+        return false
+    end if
+    if type(hold.familyVetoGenres) <> "roArray"
+        return false
+    end if
+    if type(hold.explicitTierTags) <> "roArray"
+        return false
+    end if
+    if type(hold.explicitTierGenres) <> "roArray"
+        return false
+    end if
     if not KidHoldItemListsReadable(entry)
         return false
     end if
@@ -392,11 +415,21 @@ function KidHoldListsReadable(hold as dynamic, entry as dynamic, series as dynam
 end function
 
 function KidHoldItemListsReadable(o as object) as boolean
-    for each key in ["foldedGenres", "foldedTags", "foldedStudios2", "tidyGenres", "tidyTags"]
-        if type(o[key]) <> "roArray"
-            return false
-        end if
-    end for
+    if type(o.foldedGenres) <> "roArray"
+        return false
+    end if
+    if type(o.foldedTags) <> "roArray"
+        return false
+    end if
+    if type(o.foldedStudios2) <> "roArray"
+        return false
+    end if
+    if type(o.tidyGenres) <> "roArray"
+        return false
+    end if
+    if type(o.tidyTags) <> "roArray"
+        return false
+    end if
     return true
 end function
 

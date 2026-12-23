@@ -751,6 +751,18 @@ function evaluate(rules as object, snapshot as object, policy as string) as obje
         check(m.name + ": the evaluation succeeds", false)
         return { items: [], counts: { excluded: 0, heldOut: 0, madeForKidsOut: 0, filteredOut: 0, blockedByCeiling: 0, episodesWithUnknownSeries: 0 } }
     end if
+    ' Every case here also holds the kept tiers (PoolTierOf) to the worked-out ones, empty and then filled (#278).
+    tiers = {}
+    for pass = 1 to 2
+        kept = PoolEvaluateUnder(rules, snapshot, policy, tiers)
+        same = kept.ok
+        if same
+            same = FormatJson(numbersOf(kept.value)) = FormatJson(numbersOf(result.value)) and FormatJson(kept.value.counts) = FormatJson(result.value.counts)
+        end if
+        if not same
+            check(m.name + ": the pool with kept tiers is the same", false)
+        end if
+    end for
     return result.value
 end function
 

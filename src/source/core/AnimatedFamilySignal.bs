@@ -34,10 +34,8 @@ end function
 ' facts of RatingFacts.bs (worked out once per item and per series), never from the text.
 function AnimatedFamilyHolds(entry as object, series as dynamic) as boolean
     seriesGenres = invalid
-    seriesFacts = RatingFactsOf(invalid)
     if type(series) = "roAssociativeArray"
         seriesGenres = KidHoldNamesOf(series, "foldedGenres")
-        seriesFacts = RatingFactsOfEntry(series)
     end if
     if not AnimatedFamilyGenresHold(KidHoldNamesOf(entry, "foldedGenres"), seriesGenres)
         return false
@@ -46,7 +44,7 @@ function AnimatedFamilyHolds(entry as object, series as dynamic) as boolean
     ' the entry's own to decide (the Farscape guard).
     own = RatingFactsOfEntry(entry)
     if type(series) = "roAssociativeArray"
-        return AnimatedFamilyFactsPass(KidHoldDecisiveFacts(own, seriesFacts))
+        return AnimatedFamilyFactsPass(KidHoldDecisiveFacts(own, RatingFactsOfEntry(series)))
     end if
     return AnimatedFamilyFactsPass(own)
 end function
@@ -77,9 +75,12 @@ end function
 
 ' Whether the folded names `folded` hold `name`, compared by code point.
 function AnimatedFamilyContains(folded as object, name as string) as boolean
+    ' `=` first: it rejects the usual case without a call.
     for each candidate in folded
-        if RulesStrEq(candidate, name)
-            return true
+        if candidate = name
+            if RulesStrEq(candidate, name)
+                return true
+            end if
         end if
     end for
     return false
