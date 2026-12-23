@@ -23,16 +23,7 @@ function NormaliseId(input as string) as dynamic
             digits = digits + Chr(c)
         end if
     end for
-    if len(digits) <> 32
-        return invalid
-    end if
-    for i = 1 to 32
-        c = Asc(mid(digits, i, 1))
-        if not ((c >= 48 and c <= 57) or (c >= 97 and c <= 102))
-            return invalid
-        end if
-    end for
-    return digits
+    return StrictId(digits)
 end function
 
 ' Matches exactly the canonical form, to the true end (`$` would also match before a final newline on a device). Compiled once per component and kept in `m`.

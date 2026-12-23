@@ -26,7 +26,7 @@
 '
 ' Why IDs matter: they are used as associative-array keys, which fold case. That is safe only because every ID here is canonical.
 ' Names (genres, tags, studios, collection names) are NEVER keys; see NameMatch.bs. The one exception
-' is PoolNameMemoNew's two arrays, which set SetModeCaseSensitive, live for one build and are never stored.
+' is PoolNameMemoNew's two associative arrays, which set SetModeCaseSensitive, live for one build and are never stored.
 '
 ' NO UNBOUNDED FOLDING: a rules file's name holds at most RulesLimits().maxTextCodePoints characters, so a genre or tag longer
 ' than that can never match one, and is left out of the folded list (it matches nothing) instead of being folded. A studio name
