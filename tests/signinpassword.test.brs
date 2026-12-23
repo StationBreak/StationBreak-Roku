@@ -83,9 +83,10 @@ sub reset(profile as object, scheme as string, host as string)
     m.qcClock = { totalMilliseconds: function()
             return 0
         end function }
-    m.top = { asking: false, signedIn: false, setFocus: sub(on)
+    m.nodes = { qcCleartext: { text: "" }, qcInstructions: { text: "" } }
+    m.top = { asking: false, signedIn: false, nodes: m.nodes, setFocus: sub(on)
         end sub, findNode: function(id)
-            return { text: "" }
+            return m.nodes[id]
         end function }
     m.calls = []
     m.fields = []
@@ -234,6 +235,15 @@ sub main()
     startQuickConnect()
     onQcCancel()
     check("Cancel cancels Quick Connect", m.step = "idle" and not m.qcScreen.visible)
+    startQuickConnect()
+    answer(true)
+    answer({ code: "123456", secret: "synthetic" })
+    check("the issued code shows with the waiting line", m.qcCode.text = "123456" and m.qcWaiting.text = QuickConnectWaiting())
+    check("the screen says how to approve it", instr(1, m.nodes.qcInstructions.text, QuickConnectInstructions()) > 0 and m.nodes.qcCleartext.text = "")
+    onQcCancel()
+    reset(release, "http", "192.168.1.10")
+    startQuickConnect()
+    check("an http address says so on the Quick Connect screen", m.nodes.qcCleartext.text = ServerFoundCleartext())
 
     reset(debug, "http", "192.168.1.10")
     startQuickConnect()
