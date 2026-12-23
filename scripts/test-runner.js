@@ -6000,6 +6000,14 @@ section("6j launch beacons", () => {
     "Back on the cleartext confirmation or the Quick Connect off dialog is not a cancel",
   );
   record(
+    "SignInScene lists Cancel first on the cleartext question, and only the second button accepts it (#262)",
+    /\[CleartextCancel\(\), CleartextConnect\(\)\]/.test(signIn) &&
+      /m\.step = "confirm"\s*if index = 1\s*m\.acknowledgement = m\.address/.test(
+        body(signIn, "onDialogButton"),
+      ),
+    "the focused button accepts an unencrypted connection",
+  );
+  record(
     "SignInScene sets asking true when a dialog opens and false when signed in or cancelled",
     /m\.top\.asking = true/.test(body(signIn, "openDialog")) &&
       /m\.top\.asking = false[\s\S]*m\.top\.signedIn = true/.test(

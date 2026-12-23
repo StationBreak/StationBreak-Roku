@@ -69,8 +69,8 @@ For device test runs against the throwaway server, a debug build can sign in wit
    (git-ignored, mode 600) with the throwaway server's non-admin user. Nothing is printed.
 2. `npm run build:debug` packages it as `pkg:/debug-preset.json`, only in a debug build and only when the address is `http://` to a
    private IPv4 literal. `npm run build` removes it.
-3. `npm run deploy -- --debug`. The sign-in screen then fills the address, user name and password from it. The cleartext
-   confirmation still has to be answered (OK on the remote, or an ECP keypress).
+3. `npm run deploy -- --debug`. The sign-in screen then fills the address, user name and password from it. A private
+   address asks no cleartext question.
 
 Throwaway server, synthetic media and generated credentials only. The password is in the sideloaded package on the device; never use
 a real one. The deploy keeps no copy of the package on disk. If the preset is refused (wrong password), the next attempt asks for typed

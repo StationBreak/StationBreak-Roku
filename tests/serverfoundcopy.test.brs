@@ -1,4 +1,4 @@
-' Headless tests of source/ui/ServerFoundCopy.bs: the server-found screen's words, Fire's own.
+' Headless tests of source/ui/ServerFoundCopy.bs: the server step's words, Fire's own.
 
 sub check(name as string, ok as boolean)
     m.total = m.total + 1

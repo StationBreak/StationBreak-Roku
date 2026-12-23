@@ -1,6 +1,6 @@
 ' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
 
-' The words of the server-found screen (#262), pure. Fire: feature/onboarding/.../server/ServerScreen.kt, strings server_connected_name, server_connected_version, server_connected_cleartext, server_continue,
+' The words of the server step (#262), pure: the server-found screen and, at the end, the cleartext confirmation. Fire: feature/onboarding/.../server/ServerScreen.kt, strings server_connected_name, server_connected_version, server_connected_cleartext, server_continue,
 ' server_edit_address. Shown after the address answers the public-info check (Fire's Test), before the cleartext question and the sign-in. The server's name is the server's own text: it is shown, never logged.
 
 ' Fire: server_connected_name.
