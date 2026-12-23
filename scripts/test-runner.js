@@ -5976,12 +5976,12 @@ section("6j launch beacons", () => {
     "onAuthenticated does not revoke at the origin on every failure after a successful answer",
   );
   record(
-    "SignInScene: every cancel goes through stepCancelled, and Back on the idle screen goes up to the server screen unless the cancel was the server screen's own (#68 batch 1, item 7)",
+    "SignInScene: every cancel goes through stepCancelled, and Back on the idle screen goes up to the server screen (#68 batch 1, item 7)",
     (signIn.match(/waitForOk\("Sign-in was cancelled/g) || []).length === 1 &&
       /m\.cancelledAt = m\.step\s+waitForOk\("Sign-in was cancelled/.test(
         body(signIn, "stepCancelled"),
       ) &&
-      /key = "back" and m\.step = "idle" and not m\.top\.signedIn and m\.cancelledAt <> invalid and m\.cancelledAt <> "address"\s+askAddress\(\)\s+return true/.test(
+      /key = "back" and m\.step = "idle" and not m\.top\.signedIn and m\.cancelledAt <> invalid\s+askAddress\(\)\s+return true/.test(
         body(signIn, "onKeyEvent"),
       ) &&
       /m\.cancelledAt = invalid/.test(body(signIn, "askAddress")),

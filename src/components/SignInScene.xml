@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    Server sign-in: the server address, then the user name and password, in the standard keyboard dialogs (the password masked), run
+    Server sign-in: the server screen (the address and Test), then the user name and password, in the standard keyboard dialogs (the password masked), run
     through JellyfinTask. What decides what (which addresses to try, the messages, what makes a session) is in
     src/source/jellyfin/JfSignIn.bs and tested headless; this is the wiring, unverified until a device run.
 
@@ -74,6 +74,23 @@
                 <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="32" />
             </Label>
             <Button id="welcomeButton" translation="[96, 640]" minWidth="320" iconUri="" focusedIconUri="" />
+        </Group>
+        <!-- The server screen (#262; Fire's ServerScreen): the address and Test. A press on the address opens the keyboard. -->
+        <Group id="server" visible="false">
+            <Label id="serverStep" translation="[96, 170]" width="1040" height="40" color="0xB3AB9DFF" vertAlign="center">
+                <Font role="font" uri="pkg:/fonts/Manrope-Regular.ttf" size="28" />
+            </Label>
+            <Label id="serverHeadline" translation="[96, 214]" width="1040" height="72" color="0xF3EEE3FF" vertAlign="center">
+                <Font role="font" uri="pkg:/fonts/Manrope-SemiBold.ttf" size="48" />
+            </Label>
+            <Label id="serverHelp" translation="[96, 310]" width="1040" height="96" color="0xB3AB9DFF" wrap="true" vertAlign="top">
+                <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="32" />
+            </Label>
+            <Label id="serverLabel" translation="[96, 440]" width="1040" height="40" color="0xF3EEE3FF" vertAlign="center">
+                <Font role="font" uri="pkg:/fonts/Manrope-Regular.ttf" size="28" />
+            </Label>
+            <Button id="serverAddress" translation="[96, 490]" minWidth="1040" iconUri="" focusedIconUri="" />
+            <Button id="serverTest" translation="[96, 600]" minWidth="320" iconUri="" focusedIconUri="" />
         </Group>
         <Group id="found" visible="false">
             <Label id="foundTitle" translation="[96, 260]" width="1040" height="96" color="0xF3EEE3FF" vertAlign="center">
