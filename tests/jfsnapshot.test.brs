@@ -154,6 +154,29 @@ sub main()
     snap3 = PoolSnapshotOf(longGenre.value.items, [], [])
     check("a genre too long to match anything is not folded", snap3.ok and snap3.value.items[0].foldedGenres.count() = 0)
 
+    ' A build cleans and folds each genre, tag and studio name once (#278). Sharing that work changes nothing: the same items built one at a time give the same records,
+    ' and names that differ only in case, or in the spaces the cleaning removes, stay apart or come together as before.
+    shared = []
+    for each pair in [["1", "Drama"], ["2", "drama"], ["3", "Drama"], ["4", "DRAMA"]]
+        shared.push({ id: id32(pair[0]), kind: "movie", libraryId: LIB(), genres: [pair[1], ""], tags: [pair[1], "Kids"], studios: ["  Acme ", pair[1], " "], runtimeMs: 1#, createdAtMs: 1# })
+    end for
+    ' Names that are also an associative array's own members.
+    shared.push({ id: id32("5"), kind: "movie", libraryId: LIB(), genres: ["count", "items"], tags: ["keys", "append"], studios: ["delete", "count"], runtimeMs: 1#, createdAtMs: 1# })
+    together = PoolSnapshotOf(shared, [], [])
+    alone = []
+    for each raw in shared
+        alone.push(PoolItemOf(raw).value)
+    end for
+    check("shared names give the same records as one build per item", together.ok and FormatJson(together.value.items) = FormatJson(alone))
+    show = { id: id32("e"), genres: ["Drama", "count"], tags: ["keys"], studios: ["delete"] }
+    withSeries = PoolSnapshotOf(shared, [show], [])
+    check("a series reads the shared work as it would alone", withSeries.ok and FormatJson(withSeries.value.series[id32("e")]) = FormatJson(PoolSeriesOf(show).value))
+    check("shared names keep what they are", FormatJson(together.value.items[1].tidyTags) = FormatJson(["drama", "kids"]) and FormatJson(together.value.items[3].foldedStudios) = FormatJson(["acme", "drama"]) and FormatJson(together.value.items[0].foldedStudios2) = FormatJson(["acme", "drama"]))
+    ' Outside ASCII the fold keeps the case, so a memo that folded its keys would hand the second name the first one's record.
+    memo = PoolNameMemoNew()
+    check("the shared work is kept by the exact name", PoolTagNames([Chr(201), Chr(233)], memo).folded[1] = Chr(233) and PoolStudioNames([Chr(201), Chr(233)], memo).folded[1] = Chr(233))
+    check("an id with a newline after it is not canonical", NormaliseId(id32("1") + Chr(10)) = invalid and NormaliseId(id32("1")) = id32("1") and StrictId(id32("1") + Chr(10)) = invalid)
+
     ' kid-hold-7: the provider ids the Jellyfin lane cleans and the ones the snapshot re-checks follow one rule, and a series answer reaches the bump list.
     check("the two engine key lists agree", FormatJson(JfProviderIdKeys()) = FormatJson(ProviderIdKeysEngine()))
     ' The two checks agree on every single character (Chr(0) to Chr(255)) and on the lengths 0, 1, 64 and 65. On purpose the Jellyfin lane LOWER-CASES a key it reads

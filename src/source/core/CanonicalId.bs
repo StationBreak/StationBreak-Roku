@@ -5,6 +5,10 @@ function NormaliseId(input as string) as dynamic
     if input = invalid
         return invalid
     end if
+    ' A server's ids arrive canonical: handed back without the walk below (#278; every item, series and member of the library goes through here).
+    if len(input) = 32 and CanonicalIdRegex().isMatch(input)
+        return input
+    end if
     text = input
     if len(text) >= 2 and left(text, 1) = "{" and right(text, 1) = "}"
         text = mid(text, 2, len(text) - 2)
@@ -19,16 +23,15 @@ function NormaliseId(input as string) as dynamic
             digits = digits + Chr(c)
         end if
     end for
-    if len(digits) <> 32
-        return invalid
+    return StrictId(digits)
+end function
+
+' Matches exactly the canonical form, to the true end (`$` would also match before a final newline on a device). Compiled once per component and kept in `m`.
+function CanonicalIdRegex() as object
+    if m.canonicalIdRegex = invalid
+        m.canonicalIdRegex = CreateObject("roRegex", "^[0-9a-f]{32}(?![\s\S])", "")
     end if
-    for i = 1 to 32
-        c = Asc(mid(digits, i, 1))
-        if not ((c >= 48 and c <= 57) or (c >= 97 and c <= 102))
-            return invalid
-        end if
-    end for
-    return digits
+    return m.canonicalIdRegex
 end function
 
 ' Accepts only text that is already canonical; nothing is repaired.
@@ -36,14 +39,8 @@ function StrictId(input as string) as dynamic
     if input = invalid
         return invalid
     end if
-    if len(input) <> 32
+    if not CanonicalIdRegex().isMatch(input)
         return invalid
     end if
-    for i = 1 to 32
-        c = Asc(mid(input, i, 1))
-        if not ((c >= 48 and c <= 57) or (c >= 97 and c <= 102))
-            return invalid
-        end if
-    end for
     return input
 end function

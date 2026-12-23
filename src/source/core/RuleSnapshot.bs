@@ -25,7 +25,8 @@
 ' bound it; there is no count cap here.
 '
 ' Why IDs matter: they are used as associative-array keys, which fold case. That is safe only because every ID here is canonical.
-' Names (genres, tags, studios, collection names) are NEVER keys; see NameMatch.bs.
+' Names (genres, tags, studios, collection names) are NEVER keys; see NameMatch.bs. The one exception
+' is PoolNameMemoNew's two associative arrays, which set SetModeCaseSensitive, live for one build and are never stored.
 '
 ' NO UNBOUNDED FOLDING: a rules file's name holds at most RulesLimits().maxTextCodePoints characters, so a genre or tag longer
 ' than that can never match one, and is left out of the folded list (it matches nothing) instead of being folded. A studio name
@@ -172,14 +173,59 @@ function PoolTextList(o as object, key as string) as dynamic
     return out
 end function
 
-' The names of `names` through the ASCII fold, leaving out any longer than a rules file's name can be: it matches nothing.
-function PoolFoldedNames(names as object) as object
+' What one build has already worked out for a name, so that a genre, tag or studio that thousands of titles share is cleaned and folded once (#278). Keyed by the
+' name itself (after an "n", as RatingFactsOf does: a name such as "count" or "" is then never an array's own member or an empty key), case-sensitively: "Drama" and "drama" are two entries. One per PoolSnapshotOf, never shared between builds.
+function PoolNameMemoNew() as object
+    memo = { tags: {}, studios: {} }
+    memo.tags.SetModeCaseSensitive()
+    memo.studios.SetModeCaseSensitive()
+    return memo
+end function
+
+' A genre or tag as the pool matches it: { folded (the ASCII fold), tidy (folded, then NoiseTidyTidy) }.
+function PoolTagNameOf(name as string, memo as object) as object
+    key = "n" + name
+    found = memo.tags.lookup(key)
+    if found = invalid
+        folded = NameFoldAscii(name)
+        found = { folded: folded, tidy: NoiseTidyTidy(folded, true) }
+        memo.tags.addReplace(key, found)
+    end if
+    return found
+end function
+
+' A studio as the pool matches it: { folded: a list of at most one cleaned and folded name, key2: a list of at most one studio fold 2 key }.
+function PoolStudioNameOf(name as string, memo as object) as object
+    key = "n" + name
+    found = memo.studios.lookup(key)
+    if found = invalid
+        found = { folded: NameFoldStudioNames([name]), key2: StudioKeys2([name]) }
+        memo.studios.addReplace(key, found)
+    end if
+    return found
+end function
+
+' The folded and tidied forms of `names`, leaving out any longer than a rules file's name can be: it matches nothing. { folded, tidy }.
+function PoolTagNames(names as object, memo as object) as object
     limit = RulesLimits().maxTextCodePoints
-    out = []
+    out = { folded: [], tidy: [] }
     for each name in names
         if len(name) <= limit
-            out.push(NameFoldAscii(name))
+            one = PoolTagNameOf(name, memo)
+            out.folded.push(one.folded)
+            out.tidy.push(one.tidy)
         end if
+    end for
+    return out
+end function
+
+' The same for studios: { folded, key2 }.
+function PoolStudioNames(names as object, memo as object) as object
+    out = { folded: [], key2: [] }
+    for each name in names
+        one = PoolStudioNameOf(name, memo)
+        out.folded.append(one.folded)
+        out.key2.append(one.key2)
     end for
     return out
 end function
@@ -211,7 +257,10 @@ end function
 ' One item of the snapshot from `o` (an associative array: id, kind, libraryId, seriesId, seasonId, productionYear,
 ' officialRating, genres, tags, studios, runtimeMs, createdAtMs, deletedAtMs, name). { ok: true, value: item }, or
 ' { ok: true, value: invalid } when the item is left out, or { ok: false, reason } when the snapshot must fail.
-function PoolItemOf(o as dynamic) as object
+function PoolItemOf(o as dynamic, memo = invalid as dynamic) as object
+    if memo = invalid
+        memo = PoolNameMemoNew()
+    end if
     if type(o) <> "roAssociativeArray"
         return RulesFieldBad("An item is not an object")
     end if
@@ -279,9 +328,10 @@ function PoolItemOf(o as dynamic) as object
         end if
     end if
     studios = PoolKeptStudios(studios)
-    keys2 = StudioKeys2(studios)
-    foldedGenres = PoolFoldedNames(genres)
-    foldedTags = PoolFoldedNames(tags)
+    studioNames = PoolStudioNames(studios, memo)
+    keys2 = studioNames.key2
+    genreNames = PoolTagNames(genres, memo)
+    tagNames = PoolTagNames(tags, memo)
     return RulesFieldOk({
         name: PoolNameOf(o),
         id: id,
@@ -295,11 +345,11 @@ function PoolItemOf(o as dynamic) as object
         genres: genres,
         tags: tags,
         studios: studios,
-        foldedGenres: foldedGenres,
-        foldedTags: foldedTags,
-        tidyGenres: PoolTidyNames(foldedGenres),
-        tidyTags: PoolTidyNames(foldedTags),
-        foldedStudios: NameFoldStudioNames(studios),
+        foldedGenres: genreNames.folded,
+        foldedTags: tagNames.folded,
+        tidyGenres: genreNames.tidy,
+        tidyTags: tagNames.tidy,
+        foldedStudios: studioNames.folded,
         foldedStudios2: keys2,
         hasEmptyStudioKey2: keys2.count() < studios.count(),
         runtimeMs: runtimeMs,
@@ -308,17 +358,11 @@ function PoolItemOf(o as dynamic) as object
     })
 end function
 
-' The folded `names` tidied of input noise (NoiseTidy.bs), for the tier lists, once where they enter.
-function PoolTidyNames(names as object) as object
-    tidied = []
-    for each name in names
-        tidied.push(NoiseTidyTidy(name, true))
-    end for
-    return tidied
-end function
-
 ' One series of the snapshot: id, officialRating, genres, tags, studios. Results as PoolItemOf.
-function PoolSeriesOf(o as dynamic) as object
+function PoolSeriesOf(o as dynamic, memo = invalid as dynamic) as object
+    if memo = invalid
+        memo = PoolNameMemoNew()
+    end if
     if type(o) <> "roAssociativeArray"
         return RulesFieldBad("A series is not an object")
     end if
@@ -339,9 +383,10 @@ function PoolSeriesOf(o as dynamic) as object
         return RulesFieldOk(invalid)
     end if
     studios = PoolKeptStudios(studios)
-    keys2 = StudioKeys2(studios)
-    foldedGenres = PoolFoldedNames(genres)
-    foldedTags = PoolFoldedNames(tags)
+    studioNames = PoolStudioNames(studios, memo)
+    keys2 = studioNames.key2
+    genreNames = PoolTagNames(genres, memo)
+    tagNames = PoolTagNames(tags, memo)
     return RulesFieldOk({
         name: PoolNameOf(o),
         id: id,
@@ -350,11 +395,11 @@ function PoolSeriesOf(o as dynamic) as object
         genres: genres,
         tags: tags,
         studios: studios,
-        foldedGenres: foldedGenres,
-        foldedTags: foldedTags,
-        tidyGenres: PoolTidyNames(foldedGenres),
-        tidyTags: PoolTidyNames(foldedTags),
-        foldedStudios: NameFoldStudioNames(studios),
+        foldedGenres: genreNames.folded,
+        foldedTags: tagNames.folded,
+        tidyGenres: genreNames.tidy,
+        tidyTags: tagNames.tidy,
+        foldedStudios: studioNames.folded,
         foldedStudios2: keys2,
         hasEmptyStudioKey2: keys2.count() < studios.count(),
         providerIds: PoolProviderIdsOf(PoolMember(o, "providerIds"))
@@ -474,8 +519,9 @@ function PoolSnapshotOf(rawItems as dynamic, rawSeries as dynamic, rawCollection
         return RulesFieldBad("A snapshot is made of lists")
     end if
     snapshot = { items: [], series: {}, collections: {}, droppedItems: 0, droppedSeries: 0, collectionsSynced: true }
+    memo = PoolNameMemoNew()
     for each raw in rawItems
-        built = PoolItemOf(raw)
+        built = PoolItemOf(raw, memo)
         if not built.ok
             return built
         end if
@@ -487,7 +533,7 @@ function PoolSnapshotOf(rawItems as dynamic, rawSeries as dynamic, rawCollection
     end for
     snapshot.items.sortBy("id")
     for each raw in rawSeries
-        built = PoolSeriesOf(raw)
+        built = PoolSeriesOf(raw, memo)
         if not built.ok
             return built
         end if
