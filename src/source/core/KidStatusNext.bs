@@ -72,7 +72,7 @@ function KidStatusNextRecipeKeyOf(channel as object) as dynamic
         return invalid
     end if
     for each prefix in [LineupStarterId(""), LineupLeftoversId("")]
-        if RulesStrEq(left(id, len(prefix)), prefix) and len(id) >= len(prefix)
+        if RulesStrEq(left(id, len(prefix)), prefix)
             return mid(id, len(prefix) + 1)
         end if
     end for

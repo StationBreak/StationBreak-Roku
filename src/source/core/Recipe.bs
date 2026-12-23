@@ -284,7 +284,7 @@ function RecipeNew(input as object) as object
     return RecipeBuild(input, false)
 end function
 
-' A recipe on catalog 32's bands (BandNext*, below): a young band has a ceiling within its limit, and a seasonal one a `season`
+' A recipe on catalog 32's bands (BandNext*, above): a young band has a ceiling within its limit, and a seasonal one a `season`
 ' ("christmas" or "halloween"), which the built recipe carries. Not used by the shipped catalog yet.
 function RecipeNextNew(input as object) as object
     season = input.lookup("season")

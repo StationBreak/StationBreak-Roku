@@ -126,6 +126,8 @@ sub kidStatusTests(catalog as object)
     is("After Hours with no number", KidStatusNextBasePolicyOf(starter("after-hours", invalid), catalog), "explicitOnly")
     is("After Hours below 100", KidStatusNextBasePolicyOf(starter("after-hours", 99), catalog), "grownUp")
     is("unreadable", KidStatusNextBasePolicyOf({}, catalog), "kidsOnly")
+    noFamily = { everKidSafeKeys: catalog.everKidSafeKeys }
+    is("no now-family list keeps them kid", KidStatusNextPolicyOfRecipe(catalog.recipes[4], noFamily), "kidsOnly")
     is("no key list", KidStatusNextPolicyOfRecipe(catalog.recipes[3], {}), "kidsOnly")
 end sub
 
@@ -212,6 +214,9 @@ sub floorTests(catalog as object)
     for each row in table
         is("floor of " + row[0], ChannelFloorBand(row[1], catalog), row[2])
     end for
+    is("an unreadable channel is a kid one", ChannelFloorBand({}, catalog), "kids")
+    moved = leftovers("a", 199, invalid)
+    is("leftovers take the catalog number's band, not their own", ChannelFloorBand(moved, catalog), "family")
     is("the floor number", ChannelFloorOf(starter("teen", 70), catalog), 67)
 end sub
 
@@ -241,6 +246,8 @@ sub explicitOnlyTests()
     is("a ceiling still applies", PoolEvaluateUnder(capped, snapshot, "explicitOnly").value.items.count(), 0)
     is("grown-up does not take the explicit one", PoolEvaluateUnder(rules, snapshot, "grownUp").value.items.count(), 1)
     is("leftovers refuses the policy", LeftoversPool(snapshot, {}, invalid, "explicitOnly").ok, false)
+    episodes = TestSnapshotOf([{ id: id1, kind: "episode", libraryId: library, seriesId: id2, genres: [], tags: [], studios: [] }], [{ id: id2, officialRating: "XXX", genres: [], tags: [], studios: [] }], [])
+    is("an episode of an explicit series counts as matched", PoolEvaluateUnder(rules, episodes, "explicitOnly").value.items.count(), 1)
     is("a wrong case is still refused", PoolEvaluateUnder(rules, snapshot, "ExplicitOnly").ok, false)
 end sub
 

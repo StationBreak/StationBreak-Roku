@@ -39,16 +39,6 @@ function ChannelIsBuiltIn(channel as object) as boolean
     return LineupSourceIs(channel.source, "custom") and KidStatusNextRecipeKeyOf(channel) <> invalid
 end function
 
-' The catalog's recipe (or, of `list` = catalog.leftovers, leftovers recipe) with `key`, or invalid.
-function ChannelRecipeIn(list as object, key as string) as dynamic
-    for each recipe in list
-        if RulesStrEq(recipe.key, key)
-            return recipe
-        end if
-    end for
-    return invalid
-end function
-
 ' The stored rules' ceiling; rules that cannot be read are read as PG.
 function ChannelRulesCeiling(source as object) as dynamic
     rules = source.lookup("rules")
@@ -62,14 +52,14 @@ end function
 function ChannelStoredCeiling(source as object, catalog as object) as dynamic
     if LineupSourceIs(source, "leftovers")
         ' The catalog's, none included, while the key is in it; the stored one only for a retired key.
-        recipe = ChannelRecipeIn(catalog.leftovers, source.recipeKey)
+        recipe = StarterCatalogRecipe({ recipes: catalog.leftovers }, source.recipeKey)
         if recipe <> invalid
             return recipe.maxRating
         end if
         return source.maxRating
     end if
     if LineupSourceIs(source, "starter")
-        recipe = ChannelRecipeIn(catalog.recipes, source.recipeKey)
+        recipe = StarterCatalogRecipe(catalog, source.recipeKey)
         if recipe <> invalid
             if recipe.maxRating <> invalid and source.edited <> true
                 return recipe.maxRating
@@ -153,14 +143,14 @@ function ChannelFloorBand(channel as dynamic, catalog as object) as string
         ' The catalog's band of its recipe, so a channel with no default number still has one; then its default number's.
         source = channel.source
         if LineupSourceIs(source, "starter")
-            recipe = ChannelRecipeIn(catalog.recipes, source.recipeKey)
+            recipe = StarterCatalogRecipe(catalog, source.recipeKey)
             if recipe <> invalid
                 if BandNextCeilingLimit(recipe.band) <> invalid
                     return recipe.band
                 end if
             end if
         else if LineupSourceIs(source, "leftovers")
-            recipe = ChannelRecipeIn(catalog.leftovers, source.recipeKey)
+            recipe = StarterCatalogRecipe({ recipes: catalog.leftovers }, source.recipeKey)
             if recipe <> invalid
                 return ChannelBandOfDefault(recipe.number)
             end if
