@@ -1,0 +1,75 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The curation's fit score of one title on one channel, ported from FitScore.kt, in 16-bit fixed point. Whole numbers held as
+' Doubles (LongInteger is not used, docs/spikes/64bit.md), so every TV gets the same answer. Needs Timeline.bs.
+
+' The binary logarithm of the whole number `x` (1 to 2^52) by repeated squaring: the highest set bit, then 16 fraction bits.
+' -1 for a number below 1.
+function FitLog2Q16(x as double) as double
+    if x < 1#
+        return -1#
+    end if
+    whole = 0
+    power# = 1#
+    while power# * 2# <= x
+        power# = power# * 2#
+        whole = whole + 1
+    end while
+    ' x shifted so that its highest bit is bit 30.
+    if whole <= 30
+        m# = x * SchedFloorDiv(1073741824#, power#)
+    else
+        m# = SchedFloorDiv(x, SchedFloorDiv(power#, 1073741824#))
+    end if
+    fraction = 0
+    bitValue = 32768
+    while bitValue > 0
+        ' floor(m * m / 2^30) in two halves, because m * m passes 2^53: m < 2^31, so every part below is exact.
+        high# = SchedFloorDiv(m#, 32768#)
+        low# = m# - high# * 32768#
+        m# = high# * high# + SchedFloorDiv(high# * low# * 65536# + low# * low#, 1073741824#)
+        if m# >= 2147483648#
+            m# = SchedFloorDiv(m#, 2#)
+            fraction = fraction + bitValue
+        end if
+        bitValue = bitValue \ 2
+    end while
+    return whole * 65536# + fraction
+end function
+
+' 100 / log2(2 + candidateTitles): a channel with fewer candidates fits each title more. -1 for a negative count.
+function FitSpecificityQ16(candidateTitles as integer) as double
+    if candidateTitles < 0
+        return -1#
+    end if
+    return SchedFloorDiv(429496729600#, FitLog2Q16(candidateTitles + 2#))
+end function
+
+' The score without its specificity term: the one place the points are written. The score of a title is
+' FitSpecificityQ16(the channel's candidate count) plus this. `toneMs` of the channel's `candidateMs` share the title's tone.
+function FitPointsQ16(genreHits as integer, tagHits as integer, themeStudio as boolean, guestOnly as boolean, anchor as boolean, kidOnKid as boolean, formatFits as boolean, toneMs as double, candidateMs as double) as double
+    taken = tagHits
+    if taken > 2
+        taken = 2
+    end if
+    points# = 40# * genreHits + 35# * taken
+    if themeStudio
+        points# = points# + 120#
+    end if
+    if guestOnly
+        points# = points# - 150#
+    end if
+    if anchor
+        points# = points# + 1000#
+    end if
+    if kidOnKid
+        points# = points# + 200#
+    end if
+    if formatFits
+        points# = points# + 80#
+    end if
+    if candidateMs > 0#
+        points# = points# + SchedFloorDiv(60# * toneMs, candidateMs)
+    end if
+    return points# * 65536#
+end function
