@@ -205,6 +205,26 @@ sub main()
     check("members: the window", JfSame(queryValue(r.value, "startIndex"), "200") and JfSame(queryValue(r.value, "enableTotalRecordCount"), "false"))
     check("a member page with a bad id is refused", not JfReqCollectionMembers("x", 0, 10).ok)
 
+    ' ---- Incremental sync: ID-only listings and the changed-since filter ----
+    r = JfReqLibraryItemIds(lib(), 200, 50)
+    shape("item ids", r, "GET", "Items", "authHeader")
+    check("item ids: the same items as the item pages, with no fields", JfSame(queryValue(r.value, "includeItemTypes"), "Movie,Episode") and JfSame(queryValue(r.value, "parentId"), lib()) and JfSame(queryValue(r.value, "recursive"), "true") and queryValue(r.value, "fields") = invalid and queryValue(r.value, "minDateLastSaved") = invalid)
+    check("item ids: no images or user data, and the window", JfSame(queryValue(r.value, "enableImages"), "false") and JfSame(queryValue(r.value, "enableUserData"), "false") and JfSame(queryValue(r.value, "startIndex"), "200") and JfSame(queryValue(r.value, "limit"), "50"))
+    r = JfReqLibrarySeriesIds(lib(), 0, 200)
+    check("series ids are only series", r.ok and JfSame(queryValue(r.value, "includeItemTypes"), "Series") and queryValue(r.value, "fields") = invalid)
+    r = JfReqCollectionIds(0, 100)
+    check("collection ids are box sets with no parent", r.ok and JfSame(queryValue(r.value, "includeItemTypes"), "BoxSet") and queryValue(r.value, "parentId") = invalid and JfSame(queryValue(r.value, "enableTotalRecordCount"), "true"))
+    check("an id listing does not collapse box sets, or their members would read as deleted", JfSame(queryValue(JfReqLibraryItemIds(lib(), 0, 10).value, "collapseBoxSetItems"), "false") and JfSame(queryValue(JfReqLibrarySeriesIds(lib(), 0, 10).value, "collapseBoxSetItems"), "false") and JfSame(queryValue(r.value, "collapseBoxSetItems"), "false"))
+    check("an id listing is bounded like any page", not JfReqLibraryItemIds(lib(), 0, 201).ok and not JfReqLibrarySeriesIds("x", 0, 10).ok and not JfReqCollectionIds(-1, 10).ok)
+    ' The moment is an Integer of seconds, as roDateTime.AsSeconds() gives it.
+    since% = 1798000000
+    for each made in [JfReqLibraryItems(lib(), 0, 10, since%), JfReqLibrarySeries(lib(), 0, 10, since%), JfReqCollections(0, 10, since%)]
+        check("changed since: the UTC moment", made.ok and JfSame(queryValue(made.value, "minDateLastSaved"), "2026-12-23T04:26:40Z") and queryCount(made.value, "minDateLastSaved") = 1)
+    end for
+    check("changed since is left out unless given", queryValue(JfReqLibraryItems(lib(), 0, 10).value, "minDateLastSaved") = invalid and queryValue(JfReqCollections(0, 10).value, "minDateLastSaved") = invalid)
+    ' The headless interpreter short-circuits and/or, so this cannot show a guard that relies on it: JfPushChangedSince checks the type on its own line.
+    check("changed since that is not a time is refused", not JfReqLibraryItems(lib(), 0, 10, -1).ok and not JfReqLibrarySeries(lib(), 0, 10, "2026").ok and not JfReqCollections(0, 10, 1.5).ok)
+
     ' ---- Playback info ----
     caps = JfDeviceCapabilities()
     pb = { startMs: 90000, audioIndex: invalid, subtitleIndex: invalid, forceTranscode: false }

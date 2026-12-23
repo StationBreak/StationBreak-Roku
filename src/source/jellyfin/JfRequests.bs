@@ -181,16 +181,84 @@ function JfNoExtrasQuery() as object
     return [["enableImages", "false"], ["enableUserData", "false"]]
 end function
 
+' Adds `minDateLastSaved` (the changed-since filter of an incremental pass: items the server saved at or after that UTC moment; the server never
+' says when an item was saved, so the caller keeps the moment) when `changedSince` is given, as an Integer of seconds since the Unix epoch, as roDateTime.AsSeconds() gives it. False, and nothing added, when it is given and is not such a number.
+function JfPushChangedSince(query as object, changedSince as dynamic) as boolean
+    if changedSince = invalid
+        return true
+    end if
+    ' Nested: the type is settled before the value is compared (this repo does not lean on and/or short-circuiting).
+    if type(changedSince) <> "Integer" and type(changedSince) <> "roInt" and type(changedSince) <> "roInteger"
+        return false
+    end if
+    if changedSince < 0
+        return false
+    end if
+    moment = CreateObject("roDateTime")
+    moment.FromSeconds(changedSince)
+    ' The date and time only, then "Z": the offset is spelled differently by different firmware ("Z", "+0000"), and the value is UTC either way.
+    query.push(["minDateLastSaved", Left(moment.ToISOString(), 19) + "Z"])
+    return true
+end function
+
+' One page of an ID-only listing: the same items as the listing it shadows, for finding what the server no longer has. No fields are asked for.
+function JfIdListing(query as object) as object
+    for each pair in JfNoExtrasQuery()
+        query.push(pair)
+    end for
+    return JfOk(JfRequest("GET", "Items", query, invalid, "authHeader", invalid))
+end function
+
+' The ids of JfReqLibraryItems' items, one page.
+function JfReqLibraryItemIds(libraryId as dynamic, startIndex as dynamic, limit as dynamic) as object
+    id = JfIdOf(libraryId)
+    if id = invalid or not JfPagingOk(startIndex, limit)
+        return JfFail("Unknown")
+    end if
+    return JfIdListing(JfRecursiveQuery(id, startIndex, limit, JfItemTypes()))
+end function
+
+' The ids of JfReqLibrarySeries' series, one page.
+function JfReqLibrarySeriesIds(libraryId as dynamic, startIndex as dynamic, limit as dynamic) as object
+    id = JfIdOf(libraryId)
+    if id = invalid or not JfPagingOk(startIndex, limit)
+        return JfFail("Unknown")
+    end if
+    return JfIdListing(JfRecursiveQuery(id, startIndex, limit, "Series"))
+end function
+
+' The ids of JfReqCollections' BoxSets, one page (a deleted BoxSet shows nowhere else, Fire ADR-0015).
+function JfReqCollectionIds(startIndex as dynamic, limit as dynamic) as object
+    if not JfPagingOk(startIndex, limit)
+        return JfFail("Unknown")
+    end if
+    return JfIdListing(JfBoxSetQuery(startIndex, limit))
+end function
+
+' The BoxSets the account can see, anywhere (a collection is under no library), then the paging.
+function JfBoxSetQuery(startIndex as integer, limit as integer) as object
+    query = [["recursive", "true"], ["includeItemTypes", "BoxSet"]]
+    for each pair in JfPagedQuery(startIndex, limit)
+        query.push(pair)
+    end for
+    query.push(["collapseBoxSetItems", "false"])
+    return query
+end function
+
 ' GET Items: one page of every Movie and Episode under `libraryId` at any depth, in a stable order, with the fields the rule snapshot
 ' needs (JfItemFields). `libraryId` is the library's id (any spelling of it: it is sent canonical). `startIndex` 0 or more, `limit`
 ' 1 to JfMaxPageSize(). The total (TotalRecordCount) is asked for on the first page only: walk the pages with JfNextPage.
-function JfReqLibraryItems(libraryId as dynamic, startIndex as dynamic, limit as dynamic) as object
+' `changedSince` as JfPushChangedSince reads it (here and on the series and collections pages).
+function JfReqLibraryItems(libraryId as dynamic, startIndex as dynamic, limit as dynamic, changedSince = invalid as dynamic) as object
     id = JfIdOf(libraryId)
     if id = invalid or not JfPagingOk(startIndex, limit)
         return JfFail("Unknown")
     end if
     query = JfRecursiveQuery(id, startIndex, limit, JfItemTypes())
     query.push(["fields", JfItemFields()])
+    if not JfPushChangedSince(query, changedSince)
+        return JfFail("Unknown")
+    end if
     for each pair in JfNoExtrasQuery()
         query.push(pair)
     end for
@@ -198,13 +266,16 @@ function JfReqLibraryItems(libraryId as dynamic, startIndex as dynamic, limit as
 end function
 
 ' GET Items: one page of the Series under `libraryId`, with the fields a rule matches on.
-function JfReqLibrarySeries(libraryId as dynamic, startIndex as dynamic, limit as dynamic) as object
+function JfReqLibrarySeries(libraryId as dynamic, startIndex as dynamic, limit as dynamic, changedSince = invalid as dynamic) as object
     id = JfIdOf(libraryId)
     if id = invalid or not JfPagingOk(startIndex, limit)
         return JfFail("Unknown")
     end if
     query = JfRecursiveQuery(id, startIndex, limit, "Series")
     query.push(["fields", JfSeriesFields()])
+    if not JfPushChangedSince(query, changedSince)
+        return JfFail("Unknown")
+    end if
     for each pair in JfNoExtrasQuery()
         query.push(pair)
     end for
@@ -235,18 +306,17 @@ function JfReqItemDetails(userId as dynamic, itemId as dynamic) as object
 end function
 
 ' GET Items: one page of the BoxSets the account can see, anywhere (a collection is under no library). Only the id and name are read.
-function JfReqCollections(startIndex as dynamic, limit as dynamic) as object
+function JfReqCollections(startIndex as dynamic, limit as dynamic, changedSince = invalid as dynamic) as object
     if not JfPagingOk(startIndex, limit)
         return JfFail("Unknown")
     end if
-    query = [["recursive", "true"], ["includeItemTypes", "BoxSet"]]
-    for each pair in JfPagedQuery(startIndex, limit)
-        query.push(pair)
-    end for
+    query = JfBoxSetQuery(startIndex, limit)
+    if not JfPushChangedSince(query, changedSince)
+        return JfFail("Unknown")
+    end if
     for each pair in JfNoExtrasQuery()
         query.push(pair)
     end for
-    query.push(["collapseBoxSetItems", "false"])
     return JfOk(JfRequest("GET", "Items", query, invalid, "authHeader", invalid))
 end function
 

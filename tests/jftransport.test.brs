@@ -250,6 +250,8 @@ sub main()
 
     ' ---- Which parser reads it ----
     info = "{" + q + "ServerName" + q + ":" + q + "S" + q + "," + q + "Version" + q + ":" + q + "12.0.0" + q + "," + q + "Id" + q + ":" + q + "0123456789abcdef0123456789abcdef" + q + "," + q + "ProductName" + q + ":" + q + "Jellyfin Server" + q + "," + q + "StartupWizardCompleted" + q + ":true}"
+    ids = JfParseAnswer("idsPage", resp(200, "{" + Chr(34) + "Items" + Chr(34) + ":[{" + Chr(34) + "Id" + Chr(34) + ":" + Chr(34) + "0123456789abcdef0123456789abcdef" + Chr(34) + "}]," + Chr(34) + "TotalRecordCount" + Chr(34) + ":1}"), { startIndex: 0, limit: 100 })
+    check("idsPage is read by name, and needs its window", ids.ok and ids.value.ids.count() = 1 and not JfParseAnswer("idsPage", resp(200, "{" + Chr(34) + "Items" + Chr(34) + ":[]," + Chr(34) + "TotalRecordCount" + Chr(34) + ":0}"), {}).ok)
     check("publicInfo", JfParseAnswer("publicInfo", resp(200, info), {}).ok)
     reason("publicInfo on a 404 is not Jellyfin", JfParseAnswer("publicInfo", resp(404, ""), {}), "NotJellyfin")
     reason("authResult on a 401 is a wrong password", JfParseAnswer("authResult", resp(401, ""), {}), "HttpUnauthorized")
@@ -277,7 +279,7 @@ sub main()
     reason("a parser name that is not text", JfParseAnswer(5, resp(200, "{}"), {}), "Unknown")
     reason("a redirect status that reaches a parser", JfParseAnswer("userMe", resp(302, ""), {}), "Redirected")
     reason("too large", JfParseAnswer("userMe", { status: 200, headers: {}, body: "", tooLarge: true }, {}), "ServerError")
-    check("every parser name is listed", JfParserNames().count() = 18)
+    check("every parser name is listed", JfParserNames().count() = 19)
     for each name in JfParserNames()
         check("listed parser " + name + " answers something", type(JfParseAnswer(name, resp(200, "x"), { startIndex: 0, limit: 50, libraryId: "0123456789abcdef0123456789abcdef", asked: "0123456789abcdef0123456789abcdef" })) = "roAssociativeArray")
     end for
