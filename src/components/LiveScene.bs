@@ -144,6 +144,7 @@ sub init()
     m.placeLastSaveMs = invalid
     m.restorePlace = invalid
     m.placeKept = false
+    m.placeJoined = invalid
     m.leaving = false
     m.linkSeen = false
     m.launchPlaceDone = false
@@ -422,7 +423,8 @@ sub onLineup(event as object)
         showChannelCard()
         emitTuned()
         ' The guide may be open over a rebuild (a channel switched off on its About sheet): no banner over it.
-        if not m.guideOpen then showBanner()
+        if not m.guideOpen then showBannerRow(false, m.placeJoined)
+        m.placeJoined = invalid
     end if
     if previous = invalid
         openFirstVisitGuide()
@@ -893,16 +895,17 @@ sub emitTuned()
 end sub
 
 sub showBanner()
-    showBannerRow(false)
+    showBannerRow(false, invalid)
 end sub
 
 ' The banner, with the actions row (the Subtitles chip) only when the viewer asked for it with OK: a flip, a deep link or a guide tune shows the banner
 ' alone. The row is read-only in this slice (nothing on it takes focus). It is empty, and so hidden, when nothing is playing from a session.
-sub showBannerRow(withRow as boolean)
+sub showBannerRow(withRow as boolean, placeJoined as dynamic)
     if m.channel = invalid
         return
     end if
     info = GuideBannerFor(m.lineup, m.channel, sittingNowMs(), m.offsetMinutes)
+    if placeJoined <> invalid then info.joinedText = placeJoined
     info.actionsText = ""
     if withRow
         ' Fire says how far in the viewer joined on the tune banner only, not on the one OK brings up.
@@ -2496,7 +2499,7 @@ function handleKey(key as string, press as boolean) as boolean
         flip("down")
         return true
     else if key = "OK"
-        showBannerRow(true)
+        showBannerRow(true, invalid)
         return true
     else if key = "options"
         return openGuide()
@@ -2926,6 +2929,9 @@ sub launchPlace()
         m.channel = plan.channel
         m.guide.playingChannelId = m.channel.id
         m.restorePlace = plan.place
+        ' A restore counts how far in from the kept place, not the clock (Fire's tunePaused); a kept block already over says nothing.
+        m.placeJoined = ""
+        if plan.place.block.endMs > nowMs then m.placeJoined = GuideJoinedText(plan.place.mediaMs)
     else if plan.action = "clear"
         clearPlace()
     end if

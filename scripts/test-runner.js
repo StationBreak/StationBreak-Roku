@@ -4658,9 +4658,19 @@ section("6p subtitle chip", () => {
   const row = body(live, "showBannerRow");
   record(
     "only an explicit OK shows the actions row; the other banner shows do not",
-    /else if key = "OK"\s+showBannerRow\(true\)/.test(keys) &&
-      /showBannerRow\(false\)/.test(body(live, "showBanner")) &&
-      !/showBannerRow\(true\)/.test(live.replace(keys, "")) &&
+    /else if key = "OK"\s+showBannerRow\(true, invalid\)/.test(keys) &&
+      /showBannerRow\(false, invalid\)/.test(body(live, "showBanner")) &&
+      !/showBannerRow\(true/.test(live.replace(keys, "")) &&
+      /if withRow\s+(?:'[^\n]*\s+)*info\.joinedText = ""/.test(row) &&
+      /if placeJoined <> invalid then info\.joinedText = placeJoined/.test(
+        row,
+      ) &&
+      /m\.placeJoined = GuideJoinedText\(plan\.place\.mediaMs\)/.test(
+        body(live, "launchPlace"),
+      ) &&
+      /emitTuned\(\)[\s\S]*showBannerRow\(false, m\.placeJoined\)\s+m\.placeJoined = invalid/.test(
+        live,
+      ) &&
       row.indexOf('info.actionsText = ""') >= 0 &&
       row.indexOf('info.actionsText = ""') <
         row.indexOf("m.banner.info = info") &&
@@ -8280,7 +8290,7 @@ section("6q component script closure", () => {
   );
   record(
     "the banner reads every field of its info by lookup with a type guard, joins the meta line with middle dots, and hides an empty title",
-    !/\binfo\.(title|subtitle|rangeText|progress|numberText|name|nextText|minutesLeft|label)\b/.test(
+    !/\binfo\.(title|subtitle|rangeText|progress|numberText|name|nextText|minutesLeft|joinedText|label)\b/.test(
       bannerCode,
     ) &&
       [
@@ -8288,6 +8298,7 @@ section("6q component script closure", () => {
         "name",
         "rangeText",
         "minutesLeft",
+        "joinedText",
         "title",
         "subtitle",
         "nextText",

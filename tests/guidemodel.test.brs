@@ -782,7 +782,7 @@ sub main()
     endingBanner = GuideBannerFor(lineupOf(base, now, [halfway]), halfway, base + minutes(1380) - 30000#, -300)
     check("banner: 30 s before the end still says 1 min left (the at-least-1 rule)", endingBanner.minutesLeft = "1 min left")
     check("banner: how far in the viewer joined, in whole minutes, as Fire's BannerText.joined", GuideJoinedText(0#) = "Just started" and GuideJoinedText(59999#) = "Just started" and GuideJoinedText(60000#) = "1 min in" and GuideJoinedText(725000#) = "12 min in")
-    check("banner: a slate and a station break have no joined text", slateBanner.joinedText = "" and breakBanner.joinedText = "" and halfBanner.joinedText <> "")
+    check("banner: a slate and a station break have no joined text", slateBanner.joinedText = "" and breakBanner.joinedText = "" and markedBanner.joinedText = "10 min in")
     midBanner = GuideBannerFor(lineupOf(base, now, [halfway]), halfway, base + minutes(1320 + 10) + 40000#, -300)
     check("banner: a mid-minute now counts the clock's minutes (22:10:40 to 23:00 is 50 min left)", midBanner.minutesLeft = "50 min left")
     ' Fire collapses the title row when there is no title (the banner of a slate, a break or a removed programme): the subtitle moves up into it.
