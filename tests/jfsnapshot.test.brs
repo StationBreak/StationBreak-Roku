@@ -167,6 +167,9 @@ sub main()
     end for
     check("shared names give the same records as one build per item", together.ok and FormatJson(together.value.items) = FormatJson(alone))
     check("shared names keep what they are", FormatJson(together.value.items[1].tidyTags) = FormatJson(["drama", "kids"]) and FormatJson(together.value.items[3].foldedStudios) = FormatJson(["acme", "drama"]) and FormatJson(together.value.items[0].foldedStudios2) = FormatJson(["acme", "drama"]))
+    ' Outside ASCII the fold keeps the case, so a memo that folded its keys would hand the second name the first one's record.
+    memo = PoolNameMemoNew()
+    check("the shared work is kept by the exact name", PoolTagNames([Chr(201), Chr(233)], memo).folded[1] = Chr(233) and PoolStudioNames([Chr(201), Chr(233)], memo).folded[1] = Chr(233))
     check("an id with a newline after it is not canonical", NormaliseId(id32("1") + Chr(10)) = invalid and NormaliseId(id32("1")) = id32("1"))
 
     ' kid-hold-7: the provider ids the Jellyfin lane cleans and the ones the snapshot re-checks follow one rule, and a series answer reaches the bump list.

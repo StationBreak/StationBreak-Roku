@@ -48,14 +48,8 @@ function StrictId(input as string) as dynamic
     if input = invalid
         return invalid
     end if
-    if len(input) <> 32
+    if not CanonicalIdRegex().isMatch(input)
         return invalid
     end if
-    for i = 1 to 32
-        c = Asc(mid(input, i, 1))
-        if not ((c >= 48 and c <= 57) or (c >= 97 and c <= 102))
-            return invalid
-        end if
-    end for
     return input
 end function
