@@ -41,7 +41,36 @@ sub main()
         failure = ServerFailure(reason)
         check(reason + " has its own details and buttons", failure.details = expected[reason][0] and failure.actions.join(",") = expected[reason][1] and failure.message <> "")
     end for
-    check("a refused connection names what to check", ServerFailure("ConnectionRefused").message = "Nothing is accepting connections at that address. Check the port, and that Jellyfin is running.")
+    ' Every message word for word: Fire's error_*_message strings. The one departure is the old server's: this message has no version to name.
+    q = chr(8217)
+    messages = {
+        DnsFailure: "This TV can" + q + "t find a server with that name. Check the spelling, or try the server" + q + "s IP address.",
+        ConnectionRefused: "Nothing is accepting connections at that address. Check the port, and that Jellyfin is running.",
+        NetworkUnreachable: "This TV can" + q + "t reach the network. Check its Wi-Fi or Ethernet connection.",
+        Timeout: "The server didn" + q + "t answer in time. Check that it is turned on and on the same network.",
+        NotJellyfin: "Something answered, but it doesn" + q + "t look like Jellyfin. Check the address and the port.",
+        ServerNotSetUp: "This Jellyfin server hasn" + q + "t finished its first-time setup. Finish setup in a web browser, then try again.",
+        Redirected: "The server sent StationBreak to another address. Enter the address you use in a web browser.",
+        InvalidAddress: "That doesn" + q + "t look like a server address. Use a name or an IP address, with a port if the server needs one.",
+        TlsUntrusted: "This TV doesn" + q + "t trust the server" + q + "s security certificate.",
+        TlsHostnameMismatch: "The server" + q + "s security certificate is for a different name than the one you typed.",
+        TlsCertificateExpired: "The server" + q + "s security certificate has expired, or this TV" + q + "s date and time are wrong. Renew the certificate on the server, or check the TV" + q + "s date and time.",
+        TlsCertificateNotYetValid: "The server" + q + "s security certificate isn" + q + "t valid yet. Check this TV" + q + "s date and time, and the server" + q + "s.",
+        TlsCertificateChanged: "The server" + q + "s security certificate is different from the one this TV trusted before, and it can" + q + "t be verified. Check the certificate on the server.",
+        TlsHandshakeFailed: "This TV could not set up a secure connection. The server may use security settings this TV can" + q + "t use.",
+        NotTls: "That address starts with https, but the server isn" + q + "t using encryption on that port. Check the port.",
+        ServerError: "The server reported a problem. Wait a moment, then try again.",
+        NotFound: "The server answered, but not with what StationBreak expected. Check the address.",
+        HttpForbidden: "The server refused this sign-in. Ask whoever runs it to check that this account and this TV are allowed.",
+        HttpUnauthorized: "Wrong username or password. Check both, then sign in.",
+        UnsupportedVersion: "This Jellyfin server is too old. StationBreak needs 12.0 or newer, so the server needs updating.",
+        Blank: "Type your server" + q + "s address, then choose Test."
+    }
+    check("every kind with details has a pinned message", messages.count() = expected.count())
+    for each reason in messages
+        check(reason + " reads word for word", ServerFailure(reason).message = messages[reason])
+    end for
+    check("an unlisted failure's message", ServerFailure("TransportUnsafe").message = "Something unexpected went wrong. Try again.")
 
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub
