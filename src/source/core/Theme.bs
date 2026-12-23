@@ -128,6 +128,17 @@ end function
 
 ' True when `foldedName` (already through MatcherFold) matches. Anything that is not a matcher matches nothing.
 function MatcherMatches(matcher as object, foldedName as string) as boolean
+    ' Every kind needs the text somewhere in the name, so a name without it is refused first, with one native call: a title anchor asks this of every series and film of the library (#278).
+    if type(matcher) = "roAssociativeArray"
+        wanted = matcher.lookup("folded")
+        if type(wanted) = "String" or type(wanted) = "roString"
+            if len(wanted) > 0
+                if instr(1, foldedName, wanted) = 0
+                    return false
+                end if
+            end if
+        end if
+    end if
     if not MatcherIsMatcher(matcher)
         return false
     end if

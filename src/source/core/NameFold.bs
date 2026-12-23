@@ -196,6 +196,14 @@ function NameFoldTrimmedEnds(parts as object) as string
     return StrictJsonJoin(out)
 end function
 
+' Matches a name NameCleanStudio may change: any code outside printable ASCII (U+0020 to U+007E), or a space at either end. Compiled once per component and kept in `m`.
+function NameCleanNeeded() as object
+    if m.nameCleanNeeded = invalid
+        m.nameCleanNeeded = CreateObject("roRegex", "[^\x20-\x7E]|^ | (?![\s\S])", "")
+    end if
+    return m.nameCleanNeeded
+end function
+
 ' A studio name as the sync stores it, for names cached before that cleaning
 ' existed, so every reader matches the same text whichever version wrote its
 ' cache. Removes C0 and C1 controls, format characters other than ZWJ and ZWNJ
@@ -207,6 +215,10 @@ function NameCleanStudio(text as string) as string
     n = len(text)
     if n > NameFoldMaxStudioChars()
         return ""
+    end if
+    ' Most names are printable ASCII with no space at either end: nothing below would change them, so they are handed back without the walk (#278; it runs for every studio and title of the library).
+    if not NameCleanNeeded().isMatch(text)
+        return text
     end if
     stripped = NameFoldStrippedRanges()
     piece = NameFoldPiece()
