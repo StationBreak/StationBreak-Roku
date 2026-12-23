@@ -1590,11 +1590,6 @@ function GuideTuningInLabel() as string
     return "TUNING IN"
 end function
 
-' How long a banner saying "Tuning in" waits for the picture before it goes anyway: Fire's 20 s PLAYING_TIMEOUT.
-function GuideTuningHoldMs() as integer
-    return 20000
-end function
-
 ' `info` with "Tuning in" turned to "Now", or invalid when it says something else.
 function GuideBannerPictureUp(info as dynamic) as dynamic
     if info = invalid then return invalid
