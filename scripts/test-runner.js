@@ -3263,6 +3263,25 @@ jellyfinSection(
   40,
 );
 
+// 337. The library pick's Stan is wired to the cheer and the screen's mode (the scene is not run headlessly).
+section("4zl3 library pick stan", () => {
+  const scene = fs.readFileSync(
+    path.join(root, "src", "components", "LibraryPickerScene.bs"),
+    "utf-8",
+  );
+  record(
+    "the library pick cheers on the first pick only, and the change screen has no Stan",
+    /m\.stan\.visible = m\.top\.mode <> LibraryPickerModeChange\(\)/.test(
+      scene,
+    ) &&
+      /m\.cheering = m\.stan\.visible and route\.route <> LibraryPickerRouteLoading\(\)/.test(
+        scene,
+      ) &&
+      /StanLibrariesCue\(m\.pk\.phase, m\.cheering\)/.test(scene),
+    "the cheer or the change screen's Stan is no longer wired",
+  );
+});
+
 // 261. Stan's pictures on the setup screens are in the package (the moods StanHostModel names are tested above).
 section("4zl2 setup stan art", () => {
   record(
@@ -4482,6 +4501,19 @@ section("7s sign-in password gate", () => {
       ),
       path.join(root, "tests", "signinpassword.test.brs"),
     );
+    // SignedInScene's key handler alone, renamed so that it can sit beside SignInScene's.
+    const signedInKey = path.join(root, "out", "tests", "signedin.key.brs");
+    fs.writeFileSync(
+      signedInKey,
+      fs
+        .readFileSync(
+          path.join(staging, "components", "SignedInScene.brs"),
+          "utf-8",
+        )
+        .match(/^function onKeyEvent\([\s\S]*?^end function$/m)[0]
+        .replace("onKeyEvent", "signedInKey"),
+    );
+    files.push(signedInKey);
     const out = execFileSync(
       path.join(root, "node_modules", ".bin", "brs"),
       files,
@@ -8526,6 +8558,16 @@ section("6q component script closure", () => {
       "the sync screen no longer shows or clears Stan",
     );
     record(
+      "a new load, and a failure after a finished one, start with no Stan (#366)",
+      /m\.syncWalked = false\s+showSyncScreen\("starting", invalid\)/.test(
+        subOf(scene, "startLibraryLoad"),
+      ) &&
+        /if m\.loadState <> "loading" and m\.loadState <> "choosing" then m\.syncWalked = false\s+m\.loadState = "failed"/.test(
+          subOf(scene, "showLoadFailedCard"),
+        ),
+      "a later failure or a new load can show Stan from the finished one",
+    );
+    record(
       "a tune shows the stand-by card over the loading picture until it plays",
       xml.indexOf('<Video id="video"') < xml.indexOf('<Rectangle id="card"') &&
         /m\.tuneCard = tuning\s+playItem\(session, what, nowMs\)\s+m\.tuneCard = false/.test(
@@ -9023,6 +9065,7 @@ const sectionWeights = {
   "7j jellyfin debug sign-in": 2,
   "7s sign-in password gate": 2,
   "4zl2 setup stan art": 1,
+  "4zl3 library pick stan": 1,
   "7m jellyfin quick connect flow": 2,
   "7k debug sign-in is off by default": 1,
   "7l jellyfin snapshot fetch": 37,

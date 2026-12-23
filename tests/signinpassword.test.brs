@@ -30,9 +30,7 @@ end function
 function fakeButton() as object
     return { text: "", focused: false, setFocus: sub(on)
             m.focused = on
-        end sub, hasFocus: function()
-            return m.focused
-        end function }
+        end sub }
 end function
 
 ' Keeps what is observed, so that pressBack only reaches a handler the scene wired.
@@ -78,12 +76,15 @@ sub reset(profile as object, scheme as string, host as string)
     m.qcCancel = fakeButton()
     m.foundContinue = fakeButton()
     m.foundEdit = fakeButton()
+    m.welcome = { visible: false }
+    m.welcomeButton = fakeButton()
+    m.found = { visible: false }
     m.typed = ""
     m.qcTimer = { control: "" }
     m.qcClock = { totalMilliseconds: function()
             return 0
         end function }
-    m.nodes = { qcCleartext: { text: "" }, qcInstructions: { text: "" } }
+    m.nodes = { qcCleartext: { text: "" }, qcInstructions: { text: "" }, title: { visible: true }, welcomeTitle: {}, welcomeTagline: {}, welcomeBody: {}, foundTitle: {}, foundVersion: {}, foundCleartext: {} }
     m.top = { asking: false, signedIn: false, nodes: m.nodes, setFocus: sub(on)
         end sub, findNode: function(id)
             return m.nodes[id]
@@ -266,6 +267,48 @@ sub main()
     reset(debug, "https", "media.example.com")
     askUsername()
     check("debug, Password chosen for a public host: no form", blocked())
+
+    ' Back closes a dialog with no button, so every step that opens one has to listen for it.
+    reset(release, "https", "media.example.com")
+    showMessage("x", "address")
+    check("a message listens for Back", m.dialog.observed["wasClosed"] = "onMessageClosed")
+    askAddress()
+    onServerAddress()
+    check("the address keyboard listens for Back", m.dialog.observed["wasClosed"] = "onKeyboardClosed")
+    reset(debug, "https", "192.168.1.10")
+    askUsername()
+    check("the user name keyboard listens for Back", m.dialog.observed["wasClosed"] = "onKeyboardClosed")
+    askPassword()
+    check("the password keyboard listens for Back", m.dialog.observed["wasClosed"] = "onKeyboardClosed")
+
+    ' The Quick Connect screen also goes when the flow ends by itself.
+    for each ending in ["Expired", "Denied"]
+        reset(release, "https", "media.example.com")
+        startQuickConnect()
+        finishQuickConnect({ state: ending })
+        check(ending + " hides the Quick Connect screen", not m.qcScreen.visible and m.title.visible and m.step = "message")
+    end for
+
+    reset(release, "https", "media.example.com")
+    startQuickConnect()
+    finishQuickConnect({ state: "SignedIn", auth: {} })
+    check("SignedIn hides the Quick Connect screen", not m.qcScreen.visible and m.title.visible)
+
+    reset(release, "https", "media.example.com")
+    m.info = { name: "Synthetic", version: invalid }
+    showWelcome()
+    check("Stan greets on the welcome screen", m.stan.cue = "welcome")
+    askAddress()
+    check("Stan asks on the server screen", m.stan.cue = "serverIdle")
+    showFound()
+    check("Stan cheers a found server", m.stan.cue = "serverFound")
+
+    reset(release, "https", "media.example.com")
+    m.continueButton = fakeButton()
+    m.switchButton = fakeButton()
+    check("Signed in: right goes to Switch user", signedInKey("right", true) and m.switchButton.focused)
+    check("Signed in: left goes back to Continue", signedInKey("left", true) and m.continueButton.focused)
+    check("Signed in: other keys pass on", not signedInKey("back", true) and not signedInKey("right", false))
 
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub
