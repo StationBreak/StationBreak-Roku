@@ -2,13 +2,28 @@
 
 sub init()
     m.frame = 0
+    m.shown = 0
+    m.settling = false
     m.timer = m.top.findNode("frameTimer")
     m.timer.observeField("fire", "onFrame")
     m.top.observeField("visible", "onVisible")
+    m.top.observeField("settle", "onSettle")
+end sub
+
+' The frames that make up the least time: 7 of 80 ms, the first boundary past 500 ms.
+function SnowLeastFrames() as integer
+    return 7
+end function
+
+sub onSettle()
+    m.settling = true
+    if m.shown >= SnowLeastFrames() then m.top.visible = false
 end sub
 
 sub onVisible()
     if m.top.visible
+        m.shown = 0
+        m.settling = false
         m.timer.control = "start"
     else
         m.timer.control = "stop"
@@ -19,4 +34,6 @@ sub onFrame()
     m.top.getChild(m.frame).visible = false
     m.frame = (m.frame + 1) mod 4
     m.top.getChild(m.frame).visible = true
+    m.shown = m.shown + 1
+    if m.settling and m.shown >= SnowLeastFrames() then m.top.visible = false
 end sub

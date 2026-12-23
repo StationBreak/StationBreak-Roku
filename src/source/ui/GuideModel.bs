@@ -1173,7 +1173,8 @@ function GuideStateKey(model as object, state as object, key as string, playingC
             ' Fire's Back on its Settings sheet: back to the menu, on Settings.
             return { state: GuideMenuStateAt(state, "settings", false), action: none }
         end if
-        if key = "OK" and GuideMenuItem(state) = "channelChange"
+        if (key = "OK" or key = "left" or key = "right") and GuideMenuItem(state) = "channelChange"
+            ' Fire's row: Left and Right choose, OK takes the next; with two choices they all switch.
             return { state: state, action: { kind: "channelChange", channelId: invalid } }
         end if
         if key = "OK" and GuideMenuItem(state) = "about"

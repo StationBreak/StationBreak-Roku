@@ -8300,7 +8300,9 @@ section("6q component script closure", () => {
         ) &&
         /if m\.stan <> invalid and m\.hasStream then showTuneCard\(\)/.test(
           scene,
-        ),
+        ) &&
+        /m\.snow\.settle = true/.test(subOf(scene, "showVideo")) &&
+        !/m\.snow/.test(subOf(scene, "hideStan")),
       "the Video node draws over the card again, or a tune no longer shows the card until the picture plays",
     );
   }

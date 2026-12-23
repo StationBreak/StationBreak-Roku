@@ -529,6 +529,11 @@ sub main()
     check("refresh: a leftover menu entry on a state that is off the menu is not carried", not GuideStateRefresh(demoModel, staleItem, "synthetic-channel-3", demoNow).doesExist("menuItem") and not GuideStateRefresh(demoModel, staleItem, "synthetic-channel-3", demoNow).doesExist("settings"))
     check("menu: the menu is About, Channels, Settings, Exit, and the sheet Changing channel, Libraries, Update library, User guide, Sign out", GuideUpdateChipOn() and GuideMenuItems().count() = 4 and GuideMenuItems()[2] = "settings" and GuideSettingsItems().count() = 5 and GuideSettingsItems()[0] = "channelChange" and GuideSettingsItems()[1] = "libraries" and GuideSettingsItems()[2] = "update" and GuideSettingsItems()[3] = "userGuide" and GuideSettingsItems()[4] = "signOut")
     check("channel change: the row's words and the next value", GuideChannelChangeLabel("stan") = "Changing channel: Stand-by card" and GuideChannelChangeLabel("snow") = "Changing channel: Static" and GuideChannelChangeNext("stan") = "snow" and GuideChannelChangeNext("snow") = "stan")
+    changeRow = GuideStateKey(demoModel, sheet.state, "up", "synthetic-channel-3", demoNow).state
+    for each key in ["OK", "left", "right"]
+        changed = GuideStateKey(demoModel, changeRow, key, "synthetic-channel-3", demoNow)
+        check("channel change: " + key + " on the row switches it and stays", changed.action.kind = "channelChange" and GuideMenuItem(changed.state) = "channelChange" and GuideSettingsOpen(changed.state))
+    end for
     check("menu: with the chip off the sheet is Changing channel, Libraries, User guide, Sign out", GuideSettingsItemsFor(false).count() = 4 and GuideSettingsItemsFor(false)[2] = "userGuide" and GuideSettingsItemsFor(true).count() = 5)
     toChannels = GuideStateKey(demoModel, toSettings.state, "up", "synthetic-channel-3", demoNow)
     check("menu: Up from Settings moves to Channels", GuideMenuItem(toChannels.state) = "channels" and toChannels.action.kind = "none")
