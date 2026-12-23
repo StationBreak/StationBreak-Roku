@@ -1,0 +1,60 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The viewer's settings that Fire keeps per device, not per account: one registry value each, under its own name, in a section of
+' their own, so sign-out leaves them. The callers pass the section (ViewerPrefsOpen()); only Exists, Read, Write and Flush are used.
+
+function ViewerPrefsSectionName() as string
+    return "stationbreak.prefs"
+end function
+
+function ViewerPrefsOpen() as object
+    return CreateObject("roRegistrySection", ViewerPrefsSectionName())
+end function
+
+' The values of the setting `name`, its default first, or invalid for a name that is not a setting.
+function ViewerPrefValues(name as string) as dynamic
+    if name = "theme"
+        return ["Dark", "Light"]
+    else if name = "screenFit"
+        return ["Safe", "Edge"]
+    else if name = "channelChange"
+        return ["stan", "snow"]
+    else if name = "volumeLevelling"
+        return ["true", "false"]
+    end if
+    return invalid
+end function
+
+' The stored value of `name`; its default when nothing or an unknown value is stored; "" for a name that is not a setting.
+function ViewerPrefRead(section as object, name as string) as string
+    values = ViewerPrefValues(name)
+    if values = invalid
+        return ""
+    end if
+    if section.Exists(name)
+        stored = section.Read(name)
+        for each value in values
+            if stored = value
+                return value
+            end if
+        end for
+    end if
+    return values[0]
+end function
+
+' Stores and flushes `value`. False, with nothing written, for an unknown name or value; false too when the registry refuses it.
+function ViewerPrefWrite(section as object, name as string, value as string) as boolean
+    values = ViewerPrefValues(name)
+    if values = invalid
+        return false
+    end if
+    for each known in values
+        if value = known
+            if not section.Write(name, value)
+                return false
+            end if
+            return section.Flush()
+        end if
+    end for
+    return false
+end function
