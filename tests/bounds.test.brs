@@ -147,6 +147,24 @@ sub ceilingTests(catalog as object)
     is("catalog leftovers", ChannelCeilingOf(leftovers("b", 99, "R"), catalog), "TV-14")
     is("retired leftovers keep the stored one", ChannelCeilingOf(leftovers("old", 199, "PG-13"), catalog), "PG-13")
     is("unreadable", ChannelCeilingOf({}, catalog), "PG")
+    ' The catalog governs where no band or kid cap could give the same answer: above 99, with a stored ceiling that differs.
+    moved = starter("teen", 310)
+    moved.source.rules.maxRating = "R"
+    is("an unedited starter takes the recipe's, not the stored one", ChannelCeilingOf(moved, catalog), "TV-14")
+    moved.source.rules.maxRating = invalid
+    is("nor a stored none", ChannelCeilingOf(moved, catalog), "TV-14")
+    moved.source.edited = true
+    is("an edited one keeps the stored none", ChannelCeilingOf(moved, catalog), invalid)
+    is("leftovers take the catalog's", ChannelCeilingOf(leftovers("b", 199, "R"), catalog), "TV-14")
+    is("its none included", ChannelCeilingOf(leftovers("c", 199, "PG"), catalog), invalid)
+    bare = chan("leftovers:gone", 40, { kind: "custom", rules: rulesWith("R", false) })
+    is("a retired leftovers ID is built-in", ChannelCeilingOf(bare, catalog), "PG")
+    bare.id = "starter:"
+    is("so is a bare prefix", ChannelCeilingOf(bare, catalog), "PG")
+    read = RulesReadText(("{'formatVersion':1,'seed':'0','sources':[{'type':'genre','name':'drama'}],'maxRating':'PG','stationbreakAdult':true,'timing':{'broadcastDay':{'utcOffsetMinutes':0}}}").replace("'", Chr(34)))
+    fromText = custom(600, "PG", false)
+    fromText.source.rules = read.rules
+    is("the mark as the rules reader keeps it", ChannelFloorBand(fromText, catalog), "general")
     is("a kid channel with no stored ceiling", ChannelCeilingOf(custom(20, invalid, false), catalog), "PG")
     broken = custom(150, "R", false)
     broken.source.delete("rules")
@@ -219,6 +237,8 @@ sub explicitOnlyTests()
     excluding = RulesReadText(("{'formatVersion':1,'seed':'0','sources':[{'type':'genre','name':'drama'}],'exclusions':[{'type':'genre','name':'romance'}],'timing':{'broadcastDay':{'utcOffsetMinutes':0}}}").replace("'", Chr(34))).rules
     romance = TestSnapshotOf([{ id: id1, kind: "movie", libraryId: library, officialRating: "XXX", genres: ["Romance"], tags: [], studios: [] }], [], [])
     is("an exclusion still drops an explicit title", PoolEvaluateUnder(excluding, romance, "explicitOnly").value.items.count(), 0)
+    capped = RulesReadText(("{'formatVersion':1,'seed':'0','sources':[{'type':'genre','name':'drama'}],'maxRating':'PG','timing':{'broadcastDay':{'utcOffsetMinutes':0}}}").replace("'", Chr(34))).rules
+    is("a ceiling still applies", PoolEvaluateUnder(capped, snapshot, "explicitOnly").value.items.count(), 0)
     is("grown-up does not take the explicit one", PoolEvaluateUnder(rules, snapshot, "grownUp").value.items.count(), 1)
     is("leftovers refuses the policy", LeftoversPool(snapshot, {}, invalid, "explicitOnly").ok, false)
     is("a wrong case is still refused", PoolEvaluateUnder(rules, snapshot, "ExplicitOnly").ok, false)

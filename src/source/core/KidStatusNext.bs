@@ -61,7 +61,7 @@ function KidStatusNextPolicyOfRecipe(recipe as dynamic, catalog as object) as st
 end function
 
 ' The recipe key of a built-in channel: from its source, or, for a retired recipe's channel (custom with a `starter:` or
-' `leftovers:` ID), from the ID. Invalid for a viewer's own channel.
+' `leftovers:` ID), from the ID ("" for a bare prefix, as LineupIds.recipeKeyOf). Invalid for a viewer's own channel.
 function KidStatusNextRecipeKeyOf(channel as object) as dynamic
     key = KidStatusKeyOf(channel.source)
     if key <> invalid or not LineupSourceIs(channel.source, "custom")
@@ -72,7 +72,7 @@ function KidStatusNextRecipeKeyOf(channel as object) as dynamic
         return invalid
     end if
     for each prefix in [LineupStarterId(""), LineupLeftoversId("")]
-        if RulesStrEq(left(id, len(prefix)), prefix) and len(id) > len(prefix)
+        if RulesStrEq(left(id, len(prefix)), prefix) and len(id) >= len(prefix)
             return mid(id, len(prefix) + 1)
         end if
     end for

@@ -42,7 +42,7 @@ function PoolPolicyApprovedIsUnrated(policy as dynamic) as boolean
     return true
 end function
 
-' Whether `policy` is one of the four.
+' Whether `policy` is one of the four (not ExplicitOnly, which only PoolEvaluateUnder takes).
 function PoolPolicyKnown(policy as dynamic) as boolean
     if not RatingIsString(policy)
         return false
