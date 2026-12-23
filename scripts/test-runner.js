@@ -3352,7 +3352,7 @@ jellyfinSection(
 jellyfinSection(
   "4zf4 seasons",
   "seasons",
-  ["core/LineupDefaults", "core/Timeline", "core/Season"],
+  ["core/LineupDefaults", "core/Timeline", "core/Season", "jellyfin/JfWire"],
   "season.test.brs",
   39,
 );
