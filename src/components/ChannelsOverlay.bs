@@ -12,6 +12,7 @@ sub paint()
     m.theme = ViewerPrefRead(ViewerPrefsOpen(), "theme")
     BrandPaint(m.top, ChannelsOverlayColours(), m.theme)
     m.panelMark.initialsColor = BrandColor("text", m.theme)
+    m.panelMark.tint = BrandMarkTint(m.theme)
 end sub
 
 sub init()
@@ -181,6 +182,7 @@ sub drawEntry(entry as object, slot as object, focused as boolean, selected as b
     slot.number.color = text
     ' Fire's list row: the number, the mark (its logo, else the initials of the name), then the name and the labels. The mark is a 100 x 56 box in the 56 px of the row.
     slot.mark.initialsColor = text
+    slot.mark.tint = BrandMarkTint(m.theme)
     slot.mark.markKey = entry.markKey
     slot.mark.initials = entry.initials
     slot.name.text = entry.name

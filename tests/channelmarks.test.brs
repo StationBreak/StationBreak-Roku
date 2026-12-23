@@ -185,6 +185,7 @@ sub Main()
     ' ---- the bands
     check("band: the edges", MarkBandOf(0) = "kids" and MarkBandOf(-5) = "kids" and MarkBandOf(1) = "kids" and MarkBandOf(99) = "kids" and MarkBandOf(100) = "general" and MarkBandOf(199) = "general" and MarkBandOf(200) = "drama")
     check("band: the later bands", MarkBandOf(399) = "genre" and MarkBandOf(400) = "world" and MarkBandOf(500) = "premium" and MarkBandOf(599) = "premium" and MarkBandOf(600) = "beyond" and MarkBandOf(1000) = "beyond")
+    check("name: the mono render beside a colour one", MarkMonoUri("pkg:/images/channelmarks/sl_002_little-farm_64dp.png") = "pkg:/images/channelmarks/sl_002_little-farm_mono_64dp.png")
 
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

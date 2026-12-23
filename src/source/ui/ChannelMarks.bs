@@ -131,7 +131,7 @@ function MarkAssetsFolder() as string
     return "pkg:/images/channelmarks/"
 end function
 
-' The index of the bundled marks from a listing of the folder: { <key>: <file name> } for the colour 64 dp files only (the one render a 1080p Roku draws). A name goes in only through MarkFileParts (the strict accept
+' The index of the bundled marks from a listing of the folder: { <key>: <file name> } for the colour 64 dp files only (Light swaps in the mono twin, MarkMonoUri). A name goes in only through MarkFileParts (the strict accept
 ' path: nothing else is ever turned into an asset path), so a stray file, a mono or 48 dp render, or a name with a path in it is left out. The first file of a key (in sorted order) wins; the list may be an roList or an array.
 function MarkIndexOfNames(names as dynamic) as object
     index = {}
@@ -182,6 +182,11 @@ function MarkUriOf(index as dynamic, key as dynamic) as dynamic
         return invalid
     end if
     return MarkAssetsFolder() + index[key]
+end function
+
+' The mono render (every fill white, for tinting) beside a colour render's URI, which ends "_64dp.png". The package has one for every mark (test 6r).
+function MarkMonoUri(colourUri as string) as string
+    return Left(colourUri, Len(colourUri) - Len("_64dp.png")) + "_mono_64dp.png"
 end function
 
 ' ---- the mark key of a channel (LineupViews.kt ChannelSource.recipeKey()) ----

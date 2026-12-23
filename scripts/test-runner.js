@@ -6247,10 +6247,17 @@ section("6r channel marks assets", () => {
     else if (line !== "") record("manifest line is well formed", false, line);
   }
   const pattern = /^sl_(\d{3})_([a-z0-9-]+)_64dp\.png$/;
-  const parts = names.map((n) => pattern.exec(n) || []);
+  // Each mark has a colour render and a mono one (tinted in Light).
+  const colour = names.filter((n) => !n.endsWith("_mono_64dp.png"));
+  const monoMissing = colour.filter(
+    (n) => !names.includes(n.replace("_64dp.png", "_mono_64dp.png")),
+  );
+  const parts = colour.map((n) => pattern.exec(n) || []);
   record(
-    `there are ${MARKS_EXPECTED} marks, every name is sl_<NNN>_<key>_64dp.png, no key and no number repeats and the folder holds plain files only`,
-    names.length === MARKS_EXPECTED &&
+    `there are ${MARKS_EXPECTED} marks, every name is sl_<NNN>_<key>_64dp.png with a _mono one beside it, no key and no number repeats and the folder holds plain files only`,
+    colour.length === MARKS_EXPECTED &&
+      names.length === 2 * MARKS_EXPECTED &&
+      monoMissing.length === 0 &&
       listed.problems.length === 0 &&
       parts.every((p) => p[2] !== undefined) &&
       new Set(parts.map((p) => p[2])).size === MARKS_EXPECTED &&
@@ -8220,6 +8227,18 @@ section("6q component script closure", () => {
         /m\.logo\.uri = uri/.test(mark) &&
         /else\s+m\.logo\.uri = ""/.test(mark) &&
         /uri = MarkUriOf\(m\.index, m\.top\.markKey\)/.test(mark) &&
+        // Light: the mono render, tinted, on every mark the guide and Channels own (the banner stays Dark).
+        /if m\.top\.tint <> "" then uri = MarkMonoUri\(uri\)/.test(mark) &&
+        // What onTint needs on a reused node: the render it came from, and the way back to no tint.
+        /m\.uri = uri/.test(mark) &&
+        /m\.logo\.blendColor = m\.noTint/.test(mark) &&
+        /m\.logo\.blendColor = m\.top\.tint\s+if uri <> invalid then uri = MarkMonoUri\(uri\)/.test(
+          mark,
+        ) &&
+        (guide.match(/\.tint = BrandMarkTint\(m\.theme\)/g) || []).length ===
+          2 &&
+        (channels.match(/\.tint = BrandMarkTint\(m\.theme\)/g) || []).length ===
+          2 &&
         noPath(mark) &&
         noPath(guide) &&
         noPath(banner) &&

@@ -103,6 +103,12 @@ function BrandRoles(theme as string) as object
     return roles
 end function
 
+' Fire's GuideColors.markTint: the channel marks are drawn in ink in Light, and in their own colours ("") in Dark.
+function BrandMarkTint(theme as string) as string
+    if theme = "Light" then return BrandInk()
+    return ""
+end function
+
 ' Colours a component's nodes for a theme: `specs` is { nodeId: spec }.
 sub BrandPaint(top as object, specs as object, theme as string)
     for each id in specs
