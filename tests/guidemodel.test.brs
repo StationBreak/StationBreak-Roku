@@ -743,12 +743,11 @@ sub main()
     check("rows: a number that is not an integer is a whole number at the guide's boundary, so the model builds and sorts", oddModel.rows.count() = 3 and oddModel.rows[0].number = 0 and oddModel.rows[1].number = 0 and oddModel.rows[2].number = 8)
     check("banner: a starter's mark key and the initials of its name", markedBanner.markKey = "sing-along" and markedBanner.initials = "SS")
     check("banner: a channel with no identity has no mark key and still has initials", banner.markKey = invalid and banner.initials <> "")
-    check("banner: the mark's shift moves the name right, in the same limits", GuideBannerMarkShift() = 112 and GuideBannerNameXWithMark(invalid) = 290 + 112 and GuideBannerNameXWithMark(500) = GuideBannerNameX(500) + 112 and GuideBannerNameXWithMark(5000) = 560 + 112)
+    check("banner: the mark's shift is its 100 px box and the gap", GuideBannerMarkShift() = 112)
     plainLines = GuideDetailLines(0)
     shiftedLines = GuideDetailLines(GuideBannerMarkShift())
     check("detail lines: without the mark they are where they always were, ending at 796, 1136 and 1136", plainLines.channelLine.x = 96 and plainLines.channelLine.x + plainLines.channelLine.width = 796 and plainLines.title.x + plainLines.title.width = 1136 and plainLines.subtitle.x + plainLines.subtitle.width = 1136)
     check("detail lines: with the mark they start 112 px right and keep the same right edges (the channel line stays clear of the clock at 800)", shiftedLines.channelLine.x = 208 and shiftedLines.channelLine.x + shiftedLines.channelLine.width = 796 and shiftedLines.title.x + shiftedLines.title.width = 1136 and shiftedLines.subtitle.x + shiftedLines.subtitle.width = 1136 and shiftedLines.channelLine.x + shiftedLines.channelLine.width < 800)
-    check("banner: the name still has room before the range label", GuideBannerNameWidth(GuideBannerNameXWithMark(5000)) >= 360)
     check("banner: what is on", banner.title <> "" and instr(1, banner.title, "Synthetic") > 0)
     check("banner: a time range with Fire's en dash", instr(1, banner.rangeText, " " + Chr(8211) + " ") > 0)
     check("banner: progress is a fraction", banner.progress >= 0# and banner.progress < 1#)
@@ -784,34 +783,30 @@ sub main()
     blankItems = testItems()
     blankItems[hid(4)] = { title: "An Episode", kind: "episode", seriesName: "", season: 1, episode: 2, runtimeMs: 0#, overview: "" }
     blankBanner = GuideBannerFor({ channels: [blankSeries], items: blankItems }, blankSeries, base + minutes(1340), -300)
-    check("banner: a blank title with an episode line has no title row and a subtitle", blankBanner.title = "" and blankBanner.subtitle = "S1 E2 " + Chr(183) + " An Episode" and not GuideBannerHasTitle(blankBanner.title) and GuideBannerSubtitleY(blankBanner.title) = 868)
-    ' The banner's number label is as wide as its text (Fire: the number is a Text with no fixed width, then a gap, then the name; CableBanner.kt BannerRow 330-350), so a 3-digit number such as 110, 130 or 999 is never cut at 150 px; the name starts after the measured
-    ' width plus the gap and takes the room up to the range label (x 1060, with a 12 px gap), never overlapping either.
-    nameXRows = [["2 digits (a measured 100 px): the name never moves left of where it always was", 100, 290], ["a number as wide as the old 150 px slot", 150, 290], ["3 digits at 190 px", 190, 330], ["3 digits at 240 px", 240, 380], ["4 digits at 300 px", 300, 440], ["a huge width is clamped (the name keeps 488 px at the least)", 900, 560], ["a width of 0 (not laid out yet) is the old default", 0, 290], ["a negative width", -5, 290], ["a fractional width rounds up", 150.2!, 291]]
-    for each row in nameXRows
-        check("banner name x: " + row[0], GuideBannerNameX(row[1]) = row[2])
-    end for
-    check("banner name x: a width that is not a number is the old default", GuideBannerNameX(invalid) = 290 and GuideBannerNameX("150") = 290)
-    check("banner name width: from its x up to 12 px before the range label (x 1060)", GuideBannerNameWidth(290) = 758 and GuideBannerNameWidth(380) = 668 and GuideBannerNameWidth(560) = 488)
-    ' Over every width from 0 to 420 px (the clamp above 420 only bounds the right-hand side: at 900 the name starts at 560 and ends at the range label, even though it no longer follows the number).
-    overlapOk = true
-    for each w in [0, 60, 100, 150, 190, 240, 300, 420]
-        x = GuideBannerNameX(w)
-        if (x + GuideBannerNameWidth(x) > 1048) or (w > 150 and x < 128 + w) or (x < 290)
-            overlapOk = false
-        end if
-    end for
-    check("banner: for every number width up to 420 px the name starts after the number (and never left of 290) and ends before the range label", overlapOk and GuideBannerNameX(900) + GuideBannerNameWidth(GuideBannerNameX(900)) = 1048)
-    check("banner title rule: only a non-empty text is a title (invalid and other types are not); Fire does not trim, so a whitespace-only title is a title", GuideBannerHasTitle("T") and not GuideBannerHasTitle("") and not GuideBannerHasTitle(invalid) and not GuideBannerHasTitle(5) and GuideBannerHasTitle(" ") and GuideBannerSubtitleY(" ") = 914)
+    check("banner: a blank title with an episode line has no title row and a subtitle", blankBanner.title = "" and blankBanner.subtitle = "S1 E2 " + Chr(183) + " An Episode" and not GuideBannerHasTitle(blankBanner.title) and blankBanner.label = "NOW")
+    ' The row is placed over measured widths (Fire's BannerRow and MetaLine at 2 px a dp).
+    widths = { number: 40, name: 500, label: 60, episode: 300, tail: 250 }
+    named = GuideBannerLayout(widths, true, true, true)
+    check("banner layout: the name follows the number, at most 280 wide, and the column follows the name", named.nameX = 304 and named.nameWidth = 280 and named.titleX = 612)
+    check("banner layout: Next keeps the right 560, the column stops before it", named.titleX + named.titleWidth = 1200)
+    check("banner layout: label, episode, then slot and minutes on one line", named.episodeX = 672 and named.episodeWidth = 278 and named.tailX = 950 and named.tailWidth = 250)
+    logo = GuideBannerLayout(widths, false, true, false)
+    check("banner layout: with a logo the column follows the number, and with no Next it runs to the edge", logo.titleX = 316 and logo.titleX + logo.titleWidth = 1792 and logo.episodeWidth = 300)
+    long = GuideBannerLayout({ number: 40, name: 0, label: 60, episode: 2000, tail: 250 }, false, true, true)
+    check("banner layout: the episode gives way first", long.tailWidth = 250 and long.tailX + long.tailWidth = 1200)
+    untitled = GuideBannerLayout(widths, false, false, false)
+    check("banner layout: no title, the meta line takes the middle", logo.metaY = 982 and untitled.metaY = 956)
+    unmeasured = GuideBannerLayout({ number: invalid, name: "x", label: -1, episode: 0, tail: 0# / 0# }, true, true, false)
+    check("banner layout: a width not laid out yet is its fallback", unmeasured.nameX = 296 and unmeasured.nameWidth = 280 and unmeasured.episodeX = unmeasured.titleX and unmeasured.tailWidth = 0 and GuideBannerWidth(10.2!, 0) = 11)
+    check("banner title rule: only a non-empty text is a title (invalid and other types are not); Fire does not trim, so a whitespace-only title is a title", GuideBannerHasTitle("T") and not GuideBannerHasTitle("") and not GuideBannerHasTitle(invalid) and not GuideBannerHasTitle(5) and GuideBannerHasTitle(" "))
     ' The banner's bar fill is read defensively: a number from 0 to 1 is a fraction of the track, anything else (missing, a string, out of range, NaN) is no fill.
     fillRows = [["half", 0.5#, 832], ["empty", 0#, 0], ["full", 1#, 1664], ["a Float fraction", 0.25!, 416], ["above 1 is none", 1.5#, 0], ["below 0 is none", -0.5#, 0], ["invalid is none", invalid, 0], ["a string is none", "0.5", 0], ["NaN is none", 0# / 0#, 0]]
     for each row in fillRows
         check("banner fill: " + row[0], GuideBannerFill(row[1], 1664) = row[2])
     end for
-    check("banner rows: with a title the subtitle sits under it, with none it takes the title's place", GuideBannerSubtitleY("Title") = 914 and GuideBannerSubtitleY("") = 868 and GuideBannerSubtitleY(invalid) = 868)
     check("banner: nothing next when nothing follows", GuideBannerFor(lineupOf(base, now, [halfway]), halfway, base + minutes(1400), -300).nextText = "")
     nothing = GuideBannerFor(lineupOf(base, now, [halfway]), halfway, base + minutes(100), -300)
-    check("banner: no block now is a blank card", nothing.title = "" and nothing.numberText = "01" and nothing.minutesLeft = "")
+    check("banner: no block now is a blank card", nothing.title = "" and nothing.label = "" and nothing.numberText = "01" and nothing.minutesLeft = "")
     check("banner linger is 4 seconds (the reference's LiveTimings.bannerLinger)", GuideBannerLingerMs() = 4000)
     check("flip settle is 400 ms (the reference's LiveTimings.flipSettle)", GuideFlipSettleMs() = 400)
 

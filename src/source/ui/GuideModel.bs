@@ -1502,27 +1502,6 @@ function GuideBannerFill(progress as dynamic, fullPx as integer) as integer
     return 0
 end function
 
-' The banner's number label is as wide as its text (Fire's number is a Text with no fixed width: CableBanner.kt BannerRow); the name starts after the measured width and a 12 px gap (from the number's x, 128), but never left of 290, where it always was
-' (so a 2-digit number leaves the layout as it was) and never right of 560. A width that is not a number, or not laid out yet (0), gives 290. The scene measures after the text is laid out (see ChannelBanner.bs) and measures again after a short delay.
-function GuideBannerNameX(numberWidth as dynamic) as integer
-    kind = type(numberWidth)
-    if kind <> "Integer" and kind <> "roInt" and kind <> "roInteger" and kind <> "Float" and kind <> "roFloat" and kind <> "Double" and kind <> "roDouble"
-        return 290
-    end if
-    width = 0# + numberWidth
-    if width <= 0# or width - width <> 0#
-        return 290
-    end if
-    x = 128 + Int(width + 0.999#) + 12
-    if x < 290
-        return 290
-    end if
-    if x > 560
-        return 560
-    end if
-    return x
-end function
-
 ' Where the guide's three detail lines (the channel line, the title, the subtitle) start and how wide they are when the channel box's mark is `shift` px wide (0 without it): they move right by the shift and keep their right edges, the channel
 ' line's at 796 (the clock label starts at 800), the title's and the subtitle's at 1136. { channelLine, title, subtitle }, each { x, width }.
 function GuideDetailLines(shift as integer) as object
@@ -1538,17 +1517,7 @@ function GuideBannerMarkShift() as integer
     return 112
 end function
 
-' Where the banner's name starts with the mark before the number: GuideBannerNameX plus the mark's shift, never right of 672 (560 plus the shift: the range label starts at 1060).
-function GuideBannerNameXWithMark(numberWidth as dynamic) as integer
-    return GuideBannerNameX(numberWidth) + GuideBannerMarkShift()
-end function
-
-' The name label's width: from its x up to 12 px before the range label (x 1060). The x is at most 672 with the mark (560 plus its 112 px shift, GuideBannerNameXWithMark), so this is at least 376.
-function GuideBannerNameWidth(nameX as integer) as integer
-    return 1048 - nameX
-end function
-
-' Whether a banner title is shown: a non-empty text (an invalid or other-typed title is none). The ONE rule for the title label's visibility and for where the subtitle sits.
+' Whether a banner title is shown: a non-empty text (an invalid or other-typed title is none).
 function GuideBannerHasTitle(title as dynamic) as boolean
     if GuideIsString(title)
         return title <> ""
@@ -1556,12 +1525,40 @@ function GuideBannerHasTitle(title as dynamic) as boolean
     return false
 end function
 
-' Where the banner's subtitle sits: under the title, or in the title's own place when there is no title (Fire collapses that row: the banner of a slate, a station break or a removed programme has none).
-function GuideBannerSubtitleY(title as dynamic) as integer
-    if GuideBannerHasTitle(title)
-        return 914
+' A measured label width: a number above 0 rounded up, else `fallback` (not laid out yet, or not a number).
+function GuideBannerWidth(width as dynamic, fallback as integer) as integer
+    kind = type(width)
+    if kind <> "Integer" and kind <> "roInt" and kind <> "roInteger" and kind <> "Float" and kind <> "roFloat" and kind <> "Double" and kind <> "roDouble"
+        return fallback
     end if
-    return 868
+    value = 0# + width
+    if value <= 0# or value - value <> 0#
+        return fallback
+    end if
+    return Int(value + 0.999#)
+end function
+
+' Where the banner's row puts its texts (Fire's BannerRow and MetaLine, CableBanner.kt, at 2 px a dp on the 1728 px strip from x 96): after the mark come the number (from x 248), the name when no logo says which channel this is (at most 280),
+' then the column with the title over one meta line (label, episode, slot and minutes left); "Next" keeps 560 at the right. `widths` holds the measured { number, name, label, episode, tail }. The episode gives way first when the meta line is long.
+function GuideBannerLayout(widths as object, hasName as boolean, hasTitle as boolean, hasNext as boolean) as object
+    numberEnd = 248 + GuideBannerWidth(widths.lookup("number"), 32)
+    nameX = numberEnd + 16
+    nameWidth = GuideBannerWidth(widths.lookup("name"), 280)
+    if nameWidth > 280 then nameWidth = 280
+    titleX = numberEnd + 28
+    if hasName then titleX = nameX + nameWidth + 28
+    right = 1792
+    if hasNext then right = 1200
+    episodeX = titleX + GuideBannerWidth(widths.lookup("label"), 0)
+    room = right - episodeX
+    tailWidth = GuideBannerWidth(widths.lookup("tail"), 0)
+    if tailWidth > room then tailWidth = room
+    episodeWidth = GuideBannerWidth(widths.lookup("episode"), 0)
+    if episodeWidth > room - tailWidth then episodeWidth = room - tailWidth
+    layout = { nameX: nameX, nameWidth: nameWidth, titleX: titleX, titleWidth: right - titleX, titleY: 928, metaY: 982, episodeX: episodeX, episodeWidth: episodeWidth, tailX: episodeX + episodeWidth, tailWidth: tailWidth }
+    ' Fire's column is centred: with no title (a slate, a break, a removed programme) the meta line takes the middle.
+    if not hasTitle then layout.metaY = 956
+    return layout
 end function
 
 function GuideBannerFor(lineup as object, channel as object, nowMs as double, utcOffsetMinutes as integer) as object
@@ -1574,6 +1571,7 @@ function GuideBannerFor(lineup as object, channel as object, nowMs as double, ut
         subtitle: "",
         rangeText: "",
         minutesLeft: "",
+        label: "",
         progress: 0#,
         nextText: ""
     }
@@ -1601,6 +1599,7 @@ function GuideBannerFor(lineup as object, channel as object, nowMs as double, ut
         banner.title = onAir.title
     end if
     banner.subtitle = onAir.subtitle
+    banner.label = "NOW"
     ' Every airing's slot and progress, as Fire's banner draws them (bannerFor passes the block's times unchanged; BannerStrip, MetaLine and ProgressLine have no slate or break case).
     banner.rangeText = GuideRangeText(onAir.startMs, onAir.endMs, utcOffsetMinutes)
     ' Fire's BannerText.minutesLeft: the clock's minutes to the end counted from now (an airing on air has start <= now, so Fire's maxOf(now, start) is now), 1 min at the least.

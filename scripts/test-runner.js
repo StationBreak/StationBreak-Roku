@@ -7740,12 +7740,7 @@ section("6q component script closure", () => {
           2 &&
         // the one shift every layout uses: the banner's number sits at 128 + it, its name label starts at 290 + it, the guide's detail lines at 96 + it, the Channels panel's title at 24 + it inside the panel
         shift === 112 &&
-        new RegExp(
-          `<Label id="number" translation="\\[${128 + shift}, 796\\]"`,
-        ).test(bannerXml) &&
-        new RegExp(
-          `<Label id="name" translation="\\[${290 + shift}, 806\\]"`,
-        ).test(bannerXml) &&
+        /<Label id="number" translation="\[248, 954\]"/.test(bannerXml) &&
         new RegExp(
           `titleX = x \\+ 24 \\+ ${shift}\\s+titleWidth = 596 - ${shift}`,
         ).test(channels)
@@ -8192,9 +8187,8 @@ section("6q component script closure", () => {
     "utf-8",
   );
   record(
-    "the banner reads every field of its info by lookup with a type guard, shows the minutes left after the slot, and decides the title label and the subtitle's place by the one title rule",
-    // no dot read of the info record: a missing or wrong-typed field is empty text or no fill, never an error
-    !/\binfo\.(title|subtitle|rangeText|progress|numberText|name|nextText|minutesLeft)\b/.test(
+    "the banner reads every field of its info by lookup with a type guard, joins the meta line with middle dots, and hides an empty title",
+    !/\binfo\.(title|subtitle|rangeText|progress|numberText|name|nextText|minutesLeft|label)\b/.test(
       bannerCode,
     ) &&
       [
@@ -8205,34 +8199,19 @@ section("6q component script closure", () => {
         "title",
         "subtitle",
         "nextText",
+        "label",
       ].every((key) =>
         new RegExp(`bannerText\\(info, "${key}"\\)`).test(bannerCode),
       ) &&
-      /GuideBannerFill\(info\.lookup\("progress"\), 1664\)/.test(bannerCode) &&
+      /GuideBannerFill\(info\.lookup\("progress"\), 1724\)/.test(bannerCode) &&
       /\bbannerText\b[\s\S]*info\.lookup\(key\)/.test(bannerCode) &&
-      // one rule decides the title label and the subtitle's place, from the same variable (read by lookup)
-      /(\w+) = info\.lookup\("title"\)/.test(bannerCode) &&
-      /m\.title\.visible = GuideBannerHasTitle\((\w+)\)[\s\S]*GuideBannerSubtitleY\(\1\)/.test(
-        bannerCode,
-      ) &&
-      /rangeText \+ " " \+ Chr\(183\) \+ " " \+ minutesLeft/.test(bannerCode) &&
-      /<Label id="title" translation="\[128, 868\]"/.test(bannerNodes) &&
-      /<Label id="subtitle" translation="\[128, 914\]"/.test(bannerNodes),
-    "the banner reads a field of its info with a dot, not a type-guarded lookup, drops the minutes left or its middle dot, or the title label and the subtitle's place are not decided by one rule over one lookup, or a node moved",
+      /return " " \+ Chr\(183\) \+ " " \+ text/.test(bannerCode) &&
+      /m\.title\.visible = GuideBannerHasTitle\(title\)/.test(bannerCode),
+    "the banner reads a field of its info with a dot, not a type-guarded lookup, drops a meta part or its middle dot, or shows an empty title",
   );
-  // The banner's number label is as wide as its text (no fixed width: a 3-digit number such as 110, 130 or 999 was cut at 150 px, Fire's number is a Text with no fixed width), and the name is placed after the measured width and takes the room up to the range label.
+  // The banner's number label is as wide as its text, and the row is placed over the measured widths, again once the text is laid out.
   const numberTag =
     /<Label id="number"[^>]*>[\s\S]*?<\/Label>/.exec(bannerNodes)?.[0] ?? "";
-  const nameTag =
-    /<Label id="name"[^>]*>[\s\S]*?<\/Label>/.exec(bannerNodes)?.[0] ?? "";
-  const rangeTag =
-    /<Label id="range"[^>]*>[\s\S]*?<\/Label>/.exec(bannerNodes)?.[0] ?? "";
-  const onInfoBody = (() => {
-    const at = bannerCode.search(/^sub onInfo\(/m);
-    return at < 0
-      ? ""
-      : bannerCode.slice(at, bannerCode.indexOf("\nend sub", at));
-  })();
   const subBody = (name) => {
     const at = bannerCode.search(new RegExp(`^sub ${name}\\(`, "m"));
     return at < 0
@@ -8249,36 +8228,25 @@ section("6q component script closure", () => {
     });
   };
   record(
-    "the banner's number label has no fixed width; the name is placed (GuideBannerNameXWithMark over the measured width, GuideBannerNameWidth) after the banner is visible and again by a one-shot timer once the text is laid out, so no placement depends on a same-handler measurement alone",
+    "the banner's number label has no fixed width; the row is placed (GuideBannerLayout over the measured widths) after the banner is visible and again by a one-shot timer once the text is laid out",
     numberTag !== "" &&
       !/\bwidth=/.test(numberTag) &&
-      /translation="\[240, 796\]"/.test(numberTag) &&
-      /<Font role="font" uri="pkg:\/fonts\/Manrope-SemiBold\.ttf" size="40" \/>/.test(
-        numberTag,
-      ) &&
-      /translation="\[402, 806\]"/.test(nameTag) &&
-      /\bwidth="646"/.test(nameTag) &&
-      /translation="\[1060, 806\]"/.test(rangeTag) &&
-      /\bwidth="732"/.test(rangeTag) &&
       /<Timer id="measureTimer" repeat="false"/.test(bannerNodes) &&
       /m\.measureTimer\.observeField\("fire", "onMeasure"\)/.test(bannerCode) &&
-      // onInfo: text, then visible, then the placement, then the one-shot measure (restarted on every info)
-      inOrderIn(onInfoBody, [
+      inOrderIn(subBody("onInfo"), [
         'm.number.text = bannerText(info, "numberText")',
         "m.top.visible = true",
-        "placeName()",
+        "placeRow()",
         'm.measureTimer.control = "stop"',
         'm.measureTimer.control = "start"',
       ]) &&
-      /nameX = GuideBannerNameXWithMark\(m\.number\.boundingRect\(\)\.width\)/.test(
-        subBody("placeName"),
-      ) &&
-      /m\.name\.translation = \[nameX, 806\]/.test(subBody("placeName")) &&
-      /m\.name\.width = GuideBannerNameWidth\(nameX\)/.test(
-        subBody("placeName"),
-      ) &&
-      /if m\.top\.visible\s+placeName\(\)/.test(subBody("onMeasure")),
-    "the banner's number label has a fixed width again (a 3-digit number is cut), or the name is not placed after the banner is visible and again by the one-shot measure timer, or the placement is not GuideBannerNameXWithMark over the measured number width, or a label moved from where the pure rows expect it",
+      inOrderIn(subBody("placeRow"), [
+        "m.name.width = 0",
+        "number: m.number.boundingRect().width",
+        "layout = GuideBannerLayout(",
+      ]) &&
+      /if m\.top\.visible\s+placeRow\(\)/.test(subBody("onMeasure")),
+    "the banner's number label has a fixed width again (a 3-digit number is cut), or the row is not placed after the banner is visible and again by the one-shot measure timer",
   );
   // SyncNow.bs calls GuideClockText (GuideModel.bs), SyncPolicy.bs and SyncRefresh.bs, which are resolved at runtime: every component that includes it must include those too (the compiler also fails on a missing function, and its Needs header is read above).
   const syncNowHosts = fs

@@ -1,9 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    The channel banner (spec 17 P6, the reference's Banners.kt): number, name, what is on, its time range, a progress bar and what is next.
-    Setting `info` (a GuideBannerFor() result) shows it and starts the hide timer (GuideBannerLingerMs, 4 s). Laid out for 1920 x 1080
-    inside the safe zone (96 px at the sides, 54 px at the top and bottom). `info.actionsText` is the Subtitles chip on a row above the
-    banner; empty text hides the row. Nothing on it takes focus yet (docs/design/subtitles-chip.md, slice 1).
+    The channel banner (spec 17 P6, Fire's CableBanner.kt): a 2 dp progress line and one row (mark, number, the name when there is no logo, the title over one meta line, and "Next" on the right), 116 px high inside the safe zone
+    (96 px at the sides, 54 px at the bottom) of 1920 x 1080. Setting `info` (a GuideBannerFor() result) shows it and starts the hide timer (GuideBannerLingerMs, 4 s). The scene places the row's texts over their measured widths
+    (GuideBannerLayout). `info.actionsText` is the Subtitles chip on a row above the banner; empty text hides the row. Nothing on it takes focus yet (docs/design/subtitles-chip.md, slice 1).
 -->
 <component name="ChannelBanner" extends="Group">
     <interface>
@@ -13,31 +12,39 @@
     <script type="text/brightscript" uri="pkg:/source/ui/GuideModel.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/ChannelMarks.bs" />
     <children>
-        <Rectangle id="actionsBack" translation="[96, 722]" width="1728" height="56" color="0x1C1B19E0" visible="false" />
-        <Label id="chip" translation="[128, 730]" width="1664" height="40" color="0xF3EEE3FF" visible="false">
+        <Rectangle id="actionsBack" translation="[96, 850]" width="1728" height="56" color="0x1C1B19E0" visible="false" />
+        <Label id="chip" translation="[128, 858]" width="1664" height="40" visible="false" color="0xF3EEE3FF">
             <Font role="font" uri="pkg:/fonts/Manrope-Regular.ttf" size="22" />
         </Label>
-        <Rectangle id="back" translation="[96, 782]" width="1728" height="244" color="0x1C1B19E0" />
-        <!-- The number is as wide as its text (no width: Fire's number is a Text with no fixed width, so 110, 130 or 999 is never cut at a fixed 150 px); the scene places the name after the measured width, and again after a short delay once the text is laid out. -->
-        <ChannelMark id="mark" translation="[128, 800]" />
-        <Label id="number" translation="[240, 796]" height="64" color="0xE8642CFF">
-            <Font role="font" uri="pkg:/fonts/Manrope-SemiBold.ttf" size="40" />
-        </Label>
-        <Label id="name" translation="[402, 806]" width="646" height="48" color="0xB3AB9DFF">
+        <!-- Fire's chromeSurface: the ink ground with a 1 dp line round it. -->
+        <Rectangle id="back" translation="[96, 910]" width="1728" height="116" color="0x1C1B19E0" />
+        <Rectangle id="edgeTop" translation="[96, 910]" width="1728" height="2" color="0x3D3832FF" />
+        <Rectangle id="edgeBottom" translation="[96, 1024]" width="1728" height="2" color="0x3D3832FF" />
+        <Rectangle id="edgeLeft" translation="[96, 912]" width="2" height="112" color="0x3D3832FF" />
+        <Rectangle id="edgeRight" translation="[1822, 912]" width="2" height="112" color="0x3D3832FF" />
+        <Rectangle id="barBack" translation="[98, 912]" width="1724" height="4" color="0x3D3832FF" />
+        <Rectangle id="barFill" translation="[98, 912]" width="0" height="4" color="0xE8642CFF" />
+        <ChannelMark id="mark" translation="[128, 942]" />
+        <!-- The number is as wide as its text (no width: a 3-digit number is never cut); what follows it is placed over the measured width, and again after a short delay once the text is laid out. -->
+        <Label id="number" translation="[248, 954]" color="0xB3AB9DFF">
             <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="26" />
         </Label>
-        <Label id="range" translation="[1060, 806]" width="732" height="48" color="0xB3AB9DFF" horizAlign="right">
+        <Label id="name" translation="[296, 954]" color="0xB3AB9DFF">
             <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="26" />
         </Label>
-        <Label id="title" translation="[128, 868]" width="1664" height="48" color="0xF3EEE3FF">
+        <Label id="title" translation="[304, 928]" height="48" color="0xF3EEE3FF">
             <Font role="font" uri="pkg:/fonts/Manrope-Bold.ttf" size="36" />
         </Label>
-        <Label id="subtitle" translation="[128, 914]" width="1664" height="40" color="0xB3AB9DFF">
+        <Label id="flag" translation="[304, 984]" color="0xE8642CFF">
+            <Font role="font" uri="pkg:/fonts/SpaceMono-Bold.ttf" size="20" />
+        </Label>
+        <Label id="episode" translation="[304, 982]" color="0xB3AB9DFF">
             <Font role="font" uri="pkg:/fonts/Manrope-Regular.ttf" size="22" />
         </Label>
-        <Rectangle id="barBack" translation="[128, 962]" width="1664" height="8" color="0x3D3832FF" />
-        <Rectangle id="barFill" translation="[128, 962]" width="0" height="8" color="0xE8642CFF" />
-        <Label id="nextLine" translation="[128, 978]" width="1664" height="40" color="0xF3EEE3FF">
+        <Label id="tail" translation="[304, 982]" color="0xB3AB9DFF">
+            <Font role="font" uri="pkg:/fonts/Manrope-Regular.ttf" size="22" />
+        </Label>
+        <Label id="nextLine" translation="[1232, 954]" width="560" horizAlign="right" color="0xB3AB9DFF">
             <Font role="font" uri="pkg:/fonts/Manrope-Regular.ttf" size="22" />
         </Label>
         <Timer id="hideTimer" repeat="false" />
