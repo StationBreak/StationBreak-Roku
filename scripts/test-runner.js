@@ -6004,7 +6004,7 @@ section("6j launch beacons", () => {
     "a cancel bypasses stepCancelled, or Back on the idle screen no longer goes up to the server screen",
   );
   record(
-    "SignInScene treats Back on the cleartext and password-fallback dialogs as Cancel",
+    "SignInScene treats Back on the cleartext, password-fallback and Quick Connect needed dialogs as Cancel",
     /observeFieldScoped\("wasClosed", "onChoiceDialogClosed"\)/.test(
       body(signIn, "chooseOrCancel"),
     ) &&
@@ -6012,8 +6012,14 @@ section("6j launch beacons", () => {
         body(signIn, "onChoiceDialogClosed"),
       ) &&
       /chooseOrCancel\(CleartextTitle\(\)/.test(signIn) &&
-      /chooseOrCancel\("Quick Connect is off"/.test(signIn),
-    "Back on the cleartext confirmation or the Quick Connect off dialog is not a cancel",
+      /chooseOrCancel\("Quick Connect is off"/.test(signIn) &&
+      /"quickConnectNeeded"[\s\S]*closeDialog\(\)/.test(
+        body(signIn, "onChoiceDialogClosed"),
+      ) &&
+      /chooseOrCancel\("Quick Connect",/.test(
+        body(signIn, "showQuickConnectNeeded"),
+      ),
+    "Back on the cleartext confirmation, the Quick Connect off dialog or the Quick Connect needed dialog is not a cancel",
   );
   record(
     "SignInScene lists Cancel first on the cleartext question, and only the second button accepts it (#262)",
