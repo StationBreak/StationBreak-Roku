@@ -86,9 +86,12 @@ sub placeRow(settled as boolean)
     ' Clipping widths only once the text is laid out: a stale measure would otherwise cut a new text short. 4 px of slack, so a text that just fits is not ellipsized.
     if settled
         m.name.width = layout.nameWidth + 4
-        m.episode.width = layout.episodeWidth + 4
-        m.episode.visible = layout.episodeWidth > 0
-        m.tail.width = layout.tailWidth + 4
+        ' A text still unmeasured keeps its own width: clipping to 0 would hide it until the next info.
+        if widths.episode > 0
+            m.episode.width = layout.episodeWidth + 4
+            m.episode.visible = layout.episodeWidth > 0
+        end if
+        if layout.tailWidth > 0 then m.tail.width = layout.tailWidth + 4
     end if
 end sub
 

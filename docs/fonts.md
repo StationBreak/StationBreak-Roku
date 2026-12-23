@@ -31,7 +31,7 @@ All three are SIL Open Font License 1.1, as in Fire (`core/ui/FONTS.md` there ha
 | overview | Manrope Regular | 26 | 13 sp (`ProgramInfoOverlay` overview) | the overview |
 | detail | Manrope Regular | 22 | body 11 sp | second lines, times, hints, the guide's channel line |
 | label | Manrope Medium | 22 | label 11 sp (tabular) | channel numbers and the clock in the guide, the menu chips |
-| bannerNumber | Manrope SemiBold | 40 | `CableBanner` FlipNumberSize 20 sp | the banner's channel number |
+| bannerNumber | Manrope SemiBold | 40 | `CableBanner` FlipNumberSize 20 sp | the large number on the sign-in screen |
 | strip | Manrope Medium | 24 | `TransportStrip` 12 sp | the transport line |
 | initials | Manrope Bold | 24 | `ChannelMark` 12 sp Bold | a mark's initials |
 | flag | Space Mono Bold | 20 | flag 10 sp | NOW, the Channels screen's group headings |
