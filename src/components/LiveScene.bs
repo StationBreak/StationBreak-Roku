@@ -336,10 +336,20 @@ sub onLineup(event as object)
     JfDebugTrace("scene:channels", invalid, traceChannels)
     JfDebugTrace("scene:order", invalid, m.order.count())
     if m.order.count() = 0
+        ' No channel at all is a library too small to make one (#102); channels that are all switched off keep noChannels. Read before dropLineup.
+        tooSmall = false
+        if traceChannels <> invalid
+            tooSmall = traceChannels = 0
+        end if
         dropLineup()
         if m.mode = "session"
             m.loadState = "refused"
-            showRestStan("noChannels", invalid, "OK to try again", "StationBreak", "Your library does not have enough to fill the channels yet. Press OK to try again")
+            line = "Your library does not have enough to fill the channels yet. Press OK to try again"
+            if tooSmall
+                showRestStan("tooSmall", invalid, "", "StationBreak", line)
+            else
+                showRestStan("noChannels", invalid, "OK to try again", "StationBreak", line)
+            end if
         else
             showRestCard("StationBreak", "Nothing is on right now")
         end if
