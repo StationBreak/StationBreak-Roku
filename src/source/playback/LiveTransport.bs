@@ -27,6 +27,16 @@ function LiveTransportIsBehind(t as dynamic) as boolean
     return t.mode = "behind"
 end function
 
+' A paused play that failed is held at its place (the scene sets `broken`, Fire's heldBroken): there is no stream, so a step only moves the place.
+function LiveTransportIsBroken(t as dynamic) as boolean
+    return type(t) = "roAssociativeArray" and t.lookup("broken") = true
+end function
+
+' One Back or Ahead press on a broken play: the place moves at once (no settle, there is nothing to seek), clamped as a step is.
+sub LiveTransportHeldStep(t as object, direction as string, nowMs as double)
+    LiveTransportAt(t, TransportStep(t.mediaMs, direction, t.block, TransportLiveMs(t.block, nowMs)), nowMs)
+end sub
+
 ' Where the media is at `nowMs`: the player's position when it says, else the last known position moved on while playing.
 function LiveTransportMediaMs(t as object, nowMs as double, playerMs as dynamic) as double
     ' While paused the media is HELD at the transport's own place (the paused place, or the target of the last settled seek): the player's position is stale after a seek (it answers asynchronously), so a step must start from the transport's.

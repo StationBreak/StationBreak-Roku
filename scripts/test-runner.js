@@ -7159,7 +7159,7 @@ section("6q component script closure", () => {
             /if not tryRetry\(\)\s+playDead\(clockNowMs\(\) \+ m\.driftMs\)/g,
           ) || []
         ).length === 2 &&
-        /PlaybackRetryPlace\(currentPlayerMs\(\), estimateMs, TransportInPointMs\(block\)\)/.test(
+        /PlaybackRetryPlace\(currentPlayerMs\(\), estimateMs, TransportInPointMs\(block\), paused\)/.test(
           capture,
         ) &&
         at("PlaybackDeadOwnsAir(m.air, m.channel.id)", retry) > -1 &&
@@ -7174,6 +7174,24 @@ section("6q component script closure", () => {
           retry,
         ) &&
         !/token|baseUrl|PlaybackContent/.test(retry) &&
+        // A paused failure is held, not played: the block timer waits, and Play asks the same retry.
+        /plan\.action = "hold"\s+holdBroken\(ctx\)\s+return true/.test(retry) &&
+        !/playItem|airNow|playDead/.test(bare(subOf(scene, "holdBroken"))) &&
+        /if LiveTransportIsBroken\(m\.transport\) or PlaybackBlockTimerHeld/.test(
+          subOf(scene, "onBlockTimer"),
+        ) &&
+        /estimateMs = m\.transport\.settle\.target\.toMs[\s\S]*m\.placeKept = false/.test(
+          capture,
+        ) &&
+        /m\.placeKept = true\s+requestPlaceSave\(\)/.test(
+          bare(subOf(scene, "holdBroken")),
+        ) &&
+        ["flipTo", "onDeepLink"].every((name) =>
+          bare(subOf(scene, name)).includes("dropBroken()"),
+        ) &&
+        /armBlockTimer\(nowMs, changeMs\)[\s\S]*if tryRetry\(\)\s+return[\s\S]*TransportLiveMs\([^\n]*\) >= TransportCutMs\(t\.block\)\s+airNow\(invalid, true\)\s+else\s+playDead\(nowMs\)/.test(
+          bare(subOf(scene, "playHeld")),
+        ) &&
         // The strip is shown again, which is also what starts the catch-up timer.
         /t\.shownAtMs = sittingNowMsFine\(\)[\s\S]*showTransport\(\)/.test(
           retry,
@@ -7310,9 +7328,9 @@ section("6q component script closure", () => {
         !/m\.restoring/.test(code) &&
         // The places that set the kept flag and the leaving flag are exactly these: a revert of stopStream to an unconditional clear, or another writer of either flag, fails here (the cold-launch test in
         // registrybudget.test.brs is a MODEL of the order over the real policy, store and launch plan; these counts are what tie the scene to it).
-        count(/m\.placeKept = true/g) === 2 &&
+        count(/m\.placeKept = true/g) === 3 &&
         count(/m\.placeKept = not PausedPlaceStoreClear\(\)/g) === 1 &&
-        count(/m\.placeKept = false/g) === 1 &&
+        count(/m\.placeKept = false/g) === 2 &&
         count(/m\.leaving = true/g) === 1 &&
         count(/m\.leaving = false/g) === 1 &&
         count(/PausedPlaceStopClears\(/g) === 1 &&
@@ -7967,7 +7985,7 @@ section("6q component script closure", () => {
           : bare(scene.slice(hkAt, scene.indexOf("\nend function", hkAt)));
       return (
         /route = LiveTransportKeyRoute\(m\.transport, key\)/.test(tk) &&
-        /if m\.transport = invalid or not m\.hasStream\s+return false/.test(
+        /if m\.transport = invalid or not \(m\.hasStream or broken\)\s+return false/.test(
           tk,
         ) &&
         !/key = "(play|rewind|replay|fastforward|OK|left|right)"/.test(tk) &&

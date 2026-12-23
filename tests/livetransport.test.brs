@@ -234,5 +234,19 @@ sub main()
     check("repause: after that seek the transport still says paused, so the playing that follows is repaused", stepped.paused and LiveTransportRepause(stepped, "playing", true))
     check("repause: with no stream a paused transport repauses nothing", not LiveTransportRepause(stepped, "playing", false) and not LiveTransportRepause(pausedT, "playing", false))
 
+    ' ---- a play that failed while paused (#220): no stream, a step moves the place at once
+    broke = LiveTransportNew(block())
+    LiveTransportToggle(broke, tN, minutes(20))
+    check("broken: a transport is not broken until the scene says so", not LiveTransportIsBroken(broke) and not LiveTransportIsBroken(invalid))
+    broke.broken = true
+    was = broke.mediaMs
+    LiveTransportHeldStep(broke, "back", tN + 500#)
+    check("broken: a step back moves the place 10 s, still paused, nothing pending", LiveTransportIsBroken(broke) and broke.paused and broke.mediaMs = was - 10000# and broke.settle.target = invalid)
+    LiveTransportHeldStep(broke, "ahead", tN + 600#)
+    check("broken: a step ahead moves the place 30 s and stays paused", broke.paused and broke.mediaMs = was + 20000#)
+    broke.mediaMs = TransportLiveMs(broke.block, tN + 700#) - 1000#
+    LiveTransportHeldStep(broke, "ahead", tN + 700#)
+    check("broken: a step ahead is clamped at live", broke.paused and broke.mediaMs = TransportLiveMs(broke.block, tN + 700#))
+
     print "DONE " + stri(m.total) + " checks, " + stri(m.failed) + " failed"
 end sub
