@@ -1,0 +1,36 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The seasons a recipe can air in (catalog 12), ported from Season.kt: "christmas" and "halloween". A seasonal recipe's pool is
+' empty outside its window. The windows are in LineupDefaults.bs. No clock is read: the day is given.
+
+' Whether the broadcast day that starts at `dayStartMs` is in `season`, by the viewer's calendar: the lineup's standard offset
+' (`utcOffsetMinutes`) gives the date of the day's start. A name that is not a season is never on.
+function SeasonContains(season as string, dayStartMs as double, utcOffsetMinutes as integer) as boolean
+    if season = "christmas"
+        window = LineupDefaultChristmasSeason()
+    else if season = "halloween"
+        window = LineupDefaultHalloweenSeason()
+    else
+        return false
+    end if
+    offsetMs# = utcOffsetMinutes * 60000#
+    date = SeasonMonthAndDayOf(Int(SchedFloorDiv(dayStartMs + offsetMs#, 86400000#)))
+    monthDay = date.month * 100 + date.day
+    return monthDay >= window.startMonth * 100 + window.startDay and monthDay <= window.endMonth * 100 + window.endDay
+end function
+
+' { month (1 to 12), day } of the civil date `epochDay` days after 1970-01-01 (Howard Hinnant's days-to-civil), in the proleptic
+' Gregorian calendar, for dates from year 0 on.
+function SeasonMonthAndDayOf(epochDay as integer) as object
+    z = epochDay + 719468
+    era = z \ 146097
+    dayOfEra = z - era * 146097
+    yearOfEra = (dayOfEra - dayOfEra \ 1460 + dayOfEra \ 36524 - dayOfEra \ 146096) \ 365
+    dayOfYear = dayOfEra - (365 * yearOfEra + yearOfEra \ 4 - yearOfEra \ 100)
+    shifted = (5 * dayOfYear + 2) \ 153
+    month = shifted - 9
+    if shifted < 10
+        month = shifted + 3
+    end if
+    return { month: month, day: dayOfYear - (153 * shifted + 2) \ 5 + 1 }
+end function
