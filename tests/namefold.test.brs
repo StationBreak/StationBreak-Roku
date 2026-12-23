@@ -64,7 +64,7 @@ sub main()
 
     ' ---- Studio names: the simple cases ----
     check("clean plain", same(NameCleanStudio("Acme Films"), "Acme Films"))
-    ' The quick answer for printable ASCII (NameCleanNeeded) must not take a name that changes.
+    ' The quick answer for printable ASCII (NameAlreadyClean) must not take a name that changes.
     check("clean trims one space at one end", same(NameCleanStudio("a "), "a") and same(NameCleanStudio(" a"), "a") and same(NameCleanStudio(" "), ""))
     check("clean reads a delete after a printable name", same(NameCleanStudio("a" + Chr(127)), "a") and same(NameCleanStudio("a b" + Chr(10)), "a b"))
     check("clean keeps both ends of the printable range", same(NameCleanStudio("!~"), "!~"))
