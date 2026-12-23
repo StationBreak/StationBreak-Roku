@@ -1,6 +1,6 @@
 # Guide menu and Settings: Fire against Roku (#264)
 
-Fire (`GuideMenu.kt`, `GuideSettingsSheet.kt`, strings at the pinned Fire commit): a left sheet over the dimmed guide. The menu has About (this channel), Channels, Settings and Exit. Settings holds rows under flags: Picture, Playback, Library, Account, Family Mode, Privacy, Help. Roku: the same menu as a left sheet since #291, now About <channel>, Channels, Settings, Exit; Settings opens a second sheet with Libraries, Update library, User guide and Sign out (no Appearance, Picture or Family rows yet).
+Fire (`GuideMenu.kt`, `GuideSettingsSheet.kt`, strings at the pinned Fire commit): a left sheet over the dimmed guide. The menu has About (this channel), Channels, Settings and Exit. Settings holds rows under flags: Picture, Playback, Library, Account, Family Mode, Privacy, Help. Roku: the same menu as a left sheet since #291, now About <channel>, Channels, Settings, Exit; Settings opens a second sheet with Libraries, Update library, User guide and Sign out (Changing channel is in; no Appearance, Screen fit, Volume or Family rows yet).
 
 ## Row by row
 
@@ -30,3 +30,5 @@ Fire (`GuideMenu.kt`, `GuideSettingsSheet.kt`, strings at the pinned Fire commit
 4. Hours, Family Mode and Appearance wait on the engine catch-up (#256) or a decision.
 
 The menu sheet (#291), the Settings sheet and the User guide screen are built so far; this file is the answer to the issue's "mark any row Roku cannot support".
+
+Changing channel: Stand-by card (default) or Static, stored per device (`ViewerPrefs`, "channelChange"). OK switches it; Fire also takes Left and Right, and holds the static at least 500 ms (not on Roku yet). The snow frames in `src/images/snow/` are Fire's `Snow.kt` drawn once (ink, grey noise at 28%, vignette).

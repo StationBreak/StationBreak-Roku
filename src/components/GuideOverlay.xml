@@ -22,6 +22,7 @@
     </interface>
     <script type="text/brightscript" uri="pkg:/components/GuideOverlay.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/GuideModel.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/ViewerPrefs.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/ChannelMarks.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/BrandColors.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/BrandFonts.bs" />
@@ -99,6 +100,11 @@
         <Rectangle id="settingsRing" translation="[480, 368]" width="220" height="56" color="0xF3EEE3FF" visible="false" />
         <Rectangle id="settingsChip" translation="[484, 372]" width="212" height="48" color="0x262320FF" visible="false" />
         <Label id="settingsLabel" translation="[484, 372]" width="212" height="48" color="0xB3AB9DFF" horizAlign="center" vertAlign="center" text="Settings" visible="false">
+            <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="22" />
+        </Label>
+        <Rectangle id="channelChangeRing" translation="[480, 368]" width="220" height="56" color="0xF3EEE3FF" visible="false" />
+        <Rectangle id="channelChangeChip" translation="[484, 372]" width="212" height="48" color="0x262320FF" visible="false" />
+        <Label id="channelChangeLabel" translation="[484, 372]" width="212" height="48" color="0xB3AB9DFF" horizAlign="center" vertAlign="center" visible="false">
             <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="22" />
         </Label>
         <Rectangle id="updateRing" translation="[480, 368]" width="220" height="56" color="0xF3EEE3FF" visible="false" />
