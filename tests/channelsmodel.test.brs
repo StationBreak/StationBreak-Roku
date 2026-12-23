@@ -755,6 +755,15 @@ sub ChannelsTestKeys(catalog as object)
     ChannelsCheck(screen.panel = invalid, "back closes the panel")
     ChannelsCheckText(screen.focus, kidId, "and the focus stays on the row")
 
+    ' the guide menu's About opens the sheet on that channel
+    screen = ChannelsOpen(ctx, [])
+    ChannelsShowAbout(screen, "no-such-channel")
+    ChannelsCheck(screen.panel = invalid, "an unknown channel leaves the list")
+    ChannelsShowAbout(screen, kidId)
+    ChannelsCheckText(screen.panel.kind, "about", "the sheet is open")
+    ChannelsCheckText(screen.panel.id, kidId, "on the asked channel")
+    ChannelsCheckText(screen.focus, kidId, "with the focus on its row")
+
     ' watch
     screen = ChannelsOpen(ctx, [])
     screen = ChannelsKey(screen, "OK", ctx).screen

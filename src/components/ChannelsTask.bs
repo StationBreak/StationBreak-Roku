@@ -26,6 +26,7 @@ sub runChannels()
         choices = []
     end if
     screen = ChannelsOpen(ctx, choices)
+    ChannelsShowAbout(screen, m.top.about)
     list = channelsList(screen)
     m.top.view = channelsView(screen, list)
     lastSeq = -1

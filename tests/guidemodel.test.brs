@@ -382,7 +382,13 @@ sub main()
     ' A freshly opened menu: the hint and a refresh agree with where it landed.
     check("fresh menu: the hint says OK opens Channels and Back exits live TV", GuideHints(demoModel, backTwo.state, "synthetic-channel-3", demoNow).ok = "OK  Channels" and GuideHints(demoModel, backTwo.state, "synthetic-channel-3", demoNow).back = "Back  Exit live TV")
     check("fresh menu: a model refresh keeps it on Channels (never Exit)", GuideMenuItem(GuideStateRefresh(demoModel, backTwo.state, "synthetic-channel-3", demoNow)) = "channels" and GuideStateRefresh(demoModel, backTwo.state, "synthetic-channel-3", demoNow).onMenu)
-    check("menu: up does nothing from Channels (no wrap), left does nothing, down moves on", GuideMenuItem(GuideStateKey(demoModel, backTwo.state, "up", "synthetic-channel-3", demoNow).state) = "channels" and GuideMenuItem(GuideStateKey(demoModel, backTwo.state, "left", "synthetic-channel-3", demoNow).state) = "channels" and GuideMenuItem(GuideStateKey(demoModel, backTwo.state, "down", "synthetic-channel-3", demoNow).state) = "settings" and GuideStateKey(demoModel, backTwo.state, "up", "synthetic-channel-3", demoNow).state.onMenu)
+    aboutRow = GuideStateKey(demoModel, backTwo.state, "up", "synthetic-channel-3", demoNow).state
+    check("menu: up from Channels is About the focused channel, and up stops there", GuideMenuItem(aboutRow) = "about" and GuideMenuItem(GuideStateKey(demoModel, aboutRow, "up", "synthetic-channel-3", demoNow).state) = "about")
+    about = GuideStateKey(demoModel, aboutRow, "OK", "synthetic-channel-3", demoNow).action
+    check("menu: OK on About asks for the focused channel's sheet", about.kind = "about" and about.channelId = "synthetic-channel-3")
+    check("menu: About is labelled with the channel's name and hinted", GuideAboutLabel(demoModel, aboutRow) = "About " + demoModel.rows[GuideIndexOf(demoModel, aboutRow.focus).row].name and GuideHints(demoModel, aboutRow, "synthetic-channel-3", demoNow).ok = "OK  About this channel")
+    check("menu: left does nothing, down moves on", GuideMenuItem(GuideStateKey(demoModel, backTwo.state, "left", "synthetic-channel-3", demoNow).state) = "channels" and GuideMenuItem(GuideStateKey(demoModel, backTwo.state, "down", "synthetic-channel-3", demoNow).state) = "settings")
+    check("menu: with no grid there is no About row", GuideMenuItems(false).count() = 3 and GuideAboutLabel(demoModel, GuideStateOf(invalid, 0#, 0, true)) = "")
     leave = GuideStateKey(demoModel, backTwo.state, "right", "synthetic-channel-3", demoNow)
     check("menu: right returns to the playing cell", leave.state.onMenu = false and sameFocus(leave.state.focus, state.focus))
     check("back with nothing playing and nothing focused goes to the menu", GuideBackAction(demoModel, state, invalid, demoNow) = "toMenu")
@@ -521,7 +527,7 @@ sub main()
     staleItem.menuItem = "update"
     staleItem.settings = true
     check("refresh: a leftover menu entry on a state that is off the menu is not carried", not GuideStateRefresh(demoModel, staleItem, "synthetic-channel-3", demoNow).doesExist("menuItem") and not GuideStateRefresh(demoModel, staleItem, "synthetic-channel-3", demoNow).doesExist("settings"))
-    check("menu: the menu is Channels, Settings, Exit, and the sheet Libraries, Update library, User guide, Sign out", GuideUpdateChipOn() and GuideMenuItems().count() = 3 and GuideMenuItems()[1] = "settings" and GuideSettingsItems().count() = 4 and GuideSettingsItems()[0] = "libraries" and GuideSettingsItems()[1] = "update" and GuideSettingsItems()[2] = "userGuide" and GuideSettingsItems()[3] = "signOut")
+    check("menu: the menu is About, Channels, Settings, Exit, and the sheet Libraries, Update library, User guide, Sign out", GuideUpdateChipOn() and GuideMenuItems().count() = 4 and GuideMenuItems()[2] = "settings" and GuideSettingsItems().count() = 4 and GuideSettingsItems()[0] = "libraries" and GuideSettingsItems()[1] = "update" and GuideSettingsItems()[2] = "userGuide" and GuideSettingsItems()[3] = "signOut")
     check("menu: with the chip off the sheet is Libraries, User guide, Sign out", GuideSettingsItemsFor(false).count() = 3 and GuideSettingsItemsFor(false)[1] = "userGuide" and GuideSettingsItemsFor(true).count() = 4)
     toChannels = GuideStateKey(demoModel, toSettings.state, "up", "synthetic-channel-3", demoNow)
     check("menu: Up from Settings moves to Channels", GuideMenuItem(toChannels.state) = "channels" and toChannels.action.kind = "none")

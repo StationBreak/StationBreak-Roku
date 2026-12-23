@@ -51,10 +51,13 @@ sub init()
     m.exitRing = m.top.findNode("exitRing")
     m.exitChip = m.top.findNode("exitChip")
     m.exitLabel = m.top.findNode("exitLabel")
+    m.aboutRing = m.top.findNode("aboutRing")
+    m.aboutChip = m.top.findNode("aboutChip")
+    m.aboutLabel = m.top.findNode("aboutLabel")
     m.hints = m.top.findNode("hints")
     m.menuScrim = m.top.findNode("menuScrim")
     m.menuSheet = m.top.findNode("menuSheet")
-    placeMenuEntries()
+    placeMenuEntries(true)
     m.state = invalid
     m.sequence = 0
     m.top.visible = false
@@ -235,6 +238,10 @@ sub render()
     settingsOpen = GuideSettingsOpen(state)
     showMenu = state.onMenu and not settingsOpen
     showRows = state.onMenu and settingsOpen
+    about = GuideAboutLabel(model, state)
+    placeMenuEntries(about <> "")
+    m.aboutLabel.text = about
+    renderMenuEntry(m.aboutRing, m.aboutChip, m.aboutLabel, showMenu and about <> "", showMenu and item = "about")
     renderMenuEntry(m.exitRing, m.exitChip, m.exitLabel, showMenu, showMenu and item = "exit")
     renderMenuEntry(m.channelsRing, m.channelsChip, m.channelsLabel, showMenu, showMenu and item = "channels")
     renderMenuEntry(m.settingsRing, m.settingsChip, m.settingsLabel, showMenu, showMenu and item = "settings")
@@ -276,8 +283,9 @@ sub render()
 end sub
 
 ' The sheet's entries in a column, in GuideMenuItems() order (Fire's LeftSheet: 520 wide at the left, the rows 424 wide, 72 apart). With the Update library chip off its nodes are not drawn and the rest close up.
-sub placeMenuEntries()
+sub placeMenuEntries(hasChannel as boolean)
     nodes = {
+        about: { ring: m.aboutRing, chip: m.aboutChip, label: m.aboutLabel },
         channels: { ring: m.channelsRing, chip: m.channelsChip, label: m.channelsLabel },
         settings: { ring: m.settingsRing, chip: m.settingsChip, label: m.settingsLabel },
         libraries: { ring: m.librariesRing, chip: m.librariesChip, label: m.librariesLabel },
@@ -287,7 +295,7 @@ sub placeMenuEntries()
         exit: { ring: m.exitRing, chip: m.exitChip, label: m.exitLabel }
     }
     ' The menu and the Settings sheet share the column; only one is drawn at a time.
-    for each items in [GuideMenuItems(), GuideSettingsItems()]
+    for each items in [GuideMenuItems(hasChannel), GuideSettingsItems()]
         for index = 0 to items.count() - 1
             entry = nodes[items[index]]
             y = 220 + 72 * index

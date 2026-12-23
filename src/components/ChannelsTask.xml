@@ -11,6 +11,7 @@
       boundarySeconds  the next broadcast-day start, whole seconds since the Unix epoch
       serverId, userId the account (32 lower-case hex each): the viewer's choices are stored per account (source/app/ViewerChoices.bs)
       key              one key press, { key, seq } (a Roku key name; seq a new whole number per press)
+      about            a channel ID to open on its properties sheet, or "" (the list)
       done             set true to end the task without a close (the screen was torn down)
     OUTPUTS
       view             what ChannelsOverlay draws (see channelsView in ChannelsTask.bs)
@@ -25,6 +26,7 @@
         <field id="boundarySeconds" type="integer" />
         <field id="serverId" type="string" value="" />
         <field id="userId" type="string" value="" />
+        <field id="about" type="string" value="" />
         <field id="key" type="assocarray" />
         <field id="done" type="boolean" value="false" />
         <field id="view" type="assocarray" />

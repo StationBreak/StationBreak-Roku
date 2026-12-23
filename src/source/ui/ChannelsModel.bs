@@ -739,6 +739,16 @@ end function
 
 ' --- the screen ---------------------------------------------------------------------------------------------------------
 
+' Opens the properties sheet of one channel on a freshly opened screen (the guide menu's About). A channel that has no row leaves the screen as it is.
+sub ChannelsShowAbout(screen as object, id as string)
+    if ChannelsRowById(screen.rows, id) = invalid
+        return
+    end if
+    screen.focus = id
+    screen.panel = { kind: "about", id: id }
+    screen.choice = 0
+end sub
+
 ' One key press: { screen, effects }.
 function ChannelsOutcome(screen as object, effects as object) as object
     return { screen: screen, effects: effects }
