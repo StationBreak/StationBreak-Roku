@@ -8279,6 +8279,27 @@ section("6q component script closure", () => {
       /if m\.top\.visible\s+placeRow\(true\)/.test(subBody("onMeasure")),
     "the banner's number label has a fixed width again (a 3-digit number is cut), or the row is not placed after the banner is visible and again by the one-shot measure timer",
   );
+  // A channel change lies under Stan's card until the picture plays: the Video node is below every card, a tune's play shows the card over it, and "playing" (showVideo) takes it away.
+  {
+    const scene = strip("LiveScene.bs");
+    const xml = fs.readFileSync(
+      path.join(root, "src", "components", "LiveScene.xml"),
+      "utf-8",
+    );
+    record(
+      "a tune shows the stand-by card over the loading picture until it plays",
+      xml.indexOf('<Video id="video"') < xml.indexOf('<Rectangle id="card"') &&
+        /m\.tuneCard = tuning\s+playItem\(session, what, nowMs\)\s+m\.tuneCard = false/.test(
+          scene,
+        ) &&
+        /showVideo\(\)\s+if m\.tuneCard then showTuneCard\(\)/.test(scene) &&
+        /state = "paused" and m\.stan <> invalid\s+showVideo\(\)/.test(scene) &&
+        /if m\.stan <> invalid and m\.hasStream then showTuneCard\(\)/.test(
+          scene,
+        ),
+      "the Video node draws over the card again, or a tune no longer shows the card until the picture plays",
+    );
+  }
   // SyncNow.bs calls GuideClockText (GuideModel.bs), SyncPolicy.bs and SyncRefresh.bs, which are resolved at runtime: every component that includes it must include those too (the compiler also fails on a missing function, and its Needs header is read above).
   const syncNowHosts = fs
     .readdirSync(path.join(root, "src", "components"))

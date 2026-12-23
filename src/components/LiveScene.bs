@@ -37,6 +37,7 @@ sub init()
     m.stanStatus = m.top.findNode("stanStatus")
     m.stanDetail = m.top.findNode("stanDetail")
     m.stan = invalid
+    m.tuneCard = false
     m.pictureRect = [0, 0, 1920, 1080]
     m.syncTrack = m.top.findNode("syncTrack")
     m.syncFill = m.top.findNode("syncFill")
@@ -914,6 +915,8 @@ sub flipTo(target as dynamic)
     m.offeredSubtitle = invalid
     m.guide.playingChannelId = m.channel.id
     showChannelCard()
+    ' A further flip under the card of the last one: the card names the channel now chosen.
+    if m.stan <> invalid and m.hasStream then showTuneCard()
     showBanner()
     ' Tune the channel the viewer stopped on, not each one passed (the reference's flipSettle).
     m.settleTimer.control = "stop"
@@ -1179,6 +1182,9 @@ sub onVideoState()
         end if
     else if state = "buffering"
         reportStall()
+    else if state = "paused" and m.stan <> invalid
+        ' Paused while still loading: the stand-by card must not stay over the held picture.
+        showVideo()
     else if act = "airNow"
         ' The end of a stream that played; the `finished` that follows an error, or comes before the next stream has played, is not one (PlaybackVideoStep).
         if not standInOnPieceEnd()
@@ -1693,7 +1699,10 @@ sub airNow(playing as dynamic, tuning as boolean)
     end if
     armBlockTimer(nowMs, what.nextChangeMs)
     if what.action = "play"
+        ' A tune (a channel change, the launch, Go live or a retry), not a block change: the stand-by card lies over the picture until it plays, as Fire's Tuning state.
+        m.tuneCard = tuning
         playItem(session, what, nowMs)
+        m.tuneCard = false
         return
     end if
     stopStream()
@@ -1765,6 +1774,14 @@ sub playItem(session as object, what as object, nowMs as double)
     ' Pause and seek act on this block (spec 20): its media start is where the block's start is in the media.
     m.transport = LiveTransportNew({ startMs: what.blockStartMs, endMs: what.blockEndMs, itemId: what.itemId, mediaStartOffsetMs: what.offsetMs - (nowMs - what.blockStartMs) })
     showVideo()
+    if m.tuneCard then showTuneCard()
+end sub
+
+' Stan's stand-by card over the loading picture: the first "playing" takes it away (showVideo).
+sub showTuneCard()
+    if m.channel = invalid then return
+    m.stan = StanScreenModel("tuning", m.channel.number, m.channel.name)
+    drawStan()
 end sub
 
 sub armBlockTimer(nowMs as double, changeMs as dynamic)
