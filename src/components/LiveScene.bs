@@ -417,7 +417,8 @@ sub onLineup(event as object)
     if previous = invalid or lost
         showChannelCard()
         emitTuned()
-        showBanner()
+        ' The guide may be open over a rebuild (a channel switched off on its About sheet): no banner over it.
+        if not m.guideOpen then showBanner()
     end if
     if previous = invalid
         openFirstVisitGuide()
@@ -2357,6 +2358,10 @@ sub onChannelsEffect(event as object)
         return
     end if
     closeChannels()
+    ' Back on the About sheet the guide opened returns to the guide (Fire's).
+    if effect.lookup("toGuide") = true
+        openGuide()
+    end if
     watch = effect.lookup("watch")
     if watch <> invalid
         for each candidate in m.order

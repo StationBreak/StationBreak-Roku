@@ -739,7 +739,8 @@ end function
 
 ' --- the screen ---------------------------------------------------------------------------------------------------------
 
-' Opens the properties sheet of one channel on a freshly opened screen (the guide menu's About). A channel that has no row leaves the screen as it is.
+' Opens the properties sheet of one channel on a freshly opened screen (the guide's About). `fromGuide` keeps the viewer on that sheet until they
+' dismiss it (ChannelsKeepSheet). A channel that has no row leaves the screen as it is.
 sub ChannelsShowAbout(screen as object, id as string)
     if ChannelsRowById(screen.rows, id) = invalid
         return
@@ -747,6 +748,7 @@ sub ChannelsShowAbout(screen as object, id as string)
     screen.focus = id
     screen.panel = { kind: "about", id: id }
     screen.choice = 0
+    screen.fromGuide = true
 end sub
 
 ' One key press: { screen, effects }.
@@ -1210,6 +1212,22 @@ end function
 
 ' --- one key press ------------------------------------------------------------------------------------------------------
 
+' The guide's sheet, after a key on it or on a panel it led to, as Fire's: dismissing the sheet (Back or Cancel on it) closes to the guide; anything
+' else that left no panel (an action, a refusal, Back or Cancel on a question) is on the sheet again, so the Channels list is never reached.
+sub ChannelsKeepSheet(result as object, before as object, key as string)
+    screen = result.screen
+    if screen.panel <> invalid then return
+    for each effect in result.effects
+        if effect.kind = "close" then return
+    end for
+    if ChannelsSame(before.lookup("kind"), "about") and (ChannelsSame(key, "back") or (result.effects.count() = 0 and screen.message = ""))
+        result.effects.push({ kind: "close", toGuide: true })
+        return
+    end if
+    screen.panel = { kind: "about", id: before.lookup("id") }
+    screen.choice = 0
+end sub
+
 ' One key press in the channels screen: { screen, effects }. Any key clears the last message first.
 function ChannelsKey(screen as object, key as string, ctx as object) as object
     out = ChannelsScreenCopy(screen)
@@ -1218,7 +1236,10 @@ function ChannelsKey(screen as object, key as string, ctx as object) as object
         return ChannelsResetKey(out, key)
     end if
     if LineupIsObject(out.lookup("panel"))
-        return ChannelsPanelKey(out, key, ctx)
+        before = out.panel
+        result = ChannelsPanelKey(out, key, ctx)
+        if ChannelsIsTrue(out.lookup("fromGuide")) then ChannelsKeepSheet(result, before, key)
+        return result
     end if
     return ChannelsListKey(out, key)
 end function

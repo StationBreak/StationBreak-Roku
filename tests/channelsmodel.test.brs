@@ -763,6 +763,34 @@ sub ChannelsTestKeys(catalog as object)
     ChannelsCheckText(screen.panel.kind, "about", "the sheet is open")
     ChannelsCheckText(screen.panel.id, kidId, "on the asked channel")
     ChannelsCheckText(screen.focus, kidId, "with the focus on its row")
+    back = ChannelsKey(screen, "back", ctx)
+    ChannelsCheckList(ChannelsTestEffectKinds(back.effects), ["close"], "Back on the guide's sheet leaves the screen")
+    ChannelsCheck(back.effects[0].toGuide = true, "back to the guide")
+    screen = ChannelsOpen(ctx, [])
+    ChannelsShowAbout(screen, kidId)
+    choices = ChannelsPanelChoices(screen)
+    for at = 0 to choices.count() - 1
+        if choices[at] = "changeNumber" then screen.choice = at
+    end for
+    picker = ChannelsKey(screen, "OK", ctx).screen
+    ChannelsCheckText(picker.panel.kind, "number", "the sheet leads to the picker")
+    again = ChannelsKey(picker, "back", ctx)
+    ChannelsCheckText(again.screen.panel.kind, "about", "Back on the picker is the sheet again")
+    ChannelsCheckList(ChannelsTestEffectKinds(again.effects), [], "and nothing closes")
+    screen = again.screen
+    for at = 0 to choices.count() - 1
+        if choices[at] = "switchOff" then screen.choice = at
+    end for
+    off = ChannelsKey(screen, "OK", ctx)
+    ChannelsCheckList(ChannelsTestEffectKinds(off.effects), ["save"], "an action on the guide's sheet saves and stays")
+    ChannelsCheckText(off.screen.panel.kind, "about", "on the sheet")
+    refused = { screen: { panel: invalid, message: "No" }, effects: [] }
+    ChannelsKeepSheet(refused, { kind: "about", id: kidId }, "OK")
+    ChannelsCheckText(refused.screen.panel.kind, "about", "a refusal stays on the sheet")
+    ChannelsCheckList(ChannelsTestEffectKinds(refused.effects), [], "a refusal closes nothing")
+    cancelled = { screen: { panel: invalid, message: "" }, effects: [] }
+    ChannelsKeepSheet(cancelled, { kind: "about", id: kidId }, "OK")
+    ChannelsCheck(cancelled.effects[0].toGuide = true, "Cancel on the sheet returns to the guide")
 
     ' watch
     screen = ChannelsOpen(ctx, [])
