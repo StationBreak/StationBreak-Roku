@@ -9132,7 +9132,9 @@ section("6s brand colours", () => {
         "the menu sheet's rule takes the sheet-line role and lies over the sheet, as Fire's does",
         /menuEdge: "sheetLine"/.test(table) &&
           /id="menuSheet" translation="\[0, 0\]" width="520"/.test(xml) &&
-          /id="menuEdge" translation="\[518, 0\]" width="2"/.test(xml),
+          /id="menuEdge" translation="\[518, 0\]" width="2"/.test(xml) &&
+          // The User guide's ground is drawn later: it stops short of the rule.
+          /id="userGuideBack" translation="\[0, 0\]" width="518"/.test(xml),
         "the rule is off the sheet or takes another role",
       );
     record(

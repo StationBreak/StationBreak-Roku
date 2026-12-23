@@ -136,7 +136,7 @@
         </Label>
         <!-- The user guide screen (Fire's GuideUserGuide.kt, #264): over the sheet in its place, the title, the QR code of the public guide on its own cream tile (drawn the same in every theme, never inverted), the line that says to scan it, and the address as text. Not a button: OK and Back close it. -->
         <Group id="userGuideScreen" visible="false">
-            <Rectangle id="userGuideBack" translation="[0, 0]" width="520" height="1080" color="0x262320FF" />
+            <Rectangle id="userGuideBack" translation="[0, 0]" width="518" height="1080" color="0x262320FF" />
             <Label id="userGuideTitle" translation="[48, 120]" width="424" height="64" color="0xF3EEE3FF" text="User guide">
                 <Font role="font" uri="pkg:/fonts/Manrope-SemiBold.ttf" size="48" />
             </Label>
