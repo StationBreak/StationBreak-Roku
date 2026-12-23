@@ -45,6 +45,7 @@ sub init()
     m.syncFill = m.top.findNode("syncFill")
     m.syncCount = m.top.findNode("syncCount")
     m.syncRetry = m.top.findNode("syncRetry")
+    m.syncStan = m.top.findNode("syncStan")
     m.syncFloor = 0.0
     m.syncRetry.observeField("buttonSelected", "onSyncRetry")
     m.video = m.top.findNode("video")
@@ -609,6 +610,8 @@ sub showSyncScreen(phase as string, counts as dynamic)
     else
         showCard(model.headline, model.line)
     end if
+    ' After the card, which clears him with the rest of the sync screen.
+    m.syncStan.cue = StanSyncCue(phase)
     ' The bar, count and button sit below the card's line, from the line's own position and width (the card moves with setPicture), centred on it. A load is never shown beside the guide: the guide cannot open
     ' while there is no lineup (openGuide returns false with no model or channel), and a load that starts closes it (dropLineup). The Retry button is centred while it stays 320 wide (its minWidth); the count and
     ' the button are never shown together (the failure has no count), so their boxes may overlap.
@@ -639,6 +642,7 @@ end sub
 
 ' Takes the loading screen's bar, count and button away (any other card, or the picture). A focused button gives the focus back to the scene first.
 sub hideSyncScreen()
+    m.syncStan.cue = ""
     if m.syncRetry.visible
         if m.syncRetry.hasFocus()
             m.top.setFocus(true)
