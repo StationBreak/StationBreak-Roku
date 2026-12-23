@@ -5091,7 +5091,7 @@ section("6p subtitle chip", () => {
   );
   record(
     "a tune banner says Tuning in until the picture plays, or until there will be none",
-    /if not withRow and info\.joinedText <> "" then info\.label = GuideTuningInLabel\(\)/.test(
+    /if not withRow and info\.joinedText <> ""\s+info\.label = GuideTuningInLabel\(\)/.test(
       row,
     ) &&
       /showVideo\(\)\s+bannerPictureUp\(\)/.test(body(live, "onVideoState")) &&
@@ -5100,6 +5100,16 @@ section("6p subtitle chip", () => {
       ) &&
       /bannerTuneOver\(\)/.test(body(live, "playDead")) &&
       /bannerTuneOver\(\)/.test(body(live, "showRestCard")) &&
+      /if kind <> "trouble" then bannerTuneOver\(\)/.test(
+        body(live, "showRestStan"),
+      ) &&
+      /state = "paused"[^\n]*\s+showVideo\(\)\s+bannerPictureUp\(\)/.test(
+        body(live, "onVideoState"),
+      ) &&
+      /info\.holdMs = GuideFlipSettleMs\(\) \+ PlaybackColdStallLimitMs\(\)/.test(
+        row,
+      ) &&
+      /holdMs = info\.holdMs/.test(strip(comp("ChannelBanner.bs"))) &&
       /bannerTuneOver\(\)\s+stopStream\(\)\s+if what\.action = "hold"/.test(
         live,
       ),

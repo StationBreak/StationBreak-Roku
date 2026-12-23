@@ -910,7 +910,11 @@ sub showBannerRow(withRow as boolean, placeJoined as dynamic)
     info = GuideBannerFor(m.lineup, m.channel, sittingNowMs(), m.offsetMinutes)
     if placeJoined <> invalid then info.joinedText = placeJoined
     ' A tune onto a programme (every show of the banner but OK's).
-    if not withRow and info.joinedText <> "" then info.label = GuideTuningInLabel()
+    if not withRow and info.joinedText <> ""
+        info.label = GuideTuningInLabel()
+        ' As long as the player may take: the flip's settle, then a cold first play's limit (45 s). Every ending relabels sooner.
+        info.holdMs = GuideFlipSettleMs() + PlaybackColdStallLimitMs()
+    end if
     info.actionsText = ""
     if withRow
         ' Fire says how far in the viewer joined on the tune banner only, not on the one OK brings up.
@@ -1019,6 +1023,8 @@ sub showStan(kind as string, channelNumber as dynamic, detail as string, fallbac
 end sub
 
 sub showRestStan(kind as string, channelNumber as dynamic, detail as string, fallbackTitle as string, fallbackLine as string)
+    ' "trouble" can be an old stream's error during a flip: playDead decides that one.
+    if kind <> "trouble" then bannerTuneOver()
     showStan(kind, channelNumber, detail, fallbackTitle, fallbackLine)
     m.top.rendered = true
 end sub
@@ -1236,6 +1242,7 @@ sub onVideoState()
     else if state = "paused" and (m.stan <> invalid or m.snow.visible)
         ' Paused while still loading: the stand-by card must not stay over the held picture.
         showVideo()
+        bannerPictureUp()
     else if act = "airNow"
         ' The end of a stream that played; the `finished` that follows an error, or comes before the next stream has played, is not one (PlaybackVideoStep).
         if not standInOnPieceEnd()
@@ -1900,6 +1907,10 @@ sub playDead(nowMs as double)
     end if
     ' An error from a stream that was started for another channel (a flip's settle) is only a card; so is one with no block to plan on.
     if m.channel = invalid or not PlaybackDeadOwnsAir(m.air, m.channel.id) or m.air.blockEndMs = invalid
+        ' This channel's own stream with no block to plan on ends the tune; another channel's does not.
+        if m.channel <> invalid
+            if PlaybackDeadOwnsAir(m.air, m.channel.id) then bannerTuneOver()
+        end if
         showProblemCard()
         return
     end if
