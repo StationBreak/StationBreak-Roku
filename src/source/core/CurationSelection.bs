@@ -1,0 +1,198 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' Chooses the starter channels to switch on by identity (spec 23, A10), ported from Selection.kt. Each round re-homes every
+' title over all candidates but the dropped ones, scores the channels that qualify, orders them all as one (score, then channel
+' order), takes the top `room`, then re-homes over the chosen set and drops any chosen channel that no longer qualifies. At most
+' `rounds` rounds; after the last, the set stands. Ties go to the lower channel number, so input order never matters.
+'
+' `candidates` are CurationLanes.bs channels. `pinned`, `optIn` and `unranked` are sets ({ id: true }). Pinned channels are on
+' whatever their stats and never dropped: one in the top `room` uses a place, one outside it costs none. Opt-in channels are on
+' only when pinned, and otherwise take no titles. Pinned opt-in and unranked (viewer-added) channels are never ranked, so they
+' use no place. `homing` is { homes: function(ids) } (CurationHoming; a test replaces it), invalid to build the real one.
+'
+' Returns { on: [channel IDs], shelf: [{ id, reason }] }, both in channel-number order, then IDs that are not candidates, in ID
+' order. A reason is "optIn", "empty", "belowCap" or "tooThin".
+'
+' Needs Curation.bs, CurationDefaults.bs, Orderings.bs, Timeline.bs and Titles.bs.
+
+function CurationSelect(snapshot as object, candidates as object, pinned as object, optIn as object, room as integer, unranked = {} as object, homing = invalid as dynamic) as object
+    defaults = CurationDefaults()
+    all = []
+    for each channel in candidates
+        if pinned.doesExist(channel.id) or not optIn.doesExist(channel.id)
+            all.push(channel)
+        end if
+    end for
+    ' The lanes are built once: every later homing is of a subset of these channels.
+    if homing = invalid
+        homing = CurationHoming(snapshot, all)
+    end if
+    on = pinned
+    scores = {}
+    first = invalid
+    rounds = 0
+    settled = false
+    while not settled and rounds < defaults.rounds
+        rounds = rounds + 1
+        homes = homing.homes(CurationIdSet(all))
+        if first = invalid
+            first = homes
+        end if
+        scores = {}
+        for each channel in all
+            stats = homes.stats[channel.id]
+            if stats.qualifies
+                scores[channel.id] = CurationChannelScore(stats, defaults)
+            end if
+        end for
+        on = {}
+        on.append(pinned)
+        for each id in CurationTop(all, scores, pinned, optIn, unranked, room)
+            on[id] = true
+        end for
+        chosen = []
+        for each channel in all
+            if on.doesExist(channel.id)
+                chosen.push(channel)
+            end if
+        end for
+        ' Everything chosen means the same channels as the first homing: no need to work it out again.
+        homesOn = homes
+        if chosen.count() <> all.count()
+            homesOn = homing.homes(CurationIdSet(chosen))
+        end if
+        bad = {}
+        for each channel in chosen
+            if not pinned.doesExist(channel.id)
+                if not homesOn.stats[channel.id].qualifies
+                    bad[channel.id] = true
+                end if
+            end if
+        end for
+        if bad.count() > 0
+            kept = []
+            for each channel in all
+                if not bad.doesExist(channel.id)
+                    kept.push(channel)
+                end if
+            end for
+            all = kept
+        end if
+        settled = bad.count() = 0
+    end while
+
+    order = SchedSort(candidates, CurationChannelOrder)
+    result = { on: [], shelf: [] }
+    listed = {}
+    for each channel in order
+        id = channel.id
+        if on.doesExist(id)
+            result.on.push(id)
+            listed[id] = true
+        end if
+    end for
+    for each id in CurationSortedIds(on)
+        if not listed.doesExist(id)
+            result.on.push(id)
+        end if
+    end for
+    for each channel in order
+        id = channel.id
+        if not on.doesExist(id)
+            if optIn.doesExist(id)
+                reason = "optIn"
+            else if CurationCandidateCount(first, id) = 0
+                reason = "empty"
+            else if scores.doesExist(id)
+                reason = "belowCap"
+            else
+                reason = "tooThin"
+            end if
+            result.shelf.push({ id: id, reason: reason })
+            listed[id] = true
+        end if
+    end for
+    ' An opt-in starter the caller did not pass as a candidate is still on the shelf for being opt-in.
+    for each id in CurationSortedIds(optIn)
+        if not on.doesExist(id) and not listed.doesExist(id)
+            result.shelf.push({ id: id, reason: "optIn" })
+        end if
+    end for
+    return result
+end function
+
+' How many candidate titles the channel had in the first homing; 0 when there was none.
+function CurationCandidateCount(first as dynamic, id as string) as integer
+    if first = invalid
+        return 0
+    end if
+    return first.candidates[id]
+end function
+
+function CurationIdSet(channels as object) as object
+    ids = {}
+    for each channel in channels
+        ids[channel.id] = true
+    end for
+    return ids
+end function
+
+' The keys of a set, in code-point order.
+function CurationSortedIds(ids as object) as object
+    out = []
+    for each id in ids
+        out.push(id)
+    end for
+    out.sort()
+    return out
+end function
+
+' min(capped, 80 h) in 36 s units, 1500 an anchor to 4, 100 a title to 30.
+function CurationChannelScore(stats as object, defaults as object) as double
+    hours# = stats.cappedMs
+    if hours# > defaults.scoreHoursCapMs
+        hours# = defaults.scoreHoursCapMs
+    end if
+    anchors = stats.anchors
+    if anchors > defaults.scoreAnchorCap
+        anchors = defaults.scoreAnchorCap
+    end if
+    titles = stats.titles
+    if titles > defaults.scoreTitleCap
+        titles = defaults.scoreTitleCap
+    end if
+    return SchedFloorDiv(hours#, 36000#) + defaults.scoreAnchorPoints * anchors + defaults.scoreTitlePoints * titles
+end function
+
+function CurationRankOrder(a as object, b as object) as integer
+    if a.score > b.score
+        return -1
+    else if a.score < b.score
+        return 1
+    end if
+    return CurationChannelOrder(a.channel, b.channel)
+end function
+
+' The IDs of the free channels in the top `places` of one order of every ranked channel, the pinned ones among them.
+function CurationTop(all as object, scores as object, pinned as object, optIn as object, unranked as object, places as integer) as object
+    ranked = []
+    for each channel in all
+        id = channel.id
+        if scores.doesExist(id) and not optIn.doesExist(id) and not unranked.doesExist(id)
+            ranked.push({ score: scores[id], channel: channel })
+        end if
+    end for
+    ranked = SchedSort(ranked, CurationRankOrder)
+    out = []
+    taken = 0
+    for each entry in ranked
+        if taken >= places
+            exit for
+        end if
+        taken = taken + 1
+        if not pinned.doesExist(entry.channel.id)
+            out.push(entry.channel.id)
+        end if
+    end for
+    return out
+end function

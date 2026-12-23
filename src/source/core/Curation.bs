@@ -72,7 +72,28 @@ end function
 
 ' One run over a fixed channel list: the lanes, the candidate entries by title ({ lane, pos } in channel order) and the marks.
 function CurationRun(snapshot as object, channels as object) as object
-    state = CurationLanesOf(snapshot, SchedSort(channels, CurationChannelOrder))
+    return CurationRunOn(CurationLanesOf(snapshot, SchedSort(channels, CurationChannelOrder)))
+end function
+
+' A homing over `channels` that works out their lanes once and homes any subset of them: { homes: function(ids) }, `ids` a set.
+' A lane depends only on its channel and the snapshot, so a subset re-runs only the homing and the stats.
+function CurationHoming(snapshot as object, channels as object) as object
+    return { built: CurationLanesOf(snapshot, SchedSort(channels, CurationChannelOrder)), homes: CurationHomingHomes }
+end function
+
+function CurationHomingHomes(ids as object) as object
+    built = m.built
+    state = { titles: built.titles, titleIndex: built.titleIndex, titleMs: built.titleMs, lanes: [] }
+    for each lane in built.lanes
+        if ids.doesExist(lane.channel.id)
+            state.lanes.push(lane)
+        end if
+    end for
+    return CurationRunHomes(CurationRunOn(state))
+end function
+
+' The candidate entries and marks of a run over `state`'s lanes (in channel order), with every home placed.
+function CurationRunOn(state as object) as object
     state.defaults = CurationDefaults()
     state.entries = []
     for t = 0 to state.titles.count() - 1

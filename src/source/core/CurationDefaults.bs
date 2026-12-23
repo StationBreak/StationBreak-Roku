@@ -18,7 +18,14 @@ function CurationDefaults() as object
         guestToneDivisor: 4,
         weightAnchor: 3,
         ' A guest weighs 1, the weight of a title with no entry.
-        weightHome: 2
+        weightHome: 2,
+        ' The selection rounds, and a channel's score: capped hours, then 1500 an anchor up to 4 and 100 a title up to 30.
+        rounds: 6,
+        scoreHoursCapMs: 288000000#,
+        scoreAnchorPoints: 1500#,
+        scoreAnchorCap: 4,
+        scoreTitlePoints: 100#,
+        scoreTitleCap: 30
     }
 end function
 
