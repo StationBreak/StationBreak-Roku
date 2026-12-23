@@ -1894,11 +1894,11 @@ end sub
 ' channel moves on to the next show, which starts from its start (the sitting then runs ahead of the clock), or the card holds until the block ends. `nowMs` is the
 ' sitting's own time. The stream is already stopped. Nothing the player or the server said is shown or kept.
 sub playDead(nowMs as double)
-    bannerTuneOver()
     ' A stand-in piece that failed is the stand-in run's to handle (excluded, the pick asked again), not a dead program's.
     if standInOnDead(nowMs)
         return
     end if
+    bannerTuneOver()
     ' An error from a stream that was started for another channel (a flip's settle) is only a card; so is one with no block to plan on.
     if m.channel = invalid or not PlaybackDeadOwnsAir(m.air, m.channel.id) or m.air.blockEndMs = invalid
         showProblemCard()
