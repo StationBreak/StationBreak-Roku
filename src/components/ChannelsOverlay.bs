@@ -132,7 +132,6 @@ sub ensureSlots()
         }
         ' A reason ("Too little fits here...") is longer than the column: two lines, in the whole row's height.
         slot.status.wrap = true
-        slot.status.maxLines = 2
         slot.status.lineSpacing = 0
         slot.status.height = rowHeight()
         slot.status.translation = [706, 0]
