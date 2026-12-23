@@ -4,9 +4,11 @@ sub init()
     m.mark.observeField("hasLogo", "onHasLogo")
     m.number = m.top.findNode("number")
     m.name = m.top.findNode("name")
-    m.range = m.top.findNode("range")
     m.title = m.top.findNode("title")
-    m.subtitle = m.top.findNode("subtitle")
+    m.flag = m.top.findNode("flag")
+    m.episode = m.top.findNode("episode")
+    m.tail = m.top.findNode("tail")
+    m.barBack = m.top.findNode("barBack")
     m.barFill = m.top.findNode("barFill")
     m.nextLine = m.top.findNode("nextLine")
     m.actionsBack = m.top.findNode("actionsBack")
@@ -27,26 +29,26 @@ sub onInfo()
         return
     end if
     ' Every read of `info` is a lookup with a type guard (a missing or wrong-typed field is empty text or no fill, never an error).
+    ' Free the labels that are measured before their new text goes in: a label with a width reports that width, and a hidden one may report none. Their widths are set in onMeasure only.
+    m.name.width = 0
+    m.episode.width = 0
+    m.tail.width = 0
+    m.episode.visible = true
     m.number.text = bannerText(info, "numberText")
     m.name.text = bannerText(info, "name")
     ' Fire's banner: the mark, then the number; the name follows only when there is no logo to say which channel this is (the logo has the name in it). The 6 catalog keys with no mark show their name.
     m.mark.markKey = bannerText(info, "markKey")
     m.mark.initials = bannerText(info, "initials")
-    ' Fire's MetaLine: the slot, then the minutes left (a banner with no airing has neither).
-    rangeText = bannerText(info, "rangeText")
-    minutesLeft = bannerText(info, "minutesLeft")
-    m.range.text = rangeText
-    if minutesLeft <> ""
-        m.range.text = rangeText + " " + Chr(183) + " " + minutesLeft
-    end if
     title = info.lookup("title")
     m.title.text = bannerText(info, "title")
-    m.subtitle.text = bannerText(info, "subtitle")
-    ' Fire collapses the title row when there is no title (a slate, a station break, a removed programme): no blank line, and the subtitle moves up into it.
     m.title.visible = GuideBannerHasTitle(title)
-    m.subtitle.translation = [128, GuideBannerSubtitleY(title)]
+    ' Fire's MetaLine: the label, then the episode line, the slot and the minutes left, a middle dot before each (a banner with no airing has none).
+    m.flag.text = bannerText(info, "label")
+    m.episode.text = bannerPart(bannerText(info, "subtitle"))
+    m.tail.text = bannerPart(bannerText(info, "rangeText")) + bannerPart(bannerText(info, "minutesLeft"))
     m.nextLine.text = bannerText(info, "nextText")
-    m.barFill.width = GuideBannerFill(info.lookup("progress"), 1664)
+    m.barBack.visible = m.flag.text <> ""
+    m.barFill.width = GuideBannerFill(info.lookup("progress"), 1724)
     ' The actions row (the Subtitles chip) is part of `info`; empty text hides it.
     actions = info.lookup("actionsText")
     if type(actions) <> "roString" and type(actions) <> "String"
@@ -56,25 +58,46 @@ sub onInfo()
     m.chip.visible = actions <> ""
     m.actionsBack.visible = m.chip.visible
     m.top.visible = true
-    ' The number is as wide as its text, so the name starts after the measured width and a gap and takes the room up to the range label. A label that has never rendered, or whose text just changed, may not report its new width in this handler
-    ' (a stale width, or 0 on the first show): the name is placed now with whatever it reports and again after a short delay, once the text is laid out (onMeasure).
-    placeName()
+    ' The number is as wide as its text, so what follows it is placed over measured widths. A label that has never rendered, or whose text just changed, may not report its new width in this handler (a stale width, or 0 on the first show):
+    ' the row is placed now with whatever they report and again after a short delay, once the text is laid out (onMeasure).
+    placeRow(false)
     m.measureTimer.control = "stop"
     m.measureTimer.control = "start"
     m.hideTimer.control = "stop"
     m.hideTimer.control = "start"
 end sub
 
-' Places the name after the number's measured width (GuideBannerNameX) and sizes it up to the range label (GuideBannerNameWidth).
-sub placeName()
-    nameX = GuideBannerNameXWithMark(m.number.boundingRect().width)
-    m.name.translation = [nameX, 806]
-    m.name.width = GuideBannerNameWidth(nameX)
+' Places the name, the title and the meta line (GuideBannerLayout) over the labels' measured widths.
+sub placeRow(settled as boolean)
+    widths = {
+        number: m.number.boundingRect().width,
+        name: m.name.boundingRect().width,
+        label: m.flag.boundingRect().width,
+        episode: m.episode.boundingRect().width,
+        tail: m.tail.boundingRect().width
+    }
+    layout = GuideBannerLayout(widths, m.name.visible, m.title.visible, m.nextLine.text <> "")
+    m.name.translation = [layout.nameX, 954]
+    m.title.translation = [layout.titleX, layout.titleY]
+    m.title.width = layout.titleWidth
+    m.flag.translation = [layout.titleX, layout.metaY + 2]
+    m.episode.translation = [layout.episodeX, layout.metaY]
+    m.tail.translation = [layout.tailX, layout.metaY]
+    ' Clipping widths only once the text is laid out: a stale measure would otherwise cut a new text short. 4 px of slack, so a text that just fits is not ellipsized.
+    if settled
+        m.name.width = layout.nameWidth + 4
+        ' A text still unmeasured keeps its own width: clipping to 0 would hide it until the next info.
+        if widths.episode > 0
+            m.episode.width = layout.episodeWidth + 4
+            m.episode.visible = layout.episodeWidth > 0
+        end if
+        if layout.tailWidth > 0 then m.tail.width = layout.tailWidth + 4
+    end if
 end sub
 
 sub onMeasure()
     if m.top.visible
-        placeName()
+        placeRow(true)
     end if
 end sub
 
@@ -89,6 +112,12 @@ function bannerText(info as object, key as string) as string
         return value
     end if
     return ""
+end function
+
+' `text` after a middle dot, as the meta line joins its parts, or "" for none.
+function bannerPart(text as string) as string
+    if text = "" then return ""
+    return " " + Chr(183) + " " + text
 end function
 
 ' The mark gained or lost its logo: the name shows only when there is none (the logo has the name in it).
