@@ -33,6 +33,12 @@ function StanHostModel(cue as string, hour as integer) as dynamic
         return StanHostLook("tuning", "STAND BY" + chr(8230))
     else if cue = "librariesEmpty"
         return StanHostLook("lost", "NOTHING ON THE SHELF")
+    else if cue = "firstSyncBusy"
+        return StanHostLook("tuning", "WARMING UP THE CHANNELS")
+    else if cue = "firstSyncBuilding"
+        return StanHostLook("tuning", "BUILDING YOUR CHANNELS")
+    else if cue = "firstSyncFailed"
+        return StanHostLook("lost", "BIT OF TROUBLE")
     else if cue = "standingBy"
         return StanHostLook("awake", "")
     end if
@@ -55,4 +61,14 @@ function StanLibrariesCue(phase as string, cheering as boolean) as string
         return "librariesIn"
     end if
     return "librariesChoosing"
+end function
+
+' Stan's cue on the first sync (Fire's firstSyncCue) for a SyncScreen phase (ui/SyncScreen.bs). Roku has no waiting-for-network or done screen, so Fire's cues for those are not here.
+function StanSyncCue(phase as string) as string
+    if phase = "choosing"
+        return "firstSyncBuilding"
+    else if phase = "failed"
+        return "firstSyncFailed"
+    end if
+    return "firstSyncBusy"
 end function
