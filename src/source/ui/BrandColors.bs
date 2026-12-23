@@ -81,18 +81,26 @@ function BrandDarkGrey() as string
 end function
 
 ' The colour of a role in a theme ("Dark", or "Light": the stored values of ViewerPrefs "theme"), as Fire's GuideColors.Dark and .Light assign them (#300).
-' A spec is a role, with "/AA" after it for a translucent one ("page/E0"). The roles: page, card, sheet, line, track, text, secondary, accent, focusText, focusSecondary.
+' A spec is a role, with "/AA" after it for a translucent one ("page/E0"). The roles: page, card, sheet, line, track, text, secondary, accent, focusText, focusSecondary, and slate (a guide cell with nothing to show; Roku's own).
 ' Only the screens Fire themes use this: its live chrome over video (banner, transport strip) is always Dark (BannerTheme.kt).
 function BrandColor(spec as string, theme as string) as string
     parts = spec.Split("/")
-    if theme = "Light"
-        roles = { page: BrandPaper(), card: BrandPaperEdge(), sheet: BrandPaperLift(), line: BrandPaperLine(), track: BrandPaperTrack(), text: BrandInk(), secondary: BrandDarkGrey(), accent: BrandDeepOrange(), focusText: BrandCream(), focusSecondary: Left(BrandCream(), 8) + "F2" }
-    else
-        roles = { page: BrandInk(), card: BrandPanel(), sheet: BrandPanel(), line: BrandLine(), track: BrandLine(), text: BrandCream(), secondary: BrandMuted(), accent: BrandOrange(), focusText: BrandInk(), focusSecondary: BrandFocusSecondary() }
-    end if
-    colour = roles[parts[0]]
+    ' Built once a theme: the guide asks for dozens of colours a key press. `m` is the calling component's scope.
+    key = "brandDark"
+    if theme = "Light" then key = "brandLight"
+    if not m.doesExist(key) then m[key] = BrandRoles(theme)
+    colour = m[key][parts[0]]
     if parts.Count() > 1 then return Left(colour, 8) + parts[1]
     return colour
+end function
+
+function BrandRoles(theme as string) as object
+    if theme = "Light"
+        roles = { page: BrandPaper(), card: BrandPaperEdge(), sheet: BrandPaperLift(), line: BrandPaperLine(), track: BrandPaperTrack(), text: BrandInk(), secondary: BrandDarkGrey(), accent: BrandDeepOrange(), slate: BrandPaperEdge(), focusText: BrandCream(), focusSecondary: Left(BrandCream(), 8) + "F2" }
+    else
+        roles = { page: BrandInk(), card: BrandPanel(), sheet: BrandPanel(), line: BrandLine(), track: BrandLine(), text: BrandCream(), secondary: BrandMuted(), accent: BrandOrange(), slate: BrandScreenLiftBottom(), focusText: BrandInk(), focusSecondary: BrandFocusSecondary() }
+    end if
+    return roles
 end function
 
 ' Colours a component's nodes for a theme: `specs` is { nodeId: spec }.
