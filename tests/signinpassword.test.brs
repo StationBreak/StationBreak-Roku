@@ -22,7 +22,8 @@ end function
 
 function startTask(request as object, parser as string, args as object, session as object) as object
     m.calls.push(parser)
-    return { parser: parser }
+    return { parser: parser, unobserveField: sub(field)
+        end sub }
 end function
 
 ' A button that remembers the focus; `focused` of one is cleared by the test where it matters.
@@ -71,6 +72,10 @@ sub reset(profile as object, scheme as string, host as string)
     m.server = { visible: false }
     m.serverAddress = fakeButton()
     m.serverTest = fakeButton()
+    m.qcScreen = { visible: false }
+    m.qcCode = { text: "" }
+    m.qcWaiting = { text: "" }
+    m.qcCancel = fakeButton()
     m.foundContinue = fakeButton()
     m.foundEdit = fakeButton()
     m.typed = ""
@@ -79,7 +84,9 @@ sub reset(profile as object, scheme as string, host as string)
             return 0
         end function }
     m.top = { asking: false, signedIn: false, setFocus: sub(on)
-        end sub }
+        end sub, findNode: function(id)
+            return { text: "" }
+        end function }
     m.calls = []
     m.fields = []
     m.shown = invalid
@@ -216,6 +223,17 @@ sub main()
     pressBack()
     check("Back on the message is a cancel", m.step = "idle" and m.cancelledAt = "quickConnectNeeded")
     check("and Back again goes up", onKeyEvent("back", true) and m.step = "server")
+
+    reset(release, "https", "media.example.com")
+    startQuickConnect()
+    check("Quick Connect is a screen with Cancel focused", m.qcScreen.visible and m.qcCancel.focused and not m.title.visible and m.qcWaiting.text = QuickConnectGettingCode())
+    check("Quick Connect words", QuickConnectHeadline() = "Sign in with Quick Connect" and QuickConnectCancel() = "Cancel" and QuickConnectWaiting() = "Waiting for approval" + chr(8230))
+    check("Quick Connect instructions", QuickConnectInstructions() = "On another device signed in to this server, open Quick Connect in its settings and enter this code.")
+    onKeyEvent("back", true)
+    check("Back cancels Quick Connect and hides the screen", m.step = "idle" and m.cancelledAt = "qc" and not m.qcScreen.visible and m.title.visible)
+    startQuickConnect()
+    onQcCancel()
+    check("Cancel cancels Quick Connect", m.step = "idle" and not m.qcScreen.visible)
 
     reset(debug, "http", "192.168.1.10")
     startQuickConnect()

@@ -1,0 +1,22 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The words of the Quick Connect screen (#262), pure. Fire: feature/onboarding/src/main/res/values/strings.xml, the quick_connect_* strings.
+function QuickConnectHeadline() as string
+    return "Sign in with Quick Connect"
+end function
+
+function QuickConnectInstructions() as string
+    return "On another device signed in to this server, open Quick Connect in its settings and enter this code."
+end function
+
+function QuickConnectGettingCode() as string
+    return "Getting a code" + chr(8230)
+end function
+
+function QuickConnectWaiting() as string
+    return "Waiting for approval" + chr(8230)
+end function
+
+function QuickConnectCancel() as string
+    return "Cancel"
+end function
