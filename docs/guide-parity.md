@@ -64,7 +64,7 @@ A programme that exists but has an empty title shows a blank panel and banner ti
 
 ## Channel banner layout (#269)
 
-`ChannelBanner` is now Fire's one-row strip (`CableBanner.kt`): progress line, mark, number, the name only without a logo, title over "NOW · episode · slot · N min left", "Up next" on the right (two lines when long, so its time is not cut). `GuideBannerLayout` places the texts; this replaces the stacked layout and `GuideBannerNameX` / `GuideBannerSubtitleY` described above. "N min in" and "Just started" show on the tune banner of a programme. Not yet: "Tuning in" and a film's year.
+`ChannelBanner` is now Fire's one-row strip (`CableBanner.kt`): progress line, mark, number, the name only without a logo, title over "NOW · episode · slot · N min left", "Up next" on the right (two lines when long, so its time is not cut). `GuideBannerLayout` places the texts; this replaces the stacked layout and `GuideBannerNameX` / `GuideBannerSubtitleY` described above. "N min in" and "Just started" show on the tune banner of a programme, which says "TUNING IN" until the picture plays. Not yet: "Up next", "Filling in" and "Switching ..." labels, and a film's year.
 
 Screenshots #269 still needs, each beside Fire's:
 

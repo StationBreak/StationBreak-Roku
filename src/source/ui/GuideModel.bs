@@ -1562,7 +1562,7 @@ end function
 
 ' Where the banner's row puts its texts (Fire's BannerRow and MetaLine, CableBanner.kt, at 2 px a dp on the 1728 px strip from x 96): after the mark come the number (from x 248), the name when no logo says which channel this is (at most 280),
 ' then the column with the title over one meta line (label, episode, slot and minutes left); "Up next" keeps 560 at the right. `widths` holds the measured { number, name, label, episode, tail }. The episode gives way first when the meta line is long.
-function GuideBannerLayout(widths as object, hasName as boolean, hasTitle as boolean, hasNext as boolean, hasLabel = false as boolean) as object
+function GuideBannerLayout(widths as object, hasName as boolean, hasTitle as boolean, hasNext as boolean, label = "" as string) as object
     numberEnd = 248 + GuideBannerWidth(widths.lookup("number"), 32)
     nameX = numberEnd + 16
     nameWidth = GuideBannerWidth(widths.lookup("name"), 280)
@@ -1571,9 +1571,8 @@ function GuideBannerLayout(widths as object, hasName as boolean, hasTitle as boo
     if hasName then titleX = nameX + nameWidth + 28
     right = 1792
     if hasNext then right = 1200
-    ' The device can report 0 for "NOW" even after the delayed measure, which put the meta line on top of it. 37 px is the word in Space Mono 20.
-    labelFallback = 0
-    if hasLabel then labelFallback = 37
+    ' The device can report 0 for the label even after the delayed measure, which put the meta line on top of it. Space Mono 20 is 12.24 px a letter.
+    labelFallback = Int(Len(label) * 12.24 + 0.999)
     episodeX = titleX + GuideBannerWidth(widths.lookup("label"), labelFallback)
     room = right - episodeX
     tailWidth = GuideBannerWidth(widths.lookup("tail"), 0)
@@ -1584,6 +1583,19 @@ function GuideBannerLayout(widths as object, hasName as boolean, hasTitle as boo
     ' Fire's column is centred: with no title (a slate, a break, a removed programme) the meta line takes the middle.
     if not hasTitle then layout.metaY = 956
     return layout
+end function
+
+' Fire's banner label on a tune: "Tuning in" until the picture plays, then "Now" (R22).
+function GuideTuningInLabel() as string
+    return "TUNING IN"
+end function
+
+' `info` with "Tuning in" turned to "Now", or invalid when it says something else.
+function GuideBannerPictureUp(info as dynamic) as dynamic
+    if info = invalid then return invalid
+    if info.label <> GuideTuningInLabel() then return invalid
+    info.label = "NOW"
+    return info
 end function
 
 ' Fire's BannerText.joined: how far into the show the viewer joined, on the tune banner. Whole minutes elapsed; "Just started" under one.
