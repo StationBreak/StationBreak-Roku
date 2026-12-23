@@ -333,6 +333,12 @@ sub main()
     onServerKey("down")
     m.serverTest.focused = false
     check("down from Test goes to the first button", first.focused)
+    onServerErrorSecond()
+    check("the second button edits the address", m.step = "server" and not m.serverError.visible and m.serverAddress.focused)
+    onServerTest()
+    m.attemptIndex = m.attempts.count() - 1
+    onProbed(JfFail("Timeout"))
+    calls = m.calls.count()
     onServerErrorFirst()
     check("Retry asks the server again", m.step = "probe" and m.calls.count() = calls + 1)
     m.attemptIndex = m.attempts.count() - 1

@@ -3426,9 +3426,13 @@ section("4zl7 setup stan hides", () => {
       );
     },
   );
+  const host = fs.readFileSync(
+    path.join(root, "src", "components", "StanArtHost.bs"),
+    "utf-8",
+  );
   record(
     "a hidden setup screen hides its Stan",
-    ok,
+    ok && /m\.top\.observeFieldScoped\("visible", "onShown"\)/.test(host),
     ok ? "" : "a scene no longer hides Stan with itself",
   );
 });
