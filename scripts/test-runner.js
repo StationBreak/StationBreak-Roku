@@ -8743,7 +8743,7 @@ section("6q component script closure", () => {
     );
     record(
       "a first sync starts with Stan; a later load, and a failure after a finished one, start with none (#366)",
-      /m\.syncWalked = not FirstSyncDone\(m\.global\.session\.userId\)\s+showSyncScreen\("starting", invalid\)/.test(
+      /m\.syncWalked = not FirstSyncDone\(sessionUserId\(\)\)\s+showSyncScreen\("starting", invalid\)/.test(
         subOf(scene, "startLibraryLoad"),
       ) &&
         /if m\.loadState <> "loading" and m\.loadState <> "choosing" then m\.syncWalked = false\s+m\.loadState = "failed"/.test(

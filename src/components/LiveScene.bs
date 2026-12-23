@@ -501,7 +501,7 @@ sub startLibraryLoad()
     m.attemptFingerprint = ResultGateFingerprint(m.global.session)
     newAttempt()
     ' On a first sync Stan is there from the start, and stays on an early failure (#366); later loads wait for the server.
-    m.syncWalked = not FirstSyncDone(m.global.session.userId)
+    m.syncWalked = not FirstSyncDone(sessionUserId())
     showSyncScreen("starting", invalid)
     task = CreateObject("roSGNode", "LibrariesTask")
     task.observeField("result", "onRouteResult")
