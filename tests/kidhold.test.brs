@@ -1814,6 +1814,21 @@ sub portAnUnknownOrMissingRatingIsAdultWhateverElseTheTitleSays()
     eqStr("a known series with no folded tags", KidHoldTierOf(hold, episodeOf("TV-Y7", showId(), ["Kids"], []), seriesNoTags), "adult")
 end sub
 
+' grown-up-hold-9: the evaluator that builds channels applies the tier limit of a young ceiling. PG horror and PG gore are teen.
+sub portTheEvaluatorFollowsTheTierLimitOfAYoungCeiling()
+    plain = rawFilm(1, "PG", ["Drama"], [])
+    horror = rawFilm(2, "PG", ["Horror"], [])
+    gore = rawFilm(3, "PG", [], [])
+    gore.tags = ["gore"]
+    snap = snapshotOf([plain, horror, gore], [])
+    for each policy in [PoolPolicyCustom(), PoolPolicyGrownUp()]
+        family = evaluate(rulesOf("", "PG"), snap, policy)
+        eqNumbers("PG ceiling, " + policy, numbersOf(family), [1])
+        eqInt("PG ceiling blocks two, " + policy, family.counts.blockedByCeiling, 2)
+        eqNumbers("TV-14 ceiling, " + policy, numbersOf(evaluate(rulesOf("", "TV-14"), snap, policy)), [1, 2, 3])
+    end for
+end sub
+
 function adultOrExplicit(name as string, explicitNames as object) as string
     for each candidate in explicitNames
         if RulesStrEq(candidate, name)
@@ -2058,6 +2073,8 @@ sub main()
     eqList("the reference's studios are the port's", KidHoldStudios(), RefKidStudios())
     eqList("the reference's explicit tags are the port's", KidHoldExplicitTags(), RefExplicitTags())
     eqList("the reference's adult genres are the port's", KidHoldAdultGenres(), RefAdultGenres())
+    eqList("the reference's explicit-tier tags are the port's", KidHoldExplicitTierTags(), RefExplicitTierTags())
+    eqList("the reference's explicit-tier genres are the port's", KidHoldExplicitTierGenres(), RefExplicitTierGenres())
     eqList("the reference's gore tags are the port's", KidHoldGoreTags(), RefGoreTags())
     eqList("the reference's family veto tags are the port's", KidHoldFamilyVetoTags(), RefFamilyVetoTags())
     eqList("the reference's family veto genres are the port's", KidHoldFamilyVetoGenres(), RefFamilyVetoGenres())
@@ -2107,6 +2124,7 @@ sub main()
     begin(own, "port: Approved with a suffix is never a kid level") : portApprovedWithASuffixIsNeverAKidLevel()
     begin(own, "port: a very long rating is unknown and cheap") : portAVeryLongRatingIsUnknownAndCheap()
     begin(own, "port: an unknown or missing rating is adult") : portAnUnknownOrMissingRatingIsAdultWhateverElseTheTitleSays()
+    begin(own, "port: the evaluator follows the tier limit of a young ceiling") : portTheEvaluatorFollowsTheTierLimitOfAYoungCeiling()
     begin(own, "port: the veto tags and genres send a title up") : portTheVetoTagsAndGenresSendATitleUpEvenWithKidsEvidence()
     begin(own, "port: Approved and the policy are fail closed") : portTheApprovedRuleAndThePolicyAreFailClosed()
     begin(own, "port: the rating facts carry the level") : portTheRatingFactsCarryTheLevel()

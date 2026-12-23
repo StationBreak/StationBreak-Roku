@@ -858,6 +858,12 @@ function generateKidHold() {
     choices: kotlinStrings(kid, "val CEILING_CHOICES", "listOf"),
     explicitTags: kotlinStrings(tier, "val EXPLICIT_TAGS", "listOf"),
     adultGenres: kotlinStrings(tier, "val ADULT_GENRES", "listOf"),
+    explicitTierTags: kotlinStrings(tier, "val EXPLICIT_TIER_TAGS", "listOf"),
+    explicitTierGenres: kotlinStrings(
+      tier,
+      "val EXPLICIT_TIER_GENRES",
+      "listOf",
+    ),
     goreTags: kotlinStrings(tier, "val GORE_TAGS", "listOf"),
     unrated: kotlinStrings(ratingMap, "val UNRATED", "setOf"),
     familyVetoTags: kotlinStrings(tier, "val FAMILY_VETO_TAGS", "listOf"),
@@ -890,6 +896,8 @@ function generateKidHold() {
   array("RefCeilingChoices", facts.choices);
   array("RefExplicitTags", facts.explicitTags);
   array("RefAdultGenres", facts.adultGenres);
+  array("RefExplicitTierTags", facts.explicitTierTags);
+  array("RefExplicitTierGenres", facts.explicitTierGenres);
   array("RefGoreTags", facts.goreTags);
   array("RefRatingMapUnrated", facts.unrated);
   array("RefFamilyVetoTags", facts.familyVetoTags);

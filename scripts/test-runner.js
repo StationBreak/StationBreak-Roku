@@ -1174,7 +1174,7 @@ section("4n2 kid hold and grown-up hold", () => {
       PoolEvaluatorGrownUpHoldTest: 12,
       PoolEvaluatorTest: 13,
       AnimatedFamilySignalTest: 4,
-      Port: 22,
+      Port: 23,
       KidHold4Vectors: 1,
       KidHold5Vectors: 1,
       KidHold6Vectors: 1,
@@ -2879,7 +2879,7 @@ jellyfinSection(
 
 // 1b (engine catch-up). The rating map of kid-hold-15: core/RatingMap.bs, NoiseTidy.bs and ExplicitLabels.bs over the tables of 1a, run against every `ratingMap` and `explicitRating` row of the reference's
 // kid-hold-6 to 15 vector files at REFERENCE_COMMIT_NEXT (gen-ratings.js, generateRatingRows: a later file's answer wins), then this port's own cases.
-section("4n9d rating map next", () => {
+section("4n9d rating map", () => {
   try {
     const { generateRatingRows } = require("./gen-ratings");
     const staging = path.join(root, "out", ".roku-deploy-staging", "source");
@@ -2904,7 +2904,7 @@ section("4n9d rating map next", () => {
     ].map((f) => path.join(staging, "core", `${f}.brs`));
     const out = execFileSync(
       path.join(root, "node_modules", ".bin", "brs"),
-      [...files, generated, path.join(root, "tests", "ratingmapnext.test.brs")],
+      [...files, generated, path.join(root, "tests", "ratingmap.test.brs")],
       { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
     );
     const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
@@ -8634,7 +8634,7 @@ const sectionWeights = {
   "4zc2 stand-in pool": 10,
   "4n9b rating tables data": 1,
   "4n9c rating tables": 2,
-  "4n9d rating map next": 2,
+  "4n9d rating map": 2,
   "4n9e rating tiers": 84,
   "4zc4 stand-in run": 1,
   "4zc5 stand-in scene hooks": 1,

@@ -10,7 +10,7 @@ function PoolPolicyOpen() as string
 end function
 
 ' A custom channel outside the Kids band: the rules-format evaluation, except that a ceiling reads the mapped level (`Approved` has none) and a
-' ceiling up to TV-14 also applies its tier limit (GrownUpTierLimit). With a higher ceiling or none it takes every title, explicit ones too, as Fire does.
+' ceiling up to TV-14 also applies its tier limit (GrownUpTierLimit). With a higher ceiling or none an evaluated pool takes every title, explicit ones too, as Fire does (a leftovers pool drops more: Leftovers.bs).
 function PoolPolicyCustom() as string
     return "custom"
 end function

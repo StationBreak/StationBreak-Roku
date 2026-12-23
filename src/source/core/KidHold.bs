@@ -18,7 +18,7 @@
 ' (NameMatch.bs), never as an associative-array key.
 '
 ' An item is an associative array as RuleSnapshot.bs builds it (isEpisode, seriesId or invalid, officialRating, foldedGenres,
-' foldedStudios2), and a series the same without the first two; `series` is invalid when the item has none or the snapshot lacks it.
+' foldedStudios2, and the tidied names tidyGenres and tidyTags), and a series the same without the first two; `series` is invalid when the item has none or the snapshot lacks it.
 
 ' The name of this version of the gate lists and the rating table.
 function KidHoldVersionName() as string
