@@ -266,6 +266,7 @@ sub main()
     reset(debug, "https", "192.168.1.10")
     startQuickConnect()
     answer(false)
+    check("Quick Connect off reads Fire's words", m.shown.message = ServerFailure("QuickConnectDisabled").message)
     press(0)
     check("debug, allowed https address: the message leads to the form", m.fields.count() = 1 and m.fields[0] = "User name")
 
@@ -298,6 +299,8 @@ sub main()
         finishQuickConnect({ state: ending })
         check(ending + " hides the Quick Connect screen", not m.qcScreen.visible and m.title.visible and m.step = "message")
         check(ending + " reads Fire's words, with the button they name", m.shown.message = ServerFailure("QuickConnect" + ending).message and m.shown.buttons.join(",") = "Quick Connect")
+        press(0)
+        check(ending + ": that button starts Quick Connect again", m.step = "qc" and m.qcScreen.visible)
     end for
 
     reset(release, "https", "media.example.com")
