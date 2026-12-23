@@ -3478,7 +3478,7 @@ jellyfinSection(
   "server found copy",
   ["ui/ServerFoundCopy"],
   "serverfoundcopy.test.brs",
-  61,
+  73,
 );
 
 // 6f-1. The last channel (Roku item 6): app/LastChannel.bs, pure: the previous channel's memory, its target in the lineup and the key. Wired by LiveScene.

@@ -35,7 +35,9 @@ sub main()
         NotJellyfin: ["Not a Jellyfin server", "edit"], UnsupportedVersion: ["Server version too old", "edit"], ServerNotSetUp: ["Server setup not finished", "retry"], Redirected: ["Redirect not followed", "edit"],
         InvalidAddress: ["Address not valid", "edit"], TlsUntrusted: ["Certificate not trusted", "edit"], TlsHostnameMismatch: ["Certificate name mismatch", "edit"], TlsCertificateExpired: ["Certificate expired", "edit"],
         TlsCertificateNotYetValid: ["Certificate not yet valid", "edit"], TlsCertificateChanged: ["Certificate changed", "edit"], TlsHandshakeFailed: ["Secure connection failed", "edit"],
-        NotTls: ["Server did not speak TLS", "edit"], ServerError: ["Server error", "retry"], NotFound: ["Not found", "edit"], HttpForbidden: ["Forbidden", "edit"], HttpUnauthorized: ["Unauthorized", "edit"], Blank: ["Address is empty", ""]
+        NotTls: ["Server did not speak TLS", "edit"], ServerError: ["Server error", "retry"], NotFound: ["Not found", "edit"], HttpForbidden: ["Forbidden", "edit"], HttpUnauthorized: ["Unauthorized", "edit"], Blank: ["Address is empty", ""],
+        CleartextNotConfirmed: ["Unencrypted connection not confirmed", "edit"], SessionExpired: ["Session expired", "edit"], ServerMismatch: ["Server changed", "edit"],
+        QuickConnectDisabled: ["Quick Connect disabled", "edit"], QuickConnectExpired: ["Quick Connect code expired", ""], QuickConnectDenied: ["Quick Connect declined", ""]
     }
     for each reason in expected
         failure = ServerFailure(reason)
@@ -64,7 +66,13 @@ sub main()
         HttpForbidden: "The server refused this sign-in. Ask whoever runs it to check that this account and this TV are allowed.",
         HttpUnauthorized: "Wrong username or password. Check both, then sign in.",
         UnsupportedVersion: "This Jellyfin server is too old. StationBreak needs 12.0 or newer, so the server needs updating.",
-        Blank: "Type your server" + q + "s address, then choose Test."
+        Blank: "Type your server" + q + "s address, then choose Test.",
+        CleartextNotConfirmed: "This address needs your confirmation before connecting without encryption.",
+        SessionExpired: "The server no longer accepts this sign-in.",
+        ServerMismatch: "The server at this address is not the one you signed in to before.",
+        QuickConnectDisabled: "Quick Connect is turned off on this server. Sign in with your username and password instead.",
+        QuickConnectExpired: "The code ran out of time before it was approved. Choose Quick Connect to get a new one.",
+        QuickConnectDenied: "The sign-in was declined on the other device. Choose Quick Connect to get a new code."
     }
     check("every kind with details has a pinned message", messages.count() = expected.count())
     for each reason in messages

@@ -174,6 +174,9 @@ sub main()
     check("Stan is busy while signing in", m.stan.cue = "signInBusy")
     onAuthenticated(JfFail("HttpUnauthorized"), { address: m.address, acknowledgement: m.acknowledgement })
     check("a refused password is a failed sign-in", m.stan.cue = "signInFailed")
+    check("and reads Fire's words", m.shown.message = "Wrong username or password. Check both, then sign in." and m.shown.buttons.join(",") = "OK")
+    onAuthenticated(JfFail("TransportUnsafe"), { address: m.address, acknowledgement: m.acknowledgement })
+    check("a password this device cannot send keeps this channel's words", m.shown.message = JfSignInMessage(JfFail("TransportUnsafe")))
     showMessage("x", "address")
     check("this device's own trouble has no shrug", m.stan.cue = "standingBy")
 
@@ -294,6 +297,7 @@ sub main()
         startQuickConnect()
         finishQuickConnect({ state: ending })
         check(ending + " hides the Quick Connect screen", not m.qcScreen.visible and m.title.visible and m.step = "message")
+        check(ending + " reads Fire's words, with the button they name", m.shown.message = ServerFailure("QuickConnect" + ending).message and m.shown.buttons.join(",") = "Quick Connect")
     end for
 
     reset(release, "https", "media.example.com")
