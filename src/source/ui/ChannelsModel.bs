@@ -739,13 +739,13 @@ end function
 
 ' --- the screen ---------------------------------------------------------------------------------------------------------
 
-' Opens the properties sheet of one channel on a freshly opened screen (the guide menu's About). A channel that has no row leaves the screen as it is.
+' Opens the properties sheet of one channel on a freshly opened screen (the guide's About); Back on it then returns to the guide, as Fire's does (`fromGuide`). A channel that has no row leaves the screen as it is.
 sub ChannelsShowAbout(screen as object, id as string)
     if ChannelsRowById(screen.rows, id) = invalid
         return
     end if
     screen.focus = id
-    screen.panel = { kind: "about", id: id }
+    screen.panel = { kind: "about", id: id, fromGuide: true }
     screen.choice = 0
 end sub
 
@@ -985,6 +985,9 @@ function ChannelsPanelKey(screen as object, key as string, ctx as object) as obj
         screen.panel = invalid
         screen.choice = 0
         screen.picker = invalid
+        if ChannelsIsTrue(panel.lookup("fromGuide"))
+            return ChannelsOutcome(screen, [{ kind: "close", toGuide: true }])
+        end if
         return ChannelsOutcome(screen, [])
     end if
     options = ChannelsPanelChoices(screen)

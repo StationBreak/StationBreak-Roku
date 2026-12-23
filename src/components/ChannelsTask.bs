@@ -109,7 +109,7 @@ function channelsEffects(effects as object, section as object, ctx as object, sc
         else if effect.kind = "watch"
             watch = effect.channelId
         else if effect.kind = "close"
-            m.top.effect = { kind: "close", watch: watch, changed: screen.changed = true or reset }
+            m.top.effect = { kind: "close", watch: watch, changed: screen.changed = true or reset, toGuide: effect.lookup("toGuide") = true }
             return { closing: true, failed: "" }
         end if
     end for

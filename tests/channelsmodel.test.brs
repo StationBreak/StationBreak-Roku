@@ -763,6 +763,9 @@ sub ChannelsTestKeys(catalog as object)
     ChannelsCheckText(screen.panel.kind, "about", "the sheet is open")
     ChannelsCheckText(screen.panel.id, kidId, "on the asked channel")
     ChannelsCheckText(screen.focus, kidId, "with the focus on its row")
+    back = ChannelsKey(screen, "back", ctx)
+    ChannelsCheckList(ChannelsTestEffectKinds(back.effects), ["close"], "Back on the guide's sheet leaves the screen")
+    ChannelsCheck(back.effects[0].toGuide = true, "back to the guide")
 
     ' watch
     screen = ChannelsOpen(ctx, [])
