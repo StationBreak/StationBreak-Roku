@@ -922,9 +922,15 @@ end sub
 
 ' The picture is up: a banner still saying "Tuning in" says "Now", and lingers from here.
 sub bannerPictureUp()
-    if not m.banner.visible or m.channel = invalid or m.air = invalid then return
+    if m.channel = invalid or m.air = invalid then return
     ' The old channel's picture, still up before a flip settles, is not this banner's.
     if m.air.channelId <> m.channel.id then return
+    bannerTuneOver()
+end sub
+
+' The tune is over, with a picture or without one (a slate, a break, a dead stream): "Tuning in" becomes "Now".
+sub bannerTuneOver()
+    if not m.banner.visible then return
     info = GuideBannerPictureUp(m.banner.info)
     if info <> invalid then m.banner.info = info
 end sub
@@ -1068,6 +1074,7 @@ end sub
 ' A card that is where the screen comes to rest (a failure, an empty lineup), not a "Loading" step: the scene counts as rendered. With a
 ' picture playing (onVideoState) that is the other way the home screen is up. MainScene signals Roku's launch beacon from it.
 sub showRestCard(title as string, line as string)
+    bannerTuneOver()
     showCard(title, line)
     m.top.rendered = true
 end sub
@@ -1749,6 +1756,7 @@ sub airNow(playing as dynamic, tuning as boolean)
         m.tuneCard = false
         return
     end if
+    bannerTuneOver()
     stopStream()
     if what.action = "hold"
         m.air = playing
@@ -1886,6 +1894,7 @@ end sub
 ' channel moves on to the next show, which starts from its start (the sitting then runs ahead of the clock), or the card holds until the block ends. `nowMs` is the
 ' sitting's own time. The stream is already stopped. Nothing the player or the server said is shown or kept.
 sub playDead(nowMs as double)
+    bannerTuneOver()
     ' A stand-in piece that failed is the stand-in run's to handle (excluded, the pick asked again), not a dead program's.
     if standInOnDead(nowMs)
         return
