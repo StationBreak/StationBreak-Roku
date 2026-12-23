@@ -1,5 +1,6 @@
-' Headless tests of source/core/PlannerSelection.bs (engine catch-up 5b), the port's own cases over curation.helpers.brs libraries:
-' the reference's cases of this selection are refreshes of a stored lineup (LineupPlannerTest.kt), which come with #259.
+' Headless tests of source/core/PlannerSelection.bs and LineupPlanner.bs (engine catch-up 5b, 5c): the reference's first-choice
+' cases (LineupPlannerTest.kt and LineupPlannerSeasonTest.kt, the `plan(null, ...)` ones) over its fixtures, then the port's own.
+' The reference's other cases refresh a stored lineup, which comes with #259; its leftovers channels do not air on Roku.
 
 sub check(name as string, ok as boolean)
     m.total = m.total + 1
@@ -127,19 +128,6 @@ sub seasonAndCeilingTests()
     check("a kid channel takes no adult show", reason(PlannerFirstChoice(planOf(lib, starters), starters), "tots") = "empty")
 end sub
 
-sub roomTests()
-    lib = library()
-    fill(lib, "western")
-    starters = []
-    for i = 1 to 50
-        starters.push(starterOf(recipeOf("w" + i.toStr(), "genre", 299 + i, "western"), "western"))
-    end for
-    picked = PlannerFirstChoice(planOf(lib, starters), starters)
-    ' One library: fifty channels over six shows share them, so only those it can fill are on, never more than the planner's picks.
-    check("never more than the picks", picked.on.count() <= LineupPlannerPicks() and picked.on.count() > 0)
-    check("every other one says why", picked.on.count() + picked.shelf.count() = 50)
-end sub
-
 ' The whole first choice: numbers, order and the empty library.
 sub lineupTests()
     lib = library()
@@ -178,12 +166,124 @@ function onText(built as object) as string
     return out.join(",")
 end function
 
+' TestCatalog.kt's recipeOf: one genre named by the key, the band its number is in, a young one rated G.
+function refRecipe(key as string, number as integer, options = {} as object) as object
+    band = BandNextOf(number)
+    ceiling = invalid
+    if BandNextCeilingLimit(band) <> invalid
+        ceiling = "G"
+    end if
+    input = { maxRating: ceiling }
+    input.append(options)
+    return recipeOf(key, band, number, key, input)
+end function
+
+' TestCatalog.kt's libraryOf: for each genre that many 30-minute G movies, "tots" ones also of the Kids genre.
+function refLibrary(fills as object, alsoKids = true as boolean) as object
+    lib = library()
+    keys = fills.keys()
+    keys.sort()
+    for each key in keys
+        genres = [key]
+        if alsoKids and key = "tots"
+            genres = [key, "Kids"]
+        end if
+        for i = 1 to fills[key]
+            addFilm(lib, { genres: genres, rating: "G", ms: 1800000# })
+        end for
+    end for
+    return lib
+end function
+
+function refBuild(lib as object, recipes as object, boundaryMs = 0# as double, offset = 0 as integer) as object
+    keys = []
+    for each recipe in recipes
+        if recipe.band = "kids"
+            keys.push(recipe.key)
+        end if
+    end for
+    catalog = { recipes: recipes, leftovers: [], retiredNumbers: [], everKidSafeKeys: keys, kidsKeysNowFamily: [] }
+    return PlannerFirstLineup({ snapshot: snapshotOf(lib), serverId: "000000000000000000000000000000f1", utcOffsetMinutes: offset, boundaryMs: boundaryMs, household: true, catalog: catalog, choices: [] })
+end function
+
+function onKeys(built as object) as string
+    out = []
+    for each channel in built.on
+        out.push(channel.recipe.key)
+    end for
+    out.sort()
+    return out.join(",")
+end function
+
+' aKidsRecipeThatFillsOnlyWithGrownUpItemsIsNotSwitchedOn, noQualifierStillFinalisesWithTheLeftoversOn and
+' optInNeverTurnsOnByItself. firstSetupTurnsOnBestFillingUnderCap (60 channels over about 3,000 titles) takes over half an hour
+' under brs; its cap and tie order are held by tests/selection.test.brs.
+sub referenceTests()
+    four = [refRecipe("alpha", 110), refRecipe("bravo", 120), refRecipe("charlie", 210), refRecipe("delta", 310), refRecipe("tots", 10)]
+    fills = { alpha: 24, bravo: 24, charlie: 24, delta: 24, tots: 24 }
+    built = refBuild(refLibrary(fills, false), four)
+    check("tots is not filled with grown-up items", built.shelf["starter:tots"] <> invalid)
+    check("with kids' items it fills", RulesNameIn("starter:tots", refBuild(refLibrary(fills), four).shelf.keys()) = false)
+
+    built = refBuild(refLibrary({ zulu: 3 }), four)
+    check("no qualifier: nothing is on", built.on.count() = 0 and built.shelf.count() = 5)
+
+    late = refRecipe("late", 510, { optIn: true })
+    built = refBuild(refLibrary({ alpha: 24, late: 500 }), [four[0], late])
+    check("a full opt-in recipe stays off", onKeys(built) = "alpha" and built.shelf["starter:late"] = "optIn")
+end sub
+
+' outOfSeasonTheSeasonalChannelsAreOnTheShelfEmptyAndInSeasonTheyAreOn and theViewersCalendarDecidesTheDayAtTheLineupsOffset.
+sub referenceSeasonTests()
+    recipes = [refRecipe("alpha", 110), refRecipe("tinsel", 900, { season: "christmas" }), refRecipe("cobweb", 901, { season: "halloween" })]
+    lib = refLibrary({ alpha: 24, tinsel: 24, cobweb: 24 })
+    ' The 06:00 boundaries of 2027-07-15, 2027-12-10 and 2027-10-10, UTC.
+    july = refBuild(lib, recipes, 1815631200000#)
+    check("July: both seasonal ones are empty", onKeys(july) = "alpha" and july.shelf["starter:tinsel"] = "empty" and july.shelf["starter:cobweb"] = "empty")
+    check("December: Christmas, not Halloween", onKeys(refBuild(lib, recipes, 1828418400000#)) = "alpha,tinsel")
+    check("October: Halloween", onKeys(refBuild(lib, recipes, 1823148000000#)) = "alpha,cobweb")
+    ' At -300 the boundary of November 22 is 11:00 UTC.
+    check("in on November 22 locally", onKeys(refBuild(lib, recipes, 1826881200000#, -300)) = "alpha,tinsel")
+    check("not on the 21st", onKeys(refBuild(lib, recipes, 1826794800000#, -300)) = "alpha")
+end sub
+
+' The viewer's choices through the whole first choice, and "Use my collections" off.
+sub choiceMappingTests()
+    lib = refLibrary({ alpha: 24, bravo: 24 })
+    recipes = [refRecipe("alpha", 110), refRecipe("bravo", 120, { optIn: true })]
+    catalog = { recipes: recipes, leftovers: [], retiredNumbers: [], everKidSafeKeys: [], kidsKeysNowFamily: [] }
+    input = { snapshot: snapshotOf(lib), serverId: "000000000000000000000000000000f1", utcOffsetMinutes: 0, boundaryMs: 0#, household: true, catalog: catalog, choices: [] }
+    input.choices = [{ id: "starter:alpha", state: "userHidden", numberOverride: invalid, optInConfirmed: false }, { id: "starter:bravo", state: "on", numberOverride: invalid, optInConfirmed: false }]
+    built = PlannerFirstLineup(input)
+    check("hidden is out, unconfirmed opt-in off", built.on.count() = 0 and built.shelf["starter:alpha"] = invalid and built.shelf["starter:bravo"] = "optIn")
+    input.choices[1].optInConfirmed = true
+    check("confirmed, it is on", onKeys(PlannerFirstLineup(input)) = "bravo")
+    ' Another channel holds 120: the one they switched on still airs, on the first free number of its band.
+    input.choices = [{ id: "starter:alpha", state: "shelf", numberOverride: 120, optInConfirmed: false }, { id: "starter:bravo", state: "on", numberOverride: invalid, optInConfirmed: true }]
+    check("a switched-on channel takes a free number", onText(PlannerFirstLineup(input)) = "starter:bravo@100,starter:alpha@120")
+
+    lib = refLibrary({ alpha: 24 })
+    collection = "00000000000000000000000000000aaa"
+    ids = []
+    for each item in lib.items
+        ids.push(item.id)
+    end for
+    lib.collections = [{ id: collection, name: "Home picks", movies: ids }]
+    rules = RulesReadText(("{'formatVersion':1,'seed':'0','sources':[{'type':'collection','id':'" + collection + "'}],'timing':{'broadcastDay':{'utcOffsetMinutes':0}}}").replace("'", Chr(34))).rules
+    plan = { snapshot: snapshotOf(lib), boundaryMs: 0#, utcOffsetMinutes: 0, household: true, catalog: catalog }
+    check("with the collections on, its pool fills", PlannerCurationChannel(plan, "starter:alpha", 110, recipes[0], "grownUp", rules).pool.count() = 24)
+    plan.household = false
+    check("off, the household's collection is out", PlannerCurationChannel(plan, "starter:alpha", 110, recipes[0], "grownUp", rules).pool.count() = 0)
+end sub
+
 sub main()
     m.total = 0
     m.failed = 0
     choiceTests()
     seasonAndCeilingTests()
-    roomTests()
+    referenceTests()
+    referenceSeasonTests()
+    choiceMappingTests()
     lineupTests()
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

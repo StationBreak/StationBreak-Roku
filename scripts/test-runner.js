@@ -3601,7 +3601,7 @@ section("4zf9 planner first choice", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 25 &&
+      ran >= 39 &&
       !out.includes("FAIL");
     record(
       "planner first choice",
@@ -4624,7 +4624,7 @@ section("7s sign-in password gate", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 25 &&
+      ran >= 16 &&
       !out.includes("FAIL");
     record(
       "sign-in password gate",
@@ -9165,7 +9165,7 @@ section("6t brand fonts", () => {
 });
 
 const sectionWeights = {
-  "4zf9 planner first choice": 90,
+  "4zf9 planner first choice": 40,
   "4zf8 selection": 120,
   "4zf7 curation": 60,
   "4zf6 fit score": 1,

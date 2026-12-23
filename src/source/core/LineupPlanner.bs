@@ -37,6 +37,15 @@ function PlannerFirstLineup(input as object) as object
     end for
     starters = []
     byId = CurationIdMap()
+    ' Every number in use, for a switched-on channel that needs another one: defaults, the viewer's own and the retired.
+    used = {}
+    used.append(held)
+    for each recipe in catalog.recipes
+        used[recipe.number.toStr()] = true
+    end for
+    for each retired in catalog.retiredNumbers
+        used[retired.toStr()] = true
+    end for
     for each recipe in catalog.recipes
         id = LineupStarterId(recipe.key)
         choice = choices[id]
@@ -56,6 +65,15 @@ function PlannerFirstLineup(input as object) as object
         if number = invalid and not held.doesExist(recipe.number.toStr())
             number = recipe.number
         end if
+        ' One the viewer switched on stays on the air: it takes a free number (LineupEdits.switchedOn).
+        if number = invalid and state <> invalid
+            if RulesStrEq(state, "on")
+                number = PlannerFreeNumber(recipe, catalog, used)
+                if number <> invalid
+                    used[number.toStr()] = true
+                end if
+            end if
+        end if
         resolved = RecipeResolverResolve(recipe, input.serverId, input.utcOffsetMinutes, collections, names)
         if resolved.ok
             starters.push({ recipe: recipe, number: number, state: state, consent: consent, rules: resolved.value })
@@ -73,8 +91,26 @@ function PlannerFirstLineup(input as object) as object
     return out
 end function
 
+' The lowest number free for `recipe`'s channel: in its band, then, for one that is not a kid channel, anywhere from 100
+' (LineupEdits.kt's free number search); invalid when there is none.
+function PlannerFreeNumber(recipe as object, catalog as object, used as object) as dynamic
+    ranges = [BandNextNumbers(recipe.band)]
+    if not KidStatusNextIsKidRecipe(recipe, catalog)
+        ranges.push({ first: BandNextNumbers("general").first, last: BandNextNumbers("seasonal").last })
+    end if
+    for each range in ranges
+        for number = range.first to range.last
+            if not used.doesExist(number.toStr())
+                return number
+            end if
+        end for
+    end for
+    return invalid
+end function
+
 ' Whether a viewer's `number` may stand for `recipe`'s channel on catalog 32's bands: never below the channel's floor, and the
-' Kids band (1 to 33) only for a kid recipe (LineupEdits.kt's two refusals).
+' Kids band (1 to 33) only for a kid recipe (LineupEdits.kt's belowBand and kidsBandOnly; its leavesKids cannot happen to a
+' catalog recipe, whose kid keys are kid at any number).
 function PlannerOverrideFits(recipe as object, number as integer, catalog as object) as boolean
     channel = { id: LineupStarterId(recipe.key), defaultNumber: recipe.number, numberOverride: invalid, state: "on", source: { kind: "starter", recipeKey: recipe.key, edited: false } }
     if number < ChannelFloorOf(channel, catalog)

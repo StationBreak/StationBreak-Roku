@@ -2,8 +2,9 @@
 
 ' The planner's selection by identity (spec 23, F7), ported from PlannerSelection.kt: which starters are candidates, which are
 ' pinned, and what each one left off says. The FIRST CHOICE only: Roku stores no lineup, so every launch chooses afresh, with the
-' viewer's stored channel choices applied as the reference's refresh applies them (a channel they switched on is pinned, one they
-' hid is left out). The refresh of a stored lineup comes with #259 (docs/engine-catch-up.md). Unwired until the catalog moves.
+' viewer's stored channel choices applied (a channel they switched on is pinned, one they hid is left out). A stored "on" does
+' not say whether they added the channel or only renumbered one the planner picked, so each is read as added (the reference's
+' ViewerChoice.Added): on, never ranked, taking none of the planner's places, and not gated by its season. The refresh of a stored lineup comes with #259 (docs/engine-catch-up.md). Unwired until the catalog moves.
 '
 ' `plan` is { snapshot, boundaryMs, utcOffsetMinutes, household, catalog }: the household is the "Use my collections" flag, the
 ' catalog a catalog view (ChannelBounds.bs).
@@ -74,7 +75,9 @@ function PlannerFirstChoice(plan as object, starters as object) as object
                 shelf[id] = "noNumber"
             else
                 channel = PlannerStarterChannel(id, recipe, number, starter.rules)
-                if channel <> invalid
+                if channel = invalid
+                    shelf[id] = "empty"
+                else
                     ' Scored under the ceiling the day build airs it under: the recipe's, or a band cap on a moved starter (#1088).
                     ruled = {}
                     ruled.append(starter.rules)
@@ -82,7 +85,9 @@ function PlannerFirstChoice(plan as object, starters as object) as object
                     policy = KidStatusNextBasePolicyOf(channel, plan.catalog)
                     ' Ties order by the recipe's number, so a renumber never moves a home.
                     made = PlannerCurationChannel(plan, id, recipe.number, recipe, policy, ruled)
-                    if made <> invalid
+                    if made = invalid
+                        shelf[id] = "empty"
+                    else
                         candidates.push(made)
                         if chosenOn
                             pinned[id] = true
@@ -95,7 +100,7 @@ function PlannerFirstChoice(plan as object, starters as object) as object
             end if
         end if
     end for
-    selected = CurationSelect(plan.snapshot, candidates, pinned, optIn, LineupPlannerPicks())
+    selected = CurationSelect(plan.snapshot, candidates, pinned, optIn, LineupPlannerPicks(), pinned)
     for each entry in selected.shelf
         shelf[entry.id] = entry.reason
     end for
