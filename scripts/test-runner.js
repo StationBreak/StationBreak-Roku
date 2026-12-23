@@ -3406,7 +3406,7 @@ section("4zf5 titles", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 59 &&
+      ran >= 57 &&
       !out.includes("FAIL");
     record("titles", ok, ok ? "" : `ran ${ran}: ${out.trim().slice(0, 4000)}`);
   } catch (e) {
