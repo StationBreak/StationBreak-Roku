@@ -1,6 +1,6 @@
 ' What the app narrows a pool by, after the rules' own exclusions (ADR-0019, ADR-0020), ported from PoolPolicy.kt
 ' (poolPolicy.ts). It is the app's narrowing, not rules-format behaviour: rules format v1 knows nothing of it. A policy is one of
-' four fixed texts, compared by code point (RulesStrEq); PoolEvaluateUnder refuses any other value, so a mistyped or missing
+' four fixed texts (and ExplicitOnly, below, which only PoolEvaluateUnder takes), compared by code point (RulesStrEq); PoolEvaluateUnder refuses any other value, so a mistyped or missing
 ' policy can never fall through to a looser one.
 
 ' No narrowing: exactly the evaluation docs/rules-format.md describes (the reference the pool vectors hold, where Approved keeps rank 0). No
@@ -26,6 +26,13 @@ function PoolPolicyGrownUp() as string
     return "grownUp"
 end function
 
+' After Hours under catalog 32 (#1078): every explicit title counts as matched, whether a source matched it or not, and the kids tier is
+' dropped. Only PoolEvaluateUnder takes it; PoolPolicyKnown leaves it out, so LeftoversPool refuses it until the leftovers are ported for it.
+' No channel is given it before the planner stretch's last step (KidStatusNext.bs).
+function PoolPolicyExplicitOnly() as string
+    return "explicitOnly"
+end function
+
 ' Whether the ceiling of `policy` reads Approved as unrated (kid-hold-6): every app channel but the rules-format reference. A policy that is not
 ' one of the four is not looser: it reads Approved as unrated too (PoolEvaluateUnder refuses it anyway).
 function PoolPolicyApprovedIsUnrated(policy as dynamic) as boolean
@@ -35,7 +42,7 @@ function PoolPolicyApprovedIsUnrated(policy as dynamic) as boolean
     return true
 end function
 
-' Whether `policy` is one of the four.
+' Whether `policy` is one of the four (not ExplicitOnly, which only PoolEvaluateUnder takes).
 function PoolPolicyKnown(policy as dynamic) as boolean
     if not RatingIsString(policy)
         return false

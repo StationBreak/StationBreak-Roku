@@ -20,7 +20,8 @@
 ' must not be something a kid channel could take (the kids tier) or explicit (GrownUpHold.bs). `grownUp` and `custom` compare a ceiling with the
 ' mapped level of one rating (CeilingCheck.bs), and under a ceiling up to TV-14 apply its tier limit. `open` is exactly the rules-format evaluation (the reference
 ' the pool vectors hold; no app channel runs under it). The checks keep the reference's order: sources,
-' exclusions, the policy hold, the filters, the ceiling. The `genres`, `years` and `kind` filters apply after the hold.
+' exclusions, the policy hold, the filters, the ceiling. Under `explicitOnly` every explicit title counts as matched by a source, and the
+' kids tier is dropped. The `genres`, `years` and `kind` filters apply after the hold.
 '
 ' NOT PORTED: the per-source counts (matchedBySource); no pool vector reads them. The per-reason counts the policy tests read are
 ' kept (`counts`).
@@ -28,12 +29,13 @@
 ' The pool of `rules` (RulesDecode.bs) over `snapshot` (RuleSnapshot.bs) under `policy` (PoolPolicy.bs): { ok: true, value:
 ' { items, unresolvedSources, unresolvedExclusions, counts } }, with `items` the pool's items in snapshot order, the two lists
 ' the 0-based indices of the `collection` sources and exclusions whose collection is not in the snapshot, and `counts` the
-' reference's per-reason counts: excluded, heldOut (kidsOnly), madeForKidsOut (grownUp), filteredOut, blockedByCeiling and
+' reference's per-reason counts: excluded, heldOut (kidsOnly), madeForKidsOut (grownUp and
+' explicitOnly), filteredOut, blockedByCeiling and
 ' episodesWithUnknownSeries. Fails ({ ok: false, reason }):
 '  - when two items of the snapshot share an ID, whether or not either would be kept. The reason does NOT name the ID, unlike
 '    the reference's ("Duplicate item ID <id>: ..."): a server item ID must not reach a message or a log;
 '  - when `rules.maxRating` is not on the rating ladder, whatever the items (so even an empty snapshot fails);
-'  - when `policy` is not one of the four of PoolPolicy.bs, whatever the items (a deliberate difference: the reference's type
+'  - when `policy` is not one of the four of PoolPolicy.bs or PoolPolicyExplicitOnly (the reason's text names the four), whatever the items (a deliberate difference: the reference's type
 '    system admits no other, and a policy that cannot be read must not become a looser one).
 '
 ' CALLER CONTRACT. Production callers pass a policy: PoolEvaluate below is the rules-format reference evaluation for the vectors and tests
@@ -47,7 +49,11 @@ function PoolEvaluateUnder(rules as object, snapshot as object, policy as dynami
             return RulesFieldBad("The rating ceiling is not on the ladder")
         end if
     end if
-    if not PoolPolicyKnown(policy)
+    explicitOnly = false
+    if RatingIsString(policy)
+        explicitOnly = RulesStrEq(policy, PoolPolicyExplicitOnly())
+    end if
+    if not explicitOnly and not PoolPolicyKnown(policy)
         return RulesFieldBad("The pool policy is not one of open, custom, kidsOnly and grownUp")
     end if
     kidsOnly = RulesStrEq(policy, PoolPolicyKidsOnly())
@@ -59,7 +65,7 @@ function PoolEvaluateUnder(rules as object, snapshot as object, policy as dynami
     limit = GrownUpTierLimit(ceiling)
     custom = RulesStrEq(policy, PoolPolicyCustom())
     tiered = grownUp or (custom and not RulesStrEq(limit, KidHoldTierAdult()))
-    if kidsOnly or tiered
+    if kidsOnly or tiered or explicitOnly
         hold = KidHoldNew()
     end if
 
@@ -108,7 +114,11 @@ function PoolEvaluateUnder(rules as object, snapshot as object, policy as dynami
         if entry.seriesId <> invalid
             series = snapshot.series[entry.seriesId]
         end if
-        if PoolMatches(sourceMatcher, entry, series)
+        matched = PoolMatches(sourceMatcher, entry, series)
+        if explicitOnly and not matched
+            matched = RulesStrEq(KidHoldTierOf(hold, entry, series), KidHoldTierExplicit())
+        end if
+        if matched
             excludedNow = excludeAll
             if not excludedNow
                 excludedNow = PoolMatches(exclusionMatcher, entry, series)
@@ -122,7 +132,12 @@ function PoolEvaluateUnder(rules as object, snapshot as object, policy as dynami
                 if tiered
                     tier = KidHoldTierOf(hold, entry, series)
                 end if
-                if kidsOnly
+                if explicitOnly
+                    held = KidHoldAdmits(hold, entry, series)
+                    if held
+                        counts.madeForKidsOut = counts.madeForKidsOut + 1
+                    end if
+                else if kidsOnly
                     held = not KidHoldAdmits(hold, entry, series)
                     if held
                         counts.heldOut = counts.heldOut + 1

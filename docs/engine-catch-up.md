@@ -13,7 +13,18 @@ history). The last slice moves `REFERENCE_COMMIT` to that commit, regenerates th
 ## Slices
 
 1a rating tables data (`gen-ratings.js`, `CountryRatingTables.bs`, `BoardRatings.bs`) · 1b rating map rules (`NoiseTidy`, `ExplicitLabels`, prefix rule, bare ages, `isExplicit`, the kid-hold-8 to 15 rating rows) ·
-2a explicit tier, `RatingTier`, `KidHold`, `GrownUpHold` (done, unwired) · 2b pool policy, pool, ceilings on the mapped level, version names to kid-hold-15 / grown-up-hold-16 (done; this is where `RatingMapNext.bs` and `RatingTierNext.bs` took the old files' places, so 1c is done too; the `ExplicitOnly` policy waits for the catalog that has After Hours) · 3a `Season` (done, unwired) · 3 `ChannelCeilings`, `ChannelFloors`, `KidStatus`, `Recipe` fields ·
+2a explicit tier, `RatingTier`, `KidHold`, `GrownUpHold` (done, unwired) · 2b pool policy, pool, ceilings on the mapped level, version names to kid-hold-15 / grown-up-hold-16 (done; this is where `RatingMapNext.bs` and `RatingTierNext.bs` took the old files' places, so 1c is done too; the `ExplicitOnly` policy comes with slice 3) · 3a `Season` (done, unwired) · 3 `ChannelCeilings`, `ChannelFloors`, `KidStatus`, `Recipe` fields (done, unwired) ·
 4a `Titles`, `AdultSignal` (done, unwired: `core/Titles.bs`; the anime-studio table is still catalog 7's, updated at 6c) · 4b `Curation`, `CurationLanes` (done with `CurationDefaults` and `LateOnPool`, unwired; the theme fields `keepOutTitles` and `adultSignalOnGenreEntry` arrive with 6a) · 5a `FitScore`, `Selection` (done, unwired; `core/CurationSelection.bs`) · 5b `PlannerSelection` · 5c `LineupPlanner` · 5d `FloorMigration`, `FreeNumbers`, `MovedNotice` ·
 5e `LineupEdits` and `Leftovers` deltas · 5f `LineupRoll`, `PastAiring`, `EpisodeRating`, `ExtrasFilter`, `SpreadBreaks` if the planner needs them · 6a catalog 7 to 32 · 6b `CatalogRenumbering` ·
 6c the pin flip, the planner replaces the shortcut selection, agreement · 7 `ChannelNumbers`, `BandNeeded`.
+
+## The planner stretch (3, 5b, 5c, 6a)
+
+Every merge releases, so catalog 7 and today's shortcut lineup stay as they are until one PR switches everything. New code sits beside the old under new names, unwired, and is tested with small hand-made catalogs.
+
+1. **Slice 3.** The new bands (Kids 1-33, Family 34-66, Teen 67-99, Seasonal 900-999), the recipe's season, ceiling and qualifying bar, kid status, ceilings, floors and the `ExplicitOnly` policy. `RecipeBandNumbers` and `KidStatus` do not change.
+2. **Slices 5b and 5c, first choice only.** Roku stores no lineup and builds one on each launch, so it needs the planner's first choice with the viewer's channel choices applied. The refresh of a stored lineup (shelf reasons that persist, keepers, previous rules, retired recipes, `FloorMigration`) comes with #259, which stores one.
+3. **Number rules** (from 5e): the floors in `LineupEdits` and `ViewerChoices`, written beside today's and switched by the next PR.
+4. **6a with 6c, one PR.** `REFERENCE_COMMIT` moves, the catalog is regenerated at 32 (its generator reads the pinned tree), the new bands replace the old ones, the planner replaces the shortcut selection, and `REFERENCE_COMMIT_NEXT` goes. Try the pin move on a scratch branch first; test changes that don't depend on the catalog land ahead.
+
+What a viewer sees at step 4: young channels move to their new numbers once. A stored number of their own still holds, except a Family channel's number inside 1-33, which falls back to the default. A new default that collides with a viewer's number shelves that channel, as today. The leftovers (Odds & Ends) channels still do not air on Roku; they are a later slice.
