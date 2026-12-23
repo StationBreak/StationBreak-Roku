@@ -454,6 +454,14 @@ function JfSnapApplyDelta(state as object) as boolean
             seen[id] = true
         end for
     end for
+    ' A kept read that holds one id twice (a page shifted during a full walk) would be carried forward for good: a full walk replaces it.
+    held = {}
+    for each one in state.delta.kept.items
+        if held.doesExist(one.id)
+            return false
+        end if
+        held[one.id] = true
+    end for
     ' With no series listed, the by-id reads above are all there is (as in a full walk), so no kept record takes part: the delta would keep them all.
     series = []
     if state.delta.seriesIds.count() > 0

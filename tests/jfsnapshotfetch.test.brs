@@ -288,6 +288,11 @@ sub refreshTests()
     r = walkDelta(twoBefore.raw)
     check("refresh: a change in the first of two libraries needs no full walk", r.kind <> "rewalk" and sameSnapshot(r, walk(sessionOf())))
 
+    repeated = walk(sessionOf()).raw
+    repeated.items.push(repeated.items[0])
+    r = walkDelta(repeated)
+    check("refresh: a kept read that repeats an item asks for the full walk", r.kind = "rewalk")
+
     ' The memory guard counts the listed total, and a limit hit inside a refresh reads in full.
     since% = 1798000000
     begun = JfSnapshotStart(sessionOf(), absentChoice(), before.raw, since%)
