@@ -38,6 +38,8 @@ sub init()
     m.stanDetail = m.top.findNode("stanDetail")
     m.stan = invalid
     m.tuneCard = false
+    m.prefs = ViewerPrefsOpen()
+    m.snow = m.top.findNode("snow")
     m.pictureRect = [0, 0, 1920, 1080]
     m.syncTrack = m.top.findNode("syncTrack")
     m.syncFill = m.top.findNode("syncFill")
@@ -975,6 +977,7 @@ sub showStan(kind as string, channelNumber as dynamic, detail as string, fallbac
         return
     end if
     hideSyncScreen()
+    m.snow.visible = false
     m.cardTitle.visible = false
     m.cardLine.visible = false
     m.card.visible = false
@@ -990,6 +993,9 @@ end sub
 
 ' Draws m.stan in the picture rectangle: the art fills it; the copy is drawn only at the full picture (in the guide's corner window it would not be legible).
 sub drawStan()
+    ' The snow fills the picture rectangle as the stand-by art does.
+    m.snow.translation = [m.pictureRect[0], m.pictureRect[1]]
+    m.snow.scale = [m.pictureRect[2] / 1920, m.pictureRect[3] / 1080]
     if m.stan = invalid
         return
     end if
@@ -1025,6 +1031,7 @@ sub drawStan()
 end sub
 
 sub hideStan()
+    m.snow.visible = false
     m.stan = invalid
     m.stanArt.visible = false
     m.stanHead1.visible = false
@@ -1190,7 +1197,7 @@ sub onVideoState()
         end if
     else if state = "buffering"
         reportStall()
-    else if state = "paused" and m.stan <> invalid
+    else if state = "paused" and (m.stan <> invalid or m.snow.visible)
         ' Paused while still loading: the stand-by card must not stay over the held picture.
         showVideo()
     else if act = "airNow"
@@ -1785,9 +1792,15 @@ sub playItem(session as object, what as object, nowMs as double)
     if m.tuneCard then showTuneCard()
 end sub
 
-' Stan's stand-by card over the loading picture: the first "playing" takes it away (showVideo).
+' Stan's stand-by card, or the snow when the viewer chose it, over the loading picture: the first "playing" takes it away (showVideo).
 sub showTuneCard()
     if m.channel = invalid then return
+    if ViewerPrefRead(m.prefs, "channelChange") = "snow"
+        hideStan()
+        drawStan()
+        m.snow.visible = true
+        return
+    end if
     m.stan = StanScreenModel("tuning", m.channel.number, m.channel.name)
     drawStan()
 end sub

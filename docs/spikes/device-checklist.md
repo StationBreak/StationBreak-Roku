@@ -405,3 +405,4 @@ Use a synthetic or a throwaway test server, never a real library.
       The first stream after launch waits 45 s (Fire's COLD_PLAYING_TIMEOUT) to start, every later stream 20 s: `stall:timeout` for a failing first stream should come about 45 s after `video:buffering`, for a later one about 20 s.
 
 - [ ] **Stand-by card on a channel change.** Change channel: Stan's "Please stand by" card covers the screen (the guide's corner window too) until the new picture plays, with the banner over it. The picture must start while covered, with no black flash after the card goes.
+- [ ] **Static on a channel change.** Settings, Changing channel: Static. Change channel: snow moves (no flicker) over the screen, and in the guide's corner window, until the picture plays.

@@ -1,6 +1,6 @@
 # Guide menu and Settings: Fire against Roku (#264)
 
-Fire (`GuideMenu.kt`, `GuideSettingsSheet.kt`, strings at the pinned Fire commit): a left sheet over the dimmed guide. The menu has About (this channel), Channels, Settings and Exit. Settings holds rows under flags: Picture, Playback, Library, Account, Family Mode, Privacy, Help. Roku: the same menu as a left sheet since #291, now About <channel>, Channels, Settings, Exit; Settings opens a second sheet with Libraries, Update library, User guide and Sign out (no Appearance, Picture or Family rows yet).
+Fire (`GuideMenu.kt`, `GuideSettingsSheet.kt`, strings at the pinned Fire commit): a left sheet over the dimmed guide. The menu has About (this channel), Channels, Settings and Exit. Settings holds rows under flags: Picture, Playback, Library, Account, Family Mode, Privacy, Help. Roku: the same menu as a left sheet since #291, now About <channel>, Channels, Settings, Exit; Settings opens a second sheet with Libraries, Update library, User guide and Sign out (Changing channel is in; no Appearance, Screen fit, Volume or Family rows yet).
 
 ## Row by row
 
@@ -11,7 +11,7 @@ Fire (`GuideMenu.kt`, `GuideSettingsSheet.kt`, strings at the pinned Fire commit
 | Menu: Settings (sheet) | menu sheet (#291) and Settings sheet | partial | Both sheets and the scrim are built; Back on the Settings sheet returns to the menu. The section flags (Library, Help, Account), the help line and the rest of the rows are not |
 | Appearance (Dark / Light) | dark only | not on Roku yet | Needs a light palette; Fire's light art exists (`-light` SVGs, not rendered). Decision for Phil |
 | Screen fit (Safe / Edge) | - | to confirm | Roku scales the UI to the TV; check the developer reference on overscan and title-safe before deciding it is not needed |
-| When changing channel (Stand-by card / Static) | stand-by card (#288) | partial | The card is there; Static needs the old static art and a stored choice |
+| When changing channel (Stand-by card / Static) | "Changing channel" row (Settings sheet) | partial | Both choices work and are stored. Left/Right on the row and the 500 ms minimum are missing |
 | Even out volume | - | to confirm | Needs an audio API on the `Video` node; confirm in the developer reference first |
 | Libraries | Libraries row (Settings sheet) | done | Collections row is #263 (an engine port) |
 | Update library | Update library row (Settings sheet) | done | |
@@ -26,7 +26,9 @@ Fire (`GuideMenu.kt`, `GuideSettingsSheet.kt`, strings at the pinned Fire commit
 
 1. Settings rows in the sheet: the rows that already exist (Libraries, Update library, Sign out) plus User guide. (The sheet itself is built, #291.)
 2. About this channel, together with #270.
-3. When changing channel (Static), after a look at what Fire's static is.
+3. When changing channel: built, bar Left/Right and the 500 ms minimum.
 4. Hours, Family Mode and Appearance wait on the engine catch-up (#256) or a decision.
 
 The menu sheet (#291), the Settings sheet and the User guide screen are built so far; this file is the answer to the issue's "mark any row Roku cannot support".
+
+Changing channel: Stand-by card (default) or Static, stored per device (`ViewerPrefs`, "channelChange"). OK switches it; Fire also takes Left and Right, and holds the static at least 500 ms (not on Roku yet). The snow frames in `src/images/snow/` are Fire's `Snow.kt` drawn once (ink, grey noise at 28%, vignette).

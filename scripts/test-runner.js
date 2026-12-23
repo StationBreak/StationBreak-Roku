@@ -7650,6 +7650,7 @@ section("6q component script closure", () => {
             f !== "StanArt.bs" &&
             f !== "StanArtHost.bs" &&
             f !== "StanArtHost.xml" &&
+            f !== "SnowArt.xml" &&
             f !== "UserGuideQr.bs",
         )
         .every((f) => {
@@ -8294,7 +8295,9 @@ section("6q component script closure", () => {
           scene,
         ) &&
         /showVideo\(\)\s+if m\.tuneCard then showTuneCard\(\)/.test(scene) &&
-        /state = "paused" and m\.stan <> invalid\s+showVideo\(\)/.test(scene) &&
+        /state = "paused" and \(m\.stan <> invalid or m\.snow\.visible\)\s+showVideo\(\)/.test(
+          scene,
+        ) &&
         /if m\.stan <> invalid and m\.hasStream then showTuneCard\(\)/.test(
           scene,
         ),

@@ -38,6 +38,10 @@ sub init()
     m.librariesRing = m.top.findNode("librariesRing")
     m.librariesChip = m.top.findNode("librariesChip")
     m.librariesLabel = m.top.findNode("librariesLabel")
+    m.prefs = ViewerPrefsOpen()
+    m.channelChangeRing = m.top.findNode("channelChangeRing")
+    m.channelChangeChip = m.top.findNode("channelChangeChip")
+    m.channelChangeLabel = m.top.findNode("channelChangeLabel")
     m.updateRing = m.top.findNode("updateRing")
     m.updateChip = m.top.findNode("updateChip")
     m.updateLabel = m.top.findNode("updateLabel")
@@ -172,6 +176,12 @@ function onKeyEvent(key as string, press as boolean) as boolean
     end if
     outcome = GuideStateKey(m.top.model, m.state, key, m.top.playingChannelId, currentNowMs())
     m.state = outcome.state
+    if outcome.action.kind = "channelChange"
+        ' The row is the guide's own: nothing for the scene to do, which reads the stored value at the next tune.
+        ViewerPrefWrite(m.prefs, "channelChange", GuideChannelChangeNext(ViewerPrefRead(m.prefs, "channelChange")))
+        render()
+        return true
+    end if
     render()
     if outcome.action.kind <> "none"
         emit(outcome.action.kind, outcome.action.channelId)
@@ -245,6 +255,8 @@ sub render()
     renderMenuEntry(m.exitRing, m.exitChip, m.exitLabel, showMenu, showMenu and item = "exit")
     renderMenuEntry(m.channelsRing, m.channelsChip, m.channelsLabel, showMenu, showMenu and item = "channels")
     renderMenuEntry(m.settingsRing, m.settingsChip, m.settingsLabel, showMenu, showMenu and item = "settings")
+    m.channelChangeLabel.text = GuideChannelChangeLabel(ViewerPrefRead(m.prefs, "channelChange"))
+    renderMenuEntry(m.channelChangeRing, m.channelChangeChip, m.channelChangeLabel, showRows, showRows and item = "channelChange")
     renderMenuEntry(m.librariesRing, m.librariesChip, m.librariesLabel, showRows, showRows and item = "libraries")
     renderMenuEntry(m.userGuideRing, m.userGuideChip, m.userGuideLabel, showRows, showRows and item = "userGuide")
     renderMenuEntry(m.signOutRing, m.signOutChip, m.signOutLabel, showRows, showRows and item = "signOut")
@@ -288,6 +300,7 @@ sub placeMenuEntries(hasChannel as boolean)
         about: { ring: m.aboutRing, chip: m.aboutChip, label: m.aboutLabel },
         channels: { ring: m.channelsRing, chip: m.channelsChip, label: m.channelsLabel },
         settings: { ring: m.settingsRing, chip: m.settingsChip, label: m.settingsLabel },
+        channelChange: { ring: m.channelChangeRing, chip: m.channelChangeChip, label: m.channelChangeLabel },
         libraries: { ring: m.librariesRing, chip: m.librariesChip, label: m.librariesLabel },
         update: { ring: m.updateRing, chip: m.updateChip, label: m.updateLabel },
         userGuide: { ring: m.userGuideRing, chip: m.userGuideChip, label: m.userGuideLabel },
