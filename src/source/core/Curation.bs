@@ -1,0 +1,368 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The cross-channel curation (spec 23, curation-3), ported from Curation.kt and LateOnPool.kt: one home per title by an integer
+' fit score; guests on grown-up channels, under a 30 % share except on guest-only (decade) channels, which are built from
+' guests; the share cap as per-series keeps; and weights 3, 2 and 1. Every result is in channel-number or canonical-ID order,
+' so any input order gives the same answer. Channels are CurationLanes.bs's; a channel ID is curated once.
+'
+' Homes are { homeOf: { titleId: channelId }, stats: { channelId: { titles, totalMs, cappedMs, anchors, qualifies } },
+' candidates: { channelId: number of titles } }. A pool is { items, claimed, weights: { titleId: 2 or 3 },
+' keeps: { seriesId: ms } }; claimed is items (trimming is the scheduler's, so a trimmed item is still claimed).
+'
+' Needs CurationLanes.bs, CurationDefaults.bs, Titles.bs, Timeline.bs and RulesVocabulary.bs.
+
+' The homes of every candidate title over `channels`, and each channel's stats.
+function CurationHomes(snapshot as object, channels as object) as object
+    return CurationRunHomes(CurationRun(snapshot, channels))
+end function
+
+' { pools: { channelId: pool }, homes } over the switched-on channels, in one run.
+function CurationCurate(snapshot as object, on as object) as object
+    state = CurationRun(snapshot, on)
+    ' The homes first: the guests and their cap never move a home.
+    homes = CurationRunHomes(state)
+    return { pools: CurationRunPools(state), homes: homes }
+end function
+
+' What a channel switched on after the basis `homes` (invalid when no channel was curated) airs until the next boundary:
+' { items, homed: { titleId: true }, weights }. Every title no basis channel homes is its own, at the weight of a home; the
+' rest are guests, unless made for kids on a grown-up channel. No tone test and no guest cap: the channel has no homes to
+' measure them against.
+function CurationLateOn(snapshot as object, channel as object, homes as dynamic) as object
+    pool = channel.pool
+    wanted = {}
+    for each entry in pool
+        wanted[TitleIdOf(entry)] = true
+    end for
+    titles = {}
+    for each title in TitlesOf(KidHoldNew(), snapshot, wanted)
+        titles[title.id] = title
+    end for
+    anchored = CurationAnchoredTitles(snapshot, channel, pool)
+    weightHome = CurationDefaults().weightHome
+    out = { items: [], homed: {}, weights: {} }
+    for each entry in pool
+        id = TitleIdOf(entry)
+        title = titles[id]
+        ' A title the snapshot does not hold cannot be judged: it stays unless the channel asks for an adult signal.
+        if title = invalid
+            kept = not CurationWantsAdultSignal(channel.recipe)
+        else
+            kept = CurationAdmits(channel, title, anchored)
+        end if
+        if kept
+            if homes = invalid or not homes.homeOf.doesExist(id)
+                out.items.push(entry)
+                out.homed[id] = true
+                out.weights[id] = weightHome
+            else if title <> invalid and (channel.kid or not title.madeForKids)
+                out.items.push(entry)
+            end if
+        end if
+    end for
+    return out
+end function
+
+' One run over a fixed channel list: the lanes, the candidate entries by title ({ lane, pos } in channel order) and the marks.
+function CurationRun(snapshot as object, channels as object) as object
+    state = CurationLanesOf(snapshot, CurationSorted(channels))
+    state.defaults = CurationDefaults()
+    state.entries = []
+    for t = 0 to state.titles.count() - 1
+        state.entries.push([])
+    end for
+    state.home = []
+    state.guest = []
+    for l = 0 to state.lanes.count() - 1
+        lane = state.lanes[l]
+        home = []
+        guest = []
+        for p = 0 to lane.cand.count() - 1
+            home.push(false)
+            guest.push(false)
+            state.entries[lane.cand[p]].push({ lane: l, pos: p })
+        end for
+        state.home.push(home)
+        state.guest.push(guest)
+    end for
+    state.homeLane = []
+    for t = 0 to state.titles.count() - 1
+        CurationPlaceHome(state, t)
+    end for
+    return state
+end function
+
+' The channels in number order, then ID order.
+function CurationSorted(channels as object) as object
+    out = []
+    for each channel in channels
+        at = out.count()
+        while at > 0
+            other = out[at - 1]
+            if other.number < channel.number or (other.number = channel.number and TitleTextBefore(other.id, channel.id))
+                exit while
+            end if
+            at = at - 1
+        end while
+        out.push(invalid)
+        for i = out.count() - 1 to at + 1 step -1
+            out[i] = out[i - 1]
+        end for
+        out[at] = channel
+    end for
+    return out
+end function
+
+' The best fit among the title's candidate channels, guest-only ones left out while any other fits, and so are anchors that
+' cannot air a quarter of the title: they stay guest candidates. With no one left, the second pass allows them. Ties go to the
+' lower number.
+sub CurationPlaceHome(state as object, t as integer)
+    anyRegular = false
+    for each entry in state.entries[t]
+        anyRegular = anyRegular or not state.lanes[entry.lane].guestOnly
+    end for
+    best = CurationBestHome(state, t, anyRegular, true)
+    if best = invalid
+        best = CurationBestHome(state, t, anyRegular, false)
+    end if
+    if best = invalid
+        state.homeLane.push(-1)
+    else
+        state.homeLane.push(best.lane)
+        state.home[best.lane][best.pos] = true
+    end if
+end sub
+
+function CurationBestHome(state as object, t as integer, anyRegular as boolean, shareRule as boolean) as dynamic
+    best = invalid
+    score# = 0#
+    for each entry in state.entries[t]
+        lane = state.lanes[entry.lane]
+        tooShort = shareRule and lane.anchor[entry.pos] and lane.ms[entry.pos] * 4# < state.titleMs[t]
+        if (not anyRegular or not lane.guestOnly) and not tooShort
+            if best = invalid or lane.score[entry.pos] > score#
+                best = entry
+                score# = lane.score[entry.pos]
+            end if
+        end if
+    end for
+    return best
+end function
+
+' A member airs here: every candidate of a kid channel, the homes and guests of a grown-up one.
+function CurationIsMember(state as object, l as integer, p as integer) as boolean
+    return state.lanes[l].channel.kid or state.home[l][p] or state.guest[l][p]
+end function
+
+function CurationRunHomes(state as object) as object
+    homes = { homeOf: {}, stats: {}, candidates: {} }
+    for t = 0 to state.titles.count() - 1
+        if state.homeLane[t] >= 0
+            homes.homeOf[state.titles[t].title.id] = state.lanes[state.homeLane[t]].channel.id
+        end if
+    end for
+    for l = 0 to state.lanes.count() - 1
+        id = state.lanes[l].channel.id
+        homes.stats[id] = CurationStatsOf(state, l)
+        homes.candidates[id] = state.lanes[l].cand.count()
+    end for
+    return homes
+end function
+
+' Members are every candidate on a kid or guest-only channel (what it can air), the homes on any other.
+function CurationStatsOf(state as object, l as integer) as object
+    lane = state.lanes[l]
+    all = lane.channel.kid or lane.guestOnly
+    count = 0
+    total# = 0#
+    anchors = 0
+    for p = 0 to lane.cand.count() - 1
+        if all or state.home[l][p]
+            count = count + 1
+            total# = total# + lane.ms[p]
+            if lane.anchor[p]
+                anchors = anchors + 1
+            end if
+        end if
+    end for
+    cap# = CurationShareCapMs(total#)
+    capped# = 0#
+    for p = 0 to lane.cand.count() - 1
+        if all or state.home[l][p]
+            if lane.ms[p] < cap#
+                capped# = capped# + lane.ms[p]
+            else
+                capped# = capped# + cap#
+            end if
+        end if
+    end for
+    ' The recipe's own bar; a kid channel needs only minTitlesKids titles whatever its bar says.
+    usable# = state.defaults.minUsableMs
+    minTitles = state.defaults.minTitles
+    bar = lane.channel.recipe.qualifyingBar
+    if bar <> invalid and bar = "niche"
+        usable# = state.defaults.minUsableMsNiche
+        minTitles = state.defaults.minTitlesNiche
+    end if
+    if lane.channel.kid
+        minTitles = state.defaults.minTitlesKids
+    end if
+    return { titles: count, totalMs: total#, cappedMs: capped#, anchors: anchors, qualifies: capped# >= usable# and count >= minTitles }
+end function
+
+function CurationRunPools(state as object) as object
+    CurationPlaceGuests(state)
+    for l = 0 to state.lanes.count() - 1
+        if not state.lanes[l].channel.kid and not state.lanes[l].guestOnly
+            CurationCapGuests(state, l)
+        end if
+    end for
+    out = {}
+    for l = 0 to state.lanes.count() - 1
+        out[state.lanes[l].channel.id] = CurationPoolOf(state, l)
+    end for
+    return out
+end function
+
+' Any title not made for kids guests on at most maxGuests other grown-up channels where its tone fits, best fit first, ties to
+' the lower number; its home may be a kid channel.
+sub CurationPlaceGuests(state as object)
+    homeTone = []
+    homeSum = []
+    for l = 0 to state.lanes.count() - 1
+        lane = state.lanes[l]
+        tones = []
+        for i = 0 to 11
+            tones.push(0#)
+        end for
+        sum# = 0#
+        for p = 0 to lane.cand.count() - 1
+            if state.home[l][p]
+                tone = state.titles[lane.cand[p]].tone
+                tones[tone] = tones[tone] + lane.ms[p]
+                sum# = sum# + lane.ms[p]
+            end if
+        end for
+        homeTone.push(tones)
+        homeSum.push(sum#)
+    end for
+    for t = 0 to state.titles.count() - 1
+        h = state.homeLane[t]
+        if h >= 0 and not state.titles[t].title.madeForKids
+            tone = state.titles[t].tone
+            ' The best maxGuests entries, best first; only a strictly higher score passes an earlier (lower number) one.
+            best = []
+            for each entry in state.entries[t]
+                l = entry.lane
+                lane = state.lanes[l]
+                if l <> h and not lane.channel.kid and CurationFitsTone(state, lane, tone, homeTone[l], homeSum[l])
+                    at = best.count()
+                    while at > 0
+                        above = best[at - 1]
+                        if lane.score[entry.pos] <= state.lanes[above.lane].score[above.pos]
+                            exit while
+                        end if
+                        at = at - 1
+                    end while
+                    if at < state.defaults.maxGuests
+                        best.push(invalid)
+                        for i = best.count() - 1 to at + 1 step -1
+                            best[i] = best[i - 1]
+                        end for
+                        best[at] = entry
+                        if best.count() > state.defaults.maxGuests
+                            best.pop()
+                        end if
+                    end if
+                end if
+            end for
+            for each entry in best
+                state.guest[entry.lane][entry.pos] = true
+            end for
+        end if
+    end for
+end sub
+
+' A guest-only channel is built from guests: the tone is a quarter or more of its candidate time. Any other grown-up channel
+' needs homes, and the tone a quarter or more of its home time.
+function CurationFitsTone(state as object, lane as object, tone as integer, homeTone as object, homeSum as double) as boolean
+    divisor = state.defaults.guestToneDivisor
+    if lane.guestOnly
+        return divisor * lane.candTone[tone] >= lane.candMs
+    end if
+    return homeSum > 0# and divisor * homeTone[tone] >= homeSum
+end function
+
+' While guests take more than 3/7 of the home time (over 30 % of the airtime), drop the weakest guest: the lowest score, and
+' among equal scores the later title ID.
+sub CurationCapGuests(state as object, l as integer)
+    lane = state.lanes[l]
+    homeMs# = 0#
+    guestMs# = 0#
+    ' One sortable number a guest: the score above 24 bits that put a later position first.
+    keys = []
+    positions = []
+    for p = 0 to lane.cand.count() - 1
+        if state.home[l][p]
+            homeMs# = homeMs# + lane.ms[p]
+        end if
+        if state.guest[l][p]
+            guestMs# = guestMs# + lane.ms[p]
+            keys.push(lane.score[p] * 16777216# + (16777215# - positions.count()))
+            positions.push(p)
+        end if
+    end for
+    num = state.defaults.guestNum
+    den = state.defaults.guestDen
+    if guestMs# * den <= homeMs# * num
+        return
+    end if
+    keys.sort()
+    k = 0
+    while guestMs# * den > homeMs# * num
+        key# = keys[k]
+        g = 16777215# - (key# - SchedFloorDiv(key#, 16777216#) * 16777216#)
+        p = positions[Int(g)]
+        state.guest[l][p] = false
+        guestMs# = guestMs# - lane.ms[p]
+        k = k + 1
+    end while
+end sub
+
+' The members' airable items. keeps: every member series over the share cap of the members' time keeps the cap. weights:
+' anchor 3, home 2, otherwise 1 (left out).
+function CurationPoolOf(state as object, l as integer) as object
+    lane = state.lanes[l]
+    items = []
+    for i = 0 to lane.pool.count() - 1
+        at = lane.itemPos[i]
+        if at >= 0
+            if CurationIsMember(state, l, at)
+                items.push(lane.pool[i])
+            end if
+        end if
+    end for
+    total# = 0#
+    for p = 0 to lane.cand.count() - 1
+        if CurationIsMember(state, l, p)
+            total# = total# + lane.ms[p]
+        end if
+    end for
+    cap# = CurationShareCapMs(total#)
+    keeps = {}
+    weights = {}
+    for p = 0 to lane.cand.count() - 1
+        if CurationIsMember(state, l, p)
+            title = state.titles[lane.cand[p]].title
+            if title.isSeries and lane.ms[p] > cap#
+                keeps[title.id] = cap#
+            end if
+            if lane.anchor[p]
+                weights[title.id] = state.defaults.weightAnchor
+            else if state.home[l][p]
+                weights[title.id] = state.defaults.weightHome
+            end if
+        end if
+    end for
+    return { items: items, claimed: items, weights: weights, keeps: keeps }
+end function

@@ -1,0 +1,342 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The curation's lanes, ported from CurationLanes.kt and AdultSignal.kt: what one channel can air, worked out once per channel.
+'
+' A channel is { id, number, recipe, kid, sources, settings, pool }: `recipe` as Recipe.bs builds it, `sources` the resolved
+' rules' sources (RulesSources.bs), `settings` SchedSettings.bs's, and `pool` entries of the snapshot.
+' The theme fields keepOutTitles (matchers) and adultSignalOnGenreEntry come with catalog 32: absent means none.
+'
+' Needs FitScore.bs, Titles.bs, KidHold.bs, SourceMatcher.bs, SchedSettings.bs, Theme.bs, NameFold.bs and RulesVocabulary.bs.
+
+function CurationWantsAdultSignal(recipe as object) as boolean
+    theme = recipe.theme
+    if theme = invalid
+        return false
+    end if
+    flag = theme.lookup("adultSignalOnGenreEntry")
+    return flag <> invalid and flag
+end function
+
+' The sources of `sources` that name what a channel is built round: collections, series and items.
+function CurationIdSources(sources as object) as object
+    out = []
+    for each source in sources
+        kind = source.kind
+        if RulesStrEq(kind, "collection") or RulesStrEq(kind, "series") or RulesStrEq(kind, "item")
+            out.push(source)
+        end if
+    end for
+    return out
+end function
+
+function CurationFolded(names as object) as object
+    out = []
+    for each name in names
+        out.push(NameFoldAscii(name))
+    end for
+    return out
+end function
+
+function CurationFoldedStudios(names as object) as object
+    out = []
+    for each name in names
+        out.push(MatcherFold(name))
+    end for
+    return out
+end function
+
+function CurationStudioAnchors(recipe as object) as object
+    out = []
+    if recipe.theme <> invalid
+        for each anchor in recipe.theme.anchors
+            if anchor.kind = "studio"
+                out.push(anchor.match)
+            end if
+        end for
+    end if
+    return out
+end function
+
+' The titles of `pool` that an id source of the channel brings in; empty unless the recipe asks for an adult signal, the only
+' rule that reads it. Studio anchors are read by name instead.
+function CurationAnchoredTitles(snapshot as object, channel as object, pool as object) as object
+    out = {}
+    if not CurationWantsAdultSignal(channel.recipe)
+        return out
+    end if
+    idSources = CurationIdSources(channel.sources)
+    if idSources.count() = 0
+        return out
+    end if
+    matcher = PoolSourceMatcherOf(idSources, snapshot, false)
+    for each entry in pool
+        series = invalid
+        if entry.seriesId <> invalid
+            series = snapshot.series[entry.seriesId]
+        end if
+        if PoolMatches(matcher, entry, series)
+            out[TitleIdOf(entry)] = true
+        end if
+    end for
+    return out
+end function
+
+' A title the recipe's genre brings in shows an adult signal when every rated part is PG-13 / TV-14 or higher, or when it
+' reaches the channel another way: a tag source, a theme studio or studio anchor, or an anchor.
+function CurationHasAdultSignal(recipe as object, title as object, anchored as object) as boolean
+    if title.adultRated or anchored.doesExist(title.id)
+        return true
+    end if
+    tags = []
+    for each source in recipe.sources
+        if RulesStrEq(source.kind, "tag")
+            tags.push(NameFoldAscii(source.name))
+        end if
+    end for
+    for each tag in title.tags
+        if RulesNameIn(NameFoldAscii(tag), tags)
+            return true
+        end if
+    end for
+    studios = CurationStudioAnchors(recipe)
+    if recipe.theme <> invalid
+        studios.append(recipe.theme.themeStudios)
+    end if
+    return TitleMatchesAny(studios, CurationFoldedStudios(title.studios))
+end function
+
+' Whether `title` may be on the channel. An anime-only channel keeps only anime and any other grown-up channel drops it; then
+' the adult signal, where asked. After Hours is exempt from all of it. A keep-out title is out of any channel that names it.
+function CurationAdmits(channel as object, title as object, anchored as object) as boolean
+    recipe = channel.recipe
+    if RulesStrEq(recipe.key, "after-hours")
+        return true
+    end if
+    anime = title.format = "anime"
+    animeOnly = false
+    theme = recipe.theme
+    if theme <> invalid
+        animeOnly = theme.animeOnly
+        keepOut = theme.lookup("keepOutTitles")
+        if keepOut <> invalid and TitleMatchesAny(keepOut, title.names)
+            return false
+        end if
+    end if
+    if animeOnly
+        return anime
+    end if
+    if not channel.kid and anime
+        return false
+    end if
+    return not CurationWantsAdultSignal(recipe) or CurationHasAdultSignal(recipe, title, anchored)
+end function
+
+' The items of the pools, each once, in the order first met.
+function CurationDistinctItems(pools as object) as object
+    seen = {}
+    out = []
+    for each pool in pools
+        for each entry in pool
+            if not seen.doesExist(entry.id)
+                seen[entry.id] = true
+                out.push(entry)
+            end if
+        end for
+    end for
+    return out
+end function
+
+' Only what can air is curated, in canonical-ID order.
+function CurationAirable(channel as object) as object
+    out = []
+    for each entry in channel.pool
+        if SchedIsAirable(channel.settings, entry.runtimeMs, entry.isEpisode)
+            out.push(entry)
+        end if
+    end for
+    out.sortBy("id")
+    return out
+end function
+
+' The lanes of `channels` (already in channel order): { titles, titleIndex, titleMs, lanes }. `titles` are the titles of every
+' airable item, ascending by ID, each { title, genres, tags, studios (folded), tone 0 to 11 }. A title's tone is (made for
+' kids, adult animation and not for kids, format). `titleMs` is each title's airable time over every pool, each item once.
+' A lane is { channel, pool, itemPos, cand, ms, score, anchor, candTone, candMs, guestOnly }: `cand` holds title indices,
+' ascending, and ms, score and anchor run parallel to it; `itemPos` gives each pool item's candidate position, or -1.
+function CurationLanesOf(snapshot as object, channels as object) as object
+    pools = []
+    for each channel in channels
+        pools.push(CurationAirable(channel))
+    end for
+    distinct = CurationDistinctItems(pools)
+    wanted = {}
+    for each entry in distinct
+        wanted[TitleIdOf(entry)] = true
+    end for
+    ' KidHoldNew builds tables, so once a run.
+    found = TitlesOf(KidHoldNew(), snapshot, wanted)
+    byId = {}
+    ids = []
+    for each title in found
+        byId[title.id] = title
+        ids.push(title.id)
+    end for
+    ids.sort()
+    titles = []
+    titleIndex = {}
+    titleMs = []
+    formats = { live: 0, animation: 1, anime: 2 }
+    for each id in ids
+        title = byId[id]
+        tone = formats[title.format]
+        if title.madeForKids
+            tone = tone + 6
+        else if title.adultAnimation
+            tone = tone + 3
+        end if
+        titleIndex[id] = titles.count()
+        titles.push({ title: title, genres: CurationFolded(title.genres), tags: CurationFolded(title.tags), studios: CurationFoldedStudios(title.studios), tone: tone })
+        titleMs.push(0#)
+    end for
+    for each entry in distinct
+        t = titleIndex[TitleIdOf(entry)]
+        if t <> invalid
+            titleMs[t] = titleMs[t] + entry.runtimeMs
+        end if
+    end for
+    built = { titles: titles, titleIndex: titleIndex, titleMs: titleMs, lanes: [] }
+    for i = 0 to channels.count() - 1
+        built.lanes.push(CurationLaneOf(snapshot, built, channels[i], pools[i]))
+    end for
+    return built
+end function
+
+function CurationLaneOf(snapshot as object, built as object, channel as object, pool as object) as object
+    titles = built.titles
+    anchored = CurationAnchoredTitles(snapshot, channel, pool)
+    itemTitle = []
+    msOf = {}
+    cand = []
+    for each entry in pool
+        t = built.titleIndex[TitleIdOf(entry)]
+        if t <> invalid and not CurationAdmits(channel, titles[t].title, anchored)
+            t = invalid
+        end if
+        itemTitle.push(t)
+        if t <> invalid
+            key = titles[t].title.id
+            if not msOf.doesExist(key)
+                msOf[key] = 0#
+                cand.push(t)
+            end if
+            msOf[key] = msOf[key] + entry.runtimeMs
+        end if
+    end for
+    cand.sort()
+    ms = []
+    candTone = []
+    for i = 0 to 11
+        candTone.push(0#)
+    end for
+    candMs# = 0#
+    position = {}
+    for p = 0 to cand.count() - 1
+        title = titles[cand[p]]
+        time# = msOf[title.title.id]
+        ms.push(time#)
+        position[title.title.id] = p
+        candTone[title.tone] = candTone[title.tone] + time#
+        candMs# = candMs# + time#
+    end for
+    itemPos = []
+    for i = 0 to pool.count() - 1
+        if itemTitle[i] = invalid
+            itemPos.push(-1)
+        else
+            itemPos.push(position[titles[itemTitle[i]].title.id])
+        end if
+    end for
+    lane = { channel: channel, pool: pool, itemPos: itemPos, cand: cand, ms: ms, candTone: candTone, candMs: candMs#, guestOnly: channel.recipe.guestOnly }
+    lane.anchor = CurationAnchorsOf(snapshot, titles, lane)
+    lane.score = CurationScoresOf(titles, lane)
+    return lane
+end function
+
+' An anchored candidate: an item matched by a collection, series or item source of the rules, or a studio that matches a
+' studio anchor of the theme (a studio source cannot tell an anchor studio from a theme studio).
+function CurationAnchorsOf(snapshot as object, titles as object, lane as object) as object
+    anchor = []
+    for p = 0 to lane.cand.count() - 1
+        anchor.push(false)
+    end for
+    idSources = CurationIdSources(lane.channel.sources)
+    if idSources.count() > 0
+        matcher = PoolSourceMatcherOf(idSources, snapshot, false)
+        for i = 0 to lane.pool.count() - 1
+            at = lane.itemPos[i]
+            if at >= 0 and not anchor[at]
+                entry = lane.pool[i]
+                series = invalid
+                if entry.seriesId <> invalid
+                    series = snapshot.series[entry.seriesId]
+                end if
+                anchor[at] = PoolMatches(matcher, entry, series)
+            end if
+        end for
+    end if
+    studios = CurationStudioAnchors(lane.channel.recipe)
+    if studios.count() > 0
+        for p = 0 to lane.cand.count() - 1
+            anchor[p] = anchor[p] or TitleMatchesAny(studios, titles[lane.cand[p]].studios)
+        end for
+    end if
+    return anchor
+end function
+
+' How many of `wanted` are in `have`.
+function CurationHits(wanted as object, have as object) as integer
+    n = 0
+    for each name in wanted
+        if RulesNameIn(name, have)
+            n = n + 1
+        end if
+    end for
+    return n
+end function
+
+' score(n, t) for each candidate: the channel's specificity once, plus the title's points.
+function CurationScoresOf(titles as object, lane as object) as object
+    recipe = lane.channel.recipe
+    genres = CurationDistinctFolded(recipe.themeGenres)
+    tags = CurationDistinctFolded(recipe.themeTags)
+    studios = []
+    format = invalid
+    if recipe.theme <> invalid
+        studios = recipe.theme.themeStudios
+        format = recipe.theme.format
+    end if
+    specificity# = FitSpecificityQ16(lane.cand.count())
+    score = []
+    for p = 0 to lane.cand.count() - 1
+        t = titles[lane.cand[p]]
+        fits = false
+        if format <> invalid
+            ' Films promise a title that is not a series; short series promise a series.
+            fits = t.title.isSeries = (format = "shortSeries")
+        end if
+        points# = FitPointsQ16(CurationHits(genres, t.genres), CurationHits(tags, t.tags), TitleMatchesAny(studios, t.studios), lane.guestOnly, lane.anchor[p], t.title.madeForKids and lane.channel.kid, fits, lane.candTone[t.tone], lane.candMs)
+        score.push(specificity# + points#)
+    end for
+    return score
+end function
+
+function CurationDistinctFolded(names as object) as object
+    out = []
+    for each name in names
+        folded = NameFoldAscii(name)
+        if not RulesNameIn(folded, out)
+            out.push(folded)
+        end if
+    end for
+    return out
+end function

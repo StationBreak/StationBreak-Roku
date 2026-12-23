@@ -1,0 +1,32 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The curation's tunables, ported from CurationDefaults.kt. Built once a run.
+function CurationDefaults() as object
+    return {
+        ' The least a channel must air to be worth a number (12 hours) and the fewest titles a grown-up channel needs.
+        minUsableMs: 43200000#,
+        minTitles: 6,
+        ' The same for a "niche" recipe.
+        minUsableMsNiche: 21600000#,
+        minTitlesNiche: 4,
+        minTitlesKids: 4,
+        ' Guests may take guestNum / guestDen of the home hours (at most 30 % of the airtime), at most maxGuests spots a
+        ' title, and a guest's tone must be 1 / guestToneDivisor of the channel's.
+        guestNum: 3,
+        guestDen: 7,
+        maxGuests: 2,
+        guestToneDivisor: 4,
+        weightAnchor: 3,
+        weightHome: 2,
+        weightGuest: 1
+    }
+end function
+
+' The one share cap: a quarter of `totalMs`, at least one hour. Needs Timeline.bs.
+function CurationShareCapMs(totalMs as double) as double
+    quarter# = SchedFloorDiv(totalMs, 4#)
+    if quarter# < 3600000#
+        return 3600000#
+    end if
+    return quarter#
+end function
