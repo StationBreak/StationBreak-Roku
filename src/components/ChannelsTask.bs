@@ -90,7 +90,7 @@ function channelsContext(catalog as object) as object
     }
 end function
 
-' Carries out the effects in order: saves the choices, forgets them on a reset, and hands watch and close to the scene (one `effect`
+' Carries out the effects in order: saves the choices, forgets them on a reset, and hands watch and close (with `toGuide`) to the scene (one `effect`
 ' field set per close, with what changed). { closing, failed }: closing when the screen closes; failed "" or the line to show when a
 ' save or a reset did not reach the store (then nothing after it is carried out and the screen stays open, as it was before the press).
 function channelsEffects(effects as object, section as object, ctx as object, screen as object) as object

@@ -409,7 +409,8 @@ sub onLineup(event as object)
     if previous = invalid or lost
         showChannelCard()
         emitTuned()
-        showBanner()
+        ' The guide may be open over a rebuild (a channel switched off on its About sheet): no banner over it.
+        if not m.guideOpen then showBanner()
     end if
     if previous = invalid
         openFirstVisitGuide()

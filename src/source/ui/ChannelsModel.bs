@@ -1212,7 +1212,6 @@ end function
 
 ' --- one key press ------------------------------------------------------------------------------------------------------
 
-' One key press in the channels screen: { screen, effects }. Any key clears the last message first.
 ' The guide's sheet, after a key on it or on a panel it led to, as Fire's: dismissing the sheet (Back or Cancel on it) closes to the guide; anything
 ' else that left no panel (an action, a refusal, Back or Cancel on a question) is on the sheet again, so the Channels list is never reached.
 sub ChannelsKeepSheet(result as object, before as object, key as string)
@@ -1229,6 +1228,7 @@ sub ChannelsKeepSheet(result as object, before as object, key as string)
     screen.choice = 0
 end sub
 
+' One key press in the channels screen: { screen, effects }. Any key clears the last message first.
 function ChannelsKey(screen as object, key as string, ctx as object) as object
     out = ChannelsScreenCopy(screen)
     out.message = ""

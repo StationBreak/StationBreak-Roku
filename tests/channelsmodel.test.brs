@@ -784,6 +784,13 @@ sub ChannelsTestKeys(catalog as object)
     off = ChannelsKey(screen, "OK", ctx)
     ChannelsCheckList(ChannelsTestEffectKinds(off.effects), ["save"], "an action on the guide's sheet saves and stays")
     ChannelsCheckText(off.screen.panel.kind, "about", "on the sheet")
+    refused = { screen: { panel: invalid, message: "No" }, effects: [] }
+    ChannelsKeepSheet(refused, { kind: "about", id: kidId }, "OK")
+    ChannelsCheckText(refused.screen.panel.kind, "about", "a refusal stays on the sheet")
+    ChannelsCheckList(ChannelsTestEffectKinds(refused.effects), [], "a refusal closes nothing")
+    cancelled = { screen: { panel: invalid, message: "" }, effects: [] }
+    ChannelsKeepSheet(cancelled, { kind: "about", id: kidId }, "OK")
+    ChannelsCheck(cancelled.effects[0].toGuide = true, "Cancel on the sheet returns to the guide")
 
     ' watch
     screen = ChannelsOpen(ctx, [])
