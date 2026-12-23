@@ -180,6 +180,12 @@ sub main()
     onServerTest()
     onMessageClosed()
     check("Back on a message returns to a live server screen", m.step = "server")
+    onServerAddress()
+    onKeyboardClosed()
+    check("Back on the address keyboard returns to the server screen", m.step = "server")
+    m.step = "username"
+    onKeyboardClosed()
+    check("Back on the user name keyboard returns to the server screen", m.step = "server")
     m.step = "found"
     m.foundContinue.focused = true
     check("right goes to Edit address", onKeyEvent("right", true) and m.foundEdit.focused)

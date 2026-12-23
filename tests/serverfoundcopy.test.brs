@@ -22,5 +22,8 @@ sub main()
     check("an http address says so", left(CleartextBody(false), 28) = "This address uses http, so n")
     check("both name the sign-in key, not a password", instr(1, CleartextBody(false), "your sign-in key") > 0 and instr(1, CleartextBody(true), "your sign-in key") > 0)
     check("a fallback says https was tried", instr(1, CleartextBody(true), "so it tried http") > 0)
+    check("server screen words", ServerStepMarker() = "Step 1 of 3" and ServerHeadline() = "Connect to your Jellyfin server" and ServerAddressLabel() = "Server address" and ServerTest() = "Test")
+    check("server screen help and hint", ServerHelp() = "Use the address you open Jellyfin with in a web browser." and ServerAddressHint() = "For example, 192.168.1.20:8096 or media.example.com")
+    check("blank address message", ServerBlankMessage() = "Type your server" + chr(8217) + "s address, then choose Test.")
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

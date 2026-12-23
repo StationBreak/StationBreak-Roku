@@ -316,12 +316,12 @@ sub onServerAddress()
         m.step = "address"
         askText("Server address", ServerAddressHint(), false, m.typed)
         ' Back closes the keyboard without a button: the screen takes the focus again.
-        m.dialog.observeFieldScoped("wasClosed", "onAddressClosed")
+        m.dialog.observeFieldScoped("wasClosed", "onKeyboardClosed")
     end if
 end sub
 
-sub onAddressClosed()
-    if m.step = "address"
+sub onKeyboardClosed()
+    if m.step = "address" or m.step = "username" or m.step = "password"
         closeDialog()
         showServer()
     end if
@@ -645,6 +645,7 @@ sub askUsername()
         return
     end if
     askText("User name", "Sign in to " + m.info.name, false, m.username)
+    m.dialog.observeFieldScoped("wasClosed", "onKeyboardClosed")
 end sub
 
 sub askPassword()
@@ -655,6 +656,7 @@ sub askPassword()
         return
     end if
     askText("Password", "Password for " + m.username, true, "")
+    m.dialog.observeFieldScoped("wasClosed", "onKeyboardClosed")
 end sub
 
 sub onCredentials(password as string)
@@ -864,25 +866,23 @@ sub proceedAfterMessage()
     end if
 end sub
 
-' OK on the idle screen (after a cancel) starts again.
 function onKeyEvent(key as string, press as boolean) as boolean
     ' Roku moves no focus between plain Buttons by itself: up and down on the server screen, left and right on the found one.
-    if press and m.step = "server"
-        if key = "down" and m.serverAddress.hasFocus()
+    ' Whatever has the focus, so a focus left on the scene itself is picked up again.
+    if press and m.step = "server" and (key = "down" or key = "up")
+        if key = "down"
             m.serverTest.setFocus(true)
-            return true
-        else if key = "up" and m.serverTest.hasFocus()
+        else
             m.serverAddress.setFocus(true)
-            return true
         end if
-    else if press and m.step = "found"
-        if key = "right" and m.foundContinue.hasFocus()
+        return true
+    else if press and m.step = "found" and (key = "right" or key = "left")
+        if key = "right"
             m.foundEdit.setFocus(true)
-            return true
-        else if key = "left" and m.foundEdit.hasFocus()
+        else
             m.foundContinue.setFocus(true)
-            return true
         end if
+        return true
     end if
     ' Back during Quick Connect cancels it: an unclaimed Back would close the channel instead (normal on the idle screen, not mid-sign-in).
     if press and key = "back" and m.step = "found"

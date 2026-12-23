@@ -38,10 +38,10 @@ end sub
 
 ' Roku moves no focus between plain Buttons by itself.
 function onKeyEvent(key as string, press as boolean) as boolean
-    if press and key = "right" and m.continueButton.hasFocus()
+    if press and key = "right"
         m.switchButton.setFocus(true)
         return true
-    else if press and key = "left" and m.switchButton.hasFocus()
+    else if press and key = "left"
         m.continueButton.setFocus(true)
         return true
     end if
