@@ -7,18 +7,26 @@
 '
 ' Needs PlannerSelection.bs, ChannelBounds.bs, KidStatusNext.bs, RecipeResolver.bs, LibraryNames.bs and CollectionNames.bs.
 
-' `input` is { snapshot, serverId, utcOffsetMinutes, boundaryMs, household, catalog, choices }: the choices are ViewerChoices' list
+' `input` is { snapshot, serverId, utcOffsetMinutes, boundaryMs, household, catalog, choices } and optionally withoutCollections: the choices are ViewerChoices' list
 ' of { id, state, numberOverride, optInConfirmed }. Returns { on, shelf }: the channels switched on, each { id, recipe, rules,
 ' number } in number order, and why each other one is off, { id: reason }. A channel the viewer hid is in neither. A snapshot with
-' no items (a library not synced) chooses nothing and shelves nothing. A recipe that does not resolve is left out.
+' no items (a library not synced), or one whose collection pass has not finished and that the caller has not given up waiting for
+' (withoutCollections), chooses nothing and shelves nothing. A recipe that does not resolve is left out.
 function PlannerFirstLineup(input as object) as object
     out = { on: [], shelf: CurationIdMap() }
     snapshot = input.snapshot
-    if snapshot.items.count() = 0
+    synced = snapshot.collectionsSynced = true or input.lookup("withoutCollections") = true
+    if not synced or snapshot.items.count() = 0
         return out
     end if
     catalog = input.catalog
     collections = CollectionNamesOfSnapshot(snapshot)
+    if collections.doesExist("ok")
+        if not collections.ok
+            return out
+        end if
+        collections = collections.value
+    end if
     names = LibraryNamesNew(snapshot, collections)
     choices = CurationIdMap()
     held = {}
@@ -45,6 +53,10 @@ function PlannerFirstLineup(input as object) as object
     end for
     for each retired in catalog.retiredNumbers
         used[retired.toStr()] = true
+    end for
+    ' The leftovers hold theirs too, though they do not air on Roku yet.
+    for each leftovers in catalog.leftovers
+        used[leftovers.number.toStr()] = true
     end for
     for each recipe in catalog.recipes
         id = LineupStarterId(recipe.key)

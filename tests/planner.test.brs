@@ -101,7 +101,10 @@ sub choiceTests()
     check("no number, no air", reason(PlannerFirstChoice(plan, starters), "scary") = "noNumber")
     starters[1].number = 320
     starters[1].state = "shelf"
-    check("a renumbered one is still picked", isOn(PlannerFirstChoice(plan, starters), "scary"))
+    picked = PlannerFirstChoice(plan, starters)
+    check("one renumbered while off stays off", not isOn(picked, "scary") and reason(picked, "scary") = "belowCap")
+    starters[2].state = "shelf"
+    check("a thin one says so", reason(PlannerFirstChoice(plan, starters), "thin") = "tooThin")
 end sub
 
 sub seasonAndCeilingTests()
@@ -136,18 +139,18 @@ sub lineupTests()
     west = recipeOf("west", "genre", 310, "western")
     scary = recipeOf("scary", "genre", 320, "horror")
     tots = recipeOf("tots", "kids", 10, "western", { maxRating: "PG" })
-    catalog = { recipes: [scary, west, tots], leftovers: [], everKidSafeKeys: ["tots"], kidsKeysNowFamily: [] }
+    catalog = { recipes: [scary, west, tots], leftovers: [], retiredNumbers: [], everKidSafeKeys: ["tots"], kidsKeysNowFamily: [] }
     input = { snapshot: snapshotOf(lib), serverId: "000000000000000000000000000000f1", utcOffsetMinutes: 0, boundaryMs: 0#, household: true, catalog: catalog, choices: [] }
     built = PlannerFirstLineup(input)
     check("on, in number order", onText(built) = "starter:west@310,starter:scary@320")
     check("a PG channel takes no TV-14 show", built.shelf["starter:tots"] = "empty")
 
-    input.choices = [{ id: "starter:scary", state: "shelf", numberOverride: 110, optInConfirmed: false }]
+    input.choices = [{ id: "starter:scary", state: "on", numberOverride: 110, optInConfirmed: false }]
     check("the viewer's number holds", onText(PlannerFirstLineup(input)) = "starter:scary@110,starter:west@310")
-    input.choices = [{ id: "starter:scary", state: "shelf", numberOverride: 310, optInConfirmed: false }]
+    input.choices = [{ id: "starter:scary", state: "on", numberOverride: 310, optInConfirmed: false }]
     built = PlannerFirstLineup(input)
     check("a taken default is not shared", onText(built) = "starter:scary@310" and built.shelf["starter:west"] = "noNumber")
-    input.choices = [{ id: "starter:scary", state: "shelf", numberOverride: 20, optInConfirmed: false }]
+    input.choices = [{ id: "starter:scary", state: "on", numberOverride: 20, optInConfirmed: false }]
     check("a grown-up channel never takes a Kids number", onText(PlannerFirstLineup(input)) = "starter:west@310,starter:scary@320")
     check("a kid channel may move anywhere", PlannerOverrideFits(tots, 150, catalog))
     check("and within 1 to 33", PlannerOverrideFits(tots, 33, catalog))
@@ -223,7 +226,7 @@ sub referenceTests()
     fills = { alpha: 24, bravo: 24, charlie: 24, delta: 24, tots: 24 }
     built = refBuild(refLibrary(fills, false), four)
     check("tots is not filled with grown-up items", built.shelf["starter:tots"] <> invalid)
-    check("with kids' items it fills", RulesNameIn("starter:tots", refBuild(refLibrary(fills), four).shelf.keys()) = false)
+    check("with kids' items it fills", RulesNameIn("tots", onKeys(refBuild(refLibrary(fills), four)).split(",")))
 
     built = refBuild(refLibrary({ zulu: 3 }), four)
     check("no qualifier: nothing is on", built.on.count() = 0 and built.shelf.count() = 5)
@@ -235,7 +238,7 @@ end sub
 
 ' outOfSeasonTheSeasonalChannelsAreOnTheShelfEmptyAndInSeasonTheyAreOn and theViewersCalendarDecidesTheDayAtTheLineupsOffset.
 sub referenceSeasonTests()
-    recipes = [refRecipe("alpha", 110), refRecipe("tinsel", 900, { season: "christmas" }), refRecipe("cobweb", 901, { season: "halloween" })]
+    recipes = [refRecipe("alpha", 110), refRecipe("tinsel", 900, { season: "christmas" }), refRecipe("cobweb", 910, { season: "halloween" })]
     lib = refLibrary({ alpha: 24, tinsel: 24, cobweb: 24 })
     ' The 06:00 boundaries of 2027-07-15, 2027-12-10 and 2027-10-10, UTC.
     july = refBuild(lib, recipes, 1815631200000#)
@@ -259,7 +262,7 @@ sub choiceMappingTests()
     input.choices[1].optInConfirmed = true
     check("confirmed, it is on", onKeys(PlannerFirstLineup(input)) = "bravo")
     ' Another channel holds 120: the one they switched on still airs, on the first free number of its band.
-    input.choices = [{ id: "starter:alpha", state: "shelf", numberOverride: 120, optInConfirmed: false }, { id: "starter:bravo", state: "on", numberOverride: invalid, optInConfirmed: true }]
+    input.choices = [{ id: "starter:alpha", state: "on", numberOverride: 120, optInConfirmed: false }, { id: "starter:bravo", state: "on", numberOverride: invalid, optInConfirmed: true }]
     check("a switched-on channel takes a free number", onText(PlannerFirstLineup(input)) = "starter:bravo@100,starter:alpha@120")
 
     lib = refLibrary({ alpha: 24 })
@@ -276,6 +279,66 @@ sub choiceMappingTests()
     check("off, the household's collection is out", PlannerCurationChannel(plan, "starter:alpha", 110, recipes[0], "grownUp", rules).pool.count() = 0)
 end sub
 
+' firstChoiceWaitsForTheCollectionPass, theFirstChoiceCanBeToldNotToWaitForTheCollectionPass and, small (the reference's is at the
+' cap of 60), aRecipeThatFillsOnlyThroughItsCollectionIsOnAtFirstChoice.
+sub collectionPassTests()
+    lib = refLibrary({ alpha: 24, monsters: 24 })
+    catalog = { recipes: [refRecipe("alpha", 110), refRecipe("kaiju", 320, { collectionHints: ["Kaiju"] })], leftovers: [], retiredNumbers: [], everKidSafeKeys: [], kidsKeysNowFamily: [] }
+    input = { snapshot: snapshotOf(lib), serverId: "000000000000000000000000000000f1", utcOffsetMinutes: 0, boundaryMs: 0#, household: true, catalog: catalog, choices: [] }
+    check("shelved without its collection", onKeys(PlannerFirstLineup(input)) = "alpha")
+    members = []
+    for each item in lib.items
+        if item.genres[0] = "monsters"
+            members.push(item.id)
+        end if
+    end for
+    lib.collections = [{ id: "00000000000000000000000000000aaa", name: "Kaiju", movies: members }]
+    input.snapshot = snapshotOf(lib)
+    check("on through its collection", onKeys(PlannerFirstLineup(input)) = "alpha,kaiju")
+    input.snapshot.collectionsSynced = false
+    built = PlannerFirstLineup(input)
+    check("no first choice before the collection pass", built.on.count() = 0 and built.shelf.count() = 0)
+    input.withoutCollections = true
+    check("told not to wait, it chooses", onKeys(PlannerFirstLineup(input)) = "alpha,kaiju")
+end sub
+
+' A channel the viewer switched on takes none of the planner's places, and is not gated by its season.
+sub seatTests()
+    lib = library()
+    for each genre in ["western", "horror", "comedy"]
+        fill(lib, genre)
+    end for
+    starters = [starterOf(recipeOf("west", "genre", 310, "western"), "western"), starterOf(recipeOf("scary", "genre", 320, "horror"), "horror"), starterOf(recipeOf("fun", "genre", 330, "comedy"), "comedy", { state: "on" })]
+    plan = planOf(lib, starters, { room: 1 })
+    picked = PlannerFirstChoice(plan, starters)
+    check("the switched-on one sits on top of the room", picked.on.count() = 2 and isOn(picked, "fun"))
+    starters[2].state = invalid
+    check("without it the room holds", PlannerFirstChoice(plan, starters).on.count() = 1)
+
+    lib = library()
+    fill(lib, "horror")
+    starters = [starterOf(recipeOf("snow", "seasonal", 900, "horror", { season: "christmas" }), "horror", { state: "on" })]
+    check("switched on, it is on in June", isOn(PlannerFirstChoice(planOf(lib, starters, { boundaryMs: 1780272000000# }), starters), "snow"))
+end sub
+
+sub freeNumberTests()
+    fam = recipeOf("fam", "family", 40, "drama", { maxRating: "PG" })
+    tots = recipeOf("tots", "kids", 10, "drama", { maxRating: "PG" })
+    catalog = { everKidSafeKeys: ["tots"], kidsKeysNowFamily: [] }
+    used = {}
+    used["34"] = true
+    check("the lowest free of the band", PlannerFreeNumber(fam, catalog, used) = 35)
+    for n = 34 to 66
+        used[n.toStr()] = true
+    end for
+    used["100"] = true
+    check("a full band overflows from 100", PlannerFreeNumber(fam, catalog, used) = 101)
+    for n = 1 to 33
+        used[n.toStr()] = true
+    end for
+    check("a kid channel never leaves its band", PlannerFreeNumber(tots, catalog, used) = invalid)
+end sub
+
 sub main()
     m.total = 0
     m.failed = 0
@@ -284,6 +347,9 @@ sub main()
     referenceTests()
     referenceSeasonTests()
     choiceMappingTests()
+    collectionPassTests()
+    seatTests()
+    freeNumberTests()
     lineupTests()
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

@@ -4,10 +4,12 @@
 ' pinned, and what each one left off says. The FIRST CHOICE only: Roku stores no lineup, so every launch chooses afresh, with the
 ' viewer's stored channel choices applied (a channel they switched on is pinned, one they hid is left out). A stored "on" does
 ' not say whether they added the channel or only renumbered one the planner picked, so each is read as added (the reference's
-' ViewerChoice.Added): on, never ranked, taking none of the planner's places, and not gated by its season. The refresh of a stored lineup comes with #259 (docs/engine-catch-up.md). Unwired until the catalog moves.
+' ViewerChoice.Added): on, never ranked, taking none of the planner's places, and not gated by its season. So one the viewer only
+' renumbered costs no place, and a renumbered seasonal one stays on out of season, unlike the reference; telling them apart needs
+' a stored field (#259). A stored "shelf" (renumbered while off) is the reference's Kept: never switched on, but told why. The refresh of a stored lineup comes with #259 (docs/engine-catch-up.md). Unwired until the catalog moves.
 '
-' `plan` is { snapshot, boundaryMs, utcOffsetMinutes, household, catalog }: the household is the "Use my collections" flag, the
-' catalog a catalog view (ChannelBounds.bs).
+' `plan` is { snapshot, boundaryMs, utcOffsetMinutes, household, catalog } and optionally room (the planner's picks when absent):
+' the household is the "Use my collections" flag, the catalog a catalog view (ChannelBounds.bs).
 '
 ' Needs ChannelBounds.bs, KidStatusNext.bs, CurationSelection.bs, Curation.bs, HouseholdSources.bs, PoolEvaluator.bs, SchedSettings.bs and Season.bs.
 
@@ -51,14 +53,17 @@ function PlannerFirstChoice(plan as object, starters as object) as object
     pinned = CurationIdMap()
     optIn = CurationIdMap()
     shelf = CurationIdMap()
+    kept = []
     for each starter in starters
         recipe = starter.recipe
         id = LineupStarterId(recipe.key)
         state = starter.lookup("state")
         chosenOn = false
         hidden = false
+        off = false
         if state <> invalid
             hidden = RulesStrEq(state, "userHidden")
+            off = RulesStrEq(state, "shelf")
             if RulesStrEq(state, "on")
                 ' An opt-in (adult) channel is switched on only with the viewer's confirmation, never by a plain "on".
                 chosenOn = not recipe.optIn
@@ -71,9 +76,13 @@ function PlannerFirstChoice(plan as object, starters as object) as object
         if not hidden
             if recipe.optIn and not chosenOn
                 shelf[id] = "optIn"
-            else if number = invalid
+            else if number = invalid and not off
                 shelf[id] = "noNumber"
             else
+                ' One with no number still gets its reason when kept: homed at the recipe's own number.
+                if number = invalid
+                    number = recipe.number
+                end if
                 channel = PlannerStarterChannel(id, recipe, number, starter.rules)
                 if channel = invalid
                     shelf[id] = "empty"
@@ -87,6 +96,8 @@ function PlannerFirstChoice(plan as object, starters as object) as object
                     made = PlannerCurationChannel(plan, id, recipe.number, recipe, policy, ruled)
                     if made = invalid
                         shelf[id] = "empty"
+                    else if off
+                        kept.push(made)
                     else
                         candidates.push(made)
                         if chosenOn
@@ -100,12 +111,42 @@ function PlannerFirstChoice(plan as object, starters as object) as object
             end if
         end if
     end for
-    selected = CurationSelect(plan.snapshot, candidates, pinned, optIn, LineupPlannerPicks(), pinned)
+    room = plan.lookup("room")
+    if room = invalid
+        room = LineupPlannerPicks()
+    end if
+    selected = CurationSelect(plan.snapshot, candidates, pinned, optIn, room, pinned)
     for each entry in selected.shelf
         shelf[entry.id] = entry.reason
     end for
+    PlannerKeptReasons(plan.snapshot, candidates, selected.on, kept, shelf)
     return { on: selected.on, shelf: shelf }
 end function
+
+' The reasons of the kept starters (PlannerSelection.kt, homedReasons), written into `shelf`: homed alongside the channels the
+' selection put on, each is "empty" with nothing that fits, "tooThin" when it would not qualify, else "belowCap".
+sub PlannerKeptReasons(snapshot as object, candidates as object, on as object, kept as object, shelf as object)
+    if kept.count() = 0
+        return
+    end if
+    together = []
+    for each channel in candidates
+        if RulesNameIn(channel.id, on)
+            together.push(channel)
+        end if
+    end for
+    together.append(kept)
+    homes = CurationHoming(snapshot, together).homes(CurationIdSet(together))
+    for each channel in kept
+        if CurationCandidateCount(homes, channel.id) = 0
+            shelf[channel.id] = "empty"
+        else if not homes.stats[channel.id].qualifies
+            shelf[channel.id] = "tooThin"
+        else
+            shelf[channel.id] = "belowCap"
+        end if
+    end for
+end sub
 
 ' The starter as a lineup channel, for the ceiling and the policy; invalid when the lineup model refuses it (it then stays off).
 function PlannerStarterChannel(id as string, recipe as object, number as integer, rules as object) as dynamic
