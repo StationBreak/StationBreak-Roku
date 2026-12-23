@@ -915,6 +915,8 @@ sub flipTo(target as dynamic)
     m.offeredSubtitle = invalid
     m.guide.playingChannelId = m.channel.id
     showChannelCard()
+    ' A further flip under the card of the last one: the card names the channel now chosen.
+    if m.stan <> invalid and m.hasStream then showTuneCard()
     showBanner()
     ' Tune the channel the viewer stopped on, not each one passed (the reference's flipSettle).
     m.settleTimer.control = "stop"
@@ -1180,6 +1182,9 @@ sub onVideoState()
         end if
     else if state = "buffering"
         reportStall()
+    else if state = "paused" and m.stan <> invalid
+        ' Paused while still loading: the stand-by card must not stay over the held picture.
+        showVideo()
     else if act = "airNow"
         ' The end of a stream that played; the `finished` that follows an error, or comes before the next stream has played, is not one (PlaybackVideoStep).
         if not standInOnPieceEnd()
@@ -1694,7 +1699,7 @@ sub airNow(playing as dynamic, tuning as boolean)
     end if
     armBlockTimer(nowMs, what.nextChangeMs)
     if what.action = "play"
-        ' A tune (the viewer's channel change or a retry), not a block change: the stand-by card lies over the picture until it plays, as Fire's Tuning state.
+        ' A tune (a channel change, the launch, Go live or a retry), not a block change: the stand-by card lies over the picture until it plays, as Fire's Tuning state.
         m.tuneCard = tuning
         playItem(session, what, nowMs)
         m.tuneCard = false

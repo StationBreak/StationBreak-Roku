@@ -8283,7 +8283,11 @@ section("6q component script closure", () => {
         /m\.tuneCard = tuning\s+playItem\(session, what, nowMs\)\s+m\.tuneCard = false/.test(
           scene,
         ) &&
-        /showVideo\(\)\s+if m\.tuneCard then showTuneCard\(\)/.test(scene),
+        /showVideo\(\)\s+if m\.tuneCard then showTuneCard\(\)/.test(scene) &&
+        /state = "paused" and m\.stan <> invalid\s+showVideo\(\)/.test(scene) &&
+        /if m\.stan <> invalid and m\.hasStream then showTuneCard\(\)/.test(
+          scene,
+        ),
       "the Video node draws over the card again, or a tune no longer shows the card until the picture plays",
     );
   }

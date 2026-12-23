@@ -90,7 +90,7 @@
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfDebug.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/StanScreens.bs" />
     <children>
-        <!-- The picture is first: the stand-by card of a channel change lies over it until it plays (showTuneCard). Every other card hides it. -->
+        <!-- The picture is first: the stand-by card of a channel change lies over it until it plays (showTuneCard). Every other card hides the picture. -->
         <Video id="video" translation="[0, 0]" width="1920" height="1080" enableUI="false" visible="false" />
         <Rectangle id="card" translation="[0, 0]" width="1920" height="1080" color="0x1C1B19FF" />
         <Label id="cardTitle" translation="[0, 400]" width="1920" height="96" color="0xF3EEE3FF" horizAlign="center" vertAlign="center">
