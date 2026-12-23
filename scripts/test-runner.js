@@ -3318,6 +3318,42 @@ section("4zl3 library pick stan", () => {
   );
 });
 
+// 357. The flag-to-screen choice of an empty signed-in lineup, run: cut from the compiled LiveScene, which cannot run headlessly as a whole.
+section("4zl4 empty lineup screen", () => {
+  const staging = path.join(root, "out", ".roku-deploy-staging");
+  try {
+    const choice = fs
+      .readFileSync(path.join(staging, "components", "LiveScene.brs"), "utf-8")
+      .match(
+        /^ *tooSmall = false\n[\s\S]*?showRestStan\("noChannels"[^\n]*\n *end if$/m,
+      )[0];
+    const cut = path.join(root, "out", "tests", "emptylineup.choice.brs");
+    fs.mkdirSync(path.dirname(cut), { recursive: true });
+    fs.writeFileSync(
+      cut,
+      `sub chooseEmptyScreen(result)\n${choice}\nend sub\n`,
+    );
+    const out = execFileSync(
+      path.join(root, "node_modules", ".bin", "brs"),
+      [
+        path.join(staging, "source", "ui", "StanScreens.brs"),
+        cut,
+        path.join(root, "tests", "emptylineup.test.brs"),
+      ],
+      { cwd: root, encoding: "utf-8" },
+    );
+    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+    const ok = done !== null && done[1] === "5" && done[2] === "0";
+    record("empty lineup screen", ok, ok ? "" : out.trim().slice(0, 2000));
+  } catch (e) {
+    record(
+      "empty lineup screen",
+      false,
+      `${e.stdout ?? ""}${e.message}`.slice(0, 2000),
+    );
+  }
+});
+
 // 261. Stan's pictures on the setup screens are in the package (the moods StanHostModel names are tested above).
 section("4zl2 setup stan art", () => {
   record(
@@ -9220,6 +9256,7 @@ const sectionWeights = {
   "7s sign-in password gate": 2,
   "4zl2 setup stan art": 1,
   "4zl3 library pick stan": 1,
+  "4zl4 empty lineup screen": 1,
   "7m jellyfin quick connect flow": 2,
   "7k debug sign-in is off by default": 1,
   "7l jellyfin snapshot fetch": 37,
