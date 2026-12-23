@@ -8355,6 +8355,15 @@ section("6q component script closure", () => {
       "utf-8",
     );
     record(
+      "the first sync shows Stan, and hiding the sync screen takes him away",
+      /<StanArtHost id="syncStan" \/>/.test(xml) &&
+        /showCard\(model\.headline, model\.line\)\s+end if\s+if phase = "walking" then m\.syncWalked = true\s+if m\.syncWalked then m\.syncStan\.cue = StanSyncCue\(phase\)/.test(
+          scene,
+        ) &&
+        /m\.syncStan\.cue = ""/.test(subOf(scene, "hideSyncScreen")),
+      "the sync screen no longer shows or clears Stan",
+    );
+    record(
       "a tune shows the stand-by card over the loading picture until it plays",
       xml.indexOf('<Video id="video"') < xml.indexOf('<Rectangle id="card"') &&
         /m\.tuneCard = tuning\s+playItem\(session, what, nowMs\)\s+m\.tuneCard = false/.test(
