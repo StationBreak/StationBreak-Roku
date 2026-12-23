@@ -1,0 +1,165 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' Fire's stay-current passes (ADR-0015, StayCurrentEngine.kt) over the raw lists a fetch keeps (app/SnapshotCache.bs): the ID listings say what the server no longer
+' has, the changed-since pages say what is new or different. Pure: no request, no file, no clock. Every id is canonical (lower-case hex), so it can key an array.
+'
+'   SnapshotDeltaApply(kept, delta)
+'     kept   { items, series, collections }, the raw lists of the last fetch
+'     delta  { itemIds: { <libraryId>: [ids] }, seriesIds: [ids], collectionIds: [ids], items: [raw], series: [raw], collections: [raw, with all members] }
+'            the COMPLETE id listings of every chosen library (and of the series and box sets), and what changed since the last pass
+'     -> { ok: true, raw, missing: { items, series, collections }, differs }  or  { ok: false, reason }
+'
+' An item the listings lack is gone, and is dropped from every collection that held it (the server does not mark the box set for that). A series stays while it is
+' listed or a surviving episode names it (a by-id series is in no listing). `missing` is what the caller has to fetch, or else walk in full: listed but never read
+' (an item that moved across a page boundary), an item now listed only under another library, a series an episode names that there is no record of.
+' `differs` is false when `raw` says exactly what `kept` did. A by-id series stays held AND is asked for again each time (it is in no listing and no changed page). A
+' caller must remember an id the server would not give, or it asks on every pass.
+'
+' NOT BELIEVED. "noListing" (items are kept for a library with no listing: a changed library choice has its own cache key, so this is a listing that was not read) and
+' "emptyList" (an empty item listing for a library that had items) refuse the whole pass. An empty series or box set listing where there were some removes none of
+' them, and the rest of the pass stands, as Fire's does. The CALLER checks each listing against the server's total and reads it twice before acting on a removal.
+
+function SnapshotDeltaApply(kept as object, delta as object) as object
+    listed = {}
+    inLibrary = {}
+    for each libraryId in delta.itemIds
+        here = SnapshotDeltaSet(delta.itemIds[libraryId])
+        inLibrary[libraryId] = here
+        listed.append(here)
+    end for
+    for each item in kept.items
+        here = inLibrary.lookup(item.libraryId)
+        if here = invalid
+            return { ok: false, reason: "noListing" }
+        end if
+        if here.count() = 0
+            return { ok: false, reason: "emptyList" }
+        end if
+    end for
+    items = SnapshotDeltaMerge(kept.items, delta.items, listed)
+    gone = {}
+    for each item in kept.items
+        if not listed.doesExist(item.id)
+            gone[item.id] = true
+        end if
+    end for
+
+    seriesListed = SnapshotDeltaSet(delta.seriesIds)
+    wanted = SnapshotDeltaSet(delta.seriesIds)
+    named = {}
+    for each item in items.out
+        if item.seriesId <> invalid
+            wanted[item.seriesId] = true
+            named[item.seriesId] = true
+        end if
+    end for
+    if delta.seriesIds.count() = 0
+        for each one in kept.series
+            wanted[one.id] = true
+        end for
+    end if
+    series = SnapshotDeltaMerge(kept.series, delta.series, wanted)
+    for each one in kept.series
+        if not wanted.doesExist(one.id)
+            gone[one.id] = true
+        end if
+    end for
+
+    boxesListed = SnapshotDeltaSet(delta.collectionIds)
+    if delta.collectionIds.count() = 0
+        for each one in kept.collections
+            boxesListed[one.id] = true
+        end for
+    end if
+    boxes = SnapshotDeltaMerge(kept.collections, delta.collections, boxesListed)
+    cascaded = false
+    collections = []
+    for each entry in boxes.out
+        pruned = { id: entry.id, name: entry.name, seasons: entry.seasons }
+        for each kind in ["movies", "episodes", "series"]
+            members = []
+            for each id in entry[kind]
+                if not gone.doesExist(id)
+                    members.push(id)
+                end if
+            end for
+            cascaded = cascaded or members.count() <> entry[kind].count()
+            pruned[kind] = members
+        end for
+        collections.push(pruned)
+    end for
+
+    missing = { items: [], series: [], collections: [] }
+    for each pair in [["items", listed, items], ["series", wanted, series], ["collections", SnapshotDeltaSet(delta.collectionIds), boxes]]
+        for each id in pair[1]
+            if not pair[2].have.doesExist(id)
+                missing[pair[0]].push(id)
+            end if
+        end for
+    end for
+    ' A series an episode names that no listing or changed page covers is read by id again: its rating and tags may have changed, or it may be gone.
+    newSeries = {}
+    for each one in delta.series
+        newSeries[one.id] = true
+    end for
+    for each id in named
+        if series.have.doesExist(id) and not seriesListed.doesExist(id) and not newSeries.doesExist(id)
+            missing.series.push(id)
+        end if
+    end for
+    ' A held record that its own library no longer lists, and that no changed page replaced, is one that moved: it has to be read again.
+    changed = {}
+    for each item in delta.items
+        changed[item.id] = true
+    end for
+    for each item in kept.items
+        if listed.doesExist(item.id) and not changed.doesExist(item.id)
+            if not inLibrary[item.libraryId].doesExist(item.id)
+                missing.items.push(item.id)
+            end if
+        end if
+    end for
+    differs = items.differs or series.differs or boxes.differs or cascaded
+    return { ok: true, raw: { items: items.out, series: series.out, collections: collections }, missing: missing, differs: differs }
+end function
+
+function SnapshotDeltaSet(ids as object) as object
+    out = {}
+    for each id in ids
+        out[id] = true
+    end for
+    return out
+end function
+
+' The records of `held` and `changed` whose id `keep` holds: a changed record takes the held one's place, a new one goes at the end. { out, have (their ids), differs }.
+function SnapshotDeltaMerge(held as object, changed as object, keep as object) as object
+    newer = {}
+    for each record in changed
+        newer[record.id] = record
+    end for
+    out = []
+    have = {}
+    differs = false
+    for each record in held
+        if keep.doesExist(record.id)
+            update = newer.lookup(record.id)
+            if update = invalid
+                out.push(record)
+            else
+                out.push(update)
+                differs = differs or FormatJson(update) <> FormatJson(record)
+            end if
+            have[record.id] = true
+        else
+            differs = true
+        end if
+    end for
+    for each record in changed
+        if keep.doesExist(record.id) and not have.doesExist(record.id)
+            out.push(newer[record.id])
+            have[record.id] = true
+            differs = true
+        end if
+    end for
+    return { out: out, have: have, differs: differs }
+end function
