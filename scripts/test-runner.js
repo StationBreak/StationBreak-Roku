@@ -5091,7 +5091,7 @@ section("6p subtitle chip", () => {
   );
   record(
     "a tune banner says Tuning in until the picture plays, or until there will be none",
-    /if not withRow and info\.joinedText <> ""\s+info\.label = GuideTuningInLabel\(\)/.test(
+    /if m\.deadPlan\.channelId = m\.channel\.id then tuning = false\s+end if\s+if tuning\s+info\.label = GuideTuningInLabel\(\)/.test(
       row,
     ) &&
       /showVideo\(\)\s+bannerPictureUp\(\)/.test(body(live, "onVideoState")) &&
