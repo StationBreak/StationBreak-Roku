@@ -459,7 +459,10 @@ sub onAddress(text as string)
 end sub
 
 sub probe()
-    showTesting()
+    ' The http attempt after https is the same Test: the screen and the focus stay as the viewer left them.
+    if m.step <> "probe"
+        showTesting()
+    end if
     m.address = m.attempts[m.attemptIndex]
     m.acknowledgement = invalid
     request = JfReqPublicInfo()
