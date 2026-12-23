@@ -222,6 +222,7 @@ sub main()
         check("changed since: the UTC moment", made.ok and JfSame(queryValue(made.value, "minDateLastSaved"), "2026-12-23T04:26:40Z") and queryCount(made.value, "minDateLastSaved") = 1)
     end for
     check("changed since is left out unless given", queryValue(JfReqLibraryItems(lib(), 0, 10).value, "minDateLastSaved") = invalid and queryValue(JfReqCollections(0, 10).value, "minDateLastSaved") = invalid)
+    ' The headless interpreter short-circuits and/or, so this cannot show a guard that relies on it: JfPushChangedSince checks the type on its own line.
     check("changed since that is not a time is refused", not JfReqLibraryItems(lib(), 0, 10, -1).ok and not JfReqLibrarySeries(lib(), 0, 10, "2026").ok and not JfReqCollections(0, 10, 1.5).ok)
 
     ' ---- Playback info ----

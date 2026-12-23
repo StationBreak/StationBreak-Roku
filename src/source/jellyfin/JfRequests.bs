@@ -187,7 +187,11 @@ function JfPushChangedSince(query as object, changedSince as dynamic) as boolean
     if changedSince = invalid
         return true
     end if
-    if (type(changedSince) <> "Integer" and type(changedSince) <> "roInt" and type(changedSince) <> "roInteger") or changedSince < 0
+    ' Nested: the type is settled before the value is compared (this repo does not lean on and/or short-circuiting).
+    if type(changedSince) <> "Integer" and type(changedSince) <> "roInt" and type(changedSince) <> "roInteger"
+        return false
+    end if
+    if changedSince < 0
         return false
     end if
     moment = CreateObject("roDateTime")
