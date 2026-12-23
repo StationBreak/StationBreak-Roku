@@ -2220,7 +2220,7 @@ end sub
 
 ' ---------------------------------------------------------------------------------------------------------------- channels
 
-' Opens channel management (spec 21) from the guide's Channels entry, over the full picture. Only for a lineup the engine chose (a real or
+' Opens channel management (spec 21) from the guide's Channels entry, or from About on the sheet of channel `aboutId` ("" for the list), over the full picture. Only for a lineup the engine chose (a real or
 ' the made-up library): the stand-in lineup has no catalog channels to manage, so the guide stays open.
 sub openChannels(aboutId as string)
     if m.lineupAccount = invalid or type(m.lineup) <> "roAssociativeArray"

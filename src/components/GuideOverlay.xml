@@ -6,7 +6,7 @@
     All decisions (focus, viewport, Back) are GuideModel.bs's; this draws them. 1920 x 1080, 96 px / 54 px safe margins.
 
     Fields: model (GuideBuildModel result), playingChannelId, nowSeconds, utcOffsetMinutes in; open (true opens it on the playing cell, false
-    closes it); action out: { kind: "tune" | "close" | "exit" | "signOut" | "channels" | "libraries" | "update", channelId, seq }.
+    closes it); action out: { kind: "tune" | "close" | "exit" | "signOut" | "about" | "channels" | "libraries" | "update", channelId, seq }.
 -->
 <component name="GuideOverlay" extends="Group">
     <interface>

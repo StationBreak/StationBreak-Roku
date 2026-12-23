@@ -1,6 +1,6 @@
 # Guide menu and Settings: Fire against Roku (#264)
 
-Fire (`GuideMenu.kt`, `GuideSettingsSheet.kt`, strings at the pinned Fire commit): a left sheet over the dimmed guide. The menu has About (this channel), Channels, Settings and Exit. Settings holds rows under flags: Picture, Playback, Library, Account, Family Mode, Privacy, Help. Roku: the same menu as a left sheet since #291, now Channels, Settings, Exit; Settings opens a second sheet with Libraries, Update library, User guide and Sign out (no Appearance, Picture or Family rows yet), no About.
+Fire (`GuideMenu.kt`, `GuideSettingsSheet.kt`, strings at the pinned Fire commit): a left sheet over the dimmed guide. The menu has About (this channel), Channels, Settings and Exit. Settings holds rows under flags: Picture, Playback, Library, Account, Family Mode, Privacy, Help. Roku: the same menu as a left sheet since #291, now About <channel>, Channels, Settings, Exit; Settings opens a second sheet with Libraries, Update library, User guide and Sign out (no Appearance, Picture or Family rows yet).
 
 ## Row by row
 
