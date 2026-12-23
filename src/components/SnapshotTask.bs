@@ -38,7 +38,7 @@ sub fetch()
     cacheKey = SnapshotCacheKeyOf(serverId, session.userId, choice)
     io = SnapshotCacheDeviceIo()
     if cacheKey <> invalid and not m.top.background
-        if tryKept(io, cacheKey, serverId)
+        if tryKept(io, cacheKey, serverId, session.userId)
             return
         end if
     end if
@@ -99,6 +99,8 @@ sub fetch()
             end if
             JfDebugTrace("snap:keep", { reason: keptWord }, invalid)
         end if
+        ' Before the result, for the same reason as the kept write (#366).
+        FirstSyncMark(session.userId)
         m.top.result = JfOk(current.snapshot)
     else
         m.top.result = current.failure
@@ -106,7 +108,7 @@ sub fetch()
 end sub
 
 ' The kept library for `cacheKey` as this task's result; false when there is none, or it does not build (then it is deleted and the caller walks).
-function tryKept(io as object, cacheKey as string, serverId as string) as boolean
+function tryKept(io as object, cacheKey as string, serverId as string, userId as dynamic) as boolean
     readClock = CreateObject("roTimespan")
     kept = SnapshotCacheFileRead(io, cacheKey)
     readMs = JfDebugClockMs(readClock)
@@ -127,6 +129,8 @@ function tryKept(io as object, cacheKey as string, serverId as string) as boolea
     JfDebugTrace("snap:kept", { reason: "hit" }, invalid)
     m.top.serverId = serverId
     m.top.servedFromKept = true
+    ' A kept library is a finished sync, also one kept before the flag existed.
+    FirstSyncMark(userId)
     m.top.result = JfOk(built.value)
     return true
 end function

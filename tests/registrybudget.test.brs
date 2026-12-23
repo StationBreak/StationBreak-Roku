@@ -149,6 +149,7 @@ sub main()
     testOddRegistries()
     testLibraryChoice()
     testFirstVisit()
+    testFirstSync()
     testPausedPlaceStore()
     testHouseholdFlag()
     print "DONE " + str(m.total).trim() + " checks, " + str(m.failed).trim() + " failed"
@@ -803,6 +804,22 @@ sub testHouseholdFlag()
     ' A new sign-in clears it.
     check("household: clearing an account's flag leaves the default", HouseholdFlagClear(room, serverId(), userId(1)) and not room.Exists(hhKey(1)) and HouseholdFlagClear(room, serverId(), userId(1)))
     check("household: a key that cannot be made cannot be cleared", not HouseholdFlagClear(room, "nope", userId(1)))
+end sub
+
+sub testFirstSync()
+    reg = fakeRegistry(100000)
+    section = reg.section(FirstSyncSectionName())
+    check("first sync: its own section and the key is done", FirstSyncSectionName() = "stationbreak.firstsync" and FirstSyncKey() = "done")
+    check("first sync: not done with nothing stored", not FirstSyncDoneIn(section, userId(1)))
+    check("first sync: an account that is not canonical is neither marked nor done", not FirstSyncMarkIn(section, reg, "nope") and not FirstSyncMarkIn(section, reg, invalid) and not FirstSyncDoneIn(section, "") and section.GetKeyList().count() = 0)
+    check("first sync: a mark stores the user ID alone and reads back done", FirstSyncMarkIn(section, reg, userId(1)) and section.Read("done") = userId(1) and FirstSyncDoneIn(section, userId(1)) and section.GetKeyList().count() = 1)
+    full = fakeRegistry(100000)
+    fullSection = full.section(FirstSyncSectionName())
+    fullSection.Write("done", userId(1))
+    full.limit = full.used()
+    check("first sync: a flag already there is true without room to write", FirstSyncMarkIn(fullSection, full, userId(1)))
+    check("first sync: another account with no room is refused and the old value stays", not FirstSyncMarkIn(fullSection, full, userId(2)) and fullSection.Read("done") = userId(1) and not FirstSyncDoneIn(fullSection, userId(2)))
+    check("first sync: another account takes the one slot", FirstSyncMarkIn(section, reg, userId(2)) and FirstSyncDoneIn(section, userId(2)) and not FirstSyncDoneIn(section, userId(1)))
 end sub
 
 sub testFirstVisit()

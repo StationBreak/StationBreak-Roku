@@ -2360,6 +2360,7 @@ jellyfinSection(
     "app/AccountValuesBudget",
     "app/LibrarySetup",
     "platform/FirstVisitStore",
+    "platform/FirstSyncStore",
     "core/U64",
     "core/Primitives",
     "core/Orderings",
@@ -6415,6 +6416,16 @@ section("6j launch beacons", () => {
         code("KeptClearTask.bs"),
       ),
     "the write comes after the result, or SignInScene touches the file system on the render thread",
+  );
+  record(
+    "#366: a full walk and a kept-library hit each mark the first sync done, before the result is set",
+    /FirstSyncMark\(session\.userId\)\s+m\.top\.result = JfOk\(current\.snapshot\)/.test(
+      snapTask,
+    ) &&
+      /FirstSyncMark\(userId\)\s+m\.top\.result = JfOk\(built\.value\)/.test(
+        snapTask,
+      ),
+    "SnapshotTask does not mark the flag, or marks it after the result (the scene stops the task then)",
   );
   record(
     "MainScene brackets the sign-in with one dialog pair, only before AppLaunchComplete",

@@ -112,3 +112,36 @@ function RegistryBudgetRebind(budget as dynamic, section as object) as dynamic
     end if
     return { registry: budget.registry, choices: section, keepKey: budget.keepKey, evict: budget.evict, evictable: budget.evictable, reserve: reserve }
 end function
+
+' Writes the one value of a bounded slot that is outside the account budget (FirstVisitStore.bs, FirstSyncStore.bs) and flushes it: true only when it is on disk. A registry that cannot be measured
+' or cannot keep RegistryBudgetReserve() free after the write, a refused write or a refused flush answer false. Nothing is evicted.
+function RegistrySlotWriteIn(section as object, registry as dynamic, key as string, value as string) as boolean
+    if type(registry) <> "roRegistry" and type(registry) <> "roAssociativeArray"
+        return false
+    end if
+    space = RegistrySpace(registry)
+    if space < 0
+        return false
+    end if
+    before = section.Read(key)
+    need = len(value) - len(before) + RegistryBudgetReserve() + RegistryBudgetSlack()
+    if before = ""
+        need = need + len(key) + RegistryBudgetEntryOverhead()
+    end if
+    if space < need
+        return false
+    end if
+    if not section.Write(key, value)
+        return false
+    end if
+    if not section.Flush()
+        ' After a refused flush the put-back value stays in memory only and is deliberately not retried: these flags are never worth a second attempt.
+        if before = ""
+            section.Delete(key)
+        else
+            section.Write(key, before)
+        end if
+        return false
+    end if
+    return true
+end function

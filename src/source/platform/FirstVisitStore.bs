@@ -47,35 +47,7 @@ function FirstVisitTakeIn(section as object, registry as dynamic, serverId as dy
         return false
     end if
     stamp = FirstVisitStamp(serverId, userId)
-    if type(registry) <> "roRegistry" and type(registry) <> "roAssociativeArray"
-        return false
-    end if
-    space = RegistrySpace(registry)
-    if space < 0
-        return false
-    end if
-    key = FirstVisitKey()
-    before = section.Read(key)
-    need = len(stamp) - len(before) + RegistryBudgetReserve() + RegistryBudgetSlack()
-    if before = ""
-        need = need + len(key) + RegistryBudgetEntryOverhead()
-    end if
-    if space < need
-        return false
-    end if
-    if not section.Write(key, stamp)
-        return false
-    end if
-    if not section.Flush()
-        ' After a refused flush the put-back value stays in memory only and is deliberately not retried: the worst case is no note (the flag is never worth a second attempt).
-        if before = ""
-            section.Delete(key)
-        else
-            section.Write(key, before)
-        end if
-        return false
-    end if
-    return true
+    return RegistrySlotWriteIn(section, registry, FirstVisitKey(), stamp)
 end function
 
 ' Takes the note for the account (the scene's one call): opens its own section and registry, so no caller can point the write at another section.
