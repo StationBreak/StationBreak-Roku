@@ -260,7 +260,7 @@ function KidHoldNamesOf(o as object, key as string) as object
     return []
 end function
 
-' The name lists, folded once: { genres, studios, explicitTags, adultGenres, goreTags, familyVetoTags, familyVetoGenres } (genres and tags through the ASCII fold, studios as
+' The name lists, folded once: { genres, studios, explicitTags, adultGenres, goreTags, familyVetoTags, familyVetoGenres, explicitTierTags, explicitTierGenres } (genres and tags through the ASCII fold, studios as
 ' studio fold 2 keys, for NameMatch.bs; two studios that differ only by a space share one key, which is harmless).
 ' The lists are constants, so the fold is worked out once per component and kept in `m` (measured, folding them on every pool evaluation was
 ' about 0.75 s of the roughly 1.7 s a lineup candidate costs on the interpreter). The hold is read-only for every caller (the predicates
@@ -372,7 +372,7 @@ function KidHoldHasAny(nameSet as object, key as string, entry as object, series
     return false
 end function
 
-' Whether every name list the tier reads is a list: the hold's five, and the folded genres, tags and studios of `entry` and of a known `series`.
+' Whether every name list the tier reads is a list: the hold's lists, and the folded genres, tags and studios of `entry` and of a known `series`.
 function KidHoldListsReadable(hold as dynamic, entry as dynamic, series as dynamic) as boolean
     if type(hold) <> "roAssociativeArray" or type(entry) <> "roAssociativeArray"
         return false
@@ -525,7 +525,7 @@ end function
 ' (no ceiling is 7 too, and a ceiling with no level is the lowest, ALL). An episode of a known series is judged on the series' rating when it
 ' has one (not absent: KidHoldDecisiveFacts), and the episode's own rating is ignored; when the series has no rating, the episode is judged
 ' on its own (the Farscape guard). This deliberately departs from RatingEpisodeEligible (rules-format rule 4) for a known rated series; that
-' rule keeps the per-episode check for open and grown-up channels (kid-hold-5). A series ID the snapshot lacks fails; an episode with no
+' rule keeps the per-episode check for `open` pools only (grown-up and custom ceilings read the series rating too, grown-up-hold-16). A series ID the snapshot lacks fails; an episode with no
 ' series ID is checked on its own rating. A kid channel also needs KidHoldAdmits; this narrows it to the channel's ceiling.
 function KidHoldPassesCeiling(entry as object, series as dynamic, maxRating as dynamic) as boolean
     ceiling = KidHoldKidLevel()

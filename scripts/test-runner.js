@@ -1174,7 +1174,7 @@ section("4n2 kid hold and grown-up hold", () => {
       PoolEvaluatorGrownUpHoldTest: 12,
       PoolEvaluatorTest: 13,
       AnimatedFamilySignalTest: 4,
-      Port: 24,
+      Port: 25,
       KidHold4Vectors: 1,
       KidHold5Vectors: 1,
       KidHold6Vectors: 1,

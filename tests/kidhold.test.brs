@@ -1841,6 +1841,16 @@ sub portTheSeriesRatingAloneDecidesUnderACeiling()
     end for
 end sub
 
+' grown-up-hold-16: a grown-up pool drops an explicit title even with no ceiling.
+sub portTheEvaluatorDropsExplicitFromGrownUp()
+    rated = rawFilm(2, "XXX", ["Drama"], [])
+    tagged = rawFilm(3, "R", ["Drama"], [])
+    tagged.tags = ["x-rated"]
+    snap = snapshotOf([rawFilm(1, "R", ["Drama"], []), rated, tagged], [])
+    eqNumbers("grown-up, no ceiling", numbersOf(evaluate(rulesOf("", invalid), snap, PoolPolicyGrownUp())), [1])
+    eqNumbers("custom, no ceiling", numbersOf(evaluate(rulesOf("", invalid), snap, PoolPolicyCustom())), [1, 2, 3])
+end sub
+
 function adultOrExplicit(name as string, explicitNames as object) as string
     for each candidate in explicitNames
         if RulesStrEq(candidate, name)
@@ -1907,7 +1917,8 @@ end sub
 
 '' The `passesKidCeiling` and `customCeiling` rows of the reference's kid-hold-6 to 15 vector files at REFERENCE_COMMIT_NEXT
 ' (gen-ratings.js, generateTierRows; their tier and rating-map rows run in sections 4n9d and 4n9e). Where a later file supersedes a
-' row, the newer answer is given here: kid-hold-10 makes a bare 6 level 2, and grown-up-hold-16 (ADR-0028, owner decision 2026-12-01: no second
+' row, the newer answer is given here (the superseding rows are in Fire's KidHold10VectorFile.kt, KidHold13VectorFile.kt and
+' ADR-0028): kid-hold-10 makes a bare 6 level 2, and grown-up-hold-16 (ADR-0028, owner decision 2026-12-01: no second
 ' check of the episode's own rating) lets the series rating alone decide.
 sub ceilingVectors()
     newer = {
@@ -2141,6 +2152,7 @@ sub main()
     begin(own, "port: an unknown or missing rating is adult") : portAnUnknownOrMissingRatingIsAdultWhateverElseTheTitleSays()
     begin(own, "port: the evaluator follows the tier limit of a young ceiling") : portTheEvaluatorFollowsTheTierLimitOfAYoungCeiling()
     begin(own, "port: the series rating alone decides under a ceiling") : portTheSeriesRatingAloneDecidesUnderACeiling()
+    begin(own, "port: the evaluator drops explicit titles from grown-up") : portTheEvaluatorDropsExplicitFromGrownUp()
     begin(own, "port: the veto tags and genres send a title up") : portTheVetoTagsAndGenresSendATitleUpEvenWithKidsEvidence()
     begin(own, "port: Approved and the policy are fail closed") : portTheApprovedRuleAndThePolicyAreFailClosed()
     begin(own, "port: the rating facts carry the level") : portTheRatingFactsCarryTheLevel()
