@@ -9,7 +9,7 @@
 ' candidates: { channelId: number of titles } }. A pool is { items, claimed, weights: { titleId: 2 or 3 },
 ' keeps: { seriesId: ms } }; claimed is items (trimming is the scheduler's, so a trimmed item is still claimed).
 '
-' Needs CurationLanes.bs, CurationDefaults.bs, Titles.bs, Timeline.bs, Orderings.bs and RulesVocabulary.bs.
+' Needs CurationLanes.bs, CurationDefaults.bs, Titles.bs, KidHold.bs, Timeline.bs, Orderings.bs and RulesVocabulary.bs.
 
 ' The homes of every candidate title over `channels`, and each channel's stats.
 function CurationHomes(snapshot as object, channels as object) as object
