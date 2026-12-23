@@ -1562,7 +1562,7 @@ end function
 
 ' Where the banner's row puts its texts (Fire's BannerRow and MetaLine, CableBanner.kt, at 2 px a dp on the 1728 px strip from x 96): after the mark come the number (from x 248), the name when no logo says which channel this is (at most 280),
 ' then the column with the title over one meta line (label, episode, slot and minutes left); "Up next" keeps 560 at the right. `widths` holds the measured { number, name, label, episode, tail }. The episode gives way first when the meta line is long.
-function GuideBannerLayout(widths as object, hasName as boolean, hasTitle as boolean, hasNext as boolean) as object
+function GuideBannerLayout(widths as object, hasName as boolean, hasTitle as boolean, hasNext as boolean, hasLabel = false as boolean) as object
     numberEnd = 248 + GuideBannerWidth(widths.lookup("number"), 32)
     nameX = numberEnd + 16
     nameWidth = GuideBannerWidth(widths.lookup("name"), 280)
@@ -1571,7 +1571,10 @@ function GuideBannerLayout(widths as object, hasName as boolean, hasTitle as boo
     if hasName then titleX = nameX + nameWidth + 28
     right = 1792
     if hasNext then right = 1200
-    episodeX = titleX + GuideBannerWidth(widths.lookup("label"), 0)
+    ' The device can report 0 for "NOW" even after the delayed measure, which put the meta line on top of it. 37 px is the word in Space Mono 20.
+    labelFallback = 0
+    if hasLabel then labelFallback = 37
+    episodeX = titleX + GuideBannerWidth(widths.lookup("label"), labelFallback)
     room = right - episodeX
     tailWidth = GuideBannerWidth(widths.lookup("tail"), 0)
     if tailWidth > room then tailWidth = room
