@@ -348,6 +348,34 @@ sub main()
     calls = m.calls.count()
     onServerErrorFirst()
     check("Retry asks the server again", m.step = "probe" and m.calls.count() = calls + 1)
+    check("while testing, the screen stays with a focused Cancel", m.server.visible and m.nodes.serverErrorMessage.text = ServerTesting() and m.serverErrorButtons[0].text = ServerCancel() and m.serverErrorButtons[0].focused)
+    onServerTest()
+    check("Test does nothing while testing", m.calls.count() = calls + 1)
+    m.serverAddress.focused = false
+    onKeyEvent("up", true)
+    check("up reaches the address while testing", m.serverAddress.focused)
+    m.serverErrorButtons[0].focused = false
+    onKeyEvent("down", true)
+    check("down returns to Cancel", m.serverErrorButtons[0].focused)
+    m.preset = { address: "a", username: "u", password: "p" }
+    m.serverTest.focused = false
+    onServerErrorFirst()
+    check("Cancel drops a debug preset", m.preset = invalid)
+    check("Cancel drops the check and lands on Test", m.step = "server" and m.task = invalid and m.serverTest.focused and not m.serverError.visible and m.stan.cue = "serverIdle")
+    onServerTest()
+    onServerAddress()
+    check("pressing the address while testing cancels and opens the keyboard", m.step = "address" and m.task = invalid)
+    onKeyboardClosed()
+    onServerTest()
+    m.attempts = [m.attempts[0], m.attempts[0]]
+    m.attemptIndex = 0
+    m.serverErrorButtons[0].focused = false
+    onProbed(JfFail("ConnectionRefused"))
+    check("the second attempt leaves the focus where it was", m.step = "probe" and m.attemptIndex = 1 and not m.serverErrorButtons[0].focused)
+    onProbed(JfOk({ name: "Synthetic", version: { major: 12, minor: 0, patch: 1 } }))
+    check("an answering server hides the server screen", m.step = "found" and not m.server.visible)
+    onFoundEdit()
+    onServerTest()
     m.attemptIndex = m.attempts.count() - 1
     onProbed(JfFail("TlsUntrusted"))
     check("a certificate failure offers Edit address alone", m.errorActions.count() = 1 and first.text = "Edit address" and not second.visible)

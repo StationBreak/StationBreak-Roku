@@ -92,6 +92,14 @@ function ServerBlankMessage() as string
     return "Type your server" + chr(8217) + "s address, then choose Test."
 end function
 
+function ServerTesting() as string
+    return "Testing" + chr(8230)
+end function
+
+function ServerCancel() as string
+    return "Cancel"
+end function
+
 function ServerRetry() as string
     return "Retry"
 end function
