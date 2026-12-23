@@ -323,6 +323,22 @@ sub showServer()
     focusOn.setFocus(true)
 end sub
 
+' While the address is checked the server screen stays up with "Testing" and a focused Cancel (Fire's ServerScreen, phase Testing). The address and Test do nothing
+' meanwhile: they act only at step "server".
+sub showTesting()
+    showServer()
+    m.step = "probe"
+    m.stan.cue = "serverTesting"
+    m.top.findNode("serverErrorMessage").text = ServerTesting()
+    m.top.findNode("serverErrorDetails").text = ""
+    m.errorActions = ["cancel"]
+    m.serverErrorButtons[0].text = ServerCancel()
+    m.serverErrorButtons[0].visible = true
+    m.serverErrorButtons[1].visible = false
+    m.serverError.visible = true
+    m.serverErrorButtons[0].setFocus(true)
+end sub
+
 ' Test failed: the server screen again, with why (ServerFailure) and Fire's buttons under it.
 sub showServerError(reason as string)
     showServer()
@@ -361,10 +377,16 @@ sub onServerErrorSecond()
 end sub
 
 sub onServerErrorAction(index as integer)
-    if m.step <> "server" or index >= m.errorActions.count()
+    if (m.step <> "server" and m.step <> "probe") or index >= m.errorActions.count()
         return
     end if
-    if m.errorActions[index] = "retry"
+    if m.errorActions[index] = "cancel"
+        ' Fire: a cancelled Test lands on Test. A debug preset is dropped, as after a failed one.
+        dropTask()
+        m.preset = invalid
+        showServer()
+        m.serverTest.setFocus(true)
+    else if m.errorActions[index] = "retry"
         onAddress(m.tried)
     else
         showServer()
@@ -429,12 +451,9 @@ sub onAddress(text as string)
 end sub
 
 sub probe()
-    hideServer()
-    m.step = "probe"
-    m.stan.cue = "serverTesting"
+    showTesting()
     m.address = m.attempts[m.attemptIndex]
     m.acknowledgement = invalid
-    showStatus("Checking the server")
     request = JfReqPublicInfo()
     m.task = startTask(request.value, "publicInfo", {}, plainSession(invalid))
 end sub
@@ -452,6 +471,7 @@ sub onProbed(result as object)
         return
     end if
     m.info = result.value
+    hideServer()
     if m.preset = invalid
         showFound()
         return
@@ -1000,6 +1020,10 @@ function onKeyEvent(key as string, press as boolean) as boolean
     ' Whatever has the focus, so a focus left on the scene itself is picked up again.
     if press and m.step = "server" and (key = "down" or key = "up" or key = "left" or key = "right")
         return onServerKey(key)
+    else if press and m.step = "probe" and (key = "down" or key = "up" or key = "left" or key = "right")
+        ' Cancel is the one thing to choose while testing.
+        m.serverErrorButtons[0].setFocus(true)
+        return true
     else if press and m.step = "found" and (key = "right" or key = "left")
         if key = "right"
             m.foundEdit.setFocus(true)

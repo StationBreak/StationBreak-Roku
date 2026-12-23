@@ -348,6 +348,13 @@ sub main()
     calls = m.calls.count()
     onServerErrorFirst()
     check("Retry asks the server again", m.step = "probe" and m.calls.count() = calls + 1)
+    check("while testing, the screen stays with a focused Cancel", m.server.visible and m.nodes.serverErrorMessage.text = ServerTesting() and m.serverErrorButtons[0].text = ServerCancel() and m.serverErrorButtons[0].focused)
+    onServerTest()
+    check("Test does nothing while testing", m.calls.count() = calls + 1)
+    m.task = { parser: "publicInfo", unobserveField: sub(field)
+        end sub }
+    onServerErrorFirst()
+    check("Cancel drops the check and lands on Test", m.step = "server" and m.task = invalid and m.serverTest.focused and not m.serverError.visible and m.stan.cue = "serverIdle")
     m.attemptIndex = m.attempts.count() - 1
     onProbed(JfFail("TlsUntrusted"))
     check("a certificate failure offers Edit address alone", m.errorActions.count() = 1 and first.text = "Edit address" and not second.visible)
