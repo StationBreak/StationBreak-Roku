@@ -198,6 +198,11 @@ sub testCandidateCap()
     hidden = [{ id: "starter:saturday-morning", state: "userHidden", numberOverride: invalid }]
     made = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { maxCandidates: 3, choices: hidden })
     check("an empty lineup with a channel switched off: not said to be too small", made.ok and made.value.tooSmall = false)
+    hidden = [{ id: "starter:after-hours", state: "userHidden", numberOverride: invalid }]
+    made = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { maxCandidates: 3, choices: hidden })
+    check("an opt-in channel switched off changes nothing", made.ok and made.value.tooSmall = true)
+    made = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { maxCandidates: 3, household: false })
+    check("an empty lineup with the household's collections off: not said to be too small", made.ok and made.value.tooSmall = false)
 end sub
 
 ' One starter on its own: the days of the guide window across two broadcast days, and determinism.
