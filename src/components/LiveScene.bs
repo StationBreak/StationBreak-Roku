@@ -340,7 +340,14 @@ sub onLineup(event as object)
         dropLineup()
         if m.mode = "session"
             m.loadState = "refused"
-            showRestStan("noChannels", invalid, "OK to try again", "StationBreak", "Your library does not have enough to fill the channels yet. Press OK to try again")
+            tooSmall = false
+            if result.lineup.doesExist("tooSmall") then tooSmall = result.lineup.tooSmall
+            if tooSmall
+                ' No detail: the screen's own line says what a channel needs (#102).
+                showRestStan("tooSmall", invalid, "", "StationBreak", "Your library is too small for channels. It needs 5 channels, about 12 hours each. Press OK to try again")
+            else
+                showRestStan("noChannels", invalid, "OK to try again", "StationBreak", "Your library does not have enough to fill the channels yet. Press OK to try again")
+            end if
         else
             showRestCard("StationBreak", "Nothing is on right now")
         end if
