@@ -768,14 +768,22 @@ sub ChannelsTestKeys(catalog as object)
     ChannelsCheck(back.effects[0].toGuide = true, "back to the guide")
     screen = ChannelsOpen(ctx, [])
     ChannelsShowAbout(screen, kidId)
-    screen.choice = 0
     choices = ChannelsPanelChoices(screen)
+    for at = 0 to choices.count() - 1
+        if choices[at] = "changeNumber" then screen.choice = at
+    end for
+    picker = ChannelsKey(screen, "OK", ctx).screen
+    ChannelsCheckText(picker.panel.kind, "number", "the sheet leads to the picker")
+    again = ChannelsKey(picker, "back", ctx)
+    ChannelsCheckText(again.screen.panel.kind, "about", "Back on the picker is the sheet again")
+    ChannelsCheckList(ChannelsTestEffectKinds(again.effects), [], "and nothing closes")
+    screen = again.screen
     for at = 0 to choices.count() - 1
         if choices[at] = "switchOff" then screen.choice = at
     end for
     off = ChannelsKey(screen, "OK", ctx)
-    ChannelsCheckList(ChannelsTestEffectKinds(off.effects), ["save", "close"], "an action on the guide's sheet saves, then returns")
-    ChannelsCheck(off.effects[1].toGuide = true, "to the guide")
+    ChannelsCheckList(ChannelsTestEffectKinds(off.effects), ["save"], "an action on the guide's sheet saves and stays")
+    ChannelsCheckText(off.screen.panel.kind, "about", "on the sheet")
 
     ' watch
     screen = ChannelsOpen(ctx, [])
