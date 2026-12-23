@@ -1212,8 +1212,8 @@ function GuideStateKey(model as object, state as object, key as string, playingC
     if key = "OK"
         found = GuideIndexOf(model, state.focus)
         if found <> invalid and onChannel
-            ' OK on the channel column tunes the channel.
-            return { state: state, action: { kind: "tune", channelId: model.rows[found.row].channelId } }
+            ' OK on the channel column opens the channel's "About this channel" sheet (Fire's selectOnGrid).
+            return { state: state, action: { kind: "about", channelId: model.rows[found.row].channelId } }
         end if
         if found <> invalid
             cell = model.rows[found.row].cells[found.cell]
@@ -1362,7 +1362,7 @@ function GuideHints(model as object, state as object, playingChannelId as dynami
         ' Fire's backHintOf keys the "Back to programmes" words on the channel column alone; OK needs a cell to act on.
         hints.back = GuideHintBackPrograms()
         if GuideIndexOf(model, state.focus) <> invalid
-            hints.ok = "OK  Watch"
+            hints.ok = "OK  About this channel"
         end if
         return hints
     end if
