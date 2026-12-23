@@ -8882,7 +8882,10 @@ section("6s brand colours", () => {
     off.length === 0,
     off.join("; "),
   );
-  for (const [name, fn] of [["ChannelsOverlay", "ChannelsOverlayColours"]]) {
+  for (const [name, fn] of [
+    ["ChannelsOverlay", "ChannelsOverlayColours"],
+    ["GuideOverlay", "GuideOverlayColours"],
+  ]) {
     const xml = fs.readFileSync(path.join(dir, `${name}.xml`), "utf-8");
     const code = fs.readFileSync(path.join(dir, `${name}.bs`), "utf-8");
     const table = new RegExp(`function ${fn}\\(\\)[\\s\\S]*?end function`).exec(
@@ -8895,10 +8898,22 @@ section("6s brand colours", () => {
       ]),
     );
     const wrong = [];
+    // Every coloured node has an id, so none slips past (the menu's black scrim is in no theme).
+    const coloured = xml
+      .replace(/<!--[\s\S]*?-->/g, "")
+      .match(/\bcolor="0x(?!000000)/g);
+    const named = xml
+      .replace(/<!--[\s\S]*?-->/g, "")
+      .match(/<\w+ id="\w+"[^>]*?\bcolor="0x(?!000000)/g);
+    if (coloured.length !== named.length)
+      wrong.push(
+        `${coloured.length - named.length} coloured nodes without an id`,
+      );
     for (const m of xml.matchAll(
       /<\w+ id="(\w+)"[^>]*?\bcolor="0x([0-9A-F]{6})([0-9A-F]{2})"/g,
     )) {
       const spec = specs[m[1]];
+      if (m[2] === "000000") continue;
       if (!spec || darkRoles[spec[0]] !== m[2] || (spec[1] ?? "FF") !== m[3])
         wrong.push(`${m[1]} ${m[2]}${m[3]} vs ${spec}`);
       delete specs[m[1]];

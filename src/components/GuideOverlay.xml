@@ -31,14 +31,14 @@
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfDebug.bs" />
     <children>
         <!-- The scrim: four panels around the picture window (1184, 54, 640 x 360), so the picture shows through. -->
-        <Rectangle translation="[0, 0]" width="1184" height="1080" color="0x1C1B19F4" />
-        <Rectangle translation="[1184, 0]" width="736" height="54" color="0x1C1B19F4" />
-        <Rectangle translation="[1824, 54]" width="96" height="360" color="0x1C1B19F4" />
-        <Rectangle translation="[1184, 414]" width="736" height="666" color="0x1C1B19F4" />
-        <Rectangle translation="[1178, 48]" width="652" height="6" color="0xF3EEE380" />
-        <Rectangle translation="[1178, 414]" width="652" height="6" color="0xF3EEE380" />
-        <Rectangle translation="[1178, 54]" width="6" height="360" color="0xF3EEE380" />
-        <Rectangle translation="[1824, 54]" width="6" height="360" color="0xF3EEE380" />
+        <Rectangle id="scrimLeft" translation="[0, 0]" width="1184" height="1080" color="0x1C1B19F4" />
+        <Rectangle id="scrimTop" translation="[1184, 0]" width="736" height="54" color="0x1C1B19F4" />
+        <Rectangle id="scrimRight" translation="[1824, 54]" width="96" height="360" color="0x1C1B19F4" />
+        <Rectangle id="scrimBottom" translation="[1184, 414]" width="736" height="666" color="0x1C1B19F4" />
+        <Rectangle id="frameTop" translation="[1178, 48]" width="652" height="6" color="0xF3EEE380" />
+        <Rectangle id="frameBottom" translation="[1178, 414]" width="652" height="6" color="0xF3EEE380" />
+        <Rectangle id="frameLeft" translation="[1178, 54]" width="6" height="360" color="0xF3EEE380" />
+        <Rectangle id="frameRight" translation="[1824, 54]" width="6" height="360" color="0xF3EEE380" />
 
         <!-- Details of the focused programme. -->
         <ChannelMark id="channelMark" translation="[96, 62]" visible="false" />
@@ -134,7 +134,7 @@
         </Label>
         <!-- The user guide screen (Fire's GuideUserGuide.kt, #264): over the sheet in its place, the title, the QR code of the public guide on its own cream tile (drawn the same in every theme, never inverted), the line that says to scan it, and the address as text. Not a button: OK and Back close it. -->
         <Group id="userGuideScreen" visible="false">
-            <Rectangle translation="[0, 0]" width="520" height="1080" color="0x1C1B19FF" />
+            <Rectangle id="userGuideBack" translation="[0, 0]" width="520" height="1080" color="0x1C1B19FF" />
             <Label id="userGuideTitle" translation="[48, 120]" width="424" height="64" color="0xF3EEE3FF" text="User guide">
                 <Font role="font" uri="pkg:/fonts/Manrope-SemiBold.ttf" size="48" />
             </Label>

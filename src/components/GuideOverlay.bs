@@ -10,7 +10,30 @@
 '
 ' Layout (FHD): channel column x 96 to 338, time columns x 348 to 1824 (90 minutes), five rows of 84 px from y 498 with 8 px between.
 
+' Which role each XML node's colour has (BrandColor, #300). The XML's literals are the Dark values; the menu's black scrim is the same in both.
+function GuideOverlayColours() as object
+    return {
+        scrimLeft: "page/F4", scrimTop: "page/F4", scrimRight: "page/F4", scrimBottom: "page/F4", frameTop: "text/80", frameBottom: "text/80",
+        frameLeft: "text/80", frameRight: "text/80", channelLine: "secondary", clock: "secondary", detailTitle: "text", detailSubtitle: "text",
+        progressTrack: "track", progressFill: "accent", nowLabel: "accent", detailTime: "accent", timeStart: "secondary", timeLeft: "secondary",
+        timeEnd: "secondary", detailOverview: "secondary", menuSheet: "page", aboutRing: "text", aboutChip: "card", aboutLabel: "secondary",
+        channelsRing: "text", channelsChip: "card", channelsLabel: "secondary", librariesRing: "text", librariesChip: "card", librariesLabel: "secondary",
+        settingsRing: "text", settingsChip: "card", settingsLabel: "secondary", channelChangeRing: "text", channelChangeChip: "card", channelChangeLabel: "secondary",
+        updateRing: "text", updateChip: "card", updateLabel: "secondary", userGuideRing: "text", userGuideChip: "card", userGuideLabel: "secondary",
+        signOutRing: "text", signOutChip: "card", signOutLabel: "secondary", exitRing: "text", exitChip: "card", exitLabel: "secondary",
+        syncLineLabel: "accent", userGuideBack: "page", userGuideTitle: "text", userGuidePrompt: "secondary", userGuideUrl: "text", hints: "secondary"
+    }
+end function
+
+' The stored theme, read at each opening of the guide, not on every key.
+sub paint()
+    m.theme = ViewerPrefRead(ViewerPrefsOpen(), "theme")
+    BrandPaint(m.top, GuideOverlayColours(), m.theme)
+    m.top.findNode("channelMark").initialsColor = BrandColor("text", m.theme)
+end sub
+
 sub init()
+    paint()
     m.firstVisitNote = false
     m.gridLayer = m.top.findNode("gridLayer")
     m.markLayer = m.top.findNode("markLayer")
@@ -135,6 +158,7 @@ sub onModel()
 end sub
 
 sub onOpen()
+    if m.top.open then paint()
     if m.top.open
         if m.top.model = invalid
             m.top.open = false
@@ -268,7 +292,7 @@ sub render()
     hints = GuideHints(model, state, m.top.playingChannelId, nowMs)
     m.hints.text = hints.ok + "          " + hints.back + "          " + hints.close
     if model.rows.count() = 0
-        m.gridLayer.appendChild(newLabel(gridLeft(), rowTop(0), gridWidth(), 84, GuideEmptyText(), "body", BrandMuted()))
+        m.gridLayer.appendChild(newLabel(gridLeft(), rowTop(0), gridWidth(), 84, GuideEmptyText(), "body", BrandColor("secondary", m.theme)))
         return
     end if
 
@@ -277,7 +301,7 @@ sub render()
     ticks = GuideTicks(state.viewportStartMs, span, offset)
     for each tick in ticks
         x = gridLeft() + (tick.atMs - state.viewportStartMs) * pxPerMs
-        m.gridLayer.appendChild(newLabel(x + 8, 438, gridWidth() / 3 - 8, 48, tick.text, "detail", BrandMuted()))
+        m.gridLayer.appendChild(newLabel(x + 8, 438, gridWidth() / 3 - 8, 48, tick.text, "detail", BrandColor("secondary", m.theme)))
     end for
 
     for slot = 0 to GuideVisibleRows() - 1
@@ -290,7 +314,7 @@ sub render()
     ' The now line over the grid, when now is in view.
     if nowMs >= state.viewportStartMs and nowMs < state.viewportStartMs + span
         nowX = gridLeft() + (nowMs - state.viewportStartMs) * pxPerMs
-        m.gridLayer.appendChild(newRect(nowX - 2, 438, 4, rowTop(GuideVisibleRows() - 1) + 84 - 438, BrandOrange()))
+        m.gridLayer.appendChild(newRect(nowX - 2, 438, 4, rowTop(GuideVisibleRows() - 1) + 84 - 438, BrandColor("accent", m.theme)))
     end if
 end sub
 
@@ -333,24 +357,24 @@ sub renderMenuEntry(ring as object, chip as object, label as object, shown as bo
     label.visible = shown
     ring.visible = focused
     if focused
-        chip.color = BrandOrange()
-        label.color = BrandInk()
+        chip.color = BrandColor("accent", m.theme)
+        label.color = BrandColor("focusText", m.theme)
     else
-        chip.color = BrandPanel()
-        label.color = BrandMuted()
+        chip.color = BrandColor("card", m.theme)
+        label.color = BrandColor("secondary", m.theme)
     end if
 end sub
 
 sub renderRow(row as object, slot as integer, state as object, pxPerMs as float)
     top = rowTop(slot)
     playing = row.channelId = m.top.playingChannelId
-    channelColor = BrandPanel()
+    channelColor = BrandColor("card", m.theme)
     if playing
-        channelColor = BrandLine()
-        m.gridLayer.appendChild(newRect(96, top, 8, 84, BrandOrange()))
+        channelColor = BrandColor("line", m.theme)
+        m.gridLayer.appendChild(newRect(96, top, 8, 84, BrandColor("accent", m.theme)))
     end if
     focus = state.focus
-    numberColor = BrandCream()
+    numberColor = BrandColor("text", m.theme)
     onChannel = GuideIsOnChannel(state) and not state.onMenu
     channelFocused = false
     if onChannel and focus <> invalid
@@ -358,9 +382,9 @@ sub renderRow(row as object, slot as integer, state as object, pxPerMs as float)
     end if
     if channelFocused
         ' The channel column has the focus: the cell's white ring and orange fill, on the channel's box.
-        m.gridLayer.appendChild(newRect(101, top - 3, 240, 90, BrandCream()))
-        channelColor = BrandOrange()
-        numberColor = BrandInk()
+        m.gridLayer.appendChild(newRect(101, top - 3, 240, 90, BrandColor("text", m.theme)))
+        channelColor = BrandColor("accent", m.theme)
+        numberColor = BrandColor("focusText", m.theme)
     end if
     m.gridLayer.appendChild(newRect(104, top, 234, 84, channelColor))
     ' Fire's channel tile: the number, then the channel's mark (its logo, else its initials). The name is not in the tile (the logo says it; the details panel has it).
@@ -386,21 +410,21 @@ sub renderRow(row as object, slot as integer, state as object, pxPerMs as float)
 end sub
 
 sub renderCell(cell as object, visible as object, x as float, top as float, w as float, focused as boolean)
-    fill = BrandPanel()
-    textColor = BrandCream()
-    subColor = BrandMuted()
+    fill = BrandColor("card", m.theme)
+    textColor = BrandColor("text", m.theme)
+    subColor = BrandColor("secondary", m.theme)
     if cell.kind = "slate" or cell.kind = "break"
-        fill = BrandScreenLiftBottom()
-        textColor = BrandMuted()
+        fill = BrandColor("slate", m.theme)
+        textColor = BrandColor("secondary", m.theme)
     else if cell.kind = "unavailable"
-        fill = BrandLine()
+        fill = BrandColor("line", m.theme)
     end if
     if focused
         ' A strong indicator: a white ring around an orange cell with dark text.
-        m.gridLayer.appendChild(newRect(x - 3, top - 3, w + 6, 90, BrandCream()))
-        fill = BrandOrange()
-        textColor = BrandInk()
-        subColor = BrandFocusSecondary()
+        m.gridLayer.appendChild(newRect(x - 3, top - 3, w + 6, 90, BrandColor("text", m.theme)))
+        fill = BrandColor("accent", m.theme)
+        textColor = BrandColor("focusText", m.theme)
+        subColor = BrandColor("focusSecondary", m.theme)
     end if
     ' A 4 px gap shows the edge between two cells.
     m.gridLayer.appendChild(newRect(x, top, w - 4, 84, fill))
