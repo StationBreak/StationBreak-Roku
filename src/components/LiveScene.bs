@@ -905,6 +905,8 @@ sub showBannerRow(withRow as boolean)
     info = GuideBannerFor(m.lineup, m.channel, sittingNowMs(), m.offsetMinutes)
     info.actionsText = ""
     if withRow
+        ' Fire says how far in the viewer joined on the tune banner only, not on the one OK brings up.
+        info.joinedText = ""
         info.actionsText = SubtitleChipText(m.offeredSubtitle)
     end if
     m.banner.info = info

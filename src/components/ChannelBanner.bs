@@ -45,7 +45,7 @@ sub onInfo()
     ' Fire's MetaLine: the label, then the episode line, the slot and the minutes left, a middle dot before each (a banner with no airing has none).
     m.flag.text = bannerText(info, "label")
     m.episode.text = bannerPart(bannerText(info, "subtitle"))
-    m.tail.text = bannerPart(bannerText(info, "rangeText")) + bannerPart(bannerText(info, "minutesLeft"))
+    m.tail.text = bannerPart(bannerText(info, "rangeText")) + bannerPart(bannerText(info, "joinedText")) + bannerPart(bannerText(info, "minutesLeft"))
     m.nextLine.text = bannerText(info, "nextText")
     m.barBack.visible = m.flag.text <> ""
     m.barFill.width = GuideBannerFill(info.lookup("progress"), 1724)
