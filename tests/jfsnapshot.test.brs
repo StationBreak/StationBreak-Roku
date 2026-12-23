@@ -154,6 +154,21 @@ sub main()
     snap3 = PoolSnapshotOf(longGenre.value.items, [], [])
     check("a genre too long to match anything is not folded", snap3.ok and snap3.value.items[0].foldedGenres.count() = 0)
 
+    ' A build cleans and folds each genre, tag and studio name once (#278). Sharing that work changes nothing: the same items built one at a time give the same records,
+    ' and names that differ only in case, or in the spaces the cleaning removes, stay apart or come together as before.
+    shared = []
+    for each pair in [["1", "Drama"], ["2", "drama"], ["3", "Drama"], ["4", "DRAMA"]]
+        shared.push({ id: id32(pair[0]), kind: "movie", libraryId: LIB(), genres: [pair[1], ""], tags: [pair[1], "Kids"], studios: ["  Acme ", pair[1], " "], runtimeMs: 1#, createdAtMs: 1# })
+    end for
+    together = PoolSnapshotOf(shared, [], [])
+    alone = []
+    for each raw in shared
+        alone.push(PoolItemOf(raw).value)
+    end for
+    check("shared names give the same records as one build per item", together.ok and FormatJson(together.value.items) = FormatJson(alone))
+    check("shared names keep what they are", FormatJson(together.value.items[1].tidyTags) = FormatJson(["drama", "kids"]) and FormatJson(together.value.items[3].foldedStudios) = FormatJson(["acme", "drama"]) and FormatJson(together.value.items[0].foldedStudios2) = FormatJson(["acme", "drama"]))
+    check("an id with a newline after it is not canonical", NormaliseId(id32("1") + Chr(10)) = invalid and NormaliseId(id32("1")) = id32("1"))
+
     ' kid-hold-7: the provider ids the Jellyfin lane cleans and the ones the snapshot re-checks follow one rule, and a series answer reaches the bump list.
     check("the two engine key lists agree", FormatJson(JfProviderIdKeys()) = FormatJson(ProviderIdKeysEngine()))
     ' The two checks agree on every single character (Chr(0) to Chr(255)) and on the lengths 0, 1, 64 and 65. On purpose the Jellyfin lane LOWER-CASES a key it reads
