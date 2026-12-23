@@ -326,6 +326,8 @@ end sub
 ' Test failed: the server screen again, with why (ServerFailure) and Fire's buttons under it.
 sub showServerError(reason as string)
     showServer()
+    ' A debug preset whose server failed is dropped, as on a refused sign-in: its user name and password never go to an address typed afterwards.
+    m.preset = invalid
     failure = ServerFailure(reason)
     m.stan.cue = "serverFailed"
     m.top.findNode("serverErrorMessage").text = failure.message

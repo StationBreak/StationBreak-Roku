@@ -94,14 +94,14 @@
             <Button id="serverTest" translation="[96, 600]" minWidth="320" iconUri="" focusedIconUri="" />
             <!-- Why Test failed, on this screen (Fire's ErrorPanel), with what to do about it. -->
             <Group id="serverError" visible="false">
-                <Label id="serverErrorMessage" translation="[96, 690]" width="1040" height="130" color="0xF3EEE3FF" wrap="true" maxLines="3" vertAlign="top">
+                <Label id="serverErrorMessage" translation="[96, 690]" width="1040" height="144" color="0xF3EEE3FF" wrap="true" vertAlign="top">
                     <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="32" />
                 </Label>
-                <Label id="serverErrorDetails" translation="[96, 830]" width="1040" height="40" color="0xB3AB9DFF" vertAlign="center">
+                <Label id="serverErrorDetails" translation="[96, 840]" width="1040" height="40" color="0xB3AB9DFF" vertAlign="center">
                     <Font role="font" uri="pkg:/fonts/Manrope-Regular.ttf" size="28" />
                 </Label>
-                <Button id="serverErrorFirst" translation="[96, 890]" minWidth="320" iconUri="" focusedIconUri="" />
-                <Button id="serverErrorSecond" translation="[476, 890]" minWidth="320" iconUri="" focusedIconUri="" />
+                <Button id="serverErrorFirst" translation="[96, 896]" minWidth="320" iconUri="" focusedIconUri="" />
+                <Button id="serverErrorSecond" translation="[476, 896]" minWidth="320" iconUri="" focusedIconUri="" />
             </Group>
         </Group>
         <Group id="found" visible="false">

@@ -314,11 +314,13 @@ sub main()
     reset(release, "https", "media.example.com")
     askAddress()
     m.typed = "media.example.com:8096"
+    m.preset = { address: "media.example.com", username: "u", password: "p" }
     onServerTest()
     calls = m.calls.count()
     m.attemptIndex = m.attempts.count() - 1
     onProbed(JfFail("Timeout"))
     check("a failed Test shows why on the server screen, with no dialog", m.step = "server" and m.serverError.visible and m.nodes.serverErrorDetails.text = "Timed out" and m.shown = invalid and m.stan.cue = "serverFailed")
+    check("a failed Test drops a debug preset", m.preset = invalid)
     first = m.serverErrorButtons[0]
     second = m.serverErrorButtons[1]
     check("a network failure offers Retry, focused, then Edit address", first.text = "Retry" and first.focused and first.visible and second.text = "Edit address" and second.visible)

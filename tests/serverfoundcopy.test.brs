@@ -28,10 +28,20 @@ sub main()
     check("server screen help and hint", ServerHelp() = "Use the address you open Jellyfin with in a web browser." and ServerAddressHint() = "For example, 192.168.1.20:8096 or media.example.com")
     check("blank address message", ServerBlankMessage() = "Type your server" + chr(8217) + "s address, then choose Test.")
     check("an unlisted failure reads as something unexpected, with Retry", ServerFailure("TransportUnsafe").details = "Unknown error" and ServerFailure("TransportUnsafe").actions.count() = 1 and ServerFailure("TransportUnsafe").actions[0] = "retry")
-    for each reason in ["DnsFailure", "ConnectionRefused", "NetworkUnreachable", "Timeout", "NotJellyfin", "UnsupportedVersion", "ServerNotSetUp", "Redirected", "InvalidAddress", "TlsUntrusted", "TlsHostnameMismatch", "TlsCertificateExpired", "TlsCertificateNotYetValid", "TlsCertificateChanged", "TlsHandshakeFailed", "NotTls", "ServerError", "NotFound", "HttpForbidden"]
+    ' Each kind's details line and buttons, as Fire's ErrorCopy table has them.
+    both = "retry,edit"
+    expected = {
+        DnsFailure: ["Name lookup failed", both], ConnectionRefused: ["Connection refused", both], NetworkUnreachable: ["Network unreachable", both], Timeout: ["Timed out", both],
+        NotJellyfin: ["Not a Jellyfin server", "edit"], UnsupportedVersion: ["Server version too old", "edit"], ServerNotSetUp: ["Server setup not finished", "retry"], Redirected: ["Redirect not followed", "edit"],
+        InvalidAddress: ["Address not valid", "edit"], TlsUntrusted: ["Certificate not trusted", "edit"], TlsHostnameMismatch: ["Certificate name mismatch", "edit"], TlsCertificateExpired: ["Certificate expired", "edit"],
+        TlsCertificateNotYetValid: ["Certificate not yet valid", "edit"], TlsCertificateChanged: ["Certificate changed", "edit"], TlsHandshakeFailed: ["Secure connection failed", "edit"],
+        NotTls: ["Server did not speak TLS", "edit"], ServerError: ["Server error", "retry"], NotFound: ["Not found", "edit"], HttpForbidden: ["Forbidden", "edit"], Blank: ["Address is empty", ""]
+    }
+    for each reason in expected
         failure = ServerFailure(reason)
-        check(reason + " has its own words and a way on", failure.details <> "Unknown error" and failure.message <> "" and failure.actions.count() > 0)
+        check(reason + " has its own details and buttons", failure.details = expected[reason][0] and failure.actions.join(",") = expected[reason][1] and failure.message <> "")
     end for
+    check("a refused connection names what to check", ServerFailure("ConnectionRefused").message = "Nothing is accepting connections at that address. Check the port, and that Jellyfin is running.")
 
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub
