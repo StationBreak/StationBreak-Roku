@@ -259,6 +259,36 @@ sub refreshTests()
     r = walkDelta(before.raw)
     check("refresh: a by-id series the server no longer has is dropped, as a full walk leaves it out", sameSnapshot(r, walk(sessionOf())) and r.snapshot.series.count() = 0)
 
+    ' A listed series that changed, then the same id listed in a second library.
+    tv = id32("6")
+    show = "{`Id`:`" + tv + "`,`Name`:`T`,`OfficialRating`:`TV-G`}"
+    films = [itemJson(id32("1"), "Episode", ",`SeriesId`:`" + tv + "`")]
+    world([{ id: LIB1(), items: films, series: [show] }], [], {})
+    m.changed = []
+    seriesBefore = walk(sessionOf())
+    world([{ id: LIB1(), items: films, series: ["{`Id`:`" + tv + "`,`Name`:`T`,`OfficialRating`:`TV-MA`}"] }], [], {})
+    m.changed = [tv]
+    r = walkDelta(seriesBefore.raw)
+    check("refresh: a changed series rating is taken", sameSnapshot(r, walk(sessionOf())) and FormatJson(r.snapshot.series) = FormatJson(walk(sessionOf()).snapshot.series) and FormatJson(r.snapshot.series) <> FormatJson(seriesBefore.snapshot.series))
+    world([{ id: LIB1(), items: films, series: [show] }, { id: LIB2(), items: films, series: [] }], [], {})
+    m.changed = []
+    r = walkDelta(seriesBefore.raw)
+    check("refresh: an item listed in two libraries asks for the full walk", r.kind = "rewalk")
+
+    ' The memory guard counts the listed total, and a limit hit inside a refresh reads in full.
+    since% = 1798000000
+    begun = JfSnapshotStart(sessionOf(), absentChoice(), before.raw, since%)
+    begun.state.declaredItems = 11
+    check("refresh: the item limit is judged on the listed total", JfSnapOverCap(begun.state, 10) and not JfSnapOverCap(begun.state, 11))
+    begun.state.requests = JfSnapshotMaxRequests()
+    stepped = JfSnapshotStep(begun.state, { ok: true, value: [{ id: LIB1(), kind: "movies" }] }, 1)
+    check("refresh: a limit inside a refresh asks for the full walk", stepped.kind = "rewalk")
+    now# = 1798000000000#
+    check("refresh: since is ten minutes before the kept read began", SnapshotCacheSince(now#, now# + 5000#) = 1797999400)
+    check("refresh: a clock that went back counts from now", SnapshotCacheSince(now# + 3600000#, now#) = 1797999400)
+    check("refresh: no usable time, no since", SnapshotCacheSince(invalid, now#) = invalid and SnapshotCacheSince(1000#, now#) = invalid)
+    check("refresh: it starts over the kept read, else in full", JfSnapshotBegin(sessionOf(), absentChoice(), { ok: true, savedAtMs: now#, items: [], series: [], collections: [] }, now#).state.delta <> invalid and JfSnapshotBegin(sessionOf(), absentChoice(), { ok: false }, now#).state.delta = invalid)
+
     world([{ id: LIB1(), items: [], series: [] }], [holder], hidden)
     r = walkDelta(before.raw)
     check("refresh: an emptied listing asks for the full walk", r.kind = "rewalk")

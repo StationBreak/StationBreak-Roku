@@ -65,7 +65,7 @@ so their boxes may overlap.
 
 ## PR 3: the stay-current refresh (`src/source/app/SyncRefresh.bs`, `ResultGateRefresh`, `LiveScene`; sections 4x, 6d and 7l)
 A lineup that is on air is refreshed in the background every `SyncRefreshIntervalNow()` (6 h, the policy's default; 0 when `SyncRefreshOn()` is false: then no timer ever starts and nothing is read). Fire's stay-current never retries itself and neither does this:
-the next tick is the retry. Roku has no stored catalog and no change cursor yet, so a refresh is the SAME read as the foreground load (a second `SnapshotTask` node, no new request, no new input); the cheaper reconcile and incremental passes are PR 4.
+the next tick is the retry. Roku has no stored catalog and no change cursor yet, so a refresh was the SAME read as the foreground load (see the last section for what it reads now; a second `SnapshotTask` node, no new request, no new input); the cheaper reconcile and incremental passes are PR 4.
 
 **How it runs.** The timer is armed when the lineup first comes on air (`onLineup`, the state becoming `ready`). `onRefreshTimer` asks the pure `SyncRefreshTick` (session mode, lineup `ready`, a session, no refresh or trial already running, the item count known and
 within `SyncRefreshMaxItems()`), then starts one `SnapshotTask` node (`background = true`) and observes only its `result`. The node reads the stored session and the stored library choice itself, as the foreground one does, so no token, address or choice is on a field.
@@ -234,5 +234,5 @@ Roku's storage (file system reference): `tmp:/` is cleared when the channel exit
 - **Device check still to do** (#258): that `cachefs:/` survives an app relaunch, the file's size for a large library, and read/parse time. The headless tests use a stand-in file system.
 
 ## The refresh over what is kept (#74)
-A background refresh (the 6 h tick and Update library) that finds the kept library reads each library's series and item ids, and only the series and items saved since that read began (less 10 minutes). Collections are still read in full, as Fire re-lists them every 6 h. `app/SnapshotDelta.bs` puts the two together and the snapshot is built as before. On any doubt (an id listed and never read, an id in two libraries, an empty listing, more than 200 by-id series) the walk starts again in full. A removal is believed from one complete listing, as the full walk believes one read. Not measured on a stick; #405 lists what is still open.
+A background refresh (the 6 h tick and Update library) that finds the kept library reads each library's series and item ids, and only the series and items saved since that read began (less 10 minutes). Collections are still read in full, as Fire re-lists them every 6 h. `app/SnapshotDelta.bs` puts the two together and the snapshot is built as before. On any doubt (an id listed and never read, an id in two libraries, an empty item or series listing, more than 200 by-id series, a server error) the walk starts again in full. A removal is believed from one complete listing, as the full walk believes one read. Not measured on a stick; #405 lists what is still open.
 

@@ -2440,6 +2440,28 @@ jellyfinSection(
   13,
 );
 
+// The task's side of a refresh over the kept library (#74): no headless run reaches it, so its source is pinned.
+section("4vc refresh task wiring", () => {
+  const task = fs.readFileSync(
+    path.join(root, "src", "components", "SnapshotTask.bs"),
+    "utf8",
+  );
+  const wanted = [
+    "if cacheKey <> invalid and m.top.background",
+    "current = JfSnapshotBegin(session, choice, kept, startedMs)",
+    'else if current.kind = "rewalk"',
+    "current = JfSnapshotStart(session, choice)",
+    "SnapshotCacheFileWrite(io, cacheKey, startedMs, current.raw)",
+  ];
+  const absent = wanted.filter((line) => !task.includes(line));
+  record(
+    "a background refresh reads over the kept library, restarts in full on a rewalk, and stamps the cache with when it began",
+    absent.length === 0 &&
+      task.indexOf("startedMs = nowMs()") < task.indexOf("JfSnapshotBegin("),
+    absent.join("\n"),
+  );
+});
+
 // 4x. The stay-current refresh (Roku item 4, PR 3): app/SyncRefresh.bs, pure, over SyncPolicy.bs: when the background walk starts and what the scene does with its answer.
 jellyfinSection(
   "4x sync refresh",
@@ -4198,6 +4220,7 @@ jellyfinSection(
     "core/GroupCollections",
     "core/EpochPool",
     "core/LibraryDefaults",
+    "app/SnapshotCache",
     "app/SnapshotDelta",
     "jellyfin/JfAddress",
     "jellyfin/JfAuth",
@@ -9402,6 +9425,7 @@ const sectionWeights = {
   "4w sync screen": 1,
   "4v sync policy": 1,
   "4vb snapshot delta": 1,
+  "4vc refresh task wiring": 1,
   "4z gap fill": 1,
   "4za lineup repair": 2,
   "4zc stand-in pick": 1,

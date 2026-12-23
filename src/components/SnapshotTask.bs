@@ -44,16 +44,13 @@ sub fetch()
     end if
     ' A background refresh reads only the ids and what changed since the kept read began, when there is a kept read (#74); any doubt ends in the full walk below.
     startedMs = nowMs()
-    current = invalid
+    kept = { ok: false }
     if cacheKey <> invalid and m.top.background
         kept = SnapshotCacheFileRead(io, cacheKey)
-        if kept.ok
-            current = JfSnapshotStart(session, choice, kept, SnapshotCacheSince(kept.savedAtMs))
-        end if
     end if
-    if current = invalid
-        current = JfSnapshotStart(session, choice)
-    end if
+    current = JfSnapshotBegin(session, choice, kept, startedMs)
+    ' Only the walk's own state holds the kept lists from here, so a full walk after a rewalk does not carry them.
+    kept = invalid
     ' Debug builds: ms:snap:* and n:snap:* (fixed words and numbers; per request, never per item).
     walkClock = CreateObject("roTimespan")
     requestCount = 0

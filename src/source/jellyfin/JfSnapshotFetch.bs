@@ -186,8 +186,32 @@ end function
 
 ' ---------------------------------------------------------------------------------------------------------------- step
 
+' The first step of a background refresh: over `kept` (SnapshotCacheFileRead's answer) when it holds a read whose time gives a `since`, else the full walk.
+function JfSnapshotBegin(session as dynamic, choice as dynamic, kept as object, atMs as double) as object
+    if kept.ok
+        since = SnapshotCacheSince(kept.savedAtMs, atMs)
+        if since <> invalid
+            return JfSnapshotStart(session, choice, kept, since)
+        end if
+    end if
+    return JfSnapshotStart(session, choice)
+end function
+
 ' `bytes` is the size of the answer `result` was read from (a number, 0 or more).
 function JfSnapshotStep(state as dynamic, result as dynamic, bytes as dynamic) as object
+    stepped = JfSnapStepOnce(state, result, bytes)
+    ' A refresh that meets a limit or a listing that moved under it (ServerError) reads in full instead; any other failure stands.
+    if stepped.kind = "failed" and type(state) = "roAssociativeArray"
+        if state.lookup("delta") <> invalid
+            if JfSame(stepped.failure.reason, "ServerError")
+                return { kind: "rewalk" }
+            end if
+        end if
+    end if
+    return stepped
+end function
+
+function JfSnapStepOnce(state as dynamic, result as dynamic, bytes as dynamic) as object
     if type(state) <> "roAssociativeArray" or type(result) <> "roAssociativeArray"
         return JfSnapFail(JfFail("Unknown"))
     end if
@@ -405,12 +429,15 @@ function JfSnapApplyDelta(state as object) as boolean
             seen[id] = true
         end for
     end for
+    ' With no series listed, the by-id reads above are all there is (as in a full walk), so no kept record takes part: the delta would keep them all.
     series = []
-    for each one in state.delta.kept.series
-        if not state.delta.absent.doesExist(one.id)
-            series.push(one)
-        end if
-    end for
+    if state.delta.seriesIds.count() > 0
+        for each one in state.delta.kept.series
+            if not state.delta.absent.doesExist(one.id)
+                series.push(one)
+            end if
+        end for
+    end if
     ' Every collection was just read, so none of the kept ones takes part.
     boxIds = []
     for each entry in state.collections
@@ -672,6 +699,10 @@ function JfSnapOverCap(state as dynamic, maxItems as dynamic) as boolean
     end if
     if maxItems <= 0 or type(state) <> "roAssociativeArray"
         return false
+    end if
+    ' A refresh reads ids, not items, until it ends: there the listed total is what counts.
+    if type(state.lookup("delta")) = "roAssociativeArray"
+        return state.declaredItems > maxItems
     end if
     items = state.lookup("items")
     if type(items) <> "roArray"
