@@ -76,7 +76,8 @@ function CurationRun(snapshot as object, channels as object) as object
 end function
 
 ' A homing over `channels` that works out their lanes once and homes any subset of them: { homes: function(ids) }, `ids` a set.
-' A lane depends only on its channel and the snapshot, so a subset re-runs only the homing and the stats.
+' A subset re-runs only the homing and the stats. As in the reference, a title's time (for the quarter-share anchor rule) stays
+' the time over every channel the homing was built over.
 function CurationHoming(snapshot as object, channels as object) as object
     return { built: CurationLanesOf(snapshot, SchedSort(channels, CurationChannelOrder)), homes: CurationHomingHomes }
 end function
@@ -118,6 +119,13 @@ function CurationRunOn(state as object) as object
         CurationPlaceHome(state, t)
     end for
     return state
+end function
+
+' An empty map keyed by channel ID. IDs are compared by code point, and an associative array folds case unless told (Lineup.bs).
+function CurationIdMap() as object
+    map = {}
+    map.setModeCaseSensitive()
+    return map
 end function
 
 ' Channels order by number, then ID.
@@ -175,7 +183,7 @@ function CurationIsMember(state as object, l as integer, p as integer) as boolea
 end function
 
 function CurationRunHomes(state as object) as object
-    homes = { homeOf: {}, stats: {}, candidates: {} }
+    homes = { homeOf: {}, stats: CurationIdMap(), candidates: CurationIdMap() }
     for t = 0 to state.titles.count() - 1
         if state.homeLane[t] >= 0
             homes.homeOf[state.titles[t].title.id] = state.lanes[state.homeLane[t]].channel.id
@@ -239,7 +247,7 @@ function CurationRunPools(state as object) as object
             CurationCapGuests(state, l)
         end if
     end for
-    out = {}
+    out = CurationIdMap()
     for l = 0 to state.lanes.count() - 1
         out[state.lanes[l].channel.id] = CurationPoolOf(state, l)
     end for

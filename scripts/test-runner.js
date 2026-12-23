@@ -3562,7 +3562,7 @@ section("4zf8 selection", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 52 &&
+      ran >= 96 &&
       !out.includes("FAIL");
     record(
       "selection",
@@ -8931,7 +8931,7 @@ section("6t brand fonts", () => {
 });
 
 const sectionWeights = {
-  "4zf8 selection": 40,
+  "4zf8 selection": 120,
   "4zf7 curation": 60,
   "4zf6 fit score": 1,
   "4zf5 titles": 30,

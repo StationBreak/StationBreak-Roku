@@ -26,7 +26,8 @@ function setOf(ids as object) as object
 end function
 
 function onIs(picked as object, wanted as object) as boolean
-    return FormatJson(setOf(picked.on)) = FormatJson(setOf(wanted)) and picked.on.count() = wanted.count()
+    ' The IDs in order: channel number order.
+    return FormatJson(picked.on) = FormatJson(wanted)
 end function
 
 function reasonOf(picked as object, id as string) as string
@@ -171,7 +172,7 @@ sub pinTests()
     unranked = CurationSelect(made[0], made[1], { opt: true }, {}, 3, { opt: true })
     check("unranked gives the selection of a pinned opt-in channel", FormatJson(unranked) = FormatJson(picked))
     taking = CurationSelect(made[0], made[1], { opt: true }, {}, 3)
-    check("a ranked pin in the top takes a place", onIs(taking, ["opt", "c0", "c1"]))
+    check("a ranked pin in the top takes a place", onIs(taking, ["c0", "c1", "opt"]))
 
     lib = library()
     drama = shows(lib, "Drama")
@@ -199,22 +200,34 @@ sub libraryTests()
 
     lib = library()
     pools = []
-    for i = 0 to 9
+    for i = 0 to 49
         pools.push(shows(lib, "G" + StrI(i).trim()))
     end for
     snap = snapshotOf(lib)
     channels = []
     wanted = []
-    for i = 0 to 9
+    for i = 0 to 49
         channels.unshift(channel(snap, "ch-" + StrI(i).trim(), 100 + i, ["G" + StrI(i).trim()], itemsOf(lib, pools[i])))
-        if i < 8
+        if i < 48
             wanted.push("ch-" + StrI(i).trim())
         end if
     end for
-    picked = CurationSelect(snap, channels, {}, {}, 8)
-    check("the top places go by number on ties", onIs(picked, wanted) and picked.shelf.count() = 2 and reasonOf(picked, "ch-9") = "belowCap")
     picked = CurationSelect(snap, channels, {}, {}, 48)
-    check("a library with only genres fills the lineup", picked.on.count() = 10 and picked.shelf.count() = 0)
+    check("the top forty-eight go by number on ties", onIs(picked, wanted) and picked.shelf.count() = 2 and reasonOf(picked, "ch-48") = "belowCap" and reasonOf(picked, "ch-49") = "belowCap")
+
+    lib = library()
+    genres = ["Drama", "Comedy", "Mystery", "Western", "Horror", "Documentary", "Music", "Crime"]
+    pools = []
+    for each genre in genres
+        pools.push(shows(lib, genre, 7))
+    end for
+    snap = snapshotOf(lib)
+    channels = []
+    for i = 0 to 7
+        channels.push(channel(snap, "g-" + StrI(i).trim(), 100 + i, [genres[i]], itemsOf(lib, pools[i])))
+    end for
+    picked = CurationSelect(snap, channels, {}, {}, 48)
+    check("a library with only genres fills the lineup", picked.on.count() = 8 and picked.shelf.count() = 0)
 
     lib = library()
     films = []
@@ -282,6 +295,160 @@ sub libraryTests()
     check("kid channels share the pool and each qualifies", onIs(CurationSelect(snap, kids, {}, {}, 5), ["kid-0", "kid-1", "kid-2"]))
 end sub
 
+sub orderTests()
+    lib = library()
+    pools = []
+    for i = 0 to 4
+        count = 6
+        if i = 4
+            count = 2
+        end if
+        pools.push(shows(lib, "G" + StrI(i).trim(), count))
+    end for
+    snap = snapshotOf(lib)
+    channels = []
+    for i = 0 to 4
+        channels.unshift(channel(snap, "ch-" + StrI(i).trim(), 100 + i, ["G" + StrI(i).trim()], itemsOf(lib, pools[i])))
+    end for
+    picked = CurationSelect(snap, channels, {}, { "ch-0": true }, 2)
+    order = []
+    for each entry in picked.shelf
+        order.push(entry.id)
+    end for
+    check("the results are in channel number order", onIs(picked, ["ch-1", "ch-2"]) and FormatJson(order) = FormatJson(["ch-0", "ch-3", "ch-4"]))
+    picked = CurationSelect(snap, channels, { "zz": true, "aa": true, "ch-1": true }, {}, 1)
+    check("a pinned ID that is no candidate comes last, in ID order", onIs(picked, ["ch-0", "ch-1", "aa", "zz"]) or onIs(picked, ["ch-1", "aa", "zz"]))
+
+    ' An added (unranked) channel takes no place, strong or weak.
+    for each added in [{ id: "strong", number: 110, genre: "Strong", titles: 20 }, { id: "weak", number: 111, genre: "Weak", titles: 7 }]
+        made = ranked(library(), [added])
+        pin = {}
+        pin[added.id] = true
+        picked = CurationSelect(made[0], made[1], pin, {}, 3, pin)
+        check("an unranked pin takes no place: " + added.id, onIs(picked, ["c0", "c1", "c2", added.id]))
+    end for
+
+    lib = library()
+    pools = []
+    for i = 0 to 11
+        pools.push(shows(lib, "G" + StrI(i mod 3).trim(), 6 + i mod 2))
+    end for
+    snap = snapshotOf(lib)
+    channels = []
+    backwards = []
+    for i = 0 to 11
+        c = channel(snap, "ch-" + StrI(i).trim(), 100 + i, ["G" + StrI(i mod 3).trim()], itemsOf(lib, pools[i]))
+        channels.push(c)
+        backwards.unshift(c)
+    end for
+    want = CurationSelect(snap, channels, { "ch-5": true }, { "ch-2": true }, 4)
+    check("the selection is deterministic", FormatJson(CurationSelect(snap, backwards, { "ch-5": true }, { "ch-2": true }, 4)) = FormatJson(want))
+
+    upper = CurationIdMap()
+    upper["A"] = true
+    upper["a"] = true
+    check("channel IDs keep their case", upper.count() = 2)
+end sub
+
+' A homing that counts how often it is asked, to see how many rounds a selection took.
+function counted(inner as object) as object
+    return { calls: [], inner: inner, homes: countedHomes }
+end function
+
+function countedHomes(ids as object) as object
+    m.calls.push(ids.count())
+    inner = m.inner
+    return inner.homes(ids)
+end function
+
+' Over any subset the reused lanes equal a fresh run, a channel's titles and capped time never fall, and what select chooses
+' still qualifies over the chosen set.
+sub subsetTests()
+    genres = ["Drama", "Comedy", "Mystery", "Crime"]
+    smaller = 0
+    for seed = 1 to 4
+        state = { seed: seed * 977 }
+        lib = library()
+        own = []
+        all = []
+        for i = 1 to 24
+            first = roll(state, 4)
+            picked = [genres[first]]
+            if roll(state, 2) = 0
+                picked.push(genres[(first + 1) mod 4])
+            end if
+            all.push(addShow(lib, 1 + roll(state, 4), { genres: picked, ms: hourMs() / (1 + roll(state, 2)) }))
+            own.push(picked)
+        end for
+        kidShows = []
+        for i = 1 to 8
+            kidShows.push(addShow(lib, 3, { genres: ["Family"], rating: "G" }))
+        end for
+        snap = snapshotOf(lib)
+        channels = []
+        for i = 0 to 6
+            genre = genres[i mod 4]
+            picked = []
+            for k = 0 to all.count() - 1
+                if RulesNameIn(genre, own[k]) or roll(state, 3) = 0
+                    picked.push(all[k])
+                end if
+            end for
+            options = { guestOnly: i = 6 }
+            if roll(state, 2) = 0 and picked.count() > 0
+                options.anchors = [src("series", picked[0])]
+            end if
+            wanted = [genre]
+            if i = 6
+                wanted = []
+            end if
+            channels.push(channel(snap, "ch-" + StrI(i).trim(), 100 + i, wanted, itemsOf(lib, picked), options))
+        end for
+        six = [kidShows[0], kidShows[1], kidShows[2], kidShows[3], kidShows[4], kidShows[5]]
+        channels.push(channel(snap, "kid-a", 10, ["Family"], itemsOf(lib, kidShows), { kid: true }))
+        channels.push(channel(snap, "kid-b", 11, ["Family"], itemsOf(lib, six), { kid: true }))
+        whole = CurationHomes(snap, channels)
+        homing = CurationHoming(snap, channels)
+        at = " for seed " + StrI(seed).trim()
+        same = true
+        never = true
+        for round = 1 to 4
+            subset = []
+            for each c in channels
+                if roll(state, 2) = 0
+                    subset.push(c)
+                end if
+            end for
+            over = homing.homes(CurationIdSet(subset))
+            fresh = CurationHomes(snap, subset)
+            same = same and over.stats.count() = subset.count() and FormatJson(over.homeOf) = FormatJson(fresh.homeOf)
+            for each c in subset
+                same = same and FormatJson(over.stats[c.id]) = FormatJson(fresh.stats[c.id])
+                never = never and over.stats[c.id].titles >= whole.stats[c.id].titles and over.stats[c.id].cappedMs >= whole.stats[c.id].cappedMs
+            end for
+            if subset.count() < channels.count()
+                smaller = smaller + 1
+            end if
+        end for
+        check("reused lanes equal a fresh run over a subset" + at, same)
+        check("removing channels never shrinks one" + at, never)
+        chosen = CurationSelect(snap, channels, {}, {}, 1 + roll(state, 5))
+        on = []
+        for each c in channels
+            if RulesNameIn(c.id, chosen.on)
+                on.push(c)
+            end if
+        end for
+        over = CurationHomes(snap, on)
+        stands = true
+        for each id in chosen.on
+            stands = stands and over.stats[id].qualifies
+        end for
+        check("a chosen channel still qualifies" + at, stands)
+    end for
+    check("the subsets were real subsets", smaller > 10)
+end sub
+
 function roll(state as object, limit as integer) as integer
     state.seed = (state.seed * 75 + 74) mod 65537
     return state.seed mod limit
@@ -291,12 +458,14 @@ end function
 ' `room` of one order of every qualifying channel, pinned opt-in ones left out, whatever order the input came in.
 sub oracleTests()
     genres = ["Drama", "Comedy", "Mystery", "Crime"]
+    inTopCases = 0
+    outsideCases = 0
     for seed = 1 to 12
         state = { seed: seed * 613 }
         lib = library()
         all = []
-        for i = 1 to 30
-            all.push(addShow(lib, 1 + roll(state, 3), { genres: [genres[roll(state, 4)]] }))
+        for i = 1 to 40
+            all.push(addShow(lib, 2 + roll(state, 3), { genres: [genres[roll(state, 4)]] }))
         end for
         snap = snapshotOf(lib)
         channels = []
@@ -305,8 +474,9 @@ sub oracleTests()
         optIn = {}
         for i = 0 to 8
             picked = []
+            take = 2 + roll(state, 30)
             for each title in all
-                if roll(state, 3) <> 0 and picked.count() < 20
+                if roll(state, 3) <> 0 and picked.count() < take
                     picked.push(title)
                 end if
             end for
@@ -314,15 +484,17 @@ sub oracleTests()
             c = channel(snap, id, 100 + i, [genres[i mod 4]], itemsOf(lib, picked))
             channels.push(c)
             backwards.unshift(c)
-            if roll(state, 3) = 0
+            if roll(state, 2) = 0
                 pinned[id] = true
                 if roll(state, 2) = 0
                     optIn[id] = true
                 end if
             end if
         end for
-        room = 1 + roll(state, 3)
-        got = CurationSelect(snap, channels, pinned, optIn, room)
+        room = 1 + roll(state, 2)
+        counting = counted(CurationHoming(snap, channels))
+        got = CurationSelect(snap, channels, pinned, optIn, room, {}, counting)
+        check("one round" + " for seed " + StrI(seed).trim(), counting.calls.count() <= 2)
         homes = CurationHomes(snap, channels)
         order = []
         for each c in channels
@@ -340,10 +512,35 @@ sub oracleTests()
                 wanted[order[i].channel.id] = true
             end if
         end for
+        inTopPins = 0
+        outside = false
+        for i = 0 to order.count() - 1
+            if pinned.doesExist(order[i].channel.id)
+                if i < room
+                    inTopPins = inTopPins + 1
+                else
+                    outside = true
+                end if
+            end if
+        end for
+        if inTopPins > 0
+            inTopCases = inTopCases + 1
+        end if
+        if outside
+            outsideCases = outsideCases + 1
+        end if
+        free = 0
+        for each id in got.on
+            if not pinned.doesExist(id)
+                free = free + 1
+            end if
+        end for
         at = " for seed " + StrI(seed).trim()
+        check("free picks and in-top pins fit the room" + at, free + inTopPins <= room)
         check("the result is the pins and the top of one order" + at, FormatJson(setOf(got.on)) = FormatJson(wanted))
         check("and does not depend on input order" + at, FormatJson(CurationSelect(snap, backwards, pinned, optIn, room)) = FormatJson(got))
     end for
+    check("the seeds put pins both inside and outside the top", inTopCases > 1 and outsideCases > 0)
 end sub
 
 sub main()
@@ -352,6 +549,8 @@ sub main()
     scriptedTests()
     pinTests()
     libraryTests()
+    orderTests()
+    subsetTests()
     oracleTests()
     print "DONE " + StrI(m.total).trim() + " checks, " + StrI(m.failed).trim() + " failed"
 end sub

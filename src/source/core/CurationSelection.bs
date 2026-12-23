@@ -5,7 +5,7 @@
 ' order), takes the top `room`, then re-homes over the chosen set and drops any chosen channel that no longer qualifies. At most
 ' `rounds` rounds; after the last, the set stands. Ties go to the lower channel number, so input order never matters.
 '
-' `candidates` are CurationLanes.bs channels. `pinned`, `optIn` and `unranked` are sets ({ id: true }). Pinned channels are on
+' `candidates` are CurationLanes.bs channels. `pinned`, `optIn` and `unranked` are sets ({ id: true }) built with CurationIdMap. Pinned channels are on
 ' whatever their stats and never dropped: one in the top `room` uses a place, one outside it costs none. Opt-in channels are on
 ' only when pinned, and otherwise take no titles. Pinned opt-in and unranked (viewer-added) channels are never ranked, so they
 ' use no place. `homing` is { homes: function(ids) } (CurationHoming; a test replaces it), invalid to build the real one.
@@ -28,7 +28,7 @@ function CurationSelect(snapshot as object, candidates as object, pinned as obje
         homing = CurationHoming(snapshot, all)
     end if
     on = pinned
-    scores = {}
+    scores = CurationIdMap()
     first = invalid
     rounds = 0
     settled = false
@@ -38,14 +38,14 @@ function CurationSelect(snapshot as object, candidates as object, pinned as obje
         if first = invalid
             first = homes
         end if
-        scores = {}
+        scores = CurationIdMap()
         for each channel in all
             stats = homes.stats[channel.id]
             if stats.qualifies
                 scores[channel.id] = CurationChannelScore(stats, defaults)
             end if
         end for
-        on = {}
+        on = CurationIdMap()
         on.append(pinned)
         for each id in CurationTop(all, scores, pinned, optIn, unranked, room)
             on[id] = true
@@ -61,7 +61,7 @@ function CurationSelect(snapshot as object, candidates as object, pinned as obje
         if chosen.count() <> all.count()
             homesOn = homing.homes(CurationIdSet(chosen))
         end if
-        bad = {}
+        bad = CurationIdMap()
         for each channel in chosen
             if not pinned.doesExist(channel.id)
                 if not homesOn.stats[channel.id].qualifies
@@ -83,7 +83,7 @@ function CurationSelect(snapshot as object, candidates as object, pinned as obje
 
     order = SchedSort(candidates, CurationChannelOrder)
     result = { on: [], shelf: [] }
-    listed = {}
+    listed = CurationIdMap()
     for each channel in order
         id = channel.id
         if on.doesExist(id)
@@ -130,7 +130,7 @@ function CurationCandidateCount(first as dynamic, id as string) as integer
 end function
 
 function CurationIdSet(channels as object) as object
-    ids = {}
+    ids = CurationIdMap()
     for each channel in channels
         ids[channel.id] = true
     end for
