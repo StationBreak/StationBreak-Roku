@@ -25,6 +25,15 @@ function startTask(request as object, parser as string, args as object, session 
     return { parser: parser }
 end function
 
+' A button that remembers the focus; `focused` of one is cleared by the test where it matters.
+function fakeButton() as object
+    return { text: "", focused: false, setFocus: sub(on)
+            m.focused = on
+        end sub, hasFocus: function()
+            return m.focused
+        end function }
+end function
+
 function fakeDialog() as object
     return { observeFieldScoped: sub(field, handler)
         end sub, unobserveFieldScoped: sub(field)
@@ -58,10 +67,10 @@ sub reset(profile as object, scheme as string, host as string)
     m.stan = { cue: "" }
     m.title = { visible: true }
     m.server = { visible: false }
-    m.serverAddress = { text: "", setFocus: sub(on)
-        end sub }
-    m.serverTest = { text: "", setFocus: sub(on)
-        end sub }
+    m.serverAddress = fakeButton()
+    m.serverTest = fakeButton()
+    m.foundContinue = fakeButton()
+    m.foundEdit = fakeButton()
     m.typed = ""
     m.qcTimer = { control: "" }
     m.qcClock = { totalMilliseconds: function()
@@ -159,6 +168,23 @@ sub main()
         end sub }
     press(0)
     check("OK keeps the address and returns to the screen", m.step = "server" and m.typed = "media.example.com" and m.serverAddress.text = "media.example.com")
+
+    reset(release, "https", "media.example.com")
+    askAddress()
+    check("the address has the focus first", m.serverAddress.focused)
+    check("down goes to Test", onKeyEvent("down", true) and m.serverTest.focused)
+    m.serverAddress.focused = false
+    check("up goes back to the address", onKeyEvent("up", true) and m.serverAddress.focused)
+    m.serverAddress.focused = false
+    m.serverTest.focused = true
+    onServerTest()
+    onMessageClosed()
+    check("Back on a message returns to a live server screen", m.step = "server")
+    m.step = "found"
+    m.foundContinue.focused = true
+    check("right goes to Edit address", onKeyEvent("right", true) and m.foundEdit.focused)
+    m.foundContinue.focused = false
+    check("left goes back to Continue", onKeyEvent("left", true) and m.foundContinue.focused)
 
     reset(release, "https", "media.example.com")
     showQuickConnectNeeded()

@@ -1,4 +1,4 @@
-' Server sign-in. See SignInScene.xml. The steps, in order: address (keyboard dialog) -> probe (JellyfinTask, "publicInfo", with the
+' Server sign-in. See SignInScene.xml. The steps, in order: server screen (address by keyboard dialog, then Test) -> probe (JellyfinTask, "publicInfo", with the
 ' https then http attempts of JfAddressAttempts) -> confirm cleartext when ADR-0014 asks -> user name (dialog) -> password (dialog, masked)
 ' -> sign-in (JellyfinTask, "authResult") -> keep the session (SessionStore) -> signedIn. A failure shows JfSignInMessage's fixed text.
 ' SceneGraph does not run under brs: all of this is unverified until a device run. NOTHING here prints.
@@ -774,6 +774,15 @@ sub showMessage(text as string, after as string, cue = "standingBy" as string)
     m.afterMessage = after
     showStatus("")
     choose("Could not sign in", text, ["OK"])
+    ' Back closes the message without its button: it goes on the same way, or the screen under it would ignore every press.
+    m.dialog.observeFieldScoped("wasClosed", "onMessageClosed")
+end sub
+
+sub onMessageClosed()
+    if m.step = "message"
+        closeDialog()
+        proceedAfterMessage()
+    end if
 end sub
 
 sub onDialogButton(event as object)
@@ -857,6 +866,24 @@ end sub
 
 ' OK on the idle screen (after a cancel) starts again.
 function onKeyEvent(key as string, press as boolean) as boolean
+    ' Roku moves no focus between plain Buttons by itself: up and down on the server screen, left and right on the found one.
+    if press and m.step = "server"
+        if key = "down" and m.serverAddress.hasFocus()
+            m.serverTest.setFocus(true)
+            return true
+        else if key = "up" and m.serverTest.hasFocus()
+            m.serverAddress.setFocus(true)
+            return true
+        end if
+    else if press and m.step = "found"
+        if key = "right" and m.foundContinue.hasFocus()
+            m.foundEdit.setFocus(true)
+            return true
+        else if key = "left" and m.foundEdit.hasFocus()
+            m.foundContinue.setFocus(true)
+            return true
+        end if
+    end if
     ' Back during Quick Connect cancels it: an unclaimed Back would close the channel instead (normal on the idle screen, not mid-sign-in).
     if press and key = "back" and m.step = "found"
         hideFound()

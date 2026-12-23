@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    Server sign-in: the server address, then the user name and password, in the standard keyboard dialogs (the password masked), run
+    Server sign-in: the server screen (the address and Test), then the user name and password, in the standard keyboard dialogs (the password masked), run
     through JellyfinTask. What decides what (which addresses to try, the messages, what makes a session) is in
     src/source/jellyfin/JfSignIn.bs and tested headless; this is the wiring, unverified until a device run.
 
