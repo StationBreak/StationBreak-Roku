@@ -4,7 +4,7 @@
 ' A title is a series (all its episodes together) or a film or series-less episode:
 ' { id, isSeries, genres, tags, studios (as the server gave them, series first then episodes, distinct), rating (text or invalid),
 '   format ("live", "animation" or "anime"), madeForKids, adultAnimation, adultRated, names (folded) }.
-' Needs CurationTables, Theme (the matchers), Rating, RatingMap, the rating tables, KidHold and RuleSnapshot.
+' Needs CurationTables.bs, Theme.bs, Rating.bs, RatingMap.bs, RatingTablesData.bs, CountryRatingTables.bs, KidHold.bs and RuleSnapshot.bs.
 
 ' The ID of the title an item of a snapshot belongs to: its series', else its own.
 function TitleIdOf(entry as object) as string
