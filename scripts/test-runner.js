@@ -3348,6 +3348,15 @@ jellyfinSection(
   21,
 );
 
+// 4zf3b. BrandColor run for real (#300).
+jellyfinSection(
+  "4zf3b brand colours",
+  "brand colours",
+  ["ui/BrandColors"],
+  "brandcolors.test.brs",
+  3,
+);
+
 // 4zf4. The seasons of catalog 12 (#256): core/Season.bs, pure; not wired until the catalog has seasonal recipes.
 jellyfinSection(
   "4zf4 seasons",
@@ -8556,7 +8565,19 @@ section("6s brand colours", () => {
       parseInt(secondary[2], 16) === Math.round(Number(alpha[1]) * 255),
     `${secondary && secondary[0]} vs alpha ${alpha && alpha[1]}`,
   );
-  const allowed = new Set([...tokens.map((t) => mine[t])]);
+  // XML draws Dark until it is painted, so the light tokens are not literals.
+  const lightOnly = [
+    "Paper",
+    "PaperEdge",
+    "PaperLift",
+    "PaperLine",
+    "PaperTrack",
+    "DeepOrange",
+    "DarkGrey",
+  ];
+  const allowed = new Set(
+    tokens.filter((t) => !lightOnly.includes(t)).map((t) => mine[t]),
+  );
   const stray = [];
   const dir = path.join(root, "src", "components");
   for (const name of fs.readdirSync(dir).sort()) {
@@ -8632,7 +8653,7 @@ section("6s brand colours", () => {
     off.length === 0,
     off.join("; "),
   );
-  for (const [name, fn] of [["ChannelBanner", "ChannelBannerColours"]]) {
+  for (const [name, fn] of [["ChannelsOverlay", "ChannelsOverlayColours"]]) {
     const xml = fs.readFileSync(path.join(dir, `${name}.xml`), "utf-8");
     const code = fs.readFileSync(path.join(dir, `${name}.bs`), "utf-8");
     const table = new RegExp(`function ${fn}\\(\\)[\\s\\S]*?end function`).exec(
@@ -8841,7 +8862,9 @@ section("6t brand fonts", () => {
     if (name.endsWith(".bs")) {
       for (const line of text.split("\n")) {
         if (/newLabel\(/.test(line) && !/^\s*function /.test(line))
-          for (const m of line.matchAll(/, "(\w+)", (?:Brand\w+\(\)|\w+)\)/g))
+          for (const m of line.matchAll(
+            /, "(\w+)", (?:BrandColor\("\w+", m\.theme\)|Brand\w+\(\)|\w+)\)/g,
+          ))
             asked.push([name, m[1]]);
         const set = /^\s*(?:title|line)Font = "(\w+)"/.exec(line);
         if (set) asked.push([name, set[1]]);

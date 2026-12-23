@@ -1,13 +1,4 @@
-' Which role each node's colour has (BrandColor, #300). The XML's literals are the Dark values.
-function ChannelBannerColours() as object
-    return {
-        actionsBack: "page/E0", chip: "text", back: "page/E0", edgeTop: "line", edgeBottom: "line", edgeLeft: "line", edgeRight: "line",
-        barBack: "track", barFill: "accent", number: "secondary", name: "secondary", title: "text", flag: "accent", episode: "secondary", tail: "secondary", nextLine: "secondary"
-    }
-end function
-
 sub init()
-    m.prefs = ViewerPrefsOpen()
     m.mark = m.top.findNode("mark")
     ' Whether a logo shows decides whether the name does: observed, so it does not depend on the mark having run its handler before the next line.
     m.mark.observeField("hasLogo", "onHasLogo")
@@ -37,9 +28,6 @@ sub onInfo()
     if info = invalid
         return
     end if
-    theme = ViewerPrefRead(m.prefs, "theme")
-    BrandPaint(m.top, ChannelBannerColours(), theme)
-    m.mark.initialsColor = BrandColor("text", theme)
     ' Every read of `info` is a lookup with a type guard (a missing or wrong-typed field is empty text or no fill, never an error).
     ' Free the labels that are measured before their new text goes in: a label with a width reports that width, and a hidden one may report none. Their widths are set in onMeasure only.
     m.name.width = 0

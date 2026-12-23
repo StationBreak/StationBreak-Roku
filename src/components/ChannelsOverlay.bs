@@ -2,6 +2,18 @@
 
 ' Draws ChannelsTask's view (see ChannelsTask.bs, channelsView) and hands it the keys. No decisions here. Checked on a device.
 
+' Which role each XML node's colour has (BrandColor, #300). The XML's literals are the Dark values.
+function ChannelsOverlayColours() as object
+    return { ground: "page/F8", heading: "text", line: "secondary", message: "accent", hints: "secondary" }
+end function
+
+' The stored theme, read when a task arrives (each opening of the screen), not on every key.
+sub paint()
+    m.theme = ViewerPrefRead(ViewerPrefsOpen(), "theme")
+    BrandPaint(m.top, ChannelsOverlayColours(), m.theme)
+    m.panelMark.initialsColor = BrandColor("text", m.theme)
+end sub
+
 sub init()
     m.listLayer = m.top.findNode("listLayer")
     m.panelLayer = m.top.findNode("panelLayer")
@@ -15,6 +27,7 @@ sub init()
     m.view = invalid
     m.slots = invalid
     m.observedTask = invalid
+    paint()
 end sub
 
 ' The task to draw. Observed once per task node: on a device the draws per key grew with the presses (about 4 a press at first, some 200
@@ -35,6 +48,7 @@ sub onTask()
         return
     end if
     m.observedTask = task
+    paint()
     ' Debug builds: one line per observer added (expected once per opening of the screen).
     JfDebugTrace("channels:observe", invalid, invalid)
     task.observeField("view", "onView")
@@ -107,14 +121,14 @@ sub ensureSlots()
         group.translation = [0, 130 + index * rowHeight()]
         slot = {
             group: group,
-            chip: newRect(96, 4, 1000, rowHeight() - 8, BrandPanel()),
-            heading: newLabel(96, 14, 1000, 48, "", "flag", BrandOrange()),
-            wide: newLabel(116, 4, 960, rowHeight() - 8, "", "body", BrandCream()),
-            number: newLabel(116, 4, 90, rowHeight() - 8, "", "body", BrandCream()),
+            chip: newRect(96, 4, 1000, rowHeight() - 8, BrandColor("card", m.theme)),
+            heading: newLabel(96, 14, 1000, 48, "", "flag", BrandColor("accent", m.theme)),
+            wide: newLabel(116, 4, 960, rowHeight() - 8, "", "body", BrandColor("text", m.theme)),
+            number: newLabel(116, 4, 90, rowHeight() - 8, "", "body", BrandColor("text", m.theme)),
             mark: MarkNodeNew(216, 4),
-            name: newLabel(326, 4, 270, rowHeight() - 8, "", "body", BrandCream()),
-            tag: newLabel(606, 4, 90, rowHeight() - 8, "", "detail", BrandMuted()),
-            status: newLabel(706, 4, 380, rowHeight() - 8, "", "detail", BrandMuted())
+            name: newLabel(326, 4, 270, rowHeight() - 8, "", "body", BrandColor("text", m.theme)),
+            tag: newLabel(606, 4, 90, rowHeight() - 8, "", "detail", BrandColor("secondary", m.theme)),
+            status: newLabel(706, 4, 380, rowHeight() - 8, "", "detail", BrandColor("secondary", m.theme))
         }
         for each part in ["chip", "heading", "wide", "number", "mark", "name", "tag", "status"]
             group.appendChild(slot[part])
@@ -136,17 +150,18 @@ sub drawEntry(entry as object, slot as object, focused as boolean, selected as b
     end for
     if isHeading
         slot.heading.text = entry.text
+        slot.heading.color = BrandColor("accent", m.theme)
         return
     end if
-    chip = BrandPanel()
-    text = BrandCream()
-    subColor = BrandMuted()
+    chip = BrandColor("card", m.theme)
+    text = BrandColor("text", m.theme)
+    subColor = BrandColor("secondary", m.theme)
     if focused
-        chip = BrandOrange()
-        text = BrandInk()
-        subColor = BrandFocusSecondary()
+        chip = BrandColor("accent", m.theme)
+        text = BrandColor("focusText", m.theme)
+        subColor = BrandColor("focusSecondary", m.theme)
     else if selected
-        chip = BrandLine()
+        chip = BrandColor("line", m.theme)
     end if
     slot.chip.color = chip
     if isReset
@@ -155,7 +170,7 @@ sub drawEntry(entry as object, slot as object, focused as boolean, selected as b
         return
     end if
     if entry.dim = true and not focused
-        text = BrandMuted()
+        text = BrandColor("secondary", m.theme)
     end if
     slot.number.text = entry.number
     slot.number.color = text
@@ -174,7 +189,7 @@ end sub
 sub drawPanel(panel as object)
     x = 1180
     y = 200
-    m.panelLayer.appendChild(newRect(x, y, 644, 560, BrandPanel()))
+    m.panelLayer.appendChild(newRect(x, y, 644, 560, BrandColor("sheet", m.theme)))
     ' Fire's panel header: the channel's mark before its name, when the panel is about a channel (a reset question, or a row that is gone, has none: its markKey is invalid). One node, kept, shown or hidden.
     titleX = x + 24
     titleWidth = 596
@@ -186,7 +201,7 @@ sub drawPanel(panel as object)
         titleX = x + 24 + 112
         titleWidth = 596 - 112
     end if
-    title = newLabel(titleX, y + 20, titleWidth, 140, panel.title, "body", BrandCream())
+    title = newLabel(titleX, y + 20, titleWidth, 140, panel.title, "body", BrandColor("text", m.theme))
     title.wrap = true
     title.maxLines = 3
     title.vertAlign = "top"
@@ -194,11 +209,11 @@ sub drawPanel(panel as object)
     if panel.digits <> invalid
         for index = 0 to panel.digits.count() - 1
             dx = x + 160 + index * 110
-            color = BrandLine()
-            textColor = BrandCream()
+            color = BrandColor("line", m.theme)
+            textColor = BrandColor("text", m.theme)
             if index = panel.at
-                color = BrandOrange()
-                textColor = BrandInk()
+                color = BrandColor("accent", m.theme)
+                textColor = BrandColor("focusText", m.theme)
             end if
             m.panelLayer.appendChild(newRect(dx, y + 220, 96, 128, color))
             digit = newLabel(dx, y + 220, 96, 128, panel.digits[index].toStr(), "title", textColor)
@@ -210,7 +225,7 @@ sub drawPanel(panel as object)
     firstChoice = y + 180
     if panel.lines <> invalid
         ' The properties sheet (#270): the lines under the name, the choices a little lower.
-        details = newLabel(x + 24, y + 96, 596, 100, panel.lines.join(chr(10)), "detail", BrandMuted())
+        details = newLabel(x + 24, y + 96, 596, 100, panel.lines.join(chr(10)), "detail", BrandColor("secondary", m.theme))
         details.wrap = true
         details.maxLines = 4
         details.vertAlign = "top"
@@ -219,11 +234,11 @@ sub drawPanel(panel as object)
     end if
     for index = 0 to panel.choices.count() - 1
         cy = firstChoice + index * 72
-        color = BrandLine()
-        textColor = BrandCream()
+        color = BrandColor("line", m.theme)
+        textColor = BrandColor("text", m.theme)
         if index = panel.choice
-            color = BrandOrange()
-            textColor = BrandInk()
+            color = BrandColor("accent", m.theme)
+            textColor = BrandColor("focusText", m.theme)
         end if
         m.panelLayer.appendChild(newRect(x + 24, cy, 596, 60, color))
         m.panelLayer.appendChild(newLabel(x + 44, cy, 556, 60, panel.choices[index], "body", textColor))
