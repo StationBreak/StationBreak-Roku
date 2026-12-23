@@ -47,7 +47,11 @@ function PoolEvaluateUnder(rules as object, snapshot as object, policy as dynami
             return RulesFieldBad("The rating ceiling is not on the ladder")
         end if
     end if
-    if not PoolPolicyKnown(policy)
+    explicitOnly = false
+    if RatingIsString(policy)
+        explicitOnly = RulesStrEq(policy, PoolPolicyExplicitOnly())
+    end if
+    if not explicitOnly and not PoolPolicyKnown(policy)
         return RulesFieldBad("The pool policy is not one of open, custom, kidsOnly and grownUp")
     end if
     kidsOnly = RulesStrEq(policy, PoolPolicyKidsOnly())
@@ -59,7 +63,7 @@ function PoolEvaluateUnder(rules as object, snapshot as object, policy as dynami
     limit = GrownUpTierLimit(ceiling)
     custom = RulesStrEq(policy, PoolPolicyCustom())
     tiered = grownUp or (custom and not RulesStrEq(limit, KidHoldTierAdult()))
-    if kidsOnly or tiered
+    if kidsOnly or tiered or explicitOnly
         hold = KidHoldNew()
     end if
 
@@ -108,7 +112,11 @@ function PoolEvaluateUnder(rules as object, snapshot as object, policy as dynami
         if entry.seriesId <> invalid
             series = snapshot.series[entry.seriesId]
         end if
-        if PoolMatches(sourceMatcher, entry, series)
+        matched = PoolMatches(sourceMatcher, entry, series)
+        if explicitOnly and not matched
+            matched = RulesStrEq(KidHoldTierOf(hold, entry, series), KidHoldTierExplicit())
+        end if
+        if matched
             excludedNow = excludeAll
             if not excludedNow
                 excludedNow = PoolMatches(exclusionMatcher, entry, series)
@@ -122,7 +130,12 @@ function PoolEvaluateUnder(rules as object, snapshot as object, policy as dynami
                 if tiered
                     tier = KidHoldTierOf(hold, entry, series)
                 end if
-                if kidsOnly
+                if explicitOnly
+                    held = KidHoldAdmits(hold, entry, series)
+                    if held
+                        counts.madeForKidsOut = counts.madeForKidsOut + 1
+                    end if
+                else if kidsOnly
                     held = not KidHoldAdmits(hold, entry, series)
                     if held
                         counts.heldOut = counts.heldOut + 1

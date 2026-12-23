@@ -1,0 +1,128 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' KidStatus.kt at catalog 32: the Kids band is 1 to 33, four ever-kid-safe keys are Family recipes now, a retired recipe's
+' channel keeps its key through its ID, and After Hours is explicit-only. Unwired: KidStatus.bs holds the shipped lineup until
+' the catalog moves (docs/engine-catch-up.md).
+'
+' THIS IS A PARENTAL CONTROL, and it fails closed as KidStatus.bs does: a recipe, channel or key list that cannot be read is a
+' kid one. `catalog` is a catalog view with everKidSafeKeys and kidsKeysNowFamily.
+
+function KidStatusNextAfterHoursKey() as string
+    return "after-hours"
+end function
+
+' A key that was ever kid-safe, a Family recipe now or not (it stays held to PG either way).
+function KidStatusNextKeyWasEverKidSafe(key as string, catalog as object) as boolean
+    keys = catalog.lookup("everKidSafeKeys")
+    if type(keys) <> "roArray"
+        return true
+    end if
+    return RulesNameIn(key, keys)
+end function
+
+' Ever kid-safe, and not one of the keys that moved to the Family band at catalog 8.
+function KidStatusNextIsKidKey(key as string, catalog as object) as boolean
+    if not KidStatusNextKeyWasEverKidSafe(key, catalog)
+        return false
+    end if
+    family = catalog.lookup("kidsKeysNowFamily")
+    if type(family) <> "roArray"
+        return true
+    end if
+    return not RulesNameIn(key, family)
+end function
+
+function KidStatusNextIsKidRecipe(recipe as dynamic, catalog as object) as boolean
+    if type(recipe) <> "roAssociativeArray"
+        return true
+    end if
+    key = recipe.lookup("key")
+    band = recipe.lookup("band")
+    if not LineupIsText(key) or not LineupIsText(band)
+        return true
+    end if
+    if RulesStrEq(band, "kids")
+        return true
+    end if
+    return KidStatusNextIsKidKey(key, catalog)
+end function
+
+function KidStatusNextPolicyOfRecipe(recipe as dynamic, catalog as object) as string
+    if KidStatusNextIsKidRecipe(recipe, catalog)
+        return PoolPolicyKidsOnly()
+    end if
+    if RulesStrEq(recipe.key, KidStatusNextAfterHoursKey())
+        return PoolPolicyExplicitOnly()
+    end if
+    return PoolPolicyGrownUp()
+end function
+
+' The recipe key of a built-in channel: from its source, or, for a retired recipe's channel (custom with a `starter:` or
+' `leftovers:` ID), from the ID. Invalid for a viewer's own channel.
+function KidStatusNextRecipeKeyOf(channel as object) as dynamic
+    key = KidStatusKeyOf(channel.source)
+    if key <> invalid or not LineupSourceIs(channel.source, "custom")
+        return key
+    end if
+    id = channel.lookup("id")
+    if not LineupIsText(id)
+        return invalid
+    end if
+    for each prefix in [LineupStarterId(""), LineupLeftoversId("")]
+        if RulesStrEq(left(id, len(prefix)), prefix) and len(id) > len(prefix)
+            return mid(id, len(prefix) + 1)
+        end if
+    end for
+    return invalid
+end function
+
+' A kid channel: numbered in the Kids band, or a kid key (whatever its number or edit).
+function KidStatusNextIsKidChannel(channel as dynamic, catalog as object) as boolean
+    if not KidStatusIsChannel(channel)
+        return true
+    end if
+    number = LineupChannelNumber(channel)
+    if number <> invalid
+        if not LineupIsWhole(number)
+            return true
+        end if
+        if LineupInRange(BandNextNumbers("kids"), number)
+            return true
+        end if
+    end if
+    key = KidStatusNextRecipeKeyOf(channel)
+    if key = invalid
+        return false
+    end if
+    return KidStatusNextIsKidKey(key, catalog)
+end function
+
+function KidStatusNextIsAfterHoursStarter(channel as dynamic) as boolean
+    if not KidStatusIsChannel(channel)
+        return false
+    end if
+    if not LineupSourceIs(channel.source, "starter")
+        return false
+    end if
+    return RulesStrEq(channel.source.recipeKey, KidStatusNextAfterHoursKey())
+end function
+
+' The policy of `channel` on its own. After Hours stored below 100 (no edit puts it there) is held as grown-up (#1078).
+function KidStatusNextBasePolicyOf(channel as dynamic, catalog as object) as string
+    if KidStatusNextIsKidChannel(channel, catalog)
+        return PoolPolicyKidsOnly()
+    end if
+    if KidStatusNextIsAfterHoursStarter(channel)
+        number = LineupChannelNumber(channel)
+        if number = invalid
+            return PoolPolicyExplicitOnly()
+        end if
+        if number >= BandNextNumbers("general").first
+            return PoolPolicyExplicitOnly()
+        end if
+    end if
+    if LineupSourceIs(channel.source, "starter") or LineupSourceIs(channel.source, "leftovers")
+        return PoolPolicyGrownUp()
+    end if
+    return PoolPolicyCustom()
+end function

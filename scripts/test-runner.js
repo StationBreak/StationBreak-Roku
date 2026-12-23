@@ -1612,6 +1612,42 @@ section("4n6 lineup model, kid status and leftovers", () => {
   }
 });
 
+// 4n6b. Catalog 32's bands, kid status, ceilings, floors and the explicitOnly pool policy (engine catch-up slice 3, unwired).
+section("4n6b channel bounds", () => {
+  try {
+    const staging = path.join(
+      root,
+      "out",
+      ".roku-deploy-staging",
+      "source",
+      "core",
+    );
+    const files = [...lineupCoreFiles, "KidStatusNext", "ChannelBounds"].map(
+      (name) => path.join(staging, `${name}.brs`),
+    );
+    const out = execFileSync(
+      path.join(root, "node_modules", ".bin", "brs"),
+      [
+        ...files,
+        path.join(root, "tests", "pool.helpers.brs"),
+        path.join(root, "tests", "bounds.test.brs"),
+      ],
+      { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
+    );
+    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+    const ran = done !== null ? Number(done[1]) : 0;
+    const ok =
+      done !== null &&
+      Number(done[2]) === 0 &&
+      ran >= 70 &&
+      !out.includes("FAIL");
+    record("channel bounds", ok, ok ? "" : out.trim().slice(0, 2000));
+    console.log(`     channel bounds: ${ran} checks`);
+  } catch (e) {
+    record("channel bounds", false, e.message);
+  }
+});
+
 // 4n7. The recipe resolver (issue #7, slice 5): the ported RecipeResolverTest (9), against catalog 2 (read from the reference's Kotlin at
 // test time, gen-catalog.js) and the shipped catalog, then this port's own cases. Its themed recipes are 4n8.
 section("4n7 recipe resolver", () => {
@@ -8955,6 +8991,7 @@ const sectionWeights = {
   "4n9c rating tables": 2,
   "4n9d rating map": 2,
   "4n9e rating tiers": 84,
+  "4n6b channel bounds": 3,
   "4zc4 stand-in run": 1,
   "4zc5 stand-in scene hooks": 1,
   "4zc3 stand-in task declarations": 1,

@@ -26,6 +26,13 @@ function PoolPolicyGrownUp() as string
     return "grownUp"
 end function
 
+' After Hours under catalog 32 (#1078): every explicit title counts as matched, whether a source matched it or not, and the kids tier is
+' dropped. Only PoolEvaluateUnder takes it; PoolPolicyKnown leaves it out, so LeftoversPool refuses it until the leftovers are ported for it.
+' No channel is given it before the planner stretch's last step (KidStatusNext.bs).
+function PoolPolicyExplicitOnly() as string
+    return "explicitOnly"
+end function
+
 ' Whether the ceiling of `policy` reads Approved as unrated (kid-hold-6): every app channel but the rules-format reference. A policy that is not
 ' one of the four is not looser: it reads Approved as unrated too (PoolEvaluateUnder refuses it anyway).
 function PoolPolicyApprovedIsUnrated(policy as dynamic) as boolean
