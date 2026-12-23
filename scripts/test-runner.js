@@ -8884,6 +8884,7 @@ const sectionWeights = {
   "4zf6 fit score": 1,
   "4zf5 titles": 30,
   "4zf4 seasons": 1,
+  "4zf3b brand colours": 1,
   "4zf3 viewer settings": 1,
   "2 CoreVersion": 1,
   "3 primitives vectors": 5,
