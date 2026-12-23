@@ -374,7 +374,7 @@ sub continueAfterFound()
         m.stan.cue = ""
         showStatus("")
         ' Fire's CleartextDialog: Cancel has the focus, and the words say when https was tried first.
-        chooseOrCancel(CleartextTitle(), CleartextBody(m.attemptIndex > 0), [CleartextCancel(), CleartextConnect()])
+        chooseOrCancel(CleartextTitle(), CleartextBody(m.address.viaFallback), [CleartextCancel(), CleartextConnect()])
     else
         chooseSignIn()
     end if
@@ -816,7 +816,7 @@ end function
 ' DEBUG BUILDS ONLY (docs/debug-signin.md): the throwaway test server's address, user name and password from pkg:/debug-preset.json,
 ' which scripts/build.js packages only in a debug build and only from the git-ignored debug-preset.local.json, so a test run signs in
 ' without typing. Invalid in a default build (the file is not read there) and when the file is missing or not three non-empty texts
-' that pass the same checks as typed ones. The values are never printed or shown. The cleartext confirmation still has to be answered.
+' that pass the same checks as typed ones. The values are never printed or shown.
 function debugPreset() as dynamic
     preset = invalid
     #if SB_DEBUG_SIGNIN

@@ -3289,7 +3289,7 @@ jellyfinSection(
   "server found copy",
   ["ui/ServerFoundCopy"],
   "serverfoundcopy.test.brs",
-  10,
+  11,
 );
 
 // 6f-1. The last channel (Roku item 6): app/LastChannel.bs, pure: the previous channel's memory, its target in the lineup and the key. Wired by LiveScene.
@@ -6001,7 +6001,8 @@ section("6j launch beacons", () => {
   );
   record(
     "SignInScene lists Cancel first on the cleartext question, and only the second button accepts it (#262)",
-    /\[CleartextCancel\(\), CleartextConnect\(\)\]/.test(signIn) &&
+    /CleartextBody\(m\.address\.viaFallback\)/.test(signIn) &&
+      /\[CleartextCancel\(\), CleartextConnect\(\)\]/.test(signIn) &&
       /m\.step = "confirm"\s*if index = 1\s*m\.acknowledgement = m\.address/.test(
         body(signIn, "onDialogButton"),
       ),

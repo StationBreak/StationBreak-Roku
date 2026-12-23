@@ -20,6 +20,7 @@ sub main()
     check("cleartext, continue and edit words", ServerFoundCleartext() = "Not encrypted (http)" and ServerFoundContinue() = "Continue" and ServerFoundEditAddress() = "Edit address")
     check("cleartext title and buttons", CleartextTitle() = "Connect without encryption?" and CleartextCancel() = "Cancel" and CleartextConnect() = "Connect anyway")
     check("an http address says so", left(CleartextBody(false), 28) = "This address uses http, so n")
+    check("both name the sign-in key, not a password", instr(1, CleartextBody(false), "your sign-in key") > 0 and instr(1, CleartextBody(true), "your sign-in key") > 0)
     check("a fallback says https was tried", instr(1, CleartextBody(true), "so it tried http") > 0)
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub
