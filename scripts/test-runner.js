@@ -3339,6 +3339,15 @@ jellyfinSection(
   9,
 );
 
+// 4zf3. The per-device viewer settings (#300, #264): platform/ViewerPrefs.bs over a stand-in section.
+jellyfinSection(
+  "4zf3 viewer settings",
+  "viewer settings",
+  ["platform/ViewerPrefs"],
+  "viewerprefs.test.brs",
+  21,
+);
+
 // 4zg. The program info on the live screen (Roku item 6, 6f-2b part 1): ui/InfoPanel.bs, pure, over the guide model's own details. The panel and the scene wiring are part 2.
 jellyfinSection(
   "4zg info panel",
@@ -8649,6 +8658,7 @@ section("6t brand fonts", () => {
 });
 
 const sectionWeights = {
+  "4zf3 viewer settings": 1,
   "2 CoreVersion": 1,
   "3 primitives vectors": 5,
   "4 strict json": 65,
