@@ -3562,6 +3562,60 @@ section("4zf7 curation", () => {
   }
 });
 
+// 4zf9. The planner's first choice (#256): core/PlannerSelection.bs; not wired until the catalog moves to 32.
+section("4zf9 planner first choice", () => {
+  try {
+    const staging = path.join(root, "out", ".roku-deploy-staging", "source");
+    const names = [
+      ...lineupCoreFiles,
+      "Season",
+      "KidStatusNext",
+      "ChannelBounds",
+      "Titles",
+      "Timeline",
+      "FitScore",
+      "CurationTables",
+      "CurationDefaults",
+      "CurationLanes",
+      "Curation",
+      "CurationSelection",
+      "PlannerSelection",
+    ];
+    const files = [...new Set(names)].map((f) =>
+      path.join(staging, "core", `${f}.brs`),
+    );
+    const out = execFileSync(
+      path.join(root, "node_modules", ".bin", "brs"),
+      [
+        ...files,
+        path.join(staging, "jellyfin", "JfWire.brs"),
+        path.join(root, "tests", "pool.helpers.brs"),
+        path.join(root, "tests", "curation.helpers.brs"),
+        path.join(root, "tests", "planner.test.brs"),
+      ],
+      { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
+    );
+    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+    const ran = done !== null ? Number(done[1]) : 0;
+    const ok =
+      done !== null &&
+      Number(done[2]) === 0 &&
+      ran >= 16 &&
+      !out.includes("FAIL");
+    record(
+      "planner first choice",
+      ok,
+      ok ? "" : `ran ${ran}: ${out.trim().slice(0, 4000)}`,
+    );
+  } catch (e) {
+    record(
+      "planner first choice",
+      false,
+      `${e.stdout ?? ""}${e.message}`.slice(0, 2000),
+    );
+  }
+});
+
 // 4zf8. The curation's selection (#256): core/CurationSelection.bs; not wired until the planner is.
 section("4zf8 selection", () => {
   try {
@@ -9110,6 +9164,7 @@ section("6t brand fonts", () => {
 });
 
 const sectionWeights = {
+  "4zf9 planner first choice": 90,
   "4zf8 selection": 120,
   "4zf7 curation": 60,
   "4zf6 fit score": 1,

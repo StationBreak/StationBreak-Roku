@@ -1,0 +1,112 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The planner's selection by identity (spec 23, F7), ported from PlannerSelection.kt: which starters are candidates, which are
+' pinned, and what each one left off says. The FIRST CHOICE only: Roku stores no lineup, so every launch chooses afresh, with the
+' viewer's stored channel choices applied as the reference's refresh applies them (a channel they switched on is pinned, one they
+' hid is left out). The refresh of a stored lineup comes with #259 (docs/engine-catch-up.md). Unwired until the catalog moves.
+'
+' `plan` is { snapshot, boundaryMs, utcOffsetMinutes, household, catalog }: the household is the "Use my collections" flag, the
+' catalog a catalog view (ChannelBounds.bs).
+'
+' Needs ChannelBounds.bs, KidStatusNext.bs, CurationSelection.bs, Curation.bs, HouseholdSources.bs, PoolEvaluator.bs, SchedSettings.bs and Season.bs.
+
+' The curation's view of a starter: its pool under `policy`, with the household's collections left out when the flag is off (none
+' left: an empty pool). A seasonal recipe's pool is empty outside its season, by the day the plan is for. A pool that cannot be
+' worked out is empty, never a looser one. Invalid when the rules give no schedule settings.
+function PlannerCurationChannel(plan as object, id as string, number as integer, recipe as object, policy as string, rules as object) as dynamic
+    aired = rules
+    if not plan.household
+        aired = HouseholdWithout(rules, plan.snapshot)
+    end if
+    used = rules
+    if aired <> invalid
+        used = aired
+    end if
+    made = SchedSettingsOfRules(used)
+    if not made.ok
+        return invalid
+    end if
+    inSeason = true
+    season = recipe.lookup("season")
+    if season <> invalid
+        inSeason = SeasonContains(season, plan.boundaryMs, plan.utcOffsetMinutes)
+    end if
+    items = []
+    if aired <> invalid and inSeason
+        pool = PoolEvaluateUnder(aired, plan.snapshot, policy)
+        if pool.ok
+            items = pool.value.items
+        end if
+    end if
+    return { id: id, number: number, recipe: recipe, kid: RulesStrEq(policy, PoolPolicyKidsOnly()), sources: used.sources, settings: made.value, pool: items }
+end function
+
+' The first choice over `starters`, one { recipe, number, state, consent, rules } a catalog recipe: `number` is the one it would
+' take (invalid: none is free), `state` the viewer's stored choice ("on", "shelf", "userHidden" or invalid) and `consent` whether
+' an opt-in channel was confirmed. Returns { on, shelf }: the channel IDs switched on, in channel-number order, and why each other
+' one is off, { id: reason } ("optIn", "noNumber", "empty", "belowCap" or "tooThin"). A channel the viewer hid is in neither.
+function PlannerFirstChoice(plan as object, starters as object) as object
+    candidates = []
+    pinned = CurationIdMap()
+    optIn = CurationIdMap()
+    shelf = CurationIdMap()
+    for each starter in starters
+        recipe = starter.recipe
+        id = LineupStarterId(recipe.key)
+        state = starter.lookup("state")
+        chosenOn = false
+        hidden = false
+        if state <> invalid
+            hidden = RulesStrEq(state, "userHidden")
+            if RulesStrEq(state, "on")
+                ' An opt-in (adult) channel is switched on only with the viewer's confirmation, never by a plain "on".
+                chosenOn = not recipe.optIn
+                if not chosenOn
+                    chosenOn = starter.lookup("consent") = true
+                end if
+            end if
+        end if
+        number = starter.lookup("number")
+        if not hidden
+            if recipe.optIn and not chosenOn
+                shelf[id] = "optIn"
+            else if number = invalid
+                shelf[id] = "noNumber"
+            else
+                channel = PlannerStarterChannel(id, recipe, number, starter.rules)
+                if channel <> invalid
+                    ' Scored under the ceiling the day build airs it under: the recipe's, or a band cap on a moved starter (#1088).
+                    ruled = {}
+                    ruled.append(starter.rules)
+                    ruled.maxRating = ChannelCeilingOf(channel, plan.catalog)
+                    policy = KidStatusNextBasePolicyOf(channel, plan.catalog)
+                    ' Ties order by the recipe's number, so a renumber never moves a home.
+                    made = PlannerCurationChannel(plan, id, recipe.number, recipe, policy, ruled)
+                    if made <> invalid
+                        candidates.push(made)
+                        if chosenOn
+                            pinned[id] = true
+                        end if
+                        if recipe.optIn
+                            optIn[id] = true
+                        end if
+                    end if
+                end if
+            end if
+        end if
+    end for
+    selected = CurationSelect(plan.snapshot, candidates, pinned, optIn, LineupPlannerPicks())
+    for each entry in selected.shelf
+        shelf[entry.id] = entry.reason
+    end for
+    return { on: selected.on, shelf: shelf }
+end function
+
+' The starter as a lineup channel, for the ceiling and the policy; invalid when the lineup model refuses it (it then stays off).
+function PlannerStarterChannel(id as string, recipe as object, number as integer, rules as object) as dynamic
+    source = LineupStarterNew({ recipeKey: recipe.key, edited: false, rules: rules })
+    if not source.ok
+        return invalid
+    end if
+    return { id: id, defaultNumber: number, numberOverride: invalid, state: "on", source: source.value }
+end function
