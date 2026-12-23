@@ -103,6 +103,18 @@ sub main()
     end for
     check("a rated series keeps its own", titlesById(episodes, [show(1, { officialRating: "TV-14" })])[s].rating = "TV-14")
 
+    for each order in [["XX-1", "XX-2"], ["XX-2", "XX-1"]]
+        tie = titlesById([ep(10, 1, { officialRating: order[0] }), ep(11, 1, { officialRating: order[1] })], [show(1, {})])
+        check("ratings off the ladder tie on the smaller text", tie[s].rating = "XX-1")
+    end for
+    for each order in [["TV-PG", "PG"], ["PG", "TV-PG"]]
+        tie = titlesById([ep(10, 1, { officialRating: order[0] }), ep(11, 1, { officialRating: order[1] })], [show(1, {})])
+        check("equal ranks tie on the smaller text", tie[s].rating = "PG")
+    end for
+    check("a blank episode rating leans on the series", titlesById([ep(10, 1, { officialRating: "  " })], [show(1, { officialRating: "TV-MA" })])[s].adultRated)
+    check("a blank series rating is no rating", not titlesById([ep(10, 1, {})], [show(1, { officialRating: " " })])[s].adultRated)
+    check("an over-long rating is no signal", not TitleIsAdultRating("DE-" + String(200, "1")))
+
     named = titlesById([ep(10, 1, { name: "Episode Name" }), raw(2, { name: "A Film" })], [show(1, { name: "A Show" })])
     check("a series is named by its own name, a film by its", same(named[s].names, ["a show"]) and same(named[idOf(2)].names, ["a film"]))
 

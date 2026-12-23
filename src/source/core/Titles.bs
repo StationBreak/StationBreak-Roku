@@ -30,7 +30,9 @@ function TitlesOf(hold as object, snapshot as object, wanted as object) as objec
         end if
     end for
     ' The tables are built once a call.
-    tables = { anime: CurationAnimeStudios(), networks: CurationAdultAnimationNetworks() }
+    tables = { anime: CurationAnimeStudios(), networks: CurationAdultAnimationNetworks(), adult: {} }
+    ' Each rating text is judged once a call (a series repeats it per episode).
+    tables.adult.setModeCaseSensitive()
     titles = []
     for each id in order
         entries = groups[id]
@@ -108,7 +110,7 @@ function TitleBuild(hold as object, tables as object, id as string, entries as o
         format: format,
         madeForKids: madeForKids,
         adultAnimation: adultAnimation,
-        adultRated: TitleAllAdultRated(series, entries),
+        adultRated: TitleAllAdultRated(tables.adult, series, entries),
         names: names
     }
 end function
@@ -161,11 +163,11 @@ end function
 
 ' Whether every rated part is an adult signal: the series (if rated) and every episode that has a rating of its own; an episode with
 ' none leans on the series'. A film, or an episode with no rated series, must be rated itself (#1154).
-function TitleAllAdultRated(series as dynamic, entries as object) as boolean
+function TitleAllAdultRated(judged as object, series as dynamic, entries as object) as boolean
     seriesRated = false
     if series <> invalid
         seriesRated = not TitleIsBlank(series.officialRating)
-        if seriesRated and not TitleIsAdultRating(series.officialRating)
+        if seriesRated and not TitleJudged(judged, series.officialRating)
             return false
         end if
     end if
@@ -174,11 +176,22 @@ function TitleAllAdultRated(series as dynamic, entries as object) as boolean
             if not seriesRated
                 return false
             end if
-        else if not TitleIsAdultRating(entry.officialRating)
+        else if not TitleJudged(judged, entry.officialRating)
             return false
         end if
     end for
     return true
+end function
+
+' TitleIsAdultRating, remembered in `judged` for a rating of a usable length.
+function TitleJudged(judged as object, rating as string) as boolean
+    if len(rating) = 0 or len(rating) > RatingMapMaxChars()
+        return false
+    end if
+    if not judged.doesExist(rating)
+        judged[rating] = TitleIsAdultRating(rating)
+    end if
+    return judged[rating]
 end function
 
 function TitleIsBlank(text as dynamic) as boolean
@@ -195,7 +208,11 @@ function TitleIsAdultRating(raw as dynamic) as boolean
     if raw = invalid
         return false
     end if
-    key = UCase(CountryRatingTrimSpaces(raw))
+    ' The length is bounded before any scan, as the rating map bounds it.
+    if len(raw) > RatingMapMaxChars()
+        return false
+    end if
+    key = RatingUpperAscii(RatingTrimSpaces(raw))
     if len(key) = 0
         return false
     end if
