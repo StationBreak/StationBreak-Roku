@@ -6,7 +6,8 @@
 ' not say whether they added the channel or only renumbered one the planner picked, so each is read as added (the reference's
 ' ViewerChoice.Added): on, never ranked, taking none of the planner's places, and not gated by its season. So one the viewer only
 ' renumbered costs no place, and a renumbered seasonal one stays on out of season, unlike the reference; telling them apart needs
-' a stored field (#259). A stored "shelf" (renumbered while off) is the reference's Kept: never switched on, but told why. The refresh of a stored lineup comes with #259 (docs/engine-catch-up.md). Unwired until the catalog moves.
+' a stored field (#259). A stored "shelf" (renumbered while off) is the reference's Kept: never switched on, but told why. Except
+' a seasonal one in its season, which the reference's gate frees: it is picked like any other. The refresh of a stored lineup comes with #259 (docs/engine-catch-up.md). Unwired until the catalog moves.
 '
 ' `plan` is { snapshot, boundaryMs, utcOffsetMinutes, household, catalog } and optionally room (the planner's picks when absent):
 ' the household is the "Use my collections" flag, the catalog a catalog view (ChannelBounds.bs).
@@ -64,6 +65,10 @@ function PlannerFirstChoice(plan as object, starters as object) as object
         if state <> invalid
             hidden = RulesStrEq(state, "userHidden")
             off = RulesStrEq(state, "shelf")
+            ' The season gate (PlannerSelection.kt, gatedBySeason) comes before Kept.
+            if off and recipe.lookup("season") <> invalid and starter.lookup("number") <> invalid
+                off = not SeasonContains(recipe.season, plan.boundaryMs, plan.utcOffsetMinutes)
+            end if
             if RulesStrEq(state, "on")
                 ' An opt-in (adult) channel is switched on only with the viewer's confirmation, never by a plain "on".
                 chosenOn = not recipe.optIn

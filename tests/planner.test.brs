@@ -321,6 +321,21 @@ sub seatTests()
     check("switched on, it is on in June", isOn(PlannerFirstChoice(planOf(lib, starters, { boundaryMs: 1780272000000# }), starters), "snow"))
 end sub
 
+' A renumbered seasonal channel is kept off out of season and free again in it; retired and leftovers numbers are never handed out.
+sub seasonShelfAndTakenNumberTests()
+    lib = library()
+    fill(lib, "horror")
+    starters = [starterOf(recipeOf("snow", "seasonal", 900, "horror", { season: "christmas" }), "horror", { state: "shelf" })]
+    check("renumbered, it comes back in December", isOn(PlannerFirstChoice(planOf(lib, starters, { boundaryMs: 1798156800000# }), starters), "snow"))
+    check("and is off in June", not isOn(PlannerFirstChoice(planOf(lib, starters, { boundaryMs: 1780272000000# }), starters), "snow"))
+
+    lib = refLibrary({ alpha: 24, bravo: 24 })
+    catalog = { recipes: [refRecipe("alpha", 110), refRecipe("bravo", 120)], leftovers: [{ key: "o", number: 101, maxRating: invalid }], retiredNumbers: [100], everKidSafeKeys: [], kidsKeysNowFamily: [] }
+    input = { snapshot: snapshotOf(lib), serverId: "000000000000000000000000000000f1", utcOffsetMinutes: 0, boundaryMs: 0#, household: true, catalog: catalog }
+    input.choices = [{ id: "starter:alpha", state: "on", numberOverride: 120, optInConfirmed: false }, { id: "starter:bravo", state: "on", numberOverride: invalid, optInConfirmed: false }]
+    check("past the retired and leftovers numbers", onText(PlannerFirstLineup(input)) = "starter:bravo@102,starter:alpha@120")
+end sub
+
 sub freeNumberTests()
     fam = recipeOf("fam", "family", 40, "drama", { maxRating: "PG" })
     tots = recipeOf("tots", "kids", 10, "drama", { maxRating: "PG" })
@@ -349,6 +364,7 @@ sub main()
     choiceMappingTests()
     collectionPassTests()
     seatTests()
+    seasonShelfAndTakenNumberTests()
     freeNumberTests()
     lineupTests()
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
