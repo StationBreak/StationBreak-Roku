@@ -280,6 +280,8 @@ function PoolItemOf(o as dynamic) as object
     end if
     studios = PoolKeptStudios(studios)
     keys2 = StudioKeys2(studios)
+    foldedGenres = PoolFoldedNames(genres)
+    foldedTags = PoolFoldedNames(tags)
     return RulesFieldOk({
         name: PoolNameOf(o),
         id: id,
@@ -293,8 +295,10 @@ function PoolItemOf(o as dynamic) as object
         genres: genres,
         tags: tags,
         studios: studios,
-        foldedGenres: PoolFoldedNames(genres),
-        foldedTags: PoolFoldedNames(tags),
+        foldedGenres: foldedGenres,
+        foldedTags: foldedTags,
+        tidyGenres: PoolTidyNames(foldedGenres),
+        tidyTags: PoolTidyNames(foldedTags),
         foldedStudios: NameFoldStudioNames(studios),
         foldedStudios2: keys2,
         hasEmptyStudioKey2: keys2.count() < studios.count(),
@@ -302,6 +306,15 @@ function PoolItemOf(o as dynamic) as object
         createdAtMs: createdAtMs,
         deletedAtMs: deletedAtMs
     })
+end function
+
+' The folded `names` tidied of input noise (NoiseTidy.bs), for the tier lists, once where they enter.
+function PoolTidyNames(names as object) as object
+    tidied = []
+    for each name in names
+        tidied.push(NoiseTidyTidy(name, true))
+    end for
+    return tidied
 end function
 
 ' One series of the snapshot: id, officialRating, genres, tags, studios. Results as PoolItemOf.
@@ -327,6 +340,8 @@ function PoolSeriesOf(o as dynamic) as object
     end if
     studios = PoolKeptStudios(studios)
     keys2 = StudioKeys2(studios)
+    foldedGenres = PoolFoldedNames(genres)
+    foldedTags = PoolFoldedNames(tags)
     return RulesFieldOk({
         name: PoolNameOf(o),
         id: id,
@@ -335,8 +350,10 @@ function PoolSeriesOf(o as dynamic) as object
         genres: genres,
         tags: tags,
         studios: studios,
-        foldedGenres: PoolFoldedNames(genres),
-        foldedTags: PoolFoldedNames(tags),
+        foldedGenres: foldedGenres,
+        foldedTags: foldedTags,
+        tidyGenres: PoolTidyNames(foldedGenres),
+        tidyTags: PoolTidyNames(foldedTags),
         foldedStudios: NameFoldStudioNames(studios),
         foldedStudios2: keys2,
         hasEmptyStudioKey2: keys2.count() < studios.count(),

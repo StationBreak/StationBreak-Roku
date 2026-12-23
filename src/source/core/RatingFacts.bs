@@ -14,13 +14,37 @@
 '            a no-break space or an ideographic space makes a rating present.
 '   name     the ladder spelling (RatingNormalise: "TV-PG", "Approved", ...), or invalid when the rating is not on the ladder.
 '   rank     the ladder rank 0 to 7 (RatingRank), or -1.
+'   tidyName `name` read from the tidied rating (NoiseTidy.bs: a dash variant is "-"), for the animated-family signal (kid-hold-14).
 '   level    the level of the tier holds' rating map (RatingMapLevelOf, ADR-0028): 0 to 7, or -1 for unrated and unknown (adult).
+'   explicit whether the rating is one of the explicit tier (RatingMapIsExplicit).
 '   unrated  the ASCII upper-cased, Kotlin-trimmed text when the rating is text, is not blank, is not on the ladder and is at
 '            most 9 characters (the longest unrated spelling, "NOT RATED"); invalid otherwise, which matches no spelling.
 
-' The facts of `rating` (text or invalid; any other value is "bad").
+'' The facts of `rating` (text or invalid; any other value is "bad"). A library has few distinct ratings and the rating map is slow, so the
+' facts of each short one are worked out once per component and kept in `m`: READ-ONLY for every caller.
 function RatingFactsOf(rating as dynamic) as object
-    facts = { kind: "none", absent: true, blank: true, spaces: true, name: invalid, rank: -1, level: -1, unrated: invalid }
+    if rating = invalid or not RatingIsString(rating)
+        return RatingFactsBuild(rating)
+    end if
+    if len(rating) > RatingMapMaxChars()
+        return RatingFactsBuild(rating)
+    end if
+    if m.ratingFactsKept = invalid
+        m.ratingFactsKept = {}
+        m.ratingFactsKept.setModeCaseSensitive()
+    end if
+    ' The prefix keeps the empty rating a usable key.
+    key = "r" + rating
+    facts = m.ratingFactsKept[key]
+    if facts = invalid
+        facts = RatingFactsBuild(rating)
+        m.ratingFactsKept[key] = facts
+    end if
+    return facts
+end function
+
+function RatingFactsBuild(rating as dynamic) as object
+    facts = { kind: "none", absent: true, blank: true, spaces: true, name: invalid, tidyName: invalid, rank: -1, level: -1, explicit: false, unrated: invalid }
     if rating = invalid
         return facts
     end if
@@ -31,11 +55,20 @@ function RatingFactsOf(rating as dynamic) as object
     facts.absent = len(rating) = 0
     facts.spaces = RatingSpacesRegex().isMatch(rating)
     facts.level = RatingMapLevelOf(rating)
+    facts.explicit = RatingMapIsExplicit(rating)
     ladder = RatingLadder()
     index = RatingLookupOn(ladder, RatingCanonical(rating))
     if index >= 0
         facts.name = ladder[index + 1]
         facts.rank = ladder[index + 2]
+    end if
+    facts.tidyName = facts.name
+    ' Tidying builds a string a character at a time: never for a long text, which is no ladder name.
+    if len(rating) <= RatingMapMaxChars()
+        tidyIndex = RatingLookupOn(ladder, RatingCanonical(NoiseTidyTidy(rating, false)))
+        if tidyIndex >= 0
+            facts.tidyName = ladder[tidyIndex + 1]
+        end if
     end if
     ends = KotlinEndsOf(rating)
     facts.blank = ends.blank
@@ -60,7 +93,7 @@ end function
 
 ' The facts of a rating that is present but not text: not absent, not blank, no name, no rank, no spelling.
 function RatingFactsBad() as object
-    return { kind: "bad", absent: false, blank: false, spaces: false, name: invalid, rank: -1, level: -1, unrated: invalid }
+    return { kind: "bad", absent: false, blank: false, spaces: false, name: invalid, tidyName: invalid, rank: -1, level: -1, explicit: false, unrated: invalid }
 end function
 
 ' The facts held by `o` (an item or a series of the snapshot); a thing that carries none reads as "bad", so a hand-made item

@@ -20,7 +20,7 @@ function PoolPolicyKidsOnly() as string
     return "kidsOnly"
 end function
 
-' A grown-up channel: nothing a kid channel could take (GrownUpDropsFromGrownUp: the kids tier); the ladder applies, with `Approved` unrated as
+' A grown-up channel: nothing a kid channel could take (GrownUpDrops: the kids tier) and no explicit title; the mapped level of one rating meets the ceiling, `Approved` unrated, as
 ' under custom. Made-for-kids items no kid channel can take stay eligible.
 function PoolPolicyGrownUp() as string
     return "grownUp"

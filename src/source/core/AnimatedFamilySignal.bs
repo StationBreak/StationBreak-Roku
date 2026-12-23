@@ -96,8 +96,8 @@ function AnimatedFamilyFactsPass(facts as object) as boolean
     if facts.spaces = true
         return true
     end if
-    if facts.name <> invalid
-        return AnimatedFamilyContains(AnimatedFamilyRatings(), facts.name)
+    if facts.tidyName <> invalid
+        return AnimatedFamilyContains(AnimatedFamilyRatings(), facts.tidyName)
     end if
     if facts.unrated = invalid
         return false

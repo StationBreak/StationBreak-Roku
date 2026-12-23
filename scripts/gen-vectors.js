@@ -839,11 +839,17 @@ function kotlinBumpIds(source) {
 }
 
 function generateKidHold() {
-  const kid = kotlinSource("KidHold.kt");
-  const tier = kotlinSource("RatingTier.kt");
-  const ratingMap = kotlinSource("RatingMap.kt");
-  const grown = kotlinSource("GrownUpHold.kt");
-  const animated = kotlinSource("AnimatedFamilySignal.kt");
+  // The hold the port holds to is the one at REFERENCE_COMMIT_NEXT until the pin moves.
+  const { showNext } = require("./reference-next");
+  const nextSource = (name) =>
+    showNext(
+      `core/engine/src/commonMain/kotlin/tv/stationbreak/core/engine/${name}`,
+    );
+  const kid = nextSource("KidHold.kt");
+  const tier = nextSource("RatingTier.kt");
+  const ratingMap = nextSource("RatingMap.kt");
+  const grown = nextSource("GrownUpHold.kt");
+  const animated = nextSource("AnimatedFamilySignal.kt");
   const facts = {
     kidVersion: kotlinConst(kid, "VERSION_NAME"),
     grownVersion: kotlinConst(grown, "VERSION_NAME"),
@@ -856,7 +862,7 @@ function generateKidHold() {
     unrated: kotlinStrings(ratingMap, "val UNRATED", "setOf"),
     familyVetoTags: kotlinStrings(tier, "val FAMILY_VETO_TAGS", "listOf"),
     familyVetoGenres: kotlinStrings(tier, "val FAMILY_VETO_GENRES", "listOf"),
-    bumpIds: kotlinBumpIds(kotlinSource("KidBumpList.kt")),
+    bumpIds: kotlinBumpIds(nextSource("KidBumpList.kt")),
     afRatings: kotlinStrings(animated, "val RATINGS", "setOf"),
     afUnrated: kotlinStrings(animated, "val UNRATED_SPELLINGS", "setOf"),
     afAnimation: kotlinConst(animated, "GENRE_ANIMATION"),
@@ -992,101 +998,6 @@ function generateKidHold() {
   lines.push("    }", "end function");
   facts.hold5Sections = hold5Sections.length;
   facts.hold5Count = hold5Count;
-  // kid-hold-6.json (ADR-0028): ratingMap, tier, passesKidCeiling and customCeiling, exactly as KidHold6VectorCheck.kt reads them.
-  const hold6 = load("kid-hold-6.json");
-  const opt = (v) => (v === undefined || v === null ? "invalid" : bs(v));
-  const names6 = (v, what) => {
-    if (v === undefined) return "[]";
-    if (!Array.isArray(v) || !v.every((x) => typeof x === "string"))
-      throw new Error(`unexpected kid-hold-6 ${what}`);
-    return `[${v.map(bs).join(", ")}]`;
-  };
-  const flag6 = (v, what) => {
-    if (v === true || v === "true") return "true";
-    if (v === false || v === "false") return "false";
-    throw new Error(`unexpected kid-hold-6 ${what}`);
-  };
-  for (const name of ["ratingMap", "tier", "passesKidCeiling", "customCeiling"])
-    if (!Array.isArray(hold6[name]) || hold6[name].length === 0)
-      throw new Error(`unexpected kid-hold-6 ${name}`);
-  lines.push("function RefKidHold6RatingMap() as object", "    return [");
-  hold6.ratingMap.forEach((r, i) => {
-    if (r.level !== null && !Number.isInteger(r.level))
-      throw new Error("unexpected kid-hold-6 level");
-    lines.push(
-      `        { rating: ${opt(r.rating)}, level: ${r.level === null ? "-1" : r.level} }${i < hold6.ratingMap.length - 1 ? "," : ""}`,
-    );
-  });
-  lines.push("    ]", "end function");
-  // The provider ids of a series row as flat pairs of key and id, sorted by key (kid-hold-7.json adds them; kid-hold-6.json has none).
-  const pairs7 = (ids) => {
-    if (ids === undefined) return "[]";
-    if (
-      ids === null ||
-      typeof ids !== "object" ||
-      !Object.values(ids).every((v) => typeof v === "string")
-    )
-      throw new Error("unexpected provider ids");
-    return `[${Object.keys(ids)
-      .sort()
-      .flatMap((k) => [bs(k), bs(ids[k])])
-      .join(", ")}]`;
-  };
-  const tierRows = (fn, rows, name) => {
-    lines.push(`function ${fn}() as object`, "    return [");
-    rows.forEach((r, i) => {
-      if (
-        ![
-          "movie",
-          "episode",
-          "episodeNoSeriesId",
-          "episodeSeriesUnknown",
-        ].includes(r.shape)
-      )
-        throw new Error(`unexpected ${name} shape`);
-      if (!["kids", "family", "teen", "adult"].includes(r.tier))
-        throw new Error(`unexpected ${name} tier`);
-      const series =
-        r.series === undefined || r.series === null
-          ? "invalid"
-          : `{ rating: ${opt(r.series.rating)}, genres: ${names6(r.series.genres, "series genres")}, tags: ${names6(r.series.tags, "series tags")}, studios: ${names6(r.series.studios, "series studios")}, providerIds: ${pairs7(r.series.providerIds)} }`;
-      lines.push(
-        `        { name: ${bs(r.name)}, shape: ${bs(r.shape)}, rating: ${opt(r.rating)}, genres: ${names6(r.genres, "genres")}, tags: ${names6(r.tags, "tags")}, studios: ${names6(r.studios, "studios")}, series: ${series}, tier: ${bs(r.tier)} }${i < rows.length - 1 ? "," : ""}`,
-      );
-    });
-    lines.push("    ]", "end function");
-  };
-  tierRows("RefKidHold6Tiers", hold6.tier, "kid-hold-6");
-  // kid-hold-7.json (ADR-0029): a delta on kid-hold-6.json with only 'tier' rows, and an optional providerIds on a series.
-  const hold7 = load("kid-hold-7.json");
-  if (!Array.isArray(hold7.tier) || hold7.tier.length === 0)
-    throw new Error("unexpected kid-hold-7 tier");
-  tierRows("RefKidHold7Tiers", hold7.tier, "kid-hold-7");
-  facts.hold7 = { tier: hold7.tier.length };
-  lines.push("function RefKidHold6KidCeilings() as object", "    return [");
-  hold6.passesKidCeiling.forEach((r, i) => {
-    lines.push(
-      `        { name: ${bs(r.name)}, rating: ${opt(r.rating)}, ceiling: ${opt(r.ceiling)}, passes: ${flag6(r.passes, "passes")} }${i < hold6.passesKidCeiling.length - 1 ? "," : ""}`,
-    );
-  });
-  lines.push("    ]", "end function");
-  lines.push("function RefKidHold6CustomCeilings() as object", "    return [");
-  hold6.customCeiling.forEach((r, i) => {
-    if (!["custom", "grownUp", "open"].includes(r.policy))
-      throw new Error("unexpected kid-hold-6 policy");
-    if (!["movie", "episode"].includes(r.shape))
-      throw new Error("unexpected kid-hold-6 customCeiling shape");
-    lines.push(
-      `        { name: ${bs(r.name)}, policy: ${bs(r.policy)}, shape: ${bs(r.shape)}, rating: ${opt(r.rating)}, seriesRating: ${opt(r.seriesRating)}, ceiling: ${opt(r.ceiling)}, passes: ${flag6(r.passes, "passes")} }${i < hold6.customCeiling.length - 1 ? "," : ""}`,
-    );
-  });
-  lines.push("    ]", "end function");
-  facts.hold6 = {
-    ratingMap: hold6.ratingMap.length,
-    tier: hold6.tier.length,
-    passesKidCeiling: hold6.passesKidCeiling.length,
-    customCeiling: hold6.customCeiling.length,
-  };
   return { text: lines.join("\n") + "\n", facts };
 }
 

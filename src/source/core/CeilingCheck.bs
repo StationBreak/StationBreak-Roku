@@ -7,22 +7,22 @@
 ' either: an item whose effective rating, or whose known series' rating, is `Approved` fails every ceiling, as NR, Passed and no rating
 ' already do. The reference evaluation (the pool vectors) keeps it at rank 0.
 
-' `entry` is an item of the snapshot, `series` its series from the snapshot or invalid, `maxRating` the ceiling or invalid. The ratings
-' are read from the rating facts (RatingFacts.bs: the ladder rank and whether the rating is absent, worked out once per item and
-' per series), so a long rating is not reprocessed for every episode of its series; the answers are those of RatingMovieEligible
-' and RatingEpisodeEligible (Rating.bs), which the rating vectors pin. A rating that is not text has rank -1 and passes nothing.
+'' `entry` is an item of the snapshot, `series` its series from the snapshot or invalid, `maxRating` the ceiling or invalid. The ratings
+' are read from the rating facts (RatingFacts.bs, worked out once per item and per series), so a long rating is not reprocessed for every
+' episode of its series. With `approvedIsUnrated` false the answers are those of RatingMovieEligible and RatingEpisodeEligible
+' (Rating.bs), which the rating vectors pin; with it true (every app channel) the mapped level of one rating decides (grown-up-hold-16):
+' a movie's own, an episode's series rating when the series is known and rated, otherwise the episode's own. A rating that is not text
+' passes nothing.
 function PoolPassesCeiling(entry as object, series as dynamic, maxRating as dynamic, approvedIsUnrated as boolean) as boolean
     if maxRating = invalid
         return true
     end if
-    if approvedIsUnrated
-        if PoolRatedApproved(entry, series)
-            return false
-        end if
-    end if
     ceiling = RatingRank(maxRating)
     if ceiling < 0
         return false
+    end if
+    if approvedIsUnrated
+        return PoolPassesMappedCeiling(entry, series, ceiling)
     end if
     own = RatingFactsOfEntry(entry)
     if not entry.isEpisode
@@ -57,33 +57,15 @@ function PoolRankWithin(facts as object, ceiling as integer) as boolean
     return facts.rank <= ceiling
 end function
 
-' Whether the rating rule 4 reads for `entry` (its effective rating, and a known series' non-empty rating) is Approved. Read from the
-' facts (RatingFacts.bs), so a rating that is not text is not Approved (it passes no ceiling anyway). An item with a series ID but no series
-' in the snapshot reads its own rating only, and fails the ceiling for that reason.
-function PoolRatedApproved(entry as object, series as dynamic) as boolean
-    own = RatingFactsOfEntry(entry)
-    alone = not entry.isEpisode or entry.seriesId = invalid
-    seriesFacts = invalid
-    if not alone and type(series) = "roAssociativeArray"
-        seriesFacts = RatingFactsOfEntry(series)
+' The app ceiling: the mapped level of the one rating that decides. `Approved` has no level, so it fails every ceiling.
+function PoolPassesMappedCeiling(entry as object, series as dynamic, ceiling as integer) as boolean
+    facts = RatingFactsOfEntry(entry)
+    if entry.isEpisode and entry.seriesId <> invalid
+        ' The ID is set but the snapshot has no such series: fail closed.
+        if type(series) <> "roAssociativeArray"
+            return false
+        end if
+        facts = KidHoldDecisiveFacts(facts, RatingFactsOfEntry(series))
     end if
-    effective = own
-    if own.absent and seriesFacts <> invalid
-        effective = seriesFacts
-    end if
-    if PoolFactsAreApproved(effective)
-        return true
-    end if
-    if seriesFacts <> invalid
-        return PoolFactsAreApproved(seriesFacts)
-    end if
-    return false
-end function
-
-' Whether the ladder spelling of `facts` is Approved.
-function PoolFactsAreApproved(facts as object) as boolean
-    if facts.name = invalid
-        return false
-    end if
-    return RulesStrEq(facts.name, "Approved")
+    return facts.level >= 0 and facts.level <= ceiling
 end function
