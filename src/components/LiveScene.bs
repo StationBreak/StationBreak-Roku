@@ -500,7 +500,8 @@ sub startLibraryLoad()
     m.loadState = "loading"
     m.attemptFingerprint = ResultGateFingerprint(m.global.session)
     newAttempt()
-    m.syncWalked = false
+    ' On a first sync Stan is there from the start, and stays on an early failure (#366); later loads wait for the server.
+    m.syncWalked = not FirstSyncDone(sessionUserId())
     showSyncScreen("starting", invalid)
     task = CreateObject("roSGNode", "LibrariesTask")
     task.observeField("result", "onRouteResult")
@@ -616,7 +617,7 @@ sub showSyncScreen(phase as string, counts as dynamic)
     else
         showCard(model.headline, model.line)
     end if
-    ' Stan only once this load is reading the server (Fire shows him on the first sync): a load of the kept library walks nothing (#259) and every launch has one. After the card, which clears him.
+    ' Stan from the start on a first sync (startLibraryLoad); otherwise only once this load is reading the server: a load of the kept library walks nothing (#259). After the card, which clears him.
     if phase = "walking" then m.syncWalked = true
     if m.syncWalked then m.syncStan.cue = StanSyncCue(phase)
     ' The bar, count and button sit below the card's line, from the line's own position and width (the card moves with setPicture), centred on it. A load is never shown beside the guide: the guide cannot open
