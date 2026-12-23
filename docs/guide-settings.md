@@ -31,4 +31,4 @@ Fire (`GuideMenu.kt`, `GuideSettingsSheet.kt`, strings at the pinned Fire commit
 
 The menu sheet (#291), the Settings sheet and the User guide screen are built so far; this file is the answer to the issue's "mark any row Roku cannot support".
 
-Changing channel: Stand-by card (default) or Static, stored per device (`ViewerPrefs`, "channelChange"). OK, Left and Right switch it, and the static shows for at least 500 ms (seven 80 ms frames), as Fire's does. The snow frames in `src/images/snow/` are Fire's `Snow.kt` drawn once (ink, grey noise at 28%, vignette).
+Changing channel: Stand-by card (default) or Static, stored per device (`ViewerPrefs`, "channelChange"). OK switches it, Left picks the stand-by card and Right the static, and the static shows for at least 500 ms (seven 80 ms frames), as Fire's does. The snow frames in `src/images/snow/` are Fire's `Snow.kt` drawn once (ink, grey noise at 28%, vignette).

@@ -949,7 +949,10 @@ function GuideChannelChangeLabel(value as string) as string
     return "Changing channel: Stand-by card"
 end function
 
-function GuideChannelChangeNext(value as string) as string
+function GuideChannelChangeNext(value as string, key as string) as string
+    ' Fire's choice row (SettingsChoiceStep.kt): Left takes the first value, Right the last, and OK goes round.
+    if key = "left" then return "stan"
+    if key = "right" then return "snow"
     if value = "snow" then return "stan"
     return "snow"
 end function
@@ -1127,7 +1130,7 @@ end function
 ' or "exit" (leave live TV).
 '  - On the grid: arrows move (see GuideMove, GuideViewportStart); OK tunes the cell's channel as Fire's select does (GuideOkKind): a cell on air now (a slate too), or a programme that
 '    has not begun or has ended but is still on the grid (the channel plays what is on now); a later slate, break or unavailable cell does nothing.
-'  - On the menu row (Channels, Libraries, Update library, Sign out, Exit; Back opens it on Channels): Up and Down move one entry, OK does the focused one, Back exits (Fire: Back again leaves a menu Back opened), Right returns to the playing cell, Left does nothing.
+'  - On the menu row (Channels, Libraries, Update library, Sign out, Exit; Back opens it on Channels): Up and Down move one entry, OK does the focused one, Back exits (Fire: Back again leaves a menu Back opened), Right returns to the playing cell, Left does nothing. On the Changing channel row Left and Right choose its value instead.
 function GuideStateKey(model as object, state as object, key as string, playingChannelId as dynamic, nowMs as double) as object
     none = GuideNoAction()
     if key = "options"
@@ -1141,7 +1144,7 @@ function GuideStateKey(model as object, state as object, key as string, playingC
         return { state: state, action: none }
     end if
     if state.onMenu
-        ' The menu row holds Channels, Libraries, Update library, User guide, Sign out, then Exit (Back opens the row on Channels, Libraries with no grid). Up and Down move one entry, stopping at the ends; Right goes back to the grid; OK
+        ' The menu row holds Channels, Libraries, Update library, User guide, Sign out, then Exit (Back opens the row on Channels, Libraries with no grid). Up and Down move one entry, stopping at the ends; Right goes back to the grid (on Changing channel, Left and Right choose); OK
         ' does the focused one; Back exits from any.
         if key = "up" or key = "down"
             items = GuideItems(state)
@@ -1174,8 +1177,7 @@ function GuideStateKey(model as object, state as object, key as string, playingC
             return { state: GuideMenuStateAt(state, "settings", false), action: none }
         end if
         if (key = "OK" or key = "left" or key = "right") and GuideMenuItem(state) = "channelChange"
-            ' Fire's row: Left and Right choose, OK takes the next; with two choices they all switch.
-            return { state: state, action: { kind: "channelChange", channelId: invalid } }
+            return { state: state, action: { kind: "channelChange", channelId: invalid, key: key } }
         end if
         if key = "OK" and GuideMenuItem(state) = "about"
             return { state: state, action: { kind: "about", channelId: state.focus.channelId } }
