@@ -188,7 +188,7 @@ function PoolEvaluateUnder(rules as object, snapshot as object, policy as dynami
 end function
 
 ' The entry's tier (KidHoldTierOf), worked out once when `tiers` is given: an associative array the caller makes empty and passes to every evaluation over the SAME snapshot (a lineup build, which asks
-' about the same titles once per channel). An item's tier depends only on the item, its series and the hold's constant lists, never on the channel. Without it, worked out each time.
+' about the same titles once per channel). Item IDs are safe as keys: the snapshot's are canonical lower case. An item's tier depends only on the item, its series and the hold's constant lists, never on the channel. Without it, worked out each time.
 function PoolTierOf(hold as object, entry as object, series as dynamic, tiers as dynamic) as string
     if type(tiers) <> "roAssociativeArray"
         return KidHoldTierOf(hold, entry, series)

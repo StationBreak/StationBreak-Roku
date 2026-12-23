@@ -968,6 +968,45 @@ sub aHeldPoolsCountsAddUpToWhatMatched()
     end for
 end sub
 
+' A lineup build shares one map of tiers across channels of every policy (PoolTierOf, #278): the second policy reads what the first one filled.
+sub oneMapOfTiersServesEveryPolicy()
+    snap = grownUpSnapshot()
+    tiers = {}
+    for each policy in [PoolPolicyGrownUp(), PoolPolicyExplicitOnly(), PoolPolicyKidsOnly(), PoolPolicyCustom(), PoolPolicyGrownUp()]
+        for each ceiling in ["PG", invalid]
+            rules = rulesOf("", ceiling)
+            fresh = PoolEvaluateUnder(rules, snap, policy)
+            shared = PoolEvaluateUnder(rules, snap, policy, tiers)
+            same = fresh.ok and shared.ok
+            if same
+                same = FormatJson(numbersOf(fresh.value)) = FormatJson(numbersOf(shared.value)) and FormatJson(fresh.value.counts) = FormatJson(shared.value.counts)
+            end if
+            check(m.name + ": " + policy, same)
+        end for
+    end for
+    check(m.name + ": the map was filled", tiers.count() = snap.items.count())
+end sub
+
+' The tier fails closed: a hold or an item with any one name list missing is adult.
+sub aMissingNameListIsAdult()
+    snap = grownUpSnapshot()
+    entry = snap.items[0]
+    check(m.name + ": the whole item is kids", KidHoldTierOf(m.hold, entry, invalid) = KidHoldTierKids())
+    for each key in ["genres", "studios", "explicitTags", "adultGenres", "goreTags", "familyVetoTags", "familyVetoGenres", "explicitTierTags", "explicitTierGenres"]
+        hold = {}
+        hold.append(m.hold)
+        hold[key] = invalid
+        check(m.name + ": hold " + key, KidHoldTierOf(hold, entry, invalid) = KidHoldTierAdult())
+    end for
+    for each key in ["foldedGenres", "foldedTags", "foldedStudios2", "tidyGenres", "tidyTags"]
+        broken = {}
+        broken.append(entry)
+        broken[key] = invalid
+        check(m.name + ": item " + key, KidHoldTierOf(m.hold, broken, invalid) = KidHoldTierAdult())
+        check(m.name + ": series " + key, KidHoldTierOf(m.hold, entry, broken) = KidHoldTierAdult())
+    end for
+end sub
+
 ' --- PoolEvaluatorTest.kt: the grown-up policy (ADR-0020) ---
 
 function grownUpSnapshot() as object
@@ -2008,6 +2047,8 @@ sub main()
         m.tests[group] = 0
     end for
 
+    begin(own, "oneMapOfTiersServesEveryPolicy") : oneMapOfTiersServesEveryPolicy()
+    begin(own, "aMissingNameListIsAdult") : aMissingNameListIsAdult()
     begin(kid, "kidRankPutsEachServerSpellingOnItsLevel") : kidRankPutsEachServerSpellingOnItsLevel()
     begin(kid, "kidRankReadsAnythingElseAsUnrated") : kidRankReadsAnythingElseAsUnrated()
     begin(kid, "aMovieMustHaveAKidTierAtOrBelowTheCeiling") : aMovieMustHaveAKidTierAtOrBelowTheCeiling()
