@@ -766,6 +766,16 @@ sub ChannelsTestKeys(catalog as object)
     back = ChannelsKey(screen, "back", ctx)
     ChannelsCheckList(ChannelsTestEffectKinds(back.effects), ["close"], "Back on the guide's sheet leaves the screen")
     ChannelsCheck(back.effects[0].toGuide = true, "back to the guide")
+    screen = ChannelsOpen(ctx, [])
+    ChannelsShowAbout(screen, kidId)
+    screen.choice = 0
+    choices = ChannelsPanelChoices(screen)
+    for at = 0 to choices.count() - 1
+        if choices[at] = "switchOff" then screen.choice = at
+    end for
+    off = ChannelsKey(screen, "OK", ctx)
+    ChannelsCheckList(ChannelsTestEffectKinds(off.effects), ["save", "close"], "an action on the guide's sheet saves, then returns")
+    ChannelsCheck(off.effects[1].toGuide = true, "to the guide")
 
     ' watch
     screen = ChannelsOpen(ctx, [])
