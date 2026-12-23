@@ -194,6 +194,10 @@ sub testCandidateCap()
     check("fewer than the threshold qualify, so nothing is on", made.value.channels.count() = 0 and made.value.items.count() = 0)
     check("the candidate cap is the reason", hasReason(made.value.stats, "candidate cap"))
     check("the finalise threshold is the other", hasReason(made.value.stats, "fewer than the finalise threshold qualify"))
+    check("an empty lineup with nothing switched off: too small", made.value.tooSmall = true)
+    hidden = [{ id: "starter:saturday-morning", state: "userHidden", numberOverride: invalid }]
+    made = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { maxCandidates: 3, choices: hidden })
+    check("an empty lineup with a channel switched off: not said to be too small", made.ok and made.value.tooSmall = false)
 end sub
 
 ' One starter on its own: the days of the guide window across two broadcast days, and determinism.
@@ -506,6 +510,7 @@ sub testChoices()
     end for
     joined = FormatJson(ids)
     check("choices: five channels", lineup.channels.count() = 5)
+    check("choices: a lineup with channels has no tooSmall", lineup.lookup("tooSmall") = invalid)
     check("choices: a channel the viewer switched off is not there", Instr(1, joined, "saturday-morning") = 0)
     check("choices: the opt-in channel the viewer switched on is there", Instr(1, joined, "starter:after-hours") > 0)
     last = lineup.channels[lineup.channels.count() - 1]
