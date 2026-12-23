@@ -23,7 +23,8 @@ function BrandFontRoles() as object
         flag: { uri: "pkg:/fonts/SpaceMono-Bold.ttf", size: 20 },
         stanHeadline: { uri: "pkg:/fonts/Ranchers-Regular.ttf", size: 156 },
         stanStatus: { uri: "pkg:/fonts/SpaceMono-Bold.ttf", size: 32 },
-        stanDetail: { uri: "pkg:/fonts/SpaceMono-Bold.ttf", size: 28 }
+        stanDetail: { uri: "pkg:/fonts/SpaceMono-Bold.ttf", size: 28 },
+        stanBubble: { uri: "pkg:/fonts/Ranchers-Regular.ttf", size: 44 }
     }
 end function
 

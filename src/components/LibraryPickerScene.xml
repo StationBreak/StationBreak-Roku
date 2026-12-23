@@ -34,6 +34,8 @@
     <script type="text/brightscript" uri="pkg:/source/app/LibrarySetup.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/LibraryPicker.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/LibraryPickerCopy.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/StanHostCopy.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/WelcomeCopy.bs" />
     <children>
         <Rectangle id="background" translation="[0, 0]" width="1920" height="1080" color="0x1C1B19FF" />
         <Label id="headline" translation="[96, 72]" width="1728" height="96" color="0xF3EEE3FF" vertAlign="center">
@@ -53,5 +55,7 @@
         <Label id="next" translation="[96, 980]" width="1728" height="48" color="0xB3AB9DFF" vertAlign="center">
             <Font role="font" uri="pkg:/fonts/Manrope-Regular.ttf" size="28" />
         </Label>
+        <StanArtHost id="stan" />
+        <Timer id="cheer" duration="2" />
     </children>
 </component>

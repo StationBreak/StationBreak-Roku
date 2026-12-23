@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Stan in the corner of a setup screen (#261, #262; Fire's StanHost in SetupScaffold): his figure and, over it, what he says. The only input is `cue`, a name StanHostModel (ui/StanHostCopy.bs)
+    knows; "" or any other name hides him. Decoration only. Fire's animation is not drawn (still frames). It places itself in the bottom right corner of the 1920 x 1080 screen, in Fire's 320 dp host
+    column inside the safe area. Nothing is ever printed.
+-->
+<component name="StanArtHost" extends="Group">
+    <interface>
+        <field id="cue" type="string" alwaysNotify="true" onChange="onCue" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/StanArtHost.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/StanHostCopy.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/WelcomeCopy.bs" />
+    <children>
+        <Group id="host" visible="false">
+            <Poster id="figure" translation="[1284, 645]" width="440" height="381" />
+            <Poster id="bubble" uri="pkg:/images/art/bubble.9.png" height="84" />
+            <Poster id="tail" uri="pkg:/images/art/bubble-tail.png" translation="[1484, 691]" width="40" height="20" />
+            <Label id="line" height="84" color="0x1C1B19FF" horizAlign="center" vertAlign="center">
+                <Font role="font" uri="pkg:/fonts/Ranchers-Regular.ttf" size="44" />
+            </Label>
+        </Group>
+    </children>
+</component>

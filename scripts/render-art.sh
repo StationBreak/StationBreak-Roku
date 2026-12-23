@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Renders the setup screens' Stan (StanArtHost) into src/images/art: the four moods he shows, at the size they are drawn (440x381, viewBox 600x520), and his speech bubble
+# (a 9-patch: the black marks give the stretch area) with its tail. Needs rsvg-convert and ImageMagick.
+# Usage: scripts/render-art.sh [stationbreaktv checkout]   (default: the one scripts/reference.sh makes, at REFERENCE_COMMIT)
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+src="${1:-$root/../stationbreaktv}/art/brand"
+out="$root/src/images/art"
+mkdir -p "$out"
+# The shrug's question mark is text: render with the channel's own fonts, not whatever this machine falls back to.
+fonts="$(mktemp -d)"
+trap 'rm -rf "$fonts"' EXIT
+printf '<fontconfig><dir>%s</dir><cachedir>%s</cachedir></fontconfig>\n' "$root/src/fonts" "$fonts" >"$fonts/fonts.conf"
+export FONTCONFIG_FILE="$fonts/fonts.conf"
+for mood in awake tuning content lost; do
+  rsvg-convert -w 440 -h 381 "$src/stan-$mood.svg" -o "$out/stan-$mood.png"
+done
+convert -size 66x66 xc:none -fill '#F3EEE3' -draw 'roundrectangle 1,1 64,64 24,24' -fill black -draw 'line 30,0 35,0' -draw 'line 0,30 0,35' -draw 'line 30,65 35,65' -draw 'line 65,30 65,35' "PNG32:$out/bubble.9.png"
+convert -size 40x20 xc:none -fill '#F3EEE3' -draw 'polygon 0,0 39,0 19.5,19' "PNG32:$out/bubble-tail.png"

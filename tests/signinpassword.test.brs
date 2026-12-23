@@ -55,6 +55,7 @@ sub reset(profile as object, scheme as string, host as string)
     m.task = invalid
     m.qc = invalid
     m.status = { text: "" }
+    m.stan = { cue: "" }
     m.qcTimer = { control: "" }
     m.qcClock = { totalMilliseconds: function()
             return 0
@@ -107,6 +108,24 @@ sub main()
         answer(true)
         check(where + "with Quick Connect now on it continues", lastCall() = "quickConnectInitiate" and m.fields.count() = 0)
     end for
+
+    ' What Stan does at each step (#261).
+    reset(release, "https", "media.example.com")
+    startQuickConnect()
+    check("Stan waits through Quick Connect", m.stan.cue = "quickConnect")
+    answer(false)
+    check("Stan shrugs when Quick Connect is off", m.stan.cue = "shrug")
+    reset(debug, "https", "192.168.1.10")
+    askUsername()
+    check("Stan idles at the user name", m.stan.cue = "signInIdle")
+    askPassword()
+    check("Stan idles at the password", m.stan.cue = "signInIdle")
+    onCredentials("p")
+    check("Stan is busy while signing in", m.stan.cue = "signInBusy")
+    onAuthenticated(JfFail("HttpUnauthorized"), { address: m.address, acknowledgement: m.acknowledgement })
+    check("a refused password is a failed sign-in", m.stan.cue = "signInFailed")
+    showMessage("x", "address")
+    check("this device's own trouble has no shrug", m.stan.cue = "standingBy")
 
     reset(release, "https", "media.example.com")
     startQuickConnect()

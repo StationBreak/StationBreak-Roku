@@ -31,9 +31,9 @@ Status: `matched`, `partial`, `missing` (Fire has it, Roku does not), `not-on-ro
 | `feature/onboarding/src/main/kotlin/tv/stationbreak/feature/onboarding/signin/SignInScreen.kt` | `src/components/SignInScene.bs` | partial | `0f993432` | #262 |
 | `feature/onboarding/src/main/kotlin/tv/stationbreak/feature/onboarding/trust/TrustPrompt.kt` | - | missing | `0f993432` | #262 |
 | `feature/onboarding/src/main/kotlin/tv/stationbreak/feature/onboarding/trust/TrustScreen.kt` | - | missing | `0f993432` | #262 |
-| `feature/onboarding/src/main/kotlin/tv/stationbreak/feature/onboarding/welcome/WelcomeScreen.kt` | - | missing | `0f993432` | #262 |
+| `feature/onboarding/src/main/kotlin/tv/stationbreak/feature/onboarding/welcome/WelcomeScreen.kt` | `src/components/SignInScene.bs`, `src/source/ui/WelcomeCopy.bs` | partial | `2bb2001c` | #262 |
 | `feature/settings/src/main/kotlin/tv/stationbreak/feature/settings/ui/LibrariesSettingsScreen.kt` | `src/components/LibraryPickerScene.bs` | partial | `0f993432` | #263 |
 | `core/ui/src/main/kotlin/tv/stationbreak/core/ui/BrandColors.kt` | `src/source/ui/BrandColors.bs` | matched | `0f993432` | - |
 | `core/ui/src/main/res/font/` | `src/fonts/` | matched | `0f993432` | - |
-| `art/brand/stan-*.svg` | - | missing | `0f993432` | #261 |
-| `art/brand/screen-*.svg` | - | missing | `0f993432` | #261 |
+| `art/brand/stan-*.svg` | `src/components/StanArtHost.bs`, `src/images/art/` | partial | `9bac16f6` | #261 |
+| `art/brand/screen-*.svg` | `src/components/StanArt.bs`, `src/images/stan/` | partial | `0f993432` | #261 |

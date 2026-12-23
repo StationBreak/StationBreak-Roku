@@ -1,0 +1,58 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' Stan in the corner of the setup screens (Fire's StanHost and the *Cue.kt files of feature/onboarding, strings `stan_*`): for a cue name, his picture and his line. `hour` (0 to 23, local) is only
+' for the welcome greeting. Needs WelcomeCopy.bs. invalid for any other name. Fire's cheer is an animation; Roku shows the content picture.
+function StanHostModel(cue as string, hour as integer) as dynamic
+    if cue = "welcome"
+        return StanHostLook("awake", WelcomeStanLine(hour))
+    else if cue = "serverIdle"
+        return StanHostLook("awake", "WHAT'S ON TONIGHT?")
+    else if cue = "serverTesting"
+        return StanHostLook("tuning", "FIDDLING WITH THE AERIAL")
+    else if cue = "serverFound"
+        return StanHostLook("content", "THERE IT IS!")
+    else if cue = "serverFailed"
+        return StanHostLook("lost", "CAN'T PICK IT UP")
+    else if cue = "quickConnect"
+        return StanHostLook("awake", "TAKE YOUR TIME")
+    else if cue = "signInIdle"
+        return StanHostLook("awake", "PUT YOUR FEET UP")
+    else if cue = "signInBusy"
+        return StanHostLook("tuning", "ONE SEC" + chr(8230))
+    else if cue = "shrug"
+        return StanHostLook("lost", "")
+    else if cue = "signInFailed"
+        return StanHostLook("lost", "DIDN'T TAKE. AGAIN?")
+    else if cue = "signedIn"
+        return StanHostLook("awake", "STILL HERE")
+    else if cue = "librariesIn"
+        return StanHostLook("content", "YOU'RE IN!")
+    else if cue = "librariesChoosing"
+        return StanHostLook("awake", "WHAT ARE WE SHOWING?")
+    else if cue = "librariesBusy"
+        return StanHostLook("tuning", "STAND BY" + chr(8230))
+    else if cue = "librariesEmpty"
+        return StanHostLook("lost", "NOTHING ON THE SHELF")
+    else if cue = "standingBy"
+        return StanHostLook("awake", "")
+    end if
+    return invalid
+end function
+
+function StanHostLook(mood as string, line as string) as object
+    return { file: "pkg:/images/art/stan-" + mood + ".png", line: line }
+end function
+
+' Stan's cue on the library pick (Fire's librariesCue) for the picker's phase (LibraryPickerPhase*, ui/LibraryPicker.bs); `cheering` for the 2 s after it first shows.
+function StanLibrariesCue(phase as string, cheering as boolean) as string
+    if phase = "loading" or phase = "saving"
+        return "librariesBusy"
+    else if phase = "noLibraries" or phase = "loadFailed"
+        return "librariesEmpty"
+    else if phase = "saveFailed"
+        return "shrug"
+    else if cheering
+        return "librariesIn"
+    end if
+    return "librariesChoosing"
+end function

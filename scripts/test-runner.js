@@ -3252,10 +3252,27 @@ jellyfinSection(
 jellyfinSection(
   "4zl stan screens",
   "stan screens",
-  ["ui/StanScreens"],
+  ["ui/WelcomeCopy", "ui/StanScreens", "ui/StanHostCopy", "ui/LibraryPicker"],
   "stanscreens.test.brs",
   40,
 );
+
+// 261. Stan's pictures on the setup screens are in the package (the moods StanHostModel names are tested above).
+section("4zl2 setup stan art", () => {
+  record(
+    "setup Stan art is in the package",
+    [
+      "stan-awake.png",
+      "stan-tuning.png",
+      "stan-content.png",
+      "stan-lost.png",
+      "bubble.9.png",
+      "bubble-tail.png",
+    ].every((file) =>
+      fs.existsSync(path.join(root, "src", "images", "art", file)),
+    ),
+  );
+});
 
 // 262. The Signed-in screen's words (Fire's signed_in_*): ui/SignedInCopy.bs, pure.
 jellyfinSection(
@@ -7563,6 +7580,8 @@ section("6q component script closure", () => {
           (f) =>
             f !== "ChannelMark.bs" &&
             f !== "StanArt.bs" &&
+            f !== "StanArtHost.bs" &&
+            f !== "StanArtHost.xml" &&
             f !== "UserGuideQr.bs",
         )
         .every((f) => {
@@ -8500,8 +8519,8 @@ section("6t brand fonts", () => {
     roles[m[1]] = { file: m[2], size: Number(m[3]) };
   const names = Object.keys(roles);
   record(
-    "BrandFonts.bs names 16 roles, each a bundled .ttf at 20 points or more (Fire's ten-foot floor: nothing under 10 sp)",
-    names.length === 16 &&
+    "BrandFonts.bs names 17 roles, each a bundled .ttf at 20 points or more (Fire's ten-foot floor: nothing under 10 sp)",
+    names.length === 17 &&
       names.every(
         (n) =>
           /\.ttf$/.test(roles[n].file) &&
@@ -8691,6 +8710,7 @@ const sectionWeights = {
   "7n registry budget": 1,
   "7j jellyfin debug sign-in": 2,
   "7s sign-in password gate": 2,
+  "4zl2 setup stan art": 1,
   "7m jellyfin quick connect flow": 2,
   "7k debug sign-in is off by default": 1,
   "7l jellyfin snapshot fetch": 37,

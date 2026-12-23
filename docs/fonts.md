@@ -8,7 +8,7 @@ The channel draws its text in the Fire TV app's three faces (issue #260; the col
 | --- | --- | --- |
 | Manrope | `Manrope-Regular/Medium/SemiBold/Bold.ttf` (`manrope_regular/medium/semibold/bold.ttf`) | everything that is read: titles, lines, times, numbers (Fire's `GuideType.Proportional`) |
 | Space Mono Bold | `SpaceMono-Bold.ttf` (`space_mono_bold.ttf`) | the teletype flag: NOW and the Channels screen's group headings (Fire's `BroadcastType.Mono`, DESIGN.md "Flag") |
-| Ranchers | `Ranchers-Regular.ttf` (`ranchers_regular.ttf`) | the wordmark on the sign-in screen (Fire's `BroadcastType.Voice`, DESIGN.md "Name") |
+| Ranchers | `Ranchers-Regular.ttf` (`ranchers_regular.ttf`) | the wordmark on the sign-in screen, the stand-by headlines and Stan's speech (Fire's `BroadcastType.Voice`, DESIGN.md "Name") |
 
 Only the weights the channel draws are copied: Fire's four Manrope weights are all used. Nothing is converted or subset (a Roku `Font` takes a TrueType file as it is).
 
@@ -38,6 +38,7 @@ All three are SIL Open Font License 1.1, as in Fire (`core/ui/FONTS.md` there ha
 | stanHeadline | Ranchers | 156 | stand-by screen headline (`art/brand/screen-*.svg`) | the stand-by screens' headline (#261) |
 | stanStatus | Space Mono Bold | 32 | the same SVGs | the stand-by screens' status line |
 | stanDetail | Space Mono Bold | 28 | the same SVGs | the stand-by screens' detail line |
+| stanBubble | Ranchers | 44 | `StanBubble` 22 sp (`StanHost.kt`) | what Stan says on the setup screens |
 
 ## What differs from Fire, and why
 
