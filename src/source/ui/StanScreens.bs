@@ -7,9 +7,9 @@
 ' The art: tuning, no-signal and difficulties carry the rule below a two-line headline (last baseline 620); off-air carries it below a one-line headline (last baseline 545). The status and detail follow the last
 ' headline at the fixed drops of StanLayout, so the copy lands on the picture's own rule. Baselines are Fire's SVG y; the Labels are placed from them in LiveScene (unverified on a device).
 
-' The kinds, one per Fire screen: tuning, building and starting (the "please stand by" copy), offAir, trouble, noChannels, noLibraries.
+' The kinds, one per Fire screen: tuning, building and starting (the "please stand by" copy), offAir, trouble, noChannels, noLibraries; and tooSmall (#102), Roku's own.
 function StanKinds() as object
-    return ["tuning", "building", "starting", "offAir", "trouble", "noChannels", "noLibraries"]
+    return ["tuning", "building", "starting", "offAir", "trouble", "noChannels", "noLibraries", "tooSmall"]
 end function
 
 ' Where the copy sits (1920 x 1080): the left edge of the headline and of the status, the headline step and the Y of the status and detail below the last headline baseline.
@@ -37,6 +37,9 @@ function StanScreenModel(kind as string, channelNumber as dynamic, detail as dyn
         model = { art: "difficulties", headline: ["WELL, THAT'S", "NOT RIGHT"], status: "TECHNICAL DIFFICULTIES", detail: "" }
     else if kind = "noChannels"
         model = { art: "no-signal", headline: ["NOTHING ON", "THE AIR"], status: "NO CHANNELS YET", detail: "" }
+    else if kind = "tooSmall"
+        ' A channel needs about 12 hours of airable runtime, and the planner switches nothing on below 5 channels (#102).
+        model = { art: "no-signal", headline: ["NOTHING ON", "THE AIR"], status: "LIBRARY TOO SMALL FOR CHANNELS", detail: "NEEDS 5 CHANNELS, ABOUT 12 HOURS EACH" }
     else if kind = "noLibraries"
         model = { art: "no-signal", headline: ["NOTHING ON", "THE SHELF"], status: "NO LIBRARIES", detail: "" }
     end if
