@@ -124,6 +124,7 @@ function ServerFailure(reason as string) as object
         ServerError: ["The server reported a problem. Wait a moment, then try again.", "Server error", retry],
         NotFound: ["The server answered, but not with what StationBreak expected. Check the address.", "Not found", edit],
         HttpForbidden: ["The server refused this sign-in. Ask whoever runs it to check that this account and this TV are allowed.", "Forbidden", edit]
+        HttpUnauthorized: ["Wrong username or password. Check both, then sign in.", "Unauthorized", edit]
     }
     row = table.lookup(reason)
     if row = invalid

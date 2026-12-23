@@ -15,7 +15,7 @@
                         turns it into Roku's AppDialogInitiate / AppDialogComplete beacons (only before the launch beacon)
     There is NO session field: a field is readable by any component, and the session holds the token. The session is kept inside this
     component and handed on only as m.global.session = { baseUrl, token, deviceId } (what LiveScene reads), set on sign-in and to {} on sign-out.
-    Nothing here prints; a message shows a fixed text by the failure's kind, never what the server said.
+    Nothing here prints; a message, and the server screen's failed Test (ui/ServerFoundCopy.bs), show a fixed text by the failure's kind, never what the server said.
 -->
 <component name="SignInScene" extends="Group">
     <interface>

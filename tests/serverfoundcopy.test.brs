@@ -35,7 +35,7 @@ sub main()
         NotJellyfin: ["Not a Jellyfin server", "edit"], UnsupportedVersion: ["Server version too old", "edit"], ServerNotSetUp: ["Server setup not finished", "retry"], Redirected: ["Redirect not followed", "edit"],
         InvalidAddress: ["Address not valid", "edit"], TlsUntrusted: ["Certificate not trusted", "edit"], TlsHostnameMismatch: ["Certificate name mismatch", "edit"], TlsCertificateExpired: ["Certificate expired", "edit"],
         TlsCertificateNotYetValid: ["Certificate not yet valid", "edit"], TlsCertificateChanged: ["Certificate changed", "edit"], TlsHandshakeFailed: ["Secure connection failed", "edit"],
-        NotTls: ["Server did not speak TLS", "edit"], ServerError: ["Server error", "retry"], NotFound: ["Not found", "edit"], HttpForbidden: ["Forbidden", "edit"], Blank: ["Address is empty", ""]
+        NotTls: ["Server did not speak TLS", "edit"], ServerError: ["Server error", "retry"], NotFound: ["Not found", "edit"], HttpForbidden: ["Forbidden", "edit"], HttpUnauthorized: ["Unauthorized", "edit"], Blank: ["Address is empty", ""]
     }
     for each reason in expected
         failure = ServerFailure(reason)
