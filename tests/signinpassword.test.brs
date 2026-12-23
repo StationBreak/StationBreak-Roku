@@ -351,10 +351,19 @@ sub main()
     check("while testing, the screen stays with a focused Cancel", m.server.visible and m.nodes.serverErrorMessage.text = ServerTesting() and m.serverErrorButtons[0].text = ServerCancel() and m.serverErrorButtons[0].focused)
     onServerTest()
     check("Test does nothing while testing", m.calls.count() = calls + 1)
-    m.task = { parser: "publicInfo", unobserveField: sub(field)
-        end sub }
+    onKeyEvent("up", true)
+    check("up reaches the address while testing", m.serverAddress.focused)
+    onKeyEvent("down", true)
+    check("down returns to Cancel", m.serverErrorButtons[0].focused)
+    m.preset = { address: "a", username: "u", password: "p" }
+    late = m.task
     onServerErrorFirst()
+    check("Cancel drops a debug preset", m.preset = invalid)
     check("Cancel drops the check and lands on Test", m.step = "server" and m.task = invalid and m.serverTest.focused and not m.serverError.visible and m.stan.cue = "serverIdle")
+    onServerTest()
+    onServerAddress()
+    check("pressing the address while testing cancels and opens the keyboard", m.step = "address" and m.task = invalid)
+    onKeyboardClosed()
     m.attemptIndex = m.attempts.count() - 1
     onProbed(JfFail("TlsUntrusted"))
     check("a certificate failure offers Edit address alone", m.errorActions.count() = 1 and first.text = "Edit address" and not second.visible)

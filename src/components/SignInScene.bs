@@ -323,8 +323,9 @@ sub showServer()
     focusOn.setFocus(true)
 end sub
 
-' While the address is checked the server screen stays up with "Testing" and a focused Cancel (Fire's ServerScreen, phase Testing). The address and Test do nothing
-' meanwhile: they act only at step "server".
+' While the address is checked the server screen stays up with "Testing" and a focused Cancel (Fire's ServerScreen, phase Testing). A press
+' meanwhile does nothing on Test;
+' pressing the address cancels the check and opens the keyboard (Fire cancels on an edit). Also shown while a debug preset is checked.
 sub showTesting()
     showServer()
     m.step = "probe"
@@ -381,11 +382,7 @@ sub onServerErrorAction(index as integer)
         return
     end if
     if m.errorActions[index] = "cancel"
-        ' Fire: a cancelled Test lands on Test. A debug preset is dropped, as after a failed one.
-        dropTask()
-        m.preset = invalid
-        showServer()
-        m.serverTest.setFocus(true)
+        cancelTest()
     else if m.errorActions[index] = "retry"
         onAddress(m.tried)
     else
@@ -394,12 +391,23 @@ sub onServerErrorAction(index as integer)
     end if
 end sub
 
+' Fire: a cancelled Test lands on Test. A debug preset is dropped, as after a failed one.
+sub cancelTest()
+    dropTask()
+    m.preset = invalid
+    showServer()
+    m.serverTest.setFocus(true)
+end sub
+
 sub hideServer()
     m.server.visible = false
     m.title.visible = true
 end sub
 
 sub onServerAddress()
+    if m.step = "probe"
+        cancelTest()
+    end if
     if m.step = "server"
         m.step = "address"
         askText("Server address", ServerAddressHint(), false, m.typed)
@@ -1021,8 +1029,12 @@ function onKeyEvent(key as string, press as boolean) as boolean
     if press and m.step = "server" and (key = "down" or key = "up" or key = "left" or key = "right")
         return onServerKey(key)
     else if press and m.step = "probe" and (key = "down" or key = "up" or key = "left" or key = "right")
-        ' Cancel is the one thing to choose while testing.
-        m.serverErrorButtons[0].setFocus(true)
+        ' While testing: up to the address, else Cancel.
+        if key = "up"
+            m.serverAddress.setFocus(true)
+        else
+            m.serverErrorButtons[0].setFocus(true)
+        end if
         return true
     else if press and m.step = "found" and (key = "right" or key = "left")
         if key = "right"
