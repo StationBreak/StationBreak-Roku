@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    Fire's snow (Snow.kt), when the viewer chose it for a channel change: four frames of 1920 x 1080, one shown at a time, 80 ms apart. It moves only while `visible`.
+    Fire's snow (Snow.kt), when the viewer chose it for a channel change: four 480 x 270 frames drawn at 1920 x 1080, one shown at a time, 80 ms apart. It moves only while `visible`.
 -->
 <component name="SnowArt" extends="Group">
     <script type="text/brightscript" uri="pkg:/components/SnowArt.bs" />

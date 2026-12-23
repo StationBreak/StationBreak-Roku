@@ -943,7 +943,7 @@ function GuideSettingsItemsFor(withUpdate as boolean) as object
     return ["channelChange", "libraries", "userGuide", "signOut"]
 end function
 
-' The "When changing channel" row (Fire's words for its two choices) for a stored value ("stan" or "snow", ui setting channelChange).
+' The "When changing channel" row (Fire's words for its two choices, a shorter title so it fits the chip) for a stored value ("stan" or "snow", ui setting channelChange).
 function GuideChannelChangeLabel(value as string) as string
     if value = "snow" then return "Changing channel: Static"
     return "Changing channel: Stand-by card"
@@ -984,7 +984,7 @@ function GuideMenuStateAt(state as object, item as string, settings as boolean) 
     return out
 end function
 
-' The focused entry of the menu row: "channels", "libraries", "update", "userGuide", "signOut" or "exit". A state without the field is on Channels, where Fire's menu opens (GuideViewModel.back opens its sheet on Channels): never on Exit, so a stray OK on a fresh
+' The focused entry of the menu row: "channels", "channelChange", "libraries", "update", "userGuide", "signOut" or "exit". A state without the field is on Channels, where Fire's menu opens (GuideViewModel.back opens its sheet on Channels): never on Exit, so a stray OK on a fresh
 ' menu cannot leave the app. Libraries (Fire's Settings, which it opens with no grid) is never a default: the Back path sets it explicitly when there is no grid.
 function GuideMenuItem(state as object) as string
     item = state.lookup("menuItem")
