@@ -20,10 +20,9 @@ sub onCue()
     if model = invalid
         m.host.visible = false
         m.dozeTimer.control = "stop"
-        m.cue = ""
         return
     end if
-    ' A new cue wakes him; the same one set again (the sync screen's progress) does not.
+    ' A new cue wakes him; the same one set again does not, even after "" (the sync screen clears him before each update).
     if m.top.cue <> m.cue
         m.cue = m.top.cue
         m.sinceCue.Mark()
@@ -34,16 +33,21 @@ sub onCue()
     draw()
 end sub
 
-' Any key wakes him (at the next tick, within a second). roDeviceInfo counts every remote key, including those the focused node takes.
-sub onDozeTick()
+' Seconds since the last key or new cue. roDeviceInfo counts every remote key, including those the focused node takes.
+function idleSeconds() as integer
     idle = m.device.TimeSinceLastKeypress()
     cueAge = m.sinceCue.TotalSeconds()
-    if cueAge < idle then idle = cueAge
-    if StanHostAt(m.model, idle).file <> m.figure.uri then draw(idle)
+    if cueAge < idle then return cueAge
+    return idle
+end function
+
+' Any key wakes him, at the next tick (within a second).
+sub onDozeTick()
+    if StanHostAt(m.model, idleSeconds()).file <> m.figure.uri then draw()
 end sub
 
-sub draw(idle = 0 as integer)
-    model = StanHostAt(m.model, idle)
+sub draw()
+    model = StanHostAt(m.model, idleSeconds())
     m.figure.uri = model.file
     says = model.line <> ""
     m.bubble.visible = says
