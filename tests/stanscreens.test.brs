@@ -62,6 +62,10 @@ sub main()
         host = StanHostModel(StanSyncCue(pair[0]), 9)
         check("first sync " + pair[0], host <> invalid and host.line = pair[1] and host.file = "pkg:/images/art/stan-" + pair[2] + ".png")
     end for
+    sleeper = StanHostAt(StanHostModel("serverIdle", 9), 60)
+    check("after 60 s with no key he sleeps, with no line", sleeper.file = "pkg:/images/art/stan-asleep.png" and sleeper.line = "")
+    check("not before", StanHostAt(StanHostModel("serverIdle", 9), 59).file = "pkg:/images/art/stan-awake.png")
+    check("never while busy", StanHostAt(StanHostModel("firstSyncBusy", 9), 600).file = "pkg:/images/art/stan-tuning.png")
     check("an unknown cue is nothing", StanHostModel("x", 9) = invalid and StanHostModel("", 9) = invalid)
 
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"

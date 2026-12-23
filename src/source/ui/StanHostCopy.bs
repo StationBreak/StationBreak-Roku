@@ -46,7 +46,15 @@ function StanHostModel(cue as string, hour as integer) as dynamic
 end function
 
 function StanHostLook(mood as string, line as string) as object
-    return { file: "pkg:/images/art/stan-" + mood + ".png", line: line }
+    return { mood: mood, file: "pkg:/images/art/stan-" + mood + ".png", line: line }
+end function
+
+' What he shows after `idle` seconds with no key and no new cue (Fire's DozeTimer and `dozes`, SetupScaffold.kt): after 60 he sleeps, with no bubble, unless he is busy with the aerial.
+function StanHostAt(model as object, idle as integer) as object
+    if idle < 60 or model.mood = "tuning"
+        return model
+    end if
+    return StanHostLook("asleep", "")
 end function
 
 ' Stan's cue on the library pick (Fire's librariesCue) for the picker's phase (LibraryPickerPhase*, ui/LibraryPicker.bs); `cheering` for the 2 s after it first shows.
