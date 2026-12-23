@@ -6,7 +6,7 @@
     All decisions (focus, viewport, Back) are GuideModel.bs's; this draws them. 1920 x 1080, 96 px / 54 px safe margins.
 
     Fields: model (GuideBuildModel result), playingChannelId, nowSeconds, utcOffsetMinutes in; open (true opens it on the playing cell, false
-    closes it); action out: { kind: "tune" | "close" | "exit" | "signOut" | "channels" | "libraries" | "update", channelId, seq }.
+    closes it); action out: { kind: "tune" | "close" | "exit" | "signOut" | "about" | "channels" | "libraries" | "update", channelId, seq }.
 -->
 <component name="GuideOverlay" extends="Group">
     <interface>
@@ -78,9 +78,14 @@
         <Group id="gridLayer" />
         <Group id="markLayer" />
         <!-- The menu sheet (reached by Back from the playing cell, see GuideBackAction): Fire's left sheet over a 55% black scrim (Sheet.kt SHEET_SCRIM_ALPHA), its entries in a column, top to bottom:
-             Channels, Settings, then Exit; Settings opens the same sheet with its rows (Libraries, Update library, User guide, Sign out). Drawn only while the menu is open, above the grid and its marks; GuideOverlay.bs places the entries from GuideMenuItems() and GuideSettingsItems(). -->
+             About the focused channel, Channels, Settings, then Exit; Settings opens the same sheet with its rows (Libraries, Update library, User guide, Sign out). Drawn only while the menu is open, above the grid and its marks; GuideOverlay.bs places the entries from GuideMenuItems() and GuideSettingsItems(). -->
         <Rectangle id="menuScrim" translation="[0, 0]" width="1920" height="1080" color="0x0000008C" visible="false" />
         <Rectangle id="menuSheet" translation="[0, 0]" width="520" height="1080" color="0x1C1B19FF" visible="false" />
+        <Rectangle id="aboutRing" translation="[92, 216]" width="432" height="64" color="0xF3EEE3FF" visible="false" />
+        <Rectangle id="aboutChip" translation="[48, 220]" width="424" height="56" color="0x262320FF" visible="false" />
+        <Label id="aboutLabel" translation="[72, 220]" width="376" height="56" color="0xB3AB9DFF" vertAlign="center" visible="false">
+            <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="22" />
+        </Label>
         <Rectangle id="channelsRing" translation="[92, 368]" width="188" height="56" color="0xF3EEE3FF" visible="false" />
         <Rectangle id="channelsChip" translation="[96, 372]" width="180" height="48" color="0x262320FF" visible="false" />
         <Label id="channelsLabel" translation="[96, 372]" width="180" height="48" color="0xB3AB9DFF" horizAlign="center" vertAlign="center" text="Channels" visible="false">

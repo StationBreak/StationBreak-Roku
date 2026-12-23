@@ -1,12 +1,12 @@
 # Guide menu and Settings: Fire against Roku (#264)
 
-Fire (`GuideMenu.kt`, `GuideSettingsSheet.kt`, strings at the pinned Fire commit): a left sheet over the dimmed guide. The menu has About (this channel), Channels, Settings and Exit. Settings holds rows under flags: Picture, Playback, Library, Account, Family Mode, Privacy, Help. Roku: the same menu as a left sheet since #291, now Channels, Settings, Exit; Settings opens a second sheet with Libraries, Update library, User guide and Sign out (no Appearance, Picture or Family rows yet), no About.
+Fire (`GuideMenu.kt`, `GuideSettingsSheet.kt`, strings at the pinned Fire commit): a left sheet over the dimmed guide. The menu has About (this channel), Channels, Settings and Exit. Settings holds rows under flags: Picture, Playback, Library, Account, Family Mode, Privacy, Help. Roku: the same menu as a left sheet since #291, now About <channel>, Channels, Settings, Exit; Settings opens a second sheet with Libraries, Update library, User guide and Sign out (no Appearance, Picture or Family rows yet).
 
 ## Row by row
 
 | Fire row | Roku today | Status | Note |
 | --- | --- | --- | --- |
-| Menu: About (this channel) | - | partial | Same screen as #270 (channel properties); build once, open from both. The sheet is a panel of the Channels screen (action About this channel: number, kind, Tots tag, status, then the other actions); opening it from the guide menu is next. What it plays / How it runs wait on #256 |
+| Menu: About (this channel) | About <channel> | partial | Opens the channel's properties sheet (#270), a panel of the Channels screen, so Back goes to the Channels list first (Fire returns to the guide). What it plays / How it runs wait on #256 |
 | Menu: Channels | Channels chip | done | |
 | Menu: Settings (sheet) | menu sheet (#291) and Settings sheet | partial | Both sheets and the scrim are built; Back on the Settings sheet returns to the menu. The section flags (Library, Help, Account), the help line and the rest of the rows are not |
 | Appearance (Dark / Light) | dark only | not on Roku yet | Needs a light palette; Fire's light art exists (`-light` SVGs, not rendered). Decision for Phil |
