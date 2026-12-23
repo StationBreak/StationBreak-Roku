@@ -3289,7 +3289,7 @@ jellyfinSection(
   "server found copy",
   ["ui/ServerFoundCopy"],
   "serverfoundcopy.test.brs",
-  7,
+  11,
 );
 
 // 6f-1. The last channel (Roku item 6): app/LastChannel.bs, pure: the previous channel's memory, its target in the lineup and the key. Wired by LiveScene.
@@ -5995,9 +5995,18 @@ section("6j launch beacons", () => {
       /"confirm"[\s\S]*"passwordFallback"[\s\S]*closeDialog\(\)[\s\S]*stepCancelled\(\)/.test(
         body(signIn, "onChoiceDialogClosed"),
       ) &&
-      /chooseOrCancel\("Unencrypted connection"/.test(signIn) &&
+      /chooseOrCancel\(CleartextTitle\(\)/.test(signIn) &&
       /chooseOrCancel\("Quick Connect is off"/.test(signIn),
     "Back on the cleartext confirmation or the Quick Connect off dialog is not a cancel",
+  );
+  record(
+    "SignInScene lists Cancel first on the cleartext question, and only the second button accepts it (#262)",
+    /CleartextBody\(m\.address\.viaFallback\)/.test(signIn) &&
+      /\[CleartextCancel\(\), CleartextConnect\(\)\]/.test(signIn) &&
+      /m\.step = "confirm"\s*if index = 1\s*m\.acknowledgement = m\.address/.test(
+        body(signIn, "onDialogButton"),
+      ),
+    "the focused button accepts an unencrypted connection",
   );
   record(
     "SignInScene sets asking true when a dialog opens and false when signed in or cancelled",

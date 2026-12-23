@@ -26,11 +26,11 @@ Status: `matched`, `partial`, `missing` (Fire has it, Roku does not), `not-on-ro
 | `feature/onboarding/src/main/kotlin/tv/stationbreak/feature/onboarding/libraries/CollectionsRow.kt` | `src/components/LibraryPickerScene.bs`, `src/source/ui/LibraryPicker.bs` | partial | `0f993432` | #263 |
 | `feature/onboarding/src/main/kotlin/tv/stationbreak/feature/onboarding/libraries/LibrariesScreen.kt` | `src/components/LibraryPickerScene.bs`, `src/source/ui/LibraryPicker.bs` | partial | `0f993432` | #263 |
 | `feature/onboarding/src/main/kotlin/tv/stationbreak/feature/onboarding/libraries/SignedInScreen.kt` | `src/components/SignedInScene.bs`, `src/source/ui/SignedInCopy.bs` | partial | `0f993432` | #262 |
-| `feature/onboarding/src/main/kotlin/tv/stationbreak/feature/onboarding/server/CleartextDialog.kt` | `src/components/SignInScene.bs` | partial | `0f993432` | #262 |
+| `feature/onboarding/src/main/kotlin/tv/stationbreak/feature/onboarding/server/CleartextDialog.kt` | `src/components/SignInScene.bs`, `src/source/ui/ServerFoundCopy.bs` | partial | `2bb2001c` | #262 |
 | `feature/onboarding/src/main/kotlin/tv/stationbreak/feature/onboarding/server/ServerScreen.kt` | `src/components/SignInScene.bs`, `src/source/ui/ServerFoundCopy.bs` | partial | `0f993432` | #262 |
 | `feature/onboarding/src/main/kotlin/tv/stationbreak/feature/onboarding/signin/SignInScreen.kt` | `src/components/SignInScene.bs` | partial | `0f993432` | #262 |
-| `feature/onboarding/src/main/kotlin/tv/stationbreak/feature/onboarding/trust/TrustPrompt.kt` | - | missing | `0f993432` | #262 |
-| `feature/onboarding/src/main/kotlin/tv/stationbreak/feature/onboarding/trust/TrustScreen.kt` | - | missing | `0f993432` | #262 |
+| `feature/onboarding/src/main/kotlin/tv/stationbreak/feature/onboarding/trust/TrustPrompt.kt` | - | not-on-roku | `2bb2001c` | docs/certificate-trust.md |
+| `feature/onboarding/src/main/kotlin/tv/stationbreak/feature/onboarding/trust/TrustScreen.kt` | - | not-on-roku | `2bb2001c` | docs/certificate-trust.md |
 | `feature/onboarding/src/main/kotlin/tv/stationbreak/feature/onboarding/welcome/WelcomeScreen.kt` | `src/components/SignInScene.bs`, `src/source/ui/WelcomeCopy.bs` | partial | `2bb2001c` | #262 |
 | `feature/settings/src/main/kotlin/tv/stationbreak/feature/settings/ui/LibrariesSettingsScreen.kt` | `src/components/LibraryPickerScene.bs` | partial | `0f993432` | #263 |
 | `core/ui/src/main/kotlin/tv/stationbreak/core/ui/BrandColors.kt` | `src/source/ui/BrandColors.bs` | matched | `0f993432` | - |

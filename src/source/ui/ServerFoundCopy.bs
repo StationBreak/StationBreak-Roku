@@ -1,6 +1,6 @@
 ' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
 
-' The words of the server-found screen (#262), pure. Fire: feature/onboarding/.../server/ServerScreen.kt, strings server_connected_name, server_connected_version, server_connected_cleartext, server_continue,
+' The words of the server step (#262), pure: the server-found screen and, at the end, the cleartext confirmation. Fire: feature/onboarding/.../server/ServerScreen.kt, strings server_connected_name, server_connected_version, server_connected_cleartext, server_continue,
 ' server_edit_address. Shown after the address answers the public-info check (Fire's Test), before the cleartext question and the sign-in. The server's name is the server's own text: it is shown, never logged.
 
 ' Fire: server_connected_name.
@@ -40,4 +40,25 @@ end function
 ' Fire: server_edit_address.
 function ServerFoundEditAddress() as string
     return "Edit address"
+end function
+
+' The cleartext confirmation (ADR-0014). Fire: feature/onboarding/.../server/CleartextDialog.kt, strings cleartext_*. `fellBack` when https was tried first and http is the fallback. Fire's words say
+' "your password"; a release build here never sends one (Quick Connect only), and what travels in the clear is the sign-in key, so they name that.
+function CleartextTitle() as string
+    return "Connect without encryption?"
+end function
+
+function CleartextBody(fellBack as boolean) as string
+    if fellBack
+        return "StationBreak couldn" + chr(8217) + "t connect securely, so it tried http. If you continue, anyone on the network between this TV and the server could read your sign-in key."
+    end if
+    return "This address uses http, so nothing sent to it is encrypted. Anyone on the network between this TV and the server could read your sign-in key."
+end function
+
+function CleartextCancel() as string
+    return "Cancel"
+end function
+
+function CleartextConnect() as string
+    return "Connect anyway"
 end function
