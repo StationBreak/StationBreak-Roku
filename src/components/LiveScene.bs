@@ -37,6 +37,7 @@ sub init()
     m.stanStatus = m.top.findNode("stanStatus")
     m.stanDetail = m.top.findNode("stanDetail")
     m.stan = invalid
+    m.tuneCard = false
     m.pictureRect = [0, 0, 1920, 1080]
     m.syncTrack = m.top.findNode("syncTrack")
     m.syncFill = m.top.findNode("syncFill")
@@ -1693,7 +1694,10 @@ sub airNow(playing as dynamic, tuning as boolean)
     end if
     armBlockTimer(nowMs, what.nextChangeMs)
     if what.action = "play"
+        ' A tune (the viewer's channel change or a retry), not a block change: the stand-by card lies over the picture until it plays, as Fire's Tuning state.
+        m.tuneCard = tuning
         playItem(session, what, nowMs)
+        m.tuneCard = false
         return
     end if
     stopStream()
@@ -1765,6 +1769,14 @@ sub playItem(session as object, what as object, nowMs as double)
     ' Pause and seek act on this block (spec 20): its media start is where the block's start is in the media.
     m.transport = LiveTransportNew({ startMs: what.blockStartMs, endMs: what.blockEndMs, itemId: what.itemId, mediaStartOffsetMs: what.offsetMs - (nowMs - what.blockStartMs) })
     showVideo()
+    if m.tuneCard then showTuneCard()
+end sub
+
+' Stan's stand-by card over the loading picture: the first "playing" takes it away (showVideo).
+sub showTuneCard()
+    if m.channel = invalid then return
+    m.stan = StanScreenModel("tuning", m.channel.number, m.channel.name)
+    drawStan()
 end sub
 
 sub armBlockTimer(nowMs as double, changeMs as dynamic)
