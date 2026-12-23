@@ -11,8 +11,8 @@
 ' episodesWithUnknownSeries as PoolEvaluator counts them, collectionsSynced from the snapshot, no unresolved entries, filteredOut 0.
 ' Under `kidsOnly`, an unclaimed item that is not in the kids tier (KidHoldAdmits) is dropped and counted in heldOut, and the kid ceiling
 ' replaces the ladder; under `grownUp` an unclaimed item that is in the kids tier is dropped and counted in
-' madeForKidsOut. `custom` and `grownUp` also drop explicit, no-metadata and missing-series items into blockedByCeiling. All as PoolEvaluator
-' does. Approved is unrated under a ceiling on every policy but `open` (kid-hold-6, ADR-0028).
+' madeForKidsOut. `custom` and `grownUp` also drop explicit, no-metadata and missing-series items into blockedByCeiling, whatever the ceiling (an
+' evaluated pool does not: it applies no no-metadata drop, and drops explicit titles only for `grownUp` or through the ceiling's tier limit). Approved is unrated under a ceiling on every policy but `open` (kid-hold-6, ADR-0028).
 
 ' The reason of a ceiling that is not on the ladder (Leftovers.NOT_ON_LADDER).
 function LeftoversNotOnLadder() as string

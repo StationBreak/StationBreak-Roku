@@ -1829,6 +1829,18 @@ sub portTheEvaluatorFollowsTheTierLimitOfAYoungCeiling()
     end for
 end sub
 
+' grown-up-hold-16 (ADR-0028): under a ceiling a known, rated series' rating alone decides for its episodes, in both directions.
+sub portTheSeriesRatingAloneDecidesUnderACeiling()
+    mild = idOf(901)
+    strong = idOf(902)
+    episodes = [rawEpisode(1, mild, "TV-MA", []), rawEpisode(2, strong, "TV-PG", [])]
+    snap = snapshotOf(episodes, [rawSeries(mild, "TV-PG", ["Drama"], []), rawSeries(strong, "TV-MA", ["Drama"], [])])
+    for each policy in [PoolPolicyCustom(), PoolPolicyGrownUp()]
+        family = evaluate(rulesOf("", "TV-PG"), snap, policy)
+        eqNumbers("series rating decides, " + policy, numbersOf(family), [1])
+    end for
+end sub
+
 function adultOrExplicit(name as string, explicitNames as object) as string
     for each candidate in explicitNames
         if RulesStrEq(candidate, name)
@@ -1895,7 +1907,8 @@ end sub
 
 '' The `passesKidCeiling` and `customCeiling` rows of the reference's kid-hold-6 to 15 vector files at REFERENCE_COMMIT_NEXT
 ' (gen-ratings.js, generateTierRows; their tier and rating-map rows run in sections 4n9d and 4n9e). Where a later file supersedes a
-' row, the newer answer is given here: kid-hold-10 makes a bare 6 level 2, and grown-up-hold-16 lets the series rating alone decide.
+' row, the newer answer is given here: kid-hold-10 makes a bare 6 level 2, and grown-up-hold-16 (ADR-0028, owner decision 2026-12-01: no second
+' check of the episode's own rating) lets the series rating alone decide.
 sub ceilingVectors()
     newer = {
         "6 bare 6 under TV-Y7": false,
@@ -1907,6 +1920,8 @@ sub ceilingVectors()
     }
     newer.setModeCaseSensitive()
     moved = 0
+    eqInt("the reference's kid ceiling rows", RefKidCeilingRows().count(), 29)
+    eqInt("the reference's custom ceiling rows", RefCustomCeilingRows().count(), 73)
     for each row in RefKidCeilingRows()
         want = row.passes
         if newer.doesExist(row.from + " " + row.name)
@@ -2125,6 +2140,7 @@ sub main()
     begin(own, "port: a very long rating is unknown and cheap") : portAVeryLongRatingIsUnknownAndCheap()
     begin(own, "port: an unknown or missing rating is adult") : portAnUnknownOrMissingRatingIsAdultWhateverElseTheTitleSays()
     begin(own, "port: the evaluator follows the tier limit of a young ceiling") : portTheEvaluatorFollowsTheTierLimitOfAYoungCeiling()
+    begin(own, "port: the series rating alone decides under a ceiling") : portTheSeriesRatingAloneDecidesUnderACeiling()
     begin(own, "port: the veto tags and genres send a title up") : portTheVetoTagsAndGenresSendATitleUpEvenWithKidsEvidence()
     begin(own, "port: Approved and the policy are fail closed") : portTheApprovedRuleAndThePolicyAreFailClosed()
     begin(own, "port: the rating facts carry the level") : portTheRatingFactsCarryTheLevel()
