@@ -103,6 +103,7 @@
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfSession.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfSignIn.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfSnapshotFetch.bs" />
+    <script type="text/brightscript" uri="pkg:/source/app/SnapshotDelta.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/SnapshotCache.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/SnapshotCacheKept.bs" />
     <script type="text/brightscript" uri="pkg:/source/platform/SnapshotCacheFile.bs" />

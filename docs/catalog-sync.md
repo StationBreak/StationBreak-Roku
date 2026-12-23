@@ -232,3 +232,7 @@ Roku's storage (file system reference): `tmp:/` is cleared when the channel exit
 - **Limits.** A text over 8 million characters is not kept. Write goes to a second file renamed over the first (delete old, rename). Sign-out deletes the file.
 - **Not in this change.** The lineup build (about 98 s, candidates about 88 s) still runs on every launch. A background refresh that the scene then rejects (a big drop) is kept anyway; the at-once refresh on the next launch corrects it.
 - **Device check still to do** (#258): that `cachefs:/` survives an app relaunch, the file's size for a large library, and read/parse time. The headless tests use a stand-in file system.
+
+## The refresh over what is kept (#74)
+A background refresh (the 6 h tick and Update library) that finds the kept library reads each library's series and item ids, and only the series and items saved since that read began (less 10 minutes). Collections are still read in full, as Fire re-lists them every 6 h. `app/SnapshotDelta.bs` puts the two together and the snapshot is built as before. On any doubt (an id listed and never read, an id in two libraries, an empty listing, more than 200 by-id series) the walk starts again in full. A removal is believed from one complete listing, as the full walk believes one read. Not measured on a stick; #405 lists what is still open.
+

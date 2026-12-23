@@ -23,6 +23,20 @@ function SnapshotCacheMaxChars() as integer
     return 8000000
 end function
 
+' What a refresh asks for changes since, for a read that began at `savedAtMs`: seconds since the Unix epoch, ten minutes early (Fire's margin, for the two
+' clocks and writes in flight). Invalid for anything that is not a time after 1970 and before 2038.
+function SnapshotCacheSince(savedAtMs as dynamic) as dynamic
+    split = SnapshotCacheSplit(savedAtMs)
+    if split = invalid
+        return invalid
+    end if
+    seconds = PoolFloorSmall((0# + savedAtMs) / 1000#) - 600#
+    if seconds < 0# or seconds > 2147483647#
+        return invalid
+    end if
+    return SnapshotCacheInt(seconds)
+end function
+
 ' The key of the kept text for this account and choice, or invalid when there is none to be had (see the header).
 function SnapshotCacheKeyOf(serverId as dynamic, userId as dynamic, choice as dynamic) as dynamic
     if not PoolIsText(serverId) or not PoolIsText(userId)

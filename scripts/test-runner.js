@@ -4198,6 +4198,7 @@ jellyfinSection(
     "core/GroupCollections",
     "core/EpochPool",
     "core/LibraryDefaults",
+    "app/SnapshotDelta",
     "jellyfin/JfAddress",
     "jellyfin/JfAuth",
     "jellyfin/JfErrors",

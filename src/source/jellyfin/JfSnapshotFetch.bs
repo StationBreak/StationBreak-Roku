@@ -4,6 +4,11 @@
 '   JfSnapshotStart(session, choice) -> a step   `choice`: the stored library choice { state, ids } (LibraryChoiceReadState), passed through to LibrariesToRead
 '   JfSnapshotStep(state, result)   -> a step
 '
+' A REFRESH OVER WHAT IS KEPT (#74, Fire ADR-0015). JfSnapshotStart(session, choice, kept, since), `kept` the raw lists of the last read and `since` when it began
+' (seconds since the Unix epoch, less the margin): for each library the series and item IDS and only the series and items saved since; the collections are read in
+' full, as Fire re-lists them every 6 h; app/SnapshotDelta.bs puts the two together. On ANY doubt the step is { kind: "rewalk" } and the caller starts again without
+' `kept`: an id listed and never read, an id in two libraries, a listing the delta does not believe, more by-id series than the lookup cap.
+'
 ' A STEP is one of
 '   { kind: "request", request, parser, args, state }  run `request` (a JfRequests.bs description), read the answer with the parser
 '                                                      named `parser` and `args` (JfTransportParse.bs: JfParseAnswer), and call
@@ -160,7 +165,7 @@ end function
 
 ' ---------------------------------------------------------------------------------------------------------------- start
 
-function JfSnapshotStart(session as dynamic, choice as dynamic) as object
+function JfSnapshotStart(session as dynamic, choice as dynamic, kept = invalid as dynamic, since = invalid as dynamic) as object
     if type(session) <> "roAssociativeArray"
         return JfSnapFail(JfFail("Unknown"))
     end if
@@ -171,8 +176,11 @@ function JfSnapshotStart(session as dynamic, choice as dynamic) as object
     state = {
         phase: "libraries", userId: userId, choice: choice, requests: 0, libs: [], libIndex: 0, items: [], series: [], boxes: [], collections: [],
         members: [], boxIndex: 0, hidden: [], hiddenIndex: 0, page: { start: 0, total: invalid }, declaredItems: 0, declaredSeries: 0,
-        declaredCollections: 0, declaredMembers: 0, bytes: 0
+        declaredCollections: 0, declaredMembers: 0, declaredChangedSeries: 0, declaredChangedItems: 0, bytes: 0, delta: invalid
     }
+    if kept <> invalid and since <> invalid
+        state.delta = { kept: kept, since: since, itemIds: {}, seriesIds: [], items: [], series: [], absent: {} }
+    end if
     return JfSnapAsk(state, JfReqLibraries(), "libraries", {})
 end function
 
@@ -203,6 +211,12 @@ function JfSnapshotStep(state as dynamic, result as dynamic, bytes as dynamic) a
         return JfSnapOnMembers(state, value)
     else if JfSame(phase, "hidden")
         return JfSnapOnHidden(state, value)
+    else if JfSame(phase, "seriesIds") or JfSame(phase, "itemIds")
+        return JfSnapOnIds(state, value)
+    else if JfSame(phase, "changedSeries")
+        return JfSnapOnChangedSeries(state, value)
+    else if JfSame(phase, "changedItems")
+        return JfSnapOnChangedItems(state, value)
     end if
     return JfSnapFail(JfFail("Unknown"))
 end function
@@ -238,9 +252,189 @@ function JfSnapStartLibrary(state as object) as object
     if state.libIndex >= state.libs.count()
         return JfSnapStartCollections(state)
     end if
+    if state.delta <> invalid
+        return JfSnapStartListing(state, "seriesIds")
+    end if
     state.phase = "series"
     window = JfSnapBeginPaging(state)
     return JfSnapAsk(state, JfReqLibrarySeries(state.libs[state.libIndex].id, window.startIndex, window.limit), "seriesPage", window)
+end function
+
+' One of a refresh's four listings of the current library, from its first page.
+function JfSnapStartListing(state as object, phase as string) as object
+    state.phase = phase
+    window = JfSnapBeginPaging(state)
+    return JfSnapAskListing(state, window)
+end function
+
+function JfSnapAskListing(state as object, window as object) as object
+    id = state.libs[state.libIndex].id
+    if JfSame(state.phase, "seriesIds")
+        return JfSnapAsk(state, JfReqLibrarySeriesIds(id, window.startIndex, window.limit), "idsPage", window)
+    else if JfSame(state.phase, "itemIds")
+        return JfSnapAsk(state, JfReqLibraryItemIds(id, window.startIndex, window.limit), "idsPage", window)
+    else if JfSame(state.phase, "changedSeries")
+        return JfSnapAsk(state, JfReqLibrarySeries(id, window.startIndex, window.limit, state.delta.since), "seriesPage", window)
+    end if
+    return JfSnapAsk(state, JfReqLibraryItems(id, window.startIndex, window.limit, state.delta.since), "itemsPage", { libraryId: id, startIndex: window.startIndex, limit: window.limit })
+end function
+
+function JfSnapOnIds(state as object, value as dynamic) as object
+    if type(value) <> "roAssociativeArray" or type(value.ids) <> "roArray"
+        return JfSnapFail(JfFail("NotJellyfin"))
+    end if
+    isItems = JfSame(state.phase, "itemIds")
+    key = "declaredSeries"
+    if isItems
+        key = "declaredItems"
+    end if
+    if not JfSnapDeclare(state, key, value.totalCount)
+        return JfSnapFail(JfFail("ServerError"))
+    end if
+    if isItems
+        id = state.libs[state.libIndex].id
+        if state.delta.itemIds.lookup(id) = invalid
+            state.delta.itemIds[id] = []
+        end if
+        state.delta.itemIds[id].append(value.ids)
+        if state.delta.itemIds[id].count() > JfMaxTotalItems()
+            return JfSnapFail(JfFail("ServerError"))
+        end if
+    else
+        state.delta.seriesIds.append(value.ids)
+        if state.delta.seriesIds.count() > JfMaxTotalItems()
+            return JfSnapFail(JfFail("ServerError"))
+        end if
+    end if
+    advance = JfSnapAdvance(state, value.totalCount, value.ids.count())
+    if not advance.ok
+        return JfSnapFail(advance)
+    end if
+    if advance.value <> invalid
+        return JfSnapAskListing(state, advance.value)
+    end if
+    if isItems
+        return JfSnapStartListing(state, "changedSeries")
+    end if
+    return JfSnapStartListing(state, "itemIds")
+end function
+
+function JfSnapOnChangedSeries(state as object, value as dynamic) as object
+    if type(value) <> "roAssociativeArray" or type(value.series) <> "roArray"
+        return JfSnapFail(JfFail("NotJellyfin"))
+    end if
+    if not JfSnapDeclare(state, "declaredChangedSeries", value.totalCount)
+        return JfSnapFail(JfFail("ServerError"))
+    end if
+    state.delta.series.append(value.series)
+    if state.delta.series.count() > JfMaxTotalItems()
+        return JfSnapFail(JfFail("ServerError"))
+    end if
+    advance = JfSnapAdvance(state, value.totalCount, value.series.count())
+    if not advance.ok
+        return JfSnapFail(advance)
+    end if
+    if advance.value <> invalid
+        return JfSnapAskListing(state, advance.value)
+    end if
+    return JfSnapStartListing(state, "changedItems")
+end function
+
+function JfSnapOnChangedItems(state as object, value as dynamic) as object
+    if type(value) <> "roAssociativeArray" or type(value.items) <> "roArray"
+        return JfSnapFail(JfFail("NotJellyfin"))
+    end if
+    if not JfSnapDeclare(state, "declaredChangedItems", value.totalCount)
+        return JfSnapFail(JfFail("ServerError"))
+    end if
+    state.delta.items.append(value.items)
+    if state.delta.items.count() > JfMaxTotalItems()
+        return JfSnapFail(JfFail("ServerError"))
+    end if
+    advance = JfSnapAdvance(state, value.totalCount, value.items.count())
+    if not advance.ok
+        return JfSnapFail(advance)
+    end if
+    if advance.value <> invalid
+        return JfSnapAskListing(state, advance.value)
+    end if
+    state.libIndex = state.libIndex + 1
+    return JfSnapStartLibrary(state)
+end function
+
+' The series a refresh has to read by id: named by a changed item or a kept one still listed, and in no series listing or changed page.
+function JfSnapDeltaHiddenIds(state as object) as object
+    known = SnapshotDeltaSet(state.delta.seriesIds)
+    for each entry in state.delta.series
+        known[entry.id] = true
+    end for
+    listed = {}
+    for each libraryId in state.delta.itemIds
+        listed.append(SnapshotDeltaSet(state.delta.itemIds[libraryId]))
+    end for
+    named = []
+    for each item in state.delta.items
+        named.push(item)
+    end for
+    for each item in state.delta.kept.items
+        if listed.doesExist(item.id)
+            named.push(item)
+        end if
+    end for
+    out = []
+    for each item in named
+        sid = item.seriesId
+        if JfIsText(sid)
+            if not known.doesExist(sid)
+                known[sid] = true
+                out.push(sid)
+            end if
+        end if
+    end for
+    return out
+end function
+
+' Puts the listings and changed records over the kept lists into `state` (items, series, collections), or false when a full walk is needed.
+function JfSnapApplyDelta(state as object) as boolean
+    seen = {}
+    for each libraryId in state.delta.itemIds
+        for each id in state.delta.itemIds[libraryId]
+            if seen.doesExist(id)
+                return false
+            end if
+            seen[id] = true
+        end for
+    end for
+    series = []
+    for each one in state.delta.kept.series
+        if not state.delta.absent.doesExist(one.id)
+            series.push(one)
+        end if
+    end for
+    ' Every collection was just read, so none of the kept ones takes part.
+    boxIds = []
+    for each entry in state.collections
+        boxIds.push(entry.id)
+    end for
+    changedSeries = []
+    changedSeries.append(state.delta.series)
+    changedSeries.append(state.series)
+    applied = SnapshotDeltaApply({ items: state.delta.kept.items, series: series, collections: [] }, { itemIds: state.delta.itemIds, seriesIds: state.delta.seriesIds, collectionIds: boxIds, items: state.delta.items, series: changedSeries, collections: state.collections })
+    if not applied.ok
+        return false
+    end if
+    if applied.missing.items.count() > 0 or applied.missing.collections.count() > 0
+        return false
+    end if
+    for each id in applied.missing.series
+        if not state.delta.absent.doesExist(id)
+            return false
+        end if
+    end for
+    state.items = applied.raw.items
+    state.series = applied.raw.series
+    state.collections = applied.raw.collections
+    return true
 end function
 
 function JfSnapOnSeries(state as object, value as dynamic) as object
@@ -384,13 +578,26 @@ end function
 
 function JfSnapStartHidden(state as object) as object
     state.phase = "hidden"
-    state.hidden = JfSnapHiddenIds(state)
+    if state.delta <> invalid
+        state.hidden = JfSnapDeltaHiddenIds(state)
+        ' By-id series are read again on every refresh (they are in no listing), so past the cap the full walk, which leaves the rest out, is the honest read.
+        if state.hidden.count() > JfSnapshotHiddenLookups()
+            return { kind: "rewalk" }
+        end if
+    else
+        state.hidden = JfSnapHiddenIds(state)
+    end if
     state.hiddenIndex = 0
     return JfSnapNextHidden(state)
 end function
 
 function JfSnapNextHidden(state as object) as object
     if state.hiddenIndex >= state.hidden.count()
+        if state.delta <> invalid
+            if not JfSnapApplyDelta(state)
+                return { kind: "rewalk" }
+            end if
+        end if
         return JfSnapFinish(state)
     end if
     id = state.hidden[state.hiddenIndex]
@@ -407,6 +614,8 @@ function JfSnapOnHidden(state as object, value as dynamic) as object
         end if
     else if value <> invalid
         return JfSnapFail(JfFail("NotJellyfin"))
+    else if state.delta <> invalid
+        state.delta.absent[asked] = true
     end if
     state.hiddenIndex = state.hiddenIndex + 1
     return JfSnapNextHidden(state)
