@@ -82,8 +82,8 @@
              About the focused channel, Channels, Settings, then Exit; Settings opens the same sheet with its rows (Libraries, Update library, User guide, Sign out). Drawn only while the menu is open, above the grid and its marks; GuideOverlay.bs places the entries from GuideMenuItems() and GuideSettingsItems(). -->
         <Rectangle id="menuScrim" translation="[0, 0]" width="1920" height="1080" color="0x0000008C" visible="false" />
         <Rectangle id="menuSheet" translation="[0, 0]" width="520" height="1080" color="0x262320FF" visible="false" />
-        <!-- Fire's sheet edge: a 1 dp rule on the side facing the guide. -->
-        <Rectangle id="menuEdge" translation="[520, 0]" width="2" height="1080" color="0x3D3832FF" visible="false" />
+        <!-- Fire's sheet edge: a 1 dp rule on the side facing the guide. It stops above the hint row, which runs wider than the sheet. -->
+        <Rectangle id="menuEdge" translation="[520, 0]" width="2" height="960" color="0x3D3832FF" visible="false" />
         <Rectangle id="aboutRing" translation="[92, 216]" width="432" height="64" color="0xE8642CFF" visible="false" />
         <Rectangle id="aboutChip" translation="[48, 220]" width="424" height="56" color="0x262320FF" visible="false" />
         <Label id="aboutLabel" translation="[72, 220]" width="376" height="56" color="0xF3EEE3FF" vertAlign="center" visible="false">
