@@ -17,8 +17,8 @@
 '
 ' POLICIES (ADR-0019, ADR-0020, ADR-0028; the app's narrowing, not rules-format behaviour, PoolPolicy.bs). After the exclusions, under
 ' `kidsOnly` an item must also be in the kids tier (KidHoldAdmits) and within the kid ceiling in place of the ladder; under `grownUp` it
-' must not be something a kid channel could take (GrownUpHold.bs: the kids tier), and the ladder applies as usual, with Approved unrated;
-' `custom` is the evaluation with Approved unrated under a ceiling and no hold. `open` is exactly the rules-format evaluation (the reference
+' must not be something a kid channel could take (the kids tier) or explicit (GrownUpHold.bs). `grownUp` and `custom` compare a ceiling with the
+' mapped level of one rating (CeilingCheck.bs), and under a ceiling up to TV-14 apply its tier limit. `open` is exactly the rules-format evaluation (the reference
 ' the pool vectors hold; no app channel runs under it). The checks keep the reference's order: sources,
 ' exclusions, the policy hold, the filters, the ceiling. The `genres`, `years` and `kind` filters apply after the hold.
 '

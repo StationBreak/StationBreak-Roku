@@ -20,7 +20,7 @@
 '   unrated  the ASCII upper-cased, Kotlin-trimmed text when the rating is text, is not blank, is not on the ladder and is at
 '            most 9 characters (the longest unrated spelling, "NOT RATED"); invalid otherwise, which matches no spelling.
 
-'' The facts of `rating` (text or invalid; any other value is "bad"). A library has few distinct ratings and the rating map is slow, so the
+' The facts of `rating` (text or invalid; any other value is "bad"). A library has few distinct ratings and the rating map is slow, so the
 ' facts of each short one are worked out once per component and kept in `m`: READ-ONLY for every caller.
 function RatingFactsOf(rating as dynamic) as object
     if rating = invalid or not RatingIsString(rating)

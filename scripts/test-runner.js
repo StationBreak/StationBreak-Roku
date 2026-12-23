@@ -1581,7 +1581,7 @@ section("4n6 lineup model, kid status and leftovers", () => {
       LineupDayTest: 5,
       LibraryNamesTest: 3,
       KidStatusTest: 9,
-      LeftoversTest: 13,
+      LeftoversTest: 15,
       Port: 12,
     };
     const counted =

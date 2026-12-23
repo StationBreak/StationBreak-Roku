@@ -7,7 +7,7 @@
 ' either: an item whose effective rating, or whose known series' rating, is `Approved` fails every ceiling, as NR, Passed and no rating
 ' already do. The reference evaluation (the pool vectors) keeps it at rank 0.
 
-'' `entry` is an item of the snapshot, `series` its series from the snapshot or invalid, `maxRating` the ceiling or invalid. The ratings
+' `entry` is an item of the snapshot, `series` its series from the snapshot or invalid, `maxRating` the ceiling or invalid. The ratings
 ' are read from the rating facts (RatingFacts.bs, worked out once per item and per series), so a long rating is not reprocessed for every
 ' episode of its series. With `approvedIsUnrated` false the answers are those of RatingMovieEligible and RatingEpisodeEligible
 ' (Rating.bs), which the rating vectors pin; with it true (every app channel) the mapped level of one rating decides (grown-up-hold-16):

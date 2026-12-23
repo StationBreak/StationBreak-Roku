@@ -6,6 +6,8 @@
 ' ADR-0026), `grown-up-hold-4` with `kid-hold-5` (an episode of a rated series follows the series rating), and `grown-up-hold-5` with
 ' `kid-hold-6` (ADR-0028): it drops exactly the kids tier, and `grown-up-hold-6` with `kid-hold-7` (ADR-0029): the same gate, on a kids tier that the
 ' bump list narrows.
+' `grown-up-hold-7` to `grown-up-hold-16` move with `kid-hold-8` to `kid-hold-15`: the explicit tier, the young-ceiling tier limit, the no-metadata
+' drop and one rating for every app ceiling (ADR-0028 addenda).
 function GrownUpHoldVersionName() as string
     return "grown-up-hold-16"
 end function

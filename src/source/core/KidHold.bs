@@ -305,7 +305,7 @@ function KidHoldAdmits(hold as object, entry as object, series as dynamic) as bo
     return RulesStrEq(KidHoldTierOf(hold, entry, series), KidHoldTierKids())
 end function
 
-'' The tier of `entry` (ADR-0028), with `series` its series from the snapshot (invalid when it has none or the snapshot lacks it): "kids", "family",
+' The tier of `entry` (ADR-0028), with `series` its series from the snapshot (invalid when it has none or the snapshot lacks it): "kids", "family",
 ' "teen", "adult" or "explicit". Every title is in exactly one, and a rejection only moves it up. Unrated and unknown ratings are adult.
 ' The rating is KidHoldDecisiveLevel; tags and genres are the entry's and its known series', tidied (NoiseTidy.bs).
 '   explicit  an explicit rating, genre or tag on the entry or its series, whatever else (kid-hold-8).
@@ -423,7 +423,7 @@ function KidHoldIsKidRated(entry as object, series as dynamic) as boolean
     return level >= 0 and level <= KidHoldKidLevel()
 end function
 
-'' Whether a tag or genre of `entry` or of its known series is in the explicit tags or the adult genres: the veto of the adult tier.
+' Whether a tag or genre of `entry` or of its known series is in the explicit tags or the adult genres: the veto of the adult tier.
 function KidHoldIsAdultNamed(hold as object, entry as object, series as dynamic) as boolean
     return KidHoldHasAny(hold.explicitTags, "tidyTags", entry, series) or KidHoldHasAny(hold.adultGenres, "tidyGenres", entry, series)
 end function

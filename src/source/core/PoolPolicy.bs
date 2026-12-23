@@ -9,8 +9,8 @@ function PoolPolicyOpen() as string
     return "open"
 end function
 
-' A custom channel outside the Kids band: the rules-format evaluation, except that under a ceiling `Approved` is unrated and fails it
-' (`kid-hold-6`, ADR-0028).
+' A custom channel outside the Kids band: the rules-format evaluation, except that a ceiling reads the mapped level (`Approved` has none) and a
+' ceiling up to TV-14 also applies its tier limit (GrownUpTierLimit). With a higher ceiling or none it takes every title, explicit ones too, as Fire does.
 function PoolPolicyCustom() as string
     return "custom"
 end function

@@ -442,7 +442,7 @@ sub seriesLevelMatchesTheSameLists()
     isFalse("Drama", KidHoldIsSeriesMadeForKids(m.hold, show(invalid, ["Drama"], [])))
 end sub
 
-sub theVersionIsKidHoldSeven()
+sub theVersionIsKidHoldFifteen()
     eqStr("the version name", KidHoldVersionName(), "kid-hold-15")
 end sub
 
@@ -1985,7 +1985,7 @@ sub main()
     begin(kid, "aLiveActionFamilyGFilmIsNot") : aLiveActionFamilyGFilmIsNot()
     begin(kid, "animatedWithoutFamilyIsNot") : animatedWithoutFamilyIsNot()
     begin(kid, "seriesLevelMatchesTheSameLists") : seriesLevelMatchesTheSameLists()
-    begin(kid, "theVersionIsKidHoldSeven") : theVersionIsKidHoldSeven()
+    begin(kid, "theVersionIsKidHoldFifteen") : theVersionIsKidHoldFifteen()
     begin(kid, "theManifestIsFrozenUnderItsVersionName") : theManifestIsFrozenUnderItsVersionName()
     begin(kid, "theStudioListIsFrozenUnderItsVersionName") : theStudioListIsFrozenUnderItsVersionName()
     begin(kid, "theAnimationStudiosFollowTheChannelAndLabelStudios") : theAnimationStudiosFollowTheChannelAndLabelStudios()

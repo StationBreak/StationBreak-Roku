@@ -792,8 +792,28 @@ sub aHeldLeftoversEpisodeOfAnUnknownSeriesIsHeldOutAndNotCountedUnknown()
     eqInt("blocked by the ceiling", result.counts.blockedByCeiling, 0)
 end sub
 
+' kid-hold-8: no leftovers pool under an app policy takes an explicit title, a title with no metadata or an episode whose series is missing.
+sub theLeftoversHoldExplicitBareAndSeriesLessTitles()
+    snap = snapshotOf([movie(1, { officialRating: "XXX" }), movie(2, {}), episode(3, 16, { officialRating: "PG" }), movie(4, { officialRating: "R", tags: ["x-rated"] }), movie(5, { officialRating: "PG" })], [], [])
+    for each policy in [PoolPolicyCustom(), PoolPolicyGrownUp()]
+        result = pool(snap, {}, invalid, policy)
+        eqList("the items under " + policy, idsOf(result.items), idList([5]))
+        eqInt("blocked under " + policy, result.counts.blockedByCeiling, 4)
+    end for
+    eqList("open takes them all", idsOf(pool(snap, {}, invalid, PoolPolicyOpen()).items), idList([1, 2, 3, 4, 5]))
+end sub
+
+' grown-up-hold-9: under a young ceiling only that band's tiers, so PG horror (teen) stays out of a PG channel.
+sub theLeftoversFollowTheTierLimitOfAYoungCeiling()
+    snap = snapshotOf([movie(1, { officialRating: "PG", genres: ["Horror"] }), movie(2, { officialRating: "PG", genres: ["Drama"] })], [], [])
+    for each policy in [PoolPolicyCustom(), PoolPolicyGrownUp()]
+        eqList("PG under " + policy, idsOf(pool(snap, {}, "PG", policy).items), idList([2]))
+        eqList("TV-14 under " + policy, idsOf(pool(snap, {}, "TV-14", policy).items), idList([1, 2]))
+    end for
+end sub
+
 sub aGrownUpLeftoversPolicyDropsChildrensRatedItemsAndCountsThemApart()
-    snap = snapshotOf([movie(1, { officialRating: "TV-Y", genres: ["Kids"] }), movie(2, { officialRating: "PG" }), movie(3, {})], [], [])
+    snap = snapshotOf([movie(1, { officialRating: "TV-Y", genres: ["Kids"] }), movie(2, { officialRating: "PG" }), movie(3, { genres: ["Drama"] })], [], [])
     result = pool(snap, {}, invalid, PoolPolicyGrownUp())
     eqList("the items", idsOf(result.items), idList([2, 3]))
     eqInt("made for kids out", result.counts.madeForKidsOut, 1)
@@ -1118,6 +1138,8 @@ sub main()
     begin(leftoversGroup, "aCeilingOffTheLadderIsRefusedLikeThePoolEvaluator") : aCeilingOffTheLadderIsRefusedLikeThePoolEvaluator()
     begin(leftoversGroup, "aHeldLeftoversChannelDropsGrownUpItemsAndKeepsKidsItemsUnderTheCeiling") : aHeldLeftoversChannelDropsGrownUpItemsAndKeepsKidsItemsUnderTheCeiling()
     begin(leftoversGroup, "aHeldLeftoversEpisodeOfAnUnknownSeriesIsHeldOutAndNotCountedUnknown") : aHeldLeftoversEpisodeOfAnUnknownSeriesIsHeldOutAndNotCountedUnknown()
+    begin(leftoversGroup, "theLeftoversHoldExplicitBareAndSeriesLessTitles") : theLeftoversHoldExplicitBareAndSeriesLessTitles()
+    begin(leftoversGroup, "theLeftoversFollowTheTierLimitOfAYoungCeiling") : theLeftoversFollowTheTierLimitOfAYoungCeiling()
     begin(leftoversGroup, "aGrownUpLeftoversPolicyDropsChildrensRatedItemsAndCountsThemApart") : aGrownUpLeftoversPolicyDropsChildrensRatedItemsAndCountsThemApart()
     begin(leftoversGroup, "theGrownUpLeftoversDropsOnlyWhatAKidChannelCouldTake") : theGrownUpLeftoversDropsOnlyWhatAKidChannelCouldTake()
     begin(leftoversGroup, "theGrownUpLeftoversKeepsUnratedAnimatedFamilyAndKidStudioTitlesNoKidChannelCanTake") : theGrownUpLeftoversKeepsUnratedAnimatedFamilyAndKidStudioTitlesNoKidChannelCanTake()

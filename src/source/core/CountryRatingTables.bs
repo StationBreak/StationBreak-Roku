@@ -19,7 +19,7 @@ function CountryRatingExempt() as object
     return ["E", "EXEMPT"]
 end function
 
-' The highest age of each level up to 16 (kid-hold-14, #1006); an age above the last is 18 (level 6), so 17 is level 6. NOTE: RatingMap.bs's RatingMapAgeCeilings() still ends at 17 (kid-hold-7: 17 is level 5); the
+' The highest age of each level up to 16 (kid-hold-14, #1006); an age above the last is 18 (level 6), so 17 is level 6.
 ' rating map of slice 1b reads CountryRatingAgeRung, not that list, so there is one rung table.
 function CountryRatingAgeCeilings() as object
     return [0, 7, 10, 13, 14, 16]
