@@ -3476,6 +3476,7 @@ section("4zf7 curation", () => {
       [
         ...files,
         path.join(root, "tests", "pool.helpers.brs"),
+        path.join(root, "tests", "curation.helpers.brs"),
         path.join(root, "tests", "curation.test.brs"),
       ],
       { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
@@ -3494,6 +3495,82 @@ section("4zf7 curation", () => {
     );
   } catch (e) {
     record("curation", false, `${e.stdout ?? ""}${e.message}`.slice(0, 2000));
+  }
+});
+
+// 4zf8. The curation's selection (#256): core/CurationSelection.bs; not wired until the planner is.
+section("4zf8 selection", () => {
+  try {
+    const staging = path.join(root, "out", ".roku-deploy-staging", "source");
+    const names = [
+      ...[
+        "StrictJson",
+        "StrictJsonBytes",
+        "CanonicalId",
+        "U64",
+        "Primitives",
+        "U64Decimal",
+        "Seeds",
+        "Epochs",
+        "NameFold",
+        "StudioFold2",
+        "Rating",
+        "RulesVocabulary",
+        "RulesFields",
+        "RulesSources",
+        "RulesFilters",
+        "RulesTiming",
+        "RulesOrdering",
+        "StudioFold2Gate",
+        "RulesDecode",
+        "SpreadDayEnd",
+        "RulesReader",
+        "RuleSnapshot",
+        "NameMatch",
+      ],
+      ...holdCoreFiles,
+      "Theme",
+      "CurationTables",
+      "Titles",
+      "Timeline",
+      "EpochPool",
+      "SchedSettings",
+      "SourceMatcher",
+      "Orderings",
+      "Recipe",
+      "FitScore",
+      "CurationDefaults",
+      "CurationLanes",
+      "Curation",
+      "CurationSelection",
+    ];
+    const files = [...new Set(names)].map((f) =>
+      path.join(staging, "core", `${f}.brs`),
+    );
+    const out = execFileSync(
+      path.join(root, "node_modules", ".bin", "brs"),
+      [
+        ...files,
+        path.join(root, "tests", "pool.helpers.brs"),
+        path.join(root, "tests", "curation.helpers.brs"),
+        path.join(root, "tests", "selection.test.brs"),
+      ],
+      { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
+    );
+    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+    const ran = done !== null ? Number(done[1]) : 0;
+    const ok =
+      done !== null &&
+      Number(done[2]) === 0 &&
+      ran >= 96 &&
+      !out.includes("FAIL");
+    record(
+      "selection",
+      ok,
+      ok ? "" : `ran ${ran}: ${out.trim().slice(0, 4000)}`,
+    );
+  } catch (e) {
+    record("selection", false, `${e.stdout ?? ""}${e.message}`.slice(0, 2000));
   }
 });
 
@@ -8854,6 +8931,7 @@ section("6t brand fonts", () => {
 });
 
 const sectionWeights = {
+  "4zf8 selection": 120,
   "4zf7 curation": 60,
   "4zf6 fit score": 1,
   "4zf5 titles": 30,
