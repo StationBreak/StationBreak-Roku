@@ -8,6 +8,19 @@
 
 sub init()
     m.status = m.top.findNode("status")
+    m.title = m.top.findNode("title")
+    m.server = m.top.findNode("server")
+    m.serverAddress = m.top.findNode("serverAddress")
+    m.serverTest = m.top.findNode("serverTest")
+    m.serverAddress.observeField("buttonSelected", "onServerAddress")
+    m.serverTest.observeField("buttonSelected", "onServerTest")
+    m.top.findNode("serverStep").text = ServerStepMarker()
+    m.top.findNode("serverHeadline").text = ServerHeadline()
+    m.top.findNode("serverHelp").text = ServerHelp()
+    m.top.findNode("serverLabel").text = ServerAddressLabel()
+    m.serverTest.text = ServerTest()
+    ' The address as typed, kept while the sign-in runs so a failed Test does not lose it.
+    m.typed = ""
     m.stan = m.top.findNode("stan")
     m.welcome = m.top.findNode("welcome")
     m.welcomeButton = m.top.findNode("welcomeButton")
@@ -95,6 +108,7 @@ sub cancelSignIn()
     m.top.asking = false
     hideWelcome()
     hideFound()
+    hideServer()
     stopQuickConnect()
     closeDialog()
     dropTask()
@@ -109,6 +123,7 @@ sub signOut()
     closeDialog()
     session = m.session
     m.session = invalid
+    m.typed = ""
     cleared = SessionStoreClear(m.store)
     m.clearPending = not cleared
     ' The library kept for the next launch (cachefs:/, app/SnapshotCache.bs) is the signed-out account's: gone with the session.
@@ -262,17 +277,65 @@ end sub
 
 ' ---------------------------------------------------------------------------------------------------------------- steps
 
+' The server screen (a debug preset skips it and tests its own address).
 sub askAddress()
-    m.step = "address"
-    m.stan.cue = "serverIdle"
     m.cancelledAt = invalid
     showStatus("")
     m.preset = debugPreset()
     if m.preset <> invalid
+        m.step = "address"
         onAddress(m.preset.address)
         return
     end if
-    askText("Server address", "Type the address of your Jellyfin server, for example media.example.com", false, "")
+    showServer()
+end sub
+
+' Waits on the viewer, so `asking` is true. Back is not claimed: it leaves the channel, as Fire's Back on its first screen does.
+sub showServer()
+    m.step = "server"
+    m.stan.cue = "serverIdle"
+    m.title.visible = false
+    m.serverAddress.text = ServerAddressHint()
+    focusOn = m.serverAddress
+    if m.typed <> ""
+        m.serverAddress.text = m.typed
+        focusOn = m.serverTest
+    end if
+    m.server.visible = true
+    m.top.asking = true
+    focusOn.setFocus(true)
+end sub
+
+sub hideServer()
+    m.server.visible = false
+    m.title.visible = true
+end sub
+
+sub onServerAddress()
+    if m.step = "server"
+        m.step = "address"
+        askText("Server address", ServerAddressHint(), false, m.typed)
+        ' Back closes the keyboard without a button: the screen takes the focus again.
+        m.dialog.observeFieldScoped("wasClosed", "onAddressClosed")
+    end if
+end sub
+
+sub onAddressClosed()
+    if m.step = "address"
+        closeDialog()
+        showServer()
+    end if
+end sub
+
+sub onServerTest()
+    if m.step <> "server"
+        return
+    end if
+    if m.typed = ""
+        showMessage(ServerBlankMessage(), "address", "serverFailed")
+        return
+    end if
+    onAddress(m.typed)
 end sub
 
 sub onAddress(text as string)
@@ -299,6 +362,7 @@ sub onAddress(text as string)
 end sub
 
 sub probe()
+    hideServer()
     m.step = "probe"
     m.stan.cue = "serverTesting"
     m.address = m.attempts[m.attemptIndex]
@@ -754,11 +818,15 @@ sub onDialogButton(event as object)
     else if m.step = "qc"
         ' The code dialog's only button is Cancel.
         cancelQuickConnect()
+    else if m.step = "address"
+        ' OK keeps what was typed, Cancel what was there; either way the server screen is back.
+        if index = 0
+            m.typed = text
+        end if
+        showServer()
     else if index <> 0
         ' Cancel on a text dialog.
         stepCancelled()
-    else if m.step = "address"
-        onAddress(text)
     else if m.step = "username"
         if JfUsernameOk(text)
             m.username = text
@@ -800,9 +868,8 @@ function onKeyEvent(key as string, press as boolean) as boolean
         cancelQuickConnect()
         return true
     end if
-    ' Back on the idle screen after a cancel goes up one step to the server screen (Fire: Back from the sign-in steps shows the server screen). After the server screen's own cancel there is
-    ' nothing above it, so Back is left unclaimed and leaves the channel, as Fire's Back on its first screen does.
-    if press and key = "back" and m.step = "idle" and not m.top.signedIn and m.cancelledAt <> invalid and m.cancelledAt <> "address"
+    ' Back on the idle screen after a cancel goes up one step to the server screen (Fire: Back from the sign-in steps shows the server screen).
+    if press and key = "back" and m.step = "idle" and not m.top.signedIn and m.cancelledAt <> invalid
         askAddress()
         return true
     end if

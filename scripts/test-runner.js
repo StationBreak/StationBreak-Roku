@@ -5981,7 +5981,7 @@ section("6j launch beacons", () => {
       /m\.cancelledAt = m\.step\s+waitForOk\("Sign-in was cancelled/.test(
         body(signIn, "stepCancelled"),
       ) &&
-      /key = "back" and m\.step = "idle" and not m\.top\.signedIn and m\.cancelledAt <> invalid and m\.cancelledAt <> "address"\s+askAddress\(\)\s+return true/.test(
+      /key = "back" and m\.step = "idle" and not m\.top\.signedIn and m\.cancelledAt <> invalid\s+askAddress\(\)\s+return true/.test(
         body(signIn, "onKeyEvent"),
       ) &&
       /m\.cancelledAt = invalid/.test(body(signIn, "askAddress")),
