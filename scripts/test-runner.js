@@ -3348,6 +3348,15 @@ jellyfinSection(
   21,
 );
 
+// 4zf4. The seasons of catalog 12 (#256): core/Season.bs, pure; not wired until the catalog has seasonal recipes.
+jellyfinSection(
+  "4zf4 seasons",
+  "seasons",
+  ["core/LineupDefaults", "core/Timeline", "core/Season", "jellyfin/JfWire"],
+  "season.test.brs",
+  39,
+);
+
 // 4zg. The program info on the live screen (Roku item 6, 6f-2b part 1): ui/InfoPanel.bs, pure, over the guide model's own details. The panel and the scene wiring are part 2.
 jellyfinSection(
   "4zg info panel",
@@ -8658,6 +8667,7 @@ section("6t brand fonts", () => {
 });
 
 const sectionWeights = {
+  "4zf4 seasons": 1,
   "4zf3 viewer settings": 1,
   "2 CoreVersion": 1,
   "3 primitives vectors": 5,
