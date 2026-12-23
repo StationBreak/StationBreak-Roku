@@ -1,0 +1,87 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The planner's first choice of a lineup, ported from LineupPlanner.kt (firstChoice, chosen and Planning): every catalog recipe
+' resolved, its number, and PlannerSelection.bs's pick. Roku stores no lineup, so each launch plans afresh with the viewer's stored
+' channel choices; the refresh of a stored one comes with #259. The leftovers channels are not ported: they do not air on Roku.
+' Unwired until the catalog moves to 32 (docs/engine-catch-up.md).
+'
+' Needs PlannerSelection.bs, ChannelBounds.bs, KidStatusNext.bs, RecipeResolver.bs, LibraryNames.bs and CollectionNames.bs.
+
+' `input` is { snapshot, serverId, utcOffsetMinutes, boundaryMs, household, catalog, choices }: the choices are ViewerChoices' list
+' of { id, state, numberOverride, optInConfirmed }. Returns { on, shelf }: the channels switched on, each { id, recipe, rules,
+' number } in number order, and why each other one is off, { id: reason }. A channel the viewer hid is in neither. A snapshot with
+' no items (a library not synced) chooses nothing and shelves nothing. A recipe that does not resolve is left out.
+function PlannerFirstLineup(input as object) as object
+    out = { on: [], shelf: CurationIdMap() }
+    snapshot = input.snapshot
+    if snapshot.items.count() = 0
+        return out
+    end if
+    catalog = input.catalog
+    collections = CollectionNamesOfSnapshot(snapshot)
+    names = LibraryNamesNew(snapshot, collections)
+    choices = CurationIdMap()
+    held = {}
+    for each choice in input.choices
+        choices[choice.id] = choice
+    end for
+    for each recipe in catalog.recipes
+        choice = choices[LineupStarterId(recipe.key)]
+        if choice <> invalid
+            if choice.numberOverride <> invalid
+                if PlannerOverrideFits(recipe, choice.numberOverride, catalog)
+                    held[choice.numberOverride.toStr()] = true
+                end if
+            end if
+        end if
+    end for
+    starters = []
+    byId = CurationIdMap()
+    for each recipe in catalog.recipes
+        id = LineupStarterId(recipe.key)
+        choice = choices[id]
+        state = invalid
+        consent = false
+        number = invalid
+        if choice <> invalid
+            state = choice.state
+            consent = choice.optInConfirmed = true
+            if choice.numberOverride <> invalid
+                if PlannerOverrideFits(recipe, choice.numberOverride, catalog)
+                    number = choice.numberOverride
+                end if
+            end if
+        end if
+        ' A default number the viewer gave to another channel is not shared: this one has none.
+        if number = invalid and not held.doesExist(recipe.number.toStr())
+            number = recipe.number
+        end if
+        resolved = RecipeResolverResolve(recipe, input.serverId, input.utcOffsetMinutes, collections, names)
+        if resolved.ok
+            starters.push({ recipe: recipe, number: number, state: state, consent: consent, rules: resolved.value })
+            byId[id] = starters[starters.count() - 1]
+        end if
+    end for
+    plan = { snapshot: snapshot, boundaryMs: input.boundaryMs, utcOffsetMinutes: input.utcOffsetMinutes, household: input.household, catalog: catalog }
+    picked = PlannerFirstChoice(plan, starters)
+    out.shelf = picked.shelf
+    for each id in picked.on
+        starter = byId[id]
+        out.on.push({ id: id, recipe: starter.recipe, rules: starter.rules, number: starter.number })
+    end for
+    out.on.sortBy("number")
+    return out
+end function
+
+' Whether a viewer's `number` may stand for `recipe`'s channel on catalog 32's bands: never below the channel's floor, and the
+' Kids band (1 to 33) only for a kid recipe (LineupEdits.kt's two refusals).
+function PlannerOverrideFits(recipe as object, number as integer, catalog as object) as boolean
+    channel = { id: LineupStarterId(recipe.key), defaultNumber: recipe.number, numberOverride: invalid, state: "on", source: { kind: "starter", recipeKey: recipe.key, edited: false } }
+    if number < ChannelFloorOf(channel, catalog)
+        return false
+    end if
+    if LineupInRange(BandNextNumbers("kids"), number)
+        return KidStatusNextIsKidRecipe(recipe, catalog)
+    end if
+    return true
+end function

@@ -140,11 +140,50 @@ sub roomTests()
     check("every other one says why", picked.on.count() + picked.shelf.count() = 50)
 end sub
 
+' The whole first choice: numbers, order and the empty library.
+sub lineupTests()
+    lib = library()
+    fill(lib, "western")
+    fill(lib, "horror")
+    west = recipeOf("west", "genre", 310, "western")
+    scary = recipeOf("scary", "genre", 320, "horror")
+    tots = recipeOf("tots", "kids", 10, "western", { maxRating: "PG" })
+    catalog = { recipes: [scary, west, tots], leftovers: [], everKidSafeKeys: ["tots"], kidsKeysNowFamily: [] }
+    input = { snapshot: snapshotOf(lib), serverId: "000000000000000000000000000000f1", utcOffsetMinutes: 0, boundaryMs: 0#, household: true, catalog: catalog, choices: [] }
+    built = PlannerFirstLineup(input)
+    check("on, in number order", onText(built) = "starter:west@310,starter:scary@320")
+    check("a PG channel takes no TV-14 show", built.shelf["starter:tots"] = "empty")
+
+    input.choices = [{ id: "starter:scary", state: "shelf", numberOverride: 110, optInConfirmed: false }]
+    check("the viewer's number holds", onText(PlannerFirstLineup(input)) = "starter:scary@110,starter:west@310")
+    input.choices = [{ id: "starter:scary", state: "shelf", numberOverride: 310, optInConfirmed: false }]
+    built = PlannerFirstLineup(input)
+    check("a taken default is not shared", onText(built) = "starter:scary@310" and built.shelf["starter:west"] = "noNumber")
+    input.choices = [{ id: "starter:scary", state: "shelf", numberOverride: 20, optInConfirmed: false }]
+    check("a grown-up channel never takes a Kids number", onText(PlannerFirstLineup(input)) = "starter:west@310,starter:scary@320")
+    check("a kid channel may move anywhere", PlannerOverrideFits(tots, 150, catalog))
+    check("and within 1 to 33", PlannerOverrideFits(tots, 33, catalog))
+    check("nothing grown-up below 100", not PlannerOverrideFits(west, 99, catalog))
+
+    input.snapshot = snapshotOf(library())
+    built = PlannerFirstLineup(input)
+    check("an empty library chooses nothing", built.on.count() = 0 and built.shelf.count() = 0)
+end sub
+
+function onText(built as object) as string
+    out = []
+    for each channel in built.on
+        out.push(channel.id + "@" + channel.number.toStr())
+    end for
+    return out.join(",")
+end function
+
 sub main()
     m.total = 0
     m.failed = 0
     choiceTests()
     seasonAndCeilingTests()
     roomTests()
+    lineupTests()
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

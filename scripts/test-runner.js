@@ -3580,6 +3580,7 @@ section("4zf9 planner first choice", () => {
       "Curation",
       "CurationSelection",
       "PlannerSelection",
+      "LineupPlanner",
     ];
     const files = [...new Set(names)].map((f) =>
       path.join(staging, "core", `${f}.brs`),
@@ -3600,7 +3601,7 @@ section("4zf9 planner first choice", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 16 &&
+      ran >= 25 &&
       !out.includes("FAIL");
     record(
       "planner first choice",
@@ -4623,7 +4624,7 @@ section("7s sign-in password gate", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 16 &&
+      ran >= 25 &&
       !out.includes("FAIL");
     record(
       "sign-in password gate",
