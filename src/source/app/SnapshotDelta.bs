@@ -12,11 +12,12 @@
 ' An item the listings lack is gone, and is dropped from every collection that held it (the server does not mark the box set for that). A series stays while it is
 ' listed or a surviving episode names it (a by-id series is in no listing). `missing` is what the caller has to fetch, or else walk in full: listed but never read
 ' (an item that moved across a page boundary), an item now listed only under another library, a series an episode names that there is no record of.
-' `differs` is false when `raw` says exactly what `kept` did.
+' `differs` is false when `raw` says exactly what `kept` did. A by-id series stays held AND is asked for again each time (it is in no listing and no changed page). A
+' caller must remember an id the server would not give, or it asks on every pass.
 '
-' NOT BELIEVED, nothing changes: "noListing" (items are kept for a library with no listing: a changed library choice has its own cache key, so this is a listing that
-' was not read) and "emptyList" (an empty listing of items, series or box sets where there were some). The CALLER checks each listing against the server's total and,
-' as Fire does, reads it a second time before acting on anything it would remove.
+' NOT BELIEVED. "noListing" (items are kept for a library with no listing: a changed library choice has its own cache key, so this is a listing that was not read) and
+' "emptyList" (an empty item listing for a library that had items) refuse the whole pass. An empty series or box set listing where there were some removes none of
+' them, and the rest of the pass stands, as Fire's does. The CALLER checks each listing against the server's total and reads it twice before acting on a removal.
 
 function SnapshotDeltaApply(kept as object, delta as object) as object
     listed = {}
@@ -35,10 +36,6 @@ function SnapshotDeltaApply(kept as object, delta as object) as object
             return { ok: false, reason: "emptyList" }
         end if
     end for
-    if (kept.series.count() > 0 and delta.seriesIds.count() = 0) or (kept.collections.count() > 0 and delta.collectionIds.count() = 0)
-        return { ok: false, reason: "emptyList" }
-    end if
-
     items = SnapshotDeltaMerge(kept.items, delta.items, listed)
     gone = {}
     for each item in kept.items
@@ -47,12 +44,20 @@ function SnapshotDeltaApply(kept as object, delta as object) as object
         end if
     end for
 
+    seriesListed = SnapshotDeltaSet(delta.seriesIds)
     wanted = SnapshotDeltaSet(delta.seriesIds)
+    named = {}
     for each item in items.out
         if item.seriesId <> invalid
             wanted[item.seriesId] = true
+            named[item.seriesId] = true
         end if
     end for
+    if delta.seriesIds.count() = 0
+        for each one in kept.series
+            wanted[one.id] = true
+        end for
+    end if
     series = SnapshotDeltaMerge(kept.series, delta.series, wanted)
     for each one in kept.series
         if not wanted.doesExist(one.id)
@@ -60,7 +65,13 @@ function SnapshotDeltaApply(kept as object, delta as object) as object
         end if
     end for
 
-    boxes = SnapshotDeltaMerge(kept.collections, delta.collections, SnapshotDeltaSet(delta.collectionIds))
+    boxesListed = SnapshotDeltaSet(delta.collectionIds)
+    if delta.collectionIds.count() = 0
+        for each one in kept.collections
+            boxesListed[one.id] = true
+        end for
+    end if
+    boxes = SnapshotDeltaMerge(kept.collections, delta.collections, boxesListed)
     cascaded = false
     collections = []
     for each entry in boxes.out
@@ -85,6 +96,16 @@ function SnapshotDeltaApply(kept as object, delta as object) as object
                 missing[pair[0]].push(id)
             end if
         end for
+    end for
+    ' A series an episode names that no listing or changed page covers is read by id again: its rating and tags may have changed, or it may be gone.
+    newSeries = {}
+    for each one in delta.series
+        newSeries[one.id] = true
+    end for
+    for each id in named
+        if series.have.doesExist(id) and not seriesListed.doesExist(id) and not newSeries.doesExist(id)
+            missing.series.push(id)
+        end if
     end for
     ' A held record that its own library no longer lists, and that no changed page replaced, is one that moved: it has to be read again.
     changed = {}

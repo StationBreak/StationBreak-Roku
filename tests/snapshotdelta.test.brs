@@ -63,7 +63,7 @@ sub main()
     d = same()
     d.seriesIds = [hid(502)]
     r = SnapshotDeltaApply(keptLists(), d)
-    check("an unlisted series stays while an episode names it, and goes otherwise, with its membership", r.ok and r.differs and idsOf(r.raw.series) = "500 " and r.raw.collections[0].series.count() = 0 and FormatJson(r.missing.series) = FormatJson([hid(502)]))
+    check("an unlisted series stays while an episode names it, and goes otherwise, with its membership", r.ok and r.differs and idsOf(r.raw.series) = "500 " and r.raw.collections[0].series.count() = 0 and r.missing.series.count() = 2)
 
     d = same()
     d.collectionIds = [hid(700)]
@@ -87,12 +87,24 @@ sub main()
     r = SnapshotDeltaApply(keptLists(), d)
     check("a library with kept items and no listing is not emptied", not r.ok and r.reason = "noListing")
 
-    for each field in ["seriesIds", "collectionIds"]
-        d = same()
-        d[field] = []
-        r = SnapshotDeltaApply(keptLists(), d)
-        check("an empty " + field + " where there were some is not believed", not r.ok and r.reason = "emptyList")
-    end for
+    d = same()
+    d.seriesIds = []
+    d.collectionIds = []
+    d.itemIds["00000000000000000000000000000900"] = [hid(1), hid(3)]
+    r = SnapshotDeltaApply(keptLists(), d)
+    check("an empty series or box set listing removes none of them, and the items still go", r.ok and r.raw.series.count() = 2 and r.raw.collections.count() = 2 and r.raw.items.count() = 2)
+
+    kept = keptLists()
+    kept.collections[0].episodes = [hid(3)]
+    d = same()
+    d.itemIds["00000000000000000000000000000900"] = [hid(1), hid(2)]
+    r = SnapshotDeltaApply(kept, d)
+    check("a gone episode leaves a box set", r.ok and r.differs and r.raw.collections[0].episodes.count() = 0)
+
+    d = same()
+    d.collections = [boxOf(701, "renamed", [hid(3)], [])]
+    r = SnapshotDeltaApply(keptLists(), d)
+    check("a changed box set alone is a change", r.ok and r.differs)
 
     d = same()
     d.itemIds["00000000000000000000000000000900"] = [hid(1), hid(2), hid(3), hid(4)]
