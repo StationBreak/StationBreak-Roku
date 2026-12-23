@@ -250,6 +250,8 @@ sub main()
 
     ' ---- Which parser reads it ----
     info = "{" + q + "ServerName" + q + ":" + q + "S" + q + "," + q + "Version" + q + ":" + q + "12.0.0" + q + "," + q + "Id" + q + ":" + q + "0123456789abcdef0123456789abcdef" + q + "," + q + "ProductName" + q + ":" + q + "Jellyfin Server" + q + "," + q + "StartupWizardCompleted" + q + ":true}"
+    ids = JfParseAnswer("idsPage", resp(200, "{" + Chr(34) + "Items" + Chr(34) + ":[{" + Chr(34) + "Id" + Chr(34) + ":" + Chr(34) + "0123456789abcdef0123456789abcdef" + Chr(34) + "}]," + Chr(34) + "TotalRecordCount" + Chr(34) + ":1}"), { startIndex: 0, limit: 100 })
+    check("idsPage is read by name, and needs its window", ids.ok and ids.value.ids.count() = 1 and not JfParseAnswer("idsPage", resp(200, "{}"), {}).ok)
     check("publicInfo", JfParseAnswer("publicInfo", resp(200, info), {}).ok)
     reason("publicInfo on a 404 is not Jellyfin", JfParseAnswer("publicInfo", resp(404, ""), {}), "NotJellyfin")
     reason("authResult on a 401 is a wrong password", JfParseAnswer("authResult", resp(401, ""), {}), "HttpUnauthorized")

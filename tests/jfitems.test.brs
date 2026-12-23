@@ -235,6 +235,12 @@ sub main()
     fails("a series by id with a 401", JfParseSeries({ status: 401, headers: {}, body: "" }, LIB()), "SessionExpired")
     fails("a series by id asked with a bad id", JfParseSeries(one, "x"), "Unknown")
 
+    ' ---- ID-only pages ----
+    ip = JfParseIdsPage(pageOf("{`Id`:`88888888-8888-8888-8888-888888888888`,`Name`:`CANARYTEXT`},{`Id`:`" + LIB() + "`}", "2", "0"), 0, 100)
+    check("an ids page keeps the canonical ids and nothing else", ip.ok and ip.value.totalCount = 2 and ip.value.ids.count() = 2 and JfSame(ip.value.ids[0], "88888888888888888888888888888888") and instr(1, FormatJson(ip.value), "CANARYTEXT") = 0)
+    fails("an ids page with a bad id fails whole", JfParseIdsPage(pageOf("{`Id`:`" + LIB() + "`},{`Id`:`x`}", "2", "0"), 0, 100), "NotJellyfin")
+    fails("an ids page with an entry that is not an object", JfParseIdsPage(pageOf("5", "1", "0"), 0, 100), "NotJellyfin")
+
     ' ---- Collections ----
     cp = JfParseCollectionsPage(pageOf("{`Id`:`88888888-8888-8888-8888-888888888888`,`Name`:`Box`,`Overview`:`CANARYTEXT`,`Path`:`/CANARYTEXT/x.mkv`,`SortName`:`CANARYTEXT`,`OriginalTitle`:`CANARYTEXT`},{`Id`:`99999999999999999999999999999999`},{`Id`:`" + LIB() + "`,`Name`:null}", "3", "0"), 0, 100)
     check("a collections page", cp.ok and cp.value.collections.count() = 3 and JfSame(cp.value.collections[0].id, "88888888888888888888888888888888") and JfSame(cp.value.collections[0].name, "Box"))

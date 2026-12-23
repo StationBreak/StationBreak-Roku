@@ -43,6 +43,11 @@ function JfParseAnswer(kind as dynamic, response as dynamic, args as dynamic) as
             return JfFail("Unknown")
         end if
         return JfParseSeriesPage(response, args.startIndex, args.limit)
+    else if JfSame(kind, "idsPage")
+        if not JfHasWindow(args)
+            return JfFail("Unknown")
+        end if
+        return JfParseIdsPage(response, args.startIndex, args.limit)
     else if JfSame(kind, "series")
         return JfParseSeries(response, args.asked)
     else if JfSame(kind, "collectionsPage")

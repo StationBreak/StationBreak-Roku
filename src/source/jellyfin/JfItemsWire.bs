@@ -478,6 +478,27 @@ function JfParseSeries(response as dynamic, asked as dynamic) as object
     return JfOk(series)
 end function
 
+' The answer to an ID-only page (JfReqLibraryItemIds, JfReqLibrarySeriesIds, JfReqCollectionIds): { ok: true, value: { totalCount, startIndex, ids } }.
+' Only the id of each entry is read. One entry without a usable id fails the page: a list with a hole in it would read as that item being gone.
+function JfParseIdsPage(response as dynamic, startIndex as dynamic, limit as dynamic) as object
+    page = JfPageOf(response, true, startIndex, limit)
+    if not page.ok
+        return page
+    end if
+    ids = []
+    for each raw in page.value.entries
+        if type(raw) <> "roAssociativeArray"
+            return JfBadAnswer()
+        end if
+        id = JfIdOf(JfMember(raw, "Id"))
+        if id = invalid
+            return JfBadAnswer()
+        end if
+        ids.push(id)
+    end for
+    return JfOk({ totalCount: page.value.totalCount, startIndex: startIndex, ids: ids })
+end function
+
 ' The answer to a BoxSet page (JfReqCollections): { ok: true, value: { totalCount, startIndex, collections: [{ id, name }] } }. Only
 ' the id and the name are read, so no other field can fail the page. `name` is invalid when absent or null; it is cleaned display
 ' text otherwise.
