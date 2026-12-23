@@ -104,7 +104,7 @@ function KidStatusIsKidChannel(channel as dynamic) as boolean
 end function
 
 ' The policy of `channel` on its own (ADR-0019, ADR-0020): a kid channel (the kids leftovers included) is kids-only; any other starter,
-' edited or not, and the grown-up leftovers channel are grown-up; a custom channel is custom (open, with Approved unrated under a ceiling;
+' edited or not, and the grown-up leftovers channel are grown-up; a custom channel is custom (its ceiling reads the mapped rating level and, when young, a tier limit;
 ' ADR-0028). It ignores the grown-up leftovers fallback,
 ' so it is wrong for a leftovers channel: every pool and every inputs key must use KidStatusPolicyOfChannel with the lineup. Safe on its
 ' own only for a starter or custom channel.

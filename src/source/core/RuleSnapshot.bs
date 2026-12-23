@@ -49,7 +49,7 @@
 '   the server's order), foldedGenres, foldedTags, foldedStudios (through the ASCII fold, the studios cleaned first, folded
 '   once here so a pass does not fold), foldedStudios2 (the studios through studio fold 2, StudioKeys2 in StudioFold2.bs, ADR-0026: the
 '   holds match by these; a name whose key is empty is dropped), hasEmptyStudioKey2 (true when one of the studios has an empty
-'   fold 2 key: the empty-key rule of exclusions), runtimeMs, createdAtMs (doubles), deletedAtMs (a double, or invalid) and name (text, or invalid).
+'   fold 2 key: the empty-key rule of exclusions), tidyGenres and tidyTags (the folded names through NoiseTidy, which the explicit and veto holds read), runtimeMs, createdAtMs (doubles), deletedAtMs (a double, or invalid) and name (text, or invalid).
 ' A series: id, name, officialRating, ratingFacts (as an item's), genres, tags, studios, providerIds (flat key and id pairs, the engine keys only) and the folded lists.
 '   providerIds are a flat array of key, id, key, id (never an associative array): an associative array folds the case of its keys on a device and not in the headless
 '   interpreter, so a key kept in one could not be compared by code point, which the bump list does (KidBumpList.bs). A collection: id, name (invalid for none), movies,
@@ -280,6 +280,8 @@ function PoolItemOf(o as dynamic) as object
     end if
     studios = PoolKeptStudios(studios)
     keys2 = StudioKeys2(studios)
+    foldedGenres = PoolFoldedNames(genres)
+    foldedTags = PoolFoldedNames(tags)
     return RulesFieldOk({
         name: PoolNameOf(o),
         id: id,
@@ -293,8 +295,10 @@ function PoolItemOf(o as dynamic) as object
         genres: genres,
         tags: tags,
         studios: studios,
-        foldedGenres: PoolFoldedNames(genres),
-        foldedTags: PoolFoldedNames(tags),
+        foldedGenres: foldedGenres,
+        foldedTags: foldedTags,
+        tidyGenres: PoolTidyNames(foldedGenres),
+        tidyTags: PoolTidyNames(foldedTags),
         foldedStudios: NameFoldStudioNames(studios),
         foldedStudios2: keys2,
         hasEmptyStudioKey2: keys2.count() < studios.count(),
@@ -302,6 +306,15 @@ function PoolItemOf(o as dynamic) as object
         createdAtMs: createdAtMs,
         deletedAtMs: deletedAtMs
     })
+end function
+
+' The folded `names` tidied of input noise (NoiseTidy.bs), for the tier lists, once where they enter.
+function PoolTidyNames(names as object) as object
+    tidied = []
+    for each name in names
+        tidied.push(NoiseTidyTidy(name, true))
+    end for
+    return tidied
 end function
 
 ' One series of the snapshot: id, officialRating, genres, tags, studios. Results as PoolItemOf.
@@ -327,6 +340,8 @@ function PoolSeriesOf(o as dynamic) as object
     end if
     studios = PoolKeptStudios(studios)
     keys2 = StudioKeys2(studios)
+    foldedGenres = PoolFoldedNames(genres)
+    foldedTags = PoolFoldedNames(tags)
     return RulesFieldOk({
         name: PoolNameOf(o),
         id: id,
@@ -335,8 +350,10 @@ function PoolSeriesOf(o as dynamic) as object
         genres: genres,
         tags: tags,
         studios: studios,
-        foldedGenres: PoolFoldedNames(genres),
-        foldedTags: PoolFoldedNames(tags),
+        foldedGenres: foldedGenres,
+        foldedTags: foldedTags,
+        tidyGenres: PoolTidyNames(foldedGenres),
+        tidyTags: PoolTidyNames(foldedTags),
         foldedStudios: NameFoldStudioNames(studios),
         foldedStudios2: keys2,
         hasEmptyStudioKey2: keys2.count() < studios.count(),

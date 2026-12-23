@@ -18,11 +18,11 @@
 ' (NameMatch.bs), never as an associative-array key.
 '
 ' An item is an associative array as RuleSnapshot.bs builds it (isEpisode, seriesId or invalid, officialRating, foldedGenres,
-' foldedStudios2), and a series the same without the first two; `series` is invalid when the item has none or the snapshot lacks it.
+' foldedStudios2, and the tidied names tidyGenres and tidyTags), and a series the same without the first two; `series` is invalid when the item has none or the snapshot lacks it.
 
 ' The name of this version of the gate lists and the rating table.
 function KidHoldVersionName() as string
-    return "kid-hold-7"
+    return "kid-hold-15"
 end function
 
 ' The genres that mean made for children, in their spellings. Family is not one of them. The starter catalog's grown-up recipes
@@ -136,7 +136,10 @@ function KidHoldExplicitTags() as object
         "pornography",
         "porn",
         "softcore",
-        "sexploitation"
+        "sexploitation",
+        "sex comedy",
+        "teen sex comedy",
+        "erotic thriller"
     ]
 end function
 
@@ -211,6 +214,42 @@ function KidHoldTierAdult() as string
     return "adult"
 end function
 
+function KidHoldTierExplicit() as string
+    return "explicit"
+end function
+
+' Tags that send a title to the explicit tier (RatingTier.EXPLICIT_TIER_TAGS).
+function KidHoldExplicitTierTags() as object
+    return [
+        "hentai",
+        "pornography",
+        "porn",
+        "pornographic video",
+        "pornographic animation",
+        "porn films",
+        "porn classic",
+        "softcore",
+        "sexploitation",
+        "sexsploitation",
+        "erotic movie",
+        "erotic film",
+        "erotica",
+        "vintage erotica",
+        "x rated",
+        "explicite sex",
+        "adult video",
+        "x-rated",
+        "explicit sex",
+        "adult film",
+        "18 restricted"
+    ]
+end function
+
+' Genres that send a title to the explicit tier. `ecchi` stays adult.
+function KidHoldExplicitTierGenres() as object
+    return ["hentai", "adult", "erotica", "erotic", "porn", "pornography", "sexploitation"]
+end function
+
 ' The folded name list `key` of `o` (an item or a series), or an empty list when it is not a list: the snapshot always builds one, and
 ' a hand-made item without one matches no name (held out of a kid pool; a grown-up pool does not drop it).
 function KidHoldNamesOf(o as object, key as string) as object
@@ -221,7 +260,7 @@ function KidHoldNamesOf(o as object, key as string) as object
     return []
 end function
 
-' The name lists, folded once: { genres, studios, explicitTags, adultGenres, goreTags, familyVetoTags, familyVetoGenres } (genres and tags through the ASCII fold, studios as
+' The name lists, folded once: { genres, studios, explicitTags, adultGenres, goreTags, familyVetoTags, familyVetoGenres, explicitTierTags, explicitTierGenres } (genres and tags through the ASCII fold, studios as
 ' studio fold 2 keys, for NameMatch.bs; two studios that differ only by a space share one key, which is harmless).
 ' The lists are constants, so the fold is worked out once per component and kept in `m` (measured, folding them on every pool evaluation was
 ' about 0.75 s of the roughly 1.7 s a lineup candidate costs on the interpreter). The hold is read-only for every caller (the predicates
@@ -235,7 +274,9 @@ function KidHoldNew() as object
             adultGenres: NameFoldNames(KidHoldAdultGenres()),
             goreTags: NameFoldNames(KidHoldGoreTags()),
             familyVetoTags: NameFoldNames(KidHoldFamilyVetoTags()),
-            familyVetoGenres: NameFoldNames(KidHoldFamilyVetoGenres())
+            familyVetoGenres: NameFoldNames(KidHoldFamilyVetoGenres()),
+            explicitTierTags: NameFoldNames(KidHoldExplicitTierTags()),
+            explicitTierGenres: NameFoldNames(KidHoldExplicitTierGenres())
         }
     end if
     return m.kidHoldFolded
@@ -265,23 +306,24 @@ function KidHoldAdmits(hold as object, entry as object, series as dynamic) as bo
 end function
 
 ' The tier of `entry` (ADR-0028), with `series` its series from the snapshot (invalid when it has none or the snapshot lacks it): "kids", "family",
-' "teen" or "adult". Every title is in exactly one, and a rejection only moves it up, toward adult. Unrated and unknown ratings are adult.
-' The rating is KidHoldDecisiveLevel; tags and genres are the entry's and its known series'.
-'   kids    a kid rating (level 0 or 1) plus made-for-kids evidence (KidHoldIsMadeForKids), no gore tag, no veto.
-'   family  up to level 2, not kids, no gore tag, no veto; a bumped kids series (KidBumpList.bs) is family.
-'   teen    levels 3 and 4, and a gore tag or a family veto (a violence-heavy tag, the Horror genre) on a level up to 2; no explicit tag or adult genre.
-'   adult   everything else: level 5 and up, unrated, unknown, a series the snapshot lacks, and what a veto sent up.
+' "teen", "adult" or "explicit". Every title is in exactly one, and a rejection only moves it up. Unrated and unknown ratings are adult.
+' The rating is KidHoldDecisiveLevel; tags and genres are the entry's and its known series', tidied (NoiseTidy.bs).
+'   explicit  an explicit rating, genre or tag on the entry or its series, whatever else (kid-hold-8).
+'   kids      a kid rating (level 0 or 1) plus made-for-kids evidence (KidHoldIsMadeForKids), no gore tag, no veto.
+'   family    up to level 2, not kids, no gore tag, no veto; a bumped kids series (KidBumpList.bs) is family.
+'   teen      levels 3 and 4, and a gore tag or a family veto (a violence-heavy tag, the Horror genre) on a level up to 2; no adult tag or genre.
+'   adult     everything else: level 5 and up, unrated, unknown, a series the snapshot lacks, and what a veto sent up.
 function KidHoldTierOf(hold as object, entry as object, series as dynamic) as string
     ' FAIL CLOSED on a hold or an item that cannot be read: a name list that is missing (a hand-built value; the snapshot always builds them) must
     ' not mean "no veto". It is adult.
     if not KidHoldListsReadable(hold, entry, series)
         return KidHoldTierAdult()
     end if
-    level = KidHoldDecisiveLevel(entry, series)
-    if level < 0
-        return KidHoldTierAdult()
+    if KidHoldIsExplicitTier(hold, entry, series)
+        return KidHoldTierExplicit()
     end if
-    if KidHoldIsExplicit(hold, entry, series)
+    level = KidHoldDecisiveLevel(entry, series)
+    if level < 0 or KidHoldIsAdultNamed(hold, entry, series)
         return KidHoldTierAdult()
     end if
     if level <= KidHoldFamilyLevel()
@@ -306,12 +348,36 @@ function KidHoldTierOf(hold as object, entry as object, series as dynamic) as st
     return KidHoldTierAdult()
 end function
 
-' Whether every name list the tier reads is a list: the hold's five, and the folded genres, tags and studios of `entry` and of a known `series`.
+' Fail up: the entry's own rating counts as well as its series', whichever decides the level.
+function KidHoldIsExplicitTier(hold as object, entry as object, series as dynamic) as boolean
+    if RatingFactsOfEntry(entry).explicit
+        return true
+    end if
+    if type(series) = "roAssociativeArray"
+        if RatingFactsOfEntry(series).explicit
+            return true
+        end if
+    end if
+    return KidHoldHasAny(hold.explicitTierTags, "tidyTags", entry, series) or KidHoldHasAny(hold.explicitTierGenres, "tidyGenres", entry, series)
+end function
+
+' Whether a name in the list `key` of `entry` or of its known series is in `nameSet`.
+function KidHoldHasAny(nameSet as object, key as string, entry as object, series as dynamic) as boolean
+    if PoolNameSetHasAny(nameSet, KidHoldNamesOf(entry, key))
+        return true
+    end if
+    if type(series) = "roAssociativeArray"
+        return PoolNameSetHasAny(nameSet, KidHoldNamesOf(series, key))
+    end if
+    return false
+end function
+
+' Whether every name list the tier reads is a list: the hold's lists, and the folded genres, tags and studios of `entry` and of a known `series`.
 function KidHoldListsReadable(hold as dynamic, entry as dynamic, series as dynamic) as boolean
     if type(hold) <> "roAssociativeArray" or type(entry) <> "roAssociativeArray"
         return false
     end if
-    for each key in ["genres", "studios", "explicitTags", "adultGenres", "goreTags", "familyVetoTags", "familyVetoGenres"]
+    for each key in ["genres", "studios", "explicitTags", "adultGenres", "goreTags", "familyVetoTags", "familyVetoGenres", "explicitTierTags", "explicitTierGenres"]
         if type(hold[key]) <> "roArray"
             return false
         end if
@@ -326,7 +392,7 @@ function KidHoldListsReadable(hold as dynamic, entry as dynamic, series as dynam
 end function
 
 function KidHoldItemListsReadable(o as object) as boolean
-    for each key in ["foldedGenres", "foldedTags", "foldedStudios2"]
+    for each key in ["foldedGenres", "foldedTags", "foldedStudios2", "tidyGenres", "tidyTags"]
         if type(o[key]) <> "roArray"
             return false
         end if
@@ -358,53 +424,19 @@ function KidHoldIsKidRated(entry as object, series as dynamic) as boolean
 end function
 
 ' Whether a tag or genre of `entry` or of its known series is in the explicit tags or the adult genres: the veto of the adult tier.
-function KidHoldIsExplicit(hold as object, entry as object, series as dynamic) as boolean
-    if PoolNameSetHasAny(hold.explicitTags, KidHoldNamesOf(entry, "foldedTags"))
-        return true
-    end if
-    if PoolNameSetHasAny(hold.adultGenres, KidHoldNamesOf(entry, "foldedGenres"))
-        return true
-    end if
-    if type(series) = "roAssociativeArray"
-        if PoolNameSetHasAny(hold.explicitTags, KidHoldNamesOf(series, "foldedTags"))
-            return true
-        end if
-        if PoolNameSetHasAny(hold.adultGenres, KidHoldNamesOf(series, "foldedGenres"))
-            return true
-        end if
-    end if
-    return false
+function KidHoldIsAdultNamed(hold as object, entry as object, series as dynamic) as boolean
+    return KidHoldHasAny(hold.explicitTags, "tidyTags", entry, series) or KidHoldHasAny(hold.adultGenres, "tidyGenres", entry, series)
 end function
 
 ' Whether a tag or genre of `entry` or of its known series is a family veto (kid-hold-7: FAMILY_VETO_TAGS, FAMILY_VETO_GENRES): it moves a title that would be
 ' family (or a bumped kids title) up to teen, never down, and never to adult.
 function KidHoldIsFamilyVetoed(hold as object, entry as object, series as dynamic) as boolean
-    if PoolNameSetHasAny(hold.familyVetoTags, KidHoldNamesOf(entry, "foldedTags"))
-        return true
-    end if
-    if PoolNameSetHasAny(hold.familyVetoGenres, KidHoldNamesOf(entry, "foldedGenres"))
-        return true
-    end if
-    if type(series) = "roAssociativeArray"
-        if PoolNameSetHasAny(hold.familyVetoTags, KidHoldNamesOf(series, "foldedTags"))
-            return true
-        end if
-        if PoolNameSetHasAny(hold.familyVetoGenres, KidHoldNamesOf(series, "foldedGenres"))
-            return true
-        end if
-    end if
-    return false
+    return KidHoldHasAny(hold.familyVetoTags, "tidyTags", entry, series) or KidHoldHasAny(hold.familyVetoGenres, "tidyGenres", entry, series)
 end function
 
 ' Whether a tag of `entry` or of its known series is a gore tag: it keeps the title out of the kids and family tiers.
 function KidHoldIsGory(hold as object, entry as object, series as dynamic) as boolean
-    if PoolNameSetHasAny(hold.goreTags, KidHoldNamesOf(entry, "foldedTags"))
-        return true
-    end if
-    if type(series) = "roAssociativeArray"
-        return PoolNameSetHasAny(hold.goreTags, KidHoldNamesOf(series, "foldedTags"))
-    end if
-    return false
+    return KidHoldHasAny(hold.goreTags, "tidyTags", entry, series)
 end function
 
 ' Whether `entry` is made for children (the evidence of the kids tier): one of its genres is in KidHoldGenres(), or one of its studios is in
@@ -493,7 +525,7 @@ end function
 ' (no ceiling is 7 too, and a ceiling with no level is the lowest, ALL). An episode of a known series is judged on the series' rating when it
 ' has one (not absent: KidHoldDecisiveFacts), and the episode's own rating is ignored; when the series has no rating, the episode is judged
 ' on its own (the Farscape guard). This deliberately departs from RatingEpisodeEligible (rules-format rule 4) for a known rated series; that
-' rule keeps the per-episode check for open and grown-up channels (kid-hold-5). A series ID the snapshot lacks fails; an episode with no
+' rule keeps the per-episode check for `open` pools only (grown-up and custom ceilings read the series rating too, grown-up-hold-16). A series ID the snapshot lacks fails; an episode with no
 ' series ID is checked on its own rating. A kid channel also needs KidHoldAdmits; this narrows it to the channel's ceiling.
 function KidHoldPassesCeiling(entry as object, series as dynamic, maxRating as dynamic) as boolean
     ceiling = KidHoldKidLevel()

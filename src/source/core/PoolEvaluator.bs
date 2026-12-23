@@ -17,8 +17,8 @@
 '
 ' POLICIES (ADR-0019, ADR-0020, ADR-0028; the app's narrowing, not rules-format behaviour, PoolPolicy.bs). After the exclusions, under
 ' `kidsOnly` an item must also be in the kids tier (KidHoldAdmits) and within the kid ceiling in place of the ladder; under `grownUp` it
-' must not be something a kid channel could take (GrownUpHold.bs: the kids tier), and the ladder applies as usual, with Approved unrated;
-' `custom` is the evaluation with Approved unrated under a ceiling and no hold. `open` is exactly the rules-format evaluation (the reference
+' must not be something a kid channel could take (the kids tier) or explicit (GrownUpHold.bs). `grownUp` and `custom` compare a ceiling with the
+' mapped level of one rating (CeilingCheck.bs), and under a ceiling up to TV-14 apply its tier limit. `open` is exactly the rules-format evaluation (the reference
 ' the pool vectors hold; no app channel runs under it). The checks keep the reference's order: sources,
 ' exclusions, the policy hold, the filters, the ceiling. The `genres`, `years` and `kind` filters apply after the hold.
 '
@@ -55,7 +55,11 @@ function PoolEvaluateUnder(rules as object, snapshot as object, policy as dynami
     ' Every app channel but the rules-format reference (`open`) reads Approved as unrated under a ceiling (kid-hold-6, ADR-0028).
     approvedIsUnrated = PoolPolicyApprovedIsUnrated(policy)
     hold = invalid
-    if kidsOnly or grownUp
+    ' A grown-up pool, and a custom one under a young ceiling, admit only the tiers up to the ceiling's limit (kid-hold-8, grown-up-hold-9).
+    limit = GrownUpTierLimit(ceiling)
+    custom = RulesStrEq(policy, PoolPolicyCustom())
+    tiered = grownUp or (custom and not RulesStrEq(limit, KidHoldTierAdult()))
+    if kidsOnly or tiered
         hold = KidHoldNew()
     end if
 
@@ -114,15 +118,23 @@ function PoolEvaluateUnder(rules as object, snapshot as object, policy as dynami
             else
                 ' The app's narrowing, after the exclusions and before the filters and the ceiling.
                 held = false
+                tier = invalid
+                if tiered
+                    tier = KidHoldTierOf(hold, entry, series)
+                end if
                 if kidsOnly
                     held = not KidHoldAdmits(hold, entry, series)
                     if held
                         counts.heldOut = counts.heldOut + 1
                     end if
                 else if grownUp
-                    held = GrownUpDropsFromGrownUp(hold, entry, series)
-                    if held
+                    if RulesStrEq(tier, KidHoldTierKids())
+                        held = true
                         counts.madeForKidsOut = counts.madeForKidsOut + 1
+                    else if GrownUpDrops(tier) or (ceiling = invalid and GrownUpSeriesMissing(entry, series))
+                        ' Explicit, which After Hours alone airs; an episode with no series may hide one.
+                        held = true
+                        counts.blockedByCeiling = counts.blockedByCeiling + 1
                     end if
                 end if
                 if not held
@@ -141,7 +153,7 @@ function PoolEvaluateUnder(rules as object, snapshot as object, policy as dynami
                         else
                             passes = PoolPassesCeiling(entry, series, ceiling, approvedIsUnrated)
                         end if
-                        if passes
+                        if passes and GrownUpWithinLimit(tier, limit)
                             kept.push(entry)
                         else
                             counts.blockedByCeiling = counts.blockedByCeiling + 1

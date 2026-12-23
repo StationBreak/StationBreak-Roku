@@ -1,15 +1,15 @@
 ' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
 
 ' The wider reading of the Explicit tier (kid-hold-15, #1143), on top of the one prefix rule of the rating map, ported from ExplicitLabels.kt (the reference at REFERENCE_COMMIT_NEXT): an adult-only label of
-' RatingMapNextExplicit() is Explicit after any words and a "-", ":", "/" or space (`Japan R18+`, `USA:NC-17`, `England:R18`), and with a trailing parenthesis dropped (`R18 (sex)`, `Japan R18+ (sex)`). Only
+' RatingMapExplicit() is Explicit after any words and a "-", ":", "/" or space (`Japan R18+`, `USA:NC-17`, `England:R18`), and with a trailing parenthesis dropped (`R18 (sex)`, `Japan R18+ (sex)`). Only
 ' the Explicit check reads this: no level changes, and nothing that was Explicit stops being so. Fail up: a prefix is anything before a separator, so a board this code has not heard of is still caught.
-' A rating over ExplicitLabelsMaxChars() is not read here (it was not Explicit before either). Pure. Needs Rating.bs, RatingMapNext.bs and BoardRatings.bs.
+' A rating over ExplicitLabelsMaxChars() is not read here (it was not Explicit before either). Pure. Needs Rating.bs, RatingMap.bs and BoardRatings.bs.
 
 function ExplicitLabelsMaxChars() as integer
     return 64
 end function
 
-' Whether `key`, cleaned as RatingMapNextIsExplicit cleans a rating, is an Explicit label after a prefix.
+' Whether `key`, cleaned as RatingMapIsExplicit cleans a rating, is an Explicit label after a prefix.
 function ExplicitLabelsAfter(key as string) as boolean
     if len(key) > ExplicitLabelsMaxChars()
         return false
@@ -54,10 +54,10 @@ function ExplicitLabelsWithoutParenthesis(key as string) as string
 end function
 
 function ExplicitLabelsIsLabel(text as string) as boolean
-    return RatingMapNextInExplicit(text) or RatingMapNextInExplicit(RatingMapNextWithoutSpaces(text))
+    return RatingMapInExplicit(text) or RatingMapInExplicit(RatingMapWithoutSpaces(text))
 end function
 
-' Some separator splits `key` into a prefix and an Explicit label: one of RatingMapNextExplicit(), or, after a country the map knows by name or by a two-letter code, a label its table reads as level 7
+' Some separator splits `key` into a prefix and an Explicit label: one of RatingMapExplicit(), or, after a country the map knows by name or by a two-letter code, a label its table reads as level 7
 ' (`Singapore R21`).
 function ExplicitLabelsReads(key as string) as boolean
     for i = 1 to len(key)
@@ -69,7 +69,7 @@ function ExplicitLabelsReads(key as string) as boolean
                 if ExplicitLabelsIsLabel(label)
                     return true
                 end if
-                if ExplicitLabelsKnownCountry(prefix) and RatingMapNextLevelOf(prefix + "-" + label) = 7
+                if ExplicitLabelsKnownCountry(prefix) and RatingMapLevelOf(prefix + "-" + label) = 7
                     return true
                 end if
             end if

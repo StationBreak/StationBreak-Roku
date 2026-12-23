@@ -1,4 +1,4 @@
-' Headless tests of source/core/RatingTierNext.bs (engine catch-up, slice 2a). The rows are the reference's own: `tier`,
+' Headless tests of the tiers of source/core/KidHold.bs and the gate of GrownUpHold.bs. The rows are the reference's own: `tier`,
 ' `noMetadata` and `tierLimit` of its vector files kid-hold-6 to 15 at REFERENCE_COMMIT_NEXT (generated at test time by
 ' scripts/gen-ratings.js, never committed). Synthetic data only.
 
@@ -71,7 +71,7 @@ end function
 sub Main()
     m.total = 0
     m.failed = 0
-    hold = RatingTierNextNew()
+    hold = KidHoldNew()
 
     newer = superseded()
     newer.setModeCaseSensitive()
@@ -83,22 +83,22 @@ sub Main()
             want = newer[key]
             moved = moved + 1
         end if
-        got = RatingTierNextOf(hold, itemOf(row), seriesOf(row))
+        got = KidHoldTierOf(hold, itemOf(row), seriesOf(row))
         check("kid-hold-" + row.from + " tier " + row.name + ": got " + got + ", want " + want, RulesStrEq(got, want))
     end for
     check("every superseded row is still in the reference", moved = 9)
     for each row in RefNoMetadataRows()
-        got = GrownUpNextHasNoMetadata(itemOf(row), seriesOf(row))
+        got = GrownUpHasNoMetadata(itemOf(row), seriesOf(row))
         check("kid-hold-" + row.from + " noMetadata " + row.name, got = row.dropped)
     end for
     for each row in RefTierLimitRows()
-        check("kid-hold-" + row.from + " tierLimit", RulesStrEq(GrownUpNextTierLimit(row.ceiling), row.tier))
+        check("kid-hold-" + row.from + " tierLimit", RulesStrEq(GrownUpTierLimit(row.ceiling), row.tier))
     end for
 
-    check("the grown-up gate drops kids", GrownUpNextDrops("kids"))
-    check("the grown-up gate drops explicit", GrownUpNextDrops("explicit"))
-    check("the grown-up gate keeps adult", not GrownUpNextDrops("adult"))
-    check("an unreadable item is adult", RulesStrEq(RatingTierNextOf(hold, {}, invalid), "adult"))
+    check("the grown-up gate drops kids", GrownUpDrops("kids"))
+    check("the grown-up gate drops explicit", GrownUpDrops("explicit"))
+    check("the grown-up gate keeps adult", not GrownUpDrops("adult"))
+    check("an unreadable item is adult", RulesStrEq(KidHoldTierOf(hold, {}, invalid), "adult"))
 
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

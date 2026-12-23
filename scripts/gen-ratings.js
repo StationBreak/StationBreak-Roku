@@ -350,10 +350,16 @@ function literal(v) {
   return `{ ${pairs.join(", ")} }`;
 }
 
-// The `tier`, `noMetadata` and `tierLimit` rows of the kid-hold-6 to 15 vector files at REFERENCE_COMMIT_NEXT.
+// The `tier`, `noMetadata`, `tierLimit`, `passesKidCeiling` and `customCeiling` rows of the kid-hold-6 to 15 vector files at REFERENCE_COMMIT_NEXT.
 function generateTierRows() {
   requireHandPorted();
-  const rows = { tier: [], noMetadata: [], tierLimit: [] };
+  const rows = {
+    tier: [],
+    noMetadata: [],
+    tierLimit: [],
+    passesKidCeiling: [],
+    customCeiling: [],
+  };
   for (let n = 6; n <= 15; n++) {
     const file = JSON.parse(
       showNext(`docs/rules-format/vectors/kid-hold-${n}.json`),
@@ -369,6 +375,8 @@ function generateTierRows() {
     ["RefTierRows", rows.tier],
     ["RefNoMetadataRows", rows.noMetadata],
     ["RefTierLimitRows", rows.tierLimit],
+    ["RefKidCeilingRows", rows.passesKidCeiling],
+    ["RefCustomCeilingRows", rows.customCeiling],
   ]) {
     out.push(`function ${name}() as object`, "    out = []");
     for (const row of list) out.push(`    out.push(${literal(row)})`);
@@ -380,6 +388,8 @@ function generateTierRows() {
     tier: rows.tier.length,
     noMetadata: rows.noMetadata.length,
     tierLimit: rows.tierLimit.length,
+    passesKidCeiling: rows.passesKidCeiling.length,
+    customCeiling: rows.customCeiling.length,
   };
 }
 

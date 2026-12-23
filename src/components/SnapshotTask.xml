@@ -77,6 +77,11 @@
     <script type="text/brightscript" uri="pkg:/source/core/AnimatedFamilySignal.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/RatingFacts.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/RatingMap.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/RatingTablesData.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/BoardRatings.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/CountryRatingTables.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/NoiseTidy.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/ExplicitLabels.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/NameMatch.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/KidHold.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/KidBumpList.bs" />

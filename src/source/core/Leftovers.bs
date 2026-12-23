@@ -10,8 +10,9 @@
 ' Counts: nothing matched by source (matchedBySource, an empty list: PoolEvaluator.bs does not work it out), excluded 0, blockedByCeiling and
 ' episodesWithUnknownSeries as PoolEvaluator counts them, collectionsSynced from the snapshot, no unresolved entries, filteredOut 0.
 ' Under `kidsOnly`, an unclaimed item that is not in the kids tier (KidHoldAdmits) is dropped and counted in heldOut, and the kid ceiling
-' replaces the ladder; under `grownUp` an unclaimed item that GrownUpDropsFromGrownUp accepts (the kids tier) is dropped and counted in
-' madeForKidsOut; both as PoolEvaluator does. Approved is unrated under a ceiling on every policy but `open` (kid-hold-6, ADR-0028).
+' replaces the ladder; under `grownUp` an unclaimed item that is in the kids tier is dropped and counted in
+' madeForKidsOut. `custom` and `grownUp` also drop explicit, no-metadata and missing-series items into blockedByCeiling, whatever the ceiling (an
+' evaluated pool does not: it applies no no-metadata drop, and drops explicit titles only for `grownUp` or through the ceiling's tier limit). Approved is unrated under a ceiling on every policy but `open` (kid-hold-6, ADR-0028).
 
 ' The reason of a ceiling that is not on the ladder (Leftovers.NOT_ON_LADDER).
 function LeftoversNotOnLadder() as string
@@ -37,7 +38,9 @@ function LeftoversPool(snapshot as object, claimed as object, maxRating as dynam
     kidsOnly = RulesStrEq(policy, PoolPolicyKidsOnly())
     grownUp = RulesStrEq(policy, PoolPolicyGrownUp())
     hold = invalid
-    if kidsOnly or grownUp
+    custom = RulesStrEq(policy, PoolPolicyCustom())
+    limit = GrownUpTierLimit(maxRating)
+    if kidsOnly or grownUp or custom
         hold = KidHoldNew()
     end if
     kept = []
@@ -49,15 +52,20 @@ function LeftoversPool(snapshot as object, claimed as object, maxRating as dynam
                 series = snapshot.series.lookup(entry.seriesId)
             end if
             held = false
+            tier = invalid
             if kidsOnly
                 held = not KidHoldAdmits(hold, entry, series)
                 if held
                     counts.heldOut = counts.heldOut + 1
                 end if
-            else if grownUp
-                held = GrownUpDropsFromGrownUp(hold, entry, series)
-                if held
+            else if grownUp or custom
+                tier = KidHoldTierOf(hold, entry, series)
+                if grownUp and RulesStrEq(tier, KidHoldTierKids())
+                    held = true
                     counts.madeForKidsOut = counts.madeForKidsOut + 1
+                else if RulesStrEq(tier, KidHoldTierExplicit()) or GrownUpHasNoMetadata(entry, series) or GrownUpSeriesMissing(entry, series)
+                    held = true
+                    counts.blockedByCeiling = counts.blockedByCeiling + 1
                 end if
             end if
             if not held
@@ -73,7 +81,7 @@ function LeftoversPool(snapshot as object, claimed as object, maxRating as dynam
                 else
                     passes = PoolPassesCeiling(entry, series, maxRating, PoolPolicyApprovedIsUnrated(policy))
                 end if
-                if passes
+                if passes and GrownUpWithinLimit(tier, limit)
                     kept.push(entry)
                 else
                     counts.blockedByCeiling = counts.blockedByCeiling + 1

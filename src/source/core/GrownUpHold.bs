@@ -1,18 +1,74 @@
 ' The grown-up hold (ADR-0020, ADR-0028): the name of the version of its gate, and the gate itself. Ported from GrownUpHold.kt (grownUpHold.ts). A
-' grown-up pool drops an item only when a kid channel could take it (GrownUpDropsFromGrownUp), so nothing airs nowhere because of the holds.
-' The gate is built from KidHoldAdmits, so it changes whenever the kids tier does.
+' grown-up pool drops what a kid channel could take (the kids tier) and the explicit tier (GrownUpDrops), and under a young ceiling admits only
+' that band's tiers (GrownUpTierLimit). It is built from KidHoldTierOf, so it changes whenever the tiers do.
 
 ' The name of this version of the grown-up gate. `grown-up-hold-3` moves with `kid-hold-4` (the kid studio list matched by studio fold 2,
 ' ADR-0026), `grown-up-hold-4` with `kid-hold-5` (an episode of a rated series follows the series rating), and `grown-up-hold-5` with
 ' `kid-hold-6` (ADR-0028): it drops exactly the kids tier, and `grown-up-hold-6` with `kid-hold-7` (ADR-0029): the same gate, on a kids tier that the
 ' bump list narrows.
+' `grown-up-hold-7` to `grown-up-hold-16` move with `kid-hold-8` to `kid-hold-15`: the explicit tier, the young-ceiling tier limit, the no-metadata
+' drop and one rating for every app ceiling (ADR-0028 addenda).
 function GrownUpHoldVersionName() as string
-    return "grown-up-hold-6"
+    return "grown-up-hold-16"
 end function
 
-' Whether a grown-up pool drops `entry`: it is in the kids tier (KidHoldAdmits), so some kid channel can take it. Everything else (family, teen
-' and adult titles, made for kids or not) is kept, and the usual rating ceiling of the grown-up channel applies to it. Pure: it reads the entry
-' and its `series` (invalid when none or unknown) only. `hold` is KidHoldNew().
-function GrownUpDropsFromGrownUp(hold as object, entry as object, series as dynamic) as boolean
-    return KidHoldAdmits(hold, entry, series)
+' Whether a grown-up pool drops a title of `tier`: a kid channel could take it, or only After Hours airs it.
+function GrownUpDrops(tier as string) as boolean
+    return RulesStrEq(tier, KidHoldTierKids()) or RulesStrEq(tier, KidHoldTierExplicit())
+end function
+
+' The highest tier a grown-up pool under the ceiling `maxRating` (text or invalid) admits.
+function GrownUpTierLimit(maxRating as dynamic) as string
+    level = RatingMapLevelOf(maxRating)
+    if level < 0 or level > KidHoldTeenLevel()
+        return KidHoldTierAdult()
+    end if
+    if level <= KidHoldFamilyLevel()
+        return KidHoldTierFamily()
+    end if
+    return KidHoldTierTeen()
+end function
+
+' Whether a title of `tier` is within `limit` (GrownUpTierLimit). A pool that takes no tier (invalid) is not limited.
+function GrownUpWithinLimit(tier as dynamic, limit as string) as boolean
+    if tier = invalid or RulesStrEq(limit, KidHoldTierAdult())
+        return true
+    end if
+    if RulesStrEq(tier, KidHoldTierKids()) or RulesStrEq(tier, KidHoldTierFamily())
+        return true
+    end if
+    return RulesStrEq(limit, KidHoldTierTeen()) and RulesStrEq(tier, KidHoldTierTeen())
+end function
+
+' Whether `entry` is an episode whose series ID is set but whose series the snapshot lacks: its explicit signals cannot be read.
+function GrownUpSeriesMissing(entry as object, series as dynamic) as boolean
+    return entry.seriesId <> invalid and type(series) <> "roAssociativeArray"
+end function
+
+' Whether `entry` has no rating, no genre and no tag, on itself or its known series (white space only is none).
+function GrownUpHasNoMetadata(entry as object, series as dynamic) as boolean
+    if not GrownUpIsBare(entry)
+        return false
+    end if
+    if type(series) = "roAssociativeArray"
+        return GrownUpIsBare(series)
+    end if
+    return true
+end function
+
+function GrownUpIsBare(o as object) as boolean
+    texts = [o.officialRating]
+    texts.append(KidHoldNamesOf(o, "genres"))
+    texts.append(KidHoldNamesOf(o, "tags"))
+    for each text in texts
+        if text <> invalid
+            if not RatingIsString(text)
+                return false
+            end if
+            if len(NoiseTidyTidy(text, true)) > 0
+                return false
+            end if
+        end if
+    end for
+    return true
 end function

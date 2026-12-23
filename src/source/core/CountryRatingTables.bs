@@ -2,8 +2,8 @@
 
 ' The country tables of the rating map (kid-hold-10, #987), ported from CountryRatingTables.kt (the reference at REFERENCE_COMMIT_NEXT): the Android TV XML's systems
 ' (RatingTablesData.bs) by country code, then spelling, to a ladder level, with StationBreak's overrides, the boards the XML lacks (BoardRatings.bs) over them, and the age rounding the
-' bare ages of the rating map share. Pure. Levels run 0 to 7 (RatingMap.bs). -1 means UNKNOWN, which the holds treat as adult (the strict side): a consumer must check `level >= 0` before it compares a level with anything, never `level <= kidLimit` on a -1. Needs Rating.bs (RatingStrEq), RatingTablesData.bs, BoardRatings.bs and RatingMapNext.bs.
-' Also the spellings that need no country prefix (the reference's UNPREFIXED), which read RatingMapNextExplicit() (RatingMapNext.bs).
+' bare ages of the rating map share. Pure. Levels run 0 to 7 (RatingMap.bs). -1 means UNKNOWN, which the holds treat as adult (the strict side): a consumer must check `level >= 0` before it compares a level with anything, never `level <= kidLimit` on a -1. Needs Rating.bs (RatingStrEq), RatingTablesData.bs, BoardRatings.bs and RatingMap.bs.
+' Also the spellings that need no country prefix (the reference's UNPREFIXED), which read RatingMapExplicit() (RatingMap.bs).
 '
 ' A table is a case-SENSITIVE associative array (setModeCaseSensitive): a spelling is compared exactly, never folded, as the rating map compares names by code point.
 
@@ -19,7 +19,7 @@ function CountryRatingExempt() as object
     return ["E", "EXEMPT"]
 end function
 
-' The highest age of each level up to 16 (kid-hold-14, #1006); an age above the last is 18 (level 6), so 17 is level 6. NOTE: RatingMap.bs's RatingMapAgeCeilings() still ends at 17 (kid-hold-7: 17 is level 5); the
+' The highest age of each level up to 16 (kid-hold-14, #1006); an age above the last is 18 (level 6), so 17 is level 6.
 ' rating map of slice 1b reads CountryRatingAgeRung, not that list, so there is one rung table.
 function CountryRatingAgeCeilings() as object
     return [0, 7, 10, 13, 14, 16]
@@ -229,7 +229,7 @@ function CountryRatingLevel(key as string) as integer
 end function
 
 ' The spellings of the tables that need no country prefix, at the highest level of any country that has them: not a bare number (an age, which the rating map caps at Family), not a single letter (`P`, `C`,
-' `L` mean different things in each country), and not a name that is Explicit on its own (RatingMapNextExplicit(): `R18`, `R18+`, `X18+`), whose level stays unknown, as before kid-hold-13. Built from the tables
+' `L` mean different things in each country), and not a name that is Explicit on its own (RatingMapExplicit(): `R18`, `R18+`, `X18+`), whose level stays unknown, as before kid-hold-13. Built from the tables
 ' once and kept for the thread, as the tables are.
 function CountryRatingUnprefixed() as object
     holder = GetGlobalAA()
@@ -240,7 +240,7 @@ function CountryRatingUnprefixed() as object
         for each country in tables.keys()
             table = tables[country]
             for each key in table.keys()
-                if len(key) > 1 and not CountryRatingIsAge(key) and not RatingMapNextInExplicit(key)
+                if len(key) > 1 and not CountryRatingIsAge(key) and not RatingMapInExplicit(key)
                     level = table[key]
                     held = out[key]
                     if held <> invalid and held > level

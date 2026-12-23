@@ -13,6 +13,11 @@ const holdCoreFiles = [
   "KotlinText",
   "RatingFacts",
   "RatingMap",
+  "RatingTablesData",
+  "BoardRatings",
+  "CountryRatingTables",
+  "NoiseTidy",
+  "ExplicitLabels",
   "AnimatedFamilySignal",
   "KidHold",
   "KidBumpList",
@@ -1102,13 +1107,21 @@ section("4n2 kid hold and grown-up hold", () => {
     );
     const hold = generateKidHold();
     // The version names must be the reference's, exactly (CONVENTIONS.md): a reference that moved fails here before the test runs.
-    if (hold.facts.kidVersion !== "kid-hold-7")
+    if (hold.facts.kidVersion !== "kid-hold-15")
       throw new Error(`reference kid hold is ${hold.facts.kidVersion}`);
-    if (hold.facts.grownVersion !== "grown-up-hold-6")
+    if (hold.facts.grownVersion !== "grown-up-hold-16")
       throw new Error(`reference grown-up hold is ${hold.facts.grownVersion}`);
     const generated = path.join(root, "out", "tests", "kidhold.generated.brs");
     fs.mkdirSync(path.dirname(generated), { recursive: true });
     fs.writeFileSync(generated, hold.text);
+    const ceilings = path.join(
+      path.dirname(generated),
+      "ceilingrows.generated.brs",
+    );
+    fs.writeFileSync(
+      ceilings,
+      require("./gen-ratings").generateTierRows().text,
+    );
     const files = [
       "StrictJson",
       "StrictJsonBytes",
@@ -1145,6 +1158,7 @@ section("4n2 kid hold and grown-up hold", () => {
       [
         ...files,
         generated,
+        ceilings,
         path.join(root, "tests", "pool.helpers.brs"),
         path.join(root, "tests", "kidhold.test.brs"),
       ],
@@ -1160,13 +1174,12 @@ section("4n2 kid hold and grown-up hold", () => {
       PoolEvaluatorGrownUpHoldTest: 12,
       PoolEvaluatorTest: 13,
       AnimatedFamilySignalTest: 4,
-      Port: 23,
+      Port: 25,
       KidHold4Vectors: 1,
       KidHold5Vectors: 1,
       KidHold6Vectors: 1,
       KidHold7Test: 16,
-      KidHold7Vectors: 1,
-      RatingMapTest: 3,
+      RatingMapTest: 2,
       ApprovedIsUnratedTest: 3,
     };
     const counted = Object.entries(expected).every(
@@ -1182,11 +1195,6 @@ section("4n2 kid hold and grown-up hold", () => {
       hold.facts.hold4Count === 154 &&
       hold.facts.hold5Sections === 6 &&
       hold.facts.hold5Count > 12 &&
-      hold.facts.hold6.ratingMap === 94 &&
-      hold.facts.hold6.tier === 52 &&
-      hold.facts.hold6.passesKidCeiling === 7 &&
-      hold.facts.hold6.customCeiling === 16 &&
-      hold.facts.hold7.tier === 36 &&
       !out.includes("FAIL");
     record(
       "kid hold and grown-up hold",
@@ -1573,7 +1581,7 @@ section("4n6 lineup model, kid status and leftovers", () => {
       LineupDayTest: 5,
       LibraryNamesTest: 3,
       KidStatusTest: 9,
-      LeftoversTest: 13,
+      LeftoversTest: 15,
       Port: 12,
     };
     const counted =
@@ -2871,7 +2879,7 @@ jellyfinSection(
 
 // 1b (engine catch-up). The rating map of kid-hold-15: core/RatingMap.bs, NoiseTidy.bs and ExplicitLabels.bs over the tables of 1a, run against every `ratingMap` and `explicitRating` row of the reference's
 // kid-hold-6 to 15 vector files at REFERENCE_COMMIT_NEXT (gen-ratings.js, generateRatingRows: a later file's answer wins), then this port's own cases.
-section("4n9d rating map next", () => {
+section("4n9d rating map", () => {
   try {
     const { generateRatingRows } = require("./gen-ratings");
     const staging = path.join(root, "out", ".roku-deploy-staging", "source");
@@ -2892,11 +2900,11 @@ section("4n9d rating map next", () => {
       "CountryRatingTables",
       "NoiseTidy",
       "ExplicitLabels",
-      "RatingMapNext",
+      "RatingMap",
     ].map((f) => path.join(staging, "core", `${f}.brs`));
     const out = execFileSync(
       path.join(root, "node_modules", ".bin", "brs"),
-      [...files, generated, path.join(root, "tests", "ratingmapnext.test.brs")],
+      [...files, generated, path.join(root, "tests", "ratingmap.test.brs")],
       { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
     );
     const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
@@ -2918,9 +2926,9 @@ section("4n9d rating map next", () => {
   }
 });
 
-// 2a (engine catch-up). The five tiers of kid-hold-15 and the grown-up gate of grown-up-hold-16 (core/RatingTierNext.bs),
-// run against every `tier`, `noMetadata` and `tierLimit` row of the reference's kid-hold-6 to 15 vector files.
-section("4n9e rating tier next", () => {
+// The five tiers (core/KidHold.bs) and the grown-up gate (core/GrownUpHold.bs), run against every `tier`, `noMetadata` and
+// `tierLimit` row of the reference's kid-hold-6 to 15 vector files.
+section("4n9e rating tiers", () => {
   try {
     const { generateTierRows } = require("./gen-ratings");
     const staging = path.join(root, "out", ".roku-deploy-staging", "source");
@@ -2953,13 +2961,6 @@ section("4n9e rating tier next", () => {
       "RuleSnapshot",
       "NameMatch",
       ...holdCoreFiles,
-      "RatingTablesData",
-      "BoardRatings",
-      "CountryRatingTables",
-      "NoiseTidy",
-      "ExplicitLabels",
-      "RatingMapNext",
-      "RatingTierNext",
     ].map((f) => path.join(staging, "core", `${f}.brs`));
     const out = execFileSync(
       path.join(root, "node_modules", ".bin", "brs"),
@@ -2967,7 +2968,7 @@ section("4n9e rating tier next", () => {
         ...files,
         generated,
         path.join(root, "tests", "pool.helpers.brs"),
-        path.join(root, "tests", "ratingtiernext.test.brs"),
+        path.join(root, "tests", "ratingtier.test.brs"),
       ],
       { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
     );
@@ -3219,6 +3220,11 @@ jellyfinSection(
     "core/KotlinText",
     "core/RatingFacts",
     "core/RatingMap",
+    "core/RatingTablesData",
+    "core/BoardRatings",
+    "core/CountryRatingTables",
+    "core/NoiseTidy",
+    "core/ExplicitLabels",
     "core/AnimatedFamilySignal",
     "core/KidHold",
     "core/KidBumpList",
@@ -3538,6 +3544,11 @@ jellyfinSection(
     "core/KotlinText",
     "core/RatingFacts",
     "core/RatingMap",
+    "core/RatingTablesData",
+    "core/BoardRatings",
+    "core/CountryRatingTables",
+    "core/NoiseTidy",
+    "core/ExplicitLabels",
     "core/AnimatedFamilySignal",
     "core/KidHold",
     "core/KidBumpList",
@@ -3682,6 +3693,11 @@ jellyfinSection(
     "core/KotlinText",
     "core/RatingFacts",
     "core/RatingMap",
+    "core/RatingTablesData",
+    "core/BoardRatings",
+    "core/CountryRatingTables",
+    "core/NoiseTidy",
+    "core/ExplicitLabels",
     "core/AnimatedFamilySignal",
     "core/KidHold",
     "core/KidBumpList",
@@ -8668,8 +8684,8 @@ const sectionWeights = {
   "4zc2 stand-in pool": 10,
   "4n9b rating tables data": 1,
   "4n9c rating tables": 2,
-  "4n9d rating map next": 2,
-  "4n9e rating tier next": 84,
+  "4n9d rating map": 2,
+  "4n9e rating tiers": 84,
   "4zc4 stand-in run": 1,
   "4zc5 stand-in scene hooks": 1,
   "4zc3 stand-in task declarations": 1,

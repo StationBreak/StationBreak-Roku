@@ -24,6 +24,13 @@ end function
 
 ' `text` tidied: dash variants as "-", runs of spaces as one, no space at either end. With `anySpace` the other white space counts as a space.
 function NoiseTidyTidy(text as string, anySpace as boolean) as string
+    if m.noiseTidyRegex = invalid
+        ' Plain printable ASCII words with single spaces between them.
+        m.noiseTidyRegex = CreateObject("roRegex", "^([!-~]+( [!-~]+)*)?(?![\s\S])", "")
+    end if
+    if m.noiseTidyRegex.isMatch(text)
+        return text
+    end if
     out = ""
     lastWasSpace = true
     for i = 1 to len(text)
