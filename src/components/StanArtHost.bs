@@ -11,6 +11,7 @@ sub init()
     m.cue = ""
     m.dozeTimer = m.top.findNode("dozeTimer")
     m.dozeTimer.observeField("fire", "onDozeTick")
+    m.top.observeFieldScoped("visible", "onShown")
 end sub
 
 sub onCue()
@@ -29,6 +30,15 @@ sub onCue()
     end if
     m.model = model
     m.host.visible = true
+    onShown()
+end sub
+
+' The doze timer runs only while he can be seen: his screen hides him (`visible`) with itself. Coming back redraws him at once.
+sub onShown()
+    if not m.top.visible or not m.host.visible
+        m.dozeTimer.control = "stop"
+        return
+    end if
     m.dozeTimer.control = "start"
     draw()
 end sub

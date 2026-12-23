@@ -14,6 +14,12 @@ sub init()
     m.serverTest = m.top.findNode("serverTest")
     m.serverAddress.observeField("buttonSelected", "onServerAddress")
     m.serverTest.observeField("buttonSelected", "onServerTest")
+    m.serverError = m.top.findNode("serverError")
+    m.serverErrorButtons = [m.top.findNode("serverErrorFirst"), m.top.findNode("serverErrorSecond")]
+    m.serverErrorButtons[0].observeField("buttonSelected", "onServerErrorFirst")
+    m.serverErrorButtons[1].observeField("buttonSelected", "onServerErrorSecond")
+    m.errorActions = []
+    m.tried = ""
     m.qcScreen = m.top.findNode("qcScreen")
     m.qcCode = m.top.findNode("qcCode")
     m.qcWaiting = m.top.findNode("qcWaiting")
@@ -29,6 +35,7 @@ sub init()
     ' The address as typed, kept while the sign-in runs so a failed Test does not lose it.
     m.typed = ""
     m.stan = m.top.findNode("stan")
+    m.top.observeFieldScoped("visible", "onSceneShown")
     m.welcome = m.top.findNode("welcome")
     m.welcomeButton = m.top.findNode("welcomeButton")
     m.welcomeButton.observeField("buttonSelected", "onWelcomeButton")
@@ -309,8 +316,60 @@ sub showServer()
         focusOn = m.serverTest
     end if
     m.server.visible = true
+    m.serverError.visible = false
+    m.errorActions = []
+    showStatus("")
     m.top.asking = true
     focusOn.setFocus(true)
+end sub
+
+' Test failed: the server screen again, with why (ServerFailure) and Fire's buttons under it.
+sub showServerError(reason as string)
+    showServer()
+    ' A debug preset whose server failed is dropped, as on a refused sign-in: its user name and password never go to an address typed afterwards.
+    m.preset = invalid
+    failure = ServerFailure(reason)
+    m.stan.cue = "serverFailed"
+    m.top.findNode("serverErrorMessage").text = failure.message
+    m.top.findNode("serverErrorDetails").text = failure.details
+    m.errorActions = failure.actions
+    for i = 0 to 1
+        button = m.serverErrorButtons[i]
+        button.visible = i < m.errorActions.count()
+        if button.visible
+            if m.errorActions[i] = "retry"
+                button.text = ServerRetry()
+            else
+                button.text = ServerFoundEditAddress()
+            end if
+        end if
+    end for
+    m.serverError.visible = true
+    if m.errorActions.count() > 0
+        m.serverErrorButtons[0].setFocus(true)
+    else
+        m.serverAddress.setFocus(true)
+    end if
+end sub
+
+sub onServerErrorFirst()
+    onServerErrorAction(0)
+end sub
+
+sub onServerErrorSecond()
+    onServerErrorAction(1)
+end sub
+
+sub onServerErrorAction(index as integer)
+    if m.step <> "server" or index >= m.errorActions.count()
+        return
+    end if
+    if m.errorActions[index] = "retry"
+        onAddress(m.tried)
+    else
+        showServer()
+        m.serverAddress.setFocus(true)
+    end if
 end sub
 
 sub hideServer()
@@ -339,7 +398,7 @@ sub onServerTest()
         return
     end if
     if m.typed = ""
-        showMessage(ServerBlankMessage(), "address", "serverFailed")
+        showServerError("Blank")
         return
     end if
     onAddress(m.typed)
@@ -349,6 +408,7 @@ sub onAddress(text as string)
     if not retryClear()
         return
     end if
+    m.tried = text
     parsed = JfParseAddress(text)
     if parsed.ok
         m.attempts = JfAddressAttempts(parsed.value)
@@ -361,7 +421,7 @@ sub onAddress(text as string)
         else
             JfDebugTrace("address", parsed, invalid)
         end if
-        showMessage("That address is not valid.", "address", "serverFailed")
+        showServerError("InvalidAddress")
         return
     end if
     m.attemptIndex = 0
@@ -387,7 +447,7 @@ sub onProbed(result as object)
             probe()
         else
             JfDebugTrace("probe", result, invalid)
-            showMessage(JfSignInMessage(result), "address", "serverFailed")
+            showServerError(result.reason)
         end if
         return
     end if
@@ -891,16 +951,42 @@ sub proceedAfterMessage()
     end if
 end sub
 
-function onKeyEvent(key as string, press as boolean) as boolean
-    ' Roku moves no focus between plain Buttons by itself: up and down on the server screen, left and right on the found one.
-    ' Whatever has the focus, so a focus left on the scene itself is picked up again.
-    if press and m.step = "server" and (key = "down" or key = "up")
-        if key = "down"
+' The server screen's rows: the address, Test, then the failure's buttons side by side when it has any.
+function onServerKey(key as string) as boolean
+    first = m.serverErrorButtons[0]
+    second = m.serverErrorButtons[1]
+    onError = m.errorActions.count() > 0 and (first.hasFocus() or second.hasFocus())
+    if key = "down"
+        if not onError
+            if m.errorActions.count() > 0 and m.serverTest.hasFocus()
+                first.setFocus(true)
+            else
+                m.serverTest.setFocus(true)
+            end if
+        end if
+    else if key = "up"
+        if onError
             m.serverTest.setFocus(true)
         else
             m.serverAddress.setFocus(true)
         end if
-        return true
+    else if onError and m.errorActions.count() > 1
+        if key = "right"
+            second.setFocus(true)
+        else
+            first.setFocus(true)
+        end if
+    else
+        return false
+    end if
+    return true
+end function
+
+function onKeyEvent(key as string, press as boolean) as boolean
+    ' Roku moves no focus between plain Buttons by itself: up and down on the server screen, left and right on the found one.
+    ' Whatever has the focus, so a focus left on the scene itself is picked up again.
+    if press and m.step = "server" and (key = "down" or key = "up" or key = "left" or key = "right")
+        return onServerKey(key)
     else if press and m.step = "found" and (key = "right" or key = "left")
         if key = "right"
             m.foundEdit.setFocus(true)
@@ -961,3 +1047,8 @@ function sessionUserIdOf(session as object) as string
     end if
     return userId
 end function
+
+' A hidden screen's Stan is hidden too, so his doze timer stops (StanArtHost.bs). MainScene hides screens by setting `visible`.
+sub onSceneShown()
+    m.stan.visible = m.top.visible
+end sub

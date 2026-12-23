@@ -15,7 +15,7 @@
                         turns it into Roku's AppDialogInitiate / AppDialogComplete beacons (only before the launch beacon)
     There is NO session field: a field is readable by any component, and the session holds the token. The session is kept inside this
     component and handed on only as m.global.session = { baseUrl, token, deviceId } (what LiveScene reads), set on sign-in and to {} on sign-out.
-    Nothing here prints; a message shows a fixed text by the failure's kind, never what the server said.
+    Nothing here prints; a message, and the server screen's failed Test (ui/ServerFoundCopy.bs), show a fixed text by the failure's kind, never what the server said.
 -->
 <component name="SignInScene" extends="Group">
     <interface>
@@ -92,6 +92,17 @@
             </Label>
             <Button id="serverAddress" translation="[96, 490]" minWidth="1040" iconUri="" focusedIconUri="" />
             <Button id="serverTest" translation="[96, 600]" minWidth="320" iconUri="" focusedIconUri="" />
+            <!-- Why Test failed, on this screen (Fire's ErrorPanel), with what to do about it. -->
+            <Group id="serverError" visible="false">
+                <Label id="serverErrorMessage" translation="[96, 690]" width="1040" height="144" color="0xF3EEE3FF" wrap="true" vertAlign="top">
+                    <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="32" />
+                </Label>
+                <Label id="serverErrorDetails" translation="[96, 840]" width="1040" height="40" color="0xB3AB9DFF" vertAlign="center">
+                    <Font role="font" uri="pkg:/fonts/Manrope-Regular.ttf" size="28" />
+                </Label>
+                <Button id="serverErrorFirst" translation="[96, 896]" minWidth="320" iconUri="" focusedIconUri="" />
+                <Button id="serverErrorSecond" translation="[476, 896]" minWidth="320" iconUri="" focusedIconUri="" />
+            </Group>
         </Group>
         <Group id="found" visible="false">
             <Label id="foundTitle" translation="[96, 260]" width="1040" height="96" color="0xF3EEE3FF" vertAlign="center">

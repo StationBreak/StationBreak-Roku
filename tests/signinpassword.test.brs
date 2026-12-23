@@ -28,9 +28,11 @@ end function
 
 ' A button that remembers the focus; `focused` of one is cleared by the test where it matters.
 function fakeButton() as object
-    return { text: "", focused: false, setFocus: sub(on)
+    return { text: "", focused: false, visible: false, setFocus: sub(on)
             m.focused = on
-        end sub }
+        end sub, hasFocus: function()
+            return m.focused
+        end function }
 end function
 
 ' Keeps what is observed, so that pressBack only reaches a handler the scene wired.
@@ -70,6 +72,11 @@ sub reset(profile as object, scheme as string, host as string)
     m.server = { visible: false }
     m.serverAddress = fakeButton()
     m.serverTest = fakeButton()
+    m.serverError = { visible: false }
+    m.serverErrorButtons = [fakeButton(), fakeButton()]
+    m.errorActions = []
+    m.tried = ""
+    m.clearPending = false
     m.qcScreen = { visible: false }
     m.qcCode = { text: "" }
     m.qcWaiting = { text: "" }
@@ -84,7 +91,7 @@ sub reset(profile as object, scheme as string, host as string)
     m.qcClock = { totalMilliseconds: function()
             return 0
         end function }
-    m.nodes = { qcCleartext: { text: "" }, qcInstructions: { text: "" }, title: { visible: true }, welcomeTitle: {}, welcomeTagline: {}, welcomeBody: {}, foundTitle: {}, foundVersion: {}, foundCleartext: {} }
+    m.nodes = { qcCleartext: { text: "" }, qcInstructions: { text: "" }, title: { visible: true }, serverErrorMessage: {}, serverErrorDetails: {}, welcomeTitle: {}, welcomeTagline: {}, welcomeBody: {}, foundTitle: {}, foundVersion: {}, foundCleartext: {} }
     m.top = { asking: false, signedIn: false, nodes: m.nodes, setFocus: sub(on)
         end sub, findNode: function(id)
             return m.nodes[id]
@@ -186,7 +193,7 @@ sub main()
     press(1)
     check("Edit address shows the server screen", m.step = "server" and m.server.visible and m.fields.count() = 0)
     onServerTest()
-    check("Test with no address says so and asks nothing of a server", m.step = "message" and m.shown.message = ServerBlankMessage() and m.calls.count() = 0)
+    check("Test with no address says so on the screen and asks nothing of a server", m.step = "server" and m.serverError.visible and m.nodes.serverErrorMessage.text = ServerBlankMessage() and m.errorActions.count() = 0 and m.serverAddress.focused and m.calls.count() = 0)
     askAddress()
     onServerAddress()
     check("a press on the address opens the keyboard", m.step = "address" and m.fields.count() = 1 and m.fields[0] = "Server address")
@@ -302,6 +309,43 @@ sub main()
     check("Stan asks on the server screen", m.stan.cue = "serverIdle")
     showFound()
     check("Stan cheers a found server", m.stan.cue = "serverFound")
+
+    ' A failed Test stays on the server screen (Fire's ErrorPanel): why, and its buttons.
+    reset(release, "https", "media.example.com")
+    askAddress()
+    m.typed = "media.example.com:8096"
+    m.preset = { address: "media.example.com", username: "u", password: "p" }
+    onServerTest()
+    calls = m.calls.count()
+    m.attemptIndex = m.attempts.count() - 1
+    onProbed(JfFail("Timeout"))
+    check("a failed Test shows why on the server screen, with no dialog", m.step = "server" and m.serverError.visible and m.nodes.serverErrorDetails.text = "Timed out" and m.shown = invalid and m.stan.cue = "serverFailed")
+    check("a failed Test drops a debug preset", m.preset = invalid)
+    first = m.serverErrorButtons[0]
+    second = m.serverErrorButtons[1]
+    check("a network failure offers Retry, focused, then Edit address", first.text = "Retry" and first.focused and first.visible and second.text = "Edit address" and second.visible)
+    onServerKey("right")
+    first.focused = false
+    check("right goes to Edit address", second.focused)
+    onServerKey("up")
+    second.focused = false
+    check("up goes back to Test", m.serverTest.focused)
+    onServerKey("down")
+    m.serverTest.focused = false
+    check("down from Test goes to the first button", first.focused)
+    onServerErrorSecond()
+    check("the second button edits the address", m.step = "server" and not m.serverError.visible and m.serverAddress.focused)
+    onServerTest()
+    m.attemptIndex = m.attempts.count() - 1
+    onProbed(JfFail("Timeout"))
+    calls = m.calls.count()
+    onServerErrorFirst()
+    check("Retry asks the server again", m.step = "probe" and m.calls.count() = calls + 1)
+    m.attemptIndex = m.attempts.count() - 1
+    onProbed(JfFail("TlsUntrusted"))
+    check("a certificate failure offers Edit address alone", m.errorActions.count() = 1 and first.text = "Edit address" and not second.visible)
+    onServerErrorFirst()
+    check("Edit address clears the failure and focuses the address", m.step = "server" and not m.serverError.visible and m.serverAddress.focused)
 
     reset(release, "https", "media.example.com")
     m.continueButton = fakeButton()

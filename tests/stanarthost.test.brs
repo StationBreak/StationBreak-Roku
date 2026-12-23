@@ -1,0 +1,86 @@
+' Headless tests of StanArtHost.bs, the compiled component script with its nodes stood in for: when a doze starts, what wakes him, and that a hidden host runs no timer.
+
+sub check(name as string, ok as boolean)
+    m.total = m.total + 1
+    if not ok
+        m.failed = m.failed + 1
+        print "FAIL " + name
+    end if
+end sub
+
+sub reset()
+    m.keyIdle = 0
+    m.cueAge = 0
+    m.cue = ""
+    m.top = { visible: true, cue: "" }
+    m.host = { visible: false }
+    m.figure = { uri: "" }
+    m.bubble = { visible: false }
+    m.tail = { visible: false }
+    m.line = { visible: false, boundingRect: function()
+            return { width: 100 }
+        end function }
+    m.dozeTimer = { control: "" }
+    ' The stand-ins read the test's own clocks: `idle` and `age` are set on them by at().
+    m.device = { idle: 0, TimeSinceLastKeypress: function()
+            return m.idle
+        end function }
+    m.sinceCue = { age: 0, TotalSeconds: function()
+            return m.age
+        end function, Mark: sub()
+            m.age = 0
+        end sub }
+end sub
+
+sub at(keyIdle as integer, cueAge as integer)
+    m.device.idle = keyIdle
+    m.sinceCue.age = cueAge
+    onDozeTick()
+end sub
+
+sub say(cue as string)
+    m.top.cue = cue
+    onCue()
+end sub
+
+function asleep() as boolean
+    return m.figure.uri = "pkg:/images/art/stan-asleep.png" and not m.bubble.visible
+end function
+
+sub main()
+    m.total = 0
+    m.failed = 0
+
+    reset()
+    say("serverIdle")
+    check("a cue shows him awake and starts the timer", not asleep() and m.dozeTimer.control = "start")
+    at(59, 59)
+    check("awake at 59 s", not asleep())
+    at(60, 60)
+    check("asleep at 60 s", asleep())
+    at(0, 100)
+    check("a key wakes him", not asleep() and m.bubble.visible)
+
+    at(100, 100)
+    say("serverTesting")
+    say("serverFailed")
+    check("a new cue wakes him though no key was pressed", not asleep())
+
+    at(100, 100)
+    say("")
+    check("no cue stops the timer", m.dozeTimer.control = "stop" and not m.host.visible)
+    say("serverFailed")
+    check("the same cue after none does not wake him", asleep())
+
+    m.top.visible = false
+    onShown()
+    check("a hidden host runs no timer", m.dozeTimer.control = "stop")
+    say("serverFound")
+    check("nor does a cue set while hidden", m.dozeTimer.control = "stop")
+    m.figure.uri = ""
+    m.top.visible = true
+    onShown()
+    check("shown again it redraws at once and runs", m.figure.uri = "pkg:/images/art/stan-content.png" and m.dozeTimer.control = "start")
+
+    print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
+end sub
