@@ -18,9 +18,12 @@ end function
 
 ' True when `folded` (already through the fold) is one of `set`.
 function PoolNameSetHas(nameSet as object, folded as string) as boolean
-    for i = 0 to nameSet.count() - 1
-        if PoolNameEq(nameSet[i], folded)
-            return true
+    ' Inlined rather than PoolNameEq per entry: the kid hold's lists are long and every item of the library is looked up in them, so the call is what costs.
+    for each entry in nameSet
+        if entry = folded
+            if RulesStrEq(entry, folded)
+                return true
+            end if
         end if
     end for
     return false

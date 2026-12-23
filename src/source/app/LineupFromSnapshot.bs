@@ -320,7 +320,7 @@ function LineupFromSnapshotQualify(recipe as object, serverId as string, utcOffs
 end function
 
 ' As LineupFromSnapshotQualify (household on); with `household` false the household's collection sources are dropped; with `chosen` (the viewer switched it on) a starter whose pool is too thin is kept: it airs what it has.
-function LineupFromSnapshotQualifyOr(recipe as object, serverId as string, utcOffsetMinutes as integer, collections as object, names as object, snapshot as object, details as dynamic, chosen as boolean, household as boolean) as dynamic
+function LineupFromSnapshotQualifyOr(recipe as object, serverId as string, utcOffsetMinutes as integer, collections as object, names as object, snapshot as object, details as dynamic, chosen as boolean, household as boolean, tiers = invalid as dynamic) as dynamic
     resolved = RecipeResolverResolve(recipe, serverId, utcOffsetMinutes, collections, names)
     if not resolved.ok
         return invalid
@@ -333,7 +333,7 @@ function LineupFromSnapshotQualifyOr(recipe as object, serverId as string, utcOf
             return invalid
         end if
     end if
-    pool = PoolEvaluateUnder(rules, snapshot, KidStatusPolicyOfRecipe(recipe))
+    pool = PoolEvaluateUnder(rules, snapshot, KidStatusPolicyOfRecipe(recipe), tiers)
     if not pool.ok
         ' A pool that cannot be worked out is empty; never a looser policy.
         return invalid
@@ -426,6 +426,8 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
     candidatesAt = JfDebugClockMs(opts.timer)
     qualified = []
     thin = []
+    ' Each title's kid-hold tier, kept across the candidates (PoolTierOf).
+    tiers = {}
     for each recipe in chosenOn
         if LineupFromSnapshotIsEarly(opts)
             stats.truncated = true
@@ -433,7 +435,7 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
             exit for
         end if
         stats.considered = stats.considered + 1
-        found = LineupFromSnapshotQualifyOr(recipe, serverId, utcOffsetMinutes, collections, names, snapshot, details, true, opts.household)
+        found = LineupFromSnapshotQualifyOr(recipe, serverId, utcOffsetMinutes, collections, names, snapshot, details, true, opts.household, tiers)
         if found <> invalid
             found.number = LineupFromSnapshotNumberOf(choices, recipe)
             qualified.push(found)
@@ -459,7 +461,7 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
         end if
         stats.considered = stats.considered + 1
         planned = planned + 1
-        found = LineupFromSnapshotQualifyOr(recipe, serverId, utcOffsetMinutes, collections, names, snapshot, details, false, opts.household)
+        found = LineupFromSnapshotQualifyOr(recipe, serverId, utcOffsetMinutes, collections, names, snapshot, details, false, opts.household, tiers)
         if found <> invalid
             found.number = LineupFromSnapshotNumberOf(choices, recipe)
             qualified.push(found)

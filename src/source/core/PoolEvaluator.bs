@@ -42,7 +42,7 @@
 ' (tests/... pin that nothing in src/ calls it). A failed evaluation (`ok` false: an unknown policy, a ceiling off the ladder, a duplicate ID) means the channel's
 ' pool is EMPTY. A caller must never fall back to PoolEvaluate or to the `open` policy when this fails: a mistyped kid policy that
 ' became `open` would air grown-up items on a kid channel. Pinned by the `port:` tests of tests/kidhold.test.brs.
-function PoolEvaluateUnder(rules as object, snapshot as object, policy as dynamic) as object
+function PoolEvaluateUnder(rules as object, snapshot as object, policy as dynamic, tiers = invalid as dynamic) as object
     ceiling = rules.maxRating
     if ceiling <> invalid
         if not RulesIsRating(ceiling)
@@ -116,7 +116,7 @@ function PoolEvaluateUnder(rules as object, snapshot as object, policy as dynami
         end if
         matched = PoolMatches(sourceMatcher, entry, series)
         if explicitOnly and not matched
-            matched = RulesStrEq(KidHoldTierOf(hold, entry, series), KidHoldTierExplicit())
+            matched = RulesStrEq(PoolTierOf(hold, entry, series, tiers), KidHoldTierExplicit())
         end if
         if matched
             excludedNow = excludeAll
@@ -130,15 +130,15 @@ function PoolEvaluateUnder(rules as object, snapshot as object, policy as dynami
                 held = false
                 tier = invalid
                 if tiered
-                    tier = KidHoldTierOf(hold, entry, series)
+                    tier = PoolTierOf(hold, entry, series, tiers)
                 end if
                 if explicitOnly
-                    held = KidHoldAdmits(hold, entry, series)
+                    held = RulesStrEq(PoolTierOf(hold, entry, series, tiers), KidHoldTierKids())
                     if held
                         counts.madeForKidsOut = counts.madeForKidsOut + 1
                     end if
                 else if kidsOnly
-                    held = not KidHoldAdmits(hold, entry, series)
+                    held = not RulesStrEq(PoolTierOf(hold, entry, series, tiers), KidHoldTierKids())
                     if held
                         counts.heldOut = counts.heldOut + 1
                     end if
@@ -185,6 +185,20 @@ function PoolEvaluateUnder(rules as object, snapshot as object, policy as dynami
         unresolvedExclusions: unresolvedExclusions,
         counts: counts
     })
+end function
+
+' The entry's tier (KidHoldTierOf), worked out once when `tiers` is given: an associative array the caller makes empty and passes to every evaluation over the SAME snapshot (a lineup build, which asks
+' about the same titles once per channel). Item IDs are safe as keys: the snapshot's are canonical lower case. An item's tier depends only on the item, its series and the hold's constant lists, never on the channel. Without it, worked out each time.
+function PoolTierOf(hold as object, entry as object, series as dynamic, tiers as dynamic) as string
+    if type(tiers) <> "roAssociativeArray"
+        return KidHoldTierOf(hold, entry, series)
+    end if
+    tier = tiers[entry.id]
+    if tier = invalid
+        tier = KidHoldTierOf(hold, entry, series)
+        tiers[entry.id] = tier
+    end if
+    return tier
 end function
 
 ' The pool of `rules` over `snapshot` with no narrowing (policy `open`): exactly the rules-format evaluation. See

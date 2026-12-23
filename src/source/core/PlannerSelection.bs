@@ -9,7 +9,7 @@
 ' a stored field (#259). A stored "shelf" (renumbered while off) is the reference's Kept: never switched on, but told why. Except
 ' a seasonal one in its season, which the reference's gate frees: it is picked like any other. The refresh of a stored lineup comes with #259 (docs/engine-catch-up.md). Unwired until the catalog moves.
 '
-' `plan` is { snapshot, boundaryMs, utcOffsetMinutes, household, catalog } and optionally room (the planner's picks when absent):
+' `plan` is { snapshot, boundaryMs, utcOffsetMinutes, household, catalog } and optionally room (the planner's picks when absent) and tiers (PoolTierOf's map):
 ' the household is the "Use my collections" flag, the catalog a catalog view (ChannelBounds.bs).
 '
 ' Needs ChannelBounds.bs, KidStatusNext.bs, CurationSelection.bs, Curation.bs, HouseholdSources.bs, PoolEvaluator.bs, SchedSettings.bs and Season.bs.
@@ -37,7 +37,7 @@ function PlannerCurationChannel(plan as object, id as string, number as integer,
     end if
     items = []
     if aired <> invalid and inSeason
-        pool = PoolEvaluateUnder(aired, plan.snapshot, policy)
+        pool = PoolEvaluateUnder(aired, plan.snapshot, policy, plan.lookup("tiers"))
         if pool.ok
             items = pool.value.items
         end if

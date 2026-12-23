@@ -751,6 +751,18 @@ function evaluate(rules as object, snapshot as object, policy as string) as obje
         check(m.name + ": the evaluation succeeds", false)
         return { items: [], counts: { excluded: 0, heldOut: 0, madeForKidsOut: 0, filteredOut: 0, blockedByCeiling: 0, episodesWithUnknownSeries: 0 } }
     end if
+    ' Every case here also holds the kept tiers (PoolTierOf) to the worked-out ones, empty and then filled (#278).
+    tiers = {}
+    for pass = 1 to 2
+        kept = PoolEvaluateUnder(rules, snapshot, policy, tiers)
+        same = kept.ok
+        if same
+            same = FormatJson(numbersOf(kept.value)) = FormatJson(numbersOf(result.value)) and FormatJson(kept.value.counts) = FormatJson(result.value.counts)
+        end if
+        if not same
+            check(m.name + ": the pool with kept tiers is the same", false)
+        end if
+    end for
     return result.value
 end function
 
@@ -953,6 +965,49 @@ sub aHeldPoolsCountsAddUpToWhatMatched()
         pool = evaluate(rulesOf(exclusions, "PG"), snap, PoolPolicyKidsOnly())
         c = pool.counts
         check(m.name + ": " + exclusions, snap.items.count() = pool.items.count() + c.excluded + c.heldOut + c.blockedByCeiling)
+    end for
+end sub
+
+' A lineup build shares one map of tiers across channels of every policy (PoolTierOf, #278): the second policy reads what the first one filled.
+sub oneMapOfTiersServesEveryPolicy()
+    snap = grownUpSnapshot()
+    tiers = {}
+    for each policy in [PoolPolicyGrownUp(), PoolPolicyExplicitOnly(), PoolPolicyKidsOnly(), PoolPolicyCustom(), PoolPolicyGrownUp()]
+        for each ceiling in ["PG", invalid]
+            rules = rulesOf("", ceiling)
+            fresh = PoolEvaluateUnder(rules, snap, policy)
+            shared = PoolEvaluateUnder(rules, snap, policy, tiers)
+            same = fresh.ok and shared.ok
+            if same
+                same = FormatJson(numbersOf(fresh.value)) = FormatJson(numbersOf(shared.value)) and FormatJson(fresh.value.counts) = FormatJson(shared.value.counts)
+            end if
+            check(m.name + ": " + policy, same)
+        end for
+    end for
+    check(m.name + ": the map was filled", tiers.count() = snap.items.count())
+    ' A kept tier is the one read: with the TV-Y film recorded as adult, the kid channel drops it.
+    tiers[snap.items[0].id] = KidHoldTierAdult()
+    seeded = PoolEvaluateUnder(rulesOf("", "PG"), snap, PoolPolicyKidsOnly(), tiers)
+    check(m.name + ": the kept tier is used", seeded.ok and seeded.value.counts.heldOut = PoolEvaluateUnder(rulesOf("", "PG"), snap, PoolPolicyKidsOnly()).value.counts.heldOut + 1)
+end sub
+
+' The tier fails closed: a hold or an item with any one name list missing is adult.
+sub aMissingNameListIsAdult()
+    snap = grownUpSnapshot()
+    entry = snap.items[0]
+    check(m.name + ": the whole item is kids", KidHoldTierOf(m.hold, entry, invalid) = KidHoldTierKids())
+    for each key in ["genres", "studios", "explicitTags", "adultGenres", "goreTags", "familyVetoTags", "familyVetoGenres", "explicitTierTags", "explicitTierGenres"]
+        hold = {}
+        hold.append(m.hold)
+        hold[key] = invalid
+        check(m.name + ": hold " + key, KidHoldTierOf(hold, entry, invalid) = KidHoldTierAdult())
+    end for
+    for each key in ["foldedGenres", "foldedTags", "foldedStudios2", "tidyGenres", "tidyTags"]
+        broken = {}
+        broken.append(entry)
+        broken[key] = invalid
+        check(m.name + ": item " + key, KidHoldTierOf(m.hold, broken, invalid) = KidHoldTierAdult())
+        check(m.name + ": series " + key, KidHoldTierOf(m.hold, entry, broken) = KidHoldTierAdult())
     end for
 end sub
 
@@ -1996,6 +2051,8 @@ sub main()
         m.tests[group] = 0
     end for
 
+    begin(own, "oneMapOfTiersServesEveryPolicy") : oneMapOfTiersServesEveryPolicy()
+    begin(own, "aMissingNameListIsAdult") : aMissingNameListIsAdult()
     begin(kid, "kidRankPutsEachServerSpellingOnItsLevel") : kidRankPutsEachServerSpellingOnItsLevel()
     begin(kid, "kidRankReadsAnythingElseAsUnrated") : kidRankReadsAnythingElseAsUnrated()
     begin(kid, "aMovieMustHaveAKidTierAtOrBelowTheCeiling") : aMovieMustHaveAKidTierAtOrBelowTheCeiling()
