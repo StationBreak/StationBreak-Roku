@@ -29,7 +29,9 @@ end function
 sub paint()
     m.theme = ViewerPrefRead(ViewerPrefsOpen(), "theme")
     BrandPaint(m.top, GuideOverlayColours(), m.theme)
-    m.top.findNode("channelMark").initialsColor = BrandColor("text", m.theme)
+    mark = m.top.findNode("channelMark")
+    mark.initialsColor = BrandColor("text", m.theme)
+    mark.tint = BrandMarkTint(m.theme)
 end sub
 
 sub init()
@@ -450,6 +452,7 @@ sub placeRowMark(slot as integer, y as float, row as object, color as string)
     node = m.markPool[slot]
     node.translation = [216, y]
     node.initialsColor = color
+    node.tint = BrandMarkTint(m.theme)
     node.markKey = markText(row.lookup("markKey"))
     node.initials = markText(row.lookup("initials"))
     node.visible = true

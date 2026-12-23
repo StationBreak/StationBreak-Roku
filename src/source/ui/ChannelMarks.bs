@@ -184,6 +184,11 @@ function MarkUriOf(index as dynamic, key as dynamic) as dynamic
     return MarkAssetsFolder() + index[key]
 end function
 
+' The mono render (every fill white, for tinting) beside a colour render's URI, which ends "_64dp.png". The package has one for every mark (test 6r).
+function MarkMonoUri(colourUri as string) as string
+    return Left(colourUri, Len(colourUri) - Len("_64dp.png")) + "_mono_64dp.png"
+end function
+
 ' ---- the mark key of a channel (LineupViews.kt ChannelSource.recipeKey()) ----
 
 ' The recipe key of a starter or leftovers channel (its logo's name), invalid for any other (a custom channel, one the app cannot read, no channel). A lineup channel has its `source`; a channel the lineup

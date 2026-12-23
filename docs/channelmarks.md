@@ -1,6 +1,6 @@
 # Channel marks
 
-The 113 channel marks the guide and the Channels screen draw, copied from the Fire TV app (the reference): one colour PNG per channel at 64 dp (128 x 72 px, the size a 50 x 28 dp mark box needs at 2x, which is a 1080p Roku). `docs/channelmarks.sha256` lists their sha256 (`sha256sum` format, paths from the repo root); the test runner section "6r channel marks assets" fails when a file stops matching, is missing or extra (also in the STAGED package, by name and by hash), is not a plain file, or is not a well-formed 128 x 72 8-bit RGBA PNG under 16 KB: IHDR first, every chunk walked and its CRC read, only the chunks IHDR, PLTE, tRNS, IDAT and IEND (tRNS is allowed, as in the reference; an RGBA PNG carries its alpha in the pixels), IEND last and empty, no trailing data, compression, filter and interlace 0. The checker itself is tested on short, cut, extended and corrupt files and never throws.
+The 113 channel marks the guide and the Channels screen draw, copied from the Fire TV app (the reference): a colour and a mono (every fill white, tinted ink in Light) PNG per channel at 64 dp (128 x 72 px, the size a 50 x 28 dp mark box needs at 2x, which is a 1080p Roku). `docs/channelmarks.sha256` lists their sha256 (`sha256sum` format, paths from the repo root); the test runner section "6r channel marks assets" fails when a file stops matching, is missing or extra (also in the STAGED package, by name and by hash), is not a plain file, or is not a well-formed 128 x 72 8-bit RGBA PNG under 16 KB: IHDR first, every chunk walked and its CRC read, only the chunks IHDR, PLTE, tRNS, IDAT and IEND (tRNS is allowed, as in the reference; an RGBA PNG carries its alpha in the pixels), IEND last and empty, no trailing data, compression, filter and interlace 0. The checker itself is tested on short, cut, extended and corrupt files and never throws.
 
 ## What they are
 
@@ -11,7 +11,6 @@ The 113 channel marks the guide and the Channels screen draw, copied from the Fi
 ## What is not copied, and why
 
 - The 48 dp renders (96 x 54 px): `MarkPickBucket` (ui/ChannelMarks.bs) picks the smallest bucket whose pixels cover the box, so at 2x it is always 64 dp.
-- The mono renders (every fill white): Fire tints them in its Light theme. Roku has no Light theme (no Appearance yet); they are a later addition with it.
 
 ## Rule
 

@@ -3,6 +3,9 @@ sub init()
     m.label = m.top.findNode("label")
     m.index = invalid
     m.retried = false
+    m.uri = invalid
+    ' The Poster's own blendColor, which changes nothing: what an untinted mark goes back to.
+    m.noTint = m.logo.blendColor
 end sub
 
 ' The key changed: the logo of that key when the package has one (the index is read once per component and kept), else the initials. The logo's uri is cleared when there is none, so a recycled node never shows the previous channel's.
@@ -17,7 +20,9 @@ sub onKey()
         m.index = MarkAssetBuildIndex()
         uri = MarkUriOf(m.index, m.top.markKey)
     end if
+    m.uri = uri
     if uri <> invalid
+        if m.top.tint <> "" then uri = MarkMonoUri(uri)
         m.logo.uri = uri
         m.logo.visible = true
         m.label.visible = false
@@ -28,6 +33,18 @@ sub onKey()
         m.label.visible = true
         m.top.hasLogo = false
     end if
+end sub
+
+' The colour render as it is, or the mono one tinted: blendColor multiplies, so its white takes the tint.
+sub onTint()
+    uri = m.uri
+    if m.top.tint = ""
+        m.logo.blendColor = m.noTint
+    else
+        m.logo.blendColor = m.top.tint
+        if uri <> invalid then uri = MarkMonoUri(uri)
+    end if
+    if uri <> invalid then m.logo.uri = uri
 end sub
 
 sub onInitials()
