@@ -8348,7 +8348,7 @@ section("6q component script closure", () => {
     record(
       "the first sync shows Stan, and hiding the sync screen takes him away",
       /<StanArtHost id="syncStan" \/>/.test(xml) &&
-        /showCard\(model\.headline, model\.line\)\s+end if\s+m\.syncStan\.cue = StanSyncCue\(phase\)/.test(
+        /showCard\(model\.headline, model\.line\)\s+end if\s+if phase = "walking" then m\.syncWalked = true\s+if m\.syncWalked then m\.syncStan\.cue = StanSyncCue\(phase\)/.test(
           scene,
         ) &&
         /m\.syncStan\.cue = ""/.test(subOf(scene, "hideSyncScreen")),
