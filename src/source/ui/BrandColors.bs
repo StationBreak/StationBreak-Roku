@@ -1,7 +1,7 @@
 ' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
 
 ' The brand's colours, as Fire TV has them (issue #260). One function per token of Fire's BrandColors.kt (core/ui), returning the Roku "0xRRGGBBAA" string a
-' node's color field takes, opaque. The roles are Fire's dark guide palette (GuideColors.Dark, PanelColors.Dark): Ink is the page, Panel a card or sheet, Line
+' node's color field takes, opaque. In either theme a screen asks BrandColor for a role. The dark tokens' roles are Fire's dark guide palette (GuideColors.Dark, PanelColors.Dark): Ink is the page, Panel a card or sheet, Line
 ' a rule or a track, Cream the text, Muted the quieter text, Orange the accent and the focus fill. Pure. XML cannot call these, so the components' XML writes
 ' the same values as literals; tests (6s brand colours) hold every literal in src/components to this set and these values to Fire's.
 
@@ -44,3 +44,60 @@ end function
 function BrandFocusSecondary() as string
     return "0x1C1B19E6"
 end function
+
+' BrandColors.Paper: the light theme's page.
+function BrandPaper() as string
+    return "0xF5F1E7FF"
+end function
+
+' BrandColors.PaperEdge: a card a step down from the page, in light.
+function BrandPaperEdge() as string
+    return "0xE6DFD0FF"
+end function
+
+' BrandColors.PaperLift: a sheet's surface, in light.
+function BrandPaperLift() as string
+    return "0xFBF8F1FF"
+end function
+
+' BrandColors.PaperLine: a rule, in light.
+function BrandPaperLine() as string
+    return "0xD2CFC6FF"
+end function
+
+' BrandColors.PaperTrack: a progress track, in light.
+function BrandPaperTrack() as string
+    return "0xD7D3CAFF"
+end function
+
+' BrandColors.DeepOrange: the accent and the focus fill, in light.
+function BrandDeepOrange() as string
+    return "0xAE400CFF"
+end function
+
+' BrandColors.DarkGrey: secondary text, in light.
+function BrandDarkGrey() as string
+    return "0x5E5850FF"
+end function
+
+' The colour of a role in a theme ("Dark", or "Light": the stored values of ViewerPrefs "theme"), as Fire's GuideColors.Dark and .Light assign them (#300).
+' A spec is a role, with "/AA" after it for a translucent one ("page/E0"). The roles: page, card, sheet, line, track, text, secondary, accent, focusText, focusSecondary.
+' Only the screens Fire themes use this: its live chrome over video (banner, transport strip) is always Dark (BannerTheme.kt).
+function BrandColor(spec as string, theme as string) as string
+    parts = spec.Split("/")
+    if theme = "Light"
+        roles = { page: BrandPaper(), card: BrandPaperEdge(), sheet: BrandPaperLift(), line: BrandPaperLine(), track: BrandPaperTrack(), text: BrandInk(), secondary: BrandDarkGrey(), accent: BrandDeepOrange(), focusText: BrandCream(), focusSecondary: Left(BrandCream(), 8) + "F2" }
+    else
+        roles = { page: BrandInk(), card: BrandPanel(), sheet: BrandPanel(), line: BrandLine(), track: BrandLine(), text: BrandCream(), secondary: BrandMuted(), accent: BrandOrange(), focusText: BrandInk(), focusSecondary: BrandFocusSecondary() }
+    end if
+    colour = roles[parts[0]]
+    if parts.Count() > 1 then return Left(colour, 8) + parts[1]
+    return colour
+end function
+
+' Colours a component's nodes for a theme: `specs` is { nodeId: spec }.
+sub BrandPaint(top as object, specs as object, theme as string)
+    for each id in specs
+        top.findNode(id).color = BrandColor(specs[id], theme)
+    end for
+end sub
