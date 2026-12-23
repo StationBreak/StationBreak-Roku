@@ -502,6 +502,116 @@ sub anchorShareTests()
     check("with no channel able, the anchors still home", CurationHomes(snap, channels).homeOf[s] = "ch-0")
 end sub
 
+function addEpisode(lib as object, seriesId as string, options as object) as string
+    item = titleFields(options)
+    item.id = idOf(lib.next)
+    lib.next = lib.next + 1
+    item.kind = "episode"
+    item.seriesId = seriesId
+    item.libraryId = idOf(999)
+    item.runtimeMs = hourMs()
+    lib.items.push(item)
+    lib.byTitle[seriesId].push(item.id)
+    return item.id
+end function
+
+sub moreReferenceTests()
+    lib = library()
+    own = addShow(lib, 7, { genres: ["Drama"] })
+    g1 = addShow(lib, 2, { genres: ["Drama"] })
+    g2 = addShow(lib, 2, { genres: ["Drama"] })
+    snap = snapshotOf(lib)
+    channels = [channel(snap, "ch-h0", 100, ["Comedy"], itemsOf(lib, [g1]), { anchors: [src("series", g1)] }), channel(snap, "ch-h1", 101, ["Comedy"], itemsOf(lib, [g2]), { anchors: [src("series", g2)] }), channel(snap, "ch-g", 200, ["Drama"], itemsOf(lib, [own, g1, g2]))]
+    check("equal guests drop the later title first", sameTitles(CurationCurate(snap, channels).pools["ch-g"].items, [own, g1]))
+
+    lib = library()
+    shows = []
+    for i = 1 to 6
+        shows.push(addShow(lib, 2, { genres: ["Drama"] }))
+    end for
+    toon = addShow(lib, 1, { genres: ["Animation"], rating: "TV-MA" })
+    everything = []
+    everything.append(shows)
+    everything.push(toon)
+    snap = snapshotOf(lib)
+    anchors = []
+    for each s in everything
+        anchors.push(src("series", s))
+    end for
+    home = channel(snap, "ch-h", 100, ["Comedy"], itemsOf(lib, everything), { anchors: anchors })
+    decade = channel(snap, "ch-d", 300, ["Drama"], itemsOf(lib, everything), { guestOnly: true })
+    pool = CurationCurate(snap, [home, decade]).pools["ch-d"]
+    check("a decade channel airs guests past the cap", sameTitles(pool.items, shows) and pool.weights.count() = 0)
+    home = channel(snap, "ch-h", 100, ["Comedy"], itemsOf(lib, shows), { anchors: anchors })
+    decade = channel(snap, "ch-d", 300, ["Drama"], itemsOf(lib, shows), { guestOnly: true })
+    stats = CurationHomes(snap, [home, decade]).stats["ch-d"]
+    check("decade stats qualify from its candidates", stats.titles = 6 and stats.totalMs = 12# * hourMs() and stats.cappedMs = 12# * hourMs() and stats.anchors = 0 and stats.qualifies)
+
+    lib = library()
+    t = addShow(lib, 1, { genres: ["Drama", "Mystery"] })
+    own0 = addShow(lib, 10, { genres: ["Drama"] })
+    own1 = addShow(lib, 10, { genres: ["Drama"] })
+    snap = snapshotOf(lib)
+    channels = [channel(snap, "ch-h", 100, ["Comedy"], itemsOf(lib, [t]), { anchors: [src("series", t)] }), channel(snap, "ch-e", 201, ["Drama", "Mystery"], itemsOf(lib, [t])), channel(snap, "ch-g0", 202, ["Drama"], itemsOf(lib, [t, own0])), channel(snap, "ch-g1", 203, ["Drama"], itemsOf(lib, [t, own1]))]
+    pools = CurationCurate(snap, channels).pools
+    check("a channel with no homes takes no guest spot", pools["ch-e"].items.count() = 0 and has(pools["ch-g0"].items, t) and has(pools["ch-g1"].items, t))
+
+    lib = library()
+    film = addFilm(lib, { genres: ["Drama"], ms: hourMs() })
+    own = addShow(lib, 10, { genres: ["Drama"] })
+    snap = snapshotOf(lib)
+    kid = channel(snap, "kid-a", 10, ["Kids"], itemsOf(lib, [film]), { kid: true, anchors: [src("item", film)] })
+    grownUp = channel(snap, "ch-g", 200, ["Drama"], itemsOf(lib, [film, own]))
+    check("a grown-up title homes on a kid channel", CurationHomes(snap, [kid, grownUp]).homeOf[film] = "kid-a")
+    pool = CurationCurate(snap, [kid, grownUp]).pools["ch-g"]
+    check("and still guests", has(pool.items, film) and pool.weights[film] = invalid)
+
+    lib = library()
+    s = addShow(lib, 0, {})
+    animeEpisode = addEpisode(lib, s, { genres: ["Anime"] })
+    dramaEpisode = addEpisode(lib, s, { genres: ["Drama"] })
+    snap = snapshotOf(lib)
+    x = channel(snap, "ch-x", 300, ["Anime"], [animeEpisode], { animeOnly: true })
+    y = channel(snap, "ch-y", 200, ["Drama"], [dramaEpisode])
+    check("a format comes from the snapshot", CurationHomes(snap, [x, y]).homeOf[s] = "ch-x" and not CurationHomes(snap, [y]).homeOf.doesExist(s))
+    check("whichever channels are curated", CurationCurate(snap, [y]).pools["ch-y"].items.count() = 0)
+
+    lib = library()
+    s = addShow(lib, 0, { genres: ["Animation"] })
+    maEpisode = addEpisode(lib, s, { genres: ["Animation"], rating: "TV-MA" })
+    pgEpisode = addEpisode(lib, s, { genres: ["Animation"], rating: "TV-PG" })
+    live = addShow(lib, 3, { genres: ["Drama"] })
+    toon = addShow(lib, 1, { genres: ["Animation"], rating: "TV-MA" })
+    snap = snapshotOf(lib)
+    home = channel(snap, "ch-a", 100, ["Comedy"], [pgEpisode], { anchors: [src("series", s)] })
+    ids = [pgEpisode]
+    ids.append(itemsOf(lib, [live, toon]))
+    g = channel(snap, "ch-g", 200, ["Drama"], ids)
+    x = channel(snap, "ch-x", 300, ["Comedy"], [maEpisode])
+    check("a tone comes from the snapshot", has(CurationCurate(snap, [home, g, x]).pools["ch-g"].items, s) and has(CurationCurate(snap, [home, g]).pools["ch-g"].items, s))
+
+    lib = library()
+    anime = addShow(lib, 3, { genres: ["Anime", "Drama"] })
+    live = addShow(lib, 3, { genres: ["Drama"] })
+    snap = snapshotOf(lib)
+    homes = CurationHomes(snap, [channel(snap, "ch-g", 200, ["Drama"], itemsOf(lib, [live])), channel(snap, "ch-x", 300, ["Anime"], itemsOf(lib, [anime]), { animeOnly: true })])
+    both = itemsOf(lib, [anime, live])
+    out = CurationLateOn(snap, channel(snap, "ch-l", 201, ["Drama"], both), homes)
+    check("late on: the anime rule holds for guests", sameTitles(out.items, [live]))
+    out = CurationLateOn(snap, channel(snap, "ch-y", 301, ["Anime"], both, { animeOnly: true }), homes)
+    check("late on: an anime guest weighs 1", sameTitles(out.items, [anime]) and out.weights[anime] = invalid)
+
+    lib = library()
+    shows = []
+    for i = 1 to 3
+        shows.push(addShow(lib, 2, { genres: ["Drama"] }))
+    end for
+    snap = snapshotOf(lib)
+    homes = CurationHomes(snap, [channel(snap, "ch-a", 100, ["Drama"], itemsOf(lib, shows))])
+    out = CurationLateOn(snap, channel(snap, "ch-l", 200, ["Drama"], itemsOf(lib, shows)), homes)
+    check("late on: every title homed elsewhere is still aired", sameTitles(out.items, shows) and out.homed.count() = 0 and out.weights.count() = 0)
+end sub
+
 sub lateOnTests()
     lib = library()
     elsewhere = addShow(lib, 3, { genres: ["Drama"] })
@@ -549,7 +659,7 @@ end function
 
 sub worldTests()
     genres = ["Drama", "Comedy", "Kids", "Anime"]
-    for case = 1 to 6
+    for case = 1 to 20
         state = { seed: case * 911 }
         lib = library()
         titles = []
@@ -577,7 +687,11 @@ sub worldTests()
             for i = ids.count() - 1 to 0 step -1
                 backwards.push(ids[i])
             end for
-            options = { kid: c = 3 }
+            ' One channel of each sort: plain, decade (guest-only), anime-only and kid, the first two with an anchor.
+            options = { kid: c = 3, guestOnly: c = 1, animeOnly: c = 2 }
+            if c < 2
+                options.anchors = [src("series", titles[c]), src("item", titles[c + 2])]
+            end if
             channels.push(channel(snap, id, 100 + c, [genres[c]], ids, options))
             reversed.unshift(channel(snap, id, 100 + c, [genres[c]], backwards, options))
         end for
@@ -605,7 +719,7 @@ sub worldTests()
             end for
             twin = b.pools[c.id]
             same = same and FormatJson(titlesIn(twin.items)) = FormatJson(members) and twin.items.count() = pool.items.count()
-            same = same and twin.keeps.count() = pool.keeps.count() and twin.weights.count() = pool.weights.count()
+            same = same and FormatJson(twin.keeps) = FormatJson(pool.keeps) and FormatJson(twin.weights) = FormatJson(pool.weights)
             same = same and a.homes.stats[c.id].cappedMs = b.homes.stats[c.id].cappedMs
         end for
         for each title in titles
@@ -626,6 +740,7 @@ sub main()
     shareTests()
     anchorShareTests()
     lateOnTests()
+    moreReferenceTests()
     worldTests()
     print "DONE " + StrI(m.total).trim() + " checks, " + StrI(m.failed).trim() + " failed"
 end sub

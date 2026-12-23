@@ -14,7 +14,10 @@ function CurationWantsAdultSignal(recipe as object) as boolean
         return false
     end if
     flag = theme.lookup("adultSignalOnGenreEntry")
-    return flag <> invalid and flag
+    if flag = invalid
+        return false
+    end if
+    return flag
 end function
 
 ' The sources of `sources` that name what a channel is built round: collections, series and items.
@@ -118,8 +121,10 @@ function CurationAdmits(channel as object, title as object, anchored as object) 
     if theme <> invalid
         animeOnly = theme.animeOnly
         keepOut = theme.lookup("keepOutTitles")
-        if keepOut <> invalid and TitleMatchesAny(keepOut, title.names)
-            return false
+        if keepOut <> invalid
+            if TitleMatchesAny(keepOut, title.names)
+                return false
+            end if
         end if
     end if
     if animeOnly
@@ -128,7 +133,11 @@ function CurationAdmits(channel as object, title as object, anchored as object) 
     if not channel.kid and anime
         return false
     end if
-    return not CurationWantsAdultSignal(recipe) or CurationHasAdultSignal(recipe, title, anchored)
+    ' Two ifs: BrightScript does not short-circuit, and the signal is only worked out where it is asked for.
+    if not CurationWantsAdultSignal(recipe)
+        return true
+    end if
+    return CurationHasAdultSignal(recipe, title, anchored)
 end function
 
 ' The items of the pools, each once, in the order first met.
@@ -216,11 +225,19 @@ function CurationLaneOf(snapshot as object, built as object, channel as object, 
     anchored = CurationAnchoredTitles(snapshot, channel, pool)
     itemTitle = []
     msOf = {}
+    ' The answer depends on the title alone, so a series is asked once, not once an episode.
+    admitted = {}
     cand = []
     for each entry in pool
         t = built.titleIndex[TitleIdOf(entry)]
-        if t <> invalid and not CurationAdmits(channel, titles[t].title, anchored)
-            t = invalid
+        if t <> invalid
+            key = titles[t].title.id
+            if not admitted.doesExist(key)
+                admitted[key] = CurationAdmits(channel, titles[t].title, anchored)
+            end if
+            if not admitted[key]
+                t = invalid
+            end if
         end if
         itemTitle.push(t)
         if t <> invalid
@@ -274,13 +291,15 @@ function CurationAnchorsOf(snapshot as object, titles as object, lane as object)
         matcher = PoolSourceMatcherOf(idSources, snapshot, false)
         for i = 0 to lane.pool.count() - 1
             at = lane.itemPos[i]
-            if at >= 0 and not anchor[at]
-                entry = lane.pool[i]
-                series = invalid
-                if entry.seriesId <> invalid
-                    series = snapshot.series[entry.seriesId]
+            if at >= 0
+                if not anchor[at]
+                    entry = lane.pool[i]
+                    series = invalid
+                    if entry.seriesId <> invalid
+                        series = snapshot.series[entry.seriesId]
+                    end if
+                    anchor[at] = PoolMatches(matcher, entry, series)
                 end if
-                anchor[at] = PoolMatches(matcher, entry, series)
             end if
         end for
     end if

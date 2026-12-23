@@ -51,12 +51,19 @@ function CurationLateOn(snapshot as object, channel as object, homes as dynamic)
             kept = CurationAdmits(channel, title, anchored)
         end if
         if kept
-            if homes = invalid or not homes.homeOf.doesExist(id)
+            ' Nested ifs: BrightScript does not short-circuit, and `homes` and `title` may be invalid.
+            homed = false
+            if homes <> invalid
+                homed = homes.homeOf.doesExist(id)
+            end if
+            if not homed
                 out.items.push(entry)
                 out.homed[id] = true
                 out.weights[id] = weightHome
-            else if title <> invalid and (channel.kid or not title.madeForKids)
-                out.items.push(entry)
+            else if title <> invalid
+                if channel.kid or not title.madeForKids
+                    out.items.push(entry)
+                end if
             end if
         end if
     end for
@@ -200,9 +207,11 @@ function CurationStatsOf(state as object, l as integer) as object
     usable# = state.defaults.minUsableMs
     minTitles = state.defaults.minTitles
     bar = lane.channel.recipe.qualifyingBar
-    if bar <> invalid and bar = "niche"
-        usable# = state.defaults.minUsableMsNiche
-        minTitles = state.defaults.minTitlesNiche
+    if bar <> invalid
+        if bar = "niche"
+            usable# = state.defaults.minUsableMsNiche
+            minTitles = state.defaults.minTitlesNiche
+        end if
     end if
     if lane.channel.kid
         minTitles = state.defaults.minTitlesKids

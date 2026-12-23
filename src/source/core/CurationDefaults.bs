@@ -17,8 +17,8 @@ function CurationDefaults() as object
         maxGuests: 2,
         guestToneDivisor: 4,
         weightAnchor: 3,
-        weightHome: 2,
-        weightGuest: 1
+        ' A guest weighs 1, the weight of a title with no entry.
+        weightHome: 2
     }
 end function
 
