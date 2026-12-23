@@ -985,6 +985,10 @@ sub oneMapOfTiersServesEveryPolicy()
         end for
     end for
     check(m.name + ": the map was filled", tiers.count() = snap.items.count())
+    ' A kept tier is the one read: with the TV-Y film recorded as adult, the kid channel drops it.
+    tiers[snap.items[0].id] = KidHoldTierAdult()
+    seeded = PoolEvaluateUnder(rulesOf("", "PG"), snap, PoolPolicyKidsOnly(), tiers)
+    check(m.name + ": the kept tier is used", seeded.ok and seeded.value.counts.heldOut = PoolEvaluateUnder(rulesOf("", "PG"), snap, PoolPolicyKidsOnly()).value.counts.heldOut + 1)
 end sub
 
 ' The tier fails closed: a hold or an item with any one name list missing is adult.

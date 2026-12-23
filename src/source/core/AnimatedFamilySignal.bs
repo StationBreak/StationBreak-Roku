@@ -59,31 +59,18 @@ end function
 
 ' Whether the folded `genres`, with those of `more` (an array or invalid), include both Animation and Family.
 function AnimatedFamilyGenresHold(genres as object, more as dynamic) as boolean
-    animated = AnimatedFamilyContains(genres, AnimatedFamilyGenreAnimation())
+    animated = PoolNameSetHas(genres, AnimatedFamilyGenreAnimation())
     if not animated and type(more) = "roArray"
-        animated = AnimatedFamilyContains(more, AnimatedFamilyGenreAnimation())
+        animated = PoolNameSetHas(more, AnimatedFamilyGenreAnimation())
     end if
     if not animated
         return false
     end if
-    family = AnimatedFamilyContains(genres, AnimatedFamilyGenreFamily())
+    family = PoolNameSetHas(genres, AnimatedFamilyGenreFamily())
     if not family and type(more) = "roArray"
-        family = AnimatedFamilyContains(more, AnimatedFamilyGenreFamily())
+        family = PoolNameSetHas(more, AnimatedFamilyGenreFamily())
     end if
     return family
-end function
-
-' Whether the folded names `folded` hold `name`, compared by code point.
-function AnimatedFamilyContains(folded as object, name as string) as boolean
-    ' `=` first: it rejects the usual case without a call.
-    for each candidate in folded
-        if candidate = name
-            if RulesStrEq(candidate, name)
-                return true
-            end if
-        end if
-    end for
-    return false
 end function
 
 ' Whether the rating of `facts` means G or unrated: none or blank; or one of AnimatedFamilyRatings() on the ladder; or, ASCII
@@ -98,12 +85,12 @@ function AnimatedFamilyFactsPass(facts as object) as boolean
         return true
     end if
     if facts.tidyName <> invalid
-        return AnimatedFamilyContains(AnimatedFamilyRatings(), facts.tidyName)
+        return PoolNameSetHas(AnimatedFamilyRatings(), facts.tidyName)
     end if
     if facts.unrated = invalid
         return false
     end if
-    return AnimatedFamilyContains(AnimatedFamilyUnratedSpellings(), facts.unrated)
+    return PoolNameSetHas(AnimatedFamilyUnratedSpellings(), facts.unrated)
 end function
 
 ' Whether `rating` (text or invalid) passes: the same answer as AnimatedFamilyFactsPass(RatingFactsOf(rating)).
