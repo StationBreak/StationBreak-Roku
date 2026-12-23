@@ -76,7 +76,7 @@ sub placeRow(settled as boolean)
         episode: m.episode.boundingRect().width,
         tail: m.tail.boundingRect().width
     }
-    layout = GuideBannerLayout(widths, m.name.visible, m.title.visible, m.nextLine.text <> "")
+    layout = GuideBannerLayout(widths, m.name.visible, m.title.visible, m.nextLine.text <> "", m.flag.text <> "")
     m.name.translation = [layout.nameX, 954]
     m.title.translation = [layout.titleX, layout.titleY]
     m.title.width = layout.titleWidth

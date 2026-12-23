@@ -808,6 +808,8 @@ sub main()
     check("banner layout: no title, the meta line takes the middle", logo.metaY = 982 and untitled.metaY = 956)
     unmeasured = GuideBannerLayout({ number: invalid, name: "x", label: -1, episode: 0, tail: 0# / 0# }, true, true, false)
     check("banner layout: a width not laid out yet is its fallback", unmeasured.nameX = 296 and unmeasured.nameWidth = 280 and unmeasured.episodeX = unmeasured.titleX and unmeasured.tailWidth = 0 and GuideBannerWidth(10.2!, 0) = 11)
+    unlaid = GuideBannerLayout({ number: 40, name: 0, label: 0, episode: 0, tail: 250 }, false, true, false, true)
+    check("banner layout: an unmeasured NOW still keeps the meta line off it", unlaid.tailX = unlaid.titleX + 37)
     check("banner title rule: only a non-empty text is a title (invalid and other types are not); Fire does not trim, so a whitespace-only title is a title", GuideBannerHasTitle("T") and not GuideBannerHasTitle("") and not GuideBannerHasTitle(invalid) and not GuideBannerHasTitle(5) and GuideBannerHasTitle(" "))
     ' The banner's bar fill is read defensively: a number from 0 to 1 is a fraction of the track, anything else (missing, a string, out of range, NaN) is no fill.
     fillRows = [["half", 0.5#, 832], ["empty", 0#, 0], ["full", 1#, 1664], ["a Float fraction", 0.25!, 416], ["above 1 is none", 1.5#, 0], ["below 0 is none", -0.5#, 0], ["invalid is none", invalid, 0], ["a string is none", "0.5", 0], ["NaN is none", 0# / 0#, 0]]
