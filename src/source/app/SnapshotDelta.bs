@@ -6,34 +6,38 @@
 '   SnapshotDeltaApply(kept, delta)
 '     kept   { items, series, collections }, the raw lists of the last fetch
 '     delta  { itemIds: { <libraryId>: [ids] }, seriesIds: [ids], collectionIds: [ids], items: [raw], series: [raw], collections: [raw, with all members] }
-'            the COMPLETE id listings of the chosen libraries (and of the box sets), and what changed since the last pass
-'     -> { ok: true, raw, missing: [ids], differs }  or  { ok: false, reason: "emptyList" }
+'            the COMPLETE id listings of every chosen library (and of the series and box sets), and what changed since the last pass
+'     -> { ok: true, raw, missing: { items, series, collections }, differs }  or  { ok: false, reason }
 '
 ' An item the listings lack is gone, and is dropped from every collection that held it (the server does not mark the box set for that). A series stays while it is
-' listed or a surviving episode names it (a by-id series is in no listing). `missing` is what is listed but neither held nor in the changed pages (an item that moved
-' across a page boundary): the caller fetches it, or walks in full. A listing that is empty for a library that had items is not believed: nothing changes.
+' listed or a surviving episode names it (a by-id series is in no listing). `missing` is what the caller has to fetch, or else walk in full: listed but never read
+' (an item that moved across a page boundary), an item now listed only under another library, a series an episode names that there is no record of.
 ' `differs` is false when `raw` says exactly what `kept` did.
+'
+' NOT BELIEVED, nothing changes: "noListing" (items are kept for a library with no listing: a changed library choice has its own cache key, so this is a listing that
+' was not read) and "emptyList" (an empty listing of items, series or box sets where there were some). The CALLER checks each listing against the server's total and,
+' as Fire does, reads it a second time before acting on anything it would remove.
 
 function SnapshotDeltaApply(kept as object, delta as object) as object
     listed = {}
-    held = {}
-    for each item in kept.items
-        held[item.libraryId] = true
-    end for
+    inLibrary = {}
     for each libraryId in delta.itemIds
-        ids = delta.itemIds[libraryId]
-        for each id in ids
-            listed[id] = true
-        end for
+        here = SnapshotDeltaSet(delta.itemIds[libraryId])
+        inLibrary[libraryId] = here
+        listed.append(here)
     end for
-    for each libraryId in held
-        ids = delta.itemIds.lookup(libraryId)
-        if ids <> invalid
-            if ids.count() = 0
-                return { ok: false, reason: "emptyList" }
-            end if
+    for each item in kept.items
+        here = inLibrary.lookup(item.libraryId)
+        if here = invalid
+            return { ok: false, reason: "noListing" }
+        end if
+        if here.count() = 0
+            return { ok: false, reason: "emptyList" }
         end if
     end for
+    if (kept.series.count() > 0 and delta.seriesIds.count() = 0) or (kept.collections.count() > 0 and delta.collectionIds.count() = 0)
+        return { ok: false, reason: "emptyList" }
+    end if
 
     items = SnapshotDeltaMerge(kept.items, delta.items, listed)
     gone = {}
@@ -74,13 +78,25 @@ function SnapshotDeltaApply(kept as object, delta as object) as object
         collections.push(pruned)
     end for
 
-    missing = []
-    for each pair in [[listed, items], [SnapshotDeltaSet(delta.seriesIds), series], [SnapshotDeltaSet(delta.collectionIds), boxes]]
-        for each id in pair[0]
-            if not pair[1].have.doesExist(id)
-                missing.push(id)
+    missing = { items: [], series: [], collections: [] }
+    for each pair in [["items", listed, items], ["series", wanted, series], ["collections", SnapshotDeltaSet(delta.collectionIds), boxes]]
+        for each id in pair[1]
+            if not pair[2].have.doesExist(id)
+                missing[pair[0]].push(id)
             end if
         end for
+    end for
+    ' A held record that its own library no longer lists, and that no changed page replaced, is one that moved: it has to be read again.
+    changed = {}
+    for each item in delta.items
+        changed[item.id] = true
+    end for
+    for each item in kept.items
+        if listed.doesExist(item.id) and not changed.doesExist(item.id)
+            if not inLibrary[item.libraryId].doesExist(item.id)
+                missing.items.push(item.id)
+            end if
+        end if
     end for
     differs = items.differs or series.differs or boxes.differs or cascaded
     return { ok: true, raw: { items: items.out, series: series.out, collections: collections }, missing: missing, differs: differs }

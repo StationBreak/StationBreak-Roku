@@ -45,7 +45,7 @@ sub main()
     m.failed = 0
 
     r = SnapshotDeltaApply(keptLists(), same())
-    check("nothing changed: the lists are as they were", r.ok and not r.differs and r.missing.count() = 0 and FormatJson(r.raw) = FormatJson(keptLists()))
+    check("nothing changed: the lists are as they were", r.ok and not r.differs and r.missing.items.count() + r.missing.series.count() + r.missing.collections.count() = 0 and FormatJson(r.raw) = FormatJson(keptLists()))
 
     d = same()
     d.itemIds["00000000000000000000000000000900"] = [hid(1), hid(3), hid(4)]
@@ -58,12 +58,12 @@ sub main()
     d.itemIds["00000000000000000000000000000900"] = [hid(1), hid(2), hid(3), hid(4)]
     d.collectionIds = [hid(700), hid(701), hid(702)]
     r = SnapshotDeltaApply(keptLists(), d)
-    check("listed but never read is reported, not invented", r.ok and r.missing.count() = 2 and r.raw.items.count() = 3 and r.raw.collections.count() = 2)
+    check("listed but never read is reported, not invented", r.ok and FormatJson(r.missing.items) = FormatJson([hid(4)]) and FormatJson(r.missing.collections) = FormatJson([hid(702)]) and r.raw.items.count() = 3 and r.raw.collections.count() = 2)
 
     d = same()
-    d.seriesIds = []
+    d.seriesIds = [hid(502)]
     r = SnapshotDeltaApply(keptLists(), d)
-    check("an unlisted series stays while an episode names it, and goes otherwise, with its membership", r.ok and r.differs and idsOf(r.raw.series) = "500 " and r.raw.collections[0].series.count() = 0)
+    check("an unlisted series stays while an episode names it, and goes otherwise, with its membership", r.ok and r.differs and idsOf(r.raw.series) = "500 " and r.raw.collections[0].series.count() = 0 and FormatJson(r.missing.series) = FormatJson([hid(502)]))
 
     d = same()
     d.collectionIds = [hid(700)]
@@ -85,7 +85,26 @@ sub main()
     d = same()
     d.itemIds = {}
     r = SnapshotDeltaApply(keptLists(), d)
-    check("a library no longer chosen loses its items", r.ok and r.raw.items.count() = 0 and r.differs)
+    check("a library with kept items and no listing is not emptied", not r.ok and r.reason = "noListing")
+
+    for each field in ["seriesIds", "collectionIds"]
+        d = same()
+        d[field] = []
+        r = SnapshotDeltaApply(keptLists(), d)
+        check("an empty " + field + " where there were some is not believed", not r.ok and r.reason = "emptyList")
+    end for
+
+    d = same()
+    d.itemIds["00000000000000000000000000000900"] = [hid(1), hid(2), hid(3), hid(4)]
+    d.items = [itemOf(4, "episode of an unread series", hid(600))]
+    r = SnapshotDeltaApply(keptLists(), d)
+    check("a series an episode names with no record is asked for", r.ok and FormatJson(r.missing.series) = FormatJson([hid(600)]))
+
+    d = same()
+    d.itemIds["00000000000000000000000000000900"] = [hid(1), hid(3)]
+    d.itemIds["00000000000000000000000000000901"] = [hid(2)]
+    r = SnapshotDeltaApply(keptLists(), d)
+    check("an item now listed only under another library is read again, and keeps its memberships", r.ok and FormatJson(r.missing.items) = FormatJson([hid(2)]) and r.raw.collections[0].movies.count() = 3)
 
     print "DONE " + stri(m.total) + " checks, " + stri(m.failed) + " failed"
 end sub

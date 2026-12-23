@@ -2437,7 +2437,7 @@ jellyfinSection(
   "snapshot delta",
   ["app/SnapshotDelta"],
   "snapshotdelta.test.brs",
-  9,
+  13,
 );
 
 // 4x. The stay-current refresh (Roku item 4, PR 3): app/SyncRefresh.bs, pure, over SyncPolicy.bs: when the background walk starts and what the scene does with its answer.
