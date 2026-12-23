@@ -39,7 +39,7 @@ function StanScreenModel(kind as string, channelNumber as dynamic, detail as dyn
         model = { art: "no-signal", headline: ["NOTHING ON", "THE AIR"], status: "NO CHANNELS YET", detail: "" }
     else if kind = "tooSmall"
         ' A channel needs about 12 hours of airable runtime, and the planner switches nothing on below 5 channels (#102).
-        model = { art: "no-signal", headline: ["NOTHING ON", "THE AIR"], status: "LIBRARY TOO SMALL FOR CHANNELS", detail: "ABOUT 12 HOURS EACH, IN 5 GENRES" }
+        model = { art: "no-signal", headline: ["NOTHING ON", "THE AIR"], status: "LIBRARY TOO SMALL FOR CHANNELS", detail: "NEEDS 5 CHANNELS, ABOUT 12 HOURS EACH" }
     else if kind = "noLibraries"
         model = { art: "no-signal", headline: ["NOTHING ON", "THE SHELF"], status: "NO LIBRARIES", detail: "" }
     end if
