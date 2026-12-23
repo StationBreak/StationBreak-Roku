@@ -65,7 +65,7 @@ so their boxes may overlap.
 
 ## PR 3: the stay-current refresh (`src/source/app/SyncRefresh.bs`, `ResultGateRefresh`, `LiveScene`; sections 4x, 6d and 7l)
 A lineup that is on air is refreshed in the background every `SyncRefreshIntervalNow()` (6 h, the policy's default; 0 when `SyncRefreshOn()` is false: then no timer ever starts and nothing is read). Fire's stay-current never retries itself and neither does this:
-the next tick is the retry. Roku has no stored catalog and no change cursor yet, so a refresh was the SAME read as the foreground load (see the last section for what it reads now; a second `SnapshotTask` node, no new request, no new input); the cheaper reconcile and incremental passes are PR 4.
+the next tick is the retry. A refresh is a second `SnapshotTask` node; what it reads is in the last section.
 
 **How it runs.** The timer is armed when the lineup first comes on air (`onLineup`, the state becoming `ready`). `onRefreshTimer` asks the pure `SyncRefreshTick` (session mode, lineup `ready`, a session, no refresh or trial already running, the item count known and
 within `SyncRefreshMaxItems()`), then starts one `SnapshotTask` node (`background = true`) and observes only its `result`. The node reads the stored session and the stored library choice itself, as the foreground one does, so no token, address or choice is on a field.

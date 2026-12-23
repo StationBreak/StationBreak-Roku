@@ -280,6 +280,14 @@ sub refreshTests()
     r = walkDelta(seriesBefore.raw)
     check("refresh: a changed page that repeats an entry asks for the full walk", r.kind = "rewalk")
 
+    two = [{ id: LIB1(), items: [films[0]], series: [show] }, { id: LIB2(), items: [itemJson(id32("2"), "Movie", "")], series: [] }]
+    world(two, [], {})
+    m.changed = []
+    twoBefore = walk(sessionOf())
+    m.changed = [id32("1")]
+    r = walkDelta(twoBefore.raw)
+    check("refresh: a change in the first of two libraries needs no full walk", r.kind <> "rewalk" and sameSnapshot(r, walk(sessionOf())))
+
     ' The memory guard counts the listed total, and a limit hit inside a refresh reads in full.
     since% = 1798000000
     begun = JfSnapshotStart(sessionOf(), absentChoice(), before.raw, since%)
