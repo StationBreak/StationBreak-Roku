@@ -3289,7 +3289,7 @@ jellyfinSection(
   "server found copy",
   ["ui/ServerFoundCopy"],
   "serverfoundcopy.test.brs",
-  7,
+  10,
 );
 
 // 6f-1. The last channel (Roku item 6): app/LastChannel.bs, pure: the previous channel's memory, its target in the lineup and the key. Wired by LiveScene.
@@ -5995,7 +5995,7 @@ section("6j launch beacons", () => {
       /"confirm"[\s\S]*"passwordFallback"[\s\S]*closeDialog\(\)[\s\S]*stepCancelled\(\)/.test(
         body(signIn, "onChoiceDialogClosed"),
       ) &&
-      /chooseOrCancel\("Unencrypted connection"/.test(signIn) &&
+      /chooseOrCancel\(CleartextTitle\(\)/.test(signIn) &&
       /chooseOrCancel\("Quick Connect is off"/.test(signIn),
     "Back on the cleartext confirmation or the Quick Connect off dialog is not a cancel",
   );

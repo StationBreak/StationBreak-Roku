@@ -18,5 +18,8 @@ sub main()
     check("a non-number part gives no line", ServerFoundVersion({ major: "12", minor: 0, patch: 0 }) = "")
     check("no version gives no line", ServerFoundVersion(invalid) = "")
     check("cleartext, continue and edit words", ServerFoundCleartext() = "Not encrypted (http)" and ServerFoundContinue() = "Continue" and ServerFoundEditAddress() = "Edit address")
+    check("cleartext title and buttons", CleartextTitle() = "Connect without encryption?" and CleartextCancel() = "Cancel" and CleartextConnect() = "Connect anyway")
+    check("an http address says so", left(CleartextBody(false), 28) = "This address uses http, so n")
+    check("a fallback says https was tried", instr(1, CleartextBody(true), "so it tried http") > 0)
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

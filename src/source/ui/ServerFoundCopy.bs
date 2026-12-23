@@ -41,3 +41,23 @@ end function
 function ServerFoundEditAddress() as string
     return "Edit address"
 end function
+
+' The cleartext confirmation (ADR-0014). Fire: feature/onboarding/.../server/CleartextDialog.kt, strings cleartext_*. `fellBack` when https was tried first and http is the fallback.
+function CleartextTitle() as string
+    return "Connect without encryption?"
+end function
+
+function CleartextBody(fellBack as boolean) as string
+    if fellBack
+        return "StationBreak couldn" + chr(8217) + "t connect securely, so it tried http. If you continue, anyone on the network between this TV and the server could read your password."
+    end if
+    return "This address uses http, so nothing sent to it is encrypted. Anyone on the network between this TV and the server could read your password."
+end function
+
+function CleartextCancel() as string
+    return "Cancel"
+end function
+
+function CleartextConnect() as string
+    return "Connect anyway"
+end function
