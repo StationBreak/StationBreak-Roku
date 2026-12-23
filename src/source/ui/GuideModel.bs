@@ -1583,6 +1583,13 @@ function GuideBannerLayout(widths as object, hasName as boolean, hasTitle as boo
     return layout
 end function
 
+' Fire's BannerText.joined: how far into the show the viewer joined, on the tune banner. Whole minutes elapsed; "Just started" under one.
+function GuideJoinedText(joinedMs as double) as string
+    minutes = Int(joinedMs / 60000)
+    if minutes < 1 then return "Just started"
+    return minutes.toStr() + " min in"
+end function
+
 function GuideBannerFor(lineup as object, channel as object, nowMs as double, utcOffsetMinutes as integer) as object
     banner = {
         numberText: GuideBannerNumberText(channel.number),
@@ -1593,6 +1600,7 @@ function GuideBannerFor(lineup as object, channel as object, nowMs as double, ut
         subtitle: "",
         rangeText: "",
         minutesLeft: "",
+        joinedText: "",
         label: "",
         progress: 0#,
         nextText: ""
@@ -1619,6 +1627,7 @@ function GuideBannerFor(lineup as object, channel as object, nowMs as double, ut
     banner.title = ""
     if onAir.kind = "program"
         banner.title = onAir.title
+        banner.joinedText = GuideJoinedText(nowMs - onAir.startMs)
     end if
     banner.subtitle = onAir.subtitle
     banner.label = "NOW"
