@@ -8581,6 +8581,84 @@ section("6s brand colours", () => {
     stray.length === 0,
     stray.slice(0, 8).join("; "),
   );
+  // #300: a painted component's XML literals are exactly its roles' Dark values, so painting it changes nothing in Dark.
+  const darkRoles = Object.fromEntries(
+    [
+      .../else\s+roles = \{[^}]*\}/
+        .exec(bs)[0]
+        .matchAll(/(\w+): Brand(\w+)\(\)/g),
+    ].map((m) => [m[1], mine[m[2]]]),
+  );
+  // Each role is the field of Fire's GuideColors.Dark / .Light it stands for.
+  const fields = {
+    page: "page",
+    card: "card",
+    sheet: "surface",
+    line: "line",
+    track: "progressTrack",
+    text: "textPrimary",
+    secondary: "textSecondary",
+    accent: "accent",
+    focusText: "focusText",
+  };
+  const off = [];
+  for (const theme of ["Dark", "Light"]) {
+    const from = guide.indexOf(`val ${theme} =`);
+    let block = guide.slice(
+      from,
+      theme === "Dark" ? guide.indexOf("val Light =") : undefined,
+    );
+    if (theme === "Dark")
+      block += /val DarkSheet =\s+SheetColors\([^)]*\)/.exec(guide)[0];
+    const roles =
+      theme === "Dark"
+        ? /else\s+roles = \{[^}]*\}/
+        : /theme = "Light"\s+roles = \{[^}]*\}/;
+    const got = Object.fromEntries(
+      [...(roles.exec(bs) ?? [""])[0].matchAll(/(\w+): Brand(\w+)\(\)/g)].map(
+        (m) => [m[1], m[2]],
+      ),
+    );
+    for (const [role, field] of Object.entries(fields)) {
+      const theirs = new RegExp(`\\b${field} = BrandColors\\.(\\w+)`).exec(
+        block,
+      );
+      if (!theirs || got[role] !== theirs[1])
+        off.push(`${theme} ${role}: ${got[role]} vs ${theirs && theirs[1]}`);
+    }
+  }
+  record(
+    "BrandColor gives each role the token Fire's GuideColors gives it, in Dark and in Light",
+    off.length === 0,
+    off.join("; "),
+  );
+  for (const [name, fn] of [["ChannelBanner", "ChannelBannerColours"]]) {
+    const xml = fs.readFileSync(path.join(dir, `${name}.xml`), "utf-8");
+    const code = fs.readFileSync(path.join(dir, `${name}.bs`), "utf-8");
+    const table = new RegExp(`function ${fn}\\(\\)[\\s\\S]*?end function`).exec(
+      code,
+    )[0];
+    const specs = Object.fromEntries(
+      [...table.matchAll(/(\w+): "([\w/]+)"/g)].map((m) => [
+        m[1],
+        m[2].split("/"),
+      ]),
+    );
+    const wrong = [];
+    for (const m of xml.matchAll(
+      /<\w+ id="(\w+)"[^>]*?\bcolor="0x([0-9A-F]{6})([0-9A-F]{2})"/g,
+    )) {
+      const spec = specs[m[1]];
+      if (!spec || darkRoles[spec[0]] !== m[2] || (spec[1] ?? "FF") !== m[3])
+        wrong.push(`${m[1]} ${m[2]}${m[3]} vs ${spec}`);
+      delete specs[m[1]];
+    }
+    record(
+      `${name} paints every coloured node, and in Dark with the XML's own colours`,
+      wrong.length === 0 && Object.keys(specs).length === 0,
+      `${wrong.join("; ")} unpainted or unknown: ${Object.keys(specs)}`,
+    );
+  }
 });
 
 // Brand fonts (issue #260, docs/fonts.md): the six TrueType files in src/fonts/ are Fire's own, byte for byte (core/ui/src/main/res/font/, read from the reference at test
