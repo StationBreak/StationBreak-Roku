@@ -5933,6 +5933,7 @@ section("6j launch beacons", () => {
   const restSites = [
     'showRestStan("noChannels", invalid, "OK to try again", "StationBreak", "Your library could not be turned into channels',
     'showRestStan("noChannels", invalid, "OK to try again", "StationBreak", "Your library does not have enough',
+    'showRestStan("tooSmall", invalid, "", "StationBreak", "Your library is too small',
     'showRestCard("StationBreak", "Nothing is on right now")',
     "showRestCard(model.headline, model.line)",
     'showRestCard("Playback problem", "Error "',
