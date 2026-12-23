@@ -7738,7 +7738,7 @@ section("6q component script closure", () => {
         ) &&
         (task.match(/markKey: markKey, initials: initials/g) || []).length ===
           2 &&
-        // the one shift every layout uses: the banner's number sits at 128 + it, its name label starts at 290 + it, the guide's detail lines at 96 + it, the Channels panel's title at 24 + it inside the panel
+        // the one shift every layout uses: the guide's detail lines at 96 + it, the Channels panel's title at 24 + it inside the panel
         shift === 112 &&
         /<Label id="number" translation="\[248, 954\]"/.test(bannerXml) &&
         new RegExp(
@@ -8236,16 +8236,23 @@ section("6q component script closure", () => {
       inOrderIn(subBody("onInfo"), [
         'm.number.text = bannerText(info, "numberText")',
         "m.top.visible = true",
-        "placeRow()",
+        "placeRow(false)",
         'm.measureTimer.control = "stop"',
         'm.measureTimer.control = "start"',
       ]) &&
-      inOrderIn(subBody("placeRow"), [
+      inOrderIn(subBody("onInfo"), [
         "m.name.width = 0",
+        "m.episode.width = 0",
+        "m.tail.width = 0",
+        'm.number.text = bannerText(info, "numberText")',
+      ]) &&
+      inOrderIn(subBody("placeRow"), [
         "number: m.number.boundingRect().width",
         "layout = GuideBannerLayout(",
+        "if settled",
+        "m.name.width = layout.nameWidth",
       ]) &&
-      /if m\.top\.visible\s+placeRow\(\)/.test(subBody("onMeasure")),
+      /if m\.top\.visible\s+placeRow\(true\)/.test(subBody("onMeasure")),
     "the banner's number label has a fixed width again (a 3-digit number is cut), or the row is not placed after the banner is visible and again by the one-shot measure timer",
   );
   // SyncNow.bs calls GuideClockText (GuideModel.bs), SyncPolicy.bs and SyncRefresh.bs, which are resolved at runtime: every component that includes it must include those too (the compiler also fails on a missing function, and its Needs header is read above).

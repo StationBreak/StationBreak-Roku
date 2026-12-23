@@ -29,6 +29,11 @@ sub onInfo()
         return
     end if
     ' Every read of `info` is a lookup with a type guard (a missing or wrong-typed field is empty text or no fill, never an error).
+    ' Free the labels that are measured before their new text goes in: a label with a width reports that width, and a hidden one may report none. Their widths are set in onMeasure only.
+    m.name.width = 0
+    m.episode.width = 0
+    m.tail.width = 0
+    m.episode.visible = true
     m.number.text = bannerText(info, "numberText")
     m.name.text = bannerText(info, "name")
     ' Fire's banner: the mark, then the number; the name follows only when there is no logo to say which channel this is (the logo has the name in it). The 6 catalog keys with no mark show their name.
@@ -55,7 +60,7 @@ sub onInfo()
     m.top.visible = true
     ' The number is as wide as its text, so what follows it is placed over measured widths. A label that has never rendered, or whose text just changed, may not report its new width in this handler (a stale width, or 0 on the first show):
     ' the row is placed now with whatever they report and again after a short delay, once the text is laid out (onMeasure).
-    placeRow()
+    placeRow(false)
     m.measureTimer.control = "stop"
     m.measureTimer.control = "start"
     m.hideTimer.control = "stop"
@@ -63,11 +68,7 @@ sub onInfo()
 end sub
 
 ' Places the name, the title and the meta line (GuideBannerLayout) over the labels' measured widths.
-sub placeRow()
-    ' A label with a width reports that width, so the measured ones are freed first.
-    m.name.width = 0
-    m.episode.width = 0
-    m.tail.width = 0
+sub placeRow(settled as boolean)
     widths = {
         number: m.number.boundingRect().width,
         name: m.name.boundingRect().width,
@@ -77,20 +78,23 @@ sub placeRow()
     }
     layout = GuideBannerLayout(widths, m.name.visible, m.title.visible, m.nextLine.text <> "")
     m.name.translation = [layout.nameX, 954]
-    m.name.width = layout.nameWidth
     m.title.translation = [layout.titleX, layout.titleY]
     m.title.width = layout.titleWidth
     m.flag.translation = [layout.titleX, layout.metaY + 2]
     m.episode.translation = [layout.episodeX, layout.metaY]
-    m.episode.width = layout.episodeWidth
-    m.episode.visible = layout.episodeWidth > 0
     m.tail.translation = [layout.tailX, layout.metaY]
-    m.tail.width = layout.tailWidth
+    ' Clipping widths only once the text is laid out: a stale measure would otherwise cut a new text short. 4 px of slack, so a text that just fits is not ellipsized.
+    if settled
+        m.name.width = layout.nameWidth + 4
+        m.episode.width = layout.episodeWidth + 4
+        m.episode.visible = layout.episodeWidth > 0
+        m.tail.width = layout.tailWidth + 4
+    end if
 end sub
 
 sub onMeasure()
     if m.top.visible
-        placeRow()
+        placeRow(true)
     end if
 end sub
 

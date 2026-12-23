@@ -1477,7 +1477,7 @@ function GuideTicks(viewportStartMs as double, spanMs as double, utcOffsetMinute
 end function
 
 ' The banner for a channel at nowMs (the reference's Banners.kt, spec 17 P6): { numberText, name, title, subtitle, rangeText,
-' progress, nextText }. title is what is on (the series name for an episode), subtitle the "S2 E5 · Title" line, rangeText the
+' progress, nextText, label }. label is "NOW" for an airing on air, else "". title is what is on (the series name for an episode), subtitle the "S2 E5 · Title" line, rangeText the
 ' programme's whole slot, progress how far through it now is (0 to 1), nextText "Up next: Title at 9:00 PM" for the next programme (a
 ' slate is skipped), or "" when none follows. Only a programme has a title (as Fire's bannerFor, which titles only a programme with its info: a slate, a station break and a removed programme have none); every airing shows its slot and progress. With nothing on, title is "".
 ' The channel number as Fire's banner writes it (CableBanner.kt channelNumber: %02d): two digits at the least.
@@ -1512,7 +1512,7 @@ function GuideDetailLines(shift as integer) as object
     }
 end function
 
-' The banner's mark (Fire's ChannelMarkBox, 100 x 56 px) sits before the number: the number and the name start this much further right.
+' A channel mark (Fire's ChannelMarkBox, 100 x 56 px) and its gap: how far the guide's detail lines and the Channels panel title move right for it.
 function GuideBannerMarkShift() as integer
     return 112
 end function
@@ -1539,7 +1539,7 @@ function GuideBannerWidth(width as dynamic, fallback as integer) as integer
 end function
 
 ' Where the banner's row puts its texts (Fire's BannerRow and MetaLine, CableBanner.kt, at 2 px a dp on the 1728 px strip from x 96): after the mark come the number (from x 248), the name when no logo says which channel this is (at most 280),
-' then the column with the title over one meta line (label, episode, slot and minutes left); "Next" keeps 560 at the right. `widths` holds the measured { number, name, label, episode, tail }. The episode gives way first when the meta line is long.
+' then the column with the title over one meta line (label, episode, slot and minutes left); "Up next" keeps 560 at the right. `widths` holds the measured { number, name, label, episode, tail }. The episode gives way first when the meta line is long.
 function GuideBannerLayout(widths as object, hasName as boolean, hasTitle as boolean, hasNext as boolean) as object
     numberEnd = 248 + GuideBannerWidth(widths.lookup("number"), 32)
     nameX = numberEnd + 16

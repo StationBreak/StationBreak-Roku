@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    The channel banner (spec 17 P6, Fire's CableBanner.kt): a 2 dp progress line and one row (mark, number, the name when there is no logo, the title over one meta line, and "Next" on the right), 116 px high inside the safe zone
+    The channel banner (spec 17 P6, Fire's CableBanner.kt): a 2 dp progress line and one row (mark, number, the name when there is no logo, the title over one meta line, and "Up next" on the right), 116 px high inside the safe zone
     (96 px at the sides, 54 px at the bottom) of 1920 x 1080. Setting `info` (a GuideBannerFor() result) shows it and starts the hide timer (GuideBannerLingerMs, 4 s). The scene places the row's texts over their measured widths
     (GuideBannerLayout). `info.actionsText` is the Subtitles chip on a row above the banner; empty text hides the row. Nothing on it takes focus yet (docs/design/subtitles-chip.md, slice 1).
 -->
