@@ -150,7 +150,7 @@ function TitleHighestRating(entries as object) as dynamic
             rank = RatingRank(rating)
             better = best = invalid or rank > bestRank
             if not better and rank = bestRank
-                better = rating < best
+                better = TitleTextBefore(rating, best)
             end if
             if better
                 best = rating
@@ -159,6 +159,22 @@ function TitleHighestRating(entries as object) as dynamic
         end if
     end for
     return best
+end function
+
+' Whether `a` sorts before `b`, code by code (Kotlin's String.compareTo): a relational operator on strings may fold case (RulesFields.bs).
+function TitleTextBefore(a as string, b as string) as boolean
+    shorter = len(a)
+    if len(b) < shorter
+        shorter = len(b)
+    end if
+    for i = 1 to shorter
+        ca = asc(mid(a, i, 1))
+        cb = asc(mid(b, i, 1))
+        if ca <> cb
+            return ca < cb
+        end if
+    end for
+    return len(a) < len(b)
 end function
 
 ' Whether every rated part is an adult signal: the series (if rated) and every episode that has a rating of its own; an episode with

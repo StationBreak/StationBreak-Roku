@@ -115,6 +115,14 @@ sub main()
     check("a blank series rating is no rating", not titlesById([ep(10, 1, {})], [show(1, { officialRating: " " })])[s].adultRated)
     check("an over-long rating is no signal", not TitleIsAdultRating("DE-" + String(200, "1")))
 
+    for each order in [["xx-a", "XX-a"], ["XX-a", "xx-a"]]
+        tie = titlesById([ep(10, 1, { officialRating: order[0] }), ep(11, 1, { officialRating: order[1] })], [show(1, {})])
+        check("ratings differing in case tie by code", Asc(Left(tie[s].rating, 1)) = 88)
+    end for
+    edge = titlesById([raw(1, { genres: ["Animation"], officialRating: "TV-14" }), raw(2, { genres: ["Animation"], officialRating: "PG-13" })], [])
+    check("TV-14 animation is adult, PG-13 is not", edge[idOf(1)].adultAnimation and not edge[idOf(2)].adultAnimation)
+    check("a TV-PG series over adult episodes: no signal", not titlesById([ep(10, 1, { officialRating: "TV-MA" })], [show(1, { officialRating: "TV-PG" })])[s].adultRated)
+
     named = titlesById([ep(10, 1, { name: "Episode Name" }), raw(2, { name: "A Film" })], [show(1, { name: "A Show" })])
     check("a series is named by its own name, a film by its", same(named[s].names, ["a show"]) and same(named[idOf(2)].names, ["a film"]))
 
