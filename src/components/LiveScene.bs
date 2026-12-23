@@ -1898,12 +1898,13 @@ sub playDead(nowMs as double)
     if standInOnDead(nowMs)
         return
     end if
-    bannerTuneOver()
     ' An error from a stream that was started for another channel (a flip's settle) is only a card; so is one with no block to plan on.
     if m.channel = invalid or not PlaybackDeadOwnsAir(m.air, m.channel.id) or m.air.blockEndMs = invalid
         showProblemCard()
         return
     end if
+    ' After the ownership check: an old stream's error during a flip must not relabel the new channel's banner.
+    bannerTuneOver()
     m.deadRun = m.deadRun + 1
     plan = PlaybackDeadPlan(m.air.blockEndMs, nowMs, m.driftMs, m.deadRun)
     if plan.action = "giveUp"
