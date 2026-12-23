@@ -214,6 +214,7 @@ sub main()
     check("series ids are only series", r.ok and JfSame(queryValue(r.value, "includeItemTypes"), "Series") and queryValue(r.value, "fields") = invalid)
     r = JfReqCollectionIds(0, 100)
     check("collection ids are box sets with no parent", r.ok and JfSame(queryValue(r.value, "includeItemTypes"), "BoxSet") and queryValue(r.value, "parentId") = invalid and JfSame(queryValue(r.value, "enableTotalRecordCount"), "true"))
+    check("an id listing does not collapse box sets, or their members would read as deleted", JfSame(queryValue(JfReqLibraryItemIds(lib(), 0, 10).value, "collapseBoxSetItems"), "false") and JfSame(queryValue(JfReqLibrarySeriesIds(lib(), 0, 10).value, "collapseBoxSetItems"), "false") and JfSame(queryValue(r.value, "collapseBoxSetItems"), "false"))
     check("an id listing is bounded like any page", not JfReqLibraryItemIds(lib(), 0, 201).ok and not JfReqLibrarySeriesIds("x", 0, 10).ok and not JfReqCollectionIds(-1, 10).ok)
     ' The moment is an Integer of seconds, as roDateTime.AsSeconds() gives it.
     since% = 1798000000

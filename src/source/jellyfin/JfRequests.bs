@@ -181,8 +181,8 @@ function JfNoExtrasQuery() as object
     return [["enableImages", "false"], ["enableUserData", "false"]]
 end function
 
-' Adds `minDateLastSaved` (the changed-since filter of an incremental pass: items the server saved at or after that UTC moment; it never returns the moment itself)
-' when `changedSince` is given, as whole seconds since the Unix epoch. False, and nothing added, when it is given and is not such a number.
+' Adds `minDateLastSaved` (the changed-since filter of an incremental pass: items the server saved at or after that UTC moment; the server never
+' says when an item was saved, so the caller keeps the moment) when `changedSince` is given, as an Integer of seconds since the Unix epoch, as roDateTime.AsSeconds() gives it. False, and nothing added, when it is given and is not such a number.
 function JfPushChangedSince(query as object, changedSince as dynamic) as boolean
     if changedSince = invalid
         return true

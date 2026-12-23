@@ -5,7 +5,7 @@
 function JfParserNames() as object
     return [
         "publicInfo", "authResult", "userMe", "quickConnectEnabled", "quickConnectInitiate", "quickConnectPoll", "libraries",
-        "itemsPage", "seriesPage", "series", "collectionsPage", "collectionMembersPage", "itemDetails", "playbackInfo", "logout", "stopEncoding", "reported", "userData"
+        "itemsPage", "seriesPage", "idsPage", "series", "collectionsPage", "collectionMembersPage", "itemDetails", "playbackInfo", "logout", "stopEncoding", "reported", "userData"
     ]
 end function
 
