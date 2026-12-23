@@ -12,6 +12,8 @@ sub init()
     m.subtitle = m.top.findNode("subtitle")
     m.pk = invalid
     m.stan = m.top.findNode("stan")
+    m.stan.visible = false
+    m.top.observeFieldScoped("visible", "onSceneShown")
     m.cheer = m.top.findNode("cheer")
     m.cheer.observeField("fire", "onCheerDone")
     m.cheering = false
@@ -325,3 +327,8 @@ function onKeyEvent(key as string, press as boolean) as boolean
     end if
     return false
 end function
+
+' A hidden screen's Stan is hidden too, so his doze timer stops (StanArtHost.bs). MainScene hides screens by setting `visible`.
+sub onSceneShown()
+    m.stan.visible = m.top.visible and m.top.mode <> LibraryPickerModeChange()
+end sub

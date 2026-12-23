@@ -3410,6 +3410,32 @@ section("4zl2 setup stan art", () => {
   );
 });
 
+// 337. StanArtHost's doze and wake rules, run: the compiled component script with its nodes stood in for.
+section("4zl6 stan host wake", () => {
+  try {
+    const staging = path.join(root, "out", ".roku-deploy-staging");
+    const out = execFileSync(
+      path.join(root, "node_modules", ".bin", "brs"),
+      [
+        path.join(staging, "source", "ui", "StanHostCopy.brs"),
+        path.join(staging, "source", "ui", "WelcomeCopy.brs"),
+        path.join(staging, "components", "StanArtHost.brs"),
+        path.join(root, "tests", "stanarthost.test.brs"),
+      ],
+      { cwd: root, encoding: "utf-8" },
+    );
+    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+    const ok = done !== null && done[1] === "10" && done[2] === "0";
+    record("stan host wake", ok, ok ? "" : out.trim().slice(0, 2000));
+  } catch (e) {
+    record(
+      "stan host wake",
+      false,
+      `${e.stdout ?? ""}${e.message}`.slice(0, 2000),
+    );
+  }
+});
+
 // 262. The Signed-in screen's words (Fire's signed_in_*): ui/SignedInCopy.bs, pure.
 jellyfinSection(
   "4zm signed in copy",
@@ -9379,6 +9405,7 @@ const sectionWeights = {
   "4zl3 library pick stan": 1,
   "4zl4 empty lineup screen": 1,
   "4zl5 library row": 1,
+  "4zl6 stan host wake": 1,
   "7m jellyfin quick connect flow": 2,
   "7k debug sign-in is off by default": 1,
   "7l jellyfin snapshot fetch": 37,

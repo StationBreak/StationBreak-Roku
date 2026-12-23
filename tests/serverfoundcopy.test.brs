@@ -27,5 +27,11 @@ sub main()
     check("server screen words", ServerStepMarker() = "Step 1 of 3" and ServerHeadline() = "Connect to your Jellyfin server" and ServerAddressLabel() = "Server address" and ServerTest() = "Test")
     check("server screen help and hint", ServerHelp() = "Use the address you open Jellyfin with in a web browser." and ServerAddressHint() = "For example, 192.168.1.20:8096 or media.example.com")
     check("blank address message", ServerBlankMessage() = "Type your server" + chr(8217) + "s address, then choose Test.")
+    check("an unlisted failure reads as something unexpected, with Retry", ServerFailure("TransportUnsafe").details = "Unknown error" and ServerFailure("TransportUnsafe").actions.count() = 1 and ServerFailure("TransportUnsafe").actions[0] = "retry")
+    for each reason in ["DnsFailure", "ConnectionRefused", "NetworkUnreachable", "Timeout", "NotJellyfin", "UnsupportedVersion", "ServerNotSetUp", "Redirected", "InvalidAddress", "TlsUntrusted", "TlsHostnameMismatch", "TlsCertificateExpired", "TlsCertificateNotYetValid", "TlsCertificateChanged", "TlsHandshakeFailed", "NotTls", "ServerError", "NotFound", "HttpForbidden"]
+        failure = ServerFailure(reason)
+        check(reason + " has its own words and a way on", failure.details <> "Unknown error" and failure.message <> "" and failure.actions.count() > 0)
+    end for
+
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

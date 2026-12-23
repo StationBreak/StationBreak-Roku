@@ -4,7 +4,10 @@ sub init()
     m.title = m.top.findNode("title")
     m.continueButton = m.top.findNode("continueButton")
     m.switchButton = m.top.findNode("switchButton")
-    m.top.findNode("stan").cue = "signedIn"
+    m.stan = m.top.findNode("stan")
+    m.stan.visible = false
+    m.stan.cue = "signedIn"
+    m.top.observeFieldScoped("visible", "onSceneShown")
     m.title.text = SignedInTitle()
     m.continueButton.text = SignedInContinue()
     m.switchButton.text = SignedInSwitchUser()
@@ -47,3 +50,8 @@ function onKeyEvent(key as string, press as boolean) as boolean
     end if
     return false
 end function
+
+' A hidden screen's Stan is hidden too, so his doze timer stops (StanArtHost.bs). MainScene hides screens by setting `visible`.
+sub onSceneShown()
+    m.stan.visible = m.top.visible
+end sub
