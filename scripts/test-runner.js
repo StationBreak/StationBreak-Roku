@@ -3357,6 +3357,15 @@ jellyfinSection(
   39,
 );
 
+// 4zf6. The curation's fit score (#256): core/FitScore.bs, pure; not wired until the planner is.
+jellyfinSection(
+  "4zf6 fit score",
+  "fitscore",
+  ["core/Timeline", "core/FitScore"],
+  "fitscore.test.brs",
+  35,
+);
+
 // 4zf5. The curation's titles and adult rating signal (#256): core/Titles.bs; not wired until the planner is.
 section("4zf5 titles", () => {
   try {
@@ -8751,6 +8760,7 @@ section("6t brand fonts", () => {
 });
 
 const sectionWeights = {
+  "4zf6 fit score": 1,
   "4zf5 titles": 30,
   "4zf4 seasons": 1,
   "4zf3 viewer settings": 1,
