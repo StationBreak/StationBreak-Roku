@@ -2431,6 +2431,15 @@ jellyfinSection(
   149,
 );
 
+// 4vb. The stay-current passes over the kept library (#74): app/SnapshotDelta.bs, pure.
+jellyfinSection(
+  "4vb snapshot delta",
+  "snapshot delta",
+  ["app/SnapshotDelta"],
+  "snapshotdelta.test.brs",
+  9,
+);
+
 // 4x. The stay-current refresh (Roku item 4, PR 3): app/SyncRefresh.bs, pure, over SyncPolicy.bs: when the background walk starts and what the scene does with its answer.
 jellyfinSection(
   "4x sync refresh",
@@ -9391,6 +9400,7 @@ const sectionWeights = {
   "4u library router": 1,
   "4w sync screen": 1,
   "4v sync policy": 1,
+  "4vb snapshot delta": 1,
   "4z gap fill": 1,
   "4za lineup repair": 2,
   "4zc stand-in pick": 1,
