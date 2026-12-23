@@ -14,7 +14,6 @@ sub init()
     m.actionsBack = m.top.findNode("actionsBack")
     m.chip = m.top.findNode("chip")
     m.hideTimer = m.top.findNode("hideTimer")
-    m.hideTimer.duration = GuideBannerLingerMs() / 1000#
     m.hideTimer.observeField("fire", "onHide")
     m.measureTimer = m.top.findNode("measureTimer")
     m.measureTimer.observeField("fire", "onMeasure")
@@ -64,6 +63,12 @@ sub onInfo()
     m.measureTimer.control = "stop"
     m.measureTimer.control = "start"
     m.hideTimer.control = "stop"
+    ' "Tuning in" waits for the picture; the linger starts when the scene relabels it.
+    if m.flag.text = GuideTuningInLabel()
+        m.hideTimer.duration = GuideTuningHoldMs() / 1000#
+    else
+        m.hideTimer.duration = GuideBannerLingerMs() / 1000#
+    end if
     m.hideTimer.control = "start"
 end sub
 
@@ -76,7 +81,7 @@ sub placeRow(settled as boolean)
         episode: m.episode.boundingRect().width,
         tail: m.tail.boundingRect().width
     }
-    layout = GuideBannerLayout(widths, m.name.visible, m.title.visible, m.nextLine.text <> "", m.flag.text <> "")
+    layout = GuideBannerLayout(widths, m.name.visible, m.title.visible, m.nextLine.text <> "", m.flag.text)
     m.name.translation = [layout.nameX, 954]
     m.title.translation = [layout.titleX, layout.titleY]
     m.title.width = layout.titleWidth

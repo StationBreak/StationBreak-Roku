@@ -909,6 +909,8 @@ sub showBannerRow(withRow as boolean, placeJoined as dynamic)
     end if
     info = GuideBannerFor(m.lineup, m.channel, sittingNowMs(), m.offsetMinutes)
     if placeJoined <> invalid then info.joinedText = placeJoined
+    ' A tune onto a programme (every show of the banner but OK's).
+    if not withRow and info.joinedText <> "" then info.label = GuideTuningInLabel()
     info.actionsText = ""
     if withRow
         ' Fire says how far in the viewer joined on the tune banner only, not on the one OK brings up.
@@ -916,6 +918,21 @@ sub showBannerRow(withRow as boolean, placeJoined as dynamic)
         info.actionsText = SubtitleChipText(m.offeredSubtitle)
     end if
     m.banner.info = info
+end sub
+
+' The picture is up: a banner still saying "Tuning in" says "Now", and lingers from here.
+sub bannerPictureUp()
+    if m.channel = invalid or m.air = invalid then return
+    ' The old channel's picture, still up before a flip settles, is not this banner's.
+    if m.air.channelId <> m.channel.id then return
+    bannerTuneOver()
+end sub
+
+' The tune is over, with a picture or without one (a slate, a break, a dead stream): "Tuning in" becomes "Now".
+sub bannerTuneOver()
+    if not m.banner.visible then return
+    info = GuideBannerPictureUp(m.banner.info)
+    if info <> invalid then m.banner.info = info
 end sub
 
 sub flip(direction as string)
@@ -1057,6 +1074,7 @@ end sub
 ' A card that is where the screen comes to rest (a failure, an empty lineup), not a "Loading" step: the scene counts as rendered. With a
 ' picture playing (onVideoState) that is the other way the home screen is up. MainScene signals Roku's launch beacon from it.
 sub showRestCard(title as string, line as string)
+    bannerTuneOver()
     showCard(title, line)
     m.top.rendered = true
 end sub
@@ -1203,6 +1221,7 @@ sub onVideoState()
         end if
         reportPlaying()
         showVideo()
+        bannerPictureUp()
         m.top.rendered = true
         ' pauseOnPlay (the restore) and LiveTransportRepause overlap for a restored place, whose transport is paused too: either holds it; pauseOnPlay stays for now.
         if m.pauseOnPlay or LiveTransportRepause(m.transport, state, m.hasStream)
@@ -1737,6 +1756,7 @@ sub airNow(playing as dynamic, tuning as boolean)
         m.tuneCard = false
         return
     end if
+    bannerTuneOver()
     stopStream()
     if what.action = "hold"
         m.air = playing
@@ -1883,6 +1903,8 @@ sub playDead(nowMs as double)
         showProblemCard()
         return
     end if
+    ' After the ownership check: an old stream's error during a flip must not relabel the new channel's banner.
+    bannerTuneOver()
     m.deadRun = m.deadRun + 1
     plan = PlaybackDeadPlan(m.air.blockEndMs, nowMs, m.driftMs, m.deadRun)
     if plan.action = "giveUp"

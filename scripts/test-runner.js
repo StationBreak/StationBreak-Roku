@@ -5036,6 +5036,22 @@ section("6p subtitle chip", () => {
         row.indexOf("m.banner.info = info"),
     "OK does not show the row, another path shows it, or the row text is not in `info` before the banner is shown",
   );
+  record(
+    "a tune banner says Tuning in until the picture plays, or until there will be none",
+    /if not withRow and info\.joinedText <> "" then info\.label = GuideTuningInLabel\(\)/.test(
+      row,
+    ) &&
+      /showVideo\(\)\s+bannerPictureUp\(\)/.test(body(live, "onVideoState")) &&
+      /m\.air\.channelId <> m\.channel\.id then return[\s\S]*bannerTuneOver\(\)/.test(
+        body(live, "bannerPictureUp"),
+      ) &&
+      /bannerTuneOver\(\)/.test(body(live, "playDead")) &&
+      /bannerTuneOver\(\)/.test(body(live, "showRestCard")) &&
+      /bannerTuneOver\(\)\s+stopStream\(\)\s+if what\.action = "hold"/.test(
+        live,
+      ),
+    "the banner can say Tuning in with no picture coming, or never turns to Now",
+  );
   const tracks = body(live, "piTracksFor");
   record(
     "the chip reads what piTracksFor offered (unknown on a miss, none, the one track) and a stopped stream clears it",
