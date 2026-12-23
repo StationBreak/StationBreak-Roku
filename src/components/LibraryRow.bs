@@ -24,9 +24,6 @@ sub layoutItem()
     m.name.width = w - 72 - 24
     m.kind.width = w - 72 - 24
     m.name.height = h
-    ' Two lines for the kind line (the collections row's text is two lines long): from where the one line sat in an 80 high row, down.
-    m.kind.translation = [72, h - 58]
-    m.kind.height = 52
     drawText()
 end sub
 
@@ -61,9 +58,18 @@ sub drawText()
     if kind = ""
         m.name.translation = [72, 0]
         m.name.height = h
-    else
+    else if Len(kind) <= 40
+        ' A library's kind word: one line under the name.
         m.name.translation = [72, 6]
         m.name.height = h - 6 - 58
+        m.kind.translation = [72, h - 58]
+        m.kind.height = 52
+    else
+        ' The collections row's sentence takes two lines. Manrope at 22 is about 30 to a line, and a label lower than two lines cuts it short with an ellipsis.
+        m.name.translation = [72, -2]
+        m.name.height = 44
+        m.kind.translation = [72, h - 64]
+        m.kind.height = 64
     end if
 end sub
 
