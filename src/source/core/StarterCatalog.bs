@@ -124,25 +124,28 @@ function CatalogThemeOf(spec as object) as object
         end if
         studios.push(matcher.value)
     end for
-    return ThemeNew(anchors, studios, spec.lookup("format"), CatalogFlagOf(spec, "animeOnly"))
+    keptOut = []
+    for each entry in CatalogListOf(spec, "keepOutTitles")
+        matcher = MatcherOf(entry[0], entry[1])
+        if not matcher.ok
+            return matcher
+        end if
+        keptOut.push(matcher.value)
+    end for
+    return ThemeNew(anchors, studios, spec.lookup("format"), CatalogFlagOf(spec, "animeOnly"), CatalogFlagOf(spec, "adultSignalOnGenreEntry"), keptOut)
 end function
 
 ' What the Kotlin recipe() helper leaves out of a recipe (catalog 3): nothing in the Kids band; the kids' genres for an anime-only
 ' or opt-in recipe; the kids' genres and the anime genre and tag for every other. The lists are built once and shared.
-function CatalogExclusionsOf(band as string, animeOnly as boolean, optIn as boolean, kidsGenres as object, animeSources as object) as object
-    if RulesStrEq(band, "kids")
-        return []
-    end if
-    if animeOnly or optIn
-        return kidsGenres
-    end if
+function CatalogExclusionsOf(band as string, plain as boolean, animeOnly as boolean, optIn as boolean, kidsGenres as object, animeSources as object, alsoOut as object) as object
     out = []
-    for each source in kidsGenres
-        out.push(source)
-    end for
-    for each source in animeSources
-        out.push(source)
-    end for
+    if not (RulesStrEq(band, "kids") or plain)
+        out.append(kidsGenres)
+        if not (animeOnly or optIn)
+            out.append(animeSources)
+        end if
+    end if
+    out.append(alsoOut)
     return out
 end function
 
@@ -168,7 +171,11 @@ function CatalogRecipeOf(spec as object, shared as object) as object
     end if
     animeOnly = CatalogFlagOf(spec, "animeOnly")
     optIn = CatalogFlagOf(spec, "optIn")
-    return RecipeNew({
+    alsoOut = CatalogSourcesOf(CatalogListOf(spec, "alsoOut"))
+    if not alsoOut.ok
+        return alsoOut
+    end if
+    return RecipeNextNew({
         key: spec.key,
         name: spec.name,
         personality: spec.says,
@@ -176,7 +183,8 @@ function CatalogRecipeOf(spec as object, shared as object) as object
         number: spec.number,
         optIn: optIn,
         sources: sources.value,
-        exclusions: CatalogExclusionsOf(spec.band, animeOnly, optIn, shared.kidsGenres, shared.animeSources),
+        exclusions: CatalogExclusionsOf(spec.band, CatalogFlagOf(spec, "plain"), animeOnly, optIn, shared.kidsGenres, shared.animeSources, alsoOut.value),
+        season: spec.lookup("season"),
         maxRating: spec.lookup("rating"),
         ordering: "curated",
         collectionHints: [],
@@ -217,7 +225,7 @@ end function
 function CatalogLeftoversOf(specs as object) as object
     leftovers = []
     for each spec in specs
-        made = LeftoversRecipeNew({ key: spec.key, name: spec.name, personality: spec.says, number: spec.number, maxRating: spec.lookup("rating") })
+        made = LeftoversRecipeNextNew({ key: spec.key, name: spec.name, personality: spec.says, number: spec.number, maxRating: spec.lookup("rating") })
         if not made.ok
             return RulesFieldBad(spec.key + ": " + made.reason)
         end if

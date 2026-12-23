@@ -174,7 +174,7 @@ end function
 ' What makes a recipe themed: `anchors` (the sources it is built round), `themeStudios` (studios whose items fit it), a `format`
 ' promise (a name from FormatPromises, or invalid for none) and `animeOnly` for a channel that airs anime alone. The arrays are
 ' copied. Kotlin's types rule out the failures below; they are the port's own.
-function ThemeNew(anchors as dynamic, themeStudios as dynamic, format as dynamic, animeOnly as dynamic) as object
+function ThemeNew(anchors as dynamic, themeStudios as dynamic, format as dynamic, animeOnly as dynamic, adultSignalOnGenreEntry = false as boolean, keepOutTitles = invalid as dynamic) as object
     if type(anchors) <> "roArray"
         return RulesFieldBad("A theme needs a list of anchors")
     end if
@@ -214,5 +214,14 @@ function ThemeNew(anchors as dynamic, themeStudios as dynamic, format as dynamic
     if type(animeOnly) <> "Boolean" and type(animeOnly) <> "roBoolean"
         return RulesFieldBad("A theme's animeOnly is true or false")
     end if
-    return RulesFieldOk({ anchors: keptAnchors, themeStudios: keptStudios, format: format, animeOnly: animeOnly })
+    keptOut = []
+    if keepOutTitles <> invalid
+        for each matcher in keepOutTitles
+            if not MatcherIsMatcher(matcher)
+                return RulesFieldBad("A theme's kept-out title is not a matcher")
+            end if
+            keptOut.push(matcher)
+        end for
+    end if
+    return RulesFieldOk({ anchors: keptAnchors, themeStudios: keptStudios, format: format, animeOnly: animeOnly, adultSignalOnGenreEntry: adultSignalOnGenreEntry, keepOutTitles: keptOut })
 end function

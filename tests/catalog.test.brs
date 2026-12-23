@@ -1984,11 +1984,11 @@ end sub
 sub portTheExclusionRuleOfTheKotlinRecipeHelper()
     kids = [srcGenre("Kid A")]
     anime = [srcGenre("Anime"), srcTag("anime")]
-    eqInt("kids band", CatalogExclusionsOf("kids", false, false, kids, anime).count(), 0)
-    eqInt("kids band even opt-in", CatalogExclusionsOf("kids", false, true, kids, anime).count(), 0)
-    eqList("an anime-only channel", sourceKeysOf(CatalogExclusionsOf("world", true, false, kids, anime)), ["genre:Kid A"])
-    eqList("an opt-in channel", sourceKeysOf(CatalogExclusionsOf("premium", false, true, kids, anime)), ["genre:Kid A"])
-    eqList("any other channel", sourceKeysOf(CatalogExclusionsOf("general", false, false, kids, anime)), ["genre:Kid A", "genre:Anime", "tag:anime"])
+    eqInt("kids band", CatalogExclusionsOf("kids", false, false, false, kids, anime, []).count(), 0)
+    eqInt("kids band even opt-in", CatalogExclusionsOf("kids", false, false, true, kids, anime, []).count(), 0)
+    eqList("an anime-only channel", sourceKeysOf(CatalogExclusionsOf("world", false, true, false, kids, anime, [])), ["genre:Kid A"])
+    eqList("an opt-in channel", sourceKeysOf(CatalogExclusionsOf("premium", false, false, true, kids, anime, [])), ["genre:Kid A"])
+    eqList("any other channel", sourceKeysOf(CatalogExclusionsOf("general", false, false, false, kids, anime, [])), ["genre:Kid A", "genre:Anime", "tag:anime"])
     eqInt("the shared list is not changed", kids.count(), 1)
 end sub
 
