@@ -1,4 +1,4 @@
-' Stan in the corner of a setup screen. See StanArtHost.xml. What he shows for a cue is ui/StanHostCopy.bs; this only draws it. Unverified on a device (SceneGraph does not run headless).
+' Stan in the corner of a setup screen. See StanArtHost.xml. What he shows for a cue, and when he dozes, is ui/StanHostCopy.bs; this only draws it. Unverified on a device (SceneGraph does not run headless).
 
 sub init()
     m.host = m.top.findNode("host")
@@ -6,6 +6,11 @@ sub init()
     m.bubble = m.top.findNode("bubble")
     m.tail = m.top.findNode("tail")
     m.line = m.top.findNode("line")
+    m.device = CreateObject("roDeviceInfo")
+    m.sinceCue = CreateObject("roTimespan")
+    m.cue = ""
+    m.dozeTimer = m.top.findNode("dozeTimer")
+    m.dozeTimer.observeField("fire", "onDozeTick")
 end sub
 
 sub onCue()
@@ -14,10 +19,36 @@ sub onCue()
     model = StanHostModel(m.top.cue, clock.GetHours())
     if model = invalid
         m.host.visible = false
+        m.dozeTimer.control = "stop"
         return
     end if
-    m.figure.uri = model.file
+    ' A new cue wakes him; the same one set again does not, even after "" (the sync screen clears him before each update).
+    if m.top.cue <> m.cue
+        m.cue = m.top.cue
+        m.sinceCue.Mark()
+    end if
+    m.model = model
     m.host.visible = true
+    m.dozeTimer.control = "start"
+    draw()
+end sub
+
+' Seconds since the last key or new cue. roDeviceInfo counts every remote key, including those the focused node takes.
+function idleSeconds() as integer
+    idle = m.device.TimeSinceLastKeypress()
+    cueAge = m.sinceCue.TotalSeconds()
+    if cueAge < idle then return cueAge
+    return idle
+end function
+
+' Any key wakes him, at the next tick (within a second).
+sub onDozeTick()
+    if StanHostAt(m.model, idleSeconds()).file <> m.figure.uri then draw()
+end sub
+
+sub draw()
+    model = StanHostAt(m.model, idleSeconds())
+    m.figure.uri = model.file
     says = model.line <> ""
     m.bubble.visible = says
     m.tail.visible = says

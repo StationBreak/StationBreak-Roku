@@ -3401,6 +3401,7 @@ section("4zl2 setup stan art", () => {
       "stan-tuning.png",
       "stan-content.png",
       "stan-lost.png",
+      "stan-asleep.png",
       "bubble.9.png",
       "bubble-tail.png",
     ].every((file) =>
