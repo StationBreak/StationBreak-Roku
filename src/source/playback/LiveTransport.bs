@@ -8,11 +8,11 @@
 '   - Back steps 10 s, never before the block's in-point (the start of the item as this block airs it, not where the viewer joined);
 '   - Ahead steps 30 s, never past the lesser of live and the block's cut; reaching live is a "goLive" action;
 '   - steps add up and settle into one seek (StepSettle) on the key's release.
-' A transport is { block, mode ("live" or "behind"), paused, mediaMs, asOfMs, shownAtMs, settle }. Actions are AAs: { kind: "pause" },
+' A transport is { block, mode ("live" or "behind"), paused, mediaMs, asOfMs, shownAtMs, seekAtMs, settle }. Actions are AAs: { kind: "pause" },
 ' { kind: "resume" }, { kind: "seek", toMs }, { kind: "goLive" }, { kind: "catchUp" }.
 
 function LiveTransportNew(block as object) as object
-    return { block: block, mode: "live", paused: false, mediaMs: 0#, asOfMs: 0#, shownAtMs: 0#, settle: StepSettleNew(400#, LiveTransportReleaseFallbackMs()) }
+    return { block: block, mode: "live", paused: false, mediaMs: 0#, asOfMs: 0#, shownAtMs: 0#, seekAtMs: 0#, settle: StepSettleNew(400#, LiveTransportReleaseFallbackMs()) }
 end function
 
 ' How long a step waits for a release that never comes before it settles anyway (LiveTimings.flipReleaseFallback).
@@ -218,6 +218,19 @@ function LiveTransportLine(t as dynamic, nowMs as double, playerMs as dynamic) a
         return "Paused, " + offset + " behind"
     end if
     return offset + " behind"
+end function
+
+' Whether a sent seek is still under way (Fire's TransportView.seeking), from the player's state: at least half a second, so the player has had time to start buffering, then while it buffers.
+' Over once, so a later stall does not bring the arc back. Playing behind, it goes with the strip after LiveTransportLingerMs.
+function LiveTransportSeeking(t as dynamic, state as string, nowMs as double) as boolean
+    if not LiveTransportIsBehind(t) or t.seekAtMs = 0#
+        return false
+    end if
+    if nowMs - t.seekAtMs >= 500# and state <> "buffering"
+        t.seekAtMs = 0#
+        return false
+    end if
+    return t.paused or nowMs - t.shownAtMs < LiveTransportLingerMs()
 end function
 
 ' Left and Right scrub while the picture is PAUSED, as Fire (OverlayKeys.kt: "paused with none [overlay up], they are the transport's"): Left is the step back and Right the step ahead, the same steps the media keys take. While live (Left is the last channel) or

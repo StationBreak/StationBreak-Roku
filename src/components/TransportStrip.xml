@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore -->
+<!--
+    Pause and seek (spec 20), as Fire's TransportStrip.kt: top left of the 5% safe area over the picture, on its chrome surface, the words ("Paused, 4 minutes behind") and, while a seek is
+    under way, a turning arc (22 dp, one turn in 900 ms). As wide as what it shows, and hidden with nothing to show. Fields in: line, seeking. Nothing takes focus.
+-->
+<component name="TransportStrip" extends="Group">
+    <interface>
+        <field id="line" type="string" value="" onChange="layoutStrip" />
+        <field id="seeking" type="boolean" value="false" onChange="layoutStrip" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/TransportStrip.bs" />
+    <children>
+        <Poster id="transportBack" uri="pkg:/images/live/chip.9.png" height="64" />
+        <Label id="transportLine" translation="[24, 0]" height="64" color="0xF3EEE3FF" vertAlign="center">
+            <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="24" />
+        </Label>
+        <BusySpinner id="transportSpinner" uri="pkg:/images/live/spinner.png" spinInterval="0.9" visible="false" />
+    </children>
+</component>

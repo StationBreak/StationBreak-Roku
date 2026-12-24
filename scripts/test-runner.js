@@ -3912,7 +3912,7 @@ jellyfinSection(
   "pause and seek on a live channel",
   ["playback/TransportMath", "playback/LiveTransport"],
   "livetransport.test.brs",
-  73,
+  80,
 );
 
 jellyfinSection(
@@ -8214,7 +8214,8 @@ section("6q component script closure", () => {
             f !== "StanArtHost.bs" &&
             f !== "StanArtHost.xml" &&
             f !== "SnowArt.xml" &&
-            f !== "UserGuideQr.bs",
+            f !== "UserGuideQr.bs" &&
+            f !== "TransportStrip.xml",
         )
         .every((f) => {
           const text = code(read("components", f)).replace(

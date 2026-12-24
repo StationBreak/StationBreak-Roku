@@ -22,3 +22,8 @@ sed "s|<circle cx=\"127\" cy=\"36\".*<circle cx=\"158\" cy=\"104\" r=\"12\" fill
 rsvg-convert -w 440 -h 381 "$fonts/asleep.svg" -o "$out/stan-asleep.png"
 convert -size 66x66 xc:none -fill '#F3EEE3' -draw 'roundrectangle 1,1 64,64 24,24' -fill black -draw 'line 30,0 35,0' -draw 'line 0,30 0,35' -draw 'line 30,65 35,65' -draw 'line 65,30 65,35' "PNG32:$out/bubble.9.png"
 convert -size 40x20 xc:none -fill '#F3EEE3' -draw 'polygon 0,0 39,0 19.5,19' "PNG32:$out/bubble-tail.png"
+# The live scene's transport strip (TransportStrip.xml): its chrome surface (Ink at 92%, a 2 px Line border, 4 px corners) as a 9-patch, and the seek spinner's 270 degree arc (22 dp, 3 dp wide, the accent).
+live="$root/src/images/live"
+mkdir -p "$live"
+convert -size 22x22 xc:none -fill '#1C1B19EB' -stroke '#3D3832' -strokewidth 2 -draw 'roundrectangle 2,2 19,19 3,3' -stroke none -fill black -draw 'line 9,0 12,0' -draw 'line 0,9 0,12' -draw 'line 9,21 12,21' -draw 'line 21,9 21,12' "PNG32:$live/chip.9.png"
+convert -size 44x44 xc:none -fill none -stroke '#E8642C' -strokewidth 6 -draw 'ellipse 21.5,21.5 19,19 0,270' "PNG32:$live/spinner.png"
