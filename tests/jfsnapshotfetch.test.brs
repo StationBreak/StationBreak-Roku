@@ -272,6 +272,28 @@ sub pageSizeTests()
     check("page size: a server that always errors still fails, after eight sizes", failedWith(walk(sessionOf()), "ServerError") and m.calls = 9)
 end sub
 
+' One collection the server cannot return does not stop the others or the library, as Fire's collection pass.
+sub brokenCollectionTests()
+    films = [itemJson(id32("1"), "Movie", ""), itemJson(id32("2"), "Movie", "")]
+    good = { id: id32("b"), members: ["{`Id`:`" + id32("1") + "`,`Type`:`Movie`}"] }
+    bad = { id: id32("c"), members: ["{`Id`:`" + id32("2") + "`,`Type`:`Movie`}"] }
+    world([{ id: LIB1(), items: films, series: [] }], [bad, good], {})
+    m.changed = []
+    whole = walk(sessionOf())
+    for each code in [500, 404, 403]
+        m.fail["Items|" + id32("c") + "|0"] = status(code)
+        r = walk(sessionOf())
+        check("broken collection: " + stri(code) + " leaves it out and reads the rest", r.kind = "done" and r.snapshot.items.count() = 2 and not r.snapshot.collections.doesExist(id32("c")) and r.snapshot.collections.doesExist(id32("b")))
+        r = walkDelta(whole.raw)
+        check("broken collection: " + stri(code) + " on a refresh keeps what was kept", sameSnapshot(r, whole))
+    end for
+    m.fail["Items|" + id32("c") + "|0"] = page([], 3, 0)
+    r = walk(sessionOf())
+    check("broken collection: a member list that does not add up is left out too", r.kind = "done" and r.snapshot.collections.count() = 1)
+    m.fail["Items|" + id32("c") + "|0"] = status(401)
+    check("broken collection: an expired sign-in still ends the walk", failedWith(walk(sessionOf()), "SessionExpired"))
+end sub
+
 sub refreshTests()
     sh = id32("5")
     films = [itemJson(id32("1"), "Movie", ""), itemJson(id32("2"), "Movie", ""), itemJson(id32("3"), "Episode", ",`SeriesId`:`" + sh + "`")]
@@ -822,6 +844,7 @@ sub main()
     check("refresh: an unread entry the server removed is forgotten", r.kind = "done" and r.raw.unread = invalid)
 
     pageSizeTests()
+    brokenCollectionTests()
     refreshTests()
 
     print "DONE " + stri(m.total) + " checks, " + stri(m.failed) + " failed"

@@ -241,6 +241,9 @@ function JfSnapStepOnce(state as dynamic, result as dynamic, bytes as dynamic) a
             state.size = state.size \ 2
             return JfSnapAskListing(state, { startIndex: state.page.start, limit: state.size })
         end if
+        if JfSame(state.phase, "members") and JfSnapOneBoxOnly(result.reason)
+            return JfSnapSkipBox(state)
+        end if
         return JfSnapFail(result)
     end if
     if not JfSnapSpend(state, bytes)
@@ -736,7 +739,7 @@ function JfSnapOnMembers(state as object, value as dynamic) as object
     end if
     advance = JfSnapAdvance(state, value.totalCount, value.members.count())
     if not advance.ok
-        return JfSnapFail(advance)
+        return JfSnapSkipBox(state)
     end if
     coll = state.boxes[state.boxIndex]
     if advance.value = invalid
@@ -745,6 +748,25 @@ function JfSnapOnMembers(state as object, value as dynamic) as object
         return JfSnapStartMembers(state)
     end if
     return JfSnapAsk(state, JfReqCollectionMembers(coll.id, advance.value.startIndex, advance.value.limit), "collectionMembersPage", advance.value)
+end function
+
+' Whether a failed member read is that collection's own trouble (Fire's SyncFailure.Server), not the sign-in's or the network's.
+function JfSnapOneBoxOnly(reason as string) as boolean
+    return JfSame(reason, "ServerError") or JfSame(reason, "NotJellyfin") or JfSame(reason, "NotFound") or JfSame(reason, "HttpForbidden")
+end function
+
+' A collection that cannot be read must not stop the others or the library (Fire's CollectionPass): it is left as it was kept, or out of a first walk.
+function JfSnapSkipBox(state as object) as object
+    if state.delta <> invalid
+        id = state.boxes[state.boxIndex].id
+        for each held in state.delta.kept.collections
+            if held.id = id
+                state.collections.push(held)
+            end if
+        end for
+    end if
+    state.boxIndex = state.boxIndex + 1
+    return JfSnapStartMembers(state)
 end function
 
 ' The series ids that items name and no series listing returned, in the order first named, at most JfSnapshotHiddenLookups().
