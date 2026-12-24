@@ -65,7 +65,17 @@ sub main()
     check("info: no channel id has none", not InfoPanelFor(model, invalid, now, -300).ok and not InfoPanelFor(model, 7, now, -300).ok)
     check("info: no model has none", not InfoPanelFor(invalid, "a", now, -300).ok and not InfoPanelFor({}, "a", now, -300).ok)
     slate = InfoPanelFor(model, "a", base + minutes(1380 + 5), -300)
-    check("info: a slate on air still gives the guide's slate panel", slate.ok and slate.details.title <> "")
+    check("info: a slate on air has its channel and slot, and no words of its own", slate.ok and slate.details.channelLine = "01 " + Chr(183) + " Synthetic a" and slate.details.timeLine <> "" and slate.details.title = "" and slate.details.subtitle = "" and slate.details.overview = "")
+    ' A station break and a programme that left the library, set on the cells of a fresh model.
+    for each kind in ["break", "removed"]
+        other = GuideBuildModel(lineup, now, GuideWindowSpanMs())
+        for each cell in other.rows[0].cells
+            cell.kind = kind
+            cell.overview = "Stale words"
+        end for
+        got = InfoPanelFor(other, "a", now, -300)
+        check("info: a " + kind + " has no title, episode line or overview", got.ok and got.details.title = "" and got.details.subtitle = "" and got.details.overview = "")
+    end for
     ' The item the card describes is the programme's own (the one whose title it shows); a slate has none, so nothing is asked of the server for it.
     check("info: the details carry the programme's own item id", info.details.itemId = hid(2) and movie.details.itemId = hid(1))
     check("info: a slate has no item id", slate.details.itemId = "")
