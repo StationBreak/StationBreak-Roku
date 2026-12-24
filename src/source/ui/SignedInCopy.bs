@@ -20,3 +20,48 @@ end function
 function SignedInSwitchUser() as string
     return "Switch user"
 end function
+
+' The words of the sign-in dialogs (#262). Fire: feature/onboarding/.../signin, strings signin_*. The server's name is shown, never logged.
+
+' Fire: signin_headline.
+function SignInHeadline(serverName as string) as string
+    return "Sign in to " + serverName
+end function
+
+' Fire: signin_help.
+function SignInHelp() as string
+    return "Sign in with the account you watch with. Your channels are built from what this account can see."
+end function
+
+' Fire: signin_username, signin_password.
+function SignInUsernameLabel() as string
+    return "Username"
+end function
+
+function SignInPasswordLabel() as string
+    return "Password"
+end function
+
+' Fire: signin_username_hint, signin_password_hint.
+function SignInUsernameHint() as string
+    return "Your username"
+end function
+
+function SignInPasswordHint() as string
+    return "Your password"
+end function
+
+' Fire: signin_signing_in.
+function SignInBusyText() as string
+    return "Signing in" + chr(8230)
+end function
+
+' Fire: signin_blank_username_message and _details.
+function SignInBlankUsername() as object
+    return { message: "Type your username, then choose Sign in.", details: "Username is empty" }
+end function
+
+' This channel's own: Fire has no line for an over-long username.
+function SignInLongUsername() as string
+    return "That username is too long."
+end function

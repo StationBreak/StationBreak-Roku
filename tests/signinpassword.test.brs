@@ -43,8 +43,9 @@ function fakeDialog() as object
         end sub }
 end function
 
-sub askText(title as string, message as string, secure as boolean, initial as string)
+sub askText(title as string, message as string, secure as boolean, initial as string, hint = "" as string, details = "" as string)
     m.fields.push(title)
+    m.asked = { title: title, message: message, hint: hint, details: details }
     m.dialog = fakeDialog()
 end sub
 
@@ -270,14 +271,14 @@ sub main()
     answer(false)
     check("debug, allowed address: the password is still offered", m.step = "passwordFallback")
     press(0)
-    check("debug, allowed address: the form shows", m.step = "username" and m.fields.count() = 1 and m.fields[0] = "User name")
+    check("debug, allowed address: the form shows", m.step = "username" and m.fields.count() = 1 and m.fields[0] = "Username")
 
     reset(debug, "https", "192.168.1.10")
     startQuickConnect()
     answer(false)
     check("Quick Connect off reads Fire's words", m.shown.message = ServerFailure("QuickConnectDisabled").message)
     press(0)
-    check("debug, allowed https address: the message leads to the form", m.fields.count() = 1 and m.fields[0] = "User name")
+    check("debug, allowed https address: the message leads to the form", m.fields.count() = 1 and m.fields[0] = "Username")
 
     reset(debug, "https", "media.example.com")
     startQuickConnect()
@@ -300,6 +301,23 @@ sub main()
     check("the user name keyboard listens for Back", m.dialog.observed["wasClosed"] = "onKeyboardClosed")
     askPassword()
     check("the password keyboard listens for Back", m.dialog.observed["wasClosed"] = "onKeyboardClosed")
+
+    ' The dialogs' words (Fire's signin_*), and a username the check refuses.
+    reset(debug, "https", "192.168.1.10")
+    askUsername()
+    check("the username dialog reads as Fire's", m.asked.title = "Username" and m.asked.message = "Sign in to Synthetic" and m.asked.details = SignInHelp() and m.asked.hint = "Your username")
+    askPassword()
+    check("the password dialog reads as Fire's", m.asked.title = "Password" and m.asked.message = "Sign in to Synthetic" and m.asked.hint = "Your password")
+    reset(debug, "https", "192.168.1.10")
+    askUsername()
+    m.dialog.text = "  "
+    press(0)
+    check("a blank username reads as Fire's, with its details line", m.shown.message = SignInBlankUsername().message and m.shown.details = "Username is empty")
+    reset(debug, "https", "192.168.1.10")
+    askUsername()
+    m.dialog.text = String(JfMaxCredentialChars() + 1, "a")
+    press(0)
+    check("an over-long username says so", m.shown.message = SignInLongUsername() and m.shown.details = "")
 
     ' The Quick Connect screen also goes when the flow ends by itself.
     for each ending in ["Expired", "Denied"]
