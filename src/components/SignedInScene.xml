@@ -3,7 +3,7 @@
     The Signed-in screen (#262; Fire's SignedInScreen, reached by Back from the first library pick): which server is signed in to and two buttons, Continue (back to the pick; it has the focus, being the choice that
     changes nothing) and Switch user (signs out). Words: src/source/ui/SignedInCopy.bs. It only DRAWS and presses. Stan sits in the corner.
 
-    HOST (MainScene): call show(); it reports `exit` ("continue" or "switch", alwaysNotify). `asking` is true while it is up (the host brackets the wait with the dialog beacons). Back is not claimed:
+    HOST (MainScene): call show(serverName), "" when unknown; it reports `exit` ("continue" or "switch", alwaysNotify). `asking` is true while it is up (the host brackets the wait with the dialog beacons). Back is not claimed:
     it leaves the channel, as Fire's Back there leaves the app.
 -->
 <component name="SignedInScene" extends="Group">
