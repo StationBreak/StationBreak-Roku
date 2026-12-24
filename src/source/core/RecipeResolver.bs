@@ -490,9 +490,12 @@ function RecipeResolverResolveGated(recipe as object, serverId as dynamic, utcOf
     ' under studio fold 2 and spreads the end of its day. The format 4 gate is passed through but cannot change it: the gate only
     ' matters for an edit.
     finished = RecipeResolverCopy(fitted, { formatVersion: RulesNewRulesWriteVersion(fitted, invalid, gatePassed) })
-    problem = RulesCheckChannelRules(finished)
-    if len(problem) > 0
-        return RulesCheckBad(problem)
+    ' Only the version differs, so a copy at the version already checked needs no second check. The check is a large part of resolving a starter.
+    if finished.formatVersion <> fitted.formatVersion
+        problem = RulesCheckChannelRules(finished)
+        if len(problem) > 0
+            return RulesCheckBad(problem)
+        end if
     end if
     return RulesFieldOk(finished)
 end function
