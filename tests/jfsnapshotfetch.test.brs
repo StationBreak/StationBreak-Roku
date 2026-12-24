@@ -217,6 +217,7 @@ function walkDelta(kept as object) as object
             return { kind: "failed", failure: { ok: false, reason: "TestLoop", causes: [] } }
         end if
         m.kinds[current.parser] = 1
+        m.declared = current.state.declaredItems
         response = serve(current.request)
         typed = JfParseAnswer(current.parser, response, current.args)
         current = JfSnapshotStep(current.state, typed, len(response.body))
@@ -321,6 +322,29 @@ sub refreshTests()
     world([{ id: LIB1(), items: [films[0]], series: [show] }, { id: LIB2(), items: [], series: [] }], [], {})
     r = walkDelta(twoBefore.raw)
     check("refresh: an emptied second library asks for the full walk", r.kind = "rewalk")
+
+    trio = [itemJson(id32("1"), "Movie", ""), itemJson(id32("5"), "Movie", ""), itemJson(id32("7"), "Movie", "")]
+    world([{ id: LIB1(), items: trio, series: [show] }], [], {})
+    m.changed = []
+    m.reads = invalid
+    trioBefore = walk(sessionOf())
+    m.reads = [[trio[0], trio[2]], [trio[0], trio[1]]]
+    r = walkDelta(trioBefore.raw)
+    check("refresh: each read lacks a different item and both stay", r.kind <> "rewalk" and sameSnapshot(r, trioBefore))
+    check("refresh: a second read adds nothing to the listed total", m.declared = 2)
+    m.reads = invalid
+
+    ' A listed series deleted with its episode, and a box set whose members changed.
+    episode = itemJson(id32("3"), "Episode", ",`SeriesId`:`" + tv + "`")
+    shelf = id32("b")
+    stays = "{`Id`:`" + id32("8") + "`,`Name`:`S`,`OfficialRating`:`TV-G`}"
+    staying = itemJson(id32("9"), "Episode", ",`SeriesId`:`" + id32("8") + "`")
+    world([{ id: LIB1(), items: [trio[0], trio[1], episode, staying], series: [show, stays] }], [{ id: shelf, members: [trio[0]] }], {})
+    boxed = walk(sessionOf())
+    world([{ id: LIB1(), items: [trio[0], trio[1], staying], series: [stays] }], [{ id: shelf, members: [trio[1]] }], {})
+    r = walkDelta(boxed.raw)
+    full = walk(sessionOf())
+    check("refresh: a deleted series and a changed box set give what a full walk gives", r.kind <> "rewalk" and sameSnapshot(r, full) and FormatJson(r.snapshot.collections) = FormatJson(full.snapshot.collections) and FormatJson(r.snapshot.collections) <> FormatJson(boxed.snapshot.collections) and r.snapshot.series.count() = 1)
 
     ' The memory guard counts the listed total, and a limit hit inside a refresh reads in full.
     since% = 1798000000
