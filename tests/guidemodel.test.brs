@@ -361,6 +361,9 @@ sub main()
     wasAt.onMenu = true
     back = GuideStateReturned(demoModel, wasAt, "synthetic-channel-3", demoNow)
     check("about return: the same column, row and window, the menu closed", GuideIsOnChannel(back) and back.focus.channelId = wasAt.focus.channelId and back.focus.channelId <> "synthetic-channel-3" and back.firstVisibleRow = wasAt.firstVisibleRow and back.viewportStartMs = wasAt.viewportStartMs and not back.onMenu)
+    wasAt.focus = { channelId: wasAt.focus.channelId, cellStartMs: 1#, anchorMs: 1# }
+    passed = GuideStateReturned(demoModel, wasAt, "synthetic-channel-3", demoNow)
+    check("about return: a cell that has passed stays on its channel and column", passed.focus.channelId = wasAt.focus.channelId and passed.focus.cellStartMs <> 1# and GuideIsOnChannel(passed))
     wasAt.focus = { channelId: "no-such-channel", cellStartMs: 0#, anchorMs: 0# }
     check("about return: a channel that is gone opens on the playing one", GuideStateReturned(demoModel, wasAt, "synthetic-channel-3", demoNow).focus.channelId = "synthetic-channel-3")
 

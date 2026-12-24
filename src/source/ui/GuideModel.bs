@@ -1059,10 +1059,14 @@ function GuideStateOpen(model as object, playingChannelId as dynamic, nowMs as d
 end function
 
 ' The state when the guide comes back from a channel's About sheet: where the viewer left it (`kept`: the cell or channel column, the time window and the top row), with the menu closed, as Fire's guide is under its sheet.
-' A channel that is gone from the rebuilt lineup opens on the playing one (GuideStateRefresh).
+' If the kept cell has passed meanwhile the guide stays on its channel, at what is on now; a channel gone from the rebuilt lineup opens on the playing one (GuideStateRefresh).
 function GuideStateReturned(model as object, kept as object, playingChannelId as dynamic, nowMs as double) as object
     closed = GuideStateOf(kept.focus, kept.viewportStartMs, kept.firstVisibleRow, false)
     closed.onChannel = GuideIsOnChannel(kept)
+    if kept.focus <> invalid and GuideIndexOf(model, kept.focus) = invalid
+        onNow = GuidePlayingFocus(model, kept.focus.channelId, nowMs)
+        if onNow <> invalid then return GuideStateWithChannel(GuideStateShowing(model, onNow), closed.onChannel)
+    end if
     return GuideStateRefresh(model, closed, playingChannelId, nowMs)
 end function
 
