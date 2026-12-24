@@ -908,8 +908,11 @@ sub showBannerRow(withRow as boolean, placeJoined as dynamic)
     end if
     info = GuideBannerFor(m.lineup, m.channel, sittingNowMs(), m.offsetMinutes)
     if placeJoined <> invalid then info.joinedText = placeJoined
+    ' A stand-in covering a dead programme is named itself, not the programme the schedule holds, and its label stays (Fire's "Programme change" is never "Tuning in").
+    standIn = standInPlaying()
+    if standIn then info = GuideProgrammeChangeBanner(info, m.lineup.lookup("items"), m.standIn.piece, sittingNowMs(), m.offsetMinutes)
     ' A tune onto a programme (every show of the banner but OK's).
-    tuning = not withRow and info.joinedText <> ""
+    tuning = not standIn and not withRow and info.joinedText <> ""
     ' On a first tune the banner comes after the tune: one that has already died (its slate is up) is not tuning.
     if tuning and m.deadPlan <> invalid
         if m.deadPlan.channelId = m.channel.id then tuning = false
@@ -1226,12 +1229,17 @@ sub onVideoState()
         end if
     else if state = "playing"
         ' A first play starts the clock of a real play; the run of dead programs starts over only once the picture has played long enough (stopStream).
-        if m.playStartMs = invalid
+        firstPlay = m.playStartMs = invalid
+        if firstPlay
             m.playStartMs = clockNowMs()
         end if
         reportPlaying()
         showVideo()
         bannerPictureUp()
+        ' Fire puts the "Programme change" banner up with each stand-in piece.
+        if firstPlay and not m.guideOpen
+            if standInPlaying() then showBanner()
+        end if
         m.top.rendered = true
         ' pauseOnPlay (the restore) and LiveTransportRepause overlap for a restored place, whose transport is paused too: either holds it; pauseOnPlay stays for now.
         if m.pauseOnPlay or LiveTransportRepause(m.transport, state, m.hasStream)
