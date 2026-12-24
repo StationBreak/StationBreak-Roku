@@ -235,9 +235,15 @@ function JfTransportFailureOf(code as dynamic, reason = invalid as dynamic) as s
         return "timeout"
     else if n = 51 or n = 58 or n = 60 or n = 77 or n = 83
         return "tls-untrusted"
-    else if n = 35 and JfIsText(reason) and (instr(1, ucase(reason), "ERROR:0A00010B:") > 0 or instr(1, lcase(reason), "wrong version number") > 0)
-        return "not-tls"
     else if n = 35 or n = 53 or n = 54 or n = 66 or n = 80 or n = 82
+        ' Nested: `and` does not short-circuit on a device, and `reason` may be invalid.
+        if n = 35
+            if JfIsText(reason)
+                if instr(1, reason, "error:0A00010B:") > 0
+                    return "not-tls"
+                end if
+            end if
+        end if
         return "tls-handshake"
     end if
     return "other"
