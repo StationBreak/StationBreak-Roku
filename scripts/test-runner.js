@@ -3446,6 +3446,19 @@ section("4zl9 library pick step", () => {
   );
 });
 
+// 261. StanArt's sign-off and clock, run: the compiled component script with its nodes stood in for.
+section("4zl10 stand-by clock", () => {
+  runSetupBrs(
+    "stand-by clock",
+    (staging) => [
+      path.join(staging, "source", "ui", "StanScreens.brs"),
+      path.join(staging, "components", "StanArt.brs"),
+      path.join(root, "tests", "stanart.test.brs"),
+    ],
+    (ran) => ran === 5,
+  );
+});
+
 // 357. The flag-to-screen choice of an empty signed-in lineup, run: cut from the compiled LiveScene, which cannot run headlessly as a whole.
 section("4zl4 empty lineup screen", () => {
   runSetupBrs(
@@ -9661,6 +9674,7 @@ const sectionWeights = {
   "4zl7 setup stan hides": 1,
   "4zl8 library cheer": 1,
   "4zl9 library pick step": 1,
+  "4zl10 stand-by clock": 1,
   "7m jellyfin quick connect flow": 2,
   "7k debug sign-in is off by default": 1,
   "7l jellyfin snapshot fetch": 37,

@@ -2,6 +2,34 @@
 
 sub init()
     m.top.loadDisplayMode = "scaleToFit"
+    m.signOff = m.top.findNode("signOff")
+    m.clock = m.top.findNode("clock")
+    m.signOff.text = StanSignOff()
+    m.now = CreateObject("roDateTime")
+    m.clockTick = m.top.findNode("clockTick")
+    m.clockTick.observeField("fire", "showTime")
+    m.top.observeFieldScoped("visible", "onFrame")
+    m.top.observeFieldScoped("width", "onFrame")
+end sub
+
+' The sign-off and the time belong to the full screen only (Fire's `full`): in the guide's corner window they would sit outside the picture. The time is read only while it shows.
+sub onFrame()
+    full = m.top.visible and m.top.width >= 1920
+    m.signOff.visible = full
+    m.clock.visible = full
+    if not full
+        m.clockTick.control = "stop"
+        return
+    end if
+    showTime()
+    m.clockTick.control = "start"
+end sub
+
+' The device's own time in its own short form (Fire: DateFormat.getTimeFormat). ToLocalTime moves the value each time it is called, so it is marked again first.
+sub showTime()
+    m.now.mark()
+    m.now.toLocalTime()
+    m.clock.text = m.now.asTimeStringLoc("short")
 end sub
 
 sub onArt()

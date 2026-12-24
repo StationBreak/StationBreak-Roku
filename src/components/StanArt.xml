@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
     One stand-by screen's art (#261, ui/StanScreens.bs): a Poster that shows Fire's picture without its copy, src/images/stan/<art>_fhd.png. The only input is `art`, one of the four names
-    StanArtFile accepts; any other name shows nothing. The 1080p picture is used at every size (the channel's UI is FHD; Roku scales a Poster). Nothing is ever printed.
+    StanArtFile accepts; any other name shows nothing. At the full screen (1920 wide) it also draws Fire's sign-off, bottom left, and the time, bottom right, as children; the guide's corner window has neither. The 1080p picture is used at every size (the channel's UI is FHD; Roku scales a Poster). Nothing is ever printed.
 -->
 <component name="StanArt" extends="Poster">
     <interface>
@@ -9,4 +9,13 @@
     </interface>
     <script type="text/brightscript" uri="pkg:/components/StanArt.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/StanScreens.bs" />
+    <children>
+        <Label id="signOff" translation="[96, 946]" width="800" height="64" color="0xF3EEE3FF" vertAlign="bottom" visible="false">
+            <Font role="font" uri="pkg:/fonts/Ranchers-Regular.ttf" size="44" />
+        </Label>
+        <Label id="clock" translation="[1224, 958]" width="600" height="48" color="0xB3AB9DFF" horizAlign="right" vertAlign="bottom" visible="false">
+            <Font role="font" uri="pkg:/fonts/SpaceMono-Bold.ttf" size="28" />
+        </Label>
+        <Timer id="clockTick" duration="10" repeat="true" />
+    </children>
 </component>

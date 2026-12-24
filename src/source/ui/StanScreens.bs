@@ -69,3 +69,8 @@ function StanArtFile(art as string) as string
     end if
     return ""
 end function
+
+' Fire: live_stan_sign_off, bottom left of the full screen beside the time (StanScreen.kt SignOffAndClock). Drawn by StanArt.
+function StanSignOff() as string
+    return "StationBreak"
+end function
