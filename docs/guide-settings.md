@@ -8,7 +8,7 @@ Fire (`GuideMenu.kt`, `GuideSettingsSheet.kt`, strings at the pinned Fire commit
 | --- | --- | --- | --- |
 | Menu: About (this channel) | About <channel> | partial | Opens the channel's properties sheet (#270), a panel of the Channels screen; dismissing it returns to the guide, as Fire's does, on the playing channel (Fire keeps the row you came from). What it plays / How it runs wait on #256 |
 | Menu: Channels | Channels chip | done | |
-| Menu: Settings (sheet) | menu sheet (#291) and Settings sheet | partial | Both sheets and the scrim are built; Back on the Settings sheet returns to the menu. The section flags (Library, Help, Account), the help line and the rest of the rows are not |
+| Menu: Settings (sheet) | menu sheet (#291) and Settings sheet | partial | Both sheets and the scrim are built; Back on the Settings sheet returns to the menu. The title, section flags (Playback, Library, Account, Help) and the help for the focused row are drawn; choice dots, link chevrons and the missing rows are not |
 | Appearance (Dark / Light) | dark only | not on Roku yet | Needs a light palette; Fire's light art exists (`-light` SVGs, not rendered). Decision for Phil |
 | Screen fit (Safe / Edge) | - | to confirm | Roku scales the UI to the TV; check the developer reference on overscan and title-safe before deciding it is not needed |
 | When changing channel (Stand-by card / Static) | "Changing channel" row (Settings sheet) | partial | Both choices work and are stored. Not seen on a device |

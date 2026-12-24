@@ -938,15 +938,55 @@ end function
 ' The menu row's entries with or without the Update library chip, in order.
 function GuideSettingsItemsFor(withUpdate as boolean) as object
     if withUpdate
-        return ["channelChange", "libraries", "update", "userGuide", "signOut"]
+        return ["channelChange", "libraries", "update", "signOut", "userGuide"]
     end if
-    return ["channelChange", "libraries", "userGuide", "signOut"]
+    return ["channelChange", "libraries", "signOut", "userGuide"]
 end function
 
-' The "When changing channel" row (Fire's words for its two choices, a shorter title so it fits the chip) for a stored value ("stan" or "snow", ui setting channelChange).
+' The Settings sheet's section flags (Fire's SettingsGroup, in its teletype capitals), by the row each one heads.
+function GuideSettingsFlag(item as string) as string
+    flags = { channelChange: "PLAYBACK", libraries: "LIBRARY", signOut: "ACCOUNT", userGuide: "HELP" }
+    if flags.doesExist(item) then return flags[item]
+    return ""
+end function
+
+' What the help well says for the focused Settings row (Fire's guide_help_* strings).
+function GuideSettingsHelp(item as string) as string
+    help = {
+        channelChange: "What you see between channels: Stan's stand-by card, or static like an old set.",
+        libraries: "Choose which of your libraries make channels.",
+        update: "Looks for new and changed titles. StationBreak also does this on its own.",
+        signOut: "Signs this TV out of your server. Your channels are kept.",
+        userGuide: "Shows a QR code for the user guide, to scan with your phone."
+    }
+    if help.doesExist(item) then return help[item]
+    return ""
+end function
+
+' Where the Settings sheet puts its flags and rows, top to bottom under the title: a flag takes 40 px, a row 68, and the Update library line 68 under its row while it shows.
+function GuideSettingsLayout(items as object, syncShown as boolean) as object
+    layout = { rows: {}, flags: [], syncY: invalid }
+    y = 160
+    for each item in items
+        flag = GuideSettingsFlag(item)
+        if flag <> ""
+            layout.flags.push({ text: flag, y: y })
+            y = y + 40
+        end if
+        layout.rows[item] = y
+        y = y + 68
+        if item = "update" and syncShown
+            layout.syncY = y - 4
+            y = y + 68
+        end if
+    end for
+    return layout
+end function
+
+' The value the "When changing channel" row shows (Fire's words for its two choices) for a stored value ("stan" or "snow", ui setting channelChange).
 function GuideChannelChangeLabel(value as string) as string
-    if value = "snow" then return "Changing channel: Static"
-    return "Changing channel: Stand-by card"
+    if value = "snow" then return "Static"
+    return "Stand-by card"
 end function
 
 function GuideChannelChangeNext(value as string, key as string) as string
