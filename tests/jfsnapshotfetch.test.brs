@@ -391,6 +391,50 @@ sub refreshTests()
     world([{ id: LIB1(), items: [], series: [] }], [holder], hidden)
     r = walkDelta(before.raw)
     check("refresh: an emptied listing asks for the full walk", r.kind = "rewalk")
+
+    ' ---- Listings over one page (200) ----
+    many = []
+    for i = 1 to 250
+        many.push(itemJson(numId("a", i), "Movie", ""))
+    end for
+    world([{ id: LIB1(), items: many, series: [] }], [], {})
+    m.changed = []
+    manyBefore = walk(sessionOf())
+    fewer = []
+    for i = 1 to 249
+        fewer.push(many[i])
+    end for
+    fewer.push(itemJson(numId("a", 251), "Movie", ""))
+    world([{ id: LIB1(), items: fewer, series: [] }], [], {})
+    m.changed = [numId("a", 251)]
+    r = walkDelta(manyBefore.raw)
+    check("refresh: a removal and an addition in a listing of two pages give what a full walk gives", r.kind <> "rewalk" and sameSnapshot(r, walk(sessionOf())))
+
+    ' The first read, both its pages, lacks one title; the second read, two pages too, has it.
+    world([{ id: LIB1(), items: many, series: [] }], [], {})
+    m.changed = []
+    short = []
+    for i = 1 to 249
+        short.push(many[i])
+    end for
+    m.reads = [short, short]
+    r = walkDelta(manyBefore.raw)
+    check("refresh: a title a read of two pages leaves out and the next read of two pages has is kept", r.kind <> "rewalk" and m.reads.count() = 0 and r.snapshot.items.count() = 250 and m.declared = 249)
+    m.reads = invalid
+
+    ' ---- Over 200 series that only episodes name ----
+    episodes = []
+    hiddenMany = {}
+    for i = 1 to 201
+        sid = numId("b", i)
+        episodes.push(itemJson(numId("c", i), "Episode", ",`SeriesId`:`" + sid + "`"))
+        hiddenMany[sid] = "{`Id`:`" + sid + "`,`Name`:`S`,`Type`:`Series`}"
+    end for
+    world([{ id: LIB1(), items: episodes, series: [] }], [], hiddenMany)
+    capped = walk(sessionOf())
+    check("walk: series only episodes name are read by id up to the cap", capped.kind = "done" and capped.snapshot.series.count() = JfSnapshotHiddenLookups())
+    r = walkDelta(capped.raw)
+    check("refresh: more series to read by id than the cap asks for the full walk", r.kind = "rewalk")
 end sub
 
 sub world(libs as object, boxes as object, hidden as object)
