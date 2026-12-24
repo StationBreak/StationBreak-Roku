@@ -18,6 +18,15 @@ function resp(body as string) as object
     return { status: 200, headers: {}, body: jq(body) }
 end function
 
+' The page reads, and the one entry it could not decode is counted, not taken.
+sub leftOut(name as string, result as object, list as string)
+    ok = result.ok
+    if ok
+        ok = result.value[list].count() = 0 and result.value.skipped = 1
+    end if
+    check(name, ok)
+end sub
+
 sub fails(name as string, r as object, kind as string)
     good = not r.ok and JfSame(r.reason, kind)
     if good
@@ -158,7 +167,7 @@ sub main()
         "{`Id`:`" + LIB() + "`,`RunTimeTicks`:`36000000000`}", "{`Id`:`" + LIB() + "`,`RunTimeTicks`:1.5}", "{`Id`:`" + LIB() + "`,`RunTimeTicks`:true}", "{`Id`:`" + LIB() + "`,`RunTimeTicks`:[1]}"
     ]
     for each h in hostile
-        fails("a hostile item fails the page: " + left(h, 44), JfParseItemsPage(pageOf(h, "1", "0"), LIB(), 0, 200), "NotJellyfin")
+        leftOut("a hostile item is left out: " + left(h, 44), JfParseItemsPage(pageOf(h, "1", "0"), LIB(), 0, 200), "items")
     end for
     ok1 = JfParseItemsPage(pageOf("{`Id`:`" + LIB() + "`,`Type`:`Movie`,`ProductionYear`:null,`Genres`:null,`Tags`:null,`Studios`:null,`SeriesId`:null,`RunTimeTicks`:null,`OfficialRating`:null,`DateCreated`:null,`IndexNumber`:null}", "1", "0"), LIB(), 0, 200)
     check("null fields are none", ok1.ok and ok1.value.items[0].genres.count() = 0 and ok1.value.items[0].productionYear = invalid and ok1.value.items[0].officialRating = invalid and ok1.value.items[0].runtimeMs = invalid and ok1.value.items[0].createdAtMs = invalid)
@@ -187,12 +196,12 @@ sub main()
     check("a series page", sp.ok and sp.value.series.count() = 2 and JfSame(sp.value.series[0].id, "66666666666666666666666666666666") and JfSame(sp.value.series[0].officialRating, "TV-14") and sp.value.series[0].genres.count() = 1 and JfSame(sp.value.series[0].studios[0], "Net") and sp.value.totalCount = 2)
     check("a series rating of a space is kept as it is", JfSame(sp.value.series[1].officialRating, " ") and len(sp.value.series[1].officialRating) = 1)
     check("a series' name is kept as `name`, and a series with none has invalid", JfSame(sp.value.series[0].name, "SECRETNAME") and sp.value.series[1].name = invalid)
-    fails("a series with a bad id", JfParseSeriesPage(pageOf("{`Id`:`x`}", "1", "0"), 0, 200), "NotJellyfin")
+    leftOut("a series with a bad id is left out", JfParseSeriesPage(pageOf("{`Id`:`x`}", "1", "0"), 0, 200), "series")
     nt = JfParseSeriesPage(pageOf("{`Id`:`" + LIB() + "`,`Name`:5}", "1", "0"), 0, 200)
     check("a series with a name that is not text has no name (as an item does): the page still reads", nt.ok and nt.value.series[0].name = invalid)
     nm = JfParseItemsPage(pageOf("{`Id`:`" + LIB() + "`,`Name`:5}", "1", "0"), LIB(), 0, 200)
     check("an item with a name that is not text has no name, and the page still reads", nm.ok and nm.value.items[0].name = invalid)
-    fails("a series with genres that are not a list", JfParseSeriesPage(pageOf("{`Id`:`" + LIB() + "`,`Genres`:5}", "1", "0"), 0, 200), "NotJellyfin")
+    leftOut("a series with genres that are not a list is left out", JfParseSeriesPage(pageOf("{`Id`:`" + LIB() + "`,`Genres`:5}", "1", "0"), 0, 200), "series")
     fails("a series page over its limit", JfParseSeriesPage(pageOf("{`Id`:`" + LIB() + "`},{`Id`:`" + UCase(LIB()) + "`}", "2", "0"), 0, 1), "NotJellyfin")
     one = resp("{`Id`:`" + UCase(LIB()) + "`,`Type`:`Series`,`Name`:`n`,`Overview`:`CANARYTEXT`,`Path`:`/CANARYTEXT/x.mkv`,`SortName`:`CANARYTEXT`,`OriginalTitle`:`CANARYTEXT`,`OfficialRating`:`TV-MA`,`Genres`:[`A`]}")
     s1 = JfParseSeries(one, LIB())
@@ -351,8 +360,8 @@ sub main()
     gs = JfParseSeriesPage(pageOf("{`Id`:`" + LIB() + "`,`Genres`:[" + manyNames.join(",") + "],`Tags`:[`" + String(257, "s") + "`,`k`]}", "1", "0"), 0, 200)
     check("a series is bounded the same way", gs.ok and gs.value.series[0].genres.count() = 64 and gs.value.series[0].tags.count() = 1)
     check("a rating of 64 characters is kept", JfParseItemsPage(pageOf("{`Id`:`" + LIB() + "`,`OfficialRating`:`" + String(64, "r") + "`}", "1", "0"), LIB(), 0, 200).ok)
-    fails("a rating over 64 characters fails the page", JfParseItemsPage(pageOf("{`Id`:`" + LIB() + "`,`OfficialRating`:`" + String(65, "r") + "`}", "1", "0"), LIB(), 0, 200), "NotJellyfin")
-    fails("a series rating over 64 characters fails the page", JfParseSeriesPage(pageOf("{`Id`:`" + LIB() + "`,`OfficialRating`:`" + String(65, "r") + "`}", "1", "0"), 0, 200), "NotJellyfin")
+    leftOut("an item with a rating over 64 characters is left out", JfParseItemsPage(pageOf("{`Id`:`" + LIB() + "`,`OfficialRating`:`" + String(65, "r") + "`}", "1", "0"), LIB(), 0, 200), "items")
+    leftOut("a series with a rating over 64 characters is left out", JfParseSeriesPage(pageOf("{`Id`:`" + LIB() + "`,`OfficialRating`:`" + String(65, "r") + "`}", "1", "0"), 0, 200), "series")
 
     ' ---- A status that is not a number fails closed (security review) ----
     fails("a series answer with a text status", JfParseSeries({ status: "404", headers: {}, body: "{}" }, LIB()), "Unknown")

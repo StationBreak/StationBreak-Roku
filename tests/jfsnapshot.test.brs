@@ -135,9 +135,9 @@ sub main()
         check("the ceiling rules read: " + withCeiling.reason, false)
     end if
 
-    ' A page that fails never produces a snapshot input: the walk stops.
+    ' An entry that does not decode never becomes a snapshot input: the page leaves it out.
     badPage = JfParseItemsPage(resp("{`Items`:[" + itemJson(id32("1"), "Movie", "36000000000", ",`SeriesId`:`oops`") + "],`TotalRecordCount`:1,`StartIndex`:0}"), LIB(), 0, 200)
-    check("an item with a series id that is not an id fails the page, as the snapshot would fail on it", not badPage.ok and badPage.reason = "NotJellyfin")
+    check("an item with a series id that is not an id is left out, as the snapshot would fail on it", badPage.ok and badPage.value.items.count() = 0 and badPage.value.skipped = 1)
     direct = PoolSnapshotOf([{ id: id32("1"), kind: "movie", libraryId: LIB(), seriesId: "oops", runtimeMs: 1#, createdAtMs: 1# }], [], [])
     check("and the snapshot itself refuses the same item", not direct.ok)
 

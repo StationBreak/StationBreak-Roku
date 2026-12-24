@@ -41,6 +41,11 @@ function JfSnapshotMaxRequests() as integer
     return 2000
 end function
 
+' The most entries a walk leaves out for not decoding before it gives up on the server (Fire's LibraryPass.MAX_SKIPPED_ITEMS).
+function JfSnapshotMaxSkipped() as integer
+    return 20
+end function
+
 function JfSnapshotHiddenLookups() as integer
     return 200
 end function
@@ -151,6 +156,12 @@ function JfSnapAdvance(state as object, totalCount as dynamic, received as integ
     return following
 end function
 
+' One bad entry must not stop a library (as Fire): the page parsers leave it out and say how many, and the walk fails only past JfSnapshotMaxSkipped() in all.
+function JfSnapSkip(state as object, skipped as integer) as boolean
+    state.skipped = state.skipped + skipped
+    return state.skipped <= JfSnapshotMaxSkipped()
+end function
+
 ' Adds the first page's total to what this kind of listing has declared so far and refuses a sum over the cap.
 function JfSnapDeclare(state as object, key as string, totalCount as dynamic) as boolean
     if state.page.start <> 0
@@ -175,7 +186,7 @@ function JfSnapshotStart(session as dynamic, choice as dynamic, kept = invalid a
     end if
     state = {
         phase: "libraries", userId: userId, choice: choice, requests: 0, libs: [], libIndex: 0, items: [], titles: {}, series: [], boxes: [], collections: [],
-        members: [], boxIndex: 0, hidden: [], hiddenIndex: 0, page: { start: 0, total: invalid }, declaredItems: 0, declaredSeries: 0,
+        members: [], boxIndex: 0, hidden: [], hiddenIndex: 0, page: { start: 0, total: invalid }, declaredItems: 0, declaredSeries: 0, skipped: 0,
         declaredCollections: 0, declaredMembers: 0, declaredChangedSeries: 0, declaredChangedItems: 0, bytes: 0, delta: invalid
     }
     if kept <> invalid and since <> invalid
@@ -409,6 +420,9 @@ function JfSnapOnChangedSeries(state as object, value as dynamic) as object
     if state.page.start = 0
         state.delta.listed = value.totalCount
     end if
+    if not JfSnapSkip(state, value.skipped)
+        return JfSnapFail(JfFail("NotJellyfin"))
+    end if
     state.delta.series.append(value.series)
     for each one in value.series
         state.delta.seen[one.id] = true
@@ -416,7 +430,7 @@ function JfSnapOnChangedSeries(state as object, value as dynamic) as object
     if state.delta.series.count() > JfMaxTotalItems()
         return JfSnapFail(JfFail("ServerError"))
     end if
-    advance = JfSnapAdvance(state, value.totalCount, value.series.count())
+    advance = JfSnapAdvance(state, value.totalCount, value.series.count() + value.skipped)
     if not advance.ok
         return JfSnapFail(advance)
     end if
@@ -441,6 +455,9 @@ function JfSnapOnChangedItems(state as object, value as dynamic) as object
     if state.page.start = 0
         state.delta.listed = value.totalCount
     end if
+    if not JfSnapSkip(state, value.skipped)
+        return JfSnapFail(JfFail("NotJellyfin"))
+    end if
     state.delta.items.append(value.items)
     for each one in value.items
         state.delta.seen[one.id] = true
@@ -448,7 +465,7 @@ function JfSnapOnChangedItems(state as object, value as dynamic) as object
     if state.delta.items.count() > JfMaxTotalItems()
         return JfSnapFail(JfFail("ServerError"))
     end if
-    advance = JfSnapAdvance(state, value.totalCount, value.items.count())
+    advance = JfSnapAdvance(state, value.totalCount, value.items.count() + value.skipped)
     if not advance.ok
         return JfSnapFail(advance)
     end if
@@ -571,13 +588,16 @@ function JfSnapOnSeries(state as object, value as dynamic) as object
     if not JfSnapDeclare(state, "declaredSeries", value.totalCount)
         return JfSnapFail(JfFail("ServerError"))
     end if
+    if not JfSnapSkip(state, value.skipped)
+        return JfSnapFail(JfFail("NotJellyfin"))
+    end if
     for each entry in value.series
         state.series.push(entry)
     end for
     if state.series.count() > JfMaxTotalItems()
         return JfSnapFail(JfFail("ServerError"))
     end if
-    advance = JfSnapAdvance(state, value.totalCount, value.series.count())
+    advance = JfSnapAdvance(state, value.totalCount, value.series.count() + value.skipped)
     if not advance.ok
         return JfSnapFail(advance)
     end if
@@ -597,6 +617,9 @@ function JfSnapOnItems(state as object, value as dynamic) as object
     if not JfSnapDeclare(state, "declaredItems", value.totalCount)
         return JfSnapFail(JfFail("ServerError"))
     end if
+    if not JfSnapSkip(state, value.skipped)
+        return JfSnapFail(JfFail("NotJellyfin"))
+    end if
     for each entry in value.items
         state.items.push(entry)
         state.titles[entry.id] = true
@@ -604,7 +627,7 @@ function JfSnapOnItems(state as object, value as dynamic) as object
     if state.items.count() > JfMaxTotalItems()
         return JfSnapFail(JfFail("ServerError"))
     end if
-    advance = JfSnapAdvance(state, value.totalCount, value.items.count())
+    advance = JfSnapAdvance(state, value.totalCount, value.items.count() + value.skipped)
     if not advance.ok
         return JfSnapFail(advance)
     end if
