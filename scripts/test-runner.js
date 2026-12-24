@@ -8745,6 +8745,17 @@ section("6q component script closure", () => {
     "a stand-in plays with no banner, or with the dead programme's",
   );
   record(
+    "a Channels group heading is secondary text under a rule, and a row with a reason dims its number, mark and name to 70%, as Fire's do",
+    /slot\.rule\.visible = isHeading/.test(strip("ChannelsOverlay.bs")) &&
+      /slot\.heading\.color = BrandColor\("secondary", m\.theme\)\s+slot\.rule\.color = BrandColor\("sheetLine", m\.theme\)/.test(
+        strip("ChannelsOverlay.bs"),
+      ) &&
+      /opacity = 1\.0\s+if entry\.dim = true then opacity = 0\.7\s+slot\.number\.opacity = opacity\s+slot\.mark\.opacity = opacity\s+slot\.name\.opacity = opacity/.test(
+        strip("ChannelsOverlay.bs"),
+      ),
+    "the heading or the dimmed row is drawn another way",
+  );
+  record(
     "the guide overlay's empty-grid text is GuideEmptyText(), not a literal",
     /GuideEmptyText\(\)/.test(strip("GuideOverlay.bs")) &&
       !/Nothing is on right now/.test(strip("GuideOverlay.bs")),
