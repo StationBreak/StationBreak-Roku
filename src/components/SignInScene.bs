@@ -1009,7 +1009,7 @@ sub onDialogButton(event as object)
                 blank = SignInBlankUsername()
                 showMessage(blank.message, "username", "signInFailed", blank.details)
             else
-                showMessage("That username is too long.", "username", "signInFailed")
+                showMessage(SignInLongUsername(), "username", "signInFailed")
             end if
         end if
     else if m.step = "password"

@@ -60,3 +60,8 @@ end function
 function SignInBlankUsername() as object
     return { message: "Type your username, then choose Sign in.", details: "Username is empty" }
 end function
+
+' This channel's own: Fire has no line for an over-long username.
+function SignInLongUsername() as string
+    return "That username is too long."
+end function
