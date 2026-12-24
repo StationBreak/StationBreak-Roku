@@ -911,7 +911,7 @@ sub showBannerRow(withRow as boolean, placeJoined as dynamic)
     if withRow or placeJoined <> invalid
         if m.transport <> invalid and m.air <> invalid
             if m.transport.mode = "behind" and m.air.channelId = m.channel.id
-                info = GuideKeptBlockBanner(info, m.lineup.lookup("items"), m.transport, sittingNowMs(), m.offsetMinutes)
+                info = GuideKeptBlockBanner(info, m.lineup.lookup("items"), m.transport.block, sittingNowMs(), m.offsetMinutes)
             end if
         end if
     end if

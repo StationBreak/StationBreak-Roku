@@ -5184,7 +5184,7 @@ section("6p subtitle chip", () => {
       /m\.pauseOnPlay = true\s+(?:'[^\n]*\s+)*m\.placeJoined = GuideJoinedText\(place\.mediaMs\)/.test(
         body(live, "restoreAt"),
       ) &&
-      /if withRow or placeJoined <> invalid\s+if m\.transport <> invalid and m\.air <> invalid\s+if m\.transport\.mode = "behind" and m\.air\.channelId = m\.channel\.id\s+info = GuideKeptBlockBanner\(/.test(
+      /if withRow or placeJoined <> invalid\s+if m\.transport <> invalid and m\.air <> invalid\s+if m\.transport\.mode = "behind" and m\.air\.channelId = m\.channel\.id\s+info = GuideKeptBlockBanner\([^\n]*m\.transport\.block, /.test(
         row,
       ) &&
       /emitTuned\(\)[\s\S]*showBannerRow\(false, m\.placeJoined\)\s+m\.placeJoined = invalid/.test(
