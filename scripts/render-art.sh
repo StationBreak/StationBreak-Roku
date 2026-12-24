@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Renders the setup screens' Stan (StanArtHost) into src/images/art: the four moods he shows and the sleeping one, at the size they are drawn (440x381, viewBox 600x520), and his speech bubble
-# (a 9-patch: the black marks give the stretch area) with its tail. Needs rsvg-convert and ImageMagick.
+# (a 9-patch: the black marks give the stretch area) with its tail. Also the live scene's two transport strip images, into src/images/live. Needs rsvg-convert and ImageMagick.
 # Usage: scripts/render-art.sh [stationbreaktv checkout]   (default: the one scripts/reference.sh makes, at REFERENCE_COMMIT)
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"

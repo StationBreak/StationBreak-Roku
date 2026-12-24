@@ -6,8 +6,9 @@
 -->
 <component name="TransportStrip" extends="Group">
     <interface>
-        <field id="line" type="string" value="" onChange="layoutStrip" />
-        <field id="seeking" type="boolean" value="false" onChange="layoutStrip" />
+        <!-- alwaysNotify: the scene writes the line on every tick, and each write measures the words again. -->
+        <field id="line" type="string" value="" alwaysNotify="true" onChange="layoutStrip" />
+        <field id="seeking" type="boolean" value="false" onChange="onSeeking" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/TransportStrip.bs" />
     <children>

@@ -2043,6 +2043,8 @@ sub captureRetry()
         end if
         m.placeKept = false
     end if
+    ' The retry is a new stream: a seek sent to the old one is not under way.
+    m.transport.seekAtMs = 0#
     m.retryCtx = {
         transport: m.transport,
         behind: LiveTransportIsBehind(m.transport),

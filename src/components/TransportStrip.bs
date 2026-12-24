@@ -8,16 +8,21 @@ sub init()
     m.top.visible = false
 end sub
 
-sub layoutStrip()
-    line = m.top.line
-    seeking = m.top.seeking
-    m.label.text = line
-    m.spinner.visible = seeking
-    if seeking
+'' Apart from the layout, which runs on every tick: starting the arc again would jump it back.
+sub onSeeking()
+    m.spinner.visible = m.top.seeking
+    if m.top.seeking
         m.spinner.control = "start"
     else
         m.spinner.control = "stop"
     end if
+    layoutStrip()
+end sub
+
+sub layoutStrip()
+    line = m.top.line
+    seeking = m.top.seeking
+    m.label.text = line
     m.top.visible = line <> "" or seeking
     if not m.top.visible then return
     ' A label not yet laid out can report a stale width; the next tick corrects it.

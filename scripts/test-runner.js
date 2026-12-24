@@ -7805,6 +7805,14 @@ section("6q component script closure", () => {
         /armBlockTimer\(nowMs, changeMs\)[\s\S]*if tryRetry\(\)\s+return[\s\S]*TransportLiveMs\([^\n]*\) >= TransportCutMs\(t\.block\)\s+airNow\(invalid, true\)\s+else\s+playDead\(nowMs\)/.test(
           bare(subOf(scene, "playHeld")),
         ) &&
+        // The seek spinner's wiring: the seek is stamped, a retry drops the stamp, and each tick writes the state to the strip.
+        /m\.transport\.seekAtMs = sittingNowMsFine\(\)\s+m\.video\.seek = /.test(
+          scene,
+        ) &&
+        /m\.transport\.seekAtMs = 0#\s+m\.retryCtx = \{/.test(bare(capture)) &&
+        /m\.transportStrip\.seeking = LiveTransportSeeking\(m\.transport, m\.video\.state, nowMs\)\s+m\.transportStrip\.line = line/.test(
+          scene,
+        ) &&
         // The strip is shown again, which is also what starts the catch-up timer.
         /t\.shownAtMs = sittingNowMsFine\(\)[\s\S]*showTransport\(\)/.test(
           retry,
