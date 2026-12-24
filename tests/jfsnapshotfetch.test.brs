@@ -200,6 +200,9 @@ function walkChosen(session as object, choice as dynamic) as object
         response = serve(current.request)
         typed = JfParseAnswer(current.parser, response, current.args)
         current = JfSnapshotStep(current.state, typed, len(response.body))
+        if current.kind = "request"
+            m.titles = current.state.titles.count()
+        end if
     end while
     return current
 end function
@@ -218,6 +221,7 @@ function walkDelta(kept as object) as object
         end if
         m.kinds[current.parser] = 1
         m.declared = current.state.declaredItems
+        m.titles = current.state.titles.count()
         response = serve(current.request)
         typed = JfParseAnswer(current.parser, response, current.args)
         current = JfSnapshotStep(current.state, typed, len(response.body))
@@ -287,9 +291,11 @@ sub refreshTests()
         owned = both.snapshot.items.count() = 1 and both.snapshot.series.count() = 1 and both.snapshot.items[0].libraryId = LIB1() and both.raw.items.count() = 1 and both.raw.series.count() = 1
     end if
     check("walk: a title in two libraries is taken once, by the first", owned)
+    check("walk: and counts once against the item limit", m.titles = 1)
     m.changed = [id32("1"), tv]
     r = walkDelta(seriesBefore.raw)
     check("refresh: a title newly listed in a second library gives what a full walk gives, with no full walk", r.kind <> "rewalk" and sameSnapshot(r, both))
+    check("refresh: two listings of one title count once against the item limit", m.titles = 1)
 
     ' Kept under the second library, then listed by the first too, with nothing saved: the first owns it, as in a full walk.
     world([{ id: LIB1(), items: [], series: [] }, { id: LIB2(), items: films, series: [show] }], [], {})
@@ -377,8 +383,8 @@ sub refreshTests()
     ' The memory guard counts the listed total, and a limit hit inside a refresh reads in full.
     since% = 1798000000
     begun = JfSnapshotStart(sessionOf(), absentChoice(), before.raw, since%)
-    begun.state.declaredItems = 11
-    check("refresh: the item limit is judged on the listed total", JfSnapOverCap(begun.state, 10) and not JfSnapOverCap(begun.state, 11))
+    begun.state.titles = { a: true, b: true, c: true }
+    check("refresh: the item limit is judged on the titles listed", JfSnapOverCap(begun.state, 2) and not JfSnapOverCap(begun.state, 3))
     begun.state.requests = JfSnapshotMaxRequests()
     stepped = JfSnapshotStep(begun.state, { ok: true, value: [{ id: LIB1(), kind: "movies" }] }, 1)
     check("refresh: a limit inside a refresh asks for the full walk", stepped.kind = "rewalk")
@@ -671,13 +677,13 @@ sub main()
     ' ---- the walk's item limit (a background refresh stops early instead of building a result far over the guard) ----
     limitRows = [["under", 3, 5, false], ["at the limit", 5, 5, false], ["one over", 6, 5, true], ["no limit (0)", 99, 0, false], ["a negative limit is no limit", 99, -1, false], ["a limit that is not a whole number is none", 99, "5", false], ["an unset limit is none", 99, invalid, false]]
     for each row in limitRows
-        fakeItems = []
+        fakeTitles = {}
         for i = 1 to row[1]
-            fakeItems.push(i)
+            fakeTitles[i.toStr()] = true
         end for
-        check("item limit: " + row[0], JfSnapOverCap({ items: fakeItems }, row[2]) = row[3])
+        check("item limit: " + row[0], JfSnapOverCap({ titles: fakeTitles }, row[2]) = row[3])
     end for
-    check("item limit: a state that is not a state, or with no item list, is never over", not JfSnapOverCap(invalid, 5) and not JfSnapOverCap({}, 5) and not JfSnapOverCap({ items: "x" }, 5))
+    check("item limit: a state that is not a state, or with no titles, is never over", not JfSnapOverCap(invalid, 5) and not JfSnapOverCap({}, 5) and not JfSnapOverCap({ titles: "x" }, 5))
 
     refreshTests()
 
