@@ -3352,119 +3352,102 @@ section("4zl3 library pick stan", () => {
   );
 });
 
-// 337. The library pick's cheer, run: cut from the compiled scene.
-section("4zl8 library cheer", () => {
-  const staging = path.join(root, "out", ".roku-deploy-staging");
+// The setup screens' headless runs (4zl): `files` cuts what it needs and names the scripts for brs; the test's DONE line must show no failure and pass `enough`.
+function runSetupBrs(label, files, enough) {
   try {
-    const scene = fs.readFileSync(
-      path.join(staging, "components", "LibraryPickerScene.brs"),
-      "utf-8",
-    );
-    const cut = path.join(root, "out", "tests", "librarycheer.scene.brs");
-    fs.mkdirSync(path.dirname(cut), { recursive: true });
-    fs.writeFileSync(
-      cut,
-      ["onCheerDone", "drawStan"]
-        .map(
-          (name) =>
-            scene.match(
-              new RegExp(`^sub ${name}\\(\\)[\\s\\S]*?^end sub$`, "m"),
-            )[0],
-        )
-        .join("\n"),
-    );
     const out = execFileSync(
       path.join(root, "node_modules", ".bin", "brs"),
-      [
-        path.join(staging, "source", "ui", "LibraryPicker.brs"),
-        cut,
-        path.join(root, "tests", "librarycheer.test.brs"),
-      ],
+      files(path.join(root, "out", ".roku-deploy-staging")),
       { cwd: root, encoding: "utf-8" },
     );
     const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
-    const ok = done !== null && done[1] === "3" && done[2] === "0";
-    record("library cheer", ok, ok ? "" : out.trim().slice(0, 2000));
+    const ok = done !== null && done[2] === "0" && enough(Number(done[1]));
+    record(label, ok, ok ? "" : out.trim().slice(0, 2000));
   } catch (e) {
-    record(
-      "library cheer",
-      false,
-      `${e.stdout ?? ""}${e.message}`.slice(0, 2000),
-    );
+    record(label, false, `${e.stdout ?? ""}${e.message}`.slice(0, 2000));
   }
+}
+
+function writeCut(name, text) {
+  const cut = path.join(root, "out", "tests", name);
+  fs.mkdirSync(path.dirname(cut), { recursive: true });
+  fs.writeFileSync(cut, text);
+  return cut;
+}
+
+// 337. The library pick's cheer, run: the start of it cut from show(), with onCheerDone and drawStan, from the compiled scene.
+section("4zl8 library cheer", () => {
+  runSetupBrs(
+    "library cheer",
+    (staging) => {
+      const scene = fs.readFileSync(
+        path.join(staging, "components", "LibraryPickerScene.brs"),
+        "utf-8",
+      );
+      const start = scene.match(
+        /^ *m\.cheer\.control = "stop"\r?\n[\s\S]*?^ *render\(\)$/m,
+      )[0];
+      const subs = ["onCheerDone", "drawStan"].map(
+        (name) =>
+          scene.match(
+            new RegExp(`^sub ${name}\\(\\)[\\s\\S]*?^end sub$`, "m"),
+          )[0],
+      );
+      if (
+        !/m\.cheer\.observeField\("fire", "onCheerDone"\)/.test(scene) ||
+        !/^sub render\(\)[\s\S]*?^ *drawStan\(\)/m.test(scene)
+      )
+        throw new Error("the cheer's timer or render's drawStan is not wired");
+      return [
+        path.join(staging, "source", "ui", "LibraryPicker.brs"),
+        writeCut(
+          "librarycheer.scene.brs",
+          [`sub startCheer(route)\n${start}\nend sub`, ...subs].join("\n"),
+        ),
+        path.join(root, "tests", "librarycheer.test.brs"),
+      ];
+    },
+    (ran) => ran === 6,
+  );
 });
 
 // 357. The flag-to-screen choice of an empty signed-in lineup, run: cut from the compiled LiveScene, which cannot run headlessly as a whole.
 section("4zl4 empty lineup screen", () => {
-  const staging = path.join(root, "out", ".roku-deploy-staging");
-  try {
-    const choice = fs
-      .readFileSync(path.join(staging, "components", "LiveScene.brs"), "utf-8")
-      .match(
-        /^ *tooSmall = false\n[\s\S]*?showRestStan\("noChannels"[^\n]*\n *end if$/m,
-      )[0];
-    const cut = path.join(root, "out", "tests", "emptylineup.choice.brs");
-    fs.mkdirSync(path.dirname(cut), { recursive: true });
-    fs.writeFileSync(
-      cut,
-      `sub chooseEmptyScreen(result)\n${choice}\nend sub\n`,
-    );
-    const out = execFileSync(
-      path.join(root, "node_modules", ".bin", "brs"),
-      [
+  runSetupBrs(
+    "empty lineup screen",
+    (staging) => {
+      const choice = fs
+        .readFileSync(
+          path.join(staging, "components", "LiveScene.brs"),
+          "utf-8",
+        )
+        .match(
+          /^ *tooSmall = false\n[\s\S]*?showRestStan\("noChannels"[^\n]*\n *end if$/m,
+        )[0];
+      return [
         path.join(staging, "source", "ui", "StanScreens.brs"),
-        cut,
+        writeCut(
+          "emptylineup.choice.brs",
+          `sub chooseEmptyScreen(result)\n${choice}\nend sub\n`,
+        ),
         path.join(root, "tests", "emptylineup.test.brs"),
-      ],
-      { cwd: root, encoding: "utf-8" },
-    );
-    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
-    const ok = done !== null && done[1] === "5" && done[2] === "0";
-    record("empty lineup screen", ok, ok ? "" : out.trim().slice(0, 2000));
-  } catch (e) {
-    record(
-      "empty lineup screen",
-      false,
-      `${e.stdout ?? ""}${e.message}`.slice(0, 2000),
-    );
-  }
+      ];
+    },
+    (ran) => ran === 5,
+  );
 });
 
 // 337. The library pick's rows, run: the collections sentence gets two lines' height.
 section("4zl5 library row", () => {
-  try {
-    const out = execFileSync(
-      path.join(root, "node_modules", ".bin", "brs"),
-      [
-        path.join(
-          root,
-          "out",
-          ".roku-deploy-staging",
-          "components",
-          "LibraryRow.brs",
-        ),
-        path.join(
-          root,
-          "out",
-          ".roku-deploy-staging",
-          "source",
-          "ui",
-          "LibraryPickerCopy.brs",
-        ),
-        path.join(root, "tests", "libraryrow.test.brs"),
-      ],
-      { cwd: root, encoding: "utf-8" },
-    );
-    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
-    const ok = done !== null && Number(done[1]) >= 3 && done[2] === "0";
-    record("library row", ok, ok ? "" : out.trim().slice(0, 2000));
-  } catch (e) {
-    record(
-      "library row",
-      false,
-      `${e.stdout ?? ""}${e.message}`.slice(0, 2000),
-    );
-  }
+  runSetupBrs(
+    "library row",
+    (staging) => [
+      path.join(staging, "components", "LibraryRow.brs"),
+      path.join(staging, "source", "ui", "LibraryPickerCopy.brs"),
+      path.join(root, "tests", "libraryrow.test.brs"),
+    ],
+    (ran) => ran >= 3,
+  );
 });
 
 // 261. Stan's pictures on the setup screens are in the package (the moods StanHostModel names are tested above).
@@ -3514,28 +3497,16 @@ section("4zl7 setup stan hides", () => {
 
 // 337. StanArtHost's doze and wake rules, run: the compiled component script with its nodes stood in for.
 section("4zl6 stan host wake", () => {
-  try {
-    const staging = path.join(root, "out", ".roku-deploy-staging");
-    const out = execFileSync(
-      path.join(root, "node_modules", ".bin", "brs"),
-      [
-        path.join(staging, "source", "ui", "StanHostCopy.brs"),
-        path.join(staging, "source", "ui", "WelcomeCopy.brs"),
-        path.join(staging, "components", "StanArtHost.brs"),
-        path.join(root, "tests", "stanarthost.test.brs"),
-      ],
-      { cwd: root, encoding: "utf-8" },
-    );
-    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
-    const ok = done !== null && done[1] === "17" && done[2] === "0";
-    record("stan host wake", ok, ok ? "" : out.trim().slice(0, 2000));
-  } catch (e) {
-    record(
-      "stan host wake",
-      false,
-      `${e.stdout ?? ""}${e.message}`.slice(0, 2000),
-    );
-  }
+  runSetupBrs(
+    "stan host wake",
+    (staging) => [
+      path.join(staging, "source", "ui", "StanHostCopy.brs"),
+      path.join(staging, "source", "ui", "WelcomeCopy.brs"),
+      path.join(staging, "components", "StanArtHost.brs"),
+      path.join(root, "tests", "stanarthost.test.brs"),
+    ],
+    (ran) => ran === 17,
+  );
 });
 
 // 262. The Signed-in screen's words (Fire's signed_in_*): ui/SignedInCopy.bs, pure.

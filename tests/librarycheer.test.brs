@@ -8,10 +8,23 @@ sub check(name as string, ok as boolean)
     end if
 end sub
 
+sub render()
+    drawStan()
+end sub
+
 sub main()
     m.total = 0
     m.failed = 0
-    m.stan = { cue: "" }
+    m.stan = { cue: "", visible: true }
+    m.cheer = { control: "" }
+    m.pk = { phase: LibraryPickerPhaseChoosing() }
+    startCheer({ route: "listed" })
+    check("the first pick starts the two seconds and cheers", m.cheer.control = "start" and m.stan.cue = "librariesIn")
+    startCheer({ route: LibraryPickerRouteLoading() })
+    check("still asking the server, no cheer yet", m.cheer.control = "stop" and not m.cheering and m.stan.cue <> "librariesIn")
+    m.stan.visible = false
+    startCheer({ route: "listed" })
+    check("with no Stan (the Libraries screen), no cheer", m.cheer.control = "stop" and not m.cheering)
     m.pk = { phase: LibraryPickerPhaseChoosing() }
     m.cheering = true
     drawStan()
