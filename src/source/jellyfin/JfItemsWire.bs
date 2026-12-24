@@ -16,9 +16,9 @@
 ' fails a page): the guide shows titles from the snapshot (LineupFromSnapshot.bs caps and cleans them when it builds the lineup). It is server
 ' text and untrusted: it is never a key, never printed. (The first cut left it out; the integration of the lineup needs it.)
 '
-' A PAGE FAILS AS A WHOLE (NotJellyfin) when the root is not an object with an Items array, when TotalRecordCount or StartIndex is
-' present and not a count, when an entry is not an object or has an Id (or ParentId, SeriesId, SeasonId) that is text but not an id
-' (dropping one would silently change how an item is grouped), or when a field it does send has the wrong type; and when the page
+' AN ENTRY IS LEFT OUT, never half read, when it is not an object, has an Id (or ParentId, SeriesId, SeasonId) that is missing where needed or is text but not an id, or sends
+' a field with the wrong type; the page parsers count these as `skipped` and the walk allows JfSnapshotMaxSkipped() of them in all (as Fire's walk does).
+' A PAGE FAILS AS A WHOLE (NotJellyfin) when the root is not an object with an Items array, when TotalRecordCount or StartIndex is present and not a count, and when the page
 ' holds more items than `limit` or a StartIndex other than the one asked for (this port's own checks: a server ignoring the paging
 ' would otherwise repeat items). A first page (startIndex 0) must carry the total, and a total over JfMaxTotalItems() is refused
 ' with ServerError before anything is read from it (JfErrors.bs). The limits on lists (16 studios, 256-character studio names)
@@ -265,8 +265,8 @@ function JfItemOf(raw as dynamic, libraryId as string) as dynamic
     }
 end function
 
-' The answer to a library items page (JfReqLibraryItems): { ok: true, value: { totalCount, startIndex, items } }. `libraryId` is the
-' library the page was asked about, `startIndex` and `limit` the window asked for (see the header for what fails the page).
+' The answer to a library items page (JfReqLibraryItems): { ok: true, value: { totalCount, startIndex, items, skipped } }. `libraryId` is the
+' library the page was asked about, `startIndex` and `limit` the window asked for (see the header for what is left out and what fails the page).
 ' totalCount is the whole library's count on the first page, invalid after it.
 function JfParseItemsPage(response as dynamic, libraryId as dynamic, startIndex as dynamic, limit as dynamic) as object
     library = JfIdOf(libraryId)
@@ -278,14 +278,16 @@ function JfParseItemsPage(response as dynamic, libraryId as dynamic, startIndex 
         return page
     end if
     items = []
+    skipped = 0
     for each raw in page.value.entries
         item = JfItemOf(raw, library)
         if JfIsWrong(item)
-            return JfBadAnswer()
+            skipped = skipped + 1
+        else
+            items.push(item)
         end if
-        items.push(item)
     end for
-    return JfOk({ totalCount: page.value.totalCount, startIndex: startIndex, items: items })
+    return JfOk({ totalCount: page.value.totalCount, startIndex: startIndex, items: items, skipped: skipped })
 end function
 
 ' ---------------------------------------------------------------------------------------------------------------
@@ -427,14 +429,16 @@ function JfParseSeriesPage(response as dynamic, startIndex as dynamic, limit as 
         return page
     end if
     series = []
+    skipped = 0
     for each raw in page.value.entries
         entry = JfSeriesOf(raw)
         if JfIsWrong(entry)
-            return JfBadAnswer()
+            skipped = skipped + 1
+        else
+            series.push(entry)
         end if
-        series.push(entry)
     end for
-    return JfOk({ totalCount: page.value.totalCount, startIndex: startIndex, series: series })
+    return JfOk({ totalCount: page.value.totalCount, startIndex: startIndex, series: series, skipped: skipped })
 end function
 
 ' The answer to GET Items/{id} for a series (JfReqSeriesById): { ok: true, value: series } or { ok: true, value: invalid } when

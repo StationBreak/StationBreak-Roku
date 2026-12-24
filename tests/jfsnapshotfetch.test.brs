@@ -729,6 +729,26 @@ sub main()
     end for
     check("item limit: a state that is not a state, or with no titles, is never over", not JfSnapOverCap(invalid, 5) and not JfSnapOverCap({}, 5) and not JfSnapOverCap({ titles: "x" }, 5))
 
+    ' ---- An entry that does not decode is left out, up to 20 in all (Fire's LibraryPass) ----
+    bad = "{`Id`:`nope`,`Type`:`Movie`}"
+    mixedItems = [bad]
+    for i = 1 to 200
+        mixedItems.push(itemJson(numId("a", i), "Movie", ""))
+    end for
+    world([{ id: LIB1(), items: mixedItems, series: ["{`Id`:`x`}"] }], [], {})
+    done = walk(sessionOf())
+    check("walk: a bad item and a bad series are left out, and the second page is still read", done.kind = "done" and done.snapshot.items.count() = 200)
+    worst = []
+    for i = 1 to JfSnapshotMaxSkipped()
+        worst.push(bad)
+    end for
+    worst.push(itemJson(id32("1"), "Movie", ""))
+    world([{ id: LIB1(), items: worst, series: [] }], [], {})
+    done = walk(sessionOf())
+    check("walk: as many bad entries as the budget still read", done.kind = "done" and done.snapshot.items.count() = 1)
+    world([{ id: LIB1(), items: worst, series: ["{`Id`:`x`}"] }], [], {})
+    check("walk: one over the budget fails, counted across series and items", failedWith(walk(sessionOf()), "NotJellyfin"))
+
     refreshTests()
 
     print "DONE " + stri(m.total) + " checks, " + stri(m.failed) + " failed"
