@@ -3003,7 +3003,7 @@ end sub
 
 ' ---------------------------------------------------------------------------------------------------------------- the program info (item 6, 6f-2b)
 
-' Shows the playing programme's info (the guide panel's own details); false (the key is left unhandled) when there is nothing to show.
+' Shows the playing programme's info (InfoPanelFor's); false (the key is left unhandled) when there is nothing to show.
 function openInfo() as boolean
     if not m.hasStream or m.transport = invalid
         return false

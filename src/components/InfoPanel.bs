@@ -4,12 +4,7 @@ sub init()
     m.channelLine = m.top.findNode("channelLine")
     m.title = m.top.findNode("title")
     m.subtitle = m.top.findNode("subtitle")
-    m.timeStart = m.top.findNode("timeStart")
-    m.timeLeft = m.top.findNode("timeLeft")
-    m.timeEnd = m.top.findNode("timeEnd")
     m.timeLine = m.top.findNode("timeLine")
-    m.barBack = m.top.findNode("barBack")
-    m.barFill = m.top.findNode("barFill")
     m.detailsLine = m.top.findNode("detailsLine")
     m.overview = m.top.findNode("overview")
     m.lineProbe = m.top.findNode("lineProbe")
@@ -25,7 +20,6 @@ sub init()
     m.offset = 0
     m.lines = 0
     m.visibleLines = 0
-    m.onNow = false
     m.loading = false
     m.measured = false
     m.detailText = ""
@@ -42,20 +36,7 @@ sub onDetails()
     m.channelLine.text = infoText(details, "channelLine")
     m.title.text = infoText(details, "title")
     m.subtitle.text = infoText(details, "subtitle")
-    ' A programme on now has its start, the minutes left and its end across one row with a progress bar (Fire's NowTimes); anything else has the slot line (Fire's LaterTimes).
-    m.onNow = details.lookup("onNow") = true
-    m.timeStart.visible = m.onNow
-    m.timeLeft.visible = m.onNow
-    m.timeEnd.visible = m.onNow
-    m.barBack.visible = m.onNow
-    m.barFill.visible = m.onNow
-    m.timeLine.visible = not m.onNow
-    m.timeStart.text = infoText(details, "timeStart")
-    m.timeLeft.text = infoText(details, "timeLeft")
-    m.timeEnd.text = infoText(details, "timeEnd")
     m.timeLine.text = infoText(details, "timeLine")
-    m.barBack.width = InfoPanelViewWidth()
-    m.barFill.width = GuideBannerFill(details.lookup("progress"), InfoPanelViewWidth())
     m.overview.text = ""
     m.detailText = ""
     m.loading = false
@@ -64,8 +45,11 @@ sub onDetails()
     m.lines = 0
     m.visibleLines = 0
     m.top.scrollable = false
-    m.measureTimer.control = "stop"
+    m.tries = 0
     relayout()
+    ' The title may not report its wrapped height yet: measure again shortly.
+    m.measureTimer.control = "stop"
+    m.measureTimer.control = "start"
 end sub
 
 ' What the server added for the item (the year, genres and runtime, and the overview): { loading, overview, year, genres, runtimeMinutes }. Every read is type-guarded. The overview goes back to its first line and is measured.
@@ -84,9 +68,7 @@ sub onMore()
     m.top.scrollable = false
     m.tries = 0
     m.measureTimer.control = "stop"
-    if m.overview.text <> ""
-        m.measureTimer.control = "start"
-    end if
+    m.measureTimer.control = "start"
     relayout()
 end sub
 
@@ -113,7 +95,9 @@ sub onMeasure()
     measure()
     ' A label whose text was just set may not report its height yet: measure again a few times so a long overview still scrolls.
     m.tries = m.tries + 1
-    if InfoPanelMeasureAgain(Len(m.overview.text), Int(m.overview.boundingRect().height), Int(m.lineProbe.boundingRect().height), m.tries, 5)
+    ' The title too: with no overview it is the only thing waited for, and a second line not yet counted would sit on the row below.
+    titleUnmeasured = Int(m.title.boundingRect().height) <= 0 and m.tries < 5
+    if titleUnmeasured or InfoPanelMeasureAgain(Len(m.overview.text), Int(m.overview.boundingRect().height), Int(m.lineProbe.boundingRect().height), m.tries, 5)
         m.measureTimer.control = "stop"
         m.measureTimer.control = "start"
     end if
@@ -140,7 +124,7 @@ sub relayout()
     if m.overview.text <> "" and lineHeight > 0
         window = m.visibleLines
     end if
-    spec = { episode: m.subtitle.text <> "", onNow: m.onNow, details: m.detailText <> "", overviewLines: window, loading: InfoPanelSkeletonShown(m.loading, m.overview.text, m.measured) }
+    spec = { titleHeight: Int(m.title.boundingRect().height), episode: m.subtitle.text <> "", details: m.detailText <> "", overviewLines: window, loading: InfoPanelSkeletonShown(m.loading, m.overview.text, m.measured) }
     layout = InfoPanelLayout(spec, lineHeight)
     x = layout.x
     y = layout.y
@@ -155,14 +139,7 @@ sub relayout()
     place(m.channelLine, layout.rows.channel, x + inner, y)
     place(m.title, layout.rows.title, x + inner, y)
     place(m.subtitle, layout.rows.episode, x + inner, y)
-    place(m.timeStart, layout.rows.time, x + inner, y)
-    place(m.timeLeft, layout.rows.time, x + inner + 300, y)
-    place(m.timeEnd, layout.rows.time, x + inner + wide - 300, y)
     place(m.timeLine, layout.rows.time, x + inner, y)
-    timeRow = layout.rows.time
-    m.barBack.translation = [x + inner, y + timeRow.y + 44]
-    m.barFill.translation = [x + inner, y + timeRow.y + 44]
-    m.timeLeft.width = wide - 600
     m.detailsLine.text = m.detailText
     m.detailsLine.visible = layout.rows.doesExist("details")
     place(m.detailsLine, layout.rows.details, x + inner, y)
