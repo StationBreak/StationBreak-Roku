@@ -337,12 +337,14 @@ sub refreshTests()
     ' A listed series deleted with its episode, and a box set whose members changed.
     episode = itemJson(id32("3"), "Episode", ",`SeriesId`:`" + tv + "`")
     shelf = id32("b")
-    world([{ id: LIB1(), items: [trio[0], trio[1], episode], series: [show] }], [{ id: shelf, members: [trio[0]] }], {})
+    stays = "{`Id`:`" + id32("8") + "`,`Name`:`S`,`OfficialRating`:`TV-G`}"
+    staying = itemJson(id32("9"), "Episode", ",`SeriesId`:`" + id32("8") + "`")
+    world([{ id: LIB1(), items: [trio[0], trio[1], episode, staying], series: [show, stays] }], [{ id: shelf, members: [trio[0]] }], {})
     boxed = walk(sessionOf())
-    world([{ id: LIB1(), items: [trio[0], trio[1]], series: [] }], [{ id: shelf, members: [trio[1]] }], {})
+    world([{ id: LIB1(), items: [trio[0], trio[1], staying], series: [stays] }], [{ id: shelf, members: [trio[1]] }], {})
     r = walkDelta(boxed.raw)
     full = walk(sessionOf())
-    check("refresh: a deleted series and a changed box set give what a full walk gives", r.kind <> "rewalk" and sameSnapshot(r, full) and FormatJson(r.snapshot.collections) = FormatJson(full.snapshot.collections) and FormatJson(r.snapshot.collections) <> FormatJson(boxed.snapshot.collections) and r.snapshot.series.count() = 0)
+    check("refresh: a deleted series and a changed box set give what a full walk gives", r.kind <> "rewalk" and sameSnapshot(r, full) and FormatJson(r.snapshot.collections) = FormatJson(full.snapshot.collections) and FormatJson(r.snapshot.collections) <> FormatJson(boxed.snapshot.collections) and r.snapshot.series.count() = 1)
 
     ' The memory guard counts the listed total, and a limit hit inside a refresh reads in full.
     since% = 1798000000

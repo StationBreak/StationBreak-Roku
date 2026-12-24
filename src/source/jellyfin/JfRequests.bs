@@ -240,7 +240,7 @@ end function
 ' GET Items: one page of every Movie and Episode under `libraryId` at any depth, in a stable order, with the fields the rule snapshot
 ' needs (JfItemFields). `libraryId` is the library's id (any spelling of it: it is sent canonical). `startIndex` 0 or more, `limit`
 ' 1 to JfMaxPageSize(). The total (TotalRecordCount) is asked for on the first page only: walk the pages with JfNextPage.
-' `changedSince` as JfPushChangedSince reads it (here and on the series and collections pages).
+' `changedSince` as JfPushChangedSince reads it (here and on the series pages).
 function JfReqLibraryItems(libraryId as dynamic, startIndex as dynamic, limit as dynamic, changedSince = invalid as dynamic) as object
     id = JfIdOf(libraryId)
     if id = invalid or not JfPagingOk(startIndex, limit)
