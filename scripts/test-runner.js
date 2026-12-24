@@ -3317,6 +3317,8 @@ jellyfinSection(
     "app/SnapshotCache",
     "app/SnapshotCacheKept",
     "platform/SnapshotCacheFile",
+    "platform/RegistryBudget",
+    "app/LineupKept",
   ],
   "snapshotcache.test.brs",
   60,

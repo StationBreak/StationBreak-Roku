@@ -31,6 +31,14 @@ function SnapshotCacheDeviceIo() as object
             end if
             return stat.size
         end function,
+        ' MD5 of `text` as hex (roByteArray, roEVPDigest): a fingerprint to compare kept things by, not a secret.
+        digest: function(text as string) as string
+            bytes = CreateObject("roByteArray")
+            bytes.FromAsciiString(text)
+            md5 = CreateObject("roEVPDigest")
+            md5.Setup("md5")
+            return md5.Process(bytes)
+        end function,
         read: function(path as string) as string
             return ReadAsciiFile(path)
         end function,

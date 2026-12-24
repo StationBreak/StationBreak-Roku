@@ -26,20 +26,29 @@ function SnapshotCacheFileRead(io as object, key as dynamic) as object
         io.remove(path)
         return miss
     end if
-    kept = SnapshotCacheDecode(io.read(path), key)
+    text = io.read(path)
+    kept = SnapshotCacheDecode(text, key)
     if not kept.ok
         io.remove(path)
         return miss
     end if
+    kept.digest = SnapshotCacheContentDigest(io, text, kept.savedAtMs)
     return kept
 end function
 
-' Keeps `raw` for `key`, saved at `savedAtMs`. True when the file is in place; false when nothing could be kept (the caller carries on: the next launch walks).
+' The fingerprint of what a kept text holds, whenever it was saved: two reads of an unchanged library give the same one.
+function SnapshotCacheContentDigest(io as object, text as string, savedAtMs as dynamic) as string
+    saved = SnapshotCacheSplit(savedAtMs)
+    return io.digest(text.Replace(Chr(34) + "saved" + Chr(34) + ":" + FormatJson(saved), ""))
+end function
+
+' Keeps `raw` for `key`, saved at `savedAtMs`, and puts the content's fingerprint on it as `raw.digest`. True when the file is in place; false when nothing could be kept (the caller carries on: the next launch walks).
 function SnapshotCacheFileWrite(io as object, key as dynamic, savedAtMs as dynamic, raw as dynamic) as boolean
     text = SnapshotCacheEncode(key, savedAtMs, raw)
     if text = invalid
         return false
     end if
+    raw.digest = SnapshotCacheContentDigest(io, text, savedAtMs)
     path = SnapshotCachePath()
     staged = SnapshotCacheNewPath()
     if io.exists(staged)

@@ -113,6 +113,8 @@ sub fetch()
         end if
         ' Before the result, for the same reason as the kept write (#366).
         FirstSyncMark(session.userId)
+        ' What LineupTask keys its kept channel answers by (app/LineupKept.bs); none when nothing was encoded.
+        current.snapshot.contentDigest = current.raw.digest
         m.top.result = JfOk(current.snapshot)
     else
         m.top.result = current.failure
@@ -131,6 +133,9 @@ function tryKept(io as object, cacheKey as string, serverId as string, userId as
     end if
     buildClock = CreateObject("roTimespan")
     built = JfSnapBuild(kept.items, kept.series, kept.collections)
+    if built.ok
+        built.value.contentDigest = kept.digest
+    end if
     buildMs = JfDebugClockMs(buildClock)
     JfDebugTrace("ms:snap:keptbuild", invalid, buildMs)
     if not built.ok
