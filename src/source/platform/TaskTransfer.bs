@@ -93,7 +93,7 @@ function JfTransfer(plan as object) as object
     code = event.getResponseCode()
     if code < 0
         JfDebugTrace("device", invalid, code)
-        return JfFromTransport(JfTransportFailureOf(code))
+        return JfFromTransport(JfTransportFailureOf(code, event.getFailureReason()))
     end if
     length = invalid
     headers = event.getResponseHeaders()
