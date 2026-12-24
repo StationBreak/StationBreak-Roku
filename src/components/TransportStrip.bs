@@ -1,0 +1,48 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The strip's layout (TransportStrip.xml): Fire's Row, 12 dp padding at the sides and 8 dp above and below, 12 dp between the words and the arc.
+sub init()
+    m.back = m.top.findNode("transportBack")
+    m.label = m.top.findNode("transportLine")
+    m.spinner = m.top.findNode("transportSpinner")
+    m.top.visible = false
+end sub
+
+'' Apart from the layout, which runs on every tick: starting the arc again would jump it back.
+sub onSeeking()
+    m.spinner.visible = m.top.seeking
+    if m.top.seeking
+        m.spinner.control = "start"
+    else
+        m.spinner.control = "stop"
+    end if
+    layoutStrip()
+end sub
+
+sub layoutStrip()
+    line = m.top.line
+    seeking = m.top.seeking
+    m.label.text = line
+    m.top.visible = line <> "" or seeking
+    if not m.top.visible then return
+    ' A label not yet laid out can report a stale width; the next tick corrects it.
+    words = 0
+    if line <> "" then words = m.label.boundingRect().width
+    height = 64
+    width = words + 48
+    if seeking
+        ' The 44 px arc makes the row taller, and sits after the words.
+        height = 76
+        left = 24
+        if words > 0
+            left = words + 48
+            width = words + 116
+        else
+            width = 92
+        end if
+        m.spinner.translation = [left, 16]
+    end if
+    m.back.width = width
+    m.back.height = height
+    m.label.height = height
+end sub

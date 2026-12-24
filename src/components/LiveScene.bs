@@ -162,7 +162,6 @@ sub init()
     m.transportTimer = m.top.findNode("transportTimer")
     m.transportTimer.observeField("fire", "onTransportTimer")
     m.transportStrip = m.top.findNode("transportStrip")
-    m.transportLine = m.top.findNode("transportLine")
     m.transport = invalid
     m.global.observeField("session", "onSessionChanged")
     m.video.observeField("state", "onVideoState")
@@ -2044,6 +2043,8 @@ sub captureRetry()
         end if
         m.placeKept = false
     end if
+    ' The retry is a new stream: a seek sent to the old one is not under way.
+    m.transport.seekAtMs = 0#
     m.retryCtx = {
         transport: m.transport,
         behind: LiveTransportIsBehind(m.transport),
@@ -2864,6 +2865,7 @@ sub applyTransport(actions as object)
             restartStall()
         else if action.kind = "seek"
             sendReport({ type: "Seeking", positionMs: currentPlayerMs() })
+            if m.transport <> invalid then m.transport.seekAtMs = sittingNowMsFine()
             m.video.seek = action.toMs / 1000#
             restartStall()
             sendReport({ type: "Seeked", toMs: action.toMs })
@@ -3089,18 +3091,11 @@ sub onDetailsResult(event as object)
 end sub
 
 sub showTransport()
-    line = LiveTransportLine(m.transport, sittingNowMsFine(), currentPlayerMs())
-    m.transportLine.text = line
-    m.transportStrip.visible = line <> ""
-    if line <> ""
-        ' The strip is as wide as its words (Fire's Row). A label not yet laid out can report a stale width; the next tick corrects it.
-        width = m.transportLine.boundingRect().width + 48
-        for each id in ["transportBack", "transportTop", "transportBottom"]
-            m.transportStrip.findNode(id).width = width
-        end for
-        m.transportStrip.findNode("transportRight").translation = [width - 2, 0]
-        m.transportTimer.control = "start"
-    end if
+    nowMs = sittingNowMsFine()
+    line = LiveTransportLine(m.transport, nowMs, currentPlayerMs())
+    m.transportStrip.seeking = LiveTransportSeeking(m.transport, m.video.state, nowMs)
+    m.transportStrip.line = line
+    if m.transportStrip.visible then m.transportTimer.control = "start"
 end sub
 
 sub dropTransport()
@@ -3109,7 +3104,8 @@ sub dropTransport()
         m.transportTimer.control = "stop"
     end if
     if m.transportStrip <> invalid
-        m.transportStrip.visible = false
+        m.transportStrip.seeking = false
+        m.transportStrip.line = ""
     end if
 end sub
 

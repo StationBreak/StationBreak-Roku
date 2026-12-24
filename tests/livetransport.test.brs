@@ -248,5 +248,17 @@ sub main()
     LiveTransportHeldStep(broke, "ahead", tN + 700#)
     check("broken: a step ahead is clamped at live", broke.paused and broke.mediaMs = TransportLiveMs(broke.block, tN + 700#))
 
+
+    ' ---- a seek under way
+    sought = { mode: "behind", paused: false, shownAtMs: 10000#, seekAtMs: 10000# }
+    check("seeking: before the player has had time to buffer", LiveTransportSeeking(sought, "playing", 10100#))
+    check("seeking: while it buffers", LiveTransportSeeking(sought, "buffering", 11000#))
+    check("seeking: not past the strip's linger while playing", not LiveTransportSeeking(sought, "buffering", 14000#))
+    sought.paused = true
+    check("seeking: as long as it buffers while paused", LiveTransportSeeking(sought, "buffering", 40000#))
+    check("seeking: over once the player is out of buffering", not LiveTransportSeeking(sought, "paused", 41000#))
+    check("seeking: a later stall does not bring it back", not LiveTransportSeeking(sought, "buffering", 42000#))
+    check("seeking: never while live or with no transport", not LiveTransportSeeking({ mode: "live", seekAtMs: 1# }, "buffering", 2#) and not LiveTransportSeeking(invalid, "buffering", 2#))
+
     print "DONE " + stri(m.total) + " checks, " + stri(m.failed) + " failed"
 end sub
