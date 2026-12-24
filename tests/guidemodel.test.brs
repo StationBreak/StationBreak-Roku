@@ -857,6 +857,13 @@ sub main()
     check("kept banner: the block's own title and slot after it is over", keptOver.title = "Kept" and keptOver.label = "NOW" and keptOver.rangeText = GuideRangeText(block.startMs, block.endMs, 0) and keptOver.minutesLeft = "0 min left" and keptOver.progress = 1 and keptOver.numberText = "01" and keptOver.nextText = "Up next: X")
     keptOn = GuideKeptBlockBanner({ title: "Now on" }, invalid, block, base + minutes(10), 0)
     check("kept banner: a block still on counts down, and one with no info has no title", keptOn.title = "" and keptOn.minutesLeft = "20 min left")
+    onCell = { kind: "program", startMs: base, endMs: base + minutes(30) }
+    shown = { fromMs: base, toMs: base + minutes(30) }
+    check("cell progress: filled up to now", GuideCellProgressPx(onCell, shown, base + minutes(10), 300) = 100 and GuideCellProgressPx(onCell, shown, base, 300) = 0)
+    check("cell progress: none before it starts or once it ends", GuideCellProgressPx(onCell, shown, base - 1#, 300) = -1 and GuideCellProgressPx(onCell, shown, base + minutes(30), 300) = -1)
+    check("cell progress: a paged grid shows an empty line", GuideCellProgressPx(onCell, { fromMs: base + minutes(20), toMs: base + minutes(30) }, base + minutes(10), 100) = 0)
+    check("cell progress: a removed programme has one, a slate and a break none", GuideCellProgressPx({ kind: "unavailable", startMs: base, endMs: base + minutes(30) }, shown, base + minutes(15), 300) = 150 and GuideCellProgressPx({ kind: "slate", startMs: base, endMs: base + minutes(30) }, shown, base + minutes(15), 300) = -1 and GuideCellProgressPx({ kind: "break", startMs: base, endMs: base + minutes(30) }, shown, base + minutes(15), 300) = -1)
+    check("now line: the see-through role by theme", GuideNowRailSpec("Dark") = "accent/59" and GuideNowRailSpec("Light") = "accent/99")
     up = GuideBannerPictureUp({ label: GuideTuningInLabel(), title: "T" })
     check("banner: the picture turns Tuning in to Now", up.label = "NOW" and up.title = "T")
     check("banner: any other label is left alone", GuideBannerPictureUp({ label: "NOW" }) = invalid and GuideBannerPictureUp({ label: "" }) = invalid and GuideBannerPictureUp(invalid) = invalid)
