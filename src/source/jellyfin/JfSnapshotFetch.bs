@@ -179,7 +179,7 @@ function JfSnapshotStart(session as dynamic, choice as dynamic, kept = invalid a
         declaredCollections: 0, declaredMembers: 0, declaredChangedSeries: 0, declaredChangedItems: 0, bytes: 0, delta: invalid
     }
     if kept <> invalid and since <> invalid
-        state.delta = { kept: kept, since: since, itemIds: {}, seriesIds: [], items: [], series: [], seen: {}, listed: 0, absent: {} }
+        state.delta = { kept: kept, since: since, itemIds: {}, seriesIds: [], items: [], series: [], seen: {}, listed: 0, read: [], first: invalid, absent: {} }
     end if
     return JfSnapAsk(state, JfReqLibraries(), "libraries", {})
 end function
@@ -288,6 +288,7 @@ end function
 function JfSnapStartListing(state as object, phase as string) as object
     if state.delta <> invalid
         state.delta.seen = {}
+        state.delta.read = []
     end if
     state.phase = phase
     window = JfSnapBeginPaging(state)
@@ -315,23 +316,15 @@ function JfSnapOnIds(state as object, value as dynamic) as object
     if isItems
         key = "declaredItems"
     end if
-    if not JfSnapDeclare(state, key, value.totalCount)
-        return JfSnapFail(JfFail("ServerError"))
+    ' A second read of the same listing adds nothing to the totals.
+    if state.delta.first = invalid
+        if not JfSnapDeclare(state, key, value.totalCount)
+            return JfSnapFail(JfFail("ServerError"))
+        end if
     end if
-    if isItems
-        id = state.libs[state.libIndex].id
-        if state.delta.itemIds.lookup(id) = invalid
-            state.delta.itemIds[id] = []
-        end if
-        state.delta.itemIds[id].append(value.ids)
-        if state.delta.itemIds[id].count() > JfMaxTotalItems()
-            return JfSnapFail(JfFail("ServerError"))
-        end if
-    else
-        state.delta.seriesIds.append(value.ids)
-        if state.delta.seriesIds.count() > JfMaxTotalItems()
-            return JfSnapFail(JfFail("ServerError"))
-        end if
+    state.delta.read.append(value.ids)
+    if state.delta.read.count() > JfMaxTotalItems()
+        return JfSnapFail(JfFail("ServerError"))
     end if
     advance = JfSnapAdvance(state, value.totalCount, value.ids.count())
     if not advance.ok
@@ -341,9 +334,58 @@ function JfSnapOnIds(state as object, value as dynamic) as object
         return JfSnapAskListing(state, advance.value)
     end if
     if isItems
+        id = state.libs[state.libIndex].id
+        ' A page that shifts while it is read can leave a live item out with the count still right, so (as Fire) only what a second read also lacks is removed.
+        if state.delta.first = invalid
+            if JfSnapDeltaLost(state, id, state.delta.read)
+                state.delta.first = state.delta.read
+                return JfSnapStartListing(state, "itemIds")
+            end if
+            state.delta.itemIds[id] = state.delta.read
+        else
+            state.delta.itemIds[id] = JfSnapDeltaUnion(state.delta.first, state.delta.read)
+            state.delta.first = invalid
+        end if
         return JfSnapStartListing(state, "changedSeries")
     end if
+    state.delta.seriesIds.append(state.delta.read)
+    if state.delta.seriesIds.count() > JfMaxTotalItems()
+        return JfSnapFail(JfFail("ServerError"))
+    end if
     return JfSnapStartListing(state, "itemIds")
+end function
+
+' Whether a kept item of this library is not among `ids`.
+function JfSnapDeltaLost(state as object, libraryId as string, ids as object) as boolean
+    listed = {}
+    for each id in ids
+        listed[id] = true
+    end for
+    for each one in state.delta.kept.items
+        if one.libraryId = libraryId
+            if not listed.doesExist(one.id)
+                return true
+            end if
+        end if
+    end for
+    return false
+end function
+
+' `first` as read, then what only `second` has. An id `first` repeats stays repeated, so the duplicate check still sees it.
+function JfSnapDeltaUnion(first as object, second as object) as object
+    listed = {}
+    for each id in first
+        listed[id] = true
+    end for
+    out = []
+    out.append(first)
+    for each id in second
+        if not listed.doesExist(id)
+            listed[id] = true
+            out.push(id)
+        end if
+    end for
+    return out
 end function
 
 function JfSnapOnChangedSeries(state as object, value as dynamic) as object

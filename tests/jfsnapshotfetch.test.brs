@@ -118,6 +118,22 @@ function serve(request as object) as object
             end for
         end if
         m.seen[parent] = 1
+        ' m.lag names an item the next item listing leaves out, once: a page that shifted while it was read.
+        lag = m.lookup("lag")
+        if lag <> invalid and types <> "Series"
+            for each lib in m.libs
+                if lib.id = parent
+                    m.lag = invalid
+                    most = []
+                    for each text in lib.items
+                        if Instr(1, text, lag) = 0
+                            most.push(text)
+                        end if
+                    end for
+                    return sliceList(most, start, limit)
+                end if
+            end for
+        end if
         for each entry in m.boxes
             if entry.id = parent
                 return sliceList(entry.members, start, limit)
@@ -292,6 +308,15 @@ sub refreshTests()
     repeated.items.push(repeated.items[0])
     r = walkDelta(repeated)
     check("refresh: a kept read that repeats an item asks for the full walk", r.kind = "rewalk")
+
+    world(two, [], {})
+    m.changed = []
+    m.lag = id32("1")
+    r = walkDelta(twoBefore.raw)
+    check("refresh: an item one read leaves out and the next has is kept", r.kind <> "rewalk" and m.lag = invalid and sameSnapshot(r, twoBefore))
+    world([{ id: LIB1(), items: [films[0]], series: [show] }, { id: LIB2(), items: [], series: [] }], [], {})
+    r = walkDelta(twoBefore.raw)
+    check("refresh: an emptied second library asks for the full walk", r.kind = "rewalk")
 
     ' The memory guard counts the listed total, and a limit hit inside a refresh reads in full.
     since% = 1798000000
