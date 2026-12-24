@@ -907,6 +907,14 @@ sub showBannerRow(withRow as boolean, placeJoined as dynamic)
         return
     end if
     info = GuideBannerFor(m.lineup, m.channel, sittingNowMs(), m.offsetMinutes)
+    ' Behind, the banner OK brings up (and a restore's) is of the block being watched, not of what is on now. A flip's banner never is: the picture is still the old channel's.
+    if withRow or placeJoined <> invalid
+        if m.transport <> invalid and m.air <> invalid
+            if m.transport.mode = "behind" and m.air.channelId = m.channel.id
+                info = GuideKeptBlockBanner(info, m.lineup.lookup("items"), m.transport.block, sittingNowMs(), m.offsetMinutes)
+            end if
+        end if
+    end if
     if placeJoined <> invalid then info.joinedText = placeJoined
     ' A stand-in covering a dead programme is named itself, not the programme the schedule holds, and its label stays (Fire's "Programme change" is never "Tuning in").
     standIn = standInPlaying()
@@ -2977,9 +2985,8 @@ sub launchPlace()
         m.channel = plan.channel
         m.guide.playingChannelId = m.channel.id
         m.restorePlace = plan.place
-        ' A restore counts how far in from the kept place, not the clock (Fire's tunePaused); a kept block already over says nothing.
+        ' A restore's banner never counts from the clock: restoreAt says how far in the kept place is once it holds; one that fails says nothing.
         m.placeJoined = ""
-        if plan.place.block.endMs > nowMs then m.placeJoined = GuideJoinedText(plan.place.mediaMs)
     else if plan.action = "clear"
         clearPlace()
     end if
@@ -3007,6 +3014,8 @@ sub restoreAt(session as object, place as object)
     LiveTransportAt(t, place.mediaMs, sittingNowMsFine())
     m.transport = t
     m.pauseOnPlay = true
+    ' Fire's banner for a kept place counts to the place, whether or not its slot is over (Sitting.kt tunePaused: joinedMs = place.mediaMs).
+    m.placeJoined = GuideJoinedText(place.mediaMs)
     showTransport()
 end sub
 
