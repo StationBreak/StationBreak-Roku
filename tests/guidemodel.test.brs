@@ -354,6 +354,41 @@ sub main()
     check("rows: wrap to the first row scrolls to the start", GuideFirstVisibleRow(0, 7, 5, 12) = 0)
     check("opening row: the focus row at the top, clamped", GuideOpeningRow(3, 12, 5) = 3 and GuideOpeningRow(10, 12, 5) = 7 and GuideOpeningRow(0, 2, 5) = 0)
 
+    ' Back from a channel's About sheet the guide is where it was left (Fire's guide stays under its sheet).
+    wasAt = GuideStateOpen(demoModel, "synthetic-channel-3", demoNow)
+    wasAt = GuideStateKey(demoModel, wasAt, "down", "synthetic-channel-3", demoNow).state
+    wasAt = GuideStateWithChannel(wasAt, true)
+    ' A taller grid than the five rows shown, left scrolled down and two time columns later.
+    tall = { originMs: demoModel.originMs, endMs: demoModel.endMs, rows: [] }
+    for copy = 0 to 2
+        for each row in demoModel.rows
+            cells = []
+            for each cell in row.cells
+                moved = {}
+                moved.append(cell)
+                moved.channelId = row.channelId + copy.toStr()
+                cells.push(moved)
+            end for
+            tall.rows.push({ channelId: row.channelId + copy.toStr(), number: row.number, name: row.name, cells: cells })
+        end for
+    end for
+    scrolled = GuideStateShowing(tall, GuidePlayingFocus(tall, tall.rows[8].channelId, demoNow))
+    scrolled.firstVisibleRow = 6
+    scrolled.viewportStartMs = tall.originMs + 2# * GuideSlotMs()
+    for each cell in tall.rows[8].cells
+        if cell.startMs <= scrolled.viewportStartMs and scrolled.viewportStartMs < cell.endMs then scrolled.focus = { channelId: cell.channelId, cellStartMs: cell.startMs, anchorMs: scrolled.viewportStartMs }
+    end for
+    again = GuideStateReturned(tall, scrolled, "synthetic-channel-30", demoNow)
+    check("about return: a scrolled grid keeps its top row and time window", again.firstVisibleRow = 6 and again.viewportStartMs = scrolled.viewportStartMs and again.focus.cellStartMs = scrolled.focus.cellStartMs)
+    wasAt.onMenu = true
+    back = GuideStateReturned(demoModel, wasAt, "synthetic-channel-3", demoNow)
+    check("about return: the same column, row and window, the menu closed", GuideIsOnChannel(back) and back.focus.channelId = wasAt.focus.channelId and back.focus.channelId <> "synthetic-channel-3" and back.firstVisibleRow = wasAt.firstVisibleRow and back.viewportStartMs = wasAt.viewportStartMs and not back.onMenu)
+    wasAt.focus = { channelId: wasAt.focus.channelId, cellStartMs: 1#, anchorMs: 1# }
+    passed = GuideStateReturned(demoModel, wasAt, "synthetic-channel-3", demoNow)
+    check("about return: a cell that has passed stays on its channel and column", passed.focus.channelId = wasAt.focus.channelId and passed.focus.cellStartMs <> 1# and GuideIsOnChannel(passed) and passed.firstVisibleRow = wasAt.firstVisibleRow and passed.viewportStartMs = wasAt.viewportStartMs)
+    wasAt.focus = { channelId: "no-such-channel", cellStartMs: 0#, anchorMs: 0# }
+    check("about return: a channel that is gone opens on the playing one", GuideStateReturned(demoModel, wasAt, "synthetic-channel-3", demoNow).focus.channelId = "synthetic-channel-3")
+
     ' ---------------------------------------------------------------- state: open, keys and the Back ladder
     state = GuideStateOpen(demoModel, "synthetic-channel-3", demoNow)
     check("open: focused on the playing cell", state.focus.channelId = "synthetic-channel-3" and state.onMenu = false)
