@@ -10,6 +10,8 @@ sub init()
     m.next = m.top.findNode("next")
     m.headline = m.top.findNode("headline")
     m.subtitle = m.top.findNode("subtitle")
+    m.stepMarker = m.top.findNode("step")
+    m.stepMarker.text = LibraryPickerStepMarker()
     m.pk = invalid
     m.stan = m.top.findNode("stan")
     m.stan.visible = false
@@ -136,6 +138,8 @@ sub render()
     ' Every render starts with the button drawn and focusable: only the load-failed phase turns it off, and nothing leaves it off for the next show.
     m.button.visible = true
     m.button.focusable = true
+    ' The setup step, over the first pick's list only (the Libraries screen reached from the guide is not a step).
+    m.stepMarker.visible = checking and m.top.mode <> LibraryPickerModeChange()
     if state.phase = LibraryPickerPhaseLoadFailed() or state.phase = LibraryPickerPhaseLoading()
         m.list.visible = false
         m.headline.visible = false

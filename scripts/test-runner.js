@@ -3352,6 +3352,21 @@ section("4zl3 library pick stan", () => {
   );
 });
 
+section("4zl9 library pick step", () => {
+  const picker = fs.readFileSync(
+    path.join(root, "src", "components", "LibraryPickerScene.bs"),
+    "utf-8",
+  );
+  record(
+    "#262: the first library pick shows its step, the Libraries screen from the guide does not",
+    /m\.stepMarker\.text = LibraryPickerStepMarker\(\)/.test(picker) &&
+      /m\.stepMarker\.visible = checking and m\.top\.mode <> LibraryPickerModeChange\(\)/.test(
+        picker,
+      ),
+    "the picker no longer draws the step, or draws it on the change screen",
+  );
+});
+
 // The setup screens' headless runs (4zl): `files` cuts what it needs and names the scripts for brs; the test's DONE line must show no failure and pass `enough`.
 function runSetupBrs(label, files, enough) {
   try {
@@ -9632,6 +9647,7 @@ const sectionWeights = {
   "4zl6 stan host wake": 1,
   "4zl7 setup stan hides": 1,
   "4zl8 library cheer": 1,
+  "4zl9 library pick step": 1,
   "7m jellyfin quick connect flow": 2,
   "7k debug sign-in is off by default": 1,
   "7l jellyfin snapshot fetch": 37,

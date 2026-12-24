@@ -85,8 +85,11 @@
             <Label id="serverHeadline" translation="[96, 214]" width="1040" height="72" color="0xF3EEE3FF" vertAlign="center">
                 <Font role="font" uri="pkg:/fonts/Manrope-SemiBold.ttf" size="48" />
             </Label>
-            <Label id="serverHelp" translation="[96, 310]" width="1040" height="96" color="0xB3AB9DFF" wrap="true" vertAlign="top">
+            <Label id="serverHelp" translation="[96, 298]" width="1040" height="48" color="0xB3AB9DFF" vertAlign="top">
                 <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="32" />
+            </Label>
+            <Label id="serverTip" translation="[96, 350]" width="1040" height="88" color="0xB3AB9DFF" wrap="true" vertAlign="top">
+                <Font role="font" uri="pkg:/fonts/Manrope-Regular.ttf" size="28" />
             </Label>
             <Label id="serverLabel" translation="[96, 440]" width="1040" height="40" color="0xF3EEE3FF" vertAlign="center">
                 <Font role="font" uri="pkg:/fonts/Manrope-Regular.ttf" size="28" />
