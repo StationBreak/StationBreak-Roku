@@ -17,7 +17,8 @@ function PoolPassesCeiling(entry as object, series as dynamic, maxRating as dyna
     if maxRating = invalid
         return true
     end if
-    ceiling = RatingRank(maxRating)
+    ' The kept facts, not RatingRank: this runs once per title and the ladder is rebuilt on every call.
+    ceiling = RatingFactsOf(maxRating).rank
     if ceiling < 0
         return false
     end if
