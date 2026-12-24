@@ -217,7 +217,7 @@ function JfPrepareCall(request as dynamic, session as dynamic, profile as dynami
 end function
 
 ' The failure name (JfTransportFailures()) for the response code of a transfer that did not get an HTTP answer. roUrlEvent reports
-' such a failure as a NEGATIVE code, which is read here as the negated libcurl code (CURLE_*): ASSUMED, to be confirmed on a device.
+' such a failure as a NEGATIVE code, which is read here as the negated libcurl code (CURLE_*): assumed, except -35 (measured, below).
 ' Anything else is "other". Expired and not-yet-valid certificates and a hostname mismatch are not told apart by a code, so a
 ' certificate that fails is "tls-untrusted" (a failure that never falls back to cleartext, whichever it was).
 ' `reason` is roUrlEvent.GetFailureReason(). One thing is read from it, never logged: OpenSSL's "wrong version number" (error 0A00010B), which is what an https

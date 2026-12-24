@@ -4106,6 +4106,18 @@ jellyfinSection(
   100,
 );
 
+// The reason a stick gives for a failed transfer must reach JfTransportFailureOf, or the plain-http fallback (#72) is silently off.
+section("7h2 transport failure reason", () => {
+  const task = fs.readFileSync(
+    path.join(root, "src", "source", "platform", "TaskTransfer.bs"),
+    "utf-8",
+  );
+  record(
+    "a failed transfer is classified with its reason",
+    task.includes("JfTransportFailureOf(code, event.getFailureReason())"),
+  );
+});
+
 jellyfinSection(
   "7i jellyfin session and sign-in",
   "jellyfin session and sign-in",
@@ -9507,6 +9519,7 @@ const sectionWeights = {
   "7f jellyfin item, series and playback parsers": 3,
   "7g jellyfin answers into the pool": 5,
   "7h jellyfin transport plan": 3,
+  "7h2 transport failure reason": 1,
   "7i jellyfin session and sign-in": 3,
   "7n registry budget": 1,
   "7j jellyfin debug sign-in": 2,
