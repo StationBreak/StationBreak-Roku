@@ -278,10 +278,35 @@ sub refreshTests()
     m.changed = [tv]
     r = walkDelta(seriesBefore.raw)
     check("refresh: a changed series rating is taken", sameSnapshot(r, walk(sessionOf())) and FormatJson(r.snapshot.series) = FormatJson(walk(sessionOf()).snapshot.series) and FormatJson(r.snapshot.series) <> FormatJson(seriesBefore.snapshot.series))
-    world([{ id: LIB1(), items: films, series: [show] }, { id: LIB2(), items: films, series: [] }], [], {})
+    ' Two chosen libraries over one folder: the server lists the same item and series under both. As Fire, the first library that lists them owns them.
+    world([{ id: LIB1(), items: films, series: [show] }, { id: LIB2(), items: films, series: [show] }], [], {})
     m.changed = []
+    both = walk(sessionOf())
+    owned = both.kind = "done"
+    if owned
+        owned = both.snapshot.items.count() = 1 and both.snapshot.series.count() = 1 and both.snapshot.items[0].libraryId = LIB1() and both.raw.items.count() = 1 and both.raw.series.count() = 1
+    end if
+    check("walk: a title in two libraries is taken once, by the first", owned)
+    m.changed = [id32("1"), tv]
     r = walkDelta(seriesBefore.raw)
-    check("refresh: an item listed in two libraries asks for the full walk", r.kind = "rewalk")
+    check("refresh: a title newly listed in a second library gives what a full walk gives, with no full walk", r.kind <> "rewalk" and sameSnapshot(r, both))
+
+    ' Kept under the second library, then listed by the first too, with nothing saved: the first owns it, as in a full walk.
+    world([{ id: LIB1(), items: [], series: [] }, { id: LIB2(), items: films, series: [show] }], [], {})
+    m.changed = []
+    second = walk(sessionOf())
+    world([{ id: LIB1(), items: films, series: [show] }, { id: LIB2(), items: films, series: [show] }], [], {})
+    r = walkDelta(second.raw)
+    check("refresh: a title the first library now lists moves to it, as in a full walk", r.kind <> "rewalk" and sameSnapshot(r, walk(sessionOf())))
+
+    ' A kept file written before titles were held once.
+    raw = both.raw
+    twice = JfSnapBuild([raw.items[0], raw.items[0]], [raw.series[0], raw.series[0]], [])
+    held = twice.ok
+    if held
+        held = twice.value.items.count() = 1 and twice.value.series.count() = 1
+    end if
+    check("a kept read that repeats a title and a series builds with each once", held)
 
     world([{ id: LIB1(), items: [films[0], films[0]], series: [show] }], [], {})
     m.changed = [id32("1")]
@@ -309,6 +334,9 @@ sub refreshTests()
     m.reads = [[pair[0]], pair]
     r = walkDelta(pairBefore.raw)
     check("refresh: an item one read leaves out and the next has is kept", r.kind <> "rewalk" and m.reads.count() = 0 and sameSnapshot(r, pairBefore))
+    m.reads = [[pair[0], pair[0], pair[1]]]
+    r = walkDelta(pairBefore.raw)
+    check("refresh: an id twice in one library's listing asks for the full walk", r.kind = "rewalk")
     m.reads = [[pair[0]], []]
     r = walkDelta(pairBefore.raw)
     check("refresh: an empty second read asks for the full walk", r.kind = "rewalk")
@@ -499,9 +527,14 @@ sub main()
     hostile[id32("7")] = "{`Id`:`" + id32("9") + "`,`Name`:`H`,`Type`:`Series`}"
     world([{ id: LIB1(), items: [itemJson(numId("1", 1), "Episode", ",`SeriesId`:`" + id32("7") + "`")], series: [] }], [], hostile)
     check("a series answered for another id fails NotJellyfin", failedWith(walk(sessionOf()), "NotJellyfin"))
-    ' ---- Two series with one id ----
+    ' ---- One series listed by two libraries ----
     world([{ id: LIB1(), items: [], series: ["{`Id`:`" + id32("5") + "`,`Name`:`S`}"] }, { id: LIB2(), items: [], series: ["{`Id`:`" + id32("5") + "`,`Name`:`S`}"] }], [], {})
-    check("two series with one id fail the snapshot", failedWith(walk(sessionOf()), "NotJellyfin"))
+    shared = walk(sessionOf())
+    once = shared.kind = "done"
+    if once
+        once = shared.snapshot.series.count() = 1
+    end if
+    check("a series two libraries list is held once", once)
     ' ---- The token is not in the state ----
     s0 = JfSnapshotStart(sessionOf(), absentChoice())
     check("the state holds no token", instr(1, FormatJson(s0.state), "tok-secret") = 0)
