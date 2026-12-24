@@ -189,7 +189,14 @@ end sub
 ' brings it back without a reload; its `asking` stays true, so the beacon pair is not closed in between.
 sub showSignedIn()
     m.picker.visible = false
-    m.signedIn.callFunc("show")
+    ' The server's name, for "Signed in to X": the pick's route carries it.
+    name = ""
+    if type(m.picker.route) = "roAssociativeArray"
+        if type(m.picker.route.serverName) = "roString" or type(m.picker.route.serverName) = "String"
+            name = m.picker.route.serverName
+        end if
+    end if
+    m.signedIn.callFunc("show", name)
 end sub
 
 sub onSignedInExit(event as object)

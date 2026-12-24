@@ -12,8 +12,9 @@ sub main()
     m.total = 0
     m.failed = 0
     check("title is Fire's plain line", SignedInTitle() = "Signed in")
+    check("with the server's name, Fire's named line", SignedInTitle("Den") = "Signed in to Den" and SignedInTitle("") = "Signed in")
     check("continue is Fire's word", SignedInContinue() = "Continue")
     check("switch user is Fire's words", SignedInSwitchUser() = "Switch user")
-    check("no line carries a name or an address", Instr(1, SignedInTitle(), "@") = 0 and Instr(1, SignedInTitle(), "http") = 0)
+    check("the plain line carries no address", Instr(1, SignedInTitle(), "@") = 0 and Instr(1, SignedInTitle(), "http") = 0)
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub
