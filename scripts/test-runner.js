@@ -8710,6 +8710,16 @@ section("6q component script closure", () => {
     "the guide does not keep its state for the About sheet, or does not return to it",
   );
   record(
+    "only the About sheet names where Back goes; a confirm question keeps Back  Cancel",
+    /lines = invalid\s+back = invalid\s+if panel\.kind = "about"[\s\S]*back = ChannelPropertiesBackText\(ChannelsIsTrue\(screen\.lookup\("fromGuide"\)\)\)\s+end if[\s\S]*back: back \}/.test(
+      strip("ChannelsTask.bs"),
+    ) &&
+      /back = view\.panel\.lookup\("back"\)\s+if back = invalid then back = "Back  Cancel"\s+m\.hints\.text = "OK  Choose     " \+ back/.test(
+        strip("ChannelsOverlay.bs"),
+      ),
+    "the About sheet's way back is not set or not drawn",
+  );
+  record(
     "the guide overlay's empty-grid text is GuideEmptyText(), not a literal",
     /GuideEmptyText\(\)/.test(strip("GuideOverlay.bs")) &&
       !/Nothing is on right now/.test(strip("GuideOverlay.bs")),
