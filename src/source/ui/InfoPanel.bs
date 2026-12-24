@@ -20,7 +20,7 @@ function InfoPanelFor(model as dynamic, playingChannelId as dynamic, nowMs as do
         row = model.rows[found.row]
         cell = row.cells[found.cell]
         details.channelLine = GuideBannerNumberText(row.number) + " " + Chr(183) + " " + row.name
-        details.timeLine = GuideSlotOn(cell.startMs, cell.endMs, nowMs, utcOffsetMinutes)
+        details.timeLine = GuideRangeText(cell.startMs, cell.endMs, utcOffsetMinutes)
     end if
     return { ok: true, details: details }
 end function
