@@ -5,7 +5,8 @@
 ' clock and the key are passed in; the panel itself and the wiring are part 2. Needs GuideModel.bs.
 
 ' The panel's content for the programme playing on `playingChannelId` at `nowMs`: { ok: true, details } where details is the guide panel's own (GuideDetailsFor: title, episode line, the overview), with Fire's live lines (LiveScreen.kt
-' InfoPanel): channelLine "03 · Name", as the banner writes the number, and timeLine the slot alone (no progress, minutes left or "Playing"). { ok: false } when there is nothing to show (no model, an unknown or off-grid channel).
+' InfoPanel): channelLine "03 · Name", as the banner writes the number, and timeLine the slot alone (no progress, minutes left or "Playing"). Only a programme
+' has a title and an episode line (Fire's bannerFor titles nothing for a slate, a station break or a programme that left the library). { ok: false } when there is nothing to show (no model, an unknown or off-grid channel).
 function InfoPanelFor(model as dynamic, playingChannelId as dynamic, nowMs as double, utcOffsetMinutes as integer) as object
     if type(model) <> "roAssociativeArray" or type(model.lookup("rows")) <> "roArray"
         return { ok: false }
@@ -21,6 +22,10 @@ function InfoPanelFor(model as dynamic, playingChannelId as dynamic, nowMs as do
         cell = row.cells[found.cell]
         details.channelLine = GuideBannerNumberText(row.number) + " " + Chr(183) + " " + row.name
         details.timeLine = GuideRangeText(cell.startMs, cell.endMs, utcOffsetMinutes)
+        if cell.kind <> "program"
+            details.title = ""
+            details.subtitle = ""
+        end if
     end if
     return { ok: true, details: details }
 end function
