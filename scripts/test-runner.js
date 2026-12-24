@@ -3525,7 +3525,7 @@ section("4zl6 stan host wake", () => {
       { cwd: root, encoding: "utf-8" },
     );
     const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
-    const ok = done !== null && done[1] === "10" && done[2] === "0";
+    const ok = done !== null && done[1] === "17" && done[2] === "0";
     record("stan host wake", ok, ok ? "" : out.trim().slice(0, 2000));
   } catch (e) {
     record(

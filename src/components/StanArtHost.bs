@@ -11,6 +11,9 @@ sub init()
     m.cue = ""
     m.dozeTimer = m.top.findNode("dozeTimer")
     m.dozeTimer.observeField("fire", "onDozeTick")
+    m.motion = m.top.findNode("motion")
+    m.path = m.top.findNode("path")
+    m.moving = ""
     m.top.observeFieldScoped("visible", "onShown")
 end sub
 
@@ -21,6 +24,7 @@ sub onCue()
     if model = invalid
         m.host.visible = false
         m.dozeTimer.control = "stop"
+        hold()
         return
     end if
     ' A new cue wakes him; the same one set again does not, even after "" (the sync screen clears him before each update).
@@ -37,6 +41,7 @@ end sub
 sub onShown()
     if not m.top.visible or not m.host.visible
         m.dozeTimer.control = "stop"
+        hold()
         return
     end if
     m.dozeTimer.control = "start"
@@ -56,9 +61,41 @@ sub onDozeTick()
     if StanHostAt(m.model, idleSeconds()).file <> m.figure.uri then draw()
 end sub
 
+' Starts the figure's movement for what he now shows; the same movement is left running, so a redraw does not restart it.
+sub move(model as object)
+    bob = StanMotion(m.cue, model)
+    if bob = invalid
+        hold()
+        return
+    end if
+    moving = m.cue + " " + model.mood
+    if moving = m.moving
+        return
+    end if
+    hold()
+    m.moving = moving
+    values = []
+    for each lift in bob.lifts
+        values.push([1284, 645 + lift])
+    end for
+    m.motion.duration = bob.duration
+    m.motion.repeat = bob.repeat
+    m.path.key = bob.keys
+    m.path.keyValue = values
+    m.motion.control = "start"
+end sub
+
+' Stands him still in his place.
+sub hold()
+    m.moving = ""
+    m.motion.control = "stop"
+    m.figure.translation = [1284, 645]
+end sub
+
 sub draw()
     model = StanHostAt(m.model, idleSeconds())
     m.figure.uri = model.file
+    move(model)
     says = model.line <> ""
     m.bubble.visible = says
     m.tail.visible = says
