@@ -354,6 +354,16 @@ sub main()
     check("rows: wrap to the first row scrolls to the start", GuideFirstVisibleRow(0, 7, 5, 12) = 0)
     check("opening row: the focus row at the top, clamped", GuideOpeningRow(3, 12, 5) = 3 and GuideOpeningRow(10, 12, 5) = 7 and GuideOpeningRow(0, 2, 5) = 0)
 
+    ' Back from a channel's About sheet the guide lands on that channel's column (Fire keeps the row About was opened from).
+    last = demoModel.rows.count() - 1
+    otherRow = demoModel.rows[last].channelId
+    back = GuideStateOpenOn(demoModel, otherRow, "synthetic-channel-3", demoNow)
+    check("about return: the column of the sheet's channel", GuideIsOnChannel(back) and back.focus.channelId = otherRow and not back.onMenu and back.firstVisibleRow <= last and back.firstVisibleRow > last - GuideVisibleRows())
+    plain = GuideStateOpen(demoModel, "synthetic-channel-3", demoNow)
+    none = GuideStateOpenOn(demoModel, "", "synthetic-channel-3", demoNow)
+    gone = GuideStateOpenOn(demoModel, "no-such-channel", "synthetic-channel-3", demoNow)
+    check("about return: no channel, or one with no row, opens as usual", none.focus.channelId = plain.focus.channelId and not GuideIsOnChannel(none) and gone.focus.channelId = plain.focus.channelId and not GuideIsOnChannel(gone))
+
     ' ---------------------------------------------------------------- state: open, keys and the Back ladder
     state = GuideStateOpen(demoModel, "synthetic-channel-3", demoNow)
     check("open: focused on the playing cell", state.focus.channelId = "synthetic-channel-3" and state.onMenu = false)

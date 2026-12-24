@@ -2382,6 +2382,7 @@ sub openChannels(aboutId as string)
     closeInfo()
     closeGuide()
     stopPeekTask()
+    m.aboutId = aboutId
     built = { channels: [], thin: [] }
     for each channel in m.lineup.channels
         built.channels.push({ id: channel.id, number: channel.number, name: channel.name, hidden: channel.hidden })
@@ -2427,6 +2428,7 @@ sub onChannelsEffect(event as object)
     closeChannels()
     ' Back on the About sheet the guide opened returns to the guide (Fire's).
     if effect.lookup("toGuide") = true
+        m.guide.focusChannelId = m.aboutId
         openGuide()
     end if
     watch = effect.lookup("watch")

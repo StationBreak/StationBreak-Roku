@@ -16,6 +16,8 @@
         <field id="utcOffsetMinutes" type="integer" />
         <field id="viewportSlot" type="integer" />
         <field id="firstVisit" type="boolean" value="false" />
+        <!-- The channel whose column the next open lands on (back from its About sheet); used once. -->
+        <field id="focusChannelId" type="string" value="" />
         <field id="open" type="boolean" value="false" onChange="onOpen" />
         <field id="action" type="assocarray" />
         <field id="syncLine" type="string" value="" onChange="onSyncLine" />

@@ -167,7 +167,8 @@ sub onOpen()
             m.top.open = false
             return
         end if
-        m.state = GuideStateOpen(m.top.model, m.top.playingChannelId, currentNowMs())
+        m.state = GuideStateOpenOn(m.top.model, m.top.focusChannelId, m.top.playingChannelId, currentNowMs())
+        m.top.focusChannelId = ""
         ' The first visit's note (the scene sets the field before it opens the guide): it stands in the panel's place until the first key press.
         m.firstVisitNote = m.top.firstVisit
         m.top.firstVisit = false
