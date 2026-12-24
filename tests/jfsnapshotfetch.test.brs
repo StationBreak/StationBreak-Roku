@@ -291,6 +291,23 @@ sub refreshTests()
     r = walkDelta(seriesBefore.raw)
     check("refresh: a title newly listed in a second library gives what a full walk gives, with no full walk", r.kind <> "rewalk" and sameSnapshot(r, both))
 
+    ' Kept under the second library, then listed by the first too, with nothing saved: the first owns it, as in a full walk.
+    world([{ id: LIB1(), items: [], series: [] }, { id: LIB2(), items: films, series: [show] }], [], {})
+    m.changed = []
+    second = walk(sessionOf())
+    world([{ id: LIB1(), items: films, series: [show] }, { id: LIB2(), items: films, series: [show] }], [], {})
+    r = walkDelta(second.raw)
+    check("refresh: a title the first library now lists moves to it, as in a full walk", r.kind <> "rewalk" and sameSnapshot(r, walk(sessionOf())))
+
+    ' A kept file written before titles were held once.
+    raw = both.raw
+    twice = JfSnapBuild([raw.items[0], raw.items[0]], [raw.series[0], raw.series[0]], [])
+    held = twice.ok
+    if held
+        held = twice.value.items.count() = 1 and twice.value.series.count() = 1
+    end if
+    check("a kept read that repeats a title and a series builds with each once", held)
+
     world([{ id: LIB1(), items: [films[0], films[0]], series: [show] }], [], {})
     m.changed = [id32("1")]
     r = walkDelta(seriesBefore.raw)
@@ -317,6 +334,9 @@ sub refreshTests()
     m.reads = [[pair[0]], pair]
     r = walkDelta(pairBefore.raw)
     check("refresh: an item one read leaves out and the next has is kept", r.kind <> "rewalk" and m.reads.count() = 0 and sameSnapshot(r, pairBefore))
+    m.reads = [[pair[0], pair[0], pair[1]]]
+    r = walkDelta(pairBefore.raw)
+    check("refresh: an id twice in one library's listing asks for the full walk", r.kind = "rewalk")
     m.reads = [[pair[0]], []]
     r = walkDelta(pairBefore.raw)
     check("refresh: an empty second read asks for the full walk", r.kind = "rewalk")

@@ -7,7 +7,7 @@
 ' A REFRESH OVER WHAT IS KEPT (#74, Fire ADR-0015). JfSnapshotStart(session, choice, kept, since), `kept` the raw lists of the last read and `since` when it began
 ' (seconds since the Unix epoch, less the margin): for each library the series and item IDS and only the series and items saved since; the collections are read in
 ' full, as Fire re-lists them every 6 h; app/SnapshotDelta.bs puts the two together. On ANY doubt the step is { kind: "rewalk" } and the caller starts again without
-' `kept`: an id listed and never read, an id in two libraries, a listing the delta does not believe, more by-id series than the lookup cap.
+' `kept`: an id listed and never read, an id twice in one library's listing, a listing the delta does not believe, more by-id series than the lookup cap.
 '
 ' A STEP is one of
 '   { kind: "request", request, parser, args, state }  run `request` (a JfRequests.bs description), read the answer with the parser
@@ -541,6 +541,18 @@ function JfSnapApplyDelta(state as object) as boolean
             return false
         end if
     end for
+    ' As a full walk: the first chosen library that lists a title owns it, whichever copy was kept or changed.
+    owners = {}
+    for each library in state.libs
+        for each id in state.delta.itemIds[library.id]
+            if not owners.doesExist(id)
+                owners[id] = library.id
+            end if
+        end for
+    end for
+    for each item in applied.raw.items
+        item.libraryId = owners[item.id]
+    end for
     state.items = applied.raw.items
     state.series = applied.raw.series
     state.collections = applied.raw.collections
@@ -737,8 +749,8 @@ function JfSnapFinish(state as object) as object
 end function
 
 ' `records` with each id once, the first kept. Two chosen libraries over one folder list the same title (the server derives an id from the path), and a page that
-' shifts while it is read can repeat one; the pool refuses two items with one id, which would leave every channel empty. As Fire, which holds one row per item and
-' gives it to the library that listed it first. A record with no text id is left for the pool to judge.
+' shifts while it is read can repeat one; the pool refuses two items with one id, which would leave every channel empty. Fire holds one row per item too, owned by
+' the library that wrote it first; here that is the first chosen library in the server's order. A record with no text id is left for the pool to judge.
 function JfSnapUniqueById(records as object) as object
     seen = {}
     out = []
@@ -763,7 +775,7 @@ function JfSnapBuild(rawItems as object, rawSeries as object, rawCollections as 
     items = JfSnapUniqueById(rawItems)
     built = PoolSnapshotOf(items, JfSnapUniqueById(rawSeries), rawCollections)
     if not built.ok
-        ' Server data the pool refuses (an id that is not one, two series with one id): no server text is carried.
+        ' Server data the pool refuses (an id that is not one, two collections with one id): no server text is carried.
         return JfFail("NotJellyfin")
     end if
     ' The scheduler's items take a season, an episode and a premiere date the snapshot does not carry (LineupFromSnapshot.bs reads them
