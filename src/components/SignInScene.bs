@@ -1,6 +1,6 @@
 ' Server sign-in. See SignInScene.xml. The steps, in order: server screen (address by keyboard dialog, then Test) -> probe (JellyfinTask, "publicInfo", with the
 ' https then http attempts of JfAddressAttempts) -> confirm cleartext when ADR-0014 asks -> user name (dialog) -> password (dialog, masked)
-' -> sign-in (JellyfinTask, "authResult") -> keep the session (SessionStore) -> signedIn. A failure shows signInFailureText's fixed words.
+' -> sign-in (JellyfinTask, "authResult") -> keep the session (SessionStore) -> signedIn. A failure shows showFailure's fixed words.
 ' SceneGraph does not run under brs: all of this is unverified until a device run. NOTHING here prints.
 '
 ' The password lives in a local of onDialogButton and in the request description handed to one task node, which clears it as it starts and
@@ -590,7 +590,7 @@ sub runQuickConnect(given as object)
         end if
         if not act.request.ok
             stopQuickConnect()
-            showMessage(signInFailureText(act.request), "address", "signInFailed")
+            showFailure(act.request, "address", "signInFailed")
             return
         end if
         m.step = "qc"
@@ -629,9 +629,9 @@ sub finishQuickConnect(act as object)
         m.step = "auth"
         onAuthenticated(JfOk(act.auth), { address: m.address, acknowledgement: m.acknowledgement })
     else if act.state = "Expired"
-        showMessage(ServerFailure("QuickConnectExpired").message, "quickConnect", "signInFailed")
+        showFailure({ reason: "QuickConnectExpired" }, "quickConnect", "signInFailed")
     else if act.state = "Denied"
-        showMessage(ServerFailure("QuickConnectDenied").message, "quickConnect", "signInFailed")
+        showFailure({ reason: "QuickConnectDenied" }, "quickConnect", "signInFailed")
     else if act.reason = "QuickConnectDisabled" and not passwordSendable()
         showQuickConnectNeeded()
     else if act.reason = "QuickConnectDisabled" and JfIsCleartext(m.address)
@@ -642,9 +642,9 @@ sub finishQuickConnect(act as object)
         chooseOrCancel("Quick Connect is off", "Quick Connect is turned off on this server. Signing in with your password instead sends it without encryption. Continue only on a network you trust.", ["Use password", "Cancel"])
     else if act.reason = "QuickConnectDisabled"
         ' The reference offers the password instead (S0.3.2): the message says so, and OK goes to the user name.
-        showMessage(signInFailureText(JfFail(act.reason)), "username", "shrug")
+        showFailure(JfFail(act.reason), "username", "shrug")
     else
-        showMessage(signInFailureText(JfFail(act.reason)), "address", "signInFailed")
+        showFailure(JfFail(act.reason), "address", "signInFailed")
     end if
 end sub
 
@@ -781,7 +781,7 @@ end sub
 sub onCredentials(password as string)
     request = JfReqPasswordSignIn(m.username, password)
     if not request.ok
-        showMessage(signInFailureText(request), "username", "signInFailed")
+        showFailure(request, "username", "signInFailed")
         return
     end if
     m.step = "auth"
@@ -799,7 +799,7 @@ sub onAuthenticated(result as object, origin as object)
         end if
         ' A refused preset is not sent again: the next attempt is typed, so a test loop cannot lock the throwaway user out.
         m.preset = invalid
-        showMessage(signInFailureText(result), again, "signInFailed")
+        showFailure(result, again, "signInFailed")
         return
     end if
     made = JfSessionFromAuth(origin.address, origin.acknowledgement, m.deviceId, m.info, result.value)
@@ -820,7 +820,7 @@ sub onAuthenticated(result as object, origin as object)
         if made.ok
             showMessage("This device could not keep the sign-in.", "address")
         else
-            showMessage(signInFailureText(made), "address", "signInFailed")
+            showFailure(made, "address", "signInFailed")
         end if
         return
     end if
@@ -857,9 +857,12 @@ sub openDialog(dialog as object)
     m.top.getScene().dialog = dialog
 end sub
 
-' The lines of a dialog: `message`, plus the fixed debug notice in a build made with bs_const SB_DEBUG_SIGNIN (docs/debug-signin.md).
-function withNotice(message as string) as object
+' The lines of a dialog: `message`, its `details` line when it has one, plus the fixed debug notice in a build made with bs_const SB_DEBUG_SIGNIN (docs/debug-signin.md).
+function withNotice(message as string, details = "" as string) as object
     lines = [message]
+    if details <> ""
+        lines.push(details)
+    end if
     #if SB_DEBUG_SIGNIN
         lines.push(JfDebugSignInNotice())
     #end if
@@ -878,26 +881,29 @@ sub askText(title as string, message as string, secure as boolean, initial as st
     openDialog(dialog)
 end sub
 
-sub choose(title as string, message as string, buttons as object)
+sub choose(title as string, message as string, buttons as object, details = "" as string)
     dialog = CreateObject("roSGNode", "StandardMessageDialog")
     dialog.title = title
-    dialog.message = withNotice(message)
+    dialog.message = withNotice(message, details)
     dialog.buttons = buttons
     openDialog(dialog)
 end sub
 
-' A failed sign-in in Fire's words (ServerFailure). Fire has none for a password this device cannot send safely: that one keeps this channel's own.
-function signInFailureText(failure as object) as string
+' A failed sign-in in Fire's words (ServerFailure): the sentence and the details line under it. Fire has none for a password this device cannot send safely:
+' that one keeps this channel's own sentence.
+sub showFailure(failure as object, after as string, cue as string)
     if failure.reason = "TransportUnsafe"
-        return JfSignInMessage(failure)
+        showMessage(JfSignInMessage(failure), after, cue)
+        return
     end if
-    return ServerFailure(failure.reason).message
-end function
+    words = ServerFailure(failure.reason)
+    showMessage(words.message, after, cue, words.details)
+end sub
 
-' A message with one button; `after` is the step to go back to: "address", "username" or "idle".
+' A message with one button; `after` is the step to go back to: "address", "username", "quickConnect" or "idle".
 ' `cue` is what Stan does beside the message (Fire: serverCue, signInCue): "serverFailed" or "signInFailed" for a failed check or sign-in, "shrug" for Quick Connect being off, and
 ' "standingBy" for this device's own trouble, which is neither.
-sub showMessage(text as string, after as string, cue = "standingBy" as string)
+sub showMessage(text as string, after as string, cue = "standingBy" as string, details = "" as string)
     m.stan.cue = cue
     m.step = "message"
     m.afterMessage = after
@@ -907,7 +913,7 @@ sub showMessage(text as string, after as string, cue = "standingBy" as string)
     if after = "quickConnect"
         button = "Quick Connect"
     end if
-    choose("Could not sign in", text, [button])
+    choose("Could not sign in", text, [button], details)
     ' Back closes the message without its button: it goes on the same way, or the screen under it would ignore every press.
     m.dialog.observeFieldScoped("wasClosed", "onMessageClosed")
 end sub

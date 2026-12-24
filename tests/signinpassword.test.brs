@@ -48,8 +48,8 @@ sub askText(title as string, message as string, secure as boolean, initial as st
     m.dialog = fakeDialog()
 end sub
 
-sub choose(title as string, message as string, buttons as object)
-    m.shown = { title: title, message: message, buttons: buttons }
+sub choose(title as string, message as string, buttons as object, details = "" as string)
+    m.shown = { title: title, message: message, buttons: buttons, details: details }
     m.dialog = fakeDialog()
 end sub
 
@@ -175,8 +175,9 @@ sub main()
     onAuthenticated(JfFail("HttpUnauthorized"), { address: m.address, acknowledgement: m.acknowledgement })
     check("a refused password is a failed sign-in", m.stan.cue = "signInFailed")
     check("and reads Fire's words", m.shown.message = "Wrong username or password. Check both, then sign in." and m.shown.buttons.join(",") = "OK")
+    check("with Fire's details line under it", m.shown.details = "Unauthorized")
     onAuthenticated(JfFail("TransportUnsafe"), { address: m.address, acknowledgement: m.acknowledgement })
-    check("a password this device cannot send keeps this channel's words", m.shown.message = JfSignInMessage(JfFail("TransportUnsafe")))
+    check("a password this device cannot send keeps this channel's words", m.shown.message = JfSignInMessage(JfFail("TransportUnsafe")) and m.shown.details = "")
     showMessage("x", "address")
     check("this device's own trouble has no shrug", m.stan.cue = "standingBy")
 
@@ -299,6 +300,7 @@ sub main()
         finishQuickConnect({ state: ending })
         check(ending + " hides the Quick Connect screen", not m.qcScreen.visible and m.title.visible and m.step = "message")
         check(ending + " reads Fire's words, with the button they name", m.shown.message = ServerFailure("QuickConnect" + ending).message and m.shown.buttons.join(",") = "Quick Connect")
+        check(ending + " has its details line", m.shown.details = ServerFailure("QuickConnect" + ending).details and m.shown.details <> "")
         press(0)
         check(ending + ": that button starts Quick Connect again", m.step = "qc" and m.qcScreen.visible)
     end for
