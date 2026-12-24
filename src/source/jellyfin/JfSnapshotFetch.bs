@@ -497,14 +497,12 @@ end function
 
 ' Puts the listings and changed records over the kept lists into `state` (items, series, collections), or false when a full walk is needed.
 function JfSnapApplyDelta(state as object) as boolean
-    seen = {}
+    ' An id twice in one library's listing is a page that shifted. In two libraries it is one title in both (JfSnapUniqueById).
     for each libraryId in state.delta.itemIds
-        for each id in state.delta.itemIds[libraryId]
-            if seen.doesExist(id)
-                return false
-            end if
-            seen[id] = true
-        end for
+        ids = state.delta.itemIds[libraryId]
+        if SnapshotDeltaSet(ids).count() < ids.count()
+            return false
+        end if
     end for
     ' A kept read that holds one id twice (a page shifted during a full walk) would be carried forward for good: a full walk replaces it.
     held = {}
@@ -531,7 +529,7 @@ function JfSnapApplyDelta(state as object) as boolean
     changedSeries = []
     changedSeries.append(state.delta.series)
     changedSeries.append(state.series)
-    applied = SnapshotDeltaApply({ items: state.delta.kept.items, series: series, collections: [] }, { itemIds: state.delta.itemIds, seriesIds: state.delta.seriesIds, collectionIds: boxIds, items: state.delta.items, series: changedSeries, collections: state.collections })
+    applied = SnapshotDeltaApply({ items: state.delta.kept.items, series: series, collections: [] }, { itemIds: state.delta.itemIds, seriesIds: state.delta.seriesIds, collectionIds: boxIds, items: JfSnapUniqueById(state.delta.items), series: changedSeries, collections: state.collections })
     if not applied.ok
         return false
     end if
@@ -726,6 +724,9 @@ function JfSnapOnHidden(state as object, value as dynamic) as object
 end function
 
 function JfSnapFinish(state as object) as object
+    ' Once each, so what is kept for the next launch holds no repeats either.
+    state.items = JfSnapUniqueById(state.items)
+    state.series = JfSnapUniqueById(state.series)
     built = JfSnapBuild(state.items, state.series, state.collections)
     if not built.ok
         return JfSnapFail(built)
@@ -735,10 +736,32 @@ function JfSnapFinish(state as object) as object
     return { kind: "done", snapshot: built.value, counts: JfSnapCounts(state), raw: { items: state.items, series: state.series, collections: state.collections } }
 end function
 
+' `records` with each id once, the first kept. Two chosen libraries over one folder list the same title (the server derives an id from the path), and a page that
+' shifts while it is read can repeat one; the pool refuses two items with one id, which would leave every channel empty. As Fire, which holds one row per item and
+' gives it to the library that listed it first. A record with no text id is left for the pool to judge.
+function JfSnapUniqueById(records as object) as object
+    seen = {}
+    out = []
+    for each record in records
+        id = invalid
+        if type(record) = "roAssociativeArray"
+            id = record.id
+        end if
+        if not JfIsText(id)
+            out.push(record)
+        else if not seen.doesExist(id)
+            seen[id] = true
+            out.push(record)
+        end if
+    end for
+    return out
+end function
+
 ' The snapshot from raw items, series and collections: { ok: true, value: snapshot } or the NotJellyfin failure. The one builder for a fresh walk and for a kept copy
 ' (SnapshotCache.bs), so a kept copy is checked exactly as a walk is.
 function JfSnapBuild(rawItems as object, rawSeries as object, rawCollections as object) as object
-    built = PoolSnapshotOf(rawItems, rawSeries, rawCollections)
+    items = JfSnapUniqueById(rawItems)
+    built = PoolSnapshotOf(items, JfSnapUniqueById(rawSeries), rawCollections)
     if not built.ok
         ' Server data the pool refuses (an id that is not one, two series with one id): no server text is carried.
         return JfFail("NotJellyfin")
@@ -746,7 +769,7 @@ function JfSnapBuild(rawItems as object, rawSeries as object, rawCollections as 
     ' The scheduler's items take a season, an episode and a premiere date the snapshot does not carry (LineupFromSnapshot.bs reads them
     ' from `details`, keyed by item id): taken from the same raw items, for those that have any of the three.
     details = {}
-    for each raw in rawItems
+    for each raw in items
         if raw.season <> invalid or raw.episode <> invalid or raw.premiere <> invalid
             details[raw.id] = { season: raw.season, episode: raw.episode, premiere: raw.premiere }
         end if
