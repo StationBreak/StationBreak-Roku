@@ -300,7 +300,6 @@ sub refreshTests()
     r = walkDelta(repeated)
     check("refresh: a kept read that repeats an item asks for the full walk", r.kind = "rewalk")
 
-    world(two, [], {})
     m.changed = []
     pair = [films[0], itemJson(id32("5"), "Movie", "")]
     world([{ id: LIB1(), items: pair, series: [show] }, two[1]], [], {})

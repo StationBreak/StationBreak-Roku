@@ -362,10 +362,7 @@ end function
 
 ' Whether a kept item of this library is not among `ids`.
 function JfSnapDeltaLost(state as object, libraryId as string, ids as object) as boolean
-    listed = {}
-    for each id in ids
-        listed[id] = true
-    end for
+    listed = SnapshotDeltaSet(ids)
     for each one in state.delta.kept.items
         if one.libraryId = libraryId
             if not listed.doesExist(one.id)
@@ -381,17 +378,10 @@ function JfSnapDeltaUnion(first as object, second as object) as dynamic
     if first.count() = 0 or second.count() = 0
         return invalid
     end if
-    again = {}
-    for each id in second
-        if again.doesExist(id)
-            return invalid
-        end if
-        again[id] = true
-    end for
-    listed = {}
-    for each id in first
-        listed[id] = true
-    end for
+    if SnapshotDeltaSet(second).count() < second.count()
+        return invalid
+    end if
+    listed = SnapshotDeltaSet(first)
     out = []
     out.append(first)
     for each id in second
