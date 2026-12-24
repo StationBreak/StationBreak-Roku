@@ -153,8 +153,15 @@ function JfSnapAdvance(state as object, totalCount as dynamic, received as integ
 end function
 
 ' One bad entry must not stop a library (as Fire): the page parsers leave it out and say how many, and the walk fails only past JfSnapshotMaxSkipped() in all.
-function JfSnapSkip(state as object, skipped as integer) as boolean
-    state.skipped = state.skipped + skipped
+function JfSnapSkip(state as object, page as object) as boolean
+    state.skipped = state.skipped + page.skipped
+    for each id in page.unread
+        state.unread[id] = true
+        ' A refresh's changed page did list it, so it is not a page that shifted.
+        if state.delta <> invalid
+            state.delta.seen[id] = true
+        end if
+    end for
     return state.skipped <= JfSnapshotMaxSkipped()
 end function
 
@@ -182,10 +189,15 @@ function JfSnapshotStart(session as dynamic, choice as dynamic, kept = invalid a
     end if
     state = {
         phase: "libraries", userId: userId, choice: choice, requests: 0, libs: [], libIndex: 0, items: [], titles: {}, series: [], boxes: [], collections: [],
-        members: [], boxIndex: 0, hidden: [], hiddenIndex: 0, page: { start: 0, total: invalid }, size: JfMaxPageSize(), declaredItems: 0, declaredSeries: 0, skipped: 0,
+        members: [], boxIndex: 0, hidden: [], hiddenIndex: 0, page: { start: 0, total: invalid }, size: JfMaxPageSize(), declaredItems: 0, declaredSeries: 0, skipped: 0, unread: {},
         declaredCollections: 0, declaredMembers: 0, declaredChangedSeries: 0, declaredChangedItems: 0, bytes: 0, delta: invalid
     }
     if kept <> invalid and since <> invalid
+        if kept.unread <> invalid
+            for each id in kept.unread
+                state.unread[id] = true
+            end for
+        end if
         state.delta = { kept: kept, since: since, itemIds: {}, seriesIds: [], items: [], series: [], seen: {}, listed: 0, read: [], first: invalid, absent: {} }
     end if
     return JfSnapAsk(state, JfReqLibraries(), "libraries", {})
@@ -425,7 +437,7 @@ function JfSnapOnChangedSeries(state as object, value as dynamic) as object
     if state.page.start = 0
         state.delta.listed = value.totalCount
     end if
-    if not JfSnapSkip(state, value.skipped)
+    if not JfSnapSkip(state, value)
         return JfSnapFail(JfFail("NotJellyfin"))
     end if
     state.delta.series.append(value.series)
@@ -460,7 +472,7 @@ function JfSnapOnChangedItems(state as object, value as dynamic) as object
     if state.page.start = 0
         state.delta.listed = value.totalCount
     end if
-    if not JfSnapSkip(state, value.skipped)
+    if not JfSnapSkip(state, value)
         return JfSnapFail(JfFail("NotJellyfin"))
     end if
     state.delta.items.append(value.items)
@@ -543,7 +555,7 @@ function JfSnapApplyDelta(state as object) as boolean
     series = []
     if state.delta.seriesIds.count() > 0
         for each one in state.delta.kept.series
-            if not state.delta.absent.doesExist(one.id)
+            if not state.delta.absent.doesExist(one.id) and not state.unread.doesExist(one.id)
                 series.push(one)
             end if
         end for
@@ -553,18 +565,31 @@ function JfSnapApplyDelta(state as object) as boolean
     for each entry in state.collections
         boxIds.push(entry.id)
     end for
+    ' A kept record whose entry no longer decodes goes, as a full walk would leave it out: its old rating or tags must not stand.
+    items = []
+    for each one in state.delta.kept.items
+        if not state.unread.doesExist(one.id)
+            items.push(one)
+        end if
+    end for
     changedSeries = []
     changedSeries.append(state.delta.series)
     changedSeries.append(state.series)
-    applied = SnapshotDeltaApply({ items: state.delta.kept.items, series: series, collections: [] }, { itemIds: state.delta.itemIds, seriesIds: state.delta.seriesIds, collectionIds: boxIds, items: JfSnapUniqueById(state.delta.items), series: changedSeries, collections: state.collections })
+    applied = SnapshotDeltaApply({ items: items, series: series, collections: [] }, { itemIds: state.delta.itemIds, seriesIds: state.delta.seriesIds, collectionIds: boxIds, items: JfSnapUniqueById(state.delta.items), series: changedSeries, collections: state.collections })
     if not applied.ok
         return false
     end if
-    if applied.missing.items.count() > 0 or applied.missing.collections.count() > 0
+    if applied.missing.collections.count() > 0
         return false
     end if
+    ' An entry that did not decode, in this read or the kept one, is listed and has no record: a full walk would leave it out too.
+    for each id in applied.missing.items
+        if not state.unread.doesExist(id)
+            return false
+        end if
+    end for
     for each id in applied.missing.series
-        if not state.delta.absent.doesExist(id)
+        if not state.delta.absent.doesExist(id) and not state.unread.doesExist(id)
             return false
         end if
     end for
@@ -583,6 +608,20 @@ function JfSnapApplyDelta(state as object) as boolean
     state.items = applied.raw.items
     state.series = applied.raw.series
     state.collections = applied.raw.collections
+    ' Carried on only while the server still lists it and nothing has read it since.
+    listed = SnapshotDeltaSet(state.delta.seriesIds)
+    listed.append(owners)
+    for each one in state.items
+        listed.delete(one.id)
+    end for
+    for each one in state.series
+        listed.delete(one.id)
+    end for
+    for each id in state.unread.keys()
+        if not listed.doesExist(id)
+            state.unread.delete(id)
+        end if
+    end for
     return true
 end function
 
@@ -593,7 +632,7 @@ function JfSnapOnSeries(state as object, value as dynamic) as object
     if not JfSnapDeclare(state, "declaredSeries", value.totalCount)
         return JfSnapFail(JfFail("ServerError"))
     end if
-    if not JfSnapSkip(state, value.skipped)
+    if not JfSnapSkip(state, value)
         return JfSnapFail(JfFail("NotJellyfin"))
     end if
     for each entry in value.series
@@ -619,7 +658,7 @@ function JfSnapOnItems(state as object, value as dynamic) as object
     if not JfSnapDeclare(state, "declaredItems", value.totalCount)
         return JfSnapFail(JfFail("ServerError"))
     end if
-    if not JfSnapSkip(state, value.skipped)
+    if not JfSnapSkip(state, value)
         return JfSnapFail(JfFail("NotJellyfin"))
     end if
     for each entry in value.items
@@ -776,7 +815,11 @@ function JfSnapFinish(state as object) as object
     end if
     state.phase = "done"
     ' `raw` is what the snapshot was built from (by reference, no copy): the task keeps it for the next launch (app/SnapshotCache.bs).
-    return { kind: "done", snapshot: built.value, counts: JfSnapCounts(state), raw: { items: state.items, series: state.series, collections: state.collections } }
+    raw = { items: state.items, series: state.series, collections: state.collections }
+    if state.unread.count() > 0
+        raw.unread = state.unread.keys()
+    end if
+    return { kind: "done", snapshot: built.value, counts: JfSnapCounts(state), raw: raw }
 end function
 
 ' `records` with each id once, the first kept. Two chosen libraries over one folder list the same title (the server derives an id from the path), and a page that

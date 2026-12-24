@@ -265,6 +265,16 @@ function JfItemOf(raw as dynamic, libraryId as string) as dynamic
     }
 end function
 
+' Adds the id of an entry that did not decode to `unread`, when it has a usable one: a refresh then knows that listed id has no record.
+sub JfKeepUnread(unread as object, raw as dynamic)
+    if type(raw) = "roAssociativeArray"
+        id = JfIdOf(raw.Id)
+        if id <> invalid
+            unread.push(id)
+        end if
+    end if
+end sub
+
 ' The answer to a library items page (JfReqLibraryItems): { ok: true, value: { totalCount, startIndex, items, skipped } }. `libraryId` is the
 ' library the page was asked about, `startIndex` and `limit` the window asked for (see the header for what is left out and what fails the page).
 ' totalCount is the whole library's count on the first page, invalid after it.
@@ -279,15 +289,17 @@ function JfParseItemsPage(response as dynamic, libraryId as dynamic, startIndex 
     end if
     items = []
     skipped = 0
+    unread = []
     for each raw in page.value.entries
         item = JfItemOf(raw, library)
         if JfIsWrong(item)
             skipped = skipped + 1
+            JfKeepUnread(unread, raw)
         else
             items.push(item)
         end if
     end for
-    return JfOk({ totalCount: page.value.totalCount, startIndex: startIndex, items: items, skipped: skipped })
+    return JfOk({ totalCount: page.value.totalCount, startIndex: startIndex, items: items, skipped: skipped, unread: unread })
 end function
 
 ' ---------------------------------------------------------------------------------------------------------------
@@ -430,15 +442,17 @@ function JfParseSeriesPage(response as dynamic, startIndex as dynamic, limit as 
     end if
     series = []
     skipped = 0
+    unread = []
     for each raw in page.value.entries
         entry = JfSeriesOf(raw)
         if JfIsWrong(entry)
             skipped = skipped + 1
+            JfKeepUnread(unread, raw)
         else
             series.push(entry)
         end if
     end for
-    return JfOk({ totalCount: page.value.totalCount, startIndex: startIndex, series: series, skipped: skipped })
+    return JfOk({ totalCount: page.value.totalCount, startIndex: startIndex, series: series, skipped: skipped, unread: unread })
 end function
 
 ' The answer to GET Items/{id} for a series (JfReqSeriesById): { ok: true, value: series } or { ok: true, value: invalid } when

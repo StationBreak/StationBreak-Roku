@@ -791,7 +791,7 @@ sub main()
     world([{ id: LIB1(), items: half, series: [] }, { id: LIB2(), items: half, series: [] }], [], {})
     check("walk: the budget is for all the libraries together", failedWith(walk(sessionOf()), "NotJellyfin"))
 
-    ' The refresh: a bad entry in a changed page, or one the listing holds, asks for the full walk.
+    ' The refresh: an entry that does not decode is left out there too, with no full walk.
     good = itemJson(id32("1"), "Movie", "")
     tv = "{`Id`:`" + id32("6") + "`,`Name`:`T`}"
     world([{ id: LIB1(), items: [good], series: [tv] }], [], {})
@@ -799,14 +799,27 @@ sub main()
     beforeBad = walk(sessionOf())
     world([{ id: LIB1(), items: [itemJson(id32("1"), "Movie", ",`OfficialRating`:5")], series: [tv] }], [], {})
     m.changed = [id32("1")]
-    check("refresh: a changed item that does not decode asks for the full walk", walkDelta(beforeBad.raw).kind = "rewalk")
+    r = walkDelta(beforeBad.raw)
+    check("refresh: a changed item that no longer decodes goes, as in a full walk", sameSnapshot(r, walk(sessionOf())) and r.snapshot.items.count() = 0 and r.raw.unread.count() = 1)
     world([{ id: LIB1(), items: [good], series: ["{`Id`:`" + id32("6") + "`,`Genres`:5}"] }], [], {})
     m.changed = [id32("6")]
-    check("refresh: a changed series that does not decode asks for the full walk", walkDelta(beforeBad.raw).kind = "rewalk")
+    r = walkDelta(beforeBad.raw)
+    check("refresh: a changed series that no longer decodes goes too", r.kind = "done" and r.raw.series.count() = 0 and r.raw.unread.count() = 1)
     world([{ id: LIB1(), items: [good, itemJson(id32("2"), "Movie", ",`OfficialRating`:5")], series: [tv] }], [], {})
     m.changed = []
     held = walk(sessionOf())
-    check("refresh: a library holding an entry that does not decode walks in full", held.kind = "done" and walkDelta(held.raw).kind = "rewalk")
+    r = walkDelta(held.raw)
+    check("refresh: a library holding an entry that does not decode needs no full walk", held.raw.unread.count() = 1 and sameSnapshot(r, held) and r.raw.unread.count() = 1)
+    back = SnapshotCacheDecode(SnapshotCacheEncode("k", 1780000000000#, held.raw), "k")
+    check("kept: the unread ids are stored with the library", back.ok and back.unread.count() = 1 and sameSnapshot(walkDelta(back), held))
+    world([{ id: LIB1(), items: [good, itemJson(id32("2"), "Movie", "")], series: [tv] }], [], {})
+    m.changed = [id32("2")]
+    r = walkDelta(held.raw)
+    check("refresh: an entry mended on the server is read and forgotten as unread", r.kind = "done" and r.snapshot.items.count() = 2 and r.raw.unread = invalid)
+    world([{ id: LIB1(), items: [good], series: [tv] }], [], {})
+    m.changed = []
+    r = walkDelta(held.raw)
+    check("refresh: an unread entry the server removed is forgotten", r.kind = "done" and r.raw.unread = invalid)
 
     pageSizeTests()
     refreshTests()
