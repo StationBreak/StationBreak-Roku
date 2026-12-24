@@ -18,7 +18,7 @@ function StanLayout() as object
 end function
 
 ' The model of one screen: { art (the picture's name, StanArtFile), headline (an array of one or two lines), baseY (the first headline's baseline), statusY and detailY (their baselines), status, detail }.
-' `channelNumber` (a whole number, or invalid) is only for tuning; `detail` overrides the kind's own detail line when it is a non-empty string (the channel's name, a return time).
+' `channelNumber` (a whole number, or invalid) is only for tuning; `detail` overrides the kind's own detail line when it is a non-empty string (the channel's name, a return time), except for trouble.
 function StanScreenModel(kind as string, channelNumber as dynamic, detail as dynamic) as dynamic
     model = invalid
     if kind = "tuning"
@@ -34,7 +34,7 @@ function StanScreenModel(kind as string, channelNumber as dynamic, detail as dyn
     else if kind = "offAir"
         model = { art: "off-air", headline: ["GONE TO BED"], status: "OFF THE AIR", detail: "" }
     else if kind = "trouble"
-        model = { art: "difficulties", headline: ["WELL, THAT'S", "NOT RIGHT"], status: "TECHNICAL DIFFICULTIES", detail: "" }
+        model = { art: "difficulties", headline: ["WELL, THAT'S", "NOT RIGHT"], status: "TECHNICAL DIFFICULTIES", detail: "PLAYING SOMETHING ELSE SHORTLY" }
     else if kind = "noChannels"
         model = { art: "no-signal", headline: ["NOTHING ON", "THE AIR"], status: "NO CHANNELS YET", detail: "" }
     else if kind = "tooSmall"
@@ -46,7 +46,8 @@ function StanScreenModel(kind as string, channelNumber as dynamic, detail as dyn
     if model = invalid
         return invalid
     end if
-    if type(detail) = "String" or type(detail) = "roString"
+    ' Difficulties keeps Fire's own line whatever is passed: its screen names no channel (the banner does).
+    if kind <> "trouble" and (type(detail) = "String" or type(detail) = "roString")
         if detail <> ""
             model.detail = UCase(detail)
         end if
