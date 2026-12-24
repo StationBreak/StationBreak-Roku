@@ -111,10 +111,10 @@ sub fetch()
             end if
             JfDebugTrace("snap:keep", { reason: keptWord }, invalid)
         end if
-        ' Before the result, for the same reason as the kept write (#366).
-        FirstSyncMark(session.userId)
         ' What LineupTask keys its kept channel answers by (app/LineupKept.bs); none when nothing was encoded.
         current.snapshot.contentDigest = current.raw.digest
+        ' Before the result, for the same reason as the kept write (#366).
+        FirstSyncMark(session.userId)
         m.top.result = JfOk(current.snapshot)
     else
         m.top.result = current.failure
