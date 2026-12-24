@@ -1058,15 +1058,12 @@ function GuideStateOpen(model as object, playingChannelId as dynamic, nowMs as d
     return GuideStateShowing(model, focus)
 end function
 
-' The state when the guide comes back from a channel's About sheet: the focus stays on that channel's column, as Fire keeps the row About was opened from. A channel with no row (or "") opens as usual.
-function GuideStateOpenOn(model as object, channelId as string, playingChannelId as dynamic, nowMs as double) as object
-    for each row in model.rows
-        if row.channelId = channelId
-            focus = GuidePlayingFocus(model, channelId, nowMs)
-            if focus <> invalid then return GuideStateWithChannel(GuideStateShowing(model, focus), true)
-        end if
-    end for
-    return GuideStateOpen(model, playingChannelId, nowMs)
+' The state when the guide comes back from a channel's About sheet: where the viewer left it (`kept`: the cell or channel column, the time window and the top row), with the menu closed, as Fire's guide is under its sheet.
+' A channel that is gone from the rebuilt lineup opens on the playing one (GuideStateRefresh).
+function GuideStateReturned(model as object, kept as object, playingChannelId as dynamic, nowMs as double) as object
+    closed = GuideStateOf(kept.focus, kept.viewportStartMs, kept.firstVisibleRow, false)
+    closed.onChannel = GuideIsOnChannel(kept)
+    return GuideStateRefresh(model, closed, playingChannelId, nowMs)
 end function
 
 ' Whether the focus is on the grid but off the playing channel's cell on air now (cell, not anchor).
