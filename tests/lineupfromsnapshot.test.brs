@@ -203,11 +203,25 @@ sub testCandidateCap()
     again = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { maxCandidates: 3, knownThin: known })
     check("known thin starters: same answer", again.ok and known.count() > 0 and FormatJson(again.value.stats) = FormatJson(made.value.stats) and FormatJson(again.value.thin) = FormatJson(made.value.thin))
     ' Skipping is by the list, not by looking: a number on it is left out though it would qualify.
-    all = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, invalid).value
+    pools = {}
+    keptPools = {}
+    all = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { pools: pools, keep: keptPools }).value
     skip = {}
     skip[all.channels[0].number.toStr()] = true
     less = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { knownThin: skip }).value
     check("a known thin number is not worked out", less.channels[0].number <> all.channels[0].number)
+    ' Kept pools (LineupKept.bs): the same lineup without evaluating them again. FormatJson answers "" for a value it cannot write, so each text is checked to be there.
+    keptAgain = {}
+    second = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { knownPools: ParseJson(FormatJson(pools)), keep: keptAgain }).value
+    check("kept pools: one per qualifying starter", pools.count() = all.stats.qualifying and all.stats.qualifying > 0)
+    for each part in ["channels", "items", "stats"]
+        check("kept pools: same " + part, FormatJson(all[part]) <> "" and FormatJson(second[part]) = FormatJson(all[part]))
+    end for
+    check("kept pools: the stand-in's pools are the same", keptIds(keptPools) <> "" and keptIds(keptAgain) = keptIds(keptPools))
+    for each bad in [[-1], [snapshot.items.count()], ["0"], [1.5], "0", invalid]
+        check("kept pools: a list that does not fit is worked out again " + FormatJson(bad), LineupFromSnapshotKeptPool(snapshot.items, bad) = invalid)
+    end for
+    check("kept pools: a list that fits names the items", LineupFromSnapshotKeptPool(snapshot.items, [1, 0])[0].id = snapshot.items[1].id)
     hidden = [{ id: "starter:saturday-morning", state: "userHidden", numberOverride: invalid }]
     made = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { maxCandidates: 3, choices: hidden })
     check("an empty lineup with a channel switched off: not said to be too small", made.ok and made.value.tooSmall = false)
@@ -652,3 +666,16 @@ sub testStandInKept(snapshot as object, kept as object, lineup as object)
     barred = StandInPoolAnswer(store, request)
     check("an excluded id is never a stand-in", barred.ok and barred.items.count() >= 1 and barred.items[0].id <> answer.items[0].id)
 end sub
+
+' The pools of a stand-in store as text: each channel and its entries' ids, in order (the entries themselves are shared between channels).
+function keptIds(store as object) as string
+    out = []
+    for each id in store
+        ids = [id]
+        for each entry in store[id].entries
+            ids.push(entry.id)
+        end for
+        out.push(ids.join(","))
+    end for
+    return out.join(";")
+end function

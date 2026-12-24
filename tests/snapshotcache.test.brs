@@ -216,6 +216,16 @@ sub Main()
     check("thin: no fingerprint keeps and reads nothing", not LineupKeptWrite(section, registry, invalid, [1]) and LineupKeptRead(section, invalid) = invalid)
     registry.space = 100
     check("thin: a full registry keeps the old answer", not LineupKeptWrite(section, registry, print1, [1, 2, 3]) and LineupKeptRead(section, print1).count() = 2)
+
+    ' ---- The kept pools ----
+    files = fakeIo()
+    check("pools: nothing kept is a miss", LineupKeptPoolsRead(files, print1) = invalid)
+    check("pools: kept and read back", LineupKeptPoolsWrite(files, print1, { "3": [0, 2] }) and LineupKeptPoolsRead(files, print1).lookup("3").count() = 2)
+    check("pools: another fingerprint misses", LineupKeptPoolsRead(files, print1 + "x") = invalid and LineupKeptPoolsRead(files, invalid) = invalid and not LineupKeptPoolsWrite(files, invalid, {}))
+    files.files[LineupKeptPoolsPath()] = left(files.files[LineupKeptPoolsPath()], 20)
+    check("pools: a cut-short file is a miss", LineupKeptPoolsRead(files, print1) = invalid)
+    SnapshotCacheFileClear(files)
+    check("pools: sign-out clears the file", files.files.count() = 0)
     check("file: only the real name is left", io.files.count() = 1 and io.files.doesExist(SnapshotCachePath()))
     read = SnapshotCacheFileRead(io, key)
     check("file: read gives the lists back", read.ok = true and sameText(read.items, raw.items))

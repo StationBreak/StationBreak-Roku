@@ -284,9 +284,9 @@ end function
 ' The lineup
 
 function LineupFromSnapshotOptions(options as dynamic) as object
-    out = { maxChannels: LineupFromSnapshotMaxChannels(), maxCandidates: LineupFromSnapshotMaxCandidates(), maxBlocksPerDay: LineupFromSnapshotMaxBlocksPerDay(), budgetMs: LineupFromSnapshotBudgetMs(), timer: invalid, choices: [], keep: invalid, household: true, knownThin: invalid }
+    out = { maxChannels: LineupFromSnapshotMaxChannels(), maxCandidates: LineupFromSnapshotMaxCandidates(), maxBlocksPerDay: LineupFromSnapshotMaxBlocksPerDay(), budgetMs: LineupFromSnapshotBudgetMs(), timer: invalid, choices: [], keep: invalid, household: true, knownThin: invalid, knownPools: invalid, pools: invalid }
     if type(options) = "roAssociativeArray"
-        for each key in ["maxChannels", "maxCandidates", "maxBlocksPerDay", "budgetMs", "timer", "choices", "keep", "household", "knownThin"]
+        for each key in ["maxChannels", "maxCandidates", "maxBlocksPerDay", "budgetMs", "timer", "choices", "keep", "household", "knownThin", "knownPools", "pools"]
             if options.doesExist(key)
                 out[key] = options[key]
             end if
@@ -299,6 +299,13 @@ function LineupFromSnapshotOptions(options as dynamic) as object
     end if
     out.choices = checked
     return out
+end function
+
+function LineupFromSnapshotKnownPool(opts as object, recipe as object) as dynamic
+    if opts.knownPools = invalid
+        return invalid
+    end if
+    return opts.knownPools.lookup(recipe.number.toStr())
 end function
 
 ' One starter that qualified: its recipe and rules, the pool's scheduler items and the settings.
@@ -320,7 +327,8 @@ function LineupFromSnapshotQualify(recipe as object, serverId as string, utcOffs
 end function
 
 ' As LineupFromSnapshotQualify (household on); with `household` false the household's collection sources are dropped; with `chosen` (the viewer switched it on) a starter whose pool is too thin is kept: it airs what it has.
-function LineupFromSnapshotQualifyOr(recipe as object, serverId as string, utcOffsetMinutes as integer, collections as object, names as object, snapshot as object, details as dynamic, chosen as boolean, household as boolean, tiers = invalid as dynamic) as dynamic
+' `known` is this starter's kept pool, as indices into snapshot.items (LineupKept.bs): it qualified with exactly these, so the pool is not evaluated again.
+function LineupFromSnapshotQualifyOr(recipe as object, serverId as string, utcOffsetMinutes as integer, collections as object, names as object, snapshot as object, details as dynamic, chosen as boolean, household as boolean, tiers = invalid as dynamic, known = invalid as dynamic) as dynamic
     resolved = RecipeResolverResolve(recipe, serverId, utcOffsetMinutes, collections, names)
     if not resolved.ok
         return invalid
@@ -333,22 +341,59 @@ function LineupFromSnapshotQualifyOr(recipe as object, serverId as string, utcOf
             return invalid
         end if
     end if
-    pool = PoolEvaluateUnder(rules, snapshot, KidStatusPolicyOfRecipe(recipe), tiers)
-    if not pool.ok
-        ' A pool that cannot be worked out is empty; never a looser policy.
-        return invalid
-    end if
     made = SchedSettingsOfRules(rules)
     if not made.ok
         return invalid
     end if
-    if not chosen and SchedAirableRuntimeMs(pool.value.items, made.value) < LineupMinAirableRuntimeMsOf(LineupFromSnapshotBarOf(recipe))
-        return invalid
+    poolItems = LineupFromSnapshotKeptPool(snapshot.items, known)
+    if poolItems = invalid
+        pool = PoolEvaluateUnder(rules, snapshot, KidStatusPolicyOfRecipe(recipe), tiers)
+        if not pool.ok
+            ' A pool that cannot be worked out is empty; never a looser policy.
+            return invalid
+        end if
+        poolItems = pool.value.items
+        if not chosen and SchedAirableRuntimeMs(poolItems, made.value) < LineupMinAirableRuntimeMsOf(LineupFromSnapshotBarOf(recipe))
+            return invalid
+        end if
     end if
     entries = []
-    dayItems = LineupFromSnapshotDayItems(pool.value.items, details, entries)
+    dayItems = LineupFromSnapshotDayItems(poolItems, details, entries)
     return { recipe: recipe, rules: rules, settings: made.value, dayItems: dayItems, entries: entries }
 end function
+
+' The entries of `items` at the indices `known` names; invalid (work the pool out) when there is no list or one is not an index of `items`.
+function LineupFromSnapshotKeptPool(items as object, known as dynamic) as dynamic
+    if type(known) <> "roArray"
+        return invalid
+    end if
+    out = []
+    for each at in known
+        if not PoolIsWhole(at)
+            return invalid
+        end if
+        if at < 0 or at >= items.count()
+            return invalid
+        end if
+        out.push(items[at])
+    end for
+    return out
+end function
+
+' Puts each qualified starter's pool into `pools` as { "<recipe number>": [indices into `items`] }, for LineupKept.bs.
+sub LineupFromSnapshotPoolsOf(qualified as object, items as object, pools as object)
+    indexOf = {}
+    for i = 0 to items.count() - 1
+        indexOf[items[i].id] = i
+    end for
+    for each starter in qualified
+        indices = []
+        for each entry in starter.entries
+            indices.push(indexOf[entry.id])
+        end for
+        pools[starter.recipe.number.toStr()] = indices
+    end for
+end sub
 
 ' The lineup at nowMs (see the top of the file). `snapshot` is trusted only as far as PoolSnapshotOf makes it; a snapshot that is not an
 ' object with items, series and collections is { ok: false }.
@@ -435,7 +480,7 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
             exit for
         end if
         stats.considered = stats.considered + 1
-        found = LineupFromSnapshotQualifyOr(recipe, serverId, utcOffsetMinutes, collections, names, snapshot, details, true, opts.household, tiers)
+        found = LineupFromSnapshotQualifyOr(recipe, serverId, utcOffsetMinutes, collections, names, snapshot, details, true, opts.household, tiers, LineupFromSnapshotKnownPool(opts, recipe))
         if found <> invalid
             found.number = LineupFromSnapshotNumberOf(choices, recipe)
             qualified.push(found)
@@ -468,7 +513,7 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
             known = opts.knownThin.doesExist(recipe.number.toStr())
         end if
         if not known
-            found = LineupFromSnapshotQualifyOr(recipe, serverId, utcOffsetMinutes, collections, names, snapshot, details, false, opts.household, tiers)
+            found = LineupFromSnapshotQualifyOr(recipe, serverId, utcOffsetMinutes, collections, names, snapshot, details, false, opts.household, tiers, LineupFromSnapshotKnownPool(opts, recipe))
         end if
         if found <> invalid
             found.number = LineupFromSnapshotNumberOf(choices, recipe)
@@ -479,6 +524,9 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
         end if
     end for
     stats.qualifying = qualified.count()
+    if opts.pools <> invalid
+        LineupFromSnapshotPoolsOf(qualified, snapshot.items, opts.pools)
+    end if
     lapMs = JfDebugClockMs(opts.timer) - candidatesAt
     lapCount = stats.considered
     JfDebugTrace("ms:lineup:candidates", invalid, lapMs)
