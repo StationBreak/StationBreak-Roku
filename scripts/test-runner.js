@@ -7428,10 +7428,17 @@ section("6q component script closure", () => {
       : (new RegExp(`${name}="([^"]*)"`).exec(tag[0]) || [])[1];
   // The label sits inside the sheet; GuideSettingsLayout gives it a row of its own under Update library (6b checks the places).
   // The help well starts under the lowest row (6b: User guide at 660 with the sync line shown, 68 tall) and ends above the hints.
-  const helpTop = boxOf("settingsHelp").top;
+  const boxOf = (id) => {
+    const tag = new RegExp(`<[A-Za-z]+ id="${id}"[^>]*>`).exec(overlayXml);
+    const at = (attrOf(tag, "translation") || "")
+      .replace(/[\[\]\s]/g, "")
+      .split(",")
+      .map(Number);
+    return { top: at[1], height: Number(attrOf(tag, "height") || 0) };
+  };
+  const help = boxOf("settingsHelp");
   const helpOk =
-    helpTop >= 660 + 68 &&
-    helpTop + boxOf("settingsHelp").height <= boxOf("hints").top;
+    help.top >= 660 + 68 && help.top + help.height <= boxOf("hints").top;
   const syncLineLabelOk =
     helpOk &&
     lineLabel !== null &&
