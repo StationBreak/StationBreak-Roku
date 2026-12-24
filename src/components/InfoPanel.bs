@@ -95,7 +95,9 @@ sub onMeasure()
     measure()
     ' A label whose text was just set may not report its height yet: measure again a few times so a long overview still scrolls.
     m.tries = m.tries + 1
-    if InfoPanelMeasureAgain(Len(m.overview.text), Int(m.overview.boundingRect().height), Int(m.lineProbe.boundingRect().height), m.tries, 5)
+    ' The title too: with no overview it is the only thing waited for, and a second line not yet counted would sit on the row below.
+    titleUnmeasured = Int(m.title.boundingRect().height) <= 0 and m.tries < 5
+    if titleUnmeasured or InfoPanelMeasureAgain(Len(m.overview.text), Int(m.overview.boundingRect().height), Int(m.lineProbe.boundingRect().height), m.tries, 5)
         m.measureTimer.control = "stop"
         m.measureTimer.control = "start"
     end if
