@@ -14,9 +14,25 @@ sub frame(shown as boolean, width as integer)
     onFrame()
 end sub
 
+' A node that keeps what is observed on it.
+function fakeNode() as object
+    return { observed: {}, text: "", observeField: sub(field, handler)
+            m.observed[field] = handler
+        end sub, observeFieldScoped: sub(field, handler)
+            m.observed[field] = handler
+        end sub }
+end function
+
 sub main()
     m.total = 0
     m.failed = 0
+    m.top = fakeNode()
+    m.top.nodes = { signOff: fakeNode(), clock: fakeNode(), clockTick: fakeNode() }
+    m.top.findNode = function(id)
+        return m.nodes[id]
+    end function
+    init()
+    check("showing and resizing redraw the corner, and the tick reads the time", m.top.observed["visible"] = "onFrame" and m.top.observed["width"] = "onFrame" and m.clockTick.observed["fire"] = "showTime" and m.signOff.text = "StationBreak")
     m.top = { visible: false, width: 0 }
     m.signOff = { visible: false }
     m.clock = { visible: false, text: "" }
@@ -37,6 +53,5 @@ sub main()
     check("the guide's corner window has neither, and the clock stops", not m.signOff.visible and not m.clock.visible and m.clockTick.control = "stop")
     frame(false, 1920)
     check("hidden, it stays stopped", not m.clock.visible and m.clockTick.control = "stop")
-    check("Fire's sign-off", StanSignOff() = "StationBreak")
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub
