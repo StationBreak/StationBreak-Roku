@@ -4820,14 +4820,19 @@ section("7s sign-in password gate", () => {
           )
         : path.join(staging, "source", `${m[1]}.brs`),
     );
-    files.push(
-      cut(
-        "components/SignInScene.brs",
-        ["startTask", "askText", "choose", "appIdentity"],
-        "signin.scene.brs",
-      ),
-      path.join(root, "tests", "signinpassword.test.brs"),
+    const scene = cut(
+      "components/SignInScene.brs",
+      ["startTask", "askText", "choose", "appIdentity"],
+      "signin.scene.brs",
     );
+    // The one node signOut makes cannot be made here.
+    fs.writeFileSync(
+      scene,
+      fs
+        .readFileSync(scene, "utf-8")
+        .replace('CreateObject("roSGNode", "KeptClearTask")', "{}"),
+    );
+    files.push(scene, path.join(root, "tests", "signinpassword.test.brs"));
     // SignedInScene's key handler alone, renamed so that it can sit beside SignInScene's.
     const signedInKey = path.join(root, "out", "tests", "signedin.key.brs");
     fs.writeFileSync(

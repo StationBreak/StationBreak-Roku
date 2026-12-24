@@ -400,6 +400,18 @@ sub main()
     check("a failed clear keeps its own message", m.typed = "")
 
     reset(release, "https", "media.example.com")
+    askAddress()
+    m.session = { address: m.address }
+    m.global = {}
+    m.store = { delete: function(key)
+            return true
+        end function, flush: function()
+            return true
+        end function }
+    sessionExpired()
+    check("the stored address is read before the sign-out forgets it", m.session = invalid and m.typed = "https://media.example.com:8096" and m.serverError.visible)
+
+    reset(release, "https", "media.example.com")
     m.continueButton = fakeButton()
     m.switchButton = fakeButton()
     check("Signed in: right goes to Switch user", signedInKey("right", true) and m.switchButton.focused)
