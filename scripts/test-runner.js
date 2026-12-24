@@ -9564,7 +9564,7 @@ const sectionWeights = {
   "9w pause and seek on a live channel": 1,
   "4r2 viewer channel choices": 1,
   "4n8 lineup edits": 145,
-  "4n9 channels model": 225,
+  "4n9 channels model": 227,
   "9r playback reporting watch ledger": 1,
   "9s playback reporting worker": 1,
   "4ze paused place": 1,

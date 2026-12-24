@@ -636,6 +636,8 @@ sub ChannelsTestTexts()
     ChannelsCheckText(ChannelsChoiceText("changeNumber"), "Change number", "the change number choice")
     ChannelsCheckText(ChannelsChoiceText("defaultNumber"), "Default number", "the default number choice")
     ChannelsCheckText(ChannelsChoiceText("cancel"), "Cancel", "the cancel choice")
+    ChannelsCheckText(ChannelPropertiesBackText(true), "Back  Return to the guide", "the guide's sheet goes back to the guide")
+    ChannelsCheckText(ChannelPropertiesBackText(false), "Back  Return to Channels", "the list's sheet goes back to the list")
     ChannelsCheckText(ChannelsChoiceText("confirm"), "", "the confirm choice is the panel's own label")
     ChannelsCheckText(ChannelsChoiceText("nope"), "", "an unknown choice says nothing")
 

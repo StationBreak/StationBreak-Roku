@@ -1248,6 +1248,14 @@ end function
 ' What a channel is and whether it is on the air, in Fire's words: the lines at the top and the bottom of the sheet. "What it plays" and
 ' "How it runs" come from the rules' description, which waits on the engine catch-up (#256).
 
+' The sheet's way back, in Fire's words: to the guide when its About opened the sheet, else to the list.
+function ChannelPropertiesBackText(fromGuide as boolean) as string
+    if fromGuide
+        return "Back  Return to the guide"
+    end if
+    return "Back  Return to Channels"
+end function
+
 ' "CHANNEL 7", or "NOT NUMBERED" for a channel with no number.
 function ChannelPropertiesNumberText(row as object) as string
     number = row.lookup("number")

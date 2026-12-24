@@ -102,7 +102,9 @@ sub render(view as dynamic)
         if view.panel.digits <> invalid
             m.hints.text = "Up/Down  Change digit     Left/Right  Move     OK  Set number     Back  Cancel"
         else
-            m.hints.text = "OK  Choose     Back  Cancel"
+            back = view.panel.lookup("back")
+            if back = invalid then back = "Back  Cancel"
+            m.hints.text = "OK  Choose     " + back
         end if
     else
         m.hints.text = "OK  Select     Back  Close"
