@@ -4907,7 +4907,7 @@ section("6 demo lineup", () => {
 });
 
 section("6b guide model", () => {
-  runUiTest("guide model", "guidemodel.test.brs", 461);
+  runUiTest("guide model", "guidemodel.test.brs", 462);
 });
 
 // 6c. The Jellyfin playback content and the "what to play now" decisions (src/source/playback/). It uses StrictId from the core and
@@ -8696,6 +8696,19 @@ section("6q component script closure", () => {
     "a transport key is decided somewhere other than LiveTransportKeyRoute, or the release of a step key is decided from the transport's state or lacks the press's guards",
   );
   // The empty guide says Fire's words (GuideEmptyText), not a literal of its own.
+  record(
+    "the guide comes back from About where it was: the state is kept on the about action, the close to the guide asks for it, and one open uses it",
+    /if outcome\.action\.kind = "about" then m\.kept = m\.state\s+m\.state = outcome\.state/.test(
+      strip("GuideOverlay.bs"),
+    ) &&
+      /if m\.top\.returning and m\.kept <> invalid\s+m\.state = GuideStateReturned\(m\.top\.model, m\.kept, [^\n]*\n\s+else\s+m\.state = GuideStateOpen\([^\n]*\n\s+end if\s+m\.top\.returning = false/.test(
+        strip("GuideOverlay.bs"),
+      ) &&
+      /if effect\.lookup\("toGuide"\) = true\s+m\.guide\.returning = true\s+openGuide\(\)/.test(
+        subOf(scene, "onChannelsEffect"),
+      ),
+    "the guide does not keep its state for the About sheet, or does not return to it",
+  );
   record(
     "the guide overlay's empty-grid text is GuideEmptyText(), not a literal",
     /GuideEmptyText\(\)/.test(strip("GuideOverlay.bs")) &&

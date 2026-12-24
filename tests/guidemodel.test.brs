@@ -358,6 +358,28 @@ sub main()
     wasAt = GuideStateOpen(demoModel, "synthetic-channel-3", demoNow)
     wasAt = GuideStateKey(demoModel, wasAt, "down", "synthetic-channel-3", demoNow).state
     wasAt = GuideStateWithChannel(wasAt, true)
+    ' A taller grid than the five rows shown, left scrolled down and two time columns later.
+    tall = { originMs: demoModel.originMs, endMs: demoModel.endMs, rows: [] }
+    for copy = 0 to 2
+        for each row in demoModel.rows
+            cells = []
+            for each cell in row.cells
+                moved = {}
+                moved.append(cell)
+                moved.channelId = row.channelId + copy.toStr()
+                cells.push(moved)
+            end for
+            tall.rows.push({ channelId: row.channelId + copy.toStr(), number: row.number, name: row.name, cells: cells })
+        end for
+    end for
+    scrolled = GuideStateShowing(tall, GuidePlayingFocus(tall, tall.rows[8].channelId, demoNow))
+    scrolled.firstVisibleRow = 6
+    scrolled.viewportStartMs = tall.originMs + 2# * GuideSlotMs()
+    for each cell in tall.rows[8].cells
+        if cell.startMs <= scrolled.viewportStartMs and scrolled.viewportStartMs < cell.endMs then scrolled.focus = { channelId: cell.channelId, cellStartMs: cell.startMs, anchorMs: scrolled.viewportStartMs }
+    end for
+    again = GuideStateReturned(tall, scrolled, "synthetic-channel-30", demoNow)
+    check("about return: a scrolled grid keeps its top row and time window", again.firstVisibleRow = 6 and again.viewportStartMs = scrolled.viewportStartMs and again.focus.cellStartMs = scrolled.focus.cellStartMs)
     wasAt.onMenu = true
     back = GuideStateReturned(demoModel, wasAt, "synthetic-channel-3", demoNow)
     check("about return: the same column, row and window, the menu closed", GuideIsOnChannel(back) and back.focus.channelId = wasAt.focus.channelId and back.focus.channelId <> "synthetic-channel-3" and back.firstVisibleRow = wasAt.firstVisibleRow and back.viewportStartMs = wasAt.viewportStartMs and not back.onMenu)
