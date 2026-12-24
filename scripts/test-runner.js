@@ -3352,21 +3352,6 @@ section("4zl3 library pick stan", () => {
   );
 });
 
-section("4zl9 library pick step", () => {
-  const picker = fs.readFileSync(
-    path.join(root, "src", "components", "LibraryPickerScene.bs"),
-    "utf-8",
-  );
-  record(
-    "#262: the first library pick shows its step, the Libraries screen from the guide does not",
-    /m\.stepMarker\.text = LibraryPickerStepMarker\(\)/.test(picker) &&
-      /m\.stepMarker\.visible = checking and m\.top\.mode <> LibraryPickerModeChange\(\)/.test(
-        picker,
-      ),
-    "the picker no longer draws the step, or draws it on the change screen",
-  );
-});
-
 // The setup screens' headless runs (4zl): `files` cuts what it needs and names the scripts for brs; the test's DONE line must show no failure and pass `enough`.
 function runSetupBrs(label, files, enough) {
   try {
@@ -3423,6 +3408,41 @@ section("4zl8 library cheer", () => {
       ];
     },
     (ran) => ran === 6,
+  );
+});
+
+// 262. The library pick's step marker, run: render cut from the compiled scene.
+section("4zl9 library pick step", () => {
+  runSetupBrs(
+    "library pick step",
+    (staging) => {
+      const scene = fs.readFileSync(
+        path.join(staging, "components", "LibraryPickerScene.brs"),
+        "utf-8",
+      );
+      if (
+        !/m\.stepMarker\.text = LibraryPickerStepMarker\(\)/.test(scene) ||
+        !/m\.stepMarker = m\.top\.findNode\("step"\)/.test(scene)
+      )
+        throw new Error("the step marker's label or words are not wired");
+      return [
+        // The scene's own library scripts, so the model can run.
+        ...[
+          ...fs
+            .readFileSync(
+              path.join(root, "src", "components", "LibraryPickerScene.xml"),
+              "utf-8",
+            )
+            .matchAll(/pkg:\/source\/([\w/]+)\.bs/g),
+        ].map((m) => path.join(staging, "source", `${m[1]}.brs`)),
+        writeCut(
+          "librarystep.scene.brs",
+          scene.match(/^sub render\(\)[\s\S]*?^end sub$/m)[0],
+        ),
+        path.join(root, "tests", "librarystep.test.brs"),
+      ];
+    },
+    (ran) => ran === 4,
   );
 });
 
