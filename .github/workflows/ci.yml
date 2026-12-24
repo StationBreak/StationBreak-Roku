@@ -75,6 +75,12 @@ jobs:
       - name: Test the review verdict script
         run: bash .github/scripts/review-verdict.test.sh
 
+      - name: Test the automatic review scripts
+        run: |
+          bash .github/scripts/pr-review-collect.test.sh
+          bash .github/scripts/pr-review-run.test.sh
+          bash .github/scripts/pr-review-post.test.sh
+
       - name: Test the pre-push hook and check
         run: |
           bash scripts/pre-push-hook.test.sh
