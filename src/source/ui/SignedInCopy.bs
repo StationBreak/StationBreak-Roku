@@ -1,10 +1,13 @@
 ' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
 
 ' The words of the Signed-in screen (#262), pure. Fire: feature/onboarding/.../libraries/SignedInScreen.kt, strings signed_in_*. Fire names the user ("Signed in as X") or the server ("Signed in to X") when it
-' has the name; the stored Roku session holds neither, so this channel says the plain line (Fire's signed_in_plain). The screen is reached by Back from the first library pick, as Fire's is.
+' has the name; the stored Roku session holds neither, but the library pick's route carries the server's (shown, never logged), else this says the plain line (Fire's signed_in_plain). The screen is reached by Back from the first library pick, as Fire's is.
 
-' Fire: signed_in_plain.
-function SignedInTitle() as string
+' Fire: signed_in_to, or signed_in_plain with no name.
+function SignedInTitle(serverName = "" as string) as string
+    if serverName <> ""
+        return "Signed in to " + serverName
+    end if
     return "Signed in"
 end function
 

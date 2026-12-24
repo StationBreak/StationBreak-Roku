@@ -8,14 +8,14 @@ sub init()
     m.stan.visible = false
     m.stan.cue = "signedIn"
     m.top.observeFieldScoped("visible", "onSceneShown")
-    m.title.text = SignedInTitle()
     m.continueButton.text = SignedInContinue()
     m.switchButton.text = SignedInSwitchUser()
     m.continueButton.observeField("buttonSelected", "onContinue")
     m.switchButton.observeField("buttonSelected", "onSwitch")
 end sub
 
-sub show()
+sub show(serverName as string)
+    m.title.text = SignedInTitle(serverName)
     m.top.visible = true
     m.top.asking = true
     m.continueButton.setFocus(true)
