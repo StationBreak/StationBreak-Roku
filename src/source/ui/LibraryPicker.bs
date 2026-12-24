@@ -419,3 +419,17 @@ function LibraryPickerRowsPlan(rows as object, shownIds as object, inPlace as bo
     end if
     return "reassign"
 end function
+
+' Stan's cue on the library pick (Fire's librariesCue) for a phase above; `cheering` for the 2 s after the screen first shows.
+function StanLibrariesCue(phase as string, cheering as boolean) as string
+    if phase = LibraryPickerPhaseLoading() or phase = LibraryPickerPhaseSaving()
+        return "librariesBusy"
+    else if phase = LibraryPickerPhaseNoLibraries() or phase = LibraryPickerPhaseLoadFailed()
+        return "librariesEmpty"
+    else if phase = LibraryPickerPhaseSaveFailed()
+        return "shrug"
+    else if cheering
+        return "librariesIn"
+    end if
+    return "librariesChoosing"
+end function

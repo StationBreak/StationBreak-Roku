@@ -3350,6 +3350,48 @@ section("4zl3 library pick stan", () => {
   );
 });
 
+// 337. The library pick's cheer, run: cut from the compiled scene.
+section("4zl8 library cheer", () => {
+  const staging = path.join(root, "out", ".roku-deploy-staging");
+  try {
+    const scene = fs.readFileSync(
+      path.join(staging, "components", "LibraryPickerScene.brs"),
+      "utf-8",
+    );
+    const cut = path.join(root, "out", "tests", "librarycheer.scene.brs");
+    fs.mkdirSync(path.dirname(cut), { recursive: true });
+    fs.writeFileSync(
+      cut,
+      ["onCheerDone", "drawStan"]
+        .map(
+          (name) =>
+            scene.match(
+              new RegExp(`^sub ${name}\\(\\)[\\s\\S]*?^end sub$`, "m"),
+            )[0],
+        )
+        .join("\n"),
+    );
+    const out = execFileSync(
+      path.join(root, "node_modules", ".bin", "brs"),
+      [
+        path.join(staging, "source", "ui", "LibraryPicker.brs"),
+        cut,
+        path.join(root, "tests", "librarycheer.test.brs"),
+      ],
+      { cwd: root, encoding: "utf-8" },
+    );
+    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+    const ok = done !== null && done[1] === "3" && done[2] === "0";
+    record("library cheer", ok, ok ? "" : out.trim().slice(0, 2000));
+  } catch (e) {
+    record(
+      "library cheer",
+      false,
+      `${e.stdout ?? ""}${e.message}`.slice(0, 2000),
+    );
+  }
+});
+
 // 357. The flag-to-screen choice of an empty signed-in lineup, run: cut from the compiled LiveScene, which cannot run headlessly as a whole.
 section("4zl4 empty lineup screen", () => {
   const staging = path.join(root, "out", ".roku-deploy-staging");
@@ -9517,6 +9559,7 @@ const sectionWeights = {
   "4zl5 library row": 1,
   "4zl6 stan host wake": 1,
   "4zl7 setup stan hides": 1,
+  "4zl8 library cheer": 1,
   "7m jellyfin quick connect flow": 2,
   "7k debug sign-in is off by default": 1,
   "7l jellyfin snapshot fetch": 37,
