@@ -17,6 +17,11 @@ function SnapshotCacheNewPath() as string
     return "cachefs:/stationbreak-snapshot.new"
 end function
 
+' Each qualified starter's pool over the kept library (app/LineupKept.bs).
+function LineupKeptPoolsPath() as string
+    return "cachefs:/stationbreak-pools.json"
+end function
+
 ' The real file system as an `io`: roFileSystem (Exists, Stat, Delete, Rename) with ReadAsciiFile and WriteAsciiFile.
 function SnapshotCacheDeviceIo() as object
     return {
@@ -54,9 +59,9 @@ function SnapshotCacheDeviceIo() as object
     }
 end function
 
-' Forgets what is kept (sign-out, a changed choice): both files.
+' Forgets what is kept (sign-out, a changed choice): every file.
 sub SnapshotCacheFileClear(io as object)
-    for each path in [SnapshotCachePath(), SnapshotCacheNewPath()]
+    for each path in [SnapshotCachePath(), SnapshotCacheNewPath(), LineupKeptPoolsPath()]
         if io.exists(path)
             io.remove(path)
         end if

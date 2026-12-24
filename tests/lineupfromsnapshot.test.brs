@@ -203,11 +203,23 @@ sub testCandidateCap()
     again = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { maxCandidates: 3, knownThin: known })
     check("known thin starters: same answer", again.ok and known.count() > 0 and FormatJson(again.value.stats) = FormatJson(made.value.stats) and FormatJson(again.value.thin) = FormatJson(made.value.thin))
     ' Skipping is by the list, not by looking: a number on it is left out though it would qualify.
-    all = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, invalid).value
+    pools = {}
+    keptPools = {}
+    all = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { pools: pools, keep: keptPools }).value
     skip = {}
     skip[all.channels[0].number.toStr()] = true
     less = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { knownThin: skip }).value
     check("a known thin number is not worked out", less.channels[0].number <> all.channels[0].number)
+    ' Kept pools (LineupKept.bs): the same lineup without evaluating them again.
+    keptAgain = {}
+    second = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { knownPools: ParseJson(FormatJson(pools)), keep: keptAgain }).value
+    check("kept pools: one per qualifying starter", pools.count() = all.stats.qualifying and all.stats.qualifying > 0)
+    check("kept pools: same channels, items and stats", FormatJson(second.channels) = FormatJson(all.channels) and FormatJson(second.items) = FormatJson(all.items) and FormatJson(second.stats) = FormatJson(all.stats))
+    check("kept pools: the stand-in's pools are the same", FormatJson(keptAgain) = FormatJson(keptPools))
+    for each bad in [[-1], [snapshot.items.count()], ["0"], [1.5], "0", invalid]
+        check("kept pools: a list that does not fit is worked out again " + FormatJson(bad), LineupFromSnapshotKeptPool(snapshot.items, bad) = invalid)
+    end for
+    check("kept pools: a list that fits names the items", LineupFromSnapshotKeptPool(snapshot.items, [1, 0])[0].id = snapshot.items[1].id)
     hidden = [{ id: "starter:saturday-morning", state: "userHidden", numberOverride: invalid }]
     made = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { maxCandidates: 3, choices: hidden })
     check("an empty lineup with a channel switched off: not said to be too small", made.ok and made.value.tooSmall = false)
@@ -473,7 +485,7 @@ sub testLineup()
     check("every row has cells", cells)
     check("the window opens at 22:00 and spans 7 hours", model.originMs = midnight + 79200000# and model.endMs = model.originMs + 25200000#)
     first = model.rows[0].cells[0]
-    check("the first cell is a programme that holds the half hour of now", first.kind = "program" and first.shownStartMs <= model.originMs and first.endMs > model.originMs)
+    check("the first cell is a programme that holds the half hour of now", all.kind = "program" and all.shownStartMs <= model.originMs and all.endMs > model.originMs)
     onAir = GuideWhatsOn(lineup.channels[0], nowMs)
     check("what's on at now is a programme", type(onAir) = "roAssociativeArray" and onAir.item <> invalid)
     check("the flipping order is every channel, by number", GuideFlipOrder(lineup).count() = 5)
@@ -619,8 +631,8 @@ sub testStandInKept(snapshot as object, kept as object, lineup as object)
     ' By reference: a change made to the snapshot's entry afterwards is seen through the pool (a copy would not see it).
     pool = kept[lineup.channels[0].id]
     first = pool.entries[0]
-    byId[first.id].standInMark = 7
-    check("a pool entry is the snapshot's own entry, not a copy", first.standInMark = 7)
+    byId[all.id].standInMark = 7
+    check("a pool entry is the snapshot's own entry, not a copy", all.standInMark = 7)
 
     ' The answer over the real pool: the whole pool, never a title outside it, never an excluded one, the same twice, with the hashes reused the second time (the store is the one a lineup run holds).
     store = StandInPoolStoreNew()

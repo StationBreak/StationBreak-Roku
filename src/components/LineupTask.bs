@@ -83,19 +83,25 @@ sub build()
             fresh = StandInPoolStoreNew()
             ' Debug builds: ms:task:engine is the whole LineupFromSnapshot call (its phases are ms:lineup:* from inside it, read off this task's clock).
             engineClock = CreateObject("roTimespan")
-            ' The starters these inputs left too thin before (LineupKept.bs): skipped. Only a real library has a fingerprint.
+            ' What these inputs gave before (LineupKept.bs): the starters that were too thin are skipped, the others' pools are not evaluated again. Only a real library has a fingerprint.
             fingerprint = invalid
             keptSection = invalid
             known = invalid
+            knownPools = invalid
+            pools = invalid
             if type(snapshot) = "roAssociativeArray"
                 version = CreateObject("roAppInfo").getVersion()
                 fingerprint = LineupKeptFingerprint(SnapshotCacheDeviceIo(), snapshot.contentDigest, version, serverId, choicesUserId(source), offset, ViewerChoicesEncode(choices), household)
                 if fingerprint <> invalid
                     keptSection = CreateObject("roRegistrySection", LineupKeptSectionName())
                     known = LineupKeptRead(keptSection, fingerprint)
+                    knownPools = LineupKeptPoolsRead(SnapshotCacheDeviceIo(), fingerprint)
+                    if knownPools = invalid
+                        pools = {}
+                    end if
                 end if
             end if
-            made = LineupFromSnapshot(snapshot, serverId, nowMs, offset, { timer: clock, choices: choices, keep: fresh.channels, household: household, knownThin: known })
+            made = LineupFromSnapshot(snapshot, serverId, nowMs, offset, { timer: clock, choices: choices, keep: fresh.channels, household: household, knownThin: known, knownPools: knownPools, pools: pools })
             engineMs = JfDebugClockMs(engineClock)
             JfDebugTrace("ms:task:engine", invalid, engineMs)
             if not made.ok
@@ -127,6 +133,9 @@ sub build()
             if made.ok
                 if fingerprint <> invalid and not made.value.stats.truncated
                     LineupKeptWrite(keptSection, CreateObject("roRegistry"), fingerprint, made.value.stats.thinNumbers)
+                    if pools <> invalid
+                        LineupKeptPoolsWrite(SnapshotCacheDeviceIo(), fingerprint, pools)
+                    end if
                 end if
                 lineup = made.value
                 stats = made.value.stats

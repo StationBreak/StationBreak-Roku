@@ -6,7 +6,11 @@
 '
 ' THE FINGERPRINT covers everything a starter's answer depends on: the app's version (catalog and rules), the library's content (SnapshotCacheContentDigest), the
 ' server and user, the clock's offset, the viewer's channel choices and "Use my collections". Any difference is a miss. One slot: the last account and library.
-' The value is "thin 1", the fingerprint and the numbers, one line each. Needs platform/RegistryBudget.bs. Nothing here prints or logs.
+' The value is "thin 1", the fingerprint and the numbers, one line each.
+'
+' THE POOLS of the starters that did qualify are kept under the same fingerprint, so a relaunch or a half-hour rebuild does not evaluate them again. They are too big for
+' the registry, so they go in a cachefs:/ file beside the kept library, as indices into the snapshot's items (the fingerprint covers their content and so their order).
+' Needs platform/RegistryBudget.bs and platform/SnapshotCacheFile.bs. Nothing here prints or logs.
 
 function LineupKeptSectionName() as string
     return "stationbreak-lineup"
@@ -61,4 +65,31 @@ function LineupKeptWrite(section as object, registry as dynamic, fingerprint as 
         return true
     end if
     return RegistrySlotWriteIn(section, registry, LineupKeptSlot(), value)
+end function
+
+' The kept pools for `fingerprint`, as { "<number>": [indices] }; invalid when nothing is kept for it.
+function LineupKeptPoolsRead(io as object, fingerprint as dynamic) as dynamic
+    path = LineupKeptPoolsPath()
+    if fingerprint = invalid or not io.exists(path)
+        return invalid
+    end if
+    root = ParseJson(io.read(path))
+    if type(root) <> "roAssociativeArray"
+        return invalid
+    end if
+    if not PoolIsText(root.fp) or type(root.pools) <> "roAssociativeArray"
+        return invalid
+    end if
+    if root.fp <> fingerprint
+        return invalid
+    end if
+    return root.pools
+end function
+
+' A cut-short write does not parse, so it reads as a miss.
+function LineupKeptPoolsWrite(io as object, fingerprint as dynamic, pools as object) as boolean
+    if fingerprint = invalid
+        return false
+    end if
+    return io.write(LineupKeptPoolsPath(), FormatJson({ fp: fingerprint, pools: pools }))
 end function
