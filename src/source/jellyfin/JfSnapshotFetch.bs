@@ -174,7 +174,7 @@ function JfSnapshotStart(session as dynamic, choice as dynamic, kept = invalid a
         return JfSnapFail(JfFail("Unknown"))
     end if
     state = {
-        phase: "libraries", userId: userId, choice: choice, requests: 0, libs: [], libIndex: 0, items: [], series: [], boxes: [], collections: [],
+        phase: "libraries", userId: userId, choice: choice, requests: 0, libs: [], libIndex: 0, items: [], titles: {}, series: [], boxes: [], collections: [],
         members: [], boxIndex: 0, hidden: [], hiddenIndex: 0, page: { start: 0, total: invalid }, declaredItems: 0, declaredSeries: 0,
         declaredCollections: 0, declaredMembers: 0, declaredChangedSeries: 0, declaredChangedItems: 0, bytes: 0, delta: invalid
     }
@@ -321,6 +321,11 @@ function JfSnapOnIds(state as object, value as dynamic) as object
         if not JfSnapDeclare(state, key, value.totalCount)
             return JfSnapFail(JfFail("ServerError"))
         end if
+    end if
+    if isItems
+        for each listed in value.ids
+            state.titles[listed] = true
+        end for
     end if
     state.delta.read.append(value.ids)
     if state.delta.read.count() > JfMaxTotalItems()
@@ -594,6 +599,7 @@ function JfSnapOnItems(state as object, value as dynamic) as object
     end if
     for each entry in value.items
         state.items.push(entry)
+        state.titles[entry.id] = true
     end for
     if state.items.count() > JfMaxTotalItems()
         return JfSnapFail(JfFail("ServerError"))
@@ -802,8 +808,8 @@ function JfSnapSessionChangedFailure(background as dynamic) as object
     return JfFail("SessionExpired")
 end function
 
-' Whether a walk has read more items than `maxItems` (a whole number above 0; anything else is no limit). The stay-current refresh sets a limit so a walk that would bring back far more than the lineup may hold stops EARLY instead of building
-' the whole result before it is rejected. `state` is the machine's state (its `items` list).
+' Whether a walk has read more titles than `maxItems` (a whole number above 0; anything else is no limit). The stay-current refresh sets a limit so a walk that would bring back far more than the lineup may hold stops EARLY instead of building
+' the whole result before it is rejected. `state.titles` keys the ids of the items read (a full walk) or listed (a refresh), so a title two libraries list counts once, as in the lineup the limit is about.
 function JfSnapOverCap(state as dynamic, maxItems as dynamic) as boolean
     kind = type(maxItems)
     if kind <> "Integer" and kind <> "roInt" and kind <> "roInteger"
@@ -812,13 +818,9 @@ function JfSnapOverCap(state as dynamic, maxItems as dynamic) as boolean
     if maxItems <= 0 or type(state) <> "roAssociativeArray"
         return false
     end if
-    ' A refresh reads ids, not items, until it ends: there the listed total is what counts.
-    if type(state.lookup("delta")) = "roAssociativeArray"
-        return state.declaredItems > maxItems
-    end if
-    items = state.lookup("items")
-    if type(items) <> "roArray"
+    titles = state.lookup("titles")
+    if type(titles) <> "roAssociativeArray"
         return false
     end if
-    return items.count() > maxItems
+    return titles.count() > maxItems
 end function
