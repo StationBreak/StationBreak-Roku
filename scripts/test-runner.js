@@ -4160,6 +4160,18 @@ section("7h2 transport failure reason", () => {
   );
 });
 
+// The test stubs `choose`, so the line that hands the details to the dialog is pinned here.
+section("7i2 sign-in details line", () => {
+  const scene = fs.readFileSync(
+    path.join(root, "src", "components", "SignInScene.bs"),
+    "utf-8",
+  );
+  record(
+    "a failed sign-in's details line reaches the dialog",
+    scene.includes("dialog.message = withNotice(message, details)"),
+  );
+});
+
 jellyfinSection(
   "7i jellyfin session and sign-in",
   "jellyfin session and sign-in",
@@ -9562,6 +9574,7 @@ const sectionWeights = {
   "7g jellyfin answers into the pool": 5,
   "7h jellyfin transport plan": 3,
   "7h2 transport failure reason": 1,
+  "7i2 sign-in details line": 1,
   "7i jellyfin session and sign-in": 3,
   "7n registry budget": 1,
   "7j jellyfin debug sign-in": 2,
