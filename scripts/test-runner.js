@@ -4920,7 +4920,7 @@ section("6 demo lineup", () => {
 });
 
 section("6b guide model", () => {
-  runUiTest("guide model", "guidemodel.test.brs", 467);
+  runUiTest("guide model", "guidemodel.test.brs", 472);
 });
 
 // 6c. The Jellyfin playback content and the "what to play now" decisions (src/source/playback/). It uses StrictId from the core and
@@ -9196,17 +9196,10 @@ section("6s brand colours", () => {
     mine[m[1]] = m[3];
   const tokens = Object.keys(mine);
   record(
-    "the Roku colour file names Ink, Panel, Line, Cream, Muted, Orange and ScreenLiftBottom, each with the value of Fire's BrandColors.kt",
-    [
-      "Ink",
-      "Panel",
-      "Line",
-      "Cream",
-      "Muted",
-      "Orange",
-      "ScreenLiftBottom",
-    ].every((t) => tokens.includes(t)) &&
-      tokens.every((t) => fire[t] === mine[t]),
+    "the Roku colour file names Ink, Panel, Line, Cream, Muted and Orange, each with the value of Fire's BrandColors.kt",
+    ["Ink", "Panel", "Line", "Cream", "Muted", "Orange"].every((t) =>
+      tokens.includes(t),
+    ) && tokens.every((t) => fire[t] === mine[t]),
     tokens.map((t) => `${t} ${mine[t]} vs ${fire[t]}`).join("; "),
   );
   const secondary =

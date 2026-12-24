@@ -81,7 +81,7 @@
         <Group id="gridLayer" />
         <Group id="markLayer" />
         <!-- The menu sheet (reached by Back from the playing cell, see GuideBackAction): Fire's left sheet over a 55% black scrim (Sheet.kt SHEET_SCRIM_ALPHA), its entries in a column, top to bottom:
-             About the focused channel, Channels, Settings, then Exit; Settings opens the same sheet with its rows (Libraries, Update library, User guide, Sign out). Drawn only while the menu is open, above the grid and its marks; GuideOverlay.bs places the entries from GuideMenuItems() and GuideSettingsItems(). -->
+             About the focused channel, Channels, Settings, then Exit; Settings opens the same sheet with its rows (Changing channel, Libraries, Update library, User guide, Sign out). Drawn only while the menu is open, above the grid and its marks; GuideOverlay.bs places the entries from GuideMenuItems() and GuideSettingsItems(). -->
         <Rectangle id="menuScrim" translation="[0, 0]" width="1920" height="1080" color="0x0000008C" visible="false" />
         <Rectangle id="menuSheet" translation="[0, 0]" width="520" height="1080" color="0x262320FF" visible="false" />
         <!-- Fire's sheet edge: a 1 dp rule just inside the sheet's side facing the guide, so a translucent Light rule lies over the sheet. It stops above the hint row, which runs wider than the sheet. -->

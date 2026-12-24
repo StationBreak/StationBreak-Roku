@@ -62,6 +62,10 @@ A programme that exists but has an empty title shows a blank panel and banner ti
 **Roku now:** superseded by "Channel banner layout" below; the number label still has no width, and what follows it is placed over its measured width.
 
 
+## Guide cells and the now line (#269)
+
+As Fire's `GuideCells.kt` and `GuideGrid.kt`: every cell is the same card (a slate and a break differ by their quieter text), the focus is the filled cell with no ring, a programme on now has a progress line along its bottom edge (`GuideCellProgressPx`), and the now line is solid in the clock strip and see-through over the cells (`GuideNowRailSpec`). Not copied: Fire's triangle marker and drawn chevrons (Roku writes "<" and ">").
+
 ## Channel banner layout (#269)
 
 `ChannelBanner` is now Fire's one-row strip (`CableBanner.kt`): progress line, mark, number, the name only without a logo, title over "NOW · episode · slot · N min left", "Up next" on the right (two lines when long, so its time is not cut). `GuideBannerLayout` places the texts; this replaces the stacked layout and `GuideBannerNameX` / `GuideBannerSubtitleY` described above. "N min in" and "Just started" show on the tune banner of a programme, which says "TUNING IN" until the picture plays. A stand-in says "PROGRAMME CHANGE" with its own title when the lineup has its info. Not yet: "Up next" and "Switching ..." labels, and a film's year.

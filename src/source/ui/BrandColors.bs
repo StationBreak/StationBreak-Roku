@@ -35,11 +35,6 @@ function BrandOrange() as string
     return "0xE8642CFF"
 end function
 
-' BrandColors.ScreenLiftBottom: the ink ground's far end, a step below Ink, for a cell with nothing to show (a slate, a break).
-function BrandScreenLiftBottom() as string
-    return "0x151412FF"
-end function
-
 ' GuideColors.focusTextSecondary: Ink at 90% (FOCUS_SECONDARY_ALPHA), the subtitle on a focus fill.
 function BrandFocusSecondary() as string
     return "0x1C1B19E6"
@@ -81,7 +76,7 @@ function BrandDarkGrey() as string
 end function
 
 ' The colour of a role in a theme ("Dark", or "Light": the stored values of ViewerPrefs "theme"), as Fire's GuideColors.Dark and .Light assign them (#300).
-' A spec is a role, with "/AA" after it for a translucent one ("page/E0"). The roles: page, card, sheet, line, sheetLine, track, text, secondary, accent, focusText, focusSecondary, and slate (a guide cell with nothing to show; Roku's own).
+' A spec is a role, with "/AA" after it for a translucent one ("page/E0"). The roles: page, card, sheet, line, sheetLine, track, text, secondary, accent, focusText, focusSecondary.
 ' Only the screens Fire themes use this: its live chrome over video (banner, transport strip) is always Dark (BannerTheme.kt).
 function BrandColor(spec as string, theme as string) as string
     parts = spec.Split("/")
@@ -96,9 +91,9 @@ end function
 
 function BrandRoles(theme as string) as object
     if theme = "Light"
-        roles = { page: BrandPaper(), card: BrandPaperEdge(), sheet: BrandPaperLift(), line: BrandPaperLine(), sheetLine: Left(BrandInk(), 8) + "33", track: BrandPaperTrack(), text: BrandInk(), secondary: BrandDarkGrey(), accent: BrandDeepOrange(), slate: BrandPaperEdge(), focusText: BrandCream(), focusSecondary: Left(BrandCream(), 8) + "F2" }
+        roles = { page: BrandPaper(), card: BrandPaperEdge(), sheet: BrandPaperLift(), line: BrandPaperLine(), sheetLine: Left(BrandInk(), 8) + "33", track: BrandPaperTrack(), text: BrandInk(), secondary: BrandDarkGrey(), accent: BrandDeepOrange(), focusText: BrandCream(), focusSecondary: Left(BrandCream(), 8) + "F2" }
     else
-        roles = { page: BrandInk(), card: BrandPanel(), sheet: BrandPanel(), line: BrandLine(), sheetLine: BrandLine(), track: BrandLine(), text: BrandCream(), secondary: BrandMuted(), accent: BrandOrange(), slate: BrandScreenLiftBottom(), focusText: BrandInk(), focusSecondary: BrandFocusSecondary() }
+        roles = { page: BrandInk(), card: BrandPanel(), sheet: BrandPanel(), line: BrandLine(), sheetLine: BrandLine(), track: BrandLine(), text: BrandCream(), secondary: BrandMuted(), accent: BrandOrange(), focusText: BrandInk(), focusSecondary: BrandFocusSecondary() }
     end if
     return roles
 end function

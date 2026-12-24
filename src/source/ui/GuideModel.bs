@@ -1718,6 +1718,23 @@ function GuideKeptBlockBanner(banner as object, items as dynamic, block as objec
     return banner
 end function
 
+' How far along a cell's progress line is filled, of `width` px drawn for its visible part: -1 for no line (only a programme on now has one, a removed one too, never a slate or a break,
+' as Fire's GuideCells.kt); 0 when the grid has paged past now.
+function GuideCellProgressPx(cell as object, visible as object, nowMs as double, width as float) as float
+    if cell.kind = "slate" or cell.kind = "break" then return -1
+    if nowMs < cell.startMs or nowMs >= cell.endMs then return -1
+    done = (nowMs - visible.fromMs) / (visible.toMs - visible.fromMs) * width
+    if done < 0 then return 0
+    if done > width then return width
+    return done
+end function
+
+' The now line's role over the cells: the accent at Fire's nowRailAlpha, 35% in Dark and 60% in Light.
+function GuideNowRailSpec(theme as string) as string
+    if theme = "Light" then return "accent/99"
+    return "accent/59"
+end function
+
 ' The details panel for the focused cell (spec 17, decision 6): { title, subtitle, channelLine, timeLine, overview }; all "" with no focus. timeLine says nothing for a programme on now (its start, minutes left and end are `timeStart`, `timeLeft`, `timeEnd`, with `progress` and `onNow`), "8:30 – 9:00 PM  Starts in 25 min" for a later
 ' one (with the weekday in front on another day), and the slot alone for one that ended. A slate's title is "Off the air until <end>" and its timeLine the slot with the minutes left, or how soon it starts, or the slot alone once it ended. A station break's title
 ' is "Station break" and its subtitle the meta line of what is up next (GuideUpNextLine).

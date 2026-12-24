@@ -326,7 +326,9 @@ sub render()
     ' The now line over the grid, when now is in view.
     if nowMs >= state.viewportStartMs and nowMs < state.viewportStartMs + span
         nowX = gridLeft() + (nowMs - state.viewportStartMs) * pxPerMs
-        m.gridLayer.appendChild(newRect(nowX - 2, 438, 4, rowTop(GuideVisibleRows() - 1) + 84 - 438, BrandColor("accent", m.theme)))
+        ' Full in the clock strip (Fire's marker), and see-through where it crosses the cells.
+        m.gridLayer.appendChild(newRect(nowX - 1, 438, 2, rowTop(0) - 438, BrandColor("accent", m.theme)))
+        m.gridLayer.appendChild(newRect(nowX - 1, rowTop(0), 2, rowTop(GuideVisibleRows() - 1) + 84 - rowTop(0), BrandColor(GuideNowRailSpec(m.theme), m.theme)))
     end if
 end sub
 
@@ -419,21 +421,26 @@ sub renderCell(cell as object, visible as object, x as float, top as float, w as
     fill = BrandColor("card", m.theme)
     textColor = BrandColor("text", m.theme)
     subColor = BrandColor("secondary", m.theme)
-    if cell.kind = "slate" or cell.kind = "break"
-        fill = BrandColor("slate", m.theme)
-        textColor = BrandColor("secondary", m.theme)
-    else if cell.kind = "unavailable"
-        fill = BrandColor("line", m.theme)
-    end if
+    trackColor = BrandColor("track", m.theme)
+    progressColor = BrandColor("accent", m.theme)
+    ' Every cell is the same card, as Fire's are (GuideCells.kt); a slate's and a break's plate is only the quieter text.
+    if cell.kind = "slate" or cell.kind = "break" then textColor = BrandColor("secondary", m.theme)
     if focused
-        ' A strong indicator: a white ring around an orange cell with dark text.
-        m.gridLayer.appendChild(newRect(x - 3, top - 3, w + 6, 90, BrandColor("text", m.theme)))
+        ' The focus is the filled cell alone, with no ring, as Fire's.
+        trackColor = BrandColor("focusText/33", m.theme)
+        progressColor = BrandColor("focusText", m.theme)
         fill = BrandColor("accent", m.theme)
         textColor = BrandColor("focusText", m.theme)
         subColor = BrandColor("focusSecondary", m.theme)
     end if
     ' A 4 px gap shows the edge between two cells.
     m.gridLayer.appendChild(newRect(x, top, w - 4, 84, fill))
+    ' The line along the bottom of a programme on now, filled up to now.
+    done = GuideCellProgressPx(cell, visible, currentNowMs(), w - 4)
+    if done >= 0
+        m.gridLayer.appendChild(newRect(x, top + 81, w - 4, 3, trackColor))
+        if done > 0 then m.gridLayer.appendChild(newRect(x, top + 81, done, 3, progressColor))
+    end if
     ' Too narrow for a title (under about 10 minutes): no text; the details panel has it when focused.
     if w >= GuideCompactBelowPx()
         title = cell.title
