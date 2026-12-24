@@ -81,7 +81,7 @@
         <Group id="gridLayer" />
         <Group id="markLayer" />
         <!-- The menu sheet (reached by Back from the playing cell, see GuideBackAction): Fire's left sheet over a 55% black scrim (Sheet.kt SHEET_SCRIM_ALPHA), its entries in a column, top to bottom:
-             About the focused channel, Channels, Settings, then Exit; Settings opens the same sheet with its rows (Changing channel, Libraries, Update library, User guide, Sign out). Drawn only while the menu is open, above the grid and its marks; GuideOverlay.bs places the entries from GuideMenuItems() and GuideSettingsItems(). -->
+             About the focused channel, Channels, Settings, then Exit; Settings opens the same sheet with its rows (Changing channel, Libraries, Update library, Sign out, User guide). Drawn only while the menu is open, above the grid and its marks; GuideOverlay.bs places the entries from GuideMenuItems() and GuideSettingsItems(). -->
         <Rectangle id="menuScrim" translation="[0, 0]" width="1920" height="1080" color="0x0000008C" visible="false" />
         <Rectangle id="menuSheet" translation="[0, 0]" width="520" height="1080" color="0x262320FF" visible="false" />
         <!-- Fire's sheet edge: a 1 dp rule just inside the sheet's side facing the guide, so a translucent Light rule lies over the sheet. It stops above the hint row, which runs wider than the sheet. -->
@@ -108,7 +108,10 @@
         </Label>
         <Rectangle id="channelChangeRing" translation="[480, 368]" width="220" height="56" color="0xE8642CFF" visible="false" />
         <Rectangle id="channelChangeChip" translation="[484, 372]" width="212" height="48" color="0x262320FF" visible="false" />
-        <Label id="channelChangeLabel" translation="[484, 372]" width="212" height="48" color="0xF3EEE3FF" horizAlign="center" vertAlign="center" visible="false">
+        <Label id="channelChangeLabel" translation="[484, 372]" width="212" height="48" color="0xF3EEE3FF" vertAlign="center" text="Changing channel" visible="false">
+            <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="22" />
+        </Label>
+        <Label id="channelChangeValue" translation="[264, 372]" width="184" height="56" color="0xB3AB9DFF" horizAlign="right" vertAlign="center" visible="false">
             <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="22" />
         </Label>
         <Rectangle id="updateRing" translation="[480, 368]" width="220" height="56" color="0xE8642CFF" visible="false" />
@@ -132,9 +135,28 @@
             <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="22" />
         </Label>
 
-        <!-- The Update library line (Updating…, Updated at, a failure): its own label of FIXED height (two lines) under the sheet's entries, so a long sentence never moves anything; the overview is blanked while it shows. -->
-        <Label id="syncLineLabel" translation="[96, 266]" width="1040" height="96" color="0xE8642CFF" wrap="true" maxLines="2" visible="false">
-            <Font role="font" uri="pkg:/fonts/Manrope-Regular.ttf" size="28" />
+        <!-- The Settings sheet's title, its section flags (GuideSettingsLayout places them) and the help for the focused row (Fire's GuideSettingsSheet.kt). -->
+        <Label id="settingsTitle" translation="[72, 72]" width="376" height="64" color="0xF3EEE3FF" text="Settings" visible="false">
+            <Font role="font" uri="pkg:/fonts/Manrope-SemiBold.ttf" size="48" />
+        </Label>
+        <Label id="flag0" translation="[72, 160]" width="376" height="32" color="0xB3AB9DFF" vertAlign="center" visible="false">
+            <Font role="font" uri="pkg:/fonts/SpaceMono-Bold.ttf" size="20" />
+        </Label>
+        <Label id="flag1" translation="[72, 160]" width="376" height="32" color="0xB3AB9DFF" vertAlign="center" visible="false">
+            <Font role="font" uri="pkg:/fonts/SpaceMono-Bold.ttf" size="20" />
+        </Label>
+        <Label id="flag2" translation="[72, 160]" width="376" height="32" color="0xB3AB9DFF" vertAlign="center" visible="false">
+            <Font role="font" uri="pkg:/fonts/SpaceMono-Bold.ttf" size="20" />
+        </Label>
+        <Label id="flag3" translation="[72, 160]" width="376" height="32" color="0xB3AB9DFF" vertAlign="center" visible="false">
+            <Font role="font" uri="pkg:/fonts/SpaceMono-Bold.ttf" size="20" />
+        </Label>
+        <Label id="settingsHelp" translation="[72, 820]" width="376" height="120" color="0xB3AB9DFF" wrap="true" maxLines="4" visible="false">
+            <Font role="font" uri="pkg:/fonts/Manrope-Regular.ttf" size="22" />
+        </Label>
+        <!-- The Update library line (Updating…, Updated at, a failure), under its row of the sheet: FIXED height (two lines). -->
+        <Label id="syncLineLabel" translation="[72, 448]" width="376" height="64" color="0xB3AB9DFF" wrap="true" maxLines="2" visible="false">
+            <Font role="font" uri="pkg:/fonts/Manrope-Regular.ttf" size="22" />
         </Label>
         <!-- The user guide screen (Fire's GuideUserGuide.kt, #264): over the sheet in its place, the title, the QR code of the public guide on its own cream tile (drawn the same in every theme, never inverted), the line that says to scan it, and the address as text. Not a button: OK and Back close it. -->
         <Group id="userGuideScreen" visible="false">

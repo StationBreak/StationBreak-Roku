@@ -21,7 +21,7 @@ function GuideOverlayColours() as object
         settingsRing: "accent", settingsChip: "sheet", settingsLabel: "text", channelChangeRing: "accent", channelChangeChip: "sheet", channelChangeLabel: "text",
         updateRing: "accent", updateChip: "sheet", updateLabel: "text", userGuideRing: "accent", userGuideChip: "sheet", userGuideLabel: "text",
         signOutRing: "accent", signOutChip: "sheet", signOutLabel: "text", exitRing: "accent", exitChip: "sheet", exitLabel: "text",
-        syncLineLabel: "accent", userGuideBack: "sheet", userGuideTitle: "text", userGuidePrompt: "secondary", userGuideUrl: "text", hints: "secondary"
+        syncLineLabel: "secondary", channelChangeValue: "secondary", settingsTitle: "text", settingsHelp: "secondary", flag0: "secondary", flag1: "secondary", flag2: "secondary", flag3: "secondary", userGuideBack: "sheet", userGuideTitle: "text", userGuidePrompt: "secondary", userGuideUrl: "text", hints: "secondary"
     }
 end function
 
@@ -88,6 +88,10 @@ sub init()
     m.menuScrim = m.top.findNode("menuScrim")
     m.menuSheet = m.top.findNode("menuSheet")
     m.menuEdge = m.top.findNode("menuEdge")
+    m.channelChangeValue = m.top.findNode("channelChangeValue")
+    m.settingsTitle = m.top.findNode("settingsTitle")
+    m.settingsHelp = m.top.findNode("settingsHelp")
+    m.flags = [m.top.findNode("flag0"), m.top.findNode("flag1"), m.top.findNode("flag2"), m.top.findNode("flag3")]
     placeMenuEntries(true)
     m.state = invalid
     m.sequence = 0
@@ -270,13 +274,6 @@ sub render()
     m.timeLeft.text = details.timeLeft
     m.timeEnd.text = details.timeEnd
     m.detailOverview.text = details.overview
-    ' The line under the Update library chip (Updating…, Updated at, a failure) takes the overview's place while the menu row is focused: nothing else on this screen is free to hold it.
-    m.syncLineLabel.visible = false
-    if m.top.syncLine <> "" and GuideSettingsOpen(state) and GuideUpdateChipOn()
-        m.detailOverview.text = ""
-        m.syncLineLabel.text = m.top.syncLine
-        m.syncLineLabel.visible = true
-    end if
     m.menuScrim.visible = state.onMenu
     m.menuSheet.visible = state.onMenu
     m.menuEdge.visible = state.onMenu
@@ -285,13 +282,21 @@ sub render()
     showMenu = state.onMenu and not settingsOpen
     showRows = state.onMenu and settingsOpen
     about = GuideAboutLabel(model, state)
-    placeMenuEntries(about <> "")
+    ' The Update library line takes a row of its own under Update library while there is something to say.
+    syncShown = m.top.syncLine <> "" and showRows and GuideUpdateChipOn()
+    m.syncLineLabel.text = m.top.syncLine
+    m.syncLineLabel.visible = syncShown
+    m.settingsTitle.visible = showRows
+    placeMenuEntries(about <> "", syncShown)
+    m.settingsHelp.visible = showRows
+    m.settingsHelp.text = GuideSettingsHelp(item)
     m.aboutLabel.text = about
     renderMenuEntry(m.aboutRing, m.aboutChip, m.aboutLabel, showMenu and about <> "", showMenu and item = "about")
     renderMenuEntry(m.exitRing, m.exitChip, m.exitLabel, showMenu, showMenu and item = "exit")
     renderMenuEntry(m.channelsRing, m.channelsChip, m.channelsLabel, showMenu, showMenu and item = "channels")
     renderMenuEntry(m.settingsRing, m.settingsChip, m.settingsLabel, showMenu, showMenu and item = "settings")
-    m.channelChangeLabel.text = GuideChannelChangeLabel(ViewerPrefRead(m.prefs, "channelChange"))
+    m.channelChangeValue.text = GuideChannelChangeLabel(ViewerPrefRead(m.prefs, "channelChange"))
+    m.channelChangeValue.visible = showRows
     renderMenuEntry(m.channelChangeRing, m.channelChangeChip, m.channelChangeLabel, showRows, showRows and item = "channelChange")
     renderMenuEntry(m.librariesRing, m.librariesChip, m.librariesLabel, showRows, showRows and item = "libraries")
     renderMenuEntry(m.userGuideRing, m.userGuideChip, m.userGuideLabel, showRows, showRows and item = "userGuide")
@@ -332,8 +337,8 @@ sub render()
     end if
 end sub
 
-' The sheet's entries in a column, in GuideMenuItems() order (Fire's LeftSheet: 520 wide at the left, the rows 424 wide, 72 apart). With the Update library chip off its nodes are not drawn and the rest close up.
-sub placeMenuEntries(hasChannel as boolean)
+' The sheet's entries in a column (Fire's LeftSheet: 520 wide at the left, the rows 424 wide): the menu 72 apart, the Settings sheet under its flags (GuideSettingsLayout). With the Update library chip off its nodes are not drawn and the rest close up.
+sub placeMenuEntries(hasChannel as boolean, syncShown = false as boolean)
     nodes = {
         about: { ring: m.aboutRing, chip: m.aboutChip, label: m.aboutLabel },
         channels: { ring: m.channelsRing, chip: m.channelsChip, label: m.channelsLabel },
@@ -346,24 +351,38 @@ sub placeMenuEntries(hasChannel as boolean)
         exit: { ring: m.exitRing, chip: m.exitChip, label: m.exitLabel }
     }
     ' The menu and the Settings sheet share the column; only one is drawn at a time.
-    for each items in [GuideMenuItems(hasChannel), GuideSettingsItems()]
-        for index = 0 to items.count() - 1
-            entry = nodes[items[index]]
-            y = 220 + 72 * index
-            entry.ring.translation = [42, y - 6]
-            entry.ring.width = 436
-            entry.ring.height = 68
-            entry.chip.translation = [48, y]
-            entry.chip.width = 424
-            entry.chip.height = 56
-            entry.label.translation = [72, y]
-            entry.label.width = 376
-            entry.label.height = 56
-            entry.label.horizAlign = "left"
-        end for
+    menu = GuideMenuItems(hasChannel)
+    for index = 0 to menu.count() - 1
+        placeEntry(nodes[menu[index]], 220 + 72 * index)
     end for
-    m.syncLineLabel.translation = [48, 220 + 72 * GuideSettingsItems().count() + 16]
-    m.syncLineLabel.width = 424
+    items = GuideSettingsItems()
+    layout = GuideSettingsLayout(items, syncShown)
+    for each name in items
+        placeEntry(nodes[name], layout.rows[name])
+    end for
+    for index = 0 to m.flags.count() - 1
+        shown = m.settingsTitle.visible and index < layout.flags.count()
+        m.flags[index].visible = shown
+        if shown
+            m.flags[index].text = layout.flags[index].text
+            m.flags[index].translation = [72, layout.flags[index].y]
+        end if
+    end for
+    m.channelChangeValue.translation = [264, layout.rows.channelChange]
+    if layout.syncY <> invalid then m.syncLineLabel.translation = [72, layout.syncY]
+end sub
+
+sub placeEntry(entry as object, y as integer)
+    entry.ring.translation = [42, y - 6]
+    entry.ring.width = 436
+    entry.ring.height = 68
+    entry.chip.translation = [48, y]
+    entry.chip.width = 424
+    entry.chip.height = 56
+    entry.label.translation = [72, y]
+    entry.label.width = 376
+    entry.label.height = 56
+    entry.label.horizAlign = "left"
 end sub
 
 ' Fire's panel row: no fill at rest, an accent outline when focused (the ring behind a chip of the sheet's own colour).

@@ -4933,7 +4933,7 @@ section("6 demo lineup", () => {
 });
 
 section("6b guide model", () => {
-  runUiTest("guide model", "guidemodel.test.brs", 472);
+  runUiTest("guide model", "guidemodel.test.brs", 473);
 });
 
 // 6c. The Jellyfin playback content and the "what to play now" decisions (src/source/playback/). It uses StrictId from the core and
@@ -7426,11 +7426,8 @@ section("6q component script closure", () => {
     tag === null
       ? null
       : (new RegExp(`${name}="([^"]*)"`).exec(tag[0]) || [])[1];
-  const lineTranslation = (attrOf(lineLabel, "translation") || "")
-    .replace(/[\[\]\s]/g, "")
-    .split(",")
-    .map(Number);
-  // The bounds come from the neighbours' own boxes, not from numbers copied here: the label starts at or below the bottom of detailTime (its top plus its height) and ends at or above the top of the chip row's focus ring.
+  // The label sits inside the sheet; GuideSettingsLayout gives it a row of its own under Update library (6b checks the places).
+  // The help well starts under the lowest row (6b: User guide at 660 with the sync line shown, 68 tall) and ends above the hints.
   const boxOf = (id) => {
     const tag = new RegExp(`<[A-Za-z]+ id="${id}"[^>]*>`).exec(overlayXml);
     const at = (attrOf(tag, "translation") || "")
@@ -7439,18 +7436,22 @@ section("6q component script closure", () => {
       .map(Number);
     return { top: at[1], height: Number(attrOf(tag, "height") || 0) };
   };
-  const detailTimeBottom = boxOf("detailTime").top + boxOf("detailTime").height;
-  const chipRowTop = boxOf("channelsRing").top;
+  const help = boxOf("settingsHelp");
+  const helpOk =
+    help.top >= 660 + 68 && help.top + help.height <= boxOf("hints").top;
   const syncLineLabelOk =
+    helpOk &&
     lineLabel !== null &&
     attrOf(lineLabel, "wrap") === "true" &&
     attrOf(lineLabel, "maxLines") === "2" &&
-    Number(attrOf(lineLabel, "height")) >= 96 &&
-    Number(attrOf(lineLabel, "width")) + lineTranslation[0] <= 1824 &&
-    detailTimeBottom > 0 &&
-    chipRowTop > 0 &&
-    lineTranslation[1] >= detailTimeBottom &&
-    lineTranslation[1] + Number(attrOf(lineLabel, "height")) <= chipRowTop;
+    Number(attrOf(lineLabel, "height")) >= 64 &&
+    Number(attrOf(lineLabel, "width")) <= 424 &&
+    /placeMenuEntries\(about <> "", syncShown\)/.test(
+      strip("GuideOverlay.bs"),
+    ) &&
+    /m\.syncLineLabel\.translation = \[72, layout\.syncY\]/.test(
+      strip("GuideOverlay.bs"),
+    );
   const syncNowCode = [
     "startSyncNow",
     "finishSyncNow",
