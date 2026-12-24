@@ -4933,7 +4933,7 @@ section("6 demo lineup", () => {
 });
 
 section("6b guide model", () => {
-  runUiTest("guide model", "guidemodel.test.brs", 473);
+  runUiTest("guide model", "guidemodel.test.brs", 474);
 });
 
 // 6c. The Jellyfin playback content and the "what to play now" decisions (src/source/playback/). It uses StrictId from the core and
@@ -8333,10 +8333,16 @@ section("6q component script closure", () => {
             f !== "TransportStrip.xml",
         )
         .every((f) => {
-          const text = code(read("components", f)).replace(
+          let text = code(read("components", f)).replace(
             /<!--[\s\S]*?-->/g,
             "",
           );
+          // The guide overlay may name its three static Settings row icons, and no other uri.
+          if (f === "GuideOverlay.xml")
+            text = text.replace(
+              /\buri="pkg:\/images\/guide\/(dot|dot-ring|key-cap)\.png"/g,
+              "",
+            );
           return !/\.uri\s*=|\buri\s*:|<(Poster|MaskGroup)\b[^>]*\buri=/i.test(
             text.replace(/<script[^>]*>/g, ""),
           );

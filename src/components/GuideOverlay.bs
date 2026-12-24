@@ -21,7 +21,7 @@ function GuideOverlayColours() as object
         settingsRing: "accent", settingsChip: "sheet", settingsLabel: "text", channelChangeRing: "accent", channelChangeChip: "sheet", channelChangeLabel: "text",
         updateRing: "accent", updateChip: "sheet", updateLabel: "text", userGuideRing: "accent", userGuideChip: "sheet", userGuideLabel: "text",
         signOutRing: "accent", signOutChip: "sheet", signOutLabel: "text", exitRing: "accent", exitChip: "sheet", exitLabel: "text",
-        syncLineLabel: "secondary", channelChangeValue: "secondary", settingsTitle: "text", settingsHelp: "secondary", flag0: "secondary", flag1: "secondary", flag2: "secondary", flag3: "secondary", userGuideBack: "sheet", userGuideTitle: "text", userGuidePrompt: "secondary", userGuideUrl: "text", hints: "secondary"
+        syncLineLabel: "secondary", librariesChevron: "secondary", userGuideChevron: "secondary", updateCapText: "text", signOutCapText: "text", channelChangeValue: "secondary", settingsTitle: "text", settingsHelp: "secondary", flag0: "secondary", flag1: "secondary", flag2: "secondary", flag3: "secondary", userGuideBack: "sheet", userGuideTitle: "text", userGuidePrompt: "secondary", userGuideUrl: "text", hints: "secondary"
     }
 end function
 
@@ -32,6 +32,10 @@ sub paint()
     mark = m.top.findNode("channelMark")
     mark.initialsColor = BrandColor("text", m.theme)
     mark.tint = BrandMarkTint(m.theme)
+    ' Posters take their colour as a tint, which BrandPaint does not set: the chosen dot in the text colour, the empty one and the key caps quieter.
+    for each pair in [["dot0Fill", "text"], ["dot1Fill", "text"], ["dot0Ring", "secondary"], ["dot1Ring", "secondary"], ["updateCap", "secondary"], ["signOutCap", "secondary"]]
+        m.top.findNode(pair[0]).blendColor = BrandColor(pair[1], m.theme)
+    end for
 end sub
 
 sub init()
@@ -90,6 +94,10 @@ sub init()
     m.menuEdge = m.top.findNode("menuEdge")
     m.channelChangeValue = m.top.findNode("channelChangeValue")
     m.settingsTitle = m.top.findNode("settingsTitle")
+    m.ends = {}
+    for each id in ["dot0Fill", "dot0Ring", "dot1Fill", "dot1Ring", "librariesChevron", "userGuideChevron", "updateCap", "updateCapText", "signOutCap", "signOutCapText"]
+        m.ends[id] = m.top.findNode(id)
+    end for
     m.settingsHelp = m.top.findNode("settingsHelp")
     m.flags = [m.top.findNode("flag0"), m.top.findNode("flag1"), m.top.findNode("flag2"), m.top.findNode("flag3")]
     placeMenuEntries(true)
@@ -295,8 +303,10 @@ sub render()
     renderMenuEntry(m.exitRing, m.exitChip, m.exitLabel, showMenu, showMenu and item = "exit")
     renderMenuEntry(m.channelsRing, m.channelsChip, m.channelsLabel, showMenu, showMenu and item = "channels")
     renderMenuEntry(m.settingsRing, m.settingsChip, m.settingsLabel, showMenu, showMenu and item = "settings")
-    m.channelChangeValue.text = GuideChannelChangeLabel(ViewerPrefRead(m.prefs, "channelChange"))
+    channelChange = ViewerPrefRead(m.prefs, "channelChange")
+    m.channelChangeValue.text = GuideChannelChangeLabel(channelChange)
     m.channelChangeValue.visible = showRows
+    showRowEnds(showRows, GuideChannelChangeIndex(channelChange))
     renderMenuEntry(m.channelChangeRing, m.channelChangeChip, m.channelChangeLabel, showRows, showRows and item = "channelChange")
     renderMenuEntry(m.librariesRing, m.librariesChip, m.librariesLabel, showRows, showRows and item = "libraries")
     renderMenuEntry(m.userGuideRing, m.userGuideChip, m.userGuideLabel, showRows, showRows and item = "userGuide")
@@ -368,8 +378,39 @@ sub placeMenuEntries(hasChannel as boolean, syncShown = false as boolean)
             m.flags[index].translation = [72, layout.flags[index].y]
         end if
     end for
-    m.channelChangeValue.translation = [264, layout.rows.channelChange]
+    m.channelChangeValue.translation = [232, layout.rows.channelChange]
+    placeRowEnds(layout.rows)
     if layout.syncY <> invalid then m.syncLineLabel.translation = [72, layout.syncY]
+end sub
+
+' The right ends of the Settings rows, inside their chips (x 48 to 472).
+sub placeRowEnds(rows as object)
+    for n = 0 to 1
+        at = [428 + 18 * n, rows.channelChange + 22]
+        m.ends["dot" + n.toStr() + "Fill"].translation = at
+        m.ends["dot" + n.toStr() + "Ring"].translation = at
+    end for
+    m.ends.librariesChevron.translation = [436, rows.libraries - 2]
+    m.ends.userGuideChevron.translation = [436, rows.userGuide - 2]
+    m.ends.signOutCap.translation = [416, rows.signOut + 6]
+    m.ends.signOutCapText.translation = [416, rows.signOut + 6]
+    if rows.update <> invalid
+        m.ends.updateCap.translation = [416, rows.update + 6]
+        m.ends.updateCapText.translation = [416, rows.update + 6]
+    end if
+end sub
+
+sub showRowEnds(shown as boolean, chosen as integer)
+    for n = 0 to 1
+        m.ends["dot" + n.toStr() + "Fill"].visible = shown and n = chosen
+        m.ends["dot" + n.toStr() + "Ring"].visible = shown and n <> chosen
+    end for
+    for each id in ["librariesChevron", "userGuideChevron", "signOutCap", "signOutCapText"]
+        m.ends[id].visible = shown
+    end for
+    update = shown and GuideUpdateChipOn()
+    m.ends.updateCap.visible = update
+    m.ends.updateCapText.visible = update
 end sub
 
 sub placeEntry(entry as object, y as integer)

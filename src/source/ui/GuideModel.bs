@@ -989,6 +989,12 @@ function GuideChannelChangeLabel(value as string) as string
     return "Stand-by card"
 end function
 
+' Which of the row's two dots is filled: the stand-by card is the first.
+function GuideChannelChangeIndex(value as string) as integer
+    if value = "snow" then return 1
+    return 0
+end function
+
 function GuideChannelChangeNext(value as string, key as string) as string
     ' Fire's choice row (SettingsChoiceStep.kt): Left takes the first value, Right the last, and OK goes round.
     if key = "left" then return "stan"
