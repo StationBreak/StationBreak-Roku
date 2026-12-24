@@ -458,6 +458,21 @@ function JfSnapOnChangedItems(state as object, value as dynamic) as object
     return JfSnapStartLibrary(state)
 end function
 
+' The series `items` name that `known` lacks, each once, in order; `known` gains them.
+function JfSnapUnknownSeries(items as object, known as object) as object
+    out = []
+    for each item in items
+        sid = item.seriesId
+        if JfIsText(sid)
+            if not known.doesExist(sid)
+                known[sid] = true
+                out.push(sid)
+            end if
+        end if
+    end for
+    return out
+end function
+
 ' The series a refresh has to read by id: named by a changed item or a kept one still listed, and in no series listing or changed page.
 function JfSnapDeltaHiddenIds(state as object) as object
     known = SnapshotDeltaSet(state.delta.seriesIds)
@@ -477,17 +492,7 @@ function JfSnapDeltaHiddenIds(state as object) as object
             named.push(item)
         end if
     end for
-    out = []
-    for each item in named
-        sid = item.seriesId
-        if JfIsText(sid)
-            if not known.doesExist(sid)
-                known[sid] = true
-                out.push(sid)
-            end if
-        end if
-    end for
-    return out
+    return JfSnapUnknownSeries(named, known)
 end function
 
 ' Puts the listings and changed records over the kept lists into `state` (items, series, collections), or false when a full walk is needed.
@@ -668,18 +673,10 @@ function JfSnapHiddenIds(state as object) as object
     for each entry in state.series
         known[entry.id] = true
     end for
-    out = []
-    for each item in state.items
-        sid = item.seriesId
-        if JfIsText(sid)
-            if not known.doesExist(sid)
-                known[sid] = true
-                if out.count() < JfSnapshotHiddenLookups()
-                    out.push(sid)
-                end if
-            end if
-        end if
-    end for
+    out = JfSnapUnknownSeries(state.items, known)
+    while out.count() > JfSnapshotHiddenLookups()
+        out.pop()
+    end while
     return out
 end function
 
