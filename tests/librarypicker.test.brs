@@ -205,6 +205,7 @@ sub main()
     check("the unknown word is a contract word", LibraryPickerUnknown() = "Unknown")
 
     ' ---- the copy: every word the model gives has text, Fire's verbatim ----
+    check("the first pick is step 3", LibraryPickerStepMarker() = "Step 3 of 3")
     check("headline, subtitle, loading, button, next", LibraryPickerHeadline() = "Choose your libraries" and LibraryPickerSubtitle() = "StationBreak will only use the libraries you choose." and LibraryPickerLoadingText() = "Loading your libraries…" and LibraryPickerButton() = "Continue" and LibraryPickerNextText() = "Next, StationBreak builds your channels. This can take a few minutes.")
     for each kind in LibraryKinds()
         check("a kind line for " + kind, len(LibraryPickerKindText(kind)) > 0)

@@ -30,6 +30,7 @@ sub init()
     m.top.findNode("serverStep").text = ServerStepMarker()
     m.top.findNode("serverHeadline").text = ServerHeadline()
     m.top.findNode("serverHelp").text = ServerHelp()
+    m.top.findNode("serverTip").text = ServerPhoneTip()
     m.top.findNode("serverLabel").text = ServerAddressLabel()
     m.serverTest.text = ServerTest()
     ' The address as typed, kept while the sign-in runs so a failed Test does not lose it.

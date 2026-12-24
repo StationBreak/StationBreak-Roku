@@ -3411,6 +3411,41 @@ section("4zl8 library cheer", () => {
   );
 });
 
+// 262. The library pick's step marker, run: render cut from the compiled scene.
+section("4zl9 library pick step", () => {
+  runSetupBrs(
+    "library pick step",
+    (staging) => {
+      const scene = fs.readFileSync(
+        path.join(staging, "components", "LibraryPickerScene.brs"),
+        "utf-8",
+      );
+      if (
+        !/m\.stepMarker\.text = LibraryPickerStepMarker\(\)/.test(scene) ||
+        !/m\.stepMarker = m\.top\.findNode\("step"\)/.test(scene)
+      )
+        throw new Error("the step marker's label or words are not wired");
+      return [
+        // The scene's own library scripts, so the model can run.
+        ...[
+          ...fs
+            .readFileSync(
+              path.join(root, "src", "components", "LibraryPickerScene.xml"),
+              "utf-8",
+            )
+            .matchAll(/pkg:\/source\/([\w/]+)\.bs/g),
+        ].map((m) => path.join(staging, "source", `${m[1]}.brs`)),
+        writeCut(
+          "librarystep.scene.brs",
+          scene.match(/^sub render\(\)[\s\S]*?^end sub$/m)[0],
+        ),
+        path.join(root, "tests", "librarystep.test.brs"),
+      ];
+    },
+    (ran) => ran === 4,
+  );
+});
+
 // 357. The flag-to-screen choice of an empty signed-in lineup, run: cut from the compiled LiveScene, which cannot run headlessly as a whole.
 section("4zl4 empty lineup screen", () => {
   runSetupBrs(
@@ -9632,6 +9667,7 @@ const sectionWeights = {
   "4zl6 stan host wake": 1,
   "4zl7 setup stan hides": 1,
   "4zl8 library cheer": 1,
+  "4zl9 library pick step": 1,
   "7m jellyfin quick connect flow": 2,
   "7k debug sign-in is off by default": 1,
   "7l jellyfin snapshot fetch": 37,

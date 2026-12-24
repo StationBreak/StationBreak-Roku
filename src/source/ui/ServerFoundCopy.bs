@@ -76,6 +76,11 @@ function ServerHelp() as string
     return "Use the address you open Jellyfin with in a web browser."
 end function
 
+' Fire TV: remote_app_tip (the amazon flavor's), naming the app a Roku viewer types with.
+function ServerPhoneTip() as string
+    return "Tip: you can type with your phone, using the keyboard in the Roku mobile app."
+end function
+
 function ServerAddressLabel() as string
     return "Server address"
 end function
