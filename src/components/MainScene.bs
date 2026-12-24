@@ -86,12 +86,12 @@ sub onDemoLibrary()
     end if
 end sub
 
-' The library fetch got SessionExpired, or a player error a library call confirmed: the stored session is dead. Forget it (SignInScene.signOut clears the store and m.global.session,
+' The library fetch got SessionExpired, or a player error a library call confirmed: the stored session is dead. Forget it (SignInScene.sessionExpired says why; its signOut clears the store and m.global.session,
 ' then revokes best effort) and go back to sign-in; the live scene has ended its session on the global's change.
 sub onSessionExpired()
     if m.live.sessionExpired
         m.live.sessionExpired = false
-        m.signin.callFunc("signOut")
+        m.signin.callFunc("sessionExpired")
     end if
 end sub
 

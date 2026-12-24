@@ -4820,14 +4820,19 @@ section("7s sign-in password gate", () => {
           )
         : path.join(staging, "source", `${m[1]}.brs`),
     );
-    files.push(
-      cut(
-        "components/SignInScene.brs",
-        ["startTask", "askText", "choose", "appIdentity"],
-        "signin.scene.brs",
-      ),
-      path.join(root, "tests", "signinpassword.test.brs"),
+    const scene = cut(
+      "components/SignInScene.brs",
+      ["startTask", "askText", "choose", "appIdentity"],
+      "signin.scene.brs",
     );
+    // The one node signOut makes cannot be made here.
+    fs.writeFileSync(
+      scene,
+      fs
+        .readFileSync(scene, "utf-8")
+        .replace('CreateObject("roSGNode", "KeptClearTask")', "{}"),
+    );
+    files.push(scene, path.join(root, "tests", "signinpassword.test.brs"));
     // SignedInScene's key handler alone, renamed so that it can sit beside SignInScene's.
     const signedInKey = path.join(root, "out", "tests", "signedin.key.brs");
     fs.writeFileSync(
@@ -6612,6 +6617,16 @@ section("6j launch beacons", () => {
         snapTask,
       ),
     "SnapshotTask does not mark the flag, or marks it after the result (the scene stops the task then)",
+  );
+  record(
+    "#262: an expired session reads the address before signOut forgets it, then shows why, and MainScene calls it",
+    /address = JfAddressBaseUrl\(m\.session\.address\)[\s\S]*signOut\(\)\s+showExpired\(address\)/.test(
+      body(signIn, "sessionExpired"),
+    ) &&
+      /m\.signin\.callFunc\("sessionExpired"\)/.test(
+        body(main, "onSessionExpired"),
+      ),
+    "the address is read after the sign-out, or the expired session does not say why",
   );
   record(
     "MainScene brackets the sign-in with one dialog pair, only before AppLaunchComplete",
