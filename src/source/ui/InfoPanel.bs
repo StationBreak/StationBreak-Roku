@@ -4,8 +4,8 @@
 ' dismisses it and Up and Down scroll a long overview (LiveKeys.kt `handleOverviewKey`). The Roku remote has no Info key, so Right while live opens it (Left is the last channel; paused or behind, Right is the scrub). Pure: the guide model, the
 ' clock and the key are passed in; the panel itself and the wiring are part 2. Needs GuideModel.bs.
 
-' The panel's content for the programme playing on `playingChannelId` at `nowMs`: { ok: true, details } where details is the guide panel's own (GuideDetailsFor: title, episode line, channel line with "Playing", the times and progress
-' of a programme on now, the overview), or { ok: false } when there is nothing to show (no model, an unknown or off-grid channel). The same words as the guide's panel, so the two never differ.
+' The panel's content for the programme playing on `playingChannelId` at `nowMs`: { ok: true, details } where details is the guide panel's own (GuideDetailsFor: title, episode line, the overview), with Fire's live lines (LiveScreen.kt
+' InfoPanel): channelLine "03 · Name", as the banner writes the number, and timeLine the slot alone (no progress, minutes left or "Playing"). { ok: false } when there is nothing to show (no model, an unknown or off-grid channel).
 function InfoPanelFor(model as dynamic, playingChannelId as dynamic, nowMs as double, utcOffsetMinutes as integer) as object
     if type(model) <> "roAssociativeArray" or type(model.lookup("rows")) <> "roArray"
         return { ok: false }
@@ -14,7 +14,15 @@ function InfoPanelFor(model as dynamic, playingChannelId as dynamic, nowMs as do
     if focus = invalid
         return { ok: false }
     end if
-    return { ok: true, details: GuideDetailsFor(model, focus, nowMs, utcOffsetMinutes, playingChannelId) }
+    details = GuideDetailsFor(model, focus, nowMs, utcOffsetMinutes)
+    found = GuideIndexOf(model, focus)
+    if found <> invalid
+        row = model.rows[found.row]
+        cell = row.cells[found.cell]
+        details.channelLine = GuideBannerNumberText(row.number) + " " + Chr(183) + " " + row.name
+        details.timeLine = GuideSlotOn(cell.startMs, cell.endMs, nowMs, utcOffsetMinutes)
+    end if
+    return { ok: true, details: details }
 end function
 
 ' Whether `key` opens the panel: Right while the viewer is LIVE (not behind or paused: there Right is the step ahead).
@@ -140,6 +148,10 @@ function InfoPanelScrollStep() as integer
     return 3
 end function
 
+function InfoPanelRowGap() as integer
+    return 12
+end function
+
 function InfoPanelSafeLeft() as integer
     return 96
 end function
@@ -239,31 +251,32 @@ function InfoPanelMoreBelow(offset as integer, totalLines as integer, visibleLin
     return offset + visibleLines < totalLines
 end function
 
-' Where every row of the card goes. `spec` is { episode, onNow, details, overviewLines, loading }: whether the episode line, the progress row (a programme on now, else the slot line), the detail line show, the lines of the overview window (0 for none),
-' and whether the details are still coming (three placeholder bars where the overview will go, only while there is no overview). Returns { x, y, width, height, innerX, innerWidth, rows }: the card's corner and size (anchored at
-' the safe area's bottom-left, auto height), and for each row present its { y, height } inside the card (padding included). Rows the spec leaves out are absent.
+' Where every row of the card goes. `spec` is { titleHeight, episode, details, overviewLines, loading }: the height the title laid out at (one line or two; never less than one), whether the episode and detail lines show, the lines of
+' the overview window (0 for none), and whether the details are still coming (three placeholder bars where the overview will go, only while there is no overview). Returns { x, y, width, height, innerX, innerWidth, rows }: the card's
+' corner and size (anchored at the safe area's bottom-left, auto height), and for each row present its { y, height } inside the card (padding included). Rows the spec leaves out are absent. InfoPanelRowGap() between rows.
 function InfoPanelLayout(spec as object, lineHeight as integer) as object
     rows = {}
+    gap = InfoPanelRowGap()
+    titleHeight = spec.titleHeight
+    if titleHeight < 56
+        titleHeight = 56
+    end if
     cursor = InfoPanelPadY()
-    cursor = InfoPanelAddRow(rows, "channel", cursor, 40)
-    cursor = InfoPanelAddRow(rows, "title", cursor, 56)
+    cursor = InfoPanelAddRow(rows, "channel", cursor, 30) + gap
+    cursor = InfoPanelAddRow(rows, "title", cursor, titleHeight) + gap
     if spec.episode = true
-        cursor = InfoPanelAddRow(rows, "episode", cursor, 40)
+        cursor = InfoPanelAddRow(rows, "episode", cursor, 36) + gap
     end if
-    if spec.onNow = true
-        cursor = InfoPanelAddRow(rows, "time", cursor, 52)
-    else
-        cursor = InfoPanelAddRow(rows, "time", cursor, 40)
-    end if
+    cursor = InfoPanelAddRow(rows, "time", cursor, 30) + gap
     if spec.details = true
-        cursor = InfoPanelAddRow(rows, "details", cursor, 40)
+        cursor = InfoPanelAddRow(rows, "details", cursor, 30) + gap
     end if
     if spec.overviewLines > 0 and lineHeight > 0
-        cursor = InfoPanelAddRow(rows, "overview", cursor + 8, InfoPanelWindowHeight(spec.overviewLines, lineHeight))
+        cursor = InfoPanelAddRow(rows, "overview", cursor + 8, InfoPanelWindowHeight(spec.overviewLines, lineHeight)) + gap
     else if spec.loading = true
-        cursor = InfoPanelAddRow(rows, "skeleton", cursor + 8, 104)
+        cursor = InfoPanelAddRow(rows, "skeleton", cursor + 8, 104) + gap
     end if
-    cursor = InfoPanelAddRow(rows, "hint", cursor + 8, 40)
+    cursor = InfoPanelAddRow(rows, "hint", cursor, 30)
     height = cursor + InfoPanelPadY()
     return { x: InfoPanelSafeLeft(), y: 1080 - InfoPanelSafeBottom() - height, width: InfoPanelCardWidth(), height: height, innerX: InfoPanelPadX(), innerWidth: InfoPanelViewWidth(), rows: rows }
 end function

@@ -3864,7 +3864,7 @@ jellyfinSection(
     "playback/LiveTransport",
   ],
   "infopanel.test.brs",
-  88,
+  89,
 );
 
 jellyfinSection(
