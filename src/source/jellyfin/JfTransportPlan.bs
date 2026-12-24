@@ -220,7 +220,9 @@ end function
 ' such a failure as a NEGATIVE code, which is read here as the negated libcurl code (CURLE_*): ASSUMED, to be confirmed on a device.
 ' Anything else is "other". Expired and not-yet-valid certificates and a hostname mismatch are not told apart by a code, so a
 ' certificate that fails is "tls-untrusted" (a failure that never falls back to cleartext, whichever it was).
-function JfTransportFailureOf(code as dynamic) as string
+' `reason` is roUrlEvent.GetFailureReason(). One thing is read from it, never logged: OpenSSL's "wrong version number" (error 0A00010B), which is what an https
+' request to a plain-http port gives on a stick (#72, measured on OS 15.3.4). That is "not-tls", the one TLS failure that may fall back to http (Fire's NotTls).
+function JfTransportFailureOf(code as dynamic, reason = invalid as dynamic) as string
     if not JfIsWhole(code)
         return "other"
     end if
@@ -233,6 +235,8 @@ function JfTransportFailureOf(code as dynamic) as string
         return "timeout"
     else if n = 51 or n = 58 or n = 60 or n = 77 or n = 83
         return "tls-untrusted"
+    else if n = 35 and JfIsText(reason) and (instr(1, ucase(reason), "ERROR:0A00010B:") > 0 or instr(1, lcase(reason), "wrong version number") > 0)
+        return "not-tls"
     else if n = 35 or n = 53 or n = 54 or n = 66 or n = 80 or n = 82
         return "tls-handshake"
     end if

@@ -303,6 +303,8 @@ library, and put no address, key or title into a commit, an issue or a log.
       resolve, a closed port, a black-holed address, a self-signed certificate, an expired certificate, a certificate for another name,
       plain http on an https port, and https on a plain port. Record what each gives; fix the table where it differs. Certificate failures are
       not told apart by a code (all read as `tls-untrusted`); check whether `GetFailureReason()` can, without logging it.
+      Measured (stick, OS 15.3.4, #72): https on a plain port is -35, `TLS connect error: error:0A00010B:lib(20)::reason(267)` (OpenSSL "wrong
+      version number"), now read as `not-tls`.
 - [ ] **Fallback to http.** With a bare host typed, https is tried first and http (marked as a fallback, confirmation required) only after
       a refusal, an unreachable network or a plaintext answer. Confirm which of those a real "nothing on 443" gives on this device.
 - [ ] **Size cap.** `AsyncGetToString` reads the whole body before the code can look at it, so the cap (1 MiB, 64 KiB for the probe) only
