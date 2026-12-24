@@ -4933,7 +4933,7 @@ section("6 demo lineup", () => {
 });
 
 section("6b guide model", () => {
-  runUiTest("guide model", "guidemodel.test.brs", 473);
+  runUiTest("guide model", "guidemodel.test.brs", 474);
 });
 
 // 6c. The Jellyfin playback content and the "what to play now" decisions (src/source/playback/). It uses StrictId from the core and
@@ -8330,6 +8330,7 @@ section("6q component script closure", () => {
             f !== "StanArtHost.xml" &&
             f !== "SnowArt.xml" &&
             f !== "UserGuideQr.bs" &&
+            f !== "GuideOverlay.xml" &&
             f !== "TransportStrip.xml",
         )
         .every((f) => {

@@ -111,7 +111,7 @@
         <Label id="channelChangeLabel" translation="[484, 372]" width="212" height="48" color="0xF3EEE3FF" vertAlign="center" text="Changing channel" visible="false">
             <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="22" />
         </Label>
-        <Label id="channelChangeValue" translation="[264, 372]" width="184" height="56" color="0xB3AB9DFF" horizAlign="right" vertAlign="center" visible="false">
+        <Label id="channelChangeValue" translation="[232, 372]" width="184" height="56" color="0xB3AB9DFF" horizAlign="right" vertAlign="center" visible="false">
             <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="22" />
         </Label>
         <Rectangle id="updateRing" translation="[480, 368]" width="220" height="56" color="0xE8642CFF" visible="false" />
@@ -135,6 +135,25 @@
             <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="22" />
         </Label>
 
+        <!-- What a Settings row holds at its right (Fire's SettingsLine): a choice's dots, a link's chevron, an action's round OK cap. -->
+        <Poster id="dot0Fill" uri="pkg:/images/guide/dot.png" width="12" height="12" visible="false" />
+        <Poster id="dot0Ring" uri="pkg:/images/guide/dot-ring.png" width="12" height="12" visible="false" />
+        <Poster id="dot1Fill" uri="pkg:/images/guide/dot.png" width="12" height="12" visible="false" />
+        <Poster id="dot1Ring" uri="pkg:/images/guide/dot-ring.png" width="12" height="12" visible="false" />
+        <Label id="librariesChevron" width="24" height="56" color="0xB3AB9DFF" horizAlign="center" vertAlign="center" text="›" visible="false">
+            <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="32" />
+        </Label>
+        <Label id="userGuideChevron" width="24" height="56" color="0xB3AB9DFF" horizAlign="center" vertAlign="center" text="›" visible="false">
+            <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="32" />
+        </Label>
+        <Poster id="updateCap" uri="pkg:/images/guide/key-cap.png" width="44" height="44" visible="false" />
+        <Label id="updateCapText" width="44" height="44" color="0xF3EEE3FF" horizAlign="center" vertAlign="center" text="OK" visible="false">
+            <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="22" />
+        </Label>
+        <Poster id="signOutCap" uri="pkg:/images/guide/key-cap.png" width="44" height="44" visible="false" />
+        <Label id="signOutCapText" width="44" height="44" color="0xF3EEE3FF" horizAlign="center" vertAlign="center" text="OK" visible="false">
+            <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="22" />
+        </Label>
         <!-- The Settings sheet's title, its section flags (GuideSettingsLayout places them) and the help for the focused row (Fire's GuideSettingsSheet.kt). -->
         <Label id="settingsTitle" translation="[72, 72]" width="376" height="64" color="0xF3EEE3FF" text="Settings" visible="false">
             <Font role="font" uri="pkg:/fonts/Manrope-SemiBold.ttf" size="48" />
