@@ -394,7 +394,9 @@ function ChannelsRowOf(channel as object, ctx as object) as object
         reason: reason,
         shelfReason: shelfReason,
         hasOverride: hasOverride,
-        markKey: MarkKeyOfChannel(channel)
+        markKey: MarkKeyOfChannel(channel),
+        personality: ChannelPropertiesPersonality(recipe),
+        plays: ChannelPropertiesPlays(recipe, kind, ceiling)
     }
 end function
 
@@ -1247,6 +1249,67 @@ end function
 ' --- the properties sheet's lines (ChannelPropertiesIdentity.kt, strings.xml; #270) -------------------------------------------------
 ' What a channel is and whether it is on the air, in Fire's words: the lines at the top and the bottom of the sheet. "What it plays" and
 ' "How it runs" come from the rules' description, which waits on the engine catch-up (#256).
+
+' The recipe's line in Fire's curly quotes, or "" for a channel with none.
+function ChannelPropertiesPersonality(recipe as dynamic) as string
+    if recipe = invalid then return ""
+    says = ChannelsTextOf(recipe.lookup("personality")).trim()
+    if says = "" then return ""
+    return Chr(8220) + says + Chr(8221)
+end function
+
+' "What it plays" (Fire's playsRowsOf), one "Label: a, b" line per kind with anything in it, from the recipe's sources, anchors,
+' exclusions and ceiling. A leftovers channel says Fire's one sentence and its ceiling.
+function ChannelPropertiesPlays(recipe as dynamic, kind as string, ceiling as dynamic) as object
+    rows = []
+    sources = []
+    anchors = []
+    never = []
+    if recipe <> invalid
+        sources = recipe.sources
+        for each source in recipe.exclusions
+            ChannelPropertiesAdd(never, source.lookup("name"))
+        end for
+        theme = recipe.lookup("theme")
+        if theme <> invalid
+            for each anchor in theme.anchors
+                ChannelPropertiesAdd(anchors, anchor.match.name)
+            end for
+        end if
+    else if ChannelsSame(kind, "leftovers")
+        rows.push("Plays what has no channel of its own")
+    end if
+    labels = { genre: "Genres", tag: "Tags", studio: "Studios", yearRange: "Years" }
+    for each name in ["genre", "tag", "studio", "yearRange"]
+        items = []
+        for each source in sources
+            if ChannelsSame(source.kind, name)
+                if ChannelsSame(name, "yearRange")
+                    ChannelPropertiesAdd(items, source.from.toStr() + " to " + source.to.toStr())
+                else
+                    ChannelPropertiesAdd(items, source.name)
+                end if
+            end if
+        end for
+        ChannelPropertiesLine(rows, labels[name], items)
+    end for
+    ChannelPropertiesLine(rows, "Always", anchors)
+    if ChannelsTextOf(ceiling) <> "" then never.push("Anything rated above " + ceiling)
+    ChannelPropertiesLine(rows, "Never", never)
+    return rows
+end function
+
+sub ChannelPropertiesAdd(items as object, value as dynamic)
+    if ChannelsTextOf(value) <> "" then items.push(value)
+end sub
+
+' Adds "Label: a, b" when there is anything to list, cut to about two lines of the sheet so a long row cannot push the others off.
+sub ChannelPropertiesLine(rows as object, label as string, items as object)
+    if items.count() = 0 then return
+    text = label + ": " + items.join(", ")
+    if len(text) > 105 then text = left(text, 104) + Chr(8230)
+    rows.push(text)
+end sub
 
 ' The sheet's way back, in Fire's words: to the guide when its About opened the sheet, else to the list.
 function ChannelPropertiesBackText(fromGuide as boolean) as string

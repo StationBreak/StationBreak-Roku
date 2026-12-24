@@ -204,7 +204,13 @@ end sub
 sub drawPanel(panel as object)
     x = 1180
     y = 200
-    m.panelLayer.appendChild(newRect(x, y, 644, 560, BrandColor("sheet", m.theme)))
+    height = 560
+    ' The properties sheet (#270) holds more than the other panels: it takes the screen's height.
+    if panel.lines <> invalid
+        y = 40
+        height = 1000
+    end if
+    m.panelLayer.appendChild(newRect(x, y, 644, height, BrandColor("sheet", m.theme)))
     ' Fire's panel header: the channel's mark before its name, when the panel is about a channel (a reset question, or a row that is gone, has none: its markKey is invalid). One node, kept, shown or hidden.
     titleX = x + 24
     titleWidth = 596
@@ -239,13 +245,15 @@ sub drawPanel(panel as object)
     end if
     firstChoice = y + 180
     if panel.lines <> invalid
-        ' The properties sheet (#270): the lines under the name, the choices a little lower.
-        details = newLabel(x + 24, y + 96, 596, 100, panel.lines.join(chr(10)), "detail", BrandColor("secondary", m.theme))
-        details.wrap = true
-        details.maxLines = 4
-        details.vertAlign = "top"
-        m.panelLayer.appendChild(details)
-        firstChoice = y + 220
+        ' Fire's ChannelPropertiesSheet: who it is under the name, what it plays, then the status over the choices at the bottom.
+        firstChoice = y + height - 12 - panel.choices.count() * 72
+        newSheetText(x, y + 100, 36, 1, panel.lines[0], "secondary")
+        newSheetText(x, y + 148, 72, 2, panel.personality, "secondary")
+        if panel.plays.count() > 0
+            newSheetText(x, y + 240, 32, 1, "WHAT IT PLAYS", "secondary")
+            newSheetText(x, y + 280, firstChoice - 96 - (y + 280), 10, panel.plays.join(chr(10)), "text")
+        end if
+        newSheetText(x, firstChoice - 80, 64, 2, panel.lines[1], "text")
     end if
     for index = 0 to panel.choices.count() - 1
         cy = firstChoice + index * 72
@@ -258,6 +266,14 @@ sub drawPanel(panel as object)
         m.panelLayer.appendChild(newRect(x + 24, cy, 596, 60, color))
         m.panelLayer.appendChild(newLabel(x + 44, cy, 556, 60, panel.choices[index], "body", textColor))
     end for
+end sub
+
+sub newSheetText(x as float, y as float, h as float, lines as integer, text as string, role as string)
+    label = newLabel(x + 24, y, 596, h, text, "detail", BrandColor(role, m.theme))
+    label.wrap = lines > 1
+    label.maxLines = lines
+    label.vertAlign = "top"
+    m.panelLayer.appendChild(label)
 end sub
 
 function newRect(x as float, y as float, w as float, h as float, color as string) as object
