@@ -140,6 +140,11 @@ sub Main()
     unknown = text.replace("""i"":""", """zz"":""")
     check("decode: a record with a key we do not write is a miss", SnapshotCacheDecode(unknown, key).ok = false)
     check("unpack: a key named like a table method is refused too", SnapshotCacheItemUnpack({ i: "a", k: "movie", l: "b", count: "x" }) = invalid)
+    for each bad in [{ n: 5 }, { p: invalid }, { y: 1.5 }, { se: "1" }, { g: "Drama" }, { rt: [1] }, { ca: "2" }]
+        record = { i: "a", k: "movie", l: "b" }
+        record.append(bad)
+        check("unpack: a field of the wrong shape is refused (" + bad.keys()[0] + ")", SnapshotCacheItemUnpack(record) = invalid)
+    end for
     noId = rawLibrary()
     noId.items[0].id = invalid
     check("decode: an item with no id is a miss", SnapshotCacheDecode(SnapshotCacheEncode(key, 1#, noId), key).ok = false)

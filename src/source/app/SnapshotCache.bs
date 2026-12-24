@@ -113,7 +113,7 @@ sub SnapshotCachePut(out as object, key as string, value as dynamic)
     end if
 end sub
 
-' The item's fields as kept: short key to { to: the raw field, kind: "text", "whole", "list" or "time" }. Built once per component and kept in `m`: these two run for
+' The item's fields as kept: short key to { to: the raw field, kind: "text", "whole", "list" or "time" }. Built once per component and kept in `m`: SnapshotCacheItemPack and SnapshotCacheItemUnpack run for
 ' every title of the library, at every launch, and a table made per call was most of their cost.
 function SnapshotCacheItemFields() as object
     if m.snapshotCacheItemFields = invalid
