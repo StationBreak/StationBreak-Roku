@@ -57,20 +57,6 @@ function StanHostAt(model as object, idle as integer) as object
     return StanHostLook("asleep", "")
 end function
 
-' Stan's cue on the library pick (Fire's librariesCue) for the picker's phase (LibraryPickerPhase*, ui/LibraryPicker.bs); `cheering` for the 2 s after it first shows.
-function StanLibrariesCue(phase as string, cheering as boolean) as string
-    if phase = "loading" or phase = "saving"
-        return "librariesBusy"
-    else if phase = "noLibraries" or phase = "loadFailed"
-        return "librariesEmpty"
-    else if phase = "saveFailed"
-        return "shrug"
-    else if cheering
-        return "librariesIn"
-    end if
-    return "librariesChoosing"
-end function
-
 ' Stan's cue on the first sync (Fire's firstSyncCue) for a SyncScreen phase (ui/SyncScreen.bs). Roku has no waiting-for-network or done screen, so Fire's cues for those are not here.
 function StanSyncCue(phase as string) as string
     if phase = "choosing"
