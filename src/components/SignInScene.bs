@@ -434,7 +434,7 @@ sub onServerAddress()
     end if
     if m.step = "server"
         m.step = "address"
-        askText("Server address", ServerAddressHint(), false, m.typed)
+        askText(ServerAddressLabel(), ServerAddressHint(), false, m.typed)
         ' Back closes the keyboard without a button: the screen takes the focus again.
         m.dialog.observeFieldScoped("wasClosed", "onKeyboardClosed")
     end if
@@ -657,13 +657,13 @@ sub finishQuickConnect(act as object)
     else if act.state = "Denied"
         showFailure({ reason: "QuickConnectDenied" }, "quickConnect", "signInFailed")
     else if act.reason = "QuickConnectDisabled" and not passwordSendable()
-        showQuickConnectNeeded()
+        showQuickConnectNeeded(ServerFailure(act.reason).details)
     else if act.reason = "QuickConnectDisabled" and JfIsCleartext(m.address)
         ' Anyone on an unencrypted path can fake this refusal to get a password typed, so the password needs its own yes here.
         m.step = "passwordFallback"
         m.stan.cue = "shrug"
         showStatus("")
-        chooseOrCancel("Quick Connect is off", "Quick Connect is turned off on this server. Signing in with your password instead sends it without encryption. Continue only on a network you trust.", ["Use password", "Cancel"])
+        chooseOrCancel("Quick Connect is off", "Quick Connect is turned off on this server. Signing in with your password instead sends it without encryption. Continue only on a network you trust.", ["Use password", "Cancel"], ServerFailure(act.reason).details)
     else if act.reason = "QuickConnectDisabled"
         ' The reference offers the password instead (S0.3.2): the message says so, and OK goes to the user name.
         showFailure(JfFail(act.reason), "username", "shrug")
@@ -674,8 +674,8 @@ end sub
 
 ' A choice where Back is a cancel (the cleartext confirmation, the password fallback after Quick Connect is off, and showQuickConnectNeeded): Back closes the dialog
 ' without a button, so it is a cancel too, or the step would stay with nothing on screen.
-sub chooseOrCancel(title as string, message as string, buttons as object)
-    choose(title, message, buttons)
+sub chooseOrCancel(title as string, message as string, buttons as object, details = "" as string)
+    choose(title, message, buttons, details)
     m.dialog.observeFieldScoped("wasClosed", "onChoiceDialogClosed")
 end sub
 
@@ -766,12 +766,13 @@ function passwordSendable() as boolean
     return JfCanSendPassword(m.address, JfBuildTransportProfile())
 end function
 
-' In place of the user name and password fields where the password would be refused: try Quick Connect again, or change the address.
-sub showQuickConnectNeeded()
+' In place of the user name and password fields where the password would be refused: try Quick Connect again, or change the address. `details` is Fire's
+' "Quick Connect disabled" line, when that is why (a debug build can also get here by choosing the password).
+sub showQuickConnectNeeded(details = "" as string)
     m.step = "quickConnectNeeded"
     m.stan.cue = "shrug"
     showStatus("")
-    chooseOrCancel("Quick Connect", "This device cannot send a password safely. Turn on Quick Connect on your server, then try again.", ["Try again", ServerFoundEditAddress()])
+    chooseOrCancel("Quick Connect", "This device cannot send a password safely. Turn on Quick Connect on your server, then try again.", ["Try again", ServerFoundEditAddress()], details)
 end sub
 
 sub askUsername()
