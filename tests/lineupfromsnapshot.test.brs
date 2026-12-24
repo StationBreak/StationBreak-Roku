@@ -210,12 +210,14 @@ sub testCandidateCap()
     skip[all.channels[0].number.toStr()] = true
     less = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { knownThin: skip }).value
     check("a known thin number is not worked out", less.channels[0].number <> all.channels[0].number)
-    ' Kept pools (LineupKept.bs): the same lineup without evaluating them again.
+    ' Kept pools (LineupKept.bs): the same lineup without evaluating them again. FormatJson answers "" for a value it cannot write, so each text is checked to be there.
     keptAgain = {}
     second = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { knownPools: ParseJson(FormatJson(pools)), keep: keptAgain }).value
     check("kept pools: one per qualifying starter", pools.count() = all.stats.qualifying and all.stats.qualifying > 0)
-    check("kept pools: same channels, items and stats", FormatJson(second.channels) = FormatJson(all.channels) and FormatJson(second.items) = FormatJson(all.items) and FormatJson(second.stats) = FormatJson(all.stats))
-    check("kept pools: the stand-in's pools are the same", FormatJson(keptAgain) = FormatJson(keptPools))
+    for each part in ["channels", "items", "stats"]
+        check("kept pools: same " + part, FormatJson(all[part]) <> "" and FormatJson(second[part]) = FormatJson(all[part]))
+    end for
+    check("kept pools: the stand-in's pools are the same", keptIds(keptPools) <> "" and keptIds(keptAgain) = keptIds(keptPools))
     for each bad in [[-1], [snapshot.items.count()], ["0"], [1.5], "0", invalid]
         check("kept pools: a list that does not fit is worked out again " + FormatJson(bad), LineupFromSnapshotKeptPool(snapshot.items, bad) = invalid)
     end for
@@ -485,7 +487,7 @@ sub testLineup()
     check("every row has cells", cells)
     check("the window opens at 22:00 and spans 7 hours", model.originMs = midnight + 79200000# and model.endMs = model.originMs + 25200000#)
     first = model.rows[0].cells[0]
-    check("the first cell is a programme that holds the half hour of now", all.kind = "program" and all.shownStartMs <= model.originMs and all.endMs > model.originMs)
+    check("the first cell is a programme that holds the half hour of now", first.kind = "program" and first.shownStartMs <= model.originMs and first.endMs > model.originMs)
     onAir = GuideWhatsOn(lineup.channels[0], nowMs)
     check("what's on at now is a programme", type(onAir) = "roAssociativeArray" and onAir.item <> invalid)
     check("the flipping order is every channel, by number", GuideFlipOrder(lineup).count() = 5)
@@ -631,8 +633,8 @@ sub testStandInKept(snapshot as object, kept as object, lineup as object)
     ' By reference: a change made to the snapshot's entry afterwards is seen through the pool (a copy would not see it).
     pool = kept[lineup.channels[0].id]
     first = pool.entries[0]
-    byId[all.id].standInMark = 7
-    check("a pool entry is the snapshot's own entry, not a copy", all.standInMark = 7)
+    byId[first.id].standInMark = 7
+    check("a pool entry is the snapshot's own entry, not a copy", first.standInMark = 7)
 
     ' The answer over the real pool: the whole pool, never a title outside it, never an excluded one, the same twice, with the hashes reused the second time (the store is the one a lineup run holds).
     store = StandInPoolStoreNew()
@@ -664,3 +666,16 @@ sub testStandInKept(snapshot as object, kept as object, lineup as object)
     barred = StandInPoolAnswer(store, request)
     check("an excluded id is never a stand-in", barred.ok and barred.items.count() >= 1 and barred.items[0].id <> answer.items[0].id)
 end sub
+
+' The pools of a stand-in store as text: each channel and its entries' ids, in order (the entries themselves are shared between channels).
+function keptIds(store as object) as string
+    out = []
+    for each id in store
+        ids = [id]
+        for each entry in store[id].entries
+            ids.push(entry.id)
+        end for
+        out.push(ids.join(","))
+    end for
+    return out.join(";")
+end function
