@@ -547,7 +547,8 @@ end function
 ' TV-PG; and so on. invalid is unrated or unknown: no rating, a blank one, Approved, NR, a name the map does not know, or a value that is not
 ' text.
 function KidHoldRank(rating as dynamic) as dynamic
-    level = RatingMapLevelOf(rating)
+    ' The kept facts (RatingFactsOf), not the rating map: a channel's ceiling is asked for every title, and the map is slow.
+    level = RatingFactsOf(rating).level
     if level < 0
         return invalid
     end if

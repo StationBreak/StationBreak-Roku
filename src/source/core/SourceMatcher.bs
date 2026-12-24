@@ -88,6 +88,11 @@ function PoolSourceMatcherFolded(sources as object, snapshot as object, missingS
             end if
         end if
     end for
+    ' Which questions this matcher can answer yes to. PoolMatches runs for every title of every channel, and a call that can only say no is what costs.
+    matcher.hasIds = matcher.byLibrary.count() + matcher.byItem.count() + matcher.bySeries.count() + matcher.movieMembers.count() + matcher.episodeMembers.count() + matcher.seriesMembers.count() + matcher.seasonMembers.count() > 0
+    matcher.hasGenres = matcher.genres.count() > 0
+    matcher.hasTags = matcher.tags.count() > 0
+    matcher.hasStudios = matcher.studios.count() > 0
     return matcher
 end function
 
@@ -117,31 +122,33 @@ end function
 ' snapshot, else invalid.
 function PoolMatches(matcher as object, entry as object, series as dynamic) as boolean
     isEpisode = entry.isEpisode
-    if PoolIdIn(matcher.byLibrary, entry.libraryId)
-        return true
-    end if
-    ' An item source names a movie or an episode; the snapshot's items are only those, so an ID of anything else matches
-    ' nothing.
-    if PoolIdIn(matcher.byItem, entry.id)
-        return true
-    end if
     seriesId = entry.seriesId
-    if isEpisode
-        if PoolIdIn(matcher.bySeries, seriesId)
+    if matcher.hasIds
+        if PoolIdIn(matcher.byLibrary, entry.libraryId)
             return true
         end if
-        if PoolIdIn(matcher.seriesMembers, seriesId)
+        ' An item source names a movie or an episode; the snapshot's items are only those, so an ID of anything else matches
+        ' nothing.
+        if PoolIdIn(matcher.byItem, entry.id)
             return true
         end if
-        if PoolIdIn(matcher.seasonMembers, entry.seasonId)
-            return true
-        end if
-        if PoolIdIn(matcher.episodeMembers, entry.id)
-            return true
-        end if
-    else
-        if PoolIdIn(matcher.movieMembers, entry.id)
-            return true
+        if isEpisode
+            if PoolIdIn(matcher.bySeries, seriesId)
+                return true
+            end if
+            if PoolIdIn(matcher.seriesMembers, seriesId)
+                return true
+            end if
+            if PoolIdIn(matcher.seasonMembers, entry.seasonId)
+                return true
+            end if
+            if PoolIdIn(matcher.episodeMembers, entry.id)
+                return true
+            end if
+        else
+            if PoolIdIn(matcher.movieMembers, entry.id)
+                return true
+            end if
         end if
     end if
     ' An episode takes its series' names as well, and only an episode.
@@ -149,14 +156,20 @@ function PoolMatches(matcher as object, entry as object, series as dynamic) as b
     if isEpisode
         inherited = series
     end if
-    if PoolNamesMatch(matcher, matcher.genres, entry.foldedGenres, inherited, "foldedGenres")
-        return true
+    if matcher.hasGenres
+        if PoolNamesMatch(matcher, matcher.genres, entry.foldedGenres, inherited, "foldedGenres")
+            return true
+        end if
     end if
-    if PoolNamesMatch(matcher, matcher.tags, entry.foldedTags, inherited, "foldedTags")
-        return true
+    if matcher.hasTags
+        if PoolNamesMatch(matcher, matcher.tags, entry.foldedTags, inherited, "foldedTags")
+            return true
+        end if
     end if
-    if PoolNamesMatch(matcher, matcher.studios, entry[matcher.studioField], inherited, matcher.studioField)
-        return true
+    if matcher.hasStudios
+        if PoolNamesMatch(matcher, matcher.studios, entry[matcher.studioField], inherited, matcher.studioField)
+            return true
+        end if
     end if
     if matcher.emptyStudioKey
         if PoolFlagIsTrue(entry.hasEmptyStudioKey2)
@@ -170,7 +183,7 @@ function PoolMatches(matcher as object, entry as object, series as dynamic) as b
     end if
     seriesIsMissing = isEpisode and seriesId <> invalid and series = invalid
     if matcher.missingSeriesMatchesNames and seriesIsMissing
-        if matcher.genres.count() > 0 or matcher.tags.count() > 0
+        if matcher.hasGenres or matcher.hasTags
             return true
         end if
     end if
