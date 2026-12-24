@@ -46,6 +46,7 @@
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfTransportPlan.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/WelcomeCopy.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/ServerFoundCopy.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/SignedInCopy.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/QuickConnectCopy.bs" />
     <script type="text/brightscript" uri="pkg:/source/platform/SessionStore.bs" />
     <script type="text/brightscript" uri="pkg:/source/platform/RegistryBudget.bs" />

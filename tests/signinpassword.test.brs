@@ -43,7 +43,7 @@ function fakeDialog() as object
         end sub }
 end function
 
-sub askText(title as string, message as string, secure as boolean, initial as string)
+sub askText(title as string, message as string, secure as boolean, initial as string, hint = "" as string, details = "" as string)
     m.fields.push(title)
     m.dialog = fakeDialog()
 end sub
@@ -270,14 +270,14 @@ sub main()
     answer(false)
     check("debug, allowed address: the password is still offered", m.step = "passwordFallback")
     press(0)
-    check("debug, allowed address: the form shows", m.step = "username" and m.fields.count() = 1 and m.fields[0] = "User name")
+    check("debug, allowed address: the form shows", m.step = "username" and m.fields.count() = 1 and m.fields[0] = "Username")
 
     reset(debug, "https", "192.168.1.10")
     startQuickConnect()
     answer(false)
     check("Quick Connect off reads Fire's words", m.shown.message = ServerFailure("QuickConnectDisabled").message)
     press(0)
-    check("debug, allowed https address: the message leads to the form", m.fields.count() = 1 and m.fields[0] = "User name")
+    check("debug, allowed https address: the message leads to the form", m.fields.count() = 1 and m.fields[0] = "Username")
 
     reset(debug, "https", "media.example.com")
     startQuickConnect()

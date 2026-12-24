@@ -789,7 +789,7 @@ sub askUsername()
         askPassword()
         return
     end if
-    askText("User name", "Sign in to " + m.info.name, false, m.username)
+    askText(SignInUsernameLabel(), SignInHeadline(m.info.name), false, m.username, SignInUsernameHint(), SignInHelp())
     m.dialog.observeFieldScoped("wasClosed", "onKeyboardClosed")
 end sub
 
@@ -800,7 +800,7 @@ sub askPassword()
         onCredentials(m.preset.password)
         return
     end if
-    askText("Password", "Password for " + m.username, true, "")
+    askText(SignInPasswordLabel(), SignInHeadline(m.info.name), true, "", SignInPasswordHint())
     m.dialog.observeFieldScoped("wasClosed", "onKeyboardClosed")
 end sub
 
@@ -811,7 +811,7 @@ sub onCredentials(password as string)
         return
     end if
     m.step = "auth"
-    showStatus("Signing in")
+    showStatus(SignInBusyText())
     m.stan.cue = "signInBusy"
     m.task = startTask(request.value, "authResult", {}, plainSession(invalid))
 end sub
@@ -895,15 +895,16 @@ function withNotice(message as string, details = "" as string) as object
     return lines
 end function
 
-sub askText(title as string, message as string, secure as boolean, initial as string)
+sub askText(title as string, message as string, secure as boolean, initial as string, hint = "" as string, details = "" as string)
     dialog = CreateObject("roSGNode", "StandardKeyboardDialog")
     dialog.title = title
-    dialog.message = withNotice(message)
+    dialog.message = withNotice(message, details)
     dialog.text = initial
     dialog.buttons = ["OK", "Cancel"]
     editBox = dialog.textEditBox
     ' TextEditBox's masking field is secureMode; a field named secure does not exist and was ignored on the device.
     editBox.secureMode = secure
+    editBox.hintText = hint
     openDialog(dialog)
 end sub
 
@@ -1004,7 +1005,12 @@ sub onDialogButton(event as object)
             m.username = text
             askPassword()
         else
-            showMessage("Type a user name.", "username", "signInFailed")
+            if text.trim() = ""
+                blank = SignInBlankUsername()
+                showMessage(blank.message, "username", "signInFailed", blank.details)
+            else
+                showMessage("That username is too long.", "username", "signInFailed")
+            end if
         end if
     else if m.step = "password"
         if JfPasswordOk(text)

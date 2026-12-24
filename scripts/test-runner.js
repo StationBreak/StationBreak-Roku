@@ -3563,7 +3563,7 @@ jellyfinSection(
   "signed in copy",
   ["ui/SignedInCopy"],
   "signedincopy.test.brs",
-  5,
+  9,
 );
 
 // 262. The server-found screen's words (Fire's server_connected_*): ui/ServerFoundCopy.bs, pure.
