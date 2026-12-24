@@ -31,7 +31,7 @@
 ' JfSnapshotMaxRequests() and the total cap below. Series left unread (over the cap, or the server says there is no such series) leave their
 ' episodes failing closed in the pool, as a missing series does in the reference.
 '
-' BOUNDS: pages of JfMaxPageSize() (200); at most JfMaxTotalItems() (50,000) items and as many series IN ALL (the first page's total of each
+' BOUNDS: pages of JfMaxPageSize() (200), halved for a library whose page comes back ServerError; at most JfMaxTotalItems() (50,000) items and as many series IN ALL (the first page's total of each
 ' library is added up before its pages are read, so a library that would pass the cap is refused up front, not read in part); every page
 ' must advance (JfNextPage refuses an empty page before the total, and the start index must grow here too); at most JfSnapshotMaxRequests()
 ' requests; the collections and their members are capped IN ALL the same way (declared totals summed); and the sum of the answers' sizes
@@ -122,14 +122,10 @@ function JfSnapAsk(state as object, built as object, parser as string, args as o
     return { kind: "request", request: built.value, parser: parser, args: args, state: state }
 end function
 
-function JfSnapWindow(start as integer) as object
-    return { startIndex: start, limit: JfMaxPageSize() }
-end function
-
 ' Starts a listing walk: the page state, the first window.
 function JfSnapBeginPaging(state as object) as object
     state.page = { start: 0, total: invalid }
-    return JfSnapWindow(0)
+    return { startIndex: 0, limit: state.size }
 end function
 
 ' After a page of `received` entries (`totalCount` is set on the first page only): { ok: true, value: window } for the next page,
@@ -142,7 +138,7 @@ function JfSnapAdvance(state as object, totalCount as dynamic, received as integ
         end if
         page.total = totalCount
     end if
-    following = JfNextPage(page.start, received, page.total, JfMaxPageSize())
+    following = JfNextPage(page.start, received, page.total, state.size)
     if not following.ok
         return following
     end if
@@ -186,7 +182,7 @@ function JfSnapshotStart(session as dynamic, choice as dynamic, kept = invalid a
     end if
     state = {
         phase: "libraries", userId: userId, choice: choice, requests: 0, libs: [], libIndex: 0, items: [], titles: {}, series: [], boxes: [], collections: [],
-        members: [], boxIndex: 0, hidden: [], hiddenIndex: 0, page: { start: 0, total: invalid }, declaredItems: 0, declaredSeries: 0, skipped: 0,
+        members: [], boxIndex: 0, hidden: [], hiddenIndex: 0, page: { start: 0, total: invalid }, size: JfMaxPageSize(), declaredItems: 0, declaredSeries: 0, skipped: 0,
         declaredCollections: 0, declaredMembers: 0, declaredChangedSeries: 0, declaredChangedItems: 0, bytes: 0, delta: invalid
     }
     if kept <> invalid and since <> invalid
@@ -227,6 +223,12 @@ function JfSnapStepOnce(state as dynamic, result as dynamic, bytes as dynamic) a
         return JfSnapFail(JfFail("Unknown"))
     end if
     if not JfIsTrue(result.ok)
+        ' As Fire's page loop: a library page the server's answer makes too large (ServerError) is asked for again at half
+        ' the size, and the smaller size stays for the rest of that library.
+        if JfSame(result.reason, "ServerError") and state.size > 1 and (JfSame(state.phase, "series") or JfSame(state.phase, "items") or JfSame(state.phase, "changedSeries") or JfSame(state.phase, "changedItems"))
+            state.size = state.size \ 2
+            return JfSnapAskListing(state, { startIndex: state.page.start, limit: state.size })
+        end if
         return JfSnapFail(result)
     end if
     if not JfSnapSpend(state, bytes)
@@ -287,15 +289,14 @@ function JfSnapStartLibrary(state as object) as object
     if state.libIndex >= state.libs.count()
         return JfSnapStartCollections(state)
     end if
+    state.size = JfMaxPageSize()
     if state.delta <> invalid
         return JfSnapStartListing(state, "seriesIds")
     end if
-    state.phase = "series"
-    window = JfSnapBeginPaging(state)
-    return JfSnapAsk(state, JfReqLibrarySeries(state.libs[state.libIndex].id, window.startIndex, window.limit), "seriesPage", window)
+    return JfSnapStartListing(state, "series")
 end function
 
-' One of a refresh's four listings of the current library, from its first page.
+' One listing of the current library (the walk's series and items, a refresh's four), from its first page.
 function JfSnapStartListing(state as object, phase as string) as object
     if state.delta <> invalid
         state.delta.seen = {}
@@ -308,14 +309,18 @@ end function
 
 function JfSnapAskListing(state as object, window as object) as object
     id = state.libs[state.libIndex].id
+    since = invalid
+    if state.delta <> invalid
+        since = state.delta.since
+    end if
     if JfSame(state.phase, "seriesIds")
         return JfSnapAsk(state, JfReqLibrarySeriesIds(id, window.startIndex, window.limit), "idsPage", window)
     else if JfSame(state.phase, "itemIds")
         return JfSnapAsk(state, JfReqLibraryItemIds(id, window.startIndex, window.limit), "idsPage", window)
-    else if JfSame(state.phase, "changedSeries")
-        return JfSnapAsk(state, JfReqLibrarySeries(id, window.startIndex, window.limit, state.delta.since), "seriesPage", window)
+    else if JfSame(state.phase, "series") or JfSame(state.phase, "changedSeries")
+        return JfSnapAsk(state, JfReqLibrarySeries(id, window.startIndex, window.limit, since), "seriesPage", window)
     end if
-    return JfSnapAsk(state, JfReqLibraryItems(id, window.startIndex, window.limit, state.delta.since), "itemsPage", { libraryId: id, startIndex: window.startIndex, limit: window.limit })
+    return JfSnapAsk(state, JfReqLibraryItems(id, window.startIndex, window.limit, since), "itemsPage", { libraryId: id, startIndex: window.startIndex, limit: window.limit })
 end function
 
 function JfSnapOnIds(state as object, value as dynamic) as object
@@ -601,13 +606,10 @@ function JfSnapOnSeries(state as object, value as dynamic) as object
     if not advance.ok
         return JfSnapFail(advance)
     end if
-    id = state.libs[state.libIndex].id
     if advance.value = invalid
-        state.phase = "items"
-        window = JfSnapBeginPaging(state)
-        return JfSnapAsk(state, JfReqLibraryItems(id, window.startIndex, window.limit), "itemsPage", { libraryId: id, startIndex: window.startIndex, limit: window.limit })
+        return JfSnapStartListing(state, "items")
     end if
-    return JfSnapAsk(state, JfReqLibrarySeries(id, advance.value.startIndex, advance.value.limit), "seriesPage", advance.value)
+    return JfSnapAskListing(state, advance.value)
 end function
 
 function JfSnapOnItems(state as object, value as dynamic) as object
@@ -631,16 +633,16 @@ function JfSnapOnItems(state as object, value as dynamic) as object
     if not advance.ok
         return JfSnapFail(advance)
     end if
-    id = state.libs[state.libIndex].id
     if advance.value = invalid
         state.libIndex = state.libIndex + 1
         return JfSnapStartLibrary(state)
     end if
-    return JfSnapAsk(state, JfReqLibraryItems(id, advance.value.startIndex, advance.value.limit), "itemsPage", { libraryId: id, startIndex: advance.value.startIndex, limit: advance.value.limit })
+    return JfSnapAskListing(state, advance.value)
 end function
 
 function JfSnapStartCollections(state as object) as object
     state.phase = "collections"
+    state.size = JfMaxPageSize()
     window = JfSnapBeginPaging(state)
     return JfSnapAsk(state, JfReqCollections(window.startIndex, window.limit), "collectionsPage", window)
 end function
