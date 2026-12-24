@@ -96,6 +96,27 @@ function serve(request as object) as object
     end if
     if path = "Items" and qv(request, "parentId") <> ""
         parent = qv(request, "parentId")
+        ' A changed-since page holds only the entries named in m.changed.
+        if qv(request, "minDateLastSaved") <> ""
+            for each lib in m.libs
+                if lib.id = parent
+                    all = lib.items
+                    if types = "Series"
+                        all = lib.series
+                    end if
+                    some = []
+                    for each text in all
+                        for each id in m.changed
+                            if Instr(1, text, "`Id`:`" + id + "`") > 0 or Instr(1, text, Chr(34) + "Id" + Chr(34) + ":" + Chr(34) + id + Chr(34)) > 0
+                                some.push(text)
+                                exit for
+                            end if
+                        end for
+                    end for
+                    return sliceList(some, start, limit)
+                end if
+            end for
+        end if
         m.seen[parent] = 1
         for each entry in m.boxes
             if entry.id = parent
@@ -175,6 +196,121 @@ function walkChosen(session as object, choice as dynamic) as object
     end while
     return current
 end function
+
+' A refresh over `kept` (the raw lists of an earlier walk). Kind "rewalk" ends it.
+function walkDelta(kept as object) as object
+    m.calls = 0
+    m.kinds = {}
+    m.seen = {}
+    since% = 1798000000
+    current = JfSnapshotStart(sessionOf(), absentChoice(), kept, since%)
+    while current.kind = "request"
+        m.calls = m.calls + 1
+        if m.calls > 3000
+            return { kind: "failed", failure: { ok: false, reason: "TestLoop", causes: [] } }
+        end if
+        m.kinds[current.parser] = 1
+        response = serve(current.request)
+        typed = JfParseAnswer(current.parser, response, current.args)
+        current = JfSnapshotStep(current.state, typed, len(response.body))
+    end while
+    return current
+end function
+
+' The same snapshot, whatever order its lists came in.
+function sameSnapshot(a as object, b as object) as boolean
+    if a.kind <> "done" or b.kind <> "done"
+        return false
+    end if
+    return FormatJson(a.snapshot.items) = FormatJson(b.snapshot.items) and a.snapshot.series.count() = b.snapshot.series.count() and FormatJson(a.snapshot.collections) = FormatJson(b.snapshot.collections)
+end function
+
+sub refreshTests()
+    sh = id32("5")
+    films = [itemJson(id32("1"), "Movie", ""), itemJson(id32("2"), "Movie", ""), itemJson(id32("3"), "Episode", ",`SeriesId`:`" + sh + "`")]
+    lib = { id: LIB1(), items: films, series: [] }
+    holder = { id: id32("b"), members: ["{`Id`:`" + id32("1") + "`,`Type`:`Movie`}", "{`Id`:`" + id32("2") + "`,`Type`:`Movie`}"] }
+    hidden = {}
+    hidden[sh] = "{`Id`:`" + sh + "`,`Name`:`S`,`Type`:`Series`}"
+    world([lib], [holder], hidden)
+    m.changed = []
+    before = walk(sessionOf())
+    check("refresh: the starting walk reads", before.kind = "done")
+
+    r = walkDelta(before.raw)
+    check("refresh: nothing changed gives the same snapshot, the by-id series read again", sameSnapshot(r, before) and m.kinds.doesExist("idsPage") and m.kinds.doesExist("series"))
+
+    ' One added, one renamed, one deleted.
+    films = [itemJson(id32("1"), "Movie", ",`ProductionYear`:1984"), itemJson(id32("3"), "Episode", ",`SeriesId`:`" + sh + "`"), itemJson(id32("4"), "Movie", "")]
+    lib = { id: LIB1(), items: films, series: [] }
+    holder = { id: id32("b"), members: ["{`Id`:`" + id32("1") + "`,`Type`:`Movie`}"] }
+    world([lib], [holder], hidden)
+    m.changed = [id32("1"), id32("4")]
+    r = walkDelta(before.raw)
+    full = walk(sessionOf())
+    check("refresh: an added, a changed and a deleted item give what a full walk gives", sameSnapshot(r, full))
+
+    m.changed = [id32("1")]
+    r = walkDelta(before.raw)
+    check("refresh: an id listed and never read asks for the full walk", r.kind = "rewalk")
+
+    world([lib], [holder], {})
+    m.changed = [id32("1"), id32("4")]
+    r = walkDelta(before.raw)
+    check("refresh: a by-id series the server no longer has is dropped, as a full walk leaves it out", sameSnapshot(r, walk(sessionOf())) and r.snapshot.series.count() = 0)
+
+    ' A listed series that changed, then the same id listed in a second library.
+    tv = id32("6")
+    show = "{`Id`:`" + tv + "`,`Name`:`T`,`OfficialRating`:`TV-G`}"
+    films = [itemJson(id32("1"), "Episode", ",`SeriesId`:`" + tv + "`")]
+    world([{ id: LIB1(), items: films, series: [show] }], [], {})
+    m.changed = []
+    seriesBefore = walk(sessionOf())
+    world([{ id: LIB1(), items: films, series: ["{`Id`:`" + tv + "`,`Name`:`T`,`OfficialRating`:`TV-MA`}"] }], [], {})
+    m.changed = [tv]
+    r = walkDelta(seriesBefore.raw)
+    check("refresh: a changed series rating is taken", sameSnapshot(r, walk(sessionOf())) and FormatJson(r.snapshot.series) = FormatJson(walk(sessionOf()).snapshot.series) and FormatJson(r.snapshot.series) <> FormatJson(seriesBefore.snapshot.series))
+    world([{ id: LIB1(), items: films, series: [show] }, { id: LIB2(), items: films, series: [] }], [], {})
+    m.changed = []
+    r = walkDelta(seriesBefore.raw)
+    check("refresh: an item listed in two libraries asks for the full walk", r.kind = "rewalk")
+
+    world([{ id: LIB1(), items: [films[0], films[0]], series: [show] }], [], {})
+    m.changed = [id32("1")]
+    r = walkDelta(seriesBefore.raw)
+    check("refresh: a changed page that repeats an entry asks for the full walk", r.kind = "rewalk")
+
+    two = [{ id: LIB1(), items: [films[0]], series: [show] }, { id: LIB2(), items: [itemJson(id32("2"), "Movie", "")], series: [] }]
+    world(two, [], {})
+    m.changed = []
+    twoBefore = walk(sessionOf())
+    m.changed = [id32("1")]
+    r = walkDelta(twoBefore.raw)
+    check("refresh: a change in the first of two libraries needs no full walk", r.kind <> "rewalk" and sameSnapshot(r, walk(sessionOf())))
+
+    repeated = walk(sessionOf()).raw
+    repeated.items.push(repeated.items[0])
+    r = walkDelta(repeated)
+    check("refresh: a kept read that repeats an item asks for the full walk", r.kind = "rewalk")
+
+    ' The memory guard counts the listed total, and a limit hit inside a refresh reads in full.
+    since% = 1798000000
+    begun = JfSnapshotStart(sessionOf(), absentChoice(), before.raw, since%)
+    begun.state.declaredItems = 11
+    check("refresh: the item limit is judged on the listed total", JfSnapOverCap(begun.state, 10) and not JfSnapOverCap(begun.state, 11))
+    begun.state.requests = JfSnapshotMaxRequests()
+    stepped = JfSnapshotStep(begun.state, { ok: true, value: [{ id: LIB1(), kind: "movies" }] }, 1)
+    check("refresh: a limit inside a refresh asks for the full walk", stepped.kind = "rewalk")
+    now# = 1798000000000#
+    check("refresh: since is ten minutes before the kept read began", SnapshotCacheSince(now#, now# + 5000#) = 1797999400)
+    check("refresh: a clock that went back counts from now", SnapshotCacheSince(now# + 3600000#, now#) = 1797999400)
+    check("refresh: no usable time, no since", SnapshotCacheSince(invalid, now#) = invalid and SnapshotCacheSince(1000#, now#) = invalid)
+    check("refresh: it starts over the kept read, else in full", JfSnapshotBegin(sessionOf(), absentChoice(), { ok: true, savedAtMs: now#, items: [], series: [], collections: [] }, now#).state.delta <> invalid and JfSnapshotBegin(sessionOf(), absentChoice(), { ok: false }, now#).state.delta = invalid)
+
+    world([{ id: LIB1(), items: [], series: [] }], [holder], hidden)
+    r = walkDelta(before.raw)
+    check("refresh: an emptied listing asks for the full walk", r.kind = "rewalk")
+end sub
 
 sub world(libs as object, boxes as object, hidden as object)
     m.libs = libs
@@ -456,6 +592,8 @@ sub main()
         check("item limit: " + row[0], JfSnapOverCap({ items: fakeItems }, row[2]) = row[3])
     end for
     check("item limit: a state that is not a state, or with no item list, is never over", not JfSnapOverCap(invalid, 5) and not JfSnapOverCap({}, 5) and not JfSnapOverCap({ items: "x" }, 5))
+
+    refreshTests()
 
     print "DONE " + stri(m.total) + " checks, " + stri(m.failed) + " failed"
 end sub

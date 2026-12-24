@@ -1,7 +1,7 @@
 ' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
 
 ' The stay-current refresh of a lineup that is on air (Roku item 4, PR 3), pure: when the scene starts a background re-walk of the chosen libraries and what it does with the answer. Fire's stay-current runs
-' on a 6-hour period (SyncPlanPeriodic) and never retries itself; this is the Roku form of it: the same read as the foreground load (a second SnapshotTask node, no new request), run every interval while the
+' on a 6-hour period (SyncPlanPeriodic) and never retries itself; this is the Roku form of it: a second SnapshotTask node (which reads over the kept library where it can: docs/catalog-sync.md), run every interval while the
 ' lineup is ready, its snapshot swapped in only when it succeeds. Needs SyncPolicy.bs.
 '
 ' THE SWITCH: SyncRefreshOn() is true for the refresh and false to turn it off (no timer starts, so nothing is ever read in the background). One constant, no setting.

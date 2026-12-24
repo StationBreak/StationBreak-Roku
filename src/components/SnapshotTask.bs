@@ -42,7 +42,15 @@ sub fetch()
             return
         end if
     end if
-    current = JfSnapshotStart(session, choice)
+    ' A background refresh reads only the ids and what changed since the kept read began, when there is a kept read (#74); any doubt ends in the full walk below.
+    startedMs = nowMs()
+    kept = { ok: false }
+    if cacheKey <> invalid and m.top.background
+        kept = SnapshotCacheFileRead(io, cacheKey)
+    end if
+    current = JfSnapshotBegin(session, choice, kept, startedMs)
+    ' Only the walk's own state holds the kept lists from here, so a full walk after a rewalk does not carry them.
+    kept = invalid
     ' Debug builds: ms:snap:* and n:snap:* (fixed words and numbers; per request, never per item).
     walkClock = CreateObject("roTimespan")
     requestCount = 0
@@ -77,6 +85,9 @@ sub fetch()
                 exit while
             end if
             m.top.progress = JfSnapCounts(current.state)
+        else if current.kind = "rewalk"
+            JfDebugTrace("snap:delta", { reason: "rewalk" }, invalid)
+            current = JfSnapshotStart(session, choice)
         end if
     end while
     walkMs = JfDebugClockMs(walkClock)
@@ -90,7 +101,8 @@ sub fetch()
         ' A failed write only means the next launch walks.
         if cacheKey <> invalid
             keepClock = CreateObject("roTimespan")
-            kept = SnapshotCacheFileWrite(io, cacheKey, nowMs(), current.raw)
+            ' Saved as of when the read BEGAN: what the server saved while it ran is asked for again next time.
+            kept = SnapshotCacheFileWrite(io, cacheKey, startedMs, current.raw)
             keptMs = JfDebugClockMs(keepClock)
             JfDebugTrace("ms:snap:keep", invalid, keptMs)
             keptWord = "failed"
