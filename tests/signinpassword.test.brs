@@ -388,6 +388,18 @@ sub main()
     check("Edit address clears the failure and focuses the address", m.step = "server" and not m.serverError.visible and m.serverAddress.focused)
 
     reset(release, "https", "media.example.com")
+    askAddress()
+    showExpired("http://192.168.1.20:8096")
+    check("an expired sign-in says why on the server screen, with Test focused", m.serverError.visible and m.nodes.serverErrorMessage.text = "The server no longer accepts this sign-in." and m.nodes.serverErrorDetails.text = "Session expired" and m.serverTest.focused)
+    check("the address stays, without http, so https is tried first", m.typed = "192.168.1.20:8096" and m.serverAddress.text = "192.168.1.20:8096")
+    showExpired("https://media.example.com")
+    check("an https address stays as it was", m.typed = "https://media.example.com")
+    m.step = "message"
+    m.typed = ""
+    showExpired("https://media.example.com")
+    check("a failed clear keeps its own message", m.typed = "")
+
+    reset(release, "https", "media.example.com")
     m.continueButton = fakeButton()
     m.switchButton = fakeButton()
     check("Signed in: right goes to Switch user", signedInKey("right", true) and m.switchButton.focused)
