@@ -4912,7 +4912,7 @@ section("6 demo lineup", () => {
 });
 
 section("6b guide model", () => {
-  runUiTest("guide model", "guidemodel.test.brs", 465);
+  runUiTest("guide model", "guidemodel.test.brs", 467);
 });
 
 // 6c. The Jellyfin playback content and the "what to play now" decisions (src/source/playback/). It uses StrictId from the core and
@@ -5180,8 +5180,12 @@ section("6p subtitle chip", () => {
       /if placeJoined <> invalid then info\.joinedText = placeJoined/.test(
         row,
       ) &&
-      /m\.placeJoined = GuideJoinedText\(plan\.place\.mediaMs\)/.test(
-        body(live, "launchPlace"),
+      /m\.placeJoined = ""/.test(body(live, "launchPlace")) &&
+      /m\.pauseOnPlay = true\s+(?:'[^\n]*\s+)*m\.placeJoined = GuideJoinedText\(place\.mediaMs\)/.test(
+        body(live, "restoreAt"),
+      ) &&
+      /if withRow or placeJoined <> invalid\s+if m\.transport <> invalid and m\.air <> invalid\s+if m\.transport\.mode = "behind" and m\.air\.channelId = m\.channel\.id\s+info = GuideKeptBlockBanner\(/.test(
+        row,
       ) &&
       /emitTuned\(\)[\s\S]*showBannerRow\(false, m\.placeJoined\)\s+m\.placeJoined = invalid/.test(
         live,
