@@ -75,6 +75,14 @@ function serve(request as object) as object
     if m.fail.doesExist(path + "|" + qv(request, "parentId") + "|" + qv(request, "startIndex"))
         return m.fail[path + "|" + qv(request, "parentId") + "|" + qv(request, "startIndex")]
     end if
+    ' m.pageCap > 0: a library page with fields asking for more entries than that comes back too large.
+    if m.pageCap > 0 and val(qv(request, "limit")) > m.pageCap and qv(request, "fields") <> ""
+        for each lib in m.libs
+            if lib.id = qv(request, "parentId")
+                return { status: 200, headers: {}, body: "", tooLarge: true }
+            end if
+        end for
+    end if
     if path = "UserViews"
         views = []
         for each lib in m.libs
@@ -236,6 +244,33 @@ function sameSnapshot(a as object, b as object) as boolean
     end if
     return FormatJson(a.snapshot.items) = FormatJson(b.snapshot.items) and a.snapshot.series.count() = b.snapshot.series.count() and FormatJson(a.snapshot.collections) = FormatJson(b.snapshot.collections)
 end function
+
+' A page too large for the response cap is asked for again at half the size, as Fire's page loop does.
+sub pageSizeTests()
+    films = []
+    for n = 1 to 130
+        films.push(itemJson(numId("1", n), "Movie", ""))
+    end for
+    libs = [{ id: LIB1(), items: films, series: [] }, { id: LIB2(), items: [itemJson(numId("2", 1), "Movie", "")], series: [] }]
+    world(libs, [], {})
+    m.changed = []
+    whole = walk(sessionOf())
+    wholeCalls = m.calls
+    m.pageCap = 60
+    r = walk(sessionOf())
+    check("page size: too-large pages are halved and the library is read in full", r.kind = "done" and sameSnapshot(r, whole))
+    ' 200 and 100 refused, then three pages of 50; the next library starts at 200 again (two refused for its series).
+    check("page size: the smaller size is kept for the rest of its library only", m.calls = wholeCalls + 6)
+
+    for n = 1 to 130
+        m.changed.push(numId("1", n))
+    end for
+    check("page size: a refresh halves too, with no full walk", sameSnapshot(walkDelta(whole.raw), whole))
+
+    world(libs, [], {})
+    m.fail["Items|" + LIB1() + "|0"] = status(500)
+    check("page size: a server that always errors still fails, after eight sizes", failedWith(walk(sessionOf()), "ServerError") and m.calls = 9)
+end sub
 
 sub refreshTests()
     sh = id32("5")
@@ -448,6 +483,7 @@ sub world(libs as object, boxes as object, hidden as object)
     m.boxes = boxes
     m.hiddenSeries = hidden
     m.fail = {}
+    m.pageCap = 0
 end sub
 
 function sessionOf() as object
@@ -772,6 +808,7 @@ sub main()
     held = walk(sessionOf())
     check("refresh: a library holding an entry that does not decode walks in full", held.kind = "done" and walkDelta(held.raw).kind = "rewalk")
 
+    pageSizeTests()
     refreshTests()
 
     print "DONE " + stri(m.total) + " checks, " + stri(m.failed) + " failed"
