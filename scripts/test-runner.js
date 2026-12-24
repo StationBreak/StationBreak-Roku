@@ -8760,6 +8760,16 @@ section("6q component script closure", () => {
     "the heading or the dimmed row is drawn another way",
   );
   record(
+    "the Changing channel row stores the choice and stays in the guide, and a tune draws static when Static is stored",
+    /if outcome\.action\.kind = "channelChange"\s+(?:'[^\n]*\s+)*ViewerPrefWrite\(m\.prefs, "channelChange", GuideChannelChangeNext\(ViewerPrefRead\(m\.prefs, "channelChange"\), outcome\.action\.key\)\)\s+render\(\)\s+return true/.test(
+      strip("GuideOverlay.bs"),
+    ) &&
+      /if ViewerPrefRead\(m\.prefs, "channelChange"\) = "snow"[\s\S]*?m\.snow\.visible = true\s+return\s+end if\s+m\.stan = StanScreenModel\("tuning"/.test(
+        subOf(scene, "showTuneCard"),
+      ),
+    "OK on the row does not store the choice, or a tune does not read it",
+  );
+  record(
     "the guide overlay's empty-grid text is GuideEmptyText(), not a literal",
     /GuideEmptyText\(\)/.test(strip("GuideOverlay.bs")) &&
       !/Nothing is on right now/.test(strip("GuideOverlay.bs")),
