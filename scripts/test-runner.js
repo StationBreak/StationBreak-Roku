@@ -3330,7 +3330,7 @@ jellyfinSection(
   "stan screens",
   ["ui/WelcomeCopy", "ui/StanScreens", "ui/StanHostCopy", "ui/LibraryPicker"],
   "stanscreens.test.brs",
-  40,
+  41,
 );
 
 // 337. The library pick's Stan is wired to the cheer and the screen's mode (the scene is not run headlessly).
