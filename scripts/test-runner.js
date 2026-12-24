@@ -4912,7 +4912,7 @@ section("6 demo lineup", () => {
 });
 
 section("6b guide model", () => {
-  runUiTest("guide model", "guidemodel.test.brs", 462);
+  runUiTest("guide model", "guidemodel.test.brs", 465);
 });
 
 // 6c. The Jellyfin playback content and the "what to play now" decisions (src/source/playback/). It uses StrictId from the core and
@@ -8733,6 +8733,16 @@ section("6q component script closure", () => {
         strip("ChannelsOverlay.bs"),
       ),
     "the About sheet's way back is not set or not drawn",
+  );
+  record(
+    "a stand-in piece gets the Programme change banner at its first picture, and on OK",
+    /standIn = standInPlaying\(\)\s+if standIn then info = GuideProgrammeChangeBanner\([^\n]*\n\s+tuning = not standIn and/.test(
+      subOf(scene, "showBannerRow"),
+    ) &&
+      /if firstPlay and not m\.guideOpen\s+if standInPlaying\(\) then showBanner\(\)/.test(
+        scene,
+      ),
+    "a stand-in plays with no banner, or with the dead programme's",
   );
   record(
     "the guide overlay's empty-grid text is GuideEmptyText(), not a literal",
