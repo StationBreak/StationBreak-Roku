@@ -118,6 +118,13 @@ function serve(request as object) as object
             end for
         end if
         m.seen[parent] = 1
+        ' m.reads queues what the next item listings answer in place of the library's own items: a listing that shifted while it was read.
+        queued = m.lookup("reads")
+        if queued <> invalid and types <> "Series"
+            if queued.count() > 0
+                return sliceList(queued.shift(), start, limit)
+            end if
+        end if
         for each entry in m.boxes
             if entry.id = parent
                 return sliceList(entry.members, start, limit)
@@ -292,6 +299,28 @@ sub refreshTests()
     repeated.items.push(repeated.items[0])
     r = walkDelta(repeated)
     check("refresh: a kept read that repeats an item asks for the full walk", r.kind = "rewalk")
+
+    m.changed = []
+    pair = [films[0], itemJson(id32("5"), "Movie", "")]
+    world([{ id: LIB1(), items: pair, series: [show] }, two[1]], [], {})
+    m.reads = invalid
+    pairBefore = walk(sessionOf())
+    m.reads = [[pair[0]], pair]
+    r = walkDelta(pairBefore.raw)
+    check("refresh: an item one read leaves out and the next has is kept", r.kind <> "rewalk" and m.reads.count() = 0 and sameSnapshot(r, pairBefore))
+    m.reads = [[pair[0]], []]
+    r = walkDelta(pairBefore.raw)
+    check("refresh: an empty second read asks for the full walk", r.kind = "rewalk")
+    m.reads = [[], pair]
+    r = walkDelta(pairBefore.raw)
+    check("refresh: an empty first read asks for the full walk", r.kind = "rewalk")
+    m.reads = [[pair[0]], [pair[0], pair[0]]]
+    r = walkDelta(pairBefore.raw)
+    check("refresh: a second read that repeats an id asks for the full walk", r.kind = "rewalk")
+    m.reads = invalid
+    world([{ id: LIB1(), items: [films[0]], series: [show] }, { id: LIB2(), items: [], series: [] }], [], {})
+    r = walkDelta(twoBefore.raw)
+    check("refresh: an emptied second library asks for the full walk", r.kind = "rewalk")
 
     ' The memory guard counts the listed total, and a limit hit inside a refresh reads in full.
     since% = 1798000000

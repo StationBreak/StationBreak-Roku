@@ -18,7 +18,7 @@
 ' NOT BELIEVED. "noListing" (items are kept for a library with no listing: a changed library choice has its own cache key, so this is a listing that was not read) and
 ' "emptyList" (an empty item listing for a library that had items) refuse the whole pass. An empty series or box set listing where there were some removes none of
 ' them, and the rest of the pass stands, as Fire's does. The caller (JfSnapshotFetch) checks each listing against the server's total and
-' takes a removal from that one complete listing, as the full walk takes one read.
+' reads an item listing twice before a removal from it.
 
 function SnapshotDeltaApply(kept as object, delta as object) as object
     listed = {}
