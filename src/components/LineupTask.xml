@@ -137,6 +137,8 @@
     <script type="text/brightscript" uri="pkg:/source/app/ViewerChoices.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/StandInPool.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/LineupFromSnapshot.bs" />
+    <script type="text/brightscript" uri="pkg:/source/app/LineupKept.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/SnapshotCacheFile.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/DemoLineup.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/GuideModel.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/ChannelMarks.bs" />

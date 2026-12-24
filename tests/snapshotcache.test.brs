@@ -1,5 +1,5 @@
 ' Headless tests of app/SnapshotCache.bs, app/SnapshotCacheKept.bs and platform/SnapshotCacheFile.bs: the library kept between launches (#259). Synthetic ids and titles only.
-' The real file system is not here: `io` is a stand-in with the six calls the store uses (a device check covers roFileSystem, ReadAsciiFile and WriteAsciiFile).
+' The real file system is not here: `io` is a stand-in with the calls the store uses (a device check covers roFileSystem, ReadAsciiFile and WriteAsciiFile).
 
 sub check(name as string, ok as boolean)
     m.total = m.total + 1
@@ -22,6 +22,10 @@ function fakeIo() as object
                 return -1
             end if
             return len(m.files[path])
+        end function,
+        ' Stands in for md5: the same text gives the same value, a different text a different one.
+        digest: function(text as string) as string
+            return "#" + text
         end function,
         read: function(path as string) as string
             if not m.files.doesExist(path)
@@ -47,6 +51,40 @@ function fakeIo() as object
             m.files[toPath] = m.files[fromPath]
             m.files.delete(fromPath)
             return true
+        end function
+    }
+end function
+
+function fakeSection() as object
+    return {
+        values: {},
+        Exists: function(key as string) as boolean
+            return m.values.doesExist(key)
+        end function,
+        Read: function(key as string) as string
+            if not m.values.doesExist(key)
+                return ""
+            end if
+            return m.values[key]
+        end function,
+        Write: function(key as string, value as string) as boolean
+            m.values[key] = value
+            return true
+        end function,
+        Delete: function(key as string) as boolean
+            return m.values.delete(key)
+        end function,
+        Flush: function() as boolean
+            return true
+        end function
+    }
+end function
+
+function fakeRegistry() as object
+    return {
+        space: 30000,
+        GetSpaceAvailable: function() as integer
+            return m.space
         end function
     }
 end function
@@ -153,6 +191,31 @@ sub Main()
     io = fakeIo()
     check("file: nothing there is a miss", SnapshotCacheFileRead(io, key).ok = false)
     check("file: write keeps it", SnapshotCacheFileWrite(io, key, 1780000000000#, raw) = true)
+    first = SnapshotCacheFileRead(io, key).digest
+    check("digest: the read's is the write's", first = raw.digest and first <> "")
+    SnapshotCacheFileWrite(io, key, 1780000999000#, raw)
+    check("digest: the same library saved later has the same one", SnapshotCacheFileRead(io, key).digest = first)
+    changed = rawLibrary()
+    changed.items.pop()
+    SnapshotCacheFileWrite(io, key, 1780000000000#, changed)
+    check("digest: a changed library has another", SnapshotCacheFileRead(io, key).digest <> first)
+    SnapshotCacheFileWrite(io, key, 1780000000000#, raw)
+
+    ' ---- The starters that came up thin (app/LineupKept.bs) ----
+    section = fakeSection()
+    registry = fakeRegistry()
+    print1 = LineupKeptFingerprint(io, "abc", "1.0.0", "s", "u", -300, "", true)
+    check("thin: no content, no fingerprint", LineupKeptFingerprint(io, invalid, "1.0.0", "s", "u", -300, "", true) = invalid and LineupKeptFingerprint(io, "", "1.0.0", "s", "u", -300, "", true) = invalid)
+    check("thin: nothing kept is a miss", LineupKeptRead(section, print1) = invalid)
+    check("thin: kept", LineupKeptWrite(section, registry, print1, [3, 17]))
+    kept = LineupKeptRead(section, print1)
+    check("thin: read back", kept <> invalid and kept.count() = 2 and kept.doesExist("3") and kept.doesExist("17"))
+    for each other in [["abd", "1.0.0", "u", -300, "", true], ["abc", "1.0.1", "u", -300, "", true], ["abc", "1.0.0", "v", -300, "", true], ["abc", "1.0.0", "u", 0, "", true], ["abc", "1.0.0", "u", -300, "x", true], ["abc", "1.0.0", "u", -300, "", false]]
+        check("thin: any other input misses", LineupKeptRead(section, LineupKeptFingerprint(io, other[0], other[1], "s", other[2], other[3], other[4], other[5])) = invalid)
+    end for
+    check("thin: no fingerprint keeps and reads nothing", not LineupKeptWrite(section, registry, invalid, [1]) and LineupKeptRead(section, invalid) = invalid)
+    registry.space = 100
+    check("thin: a full registry keeps the old answer", not LineupKeptWrite(section, registry, print1, [1, 2, 3]) and LineupKeptRead(section, print1).count() = 2)
     check("file: only the real name is left", io.files.count() = 1 and io.files.doesExist(SnapshotCachePath()))
     read = SnapshotCacheFileRead(io, key)
     check("file: read gives the lists back", read.ok = true and sameText(read.items, raw.items))

@@ -1,0 +1,64 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' Which starters came up too thin the last time the lineup was built, kept in the registry so a relaunch does not work each one out again (#259, #278). cachefs:/ loses
+' the kept library to another app (device run on #259); the registry does not, and this is small. Only starter NUMBERS are kept: a starter that qualified is still
+' worked out every time, so a kept answer can only leave out what the same inputs left out before.
+'
+' THE FINGERPRINT covers everything a starter's answer depends on: the app's version (catalog and rules), the library's content (SnapshotCacheContentDigest), the
+' server and user, the clock's offset, the viewer's channel choices and "Use my collections". Any difference is a miss. One slot: the last account and library.
+' The value is "thin 1", the fingerprint and the numbers, one line each. Needs platform/RegistryBudget.bs. Nothing here prints or logs.
+
+function LineupKeptSectionName() as string
+    return "stationbreak-lineup"
+end function
+
+function LineupKeptSlot() as string
+    return "thin"
+end function
+
+' `digest` is the io's (platform/SnapshotCacheFile.bs); `content` the snapshot's contentDigest. Invalid without one (nothing is kept or used).
+function LineupKeptFingerprint(io as object, content as dynamic, version as string, serverId as string, userId as string, offset as integer, choicesText as string, household as boolean) as dynamic
+    if type(content) <> "String" and type(content) <> "roString"
+        return invalid
+    end if
+    if content = ""
+        return invalid
+    end if
+    collections = "on"
+    if not household
+        collections = "off"
+    end if
+    return io.digest([content, version, serverId, userId, offset.toStr(), collections, choicesText].join("|"))
+end function
+
+' The kept numbers for `fingerprint`, as { "<number>": true }; invalid when nothing is kept for it.
+function LineupKeptRead(section as object, fingerprint as dynamic) as dynamic
+    if fingerprint = invalid or not section.Exists(LineupKeptSlot())
+        return invalid
+    end if
+    lines = section.Read(LineupKeptSlot()).split(Chr(10))
+    if lines.count() <> 3 or lines[0] <> "thin 1" or lines[1] <> fingerprint
+        return invalid
+    end if
+    thin = {}
+    for each number in lines[2].split(",")
+        thin[number] = true
+    end for
+    return thin
+end function
+
+' Keeps `numbers` for `fingerprint`; false when the registry has no room or refuses (the next launch works every starter out).
+function LineupKeptWrite(section as object, registry as dynamic, fingerprint as dynamic, numbers as object) as boolean
+    if fingerprint = invalid
+        return false
+    end if
+    texts = []
+    for each number in numbers
+        texts.push(number.toStr())
+    end for
+    value = "thin 1" + Chr(10) + fingerprint + Chr(10) + texts.join(",")
+    if section.Read(LineupKeptSlot()) = value
+        return true
+    end if
+    return RegistrySlotWriteIn(section, registry, LineupKeptSlot(), value)
+end function

@@ -195,6 +195,19 @@ sub testCandidateCap()
     check("the candidate cap is the reason", hasReason(made.value.stats, "candidate cap"))
     check("the finalise threshold is the other", hasReason(made.value.stats, "fewer than the finalise threshold qualify"))
     check("an empty lineup with nothing switched off: too small", made.value.tooSmall = true)
+    ' The kept thin starters (LineupKept.bs) are not worked out again and the answer is the same.
+    known = {}
+    for each number in made.value.stats.thinNumbers
+        known[number.toStr()] = true
+    end for
+    again = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { maxCandidates: 3, knownThin: known })
+    check("known thin starters: same answer", again.ok and known.count() > 0 and FormatJson(again.value.stats) = FormatJson(made.value.stats) and FormatJson(again.value.thin) = FormatJson(made.value.thin))
+    ' Skipping is by the list, not by looking: a number on it is left out though it would qualify.
+    all = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, invalid).value
+    skip = {}
+    skip[all.channels[0].number.toStr()] = true
+    less = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { knownThin: skip }).value
+    check("a known thin number is not worked out", less.channels[0].number <> all.channels[0].number)
     hidden = [{ id: "starter:saturday-morning", state: "userHidden", numberOverride: invalid }]
     made = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { maxCandidates: 3, choices: hidden })
     check("an empty lineup with a channel switched off: not said to be too small", made.ok and made.value.tooSmall = false)

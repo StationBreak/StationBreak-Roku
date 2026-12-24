@@ -83,7 +83,19 @@ sub build()
             fresh = StandInPoolStoreNew()
             ' Debug builds: ms:task:engine is the whole LineupFromSnapshot call (its phases are ms:lineup:* from inside it, read off this task's clock).
             engineClock = CreateObject("roTimespan")
-            made = LineupFromSnapshot(snapshot, serverId, nowMs, offset, { timer: clock, choices: choices, keep: fresh.channels, household: household })
+            ' The starters these inputs left too thin before (LineupKept.bs): skipped. Only a real library has a fingerprint.
+            fingerprint = invalid
+            keptSection = invalid
+            known = invalid
+            if type(snapshot) = "roAssociativeArray"
+                version = CreateObject("roAppInfo").getVersion()
+                fingerprint = LineupKeptFingerprint(SnapshotCacheDeviceIo(), snapshot.contentDigest, version, serverId, choicesUserId(source), offset, ViewerChoicesEncode(choices), household)
+                if fingerprint <> invalid
+                    keptSection = CreateObject("roRegistrySection", LineupKeptSectionName())
+                    known = LineupKeptRead(keptSection, fingerprint)
+                end if
+            end if
+            made = LineupFromSnapshot(snapshot, serverId, nowMs, offset, { timer: clock, choices: choices, keep: fresh.channels, household: household, knownThin: known })
             engineMs = JfDebugClockMs(engineClock)
             JfDebugTrace("ms:task:engine", invalid, engineMs)
             if not made.ok
@@ -113,6 +125,9 @@ sub build()
                 end if
             end if
             if made.ok
+                if fingerprint <> invalid and not made.value.stats.truncated
+                    LineupKeptWrite(keptSection, CreateObject("roRegistry"), fingerprint, made.value.stats.thinNumbers)
+                end if
                 lineup = made.value
                 stats = made.value.stats
                 m.top.cache = { key: key, origin: origin, lineup: lineup, stats: stats, reason: "" }

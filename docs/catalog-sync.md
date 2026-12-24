@@ -231,6 +231,7 @@ Roku's storage (file system reference): `tmp:/` is cleared when the channel exit
 - **Launch.** A foreground load that hits skips the walk (about 96 s on the stick, measured 12-14) and builds the lineup from it. The scene then runs the stay-current refresh at once (the same gated walk as the 6 h timer), so a stale copy is replaced within a walk. Every finished walk, background ones too, rewrites the file after its result is out.
 - **Limits.** A text over 8 million characters is not kept. Write goes to a second file renamed over the first (delete old, rename). Sign-out deletes the file.
 - **Not in this change.** The lineup build (about 98 s, candidates about 88 s) still runs on every launch. A background refresh that the scene then rejects (a big drop) is kept anyway; the at-once refresh on the next launch corrects it.
+- **Thin starters are remembered.** The lineup build keeps, in the registry, the numbers of the starters that came up too thin (`app/LineupKept.bs`, one value), under a fingerprint of the app version, the library's content, the account, the clock's offset, the viewer's choices and "Use my collections". With the same fingerprint they are not worked out again, at a relaunch and also after a full walk that read the same library. Starters that qualify are still built every time.
 - **Device check still to do** (#258): that `cachefs:/` survives an app relaunch, the file's size for a large library, and read/parse time. The headless tests use a stand-in file system.
 
 ## The refresh over what is kept (#74)

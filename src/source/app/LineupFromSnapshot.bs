@@ -284,9 +284,9 @@ end function
 ' The lineup
 
 function LineupFromSnapshotOptions(options as dynamic) as object
-    out = { maxChannels: LineupFromSnapshotMaxChannels(), maxCandidates: LineupFromSnapshotMaxCandidates(), maxBlocksPerDay: LineupFromSnapshotMaxBlocksPerDay(), budgetMs: LineupFromSnapshotBudgetMs(), timer: invalid, choices: [], keep: invalid, household: true }
+    out = { maxChannels: LineupFromSnapshotMaxChannels(), maxCandidates: LineupFromSnapshotMaxCandidates(), maxBlocksPerDay: LineupFromSnapshotMaxBlocksPerDay(), budgetMs: LineupFromSnapshotBudgetMs(), timer: invalid, choices: [], keep: invalid, household: true, knownThin: invalid }
     if type(options) = "roAssociativeArray"
-        for each key in ["maxChannels", "maxCandidates", "maxBlocksPerDay", "budgetMs", "timer", "choices", "keep", "household"]
+        for each key in ["maxChannels", "maxCandidates", "maxBlocksPerDay", "budgetMs", "timer", "choices", "keep", "household", "knownThin"]
             if options.doesExist(key)
                 out[key] = options[key]
             end if
@@ -422,7 +422,7 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
     end for
     chosenOn.sortBy("number")
     recipes.sortBy("number")
-    stats = { considered: 0, qualifying: 0, channels: 0, truncated: false, reasons: [] }
+    stats = { considered: 0, qualifying: 0, channels: 0, truncated: false, reasons: [], thinNumbers: [] }
     candidatesAt = JfDebugClockMs(opts.timer)
     qualified = []
     thin = []
@@ -461,12 +461,21 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
         end if
         stats.considered = stats.considered + 1
         planned = planned + 1
-        found = LineupFromSnapshotQualifyOr(recipe, serverId, utcOffsetMinutes, collections, names, snapshot, details, false, opts.household, tiers)
+        ' A starter the same inputs left too thin last time (LineupKept.bs) still counts, and is not worked out again.
+        found = invalid
+        known = false
+        if opts.knownThin <> invalid
+            known = opts.knownThin.doesExist(recipe.number.toStr())
+        end if
+        if not known
+            found = LineupFromSnapshotQualifyOr(recipe, serverId, utcOffsetMinutes, collections, names, snapshot, details, false, opts.household, tiers)
+        end if
         if found <> invalid
             found.number = LineupFromSnapshotNumberOf(choices, recipe)
             qualified.push(found)
         else
             thin.push(LineupStarterId(recipe.key))
+            stats.thinNumbers.push(recipe.number)
         end if
     end for
     stats.qualifying = qualified.count()
