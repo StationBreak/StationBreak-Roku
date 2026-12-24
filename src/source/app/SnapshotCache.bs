@@ -113,33 +113,46 @@ sub SnapshotCachePut(out as object, key as string, value as dynamic)
     end if
 end sub
 
+' The item's fields as kept: short key to { to: the raw field, kind: "text", "whole", "list" or "time" }. Built once per component and kept in `m`: these two run for
+' every title of the library, at every launch, and a table made per call was most of their cost.
+function SnapshotCacheItemFields() as object
+    if m.snapshotCacheItemFields = invalid
+        fields = {}
+        for each pair in [["i", "id"], ["n", "name"], ["k", "kind"], ["l", "libraryId"], ["s", "seriesId"], ["e", "seasonId"], ["r", "officialRating"], ["p", "premiere"]]
+            fields[pair[0]] = { to: pair[1], kind: "text" }
+        end for
+        for each pair in [["y", "productionYear"], ["se", "season"], ["ep", "episode"]]
+            fields[pair[0]] = { to: pair[1], kind: "whole" }
+        end for
+        for each pair in [["g", "genres"], ["t", "tags"], ["u", "studios"]]
+            fields[pair[0]] = { to: pair[1], kind: "list" }
+        end for
+        for each pair in [["rt", "runtimeMs"], ["ca", "createdAtMs"]]
+            fields[pair[0]] = { to: pair[1], kind: "time" }
+        end for
+        m.snapshotCacheItemFields = fields
+    end if
+    return m.snapshotCacheItemFields
+end function
+
 ' The kept form of a raw item, or invalid when a part of it cannot be kept (then nothing is kept).
 function SnapshotCacheItemPack(raw as dynamic) as dynamic
     if type(raw) <> "roAssociativeArray"
         return invalid
     end if
+    fields = SnapshotCacheItemFields()
     out = {}
-    SnapshotCachePut(out, "i", raw.id)
-    SnapshotCachePut(out, "n", raw.name)
-    SnapshotCachePut(out, "k", raw.kind)
-    SnapshotCachePut(out, "l", raw.libraryId)
-    SnapshotCachePut(out, "s", raw.seriesId)
-    SnapshotCachePut(out, "e", raw.seasonId)
-    SnapshotCachePut(out, "y", raw.productionYear)
-    SnapshotCachePut(out, "r", raw.officialRating)
-    SnapshotCachePut(out, "g", raw.genres)
-    SnapshotCachePut(out, "t", raw.tags)
-    SnapshotCachePut(out, "u", raw.studios)
-    SnapshotCachePut(out, "p", raw.premiere)
-    SnapshotCachePut(out, "se", raw.season)
-    SnapshotCachePut(out, "ep", raw.episode)
-    for each pair in [["rt", raw.runtimeMs], ["ca", raw.createdAtMs]]
-        if pair[1] <> invalid
-            split = SnapshotCacheSplit(pair[1])
-            if split = invalid
-                return invalid
+    for each key in fields
+        field = fields[key]
+        value = raw[field.to]
+        if value <> invalid
+            if field.kind = "time"
+                value = SnapshotCacheSplit(value)
+                if value = invalid
+                    return invalid
+                end if
             end if
-            out[pair[0]] = split
+            out[key] = value
         end if
     end for
     return out
@@ -150,45 +163,34 @@ function SnapshotCacheItemUnpack(packed as dynamic) as dynamic
     if type(packed) <> "roAssociativeArray"
         return invalid
     end if
-    allowed = { i: 1, n: 1, k: 1, l: 1, s: 1, e: 1, y: 1, r: 1, g: 1, t: 1, u: 1, p: 1, se: 1, ep: 1, rt: 1, ca: 1 }
+    fields = SnapshotCacheItemFields()
+    raw = { id: invalid, name: invalid, kind: invalid, libraryId: invalid, seriesId: invalid, seasonId: invalid, productionYear: invalid, officialRating: invalid, genres: [], tags: [], studios: [], runtimeMs: invalid, createdAtMs: invalid, premiere: invalid, season: invalid, episode: invalid }
     for each key in packed
-        if not allowed.doesExist(key)
+        ' doesExist, not `fields[key] = invalid`: a key named like a method of the table is not a field.
+        if not fields.doesExist(key)
             return invalid
         end if
-    end for
-    raw = { id: invalid, name: invalid, kind: invalid, libraryId: invalid, seriesId: invalid, seasonId: invalid, productionYear: invalid, officialRating: invalid, genres: [], tags: [], studios: [], runtimeMs: invalid, createdAtMs: invalid, premiere: invalid, season: invalid, episode: invalid }
-    for each pair in [["i", "id"], ["n", "name"], ["k", "kind"], ["l", "libraryId"], ["s", "seriesId"], ["e", "seasonId"], ["r", "officialRating"], ["p", "premiere"]]
-        if packed.doesExist(pair[0])
-            if not PoolIsText(packed[pair[0]])
+        field = fields[key]
+        value = packed[key]
+        if field.kind = "text"
+            if not PoolIsText(value)
                 return invalid
             end if
-            raw[pair[1]] = packed[pair[0]]
-        end if
-    end for
-    for each pair in [["y", "productionYear"], ["se", "season"], ["ep", "episode"]]
-        if packed.doesExist(pair[0])
-            if not PoolIsWhole(packed[pair[0]])
+        else if field.kind = "whole"
+            if not PoolIsWhole(value)
                 return invalid
             end if
-            raw[pair[1]] = packed[pair[0]]
-        end if
-    end for
-    for each pair in [["g", "genres"], ["t", "tags"], ["u", "studios"]]
-        if packed.doesExist(pair[0])
-            if not SnapshotCacheIsTextList(packed[pair[0]])
+        else if field.kind = "list"
+            if not SnapshotCacheIsTextList(value)
                 return invalid
             end if
-            raw[pair[1]] = packed[pair[0]]
-        end if
-    end for
-    for each pair in [["rt", "runtimeMs"], ["ca", "createdAtMs"]]
-        if packed.doesExist(pair[0])
-            joined = SnapshotCacheJoin(packed[pair[0]])
-            if joined = invalid
+        else
+            value = SnapshotCacheJoin(value)
+            if value = invalid
                 return invalid
             end if
-            raw[pair[1]] = joined
         end if
+        raw[field.to] = value
     end for
     if raw.id = invalid or raw.kind = invalid or raw.libraryId = invalid
         return invalid

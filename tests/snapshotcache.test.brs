@@ -139,6 +139,7 @@ sub Main()
     check("encode: lists that are not lists keep nothing", SnapshotCacheEncode(key, 1#, { items: 1, series: [], collections: [] }) = invalid)
     unknown = text.replace("""i"":""", """zz"":""")
     check("decode: a record with a key we do not write is a miss", SnapshotCacheDecode(unknown, key).ok = false)
+    check("unpack: a key named like a table method is refused too", SnapshotCacheItemUnpack({ i: "a", k: "movie", l: "b", count: "x" }) = invalid)
     noId = rawLibrary()
     noId.items[0].id = invalid
     check("decode: an item with no id is a miss", SnapshotCacheDecode(SnapshotCacheEncode(key, 1#, noId), key).ok = false)
