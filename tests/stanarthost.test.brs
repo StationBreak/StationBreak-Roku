@@ -21,6 +21,9 @@ sub reset()
             return { width: 100 }
         end function }
     m.dozeTimer = { control: "" }
+    m.motion = { control: "" }
+    m.path = {}
+    m.moving = ""
     ' The stand-ins read the test's own clocks: `idle` and `age` are set on them by at().
     m.device = { idle: 0, TimeSinceLastKeypress: function()
             return m.idle
@@ -50,6 +53,24 @@ end function
 sub main()
     m.total = 0
     m.failed = 0
+
+    reset()
+    say("serverIdle")
+    check("awake he bobs, for as long as he shows", m.motion.control = "start" and m.motion.repeat and m.path.keyValue.count() = 9 and m.path.keyValue[2][1] > 645 and m.path.keyValue[6][1] < 645 and m.path.keyValue[0][1] = 645)
+    m.motion.control = "running"
+    say("serverIdle")
+    check("the same cue again does not restart it", m.motion.control = "running")
+    at(60, 60)
+    check("asleep he is still, in his place", m.motion.control = "stop" and m.figure.translation[1] = 645)
+    at(0, 100)
+    check("a key starts him again", m.motion.control = "start")
+    say("serverFound")
+    check("content, he hops once, upward", not m.motion.repeat and m.path.keyValue[4][1] < 636)
+    say("librariesIn")
+    check("the cheer keeps bouncing", m.motion.repeat and m.path.keyValue[4][1] < 639 and m.path.keyValue[8][1] > 644)
+    m.top.visible = false
+    onShown()
+    check("hidden, he stops", m.motion.control = "stop" and m.moving = "")
 
     reset()
     say("serverIdle")

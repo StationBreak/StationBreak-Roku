@@ -1,7 +1,7 @@
 ' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
 
 ' Stan in the corner of the setup screens (Fire's StanHost and the *Cue.kt files of feature/onboarding, strings `stan_*`): for a cue name, his picture and his line. `hour` (0 to 23, local) is only
-' for the welcome greeting. Needs WelcomeCopy.bs. invalid for any other name. Fire's cheer is an animation; Roku shows the content picture.
+' for the welcome greeting. Needs WelcomeCopy.bs. invalid for any other name. Fire's cheer has its own pose; Roku bounces the content picture (StanMotion).
 function StanHostModel(cue as string, hour as integer) as dynamic
     if cue = "welcome"
         return StanHostLook("awake", WelcomeStanLine(hour))
@@ -65,4 +65,37 @@ function StanSyncCue(phase as string) as string
         return "firstSyncFailed"
     end if
     return "firstSyncBusy"
+end function
+
+' How the figure moves for `cue` showing `model` (Fire's bob, StanMoods.kt), or invalid when it stays still (asleep). { duration (s), repeat, keys (0 to 1), lifts (pixels, negative is up) }.
+' Fire's heights are in its 600-wide space; the picture is 440 wide. A content Stan hops once and then stays; librariesIn is the cheer.
+function StanMotion(cue as string, model as object) as dynamic
+    scale = 440 / 600
+    if model.mood = "asleep"
+        return invalid
+    else if cue = "librariesIn"
+        return StanBob(3.14159265 / 5, 10 * scale, true, true)
+    else if model.mood = "content"
+        return StanBob(3.14159265 / 10.5, 14 * scale, false, true)
+    else if model.mood = "tuning"
+        return StanBob(2 * 3.14159265 / 3, 2.5 * scale, true, false)
+    else if model.mood = "lost"
+        return StanBob(2 * 3.14159265 / 2.2, 2 * scale, true, false)
+    end if
+    return StanBob(3.14159265, 2 * scale, true, false)
+end function
+
+' One sine of `height` pixels over `duration` seconds in nine keys: a whole wave (down, then up), or with `up` its first lobe, lifted.
+function StanBob(duration as float, height as float, repeat as boolean, up as boolean) as object
+    keys = []
+    lifts = []
+    for i = 0 to 8
+        keys.push(i / 8)
+        if up
+            lifts.push(-height * sin(3.14159265 * i / 8))
+        else
+            lifts.push(height * sin(2 * 3.14159265 * i / 8))
+        end if
+    end for
+    return { duration: duration, repeat: repeat, keys: keys, lifts: lifts }
 end function
