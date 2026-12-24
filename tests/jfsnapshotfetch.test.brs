@@ -748,6 +748,29 @@ sub main()
     check("walk: as many bad entries as the budget still read", done.kind = "done" and done.snapshot.items.count() = 1)
     world([{ id: LIB1(), items: worst, series: ["{`Id`:`x`}"] }], [], {})
     check("walk: one over the budget fails, counted across series and items", failedWith(walk(sessionOf()), "NotJellyfin"))
+    half = []
+    for i = 1 to 11
+        half.push(bad)
+    end for
+    world([{ id: LIB1(), items: half, series: [] }, { id: LIB2(), items: half, series: [] }], [], {})
+    check("walk: the budget is for all the libraries together", failedWith(walk(sessionOf()), "NotJellyfin"))
+
+    ' The refresh: a bad entry in a changed page, or one the listing holds, asks for the full walk.
+    good = itemJson(id32("1"), "Movie", "")
+    tv = "{`Id`:`" + id32("6") + "`,`Name`:`T`}"
+    world([{ id: LIB1(), items: [good], series: [tv] }], [], {})
+    m.changed = []
+    beforeBad = walk(sessionOf())
+    world([{ id: LIB1(), items: [itemJson(id32("1"), "Movie", ",`OfficialRating`:5")], series: [tv] }], [], {})
+    m.changed = [id32("1")]
+    check("refresh: a changed item that does not decode asks for the full walk", walkDelta(beforeBad.raw).kind = "rewalk")
+    world([{ id: LIB1(), items: [good], series: ["{`Id`:`" + id32("6") + "`,`Genres`:5}"] }], [], {})
+    m.changed = [id32("6")]
+    check("refresh: a changed series that does not decode asks for the full walk", walkDelta(beforeBad.raw).kind = "rewalk")
+    world([{ id: LIB1(), items: [good, itemJson(id32("2"), "Movie", ",`OfficialRating`:5")], series: [tv] }], [], {})
+    m.changed = []
+    held = walk(sessionOf())
+    check("refresh: a library holding an entry that does not decode walks in full", held.kind = "done" and walkDelta(held.raw).kind = "rewalk")
 
     refreshTests()
 
