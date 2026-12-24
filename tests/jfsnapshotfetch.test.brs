@@ -118,21 +118,12 @@ function serve(request as object) as object
             end for
         end if
         m.seen[parent] = 1
-        ' m.lag names an item the next item listing leaves out, once: a page that shifted while it was read.
-        lag = m.lookup("lag")
-        if lag <> invalid and types <> "Series"
-            for each lib in m.libs
-                if lib.id = parent
-                    m.lag = invalid
-                    most = []
-                    for each text in lib.items
-                        if Instr(1, text, lag) = 0
-                            most.push(text)
-                        end if
-                    end for
-                    return sliceList(most, start, limit)
-                end if
-            end for
+        ' m.reads queues what the next item listings answer in place of the library's own items: a listing that shifted while it was read.
+        queued = m.lookup("reads")
+        if queued <> invalid and types <> "Series"
+            if queued.count() > 0
+                return sliceList(queued.shift(), start, limit)
+            end if
         end if
         for each entry in m.boxes
             if entry.id = parent
@@ -311,9 +302,23 @@ sub refreshTests()
 
     world(two, [], {})
     m.changed = []
-    m.lag = id32("1")
-    r = walkDelta(twoBefore.raw)
-    check("refresh: an item one read leaves out and the next has is kept", r.kind <> "rewalk" and m.lag = invalid and sameSnapshot(r, twoBefore))
+    pair = [films[0], itemJson(id32("5"), "Movie", "")]
+    world([{ id: LIB1(), items: pair, series: [show] }, two[1]], [], {})
+    m.reads = invalid
+    pairBefore = walk(sessionOf())
+    m.reads = [[pair[0]], pair]
+    r = walkDelta(pairBefore.raw)
+    check("refresh: an item one read leaves out and the next has is kept", r.kind <> "rewalk" and m.reads.count() = 0 and sameSnapshot(r, pairBefore))
+    m.reads = [[pair[0]], []]
+    r = walkDelta(pairBefore.raw)
+    check("refresh: an empty second read asks for the full walk", r.kind = "rewalk")
+    m.reads = [[], pair]
+    r = walkDelta(pairBefore.raw)
+    check("refresh: an empty first read asks for the full walk", r.kind = "rewalk")
+    m.reads = [[pair[0]], [pair[0], pair[0]]]
+    r = walkDelta(pairBefore.raw)
+    check("refresh: a second read that repeats an id asks for the full walk", r.kind = "rewalk")
+    m.reads = invalid
     world([{ id: LIB1(), items: [films[0]], series: [show] }, { id: LIB2(), items: [], series: [] }], [], {})
     r = walkDelta(twoBefore.raw)
     check("refresh: an emptied second library asks for the full walk", r.kind = "rewalk")

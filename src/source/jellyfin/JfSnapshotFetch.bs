@@ -343,7 +343,12 @@ function JfSnapOnIds(state as object, value as dynamic) as object
             end if
             state.delta.itemIds[id] = state.delta.read
         else
-            state.delta.itemIds[id] = JfSnapDeltaUnion(state.delta.first, state.delta.read)
+            both = JfSnapDeltaUnion(state.delta.first, state.delta.read)
+            ' An empty read, or a second one that repeats an id, confirms nothing.
+            if both = invalid
+                return { kind: "rewalk" }
+            end if
+            state.delta.itemIds[id] = both
             state.delta.first = invalid
         end if
         return JfSnapStartListing(state, "changedSeries")
@@ -371,8 +376,18 @@ function JfSnapDeltaLost(state as object, libraryId as string, ids as object) as
     return false
 end function
 
-' `first` as read, then what only `second` has. An id `first` repeats stays repeated, so the duplicate check still sees it.
-function JfSnapDeltaUnion(first as object, second as object) as object
+' `first` as read, then what only `second` has; invalid when either read is empty or `second` repeats an id. An id `first` repeats stays repeated, so the duplicate check still sees it.
+function JfSnapDeltaUnion(first as object, second as object) as dynamic
+    if first.count() = 0 or second.count() = 0
+        return invalid
+    end if
+    again = {}
+    for each id in second
+        if again.doesExist(id)
+            return invalid
+        end if
+        again[id] = true
+    end for
     listed = {}
     for each id in first
         listed[id] = true
