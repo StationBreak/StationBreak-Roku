@@ -837,6 +837,13 @@ sub main()
     blankItems[hid(4)] = { title: "An Episode", kind: "episode", seriesName: "", season: 1, episode: 2, runtimeMs: 0#, overview: "" }
     blankBanner = GuideBannerFor({ channels: [blankSeries], items: blankItems }, blankSeries, base + minutes(1340), -300)
     check("banner: a blank title with an episode line has no title row and a subtitle", blankBanner.title = "" and blankBanner.subtitle = "S1 E2 " + Chr(183) + " An Episode" and not GuideBannerHasTitle(blankBanner.title) and blankBanner.label = "NOW")
+    ' A film's year stands where an episode line would (Fire's yearLine); an episode keeps its line.
+    filmChannel = channelOf("film", 13, base, [[1320, 1380, 4]])
+    filmItems = testItems()
+    filmItems[hid(4)] = { title: "A Film", kind: "movie", seriesName: invalid, season: invalid, episode: invalid, year: 1984, runtimeMs: 0#, overview: "" }
+    filmBanner = GuideBannerFor({ channels: [filmChannel], items: filmItems }, filmChannel, base + minutes(1340), -300)
+    check("banner: a film's year takes the episode line's place", filmBanner.title = "A Film" and filmBanner.subtitle = "1984")
+    check("banner: a film with no year has no second line, and an episode ignores a year", GuideBannerSubtitle({ kind: "movie", title: "A Film", year: invalid }) = "" and GuideBannerSubtitle({ kind: "episode", title: "Pilot", seriesName: "A Show", season: 1, episode: 1, year: 1984 }) = "S1 E1 " + Chr(183) + " Pilot")
     ' The row is placed over measured widths (Fire's BannerRow and MetaLine at 2 px a dp).
     widths = { number: 40, name: 500, label: 60, episode: 300, tail: 250 }
     named = GuideBannerLayout(widths, true, true, true)

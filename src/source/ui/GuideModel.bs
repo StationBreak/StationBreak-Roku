@@ -275,6 +275,14 @@ function GuideEpisodeLine(info as object) as string
     return info.title
 end function
 
+' The banner's second line, as Fire's CableBanner: the episode line, else a film's production year (yearLine) in its place, else nothing.
+function GuideBannerSubtitle(info as object) as string
+    if info.kind = "movie" and info.lookup("year") <> invalid
+        return info.year.toStr()
+    end if
+    return GuideEpisodeLine(info)
+end function
+
 ' The display title: the series name for an episode of a known series, else the item's own title.
 function GuideDisplayTitle(info as object) as string
     if info.kind = "episode"
@@ -1702,7 +1710,11 @@ function GuideBannerFor(lineup as object, channel as object, nowMs as double, ut
         banner.title = onAir.title
         banner.joinedText = GuideJoinedText(nowMs - onAir.startMs)
     end if
-    banner.subtitle = onAir.subtitle
+    if onAir.kind = "program"
+        banner.subtitle = GuideBannerSubtitle(items[onAir.itemId])
+    else
+        banner.subtitle = onAir.subtitle
+    end if
     banner.label = "NOW"
     ' Every airing's slot and progress, as Fire's banner draws them (bannerFor passes the block's times unchanged; BannerStrip, MetaLine and ProgressLine have no slate or break case).
     banner.rangeText = GuideRangeText(onAir.startMs, onAir.endMs, utcOffsetMinutes)
@@ -1731,7 +1743,7 @@ function GuideProgrammeChangeBanner(banner as object, items as dynamic, piece as
         info = items.lookup(piece.id)
         if info <> invalid
             banner.title = GuideDisplayTitle(info)
-            banner.subtitle = GuideEpisodeLine(info)
+            banner.subtitle = GuideBannerSubtitle(info)
         end if
     end if
     banner.rangeText = GuideRangeText(piece.startMs, piece.endMs, utcOffsetMinutes)
@@ -1751,7 +1763,7 @@ function GuideKeptBlockBanner(banner as object, items as dynamic, block as objec
         info = items.lookup(block.itemId)
         if info <> invalid
             banner.title = GuideDisplayTitle(info)
-            banner.subtitle = GuideEpisodeLine(info)
+            banner.subtitle = GuideBannerSubtitle(info)
         end if
     end if
     banner.rangeText = GuideRangeText(block.startMs, block.endMs, utcOffsetMinutes)
