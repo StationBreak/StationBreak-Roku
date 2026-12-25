@@ -51,9 +51,11 @@ sub build()
         if customKey <> invalid
             customText = AccountValuesOpen().Read(customKey)
             ' A value that cannot be read airs nothing (and nothing writes over it).
-            loaded = CustomChannelsDecode(customText)
-            if loaded.ok
-                custom = loaded.value
+            if customText <> ""
+                loaded = CustomChannelsDecode(customText)
+                if loaded.ok
+                    custom = loaded.value
+                end if
             end if
         end if
         household = HouseholdFlagRead(AccountValuesOpen(), serverId, choicesUserId(source))
