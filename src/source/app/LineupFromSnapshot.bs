@@ -221,7 +221,7 @@ function LineupFromSnapshotHasProgramme(days as object) as boolean
     return false
 end function
 
-' The item lookup the guide reads ({ <itemId>: { title, kind, seriesName, season, episode, runtimeMs, overview } }), filled for every item
+' The item lookup the guide reads ({ <itemId>: { title, kind, seriesName, season, episode, year, runtimeMs, overview } }), filled for every item
 ' that a block of `channels` plays. Titles are the snapshot's names through LineupTitleText; an item with no usable name is "Untitled".
 function LineupFromSnapshotItems(channels as object, snapshot as object, details as dynamic) as object
     byId = {}
@@ -250,6 +250,7 @@ function LineupFromSnapshotItemInfo(entry as dynamic, snapshot as object, detail
     seriesName = invalid
     season = invalid
     episode = invalid
+    year = invalid
     runtimeMs = 0#
     if type(entry) = "roAssociativeArray"
         shown = LineupTitleText(entry.name)
@@ -257,6 +258,10 @@ function LineupFromSnapshotItemInfo(entry as dynamic, snapshot as object, detail
             title = shown
         end if
         runtimeMs = entry.runtimeMs
+        ' As Fire's banner: only a film shows its year.
+        if not entry.isEpisode
+            year = entry.productionYear
+        end if
         if entry.isEpisode
             kind = "episode"
             if entry.seriesId <> invalid
@@ -277,7 +282,7 @@ function LineupFromSnapshotItemInfo(entry as dynamic, snapshot as object, detail
             end if
         end if
     end if
-    return { title: title, kind: kind, seriesName: seriesName, season: season, episode: episode, runtimeMs: runtimeMs, overview: "" }
+    return { title: title, kind: kind, seriesName: seriesName, season: season, episode: episode, year: year, runtimeMs: runtimeMs, overview: "" }
 end function
 
 ' ------------------------------------------------------------------------------------------------------------------------------

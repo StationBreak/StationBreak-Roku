@@ -126,9 +126,9 @@ sub testItemInfo()
     ' Hostile names, through the snapshot builders: the guide's text is the capped, stripped one.
     hostile = "Show" + Chr(7) + String(300, "n")
     raw = [
-        { id: SyntheticId(1, 1), kind: "movie", libraryId: SyntheticId(5, 1), name: "Bad" + Chr(10) + "Title" + Chr(7), runtimeMs: 6000000#, createdAtMs: 0# },
+        { id: SyntheticId(1, 1), kind: "movie", libraryId: SyntheticId(5, 1), name: "Bad" + Chr(10) + "Title" + Chr(7), productionYear: 2002, runtimeMs: 6000000#, createdAtMs: 0# },
         { id: SyntheticId(1, 2), kind: "movie", libraryId: SyntheticId(5, 1), runtimeMs: 6000000#, createdAtMs: 0# },
-        { id: SyntheticId(1, 3), kind: "episode", libraryId: SyntheticId(5, 1), seriesId: SyntheticId(2, 1), name: String(200, "e"), runtimeMs: 1800000#, createdAtMs: 0# }
+        { id: SyntheticId(1, 3), kind: "episode", libraryId: SyntheticId(5, 1), seriesId: SyntheticId(2, 1), name: String(200, "e"), productionYear: 1999, runtimeMs: 1800000#, createdAtMs: 0# }
     ]
     built = PoolSnapshotOf(raw, [{ id: SyntheticId(2, 1), name: hostile }], [])
     check("the hostile snapshot builds", built.ok)
@@ -139,9 +139,11 @@ sub testItemInfo()
     check("a line break in a title is a space, controls are gone", one.title = "Bad Title" and one.kind = "movie")
     two = LineupFromSnapshotItemInfo(snapshot.items[1], snapshot, details)
     check("an item with no name is Untitled", two.title = "Untitled")
+    check("a film carries its year, or none", one.year = 2002 and two.year = invalid)
     three = LineupFromSnapshotItemInfo(snapshot.items[2], snapshot, details)
     check("an episode: kind, season and episode", three.kind = "episode" and three.season = 2 and three.episode = 5)
     check("an episode's title is capped", len(three.title) = 80)
+    check("an episode carries no year", three.year = invalid)
     check("its series name is capped and stripped", len(three.seriesName) = 80 and not hasControl(three.seriesName) and startsWith(three.seriesName, "Shown"))
     gone = LineupFromSnapshotItemInfo(invalid, snapshot, details)
     check("an item the snapshot lacks is Untitled, never a crash", gone.title = "Untitled")
