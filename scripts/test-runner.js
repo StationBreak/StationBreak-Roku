@@ -2423,6 +2423,7 @@ section("4n8 lineup edits", () => {
         path.join(staging, "core", "LineupEdits.brs"),
         path.join(root, "tests", "pool.helpers.brs"),
         path.join(root, "tests", "lineupedits.test.brs"),
+        path.join(root, "tests", "customedits.test.brs"),
       ],
       { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
     );
@@ -2437,6 +2438,7 @@ section("4n8 lineup edits", () => {
       ran >= 1300 &&
       tests.LineupEditsTest === 37 &&
       tests.Port === 5 &&
+      tests.CustomEditsTest === 28 &&
       !out.includes("FAIL");
     record(
       "lineup edits",
@@ -9954,7 +9956,7 @@ const sectionWeights = {
   "9v pause and seek arithmetic": 1,
   "9w pause and seek on a live channel": 1,
   "4r2 viewer channel choices": 1,
-  "4n8 lineup edits": 145,
+  "4n8 lineup edits": 235,
   "4n10 channel draft": 5,
   "4n11 draft rules": 12,
   "4n12 catalog picker": 8,
