@@ -8,7 +8,9 @@
 '   serverId            the server's canonical ID (the seed of every channel comes from it and the recipe key)
 '   nowMs               milliseconds since the Unix epoch, a Double
 '   utcOffsetMinutes    the clock's offset from UTC, a multiple of 15 (the timing every starter is resolved with)
-'   options             { maxBlocksPerDay, budgetMs, timer, choices, keep, household, catalog, knownPlan, knownPools, pools } or invalid for the defaults. `keep` is an
+'   options             { maxBlocksPerDay, budgetMs, timer, choices, keep, household, catalog, knownPlan, knownPools, pools, custom } or invalid for the defaults.
+'                       `custom` is the viewer's own channels (CustomChannels.bs): each one switched on airs beside the starters, and no starter takes its number.
+'                       `keep` is an
 '                       associative array (StandInPoolStoreNew's `channels`) that is filled, per channel, with what a later stand-in pick
 '                       needs; it is never part of the lineup. `choices` is the viewer's channel choices (ViewerChoices.bs; a list that
 '                       fails its checks counts as none). `timer` is anything with totalMilliseconds() (an roTimespan); with it, no more
@@ -257,9 +259,9 @@ end function
 ' The lineup
 
 function LineupFromSnapshotOptions(options as dynamic) as object
-    out = { maxBlocksPerDay: LineupFromSnapshotMaxBlocksPerDay(), budgetMs: LineupFromSnapshotBudgetMs(), timer: invalid, choices: [], keep: invalid, household: true, catalog: invalid, knownPlan: invalid, knownPools: invalid, pools: invalid }
+    out = { maxBlocksPerDay: LineupFromSnapshotMaxBlocksPerDay(), budgetMs: LineupFromSnapshotBudgetMs(), timer: invalid, choices: [], keep: invalid, household: true, catalog: invalid, knownPlan: invalid, knownPools: invalid, pools: invalid, custom: [] }
     if type(options) = "roAssociativeArray"
-        for each key in ["maxBlocksPerDay", "budgetMs", "timer", "choices", "keep", "household", "catalog", "knownPlan", "knownPools", "pools"]
+        for each key in ["maxBlocksPerDay", "budgetMs", "timer", "choices", "keep", "household", "catalog", "knownPlan", "knownPools", "pools", "custom"]
             if options.doesExist(key)
                 out[key] = options[key]
             end if
@@ -307,7 +309,7 @@ function LineupFromSnapshotStarter(chosen as object, snapshot as object, details
     end if
     entries = []
     dayItems = LineupFromSnapshotDayItems(poolItems, details, entries)
-    return { recipe: chosen.recipe, number: chosen.number, settings: made.value, dayItems: dayItems, entries: entries }
+    return { id: LineupStarterId(chosen.recipe.key), name: chosen.recipe.name, identity: LineupFromSnapshotIdentity(chosen.recipe), recipe: chosen.recipe, number: chosen.number, settings: made.value, dayItems: dayItems, entries: entries }
 end function
 
 ' The entries of `items` at the indices `known` names; invalid (work the pool out) when there is no list or one is not an index of `items`.
@@ -326,6 +328,35 @@ function LineupFromSnapshotKeptPool(items as object, known as dynamic) as dynami
         out.push(items[at])
     end for
     return out
+end function
+
+' One of the viewer's own channels ready to air, as LineupFromSnapshotStarter: its own rules under the ceiling and the policy
+' its number and rules give it. Their collections are the viewer's own choice, so "Use my collections" leaves them alone.
+' Invalid when the channel is switched off, cannot be read, or cannot be worked out.
+function LineupFromSnapshotCustom(channel as object, snapshot as object, details as dynamic, catalog as object, tiers as object) as dynamic
+    if not RulesStrEq(channel.state, "on") or not LineupSourceIs(channel.source, "custom")
+        return invalid
+    end if
+    rules = {}
+    rules.append(channel.source.rules)
+    rules.maxRating = ChannelCeilingOf(channel, catalog)
+    pool = PoolEvaluateUnder(rules, snapshot, KidStatusBasePolicyOf(channel, catalog), tiers)
+    if not pool.ok
+        return invalid
+    end if
+    made = SchedSettingsOfRules(rules)
+    if not made.ok
+        return invalid
+    end if
+    entries = []
+    dayItems = LineupFromSnapshotDayItems(pool.value.items, details, entries)
+    number = LineupChannelNumber(channel)
+    name = LineupTitleText(rules.lookup("name"))
+    if name = ""
+        name = "Channel " + number.toStr()
+    end if
+    identity = { kind: "custom", kid: KidStatusIsKidChannel(channel, catalog), ceiling: rules.maxRating, personality: invalid }
+    return { id: channel.id, name: name, identity: identity, number: number, settings: made.value, dayItems: dayItems, entries: entries }
 end function
 
 ' Puts each qualified starter's pool into `pools` as { "<recipe number>": [indices into `items`] }, for LineupKept.bs.
@@ -454,9 +485,13 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
 
     ' 1: the planner's choice.
     lapAt = JfDebugClockMs(opts.timer)
+    taken = []
+    for each channel in opts.custom
+        taken.push(LineupChannelNumber(channel))
+    end for
     plan = LineupFromSnapshotKeptPlan(opts.knownPlan, snapshot, serverId, utcOffsetMinutes, catalog)
     if plan = invalid
-        plan = PlannerFirstLineup({ snapshot: snapshot, serverId: serverId, utcOffsetMinutes: utcOffsetMinutes, boundaryMs: LineupDayStartMs(nowMs, utcOffsetMinutes), household: opts.household, catalog: catalog, choices: opts.choices })
+        plan = PlannerFirstLineup({ snapshot: snapshot, serverId: serverId, utcOffsetMinutes: utcOffsetMinutes, boundaryMs: LineupDayStartMs(nowMs, utcOffsetMinutes), household: opts.household, catalog: catalog, choices: opts.choices, taken: taken })
     end if
     lapMs = JfDebugClockMs(opts.timer) - lapAt
     lapCount = plan.on.count()
@@ -480,7 +515,18 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
             qualified.push(found)
         end if
     end for
-    if qualified.count() = 0
+    ' The viewer's own channels, over a library that has anything at all. Their pools are not kept (the starters' are).
+    custom = []
+    if snapshot.items.count() > 0
+        for each channel in opts.custom
+            found = LineupFromSnapshotCustom(channel, snapshot, details, catalog, tiers)
+            if found <> invalid
+                custom.push(found)
+            end if
+        end for
+    end if
+
+    if qualified.count() = 0 and custom.count() = 0
         ' The planner answers nothing at all when the collection names fail: a refusal, not a small library.
         collections = CollectionNamesOfSnapshot(snapshot)
         if collections.doesExist("ok")
@@ -504,6 +550,7 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
     if opts.pools <> invalid
         LineupFromSnapshotPoolsOf(qualified, snapshot.items, opts.pools)
     end if
+    qualified.append(custom)
 
     ' 2: the days the guide window touches, for every channel.
     fromMs = nowMs - SchedFloorMod(nowMs, 1800000#)
@@ -529,13 +576,13 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
             end if
             if opts.keep <> invalid
                 ' What the stand-in is picked from later: the channel's settings and the entries of its pool, by reference (StandInPool.bs, which reads this shape).
-                opts.keep[LineupStarterId(starter.recipe.key)] = { settings: settings, entries: starter.entries }
+                opts.keep[starter.id] = { settings: settings, entries: starter.entries }
             end if
             channels.push({
-                id: LineupStarterId(starter.recipe.key),
+                id: starter.id,
                 number: starter.number,
-                name: starter.recipe.name,
-                identity: LineupFromSnapshotIdentity(starter.recipe),
+                name: starter.name,
+                identity: starter.identity,
                 hidden: hidden,
                 days: built.value
             })
@@ -556,7 +603,7 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
 end function
 
 ' Who a starter is, as the guide's channel box shows it (GuideChannelBoxFor): { kind, kid (the Kids band), ceiling (the recipe's rating
-' ceiling, or invalid), personality (its catalog line) }. Every channel of this lineup is a starter.
+' ceiling, or invalid), personality (its catalog line) }.
 function LineupFromSnapshotIdentity(recipe as object) as object
     personality = recipe.lookup("personality")
     if type(personality) <> "String" and type(personality) <> "roString"

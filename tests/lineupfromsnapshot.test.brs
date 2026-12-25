@@ -563,6 +563,45 @@ sub testChoices()
     check("choices: a kid channel's override inside the band holds", ChannelOverrideFits(kid, 30, catalog))
 end sub
 
+' #67: the viewer's own channels air beside the starters.
+sub testCustomChannels()
+    snapshot = SyntheticSnapshotOf().value
+    nowMs = 1762578000000# + 80220000#
+    catalog = catalogOfKeys(["saturday-morning"])
+    text = "{'formatVersion':1,'name':'My drama','seed':'7','sources':[{'type':'genre','name':'Drama'}],'timing':{'broadcastDay':{'utcOffsetMinutes':-300,'start':'06:00'}}}"
+    rules = RulesReadText(text.replace("'", Chr(34))).rules
+    check("custom: the test rules read", rules <> invalid)
+    if rules = invalid
+        return
+    end if
+    source = LineupCustomNew(rules).value
+    number = StarterCatalogRecipe(StarterCatalog().value, "saturday-morning").number
+    ' It holds the starter's own number, so that starter has none.
+    mine = LineupChannelNew({ id: "custom:1", numberOverride: number, state: "on", source: source, onSinceMs: 0# }).value
+    off = LineupChannelNew({ id: "custom:2", numberOverride: 601, state: "userHidden", source: source, onSinceMs: 0# }).value
+    keep = {}
+    made = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { catalog: catalog, custom: [mine, off], keep: keep })
+    check("custom: the lineup builds", made.ok)
+    if not made.ok
+        return
+    end if
+    channels = made.value.channels
+    check("custom: only the switched-on one airs, and the starter has no number to air on", channels.count() = 1)
+    if channels.count() <> 1
+        return
+    end if
+    check("custom: its id, number and name", channels[0].id = "custom:1" and channels[0].number = number and channels[0].name = "My drama")
+    check("custom: its identity", channels[0].identity.kind = "custom")
+    check("custom: in the Kids band it is a kid channel", channels[0].identity.kid = true and channels[0].identity.ceiling = "PG")
+    check("custom: a stand-in can be picked for it", keep.doesExist("custom:1"))
+    mine = LineupChannelNew({ id: "custom:1", numberOverride: 650, state: "on", source: source, onSinceMs: 0# }).value
+    made = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { catalog: catalog, custom: [mine] })
+    check("custom: beside the starter", made.ok and made.value.channels.count() = 2)
+    if made.ok and made.value.channels.count() = 2
+        check("custom: a grown-up one has a programme", made.value.channels[1].id = "custom:1" and made.value.channels[1].hidden = invalid)
+    end if
+end sub
+
 sub main()
     m.total = 0
     m.failed = 0
@@ -577,6 +616,7 @@ sub main()
     testKidHoldMemo()
     testLineup()
     testChoices()
+    testCustomChannels()
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub
 
