@@ -1755,7 +1755,7 @@ section("4n8 recipe resolver, themed recipes", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 96 &&
+      ran >= 100 &&
       counted &&
       !out.includes("FAIL");
     record(
@@ -2333,7 +2333,7 @@ section("4n11 draft rules", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 96 &&
+      ran === 96 &&
       !out.includes("FAIL");
     record(
       "draft rules",
