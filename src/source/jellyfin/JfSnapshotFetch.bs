@@ -198,7 +198,7 @@ function JfSnapshotStart(session as dynamic, choice as dynamic, kept = invalid a
                 state.unread[id] = true
             end for
         end if
-        state.delta = { kept: kept, since: since, itemIds: {}, seriesIds: [], items: [], series: [], seen: {}, listed: 0, read: [], first: invalid, absent: {} }
+        state.delta = { kept: kept, since: since, itemIds: {}, seriesIds: [], items: [], series: [], seen: {}, listed: 0, read: [], first: invalid, absent: {}, firstBoxes: invalid }
     end if
     return JfSnapAsk(state, JfReqLibraries(), "libraries", {})
 end function
@@ -693,7 +693,12 @@ function JfSnapOnCollections(state as object, value as dynamic) as object
     if type(value) <> "roAssociativeArray" or type(value.collections) <> "roArray"
         return JfSnapFail(JfFail("NotJellyfin"))
     end if
-    if not JfSnapDeclare(state, "declaredCollections", value.totalCount)
+    ' A second read of the listing adds nothing to the totals.
+    again = false
+    if state.delta <> invalid
+        again = state.delta.firstBoxes <> invalid
+    end if
+    if not again and not JfSnapDeclare(state, "declaredCollections", value.totalCount)
         return JfSnapFail(JfFail("ServerError"))
     end if
     for each entry in value.collections
@@ -708,6 +713,9 @@ function JfSnapOnCollections(state as object, value as dynamic) as object
     end if
     if advance.value = invalid
         state.boxIndex = 0
+        if state.delta <> invalid
+            return JfSnapCheckCollections(state)
+        end if
         return JfSnapStartMembers(state)
     end if
     return JfSnapAsk(state, JfReqCollections(advance.value.startIndex, advance.value.limit), "collectionsPage", advance.value)
@@ -748,6 +756,37 @@ function JfSnapOnMembers(state as object, value as dynamic) as object
         return JfSnapStartMembers(state)
     end if
     return JfSnapAsk(state, JfReqCollectionMembers(coll.id, advance.value.startIndex, advance.value.limit), "collectionMembersPage", advance.value)
+end function
+
+' A refresh's box set listing against the kept one, as Fire's CollectionPass: nothing at all where collections are kept is a server fault (they stand as kept),
+' and a kept collection the listing lacks is removed only when a second read lacks it too.
+function JfSnapCheckCollections(state as object) as object
+    held = state.delta.kept.collections
+    if held.count() > 0 and state.boxes.count() = 0
+        state.collections = []
+        state.collections.append(held)
+        return JfSnapStartHidden(state)
+    end if
+    listed = {}
+    for each entry in state.boxes
+        listed[entry.id] = true
+    end for
+    if state.delta.firstBoxes <> invalid
+        for each entry in state.delta.firstBoxes
+            if not listed.doesExist(entry.id)
+                state.boxes.push(entry)
+            end if
+        end for
+        return JfSnapStartMembers(state)
+    end if
+    for each one in held
+        if not listed.doesExist(one.id)
+            state.delta.firstBoxes = state.boxes
+            state.boxes = []
+            return JfSnapStartCollections(state)
+        end if
+    end for
+    return JfSnapStartMembers(state)
 end function
 
 ' Whether a failed member read is that collection's own trouble (Fire's SyncFailure.Server), not the sign-in's or the network's.
