@@ -3634,6 +3634,8 @@ section("4zl13 first sync cheer", () => {
         )
       )
         throw new Error("the first lineup on air no longer cheers");
+      if (!/m\.firstSync = not FirstSyncDone\(sessionUserId\(\)\)/.test(scene))
+        throw new Error("a first sync is no longer marked, so nothing cheers");
       return [
         path.join(staging, "source", "ui", "SyncScreen.brs"),
         path.join(staging, "source", "ui", "StanHostCopy.brs"),
