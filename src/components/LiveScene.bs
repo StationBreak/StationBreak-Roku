@@ -45,12 +45,14 @@ sub init()
     m.syncFill = m.top.findNode("syncFill")
     m.syncCount = m.top.findNode("syncCount")
     m.syncRetry = m.top.findNode("syncRetry")
+    m.changeServer = m.top.findNode("changeServer")
     m.unreachableMessage = m.top.findNode("unreachableMessage")
     m.unreachableDetails = m.top.findNode("unreachableDetails")
     m.syncStan = m.top.findNode("syncStan")
     m.syncWalked = false
     m.syncFloor = 0.0
     m.syncRetry.observeField("buttonSelected", "onSyncRetry")
+    m.changeServer.observeField("buttonSelected", "onChangeServer")
     m.video = m.top.findNode("video")
     m.banner = m.top.findNode("banner")
     m.infoPanel = m.top.findNode("info")
@@ -660,10 +662,21 @@ sub showUnreachable(reason as string)
     m.unreachableDetails.text = words.details
     m.unreachableMessage.visible = true
     m.unreachableDetails.visible = true
-    m.syncRetry.translation = [800, 670]
+    m.syncRetry.translation = [620, 670]
     m.syncRetry.text = ServerRetry()
     m.syncRetry.visible = true
+    m.changeServer.text = LaunchChangeServer()
+    m.changeServer.visible = true
     m.syncRetry.setFocus(true)
+end sub
+
+sub onChangeServer()
+    m.top.changeServerRequested = true
+end sub
+
+' Back from the server screen: the focus returns to this screen's first button.
+sub focusUnreachable()
+    if m.changeServer.visible then m.syncRetry.setFocus(true)
 end sub
 
 ' Takes the loading screen's bar, count and button away (any other card, or the picture). A focused button gives the focus back to the scene first.
@@ -680,6 +693,7 @@ sub hideSyncScreen()
     m.syncCount.visible = false
     m.unreachableMessage.visible = false
     m.unreachableDetails.visible = false
+    m.changeServer.visible = false
 end sub
 
 ' OK on the Retry button: load again, as the scene's own OK key does for a failed load.
@@ -2528,6 +2542,15 @@ function handleKey(key as string, press as boolean) as boolean
         return false
     end if
     m.backHeld = key = "back"
+    ' Roku moves no focus between plain Buttons by itself.
+    if m.changeServer.visible and (key = "left" or key = "right")
+        if key = "right"
+            m.changeServer.setFocus(true)
+        else
+            m.syncRetry.setFocus(true)
+        end if
+        return true
+    end if
     rest = LoadStateRestKey(m.mode, m.loadState, key)
     if rest = "retry"
         beginLibrary()

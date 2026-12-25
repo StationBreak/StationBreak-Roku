@@ -31,6 +31,8 @@
         <field id="exitRequested" type="boolean" value="false" alwaysNotify="true" />
         <field id="rendered" type="boolean" value="false" />
         <field id="signOutRequested" type="boolean" value="false" alwaysNotify="true" />
+        <field id="changeServerRequested" type="boolean" value="false" alwaysNotify="true" />
+        <function name="focusUnreachable" />
         <field id="libraryRoute" type="assocarray" alwaysNotify="true" />
         <field id="librariesScreen" type="assocarray" alwaysNotify="true" />
         <field id="librariesDismissed" type="boolean" value="false" alwaysNotify="true" onChange="onLibrariesDismissed" />
@@ -126,6 +128,7 @@
             <Font role="font" uri="pkg:/fonts/Manrope-Regular.ttf" size="28" />
         </Label>
         <Button id="syncRetry" translation="[800, 640]" minWidth="320" iconUri="" focusedIconUri="" visible="false" />
+        <Button id="changeServer" translation="[980, 670]" minWidth="320" iconUri="" focusedIconUri="" visible="false" />
         <!-- Why the server cannot be reached (Fire's LaunchScreen), under the card's title, over syncRetry. -->
         <Label id="unreachableMessage" translation="[360, 504]" width="1200" height="96" color="0xF3EEE3FF" wrap="true" horizAlign="center" vertAlign="top" visible="false">
             <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="32" />

@@ -3446,6 +3446,30 @@ section("4zl9 library pick step", () => {
   );
 });
 
+// 262b. Change server: the live scene asks, MainScene opens the server screen, Back returns.
+section("4zl12 change server wiring", () => {
+  const read = (name) =>
+    fs.readFileSync(path.join(root, "src", "components", name), "utf-8");
+  const main = read("MainScene.bs");
+  record(
+    "Change server reaches the server screen with the stored address, and Back returns",
+    /m\.changeServer\.observeField\("buttonSelected", "onChangeServer"\)/.test(
+      read("LiveScene.bs"),
+    ) &&
+      /observeField\("changeServerRequested", "onChangeServerRequested"\)/.test(
+        main,
+      ) &&
+      /showSignIn\(\)\s+m\.changingServer = true\s+m\.signin\.callFunc\("changeServer"\)/.test(
+        main,
+      ) &&
+      /callFunc\("cancelSignIn"\)\s+showLive\(\)\s+m\.live\.callFunc\("focusUnreachable"\)/.test(
+        main,
+      ) &&
+      /<function name="changeServer" \/>/.test(read("SignInScene.xml")),
+    "the Change server wiring is broken",
+  );
+});
+
 // 262. Fire's "Can't connect to your server" screen, run: cut from the compiled LiveScene.
 section("4zl11 server unreachable", () => {
   runSetupBrs(
@@ -3479,7 +3503,7 @@ section("4zl11 server unreachable", () => {
         path.join(root, "tests", "unreachable.test.brs"),
       ];
     },
-    (ran) => ran === 6,
+    (ran) => ran === 7,
   );
 });
 
@@ -9735,6 +9759,7 @@ const sectionWeights = {
   "4zl9 library pick step": 1,
   "4zl10 stand-by clock": 1,
   "4zl11 server unreachable": 1,
+  "4zl12 change server wiring": 1,
   "7m jellyfin quick connect flow": 2,
   "7k debug sign-in is off by default": 1,
   "7l jellyfin snapshot fetch": 37,

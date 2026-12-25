@@ -165,7 +165,7 @@ sub signOut()
 end sub
 
 ' The server no longer accepts the stored sign-in (MainScene.onSessionExpired): signed out, and unlike a viewer's own sign-out the screen says why (Fire's SessionEnded
-' line) with the address still in the field. A stored http address loses its scheme, so Test tries https first again and asks before going back to http.
+' line) with the address still in the field.
 sub sessionExpired()
     address = ""
     if type(m.session) = "roAssociativeArray"
@@ -180,13 +180,29 @@ sub showExpired(address as string)
     if m.step <> "server"
         return
     end if
-    if lcase(left(address, 7)) = "http://"
-        address = mid(address, 8)
-    end if
-    m.typed = address
+    m.typed = typedAddress(address)
     showServerError("SessionExpired")
     m.serverTest.setFocus(true)
 end sub
+
+' Change server, on the screen for a server that cannot be reached: the server screen with the stored address filled in. The
+' stored session stays until another sign-in replaces it, as Fire.
+sub changeServer()
+    address = ""
+    if type(m.session) = "roAssociativeArray"
+        address = JfAddressBaseUrl(m.session.address)
+    end if
+    m.typed = typedAddress(address)
+    showServer()
+end sub
+
+' An address as the field shows it. A stored http address loses its scheme, so Test tries https first again and asks before going back to http.
+function typedAddress(address as string) as string
+    if lcase(left(address, 7)) = "http://"
+        return mid(address, 8)
+    end if
+    return address
+end function
 
 ' Before a new sign-in: a clear that failed at sign-out is tried again. False (with a fixed message shown) when it still fails.
 function retryClear() as boolean

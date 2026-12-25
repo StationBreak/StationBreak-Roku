@@ -156,3 +156,8 @@ end function
 function LaunchUnavailableTitle() as string
     return "Can" + chr(8217) + "t connect to your server"
 end function
+
+' Fire: launch_change_server.
+function LaunchChangeServer() as string
+    return "Change server"
+end function
