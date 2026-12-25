@@ -595,6 +595,11 @@ sub ChannelsTestProperties(catalog as object)
     ChannelsCheckText(ChannelPropertiesKindText({ kind: "unusable" }), "Can't be read", "an unreadable channel says so")
     recipe = { personality: "Synthetic cartoons.", sources: [{ kind: "genre", name: "Animation" }, { kind: "tag", name: "cartoon" }, { kind: "yearRange", from: 1980, to: 1989 }], exclusions: [{ kind: "genre", name: "Anime" }], theme: { anchors: [{ kind: "collection", match: { name: "Synthetic Set" } }] } }
     ChannelsCheckText(ChannelPropertiesPlays(recipe, "starter", "PG").join("|"), "Genres: Animation|Tags: cartoon|Years: 1980 to 1989|Always: Synthetic Set|Never: Anime, Anything rated above PG", "what it plays lists the recipe by kind, in Fire's order")
+    narrowed = ChannelPropertiesNarrowed({ kind: "episode", genres: ["Crime", "Drama"], notGenres: ["News"], maxRuntimeMinutes: 35 })
+    ChannelsCheckText(narrowed.join(", "), "Shows only, In Crime, Drama, Not News, up to 35 min", "the filters say Fire's words in Fire's order")
+    ChannelsCheckText(ChannelPropertiesNarrowed({ kind: "movie", genres: invalid }).join(", "), "Films only", "an absent filter adds nothing")
+    filtered = { sources: [], exclusions: [], filters: { kind: "movie" } }
+    ChannelsCheckText(ChannelPropertiesPlays(filtered, "starter", invalid).join("|"), "Only includes: Films only", "What it plays ends with what narrows it")
     day = "  " + Chr(183) + "  New day at 06:00"
     ChannelsCheckText(ChannelPropertiesRuns({}), "Order: Shuffle" + day, "a recipe naming no order is shuffled")
     ChannelsCheckText(ChannelPropertiesRuns({ ordering: "randomInOrder" }), "Order: Shows in turn, in order" + day, "a named order says Fire's words")
