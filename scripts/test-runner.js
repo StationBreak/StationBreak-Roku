@@ -6680,6 +6680,12 @@ section("6j launch beacons", () => {
     "onAuthenticated does not revoke at the origin on every failure after a successful answer",
   );
   record(
+    "SignInScene: the found-server screen keeps the server screen's step and headline (#262)",
+    /findNode\("foundStep"\)\.text = ServerStepMarker\(\)/.test(signIn) &&
+      /findNode\("foundHeadline"\)\.text = ServerHeadline\(\)/.test(signIn),
+    "the found-server screen lost its step or headline",
+  );
+  record(
     "SignInScene: every cancel goes through stepCancelled, which shows the server screen (#262)",
     /m\.preset = invalid\s+showServer\(\)/.test(
       body(signIn, "stepCancelled"),

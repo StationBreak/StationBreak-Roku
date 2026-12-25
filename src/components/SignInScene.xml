@@ -109,14 +109,21 @@
                 <Button id="serverErrorSecond" translation="[476, 896]" minWidth="320" iconUri="" focusedIconUri="" />
             </Group>
         </Group>
+        <!-- A found server, still on step 1 under the server screen's headline, as Fire's connected panel is. -->
         <Group id="found" visible="false">
-            <Label id="foundTitle" translation="[96, 260]" width="1040" height="96" color="0xF3EEE3FF" vertAlign="center">
+            <Label id="foundStep" translation="[96, 170]" width="1040" height="40" color="0xB3AB9DFF" vertAlign="center">
+                <Font role="font" uri="pkg:/fonts/Manrope-Regular.ttf" size="28" />
+            </Label>
+            <Label id="foundHeadline" translation="[96, 214]" width="1040" height="72" color="0xF3EEE3FF" vertAlign="center">
                 <Font role="font" uri="pkg:/fonts/Manrope-SemiBold.ttf" size="48" />
             </Label>
-            <Label id="foundVersion" translation="[96, 370]" width="1040" height="64" color="0xB3AB9DFF" vertAlign="center">
+            <Label id="foundTitle" translation="[96, 320]" width="1040" height="64" color="0xF3EEE3FF" vertAlign="center">
+                <Font role="font" uri="pkg:/fonts/Manrope-SemiBold.ttf" size="40" />
+            </Label>
+            <Label id="foundVersion" translation="[96, 392]" width="1040" height="64" color="0xB3AB9DFF" vertAlign="center">
                 <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="32" />
             </Label>
-            <Label id="foundCleartext" translation="[96, 434]" width="1040" height="64" color="0xE8642CFF" vertAlign="center">
+            <Label id="foundCleartext" translation="[96, 456]" width="1040" height="64" color="0xE8642CFF" vertAlign="center">
                 <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="32" />
             </Label>
             <Button id="foundContinue" translation="[96, 560]" minWidth="320" iconUri="" focusedIconUri="" />
