@@ -10060,7 +10060,6 @@ const sectionWeights = {
   "4zl9 library pick step": 1,
   "4zl10 stand-by clock": 1,
   "4zl11 server unreachable": 1,
-  "4zm2 sign-in dialog lines": 1,
   "4zl13 first sync cheer": 1,
   "4zl12 change server": 1,
   "7m jellyfin quick connect flow": 2,
