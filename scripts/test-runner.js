@@ -9342,6 +9342,13 @@ section("6q component script closure", () => {
     "utf-8",
   );
   record(
+    "the picker's collections row is taller than a library's, set before the content",
+    /if row\.id = LibraryPickerHouseholdId\(\) then height = 128[\s\S]*m\.list\.rowHeights = heights[\s\S]*m\.list\.content = content/.test(
+      subOf(pickerScene, "syncRows"),
+    ),
+    "the collections row no longer gets its own height",
+  );
+  record(
     "the picker's list is wired thin: a MarkupList of LibraryRow items with floating focus, the plan decides content vs row edits, a wrap onto the first row is caught, a press goes through the model, Down reaches the button and Up the last row",
     /<MarkupList id="list"[^>]*itemComponentName="LibraryRow"[^>]*vertFocusAnimationStyle="floatingFocus"/.test(
       pickerXml,

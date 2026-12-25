@@ -65,11 +65,12 @@ sub drawText()
         m.kind.translation = [72, h - 58]
         m.kind.height = 52
     else
-        ' The collections row's sentence takes two lines. Manrope at 22 is about 30 to a line, and a label lower than two lines cuts it short with an ellipsis.
-        m.name.translation = [72, -2]
+        ' The collections row's sentence, in a taller row (the picker's rowHeights). A label without room for its next line cuts the text with an
+        ' ellipsis: on a stick two lines did not fit 64.
+        m.name.translation = [72, 0]
         m.name.height = 44
-        m.kind.translation = [72, h - 64]
-        m.kind.height = 64
+        m.kind.translation = [72, 44]
+        m.kind.height = h - 48
     end if
 end sub
 
