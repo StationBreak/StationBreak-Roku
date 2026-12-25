@@ -3619,6 +3619,46 @@ section("4zl12 change server", () => {
   );
 });
 
+// 262c. The first sync's cheer, run: cut from the compiled LiveScene.
+section("4zl13 first sync cheer", () => {
+  runSetupBrs(
+    "first sync cheer",
+    (staging) => {
+      const scene = fs.readFileSync(
+        path.join(staging, "components", "LiveScene.brs"),
+        "utf-8",
+      );
+      if (
+        !/armRefresh\(\)\s+if m\.firstSync = true then\s+showCheer\(\)/.test(
+          scene,
+        )
+      )
+        throw new Error("the first lineup on air no longer cheers");
+      return [
+        path.join(staging, "source", "ui", "SyncScreen.brs"),
+        path.join(staging, "source", "ui", "StanHostCopy.brs"),
+        path.join(staging, "source", "ui", "WelcomeCopy.brs"),
+        writeCut(
+          "cheer.scene.brs",
+          ["showCheer", "endCheer", "cheerKey"]
+            .map(
+              (name) =>
+                scene.match(
+                  new RegExp(
+                    `^(sub|function) ${name}\\([\\s\\S]*?^end (sub|function)$`,
+                    "m",
+                  ),
+                )[0],
+            )
+            .join("\n\n"),
+        ),
+        path.join(root, "tests", "firstsynccheer.test.brs"),
+      ];
+    },
+    (ran) => ran === 7,
+  );
+});
+
 // 262. Fire's "Can't connect to your server" screen, run: cut from the compiled LiveScene.
 section("4zl11 server unreachable", () => {
   runSetupBrs(
@@ -9919,6 +9959,7 @@ const sectionWeights = {
   "4zl9 library pick step": 1,
   "4zl10 stand-by clock": 1,
   "4zl11 server unreachable": 1,
+  "4zl13 first sync cheer": 1,
   "4zl12 change server": 1,
   "7m jellyfin quick connect flow": 2,
   "7k debug sign-in is off by default": 1,

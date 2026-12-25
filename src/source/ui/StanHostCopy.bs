@@ -41,6 +41,8 @@ function StanHostModel(cue as string, hour as integer) as dynamic
         return StanHostLook("tuning", "BUILDING YOUR CHANNELS")
     else if cue = "firstSyncFailed"
         return StanHostLook("lost", "BIT OF TROUBLE")
+    else if cue = "firstSyncDone"
+        return StanHostLook("content", "WE'RE ON THE AIR!")
     else if cue = "standingBy"
         return StanHostLook("awake", "")
     end if
@@ -59,7 +61,7 @@ function StanHostAt(model as object, idle as integer) as object
     return StanHostLook("asleep", "")
 end function
 
-' Stan's cue on the first sync (Fire's firstSyncCue) for a SyncScreen phase (ui/SyncScreen.bs). Roku has no waiting-for-network or done screen, so Fire's cues for those are not here.
+' Stan's cue on the first sync (Fire's firstSyncCue) for a SyncScreen phase (ui/SyncScreen.bs). Roku has no waiting-for-network screen, so Fire's cue for it is not here; the done screen's is "firstSyncDone".
 function StanSyncCue(phase as string) as string
     if phase = "choosing"
         return "firstSyncBuilding"
@@ -70,12 +72,12 @@ function StanSyncCue(phase as string) as string
 end function
 
 ' How the figure moves for `cue` showing `model` (Fire's bob, StanMoods.kt), or invalid when it stays still (asleep). { duration (s), repeat, keys (0 to 1), lifts (pixels, negative is up) }.
-' Fire's heights are in its 600-wide space; the picture is 440 wide. A content Stan hops once and then stays; librariesIn is the cheer.
+' Fire's heights are in its 600-wide space; the picture is 440 wide. A content Stan hops once and then stays; librariesIn and firstSyncDone are the cheers.
 function StanMotion(cue as string, model as object) as dynamic
     scale = 440 / 600
     if model.mood = "asleep"
         return invalid
-    else if cue = "librariesIn"
+    else if cue = "librariesIn" or cue = "firstSyncDone"
         return StanBob(3.14159265 / 5, 10 * scale, true, true)
     else if model.mood = "content"
         return StanBob(3.14159265 / 10.5, 14 * scale, false, true)
