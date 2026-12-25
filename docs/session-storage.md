@@ -84,6 +84,11 @@ out (#135, #93):
 
 Code: `src/source/platform/RegistryBudget.bs`, `src/source/app/ViewerChoicesOrder.bs`.
 
+The viewer's own channels (`custom.<server>.<user>` in the same section, `app/CustomChannels.bs`, #67) are kept there too: up to 20
+channels and 8,192 characters per account. A write keeps the session's reserve, and they are never evicted and never deleted by
+sign-out or Reset channels. Roku's `roRegistry` reference gives 32 KB per app, measured after compression; this page's 16 KB figure
+is older, and every write measures the free space.
+
 ## The library choice
 
 Which libraries of the server the viewer chose to build channels from is kept per account, next to the channel choices (`LibraryChoiceStore.bs`, rules in
