@@ -100,6 +100,8 @@ function JfPageOf(response as dynamic, tokenBearing as boolean, startIndex as dy
     end if
     frame = JfReadPage(body.value)
     if not frame.ok
+        ' Told apart from a wrong window: one entry can make a page unreadable, so a sync narrows these down.
+        frame.badPage = true
         return frame
     end if
     return JfCheckWindow(frame.value, startIndex, limit)
