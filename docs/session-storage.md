@@ -84,6 +84,9 @@ out (#135, #93):
 
 Code: `src/source/platform/RegistryBudget.bs`, `src/source/app/ViewerChoicesOrder.bs`.
 
+The viewer's own channels (`custom.<server>.<user>` in the same section, `app/CustomChannels.bs`, #67) are kept there too: up to 20
+channels and 8,192 bytes per account. A write keeps the session's reserve. The budget never evicts them. Nothing writes them yet.
+
 ## The library choice
 
 Which libraries of the server the viewer chose to build channels from is kept per account, next to the channel choices (`LibraryChoiceStore.bs`, rules in

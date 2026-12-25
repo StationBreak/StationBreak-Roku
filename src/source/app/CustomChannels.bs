@@ -1,0 +1,214 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The viewer's own channels, kept on the device (#67). This port stores no lineup (it is worked out afresh), so a channel the
+' viewer made is stored here, one registry value per account beside the channel choices (ViewerChoices.bs), and only here: the
+' registry is the one store that outlives the app (cachefs:/ does not, #259). Reset channels and sign-out keep it.
+'
+' The value is JSON: { v: 1, channels: [{ id, state, number, rules }] }, `rules` the channel's rules file (RulesWriter.bs) with
+' its indentation taken out. A channel whose rules this version cannot read (a newer app wrote them) comes back with an
+' "unusable" source that holds the text, and is written back unchanged: it is never dropped. A value that is not this shape is
+' { ok: false }, so that nothing writes over it.
+'
+' Roku documents a 32 KB registry per app, measured after compression (roRegistry); the free space is measured before a write,
+' which keeps the session's reserve (RegistryBudget.bs). Needs RulesReader.bs, RulesWriter.bs, Lineup.bs, RegistryBudget.bs,
+' AccountKey.bs and ViewerChoices.bs. Nothing here prints or logs: rules hold library names.
+
+' The most channels kept for an account, and the largest stored value in bytes.
+function CustomChannelsMaxCount() as integer
+    return 20
+end function
+
+function CustomChannelsMaxBytes() as integer
+    return 8192
+end function
+
+' The UTF-8 size of `text`: a library name need not be ASCII, and Len counts characters.
+function CustomChannelsBytes(text as string) as integer
+    bytes = CreateObject("roByteArray")
+    bytes.FromAsciiString(text)
+    return bytes.Count()
+end function
+
+' The registry key of an account's channels, or invalid when either ID is not a canonical ID.
+function CustomChannelsKey(serverId as dynamic, userId as dynamic) as dynamic
+    return AccountKey("custom", serverId, userId)
+end function
+
+' Whether `id` is the ID of a channel the viewer made: "custom:" and more, of the characters ViewerChoicesIsId allows.
+function CustomChannelsIsId(id as dynamic) as boolean
+    if not ViewerChoicesIsId(id)
+        return false
+    end if
+    return Left(id, 7) = "custom:" and Len(id) > 7
+end function
+
+' A rules file without its line breaks and indentation. A JSON string holds no raw line break, so none is changed.
+function CustomChannelsCompact(text as string) as string
+    pieces = []
+    for each line in text.split(Chr(10))
+        pieces.push(line.trim())
+    end for
+    return pieces.join("")
+end function
+
+' `channels` (lineup channels with a custom or unusable source) as the stored text; { ok: false } when one is not such a
+' channel or its rules cannot be written whole. Written with RulesWriteQuote, not FormatJson: the rules are a string holding
+' quotes, which the headless interpreter's FormatJson does not escape.
+function CustomChannelsEncode(channels as object) as object
+    entries = []
+    ids = {}
+    for each channel in channels
+        if not CustomChannelsIsId(channel.lookup("id"))
+            return RulesFieldBad("Not the ID of a custom channel")
+        end if
+        if ids.doesExist(channel.id)
+            return RulesFieldBad("Channel IDs are unique")
+        end if
+        ids[channel.id] = true
+        number = LineupChannelNumber(channel)
+        if number = invalid
+            return RulesFieldBad("A custom channel has a number")
+        end if
+        if LineupSourceIs(channel.source, "custom")
+            written = RulesWrite(channel.source.rules)
+            if not written.ok
+                return written
+            end if
+            rules = CustomChannelsCompact(written.value)
+        else if LineupSourceIs(channel.source, "unusable")
+            rules = channel.source.rawJson
+        else
+            return RulesFieldBad("Not a custom channel")
+        end if
+        entry = [RulesWriteQuote("id") + ":" + RulesWriteQuote(channel.id), RulesWriteQuote("state") + ":" + RulesWriteQuote(channel.state), RulesWriteQuote("number") + ":" + number.toStr(), RulesWriteQuote("rules") + ":" + RulesWriteQuote(rules)]
+        entries.push("{" + entry.join(",") + "}")
+    end for
+    return RulesFieldOk("{" + RulesWriteQuote("v") + ":1," + RulesWriteQuote("channels") + ":[" + entries.join(",") + "]}")
+end function
+
+' The source of a stored rules text: custom when this version reads it (a filler it does not schedule included), else unusable.
+function CustomChannelsSource(text as string) as object
+    parsed = RulesReadText(text)
+    if parsed.rules <> invalid
+        return LineupCustomNew(parsed.rules)
+    end if
+    return LineupUnusableNew(text)
+end function
+
+' { ok: true, value: lineup channels } of a stored text, or { ok: false }.
+function CustomChannelsDecode(text as dynamic) as object
+    bad = RulesFieldBad("The stored channels could not be read")
+    if not LineupIsText(text)
+        return bad
+    end if
+    if CustomChannelsBytes(text) > CustomChannelsMaxBytes()
+        return bad
+    end if
+    root = ParseJson(text)
+    if type(root) <> "roAssociativeArray"
+        return bad
+    end if
+    version = root.lookup("v")
+    entries = root.lookup("channels")
+    if not LineupIsWhole(version) or type(entries) <> "roArray"
+        return bad
+    end if
+    if version <> 1 or entries.count() > CustomChannelsMaxCount()
+        return bad
+    end if
+    channels = []
+    for each entry in entries
+        if type(entry) <> "roAssociativeArray"
+            return bad
+        end if
+        id = entry.lookup("id")
+        number = entry.lookup("number")
+        rules = entry.lookup("rules")
+        if not CustomChannelsIsId(id) or not LineupIsWhole(number) or not LineupIsText(rules)
+            return bad
+        end if
+        if number < 1 or number > 999
+            return bad
+        end if
+        source = CustomChannelsSource(rules)
+        if not source.ok
+            return bad
+        end if
+        made = LineupChannelNew({ id: id, defaultNumber: invalid, numberOverride: number, state: entry.lookup("state"), source: source.value, onSinceMs: 0#, chosenByViewer: true })
+        if not made.ok
+            return bad
+        end if
+        channels.push(made.value)
+    end for
+    if not LineupUniqueIds(channels) or not LineupUniqueNumbers(channels)
+        return bad
+    end if
+    return RulesFieldOk(channels)
+end function
+
+' The account's channels: { ok: true, value: [] } when none are stored; { ok: false } for IDs that are not canonical or a value
+' that cannot be read.
+function CustomChannelsRead(section as object, serverId as dynamic, userId as dynamic) as object
+    key = CustomChannelsKey(serverId, userId)
+    if key = invalid
+        return RulesFieldBad("There is no account")
+    end if
+    if not section.Exists(key)
+        return RulesFieldOk([])
+    end if
+    return CustomChannelsDecode(section.Read(key))
+end function
+
+' Saves the account's channels, all of them (none removes the value). "" when they are on disk, else why not: "failed" (bad IDs
+' or channels, or the store refused), "tooMany", "tooBig" or "noRoom". `budget` as ViewerChoicesWrite's. A stored value that
+' cannot be read is never written over. A refused write or flush puts the previous value back.
+function CustomChannelsWrite(section as object, serverId as dynamic, userId as dynamic, channels as object, budget as dynamic) as string
+    key = CustomChannelsKey(serverId, userId)
+    if key = invalid
+        return "failed"
+    end if
+    if not CustomChannelsRead(section, serverId, userId).ok
+        return "failed"
+    end if
+    if channels.count() > CustomChannelsMaxCount()
+        return "tooMany"
+    end if
+    before = section.Read(key)
+    if channels.count() = 0
+        if before = ""
+            return ""
+        end if
+        section.Delete(key)
+    else
+        encoded = CustomChannelsEncode(channels)
+        if not encoded.ok
+            return "failed"
+        end if
+        text = encoded.value
+        size = CustomChannelsBytes(text)
+        if size > CustomChannelsMaxBytes()
+            return "tooBig"
+        end if
+        if budget <> invalid
+            need = size - CustomChannelsBytes(before) + budget.reserve
+            if before = ""
+                need = need + Len(key)
+            end if
+            if not RegistryBudgetMakeRoom(budget, need, budget.keepKey)
+                return "noRoom"
+            end if
+        end if
+        if not section.Write(key, text)
+            return "failed"
+        end if
+    end if
+    if not section.Flush()
+        if before = ""
+            section.Delete(key)
+        else
+            section.Write(key, before)
+        end if
+        return "failed"
+    end if
+    return ""
+end function
