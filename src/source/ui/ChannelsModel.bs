@@ -449,7 +449,8 @@ function ChannelsRowOf(channel as object, ctx as object) as object
         markKey: MarkKeyOfChannel(channel),
         personality: ChannelPropertiesPersonality(recipe),
         plays: ChannelPropertiesPlays(recipe, kind, ceiling),
-        runs: ChannelPropertiesRuns(recipe)
+        runs: ChannelPropertiesRuns(ChannelPropertiesOrdered(recipe, source)),
+        code: ChannelPropertiesCode(source)
     }
 end function
 
@@ -1359,6 +1360,29 @@ function ChannelPropertiesRuns(recipe as dynamic) as string
         if ChannelsSame(mode, name) then order = words[name]
     end for
     return "Order: " + order + "  " + Chr(183) + "  New day at " + LineupDayStart()
+end function
+
+' What "How it runs" reads the order from: the recipe, else a custom channel's own rules; invalid with neither.
+function ChannelPropertiesOrdered(recipe as dynamic, source as dynamic) as dynamic
+    if recipe <> invalid then return recipe
+    if not LineupIsObject(source) then return invalid
+    rules = source.lookup("rules")
+    if not LineupIsObject(rules) then return invalid
+    return { ordering: RulesOrderingMode(rules) }
+end function
+
+' Fire's "Matching code" (scheduleCodeOf): the high 32 bits of FNV-1a 64 over the seed's decimal text, as XXXX-XXXX. Two TVs on the
+' same lineup show the same code. "" for a channel with no rules.
+function ChannelPropertiesCode(source as dynamic) as string
+    if not LineupIsObject(source) then return ""
+    rules = source.lookup("rules")
+    if not LineupIsObject(rules) then return ""
+    seed = ChannelsTextOf(rules.lookup("seedText"))
+    if seed = "" then return ""
+    bytes = CreateObject("roByteArray")
+    bytes.FromAsciiString(seed)
+    hex = UCase(U64ToHex(Fnv1a64(bytes)))
+    return left(hex, 4) + "-" + mid(hex, 5, 4)
 end function
 
 ' "What it plays" (Fire's playsRowsOf), one "Label: a, b" line per kind with anything in it, from the recipe's sources, anchors,

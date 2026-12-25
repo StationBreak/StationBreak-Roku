@@ -194,6 +194,7 @@ function channelsPanelView(screen as object) as object
     personality = ""
     plays = invalid
     runs = ""
+    code = ""
     lines = invalid
     back = invalid
     if panel.kind = "about"
@@ -208,6 +209,7 @@ function channelsPanelView(screen as object) as object
         personality = row.personality
         plays = row.plays
         runs = row.runs
+        code = row.code
         back = ChannelPropertiesBackText(ChannelsIsTrue(screen.lookup("fromGuide")))
     end if
     if panel.kind = "confirmOptIn"
@@ -223,7 +225,7 @@ function channelsPanelView(screen as object) as object
             labels.push(ChannelsChoiceText(choice))
         end if
     end for
-    return { title: title, markKey: markKey, initials: initials, lines: lines, personality: personality, plays: plays, runs: runs, choices: labels, choice: screen.choice, back: back }
+    return { title: title, markKey: markKey, initials: initials, lines: lines, personality: personality, plays: plays, runs: runs, code: code, choices: labels, choice: screen.choice, back: back }
 end function
 
 ' The mark key of a row as text: the key, or "" for a channel with no logo (a custom one) or a row with none.
