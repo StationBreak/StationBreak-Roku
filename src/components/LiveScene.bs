@@ -45,6 +45,8 @@ sub init()
     m.syncFill = m.top.findNode("syncFill")
     m.syncCount = m.top.findNode("syncCount")
     m.syncRetry = m.top.findNode("syncRetry")
+    m.unreachableMessage = m.top.findNode("unreachableMessage")
+    m.unreachableDetails = m.top.findNode("unreachableDetails")
     m.syncStan = m.top.findNode("syncStan")
     m.syncWalked = false
     m.syncFloor = 0.0
@@ -527,6 +529,8 @@ sub onRouteResult(event as object)
     stopLibraryTask()
     if result.ok <> true
         loadFailed(result, false)
+        ' The server could not be asked at all: Fire's "Can't connect" screen, not the library's.
+        if m.loadState = "failed" then showUnreachable(result.reason)
         return
     end if
     value = result.value
@@ -647,6 +651,21 @@ sub showSyncScreen(phase as string, counts as dynamic)
     end if
 end sub
 
+' A server that cannot be asked (Fire's LaunchScreen): the reason in Fire's words and Retry, with Stan. OK retries, as on any failed load.
+sub showUnreachable(reason as string)
+    words = ServerFailure(reason)
+    showRestCard(LaunchUnavailableTitle(), "")
+    m.syncStan.cue = "launchUnavailable"
+    m.unreachableMessage.text = words.message
+    m.unreachableDetails.text = words.details
+    m.unreachableMessage.visible = true
+    m.unreachableDetails.visible = true
+    m.syncRetry.translation = [800, 670]
+    m.syncRetry.text = ServerRetry()
+    m.syncRetry.visible = true
+    m.syncRetry.setFocus(true)
+end sub
+
 ' Takes the loading screen's bar, count and button away (any other card, or the picture). A focused button gives the focus back to the scene first.
 sub hideSyncScreen()
     m.syncStan.cue = ""
@@ -659,6 +678,8 @@ sub hideSyncScreen()
     m.syncTrack.visible = false
     m.syncFill.visible = false
     m.syncCount.visible = false
+    m.unreachableMessage.visible = false
+    m.unreachableDetails.visible = false
 end sub
 
 ' OK on the Retry button: load again, as the scene's own OK key does for a failed load.

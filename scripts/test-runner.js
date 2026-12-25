@@ -3446,6 +3446,43 @@ section("4zl9 library pick step", () => {
   );
 });
 
+// 262. Fire's "Can't connect to your server" screen, run: cut from the compiled LiveScene.
+section("4zl11 server unreachable", () => {
+  runSetupBrs(
+    "server unreachable",
+    (staging) => {
+      const scene = fs.readFileSync(
+        path.join(staging, "components", "LiveScene.brs"),
+        "utf-8",
+      );
+      if (
+        !/if m\.loadState = "failed" then\s+showUnreachable\(result\.reason\)/.test(
+          scene,
+        )
+      )
+        throw new Error("a failed library listing no longer says why");
+      return [
+        path.join(staging, "source", "ui", "ServerFoundCopy.brs"),
+        path.join(staging, "source", "ui", "StanHostCopy.brs"),
+        path.join(staging, "source", "ui", "WelcomeCopy.brs"),
+        writeCut(
+          "unreachable.scene.brs",
+          ["showUnreachable", "hideSyncScreen"]
+            .map(
+              (name) =>
+                scene.match(
+                  new RegExp(`^sub ${name}\\([\\s\\S]*?^end sub$`, "m"),
+                )[0],
+            )
+            .join("\n\n"),
+        ),
+        path.join(root, "tests", "unreachable.test.brs"),
+      ];
+    },
+    (ran) => ran === 6,
+  );
+});
+
 // 261. StanArt's sign-off and clock, run: the compiled component script with its nodes stood in for.
 section("4zl10 stand-by clock", () => {
   runSetupBrs(
@@ -9697,6 +9734,7 @@ const sectionWeights = {
   "4zl8 library cheer": 1,
   "4zl9 library pick step": 1,
   "4zl10 stand-by clock": 1,
+  "4zl11 server unreachable": 1,
   "7m jellyfin quick connect flow": 2,
   "7k debug sign-in is off by default": 1,
   "7l jellyfin snapshot fetch": 37,

@@ -33,6 +33,8 @@ function StanHostModel(cue as string, hour as integer) as dynamic
         return StanHostLook("tuning", "STAND BY" + chr(8230))
     else if cue = "librariesEmpty"
         return StanHostLook("lost", "NOTHING ON THE SHELF")
+    else if cue = "launchUnavailable"
+        return StanHostLook("lost", "CAN'T FIND THE STATION")
     else if cue = "firstSyncBusy"
         return StanHostLook("tuning", "WARMING UP THE CHANNELS")
     else if cue = "firstSyncBuilding"
