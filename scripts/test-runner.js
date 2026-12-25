@@ -2306,6 +2306,49 @@ section("4n10 channel draft", () => {
   }
 });
 
+// 4n11. A channel draft to rules and back (issue #67): DraftRules.bs, with the engine core it reads.
+section("4n11 draft rules", () => {
+  try {
+    const staging = path.join(root, "out", ".roku-deploy-staging", "source");
+    const xml = fs.readFileSync(
+      path.join(root, "src", "components", "LineupTask.xml"),
+      "utf-8",
+    );
+    const core = [...xml.matchAll(/pkg:\/source\/core\/(\w+)\.bs/g)].map((m) =>
+      path.join(staging, "core", `${m[1]}.brs`),
+    );
+    const out = execFileSync(
+      path.join(root, "node_modules", ".bin", "brs"),
+      [
+        ...core,
+        path.join(staging, "core", "ChannelDraft.brs"),
+        path.join(staging, "core", "ChannelBounds.brs"),
+        path.join(staging, "core", "DraftRules.brs"),
+        path.join(root, "tests", "draftrules.test.brs"),
+      ],
+      { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
+    );
+    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+    const ran = done !== null ? Number(done[1]) : 0;
+    const ok =
+      done !== null &&
+      Number(done[2]) === 0 &&
+      ran === 96 &&
+      !out.includes("FAIL");
+    record(
+      "draft rules",
+      ok,
+      ok ? "" : `ran ${ran}: ${out.trim().slice(0, 2000)}`,
+    );
+  } catch (e) {
+    record(
+      "draft rules",
+      false,
+      `${e.stdout ?? ""}${e.message}`.slice(0, 2000),
+    );
+  }
+});
+
 // 4n8. The viewer's lineup edits (spec 21): LineupEdits.bs, with the whole engine core it reads (the catalog's kid-safe keys).
 section("4n8 lineup edits", () => {
   try {
@@ -9788,6 +9831,7 @@ const sectionWeights = {
   "4r2 viewer channel choices": 1,
   "4n8 lineup edits": 145,
   "4n10 channel draft": 5,
+  "4n11 draft rules": 12,
   "4n9 channels model": 227,
   "9r playback reporting watch ledger": 1,
   "9s playback reporting worker": 1,
