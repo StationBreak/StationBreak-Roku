@@ -912,16 +912,21 @@ function withNotice(message as string, details = "" as string) as object
     return lines
 end function
 
+' A dialog's message blocks; the username and password dialogs also carry the step and, over plain http, the notice.
+function dialogLines(message as string, details = "" as string) as object
+    lines = withNotice(message, details)
+    if m.step <> "username" and m.step <> "password"
+        return lines
+    end if
+    notice = ""
+    if JfIsCleartext(m.address) then notice = ServerFoundCleartext()
+    return SignInDialogLines(lines, notice)
+end function
+
 sub askText(title as string, message as string, secure as boolean, initial as string, hint = "" as string, details = "" as string)
     dialog = CreateObject("roSGNode", "StandardKeyboardDialog")
     dialog.title = title
-    lines = withNotice(message, details)
-    if m.step = "username" or m.step = "password"
-        notice = ""
-        if JfIsCleartext(m.address) then notice = ServerFoundCleartext()
-        lines = SignInDialogLines(lines, notice)
-    end if
-    dialog.message = lines
+    dialog.message = dialogLines(message, details)
     dialog.text = initial
     dialog.buttons = ["OK", "Cancel"]
     editBox = dialog.textEditBox
@@ -943,7 +948,7 @@ end sub
 ' that one keeps this channel's own sentence.
 sub showFailure(failure as object, after as string, cue as string)
     if failure.reason = "TransportUnsafe"
-        showMessage(JfSignInMessage(failure), after, cue)
+        showMessage(JfSignInMessage(failure), after, cue, "", after = "address")
         return
     end if
     words = ServerFailure(failure.reason)
