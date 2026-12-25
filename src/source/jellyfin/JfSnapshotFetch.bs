@@ -135,9 +135,12 @@ function JfSnapAdvance(state as object, totalCount as dynamic, received as integ
     page = state.page
     if page.start = 0
         ' A real first page always has its total (JfCheckWindow); only a skipped first entry has none, and the walk then ends at the empty page.
-        page.total = JfMaxTotalItems()
-        if totalCount <> invalid
-            page.total = totalCount
+        page.total = totalCount
+        if totalCount = invalid
+            if not JfSnapWalksLibrary(state.phase)
+                return JfFail("ServerError")
+            end if
+            page.total = JfMaxTotalItems()
         end if
     end if
     ' The stretch that was narrowed to find a bad entry is behind: back to the library's page size.
@@ -184,6 +187,8 @@ function JfSnapBadPage(state as object) as object
         state.size = state.size \ 2
         return JfSnapAskListing(state, { startIndex: state.page.start, limit: state.size })
     end if
+    ' Found: whole pages again from the next entry.
+    JfSnapWiden(state)
     ' The one entry as an empty page with one skipped, so each listing's own handler counts it and moves on.
     empty = { totalCount: invalid, series: [], items: [], skipped: 1, unread: [] }
     if JfSame(state.phase, "series")
@@ -215,7 +220,7 @@ function JfSnapDeclare(state as object, key as string, totalCount as dynamic) as
         return true
     end if
     if totalCount = invalid
-        return true
+        return JfSnapWalksLibrary(state.phase)
     end if
     state[key] = state[key] + totalCount
     return state[key] <= JfMaxTotalItems()

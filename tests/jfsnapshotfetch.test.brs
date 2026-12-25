@@ -131,6 +131,10 @@ function serve(request as object) as object
                     some = []
                     for each text in all
                         for each id in m.changed
+                            ' m.badChanged: the changed entry that will not decode; any window holding it is unreadable.
+                            if m.lookup("badChanged") = id and Instr(1, text, id) > 0 and some.count() >= start and some.count() < start + limit
+                                return ok200("{")
+                            end if
                             if Instr(1, text, "`Id`:`" + id + "`") > 0 or Instr(1, text, Chr(34) + "Id" + Chr(34) + ":" + Chr(34) + id + Chr(34)) > 0
                                 some.push(text)
                                 exit for
@@ -397,6 +401,50 @@ sub badPageTests()
     films[0] = "{`Id`:"
     world([{ id: LIB1(), items: films, series: [] }], [], {})
     check("refresh: an entry that will not decode hands over to the full walk", walkDelta(before.raw).kind = "rewalk")
+    ' Size is back after a skip: one bad entry costs a handful of requests, not one per entry after it.
+    films = []
+    for n = 1 to 450
+        films.push(itemJson(numId("1", n), "Movie", ""))
+    end for
+    films[0] = "{`Id`:"
+    world([{ id: LIB1(), items: films, series: [] }], [], {})
+    r = walk(sessionOf())
+    check("pages are whole again after the bad entry", r.kind = "done" and r.snapshot.items.count() = 449 and m.calls < 30)
+    ' Skipped entries count toward the 20.
+    for each bad in [20, 21]
+        films = []
+        for n = 1 to 450
+            films.push(itemJson(numId("1", n), "Movie", ""))
+        end for
+        for n = 1 to bad
+            films[n - 1] = "{`Id`:"
+        end for
+        world([{ id: LIB1(), items: films, series: [] }], [], {})
+        r = walk(sessionOf())
+        if bad = 20
+            check("twenty entries that will not decode are left out, then whole pages again", r.kind = "done" and r.snapshot.items.count() = 430)
+        else
+            check("a twenty-first fails NotJellyfin", failedWith(r, "NotJellyfin"))
+        end if
+    end for
+    films = []
+    for n = 1 to 10
+        films.push(itemJson(numId("1", n), "Movie", ""))
+    end for
+    shows = ["{`Id`:`" + id32("a") + "`,`Name`:`One`}", "{`Id`:"]
+    world([{ id: LIB1(), items: films, series: shows }], [], {})
+    r = walk(sessionOf())
+    check("a series that will not decode is left out alone", r.kind = "done" and r.snapshot.series.count() = 1)
+    shows = ["{`Id`:`" + id32("a") + "`,`Name`:`One`}", "{`Id`:`" + id32("b") + "`,`Name`:`Two`}"]
+    world([{ id: LIB1(), items: films, series: shows }], [], {})
+    before = walk(sessionOf())
+    for each bad in [numId("1", 3), id32("b")]
+        m.changed = [numId("1", 1), numId("1", 3), id32("a"), id32("b")]
+        m.badChanged = bad
+        r = walkDelta(before.raw)
+        check("refresh: a changed entry that will not decode is skipped, not failed", r.kind = "done" or r.kind = "rewalk")
+    end for
+    m.badChanged = invalid
     films = []
     for n = 1 to 60
         films.push("{`Id`:")
