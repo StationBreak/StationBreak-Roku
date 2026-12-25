@@ -8777,6 +8777,20 @@ section("6q component script closure", () => {
     "a stand-in plays with no banner, or with the dead programme's",
   );
   record(
+    "the Channels list says Fire's heads-up under it once it is ready",
+    /m\.headsUp\.visible = false\s+if type/.test(strip("ChannelsOverlay.bs")) &&
+      /m\.headsUp\.visible = true/.test(strip("ChannelsOverlay.bs")) &&
+      fs
+        .readFileSync(
+          path.join(root, "src", "components", "ChannelsOverlay.xml"),
+          "utf-8",
+        )
+        .includes(
+          'text="The more channels you switch on, the longer the guide takes to get ready."',
+        ),
+    "the heads-up is missing or shows before the list does",
+  );
+  record(
     "a Channels group heading is secondary text under a rule, and a row with a reason dims its number, mark and name to 70%, as Fire's do",
     /slot\.rule\.visible = isHeading/.test(strip("ChannelsOverlay.bs")) &&
       /slot\.heading\.color = BrandColor\("secondary", m\.theme\)\s+slot\.rule\.color = BrandColor\("sheetLine", m\.theme\)/.test(
