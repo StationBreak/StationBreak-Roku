@@ -84,7 +84,7 @@ function catalogOfKeys(keys as object) as object
 end function
 
 ' The starter of `recipe` as the lineup builds it, or invalid.
-function starterFor(snapshot as object, recipe as object, household as boolean) as dynamic
+function starterFor(snapshot as object, recipe as object, household as boolean, index = invalid as dynamic) as dynamic
     collections = CollectionNamesOfSnapshot(snapshot).value
     resolved = RecipeResolverResolve(recipe, SyntheticServerId(), -300, collections, LibraryNamesNew(snapshot, collections))
     if not resolved.ok
@@ -92,7 +92,7 @@ function starterFor(snapshot as object, recipe as object, household as boolean) 
         return invalid
     end if
     chosen = { id: LineupStarterId(recipe.key), recipe: recipe, number: recipe.number, rules: resolved.value }
-    return LineupFromSnapshotStarter(chosen, snapshot, snapshot.details, household, StarterCatalog().value, {})
+    return LineupFromSnapshotStarter(chosen, snapshot, snapshot.details, household, StarterCatalog().value, {}, invalid, index)
 end function
 
 sub testSnapshot()
@@ -281,6 +281,9 @@ sub testOneStarter()
     check("a kid starter is built over the synthetic library", type(found) = "roAssociativeArray")
     again = starterFor(snapshot, recipe, true)
     check("determinism: the same starter, the same day items", FormatJson(found.dayItems) = FormatJson(again.dayItems))
+    index = PoolIndexNew(snapshot)
+    indexed = starterFor(snapshot, recipe, true, index)
+    check("the planner's pool index gives the same starter", index.maps.count() > 0 and FormatJson(indexed.dayItems) = FormatJson(found.dayItems))
     settings = found.settings
     ' 2025-11-09 03:10 local (UTC-5): the guide window (03:00 to 10:00) crosses the 06:00 broadcast-day start, so two days.
     midnight = 1762664400000#
