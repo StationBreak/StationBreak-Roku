@@ -1,0 +1,522 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' A channel draft (ChannelDraft.bs) to rules and back (issue #67), ported from DraftRules.kt and AdultMark.kt at Fire v1.0.0. The
+' builder writes back-to-back schedules over 24-hour epochs: a new channel at RulesNewRulesWriteVersion, an edit at the lowest
+' version that holds the rules (RulesWriteVersion). What the builder cannot show is carried over from the previous rules while the
+' draft keeps it (`kept`). Unwired until the builder's screens land.
+
+' The rules of `draft`, under the lineup's `utcOffsetMinutes`. `target` is { edit, previous, adult }: an edit of the stored rules
+' `previous`, or a new channel (`previous` the rules of the channel it was opened from, or invalid; `adult` when that is an adult
+' built-in). Invalid when the draft keeps settings and there are no rules to read them from.
+function DraftRulesFor(draft as object, utcOffsetMinutes as integer, target as object, gatePassed as boolean) as dynamic
+    previous = target.previous
+    if draft.kept <> invalid and previous = invalid
+        return invalid
+    end if
+    carry = invalid
+    if draft.kept <> invalid
+        carry = previous
+    end if
+    ' The newest version first: it knows every field, so a copy's studios, theme filters and curated order are carried.
+    newestVersion = RulesLimits().supportedFormatVersion
+    carryNewest = invalid
+    if carry <> invalid
+        carryNewest = DraftRulesAtVersion(carry, newestVersion)
+    end if
+    newest = DraftRulesAssemble(draft, utcOffsetMinutes, newestVersion, carryNewest)
+    ' The adult mark comes from the target (the stored channel), never from the draft.
+    adult = DraftRulesAdult(target)
+    previousVersion = invalid
+    if previous <> invalid
+        previousVersion = previous.formatVersion
+    end if
+    if target.edit
+        version = RulesWriteVersion(newest, previousVersion, gatePassed)
+    else
+        version = RulesNewRulesWriteVersion(newest, previousVersion, gatePassed)
+    end if
+    if version >= RulesConstants().version3
+        return DraftRulesMarked(DraftRulesAtVersion(newest, version), adult)
+    end if
+    ' Version 2 next, with the carried extras version 2 knows left out.
+    carry2 = invalid
+    if carry <> invalid
+        if RulesRequiredVersion(carry) >= RulesConstants().version3
+            carry2 = carryNewest
+        else
+            carry2 = DraftRulesAtVersion(carry, 2)
+        end if
+    end if
+    v2 = DraftRulesAssemble(draft, utcOffsetMinutes, 2, carry2)
+    if carry <> invalid
+        if carry.formatVersion = 1 and RulesRequiredVersion(v2) = 1
+            return DraftRulesMarked(DraftRulesAssemble(draft, utcOffsetMinutes, 1, carry), adult)
+        end if
+    end if
+    return DraftRulesMarked(RulesNormalised(v2, gatePassed), adult)
+end function
+
+function DraftRulesAdult(target as object) as boolean
+    if target.edit
+        return ChannelIsMarkedAdult(target.previous)
+    end if
+    return target.adult = true or ChannelIsMarkedAdult(target.previous)
+end function
+
+' `rules` with the adult mark set when `adult`, and with no mark otherwise.
+function DraftRulesMarked(rules as object, adult as boolean) as object
+    key = ChannelAdultMarkKey()
+    extras = []
+    found = false
+    for each pair in rules.extras
+        if RulesStrEq(pair.name, key)
+            if adult
+                extras.push({ name: key, value: true })
+                found = true
+            end if
+        else
+            extras.push(pair)
+        end if
+    end for
+    if adult and not found
+        extras.push({ name: key, value: true })
+    end if
+    return ChannelDraftWith(rules, { extras: extras })
+end function
+
+' The pairs whose names are not fields of the file (`known`).
+function DraftRulesUnknown(pairs as object, known as object) as object
+    out = []
+    for each pair in pairs
+        if not RulesNameIn(pair.name, known)
+            out.push(pair)
+        end if
+    end for
+    return out
+end function
+
+' ChannelRules.withVersion: the version, with the extras that are fields of that version left out.
+function DraftRulesAtVersion(rules as object, version as integer) as object
+    out = ChannelDraftWith(rules, { formatVersion: version, extras: DraftRulesUnknown(rules.extras, RulesTopLevelNames(version)) })
+    if rules.ordering <> invalid
+        out.ordering = ChannelDraftWith(rules.ordering, { extras: DraftRulesUnknown(rules.ordering.extras, RulesOrderingNames(version)) })
+    end if
+    if rules.filters <> invalid
+        out.filters = ChannelDraftWith(rules.filters, {
+            extras: DraftRulesUnknown(rules.filters.extras, RulesFilterNames(version)),
+            runtimeExtras: DraftRulesUnknown(rules.filters.runtimeExtras, RulesFilterRuntimeNames(version))
+        })
+    end if
+    return out
+end function
+
+function DraftRulesAssemble(draft as object, utcOffsetMinutes as integer, version as integer, carry as dynamic) as object
+    storedSources = []
+    storedExclusions = []
+    filler = invalid
+    filters = invalid
+    extras = []
+    if carry <> invalid
+        storedSources = carry.sources
+        storedExclusions = RulesEffectiveExclusions(carry)
+        filler = carry.filler
+        filters = carry.filters
+        extras = carry.extras
+    end if
+    name = draft.name.trim()
+    if len(name) = 0
+        name = invalid
+    end if
+    exclusions = DraftRulesSources(draft.leaveOut, storedExclusions)
+    if exclusions.count() = 0
+        exclusions = invalid
+    end if
+    ordering = DraftRulesOrdering(draft, carry)
+    return {
+        formatVersion: version,
+        name: name,
+        seed: draft.seed,
+        seedText: U64ToDecimal(draft.seed),
+        sources: DraftRulesSources(draft.sources, storedSources),
+        exclusions: exclusions,
+        maxRating: draft.filters.maxRating,
+        ordering: ordering,
+        timing: DraftRulesTiming(utcOffsetMinutes, carry, ordering),
+        filler: filler,
+        filters: DraftRulesFilters(draft.filters, filters),
+        extras: extras
+    }
+end function
+
+' The source of a draft source, with no unknown fields.
+function DraftRulesBare(source as object) as object
+    if RulesStrEq(source.kind, "genre") or RulesStrEq(source.kind, "tag")
+        return { kind: source.kind, name: source.key, extras: [] }
+    end if
+    kind = source.kind
+    if RulesStrEq(kind, "show")
+        kind = "series"
+    else if RulesStrEq(kind, "pick")
+        kind = "item"
+    end if
+    return { kind: kind, id: source.key, extras: [] }
+end function
+
+' Whether the stored source `stored` is the bare source `fresh`, whatever its unknown fields.
+function DraftRulesSameSource(stored as object, fresh as object) as boolean
+    if not RulesStrEq(stored.kind, fresh.kind)
+        return false
+    end if
+    if RulesNameIn(fresh.kind, ["genre", "tag"])
+        return RulesStrEq(stored.name, fresh.name)
+    end if
+    return RulesStrEq(stored.id, fresh.id)
+end function
+
+' The sources of the draft's list, each with the unknown fields of the stored source it came from (each stored source once, in
+' order), and the stored year ranges and studios, which the builder cannot show, back at their places.
+function DraftRulesSources(chosen as object, stored as object) as object
+    out = []
+    used = {}
+    for each source in chosen
+        fresh = DraftRulesBare(source)
+        for i = 0 to stored.count() - 1
+            if not used.doesExist(i.toStr())
+                if DraftRulesSameSource(stored[i], fresh)
+                    used[i.toStr()] = true
+                    fresh.extras = stored[i].extras
+                    exit for
+                end if
+            end if
+        end for
+        out.push(fresh)
+    end for
+    for i = 0 to stored.count() - 1
+        if RulesNameIn(stored[i].kind, ["yearRange", "studio"])
+            at = i
+            if at > out.count()
+                at = out.count()
+            end if
+            DraftRulesInsert(out, at, stored[i])
+        end if
+    end for
+    return out
+end function
+
+sub DraftRulesInsert(list as object, at as integer, value as object)
+    list.push(value)
+    for i = list.count() - 1 to at + 1 step -1
+        list[i] = list[i - 1]
+    end for
+    list[at] = value
+end sub
+
+function DraftRulesOrdering(draft as object, carry as dynamic) as dynamic
+    keepsOrder = ChannelDraftKeepsOrder(draft)
+    uncapped = ChannelDraftKeepsUncapped(draft)
+    order = draft.order
+    if order = invalid
+        order = "shuffle"
+    end if
+    if carry <> invalid
+        if keepsOrder
+            return carry.ordering
+        end if
+        if uncapped
+            if carry.ordering = invalid
+                return invalid
+            end if
+            return DraftRulesOrdered(carry, "shuffle", invalid)
+        end if
+    end if
+    if RulesStrEq(order, "inOrder")
+        return DraftRulesOrdered(carry, "inOrder", invalid)
+    end if
+    mode = "shuffle"
+    if RulesStrEq(order, "rotation")
+        mode = "rotation"
+    end if
+    capExtras = []
+    if carry <> invalid
+        if carry.ordering <> invalid
+            if carry.ordering.caps <> invalid
+                capExtras = carry.ordering.caps.extras
+            end if
+        end if
+    end if
+    series = draft.seriesCap
+    if series = invalid
+        series = ChannelDraftDefaultSeriesCap()
+    end if
+    film = draft.filmCap
+    if film = invalid
+        film = ChannelDraftDefaultFilmCap()
+    end if
+    return DraftRulesOrdered(carry, mode, { series: series, film: film, extras: capExtras })
+end function
+
+' The curated tunables stay while the carried mode does.
+function DraftRulesOrdered(carry as dynamic, mode as string, caps as dynamic) as object
+    out = { mode: mode, caps: caps, repeatGapMinutes: invalid, pairUpToMinutes: invalid, extras: [] }
+    if carry <> invalid
+        carried = carry.ordering
+        if carried <> invalid
+            out.extras = carried.extras
+            if RulesStrEq(carried.mode, mode)
+                out.repeatGapMinutes = carried.repeatGapMinutes
+                out.pairUpToMinutes = carried.pairUpToMinutes
+            end if
+        end if
+    end if
+    return out
+end function
+
+function DraftRulesTiming(utcOffsetMinutes as integer, carry as dynamic, ordering as dynamic) as object
+    if carry = invalid
+        return {
+            blockLength: invalid,
+            alignToGrid: false,
+            epochHours: RulesConstants().capsEpochHours,
+            graceHours: invalid,
+            gridMinutes: invalid,
+            minRuntimeSeconds: invalid,
+            broadcastDay: { utcOffsetMinutes: utcOffsetMinutes, start: LineupDayStart(), extras: [] },
+            extras: []
+        }
+    end if
+    ' Caps need a 24-hour epoch; a shorter carried one gives way when caps are written.
+    if ordering <> invalid
+        if ordering.caps <> invalid and RulesEffectiveEpochHours(carry.timing) < RulesConstants().capsEpochHours
+            return ChannelDraftWith(carry.timing, { epochHours: RulesConstants().capsEpochHours })
+        end if
+    end if
+    return carry.timing
+end function
+
+function DraftRulesFilters(chosen as object, carried as dynamic) as dynamic
+    years = chosen.yearFrom <> invalid and chosen.yearTo <> invalid
+    out = {
+        genres: invalid,
+        notGenres: invalid,
+        tags: invalid,
+        studios: invalid,
+        yearFrom: invalid,
+        yearTo: invalid,
+        minRuntimeMinutes: chosen.minMinutes,
+        maxRuntimeMinutes: chosen.maxMinutes,
+        episodeMinRuntimeMinutes: invalid,
+        episodeMaxRuntimeMinutes: invalid,
+        movieMinRuntimeMinutes: invalid,
+        movieMaxRuntimeMinutes: invalid,
+        kind: invalid,
+        extras: [],
+        yearsExtras: [],
+        runtimeExtras: [],
+        episodeRuntimeExtras: [],
+        movieRuntimeExtras: []
+    }
+    if chosen.genres.count() > 0
+        out.genres = chosen.genres
+    end if
+    if years
+        out.yearFrom = chosen.yearFrom
+        out.yearTo = chosen.yearTo
+    end if
+    if chosen.only <> invalid
+        out.kind = "episode"
+        if RulesStrEq(chosen.only, "films")
+            out.kind = "movie"
+        end if
+    end if
+    if carried <> invalid
+        for each field in ["extras", "tags", "studios", "notGenres", "episodeMinRuntimeMinutes", "episodeMaxRuntimeMinutes", "movieMinRuntimeMinutes", "movieMaxRuntimeMinutes", "episodeRuntimeExtras", "movieRuntimeExtras"]
+            out[field] = carried[field]
+        end for
+        if years
+            out.yearsExtras = carried.yearsExtras
+        end if
+        if chosen.minMinutes <> invalid or chosen.maxMinutes <> invalid
+            out.runtimeExtras = carried.runtimeExtras
+        end if
+    end if
+    if RulesFilterIsEmpty(out) and out.extras.count() = 0
+        return invalid
+    end if
+    return out
+end function
+
+' ---- back to a draft ----
+
+' The draft of `rules` at `number`. `labels` gives the words of each source by "kind|key" (invalid, or a missing one, shows the
+' key). What the builder cannot show goes to `kept`; the draft's seed is the rules' seed.
+function ChannelDraftFromRules(rules as object, number as dynamic, labels as dynamic) as object
+    kept = DraftRulesKept(rules)
+    mode = RulesOrderingMode(rules)
+    hasOrder = false
+    uncapped = false
+    for each item in kept
+        if RulesStrEq(item.kind, "order")
+            hasOrder = true
+        else if RulesStrEq(item.kind, "noCaps")
+            uncapped = true
+        end if
+    end for
+    draft = ChannelDraftNew(rules.seed)
+    if rules.name <> invalid
+        draft.name = rules.name
+    end if
+    draft.sources = DraftRulesDraftSources(rules.sources, labels)
+    draft.leaveOut = DraftRulesDraftSources(RulesEffectiveExclusions(rules), labels)
+    filters = ChannelDraftNoFilters()
+    filters.maxRating = rules.maxRating
+    stored = rules.filters
+    if stored <> invalid
+        if stored.genres <> invalid
+            filters.genres = stored.genres
+        end if
+        filters.yearFrom = stored.yearFrom
+        filters.yearTo = stored.yearTo
+        filters.minMinutes = stored.minRuntimeMinutes
+        filters.maxMinutes = stored.maxRuntimeMinutes
+        if stored.kind <> invalid
+            filters.only = "shows"
+            if RulesStrEq(stored.kind, "movie")
+                filters.only = "films"
+            end if
+        end if
+    end if
+    draft.filters = filters
+    if hasOrder
+        draft.order = invalid
+    else if RulesStrEq(mode, "rotation") or RulesStrEq(mode, "inOrder")
+        draft.order = mode
+    end if
+    caps = RulesEffectiveCaps(rules)
+    if uncapped
+        draft.seriesCap = invalid
+        draft.filmCap = invalid
+    else if caps <> invalid
+        draft.seriesCap = RulesEffectiveSeries(caps)
+        draft.filmCap = RulesEffectiveFilm(caps)
+    end if
+    draft.tier = ChannelTierOf(number)
+    draft.number = number
+    if kept.count() > 0
+        draft.kept = { fromName: rules.name, items: kept }
+    end if
+    draft.adult = ChannelIsMarkedAdult(rules)
+    return draft
+end function
+
+' The sources the builder can show: not year ranges or studios, which are kept items.
+function DraftRulesDraftSources(sources as object, labels as dynamic) as object
+    kinds = { library: "library", collection: "collection", tag: "tag", genre: "genre", series: "show", item: "pick" }
+    out = []
+    for each source in sources
+        if not RulesNameIn(source.kind, ["studio", "yearRange"])
+            key = source.lookup("id")
+            if key = invalid
+                key = source.name
+            end if
+            kind = kinds[source.kind]
+            label = invalid
+            if labels <> invalid
+                label = labels.lookup(kind + "|" + key)
+            end if
+            if label = invalid
+                label = key
+            end if
+            out.push({ kind: kind, key: key, label: label })
+        end if
+    end for
+    return out
+end function
+
+' Which of a rules value's settings the builder cannot show, as kept items.
+function DraftRulesKept(rules as object) as object
+    items = []
+    mode = RulesOrderingMode(rules)
+    if RulesNameIn(mode, ["chronological", "randomInOrder", "curated"])
+        items.push({ kind: "order", mode: mode })
+    end if
+    for each source in rules.sources
+        if RulesStrEq(source.kind, "yearRange")
+            items.push({ kind: "yearsSource", from: source.from, to: source.to })
+        else if RulesStrEq(source.kind, "studio")
+            items.push({ kind: "studioSource", name: source.name })
+        end if
+    end for
+    for each source in RulesEffectiveExclusions(rules)
+        if RulesStrEq(source.kind, "studio")
+            items.push({ kind: "studioExclusion", name: source.name })
+        end if
+    end for
+    if RulesStrEq(mode, "shuffle") and RulesEffectiveCaps(rules) = invalid
+        items.push({ kind: "noCaps" })
+    end if
+    epoch = RulesEffectiveEpochHours(rules.timing)
+    if epoch <> RulesConstants().capsEpochHours
+        items.push({ kind: "epochHours", hours: epoch })
+    end if
+    if RulesEffectiveBlockLength(rules.timing) <> 1
+        items.push({ kind: "blockLength", n: RulesEffectiveBlockLength(rules.timing) })
+    end if
+    if RulesEffectiveAlignToGrid(rules.timing)
+        items.push({ kind: "backToBackOff" })
+    end if
+    if not RulesStrEq(RulesFillerMode(rules), "none")
+        items.push({ kind: "filler" })
+    end if
+    if DraftRulesHasOther(rules)
+        items.push({ kind: "otherSettings" })
+    end if
+    return items
+end function
+
+' Anything else the builder would write differently: unknown fields, a year-range exclusion, a theme filter or per-kind runtime,
+' a curated tunable, a filler that does nothing, or timing the builder writes otherwise.
+function DraftRulesHasOther(rules as object) as boolean
+    timing = rules.timing
+    if timing.graceHours <> invalid or timing.gridMinutes <> invalid or timing.minRuntimeSeconds <> invalid
+        return true
+    end if
+    if not RulesStrEq(RulesEffectiveStart(timing.broadcastDay), LineupDayStart())
+        return true
+    end if
+    if DraftRulesUnknown(rules.extras, [ChannelAdultMarkKey()]).count() > 0 or timing.extras.count() > 0 or timing.broadcastDay.extras.count() > 0
+        return true
+    end if
+    for each source in rules.sources
+        if source.extras.count() > 0
+            return true
+        end if
+    end for
+    for each source in RulesEffectiveExclusions(rules)
+        if source.extras.count() > 0 or RulesStrEq(source.kind, "yearRange")
+            return true
+        end if
+    end for
+    filters = rules.filters
+    if filters <> invalid
+        if RulesFilterUsesVersion3(filters)
+            return true
+        end if
+        for each field in ["extras", "yearsExtras", "runtimeExtras", "episodeRuntimeExtras", "movieRuntimeExtras"]
+            if filters[field].count() > 0
+                return true
+            end if
+        end for
+    end if
+    ordering = rules.ordering
+    if ordering <> invalid
+        if ordering.extras.count() > 0 or ordering.repeatGapMinutes <> invalid or ordering.pairUpToMinutes <> invalid
+            return true
+        end if
+        if ordering.caps <> invalid
+            if ordering.caps.extras.count() > 0
+                return true
+            end if
+        end if
+    end if
+    return rules.filler <> invalid and RulesStrEq(RulesFillerMode(rules), "none")
+end function
