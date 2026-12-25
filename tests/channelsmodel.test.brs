@@ -438,6 +438,21 @@ sub ChannelsTestManagedLineup(catalog as object)
     ChannelsCheckText(ChannelsBelowBandText("teen"), "Teens channels start at channel 67. Please use a channel in a higher tier.", "the teen floor text")
     ChannelsCheckText(ChannelsBelowBandText("general"), "Channels 1-99 are reserved for Family Mode stations. Please use a channel in a higher tier.", "the general floor text")
 
+    ' Another channel holds the number of one that is switched on: the screen still opens and gives it a number.
+    grown = []
+    for each recipe in catalog.recipes
+        if RulesStrEq(recipe.band, "genre") and not recipe.optIn then grown.push(recipe)
+    end for
+    wanted = grown[0].number
+    first = LineupStarterId(grown[0].key)
+    held = [{ id: first, state: "on", numberOverride: invalid, optInConfirmed: false }, { id: LineupStarterId(grown[1].key), state: "on", numberOverride: wanted, optInConfirmed: false }]
+    heldMade = ChannelsManagedLineup(ctx, held)
+    ChannelsCheck(heldMade.ok, "a switched-on channel whose number is held still lists")
+    if heldMade.ok
+        number = LineupChannelNumber(ChannelsTestChannel(heldMade.value, first))
+        ChannelsCheck(number <> invalid and number <> wanted, "and has another number")
+    end if
+
     offChoices = [{ id: kidId, state: "userHidden", numberOverride: invalid, optInConfirmed: false }]
     offMade = ChannelsManagedLineup(ctx, offChoices)
     ChannelsCheck(offMade.ok, "the lineup with a stored off builds")

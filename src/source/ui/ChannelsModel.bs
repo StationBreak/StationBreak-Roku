@@ -231,7 +231,7 @@ function ChannelsManagedChannel(ctx as object, recipe as object, choices as obje
     id = LineupStarterId(recipe.key)
     choice = ViewerChoicesFor(choices, id)
     defaultNumber = recipe.number
-    if ChannelsNumberHeld(choices, id, recipe.number)
+    if ChannelsNumberHeld(ChannelsFittingChoices(choices, ctx.catalog), id, recipe.number)
         defaultNumber = invalid
     end if
     numberOverride = invalid
@@ -267,6 +267,55 @@ function ChannelsManagedChannel(ctx as object, recipe as object, choices as obje
     })
 end function
 
+' The choices whose stored number their channel may take: only those hold a number against another channel, as in the planner.
+function ChannelsFittingChoices(choices as object, catalog as object) as object
+    out = []
+    for each choice in choices
+        number = choice.lookup("numberOverride")
+        if LineupIsWhole(number)
+            for each recipe in catalog.recipes
+                if ChannelsSame(LineupStarterId(recipe.key), choice.lookup("id"))
+                    if ChannelOverrideFits(recipe, number, catalog) then out.push(choice)
+                    exit for
+                end if
+            end for
+        end if
+    end for
+    return out
+end function
+
+' A switched-on channel whose own number another one holds takes the number the built lineup shows it at, else a free one (the
+' planner's rule); with none it is on the shelf. LineupNew refuses a switched-on channel with no number.
+sub ChannelsNumberTheRest(channels as object, ctx as object)
+    taken = {}
+    for each channel in channels
+        number = LineupChannelNumber(channel)
+        if number <> invalid then taken[number.toStr()] = true
+    end for
+    for i = 0 to channels.count() - 1
+        channel = channels[i]
+        if ChannelsSame(channel.state, "on") and LineupChannelNumber(channel) = invalid
+            number = invalid
+            shown = ChannelsBuiltChannel(ctx.lookup("built"), channel.id)
+            if shown <> invalid
+                if LineupIsWhole(shown.lookup("number"))
+                    if not taken.doesExist(shown.number.toStr()) then number = shown.number
+                end if
+            end if
+            if number = invalid
+                number = FreeNumbersLowest(channels, channel, KidStatusIsKidChannel(channel, ctx.catalog), ctx.catalog)
+            end if
+            changes = { state: "shelf" }
+            if number <> invalid
+                taken[number.toStr()] = true
+                changes = { defaultNumber: number }
+            end if
+            made = LineupChannelWith(channel, changes)
+            if made.ok then channels[i] = made.value
+        end if
+    end for
+end sub
+
 ' The lineup the screen manages: one starter channel per catalog recipe, in catalog order, through the checks of LineupNew.
 function ChannelsManagedLineup(ctx as object, choices as object) as object
     catalog = ctx.lookup("catalog")
@@ -285,6 +334,7 @@ function ChannelsManagedLineup(ctx as object, choices as object) as object
         end if
         channels.push(made.value)
     end for
+    ChannelsNumberTheRest(channels, ctx)
     return LineupNew({
         serverId: ctx.serverId,
         userId: ctx.userId,

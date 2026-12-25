@@ -46,7 +46,9 @@ function LineupKeptRead(section as object, fingerprint as dynamic, day as double
         return invalid
     end if
     on = []
-    for each text in lines[3].split(",")
+    channels = []
+    if lines[3] <> "" then channels = lines[3].split(",")
+    for each text in channels
         pair = text.split(":")
         if pair.count() <> 2
             return invalid
@@ -68,9 +70,9 @@ function LineupKeptRead(section as object, fingerprint as dynamic, day as double
     return { on: on, shelf: shelf }
 end function
 
-' Keeps `plan` for `fingerprint` and `day`; false when there is nothing on, or the registry has no room or refuses (the next launch runs the planner).
+' Keeps `plan` for `fingerprint` and `day`; false when the planner said nothing (the library had not synced), or the registry has no room or refuses (the next launch runs the planner).
 function LineupKeptWrite(section as object, registry as dynamic, fingerprint as dynamic, day as double, plan as object) as boolean
-    if fingerprint = invalid or plan.on.count() = 0
+    if fingerprint = invalid or plan.on.count() + plan.shelf.count() = 0
         return false
     end if
     on = []

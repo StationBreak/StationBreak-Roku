@@ -466,6 +466,11 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
     tiers = {}
     qualified = []
     for each chosen in plan.on
+        ' A seasonal channel airs only in its season, one the viewer switched on included.
+        season = chosen.recipe.lookup("season")
+        if season <> invalid
+            if not SeasonContains(season, LineupDayStartMs(nowMs, utcOffsetMinutes), utcOffsetMinutes) then continue for
+        end if
         known = invalid
         if opts.knownPools <> invalid
             known = opts.knownPools.lookup(chosen.recipe.number.toStr())

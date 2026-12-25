@@ -218,7 +218,9 @@ sub Main()
         check("plan: any other input misses", LineupKeptRead(section, LineupKeptFingerprint(io, other[0], other[1], "s", other[2], other[3], other[4], other[5]), day) = invalid)
     end for
     check("plan: no fingerprint keeps and reads nothing", not LineupKeptWrite(section, registry, invalid, day, plan) and LineupKeptRead(section, invalid, day) = invalid)
-    check("plan: nothing on is not kept", not LineupKeptWrite(section, registry, print1, day, { on: [], shelf: {} }))
+    check("plan: an answer that says nothing is not kept", not LineupKeptWrite(section, registry, print1, day, { on: [], shelf: {} }))
+    none = fakeSection()
+    check("plan: nothing on but reasons is kept", LineupKeptWrite(none, registry, print1, day, { on: [], shelf: { empty: [3] } }) and LineupKeptRead(none, print1, day).on.count() = 0)
     registry.space = 100
     check("plan: a full registry keeps the old answer", not LineupKeptWrite(section, registry, print1, day, { on: [[3, 3], [17, 17], [20, 20]], shelf: {} }) and LineupKeptRead(section, print1, day).on.count() = 2)
 
