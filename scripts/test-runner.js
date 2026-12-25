@@ -2349,6 +2349,49 @@ section("4n11 draft rules", () => {
   }
 });
 
+// 4n12. The builder's source pickers (issue #67): CatalogPicker.bs, with the engine core it reads.
+section("4n12 catalog picker", () => {
+  try {
+    const staging = path.join(root, "out", ".roku-deploy-staging", "source");
+    const xml = fs.readFileSync(
+      path.join(root, "src", "components", "LineupTask.xml"),
+      "utf-8",
+    );
+    const core = [...xml.matchAll(/pkg:\/source\/core\/(\w+)\.bs/g)].map((m) =>
+      path.join(staging, "core", `${m[1]}.brs`),
+    );
+    const out = execFileSync(
+      path.join(root, "node_modules", ".bin", "brs"),
+      [
+        ...core,
+        path.join(staging, "core", "ChannelDraft.brs"),
+        path.join(staging, "app", "CatalogPicker.brs"),
+        path.join(root, "tests", "pool.helpers.brs"),
+        path.join(root, "tests", "catalogpicker.test.brs"),
+      ],
+      { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
+    );
+    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+    const ran = done !== null ? Number(done[1]) : 0;
+    const ok =
+      done !== null &&
+      Number(done[2]) === 0 &&
+      ran === 33 &&
+      !out.includes("FAIL");
+    record(
+      "catalog picker",
+      ok,
+      ok ? "" : `ran ${ran}: ${out.trim().slice(0, 2000)}`,
+    );
+  } catch (e) {
+    record(
+      "catalog picker",
+      false,
+      `${e.stdout ?? ""}${e.message}`.slice(0, 2000),
+    );
+  }
+});
+
 // 4n8. The viewer's lineup edits (spec 21): LineupEdits.bs, with the whole engine core it reads (the catalog's kid-safe keys).
 section("4n8 lineup edits", () => {
   try {
@@ -9832,6 +9875,7 @@ const sectionWeights = {
   "4n8 lineup edits": 145,
   "4n10 channel draft": 5,
   "4n11 draft rules": 12,
+  "4n12 catalog picker": 8,
   "4n9 channels model": 227,
   "9r playback reporting watch ledger": 1,
   "9s playback reporting worker": 1,
