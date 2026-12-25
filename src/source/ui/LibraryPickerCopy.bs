@@ -82,6 +82,16 @@ function LibraryPickerNoLibrariesText(serverName as string) as string
     return "This server has no libraries StationBreak can use. Add a movie or TV library in " + serverName + ", then choose Retry."
 end function
 
+' The details line under the no-libraries panel. Fire: libraries_none_details.
+function LibraryPickerNoLibrariesDetails() as string
+    return "No usable libraries"
+end function
+
+' The details line when the choice could not be stored, for either save word. Fire: libraries_save_failed_details.
+function LibraryPickerSaveFailedDetails() as string
+    return "Settings not saved"
+end function
+
 ' The panel when the listing failed, for any of the model's load words. DRAFT, adapted: Fire shows a line per error from its error table; this port shows one
 ' generic line for every word, Fire's own launch_unavailable_title, until a table is approved (LibraryPickerUnknown() gets it too).
 function LibraryPickerLoadFailedText() as string

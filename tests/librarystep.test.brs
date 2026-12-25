@@ -1,4 +1,4 @@
-' The library pick's step marker, run: render cut from the compiled LibraryPickerScene, with the rows and Stan stood in for.
+' The library pick's step marker and problem details, run: render cut from the compiled LibraryPickerScene, with the rows and Stan stood in for.
 
 sub check(name as string, ok as boolean)
     m.total = m.total + 1
@@ -36,5 +36,10 @@ sub main()
     check("nor the loading line", not m.stepMarker.visible)
     draw(LibraryPickerModeFirst(), LibraryPickerListed(LibraryPickerNew(), 1, [], { state: "absent", ids: [] }).state)
     check("nor the no-libraries panel", not m.stepMarker.visible)
+    check("which has Fire's details line", instr(1, m.panel.text, chr(10) + "No usable libraries") > 0)
+    draw(LibraryPickerModeFirst(), LibraryPickerWith(listed, { phase: LibraryPickerPhaseSaveFailed(), word: "failed" }))
+    check("a failed save says why under the button", m.next.text = "Settings not saved")
+    draw(LibraryPickerModeFirst(), listed)
+    check("and the next show says what comes next again", m.next.text = LibraryPickerNextText())
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

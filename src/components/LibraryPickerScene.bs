@@ -168,7 +168,7 @@ sub render()
                 name = route.serverName
             end if
         end if
-        m.panel.text = LibraryPickerNoLibrariesText(name)
+        m.panel.text = LibraryPickerNoLibrariesText(name) + chr(10) + LibraryPickerNoLibrariesDetails()
         m.button.text = LibraryPickerRetryText()
         m.notice.text = ""
         return
@@ -179,6 +179,11 @@ sub render()
         m.headline.text = LibraryPickerHeadline()
     end if
     m.button.text = LibraryPickerButton()
+    ' The line under the button: what comes next, or why the save failed (Fire's details line).
+    m.next.text = LibraryPickerNextText()
+    if state.phase = LibraryPickerPhaseSaveFailed()
+        m.next.text = LibraryPickerSaveFailedDetails()
+    end if
     syncRows()
     done = LibraryPickerDoneState(state)
     text = ""
