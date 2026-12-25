@@ -1404,11 +1404,11 @@ function GuideSheetHints(state as object) as object
     if not GuideSettingsOpen(state)
         return { ok: "", back: GuideHintBackExit(), close: "" }
     end if
-    words = { channelChange: "Next", libraries: "Open", update: "Update", userGuide: "Open", signOut: "Sign out" }
+    words = { channelChange: "OK  Next", libraries: "OK  Open", update: "OK  Update", userGuide: "OK  Open", signOut: "OK  Sign out" }
     hints = { ok: "", back: "Back  Close", close: "" }
     item = GuideMenuItem(state)
     for each name in words
-        if GuideStrEq(item, name) then hints.ok = "OK  " + words[name]
+        if GuideStrEq(item, name) then hints.ok = words[name]
     end for
     return hints
 end function
