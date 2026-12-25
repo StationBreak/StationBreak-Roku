@@ -134,7 +134,7 @@ sub ensureSlots()
             tag: newLabel(606, 4, 90, rowHeight() - 8, "", "detail", BrandColor("secondary", m.theme)),
             status: newLabel(706, 4, 380, rowHeight() - 8, "", "detail", BrandColor("secondary", m.theme))
         }
-        ' A reason ("Too little fits here...") is longer than the column: two lines, in the whole row's height.
+        ' A reason ("Not enough left once...") is longer than the column: two lines, in the whole row's height.
         slot.status.wrap = true
         slot.status.lineSpacing = 0
         slot.status.height = rowHeight()

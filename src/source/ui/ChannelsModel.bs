@@ -508,7 +508,7 @@ function ChannelsReasonText(code as dynamic) as string
         return "No rated kids' titles fit this channel"
     end if
     if ChannelsSame(code, "ChildrensRatingsOnly")
-        return "Kids' titles air on the kids channels"
+        return "Kids' titles air on the Tots channels"
     end if
     if ChannelsSame(code, "AllExcluded")
         return "Everything that fits is excluded"
@@ -528,13 +528,13 @@ function ChannelsShelfText(reason as dynamic) as string
         return "Nothing in your libraries fits this channel yet"
     end if
     if ChannelsSame(reason, "tooThin")
-        return "Too little fits here once every show has its best home"
+        return "Not enough left once other channels take their shows"
     end if
     if ChannelsSame(reason, "belowCap")
-        return "Fits, but stronger channels filled the lineup"
+        return "Fits, but your lineup is full. Switch it on to add it."
     end if
     if ChannelsSame(reason, "optIn")
-        return "Only on if you switch it on"
+        return "Stays off until you switch it on"
     end if
     return ""
 end function
@@ -596,25 +596,30 @@ end function
 ' The title over a group of rows.
 function ChannelsGroupTitle(group as dynamic) as string
     if ChannelsSame(group, "on")
-        return "On"
+        return "On the air"
     end if
     if ChannelsSame(group, "shelf")
         return "More channels"
     end if
     if ChannelsSame(group, "off")
-        return "Off"
+        return "Switched off"
     end if
     return ""
+end function
+
+' A group's flag over its rows (Fire's channels_group_flag, in the flag's capitals): the title, a middle dot and how many it holds.
+function ChannelsGroupFlag(group as dynamic, count as integer) as string
+    return UCase(ChannelsGroupTitle(group)) + " " + Chr(183) + " " + count.toStr()
 end function
 
 ' The kids band, named as the band the numbers are actually checked against.
 function ChannelsKidsBandText() as string
     band = RecipeBandNumbers("kids")
-    return "Numbers " + band.first.toStr() + " to " + band.last.toStr() + " are for kids channels."
+    return "Numbers " + band.first.toStr() + " to " + band.last.toStr() + " are for Tots channels."
 end function
 
 function ChannelsLastOnText() as string
-    return "At least one channel stays on."
+    return "Keep at least one channel on."
 end function
 
 function ChannelsNoNumberText() as string

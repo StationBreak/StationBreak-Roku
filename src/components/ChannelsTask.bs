@@ -123,10 +123,16 @@ function channelsList(screen as object) as object
     at = {}
     at.SetModeCaseSensitive()
     group = ""
+    counts = {}
+    for each row in screen.rows
+        count = counts.lookup(row.group)
+        if count = invalid then count = 0
+        counts[row.group] = count + 1
+    end for
     for each row in screen.rows
         if row.group <> group
             group = row.group
-            entries.push({ kind: "heading", text: ChannelsGroupTitle(group) })
+            entries.push({ kind: "heading", text: ChannelsGroupFlag(group, counts[group]) })
         end if
         number = "-"
         if row.number <> invalid
@@ -134,7 +140,7 @@ function channelsList(screen as object) as object
         end if
         label = ""
         if row.kid
-            label = "Kids"
+            label = "Tots"
         end if
         at[row.id] = entries.count()
         entries.push({ kind: "row", number: number, name: row.name, markKey: MarkKeyText(row.markKey), initials: MarkInitialsOf(row.name), label: label, status: ChannelsRowStatus(row), dim: row.reason <> invalid })
