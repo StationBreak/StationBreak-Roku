@@ -405,7 +405,8 @@ sub poolIndexTests()
     ' The library source covers a third; only an answer of half or more falls back to reading everything.
     check("the pool index is used for every narrow source", narrowed = 22)
     twice = { items: [snapshot.items[0], snapshot.items[0]], series: snapshot.series }
-    check("a snapshot that repeats an ID has no index", PoolIndexNew(twice) = invalid)
+    byName = PoolSourceMatcherFolded([{ kind: "genre", name: "war" }], snapshot, false, false, false)
+    check("an index over a snapshot that repeats an ID bounds nothing", PoolIndexPositions(PoolIndexNew(twice), byName) = invalid)
 end sub
 
 function idsOf(items as object) as object

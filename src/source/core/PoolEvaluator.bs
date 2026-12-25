@@ -242,17 +242,22 @@ function PoolUnresolvedCollections(entries as object, snapshot as object) as obj
 end function
 
 ' An index of `snapshot` for PoolEvaluateUnder, shared by every evaluation over it: where each ID, name and year is, filled in as it is
-' first asked for. A lineup build tries every catalog recipe against every title, and nearly every try is a miss. Invalid when two items
-' share an ID, so the full walk reports it.
-function PoolIndexNew(snapshot as object) as dynamic
-    seen = {}
-    for each entry in snapshot.items
-        seen[entry.id] = true
-    end for
-    if seen.count() <> snapshot.items.count()
-        return invalid
+' first asked for. A lineup build tries every catalog recipe against every title, and nearly every try is a miss. Making one costs
+' nothing, so a build that reuses kept pools pays nothing for it.
+function PoolIndexNew(snapshot as object) as object
+    return { snapshot: snapshot, maps: {}, unique: invalid }
+end function
+
+' Whether no two items share an ID, worked out once. An index over one that does would hide the repeat from the full walk, which reports it.
+function PoolIndexUnique(index as object) as boolean
+    if index.unique = invalid
+        seen = {}
+        for each entry in index.snapshot.items
+            seen[entry.id] = true
+        end for
+        index.unique = seen.count() = index.snapshot.items.count()
     end if
-    return { snapshot: snapshot, maps: {} }
+    return index.unique
 end function
 
 ' The positions (ascending, some twice) of every item PoolMatches could say yes to under `matcher`: never fewer, often more. Invalid
@@ -260,6 +265,9 @@ end function
 function PoolIndexPositions(index as object, matcher as object) as dynamic
     ' Both are exclusion questions; a source matcher never sets them.
     if matcher.emptyStudioKey or matcher.missingSeriesMatchesNames
+        return invalid
+    end if
+    if not PoolIndexUnique(index)
         return invalid
     end if
     found = []
