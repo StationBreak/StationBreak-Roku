@@ -12,11 +12,12 @@
 ' { kind: "setNumber", id, number, swapWith }, { kind: "clearNumber", id, swapWith }, { kind: "addCustom", id, rules,
 ' number, band }, { kind: "replaceCustom", id, rules, number, swapWith, band }, { kind: "reseed", id, seed } (a U64) or
 ' { kind: "removeCustom", id }. `swapWith`, `number` (the first free one) and `band` ("kids", "family", "teen"; invalid for a
-' grown-up channel) may be invalid, and `confirmedOptIn` is false when absent. A LINEUP and a CHANNEL are what Lineup.bs builds; `catalog` is the StarterCatalogView
-' (recipes with key, number, band and optIn, and retiredNumbers), as StarterCatalog().value has. Time is milliseconds since
-' the Unix epoch as a Double. Channel IDs are compared by code point; an associative array keyed by ID is made
-' case-sensitive (SetModeCaseSensitive) before its first insert (Lineup.bs explains why). Kotlin's types rule out an edit of an unknown kind or the wrong shape; BrightScript's do not, so
-' both are refused as { kind: "unknownEdit" } (this port's own reason, which comes before every Kotlin refusal).
+' grown-up channel) may be invalid, and `confirmedOptIn` is false when absent. A LINEUP and a CHANNEL are what Lineup.bs builds;
+' `catalog` is the StarterCatalogView (recipes with key, number, band and optIn, and retiredNumbers), as StarterCatalog().value
+' has. Time is milliseconds since the Unix epoch as a Double. Channel IDs are compared by code point; an associative array keyed
+' by ID is made case-sensitive (SetModeCaseSensitive) before its first insert (Lineup.bs explains why). Kotlin's types rule out
+' an edit of an unknown kind or the wrong shape; BrightScript's do not, so both are refused as { kind: "unknownEdit" } (this
+' port's own reason, which comes before every Kotlin refusal).
 
 ' --- the numbers an edit may use ----------------------------------------------------------------------------------------
 
@@ -768,10 +769,28 @@ function LineupEditsReplaceCustom(lineup as object, channel as object, edit as o
     return LineupEditsSetNumber(replaced.lineup, changed, number, LineupEditsSwapOf(edit), catalog, true)
 end function
 
+' Whether `seed` is a U64 (U64.bs): eight bytes.
+function LineupEditsIsSeed(seed as dynamic) as boolean
+    if type(seed) <> "roArray"
+        return false
+    end if
+    if seed.count() <> 8
+        return false
+    end if
+    for each value in seed
+        if not LineupIsWhole(value)
+            return false
+        end if
+        if value < 0 or value > 255
+            return false
+        end if
+    end for
+    return true
+end function
+
 ' A new seed for a custom channel that plays in a shuffle: rotation, in order and a copied built-in's orders take none.
 function LineupEditsReseed(lineup as object, channel as object, seed as dynamic) as object
-    ' A U64 is its eight bytes (U64.bs).
-    if type(seed) <> "roArray"
+    if not LineupEditsIsSeed(seed)
         return LineupEditsRefused("unknownEdit")
     end if
     if not LineupSourceIs(channel.source, "custom")

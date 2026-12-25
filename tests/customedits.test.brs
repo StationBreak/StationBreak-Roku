@@ -368,4 +368,7 @@ sub aMalformedCustomEditIsRefused()
     refusedAs(lineup, addEdit("custom:new", plain("x"), "700", invalid), "unknownEdit")
     refusedAs(lineup, addEdit("custom:new", plain("x"), 700, "adults"), "unknownEdit")
     refusedAs(lineup, { kind: "reseed", id: "custom:mine" }, "unknownEdit")
+    for each seed in [[1, 2], [0, 0, 0, 0, 0, 0, 0, 256], [0, 0, 0, 0, 0, 0, 0, "1"]]
+        refusedAs(lineup, { kind: "reseed", id: "custom:mine", seed: seed }, "unknownEdit")
+    end for
 end sub
