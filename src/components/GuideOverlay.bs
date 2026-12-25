@@ -14,7 +14,7 @@
 function GuideOverlayColours() as object
     return {
         scrimLeft: "page/F4", scrimTop: "page/F4", scrimRight: "page/F4", scrimBottom: "page/F4", frameTop: "text/80", frameBottom: "text/80",
-        frameLeft: "text/80", frameRight: "text/80", channelLine: "secondary", clock: "secondary", detailTitle: "text", detailSubtitle: "text",
+        frameLeft: "text/80", frameRight: "text/80", channelLine: "secondary", bandDot: "secondary", bandFlag: "secondary", clock: "secondary", detailTitle: "text", detailSubtitle: "text",
         progressTrack: "track", progressFill: "accent", nowLabel: "accent", detailMeta: "secondary", detailTime: "accent", timeStart: "secondary", timeLeft: "secondary",
         timeEnd: "secondary", detailOverview: "secondary", menuSheet: "sheet", menuEdge: "sheetLine", aboutRing: "accent", aboutChip: "sheet", aboutLabel: "text",
         channelsRing: "accent", channelsChip: "sheet", channelsLabel: "text", librariesRing: "accent", librariesChip: "sheet", librariesLabel: "text",
@@ -46,6 +46,10 @@ sub init()
     m.markLayer = m.top.findNode("markLayer")
     m.markPool = []
     m.channelLine = m.top.findNode("channelLine")
+    m.bandDot = m.top.findNode("bandDot")
+    m.bandFlag = m.top.findNode("bandFlag")
+    m.bandTimer = m.top.findNode("bandTimer")
+    m.bandTimer.observeField("fire", "onBandMeasure")
     m.channelMark = m.top.findNode("channelMark")
     m.clock = m.top.findNode("clock")
     m.detailTitle = m.top.findNode("detailTitle")
@@ -261,6 +265,7 @@ sub render()
     end if
     m.channelLine.text = details.channelLine
     placeChannelMark(model, state, details)
+    showBandFlag(details.band)
     m.clock.text = GuideWeekdayText(nowMs, offset) + " " + GuideClockText(nowMs, offset)
     m.detailTitle.text = details.title
     ' Debug builds: the length of the title handed to the label (never the text), to tell an empty title from one that does not draw.
@@ -346,7 +351,7 @@ sub render()
     for slot = 0 to GuideVisibleRows() - 1
         rowIndex = state.firstVisibleRow + slot
         if rowIndex < model.rows.count()
-            renderRow(model.rows[rowIndex], slot, state, pxPerMs)
+            renderRow(model.rows[rowIndex], slot, state, pxPerMs, GuideBandDivider(model.rows, rowIndex, state.firstVisibleRow))
         end if
     end for
 
@@ -445,7 +450,7 @@ sub renderMenuEntry(ring as object, chip as object, label as object, shown as bo
     ring.visible = focused
 end sub
 
-sub renderRow(row as object, slot as integer, state as object, pxPerMs as float)
+sub renderRow(row as object, slot as integer, state as object, pxPerMs as float, divider as string)
     top = rowTop(slot)
     playing = row.channelId = m.top.playingChannelId
     channelColor = BrandColor("card", m.theme)
@@ -467,6 +472,10 @@ sub renderRow(row as object, slot as integer, state as object, pxPerMs as float)
         numberColor = BrandColor("focusText", m.theme)
     end if
     m.gridLayer.appendChild(newRect(104, top, 234, 84, channelColor))
+    stripe = GuideBandStripe(row.number)
+    if stripe <> "" then m.gridLayer.appendChild(newRect(104, top, 6, 84, BrandColor(stripe, m.theme)))
+    ' The rule sits in the middle of the 8 px gap above the tile.
+    if divider <> "" then m.gridLayer.appendChild(newRect(104, top - 6, 234, 4, BrandColor(divider, m.theme)))
     ' Fire's channel tile: the number, then the channel's mark (its logo, else its initials). The name is not in the tile (the logo says it; the details panel has it).
     number = newLabel(112, top, 96, 84, row.number.toStr(), "label", numberColor)
     number.horizAlign = "right"
@@ -553,6 +562,41 @@ function markText(value as dynamic) as string
     return ""
 end function
 
+' The band's flag (a dot in its accent, its name and range) 20 px after the channel line, or nothing without one. The line is freed to
+' its text's width to measure it, and placed again after a short delay, as ChannelBanner does.
+sub showBandFlag(band as dynamic)
+    m.bandTimer.control = "stop"
+    m.bandDot.visible = false
+    m.bandFlag.visible = false
+    if band = invalid then return
+    m.bandDot.color = BrandColor(band.role, m.theme)
+    m.bandFlag.text = band.flag
+    m.channelLine.width = 0
+    placeBandFlag(false)
+    m.bandTimer.control = "start"
+end sub
+
+sub onBandMeasure()
+    placeBandFlag(true)
+end sub
+
+' The flag keeps its room: a long line is cut before it, but only once the text is laid out (a stale measure would cut a new one).
+sub placeBandFlag(settled as boolean)
+    width = m.channelLine.boundingRect().width
+    if width <= 0 then return
+    ' 20 px gap, 24 px to the label and the label's own 220.
+    room = m.channelLineRoom - 264
+    if width > room
+        width = room
+        if settled then m.channelLine.width = room
+    end if
+    x = m.channelLine.translation[0] + width + 20
+    m.bandDot.translation = [x, m.bandDot.translation[1]]
+    m.bandFlag.translation = [x + 24, m.bandFlag.translation[1]]
+    m.bandDot.visible = true
+    m.bandFlag.visible = true
+end sub
+
 ' Fire's channel panel: when the focus is on a channel's tile (the channel box), its mark, large (100 x 56 px), before the number, the name and the tag line, which move right of it; on any other focus the lines are where they were and the mark is hidden.
 sub placeChannelMark(model as object, state as object, details as object)
     boxRow = invalid
@@ -572,6 +616,8 @@ sub placeChannelMark(model as object, state as object, details as object)
     m.channelMark.visible = boxRow <> invalid
     lines = GuideDetailLines(shift)
     m.channelLine.translation = [lines.channelLine.x, m.channelLine.translation[1]]
+    ' Kept for the band flag, which frees the label's width to measure its text.
+    m.channelLineRoom = lines.channelLine.width
     m.channelLine.width = lines.channelLine.width
     m.detailTitle.translation = [lines.title.x, m.detailTitle.translation[1]]
     m.detailTitle.width = lines.title.width

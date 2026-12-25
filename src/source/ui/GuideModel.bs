@@ -1800,12 +1800,45 @@ function GuideNowRailSpec(theme as string) as string
     return "accent/59"
 end function
 
+' The number band of a channel as a viewer names it (Fire's NumberBand.kt): { role (its BrandColor accent), flag (Fire's BandFlag
+' words) }, or invalid for no number. The ranges are Recipe.bs's RecipeBandNumbers for kids, family and teen (the guide's components
+' do not load it; tests/guidemodel.test.brs holds the edges); everything from 100 up is Adults.
+function GuideBandOf(number as dynamic) as dynamic
+    n = MarkNumberOf(number)
+    dot = " " + Chr(183) + " "
+    if n < 1 then return invalid
+    if n <= 33 then return { role: "bandTots", flag: "TOTS" + dot + "1-33" }
+    if n <= 66 then return { role: "bandKids", flag: "KIDS" + dot + "34-66" }
+    if n <= 99 then return { role: "bandTeens", flag: "TEENS" + dot + "67-99" }
+    return { role: "bandAdults", flag: "ADULTS" + dot + "100+" }
+end function
+
+' The accent of the stripe on a channel's tile, or "" for none: Adults has no accent of its own (Fire's stripeOf).
+function GuideBandStripe(number as dynamic) as string
+    band = GuideBandOf(number)
+    if band = invalid then return ""
+    if band.role = "bandAdults" then return ""
+    return band.role
+end function
+
+' The accent of the rule above row `index`, or "": a band starts there, between two visible rows (Fire's dividerBandAt).
+function GuideBandDivider(rows as object, index as integer, firstVisibleRow as integer) as string
+    if index <= firstVisibleRow or index >= rows.count() then return ""
+    band = GuideBandOf(rows[index].number)
+    above = GuideBandOf(rows[index - 1].number)
+    if band = invalid then return ""
+    if above <> invalid
+        if above.role = band.role then return ""
+    end if
+    return band.role
+end function
+
 ' The details panel for the focused cell (spec 17, decision 6): { title, subtitle, channelLine, timeLine, overview }; all "" with no focus. timeLine says nothing for a programme on now (its start, minutes left and end are `timeStart`, `timeLeft`, `timeEnd`, with `progress` and `onNow`), "8:30 – 9:00 PM  Starts in 25 min" for a later
 ' one (with the weekday in front on another day), and the slot alone for one that ended. A slate's title is "Off the air until <end>" and its timeLine the slot with the minutes left, or how soon it starts, or the slot alone once it ended. A station break's title
 ' is "Station break" and its subtitle the meta line of what is up next (GuideUpNextLine).
 ' The panel's fields, empty: the text lines, `onNow` (the cell is on air now: Fire shows the NOW word), `progress` (0 to 1 for a programme on now, -1 for none: no bar) and the three-part time row of a programme on now (`timeStart`, `timeLeft`, `timeEnd`).
 function GuidePanelBlank() as object
-    return { title: "", subtitle: "", meta: "", channelLine: "", timeLine: "", overview: "", onNow: false, progress: GuideNoProgress(), timeStart: "", timeLeft: "", timeEnd: "", itemId: "" }
+    return { title: "", subtitle: "", meta: "", channelLine: "", timeLine: "", overview: "", onNow: false, progress: GuideNoProgress(), timeStart: "", timeLeft: "", timeEnd: "", itemId: "", band: invalid }
 end function
 
 ' The first visit's note (Fire's strings first_visit_title and first_visit_body; the guide shows it in the info panel's place until the first key press, #94).
@@ -1880,6 +1913,7 @@ function GuideDetailsFor(model as object, focus as dynamic, nowMs as double, utc
     end if
     ' Fire's channelLine: "3 · Name", with " · Playing" for the channel live TV is on.
     details.channelLine = row.number.toStr() + " " + Chr(183) + " " + row.name
+    details.band = GuideBandOf(row.number)
     if GuideIsString(playingChannelId)
         if row.channelId = playingChannelId
             details.channelLine = details.channelLine + " " + Chr(183) + " Playing"
@@ -2066,6 +2100,7 @@ function GuideChannelBoxFor(model as object, focus as dynamic, nowMs as double, 
     identity = row.lookup("identity")
     details.title = row.name
     details.channelLine = "CHANNEL " + row.number.toStr()
+    details.band = GuideBandOf(row.number)
     details.subtitle = GuideTagLine(identity)
     tags = GuideChannelTags(identity)
     tagText = ""

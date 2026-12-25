@@ -5275,6 +5275,25 @@ section("6 demo lineup", () => {
 
 section("6b guide model", () => {
   runUiTest("guide model", "guidemodel.test.brs", 474);
+  // GuideBandOf repeats three of Recipe.bs's ranges (the guide's components do not load it): they must stay the same.
+  const read = (...parts) =>
+    fs.readFileSync(path.join(root, "src", "source", ...parts), "utf-8");
+  const recipe = read("core", "Recipe.bs");
+  const guide = read("ui", "GuideModel.bs");
+  const same = ["kids", "family", "teen"].every((band) => {
+    const [, first, last] = new RegExp(
+      `"${band}"\\)\\s+return \\{ first: (\\d+), last: (\\d+) \\}`,
+    ).exec(recipe);
+    return (
+      guide.includes(`n <= ${last} then return`) &&
+      guide.includes(`"${first}-${last}"`)
+    );
+  });
+  record(
+    "the guide's band ranges are RecipeBandNumbers'",
+    same,
+    "GuideBandOf differs from Recipe.bs",
+  );
 });
 
 // 6c. The Jellyfin playback content and the "what to play now" decisions (src/source/playback/). It uses StrictId from the core and
