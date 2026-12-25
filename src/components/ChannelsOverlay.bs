@@ -4,7 +4,7 @@
 
 ' Which role each XML node's colour has (BrandColor, #300). The XML's literals are the Dark values.
 function ChannelsOverlayColours() as object
-    return { ground: "page", heading: "text", line: "secondary", message: "accent", hints: "secondary" }
+    return { ground: "page", heading: "text", line: "secondary", headsUp: "secondary", message: "accent", hints: "secondary" }
 end function
 
 ' The stored theme, read when a task arrives (each opening of the screen), not on every key.
@@ -22,6 +22,7 @@ sub init()
     m.panelMark.visible = false
     m.top.appendChild(m.panelMark)
     m.line = m.top.findNode("line")
+    m.headsUp = m.top.findNode("headsUp")
     m.message = m.top.findNode("message")
     m.hints = m.top.findNode("hints")
     m.seq = 0
@@ -76,6 +77,7 @@ sub render(view as dynamic)
     m.panelLayer.removeChildrenIndex(m.panelLayer.getChildCount(), 0)
     m.panelMark.visible = false
     m.view = view
+    m.headsUp.visible = false
     if type(view) <> "roAssociativeArray"
         return
     end if
@@ -86,6 +88,7 @@ sub render(view as dynamic)
         return
     end if
     m.line.text = ""
+    m.headsUp.visible = true
     m.message.text = view.message
     ' ChannelsTask sends exactly the window to draw (ChannelsWindow): every entry here is drawn, and focusIndex is within them.
     entries = view.entries
@@ -121,7 +124,7 @@ sub ensureSlots()
     m.slots = []
     for index = 0 to ChannelsWindowRows() - 1
         group = CreateObject("roSGNode", "Group")
-        group.translation = [0, 130 + index * rowHeight()]
+        group.translation = [0, 118 + index * rowHeight()]
         slot = {
             group: group,
             chip: newRect(96, 4, 1000, rowHeight() - 8, BrandColor("card", m.theme)),

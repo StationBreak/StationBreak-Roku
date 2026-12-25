@@ -33,6 +33,10 @@
         <Label id="line" translation="[96, 400]" width="1000" height="60" color="0xB3AB9DFF">
             <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="32" />
         </Label>
+        <!-- Under the list, as Fire's channels_heads_up: plain text, never a focus stop. -->
+        <Label id="headsUp" translation="[96, 884]" width="1000" height="32" color="0xB3AB9DFF" vertAlign="center" visible="false" text="The more channels you switch on, the longer the guide takes to get ready.">
+            <Font role="font" uri="pkg:/fonts/Manrope-Regular.ttf" size="22" />
+        </Label>
         <Label id="message" translation="[96, 916]" width="1728" height="48" color="0xE8642CFF" vertAlign="center">
             <Font role="font" uri="pkg:/fonts/Manrope-Regular.ttf" size="28" />
         </Label>
