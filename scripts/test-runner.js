@@ -3442,7 +3442,7 @@ section("4zl9 library pick step", () => {
         path.join(root, "tests", "librarystep.test.brs"),
       ];
     },
-    (ran) => ran === 4,
+    (ran) => ran === 7,
   );
 });
 
