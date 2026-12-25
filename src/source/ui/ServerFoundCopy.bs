@@ -151,3 +151,13 @@ function ServerFailure(reason as string) as object
     end if
     return { message: row[0], details: row[1], actions: row[2] }
 end function
+
+' The title of the screen for a server that cannot be asked at launch. Fire: launch_unavailable_title. The sentence and details under it are ServerFailure's.
+function LaunchUnavailableTitle() as string
+    return "Can" + chr(8217) + "t connect to your server"
+end function
+
+' Fire: launch_change_server.
+function LaunchChangeServer() as string
+    return "Change server"
+end function

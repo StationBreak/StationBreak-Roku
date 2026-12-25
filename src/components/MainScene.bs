@@ -12,6 +12,8 @@ sub init()
     m.live.observeField("rendered", "onLiveRendered")
     m.live.observeField("sessionExpired", "onSessionExpired")
     m.live.observeField("signOutRequested", "onSignOutRequested")
+    m.live.observeField("changeServerRequested", "onChangeServerRequested")
+    m.changingServer = false
     m.picker = m.top.findNode("picker")
     m.live.observeField("libraryRoute", "onLibraryRoute")
     m.picker.observeField("exit", "onPickerExit")
@@ -95,7 +97,25 @@ sub onSessionExpired()
     end if
 end sub
 
+sub onChangeServerRequested()
+    showSignIn()
+    m.changingServer = true
+    m.signin.callFunc("changeServer")
+end sub
+
+' Back on the server screen opened by Change server returns to the screen it came from.
+function onKeyEvent(key as string, press as boolean) as boolean
+    if not press or key <> "back" or not m.changingServer
+        return false
+    end if
+    m.signin.callFunc("cancelSignIn")
+    showLive()
+    m.live.callFunc("focusUnreachable")
+    return true
+end function
+
 sub showLive()
+    m.changingServer = false
     m.signin.visible = false
     m.live.visible = true
     m.live.setFocus(true)
@@ -219,6 +239,7 @@ sub hidePicker()
 end sub
 
 sub showSignIn()
+    m.changingServer = false
     hidePicker()
     m.signedIn.callFunc("hide")
     ' Leaving the live scene (a sign-out, an expired session) ends a Sign out question still up, so its state cannot go stale and hold back

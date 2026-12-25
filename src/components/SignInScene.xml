@@ -24,6 +24,7 @@
         <function name="beginSignIn" />
         <function name="signOut" />
         <function name="sessionExpired" />
+        <function name="changeServer" />
         <function name="cancelSignIn" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/SignInScene.bs" />
