@@ -318,7 +318,6 @@ end sub
 
 ' The server screen (a debug preset skips it and tests its own address).
 sub askAddress()
-    m.cancelledAt = invalid
     showStatus("")
     m.preset = debugPreset()
     if m.preset <> invalid
@@ -419,8 +418,7 @@ end sub
 ' Fire: a cancelled Test lands on Test. A debug preset is dropped, as after a failed one.
 sub cancelTest()
     dropTask()
-    m.preset = invalid
-    showServer()
+    stepCancelled()
     m.serverTest.setFocus(true)
 end sub
 
@@ -724,10 +722,11 @@ sub cancelQuickConnect()
     stepCancelled()
 end sub
 
-' A cancel of any sign-in step (Cancel, or Back on a dialog): idle, waiting for OK, and remembering which step it left so that Back on the idle screen can go up to the server screen as Fire does.
+' A cancel of any sign-in step (Cancel, or Back on a dialog or the Quick Connect screen): the server screen with the address kept, as Fire's Back from sign-in and Cancel on its
+' cleartext question go there. A debug preset is dropped, or it would sign in again at once.
 sub stepCancelled()
-    m.cancelledAt = m.step
-    waitForOk("Sign-in was cancelled. Press OK to start again.")
+    m.preset = invalid
+    showServer()
 end sub
 
 ' Idle, waiting for OK to start again: the scene takes the focus back, since a closed dialog does not return it and onKeyEvent only
@@ -1093,11 +1092,6 @@ function onKeyEvent(key as string, press as boolean) as boolean
     end if
     if press and key = "back" and m.step = "qc"
         cancelQuickConnect()
-        return true
-    end if
-    ' Back on the idle screen after a cancel goes up one step to the server screen (Fire: Back from the sign-in steps shows the server screen).
-    if press and key = "back" and m.step = "idle" and not m.top.signedIn and m.cancelledAt <> invalid
-        askAddress()
         return true
     end if
     if press and key = "OK" and m.step = "idle" and not m.top.signedIn
