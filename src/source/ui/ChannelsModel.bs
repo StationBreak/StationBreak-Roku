@@ -1329,7 +1329,25 @@ function ChannelPropertiesPlays(recipe as dynamic, kind as string, ceiling as dy
     ChannelPropertiesLine(rows, "Always", anchors)
     if ChannelsTextOf(ceiling) <> "" then never.push("Anything rated above " + ceiling)
     ChannelPropertiesLine(rows, "Never", never)
+    if recipe <> invalid then ChannelPropertiesLine(rows, "Only includes", ChannelPropertiesNarrowed(recipe.lookup("filters")))
     return rows
+end function
+
+' What narrows the sources further (Fire's narrowedItems), in Fire's order and words. Only the filters the catalog's recipes set are
+' read: a kind, genres, not-genres and a longest runtime.
+function ChannelPropertiesNarrowed(filters as dynamic) as object
+    items = []
+    if filters = invalid then return items
+    kind = filters.lookup("kind")
+    if ChannelsSame(kind, "movie") then items.push("Films only")
+    if ChannelsSame(kind, "episode") then items.push("Shows only")
+    genres = filters.lookup("genres")
+    if genres <> invalid then items.push("In " + genres.join(", "))
+    notGenres = filters.lookup("notGenres")
+    if notGenres <> invalid then items.push("Not " + notGenres.join(", "))
+    longest = filters.lookup("maxRuntimeMinutes")
+    if longest <> invalid then items.push("up to " + longest.toStr() + " min")
+    return items
 end function
 
 sub ChannelPropertiesAdd(items as object, value as dynamic)
