@@ -65,3 +65,16 @@ end function
 function SignInLongUsername() as string
     return "That username is too long."
 end function
+
+' What the username and password dialogs say, top to bottom, as Fire's sign-in form does (SignInScreen, StepHeadline): "Step 2 of 3", the headline, "Not encrypted (http)" when
+' `notice` is not "", then the rest of `lines` (the headline first).
+function SignInDialogLines(lines as object, notice as string) as object
+    out = ["Step 2 of 3", lines[0]]
+    if notice <> ""
+        out.push(notice)
+    end if
+    for i = 1 to lines.count() - 1
+        out.push(lines[i])
+    end for
+    return out
+end function

@@ -3886,8 +3886,23 @@ jellyfinSection(
   "signed in copy",
   ["ui/SignedInCopy"],
   "signedincopy.test.brs",
-  9,
+  11,
 );
+
+// 262. The username and password dialogs carry the step and the http notice: pinned, since askText makes a node.
+section("4zm2 sign-in dialog lines", () => {
+  const scene = fs.readFileSync(
+    path.join(root, "src", "components", "SignInScene.bs"),
+    "utf-8",
+  );
+  record(
+    "the username and password dialogs say the step, and http",
+    /if m\.step = "username" or m\.step = "password"\s+notice = ""\s+if JfIsCleartext\(m\.address\) then notice = ServerFoundCleartext\(\)\s+lines = SignInDialogLines\(lines, notice\)\s+end if\s+dialog\.message = lines/.test(
+      scene.match(/^sub askText\([\s\S]*?^end sub/m)[0],
+    ),
+    "askText no longer builds the sign-in dialog's lines",
+  );
+});
 
 // 262. The server-found screen's words (Fire's server_connected_*): ui/ServerFoundCopy.bs, pure.
 jellyfinSection(
@@ -10013,6 +10028,7 @@ const sectionWeights = {
   "4zd last channel": 1,
   "4zk kept library": 1,
   "4zl stan screens": 1,
+  "4zm2 sign-in dialog lines": 1,
   "4zm signed in copy": 1,
   "4zn server found copy": 1,
   "4zf exit request": 1,
@@ -10044,6 +10060,7 @@ const sectionWeights = {
   "4zl9 library pick step": 1,
   "4zl10 stand-by clock": 1,
   "4zl11 server unreachable": 1,
+  "4zm2 sign-in dialog lines": 1,
   "4zl13 first sync cheer": 1,
   "4zl12 change server": 1,
   "7m jellyfin quick connect flow": 2,

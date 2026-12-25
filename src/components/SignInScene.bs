@@ -915,7 +915,13 @@ end function
 sub askText(title as string, message as string, secure as boolean, initial as string, hint = "" as string, details = "" as string)
     dialog = CreateObject("roSGNode", "StandardKeyboardDialog")
     dialog.title = title
-    dialog.message = withNotice(message, details)
+    lines = withNotice(message, details)
+    if m.step = "username" or m.step = "password"
+        notice = ""
+        if JfIsCleartext(m.address) then notice = ServerFoundCleartext()
+        lines = SignInDialogLines(lines, notice)
+    end if
+    dialog.message = lines
     dialog.text = initial
     dialog.buttons = ["OK", "Cancel"]
     editBox = dialog.textEditBox
@@ -956,6 +962,9 @@ sub showMessage(text as string, after as string, cue = "standingBy" as string, d
     ' Fire's Quick Connect words say "Choose Quick Connect": the button that does it is called that.
     if after = "quickConnect"
         button = "Quick Connect"
+    else if after = "address" and details <> ""
+        ' A failure that only another address can mend: Fire's button (SignInErrorPanel).
+        button = ServerFoundEditAddress()
     end if
     choose("Could not sign in", text, [button], details)
     ' Back closes the message without its button: it goes on the same way, or the screen under it would ignore every press.
