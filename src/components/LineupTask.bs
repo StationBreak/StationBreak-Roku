@@ -49,9 +49,9 @@ sub build()
         customText = ""
         customKey = CustomChannelsKey(serverId, choicesUserId(source))
         if customKey <> invalid
-            stored = AccountValuesOpen()
-            customText = stored.Read(customKey)
-            loaded = CustomChannelsRead(stored, serverId, choicesUserId(source))
+            customText = AccountValuesOpen().Read(customKey)
+            ' A value that cannot be read airs nothing (and nothing writes over it).
+            loaded = CustomChannelsDecode(customText)
             if loaded.ok
                 custom = loaded.value
             end if

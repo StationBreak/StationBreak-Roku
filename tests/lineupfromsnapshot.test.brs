@@ -600,6 +600,14 @@ sub testCustomChannels()
     if made.ok and made.value.channels.count() = 2
         check("custom: a grown-up one has a programme", made.value.channels[1].id = "custom:1" and made.value.channels[1].hidden = invalid)
     end if
+    ' A starter the viewer renumbered onto a number a custom channel holds keeps its own number; one switched on whose own
+    ' number is held takes another.
+    mine = LineupChannelNew({ id: "custom:1", numberOverride: 20, state: "on", source: source, onSinceMs: 0# }).value
+    made = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { catalog: catalog, custom: [mine], choices: [{ id: "starter:saturday-morning", state: "on", numberOverride: 20 }] })
+    check("custom: a viewer's number onto it is not used", made.ok and made.value.channels.count() = 2 and made.value.channels[0].number <> made.value.channels[1].number)
+    mine = LineupChannelNew({ id: "custom:1", numberOverride: number, state: "on", source: source, onSinceMs: 0# }).value
+    made = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { catalog: catalog, custom: [mine], choices: [{ id: "starter:saturday-morning", state: "on", numberOverride: invalid }] })
+    check("custom: a starter switched on moves off the held number", made.ok and made.value.channels.count() = 2 and made.value.channels[0].number <> made.value.channels[1].number)
 end sub
 
 sub main()
