@@ -208,6 +208,15 @@ sub Main()
     plan = { on: [[3, 3], [17, 650]], shelf: { tooThin: [5, 9], optIn: [504] } }
     day = 20812#
     check("plan: no content, no fingerprint", LineupKeptFingerprint(io, invalid, "1.0.0", "s", "u", -300, "", true) = invalid and LineupKeptFingerprint(io, "", "1.0.0", "s", "u", -300, "", true) = invalid)
+    echo = { digest: function(text as string) as string
+            return text
+        end function }
+    check("plan: the catalog's version is in the fingerprint", instr(1, LineupKeptFingerprint(echo, "abc", "1.0.0", "s", "u", -300, "", true), "|1.0.0|" + StarterCatalogVersion().toStr() + "|") > 0)
+    old = fakeSection()
+    old.Write(LineupKeptSlot(), "thin 1" + Chr(10) + print1)
+    check("plan: an earlier version's value is a miss", LineupKeptRead(old, print1, day) = invalid)
+    old.Write(LineupKeptSlot(), ["plan 1", print1, day.toStr(), "3:3,17", ""].join(Chr(10)))
+    check("plan: a corrupt channels line is a miss", LineupKeptRead(old, print1, day) = invalid)
     check("plan: nothing kept is a miss", LineupKeptRead(section, print1, day) = invalid)
     check("plan: kept", LineupKeptWrite(section, registry, print1, day, plan))
     kept = LineupKeptRead(section, print1, day)
