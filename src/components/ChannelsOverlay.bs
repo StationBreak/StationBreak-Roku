@@ -255,9 +255,10 @@ sub drawPanel(panel as object)
         ' "How it runs" keeps its place over the status; "What it plays" has the room above it.
         playsEnd = firstChoice - 96
         if panel.runs <> ""
-            newSheetText(x, firstChoice - 168, 32, 1, "HOW IT RUNS", "secondary")
-            newSheetText(x, firstChoice - 132, 32, 1, panel.runs, "text")
-            playsEnd = firstChoice - 184
+            newSheetText(x, firstChoice - 204, 32, 1, "HOW IT RUNS", "secondary")
+            newSheetText(x, firstChoice - 168, 32, 1, panel.runs, "text")
+            if panel.code <> "" then newSheetText(x, firstChoice - 132, 32, 1, "Matching code  " + panel.code, "text")
+            playsEnd = firstChoice - 220
         end if
         if panel.plays.count() > 0
             newSheetText(x, y + 240, 32, 1, "WHAT IT PLAYS", "secondary")
