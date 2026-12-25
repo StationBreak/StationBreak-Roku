@@ -346,6 +346,28 @@ sub collectionListingTests()
     check("members: empty twice is believed", sameSnapshot(r, walk(sessionOf())))
 end sub
 
+' A library the server is still scanning changes length under the walk; that is not a failed sync (as Fire).
+sub movingLibraryTests()
+    films = []
+    for n = 1 to 210
+        films.push(itemJson(numId("1", n), "Movie", ""))
+    end for
+    world([{ id: LIB1(), items: films, series: [] }], [], {})
+    later = []
+    for n = 201 to 230
+        later.push(itemJson(numId("1", n), "Movie", ""))
+    end for
+    m.fail["Items|" + LIB1() + "|200"] = page(later, invalid, 200)
+    r = walk(sessionOf())
+    check("a library that grew while it was read is read to its last page", r.kind = "done" and r.snapshot.items.count() = 230)
+    m.changed = []
+    for n = 1 to 230
+        m.changed.push(numId("1", n))
+    end for
+    before = walk(sessionOf())
+    check("a refresh over a grown library does not fail", walkDelta(before.raw).kind <> "failed")
+end sub
+
 sub refreshTests()
     sh = id32("5")
     films = [itemJson(id32("1"), "Movie", ""), itemJson(id32("2"), "Movie", ""), itemJson(id32("3"), "Episode", ",`SeriesId`:`" + sh + "`")]
@@ -646,7 +668,8 @@ sub main()
     end for
     world([{ id: LIB1(), items: lots, series: [] }], [], {})
     m.fail["Items|" + LIB1() + "|200"] = page([], invalid, 200)
-    check("a page that adds nothing before the total fails ServerError", failedWith(walk(sessionOf()), "ServerError"))
+    r = walk(sessionOf())
+    check("a library that got shorter while it was read ends at the empty page", r.kind = "done" and r.snapshot.items.count() = 200)
     m.fail["Items|" + LIB1() + "|200"] = page([itemJson(numId("1", 1), "Movie", "")], invalid, 0)
     check("a page that echoes the wrong start fails", walk(sessionOf()).kind = "failed")
 
@@ -898,6 +921,7 @@ sub main()
     check("refresh: an unread entry the server removed is forgotten", r.kind = "done" and r.raw.unread = invalid)
 
     pageSizeTests()
+    movingLibraryTests()
     brokenCollectionTests()
     collectionListingTests()
     refreshTests()

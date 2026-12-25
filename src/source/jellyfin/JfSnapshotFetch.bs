@@ -138,6 +138,13 @@ function JfSnapAdvance(state as object, totalCount as dynamic, received as integ
         end if
         page.total = totalCount
     end if
+    ' A library's series and items move while the server scans. As Fire's walk, a listing that got shorter (an empty later page) or longer
+    ' (a last page past the first total) is finished, not failed; what was missed comes with the next refresh. The other listings stay exact.
+    if JfSnapWalksLibrary(state.phase)
+        if (received = 0 and page.start > 0) or (received > 0 and page.start + received >= page.total)
+            return JfOk(invalid)
+        end if
+    end if
     following = JfNextPage(page.start, received, page.total, state.size)
     if not following.ok
         return following
@@ -237,7 +244,7 @@ function JfSnapStepOnce(state as dynamic, result as dynamic, bytes as dynamic) a
     if not JfIsTrue(result.ok)
         ' As Fire's page loop: a library page the server's answer makes too large (ServerError) is asked for again at half
         ' the size, and the smaller size stays for the rest of that library.
-        if JfSame(result.reason, "ServerError") and state.size > 1 and (JfSame(state.phase, "series") or JfSame(state.phase, "items") or JfSame(state.phase, "changedSeries") or JfSame(state.phase, "changedItems"))
+        if JfSame(result.reason, "ServerError") and state.size > 1 and JfSnapWalksLibrary(state.phase)
             state.size = state.size \ 2
             return JfSnapAskListing(state, { startIndex: state.page.start, limit: state.size })
         end if
@@ -803,6 +810,10 @@ function JfSnapKeptHasMembers(state as object, id as string) as boolean
         end if
     end for
     return false
+end function
+
+function JfSnapWalksLibrary(phase as string) as boolean
+    return JfSame(phase, "series") or JfSame(phase, "items") or JfSame(phase, "changedSeries") or JfSame(phase, "changedItems")
 end function
 
 ' Whether a failed member read is that collection's own trouble (Fire's SyncFailure.Server), not the sign-in's or the network's.
