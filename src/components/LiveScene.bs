@@ -670,6 +670,19 @@ sub showUnreachable(reason as string)
     m.syncRetry.setFocus(true)
 end sub
 
+' Left and right on the unreachable screen: Roku moves no focus between plain Buttons by itself. True when the key was taken.
+function unreachableArrow(key as string) as boolean
+    if not m.changeServer.visible or (key <> "left" and key <> "right")
+        return false
+    end if
+    if key = "right"
+        m.changeServer.setFocus(true)
+    else
+        m.syncRetry.setFocus(true)
+    end if
+    return true
+end function
+
 sub onChangeServer()
     m.top.changeServerRequested = true
 end sub
@@ -683,7 +696,7 @@ end sub
 sub hideSyncScreen()
     m.syncStan.cue = ""
     if m.syncRetry.visible
-        if m.syncRetry.hasFocus()
+        if m.syncRetry.hasFocus() or m.changeServer.hasFocus()
             m.top.setFocus(true)
         end if
         m.syncRetry.visible = false
@@ -2542,15 +2555,7 @@ function handleKey(key as string, press as boolean) as boolean
         return false
     end if
     m.backHeld = key = "back"
-    ' Roku moves no focus between plain Buttons by itself.
-    if m.changeServer.visible and (key = "left" or key = "right")
-        if key = "right"
-            m.changeServer.setFocus(true)
-        else
-            m.syncRetry.setFocus(true)
-        end if
-        return true
-    end if
+    if unreachableArrow(key) then return true
     rest = LoadStateRestKey(m.mode, m.loadState, key)
     if rest = "retry"
         beginLibrary()

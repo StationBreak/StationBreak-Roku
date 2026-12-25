@@ -3446,27 +3446,49 @@ section("4zl9 library pick step", () => {
   );
 });
 
-// 262b. Change server: the live scene asks, MainScene opens the server screen, Back returns.
-section("4zl12 change server wiring", () => {
-  const read = (name) =>
-    fs.readFileSync(path.join(root, "src", "components", name), "utf-8");
-  const main = read("MainScene.bs");
-  record(
-    "Change server reaches the server screen with the stored address, and Back returns",
-    /m\.changeServer\.observeField\("buttonSelected", "onChangeServer"\)/.test(
-      read("LiveScene.bs"),
-    ) &&
-      /observeField\("changeServerRequested", "onChangeServerRequested"\)/.test(
-        main,
-      ) &&
-      /showSignIn\(\)\s+m\.changingServer = true\s+m\.signin\.callFunc\("changeServer"\)/.test(
-        main,
-      ) &&
-      /callFunc\("cancelSignIn"\)\s+showLive\(\)\s+m\.live\.callFunc\("focusUnreachable"\)/.test(
-        main,
-      ) &&
-      /<function name="changeServer" \/>/.test(read("SignInScene.xml")),
-    "the Change server wiring is broken",
+// 262b. Change server, run: MainScene opens the server screen and Back returns, cut from the compiled scenes.
+section("4zl12 change server", () => {
+  runSetupBrs(
+    "change server",
+    (staging) => {
+      const cut = (file, names) => {
+        const source = fs.readFileSync(
+          path.join(staging, "components", file),
+          "utf-8",
+        );
+        return names.map(
+          (name) =>
+            source.match(
+              new RegExp(
+                `^(sub|function) ${name}\\([\\s\\S]*?^end (sub|function)$`,
+                "m",
+              ),
+            )[0],
+        );
+      };
+      const read = (file) =>
+        fs.readFileSync(path.join(root, "src", "components", file), "utf-8");
+      if (
+        !/m\.changeServer\.observeField\("buttonSelected", "onChangeServer"\)/.test(
+          read("LiveScene.bs"),
+        ) ||
+        !/observeField\("changeServerRequested", "onChangeServerRequested"\)/.test(
+          read("MainScene.bs"),
+        )
+      )
+        throw new Error("Change server is no longer observed");
+      return [
+        writeCut(
+          "changeserver.scene.brs",
+          [
+            ...cut("MainScene.brs", ["onChangeServerRequested", "onKeyEvent"]),
+            ...cut("SignInScene.brs", ["changeServer", "typedAddress"]),
+          ].join("\n\n"),
+        ),
+        path.join(root, "tests", "changeserver.test.brs"),
+      ];
+    },
+    (ran) => ran === 8,
   );
 });
 
@@ -3491,11 +3513,14 @@ section("4zl11 server unreachable", () => {
         path.join(staging, "source", "ui", "WelcomeCopy.brs"),
         writeCut(
           "unreachable.scene.brs",
-          ["showUnreachable", "hideSyncScreen"]
+          ["showUnreachable", "hideSyncScreen", "unreachableArrow"]
             .map(
               (name) =>
                 scene.match(
-                  new RegExp(`^sub ${name}\\([\\s\\S]*?^end sub$`, "m"),
+                  new RegExp(
+                    `^(sub|function) ${name}\\([\\s\\S]*?^end (sub|function)$`,
+                    "m",
+                  ),
                 )[0],
             )
             .join("\n\n"),
@@ -3503,7 +3528,7 @@ section("4zl11 server unreachable", () => {
         path.join(root, "tests", "unreachable.test.brs"),
       ];
     },
-    (ran) => ran === 7,
+    (ran) => ran === 11,
   );
 });
 
@@ -9759,7 +9784,7 @@ const sectionWeights = {
   "4zl9 library pick step": 1,
   "4zl10 stand-by clock": 1,
   "4zl11 server unreachable": 1,
-  "4zl12 change server wiring": 1,
+  "4zl12 change server": 1,
   "7m jellyfin quick connect flow": 2,
   "7k debug sign-in is off by default": 1,
   "7l jellyfin snapshot fetch": 37,
