@@ -42,7 +42,7 @@
 ' (tests/... pin that nothing in src/ calls it). A failed evaluation (`ok` false: an unknown policy, a ceiling off the ladder, a duplicate ID) means the channel's
 ' pool is EMPTY. A caller must never fall back to PoolEvaluate or to the `open` policy when this fails: a mistyped kid policy that
 ' became `open` would air grown-up items on a kid channel. Pinned by the `port:` tests of tests/kidhold.test.brs.
-function PoolEvaluateUnder(rules as object, snapshot as object, policy as dynamic, tiers = invalid as dynamic) as object
+function PoolEvaluateUnder(rules as object, snapshot as object, policy as dynamic, tiers = invalid as dynamic, index = invalid as dynamic) as object
     ceiling = rules.maxRating
     if ceiling <> invalid
         if not RulesIsRating(ceiling)
@@ -85,13 +85,33 @@ function PoolEvaluateUnder(rules as object, snapshot as object, policy as dynami
     seen = {}
     unordered = false
     previousId = invalid
+    checkIds = true
     visited = 0
     kept = []
     items = snapshot.items
-    for each entry in items
+    ' With an index (PoolIndexNew) only the entries a source could match are read, in snapshot order; PoolMatches still decides.
+    ' The explicit-only pool also admits by tier, so it reads them all, as does anything the index cannot answer for.
+    walk = items
+    if index <> invalid and not explicitOnly
+        positions = PoolIndexPositions(index, sourceMatcher)
+        if positions <> invalid
+            walk = []
+            previous = -1
+            for each position in positions
+                if position <> previous
+                    walk.push(items[position])
+                    previous = position
+                end if
+            end for
+            ' The index has already refused a snapshot that repeats an ID, and a subset need not be in the whole's order.
+            unordered = false
+            checkIds = false
+        end if
+    end if
+    for each entry in walk
         id = entry.id
         visited = visited + 1
-        if not unordered
+        if checkIds and not unordered
             if previousId <> invalid
                 if not (previousId < id)
                     ' The first step out of order: everything before it was ascending, so unique; start the set from it.
@@ -220,3 +240,110 @@ function PoolUnresolvedCollections(entries as object, snapshot as object) as obj
     end for
     return unresolved
 end function
+
+' An index of `snapshot` for PoolEvaluateUnder, shared by every evaluation over it: where each ID, name and year is, filled in as it is
+' first asked for. A lineup build tries every catalog recipe against every title, and nearly every try is a miss. Invalid when two items
+' share an ID, so the full walk reports it.
+function PoolIndexNew(snapshot as object) as dynamic
+    seen = {}
+    for each entry in snapshot.items
+        seen[entry.id] = true
+    end for
+    if seen.count() <> snapshot.items.count()
+        return invalid
+    end if
+    return { snapshot: snapshot, maps: {} }
+end function
+
+' The positions (ascending, some twice) of every item PoolMatches could say yes to under `matcher`: never fewer, often more. Invalid
+' when the index cannot bound it, or when it would not be fewer than half of the items.
+function PoolIndexPositions(index as object, matcher as object) as dynamic
+    ' Both are exclusion questions; a source matcher never sets them.
+    if matcher.emptyStudioKey or matcher.missingSeriesMatchesNames
+        return invalid
+    end if
+    found = []
+    if matcher.hasIds
+        PoolIndexAdd(found, PoolIndexMap(index, "libraryId"), matcher.byLibrary.keys())
+        for each idSet in [matcher.byItem, matcher.movieMembers, matcher.episodeMembers]
+            PoolIndexAdd(found, PoolIndexMap(index, "id"), idSet.keys())
+        end for
+        for each idSet in [matcher.bySeries, matcher.seriesMembers]
+            PoolIndexAdd(found, PoolIndexMap(index, "seriesId"), idSet.keys())
+        end for
+        PoolIndexAdd(found, PoolIndexMap(index, "seasonId"), matcher.seasonMembers.keys())
+    end if
+    if matcher.hasGenres
+        PoolIndexAdd(found, PoolIndexMap(index, "foldedGenres"), matcher.genres)
+    end if
+    if matcher.hasTags
+        PoolIndexAdd(found, PoolIndexMap(index, "foldedTags"), matcher.tags)
+    end if
+    if matcher.hasStudios
+        PoolIndexAdd(found, PoolIndexMap(index, matcher.studioField), matcher.studios)
+    end if
+    if matcher.yearFrom.count() > 0
+        years = PoolIndexMap(index, "productionYear")
+        for each key in years
+            if PoolYearMatches(matcher, key.toInt())
+                found.append(years[key])
+            end if
+        end for
+    end if
+    if found.count() * 2 >= index.snapshot.items.count()
+        return invalid
+    end if
+    found.sort()
+    return found
+end function
+
+sub PoolIndexAdd(found as object, map as object, keys as object)
+    for each key in keys
+        positions = map[key]
+        if positions <> invalid
+            found.append(positions)
+        end if
+    end for
+end sub
+
+' { <value>: [positions] } for `field` of the items. A folded-name field holds an episode under its series' names too.
+function PoolIndexMap(index as object, field as string) as object
+    map = index.maps[field]
+    if map <> invalid
+        return map
+    end if
+    map = {}
+    map.setModeCaseSensitive()
+    names = left(field, 6) = "folded"
+    items = index.snapshot.items
+    for position = 0 to items.count() - 1
+        entry = items[position]
+        if names
+            PoolIndexPut(map, entry[field], position)
+            if entry.isEpisode and entry.seriesId <> invalid
+                series = index.snapshot.series[entry.seriesId]
+                if series <> invalid
+                    PoolIndexPut(map, series[field], position)
+                end if
+            end if
+        else
+            value = entry[field]
+            if value <> invalid
+                PoolIndexPut(map, [value.toStr()], position)
+            end if
+        end if
+    end for
+    index.maps[field] = map
+    return map
+end function
+
+sub PoolIndexPut(map as object, values as object, position as integer)
+    for each value in values
+        positions = map[value]
+        if positions = invalid
+            map[value] = [position]
+        else
+            positions.push(position)
+        end if
+    end for
+end sub

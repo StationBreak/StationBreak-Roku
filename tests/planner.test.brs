@@ -354,6 +354,68 @@ sub freeNumberTests()
     check("a kid channel never leaves its band", PlannerFreeNumber(tots, catalog, used) = invalid)
 end sub
 
+' The pool index only narrows which entries are read: every source kind gives the same pool with it as without.
+sub poolIndexTests()
+    hex = function(kind as string, n as integer) as string
+        return kind + Right(String(31, "0") + n.toStr(), 31)
+    end function
+    items = []
+    series = []
+    for n = 1 to 40
+        series.push({ id: hex("2", n), name: "S" + n.toStr(), genres: [["Western", "Quiet"][n mod 2]], tags: ["t" + (n mod 7).toStr()], studios: ["Studio " + (n mod 9).toStr()], officialRating: "TV-PG" })
+        for e = 1 to 3
+            sid = hex("2", n)
+            ' One series in ten is missing from the snapshot.
+            if n mod 10 = 0 then sid = hex("2", 900 + n)
+            items.push(TestWithDefaults({ id: hex("3", n * 10 + e), kind: "episode", libraryId: hex("5", 1 + (n mod 3)), seriesId: sid, seasonId: hex("4", n), genres: [], tags: [], studios: [], productionYear: 1960 + n }))
+        end for
+    end for
+    for n = 1 to 200
+        items.push(TestWithDefaults({ id: hex("1", n), kind: "movie", libraryId: hex("5", 1 + (n mod 3)), genres: [["Drama", "drama", "War", "Kids"][n mod 4], "g" + (n mod 11).toStr()], tags: ["t" + (n mod 13).toStr()], studios: ["Studio " + (n mod 9).toStr()], productionYear: 1900 + (n mod 120), officialRating: "PG" }))
+    end for
+    boxSet = { id: hex("6", 1), movies: [hex("1", 3), hex("1", 4)], episodes: [hex("3", 11)], series: [hex("2", 5)], seasons: [hex("4", 6)] }
+    snapshot = TestSnapshotOf(items, series, [boxSet])
+    index = PoolIndexNew(snapshot)
+    sources = [
+        "{'type':'genre','name':'war'}", "{'type':'genre','name':'Western'}", "{'type':'tag','name':'T3'}", "{'type':'studio','name':'studio 4'}",
+        "{'type':'yearRange','from':1970,'to':1974}", "{'type':'collection','id':'" + hex("6", 1) + "'}", "{'type':'series','id':'" + hex("2", 7) + "'}",
+        "{'type':'item','id':'" + hex("1", 9) + "'}", "{'type':'library','id':'" + hex("5", 2) + "'}", "{'type':'genre','name':'nothing'}",
+        "{'type':'genre','name':'g3'},{'type':'studio','name':'Studio 2'},{'type':'yearRange','from':2001,'to':2002}"
+    ]
+    tried = 0
+    narrowed = 0
+    same = true
+    for each version in ["3", "5"]
+        for each source in sources
+            text = "{'formatVersion':" + version + ",'seed':'0','sources':[" + source + "],'timing':{'broadcastDay':{'utcOffsetMinutes':0}}}"
+            read = RulesReadText(text.replace("'", Chr(34)))
+            check("the rules read: " + version + source, read.rules <> invalid)
+            rules = read.rules
+            matcher = PoolSourceMatcherFolded(rules.sources, snapshot, false, RulesMatchesStudiosByFold2(rules), false)
+            if PoolIndexPositions(index, matcher) <> invalid then narrowed = narrowed + 1
+            for each policy in ["open", "custom", "kidsOnly", "grownUp"]
+                whole = PoolEvaluateUnder(rules, snapshot, policy).value
+                quick = PoolEvaluateUnder(rules, snapshot, policy, invalid, index).value
+                same = same and FormatJson(idsOf(whole.items)) = FormatJson(idsOf(quick.items)) and FormatJson(whole.counts) = FormatJson(quick.counts)
+                tried = tried + whole.items.count()
+            end for
+        end for
+    end for
+    check("the pool index gives the same pool and counts", same and tried > 100)
+    ' The library source covers a third; only an answer of half or more falls back to reading everything.
+    check("the pool index is used for every narrow source", narrowed = 22)
+    twice = { items: [snapshot.items[0], snapshot.items[0]], series: snapshot.series }
+    check("a snapshot that repeats an ID has no index", PoolIndexNew(twice) = invalid)
+end sub
+
+function idsOf(items as object) as object
+    out = []
+    for each entry in items
+        out.push(entry.id)
+    end for
+    return out
+end function
+
 sub main()
     m.total = 0
     m.failed = 0
@@ -367,5 +429,6 @@ sub main()
     seasonShelfAndTakenNumberTests()
     freeNumberTests()
     lineupTests()
+    poolIndexTests()
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub
