@@ -1,19 +1,18 @@
 ' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
 ' The lineup edits (spec 21): the viewer's own changes to a lineup's channels. Pure, and the result always keeps the Lineup
 ' invariants. Nothing here checks the household cap; the user may switch on as many channels as they like. Ported from
-' LineupEdits.kt (lineupEdits.ts in StationBreak-VegaOS), the four channel edits only: SwitchOn (with confirmedOptIn),
-' SwitchOff, SetNumber (with swapWith) and ClearNumber (with swapWith), with markChoice, marksItself, applyTo, switchOn,
-' switchedOn, hidden, switchOff, setNumber, numberRefusal (with ownKidsMove always false), leavesKids, swapped, withNumber,
-' replaced, isOptIn and FreeNumbers (lowest and bandOf).
+' LineupEdits.kt (lineupEdits.ts in StationBreak-VegaOS), the channel edits: SwitchOn (with confirmedOptIn), SwitchOff,
+' SetNumber and ClearNumber (with swapWith), and the channel builder's AddCustom, ReplaceCustom, Reseed and RemoveCustom.
 '
-' Not ported here (the channel builder, #67; the curation basis): UseMyCollections, AddCustom, ReplaceCustom, Reseed and
-' RemoveCustom; firstFreeCustom, freeCustomNumbers, addCustom, newNumberRefusal, replaceCustom, keptOrFirstFree, reseed,
-' removeCustom and without; and `withBasisFor`, so an edit that changes the curated on-set records nothing yet:
-' LineupEditsApply returns the edited lineup as it is, with no curation basis.
+' Not ported: UseMyCollections; `withBasisFor`, so an edit that changes the curated on-set records nothing yet
+' (LineupEditsApply returns the edited lineup with no curation basis); AddCustom's customLimit (Pro is post-v1, #36); and
+' keptByViewer, since only a starter source can be leaving here (LineupChannelNew).
 '
 ' AN EDIT is an associative array: { kind: "switchOn", id, confirmedOptIn }, { kind: "switchOff", id },
-' { kind: "setNumber", id, number, swapWith } or { kind: "clearNumber", id, swapWith }. `swapWith` is invalid for none and
-' `confirmedOptIn` is false when absent. A LINEUP and a CHANNEL are what Lineup.bs builds; `catalog` is the StarterCatalogView
+' { kind: "setNumber", id, number, swapWith }, { kind: "clearNumber", id, swapWith }, { kind: "addCustom", id, rules,
+' number, band }, { kind: "replaceCustom", id, rules, number, swapWith, band }, { kind: "reseed", id, seed } (a U64) or
+' { kind: "removeCustom", id }. `swapWith`, `number` (the first free one) and `band` ("kids", "family", "teen"; invalid for a
+' grown-up channel) may be invalid, and `confirmedOptIn` is false when absent. A LINEUP and a CHANNEL are what Lineup.bs builds; `catalog` is the StarterCatalogView
 ' (recipes with key, number, band and optIn, and retiredNumbers), as StarterCatalog().value has. Time is milliseconds since
 ' the Unix epoch as a Double. Channel IDs are compared by code point; an associative array keyed by ID is made
 ' case-sensitive (SetModeCaseSensitive) before its first insert (Lineup.bs explains why). Kotlin's types rule out an edit of an unknown kind or the wrong shape; BrightScript's do not, so
@@ -33,7 +32,7 @@ end function
 
 ' --- the edit's own shape ----------------------------------------------------------------------------------------------
 
-' True when `kind` is one of the four edits this port carries.
+' True when `kind` is one of the edits this port carries.
 function LineupEditsKnownKind(kind as dynamic) as boolean
     if not LineupIsText(kind)
         return false
@@ -44,10 +43,12 @@ function LineupEditsKnownKind(kind as dynamic) as boolean
     if RulesStrEq(kind, "switchOff")
         return true
     end if
-    if RulesStrEq(kind, "setNumber")
-        return true
-    end if
-    return RulesStrEq(kind, "clearNumber")
+    for each known in ["setNumber", "clearNumber", "addCustom", "replaceCustom", "reseed", "removeCustom"]
+        if RulesStrEq(kind, known)
+            return true
+        end if
+    end for
+    return false
 end function
 
 ' --- outcomes ----------------------------------------------------------------------------------------------------------
@@ -131,6 +132,9 @@ function LineupEditsApply(lineup as object, edit as object, nowMs as double, bou
     if not LineupIsText(edit.lookup("id"))
         return LineupEditsRefused("unknownEdit")
     end if
+    if RulesStrEq(edit.kind, "addCustom")
+        return LineupEditsAddCustom(lineup, edit, nowMs, catalog)
+    end if
     return LineupEditsApplyChannelEdit(lineup, edit, nowMs, boundaryMs, catalog)
 end function
 
@@ -141,11 +145,18 @@ function LineupEditsApplyChannelEdit(lineup as object, edit as object, nowMs as 
         return LineupEditsRefused("unknownChannel")
     end if
     outcome = LineupEditsApplyTo(lineup, channel, edit, nowMs, boundaryMs, catalog)
+    ' The viewer's own channel needs no mark, and a replace marks only the channel it swapped with.
+    if RulesStrEq(edit.kind, "reseed") or RulesStrEq(edit.kind, "removeCustom")
+        return outcome
+    end if
+    if RulesStrEq(edit.kind, "replaceCustom") and LineupEditsSwapOf(edit) = invalid
+        return outcome
+    end if
     return LineupEditsMarkChoice(lineup, edit, outcome)
 end function
 
-' A viewer's switch or number marks the edited channel as chosen, and any channel the edit moved (a swap holder); a marked
-' channel on the air stops leaving. An edit that changed nothing is not a choice.
+' A viewer's switch or number marks the edited channel as chosen, and any channel the edit moved (a swap holder; a replace
+' marks only that one); a marked channel on the air stops leaving. An edit that changed nothing is not a choice.
 function LineupEditsMarkChoice(before as object, edit as object, outcome as object) as object
     if not outcome.applied
         return outcome
@@ -163,6 +174,7 @@ function LineupEditsMarkChoice(before as object, edit as object, outcome as obje
             old[channel.id] = channel
         end if
     end for
+    marksSelf = not RulesStrEq(edit.kind, "replaceCustom")
     for each candidate in outcome.lineup.channels
         was = old.lookup(candidate.id)
         own = RulesStrEq(candidate.id, edit.id)
@@ -174,7 +186,7 @@ function LineupEditsMarkChoice(before as object, edit as object, outcome as obje
                 end if
             end if
         end if
-        if not own and not moved
+        if (not moved) and (not own or not marksSelf)
             marked.push(candidate)
         else if RulesStrEq(candidate.state, "on")
             ' The viewer's choice beats the planner's: a channel on the air no longer leaves.
@@ -240,6 +252,15 @@ function LineupEditsApplyTo(lineup as object, channel as object, edit as object,
             end if
         end if
         return LineupEditsSetNumber(lineup, channel, default, LineupEditsSwapOf(edit), catalog)
+    end if
+    if RulesStrEq(kind, "replaceCustom")
+        return LineupEditsReplaceCustom(lineup, channel, edit, catalog)
+    end if
+    if RulesStrEq(kind, "reseed")
+        return LineupEditsReseed(lineup, channel, edit.lookup("seed"))
+    end if
+    if RulesStrEq(kind, "removeCustom")
+        return LineupEditsRemoveCustom(lineup, channel)
     end if
     return LineupEditsRefused("unknownEdit")
 end function
@@ -350,10 +371,10 @@ end function
 
 ' --- numbering ---------------------------------------------------------------------------------------------------------
 
-' LineupEdits.setNumber, with ownKidsMove always false (that is a ReplaceCustom's, not ported here).
-function LineupEditsSetNumber(lineup as object, channel as object, number as dynamic, swapWith as dynamic, catalog as object) as object
+' LineupEdits.setNumber. `ownKidsMove` is a ReplaceCustom's: the owner's switch into or out of the Kids band.
+function LineupEditsSetNumber(lineup as object, channel as object, number as dynamic, swapWith as dynamic, catalog as object, ownKidsMove = false as boolean) as object
     holder = LineupEditsHolderOf(lineup.channels, channel, number)
-    refusal = LineupEditsNumberRefusal(channel, number, holder, swapWith, catalog)
+    refusal = LineupEditsNumberRefusal(channel, number, holder, swapWith, catalog, ownKidsMove)
     if refusal <> invalid
         return LineupEditsRefusedAs(refusal)
     end if
@@ -401,24 +422,32 @@ function LineupEditsBelowFloor(channel as object, number as integer, catalog as 
 end function
 
 ' Why `channel` cannot take `number`, held by `holder` (or free): out of range, the kid band for a grown-up channel, leaving
-' the kid band, below the channel's floor, or held by a channel other than the one named to swap. Kotlin's ownKidsMove is
-' always false here.
-function LineupEditsNumberRefusal(channel as object, number as dynamic, holder as dynamic, swapWith as dynamic, catalog as object) as dynamic
+' the kid band, below the channel's floor, or held by a channel other than the one named to swap. With `ownKidsMove` the
+' floor is the one the channel has at the new number, and the Kids band rules do not apply.
+function LineupEditsNumberRefusal(channel as object, number as dynamic, holder as dynamic, swapWith as dynamic, catalog as object, ownKidsMove as boolean) as dynamic
     if not LineupIsWhole(number)
         return LineupEditsRefusalOf("outOfRange")
     end if
     if number < LineupEditsMinNumber() or number > LineupEditsMaxNumber()
         return LineupEditsRefusalOf("outOfRange")
     end if
-    if LineupInRange(RecipeBandNumbers("kids"), number)
-        if not KidStatusIsKidChannel(channel)
+    judged = channel
+    if ownKidsMove
+        judged = LineupEditsWithNumber(channel, number)
+        if judged = invalid
+            return LineupEditsRefusalOf("unknownEdit")
+        end if
+    else
+        if LineupInRange(RecipeBandNumbers("kids"), number)
+            if not KidStatusIsKidChannel(channel)
+                return LineupEditsRefusalOf("kidsBandOnly")
+            end if
+        end if
+        if LineupEditsLeavesKids(channel, number)
             return LineupEditsRefusalOf("kidsBandOnly")
         end if
     end if
-    if LineupEditsLeavesKids(channel, number)
-        return LineupEditsRefusalOf("kidsBandOnly")
-    end if
-    below = LineupEditsBelowFloor(channel, number, catalog)
+    below = LineupEditsBelowFloor(judged, number, catalog)
     if below <> invalid
         return below
     end if
@@ -552,20 +581,242 @@ function LineupEditsAppliedWith(lineup as object, channel as object) as object
     return LineupEditsAccepted(made.value)
 end function
 
-' Whether the channel's starter recipe is opted in (the catalog's optIn).
+' Whether the channel's starter recipe is opted in (the catalog's optIn). A starter turned into a custom channel keeps its
+' `starter:` ID, and with it the consent gate (#67).
 function LineupEditsIsOptIn(channel as object, catalog as object) as boolean
-    source = channel.source
-    if not LineupSourceIs(source, "starter")
+    if not (LineupSourceIs(channel.source, "starter") or LineupSourceIs(channel.source, "custom"))
+        return false
+    end if
+    key = KidStatusRecipeKeyOf(channel)
+    if key = invalid
         return false
     end if
     for each recipe in catalog.recipes
-        if RulesStrEq(recipe.key, source.recipeKey)
+        if RulesStrEq(recipe.key, key)
             if recipe.optIn
                 return true
             end if
         end if
     end for
     return false
+end function
+
+' --- the viewer's own channels (the channel builder, #67) ---------------------------------------------------------------
+
+' Every number free for a new custom channel, lowest first: in the young band `band`, else (invalid) in the custom numbers.
+' Free means no channel has it as a default or an override and the catalog has not retired it.
+function LineupEditsFreeCustomNumbers(lineup as object, band as dynamic, catalog as object) as object
+    range = LineupCustomNumbers()
+    if band <> invalid
+        range = RecipeBandNumbers(band)
+    end if
+    used = FreeNumbersUsed(lineup.channels, catalog)
+    free = []
+    for number = range.first to range.last
+        if not used.doesExist(number.toStr())
+            free.push(number)
+        end if
+    end for
+    return free
+end function
+
+' The lowest of them, or invalid when there is none.
+function LineupEditsFirstFreeCustom(lineup as object, band as dynamic, catalog as object) as dynamic
+    free = LineupEditsFreeCustomNumbers(lineup, band, catalog)
+    if free.count() = 0
+        return invalid
+    end if
+    return free[0]
+end function
+
+' Whether an add's or a replace's `rules`, `number` and `band` have a shape Kotlin's types allow.
+function LineupEditsCustomShape(edit as object) as boolean
+    if type(edit.lookup("rules")) <> "roAssociativeArray"
+        return false
+    end if
+    number = edit.lookup("number")
+    if number <> invalid
+        if not LineupIsWhole(number)
+            return false
+        end if
+    end if
+    band = edit.lookup("band")
+    if band = invalid
+        return true
+    end if
+    if not LineupIsText(band)
+        return false
+    end if
+    return RulesStrEq(band, "kids") or RulesStrEq(band, "family") or RulesStrEq(band, "teen")
+end function
+
+' A number outside the young band asked for: the Kids band keeps its own refusal, Family and Teen name the band.
+function LineupEditsOutsideBand(band as string) as object
+    if RulesStrEq(band, "kids")
+        return LineupEditsRefused("kidsBandOnly")
+    end if
+    return LineupEditsRefusedAs({ kind: "outsideBand", band: band })
+end function
+
+' A new custom channel, switched on, at `edit.number` or the first free one of `edit.band`.
+function LineupEditsAddCustom(lineup as object, edit as object, nowMs as double, catalog as object) as object
+    if not LineupEditsCustomShape(edit)
+        return LineupEditsRefused("unknownEdit")
+    end if
+    if LineupEditsChannelById(lineup.channels, edit.id) <> invalid
+        return LineupEditsRefused("idTaken")
+    end if
+    number = edit.lookup("number")
+    if number = invalid
+        number = LineupEditsFirstFreeCustom(lineup, edit.lookup("band"), catalog)
+    end if
+    if number = invalid
+        return LineupEditsRefused("noFreeNumber")
+    end if
+    source = LineupCustomNew(edit.rules)
+    if not source.ok
+        return LineupEditsRefused("unknownEdit")
+    end if
+    made = LineupChannelNew({ id: edit.id, defaultNumber: invalid, numberOverride: number, state: "on", source: source.value, onSinceMs: nowMs })
+    if not made.ok
+        return LineupEditsRefused("unknownEdit")
+    end if
+    channel = made.value
+    if number < LineupEditsMinNumber() or number > LineupEditsMaxNumber()
+        return LineupEditsRefused("outOfRange")
+    end if
+    holder = LineupEditsHolderOf(lineup.channels, channel, number)
+    if holder <> invalid
+        return LineupEditsRefusedAs(LineupEditsRefusalHeld("numberTaken", holder.id))
+    end if
+    band = edit.lookup("band")
+    if band <> invalid
+        if not LineupInRange(RecipeBandNumbers(band), number)
+            return LineupEditsOutsideBand(band)
+        end if
+    end if
+    below = LineupEditsBelowFloor(channel, number, catalog)
+    if below <> invalid
+        return LineupEditsRefusedAs(below)
+    end if
+    channels = []
+    channels.append(lineup.channels)
+    channels.push(channel)
+    added = LineupEditsWithChannels(lineup, channels)
+    if not added.ok
+        return LineupEditsRefused("unknownEdit")
+    end if
+    return LineupEditsAccepted(added.value)
+end function
+
+' `channel` with the custom rules `rules` in place of its own, or invalid.
+function LineupEditsWithRules(channel as object, rules as object) as dynamic
+    source = LineupCustomNew(rules)
+    if not source.ok
+        return invalid
+    end if
+    return LineupEditsCopyWith(channel, { source: source.value })
+end function
+
+' New rules and number for a custom channel. The stored seed stays (a reshuffle is a reseed). With no number, the channel
+' keeps one already in the requested band (for no band, outside the three young ones), else takes the first free one.
+function LineupEditsReplaceCustom(lineup as object, channel as object, edit as object, catalog as object) as object
+    if not LineupEditsCustomShape(edit)
+        return LineupEditsRefused("unknownEdit")
+    end if
+    if not LineupSourceIs(channel.source, "custom")
+        return LineupEditsRefused("notCustom")
+    end if
+    rules = {}
+    rules.append(edit.rules)
+    rules.seed = channel.source.rules.seed
+    rules.seedText = channel.source.rules.seedText
+    changed = LineupEditsWithRules(channel, rules)
+    if changed = invalid
+        return LineupEditsRefused("unknownEdit")
+    end if
+    band = edit.lookup("band")
+    number = edit.lookup("number")
+    if number = invalid
+        current = LineupChannelNumber(channel)
+        inBand = false
+        if current <> invalid
+            if band <> invalid
+                inBand = LineupInRange(RecipeBandNumbers(band), current)
+            else
+                inBand = RulesStrEq(ChannelBandOfDefault(current), "general")
+            end if
+        end if
+        if inBand
+            number = current
+        else
+            number = LineupEditsFirstFreeCustom(lineup, band, catalog)
+        end if
+    end if
+    if number = invalid
+        return LineupEditsRefused("noFreeNumber")
+    end if
+    if band <> invalid
+        if not LineupInRange(RecipeBandNumbers(band), number)
+            return LineupEditsOutsideBand(band)
+        end if
+    end if
+    replaced = LineupEditsAppliedWith(lineup, changed)
+    if not replaced.applied
+        return replaced
+    end if
+    return LineupEditsSetNumber(replaced.lineup, changed, number, LineupEditsSwapOf(edit), catalog, true)
+end function
+
+' A new seed for a custom channel that plays in a shuffle: rotation, in order and a copied built-in's orders take none.
+function LineupEditsReseed(lineup as object, channel as object, seed as dynamic) as object
+    ' A U64 is its eight bytes (U64.bs).
+    if type(seed) <> "roArray"
+        return LineupEditsRefused("unknownEdit")
+    end if
+    if not LineupSourceIs(channel.source, "custom")
+        return LineupEditsRefused("notCustom")
+    end if
+    if not RulesStrEq(RulesOrderingMode(channel.source.rules), "shuffle")
+        return LineupEditsRefused("notShuffle")
+    end if
+    rules = {}
+    rules.append(channel.source.rules)
+    rules.seed = seed
+    rules.seedText = U64ToDecimal(seed)
+    changed = LineupEditsWithRules(channel, rules)
+    if changed = invalid
+        return LineupEditsRefused("unknownEdit")
+    end if
+    return LineupEditsAppliedWith(lineup, changed)
+end function
+
+' Removes a custom channel. One this app cannot read is "unusable", not "custom": it is refused, never deleted. The last
+' channel that stays on is kept.
+function LineupEditsRemoveCustom(lineup as object, channel as object) as object
+    if not LineupSourceIs(channel.source, "custom")
+        return LineupEditsRefused("notCustom")
+    end if
+    staying = 0
+    for each candidate in lineup.channels
+        if RulesStrEq(candidate.state, "on") and candidate.lookup("leavesAtMs") = invalid
+            staying = staying + 1
+        end if
+    end for
+    if RulesStrEq(channel.state, "on") and channel.lookup("leavesAtMs") = invalid and staying = 1
+        return LineupEditsRefused("lastOn")
+    end if
+    channels = []
+    for each candidate in lineup.channels
+        if not RulesStrEq(candidate.id, channel.id)
+            channels.push(candidate)
+        end if
+    end for
+    made = LineupEditsWithChannels(lineup, channels)
+    if not made.ok
+        return LineupEditsRefused("unknownEdit")
+    end if
+    return LineupEditsAccepted(made.value)
 end function
 
 ' --- finding the number a channel takes when it has none ------------------------------------------------------------------
@@ -596,10 +847,9 @@ function FreeNumbersBandOf(channel as object, catalog as object) as dynamic
     return invalid
 end function
 
-' The lowest number free in the channel's own band, then (for a grown-up channel) anywhere from 100; free means no channel has
-' it as a default or an override and the catalog has not retired it.
-function FreeNumbersLowest(channels as object, channel as object, isKid as boolean, catalog as object) as dynamic
-    ' The numbers in use, as a set keyed by their decimal text.
+' The numbers no channel may be given by itself, as a set keyed by their decimal text: every channel's default and
+' override, and those the catalog retired.
+function FreeNumbersUsed(channels as object, catalog as object) as object
     used = {}
     for each candidate in channels
         default = candidate.lookup("defaultNumber")
@@ -614,6 +864,13 @@ function FreeNumbersLowest(channels as object, channel as object, isKid as boole
     for each retired in catalog.retiredNumbers
         used[retired.toStr()] = true
     end for
+    return used
+end function
+
+' The lowest number free in the channel's own band, then (for a grown-up channel) anywhere from 100; free means no channel has
+' it as a default or an override and the catalog has not retired it.
+function FreeNumbersLowest(channels as object, channel as object, isKid as boolean, catalog as object) as dynamic
+    used = FreeNumbersUsed(channels, catalog)
     ranges = []
     if isKid
         ranges.push(RecipeBandNumbers("kids"))

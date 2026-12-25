@@ -1,11 +1,12 @@
 ' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
-' Headless test for the lineup edits, the four channel edits only (issue #67): SwitchOn (with confirmedOptIn), SwitchOff,
+' Headless test for the lineup edits' switches and numbers (issue #67): SwitchOn (with confirmedOptIn), SwitchOff,
 ' SetNumber (with swapWith) and ClearNumber (with swapWith), in LineupEdits.bs.
 '
 ' Ported one to one, same names and same data, from the reference's LineupEditsTest.kt: its own test catalog (western 310,
 ' mystery 205, spicy 330 opt-in, 301 retired), kidKey = StarterCatalog.EVER_KID_SAFE_KEYS.first(), nowMs 99 and
 ' boundaryMs 99 + DAY_MS. Each test is a `sub` named for it and is called from main() after begin("LineupEditsTest", name),
-' which counts it. The four tests that need a not-ported edit are comments ("not ported: ..."). The tests after those are
+' which counts it. The tests that need an edit of the channel builder or UseMyCollections are comments ("not ported: ..."):
+' customedits.test.brs has the builder's. The tests after those are
 ' this port's own (begin("Port", ...)): the shape an edit may have, where Kotlin's types decide instead. Test data is
 ' synthetic.
 
@@ -530,10 +531,9 @@ sub aSwapMarksBothChannels()
     isFalse("other", byId(after, LineupStarterId("other")).chosenByViewer)
 end sub
 
-' not ported: replaceCustomWithASwapMarksTheSwapHolder (ReplaceCustom, #67)
 ' not ported: useMyCollectionsSetsTheFlagAndTheBasis (UseMyCollections, #67)
 ' not ported: theSameValueChangesNothing (UseMyCollections, #67)
-' not ported: removingACustomChannelPrunesTheCurationBasis (RemoveCustom, #67)
+' not ported: removingACustomChannelPrunesTheCurationBasis (no curation basis here)
 
 sub onlyAStarterHoldsADayBoundaryFieldOrAShelfReason()
     mine = customChan("a", 650, "shelf")
@@ -859,7 +859,9 @@ sub main()
     begin(own, "port: IDs differing only in case are two") : portIdsDifferingOnlyInCaseAreTwo()
     begin(own, "portANumberBelowTheFloorIsRefused") : portANumberBelowTheFloorIsRefused()
 
-    for each group in [lineupGroup, own]
+    CustomEditsMain()
+
+    for each group in [lineupGroup, own, "CustomEditsTest"]
         print "TESTS " + group + " " + m.tests[group].toStr()
     end for
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
