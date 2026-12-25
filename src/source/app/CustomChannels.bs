@@ -13,13 +13,20 @@
 ' which keeps the session's reserve (RegistryBudget.bs). Needs RulesReader.bs, RulesWriter.bs, Lineup.bs, RegistryBudget.bs,
 ' AccountKey.bs and ViewerChoices.bs. Nothing here prints or logs: rules hold library names.
 
-' The most channels kept for an account, and the longest stored text.
+' The most channels kept for an account, and the largest stored value in bytes.
 function CustomChannelsMaxCount() as integer
     return 20
 end function
 
-function CustomChannelsMaxChars() as integer
+function CustomChannelsMaxBytes() as integer
     return 8192
+end function
+
+' The UTF-8 size of `text`: a library name need not be ASCII, and Len counts characters.
+function CustomChannelsBytes(text as string) as integer
+    bytes = CreateObject("roByteArray")
+    bytes.FromAsciiString(text)
+    return bytes.Count()
 end function
 
 ' The registry key of an account's channels, or invalid when either ID is not a canonical ID.
@@ -94,7 +101,7 @@ function CustomChannelsDecode(text as dynamic) as object
     if not LineupIsText(text)
         return bad
     end if
-    if Len(text) > CustomChannelsMaxChars()
+    if CustomChannelsBytes(text) > CustomChannelsMaxBytes()
         return bad
     end if
     root = ParseJson(text)
@@ -178,11 +185,12 @@ function CustomChannelsWrite(section as object, serverId as dynamic, userId as d
             return "failed"
         end if
         text = encoded.value
-        if Len(text) > CustomChannelsMaxChars()
+        size = CustomChannelsBytes(text)
+        if size > CustomChannelsMaxBytes()
             return "tooBig"
         end if
         if budget <> invalid
-            need = Len(text) - Len(before) + budget.reserve
+            need = size - CustomChannelsBytes(before) + budget.reserve
             if before = ""
                 need = need + Len(key)
             end if

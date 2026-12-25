@@ -123,6 +123,7 @@ sub testRefusals()
     end for
     check("too many", CustomChannelsWrite(section, server(), user(), many, invalid) = "tooMany")
     check("too big", CustomChannelsWrite(section, server(), user(), [own(1, String(9000, "a"))], invalid) = "tooBig")
+    check("too big in bytes, not characters", CustomChannelsWrite(section, server(), user(), [own(1, String(5000, Chr(233)))], invalid) = "tooBig")
     check("no room", CustomChannelsWrite(section, server(), user(), [own(1, "a")], budgetOf(4100)) = "noRoom")
     check("nothing was written", section.writes = 0)
 

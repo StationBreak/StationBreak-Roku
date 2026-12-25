@@ -59,7 +59,7 @@ app gets `m.global.session = { baseUrl, token, deviceId }`, set on sign-in and t
 
 ## The registry budget
 
-The registry is small (about 16 KB for the whole channel on a Roku) and the session shares it with the viewer's channel choices
+The registry is small (Roku's `roRegistry` reference gives 32 KB per app, measured after compression) and the session shares it with the viewer's channel choices
 (`stationbreak.lineup`, one value per account, up to 4,096 characters each, kept after sign-out). So that a full registry cannot sign the viewer
 out (#135, #93):
 
@@ -85,9 +85,7 @@ out (#135, #93):
 Code: `src/source/platform/RegistryBudget.bs`, `src/source/app/ViewerChoicesOrder.bs`.
 
 The viewer's own channels (`custom.<server>.<user>` in the same section, `app/CustomChannels.bs`, #67) are kept there too: up to 20
-channels and 8,192 characters per account. A write keeps the session's reserve, and they are never evicted and never deleted by
-sign-out or Reset channels. Roku's `roRegistry` reference gives 32 KB per app, measured after compression; this page's 16 KB figure
-is older, and every write measures the free space.
+channels and 8,192 bytes per account. A write keeps the session's reserve. The budget never evicts them. Nothing writes them yet.
 
 ## The library choice
 
