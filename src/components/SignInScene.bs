@@ -912,10 +912,21 @@ function withNotice(message as string, details = "" as string) as object
     return lines
 end function
 
+' A dialog's message blocks; the username and password dialogs also carry the step and, over plain http, the notice.
+function dialogLines(message as string, details = "" as string) as object
+    lines = withNotice(message, details)
+    if m.step <> "username" and m.step <> "password"
+        return lines
+    end if
+    notice = ""
+    if JfIsCleartext(m.address) then notice = ServerFoundCleartext()
+    return SignInDialogLines(lines, notice)
+end function
+
 sub askText(title as string, message as string, secure as boolean, initial as string, hint = "" as string, details = "" as string)
     dialog = CreateObject("roSGNode", "StandardKeyboardDialog")
     dialog.title = title
-    dialog.message = withNotice(message, details)
+    dialog.message = dialogLines(message, details)
     dialog.text = initial
     dialog.buttons = ["OK", "Cancel"]
     editBox = dialog.textEditBox
@@ -937,17 +948,18 @@ end sub
 ' that one keeps this channel's own sentence.
 sub showFailure(failure as object, after as string, cue as string)
     if failure.reason = "TransportUnsafe"
-        showMessage(JfSignInMessage(failure), after, cue)
+        showMessage(JfSignInMessage(failure), after, cue, "", after = "address")
         return
     end if
     words = ServerFailure(failure.reason)
-    showMessage(words.message, after, cue, words.details)
+    ' Fire's SignInErrorPanel: a sign-in failure that typing the password again cannot mend offers Edit address.
+    showMessage(words.message, after, cue, words.details, after = "address")
 end sub
 
 ' A message with one button; `after` is the step to go back to: "address", "username", "quickConnect" or "idle".
 ' `cue` is what Stan does beside the message (Fire: serverCue, signInCue): "serverFailed" or "signInFailed" for a failed check or sign-in, "shrug" for Quick Connect being off, and
 ' "standingBy" for this device's own trouble, which is neither.
-sub showMessage(text as string, after as string, cue = "standingBy" as string, details = "" as string)
+sub showMessage(text as string, after as string, cue = "standingBy" as string, details = "" as string, editAddress = false as boolean)
     m.stan.cue = cue
     m.step = "message"
     m.afterMessage = after
@@ -956,6 +968,8 @@ sub showMessage(text as string, after as string, cue = "standingBy" as string, d
     ' Fire's Quick Connect words say "Choose Quick Connect": the button that does it is called that.
     if after = "quickConnect"
         button = "Quick Connect"
+    else if editAddress
+        button = ServerFoundEditAddress()
     end if
     choose("Could not sign in", text, [button], details)
     ' Back closes the message without its button: it goes on the same way, or the screen under it would ignore every press.

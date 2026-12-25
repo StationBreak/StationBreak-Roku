@@ -176,8 +176,21 @@ sub main()
     check("Stan is busy while signing in", m.stan.cue = "signInBusy")
     onAuthenticated(JfFail("HttpUnauthorized"), { address: m.address, acknowledgement: m.acknowledgement })
     check("a refused password is a failed sign-in", m.stan.cue = "signInFailed")
+    m.step = "password"
+    check("over https the password dialog has the step and no notice", instr(1, dialogLines("Sign in to Synthetic").join("|"), "Step 2 of 3|Sign in to Synthetic") = 1 and instr(1, dialogLines("Sign in to Synthetic").join("|"), "Not encrypted") = 0)
+    m.step = "address"
+    check("the address dialog has neither", instr(1, dialogLines("For example").join("|"), "Step") = 0)
+    kept = m.address
+    m.address = JfAddressAttempts(JfParseAddress("http://192.168.1.10").value)[0]
+    m.step = "username"
+    check("over http the username dialog says it is not encrypted, under the headline", instr(1, dialogLines("Sign in to Synthetic", "help").join("|"), "Step 2 of 3|Sign in to Synthetic|Not encrypted (http)|help") = 1)
+    m.address = kept
     check("and reads Fire's words", m.shown.message = "Wrong username or password. Check both, then sign in." and m.shown.buttons.join(",") = "OK")
     check("with Fire's details line under it", m.shown.details = "Unauthorized")
+    showFailure({ reason: "HttpForbidden" }, "address", "signInFailed")
+    check("a failure that goes back to the address offers Edit address", m.shown.buttons.join(",") = "Edit address")
+    showMessage("This device could not keep the sign-in.", "address")
+    check("this device's own trouble keeps OK", m.shown.buttons.join(",") = "OK")
     check("the details line is a second block of the dialog", withNotice("a", "b").join("|") = "a|b" and withNotice("a").join("|") = "a")
     onAuthenticated(JfFail("TransportUnsafe"), { address: m.address, acknowledgement: m.acknowledgement })
     check("a password this device cannot send keeps this channel's words", m.shown.message = JfSignInMessage(JfFail("TransportUnsafe")) and m.shown.details = "")
