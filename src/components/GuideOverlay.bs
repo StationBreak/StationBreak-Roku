@@ -585,7 +585,8 @@ end sub
 sub placeBandFlag(settled as boolean)
     width = m.channelLine.boundingRect().width
     if width <= 0 then return
-    room = m.bandRoom - 252
+    ' 20 px gap, 24 px to the label and the label's own 220.
+    room = m.bandRoom - 264
     if width > room
         width = room
         if settled then m.channelLine.width = room
