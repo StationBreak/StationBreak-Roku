@@ -98,6 +98,17 @@ function serve(request as object) as object
     start = val(qv(request, "startIndex"))
     limit = val(qv(request, "limit"))
     if path = "Items" and types = "BoxSet"
+        ' m.boxReads queues what the next box set listings answer in place of m.boxes.
+        queued = m.lookup("boxReads")
+        if queued <> invalid
+            if queued.count() > 0
+                boxes = []
+                for each one in queued.shift()
+                    boxes.push("{`Id`:`" + one.id + "`,`Name`:`B`}")
+                end for
+                return sliceList(boxes, start, limit)
+            end if
+        end if
         return slice(m.boxes.count(), function(i) as string
             return "{`Id`:`" + m.boxes[i].id + "`,`Name`:`B`}"
         end function, start, limit)
@@ -292,6 +303,34 @@ sub brokenCollectionTests()
     check("broken collection: a member list that does not add up is left out too", r.kind = "done" and r.snapshot.collections.count() = 1)
     m.fail["Items|" + id32("c") + "|0"] = status(401)
     check("broken collection: an expired sign-in still ends the walk", failedWith(walk(sessionOf()), "SessionExpired"))
+end sub
+
+' A refresh does not drop a kept collection on one listing's word, as Fire's CollectionPass.
+sub collectionListingTests()
+    films = [itemJson(id32("1"), "Movie", ""), itemJson(id32("2"), "Movie", "")]
+    one = { id: id32("b"), members: ["{`Id`:`" + id32("1") + "`,`Type`:`Movie`}"] }
+    two = { id: id32("c"), members: ["{`Id`:`" + id32("2") + "`,`Type`:`Movie`}"] }
+    library = [{ id: LIB1(), items: films, series: [] }]
+    world(library, [one, two], {})
+    m.changed = []
+    whole = walk(sessionOf())
+
+    world(library, [], {})
+    r = walkDelta(whole.raw)
+    check("listing: an empty one where collections are kept leaves them", sameSnapshot(r, whole))
+    check("listing: a first walk takes an empty one as it is", walk(sessionOf()).snapshot.collections.count() = 0)
+
+    world(library, [one, two], {})
+    m.boxReads = [[one]]
+    r = walkDelta(whole.raw)
+    check("listing: a collection the second read has is not dropped", sameSnapshot(r, whole) and m.boxReads.count() = 0)
+    m.boxReads = [[one], []]
+    r = walkDelta(whole.raw)
+    check("listing: an empty second read leaves them too", sameSnapshot(r, whole) and m.boxReads.count() = 0)
+
+    world(library, [one], {})
+    r = walkDelta(whole.raw)
+    check("listing: a collection both reads lack is dropped", sameSnapshot(r, walk(sessionOf())) and r.snapshot.collections.count() = 1)
 end sub
 
 sub refreshTests()
@@ -506,6 +545,7 @@ sub world(libs as object, boxes as object, hidden as object)
     m.hiddenSeries = hidden
     m.fail = {}
     m.pageCap = 0
+    m.boxReads = invalid
 end sub
 
 function sessionOf() as object
@@ -845,6 +885,7 @@ sub main()
 
     pageSizeTests()
     brokenCollectionTests()
+    collectionListingTests()
     refreshTests()
 
     print "DONE " + stri(m.total) + " checks, " + stri(m.failed) + " failed"
