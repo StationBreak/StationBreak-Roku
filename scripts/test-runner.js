@@ -2546,7 +2546,7 @@ jellyfinSection(
   "sync screen",
   ["ui/SyncScreen"],
   "syncscreen.test.brs",
-  35,
+  38,
 );
 
 // 4v. The catalog sync's policy (Roku item 4, PR 1): app/SyncPolicy.bs, pure. How a sync ends (retry, stop), when a refresh is due, what it runs and the Update library lines, ported from Fire.
@@ -3640,7 +3640,12 @@ section("4zl11 server unreachable", () => {
         path.join(staging, "source", "ui", "WelcomeCopy.brs"),
         writeCut(
           "unreachable.scene.brs",
-          ["showUnreachable", "hideSyncScreen", "unreachableArrow"]
+          [
+            "showUnreachable",
+            "hideSyncScreen",
+            "unreachableArrow",
+            "showFailReason",
+          ]
             .map(
               (name) =>
                 scene.match(
@@ -3655,7 +3660,7 @@ section("4zl11 server unreachable", () => {
         path.join(root, "tests", "unreachable.test.brs"),
       ];
     },
-    (ran) => ran === 11,
+    (ran) => ran === 12,
   );
 });
 
@@ -9279,7 +9284,7 @@ section("6q component script closure", () => {
     );
     record(
       "a first sync starts with Stan; a later load, and a failure after a finished one, start with none (#366)",
-      /m\.syncWalked = not FirstSyncDone\(sessionUserId\(\)\)\s+showSyncScreen\("starting", invalid\)/.test(
+      /m\.firstSync = not FirstSyncDone\(sessionUserId\(\)\)\s+m\.syncWalked = m\.firstSync\s+m\.failReason = ""\s+showSyncScreen\("starting", invalid\)/.test(
         subOf(scene, "startLibraryLoad"),
       ) &&
         /if m\.loadState <> "loading" and m\.loadState <> "choosing" then m\.syncWalked = false\s+m\.loadState = "failed"/.test(

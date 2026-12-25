@@ -32,6 +32,9 @@ sub main()
     for each name in ["syncTrack", "syncFill", "syncCount", "unreachableMessage", "unreachableDetails"]
         m[name] = { visible: false }
     end for
+    m.syncRetry.translation = [800, 580]
+    showFailReason(ServerFailure("ServerError"))
+    check("the failed library screen says why, Retry below it", m.unreachableMessage.visible and m.unreachableDetails.text = "Server error" and m.syncRetry.translation[0] = 800 and m.syncRetry.translation[1] = 670)
     showUnreachable("Timeout")
     check("Fire's title", m.title = "Can" + chr(8217) + "t connect to your server")
     check("the reason in Fire's words", m.unreachableMessage.visible and m.unreachableMessage.text = ServerFailure("Timeout").message and m.unreachableDetails.visible and m.unreachableDetails.text = "Timed out")

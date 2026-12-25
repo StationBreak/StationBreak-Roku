@@ -85,8 +85,9 @@ function SyncScreenNextFloor(phase as dynamic, fraction as float, floor as dynam
 end function
 
 ' What the screen shows for `phase` over the progress `counts` ({ items, series, collections, declaredItems } as the fetch reports them; anything else reads as nothing yet) with the largest fill shown so far (`floor`):
-' { headline, line, count, fraction, showBar, button } where `button` is the Retry text or "". An unknown phase reads as "starting".
-function SyncScreenModel(phase as dynamic, counts as dynamic, floor as dynamic) as object
+' { headline, line, count, fraction, showBar, button } where `button` is the Retry text or "". An unknown phase reads as "starting". On the account's first sync
+' (`first`) the line is Fire's first_sync_second_line, and while starting the count says what is being asked.
+function SyncScreenModel(phase as dynamic, counts as dynamic, floor as dynamic, first = false as boolean) as object
     items = invalid
     declared = invalid
     series = invalid
@@ -119,6 +120,10 @@ function SyncScreenModel(phase as dynamic, counts as dynamic, floor as dynamic) 
         model.button = "Retry"
     else
         model.line = "Asking your server for your library…"
+    end if
+    if first and (model.button = "") and word <> "choosing"
+        if word <> "walking" then model.count = model.line
+        model.line = "This only happens once and can take a few minutes."
     end if
     return model
 end function
