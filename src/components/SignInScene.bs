@@ -947,13 +947,14 @@ sub showFailure(failure as object, after as string, cue as string)
         return
     end if
     words = ServerFailure(failure.reason)
-    showMessage(words.message, after, cue, words.details)
+    ' Fire's SignInErrorPanel: a sign-in failure that typing the password again cannot mend offers Edit address.
+    showMessage(words.message, after, cue, words.details, after = "address")
 end sub
 
 ' A message with one button; `after` is the step to go back to: "address", "username", "quickConnect" or "idle".
 ' `cue` is what Stan does beside the message (Fire: serverCue, signInCue): "serverFailed" or "signInFailed" for a failed check or sign-in, "shrug" for Quick Connect being off, and
 ' "standingBy" for this device's own trouble, which is neither.
-sub showMessage(text as string, after as string, cue = "standingBy" as string, details = "" as string)
+sub showMessage(text as string, after as string, cue = "standingBy" as string, details = "" as string, editAddress = false as boolean)
     m.stan.cue = cue
     m.step = "message"
     m.afterMessage = after
@@ -962,8 +963,7 @@ sub showMessage(text as string, after as string, cue = "standingBy" as string, d
     ' Fire's Quick Connect words say "Choose Quick Connect": the button that does it is called that.
     if after = "quickConnect"
         button = "Quick Connect"
-    else if after = "address" and details <> ""
-        ' A failure that only another address can mend: Fire's button (SignInErrorPanel).
+    else if editAddress
         button = ServerFoundEditAddress()
     end if
     choose("Could not sign in", text, [button], details)
