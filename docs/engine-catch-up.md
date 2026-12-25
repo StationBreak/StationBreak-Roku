@@ -18,7 +18,7 @@ Fire's Kids Mode lock, hours of operation and Pro are not part of it. Rules form
 
 ## The planner stretch (3, 5b, 5c, 6a)
 
-Every merge releases, so catalog 7 and today's shortcut lineup stay as they are until one PR switches everything. New code sits beside the old under new names, unwired, and is tested with small hand-made catalogs.
+Every merge releases, so one PR switched everything. Until then new code sat beside the old, unwired, and was tested with small hand-made catalogs.
 
 1. **Slice 3.** The new bands (Kids 1-33, Family 34-66, Teen 67-99, Seasonal 900-999), the recipe's season, ceiling and qualifying bar, kid status, ceilings, floors and the `ExplicitOnly` policy. `RecipeBandNumbers` and `KidStatus` do not change.
 2. **Slices 5b and 5c, first choice only.** Roku stores no lineup and builds one on each launch, so it needs the planner's first choice with the viewer's channel choices applied. The refresh of a stored lineup (shelf reasons that persist, keepers, previous rules, retired recipes, `FloorMigration`) comes with #259, which stores one.

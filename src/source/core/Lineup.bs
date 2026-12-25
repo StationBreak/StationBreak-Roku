@@ -40,9 +40,9 @@ function LineupStates() as object
 end function
 
 ' Why an untouched starter is on the shelf, set by the planner (ShelfReason): nothing fits it, too little fits once every show has
-' its best home, stronger channels filled the lineup, or it is opt-in.
+' its best home, stronger channels filled the lineup, no channel number is free for it, or it is opt-in.
 function LineupShelfReasons() as object
-    return ["empty", "tooThin", "belowCap", "optIn"]
+    return ["empty", "tooThin", "belowCap", "noNumber", "optIn"]
 end function
 
 ' What a lineup channel airs (ChannelSource).

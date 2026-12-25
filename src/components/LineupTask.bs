@@ -89,7 +89,7 @@ sub build()
             known = invalid
             knownPools = invalid
             pools = invalid
-            day = SchedFloorDiv(nowMs + offset * 60000#, 86400000#)
+            day = LineupBroadcastDay(nowMs, offset)
             if type(snapshot) = "roAssociativeArray"
                 version = CreateObject("roAppInfo").getVersion()
                 fingerprint = LineupKeptFingerprint(SnapshotCacheDeviceIo(), snapshot.contentDigest, version, serverId, choicesUserId(source), offset, ViewerChoicesEncode(choices), household)

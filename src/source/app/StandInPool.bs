@@ -50,7 +50,7 @@ end function
 '   pools  { channels: { id: { settings, all, bits } } }
 '   table  { ids, runtimes, episodes, created, deleted }: parallel arrays of exactly what a pick reads (id, runtimeMs, isEpisode, createdAtMs, deletedAtMs), in ascending id
 '          order (the canonical order of a pool, so a pick never has to sort it), one scalar an item an array, no entry object.
-' So a library of N distinct entries costs 5 N scalars plus N / 8 bytes a channel, not 5 N a channel (24 channels at most: about 24 times less). The hashes are not in it (see
+' So a library of N distinct entries costs 5 N scalars plus N / 8 bytes a channel, not 5 N a channel (at 24 channels: about 24 times less). The hashes are not in it (see
 ' StandInPoolStoreOfHeld). Called AFTER the lineup run has handed its result over, never before it (the task is busy until it returns: see docs/stand-in-pool.md).
 ' The table keeps no seriesId: SchedTrimWindow reads one only from the `repeat gap` map its caller passes, and StandInPoolAnswer passes {} (tests/standinpool.test.brs pins it).
 function StandInPoolPack(store as object) as object

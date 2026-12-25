@@ -229,6 +229,16 @@ sub testKept(snapshot as object, nowMs as double)
     end for
 end sub
 
+' Between midnight and 06:00 it is still the day before's broadcast day, and the budget bounds only the days.
+sub testDayAndBudget(snapshot as object, nowMs as double)
+    midnight = 1762646400000#
+    check("03:00 is the day before", LineupBroadcastDay(midnight + 3# * 3600000#, 0) = LineupBroadcastDay(midnight - 3600000#, 0))
+    check("06:00 starts the day", LineupDayStartMs(midnight + 6# * 3600000#, 0) = midnight + 6# * 3600000#)
+    check("the offset counts", LineupDayStartMs(midnight + 12# * 3600000#, -300) = midnight + 11# * 3600000#)
+    late = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { catalog: catalogOfKeys(["saturday-morning"]), timer: expiredTimer(), budgetMs: 0 })
+    check("a spent day budget keeps the choice and builds no day", late.ok and late.value.stats.truncated and late.value.channels.count() = 0 and late.value.plan.on.count() = 1)
+end sub
+
 sub testEmptyLineup()
     snapshot = SyntheticSnapshotOf().value
     nowMs = 1762578000000# + 80220000#
@@ -240,6 +250,7 @@ sub testEmptyLineup()
     check("an empty lineup with nothing switched off: too small", made.value.tooSmall = true)
     check("the thin starter says why", made.value.shelf["starter:backyard-fort"] <> invalid)
     testKept(snapshot, nowMs)
+    testDayAndBudget(snapshot, nowMs)
     hidden = [{ id: "starter:saturday-morning", state: "userHidden", numberOverride: invalid }]
     made = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { catalog: catalog, choices: hidden })
     check("an empty lineup with a channel switched off: not said to be too small", made.ok and made.value.tooSmall = false)

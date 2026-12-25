@@ -798,6 +798,9 @@ sub portANumberBelowTheFloorIsRefused()
     isTrue("a grown-up starter below 100 is below its floor", found <> invalid and found.kind = "belowBand")
     isTrue("and names the general band", found <> invalid and found.needs = "general")
     eqInt("the band's first number stays open", byId(applied(lineup, { kind: "setNumber", id: western.id, number: 100, swapWith: invalid }), western.id).numberOverride, 100)
+    young = onStarter("saturday-morning", 40)
+    swapped = refusal(lineupOf([young, western]), { kind: "setNumber", id: young.id, number: 310, swapWith: western.id })
+    isTrue("a swap never drops the holder below its floor", swapped <> invalid and swapped.kind = "belowBand" and swapped.needs = "general")
 end sub
 
 sub main()

@@ -429,6 +429,15 @@ sub ChannelsTestManagedLineup(catalog as object)
         ChannelsCheckText(ChannelsTestChannel(thinMade.value, otherId).shelfReason, "tooThin", "a thin channel says too little fits")
     end if
 
+    fullMade = ChannelsManagedLineup(ChannelsTestCtx(catalog, { channels: [], shelf: ChannelsTestShelf(otherId, "noNumber") }), [])
+    ChannelsCheck(fullMade.ok, "a channel with no free number still lists")
+    if fullMade.ok
+        ChannelsCheckText(ChannelsTestChannel(fullMade.value, otherId).shelfReason, "noNumber", "and says why")
+    end if
+    ChannelsCheckText(ChannelsShelfText("noNumber"), "There is no free channel number for this channel", "the no number text")
+    ChannelsCheckText(ChannelsBelowBandText("teen"), "Teens channels start at channel 67. Please use a channel in a higher tier.", "the teen floor text")
+    ChannelsCheckText(ChannelsBelowBandText("general"), "Channels 1-99 are reserved for Family Mode stations. Please use a channel in a higher tier.", "the general floor text")
+
     offChoices = [{ id: kidId, state: "userHidden", numberOverride: invalid, optInConfirmed: false }]
     offMade = ChannelsManagedLineup(ctx, offChoices)
     ChannelsCheck(offMade.ok, "the lineup with a stored off builds")

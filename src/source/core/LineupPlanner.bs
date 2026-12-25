@@ -3,7 +3,6 @@
 ' The planner's first choice of a lineup, ported from LineupPlanner.kt (firstChoice, chosen and Planning): every catalog recipe
 ' resolved, its number, and PlannerSelection.bs's pick. Roku stores no lineup, so each launch plans afresh with the viewer's stored
 ' channel choices; the refresh of a stored one comes with #259. The leftovers channels are not ported: they do not air on Roku.
-' Unwired until the catalog moves to 32 (docs/engine-catch-up.md).
 '
 ' Needs PlannerSelection.bs, ChannelBounds.bs, KidStatus.bs, RecipeResolver.bs, LibraryNames.bs and CollectionNames.bs.
 

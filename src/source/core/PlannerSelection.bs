@@ -7,7 +7,7 @@
 ' ViewerChoice.Added): on, never ranked, taking none of the planner's places, and not gated by its season. So one the viewer only
 ' renumbered costs no place, and a renumbered seasonal one stays on out of season, unlike the reference; telling them apart needs
 ' a stored field (#259). A stored "shelf" (renumbered while off) is the reference's Kept: never switched on, but told why. Except
-' a seasonal one in its season, which the reference's gate frees: it is picked like any other. The refresh of a stored lineup comes with #259 (docs/engine-catch-up.md). Unwired until the catalog moves.
+' a seasonal one in its season, which the reference's gate frees: it is picked like any other. The refresh of a stored lineup comes with #259 (docs/engine-catch-up.md).
 '
 ' `plan` is { snapshot, boundaryMs, utcOffsetMinutes, household, catalog } and optionally room (the planner's picks when absent) and tiers (PoolTierOf's map):
 ' the household is the "Use my collections" flag, the catalog a catalog view (ChannelBounds.bs).

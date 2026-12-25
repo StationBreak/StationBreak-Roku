@@ -409,6 +409,16 @@ function LineupFromSnapshotKeptPlan(known as dynamic, snapshot as object, server
     return out
 end function
 
+' The broadcast day `nowMs` is in, counted from the epoch: it starts at 06:00 local (LineupDayStart).
+function LineupBroadcastDay(nowMs as double, utcOffsetMinutes as integer) as double
+    return SchedFloorDiv(nowMs + utcOffsetMinutes * 60000# - 21600000#, 86400000#)
+end function
+
+' That day's start, which a season is read at (Season.bs).
+function LineupDayStartMs(nowMs as double, utcOffsetMinutes as integer) as double
+    return LineupBroadcastDay(nowMs, utcOffsetMinutes) * 86400000# + 21600000# - utcOffsetMinutes * 60000#
+end function
+
 ' The lineup at nowMs (see the top of the file). `snapshot` is trusted only as far as PoolSnapshotOf makes it; a snapshot that is not an
 ' object with items, series and collections is { ok: false }.
 function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as double, utcOffsetMinutes as integer, options as dynamic) as object
@@ -446,7 +456,7 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
     lapAt = JfDebugClockMs(opts.timer)
     plan = LineupFromSnapshotKeptPlan(opts.knownPlan, snapshot, serverId, utcOffsetMinutes, catalog)
     if plan = invalid
-        plan = PlannerFirstLineup({ snapshot: snapshot, serverId: serverId, utcOffsetMinutes: utcOffsetMinutes, boundaryMs: nowMs, household: opts.household, catalog: catalog, choices: opts.choices })
+        plan = PlannerFirstLineup({ snapshot: snapshot, serverId: serverId, utcOffsetMinutes: utcOffsetMinutes, boundaryMs: LineupDayStartMs(nowMs, utcOffsetMinutes), household: opts.household, catalog: catalog, choices: opts.choices })
     end if
     lapMs = JfDebugClockMs(opts.timer) - lapAt
     lapCount = plan.on.count()

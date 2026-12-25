@@ -28,7 +28,7 @@ end function
 
 ' After Hours under catalog 32 (#1078): every explicit title counts as matched, whether a source matched it or not, and the kids tier is
 ' dropped. Only PoolEvaluateUnder takes it; PoolPolicyKnown leaves it out, so LeftoversPool refuses it until the leftovers are ported for it.
-' No channel is given it before the planner stretch's last step (KidStatus.bs).
+' KidStatus.bs gives it to After Hours.
 function PoolPolicyExplicitOnly() as string
     return "explicitOnly"
 end function

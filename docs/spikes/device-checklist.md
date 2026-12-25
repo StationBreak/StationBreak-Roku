@@ -204,10 +204,9 @@ debug switch, `source/main.bs`); without it the stand-in lineup shows, as before
       the stand-in's first run has finished, the scene starts over once (no tuned event for the stand-in lineup survives).
 - [ ] **How long the first lineup takes.** Time from launch to the guide on each model you have, lowest-end first. Headless on a busy
       machine, 126 items: the catalog builds in about 20 s, the synthetic snapshot in about 11 s, and each starter looked at costs about
-      1.7 s (the kid hold is rebuilt on every pool call: 0.75 s of that). The first five channels qualify within ten candidates; the task
-      looks at up to 30 candidates and stops at 24 channels or 120 s. Record the seconds; if the device is slower than the interpreter
-      here, lower `LineupFromSnapshotMaxCandidates()` or the budget, or fix the kid hold's cost first. The result must be the same on every
-      run and every device: if two runs show different channel numbers, the time budget (not the candidate count) stopped the walk.
+      1.7 s. The planner now looks at every recipe in the catalog before it chooses, with no time bound, then builds the chosen
+      channels' days within 120 s. Record the seconds and the memory, on a first launch and on a relaunch (the kept choice). The
+      result must be the same on every run and every device.
 - [ ] **Off the render thread.** While the first lineup builds, the remote still responds (Home leaves the channel at once; Back is left to
       Roku), and nothing else is drawn late. A watchdog or "not responding" at any point means the Task is running on the render thread.
 - [ ] **The cache.** After the first lineup, the one-minute rebuild is quick (it rebuilds only the guide model): the now line moves on

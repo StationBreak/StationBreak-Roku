@@ -2,7 +2,7 @@
 
 ' ChannelCeilings.kt and ChannelFloors.kt: the rating ceiling a channel is scheduled under, which never comes from the stored
 ' lineup alone, and the lowest number it may have (no adult channel below 100, no teen one below 67, no family one below 34).
-' Unwired until the catalog moves to 32 (docs/engine-catch-up.md). `catalog` is a catalog view with recipes, leftovers,
+' `catalog` is a catalog view with recipes, leftovers,
 ' everKidSafeKeys and kidsKeysNowFamily.
 '
 ' THIS IS A PARENTAL CONTROL. A channel that cannot be read is a kid one (KidStatus.bs): held to PG.

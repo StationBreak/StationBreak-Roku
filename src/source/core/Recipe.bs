@@ -4,7 +4,7 @@
 ' REPRESENTATION. A Kotlin data class is an associative array built by a checked constructor (RecipeNew, LeftoversRecipeNew)
 ' that returns { ok: true, value } or { ok: false, reason } (RulesFieldOk / RulesFieldBad). The reason of a failed Kotlin `require`
 ' is the message word for word, and the checks run in the Kotlin's order, so the first problem is the one reported. An enum is its
-' lowerCamel name (a band is "kids", "general", "drama", "genre", "world" or "premium"; an ordering mode is a name of
+' lowerCamel name (a band is "kids", "family", "teen", "general", "drama", "genre", "world", "premium" or "seasonal"; an ordering mode is a name of
 ' RulesOrderingModeNames), compared with RulesStrEq, never `=`. A source is what RulesSources.bs builds, { kind, ... }.
 '
 ' Kotlin's types rule out a field of the wrong type or kind; BrightScript's do not, so the constructors first check the shape of
