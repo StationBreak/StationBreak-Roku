@@ -566,7 +566,6 @@ end function
 ' its text's width to measure it, and placed again after a short delay, as ChannelBanner does.
 sub showBandFlag(band as dynamic)
     m.bandTimer.control = "stop"
-    m.bandRoom = m.channelLine.width
     m.bandDot.visible = false
     m.bandFlag.visible = false
     if band = invalid then return
@@ -586,7 +585,7 @@ sub placeBandFlag(settled as boolean)
     width = m.channelLine.boundingRect().width
     if width <= 0 then return
     ' 20 px gap, 24 px to the label and the label's own 220.
-    room = m.bandRoom - 264
+    room = m.channelLineRoom - 264
     if width > room
         width = room
         if settled then m.channelLine.width = room
@@ -617,6 +616,8 @@ sub placeChannelMark(model as object, state as object, details as object)
     m.channelMark.visible = boxRow <> invalid
     lines = GuideDetailLines(shift)
     m.channelLine.translation = [lines.channelLine.x, m.channelLine.translation[1]]
+    ' Kept for the band flag, which frees the label's width to measure its text.
+    m.channelLineRoom = lines.channelLine.width
     m.channelLine.width = lines.channelLine.width
     m.detailTitle.translation = [lines.title.x, m.detailTitle.translation[1]]
     m.detailTitle.width = lines.title.width
