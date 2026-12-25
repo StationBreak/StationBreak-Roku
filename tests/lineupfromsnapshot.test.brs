@@ -237,6 +237,15 @@ sub testDayAndBudget(snapshot as object, nowMs as double)
     check("the offset counts", LineupDayStartMs(midnight + 12# * 3600000#, -300) = midnight + 11# * 3600000#)
     late = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { catalog: catalogOfKeys(["saturday-morning"]), timer: expiredTimer(), budgetMs: 0 })
     check("a spent day budget keeps the choice and builds no day", late.ok and late.value.stats.truncated and late.value.channels.count() = 0 and late.value.plan.on.count() = 1)
+    ' nowMs is in November: a Christmas channel the viewer switched on airs nothing.
+    seasonal = catalogOfKeys(["saturday-morning"])
+    recipe = {}
+    recipe.append(seasonal.recipes[0])
+    recipe.season = "christmas"
+    seasonal.recipes = [recipe]
+    switchedOn = [{ id: "starter:saturday-morning", state: "on", numberOverride: invalid }]
+    off = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { catalog: seasonal, choices: switchedOn })
+    check("out of season, a switched-on channel does not air", off.ok and off.value.channels.count() = 0 and off.value.plan.on.count() = 1)
 end sub
 
 sub testEmptyLineup()

@@ -481,6 +481,13 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
         end if
     end for
     if qualified.count() = 0
+        ' The planner answers nothing at all when the collection names fail: a refusal, not a small library.
+        collections = CollectionNamesOfSnapshot(snapshot)
+        if collections.doesExist("ok")
+            if not collections.ok
+                return RulesFieldBad("The collection names did not build")
+            end if
+        end if
         ' Whether the viewer switched off a channel that is on by default: an empty lineup is then not the library's doing alone.
         switchedOff = false
         for each recipe in catalog.recipes

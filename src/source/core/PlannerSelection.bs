@@ -4,9 +4,9 @@
 ' pinned, and what each one left off says. The FIRST CHOICE only: Roku stores no lineup, so every launch chooses afresh, with the
 ' viewer's stored channel choices applied (a channel they switched on is pinned, one they hid is left out). A stored "on" does
 ' not say whether they added the channel or only renumbered one the planner picked, so each is read as added (the reference's
-' ViewerChoice.Added): on, never ranked, taking none of the planner's places, and not gated by its season. So one the viewer only
-' renumbered costs no place, and a renumbered seasonal one stays on out of season, unlike the reference; telling them apart needs
-' a stored field (#259). A stored "shelf" (renumbered while off) is the reference's Kept: never switched on, but told why. Except
+' ViewerChoice.Added): on, never ranked, taking none of the planner's places, and not gated by its season here. So one the viewer only
+' renumbered costs no place, and a renumbered seasonal one stays listed as on out of season (LineupFromSnapshot airs it only in
+' season), unlike the reference; telling them apart needs a stored field (#259). A stored "shelf" (renumbered while off) is the reference's Kept: never switched on, but told why. Except
 ' a seasonal one in its season, which the reference's gate frees: it is picked like any other. The refresh of a stored lineup comes with #259 (docs/engine-catch-up.md).
 '
 ' `plan` is { snapshot, boundaryMs, utcOffsetMinutes, household, catalog } and optionally room (the planner's picks when absent) and tiers (PoolTierOf's map):
