@@ -1386,66 +1386,38 @@ function GuideHintBackPrograms() as string
     return "Right  Back to programmes"
 end function
 
-' Back's words on the sheet: the menu's Back exits, the Settings sheet's goes back to the menu.
-function GuideHintBackOfSheet(state as object) as string
-    if GuideSettingsOpen(state)
-        return "Back  Back to the menu"
+' The hint row's text. On a sheet (close is "") only what it says is joined, closer together, so it stays inside the sheet's 520 px.
+function GuideHintText(hints as object) as string
+    if hints.close <> ""
+        return hints.ok + "          " + hints.back + "          " + hints.close
     end if
-    return GuideHintBackExit()
+    if hints.ok = "" then return hints.back
+    return hints.ok + "    " + hints.back
+end function
+
+' A sheet's hints, as Fire's sheets draw them (GuideMenu.kt, GuideSettingsSheet.kt settingsHintOf): the menu says only what Back does,
+' a Settings row what OK does to it and "Back Close", and neither names the guide key.
+function GuideSheetHints(state as object) as object
+    if GuideUserGuideShown(state)
+        return { ok: "", back: "Back  Back to the menu", close: "" }
+    end if
+    if not GuideSettingsOpen(state)
+        return { ok: "", back: GuideHintBackExit(), close: "" }
+    end if
+    words = { channelChange: "Next", libraries: "Open", update: "Update", userGuide: "Open", signOut: "Sign out" }
+    hints = { ok: "", back: "Back  Close", close: "" }
+    item = GuideMenuItem(state)
+    for each name in words
+        if GuideStrEq(item, name) then hints.ok = "OK  " + words[name]
+    end for
+    return hints
 end function
 
 function GuideHints(model as object, state as object, playingChannelId as dynamic, nowMs as double) as object
+    if state.onMenu or GuideUserGuideShown(state)
+        return GuideSheetHints(state)
+    end if
     hints = { ok: "", back: GuideHintBackOpenMenu(), close: "*  Hide guide" }
-    if state.onMenu and GuideMenuItem(state) = "about"
-        hints.ok = "OK  About this channel"
-        hints.back = GuideHintBackOfSheet(state)
-        return hints
-    end if
-    if state.onMenu and GuideMenuItem(state) = "channels"
-        hints.ok = "OK  Channels"
-        hints.back = GuideHintBackOfSheet(state)
-        return hints
-    end if
-    if state.onMenu and GuideMenuItem(state) = "settings"
-        hints.ok = "OK  Settings"
-        hints.back = GuideHintBackOfSheet(state)
-        return hints
-    end if
-    if state.onMenu and GuideMenuItem(state) = "channelChange"
-        hints.ok = "OK  Change"
-        hints.back = GuideHintBackOfSheet(state)
-        return hints
-    end if
-    if state.onMenu and GuideMenuItem(state) = "libraries"
-        hints.ok = "OK  Libraries"
-        hints.back = GuideHintBackOfSheet(state)
-        return hints
-    end if
-    if state.onMenu and GuideMenuItem(state) = "update"
-        hints.ok = "OK  Update library"
-        hints.back = GuideHintBackOfSheet(state)
-        return hints
-    end if
-    if GuideUserGuideShown(state)
-        hints.ok = "OK  Back to the menu"
-        hints.back = "Back  Back to the menu"
-        return hints
-    end if
-    if state.onMenu and GuideMenuItem(state) = "userGuide"
-        hints.ok = "OK  User guide"
-        hints.back = GuideHintBackOfSheet(state)
-        return hints
-    end if
-    if state.onMenu and GuideMenuItem(state) = "signOut"
-        hints.ok = "OK  Sign out"
-        hints.back = GuideHintBackOfSheet(state)
-        return hints
-    end if
-    if state.onMenu
-        hints.ok = "OK  Exit live TV"
-        hints.back = GuideHintBackOfSheet(state)
-        return hints
-    end if
     if GuideIsOnChannel(state)
         ' Fire's backHintOf keys the "Back to programmes" words on the channel column alone; OK needs a cell to act on.
         hints.back = GuideHintBackPrograms()
