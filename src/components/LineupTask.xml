@@ -146,6 +146,7 @@
     <script type="text/brightscript" uri="pkg:/source/platform/RegistryBudget.bs" />
     <script type="text/brightscript" uri="pkg:/source/platform/HouseholdFlagStore.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/ViewerChoices.bs" />
+    <script type="text/brightscript" uri="pkg:/source/app/CustomChannels.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/StandInPool.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/LineupFromSnapshot.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/LineupKept.bs" />

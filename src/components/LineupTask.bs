@@ -44,12 +44,24 @@ sub build()
         choices = readChoices(source, serverId)
         account = { serverId: serverId, userId: choicesUserId(source) }
         ' "Use my collections" (#263), read on this thread too, and part of the cache key so a change rebuilds.
+        ' The viewer's own channels (#67): their stored text is part of both cache keys, so a change rebuilds.
+        custom = []
+        customText = ""
+        customKey = CustomChannelsKey(serverId, choicesUserId(source))
+        if customKey <> invalid
+            stored = AccountValuesOpen()
+            customText = stored.Read(customKey)
+            loaded = CustomChannelsRead(stored, serverId, choicesUserId(source))
+            if loaded.ok
+                custom = loaded.value
+            end if
+        end if
         household = HouseholdFlagRead(AccountValuesOpen(), serverId, choicesUserId(source))
         householdKey = "on"
         if not household
             householdKey = "off"
         end if
-        key = source + "|" + serverId + "|" + offset.toStr() + "|" + m.top.snapshotRevision.toStr() + "|" + m.top.userId + "|" + ViewerChoicesEncode(choices) + "|" + householdKey
+        key = source + "|" + serverId + "|" + offset.toStr() + "|" + m.top.snapshotRevision.toStr() + "|" + m.top.userId + "|" + ViewerChoicesEncode(choices) + "|" + householdKey + "|" + customText
         cached = m.top.cache
         if cacheHolds(cached, key, origin)
             reused = true
@@ -92,7 +104,7 @@ sub build()
             day = LineupBroadcastDay(nowMs, offset)
             if type(snapshot) = "roAssociativeArray"
                 version = CreateObject("roAppInfo").getVersion()
-                fingerprint = LineupKeptFingerprint(SnapshotCacheDeviceIo(), snapshot.contentDigest, version, serverId, choicesUserId(source), offset, ViewerChoicesEncode(choices), household)
+                fingerprint = LineupKeptFingerprint(SnapshotCacheDeviceIo(), snapshot.contentDigest, version, serverId, choicesUserId(source), offset, ViewerChoicesEncode(choices) + customText, household)
                 if fingerprint <> invalid
                     keptSection = CreateObject("roRegistrySection", LineupKeptSectionName())
                     known = LineupKeptRead(keptSection, fingerprint, day)
@@ -103,7 +115,7 @@ sub build()
                     end if
                 end if
             end if
-            made = LineupFromSnapshot(snapshot, serverId, nowMs, offset, { timer: clock, choices: choices, keep: fresh.channels, household: household, knownPlan: known, knownPools: knownPools, pools: pools })
+            made = LineupFromSnapshot(snapshot, serverId, nowMs, offset, { timer: clock, choices: choices, keep: fresh.channels, household: household, knownPlan: known, knownPools: knownPools, pools: pools, custom: custom })
             engineMs = JfDebugClockMs(engineClock)
             JfDebugTrace("ms:task:engine", invalid, engineMs)
             if not made.ok
