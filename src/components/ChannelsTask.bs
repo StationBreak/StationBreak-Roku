@@ -123,12 +123,7 @@ function channelsList(screen as object) as object
     at = {}
     at.SetModeCaseSensitive()
     group = ""
-    counts = {}
-    for each row in screen.rows
-        count = counts.lookup(row.group)
-        if count = invalid then count = 0
-        counts[row.group] = count + 1
-    end for
+    counts = ChannelsGroupCounts(screen.rows)
     for each row in screen.rows
         if row.group <> group
             group = row.group

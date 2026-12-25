@@ -612,6 +612,17 @@ function ChannelsGroupFlag(group as dynamic, count as integer) as string
     return UCase(ChannelsGroupTitle(group)) + " " + Chr(183) + " " + count.toStr()
 end function
 
+' How many rows each group holds, by group name.
+function ChannelsGroupCounts(rows as object) as object
+    counts = {}
+    for each row in rows
+        count = counts.lookup(row.group)
+        if count = invalid then count = 0
+        counts[row.group] = count + 1
+    end for
+    return counts
+end function
+
 ' The kids band, named as the band the numbers are actually checked against.
 function ChannelsKidsBandText() as string
     band = RecipeBandNumbers("kids")

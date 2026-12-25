@@ -658,6 +658,8 @@ sub ChannelsTestTexts()
     ChannelsCheckText(ChannelsGroupTitle("shelf"), "More channels", "the shelf group")
     ChannelsCheckText(ChannelsGroupTitle("off"), "Switched off", "the Off group")
     ChannelsCheckText(ChannelsGroupTitle("nope"), "", "an unknown group says nothing")
+    counts = ChannelsGroupCounts([{ group: "on" }, { group: "on" }, { group: "off" }])
+    ChannelsCheckText(counts.on.toStr() + " " + counts.off.toStr() + " " + counts.count().toStr(), "2 1 2", "each group's rows are counted")
     ChannelsCheckText(ChannelsGroupFlag("on", 12), "ON THE AIR " + Chr(183) + " 12", "a group flag is in capitals with its count")
 
     ChannelsCheckText(ChannelsKidsBandText(), "Numbers 1 to 99 are for Tots channels.", "the kids band message")
