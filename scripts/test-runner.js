@@ -2336,7 +2336,6 @@ section("4n11 draft rules", () => {
       [
         ...core,
         path.join(staging, "core", "ChannelDraft.brs"),
-        path.join(staging, "core", "ChannelBounds.brs"),
         path.join(staging, "core", "DraftRules.brs"),
         path.join(root, "tests", "draftrules.test.brs"),
       ],
