@@ -220,6 +220,7 @@ function CustomChannelsSaveWithChoices(section as object, serverId as dynamic, u
         if CustomChannelsWrite(section, serverId, userId, channels, budget) <> "" then return false
     end if
     if ViewerChoicesWrite(section, serverId, userId, choices, budget) then return true
-    if channels <> invalid then CustomChannelsWrite(section, serverId, userId, before, budget)
+    ' No budget: this puts back what was there before, which needs no reserve kept free. If it fails too, the new channels stay.
+    if channels <> invalid then CustomChannelsWrite(section, serverId, userId, before, invalid)
     return false
 end function
