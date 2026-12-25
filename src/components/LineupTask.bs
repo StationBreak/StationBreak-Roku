@@ -49,11 +49,13 @@ sub build()
         customText = ""
         customKey = CustomChannelsKey(serverId, choicesUserId(source))
         if customKey <> invalid
-            stored = AccountValuesOpen()
-            customText = stored.Read(customKey)
-            loaded = CustomChannelsRead(stored, serverId, choicesUserId(source))
-            if loaded.ok
-                custom = loaded.value
+            customText = AccountValuesOpen().Read(customKey)
+            ' A value that cannot be read airs nothing (and nothing writes over it).
+            if customText <> ""
+                loaded = CustomChannelsDecode(customText)
+                if loaded.ok
+                    custom = loaded.value
+                end if
             end if
         end if
         household = HouseholdFlagRead(AccountValuesOpen(), serverId, choicesUserId(source))
