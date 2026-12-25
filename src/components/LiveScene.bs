@@ -50,6 +50,10 @@ sub init()
     m.unreachableMessage = m.top.findNode("unreachableMessage")
     m.unreachableDetails = m.top.findNode("unreachableDetails")
     m.syncStan = m.top.findNode("syncStan")
+    m.cheer = m.top.findNode("cheer")
+    m.cheerStan = m.top.findNode("cheerStan")
+    m.cheerTimer = m.top.findNode("cheerTimer")
+    m.cheerTimer.observeField("fire", "endCheer")
     m.syncWalked = false
     m.firstSync = false
     m.failReason = ""
@@ -368,6 +372,7 @@ sub onLineup(event as object)
         if m.loadState <> "ready"
             ' The lineup is on air: the stay-current refresh starts counting from here.
             armRefresh()
+            if m.firstSync = true then showCheer()
             if m.refreshAtOnce
                 m.refreshAtOnce = false
                 ' The same gate as the timer's tick (session, ready, nothing running, the item count known).
@@ -723,6 +728,31 @@ sub hideSyncScreen()
 end sub
 
 ' OK on the Retry button: load again, as the scene's own OK key does for a failed load.
+' The account's first channels are on the air: Fire's cheer for 1.5 s, over the channel that is tuning beneath.
+sub showCheer()
+    m.firstSync = false
+    m.top.findNode("cheerTitle").text = FirstSyncDoneHeadline()
+    m.top.findNode("cheerLine").text = FirstSyncDoneLine()
+    m.cheerStan.cue = "firstSyncDone"
+    m.cheer.visible = true
+    m.cheerTimer.control = "start"
+end sub
+
+sub endCheer()
+    m.cheerTimer.control = "stop"
+    m.cheer.visible = false
+    m.cheerStan.cue = ""
+end sub
+
+' Any key during the cheer ends it and does nothing else (Fire's skipsCheer). True when the cheer took it.
+function cheerKey(press as boolean) as boolean
+    if not m.cheer.visible
+        return false
+    end if
+    if press then endCheer()
+    return true
+end function
+
 sub onSyncRetry()
     if m.mode = "session" and m.loadState = "failed"
         beginLibrary()
@@ -1755,6 +1785,7 @@ sub onSessionChanged()
 end sub
 
 sub endSession()
+    endCheer()
     standInClear()
     ' A deep link waiting for a lineup belongs to the session that ended: the next account starts without it.
     m.pendingLink = invalid
@@ -2550,6 +2581,7 @@ function onKeyEvent(key as string, press as boolean) as boolean
 end function
 
 function handleKey(key as string, press as boolean) as boolean
+    if cheerKey(press) then return true
     m.infoRightHeld = InfoPanelHeldAfter(m.infoRightHeld, key, press)
     ' A Back this screen took acts once: its repeats and its release are consumed (Fire's BackKey.kt).
     backStep = LiveBackStep(m.backHeld, key, press)

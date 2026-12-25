@@ -144,6 +144,19 @@
         <InfoPanel id="info" />
         <GuideOverlay id="guide" />
         <ChannelsOverlay id="channels" visible="false" />
+        <!-- The first sync's cheer (Fire's FirstSyncPhase.Done), over live TV for a moment; any key ends it. -->
+        <Group id="cheer" visible="false">
+            <Rectangle translation="[0, 0]" width="1920" height="1080" color="0x1C1B19FF" />
+            <Label id="cheerTitle" translation="[0, 400]" width="1920" height="96" color="0xF3EEE3FF" horizAlign="center" vertAlign="center">
+                <Font role="font" uri="pkg:/fonts/Manrope-SemiBold.ttf" size="48" />
+            </Label>
+            <Label id="cheerLine" translation="[0, 504]" width="1920" height="64" color="0xB3AB9DFF" horizAlign="center" vertAlign="center">
+                <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="32" />
+            </Label>
+            <Rectangle translation="[720, 600]" width="480" height="12" color="0xE8642CFF" />
+            <StanArtHost id="cheerStan" />
+        </Group>
+        <Timer id="cheerTimer" repeat="false" duration="1.5" />
         <Timer id="settleTimer" repeat="false" duration="0.4" />
         <Timer id="blockTimer" repeat="false" duration="1" />
         <Timer id="deadTimer" repeat="false" duration="3" />

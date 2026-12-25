@@ -154,3 +154,12 @@ function SyncScreenWhole(value as dynamic) as integer
     end if
     return 0
 end function
+
+' The moment between the first channel on the air and live TV. Fire: first_sync_done_headline and first_sync_done_second_line.
+function FirstSyncDoneHeadline() as string
+    return "Your library is ready"
+end function
+
+function FirstSyncDoneLine() as string
+    return "Tuning in…"
+end function
