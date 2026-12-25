@@ -280,7 +280,7 @@ end function
 ' settings. `chosen` is one entry of PlannerFirstLineup's `on`. Invalid when it cannot be worked out: a pool that cannot be is empty,
 ' never a looser one.
 ' `known` is this starter's kept pool, as indices into snapshot.items (LineupKept.bs): the pool is then not evaluated again.
-function LineupFromSnapshotStarter(chosen as object, snapshot as object, details as dynamic, household as boolean, catalog as object, tiers as object, known = invalid as dynamic) as dynamic
+function LineupFromSnapshotStarter(chosen as object, snapshot as object, details as dynamic, household as boolean, catalog as object, tiers as object, known = invalid as dynamic, index = invalid as dynamic) as dynamic
     channel = PlannerStarterChannel(chosen.id, chosen.recipe, chosen.number, chosen.rules)
     if channel = invalid
         return invalid
@@ -297,7 +297,7 @@ function LineupFromSnapshotStarter(chosen as object, snapshot as object, details
     rules.maxRating = ChannelCeilingOf(channel, catalog)
     poolItems = LineupFromSnapshotKeptPool(snapshot.items, known)
     if poolItems = invalid
-        pool = PoolEvaluateUnder(rules, snapshot, KidStatusBasePolicyOf(channel, catalog), tiers)
+        pool = PoolEvaluateUnder(rules, snapshot, KidStatusBasePolicyOf(channel, catalog), tiers, index)
         if not pool.ok
             return invalid
         end if
@@ -333,14 +333,14 @@ end function
 ' One of the viewer's own channels ready to air, as LineupFromSnapshotStarter: its own rules under the ceiling and the policy
 ' its number and rules give it. Their collections are the viewer's own choice, so "Use my collections" leaves them alone.
 ' Invalid when the channel is switched off, cannot be read, or cannot be worked out.
-function LineupFromSnapshotCustom(channel as object, snapshot as object, details as dynamic, catalog as object, tiers as object) as dynamic
+function LineupFromSnapshotCustom(channel as object, snapshot as object, details as dynamic, catalog as object, tiers as object, index = invalid as dynamic) as dynamic
     if not RulesStrEq(channel.state, "on") or not LineupSourceIs(channel.source, "custom")
         return invalid
     end if
     rules = {}
     rules.append(channel.source.rules)
     rules.maxRating = ChannelCeilingOf(channel, catalog)
-    pool = PoolEvaluateUnder(rules, snapshot, KidStatusBasePolicyOf(channel, catalog), tiers)
+    pool = PoolEvaluateUnder(rules, snapshot, KidStatusBasePolicyOf(channel, catalog), tiers, index)
     if not pool.ok
         return invalid
     end if
@@ -483,7 +483,9 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
     JfDebugTrace("ms:lineup:catalog", invalid, lapMs)
     details = snapshot.lookup("details")
 
-    ' 1: the planner's choice.
+    ' 1: the planner's choice. Its hold tiers and pool index serve the chosen starters' pools below too.
+    tiers = {}
+    index = PoolIndexNew(snapshot)
     lapAt = JfDebugClockMs(opts.timer)
     taken = []
     for each channel in opts.custom
@@ -491,14 +493,13 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
     end for
     plan = LineupFromSnapshotKeptPlan(opts.knownPlan, snapshot, serverId, utcOffsetMinutes, catalog)
     if plan = invalid
-        plan = PlannerFirstLineup({ snapshot: snapshot, serverId: serverId, utcOffsetMinutes: utcOffsetMinutes, boundaryMs: LineupDayStartMs(nowMs, utcOffsetMinutes), household: opts.household, catalog: catalog, choices: opts.choices, taken: taken })
+        plan = PlannerFirstLineup({ snapshot: snapshot, serverId: serverId, utcOffsetMinutes: utcOffsetMinutes, boundaryMs: LineupDayStartMs(nowMs, utcOffsetMinutes), household: opts.household, catalog: catalog, choices: opts.choices, taken: taken, tiers: tiers, index: index })
     end if
     lapMs = JfDebugClockMs(opts.timer) - lapAt
     lapCount = plan.on.count()
     JfDebugTrace("ms:lineup:candidates", invalid, lapMs)
     JfDebugTrace("n:lineup:candidates", invalid, lapCount)
     stats = { channels: 0, truncated: false, reasons: [] }
-    tiers = {}
     qualified = []
     for each chosen in plan.on
         ' A seasonal channel airs only in its season, one the viewer switched on included.
@@ -510,7 +511,7 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
         if opts.knownPools <> invalid
             known = opts.knownPools.lookup(chosen.recipe.number.toStr())
         end if
-        found = LineupFromSnapshotStarter(chosen, snapshot, details, opts.household, catalog, tiers, known)
+        found = LineupFromSnapshotStarter(chosen, snapshot, details, opts.household, catalog, tiers, known, index)
         if found <> invalid
             qualified.push(found)
         end if
@@ -519,7 +520,7 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
     custom = []
     if snapshot.items.count() > 0
         for each channel in opts.custom
-            found = LineupFromSnapshotCustom(channel, snapshot, details, catalog, tiers)
+            found = LineupFromSnapshotCustom(channel, snapshot, details, catalog, tiers, index)
             if found <> invalid
                 custom.push(found)
             end if
