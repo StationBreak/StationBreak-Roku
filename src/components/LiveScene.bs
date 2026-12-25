@@ -5,7 +5,8 @@
 '   picture:  Up = next higher channel, Down = next lower (wrapping, empty channels skipped; the reference's FlipOrder)
 '             OK = show the banner again
 '             Back = open the guide (the owner's decision in spec 17, P1; with the lineup not loaded yet Back is left to Roku)
-'             * (options) = toggle the guide (the reference's "Guide key", where a remote has one)
+'             * (options) is Roku's while the picture plays: certification 4.4 reserves it for system displays during video playback, so the press opens Roku's
+'             Options panel and never reaches this scene (#472). With no picture playing it opens the guide.
 '   guide:    arrows move, OK tunes the programme on air now and closes the guide, Back walks the ladder (to what is playing, to the
 '             Exit entry, only then Exit), * hides the guide. See GuideStateKey.
 ' Home always leaves the channel; that is Roku's.
