@@ -47,6 +47,12 @@
         <Label id="channelLine" translation="[96, 54]" width="700" height="44" color="0xB3AB9DFF">
             <Font role="font" uri="pkg:/fonts/Manrope-Regular.ttf" size="22" />
         </Label>
+        <!-- The number band's flag after the channel line (Fire's PanelBandFlag), placed once the line's width is known. -->
+        <Rectangle id="bandDot" translation="[0, 68]" width="12" height="12" color="0xB3AB9DFF" visible="false" />
+        <Label id="bandFlag" translation="[0, 54]" width="220" height="40" color="0xB3AB9DFF" vertAlign="center" visible="false">
+            <Font role="font" uri="pkg:/fonts/SpaceMono-Bold.ttf" size="20" />
+        </Label>
+        <Timer id="bandTimer" repeat="false" duration="0.06" />
         <Label id="clock" translation="[800, 54]" width="336" height="44" color="0xB3AB9DFF" horizAlign="right">
             <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="22" />
         </Label>

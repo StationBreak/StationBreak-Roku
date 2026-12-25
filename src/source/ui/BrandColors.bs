@@ -76,7 +76,7 @@ function BrandDarkGrey() as string
 end function
 
 ' The colour of a role in a theme ("Dark", or "Light": the stored values of ViewerPrefs "theme"), as Fire's GuideColors.Dark and .Light assign them (#300).
-' A spec is a role, with "/AA" after it for a translucent one ("page/E0"). The roles: page, card, sheet, line, sheetLine, track, text, secondary, accent, focusText, focusSecondary.
+' A spec is a role, with "/AA" after it for a translucent one ("page/E0"). The roles: page, card, sheet, line, sheetLine, track, text, secondary, accent, focusText, focusSecondary, and the number bands' accents bandTots, bandKids, bandTeens, bandAdults (Fire's BandColors.kt).
 ' Only the screens Fire themes use this: its live chrome over video (banner, transport strip) is always Dark (BannerTheme.kt).
 function BrandColor(spec as string, theme as string) as string
     parts = spec.Split("/")
@@ -91,9 +91,9 @@ end function
 
 function BrandRoles(theme as string) as object
     if theme = "Light"
-        roles = { page: BrandPaper(), card: BrandPaperEdge(), sheet: BrandPaperLift(), line: BrandPaperLine(), sheetLine: Left(BrandInk(), 8) + "33", track: BrandPaperTrack(), text: BrandInk(), secondary: BrandDarkGrey(), accent: BrandDeepOrange(), focusText: BrandCream(), focusSecondary: Left(BrandCream(), 8) + "F2" }
+        roles = { page: BrandPaper(), card: BrandPaperEdge(), sheet: BrandPaperLift(), line: BrandPaperLine(), sheetLine: Left(BrandInk(), 8) + "33", track: BrandPaperTrack(), text: BrandInk(), secondary: BrandDarkGrey(), accent: BrandDeepOrange(), focusText: BrandCream(), focusSecondary: Left(BrandCream(), 8) + "F2", bandTots: "0x2E8B57FF", bandKids: "0x1F6FB5FF", bandTeens: "0x6B4FB8FF", bandAdults: BrandDarkGrey() }
     else
-        roles = { page: BrandInk(), card: BrandPanel(), sheet: BrandPanel(), line: BrandLine(), sheetLine: BrandLine(), track: BrandLine(), text: BrandCream(), secondary: BrandMuted(), accent: BrandOrange(), focusText: BrandInk(), focusSecondary: BrandFocusSecondary() }
+        roles = { page: BrandInk(), card: BrandPanel(), sheet: BrandPanel(), line: BrandLine(), sheetLine: BrandLine(), track: BrandLine(), text: BrandCream(), secondary: BrandMuted(), accent: BrandOrange(), focusText: BrandInk(), focusSecondary: BrandFocusSecondary(), bandTots: "0x6FCF97FF", bandKids: "0x5AB0E8FF", bandTeens: "0xA98BE8FF", bandAdults: BrandMuted() }
     end if
     return roles
 end function

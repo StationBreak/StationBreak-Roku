@@ -79,3 +79,5 @@ Screenshots #269 still needs, each beside Fire's:
 - [ ] Banner: a slate or station break (no title); with the Subtitles chip row.
 - [ ] Pause and seek strip (PR 335).
 - [ ] Guide: grid, top panel, programme panel, channel column panel.
+
+Number bands (Fire's `GuideBands.kt`, `BandFlag.kt`): a tile carries its band's stripe (none for Adults), a rule marks where a band starts between visible rows, and the details panel's channel line ends with the flag ("TOTS · 1-33"). Roku's dot is a square.
