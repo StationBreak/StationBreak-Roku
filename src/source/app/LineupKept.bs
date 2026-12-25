@@ -3,7 +3,8 @@
 ' The channels the planner chose the last time the lineup was built, kept in the registry so a relaunch does not run the planner again (#259, #278). cachefs:/ loses
 ' the kept library to another app (device run on #259); the registry does not, and this is small. Only catalog NUMBERS and fixed reason words are kept.
 '
-' THE FINGERPRINT covers everything the choice depends on but the date: the app's version (catalog and rules), the library's content (SnapshotCacheContentDigest), the
+' THE FINGERPRINT covers everything the choice depends on but the date: the app's version (its rules), the starter catalog's version (a sideload can change the
+' catalog and keep the app's), the library's content (SnapshotCacheContentDigest), the
 ' server and user, the clock's offset, the viewer's channel choices and "Use my collections". The broadcast day is kept beside it, for the seasonal channels. Any
 ' difference is a miss. One slot: the last account and library.
 ' The value is "plan 1", the fingerprint, the day, the channels as "recipe:channel" and the shelf as "reason:recipe.recipe", one line each.
@@ -33,7 +34,7 @@ function LineupKeptFingerprint(io as object, content as dynamic, version as stri
     if not household
         collections = "off"
     end if
-    return io.digest([content, version, serverId, userId, offset.toStr(), collections, choicesText].join("|"))
+    return io.digest([content, version, StarterCatalogVersion().toStr(), serverId, userId, offset.toStr(), collections, choicesText].join("|"))
 end function
 
 ' The kept choice for `fingerprint` on broadcast day `day`, as LineupFromSnapshot's `plan`; invalid when none is kept for them.

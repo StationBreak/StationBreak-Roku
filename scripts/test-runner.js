@@ -3508,6 +3508,8 @@ jellyfinSection(
     "app/SnapshotCacheKept",
     "platform/SnapshotCacheFile",
     "platform/RegistryBudget",
+    "core/StarterCatalog",
+    "core/CatalogData",
     "app/LineupKept",
   ],
   "snapshotcache.test.brs",
