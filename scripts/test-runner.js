@@ -9114,11 +9114,11 @@ section("6q component script closure", () => {
   const panelNode = (id) =>
     new RegExp(`<[A-Za-z]+ id="${id}"[^>]*>`).exec(panelXml);
   record(
-    "the guide panel draws NOW at x 200 with the time line narrowed only on air, the bar only when the fields say so (clamped), and the three times from GuideDetailsFor, which is given the playing channel",
+    "the guide panel draws NOW before the facts on air, the bar only when the fields say so (clamped), and the three times from GuideDetailsFor, which is given the playing channel",
     /GuideDetailsFor\(model, state\.focus, nowMs, offset, m\.top\.playingChannelId\)/.test(
       panelCode,
     ) &&
-      /m\.nowLabel\.text = ""\s+m\.detailTime\.translation = \[96, 220\]\s+m\.detailTime\.width = 1040\s+if details\.onNow\s+m\.nowLabel\.text = "NOW"\s+m\.detailTime\.translation = \[200, 220\]\s+m\.detailTime\.width = 936\s+end if/.test(
+      /rows = GuidePanelRows\(details\.subtitle <> "", meta <> "", details\.onNow\)\s+m\.detailMeta\.text = meta\s+m\.nowLabel\.text = ""\s+metaX = 96\s+if details\.onNow\s+m\.nowLabel\.text = "NOW"\s+metaX = 200\s+end if/.test(
         panelCode,
       ) &&
       /m\.progressTrack\.visible = GuideHasProgress\(details\.progress\)\s+m\.progressFill\.visible = GuideHasProgress\(details\.progress\)\s+m\.progressFill\.width = GuideProgressWidth\(details\.progress, 1040\)/.test(
@@ -9130,7 +9130,7 @@ section("6q component script closure", () => {
       /translation="\[96, 220\]"[^>]*width="100"/.test(
         panelNode("nowLabel")?.[0] ?? "",
       ) &&
-      /translation="\[200, 220\]"[^>]*width="260"/.test(
+      /translation="\[96, 220\]"[^>]*width="360"/.test(
         panelNode("timeStart")?.[0] ?? "",
       ) &&
       /translation="\[96, 216\]"[^>]*width="1040" height="4"/.test(
@@ -9143,7 +9143,7 @@ section("6q component script closure", () => {
         panelNode("detailTime")?.[0] ?? "",
       ) &&
       ["timeLeft", "timeEnd"].every((id) => panelNode(id) !== null),
-    "the guide panel does not draw NOW (x 200, time line narrowed to 936 only on air), the clamped bar only when the fields say so, or the three times from GuideDetailsFor, or is not told the playing channel, or a node is not at its place",
+    "the guide panel does not draw NOW before the facts only on air, the clamped bar only when the fields say so, or the three times from GuideDetailsFor, or is not told the playing channel, or a node is not at its place",
   );
   // The first visit's note (item D4): the flag is taken once, by the scene's openFirstVisitGuide on the FIRST tune of a lineup (previous = invalid); nothing else calls FirstVisitTake; the overlay shows the note
   // in the panel's place and a press dismisses it, then does its job; the field is consumed on open.

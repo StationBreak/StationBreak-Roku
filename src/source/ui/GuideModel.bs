@@ -283,6 +283,38 @@ function GuideBannerSubtitle(info as object) as string
     return GuideEpisodeLine(info)
 end function
 
+' The panel's facts about a programme, as Fire's metaLine: a film's year and the runtime, joined by middle dots ("1984 · 1 h 32 min"),
+' or "" with neither. Fire's genres part is left out: the guide's items hold none.
+function GuideMetaLine(info as object) as string
+    parts = []
+    year = info.lookup("year")
+    if info.kind = "movie" and year <> invalid then parts.push(year.toStr())
+    runtimeMs = info.lookup("runtimeMs")
+    if runtimeMs <> invalid and runtimeMs >= 60000#
+        minutes = GuideFloorDiv(runtimeMs, 60000#)
+        hours = CInt(GuideFloorDiv(minutes, 60#))
+        rest = CInt(minutes) - hours * 60
+        if hours = 0
+            parts.push(rest.toStr() + " min")
+        else if rest = 0
+            parts.push(hours.toStr() + " h")
+        else
+            parts.push(hours.toStr() + " h " + rest.toStr() + " min")
+        end if
+    end if
+    return parts.join(" " + Chr(183) + " ")
+end function
+
+' Where the panel's rows go under the title, as Fire's column collapses an absent one: the NOW and facts row after the episode line (in its
+' place with none), then the progress bar, the time row and the overview from `top`.
+function GuidePanelRows(hasSubtitle as boolean, hasMeta as boolean, onNow as boolean) as object
+    metaY = 172
+    if hasSubtitle then metaY = 216
+    top = metaY
+    if hasMeta or onNow then top = metaY + 44
+    return { metaY: metaY, top: top }
+end function
+
 ' The display title: the series name for an episode of a known series, else the item's own title.
 function GuideDisplayTitle(info as object) as string
     if info.kind = "episode"
@@ -306,6 +338,7 @@ function GuideCellOf(segment as object, channelId as string, items as object, fr
     title = UCase(GuideOffAirText())
     subtitle = ""
     overview = ""
+    meta = ""
     if segment.isBreak
         ' A station break: drawn as a plate in the slate's style, with no item.
         kind = "break"
@@ -316,6 +349,7 @@ function GuideCellOf(segment as object, channelId as string, items as object, fr
             kind = "program"
             title = GuideDisplayTitle(info)
             subtitle = GuideEpisodeLine(info)
+            meta = GuideMetaLine(info)
             if GuideIsString(info.overview)
                 overview = info.overview
             end if
@@ -336,7 +370,8 @@ function GuideCellOf(segment as object, channelId as string, items as object, fr
         itemId: segment.itemId,
         title: title,
         subtitle: subtitle,
-        overview: overview
+        overview: overview,
+        meta: meta
     }
 end function
 
@@ -1798,7 +1833,7 @@ end function
 ' is "Station break" and its subtitle the meta line of what is up next (GuideUpNextLine).
 ' The panel's fields, empty: the text lines, `onNow` (the cell is on air now: Fire shows the NOW word), `progress` (0 to 1 for a programme on now, -1 for none: no bar) and the three-part time row of a programme on now (`timeStart`, `timeLeft`, `timeEnd`).
 function GuidePanelBlank() as object
-    return { title: "", subtitle: "", channelLine: "", timeLine: "", overview: "", onNow: false, progress: GuideNoProgress(), timeStart: "", timeLeft: "", timeEnd: "", itemId: "" }
+    return { title: "", subtitle: "", meta: "", channelLine: "", timeLine: "", overview: "", onNow: false, progress: GuideNoProgress(), timeStart: "", timeLeft: "", timeEnd: "", itemId: "" }
 end function
 
 ' The first visit's note (Fire's strings first_visit_title and first_visit_body; the guide shows it in the info panel's place until the first key press, #94).
@@ -1866,6 +1901,7 @@ function GuideDetailsFor(model as object, focus as dynamic, nowMs as double, utc
         details.subtitle = GuideUpNextLine(cell, utcOffsetMinutes)
     end if
     details.overview = cell.overview
+    details.meta = cell.meta
     ' The item the card describes: a programme's own, so the info panel asks the server about the item whose title it shows (never a break's, a slate's or a removed programme's).
     if cell.kind = "program" and GuideIsString(cell.itemId)
         details.itemId = cell.itemId

@@ -844,6 +844,14 @@ sub main()
     filmBanner = GuideBannerFor({ channels: [filmChannel], items: filmItems }, filmChannel, base + minutes(1340), -300)
     check("banner: a film's year takes the episode line's place", filmBanner.title = "A Film" and filmBanner.subtitle = "1984")
     check("banner: a film with no year has no second line, and an episode ignores a year", GuideBannerSubtitle({ kind: "movie", title: "A Film", year: invalid }) = "" and GuideBannerSubtitle({ kind: "episode", title: "Pilot", seriesName: "A Show", season: 1, episode: 1, year: 1984 }) = "S1 E1 " + Chr(183) + " Pilot")
+    ' The panel's facts line and row places (Fire's metaLine and PanelSlot order).
+    dot = " " + Chr(183) + " "
+    check("facts: a film's year and runtime", GuideMetaLine({ kind: "movie", year: 1984, runtimeMs: 5520000# }) = "1984" + dot + "1 h 32 min")
+    check("facts: an episode says its runtime only; whole hours and no runtime", GuideMetaLine({ kind: "episode", year: 1984, runtimeMs: 1320000# }) = "22 min" and GuideMetaLine({ kind: "movie", year: invalid, runtimeMs: 7200000# }) = "2 h" and GuideMetaLine({ kind: "movie", year: invalid, runtimeMs: 0# }) = "")
+    episodeRows = GuidePanelRows(true, true, true)
+    filmRows = GuidePanelRows(false, true, false)
+    bareRows = GuidePanelRows(true, false, false)
+    check("panel rows: the facts follow the episode line, take its place without one, and an absent row collapses", episodeRows.metaY = 216 and episodeRows.top = 260 and filmRows.metaY = 172 and filmRows.top = 216 and bareRows.top = 216)
     ' The row is placed over measured widths (Fire's BannerRow and MetaLine at 2 px a dp).
     widths = { number: 40, name: 500, label: 60, episode: 300, tail: 250 }
     named = GuideBannerLayout(widths, true, true, true)

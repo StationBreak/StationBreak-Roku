@@ -15,7 +15,7 @@ function GuideOverlayColours() as object
     return {
         scrimLeft: "page/F4", scrimTop: "page/F4", scrimRight: "page/F4", scrimBottom: "page/F4", frameTop: "text/80", frameBottom: "text/80",
         frameLeft: "text/80", frameRight: "text/80", channelLine: "secondary", clock: "secondary", detailTitle: "text", detailSubtitle: "text",
-        progressTrack: "track", progressFill: "accent", nowLabel: "accent", detailTime: "accent", timeStart: "secondary", timeLeft: "secondary",
+        progressTrack: "track", progressFill: "accent", nowLabel: "accent", detailMeta: "secondary", detailTime: "accent", timeStart: "secondary", timeLeft: "secondary",
         timeEnd: "secondary", detailOverview: "secondary", menuSheet: "sheet", menuEdge: "sheetLine", aboutRing: "accent", aboutChip: "sheet", aboutLabel: "text",
         channelsRing: "accent", channelsChip: "sheet", channelsLabel: "text", librariesRing: "accent", librariesChip: "sheet", librariesLabel: "text",
         settingsRing: "accent", settingsChip: "sheet", settingsLabel: "text", channelChangeRing: "accent", channelChangeChip: "sheet", channelChangeLabel: "text",
@@ -50,6 +50,7 @@ sub init()
     m.clock = m.top.findNode("clock")
     m.detailTitle = m.top.findNode("detailTitle")
     m.detailSubtitle = m.top.findNode("detailSubtitle")
+    m.detailMeta = m.top.findNode("detailMeta")
     m.detailTime = m.top.findNode("detailTime")
     m.nowLabel = m.top.findNode("nowLabel")
     m.progressTrack = m.top.findNode("progressTrack")
@@ -267,14 +268,25 @@ sub render()
     m.detailSubtitle.text = details.subtitle
     m.detailTime.text = details.timeLine
     ' Fire's panel: NOW for a cell on air, the progress bar and the start / minutes left / end row for a programme on now (GuideDetailsFor decides; nothing here).
+    meta = details.lookup("meta")
+    if meta = invalid then meta = ""
+    rows = GuidePanelRows(details.subtitle <> "", meta <> "", details.onNow)
+    m.detailMeta.text = meta
     m.nowLabel.text = ""
-    m.detailTime.translation = [96, 220]
-    m.detailTime.width = 1040
+    metaX = 96
     if details.onNow
         m.nowLabel.text = "NOW"
-        m.detailTime.translation = [200, 220]
-        m.detailTime.width = 936
+        metaX = 200
     end if
+    m.nowLabel.translation = [96, rows.metaY]
+    m.detailMeta.translation = [metaX, rows.metaY]
+    m.progressTrack.translation = [96, rows.top]
+    m.progressFill.translation = [96, rows.top]
+    m.detailTime.translation = [96, rows.top + 4]
+    m.timeStart.translation = [96, rows.top + 4]
+    m.timeLeft.translation = [460, rows.top + 4]
+    m.timeEnd.translation = [840, rows.top + 4]
+    m.detailOverview.translation = [96, rows.top + 58]
     m.progressTrack.visible = GuideHasProgress(details.progress)
     m.progressFill.visible = GuideHasProgress(details.progress)
     m.progressFill.width = GuideProgressWidth(details.progress, 1040)
