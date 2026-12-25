@@ -17,7 +17,7 @@
       view             what ChannelsOverlay draws (see channelsView in ChannelsTask.bs)
       effect           set once, when the screen closes: { kind: "close", watch (a channel ID or invalid), changed (the stored choices
                        changed: the lineup must be built again) }
-    The task writes the stored choices itself. NOTHING is printed.
+    The task writes the stored choices and the viewer's own channels itself. NOTHING is printed.
 -->
 <component name="ChannelsTask" extends="Task">
     <interface>
@@ -114,6 +114,7 @@
     <script type="text/brightscript" uri="pkg:/source/app/ViewerChoicesOrder.bs" />
     <script type="text/brightscript" uri="pkg:/source/platform/RegistryBudget.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/ViewerChoices.bs" />
+    <script type="text/brightscript" uri="pkg:/source/app/CustomChannels.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/ChannelsModel.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/ChannelMarks.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/ChannelsWindow.bs" />
