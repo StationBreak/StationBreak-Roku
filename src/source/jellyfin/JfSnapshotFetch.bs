@@ -124,6 +124,7 @@ end function
 
 ' Starts a listing walk: the page state, the first window.
 function JfSnapBeginPaging(state as object) as object
+    JfSnapWiden(state)
     state.page = { start: 0, total: invalid }
     return { startIndex: 0, limit: state.size }
 end function
@@ -133,10 +134,17 @@ end function
 function JfSnapAdvance(state as object, totalCount as dynamic, received as integer) as object
     page = state.page
     if page.start = 0
-        if totalCount = invalid
-            return JfFail("ServerError")
+        ' A real first page always has its total (JfCheckWindow); only a skipped first entry has none, and the walk then ends at the empty page.
+        page.total = JfMaxTotalItems()
+        if totalCount <> invalid
+            page.total = totalCount
         end if
-        page.total = totalCount
+    end if
+    ' The stretch that was narrowed to find a bad entry is behind: back to the library's page size.
+    if state.narrow <> invalid
+        if page.start + received >= state.narrow.stop
+            JfSnapWiden(state)
+        end if
     end if
     ' A library's series and items move while the server scans. As Fire's walk, a listing that got shorter (an empty later page) or longer
     ' (a last page past the first total) is finished, not failed; what was missed comes with the next refresh. The other listings stay exact.
@@ -159,6 +167,35 @@ function JfSnapAdvance(state as object, totalCount as dynamic, received as integ
     return following
 end function
 
+sub JfSnapWiden(state as object)
+    if state.narrow <> invalid
+        state.size = state.narrow.size
+        state.narrow = invalid
+    end if
+end sub
+
+' As Fire's page loop: a library page that will not decode is asked for again at half the size, down to the one entry at fault,
+' which is left out and counted with the other bad entries. An entry skipped this way has no id, so a refresh cannot remember it.
+function JfSnapBadPage(state as object) as object
+    if state.size > 1
+        if state.narrow = invalid
+            state.narrow = { size: state.size, stop: state.page.start + state.size }
+        end if
+        state.size = state.size \ 2
+        return JfSnapAskListing(state, { startIndex: state.page.start, limit: state.size })
+    end if
+    ' The one entry as an empty page with one skipped, so each listing's own handler counts it and moves on.
+    empty = { totalCount: invalid, series: [], items: [], skipped: 1, unread: [] }
+    if JfSame(state.phase, "series")
+        return JfSnapOnSeries(state, empty)
+    else if JfSame(state.phase, "items")
+        return JfSnapOnItems(state, empty)
+    else if JfSame(state.phase, "changedSeries")
+        return JfSnapOnChangedSeries(state, empty)
+    end if
+    return JfSnapOnChangedItems(state, empty)
+end function
+
 ' One bad entry must not stop a library (as Fire): the page parsers leave it out and say how many, and the walk fails only past JfSnapshotMaxSkipped() in all.
 function JfSnapSkip(state as object, page as object) as boolean
     state.skipped = state.skipped + page.skipped
@@ -178,7 +215,7 @@ function JfSnapDeclare(state as object, key as string, totalCount as dynamic) as
         return true
     end if
     if totalCount = invalid
-        return false
+        return true
     end if
     state[key] = state[key] + totalCount
     return state[key] <= JfMaxTotalItems()
@@ -196,7 +233,7 @@ function JfSnapshotStart(session as dynamic, choice as dynamic, kept = invalid a
     end if
     state = {
         phase: "libraries", userId: userId, choice: choice, requests: 0, libs: [], libIndex: 0, items: [], titles: {}, series: [], boxes: [], collections: [],
-        members: [], boxIndex: 0, hidden: [], hiddenIndex: 0, page: { start: 0, total: invalid }, size: JfMaxPageSize(), declaredItems: 0, declaredSeries: 0, skipped: 0, unread: {},
+        members: [], boxIndex: 0, hidden: [], hiddenIndex: 0, page: { start: 0, total: invalid }, size: JfMaxPageSize(), declaredItems: 0, declaredSeries: 0, skipped: 0, unread: {}, narrow: invalid,
         declaredCollections: 0, declaredMembers: 0, declaredChangedSeries: 0, declaredChangedItems: 0, bytes: 0, delta: invalid
     }
     if kept <> invalid and since <> invalid
@@ -247,6 +284,13 @@ function JfSnapStepOnce(state as dynamic, result as dynamic, bytes as dynamic) a
         if JfSame(result.reason, "ServerError") and state.size > 1 and JfSnapWalksLibrary(state.phase)
             state.size = state.size \ 2
             return JfSnapAskListing(state, { startIndex: state.page.start, limit: state.size })
+        end if
+        if JfIsTrue(result.badPage) and JfSnapWalksLibrary(state.phase)
+            return JfSnapBadPage(state)
+        end if
+        ' An id listing with a hole would read as a removal, so the full walk (which can leave the one entry out) reads it instead.
+        if JfIsTrue(result.badPage) and (JfSame(state.phase, "seriesIds") or JfSame(state.phase, "itemIds"))
+            return { kind: "rewalk" }
         end if
         if JfSame(state.phase, "members") and JfSnapOneBoxOnly(result.reason)
             return JfSnapSkipBox(state)
@@ -445,7 +489,10 @@ function JfSnapOnChangedSeries(state as object, value as dynamic) as object
     end if
     ' This listing's own total: the declared counters add up every library's.
     if state.page.start = 0
-        state.delta.listed = value.totalCount
+        state.delta.listed = 0
+        if value.totalCount <> invalid
+            state.delta.listed = value.totalCount
+        end if
     end if
     if not JfSnapSkip(state, value)
         return JfSnapFail(JfFail("NotJellyfin"))
@@ -480,7 +527,10 @@ function JfSnapOnChangedItems(state as object, value as dynamic) as object
     end if
     ' This listing's own total: the declared counters add up every library's.
     if state.page.start = 0
-        state.delta.listed = value.totalCount
+        state.delta.listed = 0
+        if value.totalCount <> invalid
+            state.delta.listed = value.totalCount
+        end if
     end if
     if not JfSnapSkip(state, value)
         return JfSnapFail(JfFail("NotJellyfin"))

@@ -376,6 +376,35 @@ sub movingLibraryTests()
     check("a refresh whose changed listing came back short walks in full", walkDelta(before.raw).kind = "rewalk")
 end sub
 
+' A page the server answers with something that is not JSON is narrowed to the entry at fault, which is left out.
+sub badPageTests()
+    for each spot in [1, 150, 210]
+        films = []
+        for n = 1 to 210
+            films.push(itemJson(numId("1", n), "Movie", ""))
+        end for
+        films[spot - 1] = "{`Id`:"
+        world([{ id: LIB1(), items: films, series: [] }], [], {})
+        r = walk(sessionOf())
+        check("an entry that will not decode (" + spot.toStr() + ") is left out alone", r.kind = "done" and r.snapshot.items.count() = 209)
+    end for
+    films = []
+    for n = 1 to 10
+        films.push(itemJson(numId("1", n), "Movie", ""))
+    end for
+    world([{ id: LIB1(), items: films, series: [] }], [], {})
+    before = walk(sessionOf())
+    films[0] = "{`Id`:"
+    world([{ id: LIB1(), items: films, series: [] }], [], {})
+    check("refresh: an entry that will not decode hands over to the full walk", walkDelta(before.raw).kind = "rewalk")
+    films = []
+    for n = 1 to 60
+        films.push("{`Id`:")
+    end for
+    world([{ id: LIB1(), items: films, series: [] }], [], {})
+    check("a library of pages that will not decode still fails NotJellyfin", failedWith(walk(sessionOf()), "NotJellyfin"))
+end sub
+
 sub refreshTests()
     sh = id32("5")
     films = [itemJson(id32("1"), "Movie", ""), itemJson(id32("2"), "Movie", ""), itemJson(id32("3"), "Episode", ",`SeriesId`:`" + sh + "`")]
@@ -930,6 +959,7 @@ sub main()
 
     pageSizeTests()
     movingLibraryTests()
+    badPageTests()
     brokenCollectionTests()
     collectionListingTests()
     refreshTests()
