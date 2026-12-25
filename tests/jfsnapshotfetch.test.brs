@@ -442,7 +442,7 @@ sub badPageTests()
         m.changed = [numId("1", 1), numId("1", 3), id32("a"), id32("b")]
         m.badChanged = bad
         r = walkDelta(before.raw)
-        check("refresh: a changed entry that will not decode is skipped, not failed", r.kind = "done" or r.kind = "rewalk")
+        check("refresh: a changed entry that will not decode hands over to the full walk", r.kind = "rewalk")
     end for
     m.badChanged = invalid
     films = []
