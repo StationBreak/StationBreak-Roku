@@ -595,6 +595,11 @@ sub ChannelsTestProperties(catalog as object)
     ChannelsCheckText(ChannelPropertiesKindText({ kind: "unusable" }), "Can't be read", "an unreadable channel says so")
     recipe = { personality: "Synthetic cartoons.", sources: [{ kind: "genre", name: "Animation" }, { kind: "tag", name: "cartoon" }, { kind: "yearRange", from: 1980, to: 1989 }], exclusions: [{ kind: "genre", name: "Anime" }], theme: { anchors: [{ kind: "collection", match: { name: "Synthetic Set" } }] } }
     ChannelsCheckText(ChannelPropertiesPlays(recipe, "starter", "PG").join("|"), "Genres: Animation|Tags: cartoon|Years: 1980 to 1989|Always: Synthetic Set|Never: Anime, Anything rated above PG", "what it plays lists the recipe by kind, in Fire's order")
+    day = "  " + Chr(183) + "  New day at 06:00"
+    ChannelsCheckText(ChannelPropertiesRuns({}), "Order: Shuffle" + day, "a recipe naming no order is shuffled")
+    ChannelsCheckText(ChannelPropertiesRuns({ ordering: "randomInOrder" }), "Order: Shows in turn, in order" + day, "a named order says Fire's words")
+    ChannelsCheckText(ChannelPropertiesRuns({ ordering: "rotation", theme: {} }), "Order: Programmed" + day, "a themed recipe is curated")
+    ChannelsCheckText(ChannelPropertiesRuns(invalid), "", "no rules, no How it runs")
     ChannelsCheckText(ChannelPropertiesPlays(invalid, "leftovers", invalid).join("|"), "Plays what has no channel of its own", "a leftovers channel says Fire's sentence")
     ChannelsCheckText(ChannelPropertiesPersonality(recipe), Chr(8220) + "Synthetic cartoons." + Chr(8221), "the recipe's line is quoted")
     ChannelsCheckText(ChannelPropertiesPersonality(invalid), "", "no recipe, no line")
