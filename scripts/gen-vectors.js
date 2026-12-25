@@ -1084,10 +1084,8 @@ function generateLineupLeaves() {
     cap: kotlinNumber(defaults, "CAP"),
     plannerPicks: kotlinNumber(defaults, "PLANNER_PICKS"),
     keeperCopies: kotlinNumber(defaults, "KEEPER_COPIES"),
-    finalise: kotlinNumber(defaults, "FINALISE_THRESHOLD"),
     dayStart: kotlinText(defaults, "DAY_START"),
     custom: kotlinRange(defaults, "CUSTOM_NUMBERS"),
-    reserved: kotlinRange(defaults, "RESERVED_NUMBERS"),
     genres: kotlinStrings(
       lineup("TmdbGenres.kt"),
       "val TMDB_GENRES",
@@ -1143,13 +1141,9 @@ function generateLineupLeaves() {
     "function RefCap() as integer",
     `    return ${whole(facts.cap)}`,
     "end function",
-    "function RefFinaliseThreshold() as integer",
-    `    return ${whole(facts.finalise)}`,
-    "end function",
   );
   text("RefDayStart", facts.dayStart);
   pair("RefCustomNumbers", facts.custom);
-  pair("RefReservedNumbers", facts.reserved);
   array("RefTmdbGenres", facts.genres);
   text("RefServerSuffix", facts.suffix);
   array(

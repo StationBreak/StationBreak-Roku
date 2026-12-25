@@ -13,7 +13,7 @@
 ' StarterCatalogBuild() builds without the cache, for tests and timing.
 '
 ' A catalog is { version, recipes, leftovers, retiredNumbers, retiredKeys,
-' everKidSafeKeys }: the StarterCatalogView of the Kotlin (recipes and leftovers are what RecipeNew and LeftoversRecipeNew give;
+' kidsKeysNowFamily, everKidSafeKeys }: the StarterCatalogView of the Kotlin (recipes and leftovers are what RecipeNew and LeftoversRecipeNew give;
 ' retiredNumbers is a list of whole numbers, retiredKeys and everKidSafeKeys lists of text, compared with RulesNameIn, never as
 ' associative-array keys). A build returns { ok: true, value: catalog } or { ok: false, reason } naming the recipe that failed.
 
@@ -124,25 +124,28 @@ function CatalogThemeOf(spec as object) as object
         end if
         studios.push(matcher.value)
     end for
-    return ThemeNew(anchors, studios, spec.lookup("format"), CatalogFlagOf(spec, "animeOnly"))
+    keptOut = []
+    for each entry in CatalogListOf(spec, "keepOutTitles")
+        matcher = MatcherOf(entry[0], entry[1])
+        if not matcher.ok
+            return matcher
+        end if
+        keptOut.push(matcher.value)
+    end for
+    return ThemeNew(anchors, studios, spec.lookup("format"), CatalogFlagOf(spec, "animeOnly"), CatalogFlagOf(spec, "adultSignalOnGenreEntry"), keptOut)
 end function
 
 ' What the Kotlin recipe() helper leaves out of a recipe (catalog 3): nothing in the Kids band; the kids' genres for an anime-only
 ' or opt-in recipe; the kids' genres and the anime genre and tag for every other. The lists are built once and shared.
-function CatalogExclusionsOf(band as string, animeOnly as boolean, optIn as boolean, kidsGenres as object, animeSources as object) as object
-    if RulesStrEq(band, "kids")
-        return []
-    end if
-    if animeOnly or optIn
-        return kidsGenres
-    end if
+function CatalogExclusionsOf(band as string, plain as boolean, animeOnly as boolean, optIn as boolean, kidsGenres as object, animeSources as object, alsoOut as object) as object
     out = []
-    for each source in kidsGenres
-        out.push(source)
-    end for
-    for each source in animeSources
-        out.push(source)
-    end for
+    if not (RulesStrEq(band, "kids") or plain)
+        out.append(kidsGenres)
+        if not (animeOnly or optIn)
+            out.append(animeSources)
+        end if
+    end if
+    out.append(alsoOut)
     return out
 end function
 
@@ -168,6 +171,10 @@ function CatalogRecipeOf(spec as object, shared as object) as object
     end if
     animeOnly = CatalogFlagOf(spec, "animeOnly")
     optIn = CatalogFlagOf(spec, "optIn")
+    alsoOut = CatalogSourcesOf(CatalogListOf(spec, "alsoOut"))
+    if not alsoOut.ok
+        return alsoOut
+    end if
     return RecipeNew({
         key: spec.key,
         name: spec.name,
@@ -176,7 +183,8 @@ function CatalogRecipeOf(spec as object, shared as object) as object
         number: spec.number,
         optIn: optIn,
         sources: sources.value,
-        exclusions: CatalogExclusionsOf(spec.band, animeOnly, optIn, shared.kidsGenres, shared.animeSources),
+        exclusions: CatalogExclusionsOf(spec.band, CatalogFlagOf(spec, "plain"), animeOnly, optIn, shared.kidsGenres, shared.animeSources, alsoOut.value),
+        season: spec.lookup("season"),
         maxRating: spec.lookup("rating"),
         ordering: "curated",
         collectionHints: [],
@@ -226,20 +234,20 @@ function CatalogLeftoversOf(specs as object) as object
     return RulesFieldOk(leftovers)
 end function
 
-' Every recipe and leftovers key that has ever been kid-safe (a ceiling of PG or lower) in a released catalog, retired or not
-' (EVER_KID_SAFE_KEYS), each once: this catalog's kid-safe recipes, the retired kid-safe keys, then the leftovers with a ceiling.
-function CatalogEverKidSafeKeys(recipes as object, retiredKidSafe as object, leftovers as object) as object
+' Every recipe and leftovers key that has ever been kid-safe in a released catalog, retired or not (EVER_KID_SAFE_KEYS), each
+' once: this catalog's kid-safe recipes, the kid keys that are Family recipes now, the retired kid-safe keys, then the Kids band's
+' leftovers.
+function CatalogEverKidSafeKeys(recipes as object, nowFamily as object, retiredKidSafe as object, leftovers as object) as object
     keys = []
     for each recipe in recipes
         if recipe.kidSafe
             keys.push(recipe.key)
         end if
     end for
-    for each key in retiredKidSafe
-        keys.push(key)
-    end for
+    keys.append(nowFamily)
+    keys.append(retiredKidSafe)
     for each leftover in leftovers
-        if leftover.maxRating <> invalid
+        if LineupInRange(RecipeBandNumbers("kids"), leftover.number)
             keys.push(leftover.key)
         end if
     end for
@@ -265,13 +273,15 @@ function StarterCatalogBuild() as object
         return leftovers
     end if
     retiredKidSafe = CatalogDataRetiredKidSafeKeys()
+    nowFamily = CatalogDataKidsKeysNowFamily()
     return RulesFieldOk({
         version: StarterCatalogVersion(),
         recipes: recipes,
         leftovers: leftovers.value,
         retiredNumbers: CatalogDataRetiredNumbers(),
         retiredKeys: CatalogDataRetiredKeys(),
-        everKidSafeKeys: CatalogEverKidSafeKeys(recipes, retiredKidSafe, leftovers.value)
+        kidsKeysNowFamily: nowFamily,
+        everKidSafeKeys: CatalogEverKidSafeKeys(recipes, nowFamily, retiredKidSafe, leftovers.value)
     })
 end function
 

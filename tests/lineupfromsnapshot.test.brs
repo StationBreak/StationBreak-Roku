@@ -71,6 +71,30 @@ function expiredTimer() as object
     end function }
 end function
 
+' The shipped catalog cut to the recipes of `keys`: the planner resolves every recipe, which takes minutes headless.
+function catalogOfKeys(keys as object) as object
+    full = StarterCatalog().value
+    out = {}
+    out.append(full)
+    out.recipes = []
+    for each key in keys
+        out.recipes.push(StarterCatalogRecipe(full, key))
+    end for
+    return out
+end function
+
+' The starter of `recipe` as the lineup builds it, or invalid.
+function starterFor(snapshot as object, recipe as object, household as boolean) as dynamic
+    collections = CollectionNamesOfSnapshot(snapshot).value
+    resolved = RecipeResolverResolve(recipe, SyntheticServerId(), -300, collections, LibraryNamesNew(snapshot, collections))
+    if not resolved.ok
+        check(recipe.key + " resolves: " + resolved.reason, false)
+        return invalid
+    end if
+    chosen = { id: LineupStarterId(recipe.key), recipe: recipe, number: recipe.number, rules: resolved.value }
+    return LineupFromSnapshotStarter(chosen, snapshot, snapshot.details, household, StarterCatalog().value, {})
+end function
+
 sub testSnapshot()
     built = SyntheticSnapshotOf()
     check("the synthetic snapshot builds", built.ok)
@@ -157,8 +181,6 @@ sub testRefusals()
     check("a server ID that is not an ID is refused", not LineupFromSnapshot(snapshot, "not-an-id", nowMs, -300, invalid).ok)
     check("a server ID that is not text is refused", not LineupFromSnapshot(snapshot, 5, nowMs, -300, invalid).ok)
     check("an offset out of range is refused", not LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, 2000, invalid).ok)
-    late = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { timer: expiredTimer(), budgetMs: 1 })
-    check("a spent time budget before the lineup is chosen is a refusal, not an empty lineup", not late.ok)
 end sub
 
 ' "Use my collections" (#263): the `household` option, default on; off drops a starter's household-only collection sources, and a starter with none left airs nothing.
@@ -167,8 +189,6 @@ sub testHousehold()
     check("household: the option can switch it off", LineupFromSnapshotOptions({ household: false }).household = false)
     snapshot = SyntheticSnapshotOf().value
     catalog = StarterCatalog().value
-    collections = CollectionNamesOfSnapshot(snapshot).value
-    names = LibraryNamesNew(snapshot, collections)
     base = StarterCatalogRecipe(catalog, "saturday-morning")
     ' A copy: the catalog may hand out the same recipe to every test, and this one changes its sources.
     recipe = {}
@@ -178,59 +198,75 @@ sub testHousehold()
     snapshot.collections[mine] = { id: mine, name: "Family Movie Night", movies: [], episodes: [], series: [], seasons: [] }
     snapshot.collections[served] = { id: served, name: "Box Set Collection", movies: [], episodes: [], series: [], seasons: [] }
     recipe.sources = [{ kind: "collection", id: mine, extras: [] }]
-    kept = LineupFromSnapshotQualifyOr(recipe, SyntheticServerId(), -300, collections, names, snapshot, snapshot.details, true, true)
-    check("household on: a household collection source stays", type(kept) = "roAssociativeArray" and kept.rules.sources.count() = 1)
-    gone = LineupFromSnapshotQualifyOr(recipe, SyntheticServerId(), -300, collections, names, snapshot, snapshot.details, true, false)
-    check("household off: a starter whose only source is a household collection airs nothing", gone = invalid)
+    kept = starterFor(snapshot, recipe, true)
+    check("household on: a starter with a household collection source is built", type(kept) = "roAssociativeArray")
+    check("household off: a starter whose only source is a household collection airs nothing", starterFor(snapshot, recipe, false) = invalid)
     recipe.sources = [{ kind: "collection", id: served, extras: [] }]
-    stays = LineupFromSnapshotQualifyOr(recipe, SyntheticServerId(), -300, collections, names, snapshot, snapshot.details, true, false)
-    check("household off: a server's own collection source stays", type(stays) = "roAssociativeArray" and stays.rules.sources.count() = 1)
+    check("household off: a server's own collection source stays", type(starterFor(snapshot, recipe, false)) = "roAssociativeArray")
 end sub
 
-sub testCandidateCap()
-    snapshot = SyntheticSnapshotOf().value
-    nowMs = 1762578000000# + 80220000#
-    made = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { maxCandidates: 3 })
-    check("three candidates: ok", made.ok)
-    check("three were looked at", made.value.stats.considered = 3)
-    check("fewer than the threshold qualify, so nothing is on", made.value.channels.count() = 0 and made.value.items.count() = 0)
-    check("the candidate cap is the reason", hasReason(made.value.stats, "candidate cap"))
-    check("the finalise threshold is the other", hasReason(made.value.stats, "fewer than the finalise threshold qualify"))
-    check("an empty lineup with nothing switched off: too small", made.value.tooSmall = true)
-    ' The kept thin starters (LineupKept.bs) are not worked out again and the answer is the same.
-    known = {}
-    for each number in made.value.stats.thinNumbers
-        known[number.toStr()] = true
-    end for
-    again = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { maxCandidates: 3, knownThin: known })
-    check("known thin starters: same answer", again.ok and known.count() > 0 and FormatJson(again.value.stats) = FormatJson(made.value.stats) and FormatJson(again.value.thin) = FormatJson(made.value.thin))
-    ' Skipping is by the list, not by looking: a number on it is left out though it would qualify.
+' A kept choice and kept pools (LineupKept.bs) give the same lineup without the planner or the pool walk.
+sub testKept(snapshot as object, nowMs as double)
+    catalog = catalogOfKeys(["saturday-morning", "rabbit-ears", "backyard-fort"])
     pools = {}
     keptPools = {}
-    all = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { pools: pools, keep: keptPools }).value
-    skip = {}
-    skip[all.channels[0].number.toStr()] = true
-    less = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { knownThin: skip }).value
-    check("a known thin number is not worked out", less.channels[0].number <> all.channels[0].number)
-    ' Kept pools (LineupKept.bs): the same lineup without evaluating them again. FormatJson answers "" for a value it cannot write, so each text is checked to be there.
+    first = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { catalog: catalog, pools: pools, keep: keptPools }).value
+    check("kept: there are channels to compare", first.channels.count() > 0 and pools.count() = first.channels.count())
     keptAgain = {}
-    second = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { knownPools: ParseJson(FormatJson(pools)), keep: keptAgain }).value
-    check("kept pools: one per qualifying starter", pools.count() = all.stats.qualifying and all.stats.qualifying > 0)
-    for each part in ["channels", "items", "stats"]
-        check("kept pools: same " + part, FormatJson(all[part]) <> "" and FormatJson(second[part]) = FormatJson(all[part]))
+    second = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { catalog: catalog, knownPlan: first.plan, knownPools: ParseJson(FormatJson(pools)), keep: keptAgain }).value
+    ' FormatJson answers "" for a value it cannot write, so each text is checked to be there.
+    for each part in ["channels", "items", "stats", "plan"]
+        check("kept: same " + part, FormatJson(first[part]) <> "" and FormatJson(second[part]) = FormatJson(first[part]))
     end for
-    check("kept pools: the stand-in's pools are the same", keptIds(keptPools) <> "" and keptIds(keptAgain) = keptIds(keptPools))
+    check("kept: same shelf", second.shelf.count() = first.shelf.count() and second.shelf["starter:backyard-fort"] = first.shelf["starter:backyard-fort"])
+    check("kept: the stand-in's pools are the same", keptIds(keptPools) <> "" and keptIds(keptAgain) = keptIds(keptPools))
+    ' A choice that does not fit is not used: an unknown recipe, and a grown-up channel kept in the Tots band.
+    for each bad in [{ on: [[9999, 9999]], shelf: {} }, { on: [[catalog.recipes[1].number, 5]], shelf: {} }, "plan"]
+        check("kept: a choice that does not fit runs the planner", LineupFromSnapshotKeptPlan(bad, snapshot, SyntheticServerId(), -300, catalog) = invalid)
+    end for
     for each bad in [[-1], [snapshot.items.count()], ["0"], [1.5], "0", invalid]
         check("kept pools: a list that does not fit is worked out again " + FormatJson(bad), LineupFromSnapshotKeptPool(snapshot.items, bad) = invalid)
     end for
-    check("kept pools: a list that fits names the items", LineupFromSnapshotKeptPool(snapshot.items, [1, 0])[0].id = snapshot.items[1].id)
+end sub
+
+' Between midnight and 06:00 it is still the day before's broadcast day, and the budget bounds only the days.
+sub testDayAndBudget(snapshot as object, nowMs as double)
+    midnight = 1762646400000#
+    check("03:00 is the day before", LineupBroadcastDay(midnight + 3# * 3600000#, 0) = LineupBroadcastDay(midnight - 3600000#, 0))
+    check("06:00 starts the day", LineupDayStartMs(midnight + 6# * 3600000#, 0) = midnight + 6# * 3600000#)
+    check("the offset counts", LineupDayStartMs(midnight + 12# * 3600000#, -300) = midnight + 11# * 3600000#)
+    late = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { catalog: catalogOfKeys(["saturday-morning"]), timer: expiredTimer(), budgetMs: 0 })
+    check("a spent day budget keeps the choice and builds no day", late.ok and late.value.stats.truncated and late.value.channels.count() = 0 and late.value.plan.on.count() = 1)
+    ' nowMs is in November: a Christmas channel the viewer switched on airs nothing.
+    seasonal = catalogOfKeys(["saturday-morning"])
+    recipe = {}
+    recipe.append(seasonal.recipes[0])
+    recipe.season = "christmas"
+    seasonal.recipes = [recipe]
+    switchedOn = [{ id: "starter:saturday-morning", state: "on", numberOverride: invalid }]
+    off = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { catalog: seasonal, choices: switchedOn })
+    check("out of season, a switched-on channel does not air", off.ok and off.value.channels.count() = 0 and off.value.plan.on.count() = 1)
+end sub
+
+sub testEmptyLineup()
+    snapshot = SyntheticSnapshotOf().value
+    nowMs = 1762578000000# + 80220000#
+    ' Backyard Fort is too thin over this library, so a catalog of it (and two channels to switch off) has nothing to air.
+    catalog = catalogOfKeys(["backyard-fort", "saturday-morning", "after-hours"])
+    none = [{ id: "starter:saturday-morning", state: "shelf", numberOverride: invalid }]
+    made = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { catalog: catalog, choices: none })
+    check("nothing qualifies: ok, no channel", made.ok and made.value.channels.count() = 0 and made.value.items.count() = 0)
+    check("an empty lineup with nothing switched off: too small", made.value.tooSmall = true)
+    check("the thin starter says why", made.value.shelf["starter:backyard-fort"] <> invalid)
+    testKept(snapshot, nowMs)
+    testDayAndBudget(snapshot, nowMs)
     hidden = [{ id: "starter:saturday-morning", state: "userHidden", numberOverride: invalid }]
-    made = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { maxCandidates: 3, choices: hidden })
+    made = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { catalog: catalog, choices: hidden })
     check("an empty lineup with a channel switched off: not said to be too small", made.ok and made.value.tooSmall = false)
-    hidden = [{ id: "starter:after-hours", state: "userHidden", numberOverride: invalid }]
-    made = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { maxCandidates: 3, choices: hidden })
+    hidden = [none[0], { id: "starter:after-hours", state: "userHidden", numberOverride: invalid }]
+    made = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { catalog: catalog, choices: hidden })
     check("an opt-in channel switched off changes nothing", made.ok and made.value.tooSmall = true)
-    made = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { maxCandidates: 3, household: false })
+    made = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { catalog: catalog, choices: none, household: false })
     check("an empty lineup with the household's collections off: not said to be too small", made.ok and made.value.tooSmall = false)
 end sub
 
@@ -241,9 +277,9 @@ sub testOneStarter()
     collections = CollectionNamesOfSnapshot(snapshot).value
     names = LibraryNamesNew(snapshot, collections)
     recipe = StarterCatalogRecipe(catalog, "saturday-morning")
-    found = LineupFromSnapshotQualify(recipe, SyntheticServerId(), -300, collections, names, snapshot, snapshot.details)
-    check("a kid starter qualifies over the synthetic library", type(found) = "roAssociativeArray")
-    again = LineupFromSnapshotQualify(recipe, SyntheticServerId(), -300, collections, names, snapshot, snapshot.details)
+    found = starterFor(snapshot, recipe, true)
+    check("a kid starter is built over the synthetic library", type(found) = "roAssociativeArray")
+    again = starterFor(snapshot, recipe, true)
     check("determinism: the same starter, the same day items", FormatJson(found.dayItems) = FormatJson(again.dayItems))
     settings = found.settings
     ' 2025-11-09 03:10 local (UTC-5): the guide window (03:00 to 10:00) crosses the 06:00 broadcast-day start, so two days.
@@ -285,42 +321,6 @@ sub testOneStarter()
     check("at most 3 programmes a day are kept", programmes <= 6)
 end sub
 
-' Catalog 5's qualifying bar: Couch Talk is the catalog's single lane for the Talk genre (a niche recipe), and the synthetic library gives its pool
-' a little under 12 airable hours, more than the niche bar's 6. It qualifies; the same recipe with the standard bar does not.
-sub testQualifyingBar()
-    snapshot = SyntheticSnapshotOf().value
-    catalog = StarterCatalog().value
-    collections = CollectionNamesOfSnapshot(snapshot).value
-    names = LibraryNamesNew(snapshot, collections)
-    niche = StarterCatalogRecipe(catalog, "couch-talk")
-    check("Couch Talk carries the niche bar", niche.qualifyingBar = "niche")
-    check("a niche recipe qualifies on 6 airable hours", type(LineupFromSnapshotQualify(niche, SyntheticServerId(), -300, collections, names, snapshot, snapshot.details)) = "roAssociativeArray")
-    standard = {}
-    for each key in niche
-        standard[key] = niche[key]
-    end for
-    standard.qualifyingBar = "standard"
-    check("the same recipe with the standard bar does not", type(LineupFromSnapshotQualify(standard, SyntheticServerId(), -300, collections, names, snapshot, snapshot.details)) <> "roAssociativeArray")
-    unknown = {}
-    for each key in niche
-        unknown[key] = niche[key]
-    end for
-    unknown.qualifyingBar = "Niche"
-
-    check("an unknown bar is never a lower one", type(LineupFromSnapshotQualify(unknown, SyntheticServerId(), -300, collections, names, snapshot, snapshot.details)) <> "roAssociativeArray")
-    ' Defence in depth: a kid recipe is held to the standard bar even if a hand-built recipe says niche.
-    kid = StarterCatalogRecipe(catalog, "saturday-morning")
-    handBuilt = {}
-    for each key in kid
-        handBuilt[key] = kid[key]
-    end for
-    handBuilt.qualifyingBar = "niche"
-    check("a kid recipe that says niche is held to the standard bar", LineupFromSnapshotBarOf(handBuilt) = "standard")
-    check("a recipe with no kidSafe answer is held to the standard bar", LineupFromSnapshotBarOf({ qualifyingBar: "niche" }) = "standard")
-    check("a grown-up niche recipe keeps its bar", LineupFromSnapshotBarOf(niche) = "niche")
-    check("a grown-up standard recipe keeps its bar", LineupFromSnapshotBarOf(standard) = "standard")
-end sub
-
 ' The narrowed kids recipes of catalog 6 over the synthetic library, on their own (the lineup test pins the numbers they explain). Backyard Fort (20) sources
 ' Adventure: the library's Adventure and Kids films at TV-Y7 reach it through the kid hold (a Kids genre is the made-for-kids evidence), and only those, but
 ' there are too few of them to fill a channel. Robot Factory (28) and Giggle Garage (60) source Science Fiction and Comedy, whose synthetic titles have no
@@ -347,11 +347,9 @@ sub testNarrowedKidsRecipes()
             check("and only TV-Y7 Adventure films with a Kids genre are in it", allFit)
         end if
     end if
-    check("Backyard Fort is too thin to be a channel here", LineupFromSnapshotQualify(fort, SyntheticServerId(), -300, collections, names, snapshot, snapshot.details) = invalid)
-    for each key in ["robot-factory", "giggle-garage"]
-        recipe = StarterCatalogRecipe(catalog, key)
-        check(key + " does not qualify here: its titles lack kid evidence", LineupFromSnapshotQualify(recipe, SyntheticServerId(), -300, collections, names, snapshot, snapshot.details) = invalid)
-    end for
+    keys = ["backyard-fort", "robot-factory", "giggle-garage"]
+    made = LineupFromSnapshot(snapshot, SyntheticServerId(), 1762578000000# + 80220000#, -300, { catalog: catalogOfKeys(keys) })
+    check("none of them is a channel here: too thin, or nothing with kid evidence", made.ok and made.value.channels.count() = 0 and made.value.shelf.count() = 3)
 end sub
 
 ' The shared run: 5 channels.
@@ -362,7 +360,7 @@ sub testLineup()
     nowMs = midnight + 80220000#
     clock = CreateObject("roTimespan")
     kept = {}
-    made = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { maxChannels: 5, timer: clock, budgetMs: 600000, keep: kept })
+    made = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { timer: clock, budgetMs: 600000, keep: kept })
     print "     engine run: " + clock.totalMilliseconds().toStr() + " ms"
     check("the lineup builds", made.ok)
     if not made.ok
@@ -372,14 +370,10 @@ sub testLineup()
     lineup = made.value
     check("the lineup carries nowMs", lineup.nowMs = nowMs)
     testStandInKept(snapshot, kept, lineup)
-    check("five channels (the channel cap)", lineup.channels.count() = 5)
-    check("the channel cap is the reason", hasReason(lineup.stats, "channel cap"))
-    ' The numbers below are what the engine gives over this library, pinned as a regression guard; the properties that explain them are asserted on their own
-    ' (testNarrowedKidsRecipes: why 20, 28 and 60 are absent; the loop further down: a kids-band channel airs only the kids tier). Which five come first
-    ' follows the catalog and the holds: a kids channel airs only kid-rated titles with made-for-kids evidence (kid-hold-6), and since catalog 6 (#591) the
-    ' kids recipes stop copying Saturday Morning, so over the synthetic library Saturday Morning (16) and one more kids channel (36) fill; three General
-    ' channels follow. Backyard Fort (20), Robot Factory (28) and Giggle Garage (60) are absent because their titles here lack kid evidence or are too few.
-    check("numbered as the catalog numbers them, ascending", FormatJson(numbersOf(lineup)) = "[16,36,110,118,122]")
+    ' What the engine gives over this library, pinned as a regression guard; the properties that explain it are asserted on their own.
+    count = lineup.channels.count()
+    print "     numbers: " + FormatJson(numbersOf(lineup))
+    check("numbered as the catalog numbers them, ascending", FormatJson(numbersOf(lineup)) = "[6,110]")
     ' Property: every title a kids-band channel (1 to 99) airs is in the kids tier of the kid hold, whichever channels the engine chose.
     byId = {}
     for each entry in snapshot.items
@@ -390,7 +384,7 @@ sub testLineup()
     kidsAired = 0
     onlyKids = true
     for each channel in lineup.channels
-        if channel.number <= 99
+        if channel.number <= 33
             kidsChannels = kidsChannels + 1
             for each day in channel.days
                 for each block in day.blocks
@@ -412,8 +406,8 @@ sub testLineup()
     check("the lineup has kids-band channels that air something", kidsChannels >= 1 and kidsAired > 0)
     check("every title a kids-band channel airs is in the kids tier", onlyKids)
     check("the first is the starter's permanent ID", lineup.channels[0].id = "starter:saturday-morning" and lineup.channels[0].name = "Saturday Morning")
-    check("stats count what was looked at", lineup.stats.qualifying = 5 and lineup.stats.channels = 5 and lineup.stats.considered <= LineupFromSnapshotMaxCandidates() and not lineup.stats.truncated)
-    check("the defaults hold more than the finalise threshold", LineupFromSnapshotMaxChannels() >= LineupFinaliseThreshold() and LineupFromSnapshotMaxBlocksPerDay() > 28 and LineupTitleMaxChars() = 80)
+    check("stats count the channels", lineup.stats.channels = count and not lineup.stats.truncated)
+    check("the day keeps more than 28 blocks, titles 80 characters", LineupFromSnapshotMaxBlocksPerDay() > 28 and LineupTitleMaxChars() = 80)
 
     allProgrammes = true
     covered = true
@@ -452,7 +446,7 @@ sub testLineup()
             end for
         end for
     end for
-    check("numbers are unique", uniqueNumbers.count() = 5)
+    check("numbers are unique", uniqueNumbers.count() = count)
     check("no channel is hidden: each airs something", allProgrammes)
     check("one broadcast day, 06:00 to 06:00", shapeOk)
     check("every day is a contiguous cover", covered)
@@ -479,7 +473,7 @@ sub testLineup()
 
     ' The guide model the UI builds from it.
     model = GuideBuildModel(lineup, nowMs, GuideWindowSpanMs())
-    check("the guide has a row per channel, in number order", model.rows.count() = 5 and model.rows[0].number = 16 and model.rows[4].number = 122)
+    check("the guide has a row per channel, in number order", model.rows.count() = count and model.rows[0].number = lineup.channels[0].number and model.rows[count - 1].number = lineup.channels[count - 1].number)
     cells = true
     for each row in model.rows
         if row.cells.count() = 0
@@ -492,7 +486,7 @@ sub testLineup()
     check("the first cell is a programme that holds the half hour of now", first.kind = "program" and first.shownStartMs <= model.originMs and first.endMs > model.originMs)
     onAir = GuideWhatsOn(lineup.channels[0], nowMs)
     check("what's on at now is a programme", type(onAir) = "roAssociativeArray" and onAir.item <> invalid)
-    check("the flipping order is every channel, by number", GuideFlipOrder(lineup).count() = 5)
+    check("the flipping order is every channel, by number", GuideFlipOrder(lineup).count() = count)
 
     ' The ids the lineup carries are the ones PlaybackContent plays (32 lower-case hex): every block's item, and what is on air now.
     playable = true
@@ -532,7 +526,8 @@ sub testChoices()
         { id: "starter:backyard-fort", state: "on", numberOverride: 900 },
         { id: "starter:after-hours", state: "on", numberOverride: invalid, optInConfirmed: true },
     ]
-    made = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { maxChannels: 5, choices: choices })
+    catalog = catalogOfKeys(["saturday-morning", "backyard-fort", "after-hours", "once-upon", "couch-talk", "snowglobe", "rainy-day-matinee"])
+    made = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { catalog: catalog, choices: choices })
     check("choices: the lineup builds", made.ok)
     if not made.ok
         return
@@ -543,7 +538,6 @@ sub testChoices()
         ids.push(channel.id)
     end for
     joined = FormatJson(ids)
-    check("choices: five channels", lineup.channels.count() = 5)
     check("choices: a lineup with channels has no tooSmall", lineup.lookup("tooSmall") = invalid)
     check("choices: a channel the viewer switched off is not there", Instr(1, joined, "saturday-morning") = 0)
     check("choices: the opt-in channel the viewer switched on is there", Instr(1, joined, "starter:after-hours") > 0)
@@ -556,17 +550,17 @@ sub testChoices()
         end if
     end for
     check("choices: numbers ascend", ascending)
-    check("choices: the planner's misses are listed as thin", type(lineup.thin) = "roArray")
-    bad = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { maxCandidates: 3, choices: [{ id: "Bad Id", state: "on", numberOverride: invalid }] })
-    check("choices: a list that fails its checks counts as none", bad.ok and bad.value.stats.considered = 3)
-    plain = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { maxCandidates: 0, choices: [{ id: "starter:after-hours", state: "on", numberOverride: invalid }] })
-    check("choices: a plain on is no consent for an opt-in channel", plain.ok and plain.value.stats.considered = 0)
+    check("choices: the planner's reasons come with the lineup", type(lineup.shelf) = "roAssociativeArray")
+    bad = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { catalog: catalogOfKeys(["saturday-morning"]), choices: [{ id: "Bad Id", state: "on", numberOverride: invalid }] })
+    check("choices: a list that fails its checks counts as none", bad.ok and bad.value.channels.count() = 1)
+    plain = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { catalog: catalogOfKeys(["after-hours"]), choices: [{ id: "starter:after-hours", state: "on", numberOverride: invalid }] })
+    check("choices: a plain on is no consent for an opt-in channel", plain.ok and plain.value.channels.count() = 0 and plain.value.shelf["starter:after-hours"] = "optIn")
     catalog = StarterCatalog().value
     grownUp = StarterCatalogRecipe(catalog, "after-hours")
     kid = StarterCatalogRecipe(catalog, "saturday-morning")
-    check("choices: a grown-up channel's override in the Kids band is dropped", not LineupFromSnapshotOverrideFits(grownUp, 5) and LineupFromSnapshotNumberOf([{ id: "starter:after-hours", state: "on", numberOverride: 5, optInConfirmed: true }], grownUp) = 504)
-    check("choices: a grown-up channel's override outside the band holds", LineupFromSnapshotOverrideFits(grownUp, 650))
-    check("choices: a kid channel's override inside the band holds", LineupFromSnapshotOverrideFits(kid, 30))
+    check("choices: a grown-up channel's override in the Kids band is dropped", not ChannelOverrideFits(grownUp, 5, catalog))
+    check("choices: a grown-up channel's override outside the band holds", ChannelOverrideFits(grownUp, 650, catalog))
+    check("choices: a kid channel's override inside the band holds", ChannelOverrideFits(kid, 30, catalog))
 end sub
 
 sub main()
@@ -577,9 +571,8 @@ sub main()
     testItemInfo()
     testRefusals()
     testOneStarter()
-    testQualifyingBar()
     testNarrowedKidsRecipes()
-    testCandidateCap()
+    testEmptyLineup()
     testHousehold()
     testKidHoldMemo()
     testLineup()

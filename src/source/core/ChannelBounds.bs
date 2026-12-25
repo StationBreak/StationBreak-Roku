@@ -2,10 +2,10 @@
 
 ' ChannelCeilings.kt and ChannelFloors.kt: the rating ceiling a channel is scheduled under, which never comes from the stored
 ' lineup alone, and the lowest number it may have (no adult channel below 100, no teen one below 67, no family one below 34).
-' Unwired until the catalog moves to 32 (docs/engine-catch-up.md). `catalog` is a catalog view with recipes, leftovers,
+' `catalog` is a catalog view with recipes, leftovers,
 ' everKidSafeKeys and kidsKeysNowFamily.
 '
-' THIS IS A PARENTAL CONTROL. A channel that cannot be read is a kid one (KidStatusNext.bs): held to PG.
+' THIS IS A PARENTAL CONTROL. A channel that cannot be read is a kid one (KidStatus.bs): held to PG.
 
 ' The mark of a custom channel that is adult content (AdultMark.kt, #984): an unknown top-level field of the rules set to true.
 function ChannelAdultMarkKey() as string
@@ -36,7 +36,7 @@ function ChannelIsBuiltIn(channel as object) as boolean
     if LineupSourceIs(channel.source, "starter") or LineupSourceIs(channel.source, "leftovers")
         return true
     end if
-    return LineupSourceIs(channel.source, "custom") and KidStatusNextRecipeKeyOf(channel) <> invalid
+    return LineupSourceIs(channel.source, "custom") and KidStatusRecipeKeyOf(channel) <> invalid
 end function
 
 ' The stored rules' ceiling; rules that cannot be read are read as PG.
@@ -81,12 +81,12 @@ function ChannelCeilingOf(channel as dynamic, catalog as object) as dynamic
     end if
     stored = ChannelStoredCeiling(channel.source, catalog)
     cap = invalid
-    if KidStatusNextIsKidChannel(channel, catalog)
+    if KidStatusIsKidChannel(channel, catalog)
         cap = "PG"
     else
-        key = KidStatusNextRecipeKeyOf(channel)
+        key = KidStatusRecipeKeyOf(channel)
         if key <> invalid
-            if KidStatusNextKeyWasEverKidSafe(key, catalog)
+            if KidStatusKeyWasEverKidSafe(key, catalog)
                 cap = "PG"
             end if
         end if
@@ -94,9 +94,9 @@ function ChannelCeilingOf(channel as dynamic, catalog as object) as dynamic
     if cap = invalid and ChannelIsBuiltIn(channel)
         number = LineupChannelNumber(channel)
         if number <> invalid
-            band = BandNextOf(number)
+            band = RecipeBandOf(number)
             if band <> invalid
-                cap = BandNextCeilingLimit(band)
+                cap = RecipeBandCeilingLimit(band)
             end if
         end if
     end if
@@ -112,9 +112,9 @@ end function
 ' The young band `number` is in, else "general" (every band from 100 up shares the floor 100).
 function ChannelBandOfDefault(number as dynamic) as string
     if number <> invalid
-        band = BandNextOf(number)
+        band = RecipeBandOf(number)
         if band <> invalid
-            if BandNextCeilingLimit(band) <> invalid
+            if RecipeBandCeilingLimit(band) <> invalid
                 return band
             end if
         end if
@@ -128,7 +128,7 @@ function ChannelFloorBand(channel as dynamic, catalog as object) as string
         return "kids"
     end if
     ' Adult stays adult wherever it is numbered, a kid-band number included.
-    if KidStatusNextIsAfterHoursStarter(channel)
+    if KidStatusIsAfterHoursStarter(channel)
         return "general"
     end if
     if LineupSourceIs(channel.source, "custom")
@@ -136,7 +136,7 @@ function ChannelFloorBand(channel as dynamic, catalog as object) as string
             return "general"
         end if
     end if
-    if KidStatusNextIsKidChannel(channel, catalog)
+    if KidStatusIsKidChannel(channel, catalog)
         return "kids"
     end if
     if ChannelIsBuiltIn(channel)
@@ -145,7 +145,7 @@ function ChannelFloorBand(channel as dynamic, catalog as object) as string
         if LineupSourceIs(source, "starter")
             recipe = StarterCatalogRecipe(catalog, source.recipeKey)
             if recipe <> invalid
-                if BandNextCeilingLimit(recipe.band) <> invalid
+                if RecipeBandCeilingLimit(recipe.band) <> invalid
                     return recipe.band
                 end if
             end if
@@ -171,5 +171,19 @@ function ChannelFloorBand(channel as dynamic, catalog as object) as string
 end function
 
 function ChannelFloorOf(channel as dynamic, catalog as object) as integer
-    return BandNextNumbers(ChannelFloorBand(channel, catalog)).first
+    return RecipeBandNumbers(ChannelFloorBand(channel, catalog)).first
+end function
+
+' Whether a viewer's `number` may stand for `recipe`'s channel: never below the channel's floor, and the
+' Kids band (1 to 33) only for a kid recipe (LineupEdits.kt's belowBand and kidsBandOnly; its leavesKids cannot happen to a
+' catalog recipe, whose kid keys are kid at any number).
+function ChannelOverrideFits(recipe as object, number as integer, catalog as object) as boolean
+    channel = { id: LineupStarterId(recipe.key), defaultNumber: recipe.number, numberOverride: invalid, state: "on", source: { kind: "starter", recipeKey: recipe.key, edited: false } }
+    if number < ChannelFloorOf(channel, catalog)
+        return false
+    end if
+    if LineupInRange(RecipeBandNumbers("kids"), number)
+        return KidStatusIsKidRecipe(recipe, catalog)
+    end if
+    return true
 end function

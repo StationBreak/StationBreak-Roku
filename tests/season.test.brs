@@ -32,7 +32,7 @@ function isOn(season as string, year as integer, month as integer, day as intege
 end function
 
 sub dateIs(name as string, days as integer, month as integer, day as integer)
-    date = JfCivilFromDays(days)
+    date = CivilFromDays(days)
     check(name, date.month = month and date.day = day)
 end sub
 

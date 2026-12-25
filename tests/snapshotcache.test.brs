@@ -201,21 +201,28 @@ sub Main()
     check("digest: a changed library has another", SnapshotCacheFileRead(io, key).digest <> first)
     SnapshotCacheFileWrite(io, key, 1780000000000#, raw)
 
-    ' ---- The starters that came up thin (app/LineupKept.bs) ----
+    ' ---- The kept choice (app/LineupKept.bs) ----
     section = fakeSection()
     registry = fakeRegistry()
     print1 = LineupKeptFingerprint(io, "abc", "1.0.0", "s", "u", -300, "", true)
-    check("thin: no content, no fingerprint", LineupKeptFingerprint(io, invalid, "1.0.0", "s", "u", -300, "", true) = invalid and LineupKeptFingerprint(io, "", "1.0.0", "s", "u", -300, "", true) = invalid)
-    check("thin: nothing kept is a miss", LineupKeptRead(section, print1) = invalid)
-    check("thin: kept", LineupKeptWrite(section, registry, print1, [3, 17]))
-    kept = LineupKeptRead(section, print1)
-    check("thin: read back", kept <> invalid and kept.count() = 2 and kept.doesExist("3") and kept.doesExist("17"))
+    plan = { on: [[3, 3], [17, 650]], shelf: { tooThin: [5, 9], optIn: [504] } }
+    day = 20812#
+    check("plan: no content, no fingerprint", LineupKeptFingerprint(io, invalid, "1.0.0", "s", "u", -300, "", true) = invalid and LineupKeptFingerprint(io, "", "1.0.0", "s", "u", -300, "", true) = invalid)
+    check("plan: nothing kept is a miss", LineupKeptRead(section, print1, day) = invalid)
+    check("plan: kept", LineupKeptWrite(section, registry, print1, day, plan))
+    kept = LineupKeptRead(section, print1, day)
+    check("plan: channels read back", kept <> invalid and FormatJson(kept.on) = FormatJson(plan.on))
+    check("plan: shelf read back", kept <> invalid and FormatJson(kept.shelf.tooThin) = "[5,9]" and FormatJson(kept.shelf.optIn) = "[504]")
+    check("plan: another day misses", LineupKeptRead(section, print1, day + 1#) = invalid)
     for each other in [["abd", "1.0.0", "u", -300, "", true], ["abc", "1.0.1", "u", -300, "", true], ["abc", "1.0.0", "v", -300, "", true], ["abc", "1.0.0", "u", 0, "", true], ["abc", "1.0.0", "u", -300, "x", true], ["abc", "1.0.0", "u", -300, "", false]]
-        check("thin: any other input misses", LineupKeptRead(section, LineupKeptFingerprint(io, other[0], other[1], "s", other[2], other[3], other[4], other[5])) = invalid)
+        check("plan: any other input misses", LineupKeptRead(section, LineupKeptFingerprint(io, other[0], other[1], "s", other[2], other[3], other[4], other[5]), day) = invalid)
     end for
-    check("thin: no fingerprint keeps and reads nothing", not LineupKeptWrite(section, registry, invalid, [1]) and LineupKeptRead(section, invalid) = invalid)
+    check("plan: no fingerprint keeps and reads nothing", not LineupKeptWrite(section, registry, invalid, day, plan) and LineupKeptRead(section, invalid, day) = invalid)
+    check("plan: an answer that says nothing is not kept", not LineupKeptWrite(section, registry, print1, day, { on: [], shelf: {} }))
+    none = fakeSection()
+    check("plan: nothing on but reasons is kept", LineupKeptWrite(none, registry, print1, day, { on: [], shelf: { empty: [3] } }) and LineupKeptRead(none, print1, day).on.count() = 0)
     registry.space = 100
-    check("thin: a full registry keeps the old answer", not LineupKeptWrite(section, registry, print1, [1, 2, 3]) and LineupKeptRead(section, print1).count() = 2)
+    check("plan: a full registry keeps the old answer", not LineupKeptWrite(section, registry, print1, day, { on: [[3, 3], [17, 17], [20, 20]], shelf: {} }) and LineupKeptRead(section, print1, day).on.count() = 2)
 
     ' ---- The kept pools ----
     files = fakeIo()

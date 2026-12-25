@@ -25,7 +25,7 @@ sub main()
     small = choice({ tooSmall: true })
     check("a too-small library gets its own screen, with that screen's own line", small.kind = "tooSmall" and small.detail = "")
     model = StanScreenModel(small.kind, invalid, small.detail)
-    check("which says OK retries and what a channel needs", model.status = "LIBRARY TOO SMALL. OK TO TRY AGAIN" and model.detail = "NEEDS 5 CHANNELS OF ABOUT 12 HOURS OF VIDEO")
+    check("which says OK retries and what a channel needs", model.status = "LIBRARY TOO SMALL. OK TO TRY AGAIN" and model.detail = "A CHANNEL NEEDS ABOUT 12 HOURS OF VIDEO")
     check("and so does its card", instr(1, small.line, "about 12 hours of video") > 0 and instr(1, small.line, "Press OK") > 0)
 
     for each lineup in [{ tooSmall: false }, {}]

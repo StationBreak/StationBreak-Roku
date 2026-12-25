@@ -259,7 +259,7 @@ end sub
 sub portTheBudgetAndTheDayAreTheReferences()
     eqInt("the starter budget", RecipeResolverStarterRulesBudgetBytes(), 3084)
     eqInt("the most sources", RecipeResolverMaxStarterSources(), 48)
-    eqInt("the most catalog starters", RecipeResolverMaxCatalogStarters(), 120)
+    eqInt("the most catalog starters", RecipeResolverMaxCatalogStarters(), 110)
     isTrue("a day is 24 hours", RecipeResolverDayMs() = 86400000#)
     eqInt("the latest format", RecipeResolverLatestFormat(), 5)
 end sub

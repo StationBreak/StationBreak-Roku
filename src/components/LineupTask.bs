@@ -83,25 +83,27 @@ sub build()
             fresh = StandInPoolStoreNew()
             ' Debug builds: ms:task:engine is the whole LineupFromSnapshot call (its phases are ms:lineup:* from inside it, read off this task's clock).
             engineClock = CreateObject("roTimespan")
-            ' What these inputs gave before (LineupKept.bs): the starters that were too thin are skipped, the others' pools are not evaluated again. Only a real library has a fingerprint.
+            ' What these inputs gave before (LineupKept.bs): the planner is not run again today, nor the kept pools evaluated. Only a real library has a fingerprint.
             fingerprint = invalid
             keptSection = invalid
             known = invalid
             knownPools = invalid
             pools = invalid
+            day = LineupBroadcastDay(nowMs, offset)
             if type(snapshot) = "roAssociativeArray"
                 version = CreateObject("roAppInfo").getVersion()
                 fingerprint = LineupKeptFingerprint(SnapshotCacheDeviceIo(), snapshot.contentDigest, version, serverId, choicesUserId(source), offset, ViewerChoicesEncode(choices), household)
                 if fingerprint <> invalid
                     keptSection = CreateObject("roRegistrySection", LineupKeptSectionName())
-                    known = LineupKeptRead(keptSection, fingerprint)
+                    known = LineupKeptRead(keptSection, fingerprint, day)
                     knownPools = LineupKeptPoolsRead(SnapshotCacheDeviceIo(), fingerprint)
-                    if knownPools = invalid
+                    ' Without a kept choice the planner may pick other starters, whose pools are then kept too.
+                    if knownPools = invalid or known = invalid
                         pools = {}
                     end if
                 end if
             end if
-            made = LineupFromSnapshot(snapshot, serverId, nowMs, offset, { timer: clock, choices: choices, keep: fresh.channels, household: household, knownThin: known, knownPools: knownPools, pools: pools })
+            made = LineupFromSnapshot(snapshot, serverId, nowMs, offset, { timer: clock, choices: choices, keep: fresh.channels, household: household, knownPlan: known, knownPools: knownPools, pools: pools })
             engineMs = JfDebugClockMs(engineClock)
             JfDebugTrace("ms:task:engine", invalid, engineMs)
             if not made.ok
@@ -119,9 +121,6 @@ sub build()
                 end if
                 traceStats = made.value.stats
                 if type(traceStats) = "roAssociativeArray"
-                    JfDebugTrace("lineup:considered", invalid, traceStats.considered)
-                    JfDebugTrace("lineup:qualifying", invalid, traceStats.qualifying)
-                    JfDebugTrace("lineup:threshold", invalid, LineupFinaliseThreshold())
                     if type(traceStats.reasons) = "roArray"
                         for each traceReason in traceStats.reasons
                             ' Fixed phrases from LineupFromSnapshot.bs; spaces dropped so the trace's plain-word filter keeps them.
@@ -131,8 +130,8 @@ sub build()
                 end if
             end if
             if made.ok
-                if fingerprint <> invalid and not made.value.stats.truncated
-                    LineupKeptWrite(keptSection, CreateObject("roRegistry"), fingerprint, made.value.stats.thinNumbers)
+                if fingerprint <> invalid
+                    LineupKeptWrite(keptSection, CreateObject("roRegistry"), fingerprint, day, made.value.plan)
                     if pools <> invalid
                         LineupKeptPoolsWrite(SnapshotCacheDeviceIo(), fingerprint, pools)
                     end if

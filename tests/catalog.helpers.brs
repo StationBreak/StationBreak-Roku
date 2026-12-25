@@ -4,7 +4,7 @@
 
 ' --- catalog 2 (CatalogV2Recipes.kt): plain recipes, built from the reference's data --------------------------------------------
 
-' Catalog 2's recipe(): kids get no exclusions, every other band the kids' genres; the ordering and hints are the spec's.
+' Catalog 2's recipe(): its Kids band (1 to 99, `kidsAtTwo` for the numbers now Family or Teen) gets no exclusions, every other band the kids' genres; the ordering and hints are the spec's.
 function v2RecipesOf(specs as object) as object
     kidsGenres = []
     for each name in KidHoldGenres()
@@ -21,7 +21,7 @@ function v2RecipesOf(specs as object) as object
             end if
         end for
         exclusions = kidsGenres
-        if RulesStrEq(spec.band, "kids")
+        if RulesStrEq(spec.band, "kids") or spec.lookup("kidsAtTwo") = true
             exclusions = []
         end if
         hints = spec.lookup("hints")

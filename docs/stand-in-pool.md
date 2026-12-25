@@ -30,7 +30,7 @@ What is block-independent: `Fnv1a64(id)` (two thirds of the cost) does not depen
 
 ## Memory (arithmetic from the caps; not measured on a device)
 
-- Library caps: 50,000 items of each kind (`JfMaxTotalItems()`), 24 channels (`LineupFromSnapshotMaxChannels()`). One pool entry is
+- Library caps: 50,000 items of each kind (`JfMaxTotalItems()`), the planner's 48 picks (`LineupPlannerPicks()`) plus pinned ones (the figures below were worked at 24 channels). One pool entry is
   `{ id, runtimeMs, isEpisode }`: a 32 character id, a Double and a boolean.
 - Copies of the entries per channel (what 6c-2 was going to keep): 24 x the pool. At a 10,000 item pool that is 240,000 entries; at the cap
   1.2 million. An associative array entry costs far more than its three fields hold, so this is the wrong shape whatever the exact byte count.

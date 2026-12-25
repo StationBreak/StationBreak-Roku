@@ -1354,8 +1354,8 @@ section("4n3 lineup leaves, recipe and theme", () => {
       ran >= 400 &&
       counted &&
       leaves.facts.genres.length === 27 &&
-      leaves.facts.messages.length === 15 &&
-      leaves.facts.animeStudios.length === 58 &&
+      leaves.facts.messages.length === 16 &&
+      leaves.facts.animeStudios.length === 62 &&
       !out.includes("FAIL");
     record(
       "lineup leaves, recipe and theme",
@@ -1386,9 +1386,9 @@ section("4n4 starter catalog", () => {
     const fresh = checkCatalogData();
     record(
       "catalog data is a fresh generation",
-      fresh.same && fresh.recipes === 95,
+      fresh.same && fresh.recipes === 109,
       fresh.same
-        ? `read ${fresh.recipes} recipes, expected 95`
+        ? `read ${fresh.recipes} recipes, expected 109`
         : "src/source/core/CatalogData.bs differs from node scripts/gen-catalog.js (run it and commit the result)",
     );
     const staging = path.join(
@@ -1422,7 +1422,7 @@ section("4n4 starter catalog", () => {
     for (const [, group, n] of out.matchAll(/^TESTS (\S+) (\d+)$/gm))
       tests[group] = Number(n);
     const expected = {
-      StarterCatalogTest: 18,
+      StarterCatalogTest: 19,
       CatalogV3Test: 23,
       CatalogManifestTest: 20,
       Port: 10,
@@ -1436,9 +1436,10 @@ section("4n4 starter catalog", () => {
       ran >= 5000 &&
       counted &&
       catalogTests.facts.v2 === 95 &&
-      catalogTests.facts.manifests.every((n) => n === 95) &&
+      catalogTests.facts.manifests.length === 32 &&
+      catalogTests.facts.manifests.at(-1) === 109 &&
       catalogTests.facts.anchorPins === 36 &&
-      catalogTests.facts.studioPins === 9 &&
+      catalogTests.facts.studioPins === 12 &&
       !out.includes("FAIL");
     record(
       "starter catalog",
@@ -1622,8 +1623,8 @@ section("4n6b channel bounds", () => {
       "source",
       "core",
     );
-    const files = [...lineupCoreFiles, "KidStatusNext", "ChannelBounds"].map(
-      (name) => path.join(staging, `${name}.brs`),
+    const files = [...lineupCoreFiles, "ChannelBounds"].map((name) =>
+      path.join(staging, `${name}.brs`),
     );
     const out = execFileSync(
       path.join(root, "node_modules", ".bin", "brs"),
@@ -2111,6 +2112,19 @@ section("4r lineup from snapshot", () => {
       ...schedulerFiles.map((name) => staged("core", name)),
       staged("core", "GapFill"),
       staged("core", "StandIn"),
+      ...[
+        "Season",
+        "ChannelBounds",
+        "Titles",
+        "FitScore",
+        "CurationDefaults",
+        "CurationLanes",
+        "Curation",
+        "CurationSelection",
+        "PlannerSelection",
+        "LineupPlanner",
+        "CivilDate",
+      ].map((name) => staged("core", name)),
       staged("core", "MsParts"),
       staged("app", "SyntheticSnapshot"),
       staged("app", "ViewerChoices"),
@@ -2322,7 +2336,6 @@ section("4n11 draft rules", () => {
       [
         ...core,
         path.join(staging, "core", "ChannelDraft.brs"),
-        path.join(staging, "core", "ChannelBounds.brs"),
         path.join(staging, "core", "DraftRules.brs"),
         path.join(root, "tests", "draftrules.test.brs"),
       ],
@@ -2423,7 +2436,7 @@ section("4n8 lineup edits", () => {
       Number(done[2]) === 0 &&
       ran >= 1300 &&
       tests.LineupEditsTest === 37 &&
-      tests.Port === 4 &&
+      tests.Port === 5 &&
       !out.includes("FAIL");
     record(
       "lineup edits",
@@ -2470,6 +2483,7 @@ jellyfinSection(
     "jellyfin/JfErrors",
     "jellyfin/JfDevice",
     "jellyfin/JfRequests",
+    "core/CivilDate",
     "jellyfin/JfWire",
     "jellyfin/JfItemsWire",
     "jellyfin/JfTransportPlan",
@@ -2697,6 +2711,7 @@ jellyfinSection(
     "jellyfin/JfErrors",
     "jellyfin/JfDevice",
     "jellyfin/JfRequests",
+    "core/CivilDate",
     "jellyfin/JfWire",
     "jellyfin/JfItemsWire",
     "playback/ItemDetailsReduce",
@@ -3434,6 +3449,7 @@ jellyfinSection(
     "jellyfin/JfErrors",
     "jellyfin/JfDevice",
     "jellyfin/JfRequests",
+    "core/CivilDate",
     "jellyfin/JfWire",
     "jellyfin/JfItemsWire",
     "jellyfin/JfTransportParse",
@@ -3856,7 +3872,13 @@ jellyfinSection(
 jellyfinSection(
   "4zf4 seasons",
   "seasons",
-  ["core/LineupDefaults", "core/Timeline", "core/Season", "jellyfin/JfWire"],
+  [
+    "core/LineupDefaults",
+    "core/Timeline",
+    "core/Season",
+    "core/CivilDate",
+    "jellyfin/JfWire",
+  ],
   "season.test.brs",
   39,
 );
@@ -4009,7 +4031,6 @@ section("4zf9 planner first choice", () => {
     const names = [
       ...lineupCoreFiles,
       "Season",
-      "KidStatusNext",
       "ChannelBounds",
       "Titles",
       "Timeline",
@@ -4029,6 +4050,7 @@ section("4zf9 planner first choice", () => {
       path.join(root, "node_modules", ".bin", "brs"),
       [
         ...files,
+        path.join(staging, "core", "CivilDate.brs"),
         path.join(staging, "jellyfin", "JfWire.brs"),
         path.join(root, "tests", "pool.helpers.brs"),
         path.join(root, "tests", "curation.helpers.brs"),
@@ -4233,6 +4255,7 @@ jellyfinSection(
     "jellyfin/JfErrors",
     "jellyfin/JfDevice",
     "jellyfin/JfRequests",
+    "core/CivilDate",
     "jellyfin/JfWire",
     "jellyfin/JfItemsWire",
   ],
@@ -4253,6 +4276,7 @@ jellyfinSection(
     "jellyfin/JfErrors",
     "jellyfin/JfDevice",
     "jellyfin/JfRequests",
+    "core/CivilDate",
     "jellyfin/JfWire",
     "jellyfin/JfItemsWire",
     "jellyfin/JfReportWire",
@@ -4279,6 +4303,7 @@ jellyfinSection(
     "jellyfin/JfErrors",
     "jellyfin/JfDevice",
     "jellyfin/JfRequests",
+    "core/CivilDate",
     "jellyfin/JfWire",
     "jellyfin/JfItemsWire",
   ],
@@ -4299,6 +4324,7 @@ jellyfinSection(
     "jellyfin/JfErrors",
     "jellyfin/JfDevice",
     "jellyfin/JfRequests",
+    "core/CivilDate",
     "jellyfin/JfWire",
     "jellyfin/JfItemsWire",
   ],
@@ -4356,6 +4382,7 @@ jellyfinSection(
     "jellyfin/JfErrors",
     "jellyfin/JfDevice",
     "jellyfin/JfRequests",
+    "core/CivilDate",
     "jellyfin/JfWire",
     "jellyfin/JfItemsWire",
   ],
@@ -4376,6 +4403,7 @@ jellyfinSection(
     "jellyfin/JfErrors",
     "jellyfin/JfDevice",
     "jellyfin/JfRequests",
+    "core/CivilDate",
     "jellyfin/JfWire",
     "jellyfin/JfItemsWire",
     "jellyfin/JfReportWire",
@@ -4424,6 +4452,7 @@ jellyfinSection(
     "jellyfin/JfErrors",
     "jellyfin/JfDevice",
     "jellyfin/JfRequests",
+    "core/CivilDate",
     "jellyfin/JfWire",
     "jellyfin/JfItemsWire",
     "jellyfin/JfTransportPlan",
@@ -4450,6 +4479,7 @@ jellyfinSection(
     "jellyfin/JfErrors",
     "jellyfin/JfDevice",
     "jellyfin/JfRequests",
+    "core/CivilDate",
     "jellyfin/JfWire",
     "jellyfin/JfQuickConnectFlow",
   ],
@@ -4470,6 +4500,7 @@ jellyfinSection(
     "jellyfin/JfErrors",
     "jellyfin/JfDevice",
     "jellyfin/JfRequests",
+    "core/CivilDate",
     "jellyfin/JfWire",
     "jellyfin/JfItemsWire",
     "jellyfin/JfTransportPlan",
@@ -4532,6 +4563,7 @@ jellyfinSection(
     "jellyfin/JfErrors",
     "jellyfin/JfDevice",
     "jellyfin/JfRequests",
+    "core/CivilDate",
     "jellyfin/JfWire",
     "jellyfin/JfItemsWire",
     "jellyfin/JfTransportParse",
@@ -6221,9 +6253,6 @@ const logNumberReviewed = {
   "int(what.offsetMs / 1000#)": "a tune offset in seconds",
   "int(result.value.playStart)": "a start position in seconds",
   "made.value.channels.count()": "a count of channels",
-  "traceStats.considered": "a count of recipes considered",
-  "traceStats.qualifying": "a count of qualifying recipes",
-  "LineupFinaliseThreshold()": "a constant threshold",
   "sent.code": "an HTTP status",
   code: "roUrlTransfer's numeric response or failure code",
   "clock.TotalMilliseconds()":
@@ -6428,7 +6457,6 @@ section("6h log lines", () => {
     ],
     "src/source/app/LineupFromSnapshot.bs": [
       '"ms:lineup:catalog"',
-      '"ms:lineup:names"',
       '"ms:lineup:candidates"',
       '"n:lineup:candidates"',
       '"ms:lineup:days"',
@@ -9875,7 +9903,7 @@ const sectionWeights = {
   "4o key order vectors": 31,
   "4p lineup vectors": 77,
   "4q day timing": 47,
-  "4r lineup from snapshot": 185,
+  "4r lineup from snapshot": 450,
   "5 rating vectors": 8,
   "7a jellyfin address": 2,
   "7b jellyfin auth header": 2,

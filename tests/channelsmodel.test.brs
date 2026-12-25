@@ -105,6 +105,12 @@ function ChannelsTestCtx(catalog as object, built as object) as object
     }
 end function
 
+function ChannelsTestShelf(id as string, reason as string) as object
+    shelf = {}
+    shelf[id] = reason
+    return shelf
+end function
+
 function ChannelsTestKidRecipe(catalog as object, skip as object) as dynamic
     for each recipe in catalog.recipes
         if RulesStrEq(recipe.band, "kids")
@@ -365,7 +371,7 @@ sub ChannelsTestManagedLineup(catalog as object)
     built = { channels: [
         ChannelsTestBuiltChannel(kidId, invalid),
         ChannelsTestBuiltChannel(grownId, "NoMatches")
-    ], thin: [optInId] }
+    ], shelf: ChannelsTestShelf(optInId, "tooThin") }
     ctx = ChannelsTestCtx(catalog, built)
 
     made = ChannelsManagedLineup(ctx, [])
@@ -404,7 +410,7 @@ sub ChannelsTestManagedLineup(catalog as object)
 
     ' Review fixes: an opt-in channel a stale built lineup lists is still on the shelf; a stored override in the Kids band for a grown-up
     ' channel (only a corrupt value) is dropped for the default.
-    staleMade = ChannelsManagedLineup(ChannelsTestCtx(catalog, { channels: [ChannelsTestBuiltChannel(optInId, invalid)], thin: [] }), [])
+    staleMade = ChannelsManagedLineup(ChannelsTestCtx(catalog, { channels: [ChannelsTestBuiltChannel(optInId, invalid)], shelf: {} }), [])
     ChannelsCheck(staleMade.ok, "the stale lineup builds")
     if staleMade.ok
         ChannelsCheckText(ChannelsTestChannel(staleMade.value, optInId).state, "shelf", "an opt-in channel is never on from the built lineup alone")
@@ -417,10 +423,34 @@ sub ChannelsTestManagedLineup(catalog as object)
         ChannelsCheckWhole(LineupChannelNumber(ChannelsTestChannel(corruptMade.value, grownId)), recipes.grown.number, "for the default number")
     end if
 
-    thinMade = ChannelsManagedLineup(ChannelsTestCtx(catalog, { channels: [], thin: [otherId] }), [])
+    thinMade = ChannelsManagedLineup(ChannelsTestCtx(catalog, { channels: [], shelf: ChannelsTestShelf(otherId, "tooThin") }), [])
     ChannelsCheck(thinMade.ok, "the thin lineup builds")
     if thinMade.ok
         ChannelsCheckText(ChannelsTestChannel(thinMade.value, otherId).shelfReason, "tooThin", "a thin channel says too little fits")
+    end if
+
+    fullMade = ChannelsManagedLineup(ChannelsTestCtx(catalog, { channels: [], shelf: ChannelsTestShelf(otherId, "noNumber") }), [])
+    ChannelsCheck(fullMade.ok, "a channel with no free number still lists")
+    if fullMade.ok
+        ChannelsCheckText(ChannelsTestChannel(fullMade.value, otherId).shelfReason, "noNumber", "and says why")
+    end if
+    ChannelsCheckText(ChannelsShelfText("noNumber"), "There is no free channel number for this channel", "the no number text")
+    ChannelsCheckText(ChannelsBelowBandText("teen"), "Teens channels start at channel 67. Please use a channel in a higher tier.", "the teen floor text")
+    ChannelsCheckText(ChannelsBelowBandText("general"), "Channels 1-99 are reserved for Family Mode stations. Please use a channel in a higher tier.", "the general floor text")
+
+    ' Another channel holds the number of one that is switched on: the screen still opens and gives it a number.
+    grown = []
+    for each recipe in catalog.recipes
+        if RulesStrEq(recipe.band, "genre") and not recipe.optIn then grown.push(recipe)
+    end for
+    wanted = grown[0].number
+    first = LineupStarterId(grown[0].key)
+    held = [{ id: first, state: "on", numberOverride: invalid, optInConfirmed: false }, { id: LineupStarterId(grown[1].key), state: "on", numberOverride: wanted, optInConfirmed: false }]
+    heldMade = ChannelsManagedLineup(ctx, held)
+    ChannelsCheck(heldMade.ok, "a switched-on channel whose number is held still lists")
+    if heldMade.ok
+        number = LineupChannelNumber(ChannelsTestChannel(heldMade.value, first))
+        ChannelsCheck(number <> invalid and number <> wanted, "and has another number")
     end if
 
     offChoices = [{ id: kidId, state: "userHidden", numberOverride: invalid, optInConfirmed: false }]
@@ -433,7 +463,7 @@ sub ChannelsTestManagedLineup(catalog as object)
         ChannelsCheck(off.shelfReason = invalid, "a chosen channel has no shelf reason")
     end if
 
-    emptyCtx = ChannelsTestCtx(catalog, { channels: [], thin: [] })
+    emptyCtx = ChannelsTestCtx(catalog, { channels: [], shelf: {} })
     plainChoices = [{ id: optInId, state: "on", numberOverride: invalid, optInConfirmed: false }]
     plainMade = ChannelsManagedLineup(emptyCtx, plainChoices)
     ChannelsCheck(plainMade.ok, "the lineup with an unconfirmed switch on builds")
@@ -479,7 +509,7 @@ sub ChannelsTestRows(catalog as object)
     built = { channels: [
         ChannelsTestBuiltChannel(kidId, invalid),
         ChannelsTestBuiltChannel(grownId, "AllExcluded")
-    ], thin: [] }
+    ], shelf: {} }
     ctx = ChannelsTestCtx(catalog, built)
     made = ChannelsManagedLineup(ctx, [])
     if not made.ok
@@ -530,7 +560,7 @@ sub ChannelsTestRows(catalog as object)
 
     heldId = LineupStarterId(recipes.grown2.key)
     heldChoices = [{ id: grownId, state: "shelf", numberOverride: recipes.grown2.number, optInConfirmed: false }]
-    heldCtx = ChannelsTestCtx(catalog, { channels: [], thin: [] })
+    heldCtx = ChannelsTestCtx(catalog, { channels: [], shelf: {} })
     heldMade = ChannelsManagedLineup(heldCtx, heldChoices)
     if heldMade.ok
         heldRows = ChannelsRowsOf(heldMade.value, heldCtx)
@@ -561,7 +591,7 @@ sub ChannelsTestActions(catalog as object)
     built = { channels: [
         ChannelsTestBuiltChannel(kidId, invalid),
         ChannelsTestBuiltChannel(grownId, "EmptyToday")
-    ], thin: [] }
+    ], shelf: {} }
     ctx = ChannelsTestCtx(catalog, built)
     made = ChannelsManagedLineup(ctx, [])
     if not made.ok
@@ -672,7 +702,7 @@ sub ChannelsTestTexts()
     ChannelsCheckText(counts.on.toStr() + " " + counts.off.toStr() + " " + counts.count().toStr(), "2 1 2", "each group's rows are counted")
     ChannelsCheckText(ChannelsGroupFlag("on", 12), "ON THE AIR " + Chr(183) + " 12", "a group flag is in capitals with its count")
 
-    ChannelsCheckText(ChannelsKidsBandText(), "Numbers 1 to 99 are for Tots channels.", "the kids band message")
+    ChannelsCheckText(ChannelsKidsBandText(), "Numbers 1 to 33 are for Tots channels.", "the kids band message")
     ChannelsCheckText(ChannelsLastOnText(), "Keep at least one channel on.", "the last on message")
     ChannelsCheckText(ChannelsNoNumberText(), "There is no free number for this channel.", "the no free number message")
     ChannelsCheckText(ChannelsFailedText(), "Something went wrong. Nothing was changed.", "the failure message")
@@ -729,7 +759,7 @@ sub ChannelsTestKeys(catalog as object)
         ChannelsTestBuiltChannel(kidId, invalid),
         ChannelsTestBuiltChannel(grownId, invalid),
         ChannelsTestBuiltChannel(grown2Id, invalid)
-    ], thin: [] }
+    ], shelf: {} }
     ctx = ChannelsTestCtx(catalog, built)
     screen = ChannelsOpen(ctx, [])
     ChannelsCheck(screen.lineup <> invalid, "the screen opens with a lineup")
@@ -839,7 +869,7 @@ sub ChannelsTestKeys(catalog as object)
     ChannelsCheck(saved.optInConfirmed = false, "with no consent")
 
     ' the last on channel
-    lastCtx = ChannelsTestCtx(catalog, { channels: [ChannelsTestBuiltChannel(kidId, invalid)], thin: [] })
+    lastCtx = ChannelsTestCtx(catalog, { channels: [ChannelsTestBuiltChannel(kidId, invalid)], shelf: {} })
     screen = ChannelsOpen(lastCtx, [])
     screen = ChannelsKey(screen, "OK", lastCtx).screen
     screen = ChannelsKey(screen, "down", lastCtx).screen
@@ -852,7 +882,7 @@ sub ChannelsTestKeys(catalog as object)
     ChannelsCheckText(screen.message, "", "the next key clears the message")
 
     ' switching on the opt-in channel
-    emptyCtx = ChannelsTestCtx(catalog, { channels: [], thin: [] })
+    emptyCtx = ChannelsTestCtx(catalog, { channels: [], shelf: {} })
     screen = ChannelsOpen(emptyCtx, [])
     screen = ChannelsTestFocusRow(screen, optInId, emptyCtx)
     screen = ChannelsKey(screen, "OK", emptyCtx).screen
@@ -938,7 +968,7 @@ sub ChannelsTestKeys(catalog as object)
     end for
     outcome = ChannelsKey(screen, "OK", ctx)
     ChannelsCheck(outcome.effects.count() = 0, "a number in the kids band changes nothing")
-    ChannelsCheckText(outcome.screen.message, "Numbers 1 to 99 are for Tots channels.", "and says so")
+    ChannelsCheckText(outcome.screen.message, "Numbers 1 to 33 are for Tots channels.", "and says so")
     ChannelsCheck(outcome.screen.panel = invalid, "the picker is closed")
 
     ' a number outside the range
@@ -1004,7 +1034,7 @@ sub ChannelsTestRowIndex(catalog as object)
     end if
     grownId = LineupStarterId(recipes.grown.key)
     grown2Id = LineupStarterId(recipes.grown2.key)
-    built = { channels: [ChannelsTestBuiltChannel(grownId, invalid), ChannelsTestBuiltChannel(grown2Id, invalid)], thin: [] }
+    built = { channels: [ChannelsTestBuiltChannel(grownId, invalid), ChannelsTestBuiltChannel(grown2Id, invalid)], shelf: {} }
     ctx = ChannelsTestCtx(catalog, built)
     screen = ChannelsOpen(ctx, [])
     ChannelsCheck(type(screen.rowIndex) = "roAssociativeArray", "the open screen has a row index")

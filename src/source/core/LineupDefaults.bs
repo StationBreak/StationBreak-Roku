@@ -39,12 +39,7 @@ end function
 ' The older planner's cap: the most channels switched on at once, the leftovers channels included (reference CAP, kept only to rebuild that planner's
 ' choices from a stored file; the planner's own picks are capped at LineupPlannerPicks()).
 function LineupCap() as integer
-    return 50
-end function
-
-' Fewer qualifying recipes than this and the first choice is not finalised yet.
-function LineupFinaliseThreshold() as integer
-    return 5
+    return 52
 end function
 
 ' The broadcast day starts at this wall-clock time.
@@ -55,11 +50,6 @@ end function
 ' Numbers kept for the user's own channels: spec 12's reserved band, where a new custom channel is numbered.
 function LineupCustomNumbers() as object
     return { first: 600, last: 899 }
-end function
-
-' Numbers kept for later (seasonal channels).
-function LineupReservedNumbers() as object
-    return { first: 900, last: 999 }
 end function
 
 ' True when `value` is in `range` (both ends inclusive).

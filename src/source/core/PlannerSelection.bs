@@ -4,15 +4,15 @@
 ' pinned, and what each one left off says. The FIRST CHOICE only: Roku stores no lineup, so every launch chooses afresh, with the
 ' viewer's stored channel choices applied (a channel they switched on is pinned, one they hid is left out). A stored "on" does
 ' not say whether they added the channel or only renumbered one the planner picked, so each is read as added (the reference's
-' ViewerChoice.Added): on, never ranked, taking none of the planner's places, and not gated by its season. So one the viewer only
-' renumbered costs no place, and a renumbered seasonal one stays on out of season, unlike the reference; telling them apart needs
-' a stored field (#259). A stored "shelf" (renumbered while off) is the reference's Kept: never switched on, but told why. Except
-' a seasonal one in its season, which the reference's gate frees: it is picked like any other. The refresh of a stored lineup comes with #259 (docs/engine-catch-up.md). Unwired until the catalog moves.
+' ViewerChoice.Added): on, never ranked, taking none of the planner's places, and not gated by its season here. So one the viewer only
+' renumbered costs no place, and a renumbered seasonal one stays listed as on out of season (LineupFromSnapshot airs it only in
+' season), unlike the reference; telling them apart needs a stored field (#259). A stored "shelf" (renumbered while off) is the reference's Kept: never switched on, but told why. Except
+' a seasonal one in its season, which the reference's gate frees: it is picked like any other. The refresh of a stored lineup comes with #259 (docs/engine-catch-up.md).
 '
 ' `plan` is { snapshot, boundaryMs, utcOffsetMinutes, household, catalog } and optionally room (the planner's picks when absent) and tiers (PoolTierOf's map):
 ' the household is the "Use my collections" flag, the catalog a catalog view (ChannelBounds.bs).
 '
-' Needs ChannelBounds.bs, KidStatusNext.bs, CurationSelection.bs, Curation.bs, HouseholdSources.bs, PoolEvaluator.bs, SchedSettings.bs and Season.bs.
+' Needs ChannelBounds.bs, KidStatus.bs, CurationSelection.bs, Curation.bs, HouseholdSources.bs, PoolEvaluator.bs, SchedSettings.bs and Season.bs.
 
 ' The curation's view of a starter: its pool under `policy`, with the household's collections left out when the flag is off (none
 ' left: an empty pool). A seasonal recipe's pool is empty outside its season, by the day the plan is for. A pool that cannot be
@@ -96,7 +96,7 @@ function PlannerFirstChoice(plan as object, starters as object) as object
                     ruled = {}
                     ruled.append(starter.rules)
                     ruled.maxRating = ChannelCeilingOf(channel, plan.catalog)
-                    policy = KidStatusNextBasePolicyOf(channel, plan.catalog)
+                    policy = KidStatusBasePolicyOf(channel, plan.catalog)
                     ' Ties order by the recipe's number, so a renumber never moves a home.
                     made = PlannerCurationChannel(plan, id, recipe.number, recipe, policy, ruled)
                     if made = invalid

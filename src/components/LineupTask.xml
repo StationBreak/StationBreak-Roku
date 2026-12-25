@@ -16,9 +16,9 @@
       snapshotRevision    bump it when `snapshot` changes, so the cached lineup is not reused
       useSyntheticSnapshot  the DEBUG SWITCH (launch argument syntheticLibrary=1, see source/main.bs): with no `snapshot`, run the engine over
                           the made-up library of source/app/SyntheticSnapshot.bs. Off (the default) and no snapshot: the stand-in DemoLineup.
-    The engine's work is bounded (source/app/LineupFromSnapshot.bs: channels, blocks per day, a time budget). When it cannot choose a lineup
-    over the made-up library, or with no snapshot, the stand-in DemoLineup is the fallback. Over a REAL snapshot there is no fallback: a refusal (or the
-    time budget running out before enough channels qualified) is the result { lineup: invalid, model: invalid, source: "refused", reason },
+    The planner's choice has no time bound; the channel days after it do (source/app/LineupFromSnapshot.bs). When the engine cannot choose a lineup
+    over the made-up library, or with no snapshot, the stand-in DemoLineup is the fallback. Over a REAL snapshot there is no fallback: a refusal is the
+    result { lineup: invalid, model: invalid, source: "refused", reason },
     because the stand-in's item ids are not the server's and must never be asked of it.
 
     OUTPUT  result = { lineup, model, source, stats, reason, revision, account } (revision: the snapshotRevision the run started with; account:
@@ -114,6 +114,17 @@
     <script type="text/brightscript" uri="pkg:/source/core/CollectionNames.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/LibraryNames.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/KidStatus.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/CivilDate.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/Season.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/ChannelBounds.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/Titles.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/FitScore.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/Curation.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/CurationDefaults.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/CurationLanes.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/CurationSelection.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/PlannerSelection.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/LineupPlanner.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/Leftovers.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/RecipeResolver.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/GroupRules.bs" />

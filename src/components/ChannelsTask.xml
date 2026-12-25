@@ -6,7 +6,7 @@
     takes seconds to build, so it runs here and never on the render thread. One task per opening of the screen.
 
     INPUTS (set them, then control = "RUN")
-      built            the lineup the scene shows: { channels: [{ id, number, name, hidden }], thin: [channel IDs] }
+      built            the lineup the scene shows: { channels: [{ id, number, name, hidden }], shelf: { <channel ID>: reason } }
       nowSeconds       whole seconds since the Unix epoch
       boundarySeconds  the next broadcast-day start, whole seconds since the Unix epoch
       serverId, userId the account (32 lower-case hex each): the viewer's choices are stored per account (source/app/ViewerChoices.bs)
@@ -90,6 +90,9 @@
     <script type="text/brightscript" uri="pkg:/source/core/CollectionNames.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/LibraryNames.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/KidStatus.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/CivilDate.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/Season.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/ChannelBounds.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/Leftovers.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/RecipeResolver.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/GroupRules.bs" />

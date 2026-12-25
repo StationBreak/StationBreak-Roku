@@ -4,7 +4,7 @@
 ' reference's feature/channels (the screen and its view model, and ChannelsChoices.kt's Choice list and PickerState) and is tested
 ' headless (tests/channelsmodel.test.brs). The components in src/components only draw what this decides. Needs ChannelMarks.bs.
 '
-' The input is the catalog the engine builds (StarterCatalog().value), the lineup the engine built ({ channels, thin }: `hidden` is why
+' The input is the catalog the engine builds (StarterCatalog().value), the lineup the engine built ({ channels, shelf }: `hidden` is why
 ' a switched-on channel has nothing to air), the viewer's stored choices (ViewerChoices.bs) and ctx
 ' { catalog, built, nowMs, boundaryMs, serverId, userId }. The screen holds no clock: every time comes from ctx.
 '
@@ -52,16 +52,16 @@ function ChannelsBuiltChannels(built as dynamic) as object
     return channels
 end function
 
-' The thin channel IDs of the built lineup, or [].
-function ChannelsBuiltThin(built as dynamic) as object
+' Why the planner left the starter `id` off the built lineup, or invalid.
+function ChannelsBuiltShelfReason(built as dynamic, id as string) as dynamic
     if not LineupIsObject(built)
-        return []
+        return invalid
     end if
-    thin = built.lookup("thin")
-    if type(thin) <> "roArray"
-        return []
+    shelf = built.lookup("shelf")
+    if type(shelf) <> "roAssociativeArray"
+        return invalid
     end if
-    return thin
+    return shelf.lookup(id)
 end function
 
 ' The built channel of `id`, or invalid when the planner did not switch it on.
@@ -213,13 +213,15 @@ function ChannelsManagedState(ctx as object, recipe as object, id as string, cho
     return "shelf"
 end function
 
-' Why the planner shelved an untouched starter: the opt-in gate first, then too little fitting, else the stronger channels.
+' Why the planner shelved an untouched starter: its own reason (PlannerSelection.bs), the opt-in gate first; else the stronger
+' channels filled the lineup.
 function ChannelsManagedShelfReason(ctx as object, recipe as object, id as string) as string
     if ChannelsIsTrue(recipe.lookup("optIn"))
         return "optIn"
     end if
-    if ChannelsIsInList(ChannelsBuiltThin(ctx.lookup("built")), id)
-        return "tooThin"
+    reason = ChannelsBuiltShelfReason(ctx.lookup("built"), id)
+    if reason <> invalid
+        return reason
     end if
     return "belowCap"
 end function
@@ -229,15 +231,15 @@ function ChannelsManagedChannel(ctx as object, recipe as object, choices as obje
     id = LineupStarterId(recipe.key)
     choice = ViewerChoicesFor(choices, id)
     defaultNumber = recipe.number
-    if ChannelsNumberHeld(choices, id, recipe.number)
+    if ChannelsNumberHeld(ChannelsFittingChoices(choices, ctx.catalog), id, recipe.number)
         defaultNumber = invalid
     end if
     numberOverride = invalid
     if choice <> invalid
         numberOverride = choice.lookup("numberOverride")
-        ' A stored override the edits would refuse is dropped, as the engine drops it (ViewerChoicesOverrideFits).
+        ' A stored override the edits would refuse is dropped, as the engine drops it (ChannelOverrideFits).
         if LineupIsWhole(numberOverride)
-            if not ViewerChoicesOverrideFits(recipe, numberOverride)
+            if not ChannelOverrideFits(recipe, numberOverride, ctx.catalog)
                 numberOverride = invalid
             end if
         end if
@@ -265,6 +267,55 @@ function ChannelsManagedChannel(ctx as object, recipe as object, choices as obje
     })
 end function
 
+' The choices whose stored number their channel may take: only those hold a number against another channel, as in the planner.
+function ChannelsFittingChoices(choices as object, catalog as object) as object
+    out = []
+    for each choice in choices
+        number = choice.lookup("numberOverride")
+        if LineupIsWhole(number)
+            for each recipe in catalog.recipes
+                if ChannelsSame(LineupStarterId(recipe.key), choice.lookup("id"))
+                    if ChannelOverrideFits(recipe, number, catalog) then out.push(choice)
+                    exit for
+                end if
+            end for
+        end if
+    end for
+    return out
+end function
+
+' A switched-on channel whose own number another one holds takes the number the built lineup shows it at, else a free one (the
+' planner's rule); with none it is on the shelf. LineupNew refuses a switched-on channel with no number.
+sub ChannelsNumberTheRest(channels as object, ctx as object)
+    taken = {}
+    for each channel in channels
+        number = LineupChannelNumber(channel)
+        if number <> invalid then taken[number.toStr()] = true
+    end for
+    for i = 0 to channels.count() - 1
+        channel = channels[i]
+        if ChannelsSame(channel.state, "on") and LineupChannelNumber(channel) = invalid
+            number = invalid
+            shown = ChannelsBuiltChannel(ctx.lookup("built"), channel.id)
+            if shown <> invalid
+                if LineupIsWhole(shown.lookup("number"))
+                    if not taken.doesExist(shown.number.toStr()) then number = shown.number
+                end if
+            end if
+            if number = invalid
+                number = FreeNumbersLowest(channels, channel, KidStatusIsKidChannel(channel, ctx.catalog), ctx.catalog)
+            end if
+            changes = { state: "shelf" }
+            if number <> invalid
+                taken[number.toStr()] = true
+                changes = { defaultNumber: number }
+            end if
+            made = LineupChannelWith(channel, changes)
+            if made.ok then channels[i] = made.value
+        end if
+    end for
+end sub
+
 ' The lineup the screen manages: one starter channel per catalog recipe, in catalog order, through the checks of LineupNew.
 function ChannelsManagedLineup(ctx as object, choices as object) as object
     catalog = ctx.lookup("catalog")
@@ -283,6 +334,7 @@ function ChannelsManagedLineup(ctx as object, choices as object) as object
         end if
         channels.push(made.value)
     end for
+    ChannelsNumberTheRest(channels, ctx)
     return LineupNew({
         serverId: ctx.serverId,
         userId: ctx.userId,
@@ -534,6 +586,9 @@ function ChannelsShelfText(reason as dynamic) as string
     if ChannelsSame(reason, "belowCap")
         return "Fits, but your lineup is full. Switch it on to add it."
     end if
+    if ChannelsSame(reason, "noNumber")
+        return "There is no free channel number for this channel"
+    end if
     if ChannelsSame(reason, "optIn")
         return "Stays off until you switch it on"
     end if
@@ -628,6 +683,19 @@ end function
 function ChannelsKidsBandText() as string
     band = RecipeBandNumbers("kids")
     return "Numbers " + band.first.toStr() + " to " + band.last.toStr() + " are for Tots channels."
+end function
+
+' The floor refusal (Fire's channels_refused_needs_*): `needs` is "family", "teen" or "general".
+function ChannelsBelowBandText(needs as string) as string
+    first = RecipeBandNumbers(needs).first
+    if ChannelsSame(needs, "general")
+        return "Channels " + RecipeBandNumbers("kids").first.toStr() + "-" + (first - 1).toStr() + " are reserved for Family Mode stations. Please use a channel in a higher tier."
+    end if
+    name = "Kids"
+    if ChannelsSame(needs, "teen")
+        name = "Teens"
+    end if
+    return name + " channels start at channel " + first.toStr() + ". Please use a channel in a higher tier."
 end function
 
 function ChannelsLastOnText() as string
@@ -1217,6 +1285,8 @@ function ChannelsRefused(screen as object, edit as object, refusal as object) as
     screen.picker = invalid
     if ChannelsSame(kind, "kidsBandOnly")
         screen.message = ChannelsKidsBandText()
+    else if ChannelsSame(kind, "belowBand")
+        screen.message = ChannelsBelowBandText(refusal.needs)
     else if ChannelsSame(kind, "lastOn")
         screen.message = ChannelsLastOnText()
     else if ChannelsSame(kind, "noFreeNumber")

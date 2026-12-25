@@ -8,60 +8,36 @@
 '   serverId            the server's canonical ID (the seed of every channel comes from it and the recipe key)
 '   nowMs               milliseconds since the Unix epoch, a Double
 '   utcOffsetMinutes    the clock's offset from UTC, a multiple of 15 (the timing every starter is resolved with)
-'   options             { maxChannels, maxCandidates, maxBlocksPerDay, budgetMs, timer, choices, keep } or invalid for the defaults. `keep` is an associative array
-'                       (StandInPoolStoreNew's `channels`) that is filled, per channel, with what a later stand-in pick needs; it is never part of the lineup. `choices` is
-'                       the viewer's channel choices (ViewerChoices.bs; a list that fails its checks counts as none). `timer` is anything with
-'                       totalMilliseconds() (an roTimespan); with it, no more work starts once budgetMs has passed. Without it there is no
-'                       time bound (the headless tests).
+'   options             { maxBlocksPerDay, budgetMs, timer, choices, keep, household, catalog, knownPlan, knownPools, pools } or invalid for the defaults. `keep` is an
+'                       associative array (StandInPoolStoreNew's `channels`) that is filled, per channel, with what a later stand-in pick
+'                       needs; it is never part of the lineup. `choices` is the viewer's channel choices (ViewerChoices.bs; a list that
+'                       fails its checks counts as none). `timer` is anything with totalMilliseconds() (an roTimespan); with it, no more
+'                       channel days are built once budgetMs has passed since the choice. Without it there is no time bound (the headless tests).
+'                       `knownPlan` is the choice kept from the same inputs on the same day, and `knownPools` the kept pools (LineupKept.bs):
+'                       each saves working that part out again. `pools`, an empty associative array, is filled with the pools for keeping.
+'                       `catalog` is a catalog view (the shipped one when absent; tests pass a smaller one).
 ' Output { ok: true, value: lineup } or { ok: false, reason }; the lineup is the one src/source/ui/DemoLineup.bs describes
-' ({ nowMs, channels, items }), plus `thin` (the IDs of the starters the planner looked at that did not qualify, for channel management's shelf) and `stats`:
-' { considered, qualifying, channels, truncated, reasons } (how much was looked at and why it
-' stopped; the reasons are fixed words, never server text). A lineup left empty because fewer than LineupFinaliseThreshold() channels
-' qualify also has `tooSmall` (boolean): true unless the viewer switched off a channel that is on by default or turned "Use my
-' collections" off. It speaks of the starters looked at (maxCandidates), which is all this app can put on the air.
+' ({ nowMs, channels, items }), plus `shelf` ({ <channel ID>: why the planner left the starter off }, for channel management) and `stats`:
+' { channels, truncated, reasons } (the reasons are fixed words, never server text), and `plan` (the choice, as LineupKept.bs keeps it). A lineup with no channel also has `tooSmall`
+' (boolean): true unless the viewer switched off a channel that is on by default or turned "Use my collections" off.
 '
-' What it does, in the reference's order (LineupPlanner.kt, "Choosing the lineup", the first choice):
-'   1. the first maxCandidates (30) catalog starters that are not opt-in, by number, are resolved for this library (RecipeResolver.bs) and each pool evaluated under its
-'      kid policy (KidStatus.bs: a kid recipe airs only what is made for kids, any other recipe never what a kid channel could take);
-'   2. it qualifies when its pool holds LineupMinAirableRuntimeMsOf(its qualifying bar) of airable runtime (12 hours; a niche recipe 6, catalog 5); fewer than LineupFinaliseThreshold() (5)
-'      qualifying and no channel is on yet (the reference's "not finalised": the lineup is empty; if the time budget cut the walk short
-'      the answer is { ok: false } instead, because the lineup was not chosen);
-'   3. a qualifying starter is a channel at its recipe's number;
-'   4. each channel's broadcast days that the guide window touches are built by the scheduler (Day.bs) from its rules.
+' What it does:
+'   1. the planner's first choice over the whole catalog (LineupPlanner.bs, PlannerFirstLineup): every recipe resolved and its pool
+'      evaluated under its kid policy, the best picked by identity (Selection), the viewer's choices applied;
+'   2. each chosen channel's broadcast days that the guide window touches are built by the scheduler (Day.bs) from its rules.
 '
-' SHORTCUTS against the reference (each is a place where the planner or the curation is not ported yet):
-'   - the first choice looks at only the first maxCandidates starters by number (the cost is per starter, see LineupFromSnapshotMaxCandidates),
-'     and takes those that qualify, in NUMBER order, up to the cap. The reference (catalog 3) selects by identity
-'     (Selection.select, spec 23): it homes every title on the starter it fits best and keeps the best-filling. So which starters appear,
-'     and what a channel airs, can differ from a Fire TV's until the planner and the curation are ported;
-'   - no curation homes: every channel airs its whole pool, so a title can air on several channels at once; the film-to-collection map,
-'     the title weights and the trim window are empty (the scheduler's defaults);
-'   - no leftovers channels, "Use my collections" is the `household` option (default on; off drops the household's collection sources, HouseholdSources.bs) and is not stored here, no previous rules or day boundaries: the
-'     lineup is worked out afresh at nowMs, and only the viewer's choices are stored (ViewerChoices.bs, the `choices` option);
-'   - the collection names are the snapshot's own (CollectionNamesOfSnapshot).
-
-' The most channels the lineup holds (the reference's cap is LineupCap(), 50; the interpreter on a device is slow, so the app holds fewer).
-function LineupFromSnapshotMaxChannels() as integer
-    return 24
-end function
-
-' The most blocks of one day kept around the guide window; the rest of the day is one slate.
-' The most starters looked at (resolved and their pool worked out), in number order. The cost is per candidate, qualifying or not: measured
-' headless on an idle machine, about 0.5 s to resolve, 0.75 s to build the kid hold the pool evaluation builds on every call, 0.3 s for
-' the pool of a 126 item library and 0.15 s for the settings (1.7 s in all; a themed title match can add 3 s), so the whole catalog's 93
-' starters would take minutes. A count, not time, decides the lineup, so every device that runs it chooses the same one; the time budget
-' below is only a safety net and, when it is the one that stops the walk, the lineup can differ between devices.
-function LineupFromSnapshotMaxCandidates() as integer
-    return 30
-end function
+' SHORTCUTS against the reference:
+'   - no curation homes on the air: every channel airs its whole pool, so a title can air on several channels at once; the
+'     film-to-collection map, the title weights and the trim window are empty (the scheduler's defaults);
+'   - no leftovers channels, "Use my collections" is the `household` option (default on), no previous rules or day boundaries: the
+'     lineup is worked out afresh at nowMs, and only the viewer's choices are stored (ViewerChoices.bs, the `choices` option).
 
 function LineupFromSnapshotMaxBlocksPerDay() as integer
     return 64
 end function
 
-' The time the work may take before it stops starting more, in milliseconds. LineupTask starts the timer before it builds the library and
-' the catalog, which on the interpreter take seconds themselves (measured headless on a busy machine: the catalog 20 s, the synthetic
-' snapshot 11 s, the rest about 3 s a candidate). Nothing has been measured on a device.
+' The time the work may take before it stops building more channel days, in milliseconds. LineupTask starts the timer before it builds the
+' library and the catalog. The planner itself is not bounded: its choice must be the same on every device.
 function LineupFromSnapshotBudgetMs() as integer
     return 120000
 end function
@@ -125,14 +101,6 @@ end function
 
 ' ------------------------------------------------------------------------------------------------------------------------------
 ' The day
-
-function LineupFromSnapshotIsEarly(options as object) as boolean
-    timer = options.timer
-    if timer = invalid
-        return false
-    end if
-    return timer.totalMilliseconds() >= options.budgetMs
-end function
 
 ' The block list of `day` cut down to what the guide window [fromMs, toMs) needs, as a contiguous cover of the same day: blocks that end
 ' before the window opens become one slate, so do blocks that start after it closes, and at most `maxBlocks` blocks are kept in between
@@ -289,9 +257,9 @@ end function
 ' The lineup
 
 function LineupFromSnapshotOptions(options as dynamic) as object
-    out = { maxChannels: LineupFromSnapshotMaxChannels(), maxCandidates: LineupFromSnapshotMaxCandidates(), maxBlocksPerDay: LineupFromSnapshotMaxBlocksPerDay(), budgetMs: LineupFromSnapshotBudgetMs(), timer: invalid, choices: [], keep: invalid, household: true, knownThin: invalid, knownPools: invalid, pools: invalid }
+    out = { maxBlocksPerDay: LineupFromSnapshotMaxBlocksPerDay(), budgetMs: LineupFromSnapshotBudgetMs(), timer: invalid, choices: [], keep: invalid, household: true, catalog: invalid, knownPlan: invalid, knownPools: invalid, pools: invalid }
     if type(options) = "roAssociativeArray"
-        for each key in ["maxChannels", "maxCandidates", "maxBlocksPerDay", "budgetMs", "timer", "choices", "keep", "household", "knownThin", "knownPools", "pools"]
+        for each key in ["maxBlocksPerDay", "budgetMs", "timer", "choices", "keep", "household", "catalog", "knownPlan", "knownPools", "pools"]
             if options.doesExist(key)
                 out[key] = options[key]
             end if
@@ -306,65 +274,40 @@ function LineupFromSnapshotOptions(options as dynamic) as object
     return out
 end function
 
-function LineupFromSnapshotKnownPool(opts as object, recipe as object) as dynamic
-    if opts.knownPools = invalid
+' One chosen starter ready to air: its pool under the policy and ceiling the planner scored it under, the scheduler items and the
+' settings. `chosen` is one entry of PlannerFirstLineup's `on`. Invalid when it cannot be worked out: a pool that cannot be is empty,
+' never a looser one.
+' `known` is this starter's kept pool, as indices into snapshot.items (LineupKept.bs): the pool is then not evaluated again.
+function LineupFromSnapshotStarter(chosen as object, snapshot as object, details as dynamic, household as boolean, catalog as object, tiers as object, known = invalid as dynamic) as dynamic
+    channel = PlannerStarterChannel(chosen.id, chosen.recipe, chosen.number, chosen.rules)
+    if channel = invalid
         return invalid
     end if
-    return opts.knownPools.lookup(recipe.number.toStr())
-end function
-
-' One starter that qualified: its recipe and rules, the pool's scheduler items and the settings.
-' The qualifying bar a recipe is held to: its own, except that a kid recipe is always held to the standard one (Recipe.kt: "A kid recipe has the
-' standard qualifying bar"), whatever a hand-built recipe says: a lower bar must never admit a thinner kids' channel.
-function LineupFromSnapshotBarOf(recipe as object) as string
-    if recipe.lookup("kidSafe") <> false
-        return "standard"
-    end if
-    bar = recipe.lookup("qualifyingBar")
-    if type(bar) = "String" or type(bar) = "roString"
-        return bar
-    end if
-    return "standard"
-end function
-
-function LineupFromSnapshotQualify(recipe as object, serverId as string, utcOffsetMinutes as integer, collections as object, names as object, snapshot as object, details as dynamic) as dynamic
-    return LineupFromSnapshotQualifyOr(recipe, serverId, utcOffsetMinutes, collections, names, snapshot, details, false, true)
-end function
-
-' As LineupFromSnapshotQualify (household on); with `household` false the household's collection sources are dropped; with `chosen` (the viewer switched it on) a starter whose pool is too thin is kept: it airs what it has.
-' `known` is this starter's kept pool, as indices into snapshot.items (LineupKept.bs): it qualified with exactly these, so the pool is not evaluated again.
-function LineupFromSnapshotQualifyOr(recipe as object, serverId as string, utcOffsetMinutes as integer, collections as object, names as object, snapshot as object, details as dynamic, chosen as boolean, household as boolean, tiers = invalid as dynamic, known = invalid as dynamic) as dynamic
-    resolved = RecipeResolverResolve(recipe, serverId, utcOffsetMinutes, collections, names)
-    if not resolved.ok
-        return invalid
-    end if
-    rules = resolved.value
-    ' "Use my collections" off: the household's own collection sources are left out (HouseholdSources.bs); a starter with none left has nothing to air.
+    rules = {}
+    rules.append(chosen.rules)
+    ' "Use my collections" off: the household's own collection sources are left out (HouseholdSources.bs).
     if not household
         rules = HouseholdWithout(rules, snapshot)
         if rules = invalid
             return invalid
         end if
     end if
+    rules.maxRating = ChannelCeilingOf(channel, catalog)
+    poolItems = LineupFromSnapshotKeptPool(snapshot.items, known)
+    if poolItems = invalid
+        pool = PoolEvaluateUnder(rules, snapshot, KidStatusBasePolicyOf(channel, catalog), tiers)
+        if not pool.ok
+            return invalid
+        end if
+        poolItems = pool.value.items
+    end if
     made = SchedSettingsOfRules(rules)
     if not made.ok
         return invalid
     end if
-    poolItems = LineupFromSnapshotKeptPool(snapshot.items, known)
-    if poolItems = invalid
-        pool = PoolEvaluateUnder(rules, snapshot, KidStatusPolicyOfRecipe(recipe), tiers)
-        if not pool.ok
-            ' A pool that cannot be worked out is empty; never a looser policy.
-            return invalid
-        end if
-        poolItems = pool.value.items
-        if not chosen and SchedAirableRuntimeMs(poolItems, made.value) < LineupMinAirableRuntimeMsOf(LineupFromSnapshotBarOf(recipe))
-            return invalid
-        end if
-    end if
     entries = []
     dayItems = LineupFromSnapshotDayItems(poolItems, details, entries)
-    return { recipe: recipe, rules: rules, settings: made.value, dayItems: dayItems, entries: entries }
+    return { recipe: chosen.recipe, number: chosen.number, settings: made.value, dayItems: dayItems, entries: entries }
 end function
 
 ' The entries of `items` at the indices `known` names; invalid (work the pool out) when there is no list or one is not an index of `items`.
@@ -400,6 +343,82 @@ sub LineupFromSnapshotPoolsOf(qualified as object, items as object, pools as obj
     end for
 end sub
 
+' `plan` (PlannerFirstLineup's answer) as it is kept: recipes by their catalog number, { on: [[recipe, channel]], shelf: { reason: [recipe] } }.
+function LineupFromSnapshotPlanKept(plan as object, catalog as object) as object
+    on = []
+    for each chosen in plan.on
+        on.push([chosen.recipe.number, chosen.number])
+    end for
+    shelf = {}
+    shelf.SetModeCaseSensitive()
+    for each recipe in catalog.recipes
+        reason = plan.shelf[LineupStarterId(recipe.key)]
+        if reason <> invalid
+            if not shelf.doesExist(reason)
+                shelf[reason] = []
+            end if
+            shelf[reason].push(recipe.number)
+        end if
+    end for
+    return { on: on, shelf: shelf }
+end function
+
+' A kept choice as PlannerFirstLineup's answer, the chosen starters' rules resolved again; invalid (run the planner) when anything in it
+' does not fit the catalog, a channel number the viewer's edits would refuse included.
+function LineupFromSnapshotKeptPlan(known as dynamic, snapshot as object, serverId as string, utcOffsetMinutes as integer, catalog as object) as dynamic
+    if type(known) <> "roAssociativeArray"
+        return invalid
+    end if
+    byNumber = {}
+    for each recipe in catalog.recipes
+        byNumber[recipe.number.toStr()] = recipe
+    end for
+    collections = CollectionNamesOfSnapshot(snapshot)
+    if collections.doesExist("ok")
+        if not collections.ok
+            return invalid
+        end if
+        collections = collections.value
+    end if
+    names = LibraryNamesNew(snapshot, collections)
+    out = { on: [], shelf: CurationIdMap() }
+    for each pair in known.on
+        recipe = byNumber.lookup(pair[0].toStr())
+        if recipe = invalid
+            return invalid
+        end if
+        if pair[1] <> recipe.number
+            if not ChannelOverrideFits(recipe, pair[1], catalog)
+                return invalid
+            end if
+        end if
+        resolved = RecipeResolverResolve(recipe, serverId, utcOffsetMinutes, collections, names)
+        if not resolved.ok
+            return invalid
+        end if
+        out.on.push({ id: LineupStarterId(recipe.key), recipe: recipe, rules: resolved.value, number: pair[1] })
+    end for
+    for each reason in known.shelf
+        for each number in known.shelf[reason]
+            recipe = byNumber.lookup(number.toStr())
+            if recipe <> invalid
+                out.shelf[LineupStarterId(recipe.key)] = reason
+            end if
+        end for
+    end for
+    return out
+end function
+
+' The broadcast day `nowMs` is in, counted from the epoch: it starts at 06:00 local (LineupDayStart).
+function LineupBroadcastDay(nowMs as double, utcOffsetMinutes as integer) as double
+    return SchedFloorDiv(nowMs + utcOffsetMinutes * 60000# - 21600000#, 86400000#)
+end function
+
+' That day's start, which a season is read at (Season.bs).
+function LineupDayStartMs(nowMs as double, utcOffsetMinutes as integer) as double
+    return LineupBroadcastDay(nowMs, utcOffsetMinutes) * 86400000# + 21600000# - utcOffsetMinutes * 60000#
+end function
+
 ' The lineup at nowMs (see the top of the file). `snapshot` is trusted only as far as PoolSnapshotOf makes it; a snapshot that is not an
 ' object with items, series and collections is { ok: false }.
 function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as double, utcOffsetMinutes as integer, options as dynamic) as object
@@ -421,139 +440,80 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
     opts = LineupFromSnapshotOptions(options)
     ' Debug builds: ms:lineup:* and n:lineup:* (JfDebugTrace; fixed words and numbers, one line a phase, none inside a per-item loop). Each lap is read off the caller's timer (none: 0).
     lapAt = JfDebugClockMs(opts.timer)
-    catalog = StarterCatalog()
+    catalog = opts.catalog
+    if catalog = invalid
+        built = StarterCatalog()
+        if not built.ok
+            return RulesFieldBad("The starter catalog did not build")
+        end if
+        catalog = built.value
+    end if
     lapMs = JfDebugClockMs(opts.timer) - lapAt
     JfDebugTrace("ms:lineup:catalog", invalid, lapMs)
-    lapAt = JfDebugClockMs(opts.timer)
-    if not catalog.ok
-        return RulesFieldBad("The starter catalog did not build")
-    end if
     details = snapshot.lookup("details")
-    collections = CollectionNamesOfSnapshot(snapshot)
-    if type(collections) = "roAssociativeArray"
+
+    ' 1: the planner's choice.
+    lapAt = JfDebugClockMs(opts.timer)
+    plan = LineupFromSnapshotKeptPlan(opts.knownPlan, snapshot, serverId, utcOffsetMinutes, catalog)
+    if plan = invalid
+        plan = PlannerFirstLineup({ snapshot: snapshot, serverId: serverId, utcOffsetMinutes: utcOffsetMinutes, boundaryMs: LineupDayStartMs(nowMs, utcOffsetMinutes), household: opts.household, catalog: catalog, choices: opts.choices })
+    end if
+    lapMs = JfDebugClockMs(opts.timer) - lapAt
+    lapCount = plan.on.count()
+    JfDebugTrace("ms:lineup:candidates", invalid, lapMs)
+    JfDebugTrace("n:lineup:candidates", invalid, lapCount)
+    stats = { channels: 0, truncated: false, reasons: [] }
+    tiers = {}
+    qualified = []
+    for each chosen in plan.on
+        ' A seasonal channel airs only in its season, one the viewer switched on included.
+        season = chosen.recipe.lookup("season")
+        if season <> invalid
+            if not SeasonContains(season, LineupDayStartMs(nowMs, utcOffsetMinutes), utcOffsetMinutes) then continue for
+        end if
+        known = invalid
+        if opts.knownPools <> invalid
+            known = opts.knownPools.lookup(chosen.recipe.number.toStr())
+        end if
+        found = LineupFromSnapshotStarter(chosen, snapshot, details, opts.household, catalog, tiers, known)
+        if found <> invalid
+            qualified.push(found)
+        end if
+    end for
+    if qualified.count() = 0
+        ' The planner answers nothing at all when the collection names fail: a refusal, not a small library.
+        collections = CollectionNamesOfSnapshot(snapshot)
         if collections.doesExist("ok")
             if not collections.ok
                 return RulesFieldBad("The collection names did not build")
             end if
-            collections = collections.value
         end if
+        ' Whether the viewer switched off a channel that is on by default: an empty lineup is then not the library's doing alone.
+        switchedOff = false
+        for each recipe in catalog.recipes
+            choice = ViewerChoicesFor(opts.choices, LineupStarterId(recipe.key))
+            if choice <> invalid
+                if not recipe.optIn and RulesStrEq(choice.state, "userHidden")
+                    switchedOff = true
+                end if
+            end if
+        end for
+        return RulesFieldOk({ nowMs: nowMs, channels: [], items: {}, stats: stats, shelf: plan.shelf, plan: LineupFromSnapshotPlanKept(plan, catalog), tooSmall: opts.household and not switchedOff })
     end if
-    names = LibraryNamesNew(snapshot, collections)
-    lapMs = JfDebugClockMs(opts.timer) - lapAt
-    JfDebugTrace("ms:lineup:names", invalid, lapMs)
 
-    ' 1 and 2: the starters, by number, that qualify. The viewer's choices come first (spec 21): a channel the viewer switched off is never
-    ' looked at, one they switched on is always there (even when thin, and an opt-in one only this way), and a number they gave holds,
-    ' so a starter whose own number a viewer's channel holds waits on the shelf (the reference's builder call 1).
-    choices = opts.choices
-    chosenOn = []
-    recipes = []
-    ' Whether the viewer switched off a channel that is on by default: an empty lineup is then not the library's doing alone.
-    switchedOff = false
-    for each recipe in catalog.value.recipes
-        id = LineupStarterId(recipe.key)
-        choice = ViewerChoicesFor(choices, id)
-        if choice = invalid
-            if not recipe.optIn and not LineupFromSnapshotNumberHeld(choices, recipe.number, id)
-                recipes.push(recipe)
-            end if
-        else if RulesStrEq(choice.state, "on")
-            ' An opt-in (adult) channel is switched on only with the viewer's confirmation, never by a plain "on".
-            if not recipe.optIn or choice.optInConfirmed = true
-                chosenOn.push(recipe)
-            end if
-        else if RulesStrEq(choice.state, "userHidden")
-            switchedOff = switchedOff or not recipe.optIn
-        else if RulesStrEq(choice.state, "shelf")
-            if not recipe.optIn and (choice.numberOverride <> invalid or not LineupFromSnapshotNumberHeld(choices, recipe.number, id))
-                recipes.push(recipe)
-            end if
-        end if
-    end for
-    chosenOn.sortBy("number")
-    recipes.sortBy("number")
-    stats = { considered: 0, qualifying: 0, channels: 0, truncated: false, reasons: [], thinNumbers: [] }
-    candidatesAt = JfDebugClockMs(opts.timer)
-    qualified = []
-    thin = []
-    ' Each title's kid-hold tier, kept across the candidates (PoolTierOf).
-    tiers = {}
-    for each recipe in chosenOn
-        if LineupFromSnapshotIsEarly(opts)
-            stats.truncated = true
-            stats.reasons.push("time budget")
-            exit for
-        end if
-        stats.considered = stats.considered + 1
-        found = LineupFromSnapshotQualifyOr(recipe, serverId, utcOffsetMinutes, collections, names, snapshot, details, true, opts.household, tiers, LineupFromSnapshotKnownPool(opts, recipe))
-        if found <> invalid
-            found.number = LineupFromSnapshotNumberOf(choices, recipe)
-            qualified.push(found)
-        end if
-    end for
-    planned = 0
-    for each recipe in recipes
-        if stats.truncated
-            exit for
-        end if
-        if qualified.count() >= opts.maxChannels
-            stats.reasons.push("channel cap")
-            exit for
-        end if
-        if planned >= opts.maxCandidates
-            stats.reasons.push("candidate cap")
-            exit for
-        end if
-        if LineupFromSnapshotIsEarly(opts)
-            stats.truncated = true
-            stats.reasons.push("time budget")
-            exit for
-        end if
-        stats.considered = stats.considered + 1
-        planned = planned + 1
-        ' A starter the same inputs left too thin last time (LineupKept.bs) still counts, and is not worked out again.
-        found = invalid
-        known = false
-        if opts.knownThin <> invalid
-            known = opts.knownThin.doesExist(recipe.number.toStr())
-        end if
-        if not known
-            found = LineupFromSnapshotQualifyOr(recipe, serverId, utcOffsetMinutes, collections, names, snapshot, details, false, opts.household, tiers, LineupFromSnapshotKnownPool(opts, recipe))
-        end if
-        if found <> invalid
-            found.number = LineupFromSnapshotNumberOf(choices, recipe)
-            qualified.push(found)
-        else
-            thin.push(LineupStarterId(recipe.key))
-            stats.thinNumbers.push(recipe.number)
-        end if
-    end for
-    stats.qualifying = qualified.count()
     if opts.pools <> invalid
         LineupFromSnapshotPoolsOf(qualified, snapshot.items, opts.pools)
     end if
-    lapMs = JfDebugClockMs(opts.timer) - candidatesAt
-    lapCount = stats.considered
-    JfDebugTrace("ms:lineup:candidates", invalid, lapMs)
-    JfDebugTrace("n:lineup:candidates", invalid, lapCount)
-    items = {}
-    if qualified.count() < LineupFinaliseThreshold()
-        if stats.truncated
-            ' The time budget stopped the walk: the lineup was not chosen, which is not the same as an empty library.
-            return RulesFieldBad("The time budget ran out before the lineup was chosen")
-        end if
-        ' Not finalised: nothing is on yet.
-        stats.reasons.push("fewer than the finalise threshold qualify")
-        return RulesFieldOk({ nowMs: nowMs, channels: [], items: items, stats: stats, thin: thin, tooSmall: opts.household and not switchedOff })
-    end if
 
-    ' 4: the days the guide window touches, for every channel.
+    ' 2: the days the guide window touches, for every channel.
     fromMs = nowMs - SchedFloorMod(nowMs, 1800000#)
     toMs = fromMs + 25200000#
     channels = []
     daysAt = JfDebugClockMs(opts.timer)
+    ' The budget counts from here: the choice has no bound (it must be the same on every device), and it must not leave no time for the days.
+    stopMs = daysAt + opts.budgetMs
     for each starter in qualified
-        if LineupFromSnapshotIsEarly(opts)
+        if opts.timer <> invalid and JfDebugClockMs(opts.timer) >= stopMs
             stats.truncated = true
             stats.reasons.push("time budget")
             exit for
@@ -592,40 +552,7 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
     lineupItems = LineupFromSnapshotItems(channels, snapshot, details)
     lapMs = JfDebugClockMs(opts.timer) - lapAt
     JfDebugTrace("ms:lineup:items", invalid, lapMs)
-    return RulesFieldOk({ nowMs: nowMs, channels: channels, items: lineupItems, stats: stats, thin: thin })
-end function
-
-' The number channel `recipe` shows at: the viewer's override, else the recipe's own. A stored override the edits would refuse (the
-' Kids band, 1 to 99, for a channel that is not a kid one; or a kid channel by its band moved out of the band, where it would stop being
-' one) is dropped for the default: fail closed (LineupEdits.bs, numberRefusal).
-function LineupFromSnapshotNumberOf(choices as object, recipe as object) as integer
-    choice = ViewerChoicesFor(choices, LineupStarterId(recipe.key))
-    if choice <> invalid
-        if choice.numberOverride <> invalid
-            if LineupFromSnapshotOverrideFits(recipe, choice.numberOverride)
-                return choice.numberOverride
-            end if
-        end if
-    end if
-    return recipe.number
-end function
-
-' Whether `recipe`'s channel may show at `number` by the band rules of the edits.
-function LineupFromSnapshotOverrideFits(recipe as object, number as integer) as boolean
-    return ViewerChoicesOverrideFits(recipe, number)
-end function
-
-' Whether a viewer's override on a channel other than `id` holds `number`. Overrides are taken as stored, dropped ones included: a starter
-' stays off a number the viewer gave away, whether or not that override still fits.
-function LineupFromSnapshotNumberHeld(choices as object, number as integer, id as string) as boolean
-    for each choice in choices
-        if choice.numberOverride <> invalid
-            if choice.numberOverride = number and not RulesStrEq(choice.id, id)
-                return true
-            end if
-        end if
-    end for
-    return false
+    return RulesFieldOk({ nowMs: nowMs, channels: channels, items: lineupItems, stats: stats, shelf: plan.shelf, plan: LineupFromSnapshotPlanKept(plan, catalog) })
 end function
 
 ' Who a starter is, as the guide's channel box shows it (GuideChannelBoxFor): { kind, kid (the Kids band), ceiling (the recipe's rating

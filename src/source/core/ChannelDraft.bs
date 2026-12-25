@@ -60,7 +60,7 @@ end function
 ' The numbers of a tier as { first, last }: Tots, Kids and Teens are the catalog's Kids, Family and Teen bands.
 function ChannelTierNumbers(tier as string) as object
     bands = { tots: "kids", kids: "family", teens: "teen" }
-    return BandNextNumbers(bands[tier])
+    return RecipeBandNumbers(bands[tier])
 end function
 
 ' The tier whose band `number` is in, or invalid for a grown-up number or none.

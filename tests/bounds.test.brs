@@ -1,5 +1,5 @@
-' Headless tests of catalog 32's bands, kid status, ceilings and floors (engine catch-up slice 3): Recipe.bs (RecipeNextNew and
-' BandNext*), KidStatusNext.bs, ChannelBounds.bs and the explicitOnly policy. The kid status cases follow KidStatusTest.kt and
+' Headless tests of catalog 32's bands, kid status, ceilings and floors (engine catch-up slice 3): Recipe.bs (RecipeNew and
+' RecipeBand*), KidStatus.bs, ChannelBounds.bs and the explicitOnly policy. The kid status cases follow KidStatusTest.kt and
 ' the floor table BandFloorsTest.kt's, over this file's own small catalog; the rest are the port's own. The grown-up leftovers
 ' fallback stays with KidStatus.bs's tests.
 
@@ -39,12 +39,12 @@ function recipeIn(key as string, band as string, number as integer, maxRating as
 end function
 
 function theCatalog() as object
-    kid = value("kid recipe", RecipeNextNew(recipeIn("tots", "kids", 10, "PG")))
-    family = value("family recipe", RecipeNextNew(recipeIn("fam", "family", 40, "PG")))
-    teen = value("teen recipe", RecipeNextNew(recipeIn("teen", "teen", 70, "TV-14")))
-    western = value("western recipe", RecipeNextNew(recipeIn("western", "genre", 310, invalid)))
-    once = value("now family recipe", RecipeNextNew(recipeIn("once-upon", "family", 41, "PG")))
-    late = value("after hours recipe", RecipeNextNew(recipeIn("after-hours", "premium", 504, invalid)))
+    kid = value("kid recipe", RecipeNew(recipeIn("tots", "kids", 10, "PG")))
+    family = value("family recipe", RecipeNew(recipeIn("fam", "family", 40, "PG")))
+    teen = value("teen recipe", RecipeNew(recipeIn("teen", "teen", 70, "TV-14")))
+    western = value("western recipe", RecipeNew(recipeIn("western", "genre", 310, invalid)))
+    once = value("now family recipe", RecipeNew(recipeIn("once-upon", "family", 41, "PG")))
+    late = value("after hours recipe", RecipeNew(recipeIn("after-hours", "premium", 504, invalid)))
     return {
         recipes: [kid, family, teen, western, once, late],
         leftovers: [{ key: "a", number: 66, maxRating: "PG" }, { key: "b", number: 99, maxRating: "TV-14" }, { key: "c", number: 199, maxRating: invalid }],
@@ -82,53 +82,51 @@ function retired(key as string, number as integer, maxRating as dynamic) as obje
 end function
 
 sub bandTests()
-    is("kids end", BandNextNumbers("kids").last, 33)
-    is("family", BandNextNumbers("family").first, 34)
-    is("teen end", BandNextNumbers("teen").last, 99)
-    is("seasonal", BandNextNumbers("seasonal").last, 999)
-    is("general is unchanged", BandNextNumbers("general").first, 100)
-    is("band of 33", BandNextOf(33), "kids")
-    is("band of 34", BandNextOf(34), "family")
-    is("band of 67", BandNextOf(67), "teen")
-    is("no band at 700", BandNextOf(700), invalid)
-    is("the shipped kids band is unchanged", RecipeBandNumbers("kids").last, 99)
-    is("a family recipe needs a ceiling", RecipeNextNew(recipeIn("f", "family", 40, invalid)).reason, "A young-band recipe has a rating ceiling, any other has none")
-    is("a grown-up recipe has none", RecipeNextNew(recipeIn("g", "genre", 340, "PG")).reason, "A young-band recipe has a rating ceiling, any other has none")
-    is("family is PG at most", RecipeNextNew(recipeIn("f", "family", 40, "TV-14")).reason, "The ceiling is above the band's limit")
-    is("teen takes TV-14", RecipeNextNew(recipeIn("t", "teen", 67, "TV-14")).ok, true)
-    is("teen not R", RecipeNextNew(recipeIn("t", "teen", 67, "R")).reason, "The ceiling is above the band's limit")
-    is("the number is in the band", RecipeNextNew(recipeIn("k", "kids", 34, "PG")).reason, "The number is outside the band")
+    is("kids end", RecipeBandNumbers("kids").last, 33)
+    is("family", RecipeBandNumbers("family").first, 34)
+    is("teen end", RecipeBandNumbers("teen").last, 99)
+    is("seasonal", RecipeBandNumbers("seasonal").last, 999)
+    is("general is unchanged", RecipeBandNumbers("general").first, 100)
+    is("band of 33", RecipeBandOf(33), "kids")
+    is("band of 34", RecipeBandOf(34), "family")
+    is("band of 67", RecipeBandOf(67), "teen")
+    is("no band at 700", RecipeBandOf(700), invalid)
+    is("a family recipe needs a ceiling", RecipeNew(recipeIn("f", "family", 40, invalid)).reason, "A young-band recipe has a rating ceiling, any other has none")
+    is("a grown-up recipe has none", RecipeNew(recipeIn("g", "genre", 340, "PG")).reason, "A young-band recipe has a rating ceiling, any other has none")
+    is("family is PG at most", RecipeNew(recipeIn("f", "family", 40, "TV-14")).reason, "The ceiling is above the band's limit")
+    is("teen takes TV-14", RecipeNew(recipeIn("t", "teen", 67, "TV-14")).ok, true)
+    is("teen not R", RecipeNew(recipeIn("t", "teen", 67, "R")).reason, "The ceiling is above the band's limit")
+    is("the number is in the band", RecipeNew(recipeIn("k", "kids", 34, "PG")).reason, "The number is outside the band")
     snow = recipeIn("snow", "seasonal", 900, invalid)
-    is("a seasonal recipe has a season", RecipeNextNew(snow).reason, "A seasonal recipe has a season")
+    is("a seasonal recipe has a season", RecipeNew(snow).reason, "A seasonal recipe has a season")
     snow.season = "summer"
-    is("a known one", RecipeNextNew(snow).reason, "A recipe field is missing or of the wrong type: season")
+    is("a known one", RecipeNew(snow).reason, "A recipe field is missing or of the wrong type: season")
     snow.season = "christmas"
-    is("and keeps it", RecipeNextNew(snow).value.season, "christmas")
-    is("the shipped recipes have no family band", RecipeNew(recipeIn("f", "family", 40, "PG")).ok, false)
+    is("and keeps it", RecipeNew(snow).value.season, "christmas")
 end sub
 
 sub kidStatusTests(catalog as object)
-    is("a kid recipe", KidStatusNextPolicyOfRecipe(catalog.recipes[0], catalog), "kidsOnly")
-    is("another is grown-up", KidStatusNextPolicyOfRecipe(catalog.recipes[3], catalog), "grownUp")
-    is("an ever-kid key now family", KidStatusNextPolicyOfRecipe(catalog.recipes[4], catalog), "grownUp")
-    is("After Hours", KidStatusNextPolicyOfRecipe(catalog.recipes[5], catalog), "explicitOnly")
-    is("not a recipe", KidStatusNextPolicyOfRecipe(invalid, catalog), "kidsOnly")
-    is("a kid starter", KidStatusNextBasePolicyOf(starter("tots", 10), catalog), "kidsOnly")
-    is("a kid starter moved up", KidStatusNextBasePolicyOf(starter("tots", 150), catalog), "kidsOnly")
-    is("a grown-up starter", KidStatusNextBasePolicyOf(starter("western", 310), catalog), "grownUp")
-    is("any channel in 1 to 33", KidStatusNextBasePolicyOf(custom(20, invalid, false), catalog), "kidsOnly")
-    is("a family number is not kid", KidStatusNextBasePolicyOf(custom(50, invalid, false), catalog), "custom")
-    is("a custom channel", KidStatusNextBasePolicyOf(custom(150, invalid, false), catalog), "custom")
-    is("a retired kid recipe stays kid", KidStatusNextBasePolicyOf(retired("lights-out", 150, invalid), catalog), "kidsOnly")
-    is("kids leftovers", KidStatusNextBasePolicyOf(leftovers("a", 33, "PG"), catalog), "kidsOnly")
-    is("grown-up leftovers", KidStatusNextBasePolicyOf(leftovers("c", 199, invalid), catalog), "grownUp")
-    is("After Hours at 504", KidStatusNextBasePolicyOf(starter("after-hours", 504), catalog), "explicitOnly")
-    is("After Hours with no number", KidStatusNextBasePolicyOf(starter("after-hours", invalid), catalog), "explicitOnly")
-    is("After Hours below 100", KidStatusNextBasePolicyOf(starter("after-hours", 99), catalog), "grownUp")
-    is("unreadable", KidStatusNextBasePolicyOf({}, catalog), "kidsOnly")
+    is("a kid recipe", KidStatusPolicyOfRecipe(catalog.recipes[0], catalog), "kidsOnly")
+    is("another is grown-up", KidStatusPolicyOfRecipe(catalog.recipes[3], catalog), "grownUp")
+    is("an ever-kid key now family", KidStatusPolicyOfRecipe(catalog.recipes[4], catalog), "grownUp")
+    is("After Hours", KidStatusPolicyOfRecipe(catalog.recipes[5], catalog), "explicitOnly")
+    is("not a recipe", KidStatusPolicyOfRecipe(invalid, catalog), "kidsOnly")
+    is("a kid starter", KidStatusBasePolicyOf(starter("tots", 10), catalog), "kidsOnly")
+    is("a kid starter moved up", KidStatusBasePolicyOf(starter("tots", 150), catalog), "kidsOnly")
+    is("a grown-up starter", KidStatusBasePolicyOf(starter("western", 310), catalog), "grownUp")
+    is("any channel in 1 to 33", KidStatusBasePolicyOf(custom(20, invalid, false), catalog), "kidsOnly")
+    is("a family number is not kid", KidStatusBasePolicyOf(custom(50, invalid, false), catalog), "custom")
+    is("a custom channel", KidStatusBasePolicyOf(custom(150, invalid, false), catalog), "custom")
+    is("a retired kid recipe stays kid", KidStatusBasePolicyOf(retired("lights-out", 150, invalid), catalog), "kidsOnly")
+    is("kids leftovers", KidStatusBasePolicyOf(leftovers("a", 33, "PG"), catalog), "kidsOnly")
+    is("grown-up leftovers", KidStatusBasePolicyOf(leftovers("c", 199, invalid), catalog), "grownUp")
+    is("After Hours at 504", KidStatusBasePolicyOf(starter("after-hours", 504), catalog), "explicitOnly")
+    is("After Hours with no number", KidStatusBasePolicyOf(starter("after-hours", invalid), catalog), "explicitOnly")
+    is("After Hours below 100", KidStatusBasePolicyOf(starter("after-hours", 99), catalog), "grownUp")
+    is("unreadable", KidStatusBasePolicyOf({}, catalog), "kidsOnly")
     noFamily = { everKidSafeKeys: catalog.everKidSafeKeys }
-    is("no now-family list keeps them kid", KidStatusNextPolicyOfRecipe(catalog.recipes[4], noFamily), "kidsOnly")
-    is("no key list", KidStatusNextPolicyOfRecipe(catalog.recipes[3], {}), "kidsOnly")
+    is("no now-family list keeps them kid", KidStatusPolicyOfRecipe(catalog.recipes[4], noFamily), "kidsOnly")
+    is("no key list", KidStatusPolicyOfRecipe(catalog.recipes[3], {}), "kidsOnly")
 end sub
 
 sub ceilingTests(catalog as object)
@@ -173,20 +171,19 @@ sub ceilingTests(catalog as object)
     is("unreadable rules", ChannelCeilingOf(broken, catalog), "PG")
     part = custom(20, "R", false)
     part.defaultNumber = 20.5#
-    is("a number that is not whole is a kid one", KidStatusNextIsKidChannel(part, catalog), true)
+    is("a number that is not whole is a kid one", KidStatusIsKidChannel(part, catalog), true)
     marked = custom(600, "PG", false)
     marked.source.rules.extras.push({ name: "stationbreakAdult", value: "true" })
     is("only a boolean marks adult", ChannelFloorBand(marked, catalog), "family")
     young = { key: "o", name: "N", personality: "P", number: 99, maxRating: "TV-14" }
-    is("teen leftovers", LeftoversRecipeNextNew(young).ok, true)
-    is("not on the shipped bands' rules", LeftoversRecipeNew(young).ok, false)
+    is("teen leftovers", LeftoversRecipeNew(young).ok, true)
     young.maxRating = invalid
-    is("a young one needs a ceiling", LeftoversRecipeNextNew(young).reason, "A young band's leftovers need a ceiling within the band's limit")
+    is("a young one needs a ceiling", LeftoversRecipeNew(young).reason, "A young band's leftovers need a ceiling within the band's limit")
     young.number = 340
-    is("not in a genre band", LeftoversRecipeNextNew(young).reason, "The number is outside the Kids, Family, Teen and General bands")
+    is("not in a genre band", LeftoversRecipeNew(young).reason, "The number is outside the Kids, Family, Teen and General bands")
     young.number = 199
     young.maxRating = "PG"
-    is("general has none", LeftoversRecipeNextNew(young).reason, "Grown-up leftovers have no rating ceiling")
+    is("general has none", LeftoversRecipeNew(young).reason, "Grown-up leftovers have no rating ceiling")
 end sub
 
 sub floorTests(catalog as object)

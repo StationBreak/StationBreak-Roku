@@ -77,7 +77,7 @@ end sub
 function channelsContext(catalog as object) as object
     built = m.top.built
     if type(built) <> "roAssociativeArray"
-        built = { channels: [], thin: [] }
+        built = { channels: [], shelf: {} }
     end if
     nowMs = (0# + m.top.nowSeconds) * 1000#
     return {

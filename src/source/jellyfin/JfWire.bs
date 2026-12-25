@@ -308,26 +308,6 @@ function JfDaysFromCivil(year as integer, month as integer, day as integer) as i
     return era * 146097 + doe - 719468
 end function
 
-' { year, month, day } of the day numbered `days` since 1970-01-01.
-function JfCivilFromDays(days as integer) as object
-    z = days + 719468
-    era = JfFloorDiv(z, 146097)
-    doe = z - era * 146097
-    yoe = (doe - (doe \ 1460) + (doe \ 36524) - (doe \ 146096)) \ 365
-    y = yoe + era * 400
-    doy = doe - (365 * yoe + (yoe \ 4) - (yoe \ 100))
-    mp = (5 * doy + 2) \ 153
-    day = doy - ((153 * mp + 2) \ 5) + 1
-    month = mp - 9
-    if mp < 10
-        month = mp + 3
-    end if
-    if month <= 2
-        y = y + 1
-    end if
-    return { year: y, month: month, day: day }
-end function
-
 ' The offset of "+HH:MM" or "-HH:MM" in minutes east of UTC, or invalid when it is not one a real offset can be (at most +-18:00).
 function JfOffsetMinutes(zone as string) as dynamic
     sign = 1
@@ -411,7 +391,7 @@ function JfPremiereDateOf(text as dynamic) as dynamic
         return invalid
     end if
     days = JfWholeInt(JfFloorDivD(ms, 86400000#))
-    civil = JfCivilFromDays(days)
+    civil = CivilFromDays(days)
     if civil.year < 1 or civil.year > 9999
         return invalid
     end if

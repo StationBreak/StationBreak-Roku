@@ -12,45 +12,17 @@
 '  - when the catalog cannot be built, the ever-kid-safe list is unknown, and every key counts as on it.
 ' A custom channel is `open` (the reference's rule), as is an unusable one: it has no rules, so it has no pool to hold.
 
-' The ever-kid-safe keys of the shipped catalog (StarterCatalog.EVER_KID_SAFE_KEYS), or invalid when the catalog cannot be built.
-function KidStatusEverKidSafeKeys() as dynamic
-    catalog = StarterCatalog()
-    if not catalog.ok
-        return invalid
+' `catalog` is a catalog view with everKidSafeKeys and kidsKeysNowFamily; invalid (the default) is the shipped catalog's, and a
+' shipped catalog that cannot be built leaves both unknown.
+function KidStatusCatalog(catalog = invalid as dynamic) as object
+    if type(catalog) = "roAssociativeArray"
+        return catalog
     end if
-    return catalog.value.everKidSafeKeys
-end function
-
-' Whether `key` was ever kid-safe. An unknown list (the catalog failed to build) holds every key: fail closed.
-function KidStatusKeyWasEverKidSafe(key as string) as boolean
-    keys = KidStatusEverKidSafeKeys()
-    if type(keys) <> "roArray"
-        return true
+    built = StarterCatalog()
+    if not built.ok
+        return {}
     end if
-    return RulesNameIn(key, keys)
-end function
-
-' A kid recipe: in the Kids band, or a key that was ever kid-safe. A value that is not a recipe is a kid one.
-function KidStatusIsKidRecipe(recipe as dynamic) as boolean
-    if type(recipe) <> "roAssociativeArray"
-        return true
-    end if
-    key = recipe.lookup("key")
-    band = recipe.lookup("band")
-    if not LineupIsText(key) or not LineupIsText(band)
-        return true
-    end if
-    everKidSafe = KidStatusKeyWasEverKidSafe(key)
-    inKidsBand = RulesStrEq(band, "kids")
-    return inKidsBand or everKidSafe
-end function
-
-' A kid recipe is kids-only; any other (starter) recipe is grown-up (ADR-0020).
-function KidStatusPolicyOfRecipe(recipe as dynamic) as string
-    if KidStatusIsKidRecipe(recipe)
-        return PoolPolicyKidsOnly()
-    end if
-    return PoolPolicyGrownUp()
+    return built.value
 end function
 
 ' The recipe key of a starter or leftovers channel's source, or invalid for a custom or unusable one.
@@ -79,41 +51,121 @@ function KidStatusIsChannel(channel as dynamic) as boolean
     return LineupIsText(channel.lookup("state"))
 end function
 
-' A kid channel: numbered in the Kids band, or a key that was ever kid-safe (whatever its number or edit). A value that is not a
-' channel is a kid one.
-function KidStatusIsKidChannel(channel as dynamic) as boolean
+function KidStatusAfterHoursKey() as string
+    return "after-hours"
+end function
+
+' A key that was ever kid-safe, a Family recipe now or not (it stays held to PG either way).
+function KidStatusKeyWasEverKidSafe(key as string, catalog = invalid as dynamic) as boolean
+    keys = KidStatusCatalog(catalog).lookup("everKidSafeKeys")
+    if type(keys) <> "roArray"
+        return true
+    end if
+    return RulesNameIn(key, keys)
+end function
+
+' Ever kid-safe, and not one of the keys that moved to the Family band at catalog 8.
+function KidStatusIsKidKey(key as string, catalog = invalid as dynamic) as boolean
+    if not KidStatusKeyWasEverKidSafe(key, catalog)
+        return false
+    end if
+    family = KidStatusCatalog(catalog).lookup("kidsKeysNowFamily")
+    if type(family) <> "roArray"
+        return true
+    end if
+    return not RulesNameIn(key, family)
+end function
+
+function KidStatusIsKidRecipe(recipe as dynamic, catalog = invalid as dynamic) as boolean
+    if type(recipe) <> "roAssociativeArray"
+        return true
+    end if
+    key = recipe.lookup("key")
+    band = recipe.lookup("band")
+    if not LineupIsText(key) or not LineupIsText(band)
+        return true
+    end if
+    if RulesStrEq(band, "kids")
+        return true
+    end if
+    return KidStatusIsKidKey(key, catalog)
+end function
+
+function KidStatusPolicyOfRecipe(recipe as dynamic, catalog = invalid as dynamic) as string
+    if KidStatusIsKidRecipe(recipe, catalog)
+        return PoolPolicyKidsOnly()
+    end if
+    if RulesStrEq(recipe.key, KidStatusAfterHoursKey())
+        return PoolPolicyExplicitOnly()
+    end if
+    return PoolPolicyGrownUp()
+end function
+
+' The recipe key of a built-in channel: from its source, or, for a retired recipe's channel (custom with a `starter:` or
+' `leftovers:` ID), from the ID ("" for a bare prefix, as LineupIds.recipeKeyOf). Invalid for a viewer's own channel.
+function KidStatusRecipeKeyOf(channel as object) as dynamic
+    key = KidStatusKeyOf(channel.source)
+    if key <> invalid or not LineupSourceIs(channel.source, "custom")
+        return key
+    end if
+    id = channel.lookup("id")
+    if not LineupIsText(id)
+        return invalid
+    end if
+    for each prefix in [LineupStarterId(""), LineupLeftoversId("")]
+        if RulesStrEq(left(id, len(prefix)), prefix)
+            return mid(id, len(prefix) + 1)
+        end if
+    end for
+    return invalid
+end function
+
+' A kid channel: numbered in the Kids band, or a kid key (whatever its number or edit).
+function KidStatusIsKidChannel(channel as dynamic, catalog = invalid as dynamic) as boolean
     if not KidStatusIsChannel(channel)
         return true
     end if
     number = LineupChannelNumber(channel)
-    inKidsBand = false
     if number <> invalid
-        if LineupIsWhole(number)
-            inKidsBand = LineupInRange(RecipeBandNumbers("kids"), number)
-        else
-            ' A number that is not a whole number cannot be placed outside the Kids band: fail closed.
-            inKidsBand = true
+        if not LineupIsWhole(number)
+            return true
+        end if
+        if LineupInRange(RecipeBandNumbers("kids"), number)
+            return true
         end if
     end if
-    key = KidStatusKeyOf(channel.source)
-    wasKidSafe = false
-    if key <> invalid
-        wasKidSafe = KidStatusKeyWasEverKidSafe(key)
+    key = KidStatusRecipeKeyOf(channel)
+    if key = invalid
+        return false
     end if
-    return inKidsBand or wasKidSafe
+    return KidStatusIsKidKey(key, catalog)
 end function
 
-' The policy of `channel` on its own (ADR-0019, ADR-0020): a kid channel (the kids leftovers included) is kids-only; any other starter,
-' edited or not, and the grown-up leftovers channel are grown-up; a custom channel is custom (its ceiling reads the mapped rating level and, when young, a tier limit;
-' ADR-0028). It ignores the grown-up leftovers fallback,
-' so it is wrong for a leftovers channel: every pool and every inputs key must use KidStatusPolicyOfChannel with the lineup. Safe on its
-' own only for a starter or custom channel.
-function KidStatusBasePolicyOf(channel as dynamic) as string
-    if KidStatusIsKidChannel(channel)
+function KidStatusIsAfterHoursStarter(channel as dynamic) as boolean
+    if not KidStatusIsChannel(channel)
+        return false
+    end if
+    if not LineupSourceIs(channel.source, "starter")
+        return false
+    end if
+    return RulesStrEq(channel.source.recipeKey, KidStatusAfterHoursKey())
+end function
+
+' The policy of `channel` on its own. After Hours stored below 100 (no edit puts it there) is held as grown-up (#1078).
+function KidStatusBasePolicyOf(channel as dynamic, catalog = invalid as dynamic) as string
+    if KidStatusIsKidChannel(channel, catalog)
         return PoolPolicyKidsOnly()
     end if
-    source = channel.source
-    if LineupSourceIs(source, "starter") or LineupSourceIs(source, "leftovers")
+    if KidStatusIsAfterHoursStarter(channel)
+        number = LineupChannelNumber(channel)
+        if number = invalid
+            return PoolPolicyExplicitOnly()
+        end if
+        if number >= RecipeBandNumbers("general").first
+            return PoolPolicyExplicitOnly()
+        end if
+    end if
+    if LineupSourceIs(channel.source, "starter") or LineupSourceIs(channel.source, "leftovers")
         return PoolPolicyGrownUp()
     end if
     return PoolPolicyCustom()
