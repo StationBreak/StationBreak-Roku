@@ -1,0 +1,198 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' What the channel builder's source pickers list, over the saved library's snapshot (RuleSnapshot.bs), ported from CatalogPicker.kt and
+' CatalogQueries.kt at Fire v1.0.0 (issue #67). An entry is { key, label }: the key the rules store and the words the viewer sees. Deleted
+' items are left out. Only the libraries come from the server. Unwired until the builder's screens land. Nothing here prints or logs.
+
+' The server's libraries ({ id, name }) by name, only the `chosen` ones ({ id: true }) when the viewer chose some; invalid (nothing to
+' show right now) when the server's list is.
+function CatalogPickerLibraries(libraries as dynamic, chosen as dynamic) as dynamic
+    if libraries = invalid
+        return invalid
+    end if
+    out = []
+    for each library in libraries
+        keep = chosen = invalid
+        if not keep
+            keep = chosen.doesExist(library.id)
+        end if
+        if keep
+            out.push({ key: library.id, label: library.name })
+        end if
+    end for
+    return CatalogPickerSorted(out)
+end function
+
+' The collections that have a name, by name.
+function CatalogPickerCollections(snapshot as object) as object
+    names = CollectionNamesOfSnapshot(snapshot)
+    if not names.ok
+        return []
+    end if
+    out = []
+    for each id in names.value.ids
+        out.push({ key: id, label: names.value.byId[id] })
+    end for
+    return CatalogPickerSorted(out)
+end function
+
+' The genres ("genres") or tags ("tags") of the items and series, one per folded name, under its first spelling.
+function CatalogPickerNames(snapshot as object, field as string) as object
+    spellings = CatalogPickerSpellings(snapshot, field)
+    byFold = {}
+    byFold.setModeCaseSensitive()
+    for each name in spellings
+        fold = NameFoldAscii(name)
+        if not byFold.doesExist(fold)
+            byFold[fold] = name
+        else if SchedCompareIds(name, byFold[fold]) < 0
+            byFold[fold] = name
+        end if
+    end for
+    out = []
+    for each fold in byFold
+        out.push({ key: byFold[fold], label: byFold[fold] })
+    end for
+    return CatalogPickerSorted(out)
+end function
+
+' Every distinct text of the list `field` on a live item or a series.
+function CatalogPickerSpellings(snapshot as object, field as string) as object
+    seen = {}
+    seen.setModeCaseSensitive()
+    out = []
+    for each item in snapshot.items
+        if item.deletedAtMs = invalid
+            CatalogPickerCollect(item[field], seen, out)
+        end if
+    end for
+    for each id in snapshot.series
+        CatalogPickerCollect(snapshot.series[id][field], seen, out)
+    end for
+    return out
+end function
+
+sub CatalogPickerCollect(names as object, seen as object, out as object)
+    for each name in names
+        ' A name that is empty is no name, and an associative array has no empty key.
+        if len(name) > 0
+            if not seen.doesExist(name)
+                seen[name] = true
+                out.push(name)
+            end if
+        end if
+    end for
+end sub
+
+' Up to 30 shows and films whose name contains `text` (ASCII capitals aside), by name. `text` is 2 to 64 code points once trimmed;
+' any other finds nothing. A hit is { key, label, kind: "show" | "pick", year }, `year` the film's production year or invalid.
+function CatalogPickerSearch(snapshot as object, text as string) as object
+    trimmed = text.trim()
+    points = ChannelDraftLength(trimmed)
+    out = []
+    if points < 2 or points > 64
+        return out
+    end if
+    wanted = NameFoldAscii(trimmed)
+    for each id in snapshot.series
+        name = snapshot.series[id].name
+        if name <> invalid
+            if NameFoldAscii(name).instr(wanted) >= 0
+                out.push({ key: id, label: name, kind: "show", year: invalid })
+            end if
+        end if
+    end for
+    for each item in snapshot.items
+        if not item.isEpisode and item.deletedAtMs = invalid and item.name <> invalid
+            if NameFoldAscii(item.name).instr(wanted) >= 0
+                out.push({ key: item.id, label: item.name, kind: "pick", year: item.productionYear })
+            end if
+        end if
+    end for
+    sorted = CatalogPickerSorted(out)
+    while sorted.count() > 30
+        sorted.pop()
+    end while
+    return sorted
+end function
+
+' By folded label, then label, then key.
+function CatalogPickerSorted(entries as object) as object
+    keyed = []
+    for each entry in entries
+        keyed.push({ fold: NameFoldAscii(entry.label), entry: entry })
+    end for
+    keyed = SchedSort(keyed, function(a as object, b as object) as integer
+        c = SchedCompareIds(a.fold, b.fold)
+        if c <> 0
+            return c
+        end if
+        c = SchedCompareIds(a.entry.label, b.entry.label)
+        if c <> 0
+            return c
+        end if
+        return SchedCompareIds(a.entry.key, b.entry.key)
+    end function)
+    out = []
+    for each one in keyed
+        out.push(one.entry)
+    end for
+    return out
+end function
+
+' The words for the sources of a channel being opened, as ChannelDraftFromRules takes them ({ "kind|key": label }): a library by the
+' server's name, a collection by its name, a show or a picked film by its title. A source with none shows its key.
+function CatalogPickerLabels(snapshot as object, libraries as dynamic) as object
+    labels = {}
+    labels.setModeCaseSensitive()
+    if libraries <> invalid
+        for each library in libraries
+            labels["library|" + library.id] = library.name
+        end for
+    end if
+    for each entry in CatalogPickerCollections(snapshot)
+        labels["collection|" + entry.key] = entry.label
+    end for
+    for each id in snapshot.series
+        if snapshot.series[id].name <> invalid
+            labels["show|" + id] = snapshot.series[id].name
+        end if
+    end for
+    for each item in snapshot.items
+        if not item.isEpisode and item.name <> invalid
+            labels["pick|" + item.id] = item.name
+        end if
+    end for
+    return labels
+end function
+
+' The spelling to show for each studio name a channel's rules hold (a resolved starter stores it folded): the first spelling the
+' library has with the same fold, or the name as stored. { name: spelling }.
+function CatalogPickerStudios(snapshot as object, names as object) as object
+    shown = {}
+    shown.setModeCaseSensitive()
+    if names.count() = 0
+        return shown
+    end if
+    held = {}
+    held.setModeCaseSensitive()
+    for each raw in CatalogPickerSpellings(snapshot, "studios")
+        spelling = NameCleanStudio(raw)
+        if len(spelling) > 0
+            fold = NameFoldAscii(spelling)
+            if not held.doesExist(fold)
+                held[fold] = spelling
+            else if SchedCompareIds(spelling, held[fold]) < 0
+                held[fold] = spelling
+            end if
+        end if
+    end for
+    for each name in names
+        spelling = held.lookup(NameFoldAscii(name))
+        if spelling = invalid
+            spelling = name
+        end if
+        shown[name] = spelling
+    end for
+    return shown
+end function
