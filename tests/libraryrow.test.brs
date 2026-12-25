@@ -8,11 +8,11 @@ sub check(name as string, ok as boolean)
     end if
 end sub
 
-sub draw(description as string)
+sub draw(description as string, height = 104 as integer)
     m.name = {}
     m.kind = {}
     m.content = { title: "Synthetic", description: description }
-    m.top = { height: 104 }
+    m.top = { height: height }
     drawText()
 end sub
 
@@ -20,9 +20,9 @@ sub main()
     m.total = 0
     m.failed = 0
 
-    ' Manrope at 22 takes about 30 a line.
-    draw(LibraryPickerCollectionsBody())
-    check("the collections sentence has room for two lines inside the row", m.kind.height >= 61 and m.kind.translation[1] + m.kind.height <= 104)
+    '' Two lines did not fit 64 on a stick, so the sentence has 80.
+    draw(LibraryPickerCollectionsBody(), 128)
+    check("the collections sentence has room inside its row", m.kind.height = 80 and m.kind.translation[1] + m.kind.height <= 128 and m.name.translation[1] + m.name.height <= m.kind.translation[1])
     draw("Movies")
     check("a kind word keeps its one line", m.kind.translation[1] = 46 and m.kind.height = 52 and m.kind.visible)
     draw("")

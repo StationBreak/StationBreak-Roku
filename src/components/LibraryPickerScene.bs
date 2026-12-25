@@ -227,6 +227,14 @@ sub syncRows()
         end for
         return
     end if
+    ' The collections row, with its sentence, is taller than a library's.
+    heights = []
+    for each row in rows
+        height = 104
+        if row.id = LibraryPickerHouseholdId() then height = 128
+        heights.push(height)
+    end for
+    m.list.rowHeights = heights
     content = CreateObject("roSGNode", "ContentNode")
     ids = []
     for each row in rows
