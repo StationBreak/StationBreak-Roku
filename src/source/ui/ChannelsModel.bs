@@ -396,7 +396,8 @@ function ChannelsRowOf(channel as object, ctx as object) as object
         hasOverride: hasOverride,
         markKey: MarkKeyOfChannel(channel),
         personality: ChannelPropertiesPersonality(recipe),
-        plays: ChannelPropertiesPlays(recipe, kind, ceiling)
+        plays: ChannelPropertiesPlays(recipe, kind, ceiling),
+        runs: ChannelPropertiesRuns(recipe)
     }
 end function
 
@@ -1263,8 +1264,9 @@ function ChannelsKey(screen as object, key as string, ctx as object) as object
 end function
 
 ' --- the properties sheet's lines (ChannelPropertiesIdentity.kt, strings.xml; #270) -------------------------------------------------
-' What a channel is and whether it is on the air, in Fire's words: the lines at the top and the bottom of the sheet. "What it plays" and
-' "How it runs" come from the rules' description, which waits on the engine catch-up (#256).
+' What a channel is and whether it is on the air, in Fire's words: the lines at the top and the bottom of the sheet. "What
+' it holds" and the matching code
+' wait on the engine catch-up (#256).
 
 ' The recipe's line in Fire's curly quotes, or "" for a channel with none.
 function ChannelPropertiesPersonality(recipe as dynamic) as string
@@ -1272,6 +1274,21 @@ function ChannelPropertiesPersonality(recipe as dynamic) as string
     says = ChannelsTextOf(recipe.lookup("personality")).trim()
     if says = "" then return ""
     return Chr(8220) + says + Chr(8221)
+end function
+
+' Fire's "How it runs": the order and the time the channel's day starts, or "" for a channel with no rules (leftovers). The order is
+' the one RecipeResolverResolve writes (a themed recipe is curated) in Fire's words; a recipe naming none is shuffled. Roku's rules
+' set no block length, so Fire's Block length row never shows.
+function ChannelPropertiesRuns(recipe as dynamic) as string
+    if recipe = invalid then return ""
+    mode = ChannelsTextOf(recipe.lookup("ordering"))
+    if recipe.lookup("theme") <> invalid then mode = "curated"
+    order = "Shuffle"
+    words = { chronological: "By air date", randomInOrder: "Shows in turn, in order", rotation: "Rotation", inOrder: "In order", curated: "Programmed" }
+    for each name in words
+        if ChannelsSame(mode, name) then order = words[name]
+    end for
+    return "Order: " + order + "  " + Chr(183) + "  New day at " + LineupDayStart()
 end function
 
 ' "What it plays" (Fire's playsRowsOf), one "Label: a, b" line per kind with anything in it, from the recipe's sources, anchors,

@@ -252,9 +252,16 @@ sub drawPanel(panel as object)
         firstChoice = y + height - 12 - panel.choices.count() * 72
         newSheetText(x, y + 100, 36, 1, panel.lines[0], "secondary")
         newSheetText(x, y + 148, 72, 2, panel.personality, "secondary")
+        ' "How it runs" keeps its place over the status; "What it plays" has the room above it.
+        playsEnd = firstChoice - 96
+        if panel.runs <> ""
+            newSheetText(x, firstChoice - 168, 32, 1, "HOW IT RUNS", "secondary")
+            newSheetText(x, firstChoice - 132, 32, 1, panel.runs, "text")
+            playsEnd = firstChoice - 184
+        end if
         if panel.plays.count() > 0
             newSheetText(x, y + 240, 32, 1, "WHAT IT PLAYS", "secondary")
-            newSheetText(x, y + 280, firstChoice - 96 - (y + 280), 10, panel.plays.join(chr(10)), "text")
+            newSheetText(x, y + 280, playsEnd - (y + 280), 10, panel.plays.join(chr(10)), "text")
         end if
         newSheetText(x, firstChoice - 80, 64, 2, panel.lines[1], "text")
     end if

@@ -6,7 +6,7 @@ Fire (`GuideMenu.kt`, `GuideSettingsSheet.kt`, strings at the pinned Fire commit
 
 | Fire row | Roku today | Status | Note |
 | --- | --- | --- | --- |
-| Menu: About (this channel) | About <channel> | partial | Opens the channel's properties sheet (#270), a panel of the Channels screen; dismissing it returns to the guide, as Fire's does, on the playing channel (Fire keeps the row you came from). What it plays / How it runs wait on #256 |
+| Menu: About (this channel) | About <channel> | partial | Opens the channel's properties sheet (#270), a panel of the Channels screen; dismissing it returns to the guide, as Fire's does, on the playing channel (Fire keeps the row you came from). It shows What it plays and How it runs (order and new-day time); What it holds and the matching code wait on #256 |
 | Menu: Channels | Channels chip | done | |
 | Menu: Settings (sheet) | menu sheet (#291) and Settings sheet | partial | Both sheets and the scrim are built; Back on the Settings sheet returns to the menu. The title, section flags (Playback, Library, Account, Help) and the help for the focused row are drawn; choice dots, link chevrons and OK caps too; the missing rows are not |
 | Appearance (Dark / Light) | dark only | not on Roku yet | Needs a light palette; Fire's light art exists (`-light` SVGs, not rendered). Decision for Phil |
