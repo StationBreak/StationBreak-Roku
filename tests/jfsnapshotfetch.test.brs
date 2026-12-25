@@ -360,12 +360,20 @@ sub movingLibraryTests()
     m.fail["Items|" + LIB1() + "|200"] = page(later, invalid, 200)
     r = walk(sessionOf())
     check("a library that grew while it was read is read to its last page", r.kind = "done" and r.snapshot.items.count() = 230)
+    m.fail = {}
+    before = walk(sessionOf())
+    for n = 211 to 230
+        films.push(itemJson(numId("1", n), "Movie", ""))
+    end for
+    world([{ id: LIB1(), items: films, series: [] }], [], {})
     m.changed = []
     for n = 1 to 230
         m.changed.push(numId("1", n))
     end for
-    before = walk(sessionOf())
-    check("a refresh over a grown library does not fail", walkDelta(before.raw).kind <> "failed")
+    r = walkDelta(before.raw)
+    check("a refresh over a grown library holds every item", r.kind = "done" and r.snapshot.items.count() = 230)
+    m.fail["Items|" + LIB1() + "|200"] = page([], invalid, 200)
+    check("a refresh whose changed listing came back short walks in full", walkDelta(before.raw).kind = "rewalk")
 end sub
 
 sub refreshTests()
