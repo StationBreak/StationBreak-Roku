@@ -2265,6 +2265,47 @@ section("4n9 channels model", () => {
   }
 });
 
+// 4n10. The channel builder's draft (issue #67): ChannelDraft.bs, with the engine core it reads.
+section("4n10 channel draft", () => {
+  try {
+    const staging = path.join(root, "out", ".roku-deploy-staging", "source");
+    const xml = fs.readFileSync(
+      path.join(root, "src", "components", "LineupTask.xml"),
+      "utf-8",
+    );
+    const core = [...xml.matchAll(/pkg:\/source\/core\/(\w+)\.bs/g)].map((m) =>
+      path.join(staging, "core", `${m[1]}.brs`),
+    );
+    const out = execFileSync(
+      path.join(root, "node_modules", ".bin", "brs"),
+      [
+        ...core,
+        path.join(staging, "core", "ChannelDraft.brs"),
+        path.join(root, "tests", "channeldraft.test.brs"),
+      ],
+      { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
+    );
+    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+    const ran = done !== null ? Number(done[1]) : 0;
+    const ok =
+      done !== null &&
+      Number(done[2]) === 0 &&
+      ran >= 101 &&
+      !out.includes("FAIL");
+    record(
+      "channel draft",
+      ok,
+      ok ? "" : `ran ${ran}: ${out.trim().slice(0, 2000)}`,
+    );
+  } catch (e) {
+    record(
+      "channel draft",
+      false,
+      `${e.stdout ?? ""}${e.message}`.slice(0, 2000),
+    );
+  }
+});
+
 // 4n8. The viewer's lineup edits (spec 21): LineupEdits.bs, with the whole engine core it reads (the catalog's kid-safe keys).
 section("4n8 lineup edits", () => {
   try {
@@ -9660,6 +9701,7 @@ const sectionWeights = {
   "9w pause and seek on a live channel": 1,
   "4r2 viewer channel choices": 1,
   "4n8 lineup edits": 145,
+  "4n10 channel draft": 5,
   "4n9 channels model": 227,
   "9r playback reporting watch ledger": 1,
   "9s playback reporting worker": 1,

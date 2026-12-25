@@ -1,0 +1,438 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The channel builder's draft (issue #67), ported from ChannelDraft.kt, DraftChoices.kt and FamilyTier.kt at Fire v1.0.0: a channel
+' as the builder holds it, what it says about itself, and what it offers to choose from. Unwired until the builder's screens land.
+'
+' A draft is { name, sources, leaveOut, filters, order, seriesCap, filmCap, tier, number, kept, numberChosen, origin, seed, adult }.
+' A source is { kind: "library" | "collection" | "tag" | "genre" | "show" | "pick", key, label }. filters is { genres, yearFrom,
+' yearTo, minMinutes, maxMinutes, only: "films" | "shows", maxRating }. order is "shuffle", "rotation" or "inOrder". tier is "tots",
+' "kids" or "teens". kept is { fromName, items }, each item { kind } with kind "order" (mode), "yearsSource" (from, to),
+' "studioSource" (name), "studioExclusion" (name), "blockLength" (n), "noCaps", "epochHours" (hours), "backToBackOff", "filler"
+' or "otherSettings". Kotlin's null is invalid: an invalid order is a copied channel's kept order, and invalid caps together are its
+' kept uncapped Shuffle.
+
+function ChannelDraftDefaultSeriesCap() as integer
+    return 3
+end function
+
+function ChannelDraftDefaultFilmCap() as integer
+    return 1
+end function
+
+function ChannelDraftCapRange() as object
+    return { first: 1, last: 10 }
+end function
+
+' A blank draft: a Shuffle with the default caps and nothing chosen.
+function ChannelDraftNew(seed as dynamic) as object
+    return {
+        name: "",
+        sources: [],
+        leaveOut: [],
+        filters: ChannelDraftNoFilters(),
+        order: "shuffle",
+        seriesCap: ChannelDraftDefaultSeriesCap(),
+        filmCap: ChannelDraftDefaultFilmCap(),
+        tier: invalid,
+        number: invalid,
+        kept: invalid,
+        numberChosen: false,
+        origin: invalid,
+        seed: seed,
+        adult: false
+    }
+end function
+
+function ChannelDraftNoFilters() as object
+    return { genres: [], yearFrom: invalid, yearTo: invalid, minMinutes: invalid, maxMinutes: invalid, only: invalid, maxRating: invalid }
+end function
+
+' `value` with `changes` over it, as Kotlin's copy().
+function ChannelDraftWith(value as object, changes as object) as object
+    out = {}
+    out.append(value)
+    out.append(changes)
+    return out
+end function
+
+' ---- family tiers ----
+
+' The numbers of a tier as { first, last }: Tots, Kids and Teens are the catalog's Kids, Family and Teen bands.
+function ChannelTierNumbers(tier as string) as object
+    bands = { tots: "kids", kids: "family", teens: "teen" }
+    return BandNextNumbers(bands[tier])
+end function
+
+' The tier whose band `number` is in, or invalid for a grown-up number or none.
+function ChannelTierOf(number as dynamic) as dynamic
+    if number <> invalid
+        for each tier in ["tots", "kids", "teens"]
+            if LineupInRange(ChannelTierNumbers(tier), number)
+                return tier
+            end if
+        end for
+    end if
+    return invalid
+end function
+
+' Tots and Kids are held to the kids hold's own ceilings; Teens use the rating ladder.
+function ChannelTierKeepsKidCeilings(tier as string) as boolean
+    return not RulesStrEq(tier, "teens")
+end function
+
+' ---- choices ----
+
+' The rating ceilings a channel of `tier` (invalid: grown-up) can have, lowest first. "No ceiling" is not listed.
+function ChannelRatingCeilings(tier as dynamic) as object
+    if tier <> invalid
+        if ChannelTierKeepsKidCeilings(tier)
+            return KidHoldCeilingChoices()
+        end if
+    end if
+    ladder = RatingLadder()
+    out = []
+    for i = 0 to ladder.count() - 3 step 3
+        if ladder[i + 2] = out.count()
+            out.push(ladder[i + 1])
+        end if
+    end for
+    if tier <> invalid
+        while out.count() > RatingRank("TV-14") + 1
+            out.pop()
+        end while
+    end if
+    return out
+end function
+
+' Whether `rating` is a ceiling a family `tier` may keep as it is. No ceiling never is.
+function ChannelCeilingAllowed(rating as dynamic, tier as string) as boolean
+    if rating = invalid
+        return false
+    end if
+    if ChannelTierKeepsKidCeilings(tier)
+        return RulesNameIn(rating, KidHoldCeilingChoices())
+    end if
+    level = RatingMapLevelOf(rating)
+    return level >= 0 and level <= RatingRank("TV-14")
+end function
+
+' The choice of `tier`'s list that holds a channel to what `rating` held it to, never looser.
+function ChannelCeilingFor(rating as dynamic, tier as string) as string
+    if ChannelTierKeepsKidCeilings(tier)
+        return KidHoldKidsChoiceFor(rating)
+    end if
+    choices = ChannelRatingCeilings(tier)
+    level = RatingMapLevelOf(rating)
+    if level >= 0 and level < choices.count()
+        return choices[level]
+    end if
+    return choices[choices.count() - 1]
+end function
+
+' The place in ChannelRatingCeilings of a stored ceiling, or invalid when it is none or not on the tier's scale.
+function ChannelCeilingPlace(rating as dynamic, tier as dynamic) as dynamic
+    if rating = invalid
+        return invalid
+    end if
+    if tier = invalid
+        place = RatingRank(rating)
+        if place < 0
+            return invalid
+        end if
+        return place
+    end if
+    if ChannelTierKeepsKidCeilings(tier)
+        place = KidHoldRank(rating)
+        if place = invalid
+            return invalid
+        end if
+    else
+        place = RatingMapLevelOf(rating)
+        if place < 0
+            return invalid
+        end if
+    end if
+    last = ChannelRatingCeilings(tier).count() - 1
+    if place > last
+        return last
+    end if
+    return place
+end function
+
+' ---- what a draft says about itself ----
+
+' The first thing wrong with `draft`, or invalid when it can be saved.
+function ChannelDraftProblem(draft as object) as dynamic
+    problem = ChannelDraftNameProblem(draft)
+    if problem <> invalid
+        return problem
+    end if
+    if not ChannelDraftHasPool(draft)
+        return "noSources"
+    end if
+    for each problem in [ChannelDraftListsProblem(draft), ChannelDraftCapsProblem(draft), ChannelDraftYearsProblem(draft), ChannelDraftMinutesProblem(draft), ChannelDraftNumberProblem(draft)]
+        if problem <> invalid
+            return problem
+        end if
+    end for
+    return invalid
+end function
+
+' Everything wrong with `draft`: what it draws on, then how it plays, then its name and number.
+function ChannelDraftProblems(draft as object) as object
+    out = []
+    if not ChannelDraftHasPool(draft)
+        out.push("noSources")
+    end if
+    for each problem in [ChannelDraftListsProblem(draft), ChannelDraftYearsProblem(draft), ChannelDraftMinutesProblem(draft), ChannelDraftCapsProblem(draft), ChannelDraftNameProblem(draft), ChannelDraftNumberProblem(draft)]
+        if problem <> invalid
+            out.push(problem)
+        end if
+    end for
+    return out
+end function
+
+' The characters of `text` as code points (a surrogate pair, where the runtime has them, is one).
+function ChannelDraftLength(text as string) as integer
+    count = len(text)
+    for i = 1 to len(text)
+        code = asc(mid(text, i, 1))
+        if code >= 56320 and code <= 57343
+            count = count - 1
+        end if
+    end for
+    return count
+end function
+
+function ChannelDraftNameProblem(draft as object) as dynamic
+    trimmed = draft.name.trim()
+    if len(trimmed) = 0
+        return "nameEmpty"
+    end if
+    if ChannelDraftLength(trimmed) > 100
+        return "nameTooLong"
+    end if
+    return invalid
+end function
+
+' The kept items of one of the `kinds`.
+function ChannelDraftKeptCount(draft as object, kinds as object) as integer
+    count = 0
+    if draft.kept <> invalid
+        for each item in draft.kept.items
+            if RulesNameIn(item.kind, kinds)
+                count = count + 1
+            end if
+        end for
+    end if
+    return count
+end function
+
+' More of a list than the rules format holds. A copy's kept year ranges and studios are sources of the rules too.
+function ChannelDraftListsProblem(draft as object) as dynamic
+    if draft.sources.count() + ChannelDraftKeptCount(draft, ["yearsSource", "studioSource"]) > 256
+        return "tooManySources"
+    end if
+    if draft.leaveOut.count() + ChannelDraftKeptCount(draft, ["studioExclusion"]) > 256
+        return "tooManyLeftOut"
+    end if
+    if draft.filters.genres.count() > 256
+        return "tooManyGenres"
+    end if
+    return invalid
+end function
+
+function ChannelDraftHasPool(draft as object) as boolean
+    return draft.sources.count() > 0 or ChannelDraftKeptCount(draft, ["yearsSource", "studioSource"]) > 0
+end function
+
+' True when the kept order stays: the viewer left the order alone and the copied channel has one.
+function ChannelDraftKeepsOrder(draft as object) as boolean
+    return draft.order = invalid and ChannelDraftKeptCount(draft, ["order"]) > 0
+end function
+
+' True when the kept uncapped Shuffle stays: the viewer left the order and both caps alone.
+function ChannelDraftKeepsUncapped(draft as object) as boolean
+    if ChannelDraftKeptCount(draft, ["noCaps"]) = 0 or draft.seriesCap <> invalid or draft.filmCap <> invalid
+        return false
+    end if
+    if draft.order = invalid
+        return true
+    end if
+    return RulesStrEq(draft.order, "shuffle")
+end function
+
+' True when the rules written carry caps: a Shuffle or Rotation that is neither a kept order nor uncapped.
+function ChannelDraftWritesCaps(draft as object) as boolean
+    if draft.order <> invalid
+        if RulesStrEq(draft.order, "inOrder")
+            return false
+        end if
+    end if
+    return not ChannelDraftKeepsOrder(draft) and not ChannelDraftKeepsUncapped(draft)
+end function
+
+' The kept items still in force: the viewer has not chosen an order or caps that replace them.
+function ChannelDraftKeptInForce(draft as object) as object
+    out = []
+    if draft.kept <> invalid
+        for each item in draft.kept.items
+            inForce = true
+            if RulesStrEq(item.kind, "order")
+                inForce = draft.order = invalid
+            else if RulesStrEq(item.kind, "noCaps")
+                inForce = ChannelDraftKeepsUncapped(draft)
+            else if RulesStrEq(item.kind, "epochHours")
+                inForce = not ChannelDraftWritesCaps(draft)
+            end if
+            if inForce
+                out.push(item)
+            end if
+        end for
+    end if
+    return out
+end function
+
+' True when a kept setting in force is one the builder has a control for, which "Use the builder's settings instead" replaces.
+function ChannelDraftKeepsReplaceable(draft as object) as boolean
+    for each item in ChannelDraftKeptInForce(draft)
+        if RulesNameIn(item.kind, ["order", "noCaps", "epochHours"])
+            return true
+        end if
+    end for
+    return false
+end function
+
+' The episodes (or films of a collection) in a row the screen shows: invalid (no limit) while a kept uncapped Shuffle holds.
+function ChannelDraftShownCap(draft as object, cap as dynamic, fallback as integer) as dynamic
+    if ChannelDraftKeepsUncapped(draft)
+        return invalid
+    end if
+    if cap = invalid
+        return fallback
+    end if
+    limits = ChannelDraftCapRange()
+    if cap < limits.first
+        return limits.first
+    end if
+    if cap > limits.last
+        return limits.last
+    end if
+    return cap
+end function
+
+function ChannelDraftShownSeriesCap(draft as object) as dynamic
+    return ChannelDraftShownCap(draft, draft.seriesCap, ChannelDraftDefaultSeriesCap())
+end function
+
+function ChannelDraftShownFilmCap(draft as object) as dynamic
+    return ChannelDraftShownCap(draft, draft.filmCap, ChannelDraftDefaultFilmCap())
+end function
+
+' Whether the screen lists the caps: not for In order, nor for a kept order.
+function ChannelDraftShowsCaps(draft as object) as boolean
+    if draft.order <> invalid
+        if RulesStrEq(draft.order, "inOrder")
+            return false
+        end if
+    end if
+    return not ChannelDraftKeepsOrder(draft)
+end function
+
+' Only a Shuffle is changed by a new seed.
+function ChannelDraftCanReshuffle(draft as object) as boolean
+    if draft.order = invalid
+        return not ChannelDraftKeepsOrder(draft)
+    end if
+    return RulesStrEq(draft.order, "shuffle")
+end function
+
+' The draft with the family `tier` (invalid: none) at `number`, a number the builder found. A family channel's ceiling is made one its
+' tier allows, never looser.
+function ChannelDraftWithTier(draft as object, tier as dynamic, number as dynamic) as object
+    out = ChannelDraftWith(draft, { tier: tier, number: number, numberChosen: false })
+    if tier <> invalid
+        if not ChannelCeilingAllowed(out.filters.maxRating, tier)
+            out.filters = ChannelDraftWith(out.filters, { maxRating: ChannelCeilingFor(out.filters.maxRating, tier) })
+        end if
+    end if
+    return out
+end function
+
+function ChannelDraftCapsProblem(draft as object) as dynamic
+    if not ChannelDraftWritesCaps(draft)
+        return invalid
+    end if
+    if draft.seriesCap = invalid and draft.filmCap = invalid
+        return invalid
+    end if
+    if draft.seriesCap = invalid or draft.filmCap = invalid
+        return "capsIncomplete"
+    end if
+    limits = ChannelDraftCapRange()
+    if not LineupInRange(limits, draft.seriesCap) or not LineupInRange(limits, draft.filmCap)
+        return "capOutOfRange"
+    end if
+    return invalid
+end function
+
+' Both ends or neither; in 1 to 9999; in order.
+function ChannelDraftYearsProblem(draft as object) as dynamic
+    first = draft.filters.yearFrom
+    last = draft.filters.yearTo
+    if first = invalid and last = invalid
+        return invalid
+    end if
+    if first = invalid or last = invalid
+        return "yearsIncomplete"
+    end if
+    if first < 1 or first > 9999 or last < 1 or last > 9999
+        return "yearsOutOfRange"
+    end if
+    if first > last
+        return "yearsReversed"
+    end if
+    return invalid
+end function
+
+function ChannelDraftMinutesProblem(draft as object) as dynamic
+    for each minutes in [draft.filters.minMinutes, draft.filters.maxMinutes]
+        if minutes <> invalid
+            if minutes < 1 or minutes > 1440
+                return "minutesOutOfRange"
+            end if
+        end if
+    end for
+    if draft.filters.minMinutes <> invalid and draft.filters.maxMinutes <> invalid
+        if draft.filters.minMinutes > draft.filters.maxMinutes
+            return "minutesReversed"
+        end if
+    end if
+    return invalid
+end function
+
+' A number the viewer picked must be in the band their tier says: a tier's own, and no grown-up channel in any.
+function ChannelDraftNumberProblem(draft as object) as dynamic
+    if not draft.numberChosen or draft.number = invalid
+        return invalid
+    end if
+    picked = ChannelTierOf(draft.number)
+    if draft.tier = invalid
+        if picked = invalid
+            return invalid
+        end if
+        if RulesStrEq(picked, "tots")
+            return "grownUpNumberInKidsBand"
+        end if
+        return "grownUpNumberInYoungBand"
+    end if
+    if picked <> invalid
+        if RulesStrEq(picked, draft.tier)
+            return invalid
+        end if
+    end if
+    if RulesStrEq(draft.tier, "tots")
+        return "kidsNumberOutsideBand"
+    end if
+    return "tierNumberOutsideBand"
+end function
