@@ -115,6 +115,11 @@ function serve(request as object) as object
     end if
     if path = "Items" and qv(request, "parentId") <> ""
         parent = qv(request, "parentId")
+        ' m.emptyOnce names a box set whose next member listing comes back empty.
+        if m.lookup("emptyOnce") = parent
+            m.emptyOnce = invalid
+            return page([], 0, 0)
+        end if
         ' A changed-since page holds only the entries named in m.changed.
         if qv(request, "minDateLastSaved") <> ""
             for each lib in m.libs
@@ -331,6 +336,14 @@ sub collectionListingTests()
     world(library, [one], {})
     r = walkDelta(whole.raw)
     check("listing: a collection both reads lack is dropped", sameSnapshot(r, walk(sessionOf())) and r.snapshot.collections.count() = 1)
+
+    world(library, [one, two], {})
+    m.emptyOnce = one.id
+    r = walkDelta(whole.raw)
+    check("members: an empty answer for a collection that had some is read again", sameSnapshot(r, whole) and m.emptyOnce = invalid)
+    world(library, [{ id: one.id, members: [] }, two], {})
+    r = walkDelta(whole.raw)
+    check("members: empty twice is believed", sameSnapshot(r, walk(sessionOf())))
 end sub
 
 sub refreshTests()
@@ -546,6 +559,7 @@ sub world(libs as object, boxes as object, hidden as object)
     m.fail = {}
     m.pageCap = 0
     m.boxReads = invalid
+    m.emptyOnce = invalid
 end sub
 
 function sessionOf() as object

@@ -198,7 +198,7 @@ function JfSnapshotStart(session as dynamic, choice as dynamic, kept = invalid a
                 state.unread[id] = true
             end for
         end if
-        state.delta = { kept: kept, since: since, itemIds: {}, seriesIds: [], items: [], series: [], seen: {}, listed: 0, read: [], first: invalid, absent: {}, firstBoxes: invalid }
+        state.delta = { kept: kept, since: since, itemIds: {}, seriesIds: [], items: [], series: [], seen: {}, listed: 0, read: [], first: invalid, absent: {}, firstBoxes: invalid, emptied: "" }
     end if
     return JfSnapAsk(state, JfReqLibraries(), "libraries", {})
 end function
@@ -751,6 +751,13 @@ function JfSnapOnMembers(state as object, value as dynamic) as object
     end if
     coll = state.boxes[state.boxIndex]
     if advance.value = invalid
+        ' As Fire: members that come back empty for a kept collection that had some are read once more before they are believed.
+        if state.members.count() = 0 and state.delta <> invalid
+            if state.delta.emptied <> coll.id and JfSnapKeptHasMembers(state, coll.id)
+                state.delta.emptied = coll.id
+                return JfSnapStartMembers(state)
+            end if
+        end if
         state.collections.push(JfCollectionFromMembers(coll, state.members))
         state.boxIndex = state.boxIndex + 1
         return JfSnapStartMembers(state)
@@ -787,6 +794,15 @@ function JfSnapCheckCollections(state as object) as object
         end if
     end for
     return JfSnapStartMembers(state)
+end function
+
+function JfSnapKeptHasMembers(state as object, id as string) as boolean
+    for each held in state.delta.kept.collections
+        if held.id = id
+            return held.movies.count() + held.episodes.count() + held.series.count() + held.seasons.count() > 0
+        end if
+    end for
+    return false
 end function
 
 ' Whether a failed member read is that collection's own trouble (Fire's SyncFailure.Server), not the sign-in's or the network's.
