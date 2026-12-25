@@ -4107,7 +4107,7 @@ section("4zf9 planner first choice", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 53 &&
+      ran >= 56 &&
       !out.includes("FAIL");
     record(
       "planner first choice",

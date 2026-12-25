@@ -37,7 +37,7 @@ function PlannerCurationChannel(plan as object, id as string, number as integer,
     end if
     items = []
     if aired <> invalid and inSeason
-        pool = PoolEvaluateUnder(aired, plan.snapshot, policy, plan.lookup("tiers"))
+        pool = PoolEvaluateUnder(aired, plan.snapshot, policy, plan.lookup("tiers"), plan.lookup("index"))
         if pool.ok
             items = pool.value.items
         end if
