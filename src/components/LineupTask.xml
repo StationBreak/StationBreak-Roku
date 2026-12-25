@@ -114,6 +114,17 @@
     <script type="text/brightscript" uri="pkg:/source/core/CollectionNames.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/LibraryNames.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/KidStatus.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/CivilDate.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/Season.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/ChannelBounds.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/Titles.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/FitScore.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/Curation.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/CurationDefaults.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/CurationLanes.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/CurationSelection.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/PlannerSelection.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/LineupPlanner.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/Leftovers.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/RecipeResolver.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/GroupRules.bs" />

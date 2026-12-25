@@ -6,7 +6,7 @@
 
 ' The version name of both tables.
 function CurationVersionName() as string
-    return "curation-1"
+    return "curation-3"
 end function
 
 ' The matchers of `specs`, flat pairs of kind and name, in order; invalid when one cannot be built.
@@ -34,7 +34,9 @@ function CurationAnimeStudios() as dynamic
         "contains", "Fuji TV",
         "contains", "TV Tokyo",
         "word", "Aniplex",
-        "word", "Sunrise",
+        "exact", "Sunrise",
+        "exact", "Sunrise Inc.",
+        "exact", "Sunrise Inc",
         "contains", "Toei Animation",
         "word", "Madhouse",
         "contains", "Production I.G",

@@ -12,7 +12,7 @@
 ' `plan` is { snapshot, boundaryMs, utcOffsetMinutes, household, catalog } and optionally room (the planner's picks when absent) and tiers (PoolTierOf's map):
 ' the household is the "Use my collections" flag, the catalog a catalog view (ChannelBounds.bs).
 '
-' Needs ChannelBounds.bs, KidStatusNext.bs, CurationSelection.bs, Curation.bs, HouseholdSources.bs, PoolEvaluator.bs, SchedSettings.bs and Season.bs.
+' Needs ChannelBounds.bs, KidStatus.bs, CurationSelection.bs, Curation.bs, HouseholdSources.bs, PoolEvaluator.bs, SchedSettings.bs and Season.bs.
 
 ' The curation's view of a starter: its pool under `policy`, with the household's collections left out when the flag is off (none
 ' left: an empty pool). A seasonal recipe's pool is empty outside its season, by the day the plan is for. A pool that cannot be
@@ -96,7 +96,7 @@ function PlannerFirstChoice(plan as object, starters as object) as object
                     ruled = {}
                     ruled.append(starter.rules)
                     ruled.maxRating = ChannelCeilingOf(channel, plan.catalog)
-                    policy = KidStatusNextBasePolicyOf(channel, plan.catalog)
+                    policy = KidStatusBasePolicyOf(channel, plan.catalog)
                     ' Ties order by the recipe's number, so a renumber never moves a home.
                     made = PlannerCurationChannel(plan, id, recipe.number, recipe, policy, ruled)
                     if made = invalid

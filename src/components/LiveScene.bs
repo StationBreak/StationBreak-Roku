@@ -2446,13 +2446,13 @@ sub openChannels(aboutId as string)
     closeInfo()
     closeGuide()
     stopPeekTask()
-    built = { channels: [], thin: [] }
+    built = { channels: [], shelf: {} }
     for each channel in m.lineup.channels
         built.channels.push({ id: channel.id, number: channel.number, name: channel.name, hidden: channel.hidden })
     end for
-    thin = m.lineup.lookup("thin")
-    if type(thin) = "roArray"
-        built.thin = thin
+    shelf = m.lineup.lookup("shelf")
+    if type(shelf) = "roAssociativeArray"
+        built.shelf = shelf
     end if
     nowSeconds = clockNowSeconds()
     m.channelsTask = CreateObject("roSGNode", "ChannelsTask")

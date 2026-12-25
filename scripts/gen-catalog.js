@@ -207,6 +207,16 @@ class Reader {
   qualified(head) {
     this.expectPunct(".");
     const member = this.take();
+    if (
+      head === "Source" &&
+      ["Genre", "Tag", "Studio"].includes(member.value)
+    ) {
+      const args = this.arguments();
+      const [name] = args.positional;
+      if (args.positional.length !== 1 || typeof name !== "string")
+        fail(`a Source.${member.value} that is not one string`);
+      return { kind: member.value.toLowerCase(), name };
+    }
     if (head === "TMDB_GENRES" && member.value === "filter") {
       for (const word of ["{", "it", "!", "in", "setOf"]) {
         const t = this.take();
@@ -231,6 +241,7 @@ class Reader {
         "FormatPromise",
         "OrderingMode",
         "QualifyingBar",
+        "Season",
       ].includes(head)
     )
       fail(`unknown qualified name ${head}.${member.value}`);
@@ -377,23 +388,29 @@ const V3_PORTED = [
         sources = sources,
         exclusions =
             when {
-                band == Band.Kids -> emptyList()
+                band == Band.Kids || plain -> emptyList()
                 animeOnly || optIn -> KIDS_GENRE_EXCLUSIONS
                 else -> KIDS_GENRE_EXCLUSIONS + ANIME_EXCLUSIONS
-            },
+            } + alsoOut,
         maxRating = rating,
         ordering = OrderingMode.Curated,
         collectionHints = emptyList(),
         filters = filters,
-        theme = Theme(anchors, themeStudios, format, animeOnly),
+        theme = Theme(anchors, themeStudios, format, animeOnly, adultSignalOnGenreEntry, keepOutTitles),
         qualifyingBar = bar,
+        season = season,
     )`,
   // The helper's parameters up to the bar: if the default ever became Niche, or the helper stopped passing the bar on, this fails
   // instead of generating standard recipes without a word.
   `    filters: Filters? = null,
     format: FormatPromise? = null,
     animeOnly: Boolean = false,
+    adultSignalOnGenreEntry: Boolean = false,
+    keepOutTitles: List<NameMatcher> = emptyList(),
     bar: QualifyingBar = QualifyingBar.Standard,
+    plain: Boolean = false,
+    season: Season? = null,
+    alsoOut: List<Source> = emptyList(),
 ): Recipe =
     Recipe(`,
   `private fun filters(
@@ -419,7 +436,8 @@ const V2_PORTED = [
         key = key,
         name = name,
         personality = says,
-        band = band,
+        // Catalog 2's Kids band was 1 to 99; since catalog 8 a number from 34 on is in the Family or Teen band.
+        band = if (band == Band.Kids) checkNotNull(Band.of(n)) else band,
         number = n,
         optIn = optIn,
         sources = sources,
@@ -446,6 +464,11 @@ const RECIPE_FIELDS_V3 = [
   "format",
   "animeOnly",
   "bar",
+  "adultSignalOnGenreEntry",
+  "keepOutTitles",
+  "plain",
+  "season",
+  "alsoOut",
 ];
 const RECIPE_FIELDS_V2 = [
   "n",
@@ -493,6 +516,14 @@ function recipeFunction(fields, version) {
       spec.bar = enumName(get("bar", null), "QualifyingBar");
       if (spec.bar !== null && spec.bar !== "Niche")
         fail("a qualifying bar that is neither Standard nor Niche");
+      spec.adultSignalOnGenreEntry = get("adultSignalOnGenreEntry", false);
+      spec.plain = get("plain", false);
+      for (const field of ["adultSignalOnGenreEntry", "plain"])
+        if (typeof spec[field] !== "boolean")
+          fail(`a ${field} that is not true or false`);
+      spec.keepOutTitles = get("keepOutTitles", []);
+      spec.alsoOut = get("alsoOut", []);
+      spec.season = enumName(get("season", null), "Season");
     } else {
       spec.hints = get("hints", []);
       spec.order = enumName(get("order", null), "OrderingMode");
@@ -534,6 +565,8 @@ function readCatalogV3() {
   const reader = new Reader(tokenize(catalogSource), env, functions, genres);
   const partNames = [
     "kidsBand",
+    "familyBand",
+    "teenBand",
     "generalBand",
     "dramaBand",
     "genreBand",
@@ -545,10 +578,16 @@ function readCatalogV3() {
     "COMEDY_TWIST_GENRES",
     "NOT_A_SITCOM_GENRES",
     "BRITISH_STUDIOS",
+    "RIFF_TITLES",
   ]) {
     reader.seek(name);
     env[name] = reader.expression();
   }
+  // The one list made from another in the Kotlin: a title anchor for each riff title.
+  requireText(catalogSource, [
+    "private val RIFF_ANCHORS: List<Anchor> = RIFF_TITLES.map { Anchor(AnchorKind.Title, it) }",
+  ]);
+  env.RIFF_ANCHORS = functions.titles(env.RIFF_TITLES, new Map());
   for (const name of partNames) {
     reader.seek(name);
     env[name] = reader.expression();
@@ -605,6 +644,7 @@ function readCatalogV3() {
     "retiredKidSafeKeys",
     "retiredNumbers",
     "retiredKeys",
+    "KIDS_KEYS_NOW_FAMILY",
   ]) {
     starter.seek(name);
     lists[name] = starter.expression();
@@ -653,6 +693,12 @@ function readCatalogV2() {
     if (!reader.isPunct("+")) break;
     reader.take();
   }
+  // The Kotlin's Band.of: catalog 2's Kids band was 1 to 99.
+  for (const spec of specs)
+    if (spec.band === "Kids" && spec.n > 33) {
+      spec.band = spec.n <= 66 ? "Family" : "Teen";
+      spec.kidsAtTwo = true;
+    }
   return specs;
 }
 
@@ -687,6 +733,7 @@ function specText(spec, indent) {
   ];
   if (spec.rating !== null) lines.push(`rating: ${bs(spec.rating)}`);
   if (spec.optIn) lines.push("optIn: true");
+  if (spec.kidsAtTwo === true) lines.push("kidsAtTwo: true");
   if (spec.hints !== undefined && spec.hints.length > 0)
     lines.push(`hints: ${listOfText(spec.hints)}`);
   if (spec.order !== undefined && spec.order !== null)
@@ -704,6 +751,17 @@ function specText(spec, indent) {
   if (spec.format !== undefined && spec.format !== null)
     lines.push(`format: ${bs(lowerFirst(spec.format))}`);
   if (spec.animeOnly === true) lines.push("animeOnly: true");
+  if (spec.plain === true) lines.push("plain: true");
+  if (spec.alsoOut !== undefined && spec.alsoOut.length > 0)
+    lines.push(`alsoOut: [${spec.alsoOut.map(sourceText).join(", ")}]`);
+  if (spec.adultSignalOnGenreEntry === true)
+    lines.push("adultSignalOnGenreEntry: true");
+  if (spec.keepOutTitles !== undefined && spec.keepOutTitles.length > 0)
+    lines.push(
+      `keepOutTitles: [${spec.keepOutTitles.map((m) => `[${bs(m.kind)}, ${bs(m.name)}]`).join(", ")}]`,
+    );
+  if (spec.season !== undefined && spec.season !== null)
+    lines.push(`season: ${bs(lowerFirst(spec.season))}`);
   if (spec.bar !== undefined && spec.bar !== null)
     lines.push(`bar: ${bs(lowerFirst(spec.bar))}`);
   return `${pad}{\n${lines.map((l) => `${pad}    ${l}`).join(",\n")}\n${pad}}`;
@@ -746,7 +804,11 @@ function leftoversText(l) {
 function generateCatalog() {
   const commit = referenceCommit();
   const catalog = readCatalogV3();
-  for (const name of ["retiredKidSafeKeys", "retiredKeys"])
+  for (const name of [
+    "retiredKidSafeKeys",
+    "retiredKeys",
+    "KIDS_KEYS_NOW_FAMILY",
+  ])
     if (catalog[name].some((x) => typeof x !== "string"))
       fail(`${name} is not text`);
   if (catalog.retiredNumbers.some((x) => typeof x !== "number"))
@@ -759,7 +821,7 @@ function generateCatalog() {
     "'",
     "' The catalog's data only: StarterCatalog.bs builds it with the checked constructors (RecipeNew, LeftoversRecipeNew, ThemeNew).",
     "' A recipe is an associative array { band, number, key, name, says, sources, rating?, optIn?, anchors?, studios?, filters?,",
-    '\' format?, animeOnly?, bar? }; a source is [kind, name] or ["yearRange", from, to]; an anchor is [kind, matcherKind, name]; a theme',
+    '\' format?, animeOnly?, bar?, plain?, alsoOut?, adultSignalOnGenreEntry?, keepOutTitles?, season? }; a source is [kind, name] or ["yearRange", from, to]; an anchor is [kind, matcherKind, name]; a theme',
     "' studio is [matcherKind, name]; filters are { genres?, notGenres?, kind?, maxRuntime? }. An absent part is left out.",
     "",
     "function CatalogDataVersion() as integer",
@@ -799,6 +861,11 @@ function generateCatalog() {
     ...arrayFunction("CatalogDataRetiredKeys", catalog.retiredKeys.map(bs)),
     "",
     ...arrayFunction(
+      "CatalogDataKidsKeysNowFamily",
+      catalog.KIDS_KEYS_NOW_FAMILY.map(bs),
+    ),
+    "",
+    ...arrayFunction(
       "CatalogDataRetiredNumbers",
       catalog.retiredNumbers.map(whole),
     ),
@@ -812,7 +879,7 @@ function generateCatalog() {
 
 // --- what the tests read -------------------------------------------------------------------------------------------------
 
-// The reference's frozen manifests (CatalogManifestV1 to V7.kt), as { version, recipes: [[key, number, band, optIn, rating,
+// The reference's frozen manifests (CatalogManifestV1 to V32.kt), as { version, recipes: [[key, number, band, optIn, rating,
 // fingerprint]], leftovers: [[key, number, rating]] }. A line that does not match throws, and so does a count that is off.
 function readManifest(version) {
   const source = read(lineupTestDir, `CatalogManifestV${version}.kt`);
@@ -846,7 +913,11 @@ function readManifest(version) {
       leftovers.push([m[1], Number(m[2]), unquote(m[3])]);
     }
   }
-  if (recipes.length === 0 || recipes.length !== seen || leftovers.length !== 2)
+  if (
+    recipes.length === 0 ||
+    recipes.length !== seen ||
+    leftovers.length !== (version < 8 ? 2 : 4)
+  )
     fail(`manifest ${version} is not read`);
   if (new RegExp(`version = ${version},`).test(source) === false)
     fail(`manifest ${version}'s version`);
@@ -904,10 +975,12 @@ function readWorkedFingerprints() {
 // out/ for a run and never committed.
 function generateCatalogTests() {
   const v2 = readCatalogV2();
-  const manifests = [1, 2, 3, 4, 5, 6, 7].map(readManifest);
+  const kotlinCatalog = readCatalogV3();
+  const manifests = Array.from({ length: kotlinCatalog.version }, (_, i) =>
+    readManifest(i + 1),
+  );
   const pins = readPins();
   const worked = readWorkedFingerprints();
-  const kotlinCatalog = readCatalogV3();
   const lines = [
     "' Generated by scripts/gen-catalog.js from the reference's Kotlin. Do not edit; do not commit.",
     ...specsFunction("RefCatalogV2Specs", v2),
@@ -940,6 +1013,13 @@ function generateCatalogTests() {
       "",
     );
   }
+  lines.push(
+    "' Every manifest, oldest first.",
+    "function RefManifests() as object",
+    `    return [${manifests.map((m) => `RefManifestV${m.version}()`).join(", ")}]`,
+    "end function",
+    "",
+  );
   for (const [fn, entries] of [
     ["RefAnchorPins", pins.ANCHOR_PINS],
     ["RefStudioPins", pins.STUDIO_PINS],

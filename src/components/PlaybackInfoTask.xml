@@ -30,6 +30,7 @@
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfDebug.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfDevice.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfRequests.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/CivilDate.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfWire.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfItemsWire.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfReportWire.bs" />

@@ -353,7 +353,7 @@ end function
 ' LineupEdits.setNumber, with ownKidsMove always false (that is a ReplaceCustom's, not ported here).
 function LineupEditsSetNumber(lineup as object, channel as object, number as dynamic, swapWith as dynamic, catalog as object) as object
     holder = LineupEditsHolderOf(lineup.channels, channel, number)
-    refusal = LineupEditsNumberRefusal(channel, number, holder, swapWith)
+    refusal = LineupEditsNumberRefusal(channel, number, holder, swapWith, catalog)
     if refusal <> invalid
         return LineupEditsRefusedAs(refusal)
     end if
@@ -391,9 +391,19 @@ function LineupEditsHolderOf(channels as object, channel as object, number as dy
     return invalid
 end function
 
+' The refusal when `number` is below the floor of `channel` (ChannelBounds.bs), { kind: "belowBand", needs: the band }, else invalid.
+function LineupEditsBelowFloor(channel as object, number as integer, catalog as object) as dynamic
+    needs = ChannelFloorBand(channel, catalog)
+    if number < RecipeBandNumbers(needs).first
+        return { kind: "belowBand", needs: needs }
+    end if
+    return invalid
+end function
+
 ' Why `channel` cannot take `number`, held by `holder` (or free): out of range, the kid band for a grown-up channel, leaving
-' the kid band, or held by a channel other than the one named to swap. Kotlin's ownKidsMove is always false here.
-function LineupEditsNumberRefusal(channel as object, number as dynamic, holder as dynamic, swapWith as dynamic) as dynamic
+' the kid band, below the channel's floor, or held by a channel other than the one named to swap. Kotlin's ownKidsMove is
+' always false here.
+function LineupEditsNumberRefusal(channel as object, number as dynamic, holder as dynamic, swapWith as dynamic, catalog as object) as dynamic
     if not LineupIsWhole(number)
         return LineupEditsRefusalOf("outOfRange")
     end if
@@ -407,6 +417,10 @@ function LineupEditsNumberRefusal(channel as object, number as dynamic, holder a
     end if
     if LineupEditsLeavesKids(channel, number)
         return LineupEditsRefusalOf("kidsBandOnly")
+    end if
+    below = LineupEditsBelowFloor(channel, number, catalog)
+    if below <> invalid
+        return below
     end if
     if holder <> invalid
         matches = false
@@ -459,6 +473,11 @@ function LineupEditsSwapped(lineup as object, channel as object, holder as objec
     end if
     if holderNumber = invalid
         return LineupEditsRefused("noFreeNumber")
+    end if
+    ' The holder never goes below its floor, at the old number or at one found for it.
+    below = LineupEditsBelowFloor(holder, holderNumber, catalog)
+    if below <> invalid
+        return LineupEditsRefusedAs(below)
     end if
     taken = LineupEditsWithNumber(holder, holderNumber)
     if taken = invalid

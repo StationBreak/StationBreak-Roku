@@ -231,11 +231,9 @@ end function
 
 sub theTunablesAreTheReferences()
     isTrue("MIN_AIRABLE_RUNTIME_MS", LineupMinAirableRuntimeMs() = 43200000#)
-    eqInt("CAP", LineupCap(), 50)
-    eqInt("FINALISE_THRESHOLD", LineupFinaliseThreshold(), 5)
+    eqInt("CAP", LineupCap(), 52)
     eqStr("DAY_START", LineupDayStart(), "06:00")
     eqRange("CUSTOM_NUMBERS", LineupCustomNumbers(), 600, 899)
-    eqRange("RESERVED_NUMBERS", LineupReservedNumbers(), 900, 999)
 end sub
 
 sub aRangeIsInclusiveAtBothEnds()
@@ -244,11 +242,6 @@ sub aRangeIsInclusiveAtBothEnds()
     probes = [599, 600, 899, 900]
     for i = 0 to 3
         check(m.name + ": custom " + str(probes[i]), LineupInRange(custom, probes[i]) = expected[i])
-    end for
-    reserved = LineupReservedNumbers()
-    probes = [899, 900, 999, 1000]
-    for i = 0 to 3
-        check(m.name + ": reserved " + str(probes[i]), LineupInRange(reserved, probes[i]) = expected[i])
     end for
 end sub
 
@@ -338,7 +331,7 @@ sub aRecipeNeedsAValidKeyANumberInItsBandAndAPortableSource()
 end sub
 
 sub aRecipeIsKidSafeExactlyWhenItHasACeiling()
-    message = "A recipe is kid-safe exactly when it has a rating ceiling"
+    message = "A young-band recipe has a rating ceiling, any other has none"
     isBad("kids, no ceiling", sample({ band: "kids", number: 5, maxRating: invalid }), message)
     isBad("general, PG", sample({ band: "general", number: 150, maxRating: "PG" }), message)
     kid = built("a kid recipe", sample({ band: "kids", number: 5, maxRating: "G" }))
@@ -351,7 +344,7 @@ sub aKidRecipeCeilingIsOnTheLadderAndNoHigherThanPg()
         eqStr(rating, kid.maxRating, rating)
     end for
     for each rating in ["PG-13", "TV-14", "R", "TV-MA"]
-        isBad(rating, sample({ band: "kids", number: 5, maxRating: rating }), "A kid-safe recipe has a ceiling of PG or lower")
+        isBad(rating, sample({ band: "kids", number: 5, maxRating: rating }), "The ceiling is above the band's limit")
     end for
     for each rating in ["pg", "PG-14", ""]
         isBad("[" + rating + "]", sample({ band: "kids", number: 5, maxRating: rating }), "The rating ceiling is not on the ladder")
@@ -403,31 +396,40 @@ sub aPlainRecipeHasNoThemeNoFiltersAndNoGuestOnlySource()
 end sub
 
 sub theBandsHoldTheCableStyleNumberRangesAndBandOfFindsThem()
-    eqRange("kids", RecipeBandNumbers("kids"), 1, 99)
+    eqRange("kids", RecipeBandNumbers("kids"), 1, 33)
+    eqRange("family", RecipeBandNumbers("family"), 34, 66)
+    eqRange("teen", RecipeBandNumbers("teen"), 67, 99)
     eqRange("general", RecipeBandNumbers("general"), 100, 199)
     eqRange("drama", RecipeBandNumbers("drama"), 200, 299)
     eqRange("genre", RecipeBandNumbers("genre"), 300, 399)
     eqRange("world", RecipeBandNumbers("world"), 400, 499)
     eqRange("premium", RecipeBandNumbers("premium"), 500, 599)
+    eqRange("seasonal", RecipeBandNumbers("seasonal"), 900, 999)
     eqStr("1", RecipeBandOf(1), "kids")
-    eqStr("99", RecipeBandOf(99), "kids")
+    eqStr("33", RecipeBandOf(33), "kids")
+    eqStr("34", RecipeBandOf(34), "family")
+    eqStr("99", RecipeBandOf(99), "teen")
     eqStr("100", RecipeBandOf(100), "general")
     eqStr("599", RecipeBandOf(599), "premium")
+    eqStr("900", RecipeBandOf(900), "seasonal")
     isNone("0", RecipeBandOf(0))
     isNone("600", RecipeBandOf(600))
 end sub
 
 sub leftoversAreStrictAboutNumberAndCeiling()
-    ok1 = built("99, PG", LeftoversRecipeNew(leftInput(99, "PG")))
+    young = "A young band's leftovers need a ceiling within the band's limit"
+    ok1 = built("33, PG", LeftoversRecipeNew(leftInput(33, "PG")))
     ok2 = built("199, none", LeftoversRecipeNew(leftInput(199, invalid)))
-    eqInt("the number", ok1.number, 99)
+    eqInt("the number", ok1.number, 33)
     isNone("no ceiling", ok2.maxRating)
-    isBad("250", LeftoversRecipeNew(leftInput(250, invalid)), "The number is outside the Kids and General bands")
-    isBad("99, none", LeftoversRecipeNew(leftInput(99, invalid)), "Kids' leftovers need a ceiling of PG or lower")
-    isBad("99, PG-13", LeftoversRecipeNew(leftInput(99, "PG-13")), "Kids' leftovers need a ceiling of PG or lower")
-    isBad("99, bogus", LeftoversRecipeNew(leftInput(99, "bogus")), "The rating ceiling is not on the ladder")
+    isBad("250", LeftoversRecipeNew(leftInput(250, invalid)), "The number is outside the Kids, Family, Teen and General bands")
+    isBad("33, none", LeftoversRecipeNew(leftInput(33, invalid)), young)
+    isBad("33, PG-13", LeftoversRecipeNew(leftInput(33, "PG-13")), young)
+    isTrue("teen takes TV-14", LeftoversRecipeNew(leftInput(99, "TV-14")).ok)
+    isBad("teen over its limit", LeftoversRecipeNew(leftInput(99, "R")), young)
+    isBad("33, bogus", LeftoversRecipeNew(leftInput(33, "bogus")), "The rating ceiling is not on the ladder")
     isBad("199, PG", LeftoversRecipeNew(leftInput(199, "PG")), "Grown-up leftovers have no rating ceiling")
-    isBad("Bad Key", LeftoversRecipeNew({ key: "Bad Key", name: "L", personality: "l", number: 99, maxRating: "PG" }), "The recipe key is not valid")
+    isBad("Bad Key", LeftoversRecipeNew({ key: "Bad Key", name: "L", personality: "l", number: 33, maxRating: "PG" }), "The recipe key is not valid")
 end sub
 
 function leftInput(number as integer, rating as dynamic) as object
@@ -500,11 +502,13 @@ sub everyAnimeTableWordMatchesWholeWordsOnlyAndEveryContainsMatchesInside()
             sawWord = true
             isTrue(matcher.folded + " in a phrase", MatcherMatches(matcher, fold("studio " + matcher.folded + " inc")))
             isFalse(matcher.folded + " inside a word", MatcherMatches(matcher, fold("x" + matcher.folded + "y")))
+        else if RulesStrEq(matcher.kind, "exact")
+            isTrue(matcher.folded + " alone", MatcherMatches(matcher, matcher.folded))
         else if RulesStrEq(matcher.kind, "contains")
             sawContains = true
             isTrue(matcher.folded + " inside", MatcherMatches(matcher, fold("x " + matcher.folded + " y")))
         else
-            isTrue("the table holds only Word and Contains", false)
+            isTrue("the table holds only Word, Exact and Contains", false)
         end if
     end for
     isTrue("a word matcher", sawWord)
@@ -512,7 +516,7 @@ sub everyAnimeTableWordMatchesWholeWordsOnlyAndEveryContainsMatchesInside()
 end sub
 
 sub theCurationTablesVersionIsPinned()
-    eqStr("version", CurationVersionName(), "curation-1")
+    eqStr("version", CurationVersionName(), "curation-3")
 end sub
 
 ' =====================================================================================================================
@@ -644,11 +648,12 @@ sub portTheKotlinChecksRunInTheKotlinOrder()
     ' number before kid-safe
     isBad("number then kid-safe", sample({ band: "kids", number: 150, maxRating: invalid }), "The number is outside the band")
     ' kid-safe before the ladder
-    isBad("kid-safe then ladder", sample({ band: "general", number: 150, maxRating: "bogus" }), "A recipe is kid-safe exactly when it has a rating ceiling")
+    isBad("kid-safe then ladder", sample({ band: "general", number: 150, maxRating: "bogus" }), "A young-band recipe has a rating ceiling, any other has none")
     ' ladder before PG
     isBad("ladder then PG", sample({ band: "kids", number: 5, maxRating: "pg" }), "The rating ceiling is not on the ladder")
     ' PG before sources
-    isBad("PG then sources", sample({ band: "kids", number: 5, maxRating: "R", sources: [] }), "A kid-safe recipe has a ceiling of PG or lower")
+    isBad("PG then sources", sample({ band: "kids", number: 5, maxRating: "R", sources: [] }), "The ceiling is above the band's limit")
+    isBad("a seasonal recipe with no season", sample({ band: "seasonal", number: 900 }), "A seasonal recipe has a season")
     ' sources before portability
     isBad("sources then portable", sample({ sources: [], exclusions: [srcLibrary()] }), "A recipe needs a source")
     ' portability before the theme
@@ -677,7 +682,7 @@ sub portTheBuiltRecipeIsWhatWasGiven()
     eqList("themeTags", recipe.themeTags, [])
     ' a ceiling in a kids band, at its edges
     first = built("number 1", sample({ band: "kids", number: 1, maxRating: "TV-Y" }))
-    last = built("number 99", sample({ band: "kids", number: 99, maxRating: "Approved" }))
+    last = built("number 33", sample({ band: "kids", number: 33, maxRating: "Approved" }))
     eqInt("first", first.number, 1)
     eqStr("Approved is a ladder name", last.maxRating, "Approved")
     isBad("99 in genre", sample({ band: "genre", number: 399 + 1 }), "The number is outside the band")
@@ -689,21 +694,18 @@ end sub
 function bandEdgesAreAccepted() as boolean
     for each name in RecipeBands()
         range = RecipeBandNumbers(name)
-        if name = "kids"
-            if not sample({ band: name, number: range.first, maxRating: "G" }).ok
+        for each number in [range.first, range.last]
+            fields = { band: name, number: number }
+            if RecipeBandCeilingLimit(name) <> invalid
+                fields.maxRating = "G"
+            end if
+            if RulesStrEq(name, "seasonal")
+                fields.season = "christmas"
+            end if
+            if not sample(fields).ok
                 return false
             end if
-            if not sample({ band: name, number: range.last, maxRating: "G" }).ok
-                return false
-            end if
-        else
-            if not sample({ band: name, number: range.first }).ok
-                return false
-            end if
-            if not sample({ band: name, number: range.last }).ok
-                return false
-            end if
-        end if
+        end for
     end for
     return true
 end function
@@ -728,12 +730,12 @@ sub portLeftoversRefuseTheWrongShape()
     isBad("maxRating", LeftoversRecipeNew({ key: "l", name: "L", personality: "l", number: 99, maxRating: 5 }), prefix + "maxRating")
     isBad("a capital ceiling is not on the ladder", LeftoversRecipeNew(leftInput(150, "pg")), "The rating ceiling is not on the ladder")
     isBad("a ceiling check before the band split", LeftoversRecipeNew(leftInput(5, "tv-y")), "The rating ceiling is not on the ladder")
-    left99 = built("number 99, TV-Y7", LeftoversRecipeNew(leftInput(99, "TV-Y7")))
+    left99 = built("number 33, TV-Y7", LeftoversRecipeNew(leftInput(33, "TV-Y7")))
     eqStr("a kids ceiling at PG", left99.maxRating, "TV-Y7")
     isTrue("1 is a kids number", LeftoversRecipeNew(leftInput(1, "G")).ok)
     isTrue("100 is a general number", LeftoversRecipeNew(leftInput(100, invalid)).ok)
-    isBad("0", LeftoversRecipeNew(leftInput(0, "G")), "The number is outside the Kids and General bands")
-    isBad("200", LeftoversRecipeNew(leftInput(200, invalid)), "The number is outside the Kids and General bands")
+    isBad("0", LeftoversRecipeNew(leftInput(0, "G")), "The number is outside the Kids, Family, Teen and General bands")
+    isBad("200", LeftoversRecipeNew(leftInput(200, invalid)), "The number is outside the Kids, Family, Teen and General bands")
 end sub
 
 sub portTheCurationTablesHoldTheReferencesMatchers()
@@ -743,7 +745,7 @@ sub portTheCurationTablesHoldTheReferencesMatchers()
     if type(anime) <> "roArray" or type(adult) <> "roArray"
         return
     end if
-    eqInt("29 anime studios", anime.count(), 29)
+    eqInt("31 anime studios", anime.count(), 31)
     eqInt("6 adult networks", adult.count(), 6)
     sameMatchers("anime", anime, RefAnimeStudios())
     sameMatchers("adult", adult, RefAdultNetworks())
@@ -842,25 +844,23 @@ sub main()
     eqInt("CAP", RefCap(), LineupCap())
     eqInt("PLANNER_PICKS", RefPlannerPicks(), LineupPlannerPicks())
     eqInt("KEEPER_COPIES", RefKeeperCopies(), LineupKeeperCopies())
-    eqInt("FINALISE_THRESHOLD", RefFinaliseThreshold(), LineupFinaliseThreshold())
     eqStr("DAY_START", LineupDayStart(), RefDayStart())
     eqRange("CUSTOM_NUMBERS", LineupCustomNumbers(), RefCustomNumbers().first, RefCustomNumbers().last)
-    eqRange("RESERVED_NUMBERS", LineupReservedNumbers(), RefReservedNumbers().first, RefReservedNumbers().last)
     eqInt("27 genres were read", RefTmdbGenres().count(), 27)
     eqList("TMDB_GENRES", TmdbGenres(), RefTmdbGenres())
     eqStr("SERVER_SUFFIX", HouseholdServerSuffix(), RefServerSuffix())
     eqList("band names", RecipeBands(), RefBandNames())
     ranges = RefBandRanges()
-    eqInt("6 bands were read", ranges.count(), 6)
+    eqInt("9 bands were read", ranges.count(), 9)
     for i = 0 to ranges.count() - 1
         eqRange("band " + RefBandNames()[i], RecipeBandNumbers(RefBandNames()[i]), ranges[i].first, ranges[i].last)
     end for
     eqStr("curation version", CurationVersionName(), RefCurationVersion())
-    eqInt("anime studios were read", RefAnimeStudios().count(), 58)
+    eqInt("anime studios were read", RefAnimeStudios().count(), 62)
     eqInt("adult networks were read", RefAdultNetworks().count(), 12)
     ' Every message of the reference's `require`s is a reason the tests saw, and every reason seen is the reference's.
     messages = RefRequireMessages()
-    eqInt("15 messages were read", messages.count(), 15)
+    eqInt("16 messages were read", messages.count(), 16)
     for each message in messages
         isTrue("the port gives: " + message, RulesNameIn(message, m.seen))
     end for

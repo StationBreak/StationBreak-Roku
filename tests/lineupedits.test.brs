@@ -174,7 +174,10 @@ function testCatalog() as object
             { key: "mystery", number: 205, band: "drama", optIn: false },
             { key: "spicy", number: 330, band: "genre", optIn: true }
         ],
-        retiredNumbers: [301]
+        retiredNumbers: [301],
+        leftovers: [],
+        everKidSafeKeys: ["saturday-morning"],
+        kidsKeysNowFamily: []
     }
 end function
 
@@ -314,7 +317,7 @@ sub switchOnAnOnChannelChangesNothing()
 end sub
 
 sub switchOnGivesANumberlessKidChannelTheLowestFreeKidsNumber()
-    kidKey = KidStatusEverKidSafeKeys()[0]
+    kidKey = "saturday-morning"
     lineup = lineupOf([onStarter("western", 310), onStarter("mystery", 1), starter("other", invalid, "on", 2, invalid), starter(kidKey, invalid, "shelf", invalid, invalid)])
     after = applied(lineup, { kind: "switchOn", id: LineupStarterId(kidKey), confirmedOptIn: false })
     eqInt("the number override", byId(after, LineupStarterId(kidKey)).numberOverride, 3)
@@ -350,7 +353,7 @@ sub switchOnFallsBackToTheLowestFreeNumberFrom100()
 end sub
 
 sub switchOnWithNoFreeNumberIsRefused()
-    kidKey = KidStatusEverKidSafeKeys()[0]
+    kidKey = "saturday-morning"
     channels = []
     for n = 1 to 99
         channels.push(starter("k" + n.toStr(), n, "on", invalid, invalid))
@@ -465,17 +468,17 @@ end sub
 
 sub setNumberRefusesTheKidsBandForAGrownUpStarter()
     lineup = lineupOf([onStarter("western", 310)])
-    eqStr("the refusal", refusal(lineup, { kind: "setNumber", id: LineupStarterId("western"), number: 50, swapWith: invalid }).kind, "kidsBandOnly")
+    eqStr("the refusal", refusal(lineup, { kind: "setNumber", id: LineupStarterId("western"), number: 30, swapWith: invalid }).kind, "kidsBandOnly")
 end sub
 
 sub setNumberAllowsAKidChannelAbove99()
-    kidKey = KidStatusEverKidSafeKeys()[0]
+    kidKey = "saturday-morning"
     after = applied(lineupOf([onStarter(kidKey, 5), onStarter("western", 310)]), { kind: "setNumber", id: LineupStarterId(kidKey), number: 450, swapWith: invalid })
     eqInt("the number", LineupChannelNumber(byId(after, LineupStarterId(kidKey))), 450)
 end sub
 
 sub setNumberAllowsAKidChannelInsideTheKidsBand()
-    kidKey = KidStatusEverKidSafeKeys()[0]
+    kidKey = "saturday-morning"
     after = applied(lineupOf([onStarter(kidKey, 5)]), { kind: "setNumber", id: LineupStarterId(kidKey), number: 40, swapWith: invalid })
     eqInt("the number", LineupChannelNumber(byId(after, LineupStarterId(kidKey))), 40)
 end sub
@@ -546,7 +549,7 @@ sub swapWithAChannelThatNoLongerHoldsTheNumberIsRefused()
 end sub
 
 sub swapRefusesSendingAGrownUpChannelIntoTheKidsBand()
-    kidKey = KidStatusEverKidSafeKeys()[0]
+    kidKey = "saturday-morning"
     lineup = lineupOf([onStarter(kidKey, 5), onStarter("western", 310)])
     eqStr("the refusal", refusal(lineup, { kind: "setNumber", id: LineupStarterId(kidKey), number: 310, swapWith: LineupStarterId("western") }).kind, "kidsBandOnly")
 end sub
@@ -616,7 +619,7 @@ end function
 function randomLineup(rng as object) as object
     count = rngBetween(rng, 2, 8)
     numbers = [1, 2, 3, 150, 205, 310, 311, 320, 700, 701, 4, 5, 6, 7, 8, 9, 10, 11, 12]
-    kidKey = KidStatusEverKidSafeKeys()[0]
+    kidKey = "saturday-morning"
     channels = []
     used = []
     for i = 0 to count - 1
@@ -788,6 +791,15 @@ sub portIdsDifferingOnlyInCaseAreTwo()
     isTrue("only the upper-case one is marked", byId(outcome.lineup, "starter:A").chosenByViewer and not byId(outcome.lineup, "starter:a").chosenByViewer)
 end sub
 
+sub portANumberBelowTheFloorIsRefused()
+    western = onStarter("western", 310)
+    lineup = lineupOf([western, onStarter("mystery", 320)])
+    found = refusal(lineup, { kind: "setNumber", id: western.id, number: 99, swapWith: invalid })
+    isTrue("a grown-up starter below 100 is below its floor", found <> invalid and found.kind = "belowBand")
+    isTrue("and names the general band", found <> invalid and found.needs = "general")
+    eqInt("the band's first number stays open", byId(applied(lineup, { kind: "setNumber", id: western.id, number: 100, swapWith: invalid }), western.id).numberOverride, 100)
+end sub
+
 sub main()
     m.total = 0
     m.failed = 0
@@ -842,6 +854,7 @@ sub main()
     begin(own, "port: a wrong-shaped edit is refused") : portAWrongShapedEditIsRefused()
     begin(own, "port: a numberTaken refusal carries the holder") : portANumberTakenRefusalCarriesTheHolder()
     begin(own, "port: IDs differing only in case are two") : portIdsDifferingOnlyInCaseAreTwo()
+    begin(own, "portANumberBelowTheFloorIsRefused") : portANumberBelowTheFloorIsRefused()
 
     for each group in [lineupGroup, own]
         print "TESTS " + group + " " + m.tests[group].toStr()

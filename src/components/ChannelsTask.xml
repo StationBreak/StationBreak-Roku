@@ -90,6 +90,9 @@
     <script type="text/brightscript" uri="pkg:/source/core/CollectionNames.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/LibraryNames.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/KidStatus.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/CivilDate.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/Season.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/ChannelBounds.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/Leftovers.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/RecipeResolver.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/GroupRules.bs" />

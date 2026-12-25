@@ -22,7 +22,7 @@ end function
 function recipeOf(key as string, band as string, number as integer, genre as string, options = {} as object) as object
     input = { key: key, name: "N", personality: "P", band: band, number: number, optIn: false, sources: [{ kind: "genre", name: genre }], exclusions: [], maxRating: invalid, ordering: invalid, collectionHints: [] }
     input.append(options)
-    made = RecipeNextNew(input)
+    made = RecipeNew(input)
     if not made.ok
         check("recipe " + key + ": " + made.reason, false)
     end if
@@ -152,9 +152,9 @@ sub lineupTests()
     check("a taken default is not shared", onText(built) = "starter:scary@310" and built.shelf["starter:west"] = "noNumber")
     input.choices = [{ id: "starter:scary", state: "on", numberOverride: 20, optInConfirmed: false }]
     check("a grown-up channel never takes a Kids number", onText(PlannerFirstLineup(input)) = "starter:west@310,starter:scary@320")
-    check("a kid channel may move anywhere", PlannerOverrideFits(tots, 150, catalog))
-    check("and within 1 to 33", PlannerOverrideFits(tots, 33, catalog))
-    check("nothing grown-up below 100", not PlannerOverrideFits(west, 99, catalog))
+    check("a kid channel may move anywhere", ChannelOverrideFits(tots, 150, catalog))
+    check("and within 1 to 33", ChannelOverrideFits(tots, 33, catalog))
+    check("nothing grown-up below 100", not ChannelOverrideFits(west, 99, catalog))
 
     input.snapshot = snapshotOf(library())
     built = PlannerFirstLineup(input)
@@ -171,9 +171,9 @@ end function
 
 ' TestCatalog.kt's recipeOf: one genre named by the key, the band its number is in, a young one rated G.
 function refRecipe(key as string, number as integer, options = {} as object) as object
-    band = BandNextOf(number)
+    band = RecipeBandOf(number)
     ceiling = invalid
-    if BandNextCeilingLimit(band) <> invalid
+    if RecipeBandCeilingLimit(band) <> invalid
         ceiling = "G"
     end if
     input = { maxRating: ceiling }

@@ -79,6 +79,7 @@
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfRequests.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/StrictJson.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/NameFold.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/CivilDate.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfWire.bs" />
     <script type="text/brightscript" uri="pkg:/source/playback/ReportVisit.bs" />
     <script type="text/brightscript" uri="pkg:/source/playback/TransportMath.bs" />

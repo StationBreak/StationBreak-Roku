@@ -2,7 +2,7 @@
 
 ' The seasons a recipe can air in (catalog 12), ported from Season.kt: "christmas" and "halloween". A seasonal recipe's pool is
 ' empty outside its window. The windows are in LineupDefaults.bs. No clock is read: the day is given.
-' The calendar date is JfCivilFromDays (jellyfin/JfWire.bs, pure), which a script that includes this one needs too.
+' The calendar date is CivilFromDays (CivilDate.bs), which a script that includes this one needs too.
 
 ' Whether the broadcast day that starts at `dayStartMs` is in `season`, by the viewer's calendar: the lineup's standard offset
 ' (`utcOffsetMinutes`) gives the date of the day's start. A name that is not a season is never on.
@@ -15,7 +15,7 @@ function SeasonContains(season as string, dayStartMs as double, utcOffsetMinutes
         return false
     end if
     offsetMs# = utcOffsetMinutes * 60000#
-    date = JfCivilFromDays(Int(SchedFloorDiv(dayStartMs + offsetMs#, 86400000#)))
+    date = CivilFromDays(Int(SchedFloorDiv(dayStartMs + offsetMs#, 86400000#)))
     monthDay = date.month * 100 + date.day
     return monthDay >= window.startMonth * 100 + window.startDay and monthDay <= window.endMonth * 100 + window.endDay
 end function
