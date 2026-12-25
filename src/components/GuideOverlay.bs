@@ -329,7 +329,7 @@ sub render()
     end if
 
     hints = GuideHints(model, state, m.top.playingChannelId, nowMs)
-    m.hints.text = hints.ok + "          " + hints.back + "          " + hints.close
+    m.hints.text = GuideHintText(hints)
     if model.rows.count() = 0
         m.gridLayer.appendChild(newLabel(gridLeft(), rowTop(0), gridWidth(), 84, GuideEmptyText(), "body", BrandColor("secondary", m.theme)))
         return
