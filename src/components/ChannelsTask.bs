@@ -101,7 +101,8 @@ function channelsEffects(effects as object, section as object, ctx as object, sc
     reset = false
     for each effect in effects
         if effect.kind = "save"
-            if not channelsSave(effect, section, ctx)
+            budget = AccountValuesBudgetNew(CreateObject("roRegistry"), section, ctx.serverId, ctx.userId)
+            if not CustomChannelsSaveWithChoices(section, ctx.serverId, ctx.userId, effect.choices, effect.lookup("custom"), effect.lookup("customBefore"), budget)
                 return { closing: false, failed: "Couldn't save that change. Try again." }
             end if
         else if effect.kind = "reset"
@@ -117,19 +118,6 @@ function channelsEffects(effects as object, section as object, ctx as object, sc
         end if
     end for
     return { closing: false, failed: "" }
-end function
-
-' Stores a save effect: the viewer's own channels when they changed, then the choices. False when either did not reach the
-' store; the channels are then put back as they were.
-function channelsSave(effect as object, section as object, ctx as object) as boolean
-    budget = AccountValuesBudgetNew(CreateObject("roRegistry"), section, ctx.serverId, ctx.userId)
-    own = effect.lookup("custom")
-    if own <> invalid
-        if CustomChannelsWrite(section, ctx.serverId, ctx.userId, own, budget) <> "" then return false
-    end if
-    if ViewerChoicesWrite(section, ctx.serverId, ctx.userId, effect.choices, budget) then return true
-    if own <> invalid then CustomChannelsWrite(section, ctx.serverId, ctx.userId, effect.customBefore, budget)
-    return false
 end function
 
 ' The drawn list of `screen`'s rows, built once per set of rows (its serial, ChannelsSetRows): a flat list of entries (group headings,
