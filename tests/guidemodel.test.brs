@@ -484,6 +484,14 @@ sub main()
     check("refresh: a focus that still resolves is kept", GuideIndexOf(laterModel, refreshed.focus) <> invalid)
     broken = { focus: { channelId: "synthetic-channel-3", cellStartMs: 5#, anchorMs: 5# }, viewportStartMs: 0#, firstVisibleRow: 0, onMenu: false }
     check("refresh: a vanished cell re-opens on the playing cell", sameFocus(GuideStateRefresh(laterModel, broken, "synthetic-channel-3", later).focus, GuideInitialFocus(laterModel, "synthetic-channel-3", later)))
+    on3 = GuideInitialFocus(demoModel, "synthetic-channel-3", demoNow)
+    onCell = demoModel.rows[GuideIndexOf(demoModel, on3).row].cells[GuideIndexOf(demoModel, on3).cell]
+    ended = onCell.endMs + 1000#
+    followed = GuideStateRefresh(demoModel, GuideStateOf(on3, demoModel.originMs, 0, false), "synthetic-channel-3", ended, demoNow).focus
+    check("refresh: a focus on a programme that ended goes to what is on now in its row", followed.channelId = "synthetic-channel-3" and followed.cellStartMs = onCell.endMs)
+    check("refresh: without the last time it was seen on, the focus stays", sameFocus(GuideStateRefresh(demoModel, GuideStateOf(on3, demoModel.originMs, 0, false), "synthetic-channel-3", ended).focus, on3))
+    other = GuideStateRefresh(laterModel, { focus: { channelId: "synthetic-channel-5", cellStartMs: 5#, anchorMs: 5# }, viewportStartMs: 0#, firstVisibleRow: 0, onMenu: false }, "synthetic-channel-3", later).focus
+    check("refresh: a vanished cell stays on its own row", other.channelId = "synthetic-channel-5")
     check("refresh: the viewport never goes before the new origin", GuideStateRefresh(laterModel, moved.state, "synthetic-channel-3", later).viewportStartMs >= laterModel.originMs)
 
     ' The Back ladder at the scene level.

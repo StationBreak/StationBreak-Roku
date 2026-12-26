@@ -45,6 +45,7 @@ sub init()
     m.gridLayer = m.top.findNode("gridLayer")
     m.markLayer = m.top.findNode("markLayer")
     m.markPool = []
+    m.seenNowMs = invalid
     m.channelLine = m.top.findNode("channelLine")
     m.bandDot = m.top.findNode("bandDot")
     m.bandFlag = m.top.findNode("bandFlag")
@@ -173,8 +174,9 @@ sub onModel()
     if m.state = invalid
         m.state = GuideStateOpen(m.top.model, m.top.playingChannelId, currentNowMs())
     else
-        m.state = GuideStateRefresh(m.top.model, m.state, m.top.playingChannelId, currentNowMs())
+        m.state = GuideStateRefresh(m.top.model, m.state, m.top.playingChannelId, currentNowMs(), m.seenNowMs)
     end if
+    m.seenNowMs = currentNowMs()
     render()
 end sub
 
@@ -191,6 +193,7 @@ sub onOpen()
             m.state = GuideStateOpen(m.top.model, m.top.playingChannelId, currentNowMs())
         end if
         m.top.returning = false
+        m.seenNowMs = currentNowMs()
         ' The first visit's note (the scene sets the field before it opens the guide): it stands in the panel's place until the first key press.
         m.firstVisitNote = m.top.firstVisit
         m.top.firstVisit = false
