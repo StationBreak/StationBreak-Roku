@@ -77,7 +77,11 @@ sub main()
     m.entries = builderEntriesOf()
     check("only the chosen libraries are listed", m.entries.libraries.count() = 1 and m.entries.libraries[0].key = "b")
     m.section = fakeSection()
-    m.ctx = { catalog: StarterCatalog().value, built: { channels: [], shelf: {} }, nowMs: 1000000#, boundaryMs: 2000000#, serverId: server(), userId: user(), custom: [], registry: {
+    ' No Odds & Ends here: they are on by default, and the last-channel check below needs a channel that is alone.
+    catalog = {}
+    catalog.append(StarterCatalog().value)
+    catalog.leftovers = []
+    m.ctx = { catalog: catalog, built: { channels: [], shelf: {} }, nowMs: 1000000#, boundaryMs: 2000000#, serverId: server(), userId: user(), custom: [], registry: {
         GetSpaceAvailable: function()
             return 100000
         end function
