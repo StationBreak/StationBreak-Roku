@@ -9,7 +9,7 @@ Fire (`GuideMenu.kt`, `GuideSettingsSheet.kt`, strings at the pinned Fire commit
 | Menu: About (this channel) | About <channel> | partial | Opens the channel's properties sheet (#270), a panel of the Channels screen; dismissing it returns to the guide, as Fire's does, on the playing channel (Fire keeps the row you came from). It shows What it plays and How it runs (order, new-day time and the matching code); What it holds is not ported yet |
 | Menu: Channels | Channels chip | done | |
 | Menu: Settings (sheet) | menu sheet (#291) and Settings sheet | partial | Both sheets and the scrim are built; Back on the Settings sheet returns to the menu. The title, section flags (Playback, Library, Account, Help) and the help for the focused row are drawn; choice dots, link chevrons and OK caps too; the missing rows are not |
-| Appearance (Dark / Light) | dark only | not on Roku yet | Needs a light palette; Fire's light art exists (`-light` SVGs, not rendered). Decision for Phil |
+| Appearance (Dark / Light) | Appearance row (Settings sheet) | partial | Under Picture; stored per device (`ViewerPrefs`, "theme"). Light covers the guide, its sheets and Channels; live chrome stays Dark, as Fire's. Libraries and the stand-by screens are still Dark. Not seen on a device |
 | Screen fit (Safe / Edge) | - | to confirm | Roku scales the UI to the TV; check the developer reference on overscan and title-safe before deciding it is not needed |
 | When changing channel (Stand-by card / Static) | "Changing channel" row (Settings sheet) | partial | Both choices work and are stored. Not seen on a device |
 | Even out volume | - | to confirm | Needs an audio API on the `Video` node; confirm in the developer reference first |
@@ -27,7 +27,7 @@ Fire (`GuideMenu.kt`, `GuideSettingsSheet.kt`, strings at the pinned Fire commit
 1. Settings rows in the sheet: the rows that already exist (Libraries, Update library, Sign out) plus User guide. (The sheet itself is built, #291.)
 2. About this channel, together with #270.
 3. When changing channel: built.
-4. Hours, Family Mode and Appearance wait on the engine catch-up (#256) or a decision.
+4. Hours and Family Mode are not ported.
 
 The menu sheet (#291), the Settings sheet and the User guide screen are built so far; this file is the answer to the issue's "mark any row Roku cannot support".
 

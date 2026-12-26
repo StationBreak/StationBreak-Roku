@@ -115,6 +115,14 @@
         <Label id="settingsLabel" translation="[484, 372]" width="212" height="48" color="0xF3EEE3FF" horizAlign="center" vertAlign="center" text="Settings" visible="false">
             <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="22" />
         </Label>
+        <Rectangle id="appearanceRing" translation="[480, 368]" width="220" height="56" color="0xE8642CFF" visible="false" />
+        <Rectangle id="appearanceChip" translation="[484, 372]" width="212" height="48" color="0x262320FF" visible="false" />
+        <Label id="appearanceLabel" translation="[484, 372]" width="212" height="48" color="0xF3EEE3FF" vertAlign="center" text="Appearance" visible="false">
+            <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="22" />
+        </Label>
+        <Label id="appearanceValue" translation="[232, 372]" width="184" height="56" color="0xB3AB9DFF" horizAlign="right" vertAlign="center" visible="false">
+            <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="22" />
+        </Label>
         <Rectangle id="channelChangeRing" translation="[480, 368]" width="220" height="56" color="0xE8642CFF" visible="false" />
         <Rectangle id="channelChangeChip" translation="[484, 372]" width="212" height="48" color="0x262320FF" visible="false" />
         <Label id="channelChangeLabel" translation="[484, 372]" width="212" height="48" color="0xF3EEE3FF" vertAlign="center" text="Changing channel" visible="false">
@@ -147,6 +155,10 @@
         <!-- What a Settings row holds at its right (Fire's SettingsLine): a choice's dots, a link's chevron, an action's round OK cap. -->
         <Poster id="dot0Fill" uri="pkg:/images/guide/dot.png" width="12" height="12" visible="false" />
         <Poster id="dot0Ring" uri="pkg:/images/guide/dot-ring.png" width="12" height="12" visible="false" />
+        <Poster id="dot2Fill" uri="pkg:/images/guide/dot.png" width="12" height="12" visible="false" />
+        <Poster id="dot2Ring" uri="pkg:/images/guide/dot-ring.png" width="12" height="12" visible="false" />
+        <Poster id="dot3Fill" uri="pkg:/images/guide/dot.png" width="12" height="12" visible="false" />
+        <Poster id="dot3Ring" uri="pkg:/images/guide/dot-ring.png" width="12" height="12" visible="false" />
         <Poster id="dot1Fill" uri="pkg:/images/guide/dot.png" width="12" height="12" visible="false" />
         <Poster id="dot1Ring" uri="pkg:/images/guide/dot-ring.png" width="12" height="12" visible="false" />
         <Label id="librariesChevron" width="24" height="56" color="0xB3AB9DFF" horizAlign="center" vertAlign="center" text="›" visible="false">
@@ -179,7 +191,10 @@
         <Label id="flag3" translation="[72, 160]" width="376" height="32" color="0xB3AB9DFF" vertAlign="center" visible="false">
             <Font role="font" uri="pkg:/fonts/SpaceMono-Bold.ttf" size="20" />
         </Label>
-        <Label id="settingsHelp" translation="[72, 820]" width="376" height="120" color="0xB3AB9DFF" wrap="true" maxLines="4" visible="false">
+        <Label id="flag4" translation="[72, 160]" width="376" height="32" color="0xB3AB9DFF" vertAlign="center" visible="false">
+            <Font role="font" uri="pkg:/fonts/SpaceMono-Bold.ttf" size="20" />
+        </Label>
+        <Label id="settingsHelp" translation="[72, 840]" width="376" height="120" color="0xB3AB9DFF" wrap="true" maxLines="4" visible="false">
             <Font role="font" uri="pkg:/fonts/Manrope-Regular.ttf" size="22" />
         </Label>
         <!-- The Update library line (Updating…, Updated at, a failure), under its row of the sheet: FIXED height (two lines). -->
