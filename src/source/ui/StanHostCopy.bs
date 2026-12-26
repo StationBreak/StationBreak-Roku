@@ -1,7 +1,7 @@
 ' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
 
 ' Stan in the corner of the setup screens (Fire's StanHost and the *Cue.kt files of feature/onboarding, strings `stan_*`): for a cue name, his picture and his line. `hour` (0 to 23, local) is only
-' for the welcome greeting. Needs WelcomeCopy.bs. invalid for any other name. Fire's cheer has its own pose; Roku bounces the content picture (StanMotion).
+' for the welcome greeting. Needs WelcomeCopy.bs. invalid for any other name. The cheer is the content face with both arms up, and it bounces (StanMotion).
 function StanHostModel(cue as string, hour as integer) as dynamic
     if cue = "welcome"
         return StanHostLook("awake", WelcomeStanLine(hour))
@@ -26,7 +26,7 @@ function StanHostModel(cue as string, hour as integer) as dynamic
     else if cue = "signedIn"
         return StanHostLook("awake", "STILL HERE")
     else if cue = "librariesIn"
-        return StanHostLook("content", "YOU'RE IN!")
+        return StanHostLook("cheer", "YOU'RE IN!")
     else if cue = "librariesChoosing"
         return StanHostLook("awake", "WHAT ARE WE SHOWING?")
     else if cue = "librariesBusy"
@@ -42,7 +42,7 @@ function StanHostModel(cue as string, hour as integer) as dynamic
     else if cue = "firstSyncFailed"
         return StanHostLook("lost", "BIT OF TROUBLE")
     else if cue = "firstSyncDone"
-        return StanHostLook("content", "WE'RE ON THE AIR!")
+        return StanHostLook("cheer", "WE'RE ON THE AIR!")
     else if cue = "standingBy"
         return StanHostLook("awake", "")
     end if
@@ -71,13 +71,13 @@ function StanSyncCue(phase as string) as string
     return "firstSyncBusy"
 end function
 
-' How the figure moves for `cue` showing `model` (Fire's bob, StanMoods.kt), or invalid when it stays still (asleep). { duration (s), repeat, keys (0 to 1), lifts (pixels, negative is up) }.
+' How the figure moves for `model` (Fire's bob, StanMoods.kt), or invalid when it stays still (asleep). { duration (s), repeat, keys (0 to 1), lifts (pixels, negative is up) }.
 ' Fire's heights are in its 600-wide space; the picture is 440 wide. A content Stan hops once and then stays; librariesIn and firstSyncDone are the cheers.
-function StanMotion(cue as string, model as object) as dynamic
+function StanMotion(model as object) as dynamic
     scale = 440 / 600
     if model.mood = "asleep"
         return invalid
-    else if cue = "librariesIn" or cue = "firstSyncDone"
+    else if model.mood = "cheer"
         return StanBob(3.14159265 / 5, 10 * scale, true, true)
     else if model.mood = "content"
         return StanBob(3.14159265 / 10.5, 14 * scale, false, true)

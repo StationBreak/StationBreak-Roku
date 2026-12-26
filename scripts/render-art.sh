@@ -19,10 +19,17 @@ done
 sed -e 's|rx="12" ry="16" fill="#F3EEE3"/>|rx="12" ry="1.6" fill="#F3EEE3"/>|g' -e 's|<circle cx="[-0-9]*" cy="-13" r="6" fill="#1C1B19"/>||g' "$src/stan-awake.svg" >"$fonts/blink.svg"
 [ "$(grep -o 'ry="1.6"' "$fonts/blink.svg" | wc -l)" = 2 ] && ! grep -q 'cy="-13"' "$fonts/blink.svg" || { echo "stan-awake.svg changed: the eyes were not found" >&2; exit 1; }
 rsvg-convert -w 440 -h 381 "$fonts/blink.svg" -o "$out/stan-blink.png"
+# The cheer (Fire's Arms.Cheer): the content picture with both arms up, and without the marks beside its waving hand.
+up='<path d="M-116 0 Q-156 -36 -150 -98" fill="none" stroke="#F3EEE3" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" /><circle cx="-150" cy="-102" r="12" fill="#F3EEE3"/><path d="M116 0 Q156 -36 150 -98" fill="none" stroke="#F3EEE3" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" /><circle cx="150" cy="-102" r="12" fill="#F3EEE3"/>'
+sed -E -e "s@<path d=\"M-116 10 Q-160 30 -150 70\"[^>]*/><circle [^>]*/>@$up@" -e 's@<path d="M116 0 Q165 -20 170 -70"[^>]*/><circle [^>]*/>@@' -e 's@<path d="M(190 -104|148 -108) [^>]*/>@@g' "$src/stan-content.svg" >"$fonts/cheer.svg"
+[ "$(grep -o 'cy="-102"' "$fonts/cheer.svg" | wc -l)" = 2 ] && ! grep -q 'cy="-74"\|cy="72"' "$fonts/cheer.svg" || { echo "stan-content.svg changed: the arms were not found" >&2; exit 1; }
+rsvg-convert -w 440 -h 381 "$fonts/cheer.svg" -o "$out/stan-cheer.png"
 # Talking (Fire's host flips the smile to an O while a new line is up): the moods that talk, each with the O in place of its mouth.
 o='<circle cx="-28" cy="28" r="9" fill="none" stroke="#F3EEE3" stroke-width="6"/>'
-for mood in awake content lost; do
-  sed -E "s@<path d=\"(M-48 22 Q-28 40 -8 22|M-52 18 Q-28 44 -4 18|M-46 32 L-12 26)\"[^>]*/>@$o@" "$src/stan-$mood.svg" >"$fonts/talk.svg"
+for mood in awake content lost cheer; do
+  svg="$src/stan-$mood.svg"
+  [ "$mood" != cheer ] || svg="$fonts/cheer.svg"
+  sed -E "s@<path d=\"(M-48 22 Q-28 40 -8 22|M-52 18 Q-28 44 -4 18|M-46 32 L-12 26)\"[^>]*/>@$o@" "$svg" >"$fonts/talk.svg"
   grep -q 'cx="-28" cy="28" r="9"' "$fonts/talk.svg" || { echo "stan-$mood.svg changed: the mouth was not found" >&2; exit 1; }
   rsvg-convert -w 440 -h 381 "$fonts/talk.svg" -o "$out/stan-$mood-talk.png"
 done
