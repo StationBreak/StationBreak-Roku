@@ -13,12 +13,13 @@ sub main()
         return
     end if
     ChannelsTestManagedLineup(catalog)
-    ChannelsTestRows(catalog)
+    ChannelsTestRows(ChannelsTestStarterCatalog())
     ChannelsTestActions(catalog)
     ChannelsTestTexts()
     ChannelsTestProperties(catalog)
     ChannelsTestPicker()
-    ChannelsTestKeys(catalog)
+    ChannelsTestLeftovers()
+    ChannelsTestKeys(ChannelsTestStarterCatalog())
     ChannelsTestRowIndex(catalog)
     ChannelsTestOwn(catalog)
     ChannelsTestWindow()
@@ -93,6 +94,14 @@ function ChannelsTestCatalog() as dynamic
         return invalid
     end if
     return built.value
+end function
+
+' The catalog with no Odds & Ends channels, for the checks that are about the starters' order and counts alone.
+function ChannelsTestStarterCatalog() as dynamic
+    catalog = {}
+    catalog.append(ChannelsTestCatalog())
+    catalog.leftovers = []
+    return catalog
 end function
 
 function ChannelsTestCtx(catalog as object, built as object) as object
@@ -381,7 +390,7 @@ sub ChannelsTestManagedLineup(catalog as object)
         return
     end if
     lineup = made.value
-    ChannelsCheckWhole(lineup.channels.count(), catalog.recipes.count(), "one channel per catalog recipe")
+    ChannelsCheckWhole(lineup.channels.count(), catalog.recipes.count() + catalog.leftovers.count(), "one channel per catalog recipe, then the Odds & Ends")
     ChannelsCheckText(lineup.serverId, "aaaaaaaabbbbbbbbccccccccdddddddd", "the server comes from the ctx")
     ChannelsCheckText(lineup.userId, "11111111222222223333333344444444", "the user comes from the ctx")
     ChannelsCheckWhole(lineup.catalogVersion, 1, "catalog version 1")
@@ -776,6 +785,33 @@ sub ChannelsTestTexts()
 end sub
 
 ' --- the number picker --------------------------------------------------------------------------------------------------
+
+sub ChannelsTestLeftovers()
+    catalog = ChannelsTestCatalog()
+    recipe = catalog.leftovers[0]
+    id = LineupLeftoversId(recipe.key)
+    ctx = ChannelsTestCtx(catalog, { channels: [ChannelsTestBuiltChannel(id, invalid)], shelf: {} })
+    made = ChannelsManagedLineup(ctx, [])
+    ChannelsCheck(made.ok, "the lineup with the Odds & Ends builds")
+    if not made.ok then return
+    rows = ChannelsRowsOf(made.value, ctx)
+    row = ChannelsTestRow(rows, id)
+    ChannelsCheckText(row.name, recipe.name, "an Odds & Ends row has the catalog's name")
+    ChannelsCheckText(row.group, "on", "and is on by default")
+    ChannelsCheckWhole(row.number, recipe.number, "at its own number")
+    ChannelsCheck(row.reason = invalid, "one the lineup airs has no reason")
+    ChannelsCheckText(ChannelsActionsOf(row).join(","), "watch,switchOff", "it is watched or switched off, not renumbered")
+    idle = ChannelsTestRow(rows, LineupLeftoversId(catalog.leftovers[1].key))
+    ChannelsCheckText(idle.reason, "NoMatches", "one the lineup does not air says so")
+    off = ChannelsManagedLineup(ctx, [{ id: id, state: "userHidden", numberOverride: invalid, optInConfirmed: false }])
+    ChannelsCheck(off.ok, "with a stored off")
+    if off.ok
+        ChannelsCheckText(ChannelsTestChannel(off.value, id).state, "userHidden", "the stored off is kept")
+        ChannelsCheckText(ChannelsActionsOf(ChannelsTestRow(ChannelsRowsOf(off.value, ctx), id)).join(","), "switchOn", "and switched back on")
+    end if
+    swapped = ChannelsChoicesAfter({ channels: [{ id: id, state: "on", numberOverride: 40, chosenByViewer: true }] }, [], invalid, false)
+    ChannelsCheck(swapped[0].numberOverride = invalid, "no number is stored for an Odds & Ends channel")
+end sub
 
 sub ChannelsTestPicker()
     picker = ChannelsPickerOf(5)
