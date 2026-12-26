@@ -26,12 +26,13 @@
 ' What it does:
 '   1. the planner's first choice over the whole catalog (LineupPlanner.bs, PlannerFirstLineup): every recipe resolved and its pool
 '      evaluated under its kid policy, the best picked by identity (Selection), the viewer's choices applied;
-'   2. each chosen channel's broadcast days that the guide window touches are built by the scheduler (Day.bs) from its rules.
+'   2. the Odds & Ends channels air what no other channel does (LineupFromSnapshotLeftovers);
+'   3. each chosen channel's broadcast days that the guide window touches are built by the scheduler (Day.bs) from its rules.
 '
 ' SHORTCUTS against the reference:
 '   - no curation homes on the air: every channel airs its whole pool, so a title can air on several channels at once; the
 '     film-to-collection map, the title weights and the trim window are empty (the scheduler's defaults);
-'   - no leftovers channels, "Use my collections" is the `household` option (default on), no previous rules or day boundaries: the
+'   - "Use my collections" is the `household` option (default on), no previous rules or day boundaries: the
 '     lineup is worked out afresh at nowMs, and only the viewer's choices are stored (ViewerChoices.bs, the `choices` option).
 
 function LineupFromSnapshotMaxBlocksPerDay() as integer
@@ -359,6 +360,192 @@ function LineupFromSnapshotCustom(channel as object, snapshot as object, details
     return { id: channel.id, name: name, identity: identity, number: number, settings: made.value, dayItems: dayItems, entries: entries }
 end function
 
+' Adds the ID of every pool entry of `made` (channels as LineupFromSnapshotStarter gives them) to `claimed`.
+sub LineupFromSnapshotClaim(claimed as object, made as object)
+    for each channel in made
+        for each entry in channel.entries
+            claimed[entry.id] = true
+        end for
+    end for
+end sub
+
+' The Odds & Ends channels (Fire's leftovers, LineupPlanner.kt and LineupDays.kt), as LineupFromSnapshotStarter gives a channel: each
+' airs what no channel in `claimed` does, under its kid or grown-up hold. An opt-in (adult) channel and one the viewer switched off keep
+' their content off them. They claim in turn, the ones with a rating ceiling first, so 199 airs what none of the others would. One the
+' viewer switched off claims but does not air; one with nothing to air is left out. `claimed` is added to. Fails closed: when what to
+' keep off cannot be worked out, there are none.
+function LineupFromSnapshotLeftovers(snapshot as object, details as dynamic, claimed as object, plan as object, opts as object, catalog as object, serverId as string, utcOffsetMinutes as integer, tiers as object, index as object, known = invalid as dynamic) as object
+    kept = LineupFromSnapshotKeptLeftovers(snapshot.items, catalog, known)
+    withheld = []
+    collections = invalid
+    names = invalid
+    ' With every pool kept there is nothing to claim, so nothing to work out to keep off.
+    recipes = catalog.recipes
+    own = opts.custom
+    if kept <> invalid
+        recipes = []
+        own = []
+    end if
+    for each recipe in recipes
+        id = LineupStarterId(recipe.key)
+        choice = ViewerChoicesFor(opts.choices, id)
+        keptOff = recipe.optIn
+        if choice <> invalid
+            if RulesStrEq(choice.state, "userHidden") then keptOff = true
+        end if
+        if keptOff
+            if names = invalid
+                collections = CollectionNamesOfSnapshot(snapshot)
+                if collections.doesExist("ok")
+                    if not collections.ok then return []
+                    collections = collections.value
+                end if
+                names = LibraryNamesNew(snapshot, collections)
+            end if
+            resolved = RecipeResolverResolve(recipe, serverId, utcOffsetMinutes, collections, names)
+            if not resolved.ok then return []
+            chosen = { id: id, recipe: recipe, number: recipe.number, rules: resolved.value }
+            made = LineupFromSnapshotStarter(chosen, snapshot, details, opts.household, catalog, tiers, invalid, index)
+            if made <> invalid then withheld.push(made)
+        end if
+    end for
+    for each channel in own
+        if RulesStrEq(channel.state, "userHidden") and LineupSourceIs(channel.source, "custom")
+            shown = {}
+            shown.append(channel)
+            shown.state = "on"
+            made = LineupFromSnapshotCustom(shown, snapshot, details, catalog, tiers, index)
+            if made <> invalid then withheld.push(made)
+        end if
+    end for
+    LineupFromSnapshotClaim(claimed, withheld)
+
+    held = {}
+    for each channel in opts.custom
+        held[LineupChannelNumber(channel).toStr()] = true
+    end for
+    for each chosen in plan.on
+        held[chosen.number.toStr()] = true
+    end for
+    for each choice in opts.choices
+        if choice.numberOverride <> invalid then held[choice.numberOverride.toStr()] = true
+    end for
+    used = {}
+    used.append(held)
+    for each recipe in catalog.recipes
+        used[recipe.number.toStr()] = true
+    end for
+    for each retired in catalog.retiredNumbers
+        used[retired.toStr()] = true
+    end for
+    for each recipe in catalog.leftovers
+        used[recipe.number.toStr()] = true
+    end for
+
+    waiting = []
+    kidOn = false
+    for each recipe in catalog.leftovers
+        number = recipe.number
+        if held.doesExist(number.toStr()) then number = LineupFromSnapshotLeftoversNumber(recipe.number, used)
+        source = LineupLeftoversNew(recipe.key, recipe.maxRating)
+        if number <> invalid and source.ok
+            used[number.toStr()] = true
+            id = LineupLeftoversId(recipe.key)
+            choice = ViewerChoicesFor(opts.choices, id)
+            state = "on"
+            if choice <> invalid
+                if RulesStrEq(choice.state, "userHidden") then state = "userHidden"
+            end if
+            channel = { id: id, defaultNumber: number, numberOverride: invalid, state: state, source: source.value }
+            if KidStatusIsKidLeftoversOn(channel) then kidOn = true
+            ' Ceilinged ones claim first, then by number.
+            order = number
+            if recipe.maxRating = invalid then order = number + 10000
+            waiting.push({ order: order, recipe: recipe, channel: channel })
+        end if
+    end for
+    waiting.sortBy("order")
+
+    out = []
+    worked = {}
+    for each turn in waiting
+        channel = turn.channel
+        rating = ChannelCeilingOf(channel, catalog)
+        poolItems = invalid
+        if kept <> invalid then poolItems = kept[channel.id]
+        if poolItems = invalid
+            pool = LeftoversPool(snapshot, claimed, rating, KidStatusPolicyGivenKidLeftovers(channel, kidOn), tiers)
+            if not pool.ok then return []
+            poolItems = pool.value.items
+        end if
+        for each entry in poolItems
+            claimed[entry.id] = true
+        end for
+        worked[channel.id] = poolItems
+        if RulesStrEq(channel.state, "on") and poolItems.count() > 0
+            made = RecipeResolverLeftoversSettings(turn.recipe, serverId, utcOffsetMinutes)
+            if made.ok
+                entries = []
+                dayItems = LineupFromSnapshotDayItems(poolItems, details, entries)
+                number = LineupChannelNumber(channel)
+                identity = { kind: "leftovers", kid: LineupInRange(RecipeBandNumbers("kids"), number), ceiling: rating, personality: invalid }
+                out.push({ id: channel.id, name: turn.recipe.name, identity: identity, number: number, settings: made.value, dayItems: dayItems, entries: entries })
+            end if
+        end if
+    end for
+    if opts.pools <> invalid then LineupFromSnapshotLeftoversKeep(worked, snapshot.items, opts.pools)
+    return out
+end function
+
+' The kept pool of every Odds & Ends channel of `catalog`, { <channel ID>: entries of `items` }; invalid (work them out) unless `known`
+' (LineupKept.bs) holds a list that fits for each one.
+function LineupFromSnapshotKeptLeftovers(items as object, catalog as object, known as dynamic) as dynamic
+    if type(known) <> "roAssociativeArray" then return invalid
+    out = {}
+    for each recipe in catalog.leftovers
+        id = LineupLeftoversId(recipe.key)
+        found = LineupFromSnapshotKeptPool(items, known.lookup(id))
+        if found = invalid then return invalid
+        out[id] = found
+    end for
+    return out
+end function
+
+' Puts each Odds & Ends pool into `pools` as { <channel ID>: [indices into `items`] }.
+sub LineupFromSnapshotLeftoversKeep(worked as object, items as object, pools as object)
+    indexOf = {}
+    for i = 0 to items.count() - 1
+        indexOf[items[i].id] = i
+    end for
+    for each id in worked
+        found = []
+        for each entry in worked[id]
+            found.push(indexOf[entry.id])
+        end for
+        pools[id] = found
+    end for
+end sub
+
+' The number of an Odds & Ends channel whose own number (`number`) is held: the lowest free in its band, then, for all but the kids one,
+' anywhere from 100 (Fire's leftoversRanges); invalid when there is none.
+function LineupFromSnapshotLeftoversNumber(number as integer, used as object) as dynamic
+    kids = RecipeBandNumbers("kids")
+    ranges = []
+    for each band in ["kids", "family", "teen", "general"]
+        range = RecipeBandNumbers(band)
+        if LineupInRange(range, number) then ranges.push(range)
+    end for
+    if not LineupInRange(kids, number)
+        ranges.push({ first: RecipeBandNumbers("general").first, last: RecipeBandNumbers("premium").last })
+    end if
+    for each range in ranges
+        for free = range.first to range.last
+            if not used.doesExist(free.toStr()) then return free
+        end for
+    end for
+    return invalid
+end function
+
 ' Puts each qualified starter's pool into `pools` as { "<recipe number>": [indices into `items`] }, for LineupKept.bs.
 sub LineupFromSnapshotPoolsOf(qualified as object, items as object, pools as object)
     indexOf = {}
@@ -492,6 +679,9 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
         taken.push(LineupChannelNumber(channel))
     end for
     plan = LineupFromSnapshotKeptPlan(opts.knownPlan, snapshot, serverId, utcOffsetMinutes, catalog)
+    ' The kept Odds & Ends pools hold only under the kept choice: another choice leaves them other titles.
+    knownLeftovers = invalid
+    if plan <> invalid then knownLeftovers = opts.knownPools
     if plan = invalid
         plan = PlannerFirstLineup({ snapshot: snapshot, serverId: serverId, utcOffsetMinutes: utcOffsetMinutes, boundaryMs: LineupDayStartMs(nowMs, utcOffsetMinutes), household: opts.household, catalog: catalog, choices: opts.choices, taken: taken, tiers: tiers, index: index })
     end if
@@ -501,11 +691,14 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
     JfDebugTrace("n:lineup:candidates", invalid, lapCount)
     stats = { channels: 0, truncated: false, reasons: [] }
     qualified = []
+    ' Switched on but not airing today: its pool is still not the leftovers' to air.
+    offSeason = []
     for each chosen in plan.on
         ' A seasonal channel airs only in its season, one the viewer switched on included.
+        airs = true
         season = chosen.recipe.lookup("season")
         if season <> invalid
-            if not SeasonContains(season, LineupDayStartMs(nowMs, utcOffsetMinutes), utcOffsetMinutes) then continue for
+            airs = SeasonContains(season, LineupDayStartMs(nowMs, utcOffsetMinutes), utcOffsetMinutes)
         end if
         known = invalid
         if opts.knownPools <> invalid
@@ -513,7 +706,11 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
         end if
         found = LineupFromSnapshotStarter(chosen, snapshot, details, opts.household, catalog, tiers, known, index)
         if found <> invalid
-            qualified.push(found)
+            if airs
+                qualified.push(found)
+            else
+                offSeason.push(found)
+            end if
         end if
     end for
     ' The viewer's own channels, over a library that has anything at all. Their pools are not kept (the starters' are).
@@ -527,7 +724,21 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
         end for
     end if
 
-    if qualified.count() = 0 and custom.count() = 0
+    leftovers = []
+    synced = snapshot.collectionsSynced = true
+    if synced and snapshot.items.count() > 0
+        claimed = {}
+        claimed.setModeCaseSensitive()
+        LineupFromSnapshotClaim(claimed, qualified)
+        LineupFromSnapshotClaim(claimed, offSeason)
+        LineupFromSnapshotClaim(claimed, custom)
+        leftoversAt = JfDebugClockMs(opts.timer)
+        leftovers = LineupFromSnapshotLeftovers(snapshot, details, claimed, plan, opts, catalog, serverId, utcOffsetMinutes, tiers, index, knownLeftovers)
+        lapMs = JfDebugClockMs(opts.timer) - leftoversAt
+        JfDebugTrace("ms:lineup:leftovers", invalid, lapMs)
+    end if
+
+    if qualified.count() = 0 and custom.count() = 0 and leftovers.count() = 0
         ' The planner answers nothing at all when the collection names fail: a refusal, not a small library.
         collections = CollectionNamesOfSnapshot(snapshot)
         if collections.doesExist("ok")
@@ -552,6 +763,7 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
         LineupFromSnapshotPoolsOf(qualified, snapshot.items, opts.pools)
     end if
     qualified.append(custom)
+    qualified.append(leftovers)
 
     ' 2: the days the guide window touches, for every channel.
     fromMs = nowMs - SchedFloorMod(nowMs, 1800000#)
