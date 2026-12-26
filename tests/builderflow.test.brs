@@ -114,7 +114,22 @@ sub main()
     check("Leave closes the pages", m.builder = invalid)
     ' The viewer's own channel: edit, save, reshuffle, delete.
     id = CustomChannelsRead(m.section, server(), user()).value[0].id
-    m.builder = builderOpenOwn(m.screen, builderContext(m.screen, m.ctx, m.entries, id), id)
+    list = ChannelsScreenCopy(m.screen)
+    list.focus = id
+    list.canAdd = false
+    list = ChannelsKey(list, "OK", m.ctx).screen
+    check("no Edit when the builder cannot open", not ChannelsIsInList(ChannelsPanelChoices(list), "edit"))
+    list.canAdd = true
+    choices = ChannelsPanelChoices(list)
+    check("Edit when it can", ChannelsIsInList(choices, "edit"))
+    for i = 0 to choices.count() - 1
+        if choices[i] = "edit" then list.choice = i
+    end for
+    outcome = ChannelsKey(list, "OK", m.ctx)
+    check("OK on Edit asks for the builder", outcome.effects.count() = 1 and outcome.effects[0].kind = "edit" and outcome.effects[0].channelId = id)
+    entered = builderEnter(outcome.effects[0], outcome.screen, m.ctx, m.entries)
+    check("which opens the sheet", entered.builder.step = "sheet" and entered.view.builder.heading = "Edit channel")
+    m.builder = entered.builder
     for each key in ["down", "down", "right"]
         press(key)
     end for

@@ -73,14 +73,11 @@ sub runChannels()
                             if outcome.effects.count() = 1 then opening = outcome.effects[0]
                             if opening <> invalid and (opening.kind = "new" or opening.kind = "edit")
                                 screen = outcome.screen
-                                builderCtx = builderContext(screen, ctx, entries, opening.lookup("channelId"))
-                                if opening.kind = "new"
-                                    builder = BuilderOpen(builderCtx, builderSeed())
-                                else
-                                    builder = builderOpenOwn(screen, builderCtx, opening.channelId)
+                                entered = builderEnter(opening, screen, ctx, entries)
+                                if entered <> invalid
+                                    builder = entered.builder
+                                    m.top.view = entered.view
                                 end if
-                                if builder = invalid then continue while
-                                m.top.view = { ready: true, builder: BuilderView(builder, builderCtx), editName: invalid, message: "" }
                                 continue while
                             end if
                             done = channelsEffects(outcome.effects, section, ctx, outcome.screen)
@@ -106,6 +103,18 @@ sub runChannels()
         end if
     end while
 end sub
+
+' Opens the builder for a "new" or "edit" effect: { builder, view }, or invalid when the channel has no rules to edit.
+function builderEnter(opening as object, screen as object, ctx as object, entries as object) as dynamic
+    builderCtx = builderContext(screen, ctx, entries, opening.lookup("channelId"))
+    if opening.kind = "new"
+        builder = BuilderOpen(builderCtx, builderSeed())
+    else
+        builder = builderOpenOwn(screen, builderCtx, opening.channelId)
+    end if
+    if builder = invalid then return invalid
+    return { builder: builder, view: { ready: true, builder: BuilderView(builder, builderCtx), editName: invalid, message: "" } }
+end function
 
 ' One press on the builder's pages ({ key, seq }, or the keyboard's { key: "named", text, seq }). { builder (invalid once
 ' closed or saved), screen (the list, with the new channel after a save), view (the builder's, while it is open) }.
@@ -145,8 +154,10 @@ function builderPress(before as object, press as object, screen as object, secti
                 if saved.failed = ""
                     screen = saved.screen
                     builder = builderOpenOwn(screen, builderCtx, before.editing)
-                    builder.focus = "sheet:reshuffle"
-                    builder.message = "Reshuffled"
+                    if builder <> invalid
+                        builder.focus = "sheet:reshuffle"
+                        builder.message = "Reshuffled"
+                    end if
                 else
                     builder.message = saved.failed
                 end if
