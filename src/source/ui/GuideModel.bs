@@ -1384,23 +1384,65 @@ function GuideIsAtRowStart(model as object, focus as dynamic) as boolean
     return true
 end function
 
-' The state after the model was rebuilt (the clock ticked or a new window arrived): a focus that still resolves is kept, with the
-' viewport and the first row kept in range; one whose cell is gone (it ended and left the window) re-opens on the playing cell, and
-' a guide that had nothing to focus focuses as soon as there is something.
-function GuideStateRefresh(model as object, state as object, playingChannelId as dynamic, nowMs as double) as object
-    found = GuideIndexOf(model, state.focus)
+' The state after the model was rebuilt (the clock ticked or a new window arrived), as Fire's focusAfterRebuild and followingNow: a
+' focus that still resolves is kept; one whose cell is gone takes the cell of its own row that now holds its time; and one on a
+' programme that was on at `previousNowMs` and has ended goes to what is on now in its row. With nothing to keep (or a row that has
+' gone) the guide opens on the playing cell. The viewport and the first row are kept in range.
+function GuideStateRefresh(model as object, state as object, playingChannelId as dynamic, nowMs as double, previousNowMs = invalid as dynamic) as object
+    focus = state.focus
+    if GuideIndexOf(model, focus) = invalid
+        focus = GuideReplacementFocus(model, state.focus, nowMs)
+    end if
+    focus = GuideFollowingNow(model, focus, previousNowMs, nowMs)
+    found = GuideIndexOf(model, focus)
     if found = invalid
         reopened = GuideStateOpen(model, playingChannelId, nowMs)
         lost = GuideStateOf(reopened.focus, reopened.viewportStartMs, reopened.firstVisibleRow, state.onMenu)
         GuideKeepMenuItem(lost, state)
         return lost
     end if
-    viewport = GuideViewportStart(model, state.focus, state.viewportStartMs, invalid, GuideViewportSpanMs())
+    viewport = GuideViewportStart(model, focus, state.viewportStartMs, invalid, GuideViewportSpanMs())
     firstRow = GuideFirstVisibleRow(found.row, state.firstVisibleRow, GuideVisibleRows(), model.rows.count())
-    out = GuideStateOf(state.focus, viewport, firstRow, state.onMenu)
+    out = GuideStateOf(focus, viewport, firstRow, state.onMenu)
     out.onChannel = GuideIsOnChannel(state)
     GuideKeepMenuItem(out, state)
     return out
+end function
+
+' The focus for a cell that is gone: the same row's cell holding its anchor time (never before the window's start or nowMs), else
+' the last to start by then, else the row's last; invalid with no focus, no row or no cells.
+function GuideReplacementFocus(model as object, focus as dynamic, nowMs as double) as dynamic
+    if focus = invalid then return invalid
+    for each row in model.rows
+        if row.channelId = focus.channelId
+            anchor = focus.anchorMs
+            if anchor < model.originMs then anchor = model.originMs
+            if anchor < nowMs then anchor = nowMs
+            chosen = GuideOnAirCell(row, anchor)
+            if chosen = invalid
+                for each cell in row.cells
+                    if cell.startMs <= anchor then chosen = cell
+                end for
+            end if
+            if chosen = invalid and row.cells.count() > 0 then chosen = row.cells[row.cells.count() - 1]
+            if chosen = invalid then return invalid
+            return GuideFocusOf(row.channelId, chosen.startMs, anchor, model.originMs)
+        end if
+    end for
+    return invalid
+end function
+
+' A focus on the programme that was on at `previousNowMs` and has ended by `nowMs` goes to what is on now in its row, as the picture
+' moved on; any other focus stays.
+function GuideFollowingNow(model as object, focus as dynamic, previousNowMs as dynamic, nowMs as double) as dynamic
+    found = GuideIndexOf(model, focus)
+    if found = invalid or previousNowMs = invalid then return focus
+    row = model.rows[found.row]
+    cell = row.cells[found.cell]
+    if previousNowMs < cell.startMs or previousNowMs >= cell.endMs or cell.endMs > nowMs then return focus
+    onNow = GuideOnAirCell(row, nowMs)
+    if onNow = invalid then return focus
+    return GuideFocusOf(row.channelId, onNow.startMs, nowMs, model.originMs)
 end function
 
 ' The hint row: what OK and Back do from here, so leaving live TV is never a surprise (the reference's GuideScreen hints).
