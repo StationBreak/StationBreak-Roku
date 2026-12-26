@@ -651,10 +651,38 @@ sub testCuration()
         end for
     end for
     check("curation: the kept cut gives the same channels", same)
+    ' The day is laid out with the cut's title weights and series caps: either one changes what it airs.
+    settings = fresh[0].settings
+    title = TitleIdOf(fresh[0].entries[0])
+    heavy = {}
+    heavy[title] = 3
+    ' Caps trim series only, and this channel airs films, so the caps are tried over the library's episodes.
+    episodes = []
+    capped = {}
+    for each entry in snapshot.items
+        if entry.isEpisode
+            episodes.push(entry)
+            capped[TitleIdOf(entry)] = 1800000#
+        end if
+    end for
+    shows = LineupFromSnapshotDayItems(episodes, snapshot.details)
+    plain = dayText(settings, fresh[0].dayItems, {}, {})
+    check("curation: the days are laid out with the weights", plain <> "" and dayText(settings, fresh[0].dayItems, heavy, {}) <> plain)
+    whole = dayText(settings, shows, {}, {})
+    check("curation: the days are laid out with the series caps", whole <> "" and dayText(settings, shows, {}, capped) <> whole)
     on = [fresh[0].curation, fresh[1].curation]
     known.delete(on[0].number.toStr())
     check("curation: a kept cut of other channels is worked out again", LineupFromSnapshotKeptCurated(snapshot.items, on, known) = invalid)
 end sub
+
+' The blocks of the day around the test's now, as text; "" when it does not build.
+function dayText(settings as object, dayItems as object, weights as object, keeps as object) as string
+    nowMs = 1762578000000# + 80220000#
+    n = SchedFloorDiv(nowMs + settings.offsetMs - settings.startMs, settings.epochMs)
+    built = LineupFromSnapshotDays(settings, dayItems, n, n, nowMs, nowMs + 86400000#, 64, { truncated: false }, weights, keeps)
+    if not built.ok then return ""
+    return FormatJson(built.value)
+end function
 
 function curationStarters(snapshot as object, catalog as object) as object
     out = []
