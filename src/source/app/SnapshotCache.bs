@@ -350,6 +350,11 @@ function SnapshotCacheEncode(key as dynamic, savedAtMs as dynamic, raw as dynami
     if saved = invalid or items = invalid or series = invalid or collections = invalid
         return invalid
     end if
+    ' In ID order: a walk lists by name and a refresh appends what is new, and the text's digest keys the kept lineup (LineupKept.bs), so the same
+    ' library has to give the same text either way (#259). The snapshot sorts its items by ID itself (PoolSnapshotOf). SortBy is stable.
+    items.sortBy("i")
+    series.sortBy("i")
+    collections.sortBy("i")
     ' 1 = FormatJson's DontEscape: non-ASCII text stays as it is (WriteAsciiFile writes UTF-8), which is also smaller.
     held = { v: SnapshotCacheFormat(), key: key, saved: saved, items: items, series: series, collections: collections }
     ' Ids the server lists whose entry did not decode (JfSnapshotFetch.bs); most libraries have none.
