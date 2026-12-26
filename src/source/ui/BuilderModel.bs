@@ -525,7 +525,7 @@ function BuilderView(screen as object, ctx as object) as object
         if draft.number <> invalid then number = draft.number.toStr()
         view.rows.push(BuilderRow("Name", draft.name, screen.focus = "name:name"))
         view.rows.push(BuilderRow("Number", number, screen.focus = "name:number"))
-        view.button = { text: "Save", focus: screen.focus = "name:save", dim: false }
+        view.button = { text: "Save and watch", focus: screen.focus = "name:save", dim: false }
     end if
     if screen.message <> "" then view.note = screen.message
     if screen.confirm <> invalid
