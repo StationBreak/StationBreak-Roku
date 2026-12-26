@@ -11,6 +11,10 @@ sub init()
     m.cue = ""
     m.dozeTimer = m.top.findNode("dozeTimer")
     m.dozeTimer.observeField("fire", "onDozeTick")
+    m.lids = m.top.findNode("lids")
+    m.blinkTimer = m.top.findNode("blinkTimer")
+    m.blinkTimer.observeField("fire", "onBlink")
+    m.blinking = false
     m.motion = m.top.findNode("motion")
     m.path = m.top.findNode("path")
     m.moving = ""
@@ -25,6 +29,7 @@ sub onCue()
         m.host.visible = false
         m.dozeTimer.control = "stop"
         hold()
+        blink(false)
         return
     end if
     ' A new cue wakes him; the same one set again does not, even after "" (the sync screen clears him before each update).
@@ -42,6 +47,7 @@ sub onShown()
     if not m.top.visible or not m.host.visible
         m.dozeTimer.control = "stop"
         hold()
+        blink(false)
         return
     end if
     m.dozeTimer.control = "start"
@@ -92,10 +98,42 @@ sub hold()
     m.figure.translation = [1284, 645]
 end sub
 
+' Fire's idle pose shuts his eyes for 0.12 s in every 3.7 s. Only the awake picture blinks. A redraw leaves a running blink alone.
+sub blink(on as boolean)
+    if on = m.blinking
+        return
+    end if
+    m.blinking = on
+    m.lids.visible = false
+    if on
+        blinkAfter(3.58)
+    else
+        m.blinkTimer.control = "stop"
+    end if
+end sub
+
+sub onBlink()
+    if not m.blinking
+        return
+    end if
+    m.lids.visible = not m.lids.visible
+    if m.lids.visible
+        blinkAfter(0.12)
+    else
+        blinkAfter(3.58)
+    end if
+end sub
+
+sub blinkAfter(seconds as float)
+    m.blinkTimer.duration = seconds
+    m.blinkTimer.control = "start"
+end sub
+
 sub draw()
     model = StanHostAt(m.model, idleSeconds())
     m.figure.uri = model.file
     move(model)
+    blink(model.mood = "awake")
     says = model.line <> ""
     m.bubble.visible = says
     m.tail.visible = says

@@ -22,6 +22,9 @@ sub reset()
         end function }
     m.dozeTimer = { control: "" }
     m.motion = { control: "" }
+    m.lids = { visible: false }
+    m.blinkTimer = { control: "", duration: 0 }
+    m.blinking = false
     m.path = {}
     m.moving = ""
     ' The stand-ins read the test's own clocks: `idle` and `age` are set on them by at().
@@ -71,6 +74,17 @@ sub main()
     m.top.visible = false
     onShown()
     check("hidden, he stops", m.motion.control = "stop" and m.moving = "")
+
+    reset()
+    say("serverIdle")
+    check("awake, a blink is due", m.blinkTimer.control = "start" and m.blinkTimer.duration > 3 and not m.lids.visible)
+    onBlink()
+    check("his eyes shut for a moment", m.lids.visible and m.blinkTimer.duration < 0.2)
+    onBlink()
+    check("and open again until the next", not m.lids.visible and m.blinkTimer.duration > 3)
+    onBlink()
+    at(60, 60)
+    check("asleep he does not blink, and open lids are cleared", m.blinkTimer.control = "stop" and not m.lids.visible)
 
     reset()
     say("serverIdle")
