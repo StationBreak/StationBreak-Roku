@@ -3,7 +3,7 @@
 ' What a channel being built would air (#67), ported from ChannelPreviews.kt at Fire v1.0.0: the draft's own rules on a
 ' channel of its own, through the same functions the lineup airs a viewer's channel with (LineupFromSnapshotCustom), so the
 ' preview and the channel agree. Nothing is saved. Not ported yet: the list of picks a kids channel leaves out.
-' Needs what LineupFromSnapshot.bs needs, and DraftRules.bs. Unwired until the builder's screens land.
+' Needs LineupFromSnapshot.bs and DraftRules.bs. Unwired until the builder's screens land.
 
 ' How many items a preview lists, and how many days it looks through for them.
 function DraftPreviewNext() as integer
