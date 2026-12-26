@@ -5755,7 +5755,7 @@ section("6p subtitle chip", () => {
       row,
     ) &&
       /showVideo\(\)\s+bannerPictureUp\(\)/.test(body(live, "onVideoState")) &&
-      /m\.air\.channelId <> m\.channel\.id then return[\s\S]*bannerTuneOver\(\)/.test(
+      /if pictureIsPassed\(\) then return[\s\S]*bannerTuneOver\(\)/.test(
         body(live, "bannerPictureUp"),
       ) &&
       /bannerTuneOver\(\)/.test(body(live, "playDead")) &&
@@ -9616,6 +9616,8 @@ section("6q component script closure", () => {
         /if m\.stan <> invalid and m\.hasStream then showTuneCard\(\)/.test(
           scene,
         ) &&
+        /if not pictureIsPassed\(\) then showVideo\(\)/.test(scene) &&
+        /return m\.air\.channelId <> m\.channel\.id/.test(scene) &&
         /m\.snow\.settle = true/.test(subOf(scene, "showVideo")) &&
         !/m\.snow/.test(subOf(scene, "hideStan")),
       "the Video node draws over the card again, or a tune no longer shows the card until the picture plays",
