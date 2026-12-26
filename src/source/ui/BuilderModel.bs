@@ -890,14 +890,29 @@ end function
 ' Fire's preview lines; `preview` is DraftPreviewAnswer's, or invalid while it is being worked out.
 function BuilderPreviewText(preview as dynamic) as string
     if preview = invalid then return "Counting what fits" + Chr(8230)
-    if preview.state = "nothingFits" then return "Nothing in your libraries fits this channel yet"
+    if preview.state = "nothingFits" then return "Nothing in your libraries fits this channel yet" + BuilderSkippedText(preview.lookup("skipped"))
     if preview.state <> "ready" then return "Preview not available right now"
     total = preview.minutes
     runs = (total mod 60).toStr() + " min"
     if total >= 60 then runs = (total \ 60).toStr() + " h " + runs
     text = preview.count.toStr() + " fit, " + runs + " of programmes"
     if preview.next.count() > 0 then text = text + Chr(10) + "Up next: " + preview.next.join(", ")
-    return text
+    return text + BuilderSkippedText(preview.lookup("skipped"))
+end function
+
+' The line under a preview for the picks a Tots channel leaves out (DraftPreviewSkipped): two by name, then how many more.
+function BuilderSkippedText(skipped as dynamic) as string
+    if skipped = invalid or skipped.count() = 0 then return ""
+    shown = []
+    for each pick in skipped
+        if shown.count() = 2 then exit for
+        why = "Not made for kids"
+        if pick.forKids then why = "Rated above the kids limit"
+        shown.push(pick.label + " (" + why + ")")
+    end for
+    text = shown.join(", ")
+    if skipped.count() > 2 then text = text + " and " + (skipped.count() - 2).toStr() + " more"
+    return Chr(10) + "Skipped for Tots: " + text
 end function
 
 ' What a copied channel keeps that the sheet's rows don't show, in Fire's words; "" once nothing is kept.
