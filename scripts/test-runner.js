@@ -2293,6 +2293,50 @@ section("4n15 draft preview", () => {
   }
 });
 
+// 4n16. The channel builder's three pages (issue #67): BuilderModel.bs.
+section("4n16 builder model", () => {
+  try {
+    const staging = path.join(root, "out", ".roku-deploy-staging", "source");
+    const xml = fs.readFileSync(
+      path.join(root, "src", "components", "LineupTask.xml"),
+      "utf-8",
+    );
+    const core = [...xml.matchAll(/pkg:\/source\/core\/(\w+)\.bs/g)].map((m) =>
+      path.join(staging, "core", `${m[1]}.brs`),
+    );
+    const files = [
+      ...core,
+      path.join(staging, "core", "LineupEdits.brs"),
+      path.join(staging, "core", "ChannelDraft.brs"),
+      path.join(staging, "ui", "BuilderModel.brs"),
+      path.join(root, "tests", "buildermodel.test.brs"),
+    ];
+    const out = execFileSync(
+      path.join(root, "node_modules", ".bin", "brs"),
+      files,
+      { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
+    );
+    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+    const ran = done !== null ? Number(done[1]) : 0;
+    const ok =
+      done !== null &&
+      Number(done[2]) === 0 &&
+      ran >= 29 &&
+      !out.includes("FAIL");
+    record(
+      "builder model",
+      ok,
+      ok ? "" : `ran ${ran}: ${out.trim().slice(0, 2000)}`,
+    );
+  } catch (e) {
+    record(
+      "builder model",
+      false,
+      `${e.stdout ?? ""}${e.message}`.slice(0, 2000),
+    );
+  }
+});
+
 // 5. The rating ladder against rating.json, run headlessly.
 section("5 rating vectors", () => {
   try {
@@ -10113,6 +10157,7 @@ const sectionWeights = {
   "4n12 catalog picker": 8,
   "4n14 custom channel store": 5,
   "4n15 draft preview": 30,
+  "4n16 builder model": 1,
   "4n9 channels model": 227,
   "9r playback reporting watch ledger": 1,
   "9s playback reporting worker": 1,
