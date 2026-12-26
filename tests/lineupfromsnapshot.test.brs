@@ -213,7 +213,8 @@ sub testKept(snapshot as object, nowMs as double)
     pools = {}
     keptPools = {}
     first = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { catalog: catalog, pools: pools, keep: keptPools }).value
-    check("kept: there are channels to compare", first.channels.count() > 0 and pools.count() = first.channels.count())
+    ' Each starter's pool, and their curated cut beside them.
+    check("kept: there are channels to compare", first.channels.count() > 0 and pools.count() = first.channels.count() + 1 and pools.curated.count() = first.channels.count())
     keptAgain = {}
     second = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { catalog: catalog, knownPlan: first.plan, knownPools: ParseJson(FormatJson(pools)), keep: keptAgain }).value
     ' FormatJson answers "" for a value it cannot write, so each text is checked to be there.
@@ -615,6 +616,67 @@ sub testCustomChannels()
     check("custom: a starter switched on moves off the held number", made.ok and made.value.channels.count() = 2 and made.value.channels[0].number <> made.value.channels[1].number)
 end sub
 
+' The curation cuts the curated starters' pools together, and a relaunch reads the kept cut.
+sub testCuration()
+    snapshot = SyntheticSnapshotOf().value
+    catalog = StarterCatalog().value
+    fresh = curationStarters(snapshot, catalog)
+    check("curation: the starters are curated", fresh.count() = 2 and fresh[0].curation <> invalid and fresh[1].curation <> invalid)
+    before = [idsOf(fresh[0].entries), idsOf(fresh[1].entries)]
+    pools = {}
+    LineupFromSnapshotCurate(fresh, snapshot, snapshot.details, invalid, pools)
+    cutOnly = true
+    total = 0
+    weighed = 0
+    for i = 0 to 1
+        for each entry in fresh[i].entries
+            if not before[i].doesExist(entry.id) then cutOnly = false
+        end for
+        total = total + fresh[i].entries.count()
+        weighed = weighed + fresh[i].weights.count()
+    end for
+    print "     curation: "; before[0].count() + before[1].count(); " pool items, "; total; " after, "; weighed; " weighted titles"
+    check("curation: it only takes titles out", cutOnly)
+    ' Both want the same titles: the lower number homes every one, and the other airs them as guests, unweighted.
+    check("curation: a title both channels want has one home", fresh[0].weights.count() > 0 and fresh[1].weights.count() = 0 and fresh[1].entries.count() > 0)
+    check("curation: home titles are weighted", weighed > 0)
+    check("curation: each channel still has its day items", fresh[0].dayItems.count() = fresh[0].entries.count() and fresh[1].dayItems.count() = fresh[1].entries.count())
+    again = curationStarters(snapshot, catalog)
+    known = ParseJson(FormatJson(pools.curated))
+    LineupFromSnapshotCurate(again, snapshot, snapshot.details, known, invalid)
+    same = true
+    for i = 0 to 1
+        for each part in ["dayItems", "weights", "keeps"]
+            if FormatJson(again[i][part]) = "" or FormatJson(again[i][part]) <> FormatJson(fresh[i][part]) then same = false
+        end for
+    end for
+    check("curation: the kept cut gives the same channels", same)
+    on = [fresh[0].curation, fresh[1].curation]
+    known.delete(on[0].number.toStr())
+    check("curation: a kept cut of other channels is worked out again", LineupFromSnapshotKeptCurated(snapshot.items, on, known) = invalid)
+end sub
+
+function curationStarters(snapshot as object, catalog as object) as object
+    out = []
+    ' A second channel of the same recipe under another key, so the two want the same titles.
+    twin = {}
+    twin.append(StarterCatalogRecipe(catalog, "saturday-morning"))
+    twin.key = "saturday-morning-twin"
+    twin.number = 7
+    for each recipe in [StarterCatalogRecipe(catalog, "saturday-morning"), twin]
+        out.push(starterFor(snapshot, recipe, true))
+    end for
+    return out
+end function
+
+function idsOf(entries as object) as object
+    ids = {}
+    for each entry in entries
+        ids[entry.id] = true
+    end for
+    return ids
+end function
+
 ' The Odds & Ends channels air what no other channel does, and never what an opt-in or a switched-off channel holds.
 sub testLeftovers()
     snapshot = SyntheticSnapshotOf().value
@@ -729,6 +791,7 @@ sub main()
     testChoices()
     testCustomChannels()
     testLeftovers()
+    testCuration()
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub
 
