@@ -2321,7 +2321,7 @@ section("4n16 builder model", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 52 &&
+      ran >= 63 &&
       !out.includes("FAIL");
     record(
       "builder model",
