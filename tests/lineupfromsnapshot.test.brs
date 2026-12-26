@@ -624,15 +624,56 @@ sub testFilmSeries()
     apart = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { catalog: catalog }).value
     members = []
     for each entry in starterFor(snapshot, catalog.recipes[0], true).entries
-        if not entry.isEpisode and members.count() < 4 then members.push(entry.id)
+        if not entry.isEpisode then members.push(entry.id)
     end for
     id = String(32, "c")
     snapshot.collections[id] = { id: id, name: "Test Collection", movies: members, episodes: [], series: [], seasons: [] }
     found = starterFor(snapshot, catalog.recipes[0], true)
-    check("film series: a box set's films are grouped", members.count() = 4 and found.films.count() = 4 and found.films[members[0]] = id)
+    check("film series: a box set's films are grouped", members.count() > 3 and found.films.count() = members.count() and found.films[members[0]] = id)
     together = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { catalog: catalog }).value
     check("film series: the channel airs them as a series", FormatJson(apart.channels[0].days) <> "" and FormatJson(together.channels[0].days) <> FormatJson(apart.channels[0].days))
+
+    ' Each time one of them airs, it is the one released after the last (and the first again after the newest).
+    set = []
+    for each item in found.dayItems
+        if found.films.doesExist(item.id) then set.push(item)
+    end for
+    turnOf = {}
+    ordered = SchedSort(set, SchedReleaseCompare)
+    for i = 0 to ordered.count() - 1
+        turnOf[ordered[i].id] = i
+    end for
+    check("film series: they air in release order", outOfTurn(found, turnOf, nowMs, found.films) = 0)
+    check("film series: ungrouped, the same films do not", outOfTurn(found, turnOf, nowMs, {}) > 0)
 end sub
+
+' Over two days of `found` built with `films`, how many times a film of `turnOf` (its place in release order) follows another without
+' being the next one released; -1 when the days do not build or no film follows another. Each day's seed starts the series somewhere
+' new, so the order is read within a day.
+function outOfTurn(found as object, turnOf as object, nowMs as double, films as object) as integer
+    n = SchedFloorDiv(nowMs + found.settings.offsetMs - found.settings.startMs, found.settings.epochMs)
+    built = LineupFromSnapshotDays(found.settings, found.dayItems, n, n + 1#, nowMs - 172800000#, nowMs + 172800000#, 200, { truncated: false }, {}, {}, films)
+    if not built.ok then return -1
+    followed = 0
+    wrong = 0
+    for each day in built.value
+        last = invalid
+        for each block in day.blocks
+            if block.itemId <> invalid
+                turn = turnOf.lookup(block.itemId)
+                if turn <> invalid
+                    if last <> invalid
+                        followed = followed + 1
+                        if turn <> (last + 1) mod turnOf.count() then wrong = wrong + 1
+                    end if
+                    last = turn
+                end if
+            end if
+        end for
+    end for
+    if followed = 0 then return -1
+    return wrong
+end function
 
 ' The curation cuts the curated starters' pools together, and a relaunch reads the kept cut.
 sub testCuration()
