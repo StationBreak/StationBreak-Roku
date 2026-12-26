@@ -1059,6 +1059,14 @@ function pictureIsPassed() as boolean
     return m.air.channelId <> m.channel.id
 end function
 
+' Whether the banner is still saying "Tuning in": no picture of the chosen channel yet.
+function tuneUnderWay() as boolean
+    if not m.banner.visible then return false
+    info = m.banner.info
+    if info = invalid then return false
+    return info.label = GuideTuningInLabel()
+end function
+
 ' The picture is up: a banner still saying "Tuning in" says "Now", and lingers from here.
 sub bannerPictureUp()
     if m.channel = invalid or m.air = invalid then return
@@ -2720,7 +2728,8 @@ function handleKey(key as string, press as boolean) as boolean
         flip("down")
         return true
     else if key = "OK"
-        showBannerRow(true, invalid)
+        ' Fire raises its actions banner over a playing picture only: a press during a tune changes nothing.
+        if not tuneUnderWay() then showBannerRow(true, invalid)
         return true
     else if key = "options"
         return openGuide()

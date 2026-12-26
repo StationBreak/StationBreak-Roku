@@ -5730,7 +5730,9 @@ section("6p subtitle chip", () => {
   const row = body(live, "showBannerRow");
   record(
     "only an explicit OK shows the actions row; the other banner shows do not",
-    /else if key = "OK"\s+showBannerRow\(true, invalid\)/.test(keys) &&
+    /else if key = "OK"\s+(?:'[^\n]*\s+)*if not tuneUnderWay\(\) then showBannerRow\(true, invalid\)/.test(
+      keys,
+    ) &&
       /showBannerRow\(false, invalid\)/.test(body(live, "showBanner")) &&
       !/showBannerRow\(true/.test(live.replace(keys, "")) &&
       /if withRow\s+(?:'[^\n]*\s+)*info\.joinedText = ""/.test(row) &&
@@ -5760,6 +5762,9 @@ section("6p subtitle chip", () => {
       row,
     ) &&
       /showVideo\(\)\s+bannerPictureUp\(\)/.test(body(live, "onVideoState")) &&
+      /return info\.label = GuideTuningInLabel\(\)/.test(
+        body(live, "tuneUnderWay"),
+      ) &&
       /if pictureIsPassed\(\) then return[\s\S]*bannerTuneOver\(\)/.test(
         body(live, "bannerPictureUp"),
       ) &&
