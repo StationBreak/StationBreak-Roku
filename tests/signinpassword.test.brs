@@ -288,7 +288,7 @@ sub main()
     reset(debug, "https", "192.168.1.10")
     askPassword()
     m.dialog.text = "x"
-    press(1)
+    press(2)
     check("Cancel on the password keyboard goes to the server screen", m.step = "server")
     startQuickConnect()
     answer(true)
@@ -381,6 +381,14 @@ sub main()
     check("the username dialog reads as Fire's", m.asked.title = "Username" and m.asked.message = "Sign in to Synthetic" and m.asked.details = SignInHelp() and m.asked.hint = "Your username")
     askPassword()
     check("the password dialog reads as Fire's", m.asked.title = "Password" and m.asked.message = "Sign in to Synthetic" and m.asked.hint = "Your password")
+    ' The password keyboard's middle button shows and hides what was typed without leaving the keyboard.
+    askPassword()
+    m.dialog.textEditBox = { secureMode: true }
+    m.dialog.text = "synthetic"
+    press(1)
+    check("Show password unmasks and keeps the keyboard", m.dialog <> invalid and m.step = "password" and not m.dialog.textEditBox.secureMode and m.dialog.text = "synthetic")
+    press(1)
+    check("pressing it again masks", m.dialog.textEditBox.secureMode)
     reset(debug, "https", "192.168.1.10")
     askUsername()
     m.dialog.text = "  "
