@@ -2237,6 +2237,7 @@ section("4n15 draft preview", () => {
     const files = [
       ...lineupCoreFiles.map((name) => staged("core", name)),
       ...schedulerFiles.map((name) => staged("core", name)),
+      staged("core", "DraftRules"),
       staged("core", "GapFill"),
       staged("core", "StandIn"),
       ...[
@@ -2263,7 +2264,6 @@ section("4n15 draft preview", () => {
       staged("playback", "PlaybackUrl"),
       staged("playback", "PlaybackOnAir"),
       staged("core", "ChannelDraft"),
-      staged("core", "DraftRules"),
       staged("app", "DraftPreview"),
       path.join(root, "tests", "draftpreview.test.brs"),
     ];
@@ -2277,7 +2277,7 @@ section("4n15 draft preview", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 8 &&
+      ran >= 9 &&
       !out.includes("FAIL");
     record(
       "draft preview",
@@ -2307,7 +2307,6 @@ section("4n16 builder model", () => {
     const files = [
       ...core,
       path.join(staging, "core", "LineupEdits.brs"),
-      path.join(staging, "core", "DraftRules.brs"),
       path.join(staging, "ui", "BuilderModel.brs"),
       path.join(root, "tests", "buildermodel.test.brs"),
     ];
@@ -2321,7 +2320,7 @@ section("4n16 builder model", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 47 &&
+      ran >= 52 &&
       !out.includes("FAIL");
     record(
       "builder model",
@@ -2359,7 +2358,7 @@ section("4n17 builder flow", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 26 &&
+      ran >= 27 &&
       !out.includes("FAIL");
     record(
       "builder flow",
@@ -2539,11 +2538,7 @@ section("4n11 draft rules", () => {
     );
     const out = execFileSync(
       path.join(root, "node_modules", ".bin", "brs"),
-      [
-        ...core,
-        path.join(staging, "core", "DraftRules.brs"),
-        path.join(root, "tests", "draftrules.test.brs"),
-      ],
+      [...core, path.join(root, "tests", "draftrules.test.brs")],
       { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
     );
     const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
@@ -7809,6 +7804,8 @@ section("6q component script closure", () => {
           "standInHashes",
           "standInHeldChannels",
           "pickers",
+          "previewRequest",
+          "previewResult",
         ].includes(f),
     )
     .sort();

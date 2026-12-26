@@ -1,8 +1,20 @@
 ' Runs on the task's own thread, never the render thread: the engine is heavy (the interpreter takes seconds to choose a lineup).
 ' The inputs and the output are documented in LineupTask.xml.
 sub init()
-    m.top.functionName = "build"
+    m.top.functionName = "runLineup"
     ' The pools the stand-in is picked from live in the fields standInPools and standInHashes (StandInPool.bs), never in `m`: on a device `m` does not outlive a run.
+end sub
+
+' A run is the channel builder's preview (#67) when one is asked for (answered here because this task holds the snapshot),
+' else a lineup build.
+sub runLineup()
+    preview = m.top.previewRequest
+    if type(preview) = "roAssociativeArray" and preview.count() > 0
+        m.top.previewRequest = {}
+        answerPreview(preview)
+    else
+        build()
+    end if
 end sub
 
 sub build()
@@ -219,6 +231,20 @@ sub build()
             genres: CatalogPickerNames(pickSnapshot, "genres")
         }
     end if
+end sub
+
+sub answerPreview(request as object)
+    snapshot = m.top.snapshot
+    if not hasSnapshot(snapshot) and m.top.useSyntheticSnapshot
+        built = SyntheticSnapshotOf()
+        if built.ok then snapshot = built.value
+    end if
+    catalog = StarterCatalog()
+    if not hasSnapshot(snapshot) or not catalog.ok
+        m.top.previewResult = { seq: request.seq, state: "unavailable" }
+        return
+    end if
+    m.top.previewResult = DraftPreviewAnswer(request, snapshot, catalog.value)
 end sub
 
 ' The fields hold no stand-in pools (a refusal, the demo lineup, or the start of a build).

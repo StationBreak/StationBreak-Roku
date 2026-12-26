@@ -229,7 +229,7 @@ end function
 sub ensureBuilderSlots()
     if m.builderSlots <> invalid then return
     layer = m.top.findNode("builderLayer")
-    slots = { layer: layer, tabs: [], rows: [], button: builderButton(460, 0, 260) }
+    slots = { layer: layer, tabs: [], rows: [], button: builderButton(460, 0, 340) }
     for index = 0 to 3
         slots.tabs.push(builderButton(96, 160 + index * 64, 340))
     end for
@@ -239,8 +239,10 @@ sub ensureBuilderSlots()
         row.value.horizAlign = "right"
         slots.rows.push(row)
     end for
-    slots.note = newLabel(96, 820, 1040, 80, "", "detail", BrandColor("secondary", m.theme))
+    slots.note = newLabel(96, 812, 1040, 70, "", "detail", BrandColor("secondary", m.theme))
     slots.note.wrap = true
+    slots.preview = newLabel(96, 886, 1728, 80, "", "detail", BrandColor("text", m.theme))
+    slots.preview.wrap = true
     all = []
     all.append(slots.tabs)
     all.append(slots.rows)
@@ -251,6 +253,7 @@ sub ensureBuilderSlots()
         if one.value <> invalid then layer.appendChild(one.value)
     end for
     layer.appendChild(slots.note)
+    layer.appendChild(slots.preview)
     m.builderSlots = slots
 end sub
 
@@ -335,6 +338,7 @@ sub renderBuilder(view as object)
         hideButton(slots.button)
     end if
     slots.note.text = page.note
+    slots.preview.text = page.preview
     m.hints.text = "OK  Select     Back  Previous"
     if page.question <> invalid
         drawPanel({ title: page.question.title, choices: page.question.choices, choice: page.question.choice })

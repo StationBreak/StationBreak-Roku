@@ -162,6 +162,7 @@
         <Timer id="blockTimer" repeat="false" duration="1" />
         <Timer id="deadTimer" repeat="false" duration="3" />
         <Timer id="standInTimer" repeat="false" duration="300" />
+        <Timer id="previewTimer" repeat="false" duration="1" />
         <Timer id="standInTick" repeat="true" duration="1" />
         <Timer id="placeTimer" repeat="false" duration="2" />
         <Timer id="finishTimer" repeat="false" duration="1" />

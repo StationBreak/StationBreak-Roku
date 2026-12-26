@@ -43,5 +43,8 @@ sub main()
 
     kept = ChannelDraftWith(drama, { kept: { sources: [] } })
     check("kept settings with no rules to read them from are unavailable", DraftPreviewOf(kept, snapshot, catalog, nowMs, -300, 650, target).state = "unavailable")
+    request = { seq: 4, draft: drama, number: 650, target: target, nowSeconds: 1762658220, utcOffsetMinutes: -300 }
+    answer = DraftPreviewAnswer(request, snapshot, catalog)
+    check("the answer carries its number and three titles", answer.seq = 4 and answer.state = "ready" and answer.next.count() > 0 and answer.next.count() <= 3 and Len(answer.next[0]) > 0)
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

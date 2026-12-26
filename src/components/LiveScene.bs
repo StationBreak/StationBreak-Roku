@@ -102,6 +102,11 @@ sub init()
     m.channel = invalid
     m.pendingLink = invalid
     m.watchNew = invalid
+    m.previewWanted = invalid
+    m.previewRunning = false
+    m.rebuildAfterPreview = false
+    m.previewTimer = m.top.findNode("previewTimer")
+    m.previewTimer.observeField("fire", "sendPreview")
     m.guideOpen = false
     m.hasStream = false
     m.sessionContent = false
@@ -241,6 +246,7 @@ sub newAttempt()
     if m.task <> invalid
         m.task.unobserveField("result")
         standInUnwatch(m.task)
+        m.task.unobserveField("previewResult")
         m.task.control = "STOP"
         ' Best effort: the old run still holds its own copies until it ends, and a pack still in progress can fill the stand-in fields again after this; this only drops what the old node exposes at this moment.
         m.task.snapshot = {}
@@ -255,12 +261,19 @@ sub newAttempt()
     m.task.snapshotRevision = m.revision
     m.task.observeField("result", "onLineup")
     standInWatch(m.task)
+    m.task.observeField("previewResult", "onPreviewResult")
+    m.previewRunning = false
+    m.rebuildAfterPreview = false
 end sub
 
 sub startLineupTask()
     ' A stand-in request with the task goes first: nothing here (the snapshot hand-off included) is consumed until it is answered; the next tick or onLineup asks again.
     if standInBusy()
         m.rebuildWanted = true
+        return
+    end if
+    if m.previewRunning
+        m.rebuildAfterPreview = true
         return
     end if
     ' A refreshed snapshot waits here until the lineup task is IDLE (the check is here, so no caller can swap it under a running build): it stays pending while the task runs, and the next idle start (the minute tick, or onLineup) takes it.
@@ -2425,7 +2438,7 @@ sub onDeepLink()
     end if
     channelsWereOpen = m.channelsTask <> invalid
     closeChannels()
-    if channelsWereOpen and m.task <> invalid and m.task.state <> "run"
+    if channelsWereOpen and m.task <> invalid and (m.task.state <> "run" or m.previewRunning)
         ' What the viewer changed in Channels still has to reach the lineup (onChannelsEffect does the same); a rebuild already running
         ' picks it up on its next tick.
         startLineupTask()
@@ -2521,11 +2534,47 @@ sub openChannels(aboutId as string)
     if m.library.value <> invalid then m.channelsTask.libraries = { listed: m.library.value.listed, choice: m.library.value.choice }
     m.channelsTask.utcOffsetMinutes = m.offsetMinutes
     m.channelsTask.observeField("effect", "onChannelsEffect")
+    m.channelsTask.observeField("previewRequest", "onPreviewRequest")
     m.channelsTask.control = "RUN"
     m.channelsOverlay.task = m.channelsTask
     m.channelsOverlay.visible = true
     m.channelsOverlay.setFocus(true)
     m.channelsOpen = true
+end sub
+
+' The channel builder's preview (#67) is worked out by LineupTask, which holds the snapshot. A run is never interrupted:
+' the request waits for an idle task, and a lineup rebuild asked for during a preview run (its RUN would be lost) is made
+' when that run has ended.
+sub onPreviewRequest(event as object)
+    m.previewWanted = event.getData()
+    if not m.previewRunning then sendPreview()
+end sub
+
+sub sendPreview()
+    m.previewTimer.control = "stop"
+    if m.task = invalid then return
+    ' The task's state changes a moment after RUN, so a build just started counts as running.
+    justStarted = m.lineupRunAtMs <> invalid
+    if justStarted then justStarted = piNowMs() - m.lineupRunAtMs < 1000
+    if m.task.state = "run" or justStarted or standInBusy()
+        if m.previewRunning or m.previewWanted <> invalid then m.previewTimer.control = "start"
+        return
+    end if
+    m.previewRunning = false
+    if m.rebuildAfterPreview
+        m.rebuildAfterPreview = false
+        startLineupTask()
+    else if m.previewWanted <> invalid
+        m.task.previewRequest = m.previewWanted
+        m.previewWanted = invalid
+        m.previewRunning = true
+        m.task.control = "RUN"
+    end if
+    if m.previewRunning or m.previewWanted <> invalid then m.previewTimer.control = "start"
+end sub
+
+sub onPreviewResult(event as object)
+    if m.channelsTask <> invalid then m.channelsTask.preview = event.getData()
 end sub
 
 ' The next broadcast-day start (06:00 local, LineupDayStart) after `nowSeconds`, in seconds since the Unix epoch.
@@ -2574,6 +2623,8 @@ end sub
 sub closeChannels()
     if m.channelsTask <> invalid
         m.channelsTask.unobserveField("effect")
+        m.channelsTask.unobserveField("previewRequest")
+        m.previewWanted = invalid
         m.channelsTask.done = true
         m.channelsTask = invalid
     end if

@@ -87,6 +87,9 @@ sub main()
 
     toName()
     check("Next leads to the name page", m.view.builder.rows[0].focus and m.view.builder.button.text = "Save and watch")
+    m.top.nowSeconds = 1000
+    asked = builderPreviewRequest(m.builder, m.screen, m.ctx, 3)
+    check("the preview request names the draft, its number and the clock", asked.seq = 3 and asked.number = 600 and asked.nowSeconds = 1000 and not asked.target.edit)
     press("named", invalid)
     check("a name that is not text changes nothing", m.builder.draft.name = "Drama")
     press("named", "  Mine  ")

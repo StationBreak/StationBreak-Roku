@@ -32,6 +32,8 @@
         <field id="about" type="string" value="" />
         <field id="key" type="assocarray" />
         <field id="pickers" type="assocarray" />
+        <field id="preview" type="assocarray" />
+        <field id="previewRequest" type="assocarray" />
         <field id="libraries" type="assocarray" />
         <field id="utcOffsetMinutes" type="integer" />
         <field id="done" type="boolean" value="false" />
