@@ -6,6 +6,7 @@ sub init()
     m.list = m.top.findNode("list")
     m.button = m.top.findNode("button")
     m.panel = m.top.findNode("panel")
+    m.spinner = m.top.findNode("spinner")
     m.notice = m.top.findNode("notice")
     m.next = m.top.findNode("next")
     m.headline = m.top.findNode("headline")
@@ -84,6 +85,7 @@ sub focus()
 end sub
 
 sub hide()
+    spin(false)
     m.top.visible = false
     m.top.asking = false
     m.cheer.control = "stop"
@@ -127,6 +129,17 @@ sub drawStan()
     end if
 end sub
 
+' Spins above the loading line, centred in the panel's column.
+sub spin(on as boolean)
+    m.spinner.visible = on
+    if on
+        m.spinner.translation = [96 + (m.panel.width - 44) \ 2, 380]
+        m.spinner.control = "start"
+    else
+        m.spinner.control = "stop"
+    end if
+end sub
+
 ' Draws the model's state.
 sub render()
     if m.pk = invalid
@@ -134,6 +147,7 @@ sub render()
     end if
     state = m.pk
     drawStan()
+    spin(state.phase = LibraryPickerPhaseLoading())
     checking = state.phase = LibraryPickerPhaseChoosing() or state.phase = LibraryPickerPhaseSaving() or state.phase = LibraryPickerPhaseSaveFailed()
     ' Every render starts with the button drawn and focusable: only the load-failed phase turns it off, and nothing leaves it off for the next show.
     m.button.visible = true

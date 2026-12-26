@@ -375,6 +375,7 @@ end sub
 
 ' Waits on the viewer, so `asking` is true. Back is not claimed: it leaves the channel, as Fire's Back on its first screen does.
 sub showServer()
+    spinTesting(false)
     m.step = "server"
     m.stan.cue = "serverIdle"
     m.title.visible = false
@@ -397,6 +398,7 @@ end sub
 ' pressing the address cancels the check and opens the keyboard (Fire cancels on an edit). Also shown while a debug preset is checked.
 sub showTesting()
     showServer()
+    spinTesting(true)
     m.step = "probe"
     m.stan.cue = "serverTesting"
     m.top.findNode("serverErrorMessage").text = ServerTesting()
@@ -467,7 +469,24 @@ sub cancelTest()
     m.serverTest.setFocus(true)
 end sub
 
+' The spinner and the room the message leaves for it.
+sub spinTesting(on as boolean)
+    spinner = m.top.findNode("serverSpinner")
+    message = m.top.findNode("serverErrorMessage")
+    spinner.visible = on
+    if on
+        spinner.control = "start"
+        message.translation = [156, 690]
+        message.width = 980
+    else
+        spinner.control = "stop"
+        message.translation = [96, 690]
+        message.width = 1040
+    end if
+end sub
+
 sub hideServer()
+    spinTesting(false)
     m.server.visible = false
     m.title.visible = true
 end sub

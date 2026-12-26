@@ -3787,12 +3787,19 @@ section("4zl9 library pick step", () => {
         ].map((m) => path.join(staging, "source", `${m[1]}.brs`)),
         writeCut(
           "librarystep.scene.brs",
-          scene.match(/^sub render\(\)[\s\S]*?^end sub$/m)[0],
+          ["render\\(\\)", "spin\\("]
+            .map(
+              (name) =>
+                scene.match(
+                  new RegExp(`^sub ${name}[\\s\\S]*?^end sub$`, "m"),
+                )[0],
+            )
+            .join("\n"),
         ),
         path.join(root, "tests", "librarystep.test.brs"),
       ];
     },
-    (ran) => ran === 7,
+    (ran) => ran === 9,
   );
 });
 
