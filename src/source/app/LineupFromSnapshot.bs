@@ -19,7 +19,7 @@
 '                       each saves working that part out again. `pools`, an empty associative array, is filled with the pools for keeping.
 '                       `catalog` is a catalog view (the shipped one when absent; tests pass a smaller one).
 ' Output { ok: true, value: lineup } or { ok: false, reason }; the lineup is the one src/source/ui/DemoLineup.bs describes
-' ({ nowMs, channels, items }), plus `shelf` ({ <channel ID>: why the planner left the starter off }, for channel management) and `stats`:
+' ({ nowMs, channels, items }), each channel also carrying `holds` (LineupFromSnapshotHolds), plus `shelf` ({ <channel ID>: why the planner left the starter off }, for channel management) and `stats`:
 ' { channels, truncated, reasons } (the reasons are fixed words, never server text), and `plan` (the choice, as LineupKept.bs keeps it). A lineup with no channel also has `tooSmall`
 ' (boolean): true unless the viewer switched off a channel that is on by default or turned "Use my collections" off.
 '
@@ -133,6 +133,7 @@ end function
 ' value: days } or { ok: false, reason } when the scheduler refuses.
 function LineupFromSnapshotDays(settings as object, dayItems as object, epochFirst as double, epochLast as double, fromMs as double, toMs as double, maxBlocks as integer, stats as object, weights = {} as object, keeps = {} as object, films = {} as object) as object
     days = []
+    pool = invalid
     n = epochFirst
     while n <= epochLast
         built = SchedBuildDay(settings, dayItems, n, films, weights, keeps)
@@ -140,6 +141,7 @@ function LineupFromSnapshotDays(settings as object, dayItems as object, epochFir
             return built
         end if
         day = built.value
+        if pool = invalid then pool = day.pool
         days.push({
             n: n,
             startMs: day.startMs,
@@ -148,7 +150,10 @@ function LineupFromSnapshotDays(settings as object, dayItems as object, epochFir
         })
         n = n + 1#
     end while
-    return SchedPass(days)
+    out = SchedPass(days)
+    ' The first day's pool (today's: LineupFromSnapshotHolds counts it); it is not part of the lineup.
+    out.pool = pool
+    return out
 end function
 
 ' The scheduler items of a pool: each pool entry with its season and episode from the snapshot's `details`. An entry the scheduler refuses
@@ -562,7 +567,16 @@ sub LineupFromSnapshotCurate(made as object, snapshot as object, details as dyna
     end for
     if on.count() = 0 then return
     cut = LineupFromSnapshotKeptCurated(snapshot.items, on, known)
-    if cut = invalid then cut = CurationCurate(snapshot, on).pools
+    if cut = invalid
+        curated = CurationCurate(snapshot, on)
+        cut = curated.pools
+        for each id in cut
+            cut[id].homed = {}
+        end for
+        for each title in curated.homes.homeOf
+            cut[curated.homes.homeOf[title]].homed[title] = true
+        end for
+    end if
     for each channel in made
         if channel.curation <> invalid
             pool = cut[channel.id]
@@ -571,12 +585,13 @@ sub LineupFromSnapshotCurate(made as object, snapshot as object, details as dyna
             channel.entries = entries
             channel.weights = pool.weights
             channel.keeps = pool.keeps
+            channel.homed = pool.homed
         end if
     end for
     if pools <> invalid then pools["curated"] = LineupFromSnapshotCuratedKeep(on, cut, snapshot.items)
 end sub
 
-' The kept cut of the curated channels `on` ({ "<recipe number>": { items: [indices], weights, keeps } }) as CurationCurate gives it;
+' The kept cut of the curated channels `on` ({ "<recipe number>": { items: [indices], weights, keeps, homed } }) as CurationCurate gives it;
 ' invalid (work it out) unless it holds exactly these channels, each with a list that fits.
 function LineupFromSnapshotKeptCurated(items as object, on as object, known as dynamic) as dynamic
     if type(known) <> "roAssociativeArray" then return invalid
@@ -587,8 +602,11 @@ function LineupFromSnapshotKeptCurated(items as object, on as object, known as d
         kept = known.lookup(channel.number.toStr())
         if type(kept) <> "roAssociativeArray" then return invalid
         found = LineupFromSnapshotKeptPool(items, kept.lookup("items"))
-        if found = invalid or type(kept.lookup("weights")) <> "roAssociativeArray" or type(kept.lookup("keeps")) <> "roAssociativeArray" then return invalid
-        out[channel.id] = { items: found, weights: kept.weights, keeps: kept.keeps }
+        if found = invalid then return invalid
+        for each part in ["weights", "keeps", "homed"]
+            if type(kept.lookup(part)) <> "roAssociativeArray" then return invalid
+        end for
+        out[channel.id] = { items: found, weights: kept.weights, keeps: kept.keeps, homed: kept.homed }
     end for
     return out
 end function
@@ -606,7 +624,94 @@ function LineupFromSnapshotCuratedKeep(on as object, cut as object, items as obj
         for each entry in pool.items
             found.push(indexOf[entry.id])
         end for
-        out[channel.number.toStr()] = { items: found, weights: pool.weights, keeps: pool.keeps }
+        out[channel.number.toStr()] = { items: found, weights: pool.weights, keeps: pool.keeps, homed: pool.homed }
+    end for
+    return out
+end function
+
+' How many titles a channel lists by name (Fire's ChannelHoldings.LISTED).
+function LineupFromSnapshotHoldsListed() as integer
+    return 6
+end function
+
+' What a channel holds today, as Fire's HoldingsTally.kt counts its day pool: { ms, titles, homes: { titles, top }, top }, a title being
+' a show or a film. `top` is the titles with the most hours, `homes` the titles that live on this channel (`homed`, a set of title IDs,
+' invalid for none), anchors (a home of weight 3) first; each list is up to six of { name, ms, anchor }, ties to the lower title ID, and
+' a title with no name is passed over. Invalid when the pool airs nothing. `films` is an empty map, filled once for all the channels of
+' one build.
+function LineupFromSnapshotHolds(pool as dynamic, weights as object, homed as dynamic, snapshot as object, films = {} as object) as dynamic
+    if pool = invalid then return invalid
+    if pool.count() = 0 then return invalid
+    ms = {}
+    total# = 0#
+    for each item in pool
+        id = item.seriesId
+        if id = invalid then id = item.id
+        held# = item.runtimeMs
+        if ms.doesExist(id) then held# = held# + ms[id].ms
+        ms[id] = { id: id, ms: held# }
+        total# = total# + item.runtimeMs
+    end for
+    byHours = []
+    homes = []
+    homeCount = 0
+    for each id in ms
+        title = ms[id]
+        home = false
+        if homed <> invalid then home = homed.doesExist(id)
+        title.anchor = false
+        if home
+            homeCount = homeCount + 1
+            if weights.doesExist(id) then title.anchor = weights[id] = 3
+        end if
+        name = ""
+        series = snapshot.series.lookup(id)
+        if series <> invalid
+            name = LineupTitleText(series.name)
+        else
+            if films.count() = 0
+                for each entry in snapshot.items
+                    if not entry.isEpisode then films[entry.id] = entry
+                end for
+            end if
+            entry = films.lookup(id)
+            if entry <> invalid then name = LineupTitleText(entry.name)
+        end if
+        if name <> ""
+            title.name = name
+            LineupFromSnapshotHoldsInsert(byHours, title, false)
+            if home then LineupFromSnapshotHoldsInsert(homes, title, true)
+        end if
+    end for
+    return { ms: total#, titles: ms.count(), homes: { titles: homeCount, top: LineupFromSnapshotHoldsShown(homes) }, top: LineupFromSnapshotHoldsShown(byHours) }
+end function
+
+' Puts `title` into the sorted `list` when it is among the first six: most hours first then the lower ID, anchors before the rest when
+' `anchorsFirst`.
+sub LineupFromSnapshotHoldsInsert(list as object, title as object, anchorsFirst as boolean)
+    at = list.count()
+    while at > 0
+        other = list[at - 1]
+        ahead = title.ms > other.ms or (title.ms = other.ms and title.id < other.id)
+        if anchorsFirst
+            if title.anchor <> other.anchor then ahead = title.anchor
+        end if
+        if not ahead then exit while
+        at = at - 1
+    end while
+    if at >= LineupFromSnapshotHoldsListed() then return
+    list.push(invalid)
+    for i = list.count() - 1 to at + 1 step -1
+        list[i] = list[i - 1]
+    end for
+    list[at] = title
+    if list.count() > LineupFromSnapshotHoldsListed() then list.pop()
+end sub
+
+function LineupFromSnapshotHoldsShown(list as object) as object
+    out = []
+    for each title in list
+        out.push({ name: title.name, ms: title.ms, anchor: title.anchor })
     end for
     return out
 end function
@@ -844,6 +949,7 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
     fromMs = nowMs - SchedFloorMod(nowMs, 1800000#)
     toMs = fromMs + 25200000#
     channels = []
+    filmNames = {}
     daysAt = JfDebugClockMs(opts.timer)
     ' The budget counts from here: the choice has no bound (it must be the same on every device), and it must not leave no time for the days.
     stopMs = daysAt + opts.budgetMs
@@ -879,7 +985,8 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
                 name: starter.name,
                 identity: starter.identity,
                 hidden: hidden,
-                days: built.value
+                days: built.value,
+                holds: LineupFromSnapshotHolds(built.pool, weights, starter.lookup("homed"), snapshot, filmNames)
             })
         end if
     end for

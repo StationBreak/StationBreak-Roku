@@ -616,6 +616,26 @@ sub testCustomChannels()
     check("custom: a starter switched on moves off the held number", made.ok and made.value.channels.count() = 2 and made.value.channels[0].number <> made.value.channels[1].number)
 end sub
 
+' What a channel holds, as Fire's tally: hours and titles by show or film, anchors first among its homes.
+sub testHolds()
+    snapshot = { series: { "s": { name: "A Show" } }, items: [{ id: "a", isEpisode: false, name: "Short" }, { id: "b", isEpisode: false, name: "Long" }, { id: "n", isEpisode: false, name: "" }] }
+    pool = [{ id: "a", seriesId: invalid, runtimeMs: 10# }, { id: "b", seriesId: invalid, runtimeMs: 50# }, { id: "e1", seriesId: "s", runtimeMs: 20# }, { id: "e2", seriesId: "s", runtimeMs: 20# }, { id: "n", seriesId: invalid, runtimeMs: 99# }]
+    holds = LineupFromSnapshotHolds(pool, { "a": 3, "s": 2 }, { "a": true, "s": true }, snapshot)
+    check("holds: hours and titles, a show counted once", holds.ms = 199# and holds.titles = 4)
+    check("holds: most hours first, a title with no name passed over", holds.top.count() = 3 and holds.top[0].name = "Long" and holds.top[1].name = "A Show" and holds.top[2].name = "Short")
+    check("holds: homes are counted, anchors first", holds.homes.titles = 2 and holds.homes.top[0].name = "Short" and holds.homes.top[0].anchor = true and holds.homes.top[1].anchor = false)
+    check("holds: with no homes there are none", LineupFromSnapshotHolds(pool, {}, invalid, snapshot).homes.titles = 0)
+    check("holds: nothing to air holds nothing", LineupFromSnapshotHolds([], {}, invalid, snapshot) = invalid)
+    many = []
+    names = []
+    for i = 1 to 8
+        many.push({ id: "m" + i.toStr(), seriesId: invalid, runtimeMs: (0# + i) })
+        names.push({ id: "m" + i.toStr(), isEpisode: false, name: "M" + i.toStr() })
+    end for
+    top = LineupFromSnapshotHolds(many, {}, invalid, { series: {}, items: names }).top
+    check("holds: six are listed", top.count() = 6 and top[0].name = "M8" and top[5].name = "M3")
+end sub
+
 ' A box set's films are one group on the air, as Fire: the walk takes them in release order.
 sub testFilmSeries()
     nowMs = 1762578000000# + 80220000#
@@ -779,6 +799,8 @@ sub testLeftovers()
         return
     end if
     check("leftovers: Odds & Ends airs at 199", keep.doesExist(ids[3]) and channelOf(made.value, ids[3]).number = 199)
+    holds = channelOf(made.value, ids[3]).holds
+    check("leftovers: it says what it holds", holds <> invalid and holds.titles > 0 and holds.top.count() > 0 and holds.homes.titles = 0)
     check("leftovers: its identity", channelOf(made.value, ids[3]).identity.kind = "leftovers" and channelOf(made.value, ids[3]).identity.kid = false)
     seen = {}
     twice = 0
@@ -880,6 +902,7 @@ sub main()
     testLeftovers()
     testCuration()
     testFilmSeries()
+    testHolds()
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub
 
