@@ -1329,6 +1329,11 @@ sub onVideoState()
             JfDebugTrace("video:noerrorinfo", invalid, invalid)
         end if
     end if
+    ' A flip not settled yet: an error, end or stall of the passed channel's stream is not the chosen one's (Fire cancels the old sitting), and the tune replaces it.
+    if state <> "playing" and pictureIsPassed()
+        disarmStall()
+        return
+    end if
     if act = "dead"
         ' What the retry needs is read before the stream is dropped: the transport and where the picture was.
         captureRetry()

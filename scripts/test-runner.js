@@ -9622,6 +9622,9 @@ section("6q component script closure", () => {
           scene,
         ) &&
         /if not pictureIsPassed\(\) then showVideo\(\)/.test(scene) &&
+        /if state <> "playing" and pictureIsPassed\(\)\s+disarmStall\(\)\s+return\s+end if\s+if act = "dead"/.test(
+          subOf(scene, "onVideoState"),
+        ) &&
         /return m\.air\.channelId <> m\.channel\.id/.test(scene) &&
         /m\.snow\.settle = true/.test(subOf(scene, "showVideo")) &&
         !/m\.snow/.test(subOf(scene, "hideStan")),
