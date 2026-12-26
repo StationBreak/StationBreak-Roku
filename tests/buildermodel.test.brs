@@ -208,6 +208,14 @@ sub main()
     copy.focus = "sheet:useBuilder"
     plain = press(copy, ["OK"]).screen
     check("which replace the kept order", plain.draft.order = "shuffle" and plain.focus = "sheet:number" and Instr(1, BuilderView(plain, m.ctx).note, "by air date") = 0 and BuilderIndexOf(BuilderSheetRows(plain), "useBuilder") = -1)
+    check("with the default limits", plain.draft.seriesCap = ChannelDraftDefaultSeriesCap() and plain.draft.filmCap = ChannelDraftDefaultFilmCap())
+    for each kept in [{ kind: "noCaps" }, { kind: "epochHours", hours: 12 }] ' the day blocks hold only while no caps are written
+        held = BuilderOpenCopy(m.ctx, stored, "Classics", invalid, 600, false, ticked.draft.seed)
+        held.draft = ChannelDraftWith(held.draft, { order: invalid, seriesCap: invalid, filmCap: invalid, kept: { fromName: "Classics", items: [kept, { kind: "noCaps" }] } })
+        held.focus = "sheet:useBuilder"
+        replaced = press(held, ["OK"]).screen
+        check("a kept " + kept.kind + " is replaced too", BuilderIndexOf(BuilderSheetRows(held), "useBuilder") > 0 and BuilderIndexOf(BuilderSheetRows(replaced), "useBuilder") = -1)
+    end for
     edited = BuilderOpenEdit(m.ctx, "custom:x", keptRules, 600)
     check("an edit names nobody", Instr(1, BuilderView(edited, m.ctx).note, "Kept from the channel this was copied from") = 1)
 
