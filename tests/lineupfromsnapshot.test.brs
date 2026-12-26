@@ -720,12 +720,15 @@ sub testCuration()
     check("curation: a title both channels want has one home", fresh[0].weights.count() > 0 and fresh[1].weights.count() = 0 and fresh[1].entries.count() > 0)
     check("curation: home titles are weighted", weighed > 0)
     check("curation: each channel still has its day items", fresh[0].dayItems.count() = fresh[0].entries.count() and fresh[1].dayItems.count() = fresh[1].entries.count())
+    ' The channel that homes the titles counts them as its own; the guest channel has none.
+    held = LineupFromSnapshotHolds(fresh[0].entries, fresh[0].weights, fresh[0].homed, snapshot)
+    check("curation: a channel's homes are counted", held.homes.titles > 0 and fresh[1].homed.count() = 0)
     again = curationStarters(snapshot, catalog)
     known = ParseJson(FormatJson(pools.curated))
     LineupFromSnapshotCurate(again, snapshot, snapshot.details, known, invalid)
     same = true
     for i = 0 to 1
-        for each part in ["dayItems", "weights", "keeps"]
+        for each part in ["dayItems", "weights", "keeps", "homed"]
             if FormatJson(again[i][part]) = "" or FormatJson(again[i][part]) <> FormatJson(fresh[i][part]) then same = false
         end for
     end for
@@ -750,6 +753,9 @@ sub testCuration()
     whole = dayText(settings, shows, {}, {})
     check("curation: the days are laid out with the series caps", whole <> "" and dayText(settings, shows, {}, capped) <> whole)
     on = [fresh[0].curation, fresh[1].curation]
+    older = ParseJson(FormatJson(pools.curated))
+    older[on[0].number.toStr()].delete("homed")
+    check("curation: a cut kept without homes is worked out again", LineupFromSnapshotKeptCurated(snapshot.items, on, older) = invalid)
     known.delete(on[0].number.toStr())
     check("curation: a kept cut of other channels is worked out again", LineupFromSnapshotKeptCurated(snapshot.items, on, known) = invalid)
 end sub
