@@ -308,7 +308,17 @@ sub renderBuilder(view as object)
             slot.chip.translation = [x, 160 + index * 64]
             slot.label.translation = [x + 20, 160 + index * 64]
             slot.value.translation = [x + 480, 160 + index * 64]
-            slot.label.width = 450
+            ' Without tabs the rows have the room of both columns.
+            if page.tabs.count() > 0
+                slot.chip.width = 680
+                slot.label.width = 450
+                slot.value.width = 180
+            else
+                slot.chip.width = 1040
+                slot.label.width = 420
+                slot.value.width = 560
+                slot.value.translation = [x + 460, 160 + index * 64]
+            end if
             slot.value.text = row.value
             paintButton(slot, row.text, row.focus, false)
         else

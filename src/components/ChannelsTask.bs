@@ -69,10 +69,15 @@ sub runChannels()
                                 continue while
                             end if
                             outcome = ChannelsKey(screen, name, ctx)
-                            if outcome.effects.count() = 1 and outcome.effects[0].kind = "new"
-                                builderCtx = { lineup: screen.lineup, catalog: ctx.catalog, entries: entries }
-                                builder = BuilderOpen(builderCtx, builderSeed())
-                                m.top.view = { ready: true, builder: BuilderView(builder, builderCtx), editName: invalid, message: "" }
+                            opening = invalid
+                            if outcome.effects.count() = 1 then opening = outcome.effects[0]
+                            if opening <> invalid and (opening.kind = "new" or opening.kind = "edit")
+                                screen = outcome.screen
+                                entered = builderEnter(opening, screen, ctx, entries)
+                                if entered <> invalid
+                                    builder = entered.builder
+                                    m.top.view = entered.view
+                                end if
                                 continue while
                             end if
                             done = channelsEffects(outcome.effects, section, ctx, outcome.screen)
@@ -99,11 +104,23 @@ sub runChannels()
     end while
 end sub
 
+' Opens the builder for a "new" or "edit" effect: { builder, view }, or invalid when the channel has no rules to edit.
+function builderEnter(opening as object, screen as object, ctx as object, entries as object) as dynamic
+    builderCtx = builderContext(screen, ctx, entries, opening.lookup("channelId"))
+    if opening.kind = "new"
+        builder = BuilderOpen(builderCtx, builderSeed())
+    else
+        builder = builderOpenOwn(screen, builderCtx, opening.channelId)
+    end if
+    if builder = invalid then return invalid
+    return { builder: builder, view: { ready: true, builder: BuilderView(builder, builderCtx), editName: invalid, message: "" } }
+end function
+
 ' One press on the builder's pages ({ key, seq }, or the keyboard's { key: "named", text, seq }). { builder (invalid once
 ' closed or saved), screen (the list, with the new channel after a save), view (the builder's, while it is open) }.
 function builderPress(before as object, press as object, screen as object, section as object, ctx as object, entries as object) as object
     builder = before
-    builderCtx = { lineup: screen.lineup, catalog: ctx.catalog, entries: entries }
+    builderCtx = builderContext(screen, ctx, entries, before.editing)
     editName = invalid
     if press.key = "named"
         text = press.lookup("text")
@@ -117,10 +134,30 @@ function builderPress(before as object, press as object, screen as object, secti
             else if effect.kind = "editName"
                 editName = { text: effect.text, seq: press.seq }
             else if effect.kind = "save"
-                saved = builderSave(effect.draft, screen, section, ctx)
+                saved = builderSave(effect.draft, before.editing, screen, section, ctx)
                 if saved.failed = ""
                     screen = saved.screen
                     builder = invalid
+                else
+                    builder.message = saved.failed
+                end if
+            else if effect.kind = "delete"
+                saved = builderApply({ kind: "removeCustom", id: before.editing }, screen, section, ctx)
+                if saved.failed = ""
+                    screen = saved.screen
+                    builder = invalid
+                else
+                    builder.message = saved.failed
+                end if
+            else if effect.kind = "reshuffle"
+                saved = builderApply({ kind: "reseed", id: before.editing, seed: builderSeed() }, screen, section, ctx)
+                if saved.failed = ""
+                    screen = saved.screen
+                    builder = builderOpenOwn(screen, builderCtx, before.editing)
+                    if builder <> invalid
+                        builder.focus = "sheet:reshuffle"
+                        builder.message = "Reshuffled"
+                    end if
                 else
                     builder.message = saved.failed
                 end if
@@ -165,18 +202,61 @@ function builderSeed() as object
     return Fnv1a64(bytes)
 end function
 
-' Adds the draft as a new channel and stores it. { failed: "" or the line to show, screen: the list with the new channel }.
-function builderSave(draft as object, screen as object, section as object, ctx as object) as object
+' The builder's context. The edited channel `id` (or invalid) is left out of the lineup, so its own number counts as free.
+function builderContext(screen as object, ctx as object, entries as object, id as dynamic) as object
+    lineup = screen.lineup
+    if id <> invalid
+        others = []
+        for each channel in lineup.channels
+            if not ChannelsSame(channel.id, id) then others.push(channel)
+        end for
+        lineup = {}
+        lineup.append(screen.lineup)
+        lineup.channels = others
+    end if
+    return { lineup: lineup, catalog: ctx.catalog, entries: entries }
+end function
+
+' The sheet of the viewer's own channel `id`, or invalid when the lineup has no rules for it.
+function builderOpenOwn(screen as object, builderCtx as object, id as string) as dynamic
+    channel = ChannelsLineupChannel(screen.lineup, id)
+    if channel = invalid then return invalid
+    rules = channel.source.lookup("rules")
+    if rules = invalid then return invalid
+    return BuilderOpenEdit(builderCtx, id, rules, LineupChannelNumber(channel))
+end function
+
+' Saves the draft as a new channel, or over the channel `editing`. As builderApply.
+function builderSave(draft as object, editing as dynamic, screen as object, section as object, ctx as object) as object
+    edit = invalid
+    if editing = invalid
+        id = "custom:" + LCase(CreateObject("roDeviceInfo").GetRandomUUID())
+        edit = BuilderEdit(draft, id, m.top.utcOffsetMinutes)
+    else
+        channel = ChannelsLineupChannel(screen.lineup, editing)
+        if channel <> invalid then edit = BuilderReplaceEdit(draft, editing, channel.source.rules, m.top.utcOffsetMinutes)
+    end if
+    return builderApply(edit, screen, section, ctx)
+end function
+
+' Applies and stores one edit (or invalid). { failed: "" or the line to show, screen: the list after it }.
+function builderApply(edit as dynamic, screen as object, section as object, ctx as object) as object
     failed = { failed: "Couldn't save the channel. Try again.", screen: screen }
-    id = "custom:" + LCase(CreateObject("roDeviceInfo").GetRandomUUID())
-    edit = BuilderEdit(draft, id, m.top.utcOffsetMinutes)
     if edit = invalid then return failed
     ' ChannelsApply changes the screen it is handed: a copy, so a save that fails leaves the list as it was.
     outcome = ChannelsApply(ChannelsScreenCopy(screen), edit, ctx, invalid, false)
-    ' A refused edit has no effects.
-    if outcome.effects.count() = 0 then return failed
+    ' A refused edit has no effects, and says why.
+    if outcome.effects.count() = 0
+        if outcome.screen.message <> "" then failed.failed = outcome.screen.message
+        return failed
+    end if
     if channelsEffects(outcome.effects, section, ctx, outcome.screen).failed <> "" then return failed
-    return { failed: "", screen: outcome.screen }
+    after = outcome.screen
+    ' A deleted channel has no panel to go back to.
+    if after.panel <> invalid
+        if ChannelsRowById(after.rows, after.panel.lookup("id")) = invalid then after.panel = invalid
+    end if
+    return { failed: "", screen: after }
 end function
 
 ' The model's context: the catalog, the lineup the scene shows (its channel IDs, numbers, names and reasons, and the planner's misses),

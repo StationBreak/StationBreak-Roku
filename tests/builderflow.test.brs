@@ -112,5 +112,73 @@ sub main()
     press("up")
     press("OK")
     check("Leave closes the pages", m.builder = invalid)
+    ' The viewer's own channel: edit, save, reshuffle, delete.
+    id = CustomChannelsRead(m.section, server(), user()).value[0].id
+    list = ChannelsScreenCopy(m.screen)
+    list.focus = id
+    list.canAdd = false
+    list = ChannelsKey(list, "OK", m.ctx).screen
+    check("no Edit when the builder cannot open", not ChannelsIsInList(ChannelsPanelChoices(list), "edit"))
+    list.canAdd = true
+    choices = ChannelsPanelChoices(list)
+    check("Edit when it can", ChannelsIsInList(choices, "edit"))
+    for i = 0 to choices.count() - 1
+        if choices[i] = "edit" then list.choice = i
+    end for
+    outcome = ChannelsKey(list, "OK", m.ctx)
+    check("OK on Edit asks for the builder", outcome.effects.count() = 1 and outcome.effects[0].kind = "edit" and outcome.effects[0].channelId = id)
+    entered = builderEnter(outcome.effects[0], outcome.screen, m.ctx, m.entries)
+    check("which opens the sheet", entered.builder.step = "sheet" and entered.view.builder.heading = "Edit channel")
+    m.builder = entered.builder
+    for each key in ["down", "down", "right"]
+        press(key)
+    end for
+    check("the sheet edits the order", m.builder.draft.order = "rotation" and m.view.builder.heading = "Edit channel")
+    for i = 1 to 5
+        press("down")
+    end for
+    check("on Save", m.builder.focus = "sheet:save")
+    press("OK")
+    own = CustomChannelsRead(m.section, server(), user()).value
+    check("saving an edit keeps one channel with the new order", m.builder = invalid and own.count() = 1 and own[0].source.rules.ordering.mode = "rotation")
+
+    m.builder = builderOpenOwn(m.screen, builderContext(m.screen, m.ctx, m.entries, id), id)
+    for i = 1 to 2
+        press("down")
+    end for
+    press("left")
+    for i = 1 to 5
+        press("down")
+    end for
+    press("OK")
+    seed = CustomChannelsRead(m.section, server(), user()).value[0].source.rules.seedText
+    m.builder = builderOpenOwn(m.screen, builderContext(m.screen, m.ctx, m.entries, id), id)
+    for i = 1 to 12
+        press("down")
+    end for
+    press("up")
+    check("an untouched Shuffle offers Reshuffle", m.builder.focus = "sheet:reshuffle")
+    press("OK")
+    check("Reshuffle stores a new seed and stays", m.builder.message = "Reshuffled" and CustomChannelsRead(m.section, server(), user()).value[0].source.rules.seedText <> seed)
+    press("down")
+    press("OK")
+    press("up")
+    press("OK")
+    check("the last channel on cannot be deleted, and it says why", m.builder.message = ChannelsLastOnText())
+    ' Another channel on, then it can.
+    for each row in m.screen.rows
+        if row.id <> id
+            other = builderApply({ kind: "switchOn", id: row.id, confirmedOptIn: true }, m.screen, m.section, m.ctx)
+            if other.failed = ""
+                m.screen = other.screen
+                exit for
+            end if
+        end if
+    end for
+    press("OK")
+    press("up")
+    press("OK")
+    check("Delete removes it", m.builder = invalid and CustomChannelsRead(m.section, server(), user()).value.count() = 0 and m.screen.rows.count() = rows)
+
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub
