@@ -44,7 +44,7 @@ sub main()
         failure = ServerFailure(reason)
         check(reason + " has its own details and buttons", failure.details = expected[reason][0] and failure.actions.join(",") = expected[reason][1] and failure.message <> "")
     end for
-    ' Every message word for word: Fire's error_*_message strings. The one departure is the old server's: this message has no version to name.
+    ' Every message word for word: Fire's error_*_message strings. The old server's version is checked below.
     q = chr(8217)
     messages = {
         DnsFailure: "This TV can" + q + "t find a server with that name. Check the spelling, or try the server" + q + "s IP address.",
@@ -79,6 +79,8 @@ sub main()
     for each reason in messages
         check(reason + " reads word for word", ServerFailure(reason).message = messages[reason])
     end for
+    check("an old server's version is named, as Fire", ServerFailure("UnsupportedVersion", { major: 10, minor: 11, patch: 2 }).message = "This Jellyfin server is version 10.11.2. StationBreak needs 12.0 or newer, so the server needs updating.")
+    check("a version that cannot be read is left out", ServerFailure("UnsupportedVersion", { major: "x" }).message = messages.UnsupportedVersion)
     check("an unlisted failure's message", ServerFailure("TransportUnsafe").message = "Something unexpected went wrong. Try again.")
 
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"

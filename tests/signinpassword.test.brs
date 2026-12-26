@@ -345,6 +345,16 @@ sub main()
     onProbed(JfOk({ name: "Synthetic", version: "1" }))
     check("and a Test after that shows the found server as usual", m.step = "found" and m.found.visible)
 
+    reset(release, "https", "media.example.com")
+    askAddress()
+    m.typed = "media.example.com"
+    onServerTest()
+    m.attemptIndex = m.attempts.count() - 1
+    old = JfFail("UnsupportedVersion")
+    old.found = { major: 10, minor: 9, patch: 0 }
+    onProbed(old)
+    check("a Test of an old server names its version", instr(1, m.nodes.serverErrorMessage.text, "is version 10.9.0.") > 0)
+
     ' Back closes a dialog with no button, so every step that opens one has to listen for it.
     reset(release, "https", "media.example.com")
     showMessage("x", "address")
