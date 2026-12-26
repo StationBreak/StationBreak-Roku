@@ -318,6 +318,76 @@ function ChannelsManagedChannel(ctx as object, recipe as object, choices as obje
     })
 end function
 
+' One of the catalog's Odds & Ends recipes as a managed channel: on unless the viewer switched it off. The engine numbers it itself
+' (LineupFromSnapshotLeftovers) and reads no number choice for it, so it takes the number it airs at, else the recipe's; one that
+' another channel in `taken` holds is left for ChannelsNumberTheRest.
+function ChannelsManagedLeftover(ctx as object, recipe as object, choices as object, taken as object) as object
+    id = LineupLeftoversId(recipe.key)
+    choice = ViewerChoicesFor(choices, id)
+    state = "on"
+    if choice <> invalid
+        if ChannelsSame(choice.lookup("state"), "userHidden") then state = "userHidden"
+    end if
+    number = recipe.number
+    shown = ChannelsBuiltChannel(ctx.lookup("built"), id)
+    if shown <> invalid
+        if LineupIsWhole(shown.lookup("number")) then number = shown.number
+    end if
+    if taken.doesExist(number.toStr())
+        number = invalid
+    else
+        taken[number.toStr()] = true
+    end if
+    source = LineupLeftoversNew(recipe.key, recipe.maxRating)
+    if not source.ok
+        return source
+    end if
+    return LineupChannelNew({
+        id: id,
+        defaultNumber: number,
+        numberOverride: invalid,
+        nameOverride: invalid,
+        state: state,
+        source: source.value,
+        onSinceMs: 0#,
+        chosenByViewer: choice <> invalid,
+        leavesAtMs: invalid,
+        shelfReason: invalid
+    })
+end function
+
+' Adds the catalog's Odds & Ends channels to `channels`. One that is on but not in the built lineup has nothing to air:
+' `ctx.emptyLeftovers` keeps its ID, as of the screen's opening.
+function ChannelsAddLeftovers(channels as object, ctx as object, choices as object) as object
+    taken = {}
+    for each channel in channels
+        number = LineupChannelNumber(channel)
+        if number <> invalid then taken[number.toStr()] = true
+    end for
+    empty = {}
+    built = ctx.lookup("built")
+    aired = false
+    if LineupIsObject(built)
+        if type(built.lookup("channels")) = "roArray" then aired = built.channels.count() > 0
+    end if
+    recipes = ctx.catalog.lookup("leftovers")
+    if type(recipes) = "roArray"
+        for each recipe in recipes
+            made = ChannelsManagedLeftover(ctx, recipe, choices, taken)
+            if not made.ok
+                return made
+            end if
+            channel = made.value
+            if aired and ChannelsSame(channel.state, "on")
+                if ChannelsBuiltChannel(built, channel.id) = invalid then empty[channel.id] = true
+            end if
+            channels.push(channel)
+        end for
+    end if
+    ctx.emptyLeftovers = empty
+    return { ok: true }
+end function
+
 ' The choices whose stored number their channel may take: only those hold a number against another channel, as in the planner.
 function ChannelsFittingChoices(choices as object, catalog as object) as object
     out = []
@@ -368,7 +438,7 @@ sub ChannelsNumberTheRest(channels as object, ctx as object)
 end sub
 
 ' The lineup the screen manages: one starter channel per catalog recipe, in catalog order, then the viewer's own channels
-' (`ctx.custom`, may be absent), through the checks of LineupNew.
+' (`ctx.custom`, may be absent) and the Odds & Ends channels, through the checks of LineupNew.
 function ChannelsManagedLineup(ctx as object, choices as object) as object
     catalog = ctx.lookup("catalog")
     if not LineupIsObject(catalog)
@@ -389,6 +459,10 @@ function ChannelsManagedLineup(ctx as object, choices as object) as object
     end for
     own = ctx.lookup("custom")
     if type(own) = "roArray" then channels.append(own)
+    added = ChannelsAddLeftovers(channels, ctx, choices)
+    if not added.ok
+        return added
+    end if
     ChannelsNumberTheRest(channels, ctx)
     return LineupNew({
         serverId: ctx.serverId,
@@ -489,6 +563,13 @@ function ChannelsRowOf(channel as object, ctx as object) as object
     if recipe <> invalid
         ceiling = recipe.lookup("maxRating")
     end if
+    if ChannelsSame(kind, "leftovers")
+        name = ChannelsLeftoversName(ctx.lookup("catalog"), source.lookup("recipeKey"), id)
+        empty = ctx.lookup("emptyLeftovers")
+        if ChannelsSame(group, "on") and type(empty) = "roAssociativeArray"
+            if empty.doesExist(id) then reason = "NoMatches"
+        end if
+    end if
     if ChannelsIsOwn(id)
         ' The name the lineup shows it under, else the one in its rules.
         name = ""
@@ -520,6 +601,19 @@ function ChannelsRowOf(channel as object, ctx as object) as object
         runs: ChannelPropertiesRuns(ChannelPropertiesOrdered(recipe, source)),
         code: ChannelPropertiesCode(source)
     }
+end function
+
+' The catalog's name for the Odds & Ends channel `key`, else `id`.
+function ChannelsLeftoversName(catalog as dynamic, key as dynamic, id as string) as string
+    if LineupIsObject(catalog)
+        recipes = catalog.lookup("leftovers")
+        if type(recipes) = "roArray"
+            for each recipe in recipes
+                if ChannelsSame(recipe.key, key) then return recipe.name
+            end for
+        end if
+    end if
+    return id
 end function
 
 ' `value` when it is text, else "".
@@ -610,9 +704,12 @@ function ChannelsActionsOf(row as object) as object
     else if not ChannelsSame(row.lookup("kind"), "unusable")
         actions.push("switchOn")
     end if
-    actions.push("changeNumber")
-    if ChannelsIsTrue(row.lookup("hasOverride"))
-        actions.push("defaultNumber")
+    ' The engine numbers the Odds & Ends channels itself and would ignore a number given here.
+    if not ChannelsSame(row.lookup("kind"), "leftovers")
+        actions.push("changeNumber")
+        if ChannelsIsTrue(row.lookup("hasOverride"))
+            actions.push("defaultNumber")
+        end if
     end if
     if ChannelsSame(row.lookup("kind"), "custom")
         actions.push("delete")
@@ -1372,7 +1469,10 @@ function ChannelsChoicesAfter(lineup as object, before as dynamic, switchedId as
                 end if
             end if
         end if
-        out.push({ id: choice.id, state: choice.state, numberOverride: choice.numberOverride, optInConfirmed: consent })
+        ' A swap can renumber an Odds & Ends channel; no number is stored for one, as the engine reads none.
+        number = choice.numberOverride
+        if Left(choice.id, Len(LineupLeftoversId(""))) = LineupLeftoversId("") then number = invalid
+        out.push({ id: choice.id, state: choice.state, numberOverride: number, optInConfirmed: consent })
     end for
     return out
 end function
