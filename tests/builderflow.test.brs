@@ -64,7 +64,7 @@ end sub
 ' Ticks the one genre and goes on to the name page.
 sub toName()
     m.builder = BuilderOpen({ lineup: m.screen.lineup, catalog: m.ctx.catalog, entries: m.entries }, builderSeed())
-    for each key in ["down", "down", "down", "right", "OK", "down", "OK", "down", "down", "down", "down", "OK"]
+    for each key in ["down", "down", "down", "right", "OK", "down", "OK", "down", "down", "down", "down", "down", "OK"]
         press(key)
     end for
 end sub
@@ -146,7 +146,7 @@ sub main()
     entered = builderEnter(outcome.effects[0], outcome.screen, m.ctx, m.entries)
     check("which opens the sheet", entered.builder.step = "sheet" and entered.view.builder.heading = "Edit channel")
     m.builder = entered.builder
-    for each key in ["down", "down", "right"]
+    for each key in ["down", "down", "down", "right"]
         press(key)
     end for
     check("the sheet edits the order", m.builder.draft.order = "rotation" and m.view.builder.heading = "Edit channel")
@@ -159,7 +159,7 @@ sub main()
     check("saving an edit keeps one channel with the new order", m.builder = invalid and own.count() = 1 and own[0].source.rules.ordering.mode = "rotation")
 
     m.builder = builderOpenOwn(m.screen, builderContext(m.screen, m.ctx, m.entries, id), id)
-    for i = 1 to 2
+    for i = 1 to 3
         press("down")
     end for
     press("left")

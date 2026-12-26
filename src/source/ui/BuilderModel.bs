@@ -32,7 +32,7 @@ end function
 ' A new channel's screen. `seed` is the channel's (a U64).
 function BuilderOpen(ctx as object, seed as object) as object
     draft = ChannelDraftNew(seed)
-    screen = { step: "sources", draft: draft, opened: draft, tab: "libraries", focus: "tab:libraries", confirm: invalid, resume: invalid, message: "", editing: invalid, rules: invalid, preview: invalid }
+    screen = { step: "sources", draft: draft, opened: draft, tab: "libraries", focus: "tab:libraries", confirm: invalid, resume: invalid, message: "", editing: invalid, rules: invalid, preview: invalid, from: invalid }
     free = BuilderFreeNumbers(ctx, invalid)
     if free.count() > 0
         draft = ChannelDraftWith(draft, { number: free[0] })
@@ -57,12 +57,12 @@ function BuilderOpenEdit(ctx as object, id as string, rules as object, number as
         end if
     end for
     draft = ChannelDraftFromRules(rules, number, labels)
-    return { step: "sheet", draft: draft, opened: draft, tab: "libraries", focus: "sheet:name", confirm: invalid, resume: invalid, message: "", editing: id, rules: rules, preview: invalid }
+    return { step: "sheet", draft: draft, opened: draft, tab: "libraries", focus: "sheet:name", confirm: invalid, resume: invalid, message: "", editing: id, rules: rules, preview: invalid, from: invalid }
 end function
 
 ' The rows of the sheet, top to bottom. Reshuffle is for a Shuffle with nothing unsaved.
 function BuilderSheetRows(screen as object) as object
-    rows = ["name", "sources"]
+    rows = ["name", "sources", "narrow"]
     rows.append(BuilderPlayRows(screen.draft))
     rows.append(["number", "save"])
     order = screen.draft.order
@@ -118,6 +118,7 @@ end function
 function BuilderChanged(screen as object) as boolean
     a = screen.draft
     b = screen.opened
+    if BuilderFiltersText(a.filters) <> BuilderFiltersText(b.filters) then return true
     if screen.editing <> invalid
         if a.sources.count() <> b.sources.count() then return true
         for each source in a.sources
@@ -160,6 +161,8 @@ function BuilderKey(before as object, key as string, ctx as object) as object
         BuilderPlayKey(screen, key, ctx)
     else if screen.step = "sheet"
         BuilderSheetKey(screen, key, ctx, out.effects)
+    else if screen.step = "narrow"
+        BuilderNarrowKey(screen, key, ctx)
     else
         BuilderNameKey(screen, key, ctx, out.effects)
     end if
@@ -181,6 +184,9 @@ end sub
 sub BuilderBack(screen as object, effects as object)
     if screen.confirm <> invalid
         BuilderDismiss(screen)
+    else if screen.step = "narrow"
+        screen.step = screen.from
+        screen.focus = screen.from + ":narrow"
     else if screen.step = "sources" and screen.editing <> invalid
         screen.step = "sheet"
         screen.focus = "sheet:sources"
@@ -278,6 +284,7 @@ end sub
 
 sub BuilderPlayKey(screen as object, key as string, ctx as object)
     rows = BuilderPlayRows(screen.draft)
+    rows.push("narrow")
     if screen.focus = "next"
         if key = "up"
             screen.focus = "play:" + rows[rows.count() - 1]
@@ -303,7 +310,13 @@ end sub
 
 ' A key other than up and down on one of the play rows.
 sub BuilderTurnRow(screen as object, row as string, key as string, ctx as object)
-    if row = "family"
+    if row = "narrow"
+        if key = "OK"
+            screen.from = screen.step
+            screen.step = "narrow"
+            screen.focus = "narrow:years"
+        end if
+    else if row = "family"
         if key = "OK"
             if screen.draft.tier = invalid
                 BuilderSetTier(screen, "tots", ctx)
@@ -369,6 +382,197 @@ sub BuilderTrySave(screen as object, effects as object)
     else
         screen.message = BuilderProblemText(problem)
     end if
+end sub
+
+' ---- "Only include" (Fire's narrow-down rows) ----
+
+function BuilderNarrowRows(ctx as object) as object
+    rows = ["years", "runtime", "only", "rating"]
+    genres = ctx.entries.lookup("genres")
+    if type(genres) = "roArray"
+        for each genre in genres
+            rows.push("genre:" + genre.label)
+        end for
+    end if
+    return rows
+end function
+
+sub BuilderNarrowKey(screen as object, key as string, ctx as object)
+    rows = BuilderNarrowRows(ctx)
+    if screen.focus = "next"
+        if key = "up"
+            screen.focus = "narrow:" + rows[rows.count() - 1]
+        else if key = "OK"
+            BuilderBack(screen, [])
+        end if
+        return
+    end if
+    row = Mid(screen.focus, 8)
+    at = BuilderIndexOf(rows, row)
+    if key = "up"
+        screen.focus = "narrow:" + rows[BuilderClamp(at - 1, 0, rows.count() - 1)]
+    else if key = "down"
+        if at = rows.count() - 1
+            screen.focus = "next"
+        else
+            screen.focus = "narrow:" + rows[at + 1]
+        end if
+    else if Left(row, 6) = "genre:"
+        if key = "OK" then BuilderToggleGenre(screen, Mid(row, 7))
+    else
+        stepBy = 1
+        if key = "left" then stepBy = -1
+        BuilderTurnFilter(screen, row, stepBy, key = "OK")
+    end if
+end sub
+
+sub BuilderToggleGenre(screen as object, name as string)
+    kept = []
+    for each genre in screen.draft.filters.genres
+        if not RulesStrEq(genre, name) then kept.push(genre)
+    end for
+    if kept.count() = screen.draft.filters.genres.count() then kept.push(name)
+    screen.draft = ChannelDraftWith(screen.draft, { filters: ChannelDraftWith(screen.draft.filters, { genres: kept }) })
+end sub
+
+' Fire's choices beside "any": a decade each, and runtimes in minutes.
+function BuilderYearChoices() as object
+    choices = []
+    for first = 1920 to 2020 step 10
+        choices.push({ yearFrom: first, yearTo: first + 9 })
+    end for
+    return choices
+end function
+
+function BuilderRuntimeChoices() as object
+    return [{ minMinutes: invalid, maxMinutes: 30 }, { minMinutes: 30, maxMinutes: 60 }, { minMinutes: 60, maxMinutes: 90 }, { minMinutes: 90, maxMinutes: 120 }, { minMinutes: 120, maxMinutes: invalid }]
+end function
+
+' Left of the first choice is "any" (-1); past the last stops there, or with OK goes round to "any".
+function BuilderChoiceStep(at as integer, stepBy as integer, count as integer, wrap as boolean) as integer
+    nextAt = at + stepBy
+    if nextAt < count then return BuilderClamp(nextAt, -1, count - 1)
+    if wrap then return -1
+    return count - 1
+end function
+
+sub BuilderTurnFilter(screen as object, row as string, stepBy as integer, wrap as boolean)
+    draft = screen.draft
+    filters = draft.filters
+    change = invalid
+    if row = "years" or row = "runtime"
+        if row = "years"
+            choices = BuilderYearChoices()
+            fields = ["yearFrom", "yearTo"]
+        else
+            choices = BuilderRuntimeChoices()
+            fields = ["minMinutes", "maxMinutes"]
+        end if
+        at = -1
+        for i = 0 to choices.count() - 1
+            if BuilderText(choices[i][fields[0]]) = BuilderText(filters[fields[0]]) and BuilderText(choices[i][fields[1]]) = BuilderText(filters[fields[1]]) then at = i
+        end for
+        at = BuilderChoiceStep(at, stepBy, choices.count(), wrap)
+        if at >= 0
+            change = choices[at]
+        else
+            change = {}
+            change[fields[0]] = invalid
+            change[fields[1]] = invalid
+        end if
+    else if row = "only"
+        choices = ["films", "shows"]
+        at = -1
+        if filters.only <> invalid then at = BuilderIndexOf(choices, filters.only)
+        at = BuilderChoiceStep(at, stepBy, choices.count(), wrap)
+        change = { only: invalid }
+        if at >= 0 then change.only = choices[at]
+    else
+        ' The ratings, lowest first; "no ceiling" (invalid) is above them for a grown-up channel only.
+        choices = ChannelRatingCeilings(draft.tier)
+        last = choices.count() - 1
+        if draft.tier = invalid then last = choices.count()
+        at = ChannelCeilingPlace(filters.maxRating, draft.tier)
+        if at = invalid then at = choices.count()
+        if at > choices.count() then at = choices.count()
+        nextAt = at + stepBy
+        if nextAt > last
+            nextAt = last
+            if wrap then nextAt = 0
+        end if
+        if nextAt < 0 then nextAt = 0
+        change = { maxRating: invalid }
+        if nextAt < choices.count() then change.maxRating = choices[nextAt]
+    end if
+    screen.draft = ChannelDraftWith(draft, { filters: ChannelDraftWith(filters, change) })
+end sub
+
+function BuilderText(value as dynamic) as string
+    if value = invalid then return "-"
+    return value.toStr()
+end function
+
+function BuilderFiltersText(filters as object) as string
+    parts = [filters.genres.join(",")]
+    for each value in [filters.yearFrom, filters.yearTo, filters.minMinutes, filters.maxMinutes, filters.only, filters.maxRating]
+        parts.push(BuilderText(value))
+    end for
+    return parts.join("/")
+end function
+
+function BuilderFilterRow(filters as object, row as string, focused as boolean) as object
+    text = "Any"
+    if row = "years"
+        if filters.yearFrom <> invalid then text = BuilderText(filters.yearFrom) + " to " + BuilderText(filters.yearTo)
+        return BuilderRow("Years", text, focused)
+    else if row = "runtime"
+        if filters.minMinutes = invalid and filters.maxMinutes <> invalid
+            text = "Up to " + filters.maxMinutes.toStr()
+        else if filters.maxMinutes = invalid and filters.minMinutes <> invalid
+            text = filters.minMinutes.toStr() + " or more"
+        else if filters.minMinutes <> invalid
+            text = filters.minMinutes.toStr() + " to " + filters.maxMinutes.toStr()
+        end if
+        return BuilderRow("Runtime in minutes", text, focused)
+    else if row = "only"
+        if filters.only <> invalid then text = { shows: "Only shows", films: "Only films" }[filters.only]
+        return BuilderRow("Only", text, focused)
+    end if
+    if filters.maxRating <> invalid then text = filters.maxRating
+    return BuilderRow("Rating limit", text, focused)
+end function
+
+' The "Only include" row on the pages before it: how many of its rows are set.
+function BuilderNarrowRow(filters as object, focused as boolean) as object
+    count = filters.genres.count()
+    for each value in [filters.yearFrom, filters.minMinutes, filters.only, filters.maxRating]
+        if value <> invalid then count = count + 1
+    end for
+    if filters.minMinutes = invalid and filters.maxMinutes <> invalid then count = count + 1
+    text = "Anything"
+    if count > 0 then text = count.toStr() + " set"
+    return BuilderRow("Only include", text, focused)
+end function
+
+sub BuilderViewNarrow(view as object, screen as object, ctx as object)
+    rows = BuilderNarrowRows(ctx)
+    at = rows.count() - 1
+    if screen.focus <> "next" then at = BuilderClamp(BuilderIndexOf(rows, Mid(screen.focus, 8)), 0, rows.count() - 1)
+    shown = BuilderWindow(rows.count(), at)
+    for i = shown.first to shown.last
+        row = rows[i]
+        focused = screen.focus = "narrow:" + row
+        if Left(row, 6) = "genre:"
+            value = ""
+            for each genre in screen.draft.filters.genres
+                if RulesStrEq(genre, Mid(row, 7)) then value = "Selected"
+            end for
+            view.rows.push(BuilderRow("Genre: " + Mid(row, 7), value, focused))
+        else
+            view.rows.push(BuilderFilterRow(screen.draft.filters, row, focused))
+        end if
+    end for
+    view.button = { text: "Done", focus: screen.focus = "next", dim: false }
 end sub
 
 ' A cap turned gives both a value. From "No limit" one press to the right gives the defaults.
@@ -502,7 +706,7 @@ end function
 function BuilderPreviewKey(screen as object) as string
     draft = screen.draft
     if not ChannelDraftHasPool(draft) then return ""
-    parts = []
+    parts = [BuilderFiltersText(draft.filters)]
     for each source in draft.sources
         parts.push(source.kind + ":" + source.key)
     end for
@@ -538,7 +742,7 @@ end function
 
 function BuilderView(screen as object, ctx as object) as object
     draft = screen.draft
-    steps = { sources: "Sources", play: "How it plays", name: "Name and number" }
+    steps = { sources: "Sources", play: "How it plays", name: "Name and number", narrow: "Only include" }
     heading = "New channel"
     if screen.editing <> invalid then heading = "Edit channel"
     if screen.step <> "sheet" then heading = heading + "  " + Chr(183) + "  " + steps[screen.step]
@@ -550,6 +754,8 @@ function BuilderView(screen as object, ctx as object) as object
         BuilderViewSources(view, screen, ctx)
     else if screen.step = "play"
         BuilderViewPlay(view, screen)
+    else if screen.step = "narrow"
+        BuilderViewNarrow(view, screen, ctx)
     else
         number = "-"
         if draft.number <> invalid then number = draft.number.toStr()
@@ -625,6 +831,8 @@ sub BuilderViewSheet(view as object, screen as object)
             value = ""
             if row = "name" or row = "sources" or row = "number" then value = values[row]
             view.rows.push(BuilderRow(words[row], value, focused))
+        else if row = "narrow"
+            view.rows.push(BuilderNarrowRow(draft.filters, focused))
         else
             view.rows.push(BuilderPlayRow(draft, row, focused))
         end if
@@ -658,6 +866,7 @@ sub BuilderViewPlay(view as object, screen as object)
     for each row in BuilderPlayRows(draft)
         view.rows.push(BuilderPlayRow(draft, row, screen.focus = "play:" + row))
     end for
+    view.rows.push(BuilderNarrowRow(draft.filters, screen.focus = "play:narrow"))
     if draft.order <> invalid then view.note = hints[draft.order]
     view.button = { text: "Next", focus: screen.focus = "next", dim: false }
 end sub

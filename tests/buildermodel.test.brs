@@ -63,7 +63,7 @@ sub main()
     check("turning it off gives a custom number", press(family, ["OK", "up", "OK"]).screen.draft.number = 600)
     check("the cap turns the tier", press(family, ["down", "right"]).screen.draft.tier = "kids")
 
-    named = press(play, ["down", "down", "down", "down", "OK"]).screen
+    named = press(play, ["down", "down", "down", "down", "down", "OK"]).screen
     check("the name starts from the first source", named.step = "name" and named.draft.name = "Drama")
     check("number steps to the next free", press(named, ["down", "right"]).screen.draft.number = 601)
     check("and not below the first", press(named, ["down", "left"]).screen.draft.number = 600)
@@ -81,8 +81,8 @@ sub main()
     check("an unreadable list says so", BuilderView(open, m.ctx).note = "This list can't be read right now")
     check("a question keeps the second answer focused", BuilderView(asked.screen, m.ctx).question.choice = 1)
     playView = BuilderView(play, m.ctx)
-    check("the play page", playView.rows.count() = 4 and playView.rows[0].value = "Shuffle" and playView.rows[1].value = "3")
-    named = BuilderView(press(play, ["down", "down", "down", "down", "OK"]).screen, m.ctx)
+    check("the play page", playView.rows.count() = 5 and playView.rows[0].value = "Shuffle" and playView.rows[1].value = "3")
+    named = BuilderView(press(play, ["down", "down", "down", "down", "down", "OK"]).screen, m.ctx)
     check("the name page", named.rows[0].value = "Drama" and named.rows[1].value = "600" and named.button.text = "Save and watch")
 
     long = ctxOf()
@@ -104,10 +104,10 @@ sub main()
     stored.name = "Mine"
     sheet = BuilderOpenEdit(m.ctx, "custom:x", stored, 600)
     check("the sheet shows the stored channel", sheet.step = "sheet" and sheet.draft.name = "Mine" and sheet.draft.sources[0].label = "Drama" and not BuilderChanged(sheet))
-    check("an untouched Shuffle offers Reshuffle", BuilderSheetRows(sheet).count() = 10 and BuilderSheetRows(sheet)[8] = "reshuffle")
+    check("an untouched Shuffle offers Reshuffle", BuilderSheetRows(sheet).count() = 11 and BuilderSheetRows(sheet)[9] = "reshuffle")
     check("back from an untouched sheet closes", press(sheet, ["back"]).effects[0].kind = "close")
-    turned = press(sheet, ["down", "down", "right"]).screen
-    check("a change takes Reshuffle away", turned.draft.order = "rotation" and BuilderSheetRows(turned).count() = 9)
+    turned = press(sheet, ["down", "down", "down", "right"]).screen
+    check("a change takes Reshuffle away", turned.draft.order = "rotation" and BuilderSheetRows(turned).count() = 10)
     check("and back asks to keep editing", BuilderView(press(turned, ["back"]).screen, m.ctx).question.choices[1] = "Keep editing")
     onSources = press(sheet, ["down", "OK"]).screen
     check("Sources opens the pickers and back returns", onSources.step = "sources" and press(onSources, ["back"]).screen.focus = "sheet:sources")
@@ -128,6 +128,23 @@ sub main()
     check("counting until answered", BuilderView(ticked, m.ctx).preview = "Counting what fits" + Chr(8230))
     check("the answer's words", BuilderPreviewText({ state: "ready", count: 12, minutes: 330, next: ["A", "B"] }) = "12 fit, 5 h 30 min of programmes" + Chr(10) + "Up next: A, B")
     check("nothing fits", BuilderPreviewText({ state: "nothingFits" }) = "Nothing in your libraries fits this channel yet")
+
+    ' Only include.
+    narrow = press(play, ["down", "down", "down", "down", "OK"]).screen
+    check("Only include opens from the play page", narrow.step = "narrow" and narrow.focus = "narrow:years")
+    check("back returns to its row", press(narrow, ["back"]).screen.focus = "play:narrow")
+    years = press(narrow, ["right", "right"]).screen
+    check("years step by decade", years.draft.filters.yearFrom = 1930 and years.draft.filters.yearTo = 1939)
+    check("left of the first is any", press(years, ["left", "left", "left"]).screen.draft.filters.yearFrom = invalid)
+    check("runtime", press(narrow, ["down", "right"]).screen.draft.filters.maxMinutes = 30)
+    check("only films first", press(narrow, ["down", "down", "right"]).screen.draft.filters.only = "films")
+    rated = press(narrow, ["down", "down", "down", "left"]).screen
+    check("a grown-up channel starts at any and steps down", rated.draft.filters.maxRating <> invalid)
+    check("and up again to any", press(rated, ["right"]).screen.draft.filters.maxRating = invalid)
+    genre = press(narrow, ["down", "down", "down", "down", "OK"]).screen
+    check("a genre ticks", genre.draft.filters.genres.count() = 1)
+    check("and unticks", press(genre, ["OK"]).screen.draft.filters.genres.count() = 0)
+    check("the preview follows the filters", BuilderPreviewKey(genre) <> BuilderPreviewKey(narrow))
 
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub
