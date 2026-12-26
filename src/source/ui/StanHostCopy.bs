@@ -103,3 +103,42 @@ function StanBob(duration as float, height as float, repeat as boolean, up as bo
     end for
     return { duration: duration, repeat: repeat, keys: keys, lifts: lifts }
 end function
+
+' Asleep he breathes (Fire's sleepBreath and sleepSquash): 1.4% taller and shorter. { duration (s), keys, scales }.
+function StanBreath() as object
+    keys = []
+    scales = []
+    for i = 0 to 8
+        keys.push(i / 8)
+        scales.push([1, 1 + 0.014 * sin(2 * 3.14159265 * i / 8)])
+    end for
+    return { duration: 2 * 3.14159265 / 1.5, keys: keys, scales: scales }
+end function
+
+' The path of one of his three Zs (0 to 2) over one 3.6 s drift (Fire's addSleepZs), a third of a drift apart: it rises, grows and fades in and out. Positions are the Z's baseline start in the 440 wide
+' picture. Where it starts over, it has a key just before, at its far end, so that it does not slide back down. { keys, places, scales, fades }.
+function StanZ(index as integer) as object
+    path = { keys: [], places: [], scales: [], fades: [] }
+    for k = 0 to 12
+        n = (k + 4 * index) mod 12
+        key = k / 12
+        if n = 0 and k > 0
+            if k < 12 then key = key - 0.0001
+            StanZKey(path, key, 1)
+            key = k / 12
+        end if
+        if n <> 0 or k < 12
+            StanZKey(path, key, n / 12)
+        end if
+    end for
+    return path
+end function
+
+sub StanZKey(path as object, key as float, phase as float)
+    scale = 440 / 600
+    path.keys.push(key)
+    path.places.push([(112 + phase * 110 + 290) * scale, (-112 - phase * 150 + 320) * scale - 47])
+    size = (34 + phase * 50) / 84
+    path.scales.push([size, size])
+    path.fades.push(sin(3.14159265 * phase))
+end sub

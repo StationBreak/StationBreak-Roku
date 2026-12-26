@@ -29,6 +29,10 @@ sub reset()
     m.talkTimer = { control: "" }
     m.said = ""
     m.talkTicks = 0
+    m.zs = { visible: false }
+    m.breath = { control: "" }
+    m.drift = { control: "" }
+    m.snoring = false
     m.path = {}
     m.moving = ""
     ' The stand-ins read the test's own clocks: `idle` and `age` are set on them by at().
@@ -78,6 +82,31 @@ sub main()
     m.top.visible = false
     onShown()
     check("hidden, he stops", m.motion.control = "stop" and m.moving = "")
+
+    reset()
+    say("serverIdle")
+    check("awake there are no Zs", not m.zs.visible and m.drift.control = "")
+    at(60, 60)
+    check("asleep he breathes and his Zs drift", m.zs.visible and m.drift.control = "start" and m.breath.control = "start")
+    at(0, 100)
+    check("waking clears them, at his full height", not m.zs.visible and m.drift.control = "stop" and m.breath.control = "stop" and m.figure.scale[1] = 1)
+    at(120, 120)
+    m.top.visible = false
+    onShown()
+    check("hidden, a sleeper is still", m.drift.control = "stop" and not m.zs.visible)
+
+    ' The paths themselves: in order, no key twice, and no slide back down when a Z starts over.
+    for i = 0 to 2
+        z = StanZ(i)
+        ok = z.keys[0] = 0 and z.keys[z.keys.count() - 1] = 1 and z.places.count() = z.keys.count() and z.scales.count() = z.keys.count() and z.fades.count() = z.keys.count()
+        for k = 1 to z.keys.count() - 1
+            if z.keys[k] <= z.keys[k - 1] then ok = false
+            if z.places[k][1] > z.places[k - 1][1] and z.keys[k] - z.keys[k - 1] > 0.001 then ok = false
+        end for
+        check("Z " + i.toStr() + " rises through one drift", ok)
+    end for
+    b = StanBreath()
+    check("a breath starts and ends at rest", abs(b.scales[0][1] - 1) < 0.001 and abs(b.scales[8][1] - 1) < 0.001 and abs(b.scales[2][1] - 1.014) < 0.001)
 
     reset()
     say("serverIdle")

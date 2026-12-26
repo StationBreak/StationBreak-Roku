@@ -20,6 +20,24 @@ sub init()
     m.talkTimer.observeField("fire", "onTalk")
     m.said = ""
     m.talkTicks = 0
+    m.zs = m.top.findNode("zs")
+    m.breath = m.top.findNode("breath")
+    m.drift = m.top.findNode("drift")
+    m.snoring = false
+    breath = StanBreath()
+    m.breath.duration = breath.duration
+    chest = m.top.findNode("chest")
+    chest.key = breath.keys
+    chest.keyValue = breath.scales
+    for i = 0 to 2
+        z = StanZ(i)
+        name = "z" + i.toStr()
+        for each part in [["Path", z.places], ["Size", z.scales], ["Fade", z.fades]]
+            node = m.top.findNode(name + part[0])
+            node.key = z.keys
+            node.keyValue = part[1]
+        end for
+    end for
     m.motion = m.top.findNode("motion")
     m.path = m.top.findNode("path")
     m.moving = ""
@@ -36,6 +54,7 @@ sub onCue()
         hold()
         blink(false)
         hush()
+        snore(false)
         return
     end if
     ' A new cue wakes him; the same one set again does not, even after "" (the sync screen clears him before each update).
@@ -55,6 +74,7 @@ sub onShown()
         hold()
         blink(false)
         hush()
+        snore(false)
         return
     end if
     m.dozeTimer.control = "start"
@@ -167,11 +187,29 @@ sub hush()
     m.mouth.visible = false
 end sub
 
+' Fire's dozing Stan breathes, and three Zs drift up off him. A redraw leaves it running.
+sub snore(on as boolean)
+    if on = m.snoring
+        return
+    end if
+    m.snoring = on
+    m.zs.visible = on
+    if on
+        m.breath.control = "start"
+        m.drift.control = "start"
+    else
+        m.breath.control = "stop"
+        m.drift.control = "stop"
+        m.figure.scale = [1, 1]
+    end if
+end sub
+
 sub draw()
     model = StanHostAt(m.model, idleSeconds())
     m.figure.uri = model.file
     move(model)
     blink(model.mood = "awake")
+    snore(model.mood = "asleep")
     says = model.line <> ""
     m.bubble.visible = says
     m.tail.visible = says
