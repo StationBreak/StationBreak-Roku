@@ -3801,7 +3801,11 @@ section("4zl12 change server", () => {
           "changeserver.scene.brs",
           [
             ...cut("MainScene.brs", ["onChangeServerRequested", "onKeyEvent"]),
-            ...cut("SignInScene.brs", ["changeServer", "typedAddress"]),
+            ...cut("SignInScene.brs", [
+              "changeServer",
+              "typedAddress",
+              "sessionBaseUrl",
+            ]),
           ].join("\n\n"),
         ),
         path.join(root, "tests", "changeserver.test.brs"),
@@ -7128,7 +7132,7 @@ section("6j launch beacons", () => {
   );
   record(
     "#262: an expired session reads the address before signOut forgets it, then shows why, and MainScene calls it",
-    /address = JfAddressBaseUrl\(m\.session\.address\)[\s\S]*signOut\(\)\s+showExpired\(address\)/.test(
+    /address = sessionBaseUrl\(\)\s+signOut\(\)\s+showExpired\(address\)/.test(
       body(signIn, "sessionExpired"),
     ) &&
       /m\.signin\.callFunc\("sessionExpired"\)/.test(

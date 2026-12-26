@@ -355,6 +355,12 @@ sub main()
     onProbed(old)
     check("a Test of an old server names its version", instr(1, m.nodes.serverErrorMessage.text, "is version 10.9.0.") > 0)
 
+    ' Fire's sign-out goes to the server screen with the address still there.
+    reset(release, "https", "media.example.com")
+    m.session = { address: m.address, acknowledgement: m.address, token: "synthetic", deviceId: "device" }
+    signOut()
+    check("sign out keeps the address on the server screen, with Test focused", m.step = "server" and m.session = invalid and m.serverAddress.text = "https://media.example.com:8096" and m.serverTest.focused)
+
     ' Back closes a dialog with no button, so every step that opens one has to listen for it.
     reset(release, "https", "media.example.com")
     showMessage("x", "address")
