@@ -105,7 +105,7 @@ jobs:
         if: steps.collect.outputs.review == 'true'
         env:
           # renovate: datasource=npm depName=@anthropic-ai/claude-code
-          CLAUDE_CODE_VERSION: 2.1.352
+          CLAUDE_CODE_VERSION: 2.1.357
         run: npm install --global --no-audit --no-fund "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
 
       # The only step that has the Claude token.
