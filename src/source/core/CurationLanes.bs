@@ -114,7 +114,7 @@ function CurationAdmits(channel as object, title as object, anchored as object) 
         animeOnly = theme.animeOnly
         keepOut = theme.lookup("keepOutTitles")
         if keepOut <> invalid
-            if TitleMatchesAny(keepOut, title.names)
+            if TitleMatchesAny(keepOut, TitleNames(title))
                 return false
             end if
         end if

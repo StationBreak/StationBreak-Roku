@@ -124,7 +124,7 @@ sub main()
     check("a TV-PG series over adult episodes: no signal", not titlesById([ep(10, 1, { officialRating: "TV-MA" })], [show(1, { officialRating: "TV-PG" })])[s].adultRated)
 
     named = titlesById([ep(10, 1, { name: "Episode Name" }), raw(2, { name: "A Film" })], [show(1, { name: "A Show" })])
-    check("a series is named by its own name, a film by its", same(named[s].names, ["a show"]) and same(named[idOf(2)].names, ["a film"]))
+    check("a series is named by its own name, a film by its", same(TitleNames(named[s]), ["a show"]) and same(TitleNames(named[idOf(2)]), ["a film"]))
 
     ' AdultSignalTest.kt: the rating is read at its youngest plausible age.
     for each rating in ["C", "A", "11", "SE-11", "DK-11", "PG12", "JP-PG12", "AU-PG", "PG-13/11", "NR", "G", "TV-Y7", "PG", "Approved", ""]
