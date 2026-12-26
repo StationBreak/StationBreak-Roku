@@ -87,7 +87,8 @@ function DraftPreviewSkipped(draft as object, channel as object, snapshot as obj
     rules.append(channel.source.rules)
     rules.sources = sources
     rules.maxRating = invalid
-    open = PoolEvaluateUnder(rules, snapshot, PoolPolicyOpen())
+    ' With no ceiling the custom policy holds nothing back.
+    open = PoolEvaluateUnder(rules, snapshot, PoolPolicyCustom())
     rules.maxRating = ChannelCeilingOf(channel, catalog)
     held = PoolEvaluateUnder(rules, snapshot, KidStatusBasePolicyOf(channel, catalog))
     if not open.ok or not held.ok then return out
