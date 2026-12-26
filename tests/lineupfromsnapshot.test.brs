@@ -616,6 +616,24 @@ sub testCustomChannels()
     check("custom: a starter switched on moves off the held number", made.ok and made.value.channels.count() = 2 and made.value.channels[0].number <> made.value.channels[1].number)
 end sub
 
+' A box set's films are one group on the air, as Fire: the walk takes them in release order.
+sub testFilmSeries()
+    nowMs = 1762578000000# + 80220000#
+    catalog = catalogOfKeys(["saturday-morning"])
+    snapshot = SyntheticSnapshotOf().value
+    apart = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { catalog: catalog }).value
+    members = []
+    for each entry in starterFor(snapshot, catalog.recipes[0], true).entries
+        if not entry.isEpisode and members.count() < 4 then members.push(entry.id)
+    end for
+    id = String(32, "c")
+    snapshot.collections[id] = { id: id, name: "Test Collection", movies: members, episodes: [], series: [], seasons: [] }
+    found = starterFor(snapshot, catalog.recipes[0], true)
+    check("film series: a box set's films are grouped", members.count() = 4 and found.films.count() = 4 and found.films[members[0]] = id)
+    together = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { catalog: catalog }).value
+    check("film series: the channel airs them as a series", FormatJson(apart.channels[0].days) <> "" and FormatJson(together.channels[0].days) <> FormatJson(apart.channels[0].days))
+end sub
+
 ' The curation cuts the curated starters' pools together, and a relaunch reads the kept cut.
 sub testCuration()
     snapshot = SyntheticSnapshotOf().value
@@ -820,6 +838,7 @@ sub main()
     testCustomChannels()
     testLeftovers()
     testCuration()
+    testFilmSeries()
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub
 

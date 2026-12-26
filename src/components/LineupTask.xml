@@ -130,6 +130,7 @@
     <script type="text/brightscript" uri="pkg:/source/core/LineupPlanner.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/Leftovers.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/RecipeResolver.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/GroupCollections.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/GroupRules.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/Runs.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/PlayOrders.bs" />

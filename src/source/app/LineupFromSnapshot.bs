@@ -30,8 +30,7 @@
 '   3. each chosen channel's broadcast days that the guide window touches are built by the scheduler (Day.bs) from its rules.
 '
 ' SHORTCUTS against the reference:
-'   - the film-to-collection map is empty (the scheduler's default), and the curation is worked out once, over the starters that air
-'     now, for every day the guide window touches;
+'   - the curation is worked out once, over the starters that air now, for every day the guide window touches;
 '   - "Use my collections" is the `household` option (default on), no previous rules or day boundaries: the
 '     lineup is worked out afresh at nowMs, and only the viewer's choices are stored (ViewerChoices.bs, the `choices` option).
 
@@ -132,11 +131,11 @@ end function
 
 ' The days of `epochNumbers` (Doubles, ascending) built for one set of rules: [{ n, startMs, endMs, blocks }], the lineup's days. { ok: true,
 ' value: days } or { ok: false, reason } when the scheduler refuses.
-function LineupFromSnapshotDays(settings as object, dayItems as object, epochFirst as double, epochLast as double, fromMs as double, toMs as double, maxBlocks as integer, stats as object, weights = {} as object, keeps = {} as object) as object
+function LineupFromSnapshotDays(settings as object, dayItems as object, epochFirst as double, epochLast as double, fromMs as double, toMs as double, maxBlocks as integer, stats as object, weights = {} as object, keeps = {} as object, films = {} as object) as object
     days = []
     n = epochFirst
     while n <= epochLast
-        built = SchedBuildDay(settings, dayItems, n, {}, weights, keeps)
+        built = SchedBuildDay(settings, dayItems, n, films, weights, keeps)
         if not built.ok
             return built
         end if
@@ -317,7 +316,7 @@ function LineupFromSnapshotStarter(chosen as object, snapshot as object, details
         kid = RulesStrEq(KidStatusBasePolicyOf(channel, catalog), PoolPolicyKidsOnly())
         curation = { id: id, number: chosen.recipe.number, recipe: chosen.recipe, kid: kid, sources: rules.sources, settings: made.value, pool: poolItems }
     end if
-    return { id: id, name: chosen.recipe.name, identity: LineupFromSnapshotIdentity(chosen.recipe), recipe: chosen.recipe, number: chosen.number, settings: made.value, dayItems: dayItems, entries: entries, curation: curation }
+    return { id: id, name: chosen.recipe.name, identity: LineupFromSnapshotIdentity(chosen.recipe), recipe: chosen.recipe, number: chosen.number, settings: made.value, dayItems: dayItems, entries: entries, curation: curation, films: PoolFilmCollections(rules, snapshot, poolItems) }
 end function
 
 ' The entries of `items` at the indices `known` names; invalid (work the pool out) when there is no list or one is not an index of `items`.
@@ -364,7 +363,7 @@ function LineupFromSnapshotCustom(channel as object, snapshot as object, details
         name = "Channel " + number.toStr()
     end if
     identity = { kind: "custom", kid: KidStatusIsKidChannel(channel, catalog), ceiling: rules.maxRating, personality: invalid }
-    return { id: channel.id, name: name, identity: identity, number: number, settings: made.value, dayItems: dayItems, entries: entries }
+    return { id: channel.id, name: name, identity: identity, number: number, settings: made.value, dayItems: dayItems, entries: entries, films: PoolFilmCollections(rules, snapshot, pool.value.items) }
 end function
 
 ' Adds the ID of every pool entry of `made` (channels as LineupFromSnapshotStarter gives them) to `claimed`.
@@ -861,7 +860,10 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
         if weights = invalid then weights = {}
         keeps = starter.lookup("keeps")
         if keeps = invalid then keeps = {}
-        built = LineupFromSnapshotDays(settings, starter.dayItems, first, last, fromMs, toMs, opts.maxBlocksPerDay, stats, weights, keeps)
+        ' The film series its ordering keeps together (GroupCollections.bs); an Odds & Ends channel has none.
+        films = starter.lookup("films")
+        if films = invalid then films = {}
+        built = LineupFromSnapshotDays(settings, starter.dayItems, first, last, fromMs, toMs, opts.maxBlocksPerDay, stats, weights, keeps, films)
         if built.ok
             hidden = invalid
             if not LineupFromSnapshotHasProgramme(built.value)
