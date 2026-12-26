@@ -10,27 +10,31 @@
 ' WRITES. The text goes to a second file that is renamed over the first (ifFileSystem.Rename fails when the target exists, so the old file is deleted first): a write cut short never
 ' leaves a half file under the real name; a failure after the delete leaves no file, which is a miss.
 
-' The kept lists for `key`, or { ok: false } (no file, evicted, too big, another account or choice, not exactly what was written). A file that is there and fails is deleted.
+' The kept lists for `key`, or { ok: false, why } (no file, evicted, too big, another account or choice, not exactly what was written). A file that is there and fails is deleted.
+' `why` is a word for the debug trace (#259): "NoKey", "Absent", "Staged" (no file, but a write that never reached its rename), "Size" or "Unreadable".
 function SnapshotCacheFileRead(io as object, key as dynamic) as object
-    miss = { ok: false }
     if not PoolIsText(key)
-        return miss
+        return { ok: false, why: "NoKey" }
     end if
     path = SnapshotCachePath()
     if not io.exists(path)
-        return miss
+        why = "Absent"
+        if io.exists(SnapshotCacheNewPath())
+            why = "Staged"
+        end if
+        return { ok: false, why: why }
     end if
     ' Bytes are at least characters, so a file over the character cap is over it either way (and is never read into memory).
     size = io.size(path)
     if size <= 0 or size > SnapshotCacheMaxChars() * 4
         io.remove(path)
-        return miss
+        return { ok: false, why: "Size" }
     end if
     text = io.read(path)
     kept = SnapshotCacheDecode(text, key)
     if not kept.ok
         io.remove(path)
-        return miss
+        return { ok: false, why: "Unreadable" }
     end if
     kept.digest = SnapshotCacheContentDigest(io, text, kept.savedAtMs)
     return kept

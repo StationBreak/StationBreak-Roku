@@ -128,7 +128,7 @@ function tryKept(io as object, cacheKey as string, serverId as string, userId as
     readMs = JfDebugClockMs(readClock)
     JfDebugTrace("ms:snap:keptread", invalid, readMs)
     if not kept.ok
-        JfDebugTrace("snap:kept", { reason: "miss" }, invalid)
+        JfDebugTrace("snap:kept", { reason: "miss" + kept.why }, invalid)
         return false
     end if
     buildClock = CreateObject("roTimespan")

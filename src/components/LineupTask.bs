@@ -111,6 +111,17 @@ sub build()
                     keptSection = CreateObject("roRegistrySection", LineupKeptSectionName())
                     known = LineupKeptRead(keptSection, fingerprint, day)
                     knownPools = LineupKeptPoolsRead(SnapshotCacheDeviceIo(), fingerprint)
+                    ' Debug builds: which of the two was kept for these inputs (#259).
+                    keptWord = "miss"
+                    if known <> invalid
+                        keptWord = "hit"
+                    end if
+                    JfDebugTrace("lineup:kept", { reason: keptWord }, invalid)
+                    keptWord = "miss"
+                    if knownPools <> invalid
+                        keptWord = "hit"
+                    end if
+                    JfDebugTrace("lineup:keptpools", { reason: keptWord }, invalid)
                     ' Without a kept choice the planner may pick other starters, whose pools are then kept too.
                     if knownPools = invalid or known = invalid
                         pools = {}

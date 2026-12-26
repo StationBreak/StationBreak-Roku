@@ -189,7 +189,10 @@ sub Main()
 
     ' ---- the file
     io = fakeIo()
-    check("file: nothing there is a miss", SnapshotCacheFileRead(io, key).ok = false)
+    check("file: nothing there is a miss", SnapshotCacheFileRead(io, key).why = "Absent")
+    io.files[SnapshotCacheNewPath()] = "half"
+    check("file: only a staged write is a miss that says so", SnapshotCacheFileRead(io, key).why = "Staged")
+    io.files.delete(SnapshotCacheNewPath())
     check("file: write keeps it", SnapshotCacheFileWrite(io, key, 1780000000000#, raw) = true)
     first = SnapshotCacheFileRead(io, key).digest
     check("digest: the read's is the write's", first = raw.digest and first <> "")
@@ -249,9 +252,9 @@ sub Main()
     SnapshotCacheFileWrite(io, key, 1780000000000#, raw)
     check("file: write again replaces it", SnapshotCacheFileWrite(io, key, 1780000001000#, raw) = true and io.files.count() = 1 and SnapshotCacheFileRead(io, key).savedAtMs = 1780000001000#)
     io.files[SnapshotCachePath()] = "{ corrupt"
-    check("file: a corrupt file is a miss and is deleted", SnapshotCacheFileRead(io, key).ok = false and not io.files.doesExist(SnapshotCachePath()))
+    check("file: a corrupt file is a miss and is deleted", SnapshotCacheFileRead(io, key).why = "Unreadable" and not io.files.doesExist(SnapshotCachePath()))
     io.files[SnapshotCachePath()] = String(SnapshotCacheMaxChars() * 4 + 1, "a")
-    check("file: an oversized file is a miss and is deleted unread", SnapshotCacheFileRead(io, key).ok = false and not io.files.doesExist(SnapshotCachePath()))
+    check("file: an oversized file is a miss and is deleted unread", SnapshotCacheFileRead(io, key).why = "Size" and not io.files.doesExist(SnapshotCachePath()))
     check("file: a nil key reads nothing", SnapshotCacheFileRead(io, invalid).ok = false)
 
     io = fakeIo()
