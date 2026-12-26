@@ -188,5 +188,14 @@ sub main()
     check("back returns to its row", not back.leavingOut and back.focus = "narrow:leaveOut")
     check("what is left out redoes the preview", BuilderPreviewKey(back) <> BuilderPreviewKey(atRow))
 
+    opened = BuilderOpenEdit(m.ctx, "custom:x", stored, 600)
+    left = {}
+    left.append(opened)
+    left.draft = ChannelDraftWith(opened.draft, { leaveOut: [{ kind: "pick", key: "i9", label: "i9" }] })
+    check("leaving out alone is a change to the edited channel", BuilderChanged(left))
+    check("a left-out title takes the library\'s name", BuilderAnswer(left, { names: { i9: "Heat" }, state: "" }).draft.leaveOut[0].label = "Heat")
+    both = press(entry, []).screen
+    check("a source can be both picked and left out, as in Fire", both.draft.sources.count() = 1 and both.draft.leaveOut.count() = 1)
+
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub
