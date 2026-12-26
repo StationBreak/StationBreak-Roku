@@ -55,5 +55,7 @@ sub main()
     check("the owed rebuild comes first", owed.action = "rebuild" and not owed.running and not owed.rebuild and owed.again)
     done = PreviewGateStep(false, true, false, false)
     check("then nothing is owed", done.action = "" and not done.running and not done.again)
+    searched = DraftPreviewAnswer({ seq: 5, search: "ab", draft: ChannelDraftNew(1#), number: 650, target: target, nowSeconds: 1762658220, utcOffsetMinutes: -300 }, snapshot, catalog)
+    check("a search is answered with nothing picked", searched.seq = 5 and searched.state = "" and searched.search = "ab" and searched.hits <> invalid)
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

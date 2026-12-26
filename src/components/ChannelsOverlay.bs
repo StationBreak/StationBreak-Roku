@@ -230,7 +230,7 @@ sub ensureBuilderSlots()
     if m.builderSlots <> invalid then return
     layer = m.top.findNode("builderLayer")
     slots = { layer: layer, tabs: [], rows: [], button: builderButton(460, 0, 340) }
-    for index = 0 to 3
+    for index = 0 to 4
         slots.tabs.push(builderButton(96, 160 + index * 64, 340))
     end for
     for index = 0 to 8
@@ -347,15 +347,15 @@ sub renderBuilder(view as object)
     if edit <> invalid
         if edit.seq <> m.namedSeq
             m.namedSeq = edit.seq
-            askName(edit.text)
+            askName(edit.title, edit.text)
         end if
     end if
 end sub
 
-' Roku's keyboard for the channel's name. OK sends it to the task; Cancel and Back leave the name as it was.
-sub askName(text as string)
+' Roku's keyboard for the channel's name or a title search. OK sends it to the task; Cancel and Back leave the name as it was.
+sub askName(title as string, text as string)
     dialog = CreateObject("roSGNode", "StandardKeyboardDialog")
-    dialog.title = "Name"
+    dialog.title = title
     dialog.text = text
     dialog.buttons = ["OK", "Cancel"]
     dialog.observeFieldScoped("buttonSelected", "onNameButton")

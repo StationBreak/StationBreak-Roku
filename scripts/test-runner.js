@@ -2238,6 +2238,7 @@ section("4n15 draft preview", () => {
       ...lineupCoreFiles.map((name) => staged("core", name)),
       ...schedulerFiles.map((name) => staged("core", name)),
       staged("app", "PreviewGate"),
+      staged("app", "CatalogPicker"),
       staged("core", "DraftRules"),
       staged("core", "GapFill"),
       staged("core", "StandIn"),
@@ -2278,7 +2279,7 @@ section("4n15 draft preview", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 13 &&
+      ran >= 14 &&
       !out.includes("FAIL");
     record(
       "draft preview",
@@ -2321,7 +2322,7 @@ section("4n16 builder model", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 67 &&
+      ran >= 75 &&
       !out.includes("FAIL");
     record(
       "builder model",
