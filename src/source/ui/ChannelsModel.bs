@@ -1471,7 +1471,7 @@ function ChannelsChoicesAfter(lineup as object, before as dynamic, switchedId as
         end if
         ' A swap can renumber an Odds & Ends channel; no number is stored for one, as the engine reads none.
         number = choice.numberOverride
-        if Left(choice.id, 10) = "leftovers:" then number = invalid
+        if Left(choice.id, Len(LineupLeftoversId(""))) = LineupLeftoversId("") then number = invalid
         out.push({ id: choice.id, state: choice.state, numberOverride: number, optInConfirmed: consent })
     end for
     return out
