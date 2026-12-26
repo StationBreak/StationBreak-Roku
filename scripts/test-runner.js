@@ -2337,6 +2337,43 @@ section("4n16 builder model", () => {
   }
 });
 
+// 4n17. The channel builder's presses and save in ChannelsTask.bs (issue #67), over every script that task loads.
+section("4n17 builder flow", () => {
+  try {
+    const staging = path.join(root, "out", ".roku-deploy-staging");
+    const xml = fs.readFileSync(
+      path.join(root, "src", "components", "ChannelsTask.xml"),
+      "utf-8",
+    );
+    const files = [...xml.matchAll(/uri="pkg:\/([\w/]+)\.bs"/g)].map((m) =>
+      path.join(staging, `${m[1]}.brs`),
+    );
+    const out = execFileSync(
+      path.join(root, "node_modules", ".bin", "brs"),
+      [...files, path.join(root, "tests", "builderflow.test.brs")],
+      { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
+    );
+    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+    const ran = done !== null ? Number(done[1]) : 0;
+    const ok =
+      done !== null &&
+      Number(done[2]) === 0 &&
+      ran >= 9 &&
+      !out.includes("FAIL");
+    record(
+      "builder flow",
+      ok,
+      ok ? "" : `ran ${ran}: ${out.trim().slice(0, 2000)}`,
+    );
+  } catch (e) {
+    record(
+      "builder flow",
+      false,
+      `${e.stdout ?? ""}${e.message}`.slice(0, 2000),
+    );
+  }
+});
+
 // 5. The rating ladder against rating.json, run headlessly.
 section("5 rating vectors", () => {
   try {
@@ -10153,6 +10190,7 @@ const sectionWeights = {
   "4n14 custom channel store": 5,
   "4n15 draft preview": 30,
   "4n16 builder model": 1,
+  "4n17 builder flow": 65,
   "4n9 channels model": 227,
   "9r playback reporting watch ledger": 1,
   "9s playback reporting worker": 1,

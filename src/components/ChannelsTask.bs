@@ -35,9 +35,8 @@ sub runChannels()
     list = channelsList(screen)
     m.top.view = channelsView(screen, list)
     lastSeq = -1
-    ' The new channel's pages (#67) while they are open, and the name the overlay is asked to edit.
+    ' The new channel's pages (#67) while they are open.
     builder = invalid
-    editName = invalid
     while true
         msg = wait(0, port)
         if type(msg) = "roSGNodeEvent"
@@ -56,31 +55,11 @@ sub runChannels()
                             ' rolled back to it, so the screen never shows what the stored choices (and so the lineup) do not hold.
                             clock = CreateObject("roTimespan")
                             if builder <> invalid
-                                builderCtx = { lineup: screen.lineup, catalog: ctx.catalog, entries: entries }
-                                editName = invalid
-                                if name = "named"
-                                    builder = BuilderNamed(builder, Left(press.lookup("text").trim(), 100))
-                                else
-                                    outcome = BuilderKey(builder, name, builderCtx)
-                                    builder = outcome.screen
-                                    for each effect in outcome.effects
-                                        if effect.kind = "close"
-                                            builder = invalid
-                                        else if effect.kind = "editName"
-                                            editName = { text: effect.text, seq: seq }
-                                        else if effect.kind = "save"
-                                            saved = builderSave(effect.draft, screen, section, ctx)
-                                            if saved.failed = ""
-                                                screen = saved.screen
-                                                builder = invalid
-                                            else
-                                                builder.message = saved.failed
-                                            end if
-                                        end if
-                                    end for
-                                end if
+                                stepped = builderPress(builder, press, screen, section, ctx, entries)
+                                builder = stepped.builder
+                                screen = stepped.screen
                                 if builder <> invalid
-                                    m.top.view = { ready: true, builder: BuilderView(builder, builderCtx), editName: editName, message: "" }
+                                    m.top.view = stepped.view
                                     continue while
                                 end if
                                 if screen.rowsSerial <> list.serial
@@ -119,6 +98,39 @@ sub runChannels()
         end if
     end while
 end sub
+
+' One press on the builder's pages ({ key, seq }, or the keyboard's { key: "named", text, seq }). { builder (invalid once
+' closed or saved), screen (the list, with the new channel after a save), view (the builder's, while it is open) }.
+function builderPress(before as object, press as object, screen as object, section as object, ctx as object, entries as object) as object
+    builder = before
+    builderCtx = { lineup: screen.lineup, catalog: ctx.catalog, entries: entries }
+    editName = invalid
+    if press.key = "named"
+        text = press.lookup("text")
+        if type(text) = "String" or type(text) = "roString" then builder = BuilderNamed(builder, Left(text.trim(), 100))
+    else
+        outcome = BuilderKey(builder, press.key, builderCtx)
+        builder = outcome.screen
+        for each effect in outcome.effects
+            if effect.kind = "close"
+                builder = invalid
+            else if effect.kind = "editName"
+                editName = { text: effect.text, seq: press.seq }
+            else if effect.kind = "save"
+                saved = builderSave(effect.draft, screen, section, ctx)
+                if saved.failed = ""
+                    screen = saved.screen
+                    builder = invalid
+                else
+                    builder.message = saved.failed
+                end if
+            end if
+        end for
+    end if
+    view = invalid
+    if builder <> invalid then view = { ready: true, builder: BuilderView(builder, builderCtx), editName: editName, message: "" }
+    return { builder: builder, screen: screen, view: view }
+end function
 
 ' What the builder's pickers list, or invalid when LineupTask has not made them (no builder then).
 function builderEntriesOf() as dynamic
@@ -159,7 +171,8 @@ function builderSave(draft as object, screen as object, section as object, ctx a
     id = "custom:" + LCase(CreateObject("roDeviceInfo").GetRandomUUID())
     edit = BuilderEdit(draft, id, m.top.utcOffsetMinutes)
     if edit = invalid then return failed
-    outcome = ChannelsApply(screen, edit, ctx, invalid, false)
+    ' ChannelsApply changes the screen it is handed: a copy, so a save that fails leaves the list as it was.
+    outcome = ChannelsApply(ChannelsScreenCopy(screen), edit, ctx, invalid, false)
     ' A refused edit has no effects.
     if outcome.effects.count() = 0 then return failed
     if channelsEffects(outcome.effects, section, ctx, outcome.screen).failed <> "" then return failed
@@ -180,7 +193,8 @@ function channelsContext(catalog as object) as object
         nowMs: nowMs,
         boundaryMs: (0# + m.top.boundarySeconds) * 1000#,
         serverId: m.top.serverId,
-        userId: m.top.userId
+        userId: m.top.userId,
+        registry: CreateObject("roRegistry")
     }
 end function
 
@@ -192,7 +206,7 @@ function channelsEffects(effects as object, section as object, ctx as object, sc
     reset = false
     for each effect in effects
         if effect.kind = "save"
-            budget = AccountValuesBudgetNew(CreateObject("roRegistry"), section, ctx.serverId, ctx.userId)
+            budget = AccountValuesBudgetNew(ctx.registry, section, ctx.serverId, ctx.userId)
             if not CustomChannelsSaveWithChoices(section, ctx.serverId, ctx.userId, effect.choices, effect.lookup("custom"), effect.lookup("customBefore"), budget)
                 return { closing: false, failed: "Couldn't save that change. Try again." }
             end if

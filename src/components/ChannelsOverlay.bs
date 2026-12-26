@@ -251,7 +251,7 @@ sub ensureBuilderSlots()
         if one.value <> invalid then layer.appendChild(one.value)
     end for
     layer.appendChild(slots.note)
-    ' Under panelLayer, where the builder's questions are drawn.
+    ' Index 3 in ChannelsOverlay.xml's children is panelLayer: the pages go just under it, so a question is drawn over them.
     m.top.insertChild(layer, 3)
     m.builderSlots = slots
 end sub
