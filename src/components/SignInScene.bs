@@ -137,8 +137,15 @@ end sub
 ' Sign-out: forget the session at once (a hung network must not keep a token on the device), then ask the server to revoke it, best effort.
 ' "Signed out" is never shown while the token is still stored: when the clear fails a fixed error shows, and the clear is tried again
 ' before the next sign-in (retryClear).
+' As Fire, the server screen keeps the signed-out server's address.
 sub signOut()
-    if forgetSession()
+    address = ""
+    if type(m.session) = "roAssociativeArray"
+        address = JfAddressBaseUrl(m.session.address)
+    end if
+    forgot = forgetSession()
+    m.typed = typedAddress(address)
+    if forgot
         askAddress()
     else
         showForgetFailed()
