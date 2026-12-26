@@ -10,6 +10,10 @@ sub init()
     m.clockTick.observeField("fire", "showTime")
     m.top.observeFieldScoped("visible", "onFrame")
     m.top.observeFieldScoped("width", "onFrame")
+    m.blocks = m.top.findNode("blocks")
+    m.blockTick = m.top.findNode("blockTick")
+    m.blockTick.observeField("fire", "onBlockTick")
+    m.blockStep = 0
 end sub
 
 ' The sign-off and the time belong to the full screen only (Fire's `full`): in the guide's corner window they would sit outside the picture. The time is read only while it shows.
@@ -17,6 +21,7 @@ sub onFrame()
     full = m.top.visible and m.top.width >= 1920
     m.signOff.visible = full
     m.clock.visible = full
+    countBlocks(full and m.top.art = "tuning")
     if not full
         m.clockTick.control = "stop"
         return
@@ -32,6 +37,35 @@ sub showTime()
     m.clock.text = m.now.asTimeStringLoc("short")
 end sub
 
+' Fire's standby counter: it starts empty each time the standby picture comes up.
+sub countBlocks(counting as boolean)
+    if not counting
+        m.blocks.visible = false
+        m.blockTick.control = "stop"
+    else if not m.blocks.visible
+        m.blockStep = 0
+        drawBlocks()
+        m.blocks.visible = true
+        m.blockTick.control = "start"
+    end if
+end sub
+
+sub onBlockTick()
+    m.blockStep = (m.blockStep + 1) mod 10
+    drawBlocks()
+end sub
+
+' Fire: min(7, step mod 10) lit, one more every 0.45 s; all seven hold for three steps and it starts again.
+sub drawBlocks()
+    for i = 0 to 6
+        name = "off"
+        if i < m.blockStep
+            name = "on"
+        end if
+        m.blocks.getChild(i).uri = "pkg:/images/stan/block-" + name + ".png"
+    end for
+end sub
+
 sub onArt()
     file = StanArtFile(m.top.art)
     if file = ""
@@ -39,4 +73,5 @@ sub onArt()
     else
         m.top.uri = file
     end if
+    onFrame()
 end sub

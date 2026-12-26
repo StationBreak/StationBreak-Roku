@@ -32,6 +32,11 @@ function withoutCopy(svg) {
   });
 }
 
+// The standby blocks count up, so the channel draws them (StanArt): the seven 30 x 30 squares come out of the picture.
+function withoutBlocks(svg) {
+  return svg.replace(/<rect\b[^>]*\bwidth="30" height="30"[^>]*\/>/g, "");
+}
+
 (async () => {
   const browser = await chromium.launch();
   const out = path.join(root, "src", "images", "stan");
@@ -43,10 +48,12 @@ function withoutCopy(svg) {
     )
     .join("");
   for (const screen of screens) {
-    const svg = withoutCopy(
-      fs.readFileSync(
-        path.join(fire, "art", "brand", `screen-${screen}.svg`),
-        "utf-8",
+    const svg = withoutBlocks(
+      withoutCopy(
+        fs.readFileSync(
+          path.join(fire, "art", "brand", `screen-${screen}.svg`),
+          "utf-8",
+        ),
       ),
     );
     for (const [name, [w, h]] of Object.entries(sizes)) {
@@ -68,6 +75,23 @@ function withoutCopy(svg) {
       ]);
       await page.close();
     }
+  }
+  // One standby block, filled and empty, as the study draws it: a 30 square with a 3 stroke in the detail's grey.
+  for (const [name, fill] of [
+    ["block-on", "#E8642C"],
+    ["block-off", "none"],
+  ]) {
+    const page = await browser.newPage({
+      viewport: { width: 33, height: 33 },
+    });
+    await page.setContent(
+      `<style>body{margin:0}svg{display:block}</style><svg width="33" height="33"><rect x="1.5" y="1.5" width="30" height="30" fill="${fill}" stroke="#CFCBC2" stroke-width="3"/></svg>`,
+    );
+    await page.screenshot({
+      path: path.join(out, `${name}.png`),
+      omitBackground: true,
+    });
+    await page.close();
   }
   await browser.close();
 })();

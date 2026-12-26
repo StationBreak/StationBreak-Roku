@@ -8,6 +8,16 @@ sub check(name as string, ok as boolean)
     end if
 end sub
 
+function lit() as integer
+    count = 0
+    for each block in m.blocks.items
+        if instr(1, block.uri, "block-on") > 0
+            count = count + 1
+        end if
+    end for
+    return count
+end function
+
 sub frame(shown as boolean, width as integer)
     m.top.visible = shown
     m.top.width = width
@@ -27,7 +37,7 @@ sub main()
     m.total = 0
     m.failed = 0
     m.top = fakeNode()
-    m.top.nodes = { signOff: fakeNode(), clock: fakeNode(), clockTick: fakeNode() }
+    m.top.nodes = { signOff: fakeNode(), clock: fakeNode(), clockTick: fakeNode(), blocks: fakeNode(), blockTick: fakeNode() }
     m.top.findNode = function(id)
         return m.nodes[id]
     end function
@@ -37,6 +47,13 @@ sub main()
     m.signOff = { visible: false }
     m.clock = { visible: false, text: "" }
     m.clockTick = { control: "" }
+    m.blocks = { visible: false, items: [], getChild: function(i)
+            return m.items[i]
+        end function }
+    for i = 0 to 6
+        m.blocks.items.push({ uri: "" })
+    end for
+    m.blockTick = { control: "" }
     m.now = { log: [], mark: sub()
             m.log.push("mark")
         end sub, toLocalTime: sub()
@@ -51,6 +68,26 @@ sub main()
     check("each reading is marked afresh before it is made local", m.now.log.join(",") = "mark,local,short,mark,local,short")
     frame(true, 640)
     check("the guide's corner window has neither, and the clock stops", not m.signOff.visible and not m.clock.visible and m.clockTick.control = "stop")
+    m.top.art = "tuning"
+    frame(true, 1920)
+    check("the standby picture starts with seven empty blocks", m.blocks.visible and m.blockTick.control = "start" and lit() = 0)
+    onBlockTick()
+    onBlockTick()
+    check("a tick lights the next block", lit() = 2 and m.blocks.items[1].uri = "pkg:/images/stan/block-on.png")
+    onFrame()
+    check("a redraw while it shows does not restart the count", lit() = 2)
+    for i = 1 to 7
+        onBlockTick()
+    end for
+    check("all seven hold", lit() = 7)
+    onBlockTick()
+    check("and it starts again", lit() = 0)
+    m.top.art = "off-air"
+    onFrame()
+    check("another picture has no blocks", not m.blocks.visible and m.blockTick.control = "stop")
+    m.top.art = "tuning"
+    frame(true, 640)
+    check("nor has the guide's corner window", not m.blocks.visible)
     frame(false, 1920)
     check("hidden, it stays stopped", not m.clock.visible and m.clockTick.control = "stop")
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"

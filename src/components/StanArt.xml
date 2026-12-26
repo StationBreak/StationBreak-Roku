@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
     One stand-by screen's art (#261, ui/StanScreens.bs): a Poster that shows Fire's picture without its copy, src/images/stan/<art>_fhd.png. The only input is `art`, one of the four names
-    StanArtFile accepts; any other name shows nothing. At the full screen (1920 wide) it also draws Fire's sign-off, bottom left, and the time, bottom right, as children; the guide's corner window has neither. The 1080p picture is used at every size (the channel's UI is FHD; Roku scales a Poster). Nothing is ever printed.
+    StanArtFile accepts; any other name shows nothing. At the full screen (1920 wide) it also draws Fire's sign-off, bottom left, and the time, bottom right, as children; the guide's corner window has neither. The full `tuning` picture also has Fire's seven standby blocks, counting up. The 1080p picture is used at every size (the channel's UI is FHD; Roku scales a Poster). Nothing is ever printed.
 -->
 <component name="StanArt" extends="Poster">
     <interface>
@@ -17,5 +17,15 @@
             <Font role="font" uri="pkg:/fonts/SpaceMono-Bold.ttf" size="28" />
         </Label>
         <Timer id="clockTick" duration="10" repeat="true" />
+        <Group id="blocks" visible="false">
+            <Poster translation="[1003, 815]" width="33" height="33" />
+            <Poster translation="[1053, 815]" width="33" height="33" />
+            <Poster translation="[1103, 815]" width="33" height="33" />
+            <Poster translation="[1153, 815]" width="33" height="33" />
+            <Poster translation="[1203, 815]" width="33" height="33" />
+            <Poster translation="[1253, 815]" width="33" height="33" />
+            <Poster translation="[1303, 815]" width="33" height="33" />
+        </Group>
+        <Timer id="blockTick" duration="0.45" repeat="true" />
     </children>
 </component>
