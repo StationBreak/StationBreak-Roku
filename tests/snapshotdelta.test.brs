@@ -118,5 +118,21 @@ sub main()
     r = SnapshotDeltaApply(keptLists(), d)
     check("an item now listed only under another library is read again, and keeps its memberships", r.ok and FormatJson(r.missing.items) = FormatJson([hid(2)]) and r.raw.collections[0].movies.count() = 3)
 
+    ' #405: what only a changed page brings.
+    d = same()
+    d.seriesIds = [hid(500), hid(501), hid(502)]
+    d.series = [{ id: hid(502), name: "new show" }]
+    d.collectionIds = [hid(700), hid(701), hid(702)]
+    d.collections = [boxOf(702, "new box", [hid(1)], [hid(502)])]
+    r = SnapshotDeltaApply(keptLists(), d)
+    check("a new series and box set from a changed page are added at the end", r.ok and idsOf(r.raw.series) = "500 501 502 " and idsOf(r.raw.collections) = "700 701 702 " and r.missing.series.count() + r.missing.collections.count() = 0)
+
+    d = same()
+    d.itemIds["00000000000000000000000000000900"] = [hid(1), hid(2), hid(3), hid(4)]
+    d.items = [itemOf(4, "episode of a new series", hid(600))]
+    d.series = [{ id: hid(600), name: "hidden show" }]
+    r = SnapshotDeltaApply(keptLists(), d)
+    check("a series an episode names, in no listing but in the changed pages, is taken and not asked for", r.ok and idsOf(r.raw.series) = "500 501 600 " and r.missing.series.count() = 0)
+
     print "DONE " + stri(m.total) + " checks, " + stri(m.failed) + " failed"
 end sub
