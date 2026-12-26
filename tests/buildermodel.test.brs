@@ -83,7 +83,7 @@ sub main()
     playView = BuilderView(play, m.ctx)
     check("the play page", playView.rows.count() = 4 and playView.rows[0].value = "Shuffle" and playView.rows[1].value = "3")
     named = BuilderView(press(play, ["down", "down", "down", "down", "OK"]).screen, m.ctx)
-    check("the name page", named.rows[0].value = "Drama" and named.rows[1].value = "600" and named.button.text = "Save")
+    check("the name page", named.rows[0].value = "Drama" and named.rows[1].value = "600" and named.button.text = "Save and watch")
 
     long = ctxOf()
     for i = 1 to 20

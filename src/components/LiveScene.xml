@@ -41,6 +41,7 @@
         <field id="syntheticLibrary" type="boolean" value="false" onChange="onSyntheticLibraryChanged" />
         <field id="deepLink" type="assocarray" alwaysNotify="true" onChange="onDeepLink" />
     </interface>
+    <script type="text/brightscript" uri="pkg:/source/app/WatchNew.bs" />
     <script type="text/brightscript" uri="pkg:/components/LiveScene.bs" />
     <script type="text/brightscript" uri="pkg:/components/LiveStandIn.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/MsParts.bs" />

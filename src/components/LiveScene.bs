@@ -101,6 +101,7 @@ sub init()
     m.order = []
     m.channel = invalid
     m.pendingLink = invalid
+    m.watchNew = invalid
     m.guideOpen = false
     m.hasStream = false
     m.sessionContent = false
@@ -411,6 +412,13 @@ sub onLineup(event as object)
                 end if
             end for
         end if
+    end if
+    ' A new channel saved in the builder with "Save and watch" is tuned as soon as a lineup has it on air.
+    stepped = WatchNewStep(m.watchNew, previous, m.order, m.lineup.channels)
+    m.watchNew = stepped.watch
+    if stepped.channel <> invalid
+        m.channel = stepped.channel
+        lost = true
     end if
     m.guide.utcOffsetMinutes = m.offsetMinutes
     m.guide.playingChannelId = m.channel.id
@@ -2546,8 +2554,11 @@ sub onChannelsEffect(event as object)
     end if
     watch = effect.lookup("watch")
     if watch <> invalid
+        ' A channel that is not in the lineup yet (just made) is tuned when the lineup that has it lands.
+        if m.channel <> invalid then m.watchNew = { id: watch, from: m.channel.id }
         for each candidate in m.order
             if candidate.id = watch
+                m.watchNew = invalid
                 m.channel = candidate
                 showChannelCard()
                 showBanner()

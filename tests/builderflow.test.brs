@@ -58,6 +58,7 @@ sub press(key as string, text = invalid as dynamic)
     m.builder = stepped.builder
     m.screen = stepped.screen
     m.view = stepped.view
+    m.watch = stepped.watch
 end sub
 
 ' Ticks the one genre and goes on to the name page.
@@ -85,7 +86,7 @@ sub main()
     rows = m.screen.rows.count()
 
     toName()
-    check("Next leads to the name page", m.view.builder.rows[0].focus and m.view.builder.button.text = "Save")
+    check("Next leads to the name page", m.view.builder.rows[0].focus and m.view.builder.button.text = "Save and watch")
     press("named", invalid)
     check("a name that is not text changes nothing", m.builder.draft.name = "Drama")
     press("named", "  Mine  ")
@@ -104,6 +105,18 @@ sub main()
     check("a save that works closes them", m.builder = invalid and m.view = invalid)
     check("and lists the new channel", m.screen.rows.count() = rows + 1)
     check("and stores it", CustomChannelsRead(m.section, server(), user()).value.count() = 1)
+    saved = CustomChannelsRead(m.section, server(), user()).value[0].id
+    check("and asks to watch it", m.watch = saved)
+
+    ' The wait for the lineup that has the new channel.
+    playing = { id: "a" }
+    wait = { id: saved, from: "a" }
+    late = WatchNewStep(wait, playing, [playing], [playing])
+    check("a lineup from before the save keeps waiting", late.watch.id = saved and late.channel = invalid)
+    check("then it is tuned", WatchNewStep(wait, playing, [playing, { id: saved }], []).channel.id = saved)
+    check("not once the viewer has moved on", WatchNewStep(wait, { id: "b" }, [{ id: saved }], []).channel = invalid)
+    empty = WatchNewStep(wait, playing, [playing], [playing, { id: saved }])
+    check("nothing to air ends the wait", empty.watch = invalid and empty.channel = invalid)
 
     toName()
     press("back")

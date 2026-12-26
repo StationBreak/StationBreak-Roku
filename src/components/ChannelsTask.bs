@@ -58,6 +58,11 @@ sub runChannels()
                                 stepped = builderPress(builder, press, screen, section, ctx, entries)
                                 builder = stepped.builder
                                 screen = stepped.screen
+                                ' "Save and watch": the screen closes, and the scene tunes the new channel once the lineup has it.
+                                if stepped.watch <> invalid
+                                    m.top.effect = { kind: "close", watch: stepped.watch, changed: true, toGuide: false }
+                                    return
+                                end if
                                 if builder <> invalid
                                     m.top.view = stepped.view
                                     continue while
@@ -117,11 +122,13 @@ function builderEnter(opening as object, screen as object, ctx as object, entrie
 end function
 
 ' One press on the builder's pages ({ key, seq }, or the keyboard's { key: "named", text, seq }). { builder (invalid once
-' closed or saved), screen (the list, with the new channel after a save), view (the builder's, while it is open) }.
+' closed or saved), screen (the list, with the new channel after a save), view (the builder's, while it is open), watch (a
+' new channel's ID once saved, or invalid) }.
 function builderPress(before as object, press as object, screen as object, section as object, ctx as object, entries as object) as object
     builder = before
     builderCtx = builderContext(screen, ctx, entries, before.editing)
     editName = invalid
+    watch = invalid
     if press.key = "named"
         text = press.lookup("text")
         if type(text) = "String" or type(text) = "roString" then builder = BuilderNamed(builder, Left(text.trim(), 100))
@@ -138,6 +145,7 @@ function builderPress(before as object, press as object, screen as object, secti
                 if saved.failed = ""
                     screen = saved.screen
                     builder = invalid
+                    if before.editing = invalid then watch = saved.id
                 else
                     builder.message = saved.failed
                 end if
@@ -166,7 +174,7 @@ function builderPress(before as object, press as object, screen as object, secti
     end if
     view = invalid
     if builder <> invalid then view = { ready: true, builder: BuilderView(builder, builderCtx), editName: editName, message: "" }
-    return { builder: builder, screen: screen, view: view }
+    return { builder: builder, screen: screen, view: view, watch: watch }
 end function
 
 ' What the builder's pickers list, or invalid when LineupTask has not made them (no builder then).
@@ -256,7 +264,7 @@ function builderApply(edit as dynamic, screen as object, section as object, ctx 
     if after.panel <> invalid
         if ChannelsRowById(after.rows, after.panel.lookup("id")) = invalid then after.panel = invalid
     end if
-    return { failed: "", screen: after }
+    return { failed: "", screen: after, id: edit.id }
 end function
 
 ' The model's context: the catalog, the lineup the scene shows (its channel IDs, numbers, names and reasons, and the planner's misses),

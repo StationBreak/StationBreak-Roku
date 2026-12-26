@@ -1,0 +1,23 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' "Save and watch" (#67): the new channel is on air only once the lineup is built again, so the tune waits for that.
+
+' What a lineup result does with the wait `watch` ({ id, from }: the new channel, and the one on screen at the save).
+' `playing` is the channel on screen (or invalid), `order` the channels that can be tuned, `channels` the whole lineup.
+' { watch: what still waits (or invalid), channel: the one to tune now (or invalid) }. The wait ends when the viewer has
+' changed channel, or the lineup holds the new one with nothing to air. A lineup without it was built before the save.
+function WatchNewStep(watch as dynamic, playing as dynamic, order as object, channels as object) as object
+    done = { watch: invalid, channel: invalid }
+    if watch = invalid or playing = invalid then return done
+    if playing.id <> watch.from then return done
+    for each candidate in order
+        if candidate.id = watch.id
+            done.channel = candidate
+            return done
+        end if
+    end for
+    for each channel in channels
+        if channel.id = watch.id then return done
+    end for
+    return { watch: watch, channel: invalid }
+end function
