@@ -66,6 +66,7 @@ sub init()
     m.signInCount = 0
     m.afterMessage = "idle"
     m.preset = invalid
+    m.switching = invalid
     m.qc = invalid
     m.qcClock = CreateObject("roTimespan")
     m.qcTimer = m.top.createChild("Timer")
@@ -137,6 +138,40 @@ end sub
 ' "Signed out" is never shown while the token is still stored: when the clear fails a fixed error shows, and the clear is tried again
 ' before the next sign-in (retryClear).
 sub signOut()
+    if forgetSession()
+        askAddress()
+    else
+        showForgetFailed()
+    end if
+end sub
+
+' Fire's Switch user (SignedInViewModel.onSwitchUser): signed out, then the sign-in for the SAME server. The server is asked again (the sign-in needs its name and id), at the stored address only, and the stored
+' cleartext yes still holds, so no found-server screen and no second question. A server that does not answer lands on the server screen with the address filled in.
+sub switchUser()
+    kept = m.session
+    if type(kept) <> "roAssociativeArray"
+        signOut()
+        return
+    end if
+    if not forgetSession()
+        showForgetFailed()
+        return
+    end if
+    m.preset = invalid
+    m.typed = typedAddress(JfAddressBaseUrl(kept.address))
+    m.tried = m.typed
+    m.attempts = [kept.address]
+    m.attemptIndex = 0
+    probe()
+    m.switching = kept
+end sub
+
+sub showForgetFailed()
+    showMessage("This device could not forget the sign-in. It will try again before the next sign-in.", "address")
+end sub
+
+' The part of a sign-out every way out shares. False when the stored session could not be cleared.
+function forgetSession() as boolean
     closeDialog()
     session = m.session
     m.session = invalid
@@ -157,12 +192,8 @@ sub signOut()
             startLogout(revoked.value, forCalls.value)
         end if
     end if
-    if cleared
-        askAddress()
-    else
-        showMessage("This device could not forget the sign-in. It will try again before the next sign-in.", "address")
-    end if
-end sub
+    return cleared
+end function
 
 ' The server no longer accepts the stored sign-in (MainScene.onSessionExpired): signed out, and unlike a viewer's own sign-out the screen says why (Fire's SessionEnded
 ' line) with the address still in the field.
@@ -480,6 +511,7 @@ sub onAddress(text as string)
         return
     end if
     m.tried = text
+    m.switching = invalid
     parsed = JfParseAddress(text)
     if parsed.ok
         m.attempts = JfAddressAttempts(parsed.value)
@@ -524,6 +556,12 @@ sub onProbed(result as object)
     end if
     m.info = result.value
     hideServer()
+    if m.switching <> invalid
+        m.acknowledgement = m.switching.acknowledgement
+        m.switching = invalid
+        chooseSignIn()
+        return
+    end if
     if m.preset = invalid
         showFound()
         return
