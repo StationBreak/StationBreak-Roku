@@ -3999,6 +3999,10 @@ section("4zl2 setup stan art", () => {
       "stan-content.png",
       "stan-lost.png",
       "stan-asleep.png",
+      "stan-blink.png",
+      "stan-awake-talk.png",
+      "stan-content-talk.png",
+      "stan-lost-talk.png",
       "bubble.9.png",
       "bubble-tail.png",
     ].every((file) =>
@@ -4044,7 +4048,7 @@ section("4zl6 stan host wake", () => {
       path.join(staging, "components", "StanArtHost.brs"),
       path.join(root, "tests", "stanarthost.test.brs"),
     ],
-    (ran) => ran === 21,
+    (ran) => ran === 28,
   );
 });
 

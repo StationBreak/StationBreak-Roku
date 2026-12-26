@@ -19,6 +19,13 @@ done
 sed -e 's|rx="12" ry="16" fill="#F3EEE3"/>|rx="12" ry="1.6" fill="#F3EEE3"/>|g' -e 's|<circle cx="[-0-9]*" cy="-13" r="6" fill="#1C1B19"/>||g' "$src/stan-awake.svg" >"$fonts/blink.svg"
 [ "$(grep -o 'ry="1.6"' "$fonts/blink.svg" | wc -l)" = 2 ] && ! grep -q 'cy="-13"' "$fonts/blink.svg" || { echo "stan-awake.svg changed: the eyes were not found" >&2; exit 1; }
 rsvg-convert -w 440 -h 381 "$fonts/blink.svg" -o "$out/stan-blink.png"
+# Talking (Fire's host flips the smile to an O while a new line is up): the moods that talk, each with the O in place of its mouth.
+o='<circle cx="-28" cy="28" r="9" fill="none" stroke="#F3EEE3" stroke-width="6"/>'
+for mood in awake content lost; do
+  sed -E "s@<path d=\"(M-48 22 Q-28 40 -8 22|M-52 18 Q-28 44 -4 18|M-46 32 L-12 26)\"[^>]*/>@$o@" "$src/stan-$mood.svg" >"$fonts/talk.svg"
+  grep -q 'cx="-28" cy="28" r="9"' "$fonts/talk.svg" || { echo "stan-$mood.svg changed: the mouth was not found" >&2; exit 1; }
+  rsvg-convert -w 440 -h 381 "$fonts/talk.svg" -o "$out/stan-$mood-talk.png"
+done
 # Asleep: the study's picture hugs a teddy bear, which Fire's host does not (StanMoods.kt, bear = false), so the bear and the arm around it become a second resting arm.
 arm='<path d="M116 10 Q150 40 128 76" fill="none" stroke="#F3EEE3" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" /><circle cx="126" cy="78" r="12" fill="#F3EEE3"/>'
 sed "s|<circle cx=\"127\" cy=\"36\".*<circle cx=\"158\" cy=\"104\" r=\"12\" fill=\"#F3EEE3\"/>|$arm|" "$src/stan-asleep.svg" >"$fonts/asleep.svg"

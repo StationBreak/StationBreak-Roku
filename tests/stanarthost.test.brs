@@ -25,6 +25,10 @@ sub reset()
     m.lids = { visible: false }
     m.blinkTimer = { control: "", duration: 0 }
     m.blinking = false
+    m.mouth = { uri: "", visible: false }
+    m.talkTimer = { control: "" }
+    m.said = ""
+    m.talkTicks = 0
     m.path = {}
     m.moving = ""
     ' The stand-ins read the test's own clocks: `idle` and `age` are set on them by at().
@@ -74,6 +78,29 @@ sub main()
     m.top.visible = false
     onShown()
     check("hidden, he stops", m.motion.control = "stop" and m.moving = "")
+
+    reset()
+    say("serverIdle")
+    check("a new line starts him talking", m.talkTimer.control = "start" and m.mouth.uri = "pkg:/images/art/stan-awake-talk.png")
+    onTalk()
+    check("his mouth opens", m.mouth.visible)
+    onTalk()
+    check("and closes", not m.mouth.visible)
+    for i = 3 to 12
+        onTalk()
+    end for
+    check("after 1.2 s he stops", m.talkTimer.control = "stop" and not m.mouth.visible)
+    m.talkTimer.control = ""
+    say("serverIdle")
+    check("the same line again says nothing", m.talkTimer.control = "")
+    m.talkTimer.control = ""
+    say("serverTesting")
+    check("busy with the aerial he does not talk", m.talkTimer.control <> "start")
+    say("serverFailed")
+    onTalk()
+    m.top.visible = false
+    onShown()
+    check("hidden, he hushes", m.talkTimer.control = "stop" and not m.mouth.visible)
 
     reset()
     say("serverIdle")
