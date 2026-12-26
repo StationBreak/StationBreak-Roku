@@ -1053,11 +1053,17 @@ sub showBannerRow(withRow as boolean, placeJoined as dynamic)
     m.banner.info = info
 end sub
 
+' Whether the stream is still the channel a flip has moved on from.
+function pictureIsPassed() as boolean
+    if m.channel = invalid or m.air = invalid then return false
+    return m.air.channelId <> m.channel.id
+end function
+
 ' The picture is up: a banner still saying "Tuning in" says "Now", and lingers from here.
 sub bannerPictureUp()
     if m.channel = invalid or m.air = invalid then return
     ' The old channel's picture, still up before a flip settles, is not this banner's.
-    if m.air.channelId <> m.channel.id then return
+    if pictureIsPassed() then return
     bannerTuneOver()
 end sub
 
@@ -1356,7 +1362,8 @@ sub onVideoState()
             m.playStartMs = clockNowMs()
         end if
         reportPlaying()
-        showVideo()
+        ' A flip not settled yet: this picture is the channel passed, so the stand-by card stays until the tune of the chosen one (Fire cancels the old tune on a flip).
+        if not pictureIsPassed() then showVideo()
         bannerPictureUp()
         ' Fire puts the "Programme change" banner up with each stand-in piece.
         if firstPlay and not m.guideOpen
