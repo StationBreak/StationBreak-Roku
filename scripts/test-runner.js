@@ -2156,6 +2156,7 @@ section("4r lineup from snapshot", () => {
       ...lineupCoreFiles.map((name) => staged("core", name)),
       ...schedulerFiles.map((name) => staged("core", name)),
       staged("core", "GapFill"),
+      staged("core", "GroupCollections"),
       staged("core", "StandIn"),
       ...[
         "Season",
@@ -2241,6 +2242,7 @@ section("4n15 draft preview", () => {
       staged("app", "CatalogPicker"),
       staged("core", "DraftRules"),
       staged("core", "GapFill"),
+      staged("core", "GroupCollections"),
       staged("core", "StandIn"),
       ...[
         "Season",
