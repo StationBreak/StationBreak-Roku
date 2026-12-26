@@ -15,6 +15,11 @@ sub init()
     m.blinkTimer = m.top.findNode("blinkTimer")
     m.blinkTimer.observeField("fire", "onBlink")
     m.blinking = false
+    m.mouth = m.top.findNode("mouth")
+    m.talkTimer = m.top.findNode("talkTimer")
+    m.talkTimer.observeField("fire", "onTalk")
+    m.said = ""
+    m.talkTicks = 0
     m.motion = m.top.findNode("motion")
     m.path = m.top.findNode("path")
     m.moving = ""
@@ -30,6 +35,7 @@ sub onCue()
         m.dozeTimer.control = "stop"
         hold()
         blink(false)
+        hush()
         return
     end if
     ' A new cue wakes him; the same one set again does not, even after "" (the sync screen clears him before each update).
@@ -48,6 +54,7 @@ sub onShown()
         m.dozeTimer.control = "stop"
         hold()
         blink(false)
+        hush()
         return
     end if
     m.dozeTimer.control = "start"
@@ -131,6 +138,35 @@ sub blinkAfter(seconds as float)
     m.blinkTimer.control = "start"
 end sub
 
+' Fire's host talks for 1.2 s when a new line is up, flipping the mouth every 0.1 s; not while busy with the aerial or asleep. The same line set again says nothing.
+sub talk(model as object)
+    if model.line = m.said
+        return
+    end if
+    m.said = model.line
+    hush()
+    if model.mood = "tuning"
+        return
+    end if
+    m.mouth.uri = "pkg:/images/art/stan-" + model.mood + "-talk.png"
+    m.talkTicks = 0
+    m.talkTimer.control = "start"
+end sub
+
+sub onTalk()
+    m.talkTicks = m.talkTicks + 1
+    if m.talkTicks >= 12
+        hush()
+        return
+    end if
+    m.mouth.visible = m.talkTicks mod 2 = 1
+end sub
+
+sub hush()
+    m.talkTimer.control = "stop"
+    m.mouth.visible = false
+end sub
+
 sub draw()
     model = StanHostAt(m.model, idleSeconds())
     m.figure.uri = model.file
@@ -141,8 +177,12 @@ sub draw()
     m.tail.visible = says
     m.line.visible = says
     if not says
+        ' Waking says the line afresh.
+        m.said = ""
+        hush()
         return
     end if
+    talk(model)
     ' A Label with no width measures its own text; the bubble is that and Fire's 16 dp at each side, centred over him.
     m.line.width = 0
     m.line.text = model.line
