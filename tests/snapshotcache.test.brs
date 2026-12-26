@@ -187,6 +187,13 @@ sub Main()
     noId.items[0].id = invalid
     check("decode: an item with no id is a miss", SnapshotCacheDecode(SnapshotCacheEncode(key, 1#, noId), key).ok = false)
 
+    ' ---- a walk and a refresh list the same library in different orders (#259)
+    other = rawLibrary()
+    for each list in [other.items, other.series, other.collections]
+        list.reverse()
+    end for
+    check("encode: the order the lists came in does not change the text", SnapshotCacheEncode(key, 1#, other) = SnapshotCacheEncode(key, 1#, rawLibrary()) and other.items[0].id = rawLibrary().items.peek().id)
+
     ' ---- the file
     io = fakeIo()
     check("file: nothing there is a miss", SnapshotCacheFileRead(io, key).why = "Absent")
