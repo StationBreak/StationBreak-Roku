@@ -67,7 +67,11 @@ sub runChannels()
             if msg.getField() = "preview" and builder <> invalid
                 answer = msg.getData()
                 if answer.lookup("seq") = previewSeq and not previewDue
-                    builder = BuilderAnswer(builder, answer)
+                    if builder.step = "loading"
+                        builder = builderSheetOfCopy(builder, answer, screen, ctx, entries)
+                    else
+                        builder = BuilderAnswer(builder, answer)
+                    end if
                     m.top.view = { ready: true, builder: BuilderView(builder, builderContext(screen, ctx, entries, builder.editing)), editName: invalid, message: "" }
                 end if
             end if
@@ -104,7 +108,7 @@ sub runChannels()
                             outcome = ChannelsKey(screen, name, ctx)
                             opening = invalid
                             if outcome.effects.count() = 1 then opening = outcome.effects[0]
-                            if opening <> invalid and (opening.kind = "new" or opening.kind = "edit")
+                            if opening <> invalid and (opening.kind = "new" or opening.kind = "edit" or opening.kind = "copy")
                                 screen = outcome.screen
                                 entered = builderEnter(opening, screen, ctx, entries)
                                 if entered <> invalid
@@ -137,11 +141,19 @@ sub runChannels()
     end while
 end sub
 
+' The channel the free numbers do not count: the one being edited, not the one being copied.
+function builderLeftOut(opening as object) as dynamic
+    if opening.kind = "edit" then return opening.channelId
+    return invalid
+end function
+
 ' Opens the builder for a "new" or "edit" effect: { builder, view }, or invalid when the channel has no rules to edit.
 function builderEnter(opening as object, screen as object, ctx as object, entries as object) as dynamic
-    builderCtx = builderContext(screen, ctx, entries, opening.lookup("channelId"))
+    builderCtx = builderContext(screen, ctx, entries, builderLeftOut(opening))
     if opening.kind = "new"
         builder = BuilderOpen(builderCtx, builderSeed())
+    else if opening.kind = "copy"
+        builder = builderCopyOf(screen, ctx, entries, opening.channelId)
     else
         builder = builderOpenOwn(screen, builderCtx, opening.channelId)
     end if
@@ -170,7 +182,7 @@ function builderPress(before as object, press as object, screen as object, secti
             else if effect.kind = "editName"
                 editName = { text: effect.text, title: effect.title, seq: press.seq }
             else if effect.kind = "save"
-                saved = builderSave(effect.draft, before.editing, screen, section, ctx)
+                saved = builderSave(effect.draft, before.editing, effect.origin, screen, section, ctx)
                 if saved.failed = ""
                     screen = saved.screen
                     builder = invalid
@@ -245,13 +257,16 @@ end function
 
 ' What LineupTask is asked for the builder's preview. A draft without a number previews at the first free one.
 function builderPreviewRequest(builder as object, screen as object, ctx as object, seq as integer) as object
+    if builder.step = "loading" then return { seq: seq, copyOf: builder.copy.key, serverId: m.top.serverId, utcOffsetMinutes: m.top.utcOffsetMinutes }
     number = builder.draft.number
     if number = invalid
         free = BuilderFreeNumbers(builderContext(screen, ctx, {}, builder.editing), builder.draft.tier)
         number = 600
         if free.count() > 0 then number = free[0]
     end if
-    target = { edit: builder.editing <> invalid, previous: builder.rules, adult: false }
+    adult = false
+    if builder.origin <> invalid then adult = builder.origin.adult
+    target = { edit: builder.editing <> invalid, previous: builder.rules, adult: adult }
     return { seq: seq, search: builder.query, draft: builder.draft, number: number, target: target, nowSeconds: m.top.nowSeconds, utcOffsetMinutes: m.top.utcOffsetMinutes }
 end function
 
@@ -279,12 +294,34 @@ function builderOpenOwn(screen as object, builderCtx as object, id as string) as
     return BuilderOpenEdit(builderCtx, id, rules, LineupChannelNumber(channel))
 end function
 
+' The copy of the built-in channel `id`, or invalid when it holds no rules. A kid channel's copy is a Tots one.
+function builderCopyOf(screen as object, ctx as object, entries as object, id as string) as dynamic
+    channel = ChannelsLineupChannel(screen.lineup, id)
+    row = ChannelsRowById(screen.rows, id)
+    if channel = invalid or row = invalid then return invalid
+    key = channel.source.lookup("recipeKey")
+    if key = invalid then return invalid
+    tier = invalid
+    if KidStatusIsKidChannel(channel) then tier = "tots"
+    adult = KidStatusKeyOf(channel.source) = KidStatusAfterHoursKey()
+    return BuilderOpenLoading(builderContext(screen, ctx, entries, invalid), { key: key, name: row.name, tier: tier, adult: adult })
+end function
+
+' The sheet of the copy, at the first free number of its band, once `answer` has the rules.
+function builderSheetOfCopy(builder as object, answer as object, screen as object, ctx as object, entries as object) as object
+    builderCtx = builderContext(screen, ctx, entries, invalid)
+    free = BuilderFreeNumbers(builderCtx, builder.copy.tier)
+    number = invalid
+    if free.count() > 0 then number = free[0]
+    return BuilderCopied(builder, builderCtx, answer.lookup("rulesText"), number, builderSeed())
+end function
+
 ' Saves the draft as a new channel, or over the channel `editing`. As builderApply.
-function builderSave(draft as object, editing as dynamic, screen as object, section as object, ctx as object) as object
+function builderSave(draft as object, editing as dynamic, origin as dynamic, screen as object, section as object, ctx as object) as object
     edit = invalid
     if editing = invalid
         id = "custom:" + LCase(CreateObject("roDeviceInfo").GetRandomUUID())
-        edit = BuilderEdit(draft, id, m.top.utcOffsetMinutes)
+        edit = BuilderEdit(draft, id, m.top.utcOffsetMinutes, origin)
     else
         channel = ChannelsLineupChannel(screen.lineup, editing)
         if channel <> invalid then edit = BuilderReplaceEdit(draft, editing, channel.source.rules, m.top.utcOffsetMinutes)

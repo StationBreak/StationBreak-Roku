@@ -32,7 +32,7 @@ end function
 ' A new channel's screen. `seed` is the channel's (a U64).
 function BuilderOpen(ctx as object, seed as object) as object
     draft = ChannelDraftNew(seed)
-    screen = { step: "sources", draft: draft, opened: draft, tab: "libraries", focus: "tab:libraries", confirm: invalid, resume: invalid, message: "", editing: invalid, rules: invalid, preview: invalid, from: invalid, query: "", found: invalid, typing: "name", leavingOut: false }
+    screen = { step: "sources", draft: draft, opened: draft, tab: "libraries", focus: "tab:libraries", confirm: invalid, resume: invalid, message: "", editing: invalid, rules: invalid, preview: invalid, from: invalid, query: "", found: invalid, typing: "name", leavingOut: false, origin: invalid, copy: invalid }
     free = BuilderFreeNumbers(ctx, invalid)
     if free.count() > 0
         draft = ChannelDraftWith(draft, { number: free[0] })
@@ -57,7 +57,54 @@ function BuilderOpenEdit(ctx as object, id as string, rules as object, number as
         end if
     end for
     draft = ChannelDraftFromRules(rules, number, labels)
-    return { step: "sheet", draft: draft, opened: draft, tab: "libraries", focus: "sheet:name", confirm: invalid, resume: invalid, message: "", editing: id, rules: rules, preview: invalid, from: invalid, query: "", found: invalid, typing: "name", leavingOut: false }
+    return { step: "sheet", draft: draft, opened: draft, tab: "libraries", focus: "sheet:name", confirm: invalid, resume: invalid, message: "", editing: id, rules: rules, preview: invalid, from: invalid, query: "", found: invalid, typing: "name", leavingOut: false, origin: invalid, copy: invalid }
+end function
+
+' The page shown while LineupTask works out the built-in's rules. `copy` is { key (its recipe), name, tier, adult }.
+function BuilderOpenLoading(ctx as object, copy as object) as object
+    screen = BuilderOpen(ctx, invalid)
+    screen.step = "loading"
+    screen.focus = "loading"
+    screen.copy = copy
+    return screen
+end function
+
+' The loading page's sheet once LineupTask's answer has the rules as `text`.
+function BuilderCopied(before as object, ctx as object, text as dynamic, number as dynamic, seed as object) as object
+    ' An answer without rules (the library could not be read) has no text.
+    if text = invalid then text = ""
+    read = RulesReadText(text)
+    if read.rules = invalid
+        screen = {}
+        screen.append(before)
+        screen.message = "This channel can't be copied right now"
+        return screen
+    end if
+    return BuilderOpenCopy(ctx, read.rules, before.copy.name, before.copy.tier, number, before.copy.adult, seed)
+end function
+
+' "Copy to customise" (Fire's openedCopy): the sheet of a new channel made from the built-in whose stored rules are
+' `rules`, named `name`, at `number`. `tier` is the family tier a kid channel's copy takes (invalid: grown-up) and
+' `adult` marks a copy of an adult one. Saving adds a channel; the built-in stays.
+function BuilderOpenCopy(ctx as object, rules as object, name as string, tier as dynamic, number as dynamic, adult as boolean, seed as object) as object
+    fresh = {}
+    fresh.append(rules)
+    fresh.seed = seed
+    fresh.seedText = invalid
+    screen = BuilderOpenEdit(ctx, "", fresh, number)
+    draft = ChannelDraftWith(screen.draft, { name: name })
+    if draft.kept <> invalid then draft.kept = ChannelDraftWith(draft.kept, { fromName: name })
+    screen.draft = ChannelDraftWithTier(draft, tier, number)
+    screen.opened = screen.draft
+    screen.editing = invalid
+    screen.rules = rules
+    screen.origin = { rules: rules, adult: adult }
+    return screen
+end function
+
+' Whether the pages are reached from the sheet (an edit or a copy) and not step by step.
+function BuilderOnSheet(screen as object) as boolean
+    return screen.editing <> invalid or screen.origin <> invalid
 end function
 
 ' The rows of the sheet, top to bottom. Reshuffle is for a Shuffle with nothing unsaved.
@@ -69,7 +116,7 @@ function BuilderSheetRows(screen as object) as object
     if order <> invalid
         if order = "shuffle" and not BuilderChanged(screen) then rows.push("reshuffle")
     end if
-    rows.push("delete")
+    if screen.editing <> invalid then rows.push("delete")
     return rows
 end function
 
@@ -187,6 +234,8 @@ function BuilderKey(before as object, key as string, ctx as object) as object
         BuilderSheetKey(screen, key, ctx, out.effects)
     else if screen.step = "narrow"
         BuilderNarrowKey(screen, key, ctx)
+    else if screen.step = "loading"
+        ' Only Back does anything until the rules are here.
     else
         BuilderNameKey(screen, key, ctx, out.effects)
     end if
@@ -213,7 +262,7 @@ sub BuilderBack(screen as object, effects as object)
     else if screen.step = "narrow"
         screen.step = screen.from
         screen.focus = screen.from + ":narrow"
-    else if screen.step = "sources" and screen.editing <> invalid
+    else if screen.step = "sources" and BuilderOnSheet(screen)
         screen.step = "sheet"
         screen.focus = "sheet:sources"
     else if screen.step = "name"
@@ -296,7 +345,7 @@ sub BuilderSourcesKey(screen as object, key as string, ctx as object, effects as
     else if key = "OK" and screen.leavingOut
         BuilderStopLeavingOut(screen)
     else if key = "OK" and ChannelDraftHasPool(screen.draft)
-        if screen.editing <> invalid
+        if BuilderOnSheet(screen)
             screen.step = "sheet"
             screen.focus = "sheet:sources"
         else
@@ -421,7 +470,7 @@ end sub
 sub BuilderTrySave(screen as object, effects as object)
     problem = ChannelDraftProblem(screen.draft)
     if problem = invalid
-        effects.push({ kind: "save", draft: screen.draft })
+        effects.push({ kind: "save", draft: screen.draft, origin: screen.origin })
     else
         screen.message = BuilderProblemText(problem)
     end if
@@ -763,8 +812,10 @@ function BuilderProblemText(problem as string) as string
 end function
 
 ' The addCustom edit (LineupEdits.bs) that saves `draft` as the channel `id`, or invalid when no rules can be made of it.
-function BuilderEdit(draft as object, id as string, utcOffsetMinutes as integer) as dynamic
-    rules = DraftRulesFor(draft, utcOffsetMinutes, { edit: false, previous: invalid, adult: false }, false)
+function BuilderEdit(draft as object, id as string, utcOffsetMinutes as integer, origin = invalid as dynamic) as dynamic
+    target = { edit: false, previous: invalid, adult: false }
+    if origin <> invalid then target = { edit: false, previous: origin.rules, adult: origin.adult }
+    rules = DraftRulesFor(draft, utcOffsetMinutes, target, false)
     if rules = invalid then return invalid
     return { kind: "addCustom", id: id, rules: rules, number: draft.number, band: BuilderBand(draft.tier) }
 end function
@@ -813,6 +864,7 @@ end function
 ' Everything of the draft that changes what airs, as text; "" while it has nothing to choose from.
 function BuilderPreviewKey(screen as object) as string
     draft = screen.draft
+    if screen.step = "loading" then return "copy:" + screen.copy.key
     if not ChannelDraftHasPool(draft) and screen.query = "" then return ""
     parts = [screen.query, BuilderFiltersText(draft.filters), BuilderSourcesText(draft.leaveOut)]
     for each source in draft.sources
@@ -853,14 +905,17 @@ function BuilderView(screen as object, ctx as object) as object
     steps = { sources: "Sources", play: "How it plays", name: "Name and number", narrow: "Only include" }
     heading = "New channel"
     if screen.editing <> invalid then heading = "Edit channel"
+    if screen.origin <> invalid or screen.step = "loading" then heading = "Copy to customise"
     if screen.leavingOut
         heading = heading + "  " + Chr(183) + "  Leave out"
-    else if screen.step <> "sheet"
+    else if screen.step <> "sheet" and screen.step <> "loading"
         heading = heading + "  " + Chr(183) + "  " + steps[screen.step]
     end if
     view = { heading: heading, tabs: [], rows: [], button: invalid, note: "", preview: "", question: invalid }
     if ChannelDraftHasPool(draft) then view.preview = BuilderPreviewText(screen.preview)
-    if screen.step = "sheet"
+    if screen.step = "loading"
+        view.note = "Loading" + Chr(8230)
+    else if screen.step = "sheet"
         BuilderViewSheet(view, screen)
     else if screen.step = "sources"
         BuilderViewSources(view, screen, ctx)
@@ -875,12 +930,15 @@ function BuilderView(screen as object, ctx as object) as object
         view.rows.push(BuilderRow("Number", number, screen.focus = "name:number"))
         view.button = { text: "Save and watch", focus: screen.focus = "name:save", dim: false }
     end if
+    if screen.step = "sheet" and draft.kept <> invalid
+        if draft.kept.fromName <> invalid then view.note = "Kept from " + draft.kept.fromName
+    end if
     if screen.message <> "" then view.note = screen.message
     if screen.confirm <> invalid
         question = { title: "Leave without saving?", choices: ["Leave", "Keep building"] }
         if screen.confirm = "familyOff" then question = { title: "This channel will no longer be held to kids content", choices: ["Turn off", "Keep it on"] }
         if screen.confirm = "delete" then question = { title: "Delete " + screen.opened.name + "?", choices: ["Delete", "Cancel"] }
-        if screen.confirm = "leave" and screen.editing <> invalid then question.choices[1] = "Keep editing"
+        if screen.confirm = "leave" and BuilderOnSheet(screen) then question.choices[1] = "Keep editing"
         question.choice = 1
         if screen.focus = "choice:0" then question.choice = 0
         view.question = question
