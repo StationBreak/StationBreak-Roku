@@ -126,6 +126,8 @@ end sub
 
 sub blinkAfter(seconds as float)
     m.blinkTimer.duration = seconds
+    ' Stopped first: a Timer that has fired may still read "start", and writing the same value might not arm it again.
+    m.blinkTimer.control = "stop"
     m.blinkTimer.control = "start"
 end sub
 
