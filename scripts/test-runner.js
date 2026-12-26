@@ -2362,7 +2362,7 @@ section("4n17 builder flow", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 27 &&
+      ran >= 39 &&
       !out.includes("FAIL");
     record(
       "builder flow",
