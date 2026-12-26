@@ -32,7 +32,7 @@ end function
 ' A new channel's screen. `seed` is the channel's (a U64).
 function BuilderOpen(ctx as object, seed as object) as object
     draft = ChannelDraftNew(seed)
-    screen = { step: "sources", draft: draft, opened: draft, tab: "libraries", focus: "tab:libraries", confirm: invalid, resume: invalid, message: "", editing: invalid, rules: invalid, preview: invalid, from: invalid, query: "", found: invalid, typing: "name" }
+    screen = { step: "sources", draft: draft, opened: draft, tab: "libraries", focus: "tab:libraries", confirm: invalid, resume: invalid, message: "", editing: invalid, rules: invalid, preview: invalid, from: invalid, query: "", found: invalid, typing: "name", leavingOut: false }
     free = BuilderFreeNumbers(ctx, invalid)
     if free.count() > 0
         draft = ChannelDraftWith(draft, { number: free[0] })
@@ -57,7 +57,7 @@ function BuilderOpenEdit(ctx as object, id as string, rules as object, number as
         end if
     end for
     draft = ChannelDraftFromRules(rules, number, labels)
-    return { step: "sheet", draft: draft, opened: draft, tab: "libraries", focus: "sheet:name", confirm: invalid, resume: invalid, message: "", editing: id, rules: rules, preview: invalid, from: invalid, query: "", found: invalid, typing: "name" }
+    return { step: "sheet", draft: draft, opened: draft, tab: "libraries", focus: "sheet:name", confirm: invalid, resume: invalid, message: "", editing: id, rules: rules, preview: invalid, from: invalid, query: "", found: invalid, typing: "name", leavingOut: false }
 end function
 
 ' The rows of the sheet, top to bottom. Reshuffle is for a Shuffle with nothing unsaved.
@@ -85,12 +85,13 @@ end function
 ' "Shows and films": the search, then what is picked, then what the search found and is not picked.
 function BuilderTitleEntries(screen as object) as object
     out = [{ key: "search", kind: "search", label: "Search by name", year: invalid }]
-    for each source in screen.draft.sources
+    chosen = BuilderChosen(screen)
+    for each source in chosen.sources
         if source.kind = "show" or source.kind = "pick" then out.push({ key: source.key, kind: source.kind, label: source.label, year: invalid })
     end for
     if screen.found <> invalid
         for each hit in screen.found
-            if not BuilderTicked(screen.draft, hit) then out.push(hit)
+            if not BuilderTicked(chosen, hit) then out.push(hit)
         end for
     end if
     return out
@@ -110,6 +111,12 @@ function BuilderSameSource(a as object, b as object) as boolean
         return RulesStrEq(NameFoldAscii(a.key), NameFoldAscii(b.key))
     end if
     return RulesStrEq(a.key, b.key)
+end function
+
+' What the pickers tick: the channel's sources, or, while leaving out, what it leaves out (as { sources }).
+function BuilderChosen(screen as object) as object
+    if screen.leavingOut then return { sources: screen.draft.leaveOut }
+    return { sources: screen.draft.sources }
 end function
 
 function BuilderTicked(draft as object, source as object) as boolean
@@ -135,7 +142,7 @@ end function
 function BuilderChanged(screen as object) as boolean
     a = screen.draft
     b = screen.opened
-    if BuilderFiltersText(a.filters) <> BuilderFiltersText(b.filters) then return true
+    if BuilderFiltersText(a.filters) <> BuilderFiltersText(b.filters) or BuilderSourcesText(a.leaveOut) <> BuilderSourcesText(b.leaveOut) then return true
     if screen.editing <> invalid
         if a.sources.count() <> b.sources.count() then return true
         for each source in a.sources
@@ -201,6 +208,8 @@ end sub
 sub BuilderBack(screen as object, effects as object)
     if screen.confirm <> invalid
         BuilderDismiss(screen)
+    else if screen.step = "sources" and screen.leavingOut
+        BuilderStopLeavingOut(screen)
     else if screen.step = "narrow"
         screen.step = screen.from
         screen.focus = screen.from + ":narrow"
@@ -284,6 +293,8 @@ sub BuilderSourcesKey(screen as object, key as string, ctx as object, effects as
         screen.focus = "entry:" + entries[entries.count() - 1].key
     else if key = "up" or key = "left"
         screen.focus = "tab:" + screen.tab
+    else if key = "OK" and screen.leavingOut
+        BuilderStopLeavingOut(screen)
     else if key = "OK" and ChannelDraftHasPool(screen.draft)
         if screen.editing <> invalid
             screen.step = "sheet"
@@ -295,13 +306,22 @@ sub BuilderSourcesKey(screen as object, key as string, ctx as object, effects as
     end if
 end sub
 
+sub BuilderStopLeavingOut(screen as object)
+    screen.leavingOut = false
+    screen.step = "narrow"
+    screen.focus = "narrow:leaveOut"
+end sub
+
 sub BuilderToggle(screen as object, source as object)
     kept = []
-    for each chosen in screen.draft.sources
+    list = BuilderChosen(screen).sources
+    for each chosen in list
         if not BuilderSameSource(chosen, source) then kept.push(chosen)
     end for
-    if kept.count() = screen.draft.sources.count() then kept.push(source)
-    screen.draft = ChannelDraftWith(screen.draft, { sources: kept })
+    if kept.count() = list.count() then kept.push(source)
+    change = { sources: kept }
+    if screen.leavingOut then change = { leaveOut: kept }
+    screen.draft = ChannelDraftWith(screen.draft, change)
 end sub
 
 sub BuilderPlayKey(screen as object, key as string, ctx as object)
@@ -410,7 +430,7 @@ end sub
 ' ---- "Only include" (Fire's narrow-down rows) ----
 
 function BuilderNarrowRows(ctx as object) as object
-    rows = ["years", "runtime", "only", "rating"]
+    rows = ["years", "runtime", "only", "rating", "leaveOut"]
     genres = ctx.entries.lookup("genres")
     if type(genres) = "roArray"
         for each genre in genres
@@ -439,6 +459,12 @@ sub BuilderNarrowKey(screen as object, key as string, ctx as object)
             screen.focus = "next"
         else
             screen.focus = "narrow:" + rows[at + 1]
+        end if
+    else if row = "leaveOut"
+        if key = "OK"
+            screen.leavingOut = true
+            screen.step = "sources"
+            screen.focus = "tab:" + screen.tab
         end if
     else if Left(row, 6) = "genre:"
         if key = "OK" then BuilderToggleGenre(screen, Mid(row, 7))
@@ -536,6 +562,16 @@ function BuilderText(value as dynamic) as string
     return value.toStr()
 end function
 
+' The sources as text, in any order.
+function BuilderSourcesText(sources as object) as string
+    parts = []
+    for each source in sources
+        parts.push(source.kind + ":" + source.key)
+    end for
+    parts.sort()
+    return parts.join(",")
+end function
+
 function BuilderFiltersText(filters as object) as string
     parts = [filters.genres.join(",")]
     for each value in [filters.yearFrom, filters.yearTo, filters.minMinutes, filters.maxMinutes, filters.only, filters.maxRating]
@@ -567,8 +603,9 @@ function BuilderFilterRow(filters as object, row as string, focused as boolean) 
 end function
 
 ' The "Only include" row on the pages before it: how many of its rows are set.
-function BuilderNarrowRow(filters as object, focused as boolean) as object
-    count = filters.genres.count()
+function BuilderNarrowRow(draft as object, focused as boolean) as object
+    filters = draft.filters
+    count = filters.genres.count() + draft.leaveOut.count()
     for each value in [filters.yearFrom, filters.minMinutes, filters.only, filters.maxRating]
         if value <> invalid then count = count + 1
     end for
@@ -592,6 +629,10 @@ sub BuilderViewNarrow(view as object, screen as object, ctx as object)
                 if RulesStrEq(genre, Mid(row, 7)) then value = "Selected"
             end for
             view.rows.push(BuilderRow("Genre: " + Mid(row, 7), value, focused))
+        else if row = "leaveOut"
+            value = "Nothing"
+            if screen.draft.leaveOut.count() > 0 then value = screen.draft.leaveOut.count().toStr() + " picked"
+            view.rows.push(BuilderRow("Leave out", value, focused))
         else
             view.rows.push(BuilderFilterRow(screen.draft.filters, row, focused))
         end if
@@ -758,20 +799,22 @@ end function
 
 ' `draft` with the names LineupTask gave for its picked titles (a stored channel holds only their ids).
 function BuilderRelabel(draft as object, names as object) as object
-    sources = []
-    for each source in draft.sources
-        name = names.lookup(source.key)
-        if (source.kind = "show" or source.kind = "pick") and name <> invalid then source = ChannelDraftWith(source, { label: name })
-        sources.push(source)
+    change = { sources: [], leaveOut: [] }
+    for each list in change
+        for each source in draft[list]
+            name = names.lookup(source.key)
+            if (source.kind = "show" or source.kind = "pick") and name <> invalid then source = ChannelDraftWith(source, { label: name })
+            change[list].push(source)
+        end for
     end for
-    return ChannelDraftWith(draft, { sources: sources })
+    return ChannelDraftWith(draft, change)
 end function
 
 ' Everything of the draft that changes what airs, as text; "" while it has nothing to choose from.
 function BuilderPreviewKey(screen as object) as string
     draft = screen.draft
     if not ChannelDraftHasPool(draft) and screen.query = "" then return ""
-    parts = [screen.query, BuilderFiltersText(draft.filters)]
+    parts = [screen.query, BuilderFiltersText(draft.filters), BuilderSourcesText(draft.leaveOut)]
     for each source in draft.sources
         parts.push(source.kind + ":" + source.key)
     end for
@@ -810,7 +853,11 @@ function BuilderView(screen as object, ctx as object) as object
     steps = { sources: "Sources", play: "How it plays", name: "Name and number", narrow: "Only include" }
     heading = "New channel"
     if screen.editing <> invalid then heading = "Edit channel"
-    if screen.step <> "sheet" then heading = heading + "  " + Chr(183) + "  " + steps[screen.step]
+    if screen.leavingOut
+        heading = heading + "  " + Chr(183) + "  Leave out"
+    else if screen.step <> "sheet"
+        heading = heading + "  " + Chr(183) + "  " + steps[screen.step]
+    end if
     view = { heading: heading, tabs: [], rows: [], button: invalid, note: "", preview: "", question: invalid }
     if ChannelDraftHasPool(draft) then view.preview = BuilderPreviewText(screen.preview)
     if screen.step = "sheet"
@@ -855,8 +902,9 @@ sub BuilderViewSources(view as object, screen as object, ctx as object)
     for i = shown.first to shown.last
         value = ""
         if entries[i].lookup("kind") <> "search"
-            if BuilderTicked(screen.draft, BuilderSource(screen.tab, entries[i]))
+            if BuilderTicked(BuilderChosen(screen), BuilderSource(screen.tab, entries[i]))
                 value = "Selected"
+                if screen.leavingOut then value = "Left out"
             else if entries[i].lookup("year") <> invalid
                 value = entries[i].year.toStr()
             end if
@@ -865,6 +913,7 @@ sub BuilderViewSources(view as object, screen as object, ctx as object)
     end for
     ready = ChannelDraftHasPool(screen.draft)
     view.button = { text: "Next", focus: screen.focus = "next", dim: not ready }
+    if screen.leavingOut then view.button = { text: "Done", focus: screen.focus = "next", dim: false }
     if screen.tab = "titles" and screen.query <> "" and (screen.found = invalid or screen.found.count() = 0)
         view.note = "Searching" + Chr(8230)
         if screen.found <> invalid then view.note = "No shows or films match " + Chr(34) + screen.query + Chr(34)
@@ -872,7 +921,7 @@ sub BuilderViewSources(view as object, screen as object, ctx as object)
     else if entries.count() = 0
         view.note = "Nothing here yet"
         if type(ctx.entries.lookup(screen.tab)) <> "roArray" then view.note = "This list can't be read right now"
-    else if not ready
+    else if not ready and not screen.leavingOut
         view.note = "Choose at least one source to continue."
     end if
 end sub
@@ -907,7 +956,7 @@ sub BuilderViewSheet(view as object, screen as object)
             if row = "name" or row = "sources" or row = "number" then value = values[row]
             view.rows.push(BuilderRow(words[row], value, focused))
         else if row = "narrow"
-            view.rows.push(BuilderNarrowRow(draft.filters, focused))
+            view.rows.push(BuilderNarrowRow(draft, focused))
         else
             view.rows.push(BuilderPlayRow(draft, row, focused))
         end if
@@ -941,7 +990,7 @@ sub BuilderViewPlay(view as object, screen as object)
     for each row in BuilderPlayRows(draft)
         view.rows.push(BuilderPlayRow(draft, row, screen.focus = "play:" + row))
     end for
-    view.rows.push(BuilderNarrowRow(draft.filters, screen.focus = "play:narrow"))
+    view.rows.push(BuilderNarrowRow(draft, screen.focus = "play:narrow"))
     if draft.order <> invalid then view.note = hints[draft.order]
     view.button = { text: "Next", focus: screen.focus = "next", dim: false }
 end sub

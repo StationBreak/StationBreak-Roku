@@ -75,5 +75,10 @@ sub main()
         if hit.key = film.id and hit.kind = "pick" then found = true
     end for
     check("a search by a film's name finds it", found)
+    ' What is left out wins over what is picked, and its title is named.
+    without = ChannelDraftWith(drama, { leaveOut: [{ kind: "genre", key: "Drama", label: "Drama" }] })
+    emptied = DraftPreviewAnswer({ seq: 7, draft: without, number: 650, target: target, nowSeconds: 1762658220, utcOffsetMinutes: -300 }, snapshot, catalog)
+    check("leaving the picked genre out leaves nothing", emptied.state = "nothingFits")
+    check("a left-out film is named", DraftPreviewNames({ sources: [], leaveOut: [{ kind: "pick", key: film.id }] }, snapshot)[film.id] = film.name)
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

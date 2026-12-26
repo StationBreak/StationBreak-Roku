@@ -98,7 +98,10 @@ end function
 function DraftPreviewNames(draft as object, snapshot as object) as object
     wanted = {}
     wanted.setModeCaseSensitive()
-    for each source in draft.sources
+    all = []
+    all.append(draft.sources)
+    if draft.leaveOut <> invalid then all.append(draft.leaveOut)
+    for each source in all
         if source.kind = "show" or source.kind = "pick" then wanted[source.key] = source.kind
     end for
     names = {}

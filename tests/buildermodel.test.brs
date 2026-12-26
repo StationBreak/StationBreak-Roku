@@ -141,7 +141,7 @@ sub main()
     rated = press(narrow, ["down", "down", "down", "left"]).screen
     check("a grown-up channel starts at any and steps down", rated.draft.filters.maxRating <> invalid)
     check("and up again to any", press(rated, ["right"]).screen.draft.filters.maxRating = invalid)
-    genre = press(narrow, ["down", "down", "down", "down", "OK"]).screen
+    genre = press(narrow, ["down", "down", "down", "down", "down", "OK"]).screen
     check("a genre ticks", genre.draft.filters.genres.count() = 1)
     check("and unticks", press(genre, ["OK"]).screen.draft.filters.genres.count() = 0)
     check("the preview follows the filters", BuilderPreviewKey(genre) <> BuilderPreviewKey(narrow))
@@ -177,6 +177,25 @@ sub main()
     check("an old search's answer is not shown", BuilderAnswer(searching, { search: "Dx", hits: [], state: "" }).found = invalid)
     relabelled = BuilderAnswer(picked, { names: { i1: "Dune (1984)" }, state: "" })
     check("a picked title takes the library's name", relabelled.draft.sources[0].label = "Dune (1984)")
+
+    ' Leaving out.
+    atRow = press(narrow, ["down", "down", "down", "down"]).screen
+    leaving = press(atRow, ["OK"]).screen
+    check("Leave out opens the pickers", leaving.leavingOut and leaving.step = "sources" and Instr(1, BuilderView(leaving, m.ctx).heading, "Leave out") > 0)
+    entry = press(leaving, ["right", "OK"]).screen
+    check("a tick there is left out, not added", entry.draft.leaveOut.count() = 1 and entry.draft.sources.count() = leaving.draft.sources.count() and BuilderView(entry, m.ctx).rows[0].value = "Left out")
+    back = press(entry, ["back"]).screen
+    check("back returns to its row", not back.leavingOut and back.focus = "narrow:leaveOut")
+    check("what is left out redoes the preview", BuilderPreviewKey(back) <> BuilderPreviewKey(atRow))
+
+    opened = BuilderOpenEdit(m.ctx, "custom:x", stored, 600)
+    left = {}
+    left.append(opened)
+    left.draft = ChannelDraftWith(opened.draft, { leaveOut: [{ kind: "pick", key: "i9", label: "i9" }] })
+    check("leaving out alone is a change to the edited channel", BuilderChanged(left))
+    check("a left-out title takes the library\'s name", BuilderAnswer(left, { names: { i9: "Heat" }, state: "" }).draft.leaveOut[0].label = "Heat")
+    both = press(entry, []).screen
+    check("a source can be both picked and left out, as in Fire", both.draft.sources.count() = 1 and both.draft.leaveOut.count() = 1)
 
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub
