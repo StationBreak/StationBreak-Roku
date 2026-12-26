@@ -37,7 +37,12 @@ sub main()
     m.total = 0
     m.failed = 0
     m.top = fakeNode()
-    m.top.nodes = { signOff: fakeNode(), clock: fakeNode(), clockTick: fakeNode(), blocks: fakeNode(), blockTick: fakeNode() }
+    m.top.nodes = { signOff: fakeNode(), clock: fakeNode(), clockTick: fakeNode(), blocks: fakeNode(), blockTick: fakeNode(), zs: fakeNode(), drift: fakeNode() }
+    for i = 0 to 2
+        for each part in ["Path", "Size", "Fade"]
+            m.top.nodes["z" + i.toStr() + part] = fakeNode()
+        end for
+    end for
     m.top.findNode = function(id)
         return m.nodes[id]
     end function
@@ -54,6 +59,8 @@ sub main()
         m.blocks.items.push({ uri: "" })
     end for
     m.blockTick = { control: "" }
+    m.zs = { visible: false }
+    m.drift = { control: "" }
     m.now = { log: [], mark: sub()
             m.log.push("mark")
         end sub, toLocalTime: sub()
@@ -85,6 +92,13 @@ sub main()
     m.top.art = "off-air"
     onFrame()
     check("another picture has no blocks", not m.blocks.visible and m.blockTick.control = "stop")
+    check("off air the Zs drift", m.zs.visible and m.drift.control = "start")
+    frame(true, 640)
+    check("in the corner window too, shrunk with the picture", m.zs.visible and abs(m.zs.scale[0] - 0.3333) < 0.001)
+    frame(false, 1920)
+    check("hidden, they stop", not m.zs.visible and m.drift.control = "stop")
+    z = StanOffAirZ(0)
+    check("they start by the sleeper's head, turned with him", abs(z.places[0][0] - 766.2) < 1 and abs(z.places[0][1] - 317.3) < 1)
     m.top.art = "tuning"
     frame(true, 640)
     check("nor has the guide's corner window", not m.blocks.visible)

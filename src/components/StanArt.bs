@@ -14,6 +14,18 @@ sub init()
     m.blockTick = m.top.findNode("blockTick")
     m.blockTick.observeField("fire", "onBlockTick")
     m.blockStep = 0
+    m.zs = m.top.findNode("zs")
+    m.drift = m.top.findNode("drift")
+    m.drifting = false
+    for i = 0 to 2
+        z = StanOffAirZ(i)
+        name = "z" + i.toStr()
+        for each part in [["Path", z.places], ["Size", z.scales], ["Fade", z.fades]]
+            node = m.top.findNode(name + part[0])
+            node.key = z.keys
+            node.keyValue = part[1]
+        end for
+    end for
 end sub
 
 ' The sign-off and the time belong to the full screen only (Fire's `full`): in the guide's corner window they would sit outside the picture. The time is read only while it shows.
@@ -22,12 +34,30 @@ sub onFrame()
     m.signOff.visible = full
     m.clock.visible = full
     countBlocks(full and m.top.art = "tuning")
+    snore(m.top.visible and m.top.art = "off-air")
     if not full
         m.clockTick.control = "stop"
         return
     end if
     showTime()
     m.clockTick.control = "start"
+end sub
+
+' The Zs, in the full picture and the corner window alike: their places are on the 1920 wide picture, so they shrink with it. A redraw leaves them running.
+sub snore(on as boolean)
+    if on
+        m.zs.scale = [m.top.width / 1920, m.top.width / 1920]
+    end if
+    if on = m.drifting
+        return
+    end if
+    m.drifting = on
+    m.zs.visible = on
+    if on
+        m.drift.control = "start"
+    else
+        m.drift.control = "stop"
+    end if
 end sub
 
 ' The device's own time in its own short form (Fire: DateFormat.getTimeFormat). ToLocalTime moves the value each time it is called, so it is marked again first.
@@ -75,3 +105,21 @@ sub onArt()
     end if
     onFrame()
 end sub
+
+' The off-air Zs, one of three (0 to 2), on the 1920 x 1080 picture: Fire draws its sleeper at (560, 606), turned 4 degrees and 1.72 times his own size (StanScenes.kt offAir). { keys, places, scales, fades };
+' places are each Z's baseline start, above which its 96 x 117 picture reaches 110 px.
+function StanOffAirZ(index as integer) as object
+    drift = StanZPhases(index)
+    path = { keys: drift.keys, places: [], scales: [], fades: [] }
+    c = cos(4 * 3.14159265 / 180)
+    s = sin(4 * 3.14159265 / 180)
+    for each phase in drift.phases
+        x = 112 + phase * 110
+        y = -112 - phase * 150
+        path.places.push([560 + 1.72 * (c * x - s * y), 606 + 1.72 * (s * x + c * y) - 110])
+        size = (34 + phase * 50) / 84
+        path.scales.push([size, size])
+        path.fades.push(sin(3.14159265 * phase))
+    end for
+    return path
+end function

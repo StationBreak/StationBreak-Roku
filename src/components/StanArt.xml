@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
     One stand-by screen's art (#261, ui/StanScreens.bs): a Poster that shows Fire's picture without its copy, src/images/stan/<art>_fhd.png. The only input is `art`, one of the four names
-    StanArtFile accepts; any other name shows nothing. At the full screen (1920 wide) it also draws Fire's sign-off, bottom left, and the time, bottom right, as children; the guide's corner window has neither. The full `tuning` picture also has Fire's seven standby blocks, counting up. The 1080p picture is used at every size (the channel's UI is FHD; Roku scales a Poster). Nothing is ever printed.
+    StanArtFile accepts; any other name shows nothing. At the full screen (1920 wide) it also draws Fire's sign-off, bottom left, and the time, bottom right, as children; the guide's corner window has neither. The full `tuning` picture also has Fire's seven standby blocks, counting up. The off-air picture has Fire's Zs drifting up, at any size. The 1080p picture is used at every size (the channel's UI is FHD; Roku scales a Poster). Nothing is ever printed.
 -->
 <component name="StanArt" extends="Poster">
     <interface>
@@ -9,6 +9,8 @@
     </interface>
     <script type="text/brightscript" uri="pkg:/components/StanArt.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/StanScreens.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/StanHostCopy.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/WelcomeCopy.bs" />
     <children>
         <Label id="signOff" translation="[96, 946]" width="800" height="64" color="0xF3EEE3FF" vertAlign="bottom" visible="false">
             <Font role="font" uri="pkg:/fonts/Ranchers-Regular.ttf" size="44" />
@@ -27,5 +29,22 @@
             <Poster translation="[1303, 815]" width="33" height="33" />
         </Group>
         <Timer id="blockTick" duration="0.45" repeat="true" />
+        <!-- The off-air sleeper's Zs, drawn over the picture and scaled with it. -->
+        <Group id="zs" visible="false">
+            <Poster id="z0" uri="pkg:/images/stan/z.png" width="96" height="117" scaleRotateCenter="[0, 110]" rotation="-0.07" />
+            <Poster id="z1" uri="pkg:/images/stan/z.png" width="96" height="117" scaleRotateCenter="[0, 110]" rotation="-0.07" />
+            <Poster id="z2" uri="pkg:/images/stan/z.png" width="96" height="117" scaleRotateCenter="[0, 110]" rotation="-0.07" />
+        </Group>
+        <Animation id="drift" duration="3.6" repeat="true" easeFunction="linear">
+            <Vector2DFieldInterpolator id="z0Path" fieldToInterp="z0.translation" />
+            <Vector2DFieldInterpolator id="z0Size" fieldToInterp="z0.scale" />
+            <FloatFieldInterpolator id="z0Fade" fieldToInterp="z0.opacity" />
+            <Vector2DFieldInterpolator id="z1Path" fieldToInterp="z1.translation" />
+            <Vector2DFieldInterpolator id="z1Size" fieldToInterp="z1.scale" />
+            <FloatFieldInterpolator id="z1Fade" fieldToInterp="z1.opacity" />
+            <Vector2DFieldInterpolator id="z2Path" fieldToInterp="z2.translation" />
+            <Vector2DFieldInterpolator id="z2Size" fieldToInterp="z2.scale" />
+            <FloatFieldInterpolator id="z2Fade" fieldToInterp="z2.opacity" />
+        </Animation>
     </children>
 </component>
