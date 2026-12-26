@@ -32,7 +32,7 @@ end function
 ' A new channel's screen. `seed` is the channel's (a U64).
 function BuilderOpen(ctx as object, seed as object) as object
     draft = ChannelDraftNew(seed)
-    screen = { step: "sources", draft: draft, opened: draft, tab: "libraries", focus: "tab:libraries", confirm: invalid, resume: invalid, message: "", editing: invalid }
+    screen = { step: "sources", draft: draft, opened: draft, tab: "libraries", focus: "tab:libraries", confirm: invalid, resume: invalid, message: "", editing: invalid, rules: invalid, preview: invalid }
     free = BuilderFreeNumbers(ctx, invalid)
     if free.count() > 0
         draft = ChannelDraftWith(draft, { number: free[0] })
@@ -57,7 +57,7 @@ function BuilderOpenEdit(ctx as object, id as string, rules as object, number as
         end if
     end for
     draft = ChannelDraftFromRules(rules, number, labels)
-    return { step: "sheet", draft: draft, opened: draft, tab: "libraries", focus: "sheet:name", confirm: invalid, resume: invalid, message: "", editing: id }
+    return { step: "sheet", draft: draft, opened: draft, tab: "libraries", focus: "sheet:name", confirm: invalid, resume: invalid, message: "", editing: id, rules: rules, preview: invalid }
 end function
 
 ' The rows of the sheet, top to bottom. Reshuffle is for a Shuffle with nothing unsaved.
@@ -498,6 +498,35 @@ function BuilderReplaceEdit(draft as object, id as string, previous as object, u
     return { kind: "replaceCustom", id: id, rules: rules, number: draft.number, swapWith: invalid, band: BuilderBand(draft.tier) }
 end function
 
+' Everything of the draft that changes what airs, as text; "" while it has nothing to choose from.
+function BuilderPreviewKey(screen as object) as string
+    draft = screen.draft
+    if not ChannelDraftHasPool(draft) then return ""
+    parts = []
+    for each source in draft.sources
+        parts.push(source.kind + ":" + source.key)
+    end for
+    for each value in [draft.order, draft.seriesCap, draft.filmCap, draft.tier, draft.number, U64ToHex(draft.seed)]
+        text = "-"
+        if value <> invalid then text = value.toStr()
+        parts.push(text)
+    end for
+    return parts.join("|")
+end function
+
+' Fire's preview lines; `preview` is DraftPreviewAnswer's, or invalid while it is being worked out.
+function BuilderPreviewText(preview as dynamic) as string
+    if preview = invalid then return "Counting what fits" + Chr(8230)
+    if preview.state = "nothingFits" then return "Nothing in your libraries fits this channel yet"
+    if preview.state <> "ready" then return "Preview not available right now"
+    total = preview.minutes
+    runs = (total mod 60).toStr() + " min"
+    if total >= 60 then runs = (total \ 60).toStr() + " h " + runs
+    text = preview.count.toStr() + " fit, " + runs + " of programmes"
+    if preview.next.count() > 0 then text = text + Chr(10) + "Up next: " + preview.next.join(", ")
+    return text
+end function
+
 ' How many rows are drawn at once.
 function BuilderListRows() as integer
     return 9
@@ -513,7 +542,8 @@ function BuilderView(screen as object, ctx as object) as object
     heading = "New channel"
     if screen.editing <> invalid then heading = "Edit channel"
     if screen.step <> "sheet" then heading = heading + "  " + Chr(183) + "  " + steps[screen.step]
-    view = { heading: heading, tabs: [], rows: [], button: invalid, note: "", question: invalid }
+    view = { heading: heading, tabs: [], rows: [], button: invalid, note: "", preview: "", question: invalid }
+    if BuilderPreviewKey(screen) <> "" then view.preview = BuilderPreviewText(screen.preview)
     if screen.step = "sheet"
         BuilderViewSheet(view, screen)
     else if screen.step = "sources"

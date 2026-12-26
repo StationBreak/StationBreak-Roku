@@ -122,5 +122,12 @@ sub main()
     check("saving an edit replaces the channel", replace.kind = "replaceCustom" and replace.number = 600)
     check("the sheet's view is windowed", BuilderView(atDelete, m.ctx).rows.count() = BuilderListRows())
 
+    ' The preview's key and words.
+    check("no preview without a source", BuilderPreviewKey(open) = "" and BuilderView(open, m.ctx).preview = "")
+    check("the key follows the draft", BuilderPreviewKey(ticked) <> "" and BuilderPreviewKey(ticked) <> BuilderPreviewKey(press(play, ["right"]).screen))
+    check("counting until answered", BuilderView(ticked, m.ctx).preview = "Counting what fits" + Chr(8230))
+    check("the answer's words", BuilderPreviewText({ state: "ready", count: 12, minutes: 330, next: ["A", "B"] }) = "12 fit, 5 h 30 min of programmes" + Chr(10) + "Up next: A, B")
+    check("nothing fits", BuilderPreviewText({ state: "nothingFits" }) = "Nothing in your libraries fits this channel yet")
+
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

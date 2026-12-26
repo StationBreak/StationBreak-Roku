@@ -13,6 +13,7 @@ sub runChannels()
     port = CreateObject("roMessagePort")
     m.top.observeField("key", port)
     m.top.observeField("done", port)
+    m.top.observeField("preview", port)
     m.top.view = { ready: false, line: "Getting your channels ready" }
     catalog = StarterCatalog()
     if not catalog.ok
@@ -35,13 +36,40 @@ sub runChannels()
     list = channelsList(screen)
     m.top.view = channelsView(screen, list)
     lastSeq = -1
-    ' The new channel's pages (#67) while they are open.
+    ' The new channel's pages (#67) while they are open, and the preview asked for them: its number, what it was asked
+    ' about, and whether it is still to be sent (it waits for the draft to rest, as Fire's 400 ms).
     builder = invalid
+    previewSeq = 0
+    previewKey = ""
+    previewDue = false
     while true
-        msg = wait(0, port)
-        if type(msg) = "roSGNodeEvent"
+        if builder = invalid
+            previewKey = ""
+            previewDue = false
+        else
+            key = BuilderPreviewKey(builder)
+            if key <> previewKey
+                previewKey = key
+                previewDue = key <> ""
+            end if
+        end if
+        rest = 0
+        if previewDue then rest = 400
+        msg = wait(rest, port)
+        if msg = invalid and previewDue
+            previewDue = false
+            previewSeq = previewSeq + 1
+            m.top.previewRequest = builderPreviewRequest(builder, screen, ctx, previewSeq)
+        else if type(msg) = "roSGNodeEvent"
             if msg.getField() = "done"
                 return
+            end if
+            if msg.getField() = "preview" and builder <> invalid
+                answer = msg.getData()
+                if answer.lookup("seq") = previewSeq and not previewDue
+                    builder.preview = answer
+                    m.top.view = { ready: true, builder: BuilderView(builder, builderContext(screen, ctx, entries, builder.editing)), editName: invalid, message: "" }
+                end if
             end if
             if msg.getField() = "key"
                 press = msg.getData()
@@ -126,6 +154,7 @@ end function
 ' new channel's ID once saved, or invalid) }.
 function builderPress(before as object, press as object, screen as object, section as object, ctx as object, entries as object) as object
     builder = before
+    keyBefore = BuilderPreviewKey(before)
     builderCtx = builderContext(screen, ctx, entries, before.editing)
     editName = invalid
     watch = invalid
@@ -173,6 +202,10 @@ function builderPress(before as object, press as object, screen as object, secti
         end for
     end if
     view = invalid
+    ' A changed draft's old preview says nothing about it.
+    if builder <> invalid
+        if BuilderPreviewKey(builder) <> keyBefore then builder.preview = invalid
+    end if
     if builder <> invalid then view = { ready: true, builder: BuilderView(builder, builderCtx), editName: editName, message: "" }
     return { builder: builder, screen: screen, view: view, watch: watch }
 end function
@@ -208,6 +241,18 @@ function builderSeed() as object
     bytes = CreateObject("roByteArray")
     bytes.FromAsciiString(CreateObject("roDeviceInfo").GetRandomUUID())
     return Fnv1a64(bytes)
+end function
+
+' What LineupTask is asked for the builder's preview. A draft without a number previews at the first free one.
+function builderPreviewRequest(builder as object, screen as object, ctx as object, seq as integer) as object
+    number = builder.draft.number
+    if number = invalid
+        free = BuilderFreeNumbers(builderContext(screen, ctx, {}, builder.editing), builder.draft.tier)
+        number = 600
+        if free.count() > 0 then number = free[0]
+    end if
+    target = { edit: builder.editing <> invalid, previous: builder.rules, adult: false }
+    return { seq: seq, draft: builder.draft, number: number, target: target, nowSeconds: m.top.nowSeconds, utcOffsetMinutes: m.top.utcOffsetMinutes }
 end function
 
 ' The builder's context. The edited channel `id` (or invalid) is left out of the lineup, so its own number counts as free.
