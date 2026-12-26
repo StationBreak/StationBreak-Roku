@@ -21,7 +21,7 @@ function GuideOverlayColours() as object
         settingsRing: "accent", settingsChip: "sheet", settingsLabel: "text", channelChangeRing: "accent", channelChangeChip: "sheet", channelChangeLabel: "text",
         updateRing: "accent", updateChip: "sheet", updateLabel: "text", userGuideRing: "accent", userGuideChip: "sheet", userGuideLabel: "text",
         signOutRing: "accent", signOutChip: "sheet", signOutLabel: "text", exitRing: "accent", exitChip: "sheet", exitLabel: "text",
-        syncLineLabel: "secondary", librariesChevron: "secondary", userGuideChevron: "secondary", updateCapText: "text", signOutCapText: "text", channelChangeValue: "secondary", settingsTitle: "text", settingsHelp: "secondary", flag0: "secondary", flag1: "secondary", flag2: "secondary", flag3: "secondary", userGuideBack: "sheet", userGuideTitle: "text", userGuidePrompt: "secondary", userGuideUrl: "text", hints: "secondary"
+        syncLineLabel: "secondary", librariesChevron: "secondary", userGuideChevron: "secondary", updateCapText: "text", signOutCapText: "text", channelChangeValue: "secondary", settingsTitle: "text", settingsHelp: "secondary", flag0: "secondary", flag1: "secondary", flag2: "secondary", flag3: "secondary", flag4: "secondary", appearanceRing: "accent", appearanceChip: "sheet", appearanceLabel: "text", appearanceValue: "secondary", userGuideBack: "sheet", userGuideTitle: "text", userGuidePrompt: "secondary", userGuideUrl: "text", hints: "secondary"
     }
 end function
 
@@ -33,7 +33,7 @@ sub paint()
     mark.initialsColor = BrandColor("text", m.theme)
     mark.tint = BrandMarkTint(m.theme)
     ' Posters take their colour as a tint, which BrandPaint does not set: the chosen dot in the text colour, the empty one and the key caps quieter.
-    for each pair in [["dot0Fill", "text"], ["dot1Fill", "text"], ["dot0Ring", "secondary"], ["dot1Ring", "secondary"], ["updateCap", "secondary"], ["signOutCap", "secondary"]]
+    for each pair in [["dot0Fill", "text"], ["dot1Fill", "text"], ["dot0Ring", "secondary"], ["dot1Ring", "secondary"], ["dot2Fill", "text"], ["dot3Fill", "text"], ["dot2Ring", "secondary"], ["dot3Ring", "secondary"], ["updateCap", "secondary"], ["signOutCap", "secondary"]]
         m.top.findNode(pair[0]).blendColor = BrandColor(pair[1], m.theme)
     end for
 end sub
@@ -75,8 +75,11 @@ sub init()
     m.librariesChip = m.top.findNode("librariesChip")
     m.librariesLabel = m.top.findNode("librariesLabel")
     m.prefs = ViewerPrefsOpen()
+    m.appearanceRing = m.top.findNode("appearanceRing")
     m.channelChangeRing = m.top.findNode("channelChangeRing")
+    m.appearanceChip = m.top.findNode("appearanceChip")
     m.channelChangeChip = m.top.findNode("channelChangeChip")
+    m.appearanceLabel = m.top.findNode("appearanceLabel")
     m.channelChangeLabel = m.top.findNode("channelChangeLabel")
     m.updateRing = m.top.findNode("updateRing")
     m.updateChip = m.top.findNode("updateChip")
@@ -98,14 +101,15 @@ sub init()
     m.menuScrim = m.top.findNode("menuScrim")
     m.menuSheet = m.top.findNode("menuSheet")
     m.menuEdge = m.top.findNode("menuEdge")
+    m.appearanceValue = m.top.findNode("appearanceValue")
     m.channelChangeValue = m.top.findNode("channelChangeValue")
     m.settingsTitle = m.top.findNode("settingsTitle")
     m.ends = {}
-    for each id in ["dot0Fill", "dot0Ring", "dot1Fill", "dot1Ring", "librariesChevron", "userGuideChevron", "updateCap", "updateCapText", "signOutCap", "signOutCapText"]
+    for each id in ["dot0Fill", "dot0Ring", "dot1Fill", "dot1Ring", "dot2Fill", "dot2Ring", "dot3Fill", "dot3Ring", "librariesChevron", "userGuideChevron", "updateCap", "updateCapText", "signOutCap", "signOutCapText"]
         m.ends[id] = m.top.findNode(id)
     end for
     m.settingsHelp = m.top.findNode("settingsHelp")
-    m.flags = [m.top.findNode("flag0"), m.top.findNode("flag1"), m.top.findNode("flag2"), m.top.findNode("flag3")]
+    m.flags = [m.top.findNode("flag0"), m.top.findNode("flag1"), m.top.findNode("flag2"), m.top.findNode("flag3"), m.top.findNode("flag4")]
     placeMenuEntries(true)
     m.state = invalid
     m.sequence = 0
@@ -231,6 +235,12 @@ function onKeyEvent(key as string, press as boolean) as boolean
     ' Where the About sheet returns to.
     if outcome.action.kind = "about" then m.kept = m.state
     m.state = outcome.state
+    if outcome.action.kind = "appearance"
+        ViewerPrefWrite(m.prefs, "theme", GuideAppearanceNext(ViewerPrefRead(m.prefs, "theme"), outcome.action.key))
+        paint()
+        render()
+        return true
+    end if
     if outcome.action.kind = "channelChange"
         ' The row is the guide's own: nothing for the scene to do, which reads the stored value at the next tune.
         ViewerPrefWrite(m.prefs, "channelChange", GuideChannelChangeNext(ViewerPrefRead(m.prefs, "channelChange"), outcome.action.key))
@@ -323,6 +333,9 @@ sub render()
     renderMenuEntry(m.exitRing, m.exitChip, m.exitLabel, showMenu, showMenu and item = "exit")
     renderMenuEntry(m.channelsRing, m.channelsChip, m.channelsLabel, showMenu, showMenu and item = "channels")
     renderMenuEntry(m.settingsRing, m.settingsChip, m.settingsLabel, showMenu, showMenu and item = "settings")
+    m.appearanceValue.text = m.theme
+    m.appearanceValue.visible = showRows
+    renderMenuEntry(m.appearanceRing, m.appearanceChip, m.appearanceLabel, showRows, showRows and item = "appearance")
     channelChange = ViewerPrefRead(m.prefs, "channelChange")
     m.channelChangeValue.text = GuideChannelChangeLabel(channelChange)
     m.channelChangeValue.visible = showRows
@@ -373,6 +386,7 @@ sub placeMenuEntries(hasChannel as boolean, syncShown = false as boolean)
         about: { ring: m.aboutRing, chip: m.aboutChip, label: m.aboutLabel },
         channels: { ring: m.channelsRing, chip: m.channelsChip, label: m.channelsLabel },
         settings: { ring: m.settingsRing, chip: m.settingsChip, label: m.settingsLabel },
+        appearance: { ring: m.appearanceRing, chip: m.appearanceChip, label: m.appearanceLabel },
         channelChange: { ring: m.channelChangeRing, chip: m.channelChangeChip, label: m.channelChangeLabel },
         libraries: { ring: m.librariesRing, chip: m.librariesChip, label: m.librariesLabel },
         update: { ring: m.updateRing, chip: m.updateChip, label: m.updateLabel },
@@ -398,6 +412,7 @@ sub placeMenuEntries(hasChannel as boolean, syncShown = false as boolean)
             m.flags[index].translation = [72, layout.flags[index].y]
         end if
     end for
+    m.appearanceValue.translation = [232, layout.rows.appearance]
     m.channelChangeValue.translation = [232, layout.rows.channelChange]
     placeRowEnds(layout.rows)
     if layout.syncY <> invalid then m.syncLineLabel.translation = [72, layout.syncY]
@@ -409,6 +424,12 @@ sub placeRowEnds(rows as object)
         at = [428 + 18 * n, rows.channelChange + 22]
         m.ends["dot" + n.toStr() + "Fill"].translation = at
         m.ends["dot" + n.toStr() + "Ring"].translation = at
+    end for
+    ' The Appearance row's pair of dots: dot2 is Dark, dot3 Light.
+    for n = 0 to 1
+        at = [428 + 18 * n, rows.appearance + 22]
+        m.ends["dot" + (n + 2).toStr() + "Fill"].translation = at
+        m.ends["dot" + (n + 2).toStr() + "Ring"].translation = at
     end for
     m.ends.librariesChevron.translation = [436, rows.libraries - 2]
     m.ends.userGuideChevron.translation = [436, rows.userGuide - 2]
@@ -424,6 +445,11 @@ sub showRowEnds(shown as boolean, chosen as integer)
     for n = 0 to 1
         m.ends["dot" + n.toStr() + "Fill"].visible = shown and n = chosen
         m.ends["dot" + n.toStr() + "Ring"].visible = shown and n <> chosen
+    end for
+    for n = 0 to 1
+        light = m.theme = "Light"
+        m.ends["dot" + (n + 2).toStr() + "Fill"].visible = shown and (n = 1) = light
+        m.ends["dot" + (n + 2).toStr() + "Ring"].visible = shown and (n = 1) <> light
     end for
     for each id in ["librariesChevron", "userGuideChevron", "signOutCap", "signOutCapText"]
         m.ends[id].visible = shown

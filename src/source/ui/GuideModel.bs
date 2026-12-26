@@ -981,14 +981,14 @@ end function
 ' The menu row's entries with or without the Update library chip, in order.
 function GuideSettingsItemsFor(withUpdate as boolean) as object
     if withUpdate
-        return ["channelChange", "libraries", "update", "signOut", "userGuide"]
+        return ["appearance", "channelChange", "libraries", "update", "signOut", "userGuide"]
     end if
-    return ["channelChange", "libraries", "signOut", "userGuide"]
+    return ["appearance", "channelChange", "libraries", "signOut", "userGuide"]
 end function
 
 ' The Settings sheet's section flags (Fire's SettingsGroup, in its teletype capitals), by the row each one heads.
 function GuideSettingsFlag(item as string) as string
-    flags = { channelChange: "PLAYBACK", libraries: "LIBRARY", signOut: "ACCOUNT", userGuide: "HELP" }
+    flags = { appearance: "PICTURE", channelChange: "PLAYBACK", libraries: "LIBRARY", signOut: "ACCOUNT", userGuide: "HELP" }
     if flags.doesExist(item) then return flags[item]
     return ""
 end function
@@ -996,6 +996,7 @@ end function
 ' What the help well says for the focused Settings row (Fire's guide_help_* strings).
 function GuideSettingsHelp(item as string) as string
     help = {
+        appearance: "Dark for a dim room, Light for a bright one.",
         channelChange: "What you see between channels: Stan's stand-by card, or static like an old set.",
         libraries: "Choose which of your libraries make channels.",
         update: "Looks for new and changed titles. StationBreak also does this on its own.",
@@ -1044,6 +1045,14 @@ function GuideChannelChangeNext(value as string, key as string) as string
     if key = "right" then return "snow"
     if value = "snow" then return "stan"
     return "snow"
+end function
+
+' The Appearance row's next stored value ("Dark" or "Light", the viewer setting "theme"): Left takes Dark, Right Light, OK goes round.
+function GuideAppearanceNext(value as string, key as string) as string
+    if key = "left" then return "Dark"
+    if key = "right" then return "Light"
+    if value = "Light" then return "Dark"
+    return "Light"
 end function
 
 ' Whether the Settings sheet is open over the guide (the menu's Settings entry, OK). A state without the field is not.
@@ -1277,6 +1286,9 @@ function GuideStateKey(model as object, state as object, key as string, playingC
             ' Fire's Back on its Settings sheet: back to the menu, on Settings.
             return { state: GuideMenuStateAt(state, "settings", false), action: none }
         end if
+        if (key = "OK" or key = "left" or key = "right") and GuideMenuItem(state) = "appearance"
+            return { state: state, action: { kind: "appearance", channelId: invalid, key: key } }
+        end if
         if (key = "OK" or key = "left" or key = "right") and GuideMenuItem(state) = "channelChange"
             return { state: state, action: { kind: "channelChange", channelId: invalid, key: key } }
         end if
@@ -1481,7 +1493,7 @@ function GuideSheetHints(state as object) as object
     if not GuideSettingsOpen(state)
         return { ok: "", back: GuideHintBackExit(), close: "" }
     end if
-    words = { channelChange: "OK  Next", libraries: "OK  Open", update: "OK  Update", userGuide: "OK  Open", signOut: "OK  Sign out" }
+    words = { appearance: "OK  Next", channelChange: "OK  Next", libraries: "OK  Open", update: "OK  Update", userGuide: "OK  Open", signOut: "OK  Sign out" }
     hints = { ok: "", back: "Back  Close", close: "" }
     item = GuideMenuItem(state)
     for each name in words

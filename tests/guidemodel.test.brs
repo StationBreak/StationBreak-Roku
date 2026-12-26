@@ -574,13 +574,13 @@ sub main()
     check("band: Adults has no stripe", GuideBandStripe(12) = "bandTots" and GuideBandStripe(120) = "" and GuideBandStripe(invalid) = "")
     banded = [{ number: 33 }, { number: 34 }, { number: 35 }, { number: 101 }]
     check("band: a rule where a band starts between two visible rows", GuideBandDivider(banded, 1, 0) = "bandKids" and GuideBandDivider(banded, 2, 0) = "" and GuideBandDivider(banded, 3, 0) = "bandAdults" and GuideBandDivider(banded, 1, 1) = "")
-    check("menu: the menu is About, Channels, Settings, Exit, and the sheet Changing channel, Libraries, Update library, Sign out, User guide", GuideUpdateChipOn() and GuideMenuItems().count() = 4 and GuideMenuItems()[2] = "settings" and GuideSettingsItems().count() = 5 and GuideSettingsItems()[0] = "channelChange" and GuideSettingsItems()[1] = "libraries" and GuideSettingsItems()[2] = "update" and GuideSettingsItems()[3] = "signOut" and GuideSettingsItems()[4] = "userGuide")
+    check("menu: the menu is About, Channels, Settings, Exit, and the sheet Appearance, Changing channel, Libraries, Update library, Sign out, User guide", GuideUpdateChipOn() and GuideMenuItems().count() = 4 and GuideMenuItems()[2] = "settings" and GuideSettingsItems().count() = 6 and GuideSettingsItems()[0] = "appearance" and GuideSettingsItems()[1] = "channelChange" and GuideSettingsItems()[2] = "libraries" and GuideSettingsItems()[3] = "update" and GuideSettingsItems()[4] = "signOut" and GuideSettingsItems()[5] = "userGuide")
     check("channel change: the filled dot is the stored choice's", GuideChannelChangeIndex("stan") = 0 and GuideChannelChangeIndex("snow") = 1)
     check("channel change: the row's words and the next value", GuideChannelChangeLabel("stan") = "Stand-by card" and GuideChannelChangeLabel("snow") = "Static" and GuideChannelChangeNext("stan", "OK") = "snow" and GuideChannelChangeNext("snow", "OK") = "stan" and GuideChannelChangeNext("stan", "left") = "stan" and GuideChannelChangeNext("snow", "left") = "stan" and GuideChannelChangeNext("stan", "right") = "snow" and GuideChannelChangeNext("snow", "right") = "snow")
     laid = GuideSettingsLayout(GuideSettingsItems(), false)
-    check("settings: the rows sit under Fire's flags, in order", laid.flags.count() = 4 and laid.flags[0].text = "PLAYBACK" and laid.flags[1].text = "LIBRARY" and laid.flags[2].text = "ACCOUNT" and laid.flags[3].text = "HELP" and laid.rows.channelChange = 200 and laid.rows.libraries = 308 and laid.rows.update = 376 and laid.rows.signOut = 484 and laid.rows.userGuide = 592 and laid.syncY = invalid)
+    check("settings: the rows sit under Fire's flags, in order", laid.flags.count() = 5 and laid.flags[0].text = "PICTURE" and laid.flags[1].text = "PLAYBACK" and laid.flags[2].text = "LIBRARY" and laid.flags[3].text = "ACCOUNT" and laid.flags[4].text = "HELP" and laid.rows.appearance = 200 and laid.rows.channelChange = 308 and laid.rows.libraries = 416 and laid.rows.update = 484 and laid.rows.signOut = 592 and laid.rows.userGuide = 700 and laid.syncY = invalid)
     updating = GuideSettingsLayout(GuideSettingsItems(), true)
-    check("settings: the Update library line takes its own room under its row", updating.syncY = 440 and updating.rows.signOut = 552 and updating.rows.userGuide = 660)
+    check("settings: the Update library line takes its own room under its row", updating.syncY = 548 and updating.rows.signOut = 660 and updating.rows.userGuide = 768)
     helped = true
     for each row in GuideSettingsItems()
         helped = helped and GuideSettingsHelp(row) <> ""
@@ -591,7 +591,12 @@ sub main()
         changed = GuideStateKey(demoModel, changeRow, key, "synthetic-channel-3", demoNow)
         check("channel change: " + key + " on the row asks for the change and stays", changed.action.kind = "channelChange" and changed.action.key = key and GuideMenuItem(changed.state) = "channelChange" and GuideSettingsOpen(changed.state))
     end for
-    check("menu: with the chip off the sheet is Changing channel, Libraries, Sign out, User guide", GuideSettingsItemsFor(false).count() = 4 and GuideSettingsItemsFor(false)[2] = "signOut" and GuideSettingsItemsFor(true).count() = 5)
+    check("menu: with the chip off the sheet is Appearance, Changing channel, Libraries, Sign out, User guide", GuideSettingsItemsFor(false).count() = 5 and GuideSettingsItemsFor(false)[3] = "signOut" and GuideSettingsItemsFor(true).count() = 6)
+    onChange = GuideStateKey(demoModel, sheet.state, "up", "synthetic-channel-3", demoNow).state
+    onLook = GuideStateKey(demoModel, onChange, "up", "synthetic-channel-3", demoNow).state
+    asked = GuideStateKey(demoModel, onLook, "OK", "synthetic-channel-3", demoNow)
+    check("appearance: Up from Changing channel reaches it, and OK asks for the change and stays", GuideMenuItem(onLook) = "appearance" and asked.action.kind = "appearance" and GuideMenuItem(asked.state) = "appearance" and GuideSettingsOpen(asked.state))
+    check("appearance: OK goes round, Left is Dark, Right is Light", GuideAppearanceNext("Dark", "OK") = "Light" and GuideAppearanceNext("Light", "OK") = "Dark" and GuideAppearanceNext("Light", "left") = "Dark" and GuideAppearanceNext("Dark", "right") = "Light")
     toChannels = GuideStateKey(demoModel, toSettings.state, "up", "synthetic-channel-3", demoNow)
     check("menu: Up from Settings moves to Channels", GuideMenuItem(toChannels.state) = "channels" and toChannels.action.kind = "none")
     check("menu: Down on Exit stays (no wrap)", GuideMenuItem(GuideStateKey(demoModel, menu, "down", "synthetic-channel-3", demoNow).state) = "exit")
