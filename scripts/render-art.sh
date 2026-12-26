@@ -30,6 +30,12 @@ done
 arm='<path d="M116 10 Q150 40 128 76" fill="none" stroke="#F3EEE3" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" /><circle cx="126" cy="78" r="12" fill="#F3EEE3"/>'
 sed "s|<circle cx=\"127\" cy=\"36\".*<circle cx=\"158\" cy=\"104\" r=\"12\" fill=\"#F3EEE3\"/>|$arm|" "$src/stan-asleep.svg" >"$fonts/asleep.svg"
 ! grep -q '#CFCBC2' "$fonts/asleep.svg" || { echo "stan-asleep.svg changed: the bear is still there" >&2; exit 1; }
+# His Zs drift up (StanArtHost draws them), so they come out of the picture.
+sed -i 's|<text[^>]*>Z</text>||g' "$fonts/asleep.svg"
+! grep -q '<text' "$fonts/asleep.svg" || { echo "stan-asleep.svg changed: a Z is still there" >&2; exit 1; }
+# One Z at the drift's largest size (84 of the picture's units), its baseline 47 px down, shrunk as it is drawn.
+printf '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -64 56 68"><text x="0" y="0" font-family="Ranchers" font-size="84" fill="#E8642C">Z</text></svg>' >"$fonts/z.svg"
+rsvg-convert -w 41 -h 50 "$fonts/z.svg" -o "$out/stan-z.png"
 rsvg-convert -w 440 -h 381 "$fonts/asleep.svg" -o "$out/stan-asleep.png"
 convert -size 66x66 xc:none -fill '#F3EEE3' -draw 'roundrectangle 1,1 64,64 24,24' -fill black -draw 'line 30,0 35,0' -draw 'line 0,30 0,35' -draw 'line 30,65 35,65' -draw 'line 65,30 65,35' "PNG32:$out/bubble.9.png"
 convert -size 40x20 xc:none -fill '#F3EEE3' -draw 'polygon 0,0 39,0 19.5,19' "PNG32:$out/bubble-tail.png"

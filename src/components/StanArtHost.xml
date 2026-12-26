@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
     Stan in the corner of a setup screen (#261, #262; Fire's StanHost in SetupScaffold): his figure and, over it, what he says. The only input is `cue`, a name StanHostModel (ui/StanHostCopy.bs)
-    knows; "" or any other name hides him. Decoration only. Of Fire's animation only the blink, the talking mouth, the bob, the hop and the cheer's bounce are drawn (StanMotion); after 60 s with no key he shows asleep, unless busy. It places itself in the bottom right corner of the 1920 x 1080 screen, in Fire's 320 dp host
+    knows; "" or any other name hides him. Decoration only. Of Fire's animation only the blink, the talking mouth, a sleeper's breathing and Zs, the bob, the hop and the cheer's bounce are drawn (StanMotion); after 60 s with no key he shows asleep, unless busy. It places itself in the bottom right corner of the 1920 x 1080 screen, in Fire's 320 dp host
     column inside the safe area. Nothing is ever printed.
 -->
 <component name="StanArtHost" extends="Group">
@@ -18,12 +18,32 @@
         <Animation id="motion" easeFunction="linear">
             <Vector2DFieldInterpolator id="path" fieldToInterp="figure.translation" />
         </Animation>
+        <Animation id="breath" repeat="true" easeFunction="linear">
+            <Vector2DFieldInterpolator id="chest" fieldToInterp="figure.scale" />
+        </Animation>
+        <Animation id="drift" duration="3.6" repeat="true" easeFunction="linear">
+            <Vector2DFieldInterpolator id="z0Path" fieldToInterp="z0.translation" />
+            <Vector2DFieldInterpolator id="z0Size" fieldToInterp="z0.scale" />
+            <FloatFieldInterpolator id="z0Fade" fieldToInterp="z0.opacity" />
+            <Vector2DFieldInterpolator id="z1Path" fieldToInterp="z1.translation" />
+            <Vector2DFieldInterpolator id="z1Size" fieldToInterp="z1.scale" />
+            <FloatFieldInterpolator id="z1Fade" fieldToInterp="z1.opacity" />
+            <Vector2DFieldInterpolator id="z2Path" fieldToInterp="z2.translation" />
+            <Vector2DFieldInterpolator id="z2Size" fieldToInterp="z2.scale" />
+            <FloatFieldInterpolator id="z2Fade" fieldToInterp="z2.opacity" />
+        </Animation>
         <Group id="host" visible="false">
-            <Poster id="figure" translation="[1284, 645]" width="440" height="381">
+            <Poster id="figure" translation="[1284, 645]" width="440" height="381" scaleRotateCenter="[220, 360]">
                 <!-- His mouth in an O, over him while he talks. Under the lids. -->
                 <Poster id="mouth" width="440" height="381" visible="false" />
                 <!-- His eyes shut: a child, so it moves with him, and loaded from the start, so a blink never waits on it. -->
                 <Poster id="lids" uri="pkg:/images/art/stan-blink.png" width="440" height="381" visible="false" />
+                <!-- The Zs off a sleeping Stan. StanSnore sets their paths. -->
+                <Group id="zs" visible="false">
+                    <Poster id="z0" uri="pkg:/images/art/stan-z.png" width="41" height="50" scaleRotateCenter="[0, 47]" />
+                    <Poster id="z1" uri="pkg:/images/art/stan-z.png" width="41" height="50" scaleRotateCenter="[0, 47]" />
+                    <Poster id="z2" uri="pkg:/images/art/stan-z.png" width="41" height="50" scaleRotateCenter="[0, 47]" />
+                </Group>
             </Poster>
             <Poster id="bubble" uri="pkg:/images/art/bubble.9.png" height="84" />
             <Poster id="tail" uri="pkg:/images/art/bubble-tail.png" translation="[1484, 691]" width="40" height="20" />
