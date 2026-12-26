@@ -8,7 +8,7 @@
 ' `editing` is the edited channel's ID, or invalid for a new one. `focus` is text: "tab:<tab>", "entry:<key>", "next",
 ' "play:<row>", "name:<row>", "sheet:<row>" or "choice:<0 or 1>". `confirm` is invalid, "leave", "familyOff" or "delete". CTX is { lineup, catalog, entries: { libraries, collections, tags, genres } }, each list CatalogPicker.bs's
 ' { key, label }, or invalid when it cannot be read.
-' BuilderKey returns { screen, effects }; an effect is { kind: "close" }, { kind: "editName", text }, { kind: "save", draft },
+' BuilderKey returns { screen, effects }; an effect is { kind: "close" }, { kind: "editName", text, title }, { kind: "save", draft },
 ' { kind: "reshuffle" } or { kind: "delete" }.
 ' Needs ChannelDraft.bs, DraftRules.bs, LineupEdits.bs and NameFold.bs.
 '
@@ -16,7 +16,7 @@
 ' or invalid, note, question: { title, choices, choice } or invalid }.
 
 function BuilderTabs() as object
-    return ["libraries", "collections", "tags", "genres"]
+    return ["libraries", "collections", "tags", "genres", "titles"]
 end function
 
 ' The band of a family tier in the catalog's words, or invalid for a grown-up channel.
@@ -32,7 +32,7 @@ end function
 ' A new channel's screen. `seed` is the channel's (a U64).
 function BuilderOpen(ctx as object, seed as object) as object
     draft = ChannelDraftNew(seed)
-    screen = { step: "sources", draft: draft, opened: draft, tab: "libraries", focus: "tab:libraries", confirm: invalid, resume: invalid, message: "", editing: invalid, rules: invalid, preview: invalid, from: invalid }
+    screen = { step: "sources", draft: draft, opened: draft, tab: "libraries", focus: "tab:libraries", confirm: invalid, resume: invalid, message: "", editing: invalid, rules: invalid, preview: invalid, from: invalid, query: "", found: invalid, typing: "name" }
     free = BuilderFreeNumbers(ctx, invalid)
     if free.count() > 0
         draft = ChannelDraftWith(draft, { number: free[0] })
@@ -57,7 +57,7 @@ function BuilderOpenEdit(ctx as object, id as string, rules as object, number as
         end if
     end for
     draft = ChannelDraftFromRules(rules, number, labels)
-    return { step: "sheet", draft: draft, opened: draft, tab: "libraries", focus: "sheet:name", confirm: invalid, resume: invalid, message: "", editing: id, rules: rules, preview: invalid, from: invalid }
+    return { step: "sheet", draft: draft, opened: draft, tab: "libraries", focus: "sheet:name", confirm: invalid, resume: invalid, message: "", editing: id, rules: rules, preview: invalid, from: invalid, query: "", found: invalid, typing: "name" }
 end function
 
 ' The rows of the sheet, top to bottom. Reshuffle is for a Shuffle with nothing unsaved.
@@ -75,15 +75,32 @@ end function
 
 ' The open tab's entries, or [] when it cannot be read.
 function BuilderEntries(screen as object, ctx as object) as object
+    if screen.tab = "titles" then return BuilderTitleEntries(screen)
     list = ctx.entries.lookup(screen.tab)
     if type(list) <> "roArray" then return []
     return list
 end function
 
 ' The source a tab's entry stands for.
+' "Shows and films": the search, then what is picked, then what the search found and is not picked.
+function BuilderTitleEntries(screen as object) as object
+    out = [{ key: "search", kind: "search", label: "Search by name", year: invalid }]
+    for each source in screen.draft.sources
+        if source.kind = "show" or source.kind = "pick" then out.push({ key: source.key, kind: source.kind, label: source.label, year: invalid })
+    end for
+    if screen.found <> invalid
+        for each hit in screen.found
+            if not BuilderTicked(screen.draft, hit) then out.push(hit)
+        end for
+    end if
+    return out
+end function
+
 function BuilderSource(tabName as string, entry as object) as object
     kinds = { libraries: "library", collections: "collection", tags: "tag", genres: "genre" }
-    return { kind: kinds[tabName], key: entry.key, label: entry.label }
+    kind = kinds[tabName]
+    if kind = invalid then kind = entry.kind
+    return { kind: kind, key: entry.key, label: entry.label }
 end function
 
 ' The same kind and key; a genre or tag compares as the rules match it.
@@ -156,7 +173,7 @@ function BuilderKey(before as object, key as string, ctx as object) as object
     else if screen.confirm <> invalid
         BuilderConfirmKey(screen, key, ctx, out.effects)
     else if screen.step = "sources"
-        BuilderSourcesKey(screen, key, ctx)
+        BuilderSourcesKey(screen, key, ctx, out.effects)
     else if screen.step = "play"
         BuilderPlayKey(screen, key, ctx)
     else if screen.step = "sheet"
@@ -224,7 +241,7 @@ sub BuilderConfirmKey(screen as object, key as string, ctx as object, effects as
     end if
 end sub
 
-sub BuilderSourcesKey(screen as object, key as string, ctx as object)
+sub BuilderSourcesKey(screen as object, key as string, ctx as object, effects as object)
     entries = BuilderEntries(screen, ctx)
     tabs = BuilderTabs()
     focus = screen.focus
@@ -256,7 +273,12 @@ sub BuilderSourcesKey(screen as object, key as string, ctx as object)
                 screen.focus = "entry:" + entries[at + 1].key
             end if
         else if key = "OK" and at >= 0
-            BuilderToggle(screen, BuilderSource(screen.tab, entries[at]))
+            if entries[at].lookup("kind") = "search"
+                screen.typing = "search"
+                effects.push({ kind: "editName", text: screen.query, title: "Search by name" })
+            else
+                BuilderToggle(screen, BuilderSource(screen.tab, entries[at]))
+            end if
         end if
     else if key = "up" and entries.count() > 0
         screen.focus = "entry:" + entries[entries.count() - 1].key
@@ -359,7 +381,8 @@ sub BuilderSheetKey(screen as object, key as string, ctx as object, effects as o
     else if row = "name" or row = "sources" or row = "save" or row = "reshuffle" or row = "delete"
         if key <> "OK" then return
         if row = "name"
-            effects.push({ kind: "editName", text: screen.draft.name })
+            screen.typing = "name"
+            effects.push({ kind: "editName", text: screen.draft.name, title: "Name" })
         else if row = "sources"
             screen.step = "sources"
             screen.focus = "tab:" + screen.tab
@@ -488,6 +511,7 @@ sub BuilderTurnFilter(screen as object, row as string, stepBy as integer, wrap a
         change = { only: invalid }
         if at >= 0 then change.only = choices[at]
     else
+        ' Not BuilderChoiceStep: "any" is above the list here, not below it, and a family channel has none.
         ' The ratings, lowest first; "no ceiling" (invalid) is above them for a grown-up channel only.
         choices = ChannelRatingCeilings(draft.tier)
         last = choices.count() - 1
@@ -639,7 +663,8 @@ sub BuilderNameKey(screen as object, key as string, ctx as object, effects as ob
     else if row = "number" and (key = "left" or key = "right")
         BuilderTurnNumber(screen, key = "right", ctx)
     else if key = "OK" and row = "name"
-        effects.push({ kind: "editName", text: screen.draft.name })
+        screen.typing = "name"
+        effects.push({ kind: "editName", text: screen.draft.name, title: "Name" })
     else if key = "OK" and row = "save"
         BuilderTrySave(screen, effects)
     end if
@@ -668,7 +693,15 @@ function BuilderNamed(before as object, name as string) as object
     screen = {}
     screen.append(before)
     screen.message = ""
-    screen.draft = ChannelDraftWith(screen.draft, { name: name })
+    if screen.typing = "search"
+        ' The same words again keep what they found: nothing would ask a second time.
+        if not RulesStrEq(screen.query, name) then screen.found = invalid
+        screen.query = name
+        ' Fire's search takes 2 to 64 characters; other text finds nothing.
+        if name.len() < 2 or name.len() > 64 then screen.found = []
+    else
+        screen.draft = ChannelDraftWith(screen.draft, { name: name })
+    end if
     return screen
 end function
 
@@ -702,11 +735,43 @@ function BuilderReplaceEdit(draft as object, id as string, previous as object, u
     return { kind: "replaceCustom", id: id, rules: rules, number: draft.number, swapWith: invalid, band: BuilderBand(draft.tier) }
 end function
 
+' LineupTask's answer (DraftPreviewAnswer): the preview, what the search found, and the names of picked titles.
+function BuilderAnswer(before as object, answer as object) as object
+    screen = {}
+    screen.append(before)
+    screen.preview = answer
+    if screen.query <> ""
+        hits = answer.lookup("hits")
+        if hits <> invalid and answer.lookup("search") = screen.query
+            screen.found = hits
+        else if answer.lookup("state") = "unavailable"
+            screen.found = []
+        end if
+    end if
+    names = answer.lookup("names")
+    if names <> invalid
+        screen.draft = BuilderRelabel(screen.draft, names)
+        screen.opened = BuilderRelabel(screen.opened, names)
+    end if
+    return screen
+end function
+
+' `draft` with the names LineupTask gave for its picked titles (a stored channel holds only their ids).
+function BuilderRelabel(draft as object, names as object) as object
+    sources = []
+    for each source in draft.sources
+        name = names.lookup(source.key)
+        if (source.kind = "show" or source.kind = "pick") and name <> invalid then source = ChannelDraftWith(source, { label: name })
+        sources.push(source)
+    end for
+    return ChannelDraftWith(draft, { sources: sources })
+end function
+
 ' Everything of the draft that changes what airs, as text; "" while it has nothing to choose from.
 function BuilderPreviewKey(screen as object) as string
     draft = screen.draft
-    if not ChannelDraftHasPool(draft) then return ""
-    parts = [BuilderFiltersText(draft.filters)]
+    if not ChannelDraftHasPool(draft) and screen.query = "" then return ""
+    parts = [screen.query, BuilderFiltersText(draft.filters)]
     for each source in draft.sources
         parts.push(source.kind + ":" + source.key)
     end for
@@ -747,7 +812,7 @@ function BuilderView(screen as object, ctx as object) as object
     if screen.editing <> invalid then heading = "Edit channel"
     if screen.step <> "sheet" then heading = heading + "  " + Chr(183) + "  " + steps[screen.step]
     view = { heading: heading, tabs: [], rows: [], button: invalid, note: "", preview: "", question: invalid }
-    if BuilderPreviewKey(screen) <> "" then view.preview = BuilderPreviewText(screen.preview)
+    if ChannelDraftHasPool(draft) then view.preview = BuilderPreviewText(screen.preview)
     if screen.step = "sheet"
         BuilderViewSheet(view, screen)
     else if screen.step = "sources"
@@ -777,7 +842,7 @@ function BuilderView(screen as object, ctx as object) as object
 end function
 
 sub BuilderViewSources(view as object, screen as object, ctx as object)
-    names = { libraries: "Libraries", collections: "Collections", tags: "Tags", genres: "Genres" }
+    names = { libraries: "Libraries", collections: "Collections", tags: "Tags", genres: "Genres", titles: "Shows and films" }
     for each tabName in BuilderTabs()
         view.tabs.push({ text: names[tabName], open: tabName = screen.tab, focus: screen.focus = "tab:" + tabName })
     end for
@@ -789,12 +854,22 @@ sub BuilderViewSources(view as object, screen as object, ctx as object)
     shown = BuilderWindow(entries.count(), at)
     for i = shown.first to shown.last
         value = ""
-        if BuilderTicked(screen.draft, BuilderSource(screen.tab, entries[i])) then value = "Selected"
+        if entries[i].lookup("kind") <> "search"
+            if BuilderTicked(screen.draft, BuilderSource(screen.tab, entries[i]))
+                value = "Selected"
+            else if entries[i].lookup("year") <> invalid
+                value = entries[i].year.toStr()
+            end if
+        end if
         view.rows.push(BuilderRow(entries[i].label, value, RulesStrEq(screen.focus, "entry:" + entries[i].key)))
     end for
     ready = ChannelDraftHasPool(screen.draft)
     view.button = { text: "Next", focus: screen.focus = "next", dim: not ready }
-    if entries.count() = 0
+    if screen.tab = "titles" and screen.query <> "" and (screen.found = invalid or screen.found.count() = 0)
+        view.note = "Searching" + Chr(8230)
+        if screen.found <> invalid then view.note = "No shows or films match " + Chr(34) + screen.query + Chr(34)
+        if screen.query.len() < 2 or screen.query.len() > 64 then view.note = "Type part of a name (2 to 64 characters)"
+    else if entries.count() = 0
         view.note = "Nothing here yet"
         if type(ctx.entries.lookup(screen.tab)) <> "roArray" then view.note = "This list can't be read right now"
     else if not ready

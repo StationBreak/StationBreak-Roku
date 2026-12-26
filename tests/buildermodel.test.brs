@@ -68,7 +68,7 @@ sub main()
     check("number steps to the next free", press(named, ["down", "right"]).screen.draft.number = 601)
     check("and not below the first", press(named, ["down", "left"]).screen.draft.number = 600)
     edit = press(named, ["OK"])
-    check("OK on the name asks for the keyboard", edit.effects[0].kind = "editName" and edit.effects[0].text = "Drama")
+    check("OK on the name asks for the keyboard", edit.effects[0].kind = "editName" and edit.effects[0].text = "Drama" and edit.effects[0].title = "Name")
     saved = press(named, ["down", "down", "OK"])
     check("Save and watch saves", saved.effects[0].kind = "save" and saved.effects[0].draft.name = "Drama")
     blank = press(BuilderNamed(named, "  "), ["down", "down", "OK"])
@@ -76,7 +76,7 @@ sub main()
     check("back walks the pages", press(named, ["back"]).screen.step = "play" and press(named, ["back", "back"]).screen.step = "sources")
     ' The drawn view.
     view = BuilderView(ticked, m.ctx)
-    check("the view names the page", view.heading = "New channel  " + Chr(183) + "  Sources" and view.tabs.count() = 4)
+    check("the view names the page", view.heading = "New channel  " + Chr(183) + "  Sources" and view.tabs.count() = 5)
     check("a ticked row says so and keeps the focus", view.rows[1].value = "Selected" and view.rows[1].focus and not view.button.dim)
     check("an unreadable list says so", BuilderView(open, m.ctx).note = "This list can't be read right now")
     check("a question keeps the second answer focused", BuilderView(asked.screen, m.ctx).question.choice = 1)
@@ -145,6 +145,38 @@ sub main()
     check("a genre ticks", genre.draft.filters.genres.count() = 1)
     check("and unticks", press(genre, ["OK"]).screen.draft.filters.genres.count() = 0)
     check("the preview follows the filters", BuilderPreviewKey(genre) <> BuilderPreviewKey(narrow))
+
+    fromSheet = press(sheet, ["down", "down", "OK"]).screen
+    check("Only include opens from the sheet", fromSheet.step = "narrow")
+    changed = press(fromSheet, ["down", "down", "right", "back"]).screen
+    check("a filter alone is a change to the edited channel", changed.focus = "sheet:narrow" and BuilderChanged(changed) and press(changed, ["back"]).screen.confirm = "leave")
+    teens = press(narrow, ["down", "down", "down"]).screen
+    teens.draft = ChannelDraftWithTier(teens.draft, "tots", 10)
+    for i = 1 to 12
+        teens = press(teens, ["right"]).screen
+    end for
+    ceilings = ChannelRatingCeilings("tots")
+    check("a family ceiling stops at its highest, never any", RulesStrEq(teens.draft.filters.maxRating, ceilings[ceilings.count() - 1]))
+    odd = press(narrow, []).screen
+    odd.draft = ChannelDraftWith(odd.draft, { filters: ChannelDraftWith(odd.draft.filters, { yearFrom: 1994, yearTo: 1996 }) })
+    check("a stored range that is no choice steps to the first", press(odd, ["right"]).screen.draft.filters.yearFrom = 1920)
+
+    ' Shows and films by name.
+    titles = press(open, ["down", "down", "down", "down"]).screen
+    check("the fifth tab is Shows and films", titles.tab = "titles" and titles.focus = "tab:titles")
+    asked = press(titles, ["right", "OK"])
+    check("OK on the search asks for the keyboard", asked.effects[0].kind = "editName" and asked.effects[0].title = "Search by name")
+    searching = BuilderNamed(asked.screen, "Du")
+    check("a search alone asks LineupTask", BuilderPreviewKey(searching) <> "" and BuilderView(searching, m.ctx).note = "Searching" + Chr(8230) and BuilderView(searching, m.ctx).preview = "")
+    check("one letter finds nothing", BuilderNamed(asked.screen, "D").found.count() = 0)
+    found = BuilderAnswer(searching, { search: "Du", hits: [{ key: "i1", label: "Dune", kind: "pick", year: 2021 }], names: {}, state: "" })
+    rows = BuilderView(found, m.ctx).rows
+    check("a hit is listed with its year", rows.count() = 2 and rows[1].text = "Dune" and rows[1].value = "2021")
+    picked = press(found, ["down", "OK"]).screen
+    check("OK picks it", picked.draft.sources[0].kind = "pick" and BuilderView(picked, m.ctx).rows[1].value = "Selected" and BuilderView(picked, m.ctx).rows.count() = 2)
+    check("an old search's answer is not shown", BuilderAnswer(searching, { search: "Dx", hits: [], state: "" }).found = invalid)
+    relabelled = BuilderAnswer(picked, { names: { i1: "Dune (1984)" }, state: "" })
+    check("a picked title takes the library's name", relabelled.draft.sources[0].label = "Dune (1984)")
 
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

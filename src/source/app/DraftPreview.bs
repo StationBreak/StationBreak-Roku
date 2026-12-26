@@ -69,11 +69,20 @@ function DraftPreviewOf(draft as object, snapshot as object, catalog as object, 
 end function
 
 ' LineupTask's answer to the builder's request { seq, draft, number, nowSeconds, utcOffsetMinutes, target }: DraftPreviewOf
-' with `next` as at most three titles (a show's for an episode), and the request's `seq`.
+' with `next` as at most three titles (a show's for an episode), and the request's `seq`. With `search`, `hits` is
+' CatalogPickerSearch's; `names` is { id: name } of the draft's picked shows and films.
 function DraftPreviewAnswer(request as object, snapshot as object, catalog as object) as object
+    answer = { seq: request.seq, state: "", count: 0, minutes: 0, next: [], names: DraftPreviewNames(request.draft, snapshot) }
+    query = request.lookup("search")
+    if query <> invalid and query <> ""
+        answer.search = query
+        answer.hits = CatalogPickerSearch(snapshot, query)
+    end if
+    ' A search can be made before anything is picked.
+    if not ChannelDraftHasPool(request.draft) then return answer
     nowMs = (0# + request.nowSeconds) * 1000#
     shown = DraftPreviewOf(request.draft, snapshot, catalog, nowMs, request.utcOffsetMinutes, request.number, request.target)
-    answer = { seq: request.seq, state: shown.state, count: 0, minutes: 0, next: [] }
+    answer.state = shown.state
     if shown.state <> "ready" then return answer
     answer.count = shown.count
     answer.minutes = shown.minutes
@@ -84,4 +93,25 @@ function DraftPreviewAnswer(request as object, snapshot as object, catalog as ob
         answer.next.push(title)
     end for
     return answer
+end function
+
+function DraftPreviewNames(draft as object, snapshot as object) as object
+    wanted = {}
+    wanted.setModeCaseSensitive()
+    for each source in draft.sources
+        if source.kind = "show" or source.kind = "pick" then wanted[source.key] = source.kind
+    end for
+    names = {}
+    names.setModeCaseSensitive()
+    if wanted.count() = 0 then return names
+    for each id in wanted
+        if wanted[id] = "show"
+            series = snapshot.series.lookup(id)
+            if series <> invalid and series.name <> invalid then names[id] = series.name
+        end if
+    end for
+    for each item in snapshot.items
+        if wanted.lookup(item.id) = "pick" and item.name <> invalid then names[item.id] = item.name
+    end for
+    return names
 end function

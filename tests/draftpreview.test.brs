@@ -55,5 +55,25 @@ sub main()
     check("the owed rebuild comes first", owed.action = "rebuild" and not owed.running and not owed.rebuild and owed.again)
     done = PreviewGateStep(false, true, false, false)
     check("then nothing is owed", done.action = "" and not done.running and not done.again)
+    searched = DraftPreviewAnswer({ seq: 5, search: "ab", draft: ChannelDraftNew(1#), number: 650, target: target, nowSeconds: 1762658220, utcOffsetMinutes: -300 }, snapshot, catalog)
+    check("a search is answered with nothing picked", searched.seq = 5 and searched.state = "" and searched.search = "ab" and searched.hits <> invalid)
+    ' The library's names for picked titles, and what a search of one of them finds.
+    showId = ""
+    for each id in snapshot.series
+        if showId = "" then showId = id
+    end for
+    film = invalid
+    for each item in snapshot.items
+        if film = invalid and not item.isEpisode and item.deletedAtMs = invalid and item.name <> invalid then film = item
+    end for
+    picks = { sources: [{ kind: "show", key: showId }, { kind: "pick", key: film.id }, { kind: "genre", key: "Drama" }] }
+    names = DraftPreviewNames(picks, snapshot)
+    check("picked titles take the library's names", names.count() = 2 and names[showId] = snapshot.series[showId].name and names[film.id] = film.name)
+    named = DraftPreviewAnswer({ seq: 6, search: film.name, draft: ChannelDraftNew(1#), number: 650, target: target, nowSeconds: 1762658220, utcOffsetMinutes: -300 }, snapshot, catalog)
+    found = false
+    for each hit in named.hits
+        if hit.key = film.id and hit.kind = "pick" then found = true
+    end for
+    check("a search by a film's name finds it", found)
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

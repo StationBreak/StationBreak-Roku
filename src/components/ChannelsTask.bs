@@ -67,7 +67,7 @@ sub runChannels()
             if msg.getField() = "preview" and builder <> invalid
                 answer = msg.getData()
                 if answer.lookup("seq") = previewSeq and not previewDue
-                    builder.preview = answer
+                    builder = BuilderAnswer(builder, answer)
                     m.top.view = { ready: true, builder: BuilderView(builder, builderContext(screen, ctx, entries, builder.editing)), editName: invalid, message: "" }
                 end if
             end if
@@ -168,7 +168,7 @@ function builderPress(before as object, press as object, screen as object, secti
             if effect.kind = "close"
                 builder = invalid
             else if effect.kind = "editName"
-                editName = { text: effect.text, seq: press.seq }
+                editName = { text: effect.text, title: effect.title, seq: press.seq }
             else if effect.kind = "save"
                 saved = builderSave(effect.draft, before.editing, screen, section, ctx)
                 if saved.failed = ""
@@ -252,7 +252,7 @@ function builderPreviewRequest(builder as object, screen as object, ctx as objec
         if free.count() > 0 then number = free[0]
     end if
     target = { edit: builder.editing <> invalid, previous: builder.rules, adult: false }
-    return { seq: seq, draft: builder.draft, number: number, target: target, nowSeconds: m.top.nowSeconds, utcOffsetMinutes: m.top.utcOffsetMinutes }
+    return { seq: seq, search: builder.query, draft: builder.draft, number: number, target: target, nowSeconds: m.top.nowSeconds, utcOffsetMinutes: m.top.utcOffsetMinutes }
 end function
 
 ' The builder's context. The edited channel `id` (or invalid) is left out of the lineup, so its own number counts as free.
