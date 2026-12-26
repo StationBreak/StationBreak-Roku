@@ -106,6 +106,8 @@
                 <Label id="serverErrorMessage" translation="[96, 690]" width="1040" height="144" color="0xF3EEE3FF" wrap="true" vertAlign="top">
                     <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="32" />
                 </Label>
+                <!-- Fire's ProgressSpinner beside "Testing". -->
+                <BusySpinner id="serverSpinner" translation="[96, 690]" uri="pkg:/images/live/spinner.png" spinInterval="0.9" visible="false" />
                 <Label id="serverErrorDetails" translation="[96, 840]" width="1040" height="40" color="0xB3AB9DFF" vertAlign="center">
                     <Font role="font" uri="pkg:/fonts/Manrope-Regular.ttf" size="28" />
                 </Label>

@@ -103,7 +103,7 @@ sub reset(profile as object, scheme as string, host as string)
     m.qcClock = { totalMilliseconds: function()
             return 0
         end function }
-    m.nodes = { qcCleartext: { text: "" }, qcInstructions: { text: "" }, qcEnded: { text: "" }, title: { visible: true }, serverErrorMessage: {}, serverErrorDetails: {}, welcomeTitle: {}, welcomeTagline: {}, welcomeBody: {}, foundTitle: {}, foundVersion: {}, foundCleartext: {} }
+    m.nodes = { qcCleartext: { text: "" }, qcInstructions: { text: "" }, qcEnded: { text: "" }, title: { visible: true }, serverErrorMessage: {}, serverSpinner: {}, serverErrorDetails: {}, welcomeTitle: {}, welcomeTagline: {}, welcomeBody: {}, foundTitle: {}, foundVersion: {}, foundCleartext: {} }
     m.top = { asking: false, signedIn: false, nodes: m.nodes, setFocus: sub(on)
         end sub, findNode: function(id)
             return m.nodes[id]
@@ -417,6 +417,14 @@ sub main()
     check("Stan asks on the server screen", m.stan.cue = "serverIdle")
     showFound()
     check("Stan cheers a found server", m.stan.cue = "serverFound")
+
+    reset(release, "https", "media.example.com")
+    askAddress()
+    m.typed = "media.example.com"
+    onServerTest()
+    check("Testing spins beside its words", m.nodes.serverSpinner.visible and m.nodes.serverSpinner.control = "start" and m.nodes.serverErrorMessage.translation[0] = 156)
+    cancelTest()
+    check("a cancelled Test stops the spinner", not m.nodes.serverSpinner.visible and m.nodes.serverSpinner.control = "stop" and m.nodes.serverErrorMessage.translation[0] = 96)
 
     ' A failed Test stays on the server screen (Fire's ErrorPanel): why, and its buttons.
     reset(release, "https", "media.example.com")

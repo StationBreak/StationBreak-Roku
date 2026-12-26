@@ -24,9 +24,10 @@ sub main()
     m.total = 0
     m.failed = 0
     m.top = { mode: "", route: {} }
-    for each name in ["list", "button", "panel", "notice", "next", "headline", "subtitle", "stepMarker"]
+    for each name in ["list", "button", "panel", "notice", "next", "headline", "subtitle", "stepMarker", "spinner"]
         m[name] = {}
     end for
+    m.panel.width = 1040
     listed = LibraryPickerListed(LibraryPickerNew(), 1, [{ id: "00000000000000000000000000000001", name: "Films", kind: "movies" }], { state: "absent", ids: [] }).state
     draw(LibraryPickerModeFirst(), listed)
     check("the first pick shows its step", m.stepMarker.visible)
@@ -34,8 +35,10 @@ sub main()
     check("the Libraries screen from the guide does not", not m.stepMarker.visible)
     draw(LibraryPickerModeFirst(), LibraryPickerLoading(1))
     check("nor the loading line", not m.stepMarker.visible)
+    check("which spins, centred over its words", m.spinner.visible and m.spinner.control = "start" and m.spinner.translation[0] = 594)
     draw(LibraryPickerModeFirst(), LibraryPickerListed(LibraryPickerNew(), 1, [], { state: "absent", ids: [] }).state)
     check("nor the no-libraries panel", not m.stepMarker.visible)
+    check("and the spinner stops", not m.spinner.visible and m.spinner.control = "stop")
     check("which has Fire's details line", instr(1, m.panel.text, chr(10) + "No usable libraries") > 0)
     draw(LibraryPickerModeFirst(), LibraryPickerWith(listed, { phase: LibraryPickerPhaseSaveFailed(), word: "failed" }))
     check("a failed save says why under the button", m.next.text = "Settings not saved")
