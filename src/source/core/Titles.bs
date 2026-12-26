@@ -3,7 +3,7 @@
 ' The titles the curation homes, ported from curation/Titles.kt, and the adult rating signal of curation/AdultSignal.kt (catalog 17).
 ' A title is a series (all its episodes together) or a film or series-less episode:
 ' { id, isSeries, genres, tags, studios (as the server gave them, series first then episodes, distinct), rating (text or invalid),
-'   format ("live", "animation" or "anime"), madeForKids, adultAnimation, adultRated, names (folded) }.
+'   format ("live", "animation" or "anime"), madeForKids, adultAnimation, adultRated, and the series and entries TitleNames reads }.
 ' Needs CurationTables.bs, Theme.bs, Rating.bs, RatingMap.bs, RatingTablesData.bs, CountryRatingTables.bs, KidHold.bs and RuleSnapshot.bs.
 
 ' The ID of the title an item of a snapshot belongs to: its series', else its own.
@@ -86,20 +86,6 @@ function TitleBuild(hold as object, tables as object, id as string, entries as o
         end for
     end if
 
-    ' The names a title anchor matches: a series' own, or each film's (an episode's own name is not the title's).
-    names = []
-    if series <> invalid
-        if series.name <> invalid
-            names.push(MatcherFold(series.name))
-        end if
-    else
-        for each entry in entries
-            if not entry.isEpisode and entry.name <> invalid
-                names.push(MatcherFold(entry.name))
-            end if
-        end for
-    end if
-
     return {
         id: id,
         isSeries: entries[0].seriesId <> invalid,
@@ -111,8 +97,32 @@ function TitleBuild(hold as object, tables as object, id as string, entries as o
         madeForKids: madeForKids,
         adultAnimation: adultAnimation,
         adultRated: TitleAllAdultRated(tables.adult, series, entries),
-        names: names
+        series: series,
+        entries: entries,
+        names: invalid
     }
+end function
+
+' The folded names a title anchor matches: a series' own, or each film's (an episode's own name is not the title's). Worked out when
+' first asked and kept on the title: only a channel that keeps titles out reads them, and folding every name was a large part of the
+' first lineup build (#278).
+function TitleNames(title as object) as object
+    if title.names = invalid
+        names = []
+        if title.series <> invalid
+            if title.series.name <> invalid
+                names.push(MatcherFold(title.series.name))
+            end if
+        else
+            for each entry in title.entries
+                if not entry.isEpisode and entry.name <> invalid
+                    names.push(MatcherFold(entry.name))
+                end if
+            end for
+        end if
+        title.names = names
+    end if
+    return title.names
 end function
 
 ' The texts of the list `field` of every part, each once (compared exactly), in order of first appearance.
