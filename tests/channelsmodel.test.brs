@@ -20,6 +20,7 @@ sub main()
     ChannelsTestPicker()
     ChannelsTestKeys(catalog)
     ChannelsTestRowIndex(catalog)
+    ChannelsTestOwn(catalog)
     ChannelsTestWindow()
     print "DONE " + stri(m.total) + " checks, " + stri(m.failed) + " failed"
 end sub
@@ -610,6 +611,65 @@ sub ChannelsTestActions(catalog as object)
         offRows = ChannelsRowsOf(offMade.value, ctx)
         ChannelsCheckList(ChannelsActionsOf(ChannelsTestRow(offRows, kidId)), ["switchOn", "changeNumber"], "a row the viewer switched off")
     end if
+end sub
+
+' --- the viewer's own channels (#67) ------------------------------------------------------------------------------------
+
+' A lineup channel the viewer made, at `number`.
+function ChannelsTestOwnChannel(number as integer) as object
+    rules = { formatVersion: 1, name: "Mine", seed: U64FromDecimal("1"), seedText: "1", maxRating: invalid, ordering: invalid, extras: [] }
+    source = LineupCustomNew(rules).value
+    return LineupChannelNew({ id: "custom:1", numberOverride: number, state: "on", source: source, onSinceMs: 0#, chosenByViewer: true }).value
+end function
+
+sub ChannelsTestOwn(catalog as object)
+    recipes = ChannelsTestRecipes(catalog)
+    if recipes = invalid
+        return
+    end if
+    grownId = LineupStarterId(recipes.grown.key)
+    number = recipes.grown.number
+    ctx = ChannelsTestCtx(catalog, { channels: [ChannelsTestBuiltChannel(grownId, invalid)], shelf: {} })
+    ctx.custom = [ChannelsTestOwnChannel(number)]
+    screen = ChannelsOpen(ctx, [{ id: grownId, state: "on", numberOverride: number, optInConfirmed: false }])
+    mine = ChannelsTestRow(screen.rows, "custom:1")
+    ChannelsCheckText(mine.name, "Mine", "own: a row under the name in its rules")
+    ChannelsCheckWhole(mine.number, number, "own: it keeps its number")
+    ChannelsCheck(ChannelsTestRow(screen.rows, grownId).number <> number, "own: no starter takes it, by default or by a stored number")
+    ChannelsCheckList(ChannelsActionsOf(mine), ["watch", "switchOff", "changeNumber", "delete"], "own: it can be deleted")
+
+    done = ChannelsApply(screen, { kind: "setNumber", id: "custom:1", number: 650, swapWith: invalid }, ctx, invalid, false)
+    save = done.effects[0]
+    ChannelsCheck(save.custom.count() = 1 and LineupChannelNumber(save.custom[0]) = 650, "own: a new number is saved with the channel")
+    ChannelsCheck(save.customBefore.count() = 1 and LineupChannelNumber(save.customBefore[0]) = number, "own: and the old one kept to put back")
+    ownChoices = 0
+    for each choice in save.choices
+        if ChannelsIsOwn(choice.id) then ownChoices = ownChoices + 1
+    end for
+    ChannelsCheck(ownChoices = 0, "own: never among the viewer's choices")
+
+    screen = done.screen
+    screen.focus = "custom:1"
+    screen.panel = { kind: "about", id: "custom:1" }
+    screen.fromGuide = true
+    screen.choice = 0
+    for each choice in ChannelsPanelChoices(screen)
+        if choice = "delete" then exit for
+        screen.choice = screen.choice + 1
+    end for
+    asked = ChannelsKey(screen, "OK", ctx)
+    ChannelsCheckText(asked.screen.panel.kind, "confirmDelete", "own: delete asks first")
+    ChannelsCheckWhole(asked.screen.choice, 1, "own: with Cancel focused")
+    up = ChannelsKey(asked.screen, "up", ctx)
+    gone = ChannelsKey(up.screen, "OK", ctx)
+    ChannelsCheck(ChannelsRowById(gone.screen.rows, "custom:1") = invalid and gone.effects[0].custom.count() = 0, "own: deleted and saved")
+    ChannelsCheck(gone.effects.count() = 2 and gone.effects[1].kind = "close", "own: from the guide's sheet it goes back to the guide")
+
+    newer = LineupChannelNew({ id: "custom:2", numberOverride: 651, state: "on", source: LineupUnusableNew("{}").value, onSinceMs: 0#, chosenByViewer: true }).value
+    ctx.custom = [newer]
+    row = ChannelsTestRow(ChannelsOpen(ctx, []).rows, "custom:2")
+    ChannelsCheckList(ChannelsActionsOf(row), ["switchOff", "changeNumber"], "own: one a newer version made is not watched or deleted")
+    ChannelsCheckText(row.name, "Channel 651", "own: and is named by its number")
 end sub
 
 ' --- the copy -----------------------------------------------------------------------------------------------------------

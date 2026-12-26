@@ -25,6 +25,9 @@ sub runChannels()
     if choices = invalid
         choices = []
     end if
+    ' An unreadable value shows no channel of the viewer's own, and nothing writes over it (CustomChannelsWrite).
+    own = CustomChannelsRead(section, ctx.serverId, ctx.userId)
+    if own.ok then ctx.custom = own.value
     screen = ChannelsOpen(ctx, choices)
     ChannelsShowAbout(screen, m.top.about)
     list = channelsList(screen)
@@ -98,7 +101,8 @@ function channelsEffects(effects as object, section as object, ctx as object, sc
     reset = false
     for each effect in effects
         if effect.kind = "save"
-            if not ViewerChoicesWrite(section, ctx.serverId, ctx.userId, effect.choices, AccountValuesBudgetNew(CreateObject("roRegistry"), section, ctx.serverId, ctx.userId))
+            budget = AccountValuesBudgetNew(CreateObject("roRegistry"), section, ctx.serverId, ctx.userId)
+            if not CustomChannelsSaveWithChoices(section, ctx.serverId, ctx.userId, effect.choices, effect.lookup("custom"), effect.lookup("customBefore"), budget)
                 return { closing: false, failed: "Couldn't save that change. Try again." }
             end if
         else if effect.kind = "reset"
@@ -214,6 +218,9 @@ function channelsPanelView(screen as object) as object
     end if
     if panel.kind = "confirmOptIn"
         title = ChannelsOptInText(name)
+    else if panel.kind = "confirmDelete"
+        title = ChannelsDeleteText(name)
+        confirm = "Delete"
     else if panel.kind = "swap"
         title = ChannelsSwapText(panel.number, panel.holderName)
         confirm = "Swap"

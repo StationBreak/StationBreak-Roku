@@ -23,6 +23,13 @@ function fakeSection() as object
         values: {},
         writes: 0,
         flushFails: false,
+        GetKeyList: function()
+            list = []
+            for each key in m.values
+                list.push(key)
+            end for
+            return list
+        end function,
         Exists: function(key)
             return m.values.doesExist(key)
         end function,
@@ -147,6 +154,21 @@ sub testRemovingAndFlushFailure()
     check("none removes the value", CustomChannelsWrite(section, server(), user(), [], invalid) = "" and not section.Exists(key))
 end sub
 
+sub testSaveWithChoices()
+    section = fakeSection()
+    key = CustomChannelsKey(server(), user())
+    choices = [{ id: "starter:western", state: "userHidden", numberOverride: invalid, optInConfirmed: false }]
+    CustomChannelsWrite(section, server(), user(), [own(1, "a")], invalid)
+    before = section.values[key]
+    check("both save", CustomChannelsSaveWithChoices(section, server(), user(), choices, [own(2, "b")], [own(1, "a")], invalid) and section.values[key] <> before and section.Exists(ViewerChoicesKey(server(), user())))
+    before = section.values[key]
+    check("choices that are not saved fail", not CustomChannelsSaveWithChoices(section, server(), user(), "bad", [own(3, "c")], [own(2, "b")], invalid))
+    check("and the channels are put back", section.values[key] = before)
+    stored = section.values[ViewerChoicesKey(server(), user())]
+    check("channels that are not saved fail", not CustomChannelsSaveWithChoices(section, server(), user(), [], [own(1, "a"), own(1, "b")], [], invalid))
+    check("and the choices are left alone", section.values[ViewerChoicesKey(server(), user())] = stored)
+end sub
+
 sub main()
     m.total = 0
     m.failed = 0
@@ -154,5 +176,6 @@ sub main()
     testNewerRulesAreKept()
     testRefusals()
     testRemovingAndFlushFailure()
+    testSaveWithChoices()
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

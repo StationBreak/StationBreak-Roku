@@ -212,3 +212,15 @@ function CustomChannelsWrite(section as object, serverId as dynamic, userId as d
     end if
     return ""
 end function
+
+' The Channels screen's save: the channels when they changed (`channels`, else invalid), then the viewer's choices. False when
+' either did not reach the store; the channels are then put back to `before`.
+function CustomChannelsSaveWithChoices(section as object, serverId as dynamic, userId as dynamic, choices as dynamic, channels as dynamic, before as dynamic, budget as dynamic) as boolean
+    if channels <> invalid
+        if CustomChannelsWrite(section, serverId, userId, channels, budget) <> "" then return false
+    end if
+    if ViewerChoicesWrite(section, serverId, userId, choices, budget) then return true
+    ' No budget: this puts back what was there before, which needs no reserve kept free. If it fails too, the new channels stay.
+    if channels <> invalid then CustomChannelsWrite(section, serverId, userId, before, invalid)
+    return false
+end function

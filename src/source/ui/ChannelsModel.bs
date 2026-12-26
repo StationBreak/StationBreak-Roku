@@ -166,6 +166,45 @@ function ChannelsLineupChannel(lineup as dynamic, id as dynamic) as dynamic
     return invalid
 end function
 
+' --- the viewer's own channels ------------------------------------------------------------------------------------------
+
+' Whether `id` is a channel the viewer made (stored by CustomChannels.bs, not in the viewer's choices).
+function ChannelsIsOwn(id as dynamic) as boolean
+    if not LineupIsText(id) then return false
+    return Left(id, 7) = "custom:"
+end function
+
+' The viewer's own channels of `lineup`, in its order.
+function ChannelsOwnOf(lineup as object) as object
+    out = []
+    for each channel in lineup.channels
+        if ChannelsIsOwn(channel.id) then out.push(channel)
+    end for
+    return out
+end function
+
+' Whether two lists of own channels would be stored differently (the edits of this screen change only state, number and membership).
+function ChannelsOwnChanged(before as object, after as object) as boolean
+    if before.count() <> after.count() then return true
+    for i = 0 to before.count() - 1
+        if not ChannelsSame(before[i].id, after[i].id) or not ChannelsSame(before[i].state, after[i].state) then return true
+        if LineupChannelNumber(before[i]) <> LineupChannelNumber(after[i]) then return true
+    end for
+    return false
+end function
+
+' The numbers the own channels of `ctx.custom` hold, as a set. No starter may take one.
+function ChannelsOwnNumbers(ctx as object) as object
+    taken = {}
+    own = ctx.lookup("custom")
+    if type(own) <> "roArray" then return taken
+    for each channel in own
+        number = LineupChannelNumber(channel)
+        if number <> invalid then taken[number.toStr()] = true
+    end for
+    return taken
+end function
+
 ' --- the managed lineup -------------------------------------------------------------------------------------------------
 
 ' Whether a stored choice other than `id`'s own holds `number` as its number, so the recipe waits numberless (the reference's rule:
@@ -226,20 +265,23 @@ function ChannelsManagedShelfReason(ctx as object, recipe as object, id as strin
     return "belowCap"
 end function
 
-' One catalog recipe as a managed channel, under `choices`.
-function ChannelsManagedChannel(ctx as object, recipe as object, choices as object) as object
+' One catalog recipe as a managed channel, under `choices`. A number in `ownNumbers` is the viewer's own channel's.
+function ChannelsManagedChannel(ctx as object, recipe as object, choices as object, ownNumbers as object) as object
     id = LineupStarterId(recipe.key)
     choice = ViewerChoicesFor(choices, id)
     defaultNumber = recipe.number
     if ChannelsNumberHeld(ChannelsFittingChoices(choices, ctx.catalog), id, recipe.number)
         defaultNumber = invalid
     end if
+    if defaultNumber <> invalid
+        if ownNumbers.doesExist(defaultNumber.toStr()) then defaultNumber = invalid
+    end if
     numberOverride = invalid
     if choice <> invalid
         numberOverride = choice.lookup("numberOverride")
         ' A stored override the edits would refuse is dropped, as the engine drops it (ChannelOverrideFits).
         if LineupIsWhole(numberOverride)
-            if not ChannelOverrideFits(recipe, numberOverride, ctx.catalog)
+            if not ChannelOverrideFits(recipe, numberOverride, ctx.catalog) or ownNumbers.doesExist(numberOverride.toStr())
                 numberOverride = invalid
             end if
         end if
@@ -316,7 +358,8 @@ sub ChannelsNumberTheRest(channels as object, ctx as object)
     end for
 end sub
 
-' The lineup the screen manages: one starter channel per catalog recipe, in catalog order, through the checks of LineupNew.
+' The lineup the screen manages: one starter channel per catalog recipe, in catalog order, then the viewer's own channels
+' (`ctx.custom`, may be absent), through the checks of LineupNew.
 function ChannelsManagedLineup(ctx as object, choices as object) as object
     catalog = ctx.lookup("catalog")
     if not LineupIsObject(catalog)
@@ -327,13 +370,16 @@ function ChannelsManagedLineup(ctx as object, choices as object) as object
         return RulesFieldBad("The catalog has no recipes")
     end if
     channels = []
+    ownNumbers = ChannelsOwnNumbers(ctx)
     for each recipe in recipes
-        made = ChannelsManagedChannel(ctx, recipe, choices)
+        made = ChannelsManagedChannel(ctx, recipe, choices, ownNumbers)
         if not made.ok
             return made
         end if
         channels.push(made.value)
     end for
+    own = ctx.lookup("custom")
+    if type(own) = "roArray" then channels.append(own)
     ChannelsNumberTheRest(channels, ctx)
     return LineupNew({
         serverId: ctx.serverId,
@@ -434,6 +480,19 @@ function ChannelsRowOf(channel as object, ctx as object) as object
     if recipe <> invalid
         ceiling = recipe.lookup("maxRating")
     end if
+    if ChannelsIsOwn(id)
+        ' The name the lineup shows it under, else the one in its rules.
+        name = ""
+        planned = ChannelsBuiltChannel(ctx.lookup("built"), id)
+        if planned <> invalid then name = ChannelsTextOf(planned.lookup("name"))
+        if ChannelsSame(kind, "custom")
+            if name = "" then name = ChannelsTextOf(source.rules.lookup("name")).trim()
+            ceiling = source.rules.lookup("maxRating")
+        else if ChannelsSame(group, "on")
+            reason = "Unusable"
+        end if
+        if name = "" and number <> invalid then name = "Channel " + number.toStr()
+    end if
     return {
         id: id,
         number: number,
@@ -530,7 +589,8 @@ end function
 
 ' --- the actions of a row -----------------------------------------------------------------------------------------------
 
-' What the actions panel of `row` offers, in order (the reference's actionsOf, without the builder: #67).
+' What the actions panel of `row` offers, in order (the reference's actionsOf, without the builder: #67). Delete sits here until
+' the edit sheet, where Fire has it. A channel a newer version made is neither switched on nor deleted.
 function ChannelsActionsOf(row as object) as object
     actions = []
     if ChannelsSame(row.lookup("group"), "on")
@@ -538,12 +598,15 @@ function ChannelsActionsOf(row as object) as object
             actions.push("watch")
         end if
         actions.push("switchOff")
-    else
+    else if not ChannelsSame(row.lookup("kind"), "unusable")
         actions.push("switchOn")
     end if
     actions.push("changeNumber")
     if ChannelsIsTrue(row.lookup("hasOverride"))
         actions.push("defaultNumber")
+    end if
+    if ChannelsSame(row.lookup("kind"), "custom")
+        actions.push("delete")
     end if
     return actions
 end function
@@ -552,6 +615,9 @@ end function
 
 ' Why a switched-on channel has nothing to air, or "" for a code this port does not know.
 function ChannelsReasonText(code as dynamic) as string
+    if ChannelsSame(code, "Unusable")
+        return "Made by a newer version of the app"
+    end if
     if ChannelsSame(code, "CollectionsNotSynced")
         return "Still reading your collections"
     end if
@@ -624,6 +690,9 @@ function ChannelsChoiceText(name as dynamic) as string
     end if
     if ChannelsSame(name, "defaultNumber")
         return "Default number"
+    end if
+    if ChannelsSame(name, "delete")
+        return "Delete channel"
     end if
     if ChannelsSame(name, "about")
         return "About this channel"
@@ -733,6 +802,10 @@ function ChannelsSwapText(number as dynamic, name as dynamic) as string
         nameText = name
     end if
     return "Channel " + numberText + " is " + nameText + ". Swap numbers?"
+end function
+
+function ChannelsDeleteText(name as dynamic) as string
+    return "Delete " + ChannelsTextOf(name) + "?"
 end function
 
 function ChannelsResetText() as string
@@ -1123,6 +1196,11 @@ function ChannelsChoiceKey(screen as object, name as string, ctx as object) as o
     if ChannelsSame(name, "defaultNumber")
         return ChannelsApply(screen, { kind: "clearNumber", id: id, swapWith: invalid }, ctx, invalid, false)
     end if
+    if ChannelsSame(name, "delete")
+        screen.panel = { kind: "confirmDelete", id: id }
+        screen.choice = 1
+        return ChannelsOutcome(screen, [])
+    end if
     if ChannelsSame(name, "about")
         screen.panel = { kind: "about", id: id }
         screen.choice = 0
@@ -1139,6 +1217,9 @@ function ChannelsConfirmKey(screen as object, ctx as object) as object
     panel = screen.panel
     kind = panel.lookup("kind")
     id = panel.lookup("id")
+    if ChannelsSame(kind, "confirmDelete")
+        return ChannelsApply(screen, { kind: "removeCustom", id: id }, ctx, invalid, false)
+    end if
     if ChannelsSame(kind, "confirmOptIn")
         return ChannelsApply(screen, { kind: "switchOn", id: id, confirmedOptIn: true }, ctx, id, true)
     end if
@@ -1212,6 +1293,9 @@ function ChannelsApply(screen as object, edit as object, ctx as object, switched
     if not outcome.applied
         return ChannelsRefused(screen, edit, outcome.refusal)
     end if
+    before = ChannelsOwnOf(screen.lineup)
+    after = ChannelsOwnOf(outcome.lineup)
+    at = ChannelsFocusIndex(screen)
     screen.lineup = outcome.lineup
     ChannelsSetRows(screen, ChannelsRowsOf(outcome.lineup, ctx))
     screen.choices = ChannelsChoicesAfter(outcome.lineup, screen.choices, switchedId, confirmed)
@@ -1222,8 +1306,17 @@ function ChannelsApply(screen as object, edit as object, ctx as object, switched
     id = edit.lookup("id")
     if ChannelsRowById(screen.rows, id) <> invalid
         screen.focus = id
+    else if screen.rows.count() > 0
+        ' A deleted row: the focus stays where it was in the list.
+        if at >= screen.rows.count() then at = screen.rows.count() - 1
+        screen.focus = screen.rows[at].id
     end if
-    return ChannelsOutcome(screen, [{ kind: "save", choices: screen.choices }])
+    save = { kind: "save", choices: screen.choices }
+    if ChannelsOwnChanged(before, after)
+        save.custom = after
+        save.customBefore = before
+    end if
+    return ChannelsOutcome(screen, [save])
 end function
 
 ' The choices to store after an edit: what the edited lineup holds, with the consent the viewer gave carried over (the id just
@@ -1231,6 +1324,7 @@ end function
 function ChannelsChoicesAfter(lineup as object, before as dynamic, switchedId as dynamic, confirmed as boolean) as object
     out = []
     for each choice in ViewerChoicesOfLineup(lineup)
+        if ChannelsIsOwn(choice.id) then continue for
         consent = false
         if confirmed and LineupIsText(switchedId)
             if ChannelsSame(choice.id, switchedId)
@@ -1313,6 +1407,13 @@ sub ChannelsKeepSheet(result as object, before as object, key as string)
     if ChannelsSame(before.lookup("kind"), "about") and (ChannelsSame(key, "back") or (result.effects.count() = 0 and screen.message = ""))
         result.effects.push({ kind: "close", toGuide: true })
         return
+    end if
+    ' A deleted channel has no sheet to go back to.
+    if ChannelsSame(before.lookup("kind"), "confirmDelete")
+        if ChannelsRowById(screen.rows, before.lookup("id")) = invalid
+            result.effects.push({ kind: "close", toGuide: true })
+            return
+        end if
     end if
     screen.panel = { kind: "about", id: before.lookup("id") }
     screen.choice = 0
