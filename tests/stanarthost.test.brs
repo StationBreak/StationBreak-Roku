@@ -29,6 +29,7 @@ sub reset()
     m.talkTimer = { control: "" }
     m.said = ""
     m.talkTicks = 0
+    m.pop = { control: "" }
     m.zs = { visible: false }
     m.breath = { control: "" }
     m.drift = { control: "" }
@@ -119,11 +120,14 @@ sub main()
         onTalk()
     end for
     check("after 1.2 s he stops", m.talkTimer.control = "stop" and not m.mouth.visible)
+    m.pop.control = ""
     m.talkTimer.control = ""
     say("serverIdle")
+    check("the same line again does not pop", m.pop.control = "")
     check("the same line again says nothing", m.talkTimer.control = "")
     m.talkTimer.control = ""
     say("serverTesting")
+    check("a new line pops in, busy or not", m.pop.control = "start")
     check("busy with the aerial he does not talk", m.talkTimer.control <> "start")
     say("serverFailed")
     onTalk()
