@@ -90,10 +90,12 @@ sub main()
         onTalk()
     end for
     check("after 1.2 s he stops", m.talkTimer.control = "stop" and not m.mouth.visible)
+    m.talkTimer.control = ""
     say("serverIdle")
-    check("the same line again says nothing", m.talkTimer.control = "stop")
+    check("the same line again says nothing", m.talkTimer.control = "")
+    m.talkTimer.control = ""
     say("serverTesting")
-    check("busy with the aerial he does not talk", m.talkTimer.control = "stop")
+    check("busy with the aerial he does not talk", m.talkTimer.control <> "start")
     say("serverFailed")
     onTalk()
     m.top.visible = false
