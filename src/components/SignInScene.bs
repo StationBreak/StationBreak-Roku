@@ -988,7 +988,10 @@ sub askText(title as string, message as string, secure as boolean, initial as st
     dialog.title = title
     dialog.message = dialogLines(message, details)
     dialog.text = initial
-    dialog.buttons = ["OK", "Cancel"]
+    ' One label for both ways: rewriting the buttons of an open dialog could move focus to OK.
+    buttons = ["OK", "Cancel"]
+    if secure then buttons = ["OK", "Show or hide password", "Cancel"]
+    dialog.buttons = buttons
     editBox = dialog.textEditBox
     ' TextEditBox's masking field is secureMode; a field named secure does not exist and was ignored on the device.
     editBox.secureMode = secure
@@ -1049,6 +1052,12 @@ sub onDialogButton(event as object)
         return
     end if
     index = event.getData()
+    ' The password keyboard's middle button (Fire's Show and Hide) flips the mask and leaves the dialog open.
+    if m.step = "password" and index = 1
+        editBox = dialog.textEditBox
+        editBox.secureMode = not editBox.secureMode
+        return
+    end if
     text = ""
     if m.step = "address" or m.step = "username" or m.step = "password"
         text = dialog.text
