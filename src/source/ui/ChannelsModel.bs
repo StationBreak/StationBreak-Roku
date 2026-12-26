@@ -183,14 +183,23 @@ function ChannelsOwnOf(lineup as object) as object
     return out
 end function
 
-' Whether two lists of own channels would be stored differently (the edits of this screen change only state, number and membership).
+' Whether two lists of own channels would be stored differently: membership, state, number or rules.
 function ChannelsOwnChanged(before as object, after as object) as boolean
     if before.count() <> after.count() then return true
     for i = 0 to before.count() - 1
         if not ChannelsSame(before[i].id, after[i].id) or not ChannelsSame(before[i].state, after[i].state) then return true
         if LineupChannelNumber(before[i]) <> LineupChannelNumber(after[i]) then return true
+        if ChannelsRulesText(before[i]) <> ChannelsRulesText(after[i]) then return true
     end for
     return false
+end function
+
+' The rules of one of the viewer's own channels as stored text, or "" for one that cannot be read (kept as it is).
+function ChannelsRulesText(channel as object) as string
+    if not LineupSourceIs(channel.source, "custom") then return ""
+    written = RulesWrite(channel.source.rules)
+    if not written.ok then return ""
+    return written.value
 end function
 
 ' The numbers the own channels of `ctx.custom` hold, as a set. No starter may take one.
@@ -694,6 +703,9 @@ function ChannelsChoiceText(name as dynamic) as string
     if ChannelsSame(name, "delete")
         return "Delete channel"
     end if
+    if ChannelsSame(name, "edit")
+        return "Edit"
+    end if
     if ChannelsSame(name, "about")
         return "About this channel"
     end if
@@ -976,6 +988,8 @@ function ChannelsPanelChoices(screen as object) as object
         actions = []
         if row <> invalid
             actions = ChannelsActionsOf(row)
+            ' The viewer's own channel opens in the builder (#67), when that can open.
+            if ChannelsSame(row.lookup("kind"), "custom") and ChannelsIsTrue(screen.lookup("canAdd")) then actions.push("edit")
             ' The actions end with About this channel (#270); the sheet it opens offers the rest, minus the one that opened it.
             if ChannelsSame(kind, "actions")
                 actions.push("about")
@@ -1213,6 +1227,12 @@ function ChannelsChoiceKey(screen as object, name as string, ctx as object) as o
         screen.panel = { kind: "confirmDelete", id: id }
         screen.choice = 1
         return ChannelsOutcome(screen, [])
+    end if
+    if ChannelsSame(name, "edit")
+        screen.panel = invalid
+        screen.choice = 0
+        screen.picker = invalid
+        return ChannelsOutcome(screen, [{ kind: "edit", channelId: id }])
     end if
     if ChannelsSame(name, "about")
         screen.panel = { kind: "about", id: id }

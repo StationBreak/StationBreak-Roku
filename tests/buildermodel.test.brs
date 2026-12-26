@@ -99,5 +99,28 @@ sub main()
     added = LineupEditsApply({ channels: [], retired: [] }, edit, 0#, 1#, m.ctx.catalog)
     check("the draft's edit is an addCustom the lineup takes", edit.kind = "addCustom" and edit.number = 600 and added.applied)
 
+    ' The sheet of an existing channel.
+    stored = BuilderEdit(ticked.draft, "custom:x", 60).rules
+    stored.name = "Mine"
+    sheet = BuilderOpenEdit(m.ctx, "custom:x", stored, 600)
+    check("the sheet shows the stored channel", sheet.step = "sheet" and sheet.draft.name = "Mine" and sheet.draft.sources[0].label = "Drama" and not BuilderChanged(sheet))
+    check("an untouched Shuffle offers Reshuffle", BuilderSheetRows(sheet).count() = 10 and BuilderSheetRows(sheet)[8] = "reshuffle")
+    check("back from an untouched sheet closes", press(sheet, ["back"]).effects[0].kind = "close")
+    turned = press(sheet, ["down", "down", "right"]).screen
+    check("a change takes Reshuffle away", turned.draft.order = "rotation" and BuilderSheetRows(turned).count() = 9)
+    check("and back asks to keep editing", BuilderView(press(turned, ["back"]).screen, m.ctx).question.choices[1] = "Keep editing")
+    onSources = press(sheet, ["down", "OK"]).screen
+    check("Sources opens the pickers and back returns", onSources.step = "sources" and press(onSources, ["back"]).screen.focus = "sheet:sources")
+    atDelete = sheet
+    for i = 1 to 12
+        atDelete = press(atDelete, ["down"]).screen
+    end for
+    asking = press(atDelete, ["OK"]).screen
+    check("Delete asks first, on Cancel", asking.confirm = "delete" and asking.focus = "choice:1")
+    check("and then deletes", press(asking, ["up", "OK"]).effects[0].kind = "delete")
+    replace = BuilderReplaceEdit(turned.draft, "custom:x", stored, 60)
+    check("saving an edit replaces the channel", replace.kind = "replaceCustom" and replace.number = 600)
+    check("the sheet's view is windowed", BuilderView(atDelete, m.ctx).rows.count() = BuilderListRows())
+
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

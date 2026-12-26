@@ -1,14 +1,15 @@
 ' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
 
-' The channel builder's three pages for a new channel (#67): what each key does. Ported from BuilderViewModel.kt, NavView.kt,
-' Knob.kt and BuilderTransitions.kt at Fire v1.0.0. Pure: no SceneGraph. Not here yet: the "Only include" rows, the title
-' search, and an existing channel's edit sheet. ChannelsTask runs it; ChannelsOverlay draws BuilderView.
+' The channel builder's pages (#67), three for a new channel and a sheet for one of the viewer's own: what each key does. Ported from BuilderViewModel.kt, NavView.kt,
+' Knob.kt and BuilderTransitions.kt at Fire v1.0.0. Pure: no SceneGraph. Not here yet: the "Only include" rows and the title
+' search. ChannelsTask runs it; ChannelsOverlay draws BuilderView.
 '
-' A SCREEN is { step: "sources" | "play" | "name", draft, opened, tab, focus, confirm, resume, message }. `focus` is text:
-' "tab:<tab>", "entry:<key>", "next", "play:<row>", "name:<row>" or "choice:<0 or 1>". `confirm` is invalid, "leave" or
-' "familyOff". CTX is { lineup, catalog, entries: { libraries, collections, tags, genres } }, each list CatalogPicker.bs's
+' A SCREEN is { step: "sources" | "play" | "name" | "sheet", draft, opened, tab, focus, confirm, resume, message, editing }.
+' `editing` is the edited channel's ID, or invalid for a new one. `focus` is text: "tab:<tab>", "entry:<key>", "next",
+' "play:<row>", "name:<row>", "sheet:<row>" or "choice:<0 or 1>". `confirm` is invalid, "leave", "familyOff" or "delete". CTX is { lineup, catalog, entries: { libraries, collections, tags, genres } }, each list CatalogPicker.bs's
 ' { key, label }, or invalid when it cannot be read.
-' BuilderKey returns { screen, effects }; an effect is { kind: "close" }, { kind: "editName", text } or { kind: "save", draft }.
+' BuilderKey returns { screen, effects }; an effect is { kind: "close" }, { kind: "editName", text }, { kind: "save", draft },
+' { kind: "reshuffle" } or { kind: "delete" }.
 ' Needs ChannelDraft.bs, DraftRules.bs, LineupEdits.bs and NameFold.bs.
 '
 ' BuilderView returns { heading, tabs: [{ text, open, focus }], rows: [{ text, value, focus }], button: { text, focus, dim }
@@ -31,7 +32,7 @@ end function
 ' A new channel's screen. `seed` is the channel's (a U64).
 function BuilderOpen(ctx as object, seed as object) as object
     draft = ChannelDraftNew(seed)
-    screen = { step: "sources", draft: draft, opened: draft, tab: "libraries", focus: "tab:libraries", confirm: invalid, resume: invalid, message: "" }
+    screen = { step: "sources", draft: draft, opened: draft, tab: "libraries", focus: "tab:libraries", confirm: invalid, resume: invalid, message: "", editing: invalid }
     free = BuilderFreeNumbers(ctx, invalid)
     if free.count() > 0
         draft = ChannelDraftWith(draft, { number: free[0] })
@@ -39,6 +40,37 @@ function BuilderOpen(ctx as object, seed as object) as object
         screen.opened = draft
     end if
     return screen
+end function
+
+' The sheet of one of the viewer's own channels: `rules` as stored, at `number`. A source's words come from the pickers'
+' lists; one that is in none shows its key.
+function BuilderOpenEdit(ctx as object, id as string, rules as object, number as dynamic) as object
+    labels = {}
+    labels.setModeCaseSensitive()
+    kinds = { libraries: "library", collections: "collection", tags: "tag", genres: "genre" }
+    for each tabName in BuilderTabs()
+        list = ctx.entries.lookup(tabName)
+        if type(list) = "roArray"
+            for each entry in list
+                labels[kinds[tabName] + "|" + entry.key] = entry.label
+            end for
+        end if
+    end for
+    draft = ChannelDraftFromRules(rules, number, labels)
+    return { step: "sheet", draft: draft, opened: draft, tab: "libraries", focus: "sheet:name", confirm: invalid, resume: invalid, message: "", editing: id }
+end function
+
+' The rows of the sheet, top to bottom. Reshuffle is for a Shuffle with nothing unsaved.
+function BuilderSheetRows(screen as object) as object
+    rows = ["name", "sources"]
+    rows.append(BuilderPlayRows(screen.draft))
+    rows.append(["number", "save"])
+    order = screen.draft.order
+    if order <> invalid
+        if order = "shuffle" and not BuilderChanged(screen) then rows.push("reshuffle")
+    end if
+    rows.push("delete")
+    return rows
 end function
 
 ' The open tab's entries, or [] when it cannot be read.
@@ -86,6 +118,14 @@ end function
 function BuilderChanged(screen as object) as boolean
     a = screen.draft
     b = screen.opened
+    if screen.editing <> invalid
+        if a.sources.count() <> b.sources.count() then return true
+        for each source in a.sources
+            if not BuilderTicked(b, source) then return true
+        end for
+        if a.name <> b.name or a.order <> b.order or a.seriesCap <> b.seriesCap or a.filmCap <> b.filmCap then return true
+        return a.tier <> b.tier or a.number <> b.number
+    end if
     if a.sources.count() > 0 or a.name <> b.name or a.order <> b.order then return true
     if a.tier <> invalid or a.numberChosen then return true
     return a.seriesCap <> b.seriesCap or a.filmCap <> b.filmCap
@@ -118,6 +158,8 @@ function BuilderKey(before as object, key as string, ctx as object) as object
         BuilderSourcesKey(screen, key, ctx)
     else if screen.step = "play"
         BuilderPlayKey(screen, key, ctx)
+    else if screen.step = "sheet"
+        BuilderSheetKey(screen, key, ctx, out.effects)
     else
         BuilderNameKey(screen, key, ctx, out.effects)
     end if
@@ -139,6 +181,9 @@ end sub
 sub BuilderBack(screen as object, effects as object)
     if screen.confirm <> invalid
         BuilderDismiss(screen)
+    else if screen.step = "sources" and screen.editing <> invalid
+        screen.step = "sheet"
+        screen.focus = "sheet:sources"
     else if screen.step = "name"
         screen.step = "play"
         screen.focus = "play:order"
@@ -165,6 +210,8 @@ sub BuilderConfirmKey(screen as object, key as string, ctx as object, effects as
         if not yes then return
         if question = "leave"
             effects.push({ kind: "close" })
+        else if question = "delete"
+            effects.push({ kind: "delete" })
         else
             BuilderSetTier(screen, invalid, ctx)
         end if
@@ -210,8 +257,13 @@ sub BuilderSourcesKey(screen as object, key as string, ctx as object)
     else if key = "up" or key = "left"
         screen.focus = "tab:" + screen.tab
     else if key = "OK" and ChannelDraftHasPool(screen.draft)
-        screen.step = "play"
-        screen.focus = "play:order"
+        if screen.editing <> invalid
+            screen.step = "sheet"
+            screen.focus = "sheet:sources"
+        else
+            screen.step = "play"
+            screen.focus = "play:order"
+        end if
     end if
 end sub
 
@@ -244,7 +296,14 @@ sub BuilderPlayKey(screen as object, key as string, ctx as object)
         else
             screen.focus = "play:" + rows[at + 1]
         end if
-    else if row = "family"
+    else
+        BuilderTurnRow(screen, row, key, ctx)
+    end if
+end sub
+
+' A key other than up and down on one of the play rows.
+sub BuilderTurnRow(screen as object, row as string, key as string, ctx as object)
+    if row = "family"
         if key = "OK"
             if screen.draft.tier = invalid
                 BuilderSetTier(screen, "tots", ctx)
@@ -272,6 +331,44 @@ sub BuilderTurnOrder(screen as object, stepBy as integer, wrap as boolean)
     nextAt = BuilderClamp(at + stepBy, 0, orders.count() - 1)
     if wrap and nextAt = at then nextAt = 0
     screen.draft = ChannelDraftWith(screen.draft, { order: orders[nextAt] })
+end sub
+
+sub BuilderSheetKey(screen as object, key as string, ctx as object, effects as object)
+    rows = BuilderSheetRows(screen)
+    row = Mid(screen.focus, 7)
+    at = BuilderIndexOf(rows, row)
+    if key = "up" or key = "down"
+        stepBy = 1
+        if key = "up" then stepBy = -1
+        screen.focus = "sheet:" + rows[BuilderClamp(at + stepBy, 0, rows.count() - 1)]
+    else if row = "number"
+        if key = "left" or key = "right" then BuilderTurnNumber(screen, key = "right", ctx)
+    else if row = "name" or row = "sources" or row = "save" or row = "reshuffle" or row = "delete"
+        if key <> "OK" then return
+        if row = "name"
+            effects.push({ kind: "editName", text: screen.draft.name })
+        else if row = "sources"
+            screen.step = "sources"
+            screen.focus = "tab:" + screen.tab
+        else if row = "reshuffle"
+            effects.push({ kind: "reshuffle" })
+        else if row = "delete"
+            BuilderAsk(screen, "delete")
+        else
+            BuilderTrySave(screen, effects)
+        end if
+    else
+        BuilderTurnRow(screen, row, key, ctx)
+    end if
+end sub
+
+sub BuilderTrySave(screen as object, effects as object)
+    problem = ChannelDraftProblem(screen.draft)
+    if problem = invalid
+        effects.push({ kind: "save", draft: screen.draft })
+    else
+        screen.message = BuilderProblemText(problem)
+    end if
 end sub
 
 ' A cap turned gives both a value. From "No limit" one press to the right gives the defaults.
@@ -340,12 +437,7 @@ sub BuilderNameKey(screen as object, key as string, ctx as object, effects as ob
     else if key = "OK" and row = "name"
         effects.push({ kind: "editName", text: screen.draft.name })
     else if key = "OK" and row = "save"
-        problem = ChannelDraftProblem(screen.draft)
-        if problem = invalid
-            effects.push({ kind: "save", draft: screen.draft })
-        else
-            screen.message = BuilderProblemText(problem)
-        end if
+        BuilderTrySave(screen, effects)
     end if
 end sub
 
@@ -399,7 +491,14 @@ function BuilderEdit(draft as object, id as string, utcOffsetMinutes as integer)
     return { kind: "addCustom", id: id, rules: rules, number: draft.number, band: BuilderBand(draft.tier) }
 end function
 
-' How many source rows are drawn at once.
+' The replaceCustom edit that saves `draft` over the channel `id`, whose stored rules are `previous`; invalid as BuilderEdit.
+function BuilderReplaceEdit(draft as object, id as string, previous as object, utcOffsetMinutes as integer) as dynamic
+    rules = DraftRulesFor(draft, utcOffsetMinutes, { edit: true, previous: previous, adult: false }, false)
+    if rules = invalid then return invalid
+    return { kind: "replaceCustom", id: id, rules: rules, number: draft.number, swapWith: invalid, band: BuilderBand(draft.tier) }
+end function
+
+' How many rows are drawn at once.
 function BuilderListRows() as integer
     return 9
 end function
@@ -411,8 +510,13 @@ end function
 function BuilderView(screen as object, ctx as object) as object
     draft = screen.draft
     steps = { sources: "Sources", play: "How it plays", name: "Name and number" }
-    view = { heading: "New channel  " + Chr(183) + "  " + steps[screen.step], tabs: [], rows: [], button: invalid, note: "", question: invalid }
-    if screen.step = "sources"
+    heading = "New channel"
+    if screen.editing <> invalid then heading = "Edit channel"
+    if screen.step <> "sheet" then heading = heading + "  " + Chr(183) + "  " + steps[screen.step]
+    view = { heading: heading, tabs: [], rows: [], button: invalid, note: "", question: invalid }
+    if screen.step = "sheet"
+        BuilderViewSheet(view, screen)
+    else if screen.step = "sources"
         BuilderViewSources(view, screen, ctx)
     else if screen.step = "play"
         BuilderViewPlay(view, screen)
@@ -427,6 +531,8 @@ function BuilderView(screen as object, ctx as object) as object
     if screen.confirm <> invalid
         question = { title: "Leave without saving?", choices: ["Leave", "Keep building"] }
         if screen.confirm = "familyOff" then question = { title: "This channel will no longer be held to kids content", choices: ["Turn off", "Keep it on"] }
+        if screen.confirm = "delete" then question = { title: "Delete " + screen.opened.name + "?", choices: ["Delete", "Cancel"] }
+        if screen.confirm = "leave" and screen.editing <> invalid then question.choices[1] = "Keep editing"
         question.choice = 1
         if screen.focus = "choice:0" then question.choice = 0
         view.question = question
@@ -444,9 +550,8 @@ sub BuilderViewSources(view as object, screen as object, ctx as object)
     for i = 0 to entries.count() - 1
         if RulesStrEq(screen.focus, "entry:" + entries[i].key) then at = i
     end for
-    first = BuilderClamp(at - 4, 0, BuilderClamp(entries.count() - BuilderListRows(), 0, entries.count()))
-    last = BuilderClamp(first + BuilderListRows(), 0, entries.count()) - 1
-    for i = first to last
+    shown = BuilderWindow(entries.count(), at)
+    for i = shown.first to shown.last
         value = ""
         if BuilderTicked(screen.draft, BuilderSource(screen.tab, entries[i])) then value = "Selected"
         view.rows.push(BuilderRow(entries[i].label, value, RulesStrEq(screen.focus, "entry:" + entries[i].key)))
@@ -461,31 +566,69 @@ sub BuilderViewSources(view as object, screen as object, ctx as object)
     end if
 end sub
 
+' The rows drawn of `count` with the focus on `at`.
+function BuilderWindow(count as integer, at as integer) as object
+    first = BuilderClamp(at - 4, 0, BuilderClamp(count - BuilderListRows(), 0, count))
+    return { first: first, last: BuilderClamp(first + BuilderListRows(), 0, count) - 1 }
+end function
+
+sub BuilderViewSheet(view as object, screen as object)
+    draft = screen.draft
+    labels = []
+    for each source in draft.sources
+        labels.push(source.label)
+    end for
+    sources = labels.join(", ")
+    if Len(sources) > 40 then sources = labels.count().toStr() + " sources"
+    number = "-"
+    if draft.number <> invalid then number = draft.number.toStr()
+    all = BuilderSheetRows(screen)
+    words = { name: "Name", sources: "Sources", number: "Number", save: "Save", reshuffle: "Reshuffle", delete: "Delete channel" }
+    values = { name: draft.name, sources: sources, number: number }
+    at = BuilderClamp(BuilderIndexOf(all, Mid(screen.focus, 7)), 0, all.count() - 1)
+    shown = BuilderWindow(all.count(), at)
+    for i = shown.first to shown.last
+        row = all[i]
+        focused = screen.focus = "sheet:" + row
+        if words.doesExist(row)
+            ' Only these three have a value. (Not values.lookup: "delete" is also the array's own method.)
+            value = ""
+            if row = "name" or row = "sources" or row = "number" then value = values[row]
+            view.rows.push(BuilderRow(words[row], value, focused))
+        else
+            view.rows.push(BuilderPlayRow(draft, row, focused))
+        end if
+    end for
+end sub
+
+function BuilderPlayRow(draft as object, row as string, focused as boolean) as object
+    if row = "order"
+        text = "As it was"
+        if draft.order <> invalid then text = { shuffle: "Shuffle", rotation: "Rotation", inOrder: "In order" }[draft.order]
+        return BuilderRow("Play order", text, focused)
+    else if row = "seriesCap"
+        return BuilderRow("Episodes in a row", BuilderCapText(ChannelDraftShownSeriesCap(draft)), focused)
+    else if row = "filmCap"
+        return BuilderRow("Films of a collection in a row", BuilderCapText(ChannelDraftShownFilmCap(draft)), focused)
+    else if row = "family"
+        value = "Off"
+        if draft.tier <> invalid then value = "On"
+        return BuilderRow("Family channel", value, focused)
+    end if
+    return BuilderRow("Cap", { tots: "Tots", kids: "Kids", teens: "Teens" }[draft.tier], focused)
+end function
+
 sub BuilderViewPlay(view as object, screen as object)
     draft = screen.draft
-    orders = { shuffle: "Shuffle", rotation: "Rotation", inOrder: "In order" }
     hints = {
         shuffle: "Random order. No show plays more episodes in a row than its limit while others wait.",
         rotation: "Shows and collections take turns, each keeping its place.",
         inOrder: "One show start to finish, then the next, oldest first."
     }
     for each row in BuilderPlayRows(draft)
-        focused = screen.focus = "play:" + row
-        if row = "order"
-            view.rows.push(BuilderRow("Play order", orders[draft.order], focused))
-            view.note = hints[draft.order]
-        else if row = "seriesCap"
-            view.rows.push(BuilderRow("Episodes in a row", BuilderCapText(ChannelDraftShownSeriesCap(draft)), focused))
-        else if row = "filmCap"
-            view.rows.push(BuilderRow("Films of a collection in a row", BuilderCapText(ChannelDraftShownFilmCap(draft)), focused))
-        else if row = "family"
-            value = "Off"
-            if draft.tier <> invalid then value = "On"
-            view.rows.push(BuilderRow("Family channel", value, focused))
-        else
-            view.rows.push(BuilderRow("Cap", { tots: "Tots", kids: "Kids", teens: "Teens" }[draft.tier], focused))
-        end if
+        view.rows.push(BuilderPlayRow(draft, row, screen.focus = "play:" + row))
     end for
+    if draft.order <> invalid then view.note = hints[draft.order]
     view.button = { text: "Next", focus: screen.focus = "next", dim: false }
 end sub
 
