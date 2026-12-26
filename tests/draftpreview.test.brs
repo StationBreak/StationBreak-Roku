@@ -46,5 +46,14 @@ sub main()
     request = { seq: 4, draft: drama, number: 650, target: target, nowSeconds: 1762658220, utcOffsetMinutes: -300 }
     answer = DraftPreviewAnswer(request, snapshot, catalog)
     check("the answer carries its number and three titles", answer.seq = 4 and answer.state = "ready" and answer.next.count() > 0 and answer.next.count() <= 3 and Len(answer.next[0]) > 0)
+    ' The gate: a rebuild asked for during a preview run is made once the task is free, before the next preview.
+    sent = PreviewGateStep(false, false, false, true)
+    check("a free task takes the preview", sent.action = "send" and sent.running and sent.again)
+    held = PreviewGateStep(true, true, true, true)
+    check("a busy task is left alone", held.action = "" and held.running and held.rebuild and held.again)
+    owed = PreviewGateStep(false, held.running, held.rebuild, true)
+    check("the owed rebuild comes first", owed.action = "rebuild" and not owed.running and not owed.rebuild and owed.again)
+    done = PreviewGateStep(false, true, false, false)
+    check("then nothing is owed", done.action = "" and not done.running and not done.again)
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

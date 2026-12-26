@@ -1,0 +1,10 @@
+' When LineupTask may take the channel builder's preview (#67). A run is never interrupted: a lineup rebuild asked for
+' during a preview run is noted (`rebuild`) and made when that run has ended, ahead of the next preview.
+' `busy` is a task with a run or a stand-in request; `wanted` is a preview waiting to be sent. The answer: `action`
+' ("rebuild", "send" or ""), the two flags as they are afterwards, and `again` for whether to look again later.
+function PreviewGateStep(busy as boolean, running as boolean, rebuild as boolean, wanted as boolean) as object
+    if busy then return { action: "", running: running, rebuild: rebuild, again: running or wanted }
+    if rebuild then return { action: "rebuild", running: false, rebuild: false, again: wanted }
+    if wanted then return { action: "send", running: true, rebuild: false, again: true }
+    return { action: "", running: false, rebuild: false, again: false }
+end function

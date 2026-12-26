@@ -2556,21 +2556,18 @@ sub sendPreview()
     ' The task's state changes a moment after RUN, so a build just started counts as running.
     justStarted = m.lineupRunAtMs <> invalid
     if justStarted then justStarted = piNowMs() - m.lineupRunAtMs < 1000
-    if m.task.state = "run" or justStarted or standInBusy()
-        if m.previewRunning or m.previewWanted <> invalid then m.previewTimer.control = "start"
-        return
-    end if
-    m.previewRunning = false
-    if m.rebuildAfterPreview
-        m.rebuildAfterPreview = false
+    busy = m.task.state = "run" or justStarted or standInBusy()
+    gate = PreviewGateStep(busy, m.previewRunning, m.rebuildAfterPreview, m.previewWanted <> invalid)
+    m.previewRunning = gate.running
+    m.rebuildAfterPreview = gate.rebuild
+    if gate.action = "rebuild"
         startLineupTask()
-    else if m.previewWanted <> invalid
+    else if gate.action = "send"
         m.task.previewRequest = m.previewWanted
         m.previewWanted = invalid
-        m.previewRunning = true
         m.task.control = "RUN"
     end if
-    if m.previewRunning or m.previewWanted <> invalid then m.previewTimer.control = "start"
+    if gate.again then m.previewTimer.control = "start"
 end sub
 
 sub onPreviewResult(event as object)

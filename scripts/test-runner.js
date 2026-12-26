@@ -2237,6 +2237,7 @@ section("4n15 draft preview", () => {
     const files = [
       ...lineupCoreFiles.map((name) => staged("core", name)),
       ...schedulerFiles.map((name) => staged("core", name)),
+      staged("app", "PreviewGate"),
       staged("core", "DraftRules"),
       staged("core", "GapFill"),
       staged("core", "StandIn"),
@@ -2277,7 +2278,7 @@ section("4n15 draft preview", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 9 &&
+      ran >= 13 &&
       !out.includes("FAIL");
     record(
       "draft preview",
