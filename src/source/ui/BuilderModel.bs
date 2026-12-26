@@ -2,7 +2,7 @@
 
 ' The channel builder's three pages for a new channel (#67): what each key does. Ported from BuilderViewModel.kt, NavView.kt,
 ' Knob.kt and BuilderTransitions.kt at Fire v1.0.0. Pure: no SceneGraph. Not here yet: the "Only include" rows, the title
-' search, and an existing channel's edit sheet. Unwired until the builder's screen lands.
+' search, and an existing channel's edit sheet. ChannelsTask runs it; ChannelsOverlay draws BuilderView.
 '
 ' A SCREEN is { step: "sources" | "play" | "name", draft, opened, tab, focus, confirm, resume, message }. `focus` is text:
 ' "tab:<tab>", "entry:<key>", "next", "play:<row>", "name:<row>" or "choice:<0 or 1>". `confirm` is invalid, "leave" or
@@ -10,6 +10,9 @@
 ' { key, label }, or invalid when it cannot be read.
 ' BuilderKey returns { screen, effects }; an effect is { kind: "close" }, { kind: "editName", text } or { kind: "save", draft }.
 ' Needs ChannelDraft.bs, DraftRules.bs, LineupEdits.bs and NameFold.bs.
+'
+' BuilderView returns { heading, tabs: [{ text, open, focus }], rows: [{ text, value, focus }], button: { text, focus, dim }
+' or invalid, note, question: { title, choices, choice } or invalid }.
 
 function BuilderTabs() as object
     return ["libraries", "collections", "tags", "genres"]
@@ -387,4 +390,106 @@ function BuilderProblemText(problem as string) as string
     text = texts.lookup(problem)
     if text = invalid then return "Something went wrong. Nothing was changed."
     return text
+end function
+
+' The addCustom edit (LineupEdits.bs) that saves `draft` as the channel `id`, or invalid when no rules can be made of it.
+function BuilderEdit(draft as object, id as string, utcOffsetMinutes as integer) as dynamic
+    rules = DraftRulesFor(draft, utcOffsetMinutes, { edit: false, previous: invalid, adult: false }, false)
+    if rules = invalid then return invalid
+    return { kind: "addCustom", id: id, rules: rules, number: draft.number, band: BuilderBand(draft.tier) }
+end function
+
+' How many source rows are drawn at once.
+function BuilderListRows() as integer
+    return 9
+end function
+
+function BuilderRow(text as string, value as string, focus as boolean) as object
+    return { text: text, value: value, focus: focus }
+end function
+
+function BuilderView(screen as object, ctx as object) as object
+    draft = screen.draft
+    steps = { sources: "Sources", play: "How it plays", name: "Name and number" }
+    view = { heading: "New channel  " + Chr(183) + "  " + steps[screen.step], tabs: [], rows: [], button: invalid, note: "", question: invalid }
+    if screen.step = "sources"
+        BuilderViewSources(view, screen, ctx)
+    else if screen.step = "play"
+        BuilderViewPlay(view, screen)
+    else
+        number = "-"
+        if draft.number <> invalid then number = draft.number.toStr()
+        view.rows.push(BuilderRow("Name", draft.name, screen.focus = "name:name"))
+        view.rows.push(BuilderRow("Number", number, screen.focus = "name:number"))
+        view.button = { text: "Save", focus: screen.focus = "name:save", dim: false }
+    end if
+    if screen.message <> "" then view.note = screen.message
+    if screen.confirm <> invalid
+        question = { title: "Leave without saving?", choices: ["Leave", "Keep building"] }
+        if screen.confirm = "familyOff" then question = { title: "This channel will no longer be held to kids content", choices: ["Turn off", "Keep it on"] }
+        question.choice = 1
+        if screen.focus = "choice:0" then question.choice = 0
+        view.question = question
+    end if
+    return view
+end function
+
+sub BuilderViewSources(view as object, screen as object, ctx as object)
+    names = { libraries: "Libraries", collections: "Collections", tags: "Tags", genres: "Genres" }
+    for each tabName in BuilderTabs()
+        view.tabs.push({ text: names[tabName], open: tabName = screen.tab, focus: screen.focus = "tab:" + tabName })
+    end for
+    entries = BuilderEntries(screen, ctx)
+    at = 0
+    for i = 0 to entries.count() - 1
+        if RulesStrEq(screen.focus, "entry:" + entries[i].key) then at = i
+    end for
+    first = BuilderClamp(at - 4, 0, BuilderClamp(entries.count() - BuilderListRows(), 0, entries.count()))
+    last = BuilderClamp(first + BuilderListRows(), 0, entries.count()) - 1
+    for i = first to last
+        value = ""
+        if BuilderTicked(screen.draft, BuilderSource(screen.tab, entries[i])) then value = "Selected"
+        view.rows.push(BuilderRow(entries[i].label, value, RulesStrEq(screen.focus, "entry:" + entries[i].key)))
+    end for
+    ready = ChannelDraftHasPool(screen.draft)
+    view.button = { text: "Next", focus: screen.focus = "next", dim: not ready }
+    if entries.count() = 0
+        view.note = "Nothing here yet"
+        if type(ctx.entries.lookup(screen.tab)) <> "roArray" then view.note = "This list can't be read right now"
+    else if not ready
+        view.note = "Choose at least one source to continue."
+    end if
+end sub
+
+sub BuilderViewPlay(view as object, screen as object)
+    draft = screen.draft
+    orders = { shuffle: "Shuffle", rotation: "Rotation", inOrder: "In order" }
+    hints = {
+        shuffle: "Random order. No show plays more episodes in a row than its limit while others wait.",
+        rotation: "Shows and collections take turns, each keeping its place.",
+        inOrder: "One show start to finish, then the next, oldest first."
+    }
+    for each row in BuilderPlayRows(draft)
+        focused = screen.focus = "play:" + row
+        if row = "order"
+            view.rows.push(BuilderRow("Play order", orders[draft.order], focused))
+            view.note = hints[draft.order]
+        else if row = "seriesCap"
+            view.rows.push(BuilderRow("Episodes in a row", BuilderCapText(ChannelDraftShownSeriesCap(draft)), focused))
+        else if row = "filmCap"
+            view.rows.push(BuilderRow("Films of a collection in a row", BuilderCapText(ChannelDraftShownFilmCap(draft)), focused))
+        else if row = "family"
+            value = "Off"
+            if draft.tier <> invalid then value = "On"
+            view.rows.push(BuilderRow("Family channel", value, focused))
+        else
+            view.rows.push(BuilderRow("Cap", { tots: "Tots", kids: "Kids", teens: "Teens" }[draft.tier], focused))
+        end if
+    end for
+    view.button = { text: "Next", focus: screen.focus = "next", dim: false }
+end sub
+
+function BuilderCapText(cap as dynamic) as string
+    if cap = invalid then return "No limit"
+    return cap.toStr()
 end function

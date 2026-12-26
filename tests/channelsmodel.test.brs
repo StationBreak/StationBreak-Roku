@@ -835,6 +835,14 @@ sub ChannelsTestKeys(catalog as object)
 
     ' moving and clamping
     ChannelsCheckText(ChannelsKey(screen, "up", ctx).screen.focus, kidId, "up at the first row goes nowhere")
+    ' The "New channel" row (#67), there only when the builder can open
+    adding = ChannelsScreenCopy(screen)
+    adding.canAdd = true
+    onNew = ChannelsKey(adding, "up", ctx).screen
+    ChannelsCheckText(onNew.focus, "new", "up from the first row is New channel")
+    ChannelsCheckText(ChannelsKey(onNew, "up", ctx).screen.focus, "new", "and stays at the top")
+    ChannelsCheckText(ChannelsKey(onNew, "down", ctx).screen.focus, kidId, "down goes back to the first row")
+    ChannelsCheckList(ChannelsTestEffectKinds(ChannelsKey(onNew, "OK", ctx).effects), ["new"], "OK on it opens the builder")
     screen = ChannelsKey(screen, "down", ctx).screen
     ChannelsCheckText(screen.focus, screen.rows[1].id, "down moves to the next row")
     for hop = 1 to screen.rows.count()

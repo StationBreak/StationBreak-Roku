@@ -38,6 +38,7 @@ sub build()
     account = invalid
     reused = false
     fresh = invalid
+    pickSnapshot = invalid
     if source <> "demo"
         origin = GuideOriginMs(nowMs)
         ' The viewer's channel choices for this account (spec 21), read on this thread; they are part of the cache key, so a change rebuilds.
@@ -84,6 +85,7 @@ sub build()
                     snapshot = built.value
                 end if
             end if
+            pickSnapshot = snapshot
             traceItems = invalid
             if type(snapshot) = "roAssociativeArray"
                 if type(snapshot.items) = "roArray"
@@ -208,6 +210,14 @@ sub build()
         m.top.standInPools = packed.pools
         m.top.standInHeldChannels = packed.pools.channels.count()
         traceStandInHeld(source, reused)
+    end if
+    ' What the channel builder's source pickers list (#67), also after the result is out. A cached lineup leaves what is there.
+    if type(pickSnapshot) = "roAssociativeArray"
+        m.top.pickers = {
+            collections: CatalogPickerCollections(pickSnapshot),
+            tags: CatalogPickerNames(pickSnapshot, "tags"),
+            genres: CatalogPickerNames(pickSnapshot, "genres")
+        }
     end if
 end sub
 

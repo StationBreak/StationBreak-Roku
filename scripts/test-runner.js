@@ -2307,7 +2307,7 @@ section("4n16 builder model", () => {
     const files = [
       ...core,
       path.join(staging, "core", "LineupEdits.brs"),
-      path.join(staging, "core", "ChannelDraft.brs"),
+      path.join(staging, "core", "DraftRules.brs"),
       path.join(staging, "ui", "BuilderModel.brs"),
       path.join(root, "tests", "buildermodel.test.brs"),
     ];
@@ -2321,7 +2321,7 @@ section("4n16 builder model", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 29 &&
+      ran >= 37 &&
       !out.includes("FAIL");
     record(
       "builder model",
@@ -2331,6 +2331,43 @@ section("4n16 builder model", () => {
   } catch (e) {
     record(
       "builder model",
+      false,
+      `${e.stdout ?? ""}${e.message}`.slice(0, 2000),
+    );
+  }
+});
+
+// 4n17. The channel builder's presses and save in ChannelsTask.bs (issue #67), over every script that task loads.
+section("4n17 builder flow", () => {
+  try {
+    const staging = path.join(root, "out", ".roku-deploy-staging");
+    const xml = fs.readFileSync(
+      path.join(root, "src", "components", "ChannelsTask.xml"),
+      "utf-8",
+    );
+    const files = [...xml.matchAll(/uri="pkg:\/([\w/]+)\.bs"/g)].map((m) =>
+      path.join(staging, `${m[1]}.brs`),
+    );
+    const out = execFileSync(
+      path.join(root, "node_modules", ".bin", "brs"),
+      [...files, path.join(root, "tests", "builderflow.test.brs")],
+      { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
+    );
+    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+    const ran = done !== null ? Number(done[1]) : 0;
+    const ok =
+      done !== null &&
+      Number(done[2]) === 0 &&
+      ran >= 9 &&
+      !out.includes("FAIL");
+    record(
+      "builder flow",
+      ok,
+      ok ? "" : `ran ${ran}: ${out.trim().slice(0, 2000)}`,
+    );
+  } catch (e) {
+    record(
+      "builder flow",
       false,
       `${e.stdout ?? ""}${e.message}`.slice(0, 2000),
     );
@@ -2464,11 +2501,7 @@ section("4n10 channel draft", () => {
     );
     const out = execFileSync(
       path.join(root, "node_modules", ".bin", "brs"),
-      [
-        ...core,
-        path.join(staging, "core", "ChannelDraft.brs"),
-        path.join(root, "tests", "channeldraft.test.brs"),
-      ],
+      [...core, path.join(root, "tests", "channeldraft.test.brs")],
       { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
     );
     const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
@@ -2507,7 +2540,6 @@ section("4n11 draft rules", () => {
       path.join(root, "node_modules", ".bin", "brs"),
       [
         ...core,
-        path.join(staging, "core", "ChannelDraft.brs"),
         path.join(staging, "core", "DraftRules.brs"),
         path.join(root, "tests", "draftrules.test.brs"),
       ],
@@ -2549,7 +2581,6 @@ section("4n12 catalog picker", () => {
       path.join(root, "node_modules", ".bin", "brs"),
       [
         ...core,
-        path.join(staging, "core", "ChannelDraft.brs"),
         path.join(staging, "app", "CatalogPicker.brs"),
         path.join(root, "tests", "pool.helpers.brs"),
         path.join(root, "tests", "catalogpicker.test.brs"),
@@ -7769,6 +7800,7 @@ section("6q component script closure", () => {
           "standInTable",
           "standInHashes",
           "standInHeldChannels",
+          "pickers",
         ].includes(f),
     )
     .sort();
@@ -10159,6 +10191,7 @@ const sectionWeights = {
   "4n14 custom channel store": 5,
   "4n15 draft preview": 30,
   "4n16 builder model": 1,
+  "4n17 builder flow": 65,
   "4n9 channels model": 227,
   "9r playback reporting watch ledger": 1,
   "9s playback reporting worker": 1,

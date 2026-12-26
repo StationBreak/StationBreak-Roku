@@ -29,10 +29,14 @@ sub runChannels()
     own = CustomChannelsRead(section, ctx.serverId, ctx.userId)
     if own.ok then ctx.custom = own.value
     screen = ChannelsOpen(ctx, choices)
+    entries = builderEntriesOf()
+    screen.canAdd = entries <> invalid
     ChannelsShowAbout(screen, m.top.about)
     list = channelsList(screen)
     m.top.view = channelsView(screen, list)
     lastSeq = -1
+    ' The new channel's pages (#67) while they are open.
+    builder = invalid
     while true
         msg = wait(0, port)
         if type(msg) = "roSGNodeEvent"
@@ -50,7 +54,27 @@ sub runChannels()
                             ' ChannelsKey works on a copy, so `screen` is still the state before the press: a change whose save fails is
                             ' rolled back to it, so the screen never shows what the stored choices (and so the lineup) do not hold.
                             clock = CreateObject("roTimespan")
+                            if builder <> invalid
+                                stepped = builderPress(builder, press, screen, section, ctx, entries)
+                                builder = stepped.builder
+                                screen = stepped.screen
+                                if builder <> invalid
+                                    m.top.view = stepped.view
+                                    continue while
+                                end if
+                                if screen.rowsSerial <> list.serial
+                                    list = channelsList(screen)
+                                end if
+                                m.top.view = channelsView(screen, list)
+                                continue while
+                            end if
                             outcome = ChannelsKey(screen, name, ctx)
+                            if outcome.effects.count() = 1 and outcome.effects[0].kind = "new"
+                                builderCtx = { lineup: screen.lineup, catalog: ctx.catalog, entries: entries }
+                                builder = BuilderOpen(builderCtx, builderSeed())
+                                m.top.view = { ready: true, builder: BuilderView(builder, builderCtx), editName: invalid, message: "" }
+                                continue while
+                            end if
                             done = channelsEffects(outcome.effects, section, ctx, outcome.screen)
                             if done.failed <> ""
                                 screen.message = done.failed
@@ -75,6 +99,86 @@ sub runChannels()
     end while
 end sub
 
+' One press on the builder's pages ({ key, seq }, or the keyboard's { key: "named", text, seq }). { builder (invalid once
+' closed or saved), screen (the list, with the new channel after a save), view (the builder's, while it is open) }.
+function builderPress(before as object, press as object, screen as object, section as object, ctx as object, entries as object) as object
+    builder = before
+    builderCtx = { lineup: screen.lineup, catalog: ctx.catalog, entries: entries }
+    editName = invalid
+    if press.key = "named"
+        text = press.lookup("text")
+        if type(text) = "String" or type(text) = "roString" then builder = BuilderNamed(builder, Left(text.trim(), 100))
+    else
+        outcome = BuilderKey(builder, press.key, builderCtx)
+        builder = outcome.screen
+        for each effect in outcome.effects
+            if effect.kind = "close"
+                builder = invalid
+            else if effect.kind = "editName"
+                editName = { text: effect.text, seq: press.seq }
+            else if effect.kind = "save"
+                saved = builderSave(effect.draft, screen, section, ctx)
+                if saved.failed = ""
+                    screen = saved.screen
+                    builder = invalid
+                else
+                    builder.message = saved.failed
+                end if
+            end if
+        end for
+    end if
+    view = invalid
+    if builder <> invalid then view = { ready: true, builder: BuilderView(builder, builderCtx), editName: editName, message: "" }
+    return { builder: builder, screen: screen, view: view }
+end function
+
+' What the builder's pickers list, or invalid when LineupTask has not made them (no builder then).
+function builderEntriesOf() as dynamic
+    pickers = m.top.pickers
+    if type(pickers) <> "roAssociativeArray" then return invalid
+    if type(pickers.lookup("collections")) <> "roArray" then return invalid
+    libraries = invalid
+    held = m.top.libraries
+    if type(held) = "roAssociativeArray"
+        if type(held.lookup("listed")) = "roArray"
+            chosen = invalid
+            choice = held.lookup("choice")
+            if type(choice) = "roAssociativeArray"
+                if choice.lookup("state") = "chosen"
+                    chosen = {}
+                    chosen.setModeCaseSensitive()
+                    for each id in choice.ids
+                        chosen[id] = true
+                    end for
+                end if
+            end if
+            libraries = CatalogPickerLibraries(held.listed, chosen)
+        end if
+    end if
+    return { libraries: libraries, collections: pickers.collections, tags: pickers.tags, genres: pickers.genres }
+end function
+
+' A new channel's seed, from a random UUID.
+function builderSeed() as object
+    bytes = CreateObject("roByteArray")
+    bytes.FromAsciiString(CreateObject("roDeviceInfo").GetRandomUUID())
+    return Fnv1a64(bytes)
+end function
+
+' Adds the draft as a new channel and stores it. { failed: "" or the line to show, screen: the list with the new channel }.
+function builderSave(draft as object, screen as object, section as object, ctx as object) as object
+    failed = { failed: "Couldn't save the channel. Try again.", screen: screen }
+    id = "custom:" + LCase(CreateObject("roDeviceInfo").GetRandomUUID())
+    edit = BuilderEdit(draft, id, m.top.utcOffsetMinutes)
+    if edit = invalid then return failed
+    ' ChannelsApply changes the screen it is handed: a copy, so a save that fails leaves the list as it was.
+    outcome = ChannelsApply(ChannelsScreenCopy(screen), edit, ctx, invalid, false)
+    ' A refused edit has no effects.
+    if outcome.effects.count() = 0 then return failed
+    if channelsEffects(outcome.effects, section, ctx, outcome.screen).failed <> "" then return failed
+    return { failed: "", screen: outcome.screen }
+end function
+
 ' The model's context: the catalog, the lineup the scene shows (its channel IDs, numbers, names and reasons, and the planner's misses),
 ' the time, the next broadcast-day start and the account.
 function channelsContext(catalog as object) as object
@@ -89,7 +193,8 @@ function channelsContext(catalog as object) as object
         nowMs: nowMs,
         boundaryMs: (0# + m.top.boundarySeconds) * 1000#,
         serverId: m.top.serverId,
-        userId: m.top.userId
+        userId: m.top.userId,
+        registry: CreateObject("roRegistry")
     }
 end function
 
@@ -101,7 +206,7 @@ function channelsEffects(effects as object, section as object, ctx as object, sc
     reset = false
     for each effect in effects
         if effect.kind = "save"
-            budget = AccountValuesBudgetNew(CreateObject("roRegistry"), section, ctx.serverId, ctx.userId)
+            budget = AccountValuesBudgetNew(ctx.registry, section, ctx.serverId, ctx.userId)
             if not CustomChannelsSaveWithChoices(section, ctx.serverId, ctx.userId, effect.choices, effect.lookup("custom"), effect.lookup("customBefore"), budget)
                 return { closing: false, failed: "Couldn't save that change. Try again." }
             end if
@@ -126,6 +231,7 @@ function channelsList(screen as object) as object
     entries = []
     at = {}
     at.SetModeCaseSensitive()
+    if screen.canAdd = true then entries.push({ kind: "new", text: "New channel" })
     group = ""
     counts = ChannelsGroupCounts(screen.rows)
     for each row in screen.rows
@@ -154,7 +260,9 @@ end function
 function channelsView(screen as object, list as object) as object
     entries = list.entries
     focusIndex = 0
-    if channelsSame(screen.focus, "reset")
+    if channelsSame(screen.focus, "new")
+        focusIndex = 0
+    else if channelsSame(screen.focus, "reset")
         focusIndex = list.resetAt
     else if type(screen.focus) = "String" or type(screen.focus) = "roString"
         found = list.at.lookup(screen.focus)

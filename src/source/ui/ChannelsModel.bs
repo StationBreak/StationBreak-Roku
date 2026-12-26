@@ -937,6 +937,8 @@ function ChannelsOpen(ctx as object, choices as object) as object
         picker: invalid,
         message: "",
         confirmingReset: false,
+        ' The caller sets it when the builder can open: the "New channel" row is then above the list.
+        canAdd: false,
         changed: false,
         rowIndex: invalid,
         rowsSerial: 0
@@ -1045,6 +1047,11 @@ function ChannelsFocusMoved(screen as object, key as string) as string
     rows = screen.rows
     total = rows.count() + 1
     index = ChannelsFocusIndex(screen)
+    if ChannelsSame(screen.focus, "new")
+        if ChannelsSame(key, "down") and rows.count() > 0 then return rows[0].id
+        if ChannelsSame(key, "down") then return "reset"
+        return "new"
+    end if
     if ChannelsSame(key, "down")
         if index < total - 1
             index = index + 1
@@ -1052,6 +1059,8 @@ function ChannelsFocusMoved(screen as object, key as string) as string
     else
         if index > 0
             index = index - 1
+        else if ChannelsIsTrue(screen.lookup("canAdd"))
+            return "new"
         end if
     end if
     if index >= rows.count()
@@ -1073,6 +1082,10 @@ function ChannelsListKey(screen as object, key as string) as object
             screen.confirmingReset = true
             screen.choice = 1
             return ChannelsOutcome(screen, [])
+        end if
+        ' The "New channel" row (#67): ChannelsTask opens the builder.
+        if ChannelsSame(screen.focus, "new")
+            return ChannelsOutcome(screen, [{ kind: "new" }])
         end if
         row = ChannelsRowById(screen.rows, screen.focus)
         if row <> invalid

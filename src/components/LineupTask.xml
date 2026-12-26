@@ -55,6 +55,7 @@
         <field id="standInTable" type="assocarray" />
         <field id="standInHashes" type="assocarray" />
         <field id="standInHeldChannels" type="integer" value="0" />
+        <field id="pickers" type="assocarray" />
     </interface>
     <script type="text/brightscript" uri="pkg:/components/LineupTask.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/StrictJson.bs" />
@@ -155,4 +156,6 @@
     <script type="text/brightscript" uri="pkg:/source/ui/GuideModel.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/ChannelMarks.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfDebug.bs" />
+    <script type="text/brightscript" uri="pkg:/source/app/CatalogPicker.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/ChannelDraft.bs" />
 </component>

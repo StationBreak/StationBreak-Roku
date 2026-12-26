@@ -25,6 +25,10 @@ sub init()
     m.headsUp = m.top.findNode("headsUp")
     m.message = m.top.findNode("message")
     m.hints = m.top.findNode("hints")
+    m.heading = m.top.findNode("heading")
+    m.builderSlots = invalid
+    m.dialog = invalid
+    m.namedSeq = -1
     m.seq = 0
     m.view = invalid
     m.slots = invalid
@@ -77,8 +81,15 @@ sub render(view as dynamic)
     m.panelLayer.removeChildrenIndex(m.panelLayer.getChildCount(), 0)
     m.panelMark.visible = false
     m.view = view
+    m.heading.text = "Channels"
+    m.listLayer.visible = true
+    if m.builderSlots <> invalid then m.builderSlots.layer.visible = false
     m.headsUp.visible = false
     if type(view) <> "roAssociativeArray"
+        return
+    end if
+    if type(view.lookup("builder")) = "roAssociativeArray"
+        renderBuilder(view)
         return
     end if
     if view.ready <> true
@@ -153,7 +164,8 @@ end sub
 sub drawEntry(entry as object, slot as object, focused as boolean, selected as boolean)
     slot.group.visible = true
     isHeading = entry.kind = "heading"
-    isReset = entry.kind = "reset"
+    ' The "New channel" row (#67) is drawn as the Reset row is: one wide line.
+    isReset = entry.kind = "reset" or entry.kind = "new"
     slot.chip.visible = not isHeading
     slot.heading.visible = isHeading
     slot.rule.visible = isHeading
@@ -202,6 +214,158 @@ sub drawEntry(entry as object, slot as object, focused as boolean, selected as b
     slot.tag.color = subColor
     slot.status.text = entry.status
     slot.status.color = subColor
+end sub
+
+' ---- the new channel's pages (#67): BuilderModel.bs's BuilderView ----
+
+function builderButton(x as float, y as float, w as float) as object
+    return {
+        chip: newRect(x, y, w, 56, BrandColor("card", m.theme)),
+        label: newLabel(x + 20, y, w - 40, 56, "", "body", BrandColor("text", m.theme))
+    }
+end function
+
+' Made once, like the list's slots: a key only changes text, colours and places.
+sub ensureBuilderSlots()
+    if m.builderSlots <> invalid then return
+    layer = m.top.findNode("builderLayer")
+    slots = { layer: layer, tabs: [], rows: [], button: builderButton(460, 0, 260) }
+    for index = 0 to 3
+        slots.tabs.push(builderButton(96, 160 + index * 64, 340))
+    end for
+    for index = 0 to 8
+        row = builderButton(460, 160 + index * 64, 680)
+        row.value = newLabel(940, 160 + index * 64, 180, 56, "", "detail", BrandColor("secondary", m.theme))
+        row.value.horizAlign = "right"
+        slots.rows.push(row)
+    end for
+    slots.note = newLabel(96, 820, 1040, 80, "", "detail", BrandColor("secondary", m.theme))
+    slots.note.wrap = true
+    all = []
+    all.append(slots.tabs)
+    all.append(slots.rows)
+    all.push(slots.button)
+    for each one in all
+        layer.appendChild(one.chip)
+        layer.appendChild(one.label)
+        if one.value <> invalid then layer.appendChild(one.value)
+    end for
+    layer.appendChild(slots.note)
+    m.builderSlots = slots
+end sub
+
+sub paintButton(slot as object, text as string, focused as boolean, open as boolean)
+    chip = BrandColor("card", m.theme)
+    color = BrandColor("text", m.theme)
+    if focused
+        chip = BrandColor("accent", m.theme)
+        color = BrandColor("focusText", m.theme)
+    else if open
+        chip = BrandColor("line", m.theme)
+    end if
+    slot.chip.color = chip
+    slot.label.color = color
+    slot.label.text = text
+    slot.chip.visible = true
+    slot.label.visible = true
+    if slot.value <> invalid
+        slot.value.color = color
+        slot.value.visible = true
+    end if
+end sub
+
+sub hideButton(slot as object)
+    slot.chip.visible = false
+    slot.label.visible = false
+    if slot.value <> invalid then slot.value.visible = false
+end sub
+
+sub renderBuilder(view as object)
+    ensureBuilderSlots()
+    page = view.builder
+    slots = m.builderSlots
+    slots.layer.visible = true
+    m.listLayer.visible = false
+    m.line.text = ""
+    m.message.text = ""
+    m.heading.text = page.heading
+    ' Without tabs the rows start at the left edge.
+    x = 96
+    if page.tabs.count() > 0 then x = 460
+    for index = 0 to slots.tabs.count() - 1
+        slot = slots.tabs[index]
+        if index < page.tabs.count()
+            tabInfo = page.tabs[index]
+            paintButton(slot, tabInfo.text, tabInfo.focus, tabInfo.open)
+        else
+            hideButton(slot)
+        end if
+    end for
+    for index = 0 to slots.rows.count() - 1
+        slot = slots.rows[index]
+        if index < page.rows.count()
+            row = page.rows[index]
+            slot.chip.translation = [x, 160 + index * 64]
+            slot.label.translation = [x + 20, 160 + index * 64]
+            slot.value.translation = [x + 480, 160 + index * 64]
+            slot.label.width = 450
+            slot.value.text = row.value
+            paintButton(slot, row.text, row.focus, false)
+        else
+            hideButton(slot)
+        end if
+    end for
+    if page.button <> invalid
+        y = 160 + page.rows.count() * 64 + 24
+        slots.button.chip.translation = [x, y]
+        slots.button.label.translation = [x + 20, y]
+        paintButton(slots.button, page.button.text, page.button.focus, false)
+        if page.button.dim and not page.button.focus then slots.button.label.color = BrandColor("secondary", m.theme)
+    else
+        hideButton(slots.button)
+    end if
+    slots.note.text = page.note
+    m.hints.text = "OK  Select     Back  Previous"
+    if page.question <> invalid
+        drawPanel({ title: page.question.title, choices: page.question.choices, choice: page.question.choice })
+    end if
+    edit = view.lookup("editName")
+    if edit <> invalid
+        if edit.seq <> m.namedSeq
+            m.namedSeq = edit.seq
+            askName(edit.text)
+        end if
+    end if
+end sub
+
+' Roku's keyboard for the channel's name. OK sends it to the task; Cancel and Back leave the name as it was.
+sub askName(text as string)
+    dialog = CreateObject("roSGNode", "StandardKeyboardDialog")
+    dialog.title = "Name"
+    dialog.text = text
+    dialog.buttons = ["OK", "Cancel"]
+    dialog.observeFieldScoped("buttonSelected", "onNameButton")
+    dialog.observeFieldScoped("wasClosed", "onNameClosed")
+    m.dialog = dialog
+    m.top.getScene().dialog = dialog
+end sub
+
+sub onNameButton()
+    if m.dialog = invalid then return
+    task = m.top.task
+    if m.dialog.buttonSelected = 0 and task <> invalid
+        m.seq = m.seq + 1
+        task.key = { key: "named", text: m.dialog.text, seq: m.seq }
+    end if
+    m.dialog.close = true
+end sub
+
+sub onNameClosed()
+    if m.dialog = invalid then return
+    m.dialog.unobserveFieldScoped("buttonSelected")
+    m.dialog.unobserveFieldScoped("wasClosed")
+    m.dialog = invalid
+    m.top.setFocus(true)
 end sub
 
 sub drawPanel(panel as object)
