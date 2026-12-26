@@ -6982,7 +6982,7 @@ section("6j launch beacons", () => {
         snapTask.indexOf("m.top.result = JfOk(current.snapshot)") &&
       !/SnapshotCacheDeviceIo\(/.test(signIn) &&
       /CreateObject\("roSGNode", "KeptClearTask"\)/.test(
-        body(signIn, "signOut"),
+        body(signIn, "forgetSession"),
       ) &&
       /SnapshotCacheFileClear\(SnapshotCacheDeviceIo\(\)\)/.test(
         code("KeptClearTask.bs"),
@@ -7116,11 +7116,12 @@ section("6l sign-out notify", () => {
       "utf-8",
     )
     .replace(/^\s*'.*$/gm, "");
-  const signOutAt = code.search(/^sub signOut\(/m);
-  const signOut =
-    signOutAt < 0
-      ? ""
-      : code.slice(signOutAt, code.indexOf("\nend sub", signOutAt));
+  const bodyOf = (name) => {
+    const at = code.search(new RegExp(`^(sub|function) ${name}\\(`, "m"));
+    return at < 0 ? "" : code.slice(at, code.indexOf("\nend ", at));
+  };
+  const signOut = bodyOf("signOut");
+  const forget = bodyOf("forgetSession");
   record(
     "SignInScene.signedIn notifies on every set, so a demo launch's Sign out reaches MainScene",
     /<field id="signedIn"[^>]*alwaysNotify="true"/.test(xml),
@@ -7146,7 +7147,8 @@ section("6l sign-out notify", () => {
   );
   record(
     "SignInScene.signOut sets signedIn false before it asks for the address",
-    /m\.top\.signedIn = false[\s\S]*askAddress\(\)/.test(signOut),
+    /m\.top\.signedIn = false/.test(forget) &&
+      /forgetSession\(\)[\s\S]*askAddress\(\)/.test(signOut),
     "signOut no longer sets signedIn false ahead of askAddress",
   );
   const authAt = code.search(/^sub onAuthenticated\(/m);
@@ -7159,7 +7161,7 @@ section("6l sign-out notify", () => {
     (code.match(/LibrarySetupOnNewSignIn\(/g) || []).length === 1 &&
       /LibrarySetupOnNewSignIn\(/.test(authenticated) &&
       !/LibrarySetupOnNewSignIn|LibraryChoiceClear|LibraryChoiceWrite/.test(
-        signOut,
+        signOut + forget,
       ) &&
       !/LibraryChoiceClear\(/.test(code),
     "LibrarySetupOnNewSignIn moved: it must run once, in onAuthenticated, and never in signOut; the scene never calls LibraryChoiceClear itself",

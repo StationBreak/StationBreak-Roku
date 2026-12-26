@@ -7,6 +7,7 @@
       beginSignIn() (callFunc) reads the stored session: found, it sets session and signedIn and is done; none, it asks for the server address.
       signOut()    (callFunc) forgets the stored session (the device id stays), asks the server to revoke the token without waiting, and starts
                    the sign-in again.
+      switchUser() (callFunc) signOut, but the sign-in starts again at the same server (the Signed-in screen's Switch user).
       cancelSignIn() (callFunc) closes whatever is open and stops (the demo launch with a streamUrl needs no sign-in).
       signedIn     out  true once there is a session; false after sign-out. alwaysNotify: a demo launch (a stream handed in at launch) never signs in, so
                         its Sign out sets false over false, and MainScene must still hear it to show the sign-in. Every write is therefore an event:
@@ -23,6 +24,7 @@
         <field id="asking" type="boolean" value="false" />
         <function name="beginSignIn" />
         <function name="signOut" />
+        <function name="switchUser" />
         <function name="sessionExpired" />
         <function name="changeServer" />
         <function name="cancelSignIn" />

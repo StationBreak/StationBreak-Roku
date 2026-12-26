@@ -88,6 +88,16 @@ sub reset(profile as object, scheme as string, host as string)
     m.welcomeButton = fakeButton()
     m.found = { visible: false }
     m.typed = ""
+    m.switching = invalid
+    m.session = invalid
+    m.logoutTask = invalid
+    m.pending = []
+    m.global = {}
+    m.store = { Delete: function(key)
+            return true
+        end function, Flush: function()
+            return true
+        end function }
     m.qcTimer = { control: "" }
     m.qcClock = { totalMilliseconds: function()
             return 0
@@ -311,6 +321,29 @@ sub main()
     reset(debug, "https", "media.example.com")
     askUsername()
     check("debug, Password chosen for a public host: no form", blocked())
+
+    ' Fire's Switch user: signed out, then the sign-in for the same server, with no address typed and no found-server screen.
+    for each server in [["https", "media.example.com"], ["http", "192.168.1.10"]]
+        where = "switch user " + server[0] + ": "
+        reset(release, server[0], server[1])
+        m.session = { address: m.address, acknowledgement: m.address, token: "synthetic", deviceId: "device" }
+        kept = JfAddressBaseUrl(m.address)
+        switchUser()
+        check(where + "forgets the session", m.session = invalid and m.global.session.count() = 0 and m.top.signedIn = false)
+        check(where + "asks the same address again, only", lastCall() = "publicInfo" and m.attempts.count() = 1 and JfAddressBaseUrl(m.address) = kept)
+        onProbed(JfOk({ name: "Synthetic" }))
+        check(where + "goes to the sign-in with no found screen and no cleartext question", m.step = "qc" and m.qcScreen.visible and not m.found.visible and m.shown = invalid)
+        check(where + "keeps the cleartext yes", JfAddressBaseUrl(m.acknowledgement) = kept)
+    end for
+
+    reset(release, "https", "media.example.com")
+    m.session = { address: m.address, acknowledgement: m.address, token: "synthetic", deviceId: "device" }
+    switchUser()
+    onProbed(JfFail("Timeout"))
+    check("switch user with the server away: the server screen with the address filled in", m.step = "server" and m.serverError.visible and m.serverAddress.text = "https://media.example.com:8096")
+    onServerTest()
+    onProbed(JfOk({ name: "Synthetic", version: "1" }))
+    check("and a Test after that shows the found server as usual", m.step = "found" and m.found.visible)
 
     ' Back closes a dialog with no button, so every step that opens one has to listen for it.
     reset(release, "https", "media.example.com")
