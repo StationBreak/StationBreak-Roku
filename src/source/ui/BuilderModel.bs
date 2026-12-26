@@ -1,0 +1,390 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The channel builder's three pages for a new channel (#67): what each key does. Ported from BuilderViewModel.kt, NavView.kt,
+' Knob.kt and BuilderTransitions.kt at Fire v1.0.0. Pure: no SceneGraph. Not here yet: the "Only include" rows, the title
+' search, and an existing channel's edit sheet. Unwired until the builder's screen lands.
+'
+' A SCREEN is { step: "sources" | "play" | "name", draft, opened, tab, focus, confirm, resume, message }. `focus` is text:
+' "tab:<tab>", "entry:<key>", "next", "play:<row>", "name:<row>" or "choice:<0 or 1>". `confirm` is invalid, "leave" or
+' "familyOff". CTX is { lineup, catalog, entries: { libraries, collections, tags, genres } }, each list CatalogPicker.bs's
+' { key, label }, or invalid when it cannot be read.
+' BuilderKey returns { screen, effects }; an effect is { kind: "close" }, { kind: "editName", text } or { kind: "save", draft }.
+' Needs ChannelDraft.bs, DraftRules.bs, LineupEdits.bs and NameFold.bs.
+
+function BuilderTabs() as object
+    return ["libraries", "collections", "tags", "genres"]
+end function
+
+' The band of a family tier in the catalog's words, or invalid for a grown-up channel.
+function BuilderBand(tier as dynamic) as dynamic
+    if tier = invalid then return invalid
+    return { tots: "kids", kids: "family", teens: "teen" }[tier]
+end function
+
+function BuilderFreeNumbers(ctx as object, tier as dynamic) as object
+    return LineupEditsFreeCustomNumbers(ctx.lineup, BuilderBand(tier), ctx.catalog)
+end function
+
+' A new channel's screen. `seed` is the channel's (a U64).
+function BuilderOpen(ctx as object, seed as object) as object
+    draft = ChannelDraftNew(seed)
+    screen = { step: "sources", draft: draft, opened: draft, tab: "libraries", focus: "tab:libraries", confirm: invalid, resume: invalid, message: "" }
+    free = BuilderFreeNumbers(ctx, invalid)
+    if free.count() > 0
+        draft = ChannelDraftWith(draft, { number: free[0] })
+        screen.draft = draft
+        screen.opened = draft
+    end if
+    return screen
+end function
+
+' The open tab's entries, or [] when it cannot be read.
+function BuilderEntries(screen as object, ctx as object) as object
+    list = ctx.entries.lookup(screen.tab)
+    if type(list) <> "roArray" then return []
+    return list
+end function
+
+' The source a tab's entry stands for.
+function BuilderSource(tabName as string, entry as object) as object
+    kinds = { libraries: "library", collections: "collection", tags: "tag", genres: "genre" }
+    return { kind: kinds[tabName], key: entry.key, label: entry.label }
+end function
+
+' The same kind and key; a genre or tag compares as the rules match it.
+function BuilderSameSource(a as object, b as object) as boolean
+    if not RulesStrEq(a.kind, b.kind) then return false
+    if RulesStrEq(a.kind, "genre") or RulesStrEq(a.kind, "tag")
+        return RulesStrEq(NameFoldAscii(a.key), NameFoldAscii(b.key))
+    end if
+    return RulesStrEq(a.key, b.key)
+end function
+
+function BuilderTicked(draft as object, source as object) as boolean
+    for each chosen in draft.sources
+        if BuilderSameSource(chosen, source) then return true
+    end for
+    return false
+end function
+
+' The rows of the Play page, top to bottom.
+function BuilderPlayRows(draft as object) as object
+    rows = ["order"]
+    if ChannelDraftShowsCaps(draft) then rows.append(["seriesCap", "filmCap"])
+    rows.push("family")
+    if draft.tier <> invalid then rows.push("cap")
+    return rows
+end function
+
+function BuilderNameRows() as object
+    return ["name", "number", "save"]
+end function
+
+function BuilderChanged(screen as object) as boolean
+    a = screen.draft
+    b = screen.opened
+    if a.sources.count() > 0 or a.name <> b.name or a.order <> b.order then return true
+    if a.tier <> invalid or a.numberChosen then return true
+    return a.seriesCap <> b.seriesCap or a.filmCap <> b.filmCap
+end function
+
+function BuilderIndexOf(list as object, value as string) as integer
+    for i = 0 to list.count() - 1
+        if RulesStrEq(list[i], value) then return i
+    end for
+    return -1
+end function
+
+function BuilderClamp(value as integer, low as integer, high as integer) as integer
+    if value < low then return low
+    if value > high then return high
+    return value
+end function
+
+' One key press. The screen given is not changed.
+function BuilderKey(before as object, key as string, ctx as object) as object
+    screen = {}
+    screen.append(before)
+    screen.message = ""
+    out = { screen: screen, effects: [] }
+    if key = "back"
+        BuilderBack(screen, out.effects)
+    else if screen.confirm <> invalid
+        BuilderConfirmKey(screen, key, ctx, out.effects)
+    else if screen.step = "sources"
+        BuilderSourcesKey(screen, key, ctx)
+    else if screen.step = "play"
+        BuilderPlayKey(screen, key, ctx)
+    else
+        BuilderNameKey(screen, key, ctx, out.effects)
+    end if
+    return out
+end function
+
+sub BuilderAsk(screen as object, question as string)
+    screen.confirm = question
+    screen.resume = screen.focus
+    screen.focus = "choice:1"
+end sub
+
+sub BuilderDismiss(screen as object)
+    screen.confirm = invalid
+    screen.focus = screen.resume
+    screen.resume = invalid
+end sub
+
+sub BuilderBack(screen as object, effects as object)
+    if screen.confirm <> invalid
+        BuilderDismiss(screen)
+    else if screen.step = "name"
+        screen.step = "play"
+        screen.focus = "play:order"
+    else if screen.step = "play"
+        screen.step = "sources"
+        screen.focus = "tab:" + screen.tab
+    else if BuilderChanged(screen)
+        BuilderAsk(screen, "leave")
+    else
+        effects.push({ kind: "close" })
+    end if
+end sub
+
+' A question's two answers: the action, then keep, which is focused first.
+sub BuilderConfirmKey(screen as object, key as string, ctx as object, effects as object)
+    if key = "up" or key = "left"
+        screen.focus = "choice:0"
+    else if key = "down" or key = "right"
+        screen.focus = "choice:1"
+    else if key = "OK"
+        question = screen.confirm
+        yes = screen.focus = "choice:0"
+        BuilderDismiss(screen)
+        if not yes then return
+        if question = "leave"
+            effects.push({ kind: "close" })
+        else
+            BuilderSetTier(screen, invalid, ctx)
+        end if
+    end if
+end sub
+
+sub BuilderSourcesKey(screen as object, key as string, ctx as object)
+    entries = BuilderEntries(screen, ctx)
+    tabs = BuilderTabs()
+    focus = screen.focus
+    if Left(focus, 4) = "tab:"
+        at = BuilderIndexOf(tabs, screen.tab)
+        if key = "down" and at = tabs.count() - 1
+            screen.focus = "next"
+        else if key = "up" or key = "down"
+            stepBy = 1
+            if key = "up" then stepBy = -1
+            screen.tab = tabs[BuilderClamp(at + stepBy, 0, tabs.count() - 1)]
+            screen.focus = "tab:" + screen.tab
+        else if (key = "right" or key = "OK") and entries.count() > 0
+            screen.focus = "entry:" + entries[0].key
+        end if
+    else if Left(focus, 6) = "entry:"
+        at = -1
+        for i = 0 to entries.count() - 1
+            if RulesStrEq(entries[i].key, Mid(focus, 7)) then at = i
+        end for
+        if key = "left" or (key = "up" and at <= 0)
+            screen.focus = "tab:" + screen.tab
+        else if key = "up"
+            screen.focus = "entry:" + entries[at - 1].key
+        else if key = "down"
+            if at < 0 or at = entries.count() - 1
+                screen.focus = "next"
+            else
+                screen.focus = "entry:" + entries[at + 1].key
+            end if
+        else if key = "OK" and at >= 0
+            BuilderToggle(screen, BuilderSource(screen.tab, entries[at]))
+        end if
+    else if key = "up" and entries.count() > 0
+        screen.focus = "entry:" + entries[entries.count() - 1].key
+    else if key = "up" or key = "left"
+        screen.focus = "tab:" + screen.tab
+    else if key = "OK" and ChannelDraftHasPool(screen.draft)
+        screen.step = "play"
+        screen.focus = "play:order"
+    end if
+end sub
+
+sub BuilderToggle(screen as object, source as object)
+    kept = []
+    for each chosen in screen.draft.sources
+        if not BuilderSameSource(chosen, source) then kept.push(chosen)
+    end for
+    if kept.count() = screen.draft.sources.count() then kept.push(source)
+    screen.draft = ChannelDraftWith(screen.draft, { sources: kept })
+end sub
+
+sub BuilderPlayKey(screen as object, key as string, ctx as object)
+    rows = BuilderPlayRows(screen.draft)
+    if screen.focus = "next"
+        if key = "up"
+            screen.focus = "play:" + rows[rows.count() - 1]
+        else if key = "OK"
+            BuilderToName(screen)
+        end if
+        return
+    end if
+    row = Mid(screen.focus, 6)
+    at = BuilderIndexOf(rows, row)
+    if key = "up"
+        screen.focus = "play:" + rows[BuilderClamp(at - 1, 0, rows.count() - 1)]
+    else if key = "down"
+        if at = rows.count() - 1
+            screen.focus = "next"
+        else
+            screen.focus = "play:" + rows[at + 1]
+        end if
+    else if row = "family"
+        if key = "OK"
+            if screen.draft.tier = invalid
+                BuilderSetTier(screen, "tots", ctx)
+            else
+                BuilderAsk(screen, "familyOff")
+            end if
+        end if
+    else
+        ' Left and Right stop at the ends; OK goes round to the first after the last.
+        stepBy = 1
+        if key = "left" then stepBy = -1
+        if row = "order"
+            BuilderTurnOrder(screen, stepBy, key = "OK")
+        else if row = "cap"
+            BuilderTurnTier(screen, stepBy, key = "OK", ctx)
+        else if key <> "OK"
+            BuilderTurnCap(screen, row, stepBy)
+        end if
+    end if
+end sub
+
+sub BuilderTurnOrder(screen as object, stepBy as integer, wrap as boolean)
+    orders = ["shuffle", "rotation", "inOrder"]
+    at = BuilderIndexOf(orders, screen.draft.order)
+    nextAt = BuilderClamp(at + stepBy, 0, orders.count() - 1)
+    if wrap and nextAt = at then nextAt = 0
+    screen.draft = ChannelDraftWith(screen.draft, { order: orders[nextAt] })
+end sub
+
+' A cap turned gives both a value. From "No limit" one press to the right gives the defaults.
+sub BuilderTurnCap(screen as object, row as string, stepBy as integer)
+    draft = screen.draft
+    series = draft.seriesCap
+    film = draft.filmCap
+    if ChannelDraftShownSeriesCap(draft) = invalid
+        if stepBy < 0 then return
+        screen.draft = ChannelDraftWith(draft, { seriesCap: ChannelDraftDefaultSeriesCap(), filmCap: ChannelDraftDefaultFilmCap() })
+        return
+    end if
+    if series = invalid then series = ChannelDraftDefaultSeriesCap()
+    if film = invalid then film = ChannelDraftDefaultFilmCap()
+    limits = ChannelDraftCapRange()
+    if row = "seriesCap"
+        series = BuilderClamp(series + stepBy, limits.first, limits.last)
+    else
+        film = BuilderClamp(film + stepBy, limits.first, limits.last)
+    end if
+    screen.draft = ChannelDraftWith(draft, { seriesCap: series, filmCap: film })
+end sub
+
+sub BuilderTurnTier(screen as object, stepBy as integer, wrap as boolean, ctx as object)
+    tiers = ["tots", "kids", "teens"]
+    at = BuilderIndexOf(tiers, screen.draft.tier)
+    nextAt = at + stepBy
+    if wrap and nextAt >= tiers.count() then nextAt = 0
+    nextAt = BuilderClamp(nextAt, 0, tiers.count() - 1)
+    if nextAt <> at then BuilderSetTier(screen, tiers[nextAt], ctx)
+end sub
+
+' The family cap moves the channel to the first free number of the tier's band; with none it stays as it was.
+sub BuilderSetTier(screen as object, tier as dynamic, ctx as object)
+    free = BuilderFreeNumbers(ctx, tier)
+    if free.count() > 0
+        screen.draft = ChannelDraftWithTier(screen.draft, tier, free[0])
+    else if tier = invalid
+        screen.message = "There is no free number for this channel."
+    else
+        name = { tots: "Tots", kids: "Kids", teens: "Teens" }[tier]
+        screen.message = "No free " + name + " number; free one up in Channels"
+    end if
+end sub
+
+' The Name page starts from the first source's label.
+sub BuilderToName(screen as object)
+    screen.step = "name"
+    screen.focus = "name:name"
+    draft = screen.draft
+    if draft.name.trim() = "" and draft.sources.count() > 0
+        screen.draft = ChannelDraftWith(draft, { name: Left(draft.sources[0].label.trim(), 100) })
+    end if
+end sub
+
+sub BuilderNameKey(screen as object, key as string, ctx as object, effects as object)
+    rows = BuilderNameRows()
+    row = Mid(screen.focus, 6)
+    at = BuilderIndexOf(rows, row)
+    if key = "up" or key = "down"
+        stepBy = 1
+        if key = "up" then stepBy = -1
+        screen.focus = "name:" + rows[BuilderClamp(at + stepBy, 0, rows.count() - 1)]
+    else if row = "number" and (key = "left" or key = "right")
+        BuilderTurnNumber(screen, key = "right", ctx)
+    else if key = "OK" and row = "name"
+        effects.push({ kind: "editName", text: screen.draft.name })
+    else if key = "OK" and row = "save"
+        problem = ChannelDraftProblem(screen.draft)
+        if problem = invalid
+            effects.push({ kind: "save", draft: screen.draft })
+        else
+            screen.message = BuilderProblemText(problem)
+        end if
+    end if
+end sub
+
+' The next free number in that direction, staying put when there is none.
+sub BuilderTurnNumber(screen as object, up as boolean, ctx as object)
+    current = screen.draft.number
+    found = invalid
+    for each number in BuilderFreeNumbers(ctx, screen.draft.tier)
+        if current = invalid
+            found = number
+            exit for
+        else if up and number > current
+            found = number
+            exit for
+        else if not up and number < current
+            found = number
+        end if
+    end for
+    if found <> invalid then screen.draft = ChannelDraftWith(screen.draft, { number: found, numberChosen: true })
+end sub
+
+' What the typed name is.
+function BuilderNamed(before as object, name as string) as object
+    screen = {}
+    screen.append(before)
+    screen.message = ""
+    screen.draft = ChannelDraftWith(screen.draft, { name: name })
+    return screen
+end function
+
+' Why a draft cannot be saved, in Fire's words.
+function BuilderProblemText(problem as string) as string
+    texts = {
+        nameEmpty: "Give the channel a name.",
+        nameTooLong: "That name is too long.",
+        noSources: "Choose at least one source.",
+        capOutOfRange: "Choose 1 to 10 in a row.",
+        capsIncomplete: "Set both episodes and films in a row.",
+        tooManySources: "Too many sources."
+    }
+    texts.SetModeCaseSensitive()
+    text = texts.lookup(problem)
+    if text = invalid then return "Something went wrong. Nothing was changed."
+    return text
+end function
