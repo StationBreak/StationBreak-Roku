@@ -96,7 +96,7 @@ end sub
 
 ' Starts the figure's movement for what he now shows; the same movement is left running, so a redraw does not restart it.
 sub move(model as object)
-    bob = StanMotion(m.cue, model)
+    bob = StanMotion(model)
     if bob = invalid
         hold()
         return

@@ -4008,6 +4008,8 @@ section("4zl2 setup stan art", () => {
       "stan-z.png",
       "stan-awake-talk.png",
       "stan-content-talk.png",
+      "stan-cheer.png",
+      "stan-cheer-talk.png",
       "stan-lost-talk.png",
       "bubble.9.png",
       "bubble-tail.png",
