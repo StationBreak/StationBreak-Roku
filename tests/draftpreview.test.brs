@@ -1,0 +1,47 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+' Headless test of the channel builder's preview (#67): DraftPreview.bs over the synthetic library.
+
+sub check(name as string, ok as boolean)
+    m.total = m.total + 1
+    if not ok
+        m.failed = m.failed + 1
+        print "FAIL " + name
+    end if
+end sub
+
+function draftOf(sources as object) as object
+    return ChannelDraftWith(ChannelDraftNew(U64FromDecimal("7")), { name: "Mine", sources: sources })
+end function
+
+sub main()
+    m.total = 0
+    m.failed = 0
+    snapshot = SyntheticSnapshotOf().value
+    catalog = StarterCatalog().value
+    nowMs = 1762578000000# + 80220000#
+    target = { edit: false, previous: invalid, adult: false }
+    drama = draftOf([{ kind: "genre", key: "Drama", label: "Drama" }])
+
+    shown = DraftPreviewOf(drama, snapshot, catalog, nowMs, -300, 650, target)
+    check("a genre with films is ready", shown.state = "ready")
+    if shown.state = "ready"
+        check("it counts the pool and its minutes", shown.count > 0 and shown.minutes >= shown.count)
+        check("it lists what is next", shown.next.count() > 0 and shown.next.count() <= DraftPreviewNext())
+        check("with titles", Len(shown.next[0].title) > 0)
+        again = DraftPreviewOf(drama, snapshot, catalog, nowMs, -300, 650, target)
+        check("the same draft previews the same", again.next[0].title = shown.next[0].title and again.count = shown.count)
+
+        ' The lineup airs the same channel the same way.
+        rules = DraftRulesFor(drama, -300, target, false)
+        mine = LineupChannelNew({ id: "custom:1", numberOverride: 650, state: "on", source: LineupCustomNew(rules).value, onSinceMs: 0# }).value
+        aired = LineupFromSnapshotCustom(mine, snapshot, snapshot.lookup("details"), catalog, {}, PoolIndexNew(snapshot))
+        check("over the same pool as on air", aired <> invalid and aired.dayItems.count() = shown.count)
+    end if
+
+    none = DraftPreviewOf(draftOf([{ kind: "genre", key: "No such genre", label: "No such genre" }]), snapshot, catalog, nowMs, -300, 650, target)
+    check("a genre nothing has fits nothing", none.state = "nothingFits")
+
+    kept = ChannelDraftWith(drama, { kept: { sources: [] } })
+    check("kept settings with no rules to read them from are unavailable", DraftPreviewOf(kept, snapshot, catalog, nowMs, -300, 650, target).state = "unavailable")
+    print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
+end sub

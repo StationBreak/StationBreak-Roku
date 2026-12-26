@@ -2210,6 +2210,89 @@ section("4r lineup from snapshot", () => {
   }
 });
 
+// 4n15. The channel builder's preview (issue #67): DraftPreview.bs, with what the lineup from a snapshot loads.
+section("4n15 draft preview", () => {
+  try {
+    const staged = (dir, name) =>
+      path.join(
+        root,
+        "out",
+        ".roku-deploy-staging",
+        "source",
+        dir,
+        `${name}.brs`,
+      );
+    const schedulerFiles = [
+      "GroupRules",
+      "Runs",
+      "PlayOrders",
+      "CuratedWalk",
+      "TrimWindow",
+      "Timeline",
+      "Breaks",
+      "Spread",
+      "Day",
+      "DayTail",
+    ];
+    const files = [
+      ...lineupCoreFiles.map((name) => staged("core", name)),
+      ...schedulerFiles.map((name) => staged("core", name)),
+      staged("core", "GapFill"),
+      staged("core", "StandIn"),
+      ...[
+        "Season",
+        "ChannelBounds",
+        "Titles",
+        "FitScore",
+        "CurationDefaults",
+        "CurationLanes",
+        "Curation",
+        "CurationSelection",
+        "PlannerSelection",
+        "LineupPlanner",
+        "CivilDate",
+      ].map((name) => staged("core", name)),
+      staged("core", "MsParts"),
+      staged("app", "SyntheticSnapshot"),
+      staged("app", "ViewerChoices"),
+      staged("app", "StandInPool"),
+      staged("jellyfin", "JfDebug"),
+      staged("app", "LineupFromSnapshot"),
+      staged("ui", "ChannelMarks"),
+      staged("ui", "GuideModel"),
+      staged("playback", "PlaybackUrl"),
+      staged("playback", "PlaybackOnAir"),
+      staged("core", "ChannelDraft"),
+      staged("core", "DraftRules"),
+      staged("app", "DraftPreview"),
+      path.join(root, "tests", "draftpreview.test.brs"),
+    ];
+    const out = execFileSync(
+      path.join(root, "node_modules", ".bin", "brs"),
+      files,
+      { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
+    );
+    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+    const ran = done !== null ? Number(done[1]) : 0;
+    const ok =
+      done !== null &&
+      Number(done[2]) === 0 &&
+      ran >= 8 &&
+      !out.includes("FAIL");
+    record(
+      "draft preview",
+      ok,
+      ok ? "" : `ran ${ran}: ${out.trim().slice(0, 2000)}`,
+    );
+  } catch (e) {
+    record(
+      "draft preview",
+      false,
+      `${e.stdout ?? ""}${e.message}`.slice(0, 2000),
+    );
+  }
+});
+
 // 5. The rating ladder against rating.json, run headlessly.
 section("5 rating vectors", () => {
   try {
@@ -10029,6 +10112,7 @@ const sectionWeights = {
   "4n11 draft rules": 12,
   "4n12 catalog picker": 8,
   "4n14 custom channel store": 5,
+  "4n15 draft preview": 30,
   "4n9 channels model": 227,
   "9r playback reporting watch ledger": 1,
   "9s playback reporting worker": 1,
