@@ -135,6 +135,9 @@
         </Group>
         <!-- The Quick Connect screen (#262; Fire's QuickConnectPanel): the code in large type, how to approve it, and Cancel. -->
         <Group id="qcScreen" visible="false">
+            <Label id="qcEnded" translation="[96, 150]" width="1040" height="48" color="0xF3EEE3FF" vertAlign="center">
+                <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="32" />
+            </Label>
             <Label id="qcHeadline" translation="[96, 214]" width="1040" height="72" color="0xF3EEE3FF" vertAlign="center">
                 <Font role="font" uri="pkg:/fonts/Manrope-SemiBold.ttf" size="48" />
             </Label>

@@ -67,6 +67,7 @@ sub init()
     m.afterMessage = "idle"
     m.preset = invalid
     m.switching = invalid
+    m.ended = false
     m.qc = invalid
     m.qcClock = CreateObject("roTimespan")
     m.qcTimer = m.top.createChild("Timer")
@@ -199,22 +200,10 @@ function forgetSession() as boolean
     return cleared
 end function
 
-' The server no longer accepts the stored sign-in (MainScene.onSessionExpired): signed out, and unlike a viewer's own sign-out the screen says why (Fire's SessionEnded
-' line) with the address still in the field.
+' The server no longer accepts the stored sign-in (MainScene.onSessionExpired): signed out, and as Fire the sign-in for the same server comes back with a line saying why (SignInPhase.SessionEnded).
 sub sessionExpired()
-    address = sessionBaseUrl()
-    signOut()
-    showExpired(address)
-end sub
-
-' Over the server screen only: a clear that failed shows its own message, and a debug preset is already signing in again.
-sub showExpired(address as string)
-    if m.step <> "server"
-        return
-    end if
-    m.typed = typedAddress(address)
-    showServerError("SessionExpired")
-    m.serverTest.setFocus(true)
+    switchUser()
+    m.ended = m.switching <> invalid
 end sub
 
 ' Change server, on the screen for a server that cannot be reached: the server screen with the stored address filled in. The
@@ -259,6 +248,7 @@ end function
 ' route that works for a node the scene does not own; whoever reads it must not print it. Sign-out sets it to {}.
 sub becomeSignedIn(session as object)
     m.session = session
+    m.ended = false
     ' serverId and serial (a count of sign-ins in this run) are the scene's fingerprint of WHO is signed in, with baseUrl and deviceId; both are
     ' public, the token is never part of it. A second sign-in is a new serial, so the scene can tell it from the first.
     m.signInCount = m.signInCount + 1
@@ -518,6 +508,7 @@ sub onAddress(text as string)
     end if
     m.tried = text
     m.switching = invalid
+    m.ended = false
     parsed = JfParseAddress(text)
     if parsed.ok
         m.attempts = JfAddressAttempts(parsed.value)
@@ -757,6 +748,9 @@ sub showQuickConnect()
         cleartext = ServerFoundCleartext()
     end if
     m.top.findNode("qcCleartext").text = cleartext
+    ended = ""
+    if m.ended then ended = ServerFailure("SessionExpired").message
+    m.top.findNode("qcEnded").text = ended
     m.top.findNode("qcInstructions").text = withNotice(QuickConnectInstructions()).join(" ")
     m.qcCode.text = ""
     m.qcWaiting.text = QuickConnectGettingCode()
@@ -787,6 +781,7 @@ end sub
 ' A cancel of any sign-in step (Cancel, or Back on a dialog or the Quick Connect screen): the server screen with the address kept, as Fire's Back from sign-in and Cancel on its
 ' cleartext question go there. A debug preset is dropped, or it would sign in again at once.
 sub stepCancelled()
+    m.ended = false
     m.preset = invalid
     showServer()
 end sub
@@ -850,7 +845,9 @@ sub askUsername()
         askPassword()
         return
     end if
-    askText(SignInUsernameLabel(), SignInHeadline(m.info.name), false, m.username, SignInUsernameHint(), SignInHelp())
+    details = SignInHelp()
+    if m.ended then details = ServerFailure("SessionExpired").message
+    askText(SignInUsernameLabel(), SignInHeadline(m.info.name), false, m.username, SignInUsernameHint(), details)
     m.dialog.observeFieldScoped("wasClosed", "onKeyboardClosed")
 end sub
 

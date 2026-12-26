@@ -89,6 +89,7 @@ sub reset(profile as object, scheme as string, host as string)
     m.found = { visible: false }
     m.typed = ""
     m.switching = invalid
+    m.ended = false
     m.session = invalid
     m.logoutTask = invalid
     m.pending = []
@@ -102,7 +103,7 @@ sub reset(profile as object, scheme as string, host as string)
     m.qcClock = { totalMilliseconds: function()
             return 0
         end function }
-    m.nodes = { qcCleartext: { text: "" }, qcInstructions: { text: "" }, title: { visible: true }, serverErrorMessage: {}, serverErrorDetails: {}, welcomeTitle: {}, welcomeTagline: {}, welcomeBody: {}, foundTitle: {}, foundVersion: {}, foundCleartext: {} }
+    m.nodes = { qcCleartext: { text: "" }, qcInstructions: { text: "" }, qcEnded: { text: "" }, title: { visible: true }, serverErrorMessage: {}, serverErrorDetails: {}, welcomeTitle: {}, welcomeTagline: {}, welcomeBody: {}, foundTitle: {}, foundVersion: {}, foundCleartext: {} }
     m.top = { asking: false, signedIn: false, nodes: m.nodes, setFocus: sub(on)
         end sub, findNode: function(id)
             return m.nodes[id]
@@ -485,28 +486,22 @@ sub main()
     check("Edit address clears the failure and focuses the address", m.step = "server" and not m.serverError.visible and m.serverAddress.focused)
 
     reset(release, "https", "media.example.com")
-    askAddress()
-    showExpired("http://192.168.1.20:8096")
-    check("an expired sign-in says why on the server screen, with Test focused", m.serverError.visible and m.nodes.serverErrorMessage.text = "The server no longer accepts this sign-in." and m.nodes.serverErrorDetails.text = "Session expired" and m.serverTest.focused)
-    check("the address stays, without http, so https is tried first", m.typed = "192.168.1.20:8096" and m.serverAddress.text = "192.168.1.20:8096")
-    showExpired("https://media.example.com")
-    check("an https address stays as it was", m.typed = "https://media.example.com")
-    m.step = "message"
-    m.typed = ""
-    showExpired("https://media.example.com")
-    check("a failed clear keeps its own message", m.typed = "")
-
-    reset(release, "https", "media.example.com")
-    askAddress()
-    m.session = { address: m.address }
-    m.global = {}
-    m.store = { delete: function(key)
-            return true
-        end function, flush: function()
-            return true
-        end function }
+    ' An expired sign-in comes back to the sign-in for the same server, saying why (Fire's SessionEnded).
+    m.session = { address: m.address, acknowledgement: m.address }
     sessionExpired()
-    check("the stored address is read before the sign-out forgets it", m.session = invalid and m.typed = "https://media.example.com:8096" and m.serverError.visible)
+    check("an expired session is forgotten and the same server asked", m.session = invalid and lastCall() = "publicInfo" and JfAddressBaseUrl(m.address) = "https://media.example.com:8096")
+    onProbed(JfOk({ name: "Synthetic" }))
+    check("the Quick Connect screen says why", m.step = "qc" and m.nodes.qcEnded.text = "The server no longer accepts this sign-in.")
+    onQcCancel()
+    startQuickConnect()
+    check("after a cancel the line is gone", m.nodes.qcEnded.text = "")
+
+    reset(debug, "https", "192.168.1.10")
+    m.session = { address: m.address, acknowledgement: m.address }
+    sessionExpired()
+    onProbed(JfOk({ name: "Synthetic" }))
+    askUsername()
+    check("the username dialog says why", m.asked.details = "The server no longer accepts this sign-in.")
 
     reset(release, "https", "media.example.com")
     m.continueButton = fakeButton()
