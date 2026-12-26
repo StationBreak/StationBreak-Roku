@@ -2307,7 +2307,7 @@ section("4n16 builder model", () => {
     const files = [
       ...core,
       path.join(staging, "core", "LineupEdits.brs"),
-      path.join(staging, "core", "ChannelDraft.brs"),
+      path.join(staging, "core", "DraftRules.brs"),
       path.join(staging, "ui", "BuilderModel.brs"),
       path.join(root, "tests", "buildermodel.test.brs"),
     ];
@@ -2321,7 +2321,7 @@ section("4n16 builder model", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 29 &&
+      ran >= 37 &&
       !out.includes("FAIL");
     record(
       "builder model",
@@ -2464,11 +2464,7 @@ section("4n10 channel draft", () => {
     );
     const out = execFileSync(
       path.join(root, "node_modules", ".bin", "brs"),
-      [
-        ...core,
-        path.join(staging, "core", "ChannelDraft.brs"),
-        path.join(root, "tests", "channeldraft.test.brs"),
-      ],
+      [...core, path.join(root, "tests", "channeldraft.test.brs")],
       { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
     );
     const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
@@ -2507,7 +2503,6 @@ section("4n11 draft rules", () => {
       path.join(root, "node_modules", ".bin", "brs"),
       [
         ...core,
-        path.join(staging, "core", "ChannelDraft.brs"),
         path.join(staging, "core", "DraftRules.brs"),
         path.join(root, "tests", "draftrules.test.brs"),
       ],
@@ -2549,7 +2544,6 @@ section("4n12 catalog picker", () => {
       path.join(root, "node_modules", ".bin", "brs"),
       [
         ...core,
-        path.join(staging, "core", "ChannelDraft.brs"),
         path.join(staging, "app", "CatalogPicker.brs"),
         path.join(root, "tests", "pool.helpers.brs"),
         path.join(root, "tests", "catalogpicker.test.brs"),
@@ -7768,6 +7762,7 @@ section("6q component script closure", () => {
           "standInTable",
           "standInHashes",
           "standInHeldChannels",
+          "pickers",
         ].includes(f),
     )
     .sort();

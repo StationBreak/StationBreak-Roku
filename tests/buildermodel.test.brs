@@ -74,5 +74,30 @@ sub main()
     blank = press(BuilderNamed(named, "  "), ["down", "down", "OK"])
     check("a blank name is refused", blank.effects.count() = 0 and blank.screen.message = "Give the channel a name.")
     check("back walks the pages", press(named, ["back"]).screen.step = "play" and press(named, ["back", "back"]).screen.step = "sources")
+    ' The drawn view.
+    view = BuilderView(ticked, m.ctx)
+    check("the view names the page", view.heading = "New channel  " + Chr(183) + "  Sources" and view.tabs.count() = 4)
+    check("a ticked row says so and keeps the focus", view.rows[1].value = "Selected" and view.rows[1].focus and not view.button.dim)
+    check("an unreadable list says so", BuilderView(open, m.ctx).note = "This list can't be read right now")
+    check("a question keeps the second answer focused", BuilderView(asked.screen, m.ctx).question.choice = 1)
+    playView = BuilderView(play, m.ctx)
+    check("the play page", playView.rows.count() = 4 and playView.rows[0].value = "Shuffle" and playView.rows[1].value = "3")
+    named = BuilderView(press(play, ["down", "down", "down", "down", "OK"]).screen, m.ctx)
+    check("the name page", named.rows[0].value = "Drama" and named.rows[1].value = "600" and named.button.text = "Save")
+
+    long = ctxOf()
+    for i = 1 to 20
+        long.entries.genres.push({ key: "g" + i.toStr(), label: "g" + i.toStr() })
+    end for
+    far = {}
+    far.append(genres)
+    far.focus = "entry:g20"
+    window = BuilderView(far, long).rows
+    check("a long list is windowed to the focus", window.count() = BuilderListRows() and window[window.count() - 1].focus)
+
+    edit = BuilderEdit(ticked.draft, "custom:x", 60)
+    added = LineupEditsApply({ channels: [], retired: [] }, edit, 0#, 1#, m.ctx.catalog)
+    check("the draft's edit is an addCustom the lineup takes", edit.kind = "addCustom" and edit.number = 600 and added.applied)
+
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

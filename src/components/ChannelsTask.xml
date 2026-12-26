@@ -11,6 +11,9 @@
       boundarySeconds  the next broadcast-day start, whole seconds since the Unix epoch
       serverId, userId the account (32 lower-case hex each): the viewer's choices are stored per account (source/app/ViewerChoices.bs)
       key              one key press, { key, seq } (a Roku key name; seq a new whole number per press)
+      pickers          LineupTask's { collections, tags, genres } for the builder; without them there is no "New channel" row
+      libraries        { listed, choice }, the server's video libraries and the stored choice, or empty
+      utcOffsetMinutes the lineup's offset, for a new channel's rules
       about            a channel ID to open on its properties sheet, or "" (the list)
       done             set true to end the task without a close (the screen was torn down)
     OUTPUTS
@@ -28,6 +31,9 @@
         <field id="userId" type="string" value="" />
         <field id="about" type="string" value="" />
         <field id="key" type="assocarray" />
+        <field id="pickers" type="assocarray" />
+        <field id="libraries" type="assocarray" />
+        <field id="utcOffsetMinutes" type="integer" />
         <field id="done" type="boolean" value="false" />
         <field id="view" type="assocarray" />
         <field id="effect" type="assocarray" />
@@ -116,6 +122,10 @@
     <script type="text/brightscript" uri="pkg:/source/app/ViewerChoices.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/CustomChannels.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/ChannelsModel.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/ChannelDraft.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/DraftRules.bs" />
+    <script type="text/brightscript" uri="pkg:/source/app/CatalogPicker.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/BuilderModel.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/ChannelMarks.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/ChannelsWindow.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfDebug.bs" />

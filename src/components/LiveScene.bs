@@ -2508,6 +2508,10 @@ sub openChannels(aboutId as string)
     m.channelsTask.boundarySeconds = nextDayStartSeconds(nowSeconds, m.offsetMinutes)
     m.channelsTask.serverId = m.lineupAccount.serverId
     m.channelsTask.userId = m.lineupAccount.userId
+    ' What the channel builder lists (#67).
+    if m.task <> invalid then m.channelsTask.pickers = m.task.pickers
+    if m.library.value <> invalid then m.channelsTask.libraries = { listed: m.library.value.listed, choice: m.library.value.choice }
+    m.channelsTask.utcOffsetMinutes = m.offsetMinutes
     m.channelsTask.observeField("effect", "onChannelsEffect")
     m.channelsTask.control = "RUN"
     m.channelsOverlay.task = m.channelsTask
