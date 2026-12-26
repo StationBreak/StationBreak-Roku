@@ -197,5 +197,19 @@ sub main()
     both = press(entry, []).screen
     check("a source can be both picked and left out, as in Fire", both.draft.sources.count() = 1 and both.draft.leaveOut.count() = 1)
 
+    ' Kept settings of a copy.
+    keptRules = {}
+    keptRules.append(stored)
+    keptRules.ordering = ChannelDraftWith(keptRules.ordering, { mode: "chronological", caps: invalid })
+    copy = BuilderOpenCopy(m.ctx, keptRules, "Classics", invalid, 600, false, ChannelDraftNew(1#).seed)
+    copy.draft = ChannelDraftWith(copy.draft, { seed: ticked.draft.seed })
+    check("a copy says what it keeps", Instr(1, BuilderView(copy, m.ctx).note, "Kept from Classics: Order: by air date") = 1)
+    check("and offers the builder\'s settings", (BuilderIndexOf(BuilderSheetRows(copy), "useBuilder") > 0))
+    copy.focus = "sheet:useBuilder"
+    plain = press(copy, ["OK"]).screen
+    check("which replace the kept order", plain.draft.order = "shuffle" and plain.focus = "sheet:number" and Instr(1, BuilderView(plain, m.ctx).note, "by air date") = 0 and BuilderIndexOf(BuilderSheetRows(plain), "useBuilder") = -1)
+    edited = BuilderOpenEdit(m.ctx, "custom:x", keptRules, 600)
+    check("an edit names nobody", Instr(1, BuilderView(edited, m.ctx).note, "Kept from the channel this was copied from") = 1)
+
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

@@ -57,6 +57,8 @@ function BuilderOpenEdit(ctx as object, id as string, rules as object, number as
         end if
     end for
     draft = ChannelDraftFromRules(rules, number, labels)
+    ' The rules hold the channel's own name, not the built-in it was copied from, so an edit names nobody (Fire's editDraft).
+    if draft.kept <> invalid then draft.kept = ChannelDraftWith(draft.kept, { fromName: invalid })
     return { step: "sheet", draft: draft, opened: draft, tab: "libraries", focus: "sheet:name", confirm: invalid, resume: invalid, message: "", editing: id, rules: rules, preview: invalid, from: invalid, query: "", found: invalid, typing: "name", leavingOut: false, origin: invalid, copy: invalid }
 end function
 
@@ -111,7 +113,9 @@ end function
 function BuilderSheetRows(screen as object) as object
     rows = ["name", "sources", "narrow"]
     rows.append(BuilderPlayRows(screen.draft))
-    rows.append(["number", "save"])
+    rows.push("number")
+    if ChannelDraftKeepsReplaceable(screen.draft) then rows.push("useBuilder")
+    rows.push("save")
     order = screen.draft.order
     if order <> invalid
         if order = "shuffle" and not BuilderChanged(screen) then rows.push("reshuffle")
@@ -447,7 +451,7 @@ sub BuilderSheetKey(screen as object, key as string, ctx as object, effects as o
         screen.focus = "sheet:" + rows[BuilderClamp(at + stepBy, 0, rows.count() - 1)]
     else if row = "number"
         if key = "left" or key = "right" then BuilderTurnNumber(screen, key = "right", ctx)
-    else if row = "name" or row = "sources" or row = "save" or row = "reshuffle" or row = "delete"
+    else if row = "name" or row = "sources" or row = "save" or row = "reshuffle" or row = "delete" or row = "useBuilder"
         if key <> "OK" then return
         if row = "name"
             screen.typing = "name"
@@ -455,6 +459,11 @@ sub BuilderSheetKey(screen as object, key as string, ctx as object, effects as o
         else if row = "sources"
             screen.step = "sources"
             screen.focus = "tab:" + screen.tab
+        else if row = "useBuilder"
+            ' Fire's useBuildersSettings: a plain Shuffle with the default limits replaces the kept order and caps.
+            screen.draft = ChannelDraftWith(screen.draft, { order: "shuffle", seriesCap: ChannelDraftDefaultSeriesCap(), filmCap: ChannelDraftDefaultFilmCap() })
+            ' The row goes with them; Number is the one above it.
+            screen.focus = "sheet:number"
         else if row = "reshuffle"
             effects.push({ kind: "reshuffle" })
         else if row = "delete"
@@ -891,6 +900,32 @@ function BuilderPreviewText(preview as dynamic) as string
     return text
 end function
 
+' What a copied channel keeps that the sheet's rows don't show, in Fire's words; "" once nothing is kept.
+function BuilderKeptText(draft as object) as string
+    parts = []
+    for each item in ChannelDraftKeptInForce(draft)
+        parts.push(BuilderKeptItemText(item))
+    end for
+    if parts.count() = 0 then return ""
+    from = "the channel this was copied from"
+    if draft.kept.fromName <> invalid then from = draft.kept.fromName
+    return "Kept from " + from + ": " + parts.join(", ")
+end function
+
+function BuilderKeptItemText(item as object) as string
+    kind = item.kind
+    if kind = "order" then return { chronological: "Order: by air date", randomInOrder: "Order: shows in turn, in order", curated: "Order: programmed" }[item.mode]
+    if kind = "yearsSource" then return "Years " + item.from.toStr() + " to " + item.to.toStr() + ", as a source"
+    if kind = "studioSource" then return "Studio " + item.name + ", as a source"
+    if kind = "studioExclusion" then return "Studio " + item.name + ", left out"
+    if kind = "noCaps" then return "No limit on episodes in a row"
+    if kind = "epochHours" then return "Day cut into " + item.hours.toStr() + "-hour blocks"
+    if kind = "blockLength" then return item.n.toStr() + " in a row"
+    if kind = "backToBackOff" then return "Back to back is off"
+    if kind = "filler" then return "Filler"
+    return "Other settings"
+end function
+
 ' How many rows are drawn at once.
 function BuilderListRows() as integer
     return 9
@@ -931,7 +966,7 @@ function BuilderView(screen as object, ctx as object) as object
         view.button = { text: "Save and watch", focus: screen.focus = "name:save", dim: false }
     end if
     if screen.step = "sheet" and draft.kept <> invalid
-        if draft.kept.fromName <> invalid then view.note = "Kept from " + draft.kept.fromName
+        view.note = BuilderKeptText(draft)
     end if
     if screen.message <> "" then view.note = screen.message
     if screen.confirm <> invalid
@@ -1001,7 +1036,7 @@ sub BuilderViewSheet(view as object, screen as object)
     number = "-"
     if draft.number <> invalid then number = draft.number.toStr()
     all = BuilderSheetRows(screen)
-    words = { name: "Name", sources: "Sources", number: "Number", save: "Save", reshuffle: "Reshuffle", delete: "Delete channel" }
+    words = { name: "Name", sources: "Sources", number: "Number", save: "Save", reshuffle: "Reshuffle", delete: "Delete channel", useBuilder: "Use the settings on this screen instead" }
     values = { name: draft.name, sources: sources, number: number }
     at = BuilderClamp(BuilderIndexOf(all, Mid(screen.focus, 7)), 0, all.count() - 1)
     shown = BuilderWindow(all.count(), at)
