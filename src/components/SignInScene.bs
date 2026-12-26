@@ -414,11 +414,11 @@ sub showTesting()
 end sub
 
 ' Test failed: the server screen again, with why (ServerFailure) and Fire's buttons under it.
-sub showServerError(reason as string)
+sub showServerError(reason as string, found = invalid as dynamic)
     showServer()
     ' A debug preset whose server failed is dropped, as on a refused sign-in: its user name and password never go to an address typed afterwards.
     m.preset = invalid
-    failure = ServerFailure(reason)
+    failure = ServerFailure(reason, found)
     m.stan.cue = "serverFailed"
     m.top.findNode("serverErrorMessage").text = failure.message
     m.top.findNode("serverErrorDetails").text = failure.details
@@ -550,7 +550,7 @@ sub onProbed(result as object)
             probe()
         else
             JfDebugTrace("probe", result, invalid)
-            showServerError(result.reason)
+            showServerError(result.reason, result.found)
         end if
         return
     end if
