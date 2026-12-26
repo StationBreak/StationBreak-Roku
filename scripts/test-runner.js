@@ -2352,6 +2352,8 @@ section("4n17 builder flow", () => {
       path.join(staging, `${m[1]}.brs`),
     );
     files.push(path.join(staging, "source", "app", "WatchNew.brs"));
+    files.push(path.join(staging, "source", "app", "DraftPreview.brs"));
+    files.push(path.join(staging, "source", "app", "SyntheticSnapshot.brs"));
     const out = execFileSync(
       path.join(root, "node_modules", ".bin", "brs"),
       [...files, path.join(root, "tests", "builderflow.test.brs")],
@@ -2362,7 +2364,7 @@ section("4n17 builder flow", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 27 &&
+      ran >= 39 &&
       !out.includes("FAIL");
     record(
       "builder flow",

@@ -200,5 +200,46 @@ sub main()
     press("OK")
     check("Delete removes it", m.builder = invalid and CustomChannelsRead(m.section, server(), user()).value.count() = 0 and m.screen.rows.count() = rows)
 
+    ' Copy to customise.
+    builtIn = invalid
+    for each row in m.screen.rows
+        if builtIn = invalid and row.kind = "starter" and row.group = "on" then builtIn = row
+    end for
+    list = ChannelsOpen(m.ctx, [])
+    list.canAdd = true
+    list.panel = { kind: "actions", id: builtIn.id }
+    check("a built-in offers a copy", ChannelsIsInList(ChannelsPanelChoices(list), "copy"))
+    before = CustomChannelsRead(m.section, server(), user()).value.count()
+    entered = builderEnter({ kind: "copy", channelId: builtIn.id }, m.screen, m.ctx, m.entries)
+    check("which opens a loading page", entered.builder.step = "loading" and entered.view.builder.heading = "Copy to customise")
+    check("that only Back leaves", BuilderKey(entered.builder, "OK", m.ctx).screen.step = "loading" and BuilderKey(entered.builder, "back", m.ctx).effects[0].kind = "close")
+    asked = builderPreviewRequest(entered.builder, m.screen, m.ctx, 9)
+    check("and asks LineupTask for the recipe", asked.copyOf = entered.builder.copy.key and asked.seq = 9)
+    text = DraftPreviewRecipeRules(asked.copyOf, server(), 0, SyntheticSnapshotOf().value, m.ctx.catalog)
+    sheet = builderSheetOfCopy(entered.builder, { rulesText: text }, m.screen, m.ctx, m.entries)
+    check("the answer opens its sheet under its name", sheet.step = "sheet" and sheet.draft.name = builtIn.name and BuilderView(sheet, m.ctx).heading = "Copy to customise")
+    check("an unreadable answer says so", builderSheetOfCopy(entered.builder, { rulesText: "" }, m.screen, m.ctx, m.entries).message <> "" and builderSheetOfCopy(entered.builder, { state: "unavailable" }, m.screen, m.ctx, m.entries).message <> "")
+    ' A kid channel\'s copy is a Tots one; an After Hours copy stays marked adult when saved.
+    kidRow = invalid
+    lateRow = invalid
+    for each row in m.screen.rows
+        if row.kind = "starter"
+            if kidRow = invalid and KidStatusIsKidChannel(ChannelsLineupChannel(m.screen.lineup, row.id)) then kidRow = row
+            if row.id = "starter:after-hours" then lateRow = row
+        end if
+    end for
+    kidPage = builderCopyOf(m.screen, m.ctx, m.entries, kidRow.id)
+    check("a kid channel copies as Tots", kidPage.copy.tier = "tots" and not kidPage.copy.adult)
+    kidSheet = builderSheetOfCopy(kidPage, { rulesText: DraftPreviewRecipeRules(kidPage.copy.key, server(), 0, SyntheticSnapshotOf().value, m.ctx.catalog) }, m.screen, m.ctx, m.entries)
+    check("at a Tots number", kidSheet.draft.tier = "tots" and kidSheet.draft.number < 34)
+    latePage = builderCopyOf(m.screen, m.ctx, m.entries, lateRow.id)
+    check("After Hours is adult", latePage.copy.adult and latePage.copy.tier = invalid)
+    lateSheet = builderSheetOfCopy(latePage, { rulesText: DraftPreviewRecipeRules(latePage.copy.key, server(), 0, SyntheticSnapshotOf().value, m.ctx.catalog) }, m.screen, m.ctx, m.entries)
+    lateEdit = BuilderEdit(lateSheet.draft, "custom:late", 0, lateSheet.origin)
+    check("and its copy is saved marked adult", lateEdit <> invalid and ChannelIsMarkedAdult(lateEdit.rules))
+    check("with no Delete", not ChannelsIsInList(BuilderSheetRows(sheet), "delete"))
+    saved = builderSave(sheet.draft, invalid, sheet.origin, m.screen, m.section, m.ctx)
+    check("saving adds a channel and keeps the built-in", saved.failed = "" and CustomChannelsRead(m.section, server(), user()).value.count() = before + 1 and ChannelsRowById(saved.screen.rows, builtIn.id) <> invalid)
+
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub
