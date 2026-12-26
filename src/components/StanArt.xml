@@ -31,9 +31,9 @@
         <Timer id="blockTick" duration="0.45" repeat="true" />
         <!-- The off-air sleeper's Zs, drawn over the picture and scaled with it. -->
         <Group id="zs" visible="false">
-            <Poster id="z0" uri="pkg:/images/stan/z.png" width="96" height="117" scaleRotateCenter="[0, 110]" rotation="-0.07" />
-            <Poster id="z1" uri="pkg:/images/stan/z.png" width="96" height="117" scaleRotateCenter="[0, 110]" rotation="-0.07" />
-            <Poster id="z2" uri="pkg:/images/stan/z.png" width="96" height="117" scaleRotateCenter="[0, 110]" rotation="-0.07" />
+            <Poster id="z0" width="96" height="117" scaleRotateCenter="[0, 110]" rotation="-0.07" />
+            <Poster id="z1" width="96" height="117" scaleRotateCenter="[0, 110]" rotation="-0.07" />
+            <Poster id="z2" width="96" height="117" scaleRotateCenter="[0, 110]" rotation="-0.07" />
         </Group>
         <Animation id="drift" duration="3.6" repeat="true" easeFunction="linear">
             <Vector2DFieldInterpolator id="z0Path" fieldToInterp="z0.translation" />

@@ -20,6 +20,8 @@ sub init()
     for i = 0 to 2
         z = StanOffAirZ(i)
         name = "z" + i.toStr()
+        ' Set here, not in the XML: only the files the channel-marks pin lists assign a uri.
+        m.top.findNode(name).uri = "pkg:/images/stan/z.png"
         for each part in [["Path", z.places], ["Size", z.scales], ["Fade", z.fades]]
             node = m.top.findNode(name + part[0])
             node.key = z.keys

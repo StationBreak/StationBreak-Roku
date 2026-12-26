@@ -39,6 +39,7 @@ sub main()
     m.top = fakeNode()
     m.top.nodes = { signOff: fakeNode(), clock: fakeNode(), clockTick: fakeNode(), blocks: fakeNode(), blockTick: fakeNode(), zs: fakeNode(), drift: fakeNode() }
     for i = 0 to 2
+        m.top.nodes["z" + i.toStr()] = fakeNode()
         for each part in ["Path", "Size", "Fade"]
             m.top.nodes["z" + i.toStr() + part] = fakeNode()
         end for
