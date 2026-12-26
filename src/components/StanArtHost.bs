@@ -20,6 +20,7 @@ sub init()
     m.talkTimer.observeField("fire", "onTalk")
     m.said = ""
     m.talkTicks = 0
+    m.pop = m.top.findNode("pop")
     m.zs = m.top.findNode("zs")
     m.breath = m.top.findNode("breath")
     m.drift = m.top.findNode("drift")
@@ -164,6 +165,8 @@ sub talk(model as object)
         return
     end if
     m.said = model.line
+    ' Fire pops a new line's bubble in from 90% over 160 ms, whatever he is doing.
+    m.pop.control = "start"
     hush()
     if model.mood = "tuning"
         return
