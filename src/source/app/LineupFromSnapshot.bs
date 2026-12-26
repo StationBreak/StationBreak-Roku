@@ -30,8 +30,8 @@
 '   3. each chosen channel's broadcast days that the guide window touches are built by the scheduler (Day.bs) from its rules.
 '
 ' SHORTCUTS against the reference:
-'   - no curation homes on the air: every channel airs its whole pool, so a title can air on several channels at once; the
-'     film-to-collection map, the title weights and the trim window are empty (the scheduler's defaults);
+'   - the film-to-collection map is empty (the scheduler's default), and the curation is worked out once, over the starters that air
+'     now, for every day the guide window touches;
 '   - "Use my collections" is the `household` option (default on), no previous rules or day boundaries: the
 '     lineup is worked out afresh at nowMs, and only the viewer's choices are stored (ViewerChoices.bs, the `choices` option).
 
@@ -132,11 +132,11 @@ end function
 
 ' The days of `epochNumbers` (Doubles, ascending) built for one set of rules: [{ n, startMs, endMs, blocks }], the lineup's days. { ok: true,
 ' value: days } or { ok: false, reason } when the scheduler refuses.
-function LineupFromSnapshotDays(settings as object, dayItems as object, epochFirst as double, epochLast as double, fromMs as double, toMs as double, maxBlocks as integer, stats as object) as object
+function LineupFromSnapshotDays(settings as object, dayItems as object, epochFirst as double, epochLast as double, fromMs as double, toMs as double, maxBlocks as integer, stats as object, weights = {} as object, keeps = {} as object) as object
     days = []
     n = epochFirst
     while n <= epochLast
-        built = SchedBuildDay(settings, dayItems, n, {}, {}, {})
+        built = SchedBuildDay(settings, dayItems, n, {}, weights, keeps)
         if not built.ok
             return built
         end if
@@ -310,7 +310,14 @@ function LineupFromSnapshotStarter(chosen as object, snapshot as object, details
     end if
     entries = []
     dayItems = LineupFromSnapshotDayItems(poolItems, details, entries)
-    return { id: LineupStarterId(chosen.recipe.key), name: chosen.recipe.name, identity: LineupFromSnapshotIdentity(chosen.recipe), recipe: chosen.recipe, number: chosen.number, settings: made.value, dayItems: dayItems, entries: entries }
+    id = LineupStarterId(chosen.recipe.key)
+    ' The curation's view of a curated starter (CurationLanes.bs): its own recipe's number breaks ties, whatever number it airs at.
+    curation = invalid
+    if RulesStrEq(made.value.orderingMode, "curated")
+        kid = RulesStrEq(KidStatusBasePolicyOf(channel, catalog), PoolPolicyKidsOnly())
+        curation = { id: id, number: chosen.recipe.number, recipe: chosen.recipe, kid: kid, sources: rules.sources, settings: made.value, pool: poolItems }
+    end if
+    return { id: id, name: chosen.recipe.name, identity: LineupFromSnapshotIdentity(chosen.recipe), recipe: chosen.recipe, number: chosen.number, settings: made.value, dayItems: dayItems, entries: entries, curation: curation }
 end function
 
 ' The entries of `items` at the indices `known` names; invalid (work the pool out) when there is no list or one is not an index of `items`.
@@ -546,6 +553,65 @@ function LineupFromSnapshotLeftoversNumber(number as integer, used as object) as
     return invalid
 end function
 
+' Cuts each curated starter of `made` to what the curation gives it over all of them: its pool, with the title weights and trim caps
+' its days are laid out with. `known` is the kept cut of this same choice (LineupKept.bs), used when it fits every one; `pools`, when
+' not invalid, is given the cut for keeping.
+sub LineupFromSnapshotCurate(made as object, snapshot as object, details as dynamic, known as dynamic, pools as dynamic)
+    on = []
+    for each channel in made
+        if channel.curation <> invalid then on.push(channel.curation)
+    end for
+    if on.count() = 0 then return
+    cut = LineupFromSnapshotKeptCurated(snapshot.items, on, known)
+    if cut = invalid then cut = CurationCurate(snapshot, on).pools
+    for each channel in made
+        if channel.curation <> invalid
+            pool = cut[channel.id]
+            entries = []
+            channel.dayItems = LineupFromSnapshotDayItems(pool.items, details, entries)
+            channel.entries = entries
+            channel.weights = pool.weights
+            channel.keeps = pool.keeps
+        end if
+    end for
+    if pools <> invalid then pools["curated"] = LineupFromSnapshotCuratedKeep(on, cut, snapshot.items)
+end sub
+
+' The kept cut of the curated channels `on` ({ "<recipe number>": { items: [indices], weights, keeps } }) as CurationCurate gives it;
+' invalid (work it out) unless it holds exactly these channels, each with a list that fits.
+function LineupFromSnapshotKeptCurated(items as object, on as object, known as dynamic) as dynamic
+    if type(known) <> "roAssociativeArray" then return invalid
+    if known.count() <> on.count() then return invalid
+    out = {}
+    out.setModeCaseSensitive()
+    for each channel in on
+        kept = known.lookup(channel.number.toStr())
+        if type(kept) <> "roAssociativeArray" then return invalid
+        found = LineupFromSnapshotKeptPool(items, kept.lookup("items"))
+        if found = invalid or type(kept.lookup("weights")) <> "roAssociativeArray" or type(kept.lookup("keeps")) <> "roAssociativeArray" then return invalid
+        out[channel.id] = { items: found, weights: kept.weights, keeps: kept.keeps }
+    end for
+    return out
+end function
+
+' The cut of `on` as it is kept (LineupFromSnapshotKeptCurated).
+function LineupFromSnapshotCuratedKeep(on as object, cut as object, items as object) as object
+    indexOf = {}
+    for i = 0 to items.count() - 1
+        indexOf[items[i].id] = i
+    end for
+    out = {}
+    for each channel in on
+        pool = cut[channel.id]
+        found = []
+        for each entry in pool.items
+            found.push(indexOf[entry.id])
+        end for
+        out[channel.number.toStr()] = { items: found, weights: pool.weights, keeps: pool.keeps }
+    end for
+    return out
+end function
+
 ' Puts each qualified starter's pool into `pools` as { "<recipe number>": [indices into `items`] }, for LineupKept.bs.
 sub LineupFromSnapshotPoolsOf(qualified as object, items as object, pools as object)
     indexOf = {}
@@ -681,7 +747,11 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
     plan = LineupFromSnapshotKeptPlan(opts.knownPlan, snapshot, serverId, utcOffsetMinutes, catalog)
     ' The kept Odds & Ends pools hold only under the kept choice: another choice leaves them other titles.
     knownLeftovers = invalid
-    if plan <> invalid then knownLeftovers = opts.knownPools
+    knownCurated = invalid
+    if plan <> invalid and type(opts.knownPools) = "roAssociativeArray"
+        knownLeftovers = opts.knownPools
+        knownCurated = opts.knownPools.lookup("curated")
+    end if
     if plan = invalid
         plan = PlannerFirstLineup({ snapshot: snapshot, serverId: serverId, utcOffsetMinutes: utcOffsetMinutes, boundaryMs: LineupDayStartMs(nowMs, utcOffsetMinutes), household: opts.household, catalog: catalog, choices: opts.choices, taken: taken, tiers: tiers, index: index })
     end if
@@ -713,6 +783,15 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
             end if
         end if
     end for
+    ' The pools are kept before the curation cuts them: it is worked out over these again.
+    if opts.pools <> invalid
+        LineupFromSnapshotPoolsOf(qualified, snapshot.items, opts.pools)
+    end if
+    ' Each title airs on its home channel (and as a guest where the curation allows), not on every channel that matches it.
+    curateAt = JfDebugClockMs(opts.timer)
+    LineupFromSnapshotCurate(qualified, snapshot, details, knownCurated, opts.pools)
+    lapMs = JfDebugClockMs(opts.timer) - curateAt
+    JfDebugTrace("ms:lineup:curation", invalid, lapMs)
     ' The viewer's own channels, over a library that has anything at all. Their pools are not kept (the starters' are).
     custom = []
     if snapshot.items.count() > 0
@@ -759,9 +838,6 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
         return RulesFieldOk({ nowMs: nowMs, channels: [], items: {}, stats: stats, shelf: plan.shelf, plan: LineupFromSnapshotPlanKept(plan, catalog), tooSmall: opts.household and not switchedOff })
     end if
 
-    if opts.pools <> invalid
-        LineupFromSnapshotPoolsOf(qualified, snapshot.items, opts.pools)
-    end if
     qualified.append(custom)
     qualified.append(leftovers)
 
@@ -781,7 +857,11 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
         settings = starter.settings
         first = SchedFloorDiv(fromMs + settings.offsetMs - settings.startMs, settings.epochMs)
         last = SchedFloorDiv(toMs - 1# + settings.offsetMs - settings.startMs, settings.epochMs)
-        built = LineupFromSnapshotDays(settings, starter.dayItems, first, last, fromMs, toMs, opts.maxBlocksPerDay, stats)
+        weights = starter.lookup("weights")
+        if weights = invalid then weights = {}
+        keeps = starter.lookup("keeps")
+        if keeps = invalid then keeps = {}
+        built = LineupFromSnapshotDays(settings, starter.dayItems, first, last, fromMs, toMs, opts.maxBlocksPerDay, stats, weights, keeps)
         if built.ok
             hidden = invalid
             if not LineupFromSnapshotHasProgramme(built.value)
