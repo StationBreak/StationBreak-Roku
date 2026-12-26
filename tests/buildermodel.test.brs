@@ -146,5 +146,20 @@ sub main()
     check("and unticks", press(genre, ["OK"]).screen.draft.filters.genres.count() = 0)
     check("the preview follows the filters", BuilderPreviewKey(genre) <> BuilderPreviewKey(narrow))
 
+    fromSheet = press(sheet, ["down", "down", "OK"]).screen
+    check("Only include opens from the sheet", fromSheet.step = "narrow")
+    changed = press(fromSheet, ["down", "down", "right", "back"]).screen
+    check("a filter alone is a change to the edited channel", changed.focus = "sheet:narrow" and BuilderChanged(changed) and press(changed, ["back"]).screen.confirm = "leave")
+    teens = press(narrow, ["down", "down", "down"]).screen
+    teens.draft = ChannelDraftWithTier(teens.draft, "tots", 10)
+    for i = 1 to 12
+        teens = press(teens, ["right"]).screen
+    end for
+    ceilings = ChannelRatingCeilings("tots")
+    check("a family ceiling stops at its highest, never any", RulesStrEq(teens.draft.filters.maxRating, ceilings[ceilings.count() - 1]))
+    odd = press(narrow, []).screen
+    odd.draft = ChannelDraftWith(odd.draft, { filters: ChannelDraftWith(odd.draft.filters, { yearFrom: 1994, yearTo: 1996 }) })
+    check("a stored range that is no choice steps to the first", press(odd, ["right"]).screen.draft.filters.yearFrom = 1920)
+
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

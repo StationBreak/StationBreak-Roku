@@ -488,6 +488,7 @@ sub BuilderTurnFilter(screen as object, row as string, stepBy as integer, wrap a
         change = { only: invalid }
         if at >= 0 then change.only = choices[at]
     else
+        ' Not BuilderChoiceStep: "any" is above the list here, not below it, and a family channel has none.
         ' The ratings, lowest first; "no ceiling" (invalid) is above them for a grown-up channel only.
         choices = ChannelRatingCeilings(draft.tier)
         last = choices.count() - 1
