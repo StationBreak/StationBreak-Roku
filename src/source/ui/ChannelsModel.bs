@@ -803,6 +803,9 @@ function ChannelsChoiceText(name as dynamic) as string
     if ChannelsSame(name, "edit")
         return "Edit"
     end if
+    if ChannelsSame(name, "copy")
+        return "Copy to customise"
+    end if
     if ChannelsSame(name, "about")
         return "About this channel"
     end if
@@ -1087,6 +1090,8 @@ function ChannelsPanelChoices(screen as object) as object
             actions = ChannelsActionsOf(row)
             ' The viewer's own channel opens in the builder (#67), when that can open.
             if ChannelsSame(row.lookup("kind"), "custom") and ChannelsIsTrue(screen.lookup("canAdd")) then actions.push("edit")
+            ' A built-in can be copied to the viewer's own.
+            if ChannelsSame(row.lookup("kind"), "starter") and ChannelsIsTrue(screen.lookup("canAdd")) then actions.push("copy")
             ' The actions end with About this channel (#270); the sheet it opens offers the rest, minus the one that opened it.
             if ChannelsSame(kind, "actions")
                 actions.push("about")
@@ -1330,6 +1335,12 @@ function ChannelsChoiceKey(screen as object, name as string, ctx as object) as o
         screen.choice = 0
         screen.picker = invalid
         return ChannelsOutcome(screen, [{ kind: "edit", channelId: id }])
+    end if
+    if ChannelsSame(name, "copy")
+        screen.panel = invalid
+        screen.choice = 0
+        screen.picker = invalid
+        return ChannelsOutcome(screen, [{ kind: "copy", channelId: id }])
     end if
     if ChannelsSame(name, "about")
         screen.panel = { kind: "about", id: id }
