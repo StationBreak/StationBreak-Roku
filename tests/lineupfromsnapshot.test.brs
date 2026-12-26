@@ -71,12 +71,14 @@ function expiredTimer() as object
     end function }
 end function
 
-' The shipped catalog cut to the recipes of `keys`: the planner resolves every recipe, which takes minutes headless.
+' The shipped catalog cut to the recipes of `keys`, and no Odds & Ends channel (testLeftovers): the planner resolves every recipe,
+' which takes minutes headless.
 function catalogOfKeys(keys as object) as object
     full = StarterCatalog().value
     out = {}
     out.append(full)
     out.recipes = []
+    out.leftovers = []
     for each key in keys
         out.recipes.push(StarterCatalogRecipe(full, key))
     end for
@@ -376,7 +378,7 @@ sub testLineup()
     ' What the engine gives over this library, pinned as a regression guard; the properties that explain it are asserted on their own.
     count = lineup.channels.count()
     print "     numbers: " + FormatJson(numbersOf(lineup))
-    check("numbered as the catalog numbers them, ascending", FormatJson(numbersOf(lineup)) = "[6,110]")
+    check("numbered as the catalog numbers them, ascending", FormatJson(numbersOf(lineup)) = "[6,66,99,110,199]")
     ' Property: every title a kids-band channel (1 to 99) airs is in the kids tier of the kid hold, whichever channels the engine chose.
     byId = {}
     for each entry in snapshot.items
@@ -613,6 +615,104 @@ sub testCustomChannels()
     check("custom: a starter switched on moves off the held number", made.ok and made.value.channels.count() = 2 and made.value.channels[0].number <> made.value.channels[1].number)
 end sub
 
+' The Odds & Ends channels air what no other channel does, and never what an opt-in or a switched-off channel holds.
+sub testLeftovers()
+    snapshot = SyntheticSnapshotOf().value
+    nowMs = 1762578000000# + 80220000#
+    catalog = catalogOfKeys(["saturday-morning", "after-hours"])
+    catalog.leftovers = StarterCatalog().value.leftovers
+    ids = ["leftovers:kids-odds-and-ends", "leftovers:family-odds-and-ends", "leftovers:teen-odds-and-ends", "leftovers:odds-and-ends"]
+
+    keep = {}
+    made = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { catalog: catalog, keep: keep })
+    check("leftovers: the lineup builds", made.ok)
+    if not made.ok
+        return
+    end if
+    check("leftovers: Odds & Ends airs at 199", keep.doesExist(ids[3]) and channelOf(made.value, ids[3]).number = 199)
+    check("leftovers: its identity", channelOf(made.value, ids[3]).identity.kind = "leftovers" and channelOf(made.value, ids[3]).identity.kid = false)
+    seen = {}
+    twice = 0
+    for each channelId in keep
+        for each entry in keep[channelId].entries
+            if seen.doesExist(entry.id) then twice = twice + 1
+            seen[entry.id] = true
+        end for
+    end for
+    check("leftovers: nothing airs both there and on another channel", twice = 0)
+    if keep.doesExist(ids[0])
+        hold = KidHoldNew()
+        refused = 0
+        for each entry in keep[ids[0]].entries
+            series = invalid
+            if entry.seriesId <> invalid then series = snapshot.series.lookup(entry.seriesId)
+            if not KidHoldAdmits(hold, entry, series) then refused = refused + 1
+        end for
+        check("leftovers: the Tots one airs only what the kid hold admits", refused = 0)
+    end if
+
+    ' A relaunch: the kept pools give the same channels without being worked out again.
+    pools = {}
+    first = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { catalog: catalog, pools: pools }).value
+    keptAgain = {}
+    second = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { catalog: catalog, knownPlan: first.plan, knownPools: ParseJson(FormatJson(pools)), keep: keptAgain }).value
+    check("leftovers: each pool is kept", pools.doesExist(ids[0]) and pools.doesExist(ids[3]))
+    check("leftovers: kept pools give the same channels", FormatJson(second.channels) <> "" and FormatJson(second.channels) = FormatJson(first.channels) and keptIds(keptAgain) = keptIds(keep))
+    bad = ParseJson(FormatJson(pools))
+    bad[ids[3]] = [-1]
+    check("leftovers: a kept list that does not fit is worked out again", LineupFromSnapshotKeptLeftovers(snapshot.items, catalog, bad) = invalid)
+
+    ' The starter switched off: its titles stay off every Odds & Ends channel, and they were all it took.
+    starterPool = keep["starter:saturday-morning"].entries
+    hidden = [{ id: "starter:saturday-morning", state: "userHidden", numberOverride: invalid }]
+    keptOff = {}
+    made = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { catalog: catalog, choices: hidden, keep: keptOff })
+    check("leftovers: the hidden starter does not air", made.ok and not keptOff.doesExist("starter:saturday-morning") and keptOff.count() > 0)
+    check("leftovers: a switched-off channel's titles air on none", starterPool.count() > 0 and countShared(keptOff, starterPool) = 0)
+
+    ' The viewer's own channel on 199 moves Odds & Ends; switched off, its titles air on none all the same.
+    text = "{'formatVersion':1,'name':'My drama','seed':'7','sources':[{'type':'genre','name':'Drama'}],'timing':{'broadcastDay':{'utcOffsetMinutes':-300,'start':'06:00'}}}"
+    source = LineupCustomNew(RulesReadText(text.replace("'", Chr(34))).rules).value
+    mine = LineupChannelNew({ id: "custom:1", numberOverride: 199, state: "on", source: source, onSinceMs: 0# }).value
+    moved = {}
+    made = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { catalog: catalog, custom: [mine], keep: moved })
+    check("leftovers: a held number moves it", made.ok and channelOf(made.value, ids[3]) <> invalid and channelOf(made.value, ids[3]).number <> 199)
+    dramas = moved["custom:1"].entries
+    mine = LineupChannelNew({ id: "custom:1", numberOverride: 199, state: "userHidden", source: source, onSinceMs: 0# }).value
+    keptOff = {}
+    made = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { catalog: catalog, custom: [mine], keep: keptOff })
+    check("leftovers: a switched-off own channel's titles air on none", made.ok and dramas.count() > 0 and countShared(keptOff, dramas) = 0)
+
+    ' Odds & Ends itself switched off is not aired.
+    off = [{ id: ids[3], state: "userHidden", numberOverride: invalid }]
+    made = LineupFromSnapshot(snapshot, SyntheticServerId(), nowMs, -300, { catalog: catalog, choices: off })
+    check("leftovers: one switched off does not air", made.ok and channelOf(made.value, ids[3]) = invalid)
+end sub
+
+function channelOf(lineup as object, id as string) as dynamic
+    for each channel in lineup.channels
+        if channel.id = id then return channel
+    end for
+    return invalid
+end function
+
+' How many of `entries` the Odds & Ends channels of `keep` air.
+function countShared(keep as object, entries as object) as integer
+    wanted = {}
+    for each entry in entries
+        wanted[entry.id] = true
+    end for
+    shared = 0
+    for each channelId in keep
+        if Left(channelId, 10) = "leftovers:"
+            for each entry in keep[channelId].entries
+                if wanted.doesExist(entry.id) then shared = shared + 1
+            end for
+        end if
+    end for
+    return shared
+end function
+
 sub main()
     m.total = 0
     m.failed = 0
@@ -628,6 +728,7 @@ sub main()
     testLineup()
     testChoices()
     testCustomChannels()
+    testLeftovers()
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub
 
@@ -653,7 +754,8 @@ sub testStandInKept(snapshot as object, kept as object, lineup as object)
             for each entry in pool.entries
                 ids[entry.id] = true
                 ' A kids-band channel's pool is the kids tier alone: the stand-in can never take a title the channel could not air.
-                if channel.number <= 99
+                ' Kids' and Teens' Odds & Ends (66, 99) are family and teen channels, held as LeftoversPool holds them.
+                if channel.number <= 99 and not (channel.identity.kind = "leftovers" and channel.number > 33)
                     ofSeries = invalid
                     if entry.seriesId <> invalid
                         ofSeries = snapshot.series[entry.seriesId]

@@ -22,8 +22,8 @@ end function
 ' The pool of the leftovers channel over `snapshot` (RuleSnapshot.bs): { ok: true, value: { items, unresolvedSources,
 ' unresolvedExclusions, counts } } as PoolEvaluateUnder gives it, or { ok: false, reason } (see above). `claimed` is an associative
 ' array whose keys are the canonical IDs that are claimed (the value is not read); `maxRating` a ladder name or invalid; `policy` one of
-' PoolPolicy.bs.
-function LeftoversPool(snapshot as object, claimed as object, maxRating as dynamic, policy as dynamic) as object
+' PoolPolicy.bs; `tiers` the caller's cache of entry tiers over this snapshot (PoolTierOf), or invalid.
+function LeftoversPool(snapshot as object, claimed as object, maxRating as dynamic, policy as dynamic, tiers = invalid as dynamic) as object
     if maxRating <> invalid
         if not LineupIsText(maxRating)
             return RulesFieldBad(LeftoversNotOnLadder())
@@ -54,12 +54,12 @@ function LeftoversPool(snapshot as object, claimed as object, maxRating as dynam
             held = false
             tier = invalid
             if kidsOnly
-                held = not KidHoldAdmits(hold, entry, series)
+                held = not RulesStrEq(PoolTierOf(hold, entry, series, tiers), KidHoldTierKids())
                 if held
                     counts.heldOut = counts.heldOut + 1
                 end if
             else if grownUp or custom
-                tier = KidHoldTierOf(hold, entry, series)
+                tier = PoolTierOf(hold, entry, series, tiers)
                 if grownUp and RulesStrEq(tier, KidHoldTierKids())
                     held = true
                     counts.madeForKidsOut = counts.madeForKidsOut + 1
