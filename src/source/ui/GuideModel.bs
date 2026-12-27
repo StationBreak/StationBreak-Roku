@@ -1760,10 +1760,12 @@ function GuideBannerFill(progress as dynamic, fullPx as integer) as integer
 end function
 
 ' Where the guide's three detail lines (the channel line, the title, the subtitle) start and how wide they are when the channel box's mark is `shift` px wide (0 without it): they move right by the shift and keep their right edges, the channel
-' line's at 796 (the clock label starts at 800), the title's and the subtitle's at 1136. { channelLine, title, subtitle }, each { x, width }.
+' line's at 916 (the clock label starts at 936), the title's and the subtitle's at 1136. Without the mark the channel line also follows the station bug (icon, gap, wordmark, gap: 200 px). { channelLine, title, subtitle }, each { x, width }.
 function GuideDetailLines(shift as integer) as object
+    channelX = 96 + shift
+    if shift = 0 then channelX = 96 + 200
     return {
-        channelLine: { x: 96 + shift, width: 700 - shift },
+        channelLine: { x: channelX, width: 916 - channelX },
         title: { x: 96 + shift, width: 1040 - shift },
         subtitle: { x: 96 + shift, width: 1040 - shift }
     }

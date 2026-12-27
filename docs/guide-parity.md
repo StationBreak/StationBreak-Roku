@@ -45,6 +45,10 @@ The panel now has Fire's facts row (#269): NOW, then a film's year and the runti
 **Fire** (`ShortRuns.kt`): back-to-back programmes of one title whose cells cut it off share one label, "Title · 12", counting the run in the loaded guide; a focused cell writes its own title and the label takes the wider side.
 **Roku now** (`GuideShortRuns`, `GuideRunLabel` in `src/source/ui/GuideModel.bs`): the same. Whether a title is cut is estimated at 13 px a character, not measured.
 
+## The station bug (#269)
+**Fire** (`GuideStationBug.kt`, `GuideChannelLine.kt`): the details panel's channel line starts with Stan's head and "StationBreak" in Ranchers; the Light theme takes the paper icon. The channel box has no bug.
+**Roku now:** the same, the icons rendered from `art/brand/icon-on-{ink,paper}.svg` (`scripts/render-art.sh`). The clock label is narrower (x 936) so the channel line keeps room for the band flag.
+
 ## The first visit's note (item 5, D4)
 **Fire** (`feature/guide/.../ui/GuideFirstVisit.kt` `FirstVisitNote`, `dismissesFirstVisitNote`; strings `first_visit_title` "Here are your channels", `first_visit_body` "Choose one to watch, or press OK to keep watching this one."; `core/domain/.../ChannelOnAir.kt` `GuideOpening.firstVisit`; `feature/live/.../LiveChannel.kt` `choose` (firstVisit = no saved last channel for the account) and the tune that calls `onFirstVisit()` -> `LiveViewModel.openFirstVisitGuide`; `GuideDestination.kt` 314/346): on an account's first sitting with channels the guide opens over the first channel tuned, with the note standing in the info panel's place until the first key press, which dismisses it and then does its job.
 **Roku before:** no note, and the guide opened only on a key.

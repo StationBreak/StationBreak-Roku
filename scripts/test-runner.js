@@ -8944,10 +8944,10 @@ section("6q component script closure", () => {
             /<!--[\s\S]*?-->/g,
             "",
           );
-          // The guide overlay may name its three static Settings row icons, and no other uri.
+          // The guide overlay may name its static Settings row icons and the station bug, and no other uri.
           if (f === "GuideOverlay.xml")
             text = text.replace(
-              /\buri="pkg:\/images\/guide\/(dot|dot-ring|key-cap)\.png"/g,
+              /\buri="pkg:\/images\/guide\/(dot|dot-ring|key-cap|bug-ink|bug-paper)\.png"/g,
               "",
             );
           return !/\.uri\s*=|\buri\s*:|<(Poster|MaskGroup)\b[^>]*\buri=/i.test(
