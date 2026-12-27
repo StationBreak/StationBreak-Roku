@@ -76,15 +76,18 @@ sub main()
     check("stands on long legs, waving, his feet where they were", left(m.bodyNode.uri, 29) = "pkg:/images/stan/opening-wave" and abs(m.legLeftNode.height - 96) < 0.01 and abs(m.legLeftNode.translation[1] + m.legLeftNode.height - 626) < 0.01)
     check("the name is in, the tagline still to come", m.stationNode.opacity = 1 and m.breakNode.opacity = 1 and m.taglineNode.opacity = 0 and abs(m.stationNode.translation[1] - 740) < 0.01)
     at(2.75)
-    check("after 2.6 s it fades", abs(m.top.opacity - 0.5) < 0.01 and m.parent.removed = 0)
+    check("after 2.6 s it fades, the screen underneath already focused", abs(m.top.opacity - 0.5) < 0.01 and m.parent.removed = 0 and under.focused)
     at(2.95)
-    check("then goes, giving the focus back", m.parent.removed = 1 and m.tickNode.control = "stop" and under.focused)
+    check("then goes", m.parent.removed = 1 and m.tickNode.control = "stop")
 
     m.leaving = -1
     m.clock.ms = 500
-    check("a key is taken and starts the fade at once", onKeyEvent("OK", true) and abs(m.leaving - 0.5) < 0.001)
+    under.focused = false
+    check("a key is taken, starts the fade at once and hands the keys over", onKeyEvent("OK", true) and abs(m.leaving - 0.5) < 0.001 and under.focused)
+    m.leaving = -1
     under.focused = false
     m.top.mine = false
+    onKeyEvent("OK", true)
     at(0.9)
     check("a screen that took the focus meanwhile keeps it", m.parent.removed = 2 and not under.focused)
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"

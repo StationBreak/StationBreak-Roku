@@ -39,7 +39,7 @@ end sub
 ' At `t` seconds: Fire leaves once the name is fully in (2.6 s) and fades for 300 ms.
 sub advance(t as float)
     if m.leaving < 0 and t >= 2.6
-        m.leaving = 2.6
+        leave(2.6)
     end if
     if m.leaving >= 0
         left = 1 - (t - m.leaving) / 0.3
@@ -70,22 +70,26 @@ sub draw(t as float)
     m.taglineNode.opacity = frame.tagline
 end sub
 
-sub finish()
-    m.tickNode.control = "stop"
-    ' Only if nothing underneath took the focus meanwhile.
+' The fade starts and, as in Fire, the screen underneath has the keys from here on. Only if nothing underneath took the focus meanwhile.
+sub leave(at as float)
+    m.leaving = at
     if m.top.hasFocus() and m.previous <> invalid
         m.previous.setFocus(true)
     end if
+end sub
+
+sub finish()
+    m.tickNode.control = "stop"
     parent = m.top.getParent()
     if parent <> invalid
         parent.removeChild(m.top)
     end if
 end sub
 
-' Any key skips to the fade, and none of them reaches the screen underneath.
+' Any key skips to the fade, and that press does not reach the screen underneath.
 function onKeyEvent(key as string, press as boolean) as boolean
     if press and m.leaving < 0
-        m.leaving = m.clock.totalMilliseconds() / 1000
+        leave(m.clock.totalMilliseconds() / 1000)
     end if
     return true
 end function
