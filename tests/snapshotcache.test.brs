@@ -239,6 +239,11 @@ sub Main()
     check("plan: kept with its context", LineupKeptWrite(today, registry, print1, context, day, plan) and not LineupKeptRead(today, print1, context, day).held)
     grown = LineupKeptRead(today, LineupKeptFingerprint(io, "abd", "1.0.0", "s", "u", -300, "", true), context, day)
     check("plan: a changed library keeps today's channels", grown <> invalid and grown.held and FormatJson(grown.on) = FormatJson(plan.on))
+    ' The build after a change keeps the held choice under the new library's fingerprint, and the next change holds it again.
+    after = LineupKeptFingerprint(io, "abd", "1.0.0", "s", "u", -300, "", true)
+    check("plan: the held choice is kept again", LineupKeptWrite(today, registry, after, context, day, grown) and not LineupKeptRead(today, after, context, day).held)
+    again = LineupKeptRead(today, LineupKeptFingerprint(io, "abe", "1.0.0", "s", "u", -300, "", true), context, day)
+    check("plan: and holds through the next change", again <> invalid and again.held and FormatJson(again.on) = FormatJson(plan.on))
     check("plan: the next day plans afresh", LineupKeptRead(today, "new", context, day + 1#) = invalid)
     for each other in [["1.0.1", "u", -300, "", true], ["1.0.0", "v", -300, "", true], ["1.0.0", "u", 0, "", true], ["1.0.0", "u", -300, "x", true], ["1.0.0", "u", -300, "", false]]
         check("plan: any other input misses", LineupKeptRead(today, "new", LineupKeptFingerprint(io, "context", other[0], "s", other[1], other[2], other[3], other[4]), day) = invalid)
