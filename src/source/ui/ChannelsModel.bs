@@ -619,14 +619,6 @@ function ChannelsLeftoversName(catalog as dynamic, key as dynamic, id as string)
     return id
 end function
 
-' `value` when it is text, else "".
-function ChannelsTextOf(value as dynamic) as string
-    if type(value) = "String" or type(value) = "roString"
-        return value
-    end if
-    return ""
-end function
-
 ' Whether `a` is listed before `b`: group first, then number, a channel with no number last (and a stable order behind that).
 function ChannelsRowBefore(a as object, b as object) as boolean
     ra = ChannelsGroupRank(a.group)

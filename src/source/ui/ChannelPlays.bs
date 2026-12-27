@@ -4,13 +4,11 @@
 ' no other file.
 
 ' `value` when it is text, else "".
-function ChannelPlaysText(value as dynamic) as string
-    if type(value) = "String" or type(value) = "roString" then return value
+function ChannelsTextOf(value as dynamic) as string
+    if type(value) = "String" or type(value) = "roString"
+        return value
+    end if
     return ""
-end function
-
-function ChannelPlaysSame(a as dynamic, b as string) as boolean
-    return ChannelPlaysText(a) = b
 end function
 
 ' "What it plays" (Fire's playsRowsOf), one "Label: a, b" line per kind with anything in it, from the recipe's sources, anchors,
@@ -50,7 +48,7 @@ function ChannelPropertiesPlays(recipe as dynamic, kind as string, ceiling as dy
             end for
         end if
         filters = rules.lookup("filters")
-    else if ChannelPlaysSame(kind, "leftovers")
+    else if ChannelsTextOf(kind) = "leftovers"
         rows.push("Plays what has no channel of its own")
     end if
     ' Fire's order (PlaysRows.kt).
@@ -58,8 +56,8 @@ function ChannelPropertiesPlays(recipe as dynamic, kind as string, ceiling as dy
         items = []
         missing = 0
         for each source in sources
-            if ChannelPlaysSame(source.kind, pair[0])
-                if ChannelPlaysSame(pair[0], "yearRange")
+            if ChannelsTextOf(source.kind) = pair[0]
+                if pair[0] = "yearRange"
                     ChannelPropertiesAdd(items, source.from.toStr() + " to " + source.to.toStr())
                 else
                     name = ChannelPropertiesSourceName(source, names)
@@ -79,7 +77,7 @@ function ChannelPropertiesPlays(recipe as dynamic, kind as string, ceiling as dy
         if never.count() = 0 then more = " chosen"
         never.push(unnamed.toStr() + more)
     end if
-    if ChannelPlaysText(ceiling) <> "" then never.push("Anything rated above " + ceiling)
+    if ChannelsTextOf(ceiling) <> "" then never.push("Anything rated above " + ceiling)
     ChannelPropertiesLine(rows, "Never", never)
     ChannelPropertiesLine(rows, "Only includes", ChannelPropertiesNarrowed(filters))
     return rows
@@ -88,11 +86,11 @@ end function
 ' A source's words: its own name, else the one `names` ({ "kind|id": name }, a case-sensitive map) has for its ID; "" when neither
 ' does (an ID is never shown).
 function ChannelPropertiesSourceName(source as object, names as dynamic) as string
-    name = ChannelPlaysText(source.lookup("name"))
+    name = ChannelsTextOf(source.lookup("name"))
     if name <> "" or names = invalid then return name
-    id = ChannelPlaysText(source.lookup("id"))
+    id = ChannelsTextOf(source.lookup("id"))
     if id = "" then return ""
-    return ChannelPlaysText(names.lookup(source.kind + "|" + id))
+    return ChannelsTextOf(names.lookup(source.kind + "|" + id))
 end function
 
 ' What narrows the sources further (Fire's narrowedItems), in Fire's order and words.
@@ -100,8 +98,8 @@ function ChannelPropertiesNarrowed(filters as dynamic) as object
     items = []
     if filters = invalid then return items
     kind = filters.lookup("kind")
-    if ChannelPlaysSame(kind, "movie") then items.push("Films only")
-    if ChannelPlaysSame(kind, "episode") then items.push("Shows only")
+    if ChannelsTextOf(kind) = "movie" then items.push("Films only")
+    if ChannelsTextOf(kind) = "episode" then items.push("Shows only")
     for each pair in [["genres", "In "], ["notGenres", "Not "], ["tags", "Tagged "], ["studios", "From "]]
         list = filters.lookup(pair[0])
         if list <> invalid
@@ -130,7 +128,7 @@ function ChannelPropertiesNarrowed(filters as dynamic) as object
 end function
 
 sub ChannelPropertiesAdd(items as object, value as dynamic)
-    if ChannelPlaysText(value) <> "" then items.push(value)
+    if ChannelsTextOf(value) <> "" then items.push(value)
 end sub
 
 ' Adds "Label: a, b" when there is anything to list, cut to about two lines of the sheet so a long row cannot push the others off.
