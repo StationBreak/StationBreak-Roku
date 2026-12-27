@@ -41,6 +41,10 @@ A programme that exists but has an empty title shows a blank panel and banner ti
 
 The panel now has Fire's facts row (#269): NOW, then a film's year and the runtime, under the episode line (in its place for a film), with the rows below moving as Fire's column does. The first two genres follow the runtime (an episode shows only its own). The channel box gives a custom channel its first "What it plays" row. Still left out: the tag row (rating, resolution, audio, scores: the guide's items hold none of it).
 
+## Short runs (#269)
+**Fire** (`ShortRuns.kt`): back-to-back programmes of one title whose cells cut it off share one label, "Title · 12", counting the run in the loaded guide; a focused cell writes its own title and the label takes the wider side.
+**Roku now** (`GuideShortRuns`, `GuideRunLabel` in `src/source/ui/GuideModel.bs`): the same. Whether a title is cut is estimated at 13 px a character, not measured.
+
 ## The first visit's note (item 5, D4)
 **Fire** (`feature/guide/.../ui/GuideFirstVisit.kt` `FirstVisitNote`, `dismissesFirstVisitNote`; strings `first_visit_title` "Here are your channels", `first_visit_body` "Choose one to watch, or press OK to keep watching this one."; `core/domain/.../ChannelOnAir.kt` `GuideOpening.firstVisit`; `feature/live/.../LiveChannel.kt` `choose` (firstVisit = no saved last channel for the account) and the tune that calls `onFirstVisit()` -> `LiveViewModel.openFirstVisitGuide`; `GuideDestination.kt` 314/346): on an account's first sitting with channels the guide opens over the first channel tuned, with the note standing in the info panel's place until the first key press, which dismisses it and then does its job.
 **Roku before:** no note, and the guide opened only on a key.

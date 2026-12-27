@@ -453,6 +453,101 @@ function GuideBuildModel(lineup as object, nowMs as double, spanMs as double) as
     return { originMs: origin, endMs: windowEnd, nowMs: nowMs, rows: rows, narrowBreakBelowMs: GuideNarrowBreakBelowMs() }
 end function
 
+' Fire's short runs (ShortRuns.kt): a channel of shorts writes a repeated title once, across its cells, with how many there are.
+
+' A cell title's width in the itemTitle font, from Manrope Medium 26's average advance. An estimate: nothing is laid out yet when
+' the runs are worked out.
+function GuideTitleWidthPx(title as string) as float
+    return len(title) * 13
+end function
+
+' Whether a cell joins a run: a programme whose title does not fit its full width, with no episode line drawn to lose.
+function GuideCellCut(cell as object, pxPerMs as float) as boolean
+    if cell.kind <> "program" then return false
+    w = (cell.shownEndMs - cell.shownStartMs) * pxPerMs
+    if w < GuideCompactBelowPx() then return true
+    if w >= GuideEpisodeLineMinPx()
+        if cell.subtitle <> "" then return false
+    end if
+    return GuideTitleWidthPx(cell.title) > w - 32
+end function
+
+' A cell narrower than this has no room for its episode line.
+function GuideEpisodeLineMinPx() as float
+    return 280
+end function
+
+' The runs of a row's cells (in time order): two or more cut cells back to back under one title, as [{ first, last, title,
+' startMs, endMs, count }] with first and last the cells' indexes.
+function GuideShortRuns(cells as object, pxPerMs as float) as object
+    runs = []
+    i = 0
+    while i < cells.count()
+        last = i
+        if GuideCellCut(cells[i], pxPerMs)
+            more = true
+            while more and last + 1 < cells.count()
+                after = cells[last + 1]
+                more = false
+                if after.shownStartMs = cells[last].shownEndMs
+                    if GuideStrEq(after.title, cells[i].title)
+                        if GuideCellCut(after, pxPerMs)
+                            last = last + 1
+                            more = true
+                        end if
+                    end if
+                end if
+            end while
+        end if
+        if last > i
+            runs.push({ first: i, last: last, title: cells[i].title, startMs: cells[i].shownStartMs, endMs: cells[last].shownEndMs, count: last - i + 1 })
+        end if
+        i = last + 1
+    end while
+    return runs
+end function
+
+' Where a run's one label goes in the viewport: { x, room, title, count, titleWidth }, x and widths in pixels from the grid's left
+' edge, or invalid when the run is out of view or has no room for its count and some of the title. A focused cell of the run
+' (focusStartMs, else invalid) writes its own title, so the label takes the wider side beside it. "< " and " >" mark a run that
+' goes on past an edge, as the cells' titles do. titleWidth is 0 when the title fits as it is, else the width to cut it to.
+function GuideRunLabel(shortRun as object, cells as object, viewportStartMs as double, spanMs as double, pxPerMs as float, focusStartMs as dynamic) as dynamic
+    viewEndMs = viewportStartMs + spanMs
+    fromMs = shortRun.startMs
+    if fromMs < viewportStartMs then fromMs = viewportStartMs
+    toMs = shortRun.endMs
+    if toMs > viewEndMs then toMs = viewEndMs
+    if toMs <= fromMs then return invalid
+    if focusStartMs <> invalid
+        for i = shortRun.first to shortRun.last
+            cell = cells[i]
+            if cell.startMs = focusStartMs
+                before = cell.shownStartMs - fromMs
+                behind = toMs - cell.shownEndMs
+                if behind >= before
+                    if cell.shownEndMs > fromMs then fromMs = cell.shownEndMs
+                else
+                    if cell.shownStartMs < toMs then toMs = cell.shownStartMs
+                end if
+            end if
+        end for
+    end if
+    if toMs <= fromMs then return invalid
+    title = shortRun.title
+    count = " " + Chr(183) + " " + shortRun.count.toStr()
+    if fromMs = viewportStartMs and cells[shortRun.first].startMs < viewportStartMs then title = "< " + title
+    if toMs = viewEndMs and cells[shortRun.last].endMs > viewEndMs then count = count + " >"
+    room = (toMs - fromMs) * pxPerMs - 32
+    countWidth = GuideTitleWidthPx(count)
+    titleWidth = GuideTitleWidthPx(title)
+    least = titleWidth
+    if least > GuideCompactBelowPx() - 32 then least = GuideCompactBelowPx() - 32
+    if room < countWidth + least then return invalid
+    cut = 0
+    if titleWidth > room - countWidth then cut = room - countWidth
+    return { x: (fromMs - viewportStartMs) * pxPerMs + 14, room: room, title: title, count: count, titleWidth: cut }
+end function
+
 ' The part of a cell inside the viewport [viewportStartMs, viewportStartMs + viewportSpanMs): { fromMs, toMs }, or invalid when none
 ' of it is (touching at an edge is not inside).
 function GuideCellVisible(cell as object, viewportStartMs as double, viewportSpanMs as double) as dynamic
