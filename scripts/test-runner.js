@@ -2824,7 +2824,7 @@ section("4vc refresh task wiring", () => {
     "current = JfSnapshotBegin(session, choice, kept, startedMs)",
     'else if current.kind = "rewalk"',
     "current = JfSnapshotStart(session, choice)",
-    "SnapshotCacheFileWrite(io, cacheKey, startedMs, current.raw)",
+    "SnapshotCacheFileWrite(io, cacheKey, startedMs, current.raw, held)",
   ];
   const absent = wanted.filter((line) => !task.includes(line));
   record(

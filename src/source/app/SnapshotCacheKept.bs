@@ -8,7 +8,8 @@
 ' is deleted and read as a miss.
 '
 ' WRITES. The text goes to a second file that is renamed over the first (ifFileSystem.Rename fails when the target exists, so the old file is deleted first): a write cut short never
-' leaves a half file under the real name; a failure after the delete leaves no file, which is a miss.
+' leaves a half file under the real name; a failure after the delete leaves no file, which is a miss. A walk that read what the file already holds writes nothing (as Fire's stay-current
+' leaves unchanged rows alone), so it never passes through that gap, until the file's saved time is a day old: the next refresh asks the server for what changed since then.
 
 ' The kept lists for `key`, or { ok: false, why } (no file, evicted, too big, another account or choice, not exactly what was written). A file that is there and fails is deleted.
 ' `why` is a word for the debug trace (#259): "NoKey", "Absent", "Staged" (no file, but a write that never reached its rename), "Size" or "Unreadable".
@@ -47,13 +48,22 @@ function SnapshotCacheContentDigest(io as object, text as string, savedAtMs as d
 end function
 
 ' Keeps `raw` for `key`, saved at `savedAtMs`, and puts the content's fingerprint on it as `raw.digest`. True when the file is in place; false when nothing could be kept (the caller carries on: the next launch walks).
-function SnapshotCacheFileWrite(io as object, key as dynamic, savedAtMs as dynamic, raw as dynamic) as boolean
+' `held` is what the file was read to hold before the walk ({ digest, savedAtMs }), when it was.
+function SnapshotCacheFileWrite(io as object, key as dynamic, savedAtMs as dynamic, raw as dynamic, held = invalid as dynamic) as boolean
     text = SnapshotCacheEncode(key, savedAtMs, raw)
     if text = invalid
         return false
     end if
     raw.digest = SnapshotCacheContentDigest(io, text, savedAtMs)
     path = SnapshotCachePath()
+    if held <> invalid
+        if held.digest = raw.digest and io.exists(path)
+            age = savedAtMs - held.savedAtMs
+            if age >= 0 and age < 86400000#
+                return true
+            end if
+        end if
+    end if
     staged = SnapshotCacheNewPath()
     if io.exists(staged)
         io.remove(staged)
