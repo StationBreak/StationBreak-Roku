@@ -598,19 +598,24 @@ function LineupFromSnapshotCurateOn(qualified as object, plan as object, snapsho
                 if names = invalid
                     collections = CollectionNamesOfSnapshot(snapshot)
                     if collections.doesExist("ok")
-                        if collections.ok then collections = collections.value
+                        if not collections.ok then exit for
+                        collections = collections.value
                     end if
                     names = LibraryNamesNew(snapshot, collections)
                 end if
                 resolved = RecipeResolverResolve(recipe, serverId, utcOffsetMinutes, collections, names)
                 if resolved.ok
                     chosen = { id: LineupStarterId(recipe.key), recipe: recipe, number: recipe.number, rules: resolved.value }
-                    found = LineupFromSnapshotStarter(chosen, snapshot, details, opts.household, catalog, tiers, invalid, index)
+                    kept = invalid
+                    if opts.lookup("knownPools") <> invalid then kept = opts.knownPools.lookup(number)
+                    found = LineupFromSnapshotStarter(chosen, snapshot, details, opts.household, catalog, tiers, kept, index)
                     if found <> invalid then off.push(found)
                 end if
             end if
         end if
     end for
+    ' Their pools are kept too, so a relaunch or a half-hour rebuild does not evaluate them again.
+    if opts.pools <> invalid then LineupFromSnapshotPoolsOf(off, snapshot.items, opts.pools)
     basisMade = []
     basisMade.append(made)
     basisMade.append(off)
