@@ -1892,6 +1892,8 @@ sub airNow(playing as dynamic, tuning as boolean)
             ' The place loads under the stand-by card or the snow, as any tune does (Fire's tunePaused is "under the snow").
             m.tuneCard = true
             restoreAt(session, place)
+            ' The card was for this tune alone: a retry or a stand-in piece that follows starts without it.
+            m.tuneCard = false
             return
         end if
     end if
