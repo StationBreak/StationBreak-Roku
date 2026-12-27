@@ -1,0 +1,81 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' Family Mode's rules (#264; Fire core/domain/.../kids/KidsLock.kt and PinKidsLock.kt). Pure: the caller keeps the record (platform/FamilyLockStore.bs) and passes the clock in.
+' A record is { on, cap ("tots", "kids" or "teens"), salt, hash (both "" while no PIN is set), failures, lockedAt, lockedUntil (epoch seconds, 0 when no lockout runs) }.
+
+function FamilyRecordDefault() as object
+    return { on: false, cap: "tots", salt: "", hash: "", failures: 0, lockedAt: 0, lockedUntil: 0 }
+end function
+
+' The highest channel number the cap reaches; an unknown cap is the narrowest.
+function FamilyCapUpTo(cap as string) as integer
+    if cap = "teens" then return 99
+    if cap = "kids" then return 66
+    return 33
+end function
+
+' Whether a channel numbered `number` may be seen and tuned: every one while the lock is off, else only 1 to the cap.
+function FamilyAllows(record as object, number as integer) as boolean
+    if not record.on then return true
+    if number < 1 then return false
+    return number <= FamilyCapUpTo(record.cap)
+end function
+
+' A PIN is exactly four ASCII digits.
+function FamilyPinValid(pin as string) as boolean
+    if len(pin) <> 4 then return false
+    for i = 1 to 4
+        code = asc(mid(pin, i, 1))
+        if code < 48 or code > 57 then return false
+    end for
+    return true
+end function
+
+' The lockout that `failures` wrong PINs in a row start, in seconds (0 for none): every 5th, 30 s first, doubling, an hour at most.
+function FamilyLockoutSeconds(failures as integer) as integer
+    if failures <= 0 or failures mod 5 <> 0 then return 0
+    seconds = 30
+    for i = 2 to failures \ 5
+        if seconds < 3600 then seconds = seconds * 2
+    end for
+    if seconds > 3600 then return 3600
+    return seconds
+end function
+
+' Before a PIN is checked: { result: "nopin" | "locked" | "go", record, waitSeconds }. For "go" the attempt is already counted in `record` (with the lockout it starts), which
+' the caller saves BEFORE checking, so leaving the channel mid-check wins no free try. A clock set back starts a running lockout again.
+function FamilyAttempt(record as object, nowSeconds as integer) as object
+    out = {}
+    out.append(record)
+    if out.hash = "" then return { result: "nopin", record: out, waitSeconds: 0 }
+    length = out.lockedUntil - out.lockedAt
+    if length > 0
+        if nowSeconds < out.lockedAt
+            out.lockedAt = nowSeconds
+            out.lockedUntil = nowSeconds + length
+        end if
+        if nowSeconds < out.lockedUntil then return { result: "locked", record: out, waitSeconds: out.lockedUntil - nowSeconds }
+    end if
+    out.failures = out.failures + 1
+    lockout = FamilyLockoutSeconds(out.failures)
+    if lockout > 0
+        out.lockedAt = nowSeconds
+        out.lockedUntil = nowSeconds + lockout
+    end if
+    return { result: "go", record: out, waitSeconds: 0 }
+end function
+
+' After the check of a counted attempt: { result: "ok" | "wrong" | "locked", record, triesLeft, waitSeconds }. A right PIN clears the count.
+function FamilySettle(record as object, right as boolean) as object
+    out = {}
+    out.append(record)
+    if right
+        out.failures = 0
+        out.lockedAt = 0
+        out.lockedUntil = 0
+        return { result: "ok", record: out, triesLeft: 5, waitSeconds: 0 }
+    end if
+    lockout = FamilyLockoutSeconds(out.failures)
+    if lockout > 0 then return { result: "locked", record: out, triesLeft: 0, waitSeconds: lockout }
+    return { result: "wrong", record: out, triesLeft: 5 - out.failures mod 5, waitSeconds: 0 }
+end function
