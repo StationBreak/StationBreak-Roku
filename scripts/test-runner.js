@@ -3898,7 +3898,6 @@ section("4zl13 first sync cheer", () => {
   );
 });
 
-// 262. Fire's "Can't connect to your server" screen, run: cut from the compiled LiveScene.
 // 261. The opening at launch, run: the compiled component script with its nodes and the clock stood in for.
 section("4zl14 opening", () => {
   runSetupBrs(
@@ -3911,6 +3910,7 @@ section("4zl14 opening", () => {
   );
 });
 
+// 262. Fire's "Can't connect to your server" screen, run: cut from the compiled LiveScene.
 section("4zl11 server unreachable", () => {
   runSetupBrs(
     "server unreachable",

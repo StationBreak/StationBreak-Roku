@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
     Fire's opening at launch (#261; StanOpening.kt, StanScenes.kt `opening`): Stan dozes, wakes, stands and waves while the name comes in, then it fades over whatever the channel has
-    drawn underneath. It takes the focus while it shows, any key ends it, and it removes itself. main.bs adds it and sets `play`. Nothing is ever printed.
+    drawn underneath. It takes the focus until the fade, any key starts the fade, and it removes itself. main.bs adds it and sets `play`, except on a deep link. Nothing is ever printed.
 -->
 <component name="StanArtOpening" extends="Group">
     <interface>
