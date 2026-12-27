@@ -97,23 +97,38 @@ function DraftPreviewSkipped(draft as object, channel as object, snapshot as obj
     for each entry in held.value.items
         kept[entry.id] = true
     end for
-    hold = KidHoldNew()
+    ' One pass over what is open, however many picks there are.
+    shows = {}
+    shows.setModeCaseSensitive()
+    films = {}
+    films.setModeCaseSensitive()
     for each source in picks
-        own = 0
-        airs = false
-        forKids = false
-        for each entry in open.value.items
-            id = entry.id
-            if source.kind = "show" then id = entry.seriesId
-            if id <> invalid and RulesStrEq(id, source.key)
-                own = own + 1
-                if kept.doesExist(entry.id) then airs = true
-                series = invalid
-                if entry.seriesId <> invalid then series = snapshot.series.lookup(entry.seriesId)
-                if KidHoldIsMadeForKids(hold, entry, series) then forKids = true
-            end if
+        found = { own: false, airs: false, forKids: false }
+        if source.kind = "show"
+            shows[source.key] = found
+        else
+            films[source.key] = found
+        end if
+    end for
+    hold = KidHoldNew()
+    for each entry in open.value.items
+        series = invalid
+        if entry.seriesId <> invalid then series = snapshot.series.lookup(entry.seriesId)
+        matched = []
+        if entry.seriesId <> invalid
+            if shows.doesExist(entry.seriesId) then matched.push(shows[entry.seriesId])
+        end if
+        if films.doesExist(entry.id) then matched.push(films[entry.id])
+        for each found in matched
+            found.own = true
+            if kept.doesExist(entry.id) then found.airs = true
+            if not found.forKids then found.forKids = KidHoldIsMadeForKids(hold, entry, series)
         end for
-        if own > 0 and not airs then out.push({ key: source.key, label: source.label, forKids: forKids })
+    end for
+    for each source in picks
+        found = films.lookup(source.key)
+        if source.kind = "show" then found = shows.lookup(source.key)
+        if found.own and not found.airs then out.push({ key: source.key, label: source.label, forKids: found.forKids })
     end for
     return out
 end function
