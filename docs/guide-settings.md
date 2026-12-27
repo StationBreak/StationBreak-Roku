@@ -16,7 +16,7 @@ Fire (`GuideMenu.kt`, `GuideSettingsSheet.kt`, strings at the pinned Fire commit
 | Libraries | Libraries row (Settings sheet) | done | Collections row is #263 (an engine port) |
 | Update library | Update library row (Settings sheet) | done | |
 | Hours of operation | - | missing | `HoursScreen.kt`; hours feed the scheduler, so engine drift applies (#256) |
-| Family Mode, cap, PIN | - | missing | Needs the kids-lock store and the engine's family cap (#256); PIN entry fits `StandardPinPadDialog` (confirm) |
+| Family Mode, cap, PIN | Settings rows, PIN pad on the sheet | done | `app/FamilyLock.bs`, `ui/FamilyPad.bs`; back on after 2 h with no key (`KidsIdleFallback`). Forgot PIN is not in yet |
 | Sign out | Sign out row (Settings sheet) | done | |
 | Send crash reports | - | not on Roku | No crash upload target in the Roku channel |
 | User guide (QR) | User guide entry in the menu sheet (#264) | partial | The screen is Fire's (title, QR tile, scan line, address; OK or Back return). A row of the Settings sheet; its Help flag is not drawn yet |
@@ -27,7 +27,7 @@ Fire (`GuideMenu.kt`, `GuideSettingsSheet.kt`, strings at the pinned Fire commit
 1. Settings rows in the sheet: the rows that already exist (Libraries, Update library, Sign out) plus User guide. (The sheet itself is built, #291.)
 2. About this channel, together with #270.
 3. When changing channel: built.
-4. Hours and Family Mode are not ported.
+4. Hours is not ported (Pro-only in Fire).
 
 The menu sheet (#291), the Settings sheet and the User guide screen are built so far; this file is the answer to the issue's "mark any row Roku cannot support".
 

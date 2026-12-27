@@ -148,6 +148,9 @@ sub init()
     m.finishTimer.observeField("fire", "onFinishTimer")
     m.stallTimer = m.top.findNode("stallTimer")
     m.stallTimer.observeField("fire", "onStallTimer")
+    familyTimer = m.top.findNode("familyTimer")
+    familyTimer.observeField("fire", "onFamilyTimer")
+    familyTimer.control = "start"
     m.stallArmed = false
     m.stallDead = false
     m.stallStreamAt = invalid
@@ -2528,6 +2531,21 @@ sub applyFamily()
     m.channel = target
     m.guide.playingChannelId = target.id
     emitTuned()
+end sub
+
+' Family Mode's idle fallback: two hours with no key on the remote turns it back on. The system counts the keys, whichever screen had them.
+sub onFamilyTimer()
+    idle = CreateObject("roDeviceInfo").TimeSinceLastKeypress()
+    if idle < FamilyIdleSeconds() then return
+    section = CreateObject("roRegistrySection", FamilyLockSectionName())
+    record = FamilyLockRead(section)
+    if not FamilyIdleLocks(record, idle) then return
+    record.on = true
+    if not FamilyLockWrite(section, CreateObject("roRegistry"), record) then return
+    closeGuide()
+    closeChannels()
+    ' With no lineup yet, the one that arrives reads the record itself.
+    if m.lineupFull <> invalid then applyFamily()
 end sub
 
 ' The cap leaves no channel to play: what was playing stops, and Back reaches Settings (openEmptyGuide).

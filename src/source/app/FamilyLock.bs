@@ -67,6 +67,15 @@ function FamilyChannelAfter(order as object, channel as object) as object
     return order[0]
 end function
 
+' The idle fallback (Fire's KidsIdleFallback): a TV left with the lock off goes back to it once nobody has pressed a key for two hours. Turning it on needs no PIN, so this only narrows.
+function FamilyIdleSeconds() as integer
+    return 7200
+end function
+
+function FamilyIdleLocks(record as object, idleSeconds as integer) as boolean
+    return not record.on and record.hash <> "" and idleSeconds >= FamilyIdleSeconds()
+end function
+
 ' A PIN is exactly four ASCII digits.
 function FamilyPinValid(pin as string) as boolean
     if len(pin) <> 4 then return false
