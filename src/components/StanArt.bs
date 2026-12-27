@@ -17,6 +17,15 @@ sub init()
     m.zs = m.top.findNode("zs")
     m.drift = m.top.findNode("drift")
     m.drifting = false
+    m.twinkle = m.top.findNode("twinkle")
+    for i = 0 to 4
+        name = "star" + i.toStr()
+        m.top.findNode(name).uri = "pkg:/images/stan/star.png"
+        fade = StanStarFade(i)
+        node = m.top.findNode(name + "Fade")
+        node.key = fade.keys
+        node.keyValue = fade.values
+    end for
     for i = 0 to 2
         z = StanOffAirZ(i)
         name = "z" + i.toStr()
@@ -45,7 +54,7 @@ sub onFrame()
     m.clockTick.control = "start"
 end sub
 
-' The Zs, in the full picture and the corner window alike: their places are on the 1920 wide picture, so they shrink with it. A redraw leaves them running.
+' The Zs and the stars, in the full picture and the corner window alike: their places are on the 1920 wide picture, so they shrink with it. A redraw leaves them running.
 sub snore(on as boolean)
     if on
         m.zs.scale = [m.top.width / 1920, m.top.width / 1920]
@@ -57,8 +66,10 @@ sub snore(on as boolean)
     m.zs.visible = on
     if on
         m.drift.control = "start"
+        m.twinkle.control = "start"
     else
         m.drift.control = "stop"
+        m.twinkle.control = "stop"
     end if
 end sub
 
@@ -124,4 +135,14 @@ function StanOffAirZ(index as integer) as object
         path.fades.push(sin(3.14159265 * phase))
     end for
     return path
+end function
+
+' One off-air star (0 to 4) over one turn of Fire's sine, each 2.1 radians after the one before: between 0.1 and 1 (StanScenes.kt offAir). { keys, values }.
+function StanStarFade(index as integer) as object
+    fade = { keys: [], values: [] }
+    for k = 0 to 12
+        fade.keys.push(k / 12)
+        fade.values.push(0.55 + 0.45 * sin(2 * 3.14159265 * k / 12 + index * 2.1))
+    end for
+    return fade
 end function

@@ -37,6 +37,14 @@ function withoutZs(svg) {
   return svg.replace(/<text\b[^>]*>Z<\/text>/g, "");
 }
 
+// The off-air stars twinkle, so they come out too: five four-point stars at Fire's places (StanScenes.kt STARS).
+function withoutStars(svg) {
+  return svg.replace(
+    /<path d="M(1420 136|1790 320|1180 221|300 169|880 122) [^>]*\/>/g,
+    "",
+  );
+}
+
 // The standby blocks count up, so the channel draws them (StanArt): the seven 30 x 30 squares come out of the picture.
 function withoutBlocks(svg) {
   return svg.replace(/<rect\b[^>]*\bwidth="30" height="30"[^>]*\/>/g, "");
@@ -61,7 +69,7 @@ function withoutBlocks(svg) {
         ),
       ),
     );
-    const svg = screen === "off-air" ? withoutZs(art) : art;
+    const svg = screen === "off-air" ? withoutStars(withoutZs(art)) : art;
     for (const [name, [w, h]] of Object.entries(sizes)) {
       const page = await browser.newPage({ viewport: { width: w, height: h } });
       await page.setContent(
@@ -110,6 +118,18 @@ function withoutBlocks(svg) {
     await page.evaluate(() => document.fonts.ready);
     await page.screenshot({
       path: path.join(out, "z.png"),
+      omitBackground: true,
+    });
+    await page.close();
+  }
+  // One star, at twice the largest one's size, drawn smaller where it is placed.
+  {
+    const page = await browser.newPage({ viewport: { width: 56, height: 56 } });
+    await page.setContent(
+      `<style>body{margin:0}svg{display:block}</style><svg width="56" height="56" viewBox="-14 -14 28 28"><path d="M0 -14 L3.92 -3.92 L14 0 L3.92 3.92 L0 14 L-3.92 3.92 L-14 0 L-3.92 -3.92 Z" fill="#F3EEE3"/></svg>`,
+    );
+    await page.screenshot({
+      path: path.join(out, "star.png"),
       omitBackground: true,
     });
     await page.close();
