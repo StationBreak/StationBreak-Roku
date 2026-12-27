@@ -27,6 +27,12 @@ sub reset()
     m.blinking = false
     m.mouth = { uri: "", visible: false }
     m.talkTimer = { control: "" }
+    m.eyes = { visible: false, items: [{}, {}, {}, {}, {}], getChild: function(i)
+            return m.items[i]
+        end function }
+    m.glanceTimer = { control: "" }
+    m.glancing = false
+    m.glanceTicks = 0
     m.said = ""
     m.talkTicks = 0
     m.before = { uri: "" }
@@ -187,6 +193,21 @@ sub main()
     m.top.visible = true
     onShown()
     check("shown again it redraws at once and runs", m.figure.uri = "pkg:/images/art/stan-content.png" and m.dozeTimer.control = "start")
+
+    reset()
+    say("serverFailed")
+    check("lost, his eyes start in the middle", m.eyes.visible and m.glanceTimer.control = "start" and m.eyes.items[2].visible and not m.eyes.items[0].visible)
+    for k = 1 to 14
+        onGlance()
+    end for
+    check("and go to the right", m.eyes.items[4].visible and not m.eyes.items[2].visible)
+    say("serverFailed")
+    check("a redraw leaves them there", m.glanceTicks = 14)
+    at(60, 60)
+    check("asleep, no eyes are laid over him", not m.eyes.visible and m.glanceTimer.control = "stop")
+    at(0, 100)
+    say("serverIdle")
+    check("nor in another mood", not m.eyes.visible)
 
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

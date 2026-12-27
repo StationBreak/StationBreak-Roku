@@ -41,6 +41,14 @@ sub init()
             node.keyValue = part[1]
         end for
     end for
+    m.eyes = m.top.findNode("eyes")
+    for i = 0 to 4
+        m.eyes.getChild(i).uri = "pkg:/images/art/stan-lost-eyes" + i.toStr() + ".png"
+    end for
+    m.glanceTimer = m.top.findNode("glanceTimer")
+    m.glanceTimer.observeField("fire", "onGlance")
+    m.glancing = false
+    m.glanceTicks = 0
     m.motion = m.top.findNode("motion")
     m.path = m.top.findNode("path")
     m.moving = ""
@@ -56,6 +64,7 @@ sub onCue()
         m.dozeTimer.control = "stop"
         hold()
         blink(false)
+        glance(false)
         hush()
         snore(false)
         return
@@ -76,6 +85,7 @@ sub onShown()
         m.dozeTimer.control = "stop"
         hold()
         blink(false)
+        glance(false)
         hush()
         snore(false)
         return
@@ -161,6 +171,34 @@ sub blinkAfter(seconds as float)
     m.blinkTimer.control = "start"
 end sub
 
+' Fire's shrugging Stan looks from side to side. A redraw leaves his eyes where they are.
+sub glance(on as boolean)
+    if on = m.glancing
+        return
+    end if
+    m.glancing = on
+    m.eyes.visible = on
+    if on
+        m.glanceTicks = 0
+        drawEyes()
+        m.glanceTimer.control = "start"
+    else
+        m.glanceTimer.control = "stop"
+    end if
+end sub
+
+sub onGlance()
+    m.glanceTicks = m.glanceTicks + 1
+    drawEyes()
+end sub
+
+sub drawEyes()
+    shown = StanGlance(m.glanceTicks / 10)
+    for i = 0 to 4
+        m.eyes.getChild(i).visible = i = shown
+    end for
+end sub
+
 ' Fire's host talks for 1.2 s when a new line is up, flipping the mouth every 0.1 s; not while busy with the aerial or asleep. The same line set again says nothing.
 sub talk(model as object)
     if model.line = m.said
@@ -219,6 +257,7 @@ sub draw()
     m.figure.uri = model.file
     move(model)
     blink(model.mood = "awake")
+    glance(model.mood = "lost")
     snore(model.mood = "asleep")
     says = model.line <> ""
     m.bubble.visible = says

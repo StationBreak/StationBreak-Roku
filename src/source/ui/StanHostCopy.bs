@@ -61,6 +61,11 @@ function StanHostAt(model as object, idle as integer) as object
     return StanHostLook("asleep", "")
 end function
 
+' Where his eyes are `t` seconds into a shrug (StanPoses.kt shrugging: 6 units either way at 1.1 rad/s), as one of five places: 0 left, 2 the middle, 4 right.
+function StanGlance(t as float) as integer
+    return int(2 * sin(1.1 * t) + 0.5) + 2
+end function
+
 ' Stan's cue on the first sync (Fire's firstSyncCue) for a SyncScreen phase (ui/SyncScreen.bs). Roku has no waiting-for-network screen, so Fire's cue for it is not here; the done screen's is "firstSyncDone".
 function StanSyncCue(phase as string) as string
     if phase = "choosing"
