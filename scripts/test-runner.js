@@ -2738,6 +2738,15 @@ jellyfinSection(
   26,
 );
 
+// 4sg. Family Mode's PIN pad (#264): ui/FamilyPad.bs, pure.
+jellyfinSection(
+  "4sg family pad",
+  "family pad",
+  ["ui/FamilyPad"],
+  "familypad.test.brs",
+  19,
+);
+
 // 4t. The library picker model (Roku item 3, slice 4): ui/LibraryPicker.bs, pure, over the library rules and the store's reason words.
 jellyfinSection(
   "4t library picker model",
@@ -10235,6 +10244,7 @@ const sectionWeights = {
   "4c rules vocabulary": 1,
   "4s library choice rules": 1,
   "4sf family lock": 1,
+  "4sg family pad": 1,
   "4t library picker model": 1,
   "4u library router": 1,
   "4w sync screen": 1,
