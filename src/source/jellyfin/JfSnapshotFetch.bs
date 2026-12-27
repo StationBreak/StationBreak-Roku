@@ -625,11 +625,6 @@ function JfSnapApplyDelta(state as object) as boolean
             end if
         end for
     end if
-    ' Every collection was just read, so none of the kept ones takes part.
-    boxIds = []
-    for each entry in state.collections
-        boxIds.push(entry.id)
-    end for
     ' A kept record whose entry no longer decodes goes, as a full walk would leave it out: its old rating or tags must not stand.
     items = []
     for each one in state.delta.kept.items
@@ -640,11 +635,8 @@ function JfSnapApplyDelta(state as object) as boolean
     changedSeries = []
     changedSeries.append(state.delta.series)
     changedSeries.append(state.series)
-    applied = SnapshotDeltaApply({ items: items, series: series, collections: [] }, { itemIds: state.delta.itemIds, seriesIds: state.delta.seriesIds, collectionIds: boxIds, items: JfSnapUniqueById(state.delta.items), series: changedSeries, collections: state.collections })
+    applied = SnapshotDeltaApply({ items: items, series: series }, { itemIds: state.delta.itemIds, seriesIds: state.delta.seriesIds, items: JfSnapUniqueById(state.delta.items), series: changedSeries, collections: JfSnapUniqueById(state.collections) })
     if not applied.ok
-        return false
-    end if
-    if applied.missing.collections.count() > 0
         return false
     end if
     ' An entry that did not decode, in this read or the kept one, is listed and has no record: a full walk would leave it out too.

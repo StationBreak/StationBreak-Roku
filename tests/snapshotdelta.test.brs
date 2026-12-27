@@ -23,13 +23,17 @@ end function
 function keptLists() as object
     return {
         items: [itemOf(1, "a"), itemOf(2, "b"), itemOf(3, "c", hid(500))],
-        series: [{ id: hid(500), name: "s" }, { id: hid(501), name: "t" }],
-        collections: [boxOf(700, "box", [hid(1), hid(2), hid(40)], [hid(501)]), boxOf(701, "other", [hid(3)], [])]
+        series: [{ id: hid(500), name: "s" }, { id: hid(501), name: "t" }]
     }
 end function
 
+' The box sets as this pass read them.
+function boxes() as object
+    return [boxOf(700, "box", [hid(1), hid(2), hid(40)], [hid(501)]), boxOf(701, "other", [hid(3)], [])]
+end function
+
 function same() as object
-    return { itemIds: { "00000000000000000000000000000900": [hid(1), hid(2), hid(3)] }, seriesIds: [hid(500), hid(501)], collectionIds: [hid(700), hid(701)], items: [], series: [], collections: [] }
+    return { itemIds: { "00000000000000000000000000000900": [hid(1), hid(2), hid(3)] }, seriesIds: [hid(500), hid(501)], items: [], series: [], collections: boxes() }
 end function
 
 function idsOf(records as object) as string
@@ -45,7 +49,7 @@ sub main()
     m.failed = 0
 
     r = SnapshotDeltaApply(keptLists(), same())
-    check("nothing changed: the lists are as they were", r.ok and r.missing.items.count() + r.missing.series.count() + r.missing.collections.count() = 0 and FormatJson(r.raw) = FormatJson(keptLists()))
+    check("nothing changed: the lists are as they were", r.ok and r.missing.items.count() + r.missing.series.count() = 0 and FormatJson(r.raw.items) = FormatJson(keptLists().items) and FormatJson(r.raw.series) = FormatJson(keptLists().series) and FormatJson(r.raw.collections) = FormatJson(boxes()))
 
     d = same()
     d.itemIds["00000000000000000000000000000900"] = [hid(1), hid(3), hid(4)]
@@ -56,9 +60,8 @@ sub main()
 
     d = same()
     d.itemIds["00000000000000000000000000000900"] = [hid(1), hid(2), hid(3), hid(4)]
-    d.collectionIds = [hid(700), hid(701), hid(702)]
     r = SnapshotDeltaApply(keptLists(), d)
-    check("listed but never read is reported, not invented", r.ok and FormatJson(r.missing.items) = FormatJson([hid(4)]) and FormatJson(r.missing.collections) = FormatJson([hid(702)]) and r.raw.items.count() = 3 and r.raw.collections.count() = 2)
+    check("listed but never read is reported, not invented", r.ok and FormatJson(r.missing.items) = FormatJson([hid(4)]) and r.raw.items.count() = 3)
 
     d = same()
     d.seriesIds = [hid(502)]
@@ -66,16 +69,14 @@ sub main()
     check("an unlisted series stays while an episode names it, and goes otherwise, with its membership", r.ok and idsOf(r.raw.series) = "500 " and r.raw.collections[0].series.count() = 0 and r.missing.series.count() = 2)
 
     d = same()
-    d.collectionIds = [hid(700)]
-    d.collections = [boxOf(700, "box2", [hid(3)], [])]
     d.series = [{ id: hid(500), name: "s2" }]
     r = SnapshotDeltaApply(keptLists(), d)
-    check("a changed box set replaces its members, a deleted one goes, a changed series is taken", r.ok and r.raw.collections.count() = 1 and r.raw.collections[0].name = "box2" and r.raw.collections[0].movies.count() = 1 and r.raw.series[0].name = "s2")
+    check("a changed series is taken", r.ok and r.raw.series[0].name = "s2")
 
     d = same()
     d.items = [itemOf(1, "a")]
     r = SnapshotDeltaApply(keptLists(), d)
-    check("a record the server saved again, unchanged, is no change", r.ok and FormatJson(r.raw) = FormatJson(keptLists()))
+    check("a record the server saved again, unchanged, is no change", r.ok and FormatJson(r.raw.items) = FormatJson(keptLists().items))
 
     d = same()
     d.itemIds["00000000000000000000000000000900"] = []
@@ -89,22 +90,15 @@ sub main()
 
     d = same()
     d.seriesIds = []
-    d.collectionIds = []
     d.itemIds["00000000000000000000000000000900"] = [hid(1), hid(3)]
     r = SnapshotDeltaApply(keptLists(), d)
-    check("an empty series or box set listing removes none of them, and the items still go", r.ok and r.raw.series.count() = 2 and r.raw.collections.count() = 2 and r.raw.items.count() = 2)
+    check("an empty series listing removes none of them, and the items still go", r.ok and r.raw.series.count() = 2 and r.raw.items.count() = 2)
 
-    kept = keptLists()
-    kept.collections[0].episodes = [hid(3)]
     d = same()
+    d.collections[0].episodes = [hid(3)]
     d.itemIds["00000000000000000000000000000900"] = [hid(1), hid(2)]
-    r = SnapshotDeltaApply(kept, d)
-    check("a gone episode leaves a box set", r.ok and r.raw.collections[0].episodes.count() = 0)
-
-    d = same()
-    d.collections = [boxOf(701, "renamed", [hid(3)], [])]
     r = SnapshotDeltaApply(keptLists(), d)
-    check("a changed box set alone is a change", r.ok and r.raw.collections[1].name = "renamed")
+    check("a gone episode leaves a box set", r.ok and r.raw.collections[0].episodes.count() = 0)
 
     d = same()
     d.itemIds["00000000000000000000000000000900"] = [hid(1), hid(2), hid(3), hid(4)]
@@ -122,10 +116,8 @@ sub main()
     d = same()
     d.seriesIds = [hid(500), hid(501), hid(502)]
     d.series = [{ id: hid(502), name: "new show" }]
-    d.collectionIds = [hid(700), hid(701), hid(702)]
-    d.collections = [boxOf(702, "new box", [hid(1)], [hid(502)])]
     r = SnapshotDeltaApply(keptLists(), d)
-    check("a new series and box set from a changed page are added at the end", r.ok and idsOf(r.raw.series) = "500 501 502 " and idsOf(r.raw.collections) = "700 701 702 " and r.missing.series.count() + r.missing.collections.count() = 0)
+    check("a new series from a changed page is added at the end", r.ok and idsOf(r.raw.series) = "500 501 502 " and r.missing.series.count() = 0)
 
     d = same()
     d.itemIds["00000000000000000000000000000900"] = [hid(1), hid(2), hid(3), hid(4)]

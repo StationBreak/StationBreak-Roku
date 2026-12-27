@@ -2787,7 +2787,7 @@ jellyfinSection(
   "snapshot delta",
   ["app/SnapshotDelta"],
   "snapshotdelta.test.brs",
-  16,
+  15,
 );
 
 // The task's side of a refresh over the kept library (#74): no headless run reaches it, so its source is pinned.
