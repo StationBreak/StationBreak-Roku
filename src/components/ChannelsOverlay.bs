@@ -241,7 +241,7 @@ sub ensureBuilderSlots()
     end for
     slots.note = newLabel(96, 812, 1040, 70, "", "detail", BrandColor("secondary", m.theme))
     slots.note.wrap = true
-    slots.preview = newLabel(96, 886, 1728, 80, "", "detail", BrandColor("text", m.theme))
+    slots.preview = newLabel(96, 886, 1728, 120, "", "detail", BrandColor("text", m.theme))
     slots.preview.wrap = true
     all = []
     all.append(slots.tabs)

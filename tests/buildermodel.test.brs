@@ -219,5 +219,8 @@ sub main()
     edited = BuilderOpenEdit(m.ctx, "custom:x", keptRules, 600)
     check("an edit names nobody", Instr(1, BuilderView(edited, m.ctx).note, "Kept from the channel this was copied from") = 1)
 
+    three = [{ label: "A", forKids: false }, { label: "B", forKids: true }, { label: "C", forKids: false }]
+    check("two are named and the rest counted", BuilderSkippedText(three) = Chr(10) + "Skipped for Tots: A (Not made for kids), B (Rated above the kids limit) and 1 more")
+
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

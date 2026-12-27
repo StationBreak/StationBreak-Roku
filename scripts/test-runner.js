@@ -2281,7 +2281,7 @@ section("4n15 draft preview", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 18 &&
+      ran >= 20 &&
       !out.includes("FAIL");
     record(
       "draft preview",
@@ -2324,7 +2324,7 @@ section("4n16 builder model", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 89 &&
+      ran >= 90 &&
       !out.includes("FAIL");
     record(
       "builder model",

@@ -38,6 +38,15 @@ sub main()
         check("over the same pool as on air", aired <> invalid and aired.dayItems.count() = shown.count)
     end if
 
+    ' A Tots channel names the picks it leaves out.
+    picked = []
+    for each id in snapshot.series
+        picked.push({ kind: "show", key: id, label: id })
+    end for
+    tots = ChannelDraftWith(draftOf(picked), { tier: "tots" })
+    held = DraftPreviewOf(tots, snapshot, catalog, nowMs, -300, ChannelTierNumbers("tots").first, target)
+    check("a tots channel lists picks it leaves out", held.skipped <> invalid and held.skipped.count() > 0 and held.skipped.count() <= picked.count())
+    check("no other channel does", DraftPreviewOf(draftOf(picked), snapshot, catalog, nowMs, -300, 650, target).skipped.count() = 0)
     none = DraftPreviewOf(draftOf([{ kind: "genre", key: "No such genre", label: "No such genre" }]), snapshot, catalog, nowMs, -300, 650, target)
     check("a genre nothing has fits nothing", none.state = "nothingFits")
 
