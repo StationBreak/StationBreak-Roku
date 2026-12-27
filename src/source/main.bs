@@ -24,6 +24,8 @@ sub Main(args as dynamic)
     if live <> invalid
         live.observeField("exitRequested", port)
     end if
+    ' Fire's opening, over the screen already working underneath; it removes itself.
+    scene.createChild("StanArtOpening").play = true
     if type(args) = "roAssociativeArray"
         #if SB_DEBUG_SIGNIN
             if type(args.syntheticLibrary) = "roString" or type(args.syntheticLibrary) = "String"

@@ -74,6 +74,63 @@ async function renderFigure(browser, css, art, file) {
   await page.close();
 }
 
+// The opening at launch (StanArtOpening): Stan without his legs and feet, so the channel can stand him up, from Fire's awake and content pictures. Asleep and waving are those with Fire's
+// own face and raised hand (StanShapes.kt).
+function openingPictures(brand) {
+  const read = (mood) =>
+    fs.readFileSync(path.join(brand, `stan-${mood}.svg`), "utf-8");
+  const change = (svg, from, to) => {
+    const made = svg.replace(from, to);
+    if (made === svg) throw new Error(`Fire's art changed: ${from}`);
+    return made;
+  };
+  const body = (svg) =>
+    change(
+      change(
+        change(svg, /<rect x="-290" [^>]*\/>/, ""),
+        /<path d="M-?55 86 [^>]*\/>\s*<path d="M55 86 [^>]*\/>/,
+        "",
+      ),
+      /<rect x="-91" [^>]*\/>\s*<rect x="45" [^>]*\/>/,
+      "",
+    );
+  const awake = body(read("awake"));
+  const line = (d) =>
+    `<path d="${d}" fill="none" stroke="#F3EEE3" stroke-width="7" stroke-linecap="round"/>`;
+  const face = `${line("M-72 -16 Q-58 2 -44 -16")}${line("M-12 -16 Q2 2 16 -16")}<circle cx="-28" cy="28" r="7" fill="none" stroke="#F3EEE3" stroke-width="6"/>`;
+  const eyes = /<ellipse [\s\S]*?<path d="M-48 22 [^>]*\/>/;
+  const content = body(read("content"));
+  const wave = (hx, hy) =>
+    change(
+      change(
+        content,
+        /M116 0 Q165 -20 170 -70/,
+        `M116 0 Q165 -20 ${hx} ${hy + 4}`,
+      ),
+      /cx="170" cy="-74"/,
+      `cx="${hx}" cy="${hy}"`,
+    ).replace(/<path d="M(190 -104|148 -108) [^>]*\/>/g, "");
+  return {
+    doze: change(awake, eyes, face),
+    awake,
+    wave0: wave(156, -79),
+    wave1: wave(170, -69),
+    wave2: wave(184, -79),
+  };
+}
+
+async function renderPiece(browser, name, width, height, svg) {
+  const page = await browser.newPage({ viewport: { width, height } });
+  await page.setContent(
+    `<style>body{margin:0}svg{display:block}</style>${svg}`,
+  );
+  await page.screenshot({
+    path: path.join(root, "src", "images", "stan", `opening-${name}.png`),
+    omitBackground: true,
+  });
+  await page.close();
+}
+
 (async () => {
   const browser = await chromium.launch();
   const out = path.join(root, "src", "images", "stan");
@@ -238,5 +295,31 @@ async function renderFigure(browser, css, art, file) {
       await page.close();
     }
   }
+  for (const [name, art] of Object.entries(
+    openingPictures(path.join(fire, "art", "brand")),
+  )) {
+    await renderPiece(
+      browser,
+      name,
+      900,
+      780,
+      art.replace("<svg ", '<svg width="900" height="780" '),
+    );
+  }
+  // His feet, which stay on the floor, and the shadow under them at its narrowest (200 by 20).
+  await renderPiece(
+    browser,
+    "feet",
+    273,
+    30,
+    '<svg width="273" height="30"><rect width="69" height="30" rx="15" fill="#E8642C"/><rect x="204" width="69" height="30" rx="15" fill="#E8642C"/></svg>',
+  );
+  await renderPiece(
+    browser,
+    "shadow",
+    400,
+    40,
+    '<svg width="400" height="40"><ellipse cx="200" cy="20" rx="200" ry="20" fill="#000" opacity=".4"/></svg>',
+  );
   await browser.close();
 })();
