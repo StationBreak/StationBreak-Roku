@@ -636,6 +636,28 @@ sub testHolds()
     check("holds: six are listed", top.count() = 6 and top[0].name = "M8" and top[5].name = "M3")
 end sub
 
+' The pool the planner evaluated for a chosen starter is the one the day build would work out, so it is not worked out again.
+sub testPooled(snapshot as object, nowMs as double)
+    catalog = StarterCatalog().value
+    for each household in [true, false]
+        pooled = CurationIdMap()
+        plan = PlannerFirstLineup({ snapshot: snapshot, serverId: SyntheticId(9, 1), utcOffsetMinutes: -300, boundaryMs: LineupDayStartMs(nowMs, -300), household: household, catalog: catalog, choices: [], taken: [], tiers: {}, pooled: pooled })
+        same = plan.on.count() > 0 and pooled.count() > 0
+        for each chosen in plan.on
+            if pooled.doesExist(chosen.id)
+                own = LineupFromSnapshotStarter(chosen, snapshot, snapshot.details, household, catalog, {})
+                reused = LineupFromSnapshotStarter(chosen, snapshot, snapshot.details, household, catalog, {}, invalid, invalid, pooled[chosen.id])
+                if own = invalid or reused = invalid
+                    same = false
+                else if FormatJson(own.dayItems) = "" or FormatJson(own.dayItems) <> FormatJson(reused.dayItems)
+                    same = false
+                end if
+            end if
+        end for
+        check("pooled: the planner's pool is the channel's, collections " + household.toStr(), same)
+    end for
+end sub
+
 ' A box set's films are one group on the air, as Fire: the walk takes them in release order.
 sub testFilmSeries()
     nowMs = 1762578000000# + 80220000#
@@ -909,6 +931,7 @@ sub main()
     testCuration()
     testFilmSeries()
     testHolds()
+    testPooled(SyntheticSnapshotOf().value, 1762578000000# + 80220000#)
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub
 

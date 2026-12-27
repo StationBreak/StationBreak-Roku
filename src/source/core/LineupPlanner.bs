@@ -100,7 +100,7 @@ function PlannerFirstLineup(input as object) as object
             byId[id] = starters[starters.count() - 1]
         end if
     end for
-    plan = { snapshot: snapshot, boundaryMs: input.boundaryMs, utcOffsetMinutes: input.utcOffsetMinutes, household: input.household, catalog: catalog, tiers: input.lookup("tiers"), index: input.lookup("index") }
+    plan = { snapshot: snapshot, boundaryMs: input.boundaryMs, utcOffsetMinutes: input.utcOffsetMinutes, household: input.household, catalog: catalog, tiers: input.lookup("tiers"), index: input.lookup("index"), pooled: input.lookup("pooled") }
     if plan.tiers = invalid
         plan.tiers = {}
     end if

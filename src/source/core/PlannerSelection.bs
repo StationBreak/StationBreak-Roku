@@ -40,6 +40,9 @@ function PlannerCurationChannel(plan as object, id as string, number as integer,
         pool = PoolEvaluateUnder(aired, plan.snapshot, policy, plan.lookup("tiers"), plan.lookup("index"))
         if pool.ok
             items = pool.value.items
+            ' The day build airs the same pool: kept for it (PlannerFirstLineup's `pooled`), so it is not evaluated twice.
+            pooled = plan.lookup("pooled")
+            if pooled <> invalid then pooled[id] = items
         end if
     end if
     return { id: id, number: number, recipe: recipe, kid: RulesStrEq(policy, PoolPolicyKidsOnly()), sources: used.sources, settings: made.value, pool: items }
