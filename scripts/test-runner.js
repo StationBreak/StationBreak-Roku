@@ -8607,7 +8607,7 @@ section("6q component script closure", () => {
         ) &&
         at("startReporting()", air) < at("m.restorePlace <> invalid", air) &&
         at("m.restorePlace <> invalid", air) < at("PlaybackWhatNowIn(", air) &&
-        /if place\.channelId = m\.channel\.id\s+restoreAt\(session, place\)\s+return/.test(
+        /if place\.channelId = m\.channel\.id\s+m\.tuneCard = true\s+restoreAt\(session, place\)\s+(?:'[^\n]*\s+)*m\.tuneCard = false\s+return/.test(
           air,
         ) &&
         /m\.placeKept = true\s+t = LiveTransportNew\([^\n]*\)\s+t\.mode = "behind"\s+t\.paused = true[\s\S]*m\.pauseOnPlay = true/.test(
