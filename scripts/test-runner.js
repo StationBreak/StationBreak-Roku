@@ -2732,6 +2732,7 @@ jellyfinSection(
     "platform/RegistryBudget",
     "ui/ChannelMarks",
     "app/FamilyLock",
+    "app/FamilyReset",
     "platform/FamilyLockStore",
   ],
   "familylock.test.brs",

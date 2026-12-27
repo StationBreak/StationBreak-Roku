@@ -1,0 +1,59 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The reset of a forgotten Family Mode PIN (#264; Fire core/domain/.../kids/KidsPinRecovery.kt): one of this TV's own server's administrators approves a Quick Connect
+' code, then the PIN is forgotten and the lock is off. Pure: components/FamilyResetTask.bs runs the requests.
+
+' The device id the approval signs in under: not the TV's own, so revoking the approver's session can never sign the TV out.
+function FamilyResetDeviceId(deviceId as string) as string
+    return deviceId + "-reset"
+end function
+
+' How a finished Quick Connect flow (`act`, a "done" action of JfQuickConnectFlow.bs) ended: "approved", "notAdministrator", "expired", "denied", "disabled" or "unreachable".
+' An approval from another server than the TV's (`serverId`) is not one.
+function FamilyResetOutcome(act as object, serverId as dynamic) as string
+    if act.state = "SignedIn"
+        if serverId <> invalid and act.auth.serverId <> serverId then return "unreachable"
+        if act.auth.isAdministrator = true then return "approved"
+        return "notAdministrator"
+    end if
+    if act.state = "Expired" then return "expired"
+    if act.state = "Denied" then return "denied"
+    if act.reason = "QuickConnectDisabled" then return "disabled"
+    return "unreachable"
+end function
+
+' The record after a reset: no PIN, the lock off, the cap kept.
+function FamilyResetRecord(record as object) as object
+    out = FamilyRecordDefault()
+    out.cap = record.cap
+    return out
+end function
+
+' The status line (Fire's guide_reset_* words) for "starting", "code" or how it ended.
+function FamilyResetText(kind as string) as string
+    if kind = "starting" then return "Getting a code..."
+    if kind = "code" then return "Waiting for an administrator to approve."
+    if kind = "done" then return "Done. The PIN is cleared and Family Mode is off."
+    if kind = "noServer" then return "This TV is not signed in to a server."
+    if kind = "notAdministrator" then return "That user is not an administrator. Nothing changed. Press OK for a new code."
+    if kind = "expired" then return "The code ran out. Press OK for a new one."
+    if kind = "denied" then return "The server refused the code. Press OK for a new one."
+    if kind = "disabled" then return "Quick Connect is off on the server. An administrator can turn it on in the server's dashboard. Then press OK."
+    if kind = "unavailable" then return "Could not clear the PIN. Nothing changed. Press OK to try again."
+    return "Could not reach the server. Press OK to try again."
+end function
+
+' What the keys do while the reset shows `kind`.
+function FamilyResetHint(kind as string) as string
+    if kind = "starting" or kind = "code" then return "Back  Cancel"
+    if kind = "done" then return "OK  Close     Back  Close"
+    return "OK  New code     Back  Cancel"
+end function
+
+' A key while the reset shows `kind`: "close", "again" (a new code) or "" (kept, nothing to do).
+function FamilyResetKey(kind as string, key as string) as string
+    if key = "back" then return "close"
+    if key <> "OK" or kind = "starting" or kind = "code" then return ""
+    if kind = "done" then return "close"
+    return "again"
+end function

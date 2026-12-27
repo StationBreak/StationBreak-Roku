@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Runs one reset of a forgotten Family Mode PIN off the render thread (#264; source/app/FamilyReset.bs): a Quick Connect request to the TV's own server, which an
+    administrator approves. The secret and both tokens stay on this thread and are never put on a field; NOTHING is printed.
+      cancel  set true to stop; an approval that arrives anyway is revoked and changes nothing
+      state   { kind: "code", code } while it waits, then one last { kind } (FamilyResetText's words)
+-->
+<component name="FamilyResetTask" extends="Task">
+    <interface>
+        <field id="cancel" type="boolean" value="false" />
+        <field id="state" type="assocarray" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/FamilyResetTask.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/TaskSession.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/StrictJson.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/CanonicalId.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/NameFold.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/StudioFold2.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfAddress.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfAuth.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfErrors.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfDebug.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfDevice.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfRequests.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/CivilDate.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfWire.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfItemsWire.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfReportWire.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfTransportPlan.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfDebugSignIn.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfTransportParse.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/TaskTransfer.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfSession.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfSignIn.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/SessionStore.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/RegistryBudget.bs" />
+    <script type="text/brightscript" uri="pkg:/source/jellyfin/JfQuickConnectFlow.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/ChannelMarks.bs" />
+    <script type="text/brightscript" uri="pkg:/source/app/FamilyLock.bs" />
+    <script type="text/brightscript" uri="pkg:/source/app/FamilyReset.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/FamilyLockStore.bs" />
+</component>

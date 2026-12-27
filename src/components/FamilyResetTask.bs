@@ -1,0 +1,63 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' Runs on the task's own thread. See FamilyResetTask.xml. The flow is JfQuickConnectFlow.bs and the decisions app/FamilyReset.bs; this sends and waits.
+
+sub init()
+    m.top.functionName = "execute"
+end sub
+
+sub execute()
+    stored = taskStoredSession()
+    if stored = invalid
+        m.top.state = { kind: "noServer" }
+        return
+    end if
+    session = { address: stored.address, acknowledgement: stored.acknowledgement, bound: false, token: invalid, deviceId: FamilyResetDeviceId(stored.deviceId), identity: stored.identity }
+    clock = CreateObject("roTimespan")
+    given = JfQcStart(JfQcLimits(), clock.TotalMilliseconds())
+    while not m.top.cancel
+        act = given.action
+        if act.kind = "send"
+            parser = "authResult"
+            if act.call = "enabled"
+                parser = "quickConnectEnabled"
+            else if act.call = "initiate"
+                parser = "quickConnectInitiate"
+            else if act.call = "poll"
+                parser = "quickConnectPoll"
+            end if
+            answer = act.request
+            if answer.ok then answer = JfRunCall(act.request.value, session, parser, {})
+            given = JfQcOnAnswer(given.flow, answer, clock.TotalMilliseconds())
+        else if act.kind = "show"
+            if act.state = "CodeIssued" then m.top.state = { kind: "code", code: act.code }
+            given = JfQcOnShown(given.flow, clock.TotalMilliseconds())
+        else if act.kind = "wait"
+            waited = CreateObject("roTimespan")
+            while waited.TotalMilliseconds() < act.ms and not m.top.cancel
+                sleep(200)
+            end while
+            given = JfQcOnTick(given.flow, clock.TotalMilliseconds())
+        else
+            finishReset(act, stored, session)
+            return
+        end if
+    end while
+end sub
+
+' The approver's session is revoked at once, whoever they are; only then, and only if the reset is still wanted, is the PIN cleared.
+sub finishReset(act as object, stored as object, session as object)
+    outcome = FamilyResetOutcome(act, stored.serverId)
+    if act.state = "SignedIn"
+        logout = JfReqLogout()
+        session.token = act.auth.accessToken
+        JfRunCall(logout.value, session, "logout", {})
+    end if
+    if m.top.cancel then return
+    if outcome = "approved"
+        outcome = "unavailable"
+        section = CreateObject("roRegistrySection", FamilyLockSectionName())
+        if FamilyLockWrite(section, CreateObject("roRegistry"), FamilyResetRecord(FamilyLockRead(section))) then outcome = "done"
+    end if
+    m.top.state = { kind: outcome }
+end sub

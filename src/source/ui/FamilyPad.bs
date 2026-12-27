@@ -11,13 +11,15 @@ function FamilyPadStart(purpose as string, cap = "" as string) as object
     return { purpose: purpose, stage: stage, digits: "", focus: "5", notice: invalid, busy: false, old: "", candidate: "", cap: cap }
 end function
 
-' Two rows of five digits, 1 to 9 then 0, and Delete across the foot.
-function FamilyPadRows() as object
-    return [["1", "2", "3", "4", "5"], ["6", "7", "8", "9", "0"], ["delete"]]
+' Two rows of five digits, 1 to 9 then 0, then Delete across the foot; where the PIN is asked for (stage "current"), "Forgot PIN?" below it.
+function FamilyPadRows(stage = "" as string) as object
+    rows = [["1", "2", "3", "4", "5"], ["6", "7", "8", "9", "0"], ["delete"]]
+    if stage = "current" then rows.push(["forgot"])
+    return rows
 end function
 
 ' A remote key ("OK", "up", "down", "left", "right", "back") on the pad: { pad (invalid once closed), submit (invalid, or { kind: "setFirst" | "turnOff" | "checkOld" |
-' "changeTo" | "setCap", pin, old, cap }) }.
+' "changeTo" | "setCap" | "forgot", pin, old, cap }) }.
 function FamilyPadStep(pad as object, key as string) as object
     out = {}
     out.append(pad)
@@ -25,7 +27,7 @@ function FamilyPadStep(pad as object, key as string) as object
     if key = "OK" then return FamilyPadPress(out)
     row = 0
     column = 0
-    rows = FamilyPadRows()
+    rows = FamilyPadRows(out.stage)
     for r = 0 to rows.count() - 1
         for c = 0 to rows[r].count() - 1
             if rows[r][c] = out.focus
@@ -40,6 +42,7 @@ function FamilyPadStep(pad as object, key as string) as object
         ' Up from the one wide key goes to the middle of the row above.
         if rows[row].count() = 1 then column = 2
         row = row - 1
+        if column > rows[row].count() - 1 then column = rows[row].count() - 1
     end if
     if key = "down" and row < rows.count() - 1
         row = row + 1
@@ -53,6 +56,8 @@ end function
 function FamilyPadPress(pad as object) as object
     same = { pad: pad, submit: invalid }
     if pad.busy then return same
+    ' The way past a lost PIN, open during a lockout too.
+    if pad.focus = "forgot" then return { pad: pad, submit: { kind: "forgot", pin: "", old: "", cap: "" } }
     if pad.notice <> invalid
         if pad.notice.kind = "locked" then return same
     end if

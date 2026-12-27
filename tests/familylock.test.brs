@@ -150,5 +150,15 @@ sub Main()
     idle.on = true
     FamilyCheckThat(not FamilyIdleLocks(idle, 7200), "a lock that is on needs nothing")
 
+    done = { state: "SignedIn", auth: { isAdministrator: true, serverId: "a" } }
+    FamilyCheckThat(FamilyResetOutcome(done, "a") = "approved" and FamilyResetOutcome(done, "b") = "unreachable", "only the TV's own server approves")
+    done.auth.isAdministrator = false
+    FamilyCheckThat(FamilyResetOutcome(done, "a") = "notAdministrator", "and only its administrators")
+    FamilyCheckThat(FamilyResetOutcome({ state: "Expired" }, "a") = "expired" and FamilyResetOutcome({ state: "Failed", reason: "QuickConnectDisabled" }, "a") = "disabled" and FamilyResetOutcome({ state: "Failed", reason: "Timeout" }, "a") = "unreachable", "each end has its words")
+    gone = FamilyResetRecord({ on: true, cap: "kids", salt: "s", hash: "h", failures: 7, lockedAt: 1, lockedUntil: 2 })
+    FamilyCheckThat(not gone.on and gone.hash = "" and gone.failures = 0 and gone.lockedUntil = 0 and gone.cap = "kids", "a reset forgets the PIN and keeps the cap")
+    FamilyCheckThat(FamilyResetKey("code", "OK") = "" and FamilyResetKey("code", "back") = "close" and FamilyResetKey("expired", "OK") = "again" and FamilyResetKey("done", "OK") = "close", "OK asks again only after a failure")
+    FamilyCheckThat(FamilyResetDeviceId("abc") <> "abc", "the approver never signs in as this TV")
+
     print "DONE " + str(m.passed + m.failed).trim() + " checks, " + str(m.failed).trim() + " failed"
 end sub
