@@ -1,0 +1,172 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The Family Mode PIN pad's state and keys (#264; Fire feature/guide/.../ui/KidsPin.kt and KidsPinAnswer.kt). Pure: the screen draws it and asks the lock what `submit` says.
+' A pad is { purpose ("set", "off", "change" or "cap"), stage ("current", "new" or "confirm"), digits, focus ("0" to "9" or "delete"), notice (invalid, or
+' { kind: "mismatch" | "wrong" | "locked" | "failed", triesLeft, waitSeconds }), busy, old, candidate, cap }. The digits are never drawn or logged.
+
+' The pad for `purpose`, at its first step; `cap` is the cap a "cap" pad asks for.
+function FamilyPadStart(purpose as string, cap = "" as string) as object
+    stage = "current"
+    if purpose = "set" then stage = "new"
+    return { purpose: purpose, stage: stage, digits: "", focus: "5", notice: invalid, busy: false, old: "", candidate: "", cap: cap }
+end function
+
+' Two rows of five digits, 1 to 9 then 0, and Delete across the foot.
+function FamilyPadRows() as object
+    return [["1", "2", "3", "4", "5"], ["6", "7", "8", "9", "0"], ["delete"]]
+end function
+
+' A remote key ("OK", "up", "down", "left", "right", "back") on the pad: { pad (invalid once closed), submit (invalid, or { kind: "setFirst" | "turnOff" | "checkOld" |
+' "changeTo" | "setCap", pin, old, cap }) }.
+function FamilyPadStep(pad as object, key as string) as object
+    out = {}
+    out.append(pad)
+    if key = "back" then return { pad: invalid, submit: invalid }
+    if key = "OK" then return FamilyPadPress(out)
+    row = 0
+    column = 0
+    rows = FamilyPadRows()
+    for r = 0 to rows.count() - 1
+        for c = 0 to rows[r].count() - 1
+            if rows[r][c] = out.focus
+                row = r
+                column = c
+            end if
+        end for
+    end for
+    if key = "left" then column = column - 1
+    if key = "right" then column = column + 1
+    if key = "up" and row > 0
+        ' Up from the one wide key goes to the middle of the row above.
+        if rows[row].count() = 1 then column = 2
+        row = row - 1
+    end if
+    if key = "down" and row < rows.count() - 1
+        row = row + 1
+        if column > rows[row].count() - 1 then column = rows[row].count() - 1
+    end if
+    if column >= 0 and column < rows[row].count() then out.focus = rows[row][column]
+    return { pad: out, submit: invalid }
+end function
+
+' OK on the focused key. Nothing is taken while an answer is awaited or the lock refuses PINs.
+function FamilyPadPress(pad as object) as object
+    same = { pad: pad, submit: invalid }
+    if pad.busy then return same
+    if pad.notice <> invalid
+        if pad.notice.kind = "locked" then return same
+    end if
+    if pad.focus = "delete"
+        if len(pad.digits) > 0 then pad.digits = left(pad.digits, len(pad.digits) - 1)
+        return same
+    end if
+    pad.digits = pad.digits + pad.focus
+    pad.notice = invalid
+    if len(pad.digits) < 4 then return same
+    return FamilyPadFinish(pad)
+end function
+
+' A step's four digits are in: on to the next step, ask for the answer, or start the new PIN over.
+function FamilyPadFinish(pad as object) as object
+    digits = pad.digits
+    if pad.stage = "new"
+        pad.stage = "confirm"
+        pad.candidate = digits
+        pad.digits = ""
+        return { pad: pad, submit: invalid }
+    end if
+    submit = { kind: "", pin: digits, old: "", cap: "" }
+    if pad.stage = "current"
+        submit.kind = "checkOld"
+        if pad.purpose = "off" then submit.kind = "turnOff"
+        if pad.purpose = "cap"
+            submit.kind = "setCap"
+            submit.cap = pad.cap
+        end if
+    else if digits = pad.candidate
+        submit.kind = "setFirst"
+        if pad.purpose = "change"
+            submit.kind = "changeTo"
+            submit.old = pad.old
+        end if
+    else
+        pad.stage = "new"
+        pad.digits = ""
+        pad.candidate = ""
+        pad.notice = { kind: "mismatch" }
+        return { pad: pad, submit: invalid }
+    end if
+    pad.busy = true
+    return { pad: pad, submit: submit }
+end function
+
+' The lock's answer ({ result: "ok" | "wrong" | "locked" | "failed", triesLeft, waitSeconds }) to what the pad asked for: invalid when the pad is done, else the pad to show
+' (on to the new PIN after the old one was right, or the same job again with what went wrong said).
+function FamilyPadAnswered(pad as object, answer as object) as dynamic
+    if not pad.busy then return pad
+    out = {}
+    out.append(pad)
+    out.busy = false
+    if answer.result = "ok"
+        if out.purpose <> "change" or out.stage <> "current" then return invalid
+        out.old = out.digits
+        out.stage = "new"
+        out.digits = ""
+        return out
+    end if
+    ' A new PIN starts over.
+    if out.stage = "confirm"
+        out.stage = "new"
+        if out.purpose = "change" then out.stage = "current"
+    end if
+    out.digits = ""
+    out.old = ""
+    out.candidate = ""
+    out.notice = { kind: answer.result, triesLeft: answer.lookup("triesLeft"), waitSeconds: answer.lookup("waitSeconds") }
+    return out
+end function
+
+' The lockout has passed: the pad takes PINs again.
+function FamilyPadUnlocked(pad as object) as object
+    out = {}
+    out.append(pad)
+    if out.notice <> invalid
+        if out.notice.kind = "locked" then out.notice = invalid
+    end if
+    return out
+end function
+
+function FamilyPadTitle(purpose as string) as string
+    if purpose = "set" then return "Set a PIN"
+    if purpose = "off" then return "Turn off Family Mode"
+    if purpose = "change" then return "Change PIN"
+    return "Change the Family Mode cap"
+end function
+
+function FamilyPadPrompt(stage as string) as string
+    if stage = "current" then return "Enter your PIN"
+    if stage = "new" then return "Choose a 4-digit PIN"
+    return "Enter it again to confirm"
+end function
+
+' What the last answer said, or "". A lockout under a minute says seconds, a longer one whole minutes, rounded up.
+function FamilyPadNoticeText(notice as dynamic) as string
+    if notice = invalid then return ""
+    if notice.kind = "mismatch" then return "The PINs did not match. Try again."
+    if notice.kind = "wrong" then return "Wrong PIN. " + FamilyPadCount(notice.triesLeft, "try", "tries") + " left."
+    if notice.kind = "locked"
+        wait = notice.waitSeconds
+        if wait < 60
+            if wait < 1 then wait = 1
+            return "Too many wrong PINs. Try again in " + FamilyPadCount(wait, "second", "seconds") + "."
+        end if
+        return "Too many wrong PINs. Try again in " + FamilyPadCount((wait + 59) \ 60, "minute", "minutes") + "."
+    end if
+    return "Could not check the PIN. Try again."
+end function
+
+function FamilyPadCount(n as integer, one as string, many as string) as string
+    word = many
+    if n = 1 then word = one
+    return n.toStr() + " " + word
+end function
