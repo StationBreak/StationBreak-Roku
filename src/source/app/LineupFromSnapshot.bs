@@ -799,6 +799,52 @@ function LineupFromSnapshotKeptPlan(known as dynamic, snapshot as object, server
     return out
 end function
 
+' TODAY'S CHANNELS HOLD while the viewer changes one (Fire: a switch-on or off changes that channel; nothing else is switched on before
+' 06:00). The planner is run with today's channels (`held`, a kept choice) pinned as switched on, then only they and the viewer's own
+' switch-ons are left on.
+function LineupFromSnapshotHeldChoices(held as object, choices as object, catalog as object) as object
+    ids = LineupFromSnapshotHeldIds(held, catalog)
+    out = []
+    for each choice in choices
+        out.push(choice)
+        ids.delete(choice.id)
+    end for
+    for each id in ids
+        out.push({ id: id, state: "on", numberOverride: invalid, optInConfirmed: false })
+    end for
+    return out
+end function
+
+sub LineupFromSnapshotHold(plan as object, held as object, choices as object, catalog as object)
+    ids = LineupFromSnapshotHeldIds(held, catalog)
+    on = []
+    for each chosen in plan.on
+        choice = ViewerChoicesFor(choices, chosen.id)
+        keep = ids.doesExist(chosen.id)
+        if choice <> invalid then keep = RulesStrEq(choice.state, "on")
+        if keep
+            on.push(chosen)
+        else
+            plan.shelf[chosen.id] = "belowCap"
+        end if
+    end for
+    plan.on = on
+end sub
+
+' The channel IDs of a kept choice's channels.
+function LineupFromSnapshotHeldIds(held as object, catalog as object) as object
+    byNumber = {}
+    for each recipe in catalog.recipes
+        byNumber[recipe.number.toStr()] = LineupStarterId(recipe.key)
+    end for
+    ids = CurationIdMap()
+    for each pair in held.on
+        id = byNumber.lookup(pair[0].toStr())
+        if id <> invalid then ids[id] = true
+    end for
+    return ids
+end function
+
 ' The broadcast day `nowMs` is in, counted from the epoch: it starts at 06:00 local (LineupDayStart).
 function LineupBroadcastDay(nowMs as double, utcOffsetMinutes as integer) as double
     return SchedFloorDiv(nowMs + utcOffsetMinutes * 60000# - 21600000#, 86400000#)
@@ -850,7 +896,16 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
     for each channel in opts.custom
         taken.push(LineupChannelNumber(channel))
     end for
-    plan = LineupFromSnapshotKeptPlan(opts.knownPlan, snapshot, serverId, utcOffsetMinutes, catalog)
+    ' A kept choice made before the viewer changed a channel is not run as it is: the change is applied to it (below).
+    heldPlan = invalid
+    known = opts.knownPlan
+    if type(known) = "roAssociativeArray"
+        if known.lookup("edited") = true
+            heldPlan = known
+            known = invalid
+        end if
+    end if
+    plan = LineupFromSnapshotKeptPlan(known, snapshot, serverId, utcOffsetMinutes, catalog)
     ' The kept Odds & Ends pools hold only under the kept choice: another choice leaves them other titles.
     knownLeftovers = invalid
     knownCurated = invalid
@@ -861,7 +916,10 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
     ' The pools the planner evaluates, by channel ID, for the chosen starters below.
     pooled = CurationIdMap()
     if plan = invalid
-        plan = PlannerFirstLineup({ snapshot: snapshot, serverId: serverId, utcOffsetMinutes: utcOffsetMinutes, boundaryMs: LineupDayStartMs(nowMs, utcOffsetMinutes), household: opts.household, catalog: catalog, choices: opts.choices, taken: taken, tiers: tiers, index: index, pooled: pooled })
+        choices = opts.choices
+        if heldPlan <> invalid then choices = LineupFromSnapshotHeldChoices(heldPlan, opts.choices, catalog)
+        plan = PlannerFirstLineup({ snapshot: snapshot, serverId: serverId, utcOffsetMinutes: utcOffsetMinutes, boundaryMs: LineupDayStartMs(nowMs, utcOffsetMinutes), household: opts.household, catalog: catalog, choices: choices, taken: taken, tiers: tiers, index: index, pooled: pooled })
+        if heldPlan <> invalid then LineupFromSnapshotHold(plan, heldPlan, opts.choices, catalog)
     end if
     lapMs = JfDebugClockMs(opts.timer) - lapAt
     lapCount = plan.on.count()

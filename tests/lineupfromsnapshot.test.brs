@@ -658,6 +658,31 @@ sub testPooled(snapshot as object, nowMs as double)
     end for
 end sub
 
+' A viewer's change to one channel leaves today's others on and brings no other in.
+sub testHeldEdit(snapshot as object, nowMs as double)
+    catalog = StarterCatalog().value
+    one = catalog.recipes[0]
+    two = catalog.recipes[1]
+    three = catalog.recipes[2]
+    ids = [LineupStarterId(one.key), LineupStarterId(two.key), LineupStarterId(three.key)]
+    held = { on: [[one.number, one.number], [two.number, two.number]], shelf: {}, edited: true }
+    off = { id: ids[0], state: "userHidden", numberOverride: invalid, optInConfirmed: false }
+    pinned = LineupFromSnapshotHeldChoices(held, [off], catalog)
+    check("held: today's channels are pinned, the switched-off one not", pinned.count() = 2 and ViewerChoicesFor(pinned, ids[1]).state = "on" and ViewerChoicesFor(pinned, ids[0]).state = "userHidden")
+    plan = { on: [{ id: ids[1] }, { id: ids[2] }], shelf: CurationIdMap() }
+    LineupFromSnapshotHold(plan, held, [off], catalog)
+    check("held: a new pick waits for tomorrow", plan.on.count() = 1 and plan.on[0].id = ids[1] and plan.shelf[ids[2]] = "belowCap")
+    plan = { on: [{ id: ids[2] }], shelf: CurationIdMap() }
+    LineupFromSnapshotHold(plan, held, [{ id: ids[2], state: "on", numberOverride: invalid, optInConfirmed: false }], catalog)
+    check("held: the viewer's switch-on comes on at once", plan.on.count() = 1)
+    ' Through the lineup: what the planner would pick does not come on over a held choice without it.
+    server = SyntheticId(9, 1)
+    first = LineupFromSnapshot(snapshot, server, nowMs, -300, invalid).value
+    check("held: the planner picks something afresh", first.plan.on.count() > 0)
+    after = LineupFromSnapshot(snapshot, server, nowMs, -300, { knownPlan: { on: [], shelf: {}, edited: true } }).value
+    check("held: nothing else comes on", after.plan.on.count() = 0)
+end sub
+
 ' A box set's films are one group on the air, as Fire: the walk takes them in release order.
 sub testFilmSeries()
     nowMs = 1762578000000# + 80220000#
@@ -931,6 +956,7 @@ sub main()
     testCuration()
     testFilmSeries()
     testHolds()
+    testHeldEdit(SyntheticSnapshotOf().value, 1762578000000# + 80220000#)
     testPooled(SyntheticSnapshotOf().value, 1762578000000# + 80220000#)
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

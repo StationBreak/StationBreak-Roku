@@ -115,6 +115,8 @@ sub build()
             ' Only a real library has a fingerprint.
             fingerprint = invalid
             context = invalid
+            base = invalid
+            hasChoices = choices.count() > 0
             keptSection = invalid
             known = invalid
             knownPools = invalid
@@ -127,7 +129,8 @@ sub build()
                     keptSection = CreateObject("roRegistrySection", LineupKeptSectionName())
                     ' The same inputs but for the library's content: today's channels hold through a library change.
                     context = LineupKeptFingerprint(SnapshotCacheDeviceIo(), "context", version, serverId, choicesUserId(source), offset, ViewerChoicesEncode(choices) + customText, household)
-                    known = LineupKeptRead(keptSection, fingerprint, context, day)
+                    base = LineupKeptFingerprint(SnapshotCacheDeviceIo(), "base", version, serverId, choicesUserId(source), offset, "", household)
+                    known = LineupKeptRead(keptSection, fingerprint, context, base, hasChoices, day)
                     knownPools = LineupKeptPoolsRead(SnapshotCacheDeviceIo(), fingerprint)
                     ' Debug builds: which of the two was kept for these inputs (#259).
                     keptWord = "miss"
@@ -175,7 +178,7 @@ sub build()
             end if
             if made.ok
                 if fingerprint <> invalid
-                    LineupKeptWrite(keptSection, CreateObject("roRegistry"), fingerprint, context, day, made.value.plan)
+                    LineupKeptWrite(keptSection, CreateObject("roRegistry"), fingerprint, context, base, hasChoices, day, made.value.plan)
                     if pools <> invalid
                         LineupKeptPoolsWrite(SnapshotCacheDeviceIo(), fingerprint, pools)
                     end if

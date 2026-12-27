@@ -11,7 +11,11 @@
 ' TODAY'S CHANNELS HOLD (Fire's LineupPlanner: a refresh switches nothing on or off in the middle of a day). The CONTEXT is the fingerprint without the library's
 ' content; a choice kept for the same context and day is used again when only the library changed, so its channels stay until 06:00.
 ' The shelf's reasons are kept with them, so Channels can show this morning's reason until then (Fire works those out again).
-' The value is "plan 2", the fingerprint, the context, the day, the channels as "recipe:channel" and the shelf as "reason:recipe.recipe", one line each.
+' A CHANGE OF THE VIEWER'S CHANNELS holds them too: the BASE is the context without the channel choices and own channels. A choice kept for the
+' same base comes back `edited`: LineupFromSnapshot applies the new choices to it and switches nothing else on. A reset (choices before, none
+' now) plans afresh.
+' The value is "plan 3", the fingerprint, the context, the base, whether there were channel choices ("choices" or "none"), the day, the
+' channels as "recipe:channel" and the shelf as "reason:recipe.recipe", one line each.
 '
 ' THE POOLS of the chosen starters are kept under the same fingerprint, so a relaunch or a half-hour rebuild does not evaluate them again. They are too big for
 ' the registry, so they go in a cachefs:/ file beside the kept library, as indices into the snapshot's items (the fingerprint covers their content and so their order).
@@ -41,19 +45,26 @@ function LineupKeptFingerprint(io as object, content as dynamic, version as stri
     return io.digest([content, version, StarterCatalogVersion().toStr(), serverId, userId, offset.toStr(), collections, choicesText].join("|"))
 end function
 
-' The kept choice for `context` on broadcast day `day`, as LineupFromSnapshot's `plan` plus `held` (true when the library changed since it was made); invalid
-' when none is kept for them, or the library changed under a choice with no channel (there is nothing to hold, so the planner runs).
-function LineupKeptRead(section as object, fingerprint as dynamic, context as dynamic, day as double) as dynamic
-    if fingerprint = invalid or context = invalid or not section.Exists(LineupKeptSlot())
+' The kept choice on broadcast day `day`, as LineupFromSnapshot's `plan` plus `held` (true when anything changed since it was made) and
+' `edited` (true when the viewer's channels did); invalid when none is kept for `context` or `base`, or something changed under a choice
+' with no channel (there is nothing to hold, so the planner runs). `hasChoices`: whether the viewer has any channel choice now.
+function LineupKeptRead(section as object, fingerprint as dynamic, context as dynamic, base as dynamic, hasChoices as boolean, day as double) as dynamic
+    if fingerprint = invalid or context = invalid or base = invalid or not section.Exists(LineupKeptSlot())
         return invalid
     end if
     lines = section.Read(LineupKeptSlot()).split(Chr(10))
-    if lines.count() <> 6 or lines[0] <> "plan 2" or lines[2] <> context or lines[3] <> day.toStr()
+    if lines.count() <> 8 or lines[0] <> "plan 3" or lines[5] <> day.toStr()
         return invalid
+    end if
+    edited = lines[2] <> context
+    if edited
+        if lines[3] <> base or (lines[4] = "choices" and not hasChoices)
+            return invalid
+        end if
     end if
     on = []
     channels = []
-    if lines[4] <> "" then channels = lines[4].split(",")
+    if lines[6] <> "" then channels = lines[6].split(",")
     for each text in channels
         pair = text.split(":")
         if pair.count() <> 2
@@ -63,11 +74,11 @@ function LineupKeptRead(section as object, fingerprint as dynamic, context as dy
     end for
     shelf = {}
     shelf.SetModeCaseSensitive()
-    held = lines[1] <> fingerprint
+    held = edited or lines[1] <> fingerprint
     if held and on.count() = 0
         return invalid
     end if
-    for each text in lines[5].split(",")
+    for each text in lines[7].split(",")
         pair = text.split(":")
         if pair.count() = 2
             numbers = []
@@ -77,12 +88,12 @@ function LineupKeptRead(section as object, fingerprint as dynamic, context as dy
             shelf[pair[0]] = numbers
         end if
     end for
-    return { on: on, shelf: shelf, held: held }
+    return { on: on, shelf: shelf, held: held, edited: edited }
 end function
 
-' Keeps `plan` for `fingerprint`, `context` and `day`; false when the planner said nothing (the library had not synced), or the registry has no room or refuses (the next launch runs the planner).
-function LineupKeptWrite(section as object, registry as dynamic, fingerprint as dynamic, context as dynamic, day as double, plan as object) as boolean
-    if fingerprint = invalid or context = invalid or plan.on.count() + plan.shelf.count() = 0
+' Keeps `plan` for `fingerprint`, `context`, `base`, `hasChoices` and `day`; false when the planner said nothing (the library had not synced), or the registry has no room or refuses (the next launch runs the planner).
+function LineupKeptWrite(section as object, registry as dynamic, fingerprint as dynamic, context as dynamic, base as dynamic, hasChoices as boolean, day as double, plan as object) as boolean
+    if fingerprint = invalid or context = invalid or base = invalid or plan.on.count() + plan.shelf.count() = 0
         return false
     end if
     on = []
@@ -97,7 +108,9 @@ function LineupKeptWrite(section as object, registry as dynamic, fingerprint as 
         end for
         shelf.push(reason + ":" + numbers.join("."))
     end for
-    value = ["plan 2", fingerprint, context, day.toStr(), on.join(","), shelf.join(",")].join(Chr(10))
+    had = "none"
+    if hasChoices then had = "choices"
+    value = ["plan 3", fingerprint, context, base, had, day.toStr(), on.join(","), shelf.join(",")].join(Chr(10))
     if section.Read(LineupKeptSlot()) = value
         return true
     end if
