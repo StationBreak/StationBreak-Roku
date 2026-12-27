@@ -192,5 +192,51 @@ async function renderFigure(browser, css, art, file) {
     });
     await page.close();
   }
+  // The static on his screen as Fire makes it (StanNoise.kt: 48 x 45 warm greys, 40 to 240, drawn with hard pixels), cut to the screen's shape (144 x 136 with 30 corners, 1.72
+  // times), and again turned 7 degrees for a Stan in trouble. Four of Fire's six frames, from a fixed seed.
+  for (let i = 0; i < 4; i++) {
+    for (const [name, turn, width, height] of [
+      ["static", 0, 248, 234],
+      ["static-tilt", -7, 276, 264],
+    ]) {
+      const page = await browser.newPage({ viewport: { width, height } });
+      await page.setContent(
+        `<style>body{margin:0}canvas{display:block}</style><canvas width="${width}" height="${height}"></canvas>`,
+      );
+      await page.evaluate(
+        ([seed, degrees]) => {
+          let state = seed;
+          const random = () => {
+            state = (state * 48271) % 2147483647;
+            return state / 2147483647;
+          };
+          const tile = document.createElement("canvas");
+          tile.width = 48;
+          tile.height = 45;
+          const pixels = tile.getContext("2d").createImageData(48, 45);
+          for (let p = 0; p < pixels.data.length; p += 4) {
+            const v = 40 + random() * 200;
+            pixels.data.set([v, v * 0.97, v * 0.9, 255], p);
+          }
+          tile.getContext("2d").putImageData(pixels, 0, 0);
+          const canvas = document.querySelector("canvas");
+          const to = canvas.getContext("2d");
+          to.translate(canvas.width / 2, canvas.height / 2);
+          to.rotate((degrees * Math.PI) / 180);
+          to.beginPath();
+          to.roundRect(-124, -117, 248, 234, 52);
+          to.clip();
+          to.imageSmoothingEnabled = false;
+          to.drawImage(tile, -124, -117, 248, 234);
+        },
+        [22436 + i, turn],
+      );
+      await page.screenshot({
+        path: path.join(out, `${name}${i}.png`),
+        omitBackground: true,
+      });
+      await page.close();
+    }
+  }
   await browser.close();
 })();
