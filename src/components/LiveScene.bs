@@ -1889,6 +1889,8 @@ sub airNow(playing as dynamic, tuning as boolean)
         place = m.restorePlace
         m.restorePlace = invalid
         if place.channelId = m.channel.id
+            ' The place loads under the stand-by card or the snow, as any tune does (Fire's tunePaused is "under the snow").
+            m.tuneCard = true
             restoreAt(session, place)
             return
         end if
