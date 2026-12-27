@@ -37,7 +37,7 @@ sub main()
     m.total = 0
     m.failed = 0
     m.top = fakeNode()
-    m.top.nodes = { signOff: fakeNode(), clock: fakeNode(), clockTick: fakeNode(), blocks: fakeNode(), blockTick: fakeNode(), figure: fakeNode(), stan: fakeNode(), sway: fakeNode(), stanPath: fakeNode(), stanTurn: fakeNode(), stanSquash: fakeNode(), fizz: fakeNode(), sparkle: fakeNode(), smoke: fakeNode(), zs: fakeNode(), drift: fakeNode(), twinkle: fakeNode() }
+    m.top.nodes = { signOff: fakeNode(), clock: fakeNode(), clockTick: fakeNode(), blocks: fakeNode(), blockTick: fakeNode(), figure: fakeNode(), stan: fakeNode(), sway: fakeNode(), stanPath: fakeNode(), stanTurn: fakeNode(), stanSquash: fakeNode(), fizz: fakeNode(), static: fakeNode(), staticTick: fakeNode(), sparkle: fakeNode(), smoke: fakeNode(), zs: fakeNode(), drift: fakeNode(), twinkle: fakeNode() }
     for each name in ["spark0", "spark1", "spark2", "spark3", "puff0", "puff1", "puff2"]
         m.top.nodes[name] = fakeNode()
         for each part in ["Path", "Size", "Fade"]
@@ -74,6 +74,10 @@ sub main()
     m.stan = { uri: "" }
     m.sway = { control: "" }
     m.fizz = { visible: false }
+    m.static = { visible: false, opacity: 0, items: [{}, {}, {}, {}], getChild: function(i)
+            return m.items[i]
+        end function }
+    m.staticTick = { control: "" }
     m.sparkle = { control: "" }
     m.smoke = { control: "" }
     m.zs = { visible: false }
@@ -96,6 +100,11 @@ sub main()
     m.top.art = "tuning"
     frame(true, 1920)
     check("the standby picture starts with seven empty blocks", m.blocks.visible and m.blockTick.control = "start" and lit() = 0)
+    check("his screen starts full of static", m.static.visible and m.static.opacity = 1 and m.staticTick.control = "start" and m.static.items[0].uri = "pkg:/images/stan/static0.png")
+    onStaticTick()
+    check("a tick shows the next frame", m.static.items[1].visible and not m.static.items[0].visible)
+    check("then clears until the picture is lost again", abs(StanStatic("tuning", 1.5) - 0.5) < 0.001 and StanStatic("tuning", 2.5) = 0 and StanStatic("tuning", 5.0) = 1)
+    check("shrugging he flickers late in six seconds, in trouble twice in 3.2", StanStatic("no-signal", 1) = 0 and StanStatic("no-signal", 5.5) > 0 and StanStatic("difficulties", 0.1) > 0 and StanStatic("difficulties", 1.45) = 0.5 and StanStatic("difficulties", 1) = 0)
     check("Stan is over it, bobbing", m.figure.visible and m.stan.uri = "pkg:/images/stan/tuning-stan.png" and m.sway.control = "start" and abs(m.sway.duration - 2.0944) < 0.001)
     onBlockTick()
     onBlockTick()
@@ -112,9 +121,11 @@ sub main()
     onFrame()
     check("another picture has no blocks", not m.blocks.visible and m.blockTick.control = "stop")
     check("he changes with the picture, and its movement", m.stan.uri = "pkg:/images/stan/off-air-stan.png" and abs(m.sway.duration - 4.1888) < 0.001 and m.stan.scaleRotateCenter[1] = 606)
+    check("nor any static", not m.static.visible and m.staticTick.control = "stop")
     check("a sleeper has no sparks or smoke", not m.fizz.visible and m.sparkle.control = "stop" and m.smoke.control = "stop")
     m.top.art = "difficulties"
     onFrame()
+    check("in trouble the static is turned with him", m.static.items[0].uri = "pkg:/images/stan/static-tilt0.png" and m.static.items[3].translation[0] = 224)
     check("in trouble the sparks twinkle and the smoke rises", m.fizz.visible and m.sparkle.control = "start" and m.smoke.control = "start")
     puff = StanPuff(1)
     check("a puff thins to nothing, then starts again at once", puff.keys.count() = 14 and puff.fades[8] = 0 and abs(puff.fades[9] - 0.5) < 0.001 and puff.keys[9] > puff.keys[8])

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
     One stand-by screen's art (#261, ui/StanScreens.bs): a Poster that shows Fire's picture without its copy, src/images/stan/<art>_fhd.png. The only input is `art`, one of the four names
-    StanArtFile accepts; any other name shows nothing. At the full screen (1920 wide) it also draws Fire's sign-off, bottom left, and the time, bottom right, as children; the guide's corner window has neither. The full `tuning` picture also has Fire's seven standby blocks, counting up. Stan is a child too (<art>-stan.png), and moves as Fire's at any size; on technical difficulties his sparks twinkle and smoke rises. The off-air picture has Fire's Zs drifting up and its five stars twinkling, at any size. The 1080p picture is used at every size (the channel's UI is FHD; Roku scales a Poster). Nothing is ever printed.
+    StanArtFile accepts; any other name shows nothing. At the full screen (1920 wide) it also draws Fire's sign-off, bottom left, and the time, bottom right, as children; the guide's corner window has neither. The full `tuning` picture also has Fire's seven standby blocks, counting up. Stan is a child too (<art>-stan.png), and moves as Fire's at any size; on technical difficulties his sparks twinkle and smoke rises. Static comes and goes on his screen on every picture but off-air. The off-air picture has Fire's Zs drifting up and its five stars twinkling, at any size. The 1080p picture is used at every size (the channel's UI is FHD; Roku scales a Poster). Nothing is ever printed.
 -->
 <component name="StanArt" extends="Poster">
     <interface>
@@ -32,6 +32,13 @@
         <!-- Stan himself, over the picture and scaled with it, so he can move. -->
         <Group id="figure" visible="false">
             <Poster id="stan" width="820" height="890">
+                <!-- The static on his screen, one of four frames at a time. -->
+                <Group id="static" visible="false">
+                    <Poster />
+                    <Poster visible="false" />
+                    <Poster visible="false" />
+                    <Poster visible="false" />
+                </Group>
                 <!-- The sparks and smoke of technical difficulties: children, so they shake with him. -->
                 <Group id="fizz" visible="false">
                     <Poster id="spark0" />
@@ -74,6 +81,7 @@
             <Vector2DFieldInterpolator id="puff2Size" fieldToInterp="puff2.scale" />
             <FloatFieldInterpolator id="puff2Fade" fieldToInterp="puff2.opacity" />
         </Animation>
+        <Timer id="staticTick" duration="0.0714" repeat="true" />
         <!-- The off-air sleeper's Zs, drawn over the picture and scaled with it. -->
         <Group id="zs" visible="false">
             <Poster id="star0" translation="[1406, 136]" width="28" height="28" />
