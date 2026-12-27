@@ -19,6 +19,15 @@ done
 sed -e 's|rx="12" ry="16" fill="#F3EEE3"/>|rx="12" ry="1.6" fill="#F3EEE3"/>|g' -e 's|<circle cx="[-0-9]*" cy="-13" r="6" fill="#1C1B19"/>||g' "$src/stan-awake.svg" >"$fonts/blink.svg"
 [ "$(grep -o 'ry="1.6"' "$fonts/blink.svg" | wc -l)" = 2 ] && ! grep -q 'cy="-13"' "$fonts/blink.svg" || { echo "stan-awake.svg changed: the eyes were not found" >&2; exit 1; }
 rsvg-convert -w 440 -h 381 "$fonts/blink.svg" -o "$out/stan-blink.png"
+# Lost, he looks from side to side (StanPoses.kt shrugging): just his eyes, at five places, cut from the picture's own 440x381 at 156, 208.
+for i in 0 1 2 3 4; do
+  px=$((i * 3 - 6))
+  eyes=""
+  for x in -58 2; do eyes="$eyes<ellipse cx=\"$x\" cy=\"-14\" rx=\"12\" ry=\"16\" fill=\"#F3EEE3\"/><circle cx=\"$((x + px))\" cy=\"-14\" r=\"6\" fill=\"#1C1B19\"/>"; done
+  printf '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-290 -320 600 520"><rect x="-90" y="-44" width="124" height="60" fill="#1C1B19"/>%s</svg>' "$eyes" >"$fonts/eyes.svg"
+  rsvg-convert -w 440 -h 381 "$fonts/eyes.svg" -o "$fonts/eyes.png"
+  convert "$fonts/eyes.png" -crop 72x32+156+208 +repage -strip "PNG32:$out/stan-lost-eyes$i.png"
+done
 # The cheer (Fire's Arms.Cheer): the content picture with both arms up, and without the marks beside its waving hand.
 up='<path d="M-116 0 Q-156 -36 -150 -98" fill="none" stroke="#F3EEE3" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" /><circle cx="-150" cy="-102" r="12" fill="#F3EEE3"/><path d="M116 0 Q156 -36 150 -98" fill="none" stroke="#F3EEE3" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" /><circle cx="150" cy="-102" r="12" fill="#F3EEE3"/>'
 sed -E -e "s@<path d=\"M-116 10 Q-160 30 -150 70\"[^>]*/><circle [^>]*/>@$up@" -e 's@<path d="M116 0 Q165 -20 170 -70"[^>]*/><circle [^>]*/>@@' -e 's@<path d="M(190 -104|148 -108) [^>]*/>@@g' "$src/stan-content.svg" >"$fonts/cheer.svg"

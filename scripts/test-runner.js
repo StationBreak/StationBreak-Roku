@@ -4049,6 +4049,11 @@ section("4zl2 setup stan art", () => {
       "stan-cheer.png",
       "stan-cheer-talk.png",
       "stan-lost-talk.png",
+      "stan-lost-eyes0.png",
+      "stan-lost-eyes1.png",
+      "stan-lost-eyes2.png",
+      "stan-lost-eyes3.png",
+      "stan-lost-eyes4.png",
       "bubble.9.png",
       "bubble-tail.png",
     ].every((file) =>
@@ -4094,7 +4099,7 @@ section("4zl6 stan host wake", () => {
       path.join(staging, "components", "StanArtHost.brs"),
       path.join(root, "tests", "stanarthost.test.brs"),
     ],
-    (ran) => ran === 41,
+    (ran) => ran === 46,
   );
 });
 
