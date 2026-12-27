@@ -2281,7 +2281,7 @@ section("4n15 draft preview", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 20 &&
+      ran >= 23 &&
       !out.includes("FAIL");
     record(
       "draft preview",
