@@ -247,7 +247,7 @@ function JfSnapshotStart(session as dynamic, choice as dynamic, kept = invalid a
                 state.unread[id] = true
             end for
         end if
-        state.delta = { kept: kept, since: since, itemIds: {}, seriesIds: [], items: [], series: [], seen: {}, listed: 0, read: [], first: invalid, absent: {}, firstBoxes: invalid, emptied: "", atMs: invalid, held: [] }
+        state.delta = { kept: kept, since: since, itemIds: {}, seriesIds: [], items: [], series: [], seen: {}, listed: 0, read: [], first: invalid, absent: {}, spared: {}, again: false, found: 0, firstBoxes: invalid, emptied: "", atMs: invalid, held: [] }
     end if
     return JfSnapAsk(state, JfReqLibraries(), "libraries", {})
 end function
@@ -678,15 +678,16 @@ function JfSnapApplyDelta(state as object) as boolean
         end if
         held[one.id] = true
     end for
-    ' With no series listed, the by-id reads above are all there is (as in a full walk), so no kept record takes part: the delta would keep them all.
+    ' With no series listed, the by-id reads above are all there is (as in a full walk), so no kept record takes part unless it was spared: the delta would keep them all.
+    listsSeries = state.delta.seriesIds.count() > 0
     series = []
-    if state.delta.seriesIds.count() > 0
-        for each one in state.delta.kept.series
-            if not state.delta.absent.doesExist(one.id) and not state.unread.doesExist(one.id)
-                series.push(one)
-            end if
-        end for
-    end if
+    for each one in state.delta.kept.series
+        if state.delta.spared.doesExist(one.id)
+            series.push(one)
+        else if listsSeries and not state.delta.absent.doesExist(one.id) and not state.unread.doesExist(one.id)
+            series.push(one)
+        end if
+    end for
     ' A kept record whose entry no longer decodes goes, as a full walk would leave it out: its old rating or tags must not stand.
     items = []
     for each one in state.delta.kept.items
@@ -708,7 +709,7 @@ function JfSnapApplyDelta(state as object) as boolean
         end if
     end for
     for each id in applied.missing.series
-        if not state.delta.absent.doesExist(id) and not state.unread.doesExist(id)
+        if not state.delta.absent.doesExist(id) and not state.delta.spared.doesExist(id) and not state.unread.doesExist(id)
             return false
         end if
     end for
@@ -981,6 +982,21 @@ end function
 function JfSnapNextHidden(state as object) as object
     if state.hiddenIndex >= state.hidden.count()
         if state.delta <> invalid
+            if state.delta.absent.count() > 0
+                ' As Fire's reconcile: a series is gone only when two reads say so, and when every one asked about is "gone" and none was found, it is more likely a
+                ' server fault than a library of deleted shows: the kept records stay.
+                if not state.delta.again
+                    state.delta.again = true
+                    state.hidden = state.delta.absent.keys()
+                    state.delta.absent = {}
+                    state.hiddenIndex = 0
+                    return JfSnapNextHidden(state)
+                end if
+                if state.delta.found = 0
+                    state.delta.spared = state.delta.absent
+                    state.delta.absent = {}
+                end if
+            end if
             if not JfSnapApplyDelta(state)
                 return { kind: "rewalk" }
             end if
@@ -998,6 +1014,9 @@ function JfSnapOnHidden(state as object, value as dynamic) as object
     if type(value) = "roAssociativeArray"
         if JfSame(value.id, asked)
             state.series.push(value)
+            if state.delta <> invalid
+                state.delta.found = state.delta.found + 1
+            end if
         end if
     else if value <> invalid
         return JfSnapFail(JfFail("NotJellyfin"))
