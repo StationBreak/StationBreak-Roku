@@ -249,6 +249,45 @@ async function renderPiece(browser, name, width, height, svg) {
     });
     await page.close();
   }
+  // His other faces (StanScenes.kt standby, StanPoses.kt shrugging): his screen alone, 144 x 136 at 1.72 times, with other eyes. Looking out from the aerial, and five places from
+  // side to side with no signal.
+  const eyes = (px, py) =>
+    [-58, 2]
+      .map(
+        (x) =>
+          `<ellipse cx="${x}" cy="-14" rx="12" ry="16" fill="#F3EEE3"/><circle cx="${x + px}" cy="${-14 + py}" r="6" fill="#1C1B19"/>`,
+      )
+      .join("");
+  const stroke = (d, width) =>
+    `<path d="${d}" fill="none" stroke="#F3EEE3" stroke-width="${width}" stroke-linecap="round"/>`;
+  const faces = [
+    [
+      "tuning0",
+      eyes(0, 1) +
+        stroke("M-52 18 Q-28 44 -4 18", 7) +
+        '<circle cx="-86" cy="12" r="9" fill="#E8642C"/><circle cx="30" cy="12" r="9" fill="#E8642C"/>',
+    ],
+    ...[-6, -3, 0, 3, 6].map((px, i) => [
+      `no-signal${i}`,
+      eyes(px, 0) +
+        stroke("M-72 -42 L-46 -46", 6) +
+        stroke("M-10 -52 L16 -42", 6) +
+        stroke("M-46 32 L-12 26", 7),
+    ]),
+  ];
+  for (const [name, face] of faces) {
+    const page = await browser.newPage({
+      viewport: { width: 248, height: 234 },
+    });
+    await page.setContent(
+      `<style>body{margin:0}svg{display:block}</style><svg width="248" height="234" viewBox="-100 -70 144 136" preserveAspectRatio="none"><rect x="-100" y="-70" width="144" height="136" rx="30" fill="#1C1B19"/>${face}</svg>`,
+    );
+    await page.screenshot({
+      path: path.join(out, `face-${name}.png`),
+      omitBackground: true,
+    });
+    await page.close();
+  }
   // The static on his screen as Fire makes it (StanNoise.kt: 48 x 45 warm greys, 40 to 240, drawn with hard pixels), cut to the screen's shape (144 x 136 with 30 corners, 1.72
   // times), and again turned 7 degrees for a Stan in trouble. Four of Fire's six frames, from a fixed seed.
   for (let i = 0; i < 4; i++) {
