@@ -16,7 +16,7 @@ function GuideOverlayColours() as object
         scrimLeft: "page/F4", scrimTop: "page/F4", scrimRight: "page/F4", scrimBottom: "page/F4", frameTop: "text/80", frameBottom: "text/80",
         frameLeft: "text/80", frameRight: "text/80", channelLine: "secondary", bandDot: "secondary", bandFlag: "secondary", clock: "secondary", detailTitle: "text", detailSubtitle: "text",
         progressTrack: "track", progressFill: "accent", nowLabel: "accent", detailMeta: "secondary", detailTime: "accent", timeStart: "secondary", timeLeft: "secondary",
-        timeEnd: "secondary", detailOverview: "secondary", menuSheet: "sheet", menuEdge: "sheetLine", aboutRing: "accent", aboutChip: "sheet", aboutLabel: "text",
+        timeEnd: "secondary", detailOverview: "secondary", holdsHours: "secondary", holdsList: "text", menuSheet: "sheet", menuEdge: "sheetLine", aboutRing: "accent", aboutChip: "sheet", aboutLabel: "text",
         channelsRing: "accent", channelsChip: "sheet", channelsLabel: "text", librariesRing: "accent", librariesChip: "sheet", librariesLabel: "text",
         settingsRing: "accent", settingsChip: "sheet", settingsLabel: "text", channelChangeRing: "accent", channelChangeChip: "sheet", channelChangeLabel: "text",
         updateRing: "accent", updateChip: "sheet", updateLabel: "text", userGuideRing: "accent", userGuideChip: "sheet", userGuideLabel: "text",
@@ -64,6 +64,8 @@ sub init()
     m.timeLeft = m.top.findNode("timeLeft")
     m.timeEnd = m.top.findNode("timeEnd")
     m.detailOverview = m.top.findNode("detailOverview")
+    m.holdsHours = m.top.findNode("holdsHours")
+    m.holdsList = m.top.findNode("holdsList")
     m.syncLineLabel = m.top.findNode("syncLineLabel")
     m.channelsRing = m.top.findNode("channelsRing")
     m.channelsChip = m.top.findNode("channelsChip")
@@ -643,6 +645,15 @@ sub placeChannelMark(model as object, state as object, details as object)
         m.channelMark.initials = markText(boxRow.lookup("initials"))
     end if
     m.channelMark.visible = boxRow <> invalid
+    ' Fire's channel box says what the channel holds; a programme's details, and a channel that airs nothing, say nothing.
+    holds = invalid
+    if boxRow <> invalid then holds = ChannelHoldingsText(boxRow.lookup("holds"))
+    m.holdsHours.text = ""
+    m.holdsList.text = ""
+    if holds <> invalid
+        m.holdsHours.text = holds.hours
+        m.holdsList.text = holds.list
+    end if
     lines = GuideDetailLines(shift)
     m.channelLine.translation = [lines.channelLine.x, m.channelLine.translation[1]]
     ' Kept for the band flag, which frees the label's width to measure its text.

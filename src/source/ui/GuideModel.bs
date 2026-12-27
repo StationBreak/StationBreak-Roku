@@ -407,6 +407,7 @@ function GuideBuildModel(lineup as object, nowMs as double, spanMs as double) as
                 identity: channel.lookup("identity"),
                 markKey: MarkKeyOfChannel(channel),
                 initials: "",
+                holds: channel.lookup("holds"),
                 cells: GuideCellsOf(channel, items, origin, windowEnd)
             }
             position = rows.count()

@@ -2469,6 +2469,7 @@ section("4n9 channels model", () => {
         path.join(staging, "ui", "ChannelMarks.brs"),
         path.join(staging, "ui", "ChannelsModel.brs"),
         path.join(staging, "ui", "ChannelsWindow.brs"),
+        path.join(staging, "ui", "HoldingsText.brs"),
         path.join(root, "tests", "channelsmodel.test.brs"),
       ],
       { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
@@ -5454,6 +5455,19 @@ section("6 demo lineup", () => {
 
 section("6b guide model", () => {
   runUiTest("guide model", "guidemodel.test.brs", 474);
+  // The scene and the guide overlay can't run headless: pin the two places `holds` passes through them.
+  const scenePart = (name) =>
+    fs.readFileSync(path.join(root, "src", "components", name), "utf-8");
+  record(
+    "what a channel holds reaches the About sheet and the guide's channel box",
+    /built\.channels\.push\(\{[^}]*holds: channel\.lookup\("holds"\)/.test(
+      scenePart("LiveScene.bs"),
+    ) &&
+      /ChannelHoldingsText\(boxRow\.lookup\("holds"\)\)/.test(
+        scenePart("GuideOverlay.bs"),
+      ),
+    "holds is dropped on the way to a screen",
+  );
   // GuideBandOf repeats three of Recipe.bs's ranges (the guide's components do not load it): they must stay the same.
   const read = (...parts) =>
     fs.readFileSync(path.join(root, "src", "source", ...parts), "utf-8");
@@ -9301,7 +9315,7 @@ section("6q component script closure", () => {
   );
   record(
     "only the About sheet names where Back goes; a confirm question keeps Back  Cancel",
-    /lines = invalid\s+back = invalid\s+if panel\.kind = "about"[\s\S]*back = ChannelPropertiesBackText\(ChannelsIsTrue\(screen\.lookup\("fromGuide"\)\)\)\s+end if[\s\S]*back: back \}/.test(
+    /lines = invalid\s+holds = invalid\s+back = invalid\s+if panel\.kind = "about"[\s\S]*back = ChannelPropertiesBackText\(ChannelsIsTrue\(screen\.lookup\("fromGuide"\)\)\)\s+end if[\s\S]*back: back \}/.test(
       strip("ChannelsTask.bs"),
     ) &&
       /back = view\.panel\.lookup\("back"\)\s+if back = invalid then back = "Back  Cancel"\s+m\.hints\.text = "OK  Choose     " \+ back/.test(

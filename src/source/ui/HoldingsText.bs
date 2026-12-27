@@ -1,0 +1,36 @@
+' What a channel holds, as words (Fire's ChannelHoldings and ChannelHoldingsLines.kt). Pure.
+
+' { hours: "31 hours of programmes (about 1 day...)  ...", list: "Home to: A, B + 2 more" } from a built channel's `holds`
+' (LineupFromSnapshotHolds), or invalid when it airs nothing. Hours to the nearest one, never under one; days from two up.
+function ChannelHoldingsText(holds as dynamic) as dynamic
+    if holds = invalid then return invalid
+    hours = int((holds.ms + 1800000#) / 3600000#)
+    if hours < 1 then hours = 1
+    line = ChannelHoldingsCount(hours, "hour") + " of programmes"
+    days = hours \ 24
+    if days >= 2 then line = line + " (about " + days.toStr() + " days)"
+    line = line + "  " + Chr(183) + "  " + ChannelHoldingsCount(holds.titles, "title")
+    label = "Mostly:"
+    titles = holds.top
+    total = holds.titles
+    if holds.homes.titles > 0
+        label = "Home to:"
+        titles = holds.homes.top
+        total = holds.homes.titles
+    end if
+    names = []
+    for each title in titles
+        names.push(title.name)
+    end for
+    list = ""
+    if names.count() > 0
+        list = label + " " + names.join(", ")
+        if total > names.count() then list = list + " + " + (total - names.count()).toStr() + " more"
+    end if
+    return { hours: line, list: list }
+end function
+
+function ChannelHoldingsCount(count as integer, noun as string) as string
+    if count <> 1 then noun = noun + "s"
+    return count.toStr() + " " + noun
+end function

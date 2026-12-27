@@ -2535,7 +2535,7 @@ sub openChannels(aboutId as string)
     stopPeekTask()
     built = { channels: [], shelf: {} }
     for each channel in m.lineup.channels
-        built.channels.push({ id: channel.id, number: channel.number, name: channel.name, hidden: channel.hidden })
+        built.channels.push({ id: channel.id, number: channel.number, name: channel.name, hidden: channel.hidden, holds: channel.lookup("holds") })
     end for
     shelf = m.lineup.lookup("shelf")
     if type(shelf) = "roAssociativeArray"
