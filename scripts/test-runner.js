@@ -5459,6 +5459,22 @@ section("6b guide model", () => {
   const scenePart = (name) =>
     fs.readFileSync(path.join(root, "src", "components", name), "utf-8");
   record(
+    "the Up next banner goes over a break and a trouble card, holds until the programme, and goes with a new stream",
+    /showChannelOffAir\(\)\s+end if\s+showUpNextBanner\(\)/.test(
+      scenePart("LiveScene.bs"),
+    ) &&
+      /showChannelTrouble\(\)\s+showUpNextBanner\(\)/.test(
+        scenePart("LiveScene.bs"),
+      ) &&
+      /if m\.banner\.info\.label = GuideUpNextLabel\(\) then m\.banner\.visible = false/.test(
+        scenePart("LiveScene.bs"),
+      ) &&
+      /m\.flag\.text = GuideUpNextLabel\(\)\) and info\.doesExist\("holdMs"\)/.test(
+        scenePart("ChannelBanner.bs"),
+      ),
+    "the Up next banner is not shown, not held or not removed",
+  );
+  record(
     "what a channel holds reaches the About sheet and the guide's channel box",
     /built\.channels\.push\(\{[^}]*holds: channel\.lookup\("holds"\)/.test(
       scenePart("LiveScene.bs"),

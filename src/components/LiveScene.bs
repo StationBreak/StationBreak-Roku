@@ -1075,6 +1075,14 @@ sub bannerPictureUp()
     bannerTuneOver()
 end sub
 
+' The next programme over a card that waits for it (Fire's Ident and TechnicalDifficulties states): the banner stays until a stream or another banner
+' replaces it. None for a channel with nothing further today, whose card already names it.
+sub showUpNextBanner()
+    if m.guideOpen or m.channel = invalid then return
+    info = GuideUpNextBanner(m.lineup, m.channel, sittingNowMs(), m.offsetMinutes)
+    if info <> invalid then m.banner.info = info
+end sub
+
 ' The tune is over, with a picture or without one (a slate, a break, a dead stream): "Tuning in" becomes "Now".
 sub bannerTuneOver()
     if not m.banner.visible then return
@@ -1449,6 +1457,10 @@ end function
 sub stopStream()
     ' The info is of the programme that was playing: it goes with the stream (a block change, a tune, a dead program, sign-out).
     closeInfo()
+    ' "Up next" belongs to the card a new stream (or a stop) takes away.
+    if m.banner.visible and m.banner.info <> invalid
+        if m.banner.info.label = GuideUpNextLabel() then m.banner.visible = false
+    end if
     m.pauseOnPlay = false
     ' Every route off a paused place goes through here (a block change, a dead program's move-on, a hold or gone card, a retry, a flip's tune, sign-out): a place THIS process saved or restored goes with the stream. A cold launch has none yet
     ' (the library load stops the stream before the launch plan reads the slot), and leaving the app keeps it (PausedPlaceStopClears).
@@ -1933,6 +1945,7 @@ sub airNow(playing as dynamic, tuning as boolean)
         m.air = invalid
         showChannelOffAir()
     end if
+    showUpNextBanner()
     ' A hold, a station break or off air is where the home screen rests when the viewer tunes into one: the scene is rendered (the
     ' beacon must not wait for the block to end, and "off air" may never reach a picture).
     m.top.rendered = true
@@ -2080,6 +2093,7 @@ sub playDead(nowMs as double)
     plan.channelId = m.channel.id
     m.deadPlan = plan
     showChannelTrouble()
+    showUpNextBanner()
     m.deadTimer.duration = PlaybackSlateHoldMs() / 1000#
     m.deadTimer.control = "start"
     ' More than 30 minutes left: Fire fills the block with stand-ins. The pick is asked now, while the slate and the card show.

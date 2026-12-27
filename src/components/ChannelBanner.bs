@@ -63,9 +63,9 @@ sub onInfo()
     m.measureTimer.control = "stop"
     m.measureTimer.control = "start"
     m.hideTimer.control = "stop"
-    ' "Tuning in" waits for the picture; the linger starts when the scene relabels it.
+    ' "Tuning in" waits for the picture (the linger starts when the scene relabels it); "Up next" stays with its card.
     holdMs = GuideBannerLingerMs()
-    if m.flag.text = GuideTuningInLabel() and info.doesExist("holdMs") then holdMs = info.holdMs
+    if (m.flag.text = GuideTuningInLabel() or m.flag.text = GuideUpNextLabel()) and info.doesExist("holdMs") then holdMs = info.holdMs
     m.hideTimer.duration = holdMs / 1000#
     m.hideTimer.control = "start"
 end sub

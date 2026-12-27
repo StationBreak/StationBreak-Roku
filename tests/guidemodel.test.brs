@@ -827,6 +827,11 @@ sub main()
     halfway = channelOf("half", 1, base, [[1320, 1380, 1], [1380, 1440, 2]])
     halfBanner = GuideBannerFor(lineupOf(base, now, [halfway]), halfway, base + minutes(1350), -300)
     check("banner: progress at the halfway point", halfBanner.progress = 0.5)
+    gapped = channelOf("gap", 1, base, [[1320, 1350, 1], [1380, 1410, 2]])
+    coming = GuideUpNextBanner(lineupOf(base, now, [gapped]), gapped, base + minutes(1360), -300)
+    check("up next: the programme after the break, with its slot and no minutes or progress", coming.label = "UP NEXT" and coming.title = "Synthetic Show" and coming.rangeText = GuideRangeText(base + minutes(1380), base + minutes(1410), -300) and coming.minutesLeft = "" and coming.progress = 0 and coming.nextText = "")
+    check("up next: held until it begins", coming.holdMs = minutes(20))
+    check("up next: nothing further, no banner", GuideUpNextBanner(lineupOf(base, now, [gapped]), gapped, base + minutes(1390), -300) = invalid)
     check("banner: the next programme and its start", halfBanner.nextText = "Up next: Synthetic Show at 11:00 PM")
     ' Fire's bannerFor passes every airing's slot unchanged and the banner always draws the slot, the minutes and the progress bar (BannerStrip / MetaLine / ProgressLine have no slate or break case); it titles only a programme with its info
     ' (titleOf(null) is null), so a slate, a station break and a removed programme have no banner title.

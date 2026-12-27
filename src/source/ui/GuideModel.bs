@@ -1718,6 +1718,35 @@ function GuideTuningInLabel() as string
     return "TUNING IN"
 end function
 
+function GuideUpNextLabel() as string
+    return "UP NEXT"
+end function
+
+' Fire's "up next" banner over a break or a "Technical difficulties" card (Banners.kt upNext): the next programme of `channel` that begins after `nowMs`
+' and has its info, or invalid when a day ahead holds none. No minutes left and no progress: it has not begun. `holdMs` keeps it up until it does.
+function GuideUpNextBanner(lineup as object, channel as object, nowMs as double, utcOffsetMinutes as integer) as dynamic
+    items = {}
+    if type(lineup.items) = "roAssociativeArray"
+        items = lineup.items
+    end if
+    for each cell in GuideCellsOf(channel, items, nowMs, nowMs + GuideDayMs())
+        if cell.kind = "program" and cell.startMs > nowMs and items.lookup(cell.itemId) <> invalid
+            banner = GuideBannerFor(lineup, channel, nowMs, utcOffsetMinutes)
+            banner.label = GuideUpNextLabel()
+            banner.title = cell.title
+            banner.subtitle = GuideBannerSubtitle(items[cell.itemId])
+            banner.rangeText = GuideRangeText(cell.startMs, cell.endMs, utcOffsetMinutes)
+            banner.joinedText = ""
+            banner.minutesLeft = ""
+            banner.progress = 0#
+            banner.nextText = ""
+            banner.holdMs = cell.startMs - nowMs
+            return banner
+        end if
+    end for
+    return invalid
+end function
+
 ' `info` with "Tuning in" turned to "Now", or invalid when it says something else.
 function GuideBannerPictureUp(info as dynamic) as dynamic
     if info = invalid then return invalid
