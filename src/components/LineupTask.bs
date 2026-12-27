@@ -111,8 +111,10 @@ sub build()
             fresh = StandInPoolStoreNew()
             ' Debug builds: ms:task:engine is the whole LineupFromSnapshot call (its phases are ms:lineup:* from inside it, read off this task's clock).
             engineClock = CreateObject("roTimespan")
-            ' What these inputs gave before (LineupKept.bs): the planner is not run again today, nor the kept pools evaluated. Only a real library has a fingerprint.
+            ' What these inputs gave before (LineupKept.bs): the planner is not run again today, nor, while the library is the same, the kept pools evaluated.
+            ' Only a real library has a fingerprint.
             fingerprint = invalid
+            context = invalid
             keptSection = invalid
             known = invalid
             knownPools = invalid
@@ -123,12 +125,15 @@ sub build()
                 fingerprint = LineupKeptFingerprint(SnapshotCacheDeviceIo(), snapshot.contentDigest, version, serverId, choicesUserId(source), offset, ViewerChoicesEncode(choices) + customText, household)
                 if fingerprint <> invalid
                     keptSection = CreateObject("roRegistrySection", LineupKeptSectionName())
-                    known = LineupKeptRead(keptSection, fingerprint, day)
+                    ' The same inputs but for the library's content: today's channels hold through a library change.
+                    context = LineupKeptFingerprint(SnapshotCacheDeviceIo(), "context", version, serverId, choicesUserId(source), offset, ViewerChoicesEncode(choices) + customText, household)
+                    known = LineupKeptRead(keptSection, fingerprint, context, day)
                     knownPools = LineupKeptPoolsRead(SnapshotCacheDeviceIo(), fingerprint)
                     ' Debug builds: which of the two was kept for these inputs (#259).
                     keptWord = "miss"
                     if known <> invalid
                         keptWord = "hit"
+                        if known.held then keptWord = "held"
                     end if
                     JfDebugTrace("lineup:kept", { reason: keptWord }, invalid)
                     keptWord = "miss"
@@ -170,7 +175,7 @@ sub build()
             end if
             if made.ok
                 if fingerprint <> invalid
-                    LineupKeptWrite(keptSection, CreateObject("roRegistry"), fingerprint, day, made.value.plan)
+                    LineupKeptWrite(keptSection, CreateObject("roRegistry"), fingerprint, context, day, made.value.plan)
                     if pools <> invalid
                         LineupKeptPoolsWrite(SnapshotCacheDeviceIo(), fingerprint, pools)
                     end if
