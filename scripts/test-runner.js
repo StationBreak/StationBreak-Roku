@@ -9514,6 +9514,13 @@ section("6q component script closure", () => {
   const panelNode = (id) =>
     new RegExp(`<[A-Za-z]+ id="${id}"[^>]*>`).exec(panelXml);
   record(
+    "the station bug leads the panel's channel line only: hidden on the channel box and an empty panel, the paper icon in Light",
+    /bug = boxRow = invalid and details\.channelLine <> ""\s+m\.bugInk\.visible = bug and m\.theme <> "light"\s+m\.bugPaper\.visible = bug and m\.theme = "light"\s+m\.bugWord\.visible = bug/.test(
+      panelCode,
+    ),
+    "GuideOverlay.bs does not show and hide the station bug by the panel's state and theme",
+  );
+  record(
     "the guide panel draws NOW before the facts on air, the bar only when the fields say so (clamped), and the three times from GuideDetailsFor, which is given the playing channel",
     /GuideDetailsFor\(model, state\.focus, nowMs, offset, m\.top\.playingChannelId\)/.test(
       panelCode,
