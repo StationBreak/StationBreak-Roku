@@ -1816,12 +1816,18 @@ function GuideBannerFor(lineup as object, channel as object, nowMs as double, ut
         if banner.nextText = ""
             if cell.startMs >= onAir.endMs
                 if cell.kind = "program"
-                    banner.nextText = "Up next: " + cell.title + " at " + GuideClockText(cell.startMs, utcOffsetMinutes)
+                    banner.nextText = "Up next: " + GuideNextTitle(cell.title) + " at " + GuideClockText(cell.startMs, utcOffsetMinutes)
                 end if
             end if
         end if
     end for
     return banner
+end function
+
+' The "Up next" line's title, cut so the time after it stays inside the banner's two lines (Fire's BannerText.fitTitle, by character count).
+function GuideNextTitle(title as string) as string
+    if len(title) <= 56 then return title
+    return left(title, 55).trim() + Chr(8230)
 end function
 
 ' `banner` (the dead block's, from GuideBannerFor) as Fire's banner for the stand-in covering it (DeadItems.kt fillIn): "Programme change", with the piece's own title, slot, joined time and progress;
