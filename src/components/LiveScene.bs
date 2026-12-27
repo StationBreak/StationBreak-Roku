@@ -346,8 +346,10 @@ sub onLineup(event as object)
         showRestStan("noChannels", invalid, "OK to try again", "StationBreak", "Your library could not be turned into channels. Press OK to try again")
         return
     end if
-    m.lineup = result.lineup
-    m.model = result.model
+    ' Family Mode (#264) keeps the channels above its cap out of everything the viewer can reach.
+    familyRecord = FamilyLockRead(CreateObject("roRegistrySection", FamilyLockSectionName()))
+    m.lineup = FamilyShownLineup(result.lineup, familyRecord)
+    m.model = FamilyShownModel(result.model, familyRecord)
     m.lineupAccount = result.lookup("account")
     m.order = GuideFlipOrder(m.lineup)
     traceChannels = invalid
