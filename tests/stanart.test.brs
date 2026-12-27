@@ -37,7 +37,13 @@ sub main()
     m.total = 0
     m.failed = 0
     m.top = fakeNode()
-    m.top.nodes = { signOff: fakeNode(), clock: fakeNode(), clockTick: fakeNode(), blocks: fakeNode(), blockTick: fakeNode(), figure: fakeNode(), stan: fakeNode(), sway: fakeNode(), stanPath: fakeNode(), stanTurn: fakeNode(), stanSquash: fakeNode(), zs: fakeNode(), drift: fakeNode(), twinkle: fakeNode() }
+    m.top.nodes = { signOff: fakeNode(), clock: fakeNode(), clockTick: fakeNode(), blocks: fakeNode(), blockTick: fakeNode(), figure: fakeNode(), stan: fakeNode(), sway: fakeNode(), stanPath: fakeNode(), stanTurn: fakeNode(), stanSquash: fakeNode(), fizz: fakeNode(), sparkle: fakeNode(), smoke: fakeNode(), zs: fakeNode(), drift: fakeNode(), twinkle: fakeNode() }
+    for each name in ["spark0", "spark1", "spark2", "spark3", "puff0", "puff1", "puff2"]
+        m.top.nodes[name] = fakeNode()
+        for each part in ["Path", "Size", "Fade"]
+            m.top.nodes[name + part] = fakeNode()
+        end for
+    end for
     for i = 0 to 4
         m.top.nodes["star" + i.toStr()] = fakeNode()
         m.top.nodes["star" + i.toStr() + "Fade"] = fakeNode()
@@ -67,6 +73,9 @@ sub main()
     m.figure = { visible: false }
     m.stan = { uri: "" }
     m.sway = { control: "" }
+    m.fizz = { visible: false }
+    m.sparkle = { control: "" }
+    m.smoke = { control: "" }
     m.zs = { visible: false }
     m.drift = { control: "" }
     m.twinkle = { control: "" }
@@ -103,6 +112,16 @@ sub main()
     onFrame()
     check("another picture has no blocks", not m.blocks.visible and m.blockTick.control = "stop")
     check("he changes with the picture, and its movement", m.stan.uri = "pkg:/images/stan/off-air-stan.png" and abs(m.sway.duration - 4.1888) < 0.001 and m.stan.scaleRotateCenter[1] = 606)
+    check("a sleeper has no sparks or smoke", not m.fizz.visible and m.sparkle.control = "stop" and m.smoke.control = "stop")
+    m.top.art = "difficulties"
+    onFrame()
+    check("in trouble the sparks twinkle and the smoke rises", m.fizz.visible and m.sparkle.control = "start" and m.smoke.control = "start")
+    puff = StanPuff(1)
+    check("a puff thins to nothing, then starts again at once", puff.keys.count() = 14 and puff.fades[8] = 0 and abs(puff.fades[9] - 0.5) < 0.001 and puff.keys[9] > puff.keys[8])
+    first = StanPuff(0)
+    check("the first ends the loop thinned out", first.keys.count() = 13 and first.fades[12] = 0 and abs(first.fades[0] - 0.5) < 0.001)
+    m.top.art = "off-air"
+    onFrame()
     check("off air the Zs drift", m.zs.visible and m.drift.control = "start")
     check("and the stars twinkle", m.twinkle.control = "start")
     frame(true, 640)

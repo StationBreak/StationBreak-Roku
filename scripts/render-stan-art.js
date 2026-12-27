@@ -45,6 +45,13 @@ function withoutStars(svg) {
   );
 }
 
+// The sparks twinkle and the smoke rises off a Stan in trouble, so the channel draws them too (StanArt): the four stars around him and the three fading puffs.
+function withoutSparks(svg) {
+  return svg
+    .replace(/<path d="M(-196 -172|196 -126|150 -220|-150 108) [^>]*\/>/g, "")
+    .replace(/<circle\b[^>]*fill="#CFCBC2" opacity="[^"]*"[^>]*\/>/g, "");
+}
+
 // The standby blocks count up, so the channel draws them (StanArt): the seven 30 x 30 squares come out of the picture.
 function withoutBlocks(svg) {
   return svg.replace(/<rect\b[^>]*\bwidth="30" height="30"[^>]*\/>/g, "");
@@ -86,7 +93,12 @@ async function renderFigure(browser, css, art, file) {
         ),
       ),
     );
-    const whole = screen === "off-air" ? withoutStars(withoutZs(art)) : art;
+    const whole =
+      screen === "off-air"
+        ? withoutStars(withoutZs(art))
+        : screen === "difficulties"
+          ? withoutSparks(art)
+          : art;
     await renderFigure(
       browser,
       css,
@@ -154,6 +166,28 @@ async function renderFigure(browser, css, art, file) {
     );
     await page.screenshot({
       path: path.join(out, "star.png"),
+      omitBackground: true,
+    });
+    await page.close();
+  }
+  // One spark at twice the largest one's size, and one puff of smoke at its widest.
+  for (const [name, size, box, shape] of [
+    [
+      "spark",
+      88,
+      "-25 -25 50 50",
+      '<path d="M0 -25 L7 -7 L25 0 L7 7 L0 25 L-7 7 L-25 0 L-7 -7 Z" fill="#E8642C"/>',
+    ],
+    ["puff", 104, "-30 -30 60 60", '<circle r="30" fill="#CFCBC2"/>'],
+  ]) {
+    const page = await browser.newPage({
+      viewport: { width: size, height: size },
+    });
+    await page.setContent(
+      `<style>body{margin:0}svg{display:block}</style><svg width="${size}" height="${size}" viewBox="${box}">${shape}</svg>`,
+    );
+    await page.screenshot({
+      path: path.join(out, `${name}.png`),
       omitBackground: true,
     });
     await page.close();

@@ -19,6 +19,30 @@ sub init()
     m.sway = m.top.findNode("sway")
     m.swaying = ""
     m.swayParts = [m.top.findNode("stanPath"), m.top.findNode("stanTurn"), m.top.findNode("stanSquash")]
+    m.fizz = m.top.findNode("fizz")
+    m.sparkle = m.top.findNode("sparkle")
+    m.smoke = m.top.findNode("smoke")
+    for each kind in [["spark", 4, 88], ["puff", 3, 104]]
+        for i = 0 to kind[1] - 1
+            name = kind[0] + i.toStr()
+            node = m.top.findNode(name)
+            node.uri = "pkg:/images/stan/" + kind[0] + ".png"
+            node.width = kind[2]
+            node.height = kind[2]
+            ' Scaled about its middle, so the middle stays on its path.
+            node.scaleRotateCenter = [kind[2] / 2, kind[2] / 2]
+            if kind[0] = "spark"
+                path = StanSpark(i)
+            else
+                path = StanPuff(i)
+            end if
+            for each part in [["Path", path.places], ["Size", path.scales], ["Fade", path.fades]]
+                field = m.top.findNode(name + part[0])
+                field.key = path.keys
+                field.keyValue = part[1]
+            end for
+        end for
+    end for
     m.zs = m.top.findNode("zs")
     m.drift = m.top.findNode("drift")
     m.drifting = false
@@ -74,6 +98,14 @@ sub move()
     m.swaying = art
     m.figure.visible = art <> ""
     m.sway.control = "stop"
+    fizzing = art = "difficulties"
+    m.fizz.visible = fizzing
+    control = "stop"
+    if fizzing
+        control = "start"
+    end if
+    m.sparkle.control = control
+    m.smoke.control = control
     if art = ""
         return
     end if
@@ -207,7 +239,7 @@ function StanSway(art as string) as object
             tall = 1 + 0.014 * sin(a)
             dy = -(tall - 1) * 230
         else
-            ' Fire shakes at 23 rad/s and rocks at 5: 25 closes the loop.
+            ' Fire shakes at 23 rad/s and rocks at 5: the shake is rounded to 25 so the loop closes.
             dx = 1.5 * sin(5 * a)
             turn = -2.5 * sin(a) * pi / 180
         end if
@@ -218,3 +250,51 @@ function StanSway(art as string) as object
     end for
     return sway
 end function
+
+' A point given in Stan's own units on the trouble screen (StanScenes.kt trouble: at (560, 580), turned -7 degrees, 1.72 times), as the top left of a square picture of side `side` whose middle is
+' there, in his picture's pixels (at 150, 0).
+function StanTroublePlace(x as float, y as float, side as integer) as object
+    a = -7 * 3.14159265 / 180
+    return [560 + 1.72 * (cos(a) * x - sin(a) * y) - 150 - side / 2, 580 + 1.72 * (sin(a) * x + cos(a) * y) - side / 2]
+end function
+
+' One spark (0 to 3) over one turn of Fire's sine at 4 rad/s, 1.7 radians after the one before: it swells and brightens. { keys, places, scales, fades }.
+function StanSpark(index as integer) as object
+    spark = [[-196, -150, 22], [196, -110, 16], [150, -208, 12], [-150, 120, 12]][index]
+    path = { keys: [], places: [], scales: [], fades: [] }
+    for k = 0 to 12
+        swell = sin(2 * 3.14159265 * k / 12 + index * 1.7)
+        ' The picture's star reaches its edges: radius 44.
+        size = spark[2] * (0.85 + 0.3 * swell) * 1.72 / 44
+        path.keys.push(k / 12)
+        path.places.push(StanTroublePlace(spark[0], spark[1], 88))
+        path.scales.push([size, size])
+        path.fades.push(0.6 + 0.4 * swell)
+    end for
+    return path
+end function
+
+' One puff (0 to 2) rising off his bent ear over 2.4 s, a third of the way after the one before: it sways, grows and thins. At its end it has a second key just after, so it jumps back unseen.
+' { keys, places, scales, fades }.
+function StanPuff(index as integer) as object
+    path = { keys: [], places: [], scales: [], fades: [] }
+    for k = 0 to 12
+        at = k + index * 4
+        if at > 12
+            at = at - 12
+        end if
+        StanPuffKey(path, k / 12, at / 12)
+        if at = 12 and k < 12
+            StanPuffKey(path, k / 12 + 0.0001, 0)
+        end if
+    end for
+    return path
+end function
+
+sub StanPuffKey(path as object, key as float, phase as float)
+    size = (12 + phase * 18) * 1.72 / 52
+    path.keys.push(key)
+    path.places.push(StanTroublePlace(92 + 10 * sin(phase * 6), -214 - phase * 90, 104))
+    path.scales.push([size, size])
+    path.fades.push(0.5 * (1 - phase))
+end sub
