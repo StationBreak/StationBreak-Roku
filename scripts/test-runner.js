@@ -10204,6 +10204,7 @@ const sectionWeights = {
   "4b strict json bytes": 2,
   "4c rules vocabulary": 1,
   "4s library choice rules": 1,
+  "4sf family lock": 1,
   "4t library picker model": 1,
   "4u library router": 1,
   "4w sync screen": 1,
