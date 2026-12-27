@@ -635,7 +635,7 @@ function JfSnapApplyDelta(state as object) as boolean
     changedSeries = []
     changedSeries.append(state.delta.series)
     changedSeries.append(state.series)
-    applied = SnapshotDeltaApply({ items: items, series: series }, { itemIds: state.delta.itemIds, seriesIds: state.delta.seriesIds, items: JfSnapUniqueById(state.delta.items), series: changedSeries, collections: state.collections })
+    applied = SnapshotDeltaApply({ items: items, series: series }, { itemIds: state.delta.itemIds, seriesIds: state.delta.seriesIds, items: JfSnapUniqueById(state.delta.items), series: changedSeries, collections: JfSnapUniqueById(state.collections) })
     if not applied.ok
         return false
     end if

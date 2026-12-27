@@ -348,6 +348,10 @@ sub collectionListingTests()
     world(library, [{ id: one.id, members: [] }, two], {})
     r = walkDelta(whole.raw)
     check("members: empty twice is believed", sameSnapshot(r, walk(sessionOf())))
+
+    world(library, [one, two, one], {})
+    r = walkDelta(whole.raw)
+    check("listing: a collection listed twice is held once", sameSnapshot(r, whole))
 end sub
 
 ' A library the server is still scanning changes length under the walk; that is not a failed sync (as Fire).
