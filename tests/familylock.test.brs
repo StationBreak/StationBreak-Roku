@@ -100,5 +100,18 @@ sub Main()
     }
     FamilyCheckThat(FamilyPinHash(digest, "salt", "1234") = "sha256 salt:1234", "the PIN is hashed with its salt")
 
+    lock = FamilyRecordDefault()
+    lineup = { channels: [{ id: "a", number: 5, hidden: invalid }, { id: "b", number: 40, hidden: invalid }, { id: "c", number: 120, hidden: invalid }, { id: "d", number: 7, hidden: "EmptyToday" }], items: {} }
+    model = { originMs: 1#, rows: [{ channelId: "a", number: 5 }, { channelId: "b", number: 40 }, { channelId: "c", number: 120 }] }
+    FamilyCheckThat(FamilyShownLineup(lineup, lock).channels[1].hidden = invalid and FamilyShownModel(model, lock).rows.count() = 3, "with the lock off nothing is filtered")
+    lock.on = true
+    lock.cap = "kids"
+    shown = FamilyShownLineup(lineup, lock).channels
+    FamilyCheckThat(shown[0].hidden = invalid and shown[1].hidden = invalid and shown[2].hidden = "FamilyLock" and shown[3].hidden = "EmptyToday" and lineup.channels[2].hidden = invalid, "channels above the cap are hidden in a copy, others keep their reason")
+    lock.cap = "tots"
+    rows = FamilyShownModel(model, lock).rows
+    FamilyCheckThat(rows.count() = 1 and rows[0].channelId = "a" and model.rows.count() = 3, "the guide keeps only the rows within the cap")
+    FamilyCheckThat(FamilyShownLineup(invalid, lock) = invalid and FamilyShownModel(invalid, lock) = invalid, "no lineup, nothing to filter")
+
     print "DONE " + str(m.passed + m.failed).trim() + " checks, " + str(m.failed).trim() + " failed"
 end sub

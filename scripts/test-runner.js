@@ -2728,9 +2728,14 @@ jellyfinSection(
 jellyfinSection(
   "4sf family lock",
   "family lock",
-  ["platform/RegistryBudget", "app/FamilyLock", "platform/FamilyLockStore"],
+  [
+    "platform/RegistryBudget",
+    "ui/ChannelMarks",
+    "app/FamilyLock",
+    "platform/FamilyLockStore",
+  ],
   "familylock.test.brs",
-  22,
+  26,
 );
 
 // 4t. The library picker model (Roku item 3, slice 4): ui/LibraryPicker.bs, pure, over the library rules and the store's reason words.

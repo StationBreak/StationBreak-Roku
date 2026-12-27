@@ -1,6 +1,7 @@
 ' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
 
 ' Family Mode's rules (#264; Fire core/domain/.../kids/KidsLock.kt and PinKidsLock.kt). Pure: the caller keeps the record (platform/FamilyLockStore.bs) and passes the clock in.
+' Needs ChannelMarks.bs.
 ' A record is { on, cap ("tots", "kids" or "teens"), salt, hash (both "" while no PIN is set), failures, lockedAt, lockedUntil (epoch seconds, 0 when no lockout runs) }.
 
 function FamilyRecordDefault() as object
@@ -19,6 +20,40 @@ function FamilyAllows(record as object, number as integer) as boolean
     if not record.on then return true
     if number < 1 then return false
     return number <= FamilyCapUpTo(record.cap)
+end function
+
+' The lineup as live TV may use it: while the lock is on, every channel it does not allow is marked hidden ("FamilyLock"), so flipping, links, the last channel and a kept
+' place never land on it. The caller's lineup is not changed.
+function FamilyShownLineup(lineup as dynamic, record as object) as dynamic
+    if not record.on or type(lineup) <> "roAssociativeArray" then return lineup
+    channels = []
+    for each channel in lineup.channels
+        if channel.hidden = invalid and not FamilyAllows(record, MarkNumberOf(channel.number))
+            held = {}
+            held.append(channel)
+            held.hidden = "FamilyLock"
+            channels.push(held)
+        else
+            channels.push(channel)
+        end if
+    end for
+    out = {}
+    out.append(lineup)
+    out.channels = channels
+    return out
+end function
+
+' The guide's model with only the rows the lock allows.
+function FamilyShownModel(model as dynamic, record as object) as dynamic
+    if not record.on or type(model) <> "roAssociativeArray" then return model
+    rows = []
+    for each row in model.rows
+        if FamilyAllows(record, row.number) then rows.push(row)
+    end for
+    out = {}
+    out.append(model)
+    out.rows = rows
+    return out
 end function
 
 ' A PIN is exactly four ASCII digits.
