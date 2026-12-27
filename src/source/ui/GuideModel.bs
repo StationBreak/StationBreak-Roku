@@ -3,7 +3,7 @@
 ' feature/guide (GuideModel.kt, GuideFocus.kt, GuideViewModel.kt `back()`), feature/live (FlipOrder.kt, LiveTimings.kt, Banners.kt) and
 ' spec 17, so it is tested headless (tests/guidemodel.test.brs). The components in src/components only draw what this decides.
 '
-' Needs ChannelMarks.bs.
+' Needs ChannelMarks.bs and ChannelPlays.bs.
 '
 ' The input is the lineup DemoLineup.bs describes (the shape the engine will hand over). Times are milliseconds since the Unix epoch
 ' held as Doubles (whole numbers, exact to 2^53; a real timestamp is about 1.76e12, past 32 bits). Nothing here goes through Int() or
@@ -283,8 +283,8 @@ function GuideBannerSubtitle(info as object) as string
     return GuideEpisodeLine(info)
 end function
 
-' The panel's facts about a programme, as Fire's metaLine: a film's year and the runtime, joined by middle dots ("1984 · 1 h 32 min"),
-' or "" with neither. Fire's genres part is left out: the guide's items hold none.
+' The panel's facts about a programme, as Fire's metaLine: a film's year, the runtime and the first two genres, joined by middle dots
+' ("1984 · 1 h 32 min · Comedy, Crime"), or "" with none. An item with no genres list (the demo lineup's) has no genres part.
 function GuideMetaLine(info as object) as string
     parts = []
     year = info.lookup("year")
@@ -301,6 +301,18 @@ function GuideMetaLine(info as object) as string
         else
             parts.push(hours.toStr() + " h " + rest.toStr() + " min")
         end if
+    end if
+    held = info.lookup("genres")
+    if type(held) = "roArray"
+        genres = []
+        for each genre in held
+            if genres.count() < 2
+                if GuideIsString(genre)
+                    if genre.trim() <> "" then genres.push(genre)
+                end if
+            end if
+        end for
+        if genres.count() > 0 then parts.push(genres.join(", "))
     end if
     return parts.join(" " + Chr(183) + " ")
 end function
@@ -2033,15 +2045,14 @@ end function
 ' The channel box (reference feature/guide/.../ui/ChannelBoxText.kt, #777): with focus on the channel column, the details panel says
 ' who the channel is. A row's identity is { kind ("starter", "custom" or "leftovers"), kid, ceiling (a rating name or invalid),
 ' personality (a starter's catalog line, or invalid) }, or invalid when the lineup does not say (the box then shows the name and what
-' is on). Not ported: a custom channel's line from the properties sheet's "What it plays", and the hours / "Home to:" / "Mostly:"
-' lines (the port has no channel holdings).
+' is on). A custom channel's identity also has its `rules`.
 
 function GuidePlaysLeftovers() as string
-    return "Plays whatever nothing else does"
+    return "Plays what has no channel of its own"
 end function
 
-' The line under the channel's name: a starter's personality without quotation marks, a leftovers channel's "Plays whatever nothing
-' else does", or "" when there is nothing to say.
+' The line under the channel's name (Fire's tagLineOf): a starter's personality without quotation marks, a leftovers channel's one
+' sentence, a custom channel's first "What it plays" row (ui/ChannelPlays.bs; picked titles are counted, not named), or "".
 function GuideTagLine(identity as dynamic) as string
     if type(identity) <> "roAssociativeArray"
         return ""
@@ -2055,6 +2066,10 @@ function GuideTagLine(identity as dynamic) as string
     end if
     if GuideStrEq(identity.lookup("kind"), "leftovers")
         return GuidePlaysLeftovers()
+    end if
+    if GuideStrEq(identity.lookup("kind"), "custom") and identity.lookup("rules") <> invalid
+        rows = ChannelPropertiesPlays(invalid, "custom", identity.lookup("ceiling"), identity.lookup("rules"))
+        if rows.count() > 0 then return rows[0]
     end if
     return ""
 end function

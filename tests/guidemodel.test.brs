@@ -631,7 +631,16 @@ sub main()
     check("column: the hints say OK opens About and Back returns", columnHints.ok = "OK  About this channel" and columnHints.back = "Right  Back to programmes")
 
     check("tag line: a personality without its quotation marks", GuideTagLine(boxA.identity) = "Synthetic cartoons, all morning.")
-    check("tag line: a leftovers channel in the sheet's words", GuideTagLine({ kind: "leftovers", kid: false, ceiling: invalid, personality: invalid }) = "Plays whatever nothing else does")
+    check("tag line: a leftovers channel in the sheet's words", GuideTagLine({ kind: "leftovers", kid: false, ceiling: invalid, personality: invalid }) = "Plays what has no channel of its own")
+    own = { kind: "custom", kid: false, ceiling: "PG", personality: invalid, rules: { sources: [{ kind: "genre", name: "Western" }, { kind: "genre", name: "Noir" }] } }
+    check("tag line: a custom channel says its first What it plays row", GuideTagLine(own) = "Genres: Western, Noir")
+    own.rules = { sources: [{ kind: "series", id: "s1" }] }
+    check("tag line: picked shows are counted, never an ID", GuideTagLine(own) = "Shows: 1 chosen")
+    own.delete("rules")
+    check("tag line: a custom channel with no rules held says nothing", GuideTagLine(own) = "")
+    film = { kind: "movie", year: 1984, runtimeMs: 5520000#, genres: ["Comedy", " ", "Crime", "Drama"] }
+    check("facts: the first two genres follow the runtime", GuideMetaLine(film) = "1984 " + Chr(183) + " 1 h 32 min " + Chr(183) + " Comedy, Crime")
+    check("facts: genres stand alone, and none adds nothing", GuideMetaLine({ kind: "episode", genres: ["Drama"] }) = "Drama" and GuideMetaLine({ kind: "episode", genres: [] }) = "")
     check("tag line: nothing to say", GuideTagLine({ kind: "custom", kid: false, ceiling: invalid, personality: invalid }) = "" and GuideTagLine(invalid) = "" and GuideTagLine({ kind: "starter", personality: " "" "" " }) = "")
     kidTags = GuideChannelTags(boxA.identity)
     check("tags: a kids channel leads with its ceiling, then the kind", kidTags.count() = 2 and kidTags[0] = "TOTS " + Chr(183) + " UP TO G" and kidTags[1] = "BUILT-IN")

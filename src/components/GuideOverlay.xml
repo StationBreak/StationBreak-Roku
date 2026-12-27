@@ -24,6 +24,7 @@
     </interface>
     <script type="text/brightscript" uri="pkg:/components/GuideOverlay.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/GuideModel.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/ChannelPlays.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/HoldingsText.bs" />
     <script type="text/brightscript" uri="pkg:/source/platform/ViewerPrefs.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/ChannelMarks.bs" />

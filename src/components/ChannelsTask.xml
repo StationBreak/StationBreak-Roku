@@ -124,6 +124,7 @@
     <script type="text/brightscript" uri="pkg:/source/app/ViewerChoices.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/CustomChannels.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/ChannelsModel.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/ChannelPlays.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/HoldingsText.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/ChannelDraft.bs" />
     <script type="text/brightscript" uri="pkg:/source/core/DraftRules.bs" />

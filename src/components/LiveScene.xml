@@ -49,6 +49,7 @@
     <script type="text/brightscript" uri="pkg:/source/playback/StandInLay.bs" />
     <script type="text/brightscript" uri="pkg:/source/playback/StandInRun.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/GuideModel.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/ChannelPlays.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/ChannelMarks.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/BrandFonts.bs" />
     <script type="text/brightscript" uri="pkg:/source/platform/FontNode.bs" />

@@ -2468,6 +2468,7 @@ section("4n9 channels model", () => {
         path.join(staging, "app", "ViewerChoices.brs"),
         path.join(staging, "ui", "ChannelMarks.brs"),
         path.join(staging, "ui", "ChannelsModel.brs"),
+        path.join(staging, "ui", "ChannelPlays.brs"),
         path.join(staging, "ui", "ChannelsWindow.brs"),
         path.join(staging, "ui", "HoldingsText.brs"),
         path.join(root, "tests", "channelsmodel.test.brs"),
@@ -5443,6 +5444,7 @@ function runUiTest(label, testFile, minimumChecks) {
       [
         path.join(staging, "GuideModel.brs"),
         path.join(staging, "ChannelMarks.brs"),
+        path.join(staging, "ChannelPlays.brs"),
         path.join(staging, "DemoLineup.brs"),
         path.join(root, "tests", testFile),
       ],
@@ -5528,6 +5530,7 @@ section("6c playback", () => {
         path.join(staging, "core", "CanonicalId.brs"),
         path.join(staging, "ui", "ChannelMarks.brs"),
         path.join(staging, "ui", "GuideModel.brs"),
+        path.join(staging, "ui", "ChannelPlays.brs"),
         path.join(staging, "playback", "PlaybackUrl.brs"),
         path.join(staging, "playback", "PlaybackOnAir.brs"),
         path.join(root, "tests", "playback.test.brs"),
@@ -6224,6 +6227,7 @@ section("6e boxed values", () => {
       ].map((name) => path.join(staging, "core", `${name}.brs`)),
       path.join(staging, "ui", "ChannelMarks.brs"),
       path.join(staging, "ui", "GuideModel.brs"),
+      path.join(staging, "ui", "ChannelPlays.brs"),
       path.join(staging, "ui", "DemoLineup.brs"),
     ];
     const out = execFileSync(
