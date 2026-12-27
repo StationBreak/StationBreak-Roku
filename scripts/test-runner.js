@@ -9330,6 +9330,13 @@ section("6q component script closure", () => {
     "the guide does not keep its state for the About sheet, or does not return to it",
   );
   record(
+    "a custom channel's library and collection names reach the About sheet",
+    /ctx\.sourceNames = \{\}[\s\S]*ctx\.sourceNames\[pair\[1\] \+ "\|" \+ entry\.key\] = entry\.label[\s\S]*screen = ChannelsOpen\(ctx, choices\)/.test(
+      strip("ChannelsTask.bs"),
+    ),
+    "ChannelsTask does not build the source names before the screen opens",
+  );
+  record(
     "only the About sheet names where Back goes; a confirm question keeps Back  Cancel",
     /lines = invalid\s+holds = invalid\s+back = invalid\s+if panel\.kind = "about"[\s\S]*back = ChannelPropertiesBackText\(ChannelsIsTrue\(screen\.lookup\("fromGuide"\)\)\)\s+end if[\s\S]*back: back \}/.test(
       strip("ChannelsTask.bs"),
