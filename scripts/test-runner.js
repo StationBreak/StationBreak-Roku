@@ -5635,6 +5635,14 @@ section("6k deep link", () => {
       (mainText.match(/scene\.deepLink = link/g) || []).length === 2,
     "main.bs does not parse both the launch args and the input event with DeepLinkFrom, on the message port, into scene.deepLink",
   );
+  // #261: the opening is for a launch with no deep link; `link` is read only after the launch args are parsed.
+  record(
+    "main.bs plays the opening only on a launch with no deep link",
+    /link = invalid\s+if type\(args\) = "roAssociativeArray"[\s\S]*link = DeepLinkFrom\(args\)[\s\S]*if link = invalid\s+scene\.createChild\("StanArtOpening"\)\.play = true\s+end if\s+while true/.test(
+      mainText,
+    ) && (mainText.match(/StanArtOpening/g) || []).length === 1,
+    "main.bs adds StanArtOpening on a deep-link launch, before the launch args are read, or more than once",
+  );
   // LiveScene's side, anchored to the routines: a link never outlives its session, never tunes under a dialog or to the channel already
   // on, and tunes after the settle timer (a flood of input events costs one stream start).
   const liveText = fs
