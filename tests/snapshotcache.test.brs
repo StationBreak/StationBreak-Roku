@@ -211,6 +211,19 @@ sub Main()
     check("digest: a changed library has another", SnapshotCacheFileRead(io, key).digest <> first)
     SnapshotCacheFileWrite(io, key, 1780000000000#, raw)
 
+    ' ---- A walk that read what is already kept writes nothing, for a day
+    held = SnapshotCacheFileRead(io, key)
+    io.failWrite = true
+    check("unchanged: the same library is not written again", SnapshotCacheFileWrite(io, key, 1780000999000#, raw, held) and SnapshotCacheFileRead(io, key).savedAtMs = 1780000000000#)
+    check("unchanged: a changed library is", not SnapshotCacheFileWrite(io, key, 1780000999000#, changed, held))
+    io.failWrite = false
+    check("unchanged: a day later it is, for its saved time", SnapshotCacheFileWrite(io, key, 1780086400000#, raw, held) and SnapshotCacheFileRead(io, key).savedAtMs = 1780086400000#)
+    check("unchanged: a clock that went back writes", SnapshotCacheFileWrite(io, key, 1779999999000#, raw, SnapshotCacheFileRead(io, key)) and SnapshotCacheFileRead(io, key).savedAtMs = 1779999999000#)
+    held = SnapshotCacheFileRead(io, key)
+    io.files.delete(SnapshotCachePath())
+    check("unchanged: a file evicted since the read is written again", SnapshotCacheFileWrite(io, key, 1779999999000#, raw, held) and io.files.doesExist(SnapshotCachePath()))
+    SnapshotCacheFileWrite(io, key, 1780000000000#, raw)
+
     ' ---- The kept choice (app/LineupKept.bs) ----
     section = fakeSection()
     registry = fakeRegistry()

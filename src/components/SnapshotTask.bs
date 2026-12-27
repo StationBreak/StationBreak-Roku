@@ -45,8 +45,12 @@ sub fetch()
     ' A background refresh reads only the ids and what changed since the kept read began, when there is a kept read (#74); any doubt ends in the full walk below.
     startedMs = nowMs()
     kept = { ok: false }
+    held = invalid
     if cacheKey <> invalid and m.top.background
         kept = SnapshotCacheFileRead(io, cacheKey)
+        if kept.ok
+            held = { digest: kept.digest, savedAtMs: kept.savedAtMs }
+        end if
     end if
     current = JfSnapshotBegin(session, choice, kept, startedMs)
     ' Only the walk's own state holds the kept lists from here, so a full walk after a rewalk does not carry them.
@@ -102,7 +106,7 @@ sub fetch()
         if cacheKey <> invalid
             keepClock = CreateObject("roTimespan")
             ' Saved as of when the read BEGAN: what the server saved while it ran is asked for again next time.
-            kept = SnapshotCacheFileWrite(io, cacheKey, startedMs, current.raw)
+            kept = SnapshotCacheFileWrite(io, cacheKey, startedMs, current.raw, held)
             keptMs = JfDebugClockMs(keepClock)
             JfDebugTrace("ms:snap:keep", invalid, keptMs)
             keptWord = "failed"
