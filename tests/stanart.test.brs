@@ -37,7 +37,7 @@ sub main()
     m.total = 0
     m.failed = 0
     m.top = fakeNode()
-    m.top.nodes = { signOff: fakeNode(), clock: fakeNode(), clockTick: fakeNode(), blocks: fakeNode(), blockTick: fakeNode(), figure: fakeNode(), stan: fakeNode(), sway: fakeNode(), stanPath: fakeNode(), stanTurn: fakeNode(), stanSquash: fakeNode(), fizz: fakeNode(), static: fakeNode(), staticTick: fakeNode(), sparkle: fakeNode(), smoke: fakeNode(), zs: fakeNode(), drift: fakeNode(), twinkle: fakeNode() }
+    m.top.nodes = { signOff: fakeNode(), clock: fakeNode(), clockTick: fakeNode(), blocks: fakeNode(), blockTick: fakeNode(), figure: fakeNode(), stan: fakeNode(), sway: fakeNode(), stanPath: fakeNode(), stanTurn: fakeNode(), stanSquash: fakeNode(), fizz: fakeNode(), face: fakeNode(), static: fakeNode(), staticTick: fakeNode(), sparkle: fakeNode(), smoke: fakeNode(), zs: fakeNode(), drift: fakeNode(), twinkle: fakeNode() }
     for each name in ["spark0", "spark1", "spark2", "spark3", "puff0", "puff1", "puff2"]
         m.top.nodes[name] = fakeNode()
         for each part in ["Path", "Size", "Fade"]
@@ -74,6 +74,9 @@ sub main()
     m.stan = { uri: "" }
     m.sway = { control: "" }
     m.fizz = { visible: false }
+    m.face = { visible: false, items: [{}, {}, {}, {}, {}], getChild: function(i)
+            return m.items[i]
+        end function }
     m.static = { visible: false, opacity: 0, items: [{}, {}, {}, {}], getChild: function(i)
             return m.items[i]
         end function }
@@ -106,6 +109,11 @@ sub main()
     check("then clears until the picture is lost again", abs(StanStatic("tuning", 1.5) - 0.5) < 0.001 and StanStatic("tuning", 2.5) = 0 and StanStatic("tuning", 5.0) = 1)
     check("shrugging he flickers late in six seconds, in trouble twice in 3.2", StanStatic("no-signal", 1) = 0 and StanStatic("no-signal", 5.5) > 0 and StanStatic("difficulties", 0.1) > 0 and StanStatic("difficulties", 1.45) = 0.5 and StanStatic("difficulties", 1) = 0)
     check("Stan is over it, bobbing", m.figure.visible and m.stan.uri = "pkg:/images/stan/tuning-stan.png" and m.sway.control = "start" and abs(m.sway.duration - 2.0944) < 0.001)
+    check("working the aerial, his picture's own face shows", m.face.visible and not m.face.items[0].visible and m.face.items[0].uri = "pkg:/images/stan/face-tuning0.png")
+    m.staticStep = 40
+    drawStatic()
+    check("then he looks out at you for a bit of the loop", m.face.items[0].visible and StanLook("tuning", 2.2) = -1 and StanLook("tuning", 3.6) = -1 and StanLook("tuning", 8.0) = 0)
+    check("with no signal his eyes go side to side", StanLook("no-signal", 0) = 2 and StanLook("no-signal", 1.428) = 4 and StanLook("no-signal", 4.284) = 0 and StanLook("difficulties", 1) = -1)
     onBlockTick()
     onBlockTick()
     check("a tick lights the next block", lit() = 2 and m.blocks.items[1].uri = "pkg:/images/stan/block-on.png")
@@ -122,6 +130,10 @@ sub main()
     check("another picture has no blocks", not m.blocks.visible and m.blockTick.control = "stop")
     check("he changes with the picture, and its movement", m.stan.uri = "pkg:/images/stan/off-air-stan.png" and abs(m.sway.duration - 4.1888) < 0.001 and m.stan.scaleRotateCenter[1] = 606)
     check("nor any static", not m.static.visible and m.staticTick.control = "stop")
+    check("or another face", not m.face.visible)
+    m.top.art = "no-signal"
+    onFrame()
+    check("no signal loads all five looks and shows the middle one", m.face.visible and m.face.items[4].uri = "pkg:/images/stan/face-no-signal4.png" and m.face.items[2].visible and not m.face.items[0].visible)
     check("a sleeper has no sparks or smoke", not m.fizz.visible and m.sparkle.control = "stop" and m.smoke.control = "stop")
     m.top.art = "difficulties"
     onFrame()
