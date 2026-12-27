@@ -338,6 +338,7 @@ sub onPadKey(key as string)
         return
     end if
     now = CreateObject("roDateTime").AsSeconds()
+    ' A salt need only be unlike any other TV's: it is kept beside the hash and is no secret.
     salt = CreateObject("roDeviceInfo").GetRandomUUID()
     answer = FamilyAnswer(familySection(), CreateObject("roRegistry"), CreateObject("roEVPDigest"), stepped.submit, now, salt)
     m.pad = FamilyPadAnswered(m.pad, answer)
@@ -592,7 +593,6 @@ sub placeMenuEntries(hasChannel as boolean, syncShown = false as boolean, focuse
     m.appearanceValue.translation = [232, layout.rows.appearance]
     m.familyModeValue.translation = [232, layout.rows.familyMode]
     m.familyCapValue.translation = [232, layout.rows.familyCap]
-    m.hasChangePin = layout.rows.changePin <> invalid
     m.channelChangeValue.translation = [232, layout.rows.channelChange]
     placeRowEnds(layout.rows)
     if layout.syncY <> invalid then m.syncLineLabel.translation = [72, layout.syncY]

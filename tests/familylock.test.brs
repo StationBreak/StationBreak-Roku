@@ -132,5 +132,10 @@ sub Main()
     FamilyCheckThat(ask(pins, registry, digest, "changeTo", "5678", "1111").result = "wrong", "a change needs the old PIN")
     FamilyCheckThat(ask(pins, registry, digest, "changeTo", "5678", "1234").result = "ok" and ask(pins, registry, digest, "checkOld", "5678").result = "ok", "and replaces it")
 
+    order = [{ id: "a", number: 2 }, { id: "b", number: 20 }]
+    FamilyCheckThat(FamilyChannelAfter(order, { id: "b", number: 20 }).id = "b", "an allowed channel stays on")
+    FamilyCheckThat(FamilyChannelAfter(order, { id: "x", number: 5 }).id = "b", "a hidden one gives way to the next by number")
+    FamilyCheckThat(FamilyChannelAfter(order, { id: "x", number: 70 }).id = "a", "and past the last it wraps")
+
     print "DONE " + str(m.passed + m.failed).trim() + " checks, " + str(m.failed).trim() + " failed"
 end sub

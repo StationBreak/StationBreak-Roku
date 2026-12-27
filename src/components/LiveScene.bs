@@ -2523,16 +2523,8 @@ sub applyFamily()
     end if
     m.guide.model = m.model
     if m.channel = invalid then return
-    target = m.order[0]
-    for each candidate in m.order
-        if candidate.id = m.channel.id then return
-    end for
-    for each candidate in m.order
-        if candidate.number > m.channel.number
-            target = candidate
-            exit for
-        end if
-    end for
+    target = FamilyChannelAfter(m.order, m.channel)
+    if target.id = m.channel.id then return
     m.channel = target
     m.guide.playingChannelId = target.id
     emitTuned()

@@ -9541,6 +9541,16 @@ section("6q component script closure", () => {
     "GuideOverlay.bs does not show and hide the station bug by the panel's state and theme",
   );
   record(
+    "a Family Mode change filters the lineup again, stops on a cap with no channel, else moves off a channel it hides",
+    /m\.order = GuideFlipOrder\(m\.lineup\)\s+if m\.order\.count\(\) = 0\s+showFamilyEmpty\(\)\s+return\s+end if\s+m\.guide\.model = m\.model\s+if m\.channel = invalid then return\s+target = FamilyChannelAfter\(m\.order, m\.channel\)/.test(
+      strip("LiveScene.bs"),
+    ) &&
+      /sub showFamilyEmpty\(\)\s+dropLineup\(\)\s+m\.loadState = "refused"/.test(
+        strip("LiveScene.bs"),
+      ),
+    "LiveScene.bs does not apply a Family Mode change as expected",
+  );
+  record(
     "the guide panel draws NOW before the facts on air, the bar only when the fields say so (clamped), and the three times from GuideDetailsFor, which is given the playing channel",
     /GuideDetailsFor\(model, state\.focus, nowMs, offset, m\.top\.playingChannelId\)/.test(
       panelCode,
