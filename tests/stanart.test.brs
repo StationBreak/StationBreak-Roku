@@ -37,7 +37,11 @@ sub main()
     m.total = 0
     m.failed = 0
     m.top = fakeNode()
-    m.top.nodes = { signOff: fakeNode(), clock: fakeNode(), clockTick: fakeNode(), blocks: fakeNode(), blockTick: fakeNode(), zs: fakeNode(), drift: fakeNode() }
+    m.top.nodes = { signOff: fakeNode(), clock: fakeNode(), clockTick: fakeNode(), blocks: fakeNode(), blockTick: fakeNode(), zs: fakeNode(), drift: fakeNode(), twinkle: fakeNode() }
+    for i = 0 to 4
+        m.top.nodes["star" + i.toStr()] = fakeNode()
+        m.top.nodes["star" + i.toStr() + "Fade"] = fakeNode()
+    end for
     for i = 0 to 2
         m.top.nodes["z" + i.toStr()] = fakeNode()
         for each part in ["Path", "Size", "Fade"]
@@ -62,6 +66,7 @@ sub main()
     m.blockTick = { control: "" }
     m.zs = { visible: false }
     m.drift = { control: "" }
+    m.twinkle = { control: "" }
     m.now = { log: [], mark: sub()
             m.log.push("mark")
         end sub, toLocalTime: sub()
@@ -94,10 +99,13 @@ sub main()
     onFrame()
     check("another picture has no blocks", not m.blocks.visible and m.blockTick.control = "stop")
     check("off air the Zs drift", m.zs.visible and m.drift.control = "start")
+    check("and the stars twinkle", m.twinkle.control = "start")
     frame(true, 640)
     check("in the corner window too, shrunk with the picture", m.zs.visible and abs(m.zs.scale[0] - 0.3333) < 0.001)
     frame(false, 1920)
-    check("hidden, they stop", not m.zs.visible and m.drift.control = "stop")
+    check("hidden, they stop", not m.zs.visible and m.drift.control = "stop" and m.twinkle.control = "stop")
+    f = StanStarFade(0)
+    check("a star's fade starts and ends alike, within Fire's range", abs(f.values[0] - 0.55) < 0.001 and abs(f.values[12] - f.values[0]) < 0.001 and abs(f.values[3] - 1) < 0.001 and abs(f.values[9] - 0.1) < 0.001)
     z = StanOffAirZ(0)
     check("they start by the sleeper's head, turned with him", abs(z.places[0][0] - 766.2) < 1 and abs(z.places[0][1] - 317.3) < 1)
     m.top.art = "tuning"

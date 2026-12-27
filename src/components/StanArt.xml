@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
     One stand-by screen's art (#261, ui/StanScreens.bs): a Poster that shows Fire's picture without its copy, src/images/stan/<art>_fhd.png. The only input is `art`, one of the four names
-    StanArtFile accepts; any other name shows nothing. At the full screen (1920 wide) it also draws Fire's sign-off, bottom left, and the time, bottom right, as children; the guide's corner window has neither. The full `tuning` picture also has Fire's seven standby blocks, counting up. The off-air picture has Fire's Zs drifting up, at any size. The 1080p picture is used at every size (the channel's UI is FHD; Roku scales a Poster). Nothing is ever printed.
+    StanArtFile accepts; any other name shows nothing. At the full screen (1920 wide) it also draws Fire's sign-off, bottom left, and the time, bottom right, as children; the guide's corner window has neither. The full `tuning` picture also has Fire's seven standby blocks, counting up. The off-air picture has Fire's Zs drifting up and its five stars twinkling, at any size. The 1080p picture is used at every size (the channel's UI is FHD; Roku scales a Poster). Nothing is ever printed.
 -->
 <component name="StanArt" extends="Poster">
     <interface>
@@ -31,6 +31,11 @@
         <Timer id="blockTick" duration="0.45" repeat="true" />
         <!-- The off-air sleeper's Zs, drawn over the picture and scaled with it. -->
         <Group id="zs" visible="false">
+            <Poster id="star0" translation="[1406, 136]" width="28" height="28" />
+            <Poster id="star1" translation="[1780, 320]" width="20" height="20" />
+            <Poster id="star2" translation="[1171, 221]" width="18" height="18" />
+            <Poster id="star3" translation="[289, 169]" width="22" height="22" />
+            <Poster id="star4" translation="[872, 122]" width="16" height="16" />
             <Poster id="z0" width="96" height="117" scaleRotateCenter="[0, 110]" rotation="-0.07" />
             <Poster id="z1" width="96" height="117" scaleRotateCenter="[0, 110]" rotation="-0.07" />
             <Poster id="z2" width="96" height="117" scaleRotateCenter="[0, 110]" rotation="-0.07" />
@@ -45,6 +50,14 @@
             <Vector2DFieldInterpolator id="z2Path" fieldToInterp="z2.translation" />
             <Vector2DFieldInterpolator id="z2Size" fieldToInterp="z2.scale" />
             <FloatFieldInterpolator id="z2Fade" fieldToInterp="z2.opacity" />
+        </Animation>
+        <!-- A sine each: 2 pi / 1.7 s. -->
+        <Animation id="twinkle" duration="3.696" repeat="true" easeFunction="linear">
+            <FloatFieldInterpolator id="star0Fade" fieldToInterp="star0.opacity" />
+            <FloatFieldInterpolator id="star1Fade" fieldToInterp="star1.opacity" />
+            <FloatFieldInterpolator id="star2Fade" fieldToInterp="star2.opacity" />
+            <FloatFieldInterpolator id="star3Fade" fieldToInterp="star3.opacity" />
+            <FloatFieldInterpolator id="star4Fade" fieldToInterp="star4.opacity" />
         </Animation>
     </children>
 </component>
