@@ -833,6 +833,8 @@ sub main()
     check("up next: held until it begins", coming.holdMs = minutes(20))
     check("up next: nothing further, no banner", GuideUpNextBanner(lineupOf(base, now, [gapped]), gapped, base + minutes(1390), -300) = invalid)
     check("banner: the next programme and its start", halfBanner.nextText = "Up next: Synthetic Show at 11:00 PM")
+    check("banner: a title of 56 characters is whole in the Up next line", GuideNextTitle(String(56, "a")) = String(56, "a"))
+    check("banner: a longer one is cut so the time stays", GuideNextTitle(String(55, "a") + " bc") = String(55, "a") + Chr(8230) and GuideNextTitle(String(54, "a") + " bcd") = String(54, "a") + Chr(8230))
     ' Fire's bannerFor passes every airing's slot unchanged and the banner always draws the slot, the minutes and the progress bar (BannerStrip / MetaLine / ProgressLine have no slate or break case); it titles only a programme with its info
     ' (titleOf(null) is null), so a slate, a station break and a removed programme have no banner title.
     slateBanner = GuideBannerFor(lineupOf(base, now, [slates]), slates, base + minutes(1450), -300)
