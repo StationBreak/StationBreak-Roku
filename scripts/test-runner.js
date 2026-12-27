@@ -5455,6 +5455,19 @@ section("6 demo lineup", () => {
 
 section("6b guide model", () => {
   runUiTest("guide model", "guidemodel.test.brs", 474);
+  // The scene and the guide overlay can't run headless: pin the two places `holds` passes through them.
+  const scenePart = (name) =>
+    fs.readFileSync(path.join(root, "src", "components", name), "utf-8");
+  record(
+    "what a channel holds reaches the About sheet and the guide's channel box",
+    /built\.channels\.push\(\{[^}]*holds: channel\.lookup\("holds"\)/.test(
+      scenePart("LiveScene.bs"),
+    ) &&
+      /ChannelHoldingsText\(boxRow\.lookup\("holds"\)\)/.test(
+        scenePart("GuideOverlay.bs"),
+      ),
+    "holds is dropped on the way to a screen",
+  );
   // GuideBandOf repeats three of Recipe.bs's ranges (the guide's components do not load it): they must stay the same.
   const read = (...parts) =>
     fs.readFileSync(path.join(root, "src", "source", ...parts), "utf-8");
