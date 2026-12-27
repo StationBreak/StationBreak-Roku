@@ -46,17 +46,15 @@ sub main()
     tots = ChannelDraftWith(draftOf(picked), { tier: "tots" })
     held = DraftPreviewOf(tots, snapshot, catalog, nowMs, -300, ChannelTierNumbers("tots").first, target)
     check("a tots channel lists picks it leaves out", held.skipped <> invalid and held.skipped.count() > 0 and held.skipped.count() <= picked.count())
-    lowest = ChannelDraftWith(tots, { filters: ChannelDraftWith(tots.filters, { maxRating: ChannelRatingCeilings("tots")[0] }) })
-    low = DraftPreviewSkipped(lowest, LineupChannelNew({ id: "custom:preview", numberOverride: ChannelTierNumbers("tots").first, state: "on", source: LineupCustomNew(DraftRulesFor(lowest, -300, target, false)).value, onSinceMs: 0# }).value, snapshot, catalog)
     ' Show A made a TV-Y kids show and Show B a TV-14 one: the first airs, the second is held back by its rating.
     kidded = SyntheticSnapshotOf().value
     ratings = { "20000000000000000000000000000001": "TV-Y", "20000000000000000000000000000002": "TV-14" }
     for each id in ratings
-        each_ = [kidded.series[id]]
+        marked = [kidded.series[id]]
         for each entry in kidded.items
-            if entry.seriesId = id then each_.push(entry)
+            if entry.seriesId = id then marked.push(entry)
         end for
-        for each o in each_
+        for each o in marked
             o.foldedGenres = ["kids"]
             o.officialRating = ratings[id]
             o.ratingFacts = RatingFactsOf(ratings[id])
