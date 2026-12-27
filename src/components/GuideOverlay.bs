@@ -513,7 +513,16 @@ sub renderRow(row as object, slot as integer, state as object, pxPerMs as float,
     m.gridLayer.appendChild(number)
     placeRowMark(slot, top + 14, row, numberColor)
 
-    for each cell in row.cells
+    runs = GuideShortRuns(row.cells, pxPerMs)
+    inRun = {}
+    for each shortRun in runs
+        for i = shortRun.first to shortRun.last
+            inRun[i.toStr()] = true
+        end for
+    end for
+    focusStartMs = invalid
+    for index = 0 to row.cells.count() - 1
+        cell = row.cells[index]
         visible = GuideCellVisible(cell, state.viewportStartMs, GuideViewportSpanMs())
         if visible <> invalid
             x = gridLeft() + (visible.fromMs - state.viewportStartMs) * pxPerMs
@@ -522,14 +531,30 @@ sub renderRow(row as object, slot as integer, state as object, pxPerMs as float,
             if not state.onMenu and not onChannel and focus <> invalid
                 if row.channelId = focus.channelId and cell.startMs = focus.cellStartMs
                     focused = true
+                    focusStartMs = cell.startMs
                 end if
             end if
-            renderCell(cell, visible, x, top, w, focused)
+            ' A run's cell writes its title only while focused: the run's one label writes it for the rest.
+            renderCell(cell, visible, x, top, w, focused, focused or not inRun.doesExist(index.toStr()))
         end if
+    end for
+    for each shortRun in runs
+        label = GuideRunLabel(shortRun, row.cells, state.viewportStartMs, GuideViewportSpanMs(), pxPerMs, focusStartMs)
+        if label <> invalid then renderRunLabel(label, top)
     end for
 end sub
 
-sub renderCell(cell as object, visible as object, x as float, top as float, w as float, focused as boolean)
+' The title, then the count in the second line's colour, side by side.
+sub renderRunLabel(label as object, top as float)
+    group = CreateObject("roSGNode", "LayoutGroup")
+    group.layoutDirection = "horiz"
+    group.translation = [gridLeft() + label.x, top + 4]
+    group.appendChild(newLabel(0, 0, label.titleWidth, 44, label.title, "itemTitle", BrandColor("text", m.theme)))
+    group.appendChild(newLabel(0, 0, 0, 44, label.count, "itemTitle", BrandColor("secondary", m.theme)))
+    m.gridLayer.appendChild(group)
+end sub
+
+sub renderCell(cell as object, visible as object, x as float, top as float, w as float, focused as boolean, titled as boolean)
     fill = BrandColor("card", m.theme)
     textColor = BrandColor("text", m.theme)
     subColor = BrandColor("secondary", m.theme)
@@ -554,7 +579,7 @@ sub renderCell(cell as object, visible as object, x as float, top as float, w as
         if done > 0 then m.gridLayer.appendChild(newRect(x, top + 81, done, 3, progressColor))
     end if
     ' Too narrow for a title (under about 10 minutes): no text; the details panel has it when focused.
-    if w >= GuideCompactBelowPx()
+    if titled and w >= GuideCompactBelowPx()
         title = cell.title
         if visible.fromMs > cell.startMs
             title = "< " + title
@@ -563,7 +588,7 @@ sub renderCell(cell as object, visible as object, x as float, top as float, w as
             title = title + " >"
         end if
         m.gridLayer.appendChild(newLabel(x + 14, top + 4, w - 32, 44, title, "itemTitle", textColor))
-        if w >= 280 and cell.subtitle <> ""
+        if w >= GuideEpisodeLineMinPx() and cell.subtitle <> ""
             m.gridLayer.appendChild(newLabel(x + 14, top + 46, w - 32, 34, cell.subtitle, "detail", subColor))
         end if
     end if

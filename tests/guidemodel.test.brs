@@ -1052,8 +1052,42 @@ sub main()
     hiddenModel = GuideBuildModel(lineupOf(base, base, [starterCh, { id: "x", number: 4, name: "Sing Song", hidden: "EmptyToday", days: [] }]), base, span)
     check("marks: a hidden channel with a LOWER number is no row and takes no initials (the visible one keeps SS)", hiddenModel.rows.count() = 1 and hiddenModel.rows[0].initials = "SS")
 
+    ' Short runs: ten-minute shorts are 164 px each at 90 minutes across 1476 px.
+    px = GuideGridWidthPx() / GuideViewportSpanMs()
+    name = "A Synthetic Cartoon Hour"
+    shorts = []
+    for n = 0 to 5
+        shorts.push(runCell(base, n * 5, n * 5 + 5, name))
+    end for
+    shorts.append([runCell(base, 30, 60, name), runCell(base, 65, 70, "Other Short Film"), runCell(base, 75, 80, "Other Short Film")])
+    runs = GuideShortRuns(shorts, px)
+    check("runs: cut titles back to back are one run; a cell wide enough, another title or a gap ends it", runs.count() = 1 and runs[0].first = 0 and runs[0].last = 5 and runs[0].count = 6)
+    check("runs: a short title that fits is left alone", GuideShortRuns([runCell(base, 0, 20, "Short"), runCell(base, 20, 40, "Short")], px).count() = 0)
+    lined = [runCell(base, 0, 20, "A Very Long Synthetic Series Name"), runCell(base, 20, 40, "A Very Long Synthetic Series Name")]
+    lined[0].subtitle = "S1 E1"
+    lined[1].subtitle = "S1 E2"
+    check("runs: cells that draw an episode line keep their own titles", GuideShortRuns(lined, px).count() = 0)
+    span = GuideViewportSpanMs()
+    label = GuideRunLabel(runs[0], shorts, base, span, px, invalid)
+    check("runs: the label spans the run", Abs(label.x - 14) < 1 and Abs(label.room - 460) < 1 and label.title = name and label.count = " " + Chr(183) + " 6" and label.titleWidth = 0)
+    label = GuideRunLabel(runs[0], shorts, base, span, px, shorts[3].startMs)
+    check("runs: a focused cell leaves the label the wider side, the title cut to keep the count whole", Abs(label.x - 14) < 1 and Abs(label.room - 214) < 1 and Abs(label.titleWidth - (214 - 52)) < 1)
+    label = GuideRunLabel(runs[0], shorts, base, span, px, shorts[1].startMs)
+    check("runs: and the side after it when that is wider", Abs(label.x - 178) < 1)
+    label = GuideRunLabel(runs[0], shorts, base + minutes(5), span, px, invalid)
+    check("runs: a run that began before the view says so", label <> invalid and label.title = "< " + name)
+    check("runs: a part with no room for the count and some title has no label", GuideRunLabel(runs[0], shorts, base + minutes(20), span, px, invalid) = invalid)
+    check("runs: out of view, no label", GuideRunLabel(runs[0], shorts, base + minutes(45), span, px, invalid) = invalid)
+
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub
+
+' A programme cell of `title` from `fromMin` to `toMin` after `base`.
+function runCell(base as double, fromMin as integer, toMin as integer, title as string) as object
+    startMs = base + minutes(fromMin)
+    endMs = base + minutes(toMin)
+    return { startMs: startMs, endMs: endMs, shownStartMs: startMs, shownEndMs: endMs, kind: "program", title: title, subtitle: "" }
+end function
 
 ' The details panel's time line of a one-cell model (a hand-built cell of `kind`) at `nowMs`, local offset -300.
 function detailsTimeLine(kind as string, startMs as double, endMs as double, nowMs as double) as string
