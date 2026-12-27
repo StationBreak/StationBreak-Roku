@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
     One stand-by screen's art (#261, ui/StanScreens.bs): a Poster that shows Fire's picture without its copy, src/images/stan/<art>_fhd.png. The only input is `art`, one of the four names
-    StanArtFile accepts; any other name shows nothing. At the full screen (1920 wide) it also draws Fire's sign-off, bottom left, and the time, bottom right, as children; the guide's corner window has neither. The full `tuning` picture also has Fire's seven standby blocks, counting up. Stan is a child too (<art>-stan.png), and moves as Fire's at any size; on technical difficulties his sparks twinkle and smoke rises. On the tuning picture he looks out at you now and then, and with no signal his eyes go from side to side. Static comes and goes on his screen on every picture but off-air. The off-air picture has Fire's Zs drifting up and its five stars twinkling, at any size. The 1080p picture is used at every size (the channel's UI is FHD; Roku scales a Poster). Nothing is ever printed.
+    StanArtFile accepts; any other name shows nothing. At the full screen (1920 wide) it also draws Fire's sign-off, bottom left, and the time, bottom right, as children; the guide's corner window has neither. The full `tuning` picture also has Fire's seven standby blocks, counting up. Stan is a child too (<art>-stan.png), and moves as Fire's at any size; on technical difficulties his sparks twinkle and smoke rises. On the tuning picture he looks out at you now and then, and with no signal his eyes go from side to side. With no signal a question mark bobs over him. Static comes and goes on his screen on every picture but off-air. The off-air picture has Fire's Zs drifting up and its five stars twinkling, at any size. The 1080p picture is used at every size (the channel's UI is FHD; Roku scales a Poster). Nothing is ever printed.
 -->
 <component name="StanArt" extends="Poster">
     <interface>
@@ -29,6 +29,10 @@
             <Poster translation="[1303, 815]" width="33" height="33" />
         </Group>
         <Timer id="blockTick" duration="0.45" repeat="true" />
+        <Animation id="ask" duration="2.0944" repeat="true" easeFunction="linear">
+            <Vector2DFieldInterpolator id="questionPath" fieldToInterp="question.translation" />
+            <Vector2DFieldInterpolator id="questionSize" fieldToInterp="question.scale" />
+        </Animation>
         <!-- Stan himself, over the picture and scaled with it, so he can move. -->
         <Group id="figure" visible="false">
             <Poster id="stan" width="820" height="890">
@@ -40,6 +44,8 @@
                     <Poster translation="[238, 460]" visible="false" />
                     <Poster translation="[238, 460]" visible="false" />
                 </Group>
+                <!-- With no signal, the question mark over him. -->
+                <Poster id="question" width="120" height="180" scaleRotateCenter="[60, 150]" visible="false" />
                 <!-- The static on his screen, one of four frames at a time. -->
                 <Group id="static" visible="false">
                     <Poster />

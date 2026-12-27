@@ -48,6 +48,15 @@ sub init()
             end for
         end for
     end for
+    m.question = m.top.findNode("question")
+    m.question.uri = "pkg:/images/stan/question.png"
+    m.ask = m.top.findNode("ask")
+    asking = StanQuestion()
+    for each part in [["questionPath", asking.places], ["questionSize", asking.scales]]
+        field = m.top.findNode(part[0])
+        field.key = asking.keys
+        field.keyValue = part[1]
+    end for
     m.zs = m.top.findNode("zs")
     m.drift = m.top.findNode("drift")
     m.drifting = false
@@ -111,6 +120,12 @@ sub move()
     end if
     m.sparkle.control = control
     m.smoke.control = control
+    m.question.visible = art = "no-signal"
+    if m.question.visible
+        m.ask.control = "start"
+    else
+        m.ask.control = "stop"
+    end if
     startStatic(art)
     if art = ""
         return
@@ -323,6 +338,19 @@ function StanSway(art as string) as object
         sway.scales.push([1, tall])
     end for
     return sway
+end function
+
+' The question mark over him with no signal, over one turn of Fire's sine at 3 rad/s (StanScenes.kt noSignal): it dips 4 of his units and swells by a twentieth. { keys, places, scales }; places are
+' the top left of its 120 x 180 picture in his (at 150, 0), whose baseline point (60, 150) Fire puts 150 units above his middle.
+function StanQuestion() as object
+    path = { keys: [], places: [], scales: [] }
+    for k = 0 to 12
+        swell = sin(2 * 3.14159265 * k / 12)
+        path.keys.push(k / 12)
+        path.places.push([410 - 60, 580 + 1.72 * (-150 + 4 * swell) - 150])
+        path.scales.push([1 + 0.05 * swell, 1 + 0.05 * swell])
+    end for
+    return path
 end function
 
 ' A point given in Stan's own units on the trouble screen (StanScenes.kt trouble: at (560, 580), turned -7 degrees, 1.72 times), as the top left of a square picture of side `side` whose middle is

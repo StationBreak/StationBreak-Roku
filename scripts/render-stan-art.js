@@ -45,6 +45,11 @@ function withoutStars(svg) {
   );
 }
 
+// The question mark over a Stan with no signal bobs, so the channel draws it (StanArt).
+function withoutQuestion(svg) {
+  return svg.replace(/<text\b[^>]*>\?<\/text>/g, "");
+}
+
 // The sparks twinkle and the smoke rises off a Stan in trouble, so the channel draws them too (StanArt): the four stars around him and the three fading puffs.
 function withoutSparks(svg) {
   return svg
@@ -155,7 +160,9 @@ async function renderPiece(browser, name, width, height, svg) {
         ? withoutStars(withoutZs(art))
         : screen === "difficulties"
           ? withoutSparks(art)
-          : art;
+          : screen === "no-signal"
+            ? withoutQuestion(art)
+            : art;
     await renderFigure(
       browser,
       css,
@@ -211,6 +218,21 @@ async function renderPiece(browser, name, width, height, svg) {
     await page.evaluate(() => document.fonts.ready);
     await page.screenshot({
       path: path.join(out, "z.png"),
+      omitBackground: true,
+    });
+    await page.close();
+  }
+  // The question mark at Fire's 96 units, 1.72 times, its baseline 150 px down the middle of a 120 x 180 picture.
+  {
+    const page = await browser.newPage({
+      viewport: { width: 120, height: 180 },
+    });
+    await page.setContent(
+      `<style>${css}body{margin:0}svg{display:block}</style><svg width="120" height="180" viewBox="-34.88 -87.21 69.77 104.65"><text x="0" y="0" text-anchor="middle" font-family="Ranchers" font-size="96" fill="#E8642C">?</text></svg>`,
+    );
+    await page.evaluate(() => document.fonts.ready);
+    await page.screenshot({
+      path: path.join(out, "question.png"),
       omitBackground: true,
     });
     await page.close();
