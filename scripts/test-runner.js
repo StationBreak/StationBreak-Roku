@@ -3907,7 +3907,7 @@ section("4zl14 opening", () => {
       path.join(staging, "components", "StanArtOpening.brs"),
       path.join(root, "tests", "stanopening.test.brs"),
     ],
-    (ran) => ran === 9,
+    (ran) => ran === 10,
   );
 });
 

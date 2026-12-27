@@ -25,15 +25,7 @@ sub onPlay()
     space = 40
     left = 960 - (first + space + second) / 2
     m.nameX = [left, left + first + space]
-    ' Who had the focus, to give it back.
-    node = m.top.getScene()
-    while node <> invalid and node.focusedChild <> invalid
-        if node.focusedChild.isSameNode(node)
-            exit while
-        end if
-        node = node.focusedChild
-    end while
-    m.previous = node
+    m.previous = StanFocused(m.top.getScene())
     m.top.setFocus(true)
     m.clock.mark()
     draw(0)
@@ -96,6 +88,25 @@ function onKeyEvent(key as string, press as boolean) as boolean
         m.leaving = m.clock.totalMilliseconds() / 1000
     end if
     return true
+end function
+
+' The node under `root` that has the key focus, to give it back: down the focus chain (the focusedChild field may not be read). `root` when nothing does.
+function StanFocused(root as object) as object
+    node = root
+    while not node.hasFocus()
+        deeper = invalid
+        for i = 0 to node.getChildCount() - 1
+            child = node.getChild(i)
+            if child.isInFocusChain()
+                deeper = child
+            end if
+        end for
+        if deeper = invalid
+            return root
+        end if
+        node = deeper
+    end while
+    return node
 end function
 
 ' 0 before `a`, 1 after `b`.

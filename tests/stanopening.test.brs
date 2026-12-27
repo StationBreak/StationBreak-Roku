@@ -8,6 +8,24 @@ sub check(name as string, ok as boolean)
     end if
 end sub
 
+function fakeNode(focus as boolean, children as object) as object
+    return { focus: focus, focused: false, children: children, setFocus: sub(on)
+            m.focused = on
+        end sub, hasFocus: function()
+            return m.focus
+        end function, isInFocusChain: function()
+            if m.focus then return true
+            for each child in m.children
+                if child.isInFocusChain() then return true
+            end for
+            return false
+        end function, getChildCount: function()
+            return m.children.count()
+        end function, getChild: function(i)
+            return m.children[i]
+        end function }
+end function
+
 function at(seconds as float) as object
     m.clock.ms = int(seconds * 1000)
     onTick()
@@ -17,13 +35,14 @@ end function
 sub main()
     m.total = 0
     m.failed = 0
-    under = { focused: false, focusedChild: invalid, setFocus: sub(on)
-            m.focused = on
-        end sub }
+    ' The scene, a screen in it and the screen's button, which has the focus.
+    under = fakeNode(true, [])
+    screen = fakeNode(false, [fakeNode(false, []), under])
+    scene = fakeNode(false, [screen])
     m.parent = { removed: 0, removeChild: sub(node)
             m.removed = m.removed + 1
         end sub }
-    m.top = { play: true, opacity: 1.0, mine: false, parent: m.parent, scene: under, getScene: function()
+    m.top = { play: true, opacity: 1.0, mine: false, parent: m.parent, scene: scene, getScene: function()
             return m.scene
         end function, setFocus: sub(on)
             m.mine = on
@@ -48,6 +67,7 @@ sub main()
         end function }
     m.leaving = -1
     onPlay()
+    check("with no focus anywhere, the scene gets it back", StanFocused(fakeNode(false, [fakeNode(false, [])])).children.count() = 1)
     check("it takes the focus and starts dozing, sitting down", m.top.mine and m.tickNode.control = "start" and m.bodyNode.uri = "pkg:/images/stan/opening-doze.png" and m.legLeftNode.height = 0)
     check("the two words sit either side of the middle", m.stationNode.translation[0] = 540 and m.breakNode.translation[0] = 980 and m.stationNode.opacity = 0)
     at(0.8)
