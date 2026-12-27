@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
     One stand-by screen's art (#261, ui/StanScreens.bs): a Poster that shows Fire's picture without its copy, src/images/stan/<art>_fhd.png. The only input is `art`, one of the four names
-    StanArtFile accepts; any other name shows nothing. At the full screen (1920 wide) it also draws Fire's sign-off, bottom left, and the time, bottom right, as children; the guide's corner window has neither. The full `tuning` picture also has Fire's seven standby blocks, counting up. Stan is a child too (<art>-stan.png), and moves as Fire's at any size. The off-air picture has Fire's Zs drifting up and its five stars twinkling, at any size. The 1080p picture is used at every size (the channel's UI is FHD; Roku scales a Poster). Nothing is ever printed.
+    StanArtFile accepts; any other name shows nothing. At the full screen (1920 wide) it also draws Fire's sign-off, bottom left, and the time, bottom right, as children; the guide's corner window has neither. The full `tuning` picture also has Fire's seven standby blocks, counting up. Stan is a child too (<art>-stan.png), and moves as Fire's at any size; on technical difficulties his sparks twinkle and smoke rises. The off-air picture has Fire's Zs drifting up and its five stars twinkling, at any size. The 1080p picture is used at every size (the channel's UI is FHD; Roku scales a Poster). Nothing is ever printed.
 -->
 <component name="StanArt" extends="Poster">
     <interface>
@@ -31,12 +31,48 @@
         <Timer id="blockTick" duration="0.45" repeat="true" />
         <!-- Stan himself, over the picture and scaled with it, so he can move. -->
         <Group id="figure" visible="false">
-            <Poster id="stan" width="820" height="890" />
+            <Poster id="stan" width="820" height="890">
+                <!-- The sparks and smoke of technical difficulties: children, so they shake with him. -->
+                <Group id="fizz" visible="false">
+                    <Poster id="spark0" />
+                    <Poster id="spark1" />
+                    <Poster id="spark2" />
+                    <Poster id="spark3" />
+                    <Poster id="puff0" />
+                    <Poster id="puff1" />
+                    <Poster id="puff2" />
+                </Group>
+            </Poster>
         </Group>
         <Animation id="sway" repeat="true" easeFunction="linear">
             <Vector2DFieldInterpolator id="stanPath" fieldToInterp="stan.translation" />
             <FloatFieldInterpolator id="stanTurn" fieldToInterp="stan.rotation" />
             <Vector2DFieldInterpolator id="stanSquash" fieldToInterp="stan.scale" />
+        </Animation>
+        <Animation id="sparkle" duration="1.5708" repeat="true" easeFunction="linear">
+            <Vector2DFieldInterpolator id="spark0Path" fieldToInterp="spark0.translation" />
+            <Vector2DFieldInterpolator id="spark0Size" fieldToInterp="spark0.scale" />
+            <FloatFieldInterpolator id="spark0Fade" fieldToInterp="spark0.opacity" />
+            <Vector2DFieldInterpolator id="spark1Path" fieldToInterp="spark1.translation" />
+            <Vector2DFieldInterpolator id="spark1Size" fieldToInterp="spark1.scale" />
+            <FloatFieldInterpolator id="spark1Fade" fieldToInterp="spark1.opacity" />
+            <Vector2DFieldInterpolator id="spark2Path" fieldToInterp="spark2.translation" />
+            <Vector2DFieldInterpolator id="spark2Size" fieldToInterp="spark2.scale" />
+            <FloatFieldInterpolator id="spark2Fade" fieldToInterp="spark2.opacity" />
+            <Vector2DFieldInterpolator id="spark3Path" fieldToInterp="spark3.translation" />
+            <Vector2DFieldInterpolator id="spark3Size" fieldToInterp="spark3.scale" />
+            <FloatFieldInterpolator id="spark3Fade" fieldToInterp="spark3.opacity" />
+        </Animation>
+        <Animation id="smoke" duration="2.4" repeat="true" easeFunction="linear">
+            <Vector2DFieldInterpolator id="puff0Path" fieldToInterp="puff0.translation" />
+            <Vector2DFieldInterpolator id="puff0Size" fieldToInterp="puff0.scale" />
+            <FloatFieldInterpolator id="puff0Fade" fieldToInterp="puff0.opacity" />
+            <Vector2DFieldInterpolator id="puff1Path" fieldToInterp="puff1.translation" />
+            <Vector2DFieldInterpolator id="puff1Size" fieldToInterp="puff1.scale" />
+            <FloatFieldInterpolator id="puff1Fade" fieldToInterp="puff1.opacity" />
+            <Vector2DFieldInterpolator id="puff2Path" fieldToInterp="puff2.translation" />
+            <Vector2DFieldInterpolator id="puff2Size" fieldToInterp="puff2.scale" />
+            <FloatFieldInterpolator id="puff2Fade" fieldToInterp="puff2.opacity" />
         </Animation>
         <!-- The off-air sleeper's Zs, drawn over the picture and scaled with it. -->
         <Group id="zs" visible="false">
