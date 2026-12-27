@@ -47,7 +47,11 @@ sub init()
     end for
     m.glanceTimer = m.top.findNode("glanceTimer")
     m.glanceTimer.observeField("fire", "onGlance")
-    m.glancing = false
+    m.arms = m.top.findNode("arms")
+    for i = 0 to 1
+        m.arms.getChild(i).uri = "pkg:/images/art/stan-cheer-wave" + i.toStr() + ".png"
+    end for
+    m.glancing = ""
     m.glanceTicks = 0
     m.motion = m.top.findNode("motion")
     m.path = m.top.findNode("path")
@@ -64,7 +68,7 @@ sub onCue()
         m.dozeTimer.control = "stop"
         hold()
         blink(false)
-        glance(false)
+        glance("")
         hush()
         snore(false)
         return
@@ -85,7 +89,7 @@ sub onShown()
         m.dozeTimer.control = "stop"
         hold()
         blink(false)
-        glance(false)
+        glance("")
         hush()
         snore(false)
         return
@@ -171,32 +175,42 @@ sub blinkAfter(seconds as float)
     m.blinkTimer.control = "start"
 end sub
 
-' Fire's shrugging Stan looks from side to side. A redraw leaves his eyes where they are.
-sub glance(on as boolean)
-    if on = m.glancing
+' What of him moves by itself: Fire's shrugging Stan looks from side to side and its cheering one waves. `mood` is his; any other stops both. A redraw leaves them where they are.
+sub glance(mood as string)
+    moving = ""
+    if mood = "lost" or mood = "cheer"
+        moving = mood
+    end if
+    if moving = m.glancing
         return
     end if
-    m.glancing = on
-    m.eyes.visible = on
-    if on
-        m.glanceTicks = 0
-        drawEyes()
-        m.glanceTimer.control = "start"
-    else
+    m.glancing = moving
+    m.eyes.visible = moving = "lost"
+    m.arms.visible = moving = "cheer"
+    if moving = ""
         m.glanceTimer.control = "stop"
+    else
+        m.glanceTicks = 0
+        drawGlance()
+        m.glanceTimer.control = "start"
     end if
 end sub
 
 sub onGlance()
     m.glanceTicks = m.glanceTicks + 1
-    drawEyes()
+    drawGlance()
 end sub
 
-sub drawEyes()
-    shown = StanGlance(m.glanceTicks / 10)
+sub drawGlance()
+    t = m.glanceTicks / 10
+    shown = StanGlance(t)
     for i = 0 to 4
         m.eyes.getChild(i).visible = i = shown
     end for
+    ' Fire: 8 rad/s; the first picture is the middle of the wave.
+    wave = sin(8 * t)
+    m.arms.getChild(0).visible = wave < -0.5
+    m.arms.getChild(1).visible = wave > 0.5
 end sub
 
 ' Fire's host talks for 1.2 s when a new line is up, flipping the mouth every 0.1 s; not while busy with the aerial or asleep. The same line set again says nothing.
@@ -257,7 +271,7 @@ sub draw()
     m.figure.uri = model.file
     move(model)
     blink(model.mood = "awake")
-    glance(model.mood = "lost")
+    glance(model.mood)
     snore(model.mood = "asleep")
     says = model.line <> ""
     m.bubble.visible = says

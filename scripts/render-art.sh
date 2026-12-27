@@ -33,6 +33,16 @@ up='<path d="M-116 0 Q-156 -36 -150 -98" fill="none" stroke="#F3EEE3" stroke-wid
 sed -E -e "s@<path d=\"M-116 10 Q-160 30 -150 70\"[^>]*/><circle [^>]*/>@$up@" -e 's@<path d="M116 0 Q165 -20 170 -70"[^>]*/><circle [^>]*/>@@' -e 's@<path d="M(190 -104|148 -108) [^>]*/>@@g' "$src/stan-content.svg" >"$fonts/cheer.svg"
 [ "$(grep -o 'cy="-102"' "$fonts/cheer.svg" | wc -l)" = 2 ] && ! grep -q 'cy="-74"\|cy="72"' "$fonts/cheer.svg" || { echo "stan-content.svg changed: the arms were not found" >&2; exit 1; }
 rsvg-convert -w 440 -h 381 "$fonts/cheer.svg" -o "$out/stan-cheer.png"
+# His arms wave as he cheers (StanMoods.kt: 6 units down and up, the ears leaning 4 degrees with them): two more pictures, one at each end, laid over the first.
+i=0
+for pose in "-108 -104 -67.5 -173.9 64.2 -182.2" "-96 -92 -56.1 -181.7 51.6 -189.5"; do
+  read -r hand end lx ly rx ry <<<"$pose"
+  sed -e "s/cy=\"-102\"/cy=\"$hand\"/g" -e "s/ -150 -98\"/ -150 $end\"/; s/ 150 -98\"/ 150 $end\"/" \
+    -e "s/L-62 -178\"/L$lx $ly\"/; s/L58 -186\"/L$rx $ry\"/" -e "s/cx=\"-62\" cy=\"-178\"/cx=\"$lx\" cy=\"$ly\"/; s/cx=\"58\" cy=\"-186\"/cx=\"$rx\" cy=\"$ry\"/" "$fonts/cheer.svg" >"$fonts/wave.svg"
+  [ "$(grep -o -e "$ly" -e "$ry" -e "cy=\"$hand\"" "$fonts/wave.svg" | wc -l)" = 6 ] || { echo "stan-content.svg changed: the ears or hands were not found" >&2; exit 1; }
+  rsvg-convert -w 440 -h 381 "$fonts/wave.svg" -o "$out/stan-cheer-wave$i.png"
+  i=$((i + 1))
+done
 # Talking (Fire's host flips the smile to an O while a new line is up): the moods that talk, each with the O in place of its mouth.
 o='<circle cx="-28" cy="28" r="9" fill="none" stroke="#F3EEE3" stroke-width="6"/>'
 for mood in awake content lost cheer; do
@@ -40,7 +50,9 @@ for mood in awake content lost cheer; do
   [ "$mood" != cheer ] || svg="$fonts/cheer.svg"
   sed -E "s@<path d=\"(M-48 22 Q-28 40 -8 22|M-52 18 Q-28 44 -4 18|M-46 32 L-12 26)\"[^>]*/>@$o@" "$svg" >"$fonts/talk.svg"
   grep -q 'cx="-28" cy="28" r="9"' "$fonts/talk.svg" || { echo "stan-$mood.svg changed: the mouth was not found" >&2; exit 1; }
-  rsvg-convert -w 440 -h 381 "$fonts/talk.svg" -o "$out/stan-$mood-talk.png"
+  rsvg-convert -w 440 -h 381 "$fonts/talk.svg" -o "$fonts/talk.png"
+  # Only the mouth, at 170, 243, so it lies over him whatever his arms are doing.
+  convert "$fonts/talk.png" -crop 44x28+170+243 +repage -strip "PNG32:$out/stan-$mood-talk.png"
 done
 # Asleep: the study's picture hugs a teddy bear, which Fire's host does not (StanMoods.kt, bear = false), so the bear and the arm around it become a second resting arm.
 arm='<path d="M116 10 Q150 40 128 76" fill="none" stroke="#F3EEE3" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" /><circle cx="126" cy="78" r="12" fill="#F3EEE3"/>'

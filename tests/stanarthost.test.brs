@@ -31,7 +31,10 @@ sub reset()
             return m.items[i]
         end function }
     m.glanceTimer = { control: "" }
-    m.glancing = false
+    m.arms = { visible: false, items: [{}, {}], getChild: function(i)
+            return m.items[i]
+        end function }
+    m.glancing = ""
     m.glanceTicks = 0
     m.said = ""
     m.talkTicks = 0
@@ -208,6 +211,20 @@ sub main()
     at(0, 100)
     say("serverIdle")
     check("nor in another mood", not m.eyes.visible)
+
+    reset()
+    say("librariesIn")
+    check("cheering, he starts in the middle of the wave", m.arms.visible and not m.eyes.visible and not m.arms.items[0].visible and not m.arms.items[1].visible)
+    for k = 1 to 2
+        onGlance()
+    end for
+    check("then his arms go up", m.arms.items[1].visible and not m.arms.items[0].visible)
+    for k = 1 to 4
+        onGlance()
+    end for
+    check("and down", m.arms.items[0].visible and not m.arms.items[1].visible)
+    say("serverIdle")
+    check("another mood stops the wave", not m.arms.visible and m.glanceTimer.control = "stop")
 
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

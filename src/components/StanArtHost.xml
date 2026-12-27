@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
     Stan in the corner of a setup screen (#261, #262; Fire's StanHost in SetupScaffold): his figure and, over it, what he says. The only input is `cue`, a name StanHostModel (ui/StanHostCopy.bs)
-    knows; "" or any other name hides him. Decoration only. Of Fire's animation only the fade between moods, the blink, a lost Stan's eyes going from side to side, the talking mouth, the bubble's pop, a sleeper's breathing and Zs, the bob, the hop and the cheer's bounce are drawn (StanMotion); after 60 s with no key he shows asleep, unless busy. It places itself in the bottom right corner of the 1920 x 1080 screen, in Fire's 320 dp host
+    knows; "" or any other name hides him. Decoration only. Of Fire's animation only the fade between moods, the blink, a lost Stan's eyes going from side to side, a cheering one's waving arms, the talking mouth, the bubble's pop, a sleeper's breathing and Zs, the bob, the hop and the cheer's bounce are drawn (StanMotion); after 60 s with no key he shows asleep, unless busy. It places itself in the bottom right corner of the 1920 x 1080 screen, in Fire's 320 dp host
     column inside the safe area. Nothing is ever printed.
 -->
 <component name="StanArtHost" extends="Group">
@@ -41,8 +41,13 @@
         </Animation>
         <Group id="host" visible="false">
             <Poster id="figure" translation="[1284, 645]" width="440" height="381" scaleRotateCenter="[220, 360]">
+                <!-- Cheering, his arms down and up: whole pictures over the first, both loaded at once. -->
+                <Group id="arms" visible="false">
+                    <Poster width="440" height="381" visible="false" />
+                    <Poster width="440" height="381" visible="false" />
+                </Group>
                 <!-- His mouth in an O, over him while he talks. Under the lids. -->
-                <Poster id="mouth" width="440" height="381" visible="false" />
+                <Poster id="mouth" translation="[170, 243]" width="44" height="28" visible="false" />
                 <!-- His eyes shut: a child, so it moves with him, and loaded from the start, so a blink never waits on it. -->
                 <Poster id="lids" uri="pkg:/images/art/stan-blink.png" width="440" height="381" visible="false" />
                 <!-- His eyes as he looks about, lost: five places, all loaded at once. -->
