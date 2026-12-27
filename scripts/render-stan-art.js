@@ -32,6 +32,11 @@ function withoutCopy(svg) {
   });
 }
 
+// The off-air sleeper's Zs drift up, so the channel draws them too (StanArt).
+function withoutZs(svg) {
+  return svg.replace(/<text\b[^>]*>Z<\/text>/g, "");
+}
+
 // The standby blocks count up, so the channel draws them (StanArt): the seven 30 x 30 squares come out of the picture.
 function withoutBlocks(svg) {
   return svg.replace(/<rect\b[^>]*\bwidth="30" height="30"[^>]*\/>/g, "");
@@ -48,7 +53,7 @@ function withoutBlocks(svg) {
     )
     .join("");
   for (const screen of screens) {
-    const svg = withoutBlocks(
+    const art = withoutBlocks(
       withoutCopy(
         fs.readFileSync(
           path.join(fire, "art", "brand", `screen-${screen}.svg`),
@@ -56,6 +61,7 @@ function withoutBlocks(svg) {
         ),
       ),
     );
+    const svg = screen === "off-air" ? withoutZs(art) : art;
     for (const [name, [w, h]] of Object.entries(sizes)) {
       const page = await browser.newPage({ viewport: { width: w, height: h } });
       await page.setContent(
@@ -89,6 +95,21 @@ function withoutBlocks(svg) {
     );
     await page.screenshot({
       path: path.join(out, `${name}.png`),
+      omitBackground: true,
+    });
+    await page.close();
+  }
+  // One Z at the drift's largest size (84 of Stan's units, 1.72 times), its baseline 110 px down, shrunk as it is drawn.
+  {
+    const page = await browser.newPage({
+      viewport: { width: 96, height: 117 },
+    });
+    await page.setContent(
+      `<style>${css}body{margin:0}svg{display:block}</style><svg width="96" height="117" viewBox="0 -64 56 68"><text x="0" y="0" font-family="Ranchers" font-size="84" fill="#E8642C">Z</text></svg>`,
+    );
+    await page.evaluate(() => document.fonts.ready);
+    await page.screenshot({
+      path: path.join(out, "z.png"),
       omitBackground: true,
     });
     await page.close();

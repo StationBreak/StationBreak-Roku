@@ -115,30 +115,37 @@ function StanBreath() as object
     return { duration: 2 * 3.14159265 / 1.5, keys: keys, scales: scales }
 end function
 
-' The path of one of his three Zs (0 to 2) over one 3.6 s drift (Fire's addSleepZs), a third of a drift apart: it rises, grows and fades in and out. Positions are the Z's baseline start in the 440 wide
-' picture. Where it starts over, it has a key just before, at its far end, so that it does not slide back down. { keys, places, scales, fades }.
+' The path of one of his three Zs (0 to 2) over one drift (StanZPhases, below) in the 440 wide picture: where its baseline starts, how big it is and how strong. { keys, places, scales, fades }.
 function StanZ(index as integer) as object
-    path = { keys: [], places: [], scales: [], fades: [] }
+    drift = StanZPhases(index)
+    path = { keys: drift.keys, places: [], scales: [], fades: [] }
+    scale = 440 / 600
+    for each phase in drift.phases
+        path.places.push([(112 + phase * 110 + 290) * scale, (-112 - phase * 150 + 320) * scale - 47])
+        size = (34 + phase * 50) / 84
+        path.scales.push([size, size])
+        path.fades.push(sin(3.14159265 * phase))
+    end for
+    return path
+end function
+
+' One Z (0 to 2) over one 3.6 s drift, a third of a drift after the one before: keys (0 to 1) and, at each, how far along its rise it is (0 to 1). Where it starts over, it has a key just before, at its far
+' end, so that it does not slide back down. { keys, phases }.
+function StanZPhases(index as integer) as object
+    drift = { keys: [], phases: [] }
     for k = 0 to 12
         n = (k + 4 * index) mod 12
         key = k / 12
         if n = 0 and k > 0
             if k < 12 then key = key - 0.0001
-            StanZKey(path, key, 1)
+            drift.keys.push(key)
+            drift.phases.push(1)
             key = k / 12
         end if
         if n <> 0 or k < 12
-            StanZKey(path, key, n / 12)
+            drift.keys.push(key)
+            drift.phases.push(n / 12)
         end if
     end for
-    return path
+    return drift
 end function
-
-sub StanZKey(path as object, key as float, phase as float)
-    scale = 440 / 600
-    path.keys.push(key)
-    path.places.push([(112 + phase * 110 + 290) * scale, (-112 - phase * 150 + 320) * scale - 47])
-    size = (34 + phase * 50) / 84
-    path.scales.push([size, size])
-    path.fades.push(sin(3.14159265 * phase))
-end sub
