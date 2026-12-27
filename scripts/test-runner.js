@@ -8958,10 +8958,10 @@ section("6q component script closure", () => {
             /<!--[\s\S]*?-->/g,
             "",
           );
-          // The guide overlay may name its three static Settings row icons, and no other uri.
+          // The guide overlay may name its static Settings row icons and the station bug, and no other uri.
           if (f === "GuideOverlay.xml")
             text = text.replace(
-              /\buri="pkg:\/images\/guide\/(dot|dot-ring|key-cap)\.png"/g,
+              /\buri="pkg:\/images\/guide\/(dot|dot-ring|key-cap|bug-ink|bug-paper)\.png"/g,
               "",
             );
           return !/\.uri\s*=|\buri\s*:|<(Poster|MaskGroup)\b[^>]*\buri=/i.test(
@@ -9527,6 +9527,13 @@ section("6q component script closure", () => {
   );
   const panelNode = (id) =>
     new RegExp(`<[A-Za-z]+ id="${id}"[^>]*>`).exec(panelXml);
+  record(
+    "the station bug leads the panel's channel line only: hidden on the channel box and an empty panel, the paper icon in Light",
+    /bug = boxRow = invalid and details\.channelLine <> ""\s+m\.bugInk\.visible = bug and m\.theme <> "light"\s+m\.bugPaper\.visible = bug and m\.theme = "light"\s+m\.bugWord\.visible = bug/.test(
+      panelCode,
+    ),
+    "GuideOverlay.bs does not show and hide the station bug by the panel's state and theme",
+  );
   record(
     "the guide panel draws NOW before the facts on air, the bar only when the fields say so (clamped), and the three times from GuideDetailsFor, which is given the playing channel",
     /GuideDetailsFor\(model, state\.focus, nowMs, offset, m\.top\.playingChannelId\)/.test(
@@ -10121,8 +10128,8 @@ section("6t brand fonts", () => {
     roles[m[1]] = { file: m[2], size: Number(m[3]) };
   const names = Object.keys(roles);
   record(
-    "BrandFonts.bs names 18 roles, each a bundled .ttf at 20 points or more (Fire's ten-foot floor: nothing under 10 sp)",
-    names.length === 18 &&
+    "BrandFonts.bs names 19 roles, each a bundled .ttf at 20 points or more (Fire's ten-foot floor: nothing under 10 sp)",
+    names.length === 19 &&
       names.every(
         (n) =>
           /\.ttf$/.test(roles[n].file) &&

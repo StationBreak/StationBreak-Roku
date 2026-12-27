@@ -38,6 +38,7 @@ All three are SIL Open Font License 1.1, as in Fire (`core/ui/FONTS.md` there ha
 | stanHeadline | Ranchers | 156 | stand-by screen headline (`art/brand/screen-*.svg`) | the stand-by screens' headline (#261) |
 | stanStatus | Space Mono Bold | 32 | the same SVGs | the stand-by screens' status line |
 | stanDetail | Space Mono Bold | 28 | the same SVGs | the stand-by screens' detail line |
+| stationBug | Ranchers | 26 | `GuideStationBug.kt` `BugTextSize` 13 sp | the wordmark beside Stan's head in the guide |
 | stanBubble | Ranchers | 44 | `StanBubble` 22 sp (`StanHost.kt`) | what Stan says on the setup screens |
 | quickConnectCode | Space Mono Bold | 144 | `SignInPanels` CodeSize 72 sp | the Quick Connect code |
 

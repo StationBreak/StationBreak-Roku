@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Renders the setup screens' Stan (StanArtHost) into src/images/art: the four moods he shows and the sleeping one, at the size they are drawn (440x381, viewBox 600x520), and his speech bubble
-# (a 9-patch: the black marks give the stretch area) with its tail. Also the live scene's two transport strip images, into src/images/live. Needs rsvg-convert and ImageMagick.
+# (a 9-patch: the black marks give the stretch area) with its tail. Also the live scene's two transport strip images, into src/images/live, and the guide's station bug. Needs rsvg-convert and ImageMagick.
 # Usage: scripts/render-art.sh [stationbreaktv checkout]   (default: the one scripts/reference.sh makes, at REFERENCE_COMMIT)
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -46,6 +46,11 @@ rsvg-convert -w 41 -h 50 "$fonts/z.svg" -o "$out/stan-z.png"
 rsvg-convert -w 440 -h 381 "$fonts/asleep.svg" -o "$out/stan-asleep.png"
 convert -size 66x66 xc:none -fill '#F3EEE3' -draw 'roundrectangle 1,1 64,64 24,24' -fill black -draw 'line 30,0 35,0' -draw 'line 0,30 0,35' -draw 'line 30,65 35,65' -draw 'line 65,30 65,35' "PNG32:$out/bubble.9.png"
 convert -size 40x20 xc:none -fill '#F3EEE3' -draw 'polygon 0,0 39,0 19.5,19' "PNG32:$out/bubble-tail.png"
+# The guide's station bug (Fire's GuideStationBug): the brand's icon on ink and on paper, at the size it is drawn.
+guide="$root/src/images/guide"
+for ground in ink paper; do
+  rsvg-convert -w 32 -h 32 "$src/icon-on-$ground.svg" -o "$guide/bug-$ground.png"
+done
 # The live scene's transport strip (TransportStrip.xml): its chrome surface (Ink at 92%, a 2 px Line border, 4 px corners) as a 9-patch, and the seek spinner's 270 degree arc (22 dp, 3 dp wide, the accent).
 live="$root/src/images/live"
 mkdir -p "$live"

@@ -46,6 +46,12 @@
 
         <!-- Details of the focused programme. -->
         <ChannelMark id="channelMark" translation="[96, 62]" visible="false" />
+        <!-- Fire's station bug (GuideStationBug.kt): Stan's head and the wordmark lead the details panel's channel line. The channel box has none. -->
+        <Poster id="bugInk" translation="[96, 54]" width="32" height="32" uri="pkg:/images/guide/bug-ink.png" visible="false" />
+        <Poster id="bugPaper" translation="[96, 54]" width="32" height="32" uri="pkg:/images/guide/bug-paper.png" visible="false" />
+        <Label id="bugWord" translation="[140, 54]" width="140" height="32" color="0xF3EEE3FF" vertAlign="center" text="StationBreak" visible="false">
+            <Font role="font" uri="pkg:/fonts/Ranchers-Regular.ttf" size="26" />
+        </Label>
         <Label id="channelLine" translation="[96, 54]" width="700" height="44" color="0xB3AB9DFF">
             <Font role="font" uri="pkg:/fonts/Manrope-Regular.ttf" size="22" />
         </Label>
@@ -55,7 +61,7 @@
             <Font role="font" uri="pkg:/fonts/SpaceMono-Bold.ttf" size="20" />
         </Label>
         <Timer id="bandTimer" repeat="false" duration="0.06" />
-        <Label id="clock" translation="[800, 54]" width="336" height="44" color="0xB3AB9DFF" horizAlign="right">
+        <Label id="clock" translation="[936, 54]" width="200" height="44" color="0xB3AB9DFF" horizAlign="right">
             <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="22" />
         </Label>
         <Label id="detailTitle" translation="[96, 104]" width="1040" color="0xF3EEE3FF">

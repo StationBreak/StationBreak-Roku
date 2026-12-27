@@ -14,7 +14,7 @@
 function GuideOverlayColours() as object
     return {
         scrimLeft: "page/F4", scrimTop: "page/F4", scrimRight: "page/F4", scrimBottom: "page/F4", frameTop: "text/80", frameBottom: "text/80",
-        frameLeft: "text/80", frameRight: "text/80", channelLine: "secondary", bandDot: "secondary", bandFlag: "secondary", clock: "secondary", detailTitle: "text", detailSubtitle: "text",
+        frameLeft: "text/80", frameRight: "text/80", bugWord: "text", channelLine: "secondary", bandDot: "secondary", bandFlag: "secondary", clock: "secondary", detailTitle: "text", detailSubtitle: "text",
         progressTrack: "track", progressFill: "accent", nowLabel: "accent", detailMeta: "secondary", detailTime: "accent", timeStart: "secondary", timeLeft: "secondary",
         timeEnd: "secondary", detailOverview: "secondary", holdsHours: "secondary", holdsList: "text", menuSheet: "sheet", menuEdge: "sheetLine", aboutRing: "accent", aboutChip: "sheet", aboutLabel: "text",
         channelsRing: "accent", channelsChip: "sheet", channelsLabel: "text", librariesRing: "accent", librariesChip: "sheet", librariesLabel: "text",
@@ -47,6 +47,9 @@ sub init()
     m.markPool = []
     m.seenNowMs = invalid
     m.channelLine = m.top.findNode("channelLine")
+    m.bugInk = m.top.findNode("bugInk")
+    m.bugPaper = m.top.findNode("bugPaper")
+    m.bugWord = m.top.findNode("bugWord")
     m.bandDot = m.top.findNode("bandDot")
     m.bandFlag = m.top.findNode("bandFlag")
     m.bandTimer = m.top.findNode("bandTimer")
@@ -662,7 +665,7 @@ sub placeChannelMark(model as object, state as object, details as object)
             boxRow = model.rows[found.row]
         end if
     end if
-    ' With the mark shown the three lines start 112 px right and keep their right edges: the channel line ends at 796 (the clock label starts at 800), the title and the subtitle at 1136. Without it they are where they always were (x 96; 700, 1040 and 1040 wide).
+    ' With the mark shown the three lines start 112 px right and keep their right edges: the channel line ends at 916 (the clock label starts at 936), the title and the subtitle at 1136. Without it the title and the subtitle start at 96 and the channel line follows the station bug.
     shift = 0
     if boxRow <> invalid
         shift = GuideBannerMarkShift()
@@ -679,6 +682,12 @@ sub placeChannelMark(model as object, state as object, details as object)
         m.holdsHours.text = holds.hours
         m.holdsList.text = holds.list
     end if
+    ' The bug leads the details panel's line only: not the channel box, and not an empty panel.
+    bug = boxRow = invalid and details.channelLine <> ""
+    ' Fire takes the paper icon in Light, where the ink tile would be a dark square on the page.
+    m.bugInk.visible = bug and m.theme <> "light"
+    m.bugPaper.visible = bug and m.theme = "light"
+    m.bugWord.visible = bug
     lines = GuideDetailLines(shift)
     m.channelLine.translation = [lines.channelLine.x, m.channelLine.translation[1]]
     ' Kept for the band flag, which frees the label's width to measure its text.
