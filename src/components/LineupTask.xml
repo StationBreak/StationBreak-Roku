@@ -157,6 +157,7 @@
     <script type="text/brightscript" uri="pkg:/source/platform/SnapshotCacheFile.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/DemoLineup.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/GuideModel.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/ChannelPlays.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/ChannelMarks.bs" />
     <script type="text/brightscript" uri="pkg:/source/jellyfin/JfDebug.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/CatalogPicker.bs" />
