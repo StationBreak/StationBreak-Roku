@@ -227,7 +227,9 @@ function LineupFromSnapshotItemInfo(entry as dynamic, snapshot as object, detail
     episode = invalid
     year = invalid
     runtimeMs = 0#
+    genres = []
     if type(entry) = "roAssociativeArray"
+        if type(entry.genres) = "roArray" then genres = entry.genres
         shown = LineupTitleText(entry.name)
         if len(shown) > 0
             title = shown
@@ -257,7 +259,7 @@ function LineupFromSnapshotItemInfo(entry as dynamic, snapshot as object, detail
             end if
         end if
     end if
-    return { title: title, kind: kind, seriesName: seriesName, season: season, episode: episode, year: year, runtimeMs: runtimeMs, overview: "" }
+    return { title: title, kind: kind, seriesName: seriesName, season: season, episode: episode, year: year, runtimeMs: runtimeMs, genres: genres, overview: "" }
 end function
 
 ' ------------------------------------------------------------------------------------------------------------------------------
@@ -369,7 +371,7 @@ function LineupFromSnapshotCustom(channel as object, snapshot as object, details
     if name = ""
         name = "Channel " + number.toStr()
     end if
-    identity = { kind: "custom", kid: KidStatusIsKidChannel(channel, catalog), ceiling: rules.maxRating, personality: invalid }
+    identity = { kind: "custom", kid: KidStatusIsKidChannel(channel, catalog), ceiling: rules.maxRating, personality: invalid, rules: rules }
     return { id: channel.id, name: name, identity: identity, number: number, settings: made.value, dayItems: dayItems, entries: entries, films: PoolFilmCollections(rules, snapshot, pool.value.items) }
 end function
 

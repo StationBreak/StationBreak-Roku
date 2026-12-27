@@ -152,7 +152,7 @@ sub testItemInfo()
     ' Hostile names, through the snapshot builders: the guide's text is the capped, stripped one.
     hostile = "Show" + Chr(7) + String(300, "n")
     raw = [
-        { id: SyntheticId(1, 1), kind: "movie", libraryId: SyntheticId(5, 1), name: "Bad" + Chr(10) + "Title" + Chr(7), productionYear: 2002, runtimeMs: 6000000#, createdAtMs: 0# },
+        { id: SyntheticId(1, 1), kind: "movie", libraryId: SyntheticId(5, 1), name: "Bad" + Chr(10) + "Title" + Chr(7), productionYear: 2002, runtimeMs: 6000000#, createdAtMs: 0#, genres: ["Drama", "Crime"] },
         { id: SyntheticId(1, 2), kind: "movie", libraryId: SyntheticId(5, 1), runtimeMs: 6000000#, createdAtMs: 0# },
         { id: SyntheticId(1, 3), kind: "episode", libraryId: SyntheticId(5, 1), seriesId: SyntheticId(2, 1), name: String(200, "e"), productionYear: 1999, runtimeMs: 1800000#, createdAtMs: 0# }
     ]
@@ -165,6 +165,7 @@ sub testItemInfo()
     check("a line break in a title is a space, controls are gone", one.title = "Bad Title" and one.kind = "movie")
     two = LineupFromSnapshotItemInfo(snapshot.items[1], snapshot, details)
     check("an item with no name is Untitled", two.title = "Untitled")
+    check("an item carries its genres, or none", one.genres.count() = 2 and one.genres[0] = "Drama" and two.genres.count() = 0)
     check("a film carries its year, or none", one.year = 2002 and two.year = invalid)
     three = LineupFromSnapshotItemInfo(snapshot.items[2], snapshot, details)
     check("an episode: kind, season and episode", three.kind = "episode" and three.season = 2 and three.episode = 5)
@@ -597,7 +598,7 @@ sub testCustomChannels()
         return
     end if
     check("custom: its id, number and name", channels[0].id = "custom:1" and channels[0].number = number and channels[0].name = "My drama")
-    check("custom: its identity", channels[0].identity.kind = "custom")
+    check("custom: its identity", channels[0].identity.kind = "custom" and channels[0].identity.rules.sources.count() = 1)
     check("custom: in the Kids band it is a kid channel", channels[0].identity.kid = true and channels[0].identity.ceiling = "PG")
     check("custom: a stand-in can be picked for it", keep.doesExist("custom:1"))
     mine = LineupChannelNew({ id: "custom:1", numberOverride: 650, state: "on", source: source, onSinceMs: 0# }).value
