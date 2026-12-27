@@ -425,9 +425,12 @@ sub drawPanel(panel as object)
         return
     end if
     firstChoice = y + 180
+    pitch = 72
     if panel.lines <> invalid
         ' Fire's ChannelPropertiesSheet: who it is under the name, what it plays, then the status over the choices at the bottom.
-        firstChoice = y + height - 12 - panel.choices.count() * 72
+        ' Closer together than a question's choices, so that "What it holds" has room above them.
+        pitch = 64
+        firstChoice = y + height - 12 - panel.choices.count() * pitch
         newSheetText(x, y + 100, 36, 1, panel.lines[0], "secondary")
         newSheetText(x, y + 148, 72, 2, panel.personality, "secondary")
         ' "How it runs" keeps its place over the status; "What it plays" has the room above it.
@@ -438,6 +441,16 @@ sub drawPanel(panel as object)
             if panel.code <> "" then newSheetText(x, firstChoice - 132, 32, 1, "Matching code  " + panel.code, "text")
             playsEnd = firstChoice - 220
         end if
+        ' Fire's "What it holds" sits under "What it plays": the hours line, then up to two lines of titles. It is left out when
+        ' the choices leave no room for it under at least one line of what the channel plays.
+        holds = panel.holds
+        needed = 96
+        if panel.plays.count() > 0 then needed = 144
+        if holds <> invalid and playsEnd - (y + 280) >= needed
+            newSheetText(x, playsEnd - 96, 32, 1, holds.hours, "secondary")
+            newSheetText(x, playsEnd - 64, 64, 2, holds.list, "text")
+            playsEnd = playsEnd - 112
+        end if
         if panel.plays.count() > 0
             newSheetText(x, y + 240, 32, 1, "WHAT IT PLAYS", "secondary")
             newSheetText(x, y + 280, playsEnd - (y + 280), 10, panel.plays.join(chr(10)), "text")
@@ -445,15 +458,15 @@ sub drawPanel(panel as object)
         newSheetText(x, firstChoice - 80, 64, 2, panel.lines[1], "text")
     end if
     for index = 0 to panel.choices.count() - 1
-        cy = firstChoice + index * 72
+        cy = firstChoice + index * pitch
         color = BrandColor("line", m.theme)
         textColor = BrandColor("text", m.theme)
         if index = panel.choice
             color = BrandColor("accent", m.theme)
             textColor = BrandColor("focusText", m.theme)
         end if
-        m.panelLayer.appendChild(newRect(x + 24, cy, 596, 60, color))
-        m.panelLayer.appendChild(newLabel(x + 44, cy, 556, 60, panel.choices[index], "body", textColor))
+        m.panelLayer.appendChild(newRect(x + 24, cy, 596, pitch - 12, color))
+        m.panelLayer.appendChild(newLabel(x + 44, cy, 556, pitch - 12, panel.choices[index], "body", textColor))
     end for
 end sub
 

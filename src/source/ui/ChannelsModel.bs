@@ -599,7 +599,8 @@ function ChannelsRowOf(channel as object, ctx as object) as object
         personality: ChannelPropertiesPersonality(recipe),
         plays: ChannelPropertiesPlays(recipe, kind, ceiling),
         runs: ChannelPropertiesRuns(ChannelPropertiesOrdered(recipe, source)),
-        code: ChannelPropertiesCode(source)
+        code: ChannelPropertiesCode(source),
+        holds: channel.lookup("holds")
     }
 end function
 

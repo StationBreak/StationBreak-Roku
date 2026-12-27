@@ -24,6 +24,7 @@
     </interface>
     <script type="text/brightscript" uri="pkg:/components/GuideOverlay.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/GuideModel.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/HoldingsText.bs" />
     <script type="text/brightscript" uri="pkg:/source/platform/ViewerPrefs.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/ChannelMarks.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/BrandColors.bs" />
@@ -85,6 +86,14 @@
         </Label>
         <Label id="detailOverview" translation="[96, 274]" width="1040" height="88" color="0xB3AB9DFF" wrap="true" maxLines="2">
             <Font role="font" uri="pkg:/fonts/Manrope-Regular.ttf" size="26" />
+        </Label>
+
+        <!-- The channel box's "What it holds" (Fire's ChannelHoldingsLines), under On now / Next; empty on a programme. -->
+        <Label id="holdsHours" translation="[96, 314]" width="1040" height="34" color="0xB3AB9DFF">
+            <Font role="font" uri="pkg:/fonts/Manrope-Regular.ttf" size="22" />
+        </Label>
+        <Label id="holdsList" translation="[96, 348]" width="1040" height="66" color="0xF3EEE3FF" wrap="true" maxLines="2">
+            <Font role="font" uri="pkg:/fonts/Manrope-Regular.ttf" size="22" />
         </Label>
 
         <Group id="gridLayer" />

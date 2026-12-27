@@ -2469,6 +2469,7 @@ section("4n9 channels model", () => {
         path.join(staging, "ui", "ChannelMarks.brs"),
         path.join(staging, "ui", "ChannelsModel.brs"),
         path.join(staging, "ui", "ChannelsWindow.brs"),
+        path.join(staging, "ui", "HoldingsText.brs"),
         path.join(root, "tests", "channelsmodel.test.brs"),
       ],
       { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 },
@@ -9301,7 +9302,7 @@ section("6q component script closure", () => {
   );
   record(
     "only the About sheet names where Back goes; a confirm question keeps Back  Cancel",
-    /lines = invalid\s+back = invalid\s+if panel\.kind = "about"[\s\S]*back = ChannelPropertiesBackText\(ChannelsIsTrue\(screen\.lookup\("fromGuide"\)\)\)\s+end if[\s\S]*back: back \}/.test(
+    /lines = invalid\s+holds = invalid\s+back = invalid\s+if panel\.kind = "about"[\s\S]*back = ChannelPropertiesBackText\(ChannelsIsTrue\(screen\.lookup\("fromGuide"\)\)\)\s+end if[\s\S]*back: back \}/.test(
       strip("ChannelsTask.bs"),
     ) &&
       /back = view\.panel\.lookup\("back"\)\s+if back = invalid then back = "Back  Cancel"\s+m\.hints\.text = "OK  Choose     " \+ back/.test(

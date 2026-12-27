@@ -704,6 +704,18 @@ sub ChannelsTestProperties(catalog as object)
     ChannelsCheckText(ChannelPropertiesRuns({ ordering: "randomInOrder" }), "Order: Shows in turn, in order" + day, "a named order says Fire's words")
     ChannelsCheckText(ChannelPropertiesRuns({ ordering: "rotation", theme: {} }), "Order: Programmed" + day, "a themed recipe is curated")
     ChannelsCheckText(ChannelPropertiesRuns(invalid), "", "no rules, no How it runs")
+
+    ' "What it holds", as Fire words it: hours to the nearest, days from two, homes before the biggest titles.
+    homes = { titles: 3, top: [{ name: "Alpha" }, { name: "Beta" }] }
+    held = ChannelHoldingsText({ ms: 49.5# * 3600000#, titles: 9, homes: homes, top: [{ name: "Gamma" }] })
+    ChannelsCheckText(held.hours, "50 hours of programmes (about 2 days)  " + Chr(183) + "  9 titles", "the hours round and give days")
+    ChannelsCheckText(held.list, "Home to: Alpha, Beta + 1 more", "a channel with homes lists them")
+    held = ChannelHoldingsText({ ms: 1000#, titles: 1, homes: { titles: 0, top: [] }, top: [{ name: "Gamma" }] })
+    ChannelsCheckText(held.hours, "1 hour of programmes  " + Chr(183) + "  1 title", "never under an hour")
+    ChannelsCheckText(held.list, "Mostly: Gamma", "no homes lists the biggest")
+    held = ChannelHoldingsText({ ms: 3600000#, titles: 2, homes: { titles: 0, top: [] }, top: [] })
+    ChannelsCheckText(held.list, "", "no names, no list")
+    if ChannelHoldingsText(invalid) = invalid then ChannelsCheckText("", "", "nothing airing, nothing held") else ChannelsCheckText("held", "", "nothing airing, nothing held")
     ChannelsCheckText(ChannelPropertiesCode({ rules: { seedText: "1234567890123456789" } }), "7EF6-73A5", "the matching code is Fire's scheduleCodeOf")
     ChannelsCheckText(ChannelPropertiesCode({ kind: "leftovers" }), "", "no rules, no code")
     ChannelsCheckText(ChannelPropertiesRuns(ChannelPropertiesOrdered(invalid, { rules: { ordering: { mode: "rotation" } } })), "Order: Rotation" + day, "a custom channel's order comes from its rules")
