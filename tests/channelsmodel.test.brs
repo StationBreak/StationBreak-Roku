@@ -546,6 +546,11 @@ sub ChannelsTestRows(catalog as object)
     customRow = ChannelsRowOf({ id: "custom-1", state: "on", defaultNumber: invalid, numberOverride: invalid, source: { kind: "custom", rules: {} }, holds: { titles: 7 } }, ctx)
     ChannelsCheckText(customRow.holds.titles.toStr(), "7", "a row keeps what its channel holds, for the About sheet")
     ChannelsCheck(customRow.markKey = invalid, "a custom row has no mark key (it shows initials)")
+    ownCtx = {}
+    ownCtx.append(ctx)
+    ownCtx.sourceNames = { "library|l1": "Shelf" }
+    ownRow = ChannelsRowOf({ id: "custom-2", state: "on", defaultNumber: invalid, numberOverride: invalid, source: { kind: "custom", rules: { sources: [{ kind: "library", id: "l1" }] } } }, ownCtx)
+    ChannelsCheckText(ownRow.plays.join("|"), "Libraries: Shelf", "a custom row takes its rules and the source names to the About sheet")
     ChannelsCheck(kid.shelfReason = invalid, "an On row has no shelf reason")
     ChannelsCheck(kid.hasOverride = false, "and no number of the viewer's")
     ChannelsCheckText(ChannelsRowStatus(kid), "", "so its status line is blank")
