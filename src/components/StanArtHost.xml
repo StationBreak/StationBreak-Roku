@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
     Stan in the corner of a setup screen (#261, #262; Fire's StanHost in SetupScaffold): his figure and, over it, what he says. The only input is `cue`, a name StanHostModel (ui/StanHostCopy.bs)
-    knows; "" or any other name hides him. Decoration only. Of Fire's animation only the blink, the talking mouth, the bubble's pop, a sleeper's breathing and Zs, the bob, the hop and the cheer's bounce are drawn (StanMotion); after 60 s with no key he shows asleep, unless busy. It places itself in the bottom right corner of the 1920 x 1080 screen, in Fire's 320 dp host
+    knows; "" or any other name hides him. Decoration only. Of Fire's animation only the fade between moods, the blink, the talking mouth, the bubble's pop, a sleeper's breathing and Zs, the bob, the hop and the cheer's bounce are drawn (StanMotion); after 60 s with no key he shows asleep, unless busy. It places itself in the bottom right corner of the 1920 x 1080 screen, in Fire's 320 dp host
     column inside the safe area. Nothing is ever printed.
 -->
 <component name="StanArtHost" extends="Group">
@@ -35,6 +35,9 @@
         <Animation id="pop" duration="0.16" easeFunction="linear">
             <Vector2DFieldInterpolator fieldToInterp="speech.scale" key="[0, 1]" keyValue="[[0.9, 0.9], [1, 1]]" />
         </Animation>
+        <Animation id="change" duration="0.2" easeFunction="linear">
+            <FloatFieldInterpolator fieldToInterp="before.opacity" key="[0, 1]" keyValue="[1, 0]" />
+        </Animation>
         <Group id="host" visible="false">
             <Poster id="figure" translation="[1284, 645]" width="440" height="381" scaleRotateCenter="[220, 360]">
                 <!-- His mouth in an O, over him while he talks. Under the lids. -->
@@ -47,6 +50,8 @@
                     <Poster id="z1" uri="pkg:/images/art/stan-z.png" width="41" height="50" scaleRotateCenter="[0, 47]" />
                     <Poster id="z2" uri="pkg:/images/art/stan-z.png" width="41" height="50" scaleRotateCenter="[0, 47]" />
                 </Group>
+                <!-- The picture he is changing from, fading out over the new one. -->
+                <Poster id="before" width="440" height="381" opacity="0" />
             </Poster>
             <!-- His bubble. A new line pops it in from the tip of its tail. -->
             <Group id="speech" scaleRotateCenter="[1504, 711]">

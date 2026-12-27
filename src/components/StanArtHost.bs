@@ -20,6 +20,8 @@ sub init()
     m.talkTimer.observeField("fire", "onTalk")
     m.said = ""
     m.talkTicks = 0
+    m.before = m.top.findNode("before")
+    m.change = m.top.findNode("change")
     m.pop = m.top.findNode("pop")
     m.zs = m.top.findNode("zs")
     m.breath = m.top.findNode("breath")
@@ -209,6 +211,11 @@ end sub
 
 sub draw()
     model = StanHostAt(m.model, idleSeconds())
+    ' Fire cross-fades to a new mood over 200 ms: the old picture lies over the new one and fades out.
+    if m.figure.uri <> "" and m.figure.uri <> model.file
+        m.before.uri = m.figure.uri
+        m.change.control = "start"
+    end if
     m.figure.uri = model.file
     move(model)
     blink(model.mood = "awake")

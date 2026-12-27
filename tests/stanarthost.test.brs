@@ -29,6 +29,8 @@ sub reset()
     m.talkTimer = { control: "" }
     m.said = ""
     m.talkTicks = 0
+    m.before = { uri: "" }
+    m.change = { control: "" }
     m.pop = { control: "" }
     m.zs = { visible: false }
     m.breath = { control: "" }
@@ -108,6 +110,15 @@ sub main()
     end for
     b = StanBreath()
     check("a breath starts and ends at rest", abs(b.scales[0][1] - 1) < 0.001 and abs(b.scales[8][1] - 1) < 0.001 and abs(b.scales[2][1] - 1.014) < 0.001)
+
+    reset()
+    say("serverIdle")
+    check("his first picture fades from nothing", m.change.control = "")
+    say("serverFailed")
+    check("a new mood fades from the old picture", m.change.control = "start" and m.before.uri = "pkg:/images/art/stan-awake.png")
+    m.change.control = ""
+    say("serverFailed")
+    check("the same picture does not fade", m.change.control = "")
 
     reset()
     say("serverIdle")

@@ -4058,7 +4058,7 @@ section("4zl6 stan host wake", () => {
       path.join(staging, "components", "StanArtHost.brs"),
       path.join(root, "tests", "stanarthost.test.brs"),
     ],
-    (ran) => ran === 38,
+    (ran) => ran === 41,
   );
 });
 
