@@ -10,6 +10,7 @@
 '
 ' TODAY'S CHANNELS HOLD (Fire's LineupPlanner: a refresh switches nothing on or off in the middle of a day). The CONTEXT is the fingerprint without the library's
 ' content; a choice kept for the same context and day is used again when only the library changed, so its channels stay until 06:00.
+' The shelf's reasons are kept with them, so Channels can show this morning's reason until then (Fire works those out again).
 ' The value is "plan 2", the fingerprint, the context, the day, the channels as "recipe:channel" and the shelf as "reason:recipe.recipe", one line each.
 '
 ' THE POOLS of the chosen starters are kept under the same fingerprint, so a relaunch or a half-hour rebuild does not evaluate them again. They are too big for

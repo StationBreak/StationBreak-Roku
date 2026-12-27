@@ -284,8 +284,9 @@ end function
 ' One chosen starter ready to air: its pool under the policy and ceiling the planner scored it under, the scheduler items and the
 ' settings. `chosen` is one entry of PlannerFirstLineup's `on`. Invalid when it cannot be worked out: a pool that cannot be is empty,
 ' never a looser one.
-' `known` is this starter's kept pool, as indices into snapshot.items (LineupKept.bs): the pool is then not evaluated again.
-function LineupFromSnapshotStarter(chosen as object, snapshot as object, details as dynamic, household as boolean, catalog as object, tiers as object, known = invalid as dynamic, index = invalid as dynamic) as dynamic
+' `known` is this starter's kept pool, as indices into snapshot.items (LineupKept.bs), and `pooled` the pool the planner just
+' evaluated for it, under the same rules, ceiling and policy: with either, it is not evaluated again.
+function LineupFromSnapshotStarter(chosen as object, snapshot as object, details as dynamic, household as boolean, catalog as object, tiers as object, known = invalid as dynamic, index = invalid as dynamic, pooled = invalid as dynamic) as dynamic
     channel = PlannerStarterChannel(chosen.id, chosen.recipe, chosen.number, chosen.rules)
     if channel = invalid
         return invalid
@@ -301,6 +302,7 @@ function LineupFromSnapshotStarter(chosen as object, snapshot as object, details
     end if
     rules.maxRating = ChannelCeilingOf(channel, catalog)
     poolItems = LineupFromSnapshotKeptPool(snapshot.items, known)
+    if poolItems = invalid then poolItems = pooled
     if poolItems = invalid
         pool = PoolEvaluateUnder(rules, snapshot, KidStatusBasePolicyOf(channel, catalog), tiers, index)
         if not pool.ok
@@ -856,8 +858,10 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
         knownLeftovers = opts.knownPools
         knownCurated = opts.knownPools.lookup("curated")
     end if
+    ' The pools the planner evaluates, by channel ID, for the chosen starters below.
+    pooled = CurationIdMap()
     if plan = invalid
-        plan = PlannerFirstLineup({ snapshot: snapshot, serverId: serverId, utcOffsetMinutes: utcOffsetMinutes, boundaryMs: LineupDayStartMs(nowMs, utcOffsetMinutes), household: opts.household, catalog: catalog, choices: opts.choices, taken: taken, tiers: tiers, index: index })
+        plan = PlannerFirstLineup({ snapshot: snapshot, serverId: serverId, utcOffsetMinutes: utcOffsetMinutes, boundaryMs: LineupDayStartMs(nowMs, utcOffsetMinutes), household: opts.household, catalog: catalog, choices: opts.choices, taken: taken, tiers: tiers, index: index, pooled: pooled })
     end if
     lapMs = JfDebugClockMs(opts.timer) - lapAt
     lapCount = plan.on.count()
@@ -878,7 +882,7 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
         if opts.knownPools <> invalid
             known = opts.knownPools.lookup(chosen.recipe.number.toStr())
         end if
-        found = LineupFromSnapshotStarter(chosen, snapshot, details, opts.household, catalog, tiers, known, index)
+        found = LineupFromSnapshotStarter(chosen, snapshot, details, opts.household, catalog, tiers, known, index, pooled[chosen.id])
         if found <> invalid
             if airs
                 qualified.push(found)
