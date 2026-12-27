@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Fire's opening at launch (#261; StanOpening.kt, StanScenes.kt `opening`): Stan dozes, wakes, stands and waves while the name comes in, then it fades over whatever the channel has
+    drawn underneath. It takes the focus while it shows, any key ends it, and it removes itself. main.bs adds it and sets `play`. Nothing is ever printed.
+-->
+<component name="StanArtOpening" extends="Group">
+    <interface>
+        <field id="play" type="boolean" alwaysNotify="true" onChange="onPlay" />
+    </interface>
+    <script type="text/brightscript" uri="pkg:/components/StanArtOpening.bs" />
+    <children>
+        <Rectangle width="1920" height="1080" color="0x1C1B19FF" />
+        <Poster id="shadow" translation="[760, 632]" width="400" height="40" scaleRotateCenter="[200, 20]" />
+        <Rectangle id="legLeft" width="15" height="0" color="0xF3EEE3FF" />
+        <Rectangle id="legRight" width="15" height="0" color="0xF3EEE3FF" />
+        <Poster id="feet" translation="[824, 620]" width="273" height="30" />
+        <Poster id="body" width="900" height="780" />
+        <Label id="station" color="0xF3EEE3FF" text="Station">
+            <Font role="font" uri="pkg:/fonts/Ranchers-Regular.ttf" size="156" />
+        </Label>
+        <Label id="break" color="0xE8642CFF" text="Break">
+            <Font role="font" uri="pkg:/fonts/Ranchers-Regular.ttf" size="156" />
+        </Label>
+        <Label id="tagline" translation="[0, 922]" width="1920" horizAlign="center" color="0xB3AB9DFF" text="PUT YOUR FEET UP">
+            <Font role="font" uri="pkg:/fonts/SpaceMono-Bold.ttf" size="28" />
+        </Label>
+        <Timer id="tick" duration="0.033" repeat="true" />
+    </children>
+</component>

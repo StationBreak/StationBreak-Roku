@@ -1,0 +1,141 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The opening at launch. See StanArtOpening.xml.
+
+sub init()
+    for each name in ["shadow", "legLeft", "legRight", "feet", "body", "station", "break", "tagline", "tick"]
+        m[name + "Node"] = m.top.findNode(name)
+    end for
+    m.shadowNode.uri = "pkg:/images/stan/opening-shadow.png"
+    m.feetNode.uri = "pkg:/images/stan/opening-feet.png"
+    m.tickNode.observeField("fire", "onTick")
+    m.clock = CreateObject("roTimespan")
+    ' When the fade began, in seconds; -1 before it.
+    m.leaving = -1
+    m.previous = invalid
+end sub
+
+sub onPlay()
+    if not m.top.play
+        return
+    end if
+    ' The name's two words, centred together with a space between them.
+    first = m.stationNode.boundingRect().width
+    second = m.breakNode.boundingRect().width
+    space = 40
+    left = 960 - (first + space + second) / 2
+    m.nameX = [left, left + first + space]
+    ' Who had the focus, to give it back.
+    node = m.top.getScene()
+    while node <> invalid and node.focusedChild <> invalid
+        if node.focusedChild.isSameNode(node)
+            exit while
+        end if
+        node = node.focusedChild
+    end while
+    m.previous = node
+    m.top.setFocus(true)
+    m.clock.mark()
+    draw(0)
+    m.tickNode.control = "start"
+end sub
+
+sub onTick()
+    advance(m.clock.totalMilliseconds() / 1000)
+end sub
+
+' At `t` seconds: Fire leaves once the name is fully in (2.6 s) and fades for 300 ms.
+sub advance(t as float)
+    if m.leaving < 0 and t >= 2.6
+        m.leaving = 2.6
+    end if
+    if m.leaving >= 0
+        left = 1 - (t - m.leaving) / 0.3
+        if left <= 0
+            finish()
+            return
+        end if
+        m.top.opacity = left
+    end if
+    draw(t)
+end sub
+
+sub draw(t as float)
+    frame = StanOpeningFrame(t)
+    m.bodyNode.uri = "pkg:/images/stan/opening-" + frame.picture + ".png"
+    m.bodyNode.translation = [525, frame.y - 480]
+    for each leg in [[m.legLeftNode, 870], [m.legRightNode, 1035]]
+        leg[0].translation = [leg[1], frame.y + 129]
+        leg[0].height = 1.5 * frame.h
+    end for
+    m.shadowNode.scale = [(200 + frame.h) / 200, 1]
+    ' Baseline 880, rising 18 as it comes in.
+    y = 880 - 140 + frame.rise
+    m.stationNode.translation = [m.nameX[0], y]
+    m.breakNode.translation = [m.nameX[1], y]
+    m.stationNode.opacity = frame.station
+    m.breakNode.opacity = frame.breakWord
+    m.taglineNode.opacity = frame.tagline
+end sub
+
+sub finish()
+    m.tickNode.control = "stop"
+    ' Only if nothing underneath took the focus meanwhile.
+    if m.top.hasFocus() and m.previous <> invalid
+        m.previous.setFocus(true)
+    end if
+    parent = m.top.getParent()
+    if parent <> invalid
+        parent.removeChild(m.top)
+    end if
+end sub
+
+' Any key skips to the fade, and none of them reaches the screen underneath.
+function onKeyEvent(key as string, press as boolean) as boolean
+    if press and m.leaving < 0
+        m.leaving = m.clock.totalMilliseconds() / 1000
+    end if
+    return true
+end function
+
+' 0 before `a`, 1 after `b`.
+function StanRamp(t as float, a as float, b as float) as float
+    if t <= a
+        return 0
+    else if t >= b
+        return 1
+    end if
+    return (t - a) / (b - a)
+end function
+
+' The scene at `t` seconds (StanScenes.kt `opening`): { picture, h (his legs, 0 sitting to 64 standing), y (the middle of his cabinet), station, breakWord, tagline, rise }.
+function StanOpeningFrame(t as float) as object
+    ' Ease out with an overshoot, so he bounces up.
+    x = StanRamp(t, 1.0, 1.5)
+    h = 64 * (1 + 2.70158 * (x - 1) * (x - 1) * (x - 1) + 1.70158 * (x - 1) * (x - 1))
+    if h < 0
+        h = 0
+    end if
+    picture = "doze"
+    if t >= 1.3
+        swing = sin(t * 7)
+        picture = "wave1"
+        if swing < -0.5
+            picture = "wave0"
+        else if swing > 0.5
+            picture = "wave2"
+        end if
+    else if t >= 0.6
+        picture = "awake"
+    end if
+    first = StanRamp(t, 1.4, 1.8)
+    return {
+        picture: picture,
+        h: h,
+        y: 650 - (102 + h) * 1.5,
+        station: first,
+        breakWord: StanRamp(t, 1.6, 2.0),
+        tagline: StanRamp(t, 2.2, 2.6),
+        rise: 18 * (1 - first)
+    }
+end function

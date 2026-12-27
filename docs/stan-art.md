@@ -9,6 +9,7 @@ Fire draws Stan and four station screens (tuning, off-air, no-signal, difficulti
 ## Calls made
 - The channel draws the copy, not the image: the headline, status, detail, sign-off and clock are removed from the art (they are live text in Fire too), so the words can change. What stays in the picture is the ground, the shadow and the wave rule; Stan and the glyphs around him (the shrug's question mark) are a second picture over it.
 - Fonts are the channel's own Ranchers and Space Mono (`src/fonts`), embedded while rendering, so the glyphs match.
+- The opening at launch (`StanArtOpening`, added by `main.bs`) is Fire's: `stan/opening-*.png` are Stan without legs and feet, which the channel draws to stand him up. His eyes open in one step and the tagline has no letter spacing.
 - Dark ground only; Roku has no light mode. The `-light` screen SVGs are not rendered: no Roku screen uses them yet. The four moods the setup screens show, and the sleeping one without its teddy bear, are rendered.
 - Reduced to 64 colours with ImageMagick: true colour is about 1.8 MB a screen (the dotted ground does not compress), reduced about 0.17 MB (FHD) and 0.08 MB (HD). Eight files, about 1 MB.
 - Fire animates Stan; these are still frames the channel moves.

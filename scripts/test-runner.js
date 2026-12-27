@@ -3899,6 +3899,18 @@ section("4zl13 first sync cheer", () => {
 });
 
 // 262. Fire's "Can't connect to your server" screen, run: cut from the compiled LiveScene.
+// 261. The opening at launch, run: the compiled component script with its nodes and the clock stood in for.
+section("4zl14 opening", () => {
+  runSetupBrs(
+    "opening",
+    (staging) => [
+      path.join(staging, "components", "StanArtOpening.brs"),
+      path.join(root, "tests", "stanopening.test.brs"),
+    ],
+    (ran) => ran === 9,
+  );
+});
+
 section("4zl11 server unreachable", () => {
   runSetupBrs(
     "server unreachable",
@@ -8900,6 +8912,7 @@ section("6q component script closure", () => {
             f !== "ChannelMark.bs" &&
             f !== "StanArt.bs" &&
             f !== "StanArtHost.bs" &&
+            f !== "StanArtOpening.bs" &&
             f !== "StanArtHost.xml" &&
             f !== "SnowArt.xml" &&
             f !== "UserGuideQr.bs" &&
@@ -10296,6 +10309,7 @@ const sectionWeights = {
   "4zl9 library pick step": 1,
   "4zl10 stand-by clock": 1,
   "4zl11 server unreachable": 1,
+  "4zl14 opening": 1,
   "4zl13 first sync cheer": 1,
   "4zl12 change server": 1,
   "7m jellyfin quick connect flow": 2,
