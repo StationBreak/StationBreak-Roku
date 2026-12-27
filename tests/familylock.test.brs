@@ -131,6 +131,12 @@ sub Main()
     FamilyCheckThat(ask(pins, registry, digest, "turnOff", "1234").result = "ok" and not FamilyLockRead(pins).on, "or turns it off")
     FamilyCheckThat(ask(pins, registry, digest, "changeTo", "5678", "1111").result = "wrong", "a change needs the old PIN")
     FamilyCheckThat(ask(pins, registry, digest, "changeTo", "5678", "1234").result = "ok" and ask(pins, registry, digest, "checkOld", "5678").result = "ok", "and replaces it")
+    for i = 1 to 4
+        ask(pins, registry, digest, "turnOff", "0000")
+    end for
+    FamilyCheckThat(ask(pins, registry, digest, "turnOff", "0000").result = "locked", "the fifth wrong PIN in a row locks the pad")
+    held = ask(pins, registry, digest, "setCap", "5678", "", "kids")
+    FamilyCheckThat(held.result = "locked" and held.waitSeconds = 30 and FamilyLockRead(pins).cap = "teens", "and then even the right one changes nothing")
 
     order = [{ id: "a", number: 2 }, { id: "b", number: 20 }]
     FamilyCheckThat(FamilyChannelAfter(order, { id: "b", number: 20 }).id = "b", "an allowed channel stays on")
