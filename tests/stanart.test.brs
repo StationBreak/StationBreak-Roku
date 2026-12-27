@@ -37,7 +37,7 @@ sub main()
     m.total = 0
     m.failed = 0
     m.top = fakeNode()
-    m.top.nodes = { signOff: fakeNode(), clock: fakeNode(), clockTick: fakeNode(), blocks: fakeNode(), blockTick: fakeNode(), zs: fakeNode(), drift: fakeNode(), twinkle: fakeNode() }
+    m.top.nodes = { signOff: fakeNode(), clock: fakeNode(), clockTick: fakeNode(), blocks: fakeNode(), blockTick: fakeNode(), figure: fakeNode(), stan: fakeNode(), sway: fakeNode(), stanPath: fakeNode(), stanTurn: fakeNode(), stanSquash: fakeNode(), zs: fakeNode(), drift: fakeNode(), twinkle: fakeNode() }
     for i = 0 to 4
         m.top.nodes["star" + i.toStr()] = fakeNode()
         m.top.nodes["star" + i.toStr() + "Fade"] = fakeNode()
@@ -53,7 +53,7 @@ sub main()
     end function
     init()
     check("showing and resizing redraw the corner, and the tick reads the time", m.top.observed["visible"] = "onFrame" and m.top.observed["width"] = "onFrame" and m.clockTick.observed["fire"] = "showTime" and m.signOff.text = "StationBreak")
-    m.top = { visible: false, width: 0 }
+    m.top = { visible: false, width: 0, art: "" }
     m.signOff = { visible: false }
     m.clock = { visible: false, text: "" }
     m.clockTick = { control: "" }
@@ -64,6 +64,9 @@ sub main()
         m.blocks.items.push({ uri: "" })
     end for
     m.blockTick = { control: "" }
+    m.figure = { visible: false }
+    m.stan = { uri: "" }
+    m.sway = { control: "" }
     m.zs = { visible: false }
     m.drift = { control: "" }
     m.twinkle = { control: "" }
@@ -84,6 +87,7 @@ sub main()
     m.top.art = "tuning"
     frame(true, 1920)
     check("the standby picture starts with seven empty blocks", m.blocks.visible and m.blockTick.control = "start" and lit() = 0)
+    check("Stan is over it, bobbing", m.figure.visible and m.stan.uri = "pkg:/images/stan/tuning-stan.png" and m.sway.control = "start" and abs(m.sway.duration - 2.0944) < 0.001)
     onBlockTick()
     onBlockTick()
     check("a tick lights the next block", lit() = 2 and m.blocks.items[1].uri = "pkg:/images/stan/block-on.png")
@@ -98,12 +102,18 @@ sub main()
     m.top.art = "off-air"
     onFrame()
     check("another picture has no blocks", not m.blocks.visible and m.blockTick.control = "stop")
+    check("he changes with the picture, and its movement", m.stan.uri = "pkg:/images/stan/off-air-stan.png" and abs(m.sway.duration - 4.1888) < 0.001 and m.stan.scaleRotateCenter[1] = 606)
     check("off air the Zs drift", m.zs.visible and m.drift.control = "start")
     check("and the stars twinkle", m.twinkle.control = "start")
     frame(true, 640)
     check("in the corner window too, shrunk with the picture", m.zs.visible and abs(m.zs.scale[0] - 0.3333) < 0.001)
     frame(false, 1920)
     check("hidden, they stop", not m.zs.visible and m.drift.control = "stop" and m.twinkle.control = "stop")
+    check("Stan stops too", not m.figure.visible and m.sway.control = "stop")
+    breath = StanSway("off-air")
+    check("a sleeper grows as he breathes and stays on his shadow", abs(breath.scales[15][1] - 1.014) < 0.0001 and abs(breath.places[15][1] + 0.014 * 230) < 0.001)
+    shake = StanSway("difficulties")
+    check("in trouble he rocks 2.5 degrees and shakes, ending where he began", abs(shake.turns[15] + 0.04363) < 0.0001 and abs(shake.places[3][0] - 151.5) < 0.001 and abs(shake.places[60][0] - shake.places[0][0]) < 0.001)
     f = StanStarFade(0)
     check("a star's fade starts and ends alike, within Fire's range", abs(f.values[0] - 0.55) < 0.001 and abs(f.values[12] - f.values[0]) < 0.001 and abs(f.values[3] - 1) < 0.001 and abs(f.values[9] - 0.1) < 0.001)
     z = StanOffAirZ(0)

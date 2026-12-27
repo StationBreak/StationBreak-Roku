@@ -1,7 +1,7 @@
 // Renders Fire's station-screen art (art/brand/screen-*.svg in StationBreak/stationbreaktv) into the images the channel ships (#261).
 //   node scripts/render-stan-art.js <path to a stationbreaktv checkout>
-// The art is rendered WITHOUT its copy: the headline, the status, the detail, the sign-off and the clock are drawn by the channel (Labels) so they can change; Stan, the
-// decoration and the glyphs that are part of the art (the sleeper's Zs, the shrug's question mark) stay. Output: src/images/stan/<screen>_fhd.png (1920x1080) and
+// The art is rendered WITHOUT its copy: the headline, the status, the detail, the sign-off and the clock are drawn by the channel (Labels) so they can change. Stan, with
+// the glyphs around him, goes into <screen>-stan.png (820x890 at 150, 0) so the channel can move him. Output: src/images/stan/<screen>_fhd.png (1920x1080) and
 // <screen>_hd.png (1280x720), reduced to 64 colours with ImageMagick (`convert`): the soft ground and its dots are about 1.8 MB a screen as true colour, about 0.15 MB reduced, and the art is flat colour on a dark gradient.
 // Needs Playwright with Chromium and ImageMagick (neither is a dependency of this repo; they only make the images that are committed).
 const fs = require("fs");
@@ -50,6 +50,23 @@ function withoutBlocks(svg) {
   return svg.replace(/<rect\b[^>]*\bwidth="30" height="30"[^>]*\/>/g, "");
 }
 
+// Stan moves, so each screen's Stan comes out of its picture into one of his own (StanArt): the group placed at (560, y) (no group follows it).
+const figureAt = /<g transform="translate\(560 \d+\)[\s\S]*<\/g>/;
+const figureBox = { x: 150, y: 0, width: 820, height: 890 };
+
+async function renderFigure(browser, css, art, file) {
+  const page = await browser.newPage({
+    viewport: { width: 1920, height: 1080 },
+  });
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080">${figureAt.exec(art)[0]}</svg>`;
+  await page.setContent(
+    `<style>${css}body{margin:0}svg{display:block}</style>${svg}`,
+  );
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({ path: file, clip: figureBox, omitBackground: true });
+  await page.close();
+}
+
 (async () => {
   const browser = await chromium.launch();
   const out = path.join(root, "src", "images", "stan");
@@ -69,7 +86,14 @@ function withoutBlocks(svg) {
         ),
       ),
     );
-    const svg = screen === "off-air" ? withoutStars(withoutZs(art)) : art;
+    const whole = screen === "off-air" ? withoutStars(withoutZs(art)) : art;
+    await renderFigure(
+      browser,
+      css,
+      whole,
+      path.join(out, `${screen}-stan.png`),
+    );
+    const svg = whole.replace(figureAt, "");
     for (const [name, [w, h]] of Object.entries(sizes)) {
       const page = await browser.newPage({ viewport: { width: w, height: h } });
       await page.setContent(

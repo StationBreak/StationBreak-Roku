@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
     One stand-by screen's art (#261, ui/StanScreens.bs): a Poster that shows Fire's picture without its copy, src/images/stan/<art>_fhd.png. The only input is `art`, one of the four names
-    StanArtFile accepts; any other name shows nothing. At the full screen (1920 wide) it also draws Fire's sign-off, bottom left, and the time, bottom right, as children; the guide's corner window has neither. The full `tuning` picture also has Fire's seven standby blocks, counting up. The off-air picture has Fire's Zs drifting up and its five stars twinkling, at any size. The 1080p picture is used at every size (the channel's UI is FHD; Roku scales a Poster). Nothing is ever printed.
+    StanArtFile accepts; any other name shows nothing. At the full screen (1920 wide) it also draws Fire's sign-off, bottom left, and the time, bottom right, as children; the guide's corner window has neither. The full `tuning` picture also has Fire's seven standby blocks, counting up. Stan is a child too (<art>-stan.png), and moves as Fire's at any size. The off-air picture has Fire's Zs drifting up and its five stars twinkling, at any size. The 1080p picture is used at every size (the channel's UI is FHD; Roku scales a Poster). Nothing is ever printed.
 -->
 <component name="StanArt" extends="Poster">
     <interface>
@@ -29,6 +29,15 @@
             <Poster translation="[1303, 815]" width="33" height="33" />
         </Group>
         <Timer id="blockTick" duration="0.45" repeat="true" />
+        <!-- Stan himself, over the picture and scaled with it, so he can move. -->
+        <Group id="figure" visible="false">
+            <Poster id="stan" width="820" height="890" />
+        </Group>
+        <Animation id="sway" repeat="true" easeFunction="linear">
+            <Vector2DFieldInterpolator id="stanPath" fieldToInterp="stan.translation" />
+            <FloatFieldInterpolator id="stanTurn" fieldToInterp="stan.rotation" />
+            <Vector2DFieldInterpolator id="stanSquash" fieldToInterp="stan.scale" />
+        </Animation>
         <!-- The off-air sleeper's Zs, drawn over the picture and scaled with it. -->
         <Group id="zs" visible="false">
             <Poster id="star0" translation="[1406, 136]" width="28" height="28" />

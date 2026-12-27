@@ -14,6 +14,11 @@ sub init()
     m.blockTick = m.top.findNode("blockTick")
     m.blockTick.observeField("fire", "onBlockTick")
     m.blockStep = 0
+    m.figure = m.top.findNode("figure")
+    m.stan = m.top.findNode("stan")
+    m.sway = m.top.findNode("sway")
+    m.swaying = ""
+    m.swayParts = [m.top.findNode("stanPath"), m.top.findNode("stanTurn"), m.top.findNode("stanSquash")]
     m.zs = m.top.findNode("zs")
     m.drift = m.top.findNode("drift")
     m.drifting = false
@@ -45,6 +50,7 @@ sub onFrame()
     m.signOff.visible = full
     m.clock.visible = full
     countBlocks(full and m.top.art = "tuning")
+    move()
     snore(m.top.visible and m.top.art = "off-air")
     if not full
         m.clockTick.control = "stop"
@@ -52,6 +58,35 @@ sub onFrame()
     end if
     showTime()
     m.clockTick.control = "start"
+end sub
+
+' Stan, over the picture at any size. A redraw leaves him moving; another picture starts its own movement.
+sub move()
+    art = ""
+    if m.top.visible and StanArtFile(m.top.art) <> ""
+        art = m.top.art
+        scale = m.top.width / 1920
+        m.figure.scale = [scale, scale]
+    end if
+    if art = m.swaying
+        return
+    end if
+    m.swaying = art
+    m.figure.visible = art <> ""
+    m.sway.control = "stop"
+    if art = ""
+        return
+    end if
+    sway = StanSway(art)
+    m.stan.uri = "pkg:/images/stan/" + art + "-stan.png"
+    m.stan.scaleRotateCenter = sway.center
+    m.sway.duration = sway.duration
+    values = [sway.places, sway.turns, sway.scales]
+    for i = 0 to 2
+        m.swayParts[i].key = sway.keys
+        m.swayParts[i].keyValue = values[i]
+    end for
+    m.sway.control = "start"
 end sub
 
 ' The Zs and the stars, in the full picture and the corner window alike: their places are on the 1920 wide picture, so they shrink with it. A redraw leaves them running.
@@ -145,4 +180,41 @@ function StanStarFade(index as integer) as object
         fade.values.push(0.55 + 0.45 * sin(2 * 3.14159265 * k / 12 + index * 2.1))
     end for
     return fade
+end function
+
+' One loop of Stan's movement on a picture (StanScenes.kt, StanPoses.kt): he bobs while he waits or shrugs, breathes asleep, and shakes and rocks in trouble.
+' { duration, center (in his own picture, the point Fire turns him about), keys, places, turns (radians, anticlockwise), scales }.
+function StanSway(art as string) as object
+    pi = 3.14159265
+    ' Each loop is one turn of its slowest sine.
+    rate = { "tuning": 3, "no-signal": 2.2, "off-air": 1.5, "difficulties": 5 }[art]
+    y = 580
+    if art = "off-air"
+        y = 606
+    end if
+    sway = { duration: 2 * pi / rate, center: [410, y], keys: [], places: [], turns: [], scales: [] }
+    for k = 0 to 60
+        a = 2 * pi * k / 60
+        dx = 0
+        dy = 0
+        turn = 0
+        tall = 1
+        if art = "tuning"
+            dy = 2.5 * sin(a)
+        else if art = "no-signal"
+            dy = 2 * sin(a)
+        else if art = "off-air"
+            tall = 1 + 0.014 * sin(a)
+            dy = -(tall - 1) * 230
+        else
+            ' Fire shakes at 23 rad/s and rocks at 5: 25 closes the loop.
+            dx = 1.5 * sin(5 * a)
+            turn = -2.5 * sin(a) * pi / 180
+        end if
+        sway.keys.push(k / 60)
+        sway.places.push([150 + dx, dy])
+        sway.turns.push(turn)
+        sway.scales.push([1, tall])
+    end for
+    return sway
 end function
