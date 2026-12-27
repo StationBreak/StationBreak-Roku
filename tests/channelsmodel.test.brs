@@ -697,6 +697,11 @@ sub ChannelsTestProperties(catalog as object)
     ChannelsCheckText(ChannelPropertiesPlays(recipe, "starter", "PG").join("|"), "Genres: Animation|Tags: cartoon|Years: 1980 to 1989|Always: Synthetic Set|Never: Anime, Anything rated above PG", "what it plays lists the recipe by kind, in Fire's order")
     narrowed = ChannelPropertiesNarrowed({ kind: "episode", genres: ["Crime", "Drama"], notGenres: ["News"], maxRuntimeMinutes: 35 })
     ChannelsCheckText(narrowed.join(", "), "Shows only, In Crime, Drama, Not News, up to 35 min", "the filters say Fire's words in Fire's order")
+    narrowed = ChannelPropertiesNarrowed({ tags: ["heist"], studios: ["Acme"], yearFrom: 1970, yearTo: 1979, minRuntimeMinutes: 20, maxRuntimeMinutes: 60, movieMinRuntimeMinutes: 80 })
+    ChannelsCheckText(narrowed.join(", "), "Tagged heist, From Acme, From 1970 to 1979, 20 to 60 min, Films at least 80 min", "tags, studios, years and runtime windows too")
+    own = { sources: [{ kind: "genre", name: "Western" }, { kind: "collection", id: "c1" }, { kind: "series", id: "s1" }, { kind: "series", id: "s2" }, { kind: "library", id: "l1" }, { kind: "library", id: "l2" }], exclusions: [{ kind: "item", id: "i1" }, { kind: "tag", name: "gore" }] }
+    ownNames = { "collection|c1": "Synthetic Set", "library|l1": "Shelf" }
+    ChannelsCheckText(ChannelPropertiesPlays(invalid, "custom", "PG", own, ownNames).join("|"), "Genres: Western|Collections: Synthetic Set|Shows: 2 chosen|Libraries: Shelf + 1 more|Never: gore, 1 more, Anything rated above PG", "the viewer's own channel says what its rules hold, and never an ID")
     ChannelsCheckText(ChannelPropertiesNarrowed({ kind: "movie", genres: invalid }).join(", "), "Films only", "an absent filter adds nothing")
     filtered = { sources: [], exclusions: [], filters: { kind: "movie" } }
     ChannelsCheckText(ChannelPropertiesPlays(filtered, "starter", invalid).join("|"), "Only includes: Films only", "What it plays ends with what narrows it")

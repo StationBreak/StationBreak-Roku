@@ -29,8 +29,20 @@ sub runChannels()
     ' An unreadable value shows no channel of the viewer's own, and nothing writes over it (CustomChannelsWrite).
     own = CustomChannelsRead(section, ctx.serverId, ctx.userId)
     if own.ok then ctx.custom = own.value
-    screen = ChannelsOpen(ctx, choices)
     entries = builderEntriesOf()
+    ' The words for a custom channel's libraries and collections on its About sheet.
+    ctx.sourceNames = {}
+    ctx.sourceNames.setModeCaseSensitive()
+    if entries <> invalid
+        for each pair in [["libraries", "library"], ["collections", "collection"]]
+            if entries[pair[0]] <> invalid
+                for each entry in entries[pair[0]]
+                    ctx.sourceNames[pair[1] + "|" + entry.key] = entry.label
+                end for
+            end if
+        end for
+    end if
+    screen = ChannelsOpen(ctx, choices)
     screen.canAdd = entries <> invalid
     ChannelsShowAbout(screen, m.top.about)
     list = channelsList(screen)

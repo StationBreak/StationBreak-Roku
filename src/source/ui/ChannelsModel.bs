@@ -583,6 +583,8 @@ function ChannelsRowOf(channel as object, ctx as object) as object
         end if
         if name = "" and number <> invalid then name = "Channel " + number.toStr()
     end if
+    rules = invalid
+    if ChannelsSame(kind, "custom") then rules = source.lookup("rules")
     return {
         id: id,
         number: number,
@@ -597,7 +599,7 @@ function ChannelsRowOf(channel as object, ctx as object) as object
         hasOverride: hasOverride,
         markKey: MarkKeyOfChannel(channel),
         personality: ChannelPropertiesPersonality(recipe),
-        plays: ChannelPropertiesPlays(recipe, kind, ceiling),
+        plays: ChannelPropertiesPlays(recipe, kind, ceiling, rules, ctx.lookup("sourceNames")),
         runs: ChannelPropertiesRuns(ChannelPropertiesOrdered(recipe, source)),
         code: ChannelPropertiesCode(source),
         holds: channel.lookup("holds")
@@ -1633,11 +1635,13 @@ end function
 
 ' "What it plays" (Fire's playsRowsOf), one "Label: a, b" line per kind with anything in it, from the recipe's sources, anchors,
 ' exclusions and ceiling. A leftovers channel says Fire's one sentence and its ceiling.
-function ChannelPropertiesPlays(recipe as dynamic, kind as string, ceiling as dynamic) as object
+function ChannelPropertiesPlays(recipe as dynamic, kind as string, ceiling as dynamic, rules = invalid as dynamic, names = invalid as dynamic) as object
     rows = []
     sources = []
     anchors = []
     never = []
+    unnamed = 0
+    filters = invalid
     if recipe <> invalid
         sources = recipe.sources
         for each source in recipe.exclusions
@@ -1649,44 +1653,99 @@ function ChannelPropertiesPlays(recipe as dynamic, kind as string, ceiling as dy
                 ChannelPropertiesAdd(anchors, anchor.match.name)
             end for
         end if
+        filters = recipe.lookup("filters")
+    else if LineupIsObject(rules)
+        ' The viewer's own channel says what its rules hold.
+        held = rules.lookup("sources")
+        if held <> invalid then sources = held
+        held = rules.lookup("exclusions")
+        if held <> invalid
+            for each source in held
+                name = ChannelPropertiesSourceName(source, names)
+                if name = ""
+                    unnamed = unnamed + 1
+                else
+                    never.push(name)
+                end if
+            end for
+        end if
+        filters = rules.lookup("filters")
     else if ChannelsSame(kind, "leftovers")
         rows.push("Plays what has no channel of its own")
     end if
-    labels = { genre: "Genres", tag: "Tags", studio: "Studios", yearRange: "Years" }
-    for each name in ["genre", "tag", "studio", "yearRange"]
+    ' Fire's order (PlaysRows.kt).
+    for each pair in [["genre", "Genres"], ["tag", "Tags"], ["collection", "Collections"], ["series", "Shows"], ["item", "Titles"], ["library", "Libraries"], ["studio", "Studios"], ["yearRange", "Years"]]
         items = []
+        missing = 0
         for each source in sources
-            if ChannelsSame(source.kind, name)
-                if ChannelsSame(name, "yearRange")
+            if ChannelsSame(source.kind, pair[0])
+                if ChannelsSame(pair[0], "yearRange")
                     ChannelPropertiesAdd(items, source.from.toStr() + " to " + source.to.toStr())
                 else
-                    ChannelPropertiesAdd(items, source.name)
+                    name = ChannelPropertiesSourceName(source, names)
+                    if name = ""
+                        missing = missing + 1
+                    else
+                        items.push(name)
+                    end if
                 end if
             end if
         end for
-        ChannelPropertiesLine(rows, labels[name], items)
+        ChannelPropertiesLine(rows, pair[1], items, missing)
     end for
     ChannelPropertiesLine(rows, "Always", anchors)
+    if unnamed > 0
+        more = " more"
+        if never.count() = 0 then more = " chosen"
+        never.push(unnamed.toStr() + more)
+    end if
     if ChannelsTextOf(ceiling) <> "" then never.push("Anything rated above " + ceiling)
     ChannelPropertiesLine(rows, "Never", never)
-    if recipe <> invalid then ChannelPropertiesLine(rows, "Only includes", ChannelPropertiesNarrowed(recipe.lookup("filters")))
+    ChannelPropertiesLine(rows, "Only includes", ChannelPropertiesNarrowed(filters))
     return rows
 end function
 
-' What narrows the sources further (Fire's narrowedItems), in Fire's order and words. Only the filters the catalog's recipes set are
-' read: a kind, genres, not-genres and a longest runtime.
+' A source's words: its own name, else the one `names` ({ "kind|id": name }, a case-sensitive map) has for its ID; "" when neither
+' does (an ID is never shown).
+function ChannelPropertiesSourceName(source as object, names as dynamic) as string
+    name = ChannelsTextOf(source.lookup("name"))
+    if name <> "" or names = invalid then return name
+    id = ChannelsTextOf(source.lookup("id"))
+    if id = "" then return ""
+    return ChannelsTextOf(names.lookup(source.kind + "|" + id))
+end function
+
+' What narrows the sources further (Fire's narrowedItems), in Fire's order and words.
 function ChannelPropertiesNarrowed(filters as dynamic) as object
     items = []
     if filters = invalid then return items
     kind = filters.lookup("kind")
     if ChannelsSame(kind, "movie") then items.push("Films only")
     if ChannelsSame(kind, "episode") then items.push("Shows only")
-    genres = filters.lookup("genres")
-    if genres <> invalid then items.push("In " + genres.join(", "))
-    notGenres = filters.lookup("notGenres")
-    if notGenres <> invalid then items.push("Not " + notGenres.join(", "))
-    longest = filters.lookup("maxRuntimeMinutes")
-    if longest <> invalid then items.push("up to " + longest.toStr() + " min")
+    for each pair in [["genres", "In "], ["notGenres", "Not "], ["tags", "Tagged "], ["studios", "From "]]
+        list = filters.lookup(pair[0])
+        if list <> invalid
+            if list.count() > 0 then items.push(pair[1] + list.join(", "))
+        end if
+    end for
+    yearFrom = filters.lookup("yearFrom")
+    yearTo = filters.lookup("yearTo")
+    if yearFrom <> invalid and yearTo <> invalid then items.push("From " + yearFrom.toStr() + " to " + yearTo.toStr())
+    for each pair in [["", ""], ["episode", "Episodes "], ["movie", "Films "]]
+        lowest = filters.lookup("minRuntimeMinutes")
+        longest = filters.lookup("maxRuntimeMinutes")
+        if pair[0] <> ""
+            lowest = filters.lookup(pair[0] + "MinRuntimeMinutes")
+            longest = filters.lookup(pair[0] + "MaxRuntimeMinutes")
+        end if
+        if lowest <> invalid and longest <> invalid
+            items.push(pair[1] + lowest.toStr() + " to " + longest.toStr() + " min")
+        else if longest <> invalid
+            items.push(pair[1] + "up to " + longest.toStr() + " min")
+        else if lowest <> invalid
+            items.push(pair[1] + "at least " + lowest.toStr() + " min")
+        end if
+    end for
     return items
 end function
 
@@ -1695,10 +1754,18 @@ sub ChannelPropertiesAdd(items as object, value as dynamic)
 end sub
 
 ' Adds "Label: a, b" when there is anything to list, cut to about two lines of the sheet so a long row cannot push the others off.
-sub ChannelPropertiesLine(rows as object, label as string, items as object)
-    if items.count() = 0 then return
+' `unnamed` counts the sources with no words to show: "+ 2 more" after the named ones, "2 chosen" on their own.
+sub ChannelPropertiesLine(rows as object, label as string, items as object, unnamed = 0 as integer)
+    if items.count() = 0 and unnamed = 0 then return
     text = label + ": " + items.join(", ")
     if len(text) > 105 then text = left(text, 104) + Chr(8230)
+    if unnamed > 0
+        if items.count() = 0
+            text = label + ": " + unnamed.toStr() + " chosen"
+        else
+            text = text + " + " + unnamed.toStr() + " more"
+        end if
+    end if
     rows.push(text)
 end sub
 
