@@ -45,7 +45,7 @@ sub Main()
     back = FamilyAttempt(settled.record, 500)
     FamilyCheckThat(back.result = "locked" and back.waitSeconds = 30 and back.record.lockedUntil = 530, "a clock set back starts the lockout again")
     after = FamilyAttempt(settled.record, 1031)
-    FamilyCheckThat(after.result = "go", "it ends on time")
+    FamilyCheckThat(after.result = "go" and after.record.lockedUntil = 0, "it ends on time and is forgotten")
     right = FamilySettle(after.record, true)
     FamilyCheckThat(right.result = "ok" and right.record.failures = 0 and right.record.lockedUntil = 0, "a right PIN clears the count")
 
@@ -83,6 +83,11 @@ sub Main()
     section.values["lock"] = "not json"
     closed = FamilyLockRead(section)
     FamilyCheckThat(closed.on and closed.cap = "tots" and closed.hash = "", "a record that cannot be read fails closed")
+    for each bad in ["{""on"":false}", "{""on"":""no"",""cap"":""kids"",""salt"":""s"",""hash"":""h"",""failures"":0,""lockedAt"":0,""lockedUntil"":0}", "{""on"":false,""cap"":3,""salt"":""s"",""hash"":""h"",""failures"":0,""lockedAt"":0,""lockedUntil"":0}"]
+        section.values["lock"] = bad
+        closed = FamilyLockRead(section)
+        FamilyCheckThat(closed.on and closed.cap = "tots", "a record with a missing or wrong field fails closed: " + bad)
+    end for
 
     digest = {
         Setup: function(algorithm as string) as integer

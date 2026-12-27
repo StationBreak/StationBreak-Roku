@@ -18,10 +18,20 @@ function FamilyLockRead(section as object) as object
     record = FamilyRecordDefault()
     for each field in record.keys()
         value = held.lookup(field)
-        if value = invalid then return closed
+        ' A field that is missing or of the wrong kind is a damaged record too.
+        if FamilyLockKind(value) <> FamilyLockKind(record[field]) then return closed
         record[field] = value
     end for
     return record
+end function
+
+' "bool", "text" or "number", or "" for anything else.
+function FamilyLockKind(value as dynamic) as string
+    kind = type(value)
+    if kind = "Boolean" or kind = "roBoolean" then return "bool"
+    if kind = "String" or kind = "roString" then return "text"
+    if kind = "Integer" or kind = "roInt" or kind = "roInteger" then return "number"
+    return ""
 end function
 
 ' Saves the record; false when the registry would not keep it.

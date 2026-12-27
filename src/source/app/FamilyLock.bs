@@ -43,7 +43,8 @@ function FamilyLockoutSeconds(failures as integer) as integer
 end function
 
 ' Before a PIN is checked: { result: "nopin" | "locked" | "go", record, waitSeconds }. For "go" the attempt is already counted in `record` (with the lockout it starts), which
-' the caller saves BEFORE checking, so leaving the channel mid-check wins no free try. A clock set back starts a running lockout again.
+' the caller saves BEFORE checking, so leaving the channel mid-check wins no free try. A clock set back starts a running lockout again; a clock set forward ends it early
+' (a Roku viewer cannot set the time by hand).
 function FamilyAttempt(record as object, nowSeconds as integer) as object
     out = {}
     out.append(record)
@@ -55,6 +56,9 @@ function FamilyAttempt(record as object, nowSeconds as integer) as object
             out.lockedUntil = nowSeconds + length
         end if
         if nowSeconds < out.lockedUntil then return { result: "locked", record: out, waitSeconds: out.lockedUntil - nowSeconds }
+        ' Over: forgotten, so a later clock change cannot bring it back.
+        out.lockedAt = 0
+        out.lockedUntil = 0
     end if
     out.failures = out.failures + 1
     lockout = FamilyLockoutSeconds(out.failures)
