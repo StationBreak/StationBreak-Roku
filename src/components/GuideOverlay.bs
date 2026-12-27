@@ -21,7 +21,7 @@ function GuideOverlayColours() as object
         settingsRing: "accent", settingsChip: "sheet", settingsLabel: "text", channelChangeRing: "accent", channelChangeChip: "sheet", channelChangeLabel: "text",
         updateRing: "accent", updateChip: "sheet", updateLabel: "text", userGuideRing: "accent", userGuideChip: "sheet", userGuideLabel: "text",
         signOutRing: "accent", signOutChip: "sheet", signOutLabel: "text", exitRing: "accent", exitChip: "sheet", exitLabel: "text",
-        syncLineLabel: "secondary", librariesChevron: "secondary", userGuideChevron: "secondary", updateCapText: "text", signOutCapText: "text", channelChangeValue: "secondary", settingsTitle: "text", settingsHelp: "secondary", flag0: "secondary", flag1: "secondary", flag2: "secondary", flag3: "secondary", flag4: "secondary", appearanceRing: "accent", appearanceChip: "sheet", appearanceLabel: "text", appearanceValue: "secondary", userGuideBack: "sheet", userGuideTitle: "text", userGuidePrompt: "secondary", userGuideUrl: "text", hints: "secondary"
+        syncLineLabel: "secondary", librariesChevron: "secondary", userGuideChevron: "secondary", updateCapText: "text", signOutCapText: "text", channelChangeValue: "secondary", settingsTitle: "text", settingsHelp: "secondary", flag0: "secondary", flag1: "secondary", flag2: "secondary", flag3: "secondary", flag4: "secondary", flag5: "secondary", familyModeRing: "accent", familyModeChip: "sheet", familyModeLabel: "text", familyModeValue: "secondary", familyCapRing: "accent", familyCapChip: "sheet", familyCapLabel: "text", familyCapValue: "secondary", changePinRing: "accent", changePinChip: "sheet", changePinLabel: "text", appearanceRing: "accent", appearanceChip: "sheet", appearanceLabel: "text", appearanceValue: "secondary", userGuideBack: "sheet", userGuideTitle: "text", userGuidePrompt: "secondary", userGuideUrl: "text", hints: "secondary"
     }
 end function
 
@@ -107,6 +107,12 @@ sub init()
     m.menuSheet = m.top.findNode("menuSheet")
     m.menuEdge = m.top.findNode("menuEdge")
     m.appearanceValue = m.top.findNode("appearanceValue")
+    for each name in ["familyModeRing", "familyModeChip", "familyModeLabel", "familyModeValue", "familyCapRing", "familyCapChip", "familyCapLabel", "familyCapValue", "changePinRing", "changePinChip", "changePinLabel", "padLayer", "padTimer"]
+        m[name] = m.top.findNode(name)
+    end for
+    m.padTimer.observeField("fire", "onPadUnlocked")
+    m.pad = invalid
+    m.family = invalid
     m.channelChangeValue = m.top.findNode("channelChangeValue")
     m.settingsTitle = m.top.findNode("settingsTitle")
     m.ends = {}
@@ -114,7 +120,7 @@ sub init()
         m.ends[id] = m.top.findNode(id)
     end for
     m.settingsHelp = m.top.findNode("settingsHelp")
-    m.flags = [m.top.findNode("flag0"), m.top.findNode("flag1"), m.top.findNode("flag2"), m.top.findNode("flag3"), m.top.findNode("flag4")]
+    m.flags = [m.top.findNode("flag0"), m.top.findNode("flag1"), m.top.findNode("flag2"), m.top.findNode("flag3"), m.top.findNode("flag4"), m.top.findNode("flag5")]
     placeMenuEntries(true)
     m.state = invalid
     m.sequence = 0
@@ -190,7 +196,11 @@ sub onModel()
 end sub
 
 sub onOpen()
-    if m.top.open then paint()
+    if m.top.open
+        paint()
+        m.pad = invalid
+        readFamily()
+    end if
     if m.top.open
         if m.top.model = invalid
             m.top.open = false
@@ -236,10 +246,21 @@ function onKeyEvent(key as string, press as boolean) as boolean
     if not known
         return false
     end if
+    if m.pad <> invalid and key <> "options"
+        onPadKey(key)
+        return true
+    end if
+    m.state.family = m.family
     outcome = GuideStateKey(m.top.model, m.state, key, m.top.playingChannelId, currentNowMs())
     ' Where the About sheet returns to.
+    if GuideFamilyLocks(m.family, outcome.action.kind) then outcome.action = GuideNoAction()
     if outcome.action.kind = "about" then m.kept = m.state
     m.state = outcome.state
+    m.state.family = m.family
+    if outcome.action.kind = "familyMode" or outcome.action.kind = "familyCap" or outcome.action.kind = "changePin"
+        onFamilyRow(outcome.action)
+        return true
+    end if
     if outcome.action.kind = "appearance"
         ViewerPrefWrite(m.prefs, "theme", GuideAppearanceNext(ViewerPrefRead(m.prefs, "theme"), outcome.action.key))
         paint()
@@ -259,9 +280,136 @@ function onKeyEvent(key as string, press as boolean) as boolean
     return true
 end function
 
+' ------------------------------------------------------------------------------------------------- Family Mode (#264)
+
+function familySection() as object
+    return CreateObject("roRegistrySection", FamilyLockSectionName())
+end function
+
+' What the sheet shows of the stored lock: never the PIN or its hash.
+sub readFamily()
+    record = FamilyLockRead(familySection())
+    m.family = { on: record.on, cap: record.cap, pinSet: record.hash <> "" }
+    if m.state <> invalid then m.state.family = m.family
+end sub
+
+' OK, Left or Right on a Family Mode row (Fire's kidsModeStep): a change that needs the PIN opens the pad.
+sub onFamilyRow(action as object)
+    if action.kind = "changePin"
+        m.pad = FamilyPadStart("change")
+    else if action.kind = "familyCap"
+        cap = GuideFamilyCapNext(m.family.cap, action.key)
+        if cap <> m.family.cap
+            if m.family.on
+                m.pad = FamilyPadStart("cap", cap)
+            else
+                record = FamilyLockRead(familySection())
+                record.cap = cap
+                FamilyLockWrite(familySection(), CreateObject("roRegistry"), record)
+                readFamily()
+            end if
+        end if
+    else if m.family.on
+        ' Right and OK ask for "on": only OK and Left turn it off.
+        if action.key <> "right" then m.pad = FamilyPadStart("off")
+    else if action.key <> "left"
+        if m.family.pinSet
+            record = FamilyLockRead(familySection())
+            record.on = true
+            if FamilyLockWrite(familySection(), CreateObject("roRegistry"), record) then familyChanged()
+        else
+            m.pad = FamilyPadStart("set")
+        end if
+    end if
+    render()
+end sub
+
+' The lock changed: the sheet shows it and the scene filters the channels again.
+sub familyChanged()
+    readFamily()
+    emit("family", invalid)
+end sub
+
+sub onPadKey(key as string)
+    stepped = FamilyPadStep(m.pad, key)
+    m.pad = stepped.pad
+    if stepped.submit = invalid
+        render()
+        return
+    end if
+    now = CreateObject("roDateTime").AsSeconds()
+    salt = CreateObject("roDeviceInfo").GetRandomUUID()
+    answer = FamilyAnswer(familySection(), CreateObject("roRegistry"), CreateObject("roEVPDigest"), stepped.submit, now, salt)
+    m.pad = FamilyPadAnswered(m.pad, answer)
+    if answer.result = "locked"
+        m.padTimer.control = "stop"
+        m.padTimer.duration = answer.waitSeconds
+        m.padTimer.control = "start"
+    end if
+    readFamily()
+    render()
+    ' Only these change what is allowed.
+    kind = stepped.submit.kind
+    if answer.result = "ok" and (kind = "setFirst" or kind = "turnOff" or kind = "setCap") then emit("family", invalid)
+end sub
+
+sub onPadUnlocked()
+    if m.pad = invalid then return
+    m.pad = FamilyPadUnlocked(m.pad)
+    render()
+end sub
+
+' The PIN pad in the sheet's place: the title, what it asks, a dot for each digit typed (never the digit), what the last answer said, and the keys.
+sub renderPad()
+    m.padLayer.removeChildrenIndex(m.padLayer.getChildCount(), 0)
+    if m.pad = invalid then return
+    m.padLayer.appendChild(newRect(0, 0, 518, 960, BrandColor("sheet", m.theme)))
+    text = BrandColor("text", m.theme)
+    title = newLabel(48, 120, 424, 64, FamilyPadTitle(m.pad.purpose), "label", text)
+    m.padLayer.appendChild(title)
+    m.padLayer.appendChild(newLabel(48, 220, 424, 40, FamilyPadPrompt(m.pad.stage), "detail", text))
+    dots = ""
+    for i = 1 to 4
+        if i <= len(m.pad.digits)
+            dots = dots + Chr(9679) + "  "
+        else
+            dots = dots + Chr(9675) + "  "
+        end if
+    end for
+    m.padLayer.appendChild(newLabel(48, 280, 424, 48, dots, "label", text))
+    notice = newLabel(48, 340, 424, 72, FamilyPadNoticeText(m.pad.notice), "detail", BrandColor("secondary", m.theme))
+    notice.wrap = true
+    m.padLayer.appendChild(notice)
+    rows = FamilyPadRows()
+    for r = 0 to rows.count() - 1
+        for c = 0 to rows[r].count() - 1
+            key = rows[r][c]
+            x = 48 + c * 86
+            w = 80
+            word = key
+            if key = "delete"
+                w = 424
+                word = "Delete"
+            end if
+            fill = BrandColor("card", m.theme)
+            color = text
+            if key = m.pad.focus
+                fill = BrandColor("accent", m.theme)
+                color = BrandColor("focusText", m.theme)
+            end if
+            y = 440 + r * 72
+            m.padLayer.appendChild(newRect(x, y, w, 64, fill))
+            label = newLabel(x, y, w, 64, word, "label", color)
+            label.horizAlign = "center"
+            m.padLayer.appendChild(label)
+        end for
+    end for
+end sub
+
 sub render()
     model = m.top.model
     state = m.state
+    state.family = m.family
     offset = m.top.utcOffsetMinutes
     nowMs = currentNowMs()
     ' The scene's tick reads where the viewport is (a block ending beyond it needs no tick): in whole half-hour slots from the window's origin (a small whole number; no field type holds epoch milliseconds, and CInt of a Double that size is a Float on a device).
@@ -330,9 +478,16 @@ sub render()
     m.syncLineLabel.text = m.top.syncLine
     m.syncLineLabel.visible = syncShown
     m.settingsTitle.visible = showRows
-    placeMenuEntries(about <> "", syncShown)
+    if not showRows then m.pad = invalid
+    placeMenuEntries(about <> "", syncShown, item)
     m.settingsHelp.visible = showRows
-    m.settingsHelp.text = GuideSettingsHelp(item)
+    m.settingsHelp.text = GuideSettingsHelp(item, m.family)
+    renderPad()
+    ' A menu entry Family Mode has switched off reads quieter (Fire draws it inert).
+    quiet = "text"
+    if GuideFamilyLocks(m.family, "about") then quiet = "secondary"
+    m.aboutLabel.color = BrandColor(quiet, m.theme)
+    m.channelsLabel.color = BrandColor(quiet, m.theme)
     m.aboutLabel.text = about
     renderMenuEntry(m.aboutRing, m.aboutChip, m.aboutLabel, showMenu and about <> "", showMenu and item = "about")
     renderMenuEntry(m.exitRing, m.exitChip, m.exitLabel, showMenu, showMenu and item = "exit")
@@ -345,6 +500,17 @@ sub render()
     m.channelChangeValue.text = GuideChannelChangeLabel(channelChange)
     m.channelChangeValue.visible = showRows
     showRowEnds(showRows, GuideChannelChangeIndex(channelChange))
+    if m.family <> invalid
+        m.familyModeValue.text = "Off"
+        if m.family.on then m.familyModeValue.text = "On"
+        m.familyCapValue.text = GuideFamilyCapLabel(m.family.cap)
+    end if
+    canChange = showRows and m.family <> invalid and m.family.pinSet and not m.family.on
+    m.familyModeValue.visible = showRows
+    m.familyCapValue.visible = showRows
+    renderMenuEntry(m.familyModeRing, m.familyModeChip, m.familyModeLabel, showRows, showRows and item = "familyMode")
+    renderMenuEntry(m.familyCapRing, m.familyCapChip, m.familyCapLabel, showRows, showRows and item = "familyCap")
+    renderMenuEntry(m.changePinRing, m.changePinChip, m.changePinLabel, canChange, canChange and item = "changePin")
     renderMenuEntry(m.channelChangeRing, m.channelChangeChip, m.channelChangeLabel, showRows, showRows and item = "channelChange")
     renderMenuEntry(m.librariesRing, m.librariesChip, m.librariesLabel, showRows, showRows and item = "libraries")
     renderMenuEntry(m.userGuideRing, m.userGuideChip, m.userGuideLabel, showRows, showRows and item = "userGuide")
@@ -353,9 +519,11 @@ sub render()
     if GuideUpdateChipOn()
         renderMenuEntry(m.updateRing, m.updateChip, m.updateLabel, showRows, showRows and item = "update")
     end if
+    if showRows then hideScrolledRows()
 
     hints = GuideHints(model, state, m.top.playingChannelId, nowMs)
     m.hints.text = GuideHintText(hints)
+    if m.pad <> invalid then m.hints.text = "OK  Type" + "     " + "Back  Cancel"
     if model.rows.count() = 0
         m.gridLayer.appendChild(newLabel(gridLeft(), rowTop(0), gridWidth(), 84, GuideEmptyText(), "body", BrandColor("secondary", m.theme)))
         return
@@ -386,8 +554,11 @@ sub render()
 end sub
 
 ' The sheet's entries in a column (Fire's LeftSheet: 520 wide at the left, the rows 424 wide): the menu 72 apart, the Settings sheet under its flags (GuideSettingsLayout). With the Update library chip off its nodes are not drawn and the rest close up.
-sub placeMenuEntries(hasChannel as boolean, syncShown = false as boolean)
+sub placeMenuEntries(hasChannel as boolean, syncShown = false as boolean, focused = "" as string)
     nodes = {
+        familyMode: { ring: m.familyModeRing, chip: m.familyModeChip, label: m.familyModeLabel },
+        familyCap: { ring: m.familyCapRing, chip: m.familyCapChip, label: m.familyCapLabel },
+        changePin: { ring: m.changePinRing, chip: m.changePinChip, label: m.changePinLabel },
         about: { ring: m.aboutRing, chip: m.aboutChip, label: m.aboutLabel },
         channels: { ring: m.channelsRing, chip: m.channelsChip, label: m.channelsLabel },
         settings: { ring: m.settingsRing, chip: m.settingsChip, label: m.settingsLabel },
@@ -404,8 +575,9 @@ sub placeMenuEntries(hasChannel as boolean, syncShown = false as boolean)
     for index = 0 to menu.count() - 1
         placeEntry(nodes[menu[index]], 220 + 72 * index)
     end for
-    items = GuideSettingsItems()
-    layout = GuideSettingsLayout(items, syncShown)
+    items = GuideSettingsItems(m.family)
+    layout = GuideSettingsLayout(items, syncShown, focused)
+    m.hiddenRows = layout.hidden
     for each name in items
         placeEntry(nodes[name], layout.rows[name])
     end for
@@ -418,6 +590,9 @@ sub placeMenuEntries(hasChannel as boolean, syncShown = false as boolean)
         end if
     end for
     m.appearanceValue.translation = [232, layout.rows.appearance]
+    m.familyModeValue.translation = [232, layout.rows.familyMode]
+    m.familyCapValue.translation = [232, layout.rows.familyCap]
+    m.hasChangePin = layout.rows.changePin <> invalid
     m.channelChangeValue.translation = [232, layout.rows.channelChange]
     placeRowEnds(layout.rows)
     if layout.syncY <> invalid then m.syncLineLabel.translation = [72, layout.syncY]
@@ -444,6 +619,31 @@ sub placeRowEnds(rows as object)
         m.ends.updateCap.translation = [416, rows.update + 6]
         m.ends.updateCapText.translation = [416, rows.update + 6]
     end if
+end sub
+
+' What the sheet has scrolled out of its room is not drawn.
+sub hideScrolledRows()
+    ends = {
+        appearance: [m.appearanceValue, m.ends.dot2Fill, m.ends.dot2Ring, m.ends.dot3Fill, m.ends.dot3Ring],
+        channelChange: [m.channelChangeValue, m.ends.dot0Fill, m.ends.dot0Ring, m.ends.dot1Fill, m.ends.dot1Ring],
+        familyMode: [m.familyModeValue],
+        familyCap: [m.familyCapValue],
+        libraries: [m.ends.librariesChevron],
+        update: [m.ends.updateCap, m.ends.updateCapText, m.syncLineLabel],
+        signOut: [m.ends.signOutCap, m.ends.signOutCapText],
+        userGuide: [m.ends.userGuideChevron]
+    }
+    for each name in m.hiddenRows
+        for each part in ["Ring", "Chip", "Label"]
+            node = m.top.findNode(name + part)
+            if node <> invalid then node.visible = false
+        end for
+        if ends.doesExist(name)
+            for each node in ends[name]
+                node.visible = false
+            end for
+        end if
+    end for
 end sub
 
 sub showRowEnds(shown as boolean, chosen as integer)

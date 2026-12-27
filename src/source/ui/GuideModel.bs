@@ -963,9 +963,50 @@ function GuideAboutLabel(model as object, state as object) as string
     return "About " + model.rows[found.row].name
 end function
 
-' The rows of the Settings sheet (Fire's GuideSettingsSheet.kt), top to bottom, with or without the Update library row: When changing channel (Playback), Libraries and Update library (Library), the User guide (Help), Sign out (Account).
-function GuideSettingsItems() as object
-    return GuideSettingsItemsFor(GuideUpdateChipOn())
+' The rows of the Settings sheet (Fire's GuideSettingsSheet.kt), top to bottom: Appearance (Picture), When changing channel (Playback), Family Mode, its cap and Change PIN (Family Mode),
+' Libraries and Update library (Library), Sign out (Account), the User guide (Help). Change PIN shows only with a PIN set and Family Mode off. `family` is { on, cap, pinSet }.
+function GuideSettingsItems(family = invalid as dynamic) as object
+    items = GuideSettingsItemsFor(GuideUpdateChipOn())
+    rows = ["familyMode", "familyCap"]
+    if family <> invalid
+        if family.pinSet and not family.on then rows.push("changePin")
+    end if
+    at = 0
+    while items[at] <> "libraries"
+        at = at + 1
+    end while
+    out = []
+    for i = 0 to items.count() - 1
+        if i = at then out.append(rows)
+        out.push(items[i])
+    end for
+    return out
+end function
+
+' Whether Family Mode has switched off `name` (a menu entry, a Settings row or an action): the ones that could undo or sidestep it (Fire's KIDS_LOCKED_ROWS and the menu's About and Channels).
+function GuideFamilyLocks(family as dynamic, name as string) as boolean
+    if family = invalid then return false
+    if not family.on then return false
+    return name = "about" or name = "channels" or name = "libraries" or name = "update" or name = "signOut" or name = "userGuide"
+end function
+
+' The Family Mode cap after `key`: Left narrows, Right widens (no wrap), OK goes round (Fire's cap row: Tots, Kids, Teens).
+function GuideFamilyCapNext(cap as string, key as string) as string
+    caps = ["tots", "kids", "teens"]
+    at = 0
+    for i = 0 to 2
+        if caps[i] = cap then at = i
+    end for
+    if key = "left" and at > 0 then at = at - 1
+    if key = "right" and at < 2 then at = at + 1
+    if key = "OK" then at = (at + 1) mod 3
+    return caps[at]
+end function
+
+function GuideFamilyCapLabel(cap as string) as string
+    if cap = "teens" then return "Teens"
+    if cap = "kids" then return "Kids"
+    return "Tots"
 end function
 
 ' THE SWITCH of the open guide's minute-aligned clock (the top clock and the Now marker): true re-reads the clock at each minute boundary while the guide is open (LiveScene's guideClockTimer); false leaves it to the lineup tick (it then lagged the wall clock by up to a minute plus the build, the device showed 3:21 at 3:23). False is NOT a byte-identical revert: the CInt fix in LiveScene's onLineup (the clock's own seconds)
@@ -1096,14 +1137,21 @@ end function
 
 ' The Settings sheet's section flags (Fire's SettingsGroup, in its teletype capitals), by the row each one heads.
 function GuideSettingsFlag(item as string) as string
-    flags = { appearance: "PICTURE", channelChange: "PLAYBACK", libraries: "LIBRARY", signOut: "ACCOUNT", userGuide: "HELP" }
+    flags = { appearance: "PICTURE", channelChange: "PLAYBACK", familyMode: "FAMILY MODE", libraries: "LIBRARY", signOut: "ACCOUNT", userGuide: "HELP" }
     if flags.doesExist(item) then return flags[item]
     return ""
 end function
 
-' What the help well says for the focused Settings row (Fire's guide_help_* strings).
-function GuideSettingsHelp(item as string) as string
+' What the help well says for the focused Settings row (Fire's guide_help_* strings); a row Family Mode has switched off says so.
+function GuideSettingsHelp(item as string, family = invalid as dynamic) as string
+    if GuideFamilyLocks(family, item) then return "Turn off Family Mode first"
+    if family <> invalid
+        if item = "familyMode" and family.on then return "Only the channels of its cap play. Everything above stays hidden until the PIN turns Family Mode off."
+    end if
     help = {
+        familyMode: "Keeps this TV to the channels of its cap. Turning it off needs your PIN.",
+        familyCap: "Changing the cap while Family Mode is on needs your PIN.",
+        changePin: "Change the PIN that guards Family Mode. You need the old one.",
         appearance: "Dark for a dim room, Light for a bright one.",
         channelChange: "What you see between channels: Stan's stand-by card, or static like an old set.",
         libraries: "Choose which of your libraries make channels.",
@@ -1116,8 +1164,9 @@ function GuideSettingsHelp(item as string) as string
 end function
 
 ' Where the Settings sheet puts its flags and rows, top to bottom under the title: a flag takes 40 px, a row 68, and the Update library line 68 under its row while it shows.
-function GuideSettingsLayout(items as object, syncShown as boolean) as object
-    layout = { rows: {}, flags: [], syncY: invalid }
+' A sheet taller than its room (above the help well) scrolls so the `focused` row is in view; a row or flag scrolled out of the room is left out and named in `hidden`.
+function GuideSettingsLayout(items as object, syncShown as boolean, focused = "" as string) as object
+    layout = { rows: {}, flags: [], syncY: invalid, hidden: {} }
     y = 160
     for each item in items
         flag = GuideSettingsFlag(item)
@@ -1132,7 +1181,29 @@ function GuideSettingsLayout(items as object, syncShown as boolean) as object
             y = y + 68
         end if
     end for
+    offset = 0
+    if layout.rows.doesExist(focused)
+        bottom = layout.rows[focused] + 56
+        if focused = "update" and syncShown then bottom = bottom + 68
+        if bottom > GuideSettingsBottom() then offset = bottom - GuideSettingsBottom()
+    end if
+    for each item in items
+        layout.rows[item] = layout.rows[item] - offset
+        if layout.rows[item] < 150 or layout.rows[item] + 56 > GuideSettingsBottom() then layout.hidden[item] = true
+    end for
+    flags = []
+    for each flag in layout.flags
+        flag.y = flag.y - offset
+        if flag.y >= 150 and flag.y + 32 <= GuideSettingsBottom() then flags.push(flag)
+    end for
+    layout.flags = flags
+    if layout.syncY <> invalid then layout.syncY = layout.syncY - offset
     return layout
+end function
+
+' The lowest the Settings sheet's rows reach: the help well starts under it.
+function GuideSettingsBottom() as integer
+    return 832
 end function
 
 ' The value the "When changing channel" row shows (Fire's words for its two choices) for a stored value ("stan" or "snow", ui setting channelChange).
@@ -1178,7 +1249,7 @@ end function
 ' The entries of the sheet that is showing: the Settings rows while it is open, else the menu's.
 function GuideItems(state as object) as object
     if GuideSettingsOpen(state)
-        return GuideSettingsItems()
+        return GuideSettingsItems(state.lookup("family"))
     end if
     return GuideMenuItems(state.focus <> invalid)
 end function
@@ -1379,12 +1450,12 @@ function GuideStateKey(model as object, state as object, key as string, playingC
             end if
             return { state: GuideMenuStateAt(state, items[at], GuideSettingsOpen(state)), action: none }
         end if
-        if key = "OK" and GuideMenuItem(state) = "userGuide"
+        if key = "OK" and GuideMenuItem(state) = "userGuide" and not GuideFamilyLocks(state.lookup("family"), "userGuide")
             shown = GuideMenuStateAt(state, "userGuide", true)
             shown.userGuide = true
             return { state: shown, action: none }
         end if
-        if key = "OK" and GuideMenuItem(state) = "signOut"
+        if key = "OK" and GuideMenuItem(state) = "signOut" and not GuideFamilyLocks(state.lookup("family"), "signOut")
             return { state: state, action: { kind: "signOut", channelId: invalid } }
         end if
         if key = "OK" and GuideMenuItem(state) = "settings"
@@ -1393,6 +1464,15 @@ function GuideStateKey(model as object, state as object, key as string, playingC
         if key = "back" and GuideSettingsOpen(state)
             ' Fire's Back on its Settings sheet: back to the menu, on Settings.
             return { state: GuideMenuStateAt(state, "settings", false), action: none }
+        end if
+        if key = "OK" and GuideFamilyLocks(state.lookup("family"), GuideMenuItem(state))
+            return { state: state, action: none }
+        end if
+        if (key = "OK" or key = "left" or key = "right") and (GuideMenuItem(state) = "familyMode" or GuideMenuItem(state) = "familyCap")
+            return { state: state, action: { kind: GuideMenuItem(state), channelId: invalid, key: key } }
+        end if
+        if key = "OK" and GuideMenuItem(state) = "changePin"
+            return { state: state, action: { kind: "changePin", channelId: invalid } }
         end if
         if (key = "OK" or key = "left" or key = "right") and GuideMenuItem(state) = "appearance"
             return { state: state, action: { kind: "appearance", channelId: invalid, key: key } }

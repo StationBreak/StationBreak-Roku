@@ -348,6 +348,9 @@ sub onLineup(event as object)
     end if
     ' Family Mode (#264) keeps the channels above its cap out of everything the viewer can reach.
     familyRecord = FamilyLockRead(CreateObject("roRegistrySection", FamilyLockSectionName()))
+    ' Kept whole, so a change to the lock filters again without building the lineup again.
+    m.lineupFull = result.lineup
+    m.modelFull = result.model
     m.lineup = FamilyShownLineup(result.lineup, familyRecord)
     m.model = FamilyShownModel(result.model, familyRecord)
     m.lineupAccount = result.lookup("account")
@@ -367,6 +370,10 @@ sub onLineup(event as object)
     end if
     JfDebugTrace("scene:channels", invalid, traceChannels)
     JfDebugTrace("scene:order", invalid, m.order.count())
+    if m.order.count() = 0 and familyRecord.on and m.mode = "session"
+        showFamilyEmpty()
+        return
+    end if
     if m.order.count() = 0
         dropLineup()
         if m.mode = "session"
@@ -482,6 +489,8 @@ end sub
 
 ' The lineup is gone (a refusal, a sign-out): nothing to flip, tune or show, and what was playing stops.
 sub dropLineup()
+    m.lineupFull = invalid
+    m.modelFull = invalid
     standInClear()
     stopPlaybackInfo()
     m.detailsCache = {}
@@ -2498,6 +2507,44 @@ sub onDeepLink()
     m.settleTimer.control = "start"
 end sub
 
+' Family Mode (#264) changed: filter the kept lineup again. A channel it no longer allows gives way to the next one on by number, wrapping.
+sub applyFamily()
+    if m.lineupFull = invalid
+        beginLibrary()
+        return
+    end if
+    record = FamilyLockRead(CreateObject("roRegistrySection", FamilyLockSectionName()))
+    m.lineup = FamilyShownLineup(m.lineupFull, record)
+    m.model = FamilyShownModel(m.modelFull, record)
+    m.order = GuideFlipOrder(m.lineup)
+    if m.order.count() = 0
+        showFamilyEmpty()
+        return
+    end if
+    m.guide.model = m.model
+    if m.channel = invalid then return
+    target = m.order[0]
+    for each candidate in m.order
+        if candidate.id = m.channel.id then return
+    end for
+    for each candidate in m.order
+        if candidate.number > m.channel.number
+            target = candidate
+            exit for
+        end if
+    end for
+    m.channel = target
+    m.guide.playingChannelId = target.id
+    emitTuned()
+end sub
+
+' The cap leaves no channel to play: what was playing stops, and Back reaches Settings (openEmptyGuide).
+sub showFamilyEmpty()
+    dropLineup()
+    m.loadState = "refused"
+    showRestStan("noChannels", invalid, "OK to try again", "StationBreak", "No channel is within Family Mode's cap. Press Back for Settings")
+end sub
+
 sub onGuideAction(event as object)
     action = event.getData()
     if action = invalid
@@ -2514,6 +2561,8 @@ sub onGuideAction(event as object)
         showChannelCard()
         showBanner()
         emitTuned()
+    else if action.kind = "family"
+        applyFamily()
     else if action.kind = "close"
         closeGuide()
     else if action.kind = "channels"

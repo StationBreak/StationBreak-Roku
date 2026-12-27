@@ -7729,6 +7729,7 @@ section("6q component script closure", () => {
           "loadFailed",
           "onLineup",
           "onSnapshotResult",
+          "showFamilyEmpty",
           "showLoadFailedCard",
           "showPicker",
           "startLibraryLoad",
@@ -8071,7 +8072,7 @@ section("6q component script closure", () => {
     attrOf(lineLabel, "maxLines") === "2" &&
     Number(attrOf(lineLabel, "height")) >= 64 &&
     Number(attrOf(lineLabel, "width")) <= 424 &&
-    /placeMenuEntries\(about <> "", syncShown\)/.test(
+    /placeMenuEntries\(about <> "", syncShown, item\)/.test(
       strip("GuideOverlay.bs"),
     ) &&
     /m\.syncLineLabel\.translation = \[72, layout\.syncY\]/.test(
