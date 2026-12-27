@@ -3989,7 +3989,7 @@ section("4zl10 stand-by clock", () => {
       path.join(staging, "components", "StanArt.brs"),
       path.join(root, "tests", "stanart.test.brs"),
     ],
-    (ran) => ran === 40,
+    (ran) => ran === 43,
   );
 });
 

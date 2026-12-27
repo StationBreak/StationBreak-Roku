@@ -62,6 +62,51 @@ function withoutBlocks(svg) {
   return svg.replace(/<rect\b[^>]*\bwidth="30" height="30"[^>]*\/>/g, "");
 }
 
+// A Stan in trouble flails and kicks, so his arms and his kicking leg come out of the picture and the channel draws them (StanArt).
+function withoutLimbs(svg) {
+  const made = svg
+    .replace(/<path d="M(-116 0|116 10) Q[^>]*\/>\s*<circle [^>]*\/>/g, "")
+    .replace(/<path d="M55 86 [^>]*\/>\s*<rect [^>]*\/>/, "");
+  if (made.includes("M-116 0 Q") || made.includes("M55 86 ")) {
+    throw new Error("Fire's art changed: the limbs were not found");
+  }
+  return made;
+}
+
+// Each limb at three points of its swing (StanShapes.kt Arms.Flail and Legs.Kick: the hands 8 units up and down, the leg 8 degrees either way of 43). `at` is where its picture lies
+// in his own (at 150, 0); StanArt places it there.
+function limbs() {
+  const stroke = (d) =>
+    `<path d="${d}" fill="none" stroke="#F3EEE3" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const hand = (x, y) => `<circle cx="${x}" cy="${y}" r="12" fill="#F3EEE3"/>`;
+  return [-1, 0, 1].flatMap((k, i) => {
+    const b = 8 * k;
+    const kick = 43 + 8 * k;
+    const a = (kick * Math.PI) / 180;
+    const x = +(55 + 63 * Math.sin(a)).toFixed(1);
+    const y = +(86 + 63 * Math.cos(a)).toFixed(1);
+    return [
+      {
+        name: `flail-left${i}`,
+        at: [79, 414, 149, 221],
+        art: stroke(`M-116 0 Q-170 -30 -160 ${-82 + b}`) + hand(-160, -86 + b),
+      },
+      {
+        name: `flail-right${i}`,
+        at: [588, 494, 166, 139],
+        art: stroke(`M116 10 Q160 44 178 ${2 - b}`) + hand(179, -2 - b),
+      },
+      {
+        name: `kick${i}`,
+        at: [504, 679, 220, 196],
+        art:
+          stroke(`M55 86 L${x} ${y}`) +
+          `<rect x="${x - 14}" y="${y - 6}" width="46" height="20" rx="10" fill="#E8642C" transform="rotate(${5 - kick} ${x + 9} ${y + 4})"/>`,
+      },
+    ];
+  });
+}
+
 // Stan moves, so each screen's Stan comes out of its picture into one of his own (StanArt): the group placed at (560, y) (no group follows it).
 const figureAt = /<g transform="translate\(560 \d+\)[\s\S]*<\/g>/;
 const figureBox = { x: 150, y: 0, width: 820, height: 890 };
@@ -159,7 +204,7 @@ async function renderPiece(browser, name, width, height, svg) {
       screen === "off-air"
         ? withoutStars(withoutZs(art))
         : screen === "difficulties"
-          ? withoutSparks(art)
+          ? withoutLimbs(withoutSparks(art))
           : screen === "no-signal"
             ? withoutQuestion(art)
             : art;
@@ -233,6 +278,24 @@ async function renderPiece(browser, name, width, height, svg) {
     await page.evaluate(() => document.fonts.ready);
     await page.screenshot({
       path: path.join(out, "question.png"),
+      omitBackground: true,
+    });
+    await page.close();
+  }
+  for (const {
+    name,
+    at: [x, y, width, height],
+    art,
+  } of limbs()) {
+    const page = await browser.newPage({
+      viewport: { width: 1920, height: 1080 },
+    });
+    await page.setContent(
+      `<style>body{margin:0}svg{display:block}</style><svg width="1920" height="1080"><g transform="translate(560 580) rotate(-7) scale(1.72)">${art}</g></svg>`,
+    );
+    await page.screenshot({
+      path: path.join(out, `${name}.png`),
+      clip: { x: 150 + x, y, width, height },
       omitBackground: true,
     });
     await page.close();

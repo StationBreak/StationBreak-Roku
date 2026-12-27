@@ -37,7 +37,7 @@ sub main()
     m.total = 0
     m.failed = 0
     m.top = fakeNode()
-    m.top.nodes = { signOff: fakeNode(), clock: fakeNode(), clockTick: fakeNode(), blocks: fakeNode(), blockTick: fakeNode(), figure: fakeNode(), stan: fakeNode(), sway: fakeNode(), stanPath: fakeNode(), stanTurn: fakeNode(), stanSquash: fakeNode(), fizz: fakeNode(), face: fakeNode(), static: fakeNode(), staticTick: fakeNode(), sparkle: fakeNode(), smoke: fakeNode(), zs: fakeNode(), drift: fakeNode(), twinkle: fakeNode(), question: fakeNode(), ask: fakeNode(), questionPath: fakeNode(), questionSize: fakeNode() }
+    m.top.nodes = { signOff: fakeNode(), clock: fakeNode(), clockTick: fakeNode(), blocks: fakeNode(), blockTick: fakeNode(), figure: fakeNode(), stan: fakeNode(), sway: fakeNode(), stanPath: fakeNode(), stanTurn: fakeNode(), stanSquash: fakeNode(), fizz: fakeNode(), face: fakeNode(), limbs: fakeNode(), static: fakeNode(), staticTick: fakeNode(), sparkle: fakeNode(), smoke: fakeNode(), zs: fakeNode(), drift: fakeNode(), twinkle: fakeNode(), question: fakeNode(), ask: fakeNode(), questionPath: fakeNode(), questionSize: fakeNode() }
     for each name in ["spark0", "spark1", "spark2", "spark3", "puff0", "puff1", "puff2"]
         m.top.nodes[name] = fakeNode()
         for each part in ["Path", "Size", "Fade"]
@@ -75,6 +75,9 @@ sub main()
     m.sway = { control: "" }
     m.fizz = { visible: false }
     m.face = { visible: false, items: [{}, {}, {}, {}, {}], getChild: function(i)
+            return m.items[i]
+        end function }
+    m.limbs = { visible: false, items: [{}, {}, {}, {}, {}, {}, {}, {}, {}], getChild: function(i)
             return m.items[i]
         end function }
     m.static = { visible: false, opacity: 0, items: [{}, {}, {}, {}], getChild: function(i)
@@ -145,6 +148,10 @@ sub main()
     onFrame()
     check("and no other picture has it", not m.question.visible and m.ask.control = "stop")
     check("in trouble the static is turned with him", m.static.items[0].uri = "pkg:/images/stan/static-tilt0.png" and m.static.items[3].translation[0] = 224)
+    check("his arms and leg start mid swing", m.limbs.visible and m.limbs.items[8].uri = "pkg:/images/stan/kick2.png" and m.limbs.items[1].visible and m.limbs.items[4].visible and m.limbs.items[7].visible and not m.limbs.items[0].visible)
+    m.staticStep = 4
+    drawStatic()
+    check("then both arms go up and the leg with them", m.limbs.items[2].visible and m.limbs.items[5].visible and m.limbs.items[8].visible and not m.limbs.items[1].visible)
     check("in trouble the sparks twinkle and the smoke rises", m.fizz.visible and m.sparkle.control = "start" and m.smoke.control = "start")
     puff = StanPuff(1)
     check("a puff thins to nothing, then starts again at once", puff.keys.count() = 14 and puff.fades[8] = 0 and abs(puff.fades[9] - 0.5) < 0.001 and puff.keys[9] > puff.keys[8])
@@ -152,6 +159,7 @@ sub main()
     check("the first ends the loop thinned out", first.keys.count() = 13 and first.fades[12] = 0 and abs(first.fades[0] - 0.5) < 0.001)
     m.top.art = "off-air"
     onFrame()
+    check("off air he has no limbs to swing", not m.limbs.visible)
     check("off air the Zs drift", m.zs.visible and m.drift.control = "start")
     check("and the stars twinkle", m.twinkle.control = "start")
     frame(true, 640)
