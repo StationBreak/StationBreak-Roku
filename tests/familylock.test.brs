@@ -113,5 +113,35 @@ sub Main()
     FamilyCheckThat(rows.count() = 1 and rows[0].channelId = "a" and model.rows.count() = 3, "the guide keeps only the rows within the cap")
     FamilyCheckThat(FamilyShownLineup(invalid, lock) = invalid and FamilyShownModel(invalid, lock) = invalid, "no lineup, nothing to filter")
 
+    ' What the PIN pad asks for, over a stand-in digest whose "hash" is its input.
+    pins = { values: {} }
+    pins.Read = section.Read
+    pins.Write = section.Write
+    pins.Flush = section.Flush
+    pins.Delete = section.Delete
+    ask = function(pins as object, registry as object, digest as object, kind as string, pin as string, old = "" as string, cap = "" as string) as object
+        return FamilyAnswer(pins, registry, digest, { kind: kind, pin: pin, old: old, cap: cap }, 1000, "s")
+    end function
+    FamilyCheckThat(ask(pins, registry, digest, "turnOff", "1234").result = "failed", "nothing to check with no PIN")
+    FamilyCheckThat(ask(pins, registry, digest, "setFirst", "1234").result = "ok" and FamilyLockRead(pins).on, "a first PIN turns the lock on")
+    FamilyCheckThat(ask(pins, registry, digest, "setFirst", "9999").result = "failed", "and is never set over")
+    wrong = ask(pins, registry, digest, "turnOff", "0000")
+    FamilyCheckThat(wrong.result = "wrong" and wrong.triesLeft = 4 and FamilyLockRead(pins).failures = 1 and FamilyLockRead(pins).on, "a wrong PIN is counted and changes nothing")
+    FamilyCheckThat(ask(pins, registry, digest, "setCap", "1234", "", "teens").result = "ok" and FamilyLockRead(pins).cap = "teens" and FamilyLockRead(pins).failures = 0, "the right one changes the cap and clears the count")
+    FamilyCheckThat(ask(pins, registry, digest, "turnOff", "1234").result = "ok" and not FamilyLockRead(pins).on, "or turns it off")
+    FamilyCheckThat(ask(pins, registry, digest, "changeTo", "5678", "1111").result = "wrong", "a change needs the old PIN")
+    FamilyCheckThat(ask(pins, registry, digest, "changeTo", "5678", "1234").result = "ok" and ask(pins, registry, digest, "checkOld", "5678").result = "ok", "and replaces it")
+    for i = 1 to 4
+        ask(pins, registry, digest, "turnOff", "0000")
+    end for
+    FamilyCheckThat(ask(pins, registry, digest, "turnOff", "0000").result = "locked", "the fifth wrong PIN in a row locks the pad")
+    held = ask(pins, registry, digest, "setCap", "5678", "", "kids")
+    FamilyCheckThat(held.result = "locked" and held.waitSeconds = 30 and FamilyLockRead(pins).cap = "teens", "and then even the right one changes nothing")
+
+    order = [{ id: "a", number: 2 }, { id: "b", number: 20 }]
+    FamilyCheckThat(FamilyChannelAfter(order, { id: "b", number: 20 }).id = "b", "an allowed channel stays on")
+    FamilyCheckThat(FamilyChannelAfter(order, { id: "x", number: 5 }).id = "b", "a hidden one gives way to the next by number")
+    FamilyCheckThat(FamilyChannelAfter(order, { id: "x", number: 70 }).id = "a", "and past the last it wraps")
+
     print "DONE " + str(m.passed + m.failed).trim() + " checks, " + str(m.failed).trim() + " failed"
 end sub

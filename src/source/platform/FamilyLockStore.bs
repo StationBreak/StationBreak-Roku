@@ -46,3 +46,37 @@ function FamilyPinHash(digest as object, salt as string, pin as string) as strin
     digest.Setup("sha256")
     return digest.Process(bytes)
 end function
+
+' Does what the PIN pad asked for (`submit`: ui/FamilyPad.bs) on the stored record and answers { result: "ok" | "wrong" | "locked" | "failed", triesLeft, waitSeconds } as FamilyPadAnswered takes it.
+' A PIN attempt is saved as counted BEFORE it is checked, so leaving mid-check wins no free try. `newSalt` is used when a PIN is set.
+function FamilyAnswer(section as object, registry as dynamic, digest as object, submit as object, nowSeconds as integer, newSalt as string) as object
+    failed = { result: "failed", triesLeft: 0, waitSeconds: 0 }
+    record = FamilyLockRead(section)
+    if submit.kind = "setFirst"
+        ' Never over a PIN, or over a lock that is on with no PIN it can read (a damaged record).
+        if record.hash <> "" or record.on then return failed
+        record.salt = newSalt
+        record.hash = FamilyPinHash(digest, newSalt, submit.pin)
+        record.on = true
+        if not FamilyLockWrite(section, registry, record) then return failed
+        return { result: "ok", triesLeft: 5, waitSeconds: 0 }
+    end if
+    pin = submit.pin
+    if submit.kind = "changeTo" then pin = submit.old
+    attempt = FamilyAttempt(record, nowSeconds)
+    if attempt.result = "nopin" then return failed
+    if not FamilyLockWrite(section, registry, attempt.record) then return failed
+    if attempt.result = "locked" then return { result: "locked", triesLeft: 0, waitSeconds: attempt.waitSeconds }
+    settled = FamilySettle(attempt.record, FamilyPinHash(digest, record.salt, pin) = record.hash)
+    changed = settled.record
+    if settled.result = "ok"
+        if submit.kind = "turnOff" then changed.on = false
+        if submit.kind = "setCap" then changed.cap = submit.cap
+        if submit.kind = "changeTo"
+            changed.salt = newSalt
+            changed.hash = FamilyPinHash(digest, newSalt, submit.pin)
+        end if
+    end if
+    if not FamilyLockWrite(section, registry, changed) then return failed
+    return { result: settled.result, triesLeft: settled.triesLeft, waitSeconds: settled.waitSeconds }
+end function

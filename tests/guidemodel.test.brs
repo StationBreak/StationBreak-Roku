@@ -540,7 +540,7 @@ sub main()
     check("settings: the hints say OK opens and Back closes, as Fire's", GuideHints(demoModel, sheet.state, "synthetic-channel-3", demoNow).ok = "OK  Open" and GuideHints(demoModel, sheet.state, "synthetic-channel-3", demoNow).back = "Back  Close")
     sheetBack = GuideStateKey(demoModel, sheet.state, "back", "synthetic-channel-3", demoNow)
     check("settings: Back returns to the menu on Settings, with no action", sheetBack.state.onMenu and not GuideSettingsOpen(sheetBack.state) and GuideMenuItem(sheetBack.state) = "settings" and sheetBack.action.kind = "none")
-    check("settings: Up from Libraries reaches Changing channel, Right returns to the grid", GuideMenuItem(GuideStateKey(demoModel, sheet.state, "up", "synthetic-channel-3", demoNow).state) = "channelChange" and not GuideStateKey(demoModel, sheet.state, "right", "synthetic-channel-3", demoNow).state.onMenu)
+    check("settings: three Ups from Libraries reach Changing channel, Right returns to the grid", GuideMenuItem(upFrom(demoModel, sheet.state, 3, demoNow)) = "channelChange" and not GuideStateKey(demoModel, sheet.state, "right", "synthetic-channel-3", demoNow).state.onMenu)
     toUpdate = GuideStateKey(demoModel, sheet.state, "down", "synthetic-channel-3", demoNow)
     check("settings: Down from Libraries moves to Update library", GuideMenuItem(toUpdate.state) = "update" and GuideSettingsOpen(toUpdate.state) and toUpdate.action.kind = "none")
     check("settings: OK on Update library asks for an update and the sheet stays", GuideStateKey(demoModel, toUpdate.state, "OK", "synthetic-channel-3", demoNow).action.kind = "update" and GuideStateKey(demoModel, toUpdate.state, "OK", "synthetic-channel-3", demoNow).state.onMenu)
@@ -577,25 +577,38 @@ sub main()
     check("band: Adults has no stripe", GuideBandStripe(12) = "bandTots" and GuideBandStripe(120) = "" and GuideBandStripe(invalid) = "")
     banded = [{ number: 33 }, { number: 34 }, { number: 35 }, { number: 101 }]
     check("band: a rule where a band starts between two visible rows", GuideBandDivider(banded, 1, 0) = "bandKids" and GuideBandDivider(banded, 2, 0) = "" and GuideBandDivider(banded, 3, 0) = "bandAdults" and GuideBandDivider(banded, 1, 1) = "")
-    check("menu: the menu is About, Channels, Settings, Exit, and the sheet Appearance, Changing channel, Libraries, Update library, Sign out, User guide", GuideUpdateChipOn() and GuideMenuItems().count() = 4 and GuideMenuItems()[2] = "settings" and GuideSettingsItems().count() = 6 and GuideSettingsItems()[0] = "appearance" and GuideSettingsItems()[1] = "channelChange" and GuideSettingsItems()[2] = "libraries" and GuideSettingsItems()[3] = "update" and GuideSettingsItems()[4] = "signOut" and GuideSettingsItems()[5] = "userGuide")
+    check("menu: the menu is About, Channels, Settings, Exit, and the sheet Appearance, Changing channel, Family Mode and its cap, Libraries, Update library, Sign out, User guide", GuideUpdateChipOn() and GuideMenuItems().count() = 4 and GuideMenuItems()[2] = "settings" and GuideSettingsItems().count() = 8 and GuideSettingsItems()[2] = "familyMode" and GuideSettingsItems()[3] = "familyCap" and GuideSettingsItems()[4] = "libraries" and GuideSettingsItems()[7] = "userGuide")
     check("channel change: the filled dot is the stored choice's", GuideChannelChangeIndex("stan") = 0 and GuideChannelChangeIndex("snow") = 1)
     check("channel change: the row's words and the next value", GuideChannelChangeLabel("stan") = "Stand-by card" and GuideChannelChangeLabel("snow") = "Static" and GuideChannelChangeNext("stan", "OK") = "snow" and GuideChannelChangeNext("snow", "OK") = "stan" and GuideChannelChangeNext("stan", "left") = "stan" and GuideChannelChangeNext("snow", "left") = "stan" and GuideChannelChangeNext("stan", "right") = "snow" and GuideChannelChangeNext("snow", "right") = "snow")
     laid = GuideSettingsLayout(GuideSettingsItems(), false)
-    check("settings: the rows sit under Fire's flags, in order", laid.flags.count() = 5 and laid.flags[0].text = "PICTURE" and laid.flags[1].text = "PLAYBACK" and laid.flags[2].text = "LIBRARY" and laid.flags[3].text = "ACCOUNT" and laid.flags[4].text = "HELP" and laid.rows.appearance = 200 and laid.rows.channelChange = 308 and laid.rows.libraries = 416 and laid.rows.update = 484 and laid.rows.signOut = 592 and laid.rows.userGuide = 700 and laid.syncY = invalid)
+    check("settings: the rows sit under Fire's flags, in order", laid.flags.count() = 5 and laid.flags[0].text = "PICTURE" and laid.flags[1].text = "PLAYBACK" and laid.flags[2].text = "FAMILY MODE" and laid.flags[3].text = "LIBRARY" and laid.flags[4].text = "ACCOUNT" and laid.rows.appearance = 200 and laid.rows.channelChange = 308 and laid.rows.familyMode = 416 and laid.rows.familyCap = 484 and laid.rows.libraries = 592 and laid.rows.update = 660 and laid.rows.signOut = 768 and laid.hidden.doesExist("userGuide") and laid.syncY = invalid)
     updating = GuideSettingsLayout(GuideSettingsItems(), true)
-    check("settings: the Update library line takes its own room under its row", updating.syncY = 548 and updating.rows.signOut = 660 and updating.rows.userGuide = 768)
+    check("settings: the Update library line takes its own room under its row", updating.syncY = 724 and updating.hidden.doesExist("signOut"))
+    scrolled = GuideSettingsLayout(GuideSettingsItems(), false, "userGuide")
+    check("settings: a row below the room scrolls into it, and what leaves the top is not drawn", scrolled.rows.userGuide = 776 and not scrolled.hidden.doesExist("userGuide") and scrolled.hidden.doesExist("appearance") and scrolled.flags[0].text <> "PICTURE")
+    locked = { on: true, cap: "tots", pinSet: true }
+    open = { on: false, cap: "tots", pinSet: true }
+    check("family: Change PIN shows only with a PIN set and the lock off", GuideSettingsItems(open)[4] = "changePin" and GuideSettingsItems(locked).count() = 8)
+    check("family: on, the rows that could sidestep it are switched off and say why", GuideFamilyLocks(locked, "libraries") and GuideFamilyLocks(locked, "signOut") and GuideFamilyLocks(locked, "channels") and not GuideFamilyLocks(locked, "appearance") and not GuideFamilyLocks(open, "libraries") and GuideSettingsHelp("update", locked) = "Turn off Family Mode first")
+    lockedSheet = {}
+    lockedSheet.append(sheet.state)
+    lockedSheet.family = locked
+    check("family: on, OK on Libraries does nothing", GuideStateKey(demoModel, lockedSheet, "OK", "synthetic-channel-3", demoNow).action.kind = "none")
+    lockedSheet.menuItem = "familyMode"
+    check("family: OK on its row asks for the change", GuideStateKey(demoModel, lockedSheet, "OK", "synthetic-channel-3", demoNow).action.kind = "familyMode")
+    check("family: the cap moves without wrapping, and OK goes round", GuideFamilyCapNext("tots", "left") = "tots" and GuideFamilyCapNext("tots", "right") = "kids" and GuideFamilyCapNext("teens", "right") = "teens" and GuideFamilyCapNext("teens", "OK") = "tots" and GuideFamilyCapLabel("teens") = "Teens")
     helped = true
     for each row in GuideSettingsItems()
         helped = helped and GuideSettingsHelp(row) <> ""
     end for
     check("settings: every row has help, and the menu's entries none", helped and GuideSettingsHelp("about") = "")
-    changeRow = GuideStateKey(demoModel, sheet.state, "up", "synthetic-channel-3", demoNow).state
+    changeRow = upFrom(demoModel, sheet.state, 3, demoNow)
     for each key in ["OK", "left", "right"]
         changed = GuideStateKey(demoModel, changeRow, key, "synthetic-channel-3", demoNow)
         check("channel change: " + key + " on the row asks for the change and stays", changed.action.kind = "channelChange" and changed.action.key = key and GuideMenuItem(changed.state) = "channelChange" and GuideSettingsOpen(changed.state))
     end for
     check("menu: with the chip off the sheet is Appearance, Changing channel, Libraries, Sign out, User guide", GuideSettingsItemsFor(false).count() = 5 and GuideSettingsItemsFor(false)[3] = "signOut" and GuideSettingsItemsFor(true).count() = 6)
-    onChange = GuideStateKey(demoModel, sheet.state, "up", "synthetic-channel-3", demoNow).state
+    onChange = upFrom(demoModel, sheet.state, 3, demoNow)
     onLook = GuideStateKey(demoModel, onChange, "up", "synthetic-channel-3", demoNow).state
     asked = GuideStateKey(demoModel, onLook, "OK", "synthetic-channel-3", demoNow)
     check("appearance: Up from Changing channel reaches it, and OK asks for the change and stays", GuideMenuItem(onLook) = "appearance" and asked.action.kind = "appearance" and GuideMenuItem(asked.state) = "appearance" and GuideSettingsOpen(asked.state))
@@ -1087,6 +1100,14 @@ function runCell(base as double, fromMin as integer, toMin as integer, title as 
     startMs = base + minutes(fromMin)
     endMs = base + minutes(toMin)
     return { startMs: startMs, endMs: endMs, shownStartMs: startMs, shownEndMs: endMs, kind: "program", title: title, subtitle: "" }
+end function
+
+' The state `count` Up presses above `state`.
+function upFrom(model as object, state as object, count as integer, nowMs as double) as object
+    for i = 1 to count
+        state = GuideStateKey(model, state, "up", "synthetic-channel-3", nowMs).state
+    end for
+    return state
 end function
 
 ' The details panel's time line of a one-cell model (a hand-built cell of `kind`) at `nowMs`, local offset -300.

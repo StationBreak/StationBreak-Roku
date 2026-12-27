@@ -6,7 +6,7 @@
     All decisions (focus, viewport, Back) are GuideModel.bs's; this draws them. 1920 x 1080, 96 px / 54 px safe margins.
 
     Fields: model (GuideBuildModel result), playingChannelId, nowSeconds, utcOffsetMinutes in; open (true opens it on the playing cell, false
-    closes it); action out: { kind: "tune" | "close" | "exit" | "signOut" | "about" | "channels" | "libraries" | "update", channelId, seq }.
+    closes it); action out: { kind: "tune" | "close" | "exit" | "signOut" | "about" | "channels" | "libraries" | "update" | "family", channelId, seq }.
 -->
 <component name="GuideOverlay" extends="Group">
     <interface>
@@ -24,6 +24,10 @@
     </interface>
     <script type="text/brightscript" uri="pkg:/components/GuideOverlay.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/GuideModel.bs" />
+    <script type="text/brightscript" uri="pkg:/source/ui/FamilyPad.bs" />
+    <script type="text/brightscript" uri="pkg:/source/app/FamilyLock.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/FamilyLockStore.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/RegistryBudget.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/ChannelPlays.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/HoldingsText.bs" />
     <script type="text/brightscript" uri="pkg:/source/platform/ViewerPrefs.bs" />
@@ -147,6 +151,27 @@
         <Label id="channelChangeValue" translation="[232, 372]" width="184" height="56" color="0xB3AB9DFF" horizAlign="right" vertAlign="center" visible="false">
             <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="22" />
         </Label>
+        <Rectangle id="familyModeRing" translation="[480, 368]" width="220" height="56" color="0xE8642CFF" visible="false" />
+        <Rectangle id="familyModeChip" translation="[484, 372]" width="212" height="48" color="0x262320FF" visible="false" />
+        <Label id="familyModeLabel" translation="[484, 372]" width="212" height="48" color="0xF3EEE3FF" vertAlign="center" text="Family Mode" visible="false">
+            <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="22" />
+        </Label>
+        <Label id="familyModeValue" translation="[232, 372]" width="184" height="56" color="0xB3AB9DFF" horizAlign="right" vertAlign="center" visible="false">
+            <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="22" />
+        </Label>
+        <Rectangle id="familyCapRing" translation="[480, 368]" width="220" height="56" color="0xE8642CFF" visible="false" />
+        <Rectangle id="familyCapChip" translation="[484, 372]" width="212" height="48" color="0x262320FF" visible="false" />
+        <Label id="familyCapLabel" translation="[484, 372]" width="212" height="48" color="0xF3EEE3FF" vertAlign="center" text="Channels up to" visible="false">
+            <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="22" />
+        </Label>
+        <Label id="familyCapValue" translation="[232, 372]" width="184" height="56" color="0xB3AB9DFF" horizAlign="right" vertAlign="center" visible="false">
+            <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="22" />
+        </Label>
+        <Rectangle id="changePinRing" translation="[480, 368]" width="220" height="56" color="0xE8642CFF" visible="false" />
+        <Rectangle id="changePinChip" translation="[484, 372]" width="212" height="48" color="0x262320FF" visible="false" />
+        <Label id="changePinLabel" translation="[484, 372]" width="212" height="48" color="0xF3EEE3FF" vertAlign="center" text="Change PIN" visible="false">
+            <Font role="font" uri="pkg:/fonts/Manrope-Medium.ttf" size="22" />
+        </Label>
         <Rectangle id="updateRing" translation="[480, 368]" width="220" height="56" color="0xE8642CFF" visible="false" />
         <Rectangle id="updateChip" translation="[484, 372]" width="212" height="48" color="0x262320FF" visible="false" />
         <Label id="updateLabel" translation="[484, 372]" width="212" height="48" color="0xF3EEE3FF" horizAlign="center" vertAlign="center" text="Update library" visible="false">
@@ -210,6 +235,9 @@
         <Label id="flag4" translation="[72, 160]" width="376" height="32" color="0xB3AB9DFF" vertAlign="center" visible="false">
             <Font role="font" uri="pkg:/fonts/SpaceMono-Bold.ttf" size="20" />
         </Label>
+        <Label id="flag5" translation="[72, 160]" width="376" height="32" color="0xB3AB9DFF" vertAlign="center" visible="false">
+            <Font role="font" uri="pkg:/fonts/SpaceMono-Bold.ttf" size="20" />
+        </Label>
         <Label id="settingsHelp" translation="[72, 840]" width="376" height="120" color="0xB3AB9DFF" wrap="true" maxLines="4" visible="false">
             <Font role="font" uri="pkg:/fonts/Manrope-Regular.ttf" size="22" />
         </Label>
@@ -217,6 +245,10 @@
         <Label id="syncLineLabel" translation="[72, 448]" width="376" height="64" color="0xB3AB9DFF" wrap="true" maxLines="2" visible="false">
             <Font role="font" uri="pkg:/fonts/Manrope-Regular.ttf" size="22" />
         </Label>
+        <!-- The Family Mode PIN pad (Fire's GuideKidsPin.kt), drawn over the sheet in its place. -->
+        <Group id="padLayer" />
+        <!-- Ends a PIN lockout on the pad. -->
+        <Timer id="padTimer" repeat="false" />
         <!-- The user guide screen (Fire's GuideUserGuide.kt, #264): over the sheet in its place, the title, the QR code of the public guide on its own cream tile (drawn the same in every theme, never inverted), the line that says to scan it, and the address as text. Not a button: OK and Back close it. -->
         <Group id="userGuideScreen" visible="false">
             <Rectangle id="userGuideBack" translation="[0, 0]" width="518" height="1080" color="0x262320FF" />

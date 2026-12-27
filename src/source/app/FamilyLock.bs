@@ -56,6 +56,17 @@ function FamilyShownModel(model as dynamic, record as object) as dynamic
     return out
 end function
 
+' The channel to be on once the lock has changed: `channel` itself while `order` (the flip order, not empty) still has it, else the next one on by number, wrapping.
+function FamilyChannelAfter(order as object, channel as object) as object
+    for each candidate in order
+        if candidate.id = channel.id then return candidate
+    end for
+    for each candidate in order
+        if candidate.number > channel.number then return candidate
+    end for
+    return order[0]
+end function
+
 ' A PIN is exactly four ASCII digits.
 function FamilyPinValid(pin as string) as boolean
     if len(pin) <> 4 then return false
