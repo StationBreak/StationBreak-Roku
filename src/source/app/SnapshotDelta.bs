@@ -4,10 +4,11 @@
 ' has, the changed-since pages say what is new or different. Pure: no request, no file, no clock. Every id is canonical (lower-case hex), so it can key an array.
 '
 '   SnapshotDeltaApply(kept, delta)
-'     kept   { items, series, collections }, the raw lists of the last fetch
-'     delta  { itemIds: { <libraryId>: [ids] }, seriesIds: [ids], collectionIds: [ids], items: [raw], series: [raw], collections: [raw, with all members] }
-'            the COMPLETE id listings of every chosen library (and of the series and box sets), and what changed since the last pass
-'     -> { ok: true, raw, missing: { items, series, collections } }  or  { ok: false, reason }
+'     kept   { items, series }, the raw lists of the last fetch
+'     delta  { itemIds: { <libraryId>: [ids] }, seriesIds: [ids], items: [raw], series: [raw], collections: [raw, with all members] }
+'            the COMPLETE id listings of every chosen library and of the series, the items and series changed since the last pass, and EVERY box set, read
+'            again in full this pass (as Fire: the kept ones take no part)
+'     -> { ok: true, raw, missing: { items, series } }  or  { ok: false, reason }
 '
 ' An item the listings lack is gone, and is dropped from every collection that held it (the server does not mark the box set for that). A series stays while it is
 ' listed or a surviving episode names it (a by-id series is in no listing). `missing` is what the caller has to fetch, or else walk in full: listed but never read
@@ -16,8 +17,8 @@
 ' caller must remember an id the server would not give, or it asks on every pass.
 '
 ' NOT BELIEVED. "noListing" (items are kept for a library with no listing: a changed library choice has its own cache key, so this is a listing that was not read) and
-' "emptyList" (an empty item listing for a library that had items) refuse the whole pass. An empty series or box set listing where there were some removes none of
-' them, and the rest of the pass stands, as Fire's does. The caller (JfSnapshotFetch) checks each listing against the server's total and
+' "emptyList" (an empty item listing for a library that had items) refuse the whole pass. An empty series listing where there were some removes none of them, and the
+' rest of the pass stands, as Fire's does. The caller (JfSnapshotFetch) checks each listing against the server's total and
 ' reads an item listing twice before a removal from it.
 
 function SnapshotDeltaApply(kept as object, delta as object) as object
@@ -66,15 +67,8 @@ function SnapshotDeltaApply(kept as object, delta as object) as object
         end if
     end for
 
-    boxesListed = SnapshotDeltaSet(delta.collectionIds)
-    if delta.collectionIds.count() = 0
-        for each one in kept.collections
-            boxesListed[one.id] = true
-        end for
-    end if
-    boxes = SnapshotDeltaMerge(kept.collections, delta.collections, boxesListed)
     collections = []
-    for each entry in boxes.out
+    for each entry in delta.collections
         pruned = { id: entry.id, name: entry.name, seasons: entry.seasons }
         for each kind in ["movies", "episodes", "series"]
             members = []
@@ -88,8 +82,8 @@ function SnapshotDeltaApply(kept as object, delta as object) as object
         collections.push(pruned)
     end for
 
-    missing = { items: [], series: [], collections: [] }
-    for each pair in [["items", listed, items], ["series", wanted, series], ["collections", SnapshotDeltaSet(delta.collectionIds), boxes]]
+    missing = { items: [], series: [] }
+    for each pair in [["items", listed, items], ["series", wanted, series]]
         for each id in pair[1]
             if not pair[2].have.doesExist(id)
                 missing[pair[0]].push(id)
