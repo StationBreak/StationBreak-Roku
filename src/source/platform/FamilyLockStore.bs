@@ -1,0 +1,48 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' Family Mode's one record in the registry (#264; app/FamilyLock.bs has its shape and rules), per TV. The PIN is never kept: only a salted SHA-256 of it. A four-digit PIN
+' cannot be hidden from someone who can read the registry; the lockout is the defence on the TV (as Fire's). Needs RegistryBudget.bs. Nothing here prints or logs.
+
+function FamilyLockSectionName() as string
+    return "stationbreak.family"
+end function
+
+' The stored record: the default when none was saved. One that cannot be read fails CLOSED: the lock on at the narrowest cap, with no PIN to turn it off.
+function FamilyLockRead(section as object) as object
+    text = section.Read("lock")
+    if text = "" then return FamilyRecordDefault()
+    closed = FamilyRecordDefault()
+    closed.on = true
+    held = ParseJson(text)
+    if type(held) <> "roAssociativeArray" then return closed
+    record = FamilyRecordDefault()
+    for each field in record.keys()
+        value = held.lookup(field)
+        ' A field that is missing or of the wrong kind is a damaged record too.
+        if FamilyLockKind(value) <> FamilyLockKind(record[field]) then return closed
+        record[field] = value
+    end for
+    return record
+end function
+
+' "bool", "text" or "number", or "" for anything else.
+function FamilyLockKind(value as dynamic) as string
+    kind = type(value)
+    if kind = "Boolean" or kind = "roBoolean" then return "bool"
+    if kind = "String" or kind = "roString" then return "text"
+    if kind = "Integer" or kind = "roInt" or kind = "roInteger" then return "number"
+    return ""
+end function
+
+' Saves the record; false when the registry would not keep it.
+function FamilyLockWrite(section as object, registry as dynamic, record as object) as boolean
+    return RegistrySlotWriteIn(section, registry, "lock", FormatJson(record))
+end function
+
+' The hash of `pin` under `salt`, as hex. `digest` is an roEVPDigest (passed in: the headless tests stand in for it).
+function FamilyPinHash(digest as object, salt as string, pin as string) as string
+    bytes = CreateObject("roByteArray")
+    bytes.FromAsciiString(salt + ":" + pin)
+    digest.Setup("sha256")
+    return digest.Process(bytes)
+end function

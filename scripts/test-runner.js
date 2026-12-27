@@ -2724,6 +2724,15 @@ jellyfinSection(
   290,
 );
 
+// Family Mode's rules and registry record (#264).
+jellyfinSection(
+  "4sf family lock",
+  "family lock",
+  ["platform/RegistryBudget", "app/FamilyLock", "platform/FamilyLockStore"],
+  "familylock.test.brs",
+  22,
+);
+
 // 4t. The library picker model (Roku item 3, slice 4): ui/LibraryPicker.bs, pure, over the library rules and the store's reason words.
 jellyfinSection(
   "4t library picker model",
@@ -10220,6 +10229,7 @@ const sectionWeights = {
   "4b strict json bytes": 2,
   "4c rules vocabulary": 1,
   "4s library choice rules": 1,
+  "4sf family lock": 1,
   "4t library picker model": 1,
   "4u library router": 1,
   "4w sync screen": 1,
