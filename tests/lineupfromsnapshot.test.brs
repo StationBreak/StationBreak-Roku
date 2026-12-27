@@ -683,6 +683,26 @@ sub testHeldEdit(snapshot as object, nowMs as double)
     check("held: nothing else comes on", after.plan.on.count() = 0)
 end sub
 
+' A channel switched off today keeps its titles' homes, and one switched on since airs only what is left (Fire's basis).
+sub testBasis(snapshot as object, nowMs as double)
+    catalog = StarterCatalog().value
+    twin = {}
+    twin.append(StarterCatalogRecipe(catalog, "saturday-morning"))
+    twin.key = "saturday-morning-twin"
+    twin.number = 7
+    first = starterFor(snapshot, StarterCatalogRecipe(catalog, "saturday-morning"), true)
+    two = {}
+    two.append(catalog)
+    two.recipes = [first.recipe, twin]
+    server = SyntheticId(9, 1)
+    ' The first homes every title; switched off, it still does, so the twin (not in the basis) airs only guests, unweighted.
+    plan = { on: [{ id: LineupStarterId(twin.key), recipe: twin, number: 7 }], basis: [first.recipe.number] }
+    qualified = [starterFor(snapshot, twin, true)]
+    off = LineupFromSnapshotCurateOn(qualified, plan, snapshot, snapshot.details, invalid, { household: true, pools: invalid }, two, server, -300, nowMs, {}, PoolIndexNew(snapshot))
+    check("basis: the switched-off channel still homes its titles", off.count() = 1 and off[0].homed.count() > 0)
+    check("basis: the one switched on since takes none of them", qualified[0].homed.count() = 0)
+end sub
+
 ' A box set's films are one group on the air, as Fire: the walk takes them in release order.
 sub testFilmSeries()
     nowMs = 1762578000000# + 80220000#
@@ -956,6 +976,7 @@ sub main()
     testCuration()
     testFilmSeries()
     testHolds()
+    testBasis(SyntheticSnapshotOf().value, 1762578000000# + 80220000#)
     testHeldEdit(SyntheticSnapshotOf().value, 1762578000000# + 80220000#)
     testPooled(SyntheticSnapshotOf().value, 1762578000000# + 80220000#)
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
