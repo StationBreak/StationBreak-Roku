@@ -37,7 +37,7 @@ sub main()
     m.total = 0
     m.failed = 0
     m.top = fakeNode()
-    m.top.nodes = { signOff: fakeNode(), clock: fakeNode(), clockTick: fakeNode(), blocks: fakeNode(), blockTick: fakeNode(), figure: fakeNode(), stan: fakeNode(), sway: fakeNode(), stanPath: fakeNode(), stanTurn: fakeNode(), stanSquash: fakeNode(), fizz: fakeNode(), face: fakeNode(), static: fakeNode(), staticTick: fakeNode(), sparkle: fakeNode(), smoke: fakeNode(), zs: fakeNode(), drift: fakeNode(), twinkle: fakeNode() }
+    m.top.nodes = { signOff: fakeNode(), clock: fakeNode(), clockTick: fakeNode(), blocks: fakeNode(), blockTick: fakeNode(), figure: fakeNode(), stan: fakeNode(), sway: fakeNode(), stanPath: fakeNode(), stanTurn: fakeNode(), stanSquash: fakeNode(), fizz: fakeNode(), face: fakeNode(), static: fakeNode(), staticTick: fakeNode(), sparkle: fakeNode(), smoke: fakeNode(), zs: fakeNode(), drift: fakeNode(), twinkle: fakeNode(), question: fakeNode(), ask: fakeNode(), questionPath: fakeNode(), questionSize: fakeNode() }
     for each name in ["spark0", "spark1", "spark2", "spark3", "puff0", "puff1", "puff2"]
         m.top.nodes[name] = fakeNode()
         for each part in ["Path", "Size", "Fade"]
@@ -83,6 +83,8 @@ sub main()
     m.staticTick = { control: "" }
     m.sparkle = { control: "" }
     m.smoke = { control: "" }
+    m.question = { visible: false }
+    m.ask = { control: "" }
     m.zs = { visible: false }
     m.drift = { control: "" }
     m.twinkle = { control: "" }
@@ -135,8 +137,13 @@ sub main()
     onFrame()
     check("no signal loads all five looks and shows the middle one", m.face.visible and m.face.items[4].uri = "pkg:/images/stan/face-no-signal4.png" and m.face.items[2].visible and not m.face.items[0].visible)
     check("a sleeper has no sparks or smoke", not m.fizz.visible and m.sparkle.control = "stop" and m.smoke.control = "stop")
+    m.top.art = "no-signal"
+    onFrame()
+    bob = StanQuestion()
+    check("with no signal the question mark bobs over him", m.question.visible and m.ask.control = "start" and abs(bob.places[3][1] - 178.9) < 0.1 and abs(bob.places[9][1] - 165.1) < 0.1 and abs(bob.scales[3][0] - 1.05) < 0.001)
     m.top.art = "difficulties"
     onFrame()
+    check("and no other picture has it", not m.question.visible and m.ask.control = "stop")
     check("in trouble the static is turned with him", m.static.items[0].uri = "pkg:/images/stan/static-tilt0.png" and m.static.items[3].translation[0] = 224)
     check("in trouble the sparks twinkle and the smoke rises", m.fizz.visible and m.sparkle.control = "start" and m.smoke.control = "start")
     puff = StanPuff(1)
