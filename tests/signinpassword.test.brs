@@ -195,6 +195,9 @@ sub main()
     m.address = JfAddressAttempts(JfParseAddress("http://192.168.1.10").value)[0]
     m.step = "username"
     check("over http the username dialog says it is not encrypted, under the headline", instr(1, dialogLines("Sign in to Synthetic", "help").join("|"), "Step 2 of 3|Sign in to Synthetic|Not encrypted (http)|help") = 1)
+    check("and ends with Fire's phone tip", dialogLines("Sign in to Synthetic", "help").peek() = ServerPhoneTip())
+    m.step = "password"
+    check("which the password dialog does not repeat", instr(1, dialogLines("Sign in to Synthetic").join("|"), ServerPhoneTip()) = 0)
     m.address = kept
     check("and reads Fire's words", m.shown.message = "Wrong username or password. Check both, then sign in." and m.shown.buttons.join(",") = "OK")
     check("with Fire's details line under it", m.shown.details = "Unauthorized")
