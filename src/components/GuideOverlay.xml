@@ -11,6 +11,8 @@
 <component name="GuideOverlay" extends="Group">
     <interface>
         <field id="model" type="assocarray" onChange="onModel" />
+        <!-- None of the TV's libraries is available: the grid gives way to a line saying so, whatever the model holds. -->
+        <field id="noLibraries" type="boolean" value="false" onChange="onModel" />
         <field id="playingChannelId" type="string" />
         <field id="nowSeconds" type="integer" onChange="onNowSeconds" />
         <field id="utcOffsetMinutes" type="integer" />

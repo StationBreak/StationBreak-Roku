@@ -253,6 +253,11 @@ function GuideEmptyText() as string
     return "Nothing on the guide yet"
 end function
 
+' Where the grid would be while none of the TV's libraries is available (Fire's guide_no_libraries, spec 26).
+function GuideNoLibrariesText() as string
+    return "None of this TV's libraries are available. Choose them in Settings, Libraries."
+end function
+
 ' The episode line, as Fire's ProgramText.episodeLine: "S2 E5 · Title" (a middle dot), "S2 · Title" or "E5 · Title" with only one of the numbers, the title alone with neither; nothing for a movie and for an episode with no
 ' series name (then the title is already the cell's title).
 function GuideEpisodeLine(info as object) as string
