@@ -972,7 +972,7 @@ function withNotice(message as string, details = "" as string) as object
     return lines
 end function
 
-' A dialog's message blocks; the username and password dialogs also carry the step and, over plain http, the notice.
+' A dialog's message blocks; the username and password dialogs also carry the step and, over plain http, the notice, and the username one the phone tip.
 function dialogLines(message as string, details = "" as string) as object
     lines = withNotice(message, details)
     if m.step <> "username" and m.step <> "password"
@@ -980,6 +980,8 @@ function dialogLines(message as string, details = "" as string) as object
     end if
     notice = ""
     if JfIsCleartext(m.address) then notice = ServerFoundCleartext()
+    ' Fire's RemoteAppTip, under the form's help: once, where the typing starts.
+    if m.step = "username" then lines.push(ServerPhoneTip())
     return SignInDialogLines(lines, notice)
 end function
 
