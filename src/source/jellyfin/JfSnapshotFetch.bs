@@ -304,6 +304,9 @@ function JfSnapStepOnce(state as dynamic, result as dynamic, bytes as dynamic) a
         if JfSame(state.phase, "members") and JfSnapOneBoxOnly(result.reason)
             return JfSnapSkipBox(state)
         end if
+        if JfSame(state.phase, "hidden") and (JfIsTrue(result.badPage) or JfSame(result.reason, "ServerError") or JfSame(result.reason, "HttpForbidden"))
+            return JfSnapSkipSeries(state)
+        end if
         return JfSnapFail(result)
     end if
     if not JfSnapSpend(state, bytes)
@@ -937,6 +940,16 @@ function JfSnapOneBoxOnly(reason as string) as boolean
     return JfSame(reason, "ServerError") or JfSame(reason, "NotJellyfin") or JfSame(reason, "NotFound") or JfSame(reason, "HttpForbidden")
 end function
 
+' One series the server cannot return must not stop the sync (Fire's readHiddenSeries: it is "unknown"): a refresh keeps the kept record, a first walk goes
+' without it, so its episodes fail closed. A sign-in or network failure still ends the walk.
+function JfSnapSkipSeries(state as object) as object
+    if state.delta <> invalid
+        state.delta.spared[state.hidden[state.hiddenIndex]] = true
+    end if
+    state.hiddenIndex = state.hiddenIndex + 1
+    return JfSnapNextHidden(state)
+end function
+
 ' A collection that cannot be read must not stop the others or the library (Fire's CollectionPass): it is left as it was kept, or out of a first walk.
 function JfSnapSkipBox(state as object) as object
     if state.delta <> invalid
@@ -993,7 +1006,7 @@ function JfSnapNextHidden(state as object) as object
                     return JfSnapNextHidden(state)
                 end if
                 if state.delta.found = 0
-                    state.delta.spared = state.delta.absent
+                    state.delta.spared.append(state.delta.absent)
                     state.delta.absent = {}
                 end if
             end if
