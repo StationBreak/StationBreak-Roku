@@ -15,8 +15,14 @@ sub execute()
     session = { address: stored.address, acknowledgement: stored.acknowledgement, bound: false, token: invalid, deviceId: FamilyResetDeviceId(stored.deviceId), identity: stored.identity }
     clock = CreateObject("roTimespan")
     given = JfQcStart(JfQcLimits(), clock.TotalMilliseconds())
-    while not m.top.cancel
+    while true
         act = given.action
+        ' A finished flow is handled even when cancelled: an approval that already signed in still has its session to revoke.
+        if act.kind = "done"
+            finishReset(act, stored, session)
+            return
+        end if
+        if m.top.cancel then return
         if act.kind = "send"
             parser = "authResult"
             if act.call = "enabled"
@@ -26,6 +32,7 @@ sub execute()
             else if act.call = "poll"
                 parser = "quickConnectPoll"
             end if
+            ' A request that could not be built is its own failed answer.
             answer = act.request
             if answer.ok then answer = JfRunCall(act.request.value, session, parser, {})
             given = JfQcOnAnswer(given.flow, answer, clock.TotalMilliseconds())
@@ -38,9 +45,6 @@ sub execute()
                 sleep(200)
             end while
             given = JfQcOnTick(given.flow, clock.TotalMilliseconds())
-        else
-            finishReset(act, stored, session)
-            return
         end if
     end while
 end sub
