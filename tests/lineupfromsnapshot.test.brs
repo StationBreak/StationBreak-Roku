@@ -714,6 +714,55 @@ sub testBasis(snapshot as object, nowMs as double)
     check("basis: kept again with the choice", FormatJson(made.value.plan.basis) = FormatJson(known.basis))
 end sub
 
+' Today's programmes hold through a library change (KeptDays.bs): a gone title's slots ahead are filled, the rest airs as first built.
+sub testKeptLineup()
+    ' 22:17 local: the whole window is still ahead of most blocks.
+    nowMs = 1762578000000# + 80220000#
+    snapshot = SyntheticSnapshotOf().value
+    catalog = catalogOfKeys(["saturday-morning"])
+    server = SyntheticId(9, 1)
+    kept = { rows: {}, stamp: "", changed: false }
+    first = LineupFromSnapshot(snapshot, server, nowMs, -300, { catalog: catalog, keptDays: kept })
+    check("kept lineup: the first build", first.ok)
+    if not first.ok then return
+    check("kept lineup: today's days are kept", kept.changed and kept.rows.count() > 0)
+    gone = invalid
+    for each day in first.value.channels[0].days
+        for each block in day.blocks
+            if gone = invalid and block.itemId <> invalid and block.startMs > nowMs then gone = block.itemId
+        end for
+    end for
+    check("kept lineup: a programme is ahead", gone <> invalid)
+    smaller = {}
+    smaller.append(snapshot)
+    smaller.items = []
+    for each entry in snapshot.items
+        if entry.id <> gone then smaller.items.push(entry)
+    end for
+    kept.changed = false
+    second = LineupFromSnapshot(smaller, server, nowMs, -300, { catalog: catalog, keptDays: kept })
+    check("kept lineup: the second build", second.ok)
+    if not second.ok then return
+    same = true
+    present = false
+    before = first.value.channels[0].days[0].blocks
+    after = second.value.channels[0].days[0].blocks
+    for each block in after
+        if block.itemId <> invalid and block.itemId = gone and block.startMs > nowMs then present = true
+    end for
+    for each old in before
+        if old.itemId <> invalid and old.itemId <> gone
+            found = false
+            for each block in after
+                if block.startMs = old.startMs and block.itemId <> invalid and block.itemId = old.itemId then found = true
+            end for
+            same = same and found
+        end if
+    end for
+    check("kept lineup: the gone title is not ahead", not present)
+    check("kept lineup: every other programme airs at its time", same and kept.changed)
+end sub
+
 ' A box set's films are one group on the air, as Fire: the walk takes them in release order.
 sub testFilmSeries()
     nowMs = 1762578000000# + 80220000#
@@ -986,6 +1035,7 @@ sub main()
     testLeftovers()
     testCuration()
     testFilmSeries()
+    testKeptLineup()
     testHolds()
     testBasis(SyntheticSnapshotOf().value, 1762578000000# + 80220000#)
     testHeldEdit(SyntheticSnapshotOf().value, 1762578000000# + 80220000#)

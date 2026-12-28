@@ -1,0 +1,105 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' TODAY'S PROGRAMMES HOLD through a library change (Fire: a day is built from the library as it stood at 06:00, and only lost titles are repaired). The day the scheduler builds
+' is kept the first time it is built; later builds that day air the kept blocks, and a title the channel can no longer air (gone, or now held back from it) is filled
+' (LineupRepair.bs) in the blocks still ahead, once: the fill is kept. New titles wait for tomorrow.
+'
+' Kept in a cachefs:/ file (SnapshotCacheFile.bs, cleared at sign-out): { "v": 1, "key": <text>, "rows": { "<channel>|<day>|<stamp>": [[start, end, item or "", offset, break], ...] } }.
+' Times are whole milliseconds from the day's start, so they survive FormatJson. `key` covers the account, the offset, the app and catalog versions and the broadcast day:
+' another one keeps nothing. `stamp` is "" for a starter and a digest of the viewer's channel definitions for their own, so an edit rebuilds those.
+' Needs LineupRepair.bs, GapFill.bs and SnapshotCacheFile.bs. Nothing here prints or logs.
+
+' KILL SWITCH. False builds every day afresh, as before.
+function KeptDaysOn() as boolean
+    return true
+end function
+
+' The kept rows for `key`; empty when there are none (or the file does not read).
+function KeptDaysRead(io as object, key as string) as object
+    path = KeptDaysPath()
+    if io.exists(path)
+        root = ParseJson(io.read(path))
+        if type(root) = "roAssociativeArray"
+            if PoolIsText(root.key) and type(root.rows) = "roAssociativeArray"
+                if root.key = key then return root.rows
+            end if
+        end if
+    end if
+    return {}
+end function
+
+' A cut-short write does not parse, so it reads as nothing kept.
+function KeptDaysWrite(io as object, key as string, rows as object) as boolean
+    return io.write(KeptDaysPath(), FormatJson({ v: 1, key: key, rows: rows }))
+end function
+
+' The hold for one channel's days. `made` is LineupFromSnapshot's channel (entries, and allowed before the curation), `items` the snapshot's by ID. Days that start at or
+' after `untilMs` are tomorrow's: they are not kept.
+function KeptDaysHold(kept as object, made as object, items as object, nowMs as double, untilMs as double) as object
+    live = {}
+    for each entry in made.entries
+        live[entry.id] = true
+    end for
+    allowed = made.lookup("allowed")
+    if allowed <> invalid
+        for each entry in allowed
+            live[entry.id] = true
+        end for
+    end if
+    stamp = ""
+    if made.lookup("ownChannel") = true then stamp = kept.stamp
+    return { rows: kept.rows, stamp: stamp, live: live, items: items, nowMs: nowMs, untilMs: untilMs, changed: false }
+end function
+
+' The blocks `day` airs: the kept ones (repaired, and kept again when they changed), else the built ones, which are then kept.
+function KeptDayBlocks(hold as object, channelId as string, day as object) as object
+    if day.startMs >= hold.untilMs then return day.blocks
+    key = channelId + "|" + day.n.toStr() + "|" + hold.stamp
+    blocks = KeptDayDecode(hold.rows.lookup(key), day.startMs)
+    if blocks = invalid
+        hold.rows[key] = KeptDayEncode(day.blocks, day.startMs)
+        hold.changed = true
+        return day.blocks
+    end if
+    ' No successors: a title that came back under another ID is not matched, its slot is filled.
+    made = LineupRepairDay(channelId, { blocks: blocks }, hold.items, hold.live, {}, {}, hold.nowMs)
+    if made.repaired > 0
+        hold.rows[key] = KeptDayEncode(made.day.blocks, day.startMs)
+        hold.changed = true
+    end if
+    return made.day.blocks
+end function
+
+function KeptDayEncode(blocks as object, startMs as double) as object
+    rows = []
+    for each block in blocks
+        id = ""
+        if block.itemId <> invalid then id = block.itemId
+        break = 0
+        if block.lookup("isBreak") = true then break = 1
+        rows.push([KeptDayInt(block.startMs - startMs), KeptDayInt(block.endMs - startMs), id, KeptDayInt(block.mediaStartOffsetMs), break])
+    end for
+    return rows
+end function
+
+' Whole milliseconds within a day (or an item), which fit an Integer.
+function KeptDayInt(value as double) as integer
+    return Int(value)
+end function
+
+' The blocks of kept rows; invalid when they are not rows.
+function KeptDayDecode(rows as dynamic, startMs as double) as dynamic
+    if type(rows) <> "roArray" then return invalid
+    blocks = []
+    for each row in rows
+        if type(row) <> "roArray" then return invalid
+        if row.count() <> 5 or not PoolIsText(row[2]) then return invalid
+        for each index in [0, 1, 3, 4]
+            if LineupRepairNumber(row[index]) = invalid then return invalid
+        end for
+        id = invalid
+        if row[2] <> "" then id = row[2]
+        blocks.push({ startMs: startMs + row[0], endMs: startMs + row[1], itemId: id, mediaStartOffsetMs: 0# + row[3], isBreak: row[4] = 1 })
+    end for
+    return blocks
+end function

@@ -1,4 +1,4 @@
-' Headless tests of source/app/LineupRepair.bs: the lost-block repair of a lineup, pure and unwired. Only the blocks whose item left the library are replaced; the block on air and the ended ones are kept; the day still covers its window; a second
+' Headless tests of source/app/LineupRepair.bs: the lost-block repair of a lineup, and of KeptDays.bs (today's kept days). Only the blocks whose item left the library are replaced; the block on air and the ended ones are kept; the day still covers its window; a second
 ' run repairs nothing; the input is never changed; and (the evidence for the plan) a plain swap of the pool re-lays the whole day out where the repair changes one block. Synthetic ids only.
 
 sub check(name as string, ok as boolean)
@@ -95,11 +95,111 @@ function blockText(b as object, base as double) as string
     return label + " [" + Str((b.startMs - base) / 60000#).trim() + "," + Str((b.endMs - base) / 60000#).trim() + ")"
 end function
 
+' An io over a plain map, for KeptDays.
+function fakeIo(files as object) as object
+    return {
+        files: files,
+        exists: function(path as string) as boolean
+            return m.files.doesExist(path)
+        end function,
+        read: function(path as string) as string
+            return m.files[path]
+        end function,
+        write: function(path as string, text as string) as boolean
+            m.files[path] = text
+            return true
+        end function
+    }
+end function
+
+function entriesOf(numbers as object) as object
+    out = []
+    for each n in numbers
+        out.push({ id: hid(n) })
+    end for
+    return out
+end function
+
+function dayOf(base as double, triples as object) as object
+    blocks = []
+    for each t in triples
+        blocks.push(block(t[0], t[1], t[2], base))
+    end for
+    return { n: 7#, startMs: base, endMs: base + minutes(180), blocks: blocks }
+end function
+
+function ids(blocks as object) as string
+    out = []
+    for each b in blocks
+        if b.itemId = invalid
+            out.push("slate")
+        else
+            out.push(b.itemId)
+        end if
+    end for
+    return out.join(",")
+end function
+
+sub testKeptDays(base as double)
+    items = {}
+    for i = 1 to 6
+        items[hid(i)] = info(30)
+    end for
+    kept = { rows: {}, stamp: "s1", changed: false }
+    first = dayOf(base, [[0, 30, 1], [30, 60, 2], [60, 90, 3], [90, 180, 4]])
+    made = { id: "c", entries: entriesOf([1, 2, 3, 4]) }
+    hold = KeptDaysHold(kept, made, items, base + minutes(10), base + minutes(1000))
+    shown = KeptDayBlocks(hold, "c", first)
+    check("the first build keeps the built day", hold.changed and ids(shown) = ids(first.blocks) and kept.rows.count() = 1)
+
+    ' The library grew and the scheduler lays the day out anew: today still airs what was kept.
+    other = dayOf(base, [[0, 30, 5], [30, 180, 6]])
+    hold = KeptDaysHold(kept, { entries: entriesOf([1, 2, 3, 4, 5, 6]) }, items, base + minutes(40), base + minutes(1000))
+    shown = KeptDayBlocks(hold, "c", other)
+    check("new titles wait for tomorrow", ids(shown) = ids(first.blocks) and not hold.changed)
+    check("the kept times are the built ones", shown[3].startMs = base + minutes(90) and shown[3].endMs = base + minutes(180) and shown[0].mediaStartOffsetMs = 0#)
+
+    ' Items 2 (on air at minute 40) and 3 (ahead) are gone.
+    hold = KeptDaysHold(kept, { entries: entriesOf([1, 4, 5]) }, items, base + minutes(40), base + minutes(1000))
+    shown = KeptDayBlocks(hold, "c", other)
+    check("the block on air is kept", shown[1].itemId = hid(2))
+    check("a gone block ahead is filled", hold.changed and shown[2].itemId <> invalid and shown[2].itemId <> hid(3))
+    filled = ids(shown)
+    hold = KeptDaysHold(kept, { entries: entriesOf([1, 4, 5]) }, items, base + minutes(100), base + minutes(1000))
+    check("the fill is kept", ids(KeptDayBlocks(hold, "c", other)) = filled and not hold.changed)
+
+    ' A title the channel no longer allows before the curation is replaced; one the curation alone moved stays.
+    hold = KeptDaysHold(kept, { entries: entriesOf([1]), allowed: entriesOf([1, 4]) }, items, base, base + minutes(1000))
+    check("what the channel allows before the curation stays", ids(KeptDayBlocks(hold, "c", other)).instr(hid(4)) >= 0)
+
+    ' Tomorrow is not kept.
+    hold = KeptDaysHold({ rows: {}, stamp: "", changed: false }, made, items, base, base)
+    check("a day that starts at the next boundary is not kept", ids(KeptDayBlocks(hold, "c", other)) = ids(other.blocks) and hold.rows.count() = 0)
+
+    ' The viewer's own channel is kept under the digest of its definitions.
+    hold = KeptDaysHold(kept, { entries: entriesOf([5, 6]), ownChannel: true }, items, base, base + minutes(1000))
+    check("an own channel has its own stamp", ids(KeptDayBlocks(hold, "c", other)) = ids(other.blocks) and hold.changed)
+
+    files = {}
+    io = fakeIo(files)
+    check("nothing is kept before a write", KeptDaysRead(io, "k").count() = 0)
+    check("a write is read back", KeptDaysWrite(io, "k", kept.rows) and same(KeptDaysRead(io, "k"), kept.rows))
+    hold = KeptDaysHold({ rows: KeptDaysRead(io, "k"), stamp: "s1", changed: false }, { entries: entriesOf([1, 4, 5]) }, items, base + minutes(100), base + minutes(1000))
+    check("a kept day read from the file airs as it was", ids(KeptDayBlocks(hold, "c", other)) <> ids(other.blocks) and not hold.changed)
+    check("another key keeps nothing", KeptDaysRead(io, "k2").count() = 0)
+    files[KeptDaysPath()] = "{""v"":1,"
+    check("a cut-short file keeps nothing", KeptDaysRead(io, "k").count() = 0)
+    check("rows that are not rows are not used", KeptDayDecode([[1, 2]], base) = invalid and KeptDayDecode([["a", 2, "", 0, 0]], base) = invalid and KeptDayDecode("x", base) = invalid)
+    rows = KeptDayEncode([{ startMs: base, endMs: base + minutes(5), itemId: invalid, mediaStartOffsetMs: 0#, isBreak: true }], base)
+    check("a station break stays one", KeptDayDecode(rows, base)[0].isBreak and KeptDayDecode(rows, base)[0].itemId = invalid)
+end sub
+
 sub main()
     m.total = 0
     m.failed = 0
     base = 1760000000000#
     runtimes = [60, 30, 30, 30, 90, 20]
+    testKeptDays(base)
 
     ' ---- nothing gone: the very same lineup ----
     plain = lineupOf(base, 180, [[0, 60, 1], [60, 90, 2], [90, 120, 3], [120, 180, 1]], runtimes)
