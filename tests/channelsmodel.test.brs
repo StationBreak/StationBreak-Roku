@@ -915,6 +915,9 @@ sub ChannelsTestKeys(catalog as object)
     ChannelsCheckText(ChannelsHouseholdEntry(flipped.effects[0].on).text, "Use my collections: Off", "the value saved is the new one")
     switching.canAdd = false
     ChannelsCheckText(ChannelsKey(switching, "up", ctx).screen.focus, "household", "with no New channel row, up from the first row is the switch")
+    onSwitch = ChannelsKey(switching, "up", ctx).screen
+    onSwitch.rows = []
+    ChannelsCheckText(ChannelsKey(onSwitch, "down", ctx).screen.focus, "reset", "with no New channel row and no rows, down from the switch is Reset")
     screen = ChannelsKey(screen, "down", ctx).screen
     ChannelsCheckText(screen.focus, screen.rows[1].id, "down moves to the next row")
     for hop = 1 to screen.rows.count()

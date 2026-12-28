@@ -256,6 +256,8 @@ sub main()
     m.section.flushFails = true
     failed = ChannelsKey(flipped.screen, "OK", m.ctx)
     check("a save that does not reach the store says so", channelsEffects(failed.effects, m.section, m.ctx, failed.screen).failed <> "")
+    ' runChannels keeps the screen from before the press when a save fails: the press must not have changed it.
+    check("the screen before a failed save still says what is stored", not flipped.screen.household and channelsView(flipped.screen, list).entries[0].text = "Use my collections: Off")
     m.section.flushFails = false
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub
