@@ -1,0 +1,104 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' The extras filter `extras-1`, ported from ExtrasFilter.kt at Fire v1.0.0 (spec 23, Resolution 15): what no channel airs
+' whatever its rules say. Under a minute; over 3 hours for an episode or 4.5 for a film; a creditless opening or ending,
+' trailer or featurette of 10 minutes or less, told by its name; and the shorter copies of one episode number. Fire starts
+' it at the next day start for a lineup it already has; here the app version is part of what the kept lineup was made from,
+' so an update rebuilds anyway.
+' Needs NameFold.bs.
+
+' The snapshot without the extras, in the same item order. The same snapshot comes back when nothing is dropped.
+function ExtrasFiltered(snapshot as object) as object
+    details = snapshot.lookup("details")
+    alive = []
+    ' "series|season|episode" to the place of the longest copy so far.
+    best = {}
+    dropped = 0
+    items = snapshot.items
+    for i = 0 to items.count() - 1
+        item = items[i]
+        keep = not ExtrasUnairable(item)
+        key = invalid
+        if keep then key = ExtrasEpisodeKey(item, details)
+        if key <> invalid
+            other = best.lookup(key)
+            if other = invalid
+                best[key] = i
+            else if item.runtimeMs > items[other].runtimeMs or (item.runtimeMs = items[other].runtimeMs and item.id < items[other].id)
+                best[key] = i
+                alive[other] = false
+                dropped = dropped + 1
+            else
+                keep = false
+            end if
+        end if
+        alive[i] = keep
+        if not keep then dropped = dropped + 1
+    end for
+    if dropped = 0 then return snapshot
+    kept = []
+    for i = 0 to items.count() - 1
+        if alive[i] then kept.push(items[i])
+    end for
+    out = {}
+    out.append(snapshot)
+    out.items = kept
+    return out
+end function
+
+function ExtrasUnairable(item as object) as boolean
+    runtime = item.runtimeMs
+    limit = 16200000#
+    if item.isEpisode then limit = 10800000#
+    if runtime < 60000 or runtime > limit then return true
+    if runtime > 600000 then return false
+    return ExtrasNamed(item.lookup("name"))
+end function
+
+' "series|season|episode" of a numbered episode, invalid for anything else.
+function ExtrasEpisodeKey(item as object, details as dynamic) as dynamic
+    if not item.isEpisode or details = invalid then return invalid
+    series = item.lookup("seriesId")
+    facts = details.lookup(item.id)
+    if series = invalid or facts = invalid then return invalid
+    season = facts.lookup("season")
+    episode = facts.lookup("episode")
+    if season = invalid or episode = invalid then return invalid
+    return series + "|" + season.toStr() + "|" + episode.toStr()
+end function
+
+' Whether a word of `name` is creditless, opening, ending, trailer or featurette, ncop or nced (digits or none), or op or
+' ed with digits. Words are the runs of a-z and 0-9 after folding.
+function ExtrasNamed(name as dynamic) as boolean
+    if name = invalid then return false
+    text = NameFoldAscii(name) + " "
+    word = ""
+    for i = 1 to len(text)
+        c = mid(text, i, 1)
+        code = asc(c)
+        if (code >= 97 and code <= 122) or (code >= 48 and code <= 57)
+            word = word + c
+        else if word <> ""
+            if ExtrasWord(word) then return true
+            word = ""
+        end if
+    end for
+    return false
+end function
+
+function ExtrasWord(word as string) as boolean
+    if word = "creditless" or word = "opening" or word = "ending" or word = "trailer" or word = "featurette" then return true
+    start = left(word, 4)
+    if start = "ncop" or start = "nced" then return ExtrasDigits(mid(word, 5))
+    start = left(word, 2)
+    if start = "op" or start = "ed" then return len(word) > 2 and ExtrasDigits(mid(word, 3))
+    return false
+end function
+
+function ExtrasDigits(text as string) as boolean
+    for i = 1 to len(text)
+        code = asc(mid(text, i, 1))
+        if code < 48 or code > 57 then return false
+    end for
+    return true
+end function

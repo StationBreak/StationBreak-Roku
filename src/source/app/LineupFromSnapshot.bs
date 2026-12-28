@@ -963,6 +963,8 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
     if utcOffsetMinutes < -720 or utcOffsetMinutes > 840
         return RulesFieldBad("The UTC offset is out of range")
     end if
+    ' No channel airs an extra (ExtrasFilter.bs). Every pool below, and the places they are kept by, are over what is left.
+    snapshot = ExtrasFiltered(snapshot)
     opts = LineupFromSnapshotOptions(options)
     ' Debug builds: ms:lineup:* and n:lineup:* (JfDebugTrace; fixed words and numbers, one line a phase, none inside a per-item loop). Each lap is read off the caller's timer (none: 0).
     lapAt = JfDebugClockMs(opts.timer)

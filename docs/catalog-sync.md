@@ -248,3 +248,7 @@ Approved by Phil on 2026-12-28, lifting the earlier hold for the device batch.
 ### A title that came back under a new ID (`src/source/core/ReIdMatch.bs`)
 
 A moved file or a rebuilt library gives a title a new ID. As Fire's `ReIdMatch`, a kept slot of the old ID is given to the one title that matches it, when the channel may air it: an episode by series, season and episode (a moved series by its one name), a film by name and year, both within 2 minutes or 2 % of the old runtime. Fire's matching on shared provider IDs is left out: the kept-day file stores none. The kept-day file also holds each kept title's signals.
+
+## Extras stay off air (`src/source/core/ExtrasFilter.bs`; section 4ex)
+
+As Fire's `extras-1`: no channel airs a title under a minute, an episode over 3 hours or a film over 4.5, a creditless opening or ending, trailer or featurette of 10 minutes or less (told by its name), or the shorter copy of an episode number. It runs once over the snapshot, before the planner, the pools and the builder preview. Fire starts it at the next 06:00 for a lineup it already has; here an app update rebuilds the lineup anyway.
