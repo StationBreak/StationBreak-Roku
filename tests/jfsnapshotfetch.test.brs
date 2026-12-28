@@ -502,6 +502,29 @@ sub badPageTests()
     check("a library of pages that will not decode still fails NotJellyfin", failedWith(walk(sessionOf()), "NotJellyfin"))
 end sub
 
+' The order past the cap: never-read ids first, then the kept ones in turns from `since mod count`; those left out are spared (kept as they are).
+function cappedAt(since as integer, held as integer) as object
+    keptSeries = []
+    ids = []
+    for i = 1 to held
+        keptSeries.push({ id: numId("b", i) })
+        ids.push(numId("b", i))
+    end for
+    ids.push(numId("a", 1))
+    state = { hidden: ids, delta: { kept: { series: keptSeries }, since: since, spared: {} } }
+    JfSnapCapHidden(state)
+    return state
+end function
+
+sub capOrderTests()
+    at0 = cappedAt(0, 201)
+    check("cap: the one never read goes first", at0.hidden[0] = numId("a", 1) and at0.hidden.count() = JfSnapshotHiddenLookups())
+    check("cap: the kept ones follow in order", at0.hidden[1] = numId("b", 1) and at0.hidden[199] = numId("b", 199))
+    check("cap: the rest are spared", at0.delta.spared.count() = 2 and at0.delta.spared.doesExist(numId("b", 200)) and at0.delta.spared.doesExist(numId("b", 201)))
+    at2 = cappedAt(203, 201)
+    check("cap: a later read starts further on", at2.hidden[0] = numId("a", 1) and at2.hidden[1] = numId("b", 3) and at2.delta.spared.doesExist(numId("b", 1)) and at2.delta.spared.doesExist(numId("b", 2)))
+end sub
+
 sub refreshTests()
     sh = id32("5")
     films = [itemJson(id32("1"), "Movie", ""), itemJson(id32("2"), "Movie", ""), itemJson(id32("3"), "Episode", ",`SeriesId`:`" + sh + "`")]
@@ -720,7 +743,9 @@ sub refreshTests()
     capped = walk(sessionOf())
     check("walk: series only episodes name are read by id up to the cap", capped.kind = "done" and capped.snapshot.series.count() = JfSnapshotHiddenLookups())
     r = walkDelta(capped.raw)
-    check("refresh: more series to read by id than the cap asks for the full walk", r.kind = "rewalk")
+    check("refresh: past the cap the one never read is read and one already held waits, with no full walk", r.kind = "done" and r.snapshot.series.count() = 201)
+    again = walkDelta(r.raw)
+    check("refresh: and all of them stay on the next one", again.kind = "done" and again.snapshot.series.count() = 201)
 end sub
 
 sub world(libs as object, boxes as object, hidden as object)
@@ -1077,6 +1102,7 @@ sub main()
     collectionListingTests()
     missingLibraryTests()
     refreshTests()
+    capOrderTests()
 
     print "DONE " + stri(m.total) + " checks, " + stri(m.failed) + " failed"
 end sub

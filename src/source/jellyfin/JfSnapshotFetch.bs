@@ -7,7 +7,7 @@
 ' A REFRESH OVER WHAT IS KEPT (#74, Fire ADR-0015). JfSnapshotStart(session, choice, kept, since), `kept` the raw lists of the last read and `since` when it began
 ' (seconds since the Unix epoch, less the margin): for each library the series and item IDS and only the series and items saved since; the collections are read in
 ' full, as Fire re-lists them every 6 h; app/SnapshotDelta.bs puts the two together. On ANY doubt the step is { kind: "rewalk" } and the caller starts again without
-' `kept`: an id listed and never read, an id twice in one library's listing, a listing the delta does not believe, more by-id series than the lookup cap.
+' `kept`: an id listed and never read, an id twice in one library's listing, a listing the delta does not believe.
 '
 ' A STEP is one of
 '   { kind: "request", request, parser, args, state }  run `request` (a JfRequests.bs description), read the answer with the parser
@@ -977,13 +977,49 @@ function JfSnapHiddenIds(state as object) as object
     return out
 end function
 
+' More by-id series than one pass reads (as Fire's readHiddenSeries, the rest wait for a later one): those with no kept record go first, so a few refreshes read
+' them all; the kept ones take turns, the start moving with the time of the kept read. One left out keeps its kept record.
+sub JfSnapCapHidden(state as object)
+    held = {}
+    for each one in state.delta.kept.series
+        held[one.id] = true
+    end for
+    unread = []
+    again = []
+    for each id in state.hidden
+        if held.doesExist(id)
+            again.push(id)
+        else
+            unread.push(id)
+        end if
+    end for
+    ordered = []
+    for each group in [unread, again]
+        group.sort()
+        count = group.count()
+        if count > 0
+            start = state.delta.since mod count
+            for i = 0 to count - 1
+                ordered.push(group[(start + i) mod count])
+            end for
+        end if
+    end for
+    state.hidden = []
+    for each id in ordered
+        if state.hidden.count() < JfSnapshotHiddenLookups()
+            state.hidden.push(id)
+        else
+            state.delta.spared[id] = true
+        end if
+    end for
+end sub
+
 function JfSnapStartHidden(state as object) as object
     state.phase = "hidden"
     if state.delta <> invalid
         state.hidden = JfSnapDeltaHiddenIds(state)
-        ' By-id series are read again on every refresh (they are in no listing), so past the cap the full walk, which leaves the rest out, is the honest read.
         if state.hidden.count() > JfSnapshotHiddenLookups()
-            return { kind: "rewalk" }
+            JfSnapCapHidden(state)
         end if
     else
         state.hidden = JfSnapHiddenIds(state)
