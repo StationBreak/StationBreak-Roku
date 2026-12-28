@@ -155,6 +155,7 @@
     <script type="text/brightscript" uri="pkg:/source/app/LineupFromSnapshot.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/LineupKept.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/LineupRepair.bs" />
+    <script type="text/brightscript" uri="pkg:/source/core/ReIdMatch.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/KeptDays.bs" />
     <script type="text/brightscript" uri="pkg:/source/platform/SnapshotCacheFile.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/DemoLineup.bs" />

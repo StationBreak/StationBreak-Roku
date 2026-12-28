@@ -10,7 +10,7 @@
 '   utcOffsetMinutes    the clock's offset from UTC, a multiple of 15 (the timing every starter is resolved with)
 '   options             { maxBlocksPerDay, budgetMs, timer, choices, keep, household, catalog, knownPlan, knownPools, pools, custom, keptDays } or invalid for the defaults.
 '                       `custom` is the viewer's own channels (CustomChannels.bs): each one switched on airs beside the starters, and no starter takes its number.
-'                       `keptDays` is today's kept blocks ({ rows, stamp, changed }, KeptDays.bs): kept channels air them, and `rows` and `changed` are updated.
+'                       `keptDays` is today's kept blocks ({ rows, items, series, stamp, changed }, KeptDays.bs): kept channels air them, and `rows` and `changed` are updated.
 '                       `keep` is an
 '                       associative array (StandInPoolStoreNew's `channels`) that is filled, per channel, with what a later stand-in pick
 '                       needs; it is never part of the lineup. `choices` is the viewer's channel choices (ViewerChoices.bs; a list that
@@ -1123,6 +1123,7 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
         for each entry in snapshot.items
             snapshotItems[entry.id] = entry
         end for
+        if synced then opts.keptDays.successors = KeptDaysSuccessors(opts.keptDays, snapshot, snapshotItems, details)
     end if
     for each starter in qualified
         if opts.timer <> invalid and JfDebugClockMs(opts.timer) >= stopMs
@@ -1168,6 +1169,9 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
         end if
     end for
     stats.channels = channels.count()
+    if opts.keptDays <> invalid
+        if opts.keptDays.changed then KeptDaysNote(opts.keptDays, snapshot, snapshotItems, details)
+    end if
     lapMs = JfDebugClockMs(opts.timer) - daysAt
     lapCount = channels.count()
     JfDebugTrace("ms:lineup:days", invalid, lapMs)

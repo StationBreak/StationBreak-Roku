@@ -721,7 +721,7 @@ sub testKeptLineup()
     snapshot = SyntheticSnapshotOf().value
     catalog = catalogOfKeys(["saturday-morning"])
     server = SyntheticId(9, 1)
-    kept = { rows: {}, stamp: "", changed: false }
+    kept = { rows: {}, items: {}, series: {}, stamp: "", changed: false }
     first = LineupFromSnapshot(snapshot, server, nowMs, -300, { catalog: catalog, keptDays: kept })
     check("kept lineup: the first build", first.ok)
     if not first.ok then return
@@ -761,6 +761,38 @@ sub testKeptLineup()
     end for
     check("kept lineup: the gone title is not ahead", not present)
     check("kept lineup: every other programme airs at its time", same and kept.changed)
+    ' The same file comes back under a new ID (a rebuilt library): it takes its slot back.
+    renamed = SyntheticId(7, 1)
+    moved = {}
+    moved.append(snapshot)
+    moved.items = []
+    for each entry in snapshot.items
+        if entry.id = gone
+            copy = {}
+            copy.append(entry)
+            copy.id = renamed
+            moved.items.push(copy)
+        else
+            moved.items.push(entry)
+        end if
+    end for
+    moved.details = {}
+    moved.details.append(snapshot.details)
+    if snapshot.details.doesExist(gone) then moved.details[renamed] = snapshot.details[gone]
+    again = { rows: {}, items: {}, series: {}, stamp: "", changed: false }
+    LineupFromSnapshot(snapshot, server, nowMs, -300, { catalog: catalog, keptDays: again })
+    third = LineupFromSnapshot(moved, server, nowMs, -300, { catalog: catalog, keptDays: again })
+    heir = false
+    if third.ok
+        for each old in before
+            if old.itemId <> invalid and old.itemId = gone and old.startMs > nowMs
+                for each block in third.value.channels[0].days[0].blocks
+                    if block.startMs = old.startMs and block.itemId <> invalid and block.itemId = renamed then heir = true
+                end for
+            end if
+        end for
+    end if
+    check("kept lineup: a re-imported title takes its slot back", heir)
 end sub
 
 ' A box set's films are one group on the air, as Fire: the walk takes them in release order.
