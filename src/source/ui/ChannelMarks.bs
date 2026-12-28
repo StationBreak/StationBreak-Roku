@@ -680,3 +680,26 @@ function MarkNameText(name as dynamic) as string
     end if
     return ""
 end function
+
+' ---- the number bands (the guide and the Channels screen) ----
+
+' The number band of a channel as a viewer names it (Fire's NumberBand.kt): { role (its BrandColor accent), flag (Fire's BandFlag
+' words) }, or invalid for no number. The ranges are Recipe.bs's RecipeBandNumbers for kids, family and teen (the guide's and the Channels
+' screen's components do not load it; tests/guidemodel.test.brs holds the edges); everything from 100 up is Adults.
+function GuideBandOf(number as dynamic) as dynamic
+    n = MarkNumberOf(number)
+    dot = " " + Chr(183) + " "
+    if n < 1 then return invalid
+    if n <= 33 then return { role: "bandTots", flag: "TOTS" + dot + "1-33" }
+    if n <= 66 then return { role: "bandKids", flag: "KIDS" + dot + "34-66" }
+    if n <= 99 then return { role: "bandTeens", flag: "TEENS" + dot + "67-99" }
+    return { role: "bandAdults", flag: "ADULTS" + dot + "100+" }
+end function
+
+' The accent of the stripe on a channel's tile or row, or "" for none: Adults has no accent of its own (Fire's stripeOf).
+function GuideBandStripe(number as dynamic) as string
+    band = GuideBandOf(number)
+    if band = invalid then return ""
+    if band.role = "bandAdults" then return ""
+    return band.role
+end function

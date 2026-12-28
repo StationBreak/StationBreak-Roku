@@ -146,14 +146,17 @@ sub ensureSlots()
             mark: MarkNodeNew(216, 4),
             name: newLabel(326, 4, 270, rowHeight() - 8, "", "body", BrandColor("text", m.theme)),
             tag: newLabel(606, 4, 90, rowHeight() - 8, "", "detail", BrandColor("secondary", m.theme)),
-            status: newLabel(706, 4, 380, rowHeight() - 8, "", "detail", BrandColor("secondary", m.theme))
+            status: newLabel(706, 4, 380, rowHeight() - 8, "", "detail", BrandColor("secondary", m.theme)),
+            ' The number band's dot before its flag, and its stripe at the edge of a channel row.
+            dot: newRect(100, 32, 12, 12, BrandColor("secondary", m.theme)),
+            stripe: newRect(104, 8, 6, rowHeight() - 16, BrandColor("secondary", m.theme))
         }
         ' A reason ("Not enough left once...") is longer than the column: two lines, in the whole row's height.
         slot.status.wrap = true
         slot.status.lineSpacing = 0
         slot.status.height = rowHeight()
         slot.status.translation = [706, 0]
-        for each part in ["chip", "rule", "heading", "wide", "number", "mark", "name", "tag", "status"]
+        for each part in ["chip", "rule", "heading", "wide", "number", "mark", "name", "tag", "status", "dot", "stripe"]
             group.appendChild(slot[part])
         end for
         m.listLayer.appendChild(group)
@@ -163,6 +166,21 @@ end sub
 
 sub drawEntry(entry as object, slot as object, focused as boolean, selected as boolean)
     slot.group.visible = true
+    slot.dot.visible = false
+    slot.stripe.visible = false
+    slot.heading.translation = [96, 14]
+    if entry.kind = "band"
+        for each part in [slot.chip, slot.rule, slot.wide, slot.number, slot.mark, slot.name, slot.tag, slot.status]
+            part.visible = false
+        end for
+        slot.dot.color = BrandColor(entry.role, m.theme)
+        slot.dot.visible = true
+        slot.heading.translation = [124, 14]
+        slot.heading.text = entry.text
+        slot.heading.color = BrandColor("secondary", m.theme)
+        slot.heading.visible = true
+        return
+    end if
     isHeading = entry.kind = "heading"
     ' The "New channel" row (#67) is drawn as the Reset row is: one wide line.
     isReset = entry.kind = "reset" or entry.kind = "new"
@@ -221,6 +239,10 @@ sub drawEntry(entry as object, slot as object, focused as boolean, selected as b
     slot.tag.color = subColor
     slot.status.text = entry.status
     slot.status.color = subColor
+    if entry.stripe <> ""
+        slot.stripe.color = BrandColor(entry.stripe, m.theme)
+        slot.stripe.visible = true
+    end if
 end sub
 
 ' ---- the new channel's pages (#67): BuilderModel.bs's BuilderView ----
