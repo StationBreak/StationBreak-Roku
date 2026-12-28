@@ -233,6 +233,8 @@ sub main()
     for each odd in [-1, 5, 99, invalid, "4", 1.5]
         check("collections: a press on an index that is no row does nothing: " + FormatJson(odd), same(LibraryPickerPress(first.state, odd).state.ticked, ids([10, 12, 13])) and LibraryPickerHouseholdOn(LibraryPickerPress(first.state, odd).state))
     end for
+    check("collections: a changed switch on the Libraries screen says tomorrow", LibraryPickerTomorrow(LibraryPickerModeChange(), flipped.state, true) and LibraryPickerTomorrow(LibraryPickerModeChange(), first.state, false))
+    check("collections: not when it is as it opened, nor on the first pick", not LibraryPickerTomorrow(LibraryPickerModeChange(), first.state, true) and not LibraryPickerTomorrow(LibraryPickerModeFirst(), flipped.state, true))
     check("collections: not while loading or saving", LibraryPickerHouseholdOn(LibraryPickerPress(LibraryPickerNew(), 0).state) and LibraryPickerHouseholdOn(LibraryPickerToggleHousehold(LibraryPickerLoading(1)).state) and LibraryPickerHouseholdOn(LibraryPickerToggleHousehold(LibraryPickerDone(first.state).state).state))
     check("collections: a press clears an old notice", LibraryPickerToggleHousehold({ phase: "choosing", mode: "first", attempt: 1, libraries: listing(), ticked: [], stored: [], pending: [], word: "lastLibrary" }).state.word = "")
     check("collections: the words are Fire's", LibraryPickerCollectionsLabel() = "Use my collections" and LibraryPickerCollectionsBody() = "Collections are groups of movies or shows you've made on your server. StationBreak can turn them into channels. Not sure? Leave this on.")
