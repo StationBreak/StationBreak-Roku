@@ -1950,6 +1950,14 @@ function GuideUpNextBanner(lineup as object, channel as object, nowMs as double,
     return invalid
 end function
 
+' The off-air card's line under the status (Fire's offAirSpec, live_stan_offair_returns): the channel and when its next programme starts; "" with
+' nothing further to name.
+function GuideOffAirDetail(lineup as object, channel as object, nowMs as double, utcOffsetMinutes as integer) as string
+    coming = GuideUpNextBanner(lineup, channel, nowMs, utcOffsetMinutes)
+    if coming = invalid then return ""
+    return UCase(channel.name) + " RETURNS AT " + GuideClockText(nowMs + coming.holdMs, utcOffsetMinutes)
+end function
+
 ' `info` with "Tuning in" turned to "Now", or invalid when it says something else.
 function GuideBannerPictureUp(info as dynamic) as dynamic
     if info = invalid then return invalid
