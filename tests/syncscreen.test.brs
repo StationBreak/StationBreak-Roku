@@ -88,5 +88,9 @@ sub main()
     check("chosen libraries gone from the server stop the picture", SyncLibrariesGone({ ok: false, reason: "NoLibraries", why: "chosenGone" }) and SyncLibrariesGone({ ok: false, reason: "NoLibraries", why: "noVideoLibraries" }))
     check("an unreadable choice, another failure or a good walk does not", not SyncLibrariesGone({ ok: false, reason: "NoLibraries", why: "choiceUnreadable" }) and not SyncLibrariesGone({ ok: false, reason: "Timeout" }) and not SyncLibrariesGone({ ok: true }) and not SyncLibrariesGone(invalid))
     check("a reason or a why that is not a word does not", not SyncLibrariesGone({ ok: false, reason: 4, why: "chosenGone" }) and not SyncLibrariesGone({ ok: false, reason: "NoLibraries", why: invalid }))
+    gone = { ok: false, reason: "NoLibraries", why: "chosenGone" }
+    check("a walk that finds them gone sets it, the first time and again", SyncLibrariesAfter(false, gone) and SyncLibrariesAfter(true, gone))
+    check("another failure or no answer leaves it as it was", SyncLibrariesAfter(true, { ok: false, reason: "Timeout" }) and SyncLibrariesAfter(true, invalid) and not SyncLibrariesAfter(false, { ok: false, reason: "Timeout" }))
+    check("a walk that reads them clears it", not SyncLibrariesAfter(true, { ok: true }) and not SyncLibrariesAfter(false, { ok: true }))
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

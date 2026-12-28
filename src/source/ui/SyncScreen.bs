@@ -35,6 +35,14 @@ function SyncLibrariesGone(result as dynamic) as boolean
     return why = "chosenGone" or why = "noVideoLibraries"
 end function
 
+' Whether they are still gone after a refresh's `result`, having been `gone`: a walk that finds none sets it, one that reads them (one too big to apply
+' included) clears it, and any other failure leaves it as it was.
+function SyncLibrariesAfter(gone as boolean, result as dynamic) as boolean
+    if SyncLibrariesGone(result) then return true
+    if not gone then return false
+    return type(result) <> "roAssociativeArray" or result.ok <> true
+end function
+
 ' Fire's count line: "N of M programme(s)" when the total is known and not below the count, else "N programme(s) so far" (so the line flips from "N of M" to "N so far" if more is read than was declared). The word is singular only for 1, by the number it is next to.
 function SyncScreenCountText(items as dynamic, declared as dynamic) as string
     read = SyncScreenWhole(items)
