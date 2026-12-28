@@ -2918,7 +2918,7 @@ jellyfinSection(
     "app/KeptDays",
   ],
   "lineuprepair.test.brs",
-  52,
+  55,
 );
 
 // 4zc. The stand-in pick (Roku item 6, 6c-1): core/StandIn.bs, pure, against the reference's StandInTest and its golden order. Unwired.

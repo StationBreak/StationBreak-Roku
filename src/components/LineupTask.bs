@@ -153,7 +153,7 @@ sub build()
             ' Today's days as first built (KeptDays.bs): held through a library change.
             keptDays = invalid
             daysKey = invalid
-            if base <> invalid
+            if base <> invalid and KeptDaysOn()
                 daysKey = base + "|" + day.toStr()
                 keptDays = { rows: KeptDaysRead(SnapshotCacheDeviceIo(), daysKey), stamp: SnapshotCacheDeviceIo().digest(customText), changed: false }
             end if

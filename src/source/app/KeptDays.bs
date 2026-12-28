@@ -9,6 +9,11 @@
 ' another one keeps nothing. `stamp` is "" for a starter and a digest of the viewer's channel definitions for their own, so an edit rebuilds those.
 ' Needs LineupRepair.bs, GapFill.bs and SnapshotCacheFile.bs. Nothing here prints or logs.
 
+' KILL SWITCH. False builds every day afresh, as before.
+function KeptDaysOn() as boolean
+    return true
+end function
+
 ' The kept rows for `key`; empty when there are none (or the file does not read).
 function KeptDaysRead(io as object, key as string) as object
     path = KeptDaysPath()
