@@ -3881,6 +3881,34 @@ section("4zl12 change server", () => {
   );
 });
 
+// 388. Switch user ends the hidden library pick, so the next one raises its own dialog beacon: cut from the compiled MainScene.
+section("4zl15 switch user", () => {
+  runSetupBrs(
+    "switch user",
+    (staging) => {
+      const source = fs.readFileSync(
+        path.join(staging, "components", "MainScene.brs"),
+        "utf-8",
+      );
+      const cut = ["showSignedIn", "onSignedInExit", "hidePicker"].map(
+        (name) =>
+          source.match(
+            new RegExp(
+              `^(sub|function) ${name}\\([\\s\\S]*?^end (sub|function)$`,
+              "m",
+            ),
+          )[0],
+      );
+      return [
+        writeCut("switchuser.scene.brs", cut.join("\n\n")),
+        path.join(staging, "source", "app", "DialogBeacon.brs"),
+        path.join(root, "tests", "switchuser.test.brs"),
+      ];
+    },
+    (ran) => ran === 5,
+  );
+});
+
 // 262c. The first sync's cheer, run: cut from the compiled LiveScene.
 section("4zl13 first sync cheer", () => {
   runSetupBrs(
@@ -10404,6 +10432,7 @@ const sectionWeights = {
   "4zl14 opening": 1,
   "4zl13 first sync cheer": 1,
   "4zl12 change server": 1,
+  "4zl15 switch user": 1,
   "7m jellyfin quick connect flow": 2,
   "7k debug sign-in is off by default": 1,
   "7l jellyfin snapshot fetch": 37,

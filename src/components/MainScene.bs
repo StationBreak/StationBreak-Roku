@@ -233,7 +233,8 @@ end sub
 
 sub hidePicker()
     m.pickerLoading = false
-    if m.picker.visible
+    ' `asking` too: behind the Signed-in screen the picker is hidden but still asking, and a Switch user must end that (the dialog beacons, #388).
+    if m.picker.visible or m.picker.asking
         m.picker.callFunc("hide")
     end if
 end sub
