@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
     One stand-by screen's art (#261, ui/StanScreens.bs): a Poster that shows Fire's picture without its copy, src/images/stan/<art>_fhd.png. The only input is `art`, one of the four names
-    StanArtFile accepts; any other name shows nothing. At the full screen (1920 wide) it also draws Fire's sign-off, bottom left, and the time, bottom right, as children; the guide's corner window has neither. The full `tuning` picture also has Fire's seven standby blocks, counting up. Stan is a child too (<art>-stan.png), and moves as Fire's at any size; on technical difficulties his sparks twinkle and smoke rises. On the tuning picture he looks out at you now and then, and with no signal his eyes go from side to side. With no signal a question mark bobs over him. Static comes and goes on his screen on every picture but off-air. The off-air picture has Fire's Zs drifting up and its five stars twinkling, at any size. The 1080p picture is used at every size (the channel's UI is FHD; Roku scales a Poster). Nothing is ever printed.
+    StanArtFile accepts; any other name shows nothing. At the full screen (1920 wide) it also draws Fire's sign-off, bottom left, and the time, bottom right, as children; the guide's corner window has neither. The full `tuning` picture also has Fire's seven standby blocks, counting up. Stan is a child too (<art>-stan.png), and moves as Fire's at any size; on technical difficulties his sparks twinkle and smoke rises. On the tuning picture he looks out at you now and then, and with no signal his eyes go from side to side. With no signal a question mark bobs over him. In trouble he flails his arms and kicks. Static comes and goes on his screen on every picture but off-air. The off-air picture has Fire's Zs drifting up and its five stars twinkling, at any size. The 1080p picture is used at every size (the channel's UI is FHD; Roku scales a Poster). Nothing is ever printed.
 -->
 <component name="StanArt" extends="Poster">
     <interface>
@@ -43,6 +43,18 @@
                     <Poster translation="[238, 460]" visible="false" />
                     <Poster translation="[238, 460]" visible="false" />
                     <Poster translation="[238, 460]" visible="false" />
+                </Group>
+                <!-- In trouble, his arms and kicking leg, three places each. -->
+                <Group id="limbs" visible="false">
+                    <Poster translation="[79, 414]" width="149" height="221" />
+                    <Poster translation="[79, 414]" width="149" height="221" />
+                    <Poster translation="[79, 414]" width="149" height="221" />
+                    <Poster translation="[588, 494]" width="166" height="139" />
+                    <Poster translation="[588, 494]" width="166" height="139" />
+                    <Poster translation="[588, 494]" width="166" height="139" />
+                    <Poster translation="[504, 679]" width="220" height="196" />
+                    <Poster translation="[504, 679]" width="220" height="196" />
+                    <Poster translation="[504, 679]" width="220" height="196" />
                 </Group>
                 <!-- With no signal, the question mark over him. -->
                 <Poster id="question" width="120" height="180" scaleRotateCenter="[60, 150]" visible="false" />
