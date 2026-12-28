@@ -51,6 +51,10 @@ sub init()
     for i = 0 to 1
         m.arms.getChild(i).uri = "pkg:/images/art/stan-cheer-wave" + i.toStr() + ".png"
     end for
+    m.aerial = m.top.findNode("aerial")
+    for i = 0 to 3
+        m.aerial.getChild(i).uri = "pkg:/images/art/stan-tuning-aerial" + i.toStr() + ".png"
+    end for
     m.glancing = ""
     m.glanceTicks = 0
     m.motion = m.top.findNode("motion")
@@ -175,10 +179,10 @@ sub blinkAfter(seconds as float)
     m.blinkTimer.control = "start"
 end sub
 
-' What of him moves by itself: Fire's shrugging Stan looks from side to side and its cheering one waves. `mood` is his; any other stops both. A redraw leaves them where they are.
+' What of him moves by itself: Fire's shrugging Stan looks from side to side, its cheering one waves and its busy one works the aerial. `mood` is his; any other stops both. A redraw leaves them where they are.
 sub glance(mood as string)
     moving = ""
-    if mood = "lost" or mood = "cheer"
+    if mood = "lost" or mood = "cheer" or mood = "tuning"
         moving = mood
     end if
     if moving = m.glancing
@@ -187,6 +191,7 @@ sub glance(mood as string)
     m.glancing = moving
     m.eyes.visible = moving = "lost"
     m.arms.visible = moving = "cheer"
+    m.aerial.visible = moving = "tuning"
     if moving = ""
         m.glanceTimer.control = "stop"
     else
@@ -211,6 +216,10 @@ sub drawGlance()
     wave = sin(8 * t)
     m.arms.getChild(0).visible = wave < -0.5
     m.arms.getChild(1).visible = wave > 0.5
+    pose = StanAerial(t)
+    for i = 0 to 3
+        m.aerial.getChild(i).visible = i = pose
+    end for
 end sub
 
 ' Fire's host talks for 1.2 s when a new line is up, flipping the mouth every 0.1 s; not while busy with the aerial or asleep. The same line set again says nothing.

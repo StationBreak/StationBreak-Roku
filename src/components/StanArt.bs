@@ -21,6 +21,7 @@ sub init()
     m.swayParts = [m.top.findNode("stanPath"), m.top.findNode("stanTurn"), m.top.findNode("stanSquash")]
     m.face = m.top.findNode("face")
     m.limbs = m.top.findNode("limbs")
+    m.aerial = m.top.findNode("aerial")
     m.static = m.top.findNode("static")
     m.staticTick = m.top.findNode("staticTick")
     m.staticTick.observeField("fire", "onStaticTick")
@@ -128,6 +129,7 @@ sub move()
         m.ask.control = "stop"
     end if
     startLimbs(art)
+    startAerial(art)
     startStatic(art)
     if art = ""
         return
@@ -183,6 +185,8 @@ sub drawStatic()
     end for
     if m.swaying = "difficulties"
         drawLimbs()
+    else if m.swaying = "tuning"
+        drawAerial()
     end if
     for i = 0 to 3
         m.static.getChild(i).visible = i = m.staticStep mod 4
@@ -210,6 +214,29 @@ sub drawLimbs()
         m.limbs.getChild(i).visible = i = arm
         m.limbs.getChild(i + 3).visible = i = arm
         m.limbs.getChild(i + 6).visible = i = leg
+    end for
+end sub
+
+' On the standby picture his ears and the arm on one are their own pictures, four of them, loaded together.
+sub startAerial(art as string)
+    m.aerial.visible = art = "tuning"
+    if not m.aerial.visible
+        return
+    end if
+    for i = 0 to 3
+        m.aerial.getChild(i).uri = "pkg:/images/stan/aerial" + i.toStr() + ".png"
+    end for
+end sub
+
+' Fire jiggles them while there is static on his screen, and all but holds them still on a clear one (StanScenes.kt standby, `busy`).
+sub drawAerial()
+    t = m.staticStep / 14
+    pose = 0
+    if StanStatic("tuning", t) > 0.05
+        pose = StanAerial(t)
+    end if
+    for i = 0 to 3
+        m.aerial.getChild(i).visible = i = pose
     end for
 end sub
 
