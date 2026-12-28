@@ -8,8 +8,9 @@
 '   serverId            the server's canonical ID (the seed of every channel comes from it and the recipe key)
 '   nowMs               milliseconds since the Unix epoch, a Double
 '   utcOffsetMinutes    the clock's offset from UTC, a multiple of 15 (the timing every starter is resolved with)
-'   options             { maxBlocksPerDay, budgetMs, timer, choices, keep, household, catalog, knownPlan, knownPools, pools, custom } or invalid for the defaults.
+'   options             { maxBlocksPerDay, budgetMs, timer, choices, keep, household, catalog, knownPlan, knownPools, pools, custom, keptDays } or invalid for the defaults.
 '                       `custom` is the viewer's own channels (CustomChannels.bs): each one switched on airs beside the starters, and no starter takes its number.
+'                       `keptDays` is today's kept blocks ({ rows, stamp, changed }, KeptDays.bs): kept channels air them, and `rows` and `changed` are updated.
 '                       `keep` is an
 '                       associative array (StandInPoolStoreNew's `channels`) that is filled, per channel, with what a later stand-in pick
 '                       needs; it is never part of the lineup. `choices` is the viewer's channel choices (ViewerChoices.bs; a list that
@@ -131,7 +132,7 @@ end function
 
 ' The days of `epochNumbers` (Doubles, ascending) built for one set of rules: [{ n, startMs, endMs, blocks }], the lineup's days. { ok: true,
 ' value: days } or { ok: false, reason } when the scheduler refuses.
-function LineupFromSnapshotDays(settings as object, dayItems as object, epochFirst as double, epochLast as double, fromMs as double, toMs as double, maxBlocks as integer, stats as object, weights = {} as object, keeps = {} as object, films = {} as object) as object
+function LineupFromSnapshotDays(settings as object, dayItems as object, epochFirst as double, epochLast as double, fromMs as double, toMs as double, maxBlocks as integer, stats as object, weights = {} as object, keeps = {} as object, films = {} as object, hold = invalid as dynamic, channelId = "" as string) as object
     days = []
     pool = invalid
     n = epochFirst
@@ -142,6 +143,7 @@ function LineupFromSnapshotDays(settings as object, dayItems as object, epochFir
         end if
         day = built.value
         if pool = invalid then pool = day.pool
+        if hold <> invalid then day.blocks = KeptDayBlocks(hold, channelId, day)
         days.push({
             n: n,
             startMs: day.startMs,
@@ -266,9 +268,9 @@ end function
 ' The lineup
 
 function LineupFromSnapshotOptions(options as dynamic) as object
-    out = { maxBlocksPerDay: LineupFromSnapshotMaxBlocksPerDay(), budgetMs: LineupFromSnapshotBudgetMs(), timer: invalid, choices: [], keep: invalid, household: true, catalog: invalid, knownPlan: invalid, knownPools: invalid, pools: invalid, custom: [] }
+    out = { maxBlocksPerDay: LineupFromSnapshotMaxBlocksPerDay(), budgetMs: LineupFromSnapshotBudgetMs(), timer: invalid, choices: [], keep: invalid, household: true, catalog: invalid, knownPlan: invalid, knownPools: invalid, pools: invalid, custom: [], keptDays: invalid }
     if type(options) = "roAssociativeArray"
-        for each key in ["maxBlocksPerDay", "budgetMs", "timer", "choices", "keep", "household", "catalog", "knownPlan", "knownPools", "pools", "custom"]
+        for each key in ["maxBlocksPerDay", "budgetMs", "timer", "choices", "keep", "household", "catalog", "knownPlan", "knownPools", "pools", "custom", "keptDays"]
             if options.doesExist(key)
                 out[key] = options[key]
             end if
@@ -1047,6 +1049,10 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
     if opts.pools <> invalid
         LineupFromSnapshotPoolsOf(qualified, snapshot.items, opts.pools)
     end if
+    ' What each channel may air today, before the curation cuts it: a kept day (KeptDays.bs) drops only what is no longer in this.
+    for each starter in qualified
+        starter.allowed = starter.entries
+    end for
     ' Each title airs on its home channel (and as a guest where the curation allows), not on every channel that matches it.
     curateAt = JfDebugClockMs(opts.timer)
     basisOff = LineupFromSnapshotCurateOn(qualified, plan, snapshot, details, knownCurated, opts, catalog, serverId, utcOffsetMinutes, nowMs, tiers, index)
@@ -1058,6 +1064,7 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
         for each channel in opts.custom
             found = LineupFromSnapshotCustom(channel, snapshot, details, catalog, tiers, index)
             if found <> invalid
+                found.ownChannel = true
                 custom.push(found)
             end if
         end for
@@ -1111,6 +1118,12 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
     daysAt = JfDebugClockMs(opts.timer)
     ' The budget counts from here: the choice has no bound (it must be the same on every device), and it must not leave no time for the days.
     stopMs = daysAt + opts.budgetMs
+    snapshotItems = {}
+    if opts.keptDays <> invalid
+        for each entry in snapshot.items
+            snapshotItems[entry.id] = entry
+        end for
+    end if
     for each starter in qualified
         if opts.timer <> invalid and JfDebugClockMs(opts.timer) >= stopMs
             stats.truncated = true
@@ -1127,7 +1140,13 @@ function LineupFromSnapshot(snapshot as dynamic, serverId as dynamic, nowMs as d
         ' The film series its ordering keeps together (GroupCollections.bs); an Odds & Ends channel has none.
         films = starter.lookup("films")
         if films = invalid then films = {}
-        built = LineupFromSnapshotDays(settings, starter.dayItems, first, last, fromMs, toMs, opts.maxBlocksPerDay, stats, weights, keeps, films)
+        hold = invalid
+        ' Today's programmes hold through a library change (KeptDays.bs), from a library that has synced.
+        if opts.keptDays <> invalid and synced
+            hold = KeptDaysHold(opts.keptDays, starter, snapshotItems, nowMs, LineupDayStartMs(nowMs, utcOffsetMinutes) + 86400000#)
+        end if
+        built = LineupFromSnapshotDays(settings, starter.dayItems, first, last, fromMs, toMs, opts.maxBlocksPerDay, stats, weights, keeps, films, hold, starter.id)
+        if hold <> invalid and hold.changed then opts.keptDays.changed = true
         if built.ok
             hidden = invalid
             if not LineupFromSnapshotHasProgramme(built.value)

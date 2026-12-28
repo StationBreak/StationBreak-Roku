@@ -1,13 +1,13 @@
 ' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
 
-' The lost-block repair of a lineup (Roku item 4, PR 6a), pure and UNWIRED: the blocks whose item has left the library are replaced, and nothing else changes. Fire's ADR-0025 and LostRepair.kt (the reference at 94c4c413): a gone block
+' The lost-block repair of a lineup (Roku item 4, PR 6a), pure; KeptDays.bs runs it over today's kept days: the blocks whose item has left the library are replaced, and nothing else changes. Fire's ADR-0025 and LostRepair.kt (the reference at 94c4c413): a gone block
 ' is matched to its item's SUCCESSOR (the item came back under another id) when the channel admits it and it is live and not gone itself, and the match airs in the block's slot from the block's own media start; otherwise the block is
 ' filled (GapFill.bs) from the channel's day pool: the longest live item that still fits what is left, never the gone item. The block ON AIR at `nowMs` is kept, and so is every block that has ended; time nothing fits stays a slate
 ' (itemId invalid), so the day still covers exactly its window. Needs GapFill.bs.
 '
 ' The shape is the guide's (DemoLineup.bs): lineup { nowMs, channels, items }, channel { id, days, ... }, day { n, startMs, endMs, blocks }, block { startMs, endMs, itemId, mediaStartOffsetMs }, items { <itemId>: { runtimeMs, ... } }.
 ' The guide-shaped lineup carries no pool, so a day's pool is the live items its own blocks name (including the ones already airing that day), read from `lineup.items`. The reference's day pool is the whole epoch pool, so this one is narrower;
-' that is why this stays a unit until a wiring PR decides. Two gone blocks of one day are filled independently, as in the reference (each from its own slot start), so they can pick the same item.
+' KeptDays.bs gives it the day's whole kept blocks. Two gone blocks of one day are filled independently, as in the reference (each from its own slot start), so they can pick the same item.
 '
 ' CONTRACT. `liveSet`, `successors` and `admitted` are ASSOCIATIVE ARRAYS, so a lookup costs one step however large the library is (a 20,000-item library has thousands of gone blocks to ask about): `liveSet` is { <id>: true } of the item ids
 ' the library still has (lower-case hex, so key folding cannot join two ids); `successors` is { <goneId>: <successorId> }; `admitted` is { "<channelId>|<itemId>": true }, the successors a channel admits today (its rules, the holds, airable).

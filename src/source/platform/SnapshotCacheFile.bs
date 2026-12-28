@@ -22,6 +22,11 @@ function LineupKeptPoolsPath() as string
     return "cachefs:/stationbreak-pools.json"
 end function
 
+' Today's built days (app/KeptDays.bs).
+function KeptDaysPath() as string
+    return "cachefs:/stationbreak-days.json"
+end function
+
 ' The real file system as an `io`: roFileSystem (Exists, Stat, Delete, Rename) with ReadAsciiFile and WriteAsciiFile.
 function SnapshotCacheDeviceIo() as object
     return {
@@ -61,7 +66,7 @@ end function
 
 ' Forgets what is kept (sign-out, a changed choice): every file.
 sub SnapshotCacheFileClear(io as object)
-    for each path in [SnapshotCachePath(), SnapshotCacheNewPath(), LineupKeptPoolsPath()]
+    for each path in [SnapshotCachePath(), SnapshotCacheNewPath(), LineupKeptPoolsPath(), KeptDaysPath()]
         if io.exists(path)
             io.remove(path)
         end if

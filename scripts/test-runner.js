@@ -2176,6 +2176,9 @@ section("4r lineup from snapshot", () => {
       staged("app", "ViewerChoices"),
       staged("app", "StandInPool"),
       staged("jellyfin", "JfDebug"),
+      staged("app", "LineupRepair"),
+      staged("app", "KeptDays"),
+      staged("platform", "SnapshotCacheFile"),
       staged("app", "LineupFromSnapshot"),
       staged("ui", "ChannelMarks"),
       staged("ui", "GuideModel"),
@@ -2903,13 +2906,19 @@ section("4zb exit trace", () => {
   }
 });
 
-// 4za. The lost-block repair of a lineup (Roku item 4, PR 6a): app/LineupRepair.bs, pure and unwired, with the evidence that a plain swap of the pool re-lays the day out (over the real day builder).
+// 4za. The lost-block repair of a lineup (Roku item 4, PR 6a): app/LineupRepair.bs, pure, and app/KeptDays.bs, with the evidence that a plain swap of the pool re-lays the day out (over the real day builder).
 jellyfinSection(
   "4za lineup repair",
   "lineup repair",
-  [...dayCoreFiles.map((f) => `core/${f}`), "core/GapFill", "app/LineupRepair"],
+  [
+    ...dayCoreFiles.map((f) => `core/${f}`),
+    "core/GapFill",
+    "platform/SnapshotCacheFile",
+    "app/LineupRepair",
+    "app/KeptDays",
+  ],
   "lineuprepair.test.brs",
-  39,
+  52,
 );
 
 // 4zc. The stand-in pick (Roku item 6, 6c-1): core/StandIn.bs, pure, against the reference's StandInTest and its golden order. Unwired.
