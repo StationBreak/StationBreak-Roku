@@ -431,6 +431,8 @@ sub renderPad()
     end if
     title = newLabel(48, 120, 424, 64, FamilyPadTitle(m.pad.purpose), "label", text)
     m.padLayer.appendChild(title)
+    ' What the PIN is approving: the channels of the cap being set, not the one now (Fire's CapLine).
+    if m.pad.purpose = "cap" then m.padLayer.appendChild(newLabel(48, 184, 424, 32, GuideFamilyCapChannels(m.pad.cap), "detail", BrandColor("secondary", m.theme)))
     m.padLayer.appendChild(newLabel(48, 220, 424, 40, FamilyPadPrompt(m.pad.stage), "detail", text))
     dots = ""
     for i = 1 to 4

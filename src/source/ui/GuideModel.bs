@@ -1142,11 +1142,20 @@ function GuideSettingsFlag(item as string) as string
     return ""
 end function
 
+' The channels a Family Mode cap keeps (Fire's guide_kids_cap_*_channels; the caps are cumulative).
+function GuideFamilyCapChannels(cap as string) as string
+    if cap = "kids" then return "Channels 1 to 66: Tots and Kids."
+    if cap = "teens" then return "Channels 1 to 99: Tots, Kids and Teens."
+    return "Channels 1 to 33."
+end function
+
 ' What the help well says for the focused Settings row (Fire's guide_help_* strings); a row Family Mode has switched off says so.
 function GuideSettingsHelp(item as string, family = invalid as dynamic) as string
     if GuideFamilyLocks(family, item) then return "Turn off Family Mode first"
     if family <> invalid
         if item = "familyMode" and family.on then return "Only the channels of its cap play. Everything above stays hidden until the PIN turns Family Mode off."
+        ' The Cap row leads with what the cap now chosen keeps (Fire's capHelp).
+        if item = "familyCap" then return GuideFamilyCapChannels(family.cap) + " " + GuideSettingsHelp(item)
     end if
     help = {
         familyMode: "Keeps this TV to the channels of its cap. Turning it off needs your PIN.",

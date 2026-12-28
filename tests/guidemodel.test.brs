@@ -600,6 +600,7 @@ sub main()
     open = { on: false, cap: "tots", pinSet: true }
     check("family: Change PIN shows only with a PIN set and the lock off", GuideSettingsItems(open)[4] = "changePin" and GuideSettingsItems(locked).count() = 8)
     check("family: on, the rows that could sidestep it are switched off and say why", GuideFamilyLocks(locked, "libraries") and GuideFamilyLocks(locked, "signOut") and GuideFamilyLocks(locked, "channels") and not GuideFamilyLocks(locked, "appearance") and not GuideFamilyLocks(open, "libraries") and GuideSettingsHelp("update", locked) = "Turn off Family Mode first")
+    check("family: the Cap row's help leads with the channels the cap keeps", GuideSettingsHelp("familyCap", { on: false, cap: "kids", pinSet: true }) = "Channels 1 to 66: Tots and Kids. Changing the cap while Family Mode is on needs your PIN." and GuideFamilyCapChannels("tots") = "Channels 1 to 33." and GuideFamilyCapChannels("teens") = "Channels 1 to 99: Tots, Kids and Teens.")
     lockedSheet = {}
     lockedSheet.append(sheet.state)
     lockedSheet.family = locked

@@ -16,7 +16,7 @@ Fire (`GuideMenu.kt`, `GuideSettingsSheet.kt`, strings at the pinned Fire commit
 | Libraries | Libraries row (Settings sheet) | done | Collections row is #263 (an engine port) |
 | Update library | Update library row (Settings sheet) | done | |
 | Hours of operation | - | missing | `HoursScreen.kt`; hours feed the scheduler, so engine drift applies (#256) |
-| Family Mode, cap, PIN | Settings rows, PIN pad on the sheet | done | `app/FamilyLock.bs`, `ui/FamilyPad.bs`; back on after 2 h with no key (`KidsIdleFallback`). Forgot PIN: a server administrator approves a Quick Connect code (`app/FamilyReset.bs`); unlike Fire the approval signs in under its own device id |
+| Family Mode, cap, PIN | Settings rows, PIN pad on the sheet | done | The Cap row and the pad name the channels a cap keeps. `app/FamilyLock.bs`, `ui/FamilyPad.bs`; back on after 2 h with no key (`KidsIdleFallback`). Forgot PIN: a server administrator approves a Quick Connect code (`app/FamilyReset.bs`); unlike Fire the approval signs in under its own device id |
 | Sign out | Sign out row (Settings sheet) | done | |
 | Send crash reports | - | not on Roku | No crash upload target in the Roku channel |
 | User guide (QR) | User guide entry in the menu sheet (#264) | partial | The screen is Fire's (title, QR tile, scan line, address; OK or Back return). A row of the Settings sheet; its Help flag is not drawn yet |
