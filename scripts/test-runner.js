@@ -2732,6 +2732,7 @@ jellyfinSection(
     "platform/RegistryBudget",
     "ui/ChannelMarks",
     "app/FamilyLock",
+    "app/FamilyReset",
     "platform/FamilyLockStore",
   ],
   "familylock.test.brs",
@@ -9564,6 +9565,16 @@ section("6q component script closure", () => {
         strip("LiveScene.bs"),
       ),
     "LiveScene.bs does not wait for the network on a first sync",
+  );
+  record(
+    "a PIN reset revokes an approver's session even when cancelled, and only then clears the PIN",
+    /if act\.kind = "done"\s+finishReset\(act, stored, session\)\s+return\s+end if\s+if m\.top\.cancel then return/.test(
+      strip("FamilyResetTask.bs"),
+    ) &&
+      /JfRunCall\(logout\.value, session, "logout", \{\}\)\s+end if\s+if m\.top\.cancel then return\s+if outcome = "approved"/.test(
+        strip("FamilyResetTask.bs"),
+      ),
+    "FamilyResetTask.bs can leave an approver's session live, or clear the PIN after a cancel",
   );
   record(
     "the guide panel draws NOW before the facts on air, the bar only when the fields say so (clamped), and the three times from GuideDetailsFor, which is given the playing channel",

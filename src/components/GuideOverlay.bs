@@ -113,6 +113,8 @@ sub init()
     m.padTimer.observeField("fire", "onPadUnlocked")
     m.pad = invalid
     m.family = invalid
+    m.reset = invalid
+    m.resetTask = invalid
     m.channelChangeValue = m.top.findNode("channelChangeValue")
     m.settingsTitle = m.top.findNode("settingsTitle")
     m.ends = {}
@@ -199,6 +201,7 @@ sub onOpen()
     if m.top.open
         paint()
         m.pad = invalid
+        stopReset()
         readFamily()
     end if
     if m.top.open
@@ -220,6 +223,7 @@ sub onOpen()
         render()
     else
         m.top.visible = false
+        stopReset()
         m.state = invalid
         m.firstVisitNote = false
     end if
@@ -330,10 +334,59 @@ sub familyChanged()
     emit("family", invalid)
 end sub
 
+' Forgot PIN (Fire's GuideKidsPinReset.kt): the reset takes the pad's place while its task runs.
+sub startReset()
+    stopReset()
+    m.reset = { kind: "starting" }
+    m.resetTask = CreateObject("roSGNode", "FamilyResetTask")
+    m.resetTask.observeFieldScoped("state", "onResetState")
+    m.resetTask.control = "RUN"
+end sub
+
+sub stopReset()
+    if m.resetTask <> invalid
+        m.resetTask.unobserveFieldScoped("state")
+        m.resetTask.cancel = true
+        m.resetTask = invalid
+    end if
+    m.reset = invalid
+end sub
+
+sub onResetState(event as object)
+    if m.reset = invalid then return
+    m.reset = event.getData()
+    if m.reset.kind = "done"
+        readFamily()
+        emit("family", invalid)
+    end if
+    render()
+end sub
+
+sub onResetKey(key as string)
+    what = FamilyResetKey(m.reset.kind, key)
+    if what = "again"
+        startReset()
+    else if what = "close"
+        ' Done: the sheet. Given up: the pad it came from.
+        if m.reset.kind = "done" then m.pad = invalid
+        stopReset()
+    end if
+    render()
+end sub
+
 sub onPadKey(key as string)
+    if m.reset <> invalid
+        onResetKey(key)
+        return
+    end if
     stepped = FamilyPadStep(m.pad, key)
     m.pad = stepped.pad
     if stepped.submit = invalid
+        render()
+        return
+    end if
+    if stepped.submit.kind = "forgot"
+        startReset()
         render()
         return
     end if
@@ -366,6 +419,10 @@ sub renderPad()
     if m.pad = invalid then return
     m.padLayer.appendChild(newRect(0, 0, 518, 960, BrandColor("sheet", m.theme)))
     text = BrandColor("text", m.theme)
+    if m.reset <> invalid
+        renderReset(text)
+        return
+    end if
     title = newLabel(48, 120, 424, 64, FamilyPadTitle(m.pad.purpose), "label", text)
     m.padLayer.appendChild(title)
     m.padLayer.appendChild(newLabel(48, 220, 424, 40, FamilyPadPrompt(m.pad.stage), "detail", text))
@@ -381,7 +438,7 @@ sub renderPad()
     notice = newLabel(48, 340, 424, 72, FamilyPadNoticeText(m.pad.notice), "detail", BrandColor("secondary", m.theme))
     notice.wrap = true
     m.padLayer.appendChild(notice)
-    rows = FamilyPadRows()
+    rows = FamilyPadRows(m.pad.stage)
     for r = 0 to rows.count() - 1
         for c = 0 to rows[r].count() - 1
             key = rows[r][c]
@@ -391,6 +448,9 @@ sub renderPad()
             if key = "delete"
                 w = 424
                 word = "Delete"
+            else if key = "forgot"
+                w = 424
+                word = "Forgot PIN?"
             end if
             fill = BrandColor("card", m.theme)
             color = text
@@ -405,6 +465,17 @@ sub renderPad()
             m.padLayer.appendChild(label)
         end for
     end for
+end sub
+
+sub renderReset(text as string)
+    m.padLayer.appendChild(newLabel(48, 120, 424, 64, "Reset the PIN", "label", text))
+    steps = newLabel(48, 220, 424, 160, "On a phone or computer, open Jellyfin signed in as an administrator. Go to Quick Connect and enter this code.", "detail", text)
+    steps.wrap = true
+    m.padLayer.appendChild(steps)
+    if m.reset.kind = "code" then m.padLayer.appendChild(newLabel(48, 420, 424, 80, m.reset.code, "heading", text))
+    status = newLabel(48, 540, 424, 160, FamilyResetText(m.reset.kind), "detail", BrandColor("secondary", m.theme))
+    status.wrap = true
+    m.padLayer.appendChild(status)
 end sub
 
 sub render()
@@ -525,6 +596,7 @@ sub render()
     hints = GuideHints(model, state, m.top.playingChannelId, nowMs)
     m.hints.text = GuideHintText(hints)
     if m.pad <> invalid then m.hints.text = "OK  Type" + "     " + "Back  Cancel"
+    if m.reset <> invalid then m.hints.text = FamilyResetHint(m.reset.kind)
     if model.rows.count() = 0
         m.gridLayer.appendChild(newLabel(gridLeft(), rowTop(0), gridWidth(), 84, GuideEmptyText(), "body", BrandColor("secondary", m.theme)))
         return

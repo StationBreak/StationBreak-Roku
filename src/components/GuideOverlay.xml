@@ -25,6 +25,7 @@
     <script type="text/brightscript" uri="pkg:/components/GuideOverlay.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/GuideModel.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/FamilyPad.bs" />
+    <script type="text/brightscript" uri="pkg:/source/app/FamilyReset.bs" />
     <script type="text/brightscript" uri="pkg:/source/app/FamilyLock.bs" />
     <script type="text/brightscript" uri="pkg:/source/platform/FamilyLockStore.bs" />
     <script type="text/brightscript" uri="pkg:/source/platform/RegistryBudget.bs" />

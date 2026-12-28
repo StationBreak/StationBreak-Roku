@@ -60,5 +60,16 @@ sub main()
     FamilyPadCheck(changed.submit.kind = "changeTo" and changed.submit.old = "1111" and changed.submit.pin = "2222", "and replaces it")
     FamilyPadCheck(FamilyPadAnswered(changed.pad, { result: "failed" }).stage = "current", "a failed change starts over from the old PIN")
 
+    asked = FamilyPadStart("off")
+    for each key in ["down", "down", "down"]
+        asked = FamilyPadStep(asked, key).pad
+    end for
+    FamilyPadCheck(asked.focus = "forgot" and FamilyPadStep(asked, "OK").submit.kind = "forgot", "Forgot PIN? is under Delete where the PIN is asked for")
+    FamilyPadCheck(FamilyPadStep(asked, "up").pad.focus = "delete", "and Up goes back to Delete")
+    stuck = FamilyPadAnswered(off.pad, { result: "locked", waitSeconds: 30 })
+    stuck.focus = "forgot"
+    FamilyPadCheck(FamilyPadStep(stuck, "OK").submit.kind = "forgot", "open during a lockout too")
+    FamilyPadCheck(FamilyPadRows("new").count() = 3, "a new PIN has nothing to forget")
+
     print "DONE " + str(m.passed + m.failed).trim() + " checks, " + str(m.failed).trim() + " failed"
 end sub
