@@ -59,7 +59,7 @@ sub main()
         check("libraries " + pair[0], StanLibrariesCue(pair[0], false) = pair[1])
     end for
     check("the cheer is only over the list", StanLibrariesCue("choosing", true) = "librariesIn" and StanLibrariesCue("saveFailed", true) = "shrug" and StanLibrariesCue("loading", true) = "librariesBusy")
-    for each pair in [["starting", "WARMING UP THE CHANNELS", "tuning"], ["walking", "WARMING UP THE CHANNELS", "tuning"], ["choosing", "BUILDING YOUR CHANNELS", "tuning"], ["failed", "BIT OF TROUBLE", "lost"]]
+    for each pair in [["starting", "WARMING UP THE CHANNELS", "tuning"], ["walking", "WARMING UP THE CHANNELS", "tuning"], ["choosing", "BUILDING YOUR CHANNELS", "tuning"], ["failed", "BIT OF TROUBLE", "lost"], ["waiting", "NO SIGNAL. STILL TRYING" + chr(8230), "lost"]]
         host = StanHostModel(StanSyncCue(pair[0]), 9)
         check("first sync " + pair[0], host <> invalid and host.line = pair[1] and host.file = "pkg:/images/art/stan-" + pair[2] + ".png")
     end for
