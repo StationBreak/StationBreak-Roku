@@ -9,7 +9,7 @@ sub check(name as string, ok as boolean)
 end sub
 
 function fakeSection() as object
-    s = { data: {}, flushes: 0, fail: false }
+    s = { data: {}, flushes: 0, fail: false, flushFails: false }
     s.Exists = function(key as string) as boolean
         return m.data.doesExist(key)
     end function
@@ -28,7 +28,10 @@ function fakeSection() as object
     end function
     s.Flush = function() as boolean
         m.flushes = m.flushes + 1
-        return true
+        return not m.flushFails
+    end function
+    s.Delete = function(key as string) as boolean
+        return m.data.delete(key)
     end function
     return s
 end function
@@ -52,5 +55,10 @@ sub main()
     check("an unknown name reads as empty", ViewerPrefRead(section, "other") = "")
     section.fail = true
     check("a refused write is false", not ViewerPrefWrite(section, "theme", "Light"))
+    section.fail = false
+    section.flushFails = true
+    check("a refused flush puts the old value back", not ViewerPrefWrite(section, "theme", "Light") and section.data.theme = "nonsense")
+    section.data.delete("theme")
+    check("a refused flush with nothing before leaves nothing", not ViewerPrefWrite(section, "theme", "Light") and not section.Exists("theme"))
     print "DONE " + StrI(m.total).trim() + " checks, " + StrI(m.failed).trim() + " failed"
 end sub

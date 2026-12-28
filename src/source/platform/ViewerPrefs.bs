@@ -1,7 +1,7 @@
 ' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
 
 ' The viewer's settings that Fire keeps per device, not per account: one registry value each, under its own name, in a section of
-' their own, so sign-out leaves them. The callers pass the section (ViewerPrefsOpen()); only Exists, Read, Write and Flush are used.
+' their own, so sign-out leaves them. The callers pass the section (ViewerPrefsOpen()); only Exists, Read, Write, Delete and Flush are used.
 
 function ViewerPrefsSectionName() as string
     return "stationbreak.prefs"
@@ -42,7 +42,8 @@ function ViewerPrefRead(section as object, name as string) as string
     return values[0]
 end function
 
-' Stores and flushes `value`. False, with nothing written, for an unknown name or value; false too when the registry refuses it.
+'' Stores and flushes `value`. False, with nothing written, for an unknown name or value; false too when the registry refuses it, and a refused flush puts back
+' what was there.
 function ViewerPrefWrite(section as object, name as string, value as string) as boolean
     values = ViewerPrefValues(name)
     if values = invalid
@@ -50,10 +51,19 @@ function ViewerPrefWrite(section as object, name as string, value as string) as 
     end if
     for each known in values
         if value = known
+            had = section.Exists(name)
+            before = invalid
+            if had then before = section.Read(name)
             if not section.Write(name, value)
                 return false
             end if
-            return section.Flush()
+            if section.Flush() then return true
+            if had
+                section.Write(name, before)
+            else
+                section.Delete(name)
+            end if
+            return false
         end if
     end for
     return false
