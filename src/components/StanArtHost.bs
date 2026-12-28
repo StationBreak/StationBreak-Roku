@@ -57,6 +57,8 @@ sub init()
     m.motion = m.top.findNode("motion")
     m.path = m.top.findNode("path")
     m.moving = ""
+    m.after = invalid
+    m.motion.observeField("state", "onMotionState")
     m.top.observeFieldScoped("visible", "onShown")
 end sub
 
@@ -125,6 +127,12 @@ sub move(model as object)
     end if
     hold()
     m.moving = moving
+    m.after = bob.after
+    play(bob)
+end sub
+
+' Runs one of his movements (StanMotion) from its start.
+sub play(bob as object)
     values = []
     for each lift in bob.lifts
         values.push([1284, 645 + lift])
@@ -136,9 +144,20 @@ sub move(model as object)
     m.motion.control = "start"
 end sub
 
+' A movement that ended with more to come (the content Stan's hop) goes on to it. `state` read now, not from the event: one queued by an earlier stop finds the new movement running.
+sub onMotionState()
+    if m.after = invalid or m.motion.state <> "stopped"
+        return
+    end if
+    bob = m.after
+    m.after = invalid
+    play(bob)
+end sub
+
 ' Stands him still in his place.
 sub hold()
     m.moving = ""
+    m.after = invalid
     m.motion.control = "stop"
     m.figure.translation = [1284, 645]
 end sub
