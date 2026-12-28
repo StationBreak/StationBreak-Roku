@@ -247,4 +247,4 @@ Approved by Phil on 2026-12-28, lifting the earlier hold for the device batch.
 
 ### A title that came back under a new ID (`src/source/core/ReIdMatch.bs`)
 
-A moved file or a rebuilt library gives a title a new ID. As Fire's `ReIdMatch`, a kept slot of the old ID is given to the one title that matches it, when the channel may air it: an episode by series, season and episode (a moved series by a shared imdb, tmdb or tvdb ID, else its one name), a film by name and year, both within 2 minutes or 2 % of the old runtime. Fire's first rule, shared IDs on the items, is left out: the item pages do not ask for provider IDs. The kept-day file also holds each kept title's signals.
+A moved file or a rebuilt library gives a title a new ID. As Fire's `ReIdMatch`, a kept slot of the old ID is given to the one title that matches it, when the channel may air it: an episode by series, season and episode (a moved series by its one name), a film by name and year, both within 2 minutes or 2 % of the old runtime. Fire's matching on shared provider IDs is left out: the kept-day file stores none. The kept-day file also holds each kept title's signals.

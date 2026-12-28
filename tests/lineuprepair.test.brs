@@ -169,12 +169,12 @@ sub testReIdMatch()
     ep = sig(1, a, 1, 2, "x", 0, 30)
     check("reid: an episode of the same series comes back by season and number", matched([ep], [sig(2, a, 1, 2, "y", 0, 30)]) = "1>2" and matched([ep], [sig(2, a, 1, 3, "x", 0, 30)]) = "")
     check("reid: a film never answers for an episode", matched([ep], [sig(2, "", -1, -1, "x", 1995, 30)]) = "")
-    gone = [{ id: a, name: "show", ids: ["tvdb", "7"] }]
+    gone = [{ id: a, name: "show" }]
     back = [sig(2, b, 1, 2, "x", 0, 30)]
-    check("reid: a moved series is found by a shared id", matched([ep], back, [{ id: b, name: "renamed", ids: ["tvdb", "7"] }], gone) = "1>2")
-    check("reid: a moved series is found by its one name", matched([ep], back, [{ id: b, name: "show", ids: [] }], gone) = "1>2")
-    check("reid: a contradicting id blocks the name", matched([ep], back, [{ id: b, name: "show", ids: ["tvdb", "8"] }], gone) = "")
-    check("reid: two series of the name are not told apart", matched([ep], back, [{ id: b, name: "show", ids: [] }, { id: hid(12), name: "show", ids: [] }], gone) = "")
+    check("reid: a moved series is found by its one name", matched([ep], back, [{ id: b, name: "show" }], gone) = "1>2")
+    check("reid: another name is not it", matched([ep], back, [{ id: b, name: "other" }], gone) = "")
+    check("reid: two series of the name are not told apart", matched([ep], back, [{ id: b, name: "show" }, { id: hid(12), name: "show" }], gone) = "")
+    check("reid: a blank series name matches nothing", matched([ep], back, [{ id: b, name: "" }], [{ id: a, name: "" }]) = "")
 end sub
 
 sub testKeptSuccessor(base as double)

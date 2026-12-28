@@ -2,14 +2,13 @@
 
 ' Where an item that left the library came back under a new ID (Fire's ReIdMatch.kt at v1.0.0, spec 26): a file moved or a library rebuilt. Pure.
 '
-' ONE RULE PER KIND, and only a single candidate is a match, never a pick. An episode: the same series and the same season and episode (both known); the series is the
-' same ID, or the gone series came back as exactly one live series, by a shared identity pair (imdb, tmdb, tvdb) or, only when none shares one, by its folded name. A
-' film: the same folded name (not blank) and year. The runtime must be within 2 minutes or 2 % of the gone one. Two gone items never take one candidate, and a
-' candidate an ambiguous gone item saw is nobody's. Fire's first rule, a shared identity pair on the items themselves, is left out: Roku does not ask the server for
-' the items' provider IDs.
+'  ONE RULE PER KIND, and only a single candidate is a match, never a pick. An episode: the same series and the same season and episode (both known); the series is the
+' same ID, or exactly one live series has the gone one's folded name. A film: the same folded name (not blank) and year. The runtime must be within 2 minutes or 2 % of
+' the gone one. Two gone items never take one candidate, and a candidate an ambiguous gone item saw is nobody's. Fire also matches on shared provider IDs, first for
+' items and then for a moved series; that is left out: Roku stores no provider ID with a kept day.
 '
 ' An item signal is { id, episode (boolean), seriesId, season, number, name (folded), year, runtimeMs }, with seriesId "" and season, number -1, year 0 when unknown.
-' A series signal is { id, name (folded), ids (flat key and value pairs) }. Maps keyed by name or ID are case-sensitive.
+' A series signal is { id, name (folded) }. Maps keyed by name or ID are case-sensitive.
 
 ' { <gone ID>: <live ID> } for the gone items that have exactly one.
 function ReIdMatch(gone as object, live as object, liveSeries as object, goneSeries as object) as object
@@ -90,38 +89,16 @@ function ReIdSameRuntime(was as double, now as double) as boolean
     return Abs(now - was) <= tolerance
 end function
 
-' The one live series each gone series came back as ({ <gone series ID>: <live ID> }), none when it cannot be told.
+'  The one live series each gone series came back as ({ <gone series ID>: <live ID> }): the only one with its name.
 function ReIdMoved(goneSeries as object, liveSeries as object) as object
     moved = ReIdMap()
     for each gone in goneSeries
-        sharing = []
-        named = []
-        clean = []
-        for each series in liveSeries
-            shares = false
-            conflicts = false
-            for i = 0 to gone.ids.count() - 2 step 2
-                for j = 0 to series.ids.count() - 2 step 2
-                    if gone.ids[i] = series.ids[j]
-                        if gone.ids[i + 1] = series.ids[j + 1]
-                            shares = true
-                        else
-                            conflicts = true
-                        end if
-                    end if
-                end for
+        if gone.name.trim() <> ""
+            named = []
+            for each series in liveSeries
+                if series.name = gone.name then named.push(series.id)
             end for
-            if shares and not conflicts then sharing.push(series.id)
-            if gone.name.trim() <> "" and series.name = gone.name
-                named.push(series.id)
-                if not conflicts then clean.push(series.id)
-            end if
-        end for
-        if sharing.count() > 0
-            if sharing.count() = 1 then moved[gone.id] = sharing[0]
-        else if clean.count() = 1 and (named.count() = 1 or clean.count() = named.count())
-            ' A contradicted series beside others of the name: which is it cannot be told.
-            moved[gone.id] = clean[0]
+            if named.count() = 1 then moved[gone.id] = named[0]
         end if
     end for
     return moved

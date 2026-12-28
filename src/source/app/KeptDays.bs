@@ -7,7 +7,7 @@
 ' A title that came back under a new ID (core/ReIdMatch.bs) takes its own slot, when the channel may air it. For that, what matched it is kept beside the days.
 '
 ' Kept in a cachefs:/ file (SnapshotCacheFile.bs, cleared at sign-out): { "v": 1, "key": <text>, "rows": { "<channel>|<day>|<stamp>": [[start, end, item or "", offset, break], ...] },
-' "items": { <item>: [episode 0/1, series, season, number, folded name, year, runtime] }, "series": { <series>: { "name": <folded>, "ids": [key, value, ...] } } }.
+' "items": { <item>: [episode 0/1, series, season, number, folded name, year, runtime] }, "series": { <series>: <folded name> } }.
 ' Times are whole milliseconds from the day's start, so they survive FormatJson. `key` covers the account, the offset, the app and catalog versions and the broadcast day:
 ' another one keeps nothing. `stamp` is "" for a starter and a digest of the viewer's channel definitions for their own, so an edit rebuilds those.
 ' Needs LineupRepair.bs, GapFill.bs, ReIdMatch.bs, NameFold.bs and SnapshotCacheFile.bs. Nothing here prints or logs.
@@ -56,12 +56,9 @@ function KeptDaysSignal(entry as object, details as dynamic) as object
     return { id: entry.id, episode: entry.isEpisode, seriesId: seriesId, season: season, number: number, name: name, year: year, runtimeMs: entry.runtimeMs }
 end function
 
-function KeptDaysSeriesSignal(series as object) as object
-    name = ""
-    if series.name <> invalid then name = NameFoldAscii(series.name)
-    ids = series.providerIds
-    if ids = invalid then ids = []
-    return { name: name, ids: ids }
+function KeptDaysSeriesName(series as object) as string
+    if series.name = invalid then return ""
+    return NameFoldAscii(series.name)
 end function
 
 ' Where each kept item the library no longer has came back ({ <gone ID>: <new ID> }); `items` is the snapshot's by ID.
@@ -85,14 +82,12 @@ function KeptDaysSuccessors(kept as object, snapshot as object, items as object,
     liveSeries = []
     goneSeries = []
     for each id in snapshot.series
-        signal = KeptDaysSeriesSignal(snapshot.series[id])
-        signal.id = id
-        liveSeries.push(signal)
+        liveSeries.push({ id: id, name: KeptDaysSeriesName(snapshot.series[id]) })
     end for
     for each id in wanted
         was = kept.series.lookup(id)
-        if not snapshot.series.doesExist(id) and type(was) = "roAssociativeArray"
-            goneSeries.push({ id: id, name: was.name, ids: was.ids })
+        if not snapshot.series.doesExist(id) and PoolIsText(was)
+            goneSeries.push({ id: id, name: was })
         end if
     end for
     return ReIdMatch(gone, live, liveSeries, goneSeries)
@@ -119,7 +114,7 @@ sub KeptDaysNote(kept as object, snapshot as object, items as object, details as
                     seriesId = signal[1]
                     if seriesId <> ""
                         if snapshot.series.doesExist(seriesId)
-                            series[seriesId] = KeptDaysSeriesSignal(snapshot.series[seriesId])
+                            series[seriesId] = KeptDaysSeriesName(snapshot.series[seriesId])
                         else if kept.series.doesExist(seriesId)
                             series[seriesId] = kept.series[seriesId]
                         end if
