@@ -140,12 +140,79 @@ function ids(blocks as object) as string
     return out.join(",")
 end function
 
+' One item signal: an episode when `series` is not "", else a film.
+function sig(n as integer, series as string, season as integer, number as integer, name as string, year as integer, mins as integer) as object
+    return { id: hid(n), episode: series <> "", seriesId: series, season: season, number: number, name: name, year: year, runtimeMs: minutes(mins) }
+end function
+
+function matched(gone as object, live as object, liveSeries = [] as object, goneSeries = [] as object) as string
+    out = ReIdMatch(gone, live, liveSeries, goneSeries)
+    pairs = []
+    for each item in gone
+        heir = out.lookup(item.id)
+        if heir <> invalid then pairs.push(Right(item.id, 1) + ">" + Right(heir, 1))
+    end for
+    return pairs.join(",")
+end function
+
+' Fire's ReIdMatchTest cases that need no item provider IDs.
+sub testReIdMatch()
+    film = sig(1, "", -1, -1, "heat", 1995, 100)
+    check("reid: a film comes back by name and year", matched([film], [sig(2, "", -1, -1, "heat", 1995, 101)]) = "1>2")
+    check("reid: another year is not it", matched([film], [sig(2, "", -1, -1, "heat", 1996, 100)]) = "")
+    check("reid: no year or a blank name matches nothing", matched([sig(1, "", -1, -1, "heat", 0, 100)], [sig(2, "", -1, -1, "heat", 0, 100)]) = "" and matched([sig(1, "", -1, -1, " ", 1995, 100)], [sig(2, "", -1, -1, " ", 1995, 100)]) = "")
+    check("reid: two candidates are no match", matched([film], [sig(2, "", -1, -1, "heat", 1995, 100), sig(3, "", -1, -1, "heat", 1995, 100)]) = "")
+    check("reid: two gone items never share one", matched([film, sig(4, "", -1, -1, "heat", 1995, 100)], [sig(2, "", -1, -1, "heat", 1995, 100)]) = "")
+    check("reid: the runtime allows 2 minutes or 2 percent", matched([film], [sig(2, "", -1, -1, "heat", 1995, 102)]) = "1>2" and matched([film], [sig(2, "", -1, -1, "heat", 1995, 103)]) = "" and matched([sig(1, "", -1, -1, "heat", 1995, 200)], [sig(2, "", -1, -1, "heat", 1995, 204)]) = "1>2")
+    a = hid(10)
+    b = hid(11)
+    ep = sig(1, a, 1, 2, "x", 0, 30)
+    check("reid: an episode of the same series comes back by season and number", matched([ep], [sig(2, a, 1, 2, "y", 0, 30)]) = "1>2" and matched([ep], [sig(2, a, 1, 3, "x", 0, 30)]) = "")
+    check("reid: a film never answers for an episode", matched([ep], [sig(2, "", -1, -1, "x", 1995, 30)]) = "")
+    gone = [{ id: a, name: "show", ids: ["tvdb", "7"] }]
+    back = [sig(2, b, 1, 2, "x", 0, 30)]
+    check("reid: a moved series is found by a shared id", matched([ep], back, [{ id: b, name: "renamed", ids: ["tvdb", "7"] }], gone) = "1>2")
+    check("reid: a moved series is found by its one name", matched([ep], back, [{ id: b, name: "show", ids: [] }], gone) = "1>2")
+    check("reid: a contradicting id blocks the name", matched([ep], back, [{ id: b, name: "show", ids: ["tvdb", "8"] }], gone) = "")
+    check("reid: two series of the name are not told apart", matched([ep], back, [{ id: b, name: "show", ids: [] }, { id: hid(12), name: "show", ids: [] }], gone) = "")
+end sub
+
+sub testKeptSuccessor(base as double)
+    entry = { id: hid(1), isEpisode: false, seriesId: invalid, productionYear: 1995, name: "Heat", runtimeMs: minutes(60) }
+    other = { id: hid(3), isEpisode: false, seriesId: invalid, productionYear: 2001, name: "Other", runtimeMs: minutes(60) }
+    kept = { rows: {}, items: {}, series: {}, stamp: "", changed: false }
+    snapshot = { items: [entry, other], series: {} }
+    byId = {}
+    byId[entry.id] = entry
+    byId[other.id] = other
+    day = { n: 7#, startMs: base, endMs: base + minutes(120), blocks: [block(0, 60, 3, base), block(60, 120, 1, base)] }
+    made = { id: "c", entries: entriesOf([1, 3]) }
+    KeptDayBlocks(KeptDaysHold(kept, made, byId, base, base + minutes(1000)), "c", day)
+    KeptDaysNote(kept, snapshot, byId, invalid)
+    check("kept successor: what matched each kept title is noted", kept.items.count() = 2 and kept.items[hid(1)][4] = "heat")
+    ' The same film comes back under another ID.
+    again = {}
+    again.append(entry)
+    again.id = hid(2)
+    snapshot = { items: [again, other], series: {} }
+    byId = {}
+    byId[again.id] = again
+    byId[other.id] = other
+    kept.successors = KeptDaysSuccessors(kept, snapshot, byId, invalid)
+    check("kept successor: it is found", kept.successors.count() = 1)
+    hold = KeptDaysHold(kept, { id: "c", entries: entriesOf([2, 3]) }, byId, base, base + minutes(1000))
+    shown = KeptDayBlocks(hold, "c", day)
+    check("kept successor: it takes its own slot", hold.changed and shown[1].itemId = hid(2) and shown[1].startMs = base + minutes(60))
+    KeptDaysNote(kept, snapshot, byId, invalid)
+    check("kept successor: the new ID is noted, the old one dropped", kept.items.doesExist(hid(2)) and not kept.items.doesExist(hid(1)))
+end sub
+
 sub testKeptDays(base as double)
     items = {}
     for i = 1 to 6
         items[hid(i)] = info(30)
     end for
-    kept = { rows: {}, stamp: "s1", changed: false }
+    kept = { rows: {}, items: {}, series: {}, stamp: "s1", changed: false }
     first = dayOf(base, [[0, 30, 1], [30, 60, 2], [60, 90, 3], [90, 180, 4]])
     made = { id: "c", entries: entriesOf([1, 2, 3, 4]) }
     hold = KeptDaysHold(kept, made, items, base + minutes(10), base + minutes(1000))
@@ -182,13 +249,13 @@ sub testKeptDays(base as double)
 
     files = {}
     io = fakeIo(files)
-    check("nothing is kept before a write", KeptDaysRead(io, "k").count() = 0)
-    check("a write is read back", KeptDaysWrite(io, "k", kept.rows) and same(KeptDaysRead(io, "k"), kept.rows))
-    hold = KeptDaysHold({ rows: KeptDaysRead(io, "k"), stamp: "s1", changed: false }, { entries: entriesOf([1, 4, 5]) }, items, base + minutes(100), base + minutes(1000))
+    check("nothing is kept before a write", KeptDaysRead(io, "k").rows.count() = 0)
+    check("a write is read back", KeptDaysWrite(io, "k", kept) and same(KeptDaysRead(io, "k").rows, kept.rows))
+    hold = KeptDaysHold({ rows: KeptDaysRead(io, "k").rows, stamp: "s1", changed: false }, { entries: entriesOf([1, 4, 5]) }, items, base + minutes(100), base + minutes(1000))
     check("a kept day read from the file airs as it was", ids(KeptDayBlocks(hold, "c", other)) <> ids(other.blocks) and not hold.changed)
-    check("another key keeps nothing", KeptDaysRead(io, "k2").count() = 0)
+    check("another key keeps nothing", KeptDaysRead(io, "k2").rows.count() = 0)
     files[KeptDaysPath()] = "{""v"":1,"
-    check("a cut-short file keeps nothing", KeptDaysRead(io, "k").count() = 0)
+    check("a cut-short file keeps nothing", KeptDaysRead(io, "k").rows.count() = 0)
     check("rows that are not rows are not used", KeptDayDecode([[1, 2]], base) = invalid and KeptDayDecode([["a", 2, "", 0, 0]], base) = invalid and KeptDayDecode("x", base) = invalid)
     rows = KeptDayEncode([{ startMs: base, endMs: base + minutes(5), itemId: invalid, mediaStartOffsetMs: 0#, isBreak: true }], base)
     check("a station break stays one", KeptDayDecode(rows, base)[0].isBreak and KeptDayDecode(rows, base)[0].itemId = invalid)
@@ -200,6 +267,8 @@ sub main()
     base = 1760000000000#
     runtimes = [60, 30, 30, 30, 90, 20]
     testKeptDays(base)
+    testReIdMatch()
+    testKeptSuccessor(base)
 
     ' ---- nothing gone: the very same lineup ----
     plain = lineupOf(base, 180, [[0, 60, 1], [60, 90, 2], [90, 120, 3], [120, 180, 1]], runtimes)

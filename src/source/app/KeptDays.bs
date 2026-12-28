@@ -4,34 +4,133 @@
 ' is kept the first time it is built; later builds that day air the kept blocks, and a title the channel can no longer air (gone, or now held back from it) is filled
 ' (LineupRepair.bs) in the blocks still ahead, once: the fill is kept. New titles wait for tomorrow.
 '
-' Kept in a cachefs:/ file (SnapshotCacheFile.bs, cleared at sign-out): { "v": 1, "key": <text>, "rows": { "<channel>|<day>|<stamp>": [[start, end, item or "", offset, break], ...] } }.
+' A title that came back under a new ID (core/ReIdMatch.bs) takes its own slot, when the channel may air it. For that, what matched it is kept beside the days.
+'
+' Kept in a cachefs:/ file (SnapshotCacheFile.bs, cleared at sign-out): { "v": 1, "key": <text>, "rows": { "<channel>|<day>|<stamp>": [[start, end, item or "", offset, break], ...] },
+' "items": { <item>: [episode 0/1, series, season, number, folded name, year, runtime] }, "series": { <series>: { "name": <folded>, "ids": [key, value, ...] } } }.
 ' Times are whole milliseconds from the day's start, so they survive FormatJson. `key` covers the account, the offset, the app and catalog versions and the broadcast day:
 ' another one keeps nothing. `stamp` is "" for a starter and a digest of the viewer's channel definitions for their own, so an edit rebuilds those.
-' Needs LineupRepair.bs, GapFill.bs and SnapshotCacheFile.bs. Nothing here prints or logs.
+' Needs LineupRepair.bs, GapFill.bs, ReIdMatch.bs, NameFold.bs and SnapshotCacheFile.bs. Nothing here prints or logs.
 
 ' KILL SWITCH. False builds every day afresh, as before.
 function KeptDaysOn() as boolean
     return true
 end function
 
-' The kept rows for `key`; empty when there are none (or the file does not read).
+'  What is kept for `key` ({ rows, items, series }); empty when there is nothing (or the file does not read).
 function KeptDaysRead(io as object, key as string) as object
     path = KeptDaysPath()
     if io.exists(path)
         root = ParseJson(io.read(path))
         if type(root) = "roAssociativeArray"
-            if PoolIsText(root.key) and type(root.rows) = "roAssociativeArray"
-                if root.key = key then return root.rows
+            if PoolIsText(root.key) and type(root.rows) = "roAssociativeArray" and type(root.items) = "roAssociativeArray" and type(root.series) = "roAssociativeArray"
+                if root.key = key then return { rows: root.rows, items: root.items, series: root.series }
             end if
         end if
     end if
-    return {}
+    return { rows: {}, items: {}, series: {} }
 end function
 
 ' A cut-short write does not parse, so it reads as nothing kept.
-function KeptDaysWrite(io as object, key as string, rows as object) as boolean
-    return io.write(KeptDaysPath(), FormatJson({ v: 1, key: key, rows: rows }))
+function KeptDaysWrite(io as object, key as string, kept as object) as boolean
+    return io.write(KeptDaysPath(), FormatJson({ v: 1, key: key, rows: kept.rows, items: kept.items, series: kept.series }))
 end function
+
+' One item's signal as core/ReIdMatch.bs reads it, from a snapshot item and its details.
+function KeptDaysSignal(entry as object, details as dynamic) as object
+    season = -1
+    number = -1
+    if type(details) = "roAssociativeArray"
+        found = details.lookup(entry.id)
+        if type(found) = "roAssociativeArray"
+            if found.season <> invalid then season = found.season
+            if found.episode <> invalid then number = found.episode
+        end if
+    end if
+    seriesId = ""
+    if entry.seriesId <> invalid then seriesId = entry.seriesId
+    year = 0
+    if entry.productionYear <> invalid then year = entry.productionYear
+    name = ""
+    if entry.name <> invalid then name = NameFoldAscii(entry.name)
+    return { id: entry.id, episode: entry.isEpisode, seriesId: seriesId, season: season, number: number, name: name, year: year, runtimeMs: entry.runtimeMs }
+end function
+
+function KeptDaysSeriesSignal(series as object) as object
+    name = ""
+    if series.name <> invalid then name = NameFoldAscii(series.name)
+    ids = series.providerIds
+    if ids = invalid then ids = []
+    return { name: name, ids: ids }
+end function
+
+' Where each kept item the library no longer has came back ({ <gone ID>: <new ID> }); `items` is the snapshot's by ID.
+function KeptDaysSuccessors(kept as object, snapshot as object, items as object, details as dynamic) as object
+    gone = []
+    wanted = {}
+    for each id in kept.items
+        row = kept.items[id]
+        if not items.doesExist(id) and type(row) = "roArray"
+            if row.count() = 7
+                gone.push({ id: id, episode: row[0] = 1, seriesId: row[1], season: row[2], number: row[3], name: row[4], year: row[5], runtimeMs: row[6] })
+                if row[1] <> "" then wanted[row[1]] = true
+            end if
+        end if
+    end for
+    if gone.count() = 0 then return {}
+    live = []
+    for each entry in snapshot.items
+        live.push(KeptDaysSignal(entry, details))
+    end for
+    liveSeries = []
+    goneSeries = []
+    for each id in snapshot.series
+        signal = KeptDaysSeriesSignal(snapshot.series[id])
+        signal.id = id
+        liveSeries.push(signal)
+    end for
+    for each id in wanted
+        was = kept.series.lookup(id)
+        if not snapshot.series.doesExist(id) and type(was) = "roAssociativeArray"
+            goneSeries.push({ id: id, name: was.name, ids: was.ids })
+        end if
+    end for
+    return ReIdMatch(gone, live, liveSeries, goneSeries)
+end function
+
+' Keeps the signals of every item the kept rows name, and of their series. One the library no longer has keeps the signal it had.
+sub KeptDaysNote(kept as object, snapshot as object, items as object, details as dynamic)
+    signals = {}
+    series = {}
+    for each key in kept.rows
+        for each row in kept.rows[key]
+            id = row[2]
+            if id <> "" and not signals.doesExist(id)
+                entry = items.lookup(id)
+                signal = kept.items.lookup(id)
+                if entry <> invalid
+                    s = KeptDaysSignal(entry, details)
+                    episode = 0
+                    if s.episode then episode = 1
+                    signal = [episode, s.seriesId, s.season, s.number, s.name, s.year, s.runtimeMs]
+                end if
+                if signal <> invalid
+                    signals[id] = signal
+                    seriesId = signal[1]
+                    if seriesId <> ""
+                        if snapshot.series.doesExist(seriesId)
+                            series[seriesId] = KeptDaysSeriesSignal(snapshot.series[seriesId])
+                        else if kept.series.doesExist(seriesId)
+                            series[seriesId] = kept.series[seriesId]
+                        end if
+                    end if
+                end if
+            end if
+        end for
+    end for
+    kept.items = signals
+    kept.series = series
+end sub
 
 ' The hold for one channel's days. `made` is LineupFromSnapshot's channel (entries, and allowed before the curation), `items` the snapshot's by ID. Days that start at or
 ' after `untilMs` are tomorrow's: they are not kept.
@@ -46,9 +145,16 @@ function KeptDaysHold(kept as object, made as object, items as object, nowMs as 
             live[entry.id] = true
         end for
     end if
+    successors = kept.lookup("successors")
+    if successors = invalid then successors = {}
+    ' A successor the channel may air is admitted to it.
+    admitted = {}
+    for each from in successors
+        if live.doesExist(successors[from]) then admitted[made.lookup("id") + "|" + successors[from]] = true
+    end for
     stamp = ""
     if made.lookup("ownChannel") = true then stamp = kept.stamp
-    return { rows: kept.rows, stamp: stamp, live: live, items: items, nowMs: nowMs, untilMs: untilMs, changed: false }
+    return { rows: kept.rows, stamp: stamp, live: live, successors: successors, admitted: admitted, items: items, nowMs: nowMs, untilMs: untilMs, changed: false }
 end function
 
 ' The blocks `day` airs: the kept ones (repaired, and kept again when they changed), else the built ones, which are then kept.
@@ -61,8 +167,7 @@ function KeptDayBlocks(hold as object, channelId as string, day as object) as ob
         hold.changed = true
         return day.blocks
     end if
-    ' No successors: a title that came back under another ID is not matched, its slot is filled.
-    made = LineupRepairDay(channelId, { blocks: blocks }, hold.items, hold.live, {}, {}, hold.nowMs)
+    made = LineupRepairDay(channelId, { blocks: blocks }, hold.items, hold.live, hold.successors, hold.admitted, hold.nowMs)
     if made.repaired > 0
         hold.rows[key] = KeptDayEncode(made.day.blocks, day.startMs)
         hold.changed = true

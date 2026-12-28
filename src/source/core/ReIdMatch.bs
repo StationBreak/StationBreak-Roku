@@ -1,0 +1,128 @@
+' SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-StationBreak-AppStore
+
+' Where an item that left the library came back under a new ID (Fire's ReIdMatch.kt at v1.0.0, spec 26): a file moved or a library rebuilt. Pure.
+'
+' ONE RULE PER KIND, and only a single candidate is a match, never a pick. An episode: the same series and the same season and episode (both known); the series is the
+' same ID, or the gone series came back as exactly one live series, by a shared identity pair (imdb, tmdb, tvdb) or, only when none shares one, by its folded name. A
+' film: the same folded name (not blank) and year. The runtime must be within 2 minutes or 2 % of the gone one. Two gone items never take one candidate, and a
+' candidate an ambiguous gone item saw is nobody's. Fire's first rule, a shared identity pair on the items themselves, is left out: Roku does not ask the server for
+' the items' provider IDs.
+'
+' An item signal is { id, episode (boolean), seriesId, season, number, name (folded), year, runtimeMs }, with seriesId "" and season, number -1, year 0 when unknown.
+' A series signal is { id, name (folded), ids (flat key and value pairs) }. Maps keyed by name or ID are case-sensitive.
+
+' { <gone ID>: <live ID> } for the gone items that have exactly one.
+function ReIdMatch(gone as object, live as object, liveSeries as object, goneSeries as object) as object
+    result = ReIdMap()
+    if gone.count() = 0 then return result
+    episodes = ReIdMap()
+    films = ReIdMap()
+    for each item in live
+        key = ReIdKey(item, item.seriesId)
+        if key <> invalid
+            byKind = films
+            if item.episode then byKind = episodes
+            if not byKind.doesExist(key) then byKind[key] = []
+            byKind[key].push(item)
+        end if
+    end for
+    moved = ReIdMoved(goneSeries, liveSeries)
+    choices = ReIdMap()
+    claims = ReIdMap()
+    voided = ReIdMap()
+    for each item in gone
+        found = []
+        byKind = films
+        ids = [item.seriesId]
+        if item.episode
+            byKind = episodes
+            back = moved.lookup(item.seriesId)
+            if back <> invalid and back <> item.seriesId then ids.push(back)
+        end if
+        for each id in ids
+            key = ReIdKey(item, id)
+            if key <> invalid and byKind.doesExist(key)
+                for each candidate in byKind[key]
+                    if candidate.id <> item.id then found.push(candidate)
+                end for
+            end if
+        end for
+        if found.count() > 1
+            for each candidate in found
+                voided[candidate.id] = true
+            end for
+        else if found.count() = 1
+            if ReIdSameRuntime(item.runtimeMs, found[0].runtimeMs)
+                choices[item.id] = found[0].id
+                count = claims.lookup(found[0].id)
+                if count = invalid then count = 0
+                claims[found[0].id] = count + 1
+            end if
+        end if
+    end for
+    for each from in choices
+        heir = choices[from]
+        if claims[heir] = 1 and not voided.doesExist(heir) then result[from] = heir
+    end for
+    return result
+end function
+
+function ReIdMap() as object
+    map = {}
+    map.SetModeCaseSensitive()
+    return map
+end function
+
+' What an item of `seriesId` is found by; invalid when it lacks what its rule needs.
+function ReIdKey(item as object, seriesId as string) as dynamic
+    if item.episode
+        if seriesId = "" or item.season < 0 or item.number < 0 then return invalid
+        return seriesId + "|" + item.season.toStr() + "|" + item.number.toStr()
+    end if
+    if item.name.trim() = "" or item.year = 0 then return invalid
+    return item.year.toStr() + "|" + item.name
+end function
+
+function ReIdSameRuntime(was as double, now as double) as boolean
+    if was <= 0 or now <= 0 then return false
+    tolerance = was * 2# / 100#
+    if tolerance < 120000# then tolerance = 120000#
+    return Abs(now - was) <= tolerance
+end function
+
+' The one live series each gone series came back as ({ <gone series ID>: <live ID> }), none when it cannot be told.
+function ReIdMoved(goneSeries as object, liveSeries as object) as object
+    moved = ReIdMap()
+    for each gone in goneSeries
+        sharing = []
+        named = []
+        clean = []
+        for each series in liveSeries
+            shares = false
+            conflicts = false
+            for i = 0 to gone.ids.count() - 2 step 2
+                for j = 0 to series.ids.count() - 2 step 2
+                    if gone.ids[i] = series.ids[j]
+                        if gone.ids[i + 1] = series.ids[j + 1]
+                            shares = true
+                        else
+                            conflicts = true
+                        end if
+                    end if
+                end for
+            end for
+            if shares and not conflicts then sharing.push(series.id)
+            if gone.name.trim() <> "" and series.name = gone.name
+                named.push(series.id)
+                if not conflicts then clean.push(series.id)
+            end if
+        end for
+        if sharing.count() > 0
+            if sharing.count() = 1 then moved[gone.id] = sharing[0]
+        else if clean.count() = 1 and (named.count() = 1 or clean.count() = named.count())
+            ' A contradicted series beside others of the name: which is it cannot be told.
+            moved[gone.id] = clean[0]
+        end if
+    end for
+    return moved
+end function

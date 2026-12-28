@@ -243,4 +243,8 @@ The first build of a broadcast day keeps each channel's whole built day in `cach
 
 Approved by Phil on 2026-12-28, lifting the earlier hold for the device batch.
 
-**Calls made.** Kill switch `KeptDaysOn()` (true). Fire builds from the library as of 06:00 and keeps a repair record; Roku has no older library to read, so it keeps the built blocks. A title that came back under a new ID is not matched (no successors). A gap is filled from the day's own titles, not the whole epoch pool. A removed title that is on air, or has ended, shows as "Untitled". The file is cleared at sign-out, and if the system evicts `cachefs:/` the day is built afresh. A starter's kept day survives a channel switch; an edit to the viewer's own channels rebuilds those.
+**Calls made.** Kill switch `KeptDaysOn()` (true). Fire builds from the library as of 06:00 and keeps a repair record; Roku has no older library to read, so it keeps the built blocks. A gap is filled from the day's own titles, not the whole epoch pool. A removed title that is on air, or has ended, shows as "Untitled". The file is cleared at sign-out, and if the system evicts `cachefs:/` the day is built afresh. A starter's kept day survives a channel switch; an edit to the viewer's own channels rebuilds those.
+
+### A title that came back under a new ID (`src/source/core/ReIdMatch.bs`)
+
+A moved file or a rebuilt library gives a title a new ID. As Fire's `ReIdMatch`, a kept slot of the old ID is given to the one title that matches it, when the channel may air it: an episode by series, season and episode (a moved series by a shared imdb, tmdb or tvdb ID, else its one name), a film by name and year, both within 2 minutes or 2 % of the old runtime. Fire's first rule, shared IDs on the items, is left out: the item pages do not ask for provider IDs. The kept-day file also holds each kept title's signals.

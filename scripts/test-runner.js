@@ -2177,6 +2177,7 @@ section("4r lineup from snapshot", () => {
       staged("app", "StandInPool"),
       staged("jellyfin", "JfDebug"),
       staged("app", "LineupRepair"),
+      staged("core", "ReIdMatch"),
       staged("app", "KeptDays"),
       staged("platform", "SnapshotCacheFile"),
       staged("app", "LineupFromSnapshot"),
@@ -2915,10 +2916,11 @@ jellyfinSection(
     "core/GapFill",
     "platform/SnapshotCacheFile",
     "app/LineupRepair",
+    "core/ReIdMatch",
     "app/KeptDays",
   ],
   "lineuprepair.test.brs",
-  55,
+  71,
 );
 
 // 4zc. The stand-in pick (Roku item 6, 6c-1): core/StandIn.bs, pure, against the reference's StandInTest and its golden order. Unwired.

@@ -155,7 +155,9 @@ sub build()
             daysKey = invalid
             if base <> invalid and KeptDaysOn()
                 daysKey = base + "|" + day.toStr()
-                keptDays = { rows: KeptDaysRead(SnapshotCacheDeviceIo(), daysKey), stamp: SnapshotCacheDeviceIo().digest(customText), changed: false }
+                keptDays = KeptDaysRead(SnapshotCacheDeviceIo(), daysKey)
+                keptDays.stamp = SnapshotCacheDeviceIo().digest(customText)
+                keptDays.changed = false
             end if
             made = LineupFromSnapshot(snapshot, serverId, nowMs, offset, { timer: clock, choices: choices, keep: fresh.channels, household: household, knownPlan: known, knownPools: knownPools, pools: pools, custom: custom, keptDays: keptDays })
             engineMs = JfDebugClockMs(engineClock)
@@ -192,7 +194,7 @@ sub build()
                 end if
                 ' A lineup with no channel is not one to hold anything from.
                 if keptDays <> invalid and keptDays.changed and made.value.channels.count() > 0
-                    KeptDaysWrite(SnapshotCacheDeviceIo(), daysKey, keptDays.rows)
+                    KeptDaysWrite(SnapshotCacheDeviceIo(), daysKey, keptDays)
                 end if
                 lineup = made.value
                 stats = made.value.stats
