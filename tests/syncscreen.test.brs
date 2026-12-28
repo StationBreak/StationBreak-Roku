@@ -85,5 +85,8 @@ sub main()
     check("a later launch stands by while asking and while building", SyncScreenStandsBy("starting", false, false) and SyncScreenStandsBy("choosing", false, false))
     check("the first sync, and a load that reads the libraries, keep the progress card", not SyncScreenStandsBy("starting", true, true) and not SyncScreenStandsBy("starting", true, false) and not SyncScreenStandsBy("walking", false, false) and not SyncScreenStandsBy("choosing", false, true))
     check("a failure and a wait for the network keep their cards", not SyncScreenStandsBy("failed", false, false) and not SyncScreenStandsBy("waiting", false, false))
+    check("chosen libraries gone from the server stop the picture", SyncLibrariesGone({ ok: false, reason: "NoLibraries", why: "chosenGone" }) and SyncLibrariesGone({ ok: false, reason: "NoLibraries", why: "noVideoLibraries" }))
+    check("an unreadable choice, another failure or a good walk does not", not SyncLibrariesGone({ ok: false, reason: "NoLibraries", why: "choiceUnreadable" }) and not SyncLibrariesGone({ ok: false, reason: "Timeout" }) and not SyncLibrariesGone({ ok: true }) and not SyncLibrariesGone(invalid))
+    check("a reason or a why that is not a word does not", not SyncLibrariesGone({ ok: false, reason: 4, why: "chosenGone" }) and not SyncLibrariesGone({ ok: false, reason: "NoLibraries", why: invalid }))
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

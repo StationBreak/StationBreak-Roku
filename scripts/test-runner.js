@@ -5574,6 +5574,19 @@ section("6b guide model", () => {
       ),
     "holds is dropped on the way to a screen",
   );
+  record(
+    "gone libraries stop the picture until a walk reads them again, and a new load forgets them",
+    /if SyncLibrariesGone\(result\)[\s\S]*?m\.librariesGone = true\s+airNow\(invalid, true\)\s+else if m\.librariesGone and result\.ok = true[\s\S]*?m\.librariesGone = false\s+airNow\(invalid, true\)/.test(
+      scenePart("LiveScene.bs"),
+    ) &&
+      /if m\.librariesGone\s+bannerTuneOver\(\)\s+stopStream\(\)\s+m\.blockTimer\.control = "stop"\s+m\.air = invalid\s+showRestStan\("noLibraries"[^\n]*\n\s+return/.test(
+        scenePart("LiveScene.bs"),
+      ) &&
+      /resetSyncNow\(\)\s+m\.librariesGone = false\s+dropLineup\(\)/.test(
+        scenePart("LiveScene.bs"),
+      ),
+    "the picture does not stop, stay stopped or come back with the libraries",
+  );
   // GuideBandOf repeats three of Recipe.bs's ranges (the guide's components do not load it): they must stay the same.
   const read = (...parts) =>
     fs.readFileSync(path.join(root, "src", "source", ...parts), "utf-8");
