@@ -737,6 +737,9 @@ sub testLibraryChoice()
     check("the previous value is put back", sameIds(LibraryChoiceRead(lineup, serverId(), userId(1)), ids))
     check("a refused flush of a new account leaves no value", LibrarySetupSaveIn(lineup, serverId(), userId(2), ids, reg) = LibraryChoiceFailed() and not lineup.Exists(libKey(2)))
     check("a refused flush on clear is failed", LibraryChoiceClear(lineup, serverId(), userId(1)) = LibraryChoiceFailed())
+    check("and the value is put back", sameIds(LibraryChoiceRead(lineup, serverId(), userId(1)), ids))
+    check("a refused flush on an evict gives nothing up", not LibraryChoiceEvictOther(lineup, libKey(2)) and sameIds(LibraryChoiceRead(lineup, serverId(), userId(1)), ids))
+    check("a refused flush on clearing an absent choice adds none", LibraryChoiceClear(lineup, serverId(), userId(3)) = LibraryChoiceFailed() and not lineup.Exists(libKey(3)))
     reg.flushFails = false
 end sub
 
@@ -976,6 +979,7 @@ sub testPausedPlaceStore()
     PausedPlaceStoreSaveIn(refusingSection, refusing, serverId(), userId(1), text, now)
     refusing.flushFails = true
     check("pp: a refused flush on clear says not cleared", not PausedPlaceStoreClearIn(refusingSection, refusing))
+    check("pp: and the place is put back", refusingSection.Read("place") = owner1 + ":" + text)
     noRegistry = fakeRegistry(100000)
     noRegistrySection = noRegistry.section(PausedPlaceStoreSectionName())
     PausedPlaceStoreSaveIn(noRegistrySection, noRegistry, serverId(), userId(1), text, now)

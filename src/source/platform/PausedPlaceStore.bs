@@ -112,8 +112,12 @@ function PausedPlaceStoreClearIn(section as object, registry as dynamic) as bool
     if type(registry) <> "roRegistry" and type(registry) <> "roAssociativeArray"
         return false
     end if
+    before = section.Read(key)
     section.Delete(key)
-    return section.Flush()
+    if section.Flush() then return true
+    ' A refused flush puts the place back: this slot and the disk still agree (#390).
+    section.Write(key, before)
+    return false
 end function
 
 ' Whether the slot holds nothing (the launch plan clears a slot that is not empty and cannot be resumed).

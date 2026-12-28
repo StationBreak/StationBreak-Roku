@@ -2764,7 +2764,7 @@ jellyfinSection(
     "platform/PausedPlaceStore",
   ],
   "registrybudget.test.brs",
-  290,
+  294,
 );
 
 // Family Mode's rules and registry record (#264).
@@ -4255,7 +4255,7 @@ jellyfinSection(
   "viewer settings",
   ["platform/ViewerPrefs"],
   "viewerprefs.test.brs",
-  21,
+  23,
 );
 
 // 4zf3b. BrandColor run for real (#300).
