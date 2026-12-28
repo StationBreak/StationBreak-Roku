@@ -143,5 +143,12 @@ sub Main()
     FamilyCheckThat(FamilyChannelAfter(order, { id: "x", number: 5 }).id = "b", "a hidden one gives way to the next by number")
     FamilyCheckThat(FamilyChannelAfter(order, { id: "x", number: 70 }).id = "a", "and past the last it wraps")
 
+    idle = FamilyRecordDefault()
+    FamilyCheckThat(not FamilyIdleLocks(idle, 90000), "with no PIN nothing turns itself on")
+    idle.hash = "x"
+    FamilyCheckThat(not FamilyIdleLocks(idle, 7199) and FamilyIdleLocks(idle, 7200), "two hours with no key turn it back on")
+    idle.on = true
+    FamilyCheckThat(not FamilyIdleLocks(idle, 7200), "a lock that is on needs nothing")
+
     print "DONE " + str(m.passed + m.failed).trim() + " checks, " + str(m.failed).trim() + " failed"
 end sub
