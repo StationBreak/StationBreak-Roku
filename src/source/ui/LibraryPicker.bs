@@ -310,6 +310,11 @@ function LibraryPickerHouseholdOn(state as object) as boolean
     return true
 end function
 
+' Fire's collectionsTomorrow: the switch differs from what it was when the screen opened, and there is a lineup to hold (`mode` "change"; a first pick applies at once).
+function LibraryPickerTomorrow(mode as string, state as object, atStart as boolean) as boolean
+    return mode = LibraryPickerModeChange() and LibraryPickerHouseholdOn(state) <> atStart
+end function
+
 ' A press on the collections row: flips the flag while the checklist is showing (a failed save goes back to choosing). Anything else is ignored.
 function LibraryPickerToggleHousehold(state as object) as object
     if not LibraryPickerEditable(state)

@@ -9,6 +9,7 @@ sub init()
     m.spinner = m.top.findNode("spinner")
     m.notice = m.top.findNode("notice")
     m.next = m.top.findNode("next")
+    m.tomorrow = m.top.findNode("tomorrow")
     m.headline = m.top.findNode("headline")
     m.subtitle = m.top.findNode("subtitle")
     m.stepMarker = m.top.findNode("step")
@@ -27,6 +28,7 @@ sub init()
     m.button.observeField("buttonSelected", "onButton")
     m.subtitle.text = LibraryPickerSubtitle()
     m.next.text = LibraryPickerNextText()
+    m.tomorrow.text = LibraryPickerCollectionsTomorrowText()
 end sub
 
 ' Shows the picker for `route` (the host set it first, with `mode`). In "first" mode (the only one the host uses until slice 6) whatever was stored is not shown, so a corrupt value is
@@ -53,6 +55,7 @@ sub show()
             m.pk = LibraryPickerWith(m.pk, { household: LibrarySetupHousehold(route.serverId, route.userId) })
         end if
     end if
+    m.householdAtStart = LibraryPickerHouseholdOn(m.pk)
     m.top.visible = true
     m.top.asking = true
     ' Fire's cheer as the first pick arrives (2 s); the Libraries screen reached from the guide has no Stan.
@@ -146,6 +149,7 @@ sub render()
         return
     end if
     state = m.pk
+    m.tomorrow.visible = LibraryPickerTomorrow(m.top.mode, state, m.householdAtStart)
     drawStan()
     spin(state.phase = LibraryPickerPhaseLoading())
     checking = state.phase = LibraryPickerPhaseChoosing() or state.phase = LibraryPickerPhaseSaving() or state.phase = LibraryPickerPhaseSaveFailed()

@@ -24,10 +24,11 @@ sub main()
     m.total = 0
     m.failed = 0
     m.top = { mode: "", route: {} }
-    for each name in ["list", "button", "panel", "notice", "next", "headline", "subtitle", "stepMarker", "spinner"]
+    for each name in ["list", "button", "panel", "notice", "next", "headline", "subtitle", "stepMarker", "spinner", "tomorrow"]
         m[name] = {}
     end for
     m.panel.width = 1040
+    m.householdAtStart = true
     listed = LibraryPickerListed(LibraryPickerNew(), 1, [{ id: "00000000000000000000000000000001", name: "Films", kind: "movies" }], { state: "absent", ids: [] }).state
     draw(LibraryPickerModeFirst(), listed)
     check("the first pick shows its step", m.stepMarker.visible)
@@ -44,5 +45,10 @@ sub main()
     check("a failed save says why under the button", m.next.text = "Settings not saved")
     draw(LibraryPickerModeFirst(), listed)
     check("and the next show says what comes next again", m.next.text = LibraryPickerNextText())
+    off = LibraryPickerToggleHousehold(listed).state
+    draw(LibraryPickerModeChange(), off)
+    check("switching collections on the Libraries screen says it takes effect tomorrow", m.tomorrow.visible)
+    draw(LibraryPickerModeChange(), LibraryPickerToggleHousehold(off).state)
+    check("and switching back takes the line away", not m.tomorrow.visible)
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub
