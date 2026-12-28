@@ -82,5 +82,8 @@ sub main()
         check(phase + " copy is plain words", instr(1, text, "http") = 0 and instr(1, text, "token") = 0)
     end for
 
+    check("a later launch stands by while asking and while building", SyncScreenStandsBy("starting", false, false) and SyncScreenStandsBy("choosing", false, false))
+    check("the first sync, and a load that reads the libraries, keep the progress card", not SyncScreenStandsBy("starting", true, true) and not SyncScreenStandsBy("starting", true, false) and not SyncScreenStandsBy("walking", false, false) and not SyncScreenStandsBy("choosing", false, true))
+    check("a failure and a wait for the network keep their cards", not SyncScreenStandsBy("failed", false, false) and not SyncScreenStandsBy("waiting", false, false))
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

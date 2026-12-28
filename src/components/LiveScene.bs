@@ -688,6 +688,11 @@ end sub
 sub showSyncScreen(phase as string, counts as dynamic)
     model = SyncScreenModel(phase, counts, m.syncFloor, m.firstSync)
     m.syncFloor = SyncScreenNextFloor(phase, model.fraction, m.syncFloor)
+    ' A later launch waits behind Fire's "warming up" stand-by screen, not the first sync's card.
+    if SyncScreenStandsBy(phase, m.firstSync, m.syncWalked)
+        showStan("starting", invalid, "", model.headline, model.line)
+        return
+    end if
     if phase = "failed" or phase = "waiting"
         showRestCard(model.headline, model.line)
     else

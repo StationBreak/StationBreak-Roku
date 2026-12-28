@@ -16,6 +16,13 @@ function SyncScreenPhases() as object
     return ["starting", "walking", "choosing", "failed", "waiting"]
 end function
 
+' Whether a load shows Stan's "please stand by, warming up" screen (Fire's Starting) instead of the card: after the first sync, while asking
+' the server or building the channels. A load that reads the libraries again keeps its progress bar to the end.
+function SyncScreenStandsBy(phase as dynamic, first as boolean, walked as boolean) as boolean
+    if first or walked then return false
+    return phase = "starting" or phase = "choosing"
+end function
+
 ' Fire's count line: "N of M programme(s)" when the total is known and not below the count, else "N programme(s) so far" (so the line flips from "N of M" to "N so far" if more is read than was declared). The word is singular only for 1, by the number it is next to.
 function SyncScreenCountText(items as dynamic, declared as dynamic) as string
     read = SyncScreenWhole(items)
