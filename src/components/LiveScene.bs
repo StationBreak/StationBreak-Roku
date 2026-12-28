@@ -1623,14 +1623,12 @@ sub onRefreshResult(event as object)
         return
     end if
     armRefresh()
-    if SyncLibrariesGone(result)
-        ' Fire stops the picture while the chosen libraries are gone (spec 26); the next refresh that reads them tunes again. A failed walk carries no server
-        ' ID to compare: the gate above already drops one from another sign-in.
-        m.librariesGone = true
-        airNow(invalid, true)
-    else if m.librariesGone and result.ok = true
-        ' Any walk that read them, one too big to apply included.
-        m.librariesGone = false
+    ' Fire stops the picture while the chosen libraries are gone (spec 26), and tunes again once a walk reads them. A failed walk carries no server
+    ' ID to compare: the gate above already drops one from another sign-in.
+    ' The picture changes only on the change: a refresh that finds them still gone leaves the stand-by card as it is.
+    gone = SyncLibrariesAfter(m.librariesGone, result)
+    if gone <> m.librariesGone
+        m.librariesGone = gone
         airNow(invalid, true)
     end if
     m.guide.noLibraries = m.librariesGone

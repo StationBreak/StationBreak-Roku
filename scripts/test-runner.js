@@ -5615,7 +5615,7 @@ section("6b guide model", () => {
   );
   record(
     "gone libraries stop the picture until a walk reads them again, and a new load forgets them",
-    /if SyncLibrariesGone\(result\)[\s\S]*?m\.librariesGone = true\s+airNow\(invalid, true\)\s+else if m\.librariesGone and result\.ok = true[\s\S]*?m\.librariesGone = false\s+airNow\(invalid, true\)/.test(
+    /gone = SyncLibrariesAfter\(m\.librariesGone, result\)\s+if gone <> m\.librariesGone\s+m\.librariesGone = gone\s+airNow\(invalid, true\)\s+end if/.test(
       scenePart("LiveScene.bs"),
     ) &&
       /if m\.librariesGone\s+bannerTuneOver\(\)\s+stopStream\(\)\s+m\.blockTimer\.control = "stop"\s+m\.air = invalid\s+showRestStan\("noLibraries"[^\n]*\n\s+return/.test(
