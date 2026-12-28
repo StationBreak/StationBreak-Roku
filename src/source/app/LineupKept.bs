@@ -99,6 +99,18 @@ function LineupKeptRead(section as object, fingerprint as dynamic, context as dy
     return { on: on, shelf: shelf, basis: basis, held: held, edited: edited }
 end function
 
+' "USE MY COLLECTIONS" WAITS FOR 06:00 (Fire: a change of the flag on a lineup already on air starts at the next day boundary). The flag today's kept choice was built under:
+' `household` (the flag now) unless the choice kept on broadcast day `day` has `otherBase`, the base under the other flag. With nothing kept today the change applies at once.
+function LineupKeptHousehold(section as object, otherBase as dynamic, day as double, household as boolean) as boolean
+    if otherBase <> invalid and section.Exists(LineupKeptSlot())
+        lines = section.Read(LineupKeptSlot()).split(Chr(10))
+        if lines.count() = 9
+            if lines[0] = "plan 4" and lines[3] = otherBase and lines[5] = day.toStr() then return not household
+        end if
+    end if
+    return household
+end function
+
 ' The recipe numbers of `plan`'s curation basis: its `basis`, or with none (a choice made afresh) its channels'.
 function LineupKeptBasis(plan as object) as object
     basis = plan.lookup("basis")

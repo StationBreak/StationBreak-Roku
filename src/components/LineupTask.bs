@@ -124,9 +124,12 @@ sub build()
             day = LineupBroadcastDay(nowMs, offset)
             if type(snapshot) = "roAssociativeArray"
                 version = CreateObject("roAppInfo").getVersion()
+                ' A "Use my collections" changed today waits for 06:00 (LineupKept.bs).
+                keptSection = CreateObject("roRegistrySection", LineupKeptSectionName())
+                otherBase = LineupKeptFingerprint(SnapshotCacheDeviceIo(), "base", version, serverId, choicesUserId(source), offset, "", not household)
+                household = LineupKeptHousehold(keptSection, otherBase, day, household)
                 fingerprint = LineupKeptFingerprint(SnapshotCacheDeviceIo(), snapshot.contentDigest, version, serverId, choicesUserId(source), offset, ViewerChoicesEncode(choices) + customText, household)
                 if fingerprint <> invalid
-                    keptSection = CreateObject("roRegistrySection", LineupKeptSectionName())
                     ' The same inputs but for the library's content: today's channels hold through a library change.
                     context = LineupKeptFingerprint(SnapshotCacheDeviceIo(), "context", version, serverId, choicesUserId(source), offset, ViewerChoicesEncode(choices) + customText, household)
                     base = LineupKeptFingerprint(SnapshotCacheDeviceIo(), "base", version, serverId, choicesUserId(source), offset, "", household)
