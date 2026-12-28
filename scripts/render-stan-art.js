@@ -107,6 +107,31 @@ function limbs() {
   });
 }
 
+// Shrugging with no signal, his arms rise and fall (StanPoses.kt shrugging, 5 units either way), so they come out of the picture too. `at` as for the limbs.
+function withoutShrug(svg) {
+  const made = svg.replace(
+    /<path d="M-?116 0 Q[^>]*\/>\s*<circle [^>]*\/>/g,
+    "",
+  );
+  if (made.includes("M-116 0 Q") || made.includes("M116 0 Q")) {
+    throw new Error("Fire's art changed: the shrugging arms were not found");
+  }
+  return made;
+}
+
+function shrugArms() {
+  return [-1, 0, 1].flatMap((k, i) =>
+    [
+      { name: `shrug-left${i}`, at: [70, 454, 150, 140], side: -1 },
+      { name: `shrug-right${i}`, at: [600, 454, 150, 140], side: 1 },
+    ].map(({ name, at, side }) => ({
+      name,
+      at,
+      art: `<path d="M${116 * side} 0 Q${160 * side} -4 ${176 * side} ${-46 + 5 * k}" fill="none" stroke="#F3EEE3" stroke-width="10" stroke-linecap="round"/><circle cx="${177 * side}" cy="${-50 + 5 * k}" r="12" fill="#F3EEE3"/>`,
+    })),
+  );
+}
+
 // Busy with the aerial, Stan jiggles it (StanPoses.kt tuning), so his ears, the hand on the right one and the marks by it come out of the picture and are drawn at four points of the
 // swing: the right ear 6 degrees either way, the left 3.5 and 1.4 radians ahead (StanShapes.kt ears and tune).
 function withoutAerial(svg) {
@@ -260,7 +285,7 @@ async function renderPiece(browser, name, width, height, svg) {
         : screen === "difficulties"
           ? withoutLimbs(withoutSparks(art))
           : screen === "no-signal"
-            ? withoutQuestion(art)
+            ? withoutShrug(withoutQuestion(art))
             : withoutAerial(art);
     await renderFigure(
       browser,
@@ -340,12 +365,13 @@ async function renderPiece(browser, name, width, height, svg) {
     name,
     at: [x, y, width, height],
     art,
-  } of limbs()) {
+    turn = -7,
+  } of [...limbs(), ...shrugArms().map((arm) => ({ ...arm, turn: 0 }))]) {
     const page = await browser.newPage({
       viewport: { width: 1920, height: 1080 },
     });
     await page.setContent(
-      `<style>body{margin:0}svg{display:block}</style><svg width="1920" height="1080"><g transform="translate(560 580) rotate(-7) scale(1.72)">${art}</g></svg>`,
+      `<style>body{margin:0}svg{display:block}</style><svg width="1920" height="1080"><g transform="translate(560 580) rotate(${turn}) scale(1.72)">${art}</g></svg>`,
     );
     await page.screenshot({
       path: path.join(out, `${name}.png`),

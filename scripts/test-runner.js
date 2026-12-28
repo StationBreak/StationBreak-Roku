@@ -3990,7 +3990,7 @@ section("4zl10 stand-by clock", () => {
       path.join(staging, "components", "StanArt.brs"),
       path.join(root, "tests", "stanart.test.brs"),
     ],
-    (ran) => ran === 47,
+    (ran) => ran === 49,
   );
 });
 
@@ -4051,6 +4051,8 @@ section("4zl2 setup stan art", () => {
       "stan-cheer-talk.png",
       "stan-cheer-wave0.png",
       "stan-cheer-wave1.png",
+      "stan-lost-shrug0.png",
+      "stan-lost-shrug1.png",
       "stan-tuning-aerial0.png",
       "stan-tuning-aerial1.png",
       "stan-tuning-aerial2.png",
@@ -4106,7 +4108,7 @@ section("4zl6 stan host wake", () => {
       path.join(staging, "components", "StanArtHost.brs"),
       path.join(root, "tests", "stanarthost.test.brs"),
     ],
-    (ran) => ran === 54,
+    (ran) => ran === 58,
   );
 });
 

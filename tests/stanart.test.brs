@@ -156,6 +156,10 @@ sub main()
     onFrame()
     bob = StanQuestion()
     check("with no signal the question mark bobs over him", m.question.visible and m.ask.control = "start" and abs(bob.places[3][1] - 178.9) < 0.1 and abs(bob.places[9][1] - 165.1) < 0.1 and abs(bob.scales[3][0] - 1.05) < 0.001)
+    check("shrugging, his arms are their own pictures", m.limbs.visible and m.limbs.items[5].uri = "pkg:/images/stan/shrug-right2.png" and m.limbs.items[3].translation[0] = 600 and m.limbs.items[1].visible and not m.limbs.items[7].visible)
+    m.staticStep = 10
+    drawStatic()
+    check("and rise and fall", m.limbs.items[2].visible and m.limbs.items[5].visible and not m.limbs.items[1].visible)
     m.top.art = "difficulties"
     onFrame()
     check("and no other picture has it", not m.question.visible and m.ask.control = "stop")

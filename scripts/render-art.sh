@@ -43,6 +43,14 @@ for pose in "-108 -104 -67.5 -173.9 64.2 -182.2" "-96 -92 -56.1 -181.7 51.6 -189
   rsvg-convert -w 440 -h 381 "$fonts/wave.svg" -o "$out/stan-cheer-wave$i.png"
   i=$((i + 1))
 done
+# Lost, his arms rise and fall as he shrugs (StanPoses.kt shrugging, 5 units either way): two more pictures, one at each end.
+i=0
+for b in -5 5; do
+  sed -e "s/ -176 -46\"/ -176 $((-46 + b))\"/; s/ 176 -46\"/ 176 $((-46 + b))\"/" -e "s/cy=\"-50\"/cy=\"$((-50 + b))\"/g" "$src/stan-lost.svg" >"$fonts/shrug.svg"
+  [ "$(grep -o -e "cy=\"$((-50 + b))\"" -e " $((-46 + b))\"" "$fonts/shrug.svg" | wc -l)" = 4 ] || { echo "stan-lost.svg changed: the arms were not found" >&2; exit 1; }
+  rsvg-convert -w 440 -h 381 "$fonts/shrug.svg" -o "$out/stan-lost-shrug$i.png"
+  i=$((i + 1))
+done
 # Talking (Fire's host flips the smile to an O while a new line is up): the moods that talk, each with the O in place of its mouth.
 o='<circle cx="-28" cy="28" r="9" fill="none" stroke="#F3EEE3" stroke-width="6"/>'
 for mood in awake content lost cheer; do

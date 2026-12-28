@@ -202,10 +202,12 @@ sub main()
 
     reset()
     say("serverFailed")
+    check("lost, his arms are the shrug's", m.arms.visible and m.arms.items[1].uri = "pkg:/images/art/stan-lost-shrug1.png")
     check("lost, his eyes start in the middle", m.eyes.visible and m.glanceTimer.control = "start" and m.eyes.items[2].visible and not m.eyes.items[0].visible)
     for k = 1 to 14
         onGlance()
     end for
+    check("his arms move with the shrug", m.arms.items[0].visible = false)
     check("and go to the right", m.eyes.items[4].visible and not m.eyes.items[2].visible)
     say("serverFailed")
     check("a redraw leaves them there", m.glanceTicks = 14)
@@ -239,6 +241,15 @@ sub main()
     check("four pictures a swing", StanAerial(0) = 0 and StanAerial(0.2) = 1 and StanAerial(0.4) = 2 and StanAerial(0.6) = 3 and StanAerial(0.71) = 0)
     say("serverIdle")
     check("another mood puts it down", not m.aerial.visible)
+
+    reset()
+    say("serverFailed")
+    for k = 1 to 7
+        onGlance()
+    end for
+    check("at the top of the shrug the higher arms show", m.arms.items[1].visible and not m.arms.items[0].visible)
+    say("librariesIn")
+    check("cheering, the arms are the wave's", m.arms.items[0].uri = "pkg:/images/art/stan-cheer-wave0.png")
 
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub
