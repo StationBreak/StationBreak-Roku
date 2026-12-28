@@ -169,6 +169,13 @@ sub drawEntry(entry as object, slot as object, focused as boolean, selected as b
     slot.dot.visible = false
     slot.stripe.visible = false
     slot.heading.translation = [96, 14]
+    ' A reason sits in the last column; the switch's longer hint starts further left.
+    slot.status.translation = [706, 0]
+    slot.status.width = 380
+    if entry.kind = "household"
+        slot.status.translation = [516, 0]
+        slot.status.width = 570
+    end if
     if entry.kind = "band"
         for each part in [slot.chip, slot.rule, slot.wide, slot.number, slot.mark, slot.name, slot.tag, slot.status]
             part.visible = false

@@ -913,6 +913,7 @@ sub ChannelsTestKeys(catalog as object)
     ChannelsCheckList(ChannelsTestEffectKinds(flipped.effects), ["household"], "OK asks for the flag to be saved")
     ChannelsCheckText(ChannelsHouseholdEntry(flipped.screen.household).text, "Use my collections: Off", "and the line says Off")
     ChannelsCheckText(ChannelsHouseholdEntry(flipped.effects[0].on).text, "Use my collections: Off", "the value saved is the new one")
+    ChannelsCheckText(ChannelsHouseholdEntry(true).status, "Built-in channels can use collections you made. Changes start at 06:00 tomorrow.", "the line says when a change starts")
     switching.canAdd = false
     ChannelsCheckText(ChannelsKey(switching, "up", ctx).screen.focus, "household", "with no New channel row, up from the first row is the switch")
     onSwitch = ChannelsKey(switching, "up", ctx).screen

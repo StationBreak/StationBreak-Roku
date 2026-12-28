@@ -1131,11 +1131,11 @@ function ChannelsRowIndexOf(rows as object) as object
     return index
 end function
 
-' The switch's line in the list. Fire adds when a change starts; here the lineup is built again at once, so it does not.
+' The switch's line in the list, with when a change starts (Fire's channels_use_my_collections_hint; LineupKept.bs holds it until then).
 function ChannelsHouseholdEntry(on as boolean) as object
     value = "Off"
     if on then value = "On"
-    return { kind: "household", text: "Use my collections: " + value, status: "Built-in channels can use collections you made." }
+    return { kind: "household", text: "Use my collections: " + value, status: "Built-in channels can use collections you made. Changes start at " + LineupDayStart() + " tomorrow." }
 end function
 
 ' Where the focus stands in the list of rows plus the Reset channels row.
