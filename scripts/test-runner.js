@@ -5578,7 +5578,7 @@ section("6b guide model", () => {
   const read = (...parts) =>
     fs.readFileSync(path.join(root, "src", "source", ...parts), "utf-8");
   const recipe = read("core", "Recipe.bs");
-  const guide = read("ui", "GuideModel.bs");
+  const guide = read("ui", "ChannelMarks.bs");
   const same = ["kids", "family", "teen"].every((band) => {
     const [, first, last] = new RegExp(
       `"${band}"\\)\\s+return \\{ first: (\\d+), last: (\\d+) \\}`,

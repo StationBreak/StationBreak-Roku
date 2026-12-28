@@ -241,6 +241,24 @@ sub main()
     saved = builderSave(sheet.draft, invalid, sheet.origin, m.screen, m.section, m.ctx)
     check("saving adds a channel and keeps the built-in", saved.failed = "" and CustomChannelsRead(m.section, server(), user()).value.count() = before + 1 and ChannelsRowById(saved.screen.rows, builtIn.id) <> invalid)
 
+    ' Each run of one number band inside a group opens with its flag, and its rows carry the band's stripe (Fire).
+    banded = ChannelsScreenCopy(m.screen)
+    banded.rows = [
+        { id: "a", group: "on", number: 5, name: "One", kid: false, reason: invalid, markKey: invalid, state: "on" },
+        { id: "b", group: "on", number: 6, name: "Two", kid: false, reason: invalid, markKey: invalid, state: "on" },
+        { id: "c", group: "on", number: 120, name: "Three", kid: false, reason: invalid, markKey: invalid, state: "on" },
+        { id: "d", group: "off", number: 130, name: "Four", kid: false, reason: invalid, markKey: invalid, state: "off" }
+    ]
+    banded.canAdd = false
+    banded.household = invalid
+    drawn = channelsList(banded)
+    kinds = ""
+    for each entry in drawn.entries
+        kinds = kinds + entry.kind + " "
+    end for
+    check("a band flag opens each run, again in each group: " + kinds, kinds = "heading band row row band row heading band row reset ")
+    check("the flag names its band, the row's stripe follows it and Adults has none", drawn.entries[1].text = "TOTS " + Chr(183) + " 1-33" and drawn.entries[2].stripe = "bandTots" and drawn.entries[5].stripe = "")
+    check("focus positions skip the flags", drawn.at["b"] = 3 and drawn.at["c"] = 5)
     ' "Use my collections": OK saves the flag, the drawn line follows it, and closing asks for the lineup to be built again.
     m.ctx.household = HouseholdFlagRead(m.section, server(), user())
     screen = ChannelsOpen(m.ctx, [])
