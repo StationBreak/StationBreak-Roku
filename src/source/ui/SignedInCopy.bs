@@ -21,6 +21,11 @@ function SignedInSwitchUser() as string
     return "Switch user"
 end function
 
+' Fire: signed_in_switching.
+function SignedInSwitching() as string
+    return "Signing out" + chr(8230)
+end function
+
 ' The words of the sign-in dialogs (#262). Fire: feature/onboarding/.../signin, strings signin_*. The server's name is shown, never logged.
 
 ' Fire: signin_headline.

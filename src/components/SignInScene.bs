@@ -169,6 +169,14 @@ sub switchUser()
     m.attemptIndex = 0
     probe()
     m.switching = kept
+    ' Fire's SwitchingStatus: the wait is the sign-out's, not a Test of an address the viewer typed.
+    showProbeWords(SignedInSwitching(), "signedIn")
+end sub
+
+' What the server screen says while it asks a server, and what Stan does beside it.
+sub showProbeWords(text as string, cue as string)
+    m.stan.cue = cue
+    m.top.findNode("serverErrorMessage").text = text
 end sub
 
 sub showForgetFailed()
@@ -204,6 +212,8 @@ end function
 sub sessionExpired()
     switchUser()
     m.ended = m.switching <> invalid
+    ' Nobody chose to sign out: it reads as any check of the server.
+    if m.ended then showProbeWords(ServerTesting(), "serverTesting")
 end sub
 
 ' Change server, on the screen for a server that cannot be reached: the server screen with the stored address filled in. The
@@ -400,8 +410,7 @@ sub showTesting()
     showServer()
     spinTesting(true)
     m.step = "probe"
-    m.stan.cue = "serverTesting"
-    m.top.findNode("serverErrorMessage").text = ServerTesting()
+    showProbeWords(ServerTesting(), "serverTesting")
     m.top.findNode("serverErrorDetails").text = ""
     m.errorActions = ["cancel"]
     m.serverErrorButtons[0].text = ServerCancel()
