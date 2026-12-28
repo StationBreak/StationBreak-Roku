@@ -86,7 +86,7 @@ function StanSyncCue(phase as string) as string
 end function
 
 ' How the figure moves for `model` (Fire's bob, StanMoods.kt), or invalid when it stays still (asleep). { duration (s), repeat, keys (0 to 1), lifts (pixels, negative is up) }.
-' Fire's heights are in its 600-wide space; the picture is 440 wide. A content Stan hops once and then stays; librariesIn and firstSyncDone are the cheers.
+' Fire's heights are in its 600-wide space; the picture is 440 wide. A content Stan hops once, is still until 0.6 s, then bobs as at rest (`after`, started when the hop ends); librariesIn and firstSyncDone are the cheers.
 function StanMotion(model as object) as dynamic
     scale = 440 / 600
     if model.mood = "asleep"
@@ -94,7 +94,15 @@ function StanMotion(model as object) as dynamic
     else if model.mood = "cheer"
         return StanBob(3.14159265 / 5, 10 * scale, true, true)
     else if model.mood = "content"
-        return StanBob(3.14159265 / 10.5, 14 * scale, false, true)
+        ' The hop in the first half of 0.6 s, the second half on the ground.
+        hop = StanBob(0.6, 14 * scale, false, true)
+        for i = 0 to 8
+            hop.keys[i] = hop.keys[i] / 2
+        end for
+        hop.keys.push(1)
+        hop.lifts.push(0)
+        hop.after = StanBob(3.14159265, 2 * scale, true, false)
+        return hop
     else if model.mood = "tuning"
         return StanBob(2 * 3.14159265 / 3, 2.5 * scale, true, false)
     else if model.mood = "lost"

@@ -21,7 +21,8 @@ sub reset()
             return { width: 100 }
         end function }
     m.dozeTimer = { control: "" }
-    m.motion = { control: "" }
+    m.motion = { control: "", state: "" }
+    m.after = invalid
     m.lids = { visible: false }
     m.blinkTimer = { control: "", duration: 0 }
     m.blinking = false
@@ -92,6 +93,13 @@ sub main()
     check("a key starts him again", m.motion.control = "start")
     say("serverFound")
     check("content, he hops once, upward", not m.motion.repeat and m.path.keyValue[4][1] < 636)
+    check("his hop is over by 0.3 s of the 0.6", m.motion.duration = 0.6 and m.path.key[8] = 0.5 and m.path.key[9] = 1 and m.path.keyValue[9][1] = 645)
+    m.motion.state = "running"
+    onMotionState()
+    check("a late end of an earlier movement leaves the hop running", not m.motion.repeat)
+    m.motion.state = "stopped"
+    onMotionState()
+    check("after the hop he bobs as at rest", m.motion.repeat and m.motion.control = "start" and m.path.keyValue.count() = 9 and m.path.keyValue[2][1] > 645)
     say("librariesIn")
     check("the cheer keeps bouncing", m.motion.repeat and m.path.keyValue[4][1] < 639 and m.path.keyValue[8][1] > 644)
     m.top.visible = false
