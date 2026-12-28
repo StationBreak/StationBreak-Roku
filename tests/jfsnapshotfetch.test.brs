@@ -236,12 +236,13 @@ function walkChosen(session as object, choice as dynamic) as object
 end function
 
 ' A refresh over `kept` (the raw lists of an earlier walk). Kind "rewalk" ends it.
-function walkDelta(kept as object) as object
+function walkDelta(kept as object, atMs = invalid as dynamic) as object
     m.calls = 0
     m.kinds = {}
     m.seen = {}
     since% = 1798000000
     current = JfSnapshotStart(sessionOf(), absentChoice(), kept, since%)
+    current.state.delta.atMs = atMs
     while current.kind = "request"
         m.calls = m.calls + 1
         if m.calls > 3000
@@ -315,6 +316,31 @@ sub brokenCollectionTests()
 end sub
 
 ' A refresh does not drop a kept collection on one listing's word, as Fire's CollectionPass.
+sub missingLibraryTests()
+    show = "{`Id`:`" + id32("5") + "`,`Name`:`S`,`Type`:`Series`}"
+    films = [itemJson(id32("1"), "Movie", "")]
+    episodes = [itemJson(id32("2"), "Episode", ",`SeriesId`:`" + id32("5") + "`")]
+    both = [{ id: LIB1(), items: films, series: [] }, { id: LIB2(), items: episodes, series: [show] }]
+    one = [both[0]]
+    world(both, [], {})
+    m.changed = []
+    whole = walk(sessionOf())
+    start# = 1798000000000#
+
+    world(one, [], {})
+    r = walkDelta(whole.raw, start#)
+    check("missing library: one listing without it drops nothing", r.kind = "done" and sameSnapshot(r, whole) and r.raw.missing[LIB2()] = start#)
+    held = walkDelta(r.raw, start# + 10799999#)
+    check("missing library: nor does a second one under three hours later", held.kind = "done" and sameSnapshot(held, whole) and held.raw.missing[LIB2()] = start#)
+    check("missing library: one three hours later walks in full", walkDelta(held.raw, start# + 10800000#).kind = "rewalk")
+    early = walkDelta(held.raw, start# - 1000#)
+    check("missing library: a clock that went back counts again", early.kind = "done" and early.raw.missing[LIB2()] = start# - 1000#)
+
+    world(both, [], {})
+    r = walkDelta(held.raw, start# + 20000000#)
+    check("missing library: listed again, the miss is forgotten", r.kind = "done" and sameSnapshot(r, whole) and r.raw.missing = invalid)
+end sub
+
 sub collectionListingTests()
     films = [itemJson(id32("1"), "Movie", ""), itemJson(id32("2"), "Movie", "")]
     one = { id: id32("b"), members: ["{`Id`:`" + id32("1") + "`,`Type`:`Movie`}"] }
@@ -1014,6 +1040,7 @@ sub main()
     badPageTests()
     brokenCollectionTests()
     collectionListingTests()
+    missingLibraryTests()
     refreshTests()
 
     print "DONE " + stri(m.total) + " checks, " + stri(m.failed) + " failed"

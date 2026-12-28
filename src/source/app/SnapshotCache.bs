@@ -361,6 +361,17 @@ function SnapshotCacheEncode(key as dynamic, savedAtMs as dynamic, raw as dynami
     if raw.unread <> invalid
         held.unread = raw.unread
     end if
+    ' The libraries held though the server stopped listing them, and since when (JfSnapshotFetch.bs).
+    if raw.missing <> invalid
+        missing = {}
+        for each id in raw.missing
+            missing[id] = SnapshotCacheSplit(raw.missing[id])
+            if missing[id] = invalid
+                return invalid
+            end if
+        end for
+        held.missing = missing
+    end if
     text = FormatJson(held, 1)
     if len(text) = 0 or len(text) > SnapshotCacheMaxChars()
         return invalid
@@ -401,6 +412,18 @@ function SnapshotCacheDecode(text as dynamic, key as dynamic) as object
             return miss
         end if
         kept.unread = root.unread
+    end if
+    if root.missing <> invalid
+        if type(root.missing) <> "roAssociativeArray"
+            return miss
+        end if
+        kept.missing = {}
+        for each id in root.missing
+            kept.missing[id] = SnapshotCacheJoin(root.missing[id])
+            if kept.missing[id] = invalid
+                return miss
+            end if
+        end for
     end if
     return kept
 end function

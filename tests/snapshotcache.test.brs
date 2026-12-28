@@ -211,6 +211,14 @@ sub Main()
     check("digest: a changed library has another", SnapshotCacheFileRead(io, key).digest <> first)
     SnapshotCacheFileWrite(io, key, 1780000000000#, raw)
 
+    ' ---- The libraries held though unlisted
+    gone = rawLibrary()
+    gone.missing = {}
+    gone.missing[hex(2)] = 1780000000000#
+    text = SnapshotCacheEncode(key, 1780000000000#, gone)
+    check("missing: read back", SnapshotCacheDecode(text, key).missing[hex(2)] = 1780000000000#)
+    check("missing: a time that is not one is a miss", SnapshotCacheDecode(text.Replace(Chr(34) + "missing" + Chr(34) + ":{", Chr(34) + "missing" + Chr(34) + ":{" + Chr(34) + "x" + Chr(34) + ":1,"), key).ok = false)
+
     ' ---- A walk that read what is already kept writes nothing, for a day
     held = SnapshotCacheFileRead(io, key)
     io.failWrite = true

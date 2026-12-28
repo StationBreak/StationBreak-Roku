@@ -239,7 +239,7 @@ function JfSnapshotStart(session as dynamic, choice as dynamic, kept = invalid a
     state = {
         phase: "libraries", userId: userId, choice: choice, requests: 0, libs: [], libIndex: 0, items: [], titles: {}, series: [], boxes: [], collections: [],
         members: [], boxIndex: 0, hidden: [], hiddenIndex: 0, page: { start: 0, total: invalid }, size: JfMaxPageSize(), declaredItems: 0, declaredSeries: 0, skipped: 0, unread: {}, narrow: invalid,
-        declaredCollections: 0, declaredMembers: 0, declaredChangedSeries: 0, declaredChangedItems: 0, bytes: 0, delta: invalid
+        declaredCollections: 0, declaredMembers: 0, declaredChangedSeries: 0, declaredChangedItems: 0, bytes: 0, delta: invalid, missing: {}
     }
     if kept <> invalid and since <> invalid
         if kept.unread <> invalid
@@ -247,7 +247,7 @@ function JfSnapshotStart(session as dynamic, choice as dynamic, kept = invalid a
                 state.unread[id] = true
             end for
         end if
-        state.delta = { kept: kept, since: since, itemIds: {}, seriesIds: [], items: [], series: [], seen: {}, listed: 0, read: [], first: invalid, absent: {}, firstBoxes: invalid, emptied: "" }
+        state.delta = { kept: kept, since: since, itemIds: {}, seriesIds: [], items: [], series: [], seen: {}, listed: 0, read: [], first: invalid, absent: {}, firstBoxes: invalid, emptied: "", atMs: invalid, held: [] }
     end if
     return JfSnapAsk(state, JfReqLibraries(), "libraries", {})
 end function
@@ -259,7 +259,11 @@ function JfSnapshotBegin(session as dynamic, choice as dynamic, kept as object, 
     if kept.ok
         since = SnapshotCacheSince(kept.savedAtMs, atMs)
         if since <> invalid
-            return JfSnapshotStart(session, choice, kept, since)
+            started = JfSnapshotStart(session, choice, kept, since)
+            if started.kind = "request"
+                started.state.delta.atMs = atMs
+            end if
+            return started
         end if
     end if
     return JfSnapshotStart(session, choice)
@@ -352,8 +356,66 @@ function JfSnapOnLibraries(state as object, value as dynamic) as object
     end if
     state.libs = plan.libraries
     state.libIndex = 0
+    if state.delta <> invalid
+        JfSnapHoldMissing(state)
+    end if
     return JfSnapStartLibrary(state)
 end function
+
+' How long a chosen library the server stops listing keeps its titles (Fire's missingConfirmAfter, spec 26): one listing that lacks it is more likely a server
+' fault or a scan than a removal.
+function JfSnapMissingConfirmMs() as double
+    return 10800000#
+end function
+
+' A refresh: a library the kept read holds items of and this listing lacks keeps them, as if its own listings had been read unchanged, until a refresh
+' JfSnapMissingConfirmMs() after the first miss still lacks it. That one then finds items with no listing, and walks in full without them.
+sub JfSnapHoldMissing(state as object)
+    now = state.delta.atMs
+    if now = invalid
+        return
+    end if
+    listed = {}
+    for each library in state.libs
+        listed[library.id] = true
+    end for
+    items = {}
+    series = {}
+    for each item in state.delta.kept.items
+        id = item.libraryId
+        if not listed.doesExist(id)
+            if not items.doesExist(id)
+                items[id] = []
+                series[id] = {}
+            end if
+            items[id].push(item.id)
+            if item.seriesId <> invalid
+                series[id][item.seriesId] = true
+            end if
+        end if
+    end for
+    for each id in items
+        since = now
+        if state.delta.kept.missing <> invalid
+            first = state.delta.kept.missing.lookup(id)
+            ' A first miss from the future (the clock went back) is counted again from now.
+            if first <> invalid
+                if first <= now
+                    since = first
+                end if
+            end if
+        end if
+        if now - since < JfSnapMissingConfirmMs()
+            state.missing[id] = since
+            state.delta.held.push(id)
+            state.delta.itemIds[id] = items[id]
+            state.delta.seriesIds.append(series[id].keys())
+            for each title in items[id]
+                state.titles[title] = true
+            end for
+        end if
+    end for
+end sub
 
 ' The next library's series, or the collections when every library is read.
 function JfSnapStartLibrary(state as object) as object
@@ -652,10 +714,16 @@ function JfSnapApplyDelta(state as object) as boolean
     end for
     ' As a full walk: the first chosen library that lists a title owns it, whichever copy was kept or changed.
     owners = {}
+    ranked = []
     for each library in state.libs
-        for each id in state.delta.itemIds[library.id]
+        ranked.push(library.id)
+    end for
+    ' A library held though unlisted owns only what no listed one has.
+    ranked.append(state.delta.held)
+    for each libraryId in ranked
+        for each id in state.delta.itemIds[libraryId]
             if not owners.doesExist(id)
-                owners[id] = library.id
+                owners[id] = libraryId
             end if
         end for
     end for
@@ -953,6 +1021,9 @@ function JfSnapFinish(state as object) as object
     raw = { items: state.items, series: state.series, collections: state.collections }
     if state.unread.count() > 0
         raw.unread = state.unread.keys()
+    end if
+    if state.missing.count() > 0
+        raw.missing = state.missing
     end if
     return { kind: "done", snapshot: built.value, counts: JfSnapCounts(state), raw: raw }
 end function
