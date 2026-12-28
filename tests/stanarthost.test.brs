@@ -34,6 +34,9 @@ sub reset()
     m.arms = { visible: false, items: [{}, {}], getChild: function(i)
             return m.items[i]
         end function }
+    m.aerial = { visible: false, items: [{}, {}, {}, {}], getChild: function(i)
+            return m.items[i]
+        end function }
     m.glancing = ""
     m.glanceTicks = 0
     m.said = ""
@@ -225,6 +228,17 @@ sub main()
     check("and down", m.arms.items[0].visible and not m.arms.items[1].visible)
     say("serverIdle")
     check("another mood stops the wave", not m.arms.visible and m.glanceTimer.control = "stop")
+
+    reset()
+    say("serverTesting")
+    check("busy, he holds the aerial still to start", m.aerial.visible and m.aerial.items[0].visible and not m.aerial.items[1].visible)
+    for k = 1 to 2
+        onGlance()
+    end for
+    check("then jiggles it", m.aerial.items[1].visible and not m.aerial.items[0].visible)
+    check("four pictures a swing", StanAerial(0) = 0 and StanAerial(0.2) = 1 and StanAerial(0.4) = 2 and StanAerial(0.6) = 3 and StanAerial(0.71) = 0)
+    say("serverIdle")
+    check("another mood puts it down", not m.aerial.visible)
 
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

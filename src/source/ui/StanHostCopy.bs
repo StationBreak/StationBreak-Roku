@@ -68,6 +68,11 @@ function StanGlance(t as float) as integer
     return int(2 * sin(1.1 * t) + 0.5) + 2
 end function
 
+' Which of the four aerial pictures shows `t` seconds in (StanPoses.kt tuning: the ears jiggle at 9 rad/s): a quarter of a swing each, starting from the middle.
+function StanAerial(t as float) as integer
+    return int(t * 9 / 1.5707963) mod 4
+end function
+
 ' Stan's cue on the first sync (Fire's firstSyncCue) for a SyncScreen phase (ui/SyncScreen.bs). Roku has no waiting-for-network screen, so Fire's cue for it is not here; the done screen's is "firstSyncDone".
 function StanSyncCue(phase as string) as string
     if phase = "choosing"

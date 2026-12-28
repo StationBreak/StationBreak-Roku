@@ -37,7 +37,7 @@ sub main()
     m.total = 0
     m.failed = 0
     m.top = fakeNode()
-    m.top.nodes = { signOff: fakeNode(), clock: fakeNode(), clockTick: fakeNode(), blocks: fakeNode(), blockTick: fakeNode(), figure: fakeNode(), stan: fakeNode(), sway: fakeNode(), stanPath: fakeNode(), stanTurn: fakeNode(), stanSquash: fakeNode(), fizz: fakeNode(), face: fakeNode(), limbs: fakeNode(), static: fakeNode(), staticTick: fakeNode(), sparkle: fakeNode(), smoke: fakeNode(), zs: fakeNode(), drift: fakeNode(), twinkle: fakeNode(), question: fakeNode(), ask: fakeNode(), questionPath: fakeNode(), questionSize: fakeNode() }
+    m.top.nodes = { signOff: fakeNode(), clock: fakeNode(), clockTick: fakeNode(), blocks: fakeNode(), blockTick: fakeNode(), figure: fakeNode(), stan: fakeNode(), sway: fakeNode(), stanPath: fakeNode(), stanTurn: fakeNode(), stanSquash: fakeNode(), fizz: fakeNode(), face: fakeNode(), limbs: fakeNode(), aerial: fakeNode(), static: fakeNode(), staticTick: fakeNode(), sparkle: fakeNode(), smoke: fakeNode(), zs: fakeNode(), drift: fakeNode(), twinkle: fakeNode(), question: fakeNode(), ask: fakeNode(), questionPath: fakeNode(), questionSize: fakeNode() }
     for each name in ["spark0", "spark1", "spark2", "spark3", "puff0", "puff1", "puff2"]
         m.top.nodes[name] = fakeNode()
         for each part in ["Path", "Size", "Fade"]
@@ -80,6 +80,9 @@ sub main()
     m.limbs = { visible: false, items: [{}, {}, {}, {}, {}, {}, {}, {}, {}], getChild: function(i)
             return m.items[i]
         end function }
+    m.aerial = { visible: false, items: [{}, {}, {}, {}], getChild: function(i)
+            return m.items[i]
+        end function }
     m.static = { visible: false, opacity: 0, items: [{}, {}, {}, {}], getChild: function(i)
             return m.items[i]
         end function }
@@ -114,6 +117,13 @@ sub main()
     check("then clears until the picture is lost again", abs(StanStatic("tuning", 1.5) - 0.5) < 0.001 and StanStatic("tuning", 2.5) = 0 and StanStatic("tuning", 5.0) = 1)
     check("shrugging he flickers late in six seconds, in trouble twice in 3.2", StanStatic("no-signal", 1) = 0 and StanStatic("no-signal", 5.5) > 0 and StanStatic("difficulties", 0.1) > 0 and StanStatic("difficulties", 1.45) = 0.5 and StanStatic("difficulties", 1) = 0)
     check("Stan is over it, bobbing", m.figure.visible and m.stan.uri = "pkg:/images/stan/tuning-stan.png" and m.sway.control = "start" and abs(m.sway.duration - 2.0944) < 0.001)
+    check("his aerial is over him from the start", m.aerial.visible and m.aerial.items[3].uri = "pkg:/images/stan/aerial3.png" and m.aerial.items[0].visible and not m.aerial.items[1].visible)
+    m.staticStep = 3
+    drawStatic()
+    check("and jiggles in the static", m.aerial.items[1].visible and not m.aerial.items[0].visible)
+    m.staticStep = 35
+    drawStatic()
+    check("but is still on a clear screen", m.aerial.items[0].visible and not m.aerial.items[1].visible)
     check("working the aerial, his picture's own face shows", m.face.visible and not m.face.items[0].visible and m.face.items[0].uri = "pkg:/images/stan/face-tuning0.png")
     m.staticStep = 40
     drawStatic()
@@ -160,6 +170,7 @@ sub main()
     m.top.art = "off-air"
     onFrame()
     check("off air he has no limbs to swing", not m.limbs.visible)
+    check("nor an aerial laid over him", not m.aerial.visible)
     check("off air the Zs drift", m.zs.visible and m.drift.control = "start")
     check("and the stars twinkle", m.twinkle.control = "start")
     frame(true, 640)

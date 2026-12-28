@@ -107,6 +107,60 @@ function limbs() {
   });
 }
 
+// Busy with the aerial, Stan jiggles it (StanPoses.kt tuning), so his ears, the hand on the right one and the marks by it come out of the picture and are drawn at four points of the
+// swing: the right ear 6 degrees either way, the left 3.5 and 1.4 radians ahead (StanShapes.kt ears and tune).
+function withoutAerial(svg) {
+  let removed = 0;
+  const made = svg.replace(
+    /<path d="M(-6 -96|6 -96|116 -10|34 -212|28 -196) [^>]*\/>|<circle cx="(-62" cy="-178|58" cy="-186|78" cy="-186)" [^>]*\/>/g,
+    () => {
+      removed += 1;
+      return "";
+    },
+  );
+  if (removed !== 8) {
+    throw new Error("Fire's art changed: the aerial was not found");
+  }
+  return made;
+}
+
+function aerial(i) {
+  const phase = (i * Math.PI) / 2;
+  const tip = (base, degrees, length) => [
+    +(base + length * Math.sin((degrees * Math.PI) / 180)).toFixed(1),
+    +(-96 - length * Math.cos((degrees * Math.PI) / 180)).toFixed(1),
+  ];
+  const [lx, ly] = tip(-6, -34.3 + 3.5 * Math.sin(phase + 1.4), 99.3);
+  const [rx, ry] = tip(6, 30 + 6 * Math.sin(phase), 104);
+  const [hx, hy] = [rx + 20, ry];
+  const stroke = (d, colour, width) =>
+    `<path d="${d}" fill="none" stroke="${colour}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const dot = (x, y, r, colour) =>
+    `<circle cx="${x}" cy="${y}" r="${r}" fill="${colour}"/>`;
+  return [
+    stroke(`M-6 -96 L${lx} ${ly}`, "#F3EEE3", 9),
+    stroke(`M6 -96 L${rx} ${ry}`, "#F3EEE3", 9),
+    dot(lx, ly, 9, "#E8642C"),
+    dot(rx, ry, 9, "#E8642C"),
+    stroke(
+      `M116 -10 Q190 -60 ${hx + 74} ${hy + 46} Q${hx + 54} ${hy + 10} ${hx} ${hy}`,
+      "#F3EEE3",
+      10,
+    ),
+    dot(hx, hy, 12, "#F3EEE3"),
+    stroke(
+      `M${rx - 24} ${ry - 26} Q${rx - 12} ${ry - 38} ${rx + 2} ${ry - 34}`,
+      "#E8642C",
+      6,
+    ),
+    stroke(
+      `M${rx - 30} ${ry - 10} Q${rx - 34} ${ry - 24} ${rx - 26} ${ry - 34}`,
+      "#E8642C",
+      6,
+    ),
+  ].join("");
+}
+
 // Stan moves, so each screen's Stan comes out of its picture into one of his own (StanArt): the group placed at (560, y) (no group follows it).
 const figureAt = /<g transform="translate\(560 \d+\)[\s\S]*<\/g>/;
 const figureBox = { x: 150, y: 0, width: 820, height: 890 };
@@ -207,7 +261,7 @@ async function renderPiece(browser, name, width, height, svg) {
           ? withoutLimbs(withoutSparks(art))
           : screen === "no-signal"
             ? withoutQuestion(art)
-            : art;
+            : withoutAerial(art);
     await renderFigure(
       browser,
       css,
@@ -299,6 +353,47 @@ async function renderPiece(browser, name, width, height, svg) {
       omitBackground: true,
     });
     await page.close();
+  }
+  // The aerial's four pictures: for the standby screen the ears and arm alone, -80 to 200 by -236 to -4 of Stan's units, at 272, 174 of his picture; for the setup screens the whole
+  // 440 x 381 picture of busy Stan, laid over his first one.
+  const tuning = fs.readFileSync(
+    path.join(fire, "art", "brand", "stan-tuning.svg"),
+    "utf-8",
+  );
+  const dome = /<path d="M-22 -88 [^>]*\/>/;
+  for (let i = 0; i < 4; i++) {
+    const stage = await browser.newPage({
+      viewport: { width: 1920, height: 1080 },
+    });
+    await stage.setContent(
+      `<style>body{margin:0}svg{display:block}</style><svg width="1920" height="1080"><g transform="translate(560 580) scale(1.72)">${aerial(i)}</g></svg>`,
+    );
+    await stage.screenshot({
+      path: path.join(out, `aerial${i}.png`),
+      clip: { x: 150 + 272, y: 174, width: 482, height: 400 },
+      omitBackground: true,
+    });
+    await stage.close();
+    const setup = await browser.newPage({
+      viewport: { width: 440, height: 381 },
+    });
+    await setup.setContent(
+      `<style>body{margin:0;background:#1C1B19}svg{display:block}</style>${withoutAerial(
+        tuning,
+      )
+        .replace("<svg ", '<svg width="440" height="381" ')
+        .replace(dome, (cap) => aerial(i) + cap)}`,
+    );
+    await setup.screenshot({
+      path: path.join(
+        root,
+        "src",
+        "images",
+        "art",
+        `stan-tuning-aerial${i}.png`,
+      ),
+    });
+    await setup.close();
   }
   // One star, at twice the largest one's size, drawn smaller where it is placed.
   {
