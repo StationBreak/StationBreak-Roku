@@ -48,9 +48,6 @@ sub init()
     m.glanceTimer = m.top.findNode("glanceTimer")
     m.glanceTimer.observeField("fire", "onGlance")
     m.arms = m.top.findNode("arms")
-    for i = 0 to 1
-        m.arms.getChild(i).uri = "pkg:/images/art/stan-cheer-wave" + i.toStr() + ".png"
-    end for
     m.aerial = m.top.findNode("aerial")
     for i = 0 to 3
         m.aerial.getChild(i).uri = "pkg:/images/art/stan-tuning-aerial" + i.toStr() + ".png"
@@ -190,7 +187,16 @@ sub glance(mood as string)
     end if
     m.glancing = moving
     m.eyes.visible = moving = "lost"
-    m.arms.visible = moving = "cheer"
+    m.arms.visible = moving = "cheer" or moving = "lost"
+    if m.arms.visible
+        name = "cheer-wave"
+        if moving = "lost"
+            name = "lost-shrug"
+        end if
+        for i = 0 to 1
+            m.arms.getChild(i).uri = "pkg:/images/art/stan-" + name + i.toStr() + ".png"
+        end for
+    end if
     m.aerial.visible = moving = "tuning"
     if moving = ""
         m.glanceTimer.control = "stop"
@@ -212,8 +218,12 @@ sub drawGlance()
     for i = 0 to 4
         m.eyes.getChild(i).visible = i = shown
     end for
-    ' Fire: 8 rad/s; the first picture is the middle of the wave.
-    wave = sin(8 * t)
+    ' Fire: a cheer at 8 rad/s, a shrug at 2.2; the picture under these is the middle of the swing.
+    rate = 8
+    if m.glancing = "lost"
+        rate = 2.2
+    end if
+    wave = sin(rate * t)
     m.arms.getChild(0).visible = wave < -0.5
     m.arms.getChild(1).visible = wave > 0.5
     pose = StanAerial(t)

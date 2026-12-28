@@ -183,7 +183,7 @@ sub drawStatic()
     for i = 0 to 4
         m.face.getChild(i).visible = i = look
     end for
-    if m.swaying = "difficulties"
+    if m.swaying = "difficulties" or m.swaying = "no-signal"
         drawLimbs()
     else if m.swaying = "tuning"
         drawAerial()
@@ -193,23 +193,44 @@ sub drawStatic()
     end for
 end sub
 
-' In trouble his arms and kicking leg are their own pictures, three places each, loaded together. They move on the static's clock.
+' In trouble his arms and kicking leg are their own pictures, and with no signal his shrugging arms: three places each, loaded together. They move on the static's clock.
 sub startLimbs(art as string)
-    m.limbs.visible = art = "difficulties"
+    m.limbs.visible = art = "difficulties" or art = "no-signal"
     if not m.limbs.visible
         return
     end if
     names = ["flail-left", "flail-right", "kick"]
+    ' In his own picture's pixels.
+    places = [[79, 414, 149, 221], [588, 494, 166, 139], [504, 679, 220, 196]]
+    if art = "no-signal"
+        names = ["shrug-left", "shrug-right"]
+        places = [[70, 454, 150, 140], [600, 454, 150, 140]]
+    end if
     for i = 0 to 8
-        m.limbs.getChild(i).uri = "pkg:/images/stan/" + names[i \ 3] + (i mod 3).toStr() + ".png"
+        limb = m.limbs.getChild(i)
+        which = i \ 3
+        limb.visible = false
+        if which < names.count()
+            limb.uri = "pkg:/images/stan/" + names[which] + (i mod 3).toStr() + ".png"
+            limb.translation = [places[which][0], places[which][1]]
+            limb.width = places[which][2]
+            limb.height = places[which][3]
+        end if
     end for
 end sub
 
-' Fire: the arms swing at 6 rad/s and the leg at 5 (StanScenes.kt trouble); 1 is the middle of the swing.
+' Fire: flailing arms at 6 rad/s and the kicking leg at 5 (StanScenes.kt trouble), shrugging arms at 2.2 (StanPoses.kt); 1 is the middle of the swing.
 sub drawLimbs()
     t = m.staticStep / 14
-    arm = int(sin(6 * t) + 0.5) + 1
-    leg = int(sin(5 * t) + 0.5) + 1
+    rate = 6
+    if m.swaying = "no-signal"
+        rate = 2.2
+    end if
+    arm = int(sin(rate * t) + 0.5) + 1
+    leg = -1
+    if m.swaying = "difficulties"
+        leg = int(sin(5 * t) + 0.5) + 1
+    end if
     for i = 0 to 2
         m.limbs.getChild(i).visible = i = arm
         m.limbs.getChild(i + 3).visible = i = arm
