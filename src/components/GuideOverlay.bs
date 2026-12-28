@@ -185,6 +185,18 @@ sub onNowSeconds()
     end if
 end sub
 
+' What stands where the grid goes.
+function emptyText() as string
+    if m.top.noLibraries then return GuideNoLibrariesText()
+    return GuideEmptyText()
+end function
+
+' The model the guide draws and takes keys on: the lineup's, or an empty one while no library is available (Fire).
+function shownModel() as dynamic
+    if m.top.noLibraries then return GuideBuildModel({ channels: [], items: {} }, currentNowMs(), GuideWindowSpanMs())
+    return m.top.model
+end function
+
 sub onModel()
     if not m.top.open
         return
@@ -193,9 +205,9 @@ sub onModel()
         return
     end if
     if m.state = invalid
-        m.state = GuideStateOpen(m.top.model, m.top.playingChannelId, currentNowMs())
+        m.state = GuideStateOpen(shownModel(), m.top.playingChannelId, currentNowMs())
     else
-        m.state = GuideStateRefresh(m.top.model, m.state, m.top.playingChannelId, currentNowMs(), m.seenNowMs)
+        m.state = GuideStateRefresh(shownModel(), m.state, m.top.playingChannelId, currentNowMs(), m.seenNowMs)
     end if
     m.seenNowMs = currentNowMs()
     render()
@@ -214,9 +226,9 @@ sub onOpen()
             return
         end if
         if m.top.returning and m.kept <> invalid
-            m.state = GuideStateReturned(m.top.model, m.kept, m.top.playingChannelId, currentNowMs())
+            m.state = GuideStateReturned(shownModel(), m.kept, m.top.playingChannelId, currentNowMs())
         else
-            m.state = GuideStateOpen(m.top.model, m.top.playingChannelId, currentNowMs())
+            m.state = GuideStateOpen(shownModel(), m.top.playingChannelId, currentNowMs())
         end if
         m.top.returning = false
         m.rest = { rested: invalid, pending: invalid }
@@ -261,7 +273,7 @@ function onKeyEvent(key as string, press as boolean) as boolean
         return true
     end if
     m.state.family = m.family
-    outcome = GuideStateKey(m.top.model, m.state, key, m.top.playingChannelId, currentNowMs())
+    outcome = GuideStateKey(shownModel(), m.state, key, m.top.playingChannelId, currentNowMs())
     ' Where the About sheet returns to.
     if GuideFamilyLocks(m.family, outcome.action.kind) then outcome.action = GuideNoAction()
     if outcome.action.kind = "about" then m.kept = m.state
@@ -487,7 +499,7 @@ sub renderReset(text as string)
 end sub
 
 sub render()
-    model = m.top.model
+    model = shownModel()
     state = m.state
     state.family = m.family
     offset = m.top.utcOffsetMinutes
@@ -606,7 +618,7 @@ sub render()
     if m.pad <> invalid then m.hints.text = "OK  Type" + "     " + "Back  Cancel"
     if m.reset <> invalid then m.hints.text = FamilyResetHint(m.reset.kind)
     if model.rows.count() = 0
-        m.gridLayer.appendChild(newLabel(gridLeft(), rowTop(0), gridWidth(), 84, GuideEmptyText(), "body", BrandColor("secondary", m.theme)))
+        m.gridLayer.appendChild(newLabel(gridLeft(), rowTop(0), gridWidth(), 84, emptyText(), "body", BrandColor("secondary", m.theme)))
         return
     end if
 

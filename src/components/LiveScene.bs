@@ -547,6 +547,7 @@ sub startLibraryLoad()
     resetSyncNow()
     m.librariesGone = false
     dropLineup()
+    m.guide.noLibraries = false
     m.mode = "session"
     m.loadState = "loading"
     m.attemptFingerprint = ResultGateFingerprint(m.global.session)
@@ -1632,6 +1633,7 @@ sub onRefreshResult(event as object)
         m.librariesGone = false
         airNow(invalid, true)
     end if
+    m.guide.noLibraries = m.librariesGone
     if outcome = "apply" and serverId = m.task.serverId
         ' ONE decision for the background refresh and the Update library alike (SyncNowApplyDecision): a big drop in the library (a rescan in progress) is held back until a second reading AGREES and is at least ten minutes after the first;
         ' an Update library whose answer is empty for a lineup that held items is suspect. "suspect" shows nothing for a background refresh and " ... Nothing changed." for an Update library.

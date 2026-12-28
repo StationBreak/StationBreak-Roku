@@ -5626,6 +5626,28 @@ section("6b guide model", () => {
       ),
     "the picture does not stop, stay stopped or come back with the libraries",
   );
+  record(
+    "with no libraries the guide draws its line over an empty model, not the old grid",
+    /if m\.top\.noLibraries then return GuideBuildModel\(\{ channels: \[\], items: \{\} \}/.test(
+      scenePart("GuideOverlay.bs"),
+    ) &&
+      !/Guide(StateOpen|StateRefresh|StateReturned|StateKey)\(m\.top\.model/.test(
+        scenePart("GuideOverlay.bs"),
+      ) &&
+      /m\.guide\.noLibraries = m\.librariesGone/.test(
+        scenePart("LiveScene.bs"),
+      ) &&
+      scenePart("GuideOverlay.bs").includes("GuideNoLibrariesText()") &&
+      fs
+        .readFileSync(
+          path.join(root, "src", "source", "ui", "GuideModel.bs"),
+          "utf-8",
+        )
+        .includes(
+          "None of this TV's libraries are available. Choose them in Settings, Libraries.",
+        ),
+    "the guide still shows programmes it cannot play",
+  );
   // GuideBandOf repeats three of Recipe.bs's ranges (the guide's components do not load it): they must stay the same.
   const read = (...parts) =>
     fs.readFileSync(path.join(root, "src", "source", ...parts), "utf-8");
@@ -9475,7 +9497,7 @@ section("6q component script closure", () => {
     /if outcome\.action\.kind = "about" then m\.kept = m\.state\s+m\.state = outcome\.state/.test(
       strip("GuideOverlay.bs"),
     ) &&
-      /if m\.top\.returning and m\.kept <> invalid\s+m\.state = GuideStateReturned\(m\.top\.model, m\.kept, [^\n]*\n\s+else\s+m\.state = GuideStateOpen\([^\n]*\n\s+end if\s+m\.top\.returning = false/.test(
+      /if m\.top\.returning and m\.kept <> invalid\s+m\.state = GuideStateReturned\(shownModel\(\), m\.kept, [^\n]*\n\s+else\s+m\.state = GuideStateOpen\([^\n]*\n\s+end if\s+m\.top\.returning = false/.test(
         strip("GuideOverlay.bs"),
       ) &&
       /if effect\.lookup\("toGuide"\) = true\s+m\.guide\.returning = true\s+openGuide\(\)/.test(
