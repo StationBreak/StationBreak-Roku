@@ -169,10 +169,13 @@ sub drawEntry(entry as object, slot as object, focused as boolean, selected as b
     slot.chip.visible = not isHeading
     slot.heading.visible = isHeading
     slot.rule.visible = isHeading
-    slot.wide.visible = isReset
-    for each part in [slot.number, slot.mark, slot.name, slot.tag, slot.status]
-        part.visible = not isHeading and not isReset
+    ' The "Use my collections" switch: a wide line with its hint in the status column.
+    isSwitch = entry.kind = "household"
+    slot.wide.visible = isReset or isSwitch
+    for each part in [slot.number, slot.mark, slot.name, slot.tag]
+        part.visible = not isHeading and not isReset and not isSwitch
     end for
+    slot.status.visible = not isHeading and not isReset
     if isHeading
         slot.heading.text = entry.text
         slot.heading.color = BrandColor("secondary", m.theme)
@@ -190,9 +193,13 @@ sub drawEntry(entry as object, slot as object, focused as boolean, selected as b
         chip = BrandColor("line", m.theme)
     end if
     slot.chip.color = chip
-    if isReset
+    if isReset or isSwitch
         slot.wide.text = entry.text
         slot.wide.color = text
+        if isSwitch
+            slot.status.text = entry.status
+            slot.status.color = subColor
+        end if
         return
     end if
     ' Fire dims a row that has a reason to 70%: its number, mark and name only, focused or not; the reason stays at full strength (ChannelsList.kt, DIMMED_ALPHA).

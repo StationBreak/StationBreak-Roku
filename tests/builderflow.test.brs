@@ -241,5 +241,23 @@ sub main()
     saved = builderSave(sheet.draft, invalid, sheet.origin, m.screen, m.section, m.ctx)
     check("saving adds a channel and keeps the built-in", saved.failed = "" and CustomChannelsRead(m.section, server(), user()).value.count() = before + 1 and ChannelsRowById(saved.screen.rows, builtIn.id) <> invalid)
 
+    ' "Use my collections": OK saves the flag, the drawn line follows it, and closing asks for the lineup to be built again.
+    m.ctx.household = HouseholdFlagRead(m.section, server(), user())
+    screen = ChannelsOpen(m.ctx, [])
+    screen.focus = "household"
+    check("the switch starts on, on the first line", screen.household and channelsView(screen, channelsList(screen)).entries[0].text = "Use my collections: On")
+    list = channelsList(screen)
+    flipped = ChannelsKey(screen, "OK", m.ctx)
+    done = channelsEffects(flipped.effects, m.section, m.ctx, flipped.screen)
+    check("OK saves the flag off", done.failed = "" and not HouseholdFlagRead(m.section, server(), user()))
+    check("the line drawn from the same list says Off", channelsView(flipped.screen, list).entries[0].text = "Use my collections: Off")
+    channelsEffects(ChannelsKey(flipped.screen, "back", m.ctx).effects, m.section, m.ctx, flipped.screen)
+    check("closing says the lineup must be built again", m.top.effect.kind = "close" and m.top.effect.changed)
+    m.section.flushFails = true
+    failed = ChannelsKey(flipped.screen, "OK", m.ctx)
+    check("a save that does not reach the store says so", channelsEffects(failed.effects, m.section, m.ctx, failed.screen).failed <> "")
+    ' runChannels keeps the screen from before the press when a save fails: the press must not have changed it.
+    check("the screen before a failed save still says what is stored", not flipped.screen.household and channelsView(flipped.screen, list).entries[0].text = "Use my collections: Off")
+    m.section.flushFails = false
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

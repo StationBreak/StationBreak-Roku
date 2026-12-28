@@ -23,7 +23,7 @@ function LibrarySetupSaveHousehold(serverId as dynamic, userId as dynamic, on as
     return LibrarySetupSaveHouseholdIn(AccountValuesOpen(), serverId, userId, on, CreateObject("roRegistry"))
 end function
 
-' LibrarySetupSaveHousehold over a given section and registry: for the headless tests.
+' LibrarySetupSaveHousehold over a given section and registry: the Channels screen's task (ChannelsTask.bs) and the headless tests.
 function LibrarySetupSaveHouseholdIn(section as object, serverId as dynamic, userId as dynamic, on as boolean, registry as dynamic) as string
     budget = AccountValuesBudgetNew(registry, section, serverId, userId)
     if budget = invalid

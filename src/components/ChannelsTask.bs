@@ -42,6 +42,7 @@ sub runChannels()
             end if
         end for
     end if
+    ctx.household = HouseholdFlagRead(section, ctx.serverId, ctx.userId)
     screen = ChannelsOpen(ctx, choices)
     screen.canAdd = entries <> invalid
     ChannelsShowAbout(screen, m.top.about)
@@ -392,6 +393,10 @@ function channelsEffects(effects as object, section as object, ctx as object, sc
             if not CustomChannelsSaveWithChoices(section, ctx.serverId, ctx.userId, effect.choices, effect.lookup("custom"), effect.lookup("customBefore"), budget)
                 return { closing: false, failed: "Couldn't save that change. Try again." }
             end if
+        else if effect.kind = "household"
+            if LibrarySetupSaveHouseholdIn(section, ctx.serverId, ctx.userId, effect.on, ctx.registry) <> HouseholdFlagSaved()
+                return { closing: false, failed: "Couldn't save that change. Try again." }
+            end if
         else if effect.kind = "reset"
             if not ViewerChoicesForget(section, ctx.serverId, ctx.userId)
                 return { closing: false, failed: "Something went wrong. Nothing was changed." }
@@ -413,7 +418,14 @@ function channelsList(screen as object) as object
     entries = []
     at = {}
     at.SetModeCaseSensitive()
-    if screen.canAdd = true then entries.push({ kind: "new", text: "New channel" })
+    if screen.household <> invalid
+        at["household"] = entries.count()
+        entries.push({ kind: "household" })
+    end if
+    if screen.canAdd = true
+        at["new"] = entries.count()
+        entries.push({ kind: "new", text: "New channel" })
+    end if
     group = ""
     counts = ChannelsGroupCounts(screen.rows)
     for each row in screen.rows
@@ -442,9 +454,7 @@ end function
 function channelsView(screen as object, list as object) as object
     entries = list.entries
     focusIndex = 0
-    if channelsSame(screen.focus, "new")
-        focusIndex = 0
-    else if channelsSame(screen.focus, "reset")
+    if channelsSame(screen.focus, "reset")
         focusIndex = list.resetAt
     else if type(screen.focus) = "String" or type(screen.focus) = "roString"
         found = list.at.lookup(screen.focus)
@@ -455,7 +465,10 @@ function channelsView(screen as object, list as object) as object
     shown = ChannelsWindow(entries.count(), focusIndex)
     window = []
     for index = shown.first to shown.last
-        window.push(entries[index])
+        entry = entries[index]
+        ' The switch's words follow the screen, not the list, which is built once per set of rows.
+        if entry.kind = "household" then entry = ChannelsHouseholdEntry(screen.household)
+        window.push(entry)
     end for
     view = { ready: true, entries: window, focusIndex: shown.focus, panel: invalid, message: screen.message }
     if screen.confirmingReset = true
