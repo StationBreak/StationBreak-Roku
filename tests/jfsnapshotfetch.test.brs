@@ -515,7 +515,22 @@ sub refreshTests()
     world([lib], [holder], {})
     m.changed = [id32("1"), id32("4")]
     r = walkDelta(before.raw)
-    check("refresh: a by-id series the server no longer has is dropped, as a full walk leaves it out", sameSnapshot(r, walk(sessionOf())) and r.snapshot.series.count() = 0)
+    check("refresh: every by-id series answered gone is more likely a server fault: the kept one stays", r.kind = "done" and r.snapshot.series.count() = 1)
+
+    ' With another one found, the one answered gone twice goes.
+    gone = id32("8")
+    stays = "{`Id`:`" + sh + "`,`Name`:`S`,`Type`:`Series`}"
+    pair = { id: LIB1(), items: [itemJson(id32("3"), "Episode", ",`SeriesId`:`" + sh + "`"), itemJson(id32("9"), "Episode", ",`SeriesId`:`" + gone + "`")], series: [] }
+    two = {}
+    two[sh] = stays
+    two[gone] = "{`Id`:`" + gone + "`,`Name`:`G`,`Type`:`Series`}"
+    world([pair], [], two)
+    m.changed = []
+    twoBefore = walk(sessionOf())
+    two.delete(gone)
+    world([pair], [], two)
+    r = walkDelta(twoBefore.raw)
+    check("refresh: a by-id series the server no longer has is dropped, as a full walk leaves it out", sameSnapshot(r, walk(sessionOf())) and r.snapshot.series.count() = 1)
 
     ' A listed series that changed, then the same id listed in a second library.
     tv = id32("6")
