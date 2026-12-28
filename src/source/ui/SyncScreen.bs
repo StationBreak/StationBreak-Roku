@@ -23,6 +23,18 @@ function SyncScreenStandsBy(phase as dynamic, first as boolean, walked as boolea
     return phase = "starting" or phase = "choosing"
 end function
 
+' Whether a refresh's failure says the chosen libraries are gone from the server (Fire's ChoiceView.gone): Fire then stops the picture and
+' shows its "nothing on the shelf" screen until one is back. An unreadable choice is not that.
+function SyncLibrariesGone(result as dynamic) as boolean
+    if type(result) <> "roAssociativeArray" then return false
+    reason = result.lookup("reason")
+    why = result.lookup("why")
+    if type(reason) <> "String" and type(reason) <> "roString" then return false
+    if type(why) <> "String" and type(why) <> "roString" then return false
+    if reason <> "NoLibraries" then return false
+    return why = "chosenGone" or why = "noVideoLibraries"
+end function
+
 ' Fire's count line: "N of M programme(s)" when the total is known and not below the count, else "N programme(s) so far" (so the line flips from "N of M" to "N so far" if more is read than was declared). The word is singular only for 1, by the number it is next to.
 function SyncScreenCountText(items as dynamic, declared as dynamic) as string
     read = SyncScreenWhole(items)
