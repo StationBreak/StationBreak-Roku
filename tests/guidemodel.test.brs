@@ -1107,6 +1107,11 @@ sub main()
     check("runs: a part with no room for the count and some title has no label", GuideRunLabel(runs[0], shorts, base + minutes(20), span, px, invalid) = invalid)
     check("runs: out of view, no label", GuideRunLabel(runs[0], shorts, base + minutes(45), span, px, invalid) = invalid)
 
+    ' The guide with no libraries (GuideOverlay's shownModel): an empty model, on which no key tunes, opens a channel or names About.
+    bare = GuideBuildModel({ channels: [], items: {} }, demoNow, GuideWindowSpanMs())
+    bareState = GuideStateOpen(bare, "synthetic-channel-3", demoNow)
+    check("an empty model opens with no row", bare.rows.count() = 0)
+    check("OK and the arrows do nothing on it", GuideStateKey(bare, bareState, "OK", "synthetic-channel-3", demoNow).action.kind = "none" and GuideStateKey(bare, bareState, "up", "synthetic-channel-3", demoNow).action.kind = "none" and GuideStateKey(bare, bareState, "right", "synthetic-channel-3", demoNow).action.kind = "none")
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub
 
