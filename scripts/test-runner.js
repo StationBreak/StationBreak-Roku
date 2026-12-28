@@ -10413,6 +10413,7 @@ const sectionWeights = {
   "4x sync refresh": 1,
   "4y sync now": 1,
   "4d name fold": 3,
+  "4ex extras filter": 1,
   "4d2 studio fold 2": 6,
   "4e rules fields": 1,
   "4f rules timing": 4,
