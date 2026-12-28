@@ -57,6 +57,7 @@ sub init()
     m.syncWalked = false
     m.firstSync = false
     m.failReason = ""
+    m.awaitingNetwork = false
     m.syncFloor = 0.0
     m.syncRetry.observeField("buttonSelected", "onSyncRetry")
     m.changeServer.observeField("buttonSelected", "onChangeServer")
@@ -151,6 +152,8 @@ sub init()
     familyTimer = m.top.findNode("familyTimer")
     familyTimer.observeField("fire", "onFamilyTimer")
     familyTimer.control = "start"
+    m.networkTimer = m.top.findNode("networkTimer")
+    m.networkTimer.observeField("fire", "onNetworkTimer")
     m.stallArmed = false
     m.stallDead = false
     m.stallStreamAt = invalid
@@ -548,6 +551,8 @@ sub startLibraryLoad()
     newAttempt()
     ' On a first sync Stan is there from the start, and stays on an early failure (#366); later loads wait for the server.
     ' Whether this is the account's first sync: its screen says so (ui/SyncScreen.bs).
+    m.networkTimer.control = "stop"
+    m.awaitingNetwork = false
     m.firstSync = not FirstSyncDone(sessionUserId())
     m.syncWalked = m.firstSync
     m.failReason = ""
@@ -578,7 +583,9 @@ sub onRouteResult(event as object)
     if result.ok <> true
         loadFailed(result, false)
         ' The server could not be asked at all: Fire's "Can't connect" screen, not the library's.
-        if m.loadState = "failed" then showUnreachable(result.reason)
+        if not m.awaitingNetwork
+            if m.loadState = "failed" then showUnreachable(result.reason)
+        end if
         return
     end if
     value = result.value
@@ -655,7 +662,25 @@ sub showLoadFailedCard()
     ' A failure after the load was done (a Libraries peek, after a lineup, a refusal or an earlier failure) is not the first sync: no Stan (#366).
     if m.loadState <> "loading" and m.loadState <> "choosing" then m.syncWalked = false
     m.loadState = "failed"
+    if waitForNetwork() then return
     showSyncScreen("failed", invalid)
+end sub
+
+' A first sync that failed with no network link waits for it and starts again by itself (Fire's "Waiting for your network"). OK still retries at once.
+function waitForNetwork() as boolean
+    m.awaitingNetwork = m.firstSync and m.syncWalked and not CreateObject("roDeviceInfo").GetLinkStatus()
+    if not m.awaitingNetwork then return false
+    showSyncScreen("waiting", invalid)
+    m.networkTimer.control = "start"
+    return true
+end function
+
+sub onNetworkTimer()
+    if m.mode = "session" and m.loadState = "failed"
+        if not CreateObject("roDeviceInfo").GetLinkStatus() then return
+        beginLibrary()
+    end if
+    m.networkTimer.control = "stop"
 end sub
 
 ' The loading screen for `phase` over the fetch's progress `counts` (SyncScreen.bs decides the words, the count and the bar; this only draws them). The bar never goes back (m.syncFloor); only the failed
@@ -663,7 +688,7 @@ end sub
 sub showSyncScreen(phase as string, counts as dynamic)
     model = SyncScreenModel(phase, counts, m.syncFloor, m.firstSync)
     m.syncFloor = SyncScreenNextFloor(phase, model.fraction, m.syncFloor)
-    if phase = "failed"
+    if phase = "failed" or phase = "waiting"
         showRestCard(model.headline, model.line)
     else
         showCard(model.headline, model.line)

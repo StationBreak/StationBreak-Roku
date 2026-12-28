@@ -11,9 +11,9 @@ function SyncScreenFireCopy() as boolean
     return true
 end function
 
-' The phases of a load: "starting" (asking the server), "walking" (reading the libraries), "choosing" (building the channels) and "failed".
+' The phases of a load: "starting" (asking the server), "walking" (reading the libraries), "choosing" (building the channels), "failed" and "waiting" (a first sync that failed with the network down).
 function SyncScreenPhases() as object
-    return ["starting", "walking", "choosing", "failed"]
+    return ["starting", "walking", "choosing", "failed", "waiting"]
 end function
 
 ' Fire's count line: "N of M programme(s)" when the total is known and not below the count, else "N programme(s) so far" (so the line flips from "N of M" to "N so far" if more is read than was declared). The word is singular only for 1, by the number it is next to.
@@ -65,7 +65,7 @@ end function
 ' does not start full; the walking phase keeps the larger of the two (the bar never goes back).
 function SyncScreenNextFloor(phase as dynamic, fraction as float, floor as dynamic) as float
     if type(phase) = "String" or type(phase) = "roString"
-        if phase = "starting" or phase = "failed" or phase = "choosing"
+        if phase = "starting" or phase = "failed" or phase = "choosing" or phase = "waiting"
             return 0.0
         end if
     end if
@@ -113,6 +113,8 @@ function SyncScreenModel(phase as dynamic, counts as dynamic, floor as dynamic, 
     else if word = "choosing"
         model.headline = "Building your channels…"
         model.line = ""
+    else if word = "waiting"
+        model.line = ""
     else if word = "failed"
         model.headline = "Your library isn't ready yet"
         model.line = ""
@@ -121,8 +123,9 @@ function SyncScreenModel(phase as dynamic, counts as dynamic, floor as dynamic, 
     else
         model.line = "Asking your server for your library…"
     end if
+    if word = "waiting" then model.count = "Waiting for your network" + chr(8230)
     if first and (model.button = "") and word <> "choosing"
-        if word <> "walking" then model.count = model.line
+        if word <> "walking" and word <> "waiting" then model.count = model.line
         model.line = "This only happens once and can take a few minutes."
     end if
     return model

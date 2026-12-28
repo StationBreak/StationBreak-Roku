@@ -17,7 +17,9 @@ sub main()
     m.failed = 0
 
     check("the switch is on: Fire's words and screen", SyncScreenFireCopy())
-    check("the phases are the four of a load", SyncScreenPhases().count() = 4)
+    check("the phases are the five of a load", SyncScreenPhases().count() = 5)
+    waiting = SyncScreenModel("waiting", invalid, 0.6, true)
+    check("waiting for the network says so, with an empty bar and no button", waiting.count = "Waiting for your network" + chr(8230) and waiting.fraction = 0 and waiting.showBar and waiting.button = "")
 
     ' ---- the count line ----
     check("a known total reads N of M programmes", SyncScreenCountText(40, 200) = "40 of 200 programmes" and SyncScreenCountText(0, 200) = "0 of 200 programmes")

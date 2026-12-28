@@ -9551,6 +9551,19 @@ section("6q component script closure", () => {
     "LiveScene.bs does not apply a Family Mode change as expected",
   );
   record(
+    "a first sync that fails with no network link waits for it, then loads again by itself",
+    /m\.awaitingNetwork = m\.firstSync and m\.syncWalked and not CreateObject\("roDeviceInfo"\)\.GetLinkStatus\(\)/.test(
+      strip("LiveScene.bs"),
+    ) &&
+      /if not CreateObject\("roDeviceInfo"\)\.GetLinkStatus\(\) then return\s+beginLibrary\(\)/.test(
+        strip("LiveScene.bs"),
+      ) &&
+      /if not m\.awaitingNetwork\s+if m\.loadState = "failed" then showUnreachable/.test(
+        strip("LiveScene.bs"),
+      ),
+    "LiveScene.bs does not wait for the network on a first sync",
+  );
+  record(
     "the guide panel draws NOW before the facts on air, the bar only when the fields say so (clamped), and the three times from GuideDetailsFor, which is given the playing channel",
     /GuideDetailsFor\(model, state\.focus, nowMs, offset, m\.top\.playingChannelId\)/.test(
       panelCode,

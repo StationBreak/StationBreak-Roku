@@ -55,7 +55,7 @@ so their boxes may overlap.
 
 ### Calls made (PR 2)
 - Dropped Fire's "This only happens once": Roku walks the library on every load, so the sentence would be false; the line reads "This can take a few minutes."
-- "Waiting for your network…" is not shown: it is Fire's WorkManager retry state, and Roku has no automatic retry; a failed walk is the failure screen and Retry.
+- "Waiting for your network…" shows when a first sync fails with no network link (`roDeviceInfo.GetLinkStatus`); it starts again when the link is back. Any other failed walk is the failure screen and Retry.
 - "Sign in again" is not a button: a refused session still signs out at once and the sign-in screen shows (existing behaviour, `loadFailed`); Fire's button is the same step one press later.
 - The failure screen has no reason line: Fire's per-reason lines for the first sync were not traced; the Update library PR uses the failure words from the policy.
 - ASCII apostrophe in "isn't" (Fire uses a typographic one).
