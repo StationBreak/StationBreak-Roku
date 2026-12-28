@@ -124,6 +124,8 @@ sub main()
     m.staticStep = 35
     drawStatic()
     check("but is still on a clear screen", m.aerial.items[0].visible and not m.aerial.items[1].visible)
+    m.staticStep = 1
+    drawStatic()
     check("working the aerial, his picture's own face shows", m.face.visible and not m.face.items[0].visible and m.face.items[0].uri = "pkg:/images/stan/face-tuning0.png")
     m.staticStep = 40
     drawStatic()
