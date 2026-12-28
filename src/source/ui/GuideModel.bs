@@ -2409,3 +2409,18 @@ sub GuideKeepMenuItem(into as object, from as object)
         end if
     end if
 end sub
+
+function GuideSameCell(a as dynamic, b as dynamic) as boolean
+    if a = invalid or b = invalid then return false
+    if a.channelId <> b.channelId then return false
+    return a.cellStartMs = b.cellStartMs
+end function
+
+' Whether the panel may describe `cell` yet, given `rest` = { rested, pending }, and what the rest timer should do ("start", "stop" or ""
+' to leave it running). Fire's restedOn: a cell the focus has rested on shows at once; `invalid` (the channel box) never waits.
+function GuideRestOn(rest as object, cell as dynamic) as object
+    if cell = invalid then return { rested: invalid, pending: invalid, show: true, timer: "stop" }
+    if GuideSameCell(rest.rested, cell) then return { rested: rest.rested, pending: invalid, show: true, timer: "stop" }
+    if GuideSameCell(rest.pending, cell) then return { rested: rest.rested, pending: rest.pending, show: false, timer: "" }
+    return { rested: rest.rested, pending: { channelId: cell.channelId, cellStartMs: cell.cellStartMs }, show: false, timer: "start" }
+end function

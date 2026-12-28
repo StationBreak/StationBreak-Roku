@@ -54,6 +54,10 @@ sub init()
     m.bandFlag = m.top.findNode("bandFlag")
     m.bandTimer = m.top.findNode("bandTimer")
     m.bandTimer.observeField("fire", "onBandMeasure")
+    m.restTimer = m.top.findNode("restTimer")
+    m.restTimer.observeField("fire", "onRested")
+    m.rest = { rested: invalid, pending: invalid }
+    m.restOverview = ""
     m.channelMark = m.top.findNode("channelMark")
     m.clock = m.top.findNode("clock")
     m.detailTitle = m.top.findNode("detailTitle")
@@ -215,6 +219,7 @@ sub onOpen()
             m.state = GuideStateOpen(m.top.model, m.top.playingChannelId, currentNowMs())
         end if
         m.top.returning = false
+        m.rest = { rested: invalid, pending: invalid }
         m.seenNowMs = currentNowMs()
         ' The first visit's note (the scene sets the field before it opens the guide): it stands in the panel's place until the first key press.
         m.firstVisitNote = m.top.firstVisit
@@ -224,6 +229,7 @@ sub onOpen()
     else
         m.top.visible = false
         stopReset()
+        m.restTimer.control = "stop"
         m.state = invalid
         m.firstVisitNote = false
     end if
@@ -536,7 +542,7 @@ sub render()
     m.timeStart.text = details.timeStart
     m.timeLeft.text = details.timeLeft
     m.timeEnd.text = details.timeEnd
-    m.detailOverview.text = details.overview
+    showOverview(state, details.overview)
     m.menuScrim.visible = state.onMenu
     m.menuSheet.visible = state.onMenu
     m.menuEdge.visible = state.onMenu
@@ -905,6 +911,24 @@ sub showBandFlag(band as dynamic)
     m.channelLine.width = 0
     placeBandFlag(false)
     m.bandTimer.control = "start"
+end sub
+
+' The description waits until the focus rests on a programme: a held key moves too fast to read one. The channel box does not wait.
+sub showOverview(state as object, overview as string)
+    cell = invalid
+    if not GuideIsOnChannel(state) and not m.firstVisitNote then cell = state.focus
+    m.rest = GuideRestOn(m.rest, cell)
+    m.restOverview = overview
+    if m.rest.timer <> "" then m.restTimer.control = "stop"
+    if m.rest.timer = "start" then m.restTimer.control = "start"
+    m.detailOverview.text = ""
+    if m.rest.show then m.detailOverview.text = overview
+end sub
+
+sub onRested()
+    if m.state = invalid then return
+    m.rest = { rested: m.rest.pending, pending: invalid }
+    m.detailOverview.text = m.restOverview
 end sub
 
 sub onBandMeasure()

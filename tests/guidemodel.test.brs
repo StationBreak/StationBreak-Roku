@@ -517,6 +517,16 @@ sub main()
     check("live back: press, repeats, release, then a new press", log = "assra")
 
     ' Hints say what the keys do, so the exit is never a surprise.
+    ' The description waits until the focus rests on a programme (Fire: restedOn).
+    first = { channelId: "synthetic-channel-1", cellStartMs: 1000 }
+    second = { channelId: "synthetic-channel-1", cellStartMs: 2000 }
+    onFirst = GuideRestOn({ rested: invalid, pending: invalid }, first)
+    again = GuideRestOn(onFirst, first)
+    check("rest: a new cell hides its description and starts the wait, which a redraw does not restart", not onFirst.show and onFirst.timer = "start" and not again.show and again.timer = "")
+    rested = { rested: onFirst.pending, pending: invalid }
+    moved2 = GuideRestOn(rested, second)
+    check("rest: a rested cell shows at once, and coming back to it cancels the other's wait", GuideRestOn(rested, first).show and moved2.timer = "start" and GuideRestOn(moved2, first).show and GuideRestOn(moved2, first).timer = "stop")
+    check("rest: the channel box never waits", GuideRestOn(moved2, invalid).show and GuideRestOn(moved2, invalid).rested = invalid)
     check("hint: away from the playing cell", GuideHints(demoModel, moved.state, "synthetic-channel-3", demoNow).back = "Back  To what's playing")
     check("hint: on the playing cell Back opens the menu (Fire: guide_hint_open_menu)", GuideHints(demoModel, state, "synthetic-channel-3", demoNow).back = "Back  Open the menu")
     ' Fire's back hints (GuideHints.kt backHintOf, strings guide_hint_*): "To what's playing" away from the playing cell, "Open the menu" on it, "Exit live TV" from the menu, "Back to programmes" from the channel column (Fire's key cap is the right arrow: Right or Back).
