@@ -315,6 +315,25 @@ sub brokenCollectionTests()
     check("broken collection: an expired sign-in still ends the walk", failedWith(walk(sessionOf()), "SessionExpired"))
 end sub
 
+' One series the server cannot return, as Fire's HiddenSeries: it does not stop the others or the library.
+sub brokenSeriesTests()
+    one = {}
+    one[id32("7")] = "{`Id`:`" + id32("7") + "`,`Name`:`H`,`Type`:`Series`}"
+    world([{ id: LIB1(), items: [itemJson(numId("1", 1), "Episode", ",`SeriesId`:`" + id32("7") + "`")], series: [] }], [], one)
+    m.changed = []
+    whole = walk(sessionOf())
+    for each code in [500, 403]
+        m.fail["Items/" + id32("7") + "||"] = status(code)
+        r = walk(sessionOf())
+        check("broken series: " + stri(code) + " leaves it out and finishes", r.kind = "done" and r.snapshot.series.count() = 0)
+        r = walkDelta(whole.raw)
+        check("broken series: " + stri(code) + " on a refresh keeps what was kept", r.kind = "done" and sameSnapshot(r, whole))
+    end for
+    m.fail["Items/" + id32("7") + "||"] = status(401)
+    check("broken series: an expired sign-in still ends the walk", failedWith(walk(sessionOf()), "SessionExpired"))
+    m.fail = {}
+end sub
+
 ' A refresh does not drop a kept collection on one listing's word, as Fire's CollectionPass.
 sub missingLibraryTests()
     show = "{`Id`:`" + id32("5") + "`,`Name`:`S`,`Type`:`Series`}"
@@ -842,6 +861,7 @@ sub main()
     hostile[id32("7")] = "{`Id`:`" + id32("9") + "`,`Name`:`H`,`Type`:`Series`}"
     world([{ id: LIB1(), items: [itemJson(numId("1", 1), "Episode", ",`SeriesId`:`" + id32("7") + "`")], series: [] }], [], hostile)
     check("a series answered for another id fails NotJellyfin", failedWith(walk(sessionOf()), "NotJellyfin"))
+    brokenSeriesTests()
     ' ---- One series listed by two libraries ----
     world([{ id: LIB1(), items: [], series: ["{`Id`:`" + id32("5") + "`,`Name`:`S`}"] }, { id: LIB2(), items: [], series: ["{`Id`:`" + id32("5") + "`,`Name`:`S`}"] }], [], {})
     shared = walk(sessionOf())
