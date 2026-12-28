@@ -720,7 +720,9 @@ sub refreshTests()
     capped = walk(sessionOf())
     check("walk: series only episodes name are read by id up to the cap", capped.kind = "done" and capped.snapshot.series.count() = JfSnapshotHiddenLookups())
     r = walkDelta(capped.raw)
-    check("refresh: more series to read by id than the cap asks for the full walk", r.kind = "rewalk")
+    check("refresh: past the cap the one never read is read and one already held waits, with no full walk", r.kind = "done" and r.snapshot.series.count() = 201)
+    again = walkDelta(r.raw)
+    check("refresh: and all of them stay on the next one", again.kind = "done" and again.snapshot.series.count() = 201)
 end sub
 
 sub world(libs as object, boxes as object, hidden as object)
