@@ -74,6 +74,19 @@ sub main()
     none = DraftPreviewOf(draftOf([{ kind: "genre", key: "No such genre", label: "No such genre" }]), snapshot, catalog, nowMs, -300, 650, target)
     check("a genre nothing has fits nothing", none.state = "nothingFits")
 
+    ' Extras are not previewed (ExtrasFilter.bs): a half-minute copy of every item changes nothing.
+    padded = {}
+    padded.append(snapshot)
+    padded.items = []
+    padded.items.append(snapshot.items)
+    for each item in snapshot.items
+        extra = {}
+        extra.append(item)
+        extra.id = "e" + Mid(item.id, 2)
+        extra.runtimeMs = 30000#
+        padded.items.push(extra)
+    end for
+    check("a clip under a minute is not counted", DraftPreviewOf(drama, padded, catalog, nowMs, -300, 650, target).count = shown.count)
     kept = ChannelDraftWith(drama, { kept: { sources: [] } })
     check("kept settings with no rules to read them from are unavailable", DraftPreviewOf(kept, snapshot, catalog, nowMs, -300, 650, target).state = "unavailable")
     request = { seq: 4, draft: drama, number: 650, target: target, nowSeconds: 1762658220, utcOffsetMinutes: -300 }

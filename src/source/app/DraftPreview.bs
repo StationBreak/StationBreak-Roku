@@ -3,7 +3,7 @@
 ' What a channel being built would air (#67), ported from ChannelPreviews.kt at Fire v1.0.0: the draft's own rules on a
 ' channel of its own, through the same functions the lineup airs a viewer's channel with (LineupFromSnapshotCustom), so the
 ' preview and the channel agree. Nothing is saved.
-' Needs LineupFromSnapshot.bs and DraftRules.bs. LineupTask runs it, since only it holds the snapshot.
+' Needs LineupFromSnapshot.bs, ExtrasFilter.bs and DraftRules.bs. LineupTask runs it, since only it holds the snapshot.
 
 ' How many items a preview lists, and how many days it looks through for them.
 function DraftPreviewNext() as integer
@@ -21,6 +21,7 @@ end function
 '   { state: "unavailable" }       it could not be worked out, which is not the same
 function DraftPreviewOf(draft as object, snapshot as object, catalog as object, nowMs as double, utcOffsetMinutes as integer, number as integer, target as object) as object
     unavailable = { state: "unavailable" }
+    snapshot = ExtrasFiltered(snapshot)
     rules = DraftRulesFor(draft, utcOffsetMinutes, target, false)
     if rules = invalid
         return unavailable

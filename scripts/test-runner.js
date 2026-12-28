@@ -306,6 +306,43 @@ section("4c rules vocabulary", () => {
   }
 });
 
+// 4ex. The extras filter (ExtrasFilter.bs), with the cases of Fire's ExtrasFilterTest.kt.
+section("4ex extras filter", () => {
+  try {
+    const out = execFileSync(
+      path.join(root, "node_modules", ".bin", "brs"),
+      [
+        ...["StrictJson", "NameFold", "ExtrasFilter"].map((name) =>
+          path.join(
+            root,
+            "out",
+            ".roku-deploy-staging",
+            "source",
+            "core",
+            `${name}.brs`,
+          ),
+        ),
+        path.join(root, "tests", "extrasfilter.test.brs"),
+      ],
+      { cwd: root, encoding: "utf-8" },
+    );
+    const done = /DONE\s+(\d+) checks,\s+(\d+) failed/.exec(out);
+    const ran = done !== null ? Number(done[1]) : 0;
+    const ok = done !== null && Number(done[2]) === 0 && ran >= 40;
+    record(
+      "extras filter",
+      ok,
+      ok ? "" : `ran ${ran}: ${out.trim().slice(0, 2000)}`,
+    );
+  } catch (e) {
+    record(
+      "extras filter",
+      false,
+      `${e.stdout ?? ""}${e.message}`.slice(0, 2000),
+    );
+  }
+});
+
 // 4d. The name fold and studio-name cleaning, run headlessly (it uses StrictJsonJoin from the strict JSON reader).
 section("4d name fold", () => {
   try {
@@ -2180,6 +2217,7 @@ section("4r lineup from snapshot", () => {
       staged("core", "ReIdMatch"),
       staged("app", "KeptDays"),
       staged("platform", "SnapshotCacheFile"),
+      staged("core", "ExtrasFilter"),
       staged("app", "LineupFromSnapshot"),
       staged("ui", "ChannelMarks"),
       staged("ui", "GuideModel"),
@@ -2266,6 +2304,7 @@ section("4n15 draft preview", () => {
       staged("app", "ViewerChoices"),
       staged("app", "StandInPool"),
       staged("jellyfin", "JfDebug"),
+      staged("core", "ExtrasFilter"),
       staged("app", "LineupFromSnapshot"),
       staged("ui", "ChannelMarks"),
       staged("ui", "GuideModel"),
@@ -2285,7 +2324,7 @@ section("4n15 draft preview", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 23 &&
+      ran >= 24 &&
       !out.includes("FAIL");
     record(
       "draft preview",
