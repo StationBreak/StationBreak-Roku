@@ -902,6 +902,19 @@ sub ChannelsTestKeys(catalog as object)
     ChannelsCheckText(ChannelsKey(onNew, "up", ctx).screen.focus, "new", "and stays at the top")
     ChannelsCheckText(ChannelsKey(onNew, "down", ctx).screen.focus, kidId, "down goes back to the first row")
     ChannelsCheckList(ChannelsTestEffectKinds(ChannelsKey(onNew, "OK", ctx).effects), ["new"], "OK on it opens the builder")
+    ' Fire's "Use my collections" switch heads the list, above New channel; OK flips it and asks for it to be saved
+    switching = ChannelsScreenCopy(adding)
+    switching.household = true
+    onSwitch = ChannelsKey(ChannelsKey(switching, "up", ctx).screen, "up", ctx).screen
+    ChannelsCheckText(onSwitch.focus, "household", "up from New channel is the switch")
+    ChannelsCheckText(ChannelsKey(onSwitch, "up", ctx).screen.focus, "household", "and stays at the top")
+    ChannelsCheckText(ChannelsKey(onSwitch, "down", ctx).screen.focus, "new", "down goes back to New channel")
+    flipped = ChannelsKey(onSwitch, "OK", ctx)
+    ChannelsCheckList(ChannelsTestEffectKinds(flipped.effects), ["household"], "OK asks for the flag to be saved")
+    ChannelsCheckText(ChannelsHouseholdEntry(flipped.screen.household).text, "Use my collections: Off", "and the line says Off")
+    ChannelsCheckText(ChannelsHouseholdEntry(flipped.effects[0].on).text, "Use my collections: Off", "the value saved is the new one")
+    switching.canAdd = false
+    ChannelsCheckText(ChannelsKey(switching, "up", ctx).screen.focus, "household", "with no New channel row, up from the first row is the switch")
     screen = ChannelsKey(screen, "down", ctx).screen
     ChannelsCheckText(screen.focus, screen.rows[1].id, "down moves to the next row")
     for hop = 1 to screen.rows.count()
