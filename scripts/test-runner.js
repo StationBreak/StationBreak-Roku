@@ -3959,6 +3959,68 @@ section("4zl15 switch user", () => {
   );
 });
 
+// 395. Test gaps: a role's Font node, the two task shells and MainScene's beacons, each run.
+section("4zl16 font node", () => {
+  runSetupBrs(
+    "font node",
+    (staging) => [
+      path.join(staging, "source", "ui", "BrandFonts.brs"),
+      path.join(staging, "source", "platform", "FontNode.brs"),
+      path.join(root, "tests", "fontnode.test.brs"),
+    ],
+    (ran) => ran === 2,
+  );
+});
+
+section("4zl17 task shells", () => {
+  runSetupBrs(
+    "task shells",
+    (staging) => {
+      // Both scripts have an init, so one program takes them without it.
+      const cut = ["JellyfinTask", "ReportTask"].map((name) =>
+        fs
+          .readFileSync(
+            path.join(staging, "components", `${name}.brs`),
+            "utf-8",
+          )
+          .replace(/^sub init\(\)[\s\S]*?^end sub$/m, ""),
+      );
+      return [
+        writeCut("tasks.scripts.brs", cut.join("\n")),
+        path.join(root, "tests", "tasks.test.brs"),
+      ];
+    },
+    (ran) => ran === 8,
+  );
+});
+
+section("4zl18 main scene beacons", () => {
+  runSetupBrs(
+    "main scene beacons",
+    (staging) => {
+      const source = fs.readFileSync(
+        path.join(staging, "components", "MainScene.brs"),
+        "utf-8",
+      );
+      const cut = ["onAsking", "endDialogBeacon", "onLiveRendered"].map(
+        (name) =>
+          source.match(
+            new RegExp(
+              `^(sub|function) ${name}\\([\\s\\S]*?^end (sub|function)$`,
+              "m",
+            ),
+          )[0],
+      );
+      return [
+        writeCut("mainbeacons.scene.brs", cut.join("\n\n")),
+        path.join(staging, "source", "app", "DialogBeacon.brs"),
+        path.join(root, "tests", "mainbeacons.test.brs"),
+      ];
+    },
+    (ran) => ran === 5,
+  );
+});
+
 // 262c. The first sync's cheer, run: cut from the compiled LiveScene.
 section("4zl13 first sync cheer", () => {
   runSetupBrs(
@@ -10548,6 +10610,9 @@ const sectionWeights = {
   "4zd last channel": 1,
   "4zk kept library": 1,
   "4zl stan screens": 1,
+  "4zl16 font node": 1,
+  "4zl17 task shells": 1,
+  "4zl18 main scene beacons": 1,
   "4zm signed in copy": 1,
   "4zm2 quick connect copy": 1,
   "4zn server found copy": 1,
