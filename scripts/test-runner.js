@@ -4190,6 +4190,15 @@ section("4zl6 stan host wake", () => {
   );
 });
 
+// 262. The Quick Connect screen's words (Fire's quick_connect_*): ui/QuickConnectCopy.bs, pure.
+jellyfinSection(
+  "4zm2 quick connect copy",
+  "quick connect copy",
+  ["ui/QuickConnectCopy"],
+  "quickconnectcopy.test.brs",
+  5,
+);
+
 // 262. The Signed-in screen's words (Fire's signed_in_*): ui/SignedInCopy.bs, pure.
 jellyfinSection(
   "4zm signed in copy",
