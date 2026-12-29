@@ -215,44 +215,18 @@ end function
 ' order. A `keepKey` that is not an account's library key ("" included) lists NOTHING: "keep nothing" is not expressible here, so no caller can evict every
 ' account's value by passing an empty key by mistake. The ONE list of "other accounts' library values", for both evict paths. A key that is not an account's library key is never in it.
 function LibraryChoiceOtherKeys(section as object, keepKey as string) as object
-    out = []
-    if not LibraryChoiceKeyOk(keepKey)
-        return out
-    end if
-    for each key in section.GetKeyList()
-        if LibraryChoiceKeyOk(key) and key <> keepKey
-            out.push(key)
-        end if
-    end for
-    return out
-end function
-
-' Deletes `key` and flushes. A refused flush puts the value back, so a later flush does not delete what the caller was told is still there (#187).
-function LibraryChoiceDeleteFlushed(section as object, key as string) as boolean
-    had = section.Exists(key)
-    before = section.Read(key)
-    section.Delete(key)
-    if section.Flush() then return true
-    if had then section.Write(key, before)
-    return false
+    return AccountOtherKeys(section, LibraryChoiceKeyPrefix(), keepKey)
 end function
 
 ' RegistryBudget's evict for a library choice: deletes ONE other account's value (not `keepKey`'s), the FIRST key the section lists, which is arbitrary (no
 ' recency is kept: a lost value only means that account sees the picker again), and says whether it did and flushed.
 function LibraryChoiceEvictOther(section as object, keepKey as string) as boolean
-    for each key in LibraryChoiceOtherKeys(section, keepKey)
-        return LibraryChoiceDeleteFlushed(section, key)
-    end for
-    return false
+    return AccountEvictOther(section, LibraryChoiceKeyPrefix(), keepKey)
 end function
 
 ' RegistryBudget's evictable: the bytes of the other accounts' library values.
 function LibraryChoiceEvictable(section as object, keepKey as string) as integer
-    total = 0
-    for each key in LibraryChoiceOtherKeys(section, keepKey)
-        total = total + len(key) + len(section.Read(key))
-    end for
-    return total
+    return AccountEvictable(section, LibraryChoiceKeyPrefix(), keepKey)
 end function
 
 ' Forgets the account's library choice (a NEW sign-in, Switch user): LibraryChoiceCleared(), LibraryChoiceInvalid() (the account is not canonical) or
@@ -262,7 +236,7 @@ function LibraryChoiceClear(section as object, serverId as dynamic, userId as dy
     if key = invalid
         return LibraryChoiceInvalid()
     end if
-    if not LibraryChoiceDeleteFlushed(section, key)
+    if not AccountDeleteFlushed(section, key)
         return LibraryChoiceFailed()
     end if
     return LibraryChoiceCleared()
