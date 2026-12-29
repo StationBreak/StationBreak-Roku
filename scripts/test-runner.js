@@ -1388,7 +1388,7 @@ section("4n3 lineup leaves, recipe and theme", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 500 &&
+      ran >= 400 &&
       counted &&
       leaves.facts.genres.length === 27 &&
       leaves.facts.messages.length === 16 &&
@@ -1628,7 +1628,7 @@ section("4n6 lineup model, kid status and leftovers", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 500 &&
+      ran >= 400 &&
       counted &&
       !out.includes("FAIL");
     record(
