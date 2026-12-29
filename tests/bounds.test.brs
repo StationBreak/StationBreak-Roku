@@ -217,6 +217,45 @@ sub floorTests(catalog as object)
     is("the floor number", ChannelFloorOf(starter("teen", 70), catalog), 67)
 end sub
 
+' RetiredKidHoldTest.kt and BandCapTest.kt: a retired recipe's channel is stored as custom and stays held by its ID's key and its number.
+sub retiredHoldTests(catalog as object)
+    for each number in [20, 44, 72, 150]
+        channel = retired("lights-out", number, "PG")
+        is("a retired kid channel at " + number.toStr() + " is kid", KidStatusIsKidChannel(channel, catalog), true)
+        is("and kids-only at " + number.toStr(), KidStatusBasePolicyOf(channel, catalog), "kidsOnly")
+    end for
+    odds = chan("leftovers:lights-out", 150, { kind: "custom", rules: rulesWith(invalid, false) })
+    is("a kid-keyed leftovers ID is kid when stored as custom", KidStatusBasePolicyOf(odds, catalog), "kidsOnly")
+    for each number in [150, 640]
+        for each stored in [invalid, "R", "TV-MA"]
+            is("a former kid key now family keeps PG at " + number.toStr(), ChannelCeilingOf(retired("once-upon", number, stored), catalog), "PG")
+        end for
+    end for
+    viewer = custom(150, "R", false)
+    for each channel in [retired("western", 150, "R"), viewer]
+        is("a grown-up key and a viewer's channel keep their ceiling", ChannelCeilingOf(channel, catalog), "R")
+    end for
+    is("a retired grown-up recipe stays custom", KidStatusBasePolicyOf(retired("western", 150, invalid), catalog), "custom")
+    is("the key of a retired channel is read from its ID", KidStatusRecipeKeyOf(retired("lights-out", 150, invalid)), "lights-out")
+    is("and of retired leftovers", KidStatusRecipeKeyOf(chan("leftovers:odds", 150, { kind: "custom", rules: rulesWith(invalid, false) })), "odds")
+    is("a viewer's channel has none", KidStatusRecipeKeyOf(viewer), invalid)
+    for each prefix in ["starter:old-grown-up", "leftovers:old-odds"]
+        old = chan(prefix, 50, { kind: "custom", rules: rulesWith(invalid, false) })
+        is(prefix + " in the family band", ChannelCeilingOf(old, catalog), "PG")
+        old.source.rules = rulesWith("R", false)
+        is(prefix + " above the family cap", ChannelCeilingOf(old, catalog), "PG")
+        old.defaultNumber = 80
+        old.source.rules = rulesWith(invalid, false)
+        is(prefix + " in the teen band", ChannelCeilingOf(old, catalog), "TV-14")
+        old.source.rules = rulesWith("G", false)
+        is(prefix + " below the cap", ChannelCeilingOf(old, catalog), "G")
+        old.defaultNumber = 150
+        old.source.rules = rulesWith(invalid, false)
+        is(prefix + " outside the bands", ChannelCeilingOf(old, catalog), invalid)
+    end for
+    is("a viewer's own channel has no hidden cap", ChannelCeilingOf(custom(50, invalid, false), catalog), invalid)
+end sub
+
 ' After Hours takes every explicit title as matched, and drops the kids tier.
 sub explicitOnlyTests()
     library = "000000000000000000000000000000a0"
@@ -256,6 +295,7 @@ sub main()
     kidStatusTests(catalog)
     ceilingTests(catalog)
     floorTests(catalog)
+    retiredHoldTests(catalog)
     explicitOnlyTests()
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub
