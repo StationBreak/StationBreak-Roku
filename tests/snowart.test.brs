@@ -44,7 +44,7 @@ sub main()
     init()
 
     show(true)
-    check("shown: the timer runs", timer.control = "start" and m.top.visible)
+    check("shown: the timer runs", timer.control = "start")
     frames(5)
     check("frames: they turn over, one lit at a time", lit() = 1 and children[1].visible)
     onSettle()

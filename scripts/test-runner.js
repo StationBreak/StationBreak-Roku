@@ -4120,7 +4120,6 @@ section("4zl11 server unreachable", () => {
   );
 });
 
-// 261. StanArt's sign-off and clock, run: the compiled component script with its nodes stood in for.
 // 361. The snow on a channel change, run: it shows for Fire's least time, then goes when the picture is ready.
 section("4zl11 snow least time", () => {
   runSetupBrs(
@@ -4133,6 +4132,7 @@ section("4zl11 snow least time", () => {
   );
 });
 
+// 261. StanArt's sign-off and clock, run: the compiled component script with its nodes stood in for.
 section("4zl10 stand-by clock", () => {
   runSetupBrs(
     "stand-by clock",
