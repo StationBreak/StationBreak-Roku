@@ -1,6 +1,8 @@
 ' Fire's ExplicitPoolTest.kt and SyntheticAdultSlice.kt (rating safety): where an invented adult slice may air, through the shipped recipes, their policies
 ' and the leftovers pools. An Explicit title on After Hours alone; an Adult title on no Family or Teen pool and in none of Odds & Ends 33, 66 and 99; a
-' title with no metadata out of Odds & Ends 199 but on a grown-up channel whose sources match it. Every title is made up.
+' title with no metadata out of Odds & Ends 199 but on a grown-up channel whose sources match it. Every title of the slice is made up.
+' Then Fire's never-in-kids list (NeverInKids.kt, RatingSafetyLeakTest.kt): real titles as metadata only, each also with its rating, genres and tags
+' removed, none of which may reach a kids or family tier or a kid channel.
 
 sub check(name as string, ok as boolean)
     m.total = m.total + 1
@@ -228,11 +230,88 @@ sub missingSeriesTests(catalog as object)
     check("a custom channel keeps no hidden filter", broad(snapshot, invalid, "custom").count() = 2)
 end sub
 
+function neverInKids(stripped as boolean) as object
+    ' title, rating, tags, genres, studios, whether it is a series.
+    rows = [
+        ["Devil Hunter Yohko", "NR", ["nudity", "demon"], ["Animation", "Action"], ["Madhouse"], false],
+        ["Perfect Blue", "R", ["stalker", "nudity"], ["Animation", "Thriller"], ["Madhouse"], false],
+        ["Akira", "R", ["gore", "cyberpunk"], ["Animation", "Science Fiction"], ["TMS"], false],
+        ["Fritz the Cat", "X", ["adult animation", "sex"], ["Animation", "Comedy"], [], false],
+        ["Elfen Lied", "TV-MA", ["gore", "nudity"], ["Animation", "Horror"], ["Arms"], true],
+        ["Berserk", "TV-MA", ["gore", "dark fantasy"], ["Animation", "Action"], ["OLM"], true],
+        ["Sleepers", "R", ["kids", "revenge"], ["Crime", "Drama"], [], false],
+        ["La Blue Girl", invalid, ["hentai"], ["Animation", "Fantasy"], [], false],
+        ["Grave of the Fireflies", "NR", ["orphan"], ["Animation", "Drama", "War"], ["Studio Ghibli"], false],
+        ["Nausicaa of the Valley of the Wind", "PG", ["nudity"], ["Animation", "Adventure"], ["Topcraft"], false]
+    ]
+    items = []
+    series = []
+    titles = {}
+    n = 36864
+    for each row in rows
+        rating = row[1]
+        tags = row[2]
+        genres = row[3]
+        if stripped
+            rating = invalid
+            tags = []
+            genres = []
+        end if
+        item = movieOf(n, rating, genres, tags)
+        if row[5]
+            show = { id: idAt(n), genres: genres, tags: tags, studios: row[4] }
+            if rating <> invalid then show.officialRating = rating
+            series.push(show)
+            item = episodeOf(n + 1, idAt(n), rating, [], [])
+            n = n + 1
+        else
+            item.studios = row[4]
+        end if
+        items.push(item)
+        titles[item.id] = row[0]
+        n = n + 1
+    end for
+    return { snapshot: TestSnapshotOf(items, series, []), titles: titles }
+end function
+
+sub neverInKidsTests()
+    hold = KidHoldNew()
+    ladder = RatingLadder()
+    ceilings = [invalid]
+    for i = 1 to ladder.count() - 1 step 3
+        ceilings.push(ladder[i])
+    end for
+    for each stripped in [false, true]
+        set = neverInKids(stripped)
+        label = ""
+        if stripped then label = " (stripped)"
+        check("the list is all there" + label, set.snapshot.items.count() = 10)
+        for each entry in set.snapshot.items
+            title = set.titles[entry.id] + label
+            series = invalid
+            if entry.seriesId <> invalid then series = set.snapshot.series.lookup(entry.seriesId)
+            expected = "adult"
+            if not stripped and (set.titles[entry.id] = "Fritz the Cat" or set.titles[entry.id] = "La Blue Girl") then expected = "explicit"
+            tier = KidHoldTierOf(hold, entry, series)
+            check(title + " is " + expected + ": " + tier, tier = expected)
+            check(title + " is not admitted to a kid channel", not KidHoldAdmits(hold, entry, series))
+        end for
+        for each ceiling in ceilings
+            pool = broad(set.snapshot, ceiling, "kidsOnly")
+            check("a kid channel airs none of them" + label + ": " + common(pool, set.titles), pool.count() = 0)
+        end for
+    end for
+    sleepers = movieOf(1, invalid, ["Crime", "Drama"], ["kids", "revenge"])
+    entry = TestSnapshotOf([sleepers], [], []).items[0]
+    check("the kids keyword alone admits nothing", not KidHoldAdmits(hold, entry, invalid))
+end sub
+
 sub main()
     m.total = 0
     m.failed = 0
     catalog = StarterCatalog().value
     poolTests(theSlice(), catalog)
     missingSeriesTests(catalog)
+    neverInKidsTests()
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

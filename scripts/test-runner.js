@@ -1686,7 +1686,7 @@ section("4n6b channel bounds", () => {
   }
 });
 
-// 4n6c. Where an invented adult slice may air (Fire's ExplicitPoolTest.kt), through the shipped recipes and the leftovers pools.
+// 4n6c. Where an invented adult slice may air (Fire's ExplicitPoolTest.kt), through the shipped recipes and the leftovers pools; then its never-in-kids list.
 section("4n6c explicit pool", () => {
   try {
     const staging = path.join(
@@ -1714,7 +1714,7 @@ section("4n6c explicit pool", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 400 &&
+      ran >= 500 &&
       !out.includes("FAIL");
     record("explicit pool", ok, ok ? "" : out.trim().slice(0, 4000));
     console.log(`     explicit pool: ${ran} checks`);
@@ -10600,7 +10600,7 @@ const sectionWeights = {
   "4n9c rating tables": 2,
   "4n9d rating map": 2,
   "4n9e rating tiers": 84,
-  "4n6c explicit pool": 280,
+  "4n6c explicit pool": 310,
   "4n6b channel bounds": 3,
   "4zc4 stand-in run": 1,
   "4zc5 stand-in scene hooks": 1,
