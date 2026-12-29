@@ -189,6 +189,12 @@ function MarkMonoUri(colourUri as string) as string
     return Left(colourUri, Len(colourUri) - Len("_64dp.png")) + "_mono_64dp.png"
 end function
 
+' The render a mark shows: the colour one as it is, or its mono twin when a tint is to colour it.
+function MarkShownUri(colourUri as string, tint as string) as string
+    if tint = "" then return colourUri
+    return MarkMonoUri(colourUri)
+end function
+
 ' ---- the mark key of a channel (LineupViews.kt ChannelSource.recipeKey()) ----
 
 ' The recipe key of a starter or leftovers channel (its logo's name), invalid for any other (a custom channel, one the app cannot read, no channel). A lineup channel has its `source`; a channel the lineup

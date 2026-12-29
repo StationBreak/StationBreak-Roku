@@ -9246,15 +9246,14 @@ section("6q component script closure", () => {
       );
       return (
         noUriElsewhere &&
-        /m\.logo\.uri = uri/.test(mark) &&
         /else\s+m\.logo\.uri = ""/.test(mark) &&
         /uri = MarkUriOf\(m\.index, m\.top\.markKey\)/.test(mark) &&
         // Light: the mono render, tinted, on every mark the guide and Channels own (the banner stays Dark).
-        /if m\.top\.tint <> "" then uri = MarkMonoUri\(uri\)/.test(mark) &&
+        /m\.logo\.uri = MarkShownUri\(uri, m\.top\.tint\)/.test(mark) &&
         // What onTint needs on a reused node: the render it came from, and the way back to no tint.
         /m\.uri = uri/.test(mark) &&
         /m\.logo\.blendColor = m\.noTint/.test(mark) &&
-        /m\.logo\.blendColor = m\.top\.tint\s+if uri <> invalid then uri = MarkMonoUri\(uri\)/.test(
+        /if m\.uri <> invalid then m\.logo\.uri = MarkShownUri\(m\.uri, m\.top\.tint\)/.test(
           mark,
         ) &&
         (guide.match(/\.tint = BrandMarkTint\(m\.theme\)/g) || []).length ===
