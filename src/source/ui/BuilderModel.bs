@@ -1013,6 +1013,8 @@ sub BuilderViewSources(view as object, screen as object, ctx as object)
             if BuilderTicked(BuilderChosen(screen), BuilderSource(screen.tab, entries[i]))
                 value = "Selected"
                 if screen.leavingOut then value = "Left out"
+            else if BuilderEntryIsLive(screen.tab, entries[i])
+                value = "Updates itself"
             else if entries[i].lookup("year") <> invalid
                 value = entries[i].year.toStr()
             end if
@@ -1033,6 +1035,11 @@ sub BuilderViewSources(view as object, screen as object, ctx as object)
         view.note = "Choose at least one source to continue."
     end if
 end sub
+
+' Whether a picker entry follows the library as it changes (Fire's PickerRow.live, builder_live): everything but a picked film.
+function BuilderEntryIsLive(tabName as string, entry as object) as boolean
+    return tabName <> "titles" or RulesStrEq(entry.lookup("kind"), "show")
+end function
 
 ' The rows drawn of `count` with the focus on `at`.
 function BuilderWindow(count as integer, at as integer) as object
