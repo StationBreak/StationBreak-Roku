@@ -20,16 +20,17 @@ sub main()
     for each row in reasonRows
         check("key reason for handled=" + row[0].toStr() + " guide=" + row[1].toStr() + " channels=" + row[2].toStr() + " is " + row[3], JfDebugKeyReason(row[0], row[1], row[2]) = row[3])
     end for
-    ' The exact console lines the debug build prints (JfDebugTrace returns its line in every build).
-    check("the key line reads: scene:key:back kind=unhandledPicture", JfDebugTrace("scene:key:" + JfDebugWord(JfDebugKeyWord("back")), { reason: JfDebugWord(JfDebugKeyReason(false, false, false)) }, 0) = "[sb-debug] call stage=scene:key:back kind=unhandledPicture http=0")
-    check("a typed character never reaches the line: scene:key:other", JfDebugTrace("scene:key:" + JfDebugWord(JfDebugKeyWord("Lit_A")), { reason: JfDebugWord(JfDebugKeyReason(true, false, false)) }, 0) = "[sb-debug] call stage=scene:key:other kind=handledPicture http=0")
-    check("the guide action line reads: guide:action:exit", JfDebugTrace("guide:action:" + JfDebugWord("exit"), invalid, 0) = "[sb-debug] call stage=guide:action:exit kind=- http=0")
-    check("the update finish line reads: update:finish:failed kind=librariesGone", JfDebugTrace("update:finish:" + JfDebugWord("failed"), { reason: JfDebugWord("librariesGone") }, 0) = "[sb-debug] call stage=update:finish:failed kind=librariesGone http=0")
+    ' The exact console lines the debug build prints (JfDebugLine is what JfDebugTrace prints).
+    check("the key line reads: scene:key:back kind=unhandledPicture", JfDebugLine("scene:key:" + JfDebugWord(JfDebugKeyWord("back")), { reason: JfDebugWord(JfDebugKeyReason(false, false, false)) }, 0) = "[sb-debug] call stage=scene:key:back kind=unhandledPicture http=0")
+    check("a typed character never reaches the line: scene:key:other", JfDebugLine("scene:key:" + JfDebugWord(JfDebugKeyWord("Lit_A")), { reason: JfDebugWord(JfDebugKeyReason(true, false, false)) }, 0) = "[sb-debug] call stage=scene:key:other kind=handledPicture http=0")
+    check("the guide action line reads: guide:action:exit", JfDebugLine("guide:action:" + JfDebugWord("exit"), invalid, 0) = "[sb-debug] call stage=guide:action:exit kind=- http=0")
+    check("the update finish line reads: update:finish:failed kind=librariesGone", JfDebugLine("update:finish:" + JfDebugWord("failed"), { reason: JfDebugWord("librariesGone") }, 0) = "[sb-debug] call stage=update:finish:failed kind=librariesGone http=0")
     check("a word that is not plain letters and digits prints as ? (a failure text with a space or a hyphen)", JfDebugWord("a b") = "?" and JfDebugWord("abc-def") = "?")
     ' The trace subs are empty in this (non-debug) build: they return and print nothing.
     JfDebugKey("back", false, true, false)
     JfDebugGuideAction("exit")
     JfDebugUpdateFinish("failed", "librariesGone")
     check("the trace subs run without printing or failing in a release build", true)
+    check("a default build builds no line", JfDebugTrace("guide:action:exit", invalid, 0) = "")
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub
