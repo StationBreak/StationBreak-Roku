@@ -1115,6 +1115,18 @@ sub main()
     bareState = GuideStateOpen(bare, "synthetic-channel-3", demoNow)
     check("an empty model opens with no row", bare.rows.count() = 0)
     check("OK and the arrows do nothing on it", GuideStateKey(bare, bareState, "OK", "synthetic-channel-3", demoNow).action.kind = "none" and GuideStateKey(bare, bareState, "up", "synthetic-channel-3", demoNow).action.kind = "none" and GuideStateKey(bare, bareState, "right", "synthetic-channel-3", demoNow).action.kind = "none")
+    ' A watched channel that left the lineup (Fire's departure).
+    left = [{ id: "a", number: 3 }, { id: "b", number: 7 }]
+    check("neighbour: the next higher number", GuideNeighbourOf(left, 5).id = "b")
+    check("neighbour: else the next lower, not the lowest", GuideNeighbourOf(left, 9).id = "b")
+    check("neighbour: none with nothing left", GuideNeighbourOf([], 9) = invalid)
+    check("a listed channel is found", GuideListsChannel(left, "a") and not GuideListsChannel(left, "c"))
+    gone = { id: "c", shown: false }
+    onAir = { channelId: "c", blockEndMs: 5000# }
+    check("departure: another channel is not held", GuideDepartStep(gone, "a", onAir, 1000#) = "none" and GuideDepartStep(invalid, "c", onAir, 1000#) = "none")
+    check("departure: its show plays out", GuideDepartStep(gone, "c", onAir, 4999#) = "none")
+    check("departure: then the card", GuideDepartStep(gone, "c", onAir, 5000#) = "card" and GuideDepartStep(gone, "c", invalid, 0#) = "card")
+    check("departure: after the card, the move", GuideDepartStep({ id: "c", shown: true }, "c", invalid, 0#) = "move")
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub
 

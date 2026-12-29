@@ -1958,6 +1958,41 @@ function GuideOffAirDetail(lineup as object, channel as object, nowMs as double,
     return UCase(channel.name) + " RETURNS AT " + GuideClockText(nowMs + coming.holdMs, utcOffsetMinutes)
 end function
 
+' Where live goes when its channel (numbered `number`) has left the lineup (Fire's neighbourOf): the next higher number of the flip order, else the next
+' lower, never round to the lowest; invalid with nothing else.
+function GuideNeighbourOf(order as object, number as integer) as dynamic
+    below = invalid
+    for each channel in order
+        if channel.number > number then return channel
+        if channel.number < number then below = channel
+    end for
+    return below
+end function
+
+function GuideListsChannel(order as object, id as string) as boolean
+    for each channel in order
+        if channel.id = id then return true
+    end for
+    return false
+end function
+
+' What a tune of `channelId` does while `departed` ({ id, shown }, or invalid) marks a channel that left the lineup while watched (Fire's
+' holdLostCard): "none" for any other channel and while the show on air (`air`) still runs; then "card" (NOW ON n), and after it "move".
+function GuideDepartStep(departed as dynamic, channelId as string, air as dynamic, nowMs as double) as string
+    if departed = invalid then return "none"
+    if departed.id <> channelId then return "none"
+    if departed.shown then return "move"
+    if air <> invalid
+        if air.channelId = channelId and nowMs < air.blockEndMs then return "none"
+    end if
+    return "card"
+end function
+
+' How long the "NOW ON n" card holds (Fire's slateHold).
+function GuideDepartHoldMs() as double
+    return 3000#
+end function
+
 ' `info` with "Tuning in" turned to "Now", or invalid when it says something else.
 function GuideBannerPictureUp(info as dynamic) as dynamic
     if info = invalid then return invalid

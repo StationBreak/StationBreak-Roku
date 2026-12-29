@@ -5648,6 +5648,20 @@ section("6b guide model", () => {
         ),
     "the guide still shows programmes it cannot play",
   );
+  record(
+    "a watched channel that leaves the lineup plays its show out, then holds NOW ON before the neighbour",
+    /m\.channel = previous\s+lost = false/.test(scenePart("LiveScene.bs")) &&
+      /nowMs = realMs \+ m\.driftMs\s+if departStep\(nowMs\) then return/.test(
+        scenePart("LiveScene.bs"),
+      ) &&
+      /armBlockTimer\(nowMs, nowMs \+ GuideDepartHoldMs\(\)\)/.test(
+        scenePart("LiveScene.bs"),
+      ) &&
+      /m\.channel = invalid\s+m\.departed = invalid/.test(
+        scenePart("LiveScene.bs"),
+      ),
+    "the channel switches at once, or the card is skipped or never leaves",
+  );
   // GuideBandOf repeats three of Recipe.bs's ranges (the guide's components do not load it): they must stay the same.
   const read = (...parts) =>
     fs.readFileSync(path.join(root, "src", "source", ...parts), "utf-8");
