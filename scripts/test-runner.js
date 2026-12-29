@@ -6888,10 +6888,11 @@ section("6u deploy file list", () => {
 });
 
 // sectionWeights is the fixed table the assignment is made from: the seconds each section took on a CI run of the four
-// shards (node scripts/test-runner.js prints "section <name>: N s"; section 4q is the longest of its seven processes, which run
-// side by side). Stale weights pile the slow sections on one shard and can run the job past its time limit. It must name every section above exactly once; a section missing from it, or in it but not above, fails the plan.
-// Update it when a section is added or gets much slower. The assignment is greedy: heaviest section first onto the lightest
-// shard so far, ties broken by the order of the table, so every shard computes the same plan.
+// shards (node scripts/test-runner.js prints "section <name>: N s"; section 4q is the longest of its seven processes, which
+// run side by side and print their time on their own line). Stale weights pile the slow sections on one shard and can run
+// the job past its time limit. It must name every section above exactly once; a section missing from it, or in it but not
+// above, fails the plan. Update it when a section is added or gets much slower. The assignment is greedy: heaviest section
+// first onto the lightest shard so far, ties broken by the order of the table, so every shard computes the same plan.
 // 6h. Log lines (node only, issue #71). The app logs nothing that could name a server, a person or a title: no URL, host, token,
 // user or account name, title, file name, path or real item ID (CONVENTIONS.md; the reference's ADR-0016 logging rule), so a
 // device log can be relayed as is. This is enforced at the source, as the reference does, and this section keeps it so:
@@ -10634,7 +10635,7 @@ const sectionWeights = {
   "4o2 best fit": 22,
   "4o key order vectors": 46,
   "4p lineup vectors": 146,
-  "4q day timing": 1,
+  "4q day timing": 47,
   "4r lineup from snapshot": 1826,
   "5 rating vectors": 4,
   "7a jellyfin address": 2,
