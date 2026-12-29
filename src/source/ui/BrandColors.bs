@@ -35,6 +35,11 @@ function BrandOrange() as string
     return "0xE8642CFF"
 end function
 
+' BrandColors.Grey: the outline of a tag, in dark (GuideColors.keyCapStroke).
+function BrandGrey() as string
+    return "0xCFCBC2FF"
+end function
+
 ' GuideColors.focusTextSecondary: Ink at 90% (FOCUS_SECONDARY_ALPHA), the subtitle on a focus fill.
 function BrandFocusSecondary() as string
     return "0x1C1B19E6"
@@ -76,7 +81,7 @@ function BrandDarkGrey() as string
 end function
 
 ' The colour of a role in a theme ("Dark", or "Light": the stored values of ViewerPrefs "theme"), as Fire's GuideColors.Dark and .Light assign them (#300).
-' A spec is a role, with "/AA" after it for a translucent one ("page/E0"). The roles: page, card, sheet, line, sheetLine, track, text, secondary, accent, focusText, focusSecondary, and the number bands' accents bandTots, bandKids, bandTeens, bandAdults (Fire's BandColors.kt).
+' A spec is a role, with "/AA" after it for a translucent one ("page/E0"). The roles: page, card, sheet, line, sheetLine, track, text, secondary, accent, focusText, focusSecondary, keyStroke (a tag's outline), and the number bands' accents bandTots, bandKids, bandTeens, bandAdults (Fire's BandColors.kt).
 ' Only the screens Fire themes use this: its live chrome over video (banner, transport strip) is always Dark (BannerTheme.kt).
 function BrandColor(spec as string, theme as string) as string
     parts = spec.Split("/")
@@ -91,9 +96,9 @@ end function
 
 function BrandRoles(theme as string) as object
     if theme = "Light"
-        roles = { page: BrandPaper(), card: BrandPaperEdge(), sheet: BrandPaperLift(), line: BrandPaperLine(), sheetLine: Left(BrandInk(), 8) + "33", track: BrandPaperTrack(), text: BrandInk(), secondary: BrandDarkGrey(), accent: BrandDeepOrange(), focusText: BrandCream(), focusSecondary: Left(BrandCream(), 8) + "F2", bandTots: "0x2E8B57FF", bandKids: "0x1F6FB5FF", bandTeens: "0x6B4FB8FF", bandAdults: BrandDarkGrey() }
+        roles = { page: BrandPaper(), card: BrandPaperEdge(), sheet: BrandPaperLift(), line: BrandPaperLine(), sheetLine: Left(BrandInk(), 8) + "33", keyStroke: BrandPaperLine(), track: BrandPaperTrack(), text: BrandInk(), secondary: BrandDarkGrey(), accent: BrandDeepOrange(), focusText: BrandCream(), focusSecondary: Left(BrandCream(), 8) + "F2", bandTots: "0x2E8B57FF", bandKids: "0x1F6FB5FF", bandTeens: "0x6B4FB8FF", bandAdults: BrandDarkGrey() }
     else
-        roles = { page: BrandInk(), card: BrandPanel(), sheet: BrandPanel(), line: BrandLine(), sheetLine: BrandLine(), track: BrandLine(), text: BrandCream(), secondary: BrandMuted(), accent: BrandOrange(), focusText: BrandInk(), focusSecondary: BrandFocusSecondary(), bandTots: "0x6FCF97FF", bandKids: "0x5AB0E8FF", bandTeens: "0xA98BE8FF", bandAdults: BrandMuted() }
+        roles = { page: BrandInk(), card: BrandPanel(), sheet: BrandPanel(), line: BrandLine(), sheetLine: BrandLine(), keyStroke: BrandGrey(), track: BrandLine(), text: BrandCream(), secondary: BrandMuted(), accent: BrandOrange(), focusText: BrandInk(), focusSecondary: BrandFocusSecondary(), bandTots: "0x6FCF97FF", bandKids: "0x5AB0E8FF", bandTeens: "0xA98BE8FF", bandAdults: BrandMuted() }
     end if
     return roles
 end function

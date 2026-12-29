@@ -15,7 +15,7 @@ function GuideOverlayColours() as object
     return {
         scrimLeft: "page/F4", scrimTop: "page/F4", scrimRight: "page/F4", scrimBottom: "page/F4", frameTop: "text/80", frameBottom: "text/80",
         frameLeft: "text/80", frameRight: "text/80", bugWord: "text", channelLine: "secondary", bandDot: "secondary", bandFlag: "secondary", clock: "secondary", detailTitle: "text", detailSubtitle: "text",
-        progressTrack: "track", progressFill: "accent", nowLabel: "accent", detailMeta: "secondary", detailTime: "accent", timeStart: "secondary", timeLeft: "secondary",
+        progressTrack: "track", progressFill: "accent", nowLabel: "accent", detailMeta: "secondary", ratingText: "text", ratingTop: "keyStroke", ratingBottom: "keyStroke", ratingLeft: "keyStroke", ratingRight: "keyStroke", detailTime: "accent", timeStart: "secondary", timeLeft: "secondary",
         timeEnd: "secondary", detailOverview: "secondary", holdsHours: "secondary", holdsList: "text", menuSheet: "sheet", menuEdge: "sheetLine", aboutRing: "accent", aboutChip: "sheet", aboutLabel: "text",
         channelsRing: "accent", channelsChip: "sheet", channelsLabel: "text", librariesRing: "accent", librariesChip: "sheet", librariesLabel: "text",
         settingsRing: "accent", settingsChip: "sheet", settingsLabel: "text", channelChangeRing: "accent", channelChangeChip: "sheet", channelChangeLabel: "text",
@@ -24,6 +24,19 @@ function GuideOverlayColours() as object
         syncLineLabel: "secondary", librariesChevron: "secondary", userGuideChevron: "secondary", updateCapText: "text", signOutCapText: "text", channelChangeValue: "secondary", settingsTitle: "text", settingsHelp: "secondary", flag0: "secondary", flag1: "secondary", flag2: "secondary", flag3: "secondary", flag4: "secondary", flag5: "secondary", familyModeRing: "accent", familyModeChip: "sheet", familyModeLabel: "text", familyModeValue: "secondary", familyCapRing: "accent", familyCapChip: "sheet", familyCapLabel: "text", familyCapValue: "secondary", changePinRing: "accent", changePinChip: "sheet", changePinLabel: "text", appearanceRing: "accent", appearanceChip: "sheet", appearanceLabel: "text", appearanceValue: "secondary", userGuideBack: "sheet", userGuideTitle: "text", userGuidePrompt: "secondary", userGuideUrl: "text", hints: "secondary"
     }
 end function
+
+' Fire's tag (PanelTagRow.kt): the text in a flat outline, sized to it.
+sub placeRatingTag(rating as string, y as integer)
+    m.ratingTag.visible = rating <> ""
+    if rating = "" then return
+    m.ratingTag.translation = [96, y]
+    m.ratingText.text = rating
+    width = Int(m.ratingText.boundingRect().width) + 20
+    for each edge in ["ratingTop", "ratingBottom"]
+        m.top.findNode(edge).width = width
+    end for
+    m.top.findNode("ratingRight").translation = [width - 2, 0]
+end sub
 
 ' The stored theme, read at each opening of the guide, not on every key.
 sub paint()
@@ -43,6 +56,8 @@ sub init()
     paint()
     m.firstVisitNote = false
     m.gridLayer = m.top.findNode("gridLayer")
+    m.ratingTag = m.top.findNode("ratingTag")
+    m.ratingText = m.top.findNode("ratingText")
     m.markLayer = m.top.findNode("markLayer")
     m.markPool = []
     m.seenNowMs = invalid
@@ -533,7 +548,10 @@ sub render()
     ' Fire's panel: NOW for a cell on air, the progress bar and the start / minutes left / end row for a programme on now (GuideDetailsFor decides; nothing here).
     meta = details.lookup("meta")
     if meta = invalid then meta = ""
-    rows = GuidePanelRows(details.subtitle <> "", meta <> "", details.onNow)
+    rating = details.lookup("rating")
+    if rating = invalid then rating = ""
+    rows = GuidePanelRows(details.subtitle <> "", meta <> "", details.onNow, rating <> "")
+    placeRatingTag(rating, rows.tagY)
     m.detailMeta.text = meta
     m.nowLabel.text = ""
     metaX = 96
