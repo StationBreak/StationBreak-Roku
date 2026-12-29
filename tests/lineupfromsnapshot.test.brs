@@ -152,8 +152,8 @@ sub testItemInfo()
     ' Hostile names, through the snapshot builders: the guide's text is the capped, stripped one.
     hostile = "Show" + Chr(7) + String(300, "n")
     raw = [
-        { id: SyntheticId(1, 1), kind: "movie", libraryId: SyntheticId(5, 1), name: "Bad" + Chr(10) + "Title" + Chr(7), productionYear: 2002, runtimeMs: 6000000#, createdAtMs: 0#, genres: ["Drama", "Crime"] },
-        { id: SyntheticId(1, 2), kind: "movie", libraryId: SyntheticId(5, 1), runtimeMs: 6000000#, createdAtMs: 0# },
+        { id: SyntheticId(1, 1), kind: "movie", libraryId: SyntheticId(5, 1), name: "Bad" + Chr(10) + "Title" + Chr(7), productionYear: 2002, runtimeMs: 6000000#, createdAtMs: 0#, genres: ["Drama", "Crime"], officialRating: "PG" + Chr(7) + "-13" },
+        { id: SyntheticId(1, 2), kind: "movie", libraryId: SyntheticId(5, 1), runtimeMs: 6000000#, createdAtMs: 0#, officialRating: "Thirteen chars" },
         { id: SyntheticId(1, 3), kind: "episode", libraryId: SyntheticId(5, 1), seriesId: SyntheticId(2, 1), name: String(200, "e"), productionYear: 1999, runtimeMs: 1800000#, createdAtMs: 0# }
     ]
     built = PoolSnapshotOf(raw, [{ id: SyntheticId(2, 1), name: hostile }], [])
@@ -166,6 +166,7 @@ sub testItemInfo()
     two = LineupFromSnapshotItemInfo(snapshot.items[1], snapshot, details)
     check("an item with no name is Untitled", two.title = "Untitled")
     check("an item carries its genres, or none", one.genres.count() = 2 and one.genres[0] = "Drama" and two.genres.count() = 0)
+    check("an item carries its rating, or none; one over 12 characters is none", one.rating = "PG-13" and two.rating = invalid)
     check("a film carries its year, or none", one.year = 2002 and two.year = invalid)
     three = LineupFromSnapshotItemInfo(snapshot.items[2], snapshot, details)
     check("an episode: kind, season and episode", three.kind = "episode" and three.season = 2 and three.episode = 5)

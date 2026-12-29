@@ -2235,7 +2235,7 @@ section("4r lineup from snapshot", () => {
     const ok =
       done !== null &&
       Number(done[2]) === 0 &&
-      ran >= 97 &&
+      ran >= 98 &&
       !out.includes("FAIL");
     record(
       "lineup from snapshot",
