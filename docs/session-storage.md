@@ -82,6 +82,8 @@ out (#135, #93):
 - Item ids and other choices that later stores add (captions, docs/design/subtitles-chip.md) join the same budget; they are kept after
   sign-out too.
 
+The viewer settings (`stationbreak.prefs`) keep the same reserve: a write that would not leave it free is refused and the old setting stays.
+
 Code: `src/source/platform/RegistryBudget.bs`, `src/source/app/ViewerChoicesOrder.bs`.
 
 The viewer's own channels (`custom.<server>.<user>` in the same section, `app/CustomChannels.bs`, #67) are kept there too: up to 20

@@ -2,6 +2,7 @@
 
 ' The viewer's settings that Fire keeps per device, not per account: one registry value each, under its own name, in a section of
 ' their own, so sign-out leaves them. The callers pass the section (ViewerPrefsOpen()); only Exists, Read, Write, Delete and Flush are used.
+' Needs RegistryBudget.bs.
 
 function ViewerPrefsSectionName() as string
     return "stationbreak.prefs"
@@ -42,28 +43,17 @@ function ViewerPrefRead(section as object, name as string) as string
     return values[0]
 end function
 
-'' Stores and flushes `value`. False, with nothing written, for an unknown name or value; false too when the registry refuses it, and a refused flush puts back
-' what was there.
-function ViewerPrefWrite(section as object, name as string, value as string) as boolean
+' Stores and flushes `value`. False, with nothing written, for an unknown name or value; false too when the registry refuses it, when the write would not leave
+' the session's reserve free, or when the flush is refused (RegistrySlotWriteIn, which puts back what was there).
+function ViewerPrefWrite(section as object, name as string, value as string, registry = invalid as dynamic) as boolean
     values = ViewerPrefValues(name)
     if values = invalid
         return false
     end if
     for each known in values
         if value = known
-            had = section.Exists(name)
-            before = invalid
-            if had then before = section.Read(name)
-            if not section.Write(name, value)
-                return false
-            end if
-            if section.Flush() then return true
-            if had
-                section.Write(name, before)
-            else
-                section.Delete(name)
-            end if
-            return false
+            if registry = invalid then registry = CreateObject("roRegistry")
+            return RegistrySlotWriteIn(section, registry, name, value)
         end if
     end for
     return false
