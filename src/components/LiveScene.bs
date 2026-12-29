@@ -94,6 +94,8 @@ sub init()
     m.refreshDropSeen = invalid
     m.blockTimer = m.top.findNode("blockTimer")
     m.air = invalid
+    ' { id, shown } while the watched channel has left the lineup (GuideDepartStep), else invalid.
+    m.departed = invalid
     m.lastStartMs = invalid
     m.lastRebuildMs = invalid
     m.staleRetries = 0
@@ -432,14 +434,18 @@ sub onLineup(event as object)
                 lost = false
             end if
         end for
-        if lost
-            ' The playing channel was switched off in Channels (spec 21): the next channel on by number, wrapping.
-            for each candidate in m.order
-                if candidate.number > previous.number
-                    m.channel = candidate
-                    exit for
-                end if
-            end for
+        if not lost
+            m.departed = invalid
+        else if m.mode = "session" and not GuideListsChannel(GuideFlipOrder(m.lineupFull), previous.id)
+            ' It left the lineup (switched off, shelved, empty today), not just past Family Mode's cap: its show plays out, then "NOW ON n" and the
+            ' neighbour (Fire's departure; airNow's departStep).
+            m.channel = previous
+            lost = false
+            if m.departed = invalid then m.departed = { id: previous.id, shown: false }
+            if m.departed.id <> previous.id then m.departed = { id: previous.id, shown: false }
+        else
+            neighbour = GuideNeighbourOf(m.order, previous.number)
+            if neighbour <> invalid then m.channel = neighbour
         end if
     end if
     ' A new channel saved in the builder with "Save and watch" is tuned as soon as a lineup has it on air.
@@ -477,6 +483,10 @@ sub onLineup(event as object)
     if previous = invalid
         openFirstVisitGuide()
     end if
+    ' Nothing is playing to run out: the card comes now (a card already up keeps its own timer).
+    if m.departed <> invalid
+        if not m.departed.shown and not m.hasStream and m.departed.id = m.channel.id then airNow(m.air, false)
+    end if
 end sub
 
 ' Fire opens the guide over the first channel an account ever tunes, with its welcome note in the panel's place until the first key (GuideOpening.firstVisit, #94): the flag is the account's stamp in
@@ -513,6 +523,7 @@ sub dropLineup()
     m.restorePlace = invalid
     m.lastChannel = LastChannelNew()
     m.channel = invalid
+    m.departed = invalid
     m.blockTimer.control = "stop"
     m.air = invalid
     m.lastStartMs = invalid
@@ -1976,6 +1987,7 @@ sub airNow(playing as dynamic, tuning as boolean)
     ' The sitting's own time: the clock plus how far a dead program's move-on put it ahead. The start gap and the visit use the real clock.
     realMs = clockNowMs()
     nowMs = realMs + m.driftMs
+    if departStep(nowMs) then return
     ' A program that left the library, with nothing to fill its slot, comes back as "gone": the card to the end of the block, no start, no slate, no move on (Fire's goneItem).
     what = PlaybackWhatNowIn(m.channel, nowMs, playing, m.lineup)
     m.blockTimer.control = "stop"
@@ -2405,6 +2417,32 @@ end sub
 sub showProblemCard()
     showRestStan("trouble", invalid, "", "Playback problem", "This programme can't be played right now")
 end sub
+
+' A watched channel that left the lineup, once its show is over: the off-air card saying where live goes, then the tune of that channel. True when
+' it took this tune.
+function departStep(nowMs as double) as boolean
+    act = GuideDepartStep(m.departed, m.channel.id, m.air, nowMs)
+    if act = "none" then return false
+    neighbour = GuideNeighbourOf(m.order, m.channel.number)
+    if neighbour = invalid then return false
+    if act = "card"
+        m.departed.shown = true
+        bannerTuneOver()
+        stopStream()
+        m.air = invalid
+        showRestStan("offAir", invalid, "NOW ON " + neighbour.number.toStr(), m.channel.number.toStr() + "  " + m.channel.name, "Now on " + neighbour.number.toStr())
+        m.blockTimer.control = "stop"
+        armBlockTimer(nowMs, nowMs + GuideDepartHoldMs())
+        return true
+    end if
+    m.departed = invalid
+    m.channel = neighbour
+    m.guide.playingChannelId = neighbour.id
+    showChannelCard()
+    emitTuned()
+    if not m.guideOpen then showBannerRow(false, invalid)
+    return true
+end function
 
 ' ---------------------------------------------------------------------------------------------------------------- guide
 
