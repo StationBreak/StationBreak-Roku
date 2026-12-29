@@ -15,7 +15,7 @@ function GuideOverlayColours() as object
     return {
         scrimLeft: "page/F4", scrimTop: "page/F4", scrimRight: "page/F4", scrimBottom: "page/F4", frameTop: "text/80", frameBottom: "text/80",
         frameLeft: "text/80", frameRight: "text/80", bugWord: "text", channelLine: "secondary", bandDot: "secondary", bandFlag: "secondary", clock: "secondary", detailTitle: "text", detailSubtitle: "text",
-        progressTrack: "track", progressFill: "accent", nowLabel: "accent", detailMeta: "secondary", ratingText: "text", ratingTop: "keyStroke", ratingBottom: "keyStroke", ratingLeft: "keyStroke", ratingRight: "keyStroke", detailTime: "accent", timeStart: "secondary", timeLeft: "secondary",
+        progressTrack: "track", progressFill: "accent", nowLabel: "accent", detailMeta: "secondary", tag0Text: "text", tag0Top: "keyStroke", tag0Bottom: "keyStroke", tag0Left: "keyStroke", tag0Right: "keyStroke", tag1Text: "text", tag1Top: "keyStroke", tag1Bottom: "keyStroke", tag1Left: "keyStroke", tag1Right: "keyStroke", detailTime: "accent", timeStart: "secondary", timeLeft: "secondary",
         timeEnd: "secondary", detailOverview: "secondary", holdsHours: "secondary", holdsList: "text", menuSheet: "sheet", menuEdge: "sheetLine", aboutRing: "accent", aboutChip: "sheet", aboutLabel: "text",
         channelsRing: "accent", channelsChip: "sheet", channelsLabel: "text", librariesRing: "accent", librariesChip: "sheet", librariesLabel: "text",
         settingsRing: "accent", settingsChip: "sheet", settingsLabel: "text", channelChangeRing: "accent", channelChangeChip: "sheet", channelChangeLabel: "text",
@@ -25,17 +25,24 @@ function GuideOverlayColours() as object
     }
 end function
 
-' Fire's tag (PanelTagRow.kt): the text in a flat outline, sized to it.
-sub placeRatingTag(rating as string, y as integer)
-    m.ratingTag.visible = rating <> ""
-    if rating = "" then return
-    m.ratingTag.translation = [96, y]
-    m.ratingText.text = rating
-    width = Int(m.ratingText.boundingRect().width) + 20
-    for each edge in ["ratingTop", "ratingBottom"]
-        m.top.findNode(edge).width = width
+' Fire's tag row (PanelTagRow.kt): each text in a flat outline sized to it, 5 dp apart. A cell has one tag at most, the box two.
+sub placeTags(tags as object, y as integer)
+    x = 96
+    for i = 0 to 1
+        group = m.top.findNode("tag" + i.toStr())
+        group.visible = i < tags.count()
+        if group.visible
+            id = "tag" + i.toStr()
+            text = m.top.findNode(id + "Text")
+            text.text = tags[i]
+            width = Int(text.boundingRect().width) + 20
+            group.translation = [x, y]
+            m.top.findNode(id + "Top").width = width
+            m.top.findNode(id + "Bottom").width = width
+            m.top.findNode(id + "Right").translation = [width - 2, 0]
+            x = x + width + 10
+        end if
     end for
-    m.top.findNode("ratingRight").translation = [width - 2, 0]
 end sub
 
 ' The stored theme, read at each opening of the guide, not on every key.
@@ -56,8 +63,6 @@ sub init()
     paint()
     m.firstVisitNote = false
     m.gridLayer = m.top.findNode("gridLayer")
-    m.ratingTag = m.top.findNode("ratingTag")
-    m.ratingText = m.top.findNode("ratingText")
     m.markLayer = m.top.findNode("markLayer")
     m.markPool = []
     m.seenNowMs = invalid
@@ -551,7 +556,15 @@ sub render()
     rating = details.lookup("rating")
     if rating = invalid then rating = ""
     rows = GuidePanelRows(details.subtitle <> "", meta <> "", details.onNow, rating <> "")
-    placeRatingTag(rating, rows.tagY)
+    ' A programme shows its rating above the progress bar; the channel box shows its tags where its time line was.
+    tags = details.lookup("boxTags")
+    if tags = invalid then tags = []
+    tagY = rows.top + 4
+    if rating <> ""
+        tags = [rating]
+        tagY = rows.tagY
+    end if
+    placeTags(tags, tagY)
     m.detailMeta.text = meta
     m.nowLabel.text = ""
     metaX = 96
