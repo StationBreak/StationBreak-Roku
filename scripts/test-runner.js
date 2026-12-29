@@ -4121,6 +4121,18 @@ section("4zl11 server unreachable", () => {
 });
 
 // 261. StanArt's sign-off and clock, run: the compiled component script with its nodes stood in for.
+// 361. The snow on a channel change, run: it shows for Fire's least time, then goes when the picture is ready.
+section("4zl11 snow least time", () => {
+  runSetupBrs(
+    "snow least time",
+    (staging) => [
+      path.join(staging, "components", "SnowArt.brs"),
+      path.join(root, "tests", "snowart.test.brs"),
+    ],
+    (ran) => ran === 9,
+  );
+});
+
 section("4zl10 stand-by clock", () => {
   runSetupBrs(
     "stand-by clock",
@@ -10644,6 +10656,7 @@ const sectionWeights = {
   "4zl8 library cheer": 1,
   "4zl9 library pick step": 1,
   "4zl10 stand-by clock": 1,
+  "4zl11 snow least time": 1,
   "4zl11 server unreachable": 1,
   "4zl14 opening": 1,
   "4zl13 first sync cheer": 1,
