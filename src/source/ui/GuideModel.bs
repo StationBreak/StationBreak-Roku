@@ -1001,6 +1001,27 @@ function GuideFamilyLocks(family as dynamic, name as string) as boolean
     return name = "about" or name = "channels" or name = "libraries" or name = "update" or name = "signOut" or name = "userGuide"
 end function
 
+' What OK, Left or Right on a Family Mode row does (Fire's kidsModeStep). A change that needs the PIN opens the pad: { step: "pad",
+' purpose ("change", "cap", "off" or "set"), cap }. { step: "cap", cap } stores a cap, { step: "on" } turns the lock on with the PIN
+' already set, { step: "none" } does nothing. `family` is { on, cap, pinSet }, `action` { kind, key }.
+function GuideFamilyRowStep(family as object, action as object) as object
+    if action.kind = "changePin" then return { step: "pad", purpose: "change", cap: "" }
+    if action.kind = "familyCap"
+        cap = GuideFamilyCapNext(family.cap, action.key)
+        if cap = family.cap then return { step: "none" }
+        if family.on then return { step: "pad", purpose: "cap", cap: cap }
+        return { step: "cap", cap: cap }
+    end if
+    if family.on
+        ' Right asks for "on", which it already is: only OK and Left turn it off.
+        if action.key = "right" then return { step: "none" }
+        return { step: "pad", purpose: "off", cap: "" }
+    end if
+    if action.key = "left" then return { step: "none" }
+    if family.pinSet then return { step: "on" }
+    return { step: "pad", purpose: "set", cap: "" }
+end function
+
 ' The Family Mode cap after `key`: Left narrows, Right widens (no wrap), OK goes round (Fire's cap row: Tots, Kids, Teens).
 function GuideFamilyCapNext(cap as string, key as string) as string
     caps = ["tots", "kids", "teens"]
