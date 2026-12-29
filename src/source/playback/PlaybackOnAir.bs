@@ -245,6 +245,20 @@ function PlaybackStallLimitMs() as double
     return 20000#
 end function
 
+' A held pause that is played with no stream to resume: when the schedule is asked again if the new play never starts (the block's
+' end, or after the stall limit when that is later), and what follows if a retry is not possible: "itemEnd" when the live point has
+' passed the item's cut (ask the schedule now), else "dead" (the stream cannot be had).
+function PlaybackHeldChangeMs(nowMs as double, blockEndMs as double) as double
+    changeMs = nowMs + PlaybackStallLimitMs()
+    if blockEndMs > changeMs then return blockEndMs
+    return changeMs
+end function
+
+function PlaybackHeldThen(liveMs as double, cutMs as double) as string
+    if liveMs >= cutMs then return "itemEnd"
+    return "dead"
+end function
+
 ' The first play of a cold process waits longer for its first picture: Fire's COLD_PLAYING_TIMEOUT, 45 s (#1215; v1.0.0 TuneController.kt), because the first play's index parse is JIT-cold and takes 8 to 12 s and more under load. Only
 ' the wait for a play to START uses it: a stall after the picture played, a resume and a seek are 20 s in Fire as well (its stall, resume and seek timers use PLAYING_TIMEOUT), and so is a retry or any later play.
 function PlaybackColdStallLimitMs() as double

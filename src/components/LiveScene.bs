@@ -2374,17 +2374,14 @@ sub playHeld()
     clearPlace()
     ' The block timer may have fired while held. A play that never starts must still move on: ask again at the block's end, or after the stall limit when that is later.
     nowMs = clockNowMs() + m.driftMs
-    changeMs = nowMs + PlaybackStallLimitMs()
-    if m.air.blockEndMs > changeMs
-        changeMs = m.air.blockEndMs
-    end if
+    changeMs = PlaybackHeldChangeMs(nowMs, m.air.blockEndMs)
     m.blockTimer.control = "stop"
     armBlockTimer(nowMs, changeMs)
     m.retryCtx = { transport: t, behind: true, paused: false, place: t.mediaMs, cutMs: TransportCutMs(t.block) }
     if tryRetry()
         return
     end if
-    if TransportLiveMs(t.block, sittingNowMsFine()) >= TransportCutMs(t.block)
+    if PlaybackHeldThen(TransportLiveMs(t.block, sittingNowMsFine()), TransportCutMs(t.block)) = "itemEnd"
         airNow(invalid, true)
     else
         playDead(nowMs)
