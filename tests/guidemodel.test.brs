@@ -695,7 +695,7 @@ sub main()
 
     channelBox = GuideChannelBoxFor(boxModel, toColumn.state.focus, boxNow, -300)
     check("box: CHANNEL n and the name", channelBox.channelLine = "CHANNEL 5" and channelBox.title = "Synthetic ca")
-    check("box: the tag line and the tags", channelBox.subtitle = "Synthetic cartoons, all morning." and channelBox.timeLine = "[ TOTS " + Chr(183) + " UP TO G ]   [ BUILT-IN ]")
+    check("box: the tag line and the tags", channelBox.subtitle = "Synthetic cartoons, all morning." and channelBox.timeLine = "" and channelBox.boxTags.count() = 2 and channelBox.boxTags[0] = "TOTS " + Chr(183) + " UP TO G" and channelBox.boxTags[1] = "BUILT-IN")
     check("box: On now / Next", channelBox.overview = GuideOnNowText(lineA))
     plainBox = GuideChannelBoxFor(boxModel, GuideFocusOf("cb", base + minutes(600), boxNow, boxModel.originMs), boxNow, -300)
     check("box: a row with no identity has the name and what is on only", plainBox.subtitle = "" and plainBox.timeLine = "" and plainBox.overview <> "")

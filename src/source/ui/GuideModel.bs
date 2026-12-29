@@ -2160,7 +2160,7 @@ end function
 ' is "Station break" and its subtitle the meta line of what is up next (GuideUpNextLine).
 ' The panel's fields, empty: the text lines, `onNow` (the cell is on air now: Fire shows the NOW word), `progress` (0 to 1 for a programme on now, -1 for none: no bar) and the three-part time row of a programme on now (`timeStart`, `timeLeft`, `timeEnd`).
 function GuidePanelBlank() as object
-    return { title: "", subtitle: "", meta: "", channelLine: "", timeLine: "", overview: "", rating: "", onNow: false, progress: GuideNoProgress(), timeStart: "", timeLeft: "", timeEnd: "", itemId: "", band: invalid }
+    return { title: "", subtitle: "", meta: "", channelLine: "", timeLine: "", overview: "", rating: "", boxTags: [], onNow: false, progress: GuideNoProgress(), timeStart: "", timeLeft: "", timeEnd: "", itemId: "", band: invalid }
 end function
 
 ' The first visit's note (Fire's strings first_visit_title and first_visit_body; the guide shows it in the info panel's place until the first key press, #94).
@@ -2416,7 +2416,7 @@ function GuideOnNowText(line as dynamic) as string
     return left(line.onNow, keep) + Chr(8230) + sep + line.minutesLeft
 end function
 
-' The details panel for the channel column: { title (the name), subtitle (the tag line), channelLine ("CHANNEL n"), timeLine (the
+' The details panel for the channel column: { title (the name), subtitle (the tag line), channelLine ("CHANNEL n"), boxTags (the
 ' tags), overview (On now / Next) }, the fields GuideDetailsFor fills for a cell.
 function GuideChannelBoxFor(model as object, focus as dynamic, nowMs as double, utcOffsetMinutes as integer) as object
     details = GuidePanelBlank()
@@ -2430,15 +2430,7 @@ function GuideChannelBoxFor(model as object, focus as dynamic, nowMs as double, 
     details.channelLine = "CHANNEL " + row.number.toStr()
     details.band = GuideBandOf(row.number)
     details.subtitle = GuideTagLine(identity)
-    tags = GuideChannelTags(identity)
-    tagText = ""
-    for each tag in tags
-        if tagText <> ""
-            tagText = tagText + "   "
-        end if
-        tagText = tagText + "[ " + tag + " ]"
-    end for
-    details.timeLine = tagText
+    details.boxTags = GuideChannelTags(identity)
     details.overview = GuideOnNowText(GuideOnNowLine(row, nowMs, utcOffsetMinutes))
     return details
 end function

@@ -88,13 +88,22 @@
         <Label id="detailMeta" translation="[200, 220]" width="936" height="44" color="0xB3AB9DFF">
             <Font role="font" uri="pkg:/fonts/Manrope-Regular.ttf" size="22" />
         </Label>
-        <!-- Fire's tag row (PanelTagRow.kt), 2 px a dp; only the rating is held. -->
-        <Group id="ratingTag" translation="[96, 260]" visible="false">
-            <Rectangle id="ratingTop" width="40" height="2" color="0xCFCBC2FF" />
-            <Rectangle id="ratingBottom" translation="[0, 30]" width="40" height="2" color="0xCFCBC2FF" />
-            <Rectangle id="ratingLeft" width="2" height="32" color="0xCFCBC2FF" />
-            <Rectangle id="ratingRight" translation="[38, 0]" width="2" height="32" color="0xCFCBC2FF" />
-            <Label id="ratingText" translation="[10, 0]" height="32" vertAlign="center" color="0xF3EEE3FF">
+        <!-- Fire's tag row (PanelTagRow.kt), 2 px a dp: a programme's rating, or the channel box's two tags. -->
+        <Group id="tag0" translation="[96, 260]" visible="false">
+            <Rectangle id="tag0Top" width="40" height="2" color="0xCFCBC2FF" />
+            <Rectangle id="tag0Bottom" translation="[0, 30]" width="40" height="2" color="0xCFCBC2FF" />
+            <Rectangle id="tag0Left" width="2" height="32" color="0xCFCBC2FF" />
+            <Rectangle id="tag0Right" translation="[38, 0]" width="2" height="32" color="0xCFCBC2FF" />
+            <Label id="tag0Text" translation="[10, 0]" height="32" vertAlign="center" color="0xF3EEE3FF">
+                <Font role="font" uri="pkg:/fonts/Manrope-SemiBold.ttf" size="20" />
+            </Label>
+        </Group>
+        <Group id="tag1" translation="[96, 260]" visible="false">
+            <Rectangle id="tag1Top" width="40" height="2" color="0xCFCBC2FF" />
+            <Rectangle id="tag1Bottom" translation="[0, 30]" width="40" height="2" color="0xCFCBC2FF" />
+            <Rectangle id="tag1Left" width="2" height="32" color="0xCFCBC2FF" />
+            <Rectangle id="tag1Right" translation="[38, 0]" width="2" height="32" color="0xCFCBC2FF" />
+            <Label id="tag1Text" translation="[10, 0]" height="32" vertAlign="center" color="0xF3EEE3FF">
                 <Font role="font" uri="pkg:/fonts/Manrope-SemiBold.ttf" size="20" />
             </Label>
         </Group>
