@@ -8585,7 +8585,7 @@ section("6q component script closure", () => {
         at("PlaybackWhatNowIn(m.channel, nowMs, playing, m.lineup)") > -1 &&
         at("PlaybackWhatNowIn") < at("PlaybackStartDelayMs") &&
         at("PlaybackStartDelayMs") < at("playItem(session, what, nowMs)") &&
-        /else if what\.action = "gone"\s+m\.air = invalid\s+showChannelLine\(PlaybackGoneLine\(GuideOffAirText\(\)\)\)/.test(
+        /else if what\.action = "gone"\s+m\.air = invalid\s+('[^\n]*\s+)?showStan\("offAir", invalid, "BACK WITH THE NEXT PROGRAMME", [^\n]*PlaybackGoneLine\(GuideOffAirText\(\)\)\)/.test(
           body,
         ) &&
         /PlaybackWhatNowIn\(m\.channel, sittingNowMs\(\), invalid, m\.lineup\)/.test(

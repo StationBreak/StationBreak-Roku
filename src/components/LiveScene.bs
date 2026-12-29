@@ -2005,7 +2005,8 @@ sub airNow(playing as dynamic, tuning as boolean)
         showChannelLine("Next programme soon")
     else if what.action = "gone"
         m.air = invalid
-        showChannelLine(PlaybackGoneLine(GuideOffAirText()))
+        ' A title gone from the library: Fire's off-air card, with no time to name.
+        showStan("offAir", invalid, "BACK WITH THE NEXT PROGRAMME", m.channel.number.toStr() + "  " + m.channel.name, PlaybackGoneLine(GuideOffAirText()))
     else if what.action = "break"
         m.air = invalid
         showChannelLine(GuideStationBreak() + " · Up next at " + GuideClockText(what.blockEndMs, m.offsetMinutes))
@@ -2113,7 +2114,7 @@ end sub
 
 sub showChannelOffAir()
     if m.channel <> invalid
-        showStan("offAir", invalid, m.channel.name, m.channel.number.toStr() + "  " + m.channel.name, "Off air")
+        showStan("offAir", invalid, GuideOffAirDetail(m.lineup, m.channel, sittingNowMs(), m.offsetMinutes), m.channel.number.toStr() + "  " + m.channel.name, "Off air")
     end if
 end sub
 
