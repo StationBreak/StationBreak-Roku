@@ -245,7 +245,7 @@ because the row is the way to name which version to play.
   and, per stream, index, kind, language, codec, layout and the four booleans; at most 32 audio and 32 text streams per source and 128 streams in total
   (about 4,000 small arrays at 32 cache entries is the ceiling on what crosses to the render thread, so the per-stream field list stays minimal); the
   cache's 32 entries stay. A security review of the wider reduce is part of that slice.
-- **Registry budget (channel-wide).** The channel's registry is about 16 KB, shared by the session, the viewer's channel choices (up to 4,096 characters
+- **Registry budget (channel-wide).** The channel's registry is 32 KB after compression, shared by the session, the viewer's channel choices (up to 4,096 characters
   **per account**, `ViewerChoices.bs:36-38`, kept after sign-out, `:293`) and these stores, and the number of accounts is not bounded (about four
   accounts of channel choices alone can fill it). A full registry makes `SessionStoreWrite` clear the session on a failed write or flush
   (`SessionStore.bs:63-70`), which would stop the viewer staying signed in. A per-store character budget alone does not prevent that (earlier choices still
