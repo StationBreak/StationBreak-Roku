@@ -197,5 +197,9 @@ sub main()
     check("nor has the guide's corner window", not m.blocks.visible)
     frame(false, 1920)
     check("hidden, it stays stopped", not m.clock.visible and m.clockTick.control = "stop")
+    first = StanSpark(0)
+    check("the first spark starts at its place, at Fire's size", abs(first.places[0][0] + 0.05) < 0.1 and abs(first.places[0][1] - 321) < 0.1 and abs(first.scales[0][0] - 0.731) < 0.001)
+    rising = StanPuff(0)
+    check("the first puff starts off his ear, small", abs(rising.places[0][0] - 470.2) < 0.1 and abs(rising.places[0][1] - 143.4) < 0.1 and abs(rising.scales[0][0] - 0.3969) < 0.001)
     print "DONE " + m.total.toStr() + " checks, " + m.failed.toStr() + " failed"
 end sub

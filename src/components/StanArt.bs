@@ -29,7 +29,7 @@ sub init()
     m.fizz = m.top.findNode("fizz")
     m.sparkle = m.top.findNode("sparkle")
     m.smoke = m.top.findNode("smoke")
-    for each kind in [["spark", 4, 88], ["puff", 3, 104]]
+    for each kind in [["spark", 4, StanSparkSide()], ["puff", 3, StanPuffSide()]]
         for i = 0 to kind[1] - 1
             name = kind[0] + i.toStr()
             node = m.top.findNode(name)
@@ -437,6 +437,15 @@ function StanTroublePlace(x as float, y as float, side as integer) as object
     return [560 + 1.72 * (cos(a) * x - sin(a) * y) - 150 - side / 2, 580 + 1.72 * (sin(a) * x + cos(a) * y) - side / 2]
 end function
 
+' The side of the spark and puff pictures, src/images/stan/spark.png and puff.png as scripts/render-stan-art.js draws them.
+function StanSparkSide() as integer
+    return 88
+end function
+
+function StanPuffSide() as integer
+    return 104
+end function
+
 ' One spark (0 to 3) over one turn of Fire's sine at 4 rad/s, 1.7 radians after the one before: it swells and brightens. { keys, places, scales, fades }.
 function StanSpark(index as integer) as object
     spark = [[-196, -150, 22], [196, -110, 16], [150, -208, 12], [-150, 120, 12]][index]
@@ -446,7 +455,7 @@ function StanSpark(index as integer) as object
         ' The picture's star reaches its edges: radius 44.
         size = spark[2] * (0.85 + 0.3 * swell) * 1.72 / 44
         path.keys.push(k / 12)
-        path.places.push(StanTroublePlace(spark[0], spark[1], 88))
+        path.places.push(StanTroublePlace(spark[0], spark[1], StanSparkSide()))
         path.scales.push([size, size])
         path.fades.push(0.6 + 0.4 * swell)
     end for
@@ -473,7 +482,7 @@ end function
 sub StanPuffKey(path as object, key as float, phase as float)
     size = (12 + phase * 18) * 1.72 / 52
     path.keys.push(key)
-    path.places.push(StanTroublePlace(92 + 10 * sin(phase * 6), -214 - phase * 90, 104))
+    path.places.push(StanTroublePlace(92 + 10 * sin(phase * 6), -214 - phase * 90, StanPuffSide()))
     path.scales.push([size, size])
     path.fades.push(0.5 * (1 - phase))
 end sub
