@@ -130,13 +130,25 @@ end function
 
 ' Puts back what was stored before a failed write: the previous session when it was a valid one, else nothing. Fails CLOSED: the token goes first and is
 ' written last, and when any value cannot be put back every key of the session is deleted, so a token is never left beside another session's address
-' (a sign-out in that rare case, never a mixed session). Best effort: it only uses Write, Delete and Flush.
+' (a sign-out in that rare case, never a mixed session). Best effort: it only uses Write, Delete and Flush. Values that do not grow go back first, so
+' the put-back never needs more room than the fuller of the two states (#139: a nearly full registry refused a longer address written before a shorter path).
 sub SessionStoreRestore(section as object, previous as object, session as object)
     section.Delete("token")
     restored = JfSessionFromStore(previous, session.deviceId)
     if restored.ok
         ok = true
+        order = []
+        growing = []
         for each key in SessionStoreWriteOrder()
+            ' The token is absent by now, so it grows: it stays last.
+            if len(previous[key]) > len(section.Read(key))
+                growing.push(key)
+            else
+                order.push(key)
+            end if
+        end for
+        order.append(growing)
+        for each key in order
             if ok
                 if previous[key] = ""
                     section.Delete(key)

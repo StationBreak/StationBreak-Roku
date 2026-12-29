@@ -329,6 +329,20 @@ sub testFailClosed()
     reg.stickAfterFail = true
     check("a write that cannot even be undone is false", not SessionStoreWrite(store, session(2, "tok-secret-0002"), invalid))
     check("and fails closed: no token beside another session's address", store.Read("token") = "" and SessionStoreRead(store, "0123456789abcdef0123456789abcdef") = invalid)
+    ' #139: a full registry, and a half-written state whose path is long and host short: the put-back shrinks before it grows.
+    longHost = string(60, "a") + ".example.com"
+    reg = fakeRegistry(100000)
+    store = reg.section("stationbreak.session")
+    SessionStoreWrite(store, sessionAt(1, "tok-secret-0001", longHost), invalid)
+    previous = {}
+    for each key in JfSessionKeys()
+        previous[key] = store.Read(key)
+    end for
+    reg.limit = reg.used()
+    store.Write("host", "tv.example.com")
+    store.Write("subpath", "/" + string(50, "b"))
+    SessionStoreRestore(store, previous, session(2, "tok-secret-0002"))
+    check("a put-back on a full registry keeps the previous session", store.Read("host") = longHost and store.Read("token") = "tok-secret-0001")
     ' The previous values were not a valid session: a failed write leaves nothing.
     reg = fakeRegistry(100000)
     store = reg.section("stationbreak.session")
