@@ -1038,7 +1038,11 @@ end sub
 
 ' Whether a picker entry follows the library as it changes (Fire's PickerRow.live, builder_live): everything but a picked film.
 function BuilderEntryIsLive(tabName as string, entry as object) as boolean
-    return tabName <> "titles" or RulesStrEq(entry.lookup("kind"), "show")
+    ' Nested: only a title entry has a kind, and RulesStrEq takes strings.
+    if tabName <> "titles" then return true
+    kind = entry.lookup("kind")
+    if kind = invalid then return false
+    return RulesStrEq(kind, "show")
 end function
 
 ' The rows drawn of `count` with the focus on `at`.
