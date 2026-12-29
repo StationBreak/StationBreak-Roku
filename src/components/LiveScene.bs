@@ -441,11 +441,13 @@ sub onLineup(event as object)
             ' neighbour (Fire's departure; airNow's departStep).
             m.channel = previous
             lost = false
-            if m.departed = invalid then m.departed = { id: previous.id, shown: false }
-            if m.departed.id <> previous.id then m.departed = { id: previous.id, shown: false }
+            ' A refresh that lands meanwhile keeps the card's state.
+            marked = false
+            if m.departed <> invalid then marked = m.departed.id = previous.id
+            if not marked then m.departed = { id: previous.id, shown: false }
         else
-            neighbour = GuideNeighbourOf(m.order, previous.number)
-            if neighbour <> invalid then m.channel = neighbour
+            ' Past Family Mode's cap: at once, to the next channel on (as a change to the lock moves it).
+            m.channel = FamilyChannelAfter(m.order, previous)
         end if
     end if
     ' A new channel saved in the builder with "Save and watch" is tuned as soon as a lineup has it on air.
