@@ -2381,7 +2381,7 @@ sub playHeld()
     if tryRetry()
         return
     end if
-    if PlaybackHeldThen(TransportLiveMs(t.block, sittingNowMsFine()), TransportCutMs(t.block)) = "itemEnd"
+    if PlaybackHeldEnded(TransportLiveMs(t.block, sittingNowMsFine()), TransportCutMs(t.block))
         airNow(invalid, true)
     else
         playDead(nowMs)

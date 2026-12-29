@@ -442,7 +442,7 @@ sub main()
     check("dead: no hold is never due", not PlaybackDeadHoldDue(invalid, "synthetic-channel-1"))
     check("held play: asked again at the block's end when that is past the stall limit", PlaybackHeldChangeMs(1000#, 60000#) = 60000#)
     check("held play: else after the stall limit", PlaybackHeldChangeMs(1000#, 5000#) = 1000# + PlaybackStallLimitMs())
-    check("held play: past the item's cut asks the schedule, short of it the stream is dead", PlaybackHeldThen(500#, 500#) = "itemEnd" and PlaybackHeldThen(501#, 500#) = "itemEnd" and PlaybackHeldThen(499#, 500#) = "dead")
+    check("held play: past the item's cut asks the schedule, short of it the stream is dead", PlaybackHeldEnded(500#, 500#) and PlaybackHeldEnded(501#, 500#) and not PlaybackHeldEnded(499#, 500#))
     ' A program the library no longer has (Fire GoneItems.kt, Sitting.playProgram: `program.info == null`): the lineup's item map has no entry for it.
     lineup = { items: { "synthetic-item-1": { title: "A" } } }
     check("gone: an item in the lineup's map is not gone", not PlaybackItemGone(lineup, "synthetic-item-1"))
