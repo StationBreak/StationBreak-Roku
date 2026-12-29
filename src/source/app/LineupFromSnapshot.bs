@@ -230,8 +230,12 @@ function LineupFromSnapshotItemInfo(entry as dynamic, snapshot as object, detail
     year = invalid
     runtimeMs = 0#
     genres = []
+    rating = invalid
     if type(entry) = "roAssociativeArray"
         if type(entry.genres) = "roArray" then genres = entry.genres
+        ' As Fire's panel: the item's own rating, never its series', and none longer than 12 characters (ServerText.rating).
+        worded = LineupTitleText(entry.lookup("officialRating"))
+        if len(worded) > 0 and len(worded) <= 12 then rating = worded
         shown = LineupTitleText(entry.name)
         if len(shown) > 0
             title = shown
@@ -261,7 +265,7 @@ function LineupFromSnapshotItemInfo(entry as dynamic, snapshot as object, detail
             end if
         end if
     end if
-    return { title: title, kind: kind, seriesName: seriesName, season: season, episode: episode, year: year, runtimeMs: runtimeMs, genres: genres, overview: "" }
+    return { title: title, kind: kind, seriesName: seriesName, season: season, episode: episode, year: year, runtimeMs: runtimeMs, genres: genres, rating: rating, overview: "" }
 end function
 
 ' ------------------------------------------------------------------------------------------------------------------------------
