@@ -919,6 +919,11 @@ sub main()
     filmRows = GuidePanelRows(false, true, false)
     bareRows = GuidePanelRows(true, false, false)
     check("panel rows: the facts follow the episode line, take its place without one, and an absent row collapses", episodeRows.metaY = 216 and episodeRows.top = 260 and filmRows.metaY = 172 and filmRows.top = 216 and bareRows.top = 216)
+    tagged = GuidePanelRows(true, true, true, true)
+    check("panel rows: the rating tag sits under the facts and moves the rows below it", tagged.tagY = 260 and tagged.top = 300 and episodeRows.tagY = episodeRows.top)
+    rated = GuideCellOf({ startMs: 0#, endMs: 10#, itemId: "a", isBreak: false }, "c", { a: { kind: "movie", title: "T", rating: "PG" } }, 0#, 10#)
+    unrated = GuideCellOf({ startMs: 0#, endMs: 10#, itemId: "a", isBreak: false }, "c", { a: { kind: "movie", title: "T", rating: invalid } }, 0#, 10#)
+    check("facts: a cell carries its item's rating, empty without one", rated.rating = "PG" and unrated.rating = "")
     ' The row is placed over measured widths (Fire's BannerRow and MetaLine at 2 px a dp).
     widths = { number: 40, name: 500, label: 60, episode: 300, tail: 250 }
     named = GuideBannerLayout(widths, true, true, true)

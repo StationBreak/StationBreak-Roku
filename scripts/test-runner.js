@@ -9763,7 +9763,7 @@ section("6q component script closure", () => {
     /GuideDetailsFor\(model, state\.focus, nowMs, offset, m\.top\.playingChannelId\)/.test(
       panelCode,
     ) &&
-      /rows = GuidePanelRows\(details\.subtitle <> "", meta <> "", details\.onNow\)\s+m\.detailMeta\.text = meta\s+m\.nowLabel\.text = ""\s+metaX = 96\s+if details\.onNow\s+m\.nowLabel\.text = "NOW"\s+metaX = 200\s+end if/.test(
+      /rows = GuidePanelRows\(details\.subtitle <> "", meta <> "", details\.onNow, rating <> ""\)\s+placeRatingTag\(rating, rows\.tagY\)\s+m\.detailMeta\.text = meta\s+m\.nowLabel\.text = ""\s+metaX = 96\s+if details\.onNow\s+m\.nowLabel\.text = "NOW"\s+metaX = 200\s+end if/.test(
         panelCode,
       ) &&
       /m\.progressTrack\.visible = GuideHasProgress\(details\.progress\)\s+m\.progressFill\.visible = GuideHasProgress\(details\.progress\)\s+m\.progressFill\.width = GuideProgressWidth\(details\.progress, 1040\)/.test(
@@ -10352,8 +10352,8 @@ section("6t brand fonts", () => {
     roles[m[1]] = { file: m[2], size: Number(m[3]) };
   const names = Object.keys(roles);
   record(
-    "BrandFonts.bs names 19 roles, each a bundled .ttf at 20 points or more (Fire's ten-foot floor: nothing under 10 sp)",
-    names.length === 19 &&
+    "BrandFonts.bs names 20 roles, each a bundled .ttf at 20 points or more (Fire's ten-foot floor: nothing under 10 sp)",
+    names.length === 20 &&
       names.every(
         (n) =>
           /\.ttf$/.test(roles[n].file) &&
