@@ -34,8 +34,6 @@
     <script type="text/brightscript" uri="pkg:/source/app/LibrarySetup.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/LibraryPicker.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/LibraryPickerCopy.bs" />
-    <script type="text/brightscript" uri="pkg:/source/ui/StanHostCopy.bs" />
-    <script type="text/brightscript" uri="pkg:/source/ui/WelcomeCopy.bs" />
     <children>
         <Rectangle id="background" translation="[0, 0]" width="1920" height="1080" color="0x1C1B19FF" />
         <Label id="step" translation="[96, 36]" width="1728" height="36" color="0xB3AB9DFF" vertAlign="center">
