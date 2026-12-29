@@ -4253,9 +4253,9 @@ jellyfinSection(
 jellyfinSection(
   "4zf3 viewer settings",
   "viewer settings",
-  ["platform/ViewerPrefs"],
+  ["platform/RegistryBudget", "platform/ViewerPrefs"],
   "viewerprefs.test.brs",
-  23,
+  25,
 );
 
 // 4zf3b. BrandColor run for real (#300).

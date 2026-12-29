@@ -19,6 +19,7 @@
     <script type="text/brightscript" uri="pkg:/source/ui/ChannelMarks.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/BrandColors.bs" />
     <script type="text/brightscript" uri="pkg:/source/ui/BrandFonts.bs" />
+    <script type="text/brightscript" uri="pkg:/source/platform/RegistryBudget.bs" />
     <script type="text/brightscript" uri="pkg:/source/platform/ViewerPrefs.bs" />
     <script type="text/brightscript" uri="pkg:/source/platform/FontNode.bs" />
     <script type="text/brightscript" uri="pkg:/source/platform/MarkAssets.bs" />
