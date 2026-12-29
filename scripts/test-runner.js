@@ -9677,6 +9677,13 @@ section("6q component script closure", () => {
     "GuideOverlay.bs does not show and hide the station bug by the panel's state and theme",
   );
   record(
+    "a lineup that hides the watched channel by Family Mode's cap moves on to the next channel, not the one below",
+    /else\s+m\.channel = FamilyChannelAfter\(m\.order, previous\)\s+end if/.test(
+      strip("LiveScene.bs"),
+    ),
+    "LiveScene.bs does not move past Family Mode's cap with FamilyChannelAfter",
+  );
+  record(
     "a Family Mode change filters the lineup again, stops on a cap with no channel, else moves off a channel it hides",
     /m\.order = GuideFlipOrder\(m\.lineup\)\s+if m\.order\.count\(\) = 0\s+showFamilyEmpty\(\)\s+return\s+end if\s+m\.guide\.model = m\.model\s+if m\.channel = invalid then return\s+target = FamilyChannelAfter\(m\.order, m\.channel\)/.test(
       strip("LiveScene.bs"),
