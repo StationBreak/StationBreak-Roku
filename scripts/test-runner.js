@@ -4068,8 +4068,28 @@ section("4zl10 stand-by clock", () => {
       path.join(staging, "components", "StanArt.brs"),
       path.join(root, "tests", "stanart.test.brs"),
     ],
-    (ran) => ran === 49,
+    (ran) => ran === 51,
   );
+  // The spark and puff pictures are the size the channel places them by: a PNG's width and height are its bytes 16 to 23.
+  const art = fs.readFileSync(
+    path.join(root, "src", "components", "StanArt.bs"),
+    "utf8",
+  );
+  for (const [name, side] of [
+    ["spark", "StanSparkSide"],
+    ["puff", "StanPuffSide"],
+  ]) {
+    const want = Number(
+      art.match(
+        new RegExp(`function ${side}\\(\\) as integer\\s+return (\\d+)`),
+      )[1],
+    );
+    const png = fs.readFileSync(
+      path.join(root, "src", "images", "stan", `${name}.png`),
+    );
+    if (png.readUInt32BE(16) !== want || png.readUInt32BE(20) !== want)
+      throw new Error(`${name}.png is not ${want} square`);
+  }
 });
 
 // 357. The flag-to-screen choice of an empty signed-in lineup, run: cut from the compiled LiveScene, which cannot run headlessly as a whole.
