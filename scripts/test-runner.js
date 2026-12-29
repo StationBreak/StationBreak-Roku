@@ -4121,7 +4121,7 @@ section("4zl11 server unreachable", () => {
 });
 
 // 361. The snow on a channel change, run: it shows for Fire's least time, then goes when the picture is ready.
-section("4zl11 snow least time", () => {
+section("4zl19 snow least time", () => {
   runSetupBrs(
     "snow least time",
     (staging) => [
@@ -10656,7 +10656,7 @@ const sectionWeights = {
   "4zl8 library cheer": 1,
   "4zl9 library pick step": 1,
   "4zl10 stand-by clock": 1,
-  "4zl11 snow least time": 1,
+  "4zl19 snow least time": 1,
   "4zl11 server unreachable": 1,
   "4zl14 opening": 1,
   "4zl13 first sync cheer": 1,
